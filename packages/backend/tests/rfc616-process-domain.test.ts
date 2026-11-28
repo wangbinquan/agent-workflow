@@ -6,6 +6,11 @@
 // re-executed wrapper are reruns), first-pass, the human gate statistics (void
 // rounds only count as waiting time), the per-stage aggregation and the token
 // split that must add up to the headline number.
+//
+// RFC-630 updated what its semantics changed: five statuses (an interrupted unit
+// is its own class), a unit's interventions without the rounds inherited from the
+// tasks it started (they stay waiting time), and the token composition by cause
+// and by system kind as totals over every unit instead of means of ended ones.
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -29,11 +34,13 @@ import {
 import {
   NO_USAGE,
   usageRecorded,
+  type ProcessCallSlice,
   type ProcessExecution,
   type ProcessGateRound,
   type ProcessOperation,
   type ProcessUnit,
   type ProcessUnitFacts,
+  type ProcessWrapperRun,
 } from '@/modules/run-observability/domain/process/model'
 import {
   completeStages,
@@ -65,7 +72,9 @@ function unit(over: Partial<ProcessUnit> = {}): ProcessUnit {
   return {
     id: 'u1',
     taskId: 'u1',
+    type: 'workflow',
     subjectId: 'wf',
+    subjectName: 'workflow',
     subjectRevision: 1,
     name: 'unit',
     status: 'succeeded',
@@ -76,6 +85,7 @@ function unit(over: Partial<ProcessUnit> = {}): ProcessUnit {
     endedAt: 10 * H,
     autoMs: 2 * H,
     limitCanceled: false,
+    waiting: false,
     ...over,
   }
 }
@@ -84,11 +94,16 @@ function facts(over: Partial<ProcessUnitFacts> = {}): ProcessUnitFacts {
   return {
     unit: unit(),
     executions: [],
+    runs: [],
     failureCodes: [],
     gates: [],
     usage: [],
+    models: [],
     usageTotals: NO_USAGE,
     hasUsageRecord: true,
+    invoked: [],
+    usageTaskIds: ['u1'],
+    attributedCalls: [],
     operations: [],
     manualRetries: 0,
     failedWrappers: 0,
@@ -135,10 +150,40 @@ function exec(over: Partial<ProcessExecution> = {}): ProcessExecution {
 const usage = (tokens: number, costNano = 0) => ({
   calls: 1,
   tokens,
+  tokenClasses: { input: tokens, cacheRead: 0, cacheWrite: 0, output: 0 },
   costNano,
   incompleteCalls: 0,
   unpricedCalls: 0,
 })
+
+/** RFC-630: a call slice with the given place and tokens (as input tokens). */
+function usageSlice(
+  over: Partial<ProcessCallSlice> &
+    Pick<ProcessCallSlice, 'stageKey' | 'cause' | 'tokens' | 'costNano'>,
+): ProcessCallSlice {
+  return {
+    runId: null,
+    nodeRunId: null,
+    agentKey: 'agent-1',
+    agentName: 'agent',
+    runtimeKey: 'builtin:opencode',
+    calls: 1,
+    endedCalls: 1,
+    failedCalls: 0,
+    incompleteCalls: 0,
+    unpricedCalls: 0,
+    durationMs: 0,
+    tokenClasses: { input: over.tokens, cacheRead: 0, cacheWrite: 0, output: 0 },
+    ...over,
+  }
+}
+
+/** RFC-630: a wrapper invocation; wrappers now carry their run id, cause and span. */
+function wrapperRunOf(
+  over: Pick<ProcessWrapperRun, 'stageKey' | 'status' | 'rounds' | 'shards' | 'durationMs'>,
+): ProcessWrapperRun {
+  return { id: `w-${over.stageKey}`, cause: 'first', startedAt: null, finishedAt: null, ...over }
+}
 
 const numbers = (list: readonly ProcessUnitFacts[]) => list.map((item) => unitNumbers(item, NOW))
 
@@ -660,11 +705,17 @@ describe('RFC-616 unit numbers', () => {
       }),
       NOW,
     )
-    expect(item.gateRounds.get('review')).toBe(2)
+    // RFC-630 §6.2: the inherited review is the called task's intervention, not this unit's.
+    expect(item.gateRounds.get('review')).toBe(1)
     expect(item.gateRounds.get('clarify')).toBe(1)
     // retry-node is counted from the ledger (manualRetries), not from the operation.
     expect(item.operations).toBe(2)
-    expect(item.interventions).toBe(3 + 2 + 2)
+    expect(item.interventions).toBe(2 + 2 + 2)
+    // The inherited round is still waiting time of the unit.
+    expect(
+      unitNumbers(facts({ gates: [gate({ inherited: true, openedAt: H, closedAt: 3 * H })] }), NOW)
+        .time.waitMs,
+    ).toBe(2 * H)
   })
 
   test('headline numbers follow the sampling rules', () => {
@@ -689,7 +740,15 @@ describe('RFC-616 unit numbers', () => {
         hasUsageRecord: false,
       }),
     ])
-    expect(unitCounts(list)).toEqual({ total: 5, succeeded: 2, failed: 1, canceled: 1, active: 1 })
+    // RFC-630: five classes; nothing here is interrupted.
+    expect(unitCounts(list)).toEqual({
+      total: 5,
+      succeeded: 2,
+      failed: 1,
+      canceled: 1,
+      interrupted: 0,
+      active: 1,
+    })
     const metrics = commonMetrics(list)
     expect(metrics.units).toBe(5)
     expect(metrics.successRate).toBe(2 / 4)
@@ -762,13 +821,9 @@ describe('RFC-616 unit numbers', () => {
     expect(split).toMatchObject({ autoMs: 33, waits: [{ kind: 'review', ms: 4 }], otherMs: 63 })
   })
 
-  test('tokens by cause add up to the headline number exactly', () => {
-    const slice = (cause: ProcessExecution['cause'], tokens: number) => ({
-      stageKey: 'design',
-      cause,
-      tokens,
-      costNano: tokens * 3,
-    })
+  test("tokens by cause add up to the units' tokens exactly", () => {
+    const slice = (cause: ProcessExecution['cause'], tokens: number) =>
+      usageSlice({ stageKey: 'design', cause, tokens, costNano: tokens * 3 })
     const list = numbers([
       facts({
         unit: unit({ id: 'a' }),
@@ -798,15 +853,12 @@ describe('RFC-616 unit numbers', () => {
       'other-rerun',
       'system',
     ])
-    expect(slices.reduce((sum, item) => sum + item.tokens, 0)).toBe(
-      commonMetrics(list).tokensPerUnit!,
-    )
-    expect(slices.reduce((sum, item) => sum + item.costNano, 0)).toBe(
-      commonMetrics(list).costNanoPerUnit!,
-    )
+    // RFC-630 §8.3: totals over every unit (158 + 217 + 33), no longer the mean of a unit.
+    expect(slices.reduce((sum, item) => sum + item.tokens, 0)).toBe(408)
+    expect(slices.reduce((sum, item) => sum + item.costNano, 0)).toBe(1_224)
     // Cascade and recovery are shown together.
     const other = slices.find((item) => item.cause === 'other-rerun')!
-    expect(other.tokens).toBe(5)
+    expect(other.tokens).toBe(15)
     // Durations are a share of the summed node-run time, never an absolute value.
     expect(slices.find((item) => item.cause === 'first')!.durationShare).toBe(300 / 500)
     expect(slices.find((item) => item.cause === 'review-rework')!.durationShare).toBe(100 / 500)
@@ -818,14 +870,15 @@ describe('RFC-616 unit numbers', () => {
   // of the tokens, all memory extraction, shown as part of one unnamed "other reruns and system
   // work" (user report, 2026-11-27). The summary now lists what the slice was spent on.
   test('system work is listed by what it was for, largest first, and adds up to the system slice exactly', () => {
-    const system = (systemKind: string | undefined, tokens: number) => ({
-      stageKey: 'system:other',
-      cause: 'system' as const,
-      ...(systemKind === undefined ? {} : { systemKind }),
-      tokens,
-      costNano: tokens * 3,
-    })
-    const first = { stageKey: 'design', cause: 'first' as const, tokens: 100, costNano: 300 }
+    const system = (systemKind: string | undefined, tokens: number) =>
+      usageSlice({
+        stageKey: 'system:other',
+        cause: 'system',
+        ...(systemKind === undefined ? {} : { systemKind }),
+        tokens,
+        costNano: tokens * 3,
+      })
+    const first = usageSlice({ stageKey: 'design', cause: 'first', tokens: 100, costNano: 300 })
     const list = numbers([
       facts({
         unit: unit({ id: 'a' }),
@@ -844,7 +897,7 @@ describe('RFC-616 unit numbers', () => {
         usageTotals: usage(134, 402),
       }),
       facts({ unit: unit({ id: 'c' }), usage: [first], usageTotals: usage(100, 300) }),
-      // Not ended: in no token statistic, so not in this one either.
+      // RFC-630 §8.3: still running, and counted up to now like every unit.
       facts({
         unit: unit({ id: 'd', status: 'active', endedAt: null }),
         usage: [system('merge-resolve', 9_000)],
@@ -853,14 +906,18 @@ describe('RFC-616 unit numbers', () => {
     ])
     const causes = causeSlicesOf(list)
     const slice = causes.find((item) => item.cause === 'system')!
-    // 81 system tokens over three sampled units.
-    expect(slice.tokens).toBe(27)
+    // 9,081 system tokens over all four units (totals, RFC-630).
+    expect(slice.tokens).toBe(9_081)
     const work = systemWorkOf(list, causes)
-    expect(work.map((item) => item.kind)).toEqual(['memory-distill', 'commit-push', 'other'])
+    expect(work.map((item) => item.kind)).toEqual([
+      'merge-resolve',
+      'memory-distill',
+      'commit-push',
+      'other',
+    ])
     expect(work.reduce((sum, item) => sum + item.tokens, 0)).toBe(slice.tokens)
     expect(work.reduce((sum, item) => sum + item.costNano, 0)).toBe(slice.costNano)
-    // 71 : 7 : 3 of the 27, rounded so that they still add up.
-    expect(work.map((item) => item.tokens)).toEqual([24, 2, 1])
+    expect(work.map((item) => item.tokens)).toEqual([9_000, 71, 7, 3])
   })
 
   test('the kinds the page names are the kinds the platform records its own calls with', () => {
@@ -892,7 +949,7 @@ describe('RFC-616 unit numbers', () => {
     const list = numbers([
       facts({
         unit: unit({ id: 'a' }),
-        usage: [{ stageKey: 'design', cause: 'first', tokens: 10, costNano: 30 }],
+        usage: [usageSlice({ stageKey: 'design', cause: 'first', tokens: 10, costNano: 30 })],
         usageTotals: usage(10, 30),
       }),
     ])
@@ -1343,12 +1400,8 @@ describe('RFC-616 stage rows', () => {
   })
 
   test('durations over succeeded units, tokens over the token sample, rates over every unit', () => {
-    const slice = (stageKey: string, cause: ProcessExecution['cause'], tokens: number) => ({
-      stageKey,
-      cause,
-      tokens,
-      costNano: tokens,
-    })
+    const slice = (stageKey: string, cause: ProcessExecution['cause'], tokens: number) =>
+      usageSlice({ stageKey, cause, tokens, costNano: tokens })
     const list = numbers([
       facts({
         unit: unit({ id: 'a' }),
@@ -1476,15 +1529,39 @@ describe('RFC-616 stage rows', () => {
         unit: unit({ id: 'a' }),
         executions: [exec({ stageKey: 'code', activeMs: 5 * M })],
         wrappers: [
-          { stageKey: 'loop', status: 'done', rounds: 2, shards: 0, durationMs: 40 * M },
-          { stageKey: 'fan', status: 'failed', rounds: 1, shards: 4, durationMs: 9 * M },
+          wrapperRunOf({
+            stageKey: 'loop',
+            status: 'done',
+            rounds: 2,
+            shards: 0,
+            durationMs: 40 * M,
+          }),
+          wrapperRunOf({
+            stageKey: 'fan',
+            status: 'failed',
+            rounds: 1,
+            shards: 4,
+            durationMs: 9 * M,
+          }),
         ],
       }),
       facts({
         unit: unit({ id: 'b' }),
         wrappers: [
-          { stageKey: 'loop', status: 'exhausted', rounds: 5, shards: 0, durationMs: 80 * M },
-          { stageKey: 'fan', status: 'done', rounds: 1, shards: 2, durationMs: 3 * M },
+          wrapperRunOf({
+            stageKey: 'loop',
+            status: 'exhausted',
+            rounds: 5,
+            shards: 0,
+            durationMs: 80 * M,
+          }),
+          wrapperRunOf({
+            stageKey: 'fan',
+            status: 'done',
+            rounds: 1,
+            shards: 2,
+            durationMs: 3 * M,
+          }),
         ],
       }),
     ])
@@ -1510,10 +1587,14 @@ describe('RFC-616 stage rows', () => {
   test('a loop that continues at the cap counts full runs as capped', () => {
     const list = numbers([
       facts({
-        wrappers: [{ stageKey: 'loop', status: 'done', rounds: 3, shards: 0, durationMs: 1 }],
+        wrappers: [
+          wrapperRunOf({ stageKey: 'loop', status: 'done', rounds: 3, shards: 0, durationMs: 1 }),
+        ],
       }),
       facts({
-        wrappers: [{ stageKey: 'loop', status: 'done', rounds: 1, shards: 0, durationMs: 1 }],
+        wrappers: [
+          wrapperRunOf({ stageKey: 'loop', status: 'done', rounds: 1, shards: 0, durationMs: 1 }),
+        ],
       }),
     ])
     const [row] = stageRowsOf({
@@ -1530,7 +1611,7 @@ describe('RFC-616 stage rows', () => {
       facts({
         unit: unit({ id }),
         executions: [exec({ stageKey: 'design', activeMs })],
-        usage: [{ stageKey: 'design', cause: 'first', tokens, costNano: 0 }],
+        usage: [usageSlice({ stageKey: 'design', cause: 'first', tokens, costNano: 0 })],
         usageTotals: usage(tokens),
       })
     const [row] = stageRowsOf({

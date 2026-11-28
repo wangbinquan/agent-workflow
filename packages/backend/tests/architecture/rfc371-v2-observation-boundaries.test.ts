@@ -93,9 +93,8 @@ describe('RFC-371 v2 observation boundaries', () => {
       // RFC-616: process metrics read the owning contexts' facts through the
       // neutral contract those contexts implement; bootstrap binds them.
       '@/platform/contracts/processFacts',
-      // RFC-400: the task-facts port names the caller with identity-access's
-      // public authority snapshot (type-only) instead of the legacy Actor.
-      '@/modules/identity-access/public/participants',
+      // RFC-630 removed the RFC-371 v2 task-facts port, and with it the one import of
+      // identity-access's public authority snapshot.
       '@/modules/runtime-management/public/queries',
       'drizzle-orm',
       'hono',

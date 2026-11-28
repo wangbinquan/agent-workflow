@@ -14,10 +14,10 @@ import { StatusChip } from '@/components/StatusChip'
 import { TableViewport } from '@/components/TableViewport'
 import { SettingsCard } from '@/components/settings/SettingsCard'
 import { PRICING_QUERY, pricingApi } from './observationClient'
+import { runtimeLabel } from './observationFormat'
 import { PRICE_BUCKETS } from './priceDraft'
 import { PriceEditor } from './PriceEditor'
 import { PriceHistory } from './PriceHistory'
-import './RunObservability.css'
 
 interface Editing {
   readonly runtime: ObservationPricingRuntime
@@ -43,9 +43,15 @@ export function RuntimePricing() {
   const runtimes = forbidden ? [] : (query.data?.runtimes ?? [])
   // A built-in runtime has no registration name; it is named after its protocol.
   const displayName = (runtime: ObservationPricingRuntime) =>
-    runtime.builtin
-      ? t('runObservability.builtinRuntime', { protocol: runtime.protocol })
-      : runtime.name
+    runtimeLabel(
+      {
+        runtimeId: runtime.runtimeId,
+        runtimeName: runtime.name,
+        protocol: runtime.protocol,
+        builtin: runtime.builtin,
+      },
+      t,
+    )
   const linesTitle = (runtime: ObservationPricingRuntime) =>
     runtime.builtin
       ? t('observationPricing.builtinRuntimeModels', { protocol: runtime.protocol })
@@ -88,7 +94,7 @@ export function RuntimePricing() {
                     <thead>
                       <tr>
                         <th scope="col">{t('observationPricing.colModel')}</th>
-                        <th scope="col" className="observability__num">
+                        <th scope="col" className="viz-num">
                           {t('observationPricing.colCalls')}
                         </th>
                         <th scope="col">{t('observationPricing.colCurrent')}</th>
@@ -106,7 +112,7 @@ export function RuntimePricing() {
                               </StatusChip>
                             ) : null}
                           </th>
-                          <td className="observability__num">{line.calls}</td>
+                          <td className="viz-num">{line.calls}</td>
                           <td>{summary(line.current)}</td>
                           <td>
                             <div className="page__actions">

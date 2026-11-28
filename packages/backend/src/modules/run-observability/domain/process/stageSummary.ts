@@ -138,7 +138,8 @@ export function stageTotalsOf(numbers: readonly ProcessUnitNumbers[], now: numbe
       const held = gateStages.get(gate.stageKey) ?? { rounds: 0, spans: [] }
       const span = gateSpan(gate, start, end)
       if (span !== null) held.spans.push(span)
-      if (!gate.void && gate.closedAt !== null) held.rounds++
+      // RFC-630 §6.2: a round inherited from a called task is waiting time here, not a round.
+      if (!gate.void && gate.closedAt !== null && gate.inherited !== true) held.rounds++
       gateStages.set(gate.stageKey, held)
       if (gate.relatedStageKey === null) continue
       if (gate.kind === 'clarify') asking.add(gate.relatedStageKey)

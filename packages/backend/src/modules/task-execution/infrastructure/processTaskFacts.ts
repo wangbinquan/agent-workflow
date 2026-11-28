@@ -1,11 +1,15 @@
 // RFC-616 §5.1 — task facts offered to process metrics through the neutral
 // platform contract (`platform/contracts/processFacts.ts`). Task execution owns
 // tasks and node runs; process metrics never read these tables.
+// RFC-630 §3.2 — units of the three task kinds (workflow, workgroup, single
+// agent), the open and interrupted units of any start time, a digital
+// employee's internal host task pointing at its case, and each task's lineage.
 //
 // Nothing here classifies: rows keep their raw rerun cause, status and
 // timestamps, and the engine decides what counts as an execution (design §4.1).
 
 import {
+  CANCELABLE_TASK_STATUSES,
   SETTINGS_NUMERIC_BOUNDS,
   WorkflowDefinitionSchema,
   migrateWorkflowDefinitionToLatest,
@@ -38,7 +42,8 @@ import {
   type ProcessExecutionRow,
   type ProcessNodeRunRow,
   type ProcessTaskFacts,
-  type ProcessTaskSummaryRow,
+  type ProcessTaskLineageRow,
+  type ProcessTaskUnitKind,
   type ProcessTaskUnitRow,
   type ProcessViewer,
   type ProcessWrapperRow,
@@ -49,7 +54,8 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 import { chunkedAll } from '@/platform/persistence/sqlChunk'
 import { callHumanWaitMs, decodeCallHumanWait } from '../domain/resourceLimitUsage'
 import type { TaskWorkgroupLaunchConfig } from '../domain/taskWorkgroupConfig'
-import { taskVisibilityCondition } from './taskAuthorization'
+import { createNodeRunQueries } from './nodeRunQueries'
+import { taskVisibilityCondition, visibleTaskIdsFor } from './taskAuthorization'
 import { taskWorkgroupLaunchSelection } from './taskWorkgroupConfig'
 
 /**
@@ -58,6 +64,25 @@ import { taskWorkgroupLaunchSelection } from './taskWorkgroupConfig'
  * found; the bound only keeps a corrupt parent chain from looping.
  */
 const MAX_DESCENDANT_LEVELS = SETTINGS_NUMERIC_BOUNDS.maxInvocationDepth.max
+
+const UNIT_KINDS: readonly ProcessTaskUnitKind[] = ['workflow', 'workgroup', 'agent']
+
+/** A digital employee's internal host task: not a unit, it belongs to its case. */
+const EMPLOYEE_HOST_KIND = 'digital-employee'
+
+/**
+ * The statuses of a task that has not ended, by the phase `activeUnits` asks for. An open task is
+ * one that can still move on its own or by an answer — the lifecycle table's set of tasks that can
+ * be canceled, not a second list kept here.
+ */
+const ACTIVE_STATUSES: Readonly<Record<'open' | 'interrupted', readonly TaskStatus[]>> = {
+  open: CANCELABLE_TASK_STATUSES,
+  interrupted: ['interrupted'],
+}
+
+function isUnitKind(kind: string): kind is ProcessTaskUnitKind {
+  return (UNIT_KINDS as readonly string[]).includes(kind)
+}
 
 /**
  * The contract's rule for every id list, shared by both fact providers: at most
@@ -115,6 +140,7 @@ interface UnitSource extends TaskClock {
   readonly parentTaskId: string | null
   readonly subjectKind: string
   readonly subjectId: string | null
+  readonly sourceName: string | null
   readonly subjectRevision: number | null
   readonly engineKind: string
   readonly launch: TaskWorkgroupLaunchConfig | null
@@ -139,6 +165,7 @@ function unitFields(db: object) {
     parentTaskId: tasks.parentTaskId,
     subjectKind: taskDefinitions.subjectKind,
     subjectId: taskDefinitions.sourceId,
+    sourceName: taskDefinitions.sourceName,
     subjectRevision: taskDefinitions.sourceRevision,
     engineKind: taskDefinitions.engineKind,
     launch: taskWorkgroupLaunchSelection(db),
@@ -153,20 +180,39 @@ function unitFields(db: object) {
  * carry a launch origin too (a child inherits its parent's), so the derived
  * origins are decided first. A task without a launch context was started by hand.
  */
-function originOf(row: UnitSource): ProcessOrigin {
+function originOf(
+  row: Pick<UnitSource, 'employeeRoundId' | 'employeeCaseId' | 'parentTaskId' | 'launchOrigin'>,
+): ProcessOrigin {
   if (row.employeeRoundId !== null || row.employeeCaseId !== null) return 'digital-employee'
   if (row.parentTaskId !== null) return 'subtask'
   return row.launchOrigin ?? 'manual'
 }
 
-function unitRow(row: UnitSource, humanWaitMs: number, now: number): ProcessTaskUnitRow {
+/**
+ * The name frozen on the task at launch: a workgroup's from its launch document,
+ * a single agent's from the definition; a workflow's name is read live elsewhere.
+ * The launch document is read like the task list reads it: field by field, so one
+ * corrupt document cannot fail a whole window of units.
+ */
+function subjectNameOf(
+  row: Pick<UnitSource, 'subjectKind' | 'sourceName' | 'launch'>,
+): string | null {
+  if (row.subjectKind === 'workgroup') return row.launch?.workgroupName ?? null
+  if (row.subjectKind === 'agent') return row.sourceName
+  return null
+}
+
+function unitRow(
+  row: UnitSource & { readonly subjectKind: ProcessTaskUnitKind },
+  humanWaitMs: number,
+  now: number,
+): ProcessTaskUnitRow {
   return {
     taskId: row.taskId,
     name: row.name,
+    subjectKind: row.subjectKind,
     subjectId: row.subjectId,
-    // The launch document is read like the task list reads it: field by field,
-    // so one corrupt document cannot fail a whole window of units.
-    subjectName: row.subjectKind === 'workgroup' ? (row.launch?.workgroupName ?? null) : null,
+    subjectName: subjectNameOf(row),
     subjectRevision: row.subjectRevision === null ? null : Number(row.subjectRevision),
     engineKind: row.engineKind,
     status: row.status,
@@ -248,14 +294,27 @@ export function createProcessTaskFacts(
     return waits
   }
 
+  /** Unit rows of the tasks read; the queries already keep to the unit kinds. */
   async function unitRows(rows: readonly UnitSource[]): Promise<ProcessTaskUnitRow[]> {
-    if (!rows.length) return []
+    const units = rows.filter((row): row is UnitSource & { subjectKind: ProcessTaskUnitKind } =>
+      isUnitKind(row.subjectKind),
+    )
+    if (!units.length) return []
     const now = clock()
     const waits = await humanWaitByTask(
-      rows.map((row) => row.taskId),
+      units.map((row) => row.taskId),
       now,
     )
-    return rows.map((row) => unitRow(row, waits.get(row.taskId) ?? 0, now))
+    return units.map((row) => unitRow(row, waits.get(row.taskId) ?? 0, now))
+  }
+
+  /** `undefined`: every subject; `null`: tasks without a source id. */
+  function subjectFilter(subjectId: string | null | undefined): SQL | undefined {
+    const { taskDefinitions } = tablesOf(db)
+    if (subjectId === undefined) return undefined
+    return subjectId === null
+      ? isNull(taskDefinitions.sourceId)
+      : eq(taskDefinitions.sourceId, subjectId)
   }
 
   /** Direct children of the tasks, each with the parent's call node run that launched it. */
@@ -321,6 +380,8 @@ export function createProcessTaskFacts(
 
   return {
     async units(viewer, query) {
+      const kinds = [...new Set(query.kinds)]
+      if (!kinds.length) return []
       const { tasks, taskDefinitions, taskLaunchContexts } = tablesOf(db)
       // Neither `catalog_visibility` nor `parent_task_id` narrows the result:
       // internal host tasks and called tasks are runs of the subject like any other.
@@ -331,14 +392,36 @@ export function createProcessTaskFacts(
         .leftJoin(taskLaunchContexts, eq(taskLaunchContexts.taskId, tasks.id))
         .where(
           and(
-            eq(taskDefinitions.subjectKind, query.kind),
-            query.subjectId === undefined
-              ? undefined
-              : query.subjectId === null
-                ? isNull(taskDefinitions.sourceId)
-                : eq(taskDefinitions.sourceId, query.subjectId),
+            inArray(taskDefinitions.subjectKind, kinds),
+            subjectFilter(query.subjectId),
             gte(tasks.startedAt, query.from),
             lt(tasks.startedAt, query.to),
+            isNull(tasks.deletedAt),
+            visible(viewer),
+          ),
+        )
+        .orderBy(desc(tasks.startedAt), desc(tasks.id))
+        .limit(query.limit)
+      return await unitRows(rows)
+    },
+
+    async activeUnits(viewer, query) {
+      const kinds = [...new Set(query.kinds)]
+      if (!kinds.length) return []
+      const { tasks, taskDefinitions, taskLaunchContexts } = tablesOf(db)
+      // No window: a task that started long ago and still runs is open now. The
+      // status list and the start-time order are the task list's own index
+      // (`idx_tasks_list_status_started_id`).
+      const rows = await db
+        .select(unitFields(db))
+        .from(tasks)
+        .innerJoin(taskDefinitions, eq(taskDefinitions.taskId, tasks.id))
+        .leftJoin(taskLaunchContexts, eq(taskLaunchContexts.taskId, tasks.id))
+        .where(
+          and(
+            inArray(tasks.status, [...ACTIVE_STATUSES[query.phase]]),
+            inArray(taskDefinitions.subjectKind, kinds),
+            subjectFilter(query.subjectId),
             isNull(tasks.deletedAt),
             visible(viewer),
           ),
@@ -358,47 +441,76 @@ export function createProcessTaskFacts(
         .where(
           and(
             eq(tasks.id, taskId),
-            inArray(taskDefinitions.subjectKind, ['workflow', 'workgroup']),
+            inArray(taskDefinitions.subjectKind, [...UNIT_KINDS, EMPLOYEE_HOST_KIND]),
             isNull(tasks.deletedAt),
             visible(viewer),
           ),
         )
         .limit(1)
-      return (await unitRows(rows))[0] ?? null
+      const row = rows[0]
+      if (row === undefined) return null
+      // An internal host task serves a round of a case; an agent or script action's
+      // host carries only its round reference. A workflow an employee runs as a
+      // tool is a workflow task and stays a unit of that workflow.
+      if (row.subjectKind === EMPLOYEE_HOST_KIND)
+        return { employeeHost: { caseId: row.employeeCaseId, roundId: row.employeeRoundId } }
+      const [unit] = await unitRows([row])
+      return unit === undefined ? null : { unit }
     },
 
-    async taskSummaries(taskIds) {
+    async lineage(viewer, taskIds) {
       const ids = processFactIds(taskIds)
       if (!ids.length) return []
-      const { tasks } = tablesOf(db)
+      const { tasks, taskDefinitions, taskLaunchContexts } = tablesOf(db)
+      // Every task row answers, whatever its kind and whether it is deleted: the
+      // reader attributes consumption of tasks that are not units too.
       const rows = await db
         .select({
           taskId: tasks.id,
-          status: tasks.status,
-          errorSummary: tasks.errorSummary,
+          name: tasks.name,
+          subjectKind: taskDefinitions.subjectKind,
+          subjectId: taskDefinitions.sourceId,
+          sourceName: taskDefinitions.sourceName,
+          subjectRevision: taskDefinitions.sourceRevision,
+          launch: taskWorkgroupLaunchSelection(db),
+          ownerUserId: tasks.ownerUserId,
           startedAt: tasks.startedAt,
-          finishedAt: tasks.finishedAt,
-          runningMs: tasks.runningMs,
-          runningSince: tasks.runningSince,
+          parentTaskId: tasks.parentTaskId,
+          launchOrigin: taskLaunchContexts.launchOrigin,
+          employeeRoundId: taskLaunchContexts.digitalEmployeeRoundId,
+          employeeCaseId: taskLaunchContexts.digitalEmployeeCaseId,
+          deletedAt: tasks.deletedAt,
         })
         .from(tasks)
-        .where(and(inArray(tasks.id, ids), isNull(tasks.deletedAt)))
+        .leftJoin(taskDefinitions, eq(taskDefinitions.taskId, tasks.id))
+        .leftJoin(taskLaunchContexts, eq(taskLaunchContexts.taskId, tasks.id))
+        .where(inArray(tasks.id, ids))
+        .orderBy(asc(tasks.id))
       if (!rows.length) return []
-      const now = clock()
-      const waits = await humanWaitByTask(
+      const readable = await visibleTaskIdsFor(
+        db,
+        { userId: viewer.userId, canReadAllTasks: viewer.canReadAll },
         rows.map((row) => row.taskId),
-        now,
       )
-      return rows.map(
-        (row): ProcessTaskSummaryRow => ({
+      return rows.map((row): ProcessTaskLineageRow => {
+        // A task without a definition row says nothing about its subject: the historical unknown kind.
+        const subjectKind = row.subjectKind ?? 'unknown'
+        return {
           taskId: row.taskId,
-          status: row.status,
-          errorSummary: row.errorSummary,
+          name: row.name,
+          subjectKind,
+          subjectId: row.subjectId,
+          subjectName: subjectNameOf({ ...row, subjectKind }),
+          subjectRevision: row.subjectRevision === null ? null : Number(row.subjectRevision),
+          origin: originOf(row),
+          ownerUserId: row.ownerUserId,
           startedAt: Number(row.startedAt),
-          finishedAt: row.finishedAt === null ? null : Number(row.finishedAt),
-          autoMs: effectiveRunningMs(row, waits.get(row.taskId) ?? 0, now),
-        }),
-      )
+          employeeRoundId: row.employeeRoundId,
+          employeeCaseId: row.employeeCaseId,
+          visible: readable.has(row.taskId),
+          deleted: row.deletedAt !== null,
+        }
+      })
     },
 
     async descendants(taskIds) {
@@ -594,6 +706,23 @@ export function createProcessTaskFacts(
       )
     },
 
+    async attempts(taskIds) {
+      const ids = processFactIds(taskIds)
+      if (!ids.length) return []
+      // The history reader, not the table: a run converted from older data has no attempt
+      // index of its own and answers with the one its history recorded.
+      const rows = await createNodeRunQueries(db).listHistoryFields(
+        { taskIds: ids, order: 'seq-asc' },
+        ['id', 'taskId', 'nodeId', 'retryIndex'],
+      )
+      return rows.map((row) => ({
+        taskId: row.taskId,
+        nodeRunId: row.id,
+        nodeId: row.nodeId,
+        retryIndex: row.retryIndex ?? null,
+      }))
+    },
+
     async definition(taskId) {
       const { taskDefinitions } = tablesOf(db)
       const rows = await db
@@ -607,11 +736,17 @@ export function createProcessTaskFacts(
     async reactionHostTasks(roundIds) {
       const ids = processFactIds(roundIds)
       if (!ids.length) return []
-      const { tasks, taskLaunchContexts } = tablesOf(db)
+      const { tasks, taskDefinitions, taskLaunchContexts } = tablesOf(db)
       const rows = await db
-        .select({ roundId: taskLaunchContexts.digitalEmployeeRoundId, taskId: tasks.id })
+        .select({
+          roundId: taskLaunchContexts.digitalEmployeeRoundId,
+          taskId: tasks.id,
+          subjectKind: taskDefinitions.subjectKind,
+        })
         .from(taskLaunchContexts)
         .innerJoin(tasks, eq(tasks.id, taskLaunchContexts.taskId))
+        // A host task without a definition row is still a host task of its round.
+        .leftJoin(taskDefinitions, eq(taskDefinitions.taskId, tasks.id))
         .where(
           and(inArray(taskLaunchContexts.digitalEmployeeRoundId, ids), isNull(tasks.deletedAt)),
         )
@@ -622,7 +757,15 @@ export function createProcessTaskFacts(
           asc(tasks.id),
         )
       return rows.flatMap((row) =>
-        row.roundId === null ? [] : [{ roundId: row.roundId, taskId: row.taskId }],
+        row.roundId === null
+          ? []
+          : [
+              {
+                roundId: row.roundId,
+                taskId: row.taskId,
+                subjectKind: row.subjectKind ?? 'unknown',
+              },
+            ],
       )
     },
   }

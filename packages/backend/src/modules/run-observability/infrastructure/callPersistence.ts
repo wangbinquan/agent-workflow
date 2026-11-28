@@ -1,6 +1,14 @@
 // RFC-371 v2 §3/§5 — provider-neutral persistence of runtime calls. Every
 // statistic is an indexed window scan + GROUP BY over these two tables; there
 // is no projection, cache or trigger.
+//
+// RFC-630 §6 adds the call and model slices the observation engine assembles
+// units from, the agent / model / task-less filters, time buckets of any width,
+// and `callsOf` for every call table. Each statement is bounded by a chunk of
+// at most 500 task ids (index `(task_id, started_at)`), by a time range (index
+// `(started_at)`) or by at most 500 call ids (primary key). Grouped expressions
+// inline their integer constants, so PostgreSQL sees the same text in SELECT
+// and GROUP BY.
 
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
 import { first } from '@/platform/persistence/queryHelpers'
@@ -10,10 +18,13 @@ import {
   count,
   desc,
   eq,
+  exists,
   gte,
   inArray,
+  isNotNull,
   isNull,
   lt,
+  notExists,
   or,
   sql,
   type AnyColumn,
@@ -23,27 +34,159 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import type {
   CallAggregate,
+  CallBucketOptions,
   CallFilter,
   CallGroup,
+  CallList,
+  CallListFilter,
+  CallModelKey,
   CallModelRow,
   CallRow,
+  CallSlice,
   CallStore,
-  ModelAggregate,
-  NodeRunUsage,
+  GroupedModelAggregate,
+  ModelSlice,
   SystemCallSlice,
 } from '../application/ports/callStore'
 
 const DAY_MS = 86_400_000
+/** At most this many ids are bound in one statement. */
+const ID_BATCH = 500
 
 const total = (column: SQL | AnyColumn) => sql<number>`coalesce(sum(${column}), 0)`.mapWith(Number)
 const tally = (condition: SQL) =>
   sql<number>`coalesce(sum(case when ${condition} then 1 else 0 end), 0)`.mapWith(Number)
+
+// The daemon's SQLite connection is synchronous: long id lists are read in
+// batches with a turn of the event loop between statements.
+const yieldToEventLoop = () => new Promise<void>((resolve) => setImmediate(resolve))
+
+function batchesOf<T>(items: readonly T[]): T[][] {
+  const batches: T[][] = []
+  for (let index = 0; index < items.length; index += ID_BATCH)
+    batches.push(items.slice(index, index + ID_BATCH))
+  return batches
+}
+
+/** One (task, purpose, system kind) of calls without a node run, as one string. */
+function withoutRunKey(taskId: string, purpose: string, systemKind: string | null): string {
+  return JSON.stringify([taskId, purpose, systemKind])
+}
+
+/** Newest first: start time, then id. */
+function newestFirst(
+  a: { readonly startedAt: number; readonly id: string },
+  b: { readonly startedAt: number; readonly id: string },
+): number {
+  return b.startedAt - a.startedAt || (a.id > b.id ? -1 : a.id < b.id ? 1 : 0)
+}
+
+/** `coalesce(agent_id, '~' || agent_name)`: the agent group key. */
+function agentKeyOf(db: object) {
+  const { observationCalls } = tablesOf(db)
+  return sql<string>`coalesce(${observationCalls.agentId}, '~' || ${observationCalls.agentName})`.mapWith(
+    String,
+  )
+}
+
+/** Price-line key; calls recorded before built-in keys existed fall back to theirs. */
+function runtimeKeyOf(db: object) {
+  const { observationCalls } = tablesOf(db)
+  return sql<string>`coalesce(${observationCalls.runtimeId}, 'builtin:' || ${observationCalls.protocol})`.mapWith(
+    String,
+  )
+}
+
+/** Summed per call: end − start of an ended call, 0 while it runs. */
+function durationOf(db: object): SQL {
+  const { observationCalls } = tablesOf(db)
+  return sql`case when ${observationCalls.endedAt} is not null then ${observationCalls.endedAt} - ${observationCalls.startedAt} else 0 end`
+}
+
+/** Start of the local bucket a call started in, as epoch milliseconds. */
+function bucketStartOf(db: object, options: CallBucketOptions | undefined): SQL {
+  if (!options) throw new RangeError('bucket options are required')
+  const width = Math.trunc(options.bucketMs)
+  const minutes = Math.trunc(options.offsetMinutes)
+  if (!Number.isSafeInteger(width) || width <= 0 || !Number.isSafeInteger(minutes))
+    throw new RangeError('invalid bucket options')
+  const { observationCalls } = tablesOf(db)
+  // Validated integers, inlined so both engines see a plain integer expression.
+  const offset = sql.raw(`(${minutes * 60_000})`)
+  const size = sql.raw(String(width))
+  return sql`((${observationCalls.startedAt} + ${offset}) / ${size}) * ${size} - ${offset}`
+}
+
+/**
+ * The calls that used one model of one runtime. `''` also matches a call
+ * without any model row: it is reported under `''` by the model slices.
+ */
+function usedModel(db: PersistenceDb, key: CallModelKey): SQL | undefined {
+  const { observationCalls, observationCallModels } = tablesOf(db)
+  const row = exists(
+    db
+      .select({ one: sql`1` })
+      .from(observationCallModels)
+      .where(
+        and(
+          eq(observationCallModels.callId, observationCalls.id),
+          eq(observationCallModels.model, key.model),
+        ),
+      ),
+  )
+  const unattributed =
+    key.model === ''
+      ? or(
+          row,
+          notExists(
+            db
+              .select({ one: sql`1` })
+              .from(observationCallModels)
+              .where(eq(observationCallModels.callId, observationCalls.id)),
+          ),
+        )
+      : row
+  return and(sql`${runtimeKeyOf(db)} = ${key.runtimeKey}`, unattributed)
+}
+
+/**
+ * Per-model parts over `observation_calls LEFT JOIN observation_call_models`.
+ * A call without model rows contributes its own totals under model `''`.
+ */
+function modelPart(db: object, call: AnyColumn, model: AnyColumn) {
+  const { observationCallModels } = tablesOf(db)
+  return total(
+    sql`case when ${observationCallModels.callId} is null then ${call} else ${model} end`,
+  )
+}
+
+function modelPartFields(db: object) {
+  const { observationCalls, observationCallModels } = tablesOf(db)
+  const missing = sql`${observationCallModels.callId} is null`
+  const part = (call: AnyColumn, model: AnyColumn) => modelPart(db, call, model)
+  const modelTokens = sql`(${observationCallModels.inputTokens} + ${observationCallModels.cacheReadTokens} + ${observationCallModels.cacheWriteTokens} + ${observationCallModels.outputTokens})`
+  return {
+    model: sql<string>`coalesce(${observationCallModels.model}, '')`.mapWith(String),
+    input: part(observationCalls.inputTokens, observationCallModels.inputTokens),
+    cacheRead: part(observationCalls.cacheReadTokens, observationCallModels.cacheReadTokens),
+    cacheWrite: part(observationCalls.cacheWriteTokens, observationCallModels.cacheWriteTokens),
+    output: part(observationCalls.outputTokens, observationCallModels.outputTokens),
+    costNano: total(
+      sql`case when ${missing} then ${observationCalls.costNano} else coalesce(${observationCallModels.costNano}, 0) end`,
+    ),
+    unpricedCalls: tally(
+      sql`(${missing} and ${observationCalls.costState} in ('unpriced', 'partial')) or (${observationCallModels.costState} in ('unpriced', 'partial') and ${modelTokens} > 0)`,
+    ),
+  }
+}
 
 // Built per query: schema columns are provider projections and must not be captured at load time.
 function usageFields(db: object) {
   const { observationCalls } = tablesOf(db)
   return {
     calls: count(),
+    // RFC-630: the same expression the call slices count their ended calls with.
+    endedCalls: tally(sql`${observationCalls.endedAt} is not null`),
     incompleteCalls: tally(sql`${observationCalls.usageState} <> 'complete'`),
     failedCalls: tally(sql`${observationCalls.status} in ('failed', 'interrupted')`),
     input: total(observationCalls.inputTokens),
@@ -56,6 +199,7 @@ function usageFields(db: object) {
   }
 }
 
+/** Scope, window, purpose, system kind and agent; the model condition is the caller's. */
 function where(db: object, filter: CallFilter): SQL | undefined {
   const { observationCalls } = tablesOf(db)
   const scope =
@@ -63,20 +207,27 @@ function where(db: object, filter: CallFilter): SQL | undefined {
       ? undefined
       : filter.scope.kind === 'tasks'
         ? inArray(observationCalls.taskId, [...filter.scope.taskIds])
-        : and(
-            isNull(observationCalls.taskId),
-            eq(observationCalls.ownerUserId, filter.scope.userId),
-          )
+        : filter.scope.kind === 'detached'
+          ? isNull(observationCalls.taskId)
+          : and(
+              isNull(observationCalls.taskId),
+              eq(observationCalls.ownerUserId, filter.scope.userId),
+            )
   return and(
     filter.from === undefined ? undefined : gte(observationCalls.startedAt, filter.from),
     filter.to === undefined ? undefined : lt(observationCalls.startedAt, filter.to),
     scope,
     filter.purpose ? eq(observationCalls.purpose, filter.purpose) : undefined,
     filter.systemKind ? eq(observationCalls.systemKind, filter.systemKind) : undefined,
+    filter.agentKey === undefined ? undefined : sql`${agentKeyOf(db)} = ${filter.agentKey}`,
   )
 }
 
-function groupKey(db: object, group: CallGroup, dayOffsetMinutes: number): SQL | null {
+function groupKey(
+  db: object,
+  group: CallGroup,
+  options: number | CallBucketOptions | undefined,
+): SQL | null {
   const { observationCalls } = tablesOf(db)
   switch (group) {
     case 'none':
@@ -84,14 +235,17 @@ function groupKey(db: object, group: CallGroup, dayOffsetMinutes: number): SQL |
     case 'purpose':
       return sql`${observationCalls.purpose}`
     case 'day': {
+      const minutes = typeof options === 'number' ? options : (options?.offsetMinutes ?? 0)
       // A validated integer offset, inlined so both engines see a plain integer expression.
-      const offset = sql.raw(String(Math.trunc(dayOffsetMinutes) * 60_000))
+      const offset = sql.raw(String(Math.trunc(minutes) * 60_000))
       return sql`cast((${observationCalls.startedAt} + ${offset}) / ${sql.raw(String(DAY_MS))} as integer)`
     }
+    case 'bucket':
+      return bucketStartOf(db, typeof options === 'number' ? undefined : options)
     case 'task':
       return sql`${observationCalls.taskId}`
     case 'agent':
-      return sql`coalesce(${observationCalls.agentId}, '~' || ${observationCalls.agentName})`
+      return sql`${agentKeyOf(db)}`
     case 'kind':
       return sql`${observationCalls.systemKind}`
   }
@@ -140,18 +294,12 @@ function modelRow(row: PersistenceTables['observationCallModels']['$inferSelect'
 }
 
 export function createCallPersistence(db: PersistenceDb): CallStore {
-  /** Price-line key; calls recorded before built-in keys existed fall back to theirs. */
-  const runtimeKey = () => {
-    const { observationCalls } = tablesOf(db)
-    return sql<string>`coalesce(${observationCalls.runtimeId}, 'builtin:' || ${observationCalls.protocol})`.mapWith(
-      String,
-    )
-  }
+  const runtimeKey = () => runtimeKeyOf(db)
 
   async function modelsOf(ids: readonly string[]): Promise<CallModelRow[]> {
     const rows: CallModelRow[] = []
-    for (let i = 0; i < ids.length; i += 500) {
-      const chunk = ids.slice(i, i + 500)
+    for (const [index, chunk] of batchesOf(ids).entries()) {
+      if (index > 0) await yieldToEventLoop()
       const { observationCallModels } = tablesOf(db)
       const found = await db
         .select()
@@ -161,6 +309,119 @@ export function createCallPersistence(db: PersistenceDb): CallStore {
       rows.push(...found.map(modelRow))
     }
     return rows
+  }
+
+  /** Full rows of the calls, in the order of `ids`. */
+  async function rowsOf(ids: readonly string[]): Promise<CallRow[]> {
+    const byId = new Map<string, CallRow>()
+    for (const [index, chunk] of batchesOf(ids).entries()) {
+      if (index > 0) await yieldToEventLoop()
+      const { observationCalls } = tablesOf(db)
+      const found = await db
+        .select()
+        .from(observationCalls)
+        .where(inArray(observationCalls.id, [...chunk]))
+      for (const row of found) byId.set(row.id, callRow(row))
+    }
+    return ids.flatMap((id) => {
+      const row = byId.get(id)
+      return row ? [row] : []
+    })
+  }
+
+  /**
+   * The matching calls of `callsOf` as (id, start), newest first. Without id
+   * lists every statement carries the whole condition and keeps its newest
+   * `cap + 1`; with id lists (node runs, calls, groups of calls without a node
+   * run) the scope's calls are read lightly and the "any" condition is evaluated
+   * here, because node runs have no index of their own. The lists are matched in
+   * memory, so they add no bound parameter to the chunked statements.
+   */
+  async function matchingCalls(
+    filter: CallListFilter,
+    cap: number,
+  ): Promise<{ readonly id: string; readonly startedAt: number }[]> {
+    const { observationCalls } = tablesOf(db)
+    const scope = filter.scope
+    const scopes: SQL[] =
+      scope.kind === 'tasks'
+        ? batchesOf([...new Set(scope.taskIds)]).map((chunk) =>
+            inArray(observationCalls.taskId, chunk),
+          )
+        : [
+            and(
+              isNull(observationCalls.taskId),
+              scope.kind === 'owner' ? eq(observationCalls.ownerUserId, scope.userId) : undefined,
+              gte(observationCalls.startedAt, scope.from),
+              lt(observationCalls.startedAt, scope.to),
+            )!,
+          ]
+    const common = and(
+      filter.agentKey === undefined ? undefined : sql`${agentKeyOf(db)} = ${filter.agentKey}`,
+      filter.model ? usedModel(db, filter.model) : undefined,
+    )
+    const any = filter.any
+    const nodeRunIds = new Set(any?.nodeRunIds ?? [])
+    const callIds = new Set(any?.callIds ?? [])
+    const withoutRun = new Set(
+      (any?.withoutRun ?? []).map((group) =>
+        withoutRunKey(group.taskId, group.purpose, group.systemKind),
+      ),
+    )
+    const flags = any
+      ? or(
+          any.system ? eq(observationCalls.purpose, 'system') : undefined,
+          any.systemKind === undefined
+            ? undefined
+            : eq(observationCalls.systemKind, any.systemKind),
+        )
+      : undefined
+    // A present "any" without a single condition matches nothing.
+    if (any && !nodeRunIds.size && !callIds.size && !withoutRun.size && !flags) return []
+
+    const found: { id: string; startedAt: number }[] = []
+    for (const [index, part] of scopes.entries()) {
+      if (index > 0) await yieldToEventLoop()
+      if (!nodeRunIds.size && !callIds.size && !withoutRun.size) {
+        const rows = await db
+          .select({ id: observationCalls.id, startedAt: observationCalls.startedAt })
+          .from(observationCalls)
+          .where(and(part, common, flags))
+          .orderBy(desc(observationCalls.startedAt), desc(observationCalls.id))
+          .limit(cap + 1)
+        for (const row of rows) found.push({ id: row.id, startedAt: Number(row.startedAt) })
+        continue
+      }
+      // A listed call id, or a call without a node run of a listed group, may be any call: only
+      // node-run lists narrow the read.
+      const narrowed =
+        callIds.size || withoutRun.size
+          ? undefined
+          : or(isNotNull(observationCalls.nodeRunId), flags)
+      const rows = await db
+        .select({
+          id: observationCalls.id,
+          startedAt: observationCalls.startedAt,
+          taskId: observationCalls.taskId,
+          nodeRunId: observationCalls.nodeRunId,
+          purpose: observationCalls.purpose,
+          systemKind: observationCalls.systemKind,
+        })
+        .from(observationCalls)
+        .where(and(part, common, narrowed))
+      for (const row of rows)
+        if (
+          (row.nodeRunId !== null && nodeRunIds.has(row.nodeRunId)) ||
+          callIds.has(row.id) ||
+          (row.nodeRunId === null &&
+            row.taskId !== null &&
+            withoutRun.has(withoutRunKey(row.taskId, row.purpose, row.systemKind))) ||
+          (any?.system === true && row.purpose === 'system') ||
+          (any?.systemKind !== undefined && row.systemKind === any.systemKind)
+        )
+          found.push({ id: row.id, startedAt: Number(row.startedAt) })
+    }
+    return found.sort(newestFirst)
   }
 
   return {
@@ -319,14 +580,16 @@ export function createCallPersistence(db: PersistenceDb): CallStore {
       return rows.flatMap((row) => (row.taskId === null ? [] : [row.taskId]))
     },
 
-    async aggregate(filter, group, dayOffsetMinutes = 0) {
-      const key = groupKey(db, group, dayOffsetMinutes)
+    async aggregate(filter, group, options) {
+      const key = groupKey(db, group, options)
       const { observationCalls } = tablesOf(db)
+      const condition = and(
+        where(db, filter),
+        filter.model ? usedModel(db, filter.model) : undefined,
+      )
       const fields = {
         ...usageFields(db),
-        durationMs: total(
-          sql`case when ${observationCalls.endedAt} is not null then ${observationCalls.endedAt} - ${observationCalls.startedAt} else 0 end`,
-        ),
+        durationMs: total(durationOf(db)),
         tasks: sql<number>`count(distinct ${observationCalls.taskId})`.mapWith(Number),
         agents:
           sql<number>`count(distinct coalesce(${observationCalls.agentId}, '~' || ${observationCalls.agentName}))`.mapWith(
@@ -339,13 +602,13 @@ export function createCallPersistence(db: PersistenceDb): CallStore {
             : sql<string | null>`max(${observationCalls.agentName})`.mapWith(String),
       }
       if (!key) {
-        const row = await first(db.select(fields).from(observationCalls).where(where(db, filter)))
+        const row = await first(db.select(fields).from(observationCalls).where(condition))
         return row && row.calls > 0 ? [{ ...row, key: null, label: null }] : []
       }
       const rows = await db
         .select({ ...fields, key: sql<string | number | null>`${key}` })
         .from(observationCalls)
-        .where(where(db, filter))
+        .where(condition)
         .groupBy(key)
       return rows.map(
         (row): CallAggregate => ({
@@ -356,71 +619,70 @@ export function createCallPersistence(db: PersistenceDb): CallStore {
       )
     },
 
-    async aggregateModels(filter) {
+    async aggregateModels(filter, group = 'none', options) {
       const { observationCallModels, observationCalls } = tablesOf(db)
-      const tokens = sql`(${observationCallModels.inputTokens} + ${observationCallModels.cacheReadTokens} + ${observationCallModels.cacheWriteTokens} + ${observationCallModels.outputTokens})`
       const runtime = runtimeKey()
-      const rows = await db
-        .select({
-          runtimeId: runtime,
-          runtimeName: sql<string | null>`max(${observationCalls.runtimeName})`.mapWith(String),
-          protocol: sql<string>`max(${observationCalls.protocol})`.mapWith(String),
-          model: observationCallModels.model,
-          calls: sql<number>`count(distinct ${observationCalls.id})`.mapWith(Number),
-          incompleteCalls: tally(sql`${observationCalls.usageState} <> 'complete'`),
-          failedCalls: tally(sql`${observationCalls.status} in ('failed', 'interrupted')`),
-          input: total(observationCallModels.inputTokens),
-          cacheRead: total(observationCallModels.cacheReadTokens),
-          cacheWrite: total(observationCallModels.cacheWriteTokens),
-          output: total(observationCallModels.outputTokens),
-          reasoning: total(observationCallModels.reasoningTokens),
-          costNano: total(sql`coalesce(${observationCallModels.costNano}, 0)`),
-          unpricedCalls: tally(
-            sql`${observationCallModels.costState} in ('unpriced', 'partial') and ${tokens} > 0`,
-          ),
-        })
-        .from(observationCallModels)
-        .innerJoin(observationCalls, eq(observationCalls.id, observationCallModels.callId))
-        .where(where(db, filter))
-        .groupBy(runtime, observationCallModels.model)
-      return rows.map((row): ModelAggregate => ({ ...row, protocol: row.protocol ?? '' }))
-    },
-
-    async taskCalls(taskId, limit) {
-      const { observationCalls } = tablesOf(db)
-      const found = await db
-        .select()
-        .from(observationCalls)
-        .where(eq(observationCalls.taskId, taskId))
-        .orderBy(asc(observationCalls.startedAt), asc(observationCalls.id))
-        .limit(limit + 1)
-      const rows = found.slice(0, limit).map(callRow)
-      return {
-        calls: rows,
-        models: await modelsOf(rows.map((row) => row.id)),
-        truncated: found.length > limit,
+      const parts = modelPartFields(db)
+      const model = filter.model
+      const condition = and(
+        where(db, filter),
+        model ? sql`${runtime} = ${model.runtimeKey}` : undefined,
+        model === undefined
+          ? undefined
+          : model.model === ''
+            ? or(eq(observationCallModels.model, ''), isNull(observationCallModels.callId))
+            : eq(observationCallModels.model, model.model),
+      )
+      const fields = {
+        runtimeId: runtime,
+        runtimeName: sql<string | null>`max(${observationCalls.runtimeName})`.mapWith(String),
+        protocol: sql<string>`max(${observationCalls.protocol})`.mapWith(String),
+        ...parts,
+        reasoning: modelPart(
+          db,
+          observationCalls.reasoningTokens,
+          observationCallModels.reasoningTokens,
+        ),
+        calls: sql<number>`count(distinct ${observationCalls.id})`.mapWith(Number),
+        // One joined row per call and model ((call, model) is a model row's key): per-model tallies.
+        endedCalls: tally(sql`${observationCalls.endedAt} is not null`),
+        incompleteCalls: tally(sql`${observationCalls.usageState} <> 'complete'`),
+        failedCalls: tally(sql`${observationCalls.status} in ('failed', 'interrupted')`),
+        // A call's duration counts under every model it used, as the call itself does.
+        durationMs: total(durationOf(db)),
       }
-    },
-
-    async recentCalls(filter, before, limit) {
-      const { observationCalls } = tablesOf(db)
-      const after = before
-        ? or(
-            lt(observationCalls.startedAt, before.startedAt),
-            and(
-              eq(observationCalls.startedAt, before.startedAt),
-              lt(observationCalls.id, before.id),
-            ),
-          )
-        : undefined
-      const found = await db
-        .select()
+      const key =
+        group === 'none'
+          ? null
+          : group === 'task'
+            ? sql`${observationCalls.taskId}`
+            : group === 'kind'
+              ? sql`${observationCalls.systemKind}`
+              : bucketStartOf(db, options)
+      if (!key) {
+        const rows = await db
+          .select(fields)
+          .from(observationCalls)
+          .leftJoin(observationCallModels, eq(observationCallModels.callId, observationCalls.id))
+          .where(condition)
+          .groupBy(runtime, parts.model)
+        return rows.map(
+          (row): GroupedModelAggregate => ({ ...row, protocol: row.protocol ?? '', key: null }),
+        )
+      }
+      const rows = await db
+        .select({ ...fields, key: sql<string | number | null>`${key}` })
         .from(observationCalls)
-        .where(and(where(db, filter), after))
-        .orderBy(desc(observationCalls.startedAt), desc(observationCalls.id))
-        .limit(limit)
-      const rows = found.map(callRow)
-      return { calls: rows, models: await modelsOf(rows.map((row) => row.id)) }
+        .leftJoin(observationCallModels, eq(observationCallModels.callId, observationCalls.id))
+        .where(condition)
+        .groupBy(runtime, parts.model, key)
+      return rows.map(
+        (row): GroupedModelAggregate => ({
+          ...row,
+          protocol: row.protocol ?? '',
+          key: row.key === null ? null : String(row.key),
+        }),
+      )
     },
 
     async runtimeModels() {
@@ -439,22 +701,31 @@ export function createCallPersistence(db: PersistenceDb): CallStore {
       return rows.map((row) => ({ runtimeId: row.runtimeId, model: row.model, calls: row.calls }))
     },
 
-    async usageByNodeRun(taskIds) {
+    async callSlices(taskIds) {
       const ids = boundedIds(taskIds)
       if (!ids.length) return []
       const { observationCalls } = tablesOf(db)
+      const agent = agentKeyOf(db)
+      const runtime = runtimeKey()
       const rows = await db
         .select({
           taskId: observationCalls.taskId,
           nodeRunId: observationCalls.nodeRunId,
           purpose: observationCalls.purpose,
           systemKind: observationCalls.systemKind,
+          agentKey: agent,
+          agentName: sql<string>`max(${observationCalls.agentName})`.mapWith(String),
+          runtimeKey: runtime,
           calls: count(),
+          endedCalls: tally(sql`${observationCalls.endedAt} is not null`),
+          failedCalls: tally(sql`${observationCalls.status} in ('failed', 'interrupted')`),
           incompleteCalls: tally(sql`${observationCalls.usageState} <> 'complete'`),
           unpricedCalls: tally(sql`${observationCalls.costState} in ('unpriced', 'partial')`),
-          tokens: total(
-            sql`${observationCalls.inputTokens} + ${observationCalls.cacheReadTokens} + ${observationCalls.cacheWriteTokens} + ${observationCalls.outputTokens}`,
-          ),
+          durationMs: total(durationOf(db)),
+          input: total(observationCalls.inputTokens),
+          cacheRead: total(observationCalls.cacheReadTokens),
+          cacheWrite: total(observationCalls.cacheWriteTokens),
+          output: total(observationCalls.outputTokens),
           costNano: total(observationCalls.costNano),
         })
         .from(observationCalls)
@@ -464,10 +735,84 @@ export function createCallPersistence(db: PersistenceDb): CallStore {
           observationCalls.nodeRunId,
           observationCalls.purpose,
           observationCalls.systemKind,
+          agent,
+          runtime,
         )
-      return rows.flatMap((row): NodeRunUsage[] =>
+      return rows.flatMap((row): CallSlice[] =>
         row.taskId === null ? [] : [{ ...row, taskId: row.taskId, calls: Number(row.calls) }],
       )
+    },
+
+    async modelSlices(taskIds) {
+      const ids = boundedIds(taskIds)
+      if (!ids.length) return []
+      const { observationCalls, observationCallModels } = tablesOf(db)
+      const agent = agentKeyOf(db)
+      const runtime = runtimeKey()
+      // Calls without any model row are kept (left join) under model ''.
+      const parts = modelPartFields(db)
+      const rows = await db
+        .select({
+          taskId: observationCalls.taskId,
+          nodeRunId: observationCalls.nodeRunId,
+          purpose: observationCalls.purpose,
+          systemKind: observationCalls.systemKind,
+          agentKey: agent,
+          runtimeKey: runtime,
+          runtimeName: sql<string | null>`max(${observationCalls.runtimeName})`.mapWith(String),
+          protocol: sql<string>`max(${observationCalls.protocol})`.mapWith(String),
+          ...parts,
+          // (call, model) is the primary key of a model row: one joined row per call here.
+          calls: count(),
+          endedCalls: tally(sql`${observationCalls.endedAt} is not null`),
+          failedCalls: tally(sql`${observationCalls.status} in ('failed', 'interrupted')`),
+          durationMs: total(durationOf(db)),
+        })
+        .from(observationCalls)
+        .leftJoin(observationCallModels, eq(observationCallModels.callId, observationCalls.id))
+        .where(inArray(observationCalls.taskId, ids))
+        .groupBy(
+          observationCalls.taskId,
+          observationCalls.nodeRunId,
+          observationCalls.purpose,
+          observationCalls.systemKind,
+          agent,
+          runtime,
+          parts.model,
+        )
+      return rows.flatMap((row): ModelSlice[] =>
+        row.taskId === null
+          ? []
+          : [
+              {
+                ...row,
+                taskId: row.taskId,
+                protocol: row.protocol ?? '',
+                calls: Number(row.calls),
+              },
+            ],
+      )
+    },
+
+    async callsOf(filter, page): Promise<CallList> {
+      const cap = Math.max(0, Math.trunc(page.cap))
+      const offset = Math.max(0, Math.trunc(page.offset))
+      const limit = Math.max(0, Math.trunc(page.limit))
+      const matched = await matchingCalls(filter, cap)
+      const kept = matched.slice(0, cap)
+      const ordered = filter.order === 'asc' ? [...kept].reverse() : kept
+      const ids = ordered.slice(offset, offset + limit).map((row) => row.id)
+      if (!ids.length)
+        return { calls: [], models: [], total: kept.length, truncated: matched.length > cap }
+      await yieldToEventLoop()
+      const calls = await rowsOf(ids)
+      await yieldToEventLoop()
+      return {
+        calls,
+        models: await modelsOf(ids),
+        total: kept.length,
+        truncated: matched.length > cap,
+      }
     },
 
     async systemCalls(taskIds, systemKind) {
@@ -476,6 +821,7 @@ export function createCallPersistence(db: PersistenceDb): CallStore {
       const { observationCalls } = tablesOf(db)
       const rows = await db
         .select({
+          id: observationCalls.id,
           taskId: observationCalls.taskId,
           startedAt: observationCalls.startedAt,
           endedAt: observationCalls.endedAt,
@@ -499,6 +845,7 @@ export function createCallPersistence(db: PersistenceDb): CallStore {
           ? []
           : [
               {
+                id: row.id,
                 taskId: row.taskId,
                 startedAt: Number(row.startedAt),
                 endedAt: row.endedAt === null ? null : Number(row.endedAt),

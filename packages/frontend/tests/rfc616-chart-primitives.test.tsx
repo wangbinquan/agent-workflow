@@ -7,12 +7,35 @@
 // same readout); "no sample" is a dash and never a zero; a share label is
 // printed inside a bar part only when it fits; colours come from the chart
 // tokens only; and the run observation overview uses the shared tile.
+//
+// RFC-630 design §9.3 / §13.2 adds: a stacked column whose parts add up to the
+// column and come with a legend; a column without a sample drawn as a gap and
+// announced as such, never as a zero; a tile's link is a real router link at its
+// bottom; and the hatched `wait` fill, built from existing tokens. It also carries over the inset
+// focus ring of the old daily chart's columns, now a column of ColumnChart (RFC-630 WP9).
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import {
+  Outlet,
+  RouterProvider,
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+} from '@tanstack/react-router'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { ColumnChart } from '../src/components/ColumnChart'
+import i18n from '../src/i18n'
+import {
+  COLUMN_CHART_DENSE_FROM,
+  ColumnChart,
+  columnChartPeak,
+  columnChartTicks,
+  columnChartLegendParts,
+  columnChartPartShares,
+  type ColumnChartItem,
+} from '../src/components/ColumnChart'
 import { HEAT_LEVELS, HeatScale, heatClassName } from '../src/components/HeatScale'
 import { MeterBar } from '../src/components/MeterBar'
 import { MetricGrid, MetricTile } from '../src/components/MetricTile'
@@ -90,10 +113,51 @@ describe('MetricTile', () => {
     expect(neutral!.textContent).toBe('▲ 升 9% · 较上一时段')
   })
 
-  test('the run observation overview and task page use the shared tile', () => {
+  test('a tile may lead somewhere: a real router link at its bottom', async () => {
+    const rootRoute = createRootRoute({ component: () => <Outlet /> })
+    const page = createRoute({
+      getParentRoute: () => rootRoute,
+      path: '/observability',
+      component: () => (
+        <MetricGrid testid="grid">
+          <MetricTile
+            label="成本"
+            value="¥41.20"
+            detail="2.9M Token"
+            link={{ label: '看成本', to: '/observability', search: { aspect: 'cost' } }}
+            testid="cost"
+          />
+          <MetricTile label="任务" value="48" testid="plain" />
+        </MetricGrid>
+      ),
+    })
+    const router = createRouter({
+      routeTree: rootRoute.addChildren([page]),
+      history: createMemoryHistory({ initialEntries: ['/observability'] }),
+    })
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    render(<RouterProvider router={router as any} />)
+    const link = await screen.findByRole('link', { name: '看成本' })
+    expect(link.tagName).toBe('A')
+    expect(link.classList.contains('metric-tile__go')).toBe(true)
+    expect(link.getAttribute('href')).toBe('/observability?aspect=cost')
+    // The arrow is decoration; the link is the last thing in the tile.
+    expect(link.querySelector('[aria-hidden="true"]')!.textContent).toBe(' →')
+    expect(screen.getByTestId('cost').lastElementChild).toBe(link)
+    expect(screen.getByTestId('plain').querySelector('.metric-tile__go')).toBeNull()
+    // Tiles in a row stretch to the tallest, so the link sits on the bottom edge of each.
+    const css = source('../src/styles.css')
+    const start = css.indexOf('\n.metric-tile__go {')
+    expect(start).toBeGreaterThan(0)
+    expect(css.slice(start, css.indexOf('}', start))).toContain('margin-top: auto;')
+  })
+
+  // RFC-630: the tiles of every scope and of one task or case (the old overview and task pages
+  // are gone with the old observation page).
+  test('the observation page’s tiles of a scope and of one unit use the shared tile', () => {
     for (const file of [
-      '../src/components/observability/ObservationOverview.tsx',
-      '../src/components/observability/ObservationTaskDetail.tsx',
+      '../src/components/observability/ObservationTiles.tsx',
+      '../src/components/observability/UnitView.tsx',
     ]) {
       expect(source(file)).toContain('<MetricTile')
       expect(source(file)).not.toContain('observability__metric')
@@ -206,6 +270,24 @@ describe('SegmentedBar', () => {
     expect(screen.getByTestId('row').className).toBe('viz-legend')
     expect(screen.getByTestId('row').querySelector('.viz-legend__value')).toBeNull()
   })
+
+  test('waiting is the hatched `wait` fill, in the bar and in its legend', () => {
+    const withWait: SegmentedBarPart[] = [
+      parts[0]!,
+      { key: 'wait', label: '等人', amount: 640, valueText: '10 小时 40 分', fill: 'wait' },
+    ]
+    render(<SegmentedBar parts={withWait} label="时间" />)
+    expect(screen.getByRole('button', { name: '等人: 10 小时 40 分 · 70%' }).className).toBe(
+      'segbar__seg viz-fill--wait',
+    )
+    cleanup()
+    render(<SegmentedBarLegend parts={withWait} testid="legend" />)
+    expect(
+      [...screen.getByTestId('legend').querySelectorAll('.viz-legend__swatch')].map(
+        (swatch) => swatch.className,
+      ),
+    ).toEqual(['viz-legend__swatch viz-fill--cat-1', 'viz-legend__swatch viz-fill--wait'])
+  })
 })
 
 describe('MeterBar', () => {
@@ -275,6 +357,249 @@ describe('ColumnChart', () => {
   test('nothing to show renders nothing', () => {
     const { container } = render(<ColumnChart items={[]} label="意见" />)
     expect(container.firstChild).toBeNull()
+    cleanup()
+    // Columns that all lack a sample are nothing to show either.
+    const none = render(
+      <ColumnChart items={items.map((item) => ({ ...item, value: null }))} label="意见" />,
+    )
+    expect(none.container.firstChild).toBeNull()
+  })
+
+  test('a column without a sample is a gap announced as such, never a zero', () => {
+    const noSample = i18n.t('columnChart.noSample')
+    render(
+      <ColumnChart
+        items={[
+          items[0]!,
+          { key: '2', label: '第 2 轮', value: null, valueText: '—', note: '没有跑到这一轮' },
+          items[2]!,
+        ]}
+        label="意见"
+        testid="chart"
+      />,
+    )
+    const columns = within(screen.getByRole('group', { name: '意见' })).getAllByRole('button')
+    expect(columns.map((column) => column.getAttribute('aria-label'))).toEqual([
+      '第 1 轮: 6.4 条 · 48 轮评审',
+      `第 2 轮: ${noSample} · 没有跑到这一轮`,
+      '第 3 轮: 0 条',
+    ])
+    const gap = columns[1]!
+    expect(gap.getAttribute('data-empty')).toBe('true')
+    expect(gap.querySelector('.column-chart__bar')).toBeNull()
+    expect(gap.querySelector('.column-chart__gap')).not.toBeNull()
+    expect(gap.querySelector('.column-chart__value')!.textContent).toBe('—')
+    // A real zero is still a column; the gap is not counted in the axis.
+    expect(columns[2]!.querySelector('.column-chart__bar')).not.toBeNull()
+    expect(columns[2]!.querySelector('.column-chart__gap')).toBeNull()
+    expect(
+      Number(
+        columns[0]!
+          .querySelector<HTMLElement>('.column-chart__bar')!
+          .style.getPropertyValue('--ratio'),
+      ),
+    ).toBeCloseTo(0.8)
+    fireEvent.focus(gap)
+    expect(screen.getByTestId('chart').querySelector('.viz-readout')!.textContent).toBe(
+      `第 2 轮: ${noSample} · 没有跑到这一轮`,
+    )
+  })
+
+  test('a stacked column is split by parts that add up to it, and a legend names the fills', () => {
+    const stacked: ColumnChartItem[] = [
+      {
+        key: 'd1',
+        label: '11-25',
+        value: 4,
+        valueText: '4.0M',
+        parts: [
+          { key: 'input', label: '输入', amount: 1, fill: 'cat-1', valueText: '1.0M' },
+          { key: 'cacheRead', label: '缓存读取', amount: 2, fill: 'cat-2', valueText: '2.0M' },
+          { key: 'output', label: '输出', amount: 1, fill: 'cat-4', valueText: '1.0M' },
+        ],
+      },
+      {
+        key: 'd2',
+        label: '11-26',
+        value: 2,
+        valueText: '2.0M',
+        parts: [
+          { key: 'input', label: '输入', amount: 0.5, fill: 'cat-1' },
+          { key: 'cacheRead', label: '缓存读取', amount: 0, fill: 'cat-2' },
+          { key: 'cacheWrite', label: '缓存写入', amount: 0.5, fill: 'cat-3' },
+          { key: 'output', label: '输出', amount: 1, fill: 'cat-4' },
+        ],
+      },
+      { key: 'd3', label: '11-27', value: null, valueText: '—' },
+    ]
+    render(<ColumnChart items={stacked} label="每天的 Token" testid="chart" />)
+    const block = screen.getByTestId('chart')
+    const [first, second, third] = within(
+      screen.getByRole('group', { name: '每天的 Token' }),
+    ).getAllByRole('button')
+    // The column is as tall as its value; its parts fill it and add up to all of it.
+    const bar = first!.querySelector<HTMLElement>('.column-chart__bar--stack')!
+    const top = niceAxis(4).top
+    expect(Number(bar.style.getPropertyValue('--ratio'))).toBeCloseTo(4 / top)
+    expect(
+      Number(
+        second!
+          .querySelector<HTMLElement>('.column-chart__bar--stack')!
+          .style.getPropertyValue('--ratio'),
+      ),
+    ).toBeCloseTo(2 / top)
+    const heights = [...bar.querySelectorAll<HTMLElement>('.column-chart__part')].map((part) =>
+      parseFloat(part.style.height),
+    )
+    expect(heights).toEqual([25, 50, 25])
+    expect(heights.reduce((sum, height) => sum + height, 0)).toBeCloseTo(100)
+    expect([...bar.querySelectorAll('.column-chart__part')].map((part) => part.className)).toEqual([
+      'column-chart__part viz-fill--cat-1',
+      'column-chart__part viz-fill--cat-2',
+      'column-chart__part viz-fill--cat-4',
+    ])
+    // A part without an amount is not drawn; the drawn ones still add up to the column.
+    const secondParts = [...second!.querySelectorAll<HTMLElement>('.column-chart__part')]
+    expect(secondParts.map((part) => part.getAttribute('data-part'))).toEqual([
+      'input',
+      'cacheWrite',
+      'output',
+    ])
+    expect(secondParts.reduce((sum, part) => sum + parseFloat(part.style.height), 0)).toBeCloseTo(
+      100,
+    )
+    // Every part's value is in the column's name; a part without its own text gives its share.
+    expect(first!.getAttribute('aria-label')).toBe(
+      '11-25: 4.0M · 输入 1.0M, 缓存读取 2.0M, 输出 1.0M',
+    )
+    expect(second!.getAttribute('aria-label')).toBe(
+      '11-26: 2.0M · 输入 25%, 缓存写入 25%, 输出 50%',
+    )
+    expect(third!.querySelector('.column-chart__gap')).not.toBeNull()
+    fireEvent.mouseEnter(first!)
+    expect(block.querySelector('.viz-readout')!.textContent).toBe(
+      '11-25: 4.0M · 输入 1.0M, 缓存读取 2.0M, 输出 1.0M',
+    )
+    // The legend names every part once, in the order first met.
+    const legend = block.querySelector('.viz-legend')!
+    expect(legend.className).toBe('viz-legend')
+    expect([...legend.querySelectorAll('li')].map((item) => item.textContent)).toEqual([
+      '输入',
+      '缓存读取',
+      '输出',
+      '缓存写入',
+    ])
+    expect(
+      [...legend.querySelectorAll('.viz-legend__swatch')].map((swatch) => swatch.className),
+    ).toEqual([
+      'viz-legend__swatch viz-fill--cat-1',
+      'viz-legend__swatch viz-fill--cat-2',
+      'viz-legend__swatch viz-fill--cat-4',
+      'viz-legend__swatch viz-fill--cat-3',
+    ])
+  })
+
+  test('the part shares and the legend are pure', () => {
+    expect(
+      columnChartPartShares([
+        { key: 'a', label: 'A', amount: 3, fill: 'cat-1' },
+        { key: 'b', label: 'B', amount: 0, fill: 'cat-2' },
+        { key: 'c', label: 'C', amount: 1, fill: 'wait' },
+      ]).map((part) => [part.key, part.share]),
+    ).toEqual([
+      ['a', 0.75],
+      ['c', 0.25],
+    ])
+    expect(columnChartPartShares([{ key: 'a', label: 'A', amount: 0, fill: 'cat-1' }])).toEqual([])
+    const part = (amount: number) => ({ key: 'a', label: 'A', amount, fill: 'cat-1' as const })
+    expect(
+      columnChartLegendParts([
+        { key: '1', label: '1', value: 1, valueText: '1', parts: [part(1)] },
+        { key: '2', label: '2', value: 2, valueText: '2', parts: [part(2)] },
+        { key: '3', label: '3', value: 3, valueText: '3' },
+      ]).map((legend) => [legend.key, legend.amount, legend.fill]),
+    ).toEqual([['a', 3, 'cat-1']])
+    // A chart without parts has no legend.
+    render(<ColumnChart items={items} label="意见" testid="plain" />)
+    expect(screen.getByTestId('plain').querySelector('.viz-legend')).toBeNull()
+  })
+})
+
+// RFC-630 visual check (2026-11-28): the actual-spend card draws a column a day. Thirty-one columns
+// of the plain form scrolled sideways inside the card, starting at the oldest day, and the values
+// printed above neighbouring columns ran into each other.
+describe('ColumnChart, dense form', () => {
+  const days = (count: number): ColumnChartItem[] =>
+    Array.from({ length: count }, (_, index) => ({
+      key: `d${index}`,
+      label: `11/${String(index + 1).padStart(2, '0')}`,
+      value: index === 4 ? 90 : index === 9 ? 90 : index,
+      valueText: `¥${index === 4 || index === 9 ? 90 : index}.00`,
+    }))
+
+  test('below the threshold every column prints its value and its label', () => {
+    render(<ColumnChart items={days(COLUMN_CHART_DENSE_FROM - 1)} label="每天" testid="chart" />)
+    const chart = screen.getByRole('group', { name: '每天' })
+    expect(chart.className).toBe('column-chart')
+    expect(chart.querySelectorAll('.column-chart__value')).toHaveLength(COLUMN_CHART_DENSE_FROM - 1)
+    expect(chart.querySelectorAll('.column-chart__label[data-tick]')).toHaveLength(0)
+    expect(chart.querySelectorAll('[data-peak]')).toHaveLength(0)
+  })
+
+  test('from the threshold on only the tallest column prints its value; every column keeps its name', () => {
+    render(<ColumnChart items={days(31)} label="每天" testid="chart" />)
+    const chart = screen.getByRole('group', { name: '每天' })
+    expect(chart.className).toBe('column-chart column-chart--dense')
+    // Two columns hold the largest value: the first of them is the peak.
+    expect(
+      [...chart.querySelectorAll('.column-chart__value')].map((value) => value.textContent),
+    ).toEqual(['¥90.00'])
+    const peaks = chart.querySelectorAll('[data-peak]')
+    expect(peaks).toHaveLength(1)
+    expect(peaks[0]!.getAttribute('aria-label')).toBe('11/05: ¥90.00')
+    const columns = within(chart).getAllByRole('button')
+    expect(columns).toHaveLength(31)
+    expect(columns[30]!.getAttribute('aria-label')).toBe('11/31: ¥30.00')
+    // The readout still says any column's value.
+    fireEvent.focus(columns[30]!)
+    expect(screen.getByTestId('chart').querySelector('.viz-readout')!.textContent).toBe(
+      '11/31: ¥30.00',
+    )
+  })
+
+  test('the axis names every n-th column counted from the newest, which is always named', () => {
+    render(<ColumnChart items={days(31)} label="每天" />)
+    const named = [...document.querySelectorAll<HTMLElement>('.column-chart__label')]
+      .filter((label) => label.dataset.tick !== 'false')
+      .map((label) => label.textContent)
+    expect(named).toEqual(['11/01', '11/06', '11/11', '11/16', '11/21', '11/26', '11/31'])
+    // Pure: a plain chart names every column; a dense one about seven, the last among them.
+    expect(columnChartTicks(3)).toEqual([true, true, true])
+    for (const count of [16, 17, 31, 53, 63]) {
+      const ticks = columnChartTicks(count)
+      expect(ticks).toHaveLength(count)
+      expect(ticks[count - 1]).toBe(true)
+      const shown = ticks.filter(Boolean).length
+      expect(shown).toBeGreaterThanOrEqual(5)
+      expect(shown).toBeLessThanOrEqual(8)
+    }
+  })
+
+  test('the peak is the first column of the largest value; a chart of gaps has none', () => {
+    expect(columnChartPeak(days(31))).toBe('d4')
+    expect(
+      columnChartPeak([
+        { key: 'a', label: 'a', value: null, valueText: '—' },
+        { key: 'b', label: 'b', value: 0, valueText: '0' },
+      ]),
+    ).toBe('b')
+    expect(columnChartPeak([{ key: 'a', label: 'a', value: null, valueText: '—' }])).toBeNull()
+  })
+
+  test('the dense form has its own rules in the stylesheet', () => {
+    const css = source('../src/styles.css')
+    expect(css).toContain('.column-chart--dense .column-chart__col {')
+    expect(css).toContain(".column-chart--dense .column-chart__label[data-tick='false'] {")
   })
 })
 
@@ -534,6 +859,12 @@ describe('HeatScale', () => {
 describe('chart styles', () => {
   const css = source('../src/styles.css').replace(/\/\*[\s\S]*?\*\//g, '')
   const section = css.slice(css.indexOf('.viz-fill--cat-1 {'))
+  // RFC-630: the chart section runs from the first fill through the observation page's own
+  // layout (the `.observation-stage/-cap/-unit` block and the `.observation-page/-agg/-records`
+  // block) and ends after its last rule, `.observation-records__search`. (It used to end at the
+  // old page's `.process-metrics__row`, which is gone with that page.)
+  const lastRule = section.indexOf('\n.observation-records__search {')
+  const end = lastRule < 0 ? -1 : section.indexOf('}', lastRule) + 1
 
   test('chart tokens exist for the light theme, the dark theme and the system-dark fallback', () => {
     const tokens = [
@@ -587,10 +918,13 @@ describe('chart styles', () => {
   })
 
   test('the chart primitives carry no colour literal of their own', () => {
-    const end = section.indexOf('.process-metrics__row')
     expect(end).toBeGreaterThan(0)
     const chartRules = section.slice(0, end)
     expect(chartRules.length).toBeGreaterThan(2_000)
+    // The scan covers both blocks of the observation page.
+    for (const rule of ['.observation-stage__note,', '.observation-page__controls,'])
+      expect([rule, chartRules.indexOf(`\n${rule}`) > 0]).toEqual([rule, true])
+    expect(css).not.toContain('.process-metrics')
     expect(chartRules.match(/#[0-9a-fA-F]{3,8}\b|rgba?\(/g) ?? []).toEqual([])
     for (const component of [
       'MetricTile',
@@ -599,9 +933,48 @@ describe('chart styles', () => {
       'ColumnChart',
       'TrendChart',
       'HeatScale',
+      'ExecutionSwimlane',
     ]) {
       const text = source(`../src/components/${component}.tsx`)
       expect([component, /#[0-9a-fA-F]{6}\b|rgba?\(/.test(text)]).toEqual([component, false])
     }
+  })
+
+  test('the `wait` fill is a hatch built from existing tokens, among the chart primitives', () => {
+    // RFC-630: it adds no token of its own, so the token and contrast checks above stay the
+    // whole palette; the text on it wears the text token, which reads on both stripes.
+    const start = section.indexOf('\n.viz-fill--wait {')
+    expect(start).toBeGreaterThan(0)
+    expect(start).toBeLessThan(end)
+    const wait = section.slice(start, section.indexOf('}', start))
+    expect(wait).toContain('repeating-linear-gradient(')
+    expect(wait).toContain('var(--viz-other)')
+    expect(wait).toContain('color: var(--text);')
+    expect(
+      wait
+        .match(/var\(--[a-z0-9-]+\)/g)!
+        .every((token) => /--(viz-other|panel|text)\)/.test(token)),
+    ).toBe(true)
+    expect(css).not.toMatch(/--viz-wait/)
+    // The shared column additions live in the same token-only section.
+    for (const rule of [
+      '.column-chart__gap {',
+      '.column-chart__bar--stack {',
+      '.metric-tile__go {',
+    ])
+      expect([rule, section.indexOf(`\n${rule}`) > 0]).toEqual([rule, true])
+  })
+
+  // Locks the inset focus ring of a column: the columns sit flush inside the scrolling chart, so
+  // an outset ring would be cut on every side. Carries over the daily chart's scenario of the
+  // deleted rfc371-v2-observation-layout test (RFC-630 WP9); ColumnChart is its successor.
+  test('a column draws its focus ring inside itself, from the shared focus tokens', () => {
+    const start = section.indexOf('\n.column-chart__col:focus-visible {')
+    expect(start).toBeGreaterThan(0)
+    expect(start).toBeLessThan(end)
+    const ring = section.slice(start, section.indexOf('}', start))
+    expect(ring).toContain('outline: var(--focus-ring-width) solid var(--focus-ring-color);')
+    expect(ring).toContain('outline-offset: var(--focus-ring-offset-inset);')
+    expect(css).toMatch(/--focus-ring-offset-inset:\s*calc\(-1 \* var\(--focus-ring-width\)\);/)
   })
 })

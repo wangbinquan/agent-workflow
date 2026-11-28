@@ -27,10 +27,12 @@ import { Field, TextArea } from '@/components/Form'
 import { LoadingState } from '@/components/LoadingState'
 import { NodeDetailDrawer } from '@/components/NodeDetailDrawer'
 import { ErrorBanner } from '@/components/ErrorBanner'
+import { workgroupRoomObservationTarget } from '@/components/observability/observationEntries'
 import { WorkgroupTaskConfigDialog } from '@/components/workgroup/WorkgroupTaskConfigDialog'
 import { RoomComposer } from '@/components/workgroup/room/RoomComposer'
 import { RoomSideCards } from '@/components/workgroup/room/RoomSideCards'
 import { RoomTimeline } from '@/components/workgroup/room/RoomTimeline'
+import { usePermission } from '@/hooks/useActor'
 import { useUserLookup } from '@/hooks/useUserLookup'
 import { describeApiError } from '@/i18n'
 import { roomShowsRoundDividers } from '@/lib/workgroup-mode'
@@ -60,6 +62,9 @@ export function WorkgroupRoom({ taskId, taskStatus, room }: WorkgroupRoomProps) 
   const { t } = useTranslation()
   const qc = useQueryClient()
   const canPost = canPostRoomMessage(taskStatus)
+  // RFC-630 §9.6: the run drawer's "查看观测" — this task, no filter (the room's turns are not
+  // stages of a definition). Gated like every entry into the observation page.
+  const canOpenObservation = usePermission('tasks:read')
 
   // Shares the page query's cache entry — needed by the run drawer.
   const nodeRuns = useQuery<TaskNodeRuns>({
@@ -318,6 +323,7 @@ export function WorkgroupRoom({ taskId, taskStatus, room }: WorkgroupRoomProps) 
           outputs={nodeRuns.data.outputs}
           onClose={() => setDrawerRunId(null)}
           onSelectRun={setDrawerRunId}
+          observation={canOpenObservation ? workgroupRoomObservationTarget(taskId) : null}
         />
       )}
     </div>

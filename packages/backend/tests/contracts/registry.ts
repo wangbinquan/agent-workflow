@@ -29,6 +29,10 @@ import {
   McpSchema,
   MaintenanceStatusSchema,
   ExecutionStatusSchema,
+  OBSERVATION_BUCKETS,
+  OBSERVATION_CALL_PAGE_SIZE,
+  OBSERVATION_TYPES,
+  OBSERVATION_UNIT_PAGE_SIZE,
   OverviewResponseSchema,
   ScheduledTaskListItemSchema,
   SkillSchema,
@@ -939,85 +943,157 @@ export const ENDPOINTS: EndpointSpec[] = [
   { method: 'POST', path: '/api/runtimes/:name/probe' },
   { method: 'POST', path: '/api/runtimes/:name/enabled' },
 
-  // RFC-371 v2: on-demand statistics over run calls; provider behaviour is
-  // covered by rfc371-v2-observation-store.test.ts, this inventory the mounted app.
-  ...(() => {
-    // Thirty whole UTC days, so the overview carries exactly thirty daily buckets.
+  // RFC-630: the run-observation page, computed on demand from the call ledger and the
+  // owners' facts. The numbers are covered by rfc630-*.test.ts and the routes by
+  // rfc630-observation-http.test.ts; this inventory covers the mounted app.
+  ...((): EndpointSpec[] => {
+    // Thirty whole UTC days: a weekly trend and exactly thirty daily actual-spend buckets.
     const from = Date.UTC(2026, 8, 1)
-    const window = { from: String(from), to: String(from + 30 * 86_400_000) }
-    const usage = z.object({
-      calls: z.number().int().nonnegative(),
-      input: z.number().int().nonnegative(),
-      costNano: z.number().int().nonnegative(),
+    const to = from + 30 * 86_400_000
+    const window = { from: String(from), to: String(to) }
+    const count = z.number().int().nonnegative()
+    const tokens = z.object({ input: count, cacheRead: count, cacheWrite: count, output: count })
+    const everything = z.object({
+      type: z.null(),
+      capability: z.null(),
+      unit: z.null(),
+      only: z.null(),
     })
+    const envelope = {
+      asOf: z.number(),
+      scope: everything,
+      viewerScope: z.enum(['all', 'own']),
+      identities: z.array(z.object({ id: z.string() })),
+    }
     return [
       {
         method: 'GET' as const,
-        path: '/api/observability/overview',
+        path: '/api/observability/scopes',
         happy: {
           query: window,
           schema: z.object({
             asOf: z.number(),
+            from: z.literal(from),
+            to: z.literal(to),
+            viewerScope: z.enum(['all', 'own']),
             partial: z.boolean(),
-            usage,
-            taskUsage: usage,
-            systemUsage: usage,
-            tasks: z.object({ total: z.number().int().nonnegative() }),
-            daily: z.array(z.object({ day: z.string() })).length(30),
-            topTasks: z.array(z.object({ taskId: z.string() })),
-            topAgents: z.array(z.object({ agentName: z.string() })),
+            types: z.array(
+              z.object({
+                type: z.enum(OBSERVATION_TYPES),
+                units: count,
+                capabilities: z.array(z.object({ id: z.string(), units: count })),
+              }),
+            ),
+            recentUnits: z.null(),
+            revisions: z.null(),
           }),
         },
       },
       {
         method: 'GET' as const,
-        path: '/api/observability/tasks',
+        path: '/api/observability/summary',
         happy: {
           query: window,
           schema: z.object({
-            asOf: z.number(),
-            items: z.array(z.object({ taskId: z.string(), usage })),
-            nextCursor: z.string().nullable(),
+            ...envelope,
+            from: z.literal(from),
+            to: z.literal(to),
+            grain: z.literal('unit'),
+            runsAre: z.literal('executions'),
+            totals: z.object({ units: count, calls: count, costNano: count, tokens }),
+            baseline: z.null(),
+            trend: z.object({
+              bucket: z.enum(OBSERVATION_BUCKETS),
+              points: z.array(z.object({ start: z.number(), end: z.number() })),
+            }),
+            breakdowns: z.object({}).passthrough(),
+            capability: z.null(),
+            invoked: z.null(),
+            hints: z.array(z.unknown()),
+            resolvedAlerts: z.array(z.unknown()),
           }),
         },
       },
-      { method: 'GET' as const, path: '/api/observability/tasks/:id' },
       {
         method: 'GET' as const,
-        path: '/api/observability/agents',
+        path: '/api/observability/units',
         happy: {
           query: window,
           schema: z.object({
-            partial: z.boolean(),
+            ...envelope,
+            from: z.literal(from),
+            to: z.literal(to),
+            items: z.array(
+              z.object({ type: z.string(), capability: z.object({ id: z.string() }) }),
+            ),
+            total: count,
+            page: z.literal(1),
+            pageSize: z.literal(OBSERVATION_UNIT_PAGE_SIZE),
             truncated: z.boolean(),
-            items: z.array(z.object({ agentName: z.string(), usage })),
           }),
         },
       },
       {
         method: 'GET' as const,
-        path: '/api/observability/models',
+        path: '/api/observability/calls',
         happy: {
           query: window,
           schema: z.object({
-            partial: z.boolean(),
+            ...envelope,
+            items: z.array(z.object({ id: z.string() })),
+            total: count,
+            page: z.literal(1),
+            pageSize: z.literal(OBSERVATION_CALL_PAGE_SIZE),
             truncated: z.boolean(),
-            items: z.array(z.object({ model: z.string(), usage })),
+          }),
+        },
+      },
+      { method: 'GET' as const, path: '/api/observability/units/:type/:unitId' },
+      { method: 'GET' as const, path: '/api/observability/units/:type/:unitId/calls' },
+      {
+        method: 'GET' as const,
+        path: '/api/observability/live',
+        happy: {
+          schema: z.object({
+            ...envelope,
+            counts: z.object({
+              running: count,
+              waiting: count,
+              interrupted: count,
+              openAlerts: count,
+            }),
+            truncated: z.object({ open: z.boolean(), interrupted: z.boolean() }),
+            longestWaitMs: z.number().nullable(),
+            waiting: z.array(z.unknown()),
+            alerts: z.array(z.unknown()),
           }),
         },
       },
       {
         method: 'GET' as const,
-        path: '/api/observability/system',
+        path: '/api/observability/actual',
         happy: {
           query: window,
           schema: z.object({
-            kinds: z.array(z.object({ kind: z.string(), usage })),
-            recent: z.array(z.object({ id: z.string() })),
-            nextCursor: z.string().nullable(),
+            ...envelope,
+            from: z.literal(from),
+            to: z.literal(to),
+            partial: z.boolean(),
+            totals: z.object({ calls: count, failedCalls: count, costNano: count, tokens }),
+            earlier: z.object({ units: count, tokens: count, costNano: count }),
+            // Scope "all": calls of deleted tasks and retired task kinds, inside the totals.
+            detached: z.object({ calls: count, tokens: count, costNano: count }),
+            bucket: z.literal('day'),
+            buckets: z
+              .array(
+                z.object({ start: z.number(), end: z.number(), spend: z.object({ calls: count }) }),
+              )
+              .length(30),
           }),
         },
       },
+
+      // RFC-371 v2: price lines per runtime and actual model (paths unchanged by RFC-630).
       {
         method: 'GET' as const,
         path: '/api/observability/pricing',
@@ -1052,68 +1128,8 @@ export const ENDPOINTS: EndpointSpec[] = [
         },
       },
       { method: 'POST' as const, path: '/api/observability/pricing/:runtimeId' },
-    ]
-  })(),
 
-  // RFC-616: process metrics, computed on demand from the ledgers. The numbers are
-  // covered by rfc616-process-*.test.ts; this inventory covers the mounted app.
-  ...(() => {
-    const from = Date.UTC(2026, 8, 1)
-    const window = { from: String(from), to: String(from + 30 * 86_400_000) }
-    const compared = z.object({ value: z.number().nullable(), baseline: z.number().nullable() })
-    return [
-      {
-        method: 'GET' as const,
-        path: '/api/observability/process/subjects',
-        happy: {
-          query: { ...window, kind: 'workflow' },
-          schema: z.object({
-            asOf: z.number(),
-            kind: z.literal('workflow'),
-            scope: z.enum(['all', 'own']),
-            partial: z.boolean(),
-            unitLimit: z.number().int().positive(),
-            items: z.array(z.object({ subjectId: z.string().nullable(), units: z.number().int() })),
-          }),
-        },
-      },
-      {
-        method: 'GET' as const,
-        path: '/api/observability/process/subjects/:kind/:subjectId',
-        happy: {
-          // A subject without units is still answered: every statistic is "no sample".
-          pathParams: { kind: 'workflow', subjectId: 'contract-process-none' },
-          query: window,
-          schema: z.object({
-            kind: z.literal('workflow'),
-            subjectId: z.string().nullable(),
-            subjectName: z.string().nullable(),
-            scope: z.enum(['all', 'own']),
-            counts: z.object({ total: z.literal(0) }),
-            metrics: z.object({ units: compared, successRate: compared }),
-            note: z.object({ units: z.literal(0), partial: z.literal(false) }),
-            compare: z.object({ mode: z.literal('off') }),
-            stages: z.array(z.unknown()),
-            hints: z.array(z.unknown()),
-            definition: z.null(),
-          }),
-        },
-      },
-      {
-        method: 'GET' as const,
-        path: '/api/observability/process/subjects/:kind/:subjectId/units',
-        happy: {
-          pathParams: { kind: 'workgroup', subjectId: 'contract-process-none' },
-          query: window,
-          schema: z.object({
-            asOf: z.number(),
-            items: z.array(z.object({ unitId: z.string() })),
-            nextCursor: z.string().nullable(),
-            identities: z.array(z.object({ id: z.string() })),
-          }),
-        },
-      },
-      { method: 'GET' as const, path: '/api/observability/process/units/:kind/:unitId' },
+      // RFC-616: text-theme analyses of one subject (paths unchanged by RFC-630).
       {
         method: 'GET' as const,
         path: '/api/observability/process/subjects/:kind/:subjectId/insight',
@@ -1137,7 +1153,7 @@ export const ENDPOINTS: EndpointSpec[] = [
         happy: {
           // Nothing to read, so nothing is queued and no model is called.
           pathParams: { kind: 'workflow', subjectId: 'contract-process-none' },
-          body: { from, to: from + 30 * 86_400_000 },
+          body: { from, to },
           status: 202,
           schema: z.object({ id: z.literal(''), status: z.literal('empty') }),
         },

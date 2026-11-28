@@ -15,12 +15,14 @@ describe('Phase C bundles', () => {
   })
 
   test('nodeDrawer stats column titles', () => {
+    // RFC-630 proposal §7: the drawer names its token sum as the observation page does
+    // (`observation.tokens.total`); the old "总 tokens" / "Tokens total" key is gone.
     setLanguage('en-US')
-    expect(i18n.t('nodeDrawer.statTokensTotal')).toBe('Tokens total')
+    expect(i18n.t('observation.tokens.total')).toBe('Tokens')
     expect(i18n.t('nodeDrawer.tabPrompt')).toBe('Prompt')
     expect(i18n.t('nodeDrawer.tabStats')).toBe('Stats')
     setLanguage('zh-CN')
-    expect(i18n.t('nodeDrawer.statTokensTotal')).toBe('总 tokens')
+    expect(i18n.t('observation.tokens.total')).toBe('Token')
   })
 
   test('nodeDrawer interpolations', () => {

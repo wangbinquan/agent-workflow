@@ -100,7 +100,8 @@ export const PROCESS_CAUSE_GROUP_OF = {
  *
  * The first three are the kinds the platform's own model calls are recorded with
  * when they belong to a task (`observation_calls.system_kind`); the next two are
- * the platform's own sessions inside a task, told apart by the rerun cause their
+ * the platform's own sessions inside a task. Their calls are recorded with their
+ * kind as well; the execution they run in is told apart by the rerun cause its
  * row was minted with. A call recorded with a kind this list does not name keeps
  * its recorded kind, so nothing is hidden behind "other".
  */

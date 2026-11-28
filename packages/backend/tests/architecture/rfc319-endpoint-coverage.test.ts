@@ -49,9 +49,26 @@ describe('RFC-319 R1 —— 端点命中账本的结构（无 journal 也必须�
     ).toBeGreaterThan(400)
   })
 
-  test('RFC-371 v2 run observation routes are mounted by the actual adapter', async () => {
+  test('RFC-630 run observation routes are mounted by the actual adapter', async () => {
     await buildFullRouteInventory()
     const mounted = new Set(declaredRoutes().map((r) => `${r.method} ${r.path}`))
+    for (const key of [
+      'GET /api/observability/scopes',
+      'GET /api/observability/summary',
+      'GET /api/observability/units',
+      'GET /api/observability/calls',
+      'GET /api/observability/units/:type/:unitId',
+      'GET /api/observability/units/:type/:unitId/calls',
+      'GET /api/observability/live',
+      'GET /api/observability/actual',
+      'GET /api/observability/pricing',
+      'GET /api/observability/pricing/:runtimeId/history',
+      'POST /api/observability/pricing/:runtimeId',
+      'GET /api/observability/process/subjects/:kind/:subjectId/insight',
+      'POST /api/observability/process/subjects/:kind/:subjectId/insight',
+    ])
+      expect(mounted.has(key), key).toBe(true)
+    // RFC-630 §7: the RFC-371 v2 statistics routes and the RFC-616 process routes it replaced.
     for (const key of [
       'GET /api/observability/overview',
       'GET /api/observability/tasks',
@@ -59,11 +76,12 @@ describe('RFC-319 R1 —— 端点命中账本的结构（无 journal 也必须�
       'GET /api/observability/agents',
       'GET /api/observability/models',
       'GET /api/observability/system',
-      'GET /api/observability/pricing',
-      'GET /api/observability/pricing/:runtimeId/history',
-      'POST /api/observability/pricing/:runtimeId',
+      'GET /api/observability/process/subjects',
+      'GET /api/observability/process/subjects/:kind/:subjectId',
+      'GET /api/observability/process/subjects/:kind/:subjectId/units',
+      'GET /api/observability/process/units/:kind/:unitId',
     ])
-      expect(mounted.has(key), key).toBe(true)
+      expect(mounted.has(key), key).toBe(false)
     expect(
       [...mounted].filter((key) => /observability\/(reports|tasks\/:id\/spans)/.test(key)),
     ).toEqual([])

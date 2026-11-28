@@ -1,4 +1,4 @@
-import type { Q1CaptureWindow, Q1Surface } from './compare'
+import type { Q1Surface } from './compare'
 
 type Value = { present: false } | { present: true; value: unknown }
 export interface Q1Difference {
@@ -6,26 +6,19 @@ export interface Q1Difference {
   readonly kind: 'value' | 'missing' | 'key-order' | 'serialization'
   readonly old: Value
   readonly new: Value
-  allowance?: 'node-run-seq' | 'observation-request-clock'
+  allowance?: 'node-run-seq'
 }
 const present = (value: unknown): Value => ({ present: true, value })
 const record = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value)
 const childPath = (path: string, key: string) =>
   /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(key) ? `${path}.${key}` : `${path}[${JSON.stringify(key)}]`
-const clockWithin = (item: Value, capture: Q1CaptureWindow) =>
-  item.present &&
-  typeof item.value === 'number' &&
-  Number.isSafeInteger(item.value) &&
-  item.value >= capture.startedAt &&
-  item.value <= capture.finishedAt
 
 /** Diagnostics only. The independent byte oracle remains the pass/fail authority. */
 export function q1ResponseDifferences(
   surface: Q1Surface,
   before: string,
   after: string,
-  windows?: { readonly before: Q1CaptureWindow; readonly after: Q1CaptureWindow },
 ): Q1Difference[] {
   if (before === after) return []
   const differences: Q1Difference[] = []
@@ -74,14 +67,6 @@ export function q1ResponseDifferences(
   }
   walk(present(old), present(next), '$')
   for (const difference of differences) {
-    if (
-      surface === 'observation' &&
-      difference.path === '$.asOf' &&
-      windows &&
-      clockWithin(difference.old, windows.before) &&
-      clockWithin(difference.new, windows.after)
-    )
-      difference.allowance = 'observation-request-clock'
     const seqIndex = /^\$\.runs\[(\d+)\]\.seq$/.exec(difference.path)?.[1]
     if (
       surface === 'node-runs' &&

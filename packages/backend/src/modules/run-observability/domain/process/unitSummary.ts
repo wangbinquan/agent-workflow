@@ -3,9 +3,14 @@
 //
 // Sampling rules (proposal §5):
 //   - time and first-pass statistics: succeeded units only;
-//   - token and cost statistics: ended units that have usage records;
+//   - per-unit token and cost statistics: ended units that have usage records;
 //   - rates over executions: every unit;
 //   - active units appear in listings but in no statistic.
+//
+// RFC-630 §6.3 / §8.3: token and cost compositions ("where the tokens went", by
+// cause and by system kind) are totals over every unit, running ones up to now,
+// so their parts add up to the cost tile. A unit's human interventions count its
+// own gate rounds only; rounds inherited from tasks it started are waiting time.
 
 import {
   PROCESS_CAUSE_GROUPS,
@@ -89,7 +94,8 @@ export function unitNumbers(facts: ProcessUnitFacts, now: number): ProcessUnitNu
   }
   const gateRounds = new Map<ProcessGateKind, number>()
   for (const gate of facts.gates) {
-    if (gate.void || gate.closedAt === null) continue
+    // RFC-630 §6.2: a round of a task this unit started is that task's intervention.
+    if (gate.void || gate.closedAt === null || gate.inherited === true) continue
     gateRounds.set(gate.kind, (gateRounds.get(gate.kind) ?? 0) + 1)
   }
   const operations = facts.operations.filter((operation) =>
@@ -136,6 +142,7 @@ export function unitCounts(numbers: readonly ProcessUnitNumbers[]): ProcessUnitC
     succeeded: count('succeeded'),
     failed: count('failed'),
     canceled: count('canceled'),
+    interrupted: count('interrupted'),
     active: count('active'),
   }
 }
@@ -203,7 +210,6 @@ export function timeSplitOf(numbers: readonly ProcessUnitNumbers[]): ProcessTime
   }
 }
 
-/** Waiting ÷ lead time over succeeded units. */
 /**
  * Some call behind these units had no price: their cost is a lower bound, and a cost of zero
  * means "not priced", not "free". One rule for the data note of a summary and the rows of a listing.
@@ -212,23 +218,29 @@ export function anyUnpriced(numbers: readonly ProcessUnitNumbers[]): boolean {
   return numbers.some((item) => item.facts.usageTotals.unpricedCalls > 0)
 }
 
+/**
+ * Waiting ÷ lead time over succeeded units that have a running-time record: the sample of the
+ * time split and of the wait-share tile (`observationMetricValue('waitShare')`), so the hint
+ * "most of the time is waiting" fires on, and quotes, the number the tile shows (RFC-630
+ * proposal §5.6, §6.3).
+ */
 export function waitShareOf(numbers: readonly ProcessUnitNumbers[]): number | null {
-  const succeeded = succeededOf(numbers)
+  const timed = succeededOf(numbers).filter((item) => item.time.autoMs !== null)
   return ratio(
-    sum(succeeded.map((item) => item.time.waitMs)),
-    sum(succeeded.map((item) => item.time.leadMs)),
+    sum(timed.map((item) => item.time.waitMs)),
+    sum(timed.map((item) => item.time.leadMs)),
   )
 }
 
 /**
- * Mean tokens of a unit by cause group. The six groups always add up to the
- * mean tokens of a unit. Durations are a share of the summed node-run time:
- * parallel runs overlap, so absolute values would not add up to anything.
+ * Tokens of the units by cause group. RFC-630 §8.3: totals over every unit (running ones up to
+ * now), no longer the mean of an ended unit, so the six groups add up to the units' tokens.
+ * Durations are a share of the summed node-run time: parallel runs overlap, so absolute values
+ * would not add up to anything.
  */
 export function causeSlicesOf(numbers: readonly ProcessUnitNumbers[]): ProcessCauseSlice[] {
-  const sample = tokenSampleOf(numbers)
   const tokens = new Map<ProcessCauseGroup, { tokens: number; costNano: number }>()
-  for (const item of sample) {
+  for (const item of numbers) {
     for (const [cause, value] of item.causeTokens) {
       const group = PROCESS_CAUSE_GROUP_OF[cause]
       const previous = tokens.get(group)
@@ -246,24 +258,17 @@ export function causeSlicesOf(numbers: readonly ProcessUnitNumbers[]): ProcessCa
     }
   }
   const activeTotal = sum([...active.values()])
-  // Apportion the rounded means so the six groups add up to the headline number exactly.
-  const groupTokens = PROCESS_CAUSE_GROUPS.map((cause) => tokens.get(cause)?.tokens ?? 0)
-  const groupCost = PROCESS_CAUSE_GROUPS.map((cause) => tokens.get(cause)?.costNano ?? 0)
-  const perUnit = (values: readonly number[]) =>
-    apportion(sample.length ? Math.round(sum(values) / sample.length) : 0, values)
-  const tokenParts = perUnit(groupTokens)
-  const costParts = perUnit(groupCost)
-  return PROCESS_CAUSE_GROUPS.map((cause, index) => ({
+  return PROCESS_CAUSE_GROUPS.map((cause) => ({
     cause,
-    tokens: tokenParts[index]!,
-    costNano: costParts[index]!,
+    tokens: tokens.get(cause)?.tokens ?? 0,
+    costNano: tokens.get(cause)?.costNano ?? 0,
     durationShare: ratio(active.get(cause) ?? 0, activeTotal),
   }))
 }
 
 /**
- * What the `system` slice was spent on, largest first. Its rounded mean is apportioned over
- * the kinds, so they add up to the slice exactly.
+ * What the `system` slice was spent on, largest first. The slice is apportioned over the kinds,
+ * so they add up to it exactly (with totals, RFC-630, the apportioning changes nothing).
  *
  * "System work" by itself says neither what ran nor where to change it. On real installations
  * it is mostly memory extraction, which took 13–55% of a task's tokens (2026-11-26) — a share
@@ -275,7 +280,7 @@ export function systemWorkOf(
 ): ProcessSystemWorkSlice[] {
   const system = causes.find((slice) => slice.cause === 'system')
   const totals = new Map<string, { tokens: number; costNano: number }>()
-  for (const item of tokenSampleOf(numbers)) {
+  for (const item of numbers) {
     for (const [kind, value] of item.systemTokens) {
       const previous = totals.get(kind)
       totals.set(kind, {

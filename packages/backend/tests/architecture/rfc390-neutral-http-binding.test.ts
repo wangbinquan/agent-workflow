@@ -26,7 +26,8 @@ const HTTP_OWNERS = [
   'createTaskCodeWorkspaceQueries',
   'composeClarifyFollowupGenerator',
   'composeRuntimeProbeConfigFence',
-  'createTaskObservationFacts',
+  // RFC-630: run observation's lifecycle alert facts are bound by the HTTP owner graph alone.
+  'createProcessAlertFacts',
   'composeWebhookIngressTransport',
   'createPostgresqlCapabilityTemplatePackageMutationOwner',
   'createPostgresqlResourcePackageExecutionAdapter',
@@ -221,6 +222,12 @@ describe('RFC-390 neutral HTTP binding', () => {
       'directAuthority',
       'directTaskInitiator',
     ])
+  })
+  test('RFC-630: the HTTP owner binds the alert facts once and no longer the retired task facts port', () => {
+    const http = units.find((unit) => unit.path === PREFIX + 'bootstrap/daemonHttpComposition.ts')!
+    expect(calls(http.source, 'createProcessAlertFacts')).toHaveLength(1)
+    expect(calls(http.source, 'composeRunObservation')).toHaveLength(1)
+    expect(http.text).not.toContain('createTaskObservationFacts')
   })
   test('application precedes maintenance and supplies its apply activity to both providers', () => {
     const session = units.find((unit) => unit.path === PREFIX + 'bootstrap/daemonSession.ts')!

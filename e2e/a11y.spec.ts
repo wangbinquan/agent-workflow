@@ -27,6 +27,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 
+import { observationEn } from '../packages/frontend/src/i18n/observation'
 import { startDaemon, type DaemonHandle } from './harness'
 import { routePopulatedInbox } from './inbox-fixtures'
 
@@ -467,31 +468,92 @@ test.describe('RFC-054 W2-6 — accessibility (axe-core) on key pages', () => {
     await expectNoCriticalOrSeriousAxeViolations(page, '/tasks/:id')
   })
 
-  // RFC-371 v2: the four statistics tabs and a task's call detail, light desktop and dark phone.
-  test('/observability tabs and task call detail pass a11y', async ({ page }) => {
-    await seedTerminalTask('observations')
+  // RFC-630: the observation page's seven aspects at scope "all", at one workflow and at one task
+  // (design §13.2), light desktop and dark phone. Each scope is opened once and its aspects are
+  // switched by their tabs, as a reader does.
+  test('/observability seven aspects at three scopes pass a11y (light desktop)', async ({
+    page,
+  }) => {
+    test.setTimeout(240_000)
+    const scopes = await seedObservationScopes()
     await setDaemonTheme('light')
     await primeAuth(page, daemon)
-    await page.goto(`${daemon.baseUrl}/observability`)
-    await expect(page.getByRole('heading', { name: 'Run observability', level: 1 })).toBeVisible()
-    await expect(page.getByText('Tokens in range', { exact: true })).toBeVisible()
-    await expectNoCriticalOrSeriousAxeViolations(page, '/observability (overview)')
-    for (const tab of ['Agents and models', 'System work', 'Tasks']) {
-      await page.getByRole('tab', { name: tab, exact: true }).click()
-      await expect(page.getByRole('tabpanel')).toBeVisible()
-      await expectNoCriticalOrSeriousAxeViolations(page, `/observability (${tab})`)
-    }
-    const task = page.getByRole('button', { name: 'View A11y task observations', exact: true })
-    await expect(task).toBeVisible()
-    await task.click()
-    const heading = page.getByRole('heading', { name: 'A11y task observations', level: 2 })
-    await expect(heading).toBeVisible()
-    await expectNoCriticalOrSeriousAxeViolations(page, '/observability (task detail)')
-    await page.setViewportSize({ width: 390, height: 844 })
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await scanObservationScopes(page, scopes, 'light')
+  })
+
+  test('/observability seven aspects at three scopes pass a11y (390 dark)', async ({ page }) => {
+    test.setTimeout(240_000)
+    const scopes = await seedObservationScopes()
     await setDaemonTheme('dark')
-    await page.reload()
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
-    await expect(heading).toBeVisible()
-    await expectNoCriticalOrSeriousAxeViolations(page, '/observability (390 dark)')
+    await primeAuth(page, daemon)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await scanObservationScopes(page, scopes, '390 dark')
   })
 })
+
+/** The aspect tabs of the observation page, in their order. */
+const OBSERVATION_ASPECTS = (
+  ['overview', 'cost', 'time', 'quality', 'human', 'stability', 'records'] as const
+).map((key) => observationEn.aspect[key])
+
+/** One scope of the observation page: its name in the scan's report and its URL search. */
+interface ObservationScanScope {
+  readonly label: string
+  readonly search: string
+}
+
+let observationScopes: Promise<readonly ObservationScanScope[]> | null = null
+
+/** "All", one workflow and one of its tasks — seeded once for both themes. */
+function seedObservationScopes(): Promise<readonly ObservationScanScope[]> {
+  observationScopes ??= (async () => {
+    const taskId = await seedTerminalTask('observations')
+    const response = await fetch(`${daemon.baseUrl}/api/tasks/${taskId}`, {
+      headers: { Authorization: `Bearer ${daemon.token}` },
+    })
+    expect(response.ok).toBe(true)
+    const { workflowId } = (await response.json()) as { workflowId: string }
+    return [
+      { label: 'all', search: 'aspect=overview' },
+      { label: 'workflow', search: `type=workflow&cap=${workflowId}` },
+      { label: 'task', search: `type=workflow&unit=${taskId}` },
+    ]
+  })()
+  return observationScopes
+}
+
+/** Every aspect of every scope, once nothing on it is still being computed. */
+async function scanObservationScopes(
+  page: Page,
+  scopes: readonly ObservationScanScope[],
+  variant: string,
+): Promise<void> {
+  const panel = page.getByRole('tabpanel')
+  const ready = async () => {
+    await expect(panel).toHaveAttribute('aria-busy', 'false')
+    await expect(panel.getByTestId('loading-state')).toHaveCount(0)
+  }
+  for (const scope of scopes) {
+    // The path is written out, not carried in the scope: the sweep-coverage guard reads the pages
+    // this spec scans from its `page.goto` calls.
+    await page.goto(`${daemon.baseUrl}/observability?${scope.search}`)
+    if (variant.includes('dark'))
+      await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+    await expect(
+      page.getByRole('heading', { name: observationEn.page.title, level: 1 }),
+    ).toBeVisible()
+    for (const aspect of OBSERVATION_ASPECTS) {
+      const tab = page
+        .getByRole('tablist', { name: observationEn.aspect.label, exact: true })
+        .getByRole('tab', { name: aspect, exact: true })
+      if ((await tab.getAttribute('aria-selected')) !== 'true') await tab.click()
+      await expect(tab).toHaveAttribute('aria-selected', 'true')
+      await ready()
+      await expectNoCriticalOrSeriousAxeViolations(
+        page,
+        `/observability ${scope.label} · ${aspect} (${variant})`,
+      )
+    }
+  }
+}

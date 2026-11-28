@@ -22,7 +22,12 @@
 //  4. A row without a recorded cause counts as a first execution and is tallied
 //     so the page can say how many there were.
 
-import { MANUAL_RETRY_RERUN_CAUSE, processCauseOf, type ProcessCause } from '@agent-workflow/shared'
+import {
+  MANUAL_RETRY_RERUN_CAUSE,
+  processCauseOf,
+  processSystemWorkOfRerunCause,
+  type ProcessCause,
+} from '@agent-workflow/shared'
 import type { ProcessExecution, ProcessFailureCode } from './model'
 
 const REPO_PREP_STAGE = 'system:repo-prep'
@@ -148,7 +153,11 @@ export interface ClassifiedExecutions {
   readonly runsWithoutCause: number
 }
 
-/** Classify rows and merge them by (stage, cause, round). */
+/**
+ * Classify rows and merge them by (stage, cause, round). RFC-630: a `system` execution (the
+ * platform's own session inside a task) also keeps what it was for, so the system kinds can be
+ * told apart.
+ */
 export function classifyExecutions(
   rows: readonly ExecutionInput[],
   wrappers: WrapperJudgement,
@@ -161,11 +170,14 @@ export function classifyExecutions(
     if (judgement.manualRetry) manualRetries += row.runs
     if (judgement.cause === null) continue
     if (judgement.withoutCause) runsWithoutCause += row.runs
-    const key = `${row.stageKey}\u0000${judgement.cause}\u0000${row.round ?? ''}`
+    const systemKind =
+      judgement.cause === 'system' ? processSystemWorkOfRerunCause(row.rerunCause) : undefined
+    const key = `${row.stageKey}\u0000${judgement.cause}\u0000${row.round ?? ''}\u0000${systemKind ?? ''}`
     const previous = merged.get(key)
     merged.set(key, {
       stageKey: row.stageKey,
       cause: judgement.cause,
+      ...(systemKind === undefined ? {} : { systemKind }),
       round: row.round,
       runs: (previous?.runs ?? 0) + row.runs,
       endedRuns: (previous?.endedRuns ?? 0) + row.endedRuns,

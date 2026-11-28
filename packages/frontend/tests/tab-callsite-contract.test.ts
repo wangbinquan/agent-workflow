@@ -165,9 +165,9 @@ const TRUE_TAB_CALLSITES = [
   'components/AgentImportDialog.tsx::agent-import-source',
   'components/NodeDetailDrawer.tsx::node-detail-drawer',
   'components/canvas/NodeInspector.tsx::workflow-node-inspector',
-  'components/observability/RunObservability.tsx::run-observation',
-  // RFC-616: the views of one process-metrics subject (overview, stages, human steps, …).
-  'components/process-metrics/ProcessSubject.tsx::process-view',
+  // RFC-630: the seven aspects of the observation page (the old page's five tabs and the views of
+  // one process-metrics subject are gone with it).
+  'components/observability/ObservationPage.tsx::observation-aspect',
   'components/repos/RepoBulkAddDialog.tsx::repo-group-bulk-add',
   'components/workflow-editor/WorkflowNodePicker.tsx::{categoryTabsId}',
   'routes/agents.new.tsx::agents-create',

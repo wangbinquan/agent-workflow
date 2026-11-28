@@ -398,7 +398,6 @@ describe('RFC-305 identity-access architecture', () => {
       'packages/backend/src/modules/resource-catalog/public/operations.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/resource-catalog/public/participants.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/resource-catalog/public/queries.ts -> @/modules/identity-access/public/participants',
-      'packages/backend/src/modules/run-observability/application/ports/taskFacts.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/runtime-management/application/ports/realtimeCompositionPolicy.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/runtime-management/application/realtimeChannelAccess.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/runtime-management/composition.ts -> @/modules/identity-access/public/participants',

@@ -28,6 +28,7 @@ import {
   CaseMembersDialogButton,
 } from '@/components/digital-employees/CaseMembersDialogButton'
 import { ErrorBanner } from '@/components/ErrorBanner'
+import { observationLink } from '@/components/observability/observationSearch'
 import { usePermission, useAuthSessionRevision } from '@/hooks/useActor'
 import { useTasksSync } from '@/hooks/useTasksSync'
 import { LoadingState } from '@/components/LoadingState'
@@ -492,7 +493,7 @@ function EmployeeCaseDetailPage(): ReactElement {
   const { caseId } = Route.useParams()
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
-  const { i18n } = useTranslation()
+  const { t, i18n } = useTranslation()
   const language = i18n.resolvedLanguage ?? i18n.language
   const zh = language.startsWith('zh')
   const queryClient = useQueryClient()
@@ -502,6 +503,8 @@ function EmployeeCaseDetailPage(): ReactElement {
   useTasksSync()
   const canResumePoint = usePermission('development-missions:retry')
   const canInteract = usePermission('development-missions:interact')
+  // RFC-630 §9.6 —— 「查看观测」：这次交办的观测；与其它进入运行观测页的入口同一个权限点。
+  const canOpenObservation = usePermission('tasks:read')
   // RFC-330 D19 —— 恢复按钮 = 权限点 ∧ 成员面的 canOperate（observer 只能看）。
   // 成员面尚未取到 / 取失败时**不**渲染按钮：这是一个会发起写的控件，不能靠乐观值。
   const members = useQuery<CaseMembers>({
@@ -856,6 +859,15 @@ function EmployeeCaseDetailPage(): ReactElement {
                 </a>
               )}
               <CaseMembersDialogButton caseId={caseId} />
+              {canOpenObservation ? (
+                <Link
+                  {...observationLink({ type: 'digital-employee', unit: caseId })}
+                  className="btn"
+                  data-testid="employee-case-observation-entry"
+                >
+                  {t('observation.entry.label')}
+                </Link>
+              ) : null}
               {typeRef === null ? null : (
                 <Link
                   to="/digital-employees/$typeRef"

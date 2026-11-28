@@ -19,8 +19,7 @@ import {
   PROCESS_METRIC_IDS,
   PROCESS_OPERATION_ACTIONS,
   PROCESS_SYSTEM_WORK_KINDS,
-  ProcessSummaryQuerySchema,
-  ProcessUnitsQuerySchema,
+  ProcessInsightQuerySchema,
   RERUN_CAUSES,
   processCauseOf,
   processRankBins,
@@ -165,31 +164,16 @@ describe('RFC-616 contract vocabulary', () => {
     expect(PROCESS_OPERATION_ACTIONS).toHaveLength(19)
   })
 
-  test('summary query: defaults, window limit and the revision split', () => {
+  // RFC-630: the summary and unit queries of the old page are gone; the queries of the
+  // observation page (window limit, revision split, unit filters) are locked in
+  // rfc630-observability.test.ts. The analysis query is the one query this contract keeps.
+  test('insight query: the window limit', () => {
     const day = 86_400_000
-    expect(ProcessSummaryQuerySchema.parse({ from: '0', to: String(day) })).toEqual({
+    expect(ProcessInsightQuerySchema.parse({ from: '0', to: String(day) })).toEqual({
       from: 0,
       to: day,
-      tzOffset: 0,
-      compare: 'off',
     })
-    expect(ProcessSummaryQuerySchema.safeParse({ from: 0, to: 367 * day }).success).toBe(false)
-    expect(ProcessSummaryQuerySchema.safeParse({ from: 5, to: 5 }).success).toBe(false)
-    expect(
-      ProcessSummaryQuerySchema.safeParse({ from: 0, to: day, compare: 'version' }).success,
-    ).toBe(false)
-    expect(
-      ProcessSummaryQuerySchema.parse({ from: 0, to: day, compare: 'version', split: '57' }).split,
-    ).toBe(57)
-    expect(ProcessSummaryQuerySchema.safeParse({ from: 0, to: day, origin: 'nope' }).success).toBe(
-      false,
-    )
-  })
-
-  test('units query defaults to every unit', () => {
-    expect(ProcessUnitsQuerySchema.parse({ from: 0, to: 1 }).status).toBe('all')
-    expect(ProcessUnitsQuerySchema.safeParse({ from: 0, to: 1, status: 'done' }).success).toBe(
-      false,
-    )
+    expect(ProcessInsightQuerySchema.safeParse({ from: 0, to: 367 * day }).success).toBe(false)
+    expect(ProcessInsightQuerySchema.safeParse({ from: 5, to: 5 }).success).toBe(false)
   })
 })

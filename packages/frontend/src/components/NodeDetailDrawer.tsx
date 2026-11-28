@@ -6,7 +6,10 @@
 //   - Events  — latest 500 events with kind filter chips; refetches on
 //               /ws/tasks/:id node.event invalidations.
 //   - Output  — port → value cards (copyable).
-//   - Stats   — start/finish/duration, exit code, token usage.
+//   - Stats   — start/finish/execution time, exit code, token usage, and (RFC-630 §9.6) the
+//               "查看观测" entry into the run-observation page when the caller passes a target.
+//               Token, cause and duration labels follow RFC-630 proposal §7 and are read from
+//               the observation vocabulary where it has them.
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { copyText } from '@/lib/clipboard'
@@ -15,9 +18,10 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { NodeRun, NodeRunEventsResponse, NodeRunOutput, Task } from '@agent-workflow/shared'
 import { NODE_EVENT_KIND } from '@agent-workflow/shared'
-import { useNavigate } from '@tanstack/react-router'
+import { Link, useNavigate } from '@tanstack/react-router'
 import { NodeDependencyTreeSection } from './agents/NodeDependencyTreeSection'
 import { LoadingState } from './LoadingState'
+import { observationLink, type ObservationLinkTarget } from './observability/observationSearch'
 import { ChildTaskLink } from './tasks/ChildTaskLink'
 import { SessionTab } from './node-session/SessionTab'
 import { StatusChip } from './StatusChip'
@@ -78,6 +82,12 @@ interface Props {
   onClose: () => void
   /** Allows the drawer to navigate between sibling/child runs. */
   onSelectRun?: (nodeRunId: string) => void
+  /**
+   * RFC-630 §9.6: where the Stats tab's "查看观测" leads (the task page: this task, only this
+   * stage; the workgroup room: this task). The caller passes it only to viewers who may open the
+   * observation page (`tasks:read`); absent or null, the tab has no entry.
+   */
+  observation?: ObservationLinkTarget | null
 }
 
 type Tab = 'session' | 'events' | 'output' | 'stats'
@@ -97,6 +107,7 @@ export function NodeDetailDrawer({
   outputs,
   onClose,
   onSelectRun,
+  observation,
 }: Props) {
   const { t } = useTranslation()
   const [tab, setTab] = useState<Tab>('session')
@@ -249,7 +260,13 @@ export function NodeDetailDrawer({
               {active && key === 'events' && <EventsTab query={eventsQuery} />}
               {active && key === 'output' && <OutputTab outputs={nodeOutputs} />}
               {active && key === 'stats' && (
-                <StatsTab run={run} history={history} onPickRetry={onSelectRun} agentId={agentId} />
+                <StatsTab
+                  run={run}
+                  history={history}
+                  onPickRetry={onSelectRun}
+                  agentId={agentId}
+                  observation={observation ?? null}
+                />
               )}
             </div>
           )
@@ -285,7 +302,7 @@ function SubProcessList({ shards, onPick }: { shards: NodeRun[]; onPick?: (id: s
                   {c.shardKey ?? t('nodeDrawer.shardNoKey')}
                 </code>
                 <span className="muted">
-                  {t('nodeDrawer.tokenPrefix')} {c.tokTotal ?? 0}
+                  {t('observation.tokens.total')} {c.tokTotal ?? 0}
                 </span>
               </button>
             </li>
@@ -358,12 +375,15 @@ function StatsTab({
   history,
   onPickRetry,
   agentId,
+  observation,
 }: {
   run: NodeRun
   history: NodeRun[]
   onPickRetry?: (id: string) => void
   /** RFC-022: primary agent name; null hides the dependency-tree section. */
   agentId: string | null
+  /** RFC-630 §9.6: the target of "查看观测"; null shows no entry. */
+  observation: ObservationLinkTarget | null
 }) {
   const { t } = useTranslation()
   // RFC-078: review rows surface the current round's content-anchored start,
@@ -378,179 +398,194 @@ function StatsTab({
   const cancellationKind = classifyCanceled(run)
   const decision = supersededDecision(run)
   return (
-    <dl className="task-meta">
-      <dt>{t('nodeDrawer.statStatus')}</dt>
-      <dd>{t(displayNoderunStatusKey(run))}</dd>
-      <dt>{t('nodeDrawer.statStarted')}</dt>
-      <dd>
-        {displayStarted === null ? t('common.emDash') : new Date(displayStarted).toLocaleString()}
-      </dd>
-      <dt>{t('nodeDrawer.statFinished')}</dt>
-      <dd>
-        {run.finishedAt === null ? t('common.emDash') : new Date(run.finishedAt).toLocaleString()}
-      </dd>
-      <dt>{t('nodeDrawer.statDuration')}</dt>
-      <dd>{duration}</dd>
-      <dt>{t('nodeDrawer.statExitCode')}</dt>
-      <dd>{run.exitCode === null ? t('common.emDash') : run.exitCode}</dd>
-      <dt>{t('nodeDrawer.statIteration')}</dt>
-      <dd>{run.iteration}</dd>
-      {/* RFC-354 — the frame this run belongs to, as the root→here breadcrumb
+    <>
+      {observation !== null && (
+        <div className="inspector__action-row">
+          <Link
+            {...observationLink(observation)}
+            className="btn btn--sm"
+            data-testid="node-drawer-observation-entry"
+          >
+            {t('observation.entry.label')}
+          </Link>
+        </div>
+      )}
+      <dl className="task-meta">
+        <dt>{t('nodeDrawer.statStatus')}</dt>
+        <dd>{t(displayNoderunStatusKey(run))}</dd>
+        <dt>{t('nodeDrawer.statStarted')}</dt>
+        <dd>
+          {displayStarted === null ? t('common.emDash') : new Date(displayStarted).toLocaleString()}
+        </dd>
+        <dt>{t('nodeDrawer.statFinished')}</dt>
+        <dd>
+          {run.finishedAt === null ? t('common.emDash') : new Date(run.finishedAt).toLocaleString()}
+        </dd>
+        <dt>{t('observation.duration.runTime')}</dt>
+        <dd>{duration}</dd>
+        <dt>{t('nodeDrawer.statExitCode')}</dt>
+        <dd>{run.exitCode === null ? t('common.emDash') : run.exitCode}</dd>
+        <dt>{t('nodeDrawer.statIteration')}</dt>
+        <dd>{run.iteration}</dd>
+        {/* RFC-354 — the frame this run belongs to, as the root→here breadcrumb
           of wrapper generations (`outer#1 › inner#0`); absent at the top scope
           and on rows from pre-frame daemons. */}
-      {formatFrameBreadcrumb(run) !== '' && (
-        <>
-          <dt>{t('nodeDrawer.statFrame')}</dt>
-          <dd>
-            <code data-testid="stats-frame">{formatFrameBreadcrumb(run)}</code>
-          </dd>
-        </>
-      )}
-      {/* RFC-189 — the authoritative lw workgroup round ordinal (wg_round);
+        {formatFrameBreadcrumb(run) !== '' && (
+          <>
+            <dt>{t('nodeDrawer.statFrame')}</dt>
+            <dd>
+              <code data-testid="stats-frame">{formatFrameBreadcrumb(run)}</code>
+            </dd>
+          </>
+        )}
+        {/* RFC-189 — the authoritative lw workgroup round ordinal (wg_round);
           absent on non-workgroup / free_collab rows. Codex 实现门 P3: api.get
           only CASTS the JSON — a pre-0095 remote daemon omits the field
           entirely (undefined, zod default never runs), so guard both. */}
-      {run.wgRound !== null && run.wgRound !== undefined && (
-        <>
-          <dt>{t('nodeDrawer.statWgRound')}</dt>
-          <dd data-testid="rfc189-wg-round">{run.wgRound}</dd>
-        </>
-      )}
-      <dt>{t('nodeDrawer.statRetry')}</dt>
-      {/* displayRetryForRun: workgroup host runs HISTORICALLY stored a turn
+        {run.wgRound !== null && run.wgRound !== undefined && (
+          <>
+            <dt>{t('nodeDrawer.statWgRound')}</dt>
+            <dd data-testid="rfc189-wg-round">{run.wgRound}</dd>
+          </>
+        )}
+        <dt>{t('nodeDrawer.statRetry')}</dt>
+        {/* displayRetryForRun: workgroup host runs HISTORICALLY stored a turn
           ordinal in retryIndex (pre-0095 rows still do), so the raw column
           would read "retried N times" on a turn that never failed — the
           lineage derivation holds under both the old and RFC-189 semantics. */}
-      <dd>{displayRetryForRun(run, history)}</dd>
-      {run.opencodeSessionId !== null && run.opencodeSessionId.length > 0 && (
-        <>
-          <dt>{t('nodeDrawer.statSession')}</dt>
-          <dd data-testid="rfc026-session-id">
-            <code>{run.opencodeSessionId.slice(0, 16)}</code>
-            {clarifyRoundForRun(run, history) > 0 && (
-              <span
-                className="chip chip--tight"
-                data-testid="rfc026-session-chip"
-                style={{ marginLeft: 8 }}
-              >
-                {t('clarify.node.chip.inline')}
-              </span>
-            )}
-          </dd>
-        </>
-      )}
-      <dt>{t('nodeDrawer.statTokensIn')}</dt>
-      <dd>{run.tokInput ?? t('common.emDash')}</dd>
-      <dt>{t('nodeDrawer.statTokensOut')}</dt>
-      <dd>{run.tokOutput ?? t('common.emDash')}</dd>
-      <dt>{t('nodeDrawer.statTokensTotal')}</dt>
-      <dd>{run.tokTotal ?? t('common.emDash')}</dd>
-      <dt>{t('nodeDrawer.statCacheCreate')}</dt>
-      <dd>{run.tokCacheCreate ?? t('common.emDash')}</dd>
-      <dt>{t('nodeDrawer.statCacheRead')}</dt>
-      <dd>{run.tokCacheRead ?? t('common.emDash')}</dd>
-      {cancellationKind === 'superseded' && decision !== null && (
-        <>
-          <dt>{t('nodeDrawer.statError')}</dt>
-          <dd className="task-meta__error">
-            {t('noderunStatus.supersededHint', {
-              decision: t(`noderunStatus.decision.${decision}`),
-            })}
-          </dd>
-        </>
-      )}
-      {cancellationKind === 'rollback' && decision !== null && (
-        <>
-          <dt>{t('nodeDrawer.statError')}</dt>
-          <dd className="task-meta__error">
-            {t('noderunStatus.rollbackHint', {
-              decision: t(`noderunStatus.decision.${decision}`),
-            })}
-          </dd>
-        </>
-      )}
-      {cancellationKind === 'manual' && run.errorMessage !== null && (
-        <>
-          <dt>{t('nodeDrawer.statError')}</dt>
-          {/* RFC-203 T4 (Codex impl-gate P2): localize ONLY genuine failure
+        <dd>{displayRetryForRun(run, history)}</dd>
+        {run.opencodeSessionId !== null && run.opencodeSessionId.length > 0 && (
+          <>
+            <dt>{t('nodeDrawer.statSession')}</dt>
+            <dd data-testid="rfc026-session-id">
+              <code>{run.opencodeSessionId.slice(0, 16)}</code>
+              {clarifyRoundForRun(run, history) > 0 && (
+                <span
+                  className="chip chip--tight"
+                  data-testid="rfc026-session-chip"
+                  style={{ marginLeft: 8 }}
+                >
+                  {t('clarify.node.chip.inline')}
+                </span>
+              )}
+            </dd>
+          </>
+        )}
+        {/* RFC-630 proposal §7: the four token classes and their sum, named as the
+          observation page names them. */}
+        <dt>{t('observation.tokens.input')}</dt>
+        <dd>{run.tokInput ?? t('common.emDash')}</dd>
+        <dt>{t('observation.tokens.cacheRead')}</dt>
+        <dd>{run.tokCacheRead ?? t('common.emDash')}</dd>
+        <dt>{t('observation.tokens.cacheWrite')}</dt>
+        <dd>{run.tokCacheCreate ?? t('common.emDash')}</dd>
+        <dt>{t('observation.tokens.output')}</dt>
+        <dd>{run.tokOutput ?? t('common.emDash')}</dd>
+        <dt>{t('observation.tokens.total')}</dt>
+        <dd>{run.tokTotal ?? t('common.emDash')}</dd>
+        {cancellationKind === 'superseded' && decision !== null && (
+          <>
+            <dt>{t('nodeDrawer.statError')}</dt>
+            <dd className="task-meta__error">
+              {t('noderunStatus.supersededHint', {
+                decision: t(`noderunStatus.decision.${decision}`),
+              })}
+            </dd>
+          </>
+        )}
+        {cancellationKind === 'rollback' && decision !== null && (
+          <>
+            <dt>{t('nodeDrawer.statError')}</dt>
+            <dd className="task-meta__error">
+              {t('noderunStatus.rollbackHint', {
+                decision: t(`noderunStatus.decision.${decision}`),
+              })}
+            </dd>
+          </>
+        )}
+        {cancellationKind === 'manual' && run.errorMessage !== null && (
+          <>
+            <dt>{t('nodeDrawer.statError')}</dt>
+            {/* RFC-203 T4 (Codex impl-gate P2): localize ONLY genuine failure
               rows. classifyCanceled returns 'manual' for canceled / interrupted
               rows too, whose errorMessage ('aborted by signal',
               'daemon-shutdown …') is not a task-failure token — running it
               through describeTaskFailure would mislabel them "Task execution
               failed". Those keep their raw message; failed / exhausted rows
               get the localized copy. */}
-          <dd className="task-meta__error" title={run.errorMessage}>
-            {run.status === 'failed' || run.status === 'exhausted'
-              ? describeTaskFailure({
-                  failureCode: run.failureCode ?? null,
-                  errorSummary: run.errorMessage,
-                }).title
-              : run.errorMessage}
-          </dd>
-        </>
-      )}
-      {agentId !== null && <StatsDependencyTreeRow agentId={agentId} />}
-      {history.length > 1 && (
-        <>
-          <dt>{t('nodeDrawer.statHistory')}</dt>
-          <dd>
-            <ul className="retries-history" data-testid="stats-history-list">
-              {/* RFC-354: one section per frame when the node ran in several
+            <dd className="task-meta__error" title={run.errorMessage}>
+              {run.status === 'failed' || run.status === 'exhausted'
+                ? describeTaskFailure({
+                    failureCode: run.failureCode ?? null,
+                    errorSummary: run.errorMessage,
+                  }).title
+                : run.errorMessage}
+            </dd>
+          </>
+        )}
+        {agentId !== null && <StatsDependencyTreeRow agentId={agentId} />}
+        {history.length > 1 && (
+          <>
+            <dt>{t('nodeDrawer.statHistory')}</dt>
+            <dd>
+              <ul className="retries-history" data-testid="stats-history-list">
+                {/* RFC-354: one section per frame when the node ran in several
                   wrapper generations; a single frame renders no header so a
                   flat workflow's list is byte-for-byte what it was. */}
-              {groupHistoryByFrame(history).flatMap((group, index, groups) => [
-                ...(groups.length > 1
-                  ? [
-                      <li
-                        key={`frame:${group.key}`}
-                        className="retries-history__frame muted"
-                        data-testid="stats-history-frame"
-                      >
-                        {group.scopePath === ''
-                          ? t('nodeDrawer.frameTop')
-                          : formatFrameBreadcrumb(group)}
-                      </li>,
-                    ]
-                  : []),
-                ...group.runs.map((r) => {
-                  const isActive = r.id === run.id
-                  return (
-                    <li key={r.id}>
-                      <button
-                        type="button"
-                        className={`retries-history__item${
-                          isActive ? ' retries-history__item--active' : ''
-                        }`}
-                        aria-current={isActive ? 'true' : undefined}
-                        disabled={isActive}
-                        onClick={() => onPickRetry?.(r.id)}
-                      >
-                        <code>
-                          {formatIterationLabel(
-                            r,
-                            { t },
-                            clarifyRoundForRun(r, history),
-                            displayRetryForRun(r, history),
+                {groupHistoryByFrame(history).flatMap((group, index, groups) => [
+                  ...(groups.length > 1
+                    ? [
+                        <li
+                          key={`frame:${group.key}`}
+                          className="retries-history__frame muted"
+                          data-testid="stats-history-frame"
+                        >
+                          {group.scopePath === ''
+                            ? t('nodeDrawer.frameTop')
+                            : formatFrameBreadcrumb(group)}
+                        </li>,
+                      ]
+                    : []),
+                  ...group.runs.map((r) => {
+                    const isActive = r.id === run.id
+                    return (
+                      <li key={r.id}>
+                        <button
+                          type="button"
+                          className={`retries-history__item${
+                            isActive ? ' retries-history__item--active' : ''
+                          }`}
+                          aria-current={isActive ? 'true' : undefined}
+                          disabled={isActive}
+                          onClick={() => onPickRetry?.(r.id)}
+                        >
+                          <code>
+                            {formatIterationLabel(
+                              r,
+                              { t },
+                              clarifyRoundForRun(r, history),
+                              displayRetryForRun(r, history),
+                            )}
+                          </code>{' '}
+                          <StatusChip kind={nodeRunStatusToKind(r.status)}>
+                            {t(displayNoderunStatusKey(r))}
+                          </StatusChip>
+                          {r.startedAt !== null && (
+                            <span className="muted">
+                              {new Date(r.startedAt).toLocaleTimeString()}
+                            </span>
                           )}
-                        </code>{' '}
-                        <StatusChip kind={nodeRunStatusToKind(r.status)}>
-                          {t(displayNoderunStatusKey(r))}
-                        </StatusChip>
-                        {r.startedAt !== null && (
-                          <span className="muted">
-                            {new Date(r.startedAt).toLocaleTimeString()}
-                          </span>
-                        )}
-                      </button>
-                    </li>
-                  )
-                }),
-              ])}
-            </ul>
-          </dd>
-        </>
-      )}
-    </dl>
+                        </button>
+                      </li>
+                    )
+                  }),
+                ])}
+              </ul>
+            </dd>
+          </>
+        )}
+      </dl>
+    </>
   )
 }
 

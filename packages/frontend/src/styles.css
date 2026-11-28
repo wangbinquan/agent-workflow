@@ -1211,7 +1211,7 @@
   outline-offset: 1px;
 }
 
-/* RFC-616 §11.3 — metric heat on the duty map (process-metrics page). A card
+/* RFC-616 §11.3 — metric heat on the duty map (RFC-630: the stage overview of the observation page). A card
  * carries `data-heat` only when its `toolState` returned a `heat` step, so the
  * authoring and runtime maps are untouched. The step replaces the card fill
  * (and, through the same variable, the fan-out stack behind it) and its ink
@@ -6282,10 +6282,6 @@ code {
   gap: var(--space-1);
 }
 
-.page__heading-back {
-  align-self: flex-start;
-}
-
 .page__title {
   margin: 0;
   color: var(--text);
@@ -6992,6 +6988,10 @@ button:disabled:hover {
 
 .table-viewport__scroller > table {
   width: 100%;
+}
+
+.table-viewport--none .table-viewport__scroller > table {
+  min-width: 0;
 }
 
 .table-viewport--sm .table-viewport__scroller > table {
@@ -12355,7 +12355,7 @@ details.form-section--compact[open] > summary {
   }
 }
 
-/* RFC-616 §11.3 — metric heat on the canvas (process-metrics page). `data-heat`
+/* RFC-616 §11.3 — metric heat on the canvas (RFC-630: the stage overview of the observation page). `data-heat`
  * and `.canvas-node__heat` exist only where the page passed `nodeHeat` for that
  * node, so every other canvas is untouched (golden-lock).
  *
@@ -17795,13 +17795,6 @@ mark.prior-comment-anchor[data-active='true'] {
 .data-table__expand {
   width: 24px;
   padding: 0;
-}
-.data-table__expand-btn {
-  padding: 0;
-  width: 22px;
-  height: 22px;
-  line-height: 18px;
-  text-align: center;
 }
 .data-table__expanded-row {
   /* Subtle contrast tint that works in both light and dark — text-color
@@ -30021,6 +30014,21 @@ button.status-chip {
   background: var(--danger-fill);
   color: var(--on-danger);
 }
+/* RFC-630 — time spent waiting for a person: stripes of the muted fill over the surface, framed
+   by the same fill, so it never reads as one more execution colour. Text on it wears the text
+   token, which reads on both the stripes and the surface in every theme. */
+.viz-fill--wait {
+  background-color: var(--panel);
+  background-image: repeating-linear-gradient(135deg, var(--viz-other) 0 3px, transparent 3px 7px);
+  box-shadow: inset 0 0 0 1px var(--viz-other);
+  color: var(--text);
+}
+/* A share printed inside a hatched part sits on a small plate of the surface. */
+.segbar__seg.viz-fill--wait .segbar__label {
+  padding: 0 2px;
+  border-radius: 2px;
+  background: var(--panel);
+}
 
 /* Doubled class: a heat step must win over the base fill of whatever cell carries it. */
 .viz-heat--1.viz-heat--1 {
@@ -30159,6 +30167,21 @@ button.status-chip {
 }
 .metric-tile__delta--neutral {
   color: var(--muted);
+}
+/* RFC-630 — where the tile leads. Tiles in a row stretch to the tallest, so the link sits on the
+   bottom edge of every one of them. */
+.metric-tile__go {
+  align-self: flex-start;
+  max-width: 100%;
+  margin-top: auto;
+  padding-top: var(--space-2);
+  color: var(--accent);
+  font-size: var(--font-sm);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.metric-tile__go:hover {
+  text-decoration: underline;
 }
 
 .segbar-block,
@@ -30300,6 +30323,55 @@ button.status-chip {
   text-align: center;
   white-space: nowrap;
 }
+/* RFC-630 — a stacked column: the parts split the bar, the first one at the bottom, each
+   separated from the one below it by a hairline of the surface. */
+.column-chart__bar--stack {
+  display: flex;
+  flex-direction: column-reverse;
+  overflow: hidden;
+  background: none;
+}
+.column-chart__part {
+  display: block;
+  flex: 0 0 auto;
+  min-height: 1px;
+}
+.column-chart__part + .column-chart__part {
+  border-bottom: 1px solid var(--panel);
+}
+/* No sample: an outline on the axis where the column would be, so it is not read as a zero. */
+.column-chart__gap {
+  width: 24px;
+  height: 8px;
+  border: 1px dashed var(--viz-axis);
+  border-bottom: 0;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+}
+.column-chart__col[data-empty] .column-chart__value {
+  color: var(--muted);
+  font-weight: normal;
+}
+/* RFC-630 — a dense chart (a column a day over weeks): the columns thin out so the series fits
+   the card; only the tallest column prints its value and only every n-th label is on the axis,
+   so both may be wider than their column. */
+.column-chart--dense .column-chart__col {
+  flex: 1 0 8px;
+  max-width: 40px;
+}
+.column-chart--dense .column-chart__bar,
+.column-chart--dense .column-chart__gap {
+  width: clamp(4px, 60%, 16px);
+}
+.column-chart--dense .column-chart__value {
+  white-space: nowrap;
+}
+.column-chart--dense .column-chart__label {
+  display: flex;
+  justify-content: center;
+}
+.column-chart--dense .column-chart__label[data-tick='false'] {
+  visibility: hidden;
+}
 
 .trend-chart__scroll {
   overflow-x: auto;
@@ -30375,12 +30447,309 @@ button.status-chip {
   min-width: 0;
 }
 
+/* RFC-371 / RFC-630 — the execution swimlane (ExecutionSwimlane): one time axis, a lane per row,
+   any number of execution and waiting segments in a lane. The lanes scroll inside their table
+   viewport on a narrow screen. */
+.execution-swimlane-block {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.execution-swimlane {
+  width: 100%;
+  table-layout: fixed;
+}
+.execution-swimlane th:first-child {
+  width: 30%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.execution-swimlane__axis {
+  position: relative;
+  display: block;
+  height: 1.75rem;
+  margin-inline: 1px;
+  padding-top: var(--space-2);
+  color: var(--muted);
+  font-weight: normal;
+  text-transform: none;
+  letter-spacing: normal;
+  white-space: nowrap;
+}
+.execution-swimlane__axis span {
+  position: absolute;
+  transform: translateX(-50%);
+}
+.execution-swimlane__axis span:first-child {
+  transform: none;
+}
+.execution-swimlane__axis span:last-child {
+  transform: translateX(-100%);
+}
+.execution-swimlane__track {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: var(--space-5);
+  overflow: hidden;
+  background-color: var(--bg);
+  background-image: linear-gradient(to right, var(--viz-grid) 1px, transparent 1px);
+  background-size: 25% 100%;
+  border-inline: 1px solid var(--viz-grid);
+}
+.execution-swimlane__seg {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  display: flex;
+  align-items: center;
+  min-width: 3px;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-size: var(--font-xs);
+  line-height: 1;
+  cursor: default;
+}
+/* Executions sit above the waits they overlap; the focused segment above everything. */
+.execution-swimlane__seg[data-kind='run'] {
+  z-index: 1;
+}
+.execution-swimlane__seg[data-selectable] {
+  cursor: pointer;
+}
+.execution-swimlane__seg[data-point] {
+  transform: translateX(-50%);
+}
+.execution-swimlane__seg:hover,
+.execution-swimlane__seg:focus-visible {
+  filter: brightness(1.1);
+}
+/* The track clips what runs past the axis, so the ring is drawn inside the segment. */
+.execution-swimlane__seg:focus-visible {
+  z-index: 2;
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-offset-inset);
+}
+/* Not finished: a square, dashed right end at the edge of what is known. */
+.execution-swimlane__seg[data-open] {
+  border-inline-end: 3px dashed var(--text);
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+/* Failed: a ring and a ✕, never the colour alone. */
+.execution-swimlane__seg[data-failed] {
+  box-shadow: inset 0 0 0 2px var(--danger-fg);
+}
+.execution-swimlane__failed {
+  flex: 0 0 auto;
+  margin-inline-start: 2px;
+  padding: 1px 2px;
+  border-radius: 2px;
+  background: var(--panel);
+  color: var(--danger-fg);
+  font-weight: 700;
+}
+
+/* RFC-630 — the scope bar (ScopeBar): a breadcrumb of levels, the picker of the next level and
+   the "only" filter. Every piece may shrink and the bar wraps, so a long name never makes the page
+   scroll sideways. */
+.scope-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+  max-width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+}
+.scope-bar__label {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-size: var(--font-sm);
+}
+.scope-bar__trail {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.scope-bar__item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: 100%;
+}
+.scope-bar__sep {
+  flex: 0 0 auto;
+  color: var(--muted);
+}
+/* A name that does not fit is cut with an ellipsis; its full text is in the title and the picker. */
+.scope-bar__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.scope-bar .scope-bar__go {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  padding-inline: var(--space-2);
+}
+.scope-bar__here,
+.scope-bar__plain {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  padding-inline: var(--space-2);
+}
+.scope-bar__here {
+  font-weight: 600;
+}
+.scope-bar__plain {
+  color: var(--muted);
+}
+.scope-bar .select {
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 0;
+  max-width: min(100%, 40ch);
+}
+.scope-bar .scope-bar__picker {
+  font-weight: 600;
+}
+.scope-bar .scope-bar__picker--add {
+  border-style: dashed;
+  background: transparent;
+  color: var(--muted);
+  font-weight: normal;
+}
+.scope-bar__link {
+  flex: 0 0 auto;
+  font-size: var(--font-sm);
+  white-space: nowrap;
+}
+.scope-bar__filter {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: 100%;
+  margin-inline-start: auto;
+}
+.scope-bar__tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  max-width: 100%;
+  padding: 2px 2px 2px var(--space-3);
+  border: 1px solid var(--warn-border);
+  border-radius: var(--radius-md);
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+  font-weight: 600;
+}
+.scope-bar .scope-bar__clear {
+  flex: 0 0 auto;
+  color: inherit;
+  font-size: var(--font-md);
+}
+
+/* RFC-630 — a sortable column header (SortHeaderCell). The button keeps the header's own type
+   and alignment; the sorted column's title and arrow take the text colour, the others keep the
+   muted header colour with a two-way arrow. */
+.data-table__sort-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: inherit;
+  text-transform: inherit;
+  white-space: inherit;
+  cursor: pointer;
+}
+.data-table__sort-button:hover {
+  color: var(--text);
+}
+.data-table__sort-button:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-offset);
+}
+.data-table__sort-icon {
+  flex: 0 0 auto;
+  font-size: var(--font-xs);
+}
+.data-table__sort[aria-sort] .data-table__sort-button {
+  color: var(--text);
+}
+
 /* ============================================================================
-   RFC-616 — the process metrics tab of run observation (.process-metrics).
-   Layout only: tiles, charts, tables, chips and cards are the shared primitives.
+   RFC-630 package B — what only one capability type or one unit has on the
+   observation page: the stage overview (.observation-stage), the type-specific
+   cards (.observation-cap) and the view of one task or case (.observation-unit).
+   Layout only: tiles, charts, tables, chips, cards and the swimlane are the
+   shared primitives.
    ========================================================================== */
+.observation-stage__note,
+.observation-cap__note {
+  margin: 0;
+  font-size: var(--font-sm);
+}
+/* A segmented control in a card: `.page-filter` lets it scroll inside itself on a narrow
+   screen; here it keeps its own width and does not push what follows it down. */
+.observation-stage__picker,
+.observation-cap__picker {
+  align-self: flex-start;
+  max-width: 100%;
+  margin-bottom: 0;
+  min-width: 0;
+}
+.observation-stage__canvas {
+  height: min(60vh, 520px);
+}
+
+.observation-cap__subtitle {
+  margin: 0;
+  font-size: var(--font-md);
+  font-weight: 600;
+  line-height: 1.45;
+}
+.observation-cap__grid2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: var(--space-3);
+}
+.observation-cap__grid2 > * {
+  min-width: 0;
+}
 /* A sentence and the action that goes with it, on one line while they fit. */
-.process-metrics__row {
+.observation-cap__row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -30388,81 +30757,202 @@ button.status-chip {
   gap: var(--space-2) var(--space-4);
   min-width: 0;
 }
-/* A segmented control inside a filter bar or a card head: `.page-filter` lets it scroll inside
-   itself on a narrow screen; here it must not push what follows it down. */
-.process-metrics__picker {
-  margin-bottom: 0;
-  min-width: 0;
-}
-.process-metrics__note {
-  margin: 0;
-  font-size: var(--font-sm);
-}
-/* Under the legend of the token causes: what the two causes mean whose names do not say it. */
-.process-metrics__cause-notes {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-}
-.process-metrics__subtitle {
-  margin: 0;
-  font-size: var(--font-md);
-  font-weight: 600;
-  line-height: 1.45;
-}
-.process-metrics__grid2 {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
-  gap: var(--space-3);
-}
-.process-metrics__grid2 > * {
-  min-width: 0;
-}
-/* A segmented control inside a card keeps its own width instead of stretching. */
-.process-metrics .card__body > .segmented {
-  align-self: flex-start;
-}
-.process-metrics__canvas {
-  height: min(60vh, 520px);
-}
-.process-metrics__group-row > th {
-  background: color-mix(in srgb, var(--text) 4%, transparent);
-  color: var(--muted);
-  font-size: var(--font-sm);
-  font-weight: 600;
-}
-/* One step per level of nesting: a node inside a loop inside a git wrapper sits two steps in. */
-.data-table .process-metrics__indent {
-  padding-left: calc(12px + 16px * var(--depth, 1));
-}
-/* The name column of a wide table: with ten columns beside it the name would otherwise be
-   squeezed to one character a line. It keeps this width and the table scrolls in its viewport. */
-.data-table .process-metrics__name {
-  min-width: 14em;
-}
-.process-metrics__expanded {
-  padding: var(--space-3) var(--space-4);
-}
-
-.process-facts {
+.observation-cap__facts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
-  gap: 10px var(--space-4);
+  gap: var(--space-2) var(--space-4);
   margin: 0;
 }
-.process-facts dt {
+.observation-cap__facts dt {
   color: var(--muted);
   font-size: var(--font-sm);
 }
-.process-facts dd {
+.observation-cap__facts dd {
   margin: 0;
   font-size: var(--font-md);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
+.observation-cap__themes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.observation-cap__theme-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.observation-cap__theme {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--border);
+}
+.observation-cap__theme-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+}
+.observation-cap__theme-name {
+  font-size: var(--font-md);
+  font-weight: 600;
+}
+.observation-cap__theme-quote {
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  font-size: var(--font-sm);
+  overflow-wrap: anywhere;
+}
+.observation-cap__theme-advice {
+  margin: 0;
+  font-size: var(--font-sm);
+}
 
-.process-hints {
+/* A row of the whole course: the stage's name, one step in per level of nesting, and the
+   links to the tasks it started. */
+.observation-unit__lane {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2);
+  padding-inline-start: calc(var(--depth, 0) * 1em);
+  min-width: 0;
+}
+.observation-unit__children {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  font-size: var(--font-sm);
+  font-weight: 400;
+}
+.observation-unit__in-child {
+  font-size: var(--font-sm);
+  font-weight: 400;
+}
+.observation-unit__waiting {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.observation-unit__invoked {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--font-sm);
+  overflow-wrap: anywhere;
+}
+
+/* ============================================================================
+   RFC-630 package A — the observation page (.observation-page), what every scope
+   of it shows (.observation-agg) and its records (.observation-records).
+   Layout only: tiles, charts, tables, chips, cards, the scope bar, the filter bar
+   and the pagination are the shared primitives.
+   ========================================================================== */
+.observation-page__controls,
+.observation-page__panel {
+  min-width: 0;
+}
+/* As for `.observation-agg__note`: a reset without specificity, so a `.stack--*` still spaces them. */
+:where(.observation-page__basis, .observation-page__recent) {
+  margin: 0;
+}
+.observation-page__basis,
+.observation-page__recent {
+  font-size: var(--font-sm);
+}
+/* A link inside one of the page's sentences is underlined: its colour alone is too close to the
+   muted text around it to tell it apart (axe link-in-text-block). */
+:is(.observation-page__recent, .observation-agg__note) .link {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.observation-page__note-list {
+  margin: 0;
+  padding-left: 1.2em;
+}
+
+/* The split chart beside the trend chart; one column on a narrow screen. */
+.observation-agg__pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: var(--space-3);
+}
+.observation-agg__pair > * {
+  min-width: 0;
+}
+/* The margin reset has no specificity, so inside a `.stack--*` the stack's spacing still applies. */
+:where(.observation-agg__note) {
+  margin: 0;
+}
+.observation-agg__note {
+  font-size: var(--font-sm);
+}
+.observation-agg__notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+:where(.observation-agg__subhead) {
+  margin: 0;
+}
+.observation-agg__subhead {
+  font-size: var(--font-md);
+  font-weight: 600;
+}
+/* A segmented control in a card or a filter bar: `.page-filter` lets it scroll inside itself on a
+   narrow screen; here it must not push what follows it down. */
+.observation-agg__picker {
+  margin-bottom: 0;
+  min-width: 0;
+}
+/* The name column of a wide table keeps a readable width; the table scrolls in its viewport. */
+.data-table .observation-agg__name,
+.data-table .observation-records__name {
+  min-width: 12em;
+}
+.data-table .observation-records__capability {
+  min-width: 8em;
+}
+/* One step per level of nesting: a stage inside a loop inside a Git wrapper sits two steps in. */
+.data-table .observation-agg__indent {
+  padding-left: calc(12px + 16px * var(--depth, 1));
+}
+/* A second line under a name: the capability's type, the model's runtime, the round. */
+.observation-agg__sub {
+  display: block;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--font-xs);
+  font-weight: 400;
+}
+.observation-agg__price {
+  margin-top: var(--space-1);
+}
+.observation-agg__rest > th,
+.observation-agg__rest > td {
+  color: var(--muted);
+}
+.observation-agg__total > th,
+.observation-agg__total > td,
+.observation-records__total > th,
+.observation-records__total > td {
+  border-top: 1px solid var(--border);
+  font-weight: 600;
+}
+
+.observation-agg__hints {
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -30470,69 +30960,50 @@ button.status-chip {
   padding: 0;
   list-style: none;
 }
-.process-hint {
+.observation-agg__hint {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: start;
   gap: var(--space-1) var(--space-3);
   padding: var(--space-3) 14px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--panel);
 }
-.process-hint__title {
-  margin: 0;
-  font-size: var(--font-md);
-  font-weight: 600;
-}
-.process-hint__body,
-.process-hint__go {
-  grid-column: 2;
-  margin: 0;
-  font-size: 13px;
-}
-.process-hint__body {
-  color: var(--muted);
-}
-
-.process-themes {
+.observation-agg__hint-text {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
-}
-.process-themes__group {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-1);
   min-width: 0;
 }
-.process-theme {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: var(--space-3) 0;
-  border-top: 1px solid var(--border);
-}
-.process-theme__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 6px var(--space-3);
-}
-.process-theme__name {
+.observation-agg__hint-title {
+  margin: 0;
   font-size: var(--font-md);
   font-weight: 600;
 }
-.process-theme__quote {
+.observation-agg__hint-body {
   margin: 0;
-  padding: 6px 10px;
-  border-radius: var(--radius-md);
-  background: var(--bg);
-  font-size: 13px;
-  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: var(--font-sm);
 }
-.process-theme__advice {
+.observation-agg__hint-go {
+  white-space: nowrap;
+}
+@media (max-width: 560px) {
+  .observation-agg__hint {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .observation-agg__hint-go {
+    grid-column: 2;
+    justify-self: start;
+  }
+}
+
+.observation-records__search {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
   margin: 0;
-  font-size: 13px;
 }

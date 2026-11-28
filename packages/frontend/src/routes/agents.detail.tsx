@@ -39,6 +39,8 @@ import { IntentProvenanceBadge } from '@/components/IntentProvenanceBadge'
 import { ErrorBanner } from '@/components/ErrorBanner'
 import { FeedbackStack } from '@/components/FeedbackStack'
 import { LoadingState } from '@/components/LoadingState'
+import { agentObservationTarget } from '@/components/observability/observationEntries'
+import { observationLink } from '@/components/observability/observationSearch'
 import { usePermission } from '@/hooks/useActor'
 import { useResourceAccess } from '@/hooks/useResourceAccess'
 import { validateAgentPortState } from '@/lib/agent-ports'
@@ -72,6 +74,8 @@ function AgentDetailPage() {
   const canDelete = usePermission('agents:delete') && resourceAccess.canManage
   const canExecuteTasks = usePermission('tasks:execute')
   const canReadRuntime = usePermission('runtime:read')
+  // RFC-630 §9.6 —— 「查看观测」：全部范围、只看这个 Agent；与其它进入运行观测页的入口同一个权限点。
+  const canOpenObservation = usePermission('tasks:read')
   const tour = useTour()
   const [activeTab, setActiveTab] = useState<AgentTab>('basics')
   const [jsonFocusTarget, setJsonFocusTarget] = useState<AgentJsonFieldKey>()
@@ -243,6 +247,15 @@ function AgentDetailPage() {
               mount={{ resourceType: 'agent', resourceId: id }}
               data-testid="agent-intent-entry"
             />
+            {canOpenObservation && (
+              <Link
+                {...observationLink(agentObservationTarget(id, query.data?.name ?? ''))}
+                className="btn"
+                data-testid="agent-observation-entry"
+              >
+                {t('observation.entry.label')}
+              </Link>
+            )}
             {canExecuteTasks &&
               query.data?.builtin !== true &&
               (resourceStatusQuery.data?.ok !== false ? (

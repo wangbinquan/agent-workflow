@@ -4,7 +4,7 @@ import { loadTaskFailureCodes } from '@/modules/task-execution/infrastructure/ta
 import { taskNodeRunsProjection } from '@/modules/task-execution/infrastructure/taskRouteOperations'
 import { compareRunSequence } from '@/modules/task-execution/domain/runSelection/ordering'
 import { requireRunSequence } from '@/modules/task-execution/domain/runSequence'
-import { createTaskObservationFacts } from '@/modules/task-execution/infrastructure/taskObservationFacts'
+import { createProcessTaskFacts } from '@/modules/task-execution/composition/processFacts'
 import { deriveFrontier } from '@/modules/task-execution/engine/scope/dagFrontier'
 import type { WorkflowDefinition } from '@agent-workflow/shared'
 // RFC-395 N-b2: real mint transactions, explicit identities and command generations.
@@ -366,8 +366,15 @@ describeEachProvider('RFC-395 target run mint identities', (h) => {
     expect(await createRunSelectionReader(h.db).familyHistory('t', {})).toMatchObject([
       { id: 'unknown', identity: 'unknown', retryIndex: null },
     ])
-    expect(await createTaskObservationFacts(h.db).attempts('t')).toEqual([
-      { nodeRunId: 'unknown', nodeId: 'worker', retryIndex: 7 },
+    // RFC-630: run observation reads node runs through the process facts; the run without an
+    // identity is one of them, on its node (the call tables number it by mint order, from 1).
+    expect(await createProcessTaskFacts(h.db).nodeRuns(['t'])).toMatchObject([
+      {
+        nodeRunId: 'unknown',
+        nodeId: 'worker',
+        status: 'failed',
+        failureCode: 'historical-failure',
+      },
     ])
     expect(
       await loadTaskFailureCodes(h.db, [{ id: 't', status: 'failed', failedNodeId: 'worker' }]),

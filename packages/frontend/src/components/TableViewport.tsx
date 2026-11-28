@@ -16,7 +16,12 @@ import {
 
 export interface TableViewportProps {
   label: string
-  minWidth?: 'sm' | 'md' | 'lg'
+  /**
+   * The width below which the table scrolls instead of squeezing its columns. `none` (RFC-630):
+   * a table of two or three short columns in a narrow card keeps its natural width — a minimum
+   * wider than the card would make it scroll for nothing.
+   */
+  minWidth?: 'none' | 'sm' | 'md' | 'lg'
   /** 一个直接子元素:原生 `<table>`,或 role 化的网格容器(RFC-311 起
    *  /repos、/tasks 这类窗口化列表用 `role="list"` + CSS grid 表达同一形态)。
    *  实现门 P2-10:此前类型写死 `'table'`,而 JSX.Element 是 `ReactElement<any,

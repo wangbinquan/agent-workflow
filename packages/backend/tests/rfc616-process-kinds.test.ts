@@ -9,13 +9,36 @@
 // kind table, first pass is judged from the rework work items the type
 // declares, blocked spans come from lifecycle events, and delivery is split
 // where the first region's main lane ends.
+//
+// RFC-630 changed two numbers these summaries show: the token compositions (by
+// cause, by system kind, by who spent them) are totals over every unit instead of
+// the mean of an ended one, and a unit has five statuses.
+//
+// RFC-630 also replaced the RFC-616 read use cases: these scenarios now go through the
+// observation use cases (`createObservationQueries`). One capability's own summary keeps
+// RFC-616's shape (`ObservationSummary.capability`); RFC-616's listing row is the row of
+// the breakdown by capability of the type, with the columns only the type has (`extra`);
+// a capability that never had a unit the viewer may see is not found (RFC-630 design
+// §11); the unit list filters failed and canceled units apart (proposal §5.7); a hint
+// carries the aspect it leads to (proposal §5.6).
 import { describe, expect, test } from 'bun:test'
-import type {
-  ProcessEmployeeSummary,
-  ProcessWorkgroupSummary,
-  WorkflowDefinition,
+import {
+  ObservationSummaryQuerySchema,
+  ObservationUnitsQuerySchema,
+  type ObservationBreakdownRow,
+  type ObservationCapabilityDetail,
+  type ObservationSummary,
+  type ObservationUnitDetail,
+  type ObservationUnitFilter,
+  type ObservationUnitPage,
+  type ObservationUnitType,
+  type ProcessEmployeeSummary,
+  type ProcessWorkgroupSummary,
+  type WorkflowDefinition,
 } from '@agent-workflow/shared'
-import { createProcessQueries } from '@/modules/run-observability/application/process/processQueries'
+import type { Actor } from '@/auth/actor'
+import type { ActualSpend } from '@/modules/run-observability/application/process/actualSpend'
+import { createObservationQueries } from '@/modules/run-observability/application/process/observationQueries'
 import { createProcessTexts } from '@/modules/run-observability/application/process/processTexts'
 import type {
   ProcessEmployeeCaseRow,
@@ -357,9 +380,86 @@ function workgroupScenario(): Partial<FakeProcessData> {
   }
 }
 
+const NO_ACTUAL: ActualSpend = {
+  async actual() {
+    throw new Error('actual spend is not under test here')
+  },
+}
+
+interface QueryWindow {
+  readonly from: number
+  readonly to: number
+  readonly tzOffset?: number
+  readonly compare?: 'off' | 'period' | 'version'
+  readonly split?: number
+}
+
+/** RFC-630: the observation use cases over the in-memory facts, read one capability at a time. */
 function queriesOf(seed: Partial<FakeProcessData>) {
-  const fake = fakeProcessSources(seed)
-  return createProcessQueries({ sources: fake.sources, clock: () => NOW })
+  const queries = createObservationQueries({
+    sources: fakeProcessSources(seed).sources,
+    actual: NO_ACTUAL,
+    clock: () => NOW,
+  })
+  /** The summary of a type (`capability` null) or of one capability; null when it is not found. */
+  const whole = (
+    actor: Actor,
+    type: ObservationUnitType,
+    capability: string | null,
+    window: QueryWindow,
+  ): Promise<ObservationSummary | null> =>
+    queries.summary(
+      actor,
+      ObservationSummaryQuerySchema.parse({
+        ...window,
+        type,
+        ...(capability === null ? {} : { capability }),
+      }),
+    )
+  return {
+    whole,
+    /** One capability's own summary, in RFC-616's shape; null when the capability is not found. */
+    async summary(
+      actor: Actor,
+      type: ObservationUnitType,
+      capability: string,
+      window: QueryWindow,
+    ): Promise<ObservationCapabilityDetail | null> {
+      return (await whole(actor, type, capability, window))?.capability ?? null
+    },
+    /** The row of one capability in the breakdown by capability of its type. */
+    async capabilityRow(
+      actor: Actor,
+      type: ObservationUnitType,
+      capability: string,
+    ): Promise<ObservationBreakdownRow | undefined> {
+      const summary = await whole(actor, type, null, WINDOW)
+      return summary?.breakdowns.capability?.rows.find((row) => row.key === `${type}:${capability}`)
+    },
+    async units(
+      actor: Actor,
+      type: ObservationUnitType,
+      capability: string,
+      query: QueryWindow & { readonly status: ObservationUnitFilter },
+    ): Promise<ObservationUnitPage> {
+      const page = await queries.units(
+        actor,
+        ObservationUnitsQuerySchema.parse({ ...query, type, capability }),
+      )
+      if (page === null) throw new Error('the capability was expected to exist')
+      return page
+    },
+    /** One unit's detail; null when it is not found (a redirect is not expected here). */
+    async unit(
+      actor: Actor,
+      type: ObservationUnitType,
+      unitId: string,
+    ): Promise<ObservationUnitDetail | null> {
+      const detail = await queries.unit(actor, { type, unitId }, {})
+      if (detail !== null && 'redirect' in detail) throw new Error('no redirect was expected')
+      return detail
+    },
+  }
 }
 
 describe('RFC-616 workgroup summary', () => {
@@ -412,25 +512,25 @@ describe('RFC-616 workgroup summary', () => {
       rounds: [],
       counts: { total: 0 },
     })
-    // A viewer who can see none of the group's tasks learns nothing about it, the name included.
-    expect((await summaryOf(person('zed', 'user'), 'wg-1')).subjectName).toBeNull()
-    // A group that never ran has no task to take a name from.
-    expect((await summaryOf(admin, 'wg-never')).subjectName).toBeNull()
+    // RFC-630 design §11: a viewer who can see none of the group's tasks learns nothing about
+    // it — the group is not found, exactly like a group that never ran.
+    expect(await summaryOf(person('zed', 'user'), 'wg-1')).toBeNull()
+    expect(await summaryOf(admin, 'wg-never')).toBeNull()
   })
 
-  test('tokens by who spent them add up to the headline number', async () => {
+  test('tokens by who spent them add up to the tokens of the units', async () => {
+    // RFC-630 §8.3: totals over every unit (here both, 1,000 + 200 tokens), no longer the mean
+    // of an ended unit, so the four add up to the cost tile.
     const summary = await summaryFor()
     expect(summary.actors).toEqual([
-      { actor: 'leader', tokens: 200, costNano: 2_000 },
+      { actor: 'leader', tokens: 400, costNano: 4_000 },
       // a1 (m-a), a2 (m-c through its batch key) and m1 (m-a).
-      { actor: 'member', tokens: 310, costNano: 3_100 },
-      { actor: 'system', tokens: 15, costNano: 150 },
+      { actor: 'member', tokens: 620, costNano: 6_200 },
+      { actor: 'system', tokens: 30, costNano: 300 },
       // b1: the auditor agent is shared, so its card run belongs to nobody in particular.
-      { actor: 'unattributed', tokens: 75, costNano: 750 },
+      { actor: 'unattributed', tokens: 150, costNano: 1_500 },
     ])
-    expect(summary.actors.reduce((sum, slice) => sum + slice.tokens, 0)).toBe(
-      summary.metrics.tokensPerUnit!.value!,
-    )
+    expect(summary.actors.reduce((sum, slice) => sum + slice.tokens, 0)).toBe(1_200)
   })
 
   test('rounds: assignments, duration and the leader share of each', async () => {
@@ -573,20 +673,29 @@ describe('RFC-616 workgroup summary', () => {
     expect(summary.clarify!.people).toBeNull()
   })
 
-  test('the listing row and the unit rows agree with the summary', async () => {
+  test('the row of the breakdown by capability and the unit rows agree with the summary', async () => {
     const queries = queriesOf(workgroupScenario())
-    const list = await queries.subjects(admin, { kind: 'workgroup', from: 0, to: 1_000 * H })
-    expect(list.items).toHaveLength(1)
-    expect(list.items[0]).toMatchObject({
-      subjectId: 'wg-1',
+    const type = await queries.whole(admin, 'workgroup', null, WINDOW)
+    expect(type!.breakdowns.capability!.rows.map((row) => row.key)).toEqual(['workgroup:wg-1'])
+    const listed = (await queries.capabilityRow(admin, 'workgroup', 'wg-1'))!
+    expect(listed.capability).toEqual({
+      type: 'workgroup',
+      id: 'wg-1',
       name: 'Payments squad',
+      deleted: false,
+    })
+    // The columns only workgroups have, as the summary computes them.
+    expect(listed.extra).toEqual({
       mode: 'leader_worker',
-      units: 2,
       roundsPerUnit: 1.5,
       assignmentsPerUnit: 3,
       coordinationShare: 400 / 1_200,
-      tokensPerUnit: 600,
-      unpriced: false,
+    })
+    expect(listed.measures).toMatchObject({
+      units: 2,
+      // 600 per unit: g1's 1,000 and g2's 200.
+      perUnit: { sample: 2, tokens: 1_200, costNano: 12_000 },
+      unpricedCalls: 0,
     })
     const page = await queries.units(admin, 'workgroup', 'wg-1', { ...WINDOW, status: 'all' })
     expect(
@@ -879,9 +988,9 @@ describe('RFC-616 workgroup summary', () => {
     expect(row('member:m-a').protocolRetryRate).toBe(0)
     // The stability block still counts every automatic retry.
     expect(summary.stability.autoRetries).toBe(2)
-    // The listing reads grouped executions and says the same.
-    const list = await queries.subjects(admin, { kind: 'workgroup', from: 0, to: 1_000 * H })
-    expect(list.items[0]).toMatchObject({ subjectId: 'wg-1' })
+    // The unit row, read from grouped executions (list depth), counts both automatic retries too.
+    const page = await queries.units(admin, 'workgroup', 'wg-1', { ...WINDOW, status: 'all' })
+    expect(page.items.find((item) => item.unitId === 'g1')).toMatchObject({ autoRetries: 2 })
   })
 
   test('a round lasts until its last turn ends, also a turn that cannot be told apart between two members', async () => {
@@ -1385,13 +1494,14 @@ describe('RFC-616 digital employee summary', () => {
     const tokens = Object.fromEntries(summary.causes.map((slice) => [slice.cause, slice.tokens]))
     // Per ended case: 1,050 + 3,900 over five.
     expect(summary.metrics.tokensPerUnit!.value).toBe(990)
-    expect(tokens.system).toBe(10)
+    // RFC-630 §8.3: the split is a total over every case now, not the mean of an ended one.
+    expect(tokens.system).toBe(50)
     // …and the split says what the platform was doing for the tool run.
     expect(summary.systemWork.map((slice) => [slice.kind, slice.tokens])).toEqual([
-      ['memory-distill', 7],
-      ['change-narrative', 3],
+      ['memory-distill', 35],
+      ['change-narrative', 15],
     ])
-    expect(Object.values(tokens).reduce((total, value) => total + value, 0)).toBe(990)
+    expect(Object.values(tokens).reduce((total, value) => total + value, 0)).toBe(4_950)
     // The work item still carries all of it: the platform worked for that work item.
     expect(summary.workItems.find((item) => item.key === 'implement')!.tokensPerUnit).toBe(
       (1_050 + 3_000) / 3,
@@ -1401,9 +1511,10 @@ describe('RFC-616 digital employee summary', () => {
   test('retried attempts of a round are automatic retries in the token split', async () => {
     const summary = await summaryFor()
     const tokens = Object.fromEntries(summary.causes.map((slice) => [slice.cause, slice.tokens]))
-    // First attempts: 1000 + 1500 + 900 = 3400; later attempts: 900 + 600 = 1500; over five ended cases.
-    expect(tokens).toMatchObject({ first: 680, 'auto-retry': 300 })
-    expect(summary.causes.reduce((sum, slice) => sum + slice.tokens, 0)).toBe(980)
+    // First attempts: 1000 + 1500 + 900 = 3400; later attempts: 900 + 600 = 1500 — totals over
+    // every case (RFC-630 §8.3), no longer divided by the five ended ones.
+    expect(tokens).toMatchObject({ first: 3_400, 'auto-retry': 1_500 })
+    expect(summary.causes.reduce((sum, slice) => sum + slice.tokens, 0)).toBe(4_900)
   })
 
   test('delivery is split where the first region ends; waiting comes from reviews, approvals and blocks', async () => {
@@ -1552,19 +1663,24 @@ describe('RFC-616 digital employee summary', () => {
     expect(detail!.stages.length).toBeGreaterThan(0)
   })
 
-  test('the listing row, the unit rows and the unit detail', async () => {
+  test('the row of the breakdown by capability, the unit rows and the unit detail', async () => {
     const queries = queriesOf(employeeScenario())
-    const list = await queries.subjects(admin, { kind: 'digital-employee', from: 0, to: 1_000 * H })
-    expect(list.items).toHaveLength(1)
-    expect(list.items[0]).toMatchObject({
-      subjectId: 'emp-1',
+    const listed = (await queries.capabilityRow(admin, 'digital-employee', 'emp-1'))!
+    expect(listed.capability).toEqual({
+      type: 'digital-employee',
+      id: 'emp-1',
       name: 'Java backend',
+      deleted: false,
+    })
+    // The columns only digital employees have, as the summary computes them.
+    expect(listed.extra).toEqual({ mergeRate: 2 / 5, blockedRate: 2 / 6 })
+    expect(listed.measures).toMatchObject({
       units: 6,
-      mergeRate: 2 / 5,
-      blockedRate: 2 / 6,
-      firstPassRate: 1 / 2,
-      tokensPerUnit: 980,
-      unpriced: false,
+      // Only merged cases are judged: k1 passed first time, k2 did not.
+      firstPass: { sample: 2, passed: 1 },
+      // 980 per ended case: 1000 + 3900 + 0 + 0 + 0.
+      perUnit: { sample: 5, tokens: 4_900, costNano: 49_000 },
+      unpricedCalls: 0,
     })
     const page = await queries.units(admin, 'digital-employee', 'emp-1', {
       ...WINDOW,
@@ -1586,21 +1702,30 @@ describe('RFC-616 digital employee summary', () => {
     expect(row('k4')).toMatchObject({ status: 'canceled', outcome: 'closed', firstPass: null })
     expect(row('k6')).toMatchObject({ status: 'active', outcome: 'blocked' })
     expect(page.stageLabels).toEqual({ 'repair-feedback': label('Fix review issues') })
-    expect(
-      (
-        await queries.units(admin, 'digital-employee', 'emp-1', {
-          ...WINDOW,
-          status: 'unsuccessful',
-        })
-      ).items.map((item) => item.unitId),
-    ).toEqual(['k4', 'k3'])
+    // RFC-630 proposal §5.7: failed and canceled units are filtered apart.
+    const filtered = async (status: ObservationUnitFilter) =>
+      (await queries.units(admin, 'digital-employee', 'emp-1', { ...WINDOW, status })).items.map(
+        (item) => item.unitId,
+      )
+    expect(await filtered('failed')).toEqual(['k3'])
+    expect(await filtered('canceled')).toEqual(['k4'])
 
     const detail = (await queries.unit(admin, 'digital-employee', 'k2'))!
     expect(detail.stages.map((stage) => [stage.key, stage.runs, stage.tokens])).toEqual([
       ['implement', 3, 3_000],
       ['open-mr', 1, 0],
       ['repair-feedback', 2, 900],
+      // RFC-630: the approval and the block of k2 belong to no work item. Their rounds and their
+      // waiting keep a row of their own, as in the breakdown by stage, instead of being dropped.
+      ['unattributed', 0, 0],
     ])
+    expect(detail.stages.find((stage) => stage.key === 'unattributed')).toMatchObject({
+      kind: 'unattributed',
+      // Blocked 36 h – 39 h and resumed; approval submitted at 46 h and settled at 50 h.
+      gateRounds: 2,
+      gateWaitMs: 7 * H,
+    })
+    expect(detail.breakdowns.stage!.rows.map((row) => row.key)).toContain('unattributed')
     expect(await queries.unit(alice, 'digital-employee', 'k2')).toBeNull()
   })
 
@@ -1617,8 +1742,10 @@ describe('RFC-616 digital employee summary', () => {
       subjectName: 'Java backend',
       counts: { total: 0 },
     })
-    expect((await summaryOf(person('zed', 'user'), 'emp-1')).subjectName).toBeNull()
-    expect((await summaryOf(admin, 'emp-never')).subjectName).toBeNull()
+    // RFC-630 design §11: not found for a viewer who may see none of its cases, as for one that
+    // never ran.
+    expect(await summaryOf(person('zed', 'user'), 'emp-1')).toBeNull()
+    expect(await summaryOf(admin, 'emp-never')).toBeNull()
   })
 
   test('a member sees only their own cases', async () => {
@@ -1845,7 +1972,8 @@ describe('RFC-616 comparisons for workgroups and digital employees', () => {
 })
 
 // Found on a real installation (2026-11-26): with no price line configured every listing showed
-// "¥0.00". The rows of all three kinds carry the flag; the workflow row is in rfc616-process-queries.
+// "¥0.00". The rows of the breakdown by capability count the calls without a price, and so does
+// the capability's own data note; the workflow row is in rfc630-observation-capability.
 describe('RFC-616 a listing row whose cost rests on calls without a price', () => {
   const unpriced = (seed: Partial<FakeProcessData>): Partial<FakeProcessData> => ({
     ...seed,
@@ -1855,21 +1983,31 @@ describe('RFC-616 a listing row whose cost rests on calls without a price', () =
   })
 
   test('a workgroup', async () => {
-    const list = await queriesOf(unpriced(workgroupScenario())).subjects(admin, {
-      kind: 'workgroup',
-      from: 0,
-      to: 1_000 * H,
-    })
-    expect(list.items.map((row) => [row.subjectId, row.unpriced])).toEqual([['wg-1', true]])
+    const queries = queriesOf(unpriced(workgroupScenario()))
+    expect((await queries.capabilityRow(admin, 'workgroup', 'wg-1'))!.measures.unpricedCalls).toBe(
+      1,
+    )
+    expect(
+      ((await queries.summary(admin, 'workgroup', 'wg-1', WINDOW)) as ProcessWorkgroupSummary).note
+        .unpriced,
+    ).toBe(true)
   })
 
   test('a digital employee, through the host tasks of its rounds', async () => {
-    const list = await queriesOf(unpriced(employeeScenario())).subjects(admin, {
-      kind: 'digital-employee',
-      from: 0,
-      to: 1_000 * H,
-    })
-    expect(list.items.map((row) => [row.subjectId, row.unpriced])).toEqual([['emp-1', true]])
+    const queries = queriesOf(unpriced(employeeScenario()))
+    expect(
+      (await queries.capabilityRow(admin, 'digital-employee', 'emp-1'))!.measures.unpricedCalls,
+    ).toBe(1)
+    expect(
+      (
+        (await queries.summary(
+          admin,
+          'digital-employee',
+          'emp-1',
+          WINDOW,
+        )) as ProcessEmployeeSummary
+      ).note.unpriced,
+    ).toBe(true)
   })
 })
 
@@ -1879,7 +2017,7 @@ describe('RFC-616 hints of a computed summary', () => {
     const ids = ['c1', 'c2', 'c3', 'c4', 'c5']
     const seed = workgroupScenario()
     const roster = seed.rosters![0]!
-    const summary = (await queriesOf({
+    const whole = (await queriesOf({
       usageSince: 0,
       tasks: ids.map((taskId, index) => ({
         kind: 'workgroup' as const,
@@ -1924,10 +2062,20 @@ describe('RFC-616 hints of a computed summary', () => {
         usageRow({ taskId, nodeRunId: `l-${taskId}`, tokens: 300 }),
         usageRow({ taskId, nodeRunId: `a-${taskId}`, tokens: 700 }),
       ]),
-    }).summary(admin, 'workgroup', 'wg-1', WINDOW)) as ProcessWorkgroupSummary
+    }).whole(admin, 'workgroup', 'wg-1', WINDOW))!
+    const summary = whole.capability as ProcessWorkgroupSummary
     expect(summary.metrics.coordinationShare!.value).toBe(0.3)
-    expect(summary.hints).toEqual([
-      { id: 'coordination-high', severity: 'high', target: 'rounds', params: { share: 0.3 } },
+    // RFC-630 proposal §5.6: the hint leads to the cost aspect.
+    expect(whole.hints).toEqual([
+      {
+        id: 'coordination-high',
+        severity: 'high',
+        params: { share: 0.3 },
+        capability: null,
+        aspect: 'cost',
+        gate: null,
+        stage: null,
+      },
     ])
   })
 
@@ -1958,24 +2106,25 @@ describe('RFC-616 hints of a computed summary', () => {
       } satisfies Partial<FakeProcessData>
     }
     const summaryOf = async (count: number) =>
-      (await queriesOf(blockedCases(count)).summary(
-        admin,
-        'digital-employee',
-        'emp-1',
-        WINDOW,
-      )) as ProcessEmployeeSummary
+      (await queriesOf(blockedCases(count)).whole(admin, 'digital-employee', 'emp-1', WINDOW))!
+    const blockedRateOf = (whole: ObservationSummary) =>
+      (whole.capability as ProcessEmployeeSummary).metrics.blockedRate!.value
     const five = await summaryOf(5)
     // b1, b3 and b5 were blocked.
-    expect(five.metrics.blockedRate!.value).toBe(3 / 5)
+    expect(blockedRateOf(five)).toBe(3 / 5)
+    // RFC-630 proposal §5.6: the hint leads to the human aspect, with the blocked gate selected.
     expect(five.hints.find((hint) => hint.id === 'blocked-high')).toEqual({
       id: 'blocked-high',
       severity: 'high',
-      target: 'gates',
       params: { rate: 3 / 5, p50: 2 * H, current: 0 },
+      capability: null,
+      aspect: 'human',
+      gate: 'blocked',
+      stage: null,
     })
     // The same share over four cases is below the minimum sample.
     const four = await summaryOf(4)
-    expect(four.metrics.blockedRate!.value).toBe(2 / 4)
+    expect(blockedRateOf(four)).toBe(2 / 4)
     expect(four.hints.find((hint) => hint.id === 'blocked-high')).toBeUndefined()
   })
 })

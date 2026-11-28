@@ -11,11 +11,18 @@
 //       <p class="metric-tile__value">…</p>
 //       <p class="metric-tile__detail">…</p>*
 //       <p class="metric-tile__delta metric-tile__delta--good|bad|neutral">▲|▼ …</p>?
+//       <a class="metric-tile__go">…</a>?
 //
 // A change is never shown by colour alone: the arrow gives the direction and
 // the text says whether it is an improvement.
+//
+// RFC-630: a tile may lead somewhere (the overview's tiles each open their own
+// aspect). The link is a real router link at the bottom of the tile, so it can
+// be opened in a new tab and is announced as a link; the tile itself stays a
+// plain box.
 
 import type { ReactElement, ReactNode } from 'react'
+import { Link } from '@tanstack/react-router'
 
 export interface MetricDelta {
   /** Which way the number moved. */
@@ -26,6 +33,14 @@ export interface MetricDelta {
   readonly text: string
 }
 
+export interface MetricTileLink {
+  /** The link text, e.g. "看成本". */
+  readonly label: string
+  readonly to: string
+  readonly params?: Record<string, string>
+  readonly search?: Record<string, unknown>
+}
+
 export interface MetricTileProps {
   label: string
   /** The number, already formatted. `—` (never 0) when there is no sample. */
@@ -33,6 +48,8 @@ export interface MetricTileProps {
   /** One explanation line, or several. */
   detail?: ReactNode | readonly ReactNode[]
   delta?: MetricDelta | null
+  /** Where the tile leads, shown at its bottom. */
+  link?: MetricTileLink
   testid?: string
 }
 
@@ -62,6 +79,17 @@ export function MetricTile(props: MetricTileProps): ReactElement {
           <span aria-hidden="true">{ARROW[props.delta.direction]} </span>
           {props.delta.text}
         </p>
+      ) : null}
+      {props.link ? (
+        <Link
+          className="metric-tile__go"
+          to={props.link.to as never}
+          params={props.link.params as never}
+          search={props.link.search as never}
+        >
+          {props.link.label}
+          <span aria-hidden="true"> →</span>
+        </Link>
       ) : null}
     </div>
   )

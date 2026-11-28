@@ -4,6 +4,10 @@
 // Every fact port takes at most 500 ids; `chunked` splits and yields to the
 // event loop between chunks, because the daemon's SQLite connection is
 // synchronous and a long read would otherwise stall every other request.
+//
+// RFC-630: the facts are read once for every unit row a loader is handed, of any
+// number of capabilities; usage is read by call slice and model slice, and only
+// for the units' own tasks.
 
 import type {
   ProcessOperationAction,
@@ -12,6 +16,7 @@ import type {
 } from '@agent-workflow/shared'
 import {
   PROCESS_FACT_ID_BATCH,
+  type ProcessAlertFacts,
   type ProcessDescendantRow,
   type ProcessEmployeeFacts,
   type ProcessExecutionRow,
@@ -24,9 +29,18 @@ import {
   type ProcessWorkgroupFacts,
   type ProcessWrapperRow,
 } from '@/platform/contracts/processFacts'
-import type { CallStore, NodeRunUsage, SystemCallSlice } from '../ports/callStore'
+import type {
+  CallAggregate,
+  CallSlice,
+  CallStore,
+  ModelSlice,
+  SystemCallSlice,
+} from '../ports/callStore'
 import {
   NO_USAGE,
+  addUsageTotals,
+  tokenClassesOf,
+  tokensOfUsage,
   type ProcessOperation,
   type ProcessUsageTotals,
 } from '../../domain/process/model'
@@ -39,6 +53,8 @@ export interface ProcessSources {
   readonly gates: ProcessGateFacts
   readonly employees: ProcessEmployeeFacts
   readonly events: ProcessSubjectEvents
+  /** RFC-630: lifecycle alerts and recovery events; the reader applies visibility through the lineage. */
+  readonly alerts: ProcessAlertFacts
   readonly calls: CallStore
   readonly operations: OperationStore
   readonly identities: ProcessIdentityDirectory
@@ -91,27 +107,31 @@ export function groupBy<T>(rows: readonly T[], key: (row: T) => string): Map<str
   return grouped
 }
 
-export function usageTotalsOf(rows: readonly NodeRunUsage[]): ProcessUsageTotals {
+/** The totals of a task's call slices. */
+export function usageTotalsOf(rows: readonly CallSlice[]): ProcessUsageTotals {
   let totals = NO_USAGE
   for (const row of rows) {
-    totals = {
-      calls: totals.calls + row.calls,
-      tokens: totals.tokens + row.tokens,
-      costNano: totals.costNano + row.costNano,
-      incompleteCalls: totals.incompleteCalls + row.incompleteCalls,
-      unpricedCalls: totals.unpricedCalls + row.unpricedCalls,
-    }
+    totals = addUsageTotals(totals, {
+      calls: row.calls,
+      tokens: tokensOfUsage(row),
+      tokenClasses: tokenClassesOf(row),
+      costNano: row.costNano,
+      incompleteCalls: row.incompleteCalls,
+      unpricedCalls: row.unpricedCalls,
+    })
   }
   return totals
 }
 
-export function addUsage(a: ProcessUsageTotals, b: ProcessUsageTotals): ProcessUsageTotals {
+/** The totals of one row of a per-task call aggregate. */
+export function usageTotalsOfAggregate(row: CallAggregate): ProcessUsageTotals {
   return {
-    calls: a.calls + b.calls,
-    tokens: a.tokens + b.tokens,
-    costNano: a.costNano + b.costNano,
-    incompleteCalls: a.incompleteCalls + b.incompleteCalls,
-    unpricedCalls: a.unpricedCalls + b.unpricedCalls,
+    calls: row.calls,
+    tokens: tokensOfUsage(row),
+    tokenClasses: tokenClassesOf(row),
+    costNano: row.costNano,
+    incompleteCalls: row.incompleteCalls,
+    unpricedCalls: row.unpricedCalls,
   }
 }
 
@@ -127,9 +147,17 @@ export interface TaskBundle {
   readonly wrappers: ReadonlyMap<string, readonly ProcessWrapperRow[]>
   /** Gate rounds of the queried tasks and of their descendants. */
   readonly gates: ReadonlyMap<string, readonly ProcessTaskGateRoundRow[]>
-  /** `full` depth: calls of the queried tasks and of their descendants, by node run. */
-  readonly usage: ReadonlyMap<string, readonly NodeRunUsage[]>
-  /** Both depths: call totals per task. */
+  /**
+   * RFC-630, `full` depth: the queried tasks' own calls, by node run, purpose, system kind,
+   * agent and runtime. Descendants' calls are not read: they belong to their own units.
+   */
+  readonly calls: ReadonlyMap<string, readonly CallSlice[]>
+  /** RFC-630, `full` depth: the same calls split by model. */
+  readonly models: ReadonlyMap<string, readonly ModelSlice[]>
+  /**
+   * Both depths: call totals per task, of the queried tasks and of their descendants (what a
+   * unit's `invoked` is made of).
+   */
   readonly usageTotals: ReadonlyMap<string, ProcessUsageTotals>
   /** `full` depth: follow-up generation calls of the queried tasks. */
   readonly followups: ReadonlyMap<string, readonly SystemCallSlice[]>
@@ -198,28 +226,35 @@ export async function loadTaskBundle(
     sources.gates.rounds(chunk, { measures: full }),
   )
 
-  const usage = new Map<string, NodeRunUsage[]>()
+  // RFC-630 §5.2: a unit's usage is its own calls. The queried tasks' calls are read by slice at
+  // full depth; of the descendants (units of their own capabilities) only the totals are read,
+  // for what the unit started (`invoked`).
+  const own = new Set(taskIds)
+  const calls = new Map<string, CallSlice[]>()
+  const models = new Map<string, ModelSlice[]>()
   const usageTotals = new Map<string, ProcessUsageTotals>()
-  if (full) {
-    const rows = await chunked(allTaskIds, (chunk) => sources.calls.usageByNodeRun(chunk))
-    for (const [taskId, taskRows] of groupBy(rows, (row) => row.taskId)) {
-      usage.set(taskId, taskRows)
-      usageTotals.set(taskId, usageTotalsOf(taskRows))
-    }
-  } else {
-    const rows = await chunked(allTaskIds, (chunk) =>
+  const totalsOf = async (ids: readonly string[]) => {
+    const rows = await chunked(ids, (chunk) =>
       sources.calls.aggregate({ scope: { kind: 'tasks', taskIds: chunk } }, 'task'),
     )
     for (const row of rows) {
-      if (row.key === null) continue
-      usageTotals.set(row.key, {
-        calls: row.calls,
-        tokens: row.input + row.cacheRead + row.cacheWrite + row.output,
-        costNano: row.costNano,
-        incompleteCalls: row.incompleteCalls,
-        unpricedCalls: row.unpricedCalls,
-      })
+      if (row.key !== null) usageTotals.set(row.key, usageTotalsOfAggregate(row))
     }
+  }
+  if (full) {
+    const [callRows, modelRows] = await Promise.all([
+      chunked(taskIds, (chunk) => sources.calls.callSlices(chunk)),
+      chunked(taskIds, (chunk) => sources.calls.modelSlices(chunk)),
+    ])
+    for (const [taskId, taskRows] of groupBy(callRows, (row) => row.taskId)) {
+      calls.set(taskId, taskRows)
+      usageTotals.set(taskId, usageTotalsOf(taskRows))
+    }
+    for (const [taskId, taskRows] of groupBy(modelRows, (row) => row.taskId))
+      models.set(taskId, taskRows)
+    await totalsOf(allTaskIds.filter((taskId) => !own.has(taskId)))
+  } else {
+    await totalsOf(allTaskIds)
   }
 
   const followups = full
@@ -245,7 +280,8 @@ export async function loadTaskBundle(
     nodeRuns: groupBy(nodeRuns, (row) => row.taskId),
     wrappers: groupBy(wrappers, (row) => row.taskId),
     gates: groupBy(gates, (row) => row.taskId),
-    usage,
+    calls,
+    models,
     usageTotals,
     followups,
     taskOperations,

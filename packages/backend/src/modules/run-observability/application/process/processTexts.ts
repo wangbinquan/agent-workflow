@@ -102,7 +102,7 @@ export function createProcessTexts(sources: ProcessSources): ProcessTexts {
       }
 
       const rows = await sources.tasks.units(viewer, {
-        kind,
+        kinds: [kind],
         subjectId,
         from: window.from,
         to: window.to,

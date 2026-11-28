@@ -1,4 +1,5 @@
 // RFC-616 §3.2 / §6.3 — digital-employee facts offered to process metrics through the platform contract.
+// RFC-630 §3.2 — also the cases that have not ended (whenever they were created) and the case of a round.
 //
 // This module stays the only owner of three things the facts are built from: who may see a case, what a case
 // lifecycle event says, and how an employee type is asked about its own content. Process metrics reads none of
@@ -157,10 +158,10 @@ function visibleTo(db: PersistenceDb, viewer: ProcessViewer): SQL | undefined {
   )
 }
 
-function bounded(caseIds: readonly string[]): string[] {
-  if (caseIds.length > PROCESS_FACT_ID_BATCH)
-    throw new RangeError(`case id batch exceeds ${PROCESS_FACT_ID_BATCH}`)
-  return [...new Set(caseIds)]
+function bounded(ids: readonly string[]): string[] {
+  if (ids.length > PROCESS_FACT_ID_BATCH)
+    throw new RangeError(`process fact id batch exceeds ${PROCESS_FACT_ID_BATCH}`)
+  return [...new Set(ids)]
 }
 
 function ordered<T extends { readonly order: number }>(items: readonly T[]): T[] {
@@ -346,6 +347,76 @@ export function createProcessEmployeeFacts(
         .orderBy(desc(employeeCases.createdAt), desc(employeeCases.id))
         .limit(query.limit)
       return rows.map(caseRow)
+    },
+
+    async activeCases(viewer, query) {
+      const { employeeCases, employeeDefinitions } = tablesOf(db)
+      // No window: a case created long ago that still works or waits is open now.
+      const rows = await db
+        .select(caseFields(db))
+        .from(employeeCases)
+        .leftJoin(employeeDefinitions, eq(employeeDefinitions.id, employeeCases.employeeId))
+        .where(
+          and(
+            ne(employeeCases.state, 'terminal'),
+            query.employeeId === undefined
+              ? undefined
+              : eq(employeeCases.employeeId, query.employeeId),
+            visibleTo(db, viewer),
+          ),
+        )
+        .orderBy(desc(employeeCases.createdAt), desc(employeeCases.id))
+        .limit(query.limit)
+      return rows.map(caseRow)
+    },
+
+    async casesOfRounds(viewer, roundIds) {
+      const ids = bounded(roundIds)
+      if (ids.length === 0) return []
+      const { employeeReactionRounds, employeeCases } = tablesOf(db)
+      const rows = await db
+        .select({
+          roundId: employeeReactionRounds.id,
+          caseId: employeeCases.id,
+          employeeId: employeeCases.employeeId,
+          caseStartedAt: employeeCases.createdAt,
+          origin: employeeCases.launchOrigin,
+          ownerUserId: employeeCases.ownerUserId,
+          employeeRevision: employeeCases.employeeRevision,
+        })
+        .from(employeeReactionRounds)
+        .innerJoin(employeeCases, eq(employeeCases.id, employeeReactionRounds.caseId))
+        .where(inArray(employeeReactionRounds.id, ids))
+        .orderBy(asc(employeeReactionRounds.id))
+      if (rows.length === 0) return []
+      // Visibility is reported, not filtered: the reader attributes what a round consumed either way.
+      const visibility = visibleTo(db, viewer)
+      const readable =
+        visibility === undefined
+          ? null
+          : new Set(
+              (
+                await db
+                  .select({ caseId: employeeCases.id })
+                  .from(employeeCases)
+                  .where(
+                    and(
+                      inArray(employeeCases.id, [...new Set(rows.map((row) => row.caseId))]),
+                      visibility,
+                    ),
+                  )
+              ).map((row) => row.caseId),
+            )
+      return rows.map((row) => ({
+        roundId: row.roundId,
+        caseId: row.caseId,
+        employeeId: row.employeeId,
+        caseStartedAt: Number(row.caseStartedAt),
+        origin: row.origin,
+        ownerUserId: row.ownerUserId,
+        employeeRevision: Number(row.employeeRevision),
+        visible: readable === null || readable.has(row.caseId),
+      }))
     },
 
     async case(viewer, caseId) {

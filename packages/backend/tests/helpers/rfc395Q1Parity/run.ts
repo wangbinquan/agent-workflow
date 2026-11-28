@@ -223,10 +223,9 @@ export async function runQ1BinaryParity(options: Options): Promise<string> {
   for (const surface of Q1_SURFACES) {
     const before = source.get(surface.name)!
     const after = target.get(surface.name)!
-    const windows = { before: before.window, after: after.window }
     const errors = [...before.errors, ...after.errors]
     try {
-      assertQ1ResponseParity(surface.name, before.text, after.text, windows)
+      assertQ1ResponseParity(surface.name, before.text, after.text)
     } catch (error) {
       errors.push(String(error))
     }
@@ -237,7 +236,7 @@ export async function runQ1BinaryParity(options: Options): Promise<string> {
       targetStatus: after.status,
       rawBytesEqual: before.text === after.text,
       errors,
-      differences: q1ResponseDifferences(surface.name, before.text, after.text, windows),
+      differences: q1ResponseDifferences(surface.name, before.text, after.text),
     })
   }
   const status = results.some((result) => result.errors.length > 0) ? 'failed' : 'passed'

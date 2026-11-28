@@ -1,10 +1,13 @@
 import { z } from 'zod'
 import { utf16MaxLength } from './utf16Length'
-import type { TaskStatus } from './task'
 
-// RFC-371 v2 (design/RFC-371-run-observability/redesign-v2-20261014.md) — the
-// HTTP contract of run observation. Statistics are aggregated on demand from one
-// row per runtime call; every number here is an exact integer (tokens, CNY nano-yuan).
+// RFC-371 v2 (design/RFC-371-run-observability/redesign-v2-20261014.md) — what one
+// runtime call is on the wire, and the price lines. Every number here is an exact
+// integer (tokens, CNY nano-yuan).
+//
+// RFC-630: the statistics built from these rows — scopes, measures, breakdowns, the unit
+// view — are in `./observability`. The request and response types of the five tabs this
+// file used to carry went with the page they served.
 
 export const OBSERVATION_CALL_STATUSES = [
   'running',
@@ -23,43 +26,6 @@ export type ObservationCostState = (typeof OBSERVATION_COST_STATES)[number]
 /** The longest window one request may aggregate. */
 export const OBSERVATION_MAX_WINDOW_MS = 366 * 86_400_000
 
-export const ObservationWindowQuerySchema = z
-  .object({
-    from: z.coerce.number().int().min(0),
-    to: z.coerce.number().int().min(1),
-    /** Minutes east of UTC used to cut daily buckets (e.g. 480 for UTC+8). */
-    tzOffset: z.coerce.number().int().min(-840).max(840).default(0),
-  })
-  .refine((v) => v.to > v.from && v.to - v.from <= OBSERVATION_MAX_WINDOW_MS, {
-    message: 'invalid-window',
-  })
-export type ObservationWindowQuery = z.infer<typeof ObservationWindowQuerySchema>
-
-export const ObservationTaskPageQuerySchema = z
-  .object({
-    from: z.coerce.number().int().min(0),
-    to: z.coerce.number().int().min(1),
-    q: z.string().trim().min(1).check(utf16MaxLength(200)).optional(),
-    status: z.string().trim().min(1).check(utf16MaxLength(40)).optional(),
-    cursor: z.string().min(1).check(utf16MaxLength(200)).optional(),
-  })
-  .refine((v) => v.to > v.from && v.to - v.from <= OBSERVATION_MAX_WINDOW_MS, {
-    message: 'invalid-window',
-  })
-export type ObservationTaskPageQuery = z.infer<typeof ObservationTaskPageQuerySchema>
-
-export const ObservationSystemQuerySchema = z
-  .object({
-    from: z.coerce.number().int().min(0),
-    to: z.coerce.number().int().min(1),
-    kind: z.string().trim().min(1).check(utf16MaxLength(100)).optional(),
-    cursor: z.string().min(1).check(utf16MaxLength(200)).optional(),
-  })
-  .refine((v) => v.to > v.from && v.to - v.from <= OBSERVATION_MAX_WINDOW_MS, {
-    message: 'invalid-window',
-  })
-export type ObservationSystemQuery = z.infer<typeof ObservationSystemQuerySchema>
-
 /** Additive totals of a set of calls. */
 export interface ObservationUsage {
   readonly calls: number
@@ -76,81 +42,6 @@ export interface ObservationUsage {
   readonly costNano: number
   /** Calls with tokens but no (or partial) price. */
   readonly unpricedCalls: number
-}
-
-export interface ObservationTaskCounts {
-  readonly total: number
-  readonly done: number
-  readonly failed: number
-  readonly canceled: number
-  /** pending + running. */
-  readonly running: number
-  /** awaiting review or a human answer. */
-  readonly waiting: number
-  readonly interrupted: number
-  /** Wall-clock of finished tasks, nearest rank; null without samples. */
-  readonly durationSamples: number
-  readonly durationP50: number | null
-  readonly durationP95: number | null
-  readonly durationMax: number | null
-}
-
-export interface ObservationDay {
-  /** Local calendar day `YYYY-MM-DD` at the requested offset. */
-  readonly day: string
-  readonly calls: number
-  readonly input: number
-  readonly cacheRead: number
-  readonly cacheWrite: number
-  readonly output: number
-  readonly costNano: number
-}
-
-export interface ObservationTaskRef {
-  readonly taskId: string
-  /** null when the task no longer exists. */
-  readonly name: string | null
-  readonly usage: ObservationUsage
-}
-
-export interface ObservationAgentRow {
-  readonly agentId: string | null
-  readonly agentName: string
-  readonly tasks: number
-  readonly durationMs: number
-  readonly usage: ObservationUsage
-}
-
-export interface ObservationOverview {
-  readonly asOf: number
-  readonly from: number
-  readonly to: number
-  /** The caller's visible scope exceeded the read budget; totals are a subset. */
-  readonly partial: boolean
-  readonly usage: ObservationUsage
-  readonly taskUsage: ObservationUsage
-  readonly systemUsage: ObservationUsage
-  readonly tasks: ObservationTaskCounts
-  readonly daily: readonly ObservationDay[]
-  readonly topTasks: readonly ObservationTaskRef[]
-  readonly topAgents: readonly ObservationAgentRow[]
-}
-
-export interface ObservationTaskRow {
-  readonly taskId: string
-  readonly name: string
-  readonly status: TaskStatus
-  /** When the task was started (its submission); the task list cohort. */
-  readonly startedAt: number
-  readonly finishedAt: number | null
-  readonly agents: number
-  readonly usage: ObservationUsage
-}
-
-export interface ObservationTaskPage {
-  readonly asOf: number
-  readonly items: readonly ObservationTaskRow[]
-  readonly nextCursor: string | null
 }
 
 export interface ObservationModelUsage {
@@ -191,59 +82,6 @@ export interface ObservationCall {
   readonly reasoning: number
   readonly costNano: number
   readonly models: readonly ObservationModelUsage[]
-}
-
-export interface ObservationTaskDetail {
-  readonly asOf: number
-  readonly task: {
-    readonly id: string
-    readonly name: string
-    readonly status: TaskStatus
-    readonly startedAt: number
-    readonly finishedAt: number | null
-    /** Accumulated running time maintained by task execution. */
-    readonly runningMs: number
-  }
-  readonly usage: ObservationUsage
-  readonly calls: readonly ObservationCall[]
-  /** More calls exist than one response carries. */
-  readonly truncated: boolean
-}
-
-export interface ObservationAgentPage {
-  readonly asOf: number
-  readonly partial: boolean
-  readonly truncated: boolean
-  readonly items: readonly ObservationAgentRow[]
-}
-
-export interface ObservationModelRow {
-  readonly runtimeId: string | null
-  readonly runtimeName: string | null
-  readonly protocol: string
-  readonly model: string
-  readonly usage: ObservationUsage
-}
-
-export interface ObservationModelPage {
-  readonly asOf: number
-  readonly partial: boolean
-  readonly truncated: boolean
-  readonly items: readonly ObservationModelRow[]
-}
-
-export interface ObservationSystemKind {
-  readonly kind: string
-  readonly label: string | null
-  readonly usage: ObservationUsage
-}
-
-export interface ObservationSystemPage {
-  readonly asOf: number
-  readonly partial: boolean
-  readonly kinds: readonly ObservationSystemKind[]
-  readonly recent: readonly ObservationCall[]
-  readonly nextCursor: string | null
 }
 
 // -- Pricing -----------------------------------------------------------------
@@ -360,4 +198,19 @@ export function formatObservationCny(nano: number): string {
     .replace(/0+$/, '')
     .padEnd(2, '0')
   return `¥${whole.toLocaleString('en-US')}.${fraction}`
+}
+
+const NANO_PER_YUAN = 1_000_000_000
+const NANO_PER_FEN = 10_000_000
+
+/**
+ * RFC-630 — an amount added up over calls, as the observation page writes it in tiles, tables
+ * and charts: to the fen from one yuan up (`¥6,814.23`), and exact below one yuan
+ * (`¥0.004213`), where the decimals are the number. The cost of one call keeps its exact
+ * value (`formatObservationCny`).
+ */
+export function formatObservationAmount(nano: number): string {
+  return formatObservationCny(
+    nano >= NANO_PER_YUAN ? Math.round(nano / NANO_PER_FEN) * NANO_PER_FEN : nano,
+  )
 }

@@ -1,11 +1,13 @@
 // RFC-616 §3.2 — neutral contracts for the facts process metrics are computed from.
+// RFC-630 §3.2 — extended for scopes of several capability types (units of the three
+// task kinds, open units, task lineage) and for lifecycle alerts and recovery events.
 //
-// Process metrics (run-observability) read facts that five other contexts own.
+// Process metrics (run-observability) read facts that other contexts own.
 // In the target dependency graph only task-execution may import
 // run-observability, so the contracts cannot live there: collaboration,
-// digital-employee and event-center would have no legal way to name them.
-// They live here instead. Owners implement an interface in their own
-// infrastructure and hand a factory out through their composition; the
+// digital-employee, event-center and system-operations would have no legal way
+// to name them. They live here instead. Owners implement an interface in their
+// own infrastructure and hand a factory out through their composition; the
 // composition root binds them; run-observability depends on this file only.
 //
 // Types only. Every `…Ids` argument holds at most PROCESS_FACT_ID_BATCH ids;
@@ -36,12 +38,19 @@ export interface ProcessWindow {
 
 // --- task-execution: tasks and node runs ------------------------------------
 
+/** The task subject kinds whose tasks are units of their own capability. */
+export type ProcessTaskUnitKind = 'workflow' | 'workgroup' | 'agent'
+
 export interface ProcessTaskUnitRow {
   readonly taskId: string
   readonly name: string
+  readonly subjectKind: ProcessTaskUnitKind
   /** `task_definitions.source_id`; null when the task has no source. */
   readonly subjectId: string | null
-  /** Workgroup tasks carry the group name frozen at launch; workflow tasks carry none. */
+  /**
+   * Workgroup tasks carry the group name frozen at launch, agent tasks the agent
+   * name frozen at launch (`task_definitions.source_name`); workflow tasks carry none.
+   */
   readonly subjectName: string | null
   readonly subjectRevision: number | null
   /** `dag`, `workgroup-turns` or `dw-generate`. */
@@ -60,13 +69,37 @@ export interface ProcessTaskUnitRow {
   readonly autoMs: number | null
 }
 
-export interface ProcessTaskSummaryRow {
+/**
+ * What `unit` finds for a task id. A digital employee's internal host task
+ * (`subject_kind = 'digital-employee'`) is not a unit: it belongs to its case,
+ * and the caller is pointed there. The host of an agent or script action
+ * carries only its round reference.
+ */
+export type ProcessTaskUnitLookup =
+  | { readonly unit: ProcessTaskUnitRow }
+  | {
+      readonly employeeHost: { readonly caseId: string | null; readonly roundId: string | null }
+    }
+
+/** Where a task belongs, for attributing what it consumed. */
+export interface ProcessTaskLineageRow {
   readonly taskId: string
-  readonly status: TaskStatus
-  readonly errorSummary: string | null
+  /** The task's own name (`tasks.name`), for references to tasks a unit started. */
+  readonly name: string
+  /** Raw `task_definitions.subject_kind` (also `digital-employee`, `code-round`, `unknown`). */
+  readonly subjectKind: string
+  readonly subjectId: string | null
+  readonly subjectName: string | null
+  readonly subjectRevision: number | null
+  readonly origin: ProcessOrigin
+  readonly ownerUserId: string | null
   readonly startedAt: number
-  readonly finishedAt: number | null
-  readonly autoMs: number | null
+  readonly employeeRoundId: string | null
+  readonly employeeCaseId: string | null
+  /** The viewer may read this task. */
+  readonly visible: boolean
+  /** Soft-deleted. */
+  readonly deleted: boolean
 }
 
 /** A task reached from `unitTaskId` through call nodes. */
@@ -137,24 +170,62 @@ export interface ProcessNodeRunRow {
   readonly seq: number
 }
 
+/** Which execution of its node a node run is. */
+export interface ProcessAttemptRow {
+  readonly taskId: string
+  readonly nodeRunId: string
+  readonly nodeId: string
+  /**
+   * The retry index recorded for the run: 0 for the first execution of its node. Runs
+   * converted from older data keep the index they had; null when none is known.
+   */
+  readonly retryIndex: number | null
+}
+
 export interface ProcessTaskFacts {
   /**
-   * Visible tasks of one subject kind that started in the window, newest first.
-   * Internal tasks and child tasks are included. `subjectId` narrows to one
-   * subject; `null` selects tasks without a source id.
+   * Visible, not deleted tasks of the given subject kinds (non-empty) that started
+   * in the window, newest first. Internal tasks and child tasks are included.
+   * `subjectId` narrows to one subject (meaningful with one kind); `null` selects
+   * tasks without a source id.
    */
   units(
     viewer: ProcessViewer,
     query: ProcessWindow & {
-      readonly kind: 'workflow' | 'workgroup'
+      readonly kinds: readonly ProcessTaskUnitKind[]
       readonly subjectId?: string | null
       readonly limit: number
     },
   ): Promise<readonly ProcessTaskUnitRow[]>
-  /** One visible task as a unit; null when it does not exist or is not visible. */
-  unit(viewer: ProcessViewer, taskId: string): Promise<ProcessTaskUnitRow | null>
-  /** Summaries of existing tasks; callers pass ids they already may read. */
-  taskSummaries(taskIds: readonly string[]): Promise<readonly ProcessTaskSummaryRow[]>
+  /**
+   * Visible, not deleted tasks of the given subject kinds that have not ended,
+   * whenever they started, newest first, at most `limit` rows. `open`: pending,
+   * running, awaiting review or awaiting a person; `interrupted`: interrupted.
+   */
+  activeUnits(
+    viewer: ProcessViewer,
+    query: {
+      readonly kinds: readonly ProcessTaskUnitKind[]
+      readonly subjectId?: string | null
+      readonly phase: 'open' | 'interrupted'
+      readonly limit: number
+    },
+  ): Promise<readonly ProcessTaskUnitRow[]>
+  /**
+   * One visible, not deleted task: a unit when its subject kind is workflow,
+   * workgroup or agent (a workflow a digital employee runs as a tool included);
+   * the case and round it serves when it is a digital employee's internal host
+   * task; null otherwise.
+   */
+  unit(viewer: ProcessViewer, taskId: string): Promise<ProcessTaskUnitLookup | null>
+  /**
+   * Where each existing task belongs, deleted ones included and flagged; ids with
+   * no task row are absent. Visibility does not filter: `visible` reports it.
+   */
+  lineage(
+    viewer: ProcessViewer,
+    taskIds: readonly string[],
+  ): Promise<readonly ProcessTaskLineageRow[]>
   /** Every task reached from the given tasks through call nodes, at any depth. */
   descendants(taskIds: readonly string[]): Promise<readonly ProcessDescendantRow[]>
   /** Grouped node runs, container rows excluded. */
@@ -172,12 +243,26 @@ export interface ProcessTaskFacts {
     taskIds: readonly string[],
     filter?: { readonly nodeIds?: readonly string[] },
   ): Promise<readonly ProcessNodeRunRow[]>
+  /**
+   * Which execution of its node each node run of the tasks is, in mint order. Read through the
+   * node-run history, so a run converted from older data answers with the index it was
+   * recorded with. For the call tables: one page of calls names few tasks.
+   */
+  attempts(taskIds: readonly string[]): Promise<readonly ProcessAttemptRow[]>
   /** The task's frozen workflow definition; null when absent or unreadable. */
   definition(taskId: string): Promise<WorkflowDefinition | null>
-  /** Host tasks of digital-employee rounds, oldest first per round. */
-  reactionHostTasks(
-    roundIds: readonly string[],
-  ): Promise<readonly { readonly roundId: string; readonly taskId: string }[]>
+  /**
+   * Host tasks of digital-employee rounds, oldest first per round. `subjectKind`
+   * is the host task's raw `task_definitions.subject_kind`: `digital-employee` for
+   * the internal host, `workflow` for a workflow the employee runs as a tool.
+   */
+  reactionHostTasks(roundIds: readonly string[]): Promise<
+    readonly {
+      readonly roundId: string
+      readonly taskId: string
+      readonly subjectKind: string
+    }[]
+  >
 }
 
 // --- task-execution: workgroup ----------------------------------------------------
@@ -455,14 +540,45 @@ export interface ProcessSubjectEventRow {
   readonly summaryJson: string
 }
 
+/** The case a reaction round belongs to. */
+export interface ProcessRoundCaseRow {
+  readonly roundId: string
+  readonly caseId: string
+  readonly employeeId: string
+  /** The case's creation time, which is when a case counts as started. */
+  readonly caseStartedAt: number
+  /** What a filter on whole runs reads of a case: how it was started, by whom, at which employee revision. */
+  readonly origin: ProcessOrigin
+  readonly ownerUserId: string | null
+  readonly employeeRevision: number
+  /** The viewer may read the case. */
+  readonly visible: boolean
+}
+
 export interface ProcessEmployeeFacts {
   /** Visible cases created in the window, newest first. `employeeId` narrows to one employee. */
   cases(
     viewer: ProcessViewer,
     query: ProcessWindow & { readonly employeeId?: string; readonly limit: number },
   ): Promise<readonly ProcessEmployeeCaseRow[]>
+  /**
+   * Visible cases that have not reached a terminal state, whenever they were
+   * created, newest first, at most `limit` rows. `employeeId` narrows to one employee.
+   */
+  activeCases(
+    viewer: ProcessViewer,
+    query: { readonly employeeId?: string; readonly limit: number },
+  ): Promise<readonly ProcessEmployeeCaseRow[]>
   /** One visible case; null when it does not exist or is not visible. */
   case(viewer: ProcessViewer, caseId: string): Promise<ProcessEmployeeCaseRow | null>
+  /**
+   * The case of each reaction round that exists, visible or not (`visible` says);
+   * ids that name no reaction round are absent.
+   */
+  casesOfRounds(
+    viewer: ProcessViewer,
+    roundIds: readonly string[],
+  ): Promise<readonly ProcessRoundCaseRow[]>
   rounds(caseIds: readonly string[]): Promise<readonly ProcessEmployeeRoundRow[]>
   metering(caseIds: readonly string[]): Promise<readonly ProcessEmployeeMeteringRow[]>
   /** Read case lifecycle events as state changes, oldest first per case. Pure. */
@@ -488,4 +604,45 @@ export interface ProcessSubjectEvents {
     subjectType: string,
     subjectRefs: readonly string[],
   ): Promise<readonly ProcessSubjectEventRow[]>
+}
+
+// --- system-operations: lifecycle alerts and recovery events ---------------------------------
+
+export interface ProcessAlertRow {
+  readonly id: string
+  readonly taskId: string
+  readonly rule: string
+  readonly severity: string
+  readonly detectedAt: number
+  /** null while the alert is open. */
+  readonly resolvedAt: number | null
+}
+
+/** One recovery action the platform (or a person) took on a task. */
+export interface ProcessRecoveryEventRow {
+  readonly id: string
+  readonly taskId: string
+  /** The node run the action was about; null for an action on the whole task. */
+  readonly nodeRunId: string | null
+  /** The raw kind (`auto-resume`, `limit-cancel`, …); classification happens in the engine. */
+  readonly kind: string
+  /** `system`, or the account of the person who triggered it. */
+  readonly actor: string
+  readonly reason: string | null
+  readonly at: number
+}
+
+/**
+ * Takes no viewer: the reader applies visibility itself, through
+ * `ProcessTaskFacts.lineage`, to the task ids these rows carry.
+ */
+export interface ProcessAlertFacts {
+  /** Open and resolved alerts of the tasks, oldest first per task. */
+  alerts(taskIds: readonly string[]): Promise<readonly ProcessAlertRow[]>
+  /** Unresolved alerts, newest first, at most `limit` rows, and how many unresolved alerts exist in all. */
+  openAlerts(
+    limit: number,
+  ): Promise<{ readonly rows: readonly ProcessAlertRow[]; readonly total: number }>
+  /** Recovery events of the tasks, oldest first per task. */
+  recoveryEvents(taskIds: readonly string[]): Promise<readonly ProcessRecoveryEventRow[]>
 }

@@ -153,7 +153,7 @@ describe('RFC-027 NodeDetailDrawer Session tab', () => {
     const trigger = screen.getByRole('combobox', { name: /attempt/i })
     expect(trigger).toBeTruthy()
     // Picked value is shown directly on the closed trigger.
-    expect(trigger.textContent ?? '').toMatch(/initial/i)
+    expect(trigger.textContent ?? '').toMatch(/first execution/i)
   })
 
   test('true tabs keep every stable panel target while mounting content only for the active tab', () => {

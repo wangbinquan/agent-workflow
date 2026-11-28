@@ -549,12 +549,12 @@ export const ROUTE_UX_INVENTORY = {
     owners: [rendered('tasks-list-surgery.test.tsx')],
     header: { mode: 'direct', sourceFile: 'routes/tasks.tsx', primitive: 'PageHeader' },
   },
-  // RFC-371 v2: one query-backed surface switches between statistics tabs and a
-  // task's call detail. RunObservability owns the shared PageHeader and TabBar.
+  // RFC-630: one query-backed page — scope bar, time row and seven aspect tabs, with one
+  // observation view per task or case. ObservationPage owns the shared PageHeader and TabBar.
   '@/routes/observability#Route': {
     surface: '/observability',
     classification: 'specialized',
-    owners: [rendered('rfc371-v2-run-observability.test.tsx')],
+    owners: [rendered('rfc630-observation-page.test.tsx')],
   },
   '@/routes/tasks.new#TaskWizardRoute': {
     surface: '/tasks/new',

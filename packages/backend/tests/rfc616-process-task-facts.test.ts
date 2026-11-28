@@ -11,6 +11,11 @@
 //     tell a manual retry's placeholder and a review-superseded row from a failure;
 //   - wrappers and node runs: frames, rounds, shards and the agent a run used;
 //   - every id list is bounded at 500.
+// RFC-630 changed the contract under these tests: `units` takes a list of kinds,
+// `unit` answers with a lookup (single-agent tasks are units, an internal host
+// task points at its case), `taskSummaries` became `lineage`, and host task rows
+// carry their subject kind. The RFC-630 cases themselves are in
+// `rfc630-process-facts.test.ts`.
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -55,6 +60,12 @@ const ALL: ProcessViewer = { userId: 'u-admin', canReadAll: true }
 const as = (userId: string): ProcessViewer => ({ userId, canReadAll: false })
 
 const factsOf = (db: PersistenceDb): ProcessTaskFacts => createProcessTaskFacts(db, () => NOW)
+
+/** The unit `unit` finds; null for anything else (missing, invisible, or a host task). */
+async function unitOf(facts: ProcessTaskFacts, viewer: ProcessViewer, taskId: string) {
+  const found = await facts.unit(viewer, taskId)
+  return found !== null && 'unit' in found ? found.unit : null
+}
 
 async function seedBase(db: PersistenceDb): Promise<void> {
   const { users } = tablesOf(db)
@@ -181,7 +192,7 @@ describeEachProvider('RFC-616 process task facts', (harness) => {
         viewer: ProcessViewer,
         query: Partial<Parameters<ProcessTaskFacts['units']>[1]> = {},
       ) =>
-        (await facts.units(viewer, { ...WINDOW, kind: 'workflow', limit: 50, ...query })).map(
+        (await facts.units(viewer, { ...WINDOW, kinds: ['workflow'], limit: 50, ...query })).map(
           (unit) => unit.taskId,
         )
 
@@ -192,7 +203,7 @@ describeEachProvider('RFC-616 process task facts', (harness) => {
       // The limit keeps the newest.
       expect(await ids(ALL, { limit: 2 })).toEqual(['t-foreign', 't-joined'])
       // The other subject kind is a different set of units.
-      expect(await ids(as('u-owner'), { kind: 'workgroup' })).toEqual(['t-group'])
+      expect(await ids(as('u-owner'), { kinds: ['workgroup'] })).toEqual(['t-group'])
     })
 
     test('the origin: digital employee, called task, launch origin, and by hand when nothing was recorded', async () => {
@@ -226,7 +237,7 @@ describeEachProvider('RFC-616 process task facts', (harness) => {
       })
 
       const facts = factsOf(db)
-      const units = await facts.units(ALL, { ...WINDOW, kind: 'workflow', limit: 50 })
+      const units = await facts.units(ALL, { ...WINDOW, kinds: ['workflow'], limit: 50 })
       // The internal host task and both called tasks are units too.
       expect(Object.fromEntries(units.map((unit) => [unit.taskId, unit.origin]))).toEqual({
         'o-manual': 'manual',
@@ -238,8 +249,8 @@ describeEachProvider('RFC-616 process task facts', (harness) => {
         'o-bare': 'manual',
         'o-bare-called': 'subtask',
       })
-      expect((await facts.unit(ALL, 'o-round'))?.origin).toBe('digital-employee')
-      expect((await facts.unit(ALL, 'o-bare-called'))?.origin).toBe('subtask')
+      expect((await unitOf(facts, ALL, 'o-round'))?.origin).toBe('digital-employee')
+      expect((await unitOf(facts, ALL, 'o-bare-called'))?.origin).toBe('subtask')
     })
 
     test('the subject filter: one subject, tasks without a subject, or every subject of the kind', async () => {
@@ -260,7 +271,7 @@ describeEachProvider('RFC-616 process task facts', (harness) => {
         (
           await facts.units(ALL, {
             ...WINDOW,
-            kind: 'workflow',
+            kinds: ['workflow'],
             limit: 50,
             ...(subjectId === undefined ? {} : { subjectId }),
           })
@@ -318,9 +329,10 @@ describeEachProvider('RFC-616 process task facts', (harness) => {
       })
 
       const facts = factsOf(db)
-      expect(await facts.unit(ALL, 'shape-flow')).toEqual({
+      expect(await unitOf(facts, ALL, 'shape-flow')).toEqual({
         taskId: 'shape-flow',
         name: 'nightly build',
+        subjectKind: 'workflow',
         subjectId: 'wf-a',
         subjectName: null,
         subjectRevision: 7,
@@ -333,9 +345,10 @@ describeEachProvider('RFC-616 process task facts', (harness) => {
         finishedAt: T0 + 2 * HOUR,
         autoMs: 30 * MINUTE,
       })
-      expect(await facts.unit(ALL, 'shape-group')).toEqual({
+      expect(await unitOf(facts, ALL, 'shape-group')).toEqual({
         taskId: 'shape-group',
         name: 'squad run',
+        subjectKind: 'workgroup',
         subjectId: 'wg-1',
         subjectName: 'release squad',
         subjectRevision: null,
@@ -348,39 +361,41 @@ describeEachProvider('RFC-616 process task facts', (harness) => {
         finishedAt: null,
         autoMs: 5 * MINUTE,
       })
-      expect(await facts.unit(ALL, 'shape-plan')).toMatchObject({
+      expect(await unitOf(facts, ALL, 'shape-plan')).toMatchObject({
         subjectId: 'wg-2',
         subjectName: 'planners',
         engineKind: 'dw-generate',
       })
-      expect(await facts.unit(ALL, 'shape-broken')).toMatchObject({
+      expect(await unitOf(facts, ALL, 'shape-broken')).toMatchObject({
         subjectId: 'wg-3',
         subjectName: null,
         engineKind: 'workgroup-turns',
       })
     })
 
-    test('one unit: null when the task is missing, deleted, not visible, or not a workflow or workgroup task', async () => {
+    test('one unit: null when the task is missing, deleted, not visible, or of a retired kind', async () => {
       const db = harness.db
       await seedBase(db)
       await seedTask(db, 'one-own', { ownerUserId: 'u-owner' })
       await seedTask(db, 'one-deleted', { ownerUserId: 'u-owner', deletedAt: T0 + 2 * HOUR })
       await seedTask(db, 'one-agent', { ownerUserId: 'u-owner', sourceAgentName: 'planner' })
-      await taskChildrenFixture(db, {
-        id: 'one-host',
-        status: 'done',
-        startedAt: T0 + HOUR,
-        subjectKind: 'digital-employee',
-      })
+      await taskChildrenFixture(db, [
+        { id: 'one-host', status: 'done', startedAt: T0 + HOUR, subjectKind: 'digital-employee' },
+        { id: 'one-review', status: 'done', startedAt: T0 + HOUR, subjectKind: 'code-round' },
+      ])
 
       const facts = factsOf(db)
-      expect((await facts.unit(as('u-owner'), 'one-own'))?.taskId).toBe('one-own')
-      expect((await facts.unit(ALL, 'one-own'))?.taskId).toBe('one-own')
+      expect((await unitOf(facts, as('u-owner'), 'one-own'))?.taskId).toBe('one-own')
+      expect((await unitOf(facts, ALL, 'one-own'))?.taskId).toBe('one-own')
       expect(await facts.unit(as('u-peer'), 'one-own')).toBeNull()
       expect(await facts.unit(ALL, 'one-missing')).toBeNull()
       expect(await facts.unit(ALL, 'one-deleted')).toBeNull()
-      expect(await facts.unit(ALL, 'one-agent')).toBeNull()
-      expect(await facts.unit(ALL, 'one-host')).toBeNull()
+      expect(await facts.unit(ALL, 'one-review')).toBeNull()
+      // RFC-630: a single-agent task is a unit; an internal host task points at its case.
+      expect((await unitOf(facts, ALL, 'one-agent'))?.subjectKind).toBe('agent')
+      expect(await facts.unit(ALL, 'one-host')).toEqual({
+        employeeHost: { caseId: null, roundId: null },
+      })
     })
   })
 
@@ -420,11 +435,14 @@ describeEachProvider('RFC-616 process task facts', (harness) => {
         'a-pending': 0,
         'a-interrupted': 0,
       }
-      const units = await facts.units(ALL, { ...WINDOW, kind: 'workflow', limit: 50 })
+      const units = await facts.units(ALL, { ...WINDOW, kinds: ['workflow'], limit: 50 })
       expect(Object.fromEntries(units.map((unit) => [unit.taskId, unit.autoMs]))).toEqual(expected)
-      // A task summary reports the same figure.
-      const summaries = await facts.taskSummaries(ids)
-      expect(Object.fromEntries(summaries.map((row) => [row.taskId, row.autoMs]))).toEqual(expected)
+      // One unit read on its own reports the same figure.
+      for (const id of ids)
+        expect([id, (await unitOf(facts, ALL, id))?.autoMs]).toEqual([
+          id,
+          expected[id as keyof typeof expected],
+        ])
     })
 
     test('the time call nodes waited for people inside child tasks is taken off, per task', async () => {
@@ -486,37 +504,9 @@ describeEachProvider('RFC-616 process task facts', (harness) => {
 
       const facts = factsOf(db)
       const expected = { 'w-call': 5_500, 'w-other': 6_000, 'w-swamped': 0 }
-      const units = await facts.units(ALL, { ...WINDOW, kind: 'workflow', limit: 50 })
+      const units = await facts.units(ALL, { ...WINDOW, kinds: ['workflow'], limit: 50 })
       expect(Object.fromEntries(units.map((unit) => [unit.taskId, unit.autoMs]))).toEqual(expected)
-      expect((await facts.unit(ALL, 'w-call'))?.autoMs).toBe(5_500)
-      const summaries = await facts.taskSummaries(['w-call', 'w-other', 'w-swamped'])
-      expect(Object.fromEntries(summaries.map((row) => [row.taskId, row.autoMs]))).toEqual(expected)
-    })
-
-    test('task summaries cover existing tasks whoever owns them, and skip deleted and unknown ids', async () => {
-      const db = harness.db
-      await seedBase(db)
-      await seedTask(db, 'sum-failed', {
-        ownerUserId: 'u-other',
-        status: 'failed',
-        errorSummary: 'node-failed',
-        startedAt: T0 + HOUR,
-        finishedAt: T0 + 2 * HOUR,
-        runningMs: 20 * MINUTE,
-      })
-      await seedTask(db, 'sum-deleted', { deletedAt: T0 + 3 * HOUR })
-
-      const facts = factsOf(db)
-      expect(await facts.taskSummaries(['sum-failed', 'sum-deleted', 'sum-missing'])).toEqual([
-        {
-          taskId: 'sum-failed',
-          status: 'failed',
-          errorSummary: 'node-failed',
-          startedAt: T0 + HOUR,
-          finishedAt: T0 + 2 * HOUR,
-          autoMs: 20 * MINUTE,
-        },
-      ])
+      expect((await unitOf(facts, ALL, 'w-call'))?.autoMs).toBe(5_500)
     })
   })
 
@@ -1471,9 +1461,10 @@ describeEachProvider('RFC-616 process task facts', (harness) => {
       expect(
         await factsOf(db).reactionHostTasks(['round-1', 'round-2', 'round-without-task']),
       ).toEqual([
-        { roundId: 'round-1', taskId: 'host-first' },
-        { roundId: 'round-1', taskId: 'host-retry' },
-        { roundId: 'round-2', taskId: 'host-other' },
+        // These fixtures run an authored workflow; RFC-630 reports the subject kind of each host.
+        { roundId: 'round-1', taskId: 'host-first', subjectKind: 'workflow' },
+        { roundId: 'round-1', taskId: 'host-retry', subjectKind: 'workflow' },
+        { roundId: 'round-2', taskId: 'host-other', subjectKind: 'workflow' },
       ])
     })
   })
@@ -1504,7 +1495,7 @@ describeEachProvider('RFC-616 process task facts', (harness) => {
       const tooMany = Array.from({ length: PROCESS_FACT_ID_BATCH + 1 }, (_, index) => `id-${index}`)
       const atLimit = tooMany.slice(1)
       const readers: Record<string, (ids: readonly string[]) => Promise<readonly unknown[]>> = {
-        taskSummaries: (ids) => facts.taskSummaries(ids),
+        lineage: (ids) => facts.lineage(ALL, ids),
         descendants: (ids) => facts.descendants(ids),
         executions: (ids) => facts.executions(ids),
         wrappers: (ids) => facts.wrappers(ids),
@@ -1520,7 +1511,7 @@ describeEachProvider('RFC-616 process task facts', (harness) => {
       }
 
       const twice = (id: string) => [id, id, id]
-      expect(await facts.taskSummaries(twice('batch'))).toHaveLength(1)
+      expect(await facts.lineage(ALL, twice('batch'))).toHaveLength(1)
       expect(await facts.descendants(twice('batch'))).toHaveLength(1)
       expect(await facts.executions(twice('batch'))).toHaveLength(1)
       expect(await facts.wrappers(twice('batch'))).toHaveLength(1)

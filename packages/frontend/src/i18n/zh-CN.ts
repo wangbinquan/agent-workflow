@@ -12,8 +12,7 @@ import type {
 } from '@agent-workflow/shared'
 import { buildPermissionCatalogResources } from './permissionCatalog'
 import { observationPricingZh, type ObservationPricingMessages } from './observationPricing'
-import { runObservabilityZh, type RunObservabilityMessages } from './runObservability'
-import { processMetricsZh, type ProcessMetricsMessages } from './processMetrics'
+import { observationZh, type ObservationMessages } from './observation'
 import { mindmapZh, type MindmapMessages } from './mindmap'
 import { markdownEditorZh, type MarkdownEditorMessages } from './markdownEditor'
 import { executionZh, type ExecutionMessages } from './execution'
@@ -27,12 +26,35 @@ export interface Resources {
   markdownEditor: MarkdownEditorMessages
   mindmap: MindmapMessages
   observationPricing: ObservationPricingMessages
-  runObservability: RunObservabilityMessages
-  processMetrics: ProcessMetricsMessages
+  observation: ObservationMessages
   permissions: ReturnType<typeof buildPermissionCatalogResources>
   tabBar: {
     scrollStart: string
     scrollEnd: string
+  }
+  // RFC-630 §9.3 — text the shared observation controls own.
+  scopeBar: {
+    /** Name of the current level's picker: the level, then what the picker does. */
+    pickerName: string
+  }
+  sortHeader: {
+    ascending: string
+    descending: string
+  }
+  executionSwimlane: {
+    tableSummary: string
+    tableName: string
+    kind: string
+    kindRun: string
+    kindRunFailed: string
+    kindWait: string
+    start: string
+    end: string
+    ongoing: string
+    detail: string
+  }
+  columnChart: {
+    noSample: string
   }
   // RFC-307 — rendering a capability's stage sequence as a flow.
   capabilityFlow: {
@@ -3350,8 +3372,6 @@ export interface Resources {
     renameActionHint: string
     aclActionHint: string
     deleteActionHint: string
-    /** RFC-616 — description of the "View metrics" action in the More dialog. */
-    metricsActionHint: string
     memberSave: string
     saveAll: string
     finishAddingBeforeSave: string
@@ -4458,7 +4478,6 @@ export interface Resources {
     colNode: string
     colIteration: string
     colRetry: string
-    colDuration: string
     status: {
       pending: string
       running: string
@@ -4493,8 +4512,6 @@ export interface Resources {
     renameActionHint: string
     aclActionHint: string
     deleteActionHint: string
-    /** RFC-616 — description of the "View metrics" action in the More dialog. */
-    metricsActionHint: string
     deleteTitle: string
     deleteDescription: string
     actionDraftChanged: string
@@ -5545,7 +5562,6 @@ export interface Resources {
     sessionFanoutParent: string
     shardCount: string
     shardNoKey: string
-    tokenPrefix: string
     promptPending: string
     outputNone: string
     outputBranchClosed: string
@@ -5554,18 +5570,12 @@ export interface Resources {
     statStatus: string
     statStarted: string
     statFinished: string
-    statDuration: string
     statExitCode: string
     statIteration: string
     statFrame: string
     frameTop: string
     statRetry: string
     statWgRound: string
-    statTokensIn: string
-    statTokensOut: string
-    statTokensTotal: string
-    statCacheCreate: string
-    statCacheRead: string
     statError: string
     statHistory: string
     iterLoop: string
@@ -6842,8 +6852,7 @@ export const zhCN: Resources = {
   markdownEditor: markdownEditorZh,
   mindmap: mindmapZh,
   observationPricing: observationPricingZh,
-  runObservability: runObservabilityZh,
-  processMetrics: processMetricsZh,
+  observation: observationZh,
   presence: {
     online: '在线',
     offline: '离线',
@@ -6852,6 +6861,28 @@ export const zhCN: Resources = {
   tabBar: {
     scrollStart: '向前查看更多分区',
     scrollEnd: '向后查看更多分区',
+  },
+  scopeBar: {
+    pickerName: '{{label}}，{{action}}',
+  },
+  sortHeader: {
+    ascending: '{{label}}，升序',
+    descending: '{{label}}，降序',
+  },
+  executionSwimlane: {
+    tableSummary: '查看数据表',
+    tableName: '{{label}}（数据表）',
+    kind: '类型',
+    kindRun: '执行',
+    kindRunFailed: '执行（失败）',
+    kindWait: '等待',
+    start: '开始',
+    end: '结束',
+    ongoing: '还没结束',
+    detail: '详情',
+  },
+  columnChart: {
+    noSample: '没有样本',
   },
   capabilityFlow: {
     kind: { program: '程序步', script: '脚本步', ai: 'AI 步', invoke: '子序列' },
@@ -9625,11 +9656,11 @@ export const zhCN: Resources = {
     changeNarrativeRuntimeLabel: '变更导读运行时',
     changeNarrativeRuntimeHint:
       '任务「结构变更」页签生成 AI 导读所用的运行时 profile；留空则继承全局默认运行时。',
-    processInsightRuntimeLabel: '过程主题分析运行时',
-    processInsightRuntimeHint: '过程度量里的文本主题分析用哪个运行时；留空用默认运行时。',
-    processInsightScheduleLabel: '过程主题分析的触发方式',
+    processInsightRuntimeLabel: '文本主题分析运行时',
+    processInsightRuntimeHint: '运行观测与统计里的文本主题分析用哪个运行时；留空用默认运行时。',
+    processInsightScheduleLabel: '文本主题分析的触发方式',
     processInsightScheduleHint:
-      '手动：在度量页点“分析”才运行。每周定时：每周为近 30 天内有新任务的工作流、工作组和数字员工各分析一次，消耗计入系统执行。',
+      '手动：在运行观测与统计的人工介入面点“分析”才运行。每周定时：每周为近 30 天内有新任务的工作流、工作组和数字员工各分析一次，消耗计入系统工作。',
     processInsightScheduleManual: '手动',
     processInsightScheduleWeekly: '每周定时',
     systemAgents: {
@@ -9641,9 +9672,9 @@ export const zhCN: Resources = {
       mergeHint: '按节点隔离合并回主干、遇真实三方冲突时解决冲突的内置 agent（RFC-130）。',
       narrativeTitle: '变更导读',
       narrativeHint: '为任务代码变更生成总述、分组一句话与推荐阅读顺序的内置 agent（RFC-239）。',
-      processInsightTitle: '过程主题分析',
+      processInsightTitle: '文本主题分析',
       processInsightHint:
-        '把过程度量里的评审意见、反问问答和人的介入内容归纳成主题的内置 agent（RFC-616）。',
+        '把运行观测与统计里的评审意见、反问问答和人发的消息与派单归纳成主题的内置 agent（RFC-616）。',
       intentTitle: '意图构建',
       intentHint: '把自然语言目标转成工作流/工作组/代理/技能变更集的内置 agent（RFC-234）。',
       intentRuntime: '意图构建运行时',
@@ -10824,7 +10855,6 @@ export const zhCN: Resources = {
     renameActionHint: '修改工作组名称与描述。',
     aclActionHint: '查看可见性、成员与所有者。',
     deleteActionHint: '永久删除这个工作组。',
-    metricsActionHint: '查看这个工作组各轮次的时长、Token 消耗与人工介入。',
     memberSave: '保存成员',
     saveAll: '保存全部更改',
     finishAddingBeforeSave: '请先完成或清空当前新增成员草稿。',
@@ -12233,7 +12263,6 @@ export const zhCN: Resources = {
     colNode: '节点',
     colIteration: '轮次',
     colRetry: '重试',
-    colDuration: '耗时',
     status: {
       pending: '待运行',
       running: '运行中',
@@ -12273,7 +12302,6 @@ export const zhCN: Resources = {
     renameActionHint: '修改工作流名称与描述。',
     aclActionHint: '查看可见性、成员与所有者。',
     deleteActionHint: '永久删除这个工作流。',
-    metricsActionHint: '查看这个工作流各阶段的时长、Token 消耗与人工介入。',
     deleteTitle: '删除工作流',
     deleteDescription: '删除版本 {{version}} 的 {{name}}？此操作无法撤销。',
     actionDraftChanged: '操作期间草稿发生了变化。请确认当前保存状态后重试。',
@@ -13334,7 +13362,6 @@ export const zhCN: Resources = {
     outputCount: '{{count}} 项输出',
     shardCount: '{{n}} 个 shard',
     shardNoKey: '(无 key)',
-    tokenPrefix: 'tok',
     promptPending: '该节点还没拼完 prompt（仍 pending）。',
     outputNone: '还没有捕获到输出。',
     outputBranchClosed: '分支未执行',
@@ -13343,26 +13370,21 @@ export const zhCN: Resources = {
     statStatus: '状态',
     statStarted: '开始',
     statFinished: '完成',
-    statDuration: '耗时',
     statExitCode: '退出码',
     statIteration: '轮次',
     statFrame: '帧',
     frameTop: '顶层',
     statRetry: '重试',
     statWgRound: '工作组轮次',
-    statTokensIn: '输入 tokens',
-    statTokensOut: '输出 tokens',
-    statTokensTotal: '总 tokens',
-    statCacheCreate: '缓存创建',
-    statCacheRead: '缓存读取',
     statError: '错误',
     statHistory: '运行历史',
     iterLoop: '循环#{{n}}',
-    iterReview: '评审#{{n}}',
-    iterClarify: '反问#{{n}}',
+    // RFC-630 proposal §7: the causes of an execution, as the observation page names them.
+    iterReview: '评审返工 #{{n}}',
+    iterClarify: '反问后续跑 #{{n}}',
     iterCrossClarify: '跨反问#{{n}}',
-    iterRetry: '重试#{{n}}',
-    iterInitial: '初次',
+    iterRetry: '失败重试 #{{n}}',
+    iterInitial: '首次执行',
     statDependencyTree: '依赖闭包',
     attempt: '第 {{n}} 次',
     noEventsMatch: '没有事件匹配当前过滤。',

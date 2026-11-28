@@ -169,58 +169,48 @@ export const MCP_SURFACE_EXEMPTION_LEAVES: ReadonlyArray<ExemptLeaf> = [
   { leaf: 'GET /api/fusions/pending-count', group: '/api/fusions', category: 'deliberate' },
   { leaf: 'POST /api/fusions', group: '/api/fusions', category: 'deliberate' },
   { leaf: 'GET /api/overview', group: '/api/overview', category: 'deliberate' },
-  // RFC-371 v2: the six read routes of the run observation page.
+  // RFC-630: the eight read routes of the run observation page.
   {
-    leaf: 'GET /api/observability/agents',
+    leaf: 'GET /api/observability/actual',
     group: '/api/observability',
     category: 'not-in-scope',
   },
   {
-    leaf: 'GET /api/observability/models',
+    leaf: 'GET /api/observability/calls',
     group: '/api/observability',
     category: 'not-in-scope',
   },
   {
-    leaf: 'GET /api/observability/overview',
+    leaf: 'GET /api/observability/live',
     group: '/api/observability',
     category: 'not-in-scope',
   },
   {
-    leaf: 'GET /api/observability/system',
+    leaf: 'GET /api/observability/scopes',
     group: '/api/observability',
     category: 'not-in-scope',
   },
   {
-    leaf: 'GET /api/observability/tasks',
+    leaf: 'GET /api/observability/summary',
     group: '/api/observability',
     category: 'not-in-scope',
   },
   {
-    leaf: 'GET /api/observability/tasks/:id',
+    leaf: 'GET /api/observability/units',
     group: '/api/observability',
     category: 'not-in-scope',
   },
-  // RFC-616: the six routes of the process metrics tab.
   {
-    leaf: 'GET /api/observability/process/subjects',
-    group: '/api/observability/process',
+    leaf: 'GET /api/observability/units/:id/:id',
+    group: '/api/observability',
     category: 'not-in-scope',
   },
   {
-    leaf: 'GET /api/observability/process/subjects/:id/:id',
-    group: '/api/observability/process',
+    leaf: 'GET /api/observability/units/:id/:id/calls',
+    group: '/api/observability',
     category: 'not-in-scope',
   },
-  {
-    leaf: 'GET /api/observability/process/subjects/:id/:id/units',
-    group: '/api/observability/process',
-    category: 'not-in-scope',
-  },
-  {
-    leaf: 'GET /api/observability/process/units/:id/:id',
-    group: '/api/observability/process',
-    category: 'not-in-scope',
-  },
+  // RFC-616: reading and requesting a text-theme analysis (RFC-630 kept their paths).
   {
     leaf: 'GET /api/observability/process/subjects/:id/:id/insight',
     group: '/api/observability/process',
@@ -1323,9 +1313,9 @@ export const EXEMPT_REASONS: Readonly<Record<string, string>> = {
   '(code-host callback)':
     'RFC-390: this existing webhook transport receives code-host delivery envelopes; it is not an agent operation. The production-shaped test lane now includes it in the route census.',
   '/api/observability':
-    'RFC-371 v2（2026-10-14）：运行观测页面的总览、任务、任务详情、Agent、模型与系统执行六个只读统计路由；Agent 查询工具不在本 RFC 范围，需要时另立 RFC 接入 MCP。登记仅限这六个精确路由。',
+    'RFC-630（2026-11-27）：运行观测页面的范围、汇总、单元明细、调用明细、单元详情、单元调用、此刻与期间实际消耗八个只读统计路由（取代 RFC-371 v2 的六个统计路由与 RFC-616 的四个过程度量路由）；Agent 查询工具不在本 RFC 范围，需要时另立 RFC 接入 MCP。登记仅限这八个精确路由。',
   '/api/observability/process':
-    'RFC-616（2026-11-26）：过程度量页签的能力列表、能力汇总、单元明细、单元详情，以及文本主题分析的读取与发起，共六个路由；与运行观测的统计路由同属页面读面，Agent 查询工具不在本 RFC 范围，需要时另立 RFC 接入 MCP。登记仅限这六个精确路由。',
+    'RFC-616（2026-11-26）：文本主题分析的读取与发起两个路由（RFC-630 保留原路径）；与运行观测的统计路由同属页面读面，Agent 查询工具不在本 RFC 范围，需要时另立 RFC 接入 MCP。登记仅限这两个精确路由。',
   '/api/observability/pricing':
     'RFC-371 v2（2026-10-14）：运行时 × 模型的人民币价格目录、历史与新增版本是设置页的独立配置接口，沿用运行时配置的 settings:write 合同；不新增 Agent MCP 配置工具。登记仅限这三个精确路由。',
   '(infrastructure)':

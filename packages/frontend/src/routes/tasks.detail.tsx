@@ -53,6 +53,11 @@ import { TaskWebhookSourceLink } from '@/components/tasks/TaskWebhookSourceLink'
 import { WorkgroupRoom } from '@/components/workgroup/room/WorkgroupRoom'
 import { DynamicWorkflowPanel } from '@/components/workgroup/DynamicWorkflowPanel'
 import { NodeDetailDrawer } from '@/components/NodeDetailDrawer'
+import {
+  nodeObservationTarget,
+  taskObservationTarget,
+} from '@/components/observability/observationEntries'
+import { observationLink } from '@/components/observability/observationSearch'
 import { Dialog } from '@/components/Dialog'
 import { SessionTab } from '@/components/node-session/SessionTab'
 import { collectPorts, TaskOutputPanel } from '@/components/TaskOutputPanel'
@@ -588,6 +593,10 @@ function TaskDetailPage() {
   // one derivation reused by the header subject link, the meta row and the
   // relaunch/resume deep-links (taskExecutionKind's single-source contract).
   const subjectKind = taskExecutionKind(tk)
+  // RFC-630 §9.6: "查看观测" — this task, or the case an internal host task is one round of; none
+  // for a code-review task. Shown with the page's permission snapshot, like the rest of the page.
+  const canOpenObservation = resolvedPermissions.has('tasks:read')
+  const observationTarget = canOpenObservation ? taskObservationTarget(tk) : null
   // RFC-164/167: gate the Resume button on the workgroup dispatch mode too — a
   // turn-engine group (lw / fc) 403s `/resume` (builtin __workgroup_host__ anchor),
   // so its recovery is relaunch, not resume. See canOfferResume.
@@ -658,6 +667,15 @@ function TaskDetailPage() {
           <>
             <TaskMembersDialogButton taskId={id} />
             <TaskReviewersLinkButton taskId={id} />
+            {observationTarget !== null && (
+              <Link
+                {...observationLink(observationTarget)}
+                className="btn"
+                data-testid="task-observation-entry"
+              >
+                {t('observation.entry.label')}
+              </Link>
+            )}
             {/* RFC-175: full-parameter relaunch — terminal tasks deep-link into the
               /tasks/new wizard with ALL launch params pre-filled from THIS task
               (?relaunchFrom=). Suppressed for internal/fusion tasks: their subject
@@ -1061,6 +1079,14 @@ function TaskDetailPage() {
                       outputs={nodeRuns.data.outputs}
                       onClose={closeNodeDrawer}
                       onSelectRun={setSelectedNodeRunId}
+                      observation={
+                        canOpenObservation
+                          ? nodeObservationTarget(
+                              tk,
+                              resolveNodeIdFromRuns(nodeRuns.data.runs, selectedNodeRunId),
+                            )
+                          : null
+                      }
                     />
                   )}
                 </div>
@@ -1804,7 +1830,8 @@ function NodeRunsTable({
             <th>{t('tasks.colIteration')}</th>
             <th>{t('tasks.colRetry')}</th>
             <th>{t('tasks.colStarted')}</th>
-            <th>{t('tasks.colDuration')}</th>
+            {/* RFC-630 proposal §7: one execution's start to end is 执行时长. */}
+            <th>{t('observation.duration.runTime')}</th>
             <th>{t('tasks.colError')}</th>
           </tr>
         </thead>

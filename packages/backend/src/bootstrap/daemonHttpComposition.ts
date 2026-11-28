@@ -24,9 +24,12 @@ import { createDatabaseHealthIdentity } from '@/platform/persistence/databaseHea
 import { composeClarifyFollowupGenerator } from '@/modules/task-execution/composition/clarifyFollowupGenerator'
 import type { PortArtifactOperations } from '@/modules/task-execution/public/types'
 import type { DeploymentSelections } from './deploymentProfile'
-import { composeRunObservation } from '@/modules/run-observability/composition/runObservation'
+import {
+  composeRunObservation,
+  type RunObservation,
+} from '@/modules/run-observability/composition/runObservation'
 import type { RuntimeProfileConfigurationCommands } from '@/modules/runtime-management/public/commands'
-import { createTaskObservationFacts } from '@/modules/task-execution/composition/taskObservationFacts'
+import { createProcessAlertFacts } from '@/modules/system-operations/composition/processAlertFacts'
 import {
   createProcessTaskFacts,
   createProcessWorkgroupFacts,
@@ -34,7 +37,6 @@ import {
 import { composeProcessInsightRunner } from '@/modules/task-execution/composition/processInsightRunner'
 import { createProcessGateFacts } from '@/modules/collaboration/composition/processFacts'
 import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/ownerIdentityQueries'
-import type { ProcessMetrics } from '@/modules/run-observability/composition/processMetrics'
 import {
   composeWebhookDeliveryReplay,
   composeWebhookIngressTransport,
@@ -464,43 +466,42 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
     memories: memoryCatalog,
     tasks: taskExecutionProvider.overview,
   })
-  // RFC-616: process metrics read each owning context's facts through the platform contract; account names and
-  // workflow names are read live, and the text-theme analysis runs on the same system-agent family as narratives.
+  // RFC-616 / RFC-630: run observation reads each owning context's facts through the platform contract (system
+  // operations offers the lifecycle alerts); account names and workflow names are read live, and the text-theme
+  // analysis runs on the same system-agent family as narratives.
   const processOwners = composeOwnerIdentityQueries(input.db)
   const processWorkflows = createWorkflowExecutionQueries(input.db)
   const observability = composeRunObservation({
     db: input.db,
-    tasks: createTaskObservationFacts(input.db),
     runtimes: runtimeManagement.observations,
-    process: {
-      tasks: createProcessTaskFacts(input.db),
-      workgroups: createProcessWorkgroupFacts(input.db),
-      gates: createProcessGateFacts(input.db, taskExecutionParticipants),
-      employees: digitalEmployeeModules.processFacts,
-      events: integrationModules.processSubjectEvents,
-      identities: {
-        identities: async (userIds) => [
-          ...(await processOwners.loadOwnerIdentities(userIds)).values(),
-        ],
-      },
-      workflowNames: {
-        names: async (workflowIds) =>
-          new Map((await processWorkflows.summaries(workflowIds)).map((row) => [row.id, row.name])),
-      },
-      runner: composeProcessInsightRunner({
-        registry: core.runtimeRegistry,
-        binding: narrativeSystemAgentBinding,
-        runtimeSelection: async () => {
-          const current = await configuration.read()
-          return {
-            runtimeName: current.processInsightRuntime ?? null,
-            defaultRuntime: current.defaultRuntime ?? null,
-          }
-        },
-      }),
-      schedule: async () => (await configuration.read()).processInsightSchedule ?? 'manual',
-      writable: () => core.sourceWriteWindow.writable(),
+    tasks: createProcessTaskFacts(input.db),
+    workgroups: createProcessWorkgroupFacts(input.db),
+    gates: createProcessGateFacts(input.db, taskExecutionParticipants),
+    employees: digitalEmployeeModules.processFacts,
+    events: integrationModules.processSubjectEvents,
+    alerts: createProcessAlertFacts(input.db),
+    identities: {
+      identities: async (userIds) => [
+        ...(await processOwners.loadOwnerIdentities(userIds)).values(),
+      ],
     },
+    workflowNames: {
+      names: async (workflowIds) =>
+        new Map((await processWorkflows.summaries(workflowIds)).map((row) => [row.id, row.name])),
+    },
+    runner: composeProcessInsightRunner({
+      registry: core.runtimeRegistry,
+      binding: narrativeSystemAgentBinding,
+      runtimeSelection: async () => {
+        const current = await configuration.read()
+        return {
+          runtimeName: current.processInsightRuntime ?? null,
+          defaultRuntime: current.defaultRuntime ?? null,
+        }
+      },
+    }),
+    schedule: async () => (await configuration.read()).processInsightSchedule ?? 'manual',
+    writable: () => core.sourceWriteWindow.writable(),
   })
   const platformRoutes: ProviderAppCompositionInput<SelectedDaemonProviderCore<P>>['platform'] =
     Object.freeze({
@@ -786,7 +787,7 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
   return Object.freeze({
     composition,
     resourcePackageApplyActivity: resourcePackageBinding.applyActivity,
-    processInsights: observability.process.insights,
+    processInsights: observability.insights,
   })
 }
 
@@ -846,5 +847,5 @@ export interface ProviderAppComposition<P extends DatabaseProvider> {
   readonly composition: ProviderAppCompositionInput<SelectedDaemonProviderCore<P>>
   readonly resourcePackageApplyActivity: ResourcePackageApplyActivityQuery
   /** RFC-616: the queue of text-theme analyses, worked by the session's background job. */
-  readonly processInsights: ProcessMetrics['insights']
+  readonly processInsights: RunObservation['insights']
 }

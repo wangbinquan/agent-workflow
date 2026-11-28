@@ -11,6 +11,8 @@
 //   · the responsibility map of a type revision and the rework work items its type declares;
 //   · human feedback goes through the type's own projection; a type without one, or an answer that cannot be
 //     validated, is "not provided" (null) — never zero;
+//   · RFC-630 design §3.2: the cases that have not ended, whenever they were created (for what is open now), and
+//     the case of each reaction round with whether the viewer may read it (for attributing a round's consumption);
 //   · every id-list method takes at most 500 ids.
 //
 // The fixture types are derived from a registered descriptor only because a descriptor has to be a valid one;
@@ -1260,6 +1262,149 @@ describeEachProvider('RFC-616 digital-employee process facts', (harness) => {
     ])
   })
 
+  test('RFC-630: the cases that have not ended, whenever they were created, newest first up to the limit', async () => {
+    const db = harness.db
+    await seedEmployee(db, 'employee-a', 'Alpha')
+    // Created long before any window a page would ask for: still open now.
+    await seedCase(db, 'open-old', { createdAt: T0 - 90 * DAY })
+    await seedCase(db, 'open-active', { createdAt: T0 + 1 * HOUR })
+    await seedCase(db, 'open-waiting', { createdAt: T0 + 2 * HOUR, state: 'waiting' })
+    await seedCase(db, 'open-blocked', {
+      createdAt: T0 + 3 * HOUR,
+      state: 'blocked',
+      blockReason: 'waiting for a decision',
+    })
+    await seedCase(db, 'open-other', {
+      createdAt: T0 + 4 * HOUR,
+      ownerUserId: 'owner-2',
+      employeeRef: { id: 'employee-b', revision: 1 },
+    })
+    await seedCase(db, 'ended', {
+      createdAt: T0 + 5 * HOUR,
+      state: 'terminal',
+      terminalKind: 'canceled',
+      terminalAt: T0 + 6 * HOUR,
+    })
+    const facts = createProcessEmployeeFacts(db, TYPES)
+    const auditor: ProcessViewer = { userId: 'auditor-1', canReadAll: true }
+    const ids = async (viewer: ProcessViewer, query: Parameters<typeof facts.activeCases>[1]) =>
+      (await facts.activeCases(viewer, query)).map((row) => row.caseId)
+
+    expect(await ids(auditor, { limit: 100 })).toEqual([
+      'open-other',
+      'open-blocked',
+      'open-waiting',
+      'open-active',
+      'open-old',
+    ])
+    // Callers ask for one more than they keep.
+    expect(await ids(auditor, { limit: 2 })).toEqual(['open-other', 'open-blocked'])
+    expect(await ids(auditor, { employeeId: 'employee-b', limit: 100 })).toEqual(['open-other'])
+    // The viewer rule of `cases`: the owner's own cases, nothing for a stranger.
+    expect(await ids({ userId: 'owner-1', canReadAll: false }, { limit: 100 })).toEqual([
+      'open-blocked',
+      'open-waiting',
+      'open-active',
+      'open-old',
+    ])
+    expect(await ids({ userId: 'stranger-1', canReadAll: false }, { limit: 100 })).toEqual([])
+    // The rows are the rows `cases` and `case` return.
+    const blocked = (await facts.activeCases(auditor, { limit: 100 })).find(
+      (row) => row.caseId === 'open-blocked',
+    )
+    expect(blocked).toEqual((await facts.case(auditor, 'open-blocked'))!)
+    expect(blocked).toMatchObject({ employeeName: 'Alpha', blockReason: 'waiting for a decision' })
+  })
+
+  test('RFC-630: the case of each reaction round, visible or not; an id that names no round is absent', async () => {
+    const db = harness.db
+    await seedUser(db, 'member-1')
+    await seedCase(db, 'case-own', { createdAt: T0 + 1 * HOUR })
+    await seedCase(db, 'case-foreign', {
+      createdAt: T0 + 2 * HOUR,
+      ownerUserId: 'owner-2',
+      employeeRef: { id: 'employee-b', revision: 1 },
+    })
+    await openRound(db, {
+      caseId: 'case-own',
+      roundId: 'round-a',
+      workItemRef: TOOL_ITEM,
+      at: T0 + 1 * HOUR,
+    })
+    await createRuntimePersistence(db).settleRound({
+      roundId: 'round-a',
+      state: 'completed',
+      outputJson: '{}',
+      now: T0 + 2 * HOUR,
+    })
+    await openRound(db, {
+      caseId: 'case-own',
+      roundId: 'round-b',
+      workItemRef: SYSTEM_ITEM,
+      at: T0 + 3 * HOUR,
+    })
+    await openRound(db, {
+      caseId: 'case-foreign',
+      roundId: 'round-c',
+      workItemRef: TOOL_ITEM,
+      at: T0 + 3 * HOUR,
+    })
+    await createRuntimePersistence(db).replaceCaseMembers({
+      caseId: 'case-foreign',
+      ownerUserId: 'owner-2',
+      members: [{ userId: 'member-1', role: 'observer' }],
+      addedBy: 'fixture',
+      now: T0,
+    })
+    const facts = createProcessEmployeeFacts(db, TYPES)
+    // An agent or script action's host task carries an action run id where a round id would be: no round.
+    const asked = ['round-a', 'round-b', 'round-c', 'action-run-1']
+    // How the case was started, by whom and at which employee revision travel with the round,
+    // so a reader that filters whole runs needs no second read per case.
+    const attributesOf = async (caseId: string) => {
+      const row = (await facts.case({ userId: 'auditor-1', canReadAll: true }, caseId))!
+      return {
+        origin: row.origin,
+        ownerUserId: row.ownerUserId,
+        employeeRevision: row.employeeRevision,
+      }
+    }
+    const own = {
+      caseId: 'case-own',
+      employeeId: 'employee-a',
+      caseStartedAt: T0 + 1 * HOUR,
+      ...(await attributesOf('case-own')),
+    }
+    const foreign = {
+      caseId: 'case-foreign',
+      employeeId: 'employee-b',
+      caseStartedAt: T0 + 2 * HOUR,
+      ...(await attributesOf('case-foreign')),
+    }
+    expect(foreign.ownerUserId).toBe('owner-2')
+
+    expect(await facts.casesOfRounds({ userId: 'owner-1', canReadAll: false }, asked)).toEqual([
+      { roundId: 'round-a', ...own, visible: true },
+      { roundId: 'round-b', ...own, visible: true },
+      { roundId: 'round-c', ...foreign, visible: false },
+    ])
+    const visibleTo = async (viewer: ProcessViewer) =>
+      (await facts.casesOfRounds(viewer, asked)).map((row) => [row.roundId, row.visible])
+    expect(await visibleTo({ userId: 'member-1', canReadAll: false })).toEqual([
+      ['round-a', false],
+      ['round-b', false],
+      ['round-c', true],
+    ])
+    expect(await visibleTo({ userId: 'auditor-1', canReadAll: true })).toEqual([
+      ['round-a', true],
+      ['round-b', true],
+      ['round-c', true],
+    ])
+    expect(
+      await facts.casesOfRounds({ userId: 'auditor-1', canReadAll: true }, ['round-none']),
+    ).toEqual([])
+  })
+
   test('an id list holds at most 500 ids, repeats count once, and an empty list answers empty', async () => {
     const db = harness.db
     await seedCase(db, 'case-one')
@@ -1271,12 +1416,14 @@ describeEachProvider('RFC-616 digital-employee process facts', (harness) => {
     })
     const facts = createProcessEmployeeFacts(db, TYPES)
     const ids = (count: number) => Array.from({ length: count }, (_, index) => `case-${index}`)
+    const auditor: ProcessViewer = { userId: 'auditor-1', canReadAll: true }
     const reads = {
       rounds: (caseIds: readonly string[]) => facts.rounds(caseIds),
       metering: (caseIds: readonly string[]) => facts.metering(caseIds),
       approvals: (caseIds: readonly string[]) => facts.approvals(caseIds),
       humanFeedbackCounts: (caseIds: readonly string[]) => facts.humanFeedbackCounts(caseIds),
       texts: (caseIds: readonly string[]) => facts.texts(caseIds),
+      casesOfRounds: (roundIds: readonly string[]) => facts.casesOfRounds(auditor, roundIds),
     }
 
     for (const [name, read] of Object.entries(reads)) {
@@ -1285,6 +1432,7 @@ describeEachProvider('RFC-616 digital-employee process facts', (harness) => {
       expect([name, await read([])]).toEqual([name, []])
     }
     expect(await facts.rounds(['case-one', 'case-one', 'case-one'])).toHaveLength(1)
+    expect(await facts.casesOfRounds(auditor, ['round-one', 'round-one'])).toHaveLength(1)
     expect(await facts.humanFeedbackCounts(['case-one', 'case-one'])).toEqual([
       { caseId: 'case-one', items: 0 },
     ])

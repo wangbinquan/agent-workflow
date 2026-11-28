@@ -3,8 +3,6 @@ import { createNodeOutputQueries } from '@/modules/task-execution/composition'
 import { composeTaskMemorySnapshotPort } from '@/modules/memory/composition'
 import { createTaskArchiveNodeRunSectionReader } from '@/modules/task-execution/infrastructure/taskArchiveContentCoordinator'
 import { seedNodeRunDisplayEvidence } from './helpers/rfc395Q1Evidence'
-import { buildActor } from '@/auth/actor'
-import { composeRunObservation } from '@/modules/run-observability/composition/runObservation'
 import { DrizzleMemoryDistillWorkStore } from '@/modules/memory/infrastructure/memoryDistillWorkStore'
 import { createClarifyAnswerQueries } from '@/modules/collaboration/infrastructure/clarifyAnswerQueries'
 import { deriveFrontier } from '@/modules/task-execution/engine/scope/dagFrontier'
@@ -46,7 +44,7 @@ import { createWorkgroupHostLedgerParticipantInTx } from '@/modules/task-executi
 import { createTaskDeletionParticipantInTx } from '@/modules/task-execution/infrastructure/taskDeletionParticipant'
 import { pruneNodeRunSequenceAllocations } from '@/modules/task-execution/infrastructure/nodeRunSequenceMaintenance'
 import { createTaskExecutionReadModels } from '@/modules/task-execution/infrastructure/taskExecutionReadModels'
-import { createTaskObservationFacts } from '@/modules/task-execution/infrastructure/taskObservationFacts'
+import { createProcessTaskFacts } from '@/modules/task-execution/composition/processFacts'
 import { contentRefColumns } from '@/platform/content/contentStore'
 import { createLogger } from '@/platform/logging/logger'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -546,41 +544,25 @@ describeEachProvider('RFC-395 N-b wave-2 functional regressions', (h) => {
     })
     expect(display.runs.find((row) => row.id === 'z-first')).not.toHaveProperty('identity')
     expect(display.runs.find((row) => row.id === 'z-first')).not.toHaveProperty('recordMode')
-    expect((await createTaskObservationFacts(h.db).attempts('t'))[0]).toMatchObject({
+    // RFC-630: run observation reads node runs through the process facts (the RFC-371 v2 task facts
+    // and their `attempts()` are gone). The run without an identity is still one of them, on its
+    // node, in mint order before its sibling.
+    expect(
+      (await createProcessTaskFacts(h.db).nodeRuns(['t'])).map((row) => [
+        row.nodeRunId,
+        row.nodeId,
+        row.status,
+      ]),
+    ).toEqual([
+      ['z-first', 'agent', 'done'],
+      ['a-later', 'agent', 'done'],
+    ])
+    // The execution number the call tables show comes from the node-run history, so the run
+    // converted from epoch 1 keeps the retry index it was recorded with (execution 8, not 1).
+    expect((await createProcessTaskFacts(h.db).attempts(['t']))[0]).toMatchObject({
       nodeRunId: 'z-first',
-      retryIndex: 7,
-    })
-    const observation = composeRunObservation({
-      db: h.db,
-      tasks: createTaskObservationFacts(h.db),
-      runtimes: { directory: async () => ({ runtimes: [] }) },
-    })
-    await observation.calls.accept({
-      id: 'unknown-attempt-call',
-      purpose: 'task',
-      taskId: 't',
-      nodeRunId: 'z-first',
-      agentId: null,
-      agentName: 'auditor',
-      runtimeId: null,
-      runtimeName: null,
-      protocol: 'claude-code',
-      startedAt: 1,
-    })
-    const actor = buildActor({
-      user: {
-        id: 'admin',
-        username: 'admin',
-        displayName: 'admin',
-        role: 'admin',
-        status: 'active',
-      },
-      source: 'session',
-    })
-    expect((await observation.queries.task(actor, 't'))?.calls[0]).toMatchObject({
-      id: 'unknown-attempt-call',
       nodeId: 'agent',
-      attempt: 8,
+      retryIndex: 7,
     })
   })
 

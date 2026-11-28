@@ -85,7 +85,6 @@ describe('RFC-616 hint rules', () => {
     )!
     expect(hint).toMatchObject({
       severity: 'mid',
-      target: 'gates',
       params: { share: 0.5, gate: 'review', gateShare: 0.4 },
     })
     expect(one(base({ waitShare: T.waitShareHigh }), 'wait-dominant')!.severity).toBe('high')
@@ -122,7 +121,6 @@ describe('RFC-616 hint rules', () => {
     expect(ids(facts(0.9, 9, 'workgroup'))).toEqual([])
     expect(one(facts(0.4), 'output-rejected')).toMatchObject({
       severity: 'mid',
-      target: 'stages',
       params: { stageKey: 'design', rate: 0.4, rounds: 5 },
     })
     expect(one(facts(0.6), 'output-rejected')!.severity).toBe('high')
@@ -150,7 +148,6 @@ describe('RFC-616 hint rules', () => {
       ),
     ).toMatchObject({
       severity: 'info',
-      target: 'overview',
       params: { share: 0.25, tokens: 840_000, costNano: 11 },
     })
     expect(one(base({ reworkTokenShare: 0.4 }), 'rework-cost')!.severity).toBe('mid')
@@ -238,11 +235,12 @@ describe('RFC-616 hint rules', () => {
     expect(ids(facts(0.9, 9))).toEqual([])
     expect(one(facts(0.15), 'auto-retry-high')).toMatchObject({
       severity: 'mid',
-      target: 'stages',
       params: { stageKey: 'audit', rate: 0.15, code: 'envelope-missing', codeShare: 0.61 },
     })
     expect(one(facts(0.3), 'auto-retry-high')!.severity).toBe('high')
-    expect(one(facts(0.2, 20, 'workgroup'), 'auto-retry-high')!.target).toBe('members')
+    // RFC-630: a hint no longer names a tab of the old page; where it leads (an aspect, and
+    // a gate kind) is derived from its id in `observationHintOf` (rfc630-process-hints.test.ts).
+    expect(one(facts(0.2, 20, 'workgroup'), 'auto-retry-high')!.params.stageKey).toBe('audit')
   })
 
   test('first-pass-low: at most 30%, with at least five units it was judged for', () => {
@@ -273,7 +271,6 @@ describe('RFC-616 hint rules', () => {
     expect(ids(base({ coordinationShare: 0.5 }))).toEqual([])
     expect(one(group({ coordinationShare: 0.2 }), 'coordination-high')).toMatchObject({
       severity: 'high',
-      target: 'rounds',
     })
 
     const completion = (rejectRate: number, rounds = 5) =>

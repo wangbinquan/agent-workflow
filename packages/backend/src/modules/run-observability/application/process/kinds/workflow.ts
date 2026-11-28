@@ -1,10 +1,11 @@
 // RFC-616 §6.1 — workflows. A unit is a task; a stage is a canvas node.
+// RFC-630 — agent tasks (one agent run directly) go through this loader too: a
+// fourth type with a single stage.
 
 import {
   PROCESS_ORIGINS,
-  type ProcessMetricId,
+  type ProcessHint,
   type ProcessOrigin,
-  type ProcessSubjectRow,
   type ProcessUnitStageRow,
   type ProcessWorkflowSummary,
   type WorkflowDefinition,
@@ -16,8 +17,15 @@ import {
   reviewSummaryOf,
 } from '../../../domain/process/gateSummary'
 import { hintsOf } from '../../../domain/process/hints'
-import { unitEnded, type ProcessStage, type ProcessUnitFacts } from '../../../domain/process/model'
 import {
+  capabilityGroupKey,
+  unitEnded,
+  type ProcessStage,
+  type ProcessUnitFacts,
+} from '../../../domain/process/model'
+import {
+  AGENT_STAGE,
+  agentStageCatalog,
   completeStages,
   workflowStageCatalog,
   type WorkflowStageCatalog,
@@ -25,13 +33,12 @@ import {
 import { stageRowsOf, stageTotalsOf } from '../../../domain/process/stageSummary'
 import { gateSpan, unionLength } from '../../../domain/process/timeline'
 import {
-  anyUnpriced,
   commonMetrics,
   timeSplitOf,
   waitShareOf,
   type ProcessUnitNumbers,
 } from '../../../domain/process/unitSummary'
-import { loadTaskBundle, type ProcessDepth, type ProcessSources } from '../sources'
+import { loadTaskBundle, workflowNamesOf, type ProcessDepth, type ProcessSources } from '../sources'
 import {
   baseSummary,
   clarifyHintFacts,
@@ -44,11 +51,24 @@ import {
 } from '../summaryBase'
 import { taskUnitFacts, unitOfTask } from './taskUnits'
 
+/** RFC-630 §5.3: what one capability of a batch is classified by. */
+export interface WorkflowCapabilityLoad {
+  /** null at list depth for a workflow: stages are the raw node ids there. */
+  readonly catalog: WorkflowStageCatalog | null
+  /** The newest unit's frozen definition; null for agent tasks and at list depth. */
+  readonly definition: WorkflowDefinition | null
+}
+
 export interface WorkflowLoad {
   readonly facts: readonly ProcessUnitFacts[]
-  /** null at list depth: stages are the raw node ids there. */
+  /**
+   * The catalogue and definition of the capability of the newest row (what a summary of one
+   * capability reads). Same as `capabilities.get(capabilityGroupKey(facts[0].unit))`.
+   */
   readonly catalog: WorkflowStageCatalog | null
   readonly definition: WorkflowDefinition | null
+  /** RFC-630: every capability among the rows, by `capabilityGroupKey`. */
+  readonly capabilities: ReadonlyMap<string, WorkflowCapabilityLoad>
   /** Follow-up generation calls, by the unit that made them. */
   readonly followups: ReadonlyMap<
     string,
@@ -64,30 +84,60 @@ export function referencedStages(facts: readonly ProcessUnitFacts[]): Set<string
     for (const slice of unit.usage) keys.add(slice.stageKey)
     for (const gate of unit.gates) keys.add(gate.stageKey)
     for (const wrapper of unit.wrappers) keys.add(wrapper.stageKey)
+    for (const item of unit.invoked) keys.add(item.stageKey)
   }
   return keys
 }
 
+/**
+ * Units of workflows and of agent tasks (RFC-630: a task running one agent is a fourth type with
+ * one stage, no review, and clarify when its launch allowed it).
+ *
+ * RFC-630 §5.3: the rows may belong to any number of capabilities. The facts are read once for
+ * all of them; what differs per capability is the definition (stage catalogue, loop limits,
+ * mindmap categories, stage names), read once per workflow from that workflow's newest row, and
+ * used to classify that workflow's units. Agent tasks need no definition.
+ */
 export async function loadWorkflowUnits(
   sources: ProcessSources,
   rows: readonly ProcessTaskUnitRow[],
   depth: ProcessDepth,
 ): Promise<WorkflowLoad> {
   const taskIds = rows.map((row) => row.taskId)
-  const [bundle, usageSince] = await Promise.all([
+  const [bundle, usageSince, names] = await Promise.all([
     loadTaskBundle(sources, taskIds, depth),
     sources.calls.usageSince(),
+    workflowNamesOf(
+      sources,
+      new Set(rows.filter((row) => row.subjectKind === 'workflow').map((row) => row.subjectId)),
+    ),
   ])
-  let catalog: WorkflowStageCatalog | null = null
-  let definition: WorkflowDefinition | null = null
-  if (depth === 'full') {
-    // Rows are newest first: the catalogue and the canvas follow the newest unit's frozen definition.
-    definition = rows[0] ? await sources.tasks.definition(rows[0].taskId) : null
+  const units = rows.map((row) =>
+    unitOfTask(
+      row,
+      row.subjectKind === 'workflow'
+        ? row.subjectId === null
+          ? null
+          : (names.get(row.subjectId) ?? null)
+        : row.subjectName,
+    ),
+  )
+  // Rows are newest first: each capability follows its newest unit.
+  const byCapability = new Map<string, number[]>()
+  units.forEach((unit, index) => {
+    const key = capabilityGroupKey(unit)
+    const list = byCapability.get(key)
+    if (list) list.push(index)
+    else byCapability.set(key, [index])
+  })
+  const capabilities = new Map<string, WorkflowCapabilityLoad>()
+  for (const [key, indexes] of byCapability) {
+    const newest = rows[indexes[0]!]!
     const executed = new Set<string>()
-    for (const runs of bundle.nodeRuns.values()) for (const run of runs) executed.add(run.nodeId)
-    for (const wrappers of bundle.wrappers.values())
-      for (const wrapper of wrappers) executed.add(wrapper.nodeId)
-    for (const taskId of taskIds) {
+    for (const index of indexes) {
+      const taskId = rows[index]!.taskId
+      for (const run of bundle.nodeRuns.get(taskId) ?? []) executed.add(run.nodeId)
+      for (const wrapper of bundle.wrappers.get(taskId) ?? []) executed.add(wrapper.nodeId)
       for (const gate of bundle.gates.get(taskId) ?? []) {
         executed.add(gate.stageNodeId)
         if (gate.relatedNodeId !== null) executed.add(gate.relatedNodeId)
@@ -96,18 +146,35 @@ export async function loadWorkflowUnits(
         if (descendant.callNodeId !== null) executed.add(descendant.callNodeId)
       }
     }
-    catalog = workflowStageCatalog(definition, executed)
+    if (newest.subjectKind === 'agent') {
+      capabilities.set(key, {
+        catalog: agentStageCatalog(units[indexes[0]!]!.subjectName, executed),
+        definition: null,
+      })
+      continue
+    }
+    if (depth !== 'full') {
+      capabilities.set(key, { catalog: null, definition: null })
+      continue
+    }
+    const definition = await sources.tasks.definition(newest.taskId)
+    capabilities.set(key, { catalog: workflowStageCatalog(definition, executed), definition })
   }
-  const stageOfNode = catalog?.stageOf ?? ((nodeId: string) => nodeId)
-  const facts = rows.map((row) =>
-    taskUnitFacts({
-      unit: unitOfTask(row),
+  const identity = (nodeId: string) => nodeId
+  const facts = rows.map((row, index) => {
+    const unit = units[index]!
+    const catalog = capabilities.get(capabilityGroupKey(unit))?.catalog ?? null
+    return taskUnitFacts({
+      unit,
       bundle,
       depth,
       usageSince,
-      resolvers: { stageOfNode },
-    }),
-  )
+      resolvers: { stageOfNode: catalog?.stageOf ?? identity },
+    })
+  })
+  const first = facts[0] ? capabilities.get(capabilityGroupKey(facts[0].unit)) : undefined
+  const catalog = first?.catalog ?? null
+  const definition = first?.definition ?? null
   const followups = new Map(
     taskIds.map((taskId) => [
       taskId,
@@ -117,46 +184,50 @@ export async function loadWorkflowUnits(
       })),
     ]),
   )
-  return { facts, catalog, definition, followups }
+  return { facts, catalog, definition, capabilities, followups }
 }
 
-function stagesOf(load: WorkflowLoad, facts: readonly ProcessUnitFacts[]): ProcessStage[] {
+/** RFC-630: the catalogue load of one capability; the newest row's when none is named. */
+export function workflowCapabilityOf(
+  load: WorkflowLoad,
+  capability?: string,
+): WorkflowCapabilityLoad {
+  if (capability !== undefined) {
+    const found = load.capabilities.get(capability)
+    if (found !== undefined) return found
+  }
+  return { catalog: load.catalog, definition: load.definition }
+}
+
+/**
+ * Every stage of one capability's units: its catalogue, completed with anything the units
+ * refer to. `capability` (a `capabilityGroupKey`) picks the capability; by default the newest row's.
+ */
+function stagesOf(
+  load: WorkflowLoad,
+  facts: readonly ProcessUnitFacts[],
+  capability?: string,
+): ProcessStage[] {
+  const { catalog, definition } = workflowCapabilityOf(load, capability)
+  const agent = catalog !== null && catalog.stages[0]?.key === AGENT_STAGE
   return completeStages(
-    load.catalog?.stages ?? [],
+    catalog?.stages ?? [],
     referencedStages(facts),
-    load.definition !== null,
+    definition !== null || agent,
   )
 }
 
-export function workflowSummary(input: {
-  readonly frame: SummaryFrame
-  readonly load: WorkflowLoad
+/** The hints of one workflow, or of one agent (which only gets the generic rules). */
+function workflowHintsOf(input: {
+  readonly kind: 'workflow' | 'agent'
   readonly current: readonly ProcessUnitNumbers[]
-  readonly baseline: readonly ProcessUnitNumbers[] | null
-  /** Units of the window before the origin filter, for the origin counts. */
-  readonly originRows: readonly { readonly origin: ProcessOrigin }[]
-  readonly people: boolean
+  readonly rows: ReturnType<typeof stageRowsOf>
+  readonly clarify: ReturnType<typeof clarifySummaryOf>
   readonly now: number
-}): ProcessWorkflowSummary {
-  const { load, current, baseline, now } = input
+}): ProcessHint[] {
+  const { current, rows, now } = input
   const facts = current.map((item) => item.facts)
-  const stages = stagesOf(load, [...facts, ...(baseline ?? []).map((item) => item.facts)])
-  const rows = stageRowsOf({
-    stages,
-    numbers: current,
-    loops: load.catalog?.loops,
-    baseline,
-    now,
-  })
-  const review = reviewSummaryOf(facts, { people: input.people })
-  const clarify = clarifySummaryOf(facts, { people: input.people })
-  const mindmap = mindmapSummaryOf(facts, {
-    // Of the units being described: under a revision split the load holds both groups.
-    followups: facts.flatMap((unit) => load.followups.get(unit.unit.id) ?? []),
-    categories: load.catalog?.mindmapCategories ?? new Map(),
-  })
-  const time = timeSplitOf(current)
-  const topWait = topWaitOf(time)
+  const topWait = topWaitOf(timeSplitOf(current))
   const rework = reworkTokensOf(current)
   const metrics = commonMetrics(current)
   const loopRows = new Map(rows.filter((row) => row.loop !== null).map((row) => [row.key, row]))
@@ -168,8 +239,8 @@ export function workflowSummary(input: {
       loopRuns.set(wrapper.stageKey, (loopRuns.get(wrapper.stageKey) ?? 0) + 1)
     }
   }
-  const hints = hintsOf({
-    kind: 'workflow',
+  return hintsOf({
+    kind: input.kind,
     units: current.length,
     succeededUnits: current.filter((item) => item.facts.unit.status === 'succeeded').length,
     waitShare: waitShareOf(current),
@@ -189,7 +260,7 @@ export function workflowSummary(input: {
     reworkTokenShare: rework.share,
     reworkTokens: rework.tokens,
     reworkCostNano: rework.costNano,
-    clarify: clarifyHintFacts(clarify),
+    clarify: clarifyHintFacts(input.clarify),
     firstPassRate: metrics.firstPassRate ?? null,
     firstPassUnits: firstPassUnitsOf(current),
     coordinationShare: null,
@@ -197,6 +268,72 @@ export function workflowSummary(input: {
     delivery: null,
     blocked: null,
   })
+}
+
+/**
+ * RFC-630 §5.7 — the hints of one agent capability (tasks that run one agent directly): only
+ * the generic rules (`OBSERVATION_AGENT_HINTS`) apply.
+ */
+export function agentHints(input: {
+  readonly load: WorkflowLoad
+  readonly current: readonly ProcessUnitNumbers[]
+  /** The agent capability (`capabilityGroupKey`); by default the newest row's. */
+  readonly capability?: string
+  readonly now: number
+}): ProcessHint[] {
+  const facts = input.current.map((item) => item.facts)
+  const rows = stageRowsOf({
+    stages: stagesOf(input.load, facts, input.capability),
+    numbers: input.current,
+    now: input.now,
+  })
+  return workflowHintsOf({
+    kind: 'agent',
+    current: input.current,
+    rows,
+    clarify: clarifySummaryOf(facts, { people: false }),
+    now: input.now,
+  })
+}
+
+export function workflowSummary(input: {
+  readonly frame: SummaryFrame
+  readonly load: WorkflowLoad
+  readonly current: readonly ProcessUnitNumbers[]
+  readonly baseline: readonly ProcessUnitNumbers[] | null
+  /** Units of the window before the origin filter, for the origin counts. */
+  readonly originRows: readonly { readonly origin: ProcessOrigin }[]
+  readonly people: boolean
+  readonly now: number
+  /**
+   * RFC-630: the workflow (`capabilityGroupKey`) being described when the load holds several;
+   * by default the newest row's.
+   */
+  readonly capability?: string
+}): ProcessWorkflowSummary {
+  const { load, current, baseline, now } = input
+  const { catalog, definition } = workflowCapabilityOf(load, input.capability)
+  const facts = current.map((item) => item.facts)
+  const stages = stagesOf(
+    load,
+    [...facts, ...(baseline ?? []).map((item) => item.facts)],
+    input.capability,
+  )
+  const rows = stageRowsOf({
+    stages,
+    numbers: current,
+    loops: catalog?.loops,
+    baseline,
+    now,
+  })
+  const review = reviewSummaryOf(facts, { people: input.people })
+  const clarify = clarifySummaryOf(facts, { people: input.people })
+  const mindmap = mindmapSummaryOf(facts, {
+    // Of the units being described: under a revision split the load holds both groups.
+    followups: facts.flatMap((unit) => load.followups.get(unit.unit.id) ?? []),
+    categories: catalog?.mindmapCategories ?? new Map(),
+  })
+  const hints = workflowHintsOf({ kind: 'workflow', current, rows, clarify, now })
   const originCounts = new Map<ProcessOrigin, number>()
   for (const row of input.originRows) {
     originCounts.set(row.origin, (originCounts.get(row.origin) ?? 0) + 1)
@@ -217,52 +354,11 @@ export function workflowSummary(input: {
       units: originCounts.get(origin)!,
     })),
     stages: rows,
-    definition: load.definition,
+    definition,
     review,
     clarify,
     mindmap,
   }
-}
-
-const perUnitMetric = (
-  metrics: Partial<Record<ProcessMetricId, number | null>>,
-  id: ProcessMetricId,
-): number | null => metrics[id] ?? null
-
-/** One listing row per workflow among the units. */
-export function workflowSubjectRows(
-  numbers: readonly ProcessUnitNumbers[],
-  names: ReadonlyMap<string, string>,
-): ProcessSubjectRow[] {
-  const bySubject = new Map<string, ProcessUnitNumbers[]>()
-  for (const item of numbers) {
-    const key = item.facts.unit.subjectId ?? ''
-    const list = bySubject.get(key)
-    if (list) list.push(item)
-    else bySubject.set(key, [item])
-  }
-  return [...bySubject].map(([key, items]): ProcessSubjectRow => {
-    const metrics = commonMetrics(items)
-    return {
-      subjectId: key === '' ? null : key,
-      name: key === '' ? null : (names.get(key) ?? null),
-      units: items.length,
-      successRate: perUnitMetric(metrics, 'successRate'),
-      leadP50: perUnitMetric(metrics, 'leadP50'),
-      waitShare: waitShareOf(items),
-      tokensPerUnit: perUnitMetric(metrics, 'tokensPerUnit'),
-      costNanoPerUnit: perUnitMetric(metrics, 'costNanoPerUnit'),
-      unpriced: anyUnpriced(items),
-      interventionsPerUnit: perUnitMetric(metrics, 'interventionsPerUnit'),
-      firstPassRate: perUnitMetric(metrics, 'firstPassRate'),
-      mode: null,
-      roundsPerUnit: null,
-      assignmentsPerUnit: null,
-      coordinationShare: null,
-      mergeRate: null,
-      blockedRate: null,
-    }
-  })
 }
 
 /** The stages of one unit, for its expanded row. */
@@ -277,6 +373,8 @@ export function unitStageRows(
     .map((stage): ProcessUnitStageRow => {
       const executions = facts.executions.filter((item) => item.stageKey === stage.key)
       const gates = facts.gates.filter((gate) => gate.stageKey === stage.key)
+      // RFC-630: rounds of a task this unit started count toward the waiting time only.
+      const own = gates.filter((gate) => gate.inherited !== true)
       const wrapperMs = facts.wrappers
         .filter((wrapper) => wrapper.stageKey === stage.key && wrapper.durationMs !== null)
         .reduce((total, wrapper) => total + (wrapper.durationMs ?? 0), 0)
@@ -296,7 +394,7 @@ export function unitStageRows(
         tokens: facts.usage
           .filter((slice) => slice.stageKey === stage.key)
           .reduce((total, slice) => total + slice.tokens, 0),
-        gateRounds: gates.filter((gate) => !gate.void && gate.closedAt !== null).length,
+        gateRounds: own.filter((gate) => !gate.void && gate.closedAt !== null).length,
         // The time the unit waited here, as in the summary: two rounds open at once are waited
         // for once, not twice.
         gateWaitMs: unionLength(
@@ -305,8 +403,8 @@ export function unitStageRows(
             return span === null ? [] : [span]
           }),
         ),
-        comments: gates.reduce((total, gate) => total + (gate.measures.comments ?? 0), 0),
-        questions: gates.reduce((total, gate) => total + (gate.measures.questions ?? 0), 0),
+        comments: own.reduce((total, gate) => total + (gate.measures.comments ?? 0), 0),
+        questions: own.reduce((total, gate) => total + (gate.measures.questions ?? 0), 0),
       }
     })
     .filter(

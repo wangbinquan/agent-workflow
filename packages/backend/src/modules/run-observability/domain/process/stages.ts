@@ -148,6 +148,47 @@ export function workflowStageCatalog(
   }
 }
 
+/** RFC-630: the one stage of a task that runs one agent directly. */
+export const AGENT_STAGE = 'agent'
+
+/**
+ * The node ids of the host workflow an agent task is synthesized with all start with this
+ * (`__agent_input__`, `__agent_main__`, `__agent_clarify__`, `__agent_input_<n>__`; see
+ * `packages/backend/src/modules/task-execution/domain/agentHostWorkflow.ts:22-24`).
+ */
+const AGENT_HOST_NODE_PREFIX = '__agent_'
+
+/**
+ * RFC-630 §5.2 — an agent task has one stage: the agent. Its clarify mediator and its input
+ * nodes fold onto it, so a question it asks is held there; platform work (repository
+ * preparation, commit and push) keeps its system stages. No definition is read.
+ */
+export function agentStageCatalog(
+  label: string | null,
+  executedNodeIds: Iterable<string>,
+): WorkflowStageCatalog {
+  const stageOf = (nodeId: string): string =>
+    nodeId.startsWith(AGENT_HOST_NODE_PREFIX) ? AGENT_STAGE : (systemStageOf(nodeId) ?? AGENT_STAGE)
+  const stages: ProcessStage[] = [
+    {
+      key: AGENT_STAGE,
+      label: label ?? AGENT_STAGE,
+      kind: 'agent-single',
+      parentKey: null,
+      order: 0,
+      removed: false,
+    },
+  ]
+  const systems = new Set<ProcessSystemStage>()
+  for (const nodeId of executedNodeIds) {
+    const stage = stageOf(nodeId)
+    if (stage !== AGENT_STAGE) systems.add(stage as ProcessSystemStage)
+  }
+  for (const system of [...systems].sort((a, b) => SYSTEM_ORDER[a] - SYSTEM_ORDER[b]))
+    stages.push(systemStage(system, 1 + SYSTEM_ORDER[system]))
+  return { stages, stageOf, loops: new Map(), mindmapCategories: new Map() }
+}
+
 export function systemStage(key: ProcessSystemStage, order: number): ProcessStage {
   return { key, label: key, kind: 'system', parentKey: null, order, removed: false }
 }

@@ -1,8 +1,13 @@
 // RFC-371 v2 §3.3 / §6: CNY price lines per runtime and actual model (Settings → Runtimes).
+//
+// RFC-630 §9.5: also the name of a runtime wherever one is shown (`builtinRuntime`, read by
+// `runtimeLabel` in observationFormat — the call table, the breakdown by model and this settings
+// section), so pricing does not depend on the observation page's vocabulary.
 export const observationPricingZh = {
   title: 'Token 成本',
   hint: '按运行时和实际模型维护人民币单价。新价格只影响保存之后开始的调用，已记录的调用保持原价。',
   empty: '没有已注册的运行时',
+  builtinRuntime: '内置 {{protocol}}',
   runtimeModels: '{{name}} 的模型',
   builtinRuntimeModels: '内置 {{protocol}} 的模型（未注册运行时）',
   builtinHint:
@@ -54,6 +59,7 @@ export const observationPricingEn: ObservationPricingMessages = {
   title: 'Token cost',
   hint: 'CNY prices per runtime and actual model. A new price applies only to calls that start after it is saved; recorded calls keep their price.',
   empty: 'No registered runtimes',
+  builtinRuntime: 'Built-in {{protocol}}',
   runtimeModels: 'Models of {{name}}',
   builtinRuntimeModels: 'Models of the built-in {{protocol}} (no runtime registration)',
   builtinHint:

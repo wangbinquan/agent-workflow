@@ -439,23 +439,55 @@ describe('RFC-616 process insight settings — copy in both languages', () => {
     }
   })
 
+  // RFC-630 proposal §7: the analysis is called 文本主题分析 (Settings › 系统 Agent and the
+  // observation page alike), and the page it lives on is 运行观测与统计.
   test('the Chinese labels and options are the ones the RFC settled on', () => {
-    expect(zhCN.settings.processInsightRuntimeLabel).toBe('过程主题分析运行时')
-    expect(zhCN.settings.processInsightScheduleLabel).toBe('过程主题分析的触发方式')
+    expect(zhCN.settings.processInsightRuntimeLabel).toBe('文本主题分析运行时')
+    expect(zhCN.settings.processInsightScheduleLabel).toBe('文本主题分析的触发方式')
     expect(zhCN.settings.processInsightScheduleManual).toBe('手动')
     expect(zhCN.settings.processInsightScheduleWeekly).toBe('每周定时')
+    expect(zhCN.settings.systemAgents.processInsightTitle).toBe(zhCN.observation.themes.title)
   })
 
   test('the schedule hint explains both options and where the usage is counted', () => {
     expect(zhCN.settings.processInsightScheduleHint).toContain('手动')
     expect(zhCN.settings.processInsightScheduleHint).toContain('每周定时')
-    expect(zhCN.settings.processInsightScheduleHint).toContain('系统执行')
     expect(enUS.settings.processInsightScheduleHint).toContain('Manual')
     expect(enUS.settings.processInsightScheduleHint).toContain('Weekly')
-    // The same words the run observation page uses for that tab.
-    expect(zhCN.settings.processInsightScheduleHint).toContain(zhCN.runObservability.tabSystem)
-    expect(enUS.settings.processInsightScheduleHint.toLowerCase()).toContain(
-      enUS.runObservability.tabSystem.toLowerCase(),
-    )
+    // The same words the observation page uses: its name, the aspect the analysis is on, and
+    // the category its usage is counted in.
+    for (const [bundle, hint] of [
+      [zhCN, zhCN.settings.processInsightScheduleHint],
+      [enUS, enUS.settings.processInsightScheduleHint],
+    ] as const) {
+      expect(hint).toContain(bundle.observation.page.title)
+      expect(hint).toContain(bundle.observation.aspect.human)
+      expect(hint.toLowerCase()).toContain(bundle.observation.cause.system.toLowerCase())
+    }
+    for (const bundle of [zhCN, enUS])
+      expect(bundle.settings.processInsightRuntimeHint).toContain(bundle.observation.page.title)
+  })
+
+  test('no settings text names the old page, its tabs or the old name of the analysis', () => {
+    const texts = [
+      zhCN.settings.processInsightRuntimeLabel,
+      zhCN.settings.processInsightRuntimeHint,
+      zhCN.settings.processInsightScheduleLabel,
+      zhCN.settings.processInsightScheduleHint,
+      zhCN.settings.systemAgents.processInsightTitle,
+      zhCN.settings.systemAgents.processInsightHint,
+    ].join('\n')
+    for (const old of ['过程度量', '过程主题分析', '度量页', '系统执行', '人的介入'])
+      expect(texts).not.toContain(old)
+    const english = [
+      enUS.settings.processInsightRuntimeLabel,
+      enUS.settings.processInsightRuntimeHint,
+      enUS.settings.processInsightScheduleLabel,
+      enUS.settings.processInsightScheduleHint,
+      enUS.settings.systemAgents.processInsightTitle,
+      enUS.settings.systemAgents.processInsightHint,
+    ].join('\n')
+    for (const old of ['process metrics', 'process theme', 'metrics page'])
+      expect(english.toLowerCase()).not.toContain(old)
   })
 })

@@ -348,7 +348,8 @@ describeEachProvider('RFC-616 process workgroup facts', (harness) => {
       })
       // The launch facts of the task stay as frozen: the group name is not part of the edit.
       const viewer = { userId: owner.id, canReadAll: false }
-      expect((await createProcessTaskFacts(db).unit(viewer, taskId))?.subjectName).toBe(
+      const found = await createProcessTaskFacts(db).unit(viewer, taskId)
+      expect(found !== null && 'unit' in found ? found.unit.subjectName : null).toBe(
         'release squad',
       )
     })

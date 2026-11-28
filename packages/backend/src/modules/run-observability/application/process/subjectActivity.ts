@@ -29,7 +29,7 @@ export function createSubjectActivity(sources: ProcessSources) {
       return [...newest.values()]
     }
     const rows = await sources.tasks.units(EVERYONE, {
-      kind,
+      kinds: [kind],
       ...window,
       limit: PROCESS_LIST_UNIT_LIMIT,
     })

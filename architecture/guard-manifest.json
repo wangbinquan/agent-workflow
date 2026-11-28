@@ -4962,6 +4962,18 @@
       "assertsAbsence": true,
       "classified": true,
       "corpusScanner": true,
+      "file": "packages/frontend/tests/rfc630-observation-names-guard.test.ts",
+      "id": "rfc630-observation-names-guard",
+      "lines": 391,
+      "mechanism": "source-text",
+      "minCorpusFiles": 600,
+      "negativeFixture": true,
+      "runner": "vitest"
+    },
+    {
+      "assertsAbsence": true,
+      "classified": true,
+      "corpusScanner": true,
       "file": "packages/frontend/tests/runtime-parameter-ratchet.test.ts",
       "id": "runtime-parameter-ratchet",
       "lines": 84,

@@ -1,16 +1,20 @@
 import { z } from 'zod'
-import { utf16MaxLength } from './utf16Length'
 import { OBSERVATION_MAX_WINDOW_MS } from './observation'
 import { NODE_KIND, type WorkflowDefinition } from './workflow'
 import { TASK_LAUNCH_ORIGINS } from '../taskOperations'
 import type { WorkgroupMode } from './workgroup'
 import type { ProcessCauseGroup } from '../processCause'
 
-// RFC-616 (design/RFC-616-process-metrics) — the HTTP contract of process
-// metrics. Like run observation, every statistic is computed on demand from the
-// ledgers; durations are wall-clock milliseconds, tokens are exact integers,
-// cost is CNY nano-yuan, rates are fractions in [0, 1]. `null` always means
-// "no sample", never zero.
+// RFC-616 (design/RFC-616-process-metrics) — the vocabulary and shapes of process
+// metrics. Every statistic is computed on demand from the ledgers; durations are
+// wall-clock milliseconds, tokens are exact integers, cost is CNY nano-yuan, rates are
+// fractions in [0, 1]. `null` always means "no sample", never zero.
+//
+// RFC-630: the page these were first served to is gone. What stays here is what the
+// observation contract (`./observability`) builds on — the capability kinds, the gate and
+// stage vocabulary, the per-type summaries (canvas, rounds, members, duty map, work
+// items, gate details), the hint rules and the unit row — and the text-theme analysis.
+// The capability listing, the summary and unit queries and the unit page went with it.
 
 // --- vocabulary -------------------------------------------------------------
 
@@ -18,8 +22,18 @@ export const PROCESS_SUBJECT_KINDS = ['workflow', 'workgroup', 'digital-employee
 export const ProcessSubjectKindSchema = z.enum(PROCESS_SUBJECT_KINDS)
 export type ProcessSubjectKind = z.infer<typeof ProcessSubjectKindSchema>
 
-/** How one unit (a task, or a digital employee's case) ended. */
-export const PROCESS_UNIT_STATUSES = ['succeeded', 'failed', 'canceled', 'active'] as const
+/**
+ * How one unit (a task, or a digital employee's case) ended. RFC-630 §8.1: an
+ * interrupted task (waiting for someone to resume or cancel it) is a class of its
+ * own; it has not ended, and it is not in the success-rate denominator.
+ */
+export const PROCESS_UNIT_STATUSES = [
+  'succeeded',
+  'failed',
+  'canceled',
+  'interrupted',
+  'active',
+] as const
 export type ProcessUnitStatus = (typeof PROCESS_UNIT_STATUSES)[number]
 
 /** Where a unit came from. `subtask` and `digital-employee` are derived, not launch origins. */
@@ -99,11 +113,10 @@ export const PROCESS_OPERATION_TOUCH_MS = 60_000
 
 // --- limits -----------------------------------------------------------------
 
-/** Units one subject summary aggregates before it is marked partial. */
+/** Units whose texts one text-theme analysis reads. */
 export const PROCESS_SUMMARY_UNIT_LIMIT = 2_000
-/** Units one subject listing aggregates before it is marked partial. */
+/** Units read to tell whether a subject has had any activity since its last analysis. */
 export const PROCESS_LIST_UNIT_LIMIT = 5_000
-export const PROCESS_UNIT_PAGE_SIZE = 25
 
 // --- queries ----------------------------------------------------------------
 
@@ -114,40 +127,8 @@ const windowShape = {
 const validWindow = (v: { from: number; to: number }) =>
   v.to > v.from && v.to - v.from <= OBSERVATION_MAX_WINDOW_MS
 
-export const ProcessSubjectsQuerySchema = z
-  .object({ ...windowShape, kind: ProcessSubjectKindSchema })
-  .refine(validWindow, { message: 'invalid-window' })
-export type ProcessSubjectsQuery = z.infer<typeof ProcessSubjectsQuerySchema>
-
 export const PROCESS_COMPARE_MODES = ['off', 'period', 'version'] as const
 export type ProcessCompareMode = (typeof PROCESS_COMPARE_MODES)[number]
-
-export const ProcessSummaryQuerySchema = z
-  .object({
-    ...windowShape,
-    /** Minutes east of UTC used to cut weekly buckets. */
-    tzOffset: z.coerce.number().int().min(-840).max(840).default(0),
-    compare: z.enum(PROCESS_COMPARE_MODES).default('off'),
-    /** With `compare=version`: units of a revision below it are the baseline. */
-    split: z.coerce.number().int().min(0).optional(),
-    origin: ProcessOriginSchema.optional(),
-  })
-  .refine(validWindow, { message: 'invalid-window' })
-  .refine((v) => v.compare !== 'version' || v.split !== undefined, { message: 'split-required' })
-export type ProcessSummaryQuery = z.infer<typeof ProcessSummaryQuerySchema>
-
-export const PROCESS_UNIT_FILTERS = ['all', 'succeeded', 'unsuccessful', 'active'] as const
-export type ProcessUnitFilter = (typeof PROCESS_UNIT_FILTERS)[number]
-
-export const ProcessUnitsQuerySchema = z
-  .object({
-    ...windowShape,
-    status: z.enum(PROCESS_UNIT_FILTERS).default('all'),
-    origin: ProcessOriginSchema.optional(),
-    cursor: z.string().min(1).check(utf16MaxLength(200)).optional(),
-  })
-  .refine(validWindow, { message: 'invalid-window' })
-export type ProcessUnitsQuery = z.infer<typeof ProcessUnitsQuerySchema>
 
 export const ProcessInsightQuerySchema = z
   .object(windowShape)
@@ -179,6 +160,8 @@ export interface ProcessUnitCounts {
   readonly succeeded: number
   readonly failed: number
   readonly canceled: number
+  /** RFC-630: interrupted tasks, no longer counted as active. */
+  readonly interrupted: number
   readonly active: number
 }
 
@@ -334,14 +317,9 @@ export type ProcessHintId = (typeof PROCESS_HINT_IDS)[number]
 export const PROCESS_HINT_SEVERITIES = ['high', 'mid', 'info'] as const
 export type ProcessHintSeverity = (typeof PROCESS_HINT_SEVERITIES)[number]
 
-/** Tabs a hint can point at; the page maps them per subject kind. */
-export const PROCESS_HINT_TARGETS = ['overview', 'stages', 'gates', 'members', 'rounds'] as const
-export type ProcessHintTarget = (typeof PROCESS_HINT_TARGETS)[number]
-
 export interface ProcessHint {
   readonly id: ProcessHintId
   readonly severity: ProcessHintSeverity
-  readonly target: ProcessHintTarget
   /** Numbers and names the localized sentence is filled with. */
   readonly params: Readonly<Record<string, string | number | null>>
 }
@@ -741,43 +719,6 @@ export type ProcessSubjectSummary =
   | ProcessWorkgroupSummary
   | ProcessEmployeeSummary
 
-// --- subject listing ---------------------------------------------------------------------
-
-export interface ProcessSubjectRow {
-  readonly subjectId: string | null
-  readonly name: string | null
-  readonly units: number
-  readonly successRate: number | null
-  readonly leadP50: number | null
-  /** Waiting for people ÷ lead time, over succeeded units. */
-  readonly waitShare: number | null
-  readonly tokensPerUnit: number | null
-  readonly costNanoPerUnit: number | null
-  /** Some calls behind the cost had no price: it is a lower bound, and zero means "not priced". */
-  readonly unpriced: boolean
-  readonly interventionsPerUnit: number | null
-  readonly firstPassRate: number | null
-  /** Workgroup only. */
-  readonly mode: WorkgroupMode | null
-  readonly roundsPerUnit: number | null
-  readonly assignmentsPerUnit: number | null
-  readonly coordinationShare: number | null
-  /** Digital employee only. */
-  readonly mergeRate: number | null
-  readonly blockedRate: number | null
-}
-
-export interface ProcessSubjectList {
-  readonly asOf: number
-  readonly from: number
-  readonly to: number
-  readonly kind: ProcessSubjectKind
-  readonly scope: 'all' | 'own'
-  readonly partial: boolean
-  readonly unitLimit: number
-  readonly items: readonly ProcessSubjectRow[]
-}
-
 // --- units -----------------------------------------------------------------------------------
 
 export interface ProcessUnitRow {
@@ -816,17 +757,6 @@ export interface ProcessUnitRow {
   readonly rework: readonly { readonly key: string; readonly rounds: number }[]
 }
 
-export interface ProcessUnitPage {
-  readonly asOf: number
-  readonly items: readonly ProcessUnitRow[]
-  readonly nextCursor: string | null
-  readonly identities: readonly ProcessIdentity[]
-  /** Labels of the rework work items the rows refer to. */
-  readonly stageLabels: Readonly<
-    Record<string, string | { readonly 'zh-CN': string; readonly 'en-US': string }>
-  >
-}
-
 export interface ProcessUnitStageRow {
   readonly key: string
   readonly label: string | { readonly 'zh-CN': string; readonly 'en-US': string }
@@ -843,13 +773,6 @@ export interface ProcessUnitStageRow {
   /** Review comments or clarify questions raised at this stage. */
   readonly comments: number
   readonly questions: number
-}
-
-export interface ProcessUnitDetail {
-  readonly asOf: number
-  readonly unit: ProcessUnitRow
-  readonly stages: readonly ProcessUnitStageRow[]
-  readonly identities: readonly ProcessIdentity[]
 }
 
 // --- text themes ---------------------------------------------------------------------------------

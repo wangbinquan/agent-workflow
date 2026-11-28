@@ -2,6 +2,9 @@
 // members (attributed by the same rule the task room uses), plus platform work.
 // In dynamic-workflow mode the generated graph differs per task, so its nodes
 // are folded onto the member whose agent runs them.
+//
+// RFC-630 §5.3: one batch may hold the tasks of several workgroups; stages and
+// members are kept per workgroup.
 
 import {
   PROCESS_SYSTEM_STAGES,
@@ -12,9 +15,9 @@ import {
   attributeWorkgroupHostRun,
   uniqueAgentMembersOf,
   workgroupHostRunKindOf,
+  type ObservationCapabilityExtra,
   type ProcessMemberRole,
   type ProcessMetricId,
-  type ProcessSubjectRow,
   type ProcessSystemStage,
   type ProcessWorkgroupActorSlice,
   type ProcessWorkgroupMemberRow,
@@ -38,23 +41,25 @@ import {
   gateDurationsOf,
 } from '../../../domain/process/gateSummary'
 import { hintsOf } from '../../../domain/process/hints'
-import type {
-  ProcessGateRound,
-  ProcessStage,
-  ProcessUnitFacts,
+import {
+  capabilityGroupKey,
+  tokensOfUsage,
+  unitEnded,
+  type ProcessGateRound,
+  type ProcessStage,
+  type ProcessUnitFacts,
 } from '../../../domain/process/model'
 import { systemStage, systemStageOf } from '../../../domain/process/stages'
 import { stageRowsOf, stageTotalsOf } from '../../../domain/process/stageSummary'
-import { apportion, mean, ratio, statOf, sum } from '../../../domain/process/stats'
+import { mean, ratio, statOf, sum } from '../../../domain/process/stats'
 import {
-  anyUnpriced,
   commonMetrics,
   timeSplitOf,
   waitShareOf,
   type ProcessUnitNumbers,
   type ProcessUnitRowExtras,
 } from '../../../domain/process/unitSummary'
-import type { NodeRunUsage } from '../../ports/callStore'
+import type { CallSlice } from '../../ports/callStore'
 import {
   chunked,
   groupBy,
@@ -109,9 +114,7 @@ export interface WorkgroupUnitExtras extends ProcessUnitRowExtras {
 /** Only leader dispatch has a leader: the other modes store one at most, and never run it. */
 const isLed = (mode: WorkgroupMode | null | undefined): boolean => mode === 'leader_worker'
 
-export interface WorkgroupLoad {
-  readonly facts: readonly ProcessUnitFacts[]
-  readonly extras: ReadonlyMap<string, WorkgroupUnitExtras>
+export interface WorkgroupCapabilityLoad {
   /** Leader, members and other stages seen, with names from the newest roster that has them. */
   readonly stages: readonly ProcessStage[]
   /** Role note and human account by member stage. */
@@ -119,6 +122,28 @@ export interface WorkgroupLoad {
     string,
     { readonly role: ProcessMemberRole; readonly roleNote: string | null }
   >
+}
+
+export interface WorkgroupLoad extends WorkgroupCapabilityLoad {
+  readonly facts: readonly ProcessUnitFacts[]
+  readonly extras: ReadonlyMap<string, WorkgroupUnitExtras>
+  /**
+   * RFC-630 §5.3: the stages and members of every workgroup among the rows, by
+   * `capabilityGroupKey`. `stages` and `members` above are those of the newest row's workgroup.
+   */
+  readonly capabilities: ReadonlyMap<string, WorkgroupCapabilityLoad>
+}
+
+/** RFC-630: the stages and members of one workgroup of a load; the newest row's when none is named. */
+export function workgroupCapabilityOf(
+  load: WorkgroupLoad,
+  capability?: string,
+): WorkgroupCapabilityLoad {
+  if (capability !== undefined) {
+    const found = load.capabilities.get(capability)
+    if (found !== undefined) return found
+  }
+  return { stages: load.stages, members: load.members }
 }
 
 function isCapped(row: ProcessTaskUnitRow, roster: ProcessWorkgroupRosterRow | undefined): boolean {
@@ -238,7 +263,7 @@ export async function loadWorkgroupUnits(
 
   // List depth has no node runs; leader tokens (the coordination share) need the leader's runs only.
   let leaderRuns = new Map<string, ProcessNodeRunRow[]>()
-  let listUsage = new Map<string, NodeRunUsage[]>()
+  let listCalls = new Map<string, CallSlice[]>()
   if (!full) {
     leaderRuns = groupBy(
       await chunked(taskIds, (chunk) =>
@@ -246,8 +271,8 @@ export async function loadWorkgroupUnits(
       ),
       (row) => row.taskId,
     )
-    listUsage = groupBy(
-      await chunked(taskIds, (chunk) => sources.calls.usageByNodeRun(chunk)),
+    listCalls = groupBy(
+      await chunked(taskIds, (chunk) => sources.calls.callSlices(chunk)),
       (row) => row.taskId,
     )
   }
@@ -261,23 +286,37 @@ export async function loadWorkgroupUnits(
     }
   }
 
-  const stageNames = new Map<string, ProcessStage>()
-  const members = new Map<string, { role: ProcessMemberRole; roleNote: string | null }>()
-  const note = (key: string, label: string, role: ProcessMemberRole, roleNote: string | null) => {
-    if (stageNames.has(key)) return
-    stageNames.set(key, {
-      key,
-      label,
-      kind: role === 'unattributed' ? 'unattributed' : role,
-      parentKey: null,
-      order: stageNames.size,
-      removed: false,
-    })
-    members.set(key, { role, roleNote })
-  }
-
+  // RFC-630 §5.3: stages and members are kept per workgroup, so two groups in one batch never
+  // share a member row. Rows are newest first: names come from the newest roster that has them.
+  const perCapability = new Map<
+    string,
+    {
+      stageNames: Map<string, ProcessStage>
+      members: Map<string, { role: ProcessMemberRole; roleNote: string | null }>
+    }
+  >()
   const extras = new Map<string, WorkgroupUnitExtras>()
   const facts = rows.map((row): ProcessUnitFacts => {
+    const unit = unitOfTask(row)
+    const groupKey = capabilityGroupKey(unit)
+    let capability = perCapability.get(groupKey)
+    if (capability === undefined) {
+      capability = { stageNames: new Map(), members: new Map() }
+      perCapability.set(groupKey, capability)
+    }
+    const { stageNames, members } = capability
+    const note = (key: string, label: string, role: ProcessMemberRole, roleNote: string | null) => {
+      if (stageNames.has(key)) return
+      stageNames.set(key, {
+        key,
+        label,
+        kind: role === 'unattributed' ? 'unattributed' : role,
+        parentKey: null,
+        order: stageNames.size,
+        removed: false,
+      })
+      members.set(key, { role, roleNote })
+    }
     const taskId = row.taskId
     const roster = rosters.get(taskId)
     const unitAssignments = assignments.get(taskId) ?? []
@@ -380,7 +419,7 @@ export async function loadWorkgroupUnits(
     }
 
     const unitFacts = taskUnitFacts({
-      unit: unitOfTask(row),
+      unit,
       bundle,
       depth,
       usageSince,
@@ -423,7 +462,7 @@ export async function loadWorkgroupUnits(
     const rounds = unitFacts.executions
       .filter((item) => item.stageKey === LEADER_STAGE && item.round !== null)
       .reduce((max, item) => Math.max(max, item.round ?? 0), 0)
-    const usageRows = full ? (bundle.usage.get(taskId) ?? []) : (listUsage.get(taskId) ?? [])
+    const usageRows = full ? (bundle.calls.get(taskId) ?? []) : (listCalls.get(taskId) ?? [])
     const runById = new Map(
       (full ? runs : (leaderRuns.get(taskId) ?? [])).map((run) => [run.nodeRunId, run]),
     )
@@ -440,12 +479,13 @@ export async function loadWorkgroupUnits(
     for (const usage of usageRows) {
       const run = usage.nodeRunId === null ? undefined : runById.get(usage.nodeRunId)
       if (run === undefined || usage.purpose === 'system') continue
+      const tokens = tokensOfUsage(usage)
       const leader = run.nodeId === WORKGROUP_TURN_LEADER_NODE_ID
-      if (leader) leaderTokens += usage.tokens
+      if (leader) leaderTokens += tokens
       if (!full || run.wgRound === null) continue
       const entry = roundOf(run.wgRound)
-      entry.tokens += usage.tokens
-      if (leader) entry.leaderTokens += usage.tokens
+      entry.tokens += tokens
+      if (leader) entry.leaderTokens += tokens
     }
     if (full) {
       for (const run of runs) {
@@ -500,11 +540,24 @@ export async function loadWorkgroupUnits(
     return unitFacts
   })
 
-  return { facts, extras, stages: [...stageNames.values()], members }
+  const capabilities = new Map<string, WorkgroupCapabilityLoad>(
+    [...perCapability].map(([key, value]) => [
+      key,
+      { stages: [...value.stageNames.values()], members: value.members },
+    ]),
+  )
+  const first = facts[0] ? capabilities.get(capabilityGroupKey(facts[0].unit)) : undefined
+  return {
+    facts,
+    extras,
+    stages: first?.stages ?? [],
+    members: first?.members ?? new Map(),
+    capabilities,
+  }
 }
 
 const endedOf = (numbers: readonly ProcessUnitNumbers[]) =>
-  numbers.filter((item) => item.facts.unit.status !== 'active')
+  numbers.filter((item) => unitEnded(item.facts.unit))
 
 /** Protocol retries of one unit: of every stage, or of one. */
 function protocolRetriesOf(extra: WorkgroupUnitExtras | undefined, stageKey?: string): number {
@@ -549,14 +602,17 @@ function workgroupMetrics(
   }
 }
 
+/**
+ * Tokens by who spent them. RFC-630 §8.3: totals over every unit, running ones up to now (as the
+ * cost tile), no longer the mean of an ended unit — so the four add up to the scope's tokens.
+ */
 function actorSlices(
   numbers: readonly ProcessUnitNumbers[],
   hasLeader: boolean,
 ): ProcessWorkgroupActorSlice[] {
-  const sample = numbers.filter((item) => item.tokenSample)
   const actors = ['leader', 'member', 'system', 'unattributed'] as const
   const totals = new Map<(typeof actors)[number], { tokens: number; costNano: number }>()
-  for (const item of sample) {
+  for (const item of numbers) {
     for (const slice of item.facts.usage) {
       const actor =
         slice.cause === 'system' || slice.stageKey.startsWith('system:')
@@ -573,12 +629,12 @@ function actorSlices(
       })
     }
   }
-  const perUnit = (values: readonly number[]) =>
-    apportion(sample.length ? Math.round(sum(values) / sample.length) : 0, values)
-  const tokens = perUnit(actors.map((actor) => totals.get(actor)?.tokens ?? 0))
-  const cost = perUnit(actors.map((actor) => totals.get(actor)?.costNano ?? 0))
   return actors
-    .map((actor, index) => ({ actor, tokens: tokens[index]!, costNano: cost[index]! }))
+    .map((actor) => ({
+      actor,
+      tokens: totals.get(actor)?.tokens ?? 0,
+      costNano: totals.get(actor)?.costNano ?? 0,
+    }))
     .filter(
       (slice) =>
         slice.tokens > 0 || slice.actor === 'member' || (slice.actor === 'leader' && hasLeader),
@@ -621,14 +677,16 @@ function memberRows(
   load: WorkgroupLoad,
   numbers: readonly ProcessUnitNumbers[],
   now: number,
+  capability?: string,
 ): ProcessWorkgroupMemberRow[] {
   const facts = numbers.map((item) => item.facts)
-  const rows = stageRowsOf({ stages: load.stages, numbers, now })
+  const group = workgroupCapabilityOf(load, capability)
+  const rows = stageRowsOf({ stages: group.stages, numbers, now })
   const totals = stageTotalsOf(numbers, now).totals
   return rows
     .filter((row) => !row.key.startsWith('system:'))
     .map((row): ProcessWorkgroupMemberRow => {
-      const member = load.members.get(row.key)
+      const member = group.members.get(row.key)
       const role: ProcessMemberRole =
         member?.role ?? (row.key === PROCESS_UNATTRIBUTED_STAGE ? 'unattributed' : 'member-agent')
       const present = numbers.filter((item) =>
@@ -689,6 +747,8 @@ export function workgroupSummary(input: {
   readonly baselineExtras: ReadonlyMap<string, WorkgroupUnitExtras> | null
   readonly people: boolean
   readonly now: number
+  /** RFC-630: the workgroup (`capabilityGroupKey`) described when the load holds several. */
+  readonly capability?: string
 }): ProcessWorkgroupSummary {
   const { load, current, baseline, now } = input
   const facts = current.map((item) => item.facts)
@@ -704,7 +764,7 @@ export function workgroupSummary(input: {
   const deliveries = gateDurationsOf(facts, 'delivery')
   const deliveryWait = time.waits.find((wait) => wait.kind === 'delivery')?.ms ?? 0
   const freeCollab = ended.filter((item) => extra(item)?.mode === 'free_collab')
-  const members = memberRows(load, current, now)
+  const members = memberRows(load, current, now, input.capability)
   const hints = hintsOf({
     kind: 'workgroup',
     units: current.length,
@@ -813,36 +873,22 @@ export function workgroupSummary(input: {
   }
 }
 
-/** One listing row per workgroup among the units. */
-export function workgroupSubjectRows(
+/**
+ * RFC-630 §5.5 — the columns only workgroups have, on a row of a breakdown by capability when
+ * the scope is the workgroup type: the same numbers as the listing row of RFC-616.
+ */
+export function workgroupCapabilityExtra(
   numbers: readonly ProcessUnitNumbers[],
   extras: ReadonlyMap<string, WorkgroupUnitExtras>,
-  names: ReadonlyMap<string, string | null>,
-): ProcessSubjectRow[] {
-  const bySubject = groupBy(numbers, (item) => item.facts.unit.subjectId ?? '')
-  return [...bySubject].map(([key, items]): ProcessSubjectRow => {
-    const metrics = { ...commonMetrics(items), ...workgroupMetrics(items, extras) }
-    return {
-      subjectId: key === '' ? null : key,
-      name: names.get(key) ?? null,
-      units: items.length,
-      successRate: metrics.successRate ?? null,
-      leadP50: metrics.leadP50 ?? null,
-      waitShare: waitShareOf(items),
-      tokensPerUnit: metrics.tokensPerUnit ?? null,
-      costNanoPerUnit: metrics.costNanoPerUnit ?? null,
-      unpriced: anyUnpriced(items),
-      interventionsPerUnit: metrics.interventionsPerUnit ?? null,
-      firstPassRate: metrics.firstPassRate ?? null,
-      // Rows are newest first: the listing shows the mode the group runs in now.
-      mode:
-        items.map((item) => extras.get(item.facts.unit.id)?.mode).find((mode) => mode != null) ??
-        null,
-      roundsPerUnit: metrics.roundsPerUnit ?? null,
-      assignmentsPerUnit: metrics.assignmentsPerUnit ?? null,
-      coordinationShare: metrics.coordinationShare ?? null,
-      mergeRate: null,
-      blockedRate: null,
-    }
-  })
+): ObservationCapabilityExtra {
+  const metrics = workgroupMetrics(numbers, extras)
+  return {
+    // Rows are newest first: the mode the group runs in now.
+    mode:
+      numbers.map((item) => extras.get(item.facts.unit.id)?.mode).find((mode) => mode != null) ??
+      null,
+    roundsPerUnit: metrics.roundsPerUnit ?? null,
+    assignmentsPerUnit: metrics.assignmentsPerUnit ?? null,
+    coordinationShare: metrics.coordinationShare ?? null,
+  }
 }

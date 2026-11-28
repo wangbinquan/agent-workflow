@@ -83,7 +83,7 @@ bounded context 仍是 `run-observability`。本 RFC 的代码按目标分层落
 | `application/process/` | 新增 `scopeLoader.ts`（范围装配）、`observationQueries.ts`（八个用例）、`actualSpend.ts`、`liveState.ts`；`kinds/*` 与 `sources.ts` 扩展；`processQueries.ts` 被替换后删除 |
 | `application/ports/` | `callStore.ts` 扩展；`taskFacts.ts` 删除 |
 | `infrastructure/` | `callPersistence.ts` 扩展（两套切片、过滤、按条件取调用） |
-| `inbound/http/` | 新增 `observabilityRoutes.ts`；价格路由移到 `pricingRoutes.ts`；`observationRoutes.ts` 与 `processRoutes.ts` 里被替换的路由删除，后者只留文本主题分析两条 |
+| `inbound/http/` | 新增 `observabilityRoutes.ts`；价格路由移到 `pricingRoutes.ts`；文本主题分析的两条路由移到 `insightRoutes.ts`；`observationRoutes.ts` 与 `processRoutes.ts` 删除 |
 | `composition/` | `runObservation.ts` 与 `processMetrics.ts` 合成一份装配，只构造与注入 |
 | `public/` | `queries.ts` 去掉任务事实端口的导出 |
 
@@ -127,14 +127,16 @@ bounded context 仍是 `run-observability`。本 RFC 的代码按目标分层落
 export const OBSERVATION_TYPES = ['workflow', 'workgroup', 'digital-employee', 'agent', 'platform'] as const
 export const OBSERVATION_ASPECTS = ['overview', 'cost', 'time', 'quality', 'human', 'stability', 'records'] as const
 export const OBSERVATION_ONLY_KINDS = ['stage', 'agent', 'model', 'cause', 'system', 'origin', 'owner', 'version'] as const
-export const OBSERVATION_DIMENSIONS = ['type', 'capability', 'stage', 'agent', 'model', 'cause', 'system', 'origin', 'owner', 'version', 'gate', 'handler'] as const
+export const OBSERVATION_DIMENSIONS = ['type', 'capability', 'stage', 'agent', 'model', 'cause', 'system', 'origin', 'owner', 'version'] as const
+// 页面上“按…看”能选的：上面的维度，加上任务与交办本身（由单元列表提供）和人工门的两个维度（取自人工门细项）
+export const OBSERVATION_BY = [...OBSERVATION_DIMENSIONS, 'unit', 'gate', 'handler'] as const
 export const OBSERVATION_UNIT_STATUSES = ['succeeded', 'failed', 'canceled', 'interrupted', 'active'] as const
 export const OBSERVATION_UNIT_FILTERS = ['all', 'running', 'waiting', 'interrupted', 'succeeded', 'failed', 'canceled'] as const
 export const OBSERVATION_BUCKETS = ['1h', '3h', 'day', 'week'] as const
 
 export const OBSERVATION_UNIT_LIMIT = 2000
 export const OBSERVATION_LIVE_LIMIT = 500
-export const OBSERVATION_OPEN_ALERT_ROWS = 50
+export const OBSERVATION_LIVE_ROWS = 50 // 等待列表与未解决告警列表各自的行数
 export const OBSERVATION_UNIT_CALL_LIMIT = 2000
 export const OBSERVATION_CALL_LIST_LIMIT = 5000
 export const OBSERVATION_BREAKDOWN_ROWS = 200
@@ -255,7 +257,7 @@ export const OBSERVATION_CALL_PAGE_SIZE = 50
 - **人工门的种类、处理人**：直接对范围里单元自己的人工门轮次分组。处理人只在查看者能查看全部任务时计算。
 - **类型特有的列**：范围是工作组或数字员工这一类型时，按能力分组的每一行另带 `extra`：工作组是模式、轮数、每个任务的派单数、协调开销；数字员工是合入率、阻塞率。用现有的能力列表行的算法（`workgroupSubjectRows`、数字员工的对应函数）。
 - **行数**：每个维度最多 `OBSERVATION_BREAKDOWN_ROWS` 行，按成本从高到低保留（成本相同按数量），其余合并成一行“其余”；按环节看不截断，按环节目录的顺序。响应带 `truncated`。
-- 可加性：成本与 Token 在任何维度下各行（含“其余”）相加等于范围的合计。按模型看的次数、时长、失败不可加，响应里用 `countsAdditive: false` 标明。
+- 可加性：成本与 Token 在任何维度下各行（含“其余”）相加等于范围的合计。按模型看的次数、时长、失败不可加，响应里用 `countsAdditive: false` 标明。按环节看有一处例外：包装器那一行是它内部各环节（含嵌套的包装器）的小计，与只看这个包装器时的数字相同，所以有包装器时各行相加会重复；相加等于合计的是没有上级的那些行。表尾的合计行一律取范围的合计，不由各行相加得出。
 
 ### 5.6 对比与分段
 
@@ -279,8 +281,8 @@ export const OBSERVATION_CALL_PAGE_SIZE = 50
 | `callSlices(taskIds)` | 取代 `usageByNodeRun`。按任务、节点执行、业务或系统、系统类别、Agent 键、运行时键分组：调用数、失败或中断的调用数、已结束的调用数、用量不完整与未定价的调用数、调用时长之和、四类 Token、成本 |
 | `modelSlices(taskIds)` | 按任务、节点执行、Agent 键、运行时键、模型分组（从模型行连到调用）：四类 Token、成本，以及用到这个模型的调用数、其中失败或中断的、已结束的、调用时长之和 |
 | `aggregate` 的过滤 | 增加 `agentKey`（`coalesce(agent_id, '~' ‖ agent_name)`）与 `detached`（没有任务的调用）；按时间分桶的宽度改为参数 |
-| `aggregateModels` | 增加按时间桶、按任务分组与模型过滤 |
-| `callsOf(filter, page)` | 取代 `taskCalls` 与 `recentCalls`。条件：任务 ID 集合，或“没有任务的调用加时间范围”；加上可选的 Agent 键、运行时与模型，以及一组“或”条件（节点执行 ID 集合、调用 ID 集合、“系统”标记、系统类别，满足其一即可）；先过滤再截取到上限，按开始时间排序，返回一页与总数。供所有调用表 |
+| `aggregateModels` | 增加按时间桶、按任务、按系统类别分组与模型过滤；每行带调用时长之和（一次调用用到几个模型，时长就在几个模型下各算一次，与 `modelSlices` 同一规则），供平台调用按模型看与只看模型时的“时长合计” |
+| `callsOf(filter, page)` | 取代 `taskCalls` 与 `recentCalls`。条件：任务 ID 集合，或“没有任务的调用加时间范围”；加上可选的 Agent 键、运行时与模型，以及一组“或”条件（节点执行 ID 集合、调用 ID 集合、“系统”标记、系统类别、没有节点执行而由事实归到所选环节的调用〔按任务、业务或系统、系统类别成组匹配〕，满足其一即可）；先过滤再截取到上限，按开始时间排序，返回一页与总数。供所有调用表 |
 | `systemCalls` | 行增加调用 ID，供把按时间归到反问环节的追问调用列进调用表 |
 
 两个切片分开，是因为调用一级的数（次数、时长、失败）按模型拆开会重复；只有 Token 与成本可以按模型精确拆分。引擎在模型以外的维度都用 `callSlices`，只在按模型看与只看模型时用 `modelSlices`，一次调用用到几个模型就在几个模型下各出现一次（proposal §5.3 的说明）。
@@ -301,17 +303,17 @@ export const OBSERVATION_CALL_PAGE_SIZE = 50
 | `GET /api/observability/calls` | `page` | 调用行（部分粒度或平台调用）：所属单元、环节、第几次执行、执行原因、Agent、运行时、模型、状态、起止、用量状态、四类 Token、成本、系统类别；`total`、是否截断 |
 | `GET /api/observability/units/:type/:unitId` | `onlyKind`、`only` | 单元的基本情况、一份度量、`invoked`（合计、按环节、各子任务的引用）、按环节、Agent、模型、执行原因、系统工作的分组（与 `summary` 相同的结构）、各环节的类型特有列、全过程（每个环节的执行与等待，带起止、原因、状态、失败码、Agent、模型、Token、成本；调用节点带子任务的引用与子任务里的等待）、人工门的每一轮（继承来的标明在哪个子任务里）、人的操作、告警、恢复记录 |
 | `GET /api/observability/units/:type/:unitId/calls` | `onlyKind`、`only`、`page` | 这个单元自己的调用行，最多 2,000 条 |
-| `GET /api/observability/live` | 无时间参数 | 运行中、等人处理、已中断、未解决告警的个数与最久的等待；还在等的人工门（最多 50 条：单元、能力、环节、种类、轮次、开始等待的时间、处理人或空）；未解决的告警（最近 50 条与总数）；是否截断 |
+| `GET /api/observability/live` | 无时间参数 | 运行中、等人处理、已中断、未解决告警的个数与最久的等待；还在等的人工门（最多 50 条：单元、能力、环节、种类、轮次、开始等待的时间、处理人或空）；未解决的告警（这个范围里的个数与最近 50 条，取自全系统最近 500 条未解决告警；系统里更多时 `truncated.alerts` 为真，个数是下界）；是否截断 |
 | `GET /api/observability/actual` | 无 | 按调用开始时间：成本、四类 Token、调用数、失败或中断的调用数；其中来自更早开始的单元的成本与单元数；各分段；范围是全部时另给已删除或已停用类型的任务的那一部分（计入合计） |
 
 细节：
 
 - `summary` 把各个维度的分组一起返回，不单设分组接口：一次装配之后在内存里分组很便宜，而每换一个维度就重新装配 2,000 个单元不便宜（现有引擎不做结果缓存）。按任务与交办看不在 `breakdowns` 里，由 `units` 按成本排序提供。单个能力时沿用该类型的现有汇总形状，是为了让搬家的卡片（人工门细项、轮次、成员、职责图、环节的循环扇出）不用改数据接口。
 - `units`：`status` 为 `all`、`succeeded`、`failed`、`canceled` 时按时间范围取；`running`、`waiting` 不带时间范围，读 `activeUnits` 的 `open` 与 `activeCases`，两者的区分见 `live`；`interrupted` 读 `activeUnits` 的 `interrupted`（交办没有这个状态）。未结束的列表各自最多取上限（500）那么多。`q` 在取到的行上按名称或 ID 匹配。排序与翻页都在取到的行上做（最多上限那么多），页码从 1 起，每页 25 个；按成本或人工介入排序时先对全部行做列表深度的装配。
-- `calls`：都用 `callsOf`。平台调用取没有任务的调用加时间范围。其它情况先按范围装配单元；“只看”是 Agent、模型、系统工作时把条件传给 `callsOf`；是环节时传符合条件的节点执行 ID，反问环节另加按时间归到它的追问调用的 ID；是执行原因时传该原因的节点执行 ID；原因是系统工作时，取“系统”标记的调用（含没有节点执行的）与原因归为系统工作的节点执行（提交推送、合并冲突解决的会话，它们的调用记为业务调用，`RO/application/process/kinds/taskUnits.ts:257-264`）的并集。只看某一类系统工作时同样取并集：系统类别是它的调用，加上归到这一类的节点执行的调用。都是先过滤再截取到 5,000。环节、第几次执行、执行原因由节点执行的事实对上。
+- `calls`：都用 `callsOf`。平台调用取没有任务的调用加时间范围。其它情况先按范围装配单元；“只看”是 Agent、模型、系统工作时把条件传给 `callsOf`；是环节时传符合条件的节点执行 ID，反问环节另加按时间归到它的追问调用的 ID；是执行原因时传该原因的节点执行 ID；原因是系统工作时，取“系统”标记的调用（含没有节点执行的）与原因归为系统工作的节点执行的调用的并集。只看某一类系统工作时同样取并集：系统类别是它的调用，加上归到这一类的节点执行的调用。提交推送、合并冲突解决的会话，调用本身就带着系统类别（`TE/application/taskAgentRun.ts:1387-1392`），并集里“节点执行”那一半对已记录的数据是重复的；保留它是因为汇总按“一次调用属于它所在的执行”归类，调用表要用同一条规则。没有节点执行、由事实归到某个环节的调用（任务名下的记忆提取、变更叙述归到“其它系统工作”，数字员工内部任务的这类调用归到工作项），事实层给它们打上标记，调用表按标记取，所以只看这个环节时表里的条数等于汇总的次数。都是先过滤再截取到 5,000。环节、第几次执行、执行原因由节点执行的事实对上。
 - `units/:type/:unitId`：任务是数字员工的内部宿主任务时，返回 409 与所属交办的引用，前端据此跳到交办。数字员工当工具用的工作流任务是工作流的单元，正常返回。找不到或不可见返回 404，与不存在同形。
 - `live`：单元集合是范围内 `open` 的任务单元与未结束的交办，按开始时间从新到旧取到上限；按列表深度装配，取其中单元自己的、还没关闭的人工门轮次（不取继承副本，所以每一轮只列一次）。等人处理 = 任务状态是等待评审或等待人工，或者有这种轮次；其余算运行中。已中断的个数是 `interrupted` 取到的行数。运行属性的“只看”（来源、发起人、版本）在取到的行上过滤，所以计数与列表一致；取满上限时响应标明截断。告警：`openAlerts` 取未解决的与总数，用 `lineage` 留下可见且在范围内的。带“只看”运行内部切面的请求返回 422（proposal §5.5 规定这时不显示此刻的数字）。
-- `actual` 的算法见 §8。范围是单个单元、或“只看”是环节与执行原因时返回 422。
+- `actual` 的算法见 §8。范围是单个单元、范围是任务之外的平台调用、或“只看”是环节或执行原因时返回 422；哪些范围提供这张卡由共享的 `observationActualOffered` 一处判定，前端据此不发请求。
 - 旧路由删除：`/api/observability/overview`、`/tasks`、`/tasks/:id`、`/agents`、`/models`、`/system`，以及 `/api/observability/process/subjects`、`/process/subjects/:kind/:subjectId`、`/process/subjects/:kind/:subjectId/units`、`/process/units/:kind/:unitId`。文本主题分析的两条与价格的三条保留，路径不变。
 
 ## 8. 期间实际消耗
@@ -322,7 +324,7 @@ export const OBSERVATION_CALL_PAGE_SIZE = 50
 4. 没有任务的调用：范围是全部或平台调用时加进来。
 5. 范围是全部时，已删除或已停用类型的任务的那一部分计入合计，并单独给出。
 
-“只看”的处理：Agent 用 `agentKey` 过滤；模型用 `aggregateModels`（取模型行的 Token 与成本）；系统工作用现有的类别过滤；来源、发起人、版本由第 2 步的谱系判断。只看环节或执行原因时这张卡不提供：这两种切面需要把每个调用对到节点执行并归类原因，那是按单元装配的那条路径做的事。
+“只看”的处理：Agent 用 `agentKey` 过滤；模型用 `aggregateModels`（取模型行的 Token 与成本）；系统工作用现有的类别过滤；来源、发起人、版本由第 2 步的谱系判断。只看环节或执行原因时这张卡不提供：这两种切面需要把每个调用对到节点执行并归类原因，那是按单元装配的那条路径做的事。只看任何一类系统工作时都提供，包括提交推送与合并冲突解决：它们的调用带着系统类别，账本的类别过滤取得到。范围是任务之外的平台调用时不提供：这些调用没有所属任务，汇总本来就按调用发生的时间统计，页面用一句话说明。（实现时曾按“这两类会话的调用不带系统类别”把它们排除在外；实现门核对写入点后确认前提不成立，已改回，见交付计划 §6.6。）
 
 ## 9. 前端
 
@@ -450,7 +452,7 @@ export const OBSERVATION_CALL_PAGE_SIZE = 50
 | --- | --- |
 | 范围里的单元超过上限 | 只装配最近的 2,000 个，`note.partial` 为真，页面顶部说明 |
 | 未结束的单元超过上限 | 运行中、等人处理的个数与还在等的人工门都只来自最近的 500 个；已中断同样最多 500 个。响应标明截断，页面注明 |
-| 未解决的告警超过 50 条 | 列出最近的 50 条并给出总数 |
+| 未解决的告警超过 50 条 | 列出最近的 50 条并给出这个范围里的个数；全系统未解决的告警超过 500 条时只考虑最近的 500 条，个数标为下界 |
 | 时间范围内有调用的任务超过 20,000（期间实际消耗） | 沿用现有的 `partial` 标记，卡上注明只统计了一部分 |
 | 能力、任务、交办不存在或不可见 | 404，与不存在同形；页面显示提示与通向上一层的链接 |
 | 单元是数字员工的内部宿主任务 | 409 加交办引用，页面跳到交办 |
@@ -548,7 +550,7 @@ export const OBSERVATION_CALL_PAGE_SIZE = 50
 
 | 发现 | 处置 |
 | --- | --- |
-| 提交推送、合并冲突解决会话的调用记为业务调用，按“系统”标记过滤的调用表会漏掉它们 | 调用表的条件改成并集（§6、§7） |
+| 提交推送、合并冲突解决会话的调用记为业务调用，按“系统”标记过滤的调用表会漏掉它们 | 调用表的条件改成并集（§6、§7）。更正（2026-11-28，实现门）：这条发现的前提不成立，这两类会话的调用带着系统类别；并集保留，原因见 §7 |
 | AC-9 的文字没跟上“等人处理”的新判定；状态在等待而没有人工门记录的任务怎么显示没写 | 改 AC-9；这类任务算进个数、在明细里，不在“现在在等谁”里，最久的等待只按人工门算（proposal §5.5） |
 | 测试策略里留着 `activeUnits` 的旧说法 | 删掉（§13.1） |
 | 按能力分组装配后查询次数的估算没更新 | 事实对整个范围按类型各读一次，按能力分开的只有定义（§5.3、§12） |

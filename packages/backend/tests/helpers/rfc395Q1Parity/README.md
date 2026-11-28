@@ -4,7 +4,7 @@ This T18 harness starts the pinned old binary on an empty home so its real
 installer creates the epoch-1 SQLite database and boot seeds. After stopping it,
 the fixture verifies every migration receipt against the baseline commit's frozen
 journal and SQL hashes, then inserts synthetic rows. It restarts the old binary,
-captures ten nonempty HTTP surfaces, stops it, invokes the new
+captures nine nonempty HTTP surfaces, stops it, invokes the new
 binary's supported plan/run/verify/complete workflow, then captures the same URLs
 from the target. All storage is under a new `/tmp/rfc395-q1-parity-*` home. No
 branch, worktree, checkout, temporary clone, or live instance is used.
@@ -73,7 +73,7 @@ Repeat with `RFC395_Q1_TARGET=postgresql` and
 `RFC395_Q1_TARGET_URL_ENV=Q1_DISPOSABLE_TARGET_URL`, where that environment variable
 contains the URL of a disposable PostgreSQL target reserved for this conversion.
 The source remains the pinned epoch-1 SQLite fixture; the second run exercises
-cross-provider conversion and all ten native PostgreSQL projections. Existing
+cross-provider conversion and all nine native PostgreSQL projections. Existing
 `describeEachProvider` Q-1 tests cover native storage reads in both engines.
 
 An equivalent standalone entry is
@@ -87,26 +87,27 @@ even when one fails validation. `q1-result.json` then records `passed` or `faile
 all per-surface oracle errors, and every JSON value/missing-field/key-order
 difference with its JSON path and old/new values. Missing values have
 `present: false`; they are never conflated with null. Raw serialization differences
-are retained too. Diagnostic allowances label seq backfill and valid observation
-request clocks; the original byte oracle independently determines pass/fail.
+are retained too. A diagnostic allowance labels seq backfill; the original byte
+oracle independently determines pass/fail.
 
 The surfaces are task detail, task summaries, task list items (`include_owner=true`),
-node runs, task catalog, reviews, clarify detail, Agent detail, session view and
-observation task detail. Agent relations include repeated and dangling managed
-skill IDs, a project skill name, and ordered dependency/MCP/plugin references.
-Session events and observation calls include the removed-node history run so
-evidence-backed session identity and attempt projection are observable. Empty
-list/session/observation captures and missing/reordered Agent relations fail.
+node runs, task catalog, reviews, clarify detail, Agent detail and session view.
+Agent relations include repeated and dangling managed skill IDs, a project skill
+name, and ordered dependency/MCP/plugin references. Session events include the
+removed-node history run so evidence-backed session identity is observable. Empty
+list/session captures and missing/reordered Agent relations fail.
+
+RFC-630 removed the observation task detail (`/api/observability/tasks/:id`) from the
+surfaces: the route is gone, and its successor (`/api/observability/units/:type/:unitId`)
+answers another DTO that the pinned epoch-1 binary never served, so no URL exists that
+both binaries answer with the same contract. The fixture still seeds the epoch-1
+observation call rows; the conversion carries them over.
 
 Only a missing/null NodeRun `seq` becoming an integer is allowed in stored data.
-The observation response also contains top-level `asOf = Date.now()` (the request
-clock, not a persisted timestamp). BF-D25 records each request's start/end window,
-requires `asOf` to be an integer inside that window, then compares every other
-byte. Both raw responses and the clock windows are retained. Persisted timestamps,
-array order, null/empty, identity, recordMode, fields and whitespace remain exact.
-Target responses satisfy the shared zod schemas; observation, whose shared
-response contract is TypeScript-only, has a harness schema checked against that
-contract. The BF-D26 baseline tests create two tiny commits in their own temporary
-repository and need no parent commit or remote in the CI checkout.
+Each capture still records its request window. Persisted timestamps, array order,
+null/empty, identity, recordMode, fields and whitespace remain exact. Target
+responses satisfy the shared zod schemas. The BF-D26 baseline tests create two
+tiny commits in their own temporary repository and need no parent commit or
+remote in the CI checkout.
 The default unit run exercises the byte oracle and explicitly skips the T18 binary
 lane; that skip is not a parity acceptance result.

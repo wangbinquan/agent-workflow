@@ -1,24 +1,37 @@
 // RFC-371 v2 (design/RFC-371-run-observability/redesign-v2-20261014.md §3–§5),
 // on both providers: one call row per runtime process updated in place, the
-// price version frozen by acceptance time, and every statistic aggregated on
-// demand over the visible scope (administrators: everything; others: the tasks
-// task-execution confirms plus their own task-less system calls).
+// price version frozen by acceptance time, and the ledger read back over the
+// visible scope (administrators: everything; others: the tasks task-execution
+// confirms plus their own task-less system calls).
+//
+// RFC-630 (design/RFC-630-observability-scope-aspect-navigation §7, §10) replaced the
+// RFC-371 v2 read use cases. What this file read through them it now reads through
+// the observation use cases, over the real call ledger and the real task facts (the
+// other contexts' facts are in-memory fakes): the breakdown by model and a unit's call
+// table name the built-in price line; a unit's row and call table hold every call of
+// its task, made before the window too, each named by its node and which execution it
+// was; a member reads the tasks it owns or takes part in and its own task-less calls.
+// The call-time totals of the old overview are actual spend (rfc630-actual-spend-store);
+// keyset pages gave way to page numbers (rfc630-observation-records, the module contract).
 import { nodeRunFixture, taskFixture, workflowFixture } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
+import {
+  ObservationCallsQuerySchema,
+  ObservationSummaryQuerySchema,
+  ObservationUnitsQuerySchema,
+  observationModelKey,
+} from '@agent-workflow/shared'
 import { buildActor, type Actor } from '@/auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { composeRunObservation } from '@/modules/run-observability/composition/runObservation'
-import {
-  SYSTEM_PAGE_SIZE,
-  TASK_PAGE_SIZE,
-} from '@/modules/run-observability/application/observationQueries'
-import { createTaskObservationFacts } from '@/modules/task-execution/composition/taskObservationFacts'
+import { createProcessTaskFacts } from '@/modules/task-execution/composition/processFacts'
 import { encodeLineageSlotPath } from '@/modules/task-execution/domain/executionIntent'
 import type { CallObservationStart } from '@/modules/run-observability/public/participants'
 import { describeEachProvider } from './helpers/eachProvider'
+import { fakeProcessSources } from './helpers/processMetricsFakes'
 
 const HOUR = 3_600_000
 const DAY = 24 * HOUR
@@ -49,13 +62,52 @@ const runtimes = {
   }),
 }
 
+/** The one assembly the roots bind, over the real task facts; the other contexts are fakes. */
 function compose(db: PersistenceDb, now: { value: number }) {
+  const { sources } = fakeProcessSources()
   return composeRunObservation({
     db,
-    tasks: createTaskObservationFacts(db),
     runtimes,
+    tasks: createProcessTaskFacts(db, () => now.value),
+    workgroups: sources.workgroups,
+    gates: sources.gates,
+    employees: sources.employees,
+    events: sources.events,
+    alerts: sources.alerts,
+    identities: sources.identities,
+    workflowNames: sources.workflowNames,
+    runner: {
+      async run() {
+        return { ok: false, code: 'store-no-model', message: 'no model in the store test' }
+      },
+    },
+    schedule: async () => 'manual',
     clock: () => now.value,
   })
+}
+
+type Queries = ReturnType<typeof compose>['queries']
+
+/** The table of one task's own calls, in the order they ran. */
+async function unitCallsOf(queries: Queries, actor: Actor, unitId: string) {
+  const page = await queries.unitCalls(actor, { type: 'workflow', unitId }, { page: 1 })
+  if (page === null || 'redirect' in page) throw new Error('the unit was expected')
+  return page.items
+}
+
+async function unitsOf(queries: Queries, actor: Actor) {
+  const page = await queries.units(actor, ObservationUnitsQuerySchema.parse(WINDOW))
+  if (page === null) throw new Error('every scope has units')
+  return page.items
+}
+
+async function platformCallsOf(queries: Queries, actor: Actor) {
+  const page = await queries.calls(
+    actor,
+    ObservationCallsQuerySchema.parse({ ...WINDOW, type: 'platform' }),
+  )
+  if (page === null) throw new Error('platform calls always answer')
+  return page.items
 }
 
 async function seedTask(
@@ -481,13 +533,17 @@ describeEachProvider('RFC-371 v2 observation store', (harness) => {
       (await db.select().from(observationCalls).where(eq(observationCalls.id, 'b-priced')))[0],
     ).toMatchObject({ costNano: 2_000_000_000, costState: 'priced' })
 
-    const models = await queries.models(admin, WINDOW)
-    expect(models.items.map((row) => [row.runtimeId, row.model, row.usage.calls])).toEqual([
-      ['builtin:opencode', 'opencode-go/deepseek', 3],
+    // RFC-630: the breakdown by model reads all three calls on that one line, and the task's call
+    // table names it for every call, the legacy row recorded without a runtime key included.
+    const summary = await queries.summary(admin, ObservationSummaryQuerySchema.parse(WINDOW))
+    const byModel = summary!.breakdowns.model!.rows
+    expect(byModel.map((row) => [row.key, row.measures.calls])).toEqual([
+      [observationModelKey('builtin:opencode', 'opencode-go/deepseek'), 3],
     ])
-    expect(models.items[0]?.usage).toMatchObject({ unpricedCalls: 2, costNano: 2_000_000_000 })
-    const detail = await queries.task(admin, 't-own')
-    expect(detail?.calls.map((row) => [row.id, row.runtimeId])).toEqual([
+    expect(byModel[0]!.measures).toMatchObject({ unpricedCalls: 2, costNano: 2_000_000_000 })
+    expect(
+      (await unitCallsOf(queries, admin, 't-own')).map((row) => [row.id, row.runtimeId]),
+    ).toEqual([
       ['b-unpriced', 'builtin:opencode'],
       ['b-legacy', 'builtin:opencode'],
       ['b-priced', 'builtin:opencode'],
@@ -524,7 +580,7 @@ describeEachProvider('RFC-371 v2 observation store', (harness) => {
     })
   })
 
-  test('statistics for an administrator cover every call in the window', async () => {
+  test('every call of a task reads back: before the window too, named by its node and execution', async () => {
     const db = harness.db
     await seedBase(db)
     const now = { value: T0 + 6 * DAY }
@@ -555,15 +611,6 @@ describeEachProvider('RFC-371 v2 observation store', (harness) => {
         startedAt: T0 + DAY + HOUR,
       }),
       [model('haiku', 300, 30)],
-    )
-    await seedCall(
-      call('c-hidden', {
-        taskId: 't-hidden',
-        agentId: 'a2',
-        agentName: 'coder',
-        startedAt: T0 + 2 * DAY,
-      }),
-      [model('haiku', 200, 20)],
     )
     await seedCall(
       call('s-merge', {
@@ -600,54 +647,23 @@ describeEachProvider('RFC-371 v2 observation store', (harness) => {
       }),
       [model('haiku', 1, 1)],
     )
-    // Before the window: excluded from window statistics, included in task lifetime.
+    // Before the window: still a call of the task, which started inside it.
     await seedCall(call('c-old', { startedAt: T0 - DAY }), [model('sonnet', 9, 9)])
 
-    const overview = await queries.overview(admin, WINDOW)
-    expect(overview).toMatchObject({ asOf: T0 + 6 * DAY, partial: false })
-    expect(overview.usage).toMatchObject({ calls: 7, failedCalls: 1, input: 2051, output: 206 })
-    expect(overview.taskUsage).toMatchObject({ calls: 4, input: 2000 })
-    expect(overview.systemUsage).toMatchObject({ calls: 3, input: 51 })
-    expect(overview.daily).toHaveLength(7)
-    expect(overview.daily[0]).toMatchObject({ day: '2026-10-01', calls: 3, input: 1540 })
-    expect(overview.daily[1]).toMatchObject({ day: '2026-10-02', calls: 1, input: 300 })
-    expect(overview.daily[6]).toMatchObject({ day: '2026-10-07', calls: 0, input: 0 })
-    expect(overview.tasks).toMatchObject({
-      total: 3,
-      done: 1,
-      failed: 1,
-      running: 1,
-      durationSamples: 2,
-      durationP50: HOUR,
-      durationP95: 2 * HOUR,
-      durationMax: 2 * HOUR,
-    })
-    expect(overview.topTasks.map((row) => [row.taskId, row.name])).toEqual([
-      ['t-own', 'task t-own'],
-      ['t-collab', 'task t-collab'],
-      ['t-hidden', 'task t-hidden'],
-    ])
-    // Locks the 2026-10-14 verification finding: a task's consumption on the
-    // overview includes its system work (here the merge), like the task list.
-    expect(overview.topTasks[0]?.usage).toMatchObject({ calls: 3, input: 1540, output: 154 })
-    expect(overview.topAgents[0]).toMatchObject({ agentId: 'a1', agentName: 'planner', tasks: 1 })
+    const units = await unitsOf(queries, admin)
+    expect(units.map((row) => row.unitId)).toEqual(['t-hidden', 't-collab', 't-own'])
+    // A task's consumption includes its system work (the merge) and its call before the window.
+    expect(units[2]).toMatchObject({ status: 'succeeded', calls: 4 })
+    expect(units[2]!.tokenClasses).toMatchObject({ input: 1_549, output: 163 })
 
-    const page = await queries.tasks(admin, { from: WINDOW.from, to: WINDOW.to })
-    expect(page.items.map((row) => row.taskId)).toEqual(['t-hidden', 't-collab', 't-own'])
-    // Lifetime consumption of the task, including the call before the window.
-    expect(page.items[2]).toMatchObject({ status: 'done', agents: 2 })
-    expect(page.items[2]?.usage).toMatchObject({ calls: 4, input: 1549 })
-    expect(page.nextCursor).toBeNull()
-
-    const detail = await queries.task(admin, 't-own')
-    expect(detail?.task).toMatchObject({ id: 't-own', status: 'done' })
-    expect(detail?.calls.map((c) => [c.id, c.nodeId, c.attempt])).toEqual([
+    const own = await unitCallsOf(queries, admin, 't-own')
+    expect(own.map((row) => [row.id, row.nodeId, row.attempt])).toEqual([
       ['c-old', null, null],
       ['c-own', 'plan', 1],
       ['c-own-retry', 'plan', 2],
       ['s-merge', null, null],
     ])
-    expect(detail?.calls[1]?.models).toEqual([
+    expect(own[1]!.models).toEqual([
       {
         model: 'sonnet',
         input: 1000,
@@ -658,37 +674,17 @@ describeEachProvider('RFC-371 v2 observation store', (harness) => {
         costNano: null,
       },
     ])
-    expect(detail?.usage).toMatchObject({ calls: 4, failedCalls: 1, input: 1549 })
-    expect(await queries.task(admin, 'missing')).toBeNull()
+    expect(own.map((row) => row.unit?.id)).toEqual(['t-own', 't-own', 't-own', 't-own'])
+    expect(await queries.unit(admin, { type: 'workflow', unitId: 'missing' }, {})).toBeNull()
 
-    const agents = await queries.agents(admin, WINDOW)
-    expect(agents.items.map((row) => row.agentName)).toEqual([
-      'planner',
-      'coder',
-      'aw-merge',
-      'aw-memory-distiller',
-      'aw-mcp-runtime-test',
+    // Calls that belong to no task, of every owner.
+    expect((await platformCallsOf(queries, admin)).map((row) => row.id)).toEqual([
+      's-other',
+      's-mem',
     ])
-    expect(agents.items[1]).toMatchObject({ agentId: 'a2', tasks: 2 })
-    expect(agents.items[2]).toMatchObject({ agentId: null })
-
-    const models = await queries.models(admin, WINDOW)
-    expect(models.items.map((row) => [row.runtimeId, row.model, row.usage.calls])).toEqual([
-      ['rt-1', 'sonnet', 3],
-      ['rt-1', 'haiku', 4],
-    ])
-
-    const system = await queries.system(admin, { from: WINDOW.from, to: WINDOW.to })
-    expect(system.kinds.map((row) => row.kind).sort()).toEqual([
-      'mcp-runtime-test',
-      'memory-distill',
-      'merge-resolve',
-    ])
-    expect(system.recent.map((row) => row.id)).toEqual(['s-other', 's-mem', 's-merge'])
-    expect(system.nextCursor).toBeNull()
   })
 
-  test('a member aggregates only visible tasks and their own task-less system calls', async () => {
+  test('a member reads only the tasks it owns or takes part in, and its own task-less calls', async () => {
     const db = harness.db
     await seedBase(db)
     const now = { value: T0 + 6 * DAY }
@@ -720,85 +716,17 @@ describeEachProvider('RFC-371 v2 observation store', (harness) => {
         usage: { state: 'complete', models: [model('sonnet', 10, 1)] },
       })
     }
-    const overview = await queries.overview(member, WINDOW)
-    expect(overview.usage.calls).toBe(4)
-    expect(overview.taskUsage.calls).toBe(2)
-    expect(overview.systemUsage.calls).toBe(2)
-    expect(overview.tasks.total).toBe(2)
-    expect(overview.topTasks.map((row) => row.taskId).sort()).toEqual(['t-collab', 't-own'])
-
-    expect(
-      (await queries.tasks(member, { from: WINDOW.from, to: WINDOW.to })).items.map(
-        (r) => r.taskId,
-      ),
-    ).toEqual(['t-collab', 't-own'])
-    expect(await queries.task(member, 't-hidden')).toBeNull()
-    expect((await queries.task(member, 't-own'))?.calls.map((c) => c.id)).toEqual([
+    expect((await unitsOf(queries, member)).map((row) => row.unitId)).toEqual(['t-collab', 't-own'])
+    expect(await queries.unit(member, { type: 'workflow', unitId: 't-hidden' }, {})).toBeNull()
+    expect((await unitCallsOf(queries, member, 't-own')).map((row) => row.id)).toEqual([
       'c-own',
       's-merge',
     ])
-    const system = await queries.system(member, { from: WINDOW.from, to: WINDOW.to })
-    expect(system.recent.map((row) => row.id)).toEqual(['s-mem', 's-merge'])
-    expect((await queries.models(member, WINDOW)).items[0]?.usage.calls).toBe(4)
+    expect((await platformCallsOf(queries, member)).map((row) => row.id)).toEqual(['s-mem'])
 
-    // Without task read permission nothing is aggregated.
+    // Without task read permission nothing is read.
     const nobody = { ...member, permissions: new Set<string>() } as unknown as Actor
-    expect((await queries.overview(nobody, WINDOW)).usage.calls).toBe(0)
-  })
-
-  test('task and system pages are stable keyset pages', async () => {
-    const db = harness.db
-    await seedBase(db)
-    const now = { value: T0 + 6 * DAY }
-    const { calls, queries } = compose(db, now)
-    const tied = T0 + 5 * DAY
-    for (let i = 0; i < TASK_PAGE_SIZE + 2; i++)
-      await seedTask(db, {
-        id: `tie-${String(i).padStart(2, '0')}`,
-        owner: 'u-member',
-        startedAt: tied,
-        status: 'done',
-      })
-    const first = await queries.tasks(admin, { from: WINDOW.from, to: WINDOW.to })
-    expect(first.items).toHaveLength(TASK_PAGE_SIZE)
-    expect(first.nextCursor).not.toBeNull()
-    const second = await queries.tasks(admin, {
-      from: WINDOW.from,
-      to: WINDOW.to,
-      cursor: first.nextCursor!,
-    })
-    const seen = [...first.items, ...second.items].map((row) => row.taskId)
-    expect(new Set(seen).size).toBe(seen.length)
-    expect(seen).toHaveLength(TASK_PAGE_SIZE + 2 + 3)
-    expect(second.nextCursor).toBeNull()
-    expect(
-      (await queries.tasks(admin, { from: WINDOW.from, to: WINDOW.to, q: 'tie-0', status: 'done' }))
-        .items,
-    ).toHaveLength(10)
-
-    for (let i = 0; i < SYSTEM_PAGE_SIZE + 3; i++)
-      await calls.accept(
-        call(`s-${String(i).padStart(3, '0')}`, {
-          purpose: 'system',
-          taskId: null,
-          systemKind: 'intent',
-          ownerUserId: 'u-member',
-          startedAt: T0 + DAY,
-        }),
-      )
-    const page1 = await queries.system(admin, { from: WINDOW.from, to: WINDOW.to })
-    expect(page1.recent).toHaveLength(SYSTEM_PAGE_SIZE)
-    const page2 = await queries.system(admin, {
-      from: WINDOW.from,
-      to: WINDOW.to,
-      cursor: page1.nextCursor!,
-    })
-    expect(page2.recent).toHaveLength(3)
-    expect(page2.nextCursor).toBeNull()
-    const ids = [...page1.recent, ...page2.recent].map((row) => row.id)
-    expect(new Set(ids).size).toBe(SYSTEM_PAGE_SIZE + 3)
-    await expect(
-      queries.system(admin, { from: WINDOW.from, to: WINDOW.to, cursor: 'not-a-cursor' }),
-    ).rejects.toThrow('invalid-cursor')
+    expect(await unitsOf(queries, nobody)).toEqual([])
+    expect(await platformCallsOf(queries, nobody)).toEqual([])
   })
 })

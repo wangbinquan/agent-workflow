@@ -57,7 +57,7 @@ test('parity diagnostics retain missing, null, array order and object key order'
   ])
 })
 
-test('parity diagnostics label only the accepted seq and request-clock changes', () => {
+test('parity diagnostics label only the accepted seq change', () => {
   const differences = q1ResponseDifferences(
     'node-runs',
     '{"runs":[{"id":"a","seq":null},{"id":"b"},{"id":"c","seq":3}]}',
@@ -68,16 +68,6 @@ test('parity diagnostics label only the accepted seq and request-clock changes',
     ['$.runs[1].seq', 'node-run-seq'],
     ['$.runs[2].seq', undefined],
   ])
-  const windows = {
-    before: { startedAt: 1, finishedAt: 3 },
-    after: { startedAt: 4, finishedAt: 6 },
-  }
-  expect(
-    q1ResponseDifferences('observation', '{"asOf":2}', '{"asOf":5}', windows)[0]?.allowance,
-  ).toBe('observation-request-clock')
-  expect(
-    q1ResponseDifferences('observation', '{"asOf":2}', '{"asOf":7}', windows)[0]?.allowance,
-  ).toBeUndefined()
   expect(q1ResponseDifferences('task', '{"seq":null}', '{"seq":1}')[0]?.allowance).toBeUndefined()
 })
 
@@ -91,17 +81,16 @@ test('readiness waits for the daemon announcement with or without a bootstrap to
   expect(q1ReadyUrl(`${announcement}http://127.0.0.1:4321/`)).toBeNull()
 })
 const document = (runs: unknown[]) => JSON.stringify({ taskId: 't', runs })
-test('BF-D25 captures both task-list contracts, agent relations, session and observation', () => {
+test('BF-D25 captures both task-list contracts, agent relations and session', () => {
   expect(
     Q1_SURFACES.filter((surface) =>
-      ['task-list', 'task-list-items', 'agent', 'session', 'observation'].includes(surface.name),
+      ['task-list', 'task-list-items', 'agent', 'session'].includes(surface.name),
     ).map((surface) => [surface.name, surface.path]),
   ).toEqual([
     ['task-list', '/api/tasks?workflow_id=q1-workflow&limit=100'],
     ['task-list-items', '/api/tasks?workflow_id=q1-workflow&limit=100&include_owner=true'],
     ['agent', '/api/agents/q1-agent'],
     ['session', '/api/tasks/q1-parity-task/node-runs/q1-unknown-run/session'],
-    ['observation', '/api/observability/tasks/q1-parity-task'],
   ])
   for (const surface of ['task-list', 'task-list-items'] as const)
     expect(() => assertQ1CaptureContent(surface, [])).toThrow('q1-empty-')
@@ -119,34 +108,22 @@ test('BF-D25 captures both task-list contracts, agent relations, session and obs
     ).toThrow('q1-dto-byte-mismatch')
 })
 
-test('BF-D25 observation validates its request clock and compares every persisted byte', () => {
-  const windows = {
-    before: { startedAt: 100, finishedAt: 110 },
-    after: { startedAt: 200, finishedAt: 210 },
-  }
-  const before = JSON.stringify({
-    asOf: 105,
-    calls: [{ attempt: 4, startedAt: 7, nodeId: 'removed-node' }],
-  })
-  const after = JSON.stringify({
-    asOf: 205,
-    calls: [{ attempt: 4, startedAt: 7, nodeId: 'removed-node' }],
-  })
-  expect(() => assertQ1ResponseParity('observation', before, after, windows)).not.toThrow()
-  expect(() => assertQ1ResponseParity('observation', before, after)).toThrow(
-    'q1-observation-capture-window-required',
-  )
-  expect(() =>
-    assertQ1ResponseParity('observation', before, after.replace('205', '211'), windows),
-  ).toThrow('q1-observation-clock-outside-capture')
-  for (const changed of [
-    after.replace('"attempt":4', '"attempt":1'),
-    after.replace('"startedAt":7', '"startedAt":8'),
-    after.replace('removed-node', 'other-node'),
+// RFC-630 deleted the run-observation task drill-down; its successor answers another DTO on a
+// route the pinned epoch-1 binary never served, so no observation URL can be compared byte for
+// byte across the two binaries (helpers/rfc395Q1Parity/compare.ts says why).
+test('RFC-630: no run-observation route is a parity surface; nine surfaces remain', () => {
+  expect(Q1_SURFACES.map((surface) => surface.name)).toEqual([
+    'task',
+    'task-list',
+    'task-list-items',
+    'agent',
+    'session',
+    'node-runs',
+    'directory',
+    'reviews',
+    'clarify',
   ])
-    expect(() => assertQ1ResponseParity('observation', before, changed, windows)).toThrow(
-      'q1-dto-byte-mismatch:observation',
-    )
+  expect(Q1_SURFACES.some((surface) => surface.path.startsWith('/api/observability/'))).toBe(false)
 })
 test('the byte oracle permits only null/absent seq becoming an integer', () => {
   expect(() =>
@@ -182,7 +159,7 @@ test('the byte oracle permits only null/absent seq becoming an integer', () => {
 // Normal unit lanes do not launch binaries or mutate a separate PostgreSQL database.
 // T18 sets this switch explicitly; missing artifacts then fail, never silently skip.
 test.skipIf(process.env.RFC395_Q1_T18 !== '1')(
-  'T18 frozen source -> converted target: ten HTTP surfaces match',
+  'T18 frozen source -> converted target: nine HTTP surfaces match',
   async () => {
     const required = (key: string) => {
       const value = process.env[key]

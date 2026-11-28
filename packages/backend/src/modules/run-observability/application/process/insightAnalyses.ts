@@ -37,7 +37,7 @@ import {
   type InsightStore,
   type InsightSubject,
 } from './ports/insightStore'
-import { canReadTasks, viewerOf } from './processQueries'
+import { canReadTasks, viewerOf } from './observationApi'
 import type { ProcessTextCollection, ProcessTexts } from './processTexts'
 
 const DAY = 86_400_000

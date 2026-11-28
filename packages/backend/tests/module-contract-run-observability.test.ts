@@ -1,12 +1,26 @@
+// RFC-630 (design/RFC-630-observability-scope-aspect-navigation/design.md §3.1, §7) — the
+// module contract of run observation, on both providers.
+//
+// Locks the one assembly the roots bind (`composeRunObservation`): its write side and its
+// observation use cases share one call ledger, so what runtime callers record is what the
+// page reads back; platform windows are start-inclusive and end-exclusive and the system
+// kind narrows them; a call finalized concurrently keeps its first final snapshot; a full
+// page of calls takes a query budget that does not grow with the calls; and the assembly
+// mounts exactly the eight statistics routes, the three price routes and the two
+// text-theme analysis routes.
+//
+// The other contexts' facts are in-memory fakes here: platform calls belong to no task, and
+// the real fact implementations have their own dual-provider tests.
 import { expect, test } from 'bun:test'
+import { Hono } from 'hono'
 import { buildActor } from '@/auth/actor'
 import { composeRunObservation } from '@/modules/run-observability/composition/runObservation'
-import { createTaskObservationFacts } from '@/modules/task-execution/composition/taskObservationFacts'
 import type {
   CallObservationStart,
   CallObservedUsage,
 } from '@/modules/run-observability/public/participants'
 import { describeEachProvider } from './helpers/eachProvider'
+import { fakeProcessSources } from './helpers/processMetricsFakes'
 
 const admin = buildActor({
   user: {
@@ -18,7 +32,8 @@ const admin = buildActor({
   },
   source: 'session',
 })
-const window = { from: 1_000, to: 2_000 }
+const platform = { type: 'platform', from: 1_000, to: 2_000, tzOffset: 0 } as const
+
 function call(id: string, startedAt: number, systemKind = 'intent'): CallObservationStart {
   return {
     id,
@@ -45,19 +60,42 @@ function usage(input: number): CallObservedUsage {
 
 describeEachProvider('run-observability assembled write and query contract', (harness) => {
   function compose() {
+    const { sources } = fakeProcessSources()
     return composeRunObservation({
       db: harness.db,
-      tasks: createTaskObservationFacts(harness.db),
       runtimes: {
         async directory() {
           return { runtimes: [] }
         },
       },
+      tasks: sources.tasks,
+      workgroups: sources.workgroups,
+      gates: sources.gates,
+      employees: sources.employees,
+      events: sources.events,
+      alerts: sources.alerts,
+      identities: sources.identities,
+      workflowNames: sources.workflowNames,
+      runner: {
+        async run() {
+          return { ok: false, code: 'contract-no-model', message: 'no model in the contract' }
+        },
+      },
+      schedule: async () => 'manual',
       clock: () => 3_000,
     })
   }
 
-  test('system windows are start-inclusive/end-exclusive and kind filtering preserves whole-window kind totals', async () => {
+  async function platformCalls(
+    queries: ReturnType<typeof compose>['queries'],
+    extra: { readonly capability?: string; readonly page?: number } = {},
+  ) {
+    const page = await queries.calls(admin, { ...platform, page: 1, ...extra })
+    if (page === null) throw new Error('platform calls always answer')
+    return page
+  }
+
+  test('platform windows are start-inclusive/end-exclusive and the system kind narrows them', async () => {
     const observation = compose()
     for (const [id, start, kind] of [
       ['before', 999, 'intent'],
@@ -66,16 +104,16 @@ describeEachProvider('run-observability assembled write and query contract', (ha
       ['end', 2_000, 'intent'],
     ] as const)
       await observation.calls.accept(call(id, start, kind))
-    const all = await observation.queries.system(admin, window)
-    expect(all.recent.map((row) => row.id)).toEqual(['inside', 'start'])
-    const filtered = await observation.queries.system(admin, { ...window, kind: 'intent' })
-    expect(filtered.recent.map((row) => row.id)).toEqual(['start'])
-    expect(filtered.kinds).toEqual(all.kinds)
-    expect(filtered.kinds.map((row) => [row.kind, row.usage.calls]).sort()).toEqual([
-      ['intent', 1],
-      ['narrative', 1],
-    ])
-    expect(filtered.nextCursor).toBeNull()
+
+    const all = await platformCalls(observation.queries)
+    expect(all.items.map((row) => row.id).sort()).toEqual(['inside', 'start'])
+    expect(all).toMatchObject({ total: 2, truncated: false })
+    const intent = await platformCalls(observation.queries, { capability: 'intent' })
+    expect(intent.items.map((row) => row.id)).toEqual(['start'])
+    expect(intent.total).toBe(1)
+
+    const summary = await observation.queries.summary(admin, { ...platform, compare: 'off' })
+    expect(summary?.totals.calls).toBe(2)
   })
 
   test('concurrent finalization serializes each call and late progress cannot replace its final model snapshot', async () => {
@@ -87,30 +125,72 @@ describeEachProvider('run-observability assembled write and query contract', (ha
       calls.usage('serialized', usage(999)),
       calls.finish('serialized', { status: 'failed', endedAt: 1_800, usage: usage(888) }),
     ])
-    const page = await queries.system(admin, window)
-    expect(page.recent).toHaveLength(1)
-    expect(page.recent[0]).toMatchObject({ status: 'done', endedAt: 1_700, input: 25 })
-    expect(page.kinds[0]!.usage).toMatchObject({ calls: 1, input: 25, failedCalls: 0 })
+    const page = await platformCalls(queries)
+    expect(page.items).toHaveLength(1)
+    expect(page.items[0]).toMatchObject({ status: 'done', endedAt: 1_700, input: 25 })
+    const summary = await queries.summary(admin, { ...platform, compare: 'off' })
+    expect(summary?.totals).toMatchObject({ calls: 1, failedCalls: 0, tokens: { input: 25 } })
   })
 
-  test('a full system page uses a constant query budget and a bounded lookahead', async () => {
+  test('a full page of calls takes a query budget that does not grow with the calls', async () => {
     const { calls, queries } = compose()
-    for (let index = 0; index < 63; index++) {
+    const selectsOfOnePage = async () => {
+      const recording = harness.recordStatements()
+      try {
+        await platformCalls(queries)
+        return recording.selects().length
+      } finally {
+        recording.stop()
+      }
+    }
+    for (let index = 0; index < 3; index++)
       await calls.accept(call(`page-${String(index).padStart(3, '0')}`, 1_500))
-    }
-    const recording = harness.recordStatements()
-    try {
-      const page = await queries.system(admin, window)
-      expect(page.recent).toHaveLength(50)
-      expect(page.nextCursor).not.toBeNull()
-      const selects = recording.selects()
-      expect(selects.length).toBeLessThanOrEqual(3)
-      expect(selects.every((statement) => statement.rows <= 51)).toBe(true)
-      expect(page.kinds[0]!.usage.calls).toBe(63)
-    } finally {
-      recording.stop()
-    }
-    const empty = await queries.system(admin, { from: 3_000, to: 4_000 })
-    expect(empty).toMatchObject({ recent: [], kinds: [], nextCursor: null, partial: false })
+    const few = await selectsOfOnePage()
+    for (let index = 3; index < 63; index++)
+      await calls.accept(call(`page-${String(index).padStart(3, '0')}`, 1_500))
+    const many = await selectsOfOnePage()
+    expect(many).toBe(few)
+
+    const first = await platformCalls(queries)
+    expect(first.items).toHaveLength(first.pageSize)
+    expect(first).toMatchObject({ total: 63, page: 1, truncated: false })
+    const second = await platformCalls(queries, { page: 2 })
+    expect(second.items).toHaveLength(63 - first.pageSize)
+    expect(
+      new Set([...first.items, ...second.items].map((row) => row.id)).size,
+      'two pages list every call once',
+    ).toBe(63)
+
+    const empty = await queries.calls(admin, { ...platform, from: 3_000, to: 4_000, page: 1 })
+    expect(empty).toMatchObject({ items: [], total: 0, truncated: false })
+  })
+
+  test('the assembly mounts the statistics, price and analysis routes and nothing else', () => {
+    const app = new Hono()
+    compose().mount(app)
+    const mounted = [
+      ...new Set(
+        app.routes
+          .filter((route) => route.method !== 'ALL')
+          .map((route) => `${route.method} ${route.path}`),
+      ),
+    ].sort()
+    expect(mounted).toEqual(
+      [
+        'GET /api/observability/scopes',
+        'GET /api/observability/summary',
+        'GET /api/observability/units',
+        'GET /api/observability/calls',
+        'GET /api/observability/units/:type/:unitId',
+        'GET /api/observability/units/:type/:unitId/calls',
+        'GET /api/observability/live',
+        'GET /api/observability/actual',
+        'GET /api/observability/pricing',
+        'GET /api/observability/pricing/:runtimeId/history',
+        'POST /api/observability/pricing/:runtimeId',
+        'GET /api/observability/process/subjects/:kind/:subjectId/insight',
+        'POST /api/observability/process/subjects/:kind/:subjectId/insight',
+      ].sort(),
+    )
   })
 })

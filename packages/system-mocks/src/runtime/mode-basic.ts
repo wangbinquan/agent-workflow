@@ -34,6 +34,35 @@ const INVENTORY = `{
 }
 `
 
+const utf8Bytes = (text: string): number => new TextEncoder().encode(text).byteLength
+
+/**
+ * RFC-630 — the reply, and on request what it used.
+ *
+ * With `STUB_OPENCODE_USAGE=1` the reply is followed by one `step_finish` event in OpenCode's own
+ * shape: the tokens sit under `part.tokens`, the only path the run-observation usage meter reads
+ * (packages/backend/src/modules/runtime-management/infrastructure/drivers/opencode/usage.ts), so a
+ * run becomes a call with usage that a price applies to, instead of an unreported one. The counts
+ * are the UTF-8 bytes of the prompt (input) and of the reply (output): fixed for one prompt and
+ * different between agents and tasks. No session id is sent, so no native store is read after it.
+ *
+ * Unset, stdout stays byte-identical to the shell original (rfc254-stub-differential.test.ts).
+ */
+function reply(prompt: string, text: string): never {
+  emitTextEvent(text)
+  if (process.env.STUB_OPENCODE_USAGE === '1') {
+    const tokens = {
+      input: utf8Bytes(prompt),
+      output: utf8Bytes(text),
+      reasoning: 0,
+      cache: { read: 0, write: 0 },
+    }
+    const event = { type: 'step_finish', timestamp: 0, part: { type: 'step-finish', tokens } }
+    process.stdout.write(`${JSON.stringify(event)}\n`)
+  }
+  process.exit(0)
+}
+
 export function run(argv: readonly string[]): void {
   const call = parseInvocation(argv, NAME)
   if (call.kind === 'version') {
@@ -56,13 +85,13 @@ export function run(argv: readonly string[]): void {
   // quotes member results and would otherwise be misread.
   if (call.prompt.includes('name="wg_decision"')) {
     // Leader: close the group immediately (empty assignments = no new work).
-    emitTextEvent(
+    reply(
+      call.prompt,
       envelope(open, [
         ['wg_assignments', '[]'],
         ['wg_decision', '{"action":"done","summary":"stub e2e leader done"}'],
       ]),
     )
-    process.exit(0)
   }
   if (call.prompt.includes('name="wg_task_results"')) {
     // RFC-215 fc TASK-BATCH run: one entry per Task number (1..N). Matched
@@ -80,28 +109,27 @@ export function run(argv: readonly string[]): void {
       { length: n },
       (_, i) => `{"task":${i + 1},"summary":"stub e2e batch task ${i + 1} done"}`,
     ).join(',')
-    emitTextEvent(
+    reply(
+      call.prompt,
       envelope(open, [
         ['wg_task_results', `[${entries}]`],
         ['wg_tasks_add', '[]'],
       ]),
     )
-    process.exit(0)
   }
   if (call.prompt.includes('name="wg_result"')) {
     // lw worker / fc message turn: report done, add no follow-up tasks
     // (wg_tasks_add is fc-only; a worker never declares it, so the projection
     // just drops it).
-    emitTextEvent(
+    reply(
+      call.prompt,
       envelope(open, [
         ['wg_result', '{"summary":"stub e2e member result"}'],
         ['wg_tasks_add', '[]'],
       ]),
     )
-    process.exit(0)
   }
 
   writeInventoryIfRequested(INVENTORY)
-  emitTextEvent(envelope(open, [['answer', 'stub e2e output']]))
-  process.exit(0)
+  reply(call.prompt, envelope(open, [['answer', 'stub e2e output']]))
 }

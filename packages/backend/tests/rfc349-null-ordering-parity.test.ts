@@ -75,6 +75,11 @@ const PROVABLY_NULL_FREE: Record<string, Record<string, string>> = {
   'modules/task-execution/infrastructure/taskArchiveContentCoordinator.ts': {
     finishedAt: 'WHERE 是 lte(finishedAt, cutoff)；NULL 被比较排除',
   },
+  // RFC-630：运行观测按任务批量读恢复事件。
+  'modules/system-operations/infrastructure/processAlertFacts.ts': {
+    taskId:
+      '同一个 WHERE 是 inArray(recoveryEvents.taskId, ids)；NULL 不等于 IN 列表里的任何值，两个 provider 都被排除',
+  },
 }
 
 interface NullableColumn {

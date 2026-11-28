@@ -1,7 +1,7 @@
 // RFC-616 §5.3 / §5.4 / §9 / §10 — the persistence of process metrics on both
 // providers: recorded human operations (with the session-merge rule), the
-// text-theme analysis queue, and the three read-only usage reads added to the
-// call store.
+// text-theme analysis queue, and the read-only usage reads of the call store
+// (RFC-630: the per-node-run usage is read as call slices).
 //
 // Why this file exists: the session rule decides how many rows a polling page
 // writes (one every 30 minutes, moved at most once a minute — not one per
@@ -490,17 +490,29 @@ describeEachProvider('RFC-616 usage reads of the call store', (harness) => {
       tokens(1, 1),
     )
 
+    // RFC-630: the engine reads these rows as call slices (`usageByNodeRun` is gone); every call
+    // here has the same agent and runtime, so the slices are the RFC-616 groups.
     const store = createCallPersistence(harness.db)
-    const rows = [...(await store.usageByNodeRun(['task-1']))].sort((a, b) =>
-      `${a.nodeRunId}|${a.systemKind}`.localeCompare(`${b.nodeRunId}|${b.systemKind}`),
-    )
+    const rows = [...(await store.callSlices(['task-1']))]
+      .map((row) => ({ ...row, tokens: row.input + row.cacheRead + row.cacheWrite + row.output }))
+      .sort((a, b) =>
+        `${a.nodeRunId}|${a.systemKind}`.localeCompare(`${b.nodeRunId}|${b.systemKind}`),
+      )
     expect(
-      rows.map((row) => [row.nodeRunId, row.purpose, row.systemKind, row.calls, row.tokens]),
+      rows.map((row) => [
+        row.nodeRunId,
+        row.purpose,
+        row.systemKind,
+        row.agentKey,
+        row.runtimeKey,
+        row.calls,
+        row.tokens,
+      ]),
     ).toEqual([
-      [null, 'system', 'clarify-followup', 2, 1_100],
-      [null, 'system', 'memory-distiller', 1, 55],
-      ['run-1', 'task', null, 2, 336],
-      ['run-2', 'task', null, 1, 10],
+      [null, 'system', 'clarify-followup', 'agent-1', 'rt-1', 2, 1_100],
+      [null, 'system', 'memory-distiller', 'agent-1', 'rt-1', 1, 55],
+      ['run-1', 'task', null, 'agent-1', 'rt-1', 2, 336],
+      ['run-2', 'task', null, 'agent-1', 'rt-1', 1, 10],
     ])
     // Every call here has tokens but no price line.
     expect(rows.find((row) => row.nodeRunId === 'run-1')).toMatchObject({
@@ -520,15 +532,30 @@ describeEachProvider('RFC-616 usage reads of the call store', (harness) => {
     )
     expect(rows.reduce((sum, row) => sum + row.calls, 0)).toBe(total!.calls)
 
+    // RFC-630: each row carries its call id, so calls placed on a clarify stage by time can be listed.
     expect(await store.systemCalls(['task-1'], 'clarify-followup')).toEqual([
-      { taskId: 'task-1', startedAt: T0 + 100, endedAt: T0 + 30_100, tokens: 0, costNano: 0 },
-      { taskId: 'task-1', startedAt: T0 + 500, endedAt: T0 + 30_500, tokens: 1_100, costNano: 0 },
+      {
+        id: 'c5',
+        taskId: 'task-1',
+        startedAt: T0 + 100,
+        endedAt: T0 + 30_100,
+        tokens: 0,
+        costNano: 0,
+      },
+      {
+        id: 'c4',
+        taskId: 'task-1',
+        startedAt: T0 + 500,
+        endedAt: T0 + 30_500,
+        tokens: 1_100,
+        costNano: 0,
+      },
     ])
     expect(await store.systemCalls(['task-1'], 'nothing-like-this')).toEqual([])
     expect(await store.usageSince()).toBe(T0 - 1_000)
-    expect(await store.usageByNodeRun([])).toEqual([])
+    expect(await store.callSlices([])).toEqual([])
     const tooMany = Array.from({ length: 501 }, (_, index) => `t${index}`)
-    await expect(store.usageByNodeRun(tooMany)).rejects.toThrow(RangeError)
+    await expect(store.callSlices(tooMany)).rejects.toThrow(RangeError)
     await expect(store.systemCalls(tooMany, 'x')).rejects.toThrow(RangeError)
   })
 })

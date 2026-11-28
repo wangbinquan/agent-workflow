@@ -1,8 +1,11 @@
 // RFC-616 §3 (design/RFC-616-process-metrics/design.md) — where process metrics
 // sit in the target architecture.
+// RFC-630 §3.2 / §3.4 — system-operations joins as the sixth implementer, with
+// the lifecycle alert and recovery event facts; the contract file still holds
+// types and the same two constants.
 //
-// Process metrics are computed in `modules/run-observability` from facts five
-// other contexts own. The shape that keeps that legal:
+// Process metrics are computed in `modules/run-observability` from facts other
+// contexts own. The shape that keeps that legal:
 //   · the fact contracts are types in `platform/contracts/processFacts.ts`;
 //   · each owner implements its contract in its own infrastructure and never
 //     learns who consumes it;
@@ -30,7 +33,7 @@ const OWN_TABLES = new Set([
   'observationInsightAnalyses',
 ])
 
-/** The five fact implementations and the contract each one implements. */
+/** The six fact implementations and the contract each one implements. */
 const FACT_IMPLEMENTATIONS: Readonly<Record<string, readonly string[]>> = {
   [SRC + 'modules/task-execution/infrastructure/processTaskFacts.ts']: ['ProcessTaskFacts'],
   [SRC + 'modules/task-execution/infrastructure/processWorkgroupFacts.ts']: [
@@ -41,6 +44,7 @@ const FACT_IMPLEMENTATIONS: Readonly<Record<string, readonly string[]>> = {
     'ProcessEmployeeFacts',
   ],
   [SRC + 'modules/event-center/infrastructure/processSubjectEvents.ts']: ['ProcessSubjectEvents'],
+  [SRC + 'modules/system-operations/infrastructure/processAlertFacts.ts']: ['ProcessAlertFacts'],
 }
 
 /** Names destructured from `tablesOf(…)` anywhere in the unit. */
@@ -146,7 +150,7 @@ describe('RFC-616 process metrics boundaries', () => {
     expect(foreignTables([intruder])).toEqual([`${intruder.path} reads nodeRuns`])
   })
 
-  test('the contract is types and one constant, and depends on nothing in the backend', () => {
+  test('the contract is types and two constants, and depends on nothing in the backend', () => {
     const contract = unitAt(CONTRACT)!
     expect(importEdges(contract).map((edge) => [edge.specifier, edge.kind])).toEqual([
       ['@agent-workflow/shared', 'type'],
@@ -178,10 +182,10 @@ describe('RFC-616 process metrics boundaries', () => {
     const path = Object.keys(FACT_IMPLEMENTATIONS)[0]!
     const leaking = sourceUnit(
       path,
-      "import type { ProcessQueries } from '@/modules/run-observability/application/process/processQueries'\nexport type Leak = ProcessQueries",
+      "import type { ObservationQueries } from '@/modules/run-observability/application/process/observationApi'\nexport type Leak = ObservationQueries",
     )
     expect(consumerImports([leaking])).toEqual([
-      `${path} -> @/modules/run-observability/application/process/processQueries`,
+      `${path} -> @/modules/run-observability/application/process/observationApi`,
     ])
   })
 
@@ -191,7 +195,7 @@ describe('RFC-616 process metrics boundaries', () => {
         (unit) =>
           unit.path.startsWith(SRC + 'modules/') &&
           !unit.path.startsWith(MODULE) &&
-          /process(Insight|Task|Workgroup|Gate|Employee|Subject)/.test(unit.path),
+          /process(Insight|Task|Workgroup|Gate|Employee|Subject|Alert)/.test(unit.path),
       )
       .flatMap((unit) =>
         moduleImports(unit)
@@ -218,10 +222,28 @@ describe('RFC-616 process metrics boundaries', () => {
   test('negative fixture: a registry that imports the recorder is caught', () => {
     const coupled = sourceUnit(
       REGISTRY,
-      "import { composeOperationRecorder } from '@/modules/run-observability/composition/processMetrics'\nexport const sink = composeOperationRecorder",
+      "import { composeOperationRecorder } from '@/modules/run-observability/composition/runObservation'\nexport const sink = composeOperationRecorder",
     )
     expect(moduleImports(coupled)).toEqual([
-      '@/modules/run-observability/composition/processMetrics',
+      '@/modules/run-observability/composition/runObservation',
+    ])
+  })
+
+  test('RFC-630: one assembly, and the three route files of the page', () => {
+    const files = (folder: string) =>
+      units
+        .filter((unit) => unit.path.startsWith(MODULE + folder))
+        .map((unit) => unit.path.slice(MODULE.length))
+        .sort()
+    // processMetrics.ts merged into runObservation.ts; observationRoutes.ts and processRoutes.ts replaced.
+    expect(files('composition/')).toEqual([
+      'composition/runObservation.ts',
+      'composition/schema.ts',
+    ])
+    expect(files('inbound/http/')).toEqual([
+      'inbound/http/insightRoutes.ts',
+      'inbound/http/observabilityRoutes.ts',
+      'inbound/http/pricingRoutes.ts',
     ])
   })
 

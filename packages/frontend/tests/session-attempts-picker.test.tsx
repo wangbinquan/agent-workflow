@@ -10,7 +10,9 @@
 //   - renders a `combobox` (not a `radiogroup`)
 //   - opening the listbox exposes one `option` per attempt group
 //   - the picked option is the only aria-selected=true row
-//   - iter label uses the right key for retry / loop / clarify / initial
+//   - iter label uses the right key for retry / loop / clarify / initial, in the
+//     wording of RFC-630 proposal §7 (First execution, Failure retry #n,
+//     Rerun after answers #n)
 //   - clicking a different option flips the picked state
 //   - shard / inline-rounds metadata is still visible per row
 //
@@ -134,7 +136,7 @@ describe('Session attempts dropdown picker', () => {
     const trigger = screen.getByRole('combobox', { name: /attempt/i })
     expect(trigger).toBeTruthy()
     // Trigger shows the picked attempt's iter label (retryIndex=2).
-    expect(trigger.textContent ?? '').toMatch(/retry#2/i)
+    expect(trigger.textContent ?? '').toMatch(/failure retry #2/i)
   })
 
   test('opening the listbox exposes one option per attempt + only the picked is aria-selected', () => {
@@ -196,11 +198,11 @@ describe('Session attempts dropdown picker', () => {
     })
     openCombobox()
     const html = document.body.innerHTML
-    expect(html).toMatch(/initial/i)
-    expect(html).toMatch(/retry#1/i)
+    expect(html).toMatch(/first execution/i)
+    expect(html).toMatch(/failure retry #1/i)
     expect(html).toMatch(/loop#2/i)
-    expect(html).toMatch(/clarify#1/i)
-    expect(html).toMatch(/clarify#2/i)
+    expect(html).toMatch(/rerun after answers #1/i)
+    expect(html).toMatch(/rerun after answers #2/i)
   })
 
   test('shard rows show the shardKey alongside the iter label', () => {
@@ -328,9 +330,9 @@ describe('Session attempts dropdown picker', () => {
     openCombobox()
     const options = screen.getAllByRole('option')
     expect(options).toHaveLength(3)
-    expect(options[0]!.textContent ?? '').toMatch(/initial/i)
-    expect(options[1]!.textContent ?? '').toMatch(/retry#1/i)
-    expect(options[2]!.textContent ?? '').toMatch(/retry#2/i)
+    expect(options[0]!.textContent ?? '').toMatch(/first execution/i)
+    expect(options[1]!.textContent ?? '').toMatch(/failure retry #1/i)
+    expect(options[2]!.textContent ?? '').toMatch(/failure retry #2/i)
   })
 
   // Workgroup regression (task 01KXFYSZ7GQW8GW191VM1GWAWY): three PARALLEL
@@ -366,11 +368,11 @@ describe('Session attempts dropdown picker', () => {
     const options = screen.getAllByRole('option')
     expect(options).toHaveLength(4)
     const html = document.body.innerHTML
-    expect(html).not.toMatch(/clarify#/i)
+    expect(html).not.toMatch(/rerun after answers/i)
     // RFC-182 turn-kind prefix (en-US: "Assignment turn") replaces "initial".
     expect(html).toMatch(/assignment turn/i)
     // The same-shard process retry keeps its retry suffix.
-    expect(html).toMatch(/retry#1/i)
+    expect(html).toMatch(/failure retry #1/i)
   })
 
   test('mixed: an inline group + a follow-on isolated retry render as 2 options', () => {

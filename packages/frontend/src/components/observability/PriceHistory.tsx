@@ -42,7 +42,7 @@ export function PriceHistory(props: {
                 <th scope="col">{t('observationPricing.colSavedAt')}</th>
                 <th scope="col">{t('observationPricing.colEffectiveFrom')}</th>
                 {PRICE_BUCKETS.map((bucket) => (
-                  <th key={bucket} scope="col" className="observability__num">
+                  <th key={bucket} scope="col" className="viz-num">
                     {t(`observationPricing.${bucket}`)}
                   </th>
                 ))}
@@ -56,7 +56,7 @@ export function PriceHistory(props: {
                   <th scope="row">{date(version.createdAt)}</th>
                   <td>{date(Math.max(version.effectiveFrom, version.createdAt))}</td>
                   {PRICE_BUCKETS.map((bucket) => (
-                    <td key={bucket} className="observability__num">
+                    <td key={bucket} className="viz-num">
                       {version.rates[bucket] === null
                         ? t('observationPricing.unpriced')
                         : t('observationPricing.rate', { rate: version.rates[bucket] })}

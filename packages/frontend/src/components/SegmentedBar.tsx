@@ -10,6 +10,10 @@
 //
 // At most four categorical fills; anything beyond that is folded by the caller
 // into one muted `other` part. Colours come from the `--viz-*` tokens only.
+//
+// RFC-630: `wait` is time spent waiting for a person — a hatch of the muted
+// fill, so it never reads as one more execution colour (bars, legends and the
+// execution swimlane all use it).
 
 import { useState, type ReactElement } from 'react'
 import { useMeasuredWidth } from '@/hooks/useMeasuredWidth'
@@ -27,6 +31,7 @@ export type VizFill =
   | 'good'
   | 'warn'
   | 'crit'
+  | 'wait'
 
 export interface SegmentedBarPart {
   readonly key: string

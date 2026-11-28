@@ -35,8 +35,13 @@ describeEachProvider('RFC-370 stable observation call during adopt', (harness) =
       end: { status: 'interrupted', endedAt: 200 },
     })
     await store.insert({ ...call, startedAt: 300 }, 300)
-    const result = await store.recentCalls({ scope: { kind: 'all' } }, null, 10)
+    // RFC-630: every call table reads through `callsOf`; this call belongs to no task.
+    const result = await store.callsOf(
+      { scope: { kind: 'detached', from: 0, to: Number.MAX_SAFE_INTEGER }, order: 'desc' },
+      { offset: 0, limit: 10, cap: 10 },
+    )
     expect(result.calls).toHaveLength(1)
+    expect(result.total).toBe(1)
     expect(result.calls[0]).toMatchObject({
       startedAt: 100,
       status: 'running',

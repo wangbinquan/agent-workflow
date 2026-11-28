@@ -3,17 +3,23 @@
 // from the employee ledger; tokens and human gates come from the host tasks the
 // rounds ran in. Everything type-specific (which work items are rework, what
 // counts as human feedback) is declared by the type itself.
+//
+// RFC-630 §5.2: only the rounds' internal host tasks are folded into the case.
+// A workflow the employee runs as a tool is a unit of that workflow: the case
+// waits while its rounds are open (inherited copies) and lists what it spent in
+// `invoked`, as it does for whatever any host task started.
 
 import {
   PROCESS_UNATTRIBUTED_STAGE,
   classifyTerminalKind,
   processSystemWorkOfCall,
+  type ObservationCapabilityExtra,
+  type ProcessCause,
   type ProcessEmployeeCycle,
   type ProcessEmployeeOutcomes,
   type ProcessEmployeeSummary,
   type ProcessMetricId,
   type ProcessStageKind,
-  type ProcessSubjectRow,
   type ProcessUnitStatus,
   type ProcessWorkItemRow,
 } from '@agent-workflow/shared'
@@ -22,23 +28,28 @@ import {
   type ProcessEmployeeCaseRow,
   type ProcessEmployeeManifest,
   type ProcessEmployeeTransitionRow,
+  type ProcessTaskGateRoundRow,
 } from '@/platform/contracts/processFacts'
 import { gateDurationsOf, reviewSummaryOf } from '../../../domain/process/gateSummary'
 import { hintsOf } from '../../../domain/process/hints'
 import {
   NO_USAGE,
+  addUsageTotals,
+  unitEnded,
   usageRecorded,
+  type ProcessCallSlice,
   type ProcessExecution,
   type ProcessGateRound,
+  type ProcessInvokedTask,
+  type ProcessModelSlice,
+  type ProcessRun,
   type ProcessStage,
   type ProcessUnit,
   type ProcessUnitFacts,
-  type ProcessUsageSlice,
 } from '../../../domain/process/model'
 import { stageRowsOf, stageTotalsOf } from '../../../domain/process/stageSummary'
 import { mean, median, ratio, statOf, sum } from '../../../domain/process/stats'
 import {
-  anyUnpriced,
   commonMetrics,
   timeSplitOf,
   waitShareOf,
@@ -46,7 +57,6 @@ import {
   type ProcessUnitRowExtras,
 } from '../../../domain/process/unitSummary'
 import {
-  addUsage,
   chunked,
   groupBy,
   loadOperations,
@@ -62,6 +72,7 @@ import {
   topWaitOf,
   type SummaryFrame,
 } from '../summaryBase'
+import { callSliceOf, modelSliceOf } from './taskUnits'
 
 export interface EmployeeUnitExtras extends ProcessUnitRowExtras {
   readonly typeKey: string
@@ -79,6 +90,7 @@ export interface EmployeeUnitExtras extends ProcessUnitRowExtras {
 export interface EmployeeLoad {
   readonly facts: readonly ProcessUnitFacts[]
   readonly extras: ReadonlyMap<string, EmployeeUnitExtras>
+  /** The manifests read, by `typeId@typeRevision`: one per employee, its newest case's. */
   readonly manifests: ReadonlyMap<string, ProcessEmployeeManifest | null>
   /** Names of the employees the cases belong to. */
   readonly names: ReadonlyMap<string, string | null>
@@ -87,6 +99,15 @@ export interface EmployeeLoad {
 const typeKeyOf = (row: { readonly typeId: string; readonly typeRevision: number }) =>
   `${row.typeId}@${row.typeRevision}`
 
+/**
+ * The host task of a round that is measured as part of the case: the employee's own internal
+ * host. Any other host is not folded in (design §5.1/§5.2): a workflow run as a tool is a unit of
+ * that workflow, and a task without a definition (`unknown`) is a unit of nothing, whose calls
+ * only the actual spend shows. The case lists such a host in `invoked` and waits on its rounds.
+ */
+const INTERNAL_HOST_KIND = 'digital-employee'
+
+/** A case has no interrupted state: it is active until it is terminal. */
 export function employeeUnitStatus(row: ProcessEmployeeCaseRow): ProcessUnitStatus {
   if (row.state !== 'terminal') return 'active'
   const kind = classifyTerminalKind(row.terminalKind)
@@ -98,7 +119,9 @@ function unitOfCase(row: ProcessEmployeeCaseRow, autoMs: number): ProcessUnit {
   return {
     id: row.caseId,
     taskId: null,
+    type: 'digital-employee',
     subjectId: row.employeeId,
+    subjectName: row.employeeName,
     subjectRevision: row.employeeRevision,
     name: row.name,
     status,
@@ -106,9 +129,11 @@ function unitOfCase(row: ProcessEmployeeCaseRow, autoMs: number): ProcessUnit {
     origin: row.origin,
     ownerUserId: row.ownerUserId,
     startedAt: row.createdAt,
-    endedAt: status === 'active' ? null : (row.terminalAt ?? row.createdAt),
+    endedAt: unitEnded({ status }) ? (row.terminalAt ?? row.createdAt) : null,
     autoMs,
     limitCanceled: false,
+    // Set once the case's own gates are known.
+    waiting: false,
   }
 }
 
@@ -224,7 +249,9 @@ export async function loadEmployeeUnits(
     (chunk) => sources.tasks.reactionHostTasks(chunk),
   )
   const hostTasks = groupBy(hostRows, (row) => row.roundId)
-  // Host tasks are measured by round, never by node run.
+  // Host tasks are measured by round, never by node run. One batch for both kinds of host: the
+  // internal ones give the case its own usage and gates, a workflow run as a tool gives its
+  // totals (for `invoked`) and its rounds (for the waiting time).
   const bundle = await loadTaskBundle(
     sources,
     hostRows.map((row) => row.taskId),
@@ -232,18 +259,24 @@ export async function loadEmployeeUnits(
     { withNodeRuns: false },
   )
 
+  // RFC-630 §5.3: one manifest per employee, its newest case's (rows are newest first); it
+  // classifies every case of that employee.
   const manifests = new Map<string, ProcessEmployeeManifest | null>()
+  const typeKeyOfEmployee = new Map<string, string>()
   for (const row of rows) {
+    if (typeKeyOfEmployee.has(row.employeeId)) continue
     const key = typeKeyOf(row)
-    if (manifests.has(key)) continue
-    manifests.set(key, await sources.employees.manifest(row.typeId, row.typeRevision))
+    typeKeyOfEmployee.set(row.employeeId, key)
+    if (!manifests.has(key))
+      manifests.set(key, await sources.employees.manifest(row.typeId, row.typeRevision))
   }
 
   const extras = new Map<string, EmployeeUnitExtras>()
   const names = new Map<string, string | null>()
   const facts = rows.map((row): ProcessUnitFacts => {
     names.set(row.employeeId, row.employeeName)
-    const manifest = manifests.get(typeKeyOf(row)) ?? null
+    const typeKey = typeKeyOfEmployee.get(row.employeeId) ?? typeKeyOf(row)
+    const manifest = manifests.get(typeKey) ?? null
     const caseRounds = (rounds.get(row.caseId) ?? []).filter((round) => round.state !== 'obsolete')
     const unit = unitOfCase(
       row,
@@ -251,16 +284,66 @@ export async function loadEmployeeUnits(
     )
 
     const executions: ProcessExecution[] = []
+    const runs: ProcessRun[] = []
     const roundMs = new Map<string, number[]>()
-    const slices: ProcessUsageSlice[] = []
+    const slices: ProcessCallSlice[] = []
+    const models: ProcessModelSlice[] = []
     const gates: ProcessGateRound[] = []
+    const invoked = new Map<string, ProcessInvokedTask>()
+    const usageTaskIds: string[] = []
     // Runs that hold a gate of the case's own tool runs: who opened them, and when, is recorded per run.
     const gateRuns = new Set<string>()
     let usageTotals = NO_USAGE
     const roundCount = new Map<string, number>()
+    const invoke = (taskId: string, stageKey: string) => {
+      if (invoked.has(taskId)) return
+      const totals = bundle.usageTotals.get(taskId) ?? NO_USAGE
+      invoked.set(taskId, {
+        taskId,
+        stageKey,
+        calls: totals.calls,
+        tokens: totals.tokens,
+        costNano: totals.costNano,
+        unpriced: totals.unpricedCalls > 0,
+      })
+    }
+    const pushGate = (gate: ProcessTaskGateRoundRow, stageKey: string, inherited: boolean) => {
+      if (!inherited) gateRuns.add(gate.gateNodeRunId)
+      gates.push({
+        stageKey,
+        relatedStageKey: inherited ? null : stageKey,
+        kind: gate.kind,
+        subject: { kind: 'node-run', id: gate.gateNodeRunId },
+        instanceKey: `${gate.taskId}\u0000${gate.instanceKey}`,
+        ordinal: gate.ordinal,
+        void: gate.void,
+        ...(inherited ? { inherited: true, childTaskId: gate.taskId } : {}),
+        openedAt: gate.openedAt,
+        closedAt: gate.closedAt,
+        outcome: gate.outcome,
+        deciderUserId: gate.deciderUserId,
+        mindmap: gate.mindmap,
+        measures: gate.measures,
+        people: gate.people,
+        ...(gate.categories === undefined ? {} : { categories: gate.categories }),
+      })
+    }
     for (const round of caseRounds) {
       const settled = round.settledAt !== null
       const duration = settled ? Math.max(0, round.settledAt! - round.createdAt) : 0
+      runs.push({
+        id: round.roundId,
+        stageKey: round.workItemRef,
+        cause: 'first',
+        systemKind: null,
+        round: null,
+        startedAt: round.createdAt,
+        endedAt: round.settledAt,
+        status: round.state,
+        failed: round.state === 'failed',
+        interrupted: false,
+        failureCode: null,
+      })
       executions.push({
         stageKey: round.workItemRef,
         cause: 'first',
@@ -291,54 +374,61 @@ export async function loadEmployeeUnits(
         else roundMs.set(round.workItemRef, [duration])
       }
       ;(hostTasks.get(round.roundId) ?? []).forEach((host, attempt) => {
-        const cause = attempt === 0 ? 'first' : 'auto-retry'
+        const cause: ProcessCause = attempt === 0 ? 'first' : 'auto-retry'
+        const stageKey = round.workItemRef
         const descendants = bundle.descendants.get(host.taskId) ?? []
-        for (const taskId of [host.taskId, ...descendants.map((item) => item.taskId)]) {
-          const totals = bundle.usageTotals.get(taskId) ?? NO_USAGE
-          usageTotals = addUsage(usageTotals, totals)
-          // Platform work done for the tool run (memory extraction, change narration, …) is
-          // system work of the work item, as it is for a workflow task. Only the full depth
-          // reads calls by purpose; the listing shows no split by cause.
-          const system = (bundle.usage.get(taskId) ?? []).filter((row) => row.purpose === 'system')
-          const systemTokens = sum(system.map((row) => row.tokens))
-          const systemCostNano = sum(system.map((row) => row.costNano))
-          slices.push({
-            stageKey: round.workItemRef,
-            cause,
-            tokens: totals.tokens - systemTokens,
-            costNano: totals.costNano - systemCostNano,
-          })
-          for (const row of system) {
-            slices.push({
-              stageKey: round.workItemRef,
-              cause: 'system',
-              systemKind: processSystemWorkOfCall(row.systemKind),
-              tokens: row.tokens,
-              costNano: row.costNano,
-            })
+        if (host.subjectKind !== INTERNAL_HOST_KIND) {
+          // RFC-630 §5.2: a workflow the employee runs as a tool is a unit of that workflow. The
+          // case lists what it (and what it started) spent, and waits while its rounds are open.
+          for (const taskId of [host.taskId, ...descendants.map((item) => item.taskId)]) {
+            invoke(taskId, stageKey)
+            for (const gate of bundle.gates.get(taskId) ?? []) pushGate(gate, stageKey, true)
           }
-          const inherited = taskId !== host.taskId
-          for (const gate of bundle.gates.get(taskId) ?? []) {
-            if (!inherited) gateRuns.add(gate.gateNodeRunId)
-            gates.push({
-              stageKey: round.workItemRef,
-              relatedStageKey: inherited ? null : round.workItemRef,
-              kind: gate.kind,
-              subject: { kind: 'node-run', id: gate.gateNodeRunId },
-              instanceKey: `${gate.taskId}\u0000${gate.instanceKey}`,
-              ordinal: gate.ordinal,
-              void: gate.void,
-              ...(inherited ? { inherited: true } : {}),
-              openedAt: gate.openedAt,
-              closedAt: gate.closedAt,
-              outcome: gate.outcome,
-              deciderUserId: gate.deciderUserId,
-              mindmap: gate.mindmap,
-              measures: gate.measures,
-              people: gate.people,
-              ...(gate.categories === undefined ? {} : { categories: gate.categories }),
-            })
-          }
+          return
+        }
+        usageTaskIds.push(host.taskId)
+        usageTotals = addUsageTotals(usageTotals, bundle.usageTotals.get(host.taskId) ?? NO_USAGE)
+        // Platform work done for the tool run (memory extraction, change narration, …) is
+        // system work of the work item, as it is for a workflow task. Only the full depth
+        // reads calls by slice; the listing shows no split by cause.
+        // A call without a node run is found by the call tables through what it was recorded
+        // with (RFC-630 proposal §5.7): no node run leads to it.
+        const place = (row: {
+          readonly nodeRunId: string | null
+          readonly purpose: 'task' | 'system'
+          readonly systemKind: string | null
+        }) => {
+          const withoutRun =
+            row.nodeRunId === null
+              ? {
+                  withoutRun: {
+                    taskId: host.taskId,
+                    purpose: row.purpose,
+                    systemKind: row.systemKind,
+                  },
+                }
+              : {}
+          return row.purpose === 'system'
+            ? {
+                stageKey,
+                cause: 'system' as const,
+                systemKind: processSystemWorkOfCall(row.systemKind),
+                runId: round.roundId,
+                nodeRunId: row.nodeRunId,
+                ...withoutRun,
+              }
+            : { stageKey, cause, runId: round.roundId, nodeRunId: row.nodeRunId, ...withoutRun }
+        }
+        for (const row of bundle.calls.get(host.taskId) ?? [])
+          slices.push(callSliceOf(row, place(row)))
+        for (const row of bundle.models.get(host.taskId) ?? [])
+          models.push(modelSliceOf(row, place(row)))
+        for (const gate of bundle.gates.get(host.taskId) ?? []) pushGate(gate, stageKey, false)
+        // What the host started is a unit of its own capability: listed, never folded in.
+        for (const descendant of descendants) {
+          invoke(descendant.taskId, stageKey)
+          for (const gate of bundle.gates.get(descendant.taskId) ?? [])
+            pushGate(gate, stageKey, true)
         }
       })
     }
@@ -387,7 +477,7 @@ export async function loadEmployeeUnits(
       completionRejections: null,
       capped: false,
       rework,
-      typeKey: typeKeyOf(row),
+      typeKey,
       bucket,
       blockedSpans: blocked.length,
       boundaryAt,
@@ -396,14 +486,23 @@ export async function loadEmployeeUnits(
       roundMs,
     })
 
+    // Waiting for a person: an approval, a block or a round of an internal host is open.
+    const waiting =
+      unit.status === 'active' &&
+      gates.some((gate) => gate.inherited !== true && !gate.void && gate.closedAt === null)
     return {
-      unit,
+      unit: waiting ? { ...unit, waiting } : unit,
       executions,
+      runs,
       failureCodes: [],
       gates,
-      usage: slices.filter((slice) => slice.tokens > 0 || slice.costNano > 0),
+      usage: slices,
+      models,
       usageTotals,
       hasUsageRecord: usageRecorded(unit.startedAt, usageTotals, usageSince),
+      invoked: [...invoked.values()],
+      usageTaskIds,
+      attributedCalls: [],
       operations: [
         ...(operations.get(row.caseId) ?? []),
         ...[...gateRuns].flatMap((runId) => bundle.runOperations.get(runId) ?? []),
@@ -426,7 +525,7 @@ function employeeMetrics(
   numbers: readonly ProcessUnitNumbers[],
   extras: ReadonlyMap<string, EmployeeUnitExtras>,
 ): Partial<Record<ProcessMetricId, number | null>> {
-  const terminal = numbers.filter((item) => item.facts.unit.status !== 'active')
+  const terminal = numbers.filter((item) => unitEnded(item.facts.unit))
   const extra = (item: ProcessUnitNumbers) => extras.get(item.facts.unit.id)
   return {
     mergeRate: ratio(
@@ -564,7 +663,7 @@ export function employeeSummary(input: {
     const reason = extra(item)?.blockReason
     if (reason) reasons.set(reason, (reasons.get(reason) ?? 0) + 1)
   }
-  const ended = current.filter((item) => item.facts.unit.status !== 'active')
+  const ended = current.filter((item) => unitEnded(item.facts.unit))
   const feedback = ended.flatMap((item) => {
     const value = extra(item)?.feedback
     return value == null ? [] : [value]
@@ -637,34 +736,16 @@ export function employeeSummary(input: {
   }
 }
 
-/** One listing row per digital employee among the units. */
-export function employeeSubjectRows(
-  numbers: readonly ProcessUnitNumbers[],
-  load: EmployeeLoad,
-): ProcessSubjectRow[] {
-  const bySubject = groupBy(numbers, (item) => item.facts.unit.subjectId ?? '')
-  return [...bySubject].map(([key, items]): ProcessSubjectRow => {
-    const metrics = { ...commonMetrics(items), ...employeeMetrics(items, load.extras) }
-    return {
-      subjectId: key === '' ? null : key,
-      name: load.names.get(key) ?? null,
-      units: items.length,
-      successRate: metrics.successRate ?? null,
-      leadP50: metrics.leadP50 ?? null,
-      waitShare: waitShareOf(items),
-      tokensPerUnit: metrics.tokensPerUnit ?? null,
-      costNanoPerUnit: metrics.costNanoPerUnit ?? null,
-      unpriced: anyUnpriced(items),
-      interventionsPerUnit: metrics.interventionsPerUnit ?? null,
-      firstPassRate: metrics.firstPassRate ?? null,
-      mode: null,
-      roundsPerUnit: null,
-      assignmentsPerUnit: null,
-      coordinationShare: null,
-      mergeRate: metrics.mergeRate ?? null,
-      blockedRate: metrics.blockedRate ?? null,
-    }
-  })
-}
-
 export { manifestStages as employeeStagesOf }
+
+/**
+ * RFC-630 §5.5 — the columns only digital employees have, on a row of a breakdown by capability
+ * when the scope is the digital-employee type: the same numbers as the listing row of RFC-616.
+ */
+export function employeeCapabilityExtra(
+  numbers: readonly ProcessUnitNumbers[],
+  load: Pick<EmployeeLoad, 'extras'>,
+): ObservationCapabilityExtra {
+  const metrics = employeeMetrics(numbers, load.extras)
+  return { mergeRate: metrics.mergeRate ?? null, blockedRate: metrics.blockedRate ?? null }
+}

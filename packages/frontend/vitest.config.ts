@@ -161,7 +161,6 @@ const sourceGuardFiles = [
   'tests/rfc341-event-center-committed-deliveries.test.ts',
   'tests/rfc348-exit-kind-roster-consumers.test.ts',
   'tests/rfc354-wrapper-parameter-connections.test.ts',
-  'tests/rfc371-v2-observation-layout.test.ts',
   'tests/rfc396-delivery-terminal.test.ts',
   'tests/rfc490-mindmap-guidance.test.ts',
   'tests/root-language-wiring.test.ts',

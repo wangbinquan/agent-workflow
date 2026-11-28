@@ -10,14 +10,27 @@
 // the first-pass rate on the units it was judged for. "Five units" where one
 // of them reached the loop is a sample of one.
 
+//
+// RFC-630 §5.7: a hint also says which aspect and which kind of human gate it
+// leads to (the shared maps), tasks that run one agent directly get only the
+// generic rules, and a scope of several capabilities shows at most one hint per
+// capability and per rule, four in all.
+
 import {
+  OBSERVATION_AGENT_HINTS,
+  OBSERVATION_HINT_ASPECT,
+  OBSERVATION_HINT_GATE,
+  PROCESS_GATE_KINDS,
   PROCESS_HINT_IDS,
+  type ObservationCapabilityRef,
+  type ObservationHint,
+  type ObservationLabel,
+  type ObservationUnitType,
   type ProcessGateKind,
   type ProcessHint,
   type ProcessHintId,
   type ProcessHintSeverity,
-  type ProcessHintTarget,
-  type ProcessSubjectKind,
+  type ProcessStageKind,
 } from '@agent-workflow/shared'
 
 const HOUR = 3_600_000
@@ -61,7 +74,8 @@ export const HINT_THRESHOLDS = {
 
 /** What the rules read. Each subject kind fills what it has; the rest stays null or empty. */
 export interface HintFacts {
-  readonly kind: ProcessSubjectKind
+  /** RFC-630: `agent` (a task that runs one agent directly) gets only `OBSERVATION_AGENT_HINTS`. */
+  readonly kind: ObservationUnitType
   readonly units: number
   readonly succeededUnits: number
   /** Waiting ÷ lead time of succeeded units, and the gate kind that waits longest. */
@@ -122,7 +136,6 @@ export interface HintFacts {
 
 type Finding = {
   readonly severity: ProcessHintSeverity
-  readonly target: ProcessHintTarget
   readonly params: Readonly<Record<string, string | number | null>>
 } | null
 
@@ -151,7 +164,6 @@ const RULES = {
     if (facts.waitShare < T.waitShare) return null
     return {
       severity: escalate(facts.waitShare >= T.waitShareHigh),
-      target: 'gates',
       params: {
         share: facts.waitShare,
         gate: facts.topWaitKind,
@@ -171,7 +183,6 @@ const RULES = {
     if (slow === null) return null
     return {
       severity: escalate((slow.p50 ?? 0) >= T.gateP50HighMs || (slow.p90 ?? 0) >= T.gateP90HighMs),
-      target: 'gates',
       params: { gate: slow.kind, p50: slow.p50, p90: slow.p90, rounds: slow.rounds },
     }
   },
@@ -186,7 +197,6 @@ const RULES = {
     if (stage === null) return null
     return {
       severity: escalate((stage.rejectRate ?? 0) >= T.rejectRateHigh),
-      target: 'stages',
       params: { stageKey: stage.key, rate: stage.rejectRate, rounds: stage.reviewRounds },
     }
   },
@@ -195,7 +205,6 @@ const RULES = {
     if (facts.reworkTokenShare < T.reworkTokenShare) return null
     return {
       severity: facts.reworkTokenShare >= T.reworkTokenShareMid ? 'mid' : 'info',
-      target: 'overview',
       params: {
         share: facts.reworkTokenShare,
         tokens: facts.reworkTokens,
@@ -209,7 +218,6 @@ const RULES = {
     if ((clarify.recommendedRate ?? 0) < T.recommendedRate) return null
     return {
       severity: 'mid',
-      target: 'gates',
       params: { rate: clarify.recommendedRate, answered: clarify.recommendable },
     }
   },
@@ -219,7 +227,6 @@ const RULES = {
     if ((clarify.customRate ?? 0) < T.customRate) return null
     return {
       severity: 'mid',
-      target: 'gates',
       params: { rate: clarify.customRate, answered: clarify.answered },
     }
   },
@@ -234,7 +241,6 @@ const RULES = {
     if (stage === null) return null
     return {
       severity: escalate((stage.loopCapRate ?? 0) >= T.loopCapRateHigh),
-      target: 'stages',
       params: { stageKey: stage.key, rate: stage.loopCapRate, rounds: stage.loopRoundsMean },
     }
   },
@@ -248,7 +254,6 @@ const RULES = {
     if (stage === null) return null
     return {
       severity: escalate((stage.autoRetryRate ?? 0) >= T.autoRetryRateHigh),
-      target: facts.kind === 'workgroup' ? 'members' : 'stages',
       params: {
         stageKey: stage.key,
         rate: stage.autoRetryRate,
@@ -262,7 +267,6 @@ const RULES = {
     if (facts.firstPassRate > T.firstPassRate) return null
     return {
       severity: escalate(facts.firstPassRate <= T.firstPassRateHigh),
-      target: 'overview',
       params: { rate: facts.firstPassRate, units: facts.firstPassUnits },
     }
   },
@@ -271,7 +275,6 @@ const RULES = {
     if ((facts.coordinationShare ?? 0) < T.coordinationShare) return null
     return {
       severity: 'high',
-      target: 'rounds',
       params: { share: facts.coordinationShare },
     }
   },
@@ -282,7 +285,6 @@ const RULES = {
     if ((completion.rejectRate ?? 0) < T.completionRejectRate) return null
     return {
       severity: escalate((completion.rejectRate ?? 0) >= T.completionRejectRateHigh),
-      target: 'gates',
       params: {
         rate: completion.rejectRate,
         rounds: completion.rounds,
@@ -297,7 +299,6 @@ const RULES = {
     if ((delivery.waitShare ?? 0) < T.deliveryWaitShare) return null
     return {
       severity: 'mid',
-      target: 'members',
       params: { p50: delivery.p50, share: delivery.waitShare },
     }
   },
@@ -307,7 +308,6 @@ const RULES = {
     if (facts.units < T.minUnits || (blocked.rate ?? 0) < T.blockedRate) return null
     return {
       severity: escalate((blocked.rate ?? 0) >= T.blockedRateHigh),
-      target: 'gates',
       params: { rate: blocked.rate, p50: blocked.p50, current: blocked.current },
     }
   },
@@ -322,7 +322,6 @@ const RULES = {
     if (stage === null) return null
     return {
       severity: escalate((stage.roundsPerUnit ?? 0) >= T.workItemRoundsHigh),
-      target: 'stages',
       params: {
         stageKey: stage.key,
         rounds: stage.roundsPerUnit,
@@ -338,8 +337,78 @@ const SEVERITY_ORDER: Readonly<Record<ProcessHintSeverity, number>> = { high: 0,
 export function hintsOf(facts: HintFacts): ProcessHint[] {
   const hints: ProcessHint[] = []
   for (const id of PROCESS_HINT_IDS) {
+    if (facts.kind === 'agent' && !OBSERVATION_AGENT_HINTS.includes(id)) continue
     const finding = RULES[id](facts)
     if (finding !== null) hints.push({ id, ...finding })
   }
   return hints.sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity])
+}
+
+const isGateKind = (value: unknown): value is ProcessGateKind =>
+  typeof value === 'string' && (PROCESS_GATE_KINDS as readonly string[]).includes(value)
+
+/**
+ * RFC-630: a hint as the page shows it — with the aspect its button leads to and the kind of
+ * human gate to select there. `gate-slow` and `wait-dominant` name their kind in their
+ * parameters; the clarify, delivery and blocked rules have a fixed one.
+ */
+/** Names a stage of the capability a hint is about; null for a key its catalogue does not have. */
+export type HintStageOf = (
+  stageKey: string,
+) => { readonly label: ObservationLabel; readonly kind: ProcessStageKind } | null
+
+export function observationHintOf(
+  hint: ProcessHint,
+  capability: ObservationCapabilityRef | null,
+  stageOf?: HintStageOf,
+): ObservationHint {
+  const fixed = (OBSERVATION_HINT_GATE as Partial<Record<ProcessHintId, ProcessGateKind>>)[hint.id]
+  const named = hint.params.gate
+  const stageKey = typeof hint.params.stageKey === 'string' ? hint.params.stageKey : null
+  const stage = stageKey === null ? null : (stageOf?.(stageKey) ?? null)
+  return {
+    id: hint.id,
+    severity: hint.severity,
+    params: hint.params,
+    capability,
+    aspect: OBSERVATION_HINT_ASPECT[hint.id],
+    gate: fixed ?? (isGateKind(named) ? named : null),
+    stage: stageKey === null || stage === null ? null : { key: stageKey, ...stage },
+  }
+}
+
+/** How many hints a scope of several capabilities shows. */
+export const HINTS_ACROSS_CAPABILITIES = 4
+
+/**
+ * RFC-630 §5.7 — the hints of a scope of several capabilities: each capability's most severe
+ * hint (its list is already most severe first), then at most one per rule, the four most severe.
+ * Ties keep the order the capabilities were given in.
+ */
+export function hintsAcrossCapabilities(
+  perCapability: readonly {
+    readonly capability: ObservationCapabilityRef
+    readonly hints: readonly ProcessHint[]
+    /** Names the capability's stages, so a hint about one of them can be read outside it. */
+    readonly stageOf?: HintStageOf
+  }[],
+): ObservationHint[] {
+  const tops = perCapability.flatMap((entry, index) => {
+    const top = entry.hints[0]
+    return top === undefined
+      ? []
+      : [{ top, capability: entry.capability, stageOf: entry.stageOf, index }]
+  })
+  tops.sort(
+    (a, b) => SEVERITY_ORDER[a.top.severity] - SEVERITY_ORDER[b.top.severity] || a.index - b.index,
+  )
+  const seen = new Set<ProcessHintId>()
+  const picked: ObservationHint[] = []
+  for (const { top, capability, stageOf } of tops) {
+    if (seen.has(top.id)) continue
+    seen.add(top.id)
+    picked.push(observationHintOf(top, capability, stageOf))
+    if (picked.length === HINTS_ACROSS_CAPABILITIES) break
+  }
+  return picked
 }

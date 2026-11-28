@@ -6,81 +6,19 @@ import {
   ClarifyRoundSchema,
   TaskSummarySchema,
   TaskListItemSchema,
-  TaskStatusSchema,
   AgentSchema,
   SessionViewResponseSchema,
-  OBSERVATION_CALL_STATUSES,
-  OBSERVATION_USAGE_STATES,
-  OBSERVATION_COST_STATES,
-  type ObservationTaskDetail,
 } from '@agent-workflow/shared'
 import { z } from 'zod'
 import { Q1_TASK, Q1_CLARIFY_RUN, Q1_AGENT, Q1_AGENT_RELATIONS } from './fixture'
 
-// Observation has a shared TypeScript contract, but no shared response schema.
-const observationSchema = z.object({
-  asOf: z.number().int(),
-  task: z.object({
-    id: z.string(),
-    name: z.string(),
-    status: TaskStatusSchema,
-    startedAt: z.number(),
-    finishedAt: z.number().nullable(),
-    runningMs: z.number(),
-  }),
-  usage: z.object({
-    calls: z.number(),
-    incompleteCalls: z.number(),
-    failedCalls: z.number(),
-    input: z.number(),
-    cacheRead: z.number(),
-    cacheWrite: z.number(),
-    output: z.number(),
-    reasoning: z.number(),
-    costNano: z.number(),
-    unpricedCalls: z.number(),
-  }),
-  calls: z.array(
-    z.object({
-      id: z.string(),
-      purpose: z.enum(['task', 'system']),
-      taskId: z.string().nullable(),
-      systemKind: z.string().nullable(),
-      systemLabel: z.string().nullable(),
-      nodeRunId: z.string().nullable(),
-      nodeId: z.string().nullable(),
-      attempt: z.number().nullable(),
-      agentId: z.string().nullable(),
-      agentName: z.string(),
-      runtimeId: z.string().nullable(),
-      runtimeName: z.string().nullable(),
-      protocol: z.string(),
-      status: z.enum(OBSERVATION_CALL_STATUSES),
-      startedAt: z.number(),
-      endedAt: z.number().nullable(),
-      usageState: z.enum(OBSERVATION_USAGE_STATES),
-      costState: z.enum(OBSERVATION_COST_STATES),
-      input: z.number(),
-      cacheRead: z.number(),
-      cacheWrite: z.number(),
-      output: z.number(),
-      reasoning: z.number(),
-      costNano: z.number(),
-      models: z.array(
-        z.object({
-          model: z.string(),
-          input: z.number(),
-          cacheRead: z.number(),
-          cacheWrite: z.number(),
-          output: z.number(),
-          reasoning: z.number(),
-          costNano: z.number().nullable(),
-        }),
-      ),
-    }),
-  ),
-  truncated: z.boolean(),
-}) satisfies z.ZodType<ObservationTaskDetail>
+// RFC-630: the run-observation surface (`/api/observability/tasks/:id`, `ObservationTaskDetail`) is
+// removed, not re-pointed. The parity oracle compares the bytes one URL answers on the pinned
+// epoch-1 binary and on the converted target. RFC-630 deleted that route; its successor
+// (`/api/observability/units/:type/:unitId`, `ObservationUnitDetail`) answers another DTO, and the
+// pinned binary never served it, so no URL exists that both binaries answer with the same
+// contract. The fixture still seeds the epoch-1 call rows; the conversion carries them over and
+// the RFC-630 call-store tests read them natively on both providers.
 
 export const Q1_SURFACES = [
   { name: 'task', path: `/api/tasks/${Q1_TASK}`, schema: TaskSchema },
@@ -100,7 +38,6 @@ export const Q1_SURFACES = [
     path: `/api/tasks/${Q1_TASK}/node-runs/q1-unknown-run/session`,
     schema: SessionViewResponseSchema,
   },
-  { name: 'observation', path: `/api/observability/tasks/${Q1_TASK}`, schema: observationSchema },
   { name: 'node-runs', path: `/api/tasks/${Q1_TASK}/node-runs`, schema: TaskNodeRunsSchema },
   {
     name: 'directory',
@@ -137,23 +74,6 @@ export function assertQ1CaptureContent(surface: Q1Surface, value: unknown): void
     ])
       if (!text.includes(expected)) throw new Error('q1-empty-session-oracle')
   }
-  if (surface === 'observation') {
-    const detail = observationSchema.parse(value)
-    for (const [id, nodeRunId, attempt] of [
-      ['q1-call-0', 'q1-agent-run', 1],
-      ['q1-call-1', 'q1-unknown-run', 4],
-    ] as const)
-      if (
-        !detail.calls.some(
-          (call) =>
-            call.id === id &&
-            call.nodeRunId === nodeRunId &&
-            call.attempt === attempt &&
-            call.models.length > 0,
-        )
-      )
-        throw new Error('q1-empty-observation-oracle')
-  }
 }
 
 export interface Q1CaptureWindow {
@@ -161,36 +81,8 @@ export interface Q1CaptureWindow {
   readonly finishedAt: number
 }
 
-/** Stored bytes stay exact except seq backfill; observation's request clock is checked separately. */
-export function assertQ1ResponseParity(
-  surface: Q1Surface,
-  before: string,
-  after: string,
-  windows?: { readonly before: Q1CaptureWindow; readonly after: Q1CaptureWindow },
-): void {
-  if (surface === 'observation') {
-    // asOf is the request clock, not stored history. Validate it independently;
-    // every other byte, including persisted timestamps and attempts, must match.
-    if (!windows) throw new Error('q1-observation-capture-window-required')
-    const old = JSON.parse(before) as Record<string, unknown>
-    const next = JSON.parse(after) as Record<string, unknown>
-    for (const [value, window] of [
-      [old.asOf, windows.before],
-      [next.asOf, windows.after],
-    ] as const)
-      if (
-        typeof value !== 'number' ||
-        !Number.isSafeInteger(value) ||
-        value < window.startedAt ||
-        value > window.finishedAt
-      )
-        throw new Error('q1-observation-clock-outside-capture')
-    if (JSON.stringify(old) !== before || JSON.stringify(next) !== after)
-      throw new Error('q1-dto-byte-mismatch:serialization')
-    next.asOf = old.asOf
-    if (JSON.stringify(next) !== before) throw new Error('q1-dto-byte-mismatch:observation')
-    return
-  }
+/** Stored bytes stay exact except seq backfill. */
+export function assertQ1ResponseParity(surface: Q1Surface, before: string, after: string): void {
   if (before === after) return
   if (surface !== 'node-runs') throw new Error(`q1-dto-byte-mismatch:${surface}`)
   const old = JSON.parse(before) as { runs: Record<string, unknown>[] }

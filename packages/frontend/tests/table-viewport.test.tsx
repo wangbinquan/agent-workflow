@@ -125,6 +125,14 @@ describe('<TableViewport> — DOM and type contract', () => {
       </TableViewport>,
     )
     expect(outer.className).toBe('table-viewport table-viewport--lg')
+
+    // RFC-630: a short table in a narrow card keeps its natural width.
+    rerender(
+      <TableViewport label="Tasks" minWidth="none">
+        {child}
+      </TableViewport>,
+    )
+    expect(outer.className).toBe('table-viewport table-viewport--none')
   })
 
   test('warns when the scroller ends up with no element child (dev/test) without throwing', () => {
