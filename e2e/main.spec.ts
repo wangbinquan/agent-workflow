@@ -756,10 +756,12 @@ test('RFC-027: NodeDetailDrawer Session tab renders the agent conversation', asy
   // The attempts picker is the Select-based combobox (replaced the
   // earlier chip-row, which itself replaced a native <select>). The
   // trigger is visible without opening; this happy-path task has one
-  // attempt — the initial run — so the picked label reads "initial".
+  // attempt — the first execution — so the picked label reads that. RFC-630
+  // names the causes of an execution as the observation page does
+  // (`observation.cause.first`); the label was "Initial" before.
   const attemptsTrigger = page.locator('.session-attempts [role="combobox"]')
   await expect(attemptsTrigger).toBeVisible({ timeout: 5_000 })
-  await expect(attemptsTrigger).toContainText(/initial/i)
+  await expect(attemptsTrigger).toContainText(/first execution/i)
 
   // The user prompt becomes the first message in the conversation flow.
   // RFC-200 fences the rendered input value, so assert across the delimiter
