@@ -264,6 +264,11 @@ context 值级 DAG 与 `platform` 不 import `modules` 已由结构门锁死（`
 - **e2e 里新建、并且要以它的身份起任务的账号，创建时就要给邮箱。** 任务的 git 提交身份取自创建者账号，缺邮箱时 `/api/tasks` 回 422 `git-identity-email-missing`（`identity-access/application/queries/getUserGitCommitIdentity.ts`）。
 - **句子里的链接要有下划线。** 公共的 `.link` 只在悬停时加下划线；放在 `.muted` 的句子里，链接色与周围文字的对比只有 1.08:1，axe 的 `link-in-text-block` 判为 serious。观测页给这类句子里的 `.link` 加了常驻下划线；别的页面在句子里放链接时同样处理。
 
+后面两条是推送后 CI 才照出来的（`792d8d791` → `854cff3b2` → `8faa4149d`）。
+
+- **改界面上的叫法，要在全部 e2e 规格里搜旧文案。** 本 RFC 把执行次序的 “Initial” 改成 “First execution”；`e2e/main.spec.ts` 里一条旧的节点抽屉用例用 `/initial/i` 断言这个标签，而本地只跑了本 RFC 的规格和无障碍扫描，于是 Ubuntu、macOS、Windows 的 CI 各红一条。e2e 常把文案写成不区分大小写的正则，按 i18n 的 key 搜不到：改英文文案之前，用旧词在 `e2e/` 下不区分大小写地搜一遍。
+- **视觉回归的一个场景里有几张截图时，第一张不同就停，后面的图这一轮没有比。** `toHaveScreenshot` 不是软断言。RFC-199 的动态工作流场景先比画布、再比整页：第一轮失败工件里只有画布的图，按 `e2e/visual-regression.README.md` 方式 A 换掉画布的 Linux 基线后，第二轮才报整页那张。动到这类场景覆盖的页面时，先在本机跑 `bun run test:visual -- --update-snapshots`：`git status` 里变了的 macOS 图，就是 Linux 上也会变的图；托管运行的工件里缺哪几张，就要再等一轮托管运行。
+
 ## 测试 / CI
 
 - **改了共享 union / schema / 导出类型之后，本地自查必须覆盖「爆炸半径」而不是「我改的那几个文件」**（2026-09-21 实撞两次，RFC-366 + RFC-367 各中一次，方向相反）：两次都是「绿」的口径比改动的影响面窄，于是人declare done 之后才由对方查出来。
