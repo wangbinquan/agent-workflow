@@ -10,8 +10,13 @@ describe('formatDurationMs — threshold table', () => {
     expect(formatDurationMs(59_999)).toEqual({ key: 'sec', opts: { s: 59 } })
     expect(formatDurationMs(60_000)).toEqual({ key: 'min', opts: { m: 1 } })
     expect(formatDurationMs(59 * 60_000)).toEqual({ key: 'min', opts: { m: 59 } })
+    expect(formatDurationMs(60 * 60_000 - 1)).toEqual({ key: 'min', opts: { m: 59 } })
     expect(formatDurationMs(60 * 60_000)).toEqual({ key: 'hourMin', opts: { h: 1, m: 0 } })
     expect(formatDurationMs(23 * 3_600_000 + 59 * 60_000)).toEqual({
+      key: 'hourMin',
+      opts: { h: 23, m: 59 },
+    })
+    expect(formatDurationMs(24 * 3_600_000 - 1)).toEqual({
       key: 'hourMin',
       opts: { h: 23, m: 59 },
     })
