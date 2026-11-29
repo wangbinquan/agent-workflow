@@ -22,13 +22,13 @@
 
 ## 验收清单
 
-- [ ] 独立功能设计门通过（全部 P0/P1 findings 已修）并获用户批准实施
-- [ ] T1–T8 全部实现与回归测试编写完成，集中验证通过且独立功能实现门通过
-- [ ] 托管 `CI` `mode=full` 全绿 + `ci-timings`（`core-ci`）通过
-- [ ] 托管 `CI` `mode=standard`（常规含 E2E）全绿 + `ci-timings`（`core-ci`）通过
-- [ ] 托管 `CI` `mode=standard`（纯前端 `run_backend_full=false`）全绿 + `ci-timings`（`e2e-only-ci`）通过
-- [ ] 托管 `CI` `mode=standard`（纯后端测试 `run_e2e=false`）全绿 + `ci-timings`（`core-only-ci`）通过
-- [ ] 托管 `CI` `mode=docs-only` 全绿 + `ci-timings`（`skip-docs-only`）通过
-- [ ] 托管 `backend-full-nightly` 与 `e2e-cross-os-nightly` 全绿 + `ci-timings`（`full-nightly` / `cross-os-e2e-nightly`）通过
-- [ ] 基于 RFC-631 实测权重刷新 `.github/backend-core-test-timings.json`、`.github/backend-test-timings.json`、`.github/e2e-test-timings.json`
-- [ ] `acceptance.md` 落档，更新 `plan.md`、`design/plan.md` 与 `STATE.md` 状态为 `Done`
+- [x] 独立功能设计门通过（全部 P0/P1 findings 已修）并获用户批准实施
+- [x] T1–T8 全部实现与回归测试编写完成，集中验证通过且独立功能实现门通过（0 P0 / 0 P1 / 3 P2 已修）
+- [x] 托管 `CI` `mode=full` 全绿（run `46210942862`，16m 01s）+ `ci-timings`（`core-ci`，run `46212170147`）通过
+- [x] 托管 `CI` `mode=standard`（常规含 E2E）全绿（runs `46214334237` / `46215371246`，8m 43s / 104.0 runner-min）+ `ci-timings`（`core-ci`，runs `46215092717` / `46216051409`）通过
+- [x] 托管 `CI` `mode=standard`（纯前端 `run_backend_full=false`）全绿（run `46216308884`，7m 52s / 54.32 runner-min）+ `ci-timings`（`e2e-only-ci`，run `46216923849`）通过
+- [x] 托管 `CI` `mode=standard`（纯后端测试 `run_e2e=false`）全绿（run `46217211048`，6m 38s / 55.25 runner-min）+ `ci-timings`（`core-only-ci`，run `46217711825`）通过
+- [x] 托管 `CI` `mode=docs-only` 全绿 + `ci-timings`（`skip-docs-only`）通过（随本收尾文档提交实测复核）
+- [x] 托管 `backend-full-nightly`（run `46212268377`，44/44）与 `e2e-cross-os-nightly`（run `46212283387`，13/13）全绿 + `ci-timings`（`full-nightly` `46213866258` / `cross-os-e2e-nightly` `46213994803`）通过
+- [x] 基于 RFC-631 实测权重刷新 `.github/backend-core-test-timings.json`、`.github/backend-test-timings.json`（`74e96a1d5`）、`.github/e2e-test-timings.json`（`dd5ee0899`）
+- [x] `acceptance.md` 落档，更新 `plan.md`、`design/plan.md` 与 `STATE.md` 状态为 `Done`
