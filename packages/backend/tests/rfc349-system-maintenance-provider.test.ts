@@ -21,7 +21,36 @@ import type {
   SqlRows,
 } from '@/platform/persistence/postgresqlRuntime'
 import { startMaintenanceWorkerSupervisor } from '@/platform/background/maintenanceWorkerSupervisor'
+import { MaintenanceWorkerInitSchema } from '@/platform/background/maintenanceProtocol'
 import { persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { DAEMON_SESSION_ADAPTERS } from '@/bootstrap/daemonSessionAdapters'
+import { pointerConfiguration } from '@/platform/persistence/databaseProviderRuntime'
+import type { GenerationPointerV2 } from '@/platform/persistence/generationPointerV2'
+import {
+  environmentPostgresqlProfileRef,
+  parsePostgresqlProfileRef,
+} from '@/platform/persistence/postgresqlProfileRef'
+import { digestSchemaContract } from '@/platform/persistence/schema/canonical'
+import { ConfigSchema, DEFAULT_CONFIG } from '@agent-workflow/shared'
+
+/** An installed PostgreSQL generation pointer; only its database location matters here. */
+function generationPointer(profileRef: string): GenerationPointerV2 {
+  const payload: GenerationPointerV2['payload'] = {
+    version: 2,
+    schemaEpoch: 2,
+    generationId: 'dbg_maintenance_pg',
+    provider: 'postgresql',
+    role: 'installed',
+    database: { kind: 'postgresql-target', profileRef },
+    contractDigest: `sha256:${'0'.repeat(64)}`,
+    planDigest: `sha256:${'0'.repeat(64)}`,
+    operationId: null,
+    manifestDigest: null,
+    activatedAt: 1,
+    previous: null,
+  }
+  return { payload, digest: digestSchemaContract(payload) }
+}
 
 function rows(input: {
   readonly objects?: readonly Record<string, unknown>[]
@@ -149,6 +178,60 @@ describe('RFC-349 PostgreSQL maintenance persistence', () => {
       },
     })
     expect(JSON.stringify(posted)).not.toContain('postgresql://')
+  })
+
+  // postgresql-evidence, red every week from 2026-11-01 ("PostgreSQL maintenance stalled for
+  // 300s", every job pending): RFC-398 (cc81d09c4) derives the database config from the
+  // generation pointer, and that config always carries a `databaseName` key — the pointer's
+  // name, or `undefined` for a plain env ref. The daemon hands the Worker that config whole, and
+  // the strict init frame rejected the key ("unrecognized_keys: databaseName"): the Worker
+  // restarted degraded, claimed nothing, and no maintenance ran on PostgreSQL. This walks the
+  // daemon's own path — pointer → config → session adapter → supervisor frame → Worker schema.
+  test.each([
+    ['names a database', environmentPostgresqlProfileRef('RFC349_TEST_DATABASE_URL', 'awprod')],
+    ['names none', environmentPostgresqlProfileRef('RFC349_TEST_DATABASE_URL')],
+  ])('the Worker accepts the init a generation pointer that %s yields', (_case, profileRef) => {
+    const database = pointerConfiguration({ provider: 'sqlite' }, generationPointer(profileRef))
+    const config = ConfigSchema.parse({ ...DEFAULT_CONFIG, database })
+    const named = parsePostgresqlProfileRef(profileRef)
+    expect(Object.keys(database)).toContain('databaseName')
+    // The adapter touches its database only when the admission store opens; the frame is built first.
+    const adapter = DAEMON_SESSION_ADAPTERS.postgresql.maintenance({
+      config,
+      db: {} as never,
+      dbPath: '/unused.sqlite',
+      migrationsFolder: '/unused',
+      generationId: 'dbg_maintenance_pg',
+    })
+    const posted: unknown[] = []
+    startMaintenanceWorkerSupervisor({
+      workerEntry: MAINTENANCE_WORKER_ENTRY,
+      appHome: '/provider-owned/application-home',
+      databaseInit: adapter.databaseInit(config),
+      workerFactory: () => ({
+        onmessage: null,
+        onerror: null,
+        postMessage(message: unknown) {
+          // The Worker receives a structured clone: a key holding `undefined` survives it.
+          posted.push(structuredClone(message))
+        },
+        terminate() {},
+      }),
+      setTimer: () => Object.freeze({}),
+      clearTimer() {},
+    })
+    const parsed = MaintenanceWorkerInitSchema.safeParse(posted[0])
+    expect(parsed.success, JSON.stringify(parsed.error?.issues)).toBe(true)
+    expect(parsed.data).toMatchObject({
+      provider: 'postgresql',
+      generationId: 'dbg_maintenance_pg',
+      database: { urlEnv: 'RFC349_TEST_DATABASE_URL' },
+    })
+    // The Worker must connect to the database the pointer names, not the URL's default one.
+    const worker = parsed.data as { database: { databaseName?: string } }
+    expect(worker.database.databaseName).toBe(
+      named?.kind === 'env' ? named.databaseName : undefined,
+    )
   })
 
   test('heartbeats through one fenced provider transaction', async () => {

@@ -37,6 +37,11 @@ const PostgresqlMaintenanceWorkerInitSchema = z
       .object({
         provider: z.literal('postgresql'),
         urlEnv: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/),
+        // RFC-398 derives the database name from the generation pointer's profileRef and the
+        // daemon hands the Worker its whole database config. Without this key the strict frame
+        // rejected every such init: the Worker never started and no maintenance ran on
+        // PostgreSQL (postgresql-evidence red weekly from 2026-11-01). Same rule as the config.
+        databaseName: z.string().min(1).optional(),
         poolMax: z.number().int().min(1).max(256),
         connectTimeoutMs: z.number().int().min(100).max(300_000),
         statementTimeoutMs: z.number().int().min(100).max(3_600_000),

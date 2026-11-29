@@ -77,6 +77,8 @@ export type MaintenanceWorkerDatabaseInit =
       database: Readonly<{
         provider: 'postgresql'
         urlEnv: string
+        /** RFC-398: from the generation pointer's profileRef; the Worker connects to it. */
+        databaseName?: string | undefined
         poolMax: number
         connectTimeoutMs: number
         statementTimeoutMs: number

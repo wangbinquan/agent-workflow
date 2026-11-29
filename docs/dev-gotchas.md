@@ -783,6 +783,29 @@ bun 报出的用例时长包含 `beforeEach` / `afterEach`（实测：700ms 的 
 - 顺带：`test('…', async () => { … }, 60_000)` 的第三个实参写成**数字字面量**，prettier 才保持紧凑排版；换成具名常量，整个用例体会被
   重新缩进一层，diff 里全是无关行。
 
+## Worker 的 strict init 帧另抄了一份配置 schema：给配置加键，帧要同步接住（2026-11-28 实撞，postgresql-evidence 自 11-01 每周红）
+
+- 经过：RFC-398（cc81d09c4）给 `PostgresqlDatabaseConfigSchema` 加了可选的 `databaseName`（由 generation pointer 的 profileRef
+  派生）。daemon 把整份 database config 交给维护 Worker，而 `platform/background/maintenanceProtocol.ts` 的 init 帧是另写的一份
+  `.strict()` schema，没有这个键：Worker 每次启动都以 `unrecognized_keys: databaseName` 失败、退避重启，**PostgreSQL 上的维护作业
+  （事件归档、保留期清扫、任务归档、worktree GC、webhook 投递 GC 等）从此一个都不跑**。单测里的帧全是手写的，四周里只有每周一次的
+  postgresql-evidence 在报红，而它的报告只写「PostgreSQL maintenance stalled for 300s」、全部 pending，看不到原因。
+- 值为 `undefined` 的键仍是键：`pointerConfiguration` 对不带库名的 env ref 也写下 `databaseName: undefined`，zod 解析后保留、
+  `postMessage` 的 structured clone 也保留，strict schema 照样拒——所以不只是「指定了库名」的安装受影响。
+- 处置：帧 schema 接住配置 schema 的全部键；回归用例走 daemon 自己的路径（pointer → `pointerConfiguration` →
+  `DAEMON_SESSION_ADAPTERS` → supervisor 发出的帧 → `structuredClone` → Worker schema），不再手写帧（见
+  `tests/rfc349-system-maintenance-provider.test.ts`）。
+- 本机复现这个 workflow（不带崩溃矩阵；绿的时候约 3 分钟，停滞时另等 300 秒判定）：先 `bun run build:binary:e2e`、起一个一次性
+  PostgreSQL，再
+
+  ```sh
+  RFC349_DATABASE_URL=postgresql://… bun run packages/backend/tests/helpers/rfc349PostgresqlHostedEvidence.ts \
+    --mode large-soak --scale small --clients 10 --duration-seconds 20 \
+    --binary dist/agent-workflow-e2e-<平台> --keep-home --report <文件>
+  ```
+
+  `--keep-home` 留下的 `home/logs/daemon.log` 里有 Worker 的真实报错。
+
 ## 装 Playwright 浏览器的 job 别跑在 `ubuntu-latest` 上：镜像一升级就装不上，浏览器缓存还会把它藏起来（2026-11-03 实撞）
 
 - GitHub 2026-11-03 起把 `ubuntu-latest` 换成 ubuntu-26.04；`bun.lock` 里的 Playwright 1.60.0 不支持这个系统（26.04 从 1.61.0 起才支持），
