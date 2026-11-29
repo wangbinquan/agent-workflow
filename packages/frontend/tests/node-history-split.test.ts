@@ -38,7 +38,7 @@ function makeRun(partial: Partial<NodeRun> & { id: string }): NodeRun {
     shardKey: partial.shardKey ?? null,
     retryIndex: partial.retryIndex ?? 0,
     wgRound: null,
-    rerunCause: null,
+    rerunCause: partial.rerunCause ?? null,
     containerRunId: null,
     scopePath: '',
     reviewIteration: partial.reviewIteration ?? 0,
@@ -338,12 +338,251 @@ describe('formatIterationLabel', () => {
     const run = makeRun({ id: 'x', retryIndex: 2 })
     expect(formatIterationLabel(run, { t })).toBe('nodeDrawer.iterInitial · nodeDrawer.iterRetry=2')
   })
+
+  // RFC-630 local check (2026-11-28, real data): RFC-630 renamed the suffix "重试#N" to
+  // "失败重试 #N", and a reviewer's rerun after answers (attempt counter 1, nothing failed) read
+  // "反问后续跑 #1 · 失败重试 #1". The suffix now follows the run's cause, as the observation page
+  // names it; the count comes from the lineage.
+  test('a rerun after answers is not a failure retry, whatever the attempt counter says', () => {
+    const initial = makeRun({ id: '01i', rerunCause: 'initial' })
+    const rerun = makeRun({ id: '02r', rerunCause: 'clarify-answer', retryIndex: 1 })
+    const runs = [initial, rerun]
+    expect(displayRetryForRun(rerun, runs)).toBe(0)
+    expect(
+      formatIterationLabel(
+        rerun,
+        { t },
+        clarifyRoundForRun(rerun, runs),
+        displayRetryForRun(rerun, runs),
+      ),
+    ).toBe('nodeDrawer.iterClarify=1')
+    // A cross-clarify designer rerun moves the counter to max+1: still no retry.
+    const designer = makeRun({ id: '02d', rerunCause: 'cross-clarify-answer', retryIndex: 5 })
+    expect(
+      formatIterationLabel(designer, { t }, 1, displayRetryForRun(designer, [initial, designer])),
+    ).toBe('nodeDrawer.iterClarify=1')
+  })
+
+  // What the drawer and the session picker render: the label with the derived clarify round and
+  // retry count, as both callers pass them.
+  const label = (run: NodeRun, runs: readonly NodeRun[]) =>
+    formatIterationLabel(run, { t }, clarifyRoundForRun(run, runs), displayRetryForRun(run, runs))
+
+  test('a failure retry is named so, counted from the failure retries before it', () => {
+    const initial = makeRun({ id: '01i', rerunCause: 'initial', status: 'failed' })
+    const retry1 = makeRun({
+      id: '02r',
+      rerunCause: 'process-retry',
+      retryIndex: 1,
+      status: 'failed',
+    })
+    const retry2 = makeRun({ id: '03r', rerunCause: 'process-retry', retryIndex: 2 })
+    const runs = [initial, retry1, retry2]
+    expect(label(retry1, runs)).toBe('nodeDrawer.iterInitial · nodeDrawer.iterRetry=1')
+    expect(label(retry2, runs)).toBe('nodeDrawer.iterInitial · nodeDrawer.iterRetry=2')
+    expect(displayRetryForRun(retry2, runs)).toBe(2)
+  })
+
+  // Implementation gate of the local-check fixes (P2): a workgroup turn re-run because its output
+  // broke the protocol follows a FINISHED turn of the same shard, and read "反问后续跑 #1".
+  test('a protocol retry of a workgroup turn is a failure retry, never a rerun after answers', () => {
+    const member = { nodeId: '__wg_member__', shardKey: 'asg1' } as const
+    const turn = makeRun({ id: '01t', ...member, rerunCause: 'wg-assignment' })
+    const protocol1 = makeRun({
+      id: '02p',
+      ...member,
+      rerunCause: 'wg-protocol-retry',
+      retryIndex: 1,
+    })
+    const protocol2 = makeRun({
+      id: '03p',
+      ...member,
+      rerunCause: 'wg-protocol-retry',
+      retryIndex: 2,
+    })
+    const runs = [turn, protocol1, protocol2]
+    expect(clarifyRoundForRun(protocol1, runs)).toBe(0)
+    expect(label(protocol1, runs)).toBe(
+      'workgroups.room.turnKindAssignment · nodeDrawer.iterRetry=1',
+    )
+    // Consecutive protocol retries count on, though each turn before them finished.
+    expect(label(protocol2, runs)).toBe(
+      'workgroups.room.turnKindAssignment · nodeDrawer.iterRetry=2',
+    )
+  })
+
+  // Same gate (P2): a re-dispatch after a finished run starts a new logical round; it read
+  // "反问后续跑 #1 · 其它重跑". The scheduler's `continuesClarifyLineage` does not carry a clarify
+  // lineage over it, nor over a manual retry; it does over a crash retry or a revival.
+  test('a clarify round only where the run carries on an answer, as the scheduler decides', () => {
+    const initial = makeRun({ id: '01i', rerunCause: 'initial' })
+    const redispatch = makeRun({ id: '02s', rerunCause: 'stale-redispatch' })
+    expect(label(redispatch, [initial, redispatch])).toBe('nodeDrawer.iterOtherRerun')
+    // A crash retry of a rerun after answers keeps its round.
+    const answer = makeRun({ id: '02a', rerunCause: 'clarify-answer', status: 'failed' })
+    const crash = makeRun({ id: '03c', rerunCause: 'process-retry' })
+    expect(label(crash, [initial, answer, crash])).toBe(
+      'nodeDrawer.iterClarify=1 · nodeDrawer.iterRetry=1',
+    )
+    // A revival after a restart interrupted a rerun after answers keeps it too.
+    const interrupted = makeRun({ id: '02a', rerunCause: 'clarify-answer', status: 'interrupted' })
+    const revived = makeRun({ id: '03v', rerunCause: 'revival' })
+    expect(label(revived, [initial, interrupted, revived])).toBe(
+      'nodeDrawer.iterClarify=1 · nodeDrawer.iterOtherRerun',
+    )
+  })
+
+  test('a manual retry: its placeholder is the user’s retry, the run after it "other rerun"', () => {
+    const failed = makeRun({ id: '01f', rerunCause: 'initial', status: 'failed' })
+    const placeholder = makeRun({ id: '02p', rerunCause: 'retry-node', status: 'failed' })
+    const revival = makeRun({ id: '03v', rerunCause: 'revival', retryIndex: 2 })
+    const runs = [failed, placeholder, revival]
+    expect(label(placeholder, runs)).toBe('nodeDrawer.iterManualRetry')
+    expect(displayRetryForRun(revival, runs)).toBe(0)
+    expect(label(revival, runs)).toBe('nodeDrawer.iterOtherRerun')
+  })
+
+  // Same gate (P1): a fan-out shard and the aggregator hang off the wrapper's run. Their lineage
+  // required a top-level parent and was always empty, so a retried shard showed 0 retries and
+  // every later retry read "#1".
+  test('a retried fan-out shard counts the retries of the same shard under the same run', () => {
+    const shard = { nodeId: 'audit', parentNodeRunId: 'wrapper-1', shardKey: 'src/a.ts' } as const
+    const first = makeRun({ id: '01s', ...shard, rerunCause: 'fanout-shard', status: 'failed' })
+    const retry1 = makeRun({
+      id: '02s',
+      ...shard,
+      rerunCause: 'process-retry',
+      retryIndex: 1,
+      status: 'failed',
+    })
+    const retry2 = makeRun({ id: '03s', ...shard, rerunCause: 'process-retry', retryIndex: 2 })
+    // Another shard and another wrapper run do not count.
+    const other = makeRun({
+      id: '01o',
+      ...shard,
+      shardKey: 'src/b.ts',
+      rerunCause: 'fanout-shard',
+      status: 'failed',
+    })
+    const elsewhere = makeRun({
+      id: '01e',
+      ...shard,
+      parentNodeRunId: 'wrapper-0',
+      rerunCause: 'process-retry',
+      status: 'failed',
+    })
+    const runs = [elsewhere, other, first, retry1, retry2]
+    expect(displayRetryForRun(retry1, runs)).toBe(1)
+    expect(displayRetryForRun(retry2, runs)).toBe(2)
+    expect(label(retry2, runs)).toBe('nodeDrawer.iterInitial · nodeDrawer.iterRetry=2')
+    // Legacy rows without a cause: the failed attempts before it under the same run.
+    const legacy = (run: NodeRun) => ({ ...run, rerunCause: null })
+    expect(displayRetryForRun(legacy(retry2), runs.map(legacy))).toBe(2)
+  })
 })
 
-describe('displayRetryForRun (workgroup retryIndex is a turn ordinal, not a retry count)', () => {
-  test('regular node: passthrough of retryIndex', () => {
-    const run = makeRun({ id: '01x', retryIndex: 2 })
-    expect(displayRetryForRun(run, [run])).toBe(2)
+// Implementation gate of the RFC-630 local-check fixes, round 2.
+describe('run labels across crash retries, workgroup answers and old workgroup turns', () => {
+  const label = (run: NodeRun, runs: readonly NodeRun[]) =>
+    formatIterationLabel(
+      run,
+      { t },
+      clarifyRoundForRun(run, runs),
+      displayRetryForRun(run, runs),
+      runs,
+    )
+
+  // (P3) A crash retry of a revival or a re-dispatch read "首次执行 · 失败重试 #1", while a crash
+  // retry of a rerun after answers kept its "反问后续跑 #n".
+  test('a crash retry of a revival or a re-dispatch is still "other rerun"', () => {
+    const failed = makeRun({ id: '01f', rerunCause: 'initial', status: 'failed' })
+    const placeholder = makeRun({ id: '02p', rerunCause: 'retry-node', status: 'failed' })
+    const revival = makeRun({ id: '03v', rerunCause: 'revival', status: 'failed' })
+    const crash = makeRun({ id: '04c', rerunCause: 'process-retry' })
+    expect(label(crash, [failed, placeholder, revival, crash])).toBe(
+      'nodeDrawer.iterOtherRerun · nodeDrawer.iterRetry=1',
+    )
+    const initial = makeRun({ id: '01i', rerunCause: 'initial' })
+    const redispatch = makeRun({ id: '02s', rerunCause: 'stale-redispatch', status: 'failed' })
+    const retry = makeRun({ id: '03r', rerunCause: 'process-retry' })
+    expect(label(retry, [initial, redispatch, retry])).toBe(
+      'nodeDrawer.iterOtherRerun · nodeDrawer.iterRetry=1',
+    )
+  })
+
+  // (P3) The retries of a workgroup member's answer turn are protocol retries: they carry the
+  // answer on, and the turn whose output they replace is not a finished generation.
+  test('a protocol retry of a member’s answer turn keeps its rerun after answers', () => {
+    const member = { nodeId: '__wg_member__', shardKey: 'asg1' } as const
+    const turn = makeRun({ id: '01t', ...member, rerunCause: 'wg-assignment' })
+    const answer = makeRun({ id: '02a', ...member, rerunCause: 'clarify-answer' })
+    const protocol = makeRun({ id: '03p', ...member, rerunCause: 'wg-protocol-retry' })
+    const runs = [turn, answer, protocol]
+    expect(clarifyRoundForRun(protocol, runs)).toBe(1)
+    expect(label(protocol, runs)).toBe(
+      'workgroups.room.turnKindAssignment · nodeDrawer.iterClarify=1 · nodeDrawer.iterRetry=1',
+    )
+    // The turn that broke the protocol is not counted as a finished round: an answer after its
+    // retry is the first.
+    const broken = makeRun({ id: '01b', ...member, rerunCause: 'wg-assignment' })
+    const retried = makeRun({ id: '02r', ...member, rerunCause: 'wg-protocol-retry' })
+    const answered = makeRun({ id: '03a', ...member, rerunCause: 'clarify-answer' })
+    expect(clarifyRoundForRun(answered, [broken, retried, answered])).toBe(1)
+  })
+
+  // (P3) Before RFC-187 (2026-07) a workgroup turn that re-ran a failed one carried the turn's
+  // own cause; the drawer counted it a retry then and still does.
+  test('an old workgroup turn after a failed one is still a failure retry', () => {
+    const member = { nodeId: '__wg_member__', shardKey: 'asg1' } as const
+    const failed = makeRun({ id: '01f', ...member, rerunCause: 'wg-assignment', status: 'failed' })
+    const rerun = makeRun({ id: '02r', ...member, rerunCause: 'wg-assignment', retryIndex: 1 })
+    expect(displayRetryForRun(rerun, [failed, rerun])).toBe(1)
+    expect(label(rerun, [failed, rerun])).toBe(
+      'workgroups.room.turnKindAssignment · nodeDrawer.iterRetry=1',
+    )
+  })
+
+  // Round 3 (P3): such an old retry of a member’s answer turn carries the answer on.
+  test('an old workgroup retry of an answer turn keeps its rerun after answers', () => {
+    const member = { nodeId: '__wg_member__', shardKey: 'asg1' } as const
+    const turn = makeRun({ id: '01t', ...member, rerunCause: 'wg-assignment' })
+    const answer = makeRun({ id: '02a', ...member, rerunCause: 'clarify-answer', status: 'failed' })
+    const retry = makeRun({ id: '03r', ...member, rerunCause: 'wg-assignment' })
+    expect(label(retry, [turn, answer, retry])).toBe(
+      'workgroups.room.turnKindAssignment · nodeDrawer.iterClarify=1 · nodeDrawer.iterRetry=1',
+    )
+  })
+
+  test('cross-clarify designer and questioner reruns are reruns after answers', () => {
+    const initial = makeRun({ id: '01i', rerunCause: 'initial' })
+    for (const cause of ['cross-clarify-answer', 'cross-clarify-questioner-rerun']) {
+      const rerun = makeRun({ id: '02r', rerunCause: cause, retryIndex: 3 })
+      expect(label(rerun, [initial, rerun]), cause).toBe('nodeDrawer.iterClarify=1')
+    }
+  })
+
+  // (P1) The drawer's statistics took the retry count from `nodeRunHistory`, which keeps
+  // top-level rows only: a fan-out shard found no siblings and every retry read 1.
+  test('the drawer derives the retry count and clarify round from every run of the task', () => {
+    const src = readFileSync(
+      resolve(import.meta.dirname, '..', 'src/components/NodeDetailDrawer.tsx'),
+      'utf8',
+    )
+    expect(src).toContain('displayRetryForRun(run, runs)')
+    expect(src).toContain('clarifyRoundForRun(run, runs)')
+    expect(src).toContain('displayRetryForRun(r, runs)')
+    expect(src).not.toMatch(/(displayRetryForRun|clarifyRoundForRun)\([a-z]+, history\)/)
+  })
+})
+
+describe('displayRetryForRun (retryIndex is an attempt counter, not a retry count)', () => {
+  test('regular node: the failed executions before it in its generation, not the counter', () => {
+    const run = makeRun({ id: '03x', retryIndex: 2 })
+    const fail1 = makeRun({ id: '01f', status: 'failed' })
+    const fail2 = makeRun({ id: '02f', retryIndex: 1, status: 'failed' })
+    expect(displayRetryForRun(run, [fail1, fail2, run])).toBe(2)
+    // Alone in the list, nothing before it failed.
+    expect(displayRetryForRun(run, [run])).toBe(0)
   })
 
   test('leader round 2 (retryIndex=1, prior round done) → 0 retries', () => {
@@ -408,5 +647,19 @@ describe('NodeDetailDrawer run-history list', () => {
   test('active row sets aria-current and disables click', () => {
     expect(src).toMatch(/aria-current=\{isActive \? 'true' : undefined\}/)
     expect(src).toMatch(/disabled=\{isActive\}/)
+  })
+})
+
+// Implementation gate of the RFC-630 local-check fixes (P3): the task page's node-runs table
+// printed the row's attempt counter, so a rerun after answers read 1 there and 0 in the drawer.
+describe('the task page node-runs table counts retries as the drawer does', () => {
+  const src = readFileSync(
+    resolve(import.meta.dirname, '..', 'src/routes/tasks.detail.tsx'),
+    'utf8',
+  )
+
+  test('the retry cell goes through displayRetryForRun, never the raw attempt counter', () => {
+    expect(src).toContain('{displayRetryForRun(r, runs)}')
+    expect(src).not.toContain('{r.retryIndex}')
   })
 })

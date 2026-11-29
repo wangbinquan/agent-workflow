@@ -5583,6 +5583,8 @@ export interface Resources {
     iterClarify: string
     iterCrossClarify: string
     iterRetry: string
+    iterOtherRerun: string
+    iterManualRetry: string
     iterInitial: string
     statDependencyTree: string
     attempt: string
@@ -13384,6 +13386,8 @@ export const zhCN: Resources = {
     iterClarify: '反问后续跑 #{{n}}',
     iterCrossClarify: '跨反问#{{n}}',
     iterRetry: '失败重试 #{{n}}',
+    iterOtherRerun: '其它重跑',
+    iterManualRetry: '人工重试',
     iterInitial: '首次执行',
     statDependencyTree: '依赖闭包',
     attempt: '第 {{n}} 次',

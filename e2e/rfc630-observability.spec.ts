@@ -1708,6 +1708,7 @@ function employeeSummary(
     },
     typeId: typeRef.typeId,
     typeRevision: typeRef.revision,
+    employeeTypeRef: { typeId: typeRef.typeId, revision: typeRef.revision },
     outcomes: { merged: 5, noChange: 1, otherFinished: 0, failed: 1 },
     cycle: {
       sampleUnits: 5,

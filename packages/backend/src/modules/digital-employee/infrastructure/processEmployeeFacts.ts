@@ -86,6 +86,9 @@ interface SelectedCase {
   readonly name: string
   readonly employeeId: string
   readonly employeeName: string | null
+  readonly employeeTypeId: string | null
+  readonly employeeTypeRevision: number | null
+  readonly employeeArchivedAt: number | null
   readonly employeeRevision: number
   readonly typeId: string
   readonly typeRevision: number
@@ -106,6 +109,9 @@ function caseFields(db: object) {
     name: employeeCases.name,
     employeeId: employeeCases.employeeId,
     employeeName: employeeDefinitions.name,
+    employeeTypeId: employeeDefinitions.typeId,
+    employeeTypeRevision: employeeDefinitions.typeRevision,
+    employeeArchivedAt: employeeDefinitions.archivedAt,
     employeeRevision: employeeCases.employeeRevision,
     typeId: employeeCases.typeId,
     typeRevision: employeeCases.typeRevision,
@@ -120,11 +126,18 @@ function caseFields(db: object) {
 }
 
 function caseRow(row: SelectedCase): ProcessEmployeeCaseRow {
+  // The type's page lists only the employees that are on that revision and not archived.
+  const listed =
+    row.employeeTypeId !== null &&
+    row.employeeTypeRevision !== null &&
+    row.employeeArchivedAt === null
   return {
     caseId: row.caseId,
     name: row.name,
     employeeId: row.employeeId,
     employeeName: row.employeeName,
+    employeeTypeId: listed ? row.employeeTypeId : null,
+    employeeTypeRevision: listed ? Number(row.employeeTypeRevision) : null,
     employeeRevision: Number(row.employeeRevision),
     typeId: row.typeId,
     typeRevision: Number(row.typeRevision),

@@ -13,9 +13,9 @@
 // rfc616-process-format), what still holds on the new page: the four token classes add up to
 // the token total; a call's cost by its cost state; one name for a runtime, the built-in runtime
 // named as such (the 2026-10-14 finding: calls without a registration were shown under the bare
-// protocol); one date-time format for the whole page; colour follows the kind of wait and two
-// kinds that share a colour are never drawn as two parts (and the muted part then says it holds
-// waiting); heat bins by rank; stage and member names (system stages by product name, a member
+// protocol); one date-time format for the whole page; colour follows the kind of wait, every
+// kind of one capability type has its own, and two kinds that share a colour are never drawn as
+// two parts: the later one is hatched other waiting, never queueing; heat bins by rank; stage and member names (system stages by product name, a member
 // the viewer may not name by its role, a tree with a wrapper before what runs inside it); and
 // the price drafts of Settings › Token 成本 (an empty rate is unknown, a past effective time is
 // refused, the compare-and-set base is passed through).
@@ -23,12 +23,15 @@ import { describe, expect, test } from 'vitest'
 import {
   OBSERVATION_METRIC_IDS,
   OBSERVATION_RATE_METRICS,
+  PROCESS_GATE_KINDS,
   PROCESS_SYSTEM_STAGES,
   PROCESS_UNATTRIBUTED_STAGE,
+  type ProcessGateKind,
   type ProcessStat,
 } from '@agent-workflow/shared'
 import {
   OBSERVATION_METRIC_KIND,
+  OTHER_WAITS_PART,
   calendarDate,
   callCost,
   coloredWaits,
@@ -379,26 +382,73 @@ describe('RFC-630 where the time went', () => {
   })
 
   test('two kinds of waiting that share a colour are never drawn as two parts', () => {
+    // A workgroup's completion and an employee's approval share a colour: only a view that mixes
+    // the types holds both.
     const parts = timeParts(
       {
         autoMs: HOUR,
         waits: [
           { kind: 'completion', ms: 2 * HOUR },
-          { kind: 'plan-confirm', ms: 3 * HOUR },
+          { kind: 'approval', ms: 3 * HOUR },
         ],
         otherMs: HOUR,
       },
       t,
     )
-    expect(parts.map((part) => [part.key, part.fill, part.amount])).toEqual([
-      ['auto', 'cat-1', HOUR],
-      ['completion', 'cat-4', 2 * HOUR],
-      // The later one joins the muted part instead of repeating the colour.
-      ['other', 'other', 4 * HOUR],
+    expect(parts.map((part) => [part.key, part.label, part.fill, part.amount])).toEqual([
+      ['auto', '自动执行', 'cat-1', HOUR],
+      ['completion', '等待完成确认', 'cat-4', 2 * HOUR],
+      // The later one is hatched waiting of its own, never queueing.
+      [OTHER_WAITS_PART, '等待其他人工门（外部审批）', 'wait', 3 * HOUR],
+      ['other', '排队与中断', 'other', HOUR],
     ])
     expect(new Set(parts.map((part) => part.fill)).size).toBe(parts.length)
-    // The muted part then holds waiting on people: it must not be called queueing alone.
-    expect(parts.at(-1)!.label).toBe('排队、中断与其他等待')
+  })
+
+  // RFC-630 local check (2026-11-28, real data): under "everything" a workgroup's clarify and an
+  // employee's block were both waiting, the block shared the clarify colour and its seven minutes
+  // were drawn as "queueing, interruptions and other waiting" — the efficiency split showed 6% of
+  // the time waiting on people beside a tile saying 24%, and the human split, which is only about
+  // waiting, showed 75% as queueing.
+  test('within one capability type every kind of waiting has its own colour', () => {
+    const kindsOf: Record<string, readonly ProcessGateKind[]> = {
+      workflow: ['review', 'clarify'],
+      workgroup: ['clarify', 'completion', 'delivery', 'plan-confirm'],
+      'digital-employee': ['review', 'clarify', 'approval', 'blocked'],
+      // The real data's mix under "everything".
+      mixed: ['clarify', 'completion', 'blocked'],
+    }
+    for (const [type, kinds] of Object.entries(kindsOf)) {
+      const split = { autoMs: HOUR, waits: kinds.map((kind) => ({ kind, ms: HOUR })), otherMs: 0 }
+      expect(coloredWaits([split]).folded, type).toEqual([])
+      expect(
+        timeParts(split, t).map((part) => part.key),
+        type,
+      ).toEqual(['auto', ...PROCESS_GATE_KINDS.filter((kind) => kinds.includes(kind))])
+    }
+  })
+
+  test('the waiting parts add up to the waiting, and the muted part is only queueing', () => {
+    const waits = PROCESS_GATE_KINDS.map((kind, index) => ({ kind, ms: (index + 1) * HOUR }))
+    const parts = timeParts({ autoMs: HOUR, waits, otherMs: 2 * HOUR }, t)
+    const waiting = parts.filter((part) => part.key !== 'auto' && part.key !== 'other')
+    expect(waiting.reduce((sum, part) => sum + part.amount, 0)).toBe(
+      waits.reduce((sum, wait) => sum + wait.ms, 0),
+    )
+    expect(parts.find((part) => part.key === 'other')).toMatchObject({
+      label: '排队与中断',
+      amount: 2 * HOUR,
+    })
+    // Every kind that found no colour is named on the hatched part.
+    expect(parts.find((part) => part.key === OTHER_WAITS_PART)).toMatchObject({
+      label: '等待其他人工门（人类成员交付、外部审批、阻塞）',
+      fill: 'wait',
+      amount: (4 + 6 + 7) * HOUR,
+    })
+    // The human split has no queueing: only waiting.
+    expect(timeParts({ autoMs: null, waits, otherMs: 0 }, t).map((part) => part.key)).not.toContain(
+      'other',
+    )
   })
 
   test('bars that share a legend share one colour assignment; the legend lists every part', () => {
@@ -406,28 +456,30 @@ describe('RFC-630 where the time went', () => {
       { autoMs: HOUR, waits: [], otherMs: HOUR },
       { autoMs: HOUR, waits: [{ kind: 'clarify' as const, ms: 2 * HOUR }], otherMs: 0 },
       { autoMs: HOUR, waits: [{ kind: 'review' as const, ms: HOUR }], otherMs: HOUR },
-      // A blocked case: `blocked` shares its colour with `clarify`.
-      { autoMs: HOUR, waits: [{ kind: 'blocked' as const, ms: 3 * HOUR }], otherMs: 0 },
+      // A workgroup's completion, then an employee's approval: the two share a colour.
+      { autoMs: HOUR, waits: [{ kind: 'completion' as const, ms: HOUR }], otherMs: 0 },
+      { autoMs: HOUR, waits: [{ kind: 'approval' as const, ms: 3 * HOUR }], otherMs: 0 },
     ]
     const scheme = coloredWaits(rows)
-    expect([...scheme.colored]).toEqual(['review', 'clarify'])
-    expect(scheme.folds).toBe(true)
+    expect([...scheme.colored]).toEqual(['review', 'clarify', 'completion'])
+    expect(scheme.folded).toEqual(['approval'])
     expect(timeLegend(rows, t, scheme).map((part) => [part.key, part.label, part.fill])).toEqual([
       ['auto', '自动执行', 'cat-1'],
       ['review', '等待评审', 'cat-2'],
       ['clarify', '等待反问回答', 'cat-3'],
-      ['other', '排队、中断与其他等待', 'other'],
+      ['completion', '等待完成确认', 'cat-4'],
+      [OTHER_WAITS_PART, '等待其他人工门（外部审批）', 'wait'],
+      ['other', '排队与中断', 'other'],
     ])
-    // The blocked row draws its three hours in the muted part, never in clarify's colour.
+    // The approval row draws its three hours hatched, never in completion's colour.
     expect(
-      timeParts(rows[3]!, t, scheme).map((part) => [part.key, part.fill, part.amount]),
+      timeParts(rows[4]!, t, scheme).map((part) => [part.key, part.fill, part.amount]),
     ).toEqual([
       ['auto', 'cat-1', HOUR],
-      ['other', 'other', 3 * HOUR],
+      [OTHER_WAITS_PART, 'wait', 3 * HOUR],
     ])
-    // On its own the same row would have coloured `blocked`: the scheme is per view.
-    expect(timeParts(rows[3]!, t).map((part) => part.key)).toEqual(['auto', 'blocked'])
-    expect(timeLegend(rows.slice(0, 3), t).at(-1)!.label).toBe('排队与中断')
+    // On its own the same row would have coloured `approval`: the scheme is per view.
+    expect(timeParts(rows[4]!, t).map((part) => part.key)).toEqual(['auto', 'approval'])
     expect(timeLegend([], t)).toEqual([])
   })
 

@@ -464,6 +464,8 @@ describeEachProvider('RFC-616 digital-employee process facts', (harness) => {
       name: 'Ship the report',
       employeeId: 'employee-a',
       employeeName: 'Alpha',
+      employeeTypeId: 'declaring',
+      employeeTypeRevision: 3,
       employeeRevision: 7,
       typeId: 'declaring',
       typeRevision: 3,
@@ -486,6 +488,8 @@ describeEachProvider('RFC-616 digital-employee process facts', (harness) => {
       employeeId: 'employee-gone',
       // No definition with this id exists any more.
       employeeName: null,
+      employeeTypeId: null,
+      employeeTypeRevision: null,
       employeeRevision: 2,
       typeId: 'plain',
       typeRevision: 1,
@@ -516,6 +520,30 @@ describeEachProvider('RFC-616 digital-employee process facts', (harness) => {
       .set({ name: 'Alpha (renamed)' })
       .where(eq(employeeDefinitions.id, 'employee-a'))
     expect((await facts.case(auditor, 'case-active'))?.employeeName).toBe('Alpha (renamed)')
+
+    // RFC-630 local check (2026-11-28): the employee's page is under the type revision it is on
+    // now. After an upgrade the case keeps the revision it was created under, and the page of that
+    // revision lists nobody, so the observation page linked to an empty page. An archived employee
+    // is listed on no page at all.
+    await db
+      .update(employeeDefinitions)
+      .set({ typeRevision: 4 })
+      .where(eq(employeeDefinitions.id, 'employee-a'))
+    expect(await facts.case(auditor, 'case-active')).toMatchObject({
+      typeId: 'declaring',
+      typeRevision: 3,
+      employeeTypeId: 'declaring',
+      employeeTypeRevision: 4,
+    })
+    await db
+      .update(employeeDefinitions)
+      .set({ archivedAt: T0 + 5 * HOUR })
+      .where(eq(employeeDefinitions.id, 'employee-a'))
+    expect(await facts.case(auditor, 'case-active')).toMatchObject({
+      employeeName: 'Alpha (renamed)',
+      employeeTypeId: null,
+      employeeTypeRevision: null,
+    })
   })
 
   test('an ended case reports the terminal kind its writer recorded, including the plain completion', async () => {

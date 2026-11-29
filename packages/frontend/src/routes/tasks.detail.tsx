@@ -83,7 +83,7 @@ import {
 } from '@/lib/call-node-nav'
 import { reviewRunDisplay } from '@/lib/reviewRunDisplay'
 import { describeTaskFailure } from '@/lib/task-failure'
-import { formatFrameBreadcrumb } from '@/lib/node-history'
+import { displayRetryForRun, formatFrameBreadcrumb } from '@/lib/node-history'
 import {
   canOfferFailedJump,
   deriveTaskDetailCapabilities,
@@ -1936,7 +1936,9 @@ function NodeRunsTable({
                     r.iteration
                   )}
                 </td>
-                <td className="data-table__muted">{r.retryIndex}</td>
+                {/* The same retry count as the node drawer's (RFC-630 local check): the row's
+                    attempt counter also moves for reruns after answers and for workgroup turns. */}
+                <td className="data-table__muted">{displayRetryForRun(r, runs)}</td>
                 <td className="data-table__muted">
                   {displayStartedAt === null
                     ? t('common.emDash')

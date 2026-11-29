@@ -335,6 +335,7 @@ export function employeeDetail(over: Partial<ProcessEmployeeSummary> = {}): Proc
     kind: 'digital-employee',
     typeId: 'type-1',
     typeRevision: 3,
+    employeeTypeRef: { typeId: 'type-1', revision: 3 },
     outcomes: { merged: 4, noChange: 1, otherFinished: 0, failed: 1 },
     cycle: null,
     firstPassApplicable: true,

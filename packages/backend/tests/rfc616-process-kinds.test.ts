@@ -1128,6 +1128,8 @@ function caseRow(
     name: `case ${over.caseId}`,
     employeeId: 'emp-1',
     employeeName: 'Java backend',
+    employeeTypeId: 'development',
+    employeeTypeRevision: 11,
     employeeRevision: 3,
     typeId: 'development',
     typeRevision: 11,
@@ -1398,6 +1400,27 @@ describe('RFC-616 digital employee summary', () => {
       { revision: 4, units: 1 },
       { revision: 3, units: 5 },
     ])
+  })
+
+  // RFC-630 local check (2026-11-28, real data): the observation page linked an employee to the
+  // page of the type revision its newest case ran under. The employee had since moved to a newer
+  // revision, and the page of the old one lists nobody. The responsibility map still follows the
+  // newest case; the link follows the employee.
+  test('the page reference is the revision the employee is on now; the map stays the newest case one', async () => {
+    const seed = employeeScenario()
+    const withRows = (over: Partial<ProcessEmployeeCaseRow>): Partial<FakeProcessData> => ({
+      ...seed,
+      cases: (seed.cases ?? []).map((entry) => ({ ...entry, row: { ...entry.row, ...over } })),
+    })
+    expect(await summaryFor(withRows({ employeeTypeRevision: 12 }))).toMatchObject({
+      typeId: 'development',
+      typeRevision: 11,
+      employeeTypeRef: { typeId: 'development', revision: 12 },
+    })
+    // Deleted or archived: no page lists the employee.
+    const gone = await summaryFor(withRows({ employeeTypeId: null, employeeTypeRevision: null }))
+    expect(gone.employeeTypeRef).toBeNull()
+    expect(gone.typeRevision).toBe(11)
   })
 
   // Regression (2026-11-26): the first assignments of an installation showed no tokens, because

@@ -320,6 +320,9 @@ export function WorkgroupRoom({ taskId, taskStatus, room }: WorkgroupRoomProps) 
           workflowNodeKind="agent-single"
           agentId={null}
           runs={drawerRuns}
+          // Labels and retry counts come from every run: a card's answer turn is attributed to
+          // no member, and without it its protocol retries lost their rerun after answers.
+          lineageRuns={nodeRuns.data.runs}
           outputs={nodeRuns.data.outputs}
           onClose={() => setDrawerRunId(null)}
           onSelectRun={setDrawerRunId}

@@ -216,12 +216,11 @@ export function UnitsTable(props: {
 
   const rows = data?.items ?? []
   const identities = data?.identities ?? []
-  const scheme = coloredWaits(rows)
-  const legend = timeLegend(
-    rows.filter((row) => row.autoMs !== null),
-    t,
-    scheme,
-  )
+  // Colours are shared by the bars that are drawn: a row without a running-time record draws
+  // none, and its kinds of waiting must not take a colour or appear in the legend.
+  const barRows = rows.filter((row) => row.autoMs !== null)
+  const scheme = coloredWaits(barRows)
+  const legend = timeLegend(barRows, t, scheme)
   const label = t('observation.aspect.records')
 
   const cell = (row: ObservationUnitRow, column: UnitColumn): ReactNode => {

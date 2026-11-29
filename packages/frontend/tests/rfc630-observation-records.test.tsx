@@ -400,6 +400,9 @@ describe('RFC-630 records: a capability name leads to its own page', () => {
     // A digital employee lives on its type's page: only its own summary names the type.
     const employee = ref({ type: 'digital-employee', id: 'emp-1' })
     expect(capabilityPageLink(employee, null, t)).toBeUndefined()
+    // RFC-630 local check (2026-11-28, real data): the page is the one of the revision the
+    // employee is on now (here 4), not of the revision its newest case ran under (3) — after an
+    // upgrade that page lists nobody.
     expect(
       capabilityPageLink(
         employee,
@@ -407,10 +410,24 @@ describe('RFC-630 records: a capability name leads to its own page', () => {
           kind: 'digital-employee',
           typeId: 'type-1',
           typeRevision: 3,
+          employeeTypeRef: { typeId: 'type-1', revision: 4 },
         } as unknown as ObservationCapabilityDetail,
         t,
       ),
-    ).toMatchObject({ to: '/digital-employees/$typeRef', params: { typeRef: 'type-1@3' } })
+    ).toMatchObject({ to: '/digital-employees/$typeRef', params: { typeRef: 'type-1@4' } })
+    // Deleted or archived: no type page lists it.
+    expect(
+      capabilityPageLink(
+        employee,
+        {
+          kind: 'digital-employee',
+          typeId: 'type-1',
+          typeRevision: 3,
+          employeeTypeRef: null,
+        } as unknown as ObservationCapabilityDetail,
+        t,
+      ),
+    ).toBeUndefined()
     // Deleted, without a source, known only by name, without a name, platform work: no page.
     for (const none of [
       ref({ deleted: true }),
@@ -512,6 +529,48 @@ describe('RFC-630 records: the cells of the unit table (carried over)', () => {
         .getAllByRole('listitem')
         .map((item) => item.textContent),
     ).toEqual(['自动执行', '等待评审', '等待反问回答', '排队与中断'])
+  })
+
+  // Implementation gate of the local-check fixes (P3): the colours were decided over every row,
+  // the legend over the rows that draw a bar. A row without a running-time record could take a
+  // colour from a drawn one, which then fell into the hatched part, and the legend named a kind no
+  // bar held.
+  test('概要: a row that draws no bar takes no colour from one that does', async () => {
+    unitAnswer = (url) => ({
+      ...unitPage([
+        unitRow({
+          unitId: 'case-1',
+          taskId: 'case-1',
+          name: '交办',
+          autoMs: 20 * MINUTE,
+          waits: [{ kind: 'approval', ms: 10 * MINUTE }],
+          otherMs: 0,
+        }),
+        // Completion shares approval's colour and comes first; this row draws nothing.
+        unitRow({
+          unitId: 'task-3',
+          taskId: 'task-3',
+          name: '还在运行',
+          autoMs: null,
+          waits: [{ kind: 'completion', ms: 30 * MINUTE }],
+          otherMs: null,
+        }),
+      ]),
+      scope: echoOf(url),
+    })
+    mountUnits('/observability?aspect=records')
+    const table = await screen.findByTestId('observation-units-table')
+    expect(
+      within(cellOf(table, unitRowOf(table, 'case-1'), '时间花在哪')).getByRole('img', {
+        name: '时间花在哪: 自动执行 67%, 等待外部审批 33%',
+      }),
+    ).toBeTruthy()
+    const legend = within(screen.getByRole('group', { name: '明细' })).getByRole('list')
+    expect(
+      within(legend)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual(['自动执行', '等待外部审批'])
   })
 
   test('概要: unpriced cost reads "未定价" or "¥x 起"; a lower-bound token count carries a "+"', async () => {

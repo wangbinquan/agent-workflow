@@ -97,10 +97,23 @@ export function ObservationTrend(props: {
       title={title}
       header={
         <p className="muted observation-agg__note">
-          {t('observation.trend.subtitle', {
-            noun: scopeWords(props.type, t).noun,
-            bucket: t(`observation.trend.bucket.${bucket}`),
-          })}
+          {
+            // Platform calls belong to no task; the server buckets them by their own start —
+            // alone in their own type, and among the units under "everything".
+            props.type === 'platform'
+              ? t('observation.trend.subtitleCalls', {
+                  bucket: t(`observation.trend.bucket.${bucket}`),
+                })
+              : t(
+                  props.type === null
+                    ? 'observation.trend.subtitleAll'
+                    : 'observation.trend.subtitle',
+                  {
+                    noun: scopeWords(props.type, t).noun,
+                    bucket: t(`observation.trend.bucket.${bucket}`),
+                  },
+                )
+          }
         </p>
       }
       data-testid="observation-trend"

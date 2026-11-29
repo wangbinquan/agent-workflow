@@ -45,7 +45,7 @@ function run(partial: Partial<NodeRun> & { id: string }): NodeRun {
     shardKey: partial.shardKey ?? null,
     retryIndex: partial.retryIndex ?? 0,
     wgRound: null,
-    rerunCause: null,
+    rerunCause: partial.rerunCause ?? null,
     containerRunId: null,
     scopePath: '',
     reviewIteration: partial.reviewIteration ?? 0,
@@ -72,6 +72,7 @@ function renderDrawer(props: {
   nodeId: string | null
   workflowNodeKind: string | null
   runs: NodeRun[]
+  lineageRuns?: NodeRun[]
 }) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
@@ -85,6 +86,7 @@ function renderDrawer(props: {
           workflowNodeKind={props.workflowNodeKind}
           agentId={null}
           runs={props.runs}
+          lineageRuns={props.lineageRuns}
           outputs={[]}
           onClose={vi.fn()}
         />
@@ -137,6 +139,27 @@ describe('Session attempts dropdown picker', () => {
     expect(trigger).toBeTruthy()
     // Trigger shows the picked attempt's iter label (retryIndex=2).
     expect(trigger.textContent ?? '').toMatch(/failure retry #2/i)
+  })
+
+  // RFC-630 local-check fixes, implementation gate round 4 (P2): the workgroup room narrows the
+  // drawer's runs to one member, and a card's answer turn belongs to no member. The picker lists
+  // the member's attempts but names them from every run: the answer turn's protocol retry is a
+  // rerun after answers and the first failure retry since it.
+  test('a member-scoped picker names its attempts from every run of the task', () => {
+    const member = { nodeId: '__wg_member__', shardKey: 'card-1' } as const
+    const turn = run({ id: 'm1', ...member, rerunCause: 'wg-assignment', startedAt: 100 })
+    const asking = run({ id: 'm2', ...member, rerunCause: 'wg-protocol-retry', startedAt: 200 })
+    const answer = run({ id: 'm3', ...member, rerunCause: 'clarify-answer', startedAt: 300 })
+    const retry = run({ id: 'm4', ...member, rerunCause: 'wg-protocol-retry', startedAt: 400 })
+    renderDrawer({
+      nodeRunId: retry.id,
+      nodeId: member.nodeId,
+      workflowNodeKind: 'agent-single',
+      runs: [turn, asking, retry],
+      lineageRuns: [turn, asking, answer, retry],
+    })
+    const trigger = screen.getByRole('combobox', { name: /attempt/i })
+    expect(trigger.textContent ?? '').toMatch(/rerun after answers #1 · failure retry #1/i)
   })
 
   test('opening the listbox exposes one option per attempt + only the picked is aria-selected', () => {

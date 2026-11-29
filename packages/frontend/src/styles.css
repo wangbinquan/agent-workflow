@@ -6193,7 +6193,10 @@ code {
      /tasks toolbar) the labels used to collapse into vertical text. */
   white-space: nowrap;
 }
-.segmented__option:hover:not(:disabled) {
+/* Not on the selected option: this selector outranks `.segmented__option--active:hover`, and its
+   pale background under the selected option's white text left the label unreadable for as long
+   as the pointer stayed on the option just clicked (found in the RFC-630 local check). */
+.segmented__option:hover:not(:disabled):not(.segmented__option--active) {
   background: color-mix(in srgb, var(--accent) 18%, transparent);
 }
 .segmented__option--active,
@@ -30354,9 +30357,16 @@ button.status-chip {
 /* RFC-630 — a dense chart (a column a day over weeks): the columns thin out so the series fits
    the card; only the tallest column prints its value and only every n-th label is on the axis,
    so both may be wider than their column. */
+/* `min-width: 0`: a column's content-based minimum is its label, which is wider than a thin
+   column (and still takes its width when hidden). Without it every column kept 40px, nineteen
+   3-hour columns overflowed a half-width card, and the newest ones sat off to the right behind a
+   scroll (RFC-630 local check). The track is held to the column's width too, or it grows to the
+   label and the label starts at the column's left edge instead of being placed by its row. */
 .column-chart--dense .column-chart__col {
   flex: 1 0 8px;
+  min-width: 0;
   max-width: 40px;
+  grid-template-columns: minmax(0, 1fr);
 }
 .column-chart--dense .column-chart__bar,
 .column-chart--dense .column-chart__gap {
@@ -30369,8 +30379,27 @@ button.status-chip {
   display: flex;
   justify-content: center;
 }
+/* A hidden label still takes room: clipped to its column, it cannot widen the chart. */
 .column-chart--dense .column-chart__label[data-tick='false'] {
   visibility: hidden;
+  overflow: hidden;
+}
+/* A label is wider than its thin column. Centred, the last one — it names the newest column,
+   which a dense chart always labels — and the leftmost ran past the edge of the chart and were
+   cut off. They line up with the chart's edge instead and run inwards, over unlabelled
+   neighbours (`columnChartLabelEdges` says which). The tallest column's value does the same where
+   it would run past an edge (`columnChartValueEdge`). */
+.column-chart--dense .column-chart__label[data-edge='start'] {
+  justify-content: flex-start;
+}
+.column-chart--dense .column-chart__label[data-edge='end'] {
+  justify-content: flex-end;
+}
+.column-chart--dense .column-chart__value[data-edge='start'] {
+  align-self: flex-start;
+}
+.column-chart--dense .column-chart__value[data-edge='end'] {
+  align-self: flex-end;
 }
 
 .trend-chart__scroll {

@@ -76,6 +76,8 @@ import { callSliceOf, modelSliceOf } from './taskUnits'
 
 export interface EmployeeUnitExtras extends ProcessUnitRowExtras {
   readonly typeKey: string
+  /** Where the employee's type page lists it now; null when no page does (see the case row). */
+  readonly employeeTypeRef: ProcessEmployeeSummary['employeeTypeRef']
   readonly bucket: keyof ProcessEmployeeOutcomes | null
   readonly blockedSpans: number
   /** When the first region's spine finished; null when it never did. */
@@ -478,6 +480,10 @@ export async function loadEmployeeUnits(
       capped: false,
       rework,
       typeKey,
+      employeeTypeRef:
+        row.employeeTypeId === null || row.employeeTypeRevision === null
+          ? null
+          : { typeId: row.employeeTypeId, revision: row.employeeTypeRevision },
       bucket,
       blockedSpans: blocked.length,
       boundaryAt,
@@ -590,8 +596,10 @@ export function employeeSummary(input: {
   const { load, current, baseline, now } = input
   const facts = current.map((item) => item.facts)
   const extra = (item: ProcessUnitNumbers) => load.extras.get(item.facts.unit.id)
-  // The responsibility map follows the newest case's type revision.
-  const typeKey = current.map(extra).find((value) => value !== undefined)?.typeKey ?? null
+  // The responsibility map follows the newest case's type revision; the employee's own page is
+  // under the revision the employee is on now, which may be newer.
+  const newest = current.map(extra).find((value) => value !== undefined)
+  const typeKey = newest?.typeKey ?? null
   const manifest = typeKey === null ? null : (load.manifests.get(typeKey) ?? null)
   const reworkRefs = new Set(manifest?.reworkWorkItemRefs ?? [])
   const stages = manifestStages(manifest)
@@ -711,6 +719,7 @@ export function employeeSummary(input: {
     kind: 'digital-employee',
     typeId: manifest?.typeId ?? null,
     typeRevision: manifest?.typeRevision ?? null,
+    employeeTypeRef: newest?.employeeTypeRef ?? null,
     outcomes: outcomesOf(current, load.extras),
     cycle: cycleOf(current, load.extras, boundaryWorkItemOf(manifest)),
     firstPassApplicable: (manifest?.reworkWorkItemRefs ?? null) !== null,

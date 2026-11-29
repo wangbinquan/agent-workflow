@@ -1008,6 +1008,8 @@ export function caseRow(
     name: `case ${over.caseId}`,
     employeeId: 'emp-1',
     employeeName: 'Reviewer',
+    employeeTypeId: 'development',
+    employeeTypeRevision: 1,
     employeeRevision: 1,
     typeId: 'development',
     typeRevision: 1,

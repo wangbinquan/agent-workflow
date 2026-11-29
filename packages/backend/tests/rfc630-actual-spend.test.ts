@@ -320,6 +320,8 @@ function caseRow(
   return {
     name: `case ${over.caseId}`,
     employeeName: 'Ada',
+    employeeTypeId: 'type-1',
+    employeeTypeRevision: 1,
     employeeRevision: 1,
     typeId: 'type-1',
     typeRevision: 1,

@@ -496,7 +496,7 @@ export const observationZh = {
       subtitle: '{{count}} 个成功的{{noun}}，总历时合计 {{lead}}',
       auto: '自动执行',
       other: '排队与中断',
-      otherAndWaits: '排队、中断与其他等待',
+      otherWaits: '等待其他人工门（{{kinds}}）',
     },
     quality: {
       title: '已结束的怎么收场',
@@ -545,6 +545,10 @@ export const observationZh = {
     title: '变化 · {{metric}}',
     metricLabel: '变化图的指标',
     subtitle: '按{{noun}}开始的时间，{{bucket}}一段',
+    /** Platform calls belong to no task: they fall in the bucket of their own start. */
+    subtitleCalls: '按调用开始的时间，{{bucket}}一段',
+    /** Everything: units by their start, and the platform calls among them by their own. */
+    subtitleAll: '按{{noun}}开始的时间（任务之外的平台调用按调用自己开始的时间），{{bucket}}一段',
     bucket: { '1h': '每小时', '3h': '每 3 小时', day: '每天', week: '每周（从周一开始）' },
     point: '{{start}}：{{value}}',
     gap: '这一段没有样本',
@@ -667,7 +671,7 @@ export const observationZh = {
   hints: {
     title: '提升点',
     subtitle: '按固定规则从指标里算出来，不调用模型；样本太少的不提示。',
-    subtitleTop: '每个能力最多一条、每种提示最多一条，共 {{count}} 条，按严重程度排。',
+    subtitleTop: '每个能力最多一条、每种提示最多一条，最多 {{count}} 条，按严重程度排。',
     empty: '没有触发任何提示',
     emptyHint: '规则在样本太少时不会触发；也可能确实没有明显的问题。',
     go: '看{{aspect}}',
@@ -1013,7 +1017,7 @@ export const observationZh = {
     calls: '{{count}} 次调用',
     failedCalls: '其中 {{count}} 次失败或中断的调用',
     earlier: '其中 {{cost}}（{{tokens}} Token）来自更早开始的 {{units}} 个{{noun}}',
-    earlierNone: '这些调用都属于这段时间开始的{{noun}}，没有来自更早开始的。',
+    earlierNone: '没有来自更早开始的{{noun}}的调用。',
     detached: '已删除或已停用类型的任务：{{cost}}（{{tokens}} Token），计入合计',
     relation:
       '和上面“成本”的关系：上面是这段时间开始的{{noun}}到现在为止的全部消耗，含它们在这段时间之后花的；这里是这段时间里实际发生的调用，含更早开始的{{noun}}在这段时间里花的。',
@@ -1845,7 +1849,7 @@ export const observationEn: ObservationMessages = {
       subtitle: '{{count}} succeeded {{noun}}, lead time {{lead}} in total',
       auto: 'Automatic running',
       other: 'Queueing and interruptions',
-      otherAndWaits: 'Queueing, interruptions and other waiting',
+      otherWaits: 'Waiting at other gates ({{kinds}})',
     },
     quality: {
       title: 'How the ended ones ended',
@@ -1899,6 +1903,9 @@ export const observationEn: ObservationMessages = {
     title: 'Change · {{metric}}',
     metricLabel: 'Metric of the change chart',
     subtitle: 'By the time the {{noun}} started, {{bucket}}',
+    subtitleCalls: 'By the time each call started, {{bucket}}',
+    subtitleAll:
+      'By the time the {{noun}} started (platform calls outside tasks by their own start), {{bucket}}',
     bucket: { '1h': 'hourly', '3h': 'every 3 hours', day: 'daily', week: 'weekly (from Monday)' },
     point: '{{start}}: {{value}}',
     gap: 'No samples in this period',
@@ -2031,7 +2038,7 @@ export const observationEn: ObservationMessages = {
     subtitle:
       'Computed from the metrics by fixed rules; no model is involved, and nothing fires on too few samples.',
     subtitleTop:
-      'At most one per capability and one per kind of hint, {{count}} in all, most severe first.',
+      'At most one per capability, one per kind of hint and {{count}} in all, most severe first.',
     empty: 'No hint fired',
     emptyHint: 'Rules do not fire on too few samples; there may also be no obvious problem.',
     go: 'See {{aspect}}',
@@ -2394,8 +2401,7 @@ export const observationEn: ObservationMessages = {
     calls: '{{count}} calls',
     failedCalls: '{{count}} of them failed or interrupted calls',
     earlier: '{{cost}} ({{tokens}} tokens) of it from {{units}} {{noun}} started earlier',
-    earlierNone:
-      'All of these calls belong to {{noun}} started in the time range; none to earlier ones.',
+    earlierNone: 'None of these calls belong to {{noun}} started before the time range.',
     detached: 'Deleted tasks and retired task kinds: {{cost}} ({{tokens}} tokens), in the total',
     relation:
       'How it relates to “Cost” above: that is everything the {{noun}} started in the time range have spent up to now, including after the range; this is the calls that happened in the range, including those of {{noun}} started earlier.',

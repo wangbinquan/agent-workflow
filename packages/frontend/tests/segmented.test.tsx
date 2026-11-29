@@ -493,3 +493,36 @@ describe('segmented option nowrap (RFC-192)', () => {
     expect(block![0]).toMatch(/white-space:\s*nowrap/)
   })
 })
+
+// Found in the RFC-630 local check (2026-11-28): after clicking an option the pointer stays on
+// it, and the hover rule — which outranks `.segmented__option--active:hover` — painted its pale
+// background under the selected option's white text, leaving the label unreadable. No rule that
+// gives a hovered option a background may reach the selected one.
+describe('segmented option hover never reaches the selected option', () => {
+  test('every hover rule with a background excludes the active option', () => {
+    const css = readFileSync(
+      resolve(path.dirname(fileURLToPath(import.meta.url)), '../src/styles.css'),
+      'utf8',
+    ).replace(/\/\*[\s\S]*?\*\//g, '')
+    const rules = [...css.matchAll(/^([^{}@]*\.segmented__option[^{}]*:hover[^{}]*)\{([^}]*)\}/gm)]
+    expect(rules.length, 'the hover rules of the option').toBeGreaterThan(0)
+    let generic = 0
+    for (const [, selector, body] of rules) {
+      if (!/background/.test(body ?? '')) continue
+      for (const part of (selector ?? '').split(',').map((item) => item.trim())) {
+        if (!part.includes(':hover')) continue
+        // The selected option's own hover rule sets the selected colours on purpose.
+        if (
+          part.includes('.segmented__option--active') &&
+          !part.includes(':not(.segmented__option--active)')
+        )
+          continue
+        generic++
+        expect(part, 'a hover background must not apply to the selected option').toContain(
+          ':not(.segmented__option--active)',
+        )
+      }
+    }
+    expect(generic, 'the hover rule of an unselected option').toBeGreaterThan(0)
+  })
+})

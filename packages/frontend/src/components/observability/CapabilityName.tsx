@@ -46,14 +46,15 @@ export function capabilityPageLink(
         ? undefined
         : { label: t('observation.scope.open.agent'), to: '/agents/$id', params: { id: ref.id } }
     case 'digital-employee':
-      // The employee lives on its type's page; the type comes with the employee's own summary.
-      return detail?.kind === 'digital-employee' &&
-        detail.typeId !== null &&
-        detail.typeRevision !== null
+      // The employee lives on the page of the type revision it is on now, which comes with its own
+      // summary. Not the revision its cases ran under: after an upgrade that page lists nobody.
+      return detail?.kind === 'digital-employee' && detail.employeeTypeRef !== null
         ? {
             label: t('observation.scope.open.digital-employee'),
             to: '/digital-employees/$typeRef',
-            params: { typeRef: `${detail.typeId}@${detail.typeRevision}` },
+            params: {
+              typeRef: `${detail.employeeTypeRef.typeId}@${detail.employeeTypeRef.revision}`,
+            },
           }
         : undefined
     case 'platform':

@@ -47,7 +47,11 @@ import {
   validateObservationSearch,
   type ObservationSearch,
 } from '../src/components/observability/observationSearch'
-import { handleTargetOf, unitTimelineRows } from '../src/components/observability/unitViewModel'
+import {
+  handleTargetOf,
+  unitTimelineNeedsSeconds,
+  unitTimelineRows,
+} from '../src/components/observability/unitViewModel'
 import i18n from '../src/i18n'
 import { setBaseUrl, setToken } from '../src/stores/auth'
 import {
@@ -704,6 +708,34 @@ describe('RFC-630 unit view: the whole course', () => {
       ['review-1', 0],
       ['call', 0],
     ])
+  })
+
+  // RFC-630 local check (2026-11-28, real data): a task of a minute and a half read
+  // "22:21, 22:22, 22:22, 22:22, 22:23" on its ruler; ticks under a minute apart need seconds.
+  test('a task of a minute and a half reads distinct ticks, to the second', async () => {
+    const short = workflowTask({
+      unit: unitRow({ outcome: 'done', startedAt: T0, endedAt: T0 + 90_000 }),
+      timeline: [
+        lane('coder', { runs: [run({ id: 'c-1', startedAt: T0, endedAt: T0 + 90_000 })] }),
+      ],
+    })
+    get(`${BASE}/units/workflow/t-1`, () => ({ body: short }))
+    mount(at('overview'))
+    const swimlane = await screen.findByTestId('observation-unit-swimlane')
+    const ticks = (swimlane.querySelector('thead')?.textContent ?? '').match(
+      /\d{2}:\d{2}(:\d{2})?/g,
+    )
+    expect(ticks?.length).toBeGreaterThanOrEqual(2)
+    expect(ticks!.every((tick) => /^\d{2}:\d{2}:\d{2}$/.test(tick))).toBe(true)
+    expect(new Set(ticks).size).toBe(ticks!.length)
+  })
+
+  test('the ruler shows seconds when its ticks are less than a minute apart', () => {
+    const at = Date.UTC(2026, 10, 26, 6, 21, 34)
+    expect(unitTimelineNeedsSeconds({ from: at, to: at + 90_000 })).toBe(true)
+    expect(unitTimelineNeedsSeconds({ from: at, to: at + 4 * 60_000 - 1 })).toBe(true)
+    expect(unitTimelineNeedsSeconds({ from: at, to: at + 4 * 60_000 })).toBe(false)
+    expect(unitTimelineNeedsSeconds({ from: at, to: at + 15 * 60_000 })).toBe(false)
   })
 
   test('drawn: the review row the server kept under a stage filter, and the unnamed model’s runs', async () => {

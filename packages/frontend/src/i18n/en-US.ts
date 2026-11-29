@@ -7013,6 +7013,8 @@ export const enUS: Resources = {
     iterClarify: 'Rerun after answers #{{n}}',
     iterCrossClarify: 'cross-clarify#{{n}}',
     iterRetry: 'Failure retry #{{n}}',
+    iterOtherRerun: 'Other reruns',
+    iterManualRetry: 'Manual retry',
     iterInitial: 'First execution',
     statDependencyTree: 'Dependency tree',
     attempt: 'attempt {{n}}',

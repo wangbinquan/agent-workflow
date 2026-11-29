@@ -30,8 +30,11 @@ import i18n from '../src/i18n'
 import {
   COLUMN_CHART_DENSE_FROM,
   ColumnChart,
+  columnChartLabelEdges,
+  columnChartLabelWidth,
   columnChartPeak,
   columnChartTicks,
+  columnChartValueEdge,
   columnChartLegendParts,
   columnChartPartShares,
   type ColumnChartItem,
@@ -585,6 +588,35 @@ describe('ColumnChart, dense form', () => {
     }
   })
 
+  // RFC-630 local check (2026-11-28, real data): once nineteen 3-hour columns shrank to fit a
+  // half-width card, seven labels like "11/28 15:00" no longer fitted between them and the edge
+  // labels ran into their neighbours. With a measured width the named columns keep one and a
+  // half labels apart, and the newest column is still named.
+  test('with a measured width the named columns keep one and a half labels apart', () => {
+    const label = columnChartLabelWidth('11/28 15:00')
+    expect(label).toBeCloseTo(11 * 7.2)
+    expect(columnChartLabelWidth('11月28日')).toBeCloseTo(4 * 7.2 + 2 * 12)
+    for (const [count, width] of [
+      [19, 538],
+      [24, 538],
+      [31, 1100],
+      [56, 538],
+    ] as const) {
+      const ticks = columnChartTicks(count, { width, labelWidth: label })
+      expect(ticks[count - 1], `${count} in ${width}px`).toBe(true)
+      const column = Math.min(40, width / count)
+      const named = ticks.flatMap((tick, index) => (tick ? [index] : []))
+      expect(named.length, `${count} in ${width}px`).toBeGreaterThanOrEqual(2)
+      for (let index = 1; index < named.length; index++)
+        expect((named[index]! - named[index - 1]!) * column).toBeGreaterThanOrEqual(1.5 * label)
+    }
+    // Short labels in a wide chart keep about seven.
+    const short = columnChartTicks(31, { width: 1100, labelWidth: columnChartLabelWidth('11/28') })
+    expect(short).toEqual(columnChartTicks(31))
+    // Without a measurement: about seven, as before.
+    expect(columnChartTicks(19, { width: 0, labelWidth: label })).toEqual(columnChartTicks(19))
+  })
+
   test('the peak is the first column of the largest value; a chart of gaps has none', () => {
     expect(columnChartPeak(days(31))).toBe('d4')
     expect(
@@ -600,6 +632,105 @@ describe('ColumnChart, dense form', () => {
     const css = source('../src/styles.css')
     expect(css).toContain('.column-chart--dense .column-chart__col {')
     expect(css).toContain(".column-chart--dense .column-chart__label[data-tick='false'] {")
+  })
+
+  // RFC-630 local check (2026-11-28, real data): nineteen 3-hour columns of a custom range did
+  // not fit a half-width card. Each column kept its label's width (the content-based minimum of a
+  // flex item, hidden labels included), the chart overflowed and the newest columns sat behind a
+  // scroll, their label cut at the edge. Columns may shrink below their label and their track
+  // with them; a hidden label is clipped to its column; the edge labels and the tallest column's
+  // value on an edge column line up with the edge instead of running past it.
+  test('a dense chart fits its card: thin columns shrink, nothing runs past the edges', () => {
+    const css = source('../src/styles.css')
+    const rule = (selector: string) =>
+      css.match(
+        new RegExp(`^${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`, 'm'),
+      )?.[1] ?? ''
+    const column = rule('.column-chart--dense .column-chart__col')
+    expect(column).toMatch(/min-width:\s*0;/)
+    expect(column).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\);/)
+    expect(rule(".column-chart--dense .column-chart__label[data-tick='false']")).toMatch(
+      /overflow:\s*hidden;/,
+    )
+    expect(rule(".column-chart--dense .column-chart__label[data-edge='start']")).toMatch(
+      /justify-content:\s*flex-start/,
+    )
+    expect(rule(".column-chart--dense .column-chart__label[data-edge='end']")).toMatch(
+      /justify-content:\s*flex-end/,
+    )
+    expect(rule(".column-chart--dense .column-chart__value[data-edge='start']")).toMatch(
+      /align-self:\s*flex-start/,
+    )
+    expect(rule(".column-chart--dense .column-chart__value[data-edge='end']")).toMatch(
+      /align-self:\s*flex-end/,
+    )
+  })
+
+  test('the newest label lines up with the right edge, the leftmost with the left where it must', () => {
+    const named = (count: number, at: readonly number[]) =>
+      Array.from({ length: count }, (_, index) => at.includes(index))
+    // A plain chart aligns nothing.
+    expect(columnChartLabelEdges([true, true, true])).toEqual([null, null, null])
+    // The first column named: it starts at the edge; the last always ends at it.
+    const first = columnChartLabelEdges(named(19, [0, 6, 12, 18]))
+    expect(first[0]).toBe('start')
+    expect(first[18]).toBe('end')
+    expect(first.filter((edge) => edge !== null)).toHaveLength(2)
+    // The leftmost named column is the second one: centred, a 88px label on 25px columns would
+    // start 6.5px before the edge, so it starts at its column instead. Unmeasured, it is centred.
+    const room = { width: 23 * 25, labelWidth: 88 }
+    const second = named(23, [1, 12, 22])
+    expect(columnChartLabelEdges(second, room)[1]).toBe('start')
+    expect(columnChartLabelEdges(second)[1]).toBeNull()
+    // Further in it has room to be centred.
+    expect(columnChartLabelEdges(named(23, [4, 13, 22]), room)[4]).toBeNull()
+  })
+
+  // Implementation gate of the local-check fixes, round 2 (P3): the tallest column is often the
+  // one before the last (the newest bucket is partial), and its value, centred, ran past the edge;
+  // and in a narrow chart a leftmost label lined up with the left edge ran into the last one.
+  test('the tallest column’s value lines up with an edge it would run past', () => {
+    // Unmeasured: only the first and the last column are known to be at an edge.
+    expect(columnChartValueEdge(30, 0, 40)).toBe('start')
+    expect(columnChartValueEdge(30, 29, 40)).toBe('end')
+    expect(columnChartValueEdge(30, 28, 40)).toBeNull()
+    // 62 daily columns in a 538px card: about 8.7px each.
+    const room = { width: 538 }
+    expect(columnChartValueEdge(62, 60, 40, room)).toBe('end')
+    expect(columnChartValueEdge(62, 1, 40, room)).toBe('start')
+    expect(columnChartValueEdge(62, 30, 40, room)).toBeNull()
+    expect(columnChartValueEdge(62, -1, 40, room)).toBeNull()
+  })
+
+  test('in a narrow chart the leftmost label gives way rather than meet the last', () => {
+    const named = (ticks: readonly boolean[]) =>
+      ticks.flatMap((tick, index) => (tick ? [index] : []))
+    // 16 columns of 18.75px, 150px labels: columns 3 and 15 would be named, the first lined up
+    // with the left edge, and the two would overlap by 56px.
+    expect(named(columnChartTicks(16, { width: 300, labelWidth: 150 }))).toEqual([15])
+    // With room, the leftmost is centred and stays.
+    expect(named(columnChartTicks(16, { width: 640, labelWidth: 150 }))).toEqual([3, 9, 15])
+  })
+
+  test('with a measured width the chart names only the columns it has room for', () => {
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue({ width: 538 } as DOMRect)
+    const hours = Array.from({ length: 19 }, (_, index) => ({
+      key: `h${index}`,
+      label: `11/${String(26 + Math.floor((9 + 3 * index) / 24)).padStart(2, '0')} ${String((9 + 3 * index) % 24).padStart(2, '0')}:00`,
+      value: index === 3 ? 10 : 0,
+      valueText: String(index === 3 ? 10 : 0),
+    }))
+    render(<ColumnChart items={hours} label="每 3 小时" />)
+    const labels = [...document.querySelectorAll<HTMLElement>('.column-chart__label')]
+    const shown = labels.filter((label) => label.dataset.tick !== 'false')
+    // Unmeasured it would name seven; at 538px four fit one and a half labels apart.
+    expect(columnChartTicks(19).filter(Boolean)).toHaveLength(7)
+    expect(shown.length).toBeLessThan(7)
+    expect(shown.at(-1)!.textContent).toBe(hours.at(-1)!.label)
+    expect(shown.at(-1)!.dataset.edge).toBe('end')
+    rect.mockRestore()
   })
 })
 

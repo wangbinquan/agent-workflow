@@ -1162,7 +1162,7 @@ describe('RFC-630 page: improvement hints', () => {
     mount('/observability')
     const card = await screen.findByTestId('observation-hints')
     expect(
-      within(card).getByText('每个能力最多一条、每种提示最多一条，共 4 条，按严重程度排。'),
+      within(card).getByText('每个能力最多一条、每种提示最多一条，最多 4 条，按严重程度排。'),
     ).toBeTruthy()
     const items = within(card).getAllByRole('listitem')
     expect(items.map((item) => item.getAttribute('data-hint'))).toEqual([
@@ -1259,7 +1259,7 @@ describe('RFC-630 page: improvement hints', () => {
     mount('/observability?type=workflow')
     const card = await screen.findByTestId('observation-hints')
     expect(
-      within(card).getByText('每个能力最多一条、每种提示最多一条，共 4 条，按严重程度排。'),
+      within(card).getByText('每个能力最多一条、每种提示最多一条，最多 4 条，按严重程度排。'),
     ).toBeTruthy()
     expect(within(card).getByText('没有触发任何提示')).toBeTruthy()
     expect(
@@ -1329,7 +1329,12 @@ describe('RFC-630 page: the trend', () => {
     })
     mount('/observability')
     expect(await screen.findByRole('heading', { name: '变化 · 任务与交办数' })).toBeTruthy()
-    expect(screen.getByText('按任务与交办开始的时间，每天一段')).toBeTruthy()
+    // Under "everything" the platform calls among the units are bucketed by their own start.
+    expect(
+      screen.getByText(
+        '按任务与交办开始的时间（任务之外的平台调用按调用自己开始的时间），每天一段',
+      ),
+    ).toBeTruthy()
     const picker = screen.getByRole('radiogroup', { name: '变化图的指标' })
     expect(
       within(picker)
@@ -1472,7 +1477,7 @@ describe('RFC-630 page: actual spend', () => {
     expect(screen.queryByTestId('observation-actual-detached')).toBeNull()
     // Nothing came from units started earlier: said in words, not as "未定价" for an empty share.
     expect(screen.getByTestId('observation-actual-earlier').textContent).toBe(
-      '这些调用都属于这段时间开始的任务，没有来自更早开始的。',
+      '没有来自更早开始的任务的调用。',
     )
     const label = dayLabel(DAY1)
     const chart = screen.getByRole('group', { name: '按调用开始的时间，每天一段' })
@@ -1531,6 +1536,11 @@ describe('RFC-630 page: where actual spend is not offered', () => {
     )
     expect(screen.queryByTestId('observation-actual')).toBeNull()
     expect(asked()).toBe(0)
+    // RFC-630 local check (2026-11-28, real data): the trend said "按任务与交办开始的时间" here,
+    // but platform calls belong to no task and the server buckets them by their own start.
+    const trend = await screen.findByTestId('observation-trend')
+    expect(within(trend).getByText(/^按调用开始的时间，/)).toBeTruthy()
+    expect(within(trend).queryByText(/任务与交办开始的时间/)).toBeNull()
   })
 
   test('system work that runs as a session of its own has the card', async () => {

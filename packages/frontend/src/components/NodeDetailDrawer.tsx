@@ -78,6 +78,12 @@ interface Props {
    */
   agentId: string | null
   runs: NodeRun[]
+  /**
+   * Every run of the task, when `runs` is narrowed for display — the workgroup room scopes it to
+   * one member, and a card's answer turn is attributed to no member. Retry counts, clarify rounds
+   * and run labels are derived from it; absent, from `runs`.
+   */
+  lineageRuns?: NodeRun[]
   outputs: NodeRunOutput[]
   onClose: () => void
   /** Allows the drawer to navigate between sibling/child runs. */
@@ -104,12 +110,14 @@ export function NodeDetailDrawer({
   workflowNodeKind,
   agentId,
   runs,
+  lineageRuns,
   outputs,
   onClose,
   onSelectRun,
   observation,
 }: Props) {
   const { t } = useTranslation()
+  const allRuns = lineageRuns ?? runs
   const [tab, setTab] = useState<Tab>('session')
   const [cascade, setCascade] = useState(true)
   const qc = useQueryClient()
@@ -151,7 +159,9 @@ export function NodeDetailDrawer({
   const children = runs.filter((r) => r.parentNodeRunId === nodeRunId)
   // Unified run history — every sibling node_run of the same nodeId, with
   // the active row highlighted in place. See node-history.ts for why we
-  // collapsed the previous two-section layout into one.
+  // collapsed the previous two-section layout into one. It holds top-level
+  // rows only: the retry count and clarify round of a run are derived from
+  // `runs`, where a fan-out shard finds the rows of its own wrapper run.
   const history = nodeRunHistory(run, runs)
 
   const tabs: Array<TabDef<Tab>> = [
@@ -252,6 +262,7 @@ export function NodeDetailDrawer({
                 <SessionTab
                   taskId={taskId}
                   runs={runs}
+                  lineageRuns={allRuns}
                   nodeId={nodeId}
                   selectedRunId={nodeRunId}
                   workflowNodeKind={workflowNodeKind}
@@ -263,6 +274,7 @@ export function NodeDetailDrawer({
                 <StatsTab
                   run={run}
                   history={history}
+                  runs={allRuns}
                   onPickRetry={onSelectRun}
                   agentId={agentId}
                   observation={observation ?? null}
@@ -373,12 +385,15 @@ function StatsDependencyTreeRow({ agentId }: { agentId: string }) {
 function StatsTab({
   run,
   history,
+  runs,
   onPickRetry,
   agentId,
   observation,
 }: {
   run: NodeRun
   history: NodeRun[]
+  /** Every run of the task: a fan-out shard's retries hang off its wrapper run, not in `history`. */
+  runs: NodeRun[]
   onPickRetry?: (id: string) => void
   /** RFC-022: primary agent name; null hides the dependency-tree section. */
   agentId: string | null
@@ -453,13 +468,13 @@ function StatsTab({
           ordinal in retryIndex (pre-0095 rows still do), so the raw column
           would read "retried N times" on a turn that never failed — the
           lineage derivation holds under both the old and RFC-189 semantics. */}
-        <dd>{displayRetryForRun(run, history)}</dd>
+        <dd>{displayRetryForRun(run, runs)}</dd>
         {run.opencodeSessionId !== null && run.opencodeSessionId.length > 0 && (
           <>
             <dt>{t('nodeDrawer.statSession')}</dt>
             <dd data-testid="rfc026-session-id">
               <code>{run.opencodeSessionId.slice(0, 16)}</code>
-              {clarifyRoundForRun(run, history) > 0 && (
+              {clarifyRoundForRun(run, runs) > 0 && (
                 <span
                   className="chip chip--tight"
                   data-testid="rfc026-session-chip"
@@ -563,8 +578,9 @@ function StatsTab({
                             {formatIterationLabel(
                               r,
                               { t },
-                              clarifyRoundForRun(r, history),
-                              displayRetryForRun(r, history),
+                              clarifyRoundForRun(r, runs),
+                              displayRetryForRun(r, runs),
+                              runs,
                             )}
                           </code>{' '}
                           <StatusChip kind={nodeRunStatusToKind(r.status)}>

@@ -448,6 +448,14 @@ export interface ProcessEmployeeCaseRow {
   readonly employeeId: string
   /** The employee's current name; null when the employee no longer exists. */
   readonly employeeName: string | null
+  /**
+   * The type and revision the employee is on now, under which its type's page lists it. A case
+   * keeps the revision it was created under (`typeId`/`typeRevision`), so after the employee moves
+   * to a newer revision the two differ. Both null when the employee no longer exists or is
+   * archived (no type page lists it then).
+   */
+  readonly employeeTypeId: string | null
+  readonly employeeTypeRevision: number | null
   readonly employeeRevision: number
   readonly typeId: string
   readonly typeRevision: number

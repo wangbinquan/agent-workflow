@@ -33,7 +33,12 @@ import {
   type ObservationSearch,
 } from './observationSearch'
 import { OBSERVATION_CAUSE_FILL as CAUSE_FILL } from './ObservationSplit'
-import { unitTimelineRows, unitTimelineSpan, type UnitTimelineRow } from './unitViewModel'
+import {
+  unitTimelineNeedsSeconds,
+  unitTimelineRows,
+  unitTimelineSpan,
+  type UnitTimelineRow,
+} from './unitViewModel'
 
 /** A gate outcome as people read it; an outcome the vocabulary does not know is shown as recorded. */
 export function gateOutcomeName(outcome: string, t: Translate): string {
@@ -190,6 +195,7 @@ export function UnitTimeline(props: { detail: ObservationUnitDetail; search: Obs
       </Card>
     )
   const span = unitTimelineSpan(detail, rows)
+  const seconds = unitTimelineNeedsSeconds(span)
   const lane = unitSwimlane(
     rows,
     (row) => (
@@ -215,7 +221,7 @@ export function UnitTimeline(props: { detail: ObservationUnitDetail; search: Obs
         to={span.to}
         rows={lane.rows}
         legend={lane.legend}
-        formatTick={(time) => shortDateTime(time, language)}
+        formatTick={(time) => shortDateTime(time, language, { seconds })}
         testid="observation-unit-swimlane"
       />
     </Card>

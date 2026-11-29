@@ -22,13 +22,23 @@ import { SessionConversationPanel } from './SessionConversationPanel'
 interface Props {
   taskId: string
   runs: NodeRun[]
+  /** Every run of the task, when `runs` is narrowed for display; the labels are derived from it. */
+  lineageRuns?: NodeRun[]
   nodeId: string | null
   selectedRunId: string
   workflowNodeKind: string | null
 }
 
-export function SessionTab({ taskId, runs, nodeId, selectedRunId, workflowNodeKind }: Props) {
+export function SessionTab({
+  taskId,
+  runs,
+  lineageRuns,
+  nodeId,
+  selectedRunId,
+  workflowNodeKind,
+}: Props) {
   const { t } = useTranslation()
+  const allRuns = lineageRuns ?? runs
 
   const attempts = useMemo(
     () =>
@@ -60,6 +70,7 @@ export function SessionTab({ taskId, runs, nodeId, selectedRunId, workflowNodeKi
     <div className="session-history">
       <AttemptPicker
         attempts={attempts}
+        lineageRuns={allRuns}
         pickedId={picked.id}
         onPick={setPickedId}
         isFanoutParent={(a) => isFanoutParentRun(a, attempts)}
@@ -114,11 +125,14 @@ export function SessionTab({ taskId, runs, nodeId, selectedRunId, workflowNodeKi
  */
 function AttemptPicker({
   attempts,
+  lineageRuns,
   pickedId,
   onPick,
   isFanoutParent,
 }: {
   attempts: NodeRun[]
+  /** Every run the labels are derived from (at least `attempts`). */
+  lineageRuns: NodeRun[]
   pickedId: string
   onPick: (id: string) => void
   isFanoutParent: (a: NodeRun) => boolean
@@ -153,12 +167,13 @@ function AttemptPicker({
           : formatIterationLabel(
               latest,
               { t },
-              clarifyRoundForRun(latest, attempts),
-              displayRetryForRun(latest, attempts),
+              clarifyRoundForRun(latest, lineageRuns),
+              displayRetryForRun(latest, lineageRuns),
+              lineageRuns,
             )
         return { value: latest.id, label }
       }),
-    [groups, attempts, t],
+    [groups, lineageRuns, t],
   )
 
   // Map the latest-id back to its group for renderOption / renderValue.

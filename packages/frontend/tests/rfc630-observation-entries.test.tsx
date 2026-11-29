@@ -260,12 +260,12 @@ function run(partial: Partial<NodeRun> & { id: string }): NodeRun {
     id: partial.id,
     taskId: 't-1',
     nodeId: partial.nodeId ?? 'coder',
-    parentNodeRunId: null,
+    parentNodeRunId: partial.parentNodeRunId ?? null,
     iteration: 0,
-    shardKey: null,
+    shardKey: partial.shardKey ?? null,
     retryIndex: partial.retryIndex ?? 0,
     wgRound: null,
-    rerunCause: null,
+    rerunCause: partial.rerunCause ?? null,
     containerRunId: null,
     scopePath: '',
     reviewIteration: partial.reviewIteration ?? 0,
@@ -287,7 +287,11 @@ function run(partial: Partial<NodeRun> & { id: string }): NodeRun {
   }
 }
 
-function mountDrawer(observation: ObservationLinkTarget | null, runs = [run({ id: 'r1' })]) {
+function mountDrawer(
+  observation: ObservationLinkTarget | null,
+  runs = [run({ id: 'r1' })],
+  lineageRuns?: NodeRun[],
+) {
   // The session and events tabs read the server; neither is under test here.
   vi.spyOn(globalThis, 'fetch').mockImplementation(
     async () =>
@@ -318,6 +322,7 @@ function mountDrawer(observation: ObservationLinkTarget | null, runs = [run({ id
         workflowNodeKind="agent-single"
         agentId={null}
         runs={runs}
+        lineageRuns={lineageRuns}
         outputs={[]}
         onClose={() => {}}
         observation={observation}
@@ -364,6 +369,62 @@ describe('RFC-630 entries: the node drawer', () => {
     await statsTab()
     expect(await screen.findByText(i18n.t('observation.tokens.input'))).toBeTruthy()
     expect(screen.queryByRole('link', { name: '查看观测' })).toBeNull()
+  })
+
+  // Implementation gate of the local-check fixes, round 2 (P1): the statistics took the retry
+  // count from the run history, which keeps top-level rows only; a fan-out shard hangs off its
+  // wrapper's run, found no earlier attempts and read 1 for every retry.
+  test('a retried fan-out shard shows how many retries it is', async () => {
+    const shard = { nodeId: 'audit', parentNodeRunId: 'w-1', shardKey: 'src/a.ts' } as const
+    mountDrawer(null, [
+      run({ id: 'w-1', nodeId: 'audit', rerunCause: 'initial' }),
+      run({ id: 's-0', ...shard, rerunCause: 'fanout-shard', status: 'failed' }),
+      run({ id: 's-1', ...shard, rerunCause: 'process-retry', retryIndex: 1, status: 'failed' }),
+      run({ id: 's-2', ...shard, rerunCause: 'process-retry', retryIndex: 2 }),
+    ])
+    await statsTab()
+    const panel = await screen.findByRole('tabpanel')
+    const retries = within(panel).getByText(i18n.t('nodeDrawer.statRetry'), { selector: 'dt' })
+    expect(retries.nextElementSibling?.textContent).toBe('2')
+  })
+
+  // Implementation gate of the local-check fixes, round 3 (P2): the workgroup room scopes the
+  // drawer's runs to one member, and a card's answer turn is attributed to no member. Derived
+  // from that list, its protocol retry lost "反问后续跑 #1"; the labels come from every run.
+  test('a member-scoped drawer derives its labels from every run of the task', async () => {
+    const member = { nodeId: '__wg_member__', shardKey: 'card-1' } as const
+    const turn = run({ id: 'm-1', ...member, rerunCause: 'wg-assignment' })
+    const answer = run({ id: 'm-2', ...member, rerunCause: 'clarify-answer' })
+    const protocol = run({ id: 'm-3', ...member, rerunCause: 'wg-protocol-retry' })
+    mountDrawer(null, [turn, protocol], [turn, answer, protocol])
+    await statsTab()
+    const history = within(await screen.findByRole('tabpanel')).getByTestId('stats-history-list')
+    expect(history.textContent).toContain('反问后续跑 #1 · 失败重试 #1')
+  })
+
+  // Round 4 (P2): the "重试" value counts the failure retries of the answer turn's lineage, not
+  // of the member's list (the session picker's half is in session-attempts-picker.test.tsx).
+  test('a member-scoped drawer counts retries over every run', async () => {
+    const member = { nodeId: '__wg_member__', shardKey: 'card-1' } as const
+    const turn = run({ id: 'm-1', ...member, rerunCause: 'wg-assignment' })
+    const asking = run({ id: 'm-2', ...member, rerunCause: 'wg-protocol-retry' })
+    const answer = run({ id: 'm-3', ...member, rerunCause: 'clarify-answer' })
+    const retry = run({ id: 'm-4', ...member, rerunCause: 'wg-protocol-retry' })
+    mountDrawer(null, [turn, asking, retry], [turn, asking, answer, retry])
+    // From the member's list alone this retry would be the second in a row.
+    await statsTab()
+    const panel = await screen.findByRole('tabpanel')
+    const retries = within(panel).getByText(i18n.t('nodeDrawer.statRetry'), { selector: 'dt' })
+    expect(retries.nextElementSibling?.textContent).toBe('1')
+  })
+
+  test('the workgroup room hands the drawer every run of the task for its labels', () => {
+    const src = readFileSync(
+      resolve(import.meta.dirname, '..', 'src/components/workgroup/room/WorkgroupRoom.tsx'),
+      'utf8',
+    )
+    expect(src).toContain('runs={drawerRuns}')
+    expect(src).toContain('lineageRuns={nodeRuns.data.runs}')
   })
 
   test('the statistics tab names its numbers as the observation page does (proposal §7)', async () => {

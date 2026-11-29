@@ -95,6 +95,15 @@ export function unitTimelineRows(timeline: readonly ObservationTimelineStage[]):
   }))
 }
 
+/**
+ * Whether the ruler of the whole course needs seconds: its five ticks are a quarter of the span
+ * apart, and ticks less than a minute apart all read the same minute (RFC-630 local check,
+ * 2026-11-28, real data: a task of a minute and a half read "22:21, 22:22, 22:22, 22:22, 22:23").
+ */
+export function unitTimelineNeedsSeconds(span: { readonly from: number; readonly to: number }) {
+  return (span.to - span.from) / 4 < 60_000
+}
+
 /** The axis of the whole course: from the unit's start (or its first segment) to its end or now. */
 export function unitTimelineSpan(
   detail: Pick<ObservationUnitDetail, 'unit' | 'asOf'>,

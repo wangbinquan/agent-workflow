@@ -701,6 +701,12 @@ export interface ProcessEmployeeSummary extends ProcessSummaryBase {
   /** The employee type and revision the responsibility map was read from (the newest case's). */
   readonly typeId: string | null
   readonly typeRevision: number | null
+  /**
+   * The type and revision the employee is on now: its type's page lists it there. It can be newer
+   * than `typeRevision` (the employee moved on after its newest case). Null when the employee no
+   * longer exists or is archived.
+   */
+  readonly employeeTypeRef: { readonly typeId: string; readonly revision: number } | null
   readonly outcomes: ProcessEmployeeOutcomes
   readonly cycle: ProcessEmployeeCycle | null
   /** false: the employee type declares no rework work items, so first-pass is not computed. */

@@ -215,19 +215,26 @@ export function durationSpread(stat: ProcessStat, t: Translate): string {
 
 /**
  * The fill of each kind of waiting. Colour follows the kind of wait, never its
- * rank in one subject, so the same wait is the same colour on every page. Kinds
- * that share a fill rarely occur together; when they do, the later one joins the
- * muted part, whose label then says that it holds waiting too (`coloredWaits`).
+ * rank in one subject, so the same wait is the same colour on every page. There
+ * are fewer colours than kinds, so a colour is shared only by kinds of different
+ * capability types: workflows wait on review and clarify, workgroups on clarify,
+ * completion, delivery and plan confirmation, digital employees on review and
+ * clarify of their tools, approval and blocks. Within one type every kind has its
+ * own colour; only a view that mixes types can hold two kinds of one colour, and
+ * then the later one joins the hatched part of other waiting (`coloredWaits`).
  */
 const WAIT_FILL: Readonly<Record<ProcessGateKind, VizFill>> = {
   review: 'cat-2',
   delivery: 'cat-2',
   clarify: 'cat-3',
-  blocked: 'cat-3',
   completion: 'cat-4',
-  'plan-confirm': 'cat-4',
   approval: 'cat-4',
+  'plan-confirm': 'cat-5',
+  blocked: 'cat-5',
 }
+
+/** The part of a time split that holds the kinds of waiting with no colour of their own. */
+export const OTHER_WAITS_PART = 'other-waits'
 
 export interface TimeSplitLike {
   readonly autoMs: number | null
@@ -242,29 +249,40 @@ export interface TimeSplitLike {
  */
 export function coloredWaits(splits: readonly TimeSplitLike[]): {
   readonly colored: ReadonlySet<ProcessGateKind>
-  /** Some kind of waiting found no colour and sits in the muted part. */
-  readonly folds: boolean
+  /** Kinds of waiting here that found no colour, in gate order: they share the hatched part. */
+  readonly folded: readonly ProcessGateKind[]
 } {
   const present = new Set(splits.flatMap((split) => split.waits.map((wait) => wait.kind)))
   const taken = new Set<VizFill>(['cat-1'])
   const colored = new Set<ProcessGateKind>()
-  let folds = false
+  const folded: ProcessGateKind[] = []
   for (const kind of PROCESS_GATE_KINDS) {
     if (!present.has(kind)) continue
     const fill = WAIT_FILL[kind]
-    if (taken.has(fill)) folds = true
+    if (taken.has(fill)) folded.push(kind)
     else {
       taken.add(fill)
       colored.add(kind)
     }
   }
-  return { colored, folds }
+  return { colored, folded }
+}
+
+/** "等待其他人工门（…）": the hatched part, naming the kinds of waiting it holds. */
+function otherWaitsLabel(kinds: readonly ProcessGateKind[], t: Translate): string {
+  return t('observation.split.time.otherWaits', {
+    kinds: kinds
+      .map((kind) => t(`observation.gate.${kind}`))
+      .join(t('observation.page.listSeparator')),
+  })
 }
 
 /**
  * Where a unit's time went, as the parts of one bar: running, each kind of waiting, the rest.
  * `scheme` is the colour assignment shared with the other bars under the same legend; a bar
- * on its own decides for itself.
+ * on its own decides for itself. Waiting is never counted as queueing: a kind without a colour
+ * of its own goes to the hatched part of other waiting, so the waiting parts always add up to
+ * the waiting share, and the muted part is only queueing and interruptions.
  */
 export function timeParts(
   split: TimeSplitLike,
@@ -272,7 +290,7 @@ export function timeParts(
   scheme: ReturnType<typeof coloredWaits> = coloredWaits([split]),
 ): SegmentedBarPart[] {
   const parts: SegmentedBarPart[] = []
-  let folded = 0
+  const folded: { readonly kind: ProcessGateKind; readonly ms: number }[] = []
   if (split.autoMs !== null) {
     parts.push({
       key: 'auto',
@@ -284,7 +302,7 @@ export function timeParts(
   }
   for (const wait of split.waits) {
     if (!scheme.colored.has(wait.kind)) {
-      folded += wait.ms
+      folded.push(wait)
       continue
     }
     parts.push({
@@ -295,14 +313,24 @@ export function timeParts(
       fill: WAIT_FILL[wait.kind],
     })
   }
-  const other = (split.otherMs ?? 0) + folded
+  if (folded.length > 0) {
+    const ms = folded.reduce((sum, wait) => sum + wait.ms, 0)
+    parts.push({
+      key: OTHER_WAITS_PART,
+      label: otherWaitsLabel(
+        PROCESS_GATE_KINDS.filter((kind) => folded.some((wait) => wait.kind === kind)),
+        t,
+      ),
+      amount: ms,
+      valueText: duration(ms, t),
+      fill: 'wait',
+    })
+  }
+  const other = split.otherMs ?? 0
   if (other > 0 || parts.length === 0) {
     parts.push({
       key: 'other',
-      // Waiting that found no colour is in here: the part must not be called queueing alone.
-      label: t(
-        scheme.folds ? 'observation.split.time.otherAndWaits' : 'observation.split.time.other',
-      ),
+      label: t('observation.split.time.other'),
       amount: other,
       valueText: duration(other, t),
       fill: 'other',
@@ -320,13 +348,22 @@ export function timeLegend(
   const byKey = new Map<string, SegmentedBarPart>()
   for (const split of splits)
     for (const part of timeParts(split, t, scheme))
-      if (!byKey.has(part.key)) byKey.set(part.key, part)
+      if (!byKey.has(part.key))
+        // The legend names every kind the hatched part holds anywhere under it.
+        byKey.set(
+          part.key,
+          part.key === OTHER_WAITS_PART
+            ? { ...part, label: otherWaitsLabel(scheme.folded, t) }
+            : part,
+        )
   const rank = (key: string) =>
     key === 'auto'
       ? -1
-      : key === 'other'
+      : key === OTHER_WAITS_PART
         ? PROCESS_GATE_KINDS.length
-        : PROCESS_GATE_KINDS.indexOf(key as ProcessGateKind)
+        : key === 'other'
+          ? PROCESS_GATE_KINDS.length + 1
+          : PROCESS_GATE_KINDS.indexOf(key as ProcessGateKind)
   return [...byKey.values()].sort((a, b) => rank(a.key) - rank(b.key))
 }
 

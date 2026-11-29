@@ -698,6 +698,8 @@ describe('RFC-630 a case folds in its internal host tasks only', () => {
     name: 'Fix login',
     employeeId: 'emp-1',
     employeeName: 'Java backend',
+    employeeTypeId: 'development',
+    employeeTypeRevision: 11,
     employeeRevision: 3,
     typeId: 'development',
     typeRevision: 11,

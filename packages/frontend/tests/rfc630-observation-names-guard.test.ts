@@ -230,14 +230,19 @@ describe('RFC-630 guard: the names of proposal §7 outside the page', () => {
       'Tokens total',
       'Cache create',
     ])
-    // The causes of an execution in the run history: 首次执行、失败重试 #n、评审返工 #n、反问后续跑 #n,
-    // named as the observation page names the causes (`observation.cause.*`).
+    // The causes of an execution in the run history: 首次执行、失败重试 #n、评审返工 #n、反问后续跑 #n、
+    // 其它重跑, named as the observation page names the causes (`observation.cause.*`).
     for (const bundle of [zhCN, enUS]) {
       const cause = bundle.observation.cause
       expect(bundle.nodeDrawer.iterInitial).toBe(cause.first)
       expect(bundle.nodeDrawer.iterRetry).toBe(`${cause['auto-retry']} #{{n}}`)
       expect(bundle.nodeDrawer.iterReview).toBe(`${cause['review-rework']} #{{n}}`)
       expect(bundle.nodeDrawer.iterClarify).toBe(`${cause['clarify-rerun']} #{{n}}`)
+      expect(bundle.nodeDrawer.iterOtherRerun).toBe(cause['other-rerun'])
+      // A manual retry's placeholder row, named as the unit's operations name the user's retry.
+      expect(bundle.nodeDrawer.iterManualRetry).toBe(
+        bundle.observation.unit.operations.action['task-retry-node'],
+      )
     }
     // The four token classes, their sum and the execution time come from the observation
     // vocabulary; the drawer's own keys for them are gone.
