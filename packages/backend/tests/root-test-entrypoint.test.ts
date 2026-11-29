@@ -439,10 +439,14 @@ describe('repository test entrypoint', () => {
     ])
       expect(timings.files[path]).toBeGreaterThan(30_000)
     // Durations are whole-file wall clock (module load, hooks and tests). The first file summed
-    // per-test times instead: this suite's tests take 1.7 s but its setup about 27 s, so the
-    // RFC-395 suites looked short, packed onto shards 23-25 and all three were cancelled at the
-    // 15-minute budget (run 41301089649).
-    expect(timings.files['packages/backend/tests/rfc395-v1-golden.test.ts']).toBeGreaterThan(10_000)
+    // per-test times instead: this suite's tests take ~1.7 s while its setup used to take ~27 s
+    // (run 41301089649). RFC-631 T4's Layer B PG catalog + Epoch-1 template reuse cut whole-file
+    // wall clock to ~4.6 s, still well above the per-test-only sum; also guard the heavier
+    // RFC-395 source-manifest suite above 30 s.
+    expect(timings.files['packages/backend/tests/rfc395-v1-golden.test.ts']).toBeGreaterThan(3_000)
+    expect(
+      timings.files['packages/backend/tests/rfc395-production-source-manifest.test.ts'],
+    ).toBeGreaterThan(30_000)
     expect(
       Object.entries(timings.files).every(
         ([path, ms]) =>

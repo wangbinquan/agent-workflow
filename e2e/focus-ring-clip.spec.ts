@@ -970,6 +970,9 @@ const ROUTES = [
  *
  * Per-route granularity is preserved in the failure message instead.
  */
+const FOCUSABLE_IN_PAGE =
+  'main :is(a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex="0"], [role="tab"], [role="button"])'
+
 async function waitForSettledPaint(page: Page): Promise<void> {
   await page.evaluate(
     () =>
@@ -977,6 +980,14 @@ async function waitForSettledPaint(page: Page): Promise<void> {
         requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
       }),
   )
+}
+
+async function waitForRouteContent(page: Page): Promise<void> {
+  await expect(page.locator('.app-shell, .page, main').first()).toBeVisible()
+  // At <=720px the sidebar collapses, so `.app-shell` alone can become visible
+  // before a lazy route chunk finishes mounting real focusable controls in `main`.
+  await expect(page.locator(FOCUSABLE_IN_PAGE).first()).toBeVisible({ timeout: 10_000 })
+  await waitForSettledPaint(page)
 }
 
 test('focus rings are not clipped anywhere', async ({ page }) => {
@@ -1037,8 +1048,7 @@ test('focus rings are not clipped anywhere', async ({ page }) => {
         const cdp = cdps[0]!
         for (const route of ROUTES) {
           await p.goto(`${daemon.baseUrl}${route}`, { waitUntil: 'domcontentloaded' })
-          await expect(p.locator('.app-shell, .page, main').first()).toBeVisible()
-          await waitForSettledPaint(p)
+          await waitForRouteContent(p)
           record(route, await auditPage(p, cdp))
         }
 
@@ -1108,8 +1118,7 @@ test('focus rings are not clipped anywhere', async ({ page }) => {
         await p.goto(`${daemon.baseUrl}/workgroups/${seededWorkgroupId}`, {
           waitUntil: 'domcontentloaded',
         })
-        await expect(p.locator('.app-shell, .page, main').first()).toBeVisible()
-        await waitForSettledPaint(p)
+        await waitForRouteContent(p)
         record('/workgroups/{id}', await auditPage(p, cdp))
 
         // Review detail: .review-detail__layout carries `padding-right: 14px` only
@@ -1195,8 +1204,7 @@ test('focus rings are not clipped anywhere', async ({ page }) => {
         await p.setViewportSize({ width: 720, height: 900 })
         for (const route of NARROW_ROUTES) {
           await p.goto(`${daemon.baseUrl}${route}`, { waitUntil: 'domcontentloaded' })
-          await expect(p.locator('.app-shell, .page, main').first()).toBeVisible()
-          await waitForSettledPaint(p)
+          await waitForRouteContent(p)
           record(`${route}@720`, await auditPage(p, cdp))
         }
         await p.goto(`${daemon.baseUrl}/tasks/${seededTaskId}`, { waitUntil: 'domcontentloaded' })
