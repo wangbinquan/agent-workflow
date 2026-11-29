@@ -11,6 +11,7 @@ import {
   discoverBackendTests,
   filterBackendTestsByTier,
   HISTORICAL_BACKEND_CORE_SHARDS,
+  isMigrationTierTest,
   planBackendShards,
   SHARD_1_PINNED_FILES,
 } from '../../../scripts/ci/backend-shards'
@@ -402,5 +403,31 @@ describe('RFC-631 T6 — backend frontend+doc contract fast path & runBackendFul
       runFrontendFull: true,
       runE2e: true,
     })
+  })
+
+  test('committed post-RFC-631 timing baselines cover split/new suites and keep migration tests out of core timings', () => {
+    const coreTimings = JSON.parse(
+      readFileSync(resolve(REPO_ROOT, '.github/backend-core-test-timings.json'), 'utf8'),
+    ) as { files: Record<string, number> }
+    const fullTimings = JSON.parse(
+      readFileSync(resolve(REPO_ROOT, '.github/backend-test-timings.json'), 'utf8'),
+    ) as { files: Record<string, number> }
+    const e2eTimings = JSON.parse(
+      readFileSync(resolve(REPO_ROOT, '.github/e2e-test-timings.json'), 'utf8'),
+    ) as { platforms: { linux: Record<string, number> } }
+
+    for (const file of [
+      'packages/backend/tests/rfc631-ci-batch-and-tiering.test.ts',
+      'packages/backend/tests/rfc631-migration-cache-and-pg-gate.test.ts',
+    ]) {
+      expect(coreTimings.files[file]).toBeGreaterThanOrEqual(0)
+      expect(fullTimings.files[file]).toBeGreaterThanOrEqual(0)
+    }
+    const leakedMigrationInCore = Object.keys(coreTimings.files).filter((file) =>
+      isMigrationTierTest(file),
+    )
+    expect(leakedMigrationInCore).toEqual([])
+    expect(e2eTimings.platforms.linux['e2e/workflow-matrix.spec.ts']).toBeGreaterThan(0)
+    expect(e2eTimings.platforms.linux['e2e/workflow-matrix-advanced.spec.ts']).toBeGreaterThan(0)
   })
 })
