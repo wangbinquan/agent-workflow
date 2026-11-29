@@ -205,5 +205,5 @@ describeV2Providers(
           }
         }, 180_000)
   },
-  { initialSourceVersion: 'head' },
+  { initialSourceVersion: 'head', resetStrategy: 'truncate' },
 )

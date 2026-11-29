@@ -25,11 +25,11 @@ import { readManifest } from '@/platform/persistence/sqlite/systemBackupManifest
 import type { PortableBackupApplicationAssets } from '@/platform/persistence/portableBackupArchive'
 import { captureWorktreeRows } from '@/platform/persistence/worktreeBackup'
 import { extractTarGz } from '@/platform/persistence/archive'
-import { logicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { workflowFixture } from './helpers/model'
 
 const roots: string[] = []
-const CONTRACT = logicalSchemaContract
+const CONTRACT = getLogicalSchemaContract()
 const archivedBytes = Buffer.from('{"id":"legacy-1","value":"preserved"}')
 
 afterEach(() => {
@@ -189,7 +189,7 @@ describe('RFC-349 PostgreSQL provider backup', () => {
 
     const backup = await createPostgresqlProviderBackup({
       schemaHistory: persistenceSchemaBinding.history,
-      headContract: logicalSchemaContract,
+      headContract: getLogicalSchemaContract(),
       appHome: fixture.appHome,
       runtime: fixture.runtime,
       contract: CONTRACT,
@@ -268,7 +268,7 @@ describe('RFC-349 PostgreSQL provider backup', () => {
 
     const backup = await createPostgresqlProviderBackup({
       schemaHistory: persistenceSchemaBinding.history,
-      headContract: logicalSchemaContract,
+      headContract: getLogicalSchemaContract(),
       appHome: fixture.appHome,
       runtime: fixture.runtime,
       contract: CONTRACT,
@@ -296,7 +296,7 @@ describe('RFC-349 PostgreSQL provider backup', () => {
     await expect(
       createPostgresqlProviderBackup({
         schemaHistory: persistenceSchemaBinding.history,
-        headContract: logicalSchemaContract,
+        headContract: getLogicalSchemaContract(),
         appHome,
         runtime,
         contract: CONTRACT,

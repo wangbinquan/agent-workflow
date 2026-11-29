@@ -49,6 +49,24 @@ export function effectiveDigitalEmployeeOsCadenceMs(
   return Math.max(E2E_MIN_DIGITAL_EMPLOYEE_OS_CADENCE_MS, Math.min(baseMs, parsed))
 }
 
+/**
+ * RFC-631 / RFC-634: E2E-build-only observer & approval poll interval cap. Production binaries
+ * define `AW_E2E_BUILD=false` (dead-code eliminated) and source `bun test` leaves it undefined,
+ * so production polling intervals are never altered.
+ */
+export function effectiveObserverPollIntervalMs(
+  configuredMs: number,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+  isE2eBuild: boolean = typeof AW_E2E_BUILD === 'boolean' && AW_E2E_BUILD,
+): number {
+  if (!isE2eBuild) return configuredMs
+  const raw = env.AW_E2E_OBSERVER_POLL_CAP_MS?.trim()
+  if (!raw || !/^[1-9]\d*$/.test(raw)) return configuredMs
+  const capMs = Number(raw)
+  if (!Number.isSafeInteger(capMs) || capMs <= 0) return configuredMs
+  return Math.min(configuredMs, capMs)
+}
+
 export const DAEMON_CADENCE = {
   /** autoKill 扫描（modules/task-execution/application/recovery/heartbeatKill.ts；DEFAULT OFF 的自动闭环之一）。 */
   autoKill: 5 * MINUTE_MS,

@@ -25,7 +25,7 @@ import { createDatabaseApplicationConfiguration } from '@/modules/system-operati
 import { readHostedDatabaseBackupProvenance } from '@/modules/system-operations/infrastructure/crewstation/databaseBackupProvenance'
 import { createPostgresqlDatabaseRuntime } from '@/platform/persistence/postgresqlRuntime'
 import { POSTGRESQL_METADATA_SCHEMA } from '@/platform/persistence/postgresqlSchema'
-import { logicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { resolvePostgresqlTestUrlEnv, resolveTestProviders } from './helpers/eachProvider'
 
 const PROJECT = 'agent-workflow'
@@ -52,7 +52,7 @@ if (providers.includes('postgresql')) {
   const serve = (service: string) =>
     prepareCrewStationDatabase({
       liveSchema: persistenceSchemaBinding,
-      contract: logicalSchemaContract,
+      contract: getLogicalSchemaContract(),
       environment: { project: PROJECT, service },
       schema: 'verify',
       env: jobEnv(service),
@@ -97,7 +97,7 @@ if (providers.includes('postgresql')) {
       generationId: String(active!.generation_id),
     })
     try {
-      const contract = logicalSchemaContract
+      const contract = getLogicalSchemaContract()
       const pool = runtime.providerPool()
       expect(await readHostedDatabaseBackupProvenance(runtime, contract)).toEqual([])
       // A retained ancestor may describe an older contract. Native lineage still resolves it.

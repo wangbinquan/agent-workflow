@@ -5,7 +5,7 @@ import { readFileSync, existsSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { composeLocalEpochSwitchDependencies } from '@/bootstrap/epochMigration'
 import { persistenceHead, persistencePostgresqlCatalogs } from '@/bootstrap/persistenceHead'
-import { logicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { loadConfig } from '@/config'
 import {
   autoUpgrade,
@@ -117,7 +117,7 @@ export async function prepareNativeHistory(built: BuiltRelease): Promise<void> {
       sqlitePath: built.sourcePath,
       generationPointerPath: join(built.home, 'database-generation.json'),
       operationsRoot: join(built.home, 'database-migrations'),
-      contract: logicalSchemaContract,
+      contract: getLogicalSchemaContract(),
       liveSchema: persistenceSchemaBinding,
       env: built.env,
       lockPath: join(built.home, '.daemon.lock'),

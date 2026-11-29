@@ -16,7 +16,7 @@ import { HOSTED_BACKUP_OWNER } from '@/modules/system-operations/infrastructure/
 import { createHostedSystemRestoreNormalization } from '@/modules/system-operations/infrastructure/crewstation/hostedRestoreNormalization'
 import { hostedPublicationId } from '@/platform/content/infrastructure/hostedObjectPublications'
 import { createHostedRestoreTaskNormalization } from '@/modules/task-execution/infrastructure/hostedRestoreNormalization'
-import { logicalSchemaContract } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract } from '@/bootstrap/persistenceSchema'
 import { describeEachProvider } from './helpers/eachProvider'
 import { seedRun, seedTask } from './helpers/questionDispatchFixture'
 
@@ -191,7 +191,7 @@ describeEachProvider('RFC-370 hosted restore normalization', (harness) => {
         keyFingerprint: 'f'.repeat(64),
         createdAt: 100,
         snapshotAt: 120,
-        schemaDigest: logicalSchemaContract.digest,
+        schemaDigest: getLogicalSchemaContract().digest,
         sourceGenerationId: 'dbg_hosted_restore_test',
         contents: { workflows: 4, skills: 1 },
       },

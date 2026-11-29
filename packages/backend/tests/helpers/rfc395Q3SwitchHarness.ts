@@ -12,7 +12,7 @@ import { readEpochTargetEvidence } from '@/modules/system-operations/infrastruct
 import { createTargetGenerationHandle } from '@/modules/system-operations/infrastructure/epochSwitch/targetGeneration'
 import { runConversion } from '@/platform/persistence/migration/conversion/engine'
 import { planConversion } from '@/platform/persistence/migration/conversion/plan'
-import { installConversionTarget } from '@/platform/persistence/migration/target/install'
+import type { ConversionTargetConnection } from '@/platform/persistence/migration/run/types'
 import { metaTableName } from '@/platform/persistence/schema/history/meta'
 import { seedRequiredRows, seedSimpleTask } from './rfc395V2/integrationFixtures'
 import { frozenValues } from './rfc395V2/contentFixtures'
@@ -43,7 +43,14 @@ export async function q3SwitchFixture(h: V3Harness, restore = false) {
     ])
   const input = await h.input()
   const f = makeSwitchFixture()
-  const connection = { ...h.target, async close() {} }
+  const connection: ConversionTargetConnection = {
+    get provider() {
+      return h.target.provider
+    },
+    execute: (...args) => h.target.execute(...args),
+    transaction: (...args) => h.target.transaction(...args),
+    async close() {},
+  }
   const frozen = {
     reader: input.source,
     preflight: input.preflight,
@@ -126,7 +133,7 @@ export async function q3SwitchFixture(h: V3Harness, restore = false) {
       }
     },
     async create(request) {
-      await installConversionTarget(connection, {
+      await h.installTargetFromTemplate({
         head: h.head,
         metaTables: h.metaTables,
         generationId: request.generationId,

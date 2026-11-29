@@ -134,6 +134,16 @@ export async function rfc398Postgresql() {
       databases.add(database)
       return { database, url: databaseUrl(database), sql: connect(database) }
     },
+    async createTemplate(
+      gzip: string,
+      options = "TEMPLATE template0 ENCODING 'UTF8' LOCALE_PROVIDER libc LC_COLLATE 'C' LC_CTYPE 'C'",
+    ) {
+      const database = `aw_rfc398_tpl_${randomUUID().replaceAll('-', '')}`
+      await admin.unsafe(`CREATE DATABASE ${pgQuote(database)} ${options}`)
+      databases.add(database)
+      await this.restore(database, gzip)
+      return database
+    },
     async createFromTemplate(templateName: string) {
       const database = `aw_rfc398_${randomUUID().replaceAll('-', '')}`
       for (let attempt = 1; attempt <= TEMPLATE_CLONE_BUSY_MAX_ATTEMPTS; attempt += 1) {

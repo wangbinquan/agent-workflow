@@ -14,7 +14,7 @@
 // `postgresql-url-env-missing` 失败，不去开就安静返回 manifest。
 
 import { createFileSnapshotTracker } from '@/platform/persistence/fileSnapshots'
-import { logicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -40,7 +40,7 @@ const roots: string[] = []
 const COPY_CONTRACT = (
   await loadPostgresqlMigrationHistory({
     schemaHistory: persistenceSchemaBinding.history,
-    headContract: logicalSchemaContract,
+    headContract: getLogicalSchemaContract(),
   })
 ).root.contract
 const ARTIFACT_DIGEST = `sha256:${'b'.repeat(64)}`
@@ -112,8 +112,8 @@ function coordinatorOn(root: string, operationsRoot: string) {
   return createDatabaseMigrationCoordinator({
     schemaHistory: persistenceSchemaBinding.history,
     fileSnapshots: createFileSnapshotTracker(),
-    headContract: logicalSchemaContract,
-    contract: logicalSchemaContract,
+    headContract: getLogicalSchemaContract(),
+    contract: getLogicalSchemaContract(),
     sqlitePath: join(root, 'db.sqlite'),
     operationsRoot,
     generationPointerPath: join(root, 'database-generation.json'),

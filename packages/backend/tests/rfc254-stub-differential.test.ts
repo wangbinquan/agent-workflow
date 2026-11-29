@@ -318,7 +318,7 @@ function readGolden(mode: string): Golden {
  * their diagnostic name explicitly (see `skeleton.parseInvocation`) precisely so
  * that this comparison can be exact rather than "both produced something".
  */
-const STUB_REPLAY_CONCURRENCY = 4
+const STUB_REPLAY_CONCURRENCY = 8
 
 type ReplayOutcome =
   | { readonly ok: true; readonly result: SideResult }
@@ -1367,12 +1367,14 @@ describe('RFC-254 T28b — dispatcher', () => {
   test('refuses an unknown mode instead of falling back', async () => {
     // A spec that forgets AW_STUB_MODE must fail loudly. Silently running
     // `basic` would produce a green test over the wrong stub.
-    const out = await capture([process.execPath, 'run', PORTED_STUB], ['--version'], {
-      AW_STUB_MODE: 'no-such-mode',
-    })
+    const [out, missing] = await Promise.all([
+      capture([process.execPath, 'run', PORTED_STUB], ['--version'], {
+        AW_STUB_MODE: 'no-such-mode',
+      }),
+      capture([process.execPath, 'run', PORTED_STUB], ['--version'], {}),
+    ])
     expect(out.exitCode).toBe(2)
     expect(out.stderr).toContain('unknown AW_STUB_MODE')
-    const missing = await capture([process.execPath, 'run', PORTED_STUB], ['--version'], {})
     expect(missing.exitCode).toBe(2)
   }, 30_000)
 

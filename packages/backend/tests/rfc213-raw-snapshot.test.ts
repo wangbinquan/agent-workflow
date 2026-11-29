@@ -14,7 +14,7 @@ import { persistenceHead } from '@/bootstrap/persistenceHead'
 //     throws → the corrupt case reds.
 //   - stop writing the manifest → manifest assertions red.
 
-import { logicalSchemaContract } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract } from '@/bootstrap/persistenceSchema'
 import { afterEach, describe, expect, test } from 'bun:test'
 import { removeTempDirSync } from './fixtures/tempDir'
 import { Database } from 'bun:sqlite'
@@ -312,7 +312,7 @@ describe('RFC-213 createBackup manifest (PR-0 T2)', () => {
 
     const { createBackup } = await import('../src/platform/persistence/sqlite/systemProviderBackup')
     const res = await createBackup({
-      contract: logicalSchemaContract,
+      contract: getLogicalSchemaContract(),
       db,
       kind: 'scheduled',
       appHome,

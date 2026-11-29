@@ -1,4 +1,14 @@
 {
-  "extends": "./tsconfig.json",
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "incremental": false,
+    "noEmit": true,
+    "types": ["bun"],
+    "lib": ["ES2022"],
+    "paths": {
+      "@/*": ["src/*"]
+    }
+  },
   "include": ["src/**/*", "db/**/*"]
 }

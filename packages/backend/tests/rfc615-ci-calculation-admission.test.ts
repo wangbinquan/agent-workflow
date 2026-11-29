@@ -126,6 +126,8 @@ describe('RFC-615 / RFC-627 CI admission, tiering, and terminal gate', () => {
       links_base_sha: "${{ needs['detect-changes'].outputs.links_base_sha }}",
       run_frontend_full: "${{ needs['detect-changes'].outputs.run_frontend_full != 'false' }}",
       run_e2e: "${{ needs['detect-changes'].outputs.run_e2e != 'false' }}",
+      run_backend_src_lint:
+        "${{ needs['detect-changes'].outputs.run_backend_src_lint != 'false' }}",
       gitleaks_base_sha: "${{ needs['detect-changes'].outputs.gitleaks_base_sha }}",
     })
     expect(entry.jobs['full-ci'].concurrency).toBeUndefined()
@@ -179,10 +181,10 @@ describe('RFC-615 / RFC-627 CI admission, tiering, and terminal gate', () => {
         } else if (id === 'test-frontend') {
           expect(matrix.os).toEqual(['ubuntu-latest'])
           expect(matrix.shard).toBe(
-            "${{ fromJSON(inputs.run_frontend_full && '[1, 2, 3]' || '[1]') }}",
+            "${{ fromJSON(inputs.run_frontend_full && '[1, 2]' || '[1]') }}",
           )
-          // Full frontend runs 3 Ubuntu shards (backend-only contract fast-path runs 1).
-          count = 3
+          // Full frontend runs 2 Ubuntu shards (backend-only contract fast-path runs 1).
+          count = 2
         } else {
           count = Object.values(matrix).reduce<number>((acc, values) => {
             expect(Array.isArray(values), `${id} matrix axis must be an array`).toBe(true)
@@ -193,11 +195,11 @@ describe('RFC-615 / RFC-627 CI admission, tiering, and terminal gate', () => {
       fullCalculationJobs += count
       if (id !== 'test-backend-migration') standardCalculationJobs += count
     }
-    // RFC-632: Standard calculation (max): lint(1) + core backend(5) + PG(1) + frontend(3) +
-    // scans(1) + perf(1) + docs(1) + build(3) + e2e(4 Linux + 2 macOS + 2 Windows = 8) = 24.
-    // Full adds 12 migration shards = 36.
-    expect(standardCalculationJobs).toBe(24)
-    expect(fullCalculationJobs).toBe(36)
+    // RFC-634: Standard calculation (max): lint(1) + core backend(5) + PG(1) + frontend(2) +
+    // scans(1) + perf(1) + docs(1) + build(3) + e2e(4 Linux + 2 macOS + 2 Windows = 8) = 23.
+    // Full adds 12 migration shards = 35.
+    expect(standardCalculationJobs).toBe(23)
+    expect(fullCalculationJobs).toBe(35)
     expect(required.env.DETECT_CHANGES_RESULT).toBe("${{ needs['detect-changes'].result }}")
     expect(required.env.CI_MODE).toBe("${{ needs['detect-changes'].outputs.mode }}")
     expect(required.env.RUN_BACKEND_FULL).toBe(
@@ -412,6 +414,7 @@ describe('RFC-615 / RFC-627 no-install CI scripts and timing workflow resolution
       'scripts/ci/refresh-e2e-timings.ts',
       'scripts/ci/rfc359-p0-mutations-core.ts',
       'scripts/ci/run-postgresql-gate.ts',
+      'scripts/ci/run-backend-file-list.ts',
       'scripts/ci/run-frontend-contract-tests.ts',
       'scripts/ci/run-backend-frontend-contract-tests.ts',
     ]

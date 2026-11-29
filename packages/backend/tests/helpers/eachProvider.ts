@@ -1,5 +1,5 @@
 import { closeProviderFixtureApplications } from './providerFixtureCleanup'
-import { drainTaskLifecycleTestEffects } from './taskLifecycleCommittedEvents'
+import { drainTaskLifecycleTestEffects } from './taskLifecycleEffectDrain'
 // RFC-359 W5-T19e —— 双引擎测试 harness：**双引擎是缺省**（design.md §11.1）。
 // RFC-397：派发视图包含失败 SQLSTATE 与 BEGIN；成功语句视图仍用于既有形状守卫。
 //

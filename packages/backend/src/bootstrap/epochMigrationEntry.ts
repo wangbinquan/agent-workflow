@@ -14,7 +14,7 @@ import { extractTarGz } from '@/platform/persistence/archive'
 import { readManifest } from '@/platform/persistence/sqlite/systemBackupManifest'
 import { composeLocalEpochSwitch } from './epochMigration'
 import { persistenceHead, persistencePostgresqlCatalogs } from './persistenceHead'
-import { logicalSchemaContract, persistenceSchemaBinding } from './persistenceSchema'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from './persistenceSchema'
 import { settleEpochSwitchBeforePointerReplacement } from '@/modules/system-operations/composition/epochMigration'
 import { createAutoUpgradeRecords } from '@/modules/system-operations/composition/epochMigration'
 import { automaticUpgradeProvisioning } from './epochMigrationAuto'
@@ -81,7 +81,7 @@ export async function classifyRestoreArtifact(
       digest &&
       (await recordedLiveLogicalContract(
         digest,
-        logicalSchemaContract,
+        getLogicalSchemaContract(),
         persistenceSchemaBinding.history,
       ))
     )

@@ -18,7 +18,7 @@
 // execution-recovery step runs on standby, and after activation the
 // execution-recovery steps (including the hosted targeted resume) run in order.
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { logicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { afterAll, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -204,7 +204,7 @@ if (providers.includes('postgresql')) {
         .catch(() => 0)
     const serving = prepareCrewStationDatabase({
       liveSchema: persistenceSchemaBinding,
-      contract: logicalSchemaContract,
+      contract: getLogicalSchemaContract(),
       environment: { project: PROJECT, service: PROJECT },
       schema: 'verify',
       env: { CS_DATABASE_URL: databaseUrl() },

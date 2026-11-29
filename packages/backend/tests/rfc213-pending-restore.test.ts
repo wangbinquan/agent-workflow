@@ -16,7 +16,7 @@ import { composeRepositoryBackupPreparation } from '@/bootstrap/repositoryBackup
 //     restoreBackup) → the "already consumed" test throws → reds.
 
 import { workflowFixture } from './helpers/model'
-import { logicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { setDefaultTimeout, afterEach, describe, expect, test } from 'bun:test'
 import { removeTempDirSync } from './fixtures/tempDir'
 import { Database } from 'bun:sqlite'
@@ -94,7 +94,7 @@ describe('RFC-213 staged restore', () => {
     let db = openDb({ path: dbPath })
     await addWorkflows(db, 2)
     const backup = await createBackup({
-      contract: logicalSchemaContract,
+      contract: getLogicalSchemaContract(),
       db,
       appHome,
       now: 1,
@@ -129,7 +129,7 @@ describe('RFC-213 staged restore', () => {
     const db = openDb({ path: dbPath })
     await addWorkflows(db, 1)
     const backup = await createBackup({
-      contract: logicalSchemaContract,
+      contract: getLogicalSchemaContract(),
       db,
       appHome,
       now: 1,
@@ -167,7 +167,7 @@ describe('RFC-213 staged restore', () => {
     let db = openDb({ path: dbPath })
     await addWorkflows(db, 1)
     const backup = await createBackup({
-      contract: logicalSchemaContract,
+      contract: getLogicalSchemaContract(),
       db,
       appHome,
       now: 1,
@@ -212,7 +212,7 @@ describe('RFC-213 staged restore', () => {
     const db = openDb({ path: dbPath })
     await addWorkflows(db, 1)
     const backup = await createBackup({
-      contract: logicalSchemaContract,
+      contract: getLogicalSchemaContract(),
       db,
       appHome,
       now: 1,
@@ -241,7 +241,7 @@ describe('RFC-213 staged restore', () => {
     const db = openDb({ path: dbPath })
     await addWorkflows(db, 1)
     const backup = await createBackup({
-      contract: logicalSchemaContract,
+      contract: getLogicalSchemaContract(),
       db,
       appHome,
       now: 1,
@@ -290,7 +290,7 @@ describe('restore --stage CLI', () => {
     const db = openDb({ path: dbPath })
     await addWorkflows(db, 1)
     const backup = await createBackup({
-      contract: logicalSchemaContract,
+      contract: getLogicalSchemaContract(),
       db,
       appHome,
       now: 1,
@@ -302,8 +302,8 @@ describe('restore --stage CLI', () => {
       composeLocalSystemOperations({
         schemaHistory: persistenceSchemaBinding.history,
         repositoryBackupPreparationFactory: composeRepositoryBackupPreparation,
-        contract: logicalSchemaContract,
-        ...composeStandaloneLocalSystemOperationsSelection(logicalSchemaContract),
+        contract: getLogicalSchemaContract(),
+        ...composeStandaloneLocalSystemOperationsSelection(getLogicalSchemaContract()),
       }),
     )
     expect(r.status).toBe('ok')
@@ -383,7 +383,7 @@ describe('impl-gate P1-1 — validateBackupForStage refuses at the door', () => 
     const ok = await makeTarball(home, { db: 'valid', manifestLastCreatedAt: maxWhenNow })
     const plan = await validateBackupForStage(ok, {
       schemaHistory: persistenceSchemaBinding.history,
-      contract: logicalSchemaContract,
+      contract: getLogicalSchemaContract(),
       appHome: home,
       migrationsFolder: MIGRATIONS,
     })
@@ -392,7 +392,7 @@ describe('impl-gate P1-1 — validateBackupForStage refuses at the door', () => 
     const legacy = await makeTarball(home, { db: 'valid' })
     const legacyPlan = await validateBackupForStage(legacy, {
       schemaHistory: persistenceSchemaBinding.history,
-      contract: logicalSchemaContract,
+      contract: getLogicalSchemaContract(),
       appHome: home,
       migrationsFolder: MIGRATIONS,
     })
@@ -402,7 +402,7 @@ describe('impl-gate P1-1 — validateBackupForStage refuses at the door', () => 
     await expect(
       validateBackupForStage(noDb, {
         schemaHistory: persistenceSchemaBinding.history,
-        contract: logicalSchemaContract,
+        contract: getLogicalSchemaContract(),
         appHome: home,
         migrationsFolder: MIGRATIONS,
       }),
@@ -412,14 +412,14 @@ describe('impl-gate P1-1 — validateBackupForStage refuses at the door', () => 
     await expect(
       validateBackupForStage(garbage, {
         schemaHistory: persistenceSchemaBinding.history,
-        contract: logicalSchemaContract,
+        contract: getLogicalSchemaContract(),
         appHome: home,
         migrationsFolder: MIGRATIONS,
       }),
     ).rejects.toThrow(RestoreIntegrityError)
     const unreadable = validateBackupForStage(garbage, {
       schemaHistory: persistenceSchemaBinding.history,
-      contract: logicalSchemaContract,
+      contract: getLogicalSchemaContract(),
       appHome: home,
       skipIntegrityCheck: true,
     })
@@ -433,13 +433,13 @@ describe('impl-gate P1-1 — validateBackupForStage refuses at the door', () => 
     await expect(
       validateBackupForStage(salvageable, {
         schemaHistory: persistenceSchemaBinding.history,
-        contract: logicalSchemaContract,
+        contract: getLogicalSchemaContract(),
         appHome: home,
       }),
     ).rejects.toThrow(RestoreIntegrityError)
     const escaped = await validateBackupForStage(salvageable, {
       schemaHistory: persistenceSchemaBinding.history,
-      contract: logicalSchemaContract,
+      contract: getLogicalSchemaContract(),
       appHome: home,
       migrationsFolder: MIGRATIONS,
       skipIntegrityCheck: true,
@@ -451,7 +451,7 @@ describe('impl-gate P1-1 — validateBackupForStage refuses at the door', () => 
     await expect(
       validateBackupForStage(newer, {
         schemaHistory: persistenceSchemaBinding.history,
-        contract: logicalSchemaContract,
+        contract: getLogicalSchemaContract(),
         appHome: home,
         migrationsFolder: MIGRATIONS,
       }),

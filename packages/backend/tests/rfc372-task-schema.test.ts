@@ -20,7 +20,7 @@ import { openSqliteLogicalSource } from '@/platform/persistence/sqliteLogicalSou
 import { exportLogicalDatabaseArtifact } from '@/platform/persistence/migration/legacy/logicalDatabaseExport'
 import { restoreLogicalDatabaseBackup } from '@/platform/persistence/migration/legacy/logicalDatabaseRestore'
 import { openPostgresqlLogicalSource } from '@/platform/persistence/postgresqlLogicalSource'
-import { logicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { workflowFixture, taskFixture, nodeRunFixture, clarifyRoundFixture } from './helpers/model'
 import { describeEachProvider } from './helpers/eachProvider'
 
@@ -70,7 +70,7 @@ describeEachProvider('RFC-372 retained clarify backup sources', (h) => {
       questions: '[{"id":"original"}]',
       createdAt: 1,
     })
-    const contract = logicalSchemaContract
+    const contract = getLogicalSchemaContract()
     const binding = h.applicationBinding
     const root = mkdtempSync(join(tmpdir(), 'rfc372-source-parity-'))
     const { source, snapshot, assertUnchanged } = await (async () => {

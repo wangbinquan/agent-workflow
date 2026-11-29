@@ -16,7 +16,7 @@ import {
   composeSessionTaskExecutionBinding,
 } from '@/modules/task-execution/composition/taskExecutionBinding'
 import type { DaemonTaskExecutionAdapters } from './taskExecution'
-import { logicalSchemaContract } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract } from '@/bootstrap/persistenceSchema'
 
 type CoreAdapterInput = {
   readonly sqlite: Omit<
@@ -41,7 +41,7 @@ export const DAEMON_PROVIDER_CORE_ADAPTERS = {
     provider: 'postgresql',
     systemOperations: (repositoryBackupPreparation) =>
       composePostgresqlSystemOperations({
-        headContract: logicalSchemaContract,
+        headContract: getLogicalSchemaContract(),
         ...input,
         repositoryBackupPreparation,
       }),

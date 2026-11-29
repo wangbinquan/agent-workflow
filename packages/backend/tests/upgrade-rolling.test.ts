@@ -672,7 +672,7 @@ describe('RFC-054 W1-6 — rolling upgrade from old home reaches HEAD + runs toy
           config: resolveConfigurationValue({}),
           env: process.env,
           head: persistenceHead(),
-          catalogArtifacts: persistencePostgresqlCatalogs(),
+          catalogArtifacts: () => persistencePostgresqlCatalogs(),
         })
         // RFC-398: the same CLI composition owns approval, activation, verify and
         // the automatic receipt. Freeze points and offline replay above stay fixed.

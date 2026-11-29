@@ -29,7 +29,7 @@ import { createDatabaseHostedExecutionControl } from '@/modules/system-operation
 import { createPostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
 import { createPostgresqlDatabaseRuntime } from '@/platform/persistence/postgresqlRuntime'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
-import { logicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { errorHandler } from '@/platform/errors/domainErrors'
 import { resolvePostgresqlTestUrlEnv, resolveTestProviders } from './helpers/eachProvider'
 
@@ -80,7 +80,7 @@ if (resolveTestProviders(process.env).includes('postgresql')) {
     await selectDeployment(env()).migrate()
     const prepared = await prepareCrewStationDatabase({
       liveSchema: persistenceSchemaBinding,
-      contract: logicalSchemaContract,
+      contract: getLogicalSchemaContract(),
       environment,
       schema: 'verify',
       env: env(),
@@ -356,7 +356,7 @@ if (resolveTestProviders(process.env).includes('postgresql')) {
     const serve = () =>
       prepareCrewStationDatabase({
         liveSchema: persistenceSchemaBinding,
-        contract: logicalSchemaContract,
+        contract: getLogicalSchemaContract(),
         environment,
         schema: 'verify',
         env: env(),

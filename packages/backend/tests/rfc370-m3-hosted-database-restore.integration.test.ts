@@ -52,7 +52,7 @@ import { hostedDatabaseGeneration } from '@/platform/persistence/generationValid
 import { openPostgresqlLogicalTarget } from '@/platform/persistence/postgresqlLogicalTarget'
 import { buildPostgresqlSchemaPlan } from '@/platform/persistence/postgresqlSchema'
 import { createPostgresqlDatabaseRuntime } from '@/platform/persistence/postgresqlRuntime'
-import { logicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { resolvePostgresqlTestUrlEnv, resolveTestProviders } from './helpers/eachProvider'
 import { objectFixture } from './helpers/rfc370Objects'
 
@@ -69,8 +69,8 @@ if (resolveTestProviders(process.env).includes('postgresql')) {
       CS_SERVICE: environment.service,
       CS_DATABASE_URL: process.env[urlEnv]!,
     }
-    const contract = logicalSchemaContract,
-      plan = buildPostgresqlSchemaPlan(logicalSchemaContract, {
+    const contract = getLogicalSchemaContract(),
+      plan = buildPostgresqlSchemaPlan(getLogicalSchemaContract(), {
         schemaHistory: persistenceSchemaBinding.history,
       })
     const restoreEnv = {
@@ -105,7 +105,7 @@ if (resolveTestProviders(process.env).includes('postgresql')) {
       await selectDeployment(env).migrate()
       const serving = await prepareCrewStationDatabase({
         liveSchema: persistenceSchemaBinding,
-        contract: logicalSchemaContract,
+        contract: getLogicalSchemaContract(),
         environment,
         schema: 'verify',
         env,
@@ -177,7 +177,7 @@ if (resolveTestProviders(process.env).includes('postgresql')) {
         })
         const backup = composeCrewStationDatabaseBackups({
           schemaHistory: persistenceSchemaBinding.history,
-          contract: logicalSchemaContract,
+          contract: getLogicalSchemaContract(),
           db,
           runtime: serving.runtime.runtime,
           fence,
@@ -235,7 +235,7 @@ if (resolveTestProviders(process.env).includes('postgresql')) {
         const attempt = (override: Partial<typeof identity> = {}) =>
           restoreHostedDatabaseInstallation({
             liveSchema: persistenceSchemaBinding,
-            headContract: logicalSchemaContract,
+            headContract: getLogicalSchemaContract(),
             ...identity,
             ...override,
             runtime,
@@ -282,7 +282,7 @@ if (resolveTestProviders(process.env).includes('postgresql')) {
       }
       await emptyTarget()
       const input = {
-        headContract: logicalSchemaContract,
+        headContract: getLogicalSchemaContract(),
         ...identity,
         runtime,
         reference: reference!,
@@ -393,7 +393,7 @@ if (resolveTestProviders(process.env).includes('postgresql')) {
       }
       const restored = await prepareCrewStationDatabase({
         liveSchema: persistenceSchemaBinding,
-        contract: logicalSchemaContract,
+        contract: getLogicalSchemaContract(),
         environment,
         schema: 'verify',
         env: restoreEnv,

@@ -1,6 +1,11 @@
 // End-to-end workflow catalog (advanced nested wrappers, human review/clarify
 // interactions, runtime lifecycle, and depth-3 nesting). Companion to
 // `workflow-matrix.spec.ts` so Playwright schedules both halves in parallel.
+//
+// RFC-634: independent pure-API workflows execute in 4-way concurrent waves inside `beforeAll`
+// (wave 1: 7 wrapper/human scenarios; wave 2: 4 runtime-lifecycle scenarios isolated from heavy
+// git/fanout tasks so the 2s per-node timeout stays jitter-free), preserving every `test(...)`
+// title, ledger anchor, and assertion.
 
 import { expect, test } from '@playwright/test'
 
@@ -11,9 +16,14 @@ import {
   onlyRun,
   outputValue,
   pathsOf,
+  runWithConcurrency,
   runsFor,
   sorted,
   type CatalogFile,
+  type ClarifySummaryRow,
+  type NodeRunsResponse,
+  type ReviewSummaryRow,
+  type TaskRow,
 } from './helpers/workflowMatrix'
 
 const ADVANCED_CATALOG_FILES: readonly CatalogFile[] = [
@@ -28,76 +38,362 @@ const ADVANCED_CATALOG_FILES: readonly CatalogFile[] = [
 
 const matrix = createWorkflowMatrixHarness(ADVANCED_CATALOG_FILES)
 
+type Settled<T> =
+  | { readonly ok: true; readonly value: T }
+  | { readonly ok: false; readonly error: unknown }
+
+const results = new Map<string, Settled<unknown>>()
+
+function getResult<T>(key: string): T {
+  const entry = results.get(key)
+  if (!entry) throw new Error(`missing prefetched workflow-matrix-advanced result: ${key}`)
+  if (!entry.ok) throw entry.error
+  return entry.value as T
+}
+
+interface MixedOutcome {
+  taskId: string
+  humanPark: TaskRow
+  clarification: ClarifySummaryRow
+  firstReview: ReviewSummaryRow
+  afterReject: TaskRow
+  afterRejectRuns: NodeRunsResponse
+  beforeFinalApproval: NodeRunsResponse
+  final: TaskRow
+  data: NodeRunsResponse
+}
+
+interface LoopReviewApproveOutcome {
+  parked: TaskRow
+  final: TaskRow
+  data: NodeRunsResponse
+}
+
+interface LoopReviewRejectOutcome {
+  mid: NodeRunsResponse
+  final: TaskRow
+  data: NodeRunsResponse
+}
+
+interface ClarifyOutcome {
+  parked: TaskRow
+  round: ClarifySummaryRow
+  final: TaskRow
+  data: NodeRunsResponse
+}
+
+interface SimpleOutcome {
+  final: TaskRow
+  data: NodeRunsResponse
+}
+
+interface CancelOutcome {
+  started: { nodeRunId: string; targetPid: number }
+  final: TaskRow
+  data: NodeRunsResponse
+}
+
 test.setTimeout(180_000)
 
-test.beforeAll(() => matrix.setup())
+test.beforeAll(async () => {
+  await matrix.setup()
+
+  const runWave = async (jobs: Array<readonly [string, () => Promise<unknown>]>) => {
+    await runWithConcurrency(
+      4,
+      jobs.map(([key, fn]) => async () => {
+        try {
+          results.set(key, { ok: true, value: await fn() })
+        } catch (error) {
+          results.set(key, { ok: false, error })
+        }
+      }),
+    )
+  }
+
+  // Wave 1: 7 wrapper / human-gate / deep-nesting scenarios, 4-way concurrent.
+  await runWave([
+    [
+      'mixed',
+      async (): Promise<MixedOutcome> => {
+        const task = await matrix.launchOk('mixed-wrapper-human-roundtrip.yaml', {
+          goal: 'ship the reviewed release',
+        })
+        const humanPark = await matrix.waitForTask(
+          task.id,
+          (row) => row.status === 'awaiting_human' || row.status === 'failed',
+        )
+        if (humanPark.status !== 'awaiting_human') {
+          throw new Error(`mixed task parked as ${humanPark.status}: ${humanPark.errorMessage}`)
+        }
+        const clarification = await matrix.waitForClarify(task.id, 'self')
+        await matrix.answerClarify(clarification, 'q-mixed')
+
+        await matrix.waitForTask(
+          task.id,
+          (row) => row.status === 'awaiting_review' || row.status === 'failed',
+        )
+        const firstReview = await matrix.waitForReview(task.id)
+        const reject = await matrix.apiFetch(`/api/reviews/${firstReview.nodeRunId}/decision`, {
+          method: 'POST',
+          body: JSON.stringify({
+            decision: 'rejected',
+            rejectReason: 'preserve the clarified target and revise the implementation',
+            reviewIteration: firstReview.reviewIteration,
+          }),
+        })
+        await expectHttp(reject, 200, 'reject mixed inner review')
+
+        const afterReject = await matrix.waitForTask(
+          task.id,
+          (row) =>
+            row.status === 'awaiting_review' ||
+            row.status === 'awaiting_human' ||
+            row.status === 'failed',
+        )
+        const afterRejectRuns = await matrix.nodeRuns(task.id)
+        if (afterReject.status !== 'awaiting_review') {
+          throw new Error(
+            `mixed workflow afterReject=${afterReject.status}: ${JSON.stringify({
+              taskError: afterReject.errorMessage,
+              runs: afterRejectRuns.runs,
+            })}`,
+          )
+        }
+        const secondReview = await matrix.waitForReview(task.id, firstReview.reviewIteration + 1)
+        const approveInner = await matrix.apiFetch(
+          `/api/reviews/${secondReview.nodeRunId}/decision`,
+          {
+            method: 'POST',
+            body: JSON.stringify({
+              decision: 'approved',
+              reviewIteration: secondReview.reviewIteration,
+            }),
+          },
+        )
+        await expectHttp(approveInner, 200, 'approve revised mixed inner review')
+
+        const postInner = await matrix.waitForTask(
+          task.id,
+          (row) => row.status === 'awaiting_review' || row.status === 'failed',
+        )
+        if (postInner.status === 'failed') {
+          const failedRuns = await matrix.nodeRuns(task.id)
+          throw new Error(
+            `mixed workflow failed after inner approval: ${JSON.stringify({
+              taskError: postInner.errorMessage,
+              runs: failedRuns.runs.map((run) => ({
+                nodeId: run.nodeId,
+                status: run.status,
+                retryIndex: run.retryIndex,
+                shardKey: run.shardKey,
+                errorMessage: run.errorMessage,
+              })),
+            })}`,
+          )
+        }
+        const finalReview = await matrix.waitForReview(task.id)
+        const beforeFinalApproval = await matrix.nodeRuns(task.id)
+        const approveFinal = await matrix.apiFetch(
+          `/api/reviews/${finalReview.nodeRunId}/decision`,
+          {
+            method: 'POST',
+            body: JSON.stringify({
+              decision: 'approved',
+              reviewIteration: finalReview.reviewIteration,
+            }),
+          },
+        )
+        await expectHttp(approveFinal, 200, 'approve mixed final review')
+
+        const final = await matrix.waitForTerminal(task.id)
+        const data = await matrix.nodeRuns(task.id)
+        return {
+          taskId: task.id,
+          humanPark,
+          clarification,
+          firstReview,
+          afterReject,
+          afterRejectRuns,
+          beforeFinalApproval,
+          final,
+          data,
+        }
+      },
+    ],
+    [
+      'loop-review-approve',
+      async (): Promise<LoopReviewApproveOutcome> => {
+        const task = await matrix.launchOk('wrapper-loop-review.yaml', { topic: 'reviewed design' })
+        const parked = await matrix.waitForTask(task.id, (row) => row.status === 'awaiting_review')
+        const pending = await matrix.waitForReview(task.id)
+        const approve = await matrix.apiFetch(`/api/reviews/${pending.nodeRunId}/decision`, {
+          method: 'POST',
+          body: JSON.stringify({
+            decision: 'approved',
+            reviewIteration: pending.reviewIteration,
+          }),
+        })
+        await expectHttp(approve, 200, 'approve wrapper review')
+        const final = await matrix.waitForTerminal(task.id)
+        const data = await matrix.nodeRuns(task.id)
+        return { parked, final, data }
+      },
+    ],
+    [
+      'loop-review-reject',
+      async (): Promise<LoopReviewRejectOutcome> => {
+        const task = await matrix.launchOk('wrapper-loop-review.yaml', {
+          topic: 'reviewed revision',
+        })
+        await matrix.waitForTask(task.id, (row) => row.status === 'awaiting_review')
+        const firstReview = await matrix.waitForReview(task.id)
+        const reject = await matrix.apiFetch(`/api/reviews/${firstReview.nodeRunId}/decision`, {
+          method: 'POST',
+          body: JSON.stringify({
+            decision: 'rejected',
+            rejectReason: 'replace the first draft with the revised matrix',
+            reviewIteration: firstReview.reviewIteration,
+          }),
+        })
+        await expectHttp(reject, 200, 'reject first wrapper review')
+        const secondReview = await matrix.waitForReview(task.id, firstReview.reviewIteration + 1)
+        const mid = await matrix.nodeRuns(task.id)
+        const approve = await matrix.apiFetch(`/api/reviews/${secondReview.nodeRunId}/decision`, {
+          method: 'POST',
+          body: JSON.stringify({
+            decision: 'approved',
+            reviewIteration: secondReview.reviewIteration,
+          }),
+        })
+        await expectHttp(approve, 200, 'approve revised wrapper review')
+        const final = await matrix.waitForTerminal(task.id)
+        const data = await matrix.nodeRuns(task.id)
+        return { mid, final, data }
+      },
+    ],
+    [
+      'clarify-self',
+      async (): Promise<ClarifyOutcome> => {
+        const task = await matrix.launchOk('clarify-self-roundtrip.yaml', {
+          topic: 'delivery policy',
+        })
+        const parked = await matrix.waitForTask(
+          task.id,
+          (row) => row.status === 'awaiting_human' || row.status === 'failed',
+        )
+        const round = await matrix.waitForClarify(task.id, 'self')
+        await matrix.answerClarify(round, 'q-self')
+        const final = await matrix.waitForTerminal(task.id)
+        const data = await matrix.nodeRuns(task.id)
+        return { parked, round, final, data }
+      },
+    ],
+    [
+      'clarify-cross',
+      async (): Promise<ClarifyOutcome> => {
+        const task = await matrix.launchOk('clarify-cross-agent-roundtrip.yaml', {
+          topic: 'cache consistency',
+        })
+        const parked = await matrix.waitForTask(
+          task.id,
+          (row) => row.status === 'awaiting_human' || row.status === 'failed',
+        )
+        const round = await matrix.waitForClarify(task.id, 'cross')
+        await matrix.answerClarify(round, 'q-cross')
+        const final = await matrix.waitForTerminal(task.id)
+        const data = await matrix.nodeRuns(task.id)
+        return { parked, round, final, data }
+      },
+    ],
+    [
+      'loop-in-loop',
+      async (): Promise<SimpleOutcome> => {
+        const task = await matrix.launchOk('wrapper-loop-nested.yaml')
+        const final = await matrix.waitForTerminal(task.id)
+        const data = await matrix.nodeRuns(task.id)
+        return { final, data }
+      },
+    ],
+    [
+      'depth3',
+      async (): Promise<SimpleOutcome> => {
+        const task = await matrix.launchOk('wrapper-nested-depth3.yaml')
+        const final = await matrix.waitForTerminal(task.id)
+        const data = await matrix.nodeRuns(task.id)
+        return { final, data }
+      },
+    ],
+  ])
+
+  // Wave 2: 4 runtime-lifecycle scenarios in parallel without heavy git/fanout contention.
+  await runWave([
+    [
+      'runtime-retry',
+      async (): Promise<SimpleOutcome> => {
+        const task = await matrix.launchOk('runtime-lifecycle.yaml', { mode: 'retry' })
+        const final = await matrix.waitForTerminal(task.id)
+        const data = await matrix.nodeRuns(task.id)
+        return { final, data }
+      },
+    ],
+    [
+      'runtime-fail',
+      async (): Promise<SimpleOutcome> => {
+        const task = await matrix.launchOk('runtime-lifecycle.yaml', { mode: 'fail' })
+        const final = await matrix.waitForTerminal(task.id)
+        const data = await matrix.nodeRuns(task.id)
+        return { final, data }
+      },
+    ],
+    [
+      'runtime-timeout',
+      async (): Promise<SimpleOutcome> => {
+        const task = await matrix.launchOk('runtime-lifecycle.yaml', { mode: 'timeout' })
+        const final = await matrix.waitForTerminal(task.id)
+        const data = await matrix.nodeRuns(task.id)
+        return { final, data }
+      },
+    ],
+    [
+      'runtime-cancel',
+      async (): Promise<CancelOutcome> => {
+        const task = await matrix.launchOk('runtime-lifecycle.yaml', { mode: 'cancel' })
+        const started = await matrix.waitForRuntimeWorkerStarted(task.id)
+        const cancel = await matrix.apiFetch(`/api/tasks/${task.id}/cancel`, { method: 'POST' })
+        await expectHttp(cancel, 200, 'cancel runtime workflow')
+        const final = await matrix.waitForTask(task.id, (row) => row.status === 'canceled')
+        const data = await matrix.nodeRuns(task.id)
+        return { started, final, data }
+      },
+    ],
+  ])
+})
+
 test.afterAll(() => matrix.teardown())
 
 test('mixed wrappers + humans: clarified decision survives review rejection before fanout and final approval', async () => {
-  const task = await matrix.launchOk('mixed-wrapper-human-roundtrip.yaml', {
-    goal: 'ship the reviewed release',
-  })
+  const {
+    humanPark,
+    clarification,
+    firstReview,
+    afterReject,
+    afterRejectRuns,
+    beforeFinalApproval,
+    final,
+    data,
+  } = getResult<MixedOutcome>('mixed')
 
-  const humanPark = await matrix.waitForTask(
-    task.id,
-    (row) => row.status === 'awaiting_human' || row.status === 'failed',
-  )
   expect(humanPark.status).toBe('awaiting_human')
-  const clarification = await matrix.waitForClarify(task.id, 'self')
   expect(clarification.askingNodeId).toBe('mixed_writer')
-  await matrix.answerClarify(clarification, 'q-mixed')
-
-  await matrix.waitForTask(
-    task.id,
-    (row) => row.status === 'awaiting_review' || row.status === 'failed',
-  )
-  const firstReview = await matrix.waitForReview(task.id)
-  const reject = await matrix.apiFetch(`/api/reviews/${firstReview.nodeRunId}/decision`, {
-    method: 'POST',
-    body: JSON.stringify({
-      decision: 'rejected',
-      rejectReason: 'preserve the clarified target and revise the implementation',
-      reviewIteration: firstReview.reviewIteration,
-    }),
-  })
-  await expectHttp(reject, 200, 'reject mixed inner review')
-
-  const afterReject = await matrix.waitForTask(
-    task.id,
-    (row) =>
-      row.status === 'awaiting_review' ||
-      row.status === 'awaiting_human' ||
-      row.status === 'failed',
-  )
-  const afterRejectRuns = await matrix.nodeRuns(task.id)
-  expect(
-    afterReject.status,
-    JSON.stringify({
-      task: { id: task.id, status: afterReject.status, errorMessage: afterReject.errorMessage },
-      runs: afterRejectRuns.runs.map((run) => ({
-        id: run.id,
-        nodeId: run.nodeId,
-        status: run.status,
-        containerRunId: run.containerRunId,
-        parentNodeRunId: run.parentNodeRunId,
-        iteration: run.iteration,
-        retryIndex: run.retryIndex,
-        failureCode: run.failureCode,
-        errorMessage: run.errorMessage,
-        ...(run.nodeId === 'mixed_summary' ? { promptText: run.promptText } : {}),
-      })),
-      outputs: afterRejectRuns.outputs,
-    }),
-  ).toBe('awaiting_review')
+  expect(afterReject.status).toBe('awaiting_review')
   expect(afterRejectRuns.runs.find((run) => run.id === firstReview.nodeRunId)?.nodeId).toBe(
     'draft_review',
   )
-  const secondReview = await matrix.waitForReview(task.id, firstReview.reviewIteration + 1)
-  const revised = afterRejectRuns
-  const writerRuns = runsFor(revised, 'mixed_writer').sort((a, b) => a.id.localeCompare(b.id))
+  const writerRuns = runsFor(afterRejectRuns, 'mixed_writer').sort((a, b) =>
+    a.id.localeCompare(b.id),
+  )
   expect(writerRuns).toHaveLength(3)
-  // RFC-131 aging intentionally removes old Q&A after the agent has emitted a
-  // valid output. The resolved choice survives through Prior Output instead.
   expect(writerRuns[2]?.promptText).not.toContain('## Clarify Q&A')
   expect(writerRuns[2]?.promptText).not.toContain('answers above')
   expect(writerRuns[2]?.promptText).toContain('## Review Rejection')
@@ -109,38 +405,10 @@ test('mixed wrappers + humans: clarified decision survives review rejection befo
   expect(writerRuns[2]?.promptText).toContain(
     'resolved context preserved in Prior Output or the resumed session',
   )
-  expect(outputValue(revised, writerRuns[2]!.id, 'answer')).toBe('mixed-document-v2 target=staging')
-
-  const approveInner = await matrix.apiFetch(`/api/reviews/${secondReview.nodeRunId}/decision`, {
-    method: 'POST',
-    body: JSON.stringify({
-      decision: 'approved',
-      reviewIteration: secondReview.reviewIteration,
-    }),
-  })
-  await expectHttp(approveInner, 200, 'approve revised mixed inner review')
-
-  const postInner = await matrix.waitForTask(
-    task.id,
-    (row) => row.status === 'awaiting_review' || row.status === 'failed',
+  expect(outputValue(afterRejectRuns, writerRuns[2]!.id, 'answer')).toBe(
+    'mixed-document-v2 target=staging',
   )
-  if (postInner.status === 'failed') {
-    const failedRuns = await matrix.nodeRuns(task.id)
-    throw new Error(
-      `mixed workflow failed after inner approval: ${JSON.stringify({
-        taskError: postInner.errorMessage,
-        runs: failedRuns.runs.map((run) => ({
-          nodeId: run.nodeId,
-          status: run.status,
-          retryIndex: run.retryIndex,
-          shardKey: run.shardKey,
-          errorMessage: run.errorMessage,
-        })),
-      })}`,
-    )
-  }
-  const finalReview = await matrix.waitForReview(task.id)
-  const beforeFinalApproval = await matrix.nodeRuns(task.id)
+
   const git = onlyRun(beforeFinalApproval, 'git_wrap')
   const changed = outputValue(beforeFinalApproval, git.id, 'git_diff')
   expect(changed).toContain('matrix-generated/mixed/release.md')
@@ -161,18 +429,7 @@ test('mixed wrappers + humans: clarified decision survives review rejection befo
     'aggregated-fanout-report',
   )
 
-  const approveFinal = await matrix.apiFetch(`/api/reviews/${finalReview.nodeRunId}/decision`, {
-    method: 'POST',
-    body: JSON.stringify({
-      decision: 'approved',
-      reviewIteration: finalReview.reviewIteration,
-    }),
-  })
-  await expectHttp(approveFinal, 200, 'approve mixed final review')
-
-  const final = await matrix.waitForTerminal(task.id)
   expect(final.status).toBe('done')
-  const data = await matrix.nodeRuns(task.id)
   const output = onlyRun(data, 'final_output')
   expect(outputValue(data, output.id, 'approved_summary')).toBe('mixed-release-summary')
   expect(outputValue(data, output.id, 'changed_files')).toContain(
@@ -181,46 +438,16 @@ test('mixed wrappers + humans: clarified decision survives review rejection befo
 })
 
 test('wrapper-loop review: awaiting_review bubbles, approval resumes the same wrapper, port-not-empty exits', async () => {
-  const task = await matrix.launchOk('wrapper-loop-review.yaml', { topic: 'reviewed design' })
-  const parked = await matrix.waitForTask(task.id, (row) => row.status === 'awaiting_review')
+  const { parked, final, data } = getResult<LoopReviewApproveOutcome>('loop-review-approve')
   expect(parked.status).toBe('awaiting_review')
-
-  const pending = await matrix.waitForReview(task.id)
-
-  const approve = await matrix.apiFetch(`/api/reviews/${pending.nodeRunId}/decision`, {
-    method: 'POST',
-    body: JSON.stringify({
-      decision: 'approved',
-      reviewIteration: pending.reviewIteration,
-    }),
-  })
-  await expectHttp(approve, 200, 'approve wrapper review')
-
-  const final = await matrix.waitForTerminal(task.id)
   expect(final.status).toBe('done')
-  const data = await matrix.nodeRuns(task.id)
   const loop = onlyRun(data, 'loop_wrap')
   expect(loop.status).toBe('done')
   expect(outputValue(data, loop.id, 'final_doc')).toContain('review-ready-document')
 })
 
 test('wrapper-loop review: rejection injects reason and prior output into the rerun, then a second approval exits', async () => {
-  const task = await matrix.launchOk('wrapper-loop-review.yaml', { topic: 'reviewed revision' })
-  await matrix.waitForTask(task.id, (row) => row.status === 'awaiting_review')
-  const firstReview = await matrix.waitForReview(task.id)
-
-  const reject = await matrix.apiFetch(`/api/reviews/${firstReview.nodeRunId}/decision`, {
-    method: 'POST',
-    body: JSON.stringify({
-      decision: 'rejected',
-      rejectReason: 'replace the first draft with the revised matrix',
-      reviewIteration: firstReview.reviewIteration,
-    }),
-  })
-  await expectHttp(reject, 200, 'reject first wrapper review')
-
-  const secondReview = await matrix.waitForReview(task.id, firstReview.reviewIteration + 1)
-  const mid = await matrix.nodeRuns(task.id)
+  const { mid, final, data } = getResult<LoopReviewRejectOutcome>('loop-review-reject')
   const writerRuns = runsFor(mid, 'writer').sort((a, b) => a.retryIndex - b.retryIndex)
   expect(writerRuns).toHaveLength(2)
   const rerun = writerRuns[1]!
@@ -230,66 +457,31 @@ test('wrapper-loop review: rejection injects reason and prior output into the re
   expect(rerun.promptText).toContain('review-ready-document-v1')
   expect(outputValue(mid, rerun.id, 'answer')).toBe('review-ready-document-v2')
 
-  const approve = await matrix.apiFetch(`/api/reviews/${secondReview.nodeRunId}/decision`, {
-    method: 'POST',
-    body: JSON.stringify({
-      decision: 'approved',
-      reviewIteration: secondReview.reviewIteration,
-    }),
-  })
-  await expectHttp(approve, 200, 'approve revised wrapper review')
-
-  const final = await matrix.waitForTerminal(task.id)
   expect(final.status).toBe('done')
-  const data = await matrix.nodeRuns(task.id)
   const loop = onlyRun(data, 'loop_wrap')
   expect(outputValue(data, loop.id, 'final_doc')).toContain('review-ready-document-v2')
 })
 
 test('clarify: agent asks, the user stops ask-back, and the rerun publishes output', async () => {
-  const task = await matrix.launchOk('clarify-self-roundtrip.yaml', { topic: 'delivery policy' })
-  const parked = await matrix.waitForTask(
-    task.id,
-    (row) => row.status === 'awaiting_human' || row.status === 'failed',
-  )
+  const { parked, round, final, data } = getResult<ClarifyOutcome>('clarify-self')
   expect(parked.status).toBe('awaiting_human')
-
-  const round = await matrix.waitForClarify(task.id, 'self')
   expect(round.askingNodeId).toBe('self_clarifier')
   expect(round.questionCount).toBe(1)
-  await matrix.answerClarify(round, 'q-self')
-
-  const final = await matrix.waitForTerminal(task.id)
   expect(final.status).toBe('done')
-  const data = await matrix.nodeRuns(task.id)
   const runs = runsFor(data, 'self_clarifier')
   expect(runs).toHaveLength(2)
-  // Sealing the clarification settles the original asking row before the
-  // follow-up row publishes the final output.
   expect(runs.map((run) => run.status)).toEqual(['done', 'done'])
   expect(runs[1]?.promptText).toContain('## Clarify Q&A')
   expect(outputValue(data, runs[1]!.id, 'answer')).toBe('self-clarify-complete')
 })
 
 test('clarify-cross-agent: only the asker reruns with Q&A and the upstream designer stays stable', async () => {
-  const task = await matrix.launchOk('clarify-cross-agent-roundtrip.yaml', {
-    topic: 'cache consistency',
-  })
-  const parked = await matrix.waitForTask(
-    task.id,
-    (row) => row.status === 'awaiting_human' || row.status === 'failed',
-  )
+  const { parked, round, final, data } = getResult<ClarifyOutcome>('clarify-cross')
   expect(parked.status).toBe('awaiting_human')
-
-  const round = await matrix.waitForClarify(task.id, 'cross')
   expect(round.askingNodeId).toBe('cross_questioner')
   expect(round.targetConsumerNodeId).toBe('cross_designer')
   expect(round.questionCount).toBe(1)
-  await matrix.answerClarify(round, 'q-cross')
-
-  const final = await matrix.waitForTerminal(task.id)
   expect(final.status).toBe('done')
-  const data = await matrix.nodeRuns(task.id)
   expect(runsFor(data, 'cross_designer')).toHaveLength(1)
   const questionerRuns = runsFor(data, 'cross_questioner')
   expect(questionerRuns).toHaveLength(2)
@@ -298,11 +490,8 @@ test('clarify-cross-agent: only the asker reruns with Q&A and the upstream desig
 })
 
 test('runtime lifecycle: a fresh-session process retry fails once, then succeeds on the configured retry', async () => {
-  const task = await matrix.launchOk('runtime-lifecycle.yaml', { mode: 'retry' })
-  const final = await matrix.waitForTerminal(task.id)
+  const { final, data } = getResult<SimpleOutcome>('runtime-retry')
   expect(final.status).toBe('done')
-
-  const data = await matrix.nodeRuns(task.id)
   const runs = runsFor(data, 'runtime_worker').sort((a, b) => a.retryIndex - b.retryIndex)
   expect(runs).toHaveLength(2)
   expect(runs.map((run) => run.retryIndex)).toEqual([0, 1])
@@ -311,11 +500,8 @@ test('runtime lifecycle: a fresh-session process retry fails once, then succeeds
 })
 
 test('runtime lifecycle: a permanent process failure exhausts the configured retry budget', async () => {
-  const task = await matrix.launchOk('runtime-lifecycle.yaml', { mode: 'fail' })
-  const final = await matrix.waitForTerminal(task.id)
+  const { final, data } = getResult<SimpleOutcome>('runtime-fail')
   expect(final.status).toBe('failed')
-
-  const data = await matrix.nodeRuns(task.id)
   const runs = runsFor(data, 'runtime_worker').sort((a, b) => a.retryIndex - b.retryIndex)
   expect(runs).toHaveLength(2)
   expect(runs.every((run) => run.status === 'failed')).toBe(true)
@@ -323,11 +509,8 @@ test('runtime lifecycle: a permanent process failure exhausts the configured ret
 })
 
 test('runtime lifecycle: the global per-node timeout is applied to every retry and ends in failure', async () => {
-  const task = await matrix.launchOk('runtime-lifecycle.yaml', { mode: 'timeout' })
-  const final = await matrix.waitForTerminal(task.id)
+  const { final, data } = getResult<SimpleOutcome>('runtime-timeout')
   expect(final.status).toBe('failed')
-
-  const data = await matrix.nodeRuns(task.id)
   const runs = runsFor(data, 'runtime_worker').sort((a, b) => a.retryIndex - b.retryIndex)
   expect(runs).toHaveLength(2)
   expect(runs.every((run) => run.status === 'failed')).toBe(true)
@@ -337,16 +520,9 @@ test('runtime lifecycle: the global per-node timeout is applied to every retry a
 })
 
 test('runtime lifecycle: cancel interrupts a running subprocess and prevents output projection', async () => {
-  const task = await matrix.launchOk('runtime-lifecycle.yaml', { mode: 'cancel' })
-  const started = await matrix.waitForRuntimeWorkerStarted(task.id)
+  const { started, final, data } = getResult<CancelOutcome>('runtime-cancel')
   expect(started.targetPid).toBeGreaterThan(0)
-
-  const cancel = await matrix.apiFetch(`/api/tasks/${task.id}/cancel`, { method: 'POST' })
-  await expectHttp(cancel, 200, 'cancel runtime workflow')
-  const final = await matrix.waitForTask(task.id, (row) => row.status === 'canceled')
   expect(final.status).toBe('canceled')
-
-  const data = await matrix.nodeRuns(task.id)
   const runs = runsFor(data, 'runtime_worker')
   expect(runs).toHaveLength(1)
   expect(runs[0]?.id).toBe(started.nodeRunId)
@@ -354,19 +530,15 @@ test('runtime lifecycle: cancel interrupts a running subprocess and prevents out
   expect(runsFor(data, 'final_output')).toEqual([])
 })
 
-// RFC-354 —— loop-in-loop, through the whole daemon.
 test('loop-in-loop: every outer round opens a fresh inner generation, and the agent really runs four times', async () => {
-  const task = await matrix.launchOk('wrapper-loop-nested.yaml')
-  const final = await matrix.waitForTerminal(task.id)
+  const { final, data } = getResult<SimpleOutcome>('loop-in-loop')
   expect(final.status).toBe('done')
 
-  const data = await matrix.nodeRuns(task.id)
   const outer = onlyRun(data, 'outer_loop')
   expect(outer.status).toBe('done')
   expect(outer.containerRunId).toBeNull()
   expect(outer.scopePath).toBe('')
 
-  // One inner GENERATION per outer round, both hanging off the outer row.
   const inner = runsFor(data, 'inner_loop')
   expect(inner).toHaveLength(2)
   expect(inner.every((run) => run.status === 'done')).toBe(true)
@@ -374,7 +546,6 @@ test('loop-in-loop: every outer round opens a fresh inner generation, and the ag
   expect(sorted(inner.map((run) => String(run.iteration)))).toEqual(['0', '1'])
   expect(sorted(inner.map((run) => run.scopePath))).toEqual(['outer_loop:0', 'outer_loop:1'])
 
-  // outer 2 × inner 2 = 4 agent runs, two rounds inside EACH inner generation.
   const workers = runsFor(data, 'loop_worker')
   expect(workers).toHaveLength(4)
   expect(workers.every((run) => run.status === 'done')).toBe(true)
@@ -398,13 +569,10 @@ test('loop-in-loop: every outer round opens a fresh inner generation, and the ag
   expect(outputValue(data, outer.id, 'outer_signal')).toBe('done')
 })
 
-// RFC-354 —— depth 3 (`loop ⊃ git ⊃ loop ⊃ agent`), authored directly in the v6 edge model.
 test('depth-3 nesting: each outer round opens its own git generation, inner generation and change set', async () => {
-  const task = await matrix.launchOk('wrapper-nested-depth3.yaml')
-  const final = await matrix.waitForTerminal(task.id)
+  const { final, data } = getResult<SimpleOutcome>('depth3')
   expect(final.status).toBe('done')
 
-  const data = await matrix.nodeRuns(task.id)
   const outer = onlyRun(data, 'd3_outer')
   expect(outer.containerRunId).toBeNull()
 

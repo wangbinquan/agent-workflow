@@ -348,7 +348,7 @@ describe('RFC-474 —— 命令依赖由 bootstrap 组装、main.ts 注入', () 
     expect(text).toContain('returncomposeFileCliConfiguration(Paths.config)')
     // RFC-545: the live schema rides next to the contract.
     expect(text).toContain(
-      'Object.freeze({contract:logicalSchemaContract,liveSchema:persistenceSchemaBinding,analysis:composeLegacyAssetMigrationReport})',
+      'Object.freeze({contract:getLogicalSchemaContract(),liveSchema:persistenceSchemaBinding,analysis:composeLegacyAssetMigrationReport})',
     )
   })
 

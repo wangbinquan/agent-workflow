@@ -300,13 +300,18 @@ describe('RFC-632 Track A1 — intra-runner worker pools, selective PG slot env 
         },
         fakeRepo,
         async (command, _cwd, env) => {
-          expect(command).toContain('--isolate')
+          const files = command.filter((a) => a.startsWith('packages/backend/tests/'))
+          const isPureShared = files.every((f) => f === sharedRo || f === sharedMig)
+          if (isPureShared) {
+            expect(command).not.toContain('--isolate')
+          } else {
+            expect(command).toContain('--isolate')
+          }
           expect(command).toContain('--coverage')
           const covDirFlag = command.find((a) => a.startsWith('--coverage-dir='))!
           expect(covDirFlag).toBeDefined()
           const covDir = covDirFlag.slice('--coverage-dir='.length)
           mkdirSync(covDir, { recursive: true })
-          const files = command.filter((a) => a.startsWith('packages/backend/tests/'))
           writeFileSync(
             join(covDir, 'lcov.info'),
             `TN:\nSF:packages/backend/src/mod.ts\nDA:1,${files.length}\nLF:1\nLH:1\nend_of_record\n`,
@@ -948,6 +953,16 @@ exit 1
     const frontendTestOnly = runInspectScript({ jobs: frontendTestOnlyJobs })
     expect(frontendTestOnly.status, frontendTestOnly.stdout + frontendTestOnly.stderr).toBe(0)
     expect(frontendTestOnly.mode).toBe('skip-frontend-test-only')
+
+    // 2b. RFC-634: Verified visual-snapshot-only run (frontend contract fast path + backend contract fast path + PG/E2E skipped)
+    //     shares the exact zero-artifact fail-closed invariant and classifies as skip-frontend-test-only.
+    const visualSnapshotOnlyJobs = [
+      ...frontendTestOnlyJobs,
+      { name: 'Full CI / Frontend contract tests (ubuntu-latest)', conclusion: 'success' },
+    ]
+    const visualSnapshotOnly = runInspectScript({ jobs: visualSnapshotOnlyJobs })
+    expect(visualSnapshotOnly.status, visualSnapshotOnly.stdout + visualSnapshotOnly.stderr).toBe(0)
+    expect(visualSnapshotOnly.mode).toBe('skip-frontend-test-only')
 
     // 3. Unexpected zero-artifact runs MUST fail closed (exit non-zero).
     const brokenCases: readonly [string, { name: string; conclusion: string }[]][] = [

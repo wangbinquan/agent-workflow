@@ -228,7 +228,7 @@ test.beforeAll(async () => {
     // from daemon startup into adapter extraEnv, independently of secretProjection.
     extraEnv: {
       AW_PIPELINE_MOCK_URL: pipelineMockUrl,
-      AW_E2E_OBSERVER_POLL_CAP_MS: '1000',
+      AW_E2E_OBSERVER_POLL_CAP_MS: '500',
       AW_E2E_OS_CADENCE_MS: '200',
     },
   })

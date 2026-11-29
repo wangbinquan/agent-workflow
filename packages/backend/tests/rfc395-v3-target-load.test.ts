@@ -94,7 +94,7 @@ async function fixture(h: V3Harness, sourceValue?: string) {
     await h.source.write('maintenance_state', [{ key: 'bad', value: sourceValue, updated_at: 123 }])
   const input = await h.input({ contentManifestDigest: valueDigest('content') })
   const plan = planConversion(input)
-  await installConversionTarget(h.target, {
+  await h.installTargetFromTemplate({
     head: h.head,
     metaTables: h.metaTables,
     generationId: h.generationId,

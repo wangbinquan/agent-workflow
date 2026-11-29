@@ -6,7 +6,7 @@
 // 逻辑恢复也拒收升级前的备份。现在行桥按每个版本记录的 edge 折叠：add-index 行不变；add-table（仅 additive 桥）
 // 新增一张空的 KEEP 表；其余 edge 都终止桥。每一步都与下一版本自身的合同比对，不凭 edge 标签放行。
 
-import { logicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { beforeAll, describe, expect, test } from 'bun:test'
 
 import { resolveLogicalDatabaseRestoreSourceContract } from '@/platform/persistence/logicalDatabaseRestore'
@@ -29,7 +29,7 @@ let history: PostgresqlMigrationHistory
 beforeAll(async () => {
   history = await loadPostgresqlMigrationHistory({
     schemaHistory: persistenceSchemaBinding.history,
-    headContract: logicalSchemaContract,
+    headContract: getLogicalSchemaContract(),
   })
 })
 
@@ -197,18 +197,18 @@ describe('RFC-401 logical restore source across epoch-2 versions', () => {
       await resolveLogicalDatabaseRestoreSourceContract({
         schemaHistory: persistenceSchemaBinding.history,
         sourceSchemaDigest: history.versions[0]!.contract.digest,
-        headContract: logicalSchemaContract,
-        targetContract: logicalSchemaContract,
+        headContract: getLogicalSchemaContract(),
+        targetContract: getLogicalSchemaContract(),
       }),
     ).toEqual(history.versions[0]!.contract)
     expect(
       await resolveLogicalDatabaseRestoreSourceContract({
         schemaHistory: persistenceSchemaBinding.history,
-        sourceSchemaDigest: logicalSchemaContract.digest,
-        headContract: logicalSchemaContract,
-        targetContract: logicalSchemaContract,
+        sourceSchemaDigest: getLogicalSchemaContract().digest,
+        headContract: getLogicalSchemaContract(),
+        targetContract: getLogicalSchemaContract(),
       }),
-    ).toBe(logicalSchemaContract)
+    ).toBe(getLogicalSchemaContract())
   })
 
   test('a digest outside the epoch-2 history is refused', async () => {
@@ -216,8 +216,8 @@ describe('RFC-401 logical restore source across epoch-2 versions', () => {
       resolveLogicalDatabaseRestoreSourceContract({
         schemaHistory: persistenceSchemaBinding.history,
         sourceSchemaDigest: `sha256:${'5'.repeat(64)}`,
-        headContract: logicalSchemaContract,
-        targetContract: logicalSchemaContract,
+        headContract: getLogicalSchemaContract(),
+        targetContract: getLogicalSchemaContract(),
       }),
     ).rejects.toMatchObject({
       code: 'logical-restore-artifact-corrupt',
@@ -230,8 +230,8 @@ describe('RFC-401 logical restore source across epoch-2 versions', () => {
       resolveLogicalDatabaseRestoreSourceContract({
         schemaHistory: persistenceSchemaBinding.history,
         sourceSchemaDigest: history.versions[0]!.contract.digest,
-        headContract: logicalSchemaContract,
-        targetContract: withTable(logicalSchemaContract, 'tasks', (table) => ({
+        headContract: getLogicalSchemaContract(),
+        targetContract: withTable(getLogicalSchemaContract(), 'tasks', (table) => ({
           ...table,
           rationale: `${table.rationale} changed`,
         })),

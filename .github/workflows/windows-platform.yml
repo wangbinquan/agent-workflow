@@ -960,57 +960,142 @@ jobs:
       # The point of this job. These suites assert win32 behaviour through an
       # injected platform on every OS; running them on a REAL Windows kernel is
       # what proves the injected model matches the actual one.
-      # RFC-363 AC-8: native Git/FS restart evidence for both SC preparation
-      # and Task upload artifacts, using the real file-backed SQLite journal.
-      - name: RFC-625 daemon process identity and lock ownership
-        run: bun test --isolate packages/backend/tests/rfc625-daemon-process-identity.test.ts packages/backend/tests/lock.test.ts
-
-      - name: RFC-363 workspace preparation and upload crash recovery
-        run: bun test --isolate packages/backend/tests/rfc363-preparation-process-recovery.test.ts packages/backend/tests/rfc363-task-workspace-process-recovery.test.ts
-
-      - name: RFC-254 platform suites
-        run: bun test --isolate packages/backend/tests/rfc254-platform-exec.test.ts packages/backend/tests/rfc254-file-trust.test.ts packages/backend/tests/rfc254-env-case-folding.test.ts packages/backend/tests/rfc254-git-windows.test.ts packages/backend/tests/rfc254-script-node-windows.test.ts packages/backend/tests/rfc254-process-tree-ownership.test.ts packages/backend/tests/rfc254-platform-surface-guard.test.ts packages/backend/tests/rfc328-process-preactivation.test.ts packages/backend/tests/rfc370-native-process-location.test.ts packages/backend/tests/rfc370-process-effect-projection.test.ts packages/backend/tests/rfc370-execution-effect.test.ts packages/backend/tests/rfc359-w10-effect-observer-conformance.test.ts packages/backend/tests/rfc282-b1a-unified-spawn-parity.test.ts packages/backend/tests/rfc282-a1-eslint-boundary.test.ts packages/backend/tests/rfc282-single-implementation-lock.test.ts packages/backend/tests/rfc370-agent-material-compiler.test.ts packages/backend/tests/rfc370-agent-material-evidence.test.ts packages/backend/tests/rfc370-agent-material-workspace.test.ts packages/backend/tests/subagent-live-capture-source.test.ts packages/backend/tests/rfc371-v2-usage-meters.test.ts packages/backend/tests/rfc371-v2-system-agent-calls.test.ts packages/backend/tests/rfc143-runtime-driver-capability.test.ts packages/backend/tests/runner-inventory-integration.test.ts packages/backend/tests/rfc370-agent-invocation-binding.test.ts packages/backend/tests/rfc370-agent-invocation-preparation.test.ts packages/backend/tests/rfc370-system-agent-selected.test.ts packages/backend/tests/rfc370-system-agent-family.test.ts packages/backend/tests/rfc370-system-agent-callers.test.ts packages/backend/tests/rfc370-intent-system-purpose.test.ts packages/backend/tests/rfc370-retained-reference-retirement.test.ts packages/shared/tests/rfc370-workflow-output-evidence.test.ts packages/backend/tests/rfc370-runtime-smoke-selected.test.ts packages/backend/tests/rfc370-runtime-smoke-family.test.ts packages/backend/tests/rfc370-runtime-diagnostic-family.test.ts packages/backend/tests/rfc370-mcp-diagnostics-family.test.ts packages/backend/tests/rfc370-mcp-diagnostics-configuration.test.ts packages/backend/tests/rfc238-mcp-runtime-test-service.test.ts packages/backend/tests/rfc359-w29-mcp-application-lifecycle.test.ts packages/backend/tests/rfc364-diagnostics-bindings.test.ts packages/backend/tests/rfc360-runtime-management-application.test.ts packages/backend/tests/rfc370-task-agent-selected.test.ts packages/backend/tests/rfc370-task-agent-material-preparation.test.ts packages/backend/tests/rfc370-task-agent-native-compatibility.test.ts packages/backend/tests/rfc370-task-agent-family.test.ts packages/backend/tests/rfc370-task-agent-family-drive.test.ts packages/backend/tests/rfc370-task-script-family.test.ts packages/backend/tests/rfc370-verification-command-family.test.ts packages/backend/tests/rfc370-doctor-diagnostic-family.test.ts packages/backend/tests/rfc370-boot-execution-recovery-family.test.ts packages/backend/tests/rfc359-w3-t4-boot-recovery.test.ts packages/backend/tests/rfc370-daemon-startup-lease.test.ts packages/backend/tests/rfc370-native-daemon-startup-lease.test.ts packages/backend/tests/rfc370-doctor-configuration-bindings.test.ts packages/backend/tests/rfc130-git-version-gate.test.ts packages/backend/tests/git-version-caps.test.ts packages/backend/tests/cli-doctor-migrations.test.ts packages/backend/tests/rfc370-task-runtime-bindings.test.ts packages/backend/tests/rfc370-port-artifact-bindings.test.ts packages/backend/tests/rfc403-port-bindings.test.ts packages/backend/tests/architecture/rfc403-small-leaf-executors.test.ts packages/backend/tests/rfc404-port-bindings.test.ts packages/backend/tests/architecture/rfc404-child-call-executors.test.ts packages/backend/tests/rfc405-port-bindings.test.ts packages/backend/tests/architecture/rfc405-agent-single-executor.test.ts packages/backend/tests/rfc406-port-bindings.test.ts packages/backend/tests/architecture/rfc406-workgroup-host-executor.test.ts packages/backend/tests/rfc407-port-bindings.test.ts packages/backend/tests/architecture/rfc407-fanout-assembly-lines.test.ts packages/backend/tests/rfc408-port-bindings.test.ts packages/backend/tests/architecture/rfc408-task-control-plane.test.ts packages/backend/tests/rfc409-port-bindings.test.ts packages/backend/tests/architecture/rfc409-dag-scope-interpreter.test.ts packages/backend/tests/rfc410-port-bindings.test.ts packages/backend/tests/architecture/rfc410-dynamic-workflow-engine.test.ts packages/backend/tests/rfc411-port-bindings.test.ts packages/backend/tests/architecture/rfc411-workgroup-turns-engine.test.ts packages/backend/tests/rfc412-port-bindings.test.ts packages/backend/tests/architecture/rfc412-scheduler-residue.test.ts packages/backend/tests/rfc413-port-bindings.test.ts packages/backend/tests/architecture/rfc413-wrapper-workspace-merge-recovery.test.ts packages/backend/tests/rfc414-port-bindings.test.ts packages/backend/tests/architecture/rfc414-composition-io-out.test.ts packages/backend/tests/rfc415-port-bindings.test.ts packages/backend/tests/architecture/rfc415-digital-employee-action-application.test.ts packages/backend/tests/rfc416-port-bindings.test.ts packages/backend/tests/architecture/rfc416-hosted-agent-invocation-infrastructure.test.ts packages/backend/tests/rfc417-port-bindings.test.ts packages/backend/tests/architecture/rfc417-hosted-run-execution-infrastructure.test.ts packages/backend/tests/rfc418-port-bindings.test.ts packages/backend/tests/architecture/rfc418-provider-background-application.test.ts packages/backend/tests/rfc419-port-bindings.test.ts packages/backend/tests/architecture/rfc419-host-launch-recovery-infrastructure.test.ts packages/backend/tests/rfc420-port-bindings.test.ts packages/backend/tests/architecture/rfc420-execution-state-residue.test.ts packages/backend/tests/rfc421-port-bindings.test.ts packages/backend/tests/architecture/rfc421-agent-invocation-stack.test.ts packages/backend/tests/rfc422-port-bindings.test.ts packages/backend/tests/architecture/rfc422-run-family-openers.test.ts packages/backend/tests/rfc423-port-bindings.test.ts packages/backend/tests/architecture/rfc423-composition-assembly-only.test.ts packages/backend/tests/rfc370-review-explicit-execution-context.test.ts packages/backend/tests/rfc333-human-gate-source-locks.test.ts packages/backend/tests/rfc359-w4-d25-adapters.test.ts packages/backend/tests/rfc370-task-run-root-selection.test.ts packages/backend/tests/rfc370-task-run-root-content.test.ts packages/backend/tests/rfc370-workspace-exclude-selected.test.ts packages/backend/tests/rfc349-daemon-provider-runtime-session.test.ts packages/backend/tests/rfc370-custom-observer-program-family.test.ts packages/backend/tests/rfc359-w29-unstarted-application-composition.test.ts packages/backend/tests/rfc310-event-center.test.ts packages/backend/tests/rfc359-w12-event-center-composition.test.ts
-
-      # Bun.which resolves npm-installed OpenCode to opencode.cmd. Detached
-      # wrappers can exit 0 while losing piped stdout, so this must run on a
-      # real Windows kernel rather than rely only on the pure policy assertion.
-      - name: Windows .cmd version probe stdout
-        run: bun test --isolate packages/backend/tests/rfc254-version-probe-cmd-wrapper.test.ts
-
-      # Sensitive-file privacy proof on a REAL Windows kernel: the icacls DACL
-      # primitive (pure parse + live icacls/whoami round-trip). Verified green
-      # on a real ARM64 Windows 11 machine AND on this x64 runner. The x64 runner
-      # runs as the built-in
-      # Administrator (RID 500), whose owner ACE serializes as the SDDL alias `LA`
-      # (not a full SID); the primitive treats `LA`/`DA` as TCB, which was the fix
-      # that let this leg go green on x64 (see the evidence step below + audit-backlog).
-      - name: Sensitive-file privacy (win32 DACL)
-        run: bun test --isolate packages/backend/tests/rfc254-win32-acl.test.ts packages/backend/tests/rfc254-win32-acl-integration.test.ts
-
-      # RFC-254 T31 — a `file://` plugin spec must convert via fileURLToPath, not
-      # `URL.pathname` (which yields the unopenable `/C:/...` on win32, failing
-      # every file-plugin install). The behavioural install here only fails on a
-      # real Windows kernel, which is why it runs on this leg.
-      - name: RFC-254 T31 — file:// plugin install (win32 path conversion)
-        run: bun test --isolate packages/backend/tests/rfc254-plugin-file-url.test.ts
-
-      # RFC-254 T24/T25/T25c/T25d — win32 acceptance of the subsystems whose
-      # command resolution / spawn / kill-tree were ported in PR-1/PR-2: script
-      # nodes (deps + bash) already run in the platform-suites step above; this
-      # adds SCIP/code-intel and the memory-distill pipeline, confirmed green on
-      # a real Windows 11 ARM64 VM. CI-enforcing them here makes that acceptance
-      # permanent (and advances T35's backend-on-win32 convergence).
-      - name: RFC-254 T24/T25c/T25d — SCIP + code-intel + memory-distill
-        run: bun test --isolate packages/backend/tests/rfc258-code-intel.test.ts packages/backend/tests/structural-diff-scip-parse.test.ts packages/backend/tests/structural-diff-indexer-discovery.test.ts packages/backend/tests/memory-distill-scheduler.test.ts packages/backend/tests/memory-distiller-source-context.test.ts
-
-      # RFC-254 T20 (D11) — the git-credential subcommand that replaced the POSIX
-      # `#!/bin/sh` askpass helper. Platform-agnostic (pure host-binding verdict +
-      # env-driven subcommand, no DACL/seal dependency), so this guards the win32
-      # credential path on every push. The real `git credential fill` end-to-end
-      # (matching host answers, hostile submodule host refused, backslash install
-      # path quoted) is verified on the real Windows machine — see STATE/plan.
-      - name: RFC-254 T20 — git credential subcommand
-        run: bun test --isolate packages/backend/tests/rfc205-git-credential.test.ts
+      # RFC-634: execute the pure-backend Windows platform suites concurrently
+      # across 3 isolated workers via `scripts/ci/run-backend-file-list.ts`
+      # (duplicate `packages/shared/tests/rfc370-workflow-output-evidence.test.ts`
+      # already runs in `Shared package suite` below; RFC-308 stays separate to
+      # preserve its `--test-name-pattern` filter).
+      - name: Windows backend platform suites (3 parallel workers)
+        shell: bash
+        run: >-
+          bun scripts/ci/run-backend-file-list.ts --workers=3
+          packages/backend/tests/rfc625-daemon-process-identity.test.ts
+          packages/backend/tests/lock.test.ts
+          packages/backend/tests/rfc363-preparation-process-recovery.test.ts
+          packages/backend/tests/rfc363-task-workspace-process-recovery.test.ts
+          packages/backend/tests/rfc254-platform-exec.test.ts
+          packages/backend/tests/rfc254-file-trust.test.ts
+          packages/backend/tests/rfc254-env-case-folding.test.ts
+          packages/backend/tests/rfc254-git-windows.test.ts
+          packages/backend/tests/rfc254-script-node-windows.test.ts
+          packages/backend/tests/rfc254-process-tree-ownership.test.ts
+          packages/backend/tests/rfc254-platform-surface-guard.test.ts
+          packages/backend/tests/rfc328-process-preactivation.test.ts
+          packages/backend/tests/rfc370-native-process-location.test.ts
+          packages/backend/tests/rfc370-process-effect-projection.test.ts
+          packages/backend/tests/rfc370-execution-effect.test.ts
+          packages/backend/tests/rfc359-w10-effect-observer-conformance.test.ts
+          packages/backend/tests/rfc282-b1a-unified-spawn-parity.test.ts
+          packages/backend/tests/rfc282-a1-eslint-boundary.test.ts
+          packages/backend/tests/rfc282-single-implementation-lock.test.ts
+          packages/backend/tests/rfc370-agent-material-compiler.test.ts
+          packages/backend/tests/rfc370-agent-material-evidence.test.ts
+          packages/backend/tests/rfc370-agent-material-workspace.test.ts
+          packages/backend/tests/subagent-live-capture-source.test.ts
+          packages/backend/tests/rfc371-v2-usage-meters.test.ts
+          packages/backend/tests/rfc371-v2-system-agent-calls.test.ts
+          packages/backend/tests/rfc143-runtime-driver-capability.test.ts
+          packages/backend/tests/runner-inventory-integration.test.ts
+          packages/backend/tests/rfc370-agent-invocation-binding.test.ts
+          packages/backend/tests/rfc370-agent-invocation-preparation.test.ts
+          packages/backend/tests/rfc370-system-agent-selected.test.ts
+          packages/backend/tests/rfc370-system-agent-family.test.ts
+          packages/backend/tests/rfc370-system-agent-callers.test.ts
+          packages/backend/tests/rfc370-intent-system-purpose.test.ts
+          packages/backend/tests/rfc370-retained-reference-retirement.test.ts
+          packages/backend/tests/rfc370-runtime-smoke-selected.test.ts
+          packages/backend/tests/rfc370-runtime-smoke-family.test.ts
+          packages/backend/tests/rfc370-runtime-diagnostic-family.test.ts
+          packages/backend/tests/rfc370-mcp-diagnostics-family.test.ts
+          packages/backend/tests/rfc370-mcp-diagnostics-configuration.test.ts
+          packages/backend/tests/rfc238-mcp-runtime-test-service.test.ts
+          packages/backend/tests/rfc359-w29-mcp-application-lifecycle.test.ts
+          packages/backend/tests/rfc364-diagnostics-bindings.test.ts
+          packages/backend/tests/rfc360-runtime-management-application.test.ts
+          packages/backend/tests/rfc370-task-agent-selected.test.ts
+          packages/backend/tests/rfc370-task-agent-material-preparation.test.ts
+          packages/backend/tests/rfc370-task-agent-native-compatibility.test.ts
+          packages/backend/tests/rfc370-task-agent-family.test.ts
+          packages/backend/tests/rfc370-task-agent-family-drive.test.ts
+          packages/backend/tests/rfc370-task-script-family.test.ts
+          packages/backend/tests/rfc370-verification-command-family.test.ts
+          packages/backend/tests/rfc370-doctor-diagnostic-family.test.ts
+          packages/backend/tests/rfc370-boot-execution-recovery-family.test.ts
+          packages/backend/tests/rfc359-w3-t4-boot-recovery.test.ts
+          packages/backend/tests/rfc370-daemon-startup-lease.test.ts
+          packages/backend/tests/rfc370-native-daemon-startup-lease.test.ts
+          packages/backend/tests/rfc370-doctor-configuration-bindings.test.ts
+          packages/backend/tests/rfc130-git-version-gate.test.ts
+          packages/backend/tests/git-version-caps.test.ts
+          packages/backend/tests/cli-doctor-migrations.test.ts
+          packages/backend/tests/rfc370-task-runtime-bindings.test.ts
+          packages/backend/tests/rfc370-port-artifact-bindings.test.ts
+          packages/backend/tests/rfc403-port-bindings.test.ts
+          packages/backend/tests/architecture/rfc403-small-leaf-executors.test.ts
+          packages/backend/tests/rfc404-port-bindings.test.ts
+          packages/backend/tests/architecture/rfc404-child-call-executors.test.ts
+          packages/backend/tests/rfc405-port-bindings.test.ts
+          packages/backend/tests/architecture/rfc405-agent-single-executor.test.ts
+          packages/backend/tests/rfc406-port-bindings.test.ts
+          packages/backend/tests/architecture/rfc406-workgroup-host-executor.test.ts
+          packages/backend/tests/rfc407-port-bindings.test.ts
+          packages/backend/tests/architecture/rfc407-fanout-assembly-lines.test.ts
+          packages/backend/tests/rfc408-port-bindings.test.ts
+          packages/backend/tests/architecture/rfc408-task-control-plane.test.ts
+          packages/backend/tests/rfc409-port-bindings.test.ts
+          packages/backend/tests/architecture/rfc409-dag-scope-interpreter.test.ts
+          packages/backend/tests/rfc410-port-bindings.test.ts
+          packages/backend/tests/architecture/rfc410-dynamic-workflow-engine.test.ts
+          packages/backend/tests/rfc411-port-bindings.test.ts
+          packages/backend/tests/architecture/rfc411-workgroup-turns-engine.test.ts
+          packages/backend/tests/rfc412-port-bindings.test.ts
+          packages/backend/tests/architecture/rfc412-scheduler-residue.test.ts
+          packages/backend/tests/rfc413-port-bindings.test.ts
+          packages/backend/tests/architecture/rfc413-wrapper-workspace-merge-recovery.test.ts
+          packages/backend/tests/rfc414-port-bindings.test.ts
+          packages/backend/tests/architecture/rfc414-composition-io-out.test.ts
+          packages/backend/tests/rfc415-port-bindings.test.ts
+          packages/backend/tests/architecture/rfc415-digital-employee-action-application.test.ts
+          packages/backend/tests/rfc416-port-bindings.test.ts
+          packages/backend/tests/architecture/rfc416-hosted-agent-invocation-infrastructure.test.ts
+          packages/backend/tests/rfc417-port-bindings.test.ts
+          packages/backend/tests/architecture/rfc417-hosted-run-execution-infrastructure.test.ts
+          packages/backend/tests/rfc418-port-bindings.test.ts
+          packages/backend/tests/architecture/rfc418-provider-background-application.test.ts
+          packages/backend/tests/rfc419-port-bindings.test.ts
+          packages/backend/tests/architecture/rfc419-host-launch-recovery-infrastructure.test.ts
+          packages/backend/tests/rfc420-port-bindings.test.ts
+          packages/backend/tests/architecture/rfc420-execution-state-residue.test.ts
+          packages/backend/tests/rfc421-port-bindings.test.ts
+          packages/backend/tests/architecture/rfc421-agent-invocation-stack.test.ts
+          packages/backend/tests/rfc422-port-bindings.test.ts
+          packages/backend/tests/architecture/rfc422-run-family-openers.test.ts
+          packages/backend/tests/rfc423-port-bindings.test.ts
+          packages/backend/tests/architecture/rfc423-composition-assembly-only.test.ts
+          packages/backend/tests/rfc370-review-explicit-execution-context.test.ts
+          packages/backend/tests/rfc333-human-gate-source-locks.test.ts
+          packages/backend/tests/rfc359-w4-d25-adapters.test.ts
+          packages/backend/tests/rfc370-task-run-root-selection.test.ts
+          packages/backend/tests/rfc370-task-run-root-content.test.ts
+          packages/backend/tests/rfc370-workspace-exclude-selected.test.ts
+          packages/backend/tests/rfc349-daemon-provider-runtime-session.test.ts
+          packages/backend/tests/rfc370-custom-observer-program-family.test.ts
+          packages/backend/tests/rfc359-w29-unstarted-application-composition.test.ts
+          packages/backend/tests/rfc310-event-center.test.ts
+          packages/backend/tests/rfc359-w12-event-center-composition.test.ts
+          packages/backend/tests/rfc254-version-probe-cmd-wrapper.test.ts
+          packages/backend/tests/rfc254-win32-acl.test.ts
+          packages/backend/tests/rfc254-win32-acl-integration.test.ts
+          packages/backend/tests/rfc254-plugin-file-url.test.ts
+          packages/backend/tests/rfc258-code-intel.test.ts
+          packages/backend/tests/structural-diff-scip-parse.test.ts
+          packages/backend/tests/structural-diff-indexer-discovery.test.ts
+          packages/backend/tests/memory-distill-scheduler.test.ts
+          packages/backend/tests/memory-distiller-source-context.test.ts
+          packages/backend/tests/rfc205-git-credential.test.ts
+          packages/backend/tests/rfc254-stub-differential.test.ts
+          packages/backend/tests/e2e-stub-argv-contract.test.ts
+          packages/backend/tests/rfc254-e2e-node-runtime-guard.test.ts
 
       # RFC-308: Git copies the source worktree's config.worktree into a new
       # linked worktree. Prove on a real Windows kernel that the copied
@@ -1019,26 +1104,11 @@ jobs:
       - name: RFC-308 — per-worktree platform excludes
         run: bun test --isolate packages/backend/tests/rfc308-workspace-exclude.test.ts --test-name-pattern 'rebinds a platform profile copied|still rejects a worktree profile outside'
 
-      # RFC-254 T28b — the e2e model stand-in used to be nine `#!/bin/sh` files,
-      # which is why it had to become one compiled program. These two suites are
-      # what says the port is faithful, and they are RUNNABLE HERE because the
-      # comparison replays a recording rather than the (unexecutable) original.
-      # Windows is where a stub bug would otherwise surface as an unexplained
-      # e2e failure much later.
-      - name: e2e stub — golden replay + argv contract
-        run: bun test --isolate packages/backend/tests/rfc254-stub-differential.test.ts packages/backend/tests/e2e-stub-argv-contract.test.ts packages/backend/tests/rfc254-e2e-node-runtime-guard.test.ts
-
       - name: Shared package suite
         run: bun run --filter @agent-workflow/shared test
 
       - name: E2E harness Windows contract (Vitest)
         run: bun run --filter @agent-workflow/frontend test -- tests/e2e-harness.test.ts
-
-      - name: Typecheck
-        # Full backend checking exceeded V8's default ~4 GiB heap on this runner.
-        env:
-          NODE_OPTIONS: --max-old-space-size=6144
-        run: bun run typecheck
 
       # Reports what the host actually provides, so the interpreter-resolution
       # and controlled-PATH designs are checked against reality rather than
@@ -1082,6 +1152,42 @@ jobs:
           "SEALED_CHILD_SDDL=" + (Get-Acl $f1).Sddl
           Remove-Item -Recurse -Force $root -ErrorAction SilentlyContinue
 
+  typecheck-and-build:
+    name: Windows typecheck + compiled binary smoke
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.3'
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Cache TypeScript incremental build info
+        uses: actions/cache@v6
+        with:
+          path: node_modules/.cache/tsc
+          key: tsc-v1-${{ runner.os }}-bun-1.4.3-${{ hashFiles('bun.lock', 'package.json', 'packages/*/package.json', 'tsconfig.base.json', 'packages/*/tsconfig.json') }}-${{ github.sha }}
+          restore-keys: tsc-v1-${{ runner.os }}-bun-1.4.3-${{ hashFiles('bun.lock', 'package.json', 'packages/*/package.json', 'tsconfig.base.json', 'packages/*/tsconfig.json') }}-
+
+      - name: Cache compiled frontend dist
+        uses: actions/cache@v6
+        with:
+          path: |
+            packages/frontend/dist
+            packages/frontend/.dist-input-digest
+          key: frontend-dist-v1-${{ hashFiles('packages/frontend/src/**', 'packages/frontend/public/**', 'packages/frontend/index.html', 'packages/frontend/package.json', 'packages/frontend/vite.config.ts', 'packages/frontend/devProxy.ts', 'packages/frontend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'tsconfig.base.json', 'bun.lock') }}
+
+      - name: Typecheck
+        # Full backend checking exceeded V8's default ~4 GiB heap on this runner.
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: bun run typecheck
+
       # Proves the artifact naming (`windows-x86_64` + `.exe`) and that the
       # compiled binary actually starts on Windows. `build:binary` runs its own
       # `version` smoke at the end.
@@ -1089,7 +1195,10 @@ jobs:
         # `--include-e2e` also compiles the system-mocks runtime dispatcher and
         # CLI tool, so this proves both test executables start on Windows — the artifact
         # `opencodePath` will point at once the e2e leg lands (T31-T35).
-        run: bun run build:binary:e2e
+        shell: bash
+        env:
+          AW_FRONTEND_DIST_KEY: frontend-dist-v1-${{ hashFiles('packages/frontend/src/**', 'packages/frontend/public/**', 'packages/frontend/index.html', 'packages/frontend/package.json', 'packages/frontend/vite.config.ts', 'packages/frontend/devProxy.ts', 'packages/frontend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'tsconfig.base.json', 'bun.lock') }}
+        run: bun run build:binary:e2e -- --reuse-frontend-dist
 
       - name: Show artifact
         shell: bash

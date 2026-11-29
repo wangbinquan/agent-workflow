@@ -320,6 +320,25 @@ export function sorted(values: readonly (string | null)[]): (string | null)[] {
   return [...values].sort()
 }
 
+/** Run async tasks with bounded concurrency, preserving input order and failing fast on errors. */
+export async function runWithConcurrency<T>(
+  limit: number,
+  tasks: ReadonlyArray<() => Promise<T>>,
+): Promise<T[]> {
+  const results = new Array<T>(tasks.length)
+  let nextIndex = 0
+  await Promise.all(
+    Array.from({ length: Math.min(limit, tasks.length) }, async () => {
+      while (true) {
+        const index = nextIndex++
+        if (index >= tasks.length) return
+        results[index] = await tasks[index]!()
+      }
+    }),
+  )
+  return results
+}
+
 export function createWorkflowMatrixHarness(
   catalogFiles: readonly CatalogFile[] = WORKFLOW_MATRIX_CATALOG_FILES,
 ) {
@@ -362,6 +381,9 @@ export function createWorkflowMatrixHarness(
         // 计数全部翻倍；置 0 即退化成 1+defaultNodeRetries，逐字等于 RFC-313 落地前。
         sessionRestartBudget: 0,
         defaultPerNodeTimeoutMs: 2_000,
+        // RFC-634: allow 4 concurrent matrix tasks (including multi-branch fanout/DAG nodes)
+        // without queueing behind the default 4-node limit.
+        maxConcurrentNodes: 8,
       },
     })
 

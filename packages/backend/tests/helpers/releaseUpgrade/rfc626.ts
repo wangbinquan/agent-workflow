@@ -44,6 +44,7 @@ import {
   sqliteValue,
 } from '../../../../../scripts/release-upgrade/lib/seed-ledger'
 import { resolveTestProviders } from '../eachProvider'
+import { prepareRfc395SourceManifest } from '../rfc395SourceManifestFixture'
 import { buildReleaseHome, type BuiltRelease } from './build'
 import {
   encodedKey,
@@ -397,7 +398,10 @@ export async function automaticUpgradeDirect(
     env,
     config,
     head: persistenceHead(),
-    catalogArtifacts: persistencePostgresqlCatalogs(),
+    catalogArtifacts: () => persistencePostgresqlCatalogs(),
+    ...(config.database.provider === 'sqlite'
+      ? { sourceManifest: () => prepareRfc395SourceManifest({ provider: 'sqlite' }) }
+      : {}),
     autoUpgrade: true,
     sessionLock: lock,
     autoUpgradeRecords: records,

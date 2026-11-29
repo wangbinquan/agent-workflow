@@ -17,7 +17,7 @@ import {
 } from '@/platform/persistence/generationPointerV2'
 import { digestSchemaContract } from '@/platform/persistence/schema/canonical'
 import {
-  logicalSchemaContract as contract,
+  getLogicalSchemaContract as contract,
   persistenceSchemaBinding,
 } from '@/bootstrap/persistenceSchema'
 import { persistenceHead } from '@/bootstrap/persistenceHead'
@@ -58,7 +58,7 @@ describe('RFC-349 database provider runtime resolution', () => {
     const options = {
       ...paths,
       config: { provider: 'sqlite' as const },
-      contract,
+      contract: contract(),
       liveSchema: persistenceSchemaBinding,
       sqliteOptions: {},
     }
@@ -104,7 +104,7 @@ describe('RFC-349 database provider runtime resolution', () => {
         statementTimeoutMs: 1_000,
         idleTimeoutMs: 1_000,
       },
-      contract,
+      contract: contract(),
       env: { AW_DATABASE_URL: 'postgresql://fixture.invalid/database' },
     })
     // RFC-395 migration §7: pointer v2 is the provider-selection authority.
@@ -167,7 +167,7 @@ describe('RFC-349 database provider runtime resolution', () => {
           statementTimeoutMs: 1_000,
           idleTimeoutMs: 1_000,
         },
-        contract,
+        contract: contract(),
         env: { AW_DATABASE_URL: 'postgresql://fixture.invalid/database' },
         postgresqlPoolFactory: () => pool,
       }

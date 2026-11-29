@@ -418,7 +418,10 @@ test.beforeAll(async () => {
     requiredEnv('AW_SYSTEM_MOCK_CONTROL_URL'),
     requiredEnv('AW_SYSTEM_MOCK_CONTROL_TOKEN'),
   )
-  daemon = await startDaemon({ stubMode: 'development' })
+  daemon = await startDaemon({
+    stubMode: 'development',
+    extraEnv: { AW_E2E_OBSERVER_POLL_CAP_MS: '500', AW_E2E_OS_CADENCE_MS: '200' },
+  })
   await requestJson('/api/code-hosts/gitlab', {
     method: 'PUT',
     body: {

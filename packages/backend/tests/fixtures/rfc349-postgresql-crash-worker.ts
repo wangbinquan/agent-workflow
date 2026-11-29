@@ -25,7 +25,7 @@ import {
   type PostgresqlLogicalTarget,
 } from '@/platform/persistence/postgresqlLogicalTarget'
 import { createPostgresqlDatabaseRuntime } from '@/platform/persistence/postgresqlRuntime'
-import { logicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { openSqliteLogicalSource } from '@/platform/persistence/sqliteLogicalSource'
 
 const OPERATION_ID = 'dbm_hosted_crash_matrix'
@@ -159,7 +159,7 @@ async function main(): Promise<void> {
   const pointerPath = join(input.root, 'database-generation.json')
   ensureSource(sourcePath)
 
-  const contract = logicalSchemaContract
+  const contract = getLogicalSchemaContract()
   const source = openSqliteLogicalSource({
     metaTables: persistenceSchemaBinding.history.metaTables,
     path: sourcePath,
@@ -228,7 +228,7 @@ async function main(): Promise<void> {
     input,
     await openPostgresqlLogicalTarget({
       schemaHistory: persistenceSchemaBinding.history,
-      headContract: logicalSchemaContract,
+      headContract: getLogicalSchemaContract(),
       runtime,
       operationId: OPERATION_ID,
       sourceGenerationId: sourceGenerationId,

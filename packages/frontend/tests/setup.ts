@@ -131,6 +131,8 @@ import {
   resetUnexpectedNetworkRequests,
   takeUnexpectedNetworkRequests,
 } from './unexpectedNetwork'
+import { resetDeploymentModeForTest } from '../src/stores/deployment'
+import { setInboxOpen } from '../src/stores/inbox'
 
 // Install immediately so test modules that capture the current fetch as their
 // restore target capture the guard, not Node's real network implementation.
@@ -175,6 +177,9 @@ afterEach(async () => {
   const restoreShell = browserShellAtTestStart
   browserShellAtTestStart = undefined
   if (restoreShell !== undefined) restoreBrowserShell(restoreShell)
+  vi.restoreAllMocks()
+  resetDeploymentModeForTest()
+  setInboxOpen(false)
   if (unexpected.length > 0) {
     throw new Error(
       `Unexpected network request(s) escaped test mocks:\n${unexpected.map((r) => `- ${r}`).join('\n')}`,

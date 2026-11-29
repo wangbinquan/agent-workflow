@@ -25,7 +25,7 @@ import { composeSystemOperationsTaskPorts } from '@/modules/task-execution/compo
 // 所以这份文件真正的价值在于**它此前不存在**：全仓没有任何测试 import
 // `checkConfiguredDatabase`，在它之前把这整段删掉都不会有任何测试变红。
 
-import { logicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -61,7 +61,7 @@ describe('RFC-359 AC-10 —— doctor 的数据库检查', () => {
   test('配置读不出来时只报一条，且是 not-ok', async () => {
     writeFileSync(join(process.env.AGENT_WORKFLOW_HOME!, 'config.json'), '{ not json', 'utf8')
     const checks = await checkConfiguredDatabase(
-      logicalSchemaContract,
+      getLogicalSchemaContract(),
       persistenceSchemaBinding,
       composeSystemOperationsTaskPorts(),
     )
@@ -74,7 +74,7 @@ describe('RFC-359 AC-10 —— doctor 的数据库检查', () => {
   test('SQLite 且本地库文件还不存在：报「还没有库」，并带上另外两条检查', async () => {
     writeConfig({ provider: 'sqlite' })
     const checks = await checkConfiguredDatabase(
-      logicalSchemaContract,
+      getLogicalSchemaContract(),
       persistenceSchemaBinding,
       composeSystemOperationsTaskPorts(),
     )
@@ -108,7 +108,7 @@ describe('RFC-359 AC-10 —— doctor 的数据库检查', () => {
       idleTimeoutMs: 1_000,
     })
     const checks = await checkConfiguredDatabase(
-      logicalSchemaContract,
+      getLogicalSchemaContract(),
       persistenceSchemaBinding,
       composeSystemOperationsTaskPorts(),
     )

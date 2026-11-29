@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import ts from 'typescript'
 import { DEFAULT_CONFIG } from '@agent-workflow/shared'
-import { logicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import {
   composeLocalDaemonDatabaseInstallation,
   composeSelectedDaemonDatabaseInstallation,
@@ -216,7 +216,7 @@ describe('RFC-532 ④ 两种安装的 admit', () => {
       input: {
         config,
         configuration: { read },
-        contract: logicalSchemaContract,
+        contract: getLogicalSchemaContract(),
         schemaHistory: persistenceSchemaBinding.history,
       },
       read,

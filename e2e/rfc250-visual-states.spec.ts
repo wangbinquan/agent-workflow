@@ -7,7 +7,7 @@
 // baseline. `bun run test:visual` is the only local entry point that sets the
 // gate and executes these scenes.
 
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, test as base, type Locator, type Page } from '@playwright/test'
 import type { StructuralDiff } from '@agent-workflow/shared'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -83,26 +83,49 @@ index bbbb..cccc 100644
 +Interaction states are recoverable and explicit.
 `
 
-let daemon: DaemonHandle | undefined
-let ownedTempDirs: string[] = []
-
-function requireDaemon(): DaemonHandle {
-  if (daemon === undefined) throw new Error('RFC-250 visual daemon is not running')
-  return daemon
+interface Rfc250VisualFixtures {
+  daemon: DaemonHandle
+  ownedTempDirs: string[]
 }
 
-function authHeaders(): Record<string, string> {
+const test = base.extend<Rfc250VisualFixtures>({
+  // eslint-disable-next-line no-empty-pattern
+  ownedTempDirs: async ({}, use) => {
+    const dirs: string[] = []
+    await use(dirs)
+    for (const path of dirs) rmSync(path, { recursive: true, force: true })
+  },
+  daemon: async ({ ownedTempDirs }, use, testInfo) => {
+    let handle: DaemonHandle
+    if (testInfo.title.includes('Clarify local-only')) {
+      const stubState = mkdtempSync(join(tmpdir(), 'aw-rfc250-visual-clarify-state-'))
+      ownedTempDirs.push(stubState)
+      handle = await startDaemon({
+        stubMode: 'clarify',
+        extraEnv: { CLARIFY_STUB_STATE: stubState },
+      })
+    } else {
+      handle = await startDaemon()
+    }
+    try {
+      await use(handle)
+    } finally {
+      await handle.stop()
+    }
+  },
+})
+
+function authHeaders(d: DaemonHandle): Record<string, string> {
   return {
-    Authorization: `Bearer ${requireDaemon().token}`,
+    Authorization: `Bearer ${d.token}`,
     'Content-Type': 'application/json',
   }
 }
 
-async function postJson(path: string, body: unknown): Promise<unknown> {
-  const d = requireDaemon()
+async function postJson(d: DaemonHandle, path: string, body: unknown): Promise<unknown> {
   const response = await fetch(`${d.baseUrl}${path}`, {
     method: 'POST',
-    headers: authHeaders(),
+    headers: authHeaders(d),
     body: JSON.stringify(body),
   })
   if (!response.ok) {
@@ -113,11 +136,10 @@ async function postJson(path: string, body: unknown): Promise<unknown> {
   return response.json()
 }
 
-async function setLightTheme(): Promise<void> {
-  const d = requireDaemon()
+async function setLightTheme(d: DaemonHandle): Promise<void> {
   const response = await fetch(`${d.baseUrl}/api/config`, {
     method: 'PUT',
-    headers: authHeaders(),
+    headers: authHeaders(d),
     body: JSON.stringify({ theme: 'light' }),
   })
   if (!response.ok) throw new Error(`RFC-250 visual theme setup failed: ${response.status}`)
@@ -125,12 +147,12 @@ async function setLightTheme(): Promise<void> {
 
 async function primePage(
   page: Page,
+  d: DaemonHandle,
   viewport: { width: number; height: number } = { width: 1280, height: 800 },
 ): Promise<void> {
-  const d = requireDaemon()
   await page.setViewportSize(viewport)
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
-  await setLightTheme()
+  await setLightTheme(d)
   await page.addInitScript(
     ({ baseUrl, token }) => {
       window.localStorage.setItem('agent-workflow.baseUrl', baseUrl)
@@ -147,8 +169,12 @@ async function waitForStableDesktopShell(page: Page): Promise<void> {
   await expect(trigger).toContainText('E2E Administrator')
 }
 
-async function createAgent(name: string, outputs: string[] = ['answer']): Promise<string> {
-  const created = (await postJson('/api/agents', {
+async function createAgent(
+  d: DaemonHandle,
+  name: string,
+  outputs: string[] = ['answer'],
+): Promise<string> {
+  const created = (await postJson(d, '/api/agents', {
     name,
     description: 'Deterministic RFC-250 visual fixture',
     outputs,
@@ -241,9 +267,9 @@ function complexWorkflowDefinition(agentId: string): Record<string, unknown> {
   }
 }
 
-async function seedComplexWorkflow(): Promise<string> {
-  const agentId = await createAgent('rfc250-visual-camera-agent')
-  const workflow = (await postJson('/api/workflows', {
+async function seedComplexWorkflow(d: DaemonHandle): Promise<string> {
+  const agentId = await createAgent(d, 'rfc250-visual-camera-agent')
+  const workflow = (await postJson(d, '/api/workflows', {
     name: 'rfc250-complex-readable-workflow',
     description: 'Fifteen-node deterministic camera visual fixture',
     definition: complexWorkflowDefinition(agentId),
@@ -251,10 +277,10 @@ async function seedComplexWorkflow(): Promise<string> {
   return workflow.id
 }
 
-async function openComplexWorkflow(page: Page): Promise<Locator> {
-  const workflowId = await seedComplexWorkflow()
-  await primePage(page)
-  await page.goto(`${requireDaemon().baseUrl}/workflows/${workflowId}`)
+async function openComplexWorkflow(page: Page, d: DaemonHandle): Promise<Locator> {
+  const workflowId = await seedComplexWorkflow(d)
+  await primePage(page, d)
+  await page.goto(`${d.baseUrl}/workflows/${workflowId}`)
   const canvas = page.locator('.workflow-canvas')
   await expect(canvas).toBeVisible()
   await expect(page.locator('.react-flow__node')).toHaveCount(15)
@@ -264,8 +290,12 @@ async function openComplexWorkflow(page: Page): Promise<Locator> {
   return canvas
 }
 
-async function createRunnableWorkflow(agentId: string, name: string): Promise<string> {
-  const workflow = (await postJson('/api/workflows', {
+async function createRunnableWorkflow(
+  d: DaemonHandle,
+  agentId: string,
+  name: string,
+): Promise<string> {
+  const workflow = (await postJson(d, '/api/workflows', {
     name,
     description: 'Deterministic RFC-250 task visual fixture',
     definition: {
@@ -305,8 +335,7 @@ async function createRunnableWorkflow(agentId: string, name: string): Promise<st
   return workflow.id
 }
 
-async function waitForTaskStatus(taskId: string, expected: string): Promise<void> {
-  const d = requireDaemon()
+async function waitForTaskStatus(d: DaemonHandle, taskId: string, expected: string): Promise<void> {
   await expect
     .poll(
       async () => {
@@ -321,22 +350,22 @@ async function waitForTaskStatus(taskId: string, expected: string): Promise<void
     .toBe(expected)
 }
 
-async function seedGitTask(): Promise<string> {
+async function seedGitTask(d: DaemonHandle, ownedTempDirs: string[]): Promise<string> {
   const repoDir = mkdtempSync(join(tmpdir(), 'aw-rfc250-visual-changes-'))
   ownedTempDirs.push(repoDir)
   writeFileSync(join(repoDir, 'README.md'), '# RFC-250 visual changes\n', 'utf8')
   initGitRepo(repoDir)
 
-  const agentId = await createAgent('rfc250-changes-agent')
-  const workflowId = await createRunnableWorkflow(agentId, 'rfc250-changes-workflow')
-  const task = (await postJson('/api/tasks', {
+  const agentId = await createAgent(d, 'rfc250-changes-agent')
+  const workflowId = await createRunnableWorkflow(d, agentId, 'rfc250-changes-workflow')
+  const task = (await postJson(d, '/api/tasks', {
     workflowId,
     name: 'RFC-250 interaction integrity review',
     repoUrl: repoRemoteUrl(repoDir),
     ref: 'main',
     inputs: { topic: 'interaction integrity' },
   })) as { id: string }
-  await waitForTaskStatus(task.id, 'done')
+  await waitForTaskStatus(d, task.id, 'done')
   return task.id
 }
 
@@ -390,14 +419,14 @@ function changesStructuralFixture(taskId: string): StructuralDiff {
   }
 }
 
-async function seedClarifySession(): Promise<string> {
+async function seedClarifySession(d: DaemonHandle, ownedTempDirs: string[]): Promise<string> {
   const repoDir = mkdtempSync(join(tmpdir(), 'aw-rfc250-visual-clarify-'))
   ownedTempDirs.push(repoDir)
   writeFileSync(join(repoDir, 'README.md'), '# RFC-250 clarify visual fixture\n', 'utf8')
   initGitRepo(repoDir)
 
-  const agentId = await createAgent('rfc250-visual-clarify-designer', ['design'])
-  const workflow = (await postJson('/api/workflows', {
+  const agentId = await createAgent(d, 'rfc250-visual-clarify-designer', ['design'])
+  const workflow = (await postJson(d, '/api/workflows', {
     name: 'rfc250-clarify-durability-workflow',
     description: 'Deterministic local-only draft fixture',
     definition: {
@@ -469,16 +498,15 @@ async function seedClarifySession(): Promise<string> {
     },
   })) as { id: string }
 
-  const task = (await postJson('/api/tasks', {
+  const task = (await postJson(d, '/api/tasks', {
     workflowId: workflow.id,
     name: 'RFC-250 checkout decision',
     repoUrl: repoRemoteUrl(repoDir),
     ref: 'main',
     inputs: { topic: 'durable checkout state' },
   })) as { id: string }
-  await waitForTaskStatus(task.id, 'awaiting_human')
+  await waitForTaskStatus(d, task.id, 'awaiting_human')
 
-  const d = requireDaemon()
   const response = await fetch(
     `${d.baseUrl}/api/clarify?status=awaiting_human&taskId=${encodeURIComponent(task.id)}`,
     { headers: { Authorization: `Bearer ${d.token}` } },
@@ -492,11 +520,12 @@ async function seedClarifySession(): Promise<string> {
 
 async function openDirtyTaskWizard(
   page: Page,
+  d: DaemonHandle,
   viewport: { width: number; height: number },
 ): Promise<void> {
-  const agentId = await createAgent(`rfc250-wizard-${viewport.width}`)
-  await primePage(page, viewport)
-  await page.goto(`${requireDaemon().baseUrl}/tasks/new?kind=agent&agentId=${agentId}`)
+  const agentId = await createAgent(d, `rfc250-wizard-${viewport.width}`)
+  await primePage(page, d, viewport)
+  await page.goto(`${d.baseUrl}/tasks/new?kind=agent&agentId=${agentId}`)
   await expect(page.getByTestId('task-wizard')).toBeVisible()
   await page.getByTestId('wizard-space-scratch').click()
   await page.getByTestId('stepper-next').click()
@@ -528,34 +557,12 @@ async function openDirtyTaskWizard(
 
 test.describe('RFC-250 §12.3 high-risk visual states', () => {
   test.skip(!RUN_VISUAL_REGRESSION, 'RFC-250 snapshots are gated by RUN_VISUAL_REGRESSION=1')
-  test.describe.configure({ mode: 'serial' })
+  test.describe.configure({ mode: 'parallel' })
   test.setTimeout(120_000)
 
-  test.beforeEach(async ({ page: _page }, testInfo) => {
-    ownedTempDirs = []
-    if (testInfo.title.includes('Clarify local-only')) {
-      const stubState = mkdtempSync(join(tmpdir(), 'aw-rfc250-visual-clarify-state-'))
-      ownedTempDirs.push(stubState)
-      daemon = await startDaemon({
-        stubMode: 'clarify',
-        extraEnv: { CLARIFY_STUB_STATE: stubState },
-      })
-      return
-    }
-    daemon = await startDaemon()
-  })
-
-  test.afterEach(async () => {
-    const active = daemon
-    daemon = undefined
-    if (active !== undefined) await active.stop()
-    for (const path of ownedTempDirs) rmSync(path, { recursive: true, force: true })
-    ownedTempDirs = []
-  })
-
-  test('PAT permission matrix · 390', async ({ page }) => {
-    await primePage(page, { width: 390, height: 844 })
-    await page.goto(`${requireDaemon().baseUrl}/account?section=tokens`)
+  test('PAT permission matrix · 390', async ({ page, daemon }) => {
+    await primePage(page, daemon, { width: 390, height: 844 })
+    await page.goto(`${daemon.baseUrl}/account?section=tokens`)
     const panel = page.locator(
       'section.account-section-panel[aria-labelledby="account-section-title-tokens"]',
     )
@@ -568,9 +575,9 @@ test.describe('RFC-250 §12.3 high-risk visual states', () => {
     await expect(dialog).toHaveScreenshot('pat-permission-matrix-390.png', COMPONENT_SNAPSHOT_OPTS)
   })
 
-  test('PAT masked reveal', async ({ page }) => {
-    await primePage(page)
-    await page.goto(`${requireDaemon().baseUrl}/account?section=tokens`)
+  test('PAT masked reveal', async ({ page, daemon }) => {
+    await primePage(page, daemon)
+    await page.goto(`${daemon.baseUrl}/account?section=tokens`)
     await page.getByTestId('token-create-open').click()
     await page.getByTestId('token-create-name').fill('RFC-250 release automation')
     await page.getByTestId('token-template-task-automation').click()
@@ -586,27 +593,27 @@ test.describe('RFC-250 §12.3 high-risk visual states', () => {
     })
   })
 
-  test('Task Wizard dirty dialog · desktop', async ({ page }) => {
-    await openDirtyTaskWizard(page, { width: 1280, height: 800 })
+  test('Task Wizard dirty dialog · desktop', async ({ page, daemon }) => {
+    await openDirtyTaskWizard(page, daemon, { width: 1280, height: 800 })
     await waitForStableDesktopShell(page)
     await expect(page).toHaveScreenshot('task-wizard-dirty-desktop.png', SNAPSHOT_OPTS)
   })
 
-  test('Task Wizard dirty dialog · 390', async ({ page }) => {
-    await openDirtyTaskWizard(page, { width: 390, height: 844 })
+  test('Task Wizard dirty dialog · 390', async ({ page, daemon }) => {
+    await openDirtyTaskWizard(page, daemon, { width: 390, height: 844 })
     await expect(page).toHaveScreenshot('task-wizard-dirty-390.png', SNAPSHOT_OPTS)
   })
 
-  test('complex Workflow readable camera', async ({ page }) => {
-    await openComplexWorkflow(page)
+  test('complex Workflow readable camera', async ({ page, daemon }) => {
+    await openComplexWorkflow(page, daemon)
     await expect(page).toHaveScreenshot('workflow-complex-readable.png', {
       ...SNAPSHOT_OPTS,
       mask: [page.locator('.page--editor .page__meta code')],
     })
   })
 
-  test('complex Workflow explicit overview', async ({ page }) => {
-    const canvas = await openComplexWorkflow(page)
+  test('complex Workflow explicit overview', async ({ page, daemon }) => {
+    const canvas = await openComplexWorkflow(page, daemon)
     await page.getByTestId('workflow-camera-overview').click()
     await expect(canvas).toHaveAttribute('data-camera-mode', 'overview')
     await expect(page.getByTestId('workflow-camera-readable')).toBeVisible()
@@ -616,8 +623,8 @@ test.describe('RFC-250 §12.3 high-risk visual states', () => {
     })
   })
 
-  test('Clarify local-only draft', async ({ page }) => {
-    const nodeRunId = await seedClarifySession()
+  test('Clarify local-only draft', async ({ page, daemon, ownedTempDirs }) => {
+    const nodeRunId = await seedClarifySession(daemon, ownedTempDirs)
     await page.route(`**/api/clarify/${nodeRunId}/draft`, async (route) => {
       if (route.request().method() !== 'PUT') return route.continue()
       await route.fulfill({
@@ -629,8 +636,8 @@ test.describe('RFC-250 §12.3 high-risk visual states', () => {
         }),
       })
     })
-    await primePage(page, { width: 1280, height: 900 })
-    await page.goto(`${requireDaemon().baseUrl}/clarify/${nodeRunId}`)
+    await primePage(page, daemon, { width: 1280, height: 900 })
+    await page.goto(`${daemon.baseUrl}/clarify/${nodeRunId}`)
     await expect(page.getByTestId('clarify-detail-page')).toBeVisible()
     await page.getByRole('radio', { name: 'Postgres' }).click()
     await expect(page.getByTestId('clarify-draft-local-only')).toBeVisible({ timeout: 15_000 })
@@ -644,8 +651,8 @@ test.describe('RFC-250 §12.3 high-risk visual states', () => {
     await expect(main).toHaveScreenshot('clarify-draft-local-only.png', COMPONENT_SNAPSHOT_OPTS)
   })
 
-  test('Changes grouped sidebar', async ({ page }) => {
-    const taskId = await seedGitTask()
+  test('Changes grouped sidebar', async ({ page, daemon, ownedTempDirs }) => {
+    const taskId = await seedGitTask(daemon, ownedTempDirs)
     await page.route(`**/api/tasks/${taskId}/diff`, async (route) => {
       await route.fulfill({
         status: 200,
@@ -672,8 +679,8 @@ test.describe('RFC-250 §12.3 high-risk visual states', () => {
         body: JSON.stringify({ code: 'narrative-not-found', message: 'No narrative yet.' }),
       })
     })
-    await primePage(page)
-    await page.goto(`${requireDaemon().baseUrl}/tasks/${taskId}?tab=changes`)
+    await primePage(page, daemon)
+    await page.goto(`${daemon.baseUrl}/tasks/${taskId}?tab=changes`)
     const panel = page.getByTestId('change-review')
     await expect(panel).toBeVisible()
     await expect(panel.getByTestId('change-group')).toHaveCount(3)
@@ -686,8 +693,8 @@ test.describe('RFC-250 §12.3 high-risk visual states', () => {
     await expect(panel).toHaveScreenshot('changes-grouped-sidebar.png', COMPONENT_SNAPSHOT_OPTS)
   })
 
-  test('Agent resource-integrity blocker', async ({ page }) => {
-    const agentId = await createAgent('rfc250-blocker-agent')
+  test('Agent resource-integrity blocker', async ({ page, daemon }) => {
+    const agentId = await createAgent(daemon, 'rfc250-blocker-agent')
     await page.route(
       (url) => url.pathname === `/api/agents/${agentId}/resource-status`,
       async (route) => {
@@ -714,8 +721,8 @@ test.describe('RFC-250 §12.3 high-risk visual states', () => {
         })
       },
     )
-    await primePage(page)
-    await page.goto(`${requireDaemon().baseUrl}/agents/${agentId}`)
+    await primePage(page, daemon)
+    await page.goto(`${daemon.baseUrl}/agents/${agentId}`)
     await page.getByTestId('agent-tab-resources').click()
     const blocker = page.getByTestId('agent-resource-integrity-error')
     await expect(blocker).toBeVisible()

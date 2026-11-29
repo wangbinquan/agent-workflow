@@ -28,6 +28,7 @@ export interface ChangeClassificationResult {
   runBackendFull: boolean
   runFrontendFull: boolean
   runE2e: boolean
+  runBackendSrcLint: boolean
   gitleaksBaseSha: string
   reason: string
   changedCount: number
@@ -99,6 +100,17 @@ export const FULL_TRIGGER_EXACT_PATHS = Object.freeze([
   'packages/backend/tests/helpers/testFixtureCache.ts',
   'packages/backend/tests/helpers/epochMigrationReachability.ts',
   'scripts/schema-history.ts',
+  'scripts/rfc359-p0-mutations.ts',
+  'scripts/ci/backend-shards.ts',
+  'scripts/ci/backend-shared-pool.ts',
+  'scripts/ci/classify-ci-changes.ts',
+  'scripts/ci/compose-backend-timings.ts',
+  'scripts/ci/plan-backend-shards.ts',
+  'scripts/ci/refresh-backend-timings.ts',
+  'scripts/ci/rfc359-p0-mutations-core.ts',
+  'scripts/ci/run-backend-shard.ts',
+  'scripts/ci/run-postgresql-gate.ts',
+  'scripts/ci/workflow-source.ts',
   '.github/scripts/release-upgrade.ts',
   '.github/scripts/release-upgrade.test.ts',
   'design/RFC-395-database-target-schema-rebuild/table-mapping.md',
@@ -114,6 +126,35 @@ export const FULL_TRIGGER_EXACT_PATHS = Object.freeze([
   'bunfig.toml',
 ] as const)
 
+/**
+ * RFC-634 Track B3: `scripts/ci/` scripts that do not modify backend migration/PG execution
+ * or frontend Vitest contracts (stay `mode=standard`, `runFrontendFull=false`).
+ * Any `scripts/ci/` file outside `STANDARD_ONLY_CI_SCRIPTS` fails closed to `mode=full`,
+ * and any `scripts/ci/` file outside this 6-file subset fails closed to `runFrontendFull=true`.
+ */
+export const STANDARD_ONLY_NON_FRONTEND_CI_SCRIPTS = Object.freeze([
+  'scripts/ci/check-design-links.ts',
+  'scripts/ci/e2e-shards.ts',
+  'scripts/ci/e2e-timings-reporter.ts',
+  'scripts/ci/plan-e2e-shards.ts',
+  'scripts/ci/refresh-e2e-timings.ts',
+  'scripts/ci/run-backend-file-list.ts',
+] as const)
+
+/**
+ * RFC-634 Track B3: `scripts/ci/` contract runners that stay `mode=standard` (no migration tier)
+ * while still triggering full frontend Vitest (`runFrontendFull=true`).
+ */
+export const STANDARD_ONLY_FRONTEND_CI_SCRIPTS = Object.freeze([
+  'scripts/ci/run-frontend-contract-tests.ts',
+  'scripts/ci/run-backend-frontend-contract-tests.ts',
+] as const)
+
+export const STANDARD_ONLY_CI_SCRIPTS = Object.freeze([
+  ...STANDARD_ONLY_NON_FRONTEND_CI_SCRIPTS,
+  ...STANDARD_ONLY_FRONTEND_CI_SCRIPTS,
+] as const)
+
 /** Existing directory prefixes whose modification always promotes CI to `mode=full`. */
 export const FULL_TRIGGER_DIR_PREFIXES = Object.freeze([
   'packages/backend/src/platform/persistence/',
@@ -127,7 +168,6 @@ export const FULL_TRIGGER_DIR_PREFIXES = Object.freeze([
   'packages/backend/tests/helpers/releaseUpgrade/',
   'packages/backend/tests/helpers/epoch1Protocol/',
   'scripts/release-upgrade/',
-  'scripts/ci/',
 ] as const)
 
 /** Filename prefixes (directory + leading filename stem) promoting CI to `mode=full`. */
@@ -146,7 +186,7 @@ export const FULL_TRIGGER_PATTERNS: readonly RegExp[] = Object.freeze([
   /^packages\/backend\/tests\/(?:helpers\/)?.*(?:rfc395|rfc398|rfc625|rfc626)/,
 ])
 
-/** Exact repository files whose modification requires the full 3-shard frontend Vitest run. */
+/** Exact repository files whose modification requires the full 2-shard frontend Vitest run. */
 export const FRONTEND_FULL_TRIGGER_EXACT_PATHS = Object.freeze([
   'package.json',
   'bun.lock',
@@ -159,18 +199,33 @@ export const FRONTEND_FULL_TRIGGER_EXACT_PATHS = Object.freeze([
   '.github/workflows/ci-work.yml',
 ] as const)
 
-/** Directory prefixes whose modification requires the full 3-shard frontend Vitest run. */
+/** Directory prefixes whose modification requires the full 2-shard frontend Vitest run. */
 export const FRONTEND_FULL_TRIGGER_DIR_PREFIXES = Object.freeze([
   'packages/frontend/',
   'packages/shared/',
-  'scripts/ci/',
+] as const)
+
+const BACKEND_SRC_LINT_TRIGGER_EXACT_PATHS = Object.freeze([
+  'tsconfig.base.json',
+  'eslint.promises.config.js',
+  'package.json',
+  'packages/backend/package.json',
+  'packages/shared/package.json',
+  'bun.lock',
 ] as const)
 
 const DOCS_ONLY_EXACT_SET: ReadonlySet<string> = new Set(DOCS_ONLY_EXACT_PATHS)
 const DOCS_ONLY_EXCLUDED_SET: ReadonlySet<string> = new Set(DOCS_ONLY_EXCLUDED_PATHS)
 const FULL_TRIGGER_EXACT_SET: ReadonlySet<string> = new Set(FULL_TRIGGER_EXACT_PATHS)
+const STANDARD_ONLY_NON_FRONTEND_CI_SCRIPTS_SET: ReadonlySet<string> = new Set(
+  STANDARD_ONLY_NON_FRONTEND_CI_SCRIPTS,
+)
+const STANDARD_ONLY_CI_SCRIPTS_SET: ReadonlySet<string> = new Set(STANDARD_ONLY_CI_SCRIPTS)
 const FRONTEND_FULL_TRIGGER_EXACT_SET: ReadonlySet<string> = new Set(
   FRONTEND_FULL_TRIGGER_EXACT_PATHS,
+)
+const BACKEND_SRC_LINT_TRIGGER_EXACT_SET: ReadonlySet<string> = new Set(
+  BACKEND_SRC_LINT_TRIGGER_EXACT_PATHS,
 )
 
 function isValidRepoRelativePath(path: string): boolean {
@@ -198,6 +253,7 @@ export function isDocsOnlyPath(path: string): boolean {
 
 export function isFullTriggerPath(path: string): boolean {
   if (!isValidRepoRelativePath(path)) return true
+  if (path.startsWith('scripts/ci/')) return !STANDARD_ONLY_CI_SCRIPTS_SET.has(path)
   if (isMigrationTierTest(path)) return true
   if (FULL_TRIGGER_EXACT_SET.has(path)) return true
   if (FULL_TRIGGER_DIR_PREFIXES.some((prefix) => path.startsWith(prefix))) return true
@@ -207,18 +263,64 @@ export function isFullTriggerPath(path: string): boolean {
 
 export function isFrontendFullTriggerPath(path: string): boolean {
   if (!isValidRepoRelativePath(path)) return true
+  if (path.startsWith('scripts/ci/')) return !STANDARD_ONLY_NON_FRONTEND_CI_SCRIPTS_SET.has(path)
   if (FRONTEND_FULL_TRIGGER_EXACT_SET.has(path)) return true
   return FRONTEND_FULL_TRIGGER_DIR_PREFIXES.some((prefix) => path.startsWith(prefix))
 }
 
 /**
+ * RFC-634: paths that may affect `bun run lint:promises` (`packages/backend/tsconfig.promises.json`
+ * covers `packages/backend/src/**` and `packages/backend/db/**`, importing `@agent-workflow/shared`).
+ * Also always forced `true` whenever `mode === 'full'` or `failClosedFull()`.
+ */
+export function isBackendSrcLintTriggerPath(path: string): boolean {
+  if (!isValidRepoRelativePath(path)) return true
+  if (BACKEND_SRC_LINT_TRIGGER_EXACT_SET.has(path)) return true
+  if (
+    path.startsWith('packages/backend/src/') ||
+    path.startsWith('packages/backend/db/') ||
+    path.startsWith('packages/shared/src/') ||
+    path.startsWith('scripts/ci/')
+  ) {
+    return true
+  }
+  if (/^packages\/(?:backend|shared)\/tsconfig[^/]*\.json$/.test(path)) return true
+  return /^\.github\/workflows\/ci[^/]*\.yml$/.test(path)
+}
+
+/**
  * Pure frontend repository paths (`packages/frontend/**`). Changes confined to these
  * paths (and docs-only paths) cannot alter backend runtime logic and can run the
- * backend frontend+doc contract fast path (`runBackendFull = false`) alongside full
+ * backend frontend+doc+e2e contract fast path (`runBackendFull = false`) alongside full
  * frontend Vitest + full E2E.
  */
 export function isFrontendOnlyPath(path: string): boolean {
   return isValidRepoRelativePath(path) && path.startsWith('packages/frontend/')
+}
+
+/**
+ * RFC-634 Track B1: Playwright visual regression baseline PNG snapshots only.
+ * Verified by AST guard to have zero production reads and 100% contract-test coverage in the
+ * fast-path contract suites, so snapshot-only updates skip full backend, PG, frontend full
+ * shards, and Playwright E2E while keeping lint + contract fast paths.
+ */
+export function isVisualSnapshotOnlyPath(path: string): boolean {
+  if (!isValidRepoRelativePath(path)) return false
+  return /^e2e\/(?:visual-regression|rfc250-visual-states)\.spec\.ts-snapshots\/[^/]+\.png$/.test(
+    path,
+  )
+}
+
+/**
+ * RFC-634 Track B2: Playwright E2E specs, helpers, and Playwright configs (strictly excluding
+ * `isVisualSnapshotOnlyPath`). Changes confined to these paths (+ visual snapshots / docs)
+ * skip full backend + PG + full frontend shards while running full E2E and backend+frontend
+ * contract fast paths (which include all backend E2E contract tests).
+ */
+export function isE2eOnlyPath(path: string): boolean {
+  if (!isValidRepoRelativePath(path)) return false
+  if (isVisualSnapshotOnlyPath(path)) return false
+  return path.startsWith('e2e/') || /^playwright(?:\.[^/]+)?\.config\.ts$/.test(path)
 }
 
 /**
@@ -261,6 +363,7 @@ export function classifyChangedPaths(paths: readonly string[]): {
   runBackendFull: boolean
   runFrontendFull: boolean
   runE2e: boolean
+  runBackendSrcLint: boolean
   reason: string
 } {
   if (paths.length === 0)
@@ -269,6 +372,7 @@ export function classifyChangedPaths(paths: readonly string[]): {
       runBackendFull: true,
       runFrontendFull: true,
       runE2e: true,
+      runBackendSrcLint: true,
       reason: 'empty diff; failing closed to full verification',
     }
   if (paths.some((path) => !isValidRepoRelativePath(path)))
@@ -277,6 +381,7 @@ export function classifyChangedPaths(paths: readonly string[]): {
       runBackendFull: true,
       runFrontendFull: true,
       runE2e: true,
+      runBackendSrcLint: true,
       reason: 'invalid path in diff; failing closed to full verification',
     }
   if (paths.every(isDocsOnlyPath))
@@ -285,12 +390,23 @@ export function classifyChangedPaths(paths: readonly string[]): {
       runBackendFull: false,
       runFrontendFull: false,
       runE2e: false,
+      runBackendSrcLint: false,
       reason: `all ${paths.length} changed files match strict Markdown docs allowlist`,
     }
-  const runBackendFull = !paths.every((path) => isFrontendOnlyPath(path) || isDocsOnlyPath(path))
+  const runBackendFull = !paths.every(
+    (path) =>
+      isFrontendOnlyPath(path) ||
+      isDocsOnlyPath(path) ||
+      isE2eOnlyPath(path) ||
+      isVisualSnapshotOnlyPath(path),
+  )
   const runFrontendFull = paths.some(isFrontendFullTriggerPath)
   const runE2e = !paths.every(
-    (path) => isDocsOnlyPath(path) || isBackendTestOnlyPath(path) || isFrontendTestOnlyPath(path),
+    (path) =>
+      isDocsOnlyPath(path) ||
+      isBackendTestOnlyPath(path) ||
+      isFrontendTestOnlyPath(path) ||
+      isVisualSnapshotOnlyPath(path),
   )
   const fullHit = paths.find(isFullTriggerPath)
   if (fullHit !== undefined)
@@ -299,13 +415,16 @@ export function classifyChangedPaths(paths: readonly string[]): {
       runBackendFull,
       runFrontendFull,
       runE2e,
+      runBackendSrcLint: true,
       reason: `full verification triggered by ${fullHit}`,
     }
+  const runBackendSrcLint = paths.some(isBackendSrcLintTriggerPath)
   return {
     mode: 'standard',
     runBackendFull,
     runFrontendFull,
     runE2e,
+    runBackendSrcLint,
     reason: `${paths.length} non-migration code/test files changed`,
   }
 }
@@ -331,6 +450,7 @@ function failClosedFull(reason: string): ChangeClassificationResult {
     runBackendFull: true,
     runFrontendFull: true,
     runE2e: true,
+    runBackendSrcLint: true,
     gitleaksBaseSha: '',
     reason,
     changedCount: 0,
@@ -392,6 +512,7 @@ function finalizeClassificationFromDiff(
     runBackendFull: classified.runBackendFull,
     runFrontendFull: classified.runFrontendFull,
     runE2e: classified.runE2e,
+    runBackendSrcLint: classified.runBackendSrcLint,
     gitleaksBaseSha: baseSha,
     reason: `${classified.reason} (${baseSha.slice(0, 8)}..${compareHead.slice(0, 8)})`,
     changedCount: changed.length,
@@ -633,6 +754,7 @@ if (import.meta.main) {
         `run_backend_full=${result.runBackendFull}`,
         `run_frontend_full=${result.runFrontendFull}`,
         `run_e2e=${result.runE2e}`,
+        `run_backend_src_lint=${result.runBackendSrcLint}`,
         `gitleaks_base_sha=${clean(result.gitleaksBaseSha)}`,
         `reason=${clean(result.reason)}`,
       ].join('\n') + '\n',

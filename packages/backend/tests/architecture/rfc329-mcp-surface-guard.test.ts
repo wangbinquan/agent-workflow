@@ -26,7 +26,7 @@
 // 这件事存在的（`list_repo_refs` 自 RFC-370 §10 V17 起按 id 一跳，不再需要 fixture）。
 
 import { createFileSnapshotTracker } from '@/platform/persistence/fileSnapshots'
-import { logicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { registerProviderHttpApplicationLifetime } from '../helpers/providerHttpApplication'
 
 import { describe, expect, test } from 'bun:test'
@@ -81,7 +81,7 @@ async function mountedRoutes(): Promise<
       databaseMigration: composeDatabaseMigrationModule({
         schemaHistory: persistenceSchemaBinding.history,
         fileSnapshots: createFileSnapshotTracker(),
-        contract: logicalSchemaContract,
+        contract: getLogicalSchemaContract(),
         sqlitePath: join(home, 'db.sqlite'),
         operationsRoot: join(home, 'database-migrations'),
         generationPointerPath: join(home, 'database-generation.json'),

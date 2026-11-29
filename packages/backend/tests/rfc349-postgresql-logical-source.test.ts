@@ -16,7 +16,7 @@ import type {
   SqlRows,
 } from '@/platform/persistence/postgresqlRuntime'
 import {
-  logicalSchemaContract as CONTRACT,
+  getLogicalSchemaContract as CONTRACT,
   persistenceSchemaBinding,
 } from '@/bootstrap/persistenceSchema'
 import { persistenceHead, persistencePostgresqlCatalogs } from '@/bootstrap/persistenceHead'
@@ -24,7 +24,7 @@ import { SchemaHistoryError } from '@/platform/persistence/schema/history/types'
 import type { LogicalTableContract } from '@/platform/persistence/schemaContract'
 
 const GENERATION_ID = 'dbg_postgresql_live_01'
-const ACTIVE = CONTRACT.tables.find((table) => table.id === 'doc_versions')!
+const ACTIVE = CONTRACT().tables.find((table) => table.id === 'doc_versions')!
 const ARCHIVE: LogicalTableContract = {
   ...ACTIVE,
   id: 'code_artifacts',
@@ -73,7 +73,7 @@ function fixture(
   } = {},
 ) {
   const applicationTables =
-    options.applicationTables ?? CONTRACT.tables.map((table) => table.providerTables.postgresql!)
+    options.applicationTables ?? CONTRACT().tables.map((table) => table.providerTables.postgresql!)
   const head = persistenceHead()
   // head 那一版的 catalog（history 有多版之后，第 0 个是最早一版的）。
   const catalog = persistencePostgresqlCatalogs().find(
@@ -188,15 +188,15 @@ describe('RFC-349 PostgreSQL logical source', () => {
       schemaHistory: persistenceSchemaBinding.history,
       runtime: fake.runtime,
       generationId: GENERATION_ID,
-      contract: CONTRACT,
+      contract: CONTRACT(),
     })
     const snapshot = await source.preflight()
     expect(snapshot).toMatchObject({
       generationId: GENERATION_ID,
-      schemaDigest: CONTRACT.digest,
+      schemaDigest: CONTRACT().digest,
       totalRows: 2,
       tableRows: Object.fromEntries(
-        CONTRACT.tables.map((table) => [table.id, table.id === ACTIVE.id ? 2 : 0]),
+        CONTRACT().tables.map((table) => [table.id, table.id === ACTIVE.id ? 2 : 0]),
       ),
     })
     expect(snapshot.databaseFingerprint).toMatch(/^pg:[a-f0-9]{24}$/)
@@ -234,7 +234,7 @@ describe('RFC-349 PostgreSQL logical source', () => {
       schemaHistory: persistenceSchemaBinding.history,
       runtime: fake.runtime,
       generationId: GENERATION_ID,
-      contract: CONTRACT,
+      contract: CONTRACT(),
     })
     await expect(source.preflight()).rejects.toBeInstanceOf(PostgresqlLogicalSourceError)
     await source.close()
@@ -249,7 +249,7 @@ for (const defect of ['receiptMismatch', 'physicalDrift'] as const)
       schemaHistory: persistenceSchemaBinding.history,
       runtime: fake.runtime,
       generationId: GENERATION_ID,
-      contract: CONTRACT,
+      contract: CONTRACT(),
     })
     try {
       await expect(source.preflight()).rejects.toBeInstanceOf(SchemaHistoryError)

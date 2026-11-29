@@ -3,16 +3,17 @@ import { sqliteHistorySession } from '@/platform/persistence/sqlite/historySessi
 // RFC-395: native fixtures do not install an unused application database around every generation.
 import { afterAll, afterEach, beforeAll, beforeEach, describe } from 'bun:test'
 import type { Database } from 'bun:sqlite'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, isAbsolute, join } from 'node:path'
 import {
   resolveTestProviders,
   resolvePostgresqlTestUrlEnv,
   closePostgresqlFixtureDatabases,
   type ProviderHarness,
 } from './eachProvider'
-import { Rfc395FixtureGeneration } from './rfc395FixtureGeneration'
+import { Rfc395FixtureGeneration, type FixtureResetStrategy } from './rfc395FixtureGeneration'
 import {
   createRfc395FixtureDatabase,
   createRfc395FixtureRuntime,
@@ -37,10 +38,27 @@ import {
   HistoryCatalogCache,
   compilePostgresqlHistoryCatalog,
   postgresqlCatalogLoader,
+  verifyPostgresqlCatalogArtifact,
   type PostgresqlCatalogArtifact,
 } from '@/platform/persistence/schema/history/catalog'
+import { HISTORY_META_TABLES } from '@/platform/persistence/schema/history/meta'
 import { admitHistory } from '@/platform/persistence/schema/history/admission'
 import type { HistoryVersion } from '@/platform/persistence/schema/history/types'
+import { withOpSourceCatalogBuildLock } from '@/platform/persistence/migration/freeze/sourceManifest'
+import { TEST_FIXTURE_CACHE_ENV } from './testFixtureCache'
+
+function resolveJobLocalR2CatalogCacheFile(
+  planDigest: string,
+  postgresqlMajor: number,
+): string | null {
+  const root = process.env[TEST_FIXTURE_CACHE_ENV]?.trim()
+  if (!root || !isAbsolute(root)) return null
+  return join(
+    root,
+    'r2-history-catalogs',
+    `r2-history-catalog-${planDigest.replace(/^sha256:/, '')}-pg${postgresqlMajor}.json`,
+  )
+}
 
 export interface R2Harness {
   readonly provider: DatabaseProvider
@@ -69,11 +87,12 @@ export function describeR2Providers(
   name: string,
   body: (harness: R2TargetHarness) => void,
   initialFixtureKey?: () => Promise<string>,
+  resetStrategy: FixtureResetStrategy = 'clone',
 ): void {
   for (const provider of resolveTestProviders(process.env))
     describe(`${name} [${provider}]`, () =>
       describe('empty target generation', () =>
-        body(createR2TargetHarness(provider, initialFixtureKey))))
+        body(createR2TargetHarness(provider, initialFixtureKey, resetStrategy))))
 }
 
 /** Existing application/target parity tests still own their application harness. */
@@ -88,6 +107,7 @@ export function withR2TargetHarness(
 function createR2TargetHarness(
   selection: DatabaseProvider | (() => DatabaseProvider),
   initialFixtureKey?: () => Promise<string>,
+  resetStrategy: FixtureResetStrategy = 'clone',
 ): R2TargetHarness {
   let provider: DatabaseProvider = typeof selection === 'string' ? selection : undefined!
   let root: string
@@ -105,7 +125,7 @@ function createR2TargetHarness(
   const initializeGeneration = async () => {
     provider = typeof selection === 'string' ? selection : selection()
     root ??= mkdtempSync(join(tmpdir(), 'aw-rfc395-r2-'))
-    generation ??= new Rfc395FixtureGeneration(provider, root, sourceUrl)
+    generation ??= new Rfc395FixtureGeneration(provider, root, sourceUrl, undefined, resetStrategy)
     if (provider === 'postgresql' && !reference) {
       if (!sourceUrl)
         throw new Error('R2 PostgreSQL tests require AW_TEST_POSTGRESQL_URL or RFC357_DATABASE_URL')
@@ -135,14 +155,65 @@ function createR2TargetHarness(
     const pending = pendingCatalogs.get(key)
     if (pending) return pending
     const compiling = (async () => {
-      const connection = await reference!.providerPool('migration').reserve()
-      try {
-        const artifact = await compilePostgresqlHistoryCatalog(connection, version.postgresql)
-        artifacts.push(artifact)
-        return artifact
-      } finally {
-        connection.release()
+      const compileFresh = async (): Promise<PostgresqlCatalogArtifact> => {
+        const connection = await reference!.providerPool('migration').reserve()
+        try {
+          return await compilePostgresqlHistoryCatalog(connection, version.postgresql)
+        } finally {
+          connection.release()
+        }
       }
+      const versionRows = await reference!
+        .providerPool('migration')
+        .unsafe("SELECT current_setting('server_version_num') AS version")
+      const serverVersion = Number(versionRows[0]?.version)
+      const postgresqlMajor = Number.isSafeInteger(serverVersion)
+        ? Math.floor(serverVersion / 10_000)
+        : 0
+      const cacheFile =
+        postgresqlMajor > 0 ? resolveJobLocalR2CatalogCacheFile(key, postgresqlMajor) : null
+      let artifact: PostgresqlCatalogArtifact
+      if (!cacheFile) {
+        artifact = await compileFresh()
+      } else {
+        const tryRead = (): PostgresqlCatalogArtifact | null => {
+          try {
+            const parsed = JSON.parse(
+              readFileSync(cacheFile, 'utf8'),
+            ) as PostgresqlCatalogArtifact | null
+            if (!parsed) return null
+            verifyPostgresqlCatalogArtifact(
+              parsed,
+              version.postgresql,
+              HISTORY_META_TABLES,
+              postgresqlMajor,
+            )
+            return parsed
+          } catch {
+            return null
+          }
+        }
+        artifact = await withOpSourceCatalogBuildLock(cacheFile, tryRead, async () => {
+          const compiled = await compileFresh()
+          const tmpPath = `${cacheFile}.${process.pid}.${randomUUID()}.tmp`
+          try {
+            mkdirSync(dirname(cacheFile), { recursive: true })
+            writeFileSync(tmpPath, JSON.stringify(compiled), 'utf8')
+            renameSync(tmpPath, cacheFile)
+          } catch {
+            // best-effort write
+          } finally {
+            try {
+              rmSync(tmpPath, { force: true })
+            } catch {
+              // ignore
+            }
+          }
+          return compiled
+        })
+      }
+      artifacts.push(artifact)
+      return artifact
     })().finally(() => pendingCatalogs.delete(key))
     pendingCatalogs.set(key, compiling)
     return compiling

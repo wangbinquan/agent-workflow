@@ -26,10 +26,10 @@ import {
   orderSeedTables,
   seedHostedInstallation,
 } from '@/platform/persistence/hostedInstallationSeed'
-import { logicalSchemaContract } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract } from '@/bootstrap/persistenceSchema'
 import { describeEachProvider } from './helpers/eachProvider'
 
-const contract = logicalSchemaContract
+const contract = getLogicalSchemaContract()
 
 test('the hosted generation is derived from the platform service and names its installation copy', () => {
   const first = hostedDatabaseGeneration({
@@ -166,7 +166,7 @@ describeEachProvider('RFC-370 M0 hosted installation rows and Settings document'
     }
     expect(
       await seedHostedInstallation({
-        contract: logicalSchemaContract,
+        contract: getLogicalSchemaContract(),
         target: harness.db,
         now: 42,
         installed,
@@ -174,7 +174,7 @@ describeEachProvider('RFC-370 M0 hosted installation rows and Settings document'
     ).toEqual({ seeded: true, ...installed })
     expect(
       await seedHostedInstallation({
-        contract: logicalSchemaContract,
+        contract: getLogicalSchemaContract(),
         target: harness.db,
         now: 99,
       }),
@@ -185,7 +185,11 @@ describeEachProvider('RFC-370 M0 hosted installation rows and Settings document'
     const { authLoginPolicy } = tablesOf(harness.db)
     await harness.db.delete(authLoginPolicy)
     await expect(
-      seedHostedInstallation({ contract: logicalSchemaContract, target: harness.db, now: 100 }),
+      seedHostedInstallation({
+        contract: getLogicalSchemaContract(),
+        target: harness.db,
+        now: 100,
+      }),
     ).rejects.toThrow('epoch2-head-seed-login-policy-missing')
   })
 

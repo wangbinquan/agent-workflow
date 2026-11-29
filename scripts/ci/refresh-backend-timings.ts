@@ -2,7 +2,7 @@
 // Zero third-party dependencies: runs directly under Bun in no-install CI jobs.
 import { YAML } from 'bun'
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import {
   BACKEND_CORE_SHARDS,
@@ -449,13 +449,74 @@ export function loadBackendTimingSource(
   )
 }
 
+export function dampBackendTimings(
+  measured: BackendTimings,
+  previous: BackendTimings | null,
+): BackendTimings {
+  if (!previous) {
+    return {
+      version: 1,
+      files: Object.fromEntries(
+        Object.entries(measured.files).sort(([a], [b]) => a.localeCompare(b)),
+      ),
+    }
+  }
+  const damped: Record<string, number> = {}
+  for (const file of Object.keys(measured.files).sort((a, b) => a.localeCompare(b))) {
+    const ms = measured.files[file]!
+    const prev = previous.files[file]
+    if (prev === undefined || !Number.isFinite(prev) || prev <= 0 || ms <= 0) {
+      damped[file] = ms
+      continue
+    }
+    const effective = ms > prev * 3 && ms > 5_000 ? Math.round(prev * 2) : ms
+    damped[file] = Math.round(prev * 0.35 + effective * 0.65)
+  }
+  return { version: 1, files: damped }
+}
+
+function readOptionalBaselineTimings(path: string): BackendTimings | null {
+  if (!existsSync(path)) return null
+  try {
+    const parsed = JSON.parse(readFileSync(path, 'utf8')) as {
+      version?: unknown
+      files?: unknown
+    } | null
+    if (
+      !parsed ||
+      parsed.version !== 1 ||
+      parsed.files === null ||
+      typeof parsed.files !== 'object' ||
+      Array.isArray(parsed.files)
+    ) {
+      return null
+    }
+    const files: Record<string, number> = {}
+    for (const [file, ms] of Object.entries(parsed.files as Record<string, unknown>)) {
+      if (
+        isValidBackendTestPath(file) &&
+        typeof ms === 'number' &&
+        Number.isFinite(ms) &&
+        ms >= 0
+      ) {
+        files[file] = ms
+      }
+    }
+    return { version: 1, files }
+  } catch {
+    return null
+  }
+}
+
 export function parseRefreshBackendTimingsArgs(args: readonly string[]): {
   tier: BackendTimingTier
   artifacts: string
   runId: number
   output: string
+  mergeBase?: string
 } {
   let tier: BackendTimingTier = 'all'
+  let mergeBase: string | undefined
   const positional: string[] = []
   for (let index = 0; index < args.length; index++) {
     const arg = args[index]!
@@ -468,6 +529,14 @@ export function parseRefreshBackendTimingsArgs(args: readonly string[]): {
       const value = arg.slice('--tier='.length)
       if (value !== 'core' && value !== 'all') throw new Error(`Invalid --tier value: ${value}`)
       tier = value
+    } else if (arg === '--merge-base') {
+      const value = args[++index]
+      if (!value) throw new Error('Invalid --merge-base value: (missing)')
+      mergeBase = value
+    } else if (arg.startsWith('--merge-base=')) {
+      const value = arg.slice('--merge-base='.length)
+      if (!value) throw new Error('Invalid --merge-base value: (missing)')
+      mergeBase = value
     } else {
       positional.push(arg)
     }
@@ -475,24 +544,37 @@ export function parseRefreshBackendTimingsArgs(args: readonly string[]): {
   const [artifacts, runArg, output] = positional
   if (positional.length !== 3 || !artifacts || !runArg || !/^\d+$/.test(runArg) || !output)
     throw new Error(
-      'Usage: bun scripts/ci/refresh-backend-timings.ts [--tier <core|all>] ARTIFACTS_DIR RUN_ID OUTPUT_JSON',
+      'Usage: bun scripts/ci/refresh-backend-timings.ts [--tier <core|all>] [--merge-base PATH] ARTIFACTS_DIR RUN_ID OUTPUT_JSON',
     )
-  return { tier, artifacts, runId: Number(runArg), output }
+  return {
+    tier,
+    artifacts,
+    runId: Number(runArg),
+    output,
+    ...(mergeBase !== undefined ? { mergeBase } : {}),
+  }
 }
 
 if (import.meta.main) {
-  const { tier, artifacts, runId, output } = parseRefreshBackendTimingsArgs(process.argv.slice(2))
+  const { tier, artifacts, runId, output, mergeBase } = parseRefreshBackendTimingsArgs(
+    process.argv.slice(2),
+  )
   const repository = process.env.GITHUB_REPOSITORY ?? 'wangbinquan/agent-workflow'
   const source = loadBackendTimingSource(artifacts, runId, repository, tier)
   const target = readBackendTimingTarget(tier)
   const projected = projectBackendTimings(source.timings, target.files)
+  const baseline = mergeBase ? readOptionalBaselineTimings(resolve(mergeBase)) : null
+  const finalTimings = mergeBase
+    ? dampBackendTimings(projected.timings, baseline)
+    : projected.timings
   const destination = resolve(output)
   mkdirSync(dirname(destination), { recursive: true })
-  writeFileSync(destination, `${JSON.stringify(projected.timings, null, 2)}\n`)
+  writeFileSync(destination, `${JSON.stringify(finalTimings, null, 2)}\n`)
   const provenance = {
     ...source.provenance,
     unmeasured: projected.unmeasured,
     removed: projected.removed,
+    ...(mergeBase ? { mergeBase, damped: baseline !== null } : {}),
   }
   writeFileSync(`${destination}.source.json`, `${JSON.stringify(provenance, null, 2)}\n`)
   console.log(JSON.stringify(provenance, null, 2))

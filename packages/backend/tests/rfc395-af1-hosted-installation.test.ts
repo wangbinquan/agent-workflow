@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describeEachProvider } from './helpers/eachProvider'
-import { logicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import {
   prepareHostedPostgresqlProviderRuntime,
   prepareEpoch2DatabaseProviderRuntime,
@@ -24,7 +24,7 @@ describeEachProvider('AF-D3/D4/D6 hosted native generation selection', (h) => {
       const generation = hostedDatabaseGeneration({
         project: 'same-project',
         service: 'same-service',
-        schemaDigest: logicalSchemaContract.digest,
+        schemaDigest: getLogicalSchemaContract().digest,
       })
       // Conversion retains the epoch-1 installation id as a lineage reference;
       // the old generation need not itself be a live epoch-2 generation row.
@@ -35,7 +35,7 @@ describeEachProvider('AF-D3/D4/D6 hosted native generation selection', (h) => {
         const prepared = await prepareHostedPostgresqlProviderRuntime({
           liveSchema: persistenceSchemaBinding,
           config: b.databaseConfig,
-          contract: logicalSchemaContract,
+          contract: getLogicalSchemaContract(),
           generation,
           schema,
           postgresqlPoolFactory: () => ({ ...pool, async close() {} }),
@@ -44,7 +44,7 @@ describeEachProvider('AF-D3/D4/D6 hosted native generation selection', (h) => {
           expect(prepared.runtime.generation.payload.generationId).toBe(b.runtime.generationId)
           expect(prepared.runtime.runtime.generationId).toBe(b.runtime.generationId)
           expect(prepared.describeSchemaOutcome()).toBe(
-            `PostgreSQL schema verified (generation: ${b.runtime.generationId}, active tables: ${logicalSchemaContract.activeTableCount})\n`,
+            `PostgreSQL schema verified (generation: ${b.runtime.generationId}, active tables: ${getLogicalSchemaContract().activeTableCount})\n`,
           )
           const identities = await pool.unsafe(
             "SELECT record_json FROM agent_workflow_meta.migration_records WHERE run_id=$1 AND unit_id='hosted-installation-identity'",
@@ -55,7 +55,7 @@ describeEachProvider('AF-D3/D4/D6 hosted native generation selection', (h) => {
             expect(JSON.parse(String(identities[0]!.record_json))).toEqual(generation.identity)
           expect(
             await seedHostedInstallation({
-              contract: logicalSchemaContract,
+              contract: getLogicalSchemaContract(),
               target: prepared.openBootstrapClient(),
               now: 10,
               installed: prepared.receipt.installedSeeds,
@@ -75,11 +75,11 @@ describeEachProvider('AF-D3/D4/D6 hosted native generation selection', (h) => {
           prepareHostedPostgresqlProviderRuntime({
             liveSchema: persistenceSchemaBinding,
             config: b.databaseConfig,
-            contract: logicalSchemaContract,
+            contract: getLogicalSchemaContract(),
             generation: hostedDatabaseGeneration({
               project: 'other-project',
               service: 'same-service',
-              schemaDigest: logicalSchemaContract.digest,
+              schemaDigest: getLogicalSchemaContract().digest,
             }),
             schema,
             postgresqlPoolFactory: () => ({ ...pool, async close() {} }),
@@ -99,13 +99,13 @@ describeEachProvider('AF-D3/D4/D6 hosted native generation selection', (h) => {
     const generation = hostedDatabaseGeneration({
       project: 'fresh',
       service: 'fresh',
-      schemaDigest: logicalSchemaContract.digest,
+      schemaDigest: getLogicalSchemaContract().digest,
       env: platformIdentity,
     })
     const prepared = await prepareHostedPostgresqlProviderRuntime({
       liveSchema: persistenceSchemaBinding,
       config: b.databaseConfig,
-      contract: logicalSchemaContract,
+      contract: getLogicalSchemaContract(),
       generation,
       schema: 'apply',
       postgresqlPoolFactory: () => ({ ...pool, async close() {} }),
@@ -116,7 +116,7 @@ describeEachProvider('AF-D3/D4/D6 hosted native generation selection', (h) => {
         { authLoginPolicy } = tablesOf(db)
       expect((await db.select().from(authLoginPolicy))[0]!.bootstrapCompletedAt).not.toBeNull()
       const receipt = await seedHostedInstallation({
-        contract: logicalSchemaContract,
+        contract: getLogicalSchemaContract(),
         target: db,
         now: 10,
         installed: prepared.receipt.installedSeeds,
@@ -160,10 +160,10 @@ describeEachProvider('AF-D3/D4/D6 hosted native generation selection', (h) => {
             prepareHostedPostgresqlProviderRuntime({
               liveSchema: persistenceSchemaBinding,
               config: b.databaseConfig,
-              contract: logicalSchemaContract,
+              contract: getLogicalSchemaContract(),
               generation: hostedDatabaseGeneration({
                 ...changed,
-                schemaDigest: logicalSchemaContract.digest,
+                schemaDigest: getLogicalSchemaContract().digest,
               }),
               schema,
               postgresqlPoolFactory: () => ({ ...pool, async close() {} }),
@@ -193,7 +193,7 @@ describeEachProvider('AF-D3/D4/D6 hosted native generation selection', (h) => {
     const pool = b.runtime.providerPool()
     const options = {
       config: b.databaseConfig,
-      contract: logicalSchemaContract,
+      contract: getLogicalSchemaContract(),
       liveSchema: persistenceSchemaBinding,
       sqlitePath: join(home, 'db.sqlite'),
       generationPointerPath: join(home, 'database-generation.json'),

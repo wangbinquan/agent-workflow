@@ -40,7 +40,7 @@ import {
 import { createPostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
 import { createMaintenanceRunStore } from '@/platform/persistence/maintenanceRunStore'
 import { createPostgresqlDatabaseRuntime } from '@/platform/persistence/postgresqlRuntime'
-import { logicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { timeoutSignal } from '@/platform/contracts/timeoutSignal'
 
 import {
@@ -57,7 +57,7 @@ const CRASH_WORKER = resolve(import.meta.dir, '..', 'fixtures', 'rfc349-postgres
  * 续跑后逐表完成的期望数——取自逻辑合同，而不是写死的数字。原先写死 `184`，schema 长到 192 张表后
  * 续跑明明成功（finalized、用户行在、归档表已删），判据仍稳定红（2026-09-23 postgresql-evidence）。
  */
-const EXPECTED_TABLE_COUNT = logicalSchemaContract.tables.length
+const EXPECTED_TABLE_COUNT = getLogicalSchemaContract().tables.length
 
 /**
  * 取证的三个尺度档。
@@ -478,9 +478,9 @@ export const RFC349_T10_REGRESSION_COVERAGE_OWNERS = Object.freeze([
     evidenceRole: 'ui-only-full-regression',
     ownerWorkflow: 'ci-work.yml',
     command: 'bun run --filter @agent-workflow/frontend test',
-    // RFC-629: Ubuntu 3-shard Vitest runs per push in ci-work.yml and Windows 3-shard Vitest runs daily in e2e-cross-os-nightly.yml.
+    // RFC-629 / RFC-634: Ubuntu 2-shard Vitest runs per push in ci-work.yml and Windows 2-shard Vitest runs daily in e2e-cross-os-nightly.yml.
     strongerBecause:
-      'bun run --filter @agent-workflow/frontend test -- --shard=${{ matrix.shard }}/3',
+      'bun run --filter @agent-workflow/frontend test -- --shard=${{ matrix.shard }}/2',
   },
   {
     lane: 'e2e',

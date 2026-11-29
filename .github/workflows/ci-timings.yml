@@ -79,7 +79,7 @@ jobs:
           elif [ "$SOURCE_WORKFLOW" = "CI" ]; then
             if [ -z "$names" ]; then
               # Fail closed: allow zero-artifact skip ONLY for verified docs-only runs or verified
-              # frontend-test-only runs (frontend-contract fast path + PG skipped + all E2E/build skipped).
+              # frontend-test-only / visual-snapshot-only runs (frontend-contract fast path + PG skipped + all E2E/build skipped).
               jobs_json=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${SOURCE_RUN}/jobs?per_page=100" --paginate)
               docs_gate_conclusions=$(printf '%s\n' "$jobs_json" | jq -r '.jobs[] | select(.name == "Docs fast gate (links + doc contract tests)") | .conclusion')
               docs_gate_success=$(printf '%s\n' "$docs_gate_conclusions" | grep -Ec '^success$' || true)
@@ -216,9 +216,16 @@ jobs:
                 "$RUNNER_TEMP/timing-review/e2e-test-timings.json"
               ;;
             core-ci)
-              bun scripts/ci/refresh-backend-timings.ts --tier core \
-                "$RUNNER_TEMP/measured-backend" "$SOURCE_RUN" \
-                "$RUNNER_TEMP/timing-review/backend-core-test-timings.json"
+              if grep -q -- '--merge-base' scripts/ci/refresh-backend-timings.ts; then
+                bun scripts/ci/refresh-backend-timings.ts --tier core \
+                  --merge-base .github/backend-core-test-timings.json \
+                  "$RUNNER_TEMP/measured-backend" "$SOURCE_RUN" \
+                  "$RUNNER_TEMP/timing-review/backend-core-test-timings.json"
+              else
+                bun scripts/ci/refresh-backend-timings.ts --tier core \
+                  "$RUNNER_TEMP/measured-backend" "$SOURCE_RUN" \
+                  "$RUNNER_TEMP/timing-review/backend-core-test-timings.json"
+              fi
               if grep -q -- '--merge-base' scripts/ci/refresh-e2e-timings.ts; then
                 bun scripts/ci/refresh-e2e-timings.ts \
                   --merge-base .github/e2e-test-timings.json \
@@ -231,9 +238,16 @@ jobs:
               fi
               ;;
             core-only-ci)
-              bun scripts/ci/refresh-backend-timings.ts --tier core \
-                "$RUNNER_TEMP/measured-backend" "$SOURCE_RUN" \
-                "$RUNNER_TEMP/timing-review/backend-core-test-timings.json"
+              if grep -q -- '--merge-base' scripts/ci/refresh-backend-timings.ts; then
+                bun scripts/ci/refresh-backend-timings.ts --tier core \
+                  --merge-base .github/backend-core-test-timings.json \
+                  "$RUNNER_TEMP/measured-backend" "$SOURCE_RUN" \
+                  "$RUNNER_TEMP/timing-review/backend-core-test-timings.json"
+              else
+                bun scripts/ci/refresh-backend-timings.ts --tier core \
+                  "$RUNNER_TEMP/measured-backend" "$SOURCE_RUN" \
+                  "$RUNNER_TEMP/timing-review/backend-core-test-timings.json"
+              fi
               ;;
             e2e-only-ci)
               bun scripts/ci/refresh-e2e-timings.ts \
@@ -242,9 +256,16 @@ jobs:
                 "$RUNNER_TEMP/timing-review/e2e-test-timings.json"
               ;;
             full-nightly)
-              bun scripts/ci/refresh-backend-timings.ts --tier all \
-                "$RUNNER_TEMP/measured-backend" "$SOURCE_RUN" \
-                "$RUNNER_TEMP/timing-review/backend-test-timings.json"
+              if grep -q -- '--merge-base' scripts/ci/refresh-backend-timings.ts; then
+                bun scripts/ci/refresh-backend-timings.ts --tier all \
+                  --merge-base .github/backend-test-timings.json \
+                  "$RUNNER_TEMP/measured-backend" "$SOURCE_RUN" \
+                  "$RUNNER_TEMP/timing-review/backend-test-timings.json"
+              else
+                bun scripts/ci/refresh-backend-timings.ts --tier all \
+                  "$RUNNER_TEMP/measured-backend" "$SOURCE_RUN" \
+                  "$RUNNER_TEMP/timing-review/backend-test-timings.json"
+              fi
               ;;
             cross-os-e2e-nightly)
               bun scripts/ci/refresh-e2e-timings.ts \

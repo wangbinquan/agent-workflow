@@ -32,7 +32,7 @@ async function fixture(h: V3Harness) {
   await seedRequiredRows(h.source)
   const input = await h.input({ contentManifestDigest: valueDigest('content') })
   const plan = planConversion(input)
-  await installConversionTarget(h.target, {
+  await h.installTargetFromTemplate({
     head: h.head,
     metaTables: h.metaTables,
     generationId: h.generationId,

@@ -27,7 +27,7 @@ import {
   hostedPublicationId,
 } from '@/platform/content/infrastructure/hostedObjectPublications'
 import type { PostgresqlLogicalSource } from '@/platform/persistence/postgresqlLogicalSource'
-import { logicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { describeEachProvider } from './helpers/eachProvider'
 import { objectFixture } from './helpers/rfc370Objects'
 
@@ -52,7 +52,7 @@ describeEachProvider('RFC-370 hosted database backups', (harness) => {
       now: () => timestamp,
     })
     const directories: string[] = []
-    const contract = logicalSchemaContract
+    const contract = getLogicalSchemaContract()
     const backups = createHostedDatabaseBackups({
       schemaHistory: persistenceSchemaBinding.history,
       db: harness.db,
@@ -147,7 +147,7 @@ describeEachProvider('RFC-370 hosted database backups', (harness) => {
       objectId: object.id,
       sha256: object.sha256,
       sizeBytes: object.size,
-      schemaDigest: logicalSchemaContract.digest,
+      schemaDigest: getLogicalSchemaContract().digest,
       sourceGenerationId: 'dbg_hosted_backup_test',
     })
     expect(JSON.parse(row!.contentsJson!)).toEqual({ workflows: 3, skills: 2 })

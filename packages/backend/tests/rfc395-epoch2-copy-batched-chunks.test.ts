@@ -6,7 +6,7 @@
 // source row arrived exactly once and unchanged.
 import { expect, setDefaultTimeout, test } from 'bun:test'
 import { PostgresqlDatabaseConfigSchema } from '@agent-workflow/shared'
-import { logicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { createPostgresqlCapabilities } from '@/platform/persistence/capabilities'
 import {
   createLogicalTableChunk,
@@ -25,11 +25,13 @@ import { describeV3Providers, type V3Harness } from './helpers/rfc395V3Harness'
 setDefaultTimeout(20_000)
 
 const OPERATION_ID = 'dbm_batched_copy_0001'
-const PLAN = buildPostgresqlSchemaPlan(logicalSchemaContract, {
+const PLAN = buildPostgresqlSchemaPlan(getLogicalSchemaContract(), {
   schemaHistory: persistenceSchemaBinding.history,
 })
-const SINGLE_KEY = logicalSchemaContract.tables.find((table) => table.id === 'maintenance_state')!
-const COMPOSITE_KEY = logicalSchemaContract.tables.find(
+const SINGLE_KEY = getLogicalSchemaContract().tables.find(
+  (table) => table.id === 'maintenance_state',
+)!
+const COMPOSITE_KEY = getLogicalSchemaContract().tables.find(
   (table) => table.id === 'committed_event_aggregate_heads',
 )!
 const capabilities = createPostgresqlCapabilities()
@@ -41,7 +43,7 @@ function physical(table: LogicalTableContract): string {
 function chunkOf(table: LogicalTableContract, rows: readonly Record<string, unknown>[]) {
   return createLogicalTableChunk({
     operationId: OPERATION_ID,
-    contract: logicalSchemaContract,
+    contract: getLogicalSchemaContract(),
     table,
     chunkIndex: 0,
     rows: rows.map((row) => encodeLogicalRow(table, row)),
@@ -91,8 +93,8 @@ async function recordingTarget(h: V3Harness) {
     runtime,
     operationId: OPERATION_ID,
     sourceGenerationId: 'dbg_batched_copy_source',
-    headContract: logicalSchemaContract,
-    contract: logicalSchemaContract,
+    headContract: getLogicalSchemaContract(),
+    contract: getLogicalSchemaContract(),
     plan: PLAN,
   })
   await target.prepare(1)

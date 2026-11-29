@@ -447,7 +447,7 @@ describe('RFC-524 ③ 装配处的显式构造', () => {
     expect(session[0]![0]).not.toContain('configPath')
     expect(callArguments(COMMANDS, text(COMMANDS), 'composeLocalSystemOperations')).toEqual([
       [
-        '{repositoryBackupPreparationFactory:composeRepositoryBackupPreparation,contract:logicalSchemaContract,schemaHistory:persistenceSchemaBinding.history,providerRuntime:provider.runtime,databaseConfig:loadConfig(Paths.config).database}',
+        '{repositoryBackupPreparationFactory:composeRepositoryBackupPreparation,contract:getLogicalSchemaContract(),schemaHistory:persistenceSchemaBinding.history,providerRuntime:provider.runtime,databaseConfig:loadConfig(Paths.config).database}',
       ],
       [
         '{repositoryBackupPreparationFactory:composeRepositoryBackupPreparation,contract,schemaHistory:persistenceSchemaBinding.history,providerRuntime,databaseConfig}',
@@ -455,7 +455,7 @@ describe('RFC-524 ③ 装配处的显式构造', () => {
     ])
     expect(callArguments(MIGRATE, text(MIGRATE), 'prepareManualDatabaseMigration')).toEqual([
       [
-        'logicalSchemaContract',
+        'getLogicalSchemaContract()',
         'persistenceSchemaBinding',
         "options??{kind:'file',configuration:createFileDatabaseConfiguration(Paths.config)}",
       ],

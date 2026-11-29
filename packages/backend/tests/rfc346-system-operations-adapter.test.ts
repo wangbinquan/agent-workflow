@@ -1,7 +1,7 @@
 // RFC-346 — verifies the compatibility adapter preserves the established
 // backup/stage/status/cold-restore effect order without moving RFC-213 mechanics.
 
-import { logicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -28,7 +28,7 @@ function createTestLegacyPlatformRecoveryAdapter(
   >,
 ) {
   return createLegacyPlatformRecoveryAdapter({
-    contract: logicalSchemaContract,
+    contract: getLogicalSchemaContract(),
     ...deps,
   })
 }

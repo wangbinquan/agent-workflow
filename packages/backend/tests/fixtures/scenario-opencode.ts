@@ -31,7 +31,20 @@ function fail(msg: string, code = 2): never {
   process.exit(code)
 }
 
-const argv = process.argv.slice(2)
+const rawArgv = process.argv.slice(2)
+let cliPlanFile: string | undefined
+let cliStateDir: string | undefined
+const argv: string[] = []
+for (let i = 0; i < rawArgv.length; i++) {
+  const arg = rawArgv[i]!
+  if (arg === '--scenario-plan' && i + 1 < rawArgv.length) {
+    cliPlanFile = rawArgv[++i]
+  } else if (arg === '--scenario-state' && i + 1 < rawArgv.length) {
+    cliStateDir = rawArgv[++i]
+  } else {
+    argv.push(arg)
+  }
+}
 
 if (argv[0] === '--version' || argv.includes('--version')) {
   process.stdout.write('scenario-opencode 1.14.99\n')
@@ -90,8 +103,8 @@ interface CrashStep extends WaitMixin {
 }
 type Step = OutputStep | ClarifyStep | SkipStep | CrashStep
 
-const planFile = env.SCENARIO_PLAN_FILE
-const stateDir = env.SCENARIO_STATE_DIR
+const planFile = cliPlanFile ?? env.SCENARIO_PLAN_FILE
+const stateDir = cliStateDir ?? env.SCENARIO_STATE_DIR
 if (!planFile || !stateDir) fail('SCENARIO_PLAN_FILE and SCENARIO_STATE_DIR required')
 if (!existsSync(stateDir)) mkdirSync(stateDir, { recursive: true })
 

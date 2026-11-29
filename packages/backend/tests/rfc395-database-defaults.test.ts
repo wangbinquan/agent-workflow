@@ -2,7 +2,7 @@
 import { agentFixture } from './helpers/model'
 import { expect, test } from 'bun:test'
 import { sql } from 'drizzle-orm'
-import { logicalSchemaContract } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract } from '@/bootstrap/persistenceSchema'
 import { rawRows } from '@/platform/persistence/queryHelpers'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import { normalizeSqlText } from './helpers/schemaReconciliation'
@@ -37,7 +37,7 @@ async function defaults(harness: ProviderHarness, table: string): Promise<Defaul
 
 describeEachProvider('RFC-395 I-b database defaults equal contract defaults', (harness) => {
   test('every live column has the same default as a server-canonicalized contract declaration', async () => {
-    const contract = logicalSchemaContract
+    const contract = getLogicalSchemaContract()
     const tables = contract.tables.filter((table) => table.disposition !== 'ARCHIVE_THEN_OMIT')
     expect(tables.length).toBeGreaterThan(200)
     const provider = harness.capabilities.provider

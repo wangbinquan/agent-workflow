@@ -16,7 +16,7 @@ import { createInMemoryDb } from '@/db/client'
 import { createDatabaseMigrationCoordinator } from '@/modules/system-operations/infrastructure/databaseMigrationCoordinator'
 import { persistenceHead } from '@/bootstrap/persistenceHead'
 import { writeGenerationPointerV2 } from '@/platform/persistence/generationPointerV2'
-import { logicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { createPostgresqlDatabaseRuntime } from '@/platform/persistence/postgresqlRuntime'
 import { resolvePostgresqlTestUrlEnv, resolveTestProviders } from './helpers/eachProvider'
 
@@ -41,8 +41,8 @@ describe('RFC-349 production database migration coordinator', () => {
     const coordinator = createDatabaseMigrationCoordinator({
       schemaHistory: persistenceSchemaBinding.history,
       fileSnapshots: createFileSnapshotTracker(),
-      headContract: logicalSchemaContract,
-      contract: logicalSchemaContract,
+      headContract: getLogicalSchemaContract(),
+      contract: getLogicalSchemaContract(),
       sqlitePath,
       operationsRoot: join(root, 'database-migrations'),
       generationPointerPath: join(root, 'database-generation.json'),
@@ -87,8 +87,8 @@ describe('RFC-349 production database migration coordinator', () => {
     const coordinator = createDatabaseMigrationCoordinator({
       schemaHistory: persistenceSchemaBinding.history,
       fileSnapshots: createFileSnapshotTracker(),
-      headContract: logicalSchemaContract,
-      contract: logicalSchemaContract,
+      headContract: getLogicalSchemaContract(),
+      contract: getLogicalSchemaContract(),
       sqlitePath,
       operationsRoot: join(root, 'database-migrations'),
       generationPointerPath: join(root, 'database-generation.json'),
@@ -163,7 +163,7 @@ describe('RFC-349 production database migration coordinator', () => {
         : resolvePostgresqlTestUrlEnv(process.env)
       if (urlEnv === undefined)
         throw new Error('selected PostgreSQL migration requires a disposable test URL')
-      const contract = logicalSchemaContract
+      const contract = getLogicalSchemaContract()
       const admissions: string[] = []
       let activatedTarget: unknown
       let sourceActivations = 0
@@ -191,7 +191,7 @@ describe('RFC-349 production database migration coordinator', () => {
       const { coordinator } = composeDatabaseMigrationModule({
         schemaHistory: persistenceSchemaBinding.history,
         fileSnapshots: createFileSnapshotTracker(),
-        contract: logicalSchemaContract,
+        contract: getLogicalSchemaContract(),
         sqlitePath,
         operationsRoot: join(root, 'database-migrations'),
         generationPointerPath: join(root, 'database-generation.json'),

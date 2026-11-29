@@ -58,7 +58,7 @@ import {
   encodeLogicalRow,
 } from '@/platform/persistence/logicalDatabaseArtifact'
 import type { LogicalTableContract } from '@/platform/persistence/schemaContract'
-import { logicalSchemaContract } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract } from '@/bootstrap/persistenceSchema'
 import { describeEachProvider } from './helpers/eachProvider'
 
 /**
@@ -71,7 +71,7 @@ const BYTE_PRESERVING_POSTGRESQL_TYPES = new Set(['text'])
 const NON_CANONICAL_JSON = '{"b":1,"a":2, "n":1.0,"e":1e3}'
 
 describe('RFC-359 W6-T23 —— json-text 列必须保字节', () => {
-  const contract = logicalSchemaContract
+  const contract = getLogicalSchemaContract()
 
   test('① 每个 json-text 列在 PostgreSQL 上都投影成保字节类型（不是 jsonb）', () => {
     const offenders: string[] = []

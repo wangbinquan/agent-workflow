@@ -1,3 +1,4 @@
+import { DEFAULT_CONFIG } from '@agent-workflow/shared'
 import { currentSqlitePath } from '@/platform/persistence/databaseProviderRuntime'
 // Coverage for the CLI subcommands wired in P-1-05.
 //
@@ -17,7 +18,7 @@ import {
   composeConfigCommandPersistence,
   composeStatusCommandDaemonRuntime,
 } from '../src/bootstrap/commandBootstraps'
-import { logicalSchemaContract } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract } from '@/bootstrap/persistenceSchema'
 import { formatDoctor } from '../src/modules/system-operations/domain/doctorDiagnostics'
 import { doctorCommand } from '../src/bootstrap/doctorDiagnostics'
 import { migrateCommand } from '../src/bootstrap/migrate'
@@ -181,7 +182,7 @@ describe('CLI subcommands (P-1-05)', () => {
   // --- doctor ---
 
   test('doctor returns ok when opencode + git present', async () => {
-    const result = await doctorCommand(logicalSchemaContract)
+    const result = await doctorCommand(getLogicalSchemaContract())
     // We trust the dev box has executable OpenCode and Git installations.
     // If a particular check fails, surface its message for easier debugging.
     if (!result.ok) {
@@ -199,7 +200,7 @@ describe('CLI subcommands (P-1-05)', () => {
     // a child process with a custom PATH for `node:fs.readdirSync` — too
     // invasive. Instead, just verify token-file mode check works:
     writeFileSync(join(tmp, 'token'), 'a'.repeat(64), { mode: 0o644 })
-    const result = await doctorCommand(logicalSchemaContract)
+    const result = await doctorCommand(getLogicalSchemaContract())
     // RFC-254 T7/D19: the check now covers every at-rest secret and reports the
     // protection the PLATFORM actually offers. On POSIX that is still mode 600
     // and a 644 token still fails; on Windows the same file is not insecure and
@@ -229,63 +230,6 @@ describe('CLI subcommands (P-1-05)', () => {
     const text = formatStatus(result)
     expect(text).toContain('not running')
   })
-
-  // ⚠️ RFC-319 T36（审计条目 OPS-002）—— 「`--port` 压过 config.json 的 bindPort」
-  // 此前**不可分辨**：
-  //   * `e2e/harness.ts` 把同一个 bindPort 既写进 config.json 又传成 flag，两者恒等，
-  //     所以那条腿无论谁赢都绿；
-  //   * 下面那条 status/stop 用例跑 `start --port 0`，而它的临时 HOME 里**根本没有
-  //     config.json**（它不调 migrateCommand），走的是 `opts.port ?? 默认` 那一支。
-  // 两边都没有「config 里有一个不同的值」这个前提，于是优先级本身从未被断言过。
-  //
-  // 这里刻意让两者**不同**：config 里放一个具体端口，flag 传 0（临时端口）。
-  // 用 0 而不是第二个具体端口，是因为 docs/dev-gotchas.md 记过「探测端口 → 关闭 →
-  // 再绑定」在并发分片下会被抢走；0 让内核选，没有这个窗口。
-  // 判据方向也因此是安全的：如果 config 赢了，绑上的就正好是 configPort。
-  test(
-    'start --port overrides config.json bindPort (RFC-319 T36)',
-    async () => {
-      const defaults = JSON.parse(
-        (await configGetCommand([], composeConfigCommandPersistence())).output,
-      ) as Record<string, unknown>
-      // 一个空闲端口：只用来当「config 里的那个值」，不真的去绑它。
-      const probe = Bun.listen({ hostname: '127.0.0.1', port: 0, socket: { data() {} } })
-      const configPort = probe.port
-      probe.stop(true)
-      writeFileSync(
-        join(tmp, 'config.json'),
-        JSON.stringify({ ...defaults, bindHost: '127.0.0.1', bindPort: configPort }, null, 2),
-        'utf-8',
-      )
-
-      const child = Bun.spawn({
-        cmd: ['bun', 'run', mainPath, 'start', '--port', '0'],
-        env: { ...(process.env as Record<string, string>), AGENT_WORKFLOW_HOME: tmp },
-        stdout: 'pipe',
-        stderr: 'pipe',
-      })
-      try {
-        const ready = await waitForReady(child.stdout, 15_000, child.stderr, child)
-        const boundPort = Number(new URL(ready.url).port)
-        expect(boundPort).toBeGreaterThan(0)
-        expect(
-          boundPort,
-          'daemon 绑上了 config.json 里的 bindPort ⇒ 命令行 --port 被忽略了。' +
-            '运维用 --port 临时换端口是标准手段，它被静默忽略的症状是「改了没生效」',
-        ).not.toBe(configPort)
-        // config 文件确实带着那个不同的值（否则上面那条断言是空的）。
-        const onDisk = JSON.parse(readFileSync(join(tmp, 'config.json'), 'utf-8')) as {
-          bindPort: number
-        }
-        expect(onDisk.bindPort).toBe(configPort)
-      } finally {
-        await stopCommand({ timeoutMs: 10_000 }).catch(() => undefined)
-        child.kill()
-        await child.exited
-      }
-    },
-    DAEMON_TEST_TIMEOUT_MS,
-  )
 
   test(
     'status + stop: end-to-end against a real daemon',
@@ -331,81 +275,6 @@ describe('CLI subcommands (P-1-05)', () => {
     DAEMON_TEST_TIMEOUT_MS,
   )
 
-  test(
-    'RFC-300 boot resumes an already-authorized scratch prune before serving',
-    async () => {
-      await migrateCommand()
-      const scratch = join(tmp, 'claimed-scratch')
-      mkdirSync(scratch)
-      writeFileSync(join(scratch, 'ephemeral.txt'), 'delete me')
-      const seeded = openDb({
-        path: currentSqlitePath(join(tmp, 'database-generation.json'), join(tmp, 'db.sqlite')),
-      })
-      await taskFixture(seeded, {
-        id: 'rfc300-boot-task',
-        name: 'rfc300 boot',
-        workflowId: 'deleted-soft-workflow',
-        workflowSnapshot: {},
-        repoPath: scratch,
-        worktreePath: scratch,
-        baseBranch: 'main',
-        branch: 'agent-workflow/rfc300-boot',
-        status: 'done',
-        inputs: {},
-        startedAt: 1,
-        finishedAt: 2,
-        webhookTriggerId: 'deleted-trigger',
-        spaceKind: 'scratch',
-        workspacePruningAt: 123,
-        workspacePruneCause: 'webhook-terminal',
-      })
-      // Hand the child a fully quiescent file, not an open/cached statement plus
-      // WAL checkpoint race that only appears under full-suite process pressure.
-      seeded.$client.exec('PRAGMA wal_checkpoint(TRUNCATE);')
-      seeded.$client.close()
-
-      const child = Bun.spawn({
-        cmd: ['bun', 'run', mainPath, 'start', '--port', '0'],
-        env: { ...(process.env as Record<string, string>), AGENT_WORKFLOW_HOME: tmp },
-        stdout: 'pipe',
-        stderr: 'pipe',
-      })
-      try {
-        await waitForReady(child.stdout, 10_000, child.stderr, child)
-        expect(existsSync(scratch)).toBe(false)
-        const verified = new Database(
-          currentSqlitePath(join(tmp, 'database-generation.json'), join(tmp, 'db.sqlite')),
-          { readonly: true },
-        )
-        expect(
-          verified
-            .query(
-              `SELECT status, workspace_pruning_at, workspace_prune_cause,
-                    workspace_pruned_at
-             FROM tasks WHERE id='rfc300-boot-task'`,
-            )
-            .get(),
-        ).toEqual({
-          status: 'done',
-          workspace_pruning_at: expect.any(Number),
-          workspace_prune_cause: 'webhook-terminal',
-          workspace_pruned_at: expect.any(Number),
-        })
-        verified.close()
-      } finally {
-        if (process.platform === 'win32') {
-          const endpoint = readControlFile(join(tmp, '.daemon.control'))
-          if (endpoint !== null) await requestShutdown(endpoint)
-          else child.kill('SIGTERM')
-        } else {
-          child.kill('SIGTERM')
-        }
-        await child.exited
-      }
-    },
-    DAEMON_TEST_TIMEOUT_MS,
-  )
-
   test('stop reports not-running when there is no lock', async () => {
     const result = await stopCommand()
     expect(result.status).toBe('not-running')
@@ -418,53 +287,197 @@ describe('CLI subcommands (P-1-05)', () => {
     expect(result.status).toBe('stale-lock-removed')
     expect(existsSync(lockPath)).toBe(false)
   })
+})
+
+async function stopIsolatedDaemon(
+  localTmp: string,
+  child: ReturnType<typeof Bun.spawn>,
+): Promise<void> {
+  if (process.platform === 'win32') {
+    const endpoint = readControlFile(join(localTmp, '.daemon.control'))
+    if (endpoint !== null) await requestShutdown(endpoint)
+    else child.kill('SIGTERM')
+  } else {
+    child.kill('SIGTERM')
+  }
+  await child.exited
+}
+
+describe('CLI isolated daemon spawns (concurrent)', () => {
+  // ⚠️ RFC-319 T36（审计条目 OPS-002）—— 「`--port` 压过 config.json 的 bindPort」
+  test.concurrent(
+    'start --port overrides config.json bindPort (RFC-319 T36)',
+    async () => {
+      const localTmp = mkdtempSync(join(tmpdir(), 'aw-cli-port-'))
+      try {
+        const probe = Bun.listen({ hostname: '127.0.0.1', port: 0, socket: { data() {} } })
+        const configPort = probe.port
+        probe.stop(true)
+        writeFileSync(
+          join(localTmp, 'config.json'),
+          JSON.stringify(
+            { ...DEFAULT_CONFIG, bindHost: '127.0.0.1', bindPort: configPort },
+            null,
+            2,
+          ),
+          'utf-8',
+        )
+
+        const child = Bun.spawn({
+          cmd: ['bun', 'run', mainPath, 'start', '--port', '0'],
+          env: { ...(process.env as Record<string, string>), AGENT_WORKFLOW_HOME: localTmp },
+          stdout: 'pipe',
+          stderr: 'pipe',
+        })
+        try {
+          const ready = await waitForReady(child.stdout, 15_000, child.stderr, child)
+          const boundPort = Number(new URL(ready.url).port)
+          expect(boundPort).toBeGreaterThan(0)
+          expect(
+            boundPort,
+            'daemon 绑上了 config.json 里的 bindPort ⇒ 命令行 --port 被忽略了。' +
+              '运维用 --port 临时换端口是标准手段，它被静默忽略的症状是「改了没生效」',
+          ).not.toBe(configPort)
+          const onDisk = JSON.parse(readFileSync(join(localTmp, 'config.json'), 'utf-8')) as {
+            bindPort: number
+          }
+          expect(onDisk.bindPort).toBe(configPort)
+        } finally {
+          await stopIsolatedDaemon(localTmp, child)
+        }
+      } finally {
+        removeTempDirSync(localTmp)
+      }
+    },
+    DAEMON_TEST_TIMEOUT_MS,
+  )
+
+  test.concurrent(
+    'RFC-300 boot resumes an already-authorized scratch prune before serving',
+    async () => {
+      const localTmp = mkdtempSync(join(tmpdir(), 'aw-cli-rfc300-'))
+      try {
+        const migrateProc = Bun.spawn({
+          cmd: ['bun', 'run', mainPath, 'migrate'],
+          env: { ...(process.env as Record<string, string>), AGENT_WORKFLOW_HOME: localTmp },
+          stdout: 'pipe',
+          stderr: 'pipe',
+        })
+        const [migrateCode, migrateErr] = await Promise.all([
+          migrateProc.exited,
+          new Response(migrateProc.stderr).text(),
+        ])
+        expect(migrateCode, migrateErr).toBe(0)
+        const scratch = join(localTmp, 'claimed-scratch')
+        mkdirSync(scratch)
+        writeFileSync(join(scratch, 'ephemeral.txt'), 'delete me')
+        const seeded = openDb({
+          path: currentSqlitePath(
+            join(localTmp, 'database-generation.json'),
+            join(localTmp, 'db.sqlite'),
+          ),
+        })
+        await taskFixture(seeded, {
+          id: 'rfc300-boot-task',
+          name: 'rfc300 boot',
+          workflowId: 'deleted-soft-workflow',
+          workflowSnapshot: {},
+          repoPath: scratch,
+          worktreePath: scratch,
+          baseBranch: 'main',
+          branch: 'agent-workflow/rfc300-boot',
+          status: 'done',
+          inputs: {},
+          startedAt: 1,
+          finishedAt: 2,
+          webhookTriggerId: 'deleted-trigger',
+          spaceKind: 'scratch',
+          workspacePruningAt: 123,
+          workspacePruneCause: 'webhook-terminal',
+        })
+        seeded.$client.exec('PRAGMA wal_checkpoint(TRUNCATE);')
+        seeded.$client.close()
+
+        const child = Bun.spawn({
+          cmd: ['bun', 'run', mainPath, 'start', '--port', '0'],
+          env: { ...(process.env as Record<string, string>), AGENT_WORKFLOW_HOME: localTmp },
+          stdout: 'pipe',
+          stderr: 'pipe',
+        })
+        try {
+          await waitForReady(child.stdout, 10_000, child.stderr, child)
+          expect(existsSync(scratch)).toBe(false)
+          const verified = new Database(
+            currentSqlitePath(
+              join(localTmp, 'database-generation.json'),
+              join(localTmp, 'db.sqlite'),
+            ),
+            { readonly: true },
+          )
+          expect(
+            verified
+              .query(
+                `SELECT status, workspace_pruning_at, workspace_prune_cause,
+                    workspace_pruned_at
+             FROM tasks WHERE id='rfc300-boot-task'`,
+              )
+              .get(),
+          ).toEqual({
+            status: 'done',
+            workspace_pruning_at: expect.any(Number),
+            workspace_prune_cause: 'webhook-terminal',
+            workspace_pruned_at: expect.any(Number),
+          })
+          verified.close()
+        } finally {
+          await stopIsolatedDaemon(localTmp, child)
+        }
+      } finally {
+        removeTempDirSync(localTmp)
+      }
+    },
+    DAEMON_TEST_TIMEOUT_MS,
+  )
 
   // --- daemon writes .daemon.info on start, removes on shutdown ---
-
-  test(
+  test.concurrent(
     'daemon writes .daemon.info on start, removes it on SIGTERM',
     async () => {
-      const child = Bun.spawn({
-        cmd: ['bun', 'run', mainPath, 'start', '--port', '0'],
-        env: { ...(process.env as Record<string, string>), AGENT_WORKFLOW_HOME: tmp },
-        stdout: 'pipe',
-        stderr: 'pipe',
-      })
+      const localTmp = mkdtempSync(join(tmpdir(), 'aw-cli-info-'))
       try {
-        await waitForReady(child.stdout, 10_000, child.stderr, child)
-        const infoPath = join(tmp, '.daemon.info')
-        expect(existsSync(infoPath)).toBe(true)
-        const info = JSON.parse(readFileSync(infoPath, 'utf-8')) as Record<string, unknown>
-        expect(info.pid).toBe(child.pid ?? -1)
-        expect(info.host).toBe('127.0.0.1')
-        expect(typeof info.port).toBe('number')
-        expect(typeof info.url).toBe('string')
+        const child = Bun.spawn({
+          cmd: ['bun', 'run', mainPath, 'start', '--port', '0'],
+          env: { ...(process.env as Record<string, string>), AGENT_WORKFLOW_HOME: localTmp },
+          stdout: 'pipe',
+          stderr: 'pipe',
+        })
+        try {
+          await waitForReady(child.stdout, 10_000, child.stderr, child)
+          const infoPath = join(localTmp, '.daemon.info')
+          expect(existsSync(infoPath)).toBe(true)
+          const info = JSON.parse(readFileSync(infoPath, 'utf-8')) as Record<string, unknown>
+          expect(info.pid).toBe(child.pid ?? -1)
+          expect(info.host).toBe('127.0.0.1')
+          expect(typeof info.port).toBe('number')
+          expect(typeof info.url).toBe('string')
 
-        // token file mode 0600 (sanity, since doctor checks this too).
-        // RFC-254 T32: 0o600 is only a fact where `stat` is authoritative; Windows
-        // synthesizes 0o666 for every file (see auth-token.test.ts).
-        expect(statSync(join(tmp, 'token')).mode & 0o777).toBe(
-          statMetadataIsAuthoritative(process.platform) ? 0o600 : 0o666,
-        )
-      } finally {
-        // RFC-254 T7/T32: ask the daemon to DRAIN by whichever mechanism the
-        // platform has. `kill('SIGTERM')` is a graceful request on POSIX and a
-        // hard TerminateProcess on Windows — Node accepts the name there but maps
-        // it to the same thing as SIGKILL — so on Windows the daemon never ran its
-        // shutdown and `.daemon.info` was still on disk when the assertion below
-        // looked. That is the exact failure T7 built the loopback control listener
-        // for, and routing through it here makes this test PROVE the Windows
-        // graceful path end to end instead of asserting a POSIX-only outcome.
-        if (process.platform === 'win32') {
-          const endpoint = readControlFile(join(tmp, '.daemon.control'))
-          expect(endpoint).not.toBeNull()
-          expect(await requestShutdown(endpoint!)).toBe('accepted')
-        } else {
-          child.kill('SIGTERM')
+          expect(statSync(join(localTmp, 'token')).mode & 0o777).toBe(
+            statMetadataIsAuthoritative(process.platform) ? 0o600 : 0o666,
+          )
+        } finally {
+          if (process.platform === 'win32') {
+            const endpoint = readControlFile(join(localTmp, '.daemon.control'))
+            expect(endpoint).not.toBeNull()
+            expect(await requestShutdown(endpoint!)).toBe('accepted')
+          } else {
+            child.kill('SIGTERM')
+          }
+          await child.exited
         }
-        await child.exited
+        expect(existsSync(join(localTmp, '.daemon.info'))).toBe(false)
+      } finally {
+        removeTempDirSync(localTmp)
       }
-      expect(existsSync(join(tmp, '.daemon.info'))).toBe(false)
     },
     DAEMON_TEST_TIMEOUT_MS,
   )

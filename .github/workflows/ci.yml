@@ -38,6 +38,7 @@ jobs:
       run_backend_full: ${{ steps.classify.outputs.run_backend_full }}
       run_frontend_full: ${{ steps.classify.outputs.run_frontend_full }}
       run_e2e: ${{ steps.classify.outputs.run_e2e }}
+      run_backend_src_lint: ${{ steps.classify.outputs.run_backend_src_lint }}
       gitleaks_base_sha: ${{ steps.classify.outputs.gitleaks_base_sha }}
       reason: ${{ steps.classify.outputs.reason }}
     steps:
@@ -83,12 +84,12 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/.bun/install/cache
-          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
-          restore-keys: ${{ runner.os }}-bun-
+          key: ${{ runner.os }}-bun-e2e-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-e2e-
 
       - name: Install dependencies
         shell: bash
-        run: bun install --frozen-lockfile
+        run: bun install --frozen-lockfile --filter '!@agent-workflow/frontend'
 
       - name: Check every local design link and install Lychee
         uses: lycheeverse/lychee-action@v2
@@ -111,7 +112,7 @@ jobs:
         env:
           AW_TEST_PROVIDERS: sqlite
         run: >-
-          bun test --isolate
+          bun scripts/ci/run-backend-file-list.ts --workers=4 --shared-pool
           packages/backend/tests/rfc-index-status-drift.test.ts
           packages/backend/tests/docs-node-kind-coverage.test.ts
           packages/backend/tests/docs-runbook-command-guard.test.ts
@@ -159,6 +160,7 @@ jobs:
       links_base_sha: ${{ needs['detect-changes'].outputs.links_base_sha }}
       run_frontend_full: ${{ needs['detect-changes'].outputs.run_frontend_full != 'false' }}
       run_e2e: ${{ needs['detect-changes'].outputs.run_e2e != 'false' }}
+      run_backend_src_lint: ${{ needs['detect-changes'].outputs.run_backend_src_lint != 'false' }}
       gitleaks_base_sha: ${{ needs['detect-changes'].outputs.gitleaks_base_sha }}
 
   ci-required:

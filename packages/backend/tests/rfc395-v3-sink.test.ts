@@ -16,7 +16,6 @@ import {
 import { encodeStagedValue } from '@/platform/persistence/migration/conversion/staging'
 import type { UnitOutput } from '@/platform/persistence/migration/conversion/types'
 import type { MigrationRunInit } from '@/platform/persistence/migration/run/types'
-import { installConversionTarget } from '@/platform/persistence/migration/target/install'
 import { createTargetLoader, targetTableName } from '@/platform/persistence/migration/target/loader'
 import {
   createMigrationMetaStore,
@@ -129,7 +128,7 @@ async function fixture(h: V3Harness, faults?: EpochSwitchFaults) {
       })
     : null
   if (!handle)
-    await installConversionTarget(h.target, {
+    await h.installTargetFromTemplate({
       head: h.head,
       metaTables: h.metaTables,
       generationId: h.generationId,

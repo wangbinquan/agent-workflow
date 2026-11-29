@@ -5,7 +5,7 @@ import { setDefaultTimeout, afterEach, expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync, existsSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { logicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { persistenceHead } from '@/bootstrap/persistenceHead'
 import { createSqliteBaseline } from '@/bootstrap/persistenceBaseline'
 import { prepareDatabaseProviderForBoot } from '@/modules/system-operations/composition'
@@ -55,12 +55,12 @@ function fixture(phase: DatabaseMigrationPhase = 'planned', pointerBound = false
   control.start({
     idempotencyKey: 'boot-recovery',
     sourceGenerationId,
-    sourceSchemaDigest: logicalSchemaContract.digest,
+    sourceSchemaDigest: getLogicalSchemaContract().digest,
     sourceDatabaseFingerprint: 'sqlite:source',
     target,
     tableCounts: {
-      source: logicalSchemaContract.tables.length,
-      active: logicalSchemaContract.activeTableCount,
+      source: getLogicalSchemaContract().tables.length,
+      active: getLogicalSchemaContract().activeTableCount,
       archiveOnly: 0,
     },
     ownerLeaseMs: 60000,
@@ -112,7 +112,7 @@ function fixture(phase: DatabaseMigrationPhase = 'planned', pointerBound = false
   const events: string[] = []
   const options = {
     config: { provider: 'sqlite' as const },
-    contract: logicalSchemaContract,
+    contract: getLogicalSchemaContract(),
     liveSchema: persistenceSchemaBinding,
     sqlitePath: join(root, 'retained.sqlite'),
     generationPointerPath,
@@ -266,7 +266,7 @@ test('invalid target environment is rejected before retained-source access or an
     schemaHistory: persistenceSchemaBinding.history,
     fileSnapshots: createFileSnapshotTracker(),
     ...f.options,
-    headContract: logicalSchemaContract,
+    headContract: getLogicalSchemaContract(),
     env: {},
     interruptedOperationId: operationId,
     admission: {
@@ -306,7 +306,7 @@ test('the coordinator itself never clears a failed move during automatic recover
     schemaHistory: persistenceSchemaBinding.history,
     fileSnapshots: createFileSnapshotTracker(),
     ...f.options,
-    headContract: logicalSchemaContract,
+    headContract: getLogicalSchemaContract(),
     interruptedOperationId: operationId,
     admission: {
       async freezeAndDrain() {

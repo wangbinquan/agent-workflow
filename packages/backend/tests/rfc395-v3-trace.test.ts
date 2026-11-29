@@ -15,7 +15,6 @@ import type {
   MigrationRunInit,
   MigrationTraceResult,
 } from '@/platform/persistence/migration/run/types'
-import { installConversionTarget } from '@/platform/persistence/migration/target/install'
 import { createTargetLoader } from '@/platform/persistence/migration/target/loader'
 import { createMigrationMetaStore } from '@/modules/system-operations/infrastructure/epochSwitch/metaStore'
 import { createTargetConversionSink } from '@/modules/system-operations/infrastructure/epochSwitch/conversionSink'
@@ -80,7 +79,7 @@ async function fixture(h: V3Harness) {
   await seedRequiredRows(h.source)
   const input = await h.input({ contentManifestDigest: valueDigest('content') })
   const plan = planConversion(input)
-  await installConversionTarget(h.target, {
+  await h.installTargetFromTemplate({
     head: h.head,
     metaTables: h.metaTables,
     generationId: h.generationId,

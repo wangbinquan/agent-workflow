@@ -1,5 +1,5 @@
 // RFC-398 §4/§7.6: captured release outputs are the oracle, not the current runner.
-import { expect, test } from 'bun:test'
+import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { cpSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { gunzipSync } from 'node:zlib'
@@ -34,12 +34,15 @@ const persistManifest = (path: string, manifest: DatabaseMigrationManifest) => {
   writeFileSync(path, canonicalSchemaJson(verifyDatabaseMigrationManifest(value)))
   return value
 }
-async function fixture(tag: string) {
+async function fixture(tag: string, beforeTemplate?: string) {
   const f = await rfc398Postgresql()
   try {
     const capture = read(join(fixtures, tag, 'capture.json')) as { operationId: string }
-    const database = await f.create()
-    await f.restore(database.database, join(fixtures, tag, 'before/postgres.sql.gz'))
+    let database = beforeTemplate ? await f.createFromTemplate(beforeTemplate) : null
+    if (!database) {
+      database = await f.create()
+      await f.restore(database.database, join(fixtures, tag, 'before/postgres.sql.gz'))
+    }
     const appHome = join(f.root, 'home')
     cpSync(join(fixtures, tag, 'before/home'), appHome, { recursive: true })
     const operationRoot = join(appHome, 'database-migrations', capture.operationId)
@@ -106,7 +109,13 @@ async function fixture(tag: string) {
     throw error
   }
 }
-async function assertEquivalent(f: Awaited<ReturnType<typeof fixture>>) {
+async function assertEquivalent(
+  f: Awaited<ReturnType<typeof fixture>>,
+  cachedOracle?: {
+    readonly database: string
+    readonly sql: Awaited<ReturnType<typeof fixture>>['database']['sql']
+  },
+) {
   const actual = verifyDatabaseMigrationManifest(read(f.manifestPath))
   expect(actual).toEqual(f.expected)
   const receipt = read(join(f.operationRoot, 'receipt.json'))
@@ -123,8 +132,12 @@ async function assertEquivalent(f: Awaited<ReturnType<typeof fixture>>) {
   expectedPointer.digest = digestSchemaContract(expectedPointer.payload)
   expect(pointer).toEqual(expectedPointer)
   expect(pointer.payload.version).toBe(1)
-  const oracle = await f.create()
-  await f.restore(oracle.database, join(fixtures, f.tag, 'after/postgres.sql.gz'))
+  let oracle = cachedOracle
+  if (!oracle) {
+    const fresh = await f.create()
+    await f.restore(fresh.database, join(fixtures, f.tag, 'after/postgres.sql.gz'))
+    oracle = fresh
+  }
   const tables = await oracle.sql.unsafe(
     "SELECT table_schema, table_name FROM information_schema.tables WHERE table_schema IN ('agent_workflow','agent_workflow_meta') AND table_type='BASE TABLE' ORDER BY table_schema,table_name",
   )
@@ -138,9 +151,43 @@ async function assertEquivalent(f: Awaited<ReturnType<typeof fixture>>) {
 
 const CAPTURES = ['v0.18.19', 'v0.19.2', 'v0.18.19-unwritten', 'v0.19.2-unwritten'] as const
 describeRfc398Postgresql('RFC-398 epoch-1 finalize release equivalence', () => {
+  let suitePg: Awaited<ReturnType<typeof rfc398Postgresql>> | undefined
+  const beforeTemplates = new Map<string, string>()
+  const afterOracles = new Map<
+    string,
+    {
+      readonly database: string
+      readonly sql: Awaited<ReturnType<typeof fixture>>['database']['sql']
+    }
+  >()
+
+  beforeAll(async () => {
+    suitePg = await rfc398Postgresql()
+    await Promise.all(
+      CAPTURES.map(async (tag) => {
+        const beforeTemplate = await suitePg!.createTemplate(
+          join(fixtures, tag, 'before/postgres.sql.gz'),
+        )
+        beforeTemplates.set(tag, beforeTemplate)
+        const afterOracle = await suitePg!.create()
+        await suitePg!.restore(afterOracle.database, join(fixtures, tag, 'after/postgres.sql.gz'))
+        afterOracles.set(tag, { database: afterOracle.database, sql: afterOracle.sql })
+      }),
+    )
+  }, 240_000)
+
+  afterAll(async () => {
+    beforeTemplates.clear()
+    afterOracles.clear()
+    if (suitePg) {
+      await suitePg.close()
+      suitePg = undefined
+    }
+  }, 60_000)
+
   for (const tag of CAPTURES) {
     test(`${tag}: refresh first-write, finalize, replay preserve every captured field and v1 pointer`, async () => {
-      const f = await fixture(tag)
+      const f = await fixture(tag, beforeTemplates.get(tag))
       try {
         const adapter = createLegacyMigrationFinalize(f.options)
         const status = await adapter.status(f.operationId)
@@ -151,7 +198,7 @@ describeRfc398Postgresql('RFC-398 epoch-1 finalize release equivalence', () => {
         const bytes = readFileSync(f.manifestPath)
         await adapter.finalize(f.operationId)
         expect(readFileSync(f.manifestPath)).toEqual(bytes)
-        await assertEquivalent(f)
+        await assertEquivalent(f, afterOracles.get(tag))
       } finally {
         await f.close()
       }
@@ -166,7 +213,7 @@ describeRfc398Postgresql('RFC-398 epoch-1 finalize release equivalence', () => {
       'finalized-pointer',
     ] as const satisfies readonly LegacyFinalizeStep[]) {
       test(`${tag}: interrupted after ${step} replays to identical captured finalize output`, async () => {
-        const f = await fixture(tag)
+        const f = await fixture(tag, beforeTemplates.get(tag))
         try {
           const adapter = createLegacyMigrationFinalize({
             ...f.options,
@@ -176,14 +223,14 @@ describeRfc398Postgresql('RFC-398 epoch-1 finalize release equivalence', () => {
           })
           await expect(adapter.finalize(f.operationId)).rejects.toThrow(`interrupted:${step}`)
           await createLegacyMigrationFinalize(f.options).finalize(f.operationId)
-          await assertEquivalent(f)
+          await assertEquivalent(f, afterOracles.get(tag))
         } finally {
           await f.close()
         }
       }, 180_000)
     }
     test(`${tag}: all non-accepting phases and rolled-back operations refuse finalize`, async () => {
-      const f = await fixture(tag)
+      const f = await fixture(tag, beforeTemplates.get(tag))
       try {
         for (const phase of DATABASE_MIGRATION_PHASES.filter(
           (phase) => !['accepting-writes', 'finalized'].includes(phase),
@@ -209,7 +256,7 @@ describeRfc398Postgresql('RFC-398 epoch-1 finalize release equivalence', () => {
       }
     }, 120_000)
     test(`${tag}: CLI status/finalize route to epoch-1 adapter and never emit v2`, async () => {
-      const f = await fixture(tag)
+      const f = await fixture(tag, beforeTemplates.get(tag))
       try {
         for (const verb of ['status', 'finalize']) {
           const child = Bun.spawn(

@@ -1,4 +1,8 @@
 import { taskExecutionParticipants } from './taskExecutionParticipantBindings'
+import {
+  drainTaskLifecycleTestEffects,
+  registerTaskLifecycleEffectDrain,
+} from './taskLifecycleEffectDrain'
 import { isTerminalTaskStatus, type TaskStatus } from '@agent-workflow/shared'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -96,7 +100,7 @@ export function installTaskLifecycleAfterCommitTestPump(
     ],
     nudgeDispatcher() {},
   })
-  drains.set(db, async () => {
+  registerTaskLifecycleEffectDrain(db, async () => {
     await pump.awaitDrained()
     while (effects.length > 0) {
       await Promise.all(effects.splice(0))
@@ -107,9 +111,4 @@ export function installTaskLifecycleAfterCommitTestPump(
   return attachAfterCommitEventPump(db, pump)
 }
 
-const drains = new WeakMap<PersistenceDb, () => Promise<void>>()
-/** Drain outside the serialized projector: a terminal sweep publishes a new receipt itself. */
-export async function drainTaskLifecycleTestEffects(db: PersistenceDb): Promise<void> {
-  await drains.get(db)?.()
-  drains.delete(db)
-}
+export { drainTaskLifecycleTestEffects }

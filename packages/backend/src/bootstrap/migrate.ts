@@ -3,7 +3,7 @@
 // exists as a recovery / debug fallback when the daemon won't start due to
 // a failed migration that needs inspection.
 
-import { logicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { loadConfig } from '@/config'
 import { Paths } from '@/platform/configuration/installationPaths'
 import {
@@ -43,7 +43,7 @@ export async function migrateCommand(
     if (guidance) throw new Error(guidance)
   }
   const prepared = await prepareManualDatabaseMigration(
-    logicalSchemaContract,
+    getLogicalSchemaContract(),
     persistenceSchemaBinding,
     // RFC-524: without options the command selects the local config file.
     options ?? { kind: 'file', configuration: createFileDatabaseConfiguration(Paths.config) },

@@ -8,7 +8,7 @@
 // RFC-427: the mode is read once, by `selectDeployment`; `migrate` and the two
 // hosted verification commands are operations of the selected deployment, and
 // an operation a deployment does not offer fails with one error type.
-import { logicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { composeCrewStationRestoreNormalization, composeCrewStationProfile } from './crewstation'
 import {
   composeCrewStationMigrationInstallation,
@@ -110,7 +110,7 @@ async function migrateCrewStation(
   }
   const environment = readCrewStationDatabaseEnvironment(env)
   const prepared = await prepareManualDatabaseMigration(
-    logicalSchemaContract,
+    getLogicalSchemaContract(),
     persistenceSchemaBinding,
     {
       kind: 'selected',
@@ -121,7 +121,7 @@ async function migrateCrewStation(
         },
       },
       installation: composeCrewStationMigrationInstallation(
-        logicalSchemaContract,
+        getLogicalSchemaContract(),
         persistenceSchemaBinding,
         environment,
         env,
@@ -139,7 +139,7 @@ async function migrateCrewStation(
 async function verifyCrewStationRestore(env: DeploymentEnvironment): Promise<string> {
   const environment = readCrewStationDatabaseEnvironment(env)
   const prepared = await prepareCrewStationDatabase({
-    contract: logicalSchemaContract,
+    contract: getLogicalSchemaContract(),
     liveSchema: persistenceSchemaBinding,
     environment,
     env,
@@ -147,7 +147,7 @@ async function verifyCrewStationRestore(env: DeploymentEnvironment): Promise<str
   })
   await prepared.runtime.close()
   const receipt = await verifyCrewStationDatabaseRestore({
-    contract: logicalSchemaContract,
+    contract: getLogicalSchemaContract(),
     environment,
     env,
   })

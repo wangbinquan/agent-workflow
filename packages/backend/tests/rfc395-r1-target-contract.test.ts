@@ -9,8 +9,8 @@ import { buildFrozenEpoch1LogicalSchemaContract as buildLogicalSchemaContract } 
 import { frozenEpoch1Registry } from '@/platform/persistence/migration/epoch1/definitions'
 import {
   persistenceSchema,
-  schemaContract,
-  sqlitePlan,
+  getSchemaContract,
+  getSqlitePlan,
   getPostgresqlPlan,
   nativeTableSets,
   persistenceSchemaBinding,
@@ -143,7 +143,7 @@ describe('RFC-395 II-b R1 target contract', () => {
       { kind: 'requested-source' }
     >
     expectTypeOf<RequestedSourceDocument['version']>().toEqualTypeOf<1 | 2>()
-    const workspace = schemaContract.tables.find((table) => table.id === 'task_workspaces')!
+    const workspace = getSchemaContract().tables.find((table) => table.id === 'task_workspaces')!
     expect(workspace.columns.requestedSource?.document).toEqual({
       kind: 'requested-source',
       version: 2,
@@ -152,14 +152,18 @@ describe('RFC-395 II-b R1 target contract', () => {
   test('both compiled forms carry the same epoch-2 canonical contract and declared column order', () => {
     const postgresqlPlan = getPostgresqlPlan()
     expect(getPostgresqlPlan()).toBe(postgresqlPlan)
-    expect(schemaContract.schemaEpoch).toBe(2)
-    expect(canonicalSchemaJson(sqlitePlan.contract)).toBe(canonicalSchemaJson(schemaContract))
-    expect(canonicalSchemaJson(postgresqlPlan.contract)).toBe(canonicalSchemaJson(schemaContract))
-    expect(sqlitePlan.contractDigest).toBe(schemaContract.digest)
-    expect(postgresqlPlan.contractDigest).toBe(schemaContract.digest)
-    expect(schemaContract.digest).not.toBe(compileContract(frozenEpoch1Registry).digest)
+    expect(getSchemaContract().schemaEpoch).toBe(2)
+    expect(canonicalSchemaJson(getSqlitePlan().contract)).toBe(
+      canonicalSchemaJson(getSchemaContract()),
+    )
+    expect(canonicalSchemaJson(postgresqlPlan.contract)).toBe(
+      canonicalSchemaJson(getSchemaContract()),
+    )
+    expect(getSqlitePlan().contractDigest).toBe(getSchemaContract().digest)
+    expect(postgresqlPlan.contractDigest).toBe(getSchemaContract().digest)
+    expect(getSchemaContract().digest).not.toBe(compileContract(frozenEpoch1Registry).digest)
     for (const definition of persistenceSchema.tables) {
-      const sqlite = sqlitePlan.statements.find(
+      const sqlite = getSqlitePlan().statements.find(
         (statement) => statement.kind === 'table' && statement.logicalId === definition.id,
       )!
       const pg = postgresqlPlan.statements.find(
@@ -180,7 +184,9 @@ describe('RFC-395 II-b R1 target contract', () => {
           definition.id,
         ).toBe(true)
       }
-      const compiledDefinition = schemaContract.tables.find((table) => table.id === definition.id)!
+      const compiledDefinition = getSchemaContract().tables.find(
+        (table) => table.id === definition.id,
+      )!
       for (const column of Object.values(compiledDefinition.columns)) {
         if (!column.unique) continue
         if (column.nullable)
@@ -244,7 +250,7 @@ describe('RFC-395 II-b R1 target contract', () => {
       for (const index of definition.indexes) {
         if (index.unique) expect(['distinct', 'not-distinct']).toContain(index.nulls)
         for (const [provider, statements] of [
-          ['sqlite', sqlitePlan.statements],
+          ['sqlite', getSqlitePlan().statements],
           ['postgresql', postgresqlPlan.statements],
         ] as const) {
           const statement = statements.find(
@@ -308,7 +314,7 @@ describe('RFC-395 II-b R1 target contract', () => {
       'hosted_database_backups',
     ]) {
       expect(byId.get(tableId)).toEqual(source.get(tableId))
-      const compiled = schemaContract.tables.find((table) => table.id === tableId)!
+      const compiled = getSchemaContract().tables.find((table) => table.id === tableId)!
       for (const column of Object.values(compiled.columns))
         if (column.unique && column.nullable) expect(column.uniqueNulls).toBe('distinct')
     }

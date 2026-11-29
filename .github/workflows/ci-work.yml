@@ -1,11 +1,11 @@
 name: CI work
 
-# RFC-615 / RFC-627 / RFC-629 / RFC-631 / RFC-632: same-commit reusable calculation stage; ci.yml owns classification and CI required.
+# RFC-615 / RFC-627 / RFC-629 / RFC-631 / RFC-632 / RFC-634: same-commit reusable calculation stage; ci.yml owns classification and CI required.
 on:
   workflow_call:
     inputs:
       run_backend_full:
-        description: 'Run the complete 5-shard SQLite core backend suite and real PostgreSQL gate (false runs frontend+doc contract fast path only)'
+        description: 'Run the complete 5-shard SQLite core backend suite and real PostgreSQL gate (false runs frontend+doc+e2e contract fast path only)'
         type: boolean
         required: false
         default: true
@@ -20,12 +20,17 @@ on:
         required: false
         default: ''
       run_frontend_full:
-        description: 'Run the complete 3-shard frontend Vitest suite (false runs cross-package contract tests only)'
+        description: 'Run the complete 2-shard frontend Vitest suite (false runs cross-package contract tests only)'
         type: boolean
         required: false
         default: true
       run_e2e:
         description: 'Run binary builds and cross-OS Playwright E2E suites'
+        type: boolean
+        required: false
+        default: true
+      run_backend_src_lint:
+        description: 'Run backend promise-safety ESLint check (false when backend/shared source and TS/ESLint configs are untouched)'
         type: boolean
         required: false
         default: true
@@ -129,37 +134,62 @@ jobs:
         shell: bash
         env:
           NODE_OPTIONS: --max-old-space-size=6144
+          RUN_BACKEND_SRC_LINT: ${{ inputs.run_backend_src_lint }}
         run: |
           set -u
           failed=0
-          bun run format:check > "$RUNNER_TEMP/format.log" 2>&1 &
-          pid_format=$!
-          bun run depcheck > "$RUNNER_TEMP/depcheck.log" 2>&1 &
-          pid_depcheck=$!
-          bun run --filter @agent-workflow/shared test > "$RUNNER_TEMP/shared-test.log" 2>&1 &
-          pid_shared=$!
-          bun run test:system-mocks > "$RUNNER_TEMP/system-mocks-test.log" 2>&1 &
-          pid_mocks=$!
+          (
+            rc=0
+            bun run format:check > "$RUNNER_TEMP/format.log" 2>&1 || rc=1
+            echo "$rc" > "$RUNNER_TEMP/format.rc"
+            rc=0
+            bun run depcheck > "$RUNNER_TEMP/depcheck.log" 2>&1 || rc=1
+            echo "$rc" > "$RUNNER_TEMP/depcheck.rc"
+            rc=0
+            bun run --filter @agent-workflow/shared test > "$RUNNER_TEMP/shared-test.log" 2>&1 || rc=1
+            echo "$rc" > "$RUNNER_TEMP/shared-test.rc"
+            rc=0
+            bun run test:system-mocks > "$RUNNER_TEMP/system-mocks-test.log" 2>&1 || rc=1
+            echo "$rc" > "$RUNNER_TEMP/system-mocks-test.rc"
+            exit 0
+          ) &
+          pid_light=$!
           (bun run --filter '*' lint && bun run lint:repo-ui) > "$RUNNER_TEMP/lint.log" 2>&1 &
           pid_lint=$!
-          bun run lint:promises > "$RUNNER_TEMP/lint-promises.log" 2>&1 &
-          pid_promises=$!
+          pid_promises=""
+          if [ "${RUN_BACKEND_SRC_LINT:-true}" = "true" ]; then
+            bun run lint:promises > "$RUNNER_TEMP/lint-promises.log" 2>&1 &
+            pid_promises=$!
+          fi
           bun run typecheck > "$RUNNER_TEMP/typecheck.log" 2>&1 &
           pid_typecheck=$!
 
-          wait "$pid_format" || { echo "::error::format:check failed"; failed=1; }
+          wait "$pid_light" || { echo "::error::lightweight lint lane crashed"; failed=1; }
+          if [ "$(cat "$RUNNER_TEMP/format.rc" 2>/dev/null || echo 1)" != "0" ]; then
+            echo "::error::format:check failed"
+            failed=1
+          fi
           echo "=== format:check ==="
           cat "$RUNNER_TEMP/format.log"
 
-          wait "$pid_depcheck" || { echo "::error::depcheck failed"; failed=1; }
+          if [ "$(cat "$RUNNER_TEMP/depcheck.rc" 2>/dev/null || echo 1)" != "0" ]; then
+            echo "::error::depcheck failed"
+            failed=1
+          fi
           echo "=== depcheck ==="
           cat "$RUNNER_TEMP/depcheck.log"
 
-          wait "$pid_shared" || { echo "::error::shared test failed"; failed=1; }
+          if [ "$(cat "$RUNNER_TEMP/shared-test.rc" 2>/dev/null || echo 1)" != "0" ]; then
+            echo "::error::shared test failed"
+            failed=1
+          fi
           echo "=== shared test ==="
           cat "$RUNNER_TEMP/shared-test.log"
 
-          wait "$pid_mocks" || { echo "::error::test:system-mocks failed"; failed=1; }
+          if [ "$(cat "$RUNNER_TEMP/system-mocks-test.rc" 2>/dev/null || echo 1)" != "0" ]; then
+            echo "::error::test:system-mocks failed"
+            failed=1
+          fi
           echo "=== test:system-mocks ==="
           cat "$RUNNER_TEMP/system-mocks-test.log"
 
@@ -167,9 +197,14 @@ jobs:
           echo "=== lint ==="
           cat "$RUNNER_TEMP/lint.log"
 
-          wait "$pid_promises" || { echo "::error::lint:promises failed"; failed=1; }
-          echo "=== lint:promises ==="
-          cat "$RUNNER_TEMP/lint-promises.log"
+          if [ -n "$pid_promises" ]; then
+            wait "$pid_promises" || { echo "::error::lint:promises failed"; failed=1; }
+            echo "=== lint:promises ==="
+            cat "$RUNNER_TEMP/lint-promises.log"
+          else
+            echo "=== lint:promises ==="
+            echo "Skipped (run_backend_src_lint=false; backend/shared source and TS/ESLint configs unchanged)"
+          fi
 
           wait "$pid_typecheck" || { echo "::error::typecheck failed"; failed=1; }
           echo "=== typecheck ==="
@@ -178,8 +213,8 @@ jobs:
           exit "$failed"
 
   test-backend:
-    # RFC-627 / RFC-629 / RFC-631 / RFC-632: per-push core backend suite (SQLite-only, no coverage, 5 LPT-planned
-    # shards with K=3 intra-runner isolated worker pools + shared batching), or 1-shard frontend+doc contract fast path.
+    # RFC-627 / RFC-629 / RFC-631 / RFC-632 / RFC-634: per-push core backend suite (SQLite-only, no coverage, 5 LPT-planned
+    # shards with K=4 intra-runner isolated worker pools + shared batching), or 1-shard frontend+doc+e2e contract fast path.
     # Real PostgreSQL parity runs on every backend-touching push via `test-backend-postgresql` (16 curated files
     # overlapped with RFC-359 P0 mutations), on every migration/schema push via `test-backend-migration` (12
     # dual-engine shards, K=3 workers), and daily across the complete suite + coverage via `backend-full-nightly.yml`.
@@ -240,7 +275,7 @@ jobs:
       - name: Test backend (ubuntu core shard — SQLite)
         if: inputs.run_backend_full && matrix.os == 'ubuntu-latest'
         shell: bash
-        run: bun scripts/ci/run-backend-shard.ts --tier=core --shard=${{ matrix.shard }}/${{ matrix.shards }} --seed="$BUN_TEST_SEED" --workers=3 --timings-out="$RUNNER_TEMP/backend-core-timings.json"
+        run: bun scripts/ci/run-backend-shard.ts --tier=core --shard=${{ matrix.shard }}/${{ matrix.shards }} --seed="$BUN_TEST_SEED" --workers=4 --timings-out="$RUNNER_TEMP/backend-core-timings.json"
         env:
           RUN_GIT_NETWORK: '1'
           RUN_CHAOS: '1'
@@ -304,8 +339,8 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/aw-op-source-catalogs
-          key: op-source-catalogs-${{ runner.os }}-pg17-${{ hashFiles('packages/backend/db/migrations/**', 'packages/backend/db/postgresql-migrations/**', 'packages/backend/src/platform/persistence/migration/freeze/**', 'packages/backend/src/platform/persistence/migration/epoch1/**', 'packages/backend/src/platform/persistence/schema/**', 'packages/backend/src/modules/system-operations/infrastructure/persistence/migrationMetaTables.ts', 'packages/backend/tests/fixtures/shipped-migrations/**') }}
-          restore-keys: op-source-catalogs-${{ runner.os }}-pg17-
+          key: op-source-catalogs-v2-${{ runner.os }}-pg17-${{ hashFiles('packages/backend/db/migrations/**', 'packages/backend/db/postgresql-migrations/**', 'packages/backend/src/platform/persistence/migration/freeze/**', 'packages/backend/src/platform/persistence/migration/epoch1/**', 'packages/backend/src/platform/persistence/schema/**', 'packages/backend/src/modules/system-operations/infrastructure/persistence/migrationMetaTables.ts', 'packages/backend/tests/fixtures/shipped-migrations/**') }}
+          restore-keys: op-source-catalogs-v2-${{ runner.os }}-pg17-
 
       - name: Prepare op-source PG catalog cache dir
         shell: bash
@@ -397,12 +432,23 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/aw-op-source-catalogs
-          key: op-source-catalogs-${{ runner.os }}-pg17-${{ hashFiles('packages/backend/db/migrations/**', 'packages/backend/db/postgresql-migrations/**', 'packages/backend/src/platform/persistence/migration/freeze/**', 'packages/backend/src/platform/persistence/migration/epoch1/**', 'packages/backend/src/platform/persistence/schema/**', 'packages/backend/src/modules/system-operations/infrastructure/persistence/migrationMetaTables.ts', 'packages/backend/tests/fixtures/shipped-migrations/**') }}
-          restore-keys: op-source-catalogs-${{ runner.os }}-pg17-
+          key: op-source-catalogs-v2-${{ runner.os }}-pg17-${{ hashFiles('packages/backend/db/migrations/**', 'packages/backend/db/postgresql-migrations/**', 'packages/backend/src/platform/persistence/migration/freeze/**', 'packages/backend/src/platform/persistence/migration/epoch1/**', 'packages/backend/src/platform/persistence/schema/**', 'packages/backend/src/modules/system-operations/infrastructure/persistence/migrationMetaTables.ts', 'packages/backend/tests/fixtures/shipped-migrations/**') }}
+          restore-keys: op-source-catalogs-v2-${{ runner.os }}-pg17-
 
       - name: Prepare op-source PG catalog cache dir
         shell: bash
         run: echo "AW_OP_SOURCE_CATALOG_CACHE_DIR=$RUNNER_TEMP/aw-op-source-catalogs" >> "$GITHUB_ENV"
+
+      - name: Cache immutable V3 history PG reference catalogs
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/aw-v3-history-catalogs
+          key: v3-history-catalogs-v1-${{ runner.os }}-pg17-${{ hashFiles('packages/backend/db/migrations/**', 'packages/backend/db/postgresql-migrations/**', 'packages/backend/src/platform/persistence/migration/freeze/**', 'packages/backend/src/platform/persistence/migration/epoch1/**', 'packages/backend/src/platform/persistence/schema/**', 'packages/backend/src/modules/system-operations/infrastructure/persistence/migrationMetaTables.ts', 'packages/backend/tests/fixtures/shipped-migrations/**') }}
+          restore-keys: v3-history-catalogs-v1-${{ runner.os }}-pg17-
+
+      - name: Prepare V3 history PG catalog cache dir
+        shell: bash
+        run: echo "AW_V3_HISTORY_CATALOG_CACHE_DIR=$RUNNER_TEMP/aw-v3-history-catalogs" >> "$GITHUB_ENV"
 
       - name: Derive reproducible backend test seed
         shell: bash
@@ -449,15 +495,15 @@ jobs:
         run: bash .github/scripts/ci-postgresql-service.sh stop
 
   test-frontend:
-    # RFC-629: Ubuntu-only per push (Windows 3-shard Vitest runs daily in e2e-cross-os-nightly.yml;
+    # RFC-629 / RFC-634: Ubuntu-only per push (Windows 2-shard Vitest runs daily in e2e-cross-os-nightly.yml;
     # the sole Windows-sensitive frontend test `e2e-harness.test.ts` runs in windows-platform.yml).
     # Backend-only diffs run the complete cross-package frontend contract set in shard 1.
-    name: ${{ inputs.run_frontend_full && format('Frontend tests ({0} shard {1}/3)', matrix.os, matrix.shard) || format('Frontend contract tests ({0})', matrix.os) }}
+    name: ${{ inputs.run_frontend_full && format('Frontend tests ({0} shard {1}/2)', matrix.os, matrix.shard) || format('Frontend contract tests ({0})', matrix.os) }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest]
-        shard: ${{ fromJSON(inputs.run_frontend_full && '[1, 2, 3]' || '[1]') }}
+        shard: ${{ fromJSON(inputs.run_frontend_full && '[1, 2]' || '[1]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -483,7 +529,7 @@ jobs:
       - name: Test (frontend, vitest shard)
         if: ${{ inputs.run_frontend_full }}
         shell: bash
-        run: bun run --filter @agent-workflow/frontend test -- --shard=${{ matrix.shard }}/3
+        run: bun run --filter @agent-workflow/frontend test -- --shard=${{ matrix.shard }}/2
 
       - name: Test (frontend, cross-package contract tests)
         if: ${{ !inputs.run_frontend_full }}
@@ -661,15 +707,8 @@ jobs:
         with:
           bun-version: '1.4.3'
 
-      - name: Cache bun package downloads
-        if: runner.os != 'Windows'
-        uses: actions/cache@v6
-        with:
-          path: ~/.bun/install/cache
-          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
-          restore-keys: ${{ runner.os }}-bun-
-
       - name: Cache compiled frontend dist
+        id: frontend-dist-cache
         uses: actions/cache@v6
         with:
           path: |
@@ -677,7 +716,46 @@ jobs:
             packages/frontend/.dist-input-digest
           key: frontend-dist-v1-${{ hashFiles('packages/frontend/src/**', 'packages/frontend/public/**', 'packages/frontend/index.html', 'packages/frontend/package.json', 'packages/frontend/vite.config.ts', 'packages/frontend/devProxy.ts', 'packages/frontend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'tsconfig.base.json', 'bun.lock') }}
 
-      - name: Install dependencies
+      - name: Verify cached frontend dist
+        id: frontend-dist-valid
+        shell: bash
+        env:
+          FRONTEND_DIST_CACHE_HIT: ${{ steps.frontend-dist-cache.outputs.cache-hit }}
+          AW_FRONTEND_DIST_KEY: frontend-dist-v1-${{ hashFiles('packages/frontend/src/**', 'packages/frontend/public/**', 'packages/frontend/index.html', 'packages/frontend/package.json', 'packages/frontend/vite.config.ts', 'packages/frontend/devProxy.ts', 'packages/frontend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'tsconfig.base.json', 'bun.lock') }}
+        run: |
+          set -euo pipefail
+          if [ "$FRONTEND_DIST_CACHE_HIT" = "true" ] \
+            && [ -f packages/frontend/dist/index.html ] \
+            && [ -f packages/frontend/.dist-input-digest ] \
+            && [ "$(tr -d '[:space:]' < packages/frontend/.dist-input-digest)" = "$AW_FRONTEND_DIST_KEY" ]; then
+            echo "usable=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "usable=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Cache bun package downloads (slim)
+        if: runner.os != 'Windows' && steps.frontend-dist-valid.outputs.usable == 'true'
+        uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-e2e-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-e2e-
+
+      - name: Cache bun package downloads (full)
+        if: runner.os != 'Windows' && steps.frontend-dist-valid.outputs.usable != 'true'
+        uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-
+
+      - name: Install dependencies (slim — reuse cached frontend dist)
+        if: steps.frontend-dist-valid.outputs.usable == 'true'
+        shell: bash
+        run: bun install --frozen-lockfile --filter '!@agent-workflow/frontend'
+
+      - name: Install dependencies (full — rebuild frontend dist)
+        if: steps.frontend-dist-valid.outputs.usable != 'true'
         shell: bash
         run: bun install --frozen-lockfile
 

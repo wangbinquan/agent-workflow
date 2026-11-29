@@ -1,4 +1,4 @@
-import { logicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
 import { hostedDatabaseGeneration } from '@/platform/persistence/generationValidation'
@@ -79,7 +79,7 @@ test('only the platform restore reference starts a restore, and only with its pl
   await expect(
     restoreCrewStationDatabaseFromEnvironment({
       liveSchema: persistenceSchemaBinding,
-      contract: logicalSchemaContract,
+      contract: getLogicalSchemaContract(),
       environment,
       env: { AW_RESTORE_OBJECT: 'aw-object:v1:database-backup:legacy' },
       normalization: [],
@@ -88,7 +88,7 @@ test('only the platform restore reference starts a restore, and only with its pl
   await expect(
     restoreCrewStationDatabaseFromEnvironment({
       liveSchema: persistenceSchemaBinding,
-      contract: logicalSchemaContract,
+      contract: getLogicalSchemaContract(),
       environment,
       env: { CS_DATABASE_RESTORE_REFERENCE: 'platform' },
       normalization: [],
@@ -97,7 +97,7 @@ test('only the platform restore reference starts a restore, and only with its pl
   await expect(
     restoreCrewStationDatabaseFromEnvironment({
       liveSchema: persistenceSchemaBinding,
-      contract: logicalSchemaContract,
+      contract: getLogicalSchemaContract(),
       environment,
       env: {
         CS_DATABASE_RESTORE_REFERENCE: 'not-a-reference',

@@ -49,7 +49,7 @@ async function productionOptions(h: V3Harness) {
     ),
     env,
     head: persistenceHead(),
-    catalogArtifacts: persistencePostgresqlCatalogs(),
+    catalogArtifacts: () => persistencePostgresqlCatalogs(),
     sourceBornOnPostgresql: true,
   }
   return { options, env, scratch }

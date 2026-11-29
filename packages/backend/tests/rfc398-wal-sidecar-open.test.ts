@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import ts from 'typescript'
 import { DEFAULT_CONFIG } from '@agent-workflow/shared'
-import { logicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { persistenceHead, persistencePostgresqlCatalogs } from '@/bootstrap/persistenceHead'
 import { composeLocalEpochSwitchDependencies } from '@/bootstrap/epochMigration'
 import { classifyRestoreArtifact } from '@/bootstrap/epochMigrationEntry'
@@ -119,7 +119,7 @@ function composition(home: string) {
     config: DEFAULT_CONFIG,
     env: {},
     head: persistenceHead(),
-    catalogArtifacts: persistencePostgresqlCatalogs(),
+    catalogArtifacts: () => persistencePostgresqlCatalogs(),
     sourceManifest: async () => manifest,
   })
 }
@@ -407,7 +407,7 @@ test('databaseProviderRuntime quick_check and history read finish before the fir
       sqlitePath: f.path,
       generationPointerPath: join(f.home, 'database-generation.json'),
       operationsRoot: join(f.home, 'database-migrations'),
-      contract: logicalSchemaContract,
+      contract: getLogicalSchemaContract(),
       sqliteOptions: {},
       backupOnMigration: false,
       beforeSqliteOpen() {
@@ -425,15 +425,19 @@ test('doctorDiagnostics credentials, integrity and lifecycle readers use the pub
   expect(checkSealedCredentials()).toMatchObject({ ok: true, message: 'no sealed credentials' })
   expect(checkDbIntegrity()).toMatchObject({ ok: true, message: 'quick_check ok' })
   let lifecycleRead = false
-  const checks = await checkConfiguredDatabase(logicalSchemaContract, persistenceSchemaBinding, {
-    async countLifecycleStates(source) {
-      expect(source.provider).toBe('sqlite')
-      if (source.provider !== 'sqlite') throw new Error('expected SQLite')
-      expect(source.db.query('SELECT count(*) AS n FROM tasks').get()).toEqual({ n: 0 })
-      lifecycleRead = true
-      return { interrupted: 0, failed: 0, awaitingReview: 0, awaitingHuman: 0, quarantined: 0 }
+  const checks = await checkConfiguredDatabase(
+    getLogicalSchemaContract(),
+    persistenceSchemaBinding,
+    {
+      async countLifecycleStates(source) {
+        expect(source.provider).toBe('sqlite')
+        if (source.provider !== 'sqlite') throw new Error('expected SQLite')
+        expect(source.db.query('SELECT count(*) AS n FROM tasks').get()).toEqual({ n: 0 })
+        lifecycleRead = true
+        return { interrupted: 0, failed: 0, awaitingReview: 0, awaitingHuman: 0, quarantined: 0 }
+      },
     },
-  })
+  )
   expect(lifecycleRead).toBe(true)
   expect(checks.map((check) => check.name)).toEqual([
     'database provider',
@@ -463,7 +467,7 @@ test('sqliteLogicalSource opens and preflights a WAL file without sidecars', asy
   const source = openSqliteLogicalSource({
     metaTables: persistenceSchemaBinding.history.metaTables,
     path: f.path,
-    contract: logicalSchemaContract,
+    contract: getLogicalSchemaContract(),
   })
   try {
     const snapshot = await source.preflight()
@@ -493,7 +497,7 @@ test('systemProviderRestore history and skill-row probes accept a missing-sideca
       await validateBackupForStage(archive, {
         schemaHistory: persistenceSchemaBinding.history,
         appHome: directory(),
-        contract: logicalSchemaContract,
+        contract: getLogicalSchemaContract(),
       })
     ).direction,
   ).toBe('same')

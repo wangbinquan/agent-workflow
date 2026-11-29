@@ -506,212 +506,222 @@ describeV1Providers('RFC-395 V3 source access', (h) => {
   }
 })
 
-describeV3Providers('RFC-395 V3 PostgreSQL scratch upgrade', (h) => {
-  if (h.sourceProvider !== 'postgresql') return
-  test('one operator scratch resets a partial copy on retry and re-copies an advanced live source', async () => {
-    await h.source.install('pre-seq')
-    await h.source.sourceHarness.seed()
-    const sourceRuntime = h.source.sourceHarness.runtime
-    let fail = true
-    const pool = h.runtime.providerPool()
-    // Construct the production runtime over a real Bun.SQL pool. Only the single
-    // failure is injected; all successful SQL and transaction methods stay native.
-    let injected = 0
-    let reserved = 0
-    const runtime = h.createTargetRuntime((options) => {
-      const native = new SQL(options.url, {
-        max: options.max,
-        idleTimeout: options.idleTimeout,
-        connectionTimeout: options.connectionTimeout,
-      }) as unknown as PostgresqlPool
-      return {
-        async reserve(options) {
-          const connection = await native.reserve(options)
-          reserved++
-          return new Proxy(connection, {
-            get(target, key) {
-              if (key === 'unsafe')
-                return (query: string, values?: readonly unknown[]) => {
-                  if (
-                    fail &&
-                    query.startsWith('INSERT INTO "agent_workflow"."maintenance_state"')
-                  ) {
-                    fail = false
-                    injected++
-                    throw new Error('injected-partial-copy')
+describeV3Providers(
+  'RFC-395 V3 PostgreSQL scratch upgrade',
+  (h) => {
+    if (h.sourceProvider !== 'postgresql') return
+    test('one operator scratch resets a partial copy on retry and re-copies an advanced live source', async () => {
+      await h.source.install('pre-seq')
+      await h.source.sourceHarness.seed()
+      const sourceRuntime = h.source.sourceHarness.runtime
+      let fail = true
+      const pool = h.runtime.providerPool()
+      // Construct the production runtime over a real Bun.SQL pool. Only the single
+      // failure is injected; all successful SQL and transaction methods stay native.
+      let injected = 0
+      let reserved = 0
+      const runtime = h.createTargetRuntime((options) => {
+        const native = new SQL(options.url, {
+          max: options.max,
+          idleTimeout: options.idleTimeout,
+          connectionTimeout: options.connectionTimeout,
+        }) as unknown as PostgresqlPool
+        return {
+          async reserve(options) {
+            const connection = await native.reserve(options)
+            reserved++
+            return new Proxy(connection, {
+              get(target, key) {
+                if (key === 'unsafe')
+                  return (query: string, values?: readonly unknown[]) => {
+                    if (
+                      fail &&
+                      query.startsWith('INSERT INTO "agent_workflow"."maintenance_state"')
+                    ) {
+                      fail = false
+                      injected++
+                      throw new Error('injected-partial-copy')
+                    }
+                    return target.unsafe(query, values)
                   }
-                  return target.unsafe(query, values)
-                }
-              const value = Reflect.get(target, key)
-              return typeof value === 'function' ? value.bind(target) : value
-            },
-          })
+                const value = Reflect.get(target, key)
+                return typeof value === 'function' ? value.bind(target) : value
+              },
+            })
+          },
+          unsafe: (query, values) => native.unsafe(query, values),
+          close: (options) => native.close(options),
+        }
+      })
+      const scratch = async () => ({ runtime, async close() {} })
+      const store = createLocalSourceArtifacts(join(h.operationRoot, 'durable'))
+      const references = new Map<string, string>()
+      const port = (root: string): EpochSwitchArtifactPort => ({
+        async put(name, bytes) {
+          const digest = await store.put(name, bytes)
+          references.set(name, digest)
+          return digest
         },
-        unsafe: (query, values) => native.unsafe(query, values),
-        close: (options) => native.close(options),
-      }
-    })
-    const scratch = async () => ({ runtime, async close() {} })
-    const store = createLocalSourceArtifacts(join(h.operationRoot, 'durable'))
-    const references = new Map<string, string>()
-    const port = (root: string): EpochSwitchArtifactPort => ({
-      async put(name, bytes) {
-        const digest = await store.put(name, bytes)
-        references.set(name, digest)
-        return digest
-      },
-      async get(name, digest) {
-        const path = await store.get(name, digest)
-        const local = join(root, name)
-        await atomicSourceFile(local, readFileSync(path))
-        return local
-      },
-    })
-    const job1 = join(h.operationRoot, 'job1')
-    const job2 = join(h.operationRoot, 'job2')
-    const request: SourceAccessInput = {
-      location: { kind: 'postgresql-database', profileRef: 'env:V3_SOURCE' },
-      operationRoot: job1,
-      artifacts: port(job1),
-      emptyTables: [],
-      manifest: await h.source.sourceHarness.manifest(),
-      postgresql: () => sourceRuntime,
-      createScratchPostgresql: scratch,
-      reopenScratchPostgresql: scratch,
-    }
-    try {
-      await expect(openLiveSnapshotSource(request)).rejects.toThrow('injected-partial-copy')
-      expect(injected).toBe(1)
-      expect(reserved).toBeGreaterThan(0)
-      expect(
-        (await pool.unsafe("SELECT to_regclass('agent_workflow.maintenance_state') AS name"))[0]!
-          .name,
-      ).not.toBeNull()
-      rmSync(job1, { recursive: true, force: true })
-      const artifacts = port(job2)
-      for (const [name, digest] of [...references]) await artifacts.get(name, digest)
-      const retry = { ...request, operationRoot: job2, artifacts }
-      const planned = await openLiveSnapshotSource(retry)
-      const firstWatermark = planned.watermark
-      await planned.close()
-      await expect(
-        openLiveSnapshotSource({
-          ...request,
-          artifacts: undefined,
-          operationRoot: join(h.operationRoot, 'other-operation'),
-        }),
-      ).rejects.toThrow('postgresql-scratch-owned-by-another-operation')
-      await h.source.sourceHarness.native.execute(
-        `UPDATE ${h.source.sourceHarness.table('maintenance_state')} SET value='advanced' WHERE key='v1-a'`,
-      )
-      const refreshed = await openLiveSnapshotSource(retry)
-      expect(refreshed.watermark).not.toBe(firstWatermark)
-      const expected = {
-        watermark: refreshed.watermark,
-        preUpgradeWatermark: refreshed.preUpgrade!.preflight.watermark,
-        sourceGenerationId: refreshed.preflight.sourceGenerationId,
-      }
-      await refreshed.close()
-      const frozen = await openFrozenSource({ ...retry, expected })
-      try {
-        expect(
-          (await frozen.reader.readChunk('maintenance_state', null, 10)).decodedRows.find(
-            (row) => row.key === 'v1-a',
-          )?.value,
-        ).toBe('advanced')
-      } finally {
-        await frozen.close()
-      }
-    } finally {
-      await runtime.close()
-      await pool.unsafe('DROP TABLE IF EXISTS public.aw_epoch1_upgrade_scratch')
-    }
-  })
-  test('upgrading a logical backup preserves its source kind and provider in the exposed preflight', async () => {
-    const version = await h.source.install('pre-seq')
-    const backup = await h.source.sourceHarness.backup(version)
-    const scratch = async () => ({ runtime: h.runtime, async close() {} })
-    try {
-      const source = await openFrozenSource({
-        location: {
-          kind: 'backup',
-          sourceKind: 'logical-backup',
-          artifact: backup.root,
-          root: backup.root,
+        async get(name, digest) {
+          const path = await store.get(name, digest)
+          const local = join(root, name)
+          await atomicSourceFile(local, readFileSync(path))
+          return local
         },
-        manifest: await h.source.sourceHarness.manifest(),
-        operationRoot: h.operationRoot,
+      })
+      const job1 = join(h.operationRoot, 'job1')
+      const job2 = join(h.operationRoot, 'job2')
+      const request: SourceAccessInput = {
+        location: { kind: 'postgresql-database', profileRef: 'env:V3_SOURCE' },
+        operationRoot: job1,
+        artifacts: port(job1),
         emptyTables: [],
+        manifest: await h.source.sourceHarness.manifest(),
+        postgresql: () => sourceRuntime,
         createScratchPostgresql: scratch,
         reopenScratchPostgresql: scratch,
-      })
+      }
       try {
-        expect(source.reader.kind).toBe('logical-backup')
-        expect(source.preflight.kind).toBe('logical-backup')
-        expect(source.preflight.fingerprint.provider).toBe(h.sourceProvider)
-        expect(source.preUpgrade!.preflight.kind).toBe('logical-backup')
-        expect(frozenSourceDetails(source).originalPreflight.kind).toBe('logical-backup')
+        await expect(openLiveSnapshotSource(request)).rejects.toThrow('injected-partial-copy')
+        expect(injected).toBe(1)
+        expect(reserved).toBeGreaterThan(0)
+        expect(
+          (await pool.unsafe("SELECT to_regclass('agent_workflow.maintenance_state') AS name"))[0]!
+            .name,
+        ).not.toBeNull()
+        rmSync(job1, { recursive: true, force: true })
+        const artifacts = port(job2)
+        for (const [name, digest] of [...references]) await artifacts.get(name, digest)
+        const retry = { ...request, operationRoot: job2, artifacts }
+        const planned = await openLiveSnapshotSource(retry)
+        const firstWatermark = planned.watermark
+        await planned.close()
+        await expect(
+          openLiveSnapshotSource({
+            ...request,
+            artifacts: undefined,
+            operationRoot: join(h.operationRoot, 'other-operation'),
+          }),
+        ).rejects.toThrow('postgresql-scratch-owned-by-another-operation')
+        await h.source.sourceHarness.native.execute(
+          `UPDATE ${h.source.sourceHarness.table('maintenance_state')} SET value='advanced' WHERE key='v1-a'`,
+        )
+        const refreshed = await openLiveSnapshotSource(retry)
+        expect(refreshed.watermark).not.toBe(firstWatermark)
+        const expected = {
+          watermark: refreshed.watermark,
+          preUpgradeWatermark: refreshed.preUpgrade!.preflight.watermark,
+          sourceGenerationId: refreshed.preflight.sourceGenerationId,
+        }
+        await refreshed.close()
+        const frozen = await openFrozenSource({ ...retry, expected })
+        try {
+          expect(
+            (await frozen.reader.readChunk('maintenance_state', null, 10)).decodedRows.find(
+              (row) => row.key === 'v1-a',
+            )?.value,
+          ).toBe('advanced')
+        } finally {
+          await frozen.close()
+        }
       } finally {
+        await runtime.close()
+        await pool.unsafe('DROP TABLE IF EXISTS public.aw_epoch1_upgrade_scratch')
+      }
+    })
+    test('upgrading a logical backup preserves its source kind and provider in the exposed preflight', async () => {
+      const version = await h.source.install('pre-seq')
+      const backup = await h.source.sourceHarness.backup(version)
+      const scratch = async () => ({ runtime: h.runtime, async close() {} })
+      try {
+        const source = await openFrozenSource({
+          location: {
+            kind: 'backup',
+            sourceKind: 'logical-backup',
+            artifact: backup.root,
+            root: backup.root,
+          },
+          manifest: await h.source.sourceHarness.manifest(),
+          operationRoot: h.operationRoot,
+          emptyTables: [],
+          createScratchPostgresql: scratch,
+          reopenScratchPostgresql: scratch,
+        })
+        try {
+          expect(source.reader.kind).toBe('logical-backup')
+          expect(source.preflight.kind).toBe('logical-backup')
+          expect(source.preflight.fingerprint.provider).toBe(h.sourceProvider)
+          expect(source.preUpgrade!.preflight.kind).toBe('logical-backup')
+          expect(frozenSourceDetails(source).originalPreflight.kind).toBe('logical-backup')
+        } finally {
+          await source.close()
+        }
+      } finally {
+        backup.close()
+        await h.runtime
+          .providerPool()
+          .unsafe('DROP TABLE IF EXISTS public.aw_epoch1_upgrade_scratch')
+      }
+    })
+    test('an older PostgreSQL source requires scratch, retains original evidence and reopens the same upgrade', async () => {
+      await h.source.install('pre-seq')
+      await h.source.sourceHarness.seed()
+      const major = (await h.catalog()).postgresqlMajor
+      const sourceRuntime = h.source.sourceHarness.runtime
+      const sourceFingerprint = (await sourceRuntime.readiness()).databaseFingerprint
+      const scratch = async (requireEmpty: boolean) => {
+        // The harness owns the database lifetime; production closes only the pool.
+        await openPostgresqlScratch({
+          runtime: h.runtime,
+          sourceFingerprint,
+          supportedMajors: [major],
+          profileRef: 'env:V3_SCRATCH',
+          requireEmpty,
+        })
+        return { runtime: h.runtime, async close() {} }
+      }
+      const request: SourceAccessInput = {
+        location: { kind: 'postgresql-database', profileRef: 'env:V3_SOURCE' },
+        operationRoot: h.operationRoot,
+        emptyTables: [],
+        manifest: await h.source.sourceHarness.manifest(),
+        postgresql: () => sourceRuntime,
+      }
+      await expect(openFrozenSource(request)).rejects.toThrow('postgresql-scratch-required')
+      const options = {
+        ...request,
+        createScratchPostgresql: () => scratch(true),
+        reopenScratchPostgresql: () => scratch(false),
+      }
+      try {
+        const planned = await openLiveSnapshotSource(request)
+        expect(planned.preflight.requiresOfflineUpgrade).toBe(true)
+        await planned.close()
+        const source = await openLiveSnapshotSource(options)
+        const expected = {
+          watermark: source.watermark,
+          preUpgradeWatermark: source.preUpgrade!.preflight.watermark,
+          sourceGenerationId: source.preflight.sourceGenerationId,
+        }
+        expect(frozenSourceDetails(source).databaseFingerprint).toBe(sourceFingerprint)
+        expect(source.preUpgrade!.preflight.identityHighWater).toEqual(
+          frozenSourceDetails(source).originalPreflight.identityHighWater,
+        )
         await source.close()
+        const reopened = await openFrozenSource({ ...options, expected })
+        expect((await reopened.reader.readChunk('maintenance_state', null, 10)).rows).toHaveLength(
+          3,
+        )
+        await reopened.close()
+      } finally {
+        await h.runtime
+          .providerPool()
+          .unsafe('DROP TABLE IF EXISTS public.aw_epoch1_upgrade_scratch')
       }
-    } finally {
-      backup.close()
-      await h.runtime.providerPool().unsafe('DROP TABLE IF EXISTS public.aw_epoch1_upgrade_scratch')
-    }
-  })
-  test('an older PostgreSQL source requires scratch, retains original evidence and reopens the same upgrade', async () => {
-    await h.source.install('pre-seq')
-    await h.source.sourceHarness.seed()
-    const major = (await h.catalog()).postgresqlMajor
-    const sourceRuntime = h.source.sourceHarness.runtime
-    const sourceFingerprint = (await sourceRuntime.readiness()).databaseFingerprint
-    const scratch = async (requireEmpty: boolean) => {
-      // The harness owns the database lifetime; production closes only the pool.
-      await openPostgresqlScratch({
-        runtime: h.runtime,
-        sourceFingerprint,
-        supportedMajors: [major],
-        profileRef: 'env:V3_SCRATCH',
-        requireEmpty,
-      })
-      return { runtime: h.runtime, async close() {} }
-    }
-    const request: SourceAccessInput = {
-      location: { kind: 'postgresql-database', profileRef: 'env:V3_SOURCE' },
-      operationRoot: h.operationRoot,
-      emptyTables: [],
-      manifest: await h.source.sourceHarness.manifest(),
-      postgresql: () => sourceRuntime,
-    }
-    await expect(openFrozenSource(request)).rejects.toThrow('postgresql-scratch-required')
-    const options = {
-      ...request,
-      createScratchPostgresql: () => scratch(true),
-      reopenScratchPostgresql: () => scratch(false),
-    }
-    try {
-      const planned = await openLiveSnapshotSource(request)
-      expect(planned.preflight.requiresOfflineUpgrade).toBe(true)
-      await planned.close()
-      const source = await openLiveSnapshotSource(options)
-      const expected = {
-        watermark: source.watermark,
-        preUpgradeWatermark: source.preUpgrade!.preflight.watermark,
-        sourceGenerationId: source.preflight.sourceGenerationId,
-      }
-      expect(frozenSourceDetails(source).databaseFingerprint).toBe(sourceFingerprint)
-      expect(source.preUpgrade!.preflight.identityHighWater).toEqual(
-        frozenSourceDetails(source).originalPreflight.identityHighWater,
-      )
-      await source.close()
-      const reopened = await openFrozenSource({ ...options, expected })
-      expect((await reopened.reader.readChunk('maintenance_state', null, 10)).rows).toHaveLength(3)
-      await reopened.close()
-    } finally {
-      await h.runtime.providerPool().unsafe('DROP TABLE IF EXISTS public.aw_epoch1_upgrade_scratch')
-    }
-  })
-})
+    })
+  },
+  { initialSourceVersion: 'pre-seq' },
+)
 
 for (const [message, category] of [
   ['postgresql-target-not-empty', 'scratch-required'],
@@ -735,59 +745,65 @@ for (const [message, category] of [
     ).rejects.toMatchObject({ category })
   })
 
-describeV3CrossProvider('RFC-395 V3 upgraded SQLite-origin logical artifact', (h) => {
-  test('PostgreSQL scratch does not change the original source provider or artifact kind', async () => {
-    const version = await h.source.install('pre-seq')
-    const backup = await h.source.sourceHarness.backup(version)
-    const scratch = async () => ({ runtime: h.runtime, async close() {} })
-    try {
-      // This fixture starts on SQLite but upgrades a logical copy on PostgreSQL.
-      // Its admission manifest must describe both physical engines. Compile the
-      // frozen PG plans while the owned scratch is still empty (DDL rolls back).
-      const manifest = await prepareRfc395SourceManifest({
-        provider: 'postgresql',
-        referencePool: h.runtime.providerPool(),
-      })
-      const request: SourceAccessInput = {
-        location: {
-          kind: 'backup',
-          sourceKind: 'logical-artifact',
-          artifact: backup.artifactRoot,
-          root: backup.artifactRoot,
-        },
-        operationRoot: h.operationRoot,
-        emptyTables: [],
-        manifest,
-        createScratchPostgresql: scratch,
-        reopenScratchPostgresql: scratch,
-      }
-      const source = await openFrozenSource(request)
-      const expected = {
-        watermark: source.watermark,
-        preUpgradeWatermark: source.preUpgrade!.preflight.watermark,
-        sourceGenerationId: source.preflight.sourceGenerationId,
-      }
+describeV3CrossProvider(
+  'RFC-395 V3 upgraded SQLite-origin logical artifact',
+  (h) => {
+    test('PostgreSQL scratch does not change the original source provider or artifact kind', async () => {
+      const version = await h.source.install('pre-seq')
+      const backup = await h.source.sourceHarness.backup(version)
+      const scratch = async () => ({ runtime: h.runtime, async close() {} })
       try {
-        expect(source.reader.kind).toBe('logical-artifact')
-        expect(source.preflight.kind).toBe('logical-artifact')
-        expect(source.preflight.fingerprint.provider).toBe('sqlite')
-        expect(source.preUpgrade!.preflight.fingerprint.provider).toBe('sqlite')
-        await source.reader.assertUnchanged(source.preflight)
+        // This fixture starts on SQLite but upgrades a logical copy on PostgreSQL.
+        // Its admission manifest must describe both physical engines. Compile the
+        // frozen PG plans while the owned scratch is still empty (DDL rolls back).
+        const manifest = await prepareRfc395SourceManifest({
+          provider: 'postgresql',
+          referencePool: h.runtime.providerPool(),
+        })
+        const request: SourceAccessInput = {
+          location: {
+            kind: 'backup',
+            sourceKind: 'logical-artifact',
+            artifact: backup.artifactRoot,
+            root: backup.artifactRoot,
+          },
+          operationRoot: h.operationRoot,
+          emptyTables: [],
+          manifest,
+          createScratchPostgresql: scratch,
+          reopenScratchPostgresql: scratch,
+        }
+        const source = await openFrozenSource(request)
+        const expected = {
+          watermark: source.watermark,
+          preUpgradeWatermark: source.preUpgrade!.preflight.watermark,
+          sourceGenerationId: source.preflight.sourceGenerationId,
+        }
+        try {
+          expect(source.reader.kind).toBe('logical-artifact')
+          expect(source.preflight.kind).toBe('logical-artifact')
+          expect(source.preflight.fingerprint.provider).toBe('sqlite')
+          expect(source.preUpgrade!.preflight.fingerprint.provider).toBe('sqlite')
+          await source.reader.assertUnchanged(source.preflight)
+        } finally {
+          await source.close()
+        }
+        const reopened = await openFrozenSource({ ...request, expected })
+        try {
+          expect(reopened.preflight.kind).toBe('logical-artifact')
+          expect(reopened.preflight.fingerprint.provider).toBe('sqlite')
+          expect(reopened.watermark).toBe(expected.watermark)
+          await reopened.reader.assertUnchanged(reopened.preflight)
+        } finally {
+          await reopened.close()
+        }
       } finally {
-        await source.close()
+        backup.close()
+        await h.runtime
+          .providerPool()
+          .unsafe('DROP TABLE IF EXISTS public.aw_epoch1_upgrade_scratch')
       }
-      const reopened = await openFrozenSource({ ...request, expected })
-      try {
-        expect(reopened.preflight.kind).toBe('logical-artifact')
-        expect(reopened.preflight.fingerprint.provider).toBe('sqlite')
-        expect(reopened.watermark).toBe(expected.watermark)
-        await reopened.reader.assertUnchanged(reopened.preflight)
-      } finally {
-        await reopened.close()
-      }
-    } finally {
-      backup.close()
-      await h.runtime.providerPool().unsafe('DROP TABLE IF EXISTS public.aw_epoch1_upgrade_scratch')
-    }
-  })
-})
+    })
+  },
+  { initialSourceVersion: 'pre-seq' },
+)

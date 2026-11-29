@@ -81,7 +81,7 @@ describe('RFC-349 T10-A functional evidence contract', () => {
     ).toEqual(['bun', 'test', '--isolate', '--randomize', '--seed=123'])
     expect(FRONTEND_PACKAGE).toContain('"test": "vitest run --sequence.shuffle"')
     expect(CI_WORKFLOW).toContain(
-      'bun run --filter @agent-workflow/frontend test -- --shard=${{ matrix.shard }}/3',
+      'bun run --filter @agent-workflow/frontend test -- --shard=${{ matrix.shard }}/2',
     )
 
     expect(RFC349_T10_FUNCTIONAL_BACKEND_TEST_FILES.length).toBeGreaterThan(0)

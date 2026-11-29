@@ -5,6 +5,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describeR2Providers, type R2Harness } from './rfc395R2Harness'
+import type { FixtureResetStrategy } from './rfc395FixtureGeneration'
 import { loadFrozenEpoch1History } from '@/platform/persistence/migration/epoch1/bundle'
 import { frozenEpoch1Contract } from '@/platform/persistence/migration/epoch1/contract'
 import type { SupportedSourceManifest } from '@/platform/persistence/migration/supportedSources'
@@ -39,6 +40,7 @@ const sourceManifests = new Map<string, Promise<SupportedSourceManifest>>()
 
 export interface V1FixtureOptions {
   readonly initialSourceVersion?: 'head' | 'pre-seq' | 'root'
+  readonly resetStrategy?: FixtureResetStrategy
 }
 
 /** Cache only the declared allocation key; every installation still admits the source afresh. */
@@ -340,5 +342,6 @@ export function describeV1Providers(
       body(extended)
     },
     fixtures.initialKey,
+    options.resetStrategy ?? 'clone',
   )
 }

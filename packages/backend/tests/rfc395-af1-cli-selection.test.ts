@@ -10,7 +10,7 @@ import { checkConfiguredDatabase } from '@/modules/system-operations/infrastruct
 import { prepareEpoch2DatabaseProviderRuntime } from '@/platform/persistence/databaseProviderRuntime'
 import { createFileDatabasePreOpenRecovery } from '@/modules/system-operations/infrastructure/local/fileDatabasePreOpenRecovery'
 import { stagePendingRestore } from '@/modules/system-operations/infrastructure/local/filePendingRestore'
-import { logicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { createSqliteBaseline } from '@/bootstrap/persistenceBaseline'
 import { readGenerationPointerV2 } from '@/platform/persistence/generationPointerV2'
 import { tarGz } from '@/platform/persistence/archive'
@@ -42,7 +42,9 @@ test('AF-D10 report refuses and doctor accepts an uninstalled home without creat
       migrationReportCommand([], composeMigrationReportCommandDependencies()),
     ).rejects.toThrow('requires an installed database generation')
     expect(
-      (await checkConfiguredDatabase(logicalSchemaContract, persistenceSchemaBinding, tasks))[0],
+      (
+        await checkConfiguredDatabase(getLogicalSchemaContract(), persistenceSchemaBinding, tasks)
+      )[0],
     ).toMatchObject({
       ok: true,
       message: 'SQLite (no database yet)',
@@ -54,7 +56,7 @@ test('AF-D10 report and doctor follow the SQLite pointer even when configuration
     const prepared = await prepareEpoch2DatabaseProviderRuntime({
       liveSchema: persistenceSchemaBinding,
       config: { provider: 'sqlite' },
-      contract: logicalSchemaContract,
+      contract: getLogicalSchemaContract(),
       sqlitePath: join(root, 'db.sqlite'),
       generationPointerPath: join(root, 'database-generation.json'),
       operationsRoot: join(root, 'database-migrations'),
@@ -72,7 +74,7 @@ test('AF-D10 report and doctor follow the SQLite pointer even when configuration
       ),
     ).toBeObject()
     const report = await checkConfiguredDatabase(
-      logicalSchemaContract,
+      getLogicalSchemaContract(),
       persistenceSchemaBinding,
       tasks,
     )
@@ -87,7 +89,7 @@ test('AF-D7 pending restore never attempts v2 parsing for a v1 pointer', () =>
     )
     const recovery = createFileDatabasePreOpenRecovery({
       schemaHistory: persistenceSchemaBinding.history,
-      contract: logicalSchemaContract,
+      contract: getLogicalSchemaContract(),
       migrationsFolder: '',
     })
     expect(await recovery.applyStagedRestore()).toBeFalse()
@@ -148,7 +150,7 @@ test('AF-D8 a staged native restore into an empty home publishes the generation 
     stagePendingRestore(archive, { appHome: root, now: 1, noSafetyBackup: true })
     const recovery = createFileDatabasePreOpenRecovery({
       schemaHistory: persistenceSchemaBinding.history,
-      contract: logicalSchemaContract,
+      contract: getLogicalSchemaContract(),
       migrationsFolder: '',
     })
     expect(await recovery.applyStagedRestore()).toBeTrue()

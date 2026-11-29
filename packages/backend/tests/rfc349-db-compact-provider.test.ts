@@ -11,7 +11,7 @@ import { join } from 'node:path'
 import { dbCompactCommand } from '@/cli/dbCompact'
 import { applyConfigPatch, loadConfig } from '@/config'
 import { digestDatabaseArtifact } from '@/platform/persistence/generationStore'
-import { logicalSchemaContract } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract } from '@/bootstrap/persistenceSchema'
 
 const roots: string[] = []
 const savedHome = process.env.AGENT_WORKFLOW_HOME
@@ -28,7 +28,7 @@ describe('RFC-349 db compact provider dispatch', () => {
     roots.push(appHome)
     process.env.AGENT_WORKFLOW_HOME = appHome
 
-    expect(dbCompactCommand(logicalSchemaContract)).toEqual({
+    expect(dbCompactCommand(getLogicalSchemaContract())).toEqual({
       status: 'no-db',
       output: `no database at ${join(appHome, 'db.sqlite')}\n`,
     })
@@ -81,7 +81,7 @@ describe('RFC-349 db compact provider dispatch', () => {
     const retainedBytes = 'not even a SQLite database; compact must not open it\n'
     writeFileSync(retainedSqlite, retainedBytes)
 
-    const result = dbCompactCommand(logicalSchemaContract)
+    const result = dbCompactCommand(getLogicalSchemaContract())
 
     expect(result).toEqual({
       status: 'ok',

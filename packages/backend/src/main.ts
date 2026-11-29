@@ -46,7 +46,7 @@ import { parseStopTimeoutMs, stopCommand } from './cli/stop'
 import { packageCommand } from './cli/package'
 import { runUserCommand } from './cli/userBootstrap'
 import { authCommand } from './cli/auth'
-import { logicalSchemaContract } from './bootstrap/persistenceSchema'
+import { getLogicalSchemaContract } from './bootstrap/persistenceSchema'
 import {
   MANAGED_PROCESS_LAUNCHER_SUBCOMMAND,
   MANAGED_PROCESS_LAUNCH_NONCE_ENV,
@@ -262,7 +262,7 @@ async function main(): Promise<void> {
         break
       }
       if (Bun.argv[3] === 'compact') {
-        const result = dbCompactCommand(logicalSchemaContract)
+        const result = dbCompactCommand(getLogicalSchemaContract())
         process.stdout.write(result.output)
         if (result.status !== 'ok') process.exit(1)
         break

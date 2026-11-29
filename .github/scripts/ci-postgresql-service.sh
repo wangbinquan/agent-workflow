@@ -18,15 +18,17 @@ start_postgres() {
   else
     printf '{}\n' > "$ci_daemon_before"
   fi
-  jq -e '
-    .["registry-mirrors"] =
-      (["https://mirror.gcr.io"] +
-       ((.["registry-mirrors"] // []) |
-        map(select(. != "https://mirror.gcr.io" and . != "https://mirror.gcr.io/"))))
-  ' "$ci_daemon_before" > "$ci_daemon_after"
-  sudo mkdir -p /etc/docker
-  sudo install --mode=0644 "$ci_daemon_after" /etc/docker/daemon.json
-  sudo systemctl restart docker
+  if ! jq -e '(.["registry-mirrors"] // [])[0] == "https://mirror.gcr.io"' "$ci_daemon_before" >/dev/null 2>&1; then
+    jq -e '
+      .["registry-mirrors"] =
+        (["https://mirror.gcr.io"] +
+         ((.["registry-mirrors"] // []) |
+          map(select(. != "https://mirror.gcr.io" and . != "https://mirror.gcr.io/"))))
+    ' "$ci_daemon_before" > "$ci_daemon_after"
+    sudo mkdir -p /etc/docker
+    sudo install --mode=0644 "$ci_daemon_after" /etc/docker/daemon.json
+    sudo systemctl restart docker
+  fi
   docker info --format '{{json .RegistryConfig.Mirrors}}'
 
   pg_image=docker.io/library/postgres:17
@@ -42,18 +44,28 @@ start_postgres() {
   docker image inspect --format '{{json .RepoDigests}}' "$pg_image"
   docker run --detach --pull=never --name "$ci_pg_name" \
     --shm-size=512m \
+    --tmpfs /var/lib/postgresql/data:rw,noexec,nosuid,size=4g \
     --env POSTGRES_PASSWORD=postgres --env "POSTGRES_DB=$pg_database" \
     --publish 5432:5432 \
     --health-cmd 'pg_isready -U postgres' \
-    --health-interval 5s --health-timeout 5s --health-retries 20 \
+    --health-interval 1s --health-timeout 2s --health-retries 60 \
     "$pg_image" \
-    postgres -c max_connections=300 -c shared_buffers=256MB
+    postgres \
+      -c max_connections=300 \
+      -c shared_buffers=256MB \
+      -c fsync=off \
+      -c synchronous_commit=off \
+      -c full_page_writes=off \
+      -c wal_level=minimal \
+      -c max_wal_senders=0 \
+      -c checkpoint_timeout=15min \
+      -c max_wal_size=512MB
 
   while true; do
     pg_state=$(docker inspect --format '{{.State.Status}} {{.State.Health.Status}}' "$ci_pg_name")
     case "$pg_state" in
       'running healthy') break ;;
-      'running starting') sleep 2 ;;
+      'running starting') sleep 0.25 ;;
       *)
         echo "::error::PostgreSQL did not become healthy: $pg_state"
         return 1

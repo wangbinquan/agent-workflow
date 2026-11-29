@@ -146,7 +146,14 @@ export const EXECUTION_CAPABILITY_COVERAGE = {
       ] as const
     ).map(([mode, anchor]) => ({
       id: `${runtime}::${mode}`,
-      evidence: [e2e('e2e/workgroup-matrix.spec.ts', anchor)],
+      evidence: [
+        e2e(
+          runtime === 'claude-code'
+            ? 'e2e/workgroup-matrix-claude.spec.ts'
+            : 'e2e/workgroup-matrix.spec.ts',
+          anchor,
+        ),
+      ],
     })),
   ) satisfies CoverageItem[],
 

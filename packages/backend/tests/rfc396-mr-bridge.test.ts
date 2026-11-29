@@ -5,7 +5,7 @@
 // Run the real repository check through Bun explicitly so every assertion also
 // runs on native Windows; this suite does not require POSIX shebang/chmod semantics.
 import { afterEach, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { canonicalJson, repositoryMaterializationCommit } from '@agent-workflow/shared'
@@ -67,6 +67,45 @@ function git(cwd: string, ...args: string[]) {
   const child = Bun.spawnSync(['git', ...args], { cwd })
   if (child.exitCode !== 0) throw new Error(child.stderr.toString())
   return child.stdout.toString().trim()
+}
+const mrBridgeTemplateRepos: { born: string | null; unborn: string | null } = {
+  born: null,
+  unborn: null,
+}
+function getMrBridgeTemplateRepo(unborn: boolean): string {
+  const key = unborn ? 'unborn' : 'born'
+  const existing = mrBridgeTemplateRepos[key]
+  if (existing !== null) return existing
+  const dir = mkdtempSync(join(tmpdir(), `rfc396-mr-bridge-tpl-${key}-`))
+  process.once('exit', () => {
+    try {
+      rmSync(dir, { recursive: true, force: true })
+    } catch {
+      // best-effort process-exit cleanup
+    }
+  })
+  git(dir, 'init', '-q', '-b', 'main')
+  git(dir, 'config', 'gc.auto', '0')
+  git(dir, 'config', 'maintenance.auto', 'false')
+  if (!unborn) {
+    writeFileSync(join(dir, 'README.md'), 'booking\n')
+    git(dir, 'add', 'README.md')
+    git(
+      dir,
+      '-c',
+      'user.name=Fixture',
+      '-c',
+      'user.email=f@example.test',
+      '-c',
+      'commit.gpgsign=false',
+      'commit',
+      '--no-verify',
+      '-qm',
+      'base',
+    )
+  }
+  mrBridgeTemplateRepos[key] = dir
+  return dir
 }
 
 describeEachProvider('RFC-396 MR candidate bridge', (harness) => {
@@ -134,22 +173,7 @@ describeEachProvider('RFC-396 MR candidate bridge', (harness) => {
     const root = mkdtempSync(join(tmpdir(), 'rfc396-mr-bridge-'))
     roots.push(root)
     const repo = join(root, 'repo')
-    mkdirSync(repo)
-    git(repo, 'init', '-q', '-b', 'main')
-    if (!unborn) {
-      writeFileSync(join(repo, 'README.md'), 'booking\n')
-      git(repo, 'add', 'README.md')
-      git(
-        repo,
-        '-c',
-        'user.name=Fixture',
-        '-c',
-        'user.email=f@example.test',
-        'commit',
-        '-qm',
-        'base',
-      )
-    }
+    cpSync(getMrBridgeTemplateRepo(unborn), repo, { recursive: true })
     const sourceControl = bindEmployeeCaseWorkspaceParticipant({
       effects: createFileEmployeeCaseWorkspaceEffectsFactory(),
     })

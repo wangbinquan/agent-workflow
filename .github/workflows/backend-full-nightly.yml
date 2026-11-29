@@ -63,12 +63,23 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/aw-op-source-catalogs
-          key: op-source-catalogs-${{ runner.os }}-pg17-${{ hashFiles('packages/backend/db/migrations/**', 'packages/backend/db/postgresql-migrations/**', 'packages/backend/src/platform/persistence/migration/freeze/**', 'packages/backend/src/platform/persistence/migration/epoch1/**', 'packages/backend/src/platform/persistence/schema/**', 'packages/backend/src/modules/system-operations/infrastructure/persistence/migrationMetaTables.ts', 'packages/backend/tests/fixtures/shipped-migrations/**') }}
-          restore-keys: op-source-catalogs-${{ runner.os }}-pg17-
+          key: op-source-catalogs-v2-${{ runner.os }}-pg17-${{ hashFiles('packages/backend/db/migrations/**', 'packages/backend/db/postgresql-migrations/**', 'packages/backend/src/platform/persistence/migration/freeze/**', 'packages/backend/src/platform/persistence/migration/epoch1/**', 'packages/backend/src/platform/persistence/schema/**', 'packages/backend/src/modules/system-operations/infrastructure/persistence/migrationMetaTables.ts', 'packages/backend/tests/fixtures/shipped-migrations/**') }}
+          restore-keys: op-source-catalogs-v2-${{ runner.os }}-pg17-
 
       - name: Prepare op-source PG catalog cache dir
         shell: bash
         run: echo "AW_OP_SOURCE_CATALOG_CACHE_DIR=$RUNNER_TEMP/aw-op-source-catalogs" >> "$GITHUB_ENV"
+
+      - name: Cache immutable V3 history PG reference catalogs
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/aw-v3-history-catalogs
+          key: v3-history-catalogs-v1-${{ runner.os }}-pg17-${{ hashFiles('packages/backend/db/migrations/**', 'packages/backend/db/postgresql-migrations/**', 'packages/backend/src/platform/persistence/migration/freeze/**', 'packages/backend/src/platform/persistence/migration/epoch1/**', 'packages/backend/src/platform/persistence/schema/**', 'packages/backend/src/modules/system-operations/infrastructure/persistence/migrationMetaTables.ts', 'packages/backend/tests/fixtures/shipped-migrations/**') }}
+          restore-keys: v3-history-catalogs-v1-${{ runner.os }}-pg17-
+
+      - name: Prepare V3 history PG catalog cache dir
+        shell: bash
+        run: echo "AW_V3_HISTORY_CATALOG_CACHE_DIR=$RUNNER_TEMP/aw-v3-history-catalogs" >> "$GITHUB_ENV"
 
       - name: Derive reproducible backend test seed
         shell: bash

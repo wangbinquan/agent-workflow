@@ -18,7 +18,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createInMemoryDb, type DbClient } from '../src/db/client'
 import { readLogicalDatabaseBackupEnvelope } from '../src/platform/persistence/logicalDatabaseExport'
-import { logicalSchemaContract } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract } from '@/bootstrap/persistenceSchema'
 import { createBackup } from '../src/platform/persistence/sqlite/systemProviderBackup'
 import { readManifest } from '../src/platform/persistence/sqlite/systemBackupManifest'
 import { tarBin } from '../src/platform/persistence/archive'
@@ -115,7 +115,7 @@ describe('createBackup', () => {
     )
 
     const r = await createBackup({
-      contract: logicalSchemaContract,
+      contract: getLogicalSchemaContract(),
       db: h.db,
       appHome: h.appHome,
     })
@@ -195,7 +195,7 @@ describe('createBackup', () => {
     })
 
     await expect(
-      createBackup({ contract: logicalSchemaContract, db: h.db, appHome: h.appHome }),
+      createBackup({ contract: getLogicalSchemaContract(), db: h.db, appHome: h.appHome }),
     ).rejects.toThrow('cannot snapshot a live PostgreSQL generation')
   })
 
@@ -209,7 +209,7 @@ describe('createBackup', () => {
     writeFileSync(join(h.appHome, 'token'), 'secret', 'utf-8')
 
     const r = await createBackup({
-      contract: logicalSchemaContract,
+      contract: getLogicalSchemaContract(),
       db: h.db,
       appHome: h.appHome,
     })
@@ -240,7 +240,7 @@ describe('createBackup', () => {
     writeFileSync(join(h.appHome, 'credentials', 'repo.json'), plaintextToken, 'utf-8')
 
     const r = await createBackup({
-      contract: logicalSchemaContract,
+      contract: getLogicalSchemaContract(),
       db: h.db,
       appHome: h.appHome,
     })
@@ -278,7 +278,7 @@ describe('createBackup', () => {
       definition: { $schema_version: 1, inputs: [], nodes: [], edges: [] },
     })
     const r = await createBackup({
-      contract: logicalSchemaContract,
+      contract: getLogicalSchemaContract(),
       db: h.db,
       appHome: h.appHome,
     })
@@ -298,7 +298,7 @@ describe('createBackup', () => {
 
   test('first-run state without config.json or skills still produces a tarball', async () => {
     const r = await createBackup({
-      contract: logicalSchemaContract,
+      contract: getLogicalSchemaContract(),
       db: h.db,
       appHome: h.appHome,
     })
@@ -311,7 +311,7 @@ describe('createBackup', () => {
   })
 
   test('staging directory is removed after backup completes', async () => {
-    await createBackup({ contract: logicalSchemaContract, db: h.db, appHome: h.appHome })
+    await createBackup({ contract: getLogicalSchemaContract(), db: h.db, appHome: h.appHome })
     const entries = readdirSync(join(h.appHome, 'backups'))
     const stale = entries.filter((e) => e.startsWith('.staging-'))
     expect(stale.length).toBe(0)

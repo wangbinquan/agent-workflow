@@ -62,7 +62,7 @@ describe('RFC-346 CLI typed cutover', () => {
       .split('\nexport ')[0]!
     expect(composeBackup).toContain('const provider = await resolveCommandProvider()')
     expect(composeBackup.replace(/\s+/g, '')).toContain(
-      'composeLocalSystemOperations({repositoryBackupPreparationFactory:composeRepositoryBackupPreparation,contract:logicalSchemaContract,schemaHistory:persistenceSchemaBinding.history,providerRuntime:provider.runtime,databaseConfig:loadConfig(Paths.config).database,})',
+      'composeLocalSystemOperations({repositoryBackupPreparationFactory:composeRepositoryBackupPreparation,contract:getLogicalSchemaContract(),schemaHistory:persistenceSchemaBinding.history,providerRuntime:provider.runtime,databaseConfig:loadConfig(Paths.config).database,})',
     )
     expect(composeRestore.replace(/\s+/g, '')).toContain(
       'returncomposeLocalSystemOperations({repositoryBackupPreparationFactory:composeRepositoryBackupPreparation,contract,schemaHistory:persistenceSchemaBinding.history,providerRuntime,databaseConfig,})',

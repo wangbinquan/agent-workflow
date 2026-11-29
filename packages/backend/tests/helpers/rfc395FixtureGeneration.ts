@@ -1,12 +1,16 @@
 // Per-test native generations, with immutable per-suite installation templates.
 import { SQL } from 'bun'
 import { Database } from 'bun:sqlite'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, writeFileSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 import type { DatabaseProvider } from '@/platform/persistence/databaseProviders'
 import type { PostgresqlDatabaseRuntime } from '@/platform/persistence/postgresqlRuntime'
 import { migrationPostgresqlRuntime } from '@/platform/persistence/migration/freeze/postgresqlDatabases'
+import {
+  POSTGRESQL_SERIALIZATION_ATTEMPTS,
+  retryPostgresqlSerialization,
+} from '@/platform/persistence/postgresqlSerializationRetry'
 import {
   postgresqlHistoryConnection,
   sqliteHistoryConnection,
@@ -22,6 +26,117 @@ import {
   materializeTestFixtureBytes,
   TEST_FIXTURE_CACHE_ENV,
 } from './testFixtureCache'
+
+export type FixtureResetStrategy = 'clone' | 'truncate'
+
+interface PgTruncateBaseline {
+  readonly key: string
+  readonly ddlFingerprint: string
+  readonly businessTables: readonly string[]
+  readonly metaHash: string
+}
+
+function quotePgIdent(identifier: string): string {
+  return `"${identifier.replaceAll('"', '""')}"`
+}
+
+async function computePgStructureAndMeta(pool: {
+  unsafe(query: string, params?: unknown[]): PromiseLike<readonly Record<string, unknown>[]>
+}): Promise<{
+  ddlFingerprint: string
+  businessTables: string[]
+  metaHash: string
+}> {
+  const [classes, attributes, constraints, indexes] = await Promise.all([
+    pool.unsafe(
+      `SELECT n.nspname, c.relname, c.relkind
+       FROM pg_class c
+       JOIN pg_namespace n ON n.oid = c.relnamespace
+       WHERE n.nspname IN ('agent_workflow', 'agent_workflow_meta', 'public')
+         AND c.relkind IN ('r', 'p', 'v', 'm', 'S', 'f')
+       ORDER BY n.nspname COLLATE "C", c.relname COLLATE "C", c.relkind COLLATE "C"`,
+    ),
+    pool.unsafe(
+      `SELECT n.nspname, c.relname, a.attnum, a.attname, format_type(a.atttypid, a.atttypmod) AS typ,
+              a.attnotnull, a.atthasdef, a.attgenerated, pg_get_expr(ad.adbin, ad.adrelid) AS defexpr
+       FROM pg_attribute a
+       JOIN pg_class c ON c.oid = a.attrelid
+       JOIN pg_namespace n ON n.oid = c.relnamespace
+       LEFT JOIN pg_attrdef ad ON ad.adrelid = a.attrelid AND ad.adnum = a.attnum
+       WHERE n.nspname IN ('agent_workflow', 'agent_workflow_meta', 'public')
+         AND c.relkind IN ('r', 'p')
+         AND a.attnum > 0
+         AND NOT a.attisdropped
+       ORDER BY n.nspname COLLATE "C", c.relname COLLATE "C", a.attnum`,
+    ),
+    pool.unsafe(
+      `SELECT n.nspname, c.relname, con.conname, con.contype, pg_get_constraintdef(con.oid, true) AS condef
+       FROM pg_constraint con
+       JOIN pg_class c ON c.oid = con.conrelid
+       JOIN pg_namespace n ON n.oid = c.relnamespace
+       WHERE n.nspname IN ('agent_workflow', 'agent_workflow_meta', 'public')
+       ORDER BY n.nspname COLLATE "C", c.relname COLLATE "C", con.conname COLLATE "C"`,
+    ),
+    pool.unsafe(
+      `SELECT n.nspname, tc.relname AS table_name, ic.relname AS index_name,
+              i.indisunique, i.indisprimary, pg_get_indexdef(i.indexrelid) AS idxdef
+       FROM pg_index i
+       JOIN pg_class tc ON tc.oid = i.indrelid
+       JOIN pg_class ic ON ic.oid = i.indexrelid
+       JOIN pg_namespace n ON n.oid = tc.relnamespace
+       WHERE n.nspname IN ('agent_workflow', 'agent_workflow_meta', 'public')
+       ORDER BY n.nspname COLLATE "C", tc.relname COLLATE "C", ic.relname COLLATE "C"`,
+    ),
+  ])
+
+  const ddlFingerprint = createHash('sha256')
+    .update(JSON.stringify({ classes, attributes, constraints, indexes }))
+    .digest('hex')
+
+  const businessTables = classes
+    .filter(
+      (row) =>
+        row['nspname'] === 'agent_workflow' && (row['relkind'] === 'r' || row['relkind'] === 'p'),
+    )
+    .map((row) => String(row['relname']))
+    .sort((a, b) => a.localeCompare(b))
+
+  const metaTables = classes
+    .filter(
+      (row) =>
+        row['nspname'] === 'agent_workflow_meta' &&
+        (row['relkind'] === 'r' || row['relkind'] === 'p'),
+    )
+    .map((row) => String(row['relname']))
+    .sort((a, b) => a.localeCompare(b))
+
+  const metaHasher = createHash('sha256')
+  for (const table of metaTables) {
+    const rows = await pool.unsafe(
+      `SELECT row_to_json(t)::text AS r FROM "agent_workflow_meta".${quotePgIdent(table)} AS t ORDER BY row_to_json(t)::text COLLATE "C"`,
+    )
+    metaHasher.update(`${table}\0${JSON.stringify(rows.map((row) => row['r']))}\n`)
+  }
+  return { ddlFingerprint, businessTables, metaHash: metaHasher.digest('hex') }
+}
+
+async function capturePgTruncateBaseline(
+  pool: {
+    unsafe(query: string, params?: unknown[]): PromiseLike<readonly Record<string, unknown>[]>
+  },
+  key: string,
+): Promise<PgTruncateBaseline | null> {
+  const { ddlFingerprint, businessTables, metaHash } = await computePgStructureAndMeta(pool)
+  if (businessTables.length === 0) return null
+  // Verify every `agent_workflow` business table starts strictly empty so TRUNCATE restores exact baseline state.
+  for (const table of businessTables) {
+    const rows = await pool.unsafe(
+      `SELECT 1 AS present FROM "agent_workflow".${quotePgIdent(table)} LIMIT 1`,
+    )
+    if (rows.length > 0) return null
+  }
+  return { key, ddlFingerprint, businessTables, metaHash }
+}
 
 const CLUSTER_TEMPLATE_KIND = 'pg-epoch1-r395-template'
 const CLUSTER_TEMPLATE_BUSY_MAX_ATTEMPTS = 16
@@ -177,6 +292,9 @@ export class Rfc395FixtureGeneration {
   private readonly templates = new Map<string, Buffer | FixtureDatabase>()
   private readonly sharedClusterTemplates = new Map<string, string>()
   private installed = false
+  private installedKey: string | undefined
+  private truncateBaseline: PgTruncateBaseline | undefined
+  private truncatePreserved = false
   private initialTemplate: { key: string; prepared: boolean } | undefined
   private stopping = false
   private pending: Promise<void> | undefined
@@ -221,6 +339,7 @@ export class Rfc395FixtureGeneration {
     private readonly root: string,
     private readonly sourceUrl: string | undefined,
     private readonly createDatabase = createRfc395FixtureDatabase,
+    private readonly resetStrategy: FixtureResetStrategy = 'clone',
   ) {}
 
   get sqlite(): Database {
@@ -263,9 +382,53 @@ export class Rfc395FixtureGeneration {
     return this.run(async () => {
       // A rejected overlapping reset must not clear another operation's cancellation.
       this.stopping = false
-      await this.disposeCurrent()
+      if (
+        this.resetStrategy === 'truncate' &&
+        this.provider === 'postgresql' &&
+        this.truncatePreserved &&
+        this.physical !== undefined &&
+        initialTemplateKey !== undefined &&
+        initialTemplateKey === this.installedKey &&
+        this.truncateBaseline?.key === initialTemplateKey
+      ) {
+        this.truncatePreserved = false
+        try {
+          this.openPostgresql()
+          const pool = this.runtimeValue!.providerPool()
+          const current = await computePgStructureAndMeta(pool)
+          const baseline = this.truncateBaseline
+          if (
+            current.ddlFingerprint === baseline.ddlFingerprint &&
+            current.metaHash === baseline.metaHash &&
+            baseline.businessTables.length > 0
+          ) {
+            const tableList = baseline.businessTables
+              .map((table) => `"agent_workflow".${quotePgIdent(table)}`)
+              .join(', ')
+            for (let attempt = 0; attempt < POSTGRESQL_SERIALIZATION_ATTEMPTS; attempt += 1) {
+              try {
+                await pool.unsafe(`TRUNCATE TABLE ${tableList} RESTART IDENTITY CASCADE`)
+                break
+              } catch (error) {
+                if (!(await retryPostgresqlSerialization(attempt, error))) throw error
+              }
+            }
+            this.assertRunning()
+            this.initialTemplate = { key: initialTemplateKey, prepared: true }
+            this.installed = false
+            return
+          }
+        } catch {
+          // Fail closed: fall back to full clone/recreate on any DDL/meta drift or truncate error.
+        }
+        await this.disposeCurrent()
+      } else {
+        this.truncatePreserved = false
+        await this.disposeCurrent()
+      }
       this.assertRunning()
       this.installed = false
+      this.installedKey = undefined
       const cached =
         initialTemplateKey === undefined ? undefined : this.templates.get(initialTemplateKey)
       if (this.provider === 'sqlite') {
@@ -312,6 +475,17 @@ export class Rfc395FixtureGeneration {
       await this.installSnapshot(key, install)
     })
   }
+  private async ensureTruncateBaselineCaptured(key: string): Promise<void> {
+    if (this.resetStrategy !== 'truncate' || this.provider !== 'postgresql' || !this.runtimeValue)
+      return
+    if (this.truncateBaseline?.key === key) return
+    try {
+      const captured = await capturePgTruncateBaseline(this.runtimeValue.providerPool(), key)
+      this.truncateBaseline = captured ?? undefined
+    } catch {
+      this.truncateBaseline = undefined
+    }
+  }
   private async installSnapshot(key: string, install: () => Promise<void>): Promise<void> {
     if (this.installed) return await install()
     if (this.initialTemplate && key !== this.initialTemplate.key)
@@ -319,8 +493,10 @@ export class Rfc395FixtureGeneration {
         `RFC-395 initial fixture key mismatch: expected ${this.initialTemplate.key}, received ${key}`,
       )
     if (this.initialTemplate?.prepared) {
+      await this.ensureTruncateBaselineCaptured(key)
       this.assertRunning()
       this.initialTemplate = undefined
+      this.installedKey = key
       this.installed = true
       return
     }
@@ -391,11 +567,14 @@ export class Rfc395FixtureGeneration {
         }
       }
     }
+    await this.ensureTruncateBaselineCaptured(key)
     this.assertRunning()
     this.initialTemplate = undefined
+    this.installedKey = key
     this.installed = true
   }
   private async disposeCurrent(): Promise<void> {
+    this.truncatePreserved = false
     this.database?.close()
     this.database = undefined
     try {
@@ -407,6 +586,29 @@ export class Rfc395FixtureGeneration {
     }
   }
   async closeCurrent(): Promise<void> {
+    const hadPending = this.pending !== undefined
+    if (
+      this.resetStrategy === 'truncate' &&
+      this.provider === 'postgresql' &&
+      !this.stopping &&
+      !hadPending &&
+      this.physical !== undefined &&
+      this.installed &&
+      this.installedKey !== undefined &&
+      this.truncateBaseline?.key === this.installedKey
+    ) {
+      const closed = await Promise.allSettled([this.runtimeValue?.close()])
+      this.runtimeValue = undefined
+      const errors = closed.flatMap((result) =>
+        result.status === 'rejected' ? [result.reason as unknown] : [],
+      )
+      if (errors.length === 0) {
+        this.truncatePreserved = true
+        return
+      }
+      await this.disposeCurrent().catch(() => undefined)
+      throw new AggregateError(errors, 'RFC-395 current fixture cleanup')
+    }
     this.stopping = true
     // Setup may be between CREATE DATABASE and assigning the result. Drain it before DROP.
     const closed = await Promise.allSettled([this.runtimeValue?.close()])
@@ -421,6 +623,8 @@ export class Rfc395FixtureGeneration {
     await this.runtimeValue?.cancelQueries()
   }
   async close(): Promise<void> {
+    this.stopping = true
+    this.truncatePreserved = false
     const current = await Promise.allSettled([this.closeCurrent()])
     const results = [
       ...current,
@@ -432,6 +636,8 @@ export class Rfc395FixtureGeneration {
     ]
     this.templates.clear()
     this.sharedClusterTemplates.clear()
+    this.truncateBaseline = undefined
+    this.installedKey = undefined
     const errors = results.flatMap((result) =>
       result.status === 'rejected' ? [result.reason as unknown] : [],
     )

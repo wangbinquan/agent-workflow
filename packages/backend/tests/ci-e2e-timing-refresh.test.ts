@@ -729,48 +729,62 @@ describe('RFC-629 3/2/2 os-core CI and 0/3/4 cross-OS nightly E2E timing refresh
     expect(E2E_SHARD_COUNTS).toEqual({ linux: 4, macos: 2, windows: 2 })
   })
 
-  test('0/3/4 cross-OS nightly refresh requires --merge-base, replaces macOS/Windows pr-full while preserving Linux, and validates live workflow', () => {
+  test('0/4/4 (current) and 0/3/4 (historical) cross-OS nightly refresh require --merge-base, replace macOS/Windows pr-full while preserving Linux, and validate live workflow', () => {
     const crossOsWorkflow = readFileSync(
       new URL('../../../.github/workflows/e2e-cross-os-nightly.yml', import.meta.url),
       'utf8',
     )
+    expect(CROSS_OS_NIGHTLY_E2E_SHARD_COUNTS).toEqual({ linux: 0, macos: 4, windows: 4 })
     expect(assertCrossOsNightlyE2ETopology(crossOsWorkflow)).toEqual(
       CROSS_OS_NIGHTLY_E2E_SHARD_COUNTS,
     )
+    expect(
+      assertCrossOsNightlyE2ETopology(
+        crossOsWorkflow.replace(
+          'shard: [1, 2, 3, 4]\n        shards: [4]',
+          'shard: [1, 2, 3]\n        shards: [3]',
+        ),
+      ),
+    ).toEqual({ linux: 0, macos: 3, windows: 4 })
     expect(() =>
       assertCrossOsNightlyE2ETopology(crossOsWorkflow.replace('shards: [4]', 'shards: [2]')),
     ).toThrow()
 
-    const source: E2ETimingSource = {
-      ...sourceMetadata,
-      shardCounts: CROSS_OS_NIGHTLY_E2E_SHARD_COUNTS,
-      sourceWorkflow: 'e2e-cross-os-nightly',
+    for (const shardCounts of [
+      CROSS_OS_NIGHTLY_E2E_SHARD_COUNTS,
+      { linux: 0, macos: 3, windows: 4 } as const,
+    ]) {
+      const source: E2ETimingSource = {
+        ...sourceMetadata,
+        shardCounts,
+        sourceWorkflow: 'e2e-cross-os-nightly',
+      }
+      const artifacts = buildTieredArtifacts(source, {
+        macos: { tests: fullTests, tier: 'pr-full', durationMs: 320 },
+        windows: { tests: fullTests, tier: 'pr-full', durationMs: 420 },
+      })
+      expect(artifacts).toHaveLength(shardCounts.macos + shardCounts.windows)
+
+      // Refuses without --merge-base (prevents wiping Linux entries).
+      expect(() => mergeE2ETimings(artifacts, source)).toThrow('--merge-base')
+
+      const merged = mergeE2ETimings(artifacts, source, 60_000, baseTimings())
+      expect(merged.provenance.sourceWorkflow).toBe('e2e-cross-os-nightly')
+      expect(merged.provenance.sourceShardCounts).toEqual(shardCounts)
+      expect(merged.provenance.sourceTiers).toEqual({ macos: 'pr-full', windows: 'pr-full' })
+      expect(merged.platforms.linux).toEqual(baseTimings().platforms.linux)
+      expect(merged.platforms.macos['e2e/auth-isolation.spec.ts']).toBe(320)
+      expect(merged.platforms.windows['e2e/identity-access.spec.ts']).toBe(420)
+
+      // Rejects os-core tier on cross-OS nightly.
+      const wrongNightlyTier = buildTieredArtifacts(source, {
+        macos: { tests: osCoreTests, tier: 'os-core' },
+        windows: { tests: fullTests, tier: 'pr-full' },
+      })
+      expect(() => mergeE2ETimings(wrongNightlyTier, source, 60_000, baseTimings())).toThrow(
+        'source/platform/tier/shard',
+      )
     }
-    const artifacts = buildTieredArtifacts(source, {
-      macos: { tests: fullTests, tier: 'pr-full', durationMs: 320 },
-      windows: { tests: fullTests, tier: 'pr-full', durationMs: 420 },
-    })
-    expect(artifacts).toHaveLength(7)
-
-    // Refuses without --merge-base (prevents wiping Linux entries).
-    expect(() => mergeE2ETimings(artifacts, source)).toThrow('--merge-base')
-
-    const merged = mergeE2ETimings(artifacts, source, 60_000, baseTimings())
-    expect(merged.provenance.sourceWorkflow).toBe('e2e-cross-os-nightly')
-    expect(merged.provenance.sourceShardCounts).toEqual({ linux: 0, macos: 3, windows: 4 })
-    expect(merged.provenance.sourceTiers).toEqual({ macos: 'pr-full', windows: 'pr-full' })
-    expect(merged.platforms.linux).toEqual(baseTimings().platforms.linux)
-    expect(merged.platforms.macos['e2e/auth-isolation.spec.ts']).toBe(320)
-    expect(merged.platforms.windows['e2e/identity-access.spec.ts']).toBe(420)
-
-    // Rejects os-core tier on cross-OS nightly.
-    const wrongNightlyTier = buildTieredArtifacts(source, {
-      macos: { tests: osCoreTests, tier: 'os-core' },
-      windows: { tests: fullTests, tier: 'pr-full' },
-    })
-    expect(() => mergeE2ETimings(wrongNightlyTier, source, 60_000, baseTimings())).toThrow(
-      'source/platform/tier/shard',
-    )
 
     // Source allowlist accepts schedule + workflow_dispatch on e2e-cross-os-nightly and rejects CI/push.
     const baseNightlyRun = {

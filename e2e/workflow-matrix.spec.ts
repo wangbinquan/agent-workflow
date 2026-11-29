@@ -1,6 +1,10 @@
 // End-to-end workflow catalog (core constructs: validation, inputs, outputs,
 // linear DAG, git/loop/fanout wrappers). Advanced nested-wrapper, human-gate,
 // and runtime-lifecycle cases run in parallel in `workflow-matrix-advanced.spec.ts`.
+//
+// RFC-634: independent pure-API task runs execute 4-way concurrently via `runWithConcurrency(4)`
+// in `beforeAll` so all 17 runnable scenarios complete in ~1/4 wall-clock while preserving every
+// individual `test(...)` title, ledger anchor, and assertion.
 
 import { expect, test } from '@playwright/test'
 
@@ -11,22 +15,226 @@ import {
   frameKey,
   onlyRun,
   outputValue,
+  runWithConcurrency,
   runsFor,
   sorted,
+  type NodeRunsResponse,
+  type TaskRow,
   type ValidationIssue,
 } from './helpers/workflowMatrix'
 
 const matrix = createWorkflowMatrixHarness(WORKFLOW_MATRIX_CATALOG_FILES)
 
+interface PrefetchedRun {
+  readonly final: TaskRow
+  readonly data: NodeRunsResponse
+}
+
+type Settled<T> =
+  | { readonly ok: true; readonly value: T }
+  | { readonly ok: false; readonly error: unknown }
+
+const prefetched = new Map<string, Settled<PrefetchedRun>>()
+
+function getPrefetched(key: string): PrefetchedRun {
+  const entry = prefetched.get(key)
+  if (!entry) throw new Error(`missing prefetched workflow-matrix result: ${key}`)
+  if (!entry.ok) throw entry.error
+  return entry.value
+}
+
+async function runAndFetch(launch: () => Promise<TaskRow>): Promise<PrefetchedRun> {
+  const task = await launch()
+  const final = await matrix.waitForTerminal(task.id)
+  const data = await matrix.nodeRuns(task.id)
+  return { final, data }
+}
+
 test.setTimeout(180_000)
 
-test.beforeAll(() => matrix.setup())
+test.beforeAll(async () => {
+  await matrix.setup()
+  const jobs: Array<readonly [string, () => Promise<PrefetchedRun>]> = [
+    [
+      'prompt-input-kinds',
+      () =>
+        runAndFetch(() =>
+          matrix.launchOk('prompt-input-kinds.yaml', {
+            explicit_text: 'literal {{auto_text}}',
+            auto_text: 'auto-appended',
+            files: 'docs/a.md\ndocs/b.md',
+            mode: 'thorough',
+            tags: '["api","docs"]',
+            branch: '{"kind":"branch","ref":"main"}',
+          }),
+        ),
+    ],
+    [
+      'upload-input-roundtrip',
+      () =>
+        runAndFetch(async () => {
+          const result = await matrix.launchMultipart('upload-input-roundtrip.yaml', {}, [
+            {
+              inputKey: 'attachments',
+              filename: 'one.md',
+              content: '# upload one\n',
+              type: 'text/markdown',
+            },
+            {
+              inputKey: 'attachments',
+              filename: 'two.md',
+              content: '# upload two\n',
+              type: 'text/markdown',
+            },
+          ])
+          await expectHttp(result.response, 201, 'launch upload-input-roundtrip.yaml')
+          if (result.task === undefined) throw new Error('multipart launch returned no task')
+          return result.task
+        }),
+    ],
+    [
+      'upload-input-overwrite',
+      () =>
+        runAndFetch(async () => {
+          const result = await matrix.launchMultipart('upload-input-overwrite.yaml', {}, [
+            {
+              inputKey: 'spec',
+              filename: 'a.md',
+              content: '# uploaded-overwrite\n',
+              type: 'text/markdown',
+            },
+          ])
+          await expectHttp(result.response, 201, 'launch upload-input-overwrite.yaml')
+          if (result.task === undefined) throw new Error('multipart launch returned no task')
+          return result.task
+        }),
+    ],
+    [
+      'output-kinds-roundtrip',
+      () => runAndFetch(() => matrix.launchOk('output-kinds-roundtrip.yaml')),
+    ],
+    [
+      'linear-fan-in',
+      () =>
+        runAndFetch(() => matrix.launchOk('linear-fan-in.yaml', { topic: 'wrapper semantics' })),
+    ],
+    [
+      'wrapper-git-change-set',
+      () =>
+        runAndFetch(() =>
+          matrix.launchOk('wrapper-git-change-set.yaml', {
+            change_request: 'create source and documentation',
+          }),
+        ),
+    ],
+    ['wrapper-git-noop', () => runAndFetch(() => matrix.launchOk('wrapper-git-noop.yaml'))],
+    [
+      'wrapper-loop-port-empty.yaml',
+      () =>
+        runAndFetch(() => matrix.launchOk('wrapper-loop-port-empty.yaml', { goal: 'converge' })),
+    ],
+    [
+      'wrapper-loop-port-equals.yaml',
+      () =>
+        runAndFetch(() => matrix.launchOk('wrapper-loop-port-equals.yaml', { goal: 'converge' })),
+    ],
+    [
+      'wrapper-loop-port-count-lt.yaml',
+      () =>
+        runAndFetch(() => matrix.launchOk('wrapper-loop-port-count-lt.yaml', { goal: 'converge' })),
+    ],
+    [
+      'wrapper-loop-exhausted',
+      () => runAndFetch(() => matrix.launchOk('wrapper-loop-exhausted.yaml')),
+    ],
+    [
+      'wrapper-fanout-aggregate',
+      () =>
+        runAndFetch(() =>
+          matrix.launchOk('wrapper-fanout-aggregate.yaml', {
+            docs: 'docs/a.md\ndocs/b.md\ndocs/c.md',
+            context: 'shared-policy',
+          }),
+        ),
+    ],
+    [
+      'wrapper-fanout-empty',
+      () =>
+        runAndFetch(() =>
+          matrix.launchOk('wrapper-fanout-aggregate.yaml', {
+            docs: '',
+            context: 'empty-case',
+          }),
+        ),
+    ],
+    [
+      'wrapper-fanout-fail',
+      () =>
+        runAndFetch(() =>
+          matrix.launchOk('wrapper-fanout-aggregate.yaml', {
+            docs: 'docs/a.md\ndocs/fail.md\ndocs/c.md',
+            context: 'failure-case',
+          }),
+        ),
+    ],
+    [
+      'wrapper-fanout-duplicate',
+      () =>
+        runAndFetch(() =>
+          matrix.launchOk('wrapper-fanout-aggregate.yaml', {
+            docs: 'docs/a.md\ndocs/a.md',
+            context: 'duplicate-case',
+          }),
+        ),
+    ],
+    [
+      'wrapper-git-around-fanout',
+      () =>
+        runAndFetch(() =>
+          matrix.launchOk('wrapper-git-around-fanout.yaml', {
+            docs: 'docs/a.md\ndocs/b.md',
+          }),
+        ),
+    ],
+    [
+      'wrapper-loop-around-fanout',
+      () =>
+        runAndFetch(() =>
+          matrix.launchOk('wrapper-loop-around-fanout.yaml', {
+            docs: 'docs/a.md\ndocs/b.md',
+            goal: 'converge every document',
+          }),
+        ),
+    ],
+    [
+      'wrapper-loop-around-git',
+      () => runAndFetch(() => matrix.launchOk('wrapper-loop-around-git.yaml')),
+    ],
+    [
+      'wrapper-git-around-loop',
+      () => runAndFetch(() => matrix.launchOk('wrapper-git-around-loop.yaml')),
+    ],
+    [
+      'wrapper-git-around-git',
+      () => runAndFetch(() => matrix.launchOk('wrapper-git-around-git.yaml')),
+    ],
+  ]
+
+  await runWithConcurrency(
+    4,
+    jobs.map(([key, fn]) => async () => {
+      try {
+        prefetched.set(key, { ok: true, value: await fn() })
+      } catch (error) {
+        prefetched.set(key, { ok: false, error })
+      }
+    }),
+  )
+})
+
 test.afterAll(() => matrix.teardown())
 
 test('catalog: every YAML imports; runnable definitions validate; a wrapper inside a fan-out is rejected statically', async () => {
-  // RFC-354: loop-in-loop validates like any other nesting (the RFC-094
-  // `wrapper-loop-nested` ban is retired), while the fan-out body rule moved
-  // from a runtime failure to a schema-time error.
   const staticallyValid = WORKFLOW_MATRIX_CATALOG_FILES.filter(
     (file) => file !== 'wrapper-fanout-unsupported-inner.yaml',
   )
@@ -107,18 +315,9 @@ test('workflow launch input contract rejects missing, unknown, and picker-incomp
 })
 
 test('prompt injection: all non-upload input kinds, auto-append, built-ins, and literal tokens arrive once', async () => {
-  const task = await matrix.launchOk('prompt-input-kinds.yaml', {
-    explicit_text: 'literal {{auto_text}}',
-    auto_text: 'auto-appended',
-    files: 'docs/a.md\ndocs/b.md',
-    mode: 'thorough',
-    tags: '["api","docs"]',
-    branch: '{"kind":"branch","ref":"main"}',
-  })
-  const final = await matrix.waitForTerminal(task.id)
+  const { final, data } = getPrefetched('prompt-input-kinds')
   expect(final.status).toBe('done')
 
-  const data = await matrix.nodeRuns(task.id)
   const auditor = onlyRun(data, 'prompt_auditor')
   expect(auditor.promptText).toContain('literal {{auto_text}}')
   expect(auditor.promptText).toContain('## auto_text')
@@ -133,64 +332,29 @@ test('prompt injection: all non-upload input kinds, auto-append, built-ins, and 
 })
 
 test('upload input: multipart files land before dispatch and their packed paths reach the prompt', async () => {
-  const result = await matrix.launchMultipart('upload-input-roundtrip.yaml', {}, [
-    {
-      inputKey: 'attachments',
-      filename: 'one.md',
-      content: '# upload one\n',
-      type: 'text/markdown',
-    },
-    {
-      inputKey: 'attachments',
-      filename: 'two.md',
-      content: '# upload two\n',
-      type: 'text/markdown',
-    },
-  ])
-  await expectHttp(result.response, 201, 'launch upload-input-roundtrip.yaml')
-  if (result.task === undefined) throw new Error('multipart launch returned no task')
-  const final = await matrix.waitForTerminal(result.task.id)
+  const { final, data } = getPrefetched('upload-input-roundtrip')
   expect(final.status).toBe('done')
 
-  const data = await matrix.nodeRuns(result.task.id)
   const reader = onlyRun(data, 'upload_reader')
   expect(reader.promptText).toContain('matrix-uploads/one.md')
   expect(reader.promptText).toContain('matrix-uploads/two.md')
   expect(outputValue(data, reader.id, 'report')).toBe('upload-roundtrip-ok')
 })
 
-// RFC-262: the whole point of `onConflict: overwrite` is that the packed path
-// keeps the ORIGINAL name, so repo-internal references to it resolve to what
-// the user just uploaded. `docs/a.md` is committed in the fixture repo above.
 test('upload input (overwrite): the uploaded file replaces the committed repo file, keeping its path', async () => {
-  const result = await matrix.launchMultipart('upload-input-overwrite.yaml', {}, [
-    {
-      inputKey: 'spec',
-      filename: 'a.md',
-      content: '# uploaded-overwrite\n',
-      type: 'text/markdown',
-    },
-  ])
-  await expectHttp(result.response, 201, 'launch upload-input-overwrite.yaml')
-  if (result.task === undefined) throw new Error('multipart launch returned no task')
-  const final = await matrix.waitForTerminal(result.task.id)
+  const { final, data } = getPrefetched('upload-input-overwrite')
   expect(final.status).toBe('done')
 
-  const data = await matrix.nodeRuns(result.task.id)
   const reader = onlyRun(data, 'overwrite_reader')
   expect(reader.promptText).toContain('docs/a.md')
   expect(reader.promptText).not.toContain('docs/a (1).md')
-  // The stub asserted on disk that the committed content is gone and that no
-  // renamed copy exists; reaching this port means both held.
   expect(outputValue(data, reader.id, 'report')).toBe('upload-overwrite-ok')
 })
 
 test('output kinds: scalar, markdown, path, list, list-path, list-markdown, and signal round-trip', async () => {
-  const task = await matrix.launchOk('output-kinds-roundtrip.yaml')
-  const final = await matrix.waitForTerminal(task.id)
+  const { final, data } = getPrefetched('output-kinds-roundtrip')
   expect(final.status).toBe('done')
 
-  const data = await matrix.nodeRuns(task.id)
   const producer = onlyRun(data, 'kind_producer')
   expect(outputValue(data, producer.id, 'text')).toBe('plain-value')
   expect(outputValue(data, producer.id, 'markdown')).toBe('# Inline document')
@@ -224,11 +388,9 @@ test('output kinds: scalar, markdown, path, list, list-path, list-markdown, and 
 })
 
 test('linear DAG: parallel branches fan in deterministically and surface an output', async () => {
-  const task = await matrix.launchOk('linear-fan-in.yaml', { topic: 'wrapper semantics' })
-  const final = await matrix.waitForTerminal(task.id)
+  const { final, data } = getPrefetched('linear-fan-in')
   expect(final.status).toBe('done')
 
-  const data = await matrix.nodeRuns(task.id)
   expect(runsFor(data, 'source_a')).toHaveLength(1)
   expect(runsFor(data, 'source_b')).toHaveLength(1)
   const merge = onlyRun(data, 'merge')
@@ -239,13 +401,9 @@ test('linear DAG: parallel branches fan in deterministically and surface an outp
 })
 
 test('wrapper-git: waits for its external input, captures both changed paths, and feeds downstream', async () => {
-  const task = await matrix.launchOk('wrapper-git-change-set.yaml', {
-    change_request: 'create source and documentation',
-  })
-  const final = await matrix.waitForTerminal(task.id)
+  const { final, data } = getPrefetched('wrapper-git-change-set')
   expect(final.status).toBe('done')
 
-  const data = await matrix.nodeRuns(task.id)
   const wrapper = onlyRun(data, 'git_wrap')
   expect(wrapper.status).toBe('done')
   const changed = outputValue(data, wrapper.id, 'git_diff')
@@ -259,11 +417,9 @@ test('wrapper-git: waits for its external input, captures both changed paths, an
 })
 
 test('wrapper-git: a successful no-op inner scope completes with an empty generated diff', async () => {
-  const task = await matrix.launchOk('wrapper-git-noop.yaml')
-  const final = await matrix.waitForTerminal(task.id)
+  const { final, data } = getPrefetched('wrapper-git-noop')
   expect(final.status).toBe('done')
 
-  const data = await matrix.nodeRuns(task.id)
   const wrapper = onlyRun(data, 'git_wrap')
   expect(wrapper.status).toBe('done')
   expect(runsFor(data, 'observer')).toHaveLength(1)
@@ -288,11 +444,9 @@ for (const scenario of [
   },
 ] as const) {
   test(`${scenario.file}: exits after two iterations and promotes the terminal port`, async () => {
-    const task = await matrix.launchOk(scenario.file, { goal: 'converge' })
-    const final = await matrix.waitForTerminal(task.id)
+    const { final, data } = getPrefetched(scenario.file)
     expect(final.status).toBe('done')
 
-    const data = await matrix.nodeRuns(task.id)
     const wrapper = onlyRun(data, 'loop_wrap')
     expect(wrapper.status).toBe('done')
     const workerRuns = runsFor(data, 'loop_worker')
@@ -303,11 +457,9 @@ for (const scenario of [
 }
 
 test('wrapper-loop exhaustion is a terminal failure and preserves the exhausted wrapper row', async () => {
-  const task = await matrix.launchOk('wrapper-loop-exhausted.yaml')
-  const final = await matrix.waitForTerminal(task.id)
+  const { final, data } = getPrefetched('wrapper-loop-exhausted')
   expect(final.status).toBe('failed')
 
-  const data = await matrix.nodeRuns(task.id)
   const loop = onlyRun(data, 'loop_wrap')
   expect(loop.status).toBe('exhausted')
   expect(loop.errorMessage).toContain('max iterations reached')
@@ -315,14 +467,9 @@ test('wrapper-loop exhaustion is a terminal failure and preserves the exhausted 
 })
 
 test('wrapper-fanout: shards paths, broadcasts context, joins, aggregates, and renames output', async () => {
-  const task = await matrix.launchOk('wrapper-fanout-aggregate.yaml', {
-    docs: 'docs/a.md\ndocs/b.md\ndocs/c.md',
-    context: 'shared-policy',
-  })
-  const final = await matrix.waitForTerminal(task.id)
+  const { final, data } = getPrefetched('wrapper-fanout-aggregate')
   expect(final.status).toBe('done')
 
-  const data = await matrix.nodeRuns(task.id)
   const wrapper = onlyRun(data, 'fan_wrap')
   const workers = runsFor(data, 'fan_worker')
   expect(workers).toHaveLength(3)
@@ -343,14 +490,9 @@ test('wrapper-fanout: shards paths, broadcasts context, joins, aggregates, and r
 })
 
 test('wrapper-fanout: empty shard source completes without minting inner rows', async () => {
-  const task = await matrix.launchOk('wrapper-fanout-aggregate.yaml', {
-    docs: '',
-    context: 'empty-case',
-  })
-  const final = await matrix.waitForTerminal(task.id)
+  const { final, data } = getPrefetched('wrapper-fanout-empty')
   expect(final.status).toBe('done')
 
-  const data = await matrix.nodeRuns(task.id)
   const wrapper = onlyRun(data, 'fan_wrap')
   expect(wrapper.status).toBe('done')
   expect(runsFor(data, 'fan_worker')).toEqual([])
@@ -359,14 +501,9 @@ test('wrapper-fanout: empty shard source completes without minting inner rows', 
 })
 
 test('wrapper-fanout: one failed shard waits for the join and fails the wrapper without aggregation', async () => {
-  const task = await matrix.launchOk('wrapper-fanout-aggregate.yaml', {
-    docs: 'docs/a.md\ndocs/fail.md\ndocs/c.md',
-    context: 'failure-case',
-  })
-  const final = await matrix.waitForTerminal(task.id)
+  const { final, data } = getPrefetched('wrapper-fanout-fail')
   expect(final.status).toBe('failed')
 
-  const data = await matrix.nodeRuns(task.id)
   const wrapper = onlyRun(data, 'fan_wrap')
   expect(wrapper.status).toBe('failed')
   expect(wrapper.errorMessage).toContain('inner-shard-failed')
@@ -380,14 +517,9 @@ test('wrapper-fanout: one failed shard waits for the join and fails the wrapper 
 })
 
 test('wrapper-fanout: duplicate source values receive distinct stable shard keys and both reach aggregation', async () => {
-  const task = await matrix.launchOk('wrapper-fanout-aggregate.yaml', {
-    docs: 'docs/a.md\ndocs/a.md',
-    context: 'duplicate-case',
-  })
-  const final = await matrix.waitForTerminal(task.id)
+  const { final, data } = getPrefetched('wrapper-fanout-duplicate')
   expect(final.status).toBe('done')
 
-  const data = await matrix.nodeRuns(task.id)
   const workers = runsFor(data, 'fan_worker')
   expect(workers).toHaveLength(2)
   expect(workers.map((run) => run.shardKey).sort()).toEqual(['docs/a.md', 'docs/a.md#1'])
@@ -397,10 +529,6 @@ test('wrapper-fanout: duplicate source values receive distinct stable shard keys
 })
 
 test('a wrapper inside a fan-out never starts: the launch gate rejects it with the exact issue', async () => {
-  // RFC-354: the fan-out body rule moved from a runtime failure
-  // (`v1-unsupported-inner-kind`) to the schema-time
-  // `wrapper-fanout-unsupported-inner-kind`, so the task is refused before any
-  // row is minted.
   const result = await matrix.launch('wrapper-fanout-unsupported-inner.yaml', { docs: 'docs/a.md' })
   expect(result.response.status).toBe(422)
   const body = (await result.response.json()) as {
@@ -415,13 +543,9 @@ test('a wrapper inside a fan-out never starts: the launch gate rejects it with t
 })
 
 test('nested wrappers: git around fanout merges every shard change before computing one outer diff', async () => {
-  const task = await matrix.launchOk('wrapper-git-around-fanout.yaml', {
-    docs: 'docs/a.md\ndocs/b.md',
-  })
-  const final = await matrix.waitForTerminal(task.id)
+  const { final, data } = getPrefetched('wrapper-git-around-fanout')
   expect(final.status).toBe('done')
 
-  const data = await matrix.nodeRuns(task.id)
   const git = onlyRun(data, 'git_wrap')
   const fanout = onlyRun(data, 'fan_wrap')
   expect(fanout.parentNodeRunId).toBeNull()
@@ -432,10 +556,6 @@ test('nested wrappers: git around fanout merges every shard change before comput
   expect(changed).toContain('matrix-generated/fanout/a.txt')
   expect(changed).toContain('matrix-generated/fanout/b.txt')
 
-  // RFC-354 frames: the git wrapper is a top-scope row, the fan-out hangs off
-  // it, and the shards hang off the fan-out — a two-level containment chain
-  // read root→here. The two shards share ONE frame (same generation, same
-  // round) and are told apart by `shardKey`, never by the frame.
   expect(git.containerRunId).toBeNull()
   expect(git.scopePath).toBe('')
   expect(fanout.containerRunId).toBe(git.id)
@@ -449,14 +569,9 @@ test('nested wrappers: git around fanout merges every shard change before comput
 })
 
 test('nested wrappers: loop around fanout uses only the current generation for exit and output promotion', async () => {
-  const task = await matrix.launchOk('wrapper-loop-around-fanout.yaml', {
-    docs: 'docs/a.md\ndocs/b.md',
-    goal: 'converge every document',
-  })
-  const final = await matrix.waitForTerminal(task.id)
+  const { final, data } = getPrefetched('wrapper-loop-around-fanout')
   expect(final.status).toBe('done')
 
-  const data = await matrix.nodeRuns(task.id)
   const loop = onlyRun(data, 'loop_wrap')
   expect(runsFor(data, 'fan_wrap').map((run) => run.iteration)).toEqual([0, 1])
   expect(runsFor(data, 'fan_worker')).toHaveLength(4)
@@ -464,9 +579,6 @@ test('nested wrappers: loop around fanout uses only the current generation for e
   expect(outputValue(data, loop.id, 'final_status')).toBe('done')
   expect(outputValue(data, loop.id, 'final_report')).toBe('fanout-generation-1')
 
-  // RFC-354 frames: each loop round opens its OWN fan-out generation, and a
-  // round's shards hang off that round's generation row. Without the frame the
-  // two rounds' shard rows collide on (nodeId, iteration, shardKey).
   const fanoutGenerations = runsFor(data, 'fan_wrap')
   expect(fanoutGenerations.every((run) => run.containerRunId === loop.id)).toBe(true)
   expect(sorted(fanoutGenerations.map((run) => run.scopePath))).toEqual([
@@ -488,11 +600,9 @@ test('nested wrappers: loop around fanout uses only the current generation for e
 })
 
 test('nested wrappers: git inside loop exposes only the last iteration diff', async () => {
-  const task = await matrix.launchOk('wrapper-loop-around-git.yaml')
-  const final = await matrix.waitForTerminal(task.id)
+  const { final, data } = getPrefetched('wrapper-loop-around-git')
   expect(final.status).toBe('done')
 
-  const data = await matrix.nodeRuns(task.id)
   const loop = onlyRun(data, 'loop_wrap')
   expect(runsFor(data, 'git_wrap').map((run) => run.iteration)).toEqual([0, 1])
   expect(runsFor(data, 'mutator').map((run) => run.iteration)).toEqual([0, 1])
@@ -501,10 +611,6 @@ test('nested wrappers: git inside loop exposes only the last iteration diff', as
   expect(lastChanged).not.toContain('matrix-generated/nested/iter-0.txt')
   expect(outputValue(data, loop.id, 'final_status')).toBe('done')
 
-  // RFC-354 frames: every round opens a fresh git generation, and that round's
-  // mutator hangs off ITS generation — which is what makes the diff above a
-  // per-round change set rather than a running union. The checker is a direct
-  // loop member, so it stays in the loop's own frame one level up.
   const gitGenerations = runsFor(data, 'git_wrap')
   expect(gitGenerations.every((run) => run.containerRunId === loop.id)).toBe(true)
   expect(sorted(gitGenerations.map((run) => run.scopePath))).toEqual(['loop_wrap:0', 'loop_wrap:1'])
@@ -520,11 +626,9 @@ test('nested wrappers: git inside loop exposes only the last iteration diff', as
 })
 
 test('nested wrappers: loop inside git produces one cumulative full-loop diff', async () => {
-  const task = await matrix.launchOk('wrapper-git-around-loop.yaml')
-  const final = await matrix.waitForTerminal(task.id)
+  const { final, data } = getPrefetched('wrapper-git-around-loop')
   expect(final.status).toBe('done')
 
-  const data = await matrix.nodeRuns(task.id)
   const git = onlyRun(data, 'git_wrap')
   expect(runsFor(data, 'loop_wrap')).toHaveLength(1)
   expect(runsFor(data, 'mutator').map((run) => run.iteration)).toEqual([0, 1])
@@ -532,9 +636,6 @@ test('nested wrappers: loop inside git produces one cumulative full-loop diff', 
   expect(allChanged).toContain('matrix-generated/nested/iter-0.txt')
   expect(allChanged).toContain('matrix-generated/nested/iter-1.txt')
 
-  // RFC-354 frames: the mirror image of git-in-loop — ONE loop generation for
-  // the whole git scope, with both rounds inside it. Same node ids, same
-  // counters, opposite containment; only the frame tells the two shapes apart.
   const loop = onlyRun(data, 'loop_wrap')
   expect(git.containerRunId).toBeNull()
   expect(loop.containerRunId).toBe(git.id)
@@ -548,11 +649,9 @@ test('nested wrappers: loop inside git produces one cumulative full-loop diff', 
 })
 
 test('nested wrappers: git inside git preserves the complete mutation at both boundaries', async () => {
-  const task = await matrix.launchOk('wrapper-git-around-git.yaml')
-  const final = await matrix.waitForTerminal(task.id)
+  const { final, data } = getPrefetched('wrapper-git-around-git')
   expect(final.status).toBe('done')
 
-  const data = await matrix.nodeRuns(task.id)
   const outer = onlyRun(data, 'outer_git')
   const inner = onlyRun(data, 'inner_git')
   const outerChanged = outputValue(data, outer.id, 'git_diff')
@@ -562,8 +661,6 @@ test('nested wrappers: git inside git preserves the complete mutation at both bo
     expect(changed).toContain('matrix-generated/docs/report.md')
   }
 
-  // RFC-354 frames: two git wrappers with no loop anywhere still form a
-  // containment chain, and the breadcrumb records it.
   expect(outer.containerRunId).toBeNull()
   expect(inner.containerRunId).toBe(outer.id)
   expect(inner.scopePath).toBe('outer_git:0')

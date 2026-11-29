@@ -14,7 +14,7 @@ import type { TasksListWsMessage, WorkflowDefinition } from '@agent-workflow/sha
 import { afterEach, beforeEach, expect, test, beforeAll } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import type { Hono } from 'hono'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ulid } from 'ulid'
@@ -38,6 +38,31 @@ interface Harness {
   cleanup: () => void
 }
 
+let tasksTemplateRepoPromise: Promise<string> | null = null
+function getTasksTemplateRepo(): Promise<string> {
+  if (tasksTemplateRepoPromise !== null) return tasksTemplateRepoPromise
+  tasksTemplateRepoPromise = (async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'aw-tasks-repo-tpl-'))
+    process.once('exit', () => {
+      try {
+        rmSync(dir, { recursive: true, force: true })
+      } catch {
+        // best-effort process-exit cleanup
+      }
+    })
+    await runGit(dir, ['init', '-q', '-b', 'main'])
+    await runGit(dir, ['config', 'gc.auto', '0'])
+    await runGit(dir, ['config', 'maintenance.auto', 'false'])
+    await runGit(dir, ['config', 'user.email', 'test@example.com'])
+    await runGit(dir, ['config', 'user.name', 'Test'])
+    writeFileSync(join(dir, 'README.md'), '# repo\n')
+    await runGit(dir, ['add', '.'])
+    await runGit(dir, ['-c', 'commit.gpgsign=false', 'commit', '--no-verify', '-q', '-m', 'init'])
+    return dir
+  })()
+  return tasksTemplateRepoPromise
+}
+
 /**
  * RFC-359 AC-6：app home 与 `AGENT_WORKFLOW_HOME` 的接管、还原、删除都归作用域
  * （`open()` 现建、`afterEach` 还原并删掉），这里只剩「一个真 git 仓」和 after-commit pump。
@@ -45,12 +70,7 @@ interface Harness {
  */
 async function buildHarness(scope: ProviderHttpApplicationScope): Promise<Harness> {
   const repoPath = mkdtempSync(join(tmpdir(), 'aw-tasks-repo-'))
-  await runGit(repoPath, ['init', '-q', '-b', 'main'])
-  await runGit(repoPath, ['config', 'user.email', 'test@example.com'])
-  await runGit(repoPath, ['config', 'user.name', 'Test'])
-  writeFileSync(join(repoPath, 'README.md'), '# repo\n')
-  await runGit(repoPath, ['add', '.'])
-  await runGit(repoPath, ['commit', '-q', '-m', 'init'])
+  cpSync(await getTasksTemplateRepo(), repoPath, { recursive: true })
 
   const db = scope.harness.db
   const uninstallAfterCommitPump = installTaskLifecycleAfterCommitTestPump(db, {})

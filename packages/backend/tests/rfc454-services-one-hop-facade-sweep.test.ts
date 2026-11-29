@@ -32,7 +32,7 @@ import * as launchInputs from '@/modules/resource-catalog/domain/workflowLaunchI
 import * as rcQueries from '@/modules/resource-catalog/public/queries'
 import { INTERPRETER_SPEC } from '@/platform/execution/local/scriptInterpreter'
 import { wgClarifyAskerKeyForRound } from '@/modules/collaboration/domain/workgroupClarifyAskerKey'
-import { importEdges, sourceUnit } from './architecture/census'
+import { backendUnits, importEdges, sourceUnit } from './architecture/census'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = resolve(import.meta.dir, '..', 'src')
@@ -110,10 +110,24 @@ function targetOf(from: string, specifier: string): string | null {
 }
 
 /** `file -> target` for every import / re-export whose target satisfies `matches`. */
-function importsMatching(files: readonly string[], matches: (target: string) => boolean): string[] {
+function importsMatching(
+  files: readonly string[],
+  matches: (target: string) => boolean,
+  prefilter?: RegExp,
+): string[] {
+  const cachedSrcUnits = new Map(backendUnits(REPO_ROOT).map((unit) => [unit.path, unit]))
   return files.flatMap((path) => {
     const rel = relative(REPO_ROOT, path).split('\\').join('/')
-    const unit = sourceUnit(rel, readFileSync(path, 'utf8'))
+    const cached = cachedSrcUnits.get(rel)
+    if (cached !== undefined) {
+      if (prefilter !== undefined && !prefilter.test(cached.text)) return []
+      return [...new Set(importEdges(cached).map((edge) => targetOf(path, edge.specifier)))]
+        .filter((target): target is string => target !== null && matches(target))
+        .map((target) => `${relative(SRC, path).split('\\').join('/')} -> ${target}`)
+    }
+    const text = readFileSync(path, 'utf8')
+    if (prefilter !== undefined && !prefilter.test(text)) return []
+    const unit = sourceUnit(rel, text)
     return [...new Set(importEdges(unit).map((edge) => targetOf(path, edge.specifier)))]
       .filter((target): target is string => target !== null && matches(target))
       .map((target) => `${relative(SRC, path).split('\\').join('/')} -> ${target}`)
@@ -121,6 +135,7 @@ function importsMatching(files: readonly string[], matches: (target: string) => 
 }
 
 const isDeleted = (target: string) => DELETED.includes(target)
+const DELETED_PREFILTER = /(?:services|legacy)\//
 
 describe('RFC-454 —— 转出删除', () => {
   test('30 个转出与 3 个失去消费方的 legacy 文件都不存在', () => {
@@ -130,7 +145,7 @@ describe('RFC-454 —— 转出删除', () => {
 
   test('src/ 与用例里零 import 这些文件', () => {
     expect(importsMatching(walk(SRC), isDeleted)).toEqual([])
-    expect(importsMatching(walk(TESTS), isDeleted)).toEqual([])
+    expect(importsMatching(walk(TESTS), isDeleted, DELETED_PREFILTER)).toEqual([])
   }, 60_000)
 
   test('余下 3 个转出的生产消费方精确相等（不增）', () => {

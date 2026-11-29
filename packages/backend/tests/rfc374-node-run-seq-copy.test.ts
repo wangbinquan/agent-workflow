@@ -7,7 +7,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { ulid } from 'ulid'
 import { first } from '@/platform/persistence/queryHelpers'
-import { logicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { expect, test } from 'bun:test'
 import { Database } from 'bun:sqlite'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -90,7 +90,7 @@ describeEachProvider(
         }
         const history = await loadPostgresqlMigrationHistory({
             schemaHistory: persistenceSchemaBinding.history,
-            headContract: logicalSchemaContract,
+            headContract: getLogicalSchemaContract(),
           }),
           source = openSqliteLogicalSource({
             metaTables: persistenceSchemaBinding.history.metaTables,
@@ -124,7 +124,7 @@ describeEachProvider(
             await pool.unsafe('DROP SCHEMA agent_workflow_meta CASCADE')
             const target = await openPostgresqlLogicalTarget({
               schemaHistory: persistenceSchemaBinding.history,
-              headContract: logicalSchemaContract,
+              headContract: getLogicalSchemaContract(),
               runtime,
               operationId: 'dbm_rfc374_target_copy',
               sourceGenerationId: 'dbg_rfc374_source_copy',
@@ -134,7 +134,7 @@ describeEachProvider(
             try {
               await restoreLogicalDatabaseBackup({
                 schemaHistory: persistenceSchemaBinding.history,
-                headContract: logicalSchemaContract,
+                headContract: getLogicalSchemaContract(),
                 artifactRoot,
                 expectedEnvelopeFileDigest: exported.envelopeFileDigest,
                 restoreOperationId: 'dbm_rfc374_target_copy',

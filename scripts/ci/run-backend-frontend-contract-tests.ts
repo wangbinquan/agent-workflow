@@ -70,6 +70,7 @@ export const BACKEND_FRONTEND_CONTRACT_TESTS = Object.freeze([
   'packages/backend/tests/rfc624-test-execution-contracts.test.ts',
   'packages/backend/tests/rfc627-ci-change-classification.test.ts',
   'packages/backend/tests/rfc632-ci-parallel-and-acceleration.test.ts',
+  'packages/backend/tests/rfc634-ci-pg-tmpfs-scheduler-vitest-e2e-and-tiering.test.ts',
   'packages/backend/tests/root-test-entrypoint.test.ts',
   'packages/backend/tests/route-error-code-coverage.test.ts',
   'packages/backend/tests/test-suite-policy.test.ts',
@@ -105,11 +106,90 @@ export const BACKEND_DOC_CONTRACT_TESTS = Object.freeze([
   'packages/backend/tests/rfc478-task-service-retirement.test.ts',
 ] as const)
 
-/** Deduplicated sorted union of frontend and documentation contract tests. */
+/**
+ * RFC-634 Track B2: backend test files that import, read, walk, or assert against `e2e/` or
+ * `playwright*.config.ts` (directly or via local helpers), locked bidirectionally by
+ * `packages/backend/tests/architecture/rfc629-ci-optimization-invariants.test.ts`.
+ */
+export const BACKEND_E2E_CONTRACT_TESTS = Object.freeze([
+  'packages/backend/tests/api-contract-coverage.test.ts',
+  'packages/backend/tests/architecture/rfc319-ci-topology.test.ts',
+  'packages/backend/tests/architecture/rfc319-route-coverage.test.ts',
+  'packages/backend/tests/architecture/rfc319-ui-sweep-coverage.test.ts',
+  'packages/backend/tests/architecture/rfc359-w5-t19c-startup-sequence.test.ts',
+  'packages/backend/tests/architecture/rfc395-fixture-direct-reads.test.ts',
+  'packages/backend/tests/architecture/rfc395-r1-target-dormancy.test.ts',
+  'packages/backend/tests/architecture/rfc629-ci-optimization-invariants.test.ts',
+  'packages/backend/tests/ci-e2e-timing-refresh.test.ts',
+  'packages/backend/tests/e2e-development-type-ref.test.ts',
+  'packages/backend/tests/e2e-release-cli-budget.test.ts',
+  'packages/backend/tests/e2e-sqlite-fixture-lock-contention.test.ts',
+  'packages/backend/tests/local-gate-runner.test.ts',
+  'packages/backend/tests/rfc254-e2e-node-runtime-guard.test.ts',
+  'packages/backend/tests/rfc254-file-url-pathname-guard.test.ts',
+  'packages/backend/tests/rfc254-windows-e2e-exclusions.test.ts',
+  'packages/backend/tests/rfc271-ac-coverage.test.ts',
+  'packages/backend/tests/rfc271-capability-removal.test.ts',
+  'packages/backend/tests/rfc276-runtime-hardening-deprecation.test.ts',
+  'packages/backend/tests/rfc338-soak-timing-gates.test.ts',
+  'packages/backend/tests/rfc349-evidence-latency-stats.test.ts',
+  'packages/backend/tests/rfc349-postgresql-hosted-evidence.test.ts',
+  'packages/backend/tests/rfc395-bfa2-storage-access.test.ts',
+  'packages/backend/tests/rfc395-maintenance-soak-dataset.test.ts',
+  'packages/backend/tests/rfc395-model-fixtures.test.ts',
+  'packages/backend/tests/rfc395-target-model-builders.test.ts',
+  'packages/backend/tests/rfc471-development-delivery-code-host-bridge.test.ts',
+  'packages/backend/tests/rfc472-auth-session-facade-retirement.test.ts',
+  'packages/backend/tests/rfc473-execution-outcome-and-resource-sessions.test.ts',
+  'packages/backend/tests/rfc474-entry-adapter-bootstrap-assembly.test.ts',
+  'packages/backend/tests/rfc475-commit-push-owner-split.test.ts',
+  'packages/backend/tests/rfc476-task-delete-and-review-queue-owners.test.ts',
+  'packages/backend/tests/rfc477-rollback-limits-launch-preflight-owners.test.ts',
+  'packages/backend/tests/rfc478-task-service-retirement.test.ts',
+  'packages/backend/tests/rfc494-development-employee-type-package-out-of-composition-boundary.test.ts',
+  'packages/backend/tests/rfc495-development-platform-work-items-out-of-composition-boundary.test.ts',
+  'packages/backend/tests/rfc496-development-employee-workspace-out-of-composition-boundary.test.ts',
+  'packages/backend/tests/rfc497-development-mission-and-config-operations-out-of-composition-boundary.test.ts',
+  'packages/backend/tests/rfc498-development-graph-delivery-bridge-out-of-composition-boundary.test.ts',
+  'packages/backend/tests/rfc499-source-control-transport-and-preparation-into-infrastructure-boundary.test.ts',
+  'packages/backend/tests/rfc500-integration-development-event-observers-out-of-composition-boundary.test.ts',
+  'packages/backend/tests/rfc501-integration-webhook-admission-out-of-composition-boundary.test.ts',
+  'packages/backend/tests/rfc502-integration-development-use-cases-out-of-composition-boundary.test.ts',
+  'packages/backend/tests/rfc503-intent-use-cases-out-of-composition-boundary.test.ts',
+  'packages/backend/tests/rfc504-resource-catalog-use-cases-out-of-composition-boundary.test.ts',
+  'packages/backend/tests/rfc505-employee-jobs-disk-report-runtime-snapshots-out-of-composition-boundary.test.ts',
+  'packages/backend/tests/rfc506-password-reset-catalog-actor-binding-out-of-composition-boundary.test.ts',
+  'packages/backend/tests/rfc507-graph-development-evidence-acceptance-out-of-composition-boundary.test.ts',
+  'packages/backend/tests/rfc508-delivery-pipeline-evidence-mr-facts-out-of-composition-boundary.test.ts',
+  'packages/backend/tests/rfc509-development-automation-composition-remainder-boundary.test.ts',
+  'packages/backend/tests/rfc510-task-execution-port-completeness-checks-out-of-composition-boundary.test.ts',
+  'packages/backend/tests/rfc511-source-control-port-completeness-checks-out-of-composition-boundary.test.ts',
+  'packages/backend/tests/rfc512-source-control-repository-mirror-use-cases-out-of-composition-boundary.test.ts',
+  'packages/backend/tests/rfc513-code-history-and-package-recovery-throws-out-of-composition-boundary.test.ts',
+  'packages/backend/tests/rfc514-task-execution-composition-try-throw-out-boundary.test.ts',
+  'packages/backend/tests/rfc516-module-root-runtime-logic-out-boundary.test.ts',
+  'packages/backend/tests/rfc517-module-root-runtime-logic-out-boundary.test.ts',
+  'packages/backend/tests/rfc519-hosted-implementations-out-of-composition-boundary.test.ts',
+  'packages/backend/tests/rfc550-public-unconsumed-sweep-lock.test.ts',
+  'packages/backend/tests/rfc551-public-unconsumed-sweep-lock.test.ts',
+  'packages/backend/tests/rfc615-ci-calculation-admission.test.ts',
+  'packages/backend/tests/rfc624-test-execution-contracts.test.ts',
+  'packages/backend/tests/rfc627-ci-change-classification.test.ts',
+  'packages/backend/tests/rfc634-ci-pg-tmpfs-scheduler-vitest-e2e-and-tiering.test.ts',
+  'packages/backend/tests/root-test-entrypoint.test.ts',
+  'packages/backend/tests/route-error-code-coverage.test.ts',
+  'packages/backend/tests/test-suite-policy.test.ts',
+] as const)
+
+/** Deduplicated sorted union of frontend, documentation, and E2E contract tests. */
 export const BACKEND_FRONTEND_FAST_PATH_TESTS: readonly string[] = Object.freeze(
-  [...new Set([...BACKEND_FRONTEND_CONTRACT_TESTS, ...BACKEND_DOC_CONTRACT_TESTS])].sort((a, b) =>
-    a.localeCompare(b),
-  ),
+  [
+    ...new Set([
+      ...BACKEND_FRONTEND_CONTRACT_TESTS,
+      ...BACKEND_DOC_CONTRACT_TESTS,
+      ...BACKEND_E2E_CONTRACT_TESTS,
+    ]),
+  ].sort((a, b) => a.localeCompare(b)),
 )
 
 /**

@@ -23,10 +23,19 @@ import {
   type PostgresqlCatalogArtifact,
 } from '@/platform/persistence/schema/history/catalog'
 import { digestSchemaContract } from '@/platform/persistence/schema/canonical'
-import { sqliteHistoryConnection } from '@/platform/persistence/schema/history/connection'
-import { installHistoryHead } from '@/platform/persistence/schema/history/apply'
+import {
+  sqliteHistoryConnection,
+  type HistoryConnection,
+} from '@/platform/persistence/schema/history/connection'
+import {
+  installConversionHead,
+  installHistoryHead,
+} from '@/platform/persistence/schema/history/apply'
 import { admitHistory } from '@/platform/persistence/schema/history/admission'
-import type { HistoryVersion } from '@/platform/persistence/schema/history/types'
+import { verifyHistoryVersion } from '@/platform/persistence/schema/history/artifacts'
+import type { MetaTableDeclaration } from '@/platform/persistence/schema/history/meta'
+import type { HistoryStatement, HistoryVersion } from '@/platform/persistence/schema/history/types'
+import { installConversionTarget } from '@/platform/persistence/migration/target/install'
 import type { ConversionInput } from '@/platform/persistence/migration/conversion/plan'
 import type {
   ConversionTargetConnection,
@@ -59,8 +68,12 @@ import {
   TEST_FIXTURE_CACHE_ENV,
 } from './testFixtureCache'
 
+export const V3_HISTORY_CATALOG_CACHE_ENV = 'AW_V3_HISTORY_CATALOG_CACHE_DIR'
+
 const EPOCH2_META_DIGEST = digestSchemaContract(EPOCH2_META_TABLES)
 const V3_HEAD_TEMPLATE_KIND = 'pg-epoch2-v3-head-template'
+const V3_CONV_TEMPLATE_KIND = 'pg-epoch2-v3-conv-template'
+const V3_CONV_TEMPLATE_GENERATION_ID = '__template__'
 const V3_HEAD_TEMPLATE_BUSY_MAX_ATTEMPTS = 16
 const V3_HEAD_TEMPLATE_BUSY_BASE_DELAY_MS = 50
 const V3_HEAD_TEMPLATE_BUSY_MAX_DELAY_MS = 600
@@ -79,20 +92,26 @@ function postgresqlErrorCode(error: unknown): string | undefined {
   return record.cause !== undefined ? postgresqlErrorCode(record.cause) : undefined
 }
 
-function resolveV3CatalogCacheFile(
+export function resolveV3CatalogCacheFile(
   planDigest: string,
   metaDigest: string,
   postgresqlMajor: number,
+  env: Record<string, string | undefined> = process.env,
 ): string | null {
   const fileName = `v3-history-catalog-${planDigest.replace(/^sha256:/, '')}-${metaDigest.replace(/^sha256:/, '')}-pg${postgresqlMajor}.json`
-  const explicitDir = process.env[OP_SOURCE_CATALOG_CACHE_ENV]?.trim()
-  if (explicitDir !== undefined && explicitDir.length > 0) {
-    if (!isAbsolute(explicitDir)) return null
-    return join(explicitDir, fileName)
+  const v3Dir = env[V3_HISTORY_CATALOG_CACHE_ENV]?.trim()
+  if (v3Dir !== undefined && v3Dir.length > 0) {
+    if (!isAbsolute(v3Dir)) return null
+    return join(v3Dir, fileName)
   }
-  const fallbackRoot = process.env[TEST_FIXTURE_CACHE_ENV]?.trim()
+  const opDir = env[OP_SOURCE_CATALOG_CACHE_ENV]?.trim()
+  if (opDir !== undefined && opDir.length > 0) {
+    if (!isAbsolute(opDir)) return null
+    return join(opDir, fileName)
+  }
+  const fallbackRoot = env[TEST_FIXTURE_CACHE_ENV]?.trim()
   if (!fallbackRoot || !isAbsolute(fallbackRoot)) return null
-  return join(fallbackRoot, 'op-source-catalogs', fileName)
+  return join(fallbackRoot, 'v3-history-catalogs', fileName)
 }
 
 async function waitForZeroV3TemplateBackends(admin: SQL, databaseName: string): Promise<void> {
@@ -168,6 +187,84 @@ async function ensureV3HeadClusterTemplate(
             generationId,
             now: () => 123,
             installPath: 'test-baseline',
+          })
+        } finally {
+          await templateRuntime.close()
+        }
+        await admin.unsafe(
+          'SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()',
+          [templateName],
+        )
+        await waitForZeroV3TemplateBackends(admin, templateName)
+        return new TextEncoder().encode(JSON.stringify({ version: 1, templateName }))
+      } finally {
+        await admin.close({ timeout: 5 })
+      }
+    },
+  })
+  return templateName
+}
+
+async function ensureV3ConversionTargetClusterTemplate(
+  sourceUrl: string,
+  targetHead: HistoryVersion,
+  metaTables: readonly MetaTableDeclaration[],
+): Promise<string> {
+  const parsedUrl = new URL(sourceUrl)
+  const metaDigest = digestSchemaContract(metaTables)
+  const inputs = {
+    format: 1 as const,
+    protocol: parsedUrl.protocol,
+    host: parsedUrl.host,
+    username: parsedUrl.username,
+    search: parsedUrl.search,
+    planDigest: targetHead.postgresql.digest,
+    metaDigest,
+    mode: 'conversion-target' as const,
+  }
+  const cacheKey = fixtureCacheKey(V3_CONV_TEMPLATE_KIND, inputs)
+  const templateName = `aw_tpl_e2_conv_${cacheKey.slice(0, 16)}`
+  await materializeTestFixtureBytes({
+    kind: V3_CONV_TEMPLATE_KIND,
+    inputs,
+    buildBytes: async () => {
+      const adminUrl = new URL(sourceUrl)
+      adminUrl.searchParams.set(
+        'options',
+        `${adminUrl.searchParams.get('options') ?? ''} -c statement_timeout=30000 -c lock_timeout=30000`.trim(),
+      )
+      const admin = new SQL(adminUrl.toString(), { max: 1, idleTimeout: 0, connectionTimeout: 10 })
+      try {
+        await admin.unsafe(
+          'SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()',
+          [templateName],
+        )
+        await waitForZeroV3TemplateBackends(admin, templateName)
+        await admin.unsafe(`DROP DATABASE IF EXISTS "${templateName}" WITH (FORCE)`)
+        await admin.unsafe(`CREATE DATABASE "${templateName}"`)
+
+        const templateUrl = new URL(sourceUrl)
+        templateUrl.pathname = `/${templateName}`
+        const templateRuntime = migrationPostgresqlRuntime(
+          createRfc395FixtureRuntime({
+            generationId: V3_CONV_TEMPLATE_GENERATION_ID,
+            config: {
+              provider: 'postgresql',
+              urlEnv: 'V3_CONV_TEMPLATE_URL',
+              poolMax: 2,
+              connectTimeoutMs: 10_000,
+              statementTimeoutMs: 30_000,
+              idleTimeoutMs: 30_000,
+            },
+            env: { V3_CONV_TEMPLATE_URL: templateUrl.toString() },
+          }),
+        )
+        try {
+          await installConversionHead(postgresqlHistorySession(templateRuntime.providerPool()), {
+            version: targetHead,
+            metaTables,
+            generationId: V3_CONV_TEMPLATE_GENERATION_ID,
+            now: () => 0,
           })
         } finally {
           await templateRuntime.close()
@@ -277,6 +374,18 @@ export interface V3Harness {
   catalog(): Promise<PostgresqlCatalogArtifact>
   /** Fresh-baseline catalog fixture only. V3-R tests use its no-seed conversion installer. */
   installHead(): Promise<void>
+  /**
+   * RFC-634: Conversion target installer backed by a dedicated no-seed, deferred-FK PostgreSQL
+   * cluster template (`aw_tpl_e2_conv_<digest>`). Delegates directly to live `installConversionTarget`
+   * for SQLite, non-canonical heads/metaTables, `initialize` callbacks, or when cache/URL is absent.
+   */
+  installTargetFromTemplate(request: {
+    head: HistoryVersion
+    metaTables: readonly MetaTableDeclaration[]
+    generationId: string
+    now: number
+    initialize?: (tx: HistoryConnection) => Promise<void>
+  }): Promise<{ readonly deferred: readonly HistoryStatement[] }>
   admit(): Promise<HistoryVersion>
   input(
     options?: Partial<
@@ -628,6 +737,57 @@ function withV3Target(
         target = openConversionTarget({ runtime })
       }
       await installHistoryHead(postgresqlHistorySession(runtime!.providerPool()), options)
+    },
+    async installTargetFromTemplate(request) {
+      const isCanonicalConversion =
+        provider === 'postgresql' &&
+        request.initialize === undefined &&
+        request.head === head &&
+        digestSchemaContract(request.metaTables) === EPOCH2_META_DIGEST &&
+        Boolean(sourceUrl) &&
+        Boolean(process.env[TEST_FIXTURE_CACHE_ENV])
+
+      if (!isCanonicalConversion) {
+        return await installConversionTarget(target, request)
+      }
+
+      verifyHistoryVersion(request.head)
+      await Promise.allSettled([target.close(), runtime!.close()])
+      runtime = undefined
+      let cloned: FixtureDatabase | null = null
+      try {
+        const templateName = await ensureV3ConversionTargetClusterTemplate(
+          sourceUrl!,
+          request.head,
+          request.metaTables,
+        )
+        cloned = await cloneV3HeadFromClusterTemplate(sourceUrl!, templateName)
+      } catch {
+        cloned = null
+      }
+      if (!cloned) {
+        runtime = open(0)
+        target = openConversionTarget({ runtime })
+        return await installConversionTarget(target, request)
+      }
+      const previous = databases[0]
+      databases[0] = cloned
+      if (previous) await previous.drop().catch(() => {})
+      runtime = open(0)
+      target = openConversionTarget({ runtime })
+      await target.transaction(async (tx) => {
+        await tx.execute(
+          'UPDATE "agent_workflow_meta"."first_write" SET generation_id = $1 WHERE generation_id = $2',
+          [request.generationId, V3_CONV_TEMPLATE_GENERATION_ID],
+        )
+        await tx.execute('UPDATE "agent_workflow_meta"."schema_history" SET applied_at = $1', [
+          request.now,
+        ])
+      })
+      const deferred = request.head.postgresql.head.filter(
+        (statement) => statement.kind === 'constraint' && statement.logicalId.includes(':fk:'),
+      )
+      return { deferred }
     },
     admit: () =>
       provider === 'sqlite'

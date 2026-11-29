@@ -4,7 +4,7 @@
 // provider runtime.
 
 import { withNativeTransactions } from './helpers/nativeTransactions'
-import { logicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { ALWAYS_WRITABLE_DATABASE_SOURCE } from '@/auth/application/authPersistence'
 import type { DatabaseConfig } from '@agent-workflow/shared'
 import { afterEach, describe, expect, test } from 'bun:test'
@@ -165,7 +165,7 @@ describe('RFC-349 daemon provider core', () => {
       appHome,
       adapters: DAEMON_PROVIDER_CORE_ADAPTERS.sqlite({
         schemaHistory: persistenceSchemaBinding.history,
-        contract: logicalSchemaContract,
+        contract: getLogicalSchemaContract(),
         db,
         appHome,
         dbPath: join(appHome, 'db.sqlite'),
@@ -208,7 +208,7 @@ describe('RFC-349 daemon provider core', () => {
       db: fake.db,
       adapters: DAEMON_PROVIDER_CORE_ADAPTERS.postgresql({
         schemaHistory: persistenceSchemaBinding.history,
-        contract: logicalSchemaContract,
+        contract: getLogicalSchemaContract(),
         db: fake.db,
         runtime: fake.runtime,
         databaseConfig,

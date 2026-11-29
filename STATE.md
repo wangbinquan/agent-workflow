@@ -1,3 +1,9 @@
+## 2026-11-29 RFC-634 CI PostgreSQL 内存引擎调优、后端调度与冷启动治理、前端双层并发、E2E/视觉加速及精准分层（In Progress；`design/RFC-634-ci-pg-tmpfs-scheduler-vitest-e2e-and-tiering-acceleration/`）
+
+- **来由**：RFC-632 收口后，用户 2026-11-29 询问「针对CI效率还能继续做哪些」，审阅基于 RFC-632 托管实测与全仓源码二次审计定位的 Track A 1–10（零覆盖收缩）与 Track B B1–B3（精准路径分层）后回复「全部推进直到完成实现并上库」。
+- **范围**：修复 `run-backend-shard.ts` Shard 2 `+104s` 尾部空转与 `--merge-base` 计时尖峰阻尼、解耦 `eachProvider.ts:2` 327 模块冷启动税与 `persistenceSchema.ts` 3 处懒加载、新增 `SQLITE_INMEMORY_BATCH_POOL_FILES` 并开放 nightly 827+ 纯单测批跑、`test-backend` `--workers=4` 与 Core Top 13 慢测优化；临时 CI PG 启用 4 GB `--tmpfs` + `max_wal_size=512MB` + 关落盘持久性（保持 `work_mem`/`autovacuum`/`template0` 默认）、保留 `op-source-catalogs-v2` 并拆分独立 `AW_V3_HISTORY_CATALOG_CACHE_DIR` 修复缓存键污染、专用转换目标集群模板与 opt-in `agent_workflow` `TRUNCATE` 重置、PG 门 P0 多文件并发；前端 Vitest 4-project（`threads` + `source-guards`/`dom-shared` `isolate: false`）与 3→2 分片；`visual-regression-nightly` 4-worker 并行；`build-binary*` `frontend-dist` 验真精简安装与 E2E Top 10 压缩/拆分；`lint:promises` 条件门控与 `tsconfig.promises.json` 独立 `incremental: false`、`windows-platform` 2 并行作业 + 缓存 + `--workers=3`、`docs-fast-gate` 精简安装 + 4-worker 并行；精准分层（视觉 `.png`、纯 `e2e/` 后端契约快通道、fail-closed `scripts/ci/` 分类）。能力影响清单见 proposal §3。
+- **现状**：三件套已落档，正在执行独立只读功能设计门，通过后一次性完成 T1–T8 全部实现与测试用例编写再集中验证、过实现门并上库。
+
 ## 2026-11-29 RFC-633 运行观测全量统计——固定周期后台增量、实时显示，自定义周期全量现算（Draft；`design/RFC-633-observability-complete-live-statistics/`）
 
 - **来由**：用户 2026-11-29 看到明细下“搜索与排序覆盖的是统计到的最近 2000 个”，问“一周有10000个任务呢”，随后定方向「不应该有这个限制，针对固定周期的统计，应该后台增量计算，实现实时显示，针对自定义周期，也要统计全面，但是可以界面显示进度条来说明统计中」。三轮澄清的决定见 proposal §11（含一处更正：价格规则保持现状）。

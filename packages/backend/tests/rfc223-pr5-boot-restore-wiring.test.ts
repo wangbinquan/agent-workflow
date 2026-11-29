@@ -3,7 +3,7 @@ import { readFileSync, mkdtempSync, mkdirSync, writeFileSync, existsSync, rmSync
 import { resolve, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { createSqliteBaseline } from '@/bootstrap/persistenceBaseline'
-import { logicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import {
   validateBackupForStage,
   restoreBackup,
@@ -112,7 +112,7 @@ test('epoch-2 skill rows without a skills payload are refused by cold and staged
       validateBackupForStage(artifact, {
         schemaHistory: persistenceSchemaBinding.history,
         appHome,
-        contract: logicalSchemaContract,
+        contract: getLogicalSchemaContract(),
       }),
     ).rejects.toThrow(
       'stage refused: backup contains skill rows but no matching skills filesystem payload',
@@ -122,7 +122,7 @@ test('epoch-2 skill rows without a skills payload are refused by cold and staged
         schemaHistory: persistenceSchemaBinding.history,
         appHome,
         dbPath,
-        contract: logicalSchemaContract,
+        contract: getLogicalSchemaContract(),
         noSafetyBackup: true,
       }),
     ).rejects.toThrow(
@@ -146,7 +146,7 @@ test('an empty epoch-2 DB-only restore clears the prior live skills generation',
       schemaHistory: persistenceSchemaBinding.history,
       appHome,
       dbPath,
-      contract: logicalSchemaContract,
+      contract: getLogicalSchemaContract(),
       noSafetyBackup: true,
     })
     expect(existsSync(join(appHome, 'skills/prior'))).toBeFalse()

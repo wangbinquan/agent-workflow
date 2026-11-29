@@ -6,7 +6,7 @@ import {
 } from '@/modules/code-capability/composition/historyQueries'
 import { readActiveEpochInstallation } from '@/modules/system-operations/composition/epochInstallation'
 // RFC-392: exercise the passive HTTP injection boundary with complete session modules on both engines.
-import { logicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import {
   composeProviderAppComposition,
   type ProviderAppOwnerInput,
@@ -45,7 +45,7 @@ export async function createProviderHttpCompositionFixture(
   }
   const databaseMigration = composeDatabaseMigrationModule({
     schemaHistory: persistenceSchemaBinding.history,
-    contract: logicalSchemaContract,
+    contract: getLogicalSchemaContract(),
     configuration: createFileDatabaseConfiguration(configPath),
     sqlitePath: join(application.appHome, 'db.sqlite'),
     operationsRoot: join(application.appHome, 'database-migrations'),

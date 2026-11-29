@@ -629,7 +629,12 @@ test.beforeAll(async () => {
 
   daemon = await startDaemon({
     stubMode: 'runtime-scenario',
-    extraEnv: { SCENARIO_PLAN_FILE: planFile, SCENARIO_STATE_DIR: stateDir },
+    extraEnv: {
+      SCENARIO_PLAN_FILE: planFile,
+      SCENARIO_STATE_DIR: stateDir,
+      AW_E2E_OBSERVER_POLL_CAP_MS: '500',
+      AW_E2E_OS_CADENCE_MS: '200',
+    },
     configOverrides: {
       defaultNodeRetries: 0,
       // RFC-313: 上限已是两个预算的乘积；置 0 保持「1+defaultNodeRetries」的既有计数。
@@ -1157,7 +1162,12 @@ if (process.platform !== 'win32') {
     daemon = await startDaemon({
       home: preservedHome,
       stubMode: 'runtime-scenario',
-      extraEnv: { SCENARIO_PLAN_FILE: planFile, SCENARIO_STATE_DIR: stateDir },
+      extraEnv: {
+        SCENARIO_PLAN_FILE: planFile,
+        SCENARIO_STATE_DIR: stateDir,
+        AW_E2E_OBSERVER_POLL_CAP_MS: '500',
+        AW_E2E_OS_CADENCE_MS: '200',
+      },
       configOverrides: {
         defaultNodeRetries: 0,
         // RFC-313: 上限已是两个预算的乘积；置 0 保持「1+defaultNodeRetries」的既有计数。

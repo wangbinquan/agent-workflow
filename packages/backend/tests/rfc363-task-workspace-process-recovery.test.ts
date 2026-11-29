@@ -3,8 +3,8 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { execFileSync } from 'node:child_process'
 import {
+  cpSync,
   existsSync,
-  mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
@@ -28,11 +28,41 @@ const worker = resolve(import.meta.dir, 'fixtures', 'rfc363-task-workspace-crash
 function git(repo: string, ...args: string[]) {
   return execFileSync('git', args, { cwd: repo, encoding: 'utf8' }).trim()
 }
+let cachedTemplateRepo: { readonly dir: string; readonly base: string } | null = null
+function getTemplateRepo(): { readonly dir: string; readonly base: string } {
+  if (cachedTemplateRepo !== null) return cachedTemplateRepo
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'rfc363-task-crash-tpl-')))
+  process.once('exit', () => {
+    try {
+      rmSync(dir, { recursive: true, force: true })
+    } catch {
+      // best-effort process-exit cleanup
+    }
+  })
+  git(dir, 'init', '-q', '-b', 'main')
+  writeFileSync(join(dir, 'a.txt'), 'frozen')
+  git(dir, 'add', 'a.txt')
+  git(
+    dir,
+    '-c',
+    'user.name=RFC363',
+    '-c',
+    'user.email=rfc363@example.test',
+    '-c',
+    'commit.gpgsign=false',
+    'commit',
+    '--no-verify',
+    '-qm',
+    'frozen',
+  )
+  cachedTemplateRepo = { dir, base: git(dir, 'rev-parse', 'HEAD') }
+  return cachedTemplateRepo
+}
 function fixture() {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'rfc363-task-crash-')))
   const repo = join(root, 'source')
-  mkdirSync(repo)
-  git(repo, 'init', '-q', '-b', 'main')
+  const tpl = getTemplateRepo()
+  cpSync(tpl.dir, repo, { recursive: true })
   const commit = (text: string) => {
     writeFileSync(join(repo, 'a.txt'), text)
     git(repo, 'add', 'a.txt')
@@ -42,7 +72,10 @@ function fixture() {
       'user.name=RFC363',
       '-c',
       'user.email=rfc363@example.test',
+      '-c',
+      'commit.gpgsign=false',
       'commit',
+      '--no-verify',
       '-qm',
       text,
     )
@@ -51,12 +84,12 @@ function fixture() {
   return {
     root,
     repo,
-    base: commit('frozen'),
+    base: tpl.base,
     commit,
     cleanup: () => rmSync(root, { recursive: true, force: true }),
   }
 }
-// The 200 ms poll backs up the directory watcher. A busy macOS fseventsd delivers the `ready.json` event late or drops
+// The 50 ms poll backs up the directory watcher. A busy macOS fseventsd delivers the `ready.json` event late or drops
 // it (RFC-482; RFC-499 measured the watcher 0.2–9.7 s behind a poll on both sides of an A/B), and a parked worker then
 // looked like "checkpoint was not reached" at 30 s on a different checkpoint every run. See docs/dev-gotchas.md.
 function waitForCheckpoint(root: string, exited: Promise<number>): Promise<void> {
@@ -75,7 +108,7 @@ function waitForCheckpoint(root: string, exited: Promise<number>): Promise<void>
       if (existsSync(join(root, 'ready.json'))) finish()
     }
     const watcher = watch(root, ready)
-    const poll = setInterval(ready, 200)
+    const poll = setInterval(ready, 50)
     const timer = setTimeout(() => finish(new Error('checkpoint was not reached')), 30_000)
     void exited.then((code) => finish(new Error(`worker exited before checkpoint: ${code}`)))
     ready()

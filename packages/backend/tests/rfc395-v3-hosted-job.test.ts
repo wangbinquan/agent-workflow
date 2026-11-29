@@ -341,221 +341,230 @@ test('hosted acknowledge names every item, its operator and reason, and returns 
   }
 })
 
-describeV3Providers('real hosted composition', (h) => {
-  if (h.targetProvider !== 'postgresql') return
-  const jobEnv = async () => {
-    const url = new URL(process.env[resolvePostgresqlTestUrlEnv(process.env)!]!)
-    const sourceUrl = new URL(url)
-    sourceUrl.pathname = `/${(await h.source.sourceHarness.native.execute('SELECT current_database() AS name'))[0]!.name}`
-    url.pathname = `/${(await h.target.execute('SELECT current_database() AS name'))[0]!.name}`
-    return {
-      ...env,
-      CS_DATABASE_MIGRATION_SOURCE_URL: sourceUrl.toString(),
-      CS_DATABASE_MIGRATION_TARGET_URL: url.toString(),
-      CS_DATABASE_MIGRATION_SCRATCH_ROOT: join(h.appHome, 'job-one'),
+describeV3Providers(
+  'real hosted composition',
+  (h) => {
+    if (h.targetProvider !== 'postgresql') return
+    const jobEnv = async () => {
+      const url = new URL(process.env[resolvePostgresqlTestUrlEnv(process.env)!]!)
+      const sourceUrl = new URL(url)
+      sourceUrl.pathname = `/${(await h.source.sourceHarness.native.execute('SELECT current_database() AS name'))[0]!.name}`
+      url.pathname = `/${(await h.target.execute('SELECT current_database() AS name'))[0]!.name}`
+      return {
+        ...env,
+        CS_DATABASE_MIGRATION_SOURCE_URL: sourceUrl.toString(),
+        CS_DATABASE_MIGRATION_TARGET_URL: url.toString(),
+        CS_DATABASE_MIGRATION_SCRATCH_ROOT: join(h.appHome, 'job-one'),
+      }
     }
-  }
-  test('a nonempty target is rejected by the real composer before journal installation', async () => {
-    await h.target.execute('CREATE TABLE public.v3_composition_existing (id integer)')
-    try {
-      const contract = parseHostedEpochJob(await jobEnv())
-      await expect(
-        composeHostedEpochSwitch(contract, {
+    test('a nonempty target is rejected by the real composer before journal installation', async () => {
+      await h.target.execute('CREATE TABLE public.v3_composition_existing (id integer)')
+      try {
+        const contract = parseHostedEpochJob(await jobEnv())
+        await expect(
+          composeHostedEpochSwitch(contract, {
+            head: h.head,
+            catalogArtifacts: [await h.catalog()],
+            sourceManifest: () => h.source.sourceHarness.manifest(),
+            artifacts: durableArtifacts().store,
+            verifyFreeze: async () => true,
+            control: {
+              async prepared() {},
+              async observe() {
+                return { pointsAt: 'source', pointerDigest: null }
+              },
+              async rollback() {},
+            },
+          }),
+        ).rejects.toThrow('target-not-empty')
+        expect(
+          (
+            await h.target.execute(
+              "SELECT to_regclass('agent_workflow_meta.migration_operations') AS name",
+            )
+          )[0]!.name,
+        ).toBeNull()
+      } finally {
+        await h.target.execute('DROP TABLE public.v3_composition_existing')
+      }
+    })
+
+    test('hosted new-run keeps its journal and retired target while selecting another empty database', async () => {
+      await h.source.install()
+      await seedRequiredRows(h.source)
+      const sourceEnv = await jobEnv()
+      const nextUrl = new URL(sourceEnv.CS_DATABASE_MIGRATION_TARGET_URL)
+      const name = `v3_next_${crypto.randomUUID().replaceAll('-', '')}`
+      const admin = new SQL(process.env[resolvePostgresqlTestUrlEnv(process.env)!]!, { max: 1 })
+      await admin.unsafe(`CREATE DATABASE "${name}"`)
+      nextUrl.pathname = `/${name}`
+      try {
+        let interrupt = true
+        let prepared: Parameters<HostedEpochSwitchControl['prepared']>[0] | undefined
+        const options = {
           head: h.head,
           catalogArtifacts: [await h.catalog()],
           sourceManifest: () => h.source.sourceHarness.manifest(),
           artifacts: durableArtifacts().store,
+          sourceBornOnPostgresql: true,
           verifyFreeze: async () => true,
           control: {
-            async prepared() {},
+            async prepared(input: Parameters<HostedEpochSwitchControl['prepared']>[0]) {
+              prepared = input
+            },
             async observe() {
-              return { pointsAt: 'source', pointerDigest: null }
+              return { pointsAt: 'source' as const, pointerDigest: null }
             },
             async rollback() {},
           },
-        }),
-      ).rejects.toThrow('target-not-empty')
-      expect(
-        (
+          faults(point: string) {
+            if (interrupt && point === 'after-target-install') {
+              interrupt = false
+              throw new Error('stop on installed target')
+            }
+          },
+        }
+        const deps: HostedEpochJobEntryDependencies = {
+          compose: (contract) => composeHostedEpochSwitch(contract, options),
+        }
+        const line = await runHostedEpochSwitchJob(sourceEnv, deps)
+        const plan = JSON.parse(line.slice(line.indexOf('=') + 1)) as {
+          plan: { approvalDigest: string }
+        }
+        await expect(
+          runHostedEpochSwitchJob(
+            {
+              ...sourceEnv,
+              CS_DATABASE_MIGRATION_ACTION: 'run',
+              CS_DATABASE_MIGRATION_APPROVE: plan.plan.approvalDigest,
+            },
+            deps,
+          ),
+        ).rejects.toThrow('stop on installed target')
+        await expect(
+          runHostedEpochSwitchJob({ ...sourceEnv, CS_DATABASE_MIGRATION_ACTION: 'new-run' }, deps),
+        ).rejects.toThrow('new-run-target-required')
+        expect(
+          (await h.target.execute('SELECT state FROM agent_workflow_meta.generations'))[0]!.state,
+        ).toBe('prepared')
+        const nextEnv = {
+          ...sourceEnv,
+          V3_NEXT_TARGET_URL: nextUrl.toString(),
+          CS_DATABASE_MIGRATION_NEXT_TARGET_URL_ENV: 'V3_NEXT_TARGET_URL',
+          CS_DATABASE_MIGRATION_ACTION: 'new-run',
+        }
+        const nextLine = await runHostedEpochSwitchJob(nextEnv, deps)
+        const approval = JSON.parse(nextLine.slice(nextLine.indexOf('=') + 1)) as {
+          operationId: string
+          runId: string
+          planDigest: string
+          approvalDigest: string
+          planPath: null
+        }
+        expect(approval.operationId).toBe(sourceEnv.CS_DATABASE_MIGRATION_OPERATION_ID)
+        expect(approval.planPath).toBeNull()
+        expect(approval.approvalDigest).not.toBe(plan.plan.approvalDigest)
+        expect(
+          (await h.target.execute('SELECT state FROM agent_workflow_meta.generations'))[0]!.state,
+        ).toBe('retired')
+        expect(
+          await runHostedEpochSwitchJob(
+            {
+              ...nextEnv,
+              CS_DATABASE_MIGRATION_ACTION: 'run',
+              CS_DATABASE_MIGRATION_APPROVE: approval.approvalDigest,
+            },
+            deps,
+          ),
+        ).toStartWith('CS_DATABASE_MIGRATION_RECEIPT=')
+        const saved = (
           await h.target.execute(
-            "SELECT to_regclass('agent_workflow_meta.migration_operations') AS name",
+            'SELECT payload_json FROM agent_workflow_meta.migration_operations',
           )
-        )[0]!.name,
-      ).toBeNull()
-    } finally {
-      await h.target.execute('DROP TABLE public.v3_composition_existing')
-    }
-  })
+        )[0]!
+        const journal = JSON.parse(String(saved.payload_json))
+        expect(journal.payload.run.ordinal).toBe(1)
+        expect(journal.payload.target.location.profileRef).toBe('env:V3_NEXT_TARGET_URL')
+        expect(journal.payload.phase).toBe('activated')
+        expect(prepared!.location).toEqual({
+          kind: 'postgresql-target',
+          profileRef: 'env:V3_NEXT_TARGET_URL',
+        })
+      } finally {
+        await admin.unsafe(`DROP DATABASE "${name}" WITH (FORCE)`)
+        await admin.close()
+      }
+    })
 
-  test('hosted new-run keeps its journal and retired target while selecting another empty database', async () => {
-    await h.source.install()
-    await seedRequiredRows(h.source)
-    const sourceEnv = await jobEnv()
-    const nextUrl = new URL(sourceEnv.CS_DATABASE_MIGRATION_TARGET_URL)
-    const name = `v3_next_${crypto.randomUUID().replaceAll('-', '')}`
-    const admin = new SQL(process.env[resolvePostgresqlTestUrlEnv(process.env)!]!, { max: 1 })
-    await admin.unsafe(`CREATE DATABASE "${name}"`)
-    nextUrl.pathname = `/${name}`
-    try {
-      let interrupt = true
-      let prepared: Parameters<HostedEpochSwitchControl['prepared']>[0] | undefined
+    test('a new Job rematerializes frozen artifacts and completes the real provider journey', async () => {
+      await h.source.install()
+      await seedRequiredRows(h.source)
+      const durable = durableArtifacts()
       const options = {
         head: h.head,
         catalogArtifacts: [await h.catalog()],
         sourceManifest: () => h.source.sourceHarness.manifest(),
-        artifacts: durableArtifacts().store,
+        artifacts: durable.store,
         sourceBornOnPostgresql: true,
         verifyFreeze: async () => true,
         control: {
-          async prepared(input: Parameters<HostedEpochSwitchControl['prepared']>[0]) {
-            prepared = input
-          },
+          async prepared() {},
           async observe() {
-            return { pointsAt: 'source' as const, pointerDigest: null }
+            return { pointsAt: pointsAt, pointerDigest: null }
           },
-          async rollback() {},
+          async rollback() {
+            pointsAt = 'source'
+          },
         },
         faults(point: string) {
-          if (interrupt && point === 'after-target-install') {
+          if (interrupt && point === 'after-frozen-preflight') {
             interrupt = false
-            throw new Error('stop on installed target')
+            throw new Error('Job interrupted after freeze')
           }
         },
       }
+      let pointsAt: 'source' | 'target' = 'source'
+      let interrupt = true
+      const firstEnv = await jobEnv()
       const deps: HostedEpochJobEntryDependencies = {
         compose: (contract) => composeHostedEpochSwitch(contract, options),
       }
-      const line = await runHostedEpochSwitchJob(sourceEnv, deps)
-      const plan = JSON.parse(line.slice(line.indexOf('=') + 1)) as {
-        plan: { approvalDigest: string }
+      const planLine = await runHostedEpochSwitchJob(firstEnv, deps)
+      const plan = JSON.parse(planLine.slice(planLine.indexOf('=') + 1)) as {
+        plan: { approvalDigest: string; payload: { blocks: unknown[] } }
       }
-      await expect(
-        runHostedEpochSwitchJob(
-          {
-            ...sourceEnv,
-            CS_DATABASE_MIGRATION_ACTION: 'run',
-            CS_DATABASE_MIGRATION_APPROVE: plan.plan.approvalDigest,
-          },
-          deps,
-        ),
-      ).rejects.toThrow('stop on installed target')
-      await expect(
-        runHostedEpochSwitchJob({ ...sourceEnv, CS_DATABASE_MIGRATION_ACTION: 'new-run' }, deps),
-      ).rejects.toThrow('new-run-target-required')
-      expect(
-        (await h.target.execute('SELECT state FROM agent_workflow_meta.generations'))[0]!.state,
-      ).toBe('prepared')
-      const nextEnv = {
-        ...sourceEnv,
-        V3_NEXT_TARGET_URL: nextUrl.toString(),
-        CS_DATABASE_MIGRATION_NEXT_TARGET_URL_ENV: 'V3_NEXT_TARGET_URL',
-        CS_DATABASE_MIGRATION_ACTION: 'new-run',
+      expect(plan.plan.payload.blocks).toEqual([])
+      const approved = {
+        ...firstEnv,
+        CS_DATABASE_MIGRATION_ACTION: 'run',
+        CS_DATABASE_MIGRATION_APPROVE: plan.plan.approvalDigest,
       }
-      const nextLine = await runHostedEpochSwitchJob(nextEnv, deps)
-      const approval = JSON.parse(nextLine.slice(nextLine.indexOf('=') + 1)) as {
-        operationId: string
-        runId: string
-        planDigest: string
-        approvalDigest: string
-        planPath: null
+      await expect(runHostedEpochSwitchJob(approved, deps)).rejects.toThrow('Job interrupted')
+      expect([...durable.files.keys()].some((name) => name.includes('/.artifacts/'))).toBe(true)
+      rmSync(firstEnv.CS_DATABASE_MIGRATION_SCRATCH_ROOT, { recursive: true, force: true })
+      expect(existsSync(firstEnv.CS_DATABASE_MIGRATION_SCRATCH_ROOT)).toBe(false)
+      const resumed = {
+        ...approved,
+        CS_DATABASE_MIGRATION_SCRATCH_ROOT: join(h.appHome, 'job-two'),
       }
-      expect(approval.operationId).toBe(sourceEnv.CS_DATABASE_MIGRATION_OPERATION_ID)
-      expect(approval.planPath).toBeNull()
-      expect(approval.approvalDigest).not.toBe(plan.plan.approvalDigest)
-      expect(
-        (await h.target.execute('SELECT state FROM agent_workflow_meta.generations'))[0]!.state,
-      ).toBe('retired')
-      expect(
-        await runHostedEpochSwitchJob(
-          {
-            ...nextEnv,
-            CS_DATABASE_MIGRATION_ACTION: 'run',
-            CS_DATABASE_MIGRATION_APPROVE: approval.approvalDigest,
-          },
-          deps,
-        ),
-      ).toStartWith('CS_DATABASE_MIGRATION_RECEIPT=')
-      const saved = (
-        await h.target.execute('SELECT payload_json FROM agent_workflow_meta.migration_operations')
-      )[0]!
-      const journal = JSON.parse(String(saved.payload_json))
-      expect(journal.payload.run.ordinal).toBe(1)
-      expect(journal.payload.target.location.profileRef).toBe('env:V3_NEXT_TARGET_URL')
-      expect(journal.payload.phase).toBe('activated')
-      expect(prepared!.location).toEqual({
-        kind: 'postgresql-target',
-        profileRef: 'env:V3_NEXT_TARGET_URL',
-      })
-    } finally {
-      await admin.unsafe(`DROP DATABASE "${name}" WITH (FORCE)`)
-      await admin.close()
-    }
-  })
-
-  test('a new Job rematerializes frozen artifacts and completes the real provider journey', async () => {
-    await h.source.install()
-    await seedRequiredRows(h.source)
-    const durable = durableArtifacts()
-    const options = {
-      head: h.head,
-      catalogArtifacts: [await h.catalog()],
-      sourceManifest: () => h.source.sourceHarness.manifest(),
-      artifacts: durable.store,
-      sourceBornOnPostgresql: true,
-      verifyFreeze: async () => true,
-      control: {
-        async prepared() {},
-        async observe() {
-          return { pointsAt: pointsAt, pointerDigest: null }
-        },
-        async rollback() {
-          pointsAt = 'source'
-        },
-      },
-      faults(point: string) {
-        if (interrupt && point === 'after-frozen-preflight') {
-          interrupt = false
-          throw new Error('Job interrupted after freeze')
-        }
-      },
-    }
-    let pointsAt: 'source' | 'target' = 'source'
-    let interrupt = true
-    const firstEnv = await jobEnv()
-    const deps: HostedEpochJobEntryDependencies = {
-      compose: (contract) => composeHostedEpochSwitch(contract, options),
-    }
-    const planLine = await runHostedEpochSwitchJob(firstEnv, deps)
-    const plan = JSON.parse(planLine.slice(planLine.indexOf('=') + 1)) as {
-      plan: { approvalDigest: string; payload: { blocks: unknown[] } }
-    }
-    expect(plan.plan.payload.blocks).toEqual([])
-    const approved = {
-      ...firstEnv,
-      CS_DATABASE_MIGRATION_ACTION: 'run',
-      CS_DATABASE_MIGRATION_APPROVE: plan.plan.approvalDigest,
-    }
-    await expect(runHostedEpochSwitchJob(approved, deps)).rejects.toThrow('Job interrupted')
-    expect([...durable.files.keys()].some((name) => name.includes('/.artifacts/'))).toBe(true)
-    rmSync(firstEnv.CS_DATABASE_MIGRATION_SCRATCH_ROOT, { recursive: true, force: true })
-    expect(existsSync(firstEnv.CS_DATABASE_MIGRATION_SCRATCH_ROOT)).toBe(false)
-    const resumed = { ...approved, CS_DATABASE_MIGRATION_SCRATCH_ROOT: join(h.appHome, 'job-two') }
-    const receipt = await runHostedEpochSwitchJob(resumed, deps)
-    expect(receipt).toStartWith('CS_DATABASE_MIGRATION_RECEIPT=')
-    const generations = await h.target.execute(
-      'SELECT state, activation_receipt_digest FROM agent_workflow_meta.generations',
-    )
-    expect(generations).toHaveLength(1)
-    expect(generations[0]!.state).toBe('active')
-    expect(generations[0]!.activation_receipt_digest).not.toBeNull()
-    pointsAt = 'target'
-    expect(await verifyHostedEpochSwitch(resumed, deps)).toStartWith(
-      'CS_DATABASE_MIGRATION_RECEIPT=',
-    )
-    const completed = await runHostedEpochSwitchJob(
-      { ...resumed, CS_DATABASE_MIGRATION_ACTION: 'complete' },
-      deps,
-    )
-    expect(JSON.parse(completed.slice(completed.indexOf('=') + 1)).payload.kind).toBe('completed')
-  })
-})
+      const receipt = await runHostedEpochSwitchJob(resumed, deps)
+      expect(receipt).toStartWith('CS_DATABASE_MIGRATION_RECEIPT=')
+      const generations = await h.target.execute(
+        'SELECT state, activation_receipt_digest FROM agent_workflow_meta.generations',
+      )
+      expect(generations).toHaveLength(1)
+      expect(generations[0]!.state).toBe('active')
+      expect(generations[0]!.activation_receipt_digest).not.toBeNull()
+      pointsAt = 'target'
+      expect(await verifyHostedEpochSwitch(resumed, deps)).toStartWith(
+        'CS_DATABASE_MIGRATION_RECEIPT=',
+      )
+      const completed = await runHostedEpochSwitchJob(
+        { ...resumed, CS_DATABASE_MIGRATION_ACTION: 'complete' },
+        deps,
+      )
+      expect(JSON.parse(completed.slice(completed.indexOf('=') + 1)).payload.kind).toBe('completed')
+    })
+  },
+  { initialSourceVersion: 'head' },
+)

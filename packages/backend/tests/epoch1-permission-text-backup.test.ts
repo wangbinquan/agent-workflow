@@ -22,7 +22,7 @@ import { restorePostgresqlProviderBackup } from '@/modules/system-operations/inf
 import { createPortableBackupApplicationAssets } from '@/platform/persistence/portableApplicationAssets'
 import { createPostgresqlProviderRestoreApplicationAssets } from '@/modules/system-operations/infrastructure/postgresqlProviderRestoreApplicationAssets'
 import { createPostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
-import { logicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { persistenceHead } from '@/bootstrap/persistenceHead'
 import { writeGenerationPointerV2 } from '@/platform/persistence/generationPointerV2'
 import { buildPostgresqlSchemaPlan } from '@/platform/persistence/postgresqlSchema'
@@ -57,7 +57,7 @@ describeEachProvider(
         const source = h.applicationBinding
         if (source.provider === 'sqlite') {
           const backup = await createBackup({
-            contract: logicalSchemaContract,
+            contract: getLogicalSchemaContract(),
             db: source.db,
             appHome: home,
           })
@@ -65,7 +65,7 @@ describeEachProvider(
             dbPath = join(appHome, 'db.sqlite')
           await restoreBackup(backup.path, {
             schemaHistory: persistenceSchemaBinding.history,
-            contract: logicalSchemaContract,
+            contract: getLogicalSchemaContract(),
             appHome,
             dbPath,
             noSafetyBackup: true,
@@ -102,8 +102,8 @@ describeEachProvider(
           })
           const backup = await createPostgresqlProviderBackup({
             schemaHistory: persistenceSchemaBinding.history,
-            headContract: logicalSchemaContract,
-            contract: logicalSchemaContract,
+            headContract: getLogicalSchemaContract(),
+            contract: getLogicalSchemaContract(),
             runtime: source.runtime,
             application: createPortableBackupApplicationAssets({ db: h.db }),
             appHome: home,
@@ -121,9 +121,9 @@ describeEachProvider(
           mkdirSync(appHome)
           await restorePostgresqlProviderBackup({
             schemaHistory: persistenceSchemaBinding.history,
-            headContract: logicalSchemaContract,
-            contract: logicalSchemaContract,
-            plan: buildPostgresqlSchemaPlan(logicalSchemaContract, {
+            headContract: getLogicalSchemaContract(),
+            contract: getLogicalSchemaContract(),
+            plan: buildPostgresqlSchemaPlan(getLogicalSchemaContract(), {
               schemaHistory: persistenceSchemaBinding.history,
             }),
             runtime,

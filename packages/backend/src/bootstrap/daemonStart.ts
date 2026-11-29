@@ -22,7 +22,7 @@ import { Paths } from '@/platform/configuration/installationPaths'
 import { readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { resolveDatabaseProviderRuntime } from '@/platform/persistence/databaseProviderRuntime'
-import { logicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { createDatabaseMigrationDaemonAdmission } from '@/modules/system-operations/composition'
 import {
   composeDaemonProviderBootstrap,
@@ -249,7 +249,7 @@ export async function startCommand(
     await databaseInstallation.admit({
       config,
       configuration,
-      contract: logicalSchemaContract,
+      contract: getLogicalSchemaContract(),
       schemaHistory: persistenceSchemaBinding.history,
     })
     config = await configuration.read()
@@ -284,7 +284,7 @@ export async function startCommand(
         sqlitePath: Paths.db,
         generationPointerPath: Paths.databaseGenerationPointer,
         operationsRoot: Paths.databaseMigrationsDir,
-        contract: logicalSchemaContract,
+        contract: getLogicalSchemaContract(),
         liveSchema: persistenceSchemaBinding,
         lockPath: Paths.lock,
         lock,
@@ -378,7 +378,7 @@ export async function startCommand(
             sqlitePath: Paths.db,
             generationPointerPath: Paths.databaseGenerationPointer,
             operationsRoot: Paths.databaseMigrationsDir,
-            contract: logicalSchemaContract,
+            contract: getLogicalSchemaContract(),
             liveSchema: persistenceSchemaBinding,
           })
           if (

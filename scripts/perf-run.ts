@@ -16,7 +16,7 @@ import { openPostgresqlLogicalTarget } from '../packages/backend/src/platform/pe
 import { createPostgresqlDatabaseRuntime } from '../packages/backend/src/platform/persistence/postgresqlRuntime'
 import { buildPostgresqlSchemaPlan } from '../packages/backend/src/platform/persistence/postgresqlSchema'
 import {
-  logicalSchemaContract,
+  getLogicalSchemaContract,
   persistenceSchemaBinding,
 } from '../packages/backend/src/bootstrap/persistenceSchema'
 import { openSqliteLogicalSource } from '../packages/backend/src/platform/persistence/sqliteLogicalSource'
@@ -144,7 +144,7 @@ async function prepareTemplate(input: RunInput): Promise<void> {
   // Workflow's original database-generated timestamps are stored once. The
   // SQLite file copy and the real logical restore therefore share those bytes.
   const templateDigest = createHash('sha256').update(readFileSync(path)).digest('hex')
-  const contract = logicalSchemaContract
+  const contract = getLogicalSchemaContract()
   const source = openSqliteLogicalSource({
     path,
     contract,
@@ -244,13 +244,13 @@ async function seedSqlite(input: RunInput): Promise<void> {
 
 async function seedPostgresql(input: RunInput): Promise<void> {
   const receipt = templateReceipt(input)
-  const contract = logicalSchemaContract
+  const contract = getLogicalSchemaContract()
   if (contract.digest !== receipt.schemaDigest) throw new Error('template schema changed')
   const runtime = postgresqlRuntime(receipt)
   await withPerformanceCleanup(
     async () => {
       const target = await openPostgresqlLogicalTarget({
-        headContract: logicalSchemaContract,
+        headContract: getLogicalSchemaContract(),
         runtime,
         operationId: receipt.operationId,
         sourceGenerationId: SOURCE_GENERATION,
@@ -263,7 +263,7 @@ async function seedPostgresql(input: RunInput): Promise<void> {
       await withPerformanceCleanup(
         async () => {
           const restored = await restoreLogicalDatabaseArtifact({
-            headContract: logicalSchemaContract,
+            headContract: getLogicalSchemaContract(),
             artifactRoot: join(input.directory, 'logical-template'),
             expectedManifestDigest: receipt.exported.manifest.digest,
             expectedLegacyArchiveFileDigest: receipt.exported.legacyArchiveFileDigest,

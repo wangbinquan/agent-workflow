@@ -179,7 +179,7 @@ describe('RFC-395 A-3 activated schema artifacts', () => {
       expect(script).not.toContain('bootstrap/persistenceSchema')
     }
     expect(readFileSync(join(root, 'scripts/perf-run.ts'), 'utf8')).toContain(
-      'logicalSchemaContract',
+      'getLogicalSchemaContract()',
     )
   })
 })

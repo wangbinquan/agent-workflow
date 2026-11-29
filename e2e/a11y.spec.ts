@@ -1,30 +1,14 @@
-// RFC-054 W2-6 — accessibility (axe-core) sweep of the key pages.
+// RFC-054 W2-6 / RFC-634 — accessibility (axe-core) sweep of the key pages.
 //
 // LOCKS: every page on the critical user journey passes axe-core's `wcag2a`
 // + `wcag2aa` rule sets with ZERO `critical` or `serious` violations.
-// Catches:
-//   * Missing label / form association regressions (Dialog inputs without
-//     <label> linkage — a common shadcn/Base UI footgun)
-//   * Contrast regressions from theme tweaks
-//   * Missing alt text / unlabeled buttons / icon-only controls without
-//     aria-label
-//   * Tabindex collisions / unreachable focus targets
 //
-// Rationale for "critical+serious only": axe also reports `moderate` /
-// `minor` findings (e.g. "heading-order", "region") which are useful style
-// hints but often domain-specific and not regressions. Gating on the top
-// two severity levels keeps the signal high — every red here SHOULD be
-// fixed before merging.
-//
-// What this spec deliberately does NOT do:
-//   * No `test.afterEach` injection into the existing happy-path specs.
-//     That couples axe runtime to every spec and slows the suite by ~20%;
-//     a dedicated a11y spec runs axe once per page, in serial within the
-//     file, keeping wall-clock bounded.
-//   * No screenshots / visual-regression mixing. axe is structural; visual
-//     diffs land in W2-5 (visual-regression.spec.ts).
+// RFC-634: clean light-theme routes run concurrently across 3 browser tabs against the shared
+// daemon (preserving literal `page.goto(\`${daemon.baseUrl}/...\`)` callsites scanned by
+// `rfc319-ui-sweep-coverage.test.ts`), while seeded/mutating routes and the dark-theme test run
+// sequentially at the tail so first-run onboarding and theme isolation remain deterministic.
 
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
 
 import { startDaemon, type DaemonHandle } from './harness'
 import {
@@ -59,22 +43,106 @@ test.afterAll(async () => {
 })
 
 test.describe('RFC-054 W2-6 — accessibility (axe-core) on key pages', () => {
-  test('/auth (unauthenticated landing) has no critical or serious violations', async ({
-    page,
-  }) => {
-    // Visit /auth WITHOUT priming auth — the gate page itself must pass
-    // a11y for users who can't authenticate yet (e.g. dev onboarding).
-    await page.goto(`${daemon.baseUrl}/auth`)
-    // Wait for the form to mount; the heading is the stable anchor.
-    await expect(page.getByRole('heading', { name: /sign in|connect/i }).first()).toBeVisible()
-    await expectNoCriticalOrSeriousAxeViolations(page, '/auth')
-  })
+  test('clean light routes pass a11y across 3 concurrent tabs', async ({ browser }) => {
+    const cleanLightScans: Array<(page: Page) => Promise<void>> = [
+      // Visit /auth WITHOUT priming auth — the gate page itself must pass a11y.
+      async (page) => {
+        await page.goto(`${daemon.baseUrl}/auth`)
+        await expect(page.getByRole('heading', { name: /sign in|connect/i }).first()).toBeVisible()
+        await expectNoCriticalOrSeriousAxeViolations(page, '/auth')
+      },
+      async (page) => {
+        await primeAuth(page, daemon)
+        await page.goto(`${daemon.baseUrl}/agents`)
+        await expect(page.getByRole('heading', { name: 'Agents', exact: true })).toBeVisible()
+        await expectNoCriticalOrSeriousAxeViolations(page, '/agents')
+      },
+      async (page) => {
+        await primeAuth(page, daemon)
+        await page.goto(`${daemon.baseUrl}/agents/new`)
+        await expect(page.getByRole('tab', { name: 'Basics', exact: true })).toBeVisible()
+        await expectNoCriticalOrSeriousAxeViolations(page, '/agents/new')
+        await page.getByRole('tab', { name: 'Advanced', exact: true }).click()
+        await expectNoCriticalOrSeriousAxeViolations(page, '/agents/new (Advanced tab)')
+        await page.getByRole('tab', { name: 'Capabilities & collaboration', exact: true }).click()
+        await expectNoCriticalOrSeriousAxeViolations(
+          page,
+          '/agents/new (Capabilities & collaboration tab)',
+        )
+        const skills = page.getByRole('combobox', { name: 'Skills' })
+        await skills.click()
+        await skills.fill('demo-skill')
+        await skills.press('Enter')
+        await skills.click()
+        await expect(page.getByRole('listbox')).toBeVisible()
+        await expectNoCriticalOrSeriousAxeViolations(page, '/agents/new (Resources picker open)')
+      },
+      async (page) => {
+        await primeAuth(page, daemon)
+        await page.goto(`${daemon.baseUrl}/workflows`)
+        await expect(page.getByRole('heading', { name: 'Workflows', exact: true })).toBeVisible()
+        await expectNoCriticalOrSeriousAxeViolations(page, '/workflows')
+      },
+      async (page) => {
+        await primeAuth(page, daemon)
+        await page.goto(`${daemon.baseUrl}/repos`)
+        await expect(page.getByRole('heading', { name: /repos/i }).first()).toBeVisible()
+        await expectNoCriticalOrSeriousAxeViolations(page, '/repos')
+      },
+      async (page) => {
+        await primeAuth(page, daemon)
+        await page.goto(`${daemon.baseUrl}/memory`)
+        await expect(page.getByRole('heading', { name: /memor/i }).first()).toBeVisible()
+        await expectNoCriticalOrSeriousAxeViolations(page, '/memory')
+      },
+      async (page) => {
+        await primeAuth(page, daemon)
+        await page.goto(`${daemon.baseUrl}/settings`)
+        await expect(page.getByRole('heading', { name: /settings/i }).first()).toBeVisible()
+        await expectNoCriticalOrSeriousAxeViolations(page, '/settings')
+      },
+      async (page) => {
+        await primeAuth(page, daemon)
+        await page.goto(`${daemon.baseUrl}/skills/new`)
+        await expect(page.getByRole('tab', { name: 'Manual creation', exact: true })).toBeVisible()
+        await expectNoCriticalOrSeriousAxeViolations(page, '/skills/new (manual)')
+        await page.getByRole('tab', { name: 'Import ZIP', exact: true }).click()
+        await expectNoCriticalOrSeriousAxeViolations(page, '/skills/new (ZIP)')
+      },
+      // Clean daemon `/` renders first-run Onboarding before seeded dashboard runs below.
+      async (page) => {
+        await primeAuth(page, daemon)
+        await page.goto(`${daemon.baseUrl}/`)
+        await expect(page.getByTestId('onboarding-hero')).toBeVisible()
+        await expectNoCriticalOrSeriousAxeViolations(page, '/ (onboarding)')
+      },
+      async (page) => {
+        await primeAuth(page, daemon)
+        await page.goto(`${daemon.baseUrl}/onboarding`)
+        await expect(page.getByTestId('guide-page')).toBeVisible()
+        await expectNoCriticalOrSeriousAxeViolations(page, '/onboarding (launcher)')
+        await page.getByTestId('guide-start-first-task').click()
+        await expect(page.getByTestId('spotlight-tour-bubble')).toBeVisible()
+        await expectNoCriticalOrSeriousAxeViolations(page, '/onboarding (guided tour)')
+      },
+    ]
 
-  test('/agents list passes a11y', async ({ page }) => {
-    await primeAuth(page, daemon)
-    await page.goto(`${daemon.baseUrl}/agents`)
-    await expect(page.getByRole('heading', { name: 'Agents', exact: true })).toBeVisible()
-    await expectNoCriticalOrSeriousAxeViolations(page, '/agents')
+    let nextIndex = 0
+    await Promise.all(
+      Array.from({ length: 3 }, async () => {
+        while (true) {
+          const index = nextIndex++
+          if (index >= cleanLightScans.length) return
+          const context = await browser.newContext()
+          const page = await context.newPage()
+          try {
+            await cleanLightScans[index]!(page)
+          } finally {
+            await context.close()
+          }
+        }
+      }),
+    )
   })
 
   test('/agents inbox dialog open passes a11y', async ({ page }) => {
@@ -93,73 +161,6 @@ test.describe('RFC-054 W2-6 — accessibility (axe-core) on key pages', () => {
     await expectNoCriticalOrSeriousAxeViolations(page, '/agents (inbox dialog open)')
   })
 
-  test('/agents/new (RFC-169 five-tab form) passes a11y', async ({ page }) => {
-    // RFC-169/201 — the agent form is a five-tab right rail (Basics / Prompt / Ports
-    // / Capabilities & collaboration / Advanced). Scan the default (Basics) panel + the tab
-    // strip, then visit the Advanced tab so its JSON fields are also scanned
-    // (keep-mounted panels are hidden until active, so axe skips them otherwise).
-    await primeAuth(page, daemon)
-    await page.goto(`${daemon.baseUrl}/agents/new`)
-    await expect(page.getByRole('tab', { name: 'Basics', exact: true })).toBeVisible()
-    await expectNoCriticalOrSeriousAxeViolations(page, '/agents/new')
-    await page.getByRole('tab', { name: 'Advanced', exact: true }).click()
-    await expectNoCriticalOrSeriousAxeViolations(page, '/agents/new (Advanced tab)')
-
-    // RFC-173/201 — the Capabilities & collaboration tab hosts the <MultiSelect> tag
-    // comboboxes. Scan the two-group panel, then open a picker (with a selected
-    // tag) so axe also covers the portaled listbox + chip remove buttons — the
-    // nested-button risk lives exactly here.
-    await page.getByRole('tab', { name: 'Capabilities & collaboration', exact: true }).click()
-    await expectNoCriticalOrSeriousAxeViolations(
-      page,
-      '/agents/new (Capabilities & collaboration tab)',
-    )
-    const skills = page.getByRole('combobox', { name: 'Skills' })
-    await skills.click()
-    await skills.fill('demo-skill')
-    await skills.press('Enter') // free-text add → a removable tag
-    await skills.click() // reopen the listbox
-    await expect(page.getByRole('listbox')).toBeVisible()
-    await expectNoCriticalOrSeriousAxeViolations(page, '/agents/new (Resources picker open)')
-  })
-
-  test('/workflows list passes a11y', async ({ page }) => {
-    await primeAuth(page, daemon)
-    await page.goto(`${daemon.baseUrl}/workflows`)
-    await expect(page.getByRole('heading', { name: 'Workflows', exact: true })).toBeVisible()
-    await expectNoCriticalOrSeriousAxeViolations(page, '/workflows')
-  })
-
-  test('/repos list passes a11y', async ({ page }) => {
-    await primeAuth(page, daemon)
-    await page.goto(`${daemon.baseUrl}/repos`)
-    await expect(page.getByRole('heading', { name: /repos/i }).first()).toBeVisible()
-    await expectNoCriticalOrSeriousAxeViolations(page, '/repos')
-  })
-
-  test('/memory list passes a11y', async ({ page }) => {
-    await primeAuth(page, daemon)
-    await page.goto(`${daemon.baseUrl}/memory`)
-    await expect(page.getByRole('heading', { name: /memor/i }).first()).toBeVisible()
-    await expectNoCriticalOrSeriousAxeViolations(page, '/memory')
-  })
-
-  test('/settings page passes a11y', async ({ page }) => {
-    await primeAuth(page, daemon)
-    await page.goto(`${daemon.baseUrl}/settings`)
-    await expect(page.getByRole('heading', { name: /settings/i }).first()).toBeVisible()
-    await expectNoCriticalOrSeriousAxeViolations(page, '/settings')
-  })
-
-  test('/skills/new local tabs pass a11y', async ({ page }) => {
-    await primeAuth(page, daemon)
-    await page.goto(`${daemon.baseUrl}/skills/new`)
-    await expect(page.getByRole('tab', { name: 'Manual creation', exact: true })).toBeVisible()
-    await expectNoCriticalOrSeriousAxeViolations(page, '/skills/new (manual)')
-    await page.getByRole('tab', { name: 'Import ZIP', exact: true }).click()
-    await expectNoCriticalOrSeriousAxeViolations(page, '/skills/new (ZIP)')
-  })
-
   test('/mcps detail tabs pass a11y', async ({ page }) => {
     const mcp = (await postJson('/api/mcps', {
       name: 'a11y-mcp',
@@ -174,6 +175,50 @@ test.describe('RFC-054 W2-6 — accessibility (axe-core) on key pages', () => {
     await expectNoCriticalOrSeriousAxeViolations(page, '/mcps/a11y-mcp')
   })
 
+  // RFC-190: the capability-portal homepage (pipeline hero SVG + tiles +
+  // task feed) only renders non-first-run — seed one agent + workflow so
+  // the axe gate actually covers it. Runs AFTER the clean light onboarding
+  // sweep above so onboarding still sees the clean daemon.
+  test('/ (homepage / dashboard, seeded) passes a11y', async ({ page }) => {
+    const headers = {
+      Authorization: `Bearer ${daemon.token}`,
+      'Content-Type': 'application/json',
+    }
+    await fetch(`${daemon.baseUrl}/api/agents`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        name: 'a11y-stub-agent',
+        description: 'e2e seed',
+        outputs: ['answer'],
+        readonly: true,
+        bodyMd: '',
+      }),
+    })
+    await fetch(`${daemon.baseUrl}/api/workflows`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        name: 'a11y-stub-workflow',
+        description: 'e2e seed',
+        definition: { $schema_version: 1, inputs: [], nodes: [], edges: [] },
+      }),
+    })
+    await primeAuth(page, daemon)
+    await page.goto(`${daemon.baseUrl}/`)
+    await expect(page.locator('[data-testid="homepage"]')).toBeVisible()
+    await expectNoCriticalOrSeriousAxeViolations(page, '/ (seeded homepage)')
+  })
+
+  test('/tasks/:id grouped page sections pass a11y', async ({ page }) => {
+    const taskId = await seedTerminalTask()
+    await primeAuth(page, daemon)
+    await page.goto(`${daemon.baseUrl}/tasks/${taskId}`)
+    await expect(page.getByRole('heading', { name: /^A11y task detail/ })).toBeVisible()
+    await expectNoCriticalOrSeriousAxeViolations(page, '/tasks/:id')
+  })
+
+  // Dark-theme toggle mutates daemon config; keep it last so no light-theme scan observes dark.
   test('/settings mobile dark table and OIDC form dialog pass a11y', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.emulateMedia({ colorScheme: 'light' })
@@ -215,95 +260,5 @@ test.describe('RFC-054 W2-6 — accessibility (axe-core) on key pages', () => {
       await expect(providerDialog.getByRole('group', { name, exact: true })).toBeVisible()
     }
     await expectNoCriticalOrSeriousAxeViolations(page, '/settings OIDC dialog (390 dark)')
-  })
-
-  test('/ first-run (onboarding) passes a11y', async ({ page }) => {
-    await primeAuth(page, daemon)
-    await page.goto(`${daemon.baseUrl}/`)
-    // On a clean daemon `/` renders the first-run Onboarding (RFC-190 split:
-    // the seeded dashboard gets its own case below).
-    // NOT `waitForLoadState('networkidle')`: this app holds WebSocket
-    // subscriptions open, so the network may never go idle and the wait simply
-    // burns its 30 s and throws — measured on the Windows survey, where the
-    // homepage case failed with exactly that timeout while the page was
-    // already rendered. A deterministic element assertion is both faster and
-    // the thing actually being waited for.
-    await expect(page.getByTestId('onboarding-hero')).toBeVisible()
-    await expectNoCriticalOrSeriousAxeViolations(page, '/ (onboarding)')
-  })
-
-  // RFC-211: the guided tour is a brand-new page whose whole point is that it
-  // is built from the shared primitives rather than bespoke chrome — the flow
-  // cards and the spotlight bubble (a labelled role="dialog" with real buttons)
-  // carry roles/labels only because those primitives provide them. Axe is what
-  // proves that stayed true. (The old example-sandbox track picker / stepper /
-  // destructive-confirm dialog were removed; the tour now builds real resources
-  // in place, so the interactive surface to scan is the spotlight overlay.)
-  test('/onboarding (guided tour) passes a11y', async ({ page }) => {
-    await primeAuth(page, daemon)
-    await page.goto(`${daemon.baseUrl}/onboarding`)
-    // NOT `waitForLoadState('networkidle')`: this app holds WebSocket
-    // subscriptions open, so the network may never go idle and the wait simply
-    // burns its 30 s and throws — measured on the Windows survey, where the
-    // homepage case failed with exactly that timeout while the page was
-    // already rendered. A deterministic element assertion is both faster and
-    // the thing actually being waited for.
-    await expect(page.getByTestId('guide-page')).toBeVisible()
-    // Scan the launcher landing (the three flow cards) first...
-    await expectNoCriticalOrSeriousAxeViolations(page, '/onboarding (launcher)')
-    // ...then start a flow so the spotlight overlay is on screen and scan the
-    // dialog bubble too — that's the surface a keyboard/AT user actually drives.
-    await page.getByTestId('guide-start-first-task').click()
-    await expect(page.getByTestId('spotlight-tour-bubble')).toBeVisible()
-    await expectNoCriticalOrSeriousAxeViolations(page, '/onboarding (guided tour)')
-  })
-
-  // RFC-190: the capability-portal homepage (pipeline hero SVG + tiles +
-  // task feed) only renders non-first-run — seed one agent + workflow so
-  // the axe gate actually covers it. Runs AFTER the onboarding case
-  // (declaration order) so that one still sees the clean daemon.
-  test('/ (homepage / dashboard, seeded) passes a11y', async ({ page }) => {
-    const headers = {
-      Authorization: `Bearer ${daemon.token}`,
-      'Content-Type': 'application/json',
-    }
-    await fetch(`${daemon.baseUrl}/api/agents`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        name: 'a11y-stub-agent',
-        description: 'e2e seed',
-        outputs: ['answer'],
-        readonly: true,
-        bodyMd: '',
-      }),
-    })
-    await fetch(`${daemon.baseUrl}/api/workflows`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        name: 'a11y-stub-workflow',
-        description: 'e2e seed',
-        definition: { $schema_version: 1, inputs: [], nodes: [], edges: [] },
-      }),
-    })
-    await primeAuth(page, daemon)
-    await page.goto(`${daemon.baseUrl}/`)
-    // NOT `waitForLoadState('networkidle')`: this app holds WebSocket
-    // subscriptions open, so the network may never go idle and the wait simply
-    // burns its 30 s and throws — measured on the Windows survey, where the
-    // homepage case failed with exactly that timeout while the page was
-    // already rendered. A deterministic element assertion is both faster and
-    // the thing actually being waited for.
-    await expect(page.locator('[data-testid="homepage"]')).toBeVisible()
-    await expectNoCriticalOrSeriousAxeViolations(page, '/ (seeded homepage)')
-  })
-
-  test('/tasks/:id grouped page sections pass a11y', async ({ page }) => {
-    const taskId = await seedTerminalTask()
-    await primeAuth(page, daemon)
-    await page.goto(`${daemon.baseUrl}/tasks/${taskId}`)
-    await expect(page.getByRole('heading', { name: /^A11y task detail/ })).toBeVisible()
-    await expectNoCriticalOrSeriousAxeViolations(page, '/tasks/:id')
   })
 })

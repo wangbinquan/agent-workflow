@@ -38,7 +38,7 @@ import type {
 import { writeManifest } from '@/platform/persistence/sqlite/systemBackupManifest'
 import { createPortableBackupArchive } from '@/platform/persistence/portableBackupArchive'
 import { extractTarGz, tarGz } from '@/platform/persistence/archive'
-import { logicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { createSqliteBaseline } from '@/bootstrap/persistenceBaseline'
 import { captureEpochMetadata } from '@/platform/persistence/schema/history/metadataSnapshot'
 import { sqliteHistoryConnection } from '@/platform/persistence/schema/history/connection'
@@ -281,7 +281,7 @@ describe('RFC-349 portable database restore', () => {
     const operationId = 'dbm_restore_sqlite_01'
     const result = await restorePortableDatabaseBackup({
       schemaHistory: persistenceSchemaBinding.history,
-      headContract: logicalSchemaContract,
+      headContract: getLogicalSchemaContract(),
       tarballPath: backup.path,
       appHome: backup.appHome,
       restoreOperationId: operationId,
@@ -342,7 +342,7 @@ describe('RFC-349 portable database restore', () => {
     await expect(
       restorePortableDatabaseBackup({
         schemaHistory: persistenceSchemaBinding.history,
-        headContract: logicalSchemaContract,
+        headContract: getLogicalSchemaContract(),
         tarballPath: forged,
         appHome: backup.appHome,
         restoreOperationId: operationId,
@@ -377,7 +377,7 @@ describe('RFC-349 portable database restore', () => {
 
     const result = await restorePostgresqlProviderBackup({
       schemaHistory: persistenceSchemaBinding.history,
-      headContract: logicalSchemaContract,
+      headContract: getLogicalSchemaContract(),
       tarballPath: backup.path,
       appHome: backup.appHome,
       restoreOperationId: operationId,
@@ -393,7 +393,7 @@ describe('RFC-349 portable database restore', () => {
       async openTarget(input) {
         calls.push('open')
         expect(input).toEqual({
-          headContract: logicalSchemaContract,
+          headContract: getLogicalSchemaContract(),
           runtime,
           operationId,
           sourceGenerationId: 'dbg_postgresql_source_01',
@@ -430,7 +430,7 @@ describe('RFC-349 portable database restore', () => {
     await expect(
       restorePostgresqlProviderBackup({
         schemaHistory: persistenceSchemaBinding.history,
-        headContract: logicalSchemaContract,
+        headContract: getLogicalSchemaContract(),
         tarballPath: backup.path,
         appHome: backup.appHome,
         restoreOperationId: operationId,

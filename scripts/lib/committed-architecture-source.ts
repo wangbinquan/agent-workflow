@@ -1,7 +1,17 @@
 // Read immutable Git objects in the primary checkout. No alternate index,
 // checkout, worktree or copy of a working tree is created.
 import { spawnSync } from 'node:child_process'
-import { sourceUnit } from '../../packages/backend/tests/architecture/census'
+import { sourceUnit, type SourceUnit } from '../../packages/backend/tests/architecture/census'
+
+const parsedBlobCache = new Map<string, { readonly text: string; readonly unit: SourceUnit }>()
+
+function cachedSourceUnit(path: string, text: string): SourceUnit {
+  const cached = parsedBlobCache.get(path)
+  if (cached !== undefined && cached.text === text) return cached.unit
+  const unit = sourceUnit(path, text)
+  parsedBlobCache.set(path, { text, unit })
+  return unit
+}
 
 export function readCommittedArchitectureSource(repoRoot: string, ref: string) {
   const revision = spawnSync('git', ['rev-parse', `${ref}^{commit}`], {
@@ -67,7 +77,7 @@ export function readCommittedArchitectureSource(repoRoot: string, ref: string) {
     units: paths.map((path) => {
       const text = texts.get(path)
       if (text === undefined) throw new Error('architecture production source is missing: ' + path)
-      return sourceUnit(path, text)
+      return cachedSourceUnit(path, text)
     }),
     readText: (path: string) => texts.get(path),
   }

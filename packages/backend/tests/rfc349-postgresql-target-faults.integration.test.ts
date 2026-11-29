@@ -25,7 +25,7 @@ import type {
   LogicalSchemaContract,
   LogicalTableContract,
 } from '@/platform/persistence/schemaContract'
-import { logicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 
 const realTest = process.env.RFC349_TARGET_FAULTS_DATABASE_URL === undefined ? test.skip : test
 const OPERATION_ID = 'dbm_real_target_faults_01'
@@ -205,7 +205,7 @@ async function openTarget(input: {
     try {
       return await openPostgresqlLogicalTarget({
         schemaHistory: persistenceSchemaBinding.history,
-        headContract: logicalSchemaContract,
+        headContract: getLogicalSchemaContract(),
         runtime: input.runtime,
         operationId: OPERATION_ID,
         sourceGenerationId: SOURCE_GENERATION_ID,
@@ -262,7 +262,7 @@ describe('RFC-349 real PostgreSQL target fault/resume matrix', () => {
   realTest(
     'disconnect, timeout, deadlock, constraint and storage faults roll back row plus receipt before exact resume',
     async () => {
-      const contract = logicalSchemaContract
+      const contract = getLogicalSchemaContract()
       const table = contract.tables.find((candidate) => candidate.id === 'agents')
       if (table === undefined) throw new Error('RFC-349 contract has no agents table')
 

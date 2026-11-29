@@ -8,7 +8,7 @@ import { createLocalDoctorDiagnosticsFactory } from './doctorDiagnostics'
 import { createLocalRuntimeContent } from './contentRuntime'
 import { readActiveEpochInstallation } from '@/modules/system-operations/composition/epochInstallation'
 import { createCodeHistoryIndexCommands } from '@/modules/code-capability/composition/historyQueries'
-import { logicalSchemaContract, persistenceSchemaBinding } from './persistenceSchema'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from './persistenceSchema'
 import { unhandledDatabaseProvider } from '@/platform/persistence/databaseProviders'
 import { resolveDatabaseProviderRuntimeForRestore } from '@/platform/persistence/databaseProviderRuntime'
 import { SYSTEM_USER_ID } from '@agent-workflow/shared'
@@ -81,7 +81,7 @@ export async function composeUserCommandBootstrap() {
 
 async function resolveCommandProvider(lock?: Lock) {
   const config = loadConfig(Paths.config)
-  const contract = logicalSchemaContract
+  const contract = getLogicalSchemaContract()
   const prepared = await prepareDatabaseProviderForBoot({
     config: config.database,
     sqlitePath: Paths.db,
@@ -195,7 +195,7 @@ export async function composeBackupCommandOperations() {
   try {
     return composeLocalSystemOperations({
       repositoryBackupPreparationFactory: composeRepositoryBackupPreparation,
-      contract: logicalSchemaContract,
+      contract: getLogicalSchemaContract(),
       schemaHistory: persistenceSchemaBinding.history,
       providerRuntime: provider.runtime,
       databaseConfig: loadConfig(Paths.config).database,
@@ -208,7 +208,7 @@ export async function composeBackupCommandOperations() {
 
 /** `restore` (epoch-2 archives): the local system operations over the provider a restore targets. */
 export function composeRestoreCommandOperations() {
-  const contract = logicalSchemaContract
+  const contract = getLogicalSchemaContract()
   const databaseConfig = loadConfig(Paths.config).database
   const providerRuntime = resolveDatabaseProviderRuntimeForRestore({
     config: databaseConfig,
@@ -230,7 +230,7 @@ export function composeRestoreCommandOperations() {
 /** `doctor`: the local diagnostics and the report the command prints (RFC-474: the report moved here from `cli/doctor.ts`). */
 export async function runDoctorCommand() {
   const result = await composeDoctorApplication({
-    diagnostics: createLocalDoctorDiagnosticsFactory(logicalSchemaContract),
+    diagnostics: createLocalDoctorDiagnosticsFactory(getLogicalSchemaContract()),
   }).run()
   return { ok: result.ok, output: formatDoctor(result) }
 }
@@ -238,7 +238,7 @@ export async function runDoctorCommand() {
 /** `db …`: the local database migration operations. */
 export function composeLocalDatabaseMigrationCommandOperations() {
   const migration = composeLocalDatabaseMigrationOperations(
-    logicalSchemaContract,
+    getLogicalSchemaContract(),
     persistenceSchemaBinding.history,
   )
   return {
@@ -272,7 +272,7 @@ export function composeStatusCommandDaemonRuntime() {
 /** `migration-report` (RFC-474): the schema contract and the legacy asset analysis over the client the command opens. */
 export function composeMigrationReportCommandDependencies() {
   return Object.freeze({
-    contract: logicalSchemaContract,
+    contract: getLogicalSchemaContract(),
     liveSchema: persistenceSchemaBinding,
     analysis: composeLegacyAssetMigrationReport,
   })

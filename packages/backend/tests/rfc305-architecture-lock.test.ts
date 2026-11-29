@@ -3,13 +3,14 @@
 // RFC-305 architecture lock: additions must flow through the shared catalog,
 // the identity-access public surface, and the sole transactional writer.
 import { createFileSnapshotTracker } from '@/platform/persistence/fileSnapshots'
-import { logicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { registerProviderHttpApplicationLifetime } from './helpers/providerHttpApplication'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync, mkdtempSync } from 'node:fs'
 import { relative, resolve, join } from 'node:path'
 import { PERMISSIONS, SYSTEM_DOMAIN_POINTS } from '@agent-workflow/shared'
 import ts from 'typescript'
+import { backendUnits, packageSrcUnits } from './architecture/census'
 
 import { tmpdir } from 'node:os'
 
@@ -56,13 +57,42 @@ function relativeToRepo(file: string): string {
 // 而同一条锁在上一次绿的 run 里只花 473ms（那次先跑的是「roles 只是展示数据」，它自带 20s）。
 // 因此**凡是要扫整棵树的锁都显式写 20_000**，不靠「谁先跑」的运气。
 const parsedSources = new Map<string, ts.SourceFile>()
+const rawTexts = new Map<string, string>()
+let censusIndex: Map<string, { readonly text: string; readonly source: ts.SourceFile }> | null =
+  null
+
+function getCensusIndex(): Map<string, { readonly text: string; readonly source: ts.SourceFile }> {
+  if (censusIndex === null) {
+    censusIndex = new Map()
+    for (const unit of [...backendUnits(REPO_ROOT), ...packageSrcUnits(REPO_ROOT, 'frontend')]) {
+      censusIndex.set(unit.path, { text: unit.text, source: unit.source })
+    }
+  }
+  return censusIndex
+}
+
+function readSourceText(file: string): string {
+  const cached = rawTexts.get(file)
+  if (cached !== undefined) return cached
+  const fromCensus = getCensusIndex().get(relativeToRepo(file))
+  const text = fromCensus !== undefined ? fromCensus.text : readFileSync(file, 'utf8')
+  rawTexts.set(file, text)
+  return text
+}
 
 function parse(file: string): ts.SourceFile {
   const cached = parsedSources.get(file)
   if (cached !== undefined) return cached
+  const fromCensus = getCensusIndex().get(relativeToRepo(file))
+  if (fromCensus !== undefined) {
+    parsedSources.set(file, fromCensus.source)
+    rawTexts.set(file, fromCensus.text)
+    return fromCensus.source
+  }
+  const text = readSourceText(file)
   const source = ts.createSourceFile(
     file,
-    readFileSync(file, 'utf8'),
+    text,
     ts.ScriptTarget.Latest,
     true,
     file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
@@ -119,6 +149,7 @@ function identityAccessImportsOutsideOwner(): string[] {
   const imports: string[] = []
   for (const file of sourceFiles(BACKEND_SRC)) {
     if (file.startsWith(`${IDENTITY_ROOT}/`)) continue
+    if (!readSourceText(file).includes('modules/identity-access/')) continue
     for (const value of stringLiterals(file)) {
       if (!value.includes('modules/identity-access/')) continue
       imports.push(`${relativeToRepo(file)} -> ${value}`)
@@ -151,6 +182,7 @@ function sourceHasCodePattern(source: ts.SourceFile, pattern: RegExp): boolean {
 function filesContainingCodePattern(root: string, pattern: RegExp): string[] {
   const matches: string[] = []
   for (const file of sourceFiles(root, ['.ts', '.tsx'])) {
+    if (!pattern.test(readSourceText(file))) continue
     if (sourceHasCodePattern(parse(file), pattern)) matches.push(relativeToRepo(file))
   }
   return matches.sort()
@@ -159,6 +191,7 @@ function filesContainingCodePattern(root: string, pattern: RegExp): string[] {
 function filesContainingIdentifier(root: string, identifier: string): string[] {
   const matches: string[] = []
   for (const file of sourceFiles(root, ['.ts', '.tsx'])) {
+    if (!readSourceText(file).includes(identifier)) continue
     const source = parse(file)
     let matched = false
     const visit = (node: ts.Node): void => {
@@ -175,6 +208,8 @@ function filesContainingIdentifier(root: string, identifier: string): string[] {
 function filesReadingAccountRole(root: string): string[] {
   const matches: string[] = []
   for (const file of sourceFiles(root, ['.ts', '.tsx'])) {
+    const text = readSourceText(file)
+    if (!text.includes('role') || !text.includes('user')) continue
     const source = parse(file)
     let matched = false
     const visit = (node: ts.Node): void => {
@@ -198,6 +233,7 @@ function filesReadingAccountRole(root: string): string[] {
 function filesCallingTableMethod(root: string, method: string, table: string): string[] {
   const matches: string[] = []
   for (const file of sourceFiles(root)) {
+    if (!readSourceText(file).includes(table)) continue
     const source = parse(file)
     let matched = false
     const visit = (node: ts.Node): void => {
@@ -570,7 +606,7 @@ describe('RFC-305 permission catalog architecture', () => {
         databaseMigration: composeDatabaseMigrationModule({
           schemaHistory: persistenceSchemaBinding.history,
           fileSnapshots: createFileSnapshotTracker(),
-          contract: logicalSchemaContract,
+          contract: getLogicalSchemaContract(),
           sqlitePath: join(home, 'db.sqlite'),
           operationsRoot: join(home, 'database-migrations'),
           generationPointerPath: join(home, 'database-generation.json'),

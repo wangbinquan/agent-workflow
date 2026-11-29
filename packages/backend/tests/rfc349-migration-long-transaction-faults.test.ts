@@ -43,7 +43,7 @@ import { buildPostgresqlSchemaPlan } from '@/platform/persistence/postgresqlSche
 import { persistenceHead, persistencePostgresqlCatalogs } from '@/bootstrap/persistenceHead'
 import { digestSchemaContract } from '@/platform/persistence/schemaContract'
 import { classifyDatabaseMigrationFailure } from '@/modules/system-operations/application/databaseMigrationRunner'
-import { logicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 
 const CONTRACT_DIGEST = `sha256:${'c'.repeat(64)}`
 
@@ -122,10 +122,10 @@ const CONTRACT = contract([
   table('intent_provenance', [column({ identity: false })]),
 ])
 
-const PLAN = buildPostgresqlSchemaPlan(logicalSchemaContract, {
+const PLAN = buildPostgresqlSchemaPlan(getLogicalSchemaContract(), {
   schemaHistory: persistenceSchemaBinding.history,
 })
-const EXPECTED = logicalSchemaContract.tables.map((table) => ({
+const EXPECTED = getLogicalSchemaContract().tables.map((table) => ({
   table: table.id,
   disposition: table.disposition,
   rowCount: 0,
@@ -147,7 +147,7 @@ function fixture(
   )!
   let state = {
     sourceGenerationId: 'dbg_source_0001',
-    contractDigest: logicalSchemaContract.digest,
+    contractDigest: getLogicalSchemaContract().digest,
     planDigest: PLAN.digest,
     stage: 'prepared',
   }
@@ -219,11 +219,11 @@ function fixture(
 async function openTarget(fake: ReturnType<typeof fixture>) {
   return openPostgresqlLogicalTarget({
     schemaHistory: persistenceSchemaBinding.history,
-    headContract: logicalSchemaContract,
+    headContract: getLogicalSchemaContract(),
     runtime: fake.runtime,
     operationId: 'dbm_target_0001',
     sourceGenerationId: 'dbg_source_0001',
-    contract: logicalSchemaContract,
+    contract: getLogicalSchemaContract(),
     plan: PLAN,
     verifyMigrationHistory: async () => undefined,
   })
@@ -250,7 +250,7 @@ describe('RFC-349 migration session outlives the daemon online timeouts', () => 
     await target.close()
 
     expect(fake.statements.filter((sql) => sql.includes('SELECT COUNT(*)'))).toHaveLength(
-      logicalSchemaContract.tables.length,
+      getLogicalSchemaContract().tables.length,
     )
     expect(fake.statements.some((sql) => sql.includes('FOREIGN KEY'))).toBeTrue()
     expect(fake.statements).toContain('COMMIT')
@@ -383,7 +383,7 @@ describe('RFC-349 a failed verification query is not a verification verdict', ()
 
     expect(failure).toBeInstanceOf(PostgresqlLogicalTargetError)
     expect((failure as PostgresqlLogicalTargetError).code).toBe('postgresql-target-verification')
-    expect(String(failure)).toContain(logicalSchemaContract.tables[0]!.id)
+    expect(String(failure)).toContain(getLogicalSchemaContract().tables[0]!.id)
     // No DDL is attempted once the closed oracle has spoken.
     expect(fake.statements.some((sql) => sql.includes('FOREIGN KEY'))).toBeFalse()
   })

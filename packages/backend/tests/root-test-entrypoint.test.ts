@@ -263,11 +263,12 @@ describe('repository test entrypoint', () => {
     }
   })
 
-  test('CI feedback workflow is retired and ci-work.yml:lint runs every static gate with explicit per-PID exit checks', () => {
+  test('CI feedback workflow is retired and ci-work.yml:lint runs every static gate with explicit per-lane exit checks', () => {
     expect(existsSync(resolve(root, '.github', 'workflows', 'ci-feedback.yml'))).toBe(false)
     expect(workflowJob(ciEntryWorkflow, 'ci-required')).not.toContain('static-feedback')
     const lintJob = workflowJob(ciWorkflow, 'lint')
     for (const marker of [
+      'RUN_BACKEND_SRC_LINT: ${{ inputs.run_backend_src_lint }}',
       'bun run format:check',
       'bun run depcheck',
       'bun run --filter @agent-workflow/shared test',
@@ -275,10 +276,11 @@ describe('repository test entrypoint', () => {
       "bun run --filter '*' lint && bun run lint:repo-ui",
       'bun run lint:promises',
       'bun run typecheck',
-      'wait "$pid_format"',
-      'wait "$pid_depcheck"',
-      'wait "$pid_shared"',
-      'wait "$pid_mocks"',
+      'wait "$pid_light"',
+      'format.rc',
+      'depcheck.rc',
+      'shared-test.rc',
+      'system-mocks-test.rc',
       'wait "$pid_lint"',
       'wait "$pid_promises"',
       'wait "$pid_typecheck"',
@@ -395,12 +397,12 @@ describe('repository test entrypoint', () => {
   test('every backend gate isolates files and randomizes execution order', () => {
     expect(backendPkg.scripts?.test).toBe(hardenedBunCommand)
     expect(backendBunfig).toContain('preload = ["./tests/setup.ts"]')
-    // RFC-627 / RFC-632: per-push CI shards backend tests through deterministic LPT planning
-    // (`run-backend-shard.ts`: 5 core SQLite shards + conditional 12 dual-engine migration
-    // shards with K=3 intra-runner isolated workers), while `backend-full-nightly.yml` runs the
-    // complete 20-shard dual-engine suite with `--workers=3 --coverage` and Codecov upload.
+    // RFC-627 / RFC-632 / RFC-634: per-push CI shards backend tests through deterministic LPT planning
+    // (`run-backend-shard.ts`: 5 core SQLite shards with K=4 workers + conditional 12 dual-engine
+    // migration shards with K=3 intra-runner isolated workers), while `backend-full-nightly.yml`
+    // runs the complete 20-shard dual-engine suite with `--workers=3 --coverage` and Codecov upload.
     expect(ciWorkflow).toContain(
-      'run: bun scripts/ci/run-backend-shard.ts --tier=core --shard=${{ matrix.shard }}/${{ matrix.shards }} --seed="$BUN_TEST_SEED" --workers=3 --timings-out="$RUNNER_TEMP/backend-core-timings.json"',
+      'run: bun scripts/ci/run-backend-shard.ts --tier=core --shard=${{ matrix.shard }}/${{ matrix.shards }} --seed="$BUN_TEST_SEED" --workers=4 --timings-out="$RUNNER_TEMP/backend-core-timings.json"',
     )
     expect(ciWorkflow).toContain(
       'run: bun scripts/ci/run-backend-shard.ts --tier=migration --shard=${{ matrix.shard }}/${{ matrix.shards }} --seed="$BUN_TEST_SEED" --workers=3 --timings-out="$RUNNER_TEMP/backend-migration-timings.json"',
@@ -478,7 +480,7 @@ describe('repository test entrypoint', () => {
       'bun run --filter @agent-workflow/shared test',
     )
     expect(workflowJob(ciWorkflow, 'test-frontend')).toContain(
-      'run: bun run --filter @agent-workflow/frontend test -- --shard=${{ matrix.shard }}/3',
+      'run: bun run --filter @agent-workflow/frontend test -- --shard=${{ matrix.shard }}/2',
     )
   })
 
@@ -617,21 +619,22 @@ describe('repository test entrypoint', () => {
     )
 
     expect(frontendJob).toContain('fail-fast: false')
-    // RFC-629: per-push frontend runs on Ubuntu with dynamic shard count (3 full shards when
-    // frontend/shared/config changed, 1 contract shard for backend-only diffs); Windows 3-shard
+    // RFC-629 / RFC-634: per-push frontend runs on Ubuntu with dynamic shard count (2 full shards
+    // when frontend/shared/config changed, 1 contract shard for backend-only diffs); Windows 2-shard
     // Vitest runs daily in e2e-cross-os-nightly.yml and e2e-harness.test.ts runs in windows-platform.yml.
     expect(frontendJob).toContain('os: [ubuntu-latest]')
     expect(frontendJob).toContain(
-      "shard: ${{ fromJSON(inputs.run_frontend_full && '[1, 2, 3]' || '[1]') }}",
+      "shard: ${{ fromJSON(inputs.run_frontend_full && '[1, 2]' || '[1]') }}",
     )
-    expect(occurrenceCount(frontendJob, `--shard=\${{ matrix.shard }}/3`)).toBe(1)
+    expect(occurrenceCount(frontendJob, `--shard=\${{ matrix.shard }}/2`)).toBe(1)
     expect(frontendJob).toContain('bun scripts/ci/run-frontend-contract-tests.ts')
 
     const windowsFrontendNightly = workflowJob(crossOsE2eNightly, 'test-frontend-windows')
     expect(windowsFrontendNightly).toContain('runs-on: windows-latest')
-    expect(windowsFrontendNightly).toContain('shard: [1, 2, 3]')
-    expect(occurrenceCount(windowsFrontendNightly, `--shard=\${{ matrix.shard }}/3`)).toBe(1)
-    expect(workflowJob(crossOsE2eNightly, 'e2e-macos-full')).toContain('shard: [1, 2, 3]')
+    expect(windowsFrontendNightly).toContain('shard: [1, 2]')
+    expect(occurrenceCount(windowsFrontendNightly, `--shard=\${{ matrix.shard }}/2`)).toBe(1)
+    expect(workflowJob(crossOsE2eNightly, 'e2e-macos-full')).toContain('shard: [1, 2, 3, 4]')
+    expect(workflowJob(crossOsE2eNightly, 'e2e-macos-full')).toContain('shards: [4]')
     expect(workflowJob(crossOsE2eNightly, 'e2e-macos-full')).toContain('AW_E2E_TIER: pr-full')
     expect(workflowJob(crossOsE2eNightly, 'e2e-macos-full')).toContain("AW_E2E_WORKERS: '3'")
     expect(workflowJob(crossOsE2eNightly, 'e2e-windows-full')).toContain('shard: [1, 2, 3, 4]')
@@ -685,19 +688,50 @@ describe('repository test entrypoint', () => {
     expect(e2eJob).toContain('AW_E2E_WINDOWS_EXCLUDE')
   })
 
-  test('Windows e2e and build-binary skip only the slow Bun download cache', () => {
+  test('Windows e2e and build-binary skip only the slow Bun download cache and validate cached frontend dist before slim install', () => {
     const e2eJob = workflowJob(ciWorkflow, 'e2e')
     const bunCacheStep = workflowStep(e2eJob, 'Cache bun package downloads')
     const installStep = workflowStep(e2eJob, 'Install dependencies')
     const browserCacheStep = workflowStep(e2eJob, 'Cache Playwright browsers')
     const buildJob = workflowJob(ciWorkflow, 'build-binary')
-    const buildBunCacheStep = workflowStep(buildJob, 'Cache bun package downloads')
+    const buildFrontendDistCacheStep = workflowStep(buildJob, 'Cache compiled frontend dist')
+    const buildFrontendDistValidStep = workflowStep(buildJob, 'Verify cached frontend dist')
+    const buildSlimBunCacheStep = workflowStep(buildJob, 'Cache bun package downloads (slim)')
+    const buildFullBunCacheStep = workflowStep(buildJob, 'Cache bun package downloads (full)')
+    const buildSlimInstallStep = workflowStep(
+      buildJob,
+      'Install dependencies (slim — reuse cached frontend dist)',
+    )
+    const buildFullInstallStep = workflowStep(
+      buildJob,
+      'Install dependencies (full — rebuild frontend dist)',
+    )
 
     expect(bunCacheStep).toContain('uses: actions/cache@v6')
     expect(bunCacheStep).toContain("if: runner.os != 'Windows'")
     expect(bunCacheStep).toContain("key: ${{ runner.os }}-bun-e2e-${{ hashFiles('bun.lock') }}")
-    expect(buildBunCacheStep).toContain('uses: actions/cache@v6')
-    expect(buildBunCacheStep).toContain("if: runner.os != 'Windows'")
+    expect(buildFrontendDistCacheStep).toContain('id: frontend-dist-cache')
+    expect(buildFrontendDistValidStep).toContain('id: frontend-dist-valid')
+    expect(buildFrontendDistValidStep).toContain('shell: bash')
+    expect(buildFrontendDistValidStep).toContain("tr -d '[:space:]'")
+    expect(buildJob.indexOf('Cache compiled frontend dist')).toBeLessThan(
+      buildJob.indexOf('Cache bun package downloads (slim)'),
+    )
+    expect(buildSlimBunCacheStep).toContain('uses: actions/cache@v6')
+    expect(buildSlimBunCacheStep).toContain(
+      "if: runner.os != 'Windows' && steps.frontend-dist-valid.outputs.usable == 'true'",
+    )
+    expect(buildSlimBunCacheStep).toContain(
+      "key: ${{ runner.os }}-bun-e2e-${{ hashFiles('bun.lock') }}",
+    )
+    expect(buildFullBunCacheStep).toContain('uses: actions/cache@v6')
+    expect(buildFullBunCacheStep).toContain(
+      "if: runner.os != 'Windows' && steps.frontend-dist-valid.outputs.usable != 'true'",
+    )
+    expect(buildSlimInstallStep).toContain(
+      "run: bun install --frozen-lockfile --filter '!@agent-workflow/frontend'",
+    )
+    expect(buildFullInstallStep).toContain('run: bun install --frozen-lockfile')
     expect(installStep).not.toMatch(/^ {8}if:/m)
     expect(installStep).toContain(
       "run: bun install --frozen-lockfile --filter '!@agent-workflow/frontend'",

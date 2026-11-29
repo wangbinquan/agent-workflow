@@ -20,7 +20,7 @@ import { deriveSchemaEdge } from '@/platform/persistence/schema/history/edgeDiff
 import { compileContract } from '@/platform/persistence/schema/contract'
 import {
   persistenceSchema,
-  logicalSchemaContract,
+  getLogicalSchemaContract,
   persistenceSchemaBinding,
   substitutePersistenceSchemaHistory,
 } from '@/bootstrap/persistenceSchema'
@@ -163,7 +163,7 @@ for (const lockOwner of ['boot', 'migrate'] as const)
       lockPath = join(home, '.daemon.lock')
     const common = {
       config: { provider: 'sqlite' as const },
-      contract: logicalSchemaContract,
+      contract: getLogicalSchemaContract(),
       liveSchema: persistenceSchemaBinding,
       sqlitePath: join(home, 'db.sqlite'),
       generationPointerPath: join(home, 'database-generation.json'),

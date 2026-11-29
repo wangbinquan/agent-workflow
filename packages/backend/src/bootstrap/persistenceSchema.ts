@@ -280,12 +280,48 @@ export const persistenceSchemaBinding: RuntimeSchemaBinding = Object.freeze({
   rowRuleCodes,
   history: persistenceSchemaHistory,
 })
-export const logicalSchemaContract = projectLogicalSchemaContract(persistenceSchema)
-export const schemaContract = compileContract(persistenceSchema)
-export const sqlitePlan = compileSqlitePlan(persistenceSchema)
+const cachedLogicalSchemaContract: {
+  value: ReturnType<typeof projectLogicalSchemaContract> | null
+} = {
+  value: null,
+}
+
+const cachedSchemaContract: { value: ReturnType<typeof compileContract> | null } = {
+  value: null,
+}
+
+const cachedSqlitePlan: { value: ReturnType<typeof compileSqlitePlan> | null } = {
+  value: null,
+}
 
 const cachedPostgresqlPlan: { value: ReturnType<typeof compilePostgresqlPlan> | null } = {
   value: null,
+}
+
+/**
+ * RFC-634 Track A2: compile and memoize the Epoch-2 logical contract, schema contract, and
+ * SQLite DDL plan on first access so test/CLI processes that hydrate from cached baselines do not
+ * pay contract/DDL compilation at module evaluation time.
+ */
+export function getLogicalSchemaContract(): ReturnType<typeof projectLogicalSchemaContract> {
+  if (cachedLogicalSchemaContract.value === null) {
+    cachedLogicalSchemaContract.value = projectLogicalSchemaContract(persistenceSchema)
+  }
+  return cachedLogicalSchemaContract.value
+}
+
+export function getSchemaContract(): ReturnType<typeof compileContract> {
+  if (cachedSchemaContract.value === null) {
+    cachedSchemaContract.value = compileContract(persistenceSchema)
+  }
+  return cachedSchemaContract.value
+}
+
+export function getSqlitePlan(): ReturnType<typeof compileSqlitePlan> {
+  if (cachedSqlitePlan.value === null) {
+    cachedSqlitePlan.value = compileSqlitePlan(persistenceSchema)
+  }
+  return cachedSqlitePlan.value
 }
 
 /**

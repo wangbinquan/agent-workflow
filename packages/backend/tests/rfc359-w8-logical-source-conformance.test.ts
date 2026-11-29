@@ -72,14 +72,14 @@ import {
 } from '@/platform/persistence/postgresqlRuntime'
 import { openSqliteLogicalSource } from '@/platform/persistence/sqliteLogicalSource'
 import type { LogicalTableContract } from '@/platform/persistence/schemaContract'
-import { logicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import {
   describeEachProvider,
   resolvePostgresqlTestUrlEnv,
   type ProviderHarness,
 } from './helpers/eachProvider'
 
-const CONTRACT = logicalSchemaContract
+const CONTRACT = getLogicalSchemaContract()
 const USERS = CONTRACT.tables.find((table) => table.id === 'users')!
 const RETIRED_TABLE = 'code_artifacts'
 /** `describeEachProvider` 的 PostgreSQL harness 自己登记的那一代（helpers/eachProvider.ts）。 */

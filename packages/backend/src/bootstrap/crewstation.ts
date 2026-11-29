@@ -35,7 +35,7 @@ import {
 import { composeCrewStationDevelopmentAdapters } from '@/modules/integration/composition'
 import { composeCrewStationReviewArtifacts } from '@/modules/collaboration/composition/crewstationReviewArtifacts'
 import { composeCrewStationCodeReviewArtifacts } from '@/modules/workspace-insight/composition'
-import { logicalSchemaContract, persistenceSchemaBinding } from './persistenceSchema'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from './persistenceSchema'
 import { composeCrewStationMaintenanceDescriptor } from './crewstationMaintenance'
 import {
   composeCrewStationResourceArtifacts,
@@ -115,7 +115,7 @@ export async function composeCrewStationProfile(
   if (new Set(profileKeys).size !== profileKeys.length)
     throw new Error('AW_AGENT_PROFILES contains duplicate runtime/model mappings')
   const prepared = await prepareCrewStationDatabase({
-    contract: logicalSchemaContract,
+    contract: getLogicalSchemaContract(),
     liveSchema: persistenceSchemaBinding,
     environment,
     schema: 'verify',
@@ -272,7 +272,7 @@ export async function composeCrewStationProfile(
     writeFile: workspace.writeFile,
   })
   const databaseBackup = composeCrewStationDatabaseBackups({
-    contract: logicalSchemaContract,
+    contract: getLogicalSchemaContract(),
     schemaHistory: persistenceSchemaBinding.history,
     db,
     runtime: prepared.runtime.runtime,

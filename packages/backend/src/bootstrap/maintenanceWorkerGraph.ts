@@ -62,7 +62,7 @@ import { checkpointSqliteWal } from '@/platform/persistence/sqlite/systemMainten
 import { createPostgresqlDatabaseOperationalAdapter } from '@/platform/persistence/databaseOperationalAdapter'
 import { createPostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
 import { createPostgresqlDatabaseRuntime } from '@/platform/persistence/postgresqlRuntime'
-import { logicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { createLogger, type Logger } from '@/platform/logging/logger'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type {
@@ -172,7 +172,7 @@ const MAINTENANCE_WORKER_ADAPTERS = {
     const effects = selectWorkerEffects({ selected: workerEffects, db, appHome })
     const operational = createPostgresqlDatabaseOperationalAdapter({
       runtime,
-      contract: logicalSchemaContract,
+      contract: getLogicalSchemaContract(),
       schemaHistory: persistenceSchemaBinding.history,
     })
     const resourcePackageMaintenance = composeResourcePackageApplyMaintenance({

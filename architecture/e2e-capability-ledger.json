@@ -1224,11 +1224,11 @@
       "status": "covered",
       "evidence": [
         {
-          "file": "e2e/intent-builder.spec.ts",
+          "file": "e2e/intent-builder-workflow.spec.ts",
           "test": "workflow draft makes the node graph a primary, expandable review surface"
         },
         {
-          "file": "e2e/intent-builder.spec.ts",
+          "file": "e2e/intent-builder-workflow.spec.ts",
           "test": "RFC-302 nested wrappers and a legal loop cycle remain commit-ready and geometry-exact"
         }
       ]
@@ -2610,11 +2610,11 @@
           "test": "390px palette click and keyboard activation add one selected node without overflow"
         },
         {
-          "file": "e2e/workflow-editor.spec.ts",
+          "file": "e2e/workflow-editor-inspector.spec.ts",
           "test": "palette filter input narrows the visible drag items"
         },
         {
-          "file": "e2e/workflow-editor.spec.ts",
+          "file": "e2e/workflow-editor-inspector.spec.ts",
           "test": "RFC-219 large catalog reaches Wrapper and Human in one category action"
         },
         {
@@ -2750,7 +2750,7 @@
           "test": "390px zero-drag path adds, follows launch validation, connects, and launches"
         },
         {
-          "file": "e2e/workflow-editor.spec.ts",
+          "file": "e2e/workflow-editor-inspector.spec.ts",
           "test": "launch validation details switch at the 521/520 short-height boundary without resizing canvas"
         }
       ]
@@ -2844,7 +2844,7 @@
       "status": "covered",
       "evidence": [
         {
-          "file": "e2e/workflow-editor.spec.ts",
+          "file": "e2e/workflow-editor-inspector.spec.ts",
           "test": "RFC-319: deleting a workflow needs the typed name, refuses a stale version, and really removes the row"
         }
       ]
@@ -5699,7 +5699,7 @@
           "test": "RFC-293 workbench queues context, iterates around checkpoints, discards, and scrolls independently"
         },
         {
-          "file": "e2e/intent-builder.spec.ts",
+          "file": "e2e/intent-builder-workflow.spec.ts",
           "test": "workflow draft makes the node graph a primary, expandable review surface"
         }
       ]

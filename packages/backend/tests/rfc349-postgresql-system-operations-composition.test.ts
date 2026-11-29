@@ -8,7 +8,7 @@ import { composePostgresqlSystemOperations } from '@/modules/system-operations/c
 import type { PostgresqlDatabaseRuntime } from '@/platform/persistence/postgresqlRuntime'
 import type { LogicalSchemaContract } from '@/platform/persistence/schemaContract'
 import type { PostgresqlSchemaPlan } from '@/platform/persistence/postgresqlSchema'
-import { logicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import type { AdminBackupCoordinatorPort } from '@/modules/system-operations/application/ports/adminBackupCoordinator'
 
 const roots: string[] = []
@@ -36,7 +36,7 @@ function composeFixture(input: {
   const selected = input.backup
   return composePostgresqlSystemOperations({
     schemaHistory: persistenceSchemaBinding.history,
-    headContract: logicalSchemaContract,
+    headContract: getLogicalSchemaContract(),
     runtime: RUNTIME,
     db: {} as PersistenceDb,
     // RFC-432: the deployment selects a coordinator factory; the hosted one returns its platform backup.
@@ -62,7 +62,7 @@ describe('RFC-349 PostgreSQL System Operations composition', () => {
 
     const systemOperations = composePostgresqlSystemOperations({
       schemaHistory: persistenceSchemaBinding.history,
-      headContract: logicalSchemaContract,
+      headContract: getLogicalSchemaContract(),
       runtime: RUNTIME,
       db: {} as PersistenceDb,
       databaseConfig: DATABASE_CONFIG,
@@ -91,7 +91,7 @@ describe('RFC-349 PostgreSQL System Operations composition', () => {
     expect(() =>
       composePostgresqlSystemOperations({
         schemaHistory: persistenceSchemaBinding.history,
-        headContract: logicalSchemaContract,
+        headContract: getLogicalSchemaContract(),
         runtime: {
           provider: 'postgresql',
           generationId: 'dbg_postgresql_composition_01',

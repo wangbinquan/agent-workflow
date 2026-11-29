@@ -7,6 +7,7 @@
 
 import { ulid } from 'ulid'
 
+import { effectiveObserverPollIntervalMs } from '@/platform/background/daemonCadence'
 import { actionTemplateContentSchema } from '../domain/actionTemplate'
 import { canonicalDigest } from '../domain/canonicalJson'
 import {
@@ -1465,12 +1466,13 @@ export async function handleApprovalObserveDecision(
   }
   const pending = receipt.status === 'pending' && deps.now() < saga.deadlineAt
   const effectiveStatus = receipt.status === 'pending' && !pending ? 'expired' : receipt.status
+  const effectivePollIntervalMs = effectiveObserverPollIntervalMs(selected.pollIntervalMs)
   await store.recordApprovalObservation({
     id: saga.id,
     status: effectiveStatus,
     observedRevision: receipt.observedRevision,
     evidenceRef: receipt.evidenceRef,
-    nextObserveAt: pending ? deps.now() + selected.pollIntervalMs : null,
+    nextObserveAt: pending ? deps.now() + effectivePollIntervalMs : null,
     now: deps.now(),
   })
   if (pending) {
@@ -1487,7 +1489,7 @@ export async function handleApprovalObserveDecision(
       missionId: mission.id,
       decisionId,
       reason: `approval:${saga.correlationRef}`,
-      resumeAt: Math.min(saga.deadlineAt, deps.now() + selected.pollIntervalMs),
+      resumeAt: Math.min(saga.deadlineAt, deps.now() + effectivePollIntervalMs),
       wakeSources: ['webhook', 'timer', 'manual'],
       attemptOrdinal: saga.attemptOrdinal + 1,
       now: deps.now(),

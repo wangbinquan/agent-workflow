@@ -638,42 +638,61 @@ async function auditPage(
   const found: Violation[] = []
   let measured = 0 // main-region only — see measure()'s inMain
   let alive = 0
+  let prevNodeId = 0
 
-  for (let i = 0; i < count; i++) {
-    let nodeId = nodeIdByIndex.get(i) ?? 0
-    if (!nodeId && nodeIds.length !== count) {
-      const queried = await cdp.send('DOM.querySelector', {
-        nodeId: root.nodeId,
-        selector: `[data-fr-audit="${i}"]`,
-      })
-      nodeId = queried.nodeId
+  try {
+    for (let i = 0; i < count; i++) {
+      let nodeId = nodeIdByIndex.get(i) ?? 0
+      if (!nodeId && nodeIds.length !== count) {
+        const queried = await cdp.send('DOM.querySelector', {
+          nodeId: root.nodeId,
+          selector: `[data-fr-audit="${i}"]`,
+        })
+        nodeId = queried.nodeId
+      }
+      if (!nodeId) continue
+      // RFC-634: pipeline clearing the previous node's forced state with forcing the next node so
+      // each control takes 2 CDP round trips instead of 3 while still forcing only one node at a
+      // time during `measure()`. Always clear the trailing forced node in `finally`.
+      if (prevNodeId !== 0) {
+        const toClear = prevNodeId
+        prevNodeId = 0
+        const [, forceResult] = await Promise.allSettled([
+          cdp.send('CSS.forcePseudoState', { nodeId: toClear, forcedPseudoClasses: [] }),
+          cdp.send('CSS.forcePseudoState', {
+            nodeId,
+            forcedPseudoClasses: ['focus', 'focus-visible'],
+          }),
+        ])
+        if (forceResult.status === 'rejected') continue
+        prevNodeId = nodeId
+      } else {
+        try {
+          await cdp.send('CSS.forcePseudoState', {
+            nodeId,
+            forcedPseudoClasses: ['focus', 'focus-visible'],
+          })
+          prevNodeId = nodeId
+        } catch {
+          continue
+        }
+      }
+      const r = (await page.evaluate((n) => window.__frAudit.measure(n), i)) as {
+        alive: boolean
+        inMain: boolean
+        violations: Violation[]
+      }
+      if (r.alive) {
+        alive += 1
+        if (r.inMain) measured += 1
+      }
+      found.push(...r.violations)
     }
-    if (!nodeId) continue
-    try {
-      await cdp.send('CSS.forcePseudoState', {
-        nodeId,
-        forcedPseudoClasses: ['focus', 'focus-visible'],
-      })
-    } catch {
-      continue
-    }
-    const r = (await page.evaluate((n) => window.__frAudit.measure(n), i)) as {
-      alive: boolean
-      inMain: boolean
-      violations: Violation[]
-    }
-    if (r.alive) {
-      alive += 1
-      if (r.inMain) measured += 1
-    }
-    found.push(...r.violations)
-    // Clearing is mandatory: forced state is per-node and persistent, so
-    // leaving it on pollutes later measurements (e.g. an ancestor that would
-    // then match :focus-within).
-    try {
-      await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] })
-    } catch {
-      // Ignore if node vanished right after measurement.
+  } finally {
+    if (prevNodeId !== 0) {
+      await cdp
+        .send('CSS.forcePseudoState', { nodeId: prevNodeId, forcedPseudoClasses: [] })
+        .catch(() => {})
     }
   }
 
@@ -1007,10 +1026,10 @@ test('focus rings are not clipped anywhere', async ({ page }) => {
   )
   await context.addInitScript(AUDIT_ENGINE)
 
-  // RFC-632 Track A3: split the 22 static ROUTES across 4 concurrent pages alongside the
-  // seeded-detail page and dialog/narrow page (6 pages total) so static routes no longer form
-  // the long-pole tail.
-  const routeWorkerCount = 4
+  // RFC-632 / RFC-634: split static ROUTES across concurrent pages alongside the seeded-detail
+  // page and dialog/narrow page. On 2-vCPU Linux runners, cap total concurrent tabs at 4 (2 route
+  // pages + 2 detail/dialog pages) to avoid Chromium CPU thrash; keep 6 tabs on macOS/Windows.
+  const routeWorkerCount = process.platform === 'linux' ? 2 : 4
   const extraPages = await Promise.all(
     Array.from({ length: routeWorkerCount + 1 }, () => context.newPage()),
   )

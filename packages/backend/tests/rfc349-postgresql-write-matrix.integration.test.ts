@@ -33,7 +33,7 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 import { createPostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
 import { createPostgresqlTestDatabase } from './helpers/testDatabase'
 import { createPostgresqlDatabaseRuntime } from '@/platform/persistence/postgresqlRuntime'
-import { logicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 
 const URL_ENV = 'RFC349_WRITE_MATRIX_DATABASE_URL'
 const realTest = process.env[URL_ENV] === undefined ? test.skip : test
@@ -120,7 +120,7 @@ function minimalValues(facade: object): Record<string, unknown> {
 
 /** Drizzle 属性名 -> contract 里那一列的 logical codec。 */
 function columnPropertyCodecs(facade: object): Map<string, string> {
-  const contract = logicalSchemaContract
+  const contract = getLogicalSchemaContract()
   {
     const tableName = getTableName(facade as Parameters<typeof getTableName>[0])
     const columns = contract.tables.find(
@@ -174,7 +174,7 @@ describe('RFC-349 every logical table accepts a real INSERT on real PostgreSQL',
         // 留着 postgresql 投影会渗进后面的文件（跨文件污染在本仓有前科）。
         const db = createPostgresqlDatabaseClient(runtime, { liveSchema: persistenceSchemaBinding })
         const facades = nativeTables(db)
-        const contract = logicalSchemaContract
+        const contract = getLogicalSchemaContract()
         const defects: string[] = []
         let inserted = 0
         let examined = 0

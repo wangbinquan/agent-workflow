@@ -29,7 +29,6 @@ import type {
   LoadRejectionDecision,
   UnitOutput,
 } from '@/platform/persistence/migration/conversion/types'
-import { installConversionTarget } from '@/platform/persistence/migration/target/install'
 import { createTargetLoader, targetTableName } from '@/platform/persistence/migration/target/loader'
 import {
   collectMigrationRows,
@@ -91,7 +90,7 @@ function input(h: V3Harness, resolution?: 'automatic'): ConversionInput {
   })
 }
 async function installed(h: V3Harness) {
-  await installConversionTarget(h.target, {
+  await h.installTargetFromTemplate({
     head: h.head,
     metaTables: h.metaTables,
     generationId: h.generationId,

@@ -22,7 +22,7 @@ import {
   test,
 } from 'bun:test'
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { readdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { cpSync, readdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
@@ -119,8 +119,10 @@ function installRefreshDiagnostics(): RefreshDiagnostics {
   }[] = []
   type Child = (typeof children)[number]
   const streams = new WeakMap<ReadableStream, { child: Child; pipe: 'stdout' | 'stderr' }>()
-  // Only predefined labels and numeric process/timing observations are emitted.
-  // CPU is this test worker's CPU, not an inferred child/grandchild identity.
+  // Buffer normal-path diagnostic events and flush only on rejection/pending or explicit opt-in.
+  const verboseDiagnostics = process.env.AW_DEBUG_RFC321 === '1'
+  const diagnosticLines: string[] = []
+  let hadFailure = false
   const emit = (
     stage: RefreshStage,
     event: RefreshEvent,
@@ -129,18 +131,19 @@ function installRefreshDiagnostics(): RefreshDiagnostics {
   ): void => {
     try {
       const cpu = process.cpuUsage(cpuStarted)
-      console.error(
-        `[rfc321-process] ${JSON.stringify({
-          runId,
-          stage,
-          event,
-          pid,
-          wallMs: Math.round(performance.now() - started),
-          cpuUserUs: cpu.user,
-          cpuSystemUs: cpu.system,
-          exitCode,
-        })}`,
-      )
+      const line = `[rfc321-process] ${JSON.stringify({
+        runId,
+        stage,
+        event,
+        pid,
+        wallMs: Math.round(performance.now() - started),
+        cpuUserUs: cpu.user,
+        cpuSystemUs: cpu.system,
+        exitCode,
+      })}`
+      if (event.endsWith('rejected') || event === 'stage-pending') hadFailure = true
+      if (verboseDiagnostics) console.error(line)
+      else diagnosticLines.push(line)
     } catch {
       // Observation must not replace the original operation's outcome.
     }
@@ -255,6 +258,9 @@ function installRefreshDiagnostics(): RefreshDiagnostics {
         emit(child.stage, `stderr-${child.stderr}`, child.pid)
         emit(child.stage, `exit-${child.exit}`, child.pid, child.exitCode)
       }
+      if (hadFailure && !verboseDiagnostics && diagnosticLines.length > 0) {
+        console.error(diagnosticLines.splice(0).join('\n'))
+      }
     },
     restore() {
       try {
@@ -266,28 +272,49 @@ function installRefreshDiagnostics(): RefreshDiagnostics {
   }
 }
 
+let cachedBareTemplatePromise: Promise<string> | null = null
+function getBareTemplateRepo(): Promise<string> {
+  if (cachedBareTemplatePromise !== null) return cachedBareTemplatePromise
+  cachedBareTemplatePromise = (async () => {
+    const tplRoot = mkdtempSync(join(tmpdir(), 'aw-private-refresh-tpl-'))
+    process.once('exit', () => {
+      try {
+        rmSync(tplRoot, { recursive: true, force: true })
+      } catch {
+        // best-effort process-exit cleanup
+      }
+    })
+    const working = join(tplRoot, 'working')
+    const bare = join(tplRoot, 'remote.git')
+    await runGit(tplRoot, ['init', '-q', '-b', 'main', working])
+    await runGit(working, [
+      '-c',
+      'user.name=Refresh Test',
+      '-c',
+      'user.email=refresh@example.test',
+      '-c',
+      'commit.gpgsign=false',
+      'commit',
+      '--no-verify',
+      '--allow-empty',
+      '-q',
+      '-m',
+      'init',
+    ])
+    await runGit(tplRoot, ['clone', '--bare', working, bare])
+    return bare
+  })()
+  return cachedBareTemplatePromise
+}
+
 async function authenticatedFixture(__db: PersistenceDb) {
   const diagnostics = refreshDiagnostics()
   const root = mkdtempSync(join(tmpdir(), 'aw-private-refresh-'))
   const appHome = mkdtempSync(join(tmpdir(), 'aw-private-refresh-home-'))
   roots.push(root, appHome)
-  const working = join(root, 'working')
   const bare = join(root, 'remote.git')
-  await diagnostics.stage('init', () => runGit(root, ['init', '-q', '-b', 'main', working]))
-  await diagnostics.stage('commit', () =>
-    runGit(working, [
-      '-c',
-      'user.name=Refresh Test',
-      '-c',
-      'user.email=refresh@example.test',
-      'commit',
-      '--allow-empty',
-      '-q',
-      '-m',
-      'init',
-    ]),
-  )
-  await diagnostics.stage('bare-clone', () => runGit(root, ['clone', '--bare', working, bare]))
+  const templateBare = await diagnostics.stage('bare-clone', () => getBareTemplateRepo())
+  cpSync(templateBare, bare, { recursive: true })
   const url = credentialedRemoteUrlFor(bare, 'refresh-bot', 'refresh-secret')
   const db = __db
   const cached = await diagnostics.stage('resolve-cached-repo', () =>

@@ -1,4 +1,4 @@
-import { logicalSchemaContract } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract } from '@/bootstrap/persistenceSchema'
 
 import {
   restoreBackup as restoreSqliteBackup,
@@ -14,7 +14,7 @@ export function restoreSqliteBackupForTest(
   options: Omit<RestoreOptions, 'postOpenRecovery' | 'contract'>,
 ) {
   return restoreSqliteBackup(tarballPath, {
-    contract: logicalSchemaContract,
+    contract: getLogicalSchemaContract(),
     ...options,
   })
 }
@@ -23,7 +23,7 @@ export function applyPendingSqliteRestoreForTest(
   options: Omit<ApplyPendingRestoreOptions, 'postOpenRecovery' | 'contract'>,
 ) {
   return applyPendingSqliteRestore({
-    contract: logicalSchemaContract,
+    contract: getLogicalSchemaContract(),
     ...options,
   })
 }

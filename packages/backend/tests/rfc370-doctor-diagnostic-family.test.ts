@@ -1,6 +1,6 @@
 // RFC-370: the complete selected Doctor family preserves the one shared diagnostic policy.
 // These functional fixtures do not constitute CS deployment or runtime acceptance.
-import { logicalSchemaContract } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract } from '@/bootstrap/persistenceSchema'
 import { describe, expect, test } from 'bun:test'
 import { DEFAULT_CONFIG, type Config } from '@agent-workflow/shared'
 import { readFileSync } from 'node:fs'
@@ -330,7 +330,7 @@ describe('RFC-370 Doctor native pairing and actual standalone root', () => {
       }
     }
     const queries = new Queries()
-    const factory = createLocalDoctorDiagnosticsFactory(logicalSchemaContract)
+    const factory = createLocalDoctorDiagnosticsFactory(getLogicalSchemaContract())
     const family = factory.create({ configuration: queries })
     expect(queries.count()).toBe(0)
     expect(await family.loadRuntimeConfiguration()).toBe('selected:runtime-configuration')
@@ -393,14 +393,14 @@ describe('RFC-370 Doctor native pairing and actual standalone root', () => {
     expect(run.roots).toBe(1)
     expect(
       run.calls.filter(
-        (value) => value === 'createLocalDoctorDiagnosticsFactory(logicalSchemaContract)',
+        (value) => value === 'createLocalDoctorDiagnosticsFactory(getLogicalSchemaContract())',
       ),
     ).toHaveLength(1)
     expect(
       run.calls.filter(
         (value) =>
           value ===
-          'composeDoctorApplication({diagnostics:createLocalDoctorDiagnosticsFactory(logicalSchemaContract)}).run()',
+          'composeDoctorApplication({diagnostics:createLocalDoctorDiagnosticsFactory(getLogicalSchemaContract())}).run()',
       ),
     ).toHaveLength(1)
     expect(run.calls.filter((value) => value === 'formatDoctor(result)')).toHaveLength(1)

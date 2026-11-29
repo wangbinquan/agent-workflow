@@ -1,5 +1,5 @@
-# RFC-629 / RFC-632: daily full cross-OS E2E (macOS 3-shard + Windows 4-shard pr-full),
-# Windows full 3-shard frontend Vitest sweep, and full-history gitleaks scan.
+# RFC-629 / RFC-632 / RFC-634: daily full cross-OS E2E (macOS 4-shard + Windows 4-shard pr-full),
+# Windows full 2-shard frontend Vitest sweep, and full-history gitleaks scan.
 # Per-push CI runs full Linux E2E (4 shards) + 23 OS-core specs on macOS/Windows (2 shards each)
 # and Ubuntu frontend + incremental gitleaks; this nightly closes the complete cross-OS & full-history loop.
 
@@ -30,14 +30,8 @@ jobs:
         with:
           bun-version: '1.4.3'
 
-      - name: Cache bun package downloads
-        uses: actions/cache@v6
-        with:
-          path: ~/.bun/install/cache
-          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
-          restore-keys: ${{ runner.os }}-bun-
-
       - name: Cache compiled frontend dist
+        id: frontend-dist-cache
         uses: actions/cache@v6
         with:
           path: |
@@ -45,7 +39,46 @@ jobs:
             packages/frontend/.dist-input-digest
           key: frontend-dist-v1-${{ hashFiles('packages/frontend/src/**', 'packages/frontend/public/**', 'packages/frontend/index.html', 'packages/frontend/package.json', 'packages/frontend/vite.config.ts', 'packages/frontend/devProxy.ts', 'packages/frontend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'tsconfig.base.json', 'bun.lock') }}
 
-      - name: Install dependencies
+      - name: Verify cached frontend dist
+        id: frontend-dist-valid
+        shell: bash
+        env:
+          FRONTEND_DIST_CACHE_HIT: ${{ steps.frontend-dist-cache.outputs.cache-hit }}
+          AW_FRONTEND_DIST_KEY: frontend-dist-v1-${{ hashFiles('packages/frontend/src/**', 'packages/frontend/public/**', 'packages/frontend/index.html', 'packages/frontend/package.json', 'packages/frontend/vite.config.ts', 'packages/frontend/devProxy.ts', 'packages/frontend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'tsconfig.base.json', 'bun.lock') }}
+        run: |
+          set -euo pipefail
+          if [ "$FRONTEND_DIST_CACHE_HIT" = "true" ] \
+            && [ -f packages/frontend/dist/index.html ] \
+            && [ -f packages/frontend/.dist-input-digest ] \
+            && [ "$(tr -d '[:space:]' < packages/frontend/.dist-input-digest)" = "$AW_FRONTEND_DIST_KEY" ]; then
+            echo "usable=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "usable=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Cache bun package downloads (slim)
+        if: steps.frontend-dist-valid.outputs.usable == 'true'
+        uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-e2e-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-e2e-
+
+      - name: Cache bun package downloads (full)
+        if: steps.frontend-dist-valid.outputs.usable != 'true'
+        uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-
+
+      - name: Install dependencies (slim — reuse cached frontend dist)
+        if: steps.frontend-dist-valid.outputs.usable == 'true'
+        shell: bash
+        run: bun install --frozen-lockfile --filter '!@agent-workflow/frontend'
+
+      - name: Install dependencies (full — rebuild frontend dist)
+        if: steps.frontend-dist-valid.outputs.usable != 'true'
         shell: bash
         run: bun install --frozen-lockfile
 
@@ -79,6 +112,7 @@ jobs:
           bun-version: '1.4.3'
 
       - name: Cache compiled frontend dist
+        id: frontend-dist-cache
         uses: actions/cache@v6
         with:
           path: |
@@ -86,7 +120,30 @@ jobs:
             packages/frontend/.dist-input-digest
           key: frontend-dist-v1-${{ hashFiles('packages/frontend/src/**', 'packages/frontend/public/**', 'packages/frontend/index.html', 'packages/frontend/package.json', 'packages/frontend/vite.config.ts', 'packages/frontend/devProxy.ts', 'packages/frontend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'tsconfig.base.json', 'bun.lock') }}
 
-      - name: Install dependencies
+      - name: Verify cached frontend dist
+        id: frontend-dist-valid
+        shell: bash
+        env:
+          FRONTEND_DIST_CACHE_HIT: ${{ steps.frontend-dist-cache.outputs.cache-hit }}
+          AW_FRONTEND_DIST_KEY: frontend-dist-v1-${{ hashFiles('packages/frontend/src/**', 'packages/frontend/public/**', 'packages/frontend/index.html', 'packages/frontend/package.json', 'packages/frontend/vite.config.ts', 'packages/frontend/devProxy.ts', 'packages/frontend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'tsconfig.base.json', 'bun.lock') }}
+        run: |
+          set -euo pipefail
+          if [ "$FRONTEND_DIST_CACHE_HIT" = "true" ] \
+            && [ -f packages/frontend/dist/index.html ] \
+            && [ -f packages/frontend/.dist-input-digest ] \
+            && [ "$(tr -d '[:space:]' < packages/frontend/.dist-input-digest)" = "$AW_FRONTEND_DIST_KEY" ]; then
+            echo "usable=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "usable=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install dependencies (slim — reuse cached frontend dist)
+        if: steps.frontend-dist-valid.outputs.usable == 'true'
+        shell: bash
+        run: bun install --frozen-lockfile --filter '!@agent-workflow/frontend'
+
+      - name: Install dependencies (full — rebuild frontend dist)
+        if: steps.frontend-dist-valid.outputs.usable != 'true'
         shell: bash
         run: bun install --frozen-lockfile
 
@@ -115,8 +172,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [macos-latest]
-        shard: [1, 2, 3]
-        shards: [3]
+        shard: [1, 2, 3, 4]
+        shards: [4]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     env:
@@ -241,11 +298,11 @@ jobs:
     steps: *cross-os-e2e-steps
 
   test-frontend-windows:
-    name: Frontend tests (windows-latest shard ${{ matrix.shard }}/3)
+    name: Frontend tests (windows-latest shard ${{ matrix.shard }}/2)
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2]
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -262,7 +319,7 @@ jobs:
 
       - name: Test (frontend, vitest shard)
         shell: bash
-        run: bun run --filter @agent-workflow/frontend test -- --shard=${{ matrix.shard }}/3
+        run: bun run --filter @agent-workflow/frontend test -- --shard=${{ matrix.shard }}/2
 
   gitleaks-full-history:
     name: Gitleaks full-history secret scan

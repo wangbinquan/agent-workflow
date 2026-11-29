@@ -284,7 +284,10 @@ async function forceBlockedCase(caseId: string, blockReason: string): Promise<vo
 }
 
 test.beforeAll(async () => {
-  daemon = await startDaemon({ stubMode: 'development' })
+  daemon = await startDaemon({
+    stubMode: 'development',
+    extraEnv: { AW_E2E_OBSERVER_POLL_CAP_MS: '500', AW_E2E_OS_CADENCE_MS: '200' },
+  })
 
   const repoDir = mkdtempSync(join(tmpdir(), 'aw-rfc319-de-'))
   writeFileSync(join(repoDir, 'README.md'), '# RFC-319 digital employee P1 fixture\n')

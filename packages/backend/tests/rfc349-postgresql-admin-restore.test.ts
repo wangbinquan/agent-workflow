@@ -17,7 +17,7 @@ import type {
   PortableDatabaseRestoreResult,
 } from '../src/modules/system-operations/infrastructure/portableDatabaseRestore'
 import type { RestoreArtifactRef } from '../src/modules/system-operations/public/types'
-import { logicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 
 const ENVELOPE_DIGEST = `sha256:${'a'.repeat(64)}`
 const RESTORE_OPERATION = `dbm_restore_${'a'.repeat(32)}`
@@ -74,7 +74,7 @@ function fixture(overrides: Partial<CreatePostgresqlAdminRestoreCoordinatorInput
   const preflightOperations: string[] = []
   const restoreOperations: string[] = []
   const coordinator = createPostgresqlAdminRestoreCoordinator({
-    headContract: logicalSchemaContract,
+    headContract: getLogicalSchemaContract(),
     schemaHistory: persistenceSchemaBinding.history,
     artifacts: { pathOf: () => tarballPath },
     runtime: { provider: 'postgresql', generationId: GENERATION } as PostgresqlDatabaseRuntime,
@@ -85,7 +85,7 @@ function fixture(overrides: Partial<CreatePostgresqlAdminRestoreCoordinatorInput
     plan: { contractDigest: `sha256:${'b'.repeat(64)}` } as PostgresqlSchemaPlan,
     filesystem: { async apply() {} },
     inspectBackup: async (options) => {
-      expect(options.headContract).toBe(logicalSchemaContract)
+      expect(options.headContract).toBe(getLogicalSchemaContract())
       return inspection()
     },
     async preflightTarget({ operationId }) {
@@ -104,7 +104,7 @@ function fixture(overrides: Partial<CreatePostgresqlAdminRestoreCoordinatorInput
       }
     },
     async restoreBackup(options) {
-      expect(options.headContract).toBe(logicalSchemaContract)
+      expect(options.headContract).toBe(getLogicalSchemaContract())
       restoreOperations.push(options.restoreOperationId)
       return {
         manifest: inspection().manifest,

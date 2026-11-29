@@ -390,7 +390,7 @@ describeV2Providers(
       180_000,
     )
   },
-  { initialSourceVersion: 'head' },
+  { initialSourceVersion: 'head', resetStrategy: 'truncate' },
 )
 
 test('B owns skills/versions exclusively; X retains the entry conversion claim', () => {
@@ -894,5 +894,5 @@ describeV2Providers(
       180_000,
     )
   },
-  { initialSourceVersion: 'head' },
+  { initialSourceVersion: 'head', resetStrategy: 'truncate' },
 )

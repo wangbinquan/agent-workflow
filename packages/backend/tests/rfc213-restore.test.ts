@@ -22,7 +22,7 @@ import { composeRepositoryBackupPreparation } from '@/bootstrap/repositoryBackup
 
 import { taskFixture, workflowFixture } from './helpers/model'
 import {
-  logicalSchemaContract,
+  getLogicalSchemaContract,
   persistenceSchemaBinding,
   substitutePersistenceSchemaHistory,
 } from '@/bootstrap/persistenceSchema'
@@ -181,7 +181,12 @@ describe('RFC-213 restore roundtrip (AC-1)', () => {
 
         // Backup the seeded state.
         const db = openDb({ path: dbPath })
-        const res = await createBackup({ contract: logicalSchemaContract, db, appHome, now: 1 })
+        const res = await createBackup({
+          contract: getLogicalSchemaContract(),
+          db,
+          appHome,
+          now: 1,
+        })
         const originalGeneration = sqliteOf(db)
           .query("SELECT generation_id FROM aw_meta_generations WHERE state='active'")
           .get() as { generation_id: string }
@@ -278,7 +283,7 @@ describe('RFC-213 restore — crash-safe swap over a live WAL', () => {
         await seedWorkflows(dbPath, 2)
         const db = openDb({ path: dbPath })
         const backup = await createBackup({
-          contract: logicalSchemaContract,
+          contract: getLogicalSchemaContract(),
           db,
           appHome,
           now: 1,
@@ -338,7 +343,7 @@ describe('RFC-213 restore refusals leave the live DB untouched', () => {
 
         const db = openDb({ path: dbPath })
         const backup = await createBackup({
-          contract: logicalSchemaContract,
+          contract: getLogicalSchemaContract(),
           db,
           appHome,
           now: 1,
@@ -422,7 +427,7 @@ describe('RFC-213 restore refusals leave the live DB untouched', () => {
         // A real backup carrying a fully admitted successor contract, ahead of this binary.
         const db = openDb({ path: dbPath })
         const backup = await createBackup({
-          contract: logicalSchemaContract,
+          contract: getLogicalSchemaContract(),
           db,
           appHome,
           now: 1,
@@ -474,7 +479,7 @@ describe('RFC-213 restore refusals leave the live DB untouched', () => {
 
         const db = openDb({ path: dbPath })
         const backup = await createBackup({
-          contract: logicalSchemaContract,
+          contract: getLogicalSchemaContract(),
           db,
           appHome,
           now: 1,
@@ -508,7 +513,7 @@ describe('RFC-213 restore refusals leave the live DB untouched', () => {
       await seedWorkflows(dbPath, 2)
       const db = openDb({ path: dbPath })
       const backup = await createBackup({
-        contract: logicalSchemaContract,
+        contract: getLogicalSchemaContract(),
         db,
         appHome,
         now: 1,
@@ -567,7 +572,7 @@ describe('RFC-213 G4a mismatch-protect: restore suspends auto-recovery for non-t
       const runningId = await mkTask('running')
       const doneId = await mkTask('done')
       const backup = await createBackup({
-        contract: logicalSchemaContract,
+        contract: getLogicalSchemaContract(),
         db,
         appHome,
         now: 1,
@@ -610,8 +615,8 @@ describe('restore CLI wrapper guard rails', () => {
         composeLocalSystemOperations({
           schemaHistory: persistenceSchemaBinding.history,
           repositoryBackupPreparationFactory: composeRepositoryBackupPreparation,
-          contract: logicalSchemaContract,
-          ...composeStandaloneLocalSystemOperationsSelection(logicalSchemaContract),
+          contract: getLogicalSchemaContract(),
+          ...composeStandaloneLocalSystemOperationsSelection(getLogicalSchemaContract()),
         }),
       )
       expect(noArg.status).toBe('error')
@@ -622,8 +627,8 @@ describe('restore CLI wrapper guard rails', () => {
         composeLocalSystemOperations({
           schemaHistory: persistenceSchemaBinding.history,
           repositoryBackupPreparationFactory: composeRepositoryBackupPreparation,
-          contract: logicalSchemaContract,
-          ...composeStandaloneLocalSystemOperationsSelection(logicalSchemaContract),
+          contract: getLogicalSchemaContract(),
+          ...composeStandaloneLocalSystemOperationsSelection(getLogicalSchemaContract()),
         }),
       )
       expect(missing.status).toBe('error')
@@ -648,7 +653,7 @@ describe('impl-gate P1-4 — restore takes a FILESYSTEM safety copy (config.json
         const dbPath = join(appHome, 'db.sqlite')
         const db = openDb({ path: dbPath })
         const backup = await createBackup({
-          contract: logicalSchemaContract,
+          contract: getLogicalSchemaContract(),
           db,
           appHome,
           now: 1,
@@ -682,7 +687,7 @@ describe('impl-gate P1-4 — restore takes a FILESYSTEM safety copy (config.json
         const dbPath2 = join(appHome2, 'db.sqlite')
         const db2 = openDb({ path: dbPath2 })
         const backup2 = await createBackup({
-          contract: logicalSchemaContract,
+          contract: getLogicalSchemaContract(),
           db: db2,
           appHome: appHome2,
           now: 1,
@@ -807,7 +812,7 @@ describe('impl-gate P2-15 / P1-1 — restore CLI ordering', () => {
     try {
       const db = openDb({ path: join(appHome, 'db.sqlite') })
       const backup = await createBackup({
-        contract: logicalSchemaContract,
+        contract: getLogicalSchemaContract(),
         db,
         appHome,
         now: 1,
@@ -820,8 +825,8 @@ describe('impl-gate P2-15 / P1-1 — restore CLI ordering', () => {
         composeLocalSystemOperations({
           schemaHistory: persistenceSchemaBinding.history,
           repositoryBackupPreparationFactory: composeRepositoryBackupPreparation,
-          contract: logicalSchemaContract,
-          ...composeStandaloneLocalSystemOperationsSelection(logicalSchemaContract),
+          contract: getLogicalSchemaContract(),
+          ...composeStandaloneLocalSystemOperationsSelection(getLogicalSchemaContract()),
         }),
       )
       expect(res.status).toBe('ok')
@@ -832,8 +837,8 @@ describe('impl-gate P2-15 / P1-1 — restore CLI ordering', () => {
         composeLocalSystemOperations({
           schemaHistory: persistenceSchemaBinding.history,
           repositoryBackupPreparationFactory: composeRepositoryBackupPreparation,
-          contract: logicalSchemaContract,
-          ...composeStandaloneLocalSystemOperationsSelection(logicalSchemaContract),
+          contract: getLogicalSchemaContract(),
+          ...composeStandaloneLocalSystemOperationsSelection(getLogicalSchemaContract()),
         }),
       )
       expect(apply.status).toBe('error')
@@ -856,8 +861,8 @@ describe('impl-gate P2-15 / P1-1 — restore CLI ordering', () => {
         composeLocalSystemOperations({
           schemaHistory: persistenceSchemaBinding.history,
           repositoryBackupPreparationFactory: composeRepositoryBackupPreparation,
-          contract: logicalSchemaContract,
-          ...composeStandaloneLocalSystemOperationsSelection(logicalSchemaContract),
+          contract: getLogicalSchemaContract(),
+          ...composeStandaloneLocalSystemOperationsSelection(getLogicalSchemaContract()),
         }),
       )
       expect(res.status).toBe('error')

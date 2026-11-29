@@ -1,7 +1,7 @@
 // RFC-349 — the existing System Operations backup command must project to the
 // live PostgreSQL provider adapter without exposing provider details publicly.
 
-import { logicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { describe, expect, test } from 'bun:test'
 import { createPostgresqlAdminBackupCoordinator } from '@/modules/system-operations/infrastructure/postgresqlAdminBackupCoordinator'
 import type { CreatePostgresqlProviderBackupOptions } from '@/modules/system-operations/infrastructure/postgresqlProviderBackup'
@@ -24,8 +24,8 @@ describe('RFC-349 PostgreSQL admin backup coordinator', () => {
     let received: CreatePostgresqlProviderBackupOptions | undefined
     const coordinator = createPostgresqlAdminBackupCoordinator({
       schemaHistory: persistenceSchemaBinding.history,
-      headContract: logicalSchemaContract,
-      contract: logicalSchemaContract,
+      headContract: getLogicalSchemaContract(),
+      contract: getLogicalSchemaContract(),
       runtime,
       db: NEUTRAL_DATABASE,
       appHome: '/provider-owned/application-home',
@@ -50,7 +50,7 @@ describe('RFC-349 PostgreSQL admin backup coordinator', () => {
     })
     expect(calls).toEqual(['prepare', 'backup'])
     expect(received).toMatchObject({
-      headContract: logicalSchemaContract,
+      headContract: getLogicalSchemaContract(),
       runtime,
       appHome: '/provider-owned/application-home',
       includeWorktrees: true,
@@ -64,8 +64,8 @@ describe('RFC-349 PostgreSQL admin backup coordinator', () => {
     let backups = 0
     const coordinator = createPostgresqlAdminBackupCoordinator({
       schemaHistory: persistenceSchemaBinding.history,
-      headContract: logicalSchemaContract,
-      contract: logicalSchemaContract,
+      headContract: getLogicalSchemaContract(),
+      contract: getLogicalSchemaContract(),
       runtime: {
         provider: 'postgresql',
         generationId: 'dbg_pg_admin_backup_02',
@@ -93,8 +93,8 @@ describe('RFC-349 PostgreSQL admin backup coordinator', () => {
     const received: CreatePostgresqlProviderBackupOptions[] = []
     const coordinator = createPostgresqlAdminBackupCoordinator({
       schemaHistory: persistenceSchemaBinding.history,
-      headContract: logicalSchemaContract,
-      contract: logicalSchemaContract,
+      headContract: getLogicalSchemaContract(),
+      contract: getLogicalSchemaContract(),
       runtime: ADMIN_BACKUP_RUNTIME,
       db: NEUTRAL_DATABASE,
       appHome: '/provider-owned/application-home',

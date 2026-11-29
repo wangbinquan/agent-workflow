@@ -27,25 +27,9 @@ import {
   type ObserverActivationRecord,
 } from '../domain/model'
 
-declare const AW_E2E_BUILD: boolean | undefined
+import { effectiveObserverPollIntervalMs } from '@/platform/background/daemonCadence'
 
-/**
- * RFC-631: E2E-build-only observer poll interval cap. Production binaries define
- * `AW_E2E_BUILD=false` (dead-code eliminated) and source `bun test` leaves it
- * undefined, so production polling intervals are never altered.
- */
-export function effectiveObserverPollIntervalMs(
-  configuredMs: number,
-  env: Readonly<Record<string, string | undefined>> = process.env,
-  isE2eBuild: boolean = typeof AW_E2E_BUILD === 'boolean' && AW_E2E_BUILD,
-): number {
-  if (!isE2eBuild) return configuredMs
-  const raw = env.AW_E2E_OBSERVER_POLL_CAP_MS?.trim()
-  if (!raw || !/^[1-9]\d*$/.test(raw)) return configuredMs
-  const capMs = Number(raw)
-  if (!Number.isSafeInteger(capMs) || capMs <= 0) return configuredMs
-  return Math.min(configuredMs, capMs)
-}
+export { effectiveObserverPollIntervalMs }
 
 function sourceWhere(db: object, ref: EventExactRef) {
   const { eventSources } = tablesOf(db)

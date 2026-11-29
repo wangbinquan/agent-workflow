@@ -42,10 +42,10 @@ import type {
 } from '@/platform/persistence/postgresqlRuntime'
 import { digestSchemaContract } from '@/platform/persistence/schemaContract'
 import { buildPostgresqlSchemaPlan } from '@/platform/persistence/postgresqlSchema'
-import { logicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { persistenceHead, persistencePostgresqlCatalogs } from '@/bootstrap/persistenceHead'
 
-const CONTRACT = logicalSchemaContract
+const CONTRACT = getLogicalSchemaContract()
 const PLAN = buildPostgresqlSchemaPlan(CONTRACT, {
   schemaHistory: persistenceSchemaBinding.history,
 })

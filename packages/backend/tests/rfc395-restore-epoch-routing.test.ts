@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { classifyRestoreArtifact } from '@/bootstrap/epochMigrationEntry'
 import { composeLocalEpochSwitch } from '@/bootstrap/epochMigration'
 import { persistenceHead, persistencePostgresqlCatalogs } from '@/bootstrap/persistenceHead'
-import { logicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { resolveConfigurationValue } from '@/platform/configuration/configurationValues'
 import { openDb } from '@/db/client'
 import { createBackup } from '@/platform/persistence/sqlite/systemProviderBackup'
@@ -52,7 +52,7 @@ test('non-backup archives retain the restore and stage refusal before epoch rout
       validateBackupForStage(tarball, {
         schemaHistory: persistenceSchemaBinding.history,
         appHome: root,
-        contract: logicalSchemaContract,
+        contract: getLogicalSchemaContract(),
       }),
     ).rejects.toThrow('stage refused: backup contains no db.sqlite (not a backup tarball?)')
     expect(existsSync(join(root, '.restore-pending'))).toBeFalse()
@@ -107,7 +107,7 @@ test('an aliased epoch-1 SQLite backup is frozen conversion input and cannot ent
       config: resolveConfigurationValue({}),
       env: process.env,
       head: persistenceHead(),
-      catalogArtifacts: persistencePostgresqlCatalogs(),
+      catalogArtifacts: () => persistencePostgresqlCatalogs(),
     })
     const result = await application.restoreBackup({ artifact: tarball })
     expect(result.operationId).toBeTruthy()
@@ -135,7 +135,7 @@ test('AC-7 an epoch-1 SQLite backup restores through the production entry over a
     const installedSource = openDb({ path: join(installedHome, 'db.sqlite') })
     await workflowFixture(installedSource, { id: 'current-workflow', name: 'current', definition })
     const installedBackup = await createBackup({
-      contract: logicalSchemaContract,
+      contract: getLogicalSchemaContract(),
       db: installedSource,
       appHome: installedHome,
     })
@@ -143,7 +143,7 @@ test('AC-7 an epoch-1 SQLite backup restores through the production entry over a
     const selected = resolveDatabaseProviderRuntimeForRestore({
       liveSchema: persistenceSchemaBinding,
       config: { provider: 'sqlite' },
-      contract: logicalSchemaContract,
+      contract: getLogicalSchemaContract(),
       sqlitePath: join(appHome, 'db.sqlite'),
       generationPointerPath: pointerPath,
       operationsRoot: join(appHome, 'database-migrations'),
@@ -154,7 +154,7 @@ test('AC-7 an epoch-1 SQLite backup restores through the production entry over a
         schemaHistory: persistenceSchemaBinding.history,
         appHome,
         dbPath: selected.sqlitePath,
-        contract: logicalSchemaContract,
+        contract: getLogicalSchemaContract(),
         noSafetyBackup: true,
       })
     } finally {
@@ -188,7 +188,7 @@ test('AC-7 an epoch-1 SQLite backup restores through the production entry over a
       config: resolveConfigurationValue({}),
       env: process.env,
       head: persistenceHead(),
-      catalogArtifacts: persistencePostgresqlCatalogs(),
+      catalogArtifacts: () => persistencePostgresqlCatalogs(),
     })
     const planned = await application.restoreBackup({ artifact: tarball })
     expect(planned.plan.payload.blocks).toEqual([])
@@ -229,7 +229,7 @@ test('an epoch-2 native backup is selected for native restore and retains busine
       definition: '{"$schema_version":3,"inputs":[],"nodes":[],"edges":[]}',
     })
     const backup = await createBackup({
-      contract: logicalSchemaContract,
+      contract: getLogicalSchemaContract(),
       db,
       appHome: root,
       now: 1,
@@ -284,7 +284,7 @@ for (const skipIntegrityCheck of [false, true])
         validateBackupForStage(tarball, {
           schemaHistory: persistenceSchemaBinding.history,
           appHome: join(root, 'stage'),
-          contract: logicalSchemaContract,
+          contract: getLogicalSchemaContract(),
           skipIntegrityCheck,
         }),
       ).rejects.toBeInstanceOf(RestoreIntegrityError)
@@ -293,7 +293,7 @@ for (const skipIntegrityCheck of [false, true])
           schemaHistory: persistenceSchemaBinding.history,
           appHome: join(root, 'cold'),
           dbPath: join(root, 'cold/db.sqlite'),
-          contract: logicalSchemaContract,
+          contract: getLogicalSchemaContract(),
           skipIntegrityCheck,
           noSafetyBackup: true,
         }),
@@ -315,7 +315,7 @@ test('AF-D8 native restore into a new home publishes a generation only after res
       definition: '{"$schema_version":3,"inputs":[],"nodes":[],"edges":[]}',
     })
     const backup = await createBackup({
-      contract: logicalSchemaContract,
+      contract: getLogicalSchemaContract(),
       db: source,
       appHome: sourceHome,
     })
@@ -323,7 +323,7 @@ test('AF-D8 native restore into a new home publishes a generation only after res
     const selected = resolveDatabaseProviderRuntimeForRestore({
       liveSchema: persistenceSchemaBinding,
       config: { provider: 'sqlite' },
-      contract: logicalSchemaContract,
+      contract: getLogicalSchemaContract(),
       sqlitePath: join(appHome, 'db.sqlite'),
       generationPointerPath: pointerPath,
       operationsRoot: join(appHome, 'database-migrations'),
@@ -335,7 +335,7 @@ test('AF-D8 native restore into a new home publishes a generation only after res
         schemaHistory: persistenceSchemaBinding.history,
         appHome,
         dbPath: selected.sqlitePath,
-        contract: logicalSchemaContract,
+        contract: getLogicalSchemaContract(),
         noSafetyBackup: true,
       })
       const pointer = readGenerationPointerV2(pointerPath)

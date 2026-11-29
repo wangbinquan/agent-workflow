@@ -29,7 +29,7 @@ import { openPostgresqlLogicalSource } from '@/platform/persistence/postgresqlLo
 import { openPostgresqlLogicalTarget } from '@/platform/persistence/postgresqlLogicalTarget'
 import { createPostgresqlDatabaseRuntime } from '@/platform/persistence/postgresqlRuntime'
 import { buildPostgresqlSchemaPlan } from '@/platform/persistence/postgresqlSchema'
-import { logicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { openSqliteLogicalSource } from '@/platform/persistence/sqliteLogicalSource'
 
 const roots: string[] = []
@@ -77,7 +77,7 @@ describe('RFC-349 real SQLite to PostgreSQL logical migration', () => {
       writeFileSync(sourcePath, sqlite.serialize())
       sqlite.close()
 
-      const contract = logicalSchemaContract
+      const contract = getLogicalSchemaContract()
       const plan = buildPostgresqlSchemaPlan(contract, {
         schemaHistory: persistenceSchemaBinding.history,
       })
@@ -127,7 +127,7 @@ describe('RFC-349 real SQLite to PostgreSQL logical migration', () => {
       })
       const target = await openPostgresqlLogicalTarget({
         schemaHistory: persistenceSchemaBinding.history,
-        headContract: logicalSchemaContract,
+        headContract: getLogicalSchemaContract(),
         runtime,
         operationId: 'dbm_real_postgresql_01',
         sourceGenerationId: 'dbg_real_sqlite_01',

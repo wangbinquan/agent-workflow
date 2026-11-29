@@ -10,7 +10,7 @@
 // all statuses → the terminal task gets captured → "terminal not captured" reds.
 
 import { taskFixture, workflowFixture } from './helpers/model'
-import { logicalSchemaContract } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract } from '@/bootstrap/persistenceSchema'
 import { afterEach, describe, expect, test } from 'bun:test'
 import type { Database } from 'bun:sqlite'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -231,7 +231,7 @@ describe('RFC-213 G4a worktree capture + reconstruct', () => {
     const { extractTarGz } = await import('../src/platform/persistence/archive')
     const { readManifest } = await import('../src/platform/persistence/sqlite/systemBackupManifest')
     const res = await createBackup({
-      contract: logicalSchemaContract,
+      contract: getLogicalSchemaContract(),
       db,
       appHome,
       includeWorktrees: true,

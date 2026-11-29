@@ -5,7 +5,7 @@ import {
   contentExclusive,
 } from '@/platform/content/composition'
 import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
-import { logicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { PostgresqlDatabaseConfigSchema, type DatabaseConfig } from '@agent-workflow/shared'
 import { composeCrewStationDatabaseBackups } from '@/modules/system-operations/composition/crewstationDatabaseBackups'
 import { composeCrewStationObjectPublications } from '@/modules/system-operations/composition/crewstationObjectPublications'
@@ -192,7 +192,7 @@ export const createCrewStationMaintenanceEffects: MaintenanceWorkerEffectsFactor
         }),
       ]),
       databaseBackups: composeCrewStationDatabaseBackups({
-        contract: logicalSchemaContract,
+        contract: getLogicalSchemaContract(),
         schemaHistory: persistenceSchemaBinding.history,
         db,
         runtime,

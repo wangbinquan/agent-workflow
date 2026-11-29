@@ -2,7 +2,15 @@
 // Only Bun/Node builtins are used so this module can run both from `scripts/rfc359-p0-mutations.ts`
 // and from `scripts/ci/run-postgresql-gate.ts` inside the shared 4-slot PostgreSQL worker pool.
 import { createHash } from 'node:crypto'
-import { closeSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs'
+import {
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { join, resolve } from 'node:path'
 import { stripVTControlCharacters } from 'node:util'
 
@@ -66,6 +74,9 @@ export interface P0ScheduledTask {
   readonly provider: Provider
   readonly phaseIndex: number
   readonly phase: Phase
+  readonly partIndex?: number
+  readonly partCount?: number
+  readonly parentPhase?: Phase
 }
 
 export type RunPhaseFn = (
@@ -89,6 +100,7 @@ export interface P0MutationCoordinatorOptions {
   sourceFiles?: readonly string[]
   runPhaseFn?: RunPhaseFn
   onLog?: (line: string) => void
+  maxBaselineBatches?: number
 }
 
 export interface P0MutationCoordinator {
@@ -887,8 +899,52 @@ export async function runPhase(
 }
 
 /**
+ * Splits a multi-file baseline phase (`!phase.mutation && phase.failures.length === 0`) into up to
+ * `maxBatches` file-grouped sub-phases balanced by test count, keeping all cases from one file in
+ * the same sub-phase. Single-file, empty, or mutation phases are returned untouched.
+ */
+export function partitionBaselinePhase(phase: Phase, maxBatches = 4): readonly Phase[] {
+  if (phase.mutation !== undefined || phase.failures.length > 0) return [phase]
+  const byFile = new Map<string, TestCase[]>()
+  for (const testCase of phase.passes) {
+    const existing = byFile.get(testCase.file)
+    if (existing) existing.push(testCase)
+    else byFile.set(testCase.file, [testCase])
+  }
+  const groups = [...byFile.entries()].map(([file, tests], index) => ({ file, tests, index }))
+  if (groups.length <= 1 || maxBatches <= 1) return [phase]
+
+  const batchCount = Math.min(maxBatches, groups.length)
+  const buckets: { tests: TestCase[]; count: number }[] = Array.from(
+    { length: batchCount },
+    () => ({ tests: [], count: 0 }),
+  )
+  const orderedGroups = [...groups].sort(
+    (a, b) => b.tests.length - a.tests.length || a.index - b.index,
+  )
+  for (const group of orderedGroups) {
+    let best = 0
+    for (let i = 1; i < buckets.length; i++) {
+      if (buckets[i]!.count < buckets[best]!.count) best = i
+    }
+    buckets[best]!.tests.push(...group.tests)
+    buckets[best]!.count += group.tests.length
+  }
+  return buckets
+    .filter((bucket) => bucket.tests.length > 0)
+    .map((bucket, idx) => ({
+      id: `${phase.id}.part-${idx + 1}`,
+      passes: bucket.tests,
+      failures: [],
+    }))
+}
+
+/**
  * Coordinates the per-provider DAG (`current-before` -> concurrent mutations -> `current-after`)
  * across any number of shared workers without letting idle workers exit early during DAG barriers.
+ * Multi-file `current-before` / `current-after` baseline phases are partitioned into up to 4
+ * file-grouped sub-batches executed concurrently across the shared worker pool and merged back
+ * into a single deterministic `PhaseRunResult` and `${provider}-${phase.id}.log`.
  * Results and failures are always written to `results.json` in deterministic `(provider, phase)` order.
  */
 export function createP0MutationCoordinator(
@@ -902,6 +958,7 @@ export function createP0MutationCoordinator(
   const trackedSourceFiles = options.sourceFiles ?? sourceFiles
   const runPhaseFn = options.runPhaseFn ?? runPhase
   const onLog = options.onLog ?? ((line: string) => console.log(line))
+  const maxBaselineBatches = options.maxBaselineBatches ?? 4
 
   mkdirSync(outputDir, { recursive: true })
 
@@ -909,24 +966,46 @@ export function createP0MutationCoordinator(
   const startedAt = new Date().toISOString()
   const resultsPath = join(outputDir, 'results.json')
   const mutationCount = Math.max(0, phases.length - 2)
+  const beforeParts: readonly Phase[] =
+    phases.length > 0 ? partitionBaselinePhase(phases[0]!, maxBaselineBatches) : []
+  const afterParts: readonly Phase[] =
+    phases.length >= 2 ? partitionBaselinePhase(phases[phases.length - 1]!, maxBaselineBatches) : []
+  const beforeSplit = beforeParts.length > 1
+  const afterSplit = afterParts.length > 1
+
+  interface SplitPhaseAccumulator {
+    nextPart: number
+    completedParts: number
+    startedAt: number | null
+    partResults: (PhaseRunResult | undefined)[]
+    partFailures: (string | undefined)[]
+  }
 
   interface ProviderDagState {
-    beforeStarted: boolean
+    before: SplitPhaseAccumulator
     beforeDone: boolean
     beforeValid: boolean
     nextMutationOffset: number
     completedMutations: number
-    afterStarted: boolean
+    after: SplitPhaseAccumulator
     afterDone: boolean
   }
 
+  const createAccumulator = (count: number): SplitPhaseAccumulator => ({
+    nextPart: 0,
+    completedParts: 0,
+    startedAt: null,
+    partResults: Array.from({ length: count }, () => undefined),
+    partFailures: Array.from({ length: count }, () => undefined),
+  })
+
   const providerStates: ProviderDagState[] = providers.map(() => ({
-    beforeStarted: phases.length === 0,
+    before: createAccumulator(beforeParts.length),
     beforeDone: phases.length === 0,
     beforeValid: false,
     nextMutationOffset: 0,
     completedMutations: 0,
-    afterStarted: phases.length === 0,
+    after: createAccumulator(afterParts.length),
     afterDone: phases.length === 0,
   }))
 
@@ -1001,17 +1080,27 @@ export function createP0MutationCoordinator(
 
   const claimNextReadyTask = (): P0ScheduledTask | null => {
     if (phases.length === 0) return null
-    // 1. Start each provider's `current-before` baseline as soon as a slot is free so
-    //    both sqlite and postgresql mutation pools unlock quickly.
-    for (let providerIndex = 0; providerIndex < providers.length; providerIndex++) {
-      const state = providerStates[providerIndex]!
-      if (!state.beforeStarted) {
-        state.beforeStarted = true
-        return {
-          providerIndex,
-          provider: providers[providerIndex]!,
-          phaseIndex: 0,
-          phase: phases[0]!,
+    // 1. Start each provider's `current-before` baseline (round-robin across sub-batches so both
+    //    sqlite and postgresql saturate slots immediately and unlock mutation pools quickly).
+    for (let partOffset = 0; partOffset < beforeParts.length; partOffset++) {
+      for (let providerIndex = 0; providerIndex < providers.length; providerIndex++) {
+        const state = providerStates[providerIndex]!
+        if (state.before.nextPart === partOffset) {
+          state.before.nextPart++
+          if (state.before.startedAt === null) state.before.startedAt = Date.now()
+          return {
+            providerIndex,
+            provider: providers[providerIndex]!,
+            phaseIndex: 0,
+            phase: beforeParts[partOffset]!,
+            ...(beforeSplit
+              ? {
+                  partIndex: partOffset,
+                  partCount: beforeParts.length,
+                  parentPhase: phases[0]!,
+                }
+              : {}),
+          }
         }
       }
     }
@@ -1029,23 +1118,34 @@ export function createP0MutationCoordinator(
         }
       }
     }
-    // 3. Dispatch `current-after` once all mutations for that provider have completed.
+    // 3. Dispatch `current-after` (split into concurrent sub-batches when multi-file) once all
+    //    mutations for that provider have completed.
     if (phases.length >= 2) {
       const afterIndex = phases.length - 1
-      for (let providerIndex = 0; providerIndex < providers.length; providerIndex++) {
-        const state = providerStates[providerIndex]!
-        if (
-          state.beforeDone &&
-          state.beforeValid &&
-          state.completedMutations === mutationCount &&
-          !state.afterStarted
-        ) {
-          state.afterStarted = true
-          return {
-            providerIndex,
-            provider: providers[providerIndex]!,
-            phaseIndex: afterIndex,
-            phase: phases[afterIndex]!,
+      for (let partOffset = 0; partOffset < afterParts.length; partOffset++) {
+        for (let providerIndex = 0; providerIndex < providers.length; providerIndex++) {
+          const state = providerStates[providerIndex]!
+          if (
+            state.beforeDone &&
+            state.beforeValid &&
+            state.completedMutations === mutationCount &&
+            state.after.nextPart === partOffset
+          ) {
+            state.after.nextPart++
+            if (state.after.startedAt === null) state.after.startedAt = Date.now()
+            return {
+              providerIndex,
+              provider: providers[providerIndex]!,
+              phaseIndex: afterIndex,
+              phase: afterParts[partOffset]!,
+              ...(afterSplit
+                ? {
+                    partIndex: partOffset,
+                    partCount: afterParts.length,
+                    parentPhase: phases[afterIndex]!,
+                  }
+                : {}),
+            }
           }
         }
       }
@@ -1077,6 +1177,138 @@ export function createP0MutationCoordinator(
       failure = `${task.provider}/${task.phase.id}: ${error instanceof Error ? error.stack : String(error)}`
     }
 
+    const state = providerStates[task.providerIndex]!
+    if (
+      task.parentPhase !== undefined &&
+      task.partIndex !== undefined &&
+      task.partCount !== undefined
+    ) {
+      const parentPhase = task.parentPhase
+      const acc = task.phaseIndex === 0 ? state.before : state.after
+      acc.partResults[task.partIndex] = result
+      acc.partFailures[task.partIndex] = failure
+      acc.completedParts++
+      if (acc.completedParts < task.partCount) {
+        wakeAll()
+        return
+      }
+
+      const mergedLogPath = join(outputDir, `${task.provider}-${parentPhase.id}.log`)
+      const logChunks: string[] = []
+      for (let i = 0; i < task.partCount; i++) {
+        const partRes = acc.partResults[i]
+        const partFail = acc.partFailures[i]
+        let chunk = ''
+        if (partRes && existsSync(partRes.logPath)) {
+          chunk = readFileSync(partRes.logPath, 'utf8')
+          if (partRes.logPath !== mergedLogPath) {
+            rmSync(partRes.logPath, { force: true })
+          }
+        } else if (partRes) {
+          chunk = [...partRes.actualPasses, ...partRes.actualFailures, ...partRes.reasons].join(
+            '\n',
+          )
+        } else if (partFail) {
+          chunk = partFail
+        }
+        logChunks.push(
+          `=== [${partRes?.phase ?? `${parentPhase.id}.part-${i + 1}`}] ===\n${chunk.trimEnd()}\n`,
+        )
+      }
+      const mergedRaw = logChunks.join('\n')
+      writeFileSync(mergedLogPath, mergedRaw, 'utf8')
+
+      const expectedPasses = parentPhase.passes
+        .map((testCase) => fullName(testCase, task.provider))
+        .sort()
+      const expectedFailures: string[] = []
+      const actualPasses = acc.partResults.flatMap((part) => part?.actualPasses ?? []).sort()
+      const actualFailures = acc.partResults.flatMap((part) => part?.actualFailures ?? []).sort()
+      const mergedReasons: string[] = []
+      let mergedExitCode = 0
+      let mergedSignalCode: Bun.Subprocess['signalCode'] = null
+      for (let i = 0; i < task.partCount; i++) {
+        const partRes = acc.partResults[i]
+        const partFail = acc.partFailures[i]
+        const partLabel = partRes?.phase ?? `${parentPhase.id}.part-${i + 1}`
+        if (partRes === undefined) {
+          if (mergedExitCode === 0) mergedExitCode = 1
+          mergedReasons.push(partFail ?? `${partLabel}: missing sub-batch result`)
+        } else {
+          if (partRes.exitCode !== 0 && mergedExitCode === 0) mergedExitCode = partRes.exitCode
+          if (partRes.signalCode !== null && mergedSignalCode === null)
+            mergedSignalCode = partRes.signalCode
+          if (!partRes.valid) {
+            for (const reason of partRes.reasons) {
+              mergedReasons.push(`${partLabel}: ${reason}`)
+            }
+          }
+        }
+      }
+      if (JSON.stringify(actualPasses) !== JSON.stringify(expectedPasses)) {
+        mergedReasons.push('passing test names differ')
+      }
+      if (actualFailures.length > 0) {
+        mergedReasons.push('failing test names differ')
+      }
+      const allSummariesPresent = acc.partResults.every(
+        (part) =>
+          part !== undefined &&
+          part.summary.pass !== undefined &&
+          part.summary.fail !== undefined &&
+          part.summary.expects !== undefined,
+      )
+      const mergedSummary = allSummariesPresent
+        ? {
+            pass: acc.partResults.reduce((sum, part) => sum + (part!.summary.pass ?? 0), 0),
+            fail: acc.partResults.reduce((sum, part) => sum + (part!.summary.fail ?? 0), 0),
+            expects: acc.partResults.reduce((sum, part) => sum + (part!.summary.expects ?? 0), 0),
+          }
+        : { pass: undefined, fail: undefined, expects: undefined }
+      const mergedValid =
+        mergedReasons.length === 0 &&
+        mergedExitCode === 0 &&
+        mergedSignalCode === null &&
+        acc.partResults.every((part) => part !== undefined && part.valid)
+
+      const mergedResult: PhaseRunResult = {
+        provider: task.provider,
+        phase: parentPhase.id,
+        mutation: null,
+        command: [process.execPath, 'test', ...new Set(parentPhase.passes.map((t) => t.file))],
+        exitCode: mergedExitCode,
+        signalCode: mergedSignalCode,
+        durationMs: Math.max(0, Date.now() - (acc.startedAt ?? Date.now())),
+        logPath: mergedLogPath,
+        logSha256: hash(mergedRaw),
+        valid: mergedValid,
+        reasons: mergedReasons,
+        expectedPasses,
+        expectedFailures,
+        actualPasses,
+        actualFailures,
+        summary: mergedSummary,
+      }
+      resultsGrid[task.providerIndex]![task.phaseIndex] = mergedResult
+      if (!mergedResult.valid) {
+        failuresGrid[task.providerIndex]![task.phaseIndex] =
+          `${task.provider}/${parentPhase.id}: ${mergedResult.reasons.join('; ')}`
+      }
+      if (task.phaseIndex === 0) {
+        state.beforeDone = true
+        state.beforeValid = mergedResult.valid
+        if (phases.length === 1) {
+          state.afterDone = true
+        }
+      } else if (task.phaseIndex === phases.length - 1) {
+        state.afterDone = true
+      }
+
+      save(false)
+      wakeAll()
+      return
+    }
+
     if (result !== undefined) {
       resultsGrid[task.providerIndex]![task.phaseIndex] = result
     }
@@ -1084,12 +1316,10 @@ export function createP0MutationCoordinator(
       failuresGrid[task.providerIndex]![task.phaseIndex] = failure
     }
 
-    const state = providerStates[task.providerIndex]!
     if (task.phaseIndex === 0) {
       state.beforeDone = true
       state.beforeValid = result !== undefined && result.valid
       if (phases.length === 1) {
-        state.afterStarted = true
         state.afterDone = true
       }
     } else if (task.phaseIndex === phases.length - 1) {

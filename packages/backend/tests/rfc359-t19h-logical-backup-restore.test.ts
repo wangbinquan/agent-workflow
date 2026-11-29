@@ -7,7 +7,7 @@
 // PostgreSQL head. While the history held a single version the root *was* the head, so this file
 // never exercised that bridge. The native provider round trips stay on the head.
 import { persistenceHead, persistenceHistory } from '@/bootstrap/persistenceHead'
-import { logicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { EPOCH2_META_TABLES } from '@/modules/system-operations/composition/schema'
 import { createSqliteBaseline } from '@/platform/persistence/sqlite/baseline'
 import { bindSqliteClient } from '@/db/client'
@@ -75,7 +75,7 @@ let history: PostgresqlMigrationHistory
 beforeAll(async () => {
   history = await loadPostgresqlMigrationHistory({
     schemaHistory: persistenceSchemaBinding.history,
-    headContract: logicalSchemaContract,
+    headContract: getLogicalSchemaContract(),
   })
 })
 
@@ -287,7 +287,7 @@ describe('RFC-359 T19h epoch-2 logical backup restore protocol', () => {
     const backupDigest = digest(fixture.backup.path)
     const inspection = await inspectPortableDatabaseBackup({
       schemaHistory: persistenceSchemaBinding.history,
-      headContract: logicalSchemaContract,
+      headContract: getLogicalSchemaContract(),
       tarballPath: fixture.backup.path,
       appHome: fixture.appHome,
       restoreOperationId: restoreOperation,
@@ -298,7 +298,7 @@ describe('RFC-359 T19h epoch-2 logical backup restore protocol', () => {
     const receiver = protocolTarget()
     const result = await restorePortableDatabaseBackup({
       schemaHistory: persistenceSchemaBinding.history,
-      headContract: logicalSchemaContract,
+      headContract: getLogicalSchemaContract(),
       tarballPath: fixture.backup.path,
       appHome: fixture.appHome,
       restoreOperationId: restoreOperation,
@@ -381,7 +381,7 @@ describe('RFC-359 T19h epoch-2 logical backup restore protocol', () => {
     await expect(
       restoreLogicalDatabaseBackup({
         schemaHistory: persistenceSchemaBinding.history,
-        headContract: logicalSchemaContract,
+        headContract: getLogicalSchemaContract(),
         artifactRoot: fixture.artifactRoot,
         expectedEnvelopeFileDigest: fixture.exported.envelopeFileDigest,
         restoreOperationId: restoreOperation,
@@ -400,7 +400,7 @@ describe('RFC-359 T19h epoch-2 logical backup restore protocol', () => {
     await expect(
       restoreLogicalDatabaseBackup({
         schemaHistory: persistenceSchemaBinding.history,
-        headContract: logicalSchemaContract,
+        headContract: getLogicalSchemaContract(),
         artifactRoot: fixture.artifactRoot,
         expectedEnvelopeFileDigest: fixture.exported.envelopeFileDigest,
         restoreOperationId: restoreOperation,
@@ -415,7 +415,7 @@ describe('RFC-359 T19h epoch-2 logical backup restore protocol', () => {
     await expect(
       restorePortableDatabaseBackup({
         schemaHistory: persistenceSchemaBinding.history,
-        headContract: logicalSchemaContract,
+        headContract: getLogicalSchemaContract(),
         tarballPath: fixture.backup.path,
         appHome: fixture.appHome,
         restoreOperationId: restoreOperation,
@@ -447,7 +447,7 @@ describe('RFC-359 T19h epoch-2 logical backup restore protocol', () => {
     await expect(
       restorePortableDatabaseBackup({
         schemaHistory: persistenceSchemaBinding.history,
-        headContract: logicalSchemaContract,
+        headContract: getLogicalSchemaContract(),
         tarballPath: fixture.backup.path,
         appHome: fixture.appHome,
         restoreOperationId: restoreOperation,
@@ -515,7 +515,7 @@ describe('RFC-359 T19h selected provider restore mechanisms', () => {
         await pool.unsafe('DROP SCHEMA IF EXISTS agent_workflow_meta CASCADE')
         const originalTarget = await openPostgresqlLogicalTarget({
           schemaHistory: persistenceSchemaBinding.history,
-          headContract: logicalSchemaContract,
+          headContract: getLogicalSchemaContract(),
           runtime,
           operationId: oldOperation,
           sourceGenerationId: oldGeneration,
@@ -525,7 +525,7 @@ describe('RFC-359 T19h selected provider restore mechanisms', () => {
         try {
           await restoreLogicalDatabaseBackup({
             schemaHistory: persistenceSchemaBinding.history,
-            headContract: logicalSchemaContract,
+            headContract: getLogicalSchemaContract(),
             artifactRoot: fixture.artifactRoot,
             expectedEnvelopeFileDigest: fixture.exported.envelopeFileDigest,
             restoreOperationId: oldOperation,
@@ -570,7 +570,7 @@ describe('RFC-359 T19h selected provider restore mechanisms', () => {
         await pool.unsafe('DROP SCHEMA agent_workflow_meta CASCADE')
         const restored = await restorePostgresqlProviderBackup({
           schemaHistory: persistenceSchemaBinding.history,
-          headContract: logicalSchemaContract,
+          headContract: getLogicalSchemaContract(),
           tarballPath: backup.path,
           appHome: fixture.appHome,
           restoreOperationId: restoreOperation,
@@ -693,7 +693,7 @@ describe('RFC-359 T19h selected provider restore mechanisms', () => {
         await pool.unsafe('DROP SCHEMA IF EXISTS agent_workflow_meta CASCADE')
         const restored = await restorePostgresqlProviderBackup({
           schemaHistory: persistenceSchemaBinding.history,
-          headContract: logicalSchemaContract,
+          headContract: getLogicalSchemaContract(),
           tarballPath: fixture.backup.path,
           appHome: fixture.appHome,
           restoreOperationId: restoreOperation,

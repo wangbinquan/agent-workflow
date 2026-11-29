@@ -271,157 +271,9 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
 
   for (const shape of shapes) {
     test(
-      `${shape.name}: inherited call space preserves the container and member layout`,
+      `${shape.name}: inherited call space, checkpoint layout, and rollback plan/execute preserve member layout`,
       async () => {
         // Single non-root member, sites 1–2: both call launchers must inherit the iso container.
-        const { task } = await fixture(shape)
-        const runId = ulid()
-        await nodeRunFixture(harness.db, {
-          id: runId,
-          taskId: task.id,
-          nodeId: 'call',
-          status: 'running',
-        })
-        const handle = await createIsoUnderLock({
-          binding: createTestIsolationBinding({
-            persistence: createTaskExecutionPersistence(harness.db, {
-              workspacePresence: createFileWorkspacePresenceQueries(),
-              terminalWorkspacePrune: neverPruneTerminalWorkspaces,
-              humanGateOpen: composeHumanGateOpenParticipantFactory(),
-              historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
-              recoveryHumanGates: o2Ports(harness.db).collaborationReads.recovery,
-            }),
-          }),
-          writeSem: new Semaphore(1),
-          appHome,
-          taskId: task.id,
-          isoKeyRunId: runId,
-          canonRepos: task.repos,
-        })
-        cleanup.push(() => discardNodeIso(bindIsolationCleanup(), handle))
-        const childId = ulid()
-        const space = inheritedCallSpace({
-          parentMounts: task.repos.map((repo) => repo.mountPath),
-          parentWorktreePath: task.worktreePath,
-          branch: task.branch,
-          iso: handle,
-          childId,
-        })
-        expect(space.worktreePath).toBe(handle.containerPath)
-        expect(space.kind).toBe(shape.scalar ? 'single' : 'multi')
-        expect(space.spaceKind).toBe('inherited')
-        expect(space.taskId).toBe(childId)
-        expect(space.branch).toBe(task.branch)
-        expect(space.baseCommit).toBe(handle.repos[0]!.baseSnapshot)
-        expect(space.repos.map((repo) => repo.mountPath)).toEqual([...shape.mounts])
-        for (const [index, repo] of space.repos.entries()) {
-          expect(repo.worktreePath).toBe(join(space.worktreePath, repo.mountPath))
-          expect(repo.worktreePath).toBe(handle.repos[index]!.isoWorktreePath)
-          expect(repo.baseCommit).toBe(handle.repos[index]!.baseSnapshot)
-        }
-        expect(space.cleanup).toEqual({
-          taskId: childId,
-          ownedRoot: null,
-          worktrees: [],
-          state: 'owned',
-          report: null,
-        })
-      },
-      TIMEOUT,
-    )
-
-    for (const side of ['base', 'worktree'] as const) {
-      test(
-        `${shape.name}: ${side} file content reads the selected member`,
-        async () => {
-          // Single non-root member, site 4: read the member path and its own baseline.
-          const { task } = await fixture(shape)
-          change(task)
-          const store = createTaskWorktreeLocator(harness.db)
-          for (const mount of shape.mounts) {
-            const answer = await getTaskFileContent(store, task.id, {
-              path: 'src/a.ts',
-              side,
-              repo: repoKeyWire(mount),
-            })
-            expect(answer).toMatchObject({
-              exists: true,
-              content: `export function value() { return ${side === 'base' ? 1 : 2} }\n`,
-            })
-          }
-          if (shape.scalar) {
-            expect(
-              await getTaskFileContent(store, task.id, { path: 'src/a.ts', side }),
-            ).toMatchObject({ exists: true })
-          }
-        },
-        TIMEOUT,
-      )
-
-      if (!shape.scalar) {
-        test(
-          `${shape.name}: ${side} file content requires the repo key`,
-          async () => {
-            // Single non-root member, site 4: omission must reject just as for multiple members.
-            const { task } = await fixture(shape)
-            const store = createTaskWorktreeLocator(harness.db)
-            for (const repo of [undefined, '']) {
-              await expect(
-                getTaskFileContent(store, task.id, { path: 'src/a.ts', side, repo }),
-              ).rejects.toMatchObject({ code: 'file-content-repo-required', status: 422 })
-            }
-            await expect(
-              getTaskFileContent(store, task.id, { path: 'src/a.ts', side, repo: 'missing' }),
-            ).rejects.toMatchObject({ code: 'file-content-repo-not-found', status: 404 })
-          },
-          TIMEOUT,
-        )
-      }
-    }
-
-    test(
-      `${shape.name}: call-chain expansion runs in the member named by the ref`,
-      async () => {
-        // Single non-root member, site 3: strip the mount before expanding, then restore it.
-        const { task } = await fixture(shape)
-        for (const repo of task.repos) writeCallChain(repo.worktreePath)
-        const readModel = createTaskExecutionReadModels(harness.db).callGraphWorkspace
-        for (const mount of shape.mounts) {
-          const prefix = shape.scalar ? '' : `${mount}/`
-          const targets = await getCallTargets(readModel, task.id, `${prefix}src/A.java#A.run`)
-          expect(targets).toHaveLength(1)
-          expect(targets[0]).toMatchObject({
-            label: 'charge()',
-            resolution: 'resolved',
-            ref: `${prefix}src/OrderService.java#OrderService.charge`,
-            ownerClass: `${prefix}src/OrderService.java::OrderService`,
-          })
-        }
-      },
-      TIMEOUT,
-    )
-
-    if (!shape.scalar) {
-      test(
-        `${shape.name}: call-chain expansion requires the mount prefix`,
-        async () => {
-          // Single non-root member, site 3: an unprefixed ref must not fall through to the container.
-          const { task } = await fixture(shape)
-          await expect(
-            getCallTargets(
-              createTaskExecutionReadModels(harness.db).callGraphWorkspace,
-              task.id,
-              'src/A.java#A.run',
-            ),
-          ).rejects.toMatchObject({ code: 'call-target-repo-unresolved', status: 404 })
-        },
-        TIMEOUT,
-      )
-    }
-
-    test(
-      `${shape.name}: materialized root and member paths agree with checkpoint layout`,
-      async () => {
         const { task, definition } = await fixture(shape)
         expect(existsSync(join(task.worktreePath, '.git'))).toBe(shape.scalar)
         for (const repo of task.repos) {
@@ -458,6 +310,34 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
           canonRepos: task.repos,
         })
         cleanup.push(() => discardNodeIso(bindIsolationCleanup(), handle))
+        const childId = ulid()
+        const space = inheritedCallSpace({
+          parentMounts: task.repos.map((repo) => repo.mountPath),
+          parentWorktreePath: task.worktreePath,
+          branch: task.branch,
+          iso: handle,
+          childId,
+        })
+        expect(space.worktreePath).toBe(handle.containerPath)
+        expect(space.kind).toBe(shape.scalar ? 'single' : 'multi')
+        expect(space.spaceKind).toBe('inherited')
+        expect(space.taskId).toBe(childId)
+        expect(space.branch).toBe(task.branch)
+        expect(space.baseCommit).toBe(handle.repos[0]!.baseSnapshot)
+        expect(space.repos.map((repo) => repo.mountPath)).toEqual([...shape.mounts])
+        for (const [index, repo] of space.repos.entries()) {
+          expect(repo.worktreePath).toBe(join(space.worktreePath, repo.mountPath))
+          expect(repo.worktreePath).toBe(handle.repos[index]!.isoWorktreePath)
+          expect(repo.baseCommit).toBe(handle.repos[index]!.baseSnapshot)
+        }
+        expect(space.cleanup).toEqual({
+          taskId: childId,
+          ownedRoot: null,
+          worktrees: [],
+          state: 'owned',
+          report: null,
+        })
+
         await persistIsoBase(binding, runId, handle)
         const trees = await snapshotNodeIsoFinal(handle)
         await persistIsoNodeTree(binding, runId, trees, handle)
@@ -493,135 +373,61 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
         expect(rebuilt.repos.map((r) => r.baseSnapshot)).toEqual(
           handle.repos.map((r) => r.baseSnapshot),
         )
-      },
-      TIMEOUT,
-    )
 
-    test(
-      `${shape.name}: task diff uses each member baseline and canonical prefix`,
-      async () => {
-        const { task } = await fixture(shape)
+        // Rollback plan & execute against member snapshots on the same materialized workspace.
+        const snapshots: Record<string, string> = {}
+        for (const repo of task.repos) {
+          writeFileSync(
+            join(repo.worktreePath, 'src/a.ts'),
+            'export function value() { return 10 }\n',
+          )
+          snapshots[repo.mountPath] = await legacyStashSnapshotFixture(repo.worktreePath)
+          expect(snapshots[repo.mountPath]).not.toBe('')
+        }
         change(task)
-        const diff = await taskDiffProjection(
-          {
-            workspaceReads: createFileRepositoryWorkspaceReadQueries(),
-            db: harness.db,
-            createWorkflowExecutionQueries,
-          },
-          task.id,
-        )
-        expect(diff.diff).toContain('+export function value() { return 2 }')
-        expect(diff.baseCommit).toBe(shape.scalar ? task.baseCommit : null)
-        expect(diff.diff.includes('# === Repo:')).toBe(!shape.scalar)
-        if (!shape.scalar)
-          for (const mount of shape.mounts) expect(diff.diff).toContain(`# === Repo: ${mount} ===`)
-      },
-      TIMEOUT,
-    )
-
-    for (const scope of ['task', 'node'] as const) {
-      test(
-        `${shape.name}: ${scope} structural diff retains every changed member`,
-        async () => {
-          const { task } = await fixture(shape)
-          const runId = ulid()
-          await nodeRunFixture(harness.db, {
-            id: runId,
-            taskId: task.id,
-            nodeId: 'A',
-            status: 'running',
-            startedAt: 1,
-            checkpoints: task.repos.map((repo) => ({
-              mountPath: repo.mountPath,
-              preSnapshot: repo.baseCommit ?? undefined,
-            })),
-          })
-          change(task)
-          const diff = await getTaskStructuralDiff(
-            localCodeReviewReads(createTaskCodeWorkspaceQueries(harness.db)),
-            task.id,
-            scope,
-            runId,
-          )
-          expect(diff.status).toBe('ok')
-          expect(diff.files.map((f) => f.filePath).sort()).toEqual(
-            shape.mounts.map((mount) => join(mount, 'src/a.ts')).sort(),
-          )
-          expect(diff.summary.methods.modified).toBe(shape.mounts.length)
-        },
-        TIMEOUT,
-      )
-    }
-
-    test(
-      `${shape.name}: wrapper structural scope uses the single-root contract`,
-      async () => {
-        const { task } = await fixture(shape)
-        const runId = ulid()
+        const rollbackRunId = ulid()
         await nodeRunFixture(harness.db, {
-          id: runId,
+          id: rollbackRunId,
+          checkpoints: Object.entries(snapshots).map(([mountPath, preSnapshot]) => ({
+            mountPath,
+            preSnapshot,
+          })),
           taskId: task.id,
-          nodeId: 'G',
-          status: 'running',
-          wrapperProgressJson: JSON.stringify({
-            kind: 'git',
-            baseline: task.baseCommit,
-            phase: 'awaiting',
-          }),
+          nodeId: 'A',
+          status: 'failed',
         })
-        change(task)
-        const read = getTaskStructuralDiff(
-          localCodeReviewReads(createTaskCodeWorkspaceQueries(harness.db)),
-          task.id,
-          'wrapper',
-          runId,
+        const rollbackRun = (await createNodeRunQueries(harness.db).readWithCheckpoints(
+          rollbackRunId,
+        ))!.rollback
+        const target = (await loadRollbackTarget(harness.db, task.id))!
+        const plan = planNodeRunRollbackTargets(target, rollbackRun)
+        expect(plan.map((r) => [r.worktreePath, r.snapshot])).toEqual(
+          task.repos.map((r) => [r.worktreePath, snapshots[r.mountPath]!]),
         )
-        if (shape.scalar) expect((await read).files.map((f) => f.filePath)).toEqual(['src/a.ts'])
-        else
-          await expect(read).rejects.toMatchObject({
-            code: 'structural-wrapper-scope-multi-repo-unsupported',
-          })
+        const rollbackResult = await rollbackNodeRunWorktrees(target, rollbackRun, {}, log)
+        expect(rollbackResult).toEqual({ attempted: true, failures: [] })
+        for (const repo of task.repos) {
+          expect(readFileSync(join(repo.worktreePath, 'src/a.ts'), 'utf8')).toContain('return 10')
+          expect(existsSync(join(repo.worktreePath, 'notes.md'))).toBe(false)
+        }
       },
       TIMEOUT,
     )
 
     test(
-      `${shape.name}: narrative enumerates member files even with a stored structural artifact`,
+      `${shape.name}: file content, symbols, code intel, and call-chain expansion resolve members`,
       async () => {
         const { task } = await fixture(shape)
-        change(task)
-        await settle(task.id, 'done')
-        await composeLocalCodeReviewArtifacts().writeStructuralDiff(
-          { taskId: task.id, scope: 'task', generation: '1' },
-          storedDiff(task.id),
-        )
-        const narrative = await buildNarrativeInput(
-          localCodeReviewReads(createTaskCodeWorkspaceQueries(harness.db)),
-          task,
-        )
-        const files = narrative.groups.flatMap((g) => g.files)
-        expect(files.filter((f) => f.filePath === 'notes.md')).toHaveLength(shape.mounts.length)
-        expect(
-          files
-            .filter((f) => f.filePath === 'notes.md')
-            .map((f) => f.repoLabel ?? '')
-            .sort(),
-        ).toEqual([...shape.mounts].sort())
-      },
-      TIMEOUT,
-    )
+        const store = createTaskWorktreeLocator(harness.db)
+        const codeReads = localCodeReviewReads(createTaskCodeWorkspaceQueries(harness.db))
 
-    for (const operation of ['symbols', 'intel'] as const) {
-      for (const side of ['base', 'worktree'] as const) {
-        test(
-          `${shape.name}: ${side} ${operation} resolves the selected member`,
-          async () => {
-            const { task } = await fixture(shape)
-            const reads = localCodeReviewReads(createTaskCodeWorkspaceQueries(harness.db))
+        // Symbols & baseline code intel on untouched base/worktree.
+        for (const operation of ['symbols', 'intel'] as const) {
+          for (const side of ['base', 'worktree'] as const) {
             for (const mount of shape.mounts) {
               const repo = mount === '' ? '.' : mount
               if (operation === 'symbols') {
-                const symbols = await getTaskFileSymbols(reads, task.id, {
+                const symbols = await getTaskFileSymbols(codeReads, task.id, {
                   path: 'src/a.ts',
                   side,
                   repo,
@@ -629,7 +435,7 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
                 expect(symbols.status).toBe('ok')
                 expect(symbols.symbols.map((s) => s.name)).toContain('value')
               } else {
-                const answer = await getCodeIntel(reads, task.id, {
+                const answer = await getCodeIntel(codeReads, task.id, {
                   path: 'src/a.ts',
                   side,
                   repo,
@@ -644,101 +450,179 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
                 expect(answer.degradedReason === 'multi-repo-baseline-limited').toBe(!shape.scalar)
               }
             }
-          },
-          TIMEOUT,
-        )
-      }
-    }
+          }
+        }
+
+        // File content base/worktree + non-scalar repo-key enforcement.
+        change(task)
+        for (const side of ['base', 'worktree'] as const) {
+          for (const mount of shape.mounts) {
+            const answer = await getTaskFileContent(store, task.id, {
+              path: 'src/a.ts',
+              side,
+              repo: repoKeyWire(mount),
+            })
+            expect(answer).toMatchObject({
+              exists: true,
+              content: `export function value() { return ${side === 'base' ? 1 : 2} }\n`,
+            })
+          }
+          if (shape.scalar) {
+            expect(
+              await getTaskFileContent(store, task.id, { path: 'src/a.ts', side }),
+            ).toMatchObject({ exists: true })
+          } else {
+            for (const repo of [undefined, '']) {
+              await expect(
+                getTaskFileContent(store, task.id, { path: 'src/a.ts', side, repo }),
+              ).rejects.toMatchObject({ code: 'file-content-repo-required', status: 422 })
+            }
+            await expect(
+              getTaskFileContent(store, task.id, { path: 'src/a.ts', side, repo: 'missing' }),
+            ).rejects.toMatchObject({ code: 'file-content-repo-not-found', status: 404 })
+          }
+        }
+
+        // Call-chain expansion + non-scalar mount-prefix enforcement.
+        for (const repo of task.repos) writeCallChain(repo.worktreePath)
+        const readModel = createTaskExecutionReadModels(harness.db).callGraphWorkspace
+        for (const mount of shape.mounts) {
+          const prefix = shape.scalar ? '' : `${mount}/`
+          const targets = await getCallTargets(readModel, task.id, `${prefix}src/A.java#A.run`)
+          expect(targets).toHaveLength(1)
+          expect(targets[0]).toMatchObject({
+            label: 'charge()',
+            resolution: 'resolved',
+            ref: `${prefix}src/OrderService.java#OrderService.charge`,
+            ownerClass: `${prefix}src/OrderService.java::OrderService`,
+          })
+        }
+        if (!shape.scalar) {
+          await expect(
+            getCallTargets(readModel, task.id, 'src/A.java#A.run'),
+          ).rejects.toMatchObject({ code: 'call-target-repo-unresolved', status: 404 })
+        }
+      },
+      TIMEOUT,
+    )
 
     test(
-      `${shape.name}: legacy path output is read from the first member`,
+      `${shape.name}: task diff, structural diff (task/node/wrapper), narrative, and legacy path output`,
       async () => {
         const { task } = await fixture(shape)
-        const runId = ulid()
+        const nodeRunId = ulid()
+        await nodeRunFixture(harness.db, {
+          id: nodeRunId,
+          taskId: task.id,
+          nodeId: 'A',
+          status: 'running',
+          startedAt: 1,
+          checkpoints: task.repos.map((repo) => ({
+            mountPath: repo.mountPath,
+            preSnapshot: repo.baseCommit ?? undefined,
+          })),
+        })
+        const wrapperRunId = ulid()
+        await nodeRunFixture(harness.db, {
+          id: wrapperRunId,
+          taskId: task.id,
+          nodeId: 'G',
+          status: 'running',
+          wrapperProgressJson: JSON.stringify({
+            kind: 'git',
+            baseline: task.baseCommit,
+            phase: 'awaiting',
+          }),
+        })
+        change(task)
+
+        const diff = await taskDiffProjection(
+          {
+            workspaceReads: createFileRepositoryWorkspaceReadQueries(),
+            db: harness.db,
+            createWorkflowExecutionQueries,
+          },
+          task.id,
+        )
+        expect(diff.diff).toContain('+export function value() { return 2 }')
+        expect(diff.baseCommit).toBe(shape.scalar ? task.baseCommit : null)
+        expect(diff.diff.includes('# === Repo:')).toBe(!shape.scalar)
+        if (!shape.scalar)
+          for (const mount of shape.mounts) expect(diff.diff).toContain(`# === Repo: ${mount} ===`)
+
+        const codeReads = localCodeReviewReads(createTaskCodeWorkspaceQueries(harness.db))
+        for (const scope of ['task', 'node'] as const) {
+          const sdiff = await getTaskStructuralDiff(codeReads, task.id, scope, nodeRunId)
+          expect(sdiff.status).toBe('ok')
+          expect(sdiff.files.map((f) => f.filePath).sort()).toEqual(
+            shape.mounts.map((mount) => join(mount, 'src/a.ts')).sort(),
+          )
+          expect(sdiff.summary.methods.modified).toBe(shape.mounts.length)
+        }
+
+        const wrapperRead = getTaskStructuralDiff(codeReads, task.id, 'wrapper', wrapperRunId)
+        if (shape.scalar)
+          expect((await wrapperRead).files.map((f) => f.filePath)).toEqual(['src/a.ts'])
+        else
+          await expect(wrapperRead).rejects.toMatchObject({
+            code: 'structural-wrapper-scope-multi-repo-unsupported',
+          })
+
+        // Legacy path output from first member.
+        const outputRunId = ulid()
         writeFileSync(join(task.repos[0]!.worktreePath, 'notes.md'), 'artifact\n')
         await nodeRunFixture(harness.db, {
-          id: runId,
+          id: outputRunId,
           taskId: task.id,
           nodeId: 'A',
           status: 'done',
         })
         await nodeRunOutputFixture(harness.db, {
-          nodeRunId: runId,
+          nodeRunId: outputRunId,
           portName: 'result',
           content: 'notes.md',
           kind: 'path<md>',
         })
         const found = await createTaskExecutionReadModels(harness.db).portArtifacts.find({
           taskId: task.id,
-          nodeRunId: runId,
+          nodeRunId: outputRunId,
           portName: 'result',
           actor: { userId: 'workspace-reader', canReadAllTasks: true },
         })
         expect(found.status).toBe('found')
         if (found.status !== 'found') throw new Error(found.status)
         const { artifact } = found
-        const result = await composePortArtifactOperations(
+        const artifactResult = await composePortArtifactOperations(
           createFilePortArtifactContent(appHome),
         ).read({
           ...artifact,
           fallbackWorkspaceRef: artifact.worktreePath,
           only: 0,
         })
-        expect(result.items[0]?.body).toBe('artifact\n')
-        expect(result.items[0]?.path).toBe(join(shape.mounts[0]!, 'notes.md'))
+        expect(artifactResult.items[0]?.body).toBe('artifact\n')
+        expect(artifactResult.items[0]?.path).toBe(join(shape.mounts[0]!, 'notes.md'))
+
+        // Narrative enumeration with stored structural diff artifact.
+        await settle(task.id, 'done')
+        await composeLocalCodeReviewArtifacts().writeStructuralDiff(
+          { taskId: task.id, scope: 'task', generation: '1' },
+          storedDiff(task.id),
+        )
+        const narrative = await buildNarrativeInput(codeReads, task)
+        const files = narrative.groups.flatMap((g) => g.files)
+        expect(files.filter((f) => f.filePath === 'notes.md')).toHaveLength(shape.mounts.length)
+        expect(
+          files
+            .filter((f) => f.filePath === 'notes.md')
+            .map((f) => f.repoLabel ?? '')
+            .sort(),
+        ).toEqual([...shape.mounts].sort())
       },
       TIMEOUT,
     )
 
-    for (const operation of ['plan', 'execute'] as const) {
-      test(
-        `${shape.name}: rollback ${operation} uses member snapshots`,
-        async () => {
-          const { task } = await fixture(shape)
-          const snapshots: Record<string, string> = {}
-          for (const repo of task.repos) {
-            writeFileSync(
-              join(repo.worktreePath, 'src/a.ts'),
-              'export function value() { return 10 }\n',
-            )
-            snapshots[repo.mountPath] = await legacyStashSnapshotFixture(repo.worktreePath)
-            expect(snapshots[repo.mountPath]).not.toBe('')
-          }
-          change(task)
-          const runId = ulid()
-          await nodeRunFixture(harness.db, {
-            id: runId,
-            checkpoints: Object.entries(snapshots).map(([mountPath, preSnapshot]) => ({
-              mountPath,
-              preSnapshot,
-            })),
-            taskId: task.id,
-            nodeId: 'A',
-            status: 'failed',
-          })
-          const run = (await createNodeRunQueries(harness.db).readWithCheckpoints(runId))!.rollback
-          const target = (await loadRollbackTarget(harness.db, task.id))!
-          if (operation === 'plan') {
-            const plan = planNodeRunRollbackTargets(target, run)
-            expect(plan.map((r) => [r.worktreePath, r.snapshot])).toEqual(
-              task.repos.map((r) => [r.worktreePath, snapshots[r.mountPath]!]),
-            )
-          } else {
-            const result = await rollbackNodeRunWorktrees(target, run, {}, log)
-            expect(result).toEqual({ attempted: true, failures: [] })
-            for (const repo of task.repos) {
-              expect(readFileSync(join(repo.worktreePath, 'src/a.ts'), 'utf8')).toContain(
-                'return 10',
-              )
-              expect(existsSync(join(repo.worktreePath, 'notes.md'))).toBe(false)
-            }
-          }
-        },
-        TIMEOUT,
-      )
-    }
     test(
-      `${shape.name}: resume preflight rejects a surviving container with no member`,
+      `${shape.name}: resume preflight and child lifecycle resume admission check member presence`,
       async () => {
         const { task } = await fixture(shape)
         const preflight = () =>
@@ -749,19 +633,7 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
             existsSync,
           )
         await preflight()
-        for (const repo of task.repos) rmSync(repo.worktreePath, { recursive: true, force: true })
-        await expect(preflight()).rejects.toMatchObject({
-          code: 'task-worktree-missing',
-          status: 410,
-        })
-      },
-      TIMEOUT,
-    )
 
-    test(
-      `${shape.name}: child lifecycle resume admission also checks member presence`,
-      async () => {
-        const { task } = await fixture(shape)
         await settle(task.id, 'interrupted')
         const dependencies = {
           historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
@@ -786,7 +658,12 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
         const input = { taskId: task.id, runtime: { runConfig: { appHome } } }
         expect((await prepareResumeTaskProjection(dependencies, input)).taskId).toBe(task.id)
         await settle(task.id, 'interrupted')
+
         for (const repo of task.repos) rmSync(repo.worktreePath, { recursive: true, force: true })
+        await expect(preflight()).rejects.toMatchObject({
+          code: 'task-worktree-missing',
+          status: 410,
+        })
         await expect(prepareResumeTaskProjection(dependencies, input)).rejects.toMatchObject({
           code: 'task-worktree-missing',
           status: 410,

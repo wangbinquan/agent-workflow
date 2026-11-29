@@ -4,7 +4,7 @@
 
 import { withNativeTransactions } from './helpers/nativeTransactions'
 import { buildFrozenEpoch1LogicalSchemaContract } from '@/platform/persistence/migration/epoch1/contract'
-import { logicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { persistenceHead } from '@/bootstrap/persistenceHead'
 import { setDefaultTimeout, describe, expect, test } from 'bun:test'
 import { PostgresqlDatabaseConfigSchema } from '@agent-workflow/shared'
@@ -292,11 +292,13 @@ describe('RFC-349 frozen epoch-1 converter-input finalization', () => {
   })
 })
 
-const LIVE_PLAN = buildPostgresqlSchemaPlan(logicalSchemaContract, {
+const LIVE_PLAN = buildPostgresqlSchemaPlan(getLogicalSchemaContract(), {
   schemaHistory: persistenceSchemaBinding.history,
 })
-const LIVE_TABLE = logicalSchemaContract.tables.find((table) => table.id === 'maintenance_state')!
-const LIVE_EXPECTED = logicalSchemaContract.tables.map((table) => ({
+const LIVE_TABLE = getLogicalSchemaContract().tables.find(
+  (table) => table.id === 'maintenance_state',
+)!
+const LIVE_EXPECTED = getLogicalSchemaContract().tables.map((table) => ({
   table: table.id,
   disposition: table.disposition,
   rowCount: table.id === LIVE_TABLE.id ? 2 : 0,
@@ -358,8 +360,8 @@ async function liveFixture(
       runtime,
       operationId: 'dbm_target_0001',
       sourceGenerationId: 'dbg_source_0001',
-      headContract: logicalSchemaContract,
-      contract: logicalSchemaContract,
+      headContract: getLogicalSchemaContract(),
+      contract: getLogicalSchemaContract(),
       plan: LIVE_PLAN,
     })
   let first = await open()
@@ -368,7 +370,7 @@ async function liveFixture(
     LIVE_TABLE,
     createLogicalTableChunk({
       operationId: 'dbm_target_0001',
-      contract: logicalSchemaContract,
+      contract: getLogicalSchemaContract(),
       table: LIVE_TABLE,
       chunkIndex: 0,
       rows: [1, 2].map((n) =>
@@ -430,7 +432,7 @@ describeV3Providers('RFC-349 live epoch-2 PostgreSQL logical target finalization
       await target.finalizeSchema(10, LIVE_EXPECTED)
       const analyze = fake.statements.filter((sql) => sql.startsWith('ANALYZE '))
       expect(analyze).toEqual(
-        logicalSchemaContract.tables.map(
+        getLogicalSchemaContract().tables.map(
           (table) => `ANALYZE "agent_workflow"."${table.providerTables.postgresql}"`,
         ),
       )
@@ -449,7 +451,7 @@ describeV3Providers('RFC-349 live epoch-2 PostgreSQL logical target finalization
       const first = fake.statements.length
       await target.finalizeSchema(11, LIVE_EXPECTED)
       expect(fake.statements.slice(first).filter((sql) => sql.startsWith('ANALYZE '))).toEqual(
-        logicalSchemaContract.tables.map(
+        getLogicalSchemaContract().tables.map(
           (table) => `ANALYZE "agent_workflow"."${table.providerTables.postgresql}"`,
         ),
       )
@@ -461,7 +463,7 @@ describeV3Providers('RFC-349 live epoch-2 PostgreSQL logical target finalization
   test('projects every live provider-specific physical table mapping', () => {
     expect(LIVE_PLAN.schemaEpoch).toBe(2)
     expect(LIVE_PLAN.digest).toBe(persistenceHead().postgresql.digest)
-    for (const table of logicalSchemaContract.tables)
+    for (const table of getLogicalSchemaContract().tables)
       expect(
         LIVE_PLAN.statements.find(
           (statement) => statement.kind === 'table' && statement.logicalId === table.id,

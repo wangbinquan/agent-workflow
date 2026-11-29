@@ -129,6 +129,9 @@ describe('RFC-627 backend tiering and PostgreSQL coverage invariants', () => {
     }[]
     const backendStep = steps.find((step) => step.name === 'Run backend doc-contract tests')
     expect(backendStep?.env?.AW_TEST_PROVIDERS).toBe('sqlite')
+    expect(backendStep?.run).toContain(
+      'bun scripts/ci/run-backend-file-list.ts --workers=4 --shared-pool',
+    )
     const backendFiles = [
       ...(backendStep?.run?.matchAll(/packages\/backend\/tests\/[A-Za-z0-9_./-]+\.test\.ts/g) ??
         []),

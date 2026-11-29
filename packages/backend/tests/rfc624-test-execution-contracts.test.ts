@@ -134,7 +134,7 @@ test('native Playwright keeps order and retries only the failing independent cas
 }, 70_000)
 
 describe('frontend source guards retain their original discovery and budgets', () => {
-  test('only audited pure-Node source files leave the DOM project, with exact include/exclude parity', () => {
+  test('4-project Vitest layout keeps strict disjoint completeness and exact include/exclude parity', () => {
     const config = frontendConfig as {
       resolve?: unknown
       test?: {
@@ -155,28 +155,57 @@ describe('frontend source guards retain their original discovery and budgets', (
     expect(config.test?.setupFiles).toBeUndefined()
     expect(config.test?.environment).toBeUndefined()
     const projects = config.test?.projects ?? []
-    expect(projects).toHaveLength(2)
+    expect(projects).toHaveLength(4)
     expect(projects.every((project) => project.extends === true)).toBe(true)
-    const node = projects.find((project) => project.test.name === 'source-guards')?.test
-    const dom = projects.find((project) => project.test.name === 'dom')?.test
-    expect(node?.environment).toBe('node')
-    const included = [...(node?.include as string[])]
-    expect(included.length).toBeGreaterThanOrEqual(200)
-    expect(new Set(included).size).toBe(included.length)
-    for (const file of nodeGuards) expect(included).toContain(file)
-    for (const file of included) {
+    const sourceGuards = projects.find((project) => project.test.name === 'source-guards')?.test
+    const nodeIsolated = projects.find((project) => project.test.name === 'node-isolated')?.test
+    const domIsolated = projects.find((project) => project.test.name === 'dom-isolated')?.test
+    const domShared = projects.find((project) => project.test.name === 'dom-shared')?.test
+
+    expect(sourceGuards?.environment).toBe('node')
+    expect(sourceGuards?.pool).toBe('threads')
+    expect(sourceGuards?.isolate).toBe(false)
+    expect(sourceGuards?.setupFiles ?? []).toEqual([])
+    const sourceGuardFiles = [...(sourceGuards?.include as string[])]
+    expect(sourceGuardFiles.length).toBeGreaterThanOrEqual(200)
+    expect(new Set(sourceGuardFiles).size).toBe(sourceGuardFiles.length)
+    for (const file of nodeGuards) expect(sourceGuardFiles).toContain(file)
+    for (const file of sourceGuardFiles) {
       expect(file.endsWith('.test.ts')).toBe(true)
       expect(existsSync(join(root, 'packages/frontend', file))).toBe(true)
     }
-    expect(node?.setupFiles ?? []).toEqual([])
-    expect(dom?.environment).toBe('happy-dom')
-    expect(dom?.setupFiles).toEqual(['./tests/setup.ts'])
-    expect(dom?.environmentOptions).toEqual({ happyDOM: { url: 'http://localhost/' } })
-    const domExclude = dom?.exclude as string[]
+
+    expect(nodeIsolated?.environment).toBe('node')
+    expect(nodeIsolated?.pool).toBe('forks')
+    expect(nodeIsolated?.isolate).toBe(true)
+    expect(nodeIsolated?.setupFiles ?? []).toEqual([])
+    const nodeIsolatedFiles = [...(nodeIsolated?.include as string[])]
+    expect(nodeIsolatedFiles).toEqual(['tests/e2e-harness.test.ts'])
+
+    expect(domIsolated?.environment).toBe('happy-dom')
+    expect(domIsolated?.pool).toBe('threads')
+    expect(domIsolated?.isolate).toBe(true)
+    expect(domIsolated?.setupFiles).toEqual(['./tests/setup.ts'])
+    expect(domIsolated?.environmentOptions).toEqual({ happyDOM: { url: 'http://localhost/' } })
+    const domIsolatedFiles = [...(domIsolated?.include as string[])]
+    expect(domIsolatedFiles.length).toBeGreaterThanOrEqual(100)
+    expect(new Set(domIsolatedFiles).size).toBe(domIsolatedFiles.length)
+    for (const file of domIsolatedFiles) {
+      expect(existsSync(join(root, 'packages/frontend', file))).toBe(true)
+    }
+
+    expect(domShared?.environment).toBe('happy-dom')
+    expect(domShared?.pool).toBe('threads')
+    expect(domShared?.isolate).toBe(false)
+    expect(domShared?.setupFiles).toEqual(['./tests/setup.ts'])
+    expect(domShared?.environmentOptions).toEqual({ happyDOM: { url: 'http://localhost/' } })
+    const domExclude = domShared?.exclude as string[]
     const domCustomExclude = domExclude.filter(
       (entry) => entry.startsWith('tests/') || entry.startsWith('src/'),
     )
-    expect([...domCustomExclude].sort()).toEqual([...included].sort())
-    expect(dom?.include).toBeUndefined()
+    const explicitUnion = [...sourceGuardFiles, ...nodeIsolatedFiles, ...domIsolatedFiles]
+    expect(new Set(explicitUnion).size).toBe(explicitUnion.length)
+    expect([...domCustomExclude].sort()).toEqual([...explicitUnion].sort())
+    expect(domShared?.include).toBeUndefined()
   })
 })

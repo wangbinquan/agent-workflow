@@ -15,7 +15,7 @@ import { openDb, createInMemoryDb, DbCorruptionError } from '@/db/client'
 import { prepareDatabaseProviderForBoot } from '@/modules/system-operations/composition'
 import { acquireLock } from '@/platform/execution/local/daemonLock'
 import { extractTarGz } from '@/platform/persistence/archive'
-import { logicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { persistenceHead } from '@/bootstrap/persistenceHead'
 import {
   prepareEpoch2DatabaseProviderRuntime,
@@ -53,7 +53,7 @@ function preparation(root: string) {
     generationPointerPath: join(root, 'database-generation.json'),
     operationsRoot: join(root, 'database-migrations'),
     lockPath: join(root, 'daemon.lock'),
-    contract: logicalSchemaContract,
+    contract: getLogicalSchemaContract(),
     liveSchema: persistenceSchemaBinding,
     sqliteOptions: {},
   }
@@ -141,7 +141,7 @@ test('fresh installation writes pointer v2 and one active installed generation',
     sqlitePath: path,
     generationPointerPath: join(root, 'database-generation.json'),
     operationsRoot: join(root, 'database-migrations'),
-    contract: logicalSchemaContract,
+    contract: getLogicalSchemaContract(),
     sqliteOptions: {},
   })
   try {
@@ -284,7 +284,7 @@ test('pointer v2 resolves the converted SQLite file rather than the default file
     sqlitePath: join(root, 'db.sqlite'),
     generationPointerPath: pointerPath,
     operationsRoot: join(root, 'database-migrations'),
-    contract: logicalSchemaContract,
+    contract: getLogicalSchemaContract(),
   })
   try {
     if (runtime.provider !== 'sqlite') throw new Error('fixture provider mismatch')
@@ -312,7 +312,7 @@ test('AF-D6 adopts the exact installed SQLite head left before pointer publicati
     sqlitePath: join(root, 'db.sqlite'),
     generationPointerPath: join(root, 'database-generation.json'),
     operationsRoot: join(root, 'database-migrations'),
-    contract: logicalSchemaContract,
+    contract: getLogicalSchemaContract(),
     sqliteOptions: {},
   })
   try {
@@ -340,7 +340,7 @@ test('AF-D6 refuses an unpublished SQLite head that has already accepted busines
       sqlitePath: join(root, 'db.sqlite'),
       generationPointerPath: join(root, 'database-generation.json'),
       operationsRoot: join(root, 'database-migrations'),
-      contract: logicalSchemaContract,
+      contract: getLogicalSchemaContract(),
       sqliteOptions: {},
     }),
   ).rejects.toThrow('epoch2-unpublished-installation-not-adoptable')
@@ -373,7 +373,7 @@ test('AF-D8 empty-home restore selection creates neither database nor pointer du
     sqlitePath: join(root, 'db.sqlite'),
     generationPointerPath: join(root, 'database-generation.json'),
     operationsRoot: join(root, 'database-migrations'),
-    contract: logicalSchemaContract,
+    contract: getLogicalSchemaContract(),
   })
   try {
     if (runtime.provider !== 'sqlite') throw new Error('fixture')

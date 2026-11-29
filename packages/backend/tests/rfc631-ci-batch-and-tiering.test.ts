@@ -63,6 +63,7 @@ describe('RFC-631 T1 — backend shared batch pool & LPT corpus clustering', () 
     expect(
       coreChannels.sharedReadOnly.length +
         coreChannels.sharedSqliteMigration.length +
+        coreChannels.sharedSqliteInMemory.length +
         coreChannels.isolated.length,
     ).toBe(core.length)
     expect(CORE_MIGRATION_SMOKE).toEqual([
@@ -213,41 +214,61 @@ describe('RFC-631 T1 — backend shared batch pool & LPT corpus clustering', () 
       expect(existsSync(`${timingsOut}.shared.json`)).toBe(false)
       expect(existsSync(`${timingsOut}.isolated.json`)).toBe(false)
 
-      // 3. Single-worker coverage mode MUST stay single-channel with --isolate so lcov.info is never overwritten.
+      // 3. RFC-634: coverage mode ALSO enables pure read-only shared batching with isolated
+      //    per-unit `--coverage-dir` merged deterministically into `coverageOut`.
       const coverageCommands: (readonly string[])[] = []
+      const coverageOut = join(dir, 'out', 'lcov.info')
       const covRes = await runBackendShard(
         { tier: 'core', current: 1, total: 1, seed: '77', timingsOut, coverage: true, workers: 1 },
         fakeRepo,
         async (command) => {
           coverageCommands.push(command)
+          const timingsFlag = command.find((arg) => arg.startsWith('--timings='))!
+          const outFile = timingsFlag.slice('--timings='.length)
+          const covDirFlag = command.find((arg) => arg.startsWith('--coverage-dir='))!
+          const covDir = covDirFlag.slice('--coverage-dir='.length)
+          mkdirSync(covDir, { recursive: true })
+          const fileArg = command.at(-1)!
           writeFileSync(
-            timingsOut,
-            JSON.stringify({ version: 1, files: { [sharedFile]: 50, [isolatedFile]: 130 } }),
+            join(covDir, 'lcov.info'),
+            `TN:\nSF:packages/backend/src/x.ts\nDA:1,1\nLF:1\nLH:1\nend_of_record\n`,
+          )
+          writeFileSync(
+            outFile,
+            JSON.stringify({ version: 1, files: { [fileArg]: fileArg === sharedFile ? 50 : 130 } }),
           )
           return 0
         },
+        { coverageOut },
       )
       expect(covRes.exitCode).toBe(0)
-      expect(coverageCommands).toHaveLength(1)
-      expect(coverageCommands[0]).toContain('--isolate')
+      expect(coverageCommands).toHaveLength(2)
+      expect(coverageCommands[0]).not.toContain('--isolate')
       expect(coverageCommands[0]).toContain('--coverage')
+      expect(coverageCommands[1]).toContain('--isolate')
+      expect(coverageCommands[1]).toContain('--coverage')
+      expect(readFileSync(coverageOut, 'utf8')).toContain('DA:1,2')
 
-      // 4. Non-core tier (`all`) MUST stay single-channel with --isolate.
+      // 4. RFC-634: `tier=all` enables pure read-only shared batching alongside isolated units.
       const allCommands: (readonly string[])[] = []
       await runBackendShard(
         { tier: 'all', current: 1, total: 1, seed: '77', timingsOut, coverage: false },
         fakeRepo,
         async (command) => {
           allCommands.push(command)
+          const timingsFlag = command.find((arg) => arg.startsWith('--timings='))!
+          const outFile = timingsFlag.slice('--timings='.length)
+          const fileArg = command.at(-1)!
           writeFileSync(
-            timingsOut,
-            JSON.stringify({ version: 1, files: { [sharedFile]: 50, [isolatedFile]: 130 } }),
+            outFile,
+            JSON.stringify({ version: 1, files: { [fileArg]: fileArg === sharedFile ? 50 : 130 } }),
           )
           return 0
         },
       )
-      expect(allCommands).toHaveLength(1)
-      expect(allCommands[0]).toContain('--isolate')
+      expect(allCommands).toHaveLength(2)
+      expect(allCommands[0]).not.toContain('--isolate')
+      expect(allCommands[1]).toContain('--isolate')
 
       // 5. buildBunTestCommand respects isolate=false explicitly.
       expect(

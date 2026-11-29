@@ -10,12 +10,14 @@ import { filterBackendTestsByTier } from '../../../../scripts/ci/backend-shards'
 import {
   SHARED_BATCH_POOL_FILES,
   SHARED_CORPUS_CLUSTER_FILES,
+  SQLITE_INMEMORY_BATCH_POOL_FILES,
   SQLITE_MIGRATION_BATCH_POOL_FILES,
 } from '../../../../scripts/ci/backend-shared-pool'
 import { isFrontendTestOnlyPath } from '../../../../scripts/ci/classify-ci-changes'
 import { OS_CORE_E2E_SPECS } from '../../../../scripts/ci/e2e-shards'
 import {
   BACKEND_DOC_CONTRACT_TESTS,
+  BACKEND_E2E_CONTRACT_TESTS,
   BACKEND_FRONTEND_CONTRACT_TESTS,
   BACKEND_FRONTEND_FAST_PATH_TESTS,
 } from '../../../../scripts/ci/run-backend-frontend-contract-tests'
@@ -1248,6 +1250,7 @@ const BACKEND_FRONTEND_MULTI_PURPOSE_SKIP = new Set([
   'scripts/ci/backend-shards.ts',
   'scripts/ci/backend-shared-pool.ts',
   'scripts/ci/e2e-shards.ts',
+  'scripts/ci/run-backend-file-list.ts',
 ])
 
 const FRONTEND_SYMBOL_CALLS = new Set([
@@ -1283,6 +1286,9 @@ const BACKEND_NON_PATH_CALLEES = new Set([
   'isFrontendTestOnlyPath',
   'isBackendTestOnlyPath',
   'isDocsOnlyPath',
+  'isE2eOnlyPath',
+  'isVisualSnapshotOnlyPath',
+  'isBackendSrcLintTriggerPath',
   'startsWith',
   'endsWith',
   'includes',
@@ -1798,9 +1804,22 @@ describe('RFC-631 backend shared batch purity & frontend-contract bidirectional 
     ).toEqual(docGateFiles)
     expect(new Set(BACKEND_DOC_CONTRACT_TESTS).size).toBe(BACKEND_DOC_CONTRACT_TESTS.length)
 
+    for (const file of [...BACKEND_FRONTEND_CONTRACT_TESTS, ...BACKEND_DOC_CONTRACT_TESTS]) {
+      expect(coreSet.has(file), `frontend/doc contract file must belong to core: ${file}`).toBe(
+        true,
+      )
+    }
+    const migrationPgHelperPattern =
+      /\b(?:describeQ3PhaseBoundary|describeV[123]Providers|describeV3CrossProvider|describeRfc398Postgresql)\b/
     for (const file of BACKEND_FRONTEND_FAST_PATH_TESTS) {
       expect(existsSync(resolve(REPO_ROOT, file)), `missing fast-path file: ${file}`).toBe(true)
-      expect(coreSet.has(file), `fast-path file must belong to core: ${file}`).toBe(true)
+      if (!file.startsWith('packages/backend/tests/architecture/')) {
+        const text = readFileSync(resolve(REPO_ROOT, file), 'utf8')
+        expect(
+          migrationPgHelperPattern.test(text),
+          `fast-path file must run cleanly under AW_TEST_PROVIDERS=sqlite: ${file}`,
+        ).toBe(false)
+      }
     }
   }, 60_000)
 })
@@ -2662,6 +2681,1356 @@ describe('RFC-632 SQLite migration batch pool, persistenceHead purity & frontend
         'e2e/clean.spec.ts',
         `import { fix } from '../packages/frontend/tests/helpers/sample'\nimport { data } from '../packages/frontend/tests/fixtures/data'\nvoid fix\nvoid data`,
       ),
+    ).toEqual([])
+  })
+})
+
+// ---------------------------------------------------------------------------
+// RFC-634: SQLite in-memory batch pool purity, Vitest 4-project isolation,
+// visual snapshot zero-prod-read invariant, and backend E2E contract parity
+// ---------------------------------------------------------------------------
+
+const SQLITE_INMEMORY_AUDITED_SUPPORT_FILES = new Set([
+  'packages/backend/tests/helpers/eachProvider.ts',
+  'packages/backend/tests/helpers/testDatabase.ts',
+  'packages/backend/tests/helpers/testFixtureCache.ts',
+  'packages/backend/tests/helpers/providerFixtureCleanup.ts',
+  'packages/backend/tests/helpers/taskLifecycleEffectDrain.ts',
+  'packages/backend/src/db/client.ts',
+  'packages/backend/src/platform/logging/logger.ts',
+  'packages/backend/src/bootstrap/persistenceHead.ts',
+  'packages/backend/src/bootstrap/persistenceSchema.ts',
+  'packages/backend/src/platform/persistence/sqliteWriteRetry.ts',
+  'packages/backend/src/platform/persistence/postgresqlSerializationRetry.ts',
+])
+
+const BANNED_SQLITE_INMEMORY_IMPORTS = new Set([
+  'pg',
+  'pg-pool',
+  'drizzle-orm/node-postgres',
+  'node:child_process',
+  'child_process',
+  'node:http',
+  'http',
+  'node:https',
+  'https',
+  'node:net',
+  'net',
+  'node:dgram',
+  'dgram',
+  'node:tls',
+  'tls',
+  'node:worker_threads',
+  'worker_threads',
+  'node:cluster',
+  'cluster',
+])
+
+export function analyzeSqliteInMemoryBatchPurity(
+  relPath: string,
+  text: string,
+  resolveImport: (fromRelPath: string, specifier: string) => string | null,
+): { violations: string[]; valueImports: string[] } {
+  const isAuditedSupport = SQLITE_INMEMORY_AUDITED_SUPPORT_FILES.has(relPath)
+  const isTestSide = relPath.startsWith('packages/backend/tests/')
+  const source = ts.createSourceFile(
+    relPath,
+    text,
+    ts.ScriptTarget.Latest,
+    true,
+    relPath.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+  )
+  const violations = new Set<string>()
+  const valueImports = new Set<string>()
+  const fsNamespaceAliases = new Set<string>(['fs', 'fsPromises'])
+
+  if (MUTABLE_SINGLETON_FILES.has(relPath) && !isAuditedSupport) {
+    violations.add(`mutable-singleton:${relPath}`)
+  }
+
+  const recordSpec = (spec: string) => {
+    if (!isAuditedSupport && BANNED_SQLITE_INMEMORY_IMPORTS.has(spec)) {
+      violations.add(`banned-import:${spec}`)
+      return
+    }
+    const resolved = resolveImport(relPath, spec)
+    if (resolved && !isAuditedSupport) valueImports.add(resolved)
+  }
+
+  const visit = (node: ts.Node) => {
+    if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
+      const clause = node.importClause
+      let isTypeOnly = Boolean(clause?.isTypeOnly)
+      if (
+        !isTypeOnly &&
+        clause &&
+        !clause.name &&
+        clause.namedBindings &&
+        ts.isNamedImports(clause.namedBindings) &&
+        clause.namedBindings.elements.length > 0 &&
+        clause.namedBindings.elements.every((el) => el.isTypeOnly)
+      ) {
+        isTypeOnly = true
+      }
+      if (!isTypeOnly) {
+        const spec = node.moduleSpecifier.text
+        const resolved = resolveImport(relPath, spec)
+        if (!isAuditedSupport && resolved === 'packages/backend/src/platform/logging/logger.ts') {
+          if (
+            !clause?.namedBindings ||
+            !ts.isNamedImports(clause.namedBindings) ||
+            clause.namedBindings.elements.some(
+              (el) =>
+                !el.isTypeOnly && LOGGER_MUTATOR_SYMBOLS.has((el.propertyName ?? el.name).text),
+            )
+          ) {
+            violations.add('mutable-singleton:logger-mutator')
+          }
+        }
+        if (
+          !isAuditedSupport &&
+          resolved === 'packages/backend/src/bootstrap/persistenceSchema.ts'
+        ) {
+          if (
+            !clause?.namedBindings ||
+            !ts.isNamedImports(clause.namedBindings) ||
+            clause.namedBindings.elements.some(
+              (el) =>
+                !el.isTypeOnly &&
+                PERSISTENCE_SCHEMA_MUTATOR_SYMBOLS.has((el.propertyName ?? el.name).text),
+            )
+          ) {
+            violations.add('mutable-singleton:persistenceSchema-mutator')
+          }
+        }
+        if (!isAuditedSupport && resolved === 'packages/backend/src/db/client.ts') {
+          if (
+            !clause?.namedBindings ||
+            !ts.isNamedImports(clause.namedBindings) ||
+            clause.namedBindings.elements.some(
+              (el) =>
+                !el.isTypeOnly &&
+                (el.propertyName ?? el.name).text === 'registerLegacyDaemonTestFixture',
+            )
+          ) {
+            violations.add('mutable-singleton:db-client-fixture-mutator')
+          }
+        }
+        if (
+          isTestSide &&
+          !isAuditedSupport &&
+          (spec === 'node:fs' ||
+            spec === 'fs' ||
+            spec === 'node:fs/promises' ||
+            spec === 'fs/promises')
+        ) {
+          if (clause?.name) fsNamespaceAliases.add(clause.name.text)
+          if (clause?.namedBindings && ts.isNamespaceImport(clause.namedBindings)) {
+            fsNamespaceAliases.add(clause.namedBindings.name.text)
+          }
+          if (clause?.namedBindings && ts.isNamedImports(clause.namedBindings)) {
+            for (const el of clause.namedBindings.elements) {
+              if (!el.isTypeOnly && FS_WRITE_NAMES.has((el.propertyName ?? el.name).text)) {
+                violations.add(`fs-write-import:${(el.propertyName ?? el.name).text}`)
+              }
+            }
+          }
+        }
+        recordSpec(spec)
+      }
+    } else if (
+      ts.isExportDeclaration(node) &&
+      node.moduleSpecifier &&
+      ts.isStringLiteral(node.moduleSpecifier)
+    ) {
+      let isTypeOnly = Boolean(node.isTypeOnly)
+      if (
+        !isTypeOnly &&
+        node.exportClause &&
+        ts.isNamedExports(node.exportClause) &&
+        node.exportClause.elements.length > 0 &&
+        node.exportClause.elements.every((el) => el.isTypeOnly)
+      ) {
+        isTypeOnly = true
+      }
+      if (!isTypeOnly) {
+        const spec = node.moduleSpecifier.text
+        const resolved = resolveImport(relPath, spec)
+        if (!isAuditedSupport && resolved === 'packages/backend/src/platform/logging/logger.ts') {
+          if (
+            !node.exportClause ||
+            !ts.isNamedExports(node.exportClause) ||
+            node.exportClause.elements.some(
+              (el) =>
+                !el.isTypeOnly && LOGGER_MUTATOR_SYMBOLS.has((el.propertyName ?? el.name).text),
+            )
+          ) {
+            violations.add('mutable-singleton:logger-mutator')
+          }
+        }
+        if (
+          !isAuditedSupport &&
+          resolved === 'packages/backend/src/bootstrap/persistenceSchema.ts'
+        ) {
+          if (
+            !node.exportClause ||
+            !ts.isNamedExports(node.exportClause) ||
+            node.exportClause.elements.some(
+              (el) =>
+                !el.isTypeOnly &&
+                PERSISTENCE_SCHEMA_MUTATOR_SYMBOLS.has((el.propertyName ?? el.name).text),
+            )
+          ) {
+            violations.add('mutable-singleton:persistenceSchema-mutator')
+          }
+        }
+        if (!isAuditedSupport && resolved === 'packages/backend/src/db/client.ts') {
+          if (
+            !node.exportClause ||
+            !ts.isNamedExports(node.exportClause) ||
+            node.exportClause.elements.some(
+              (el) =>
+                !el.isTypeOnly &&
+                (el.propertyName ?? el.name).text === 'registerLegacyDaemonTestFixture',
+            )
+          ) {
+            violations.add('mutable-singleton:db-client-fixture-mutator')
+          }
+        }
+        recordSpec(spec)
+      }
+    } else if (ts.isCallExpression(node)) {
+      const expr = unwrapExpr(node.expression)
+      if (
+        (expr.kind === ts.SyntaxKind.ImportKeyword ||
+          (ts.isIdentifier(expr) && expr.text === 'require')) &&
+        node.arguments.length >= 1
+      ) {
+        const arg = unwrapExpr(node.arguments[0]!)
+        if (ts.isStringLiteral(arg) || ts.isNoSubstitutionTemplateLiteral(arg)) recordSpec(arg.text)
+      }
+      if (!isAuditedSupport) {
+        if (ts.isIdentifier(expr)) {
+          if (BANNED_TEST_GLOBAL_IDENTIFIERS.has(expr.text)) {
+            violations.add(`test-global:${expr.text}`)
+          }
+          if (expr.text === 'fetch') violations.add('network:fetch')
+          if (isTestSide && FS_WRITE_NAMES.has(expr.text)) {
+            violations.add(`fs-write:${expr.text}`)
+          }
+          if (expr.text === 'describeEachProvider' && node.arguments.length >= 3) {
+            const third = unwrapExpr(node.arguments[2]!)
+            if (ts.isObjectLiteralExpression(third)) {
+              for (const prop of third.properties) {
+                if (ts.isSpreadAssignment(prop)) {
+                  violations.add('provider-override:describeEachProvider-spread-options')
+                } else if (
+                  ts.isPropertyAssignment(prop) ||
+                  ts.isShorthandPropertyAssignment(prop)
+                ) {
+                  if (ts.isComputedPropertyName(prop.name)) {
+                    violations.add('provider-override:describeEachProvider-computed-key')
+                  } else {
+                    const keyName =
+                      ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name)
+                        ? prop.name.text
+                        : null
+                    if (keyName === 'providers') {
+                      violations.add('provider-override:describeEachProvider')
+                    }
+                  }
+                }
+              }
+            } else {
+              violations.add('provider-override:describeEachProvider-dynamic-options')
+            }
+          }
+        } else if (ts.isPropertyAccessExpression(expr)) {
+          const recv = unwrapExpr(expr.expression)
+          const prop = expr.name.text
+          if (ts.isIdentifier(recv)) {
+            if (
+              (recv.text === 'mock' && prop === 'module') ||
+              ((recv.text === 'jest' || recv.text === 'vi') &&
+                (prop === 'mock' ||
+                  prop === 'spyOn' ||
+                  prop === 'useFakeTimers' ||
+                  prop === 'setSystemTime' ||
+                  prop === 'stubEnv' ||
+                  prop === 'stubGlobal')) ||
+              (recv.text === 'expect' && prop === 'extend')
+            ) {
+              violations.add(`test-global:${recv.text}.${prop}`)
+            }
+            if (recv.text === 'process' && BANNED_PROCESS_METHODS.has(prop)) {
+              violations.add(`process-call:process.${prop}`)
+            }
+            if (
+              recv.text === 'Bun' &&
+              (prop === 'spawn' ||
+                prop === 'spawnSync' ||
+                prop === 'serve' ||
+                (isTestSide && prop === 'write'))
+            ) {
+              violations.add(`bun-io:Bun.${prop}`)
+            }
+            if (isTestSide && fsNamespaceAliases.has(recv.text) && FS_WRITE_NAMES.has(prop)) {
+              violations.add(`fs-write:${recv.text}.${prop}`)
+            }
+            if ((recv.text === 'globalThis' || recv.text === 'global') && prop === 'fetch') {
+              violations.add(`global-io:${recv.text}.${prop}`)
+            }
+            if (
+              (recv.text === 'Object' &&
+                (prop === 'assign' || prop === 'defineProperty' || prop === 'defineProperties')) ||
+              (recv.text === 'Reflect' && (prop === 'set' || prop === 'deleteProperty'))
+            ) {
+              const firstArg = node.arguments[0]
+              if (firstArg) {
+                if (isProcessEnvExpr(firstArg))
+                  violations.add(`process-env-write:${recv.text}.${prop}`)
+                else if (isProcessStreamExpr(firstArg))
+                  violations.add(`process-stream-write:${recv.text}.${prop}`)
+                else if (isMutableGlobalObjectExpr(firstArg))
+                  violations.add(`global-write:${recv.text}.${prop}`)
+              }
+            }
+          } else if (isProcessStreamExpr(recv) && prop === 'write') {
+            violations.add('process-stream-write')
+          } else if (
+            isTestSide &&
+            ts.isPropertyAccessExpression(recv) &&
+            ts.isIdentifier(recv.expression) &&
+            fsNamespaceAliases.has(recv.expression.text) &&
+            recv.name.text === 'promises' &&
+            FS_WRITE_NAMES.has(prop)
+          ) {
+            violations.add(`fs-write:${recv.expression.text}.promises.${prop}`)
+          }
+        }
+      }
+    } else if (!isAuditedSupport && ts.isNewExpression(node)) {
+      const expr = unwrapExpr(node.expression)
+      if (ts.isIdentifier(expr) && (expr.text === 'WebSocket' || expr.text === 'Worker')) {
+        violations.add(`network-worker:new ${expr.text}`)
+      }
+    } else if (
+      !isAuditedSupport &&
+      ts.isBinaryExpression(node) &&
+      ASSIGNMENT_OPS.has(node.operatorToken.kind)
+    ) {
+      const hit = writeTargetViolation(node.left)
+      if (hit) violations.add(hit)
+    } else if (!isAuditedSupport && ts.isDeleteExpression(node)) {
+      const hit = writeTargetViolation(node.expression)
+      if (hit) violations.add(hit)
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(source)
+
+  return {
+    violations: [...violations].sort((a, b) => a.localeCompare(b)),
+    valueImports: [...valueImports].sort((a, b) => a.localeCompare(b)),
+  }
+}
+
+export function collectTransitiveSqliteInMemoryBatchPurity(
+  entryRelPath: string,
+  readSource: (repoRelPath: string) => string | null,
+  resolveImport: (fromRelPath: string, specifier: string) => string | null,
+  analysisCache?: Map<string, { violations: string[]; valueImports: string[] }>,
+): string[] {
+  const visited = new Set<string>()
+  const queue = [entryRelPath]
+  const violations: string[] = []
+  while (queue.length > 0) {
+    const current = queue.pop()!
+    if (visited.has(current)) continue
+    visited.add(current)
+    let result = analysisCache?.get(current)
+    if (!result) {
+      const text = readSource(current)
+      if (text === null) continue
+      result = analyzeSqliteInMemoryBatchPurity(current, text, resolveImport)
+      analysisCache?.set(current, result)
+    }
+    for (const violation of result.violations) violations.push(`${current} -> ${violation}`)
+    for (const next of result.valueImports) {
+      if (!visited.has(next)) queue.push(next)
+    }
+  }
+  return violations.sort((a, b) => a.localeCompare(b))
+}
+
+function extractVitestStringArrayConst(source: ts.SourceFile, varName: string): string[] {
+  const values: string[] = []
+  const visit = (node: ts.Node) => {
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      node.name.text === varName &&
+      node.initializer &&
+      ts.isArrayLiteralExpression(node.initializer)
+    ) {
+      for (const element of node.initializer.elements) {
+        if (ts.isStringLiteral(element) || ts.isNoSubstitutionTemplateLiteral(element)) {
+          values.push(element.text)
+        }
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(source)
+  return values
+}
+
+const VITEST_DOM_PROTOTYPE_ROOTS = new Set([
+  'Element',
+  'HTMLElement',
+  'SVGElement',
+  'Node',
+  'Window',
+  'Document',
+  'Navigator',
+  'URL',
+  'Object',
+  'Array',
+  'String',
+  'Function',
+  'EventTarget',
+])
+
+const VITEST_DOM_GLOBAL_ROOTS = new Set([
+  'globalThis',
+  'global',
+  'window',
+  'document',
+  'navigator',
+  'location',
+  'URL',
+  'console',
+  'Math',
+  'Date',
+])
+
+export function analyzeFrontendSourceGuardPurity(relPath: string, text: string): string[] {
+  const source = ts.createSourceFile(
+    relPath,
+    text,
+    ts.ScriptTarget.Latest,
+    true,
+    relPath.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+  )
+  const violations = new Set<string>()
+  const checkSpec = (spec: string) => {
+    if (
+      spec === 'react' ||
+      spec.startsWith('react/') ||
+      spec === 'react-dom' ||
+      spec.startsWith('react-dom/') ||
+      spec.startsWith('@testing-library/') ||
+      spec === 'i18next' ||
+      spec.startsWith('i18next/') ||
+      /(?:^|\/)i18n(?:\/index)?(?:\.ts)?$/.test(spec)
+    ) {
+      violations.add(`banned-import:${spec}`)
+    }
+  }
+  const visit = (node: ts.Node) => {
+    if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
+      const clause = node.importClause
+      const isTypeOnly =
+        Boolean(clause?.isTypeOnly) ||
+        Boolean(
+          clause &&
+          !clause.name &&
+          clause.namedBindings &&
+          ts.isNamedImports(clause.namedBindings) &&
+          clause.namedBindings.elements.length > 0 &&
+          clause.namedBindings.elements.every((el) => el.isTypeOnly),
+        )
+      if (!isTypeOnly) checkSpec(node.moduleSpecifier.text)
+    } else if (ts.isCallExpression(node)) {
+      const expr = unwrapExpr(node.expression)
+      if (
+        ts.isPropertyAccessExpression(expr) &&
+        ts.isIdentifier(expr.expression) &&
+        expr.expression.text === 'vi'
+      ) {
+        const prop = expr.name.text
+        if (
+          prop === 'mock' ||
+          prop === 'hoisted' ||
+          prop === 'doMock' ||
+          prop === 'unmock' ||
+          prop === 'resetModules' ||
+          prop === 'stubGlobal' ||
+          prop === 'stubEnv'
+        ) {
+          violations.add(`vi.${prop}`)
+        }
+      }
+    } else if (ts.isBinaryExpression(node) && ASSIGNMENT_OPS.has(node.operatorToken.kind)) {
+      const left = unwrapExpr(node.left)
+      if (ts.isPropertyAccessExpression(left) || ts.isElementAccessExpression(left)) {
+        if (isProcessEnvExpr(left.expression)) violations.add('process.env-write')
+      }
+    } else if (ts.isDeleteExpression(node)) {
+      const target = unwrapExpr(node.expression)
+      if (ts.isPropertyAccessExpression(target) || ts.isElementAccessExpression(target)) {
+        if (isProcessEnvExpr(target.expression)) violations.add('process.env-delete')
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(source)
+  return [...violations].sort((a, b) => a.localeCompare(b))
+}
+
+export function analyzeFrontendDomSharedPurity(relPath: string, text: string): string[] {
+  const source = ts.createSourceFile(
+    relPath,
+    text,
+    ts.ScriptTarget.Latest,
+    true,
+    relPath.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+  )
+  const violations = new Set<string>()
+  const checkSpec = (spec: string) => {
+    if (/(?:^|\/)(?:canvasClipboard|usePresence|useWebSocket)(?:\.tsx?)?$/.test(spec)) {
+      violations.add(`singleton-import:${spec}`)
+    }
+  }
+  const visit = (node: ts.Node) => {
+    if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
+      const clause = node.importClause
+      const isTypeOnly =
+        Boolean(clause?.isTypeOnly) ||
+        Boolean(
+          clause &&
+          !clause.name &&
+          clause.namedBindings &&
+          ts.isNamedImports(clause.namedBindings) &&
+          clause.namedBindings.elements.length > 0 &&
+          clause.namedBindings.elements.every((el) => el.isTypeOnly),
+        )
+      if (!isTypeOnly) checkSpec(node.moduleSpecifier.text)
+    } else if (
+      ts.isExportDeclaration(node) &&
+      node.moduleSpecifier &&
+      ts.isStringLiteral(node.moduleSpecifier)
+    ) {
+      const isTypeOnly =
+        Boolean(node.isTypeOnly) ||
+        Boolean(
+          node.exportClause &&
+          ts.isNamedExports(node.exportClause) &&
+          node.exportClause.elements.length > 0 &&
+          node.exportClause.elements.every((el) => el.isTypeOnly),
+        )
+      if (!isTypeOnly) checkSpec(node.moduleSpecifier.text)
+    } else if (ts.isCallExpression(node)) {
+      const expr = unwrapExpr(node.expression)
+      if (
+        (expr.kind === ts.SyntaxKind.ImportKeyword ||
+          (ts.isIdentifier(expr) && expr.text === 'require')) &&
+        node.arguments.length >= 1
+      ) {
+        const arg = unwrapExpr(node.arguments[0]!)
+        if (ts.isStringLiteral(arg) || ts.isNoSubstitutionTemplateLiteral(arg)) {
+          checkSpec(arg.text)
+        }
+      }
+      if (ts.isIdentifier(expr)) {
+        if (expr.text === 'beforeAll' || expr.text === 'setGatewayReloadForTest') {
+          violations.add(`banned-call:${expr.text}`)
+        }
+      } else if (ts.isPropertyAccessExpression(expr)) {
+        const recv = unwrapExpr(expr.expression)
+        const prop = expr.name.text
+        if (ts.isIdentifier(recv) && recv.text === 'vi') {
+          if (
+            prop === 'mock' ||
+            prop === 'hoisted' ||
+            prop === 'doMock' ||
+            prop === 'unmock' ||
+            prop === 'resetModules' ||
+            prop === 'stubGlobal' ||
+            prop === 'stubEnv'
+          ) {
+            violations.add(`vi.${prop}`)
+          }
+        }
+        if (
+          ((ts.isIdentifier(recv) &&
+            recv.text === 'Object' &&
+            (prop === 'defineProperty' || prop === 'defineProperties' || prop === 'assign')) ||
+            (ts.isIdentifier(recv) &&
+              recv.text === 'Reflect' &&
+              (prop === 'set' || prop === 'deleteProperty'))) &&
+          node.arguments.length >= 1
+        ) {
+          const first = unwrapExpr(node.arguments[0]!)
+          if (isProcessEnvExpr(first)) {
+            violations.add(`process.env-write:${recv.text}.${prop}`)
+          } else if (ts.isIdentifier(first) && VITEST_DOM_GLOBAL_ROOTS.has(first.text)) {
+            violations.add(`${recv.text}.${prop}:${first.text}`)
+          } else if (ts.isPropertyAccessExpression(first) && first.name.text === 'prototype') {
+            violations.add(`${recv.text}.${prop}:prototype`)
+          } else if (
+            ts.isPropertyAccessExpression(first) &&
+            ts.isIdentifier(first.expression) &&
+            VITEST_DOM_GLOBAL_ROOTS.has(first.expression.text)
+          ) {
+            violations.add(`${recv.text}.${prop}:${first.expression.text}.${first.name.text}`)
+          }
+        }
+      }
+    } else if (ts.isBinaryExpression(node) && ASSIGNMENT_OPS.has(node.operatorToken.kind)) {
+      const left = unwrapExpr(node.left)
+      if (ts.isPropertyAccessExpression(left) || ts.isElementAccessExpression(left)) {
+        const base = unwrapExpr(left.expression)
+        if (isProcessEnvExpr(base)) {
+          violations.add('process.env-write')
+        } else if (
+          ts.isIdentifier(base) &&
+          (base.text === 'globalThis' || base.text === 'global' || base.text === 'window')
+        ) {
+          violations.add(`global-write:${base.text}`)
+        } else if (
+          ts.isPropertyAccessExpression(base) &&
+          base.name.text === 'prototype' &&
+          ts.isIdentifier(base.expression) &&
+          VITEST_DOM_PROTOTYPE_ROOTS.has(base.expression.text)
+        ) {
+          violations.add(`prototype-write:${base.expression.text}.prototype`)
+        } else if (
+          ts.isPropertyAccessExpression(left) &&
+          left.name.text === 'overflow' &&
+          ts.isPropertyAccessExpression(base) &&
+          base.name.text === 'style' &&
+          ts.isPropertyAccessExpression(base.expression) &&
+          ts.isIdentifier(base.expression.expression) &&
+          base.expression.expression.text === 'document' &&
+          base.expression.name.text === 'body'
+        ) {
+          violations.add('dom-global-write:document.body.style.overflow')
+        }
+      }
+      if (
+        ts.isPropertyAccessExpression(left) &&
+        ts.isIdentifier(left.expression) &&
+        left.expression.text === 'URL' &&
+        (left.name.text === 'createObjectURL' || left.name.text === 'revokeObjectURL')
+      ) {
+        violations.add(`url-write:URL.${left.name.text}`)
+      }
+    } else if (ts.isDeleteExpression(node)) {
+      const target = unwrapExpr(node.expression)
+      if (ts.isPropertyAccessExpression(target) || ts.isElementAccessExpression(target)) {
+        const base = unwrapExpr(target.expression)
+        if (isProcessEnvExpr(base)) {
+          violations.add('process.env-delete')
+        } else if (
+          ts.isIdentifier(base) &&
+          (base.text === 'globalThis' || base.text === 'global' || base.text === 'window')
+        ) {
+          violations.add(`global-delete:${base.text}`)
+        }
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(source)
+  return [...violations].sort((a, b) => a.localeCompare(b))
+}
+
+export function findSnapshotDirReferences(relPath: string, text: string): string[] {
+  const source = ts.createSourceFile(
+    relPath,
+    text,
+    ts.ScriptTarget.Latest,
+    true,
+    relPath.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+  )
+  const hits = new Set<string>()
+  const inspectLiteral = (value: string) => {
+    if (/(?:\.spec\.ts-snapshots(?:\/|$)|-snapshots\/)/.test(value)) {
+      hits.add(`${relPath}: ${value}`)
+    }
+  }
+  const visit = (node: ts.Node) => {
+    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
+      inspectLiteral(node.text)
+    } else if (ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) {
+      inspectLiteral(node.text)
+    } else if (ts.isRegularExpressionLiteral(node)) {
+      inspectLiteral(node.text)
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(source)
+  return [...hits].sort((a, b) => a.localeCompare(b))
+}
+
+function isE2eTargetPath(pathValue: string): boolean {
+  const normalized = posix
+    .normalize(pathValue.replaceAll('\\', '/'))
+    .replace(/^\/+/, '')
+    .replace(/^\.\//, '')
+  return (
+    normalized === 'e2e' ||
+    normalized.startsWith('e2e/') ||
+    /^playwright(?:\.[^/]+)?\.config\.ts$/.test(normalized)
+  )
+}
+
+export function analyzeBackendE2eContractSource(
+  relPath: string,
+  text: string,
+  resolveLocalHelper: (fromRelPath: string, specifier: string) => string | null,
+): { hits: string[]; helpers: string[] } {
+  const source = ts.createSourceFile(relPath, text, ts.ScriptTarget.Latest, true)
+  const fileDir = posix.dirname(relPath)
+  const hits = new Set<string>()
+  const helpers = new Set<string>()
+  const pathBindings = new Map<string, string>()
+  const stringBindings = new Map<string, string>()
+  const arrayStringBindings = new Map<string, string[]>()
+  const pathHelpers = new Map<string, string>()
+  let hasFsOrWalk = false
+  let hasGitSpawn = false
+
+  const evalString = (expr: ts.Expression): string | null => {
+    const node = unwrapExpr(expr)
+    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text
+    if (ts.isIdentifier(node)) return stringBindings.get(node.text) ?? null
+    if (ts.isTemplateExpression(node)) {
+      let out = node.head.text
+      for (const span of node.templateSpans) {
+        const part = evalString(span.expression)
+        if (part === null) return null
+        out += part + span.literal.text
+      }
+      return out
+    }
+    return null
+  }
+  const evalStringArray = (expr: ts.Expression): string[] | null => {
+    const node = unwrapExpr(expr)
+    if (ts.isIdentifier(node)) return arrayStringBindings.get(node.text) ?? null
+    if (ts.isArrayLiteralExpression(node)) {
+      const values: string[] = []
+      for (const element of node.elements) {
+        if (ts.isSpreadElement(element)) {
+          const nested = evalStringArray(element.expression)
+          if (nested) values.push(...nested)
+        } else {
+          const item = evalString(element)
+          if (item !== null) values.push(item)
+        }
+      }
+      return values
+    }
+    return null
+  }
+  const isImportMetaProp = (expr: ts.Expression, prop: string): boolean => {
+    const node = unwrapExpr(expr)
+    return (
+      ts.isPropertyAccessExpression(node) &&
+      ts.isMetaProperty(node.expression) &&
+      node.name.text === prop
+    )
+  }
+  const calleeName = (call: ts.CallExpression): string | null => {
+    const expr = unwrapExpr(call.expression)
+    if (ts.isIdentifier(expr)) return expr.text
+    if (ts.isPropertyAccessExpression(expr)) return expr.name.text
+    return null
+  }
+  const evalPath = (expr: ts.Expression): string | null => {
+    const node = unwrapExpr(expr)
+    if (ts.isIdentifier(node)) {
+      if (node.text === '__dirname') return fileDir
+      if (node.text === '__filename') return relPath
+      return pathBindings.get(node.text) ?? null
+    }
+    if (isImportMetaProp(node, 'dirname') || isImportMetaProp(node, 'dir')) return fileDir
+    if (isImportMetaProp(node, 'filename')) return relPath
+    if (ts.isCallExpression(node)) {
+      const name = calleeName(node)
+      if (
+        ts.isPropertyAccessExpression(node.expression) &&
+        ts.isIdentifier(node.expression.expression) &&
+        node.expression.expression.text === 'process' &&
+        node.expression.name.text === 'cwd'
+      ) {
+        return '.'
+      }
+      if (name === 'fileURLToPath' && node.arguments.length === 1) {
+        const arg = unwrapExpr(node.arguments[0]!)
+        if (isImportMetaProp(arg, 'url')) return relPath
+        if (
+          ts.isNewExpression(arg) &&
+          ts.isIdentifier(arg.expression) &&
+          arg.expression.text === 'URL' &&
+          arg.arguments &&
+          arg.arguments.length === 2 &&
+          isImportMetaProp(arg.arguments[1]!, 'url')
+        ) {
+          const target = evalString(arg.arguments[0]!)
+          return target === null ? null : posix.normalize(posix.join(fileDir, target))
+        }
+      }
+      if (name === 'dirname' && node.arguments.length === 1) {
+        const inner = evalPath(node.arguments[0]!)
+        return inner === null ? null : posix.dirname(inner)
+      }
+      if ((name === 'resolve' || name === 'join') && node.arguments.length >= 1) {
+        const first = evalPath(node.arguments[0]!)
+        if (first !== null) {
+          const segments: string[] = []
+          for (const arg of node.arguments.slice(1)) {
+            const segment = evalString(arg)
+            if (segment === null) return null
+            segments.push(segment)
+          }
+          return posix.normalize(posix.join(first, ...segments))
+        }
+      }
+      if (ts.isIdentifier(node.expression)) {
+        const base = pathHelpers.get(node.expression.text)
+        if (base !== undefined && node.arguments.length === 1) {
+          const arg = evalString(node.arguments[0]!)
+          if (arg !== null) return posix.normalize(posix.join(base, arg))
+        }
+      }
+    }
+    return null
+  }
+  const recordPathHelper = (
+    name: string,
+    params: readonly ts.ParameterDeclaration[],
+    bodyExpr: ts.Expression | undefined,
+  ) => {
+    if (!bodyExpr || params.length !== 1 || !ts.isIdentifier(params[0]!.name)) return
+    const paramName = params[0]!.name.text
+    let call = unwrapExpr(bodyExpr)
+    if (
+      ts.isCallExpression(call) &&
+      BACKEND_FS_OR_WALK_CALLS.has(calleeName(call) ?? '') &&
+      call.arguments.length >= 1
+    ) {
+      call = unwrapExpr(call.arguments[0]!)
+    }
+    if (
+      ts.isCallExpression(call) &&
+      (calleeName(call) === 'resolve' || calleeName(call) === 'join') &&
+      call.arguments.length >= 2
+    ) {
+      const last = unwrapExpr(call.arguments[call.arguments.length - 1]!)
+      if (!ts.isIdentifier(last) || last.text !== paramName) return
+      const base = evalPath(call.arguments[0]!)
+      if (base === null) return
+      const middle: string[] = []
+      for (const arg of call.arguments.slice(1, -1)) {
+        const segment = evalString(arg)
+        if (segment === null) return
+        middle.push(segment)
+      }
+      pathHelpers.set(name, posix.normalize(posix.join(base, ...middle)))
+    }
+  }
+  const pass1 = (node: ts.Node) => {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+      const init = unwrapExpr(node.initializer)
+      const str = evalString(init)
+      if (str !== null) stringBindings.set(node.name.text, str)
+      const arr = evalStringArray(init)
+      if (arr !== null) arrayStringBindings.set(node.name.text, arr)
+      const pathVal = evalPath(init)
+      if (pathVal !== null) pathBindings.set(node.name.text, pathVal)
+      if (ts.isArrowFunction(init)) {
+        const bodyExpr = ts.isBlock(init.body)
+          ? init.body.statements.find(ts.isReturnStatement)?.expression
+          : init.body
+        recordPathHelper(node.name.text, init.parameters, bodyExpr)
+      }
+    } else if (ts.isFunctionDeclaration(node) && node.name && node.body) {
+      const ret = node.body.statements.find(ts.isReturnStatement)?.expression
+      recordPathHelper(node.name.text, node.parameters, ret)
+    } else if (ts.isCallExpression(node)) {
+      const name = calleeName(node)
+      if (
+        name &&
+        (BACKEND_FS_OR_WALK_CALLS.has(name) || /^walk/i.test(name) || /glob/i.test(name))
+      ) {
+        hasFsOrWalk = true
+      }
+      if (name === 'spawnSync' || name === 'execFileSync') hasGitSpawn = true
+    }
+    ts.forEachChild(node, pass1)
+  }
+  pass1(source)
+
+  const recordSpec = (spec: string) => {
+    if (spec.startsWith('./') || spec.startsWith('../')) {
+      const target = posix.normalize(posix.join(fileDir, spec))
+      if (isE2eTargetPath(target)) {
+        hits.add(`import:${target}`)
+        return
+      }
+      const helper = resolveLocalHelper(relPath, spec)
+      if (helper && !BACKEND_FRONTEND_MULTI_PURPOSE_SKIP.has(helper)) helpers.add(helper)
+    }
+  }
+  const pass2 = (node: ts.Node) => {
+    if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
+      recordSpec(node.moduleSpecifier.text)
+    } else if (
+      ts.isExportDeclaration(node) &&
+      node.moduleSpecifier &&
+      ts.isStringLiteral(node.moduleSpecifier)
+    ) {
+      recordSpec(node.moduleSpecifier.text)
+    } else if (ts.isCallExpression(node)) {
+      const expr = unwrapExpr(node.expression)
+      const name = calleeName(node)
+      if (
+        (expr.kind === ts.SyntaxKind.ImportKeyword ||
+          (ts.isIdentifier(expr) && expr.text === 'require')) &&
+        node.arguments.length >= 1
+      ) {
+        const spec = evalString(node.arguments[0]!)
+        if (spec !== null) recordSpec(spec)
+      }
+      if ((name === 'resolve' || name === 'join') && node.arguments.length >= 2) {
+        const target = evalPath(node)
+        if (target !== null && isE2eTargetPath(target)) hits.add(`path:${target}`)
+      }
+      if (name && BACKEND_FS_OR_WALK_CALLS.has(name) && node.arguments.length >= 1) {
+        const target = evalPath(node.arguments[0]!)
+        if (target !== null && isE2eTargetPath(target)) hits.add(`fs:${target}`)
+      }
+      if (ts.isIdentifier(expr) && pathHelpers.has(expr.text)) {
+        const target = evalPath(node)
+        if (target !== null && isE2eTargetPath(target)) hits.add(`helper:${target}`)
+      }
+      if (
+        hasGitSpawn &&
+        name &&
+        !BACKEND_NON_PATH_CALLEES.has(name) &&
+        !isInsideNonPathCall(node)
+      ) {
+        for (const arg of node.arguments) {
+          const str = evalString(arg)
+          if (str !== null && isE2eTargetPath(str)) hits.add(`git-path:${str}`)
+        }
+      }
+    } else if (
+      ts.isNewExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === 'URL' &&
+      node.arguments &&
+      node.arguments.length === 2 &&
+      isImportMetaProp(node.arguments[1]!, 'url')
+    ) {
+      const spec = evalString(node.arguments[0]!)
+      if (spec !== null) {
+        const target = posix.normalize(posix.join(fileDir, spec))
+        if (isE2eTargetPath(target)) hits.add(`url:${target}`)
+      }
+    } else if (hasFsOrWalk && ts.isArrayLiteralExpression(node) && !isInsideNonPathCall(node)) {
+      const values = evalStringArray(node)
+      if (values) {
+        for (const value of values) {
+          const norm = value.replaceAll('\\', '/').replace(/^\.\//, '')
+          if (isE2eTargetPath(norm)) hits.add(`array-literal:${norm}`)
+        }
+      }
+    }
+    ts.forEachChild(node, pass2)
+  }
+  pass2(source)
+  return {
+    hits: [...hits].sort((a, b) => a.localeCompare(b)),
+    helpers: [...helpers].sort((a, b) => a.localeCompare(b)),
+  }
+}
+
+export function collectTransitiveBackendE2eRefs(
+  entryRelPath: string,
+  readSource: (repoRelPath: string) => string | null,
+  resolveLocalHelper: (fromRelPath: string, specifier: string) => string | null,
+  analysisCache?: Map<string, { hits: string[]; helpers: string[] }>,
+): string[] {
+  const visited = new Set<string>()
+  const queue = [entryRelPath]
+  const findings = new Set<string>()
+  while (queue.length > 0) {
+    const current = queue.pop()!
+    if (visited.has(current)) continue
+    visited.add(current)
+    let result = analysisCache?.get(current)
+    if (!result) {
+      const text = readSource(current)
+      if (text === null) continue
+      result = analyzeBackendE2eContractSource(current, text, resolveLocalHelper)
+      analysisCache?.set(current, result)
+    }
+    for (const hit of result.hits) findings.add(`${current} -> ${hit}`)
+    for (const next of result.helpers) {
+      if (!visited.has(next)) queue.push(next)
+    }
+  }
+  return [...findings].sort((a, b) => a.localeCompare(b))
+}
+
+describe('RFC-634 SQLite in-memory batch pool, Vitest 4-project isolation, snapshot zero-prod-read & E2E contract invariants', () => {
+  test('every file in SQLITE_INMEMORY_BATCH_POOL_FILES exists, belongs to core, is pairwise disjoint from other batch pools, and is transitively pure', () => {
+    expect(SQLITE_INMEMORY_BATCH_POOL_FILES.length).toBeGreaterThanOrEqual(250)
+    const inMemSet = new Set<string>(SQLITE_INMEMORY_BATCH_POOL_FILES)
+    expect(inMemSet.size).toBe(SQLITE_INMEMORY_BATCH_POOL_FILES.length)
+
+    const sharedSet = new Set<string>(SHARED_BATCH_POOL_FILES)
+    const migrationSet = new Set<string>(SQLITE_MIGRATION_BATCH_POOL_FILES)
+    const coreSet = new Set(filterBackendTestsByTier(BACKEND_TEST_FILES, 'core'))
+    const resolveImport = makeBackendImportResolver(REPO_ROOT)
+    const analysisCache = new Map<string, { violations: string[]; valueImports: string[] }>()
+    const readRepoFile = (relPath: string): string | null => {
+      const abs = resolve(REPO_ROOT, relPath)
+      return existsSync(abs) ? readFileSync(abs, 'utf8') : null
+    }
+
+    const overlaps: string[] = []
+    const nonExistent: string[] = []
+    const nonCore: string[] = []
+    const violations: string[] = []
+
+    for (const file of SQLITE_INMEMORY_BATCH_POOL_FILES) {
+      if (sharedSet.has(file) || migrationSet.has(file)) overlaps.push(file)
+      if (!existsSync(resolve(REPO_ROOT, file))) {
+        nonExistent.push(file)
+        continue
+      }
+      if (!coreSet.has(file)) nonCore.push(file)
+      const hits = collectTransitiveSqliteInMemoryBatchPurity(
+        file,
+        readRepoFile,
+        resolveImport,
+        analysisCache,
+      )
+      if (hits.length > 0) violations.push(`${file}: ${hits.slice(0, 3).join('; ')}`)
+    }
+
+    expect(overlaps).toEqual([])
+    expect(nonExistent).toEqual([])
+    expect(nonCore).toEqual([])
+    expect(violations).toEqual([])
+  }, 60_000)
+
+  test('frontend Vitest 4-project partition is pairwise disjoint, complete over all frontend tests, and enforces source-guards & dom-shared purity', () => {
+    const vitestPath = resolve(REPO_ROOT, 'packages/frontend/vitest.config.ts')
+    const vitestSource = ts.createSourceFile(
+      'packages/frontend/vitest.config.ts',
+      readFileSync(vitestPath, 'utf8'),
+      ts.ScriptTarget.Latest,
+      true,
+    )
+    const sourceGuards = extractVitestStringArrayConst(vitestSource, 'sourceGuardFiles')
+    const nodeIsolated = extractVitestStringArrayConst(vitestSource, 'nodeIsolatedFiles')
+    const domIsolated = extractVitestStringArrayConst(vitestSource, 'domIsolatedFiles')
+
+    expect(sourceGuards.length).toBeGreaterThanOrEqual(300)
+    expect(nodeIsolated).toEqual(['tests/e2e-harness.test.ts'])
+    expect(domIsolated.length).toBeGreaterThanOrEqual(150)
+
+    const sgSet = new Set(sourceGuards)
+    const niSet = new Set(nodeIsolated)
+    const diSet = new Set(domIsolated)
+    expect(sgSet.size).toBe(sourceGuards.length)
+    expect(niSet.size).toBe(nodeIsolated.length)
+    expect(diSet.size).toBe(domIsolated.length)
+
+    const allFrontendRel = FRONTEND_TEST_FILES.map((file) =>
+      file.replace(/^packages\/frontend\//, ''),
+    )
+    const allFrontendSet = new Set(allFrontendRel)
+
+    const missingOrInvalid = [...sourceGuards, ...nodeIsolated, ...domIsolated].filter(
+      (file) => !allFrontendSet.has(file),
+    )
+    expect(missingOrInvalid).toEqual([])
+
+    const pairwiseOverlaps = [
+      ...sourceGuards.filter((f) => niSet.has(f) || diSet.has(f)),
+      ...nodeIsolated.filter((f) => diSet.has(f)),
+    ]
+    expect(pairwiseOverlaps).toEqual([])
+
+    const domShared = allFrontendRel.filter((f) => !sgSet.has(f) && !niSet.has(f) && !diSet.has(f))
+    expect(domShared.length).toBeGreaterThanOrEqual(400)
+    expect(sourceGuards.length + nodeIsolated.length + domIsolated.length + domShared.length).toBe(
+      allFrontendRel.length,
+    )
+
+    const sgViolations: string[] = []
+    for (const file of sourceGuards) {
+      const hits = analyzeFrontendSourceGuardPurity(
+        `packages/frontend/${file}`,
+        readFileSync(resolve(REPO_ROOT, 'packages/frontend', file), 'utf8'),
+      )
+      if (hits.length > 0) sgViolations.push(`${file}: ${hits.join(', ')}`)
+    }
+    expect(sgViolations).toEqual([])
+
+    const dsViolations: string[] = []
+    for (const file of domShared) {
+      const hits = analyzeFrontendDomSharedPurity(
+        `packages/frontend/${file}`,
+        readFileSync(resolve(REPO_ROOT, 'packages/frontend', file), 'utf8'),
+      )
+      if (hits.length > 0) dsViolations.push(`${file}: ${hits.join(', ')}`)
+    }
+    expect(dsViolations).toEqual([])
+  }, 60_000)
+
+  test('zero production source files reference *-snapshots/ or e2e/ and every non-visual test referencing *-snapshots/ is covered by fast-path contract suites', () => {
+    const prodSources = [
+      ...walkFiles(resolve(REPO_ROOT, 'packages/backend/src'), (name) => /\.[cm]?tsx?$/.test(name)),
+      ...walkFiles(resolve(REPO_ROOT, 'packages/frontend/src'), (name) =>
+        /\.[cm]?tsx?$/.test(name),
+      ),
+      ...walkFiles(resolve(REPO_ROOT, 'packages/shared/src'), (name) => /\.[cm]?tsx?$/.test(name)),
+    ].filter((rel) => !/\.(?:test|spec)\.[cm]?tsx?$/.test(rel))
+    expect(prodSources.length).toBeGreaterThanOrEqual(500)
+
+    const prodSnapshotHits: string[] = []
+    const prodE2eHits: string[] = []
+    for (const rel of prodSources) {
+      const text = readFileSync(resolve(REPO_ROOT, rel), 'utf8')
+      prodSnapshotHits.push(...findSnapshotDirReferences(rel, text))
+      const e2eRes = analyzeBackendE2eContractSource(rel, text, () => null)
+      for (const hit of e2eRes.hits) prodE2eHits.push(`${rel} -> ${hit}`)
+    }
+    expect(prodSnapshotHits).toEqual([])
+    expect(
+      prodE2eHits,
+      'Production sources under packages/{backend,frontend,shared}/src must never reference e2e/ or playwright*.config.ts',
+    ).toEqual([])
+
+    const backendFastPathSet = new Set(BACKEND_FRONTEND_FAST_PATH_TESTS)
+    const uncoveredBackendTests = BACKEND_TEST_FILES.filter(
+      (file) =>
+        findSnapshotDirReferences(file, readFileSync(resolve(REPO_ROOT, file), 'utf8')).length >
+          0 && !backendFastPathSet.has(file),
+    )
+    expect(uncoveredBackendTests).toEqual([])
+
+    const frontendFastPathSet = new Set(
+      FRONTEND_CROSS_PACKAGE_TESTS.map((file) => `packages/frontend/${file}`),
+    )
+    const uncoveredFrontendTests = FRONTEND_TEST_FILES.filter(
+      (file) =>
+        findSnapshotDirReferences(file, readFileSync(resolve(REPO_ROOT, file), 'utf8')).length >
+          0 && !frontendFastPathSet.has(file),
+    )
+    expect(uncoveredFrontendTests).toEqual([])
+  }, 30_000)
+
+  test('BACKEND_E2E_CONTRACT_TESTS matches exact transitive AST detection and BACKEND_FRONTEND_FAST_PATH_TESTS equals the deduplicated sorted union', () => {
+    const resolveLocalHelper = makeBackendHelperResolver(REPO_ROOT)
+    const analysisCache = new Map<string, { hits: string[]; helpers: string[] }>()
+    const readRepoFile = (relPath: string): string | null => {
+      const abs = resolve(REPO_ROOT, relPath)
+      return existsSync(abs) ? readFileSync(abs, 'utf8') : null
+    }
+
+    const detected: string[] = []
+    for (const file of BACKEND_TEST_FILES) {
+      const hits = collectTransitiveBackendE2eRefs(
+        file,
+        readRepoFile,
+        resolveLocalHelper,
+        analysisCache,
+      )
+      if (hits.length > 0) detected.push(file)
+    }
+    detected.sort((a, b) => a.localeCompare(b))
+    const expectedE2e = [...BACKEND_E2E_CONTRACT_TESTS].sort((a, b) => a.localeCompare(b))
+    expect(
+      detected,
+      'Any backend test inspecting e2e/ or playwright*.config.ts must be registered in BACKEND_E2E_CONTRACT_TESTS',
+    ).toEqual(expectedE2e)
+    expect(new Set(BACKEND_E2E_CONTRACT_TESTS).size).toBe(BACKEND_E2E_CONTRACT_TESTS.length)
+
+    const expectedUnion = [
+      ...new Set([
+        ...BACKEND_FRONTEND_CONTRACT_TESTS,
+        ...BACKEND_DOC_CONTRACT_TESTS,
+        ...BACKEND_E2E_CONTRACT_TESTS,
+      ]),
+    ].sort((a, b) => a.localeCompare(b))
+    expect([...BACKEND_FRONTEND_FAST_PATH_TESTS]).toEqual(expectedUnion)
+  }, 60_000)
+
+  test('RFC-634 negative & positive fixtures: SQLite in-memory purity, Vitest 4-project purity, snapshot refs, and E2E contract detector', () => {
+    const mockResolve = (_from: string, spec: string): string | null =>
+      spec === '@/bootstrap/persistenceSchema'
+        ? 'packages/backend/src/bootstrap/persistenceSchema.ts'
+        : spec === './helpers/eachProvider'
+          ? 'packages/backend/tests/helpers/eachProvider.ts'
+          : null
+
+    // SQLite in-memory negative fixtures.
+    const badInMemCases: readonly [string, string, string][] = [
+      [
+        'explicit describeEachProvider providers override',
+        `import { describeEachProvider } from './helpers/eachProvider'\ndescribeEachProvider('x', () => {}, { providers: ['postgresql'] })`,
+        'provider-override:describeEachProvider',
+      ],
+      [
+        'string-literal describeEachProvider providers override',
+        `import { describeEachProvider } from './helpers/eachProvider'\ndescribeEachProvider('x', () => {}, { 'providers': ['postgresql'] })`,
+        'provider-override:describeEachProvider',
+      ],
+      [
+        'computed-key describeEachProvider options override',
+        `import { describeEachProvider } from './helpers/eachProvider'\ndescribeEachProvider('x', () => {}, { ['providers']: ['postgresql'] })`,
+        'provider-override:describeEachProvider-computed-key',
+      ],
+      [
+        'spread describeEachProvider options override',
+        `import { describeEachProvider } from './helpers/eachProvider'\nconst opts = { providers: ['postgresql'] }\ndescribeEachProvider('x', () => {}, { ...opts })`,
+        'provider-override:describeEachProvider-spread-options',
+      ],
+      [
+        'persistenceSchema mutator re-export',
+        `export { substitutePersistenceSchemaHistory } from '@/bootstrap/persistenceSchema'`,
+        'mutable-singleton:persistenceSchema-mutator',
+      ],
+      [
+        'test-side FS write',
+        `import { writeFileSync } from 'node:fs'\nwriteFileSync('/tmp/a', 'b')`,
+        'fs-write-import:writeFileSync',
+      ],
+      [
+        'process.env mutation',
+        `export function f() { process.env.AW_TEST_PROVIDERS = 'postgresql' }`,
+        'process-env-write',
+      ],
+      ['Bun.spawn subprocess', `export const x = () => Bun.spawn(['echo'])`, 'bun-io:Bun.spawn'],
+      [
+        'spyOn test global',
+        `import { spyOn } from 'bun:test'\nspyOn(console, 'warn')`,
+        'test-global:spyOn',
+      ],
+      [
+        'persistenceSchema mutator',
+        `import { substitutePersistenceSchemaHistory } from '@/bootstrap/persistenceSchema'\nvoid substitutePersistenceSchemaHistory`,
+        'mutable-singleton:persistenceSchema-mutator',
+      ],
+    ]
+    for (const [label, code, expectedFragment] of badInMemCases) {
+      const res = analyzeSqliteInMemoryBatchPurity(
+        'packages/backend/tests/forged-inmem.test.ts',
+        code,
+        mockResolve,
+      )
+      expect(
+        res.violations.some((v) => v.includes(expectedFragment)),
+        `${label}: got ${JSON.stringify(res.violations)}`,
+      ).toBe(true)
+    }
+    // Positive control: standard describeEachProvider without providers override passes cleanly.
+    expect(
+      analyzeSqliteInMemoryBatchPurity(
+        'packages/backend/tests/clean-inmem.test.ts',
+        `import { describeEachProvider } from './helpers/eachProvider'\ndescribeEachProvider('clean', () => {})`,
+        mockResolve,
+      ).violations,
+    ).toEqual([])
+
+    // Frontend source-guards purity: rejects react/RTL/runtime i18n/vi.mock/process.env write; allows static locale dictionaries.
+    expect(
+      analyzeFrontendSourceGuardPurity(
+        'packages/frontend/tests/bad-sg.test.ts',
+        `import React from 'react'\nimport '@/i18n'\nvi.mock('x', () => ({}))\nprocess.env.FOO = '1'\nvoid React`,
+      ),
+    ).toEqual(['banned-import:@/i18n', 'banned-import:react', 'process.env-write', 'vi.mock'])
+    expect(
+      analyzeFrontendSourceGuardPurity(
+        'packages/frontend/tests/clean-sg.test.ts',
+        `import enUS from '@/i18n/en-US'\nimport zhCN from '@/i18n/zh-CN'\nvoid enUS\nvoid zhCN`,
+      ),
+    ).toEqual([])
+
+    // Frontend dom-shared purity: catches vi.mock, globalThis/window/prototype/URL/overflow writes, Object.assign/Reflect/process.env, beforeAll, and static/dynamic/re-exported singleton imports.
+    expect(
+      analyzeFrontendDomSharedPurity(
+        'packages/frontend/tests/bad-ds.test.tsx',
+        `import { useWebSocket } from '@/hooks/useWebSocket'\nexport { usePresence } from '@/hooks/usePresence'\nvoid import('@/lib/canvasClipboard')\nvi.stubGlobal('fetch', () => {})\nglobalThis.WebSocket = class {} as never\nObject.assign(globalThis, { x: 1 })\nReflect.set(window, 'y', 2)\nprocess.env.NODE_ENV = 'test'\nHTMLElement.prototype.scrollIntoView = () => {}\nURL.createObjectURL = () => 'blob:x'\ndocument.body.style.overflow = 'hidden'\nbeforeAll(() => {})\nsetGatewayReloadForTest(() => {})\nvoid useWebSocket`,
+      ),
+    ).toEqual([
+      'banned-call:beforeAll',
+      'banned-call:setGatewayReloadForTest',
+      'dom-global-write:document.body.style.overflow',
+      'global-write:globalThis',
+      'Object.assign:globalThis',
+      'process.env-write',
+      'prototype-write:HTMLElement.prototype',
+      'Reflect.set:window',
+      'singleton-import:@/hooks/usePresence',
+      'singleton-import:@/hooks/useWebSocket',
+      'singleton-import:@/lib/canvasClipboard',
+      'url-write:URL.createObjectURL',
+      'vi.stubGlobal',
+    ])
+    expect(
+      analyzeFrontendDomSharedPurity(
+        'packages/frontend/tests/clean-ds.test.tsx',
+        `import { render } from '@testing-library/react'\nexport function run() { render(null) }`,
+      ),
+    ).toEqual([])
+
+    // Snapshot detector catches both trailing-slash and directory-only literals, and stays clean on normal code.
+    expect(
+      findSnapshotDirReferences(
+        'packages/frontend/src/bad.ts',
+        `export const a = 'e2e/visual-regression.spec.ts-snapshots/home-linux.png'\nexport const b = 'e2e/visual-regression.spec.ts-snapshots'`,
+      ),
+    ).toEqual([
+      'packages/frontend/src/bad.ts: e2e/visual-regression.spec.ts-snapshots',
+      'packages/frontend/src/bad.ts: e2e/visual-regression.spec.ts-snapshots/home-linux.png',
+    ])
+    expect(
+      findSnapshotDirReferences('packages/frontend/src/clean.ts', `export const p = 'home.png'`),
+    ).toEqual([])
+
+    // Production e2e detector catches forged production imports into e2e/.
+    expect(
+      analyzeBackendE2eContractSource(
+        'packages/backend/src/forged-e2e-prod.ts',
+        `import { liveSqlitePath } from '../../../e2e/storage'\nvoid liveSqlitePath`,
+        () => null,
+      ).hits,
+    ).toEqual(['import:e2e/storage'])
+
+    // Backend E2E contract detector catches direct imports, fs path reads, and playwright config reads while staying clean on classifier calls.
+    expect(
+      analyzeBackendE2eContractSource(
+        'packages/backend/tests/forged-e2e.test.ts',
+        `import { liveSqlitePath } from '../../../e2e/storage'\nimport { readFileSync } from 'node:fs'\nimport { resolve } from 'node:path'\nconst ROOT = resolve(import.meta.dir, '../../..')\nreadFileSync(resolve(ROOT, 'playwright.config.ts'), 'utf8')\nvoid liveSqlitePath`,
+        () => null,
+      ).hits,
+    ).toEqual(['fs:playwright.config.ts', 'import:e2e/storage', 'path:playwright.config.ts'])
+    expect(
+      analyzeBackendE2eContractSource(
+        'packages/backend/tests/clean-e2e.test.ts',
+        `import { readFileSync } from 'node:fs'\nvoid readFileSync('/tmp/a', 'utf8')\nexpect(isE2eOnlyPath('e2e/workflow-editor.spec.ts')).toBe(true)\nexpect(isVisualSnapshotOnlyPath('e2e/visual-regression.spec.ts-snapshots/a.png')).toBe(true)`,
+        () => null,
+      ).hits,
     ).toEqual([])
   })
 })

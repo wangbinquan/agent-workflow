@@ -1,6 +1,6 @@
-// RFC-611/623/629/631: only a complete, clean population matching the source SHA's
+// RFC-611/623/629/631/634: only a complete, clean population matching the source SHA's
 // approved CI (4/2/2 os-core, historical 3/2/2 os-core, 3/3/4, or 3/4/4) or
-// cross-OS nightly (0/3/4 pr-full) topology may update E2E weights.
+// cross-OS nightly (0/4/4 or historical 0/3/4 pr-full) topology may update E2E weights.
 import { YAML } from 'bun'
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
@@ -25,7 +25,7 @@ import {
 export const E2E_SHARD_COUNTS = Object.freeze({ linux: 4, macos: 2, windows: 2 } as const)
 export const CROSS_OS_NIGHTLY_E2E_SHARD_COUNTS = Object.freeze({
   linux: 0,
-  macos: 3,
+  macos: 4,
   windows: 4,
 } as const)
 
@@ -34,7 +34,7 @@ export type E2ETimingSourceKind = 'ci' | 'cross-os-nightly'
 export type E2EShardTopology =
   | Readonly<{ linux: 4 | 3; macos: 2; windows: 2 }>
   | Readonly<{ linux: 3; macos: 3 | 4; windows: 4 }>
-  | Readonly<{ linux: 0; macos: 3; windows: 4 }>
+  | Readonly<{ linux: 0; macos: 3 | 4; windows: 4 }>
 
 export interface E2ETimingArtifact {
   name: string
@@ -74,7 +74,7 @@ function isPartialOsCoreCiTopology(counts: E2EShardTopology): boolean {
 }
 
 function isCrossOsNightlyTopology(counts: E2EShardTopology): boolean {
-  return counts.linux === 0 && counts.macos === 3 && counts.windows === 4
+  return counts.linux === 0 && (counts.macos === 3 || counts.macos === 4) && counts.windows === 4
 }
 
 function expectedTierForPlatform(counts: E2EShardTopology, platform: E2EPlatform): E2ETier {
@@ -88,7 +88,7 @@ function readE2EShardCounts(value: unknown): E2EShardTopology {
   const counts = object(value)
   if (JSON.stringify(Object.keys(counts).sort()) !== JSON.stringify(['linux', 'macos', 'windows']))
     throw new Error(
-      'Source E2E shard topology must be 4/2/2, 0/3/4, or historical 3/2/2, 3/3/4 or 3/4/4',
+      'Source E2E shard topology must be 4/2/2, 0/4/4, or historical 0/3/4, 3/2/2, 3/3/4 or 3/4/4',
     )
   const { linux, macos, windows } = counts
   if ((linux === 4 || linux === 3) && macos === 2 && windows === 2) {
@@ -97,11 +97,11 @@ function readE2EShardCounts(value: unknown): E2EShardTopology {
   if (linux === 3 && (macos === 3 || macos === 4) && windows === 4) {
     return Object.freeze({ linux: 3, macos, windows: 4 } as const)
   }
-  if (linux === 0 && macos === 3 && windows === 4) {
-    return Object.freeze({ linux: 0, macos: 3, windows: 4 } as const)
+  if (linux === 0 && (macos === 3 || macos === 4) && windows === 4) {
+    return Object.freeze({ linux: 0, macos, windows: 4 } as const)
   }
   throw new Error(
-    'Source E2E shard topology must be 4/2/2, 0/3/4, or historical 3/2/2, 3/3/4 or 3/4/4',
+    'Source E2E shard topology must be 4/2/2, 0/4/4, or historical 0/3/4, 3/2/2, 3/3/4 or 3/4/4',
   )
 }
 
@@ -145,12 +145,12 @@ export function assertE2EShardTopology(workflow: string): E2EShardTopology {
   return readE2EShardCounts(counts)
 }
 
-/** Read the source SHA's cross-OS nightly E2E matrix (`0/3/4`). */
+/** Read the source SHA's cross-OS nightly E2E matrix (`0/4/4` or historical `0/3/4`). */
 export function assertCrossOsNightlyE2ETopology(workflow: string): E2EShardTopology {
   const jobs = object(object(YAML.parse(workflow)).jobs)
   const counts = {
     linux: 0,
-    macos: readMatrixShardCount(jobs, 'e2e-macos-full', 'macos-latest', [3]),
+    macos: readMatrixShardCount(jobs, 'e2e-macos-full', 'macos-latest', [4, 3]),
     windows: readMatrixShardCount(jobs, 'e2e-windows-full', 'windows-latest', [4]),
   }
   return readE2EShardCounts(counts)
@@ -177,7 +177,7 @@ export function mergeE2ETimings(
   const requiresMergeBase = partialCi || crossOsNightly
   if (requiresMergeBase && mergeBase === undefined) {
     throw new Error(
-      'Partial E2E timing refresh (4/2/2 or 3/2/2 os-core, or 0/3/4 cross-OS nightly) requires --merge-base to preserve unmeasured entries',
+      'Partial E2E timing refresh (4/2/2 or 3/2/2 os-core, or 0/4/4 / 0/3/4 cross-OS nightly) requires --merge-base to preserve unmeasured entries',
     )
   }
   const validatedBase = mergeBase === undefined ? undefined : parseE2ETimings(mergeBase)

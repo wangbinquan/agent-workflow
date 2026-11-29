@@ -21,7 +21,7 @@ import type {
   LogicalSchemaContract,
   LogicalTableContract,
 } from '@/platform/persistence/schemaContract'
-import { logicalSchemaContract } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract } from '@/bootstrap/persistenceSchema'
 
 function rows(values: readonly Record<string, unknown>[]): SqlRows {
   return Object.assign(Promise.resolve(values), {
@@ -104,7 +104,7 @@ describe('RFC-349 PostgreSQL logical-target business invariants', () => {
 
     await verifyPostgresqlLogicalTargetBusinessInvariants({
       connection,
-      contract: logicalSchemaContract,
+      contract: getLogicalSchemaContract(),
     })
 
     expect(statements).toHaveLength(POSTGRESQL_LOGICAL_TARGET_INVARIANT_IDS.length)

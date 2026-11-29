@@ -10,7 +10,7 @@
 import { expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 
-import { logicalSchemaContract } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract } from '@/bootstrap/persistenceSchema'
 import { HOSTED_BACKUP_OWNER } from '@/modules/system-operations/infrastructure/crewstation/databaseBackupFormat'
 import { createHostedSystemRestoreNormalization } from '@/modules/system-operations/infrastructure/crewstation/hostedRestoreNormalization'
 import {
@@ -141,7 +141,7 @@ describeEachProvider('RFC-562 restore-time publication release', (harness) => {
         keyFingerprint: 'f'.repeat(64),
         createdAt: 100,
         snapshotAt: 120,
-        schemaDigest: logicalSchemaContract.digest,
+        schemaDigest: getLogicalSchemaContract().digest,
         sourceGenerationId: 'dbg_rfc562_restore_release',
         contents: { workflows: 1, skills: 0 },
       },

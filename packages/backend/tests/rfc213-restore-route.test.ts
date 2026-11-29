@@ -2,7 +2,7 @@
 // (never hot-swaps). MUTATION CHECK (manually verified): drop the
 // stagePendingRestore call → no marker written → the hasPendingRestore assertion reds.
 
-import { logicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { afterEach, describe, expect, test } from 'bun:test'
 import { removeTempDirSync } from './fixtures/tempDir'
 import { errorHandler } from '../src/platform/errors/domainErrors'
@@ -85,7 +85,7 @@ async function appWithRoute(role: 'admin' | 'user' = 'admin'): Promise<Hono> {
     app,
     composeSystemOperations({
       schemaHistory: persistenceSchemaBinding.history,
-      contract: logicalSchemaContract,
+      contract: getLogicalSchemaContract(),
       db: {} as DbClient,
       secretBox: undefined,
       repositoryBackupPreparation: {
@@ -113,7 +113,7 @@ describe('POST /api/restore', () => {
     process.env.AGENT_WORKFLOW_HOME = appHome
     const db = openDb({ path: join(appHome, 'db.sqlite') })
     const backup = await createBackup({
-      contract: logicalSchemaContract,
+      contract: getLogicalSchemaContract(),
       db,
       appHome,
       now: 1,
@@ -145,7 +145,7 @@ describe('POST /api/restore', () => {
     process.env.AGENT_WORKFLOW_HOME = appHome
     const db = openDb({ path: join(appHome, 'db.sqlite') })
     const backup = await createBackup({
-      contract: logicalSchemaContract,
+      contract: getLogicalSchemaContract(),
       db,
       appHome,
       now: 1,
@@ -213,7 +213,7 @@ describe('impl-gate P1-5 — admin gate + pending visibility + cancel', () => {
     // stage something real, then observe + cancel through the API
     const db = openDb({ path: join(appHome, 'db.sqlite') })
     const backup = await createBackup({
-      contract: logicalSchemaContract,
+      contract: getLogicalSchemaContract(),
       db,
       appHome,
       now: 1,

@@ -6,7 +6,11 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { eq, sql } from 'drizzle-orm'
-import { nativeTableSets, persistenceSchema, schemaContract } from '@/bootstrap/persistenceSchema'
+import {
+  nativeTableSets,
+  persistenceSchema,
+  getSchemaContract,
+} from '@/bootstrap/persistenceSchema'
 import { allowsLegacyDaemonTestAccess } from '@/db/client'
 import { EPOCH2_META_TABLES } from '@/modules/system-operations/infrastructure/persistence/migrationMetaTables'
 import { databaseSessionFor, engineOf } from '@/platform/persistence/databaseTransaction'
@@ -81,7 +85,7 @@ for (const provider of resolveTestProviders(process.env)) {
         seeds: 'install-only',
         binding: 'epoch-2',
       })
-      expect(fixture.baseline.head.contract.contract.digest).toBe(schemaContract.digest)
+      expect(fixture.baseline.head.contract.contract.digest).toBe(getSchemaContract().digest)
       expect(EPOCH2_META_TABLES.map((table) => table.name)).toEqual([
         ...fixture.baseline.metaTables,
       ])
@@ -97,7 +101,7 @@ for (const provider of resolveTestProviders(process.env)) {
       expect(meta.map((row) => row.name)).toEqual([...fixture.baseline.metaTables].sort())
       const history = await tableRows(fixture.db, metaTableName(provider, 'schema_history'))
       expect(history).toHaveLength(1)
-      expect(history[0]).toMatchObject({ contract_digest: schemaContract.digest })
+      expect(history[0]).toMatchObject({ contract_digest: getSchemaContract().digest })
       expect(JSON.parse(String(history[0]!.artifact_json))).toEqual(fixture.baseline.head)
       expect(Number(history[0]!.applied_at)).toBe(NOW)
       const sentinel = await tableRows(
