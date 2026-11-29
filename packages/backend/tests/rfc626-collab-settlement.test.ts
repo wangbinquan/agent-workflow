@@ -287,209 +287,213 @@ const clarifyCases: readonly {
   },
 ]
 
-describeV2Providers('RFC-626 collaboration rules under automatic resolution', (h) => {
-  async function seedClarifyCases(): Promise<RunFrame[]> {
-    const frames: RunFrame[] = []
-    for (const [index, entry] of clarifyCases.entries()) {
-      const status = EXECUTABLE[index % EXECUTABLE.length]!
-      const { frame } = await seedCollabTask(h, entry.id, status, 'executable')
-      if (entry.frame) frames.push(frame)
-      await h.write('clarify_rounds', [roundRow(entry.id, entry.id, entry.round)])
-    }
-    // A finished task's ambiguous round never ends anything.
-    const done = await seedCollabTask(h, 'done', 'done', 'terminal-history')
-    frames.push(done.frame)
-    await h.write('clarify_rounds', [
-      roundRow('done', 'done', {
-        status: 'awaiting_human',
-        questions_json: JSON.stringify([question(), question()]),
-      }),
-    ])
-    return frames
-  }
-
-  test('every clarify block code of an unfinished task ends that task; the rounds then convert', async () => {
-    await h.install()
-    const frames = await seedClarifyCases()
-    const automatic = await prepareAndRun(h, [collaborationConversion, settledTasks], {
-      resolution: 'automatic',
-      fixtures: { runFrames: frames },
-      chunkLimit: 2,
-    })
-    const settlements = automatic.plan.settlements ?? []
-    expect(settlements.map((entry) => entry.taskId)).toEqual(
-      clarifyCases.map((entry) => entry.id).sort(),
-    )
-    for (const [index, entry] of clarifyCases.entries()) {
-      const settled = settlements.find((candidate) => candidate.taskId === entry.id)!
-      expect(settled).toMatchObject({
-        cause: 'unprovable-records',
-        originalStatus: EXECUTABLE[index % EXECUTABLE.length],
-        parentTaskId: null,
-      })
-      expect(settled.blockCodes).toContain(entry.code)
-    }
-    // Formal conversion never reaches blockExecutable again: it would be an engine error.
-    expect(automatic.summary.blocks).toEqual([])
-    expect(automatic.summary.status).toBe('converted')
-    expect(automatic.summary.resolutions?.settledTasks).toEqual(settlements)
-    // The round that awaited a human is closed like a cancel's sweep closes it.
-    expect(
-      automatic.sink.rows('clarify_rounds').find((row) => row.id === 'duplicate-question'),
-    ).toMatchObject({ status: 'canceled', abandoned_at: null })
-    expect(
-      decisions(automatic.records, 'v2-task-settled-at-upgrade').some(
-        (record) =>
-          (record.payload as { taskId?: string }).taskId === 'duplicate-question' &&
-          (record.payload as { sourceTable?: string }).sourceTable === 'clarify_rounds',
-      ),
-    ).toBe(true)
-    // The ended tasks' rounds are history now, restricted like any canceled task's.
-    expect(
-      automatic.dispositions.some(
-        (d) =>
-          d.kind === 'history-only' &&
-          d.history?.taskId === 'frame-unproven' &&
-          d.history.execution === 'retryable-history',
-      ),
-    ).toBe(true)
-    // The finished task's round converts as before and ends nothing.
-    expect(automatic.sink.rows('clarify_rounds').find((row) => row.id === 'done')).toMatchObject({
-      status: 'awaiting_human',
-    })
-  }, 180_000)
-
-  test('operator resolution: the same rounds block exactly the codes automatic resolution settles on', async () => {
-    await h.install()
-    const frames = await seedClarifyCases()
-    const automatic = await prepareAndRun(h, [collaborationConversion, settledTasks], {
-      resolution: 'automatic',
-      fixtures: { runFrames: frames },
-      chunkLimit: 2,
-    })
-    const operator = await prepareAndRun(h, [collaborationConversion, settledTasks], {
-      fixtures: { runFrames: frames },
-      chunkLimit: 2,
-    })
-    expect(operator.plan.settlements).toBeUndefined()
-    expect(operator.plan.resolution).toBeUndefined()
-    expect(operator.summary.resolutions).toBeUndefined()
-    const byTask = new Map<string, Set<string>>()
-    for (const block of operator.summary.blocks) {
-      expect(block.scope).toBe('row')
-      const codes = byTask.get(block.taskId!) ?? new Set<string>()
-      codes.add(block.code)
-      byTask.set(block.taskId!, codes)
-    }
-    expect(
-      [...byTask]
-        .map(([taskId, codes]) => ({ taskId, blockCodes: [...codes].sort() }))
-        .sort((a, b) => (a.taskId < b.taskId ? -1 : 1)),
-    ).toEqual(
-      (automatic.plan.settlements ?? []).map(({ taskId, blockCodes }) => ({
-        taskId,
-        blockCodes: [...blockCodes],
-      })),
-    )
-    // Blocked rounds produce no target rows; no round was rewritten.
-    expect(operator.sink.rows('clarify_rounds').map((row) => row.id)).toEqual(['done'])
-    expect(decisions(operator.records, 'v2-task-settled-at-upgrade')).toEqual([])
-  }, 180_000)
-
-  test('an open left in flight ends its unfinished task; the operation converts as history', async () => {
-    await h.install()
-    await seedCollabTask(h, 'active', 'running', 'executable')
-    await seedCollabTask(h, 'done', 'done', 'terminal-history')
-    await h.write('collaboration_gate_operations', [
-      gateRow('open-active', 'active', { gate_kind: 'review', state: 'preparing' }),
-      gateRow('open-done', 'done', { state: 'prepared' }),
-    ])
-    const automatic = await prepareAndRun(h, [collaborationConversion, settledTasks], {
-      resolution: 'automatic',
-      fixtures: { runFrames: [] },
-    })
-    expect(automatic.plan.settlements).toEqual([
-      {
-        taskId: 'active',
-        cause: 'unprovable-records',
-        originalStatus: 'running',
-        blockCodes: ['v2-gate-open-in-flight'],
-        parentTaskId: null,
-      },
-    ])
-    expect(automatic.summary.blocks).toEqual([])
-    expect(automatic.sink.rows('collaboration_gate_operations')).toHaveLength(2)
-    const history = automatic.dispositions.filter(
-      (d) => d.kind === 'history-only' && d.decision?.code === 'v2-gate-open-history-only',
-    )
-    expect(
-      history
-        .map((d) => [d.history?.taskId, d.history?.execution, d.history?.missingFields])
-        .sort(),
-    ).toEqual([
-      ['active', 'retryable-history', ['legacy-open-replay']],
-      ['done', 'terminal-history', ['legacy-open-replay']],
-    ])
-
-    const operator = await prepareAndRun(h, [collaborationConversion, settledTasks], {
-      fixtures: { runFrames: [] },
-    })
-    expect(operator.plan.settlements).toBeUndefined()
-    expect(operator.summary.blocks).toEqual([
-      expect.objectContaining({
-        code: 'v2-gate-open-in-flight',
-        scope: 'row',
-        sourceTable: 'collaboration_gate_operations',
-        taskId: 'active',
-        missingFields: ['legacy-open-replay'],
-        detail: { gateKind: 'review', state: 'preparing', execution: 'executable' },
-      }),
-    ])
-    expect(operator.sink.rows('collaboration_gate_operations').map((row) => row.id)).toEqual([
-      'open-done',
-    ])
-  }, 180_000)
-
-  test('rounds and opens without task facts stay row-level blocks, which automatic resolution sets aside', async () => {
-    await h.install()
-    const { frame } = await seedCollabTask(h, 'task', 'running', 'executable')
-    await h.write('clarify_rounds', [roundRow('orphan', 'task')])
-    await h.write('collaboration_gate_operations', [gateRow('orphan', 'task')])
-    const operator = await prepareAndRun(h, [collaborationConversion], {
-      fixtures: { taskFacts: [], runFrames: [frame] },
-    })
-    expect(operator.summary.blocks.map((block) => [block.code, block.scope]).sort()).toEqual([
-      ['v2-clarify-task-facts-missing', 'row'],
-      ['v2-gate-task-facts-missing', 'row'],
-    ])
-    const automatic = await prepareAndRun(h, [collaborationConversion], {
-      resolution: 'automatic',
-      fixtures: { taskFacts: [], runFrames: [frame] },
-    })
-    expect(automatic.summary.blocks).toEqual([])
-    expect(automatic.plan.settlements ?? []).toEqual([])
-    expect(automatic.sink.rows('clarify_rounds')).toEqual([])
-    expect(automatic.sink.rows('collaboration_gate_operations')).toEqual([])
-    for (const [table, code] of [
-      ['clarify_rounds', 'v2-clarify-task-facts-missing'],
-      ['collaboration_gate_operations', 'v2-gate-task-facts-missing'],
-    ] as const) {
-      expect(automatic.dispositions).toContainEqual(
-        expect.objectContaining({
-          sourceTable: table,
-          class: 'archived',
-          kind: 'archived',
-          targets: [],
-          decision: expect.objectContaining({ code }),
+describeV2Providers(
+  'RFC-626 collaboration rules under automatic resolution',
+  (h) => {
+    async function seedClarifyCases(): Promise<RunFrame[]> {
+      const frames: RunFrame[] = []
+      for (const [index, entry] of clarifyCases.entries()) {
+        const status = EXECUTABLE[index % EXECUTABLE.length]!
+        const { frame } = await seedCollabTask(h, entry.id, status, 'executable')
+        if (entry.frame) frames.push(frame)
+        await h.write('clarify_rounds', [roundRow(entry.id, entry.id, entry.round)])
+      }
+      // A finished task's ambiguous round never ends anything.
+      const done = await seedCollabTask(h, 'done', 'done', 'terminal-history')
+      frames.push(done.frame)
+      await h.write('clarify_rounds', [
+        roundRow('done', 'done', {
+          status: 'awaiting_human',
+          questions_json: JSON.stringify([question(), question()]),
         }),
+      ])
+      return frames
+    }
+
+    test('every clarify block code of an unfinished task ends that task; the rounds then convert', async () => {
+      await h.install()
+      const frames = await seedClarifyCases()
+      const automatic = await prepareAndRun(h, [collaborationConversion, settledTasks], {
+        resolution: 'automatic',
+        fixtures: { runFrames: frames },
+        chunkLimit: 2,
+      })
+      const settlements = automatic.plan.settlements ?? []
+      expect(settlements.map((entry) => entry.taskId)).toEqual(
+        clarifyCases.map((entry) => entry.id).sort(),
       )
+      for (const [index, entry] of clarifyCases.entries()) {
+        const settled = settlements.find((candidate) => candidate.taskId === entry.id)!
+        expect(settled).toMatchObject({
+          cause: 'unprovable-records',
+          originalStatus: EXECUTABLE[index % EXECUTABLE.length],
+          parentTaskId: null,
+        })
+        expect(settled.blockCodes).toContain(entry.code)
+      }
+      // Formal conversion never reaches blockExecutable again: it would be an engine error.
+      expect(automatic.summary.blocks).toEqual([])
+      expect(automatic.summary.status).toBe('converted')
+      expect(automatic.summary.resolutions?.settledTasks).toEqual(settlements)
+      // The round that awaited a human is closed like a cancel's sweep closes it.
       expect(
-        decisions(automatic.records, 'v2-row-set-aside').some(
+        automatic.sink.rows('clarify_rounds').find((row) => row.id === 'duplicate-question'),
+      ).toMatchObject({ status: 'canceled', abandoned_at: null })
+      expect(
+        decisions(automatic.records, 'v2-task-settled-at-upgrade').some(
           (record) =>
-            (record.payload as { sourceTable?: string; code?: string }).sourceTable === table &&
-            (record.payload as { code?: string }).code === code,
+            (record.payload as { taskId?: string }).taskId === 'duplicate-question' &&
+            (record.payload as { sourceTable?: string }).sourceTable === 'clarify_rounds',
         ),
       ).toBe(true)
-    }
-  }, 180_000)
-})
+      // The ended tasks' rounds are history now, restricted like any canceled task's.
+      expect(
+        automatic.dispositions.some(
+          (d) =>
+            d.kind === 'history-only' &&
+            d.history?.taskId === 'frame-unproven' &&
+            d.history.execution === 'retryable-history',
+        ),
+      ).toBe(true)
+      // The finished task's round converts as before and ends nothing.
+      expect(automatic.sink.rows('clarify_rounds').find((row) => row.id === 'done')).toMatchObject({
+        status: 'awaiting_human',
+      })
+    }, 180_000)
+
+    test('operator resolution: the same rounds block exactly the codes automatic resolution settles on', async () => {
+      await h.install()
+      const frames = await seedClarifyCases()
+      const automatic = await prepareAndRun(h, [collaborationConversion, settledTasks], {
+        resolution: 'automatic',
+        fixtures: { runFrames: frames },
+        chunkLimit: 2,
+      })
+      const operator = await prepareAndRun(h, [collaborationConversion, settledTasks], {
+        fixtures: { runFrames: frames },
+        chunkLimit: 2,
+      })
+      expect(operator.plan.settlements).toBeUndefined()
+      expect(operator.plan.resolution).toBeUndefined()
+      expect(operator.summary.resolutions).toBeUndefined()
+      const byTask = new Map<string, Set<string>>()
+      for (const block of operator.summary.blocks) {
+        expect(block.scope).toBe('row')
+        const codes = byTask.get(block.taskId!) ?? new Set<string>()
+        codes.add(block.code)
+        byTask.set(block.taskId!, codes)
+      }
+      expect(
+        [...byTask]
+          .map(([taskId, codes]) => ({ taskId, blockCodes: [...codes].sort() }))
+          .sort((a, b) => (a.taskId < b.taskId ? -1 : 1)),
+      ).toEqual(
+        (automatic.plan.settlements ?? []).map(({ taskId, blockCodes }) => ({
+          taskId,
+          blockCodes: [...blockCodes],
+        })),
+      )
+      // Blocked rounds produce no target rows; no round was rewritten.
+      expect(operator.sink.rows('clarify_rounds').map((row) => row.id)).toEqual(['done'])
+      expect(decisions(operator.records, 'v2-task-settled-at-upgrade')).toEqual([])
+    }, 180_000)
+
+    test('an open left in flight ends its unfinished task; the operation converts as history', async () => {
+      await h.install()
+      await seedCollabTask(h, 'active', 'running', 'executable')
+      await seedCollabTask(h, 'done', 'done', 'terminal-history')
+      await h.write('collaboration_gate_operations', [
+        gateRow('open-active', 'active', { gate_kind: 'review', state: 'preparing' }),
+        gateRow('open-done', 'done', { state: 'prepared' }),
+      ])
+      const automatic = await prepareAndRun(h, [collaborationConversion, settledTasks], {
+        resolution: 'automatic',
+        fixtures: { runFrames: [] },
+      })
+      expect(automatic.plan.settlements).toEqual([
+        {
+          taskId: 'active',
+          cause: 'unprovable-records',
+          originalStatus: 'running',
+          blockCodes: ['v2-gate-open-in-flight'],
+          parentTaskId: null,
+        },
+      ])
+      expect(automatic.summary.blocks).toEqual([])
+      expect(automatic.sink.rows('collaboration_gate_operations')).toHaveLength(2)
+      const history = automatic.dispositions.filter(
+        (d) => d.kind === 'history-only' && d.decision?.code === 'v2-gate-open-history-only',
+      )
+      expect(
+        history
+          .map((d) => [d.history?.taskId, d.history?.execution, d.history?.missingFields])
+          .sort(),
+      ).toEqual([
+        ['active', 'retryable-history', ['legacy-open-replay']],
+        ['done', 'terminal-history', ['legacy-open-replay']],
+      ])
+
+      const operator = await prepareAndRun(h, [collaborationConversion, settledTasks], {
+        fixtures: { runFrames: [] },
+      })
+      expect(operator.plan.settlements).toBeUndefined()
+      expect(operator.summary.blocks).toEqual([
+        expect.objectContaining({
+          code: 'v2-gate-open-in-flight',
+          scope: 'row',
+          sourceTable: 'collaboration_gate_operations',
+          taskId: 'active',
+          missingFields: ['legacy-open-replay'],
+          detail: { gateKind: 'review', state: 'preparing', execution: 'executable' },
+        }),
+      ])
+      expect(operator.sink.rows('collaboration_gate_operations').map((row) => row.id)).toEqual([
+        'open-done',
+      ])
+    }, 180_000)
+
+    test('rounds and opens without task facts stay row-level blocks, which automatic resolution sets aside', async () => {
+      await h.install()
+      const { frame } = await seedCollabTask(h, 'task', 'running', 'executable')
+      await h.write('clarify_rounds', [roundRow('orphan', 'task')])
+      await h.write('collaboration_gate_operations', [gateRow('orphan', 'task')])
+      const operator = await prepareAndRun(h, [collaborationConversion], {
+        fixtures: { taskFacts: [], runFrames: [frame] },
+      })
+      expect(operator.summary.blocks.map((block) => [block.code, block.scope]).sort()).toEqual([
+        ['v2-clarify-task-facts-missing', 'row'],
+        ['v2-gate-task-facts-missing', 'row'],
+      ])
+      const automatic = await prepareAndRun(h, [collaborationConversion], {
+        resolution: 'automatic',
+        fixtures: { taskFacts: [], runFrames: [frame] },
+      })
+      expect(automatic.summary.blocks).toEqual([])
+      expect(automatic.plan.settlements ?? []).toEqual([])
+      expect(automatic.sink.rows('clarify_rounds')).toEqual([])
+      expect(automatic.sink.rows('collaboration_gate_operations')).toEqual([])
+      for (const [table, code] of [
+        ['clarify_rounds', 'v2-clarify-task-facts-missing'],
+        ['collaboration_gate_operations', 'v2-gate-task-facts-missing'],
+      ] as const) {
+        expect(automatic.dispositions).toContainEqual(
+          expect.objectContaining({
+            sourceTable: table,
+            class: 'archived',
+            kind: 'archived',
+            targets: [],
+            decision: expect.objectContaining({ code }),
+          }),
+        )
+        expect(
+          decisions(automatic.records, 'v2-row-set-aside').some(
+            (record) =>
+              (record.payload as { sourceTable?: string; code?: string }).sourceTable === table &&
+              (record.payload as { code?: string }).code === code,
+          ),
+        ).toBe(true)
+      }
+    }, 180_000)
+  },
+  { initialSourceVersion: 'head' },
+)

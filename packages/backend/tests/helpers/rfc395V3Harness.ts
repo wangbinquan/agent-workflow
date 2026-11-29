@@ -1,11 +1,13 @@
+import { SQL } from 'bun'
 import { postgresqlHistorySession } from '@/platform/persistence/postgresql/historySession'
 import { sqliteHistorySession } from '@/platform/persistence/sqlite/historySession'
 // V3 fixtures keep the frozen source and an independently empty target alive together.
 import { afterAll, afterEach, beforeEach, describe } from 'bun:test'
 import { Database } from 'bun:sqlite'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, isAbsolute, join } from 'node:path'
 import { persistenceSchema } from '@/bootstrap/persistenceSchema'
 import { EPOCH2_META_TABLES } from '@/modules/system-operations/infrastructure/persistence/migrationMetaTables'
 import type { DatabaseProvider } from '@/platform/persistence/databaseProviders'
@@ -31,6 +33,10 @@ import type {
   EpochTargetLocation,
 } from '@/platform/persistence/migration/run/types'
 import type { VersionedSourceReader } from '@/platform/persistence/migration/sourceTypes'
+import {
+  OP_SOURCE_CATALOG_CACHE_ENV,
+  withOpSourceCatalogBuildLock,
+} from '@/platform/persistence/migration/freeze/sourceManifest'
 import { describeV2Providers, type V2Harness } from './rfc395V2Harness'
 import type { V1FixtureOptions } from './rfc395V1Harness'
 import { integrationInput } from './rfc395V2/integration'
@@ -42,10 +48,209 @@ import {
   resolveTestProviders,
   closePostgresqlFixtureDatabases,
 } from './eachProvider'
-import { createRfc395FixtureDatabase, createRfc395FixtureRuntime } from './rfc395FixturePostgresql'
-import { materializeTestFixtureBytes, TEST_FIXTURE_CACHE_ENV } from './testFixtureCache'
+import {
+  createRfc395FixtureDatabase,
+  createRfc395FixtureRuntime,
+  type FixtureDatabase,
+} from './rfc395FixturePostgresql'
+import {
+  fixtureCacheKey,
+  materializeTestFixtureBytes,
+  TEST_FIXTURE_CACHE_ENV,
+} from './testFixtureCache'
 
 const EPOCH2_META_DIGEST = digestSchemaContract(EPOCH2_META_TABLES)
+const V3_HEAD_TEMPLATE_KIND = 'pg-epoch2-v3-head-template'
+const V3_HEAD_TEMPLATE_BUSY_MAX_ATTEMPTS = 16
+const V3_HEAD_TEMPLATE_BUSY_BASE_DELAY_MS = 50
+const V3_HEAD_TEMPLATE_BUSY_MAX_DELAY_MS = 600
+const V3_HEAD_TEMPLATE_DRAIN_POLL_ATTEMPTS = 40
+const V3_HEAD_TEMPLATE_DRAIN_POLL_DELAY_MS = 25
+
+function postgresqlErrorCode(error: unknown): string | undefined {
+  if (!error || typeof error !== 'object') return undefined
+  const record = error as {
+    readonly code?: unknown
+    readonly errno?: unknown
+    readonly cause?: unknown
+  }
+  if (typeof record.code === 'string' && record.code.length > 0) return record.code
+  if (typeof record.errno === 'string' && record.errno.length > 0) return record.errno
+  return record.cause !== undefined ? postgresqlErrorCode(record.cause) : undefined
+}
+
+function resolveV3CatalogCacheFile(
+  planDigest: string,
+  metaDigest: string,
+  postgresqlMajor: number,
+): string | null {
+  const fileName = `v3-history-catalog-${planDigest.replace(/^sha256:/, '')}-${metaDigest.replace(/^sha256:/, '')}-pg${postgresqlMajor}.json`
+  const explicitDir = process.env[OP_SOURCE_CATALOG_CACHE_ENV]?.trim()
+  if (explicitDir !== undefined && explicitDir.length > 0) {
+    if (!isAbsolute(explicitDir)) return null
+    return join(explicitDir, fileName)
+  }
+  const fallbackRoot = process.env[TEST_FIXTURE_CACHE_ENV]?.trim()
+  if (!fallbackRoot || !isAbsolute(fallbackRoot)) return null
+  return join(fallbackRoot, 'op-source-catalogs', fileName)
+}
+
+async function waitForZeroV3TemplateBackends(admin: SQL, databaseName: string): Promise<void> {
+  for (let attempt = 0; attempt < V3_HEAD_TEMPLATE_DRAIN_POLL_ATTEMPTS; attempt += 1) {
+    const rows = (await admin.unsafe(
+      'SELECT count(*)::int AS cnt FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()',
+      [databaseName],
+    )) as readonly Record<string, unknown>[]
+    if (Number(rows[0]?.['cnt'] ?? 0) === 0) return
+    await new Promise((resolve) => setTimeout(resolve, V3_HEAD_TEMPLATE_DRAIN_POLL_DELAY_MS))
+  }
+}
+
+async function ensureV3HeadClusterTemplate(
+  sourceUrl: string,
+  targetHead: HistoryVersion,
+  generationId: string,
+): Promise<string> {
+  const parsedUrl = new URL(sourceUrl)
+  const inputs = {
+    format: 1 as const,
+    protocol: parsedUrl.protocol,
+    host: parsedUrl.host,
+    username: parsedUrl.username,
+    search: parsedUrl.search,
+    planDigest: targetHead.postgresql.digest,
+    metaDigest: EPOCH2_META_DIGEST,
+    generationId,
+    installPath: 'test-baseline' as const,
+    now: 123,
+  }
+  const cacheKey = fixtureCacheKey(V3_HEAD_TEMPLATE_KIND, inputs)
+  const templateName = `aw_tpl_e2_head_${cacheKey.slice(0, 16)}`
+  await materializeTestFixtureBytes({
+    kind: V3_HEAD_TEMPLATE_KIND,
+    inputs,
+    buildBytes: async () => {
+      const adminUrl = new URL(sourceUrl)
+      adminUrl.searchParams.set(
+        'options',
+        `${adminUrl.searchParams.get('options') ?? ''} -c statement_timeout=30000 -c lock_timeout=30000`.trim(),
+      )
+      const admin = new SQL(adminUrl.toString(), { max: 1, idleTimeout: 0, connectionTimeout: 10 })
+      try {
+        await admin.unsafe(
+          'SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()',
+          [templateName],
+        )
+        await waitForZeroV3TemplateBackends(admin, templateName)
+        await admin.unsafe(`DROP DATABASE IF EXISTS "${templateName}" WITH (FORCE)`)
+        await admin.unsafe(`CREATE DATABASE "${templateName}"`)
+
+        const templateUrl = new URL(sourceUrl)
+        templateUrl.pathname = `/${templateName}`
+        const templateRuntime = migrationPostgresqlRuntime(
+          createRfc395FixtureRuntime({
+            generationId,
+            config: {
+              provider: 'postgresql',
+              urlEnv: 'V3_HEAD_TEMPLATE_URL',
+              poolMax: 2,
+              connectTimeoutMs: 10_000,
+              statementTimeoutMs: 30_000,
+              idleTimeoutMs: 30_000,
+            },
+            env: { V3_HEAD_TEMPLATE_URL: templateUrl.toString() },
+          }),
+        )
+        try {
+          await installHistoryHead(postgresqlHistorySession(templateRuntime.providerPool()), {
+            version: targetHead,
+            metaTables: EPOCH2_META_TABLES,
+            generationId,
+            now: () => 123,
+            installPath: 'test-baseline',
+          })
+        } finally {
+          await templateRuntime.close()
+        }
+        await admin.unsafe(
+          'SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()',
+          [templateName],
+        )
+        await waitForZeroV3TemplateBackends(admin, templateName)
+        return new TextEncoder().encode(JSON.stringify({ version: 1, templateName }))
+      } finally {
+        await admin.close({ timeout: 5 })
+      }
+    },
+  })
+  return templateName
+}
+
+async function cloneV3HeadFromClusterTemplate(
+  sourceUrl: string,
+  templateName: string,
+): Promise<FixtureDatabase | null> {
+  const url = new URL(sourceUrl)
+  const prefix = url.pathname
+    .slice(1)
+    .replace(/[^a-zA-Z0-9_]/g, '_')
+    .slice(0, 16)
+  const name = `${prefix}_v3h_${randomUUID().replaceAll('-', '')}`
+  const adminUrl = new URL(sourceUrl)
+  adminUrl.searchParams.set(
+    'options',
+    `${adminUrl.searchParams.get('options') ?? ''} -c statement_timeout=30000 -c lock_timeout=30000`.trim(),
+  )
+  const admin = new SQL(adminUrl.toString(), { max: 1, idleTimeout: 0, connectionTimeout: 10 })
+  let cloned = false
+  try {
+    for (let attempt = 1; attempt <= V3_HEAD_TEMPLATE_BUSY_MAX_ATTEMPTS; attempt += 1) {
+      try {
+        await admin.unsafe(`CREATE DATABASE "${name}" TEMPLATE "${templateName}"`)
+        cloned = true
+        break
+      } catch (error) {
+        const code = postgresqlErrorCode(error)
+        if (code === '3D000') return null
+        if (code === '55006' && attempt < V3_HEAD_TEMPLATE_BUSY_MAX_ATTEMPTS) {
+          const delayMs =
+            Math.min(
+              V3_HEAD_TEMPLATE_BUSY_MAX_DELAY_MS,
+              Math.round(V3_HEAD_TEMPLATE_BUSY_BASE_DELAY_MS * Math.pow(1.28, attempt - 1)),
+            ) +
+            ((attempt * 29) % 43)
+          await new Promise((resolve) => setTimeout(resolve, delayMs))
+          continue
+        }
+        if (code === '55006') return null
+        throw error
+      }
+    }
+  } finally {
+    await admin.close({ timeout: 5 })
+  }
+  if (!cloned) return null
+  url.pathname = `/${name}`
+  let dropped = false
+  return {
+    name,
+    url: url.toString(),
+    async drop() {
+      if (dropped) return
+      const connection = new SQL(adminUrl.toString(), {
+        max: 1,
+        idleTimeout: 0,
+        connectionTimeout: 10,
+      })
+      try {
+        await connection.unsafe(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`)
+        dropped = true
+      } finally {
+        await connection.close({ timeout: 5 })
+      }
+    },
+  }
+}
 
 export interface V3Harness {
   readonly source: V2Harness
@@ -104,12 +309,21 @@ export function describeV3Providers(
   )
 }
 /** This lane requires both engines; explicit single-provider selections leave it to the dual lane. */
-export function describeV3CrossProvider(name: string, body: (harness: V3Harness) => void): void {
+export function describeV3CrossProvider(
+  name: string,
+  body: (harness: V3Harness) => void,
+  options?: V1FixtureOptions,
+): void {
   if (!resolveTestProviders(process.env).includes('postgresql')) return
-  describeV2Providers(name, (source) => {
-    if (source.sourceHarness.provider === 'sqlite')
-      describe('SQLite source to PostgreSQL target', () => withV3Target(source, 'postgresql', body))
-  })
+  describeV2Providers(
+    name,
+    (source) => {
+      if (source.sourceHarness.provider === 'sqlite')
+        describe('SQLite source to PostgreSQL target', () =>
+          withV3Target(source, 'postgresql', body))
+    },
+    options,
+  )
 }
 
 function withV3Target(
@@ -137,17 +351,49 @@ function withV3Target(
   let reference: PostgresqlDatabaseRuntime | undefined
   const urlEnv = resolvePostgresqlTestUrlEnv(process.env)
   const sourceUrl = urlEnv ? process.env[urlEnv] : undefined
-  const databases: Awaited<ReturnType<typeof createRfc395FixtureDatabase>>[] = []
+  // databases[0] = target DB (allocated on first beforeEach); databases[1] = reference DB (allocated lazily only on catalog cache miss).
+  const databases: FixtureDatabase[] = []
   let target: ConversionTargetConnection
   let cache: HistoryCatalogCache
   let artifact: PostgresqlCatalogArtifact | undefined
   let targetHead = head
   const readers = new Set<VersionedSourceReader>()
+
+  const open = (index: number) => {
+    const input: Parameters<typeof createPostgresqlDatabaseRuntime>[0] = {
+      generationId,
+      config: {
+        provider: 'postgresql',
+        urlEnv: 'V3_TARGET_URL',
+        poolMax: 2,
+        connectTimeoutMs: 10000,
+        statementTimeoutMs: 30000,
+        idleTimeoutMs: 30000,
+      },
+      env: { V3_TARGET_URL: databases[index]!.url! },
+    }
+    if (index === 0) targetRuntimeInput = input
+    return migrationPostgresqlRuntime(createRfc395FixtureRuntime(input))
+  }
+
+  const ensureReference = async (): Promise<PostgresqlDatabaseRuntime> => {
+    if (reference) return reference
+    if (!databases[1]) {
+      if (!sourceUrl)
+        throw new Error('V3 PostgreSQL tests require AW_TEST_POSTGRESQL_URL or RFC357_DATABASE_URL')
+      databases[1] = await createRfc395FixtureDatabase(sourceUrl)
+    }
+    reference = open(1)
+    return reference
+  }
+
   const catalog = async (): Promise<PostgresqlCatalogArtifact> => {
-    if (!reference) throw new Error('V3 catalog requires the PostgreSQL reference database')
+    if (provider !== 'postgresql' || !runtime)
+      throw new Error('V3 catalog requires the PostgreSQL target runtime')
     if (artifact) return artifact
     const compileFresh = async (): Promise<PostgresqlCatalogArtifact> => {
-      const connection = await reference!.providerPool().reserve()
+      const refRuntime = await ensureReference()
+      const connection = await refRuntime.providerPool().reserve()
       try {
         return await compilePostgresqlHistoryCatalog(
           connection,
@@ -158,50 +404,61 @@ function withV3Target(
         connection.release()
       }
     }
-    if (!process.env[TEST_FIXTURE_CACHE_ENV]) {
-      artifact = await compileFresh()
-      return artifact
-    }
-    const versionRows = await reference
+    const versionRows = await runtime
       .providerPool()
       .unsafe("SELECT current_setting('server_version_num') AS version")
     const serverVersion = Number(versionRows[0]?.version)
     const postgresqlMajor = Number.isSafeInteger(serverVersion)
       ? Math.floor(serverVersion / 10_000)
       : 0
-    if (postgresqlMajor <= 0) {
+    const cacheFile =
+      postgresqlMajor > 0
+        ? resolveV3CatalogCacheFile(head.postgresql.digest, EPOCH2_META_DIGEST, postgresqlMajor)
+        : null
+    if (!cacheFile) {
       artifact = await compileFresh()
       return artifact
     }
-    const { bytes } = await materializeTestFixtureBytes({
-      kind: 'pg-v3-history-catalog',
-      inputs: {
-        format: 1,
-        planDigest: head.postgresql.digest,
-        metaDigest: EPOCH2_META_DIGEST,
-        serverVersion,
-        postgresqlMajor,
-      },
-      buildBytes: async () => new TextEncoder().encode(JSON.stringify(await compileFresh())),
-    })
-    try {
-      const parsed = JSON.parse(new TextDecoder().decode(bytes)) as PostgresqlCatalogArtifact | null
-      if (parsed) {
+
+    const tryRead = (): PostgresqlCatalogArtifact | null => {
+      try {
+        const parsed = JSON.parse(
+          readFileSync(cacheFile, 'utf8'),
+        ) as PostgresqlCatalogArtifact | null
+        if (!parsed) return null
         verifyPostgresqlCatalogArtifact(
           parsed,
           head.postgresql,
           EPOCH2_META_TABLES,
           postgresqlMajor,
         )
-        artifact = parsed
-        return artifact
+        return parsed
+      } catch {
+        return null
       }
-    } catch {
-      // Fall through to compile fresh if the cached artifact fails digest/identity verification.
     }
-    artifact = await compileFresh()
+
+    artifact = await withOpSourceCatalogBuildLock(cacheFile, tryRead, async () => {
+      const compiled = await compileFresh()
+      const tmpPath = `${cacheFile}.${process.pid}.${randomUUID()}.tmp`
+      try {
+        mkdirSync(dirname(cacheFile), { recursive: true })
+        writeFileSync(tmpPath, JSON.stringify(compiled), 'utf8')
+        renameSync(tmpPath, cacheFile)
+      } catch {
+        // best-effort write
+      } finally {
+        try {
+          rmSync(tmpPath, { force: true })
+        } catch {
+          // ignore
+        }
+      }
+      return compiled
+    })
     return artifact
   }
+
   beforeEach(async () => {
     appHome = mkdtempSync(join(tmpdir(), 'aw-rfc395-v3-'))
     mkdirSync(join(appHome, 'database-migrations', operationId), { recursive: true })
@@ -231,33 +488,15 @@ function withV3Target(
         },
       }
     } else {
-      if (!databases.length) {
+      if (!databases[0]) {
         if (!sourceUrl)
           throw new Error(
             'V3 PostgreSQL tests require AW_TEST_POSTGRESQL_URL or RFC357_DATABASE_URL',
           )
-        for (let index = 0; index < 2; index += 1)
-          databases.push(await createRfc395FixtureDatabase(sourceUrl))
-      }
-      const open = (index: number) => {
-        const input: Parameters<typeof createPostgresqlDatabaseRuntime>[0] = {
-          generationId,
-          config: {
-            provider: 'postgresql',
-            urlEnv: 'V3_TARGET_URL',
-            poolMax: 2,
-            connectTimeoutMs: 10000,
-            statementTimeoutMs: 30000,
-            idleTimeoutMs: 30000,
-          },
-          env: { V3_TARGET_URL: databases[index]!.url! },
-        }
-        if (index === 0) targetRuntimeInput = input
-        return migrationPostgresqlRuntime(createRfc395FixtureRuntime(input))
+        databases[0] = await createRfc395FixtureDatabase(sourceUrl)
       }
       // Tests that exercise owned-runtime closure must not poison the next test.
       runtime = open(0)
-      reference ??= open(1)
       const pool = runtime.providerPool()
       await pool.unsafe('DROP SCHEMA IF EXISTS agent_workflow CASCADE')
       await pool.unsafe('DROP SCHEMA IF EXISTS agent_workflow_meta CASCADE')
@@ -339,7 +578,18 @@ function withV3Target(
     },
     catalog,
     async installHead() {
-      if (provider === 'postgresql') targetHead = { ...head, postgresqlCatalog: await catalog() }
+      if (provider === 'sqlite') {
+        await installHistoryHead(sqliteHistorySession(database!), {
+          version: targetHead,
+          metaTables: EPOCH2_META_TABLES,
+          generationId,
+          now: () => 123,
+          installPath: 'test-baseline',
+        })
+        return
+      }
+      // Step 1: compute targetHead via catalog() while runtime is still open.
+      targetHead = { ...head, postgresqlCatalog: await catalog() }
       const options = {
         version: targetHead,
         metaTables: EPOCH2_META_TABLES,
@@ -347,8 +597,37 @@ function withV3Target(
         now: () => 123,
         installPath: 'test-baseline' as const,
       }
-      if (provider === 'sqlite') await installHistoryHead(sqliteHistorySession(database!), options)
-      else await installHistoryHead(postgresqlHistorySession(runtime!.providerPool()), options)
+      if (sourceUrl && process.env[TEST_FIXTURE_CACHE_ENV]) {
+        // Step 2: close active target & runtime without dropping the still-alive empty databases[0].
+        await Promise.allSettled([target.close(), runtime!.close()])
+        runtime = undefined
+        // Step 3: materialize job-local cluster template & clone with 16x 55006 retry.
+        let cloned: FixtureDatabase | null = null
+        try {
+          const templateName = await ensureV3HeadClusterTemplate(
+            sourceUrl,
+            targetHead,
+            generationId,
+          )
+          cloned = await cloneV3HeadFromClusterTemplate(sourceUrl, templateName)
+        } catch {
+          cloned = null
+        }
+        if (cloned) {
+          // Step 4a: template clone succeeded — drop old databases[0], swap, reopen runtime & target.
+          const previous = databases[0]
+          databases[0] = cloned
+          if (previous) await previous.drop().catch(() => {})
+          runtime = open(0)
+          target = openConversionTarget({ runtime })
+          await target.execute('SELECT 1')
+          return
+        }
+        // Step 4b: fallback — reopen surviving empty databases[0] and install live.
+        runtime = open(0)
+        target = openConversionTarget({ runtime })
+      }
+      await installHistoryHead(postgresqlHistorySession(runtime!.providerPool()), options)
     },
     admit: () =>
       provider === 'sqlite'

@@ -197,455 +197,485 @@ describe('RFC-626 §3.2.2: the content tasks a row may end', () => {
   })
 })
 
-describeV2Providers('RFC-626 content rules under automatic resolution', (h) => {
-  test('shared content: one missing object used by two unfinished tasks ends both', async () => {
-    await h.install()
-    await seedContentParents(h)
-    await h.write('employee_cases', [frozenValues('employee_cases', { id: 'case' })])
-    for (const [taskId, status] of [
-      ['consumer-a', 'running'],
-      ['consumer-b', 'awaiting_human'],
-    ] as const)
-      await h.write('tasks', [
-        frozenValues('tasks', {
-          id: taskId,
-          workflow_id: 'workflow',
-          inputs: '{}',
-          workflow_snapshot: '{"nodes":[],"edges":[]}',
-          status,
-          digital_employee_round_id: `round-${taskId}`,
-        }),
-      ])
-    for (const taskId of ['consumer-a', 'consumer-b'])
-      await h.write('employee_reaction_rounds', [
-        frozenValues('employee_reaction_rounds', {
-          id: `round-${taskId}`,
-          case_id: 'case',
-          // One case holds at most one active round; the closure does not look at the state.
-          state: 'completed',
-          execution_ref: taskId,
-          plan_json: JSON.stringify({
-            inputEnvelopeJson: JSON.stringify({
-              contextsJson: JSON.stringify([
-                {
-                  stateJson: JSON.stringify({ materialArtifactRefs: ['blob:fixture'] }),
-                  artifactRefs: [],
-                },
-              ]),
+describeV2Providers(
+  'RFC-626 content rules under automatic resolution',
+  (h) => {
+    test('shared content: one missing object used by two unfinished tasks ends both', async () => {
+      await h.install()
+      await seedContentParents(h)
+      await h.write('employee_cases', [frozenValues('employee_cases', { id: 'case' })])
+      for (const [taskId, status] of [
+        ['consumer-a', 'running'],
+        ['consumer-b', 'awaiting_human'],
+      ] as const)
+        await h.write('tasks', [
+          frozenValues('tasks', {
+            id: taskId,
+            workflow_id: 'workflow',
+            inputs: '{}',
+            workflow_snapshot: '{"nodes":[],"edges":[]}',
+            status,
+            digital_employee_round_id: `round-${taskId}`,
+          }),
+        ])
+      for (const taskId of ['consumer-a', 'consumer-b'])
+        await h.write('employee_reaction_rounds', [
+          frozenValues('employee_reaction_rounds', {
+            id: `round-${taskId}`,
+            case_id: 'case',
+            // One case holds at most one active round; the closure does not look at the state.
+            state: 'completed',
+            execution_ref: taskId,
+            plan_json: JSON.stringify({
+              inputEnvelopeJson: JSON.stringify({
+                contextsJson: JSON.stringify([
+                  {
+                    stateJson: JSON.stringify({ materialArtifactRefs: ['blob:fixture'] }),
+                    artifactRefs: [],
+                  },
+                ]),
+              }),
             }),
           }),
+        ])
+      await h.write('development_object_artifacts', [
+        contentFixture('development_object_artifacts'),
+      ])
+      const content = new FakeContentInventory().set(hostedObject, originallyAbsent)
+
+      const operator = await prepareAndRun(
+        h,
+        [contentConversion, settledTasks, contentTaskJoins()],
+        {
+          content,
+        },
+      )
+      expect(
+        operator.summary.blocks
+          .filter((block) => block.sourceTable === 'development_object_artifacts')
+          .map((block) => [block.code, block.taskId])
+          .sort(),
+      ).toEqual([
+        ['v2-content-required-missing', 'consumer-a'],
+        ['v2-content-required-missing', 'consumer-b'],
+      ])
+
+      const automatic = await prepareAndRun(
+        h,
+        [contentConversion, settledTasks, contentTaskJoins()],
+        { content, resolution: 'automatic' },
+      )
+      expect(automatic.plan.settlements).toEqual([
+        {
+          taskId: 'consumer-a',
+          cause: 'unprovable-records',
+          originalStatus: 'running',
+          blockCodes: ['v2-content-required-missing'],
+          parentTaskId: null,
+        },
+        {
+          taskId: 'consumer-b',
+          cause: 'unprovable-records',
+          originalStatus: 'awaiting_human',
+          blockCodes: ['v2-content-required-missing'],
+          parentTaskId: null,
+        },
+      ])
+      // Reaching blockExecutable during the conversion itself would have failed the run.
+      expect(automatic.summary.blocks).toEqual([])
+      const [artifact] = automatic.sink.rows('development_object_artifacts')
+      expect(parse(artifact!.content_ref_json).location).toEqual(hostedObject)
+      expect(
+        automatic.dispositions
+          .filter(
+            (d) => d.sourceTable === 'development_object_artifacts' && d.kind === 'history-only',
+          )
+          .map((d) => [d.history?.taskId, d.history?.execution])
+          .sort(),
+      ).toEqual([
+        ['consumer-a', 'retryable-history'],
+        ['consumer-b', 'retryable-history'],
+      ])
+    })
+
+    test('row 1: missing required content ends its unfinished task; operator still blocks', async () => {
+      await h.install()
+      await seedContentParents(h)
+      await setTaskStatus(h, 'task', 'running')
+      const content = new FakeContentInventory().set(final, originallyAbsent)
+      const contributions = [contentConversion, settledTasks, contentTaskJoins()]
+
+      const operator = await prepareAndRun(h, contributions, { content })
+      expect(operator.summary.blocks).toContainEqual(
+        expect.objectContaining({
+          code: 'v2-content-required-missing',
+          scope: 'row',
+          sourceTable: 'doc_versions',
+          taskId: 'task',
+        }),
+      )
+      expect(operator.sink.rows('doc_versions')).toEqual([])
+
+      const automatic = await prepareAndRun(h, contributions, { content, resolution: 'automatic' })
+      expect(automatic.plan.settlements).toEqual([
+        {
+          taskId: 'task',
+          cause: 'unprovable-records',
+          originalStatus: 'running',
+          blockCodes: ['v2-content-required-missing'],
+          parentTaskId: null,
+        },
+      ])
+      expect(automatic.summary.blocks).toEqual([])
+      expect(parse(automatic.sink.rows('doc_versions')[0]!.content_ref_json).location).toEqual(
+        final,
+      )
+      expect(automatic.dispositions).toContainEqual(
+        expect.objectContaining({
+          sourceTable: 'doc_versions',
+          kind: 'history-only',
+          history: {
+            taskId: 'task',
+            runId: null,
+            execution: 'retryable-history',
+            missingFields: ['body_path'],
+          },
+        }),
+      )
+      expect(automatic.artifacts).toContainEqual(
+        expect.objectContaining({
+          sourceTable: 'doc_versions',
+          missing: { state: 'originally-absent', evidence: originallyAbsent.evidence },
+        }),
+      )
+      expect(automatic.summary.resolutions?.missingContent.total).toBeGreaterThanOrEqual(1)
+    })
+
+    test('row 2a: optional content lost at freeze is kept as missing; operator still blocks', async () => {
+      await h.install()
+      await seedContentParents(h)
+      // Finalized: the final copy is required, the staged copy is not.
+      await h.write('collaboration_gate_artifacts', [
+        contentFixture('collaboration_gate_artifacts'),
+      ])
+      const content = new FakeContentInventory().set(staged, lostAtFreeze)
+
+      const operator = await prepareAndRun(h, [contentConversion, contentLookups()], { content })
+      expect(operator.summary.blocks).toContainEqual(
+        expect.objectContaining({
+          code: 'v2-content-lost-at-freeze',
+          scope: 'row',
+          sourceTable: 'collaboration_gate_artifacts',
+        }),
+      )
+      expect(operator.sink.rows('collaboration_gate_artifacts')).toEqual([])
+
+      const automatic = await prepareAndRun(h, [contentConversion, contentLookups()], {
+        content,
+        resolution: 'automatic',
+      })
+      expect(automatic.summary.blocks).toEqual([])
+      const [gate] = automatic.sink.rows('collaboration_gate_artifacts')
+      expect(parse(gate!.staged_content_ref_json).location).toEqual(staged)
+      expect(parse(gate!.content_ref_json).location).toEqual(final)
+      expect(automatic.artifacts).toContainEqual(
+        expect.objectContaining({
+          sourceTable: 'collaboration_gate_artifacts',
+          sourceColumn: 'staged_path',
+          bytes: null,
+          missing: { state: 'missing-at-freeze', evidence: lostAtFreeze.evidence },
+        }),
+      )
+      const kept = decisions(automatic.records, 'v2-content-lost-at-freeze-kept')
+      expect(kept).toHaveLength(1)
+      expect(kept[0]!.payload).toMatchObject({
+        automatic: 'kept',
+        sourceTable: 'collaboration_gate_artifacts',
+        column: 'staged_path',
+        reference: staged.value,
+        required: false,
+      })
+      expect(
+        automatic.dispositions.some(
+          (d) => d.sourceTable === 'collaboration_gate_artifacts' && d.kind === 'history-only',
+        ),
+      ).toBe(false)
+    })
+
+    test('row 2a: required content lost at freeze ends its unfinished task like row 1', async () => {
+      await h.install()
+      await seedContentParents(h)
+      await setTaskStatus(h, 'task', 'awaiting_review')
+      const automatic = await prepareAndRun(
+        h,
+        [contentConversion, settledTasks, contentTaskJoins()],
+        { content: new FakeContentInventory().set(final, lostAtFreeze), resolution: 'automatic' },
+      )
+      expect(automatic.plan.settlements).toEqual([
+        {
+          taskId: 'task',
+          cause: 'unprovable-records',
+          originalStatus: 'awaiting_review',
+          blockCodes: ['v2-content-lost-at-freeze'],
+          parentTaskId: null,
+        },
+      ])
+      expect(automatic.summary.blocks).toEqual([])
+      expect(parse(automatic.sink.rows('doc_versions')[0]!.content_ref_json).location).toEqual(
+        final,
+      )
+      expect(automatic.dispositions).toContainEqual(
+        expect.objectContaining({
+          sourceTable: 'doc_versions',
+          kind: 'history-only',
+          decision: expect.objectContaining({ code: 'v2-content-lost-at-freeze' }),
+          history: expect.objectContaining({ taskId: 'task', execution: 'retryable-history' }),
+        }),
+      )
+      expect(
+        decisions(automatic.records, 'v2-content-lost-at-freeze-kept')[0]!.payload,
+      ).toMatchObject({ sourceTable: 'doc_versions', column: 'body_path', required: true })
+    })
+
+    test('row 2b①: bytes that differ from the registration are kept as found on disk', async () => {
+      await h.install()
+      await seedContentParents(h)
+      await h.write('collaboration_gate_artifacts', [
+        contentFixture('collaboration_gate_artifacts'),
+      ])
+      const changed = new Uint8Array([1, 2, 3])
+      const measured = { sha256: bytesDigest(changed).slice(7), size: changed.byteLength }
+      const content = new FakeContentInventory().set(final, changed)
+
+      const operator = await prepareAndRun(h, [contentConversion, contentLookups()], { content })
+      expect(operator.summary.blocks).toContainEqual(
+        expect.objectContaining({
+          code: 'v2-content-bytes-unprovable',
+          sourceTable: 'collaboration_gate_artifacts',
+          detail: { column: 'final_path', message: 'v2-content-inventory-mismatch' },
+        }),
+      )
+
+      const automatic = await prepareAndRun(h, [contentConversion, contentLookups()], {
+        content,
+        resolution: 'automatic',
+      })
+      expect(automatic.summary.blocks).toEqual([])
+      const [gate] = automatic.sink.rows('collaboration_gate_artifacts')
+      expect(parse(gate!.content_ref_json)).toMatchObject({ location: final, ...measured })
+      // The row's own registration agrees with the reference again.
+      expect(gate).toMatchObject({ sha256: measured.sha256, byte_size: measured.size })
+      // The staged copy was as registered and keeps its reference.
+      expect(parse(gate!.staged_content_ref_json)).toMatchObject({
+        location: staged,
+        sha256: contentDigest,
+        size: contentBytes.byteLength,
+      })
+      expect(automatic.artifacts).toContainEqual(
+        expect.objectContaining({
+          sourceTable: 'collaboration_gate_artifacts',
+          sourceColumn: 'final_path',
+          bytes: measured,
+          missing: null,
+        }),
+      )
+      const kept = decisions(automatic.records, 'v2-content-kept-differs-from-registered')
+      expect(kept).toHaveLength(1)
+      expect(kept[0]!.payload).toMatchObject({
+        automatic: 'kept',
+        sourceTable: 'collaboration_gate_artifacts',
+        column: 'final_path',
+        reference: final.value,
+        source: 'reference',
+        registered: { sha256: contentDigest, size: contentBytes.byteLength },
+        measured,
+      })
+      expect(
+        automatic.summary.resolutions?.kept.byCode['v2-content-kept-differs-from-registered'],
+      ).toBe(1)
+    })
+
+    test('row 2b②: bytes that cannot be proven are kept as missing with their reference', async () => {
+      await h.install()
+      await seedContentParents(h)
+      await h.write('collaboration_gate_artifacts', [
+        contentFixture('collaboration_gate_artifacts'),
+      ])
+      const content = failingAt(final, new Error('content-unlisted-present'))
+
+      const operator = await prepareAndRun(h, [contentConversion, contentLookups()], { content })
+      expect(
+        operator.summary.blocks
+          .filter((block) => block.code === 'v2-content-bytes-unprovable')
+          .map((block) => block.sourceTable)
+          .sort(),
+      ).toEqual(['collaboration_gate_artifacts', 'doc_versions'])
+      expect(operator.sink.rows('collaboration_gate_artifacts')).toEqual([])
+
+      const automatic = await prepareAndRun(h, [contentConversion, contentLookups()], {
+        content,
+        resolution: 'automatic',
+      })
+      expect(automatic.summary.blocks).toEqual([])
+      // Both content references stay set: the gate probe requires them for a finalized artifact.
+      const [gate] = automatic.sink.rows('collaboration_gate_artifacts')
+      expect(gate!.content_ref_json).not.toBeNull()
+      expect(gate!.staged_content_ref_json).not.toBeNull()
+      expect(parse(gate!.content_ref_json).location).toEqual(final)
+      expect(parse(gate!.staged_content_ref_json).location).toEqual(staged)
+      expect(parse(automatic.sink.rows('doc_versions')[0]!.content_ref_json).location).toEqual(
+        final,
+      )
+      const receipt = automatic.artifacts.find(
+        (entry) =>
+          entry.sourceTable === 'collaboration_gate_artifacts' &&
+          entry.sourceColumn === 'final_path',
+      )!
+      expect(receipt.bytes).toBeNull()
+      expect(receipt.missing?.state).toBe('missing-at-freeze')
+      expect(receipt.missing?.evidence).toContain('content-unlisted-present')
+      expect(automatic.dispositions).toContainEqual(
+        expect.objectContaining({
+          sourceTable: 'collaboration_gate_artifacts',
+          kind: 'history-only',
+          decision: expect.objectContaining({ code: 'v2-content-bytes-unprovable' }),
+          history: expect.objectContaining({ taskId: 'task', execution: 'terminal-history' }),
+        }),
+      )
+      const kept = decisions(automatic.records, 'v2-content-bytes-unprovable-kept')
+      expect(
+        kept.map((record) => (record.payload as { sourceTable: string }).sourceTable).sort(),
+      ).toEqual(['collaboration_gate_artifacts', 'doc_versions'])
+    })
+
+    test('row 2b②: required bytes that cannot be proven end their unfinished task', async () => {
+      await h.install()
+      await seedContentParents(h)
+      await setTaskStatus(h, 'task', 'pending')
+      const automatic = await prepareAndRun(
+        h,
+        [contentConversion, settledTasks, contentTaskJoins()],
+        {
+          content: failingAt(final, new Error('EACCES: permission denied')),
+          resolution: 'automatic',
+        },
+      )
+      expect(automatic.plan.settlements).toEqual([
+        {
+          taskId: 'task',
+          cause: 'unprovable-records',
+          originalStatus: 'pending',
+          blockCodes: ['v2-content-bytes-unprovable'],
+          parentTaskId: null,
+        },
+      ])
+      expect(automatic.summary.blocks).toEqual([])
+      expect(parse(automatic.sink.rows('doc_versions')[0]!.content_ref_json).location).toEqual(
+        final,
+      )
+      expect(
+        automatic.artifacts.find((entry) => entry.sourceTable === 'doc_versions')!.missing
+          ?.evidence,
+      ).toContain('EACCES')
+    })
+
+    test('an engine contract error from the inventory ends the conversion instead of a decision', async () => {
+      await h.install()
+      await seedContentParents(h)
+      const content = failingAt(final, new ConversionContractError('v2-fixture-contract', 'fault'))
+      const input = await h.input([contentConversion, contentLookups()], {
+        content,
+        resolution: 'automatic',
+      })
+      try {
+        await expect(runConversion(input, new V2MemorySink())).rejects.toThrow(
+          'v2-fixture-contract',
+        )
+      } finally {
+        await input.source.close()
+      }
+      // Operator resolution keeps reporting it as the row's block, as before.
+      const operator = await prepareAndRun(h, [contentConversion, contentLookups()], { content })
+      expect(operator.summary.blocks).toContainEqual(
+        expect.objectContaining({
+          code: 'v2-content-bytes-unprovable',
+          sourceTable: 'doc_versions',
+          detail: { column: 'body_path', message: 'v2-fixture-contract: fault' },
+        }),
+      )
+    })
+
+    test('row 2c: required content whose task cannot be proven converts with a decision', async () => {
+      await h.install()
+      await seedContentParents(h)
+      const content = new FakeContentInventory().set(final, originallyAbsent)
+
+      const operator = await prepareAndRun(h, [contentConversion, contentLookups([])], { content })
+      expect(operator.summary.blocks).toContainEqual(
+        expect.objectContaining({ code: 'v2-content-task-unprovable', taskId: 'task' }),
+      )
+
+      const automatic = await prepareAndRun(h, [contentConversion, contentLookups([])], {
+        content,
+        resolution: 'automatic',
+      })
+      expect(automatic.summary.blocks).toEqual([])
+      expect(automatic.plan.settlements ?? []).toEqual([])
+      expect(parse(automatic.sink.rows('doc_versions')[0]!.content_ref_json).location).toEqual(
+        final,
+      )
+      const kept = decisions(automatic.records, 'v2-content-task-unprovable-kept')
+      expect(kept).toHaveLength(1)
+      expect(kept[0]!.payload).toMatchObject({
+        automatic: 'kept',
+        sourceTable: 'doc_versions',
+        taskId: 'task',
+        code: 'v2-content-required-missing',
+        missingFields: ['body_path'],
+      })
+      expect(automatic.dispositions.some((d) => d.kind === 'history-only')).toBe(false)
+    })
+
+    test('row 2d: a catalog conflict is a row-level block that automatic resolution sets aside', async () => {
+      await h.install()
+      await seedContentParents(h)
+      await h.write('hosted_task_artifacts', [
+        contentFixture('hosted_task_artifacts'),
+        contentFixture('hosted_task_artifacts', {
+          reference: 'runs/task/ports/run/other',
+          digest: bytesDigest(new Uint8Array([9])).slice(7),
         }),
       ])
-    await h.write('development_object_artifacts', [contentFixture('development_object_artifacts')])
-    const content = new FakeContentInventory().set(hostedObject, originallyAbsent)
+      const content = new FakeContentInventory()
 
-    const operator = await prepareAndRun(h, [contentConversion, settledTasks, contentTaskJoins()], {
-      content,
-    })
-    expect(
-      operator.summary.blocks
-        .filter((block) => block.sourceTable === 'development_object_artifacts')
-        .map((block) => [block.code, block.taskId])
-        .sort(),
-    ).toEqual([
-      ['v2-content-required-missing', 'consumer-a'],
-      ['v2-content-required-missing', 'consumer-b'],
-    ])
+      const operator = await prepareAndRun(h, [contentConversion, contentLookups()], { content })
+      const conflicts = operator.summary.blocks.filter(
+        (block) => block.code === 'v2-content-object-conflict',
+      )
+      expect(conflicts).toHaveLength(2)
+      for (const block of conflicts)
+        expect(block).toMatchObject({ scope: 'row', sourceTable: 'hosted_task_artifacts' })
 
-    const automatic = await prepareAndRun(
-      h,
-      [contentConversion, settledTasks, contentTaskJoins()],
-      { content, resolution: 'automatic' },
-    )
-    expect(automatic.plan.settlements).toEqual([
-      {
-        taskId: 'consumer-a',
-        cause: 'unprovable-records',
-        originalStatus: 'running',
-        blockCodes: ['v2-content-required-missing'],
-        parentTaskId: null,
-      },
-      {
-        taskId: 'consumer-b',
-        cause: 'unprovable-records',
-        originalStatus: 'awaiting_human',
-        blockCodes: ['v2-content-required-missing'],
-        parentTaskId: null,
-      },
-    ])
-    // Reaching blockExecutable during the conversion itself would have failed the run.
-    expect(automatic.summary.blocks).toEqual([])
-    const [artifact] = automatic.sink.rows('development_object_artifacts')
-    expect(parse(artifact!.content_ref_json).location).toEqual(hostedObject)
-    expect(
-      automatic.dispositions
-        .filter(
-          (d) => d.sourceTable === 'development_object_artifacts' && d.kind === 'history-only',
-        )
-        .map((d) => [d.history?.taskId, d.history?.execution])
-        .sort(),
-    ).toEqual([
-      ['consumer-a', 'retryable-history'],
-      ['consumer-b', 'retryable-history'],
-    ])
-  })
-
-  test('row 1: missing required content ends its unfinished task; operator still blocks', async () => {
-    await h.install()
-    await seedContentParents(h)
-    await setTaskStatus(h, 'task', 'running')
-    const content = new FakeContentInventory().set(final, originallyAbsent)
-    const contributions = [contentConversion, settledTasks, contentTaskJoins()]
-
-    const operator = await prepareAndRun(h, contributions, { content })
-    expect(operator.summary.blocks).toContainEqual(
-      expect.objectContaining({
-        code: 'v2-content-required-missing',
-        scope: 'row',
-        sourceTable: 'doc_versions',
-        taskId: 'task',
-      }),
-    )
-    expect(operator.sink.rows('doc_versions')).toEqual([])
-
-    const automatic = await prepareAndRun(h, contributions, { content, resolution: 'automatic' })
-    expect(automatic.plan.settlements).toEqual([
-      {
-        taskId: 'task',
-        cause: 'unprovable-records',
-        originalStatus: 'running',
-        blockCodes: ['v2-content-required-missing'],
-        parentTaskId: null,
-      },
-    ])
-    expect(automatic.summary.blocks).toEqual([])
-    expect(parse(automatic.sink.rows('doc_versions')[0]!.content_ref_json).location).toEqual(final)
-    expect(automatic.dispositions).toContainEqual(
-      expect.objectContaining({
-        sourceTable: 'doc_versions',
-        kind: 'history-only',
-        history: {
-          taskId: 'task',
-          runId: null,
-          execution: 'retryable-history',
-          missingFields: ['body_path'],
-        },
-      }),
-    )
-    expect(automatic.artifacts).toContainEqual(
-      expect.objectContaining({
-        sourceTable: 'doc_versions',
-        missing: { state: 'originally-absent', evidence: originallyAbsent.evidence },
-      }),
-    )
-    expect(automatic.summary.resolutions?.missingContent.total).toBeGreaterThanOrEqual(1)
-  })
-
-  test('row 2a: optional content lost at freeze is kept as missing; operator still blocks', async () => {
-    await h.install()
-    await seedContentParents(h)
-    // Finalized: the final copy is required, the staged copy is not.
-    await h.write('collaboration_gate_artifacts', [contentFixture('collaboration_gate_artifacts')])
-    const content = new FakeContentInventory().set(staged, lostAtFreeze)
-
-    const operator = await prepareAndRun(h, [contentConversion, contentLookups()], { content })
-    expect(operator.summary.blocks).toContainEqual(
-      expect.objectContaining({
-        code: 'v2-content-lost-at-freeze',
-        scope: 'row',
-        sourceTable: 'collaboration_gate_artifacts',
-      }),
-    )
-    expect(operator.sink.rows('collaboration_gate_artifacts')).toEqual([])
-
-    const automatic = await prepareAndRun(h, [contentConversion, contentLookups()], {
-      content,
-      resolution: 'automatic',
-    })
-    expect(automatic.summary.blocks).toEqual([])
-    const [gate] = automatic.sink.rows('collaboration_gate_artifacts')
-    expect(parse(gate!.staged_content_ref_json).location).toEqual(staged)
-    expect(parse(gate!.content_ref_json).location).toEqual(final)
-    expect(automatic.artifacts).toContainEqual(
-      expect.objectContaining({
-        sourceTable: 'collaboration_gate_artifacts',
-        sourceColumn: 'staged_path',
-        bytes: null,
-        missing: { state: 'missing-at-freeze', evidence: lostAtFreeze.evidence },
-      }),
-    )
-    const kept = decisions(automatic.records, 'v2-content-lost-at-freeze-kept')
-    expect(kept).toHaveLength(1)
-    expect(kept[0]!.payload).toMatchObject({
-      automatic: 'kept',
-      sourceTable: 'collaboration_gate_artifacts',
-      column: 'staged_path',
-      reference: staged.value,
-      required: false,
-    })
-    expect(
-      automatic.dispositions.some(
-        (d) => d.sourceTable === 'collaboration_gate_artifacts' && d.kind === 'history-only',
-      ),
-    ).toBe(false)
-  })
-
-  test('row 2a: required content lost at freeze ends its unfinished task like row 1', async () => {
-    await h.install()
-    await seedContentParents(h)
-    await setTaskStatus(h, 'task', 'awaiting_review')
-    const automatic = await prepareAndRun(
-      h,
-      [contentConversion, settledTasks, contentTaskJoins()],
-      { content: new FakeContentInventory().set(final, lostAtFreeze), resolution: 'automatic' },
-    )
-    expect(automatic.plan.settlements).toEqual([
-      {
-        taskId: 'task',
-        cause: 'unprovable-records',
-        originalStatus: 'awaiting_review',
-        blockCodes: ['v2-content-lost-at-freeze'],
-        parentTaskId: null,
-      },
-    ])
-    expect(automatic.summary.blocks).toEqual([])
-    expect(parse(automatic.sink.rows('doc_versions')[0]!.content_ref_json).location).toEqual(final)
-    expect(automatic.dispositions).toContainEqual(
-      expect.objectContaining({
-        sourceTable: 'doc_versions',
-        kind: 'history-only',
-        decision: expect.objectContaining({ code: 'v2-content-lost-at-freeze' }),
-        history: expect.objectContaining({ taskId: 'task', execution: 'retryable-history' }),
-      }),
-    )
-    expect(
-      decisions(automatic.records, 'v2-content-lost-at-freeze-kept')[0]!.payload,
-    ).toMatchObject({ sourceTable: 'doc_versions', column: 'body_path', required: true })
-  })
-
-  test('row 2b①: bytes that differ from the registration are kept as found on disk', async () => {
-    await h.install()
-    await seedContentParents(h)
-    await h.write('collaboration_gate_artifacts', [contentFixture('collaboration_gate_artifacts')])
-    const changed = new Uint8Array([1, 2, 3])
-    const measured = { sha256: bytesDigest(changed).slice(7), size: changed.byteLength }
-    const content = new FakeContentInventory().set(final, changed)
-
-    const operator = await prepareAndRun(h, [contentConversion, contentLookups()], { content })
-    expect(operator.summary.blocks).toContainEqual(
-      expect.objectContaining({
-        code: 'v2-content-bytes-unprovable',
-        sourceTable: 'collaboration_gate_artifacts',
-        detail: { column: 'final_path', message: 'v2-content-inventory-mismatch' },
-      }),
-    )
-
-    const automatic = await prepareAndRun(h, [contentConversion, contentLookups()], {
-      content,
-      resolution: 'automatic',
-    })
-    expect(automatic.summary.blocks).toEqual([])
-    const [gate] = automatic.sink.rows('collaboration_gate_artifacts')
-    expect(parse(gate!.content_ref_json)).toMatchObject({ location: final, ...measured })
-    // The row's own registration agrees with the reference again.
-    expect(gate).toMatchObject({ sha256: measured.sha256, byte_size: measured.size })
-    // The staged copy was as registered and keeps its reference.
-    expect(parse(gate!.staged_content_ref_json)).toMatchObject({
-      location: staged,
-      sha256: contentDigest,
-      size: contentBytes.byteLength,
-    })
-    expect(automatic.artifacts).toContainEqual(
-      expect.objectContaining({
-        sourceTable: 'collaboration_gate_artifacts',
-        sourceColumn: 'final_path',
-        bytes: measured,
-        missing: null,
-      }),
-    )
-    const kept = decisions(automatic.records, 'v2-content-kept-differs-from-registered')
-    expect(kept).toHaveLength(1)
-    expect(kept[0]!.payload).toMatchObject({
-      automatic: 'kept',
-      sourceTable: 'collaboration_gate_artifacts',
-      column: 'final_path',
-      reference: final.value,
-      source: 'reference',
-      registered: { sha256: contentDigest, size: contentBytes.byteLength },
-      measured,
-    })
-    expect(
-      automatic.summary.resolutions?.kept.byCode['v2-content-kept-differs-from-registered'],
-    ).toBe(1)
-  })
-
-  test('row 2b②: bytes that cannot be proven are kept as missing with their reference', async () => {
-    await h.install()
-    await seedContentParents(h)
-    await h.write('collaboration_gate_artifacts', [contentFixture('collaboration_gate_artifacts')])
-    const content = failingAt(final, new Error('content-unlisted-present'))
-
-    const operator = await prepareAndRun(h, [contentConversion, contentLookups()], { content })
-    expect(
-      operator.summary.blocks
-        .filter((block) => block.code === 'v2-content-bytes-unprovable')
-        .map((block) => block.sourceTable)
-        .sort(),
-    ).toEqual(['collaboration_gate_artifacts', 'doc_versions'])
-    expect(operator.sink.rows('collaboration_gate_artifacts')).toEqual([])
-
-    const automatic = await prepareAndRun(h, [contentConversion, contentLookups()], {
-      content,
-      resolution: 'automatic',
-    })
-    expect(automatic.summary.blocks).toEqual([])
-    // Both content references stay set: the gate probe requires them for a finalized artifact.
-    const [gate] = automatic.sink.rows('collaboration_gate_artifacts')
-    expect(gate!.content_ref_json).not.toBeNull()
-    expect(gate!.staged_content_ref_json).not.toBeNull()
-    expect(parse(gate!.content_ref_json).location).toEqual(final)
-    expect(parse(gate!.staged_content_ref_json).location).toEqual(staged)
-    expect(parse(automatic.sink.rows('doc_versions')[0]!.content_ref_json).location).toEqual(final)
-    const receipt = automatic.artifacts.find(
-      (entry) =>
-        entry.sourceTable === 'collaboration_gate_artifacts' && entry.sourceColumn === 'final_path',
-    )!
-    expect(receipt.bytes).toBeNull()
-    expect(receipt.missing?.state).toBe('missing-at-freeze')
-    expect(receipt.missing?.evidence).toContain('content-unlisted-present')
-    expect(automatic.dispositions).toContainEqual(
-      expect.objectContaining({
-        sourceTable: 'collaboration_gate_artifacts',
-        kind: 'history-only',
-        decision: expect.objectContaining({ code: 'v2-content-bytes-unprovable' }),
-        history: expect.objectContaining({ taskId: 'task', execution: 'terminal-history' }),
-      }),
-    )
-    const kept = decisions(automatic.records, 'v2-content-bytes-unprovable-kept')
-    expect(
-      kept.map((record) => (record.payload as { sourceTable: string }).sourceTable).sort(),
-    ).toEqual(['collaboration_gate_artifacts', 'doc_versions'])
-  })
-
-  test('row 2b②: required bytes that cannot be proven end their unfinished task', async () => {
-    await h.install()
-    await seedContentParents(h)
-    await setTaskStatus(h, 'task', 'pending')
-    const automatic = await prepareAndRun(
-      h,
-      [contentConversion, settledTasks, contentTaskJoins()],
-      {
-        content: failingAt(final, new Error('EACCES: permission denied')),
+      const automatic = await prepareAndRun(h, [contentConversion, contentLookups()], {
+        content,
         resolution: 'automatic',
-      },
-    )
-    expect(automatic.plan.settlements).toEqual([
-      {
-        taskId: 'task',
-        cause: 'unprovable-records',
-        originalStatus: 'pending',
-        blockCodes: ['v2-content-bytes-unprovable'],
-        parentTaskId: null,
-      },
-    ])
-    expect(automatic.summary.blocks).toEqual([])
-    expect(parse(automatic.sink.rows('doc_versions')[0]!.content_ref_json).location).toEqual(final)
-    expect(
-      automatic.artifacts.find((entry) => entry.sourceTable === 'doc_versions')!.missing?.evidence,
-    ).toContain('EACCES')
-  })
-
-  test('an engine contract error from the inventory ends the conversion instead of a decision', async () => {
-    await h.install()
-    await seedContentParents(h)
-    const content = failingAt(final, new ConversionContractError('v2-fixture-contract', 'fault'))
-    const input = await h.input([contentConversion, contentLookups()], {
-      content,
-      resolution: 'automatic',
+      })
+      expect(automatic.summary.blocks).toEqual([])
+      expect(automatic.sink.rows('hosted_task_artifacts')).toEqual([])
+      expect(
+        automatic.dispositions.filter(
+          (d) =>
+            d.sourceTable === 'hosted_task_artifacts' &&
+            d.class === 'archived' &&
+            d.decision?.code === 'v2-content-object-conflict',
+        ),
+      ).toHaveLength(2)
+      expect(
+        decisions(automatic.records, 'v2-row-set-aside').filter(
+          (record) => (record.payload as { code: string }).code === 'v2-content-object-conflict',
+        ),
+      ).toHaveLength(2)
     })
-    try {
-      await expect(runConversion(input, new V2MemorySink())).rejects.toThrow('v2-fixture-contract')
-    } finally {
-      await input.source.close()
-    }
-    // Operator resolution keeps reporting it as the row's block, as before.
-    const operator = await prepareAndRun(h, [contentConversion, contentLookups()], { content })
-    expect(operator.summary.blocks).toContainEqual(
-      expect.objectContaining({
-        code: 'v2-content-bytes-unprovable',
-        sourceTable: 'doc_versions',
-        detail: { column: 'body_path', message: 'v2-fixture-contract: fault' },
-      }),
-    )
-  })
-
-  test('row 2c: required content whose task cannot be proven converts with a decision', async () => {
-    await h.install()
-    await seedContentParents(h)
-    const content = new FakeContentInventory().set(final, originallyAbsent)
-
-    const operator = await prepareAndRun(h, [contentConversion, contentLookups([])], { content })
-    expect(operator.summary.blocks).toContainEqual(
-      expect.objectContaining({ code: 'v2-content-task-unprovable', taskId: 'task' }),
-    )
-
-    const automatic = await prepareAndRun(h, [contentConversion, contentLookups([])], {
-      content,
-      resolution: 'automatic',
-    })
-    expect(automatic.summary.blocks).toEqual([])
-    expect(automatic.plan.settlements ?? []).toEqual([])
-    expect(parse(automatic.sink.rows('doc_versions')[0]!.content_ref_json).location).toEqual(final)
-    const kept = decisions(automatic.records, 'v2-content-task-unprovable-kept')
-    expect(kept).toHaveLength(1)
-    expect(kept[0]!.payload).toMatchObject({
-      automatic: 'kept',
-      sourceTable: 'doc_versions',
-      taskId: 'task',
-      code: 'v2-content-required-missing',
-      missingFields: ['body_path'],
-    })
-    expect(automatic.dispositions.some((d) => d.kind === 'history-only')).toBe(false)
-  })
-
-  test('row 2d: a catalog conflict is a row-level block that automatic resolution sets aside', async () => {
-    await h.install()
-    await seedContentParents(h)
-    await h.write('hosted_task_artifacts', [
-      contentFixture('hosted_task_artifacts'),
-      contentFixture('hosted_task_artifacts', {
-        reference: 'runs/task/ports/run/other',
-        digest: bytesDigest(new Uint8Array([9])).slice(7),
-      }),
-    ])
-    const content = new FakeContentInventory()
-
-    const operator = await prepareAndRun(h, [contentConversion, contentLookups()], { content })
-    const conflicts = operator.summary.blocks.filter(
-      (block) => block.code === 'v2-content-object-conflict',
-    )
-    expect(conflicts).toHaveLength(2)
-    for (const block of conflicts)
-      expect(block).toMatchObject({ scope: 'row', sourceTable: 'hosted_task_artifacts' })
-
-    const automatic = await prepareAndRun(h, [contentConversion, contentLookups()], {
-      content,
-      resolution: 'automatic',
-    })
-    expect(automatic.summary.blocks).toEqual([])
-    expect(automatic.sink.rows('hosted_task_artifacts')).toEqual([])
-    expect(
-      automatic.dispositions.filter(
-        (d) =>
-          d.sourceTable === 'hosted_task_artifacts' &&
-          d.class === 'archived' &&
-          d.decision?.code === 'v2-content-object-conflict',
-      ),
-    ).toHaveLength(2)
-    expect(
-      decisions(automatic.records, 'v2-row-set-aside').filter(
-        (record) => (record.payload as { code: string }).code === 'v2-content-object-conflict',
-      ),
-    ).toHaveLength(2)
-  })
-})
+  },
+  { initialSourceVersion: 'head' },
+)

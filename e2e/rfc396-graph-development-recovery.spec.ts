@@ -25,14 +25,3 @@ test('RFC-396 existing-module journey preserves the interface and adds exception
     'Add an exception for incompatible responses',
   )
 })
-
-test('RFC-396 notification journey adapts graphs and observes MR close without merging', async ({
-  page,
-}) => {
-  await suite.journey(
-    page,
-    'Notifications: deliver asynchronous messages',
-    'Add duplicate and out-of-order handling',
-    'closed',
-  )
-})

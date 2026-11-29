@@ -1222,31 +1222,35 @@ test('restriction check carries precise run/gate keys, rejects history and propa
   }
 })
 
-describeV2Providers('RFC-395 C v1 drain and historical identity', (h) => {
-  test('converter blocks executable in-flight opens and preserves committed v1 identity bytes', async () => {
-    await h.install()
-    const { task } = await seedCollabTask(h, 'task', 'running', 'executable')
-    await h.write('collaboration_gate_operations', [
-      gateRow('pending', 'task'),
-      gateRow('committed', 'task', {
-        state: 'committed',
-        manifest_json: '{ "schemaVersion": 1, "kind": "clarify-open" }\n',
-        request_hash: 'old-request-digest',
-        idempotency_key: 'old-business-key',
-        receipt_json: '{ "ok": true }\n',
-        result_gate_revision: 1,
-        committed_at: 2,
-      }),
-    ])
-    const before = await readFixtureRows(h, 'collaboration_gate_operations')
-    const { summary, sink } = await convertFixtures(
-      h,
-      [{ rules: [gateOperationsRule], validators: [gateOperationsValidator], lookups: [] }],
-      { taskFacts: [task] },
-    )
-    expect(summary.blocks.map((block) => block.code)).toContain('v2-gate-open-in-flight')
-    expect(
-      sink.rows('collaboration_gate_operations').find((row) => row.id === 'committed'),
-    ).toEqual(before.find((row) => row.values.id === 'committed')!.values)
-  })
-})
+describeV2Providers(
+  'RFC-395 C v1 drain and historical identity',
+  (h) => {
+    test('converter blocks executable in-flight opens and preserves committed v1 identity bytes', async () => {
+      await h.install()
+      const { task } = await seedCollabTask(h, 'task', 'running', 'executable')
+      await h.write('collaboration_gate_operations', [
+        gateRow('pending', 'task'),
+        gateRow('committed', 'task', {
+          state: 'committed',
+          manifest_json: '{ "schemaVersion": 1, "kind": "clarify-open" }\n',
+          request_hash: 'old-request-digest',
+          idempotency_key: 'old-business-key',
+          receipt_json: '{ "ok": true }\n',
+          result_gate_revision: 1,
+          committed_at: 2,
+        }),
+      ])
+      const before = await readFixtureRows(h, 'collaboration_gate_operations')
+      const { summary, sink } = await convertFixtures(
+        h,
+        [{ rules: [gateOperationsRule], validators: [gateOperationsValidator], lookups: [] }],
+        { taskFacts: [task] },
+      )
+      expect(summary.blocks.map((block) => block.code)).toContain('v2-gate-open-in-flight')
+      expect(
+        sink.rows('collaboration_gate_operations').find((row) => row.id === 'committed'),
+      ).toEqual(before.find((row) => row.values.id === 'committed')!.values)
+    })
+  },
+  { initialSourceVersion: 'head' },
+)

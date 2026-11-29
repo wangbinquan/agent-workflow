@@ -26,6 +26,29 @@
 export const MINUTE_MS = 60_000
 export const HOUR_MS = 60 * 60 * 1000
 
+declare const AW_E2E_BUILD: boolean | undefined
+
+export const E2E_MIN_DIGITAL_EMPLOYEE_OS_CADENCE_MS = 50
+
+/**
+ * RFC-632 Track A3: compile-time gated cadence override for Digital Employee OS and Event Center
+ * polling loops. Production binaries define `AW_E2E_BUILD=false`, so they always return
+ * `DAEMON_CADENCE.digitalEmployeeOs` (`1_000ms`). Compiled E2E binaries (`AW_E2E_BUILD=true`)
+ * honor a positive integer `AW_E2E_OS_CADENCE_MS` clamped to `[50, 1_000]ms`.
+ */
+export function effectiveDigitalEmployeeOsCadenceMs(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+  isE2eBuild: boolean = typeof AW_E2E_BUILD === 'boolean' && AW_E2E_BUILD,
+  baseMs: number = DAEMON_CADENCE.digitalEmployeeOs,
+): number {
+  if (!isE2eBuild) return baseMs
+  const raw = env.AW_E2E_OS_CADENCE_MS?.trim()
+  if (!raw || !/^\d+$/.test(raw)) return baseMs
+  const parsed = Number(raw)
+  if (!Number.isSafeInteger(parsed) || parsed <= 0) return baseMs
+  return Math.max(E2E_MIN_DIGITAL_EMPLOYEE_OS_CADENCE_MS, Math.min(baseMs, parsed))
+}
+
 export const DAEMON_CADENCE = {
   /** autoKill 扫描（modules/task-execution/application/recovery/heartbeatKill.ts；DEFAULT OFF 的自动闭环之一）。 */
   autoKill: 5 * MINUTE_MS,

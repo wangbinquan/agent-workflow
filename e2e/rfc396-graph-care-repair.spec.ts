@@ -229,6 +229,7 @@ test.beforeAll(async () => {
     extraEnv: {
       AW_PIPELINE_MOCK_URL: pipelineMockUrl,
       AW_E2E_OBSERVER_POLL_CAP_MS: '1000',
+      AW_E2E_OS_CADENCE_MS: '200',
     },
   })
   mocks = new SystemMockClient(

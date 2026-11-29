@@ -107,104 +107,110 @@ const notCarried = (sink: V2MemorySink) =>
         record.kind === 'decision' && record.code === RUNTIME_DEFAULTS_NOT_CARRIED,
     )
 
-describeV2Providers('RFC-626 runtime configuration under automatic resolution', (h) => {
-  for (const mode of ['with-runtime', 'empty'] as const)
-    test(`legacy defaults are left behind without blocking (${mode})`, async () => {
+describeV2Providers(
+  'RFC-626 runtime configuration under automatic resolution',
+  (h) => {
+    for (const mode of ['with-runtime', 'empty'] as const)
+      test(`legacy defaults are left behind without blocking (${mode})`, async () => {
+        await h.install()
+        if (mode === 'with-runtime')
+          await h.write('runtimes', [
+            frozenValues('runtimes', {
+              id: 'runtime',
+              name: 'opencode',
+              protocol: 'opencode',
+              binary_path: null,
+            }),
+          ])
+        const input = await h.input([conversion])
+        try {
+          const facts = createBootUpgradeFacts(
+            await runtimeConfigEnvironment(async () =>
+              bytes('{"defaultModel":"old","opencodePath":"/configured"}'),
+            ).capture(captureInput(input, h.sourceHarness.operationRoot)),
+          )
+          const sink = new V2MemorySink()
+          const summary = await runConversion(
+            { ...input, bootUpgradeFacts: facts, resolution: 'automatic' },
+            sink,
+          )
+          expect(summary.blocks).toEqual([])
+          expect(summary.status).toBe('converted')
+          const decisions = notCarried(sink)
+          if (mode === 'with-runtime') {
+            const rows = sink.rows('runtimes')
+            expect(rows).toHaveLength(1)
+            // Binary path inheritance still applies to the kept runtime.
+            expect(rows[0]!.binary_path).toBe('/configured')
+            expect(rows[0]!.updated_at).toBe(input.planTime)
+            expect(decisions).toHaveLength(1)
+            expect(decisions[0]!.payload).toMatchObject({
+              automatic: 'kept',
+              sourceTable: 'runtimes',
+              sourceKey: expect.stringMatching(/^mk1:/),
+              legacyDefaults: ['defaultModel'],
+            })
+          } else {
+            expect(sink.rows('runtimes')).toEqual([])
+            // No row to carry the decision: one record without a source row.
+            expect(decisions).toHaveLength(1)
+            expect(decisions[0]!.payload).toMatchObject({
+              automatic: 'kept',
+              sourceTable: 'runtimes',
+              legacyDefaults: ['defaultModel'],
+            })
+            expect(decisions[0]!.payload).not.toHaveProperty('sourceKey')
+          }
+          // Operator resolution: the same facts block the row, or the table when it is empty.
+          const manualSink = new V2MemorySink()
+          const manual = await runConversion({ ...input, bootUpgradeFacts: facts }, manualSink)
+          expect(manual.status).toBe('blocked')
+          expect(manual.blocks).toEqual([
+            expect.objectContaining({
+              code: 'v2-boot-runtime-defaults-unmigrated',
+              scope: mode === 'empty' ? 'table' : 'row',
+            }),
+          ])
+          expect(manualSink.rows('runtimes')).toEqual([])
+          expect(notCarried(manualSink)).toEqual([])
+        } finally {
+          await input.source.close()
+        }
+      }, 180_000)
+
+    test('an unproven config.json or a missing fact is an engine error in automatic mode', async () => {
       await h.install()
-      if (mode === 'with-runtime')
-        await h.write('runtimes', [
-          frozenValues('runtimes', {
-            id: 'runtime',
-            name: 'opencode',
-            protocol: 'opencode',
-            binary_path: null,
-          }),
-        ])
+      await h.write('runtimes', [
+        frozenValues('runtimes', { id: 'runtime', name: 'opencode', protocol: 'opencode' }),
+      ])
       const input = await h.input([conversion])
       try {
-        const facts = createBootUpgradeFacts(
-          await runtimeConfigEnvironment(async () =>
-            bytes('{"defaultModel":"old","opencodePath":"/configured"}'),
-          ).capture(captureInput(input, h.sourceHarness.operationRoot)),
+        const invalid = createBootUpgradeFacts(
+          await runtimeConfigEnvironment(async () => bytes('{invalid')).capture(
+            captureInput(input, h.sourceHarness.operationRoot),
+          ),
         )
-        const sink = new V2MemorySink()
-        const summary = await runConversion(
-          { ...input, bootUpgradeFacts: facts, resolution: 'automatic' },
-          sink,
+        await expect(
+          runConversion(
+            { ...input, bootUpgradeFacts: invalid, resolution: 'automatic' },
+            new V2MemorySink(),
+          ),
+        ).rejects.toThrow('v2-boot-runtime-config-unproven')
+        await expect(
+          runConversion({ ...input, resolution: 'automatic' }, new V2MemorySink()),
+        ).rejects.toThrow('v2-boot-runtime-config-unproven')
+        // Operator resolution: still a block, never an error.
+        const manual = await runConversion(
+          { ...input, bootUpgradeFacts: invalid },
+          new V2MemorySink(),
         )
-        expect(summary.blocks).toEqual([])
-        expect(summary.status).toBe('converted')
-        const decisions = notCarried(sink)
-        if (mode === 'with-runtime') {
-          const rows = sink.rows('runtimes')
-          expect(rows).toHaveLength(1)
-          // Binary path inheritance still applies to the kept runtime.
-          expect(rows[0]!.binary_path).toBe('/configured')
-          expect(rows[0]!.updated_at).toBe(input.planTime)
-          expect(decisions).toHaveLength(1)
-          expect(decisions[0]!.payload).toMatchObject({
-            automatic: 'kept',
-            sourceTable: 'runtimes',
-            sourceKey: expect.stringMatching(/^mk1:/),
-            legacyDefaults: ['defaultModel'],
-          })
-        } else {
-          expect(sink.rows('runtimes')).toEqual([])
-          // No row to carry the decision: one record without a source row.
-          expect(decisions).toHaveLength(1)
-          expect(decisions[0]!.payload).toMatchObject({
-            automatic: 'kept',
-            sourceTable: 'runtimes',
-            legacyDefaults: ['defaultModel'],
-          })
-          expect(decisions[0]!.payload).not.toHaveProperty('sourceKey')
-        }
-        // Operator resolution: the same facts block the row, or the table when it is empty.
-        const manualSink = new V2MemorySink()
-        const manual = await runConversion({ ...input, bootUpgradeFacts: facts }, manualSink)
-        expect(manual.status).toBe('blocked')
-        expect(manual.blocks).toEqual([
-          expect.objectContaining({
-            code: 'v2-boot-runtime-defaults-unmigrated',
-            scope: mode === 'empty' ? 'table' : 'row',
-          }),
+        expect(manual.blocks.map((block) => block.code)).toEqual([
+          'v2-boot-runtime-config-unproven',
         ])
-        expect(manualSink.rows('runtimes')).toEqual([])
-        expect(notCarried(manualSink)).toEqual([])
       } finally {
         await input.source.close()
       }
     }, 180_000)
-
-  test('an unproven config.json or a missing fact is an engine error in automatic mode', async () => {
-    await h.install()
-    await h.write('runtimes', [
-      frozenValues('runtimes', { id: 'runtime', name: 'opencode', protocol: 'opencode' }),
-    ])
-    const input = await h.input([conversion])
-    try {
-      const invalid = createBootUpgradeFacts(
-        await runtimeConfigEnvironment(async () => bytes('{invalid')).capture(
-          captureInput(input, h.sourceHarness.operationRoot),
-        ),
-      )
-      await expect(
-        runConversion(
-          { ...input, bootUpgradeFacts: invalid, resolution: 'automatic' },
-          new V2MemorySink(),
-        ),
-      ).rejects.toThrow('v2-boot-runtime-config-unproven')
-      await expect(
-        runConversion({ ...input, resolution: 'automatic' }, new V2MemorySink()),
-      ).rejects.toThrow('v2-boot-runtime-config-unproven')
-      // Operator resolution: still a block, never an error.
-      const manual = await runConversion(
-        { ...input, bootUpgradeFacts: invalid },
-        new V2MemorySink(),
-      )
-      expect(manual.blocks.map((block) => block.code)).toEqual(['v2-boot-runtime-config-unproven'])
-    } finally {
-      await input.source.close()
-    }
-  }, 180_000)
-})
+  },
+  { initialSourceVersion: 'head' },
+)

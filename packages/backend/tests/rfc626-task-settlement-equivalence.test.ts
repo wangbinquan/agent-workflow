@@ -387,118 +387,122 @@ function expectEvidence(a: Side, b: Side, taskId: string, originalStatus: string
   }
 }
 
-describeV2Providers('RFC-626 §3.2.5 ending a task equals cancel-then-upgrade', (h) => {
-  for (const status of STATUSES)
-    test(`unprovable run records, original status ${status}`, async () => {
-      await h.install()
-      await seedTask(h, { id: 'task', status, unprovable: true, execution: true, cancel: null })
-      const a = await upgrade(h)
-      await clearSeeded(h)
-      await seedTask(h, { id: 'task', status, unprovable: true, execution: true, cancel: USER })
-      const b = await upgrade(h)
+describeV2Providers(
+  'RFC-626 §3.2.5 ending a task equals cancel-then-upgrade',
+  (h) => {
+    for (const status of STATUSES)
+      test(`unprovable run records, original status ${status}`, async () => {
+        await h.install()
+        await seedTask(h, { id: 'task', status, unprovable: true, execution: true, cancel: null })
+        const a = await upgrade(h)
+        await clearSeeded(h)
+        await seedTask(h, { id: 'task', status, unprovable: true, execution: true, cancel: USER })
+        const b = await upgrade(h)
 
-      expect(a.summary.blocks).toEqual([])
-      expect(b.summary.blocks).toEqual([])
-      expect(a.summary.plan.settlements).toHaveLength(1)
-      expect(a.summary.plan.settlements![0]).toMatchObject({
-        taskId: 'task',
-        cause: 'unprovable-records',
-        originalStatus: status,
-        parentTaskId: null,
-      })
-      expect(a.summary.plan.settlements![0]!.blockCodes).toContain('v2-run-null-nonce')
-      expect(b.summary.plan.settlements ?? []).toEqual([])
-
-      expectBusinessColumnsEqual(a, b)
-      expectEnded(a, b, 'task', { a: UPGRADE, b: USER })
-      if (status === 'interrupted') {
-        // The cancel leaves an interrupted run as it is; so does the upgrade.
-        for (const side of [a, b])
-          expect(one(side, 'node_runs', { id: 'task-active' })).toMatchObject({
-            status: 'interrupted',
-            finished_at: null,
-            error_message: null,
-          })
-      } else expectRunEnded(a, b, 'task-active', { a: UPGRADE, b: USER })
-      for (const side of [a, b])
-        expect(one(side, 'node_runs', { id: 'task-anchor' })).toMatchObject({
-          status: 'done',
-          envelope_nonce: null,
-          record_mode: 'history-only',
+        expect(a.summary.blocks).toEqual([])
+        expect(b.summary.blocks).toEqual([])
+        expect(a.summary.plan.settlements).toHaveLength(1)
+        expect(a.summary.plan.settlements![0]).toMatchObject({
+          taskId: 'task',
+          cause: 'unprovable-records',
+          originalStatus: status,
+          parentTaskId: null,
         })
-      expectExecutionEnded(a, b, 'task', { a: UPGRADE, b: USER })
-      expectEvidence(a, b, 'task', status, ['task-anchor', 'task-active'])
-    }, 300_000)
+        expect(a.summary.plan.settlements![0]!.blockCodes).toContain('v2-run-null-nonce')
+        expect(b.summary.plan.settlements ?? []).toEqual([])
 
-  for (const status of STATUSES)
-    test(`child taken along by its ended parent, child status ${status}`, async () => {
-      const cascaded = CANCELABLE.includes(status)
-      await h.install()
-      await seedTask(h, {
-        id: 'parent',
-        status: 'running',
-        unprovable: true,
-        execution: false,
-        cancel: null,
-      })
-      await seedTask(h, {
-        id: 'child',
-        status,
-        parentTaskId: 'parent',
-        unprovable: false,
-        execution: true,
-        cancel: null,
-      })
-      const a = await upgrade(h)
-      await clearSeeded(h)
-      await seedTask(h, {
-        id: 'parent',
-        status: 'running',
-        unprovable: true,
-        execution: false,
-        cancel: USER,
-      })
-      // v0.19.2 cascades only to cancelable children (:827-833); an interrupted child stays.
-      await seedTask(h, {
-        id: 'child',
-        status,
-        parentTaskId: 'parent',
-        unprovable: false,
-        execution: true,
-        cancel: cascaded ? CASCADE : null,
-      })
-      const b = await upgrade(h)
+        expectBusinessColumnsEqual(a, b)
+        expectEnded(a, b, 'task', { a: UPGRADE, b: USER })
+        if (status === 'interrupted') {
+          // The cancel leaves an interrupted run as it is; so does the upgrade.
+          for (const side of [a, b])
+            expect(one(side, 'node_runs', { id: 'task-active' })).toMatchObject({
+              status: 'interrupted',
+              finished_at: null,
+              error_message: null,
+            })
+        } else expectRunEnded(a, b, 'task-active', { a: UPGRADE, b: USER })
+        for (const side of [a, b])
+          expect(one(side, 'node_runs', { id: 'task-anchor' })).toMatchObject({
+            status: 'done',
+            envelope_nonce: null,
+            record_mode: 'history-only',
+          })
+        expectExecutionEnded(a, b, 'task', { a: UPGRADE, b: USER })
+        expectEvidence(a, b, 'task', status, ['task-anchor', 'task-active'])
+      }, 300_000)
 
-      expect(a.summary.blocks).toEqual([])
-      expect(b.summary.blocks).toEqual([])
-      expect(
-        [...(a.summary.plan.settlements ?? [])]
-          .map((entry) => [entry.taskId, entry.cause, entry.originalStatus, entry.parentTaskId])
-          .sort(),
-      ).toEqual(
-        [
-          ['parent', 'unprovable-records', 'running', null],
-          ...(cascaded ? [['child', 'parent-cascade', status, 'parent']] : []),
-        ].sort(),
-      )
-      expect(b.summary.plan.settlements ?? []).toEqual([])
+    for (const status of STATUSES)
+      test(`child taken along by its ended parent, child status ${status}`, async () => {
+        const cascaded = CANCELABLE.includes(status)
+        await h.install()
+        await seedTask(h, {
+          id: 'parent',
+          status: 'running',
+          unprovable: true,
+          execution: false,
+          cancel: null,
+        })
+        await seedTask(h, {
+          id: 'child',
+          status,
+          parentTaskId: 'parent',
+          unprovable: false,
+          execution: true,
+          cancel: null,
+        })
+        const a = await upgrade(h)
+        await clearSeeded(h)
+        await seedTask(h, {
+          id: 'parent',
+          status: 'running',
+          unprovable: true,
+          execution: false,
+          cancel: USER,
+        })
+        // v0.19.2 cascades only to cancelable children (:827-833); an interrupted child stays.
+        await seedTask(h, {
+          id: 'child',
+          status,
+          parentTaskId: 'parent',
+          unprovable: false,
+          execution: true,
+          cancel: cascaded ? CASCADE : null,
+        })
+        const b = await upgrade(h)
 
-      expectBusinessColumnsEqual(a, b)
-      expectEnded(a, b, 'parent', { a: UPGRADE, b: USER })
-      expectRunEnded(a, b, 'parent-active', { a: UPGRADE, b: USER })
-      if (cascaded) {
-        // A cascaded child carries the same reason on both sides; only the times differ.
-        expectEnded(a, b, 'child', { a: CASCADE, b: CASCADE })
-        expectRunEnded(a, b, 'child-active', { a: CASCADE, b: CASCADE })
-        expectExecutionEnded(a, b, 'child', { a: CASCADE, b: CASCADE })
-        expectEvidence(a, b, 'child', status, ['child-active'])
-      } else
-        for (const table of ['tasks', 'node_runs', 'task_execution_intents'] as const)
-          expect(
-            a.sink.rows(table).filter((row) => row.id === 'child' || row.task_id === 'child'),
-          ).toEqual(
-            b.sink.rows(table).filter((row) => row.id === 'child' || row.task_id === 'child'),
-          )
-      expectEvidence(a, b, 'parent', 'running', ['parent-anchor', 'parent-active'])
-    }, 300_000)
-})
+        expect(a.summary.blocks).toEqual([])
+        expect(b.summary.blocks).toEqual([])
+        expect(
+          [...(a.summary.plan.settlements ?? [])]
+            .map((entry) => [entry.taskId, entry.cause, entry.originalStatus, entry.parentTaskId])
+            .sort(),
+        ).toEqual(
+          [
+            ['parent', 'unprovable-records', 'running', null],
+            ...(cascaded ? [['child', 'parent-cascade', status, 'parent']] : []),
+          ].sort(),
+        )
+        expect(b.summary.plan.settlements ?? []).toEqual([])
+
+        expectBusinessColumnsEqual(a, b)
+        expectEnded(a, b, 'parent', { a: UPGRADE, b: USER })
+        expectRunEnded(a, b, 'parent-active', { a: UPGRADE, b: USER })
+        if (cascaded) {
+          // A cascaded child carries the same reason on both sides; only the times differ.
+          expectEnded(a, b, 'child', { a: CASCADE, b: CASCADE })
+          expectRunEnded(a, b, 'child-active', { a: CASCADE, b: CASCADE })
+          expectExecutionEnded(a, b, 'child', { a: CASCADE, b: CASCADE })
+          expectEvidence(a, b, 'child', status, ['child-active'])
+        } else
+          for (const table of ['tasks', 'node_runs', 'task_execution_intents'] as const)
+            expect(
+              a.sink.rows(table).filter((row) => row.id === 'child' || row.task_id === 'child'),
+            ).toEqual(
+              b.sink.rows(table).filter((row) => row.id === 'child' || row.task_id === 'child'),
+            )
+        expectEvidence(a, b, 'parent', 'running', ['parent-anchor', 'parent-active'])
+      }, 300_000)
+  },
+  { initialSourceVersion: 'head' },
+)

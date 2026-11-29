@@ -67,6 +67,42 @@ const OWNER_FACTORIES = new Map<string, ReadonlySet<string>>([
   ],
 ])
 
+const SHARED_TS_OPTIONS: ts.CompilerOptions = { types: [], target: ts.ScriptTarget.Latest }
+const SHARED_LIBRARY_HOST = ts.createCompilerHost(SHARED_TS_OPTIONS)
+const SHARED_LIBRARY_DIR = dirname(ts.getDefaultLibFilePath(SHARED_TS_OPTIONS))
+const SHARED_DEFAULT_LIB_FILE = ts.getDefaultLibFilePath(SHARED_TS_OPTIONS)
+const SHARED_LIB_SOURCE_FILES = new Map<string, ts.SourceFile | undefined>()
+const SHARED_LIB_EXISTS = new Map<string, boolean>()
+const SHARED_LIB_TEXT = new Map<string, string | undefined>()
+
+function isSharedLibraryPath(path: string): boolean {
+  return path.startsWith(SHARED_LIBRARY_DIR + '/lib.') && path.endsWith('.d.ts')
+}
+
+function cachedLibrarySourceFile(
+  path: string,
+  languageVersion: ts.ScriptTarget | ts.CreateSourceFileOptions,
+): ts.SourceFile | undefined {
+  if (!SHARED_LIB_SOURCE_FILES.has(path)) {
+    SHARED_LIB_SOURCE_FILES.set(path, SHARED_LIBRARY_HOST.getSourceFile(path, languageVersion))
+  }
+  return SHARED_LIB_SOURCE_FILES.get(path)
+}
+
+function cachedLibraryExists(path: string): boolean {
+  if (!SHARED_LIB_EXISTS.has(path)) {
+    SHARED_LIB_EXISTS.set(path, SHARED_LIBRARY_HOST.fileExists(path))
+  }
+  return SHARED_LIB_EXISTS.get(path)!
+}
+
+function cachedLibraryRead(path: string): string | undefined {
+  if (!SHARED_LIB_TEXT.has(path)) {
+    SHARED_LIB_TEXT.set(path, SHARED_LIBRARY_HOST.readFile(path))
+  }
+  return SHARED_LIB_TEXT.get(path)
+}
+
 /** A source-only TypeScript program resolves aliases/namespaces without loading any application.
  * Standard library declarations preserve inferred Promise/container results. Explicit type
  * arguments are also walked syntactically, including Pick<Actor, ...> and import('...').Actor. */
@@ -74,24 +110,20 @@ function publicSignatureViolations(units: readonly SourceUnit[]) {
   const files = new Map(units.map((unit) => [unit.path, unit]))
   const fileNames = new Set(files.keys())
   const localPath = (path: string) => path.replace(/^\//, '')
-  const options: ts.CompilerOptions = { types: [], target: ts.ScriptTarget.Latest }
-  const libraryHost = ts.createCompilerHost(options)
-  const libraryDirectory = dirname(ts.getDefaultLibFilePath(options))
-  const isLibrary = (path: string) =>
-    path.startsWith(libraryDirectory + '/lib.') && path.endsWith('.d.ts')
+  const options = SHARED_TS_OPTIONS
+  const isLibrary = isSharedLibraryPath
   const host: ts.CompilerHost = {
     getSourceFile: (path, languageVersion) =>
       files.get(localPath(path))?.source ??
-      (isLibrary(path) ? libraryHost.getSourceFile(path, languageVersion) : undefined),
-    getDefaultLibFileName: () => ts.getDefaultLibFilePath(options),
+      (isLibrary(path) ? cachedLibrarySourceFile(path, languageVersion) : undefined),
+    getDefaultLibFileName: () => SHARED_DEFAULT_LIB_FILE,
     writeFile: () => {},
     getCurrentDirectory: () => '/',
     getDirectories: () => [],
     fileExists: (path) =>
-      files.has(localPath(path)) || (isLibrary(path) && libraryHost.fileExists(path)),
+      files.has(localPath(path)) || (isLibrary(path) && cachedLibraryExists(path)),
     readFile: (path) =>
-      files.get(localPath(path))?.text ??
-      (isLibrary(path) ? libraryHost.readFile(path) : undefined),
+      files.get(localPath(path))?.text ?? (isLibrary(path) ? cachedLibraryRead(path) : undefined),
     getCanonicalFileName: (path) => localPath(path),
     useCaseSensitiveFileNames: () => true,
     getNewLine: () => '\n',

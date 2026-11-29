@@ -154,13 +154,16 @@ export const EXECUTION_CAPABILITY_COVERAGE = {
     {
       id: 'opencode',
       evidence: [
-        e2e('e2e/runtime-scenario-matrix.spec.ts', "['opencode', 'claude-code'] as const"),
+        e2e('e2e/runtime-scenario-matrix.spec.ts', 'deterministic runtime parity: opencode'),
       ],
     },
     {
       id: 'claude-code',
       evidence: [
-        e2e('e2e/runtime-scenario-matrix.spec.ts', "['opencode', 'claude-code'] as const"),
+        e2e(
+          'e2e/runtime-scenario-matrix-claude.spec.ts',
+          'deterministic runtime parity: claude-code',
+        ),
       ],
     },
   ] satisfies CoverageItem[],
@@ -168,7 +171,14 @@ export const EXECUTION_CAPABILITY_COVERAGE = {
   runtimeScenarioPairs: (['opencode', 'claude-code'] as const).flatMap((runtime) =>
     RUNTIME_SCENARIOS.map((scenario) => ({
       id: `${runtime}::${scenario}`,
-      evidence: [e2e('e2e/runtime-scenario-matrix.spec.ts', runtimeScenarioAnchor(scenario))],
+      evidence: [
+        e2e(
+          runtime === 'claude-code'
+            ? 'e2e/runtime-scenario-matrix-claude.spec.ts'
+            : 'e2e/runtime-scenario-matrix.spec.ts',
+          runtimeScenarioAnchor(scenario),
+        ),
+      ],
     })),
   ) satisfies CoverageItem[],
 
@@ -176,22 +186,22 @@ export const EXECUTION_CAPABILITY_COVERAGE = {
     {
       id: 'wrapper-git::wrapper-git',
       classification: 'supported',
-      evidence: [workflowMatrixAdvanced('git inside git preserves')],
+      evidence: [workflowMatrix('git inside git preserves')],
     },
     {
       id: 'wrapper-git::wrapper-loop',
       classification: 'supported',
-      evidence: [workflowMatrixAdvanced('loop inside git produces')],
+      evidence: [workflowMatrix('loop inside git produces')],
     },
     {
       id: 'wrapper-git::wrapper-fanout',
       classification: 'supported',
-      evidence: [workflowMatrixAdvanced('git around fanout merges')],
+      evidence: [workflowMatrix('git around fanout merges')],
     },
     {
       id: 'wrapper-loop::wrapper-git',
       classification: 'supported',
-      evidence: [workflowMatrixAdvanced('git inside loop exposes')],
+      evidence: [workflowMatrix('git inside loop exposes')],
     },
     {
       // RFC-354: loop-in-loop is supported at any depth (frames). The daemon
@@ -207,7 +217,7 @@ export const EXECUTION_CAPABILITY_COVERAGE = {
     {
       id: 'wrapper-loop::wrapper-fanout',
       classification: 'supported',
-      evidence: [workflowMatrixAdvanced('loop around fanout uses')],
+      evidence: [workflowMatrix('loop around fanout uses')],
     },
     // RFC-354: a wrapper inside a fan-out body is rejected at SCHEMA time
     // (`wrapper-fanout-unsupported-inner-kind`, the launch gate never starts the

@@ -365,7 +365,7 @@ describe('complete backend timing source reader', () => {
     expect(() => fixture.read()).toThrow('Missing source')
   })
 
-  test('tier=core enforces 10-shard (or historical 12/16-shard) SQLite ci-work.yml and filters expectedFiles to core; tier=all accepts 44-shard nightly and rejects SQLite', () => {
+  test('tier=core enforces 5-shard (or historical 10/12/16-shard) SQLite ci-work.yml and filters expectedFiles to core; tier=all accepts 20/44-shard nightly and rejects SQLite', () => {
     const migrationFile =
       'packages/backend/tests/rfc398-auto-upgrade-resume-postgresql-phase-frozen.test.ts'
     const makeCoreWorkYaml = (shardCount: number, uploadIf: string) =>
@@ -391,6 +391,7 @@ describe('complete backend timing source reader', () => {
       ].join('\n')
 
     for (const [shardCount, uploadIf] of [
+      [5, "success() && inputs.run_backend_full && matrix.os == 'ubuntu-latest'"],
       [10, "success() && inputs.run_backend_full && matrix.os == 'ubuntu-latest'"],
       [12, "success() && matrix.os == 'ubuntu-latest'"],
       [16, "success() && matrix.os == 'ubuntu-latest'"],
@@ -427,41 +428,47 @@ describe('complete backend timing source reader', () => {
     const dualFixture = sourceFixture(302, { [a]: 10, [b]: 20 }, 44)
     expect(() =>
       readBackendTimingSource({ ...dualFixture.request, tier: 'core' }, dualFixture.reader),
-    ).toThrow('10 (or historical 12/16) SQLite shards')
+    ).toThrow('5 (or historical 10/12/16) SQLite shards')
 
-    // Reading a 44-shard backend-full-nightly run under tier=all succeeds.
-    const nightlyFixture = sourceFixture(303, { [a]: 11, [b]: 22, [migrationFile]: 33 }, 44)
-    nightlyFixture.state.run.name = 'backend-full-nightly'
-    nightlyFixture.state.run.event = 'schedule'
-    nightlyFixture.state.workflowFiles[BACKEND_FULL_NIGHTLY_PATH] = [
-      'on:',
-      '  schedule:',
-      "    - cron: '0 2 * * *'",
-      '  workflow_dispatch:',
-      'jobs:',
-      '  test-backend-full:',
-      '    strategy:',
-      '      matrix:',
-      `        shard: [${Array.from({ length: 44 }, (_, i) => i + 1).join(', ')}]`,
-      '        shards: [44]',
-      '    steps:',
-      '      - name: Upload measured backend test timings (nightly full shards)',
-      '        if: success()',
-      '        uses: actions/upload-artifact@v6',
-      '        with:',
-      '          name: backend-full-timings-${{ matrix.shard }}',
-    ].join('\n')
-    const nightlySource = readBackendTimingSource(
-      { ...nightlyFixture.request, tier: 'all' },
-      nightlyFixture.reader,
-    )
-    expect(nightlySource.provenance).toMatchObject({
-      tier: 'all',
-      sourceWorkflowPath: BACKEND_FULL_NIGHTLY_PATH,
-      sourceShards: 44,
-      sourceFiles: 3,
-      measuredMilliseconds: 66,
-    })
+    // Reading a 20-shard (current) and 44-shard (historical) backend-full-nightly run under tier=all succeeds.
+    for (const nightlyShards of [20, 44] as const) {
+      const nightlyFixture = sourceFixture(
+        303 + nightlyShards,
+        { [a]: 11, [b]: 22, [migrationFile]: 33 },
+        nightlyShards,
+      )
+      nightlyFixture.state.run.name = 'backend-full-nightly'
+      nightlyFixture.state.run.event = 'schedule'
+      nightlyFixture.state.workflowFiles[BACKEND_FULL_NIGHTLY_PATH] = [
+        'on:',
+        '  schedule:',
+        "    - cron: '0 2 * * *'",
+        '  workflow_dispatch:',
+        'jobs:',
+        '  test-backend-full:',
+        '    strategy:',
+        '      matrix:',
+        `        shard: [${Array.from({ length: nightlyShards }, (_, i) => i + 1).join(', ')}]`,
+        `        shards: [${nightlyShards}]`,
+        '    steps:',
+        '      - name: Upload measured backend test timings (nightly full shards)',
+        '        if: success()',
+        '        uses: actions/upload-artifact@v6',
+        '        with:',
+        '          name: backend-full-timings-${{ matrix.shard }}',
+      ].join('\n')
+      const nightlySource = readBackendTimingSource(
+        { ...nightlyFixture.request, tier: 'all' },
+        nightlyFixture.reader,
+      )
+      expect(nightlySource.provenance).toMatchObject({
+        tier: 'all',
+        sourceWorkflowPath: BACKEND_FULL_NIGHTLY_PATH,
+        sourceShards: nightlyShards,
+        sourceFiles: 3,
+        measuredMilliseconds: 66,
+      })
+    }
   })
 
   test('refresh CLI argument parser supports --tier core/all and rejects invalid tiers', () => {
@@ -593,7 +600,7 @@ describe('composition of complete backend timing sources', () => {
     expect(newer.timings.files[c]).toBe(12)
   })
 
-  test('rejects too few sources, repeated runs, mixed repositories and non-44 source matrices', () => {
+  test('rejects too few sources, repeated runs, mixed repositories and non-20/44 source matrices', () => {
     const source = sourceFixture().read()
     const target = { targetSha, files: [a, b] }
     expect(() => composeBackendTimings([], target)).toThrow('at least two')
@@ -605,7 +612,7 @@ describe('composition of complete backend timing sources', () => {
     foreign.provenance.sourceRepository = 'other/repo'
     expect(() => composeBackendTimings([source, foreign], target)).toThrow('same repository')
     const twoShards = sourceFixture(202, { [a]: 1 }, 2).read()
-    expect(() => composeBackendTimings([source, twoShards], target)).toThrow('44-shard')
+    expect(() => composeBackendTimings([source, twoShards], target)).toThrow('20/44-shard')
   })
 
   test('revalidates source metadata and the full source map before projecting away old files', () => {
@@ -729,8 +736,8 @@ describe('composition of complete backend timing sources', () => {
       expect(() => parseBackendTimingCompositionArgs(args)).toThrow()
   })
 
-  test('tier-aware composition locks 10/12/16-shard core vs 44-shard all and forbids cross-tier mixing', () => {
-    const makeCoreSource = (runId: number, files: Record<string, number>, shardCount = 10) => {
+  test('tier-aware composition locks 5/10/12/16-shard core vs 20/44-shard all and forbids cross-tier mixing', () => {
+    const makeCoreSource = (runId: number, files: Record<string, number>, shardCount = 5) => {
       const f = sourceFixture(runId, files, shardCount)
       f.state.workflowFiles['.github/workflows/ci.yml'] =
         `jobs:\n  full-ci:\n    uses: ./${CI_WORKFLOW_PATH}\n`
@@ -757,22 +764,28 @@ describe('composition of complete backend timing sources', () => {
       return readBackendTimingSource({ ...f.request, tier: 'core' }, f.reader)
     }
 
+    const core0 = makeCoreSource(400, { [a]: 12, [b]: 26 }, 5)
     const core1 = makeCoreSource(401, { [a]: 10, [b]: 30 }, 10)
     const core2 = makeCoreSource(402, { [a]: 25, [b]: 20 }, 12)
     const core3 = makeCoreSource(404, { [a]: 18, [b]: 28 }, 16)
     const full1 = sourceFixture(403, { [a]: 100, [b]: 200 }, 44).read()
+    const full2 = sourceFixture(405, { [a]: 120, [b]: 180 }, 20).read()
     const target = { targetSha, files: [a, b] }
 
-    const composedCore = composeBackendTimings([core1, core2, core3], target, 'core')
+    const composedCore = composeBackendTimings([core0, core1, core2, core3], target, 'core')
     expect(composedCore.provenance.tier).toBe('core')
     expect(composedCore.timings).toEqual({ version: 1, files: { [a]: 25, [b]: 30 } })
 
+    const composedFull = composeBackendTimings([full1, full2], target, 'all')
+    expect(composedFull.provenance.tier).toBe('all')
+    expect(composedFull.timings).toEqual({ version: 1, files: { [a]: 120, [b]: 200 } })
+
     // Cross-tier mixing must fail closed in both directions.
     expect(() => composeBackendTimings([core1, full1], target, 'core')).toThrow(
-      '10/12/16-shard core',
+      '5/10/12/16-shard core',
     )
-    expect(() => composeBackendTimings([core1, full1], target, 'all')).toThrow('44-shard all')
-    expect(() => composeBackendTimings([core1, core2], target, 'all')).toThrow('44-shard all')
+    expect(() => composeBackendTimings([core1, full1], target, 'all')).toThrow('20/44-shard all')
+    expect(() => composeBackendTimings([core1, core2], target, 'all')).toThrow('20/44-shard all')
     expect(() =>
       composeBackendTimings([core1, core2], target, 'migration' as unknown as BackendTimingTier),
     ).toThrow('Invalid backend timing composition tier')

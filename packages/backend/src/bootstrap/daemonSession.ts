@@ -34,7 +34,10 @@ import { startBackupScheduler } from '@/platform/background/providerBackupSchedu
 import { tasksListBroadcaster, TASKS_LIST_CHANNEL } from '@/ws/broadcaster'
 import { Paths } from '@/platform/configuration/installationPaths'
 import type { buildWebSocketAdapter } from '@/ws/server'
-import { DAEMON_CADENCE } from '@/platform/background/daemonCadence'
+import {
+  DAEMON_CADENCE,
+  effectiveDigitalEmployeeOsCadenceMs,
+} from '@/platform/background/daemonCadence'
 import { createMaintenanceService } from '@/platform/background/maintenanceService'
 import { runEventCenterCycle } from '@/modules/event-center/composition'
 import { runDigitalEmployeeOsCycle } from '@/modules/digital-employee/composition'
@@ -547,9 +550,14 @@ export async function composeDaemonSession(
     },
   })
   const employeeRuntime = runtime.digitalEmployee.runtime
+  const digitalEmployeeOsIntervalMs = effectiveDigitalEmployeeOsCadenceMs(
+    process.env,
+    undefined,
+    DAEMON_CADENCE.digitalEmployeeOs,
+  )
   const digitalEmployeeRuntimeFactory = createPollingDaemonRuntimeHandleFactory({
     id: 'digital-employee-os',
-    intervalMs: DAEMON_CADENCE.digitalEmployeeOs,
+    intervalMs: digitalEmployeeOsIntervalMs,
     runImmediately: true,
     async run() {
       const result = await runDigitalEmployeeOsCycle({ runtime: employeeRuntime.worker })
@@ -567,7 +575,7 @@ export async function composeDaemonSession(
   })
   const eventCenterRuntimeFactory = createPollingDaemonRuntimeHandleFactory({
     id: 'event-center',
-    intervalMs: DAEMON_CADENCE.digitalEmployeeOs,
+    intervalMs: digitalEmployeeOsIntervalMs,
     runImmediately: true,
     async run() {
       // RFC-433: only a hosted deployment has CrewStation events to drain.

@@ -1566,7 +1566,7 @@
       "status": "covered",
       "evidence": [
         {
-          "file": "e2e/crash-recovery.spec.ts",
+          "file": "e2e/crash-recovery-sigterm.spec.ts",
           "test": "SIGTERM (graceful) → task ends interrupted and remains resumable"
         },
         {
@@ -1742,19 +1742,19 @@
           "test": "wrapper-git: a successful no-op inner scope completes with an empty generated diff"
         },
         {
-          "file": "e2e/workflow-matrix-advanced.spec.ts",
+          "file": "e2e/workflow-matrix.spec.ts",
           "test": "nested wrappers: git around fanout merges every shard change before computing one outer diff"
         },
         {
-          "file": "e2e/workflow-matrix-advanced.spec.ts",
+          "file": "e2e/workflow-matrix.spec.ts",
           "test": "nested wrappers: git inside loop exposes only the last iteration diff"
         },
         {
-          "file": "e2e/workflow-matrix-advanced.spec.ts",
+          "file": "e2e/workflow-matrix.spec.ts",
           "test": "nested wrappers: loop inside git produces one cumulative full-loop diff"
         },
         {
-          "file": "e2e/workflow-matrix-advanced.spec.ts",
+          "file": "e2e/workflow-matrix.spec.ts",
           "test": "nested wrappers: git inside git preserves the complete mutation at both boundaries"
         }
       ]
@@ -12850,7 +12850,7 @@
           "test": "RFC-396 booking journey adapts graphs, publishes the accepted candidate and observes MR merge"
         },
         {
-          "file": "e2e/rfc396-graph-development-recovery.spec.ts",
+          "file": "e2e/rfc396-graph-development-notification.spec.ts",
           "test": "RFC-396 notification journey adapts graphs and observes MR close without merging"
         },
         {

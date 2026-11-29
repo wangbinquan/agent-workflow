@@ -92,185 +92,190 @@ test('known conflicts and absent provenance reproduce quarantine and terminaliza
   })
 })
 
-describeV2Providers('RFC-395 fusion and exact fused-memory provenance', (h) => {
-  test('converts settled, deleted-skill, terminal-unproven and sentinel-token rows without extra identity proof', async () => {
-    await h.install()
-    await h.write('skills', [frozenValues('skills', { id: 'skill', name: 'skill' })])
-    const cases = [
-      {
-        id: 'proven',
-        skill_id: 'old',
-        status: 'running',
-        precondition_token: token,
-        applied_skill_version: null,
-      },
-      {
-        id: 'settled',
-        skill_id: sentinel,
-        status: 'failed',
-        precondition_token: null,
-        applied_skill_version: null,
-      },
-      {
-        id: 'deleted-rejected',
-        skill_id: 'gone',
-        status: 'rejected',
-        precondition_token: encodeFusionSkillToken({
-          skillId: 'gone',
-          contentVersion: 2,
-          metaRevision: 0,
+describeV2Providers(
+  'RFC-395 fusion and exact fused-memory provenance',
+  (h) => {
+    test('converts settled, deleted-skill, terminal-unproven and sentinel-token rows without extra identity proof', async () => {
+      await h.install()
+      await h.write('skills', [frozenValues('skills', { id: 'skill', name: 'skill' })])
+      const cases = [
+        {
+          id: 'proven',
+          skill_id: 'old',
+          status: 'running',
+          precondition_token: token,
+          applied_skill_version: null,
+        },
+        {
+          id: 'settled',
+          skill_id: sentinel,
+          status: 'failed',
+          precondition_token: null,
+          applied_skill_version: null,
+        },
+        {
+          id: 'deleted-rejected',
+          skill_id: 'gone',
+          status: 'rejected',
+          precondition_token: encodeFusionSkillToken({
+            skillId: 'gone',
+            contentVersion: 2,
+            metaRevision: 0,
+          }),
+          applied_skill_version: null,
+        },
+        {
+          id: 'deleted-applied',
+          skill_id: 'gone',
+          status: 'done',
+          precondition_token: encodeFusionSkillToken({
+            skillId: 'gone',
+            contentVersion: 2,
+            metaRevision: 0,
+          }),
+          applied_skill_version: 3,
+        },
+        {
+          id: 'terminal-unproven',
+          skill_id: 'old',
+          status: 'rejected',
+          precondition_token: null,
+          applied_skill_version: null,
+        },
+        {
+          id: 'running-unproven',
+          skill_id: 'old',
+          status: 'running',
+          precondition_token: null,
+          applied_skill_version: null,
+        },
+        {
+          id: 'sentinel-token',
+          skill_id: 'old',
+          status: 'awaiting_approval',
+          precondition_token: encodeFusionSkillToken({
+            skillId: sentinel,
+            contentVersion: 2,
+            metaRevision: 0,
+          }),
+          applied_skill_version: null,
+        },
+      ]
+      await h.write(
+        'fusions',
+        cases.map((entry) =>
+          frozenValues('fusions', { ...row, ...entry, decided_at: null, error: null }),
+        ),
+      )
+      await h.write('skill_versions', [
+        frozenValues('skill_versions', {
+          id: 'v3',
+          skill_id: 'skill',
+          version_index: 3,
+          fusion_id: 'proven',
+          source: 'fusion',
         }),
-        applied_skill_version: null,
-      },
-      {
-        id: 'deleted-applied',
-        skill_id: 'gone',
-        status: 'done',
-        precondition_token: encodeFusionSkillToken({
-          skillId: 'gone',
-          contentVersion: 2,
-          metaRevision: 0,
-        }),
-        applied_skill_version: 3,
-      },
-      {
-        id: 'terminal-unproven',
-        skill_id: 'old',
-        status: 'rejected',
-        precondition_token: null,
-        applied_skill_version: null,
-      },
-      {
-        id: 'running-unproven',
-        skill_id: 'old',
-        status: 'running',
-        precondition_token: null,
-        applied_skill_version: null,
-      },
-      {
-        id: 'sentinel-token',
-        skill_id: 'old',
-        status: 'awaiting_approval',
-        precondition_token: encodeFusionSkillToken({
-          skillId: sentinel,
-          contentVersion: 2,
-          metaRevision: 0,
-        }),
-        applied_skill_version: null,
-      },
-    ]
-    await h.write(
-      'fusions',
-      cases.map((entry) =>
-        frozenValues('fusions', { ...row, ...entry, decided_at: null, error: null }),
-      ),
-    )
-    await h.write('skill_versions', [
-      frozenValues('skill_versions', {
-        id: 'v3',
-        skill_id: 'skill',
-        version_index: 3,
-        fusion_id: 'proven',
-        source: 'fusion',
-      }),
-    ])
-    await h.write('memories', [
-      ...cases.map((entry) =>
+      ])
+      await h.write('memories', [
+        ...cases.map((entry) =>
+          frozenValues('memories', {
+            id: entry.id,
+            status: 'fused',
+            fused_into_skill: 'legacy-skill',
+            fused_fusion_id: entry.id,
+            fused_into_skill_id: entry.skill_id,
+            fused_into_skill_version: 3,
+            supersedes_id: null,
+            superseded_by_id: null,
+          }),
+        ),
         frozenValues('memories', {
-          id: entry.id,
+          id: 'wrong-version',
           status: 'fused',
           fused_into_skill: 'legacy-skill',
-          fused_fusion_id: entry.id,
-          fused_into_skill_id: entry.skill_id,
-          fused_into_skill_version: 3,
+          fused_fusion_id: 'proven',
+          fused_into_skill_id: 'old',
+          fused_into_skill_version: 4,
+        }),
+        frozenValues('memories', {
+          id: 'plain',
+          status: 'approved',
+          fused_into_skill_id: null,
           supersedes_id: null,
           superseded_by_id: null,
         }),
-      ),
-      frozenValues('memories', {
-        id: 'wrong-version',
-        status: 'fused',
-        fused_into_skill: 'legacy-skill',
-        fused_fusion_id: 'proven',
-        fused_into_skill_id: 'old',
-        fused_into_skill_version: 4,
-      }),
-      frozenValues('memories', {
-        id: 'plain',
-        status: 'approved',
-        fused_into_skill_id: null,
-        supersedes_id: null,
-        superseded_by_id: null,
-      }),
-    ])
-    const source = overrideSourceValues(await h.sourceHarness.source(), 'memories', (row) =>
-      row.id === 'plain' ? { ...row, supersedes_id: 'missing-memory' } : row,
-    )
-    const input = await h.input(
-      [fusion, memory, { rules: [], validators: [], lookups: [memoryIds] }],
-      { source },
-    )
-    try {
-      const sink = new V2MemorySink(),
-        summary = await runConversion(input, sink)
-      expect(summary.blocks).toEqual([])
-      const effects = bootUpgradeEffectsFromRecords(summary.records)
-      for (const original of cases) {
-        const next = sink.rows('fusions').find((entry) => entry.id === original.id)!
-        const expectedSkill =
-          original.id === 'proven'
-            ? 'skill'
-            : original.id === 'deleted-rejected'
-              ? 'gone'
-              : sentinel
-        const terminalize = ['running-unproven', 'sentinel-token'].includes(original.id)
-        expect(next).toMatchObject({
-          skill_id: expectedSkill,
-          status: terminalize ? 'failed' : original.status,
-          decided_at: terminalize ? input.planTime : null,
-          error: terminalize
-            ? 'fusion provenance could not be proven during upgrade; re-initiate the fusion'
-            : null,
+      ])
+      const source = overrideSourceValues(await h.sourceHarness.source(), 'memories', (row) =>
+        row.id === 'plain' ? { ...row, supersedes_id: 'missing-memory' } : row,
+      )
+      const input = await h.input(
+        [fusion, memory, { rules: [], validators: [], lookups: [memoryIds] }],
+        { source },
+      )
+      try {
+        const sink = new V2MemorySink(),
+          summary = await runConversion(input, sink)
+        expect(summary.blocks).toEqual([])
+        const effects = bootUpgradeEffectsFromRecords(summary.records)
+        for (const original of cases) {
+          const next = sink.rows('fusions').find((entry) => entry.id === original.id)!
+          const expectedSkill =
+            original.id === 'proven'
+              ? 'skill'
+              : original.id === 'deleted-rejected'
+                ? 'gone'
+                : sentinel
+          const terminalize = ['running-unproven', 'sentinel-token'].includes(original.id)
+          expect(next).toMatchObject({
+            skill_id: expectedSkill,
+            status: terminalize ? 'failed' : original.status,
+            decided_at: terminalize ? input.planTime : null,
+            error: terminalize
+              ? 'fusion provenance could not be proven during upgrade; re-initiate the fusion'
+              : null,
+          })
+          expect(sink.rows('memories').find((entry) => entry.id === original.id)).toMatchObject({
+            fused_into_skill_id: original.id === 'proven' ? 'skill' : sentinel,
+          })
+          const effect = effects.find(
+            (entry) =>
+              entry.sourceTable === 'fusions' &&
+              (entry.before as { id: string }).id === original.id,
+          )!
+          expect(effect.disposition).toBe(
+            ['settled', 'deleted-rejected'].includes(original.id) ? 'copied' : 'transformed',
+          )
+          expect(effect.after).toMatchObject({
+            wouldPreviouslyTerminalize: terminalize,
+            wouldPreviouslyQuarantine: expectedSkill === sentinel && original.skill_id !== sentinel,
+          })
+        }
+        expect(
+          sink.rows('memories').find((entry) => entry.id === 'wrong-version')!.fused_into_skill_id,
+        ).toBe(sentinel)
+        expect(sink.rows('memories').find((entry) => entry.id === 'plain')).toMatchObject({
+          status: 'approved',
+          fused_into_skill_id: null,
+          supersedes_id: null,
         })
-        expect(sink.rows('memories').find((entry) => entry.id === original.id)).toMatchObject({
-          fused_into_skill_id: original.id === 'proven' ? 'skill' : sentinel,
+        expect(
+          [...sink.units.values()]
+            .flatMap((unit) => unit.dispositions)
+            .some((entry) => entry.decision?.code === 'v2-memory-supersession-detached'),
+        ).toBe(true)
+        const sourceRows = (await input.source.readChunk('fusions', null, 100)).decodedRows
+        expect(sourceRows.find((entry) => entry.id === 'running-unproven')).toMatchObject({
+          status: 'running',
+          skill_id: 'old',
+          decided_at: null,
         })
-        const effect = effects.find(
-          (entry) =>
-            entry.sourceTable === 'fusions' && (entry.before as { id: string }).id === original.id,
-        )!
-        expect(effect.disposition).toBe(
-          ['settled', 'deleted-rejected'].includes(original.id) ? 'copied' : 'transformed',
-        )
-        expect(effect.after).toMatchObject({
-          wouldPreviouslyTerminalize: terminalize,
-          wouldPreviouslyQuarantine: expectedSkill === sentinel && original.skill_id !== sentinel,
-        })
+      } finally {
+        await input.source.close()
       }
-      expect(
-        sink.rows('memories').find((entry) => entry.id === 'wrong-version')!.fused_into_skill_id,
-      ).toBe(sentinel)
-      expect(sink.rows('memories').find((entry) => entry.id === 'plain')).toMatchObject({
-        status: 'approved',
-        fused_into_skill_id: null,
-        supersedes_id: null,
-      })
-      expect(
-        [...sink.units.values()]
-          .flatMap((unit) => unit.dispositions)
-          .some((entry) => entry.decision?.code === 'v2-memory-supersession-detached'),
-      ).toBe(true)
-      const sourceRows = (await input.source.readChunk('fusions', null, 100)).decodedRows
-      expect(sourceRows.find((entry) => entry.id === 'running-unproven')).toMatchObject({
-        status: 'running',
-        skill_id: 'old',
-        decided_at: null,
-      })
-    } finally {
-      await input.source.close()
-    }
-  }, 180_000)
-})
+    }, 180_000)
+  },
+  { initialSourceVersion: 'head' },
+)
 
 test('an undecodable algorithm input blocks with unknown quarantine and terminalize flags', async () => {
   const root = mkdtempSync(join(tmpdir(), 'boot-fusion-codec-')),

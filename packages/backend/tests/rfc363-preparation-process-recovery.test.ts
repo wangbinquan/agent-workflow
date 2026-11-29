@@ -73,7 +73,7 @@ function waitForCheckpoint(root: string, exited: Promise<number>): Promise<void>
       if (existsSync(join(root, 'ready.json'))) finish()
     }
     const watcher = watch(root, ready)
-    const poll = setInterval(ready, 200)
+    const poll = setInterval(ready, 50)
     const timer = setTimeout(() => finish(new Error('checkpoint was not reached')), 30_000)
     void exited.then((code) => finish(new Error(`worker exited before checkpoint: ${code}`)))
     ready()
@@ -339,7 +339,7 @@ const activeProviders = resolveTestProviders(process.env)
 
 if (activeProviders.includes('sqlite')) {
   describe('RFC-363 real-process preparation recovery [sqlite]', () => {
-    const MAX_SQLITE_CONCURRENCY = 3
+    const MAX_SQLITE_CONCURRENCY = 4
     let active = 0
     const queue: Array<() => void> = []
     async function withSlot<T>(fn: () => Promise<T>): Promise<T> {

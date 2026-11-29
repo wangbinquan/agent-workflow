@@ -109,96 +109,101 @@ test('known single non-root iso_node_tree defect records the run, never invents 
   }
 })
 
-describeV2Providers('RFC-395 V2-N checkpoint restrictions', (h) => {
-  for (const status of ['running', 'failed', 'done'])
-    test(`${status}: unmapped checkpoint keys and scalar-only multi-repo values do not acquire guessed mounts`, async () => {
-      await h.install()
-      const task = taskFacts('task', status)
-      await writeTask(h, task)
-      await h.write('node_runs', [
-        runValues('scalar', { seq: 1, pre_snapshot: 'root' }),
-        runValues('map', { seq: 2, iso_node_tree_repos_json: '{"missing":"tree"}' }),
-      ])
-      const input = await h.input([conversion], {
-        fixtures: { taskFacts: [task], taskMounts: [taskMounts('task', ['a', 'b'])] },
-      })
-      try {
-        const sink = new V2MemorySink()
-        const result = await runConversion(input, sink)
-        expect(sink.rows('node_run_repo_checkpoints')).toEqual([])
-        expect(result.blocks.some((block) => block.code === 'v2-run-checkpoint-key-unmapped')).toBe(
-          status === 'running',
-        )
-        expect(
-          result.blocks.some((block) => block.code === 'v2-run-checkpoint-scalar-unmapped'),
-        ).toBe(status === 'running')
-        expect(sink.rows('execution_legacy_evidence')).toHaveLength(status === 'running' ? 0 : 2)
-        expect(result.historyOnly).toHaveLength(status === 'running' ? 0 : 2)
-      } finally {
-        await input.source.close()
-      }
-    }, 180_000)
-  for (const status of ['running', 'failed', 'done'])
-    for (const mergeState of [
-      'isolating',
-      'pending-merge',
-      'merged',
-      'abandoned',
-      'merge-failed',
-      'conflict-human',
-      null,
-    ])
-      test(`${status}/${mergeState}: known node-tree loss follows D4 and preserves checkpoint values`, async () => {
+describeV2Providers(
+  'RFC-395 V2-N checkpoint restrictions',
+  (h) => {
+    for (const status of ['running', 'failed', 'done'])
+      test(`${status}: unmapped checkpoint keys and scalar-only multi-repo values do not acquire guessed mounts`, async () => {
         await h.install()
         const task = taskFacts('task', status)
         await writeTask(h, task)
         await h.write('node_runs', [
-          runValues('r', {
-            merge_state: mergeState,
-            pre_snapshot: '',
-            iso_base_snapshot: 'base',
-            iso_worktree_path: '/iso',
-          }),
+          runValues('scalar', { seq: 1, pre_snapshot: 'root' }),
+          runValues('map', { seq: 2, iso_node_tree_repos_json: '{"missing":"tree"}' }),
         ])
         const input = await h.input([conversion], {
-          fixtures: { taskFacts: [task], taskMounts: [taskMounts('task', ['member'])] },
+          fixtures: { taskFacts: [task], taskMounts: [taskMounts('task', ['a', 'b'])] },
         })
         try {
           const sink = new V2MemorySink()
           const result = await runConversion(input, sink)
+          expect(sink.rows('node_run_repo_checkpoints')).toEqual([])
           expect(
-            result.blocks.some((block) => block.code === 'node-tree-lost-by-known-defect'),
-          ).toBe(
-            status === 'running' && (mergeState === 'isolating' || mergeState === 'pending-merge'),
-          )
+            result.blocks.some((block) => block.code === 'v2-run-checkpoint-key-unmapped'),
+          ).toBe(status === 'running')
           expect(
-            result.blocks.filter(
-              (block) =>
-                block.code !== 'node-tree-lost-by-known-defect' &&
-                block.code !== 'v2-run-selected-unprovable',
-            ),
-          ).toEqual([])
-          const uncertain =
-            status !== 'done' && (mergeState === 'isolating' || mergeState === 'pending-merge')
-          if (status === 'running' && uncertain) {
-            expect(sink.rows('node_runs')).toEqual([])
-            expect(sink.rows('node_run_repo_checkpoints')).toEqual([])
-          } else {
-            expect(sink.rows('node_run_repo_checkpoints')[0]).toMatchObject({
-              pre_snapshot: '',
-              isolation_base: 'base',
-              node_tree: null,
-            })
-            expect(sink.rows('node_runs')[0]!.record_mode).toBe(
-              uncertain ? 'history-only' : 'executable',
-            )
-            const evidence = sink.rows('execution_legacy_evidence')[0]!
-            expect(Buffer.from(evidence.content_inline_bytes as Uint8Array).toString()).toContain(
-              'node-tree-lost-by-known-defect',
-            )
-          }
+            result.blocks.some((block) => block.code === 'v2-run-checkpoint-scalar-unmapped'),
+          ).toBe(status === 'running')
+          expect(sink.rows('execution_legacy_evidence')).toHaveLength(status === 'running' ? 0 : 2)
+          expect(result.historyOnly).toHaveLength(status === 'running' ? 0 : 2)
         } finally {
           await input.source.close()
         }
       }, 180_000)
-})
+    for (const status of ['running', 'failed', 'done'])
+      for (const mergeState of [
+        'isolating',
+        'pending-merge',
+        'merged',
+        'abandoned',
+        'merge-failed',
+        'conflict-human',
+        null,
+      ])
+        test(`${status}/${mergeState}: known node-tree loss follows D4 and preserves checkpoint values`, async () => {
+          await h.install()
+          const task = taskFacts('task', status)
+          await writeTask(h, task)
+          await h.write('node_runs', [
+            runValues('r', {
+              merge_state: mergeState,
+              pre_snapshot: '',
+              iso_base_snapshot: 'base',
+              iso_worktree_path: '/iso',
+            }),
+          ])
+          const input = await h.input([conversion], {
+            fixtures: { taskFacts: [task], taskMounts: [taskMounts('task', ['member'])] },
+          })
+          try {
+            const sink = new V2MemorySink()
+            const result = await runConversion(input, sink)
+            expect(
+              result.blocks.some((block) => block.code === 'node-tree-lost-by-known-defect'),
+            ).toBe(
+              status === 'running' &&
+                (mergeState === 'isolating' || mergeState === 'pending-merge'),
+            )
+            expect(
+              result.blocks.filter(
+                (block) =>
+                  block.code !== 'node-tree-lost-by-known-defect' &&
+                  block.code !== 'v2-run-selected-unprovable',
+              ),
+            ).toEqual([])
+            const uncertain =
+              status !== 'done' && (mergeState === 'isolating' || mergeState === 'pending-merge')
+            if (status === 'running' && uncertain) {
+              expect(sink.rows('node_runs')).toEqual([])
+              expect(sink.rows('node_run_repo_checkpoints')).toEqual([])
+            } else {
+              expect(sink.rows('node_run_repo_checkpoints')[0]).toMatchObject({
+                pre_snapshot: '',
+                isolation_base: 'base',
+                node_tree: null,
+              })
+              expect(sink.rows('node_runs')[0]!.record_mode).toBe(
+                uncertain ? 'history-only' : 'executable',
+              )
+              const evidence = sink.rows('execution_legacy_evidence')[0]!
+              expect(Buffer.from(evidence.content_inline_bytes as Uint8Array).toString()).toContain(
+                'node-tree-lost-by-known-defect',
+              )
+            }
+          } finally {
+            await input.source.close()
+          }
+        }, 180_000)
+  },
+  { initialSourceVersion: 'head' },
+)

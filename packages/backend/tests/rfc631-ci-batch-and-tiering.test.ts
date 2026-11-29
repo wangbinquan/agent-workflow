@@ -7,18 +7,24 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import {
   BACKEND_CORE_SHARDS,
+  BACKEND_FULL_SHARDS,
+  BACKEND_MIGRATION_SHARDS,
   CORE_MIGRATION_SMOKE,
   discoverBackendTests,
   filterBackendTestsByTier,
   HISTORICAL_BACKEND_CORE_SHARDS,
+  HISTORICAL_BACKEND_FULL_SHARDS,
+  HISTORICAL_BACKEND_MIGRATION_SHARDS,
   isMigrationTierTest,
   planBackendShards,
   SHARD_1_PINNED_FILES,
 } from '../../../scripts/ci/backend-shards'
 import {
+  partitionBackendCoreChannels,
   partitionSharedBatchFiles,
   SHARED_BATCH_POOL_FILES,
   SHARED_CORPUS_CLUSTER_FILES,
+  SQLITE_MIGRATION_BATCH_POOL_FILES,
 } from '../../../scripts/ci/backend-shared-pool'
 import {
   classifyChangedPaths,
@@ -44,10 +50,21 @@ describe('RFC-631 T1 — backend shared batch pool & LPT corpus clustering', () 
     const core = filterBackendTestsByTier(all, 'core')
     expect(all.length).toBeGreaterThanOrEqual(2_500)
     expect(core.length).toBeGreaterThanOrEqual(2_000)
-    expect(BACKEND_CORE_SHARDS).toBe(10)
-    expect(HISTORICAL_BACKEND_CORE_SHARDS).toEqual([12, 16])
+    expect(BACKEND_CORE_SHARDS).toBe(5)
+    expect(HISTORICAL_BACKEND_CORE_SHARDS).toEqual([10, 12, 16])
+    expect(BACKEND_MIGRATION_SHARDS).toBe(12)
+    expect(HISTORICAL_BACKEND_MIGRATION_SHARDS).toEqual([28])
+    expect(BACKEND_FULL_SHARDS).toBe(20)
+    expect(HISTORICAL_BACKEND_FULL_SHARDS).toEqual([44])
     expect(SHARED_BATCH_POOL_FILES.length).toBeGreaterThanOrEqual(700)
     expect(SHARED_CORPUS_CLUSTER_FILES.length).toBeGreaterThanOrEqual(80)
+    expect(SQLITE_MIGRATION_BATCH_POOL_FILES.length).toBeGreaterThanOrEqual(80)
+    const coreChannels = partitionBackendCoreChannels(core)
+    expect(
+      coreChannels.sharedReadOnly.length +
+        coreChannels.sharedSqliteMigration.length +
+        coreChannels.isolated.length,
+    ).toBe(core.length)
     expect(CORE_MIGRATION_SMOKE).toEqual([
       'packages/backend/tests/rfc395-r1-target-contract.test.ts',
       'packages/backend/tests/rfc395-schema-equivalence.test.ts',
@@ -196,10 +213,10 @@ describe('RFC-631 T1 — backend shared batch pool & LPT corpus clustering', () 
       expect(existsSync(`${timingsOut}.shared.json`)).toBe(false)
       expect(existsSync(`${timingsOut}.isolated.json`)).toBe(false)
 
-      // 3. Coverage mode MUST stay single-channel with --isolate so lcov.info is never overwritten.
+      // 3. Single-worker coverage mode MUST stay single-channel with --isolate so lcov.info is never overwritten.
       const coverageCommands: (readonly string[])[] = []
       const covRes = await runBackendShard(
-        { tier: 'core', current: 1, total: 1, seed: '77', timingsOut, coverage: true },
+        { tier: 'core', current: 1, total: 1, seed: '77', timingsOut, coverage: true, workers: 1 },
         fakeRepo,
         async (command) => {
           coverageCommands.push(command)
@@ -255,10 +272,24 @@ describe('RFC-631 T1 — backend shared batch pool & LPT corpus clustering', () 
 
 describe('RFC-631 T6 — backend frontend+doc contract fast path & runBackendFull classifier', () => {
   test('run-backend-frontend-contract-tests parses CLI args, partitions shared/isolated, enforces file existence, and propagates channel failures', async () => {
-    expect(parseRunBackendFrontendContractArgs([])).toEqual({ seed: undefined })
-    expect(parseRunBackendFrontendContractArgs(['--seed=99'])).toEqual({ seed: '99' })
-    expect(parseRunBackendFrontendContractArgs(['--seed', '101'])).toEqual({ seed: '101' })
-    for (const bad of [['--seed'], ['--seed='], ['--unknown']]) {
+    expect(parseRunBackendFrontendContractArgs([])).toEqual({ seed: undefined, workers: 1 })
+    expect(parseRunBackendFrontendContractArgs(['--seed=99'])).toEqual({ seed: '99', workers: 1 })
+    expect(parseRunBackendFrontendContractArgs(['--seed', '101', '--workers=4'])).toEqual({
+      seed: '101',
+      workers: 4,
+    })
+    expect(parseRunBackendFrontendContractArgs(['--workers', '3'])).toEqual({
+      seed: undefined,
+      workers: 3,
+    })
+    for (const bad of [
+      ['--seed'],
+      ['--seed='],
+      ['--workers'],
+      ['--workers=0'],
+      ['--workers=9'],
+      ['--unknown'],
+    ]) {
       expect(() => parseRunBackendFrontendContractArgs(bad), bad.join(' ')).toThrow()
     }
 
@@ -337,13 +368,14 @@ describe('RFC-631 T6 — backend frontend+doc contract fast path & runBackendFul
       runFrontendFull: true,
       runE2e: true,
     })
+    // Pure frontend unit tests (+ docs) skip E2E (RFC-632 Track B1) while keeping frontend full + backend fast path.
     expect(
       classifyChangedPaths(['packages/frontend/tests/example.test.ts', 'docs/env-flags.md']),
     ).toMatchObject({
       mode: 'standard',
       runBackendFull: false,
       runFrontendFull: true,
-      runE2e: true,
+      runE2e: false,
     })
     expect(isFrontendOnlyPath('packages/frontend/src/App.tsx')).toBe(true)
     expect(isFrontendOnlyPath('packages/shared/src/index.ts')).toBe(false)

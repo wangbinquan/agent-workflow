@@ -1011,7 +1011,7 @@ export async function approveUntilDone(daemon: MatrixDaemon, taskId: string): Pr
         })
         approved.add(key)
       }
-    await new Promise((settle) => setTimeout(settle, 500))
+    await new Promise((settle) => setTimeout(settle, 50))
   }
   throw new Error(
     `upgraded review task did not finish: ${JSON.stringify(await daemon.request(`/api/tasks/${taskId}/node-runs`))}`,

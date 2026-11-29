@@ -144,233 +144,237 @@ async function fixture(h: V3Harness) {
   return { input, plan, meta, row, binding, loader, sink, summary }
 }
 
-describeV3Providers('RFC-395 V3 meta access', (h) => {
-  test('approval history binds the operation and run, validates its chain and replays exactly', async () => {
-    const f = await fixture(h)
-    await f.sink.open(f.binding)
-    const first = createMigrationApproval({
-      version: 1,
-      operationId: h.operationId,
-      runId: f.row.runId,
-      sequence: 0,
-      planDigest: f.row.migrationPlanDigest,
-      approvalDigest: f.row.approvalDigest,
-      approvedAt: 123,
-      previousApprovalDigest: null,
-    })
-    const write = (approval: typeof first) =>
-      h.target.transaction((tx) => f.meta.withConnection(tx).recordApproval(approval))
-    await write(first)
-    await write(first)
-    const second = createMigrationApproval({
-      ...first.payload,
-      sequence: 1,
-      planDigest: valueDigest('actual-plan'),
-      approvalDigest: valueDigest('changed-material'),
-      approvedAt: 456,
-      previousApprovalDigest: first.digest,
-    })
-    for (const payload of [
-      { ...second.payload, sequence: 2 },
-      { ...second.payload, previousApprovalDigest: null },
-      { ...second.payload, operationId: 'dbm_e2_other_operation' },
-      { ...first.payload, runId: 'other-run' },
-      { ...first.payload, approvalDigest: valueDigest('conflict') },
-    ])
-      await expect(write(createMigrationApproval(payload))).rejects.toThrow()
-    await write(second)
-    await write(first)
-    expect(await f.meta.approvals(f.row.runId)).toEqual([first, second])
-    expect(await f.meta.select('migration_approvals', { runId: f.row.runId })).toHaveLength(2)
-    expect(await f.meta.migrationRun(f.row.runId)).toMatchObject({
-      approvalDigest: f.row.approvalDigest,
-      migrationPlanDigest: f.row.migrationPlanDigest,
-    })
-  })
-  test('revalidation replaces only validation blocks atomically and freezes after export', async () => {
-    const f = await fixture(h)
-    await f.sink.open(f.binding)
-    await f.sink.finish(f.summary)
-    const block = {
-      code: 'v3-validation-probes',
-      scope: 'global' as const,
-      sourceTable: null,
-      sourceKey: null,
-      taskId: null,
-      runId: null,
-      missingFields: [],
-      detail: null,
-    }
-    await h.target.transaction((tx) =>
-      f.meta
-        .withConnection(tx)
-        .writeBlocks(f.row.runId, 'load', 'other-unit', [
-          { ...block, code: 'retained-load-block' },
-        ]),
-    )
-    const report = (failed: boolean, at: number) => {
-      const payload = {
-        version: 1 as const,
+describeV3Providers(
+  'RFC-395 V3 meta access',
+  (h) => {
+    test('approval history binds the operation and run, validates its chain and replays exactly', async () => {
+      const f = await fixture(h)
+      await f.sink.open(f.binding)
+      const first = createMigrationApproval({
+        version: 1,
+        operationId: h.operationId,
         runId: f.row.runId,
-        validatedAt: at,
-        passed: !failed,
-        checks: VALIDATION_CHECKS.map((check) => ({
-          check,
-          passed: !failed || check !== 'probes',
-          detail: null,
-        })),
-        blocks: failed ? [block] : [],
-        contentDrift: [],
-        historyRestrictionsDigest: valueDigest([]),
-        probes: [],
+        sequence: 0,
+        planDigest: f.row.migrationPlanDigest,
+        approvalDigest: f.row.approvalDigest,
+        approvedAt: 123,
+        previousApprovalDigest: null,
+      })
+      const write = (approval: typeof first) =>
+        h.target.transaction((tx) => f.meta.withConnection(tx).recordApproval(approval))
+      await write(first)
+      await write(first)
+      const second = createMigrationApproval({
+        ...first.payload,
+        sequence: 1,
+        planDigest: valueDigest('actual-plan'),
+        approvalDigest: valueDigest('changed-material'),
+        approvedAt: 456,
+        previousApprovalDigest: first.digest,
+      })
+      for (const payload of [
+        { ...second.payload, sequence: 2 },
+        { ...second.payload, previousApprovalDigest: null },
+        { ...second.payload, operationId: 'dbm_e2_other_operation' },
+        { ...first.payload, runId: 'other-run' },
+        { ...first.payload, approvalDigest: valueDigest('conflict') },
+      ])
+        await expect(write(createMigrationApproval(payload))).rejects.toThrow()
+      await write(second)
+      await write(first)
+      expect(await f.meta.approvals(f.row.runId)).toEqual([first, second])
+      expect(await f.meta.select('migration_approvals', { runId: f.row.runId })).toHaveLength(2)
+      expect(await f.meta.migrationRun(f.row.runId)).toMatchObject({
+        approvalDigest: f.row.approvalDigest,
+        migrationPlanDigest: f.row.migrationPlanDigest,
+      })
+    })
+    test('revalidation replaces only validation blocks atomically and freezes after export', async () => {
+      const f = await fixture(h)
+      await f.sink.open(f.binding)
+      await f.sink.finish(f.summary)
+      const block = {
+        code: 'v3-validation-probes',
+        scope: 'global' as const,
+        sourceTable: null,
+        sourceKey: null,
+        taskId: null,
+        runId: null,
+        missingFields: [],
+        detail: null,
       }
-      return { ...payload, digest: valueDigest(payload) }
-    }
-    const save = (failed: boolean, at: number) =>
-      h.target.transaction((tx) => f.meta.withConnection(tx).saveValidation(report(failed, at)))
-    await save(true, 123)
-    expect(
-      (await f.meta.blocks({ runId: f.row.runId })).filter((row) => row.origin === 'validation'),
-    ).toHaveLength(1)
-    await expect(
-      h.target.transaction(async (tx) => {
-        await f.meta.withConnection(tx).saveValidation(report(false, 234))
-        throw new Error('rollback-validation')
-      }),
-    ).rejects.toThrow('rollback-validation')
-    expect((await f.meta.migrationRun(f.row.runId))!.validation!.passed).toBe(false)
-    expect(
-      (await f.meta.blocks({ runId: f.row.runId })).filter((row) => row.origin === 'validation'),
-    ).toHaveLength(1)
-    await save(false, 345)
-    expect((await f.meta.blocks({ runId: f.row.runId })).map((row) => row.block.code)).toEqual([
-      'retained-load-block',
-    ])
-    await h.target.transaction((tx) =>
-      f.meta.withConnection(tx).saveExport(f.row.runId, {
-        bytes: Buffer.from('export'),
-        digest: valueDigest('export'),
-        path: null,
-      }),
-    )
-    await expect(save(true, 456)).rejects.toThrow('v3-validation-frozen')
-  })
-  test('unit evidence, exceptions and task restrictions round-trip by primary keys', async () => {
-    const f = await fixture(h)
-    await f.sink.open(f.binding)
-    const base = unit()
-    const sourceKey = base.receipt.sources[0]!.firstKey!
-    const archiveBytes = Buffer.from('full source evidence')
-    const archiveRef = `archive:sha256:${bytesDigest(archiveBytes).slice(7)}` as const
-    const output = sealUnit({
-      ...base,
-      dispositions: [
-        {
-          sourceTable: 'maintenance_state',
-          sourceKey,
-          sourcePhase: 'current',
-          class: 'preserved',
-          kind: 'history-only',
-          targets: [],
-          archive: null,
-          rule: base.receipt.rule,
-          history: {
-            taskId: 'task',
-            runId: 'node-run',
-            execution: 'retryable-history',
-            missingFields: ['checkpoint'],
-          },
-          decision: { code: 'history-fixture', detail: {} },
-        },
-      ],
-      artifacts: [
-        {
-          sourceTable: 'maintenance_state',
-          sourceKey,
-          sourceColumn: 'value',
-          originalReference: 'file',
-          target: {
-            table: 'maintenance_state',
-            key: sourceKey,
-            contentId: null,
-            backend: 'local-file',
-          },
-          bytes: { sha256: valueDigest('file'), size: 7 },
-          publication: 'not-required',
-          missing: null,
-        },
-      ],
-      archives: [
-        {
-          ref: archiveRef,
-          kind: 'source-journal',
-          sourceTable: 'maintenance_state',
-          format: 'raw-chunk@1',
-          bytes: archiveBytes,
-          rows: 1,
-        },
-      ],
-      records: [{ kind: 'source-generation', generationId: 'old', evidence: { pointer: 'v1' } }],
-    })
-    await f.sink.commitUnit(output)
-    expect(
-      await collectMigrationRows(
-        f.meta.dispositions({
+      await h.target.transaction((tx) =>
+        f.meta
+          .withConnection(tx)
+          .writeBlocks(f.row.runId, 'load', 'other-unit', [
+            { ...block, code: 'retained-load-block' },
+          ]),
+      )
+      const report = (failed: boolean, at: number) => {
+        const payload = {
+          version: 1 as const,
           runId: f.row.runId,
-          source: { sourceTable: 'maintenance_state', sourceKey, sourcePhase: 'current' },
+          validatedAt: at,
+          passed: !failed,
+          checks: VALIDATION_CHECKS.map((check) => ({
+            check,
+            passed: !failed || check !== 'probes',
+            detail: null,
+          })),
+          blocks: failed ? [block] : [],
+          contentDrift: [],
+          historyRestrictionsDigest: valueDigest([]),
+          probes: [],
+        }
+        return { ...payload, digest: valueDigest(payload) }
+      }
+      const save = (failed: boolean, at: number) =>
+        h.target.transaction((tx) => f.meta.withConnection(tx).saveValidation(report(failed, at)))
+      await save(true, 123)
+      expect(
+        (await f.meta.blocks({ runId: f.row.runId })).filter((row) => row.origin === 'validation'),
+      ).toHaveLength(1)
+      await expect(
+        h.target.transaction(async (tx) => {
+          await f.meta.withConnection(tx).saveValidation(report(false, 234))
+          throw new Error('rollback-validation')
         }),
-      ),
-    ).toEqual([...output.dispositions])
-    expect(
-      await collectMigrationRows(
-        f.meta.artifacts({ runId: f.row.runId, unitId: base.receipt.unitId }),
-      ),
-    ).toEqual([...output.artifacts])
-    expect(await collectMigrationRows(f.meta.records(f.row.runId))).toEqual([...output.records])
-    expect(
-      Buffer.from((await f.meta.archive({ runId: f.row.runId, ref: archiveRef }))!.bytes),
-    ).toEqual(archiveBytes)
-    const restrictions = await createTaskRestrictionQuery(f.meta)({
-      operationId: h.operationId,
-      taskId: 'task',
+      ).rejects.toThrow('rollback-validation')
+      expect((await f.meta.migrationRun(f.row.runId))!.validation!.passed).toBe(false)
+      expect(
+        (await f.meta.blocks({ runId: f.row.runId })).filter((row) => row.origin === 'validation'),
+      ).toHaveLength(1)
+      await save(false, 345)
+      expect((await f.meta.blocks({ runId: f.row.runId })).map((row) => row.block.code)).toEqual([
+        'retained-load-block',
+      ])
+      await h.target.transaction((tx) =>
+        f.meta.withConnection(tx).saveExport(f.row.runId, {
+          bytes: Buffer.from('export'),
+          digest: valueDigest('export'),
+          path: null,
+        }),
+      )
+      await expect(save(true, 456)).rejects.toThrow('v3-validation-frozen')
     })
-    expect(restrictions.restrictions).toHaveLength(1)
-    expect(restrictions.restrictions[0]).toMatchObject({
-      runId: f.row.runId,
-      unitId: base.receipt.unitId,
-      history: { runId: 'node-run' },
+    test('unit evidence, exceptions and task restrictions round-trip by primary keys', async () => {
+      const f = await fixture(h)
+      await f.sink.open(f.binding)
+      const base = unit()
+      const sourceKey = base.receipt.sources[0]!.firstKey!
+      const archiveBytes = Buffer.from('full source evidence')
+      const archiveRef = `archive:sha256:${bytesDigest(archiveBytes).slice(7)}` as const
+      const output = sealUnit({
+        ...base,
+        dispositions: [
+          {
+            sourceTable: 'maintenance_state',
+            sourceKey,
+            sourcePhase: 'current',
+            class: 'preserved',
+            kind: 'history-only',
+            targets: [],
+            archive: null,
+            rule: base.receipt.rule,
+            history: {
+              taskId: 'task',
+              runId: 'node-run',
+              execution: 'retryable-history',
+              missingFields: ['checkpoint'],
+            },
+            decision: { code: 'history-fixture', detail: {} },
+          },
+        ],
+        artifacts: [
+          {
+            sourceTable: 'maintenance_state',
+            sourceKey,
+            sourceColumn: 'value',
+            originalReference: 'file',
+            target: {
+              table: 'maintenance_state',
+              key: sourceKey,
+              contentId: null,
+              backend: 'local-file',
+            },
+            bytes: { sha256: valueDigest('file'), size: 7 },
+            publication: 'not-required',
+            missing: null,
+          },
+        ],
+        archives: [
+          {
+            ref: archiveRef,
+            kind: 'source-journal',
+            sourceTable: 'maintenance_state',
+            format: 'raw-chunk@1',
+            bytes: archiveBytes,
+            rows: 1,
+          },
+        ],
+        records: [{ kind: 'source-generation', generationId: 'old', evidence: { pointer: 'v1' } }],
+      })
+      await f.sink.commitUnit(output)
+      expect(
+        await collectMigrationRows(
+          f.meta.dispositions({
+            runId: f.row.runId,
+            source: { sourceTable: 'maintenance_state', sourceKey, sourcePhase: 'current' },
+          }),
+        ),
+      ).toEqual([...output.dispositions])
+      expect(
+        await collectMigrationRows(
+          f.meta.artifacts({ runId: f.row.runId, unitId: base.receipt.unitId }),
+        ),
+      ).toEqual([...output.artifacts])
+      expect(await collectMigrationRows(f.meta.records(f.row.runId))).toEqual([...output.records])
+      expect(
+        Buffer.from((await f.meta.archive({ runId: f.row.runId, ref: archiveRef }))!.bytes),
+      ).toEqual(archiveBytes)
+      const restrictions = await createTaskRestrictionQuery(f.meta)({
+        operationId: h.operationId,
+        taskId: 'task',
+      })
+      expect(restrictions.restrictions).toHaveLength(1)
+      expect(restrictions.restrictions[0]).toMatchObject({
+        runId: f.row.runId,
+        unitId: base.receipt.unitId,
+        history: { runId: 'node-run' },
+      })
+      expect(
+        (await createTaskRestrictionQuery(f.meta)({ operationId: 'different', taskId: 'task' }))
+          .restrictions,
+      ).toEqual([])
+      expect(
+        await f.meta.unitSources({
+          runId: f.row.runId,
+          sourceTable: 'maintenance_state',
+          sourcePhase: 'pre-upgrade',
+        }),
+      ).toEqual([])
+      expect(
+        await f.meta.unitSources({
+          runId: f.row.runId,
+          sourceTable: 'maintenance_state',
+          sourcePhase: 'current',
+        }),
+      ).toHaveLength(1)
     })
-    expect(
-      (await createTaskRestrictionQuery(f.meta)({ operationId: 'different', taskId: 'task' }))
-        .restrictions,
-    ).toEqual([])
-    expect(
-      await f.meta.unitSources({
-        runId: f.row.runId,
-        sourceTable: 'maintenance_state',
-        sourcePhase: 'pre-upgrade',
-      }),
-    ).toEqual([])
-    expect(
-      await f.meta.unitSources({
-        runId: f.row.runId,
-        sourceTable: 'maintenance_state',
-        sourcePhase: 'current',
-      }),
-    ).toHaveLength(1)
-  })
-  test('PK duplicate writes fail and meta enum/null values are checked before SQL', async () => {
-    const f = await fixture(h)
-    await f.sink.open(f.binding)
-    await f.sink.commitUnit(unit())
-    await expect(
-      h.target.transaction((tx) =>
-        f.meta.withConnection(tx).writeUnit(f.row.runId, unit(), 'committed', 123),
-      ),
-    ).rejects.toThrow()
-    await expect(
-      f.meta.update('migration_runs', { runId: f.row.runId }, { state: 'invented' }),
-    ).rejects.toThrow('v3-meta-enum')
-    expect(await collectMigrationRows(f.meta.units(f.row.runId))).toHaveLength(1)
-  })
-})
+    test('PK duplicate writes fail and meta enum/null values are checked before SQL', async () => {
+      const f = await fixture(h)
+      await f.sink.open(f.binding)
+      await f.sink.commitUnit(unit())
+      await expect(
+        h.target.transaction((tx) =>
+          f.meta.withConnection(tx).writeUnit(f.row.runId, unit(), 'committed', 123),
+        ),
+      ).rejects.toThrow()
+      await expect(
+        f.meta.update('migration_runs', { runId: f.row.runId }, { state: 'invented' }),
+      ).rejects.toThrow('v3-meta-enum')
+      expect(await collectMigrationRows(f.meta.units(f.row.runId))).toHaveLength(1)
+    })
+  },
+  { initialSourceVersion: 'head' },
+)

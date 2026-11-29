@@ -18,6 +18,7 @@ import {
   isDocsOnlyPath,
   isFrontendFullTriggerPath,
   isFrontendOnlyPath,
+  isFrontendTestOnlyPath,
   isFullTriggerPath,
   MAX_ANCESTOR_DISTANCE,
   parseNullSeparatedPaths,
@@ -729,6 +730,64 @@ describe('RFC-627 range resolution, queue coalescing, and fail-closed fallbacks'
     ]) {
       expect(isFrontendOnlyPath(path), path).toBe(false)
     }
+
+    // RFC-632 Track B1: pure frontend unit tests (excluding helpers/ and fixtures/) skip E2E
+    // while keeping runFrontendFull=true and runBackendFull=false.
+    for (const path of [
+      'packages/frontend/tests/example.test.ts',
+      'packages/frontend/tests/components/Button.test.tsx',
+      'packages/frontend/tests/nested/a.spec.ts',
+      'packages/frontend/src/lib/format.test.ts',
+      'packages/frontend/src/components/Panel.test.tsx',
+      'packages/frontend/src/routes/home.spec.tsx',
+    ]) {
+      expect(isFrontendTestOnlyPath(path), path).toBe(true)
+    }
+    for (const path of [
+      'packages/frontend/tests/helpers/render.ts',
+      'packages/frontend/tests/helpers/foo.test.ts',
+      'packages/frontend/tests/fixtures/sample.ts',
+      'packages/frontend/tests/fixtures/bar.test.tsx',
+      'packages/frontend/tests/setup.ts',
+      'packages/frontend/src/App.tsx',
+      'packages/frontend/vite.config.ts',
+      'packages/frontend/tests/../src/App.tsx',
+      'packages/backend/tests/tasks.test.ts',
+      'e2e/smoke.spec.ts',
+    ]) {
+      expect(isFrontendTestOnlyPath(path), path).toBe(false)
+    }
+    expect(classifyChangedPaths(['packages/frontend/tests/example.test.ts'])).toMatchObject({
+      mode: 'standard',
+      runBackendFull: false,
+      runFrontendFull: true,
+      runE2e: false,
+    })
+    expect(
+      classifyChangedPaths(['packages/frontend/src/components/Panel.test.tsx', 'STATE.md']),
+    ).toMatchObject({
+      mode: 'standard',
+      runBackendFull: false,
+      runFrontendFull: true,
+      runE2e: false,
+    })
+    expect(
+      classifyChangedPaths([
+        'packages/frontend/tests/example.test.ts',
+        'packages/frontend/src/App.tsx',
+      ]),
+    ).toMatchObject({
+      mode: 'standard',
+      runBackendFull: false,
+      runFrontendFull: true,
+      runE2e: true,
+    })
+    expect(classifyChangedPaths(['packages/frontend/tests/helpers/render.ts'])).toMatchObject({
+      mode: 'standard',
+      runBackendFull: false,
+      runFrontendFull: true,
+      runE2e: true,
+    })
     // RFC-631: all 16 newly added bootstrap / embed / fixture-cache / release-upgrade-test files promote to full.
     for (const path of [
       'packages/backend/src/main.ts',

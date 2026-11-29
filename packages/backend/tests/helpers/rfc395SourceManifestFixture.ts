@@ -3,7 +3,7 @@ import { serialize, deserialize } from 'bun:jsc'
 import { Database } from 'bun:sqlite'
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, relative } from 'node:path'
+import { isAbsolute, join, relative, resolve } from 'node:path'
 import type { DatabaseProvider } from '@/platform/persistence/databaseProviders'
 import type { PostgresqlPool } from '@/platform/persistence/postgresqlRuntime'
 import {
@@ -11,6 +11,15 @@ import {
   type FrozenEpoch1History,
 } from '@/platform/persistence/migration/epoch1/bundle'
 import { releasedPostgresqlSources } from '@/platform/persistence/migration/epoch1/releasedPostgresql'
+import {
+  computeOperationSourceChainDigest,
+  readFixtureCacheReferenceCatalogs,
+  resolveOpSourceCatalogCacheFile,
+  serializeReferenceCatalogs,
+  withOpSourceCatalogBuildLock,
+  writeFixtureCacheReferenceCatalogs,
+  type ReferenceCatalogs,
+} from '@/platform/persistence/migration/freeze/sourceManifest'
 import {
   compileEpoch1PostgresqlCatalog,
   loadSupportedSourceManifest,
@@ -29,7 +38,10 @@ import {
 
 export const SOURCE_MANIFEST_PREPARE_MS = 90_000
 const kind = 'rfc395-source-manifest'
-const repositoryRoot = join(import.meta.dir, '../../../..')
+const repositoryRoot = resolve(join(import.meta.dir, '../../../..'))
+// RFC-632: Memoize only for the immutable canonical repositoryRoot; non-repo temp roots
+// (e.g. `rfc625-source-manifest-cache.test.ts` mutation tests) always hash live from disk.
+const canonicalImplementationDigestCache = new Map<string, Promise<string>>()
 
 export interface SourceManifestRuntimeIdentity {
   bunVersion: string
@@ -90,6 +102,29 @@ async function sourceFiles(directory: string): Promise<string[]> {
 /** Actual file contents, including untracked source files; never a Git/mtime identity. */
 export async function sourceManifestImplementationDigest(
   root = repositoryRoot,
+  signal?: AbortSignal,
+): Promise<string> {
+  const normalizedRoot = resolve(root)
+  if (normalizedRoot === repositoryRoot) {
+    const cached = canonicalImplementationDigestCache.get(normalizedRoot)
+    if (cached) {
+      signal?.throwIfAborted()
+      return cached
+    }
+    const pending = computeSourceManifestImplementationDigest(normalizedRoot, signal).catch(
+      (error: unknown) => {
+        canonicalImplementationDigestCache.delete(normalizedRoot)
+        throw error
+      },
+    )
+    canonicalImplementationDigestCache.set(normalizedRoot, pending)
+    return pending
+  }
+  return computeSourceManifestImplementationDigest(root, signal)
+}
+
+async function computeSourceManifestImplementationDigest(
+  root: string,
   signal?: AbortSignal,
 ): Promise<string> {
   const paths = [
@@ -375,6 +410,24 @@ function validateManifest(
     throw new Error('Source manifest journal aliases shape mismatch')
 }
 
+export function resolveRfc395SharedCatalogFile(
+  cacheRoot: string | null | undefined,
+  opChainDigest: string,
+  postgresqlMajor: number,
+): string | null {
+  if (cacheRoot === null) return null
+  if (cacheRoot === undefined) {
+    return resolveOpSourceCatalogCacheFile(opChainDigest, postgresqlMajor)
+  }
+  const trimmed = cacheRoot.trim()
+  if (!trimmed || !isAbsolute(trimmed)) return null
+  return join(
+    trimmed,
+    'op-source-catalogs',
+    `${opChainDigest.replace(/^sha256:/, '')}-pg${postgresqlMajor}.json`,
+  )
+}
+
 export async function prepareRfc395SourceManifest(
   options: SourceManifestFixtureOptions,
 ): Promise<SupportedSourceManifest> {
@@ -422,24 +475,77 @@ export async function prepareRfc395SourceManifest(
     checkpoint()
     const original = async () => {
       checkpoint()
-      const result = await loadSupportedSourceManifest(
-        options.provider === 'sqlite'
-          ? {}
-          : {
-              async postgresqlCatalog(version) {
-                checkpoint()
-                const connection = await options.referencePool!.reserve()
-                try {
-                  checkpoint()
-                  const catalog = await compileEpoch1PostgresqlCatalog(connection, version)
-                  checkpoint()
-                  return catalog
-                } finally {
-                  connection.release()
-                }
-              },
-            },
+      if (options.provider === 'sqlite') {
+        const result = await loadSupportedSourceManifest({})
+        checkpoint()
+        return result
+      }
+      const versions = [...history.postgresql.versions, ...releasedPostgresqlSources]
+      const opChainDigest = computeOperationSourceChainDigest(history)
+      // Honor disabled-cache mode (`cacheRoot === null`, empty, or non-absolute) strictly;
+      // share the unified cross-run `AW_OP_SOURCE_CATALOG_CACHE_DIR` only on default
+      // (`cacheRoot === undefined`) runs, isolating tests that supply an explicit private `cacheRoot`.
+      const sharedCatalogFile = resolveRfc395SharedCatalogFile(
+        options.cacheRoot,
+        opChainDigest,
+        major,
       )
+
+      let verifiedCatalogs: ReferenceCatalogs | null = null
+      if (sharedCatalogFile) {
+        verifiedCatalogs = await withOpSourceCatalogBuildLock(
+          sharedCatalogFile,
+          () =>
+            readFixtureCacheReferenceCatalogs(sharedCatalogFile, opChainDigest, major, versions),
+          async () => {
+            const compiled: ReferenceCatalogs['catalogs'][number][] = []
+            const connection = await options.referencePool!.reserve({ signal })
+            try {
+              for (const version of versions) {
+                checkpoint()
+                const catalog = await compileEpoch1PostgresqlCatalog(connection, version)
+                checkpoint()
+                compiled.push({ ...catalog, planDigest: version.plan.digest })
+              }
+            } finally {
+              connection.release()
+            }
+            const payload: ReferenceCatalogs = {
+              version: 1,
+              chainDigest: opChainDigest,
+              postgresqlMajor: major,
+              catalogs: compiled,
+            }
+            writeFixtureCacheReferenceCatalogs(
+              sharedCatalogFile,
+              serializeReferenceCatalogs(payload),
+            )
+            return payload
+          },
+          { timeoutMs: Math.max(1, deadline - performance.now()), signal },
+        )
+      }
+
+      const result = await loadSupportedSourceManifest({
+        async postgresqlCatalog(version) {
+          checkpoint()
+          if (verifiedCatalogs) {
+            const hit = verifiedCatalogs.catalogs.find(
+              (entry) => entry.planDigest === version.plan.digest,
+            )
+            if (hit) return hit
+          }
+          const connection = await options.referencePool!.reserve({ signal })
+          try {
+            checkpoint()
+            const catalog = await compileEpoch1PostgresqlCatalog(connection, version)
+            checkpoint()
+            return catalog
+          } finally {
+            connection.release()
+          }
+        },
+      })
       checkpoint()
       return result
     }

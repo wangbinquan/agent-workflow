@@ -45,6 +45,8 @@ jobs:
         with:
           fetch-depth: 200
           filter: blob:none
+          sparse-checkout: scripts/ci
+          sparse-checkout-cone-mode: false
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2

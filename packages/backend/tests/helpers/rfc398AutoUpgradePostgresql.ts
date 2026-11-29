@@ -23,8 +23,9 @@ import type { ReleasedPostgresqlSource } from '@/platform/persistence/migration/
  * install so the synthetic source satisfies the same epoch-2 required seeds as production.
  */
 const NATIVE_BOOT_TABLES = ['committed_event_family_cutovers'] as const
-const TEMPLATE_BUSY_MAX_ATTEMPTS = 6
+const TEMPLATE_BUSY_MAX_ATTEMPTS = 16
 const TEMPLATE_BUSY_BASE_DELAY_MS = 50
+const TEMPLATE_BUSY_MAX_DELAY_MS = 600
 const TEMPLATE_DRAIN_POLL_ATTEMPTS = 40
 const TEMPLATE_DRAIN_POLL_DELAY_MS = 25
 
@@ -216,7 +217,12 @@ async function cloneEpoch1SourceFromTemplate(
       const code = postgresqlErrorCode(error)
       if (code === '3D000') return null
       if (code === '55006' && attempt < TEMPLATE_BUSY_MAX_ATTEMPTS) {
-        const delayMs = TEMPLATE_BUSY_BASE_DELAY_MS * attempt + ((attempt * 17) % 37)
+        const delayMs =
+          Math.min(
+            TEMPLATE_BUSY_MAX_DELAY_MS,
+            Math.round(TEMPLATE_BUSY_BASE_DELAY_MS * Math.pow(1.28, attempt - 1)),
+          ) +
+          ((attempt * 29) % 43)
         await new Promise((resolve) => setTimeout(resolve, delayMs))
         continue
       }

@@ -40,7 +40,7 @@ import { catchUpLegacySequenceTask, mintSequenceRun } from './helpers/rfc374Fixt
 
 import { createSqliteMemoryDistillEnqueuer } from './helpers/memoryDistill'
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { and, eq } from 'drizzle-orm'
@@ -184,6 +184,30 @@ interface Ctx {
 }
 
 let idx = 0
+let comboTemplateRepoPromise: Promise<string> | null = null
+function getComboTemplateRepo(): Promise<string> {
+  if (comboTemplateRepoPromise === null) {
+    comboTemplateRepoPromise = (async () => {
+      const dir = mkdtempSync(join(tmpdir(), 'aw-combo-tpl-'))
+      process.once('exit', () => {
+        try {
+          rmSync(dir, { recursive: true, force: true })
+        } catch {
+          // best-effort process-exit cleanup
+        }
+      })
+      await git('init', '-b', 'main', dir)
+      await git('-C', dir, 'config', 'user.email', 't@t.test')
+      await git('-C', dir, 'config', 'user.name', 't')
+      writeFileSync(join(dir, 'README.md'), '# r\n')
+      await git('-C', dir, 'add', '.')
+      await git('-C', dir, '-c', 'commit.gpgsign=false', 'commit', '--no-verify', '-m', 'init')
+      return dir
+    })()
+  }
+  return comboTemplateRepoPromise
+}
+
 async function freshCtx(): Promise<Ctx> {
   idx++
   const tmp = mkdtempSync(join(tmpdir(), `aw-combo-${idx}-`))
@@ -196,12 +220,7 @@ async function freshCtx(): Promise<Ctx> {
   const previousAppHome = process.env.AGENT_WORKFLOW_HOME
   mkdirSync(appHome, { recursive: true })
   mkdirSync(stateDir, { recursive: true })
-  await git('init', '-b', 'main', repoPath)
-  await git('-C', repoPath, 'config', 'user.email', 't@t.test')
-  await git('-C', repoPath, 'config', 'user.name', 't')
-  writeFileSync(join(repoPath, 'README.md'), '# r\n')
-  await git('-C', repoPath, 'add', '.')
-  await git('-C', repoPath, '-c', 'commit.gpgsign=false', 'commit', '--no-verify', '-m', 'init')
+  cpSync(await getComboTemplateRepo(), repoPath, { recursive: true })
   const db = createInMemoryDb()
   await seedTestDefaultOpencodeRuntime(db)
   return {

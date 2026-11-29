@@ -264,37 +264,58 @@ export async function runPostgresqlGate(options: RunPostgresqlGateOptions): Prom
     }
 
     let nextScheduledPos = 0
+    const freeSlots = [...createdSlots]
     const workerCount = p0Coordinator !== null ? options.concurrency : createdSlots.length
-    const runWorker = async (workerIndex: number) => {
-      const slotInfo = createdSlots[workerIndex]
-      if (slotInfo !== undefined) {
-        const slotEnv = buildPostgresqlSlotEnv(baseEnv, slotInfo.url)
-        while (true) {
-          const pos = nextScheduledPos++
-          if (pos >= scheduledIndices.length) break
-          const index = scheduledIndices[pos]!
-          const file = files[index]!
-          const startedAt = Date.now()
-          const { exitCode, output } = await runFile(file, slotEnv, options.repoRoot)
-          orderedResults[index] = {
-            file,
-            slot: slotInfo.slot,
-            exitCode,
-            durationMs: Date.now() - startedAt,
-            output,
+
+    // RFC-632: unified P0-first priority queue + dynamic `freeSlots` borrow/return pool.
+    // Launching both `current-before` baselines at t=0 unlocks all 14 P0 mutations ~40s earlier,
+    // while dynamic slot borrowing guarantees any idle worker can run a gate file even when
+    // `files.length < concurrency` and never starves gate files when `concurrency <= 2`.
+    const runWorker = async () => {
+      while (true) {
+        if (p0Coordinator !== null) {
+          const p0Task = p0Coordinator.tryClaimReadyTask()
+          if (p0Task !== null) {
+            await p0Coordinator.executeTask(p0Task)
+            continue
           }
         }
-      }
-      if (p0Coordinator !== null) {
-        while (true) {
-          const task = await p0Coordinator.awaitNextTask()
-          if (task === null) break
-          await p0Coordinator.executeTask(task)
+        if (nextScheduledPos < scheduledIndices.length && freeSlots.length > 0) {
+          const slotInfo = freeSlots.pop()!
+          const pos = nextScheduledPos++
+          const index = scheduledIndices[pos]!
+          const file = files[index]!
+          const slotEnv = buildPostgresqlSlotEnv(baseEnv, slotInfo.url)
+          try {
+            const startedAt = Date.now()
+            const { exitCode, output } = await runFile(file, slotEnv, options.repoRoot)
+            orderedResults[index] = {
+              file,
+              slot: slotInfo.slot,
+              exitCode,
+              durationMs: Date.now() - startedAt,
+              output,
+            }
+          } finally {
+            freeSlots.push(slotInfo)
+          }
+          continue
         }
+        if (p0Coordinator !== null) {
+          const p0Task = await p0Coordinator.awaitNextTask()
+          if (p0Task !== null) {
+            await p0Coordinator.executeTask(p0Task)
+            continue
+          }
+          if (nextScheduledPos < scheduledIndices.length) {
+            continue
+          }
+        }
+        break
       }
     }
 
-    await Promise.all(Array.from({ length: workerCount }, (_, index) => runWorker(index)))
+    await Promise.all(Array.from({ length: workerCount }, () => runWorker()))
     if (p0Coordinator !== null) {
       p0Summary = p0Coordinator.finalize()
     }

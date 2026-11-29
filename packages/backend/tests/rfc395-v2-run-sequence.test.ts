@@ -97,117 +97,124 @@ test('sequence duplicate and integer underflow are explicit failures', () => {
   ).toThrow('v2-run-sequence-range')
 })
 
-describeV2Providers('RFC-395 V2-N sequence and generation', (h) => {
-  test('every task, including no-run tasks, gets generation 0 at TaskFacts.startedAt; pruned high water cannot be reused', async () => {
-    await h.install()
-    const tasks = [taskFacts('a-empty'), taskFacts('b-runs', 'running')]
-    for (const task of tasks) await writeTask(h, task)
-    await h.write('node_runs', [
-      runValues('m', { task_id: 'b-runs', seq: -3 }),
-      runValues('a', { task_id: 'b-runs', seq: null }),
-      runValues('z', { task_id: 'b-runs', seq: null }),
-    ])
-    await h.write('node_run_seq_allocations', [
-      { seq: 500, task_id: 'b-runs', node_run_id: 'pruned', allocated_at: 70 },
-    ])
-    const input = await h.input([conversion], {
-      fixtures: { taskFacts: tasks, taskMounts: tasks.map((task) => taskMounts(task.taskId)) },
-    })
-    const source = input.source
-    const elevated = {
-      ...input,
-      preflight: {
-        ...input.preflight,
-        identityHighWater: [
+describeV2Providers(
+  'RFC-395 V2-N sequence and generation',
+  (h) => {
+    test('every task, including no-run tasks, gets generation 0 at TaskFacts.startedAt; pruned high water cannot be reused', async () => {
+      await h.install()
+      const tasks = [taskFacts('a-empty'), taskFacts('b-runs', 'running')]
+      for (const task of tasks) await writeTask(h, task)
+      await h.write('node_runs', [
+        runValues('m', { task_id: 'b-runs', seq: -3 }),
+        runValues('a', { task_id: 'b-runs', seq: null }),
+        runValues('z', { task_id: 'b-runs', seq: null }),
+      ])
+      await h.write('node_run_seq_allocations', [
+        { seq: 500, task_id: 'b-runs', node_run_id: 'pruned', allocated_at: 70 },
+      ])
+      const input = await h.input([conversion], {
+        fixtures: { taskFacts: tasks, taskMounts: tasks.map((task) => taskMounts(task.taskId)) },
+      })
+      const source = input.source
+      const elevated = {
+        ...input,
+        preflight: {
+          ...input.preflight,
+          identityHighWater: [
+            {
+              name: 'node_run_seq_allocations_seq',
+              table: 'node_run_seq_allocations',
+              column: 'seq',
+              value: '900',
+              isCalled: true,
+              increment: '1',
+            },
+          ],
+        },
+      }
+      // The immutable reader is unchanged; this models the independently captured physical sequence watermark.
+      elevated.source = {
+        ...source,
+        assertUnchanged: () => source.assertUnchanged(input.preflight),
+      }
+      try {
+        const sink = new V2MemorySink()
+        const summary = await runConversion(elevated, sink)
+        expect(summary.blocks).toEqual([])
+        // RFC-626 §3.3: generation 0 of every task, including no-run tasks, moved to the task
+        // rule (task/generation.ts; see rfc626-task-rule-helpers and rfc395-v2-integration-mixed).
+        // The run rule converted here no longer emits it.
+        expect(sink.rows('task_execution_generations')).toEqual([])
+        expect(sink.rows('node_runs').map((row) => [row.id, row.seq])).toEqual([
+          ['a', -4],
+          ['m', -3],
+          ['z', 901],
+        ])
+        expect(
+          [...sink.rows('node_run_seq_allocations')].sort((a, b) => Number(a.seq) - Number(b.seq)),
+        ).toEqual([
+          { seq: 500, task_id: 'b-runs', node_run_id: 'pruned', allocated_at: 70 },
+          { seq: 901, task_id: 'b-runs', node_run_id: 'z', allocated_at: 100 },
+        ])
+        const records = [...sink.units.values()].flatMap((unit) => unit.records)
+        expect(records.filter((record) => record.kind === 'identity-high-water')).toEqual([
           {
-            name: 'node_run_seq_allocations_seq',
+            kind: 'identity-high-water',
             table: 'node_run_seq_allocations',
             column: 'seq',
-            value: '900',
-            isCalled: true,
-            increment: '1',
+            value: '901',
+            basis: 'both',
           },
-        ],
-      },
-    }
-    // The immutable reader is unchanged; this models the independently captured physical sequence watermark.
-    elevated.source = { ...source, assertUnchanged: () => source.assertUnchanged(input.preflight) }
-    try {
-      const sink = new V2MemorySink()
-      const summary = await runConversion(elevated, sink)
-      expect(summary.blocks).toEqual([])
-      // RFC-626 §3.3: generation 0 of every task, including no-run tasks, moved to the task
-      // rule (task/generation.ts; see rfc626-task-rule-helpers and rfc395-v2-integration-mixed).
-      // The run rule converted here no longer emits it.
-      expect(sink.rows('task_execution_generations')).toEqual([])
-      expect(sink.rows('node_runs').map((row) => [row.id, row.seq])).toEqual([
-        ['a', -4],
-        ['m', -3],
-        ['z', 901],
-      ])
-      expect(
-        [...sink.rows('node_run_seq_allocations')].sort((a, b) => Number(a.seq) - Number(b.seq)),
-      ).toEqual([
-        { seq: 500, task_id: 'b-runs', node_run_id: 'pruned', allocated_at: 70 },
-        { seq: 901, task_id: 'b-runs', node_run_id: 'z', allocated_at: 100 },
-      ])
-      const records = [...sink.units.values()].flatMap((unit) => unit.records)
-      expect(records.filter((record) => record.kind === 'identity-high-water')).toEqual([
-        {
-          kind: 'identity-high-water',
-          table: 'node_run_seq_allocations',
-          column: 'seq',
-          value: '901',
-          basis: 'both',
-        },
-      ])
-      expect(
-        [...sink.units.values()]
-          .flatMap((unit) => unit.dispositions)
-          .filter((row) => row.kind === 'derived-id')[0]!.allocation,
-      ).toEqual({ column: 'seq', value: '901', sourceHighWater: '900' })
-    } finally {
-      await source.close()
-    }
-  }, 180_000)
-  test('D13 artifacts without allocator state report max-row evidence without inventing pruned allocations', async () => {
-    await h.install()
-    const task = taskFacts()
-    await writeTask(h, task)
-    await h.write('node_runs', [runValues('m', { seq: 80 })])
-    const input = await h.input([conversion], {
-      fixtures: { taskFacts: [task], taskMounts: [taskMounts()] },
-    })
-    try {
-      const sink = new V2MemorySink()
-      const result = await runConversion(
-        {
-          ...input,
-          preflight: {
-            ...input.preflight,
-            identityHighWater: [],
-            identityEvidence: 'not-recorded-by-epoch1-artifact',
+        ])
+        expect(
+          [...sink.units.values()]
+            .flatMap((unit) => unit.dispositions)
+            .filter((row) => row.kind === 'derived-id')[0]!.allocation,
+        ).toEqual({ column: 'seq', value: '901', sourceHighWater: '900' })
+      } finally {
+        await source.close()
+      }
+    }, 180_000)
+    test('D13 artifacts without allocator state report max-row evidence without inventing pruned allocations', async () => {
+      await h.install()
+      const task = taskFacts()
+      await writeTask(h, task)
+      await h.write('node_runs', [runValues('m', { seq: 80 })])
+      const input = await h.input([conversion], {
+        fixtures: { taskFacts: [task], taskMounts: [taskMounts()] },
+      })
+      try {
+        const sink = new V2MemorySink()
+        const result = await runConversion(
+          {
+            ...input,
+            preflight: {
+              ...input.preflight,
+              identityHighWater: [],
+              identityEvidence: 'not-recorded-by-epoch1-artifact',
+            },
+            source: {
+              ...input.source,
+              assertUnchanged: () => input.source.assertUnchanged(input.preflight),
+            },
           },
-          source: {
-            ...input.source,
-            assertUnchanged: () => input.source.assertUnchanged(input.preflight),
-          },
-        },
-        sink,
-      )
-      expect(result.blocks).toEqual([])
-      expect(
-        [...sink.rows('node_run_seq_allocations')].sort((a, b) => Number(a.seq) - Number(b.seq)),
-      ).toEqual([])
-      const record = [...sink.units.values()]
-        .flatMap((unit) => unit.records)
-        .find((record) => record.kind === 'identity-high-water')!
-      expect(record).toMatchObject({ value: '80', basis: 'max-row' })
-      expect(record.kind === 'identity-high-water' && record.warning).toContain(
-        'no pruned allocation invented',
-      )
-    } finally {
-      await input.source.close()
-    }
-  }, 180_000)
-})
+          sink,
+        )
+        expect(result.blocks).toEqual([])
+        expect(
+          [...sink.rows('node_run_seq_allocations')].sort((a, b) => Number(a.seq) - Number(b.seq)),
+        ).toEqual([])
+        const record = [...sink.units.values()]
+          .flatMap((unit) => unit.records)
+          .find((record) => record.kind === 'identity-high-water')!
+        expect(record).toMatchObject({ value: '80', basis: 'max-row' })
+        expect(record.kind === 'identity-high-water' && record.warning).toContain(
+          'no pruned allocation invented',
+        )
+      } finally {
+        await input.source.close()
+      }
+    }, 180_000)
+  },
+  { initialSourceVersion: 'head' },
+)

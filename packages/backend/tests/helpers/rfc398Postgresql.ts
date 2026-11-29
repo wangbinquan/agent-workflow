@@ -15,6 +15,21 @@ export const describeRfc398Postgresql = resolveTestProviders(process.env).includ
   : describe.skip
 export const pgQuote = (name: string) => `"${name.replaceAll('"', '""')}"`
 
+const TEMPLATE_CLONE_BUSY_MAX_ATTEMPTS = 16
+const TEMPLATE_CLONE_BUSY_BASE_DELAY_MS = 50
+const TEMPLATE_CLONE_BUSY_MAX_DELAY_MS = 600
+
+function pgSqlState(error: unknown): string | undefined {
+  if (!error || typeof error !== 'object') return undefined
+  const record = error as {
+    readonly code?: unknown
+    readonly errno?: unknown
+    readonly cause?: unknown
+  }
+  if (typeof record.code === 'string' && record.code.length > 0) return record.code
+  if (typeof record.errno === 'string' && record.errno.length > 0) return record.errno
+  return record.cause !== undefined ? pgSqlState(record.cause) : undefined
+}
 const COPY_REPLAY_BATCH = 200
 const COPY_HEADER = /^COPY (.+) FROM stdin;$/
 export type PlainDumpChunk =
@@ -118,6 +133,34 @@ export async function rfc398Postgresql() {
       await admin.unsafe(`CREATE DATABASE ${pgQuote(database)} ${options}`)
       databases.add(database)
       return { database, url: databaseUrl(database), sql: connect(database) }
+    },
+    async createFromTemplate(templateName: string) {
+      const database = `aw_rfc398_${randomUUID().replaceAll('-', '')}`
+      for (let attempt = 1; attempt <= TEMPLATE_CLONE_BUSY_MAX_ATTEMPTS; attempt += 1) {
+        try {
+          await admin.unsafe(
+            `CREATE DATABASE ${pgQuote(database)} TEMPLATE ${pgQuote(templateName)}`,
+          )
+          databases.add(database)
+          return { database, url: databaseUrl(database), sql: connect(database) }
+        } catch (error) {
+          const code = pgSqlState(error)
+          if (code === '3D000') return null
+          if (code === '55006' && attempt < TEMPLATE_CLONE_BUSY_MAX_ATTEMPTS) {
+            const delayMs =
+              Math.min(
+                TEMPLATE_CLONE_BUSY_MAX_DELAY_MS,
+                Math.round(TEMPLATE_CLONE_BUSY_BASE_DELAY_MS * Math.pow(1.28, attempt - 1)),
+              ) +
+              ((attempt * 29) % 43)
+            await new Promise((resolve) => setTimeout(resolve, delayMs))
+            continue
+          }
+          if (code === '55006') return null
+          throw error
+        }
+      }
+      return null
     },
     runtime(database: string) {
       const runtime = createPostgresqlDatabaseRuntime({

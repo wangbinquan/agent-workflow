@@ -177,47 +177,51 @@ test('T19 numeric capacity and manifest path changes leave material approval unc
   }
 })
 
-describeV2Providers('T19 source and operation measurements', (h) => {
-  test('measures the native source and retained files independently of target storage', async () => {
-    await h.install()
-    const root = join(h.sourceHarness.operationRoot, 't19-capacity')
-    mkdirSync(root, { recursive: true })
-    writeFileSync(join(root, 'retained'), Buffer.alloc(789))
-    const source =
-      h.sourceHarness.provider === 'sqlite'
-        ? {
-            kind: 'sqlite-file' as const,
-            path: h.sourceHarness.sqlitePath,
-            pointerPath: join(root, 'pointer'),
-          }
-        : { kind: 'postgresql-database' as const, profileRef: 'env:T19_SOURCE' }
-    const measured = await measureMigrationCapacity(source, root, async () => {
-      const rows = await h.sourceHarness.runtime
-        .providerPool('migration')
-        .unsafe('SELECT pg_database_size(current_database()) AS bytes')
-      return Number(rows[0]!.bytes)
+describeV2Providers(
+  'T19 source and operation measurements',
+  (h) => {
+    test('measures the native source and retained files independently of target storage', async () => {
+      await h.install()
+      const root = join(h.sourceHarness.operationRoot, 't19-capacity')
+      mkdirSync(root, { recursive: true })
+      writeFileSync(join(root, 'retained'), Buffer.alloc(789))
+      const source =
+        h.sourceHarness.provider === 'sqlite'
+          ? {
+              kind: 'sqlite-file' as const,
+              path: h.sourceHarness.sqlitePath,
+              pointerPath: join(root, 'pointer'),
+            }
+          : { kind: 'postgresql-database' as const, profileRef: 'env:T19_SOURCE' }
+      const measured = await measureMigrationCapacity(source, root, async () => {
+        const rows = await h.sourceHarness.runtime
+          .providerPool('migration')
+          .unsafe('SELECT pg_database_size(current_database()) AS bytes')
+        return Number(rows[0]!.bytes)
+      })
+      expect(measured.sourceBytes).toBeGreaterThan(0)
+      expect(measured.operationBytes).toBe(789)
+      expect(measured.availableBytes).toBeGreaterThan(0)
+      const local = estimateEpochCapacity({
+        ...measured,
+        operationBytes: measured.operationBytes!,
+        stagingPeakBytes: 999,
+        targetOnOperationFilesystem: true,
+        localArtifactMirrors: true,
+      })
+      const remote = estimateEpochCapacity({
+        ...measured,
+        operationBytes: measured.operationBytes!,
+        stagingPeakBytes: 999,
+        targetOnOperationFilesystem: false,
+        localArtifactMirrors: true,
+      })
+      expect(local.requiredBytes! - remote.requiredBytes!).toBe(local.targetBytes!)
+      expect(remote.components!.targetFilesystemBytes).toBe(0)
     })
-    expect(measured.sourceBytes).toBeGreaterThan(0)
-    expect(measured.operationBytes).toBe(789)
-    expect(measured.availableBytes).toBeGreaterThan(0)
-    const local = estimateEpochCapacity({
-      ...measured,
-      operationBytes: measured.operationBytes!,
-      stagingPeakBytes: 999,
-      targetOnOperationFilesystem: true,
-      localArtifactMirrors: true,
-    })
-    const remote = estimateEpochCapacity({
-      ...measured,
-      operationBytes: measured.operationBytes!,
-      stagingPeakBytes: 999,
-      targetOnOperationFilesystem: false,
-      localArtifactMirrors: true,
-    })
-    expect(local.requiredBytes! - remote.requiredBytes!).toBe(local.targetBytes!)
-    expect(remote.components!.targetFilesystemBytes).toBe(0)
-  })
-})
+  },
+  { initialSourceVersion: 'head' },
+)
 
 // ------------------------------------------------------------------------------------------------
 // Disk hygiene: keep current/pending/approved manifests, clone immutable file artifacts.
@@ -404,50 +408,54 @@ test('T19 local clone-or-copy preserves bytes, digests and snapshot independence
   }
 })
 
-describeV3Providers('T19 durable journal hygiene and hosted file artifacts', (h) => {
-  test('both journal providers prune local manifests and rematerialize unchanged hosted chunks', async () => {
-    await h.installHead()
-    const stored = new Map<string, Uint8Array>()
-    const artifacts: HostedEpochArtifacts = {
-      async writeOnce(_operation, name, bytes) {
-        stored.set(name, bytes.slice())
-        return { path: null, digest: bytesDigest(bytes) }
-      },
-      async read(_operation, name) {
-        return stored.get(name) ?? null
-      },
-    }
-    const makeJournal = () =>
-      createMetaEpochSwitchJournal({
-        connection: h.target,
-        artifacts,
-        scratchRoot: join(h.appHome, 't19-local'),
-        async acquireOperationLock() {
-          return { release() {} }
+describeV3Providers(
+  'T19 durable journal hygiene and hosted file artifacts',
+  (h) => {
+    test('both journal providers prune local manifests and rematerialize unchanged hosted chunks', async () => {
+      await h.installHead()
+      const stored = new Map<string, Uint8Array>()
+      const artifacts: HostedEpochArtifacts = {
+        async writeOnce(_operation, name, bytes) {
+          stored.set(name, bytes.slice())
+          return { path: null, digest: bytesDigest(bytes) }
         },
-      })
-    const journal = makeJournal()
-    const root = journal.operationRoot(h.operationId)
-    await journal.prunePlanContent!(h.operationId, retainedManifests(root))
-    expect(existsSync(join(root, 'runs/run/plan-content/obsolete.json'))).toBe(false)
-    expect(existsSync(join(root, 'runs/run/plan-content/approved.json'))).toBe(true)
-    const bytes = Buffer.alloc(1024 * 1024, 42)
-    const source = join(h.appHome, 't19-source.sqlite')
-    writeFileSync(source, bytes)
-    const digest = await journal.artifacts!(h.operationId).putFile!(
-      'backup/database.sqlite',
-      source,
-    )
-    expect(digest).toBe(bytesDigest(bytes))
-    rmSync(root, { recursive: true, force: true })
-    expect(
-      readFileSync(
-        await makeJournal().artifacts!(h.operationId).get('backup/database.sqlite', digest),
-      ),
-    ).toEqual(bytes)
-    expect([...stored.keys()].some((key) => key.endsWith('/manifest.json'))).toBe(true)
-  })
-})
+        async read(_operation, name) {
+          return stored.get(name) ?? null
+        },
+      }
+      const makeJournal = () =>
+        createMetaEpochSwitchJournal({
+          connection: h.target,
+          artifacts,
+          scratchRoot: join(h.appHome, 't19-local'),
+          async acquireOperationLock() {
+            return { release() {} }
+          },
+        })
+      const journal = makeJournal()
+      const root = journal.operationRoot(h.operationId)
+      await journal.prunePlanContent!(h.operationId, retainedManifests(root))
+      expect(existsSync(join(root, 'runs/run/plan-content/obsolete.json'))).toBe(false)
+      expect(existsSync(join(root, 'runs/run/plan-content/approved.json'))).toBe(true)
+      const bytes = Buffer.alloc(1024 * 1024, 42)
+      const source = join(h.appHome, 't19-source.sqlite')
+      writeFileSync(source, bytes)
+      const digest = await journal.artifacts!(h.operationId).putFile!(
+        'backup/database.sqlite',
+        source,
+      )
+      expect(digest).toBe(bytesDigest(bytes))
+      rmSync(root, { recursive: true, force: true })
+      expect(
+        readFileSync(
+          await makeJournal().artifacts!(h.operationId).get('backup/database.sqlite', digest),
+        ),
+      ).toEqual(bytes)
+      expect([...stored.keys()].some((key) => key.endsWith('/manifest.json'))).toBe(true)
+    })
+  },
+  { initialSourceVersion: 'head' },
+)
 
 // ------------------------------------------------------------------------------------------------
 // Progress output: synchronous rate limiting and stderr must not alter CLI JSON.
@@ -605,73 +613,77 @@ test('T19 staging peak includes lookup bytes and remains observable after deleti
   }
 })
 
-describeV2Providers('T19 measured staging and progress', (h) => {
-  test('captures peak before close; pages, lookups and units report in order with unchanged results', async () => {
-    await h.install()
-    await h.write(
-      'maintenance_state',
-      Array.from({ length: 5 }, (_, i) => ({
-        key: `t19-${i}`,
-        value: 'x'.repeat(20000),
-        updated_at: i,
-      })),
-    )
-    const lookup = columnLookup('maintenance_state', ['key'], ['value'])
-    const events: MigrationProgress[] = []
-    const input = await h.input(
-      [
-        {
-          rules: [
-            {
-              ref: { id: 't19/copy', version: 1 },
-              owner: 'fixture',
-              claims: ['maintenance_state'],
-              produces: [{ table: 'maintenance_state' }],
-              lookups: [lookup.key],
-              unit: { kind: 'source-chunk', table: 'maintenance_state' },
-              disposition: 'preserved',
-              convert(unit, ctx) {
-                for (const row of unit.rows.get('maintenance_state')!)
-                  ctx.out.row('maintenance_state', row.values, row)
-              },
-            },
-          ],
-          lookups: [lookup],
-          validators: [],
-        },
-      ],
-      { chunkLimit: 2 },
-    )
-    let peak = 0
-    try {
-      const observed = await runConversion(
-        {
-          ...input,
-          progress: (event) => events.push(event),
-          onStagingPeak(bytes) {
-            peak = bytes
-            expect(
-              readdirSync(input.scratchRoot).some((name) => name.startsWith('conversion-')),
-            ).toBe(true)
-          },
-        },
-        createDryRunSink(),
+describeV2Providers(
+  'T19 measured staging and progress',
+  (h) => {
+    test('captures peak before close; pages, lookups and units report in order with unchanged results', async () => {
+      await h.install()
+      await h.write(
+        'maintenance_state',
+        Array.from({ length: 5 }, (_, i) => ({
+          key: `t19-${i}`,
+          value: 'x'.repeat(20000),
+          updated_at: i,
+        })),
       )
-      expect(peak).toBeGreaterThan(200000)
-      expect(readdirSync(input.scratchRoot)).toEqual([])
-      expect(events[0]).toMatchObject({ phase: 'conversion', detail: 'start', boundary: true })
-      const pages = events.filter((event) => event.detail.startsWith('staging current/'))
-      expect(pages.map((event) => event.completed)).toEqual([2, 4, 5])
-      expect(events.some((event) => event.detail.startsWith('lookup '))).toBe(true)
-      expect(
-        events.filter((event) => event.detail === 't19/copy').map((event) => event.completed),
-      ).toEqual([1, 2, 3])
-      expect(events.at(-1)).toMatchObject({ detail: 'complete', completed: 3, boundary: true })
-      const count = events.length
-      expect(await runConversion(input, createDryRunSink())).toEqual(observed)
-      expect(events).toHaveLength(count)
-    } finally {
-      await input.source.close()
-    }
-  })
-})
+      const lookup = columnLookup('maintenance_state', ['key'], ['value'])
+      const events: MigrationProgress[] = []
+      const input = await h.input(
+        [
+          {
+            rules: [
+              {
+                ref: { id: 't19/copy', version: 1 },
+                owner: 'fixture',
+                claims: ['maintenance_state'],
+                produces: [{ table: 'maintenance_state' }],
+                lookups: [lookup.key],
+                unit: { kind: 'source-chunk', table: 'maintenance_state' },
+                disposition: 'preserved',
+                convert(unit, ctx) {
+                  for (const row of unit.rows.get('maintenance_state')!)
+                    ctx.out.row('maintenance_state', row.values, row)
+                },
+              },
+            ],
+            lookups: [lookup],
+            validators: [],
+          },
+        ],
+        { chunkLimit: 2 },
+      )
+      let peak = 0
+      try {
+        const observed = await runConversion(
+          {
+            ...input,
+            progress: (event) => events.push(event),
+            onStagingPeak(bytes) {
+              peak = bytes
+              expect(
+                readdirSync(input.scratchRoot).some((name) => name.startsWith('conversion-')),
+              ).toBe(true)
+            },
+          },
+          createDryRunSink(),
+        )
+        expect(peak).toBeGreaterThan(200000)
+        expect(readdirSync(input.scratchRoot)).toEqual([])
+        expect(events[0]).toMatchObject({ phase: 'conversion', detail: 'start', boundary: true })
+        const pages = events.filter((event) => event.detail.startsWith('staging current/'))
+        expect(pages.map((event) => event.completed)).toEqual([2, 4, 5])
+        expect(events.some((event) => event.detail.startsWith('lookup '))).toBe(true)
+        expect(
+          events.filter((event) => event.detail === 't19/copy').map((event) => event.completed),
+        ).toEqual([1, 2, 3])
+        expect(events.at(-1)).toMatchObject({ detail: 'complete', completed: 3, boundary: true })
+        const count = events.length
+        expect(await runConversion(input, createDryRunSink())).toEqual(observed)
+        expect(events).toHaveLength(count)
+      } finally {
+        await input.source.close()
+      }
+    })
+  },
+  { initialSourceVersion: 'head' },
+)

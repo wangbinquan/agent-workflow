@@ -287,240 +287,248 @@ setDefaultTimeout(20_000)
 
 const frozenConverter: SkillBootContentConverter = convertFrozenSkillContent
 
-describeV2Providers('RFC-395 X2 converted skill runtime-reader parity', (source) => {
-  test.each([
-    ['local-file', 'initial'],
-    ['local-file', 'existing'],
-    ['database-bytes', 'initial'],
-    ['database-bytes', 'existing'],
-  ] as const)(
-    '%s %s frozen bytes remain readable after live mutation and deletion',
-    async (profile, history) => {
-      await source.install()
-      const root = mkdtempSync(join(tmpdir(), 'aw-converted-skill-'))
-      roots.push(root)
-      const files = [
-        {
-          path: 'SKILL.md',
-          bytes: Buffer.from('\ufeff---\nname: frozen\ndescription: exact\n---\noriginal\r\n'),
-        },
-        { path: 'raw.bin', bytes: new Uint8Array([255, 0, 192, 128]) },
-        { path: 'empty.bin', bytes: new Uint8Array() },
-      ]
-      await source.write('skills', [
-        frozenValues('skills', {
-          id: 'frozen',
-          name: 'legacy',
-          managed_path:
-            profile === 'database-bytes' ? 'database:skill_content_entries' : 'skills/legacy/files',
-          reservation_state: 'ready',
-          version_state: history === 'initial' ? 'legacy-unbackfilled' : 'snapshot-authoritative',
-          content_version: history === 'initial' ? 0 : 1,
-        }),
-      ])
-      if (history === 'existing')
-        await source.write('skill_versions', [
-          frozenValues('skill_versions', {
-            id: 'original-v1',
-            skill_id: 'frozen',
-            version_index: 1,
-            files_path:
+describeV2Providers(
+  'RFC-395 X2 converted skill runtime-reader parity',
+  (source) => {
+    test.each([
+      ['local-file', 'initial'],
+      ['local-file', 'existing'],
+      ['database-bytes', 'initial'],
+      ['database-bytes', 'existing'],
+    ] as const)(
+      '%s %s frozen bytes remain readable after live mutation and deletion',
+      async (profile, history) => {
+        await source.install()
+        const root = mkdtempSync(join(tmpdir(), 'aw-converted-skill-'))
+        roots.push(root)
+        const files = [
+          {
+            path: 'SKILL.md',
+            bytes: Buffer.from('\ufeff---\nname: frozen\ndescription: exact\n---\noriginal\r\n'),
+          },
+          { path: 'raw.bin', bytes: new Uint8Array([255, 0, 192, 128]) },
+          { path: 'empty.bin', bytes: new Uint8Array() },
+        ]
+        await source.write('skills', [
+          frozenValues('skills', {
+            id: 'frozen',
+            name: 'legacy',
+            managed_path:
               profile === 'database-bytes'
                 ? 'database:skill_content_entries'
-                : 'skills/legacy/versions/v1/files',
-            content_hash: hashSkillTree(files),
-            source: 'initial',
+                : 'skills/legacy/files',
+            reservation_state: 'ready',
+            version_state: history === 'initial' ? 'legacy-unbackfilled' : 'snapshot-authoritative',
+            content_version: history === 'initial' ? 0 : 1,
           }),
         ])
-      if (profile === 'database-bytes')
-        await source.write(
-          'skill_content_entries',
-          (history === 'existing' ? ['live', 'version:1'] : ['live']).flatMap((tree) =>
-            files.map((file) =>
-              frozenValues('skill_content_entries', {
-                skill_id: 'frozen',
-                tree,
-                path: file.path,
-                encoding: 'base64',
-                content: Buffer.from(file.bytes).toString('base64'),
-                size: file.bytes.length,
-              }),
-            ),
-          ),
-        )
-      else {
-        for (const tree of history === 'existing' ? ['files', 'versions/v1/files'] : ['files']) {
-          mkdirSync(join(root, 'skills/legacy', tree), { recursive: true })
-          for (const file of files)
-            writeFileSync(join(root, 'skills/legacy', tree, file.path), file.bytes)
-        }
-      }
-      const input = await source.input([
-        createSkillBootConversion(frozenConverter),
-        contentConversion,
-        contentLookups(),
-      ])
-      const target = await createTestDb(
-        input.preflight.fingerprint.provider === 'postgresql'
-          ? {
-              provider: 'postgresql',
-              urlEnv: process.env.AW_TEST_POSTGRESQL_URL
-                ? 'AW_TEST_POSTGRESQL_URL'
-                : 'RFC357_DATABASE_URL',
-            }
-          : { provider: 'sqlite' },
-      )
-      try {
-        const capture: BootUpgradeCaptureInput = {
-          stage: 'freeze',
-          source: {
-            reader: input.source,
-            preflight: input.preflight,
-            preUpgrade: null,
-            watermark: input.preflight.watermark,
-            evidenceRoot: null,
-            close: async () => {},
-          },
-          content: emptyV2Content,
-          root: { kind: 'app-home', root, runsSupplied: false, objects: 'none' },
-          manifest: {
-            version: 1,
-            roots: [],
-            files: [],
-            objects: [],
-            databaseTrees: [],
-            digest: valueDigest([]),
-          },
-          readArtifact: async () => null,
-          writeArtifact: async () => {},
-        }
-        const facts = createBootUpgradeFacts(await skillBootEnvironment().capture(capture))
-        const sink = new V2MemorySink()
-        expect((await runConversion({ ...input, bootUpgradeFacts: facts }, sink)).blocks).toEqual(
-          [],
-        )
-        const { contentObjects, contentBytes, skills, skillVersions, skillContentEntries } =
-          tablesOf(target.db)
-        // Insert B and X's complete rows, preserving every emitted column.
-        const targetRow = <T>(row: Record<string, unknown>): T =>
-          Object.fromEntries(
-            Object.entries(row).map(([key, value]) => [
-              key.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase()),
-              value instanceof Uint8Array ? Buffer.from(value) : value,
-            ]),
-          ) as T
-        await target.session.transaction(async (tx) => {
-          for (const row of sink.rows('content_objects'))
-            await tx
-              .insert(contentObjects)
-              .values(targetRow<typeof contentObjects.$inferInsert>(row))
-          for (const row of sink.rows('content_bytes'))
-            await tx.insert(contentBytes).values(targetRow<typeof contentBytes.$inferInsert>(row))
-          for (const row of sink.rows('skills'))
-            await tx.insert(skills).values(targetRow<typeof skills.$inferInsert>(row))
-          for (const row of sink.rows('skill_versions'))
-            await tx.insert(skillVersions).values(targetRow<typeof skillVersions.$inferInsert>(row))
-          for (const row of sink.rows('skill_content_entries'))
-            await tx
-              .insert(skillContentEntries)
-              .values(targetRow<typeof skillContentEntries.$inferInsert>(row))
-        })
-        const content =
-          profile === 'local-file'
-            ? createFileSkillContentBinding(target.db, root)
-            : createDatabaseSkillContent({ db: target.db })
-        const reference = { id: 'frozen', name: 'legacy', contentVersion: 1 }
-        expect(await content.content.readMain(reference)).toEqual(files[0]!.bytes)
-        if (profile === 'database-bytes') {
-          const localBinding = createFileSkillContentBinding(target.db, root)
-          expect(await localBinding.content.readMain(reference)).toEqual(files[0]!.bytes)
-          await target.session.transaction((tx) => deleteTree(tx, 'frozen', 'live'))
-          await localBinding.lifecycleContent.restoreLiveIfMissing('frozen', 1)
-          expect(await localBinding.lifecycleContent.hasLiveMain('frozen')).toBe(true)
-        }
-        for (const file of files)
-          expect(await content.content.readFile(reference, file.path)).toEqual(file.bytes)
-        const locations = createSkillContentLocationQuery(target.db)
-        const published = await locations.publication('frozen', 1)
-        expect(published!.live!.kind).toBe(profile)
-        expect(published!.snapshot!.content.kind).toBe(
-          history === 'existing' ? profile : 'database-bytes',
-        )
-        expect(published!.snapshot!.content.contentId).toBeNull()
-        expect(await locations.locate('frozen', { kind: 'version', version: 2 })).toBeNull()
-        expect(await content.content.readMain({ ...reference, contentVersion: 2 })).toEqual(
-          files[0]!.bytes,
-        )
-        expect(
-          (await content.versionReader.readSnapshot({ skillId: 'frozen', version: 2 })).main,
-        ).toBeNull()
-        expect(await content.treeContent!.readVersion({ skillId: 'frozen', version: 1 })).toEqual(
-          [...files].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)),
-        )
-        const options = selectSkillContentDependencies(content)
-        const boot = createSkillCatalogBootAdapter({ db: target.db, ...options })
-        boot.activateAvailabilityGate()
-        expect(await boot.reverifySnapshots()).toEqual({ verified: 1, quarantined: 0 })
-        const snapshotReference = published!.snapshot!.content
-        if (profile === 'local-file')
-          writeFileSync(join(root, 'skills/legacy/files/SKILL.md'), 'edited live')
-        else
-          await target.session.transaction((tx) =>
-            writeTree(
-              tx,
-              'frozen',
-              'live',
-              [{ path: 'SKILL.md', bytes: Buffer.from('edited live') }],
-              2,
+        if (history === 'existing')
+          await source.write('skill_versions', [
+            frozenValues('skill_versions', {
+              id: 'original-v1',
+              skill_id: 'frozen',
+              version_index: 1,
+              files_path:
+                profile === 'database-bytes'
+                  ? 'database:skill_content_entries'
+                  : 'skills/legacy/versions/v1/files',
+              content_hash: hashSkillTree(files),
+              source: 'initial',
+            }),
+          ])
+        if (profile === 'database-bytes')
+          await source.write(
+            'skill_content_entries',
+            (history === 'existing' ? ['live', 'version:1'] : ['live']).flatMap((tree) =>
+              files.map((file) =>
+                frozenValues('skill_content_entries', {
+                  skill_id: 'frozen',
+                  tree,
+                  path: file.path,
+                  encoding: 'base64',
+                  content: Buffer.from(file.bytes).toString('base64'),
+                  size: file.bytes.length,
+                }),
+              ),
             ),
           )
-        expect(await content.content.readMain(reference)).toEqual(files[0]!.bytes)
-        expect(
-          (await content.versionReader.readSnapshot({ skillId: 'frozen', version: 1 })).main,
-        ).toEqual(files[0]!.bytes)
-        expect((await locations.publication('frozen', 1))!.snapshot!.content).toEqual(
-          snapshotReference,
-        )
-        // Boot restores the referenced local live path from either kind of snapshot.
-        if (profile === 'local-file') {
-          rmSync(join(root, 'skills/legacy/files'), { recursive: true })
-          await content.lifecycleContent.restoreLiveIfMissing('frozen', 1)
-          expect(await content.lifecycleContent.hasLiveMain('frozen')).toBe(true)
+        else {
+          for (const tree of history === 'existing' ? ['files', 'versions/v1/files'] : ['files']) {
+            mkdirSync(join(root, 'skills/legacy', tree), { recursive: true })
+            for (const file of files)
+              writeFileSync(join(root, 'skills/legacy', tree, file.path), file.bytes)
+          }
         }
-        await commitSkillVersion(
-          target.db,
-          options,
-          'frozen',
-          { kind: 'write-main', content: Buffer.from('native v2') },
-          { source: 'editor', authorUserId: null },
+        const input = await source.input([
+          createSkillBootConversion(frozenConverter),
+          contentConversion,
+          contentLookups(),
+        ])
+        const target = await createTestDb(
+          input.preflight.fingerprint.provider === 'postgresql'
+            ? {
+                provider: 'postgresql',
+                urlEnv: process.env.AW_TEST_POSTGRESQL_URL
+                  ? 'AW_TEST_POSTGRESQL_URL'
+                  : 'RFC357_DATABASE_URL',
+              }
+            : { provider: 'sqlite' },
         )
-        expect(await content.content.readMain({ ...reference, contentVersion: 2 })).toEqual(
-          Buffer.from('native v2'),
-        )
-        expect(
-          (await content.versionReader.readSnapshot({ skillId: 'frozen', version: 1 })).main,
-        ).toEqual(files[0]!.bytes)
-        expect((await locations.publication('frozen', 1))!.snapshot!.content).toEqual(
-          snapshotReference,
-        )
-        expect(existsSync(join(root, 'skills/frozen'))).toBe(profile === 'local-file')
-        boot.activateAvailabilityGate()
-        expect(await boot.reverifySnapshots()).toEqual({ verified: 1, quarantined: 0 })
-        // Both physical trees and database entries participate in reversible deletion.
-        const deletion = content.deletionContent.plan({ skillId: 'frozen', operationId: ulid() })
-        await content.deletionContent.stage(deletion)
-        await content.deletionContent.rollback(deletion, false)
-        expect(
-          (await content.versionReader.readSnapshot({ skillId: 'frozen', version: 1 })).main,
-        ).toEqual(files[0]!.bytes)
-      } finally {
-        await target.close()
-        await input.source.close()
-      }
-    },
-    180_000,
-  )
-})
+        try {
+          const capture: BootUpgradeCaptureInput = {
+            stage: 'freeze',
+            source: {
+              reader: input.source,
+              preflight: input.preflight,
+              preUpgrade: null,
+              watermark: input.preflight.watermark,
+              evidenceRoot: null,
+              close: async () => {},
+            },
+            content: emptyV2Content,
+            root: { kind: 'app-home', root, runsSupplied: false, objects: 'none' },
+            manifest: {
+              version: 1,
+              roots: [],
+              files: [],
+              objects: [],
+              databaseTrees: [],
+              digest: valueDigest([]),
+            },
+            readArtifact: async () => null,
+            writeArtifact: async () => {},
+          }
+          const facts = createBootUpgradeFacts(await skillBootEnvironment().capture(capture))
+          const sink = new V2MemorySink()
+          expect((await runConversion({ ...input, bootUpgradeFacts: facts }, sink)).blocks).toEqual(
+            [],
+          )
+          const { contentObjects, contentBytes, skills, skillVersions, skillContentEntries } =
+            tablesOf(target.db)
+          // Insert B and X's complete rows, preserving every emitted column.
+          const targetRow = <T>(row: Record<string, unknown>): T =>
+            Object.fromEntries(
+              Object.entries(row).map(([key, value]) => [
+                key.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase()),
+                value instanceof Uint8Array ? Buffer.from(value) : value,
+              ]),
+            ) as T
+          await target.session.transaction(async (tx) => {
+            for (const row of sink.rows('content_objects'))
+              await tx
+                .insert(contentObjects)
+                .values(targetRow<typeof contentObjects.$inferInsert>(row))
+            for (const row of sink.rows('content_bytes'))
+              await tx.insert(contentBytes).values(targetRow<typeof contentBytes.$inferInsert>(row))
+            for (const row of sink.rows('skills'))
+              await tx.insert(skills).values(targetRow<typeof skills.$inferInsert>(row))
+            for (const row of sink.rows('skill_versions'))
+              await tx
+                .insert(skillVersions)
+                .values(targetRow<typeof skillVersions.$inferInsert>(row))
+            for (const row of sink.rows('skill_content_entries'))
+              await tx
+                .insert(skillContentEntries)
+                .values(targetRow<typeof skillContentEntries.$inferInsert>(row))
+          })
+          const content =
+            profile === 'local-file'
+              ? createFileSkillContentBinding(target.db, root)
+              : createDatabaseSkillContent({ db: target.db })
+          const reference = { id: 'frozen', name: 'legacy', contentVersion: 1 }
+          expect(await content.content.readMain(reference)).toEqual(files[0]!.bytes)
+          if (profile === 'database-bytes') {
+            const localBinding = createFileSkillContentBinding(target.db, root)
+            expect(await localBinding.content.readMain(reference)).toEqual(files[0]!.bytes)
+            await target.session.transaction((tx) => deleteTree(tx, 'frozen', 'live'))
+            await localBinding.lifecycleContent.restoreLiveIfMissing('frozen', 1)
+            expect(await localBinding.lifecycleContent.hasLiveMain('frozen')).toBe(true)
+          }
+          for (const file of files)
+            expect(await content.content.readFile(reference, file.path)).toEqual(file.bytes)
+          const locations = createSkillContentLocationQuery(target.db)
+          const published = await locations.publication('frozen', 1)
+          expect(published!.live!.kind).toBe(profile)
+          expect(published!.snapshot!.content.kind).toBe(
+            history === 'existing' ? profile : 'database-bytes',
+          )
+          expect(published!.snapshot!.content.contentId).toBeNull()
+          expect(await locations.locate('frozen', { kind: 'version', version: 2 })).toBeNull()
+          expect(await content.content.readMain({ ...reference, contentVersion: 2 })).toEqual(
+            files[0]!.bytes,
+          )
+          expect(
+            (await content.versionReader.readSnapshot({ skillId: 'frozen', version: 2 })).main,
+          ).toBeNull()
+          expect(await content.treeContent!.readVersion({ skillId: 'frozen', version: 1 })).toEqual(
+            [...files].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)),
+          )
+          const options = selectSkillContentDependencies(content)
+          const boot = createSkillCatalogBootAdapter({ db: target.db, ...options })
+          boot.activateAvailabilityGate()
+          expect(await boot.reverifySnapshots()).toEqual({ verified: 1, quarantined: 0 })
+          const snapshotReference = published!.snapshot!.content
+          if (profile === 'local-file')
+            writeFileSync(join(root, 'skills/legacy/files/SKILL.md'), 'edited live')
+          else
+            await target.session.transaction((tx) =>
+              writeTree(
+                tx,
+                'frozen',
+                'live',
+                [{ path: 'SKILL.md', bytes: Buffer.from('edited live') }],
+                2,
+              ),
+            )
+          expect(await content.content.readMain(reference)).toEqual(files[0]!.bytes)
+          expect(
+            (await content.versionReader.readSnapshot({ skillId: 'frozen', version: 1 })).main,
+          ).toEqual(files[0]!.bytes)
+          expect((await locations.publication('frozen', 1))!.snapshot!.content).toEqual(
+            snapshotReference,
+          )
+          // Boot restores the referenced local live path from either kind of snapshot.
+          if (profile === 'local-file') {
+            rmSync(join(root, 'skills/legacy/files'), { recursive: true })
+            await content.lifecycleContent.restoreLiveIfMissing('frozen', 1)
+            expect(await content.lifecycleContent.hasLiveMain('frozen')).toBe(true)
+          }
+          await commitSkillVersion(
+            target.db,
+            options,
+            'frozen',
+            { kind: 'write-main', content: Buffer.from('native v2') },
+            { source: 'editor', authorUserId: null },
+          )
+          expect(await content.content.readMain({ ...reference, contentVersion: 2 })).toEqual(
+            Buffer.from('native v2'),
+          )
+          expect(
+            (await content.versionReader.readSnapshot({ skillId: 'frozen', version: 1 })).main,
+          ).toEqual(files[0]!.bytes)
+          expect((await locations.publication('frozen', 1))!.snapshot!.content).toEqual(
+            snapshotReference,
+          )
+          expect(existsSync(join(root, 'skills/frozen'))).toBe(profile === 'local-file')
+          boot.activateAvailabilityGate()
+          expect(await boot.reverifySnapshots()).toEqual({ verified: 1, quarantined: 0 })
+          // Both physical trees and database entries participate in reversible deletion.
+          const deletion = content.deletionContent.plan({ skillId: 'frozen', operationId: ulid() })
+          await content.deletionContent.stage(deletion)
+          await content.deletionContent.rollback(deletion, false)
+          expect(
+            (await content.versionReader.readSnapshot({ skillId: 'frozen', version: 1 })).main,
+          ).toEqual(files[0]!.bytes)
+        } finally {
+          await target.close()
+          await input.source.close()
+        }
+      },
+      180_000,
+    )
+  },
+  { initialSourceVersion: 'head' },
+)
 
 describeEachProvider('RFC-395 native reserve proof before retirement', (harness) => {
   test('awaits the selected storage proof and preserves the operation until it completes', async () => {

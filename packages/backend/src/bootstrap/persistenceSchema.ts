@@ -283,7 +283,21 @@ export const persistenceSchemaBinding: RuntimeSchemaBinding = Object.freeze({
 export const logicalSchemaContract = projectLogicalSchemaContract(persistenceSchema)
 export const schemaContract = compileContract(persistenceSchema)
 export const sqlitePlan = compileSqlitePlan(persistenceSchema)
-export const postgresqlPlan = compilePostgresqlPlan(persistenceSchema)
+
+const cachedPostgresqlPlan: { value: ReturnType<typeof compilePostgresqlPlan> | null } = {
+  value: null,
+}
+
+/**
+ * RFC-632 Track A3: compile and memoize the Epoch-2 PostgreSQL DDL plan on first access so
+ * SQLite-only daemon/CLI boots do not pay PostgreSQL DDL compilation at module evaluation time.
+ */
+export function getPostgresqlPlan(): ReturnType<typeof compilePostgresqlPlan> {
+  if (cachedPostgresqlPlan.value === null) {
+    cachedPostgresqlPlan.value = compilePostgresqlPlan(persistenceSchema)
+  }
+  return cachedPostgresqlPlan.value
+}
 
 export const {
   capabilityTemplates,

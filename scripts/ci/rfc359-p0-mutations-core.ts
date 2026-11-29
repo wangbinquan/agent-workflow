@@ -92,6 +92,7 @@ export interface P0MutationCoordinatorOptions {
 }
 
 export interface P0MutationCoordinator {
+  tryClaimReadyTask: () => P0ScheduledTask | null
   awaitNextTask: () => Promise<P0ScheduledTask | null>
   executeTask: (task: P0ScheduledTask) => Promise<void>
   finalize: () => P0MutationRunSummary
@@ -1114,6 +1115,7 @@ export function createP0MutationCoordinator(
   }
 
   return {
+    tryClaimReadyTask: claimNextReadyTask,
     awaitNextTask,
     executeTask,
     finalize,

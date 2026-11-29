@@ -5,6 +5,7 @@ node_modules/
 dist/
 build/
 *.tsbuildinfo
+packages/frontend/.dist-input-digest
 
 # env / secrets
 .env

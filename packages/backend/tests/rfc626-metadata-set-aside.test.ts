@@ -93,78 +93,82 @@ function physicalFixture(
   }
 }
 
-describeV2Providers('RFC-626 malformed sequence and generation metadata', (h) => {
-  test('automatic sets both rows aside and leaves the high water to the maximum row', async () => {
-    await h.install()
-    const input = await h.input([dynamic])
-    const tables = [
-      metadata('sqlite_sequence'),
-      metadata('database_generations', 'agent_workflow_meta.database_generations'),
-    ]
-    const fixture = physicalFixture(input.source, input.preflight, tables, {
-      sqlite_sequence: [
-        {
-          key: [{ type: 'integer', value: '1' }],
-          cells: {
-            name: rawSourceCell('text', 'node_run_events'),
-            seq: rawSourceCell('text', 'not-an-integer'),
+describeV2Providers(
+  'RFC-626 malformed sequence and generation metadata',
+  (h) => {
+    test('automatic sets both rows aside and leaves the high water to the maximum row', async () => {
+      await h.install()
+      const input = await h.input([dynamic])
+      const tables = [
+        metadata('sqlite_sequence'),
+        metadata('database_generations', 'agent_workflow_meta.database_generations'),
+      ]
+      const fixture = physicalFixture(input.source, input.preflight, tables, {
+        sqlite_sequence: [
+          {
+            key: [{ type: 'integer', value: '1' }],
+            cells: {
+              name: rawSourceCell('text', 'node_run_events'),
+              seq: rawSourceCell('text', 'not-an-integer'),
+            },
           },
-        },
-      ],
-      database_generations: [
-        {
-          key: [{ type: 'integer', value: '1' }],
-          cells: { generation_id: rawSourceCell('null', null) },
-        },
-      ],
-    })
-    const run = { ...input, ...fixture, sourceScope: tables.map((entry) => entry.table) }
-    try {
-      const sink = new V2MemorySink()
-      const summary = await runConversion({ ...run, resolution: 'automatic' }, sink)
-      expect(summary.blocks).toEqual([])
-      expect(summary.status).toBe('converted')
-      expect(summary.tableReceipts.every((receipt) => receipt.counts.archived === 1)).toBe(true)
-      const units = [...sink.units.values()]
-      const dispositions = units.flatMap((unit) => unit.dispositions)
-      expect(dispositions.map((entry) => entry.decision?.code).sort()).toEqual([
-        'v2-identity-sequence-invalid',
-        'v2-source-generation-invalid',
-      ])
-      for (const disposition of dispositions) {
-        expect(disposition).toMatchObject({ class: 'archived', kind: 'archived', targets: [] })
-        const archive = units
-          .flatMap((unit) => unit.archives)
-          .find((entry) => entry.ref === disposition.archive)!
-        expect(archive).toMatchObject({ format: 'logical-row@1', rows: 1 })
-      }
-      expect(
-        Buffer.from(
-          units
+        ],
+        database_generations: [
+          {
+            key: [{ type: 'integer', value: '1' }],
+            cells: { generation_id: rawSourceCell('null', null) },
+          },
+        ],
+      })
+      const run = { ...input, ...fixture, sourceScope: tables.map((entry) => entry.table) }
+      try {
+        const sink = new V2MemorySink()
+        const summary = await runConversion({ ...run, resolution: 'automatic' }, sink)
+        expect(summary.blocks).toEqual([])
+        expect(summary.status).toBe('converted')
+        expect(summary.tableReceipts.every((receipt) => receipt.counts.archived === 1)).toBe(true)
+        const units = [...sink.units.values()]
+        const dispositions = units.flatMap((unit) => unit.dispositions)
+        expect(dispositions.map((entry) => entry.decision?.code).sort()).toEqual([
+          'v2-identity-sequence-invalid',
+          'v2-source-generation-invalid',
+        ])
+        for (const disposition of dispositions) {
+          expect(disposition).toMatchObject({ class: 'archived', kind: 'archived', targets: [] })
+          const archive = units
             .flatMap((unit) => unit.archives)
-            .find((entry) => entry.sourceTable === 'sqlite_sequence')!.bytes,
-        ).toString('utf8'),
-      ).toContain('not-an-integer')
-      // The set-aside rows record neither a sequence nor a generation.
-      expect(
-        summary.records.filter(
-          (record) =>
-            record.kind === 'identity-high-water' ||
-            record.kind === 'source-generation' ||
-            record.kind === 'source-metadata',
-        ),
-      ).toEqual([])
-      expect(
-        foldIdentityHighWater(summary.records).some((entry) => entry.table === 'node_run_events'),
-      ).toBe(false)
+            .find((entry) => entry.ref === disposition.archive)!
+          expect(archive).toMatchObject({ format: 'logical-row@1', rows: 1 })
+        }
+        expect(
+          Buffer.from(
+            units
+              .flatMap((unit) => unit.archives)
+              .find((entry) => entry.sourceTable === 'sqlite_sequence')!.bytes,
+          ).toString('utf8'),
+        ).toContain('not-an-integer')
+        // The set-aside rows record neither a sequence nor a generation.
+        expect(
+          summary.records.filter(
+            (record) =>
+              record.kind === 'identity-high-water' ||
+              record.kind === 'source-generation' ||
+              record.kind === 'source-metadata',
+          ),
+        ).toEqual([])
+        expect(
+          foldIdentityHighWater(summary.records).some((entry) => entry.table === 'node_run_events'),
+        ).toBe(false)
 
-      const manual = await runConversion(run, new V2MemorySink())
-      expect(manual.blocks.map((block) => block.code).sort()).toEqual([
-        'v2-identity-sequence-invalid',
-        'v2-source-generation-invalid',
-      ])
-    } finally {
-      await input.source.close()
-    }
-  }, 180_000)
-})
+        const manual = await runConversion(run, new V2MemorySink())
+        expect(manual.blocks.map((block) => block.code).sort()).toEqual([
+          'v2-identity-sequence-invalid',
+          'v2-source-generation-invalid',
+        ])
+      } finally {
+        await input.source.close()
+      }
+    }, 180_000)
+  },
+  { initialSourceVersion: 'head' },
+)

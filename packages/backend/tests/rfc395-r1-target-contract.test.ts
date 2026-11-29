@@ -11,7 +11,7 @@ import {
   persistenceSchema,
   schemaContract,
   sqlitePlan,
-  postgresqlPlan,
+  getPostgresqlPlan,
   nativeTableSets,
   persistenceSchemaBinding,
 } from '@/bootstrap/persistenceSchema'
@@ -150,6 +150,8 @@ describe('RFC-395 II-b R1 target contract', () => {
     })
   })
   test('both compiled forms carry the same epoch-2 canonical contract and declared column order', () => {
+    const postgresqlPlan = getPostgresqlPlan()
+    expect(getPostgresqlPlan()).toBe(postgresqlPlan)
     expect(schemaContract.schemaEpoch).toBe(2)
     expect(canonicalSchemaJson(sqlitePlan.contract)).toBe(canonicalSchemaJson(schemaContract))
     expect(canonicalSchemaJson(postgresqlPlan.contract)).toBe(canonicalSchemaJson(schemaContract))

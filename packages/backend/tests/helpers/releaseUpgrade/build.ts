@@ -1,10 +1,14 @@
 // RFC-398 §7.2: released receipt bytes, per-migration seeds, native PG baselines and epoch-2 installation.
+import { SQL } from 'bun'
 import { Database, type SQLQueryBindings } from 'bun:sqlite'
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { persistenceHistory } from '@/bootstrap/persistenceHead'
-import { loadFrozenEpoch1History } from '@/platform/persistence/migration/epoch1/bundle'
+import {
+  loadFrozenEpoch1History,
+  type FrozenEpoch1History,
+} from '@/platform/persistence/migration/epoch1/bundle'
 import { releasedPostgresqlSources } from '@/platform/persistence/migration/epoch1/releasedPostgresql'
 import {
   encodeLogicalRow,
@@ -30,7 +34,13 @@ import {
   readGenerationPointerV2,
 } from '@/platform/persistence/generationPointerV2'
 import type { LogicalSchemaContract } from '@/platform/persistence/schema/contractTypes'
-import { rfc398Postgresql } from '../rfc398Postgresql'
+import { pgQuote, rfc398Postgresql } from '../rfc398Postgresql'
+import {
+  fixtureCacheKey,
+  fixtureDigest,
+  materializeTestFixtureBytes,
+  TEST_FIXTURE_CACHE_ENV,
+} from '../testFixtureCache'
 import { REPO_ROOT, sha256 } from '../../../../../scripts/release-upgrade/lib/io'
 import {
   buildSeedDatabase,
@@ -51,6 +61,10 @@ import { equal, invariant, q, sqliteSnapshot, pgSnapshot, type Snapshot, type Ro
 
 export type Variant = 'sqlite' | 'sqlite-no-sidecar' | 'postgresql'
 const NOW = 1778459500000
+const RELEASE_PG_TEMPLATE_KIND = 'pg-epoch1-release-baseline-template'
+const RELEASE_PG_TEMPLATE_SENTINEL = '/__AW_RELEASE_TEMPLATE_HOME__'
+const RELEASE_PG_TEMPLATE_DRAIN_ATTEMPTS = 40
+const RELEASE_PG_TEMPLATE_DRAIN_DELAY_MS = 25
 export interface BuiltRelease {
   release: ReleaseEntry
   provider: 'sqlite' | 'postgresql'
@@ -90,8 +104,89 @@ export function assertBuildCoverage(release: ReleaseEntry, snapshot: Snapshot): 
     )
 }
 
-async function loadPostgresqlBaseline(built: BuiltRelease): Promise<void> {
-  const { release, pg, database, home } = built
+function resolvePostgresqlReleaseContract(
+  release: ReleaseEntry,
+  history: FrozenEpoch1History,
+): LogicalSchemaContract {
+  const receipts = release.epoch1?.postgresql
+  invariant(receipts && receipts.length > 0, `${release.tag}: missing PG receipts`)
+  const baseline =
+    release.epoch1!.postgresqlSource === 'released-baseline'
+      ? releasedPostgresqlSources.find((v) => v.tag === release.tag)
+      : history.postgresql.versions[0]
+  invariant(baseline, `${release.tag}: baseline absent`)
+  return (
+    release.epoch1!.postgresqlSource === 'released-baseline'
+      ? baseline
+      : history.postgresql.versions.find((v) => v.plan.digest === receipts.at(-1)!.planDigest)
+  )!.contract
+}
+
+async function waitForZeroReleaseTemplateBackends(admin: SQL, databaseName: string): Promise<void> {
+  for (let attempt = 0; attempt < RELEASE_PG_TEMPLATE_DRAIN_ATTEMPTS; attempt += 1) {
+    const rows = (await admin.unsafe(
+      'SELECT count(*)::int AS cnt FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()',
+      [databaseName],
+    )) as readonly Record<string, unknown>[]
+    if (Number(rows[0]?.['cnt'] ?? 0) === 0) return
+    await new Promise((resolve) => setTimeout(resolve, RELEASE_PG_TEMPLATE_DRAIN_DELAY_MS))
+  }
+}
+
+function collectSurvivingHomeRewriteTargets(
+  seeds: readonly SeedFile[],
+  contract: LogicalSchemaContract,
+): Array<{ readonly pgTable: string; readonly column: string; readonly isJson: boolean }> {
+  const targets = new Map<
+    string,
+    { readonly pgTable: string; readonly column: string; readonly isJson: boolean }
+  >()
+  for (const seed of seeds) {
+    for (const row of seed.rows) {
+      const table = contract.tables.find((t) => t.id === row.table)
+      if (!table || table.disposition === 'ARCHIVE_THEN_OMIT' || !table.providerTables.postgresql)
+        continue
+      const pgTable = table.providerTables.postgresql
+      for (const [col, val] of Object.entries(row.values)) {
+        if (typeof val !== 'string' || !val.includes('<AW_HOME>')) continue
+        if (!table.columns.some((c) => c.name === col)) continue
+        let isJson = false
+        try {
+          JSON.parse(val)
+          isJson = true
+        } catch {
+          isJson = false
+        }
+        const key = `${pgTable}.${col}`
+        const existing = targets.get(key)
+        if (existing) {
+          invariant(
+            existing.isJson === isJson,
+            `Mixed JSON and plain-text <AW_HOME> values in ${key}; cannot rewrite template safely`,
+          )
+        } else {
+          targets.set(key, { pgTable, column: col, isJson })
+        }
+      }
+    }
+  }
+  return [...targets.values()].sort(
+    (a, b) => a.pgTable.localeCompare(b.pgTable) || a.column.localeCompare(b.column),
+  )
+}
+
+async function loadPostgresqlBaseline(
+  built: BuiltRelease,
+  options: {
+    readonly workHome?: string
+    readonly rowHome?: string
+    readonly contentHome?: string | null
+  } = {},
+): Promise<void> {
+  const { release, pg, database } = built
+  const workHome = options.workHome ?? built.home
+  const rowHome = options.rowHome ?? built.home
+  const contentHome = options.contentHome === undefined ? built.home : options.contentHome
   invariant(pg && database && release.epoch1?.postgresql, 'missing PG fixture')
   const history = await loadFrozenEpoch1History()
   const receipts = release.epoch1.postgresql
@@ -112,16 +207,17 @@ async function loadPostgresqlBaseline(built: BuiltRelease): Promise<void> {
       sqlite: release.epoch1.sqlite.slice(0, baseline.sqliteMigration.count),
     },
   }
-  const staging = join(home, 'build-sqlite-position')
+  const staging = join(workHome, 'build-sqlite-position')
   const coverage = buildSeedDatabase(baselineRelease, staging, {
-    contentHome: home,
+    rowHome,
+    contentHome,
     beforeMigration: migrationExpectations,
   })
   equal(coverage.failures, [], 'PG baseline SQLite position')
   const db = new Database(join(staging, 'db.sqlite'))
   const sourceGenerationId = 'dbg_rfc398_release_source'
   const operationId = 'dbm_rfc398_release_builder'
-  const artifactRoot = join(home, 'build-logical-artifact')
+  const artifactRoot = join(workHome, 'build-logical-artifact')
   const runtime = pg.runtime(database.database)
   // Frozen V9 codec corrections (e.g. 0038: user_permission_grants.permission is plain text).
   const corrections = history.postgresql.steps.flatMap((step) => step.logicalCodecs ?? [])
@@ -291,7 +387,7 @@ async function loadPostgresqlBaseline(built: BuiltRelease): Promise<void> {
           const checkEffect = migrationExpectations(db, seed)
           applySqliteReceipt(db, migrationSql(release, sqliteReceipt), sqliteReceipt)
           checkEffect()
-          insertSeed(db, seed, home)
+          insertSeed(db, seed, rowHome, contentHome)
           seeds.push(seed)
           position++
         }
@@ -316,7 +412,7 @@ async function loadPostgresqlBaseline(built: BuiltRelease): Promise<void> {
                 Row,
                 SQLQueryBindings[]
               >(`SELECT * FROM ${q(row.table)} WHERE ${table.migrationKey.map((name) => `${q(name)} IS ?`).join(' AND ')}`)
-              .get(...table.migrationKey.map((name) => sqliteValue(row.values[name]!, home)))
+              .get(...table.migrationKey.map((name) => sqliteValue(row.values[name]!, rowHome)))
             invariant(
               sourceRow,
               `PG seed source row missing: ${row.table}/${JSON.stringify(row.values)}`,
@@ -374,6 +470,122 @@ async function loadPostgresqlBaseline(built: BuiltRelease): Promise<void> {
     // poolMax connections through the upgrade (CI's PostgreSQL keeps the default 100).
     await runtime.close()
   }
+}
+
+async function ensureReleasePostgresqlBaselineTemplate(
+  built: BuiltRelease,
+  history: FrozenEpoch1History,
+): Promise<string> {
+  const { release, pg } = built
+  invariant(pg && release.epoch1?.postgresql, 'missing PG release template context')
+  const parsedUrl = new URL(pg.url)
+  const inputs = {
+    format: 1 as const,
+    protocol: parsedUrl.protocol,
+    host: parsedUrl.host,
+    username: parsedUrl.username,
+    search: parsedUrl.search,
+    tag: release.tag,
+    postgresqlSource: release.epoch1.postgresqlSource ?? 'frozen',
+    chainDigest: history.chainDigest,
+    receipts: release.epoch1.postgresql.map((r) => ({
+      baselineId: r.baselineId,
+      contractDigest: r.contractDigest,
+      planDigest: r.planDigest,
+      sqlSha256: r.sqlSha256,
+    })),
+    seedsDigest: fixtureDigest(JSON.stringify(built.seeds)),
+  }
+  const cacheKey = fixtureCacheKey(RELEASE_PG_TEMPLATE_KIND, inputs)
+  const safeTag = release.tag
+    .toLowerCase()
+    .replace(/[^a-z0-9_]/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 24)
+  const templateName = `aw_tpl_rel_${safeTag}_${cacheKey.slice(0, 16)}`
+
+  await materializeTestFixtureBytes({
+    kind: RELEASE_PG_TEMPLATE_KIND,
+    inputs,
+    buildBytes: async () => {
+      const workHome = mkdtempSync(join(tmpdir(), 'aw-rel-pg-tpl-'))
+      const admin = new SQL(pg.url, { max: 1, idleTimeout: 0, connectionTimeout: 10 })
+      const templateSql = new SQL(pg.databaseUrl(templateName), { max: 2 })
+      try {
+        await admin.unsafe(
+          'SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()',
+          [templateName],
+        )
+        await waitForZeroReleaseTemplateBackends(admin, templateName)
+        await admin.unsafe(`DROP DATABASE IF EXISTS ${pgQuote(templateName)} WITH (FORCE)`)
+        await admin.unsafe(
+          `CREATE DATABASE ${pgQuote(templateName)} TEMPLATE template0 ENCODING 'UTF8' LOCALE_PROVIDER libc LC_COLLATE 'C' LC_CTYPE 'C'`,
+        )
+        const templateBuilt: BuiltRelease = {
+          ...built,
+          home: workHome,
+          database: {
+            database: templateName,
+            url: pg.databaseUrl(templateName),
+            sql: templateSql,
+          },
+        }
+        await loadPostgresqlBaseline(templateBuilt, {
+          workHome,
+          rowHome: RELEASE_PG_TEMPLATE_SENTINEL,
+          contentHome: null,
+        })
+        await templateSql.close()
+        await admin.unsafe(
+          'SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()',
+          [templateName],
+        )
+        await waitForZeroReleaseTemplateBackends(admin, templateName)
+        return new TextEncoder().encode(JSON.stringify({ version: 1, templateName }))
+      } finally {
+        await templateSql.close().catch(() => {})
+        await admin.close({ timeout: 5 }).catch(() => {})
+        rmSync(workHome, { recursive: true, force: true })
+      }
+    },
+  })
+  return templateName
+}
+
+async function tryLoadPostgresqlBaselineFromTemplate(built: BuiltRelease): Promise<boolean> {
+  const { release, pg } = built
+  if (!pg || !release.epoch1?.postgresql || !process.env[TEST_FIXTURE_CACHE_ENV]) return false
+  const history = await loadFrozenEpoch1History()
+  let cloned: Awaited<ReturnType<typeof pg.createFromTemplate>> = null
+  try {
+    const templateName = await ensureReleasePostgresqlBaselineTemplate(built, history)
+    cloned = await pg.createFromTemplate(templateName)
+  } catch {
+    return false
+  }
+  if (!cloned) return false
+
+  built.database = cloned
+  built.env.RFC398_URL = cloned.url
+  // Step 1: compute & assign `built.contract` first before filtering surviving PG columns.
+  built.contract = resolvePostgresqlReleaseContract(release, history)
+  // Step 2: rewrite sentinel -> built.home across all surviving PG table/column pairs in one TX.
+  const targets = collectSurvivingHomeRewriteTargets(built.seeds, built.contract)
+  if (targets.length > 0) {
+    const jsonEscapedHome = JSON.stringify(built.home).slice(1, -1)
+    await cloned.sql.begin(async (tx) => {
+      for (const target of targets) {
+        const replacement = target.isJson ? jsonEscapedHome : built.home
+        await tx.unsafe(
+          `UPDATE agent_workflow.${q(target.pgTable)} SET ${q(target.column)} = replace(${q(target.column)}, $1, $2) WHERE ${q(target.column)} LIKE $3`,
+          [RELEASE_PG_TEMPLATE_SENTINEL, replacement, `%${RELEASE_PG_TEMPLATE_SENTINEL}%`],
+        )
+      }
+    })
+  }
+  // Step 3: materialize all content-bearing seed files into `built.home`.
+  for (const seed of built.seeds) materializeSeedContent(seed, built.home)
+  return true
 }
 
 async function installNative(built: BuiltRelease): Promise<void> {
@@ -536,7 +748,8 @@ export async function buildReleaseHome(
     },
   }
   try {
-    if (pg) {
+    const isEpoch1Postgresql = Boolean(pg && !release.epoch2)
+    if (pg && !isEpoch1Postgresql) {
       built.database = await pg.create()
       built.env.RFC398_URL = built.database.url
     }
@@ -560,7 +773,11 @@ export async function buildReleaseHome(
         !existsSync(join(home, 'database-generation.json')),
         'epoch-1 SQLite must not have a pointer',
       )
-    } else await loadPostgresqlBaseline(built)
+    } else if (!(await tryLoadPostgresqlBaselineFromTemplate(built))) {
+      built.database = await pg!.create()
+      built.env.RFC398_URL = built.database.url
+      await loadPostgresqlBaseline(built)
+    }
     if (provider === 'sqlite') {
       const db = new Database(built.sourcePath)
       try {

@@ -78,8 +78,37 @@ jobs:
             fi
           elif [ "$SOURCE_WORKFLOW" = "CI" ]; then
             if [ -z "$names" ]; then
-              echo "docs-only CI run ${SOURCE_RUN}; no artifacts uploaded."
-              mode="skip-docs-only"
+              # Fail closed: allow zero-artifact skip ONLY for verified docs-only runs or verified
+              # frontend-test-only runs (frontend-contract fast path + PG skipped + all E2E/build skipped).
+              jobs_json=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${SOURCE_RUN}/jobs?per_page=100" --paginate)
+              docs_gate_conclusions=$(printf '%s\n' "$jobs_json" | jq -r '.jobs[] | select(.name == "Docs fast gate (links + doc contract tests)") | .conclusion')
+              docs_gate_success=$(printf '%s\n' "$docs_gate_conclusions" | grep -Ec '^success$' || true)
+              full_ci_names=$(printf '%s\n' "$jobs_json" | jq -r '.jobs[] | select(.name | test("^Full CI / ")) | .name')
+              full_ci_jobs=$(printf '%s\n' "$full_ci_names" | grep -Ec '.+' || true)
+              if [ "$docs_gate_success" -eq 1 ] && [ "$full_ci_jobs" -eq 0 ]; then
+                echo "docs-only CI run ${SOURCE_RUN}; no artifacts uploaded."
+                mode="skip-docs-only"
+              else
+                pg_conclusions=$(printf '%s\n' "$jobs_json" | jq -r '.jobs[] | select(.name | test("^Full CI / (Backend tests \\(real PostgreSQL\\)|test-backend-postgresql)$")) | .conclusion')
+                pg_jobs=$(printf '%s\n' "$pg_conclusions" | grep -Ec '.+' || true)
+                pg_non_skipped=$(printf '%s\n' "$pg_conclusions" | grep -Evc '^skipped$|^$' || true)
+                contract_conclusions=$(printf '%s\n' "$jobs_json" | jq -r '.jobs[] | select(.name | test("^Full CI / Backend frontend-contract tests \\(ubuntu-latest\\)$")) | .conclusion')
+                contract_jobs=$(printf '%s\n' "$contract_conclusions" | grep -Ec '.+' || true)
+                contract_success=$(printf '%s\n' "$contract_conclusions" | grep -Ec '^success$' || true)
+                full_shard_names=$(printf '%s\n' "$jobs_json" | jq -r '.jobs[] | select(.name | test("^Full CI / Backend tests \\(ubuntu-latest shard ")) | .name')
+                full_shard_jobs=$(printf '%s\n' "$full_shard_names" | grep -Ec '.+' || true)
+                e2e_conclusions=$(printf '%s\n' "$jobs_json" | jq -r '.jobs[] | select(.name | test("^Full CI / (Playwright e2e|e2e($|-)|Build production binary|build-binary($|-))")) | .conclusion')
+                e2e_build_jobs=$(printf '%s\n' "$e2e_conclusions" | grep -Ec '.+' || true)
+                e2e_non_skipped=$(printf '%s\n' "$e2e_conclusions" | grep -Evc '^skipped$|^$' || true)
+                echo "Observed zero-artifact CI job conclusions on run ${SOURCE_RUN}: docs_gate_success=${docs_gate_success} full_ci_jobs=${full_ci_jobs} pg_jobs=${pg_jobs} pg_non_skipped=${pg_non_skipped} contract_jobs=${contract_jobs} contract_success=${contract_success} full_shard_jobs=${full_shard_jobs} e2e_build_jobs=${e2e_build_jobs} e2e_non_skipped=${e2e_non_skipped}"
+                if [ "$pg_jobs" -ge 1 ] && [ "$pg_non_skipped" -eq 0 ] && [ "$contract_jobs" -eq 1 ] && [ "$contract_success" -eq 1 ] && [ "$full_shard_jobs" -eq 0 ] && [ "$e2e_build_jobs" -ge 6 ] && [ "$e2e_non_skipped" -eq 0 ]; then
+                  echo "frontend-test-only CI run ${SOURCE_RUN}; no backend or E2E timing artifacts uploaded."
+                  mode="skip-frontend-test-only"
+                else
+                  echo "::error::CI run ${SOURCE_RUN} has 0 artifacts without verified docs-only or frontend-test-only fast path"
+                  exit 1
+                fi
+              fi
             elif [ "$core_count" -gt 0 ] && [ "$e2e_count" -gt 0 ]; then
               mode="core-ci"
             elif [ "$core_count" -gt 0 ] && [ "$e2e_count" -eq 0 ]; then

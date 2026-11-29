@@ -1,6 +1,6 @@
-# RFC-629: daily full cross-OS E2E (macOS 3-shard + Windows 4-shard pr-full),
+# RFC-629 / RFC-632: daily full cross-OS E2E (macOS 3-shard + Windows 4-shard pr-full),
 # Windows full 3-shard frontend Vitest sweep, and full-history gitleaks scan.
-# Per-push CI runs full Linux E2E (3 shards) + 19 OS-core specs on macOS/Windows (2 shards each)
+# Per-push CI runs full Linux E2E (4 shards) + 23 OS-core specs on macOS/Windows (2 shards each)
 # and Ubuntu frontend + incremental gitleaks; this nightly closes the complete cross-OS & full-history loop.
 
 name: e2e-cross-os-nightly
@@ -37,13 +37,23 @@ jobs:
           key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
           restore-keys: ${{ runner.os }}-bun-
 
+      - name: Cache compiled frontend dist
+        uses: actions/cache@v6
+        with:
+          path: |
+            packages/frontend/dist
+            packages/frontend/.dist-input-digest
+          key: frontend-dist-v1-${{ hashFiles('packages/frontend/src/**', 'packages/frontend/public/**', 'packages/frontend/index.html', 'packages/frontend/package.json', 'packages/frontend/vite.config.ts', 'packages/frontend/devProxy.ts', 'packages/frontend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'tsconfig.base.json', 'bun.lock') }}
+
       - name: Install dependencies
         shell: bash
         run: bun install --frozen-lockfile
 
-      - name: Build production + test-only e2e binaries
+      - name: Build test-only e2e binaries
         shell: bash
-        run: bun run build:binary:e2e
+        env:
+          AW_FRONTEND_DIST_KEY: frontend-dist-v1-${{ hashFiles('packages/frontend/src/**', 'packages/frontend/public/**', 'packages/frontend/index.html', 'packages/frontend/package.json', 'packages/frontend/vite.config.ts', 'packages/frontend/devProxy.ts', 'packages/frontend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'tsconfig.base.json', 'bun.lock') }}
+        run: bun run build:binary:e2e -- --e2e-only --reuse-frontend-dist
 
       - name: Upload test-only e2e artifact
         uses: actions/upload-artifact@v6
@@ -53,6 +63,7 @@ jobs:
             dist/agent-workflow-e2e-*
             dist/stub-opencode-*
             dist/system-mock-tool-*
+          compression-level: 1
           if-no-files-found: error
 
   build-binary-windows:
@@ -67,13 +78,23 @@ jobs:
         with:
           bun-version: '1.4.3'
 
+      - name: Cache compiled frontend dist
+        uses: actions/cache@v6
+        with:
+          path: |
+            packages/frontend/dist
+            packages/frontend/.dist-input-digest
+          key: frontend-dist-v1-${{ hashFiles('packages/frontend/src/**', 'packages/frontend/public/**', 'packages/frontend/index.html', 'packages/frontend/package.json', 'packages/frontend/vite.config.ts', 'packages/frontend/devProxy.ts', 'packages/frontend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'tsconfig.base.json', 'bun.lock') }}
+
       - name: Install dependencies
         shell: bash
         run: bun install --frozen-lockfile
 
-      - name: Build production + test-only e2e binaries
+      - name: Build test-only e2e binaries
         shell: bash
-        run: bun run build:binary:e2e
+        env:
+          AW_FRONTEND_DIST_KEY: frontend-dist-v1-${{ hashFiles('packages/frontend/src/**', 'packages/frontend/public/**', 'packages/frontend/index.html', 'packages/frontend/package.json', 'packages/frontend/vite.config.ts', 'packages/frontend/devProxy.ts', 'packages/frontend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'tsconfig.base.json', 'bun.lock') }}
+        run: bun run build:binary:e2e -- --e2e-only --reuse-frontend-dist
 
       - name: Upload test-only e2e artifact
         uses: actions/upload-artifact@v6
@@ -83,6 +104,7 @@ jobs:
             dist/agent-workflow-e2e-*
             dist/stub-opencode-*
             dist/system-mock-tool-*
+          compression-level: 1
           if-no-files-found: error
 
   e2e-macos-full:
@@ -114,12 +136,12 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/.bun/install/cache
-          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
-          restore-keys: ${{ runner.os }}-bun-
+          key: ${{ runner.os }}-bun-e2e-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-e2e-
 
       - name: Install dependencies
         shell: bash
-        run: bun install --frozen-lockfile
+        run: bun install --frozen-lockfile --filter '!@agent-workflow/frontend'
 
       - name: Download test-only e2e binary + stub
         uses: actions/download-artifact@v8

@@ -139,16 +139,19 @@ define 固定为 `false`，所以同名进程变量不会暂停正式服务。
 「编译 daemon → 编译 launcher → 编译 runtime」完整链路的 stdout 传递。该 probe 先检查
 `AW_E2E_BUILD`；正式二进制拒绝进入此路径，不把该变量作为生产运行时配置。
 
-### RFC-631 测试/E2E 加速开关（仅测试环境与专用测试二进制）
+### RFC-631 / RFC-632 测试/E2E 加速开关（仅测试环境与专用测试二进制）
 
-- `AW_TEST_FIXTURE_CACHE_DIR`：测试专用 job 本地不可变夹具缓存根目录（须为绝对路径）。由 `backend/src/platform/persistence/migration/freeze/sourceManifest.ts` 在 `openPostgresqlScratch({ requireEmpty: true })` 通过后按摘要读写不可变 epoch-1 PostgreSQL 参考目录缓存（写回前仍走完整摘要校验与每操作 `cache.writeOnce`）；生产环境不设置。
+- `AW_TEST_FIXTURE_CACHE_DIR`：测试专用 job 本地不可变夹具缓存根目录（须为绝对路径，永不进入 `actions/cache`）。由 `backend/src/platform/persistence/migration/freeze/sourceManifest.ts` 在 `AW_OP_SOURCE_CATALOG_CACHE_DIR` 未设置时作为回退目录，并在 `openPostgresqlScratch({ requireEmpty: true })` 通过后按摘要读写不可变 epoch-1 PostgreSQL 参考目录缓存（写回前仍走完整摘要校验与每操作 `cache.writeOnce`）；生产环境不设置。
+- `AW_OP_SOURCE_CATALOG_CACHE_DIR`：RFC-632 专用纯 JSON 自验签内容寻址目录缓存目录（须为绝对路径，仅存 `<chainDigest>-pg<major>.json` 与 `v3-history-catalog-*.json`，绝不存集群级 PG 模板库 marker）。由 `backend/src/platform/persistence/migration/freeze/sourceManifest.ts` 与测试辅助读写，读取时严格密码学验签；相对路径或未设置时自动忽略/回退；生产环境不设置。
 - `AW_E2E_OBSERVER_POLL_CAP_MS`：由 `backend/src/modules/event-center/infrastructure/eventStore.ts` 读取的事件中心观察器轮询周期上限（毫秒，严格正整数）。仅在构建期 `AW_E2E_BUILD=true` 的专用 E2E 测试二进制中生效；正式二进制把 `AW_E2E_BUILD` 固定为 `false` 并做死代码消除，不改变生产轮询行为。
+- `AW_E2E_FAST_AUTH`：RFC-632 E2E 专用快速密码哈希开关（`=1` 时在 `backend/src/auth/passwords.ts` 使用轻量参数加速多 daemon 登录启动）。仅在构建期 `AW_E2E_BUILD=true` 的专用 E2E 测试二进制中生效；正式二进制把 `AW_E2E_BUILD` 固定为 `false` 常量折叠为不可达分支，生产恒走完整 Argon2id。
+- `AW_E2E_OS_CADENCE_MS`：RFC-632 E2E 专用数字员工 OS 后台节拍覆盖（毫秒，钳制在 `[50, 1000]`），由 `backend/src/platform/background/daemonCadence.ts` 读取并经 `backend/src/bootstrap/daemonSession.ts` 接入 `digital-employee-os` 与 `event-center`。仅在构建期 `AW_E2E_BUILD=true` 的专用 E2E 测试二进制中生效；正式二进制恒返默认 `1000ms`。
 
 ## 同形非 env（TS 符号 / 构建期注入 / 模板哨兵——**不是**环境变量）
 
-| token                             | 位置                                                                                                                                                                           | 实为                                                                         |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
-| `AW_E2E_BUILD`                    | `scripts/build-binary.ts` → `backend/src/modules/collaboration/infrastructure/humanGateDecisionE2eBarrier.ts`、`backend/src/modules/event-center/infrastructure/eventStore.ts` | 构建期 test-only binary 布尔开关                                             |
+| token                             | 位置                                                                                                                                                                                                                                   | 实为                                                                         |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `AW_E2E_BUILD`                    | `scripts/build-binary.ts` → `backend/src/modules/collaboration/infrastructure/humanGateDecisionE2eBarrier.ts`、`backend/src/modules/event-center/infrastructure/eventStore.ts`、`backend/src/auth/passwords.ts`、`backend/src/platform/background/daemonCadence.ts` | 构建期 test-only binary 布尔开关                                             |
 | `AW_COMPILED_BUILD`               | `scripts/build-binary.ts` → `backend/src/platform/background/maintenanceWorkerSupervisor.ts`、`backend/src/services/backup.ts`                                                 | 构建期 define 注入的布尔常量，用于选择 bundled Worker 入口与编译产物备份实现 |
 | `AW_BUILD_VERSION`                | `scripts/build-binary.ts` → `backend/src/platform/execution/version.ts`（`declare const`）                                                                                     | 构建期 define 注入的全局常量                                                 |
 | `AW_INTERNAL_GIT_IDENTITY`        | `backend/src/util/git.ts`                                                                                                                                                      | 导出的 TS 常量名（内部 git spawn 的身份 env 集合）                           |

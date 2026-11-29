@@ -171,11 +171,11 @@ describe('RFC-615 / RFC-627 CI admission, tiering, and terminal gate', () => {
         if (id === 'test-backend') {
           expect(matrix.os).toEqual(['ubuntu-latest'])
           expect(matrix.shard).toBe(
-            "${{ fromJSON(inputs.run_backend_full && '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]' || '[1]') }}",
+            "${{ fromJSON(inputs.run_backend_full && '[1, 2, 3, 4, 5]' || '[1]') }}",
           )
-          expect(matrix.shards).toEqual([10])
-          // Full core backend runs 10 Ubuntu shards (frontend-only contract fast path runs 1).
-          count = 10
+          expect(matrix.shards).toEqual([5])
+          // Full core backend runs 5 Ubuntu shards (frontend-only contract fast path runs 1).
+          count = 5
         } else if (id === 'test-frontend') {
           expect(matrix.os).toEqual(['ubuntu-latest'])
           expect(matrix.shard).toBe(
@@ -193,11 +193,11 @@ describe('RFC-615 / RFC-627 CI admission, tiering, and terminal gate', () => {
       fullCalculationJobs += count
       if (id !== 'test-backend-migration') standardCalculationJobs += count
     }
-    // RFC-631: Standard calculation (max): lint(1) + core backend(10) + PG(1) + frontend(3) +
-    // scans(1) + perf(1) + docs(1) + build(3) + e2e(4 Linux + 2 macOS + 2 Windows = 8) = 29.
-    // Full adds 28 migration shards = 57.
-    expect(standardCalculationJobs).toBe(29)
-    expect(fullCalculationJobs).toBe(57)
+    // RFC-632: Standard calculation (max): lint(1) + core backend(5) + PG(1) + frontend(3) +
+    // scans(1) + perf(1) + docs(1) + build(3) + e2e(4 Linux + 2 macOS + 2 Windows = 8) = 24.
+    // Full adds 12 migration shards = 36.
+    expect(standardCalculationJobs).toBe(24)
+    expect(fullCalculationJobs).toBe(36)
     expect(required.env.DETECT_CHANGES_RESULT).toBe("${{ needs['detect-changes'].result }}")
     expect(required.env.CI_MODE).toBe("${{ needs['detect-changes'].outputs.mode }}")
     expect(required.env.RUN_BACKEND_FULL).toBe(
@@ -209,11 +209,20 @@ describe('RFC-615 / RFC-627 CI admission, tiering, and terminal gate', () => {
   })
 
   test('the actual required Bash script accepts valid docs-only, standard, and full outcomes (with and without E2E or backend full)', () => {
+    const standardFrontendTestOnlySuccess: Record<string, string> = {
+      ...standardFrontendOnlySuccess,
+      RUN_E2E: 'false',
+      ...skippedE2eBuildEnvs,
+    }
     for (const [label, env] of [
       ['docs-only', docsOnlySuccess],
       ['standard', standardSuccess],
       ['standard (run_e2e=false)', standardNoE2eSuccess],
       ['standard (run_backend_full=false)', standardFrontendOnlySuccess],
+      [
+        'standard (frontend-test-only: run_backend_full=false, run_e2e=false)',
+        standardFrontendTestOnlySuccess,
+      ],
       ['full', fullSuccess],
       ['full (run_e2e=false)', fullNoE2eSuccess],
     ] as const) {

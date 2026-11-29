@@ -41,11 +41,13 @@ start_postgres() {
   echo "PostgreSQL image: $pg_image"
   docker image inspect --format '{{json .RepoDigests}}' "$pg_image"
   docker run --detach --pull=never --name "$ci_pg_name" \
+    --shm-size=512m \
     --env POSTGRES_PASSWORD=postgres --env "POSTGRES_DB=$pg_database" \
     --publish 5432:5432 \
     --health-cmd 'pg_isready -U postgres' \
     --health-interval 5s --health-timeout 5s --health-retries 20 \
-    "$pg_image"
+    "$pg_image" \
+    postgres -c max_connections=300 -c shared_buffers=256MB
 
   while true; do
     pg_state=$(docker inspect --format '{{.State.Status}} {{.State.Health.Status}}' "$ci_pg_name")

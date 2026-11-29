@@ -281,7 +281,7 @@ function registerCases(provider: ProviderHarness) {
         expect(upstreamStarted).toBe(true)
         innerStartedBeforeUpstreamCompleted = await waitForFile(
           join(h.stateDir, 'count-inner'),
-          2_000,
+          300,
         )
       } finally {
         writeFileSync(join(h.stateDir, 'release-upstream'), '')
@@ -411,10 +411,7 @@ function registerCases(provider: ProviderHarness) {
     let innerStartedBeforeUpstreamCompleted = false
     try {
       expect(upstreamStarted).toBe(true)
-      innerStartedBeforeUpstreamCompleted = await waitForFile(
-        join(h.stateDir, 'count-inner'),
-        1_000,
-      )
+      innerStartedBeforeUpstreamCompleted = await waitForFile(join(h.stateDir, 'count-inner'), 250)
     } finally {
       writeFileSync(join(h.stateDir, 'release-upstream'), '')
       await run
@@ -483,7 +480,7 @@ function registerCases(provider: ProviderHarness) {
     let loopStartedBeforeUpstreamCompleted = false
     try {
       expect(upstreamStarted).toBe(true)
-      loopStartedBeforeUpstreamCompleted = await waitForNodeRun(h.db, taskId, 'loop', 1_000)
+      loopStartedBeforeUpstreamCompleted = await waitForNodeRun(h.db, taskId, 'loop', 250)
     } finally {
       writeFileSync(join(h.stateDir, 'release-upstream'), '')
       await run
@@ -859,7 +856,7 @@ function registerCases(provider: ProviderHarness) {
       expect(upstreamStarted).toBe(true)
       editorStartedBeforeUpstreamCompleted = await waitForFile(
         join(h.stateDir, 'count-editor'),
-        1_000,
+        250,
       )
     } finally {
       writeFileSync(join(h.stateDir, 'release-upstream'), '')

@@ -48,43 +48,49 @@ async function withReference<T>(
 }
 
 for (const provider of providers) {
-  test(`complete cold/warm/off manifests agree with the real ${provider} compiler`, async () => {
-    const root = await mkdtemp(join(tmpdir(), 'aw-r625-native-manifest-'))
-    try {
-      await withReference(provider, async (referencePool) => {
-        let builds = 0
-        const input = {
-          provider,
-          referencePool,
-          cacheRoot: root,
-          async build(original: () => ReturnType<typeof prepareRfc395SourceManifest>) {
-            builds++
-            return original()
-          },
-        }
-        const cold = await prepareRfc395SourceManifest(input)
-        const warm = await prepareRfc395SourceManifest(input)
-        expect(builds).toBe(1)
-        const uncached = await prepareRfc395SourceManifest({ ...input, cacheRoot: null })
-        expect(builds).toBe(2)
-        expectCompleteSourceManifest(cold, uncached)
-        expectCompleteSourceManifest(warm, uncached)
-        expect(warm).not.toBe(cold)
-        expect(warm.sources[0]).not.toBe(cold.sources[0])
-      })
-    } finally {
-      await rm(root, { recursive: true, force: true })
-    }
-  }, 90_000)
+  test.concurrent(
+    `complete cold/warm/off manifests agree with the real ${provider} compiler`,
+    async () => {
+      const root = await mkdtemp(join(tmpdir(), 'aw-r625-native-manifest-'))
+      try {
+        await withReference(provider, async (referencePool) => {
+          let builds = 0
+          const input = {
+            provider,
+            referencePool,
+            cacheRoot: root,
+            async build(original: () => ReturnType<typeof prepareRfc395SourceManifest>) {
+              builds++
+              return original()
+            },
+          }
+          const cold = await prepareRfc395SourceManifest(input)
+          const warm = await prepareRfc395SourceManifest(input)
+          expect(builds).toBe(1)
+          const uncached = await prepareRfc395SourceManifest({ ...input, cacheRoot: null })
+          expect(builds).toBe(2)
+          expectCompleteSourceManifest(cold, uncached)
+          expectCompleteSourceManifest(warm, uncached)
+          expect(warm).not.toBe(cold)
+          expect(warm.sources[0]).not.toBe(cold.sources[0])
+        })
+      } finally {
+        await rm(root, { recursive: true, force: true })
+      }
+    },
+    90_000,
+  )
 
-  test(`separate ${provider} Bun processes hit a full artifact after its builder has closed`, async () => {
-    const root = await mkdtemp(join(tmpdir(), 'aw-r625-isolate-manifest-'))
-    const helper = join(import.meta.dir, 'helpers/rfc395SourceManifestFixture.ts')
-    const databaseHelper = join(import.meta.dir, 'helpers/rfc395FixturePostgresql.ts')
-    const worker = join(root, 'worker.ts')
-    await writeFile(
-      worker,
-      `
+  test.concurrent(
+    `separate ${provider} Bun processes hit a full artifact after its builder has closed`,
+    async () => {
+      const root = await mkdtemp(join(tmpdir(), 'aw-r625-isolate-manifest-'))
+      const helper = join(import.meta.dir, 'helpers/rfc395SourceManifestFixture.ts')
+      const databaseHelper = join(import.meta.dir, 'helpers/rfc395FixturePostgresql.ts')
+      const worker = join(root, 'worker.ts')
+      await writeFile(
+        worker,
+        `
 import { appendFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { prepareRfc395SourceManifest } from ${JSON.stringify(helper)}
@@ -111,65 +117,67 @@ try {
   await runtime?.close()
 }
 `,
-    )
-    const deadline = performance.now() + 80_000
-    const run = async () => {
-      const database =
-        provider === 'postgresql' ? await createRfc395FixtureDatabase(sourceUrl!) : undefined
-      let child: ReturnType<typeof Bun.spawn> | undefined
-      let timer: ReturnType<typeof setTimeout> | undefined
-      try {
-        const childProcess = Bun.spawn(
-          [
-            process.execPath,
-            '--tsconfig-override',
-            join(import.meta.dir, '../tsconfig.json'),
-            worker,
-            root,
-            provider,
-          ],
-          {
-            cwd: join(import.meta.dir, '..'),
-            env: { ...process.env, RFC625_REFERENCE_URL: database?.url },
-            stdout: 'pipe',
-            stderr: 'pipe',
-          },
-        )
-        // A hung child must finish before the enclosing test's original 90s budget expires.
-        child = childProcess
-        timer = setTimeout(
-          () => childProcess.kill('SIGKILL'),
-          Math.max(1, deadline - performance.now()),
-        )
-        const [code, stdout, stderr] = await Promise.all([
-          childProcess.exited,
-          new Response(childProcess.stdout).text(),
-          new Response(childProcess.stderr).text(),
-        ])
-        expect(code, stderr).toBe(0)
-        const line = stdout.split('\n').find((value) => value.startsWith('MANIFEST '))
-        expect(line).toBeDefined()
-        return { line, stdout }
-      } finally {
-        clearTimeout(timer)
-        child?.kill('SIGKILL')
-        await child?.exited
-        await database?.drop()
+      )
+      const deadline = performance.now() + 80_000
+      const run = async () => {
+        const database =
+          provider === 'postgresql' ? await createRfc395FixtureDatabase(sourceUrl!) : undefined
+        let child: ReturnType<typeof Bun.spawn> | undefined
+        let timer: ReturnType<typeof setTimeout> | undefined
+        try {
+          const childProcess = Bun.spawn(
+            [
+              process.execPath,
+              '--tsconfig-override',
+              join(import.meta.dir, '../tsconfig.json'),
+              worker,
+              root,
+              provider,
+            ],
+            {
+              cwd: join(import.meta.dir, '..'),
+              env: { ...process.env, RFC625_REFERENCE_URL: database?.url },
+              stdout: 'pipe',
+              stderr: 'pipe',
+            },
+          )
+          // A hung child must finish before the enclosing test's original 90s budget expires.
+          child = childProcess
+          timer = setTimeout(
+            () => childProcess.kill('SIGKILL'),
+            Math.max(1, deadline - performance.now()),
+          )
+          const [code, stdout, stderr] = await Promise.all([
+            childProcess.exited,
+            new Response(childProcess.stdout).text(),
+            new Response(childProcess.stderr).text(),
+          ])
+          expect(code, stderr).toBe(0)
+          const line = stdout.split('\n').find((value) => value.startsWith('MANIFEST '))
+          expect(line).toBeDefined()
+          return { line, stdout }
+        } finally {
+          clearTimeout(timer)
+          child?.kill('SIGKILL')
+          await child?.exited
+          await database?.drop()
+        }
       }
-    }
-    try {
-      const first = await run() // Own reference/runtime are closed before starting another isolate.
-      const second = await run()
-      expect(second.line).toBe(first.line)
-      expect(first.stdout).toContain('rfc395-source-manifest miss')
-      expect(second.stdout).toContain('rfc395-source-manifest hit')
-      expect((await readFile(join(root, 'builds'), 'utf8')).trim().split('\n')).toEqual([
-        'original-builder',
-      ])
-    } finally {
-      await rm(root, { recursive: true, force: true })
-    }
-  }, 90_000)
+      try {
+        const first = await run() // Own reference/runtime are closed before starting another isolate.
+        const second = await run()
+        expect(second.line).toBe(first.line)
+        expect(first.stdout).toContain('rfc395-source-manifest miss')
+        expect(second.stdout).toContain('rfc395-source-manifest hit')
+        expect((await readFile(join(root, 'builds'), 'utf8')).trim().split('\n')).toEqual([
+          'original-builder',
+        ])
+      } finally {
+        await rm(root, { recursive: true, force: true })
+      }
+    },
+    90_000,
+  )
 }
 
 describeV1Providers(

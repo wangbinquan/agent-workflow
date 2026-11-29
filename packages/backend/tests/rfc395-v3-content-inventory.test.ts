@@ -327,151 +327,160 @@ test('object codecs share actual bytes, listed disappearance differs from origin
   await expect(inventory.stat(missing)).rejects.toThrow('content-unlisted-present')
 })
 
-describeV2Providers('RFC-395 V3 inventory from frozen database rows', (h) => {
-  test('indexes database skill trees and hosted port references once, and supports a reopened inventory', async () => {
-    await h.install()
-    await seedContentParents(h)
-    const entries = [
-      {
-        path: 'bom.md',
-        encoding: 'utf8',
-        content: '\ufeff技能',
-        bytes: new TextEncoder().encode('\ufeff技能'),
-      },
-      { path: 'empty', encoding: 'utf8', content: '', bytes: new Uint8Array() },
-      { path: 'binary', encoding: 'base64', content: '/wCA', bytes: new Uint8Array([255, 0, 128]) },
-    ]
-    await h.write(
-      'skill_content_entries',
-      entries.map((entry) =>
-        contentFixture('skill_content_entries', {
-          path: entry.path,
-          encoding: entry.encoding,
-          content: entry.content,
-          size: entry.bytes.length,
-        }),
-      ),
-    )
-    if (h.sourceHarness.provider === 'sqlite') {
-      // Bun's TEXT binding strips a leading BOM; CAST exact bytes to seed the intended frozen row.
-      h.sourceHarness.sqlite
-        .query("UPDATE skill_content_entries SET content=CAST(? AS TEXT) WHERE path='bom.md'")
-        .run(entries[0]!.bytes)
-    }
-    await h.write('skill_versions', [contentFixture('skill_versions')])
-    await h.sourceHarness.native.execute(
-      `UPDATE ${h.sourceHarness.table('skills')} SET managed_path='database:skill_content_entries' WHERE id='skill'`,
-    )
-    await h.sourceHarness.native.execute(
-      `UPDATE ${h.sourceHarness.table('node_runs')} SET consumed_upstream_runs_json='not json' WHERE id='run'`,
-    )
-    await h.write('hosted_task_artifacts', [contentFixture('hosted_task_artifacts')])
-    await h.write('node_run_outputs', [
-      contentFixture('node_run_outputs', {
-        archive_json: JSON.stringify({
-          v: 1,
-          items: [
-            {
-              path: 'file',
-              file: 'runs/task/ports/run/file',
-              size: contentBytes.length,
-              truncated: false,
-            },
-          ],
-        }),
-      }),
-    ])
-    const reader = await h.sourceHarness.source()
-    const preflight = await reader.preflight()
-    const source: FrozenSourceHandle = {
-      reader,
-      preflight,
-      preUpgrade: null,
-      watermark: preflight.watermark,
-      evidenceRoot: null,
-      close: () => reader.close(),
-    }
-    const objects = objectReader(new Map([[objectId, contentBytes]]))
-    const hostedRoot = { ...root, objects: 'crewstation' as const }
-    const adapter = createContentInventoryAdapter({ objects })
-    try {
-      const manifest = await adapter.capture({
-        source,
-        root: hostedRoot,
-        destination: join(directory, 'manifest.json'),
-      })
-      expect(manifest.objects).toEqual([
-        { id: objectId, present: true, ...contentByteFacts(contentBytes) },
-      ])
-      for (let reopen = 0; reopen < 2; reopen++) {
-        const inventory = await adapter.open({ source, root: hostedRoot, manifest })
-        const location = { codec: 'skill-tree', value: { skillId: 'skill', tree: 'live' } }
-        const expected = skillTreeManifestBytes(
-          entries.map((entry) => ({ path: entry.path, ...contentByteFacts(entry.bytes) })),
-        )
-        expect(await inventory.read(location)).toEqual(expected)
-        await expect(
-          inventory.read({ codec: 'skill-path', value: 'database:skill_content_entries' }),
-        ).rejects.toThrow('skill-path-source-identity-required')
-        expect(await inventory.stat(location)).toEqual({
-          state: 'present',
-          ...contentByteFacts(expected),
-        })
-        for (const entry of entries)
-          expect(
-            await inventory.read({
-              codec: 'skill-tree',
-              value: { skillId: 'skill', tree: 'live', path: entry.path },
-            }),
-          ).toEqual(entry.bytes)
-        const port = { codec: 'port-archive-file', value: 'runs/task/ports/run/file' }
-        expect(await inventory.read(port)).toEqual(contentBytes)
+describeV2Providers(
+  'RFC-395 V3 inventory from frozen database rows',
+  (h) => {
+    test('indexes database skill trees and hosted port references once, and supports a reopened inventory', async () => {
+      await h.install()
+      await seedContentParents(h)
+      const entries = [
+        {
+          path: 'bom.md',
+          encoding: 'utf8',
+          content: '\ufeff技能',
+          bytes: new TextEncoder().encode('\ufeff技能'),
+        },
+        { path: 'empty', encoding: 'utf8', content: '', bytes: new Uint8Array() },
+        {
+          path: 'binary',
+          encoding: 'base64',
+          content: '/wCA',
+          bytes: new Uint8Array([255, 0, 128]),
+        },
+      ]
+      await h.write(
+        'skill_content_entries',
+        entries.map((entry) =>
+          contentFixture('skill_content_entries', {
+            path: entry.path,
+            encoding: entry.encoding,
+            content: entry.content,
+            size: entry.bytes.length,
+          }),
+        ),
+      )
+      if (h.sourceHarness.provider === 'sqlite') {
+        // Bun's TEXT binding strips a leading BOM; CAST exact bytes to seed the intended frozen row.
+        h.sourceHarness.sqlite
+          .query("UPDATE skill_content_entries SET content=CAST(? AS TEXT) WHERE path='bom.md'")
+          .run(entries[0]!.bytes)
       }
-    } finally {
-      await source.close()
-    }
-  })
-  test('a shared database sentinel does not choose an arbitrary skill identity', async () => {
-    await h.install()
-    await h.write('skills', [
-      contentFixture('skills', {
-        id: 'a',
-        name: 'a',
-        managed_path: 'database:skill_content_entries',
-      }),
-      contentFixture('skills', {
-        id: 'b',
-        name: 'b',
-        managed_path: 'database:skill_content_entries',
-      }),
-    ])
-    const reader = await h.sourceHarness.source()
-    const preflight = await reader.preflight()
-    const source: FrozenSourceHandle = {
-      reader,
-      preflight,
-      preUpgrade: null,
-      watermark: preflight.watermark,
-      evidenceRoot: null,
-      close: () => reader.close(),
-    }
-    try {
-      const manifest = await captureContentManifest({
-        root,
-        source,
-        destination: join(directory, 'manifest.json'),
-      })
-      await expect(
-        createFreezeContentInventory({ root, manifest, source }).stat({
-          codec: 'skill-path',
-          value: 'database:skill_content_entries',
+      await h.write('skill_versions', [contentFixture('skill_versions')])
+      await h.sourceHarness.native.execute(
+        `UPDATE ${h.sourceHarness.table('skills')} SET managed_path='database:skill_content_entries' WHERE id='skill'`,
+      )
+      await h.sourceHarness.native.execute(
+        `UPDATE ${h.sourceHarness.table('node_runs')} SET consumed_upstream_runs_json='not json' WHERE id='run'`,
+      )
+      await h.write('hosted_task_artifacts', [contentFixture('hosted_task_artifacts')])
+      await h.write('node_run_outputs', [
+        contentFixture('node_run_outputs', {
+          archive_json: JSON.stringify({
+            v: 1,
+            items: [
+              {
+                path: 'file',
+                file: 'runs/task/ports/run/file',
+                size: contentBytes.length,
+                truncated: false,
+              },
+            ],
+          }),
         }),
-      ).rejects.toThrow('skill-path-source-identity-required')
-    } finally {
-      await source.close()
-    }
-  })
-})
+      ])
+      const reader = await h.sourceHarness.source()
+      const preflight = await reader.preflight()
+      const source: FrozenSourceHandle = {
+        reader,
+        preflight,
+        preUpgrade: null,
+        watermark: preflight.watermark,
+        evidenceRoot: null,
+        close: () => reader.close(),
+      }
+      const objects = objectReader(new Map([[objectId, contentBytes]]))
+      const hostedRoot = { ...root, objects: 'crewstation' as const }
+      const adapter = createContentInventoryAdapter({ objects })
+      try {
+        const manifest = await adapter.capture({
+          source,
+          root: hostedRoot,
+          destination: join(directory, 'manifest.json'),
+        })
+        expect(manifest.objects).toEqual([
+          { id: objectId, present: true, ...contentByteFacts(contentBytes) },
+        ])
+        for (let reopen = 0; reopen < 2; reopen++) {
+          const inventory = await adapter.open({ source, root: hostedRoot, manifest })
+          const location = { codec: 'skill-tree', value: { skillId: 'skill', tree: 'live' } }
+          const expected = skillTreeManifestBytes(
+            entries.map((entry) => ({ path: entry.path, ...contentByteFacts(entry.bytes) })),
+          )
+          expect(await inventory.read(location)).toEqual(expected)
+          await expect(
+            inventory.read({ codec: 'skill-path', value: 'database:skill_content_entries' }),
+          ).rejects.toThrow('skill-path-source-identity-required')
+          expect(await inventory.stat(location)).toEqual({
+            state: 'present',
+            ...contentByteFacts(expected),
+          })
+          for (const entry of entries)
+            expect(
+              await inventory.read({
+                codec: 'skill-tree',
+                value: { skillId: 'skill', tree: 'live', path: entry.path },
+              }),
+            ).toEqual(entry.bytes)
+          const port = { codec: 'port-archive-file', value: 'runs/task/ports/run/file' }
+          expect(await inventory.read(port)).toEqual(contentBytes)
+        }
+      } finally {
+        await source.close()
+      }
+    })
+    test('a shared database sentinel does not choose an arbitrary skill identity', async () => {
+      await h.install()
+      await h.write('skills', [
+        contentFixture('skills', {
+          id: 'a',
+          name: 'a',
+          managed_path: 'database:skill_content_entries',
+        }),
+        contentFixture('skills', {
+          id: 'b',
+          name: 'b',
+          managed_path: 'database:skill_content_entries',
+        }),
+      ])
+      const reader = await h.sourceHarness.source()
+      const preflight = await reader.preflight()
+      const source: FrozenSourceHandle = {
+        reader,
+        preflight,
+        preUpgrade: null,
+        watermark: preflight.watermark,
+        evidenceRoot: null,
+        close: () => reader.close(),
+      }
+      try {
+        const manifest = await captureContentManifest({
+          root,
+          source,
+          destination: join(directory, 'manifest.json'),
+        })
+        await expect(
+          createFreezeContentInventory({ root, manifest, source }).stat({
+            codec: 'skill-path',
+            value: 'database:skill_content_entries',
+          }),
+        ).rejects.toThrow('skill-path-source-identity-required')
+      } finally {
+        await source.close()
+      }
+    })
+  },
+  { initialSourceVersion: 'head' },
+)
 
 test('restore --content-root replaces run content while skills stay bound to the backup', async () => {
   file('skills/id/files/SKILL.md', 'backup skill')
@@ -631,355 +640,368 @@ test('more than 65,536 inline rows stream into operation-local staging without r
   expect(readdirSync(join(scratch, 'inventory'))).toEqual([])
 })
 
-describeV2Providers('RFC-395 V3-F fix round content integration', (h) => {
-  test('real V2-N inline/file prompts and V2-X inline output/database bytes verify without false drift', async () => {
-    await h.install()
-    const task = taskFacts()
-    await writeTask(h, task)
-    await h.write('node_runs', [
-      runValues('run', { seq: 1, prompt_text: 'inline prompt', prompt_path: null }),
-      runValues('file', { seq: 2, prompt_text: null, prompt_path: 'task/prompts/file.md' }),
-    ])
-    await h.write('node_run_outputs', [contentFixture('node_run_outputs')])
-    await h.write('skills', [
-      contentFixture('skills', {
-        id: 'skill',
-        name: 'skill',
-        managed_path: 'database:skill_content_entries',
-      }),
-    ])
-    await h.write('skill_content_entries', [contentFixture('skill_content_entries')])
-    const path = file('runs/task/prompts/file.md', 'file prompt')
-    const input = await h.input([runContribution, contentConversion, contentLookups([task])], {
-      fixtures: { taskMounts: [taskMounts()] },
-    })
-    const source: FrozenSourceHandle = {
-      reader: input.source,
-      preflight: input.preflight,
-      preUpgrade: null,
-      watermark: input.preflight.watermark,
-      evidenceRoot: null,
-      close: () => input.source.close(),
-    }
-    try {
-      const manifest = await captureContentManifest({
-        root,
-        source,
-        destination: join(directory, 'operation/manifest.json'),
-      })
-      const inventory = createFreezeContentInventory({ root, source, manifest })
-      const sink = new V2MemorySink()
-      const summary = await runConversion(
-        { ...input, content: inventory, contentManifestDigest: manifest.digest },
-        sink,
-      )
-      expect(summary.blocks).toEqual([])
-      const artifacts = [...sink.units.values()].flatMap((unit) => unit.artifacts)
-      expect(
-        artifacts.some(
-          (item) => item.sourceColumn === 'prompt_text' && item.target.backend === 'inline',
-        ),
-      ).toBe(true)
-      expect(
-        artifacts.some(
-          (item) => item.sourceColumn === 'prompt_path' && item.target.backend === 'local-file',
-        ),
-      ).toBe(true)
-      expect(
-        artifacts.some(
-          (item) => item.sourceTable === 'node_run_outputs' && item.target.backend === 'inline',
-        ),
-      ).toBe(true)
-      expect(artifacts.some((item) => item.target.backend === 'database-bytes')).toBe(true)
-      const reopened = createFreezeContentInventory({ root, source, manifest })
-      expect(await reopened.verifyUnchanged(receipts(...artifacts))).toEqual([])
-      rmSync(path)
-      expect(await reopened.verifyUnchanged(receipts(...artifacts))).toEqual([
-        expect.objectContaining({ sourceColumn: 'prompt_path', reason: 'missing' }),
+describeV2Providers(
+  'RFC-395 V3-F fix round content integration',
+  (h) => {
+    test('real V2-N inline/file prompts and V2-X inline output/database bytes verify without false drift', async () => {
+      await h.install()
+      const task = taskFacts()
+      await writeTask(h, task)
+      await h.write('node_runs', [
+        runValues('run', { seq: 1, prompt_text: 'inline prompt', prompt_path: null }),
+        runValues('file', { seq: 2, prompt_text: null, prompt_path: 'task/prompts/file.md' }),
       ])
-    } finally {
-      await source.close()
-    }
-  })
-  // RFC-398 L2 regression: a real v0.19.2 home with one filesystem skill was refused at
-  // validation (`size-changed` drift on skills.managed_path and skill_versions.files_path). The
-  // skill receipt carried the legacy path\0bytes\0 hash and the summed file size, while the
-  // inventory observes a skill directory as its canonical skill-tree manifest.
-  test('filesystem skill trees convert to receipts that verify against the frozen inventory', async () => {
-    await h.install()
-    const bytes = new Map([
-      ['SKILL.md', Buffer.from('---\nname: local\ndescription: d\n---\n# Local\n')],
-      ['docs/extra.md', Buffer.from('extra')],
-    ])
-    for (const tree of ['skills/local/files', 'skills/local/versions/v1/files'])
-      for (const [path, value] of bytes) file(`${tree}/${path}`, value)
-    await h.write('skills', [
-      frozenValues('skills', {
-        id: 'local',
-        name: 'local',
-        managed_path: 'skills/local/files',
-        reservation_state: 'ready',
-        version_state: 'snapshot-authoritative',
-        content_version: 1,
-      }),
-    ])
-    await h.write('skill_versions', [
-      frozenValues('skill_versions', {
-        id: 'local-v1',
-        skill_id: 'local',
-        version_index: 1,
-        files_path: 'skills/local/versions/v1/files',
-        content_hash: digestSortedTree([...bytes.keys()].sort(), (path) => bytes.get(path)!),
-        source: 'initial',
-      }),
-    ])
-    const input = await h.input([
-      createSkillBootConversion(convertFrozenSkillContent),
-      contentConversion,
-      contentLookups(),
-    ])
-    const source: FrozenSourceHandle = {
-      reader: input.source,
-      preflight: input.preflight,
-      preUpgrade: null,
-      watermark: input.preflight.watermark,
-      evidenceRoot: null,
-      close: () => input.source.close(),
-    }
-    try {
-      const manifest = await captureContentManifest({
-        root,
-        source,
-        destination: join(directory, 'operation/manifest.json'),
+      await h.write('node_run_outputs', [contentFixture('node_run_outputs')])
+      await h.write('skills', [
+        contentFixture('skills', {
+          id: 'skill',
+          name: 'skill',
+          managed_path: 'database:skill_content_entries',
+        }),
+      ])
+      await h.write('skill_content_entries', [contentFixture('skill_content_entries')])
+      const path = file('runs/task/prompts/file.md', 'file prompt')
+      const input = await h.input([runContribution, contentConversion, contentLookups([task])], {
+        fixtures: { taskMounts: [taskMounts()] },
       })
-      const inventory = createFreezeContentInventory({ root, source, manifest })
-      const facts = createBootUpgradeFacts(
-        await skillBootEnvironment().capture({
-          stage: 'freeze',
+      const source: FrozenSourceHandle = {
+        reader: input.source,
+        preflight: input.preflight,
+        preUpgrade: null,
+        watermark: input.preflight.watermark,
+        evidenceRoot: null,
+        close: () => input.source.close(),
+      }
+      try {
+        const manifest = await captureContentManifest({
+          root,
+          source,
+          destination: join(directory, 'operation/manifest.json'),
+        })
+        const inventory = createFreezeContentInventory({ root, source, manifest })
+        const sink = new V2MemorySink()
+        const summary = await runConversion(
+          { ...input, content: inventory, contentManifestDigest: manifest.digest },
+          sink,
+        )
+        expect(summary.blocks).toEqual([])
+        const artifacts = [...sink.units.values()].flatMap((unit) => unit.artifacts)
+        expect(
+          artifacts.some(
+            (item) => item.sourceColumn === 'prompt_text' && item.target.backend === 'inline',
+          ),
+        ).toBe(true)
+        expect(
+          artifacts.some(
+            (item) => item.sourceColumn === 'prompt_path' && item.target.backend === 'local-file',
+          ),
+        ).toBe(true)
+        expect(
+          artifacts.some(
+            (item) => item.sourceTable === 'node_run_outputs' && item.target.backend === 'inline',
+          ),
+        ).toBe(true)
+        expect(artifacts.some((item) => item.target.backend === 'database-bytes')).toBe(true)
+        const reopened = createFreezeContentInventory({ root, source, manifest })
+        expect(await reopened.verifyUnchanged(receipts(...artifacts))).toEqual([])
+        rmSync(path)
+        expect(await reopened.verifyUnchanged(receipts(...artifacts))).toEqual([
+          expect.objectContaining({ sourceColumn: 'prompt_path', reason: 'missing' }),
+        ])
+      } finally {
+        await source.close()
+      }
+    })
+    // RFC-398 L2 regression: a real v0.19.2 home with one filesystem skill was refused at
+    // validation (`size-changed` drift on skills.managed_path and skill_versions.files_path). The
+    // skill receipt carried the legacy path\0bytes\0 hash and the summed file size, while the
+    // inventory observes a skill directory as its canonical skill-tree manifest.
+    test('filesystem skill trees convert to receipts that verify against the frozen inventory', async () => {
+      await h.install()
+      const bytes = new Map([
+        ['SKILL.md', Buffer.from('---\nname: local\ndescription: d\n---\n# Local\n')],
+        ['docs/extra.md', Buffer.from('extra')],
+      ])
+      for (const tree of ['skills/local/files', 'skills/local/versions/v1/files'])
+        for (const [path, value] of bytes) file(`${tree}/${path}`, value)
+      await h.write('skills', [
+        frozenValues('skills', {
+          id: 'local',
+          name: 'local',
+          managed_path: 'skills/local/files',
+          reservation_state: 'ready',
+          version_state: 'snapshot-authoritative',
+          content_version: 1,
+        }),
+      ])
+      await h.write('skill_versions', [
+        frozenValues('skill_versions', {
+          id: 'local-v1',
+          skill_id: 'local',
+          version_index: 1,
+          files_path: 'skills/local/versions/v1/files',
+          content_hash: digestSortedTree([...bytes.keys()].sort(), (path) => bytes.get(path)!),
+          source: 'initial',
+        }),
+      ])
+      const input = await h.input([
+        createSkillBootConversion(convertFrozenSkillContent),
+        contentConversion,
+        contentLookups(),
+      ])
+      const source: FrozenSourceHandle = {
+        reader: input.source,
+        preflight: input.preflight,
+        preUpgrade: null,
+        watermark: input.preflight.watermark,
+        evidenceRoot: null,
+        close: () => input.source.close(),
+      }
+      try {
+        const manifest = await captureContentManifest({
+          root,
+          source,
+          destination: join(directory, 'operation/manifest.json'),
+        })
+        const inventory = createFreezeContentInventory({ root, source, manifest })
+        const facts = createBootUpgradeFacts(
+          await skillBootEnvironment().capture({
+            stage: 'freeze',
+            source,
+            root,
+            content: inventory,
+            manifest,
+            readArtifact: async () => null,
+            writeArtifact: async () => {},
+          }),
+        )
+        const sink = new V2MemorySink()
+        const summary = await runConversion(
+          {
+            ...input,
+            bootUpgradeFacts: facts,
+            content: inventory,
+            contentManifestDigest: manifest.digest,
+          },
+          sink,
+        )
+        expect(summary.blocks).toEqual([])
+        const artifacts = [...sink.units.values()].flatMap((unit) => unit.artifacts)
+        const skillReceipts = artifacts.filter((item) =>
+          ['skills', 'skill_versions'].includes(item.sourceTable),
+        )
+        expect(skillReceipts.map((item) => item.target.backend)).toEqual([
+          'local-file',
+          'local-file',
+        ])
+        const expected = contentByteFacts(
+          skillTreeManifestBytes(
+            [...bytes].map(([path, value]) => ({ path, ...contentByteFacts(value) })),
+          ),
+        )
+        for (const item of skillReceipts)
+          expect({ size: item.bytes?.size, sha256: item.bytes?.sha256 }).toEqual(expected)
+        expect(
+          await createFreezeContentInventory({ root, source, manifest }).verifyUnchanged(
+            receipts(...artifacts),
+          ),
+        ).toEqual([])
+        file('skills/local/files/SKILL.md', '# changed after freeze\n')
+        expect(
+          await createFreezeContentInventory({ root, source, manifest }).verifyUnchanged(
+            receipts(...artifacts),
+          ),
+        ).toEqual([
+          expect.objectContaining({ sourceTable: 'skills', sourceColumn: 'managed_path' }),
+        ])
+      } finally {
+        await source.close()
+      }
+    })
+    test('malformed content rows produce per-row facts and V2 blocks while a neighboring valid output converts', async () => {
+      await h.install()
+      await seedContentParents(h)
+      await h.write('node_run_outputs', [
+        contentFixture('node_run_outputs', {
+          port_name: 'bad',
+          archive_json: '{"v":1,"items":"invalid"}',
+        }),
+        contentFixture('node_run_outputs', { port_name: 'good' }),
+      ])
+      await h.write('skill_content_entries', [
+        contentFixture('skill_content_entries', { encoding: 'base64', content: '?', size: 1 }),
+      ])
+      await h.write('collaboration_gate_artifacts', [
+        contentFixture('collaboration_gate_artifacts', {
+          receipt_json: '{"kind":"cs-review-object-v2","invalid":true}',
+        }),
+      ])
+      const input = await h.input([contentConversion, contentLookups()])
+      const source: FrozenSourceHandle = {
+        reader: input.source,
+        preflight: input.preflight,
+        preUpgrade: null,
+        watermark: input.preflight.watermark,
+        evidenceRoot: null,
+        close: () => input.source.close(),
+      }
+      try {
+        const manifest = await captureContentManifest({
+          root,
+          source,
+          destination: join(directory, 'operation/manifest.json'),
+        })
+        const index = await readInventorySource(source, root)
+        expect(index.failures.size).toBeGreaterThanOrEqual(3)
+        const inventory = createFreezeContentInventory({ root, source, manifest })
+        const sink = new V2MemorySink()
+        const summary = await runConversion({ ...input, content: inventory }, sink)
+        expect(
+          summary.blocks.filter((block) => block.code === 'v2-content-source-invalid').length,
+        ).toBeGreaterThanOrEqual(3)
+        expect(sink.rows('node_run_outputs').map((row) => row.port_name)).toEqual(['good'])
+      } finally {
+        await source.close()
+      }
+    })
+    test('two skills with live and version trees share the sentinel but keep six exact inventory identities', async () => {
+      await h.install()
+      for (const id of ['a', 'b']) {
+        await h.write('skills', [
+          contentFixture('skills', {
+            id,
+            name: id,
+            managed_path: 'database:skill_content_entries',
+          }),
+        ])
+        for (const version of [1, 2])
+          await h.write('skill_versions', [
+            contentFixture('skill_versions', {
+              id: `${id}-${version}`,
+              skill_id: id,
+              version_index: version,
+              files_path: 'database:skill_content_entries',
+            }),
+          ])
+        for (const tree of ['live', 'version:1', 'version:2']) {
+          const content = `${id}/${tree}`
+          await h.write('skill_content_entries', [
+            contentFixture('skill_content_entries', {
+              skill_id: id,
+              tree,
+              content,
+              size: content.length,
+            }),
+          ])
+        }
+      }
+      const input = await h.input([contentConversion, contentLookups()])
+      const source: FrozenSourceHandle = {
+        reader: input.source,
+        preflight: input.preflight,
+        preUpgrade: null,
+        watermark: input.preflight.watermark,
+        evidenceRoot: null,
+        close: () => input.source.close(),
+      }
+      try {
+        const manifest = await captureContentManifest({
+          root,
+          source,
+          destination: join(directory, 'operation/manifest.json'),
+        })
+        const inventory = createFreezeContentInventory({ root, manifest, source })
+        const sink = new V2MemorySink()
+        expect((await runConversion({ ...input, content: inventory }, sink)).blocks).toEqual([])
+        expect(manifest.databaseTrees).toHaveLength(6)
+        for (const id of ['a', 'b'])
+          for (const tree of ['live', 'version:1', 'version:2']) {
+            const expected = skillTreeManifestBytes([
+              { path: 'SKILL.md', ...contentByteFacts(new TextEncoder().encode(`${id}/${tree}`)) },
+            ])
+            expect(
+              await inventory.read({ codec: 'skill-tree', value: { skillId: id, tree } }),
+            ).toEqual(expected)
+          }
+        expect(
+          await inventory.verifyUnchanged(
+            receipts(...[...sink.units.values()].flatMap((unit) => unit.artifacts)),
+          ),
+        ).toEqual([])
+      } finally {
+        await source.close()
+      }
+    })
+    test('live plan content races use present observations while frozen manifests retain strict drift classification', async () => {
+      await h.install()
+      const source = await openLiveSnapshotSource({
+        location:
+          h.sourceHarness.provider === 'sqlite'
+            ? {
+                kind: 'sqlite-file',
+                path: h.sourceHarness.sqlitePath,
+                pointerPath: join(directory, 'missing-pointer'),
+              }
+            : { kind: 'postgresql-database', profileRef: 'env:SOURCE' },
+        postgresql: () => h.sourceHarness.runtime,
+        manifest: await h.sourceHarness.manifest(),
+        emptyTables: [],
+        operationRoot: join(directory, 'operation'),
+      })
+      try {
+        const path = file('runs/live.txt', 'before')
+        file('skills/live/files/SKILL.md', 'skill')
+        const manifest = await captureContentManifest({
           source,
           root,
-          content: inventory,
-          manifest,
-          readArtifact: async () => null,
-          writeArtifact: async () => {},
-        }),
-      )
-      const sink = new V2MemorySink()
-      const summary = await runConversion(
-        {
-          ...input,
-          bootUpgradeFacts: facts,
-          content: inventory,
-          contentManifestDigest: manifest.digest,
-        },
-        sink,
-      )
-      expect(summary.blocks).toEqual([])
-      const artifacts = [...sink.units.values()].flatMap((unit) => unit.artifacts)
-      const skillReceipts = artifacts.filter((item) =>
-        ['skills', 'skill_versions'].includes(item.sourceTable),
-      )
-      expect(skillReceipts.map((item) => item.target.backend)).toEqual(['local-file', 'local-file'])
-      const expected = contentByteFacts(
-        skillTreeManifestBytes(
-          [...bytes].map(([path, value]) => ({ path, ...contentByteFacts(value) })),
-        ),
-      )
-      for (const item of skillReceipts)
-        expect({ size: item.bytes?.size, sha256: item.bytes?.sha256 }).toEqual(expected)
-      expect(
-        await createFreezeContentInventory({ root, source, manifest }).verifyUnchanged(
-          receipts(...artifacts),
-        ),
-      ).toEqual([])
-      file('skills/local/files/SKILL.md', '# changed after freeze\n')
-      expect(
-        await createFreezeContentInventory({ root, source, manifest }).verifyUnchanged(
-          receipts(...artifacts),
-        ),
-      ).toEqual([expect.objectContaining({ sourceTable: 'skills', sourceColumn: 'managed_path' })])
-    } finally {
-      await source.close()
-    }
-  })
-  test('malformed content rows produce per-row facts and V2 blocks while a neighboring valid output converts', async () => {
-    await h.install()
-    await seedContentParents(h)
-    await h.write('node_run_outputs', [
-      contentFixture('node_run_outputs', {
-        port_name: 'bad',
-        archive_json: '{"v":1,"items":"invalid"}',
-      }),
-      contentFixture('node_run_outputs', { port_name: 'good' }),
-    ])
-    await h.write('skill_content_entries', [
-      contentFixture('skill_content_entries', { encoding: 'base64', content: '?', size: 1 }),
-    ])
-    await h.write('collaboration_gate_artifacts', [
-      contentFixture('collaboration_gate_artifacts', {
-        receipt_json: '{"kind":"cs-review-object-v2","invalid":true}',
-      }),
-    ])
-    const input = await h.input([contentConversion, contentLookups()])
-    const source: FrozenSourceHandle = {
-      reader: input.source,
-      preflight: input.preflight,
-      preUpgrade: null,
-      watermark: input.preflight.watermark,
-      evidenceRoot: null,
-      close: () => input.source.close(),
-    }
-    try {
-      const manifest = await captureContentManifest({
-        root,
-        source,
-        destination: join(directory, 'operation/manifest.json'),
-      })
-      const index = await readInventorySource(source, root)
-      expect(index.failures.size).toBeGreaterThanOrEqual(3)
-      const inventory = createFreezeContentInventory({ root, source, manifest })
-      const sink = new V2MemorySink()
-      const summary = await runConversion({ ...input, content: inventory }, sink)
-      expect(
-        summary.blocks.filter((block) => block.code === 'v2-content-source-invalid').length,
-      ).toBeGreaterThanOrEqual(3)
-      expect(sink.rows('node_run_outputs').map((row) => row.port_name)).toEqual(['good'])
-    } finally {
-      await source.close()
-    }
-  })
-  test('two skills with live and version trees share the sentinel but keep six exact inventory identities', async () => {
-    await h.install()
-    for (const id of ['a', 'b']) {
-      await h.write('skills', [
-        contentFixture('skills', { id, name: id, managed_path: 'database:skill_content_entries' }),
-      ])
-      for (const version of [1, 2])
-        await h.write('skill_versions', [
-          contentFixture('skill_versions', {
-            id: `${id}-${version}`,
-            skill_id: id,
-            version_index: version,
-            files_path: 'database:skill_content_entries',
+          destination: join(directory, 'operation/content.json'),
+        })
+        writeFileSync(path, 'after listing')
+        const live = createFreezeContentInventory({ source, root, manifest })
+        expect(await live.stat({ codec: 'review-body', value: 'runs/live.txt' })).toMatchObject({
+          state: 'present',
+        })
+        expect(
+          await createFreezeContentInventory({ root, manifest }).stat({
+            codec: 'review-body',
+            value: 'runs/live.txt',
           }),
-        ])
-      for (const tree of ['live', 'version:1', 'version:2']) {
-        const content = `${id}/${tree}`
-        await h.write('skill_content_entries', [
-          contentFixture('skill_content_entries', {
-            skill_id: id,
-            tree,
-            content,
-            size: content.length,
-          }),
-        ])
-      }
-    }
-    const input = await h.input([contentConversion, contentLookups()])
-    const source: FrozenSourceHandle = {
-      reader: input.source,
-      preflight: input.preflight,
-      preUpgrade: null,
-      watermark: input.preflight.watermark,
-      evidenceRoot: null,
-      close: () => input.source.close(),
-    }
-    try {
-      const manifest = await captureContentManifest({
-        root,
-        source,
-        destination: join(directory, 'operation/manifest.json'),
-      })
-      const inventory = createFreezeContentInventory({ root, manifest, source })
-      const sink = new V2MemorySink()
-      expect((await runConversion({ ...input, content: inventory }, sink)).blocks).toEqual([])
-      expect(manifest.databaseTrees).toHaveLength(6)
-      for (const id of ['a', 'b'])
-        for (const tree of ['live', 'version:1', 'version:2']) {
-          const expected = skillTreeManifestBytes([
-            { path: 'SKILL.md', ...contentByteFacts(new TextEncoder().encode(`${id}/${tree}`)) },
-          ])
-          expect(
-            await inventory.read({ codec: 'skill-tree', value: { skillId: id, tree } }),
-          ).toEqual(expected)
+        ).toMatchObject({ state: 'absent', cause: 'missing-at-freeze' })
+        rmSync(path)
+        expect(await live.stat({ codec: 'review-body', value: 'runs/live.txt' })).toMatchObject({
+          state: 'absent',
+          cause: 'originally-absent',
+        })
+        rmSync(join(root.root, 'skills/live/files'), { recursive: true })
+        const tree = { codec: 'skill-path', value: 'skills/live/files' }
+        expect(await live.stat(tree)).toMatchObject({ state: 'absent', cause: 'originally-absent' })
+        expect(await createFreezeContentInventory({ root, manifest }).stat(tree)).toMatchObject({
+          state: 'absent',
+          cause: 'missing-at-freeze',
+        })
+        const values = new Map<string, Uint8Array>()
+        const { digest: _digest, ...payload } = manifest
+        const objectListing = {
+          ...payload,
+          objects: [{ id: objectId, present: true, ...contentByteFacts(contentBytes) }],
         }
-      expect(
-        await inventory.verifyUnchanged(
-          receipts(...[...sink.units.values()].flatMap((unit) => unit.artifacts)),
-        ),
-      ).toEqual([])
-    } finally {
-      await source.close()
-    }
-  })
-  test('live plan content races use present observations while frozen manifests retain strict drift classification', async () => {
-    await h.install()
-    const source = await openLiveSnapshotSource({
-      location:
-        h.sourceHarness.provider === 'sqlite'
-          ? {
-              kind: 'sqlite-file',
-              path: h.sourceHarness.sqlitePath,
-              pointerPath: join(directory, 'missing-pointer'),
-            }
-          : { kind: 'postgresql-database', profileRef: 'env:SOURCE' },
-      postgresql: () => h.sourceHarness.runtime,
-      manifest: await h.sourceHarness.manifest(),
-      emptyTables: [],
-      operationRoot: join(directory, 'operation'),
-    })
-    try {
-      const path = file('runs/live.txt', 'before')
-      file('skills/live/files/SKILL.md', 'skill')
-      const manifest = await captureContentManifest({
-        source,
-        root,
-        destination: join(directory, 'operation/content.json'),
-      })
-      writeFileSync(path, 'after listing')
-      const live = createFreezeContentInventory({ source, root, manifest })
-      expect(await live.stat({ codec: 'review-body', value: 'runs/live.txt' })).toMatchObject({
-        state: 'present',
-      })
-      expect(
-        await createFreezeContentInventory({ root, manifest }).stat({
-          codec: 'review-body',
-          value: 'runs/live.txt',
-        }),
-      ).toMatchObject({ state: 'absent', cause: 'missing-at-freeze' })
-      rmSync(path)
-      expect(await live.stat({ codec: 'review-body', value: 'runs/live.txt' })).toMatchObject({
-        state: 'absent',
-        cause: 'originally-absent',
-      })
-      rmSync(join(root.root, 'skills/live/files'), { recursive: true })
-      const tree = { codec: 'skill-path', value: 'skills/live/files' }
-      expect(await live.stat(tree)).toMatchObject({ state: 'absent', cause: 'originally-absent' })
-      expect(await createFreezeContentInventory({ root, manifest }).stat(tree)).toMatchObject({
-        state: 'absent',
-        cause: 'missing-at-freeze',
-      })
-      const values = new Map<string, Uint8Array>()
-      const { digest: _digest, ...payload } = manifest
-      const objectListing = {
-        ...payload,
-        objects: [{ id: objectId, present: true, ...contentByteFacts(contentBytes) }],
+        const objectInventory = createFreezeContentInventory({
+          source,
+          root: { ...root, objects: 'crewstation' },
+          manifest: { ...objectListing, digest: contentManifestDigest(objectListing) },
+          objects: objectReader(values),
+        })
+        expect(
+          await objectInventory.stat({ codec: 'hosted-object-id', value: objectId }),
+        ).toMatchObject({ state: 'absent', cause: 'originally-absent' })
+        values.set(objectId, contentBytes)
+        expect(
+          await objectInventory.stat({ codec: 'hosted-object-id', value: objectId }),
+        ).toMatchObject({ state: 'present' })
+      } finally {
+        await source.close()
       }
-      const objectInventory = createFreezeContentInventory({
-        source,
-        root: { ...root, objects: 'crewstation' },
-        manifest: { ...objectListing, digest: contentManifestDigest(objectListing) },
-        objects: objectReader(values),
-      })
-      expect(
-        await objectInventory.stat({ codec: 'hosted-object-id', value: objectId }),
-      ).toMatchObject({ state: 'absent', cause: 'originally-absent' })
-      values.set(objectId, contentBytes)
-      expect(
-        await objectInventory.stat({ codec: 'hosted-object-id', value: objectId }),
-      ).toMatchObject({ state: 'present' })
-    } finally {
-      await source.close()
-    }
-  })
-})
+    })
+  },
+  { initialSourceVersion: 'head' },
+)

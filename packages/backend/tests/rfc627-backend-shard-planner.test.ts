@@ -19,6 +19,7 @@ import {
   parseShardSpec,
   planBackendShards,
   SHARD_1_PINNED_FILES,
+  SHARD_1_SETUP_OFFSET_MS,
   TEST_BACKEND_POSTGRESQL_FILES,
 } from '../../../scripts/ci/backend-shards'
 import { parsePlanBackendShardArgs } from '../../../scripts/ci/plan-backend-shards'
@@ -112,7 +113,7 @@ describe('RFC-627 backend tiering and PostgreSQL coverage invariants', () => {
     const pgTestStep = pgSteps.find((step) => step.name?.includes('Test real PostgreSQL parity'))
     expect(pgTestStep?.run).toBeDefined()
     expect(pgTestStep!.run!).toContain('bun scripts/ci/run-postgresql-gate.ts')
-    expect(pgTestStep!.run!).toContain('--concurrency=4')
+    expect(pgTestStep!.run!).toContain('--concurrency=6')
     expect(pgTestStep!.run!).toContain('--with-p0-mutations-dir=test-results/rfc359-p0-mutations')
     const gateScript = readFileSync(resolve(ROOT, 'scripts/ci/run-postgresql-gate.ts'), 'utf8')
     expect(gateScript).toContain('TEST_BACKEND_POSTGRESQL_FILES')
@@ -159,7 +160,7 @@ describe('RFC-627 backend tiering and PostgreSQL coverage invariants', () => {
 })
 
 describe('RFC-627 LPT shard planning and wrapper self-verification', () => {
-  test('plans deterministic exact-once shards across core (10), migration (28), and all (44) and pins opencode tests to shard 1', () => {
+  test('plans deterministic exact-once shards across core (5), migration (12), and all (20) and pins opencode tests to shard 1', () => {
     const all = discoverBackendTests(ROOT)
     for (const pinned of SHARD_1_PINNED_FILES) {
       expect(existsSync(resolve(ROOT, pinned)), pinned).toBe(true)
@@ -217,6 +218,31 @@ describe('RFC-627 LPT shard planning and wrapper self-verification', () => {
     expect(heavyPinnedPlan.assignments[0]).toContain(
       'packages/backend/tests/opencode-version.test.ts',
     )
+
+    // RFC-632: default Shard 1 opencode setup offset biases internal LPT packing away from shard 1
+    // while keeping reported estimatedShardMs equal to the exact file-weight sum.
+    expect(SHARD_1_SETUP_OFFSET_MS).toBe(75_000)
+    const offsetFiles = [
+      'packages/backend/tests/cli.test.ts',
+      'packages/backend/tests/opencode-version.test.ts',
+      'packages/backend/tests/regular-1.test.ts',
+      'packages/backend/tests/regular-2.test.ts',
+      'packages/backend/tests/regular-3.test.ts',
+    ]
+    const offsetWeights = {
+      'packages/backend/tests/cli.test.ts': 2_000,
+      'packages/backend/tests/opencode-version.test.ts': 1_000,
+      'packages/backend/tests/regular-1.test.ts': 20_000,
+      'packages/backend/tests/regular-2.test.ts': 20_000,
+      'packages/backend/tests/regular-3.test.ts': 20_000,
+    }
+    const offsetPlan = planBackendShards(offsetFiles, offsetWeights, 'core', 1, 2)
+    expect(offsetPlan.assignments[0]).toEqual([
+      'packages/backend/tests/cli.test.ts',
+      'packages/backend/tests/opencode-version.test.ts',
+    ])
+    expect(offsetPlan.estimatedShardMs[0]).toBe(3_000)
+    expect(offsetPlan.estimatedShardMs[1]).toBe(60_000)
   })
 
   test('rejects invalid tiers, shard specs, duplicate paths, path traversal, and over-sharding', () => {
@@ -407,35 +433,47 @@ describe('RFC-627 LPT shard planning and wrapper self-verification', () => {
     expect(
       parseRunBackendShardArgs([
         '--tier=core',
-        '--shard=1/16',
+        '--shard=1/5',
         '--seed=123',
         '--timings-out=/tmp/t.json',
       ]),
     ).toEqual({
       tier: 'core',
       current: 1,
-      total: 16,
+      total: 5,
       seed: '123',
       timingsOut: '/tmp/t.json',
       coverage: false,
+      workers: 1,
     })
     expect(
       parseRunBackendShardArgs([
         '--tier',
         'all',
         '--shard',
-        '2/44',
+        '2/20',
         '--seed',
         '999',
+        '--workers=3',
         '--timings-out',
         '/tmp/f.json',
         '--coverage',
-      ]).coverage,
-    ).toBe(true)
+      ]),
+    ).toEqual({
+      tier: 'all',
+      current: 2,
+      total: 20,
+      seed: '999',
+      timingsOut: '/tmp/f.json',
+      coverage: true,
+      workers: 3,
+    })
     for (const badArgs of [
       [],
-      ['--tier=core', '--shard=1/16', '--seed=abc', '--timings-out=/tmp/t.json'],
-      ['--tier=core', '--shard=1/16', '--seed=1', '--timings-out=/tmp/t.json', '--unknown'],
+      ['--tier=core', '--shard=1/5', '--seed=abc', '--timings-out=/tmp/t.json'],
+      ['--tier=core', '--shard=1/5', '--seed=1', '--workers=0', '--timings-out=/tmp/t.json'],
+      ['--tier=core', '--shard=1/5', '--seed=1', '--workers=9', '--timings-out=/tmp/t.json'],
+      ['--tier=core', '--shard=1/5', '--seed=1', '--timings-out=/tmp/t.json', '--unknown'],
     ]) {
       expect(() => parseRunBackendShardArgs(badArgs)).toThrow()
     }

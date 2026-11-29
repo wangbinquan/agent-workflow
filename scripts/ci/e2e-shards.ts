@@ -7,8 +7,8 @@ export type E2EPlatform = 'linux' | 'macos' | 'windows'
 export type E2ETier = 'pr-full' | 'os-core'
 
 /**
- * RFC-629: single-source authoritative OS-core E2E spec list (19 specs) executed on every
- * code push on macOS (2 shards) and Windows (2 shards). Linux always executes the complete
+ * RFC-629 / RFC-632: single-source authoritative OS-core E2E spec list (23 specs) executed on
+ * every code push on macOS (2 shards) and Windows (2 shards). Linux always executes the complete
  * pr-full suite on every push, and macOS/Windows run the complete pr-full suite daily in
  * `e2e-cross-os-nightly.yml`.
  */
@@ -16,12 +16,16 @@ export const OS_CORE_E2E_SPECS = Object.freeze([
   'e2e/main.spec.ts',
   'e2e/system-mocks.spec.ts',
   'e2e/crash-recovery.spec.ts',
+  'e2e/crash-recovery-sigterm.spec.ts',
   'e2e/ops-local-recovery.spec.ts',
   'e2e/rfc294-human-gate-restart.spec.ts',
+  'e2e/rfc294-human-gate-restart-review.spec.ts',
   'e2e/rfc294-webhook-runtime-failures.spec.ts',
+  'e2e/rfc294-webhook-runtime-failures-claude.spec.ts',
   'e2e/webhook-mr-runtime-races.spec.ts',
   'e2e/task-lifecycle-states.spec.ts',
   'e2e/runtime-scenario-matrix.spec.ts',
+  'e2e/runtime-scenario-matrix-claude.spec.ts',
   'e2e/commit-push.spec.ts',
   'e2e/commit-push-rejection.spec.ts',
   'e2e/rfc319-worktree-and-commit.spec.ts',

@@ -169,39 +169,43 @@ test('the default reclaimer reads the real resident size, runs a real collection
   expect(() => reclaim()).not.toThrow()
 })
 
-describeV2Providers('RFC-626 conversion reclaim', (h) => {
-  test('the engine calls reclaim after every staged chunk, after the staged table and after every unit', async () => {
-    await h.install()
-    const runtime = (id: string) => ({
-      id,
-      name: id,
-      protocol: 'opencode',
-      enabled: true,
-      is_sandbox: false,
-      model: '',
-      binary_path: null,
-      temperature: 0,
-      extra_args_json: '[]',
-      last_probe_json: null,
-      created_at: 1,
-      updated_at: 1,
-    })
-    await h.write('runtimes', [runtime('reclaim-a'), runtime('reclaim-b'), runtime('reclaim-c')])
-    // One row per chunk and per unit: three chunks and three units of one table.
-    const input = await h.input(
-      [{ rules: [preservedRule('runtimes')], lookups: [], validators: [] }],
-      { chunkLimit: 1 },
-    )
-    let calls = 0
-    try {
-      const sink = new V2MemorySink()
-      const summary = await runConversion({ ...input, reclaim: () => calls++ }, sink)
-      expect(summary.status).toBe('converted')
-      expect(sink.units.size).toBeGreaterThanOrEqual(3)
-      // Three staged chunks of the table, once for the table itself, once per unit.
-      expect(calls).toBeGreaterThanOrEqual(3 + 1 + sink.units.size)
-    } finally {
-      await input.source.close()
-    }
-  }, 180_000)
-})
+describeV2Providers(
+  'RFC-626 conversion reclaim',
+  (h) => {
+    test('the engine calls reclaim after every staged chunk, after the staged table and after every unit', async () => {
+      await h.install()
+      const runtime = (id: string) => ({
+        id,
+        name: id,
+        protocol: 'opencode',
+        enabled: true,
+        is_sandbox: false,
+        model: '',
+        binary_path: null,
+        temperature: 0,
+        extra_args_json: '[]',
+        last_probe_json: null,
+        created_at: 1,
+        updated_at: 1,
+      })
+      await h.write('runtimes', [runtime('reclaim-a'), runtime('reclaim-b'), runtime('reclaim-c')])
+      // One row per chunk and per unit: three chunks and three units of one table.
+      const input = await h.input(
+        [{ rules: [preservedRule('runtimes')], lookups: [], validators: [] }],
+        { chunkLimit: 1 },
+      )
+      let calls = 0
+      try {
+        const sink = new V2MemorySink()
+        const summary = await runConversion({ ...input, reclaim: () => calls++ }, sink)
+        expect(summary.status).toBe('converted')
+        expect(sink.units.size).toBeGreaterThanOrEqual(3)
+        // Three staged chunks of the table, once for the table itself, once per unit.
+        expect(calls).toBeGreaterThanOrEqual(3 + 1 + sink.units.size)
+      } finally {
+        await input.source.close()
+      }
+    }, 180_000)
+  },
+  { initialSourceVersion: 'head' },
+)

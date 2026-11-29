@@ -1,16 +1,16 @@
 name: CI work
 
-# RFC-615 / RFC-627 / RFC-629 / RFC-631: same-commit reusable calculation stage; ci.yml owns classification and CI required.
+# RFC-615 / RFC-627 / RFC-629 / RFC-631 / RFC-632: same-commit reusable calculation stage; ci.yml owns classification and CI required.
 on:
   workflow_call:
     inputs:
       run_backend_full:
-        description: 'Run the complete 10-shard SQLite core backend suite and real PostgreSQL gate (false runs frontend+doc contract fast path only)'
+        description: 'Run the complete 5-shard SQLite core backend suite and real PostgreSQL gate (false runs frontend+doc contract fast path only)'
         type: boolean
         required: false
         default: true
       run_migration_full:
-        description: 'Run the complete 28-shard dual-engine PostgreSQL migration test matrix'
+        description: 'Run the complete 12-shard dual-engine PostgreSQL migration test matrix'
         type: boolean
         required: false
         default: true
@@ -125,8 +125,10 @@ jobs:
           key: tsc-v1-${{ runner.os }}-bun-1.4.3-${{ hashFiles('bun.lock', 'package.json', 'packages/*/package.json', 'tsconfig.base.json', 'packages/*/tsconfig.json') }}-${{ github.sha }}
           restore-keys: tsc-v1-${{ runner.os }}-bun-1.4.3-${{ hashFiles('bun.lock', 'package.json', 'packages/*/package.json', 'tsconfig.base.json', 'packages/*/tsconfig.json') }}-
 
-      - name: Format check + Dependency rules + Shared + system mock tests
+      - name: Format + Depcheck + Shared + System mocks + Lint + Promises + Typecheck
         shell: bash
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
         run: |
           set -u
           failed=0
@@ -138,6 +140,12 @@ jobs:
           pid_shared=$!
           bun run test:system-mocks > "$RUNNER_TEMP/system-mocks-test.log" 2>&1 &
           pid_mocks=$!
+          (bun run --filter '*' lint && bun run lint:repo-ui) > "$RUNNER_TEMP/lint.log" 2>&1 &
+          pid_lint=$!
+          bun run lint:promises > "$RUNNER_TEMP/lint-promises.log" 2>&1 &
+          pid_promises=$!
+          bun run typecheck > "$RUNNER_TEMP/typecheck.log" 2>&1 &
+          pid_typecheck=$!
 
           wait "$pid_format" || { echo "::error::format:check failed"; failed=1; }
           echo "=== format:check ==="
@@ -155,23 +163,13 @@ jobs:
           echo "=== test:system-mocks ==="
           cat "$RUNNER_TEMP/system-mocks-test.log"
 
-          exit "$failed"
-
-      - name: Lint + Typecheck
-        shell: bash
-        env:
-          NODE_OPTIONS: --max-old-space-size=6144
-        run: |
-          set -u
-          failed=0
-          bun run lint > "$RUNNER_TEMP/lint.log" 2>&1 &
-          pid_lint=$!
-          bun run typecheck > "$RUNNER_TEMP/typecheck.log" 2>&1 &
-          pid_typecheck=$!
-
           wait "$pid_lint" || { echo "::error::lint failed"; failed=1; }
           echo "=== lint ==="
           cat "$RUNNER_TEMP/lint.log"
+
+          wait "$pid_promises" || { echo "::error::lint:promises failed"; failed=1; }
+          echo "=== lint:promises ==="
+          cat "$RUNNER_TEMP/lint-promises.log"
 
           wait "$pid_typecheck" || { echo "::error::typecheck failed"; failed=1; }
           echo "=== typecheck ==="
@@ -180,18 +178,18 @@ jobs:
           exit "$failed"
 
   test-backend:
-    # RFC-627 / RFC-629 / RFC-631: per-push core backend suite (SQLite-only, no coverage, 10 LPT-planned shards
-    # with read-only shared batching), or 1-shard frontend+doc contract fast path on frontend-only diffs.
+    # RFC-627 / RFC-629 / RFC-631 / RFC-632: per-push core backend suite (SQLite-only, no coverage, 5 LPT-planned
+    # shards with K=3 intra-runner isolated worker pools + shared batching), or 1-shard frontend+doc contract fast path.
     # Real PostgreSQL parity runs on every backend-touching push via `test-backend-postgresql` (16 curated files
-    # overlapped with RFC-359 P0 mutations), on every migration/schema push via `test-backend-migration` (28
-    # dual-engine shards), and daily across the complete suite + coverage via `backend-full-nightly.yml`.
+    # overlapped with RFC-359 P0 mutations), on every migration/schema push via `test-backend-migration` (12
+    # dual-engine shards, K=3 workers), and daily across the complete suite + coverage via `backend-full-nightly.yml`.
     name: ${{ inputs.run_backend_full && format('Backend tests ({0} shard {1}/{2})', matrix.os, matrix.shard, matrix.shards) || format('Backend frontend-contract tests ({0})', matrix.os) }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest]
-        shard: ${{ fromJSON(inputs.run_backend_full && '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]' || '[1]') }}
-        shards: [10]
+        shard: ${{ fromJSON(inputs.run_backend_full && '[1, 2, 3, 4, 5]' || '[1]') }}
+        shards: [5]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     env:
@@ -242,7 +240,7 @@ jobs:
       - name: Test backend (ubuntu core shard — SQLite)
         if: inputs.run_backend_full && matrix.os == 'ubuntu-latest'
         shell: bash
-        run: bun scripts/ci/run-backend-shard.ts --tier=core --shard=${{ matrix.shard }}/${{ matrix.shards }} --seed="$BUN_TEST_SEED" --timings-out="$RUNNER_TEMP/backend-core-timings.json"
+        run: bun scripts/ci/run-backend-shard.ts --tier=core --shard=${{ matrix.shard }}/${{ matrix.shards }} --seed="$BUN_TEST_SEED" --workers=3 --timings-out="$RUNNER_TEMP/backend-core-timings.json"
         env:
           RUN_GIT_NETWORK: '1'
           RUN_CHAOS: '1'
@@ -250,7 +248,7 @@ jobs:
       - name: Test backend (ubuntu frontend-contract fast path — SQLite)
         if: ${{ !inputs.run_backend_full }}
         shell: bash
-        run: bun scripts/ci/run-backend-frontend-contract-tests.ts --seed="$BUN_TEST_SEED"
+        run: bun scripts/ci/run-backend-frontend-contract-tests.ts --seed="$BUN_TEST_SEED" --workers=4
 
       - name: Upload measured backend test timings (ubuntu shards)
         if: success() && inputs.run_backend_full && matrix.os == 'ubuntu-latest'
@@ -264,9 +262,9 @@ jobs:
           retention-days: 14
 
   test-backend-postgresql:
-    # RFC-357 / RFC-627 / RFC-629 / RFC-631: per-push real PostgreSQL 17 + same-process dual-engine parity gate.
+    # RFC-357 / RFC-627 / RFC-629 / RFC-631 / RFC-632: per-push real PostgreSQL 17 + same-process dual-engine parity gate.
     # Runs the 16 curated suites in LPT order overlapped with RFC-359 P0 historical mutations across one
-    # shared 4-slot worker pool (isolated slot DBs for gate files; base URL for P0 mutations).
+    # shared 6-slot worker pool (isolated slot DBs for gate files; base URL for P0 mutations).
     name: Backend tests (real PostgreSQL)
     if: ${{ inputs.run_backend_full }}
     runs-on: ubuntu-latest
@@ -302,6 +300,17 @@ jobs:
         shell: bash
         run: echo "AW_TEST_FIXTURE_CACHE_DIR=$RUNNER_TEMP/aw-test-fixtures" >> "$GITHUB_ENV"
 
+      - name: Cache immutable op-source PG reference catalogs
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/aw-op-source-catalogs
+          key: op-source-catalogs-${{ runner.os }}-pg17-${{ hashFiles('packages/backend/db/migrations/**', 'packages/backend/db/postgresql-migrations/**', 'packages/backend/src/platform/persistence/migration/freeze/**', 'packages/backend/src/platform/persistence/migration/epoch1/**', 'packages/backend/src/platform/persistence/schema/**', 'packages/backend/src/modules/system-operations/infrastructure/persistence/migrationMetaTables.ts', 'packages/backend/tests/fixtures/shipped-migrations/**') }}
+          restore-keys: op-source-catalogs-${{ runner.os }}-pg17-
+
+      - name: Prepare op-source PG catalog cache dir
+        shell: bash
+        run: echo "AW_OP_SOURCE_CATALOG_CACHE_DIR=$RUNNER_TEMP/aw-op-source-catalogs" >> "$GITHUB_ENV"
+
       - name: Assert the server is reachable
         shell: bash
         run: |
@@ -323,7 +332,7 @@ jobs:
         shell: bash
         run: >-
           bun scripts/ci/run-postgresql-gate.ts
-          --concurrency=4
+          --concurrency=6
           --log-out=rfc357-postgres.log
           --with-p0-mutations-dir=test-results/rfc359-p0-mutations
 
@@ -342,7 +351,7 @@ jobs:
         run: bash .github/scripts/ci-postgresql-service.sh stop
 
   test-backend-migration:
-    # RFC-627: full dual-engine PostgreSQL migration, upgrade, and hosted recovery matrix.
+    # RFC-627 / RFC-632: full dual-engine PostgreSQL migration, upgrade, and hosted recovery matrix.
     # Triggered automatically when changes touch persistence/migration/schema/CI/lock/migration tests,
     # or on manual workflow_dispatch (default mode=full).
     name: Backend migration tests (${{ matrix.os }} shard ${{ matrix.shard }}/${{ matrix.shards }})
@@ -351,38 +360,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest]
-        shard:
-          [
-            1,
-            2,
-            3,
-            4,
-            5,
-            6,
-            7,
-            8,
-            9,
-            10,
-            11,
-            12,
-            13,
-            14,
-            15,
-            16,
-            17,
-            18,
-            19,
-            20,
-            21,
-            22,
-            23,
-            24,
-            25,
-            26,
-            27,
-            28,
-          ]
-        shards: [28]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        shards: [12]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
@@ -413,6 +392,17 @@ jobs:
       - name: Prepare job-local immutable test fixture cache
         shell: bash
         run: echo "AW_TEST_FIXTURE_CACHE_DIR=$RUNNER_TEMP/aw-test-fixtures" >> "$GITHUB_ENV"
+
+      - name: Cache immutable op-source PG reference catalogs
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/aw-op-source-catalogs
+          key: op-source-catalogs-${{ runner.os }}-pg17-${{ hashFiles('packages/backend/db/migrations/**', 'packages/backend/db/postgresql-migrations/**', 'packages/backend/src/platform/persistence/migration/freeze/**', 'packages/backend/src/platform/persistence/migration/epoch1/**', 'packages/backend/src/platform/persistence/schema/**', 'packages/backend/src/modules/system-operations/infrastructure/persistence/migrationMetaTables.ts', 'packages/backend/tests/fixtures/shipped-migrations/**') }}
+          restore-keys: op-source-catalogs-${{ runner.os }}-pg17-
+
+      - name: Prepare op-source PG catalog cache dir
+        shell: bash
+        run: echo "AW_OP_SOURCE_CATALOG_CACHE_DIR=$RUNNER_TEMP/aw-op-source-catalogs" >> "$GITHUB_ENV"
 
       - name: Derive reproducible backend test seed
         shell: bash
@@ -447,7 +437,7 @@ jobs:
       - name: Test backend migration (ubuntu shard — dual-engine)
         if: matrix.os == 'ubuntu-latest'
         shell: bash
-        run: bun scripts/ci/run-backend-shard.ts --tier=migration --shard=${{ matrix.shard }}/${{ matrix.shards }} --seed="$BUN_TEST_SEED" --timings-out="$RUNNER_TEMP/backend-migration-timings.json"
+        run: bun scripts/ci/run-backend-shard.ts --tier=migration --shard=${{ matrix.shard }}/${{ matrix.shards }} --seed="$BUN_TEST_SEED" --workers=3 --timings-out="$RUNNER_TEMP/backend-migration-timings.json"
         env:
           AW_TEST_POSTGRESQL_URL: postgresql://postgres:postgres@127.0.0.1:5432/awtest
           RUN_GIT_NETWORK: '1'
@@ -679,48 +669,52 @@ jobs:
           key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
           restore-keys: ${{ runner.os }}-bun-
 
-      - name: Install current opencode (binary doctor smoke)
-        if: runner.os != 'Windows'
-        shell: bash
-        run: |
-          bun install -g opencode-ai@latest
-          export PATH="$HOME/.bun/bin:$PATH"
-          opencode --version
+      - name: Cache compiled frontend dist
+        uses: actions/cache@v6
+        with:
+          path: |
+            packages/frontend/dist
+            packages/frontend/.dist-input-digest
+          key: frontend-dist-v1-${{ hashFiles('packages/frontend/src/**', 'packages/frontend/public/**', 'packages/frontend/index.html', 'packages/frontend/package.json', 'packages/frontend/vite.config.ts', 'packages/frontend/devProxy.ts', 'packages/frontend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'tsconfig.base.json', 'bun.lock') }}
 
       - name: Install dependencies
         shell: bash
         run: bun install --frozen-lockfile
 
-      - name: Build production + test-only e2e binaries
+      - name: Build production + test-only e2e binaries and smoke-run
         shell: bash
-        run: bun run build:binary:e2e
-
-      - name: Show artifact size
-        shell: bash
-        run: ls -lh dist/
-
-      - name: Smoke-run binary (version + doctor + hidden RFC-224 entrypoints)
-        if: runner.os != 'Windows'
-        shell: bash
+        env:
+          AW_FRONTEND_DIST_KEY: frontend-dist-v1-${{ hashFiles('packages/frontend/src/**', 'packages/frontend/public/**', 'packages/frontend/index.html', 'packages/frontend/package.json', 'packages/frontend/vite.config.ts', 'packages/frontend/devProxy.ts', 'packages/frontend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'tsconfig.base.json', 'bun.lock') }}
         run: |
-          set -euxo pipefail
-          bin=$(find dist -maxdepth 1 -type f -name 'agent-workflow-*' ! -name 'agent-workflow-e2e-*' ! -name '*.exe' | head -n 1)
-          if [ -z "$bin" ]; then
-            bin=$(find dist -maxdepth 1 -type f -name 'agent-workflow-*.exe' ! -name 'agent-workflow-e2e-*' | head -n 1)
+          set -euo pipefail
+          opencode_pid=""
+          if [ "$RUNNER_OS" != "Windows" ]; then
+            bun install -g opencode-ai@latest > "$RUNNER_TEMP/opencode-install.log" 2>&1 &
+            opencode_pid=$!
           fi
-          bin="$PWD/$bin"
-          chmod +x "$bin"
-          "$bin" version
-          "$bin" doctor
 
-      - name: Upload artifact
-        uses: actions/upload-artifact@v6
-        with:
-          name: agent-workflow-${{ matrix.os }}
-          path: |
-            dist/agent-workflow-*
-            !dist/agent-workflow-e2e-*
-          if-no-files-found: error
+          bun run build:binary:e2e -- --reuse-frontend-dist
+          ls -lh dist/
+
+          if [ "$RUNNER_OS" != "Windows" ]; then
+            if ! wait "$opencode_pid"; then
+              echo "::error::Failed to install opencode-ai@latest"
+              cat "$RUNNER_TEMP/opencode-install.log"
+              exit 1
+            fi
+            cat "$RUNNER_TEMP/opencode-install.log"
+            export PATH="$HOME/.bun/bin:$PATH"
+            opencode --version
+            set -x
+            bin=$(find dist -maxdepth 1 -type f -name 'agent-workflow-*' ! -name 'agent-workflow-e2e-*' ! -name '*.exe' | head -n 1)
+            if [ -z "$bin" ]; then
+              bin=$(find dist -maxdepth 1 -type f -name 'agent-workflow-*.exe' ! -name 'agent-workflow-e2e-*' | head -n 1)
+            fi
+            bin="$PWD/$bin"
+            chmod +x "$bin"
+            "$bin" version
+            "$bin" doctor
+          fi
 
       - name: Upload test-only e2e artifact
         uses: actions/upload-artifact@v6
@@ -730,6 +724,7 @@ jobs:
             dist/agent-workflow-e2e-*
             dist/stub-opencode-*
             dist/system-mock-tool-*
+          compression-level: 1
           if-no-files-found: error
 
   build-binary-macos:
@@ -782,12 +777,12 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/.bun/install/cache
-          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
-          restore-keys: ${{ runner.os }}-bun-
+          key: ${{ runner.os }}-bun-e2e-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-e2e-
 
       - name: Install dependencies
         shell: bash
-        run: bun install --frozen-lockfile
+        run: bun install --frozen-lockfile --filter '!@agent-workflow/frontend'
 
       - name: Download test-only e2e binary + stub from build-binary
         uses: actions/download-artifact@v8
@@ -847,12 +842,23 @@ jobs:
           AW_E2E_TIER_EXCLUDE: '@nightly'
         shell: bash
         run: |
+          DISCOVERY_SPECS=()
+          if [ "$AW_E2E_TIER" = "os-core" ]; then
+            while IFS= read -r spec; do
+              spec="${spec%$'\r'}"
+              if [ -n "$spec" ]; then
+                DISCOVERY_SPECS+=("$spec")
+              fi
+            done < <(bun -e "import { OS_CORE_E2E_SPECS } from './scripts/ci/e2e-shards.ts'; console.log(OS_CORE_E2E_SPECS.join('\n'))")
+          fi
           if [ "$RUNNER_OS" = "Windows" ]; then
             bun run e2e -- --list --reporter=json --project=chromium \
-              --grep-invert "$AW_E2E_TIER_EXCLUDE|$AW_E2E_WINDOWS_EXCLUDE"
+              --grep-invert "$AW_E2E_TIER_EXCLUDE|$AW_E2E_WINDOWS_EXCLUDE" \
+              "${DISCOVERY_SPECS[@]}"
           else
             bun run e2e -- --list --reporter=json --project=chromium \
-              --grep-invert "$AW_E2E_TIER_EXCLUDE"
+              --grep-invert "$AW_E2E_TIER_EXCLUDE" \
+              "${DISCOVERY_SPECS[@]}"
           fi
           bun run scripts/ci/plan-e2e-shards.ts \
             --report "$PLAYWRIGHT_JSON_OUTPUT_NAME" --platform "$RUNNER_OS" \

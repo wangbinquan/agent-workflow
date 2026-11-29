@@ -180,137 +180,143 @@ import { createTestDb } from './helpers/testDatabase'
 import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 
-describeV2Providers('RFC-395 W1 unknown historical task stays readable', (h) => {
-  for (const [anchor, expectedBlock] of [
-    [TASK_DEFINITION_HOSTS.agent.id, 'v2-task-subject-mismatch'],
-    ['', 'v2-task-definition-incomplete'],
-  ] as const)
-    for (const status of ['done', 'failed', 'canceled', 'running'] as const)
-      test(`${anchor || 'missing-anchor'} ${status}: unknown subject and lineage retain headers, evidence and original anchor`, async () => {
-        await h.install()
-        const id = `unknown-${anchor || 'missing-anchor'}-${status}`
-        await writeTaskFixture(
-          h,
-          taskRow(id, {
-            status,
-            workflow_id: anchor,
-            source_agent_name: '',
-            worktree_path: '',
-            repo_path: '',
-            base_commit: null,
-          }),
-        )
-        const result = await convertTaskFixtures(h, {
-          contribution: {
-            ...taskConversion,
-            lookups: taskConversion.lookups!.map((lookup) =>
-              lookup.key.id === TASK_LINEAGE.id
-                ? fixtureLookup(TASK_LINEAGE, [
-                    [
-                      id,
-                      {
-                        executionLineageId: id,
-                        lineageSlotPathJson: '[]',
-                        launchOrigin: 'manual',
-                        parentLaunchOrigin: null,
-                        derived: false,
-                        missingFields: ['lineage_slot_path_json'],
-                      },
-                    ],
-                  ])
-                : lookup,
-            ),
-          },
-          extra: [{ rules: [], validators: [], lookups: [fixtureLookup(repositoryUrlFacts, [])] }],
-        })
-        if (status === 'running') {
-          expect(result.summary.blocks.some((block) => block.code === expectedBlock)).toBe(true)
-          return
-        }
-        expect(result.summary.blocks).toEqual([])
-        expect(result.sink.rows('task_definitions')).toMatchObject([
-          { task_id: id, subject_kind: 'unknown', source_id: anchor },
-        ])
-        expect(result.sink.rows('task_launch_contexts')).toMatchObject([
-          { task_id: id, execution_lineage_id: null, lineage_slot_path_json: null },
-        ])
-        expect(result.sink.rows('execution_legacy_evidence')).toMatchObject([
-          { task_id: id, provenance_quality: 'unknown' },
-        ])
-        const target = await createTestDb(
-          h.sourceHarness.provider === 'sqlite'
-            ? { provider: 'sqlite' }
-            : { provider: 'postgresql', urlEnv: resolvePostgresqlTestUrlEnv(process.env)! },
-        )
-        try {
-          const tables = tablesOf(target.db)
-          await target.session.transaction(async (tx) => {
-            const order: readonly Table[] = [
-              tables.tasks,
-              tables.taskDefinitions,
-              tables.taskLaunchContexts,
-              tables.taskWorkspaces,
-              tables.taskRepositoryMounts,
-              tables.taskSpaceNodes,
-            ]
-            for (const table of order)
-              for (const row of result.sink.rows(getTableName(table))) {
-                const values = Object.fromEntries(
-                  Object.entries(getTableColumns(table)).map(([key, column]) => [
-                    key,
-                    row[column.name],
-                  ]),
-                )
-                await tx.insert(table).values(values)
-              }
-            await insertOne(
-              tx,
-              tables.taskExecutionGenerations,
-              initialTaskExecutionGeneration(id, 1001),
-            )
+describeV2Providers(
+  'RFC-395 W1 unknown historical task stays readable',
+  (h) => {
+    for (const [anchor, expectedBlock] of [
+      [TASK_DEFINITION_HOSTS.agent.id, 'v2-task-subject-mismatch'],
+      ['', 'v2-task-definition-incomplete'],
+    ] as const)
+      for (const status of ['done', 'failed', 'canceled', 'running'] as const)
+        test(`${anchor || 'missing-anchor'} ${status}: unknown subject and lineage retain headers, evidence and original anchor`, async () => {
+          await h.install()
+          const id = `unknown-${anchor || 'missing-anchor'}-${status}`
+          await writeTaskFixture(
+            h,
+            taskRow(id, {
+              status,
+              workflow_id: anchor,
+              source_agent_name: '',
+              worktree_path: '',
+              repo_path: '',
+              base_commit: null,
+            }),
+          )
+          const result = await convertTaskFixtures(h, {
+            contribution: {
+              ...taskConversion,
+              lookups: taskConversion.lookups!.map((lookup) =>
+                lookup.key.id === TASK_LINEAGE.id
+                  ? fixtureLookup(TASK_LINEAGE, [
+                      [
+                        id,
+                        {
+                          executionLineageId: id,
+                          lineageSlotPathJson: '[]',
+                          launchOrigin: 'manual',
+                          parentLaunchOrigin: null,
+                          derived: false,
+                          missingFields: ['lineage_slot_path_json'],
+                        },
+                      ],
+                    ])
+                  : lookup,
+              ),
+            },
+            extra: [
+              { rules: [], validators: [], lookups: [fixtureLookup(repositoryUrlFacts, [])] },
+            ],
           })
-          const detail = await createTaskDetailQueries(
-            target.db,
-            createWorkflowExecutionQueries,
-          ).read(id)
-          expect(detail?.task).toMatchObject({
-            id,
-            status,
-            workflowId: anchor,
-            workflowName: null,
-          })
-          expect(
-            await loadTaskProjection({ db: target.db, createWorkflowExecutionQueries }, id),
-          ).toMatchObject({
-            id,
-            workflowId: anchor,
-            workflowName: null,
-          })
-          expect(
-            await taskListSummariesProjection(target.db, workflowNameExpression, {}),
-          ).toMatchObject([{ id, workflowId: anchor, workflowName: null }])
-          const page = createTaskListPage({
-            db: target.db,
-            workflowName: workflowNameExpression,
-            owners: {
-              async loadOwnerIdentities() {
+          if (status === 'running') {
+            expect(result.summary.blocks.some((block) => block.code === expectedBlock)).toBe(true)
+            return
+          }
+          expect(result.summary.blocks).toEqual([])
+          expect(result.sink.rows('task_definitions')).toMatchObject([
+            { task_id: id, subject_kind: 'unknown', source_id: anchor },
+          ])
+          expect(result.sink.rows('task_launch_contexts')).toMatchObject([
+            { task_id: id, execution_lineage_id: null, lineage_slot_path_json: null },
+          ])
+          expect(result.sink.rows('execution_legacy_evidence')).toMatchObject([
+            { task_id: id, provenance_quality: 'unknown' },
+          ])
+          const target = await createTestDb(
+            h.sourceHarness.provider === 'sqlite'
+              ? { provider: 'sqlite' }
+              : { provider: 'postgresql', urlEnv: resolvePostgresqlTestUrlEnv(process.env)! },
+          )
+          try {
+            const tables = tablesOf(target.db)
+            await target.session.transaction(async (tx) => {
+              const order: readonly Table[] = [
+                tables.tasks,
+                tables.taskDefinitions,
+                tables.taskLaunchContexts,
+                tables.taskWorkspaces,
+                tables.taskRepositoryMounts,
+                tables.taskSpaceNodes,
+              ]
+              for (const table of order)
+                for (const row of result.sink.rows(getTableName(table))) {
+                  const values = Object.fromEntries(
+                    Object.entries(getTableColumns(table)).map(([key, column]) => [
+                      key,
+                      row[column.name],
+                    ]),
+                  )
+                  await tx.insert(table).values(values)
+                }
+              await insertOne(
+                tx,
+                tables.taskExecutionGenerations,
+                initialTaskExecutionGeneration(id, 1001),
+              )
+            })
+            const detail = await createTaskDetailQueries(
+              target.db,
+              createWorkflowExecutionQueries,
+            ).read(id)
+            expect(detail?.task).toMatchObject({
+              id,
+              status,
+              workflowId: anchor,
+              workflowName: null,
+            })
+            expect(
+              await loadTaskProjection({ db: target.db, createWorkflowExecutionQueries }, id),
+            ).toMatchObject({
+              id,
+              workflowId: anchor,
+              workflowName: null,
+            })
+            expect(
+              await taskListSummariesProjection(target.db, workflowNameExpression, {}),
+            ).toMatchObject([{ id, workflowId: anchor, workflowName: null }])
+            const page = createTaskListPage({
+              db: target.db,
+              workflowName: workflowNameExpression,
+              owners: {
+                async loadOwnerIdentities() {
+                  return new Map()
+                },
+              },
+              async failureCodes() {
                 return new Map()
               },
-            },
-            async failureCodes() {
-              return new Map()
-            },
-          })
-          for (const options of [{}, { catalogVisibility: 'public' as const }]) {
-            const response = await page.list(
-              { userId: 'reader', canReadAllTasks: true },
-              { view: 'all' },
-              options,
-            )
-            expect(response.items).toMatchObject([{ id, workflowId: anchor, workflowName: null }])
+            })
+            for (const options of [{}, { catalogVisibility: 'public' as const }]) {
+              const response = await page.list(
+                { userId: 'reader', canReadAllTasks: true },
+                { view: 'all' },
+                options,
+              )
+              expect(response.items).toMatchObject([{ id, workflowId: anchor, workflowName: null }])
+            }
+          } finally {
+            await target.close()
           }
-        } finally {
-          await target.close()
-        }
-      }, 180_000)
-})
+        }, 180_000)
+  },
+  { initialSourceVersion: 'head' },
+)

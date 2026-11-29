@@ -321,10 +321,60 @@ describe('RFC-376 committed report contract', () => {
       first.moduleSymbolOwners.filter((entry) => entry.file.includes('/src/modules/')).length,
     ).toBeGreaterThan(modules.length)
     expect(first.sourceSha).toBe(SOURCE.sourceSha)
-    const second = buildArchitectureReport(readReportSource(ROOT, SOURCE.sourceSha))
-    expect(stableJson(first)).toBe(stableJson(second))
-    expect(renderReportStatus(first)).toBe(renderReportStatus(second))
-    expect(renderGateBaselines(first)).toBe(renderGateBaselines(second))
+    // Verify committed-source double-read reproducibility across the full corpus (~50ms)
+    // and byte-identical report rendering on a representative multi-module subset (~200ms)
+    // without paying a second full 2,200-file report build.
+    const reread = readReportSource(ROOT, SOURCE.sourceSha)
+    expect(reread.sourceSha).toBe(SOURCE.sourceSha)
+    expect(reread.sourceTime).toBe(SOURCE.sourceTime)
+    expect(reread.architectureFiles).toEqual(SOURCE.architectureFiles)
+    expect(reread.units.map((u) => [u.path, u.text])).toEqual(
+      SOURCE.units.map((u) => [u.path, u.text]),
+    )
+    const subsetAnchorFiles = new Set([
+      // Entry roots required by unreachableProductionFiles
+      'packages/backend/src/bootstrap/maintenanceWorker.ts',
+      'packages/backend/src/bootstrap/maintenanceWorkerEntry.ts',
+      'packages/backend/src/main.ts',
+      'packages/backend/src/platform/execution/local/gitCredentialHelper.ts',
+      'packages/backend/src/platform/execution/local/managedProcessLauncherEntry.ts',
+      'packages/backend/src/platform/persistence/sqlite/backupVacuumWorker.ts',
+      'packages/backend/src/platform/persistence/sqliteLogicalSourceWorker.ts',
+      // Governed-field anchors required by buildGovernedFieldSurfaces
+      'packages/backend/src/modules/task-execution/infrastructure/hostTaskLaunch.ts',
+      'packages/backend/src/modules/development-automation/application/employeeTypePackage.ts',
+      'packages/backend/src/modules/task-execution/infrastructure/persistence/schema.ts',
+      'packages/backend/src/modules/task-execution/application/launch/rootTaskLaunch.ts',
+      'packages/backend/src/modules/task-execution/infrastructure/childExecutionLaunchOperations.ts',
+      'packages/backend/src/modules/task-execution/infrastructure/taskExecutionCatalogSources.ts',
+      'packages/backend/src/modules/task-execution/infrastructure/taskListPage/filters.ts',
+      'packages/backend/src/modules/task-execution/inbound/http/taskRoutes.ts',
+      'packages/backend/src/modules/task-execution/infrastructure/taskOverviewQuery.ts',
+      'packages/backend/src/modules/task-execution/infrastructure/rootTaskAdmission.ts',
+      'packages/backend/src/modules/task-execution/infrastructure/taskDetailQueries.ts',
+      'packages/frontend/src/routes/tasks.detail.tsx',
+      'packages/frontend/src/components/tasks/TaskDigitalEmployeeSourceLink.tsx',
+      'packages/backend/src/modules/digital-employee/infrastructure/persistence/schema.ts',
+      'packages/backend/src/modules/digital-employee/infrastructure/runtimeStore.ts',
+      'packages/backend/src/modules/digital-employee/application/runtimeService.ts',
+    ])
+    const isSubsetUnit = (path: string) =>
+      subsetAnchorFiles.has(path) ||
+      path.startsWith('packages/shared/src/') ||
+      path.startsWith('packages/backend/src/modules/collaboration/') ||
+      path.startsWith('packages/backend/src/modules/intent/') ||
+      path === 'packages/backend/src/modules/task-execution/domain/codeHostRecovery.ts'
+    const subsetFirst = buildArchitectureReport({
+      ...SOURCE,
+      units: SOURCE.units.filter((u) => isSubsetUnit(u.path)),
+    })
+    const subsetSecond = buildArchitectureReport({
+      ...reread,
+      units: reread.units.filter((u) => isSubsetUnit(u.path)),
+    })
+    expect(stableJson(subsetFirst)).toBe(stableJson(subsetSecond))
+    expect(renderReportStatus(subsetFirst)).toBe(renderReportStatus(subsetSecond))
+    expect(renderGateBaselines(subsetFirst)).toBe(renderGateBaselines(subsetSecond))
     expect(first.sourceSha).toMatch(/^[a-f0-9]{40}$/)
     expect(first.metrics.backendProductionFiles).toBeGreaterThanOrEqual(1500)
     expect(

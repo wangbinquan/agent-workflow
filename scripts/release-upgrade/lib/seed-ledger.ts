@@ -152,7 +152,12 @@ export function readSeed(path: string, epoch: 1 | 2, after: string): SeedFile {
   return seed
 }
 
-export function insertSeed(db: Database, seed: SeedFile, home: string): void {
+export function insertSeed(
+  db: Database,
+  seed: SeedFile,
+  home: string,
+  contentHome: string | null = home,
+): void {
   for (const [index, row] of seed.rows.entries()) {
     try {
       const allowed = new Set(columns(db, row.table).map(({ name }) => name))
@@ -168,7 +173,7 @@ export function insertSeed(db: Database, seed: SeedFile, home: string): void {
       throw new Error(`${seed.after} row ${index} (${row.table}): ${String(error)}`)
     }
   }
-  materializeSeedContent(seed, home)
+  if (contentHome !== null) materializeSeedContent(seed, contentHome)
 }
 
 export function materializeSeedContent(seed: SeedFile, home: string): void {
@@ -203,7 +208,8 @@ export function buildSeedDatabase(
     seeds?: string
     fixtures?: string
     exemptions?: CoverageExemption[]
-    contentHome?: string
+    rowHome?: string
+    contentHome?: string | null
     beforeMigration?: (db: Database, seed: SeedFile) => () => void
   } = {},
 ): BuildCoverage {
@@ -238,7 +244,9 @@ export function buildSeedDatabase(
       const file = join(seeds, `epoch${epoch}`, `${filename}.json`)
       if (!existsSync(file)) throw new Error(`Missing seed ledger entry: ${file}`)
       const seed = readSeed(file, epoch, after)
-      insertSeed(db, seed, options.contentHome ?? home)
+      const effectiveRowHome = options.rowHome ?? options.contentHome ?? home
+      const effectiveContentHome = options.contentHome === undefined ? home : options.contentHome
+      insertSeed(db, seed, effectiveRowHome, effectiveContentHome)
       for (const row of seed.rows)
         remember(
           row.table,

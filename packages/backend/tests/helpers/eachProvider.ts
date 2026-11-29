@@ -73,8 +73,9 @@ import type { persistenceSchemaBinding as PersistenceSchemaBindingFn } from '@/b
 import type { createPostgresqlTestDatabase as CreatePostgresqlTestDatabaseFn } from './testDatabase'
 
 const EPOCH2_META_DIGEST = digestSchemaContract(EPOCH2_META_TABLES)
-const POSTGRESQL_TEMPLATE_BUSY_MAX_ATTEMPTS = 6
+const POSTGRESQL_TEMPLATE_BUSY_MAX_ATTEMPTS = 16
 const POSTGRESQL_TEMPLATE_BUSY_BASE_DELAY_MS = 50
+const POSTGRESQL_TEMPLATE_BUSY_MAX_DELAY_MS = 600
 const POSTGRESQL_TEMPLATE_DRAIN_POLL_ATTEMPTS = 40
 const POSTGRESQL_TEMPLATE_DRAIN_POLL_DELAY_MS = 25
 
@@ -1196,7 +1197,12 @@ export async function createPostgresqlDatabaseFromTemplateWithFallback(
         return 'fallback'
       }
       if (code === '55006' && attempt < POSTGRESQL_TEMPLATE_BUSY_MAX_ATTEMPTS) {
-        const delayMs = POSTGRESQL_TEMPLATE_BUSY_BASE_DELAY_MS * attempt + ((attempt * 17) % 37)
+        const delayMs =
+          Math.min(
+            POSTGRESQL_TEMPLATE_BUSY_MAX_DELAY_MS,
+            Math.round(POSTGRESQL_TEMPLATE_BUSY_BASE_DELAY_MS * Math.pow(1.28, attempt - 1)),
+          ) +
+          ((attempt * 29) % 43)
         await sleep(delayMs)
         continue
       }

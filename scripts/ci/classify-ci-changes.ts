@@ -36,6 +36,7 @@ export interface ChangeClassificationResult {
 export const MAX_ANCESTOR_DISTANCE = 200
 export const MAX_RUN_PAGES = 2
 export const RUNS_PER_PAGE = 100
+export const INITIAL_RUNS_PER_PAGE = 20
 
 export const DOCS_ONLY_EXACT_PATHS = Object.freeze([
   'STATE.md',
@@ -235,6 +236,26 @@ export function isBackendTestOnlyPath(path: string): boolean {
   return true
 }
 
+/**
+ * RFC-632 Track B1: pure frontend unit test files (`packages/frontend/tests/**\/*.{test,spec}.ts(x)`
+ * or colocated `packages/frontend/src/**\/*.{test,spec}.ts(x)`, strictly excluding
+ * `tests/helpers/` and `tests/fixtures/`). Verified by AST guard in
+ * `rfc629-ci-optimization-invariants.test.ts` to have zero non-test imports/reads, so
+ * changes confined to these paths (+ backend test / docs) cannot affect built binaries or E2E.
+ */
+export function isFrontendTestOnlyPath(path: string): boolean {
+  if (!isValidRepoRelativePath(path)) return false
+  if (
+    path.startsWith('packages/frontend/tests/helpers/') ||
+    path.startsWith('packages/frontend/tests/fixtures/')
+  )
+    return false
+  return (
+    /^packages\/frontend\/tests\/.*\.(?:test|spec)\.tsx?$/.test(path) ||
+    /^packages\/frontend\/src\/.*\.(?:test|spec)\.tsx?$/.test(path)
+  )
+}
+
 export function classifyChangedPaths(paths: readonly string[]): {
   mode: CiMode
   runBackendFull: boolean
@@ -268,7 +289,9 @@ export function classifyChangedPaths(paths: readonly string[]): {
     }
   const runBackendFull = !paths.every((path) => isFrontendOnlyPath(path) || isDocsOnlyPath(path))
   const runFrontendFull = paths.some(isFrontendFullTriggerPath)
-  const runE2e = !paths.every((path) => isDocsOnlyPath(path) || isBackendTestOnlyPath(path))
+  const runE2e = !paths.every(
+    (path) => isDocsOnlyPath(path) || isBackendTestOnlyPath(path) || isFrontendTestOnlyPath(path),
+  )
   const fullHit = paths.find(isFullTriggerPath)
   if (fullHit !== undefined)
     return {
@@ -314,6 +337,67 @@ function failClosedFull(reason: string): ChangeClassificationResult {
   }
 }
 
+function findVerifiedGreenAncestor(options: {
+  runs: readonly CompletedWorkflowRun[]
+  seenRunIds?: Set<number>
+  compareHead: string
+  repository: string
+  currentRunId: number
+  git: CiGitRunner
+}): string | null {
+  const { runs, seenRunIds, compareHead, repository, currentRunId, git } = options
+  for (const run of runs) {
+    if (seenRunIds) {
+      if (seenRunIds.has(run.id)) continue
+      seenRunIds.add(run.id)
+    }
+    if (
+      run.conclusion !== 'success' ||
+      run.id === currentRunId ||
+      run.head_repository?.full_name !== repository ||
+      !isCommitSha(run.head_sha)
+    )
+      continue
+    if (git(['cat-file', '-e', `${run.head_sha}^{commit}`]).status !== 0) continue
+    if (git(['merge-base', '--is-ancestor', run.head_sha, compareHead]).status !== 0) continue
+    const distance = git(['rev-list', '--count', `${run.head_sha}..${compareHead}`])
+    const count = Number(distance.stdout.trim())
+    if (distance.status !== 0 || !Number.isSafeInteger(count) || count > MAX_ANCESTOR_DISTANCE)
+      continue
+    return run.head_sha
+  }
+  return null
+}
+
+function finalizeClassificationFromDiff(
+  git: CiGitRunner,
+  baseSha: string,
+  compareHead: string,
+): ChangeClassificationResult {
+  const diff = git(['diff', '--name-only', '-z', '--no-renames', baseSha, compareHead])
+  if (diff.status !== 0)
+    return failClosedFull(`git diff failed between ${baseSha} and ${compareHead}`)
+
+  const changed = parseNullSeparatedPaths(diff.stdout)
+  if (changed.length === 0)
+    return failClosedFull(
+      `empty diff between ${baseSha} and ${compareHead}; failing closed to full`,
+    )
+
+  const classified = classifyChangedPaths(changed)
+  return {
+    mode: classified.mode,
+    baseSha,
+    linksBaseSha: baseSha,
+    runBackendFull: classified.runBackendFull,
+    runFrontendFull: classified.runFrontendFull,
+    runE2e: classified.runE2e,
+    gitleaksBaseSha: baseSha,
+    reason: `${classified.reason} (${baseSha.slice(0, 8)}..${compareHead.slice(0, 8)})`,
+    changedCount: changed.length,
+  }
+}
+
 export function resolveCiClassification(options: {
   eventName: string
   payload: unknown
@@ -351,23 +435,13 @@ export function resolveCiClassification(options: {
     compareHead = headSha
     const runs = options.listCompletedMainPushRuns()
     if (!runs) return failClosedFull('GitHub Actions API unavailable; failing closed to full')
-    for (const run of runs) {
-      if (
-        run.conclusion !== 'success' ||
-        run.id === currentRunId ||
-        run.head_repository?.full_name !== repository ||
-        !isCommitSha(run.head_sha)
-      )
-        continue
-      if (git(['cat-file', '-e', `${run.head_sha}^{commit}`]).status !== 0) continue
-      if (git(['merge-base', '--is-ancestor', run.head_sha, compareHead]).status !== 0) continue
-      const distance = git(['rev-list', '--count', `${run.head_sha}..${compareHead}`])
-      const count = Number(distance.stdout.trim())
-      if (distance.status !== 0 || !Number.isSafeInteger(count) || count > MAX_ANCESTOR_DISTANCE)
-        continue
-      baseSha = run.head_sha
-      break
-    }
+    baseSha = findVerifiedGreenAncestor({
+      runs,
+      compareHead,
+      repository,
+      currentRunId,
+      git,
+    })
     if (!baseSha)
       return failClosedFull(
         `no verified green main push ancestor within ${MAX_ANCESTOR_DISTANCE} commits`,
@@ -376,28 +450,80 @@ export function resolveCiClassification(options: {
     return failClosedFull(`unsupported event '${eventName}'; failing closed to full`)
   }
 
-  const diff = git(['diff', '--name-only', '-z', '--no-renames', baseSha, compareHead])
-  if (diff.status !== 0)
-    return failClosedFull(`git diff failed between ${baseSha} and ${compareHead}`)
+  return finalizeClassificationFromDiff(git, baseSha, compareHead)
+}
 
-  const changed = parseNullSeparatedPaths(diff.stdout)
-  if (changed.length === 0)
-    return failClosedFull(
-      `empty diff between ${baseSha} and ${compareHead}; failing closed to full`,
-    )
+/**
+ * RFC-632: Gap-free lazy paginated async classifier used by the CLI entrypoint.
+ * Fetches page 1 with `per_page=20` (#1-#20); if no green ancestor is found and
+ * 20 runs were returned, fetches page 1 with `per_page=100` (#1-#100, skipping
+ * already-inspected run IDs); if still none and 100 runs were returned, fetches
+ * page 2 with `per_page=100` (#101-#200).
+ */
+export async function resolveCiClassificationAsync(options: {
+  eventName: string
+  payload: unknown
+  dispatchMode?: string
+  headSha: string
+  repository: string
+  currentRunId: number
+  git: CiGitRunner
+  listCompletedMainPushRunsPage: (
+    page: number,
+    perPage: number,
+  ) => Promise<readonly CompletedWorkflowRun[] | null>
+}): Promise<ChangeClassificationResult> {
+  const { eventName, dispatchMode, headSha, repository, currentRunId, git } = options
 
-  const classified = classifyChangedPaths(changed)
-  return {
-    mode: classified.mode,
-    baseSha,
-    linksBaseSha: baseSha,
-    runBackendFull: classified.runBackendFull,
-    runFrontendFull: classified.runFrontendFull,
-    runE2e: classified.runE2e,
-    gitleaksBaseSha: baseSha,
-    reason: `${classified.reason} (${baseSha.slice(0, 8)}..${compareHead.slice(0, 8)})`,
-    changedCount: changed.length,
+  if (eventName === 'workflow_dispatch' && dispatchMode !== 'auto') {
+    return failClosedFull(`manual workflow_dispatch requested mode=${dispatchMode || 'full'}`)
   }
+
+  if (eventName === 'pull_request') {
+    return resolveCiClassification({
+      ...options,
+      listCompletedMainPushRuns: () => [],
+    })
+  }
+
+  if (eventName !== 'push' && !(eventName === 'workflow_dispatch' && dispatchMode === 'auto')) {
+    return failClosedFull(`unsupported event '${eventName}'; failing closed to full`)
+  }
+
+  if (!isCommitSha(headSha)) return failClosedFull('GITHUB_SHA is missing or invalid')
+  const compareHead = headSha
+  const seenRunIds = new Set<number>()
+  const pagePlan: ReadonlyArray<{ readonly page: number; readonly perPage: number }> = [
+    { page: 1, perPage: INITIAL_RUNS_PER_PAGE },
+    ...Array.from({ length: MAX_RUN_PAGES }, (_, index) => ({
+      page: index + 1,
+      perPage: RUNS_PER_PAGE,
+    })),
+  ]
+
+  let baseSha: string | null = null
+  for (const { page, perPage } of pagePlan) {
+    const runs = await options.listCompletedMainPushRunsPage(page, perPage)
+    if (!runs) return failClosedFull('GitHub Actions API unavailable; failing closed to full')
+    baseSha = findVerifiedGreenAncestor({
+      runs,
+      seenRunIds,
+      compareHead,
+      repository,
+      currentRunId,
+      git,
+    })
+    if (baseSha) break
+    if (runs.length < perPage) break
+  }
+
+  if (!baseSha) {
+    return failClosedFull(
+      `no verified green main push ancestor within ${MAX_ANCESTOR_DISTANCE} commits`,
+    )
+  }
+
+  return finalizeClassificationFromDiff(git, baseSha, compareHead)
 }
 
 function runGit(args: readonly string[]): GitCommandResult {
@@ -413,42 +539,63 @@ function runGit(args: readonly string[]): GitCommandResult {
   }
 }
 
-function fetchCompletedMainPushRuns(repository: string): CompletedWorkflowRun[] | null {
+function parseWorkflowRunsPayload(rawText: string): CompletedWorkflowRun[] | null {
+  let parsed: { workflow_runs?: unknown }
+  try {
+    parsed = JSON.parse(rawText) as { workflow_runs?: unknown }
+  } catch {
+    return null
+  }
+  if (!Array.isArray(parsed.workflow_runs)) return null
   const runs: CompletedWorkflowRun[] = []
-  for (let page = 1; page <= MAX_RUN_PAGES; page++) {
-    const result = spawnSync(
-      'gh',
-      [
-        'api',
-        `repos/${repository}/actions/workflows/ci.yml/runs?branch=main&event=push&status=completed&per_page=${RUNS_PER_PAGE}&page=${page}`,
-      ],
-      { encoding: 'utf8', timeout: 30_000, maxBuffer: 16 * 1024 * 1024 },
-    )
-    if (result.status !== 0) return null
-    let parsed: { workflow_runs?: unknown }
+  for (const raw of parsed.workflow_runs) {
+    const entry = asRecord(raw)
+    const headRepo = asRecord(entry.head_repository)
+    if (typeof entry.id === 'number' && typeof entry.head_sha === 'string') {
+      runs.push({
+        id: entry.id,
+        conclusion: typeof entry.conclusion === 'string' ? entry.conclusion : null,
+        head_sha: entry.head_sha,
+        head_repository: {
+          full_name: typeof headRepo.full_name === 'string' ? headRepo.full_name : undefined,
+        },
+      })
+    }
+  }
+  return runs
+}
+
+async function fetchCompletedMainPushRunsPage(
+  repository: string,
+  page: number,
+  perPage: number,
+): Promise<CompletedWorkflowRun[] | null> {
+  const apiPath = `repos/${repository}/actions/workflows/ci.yml/runs?branch=main&event=push&status=completed&per_page=${perPage}&page=${page}`
+  const token = process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN
+  if (token) {
+    const apiBase = (process.env.GITHUB_API_URL ?? 'https://api.github.com').replace(/\/+$/, '')
     try {
-      parsed = JSON.parse(result.stdout) as { workflow_runs?: unknown }
+      const response = await fetch(`${apiBase}/${apiPath}`, {
+        headers: {
+          Accept: 'application/vnd.github+json',
+          Authorization: `Bearer ${token}`,
+          'X-GitHub-Api-Version': '2022-11-28',
+        },
+        signal: AbortSignal.timeout(30_000),
+      })
+      if (!response.ok) return null
+      return parseWorkflowRunsPayload(await response.text())
     } catch {
       return null
     }
-    if (!Array.isArray(parsed.workflow_runs)) return null
-    for (const raw of parsed.workflow_runs) {
-      const entry = asRecord(raw)
-      const headRepo = asRecord(entry.head_repository)
-      if (typeof entry.id === 'number' && typeof entry.head_sha === 'string') {
-        runs.push({
-          id: entry.id,
-          conclusion: typeof entry.conclusion === 'string' ? entry.conclusion : null,
-          head_sha: entry.head_sha,
-          head_repository: {
-            full_name: typeof headRepo.full_name === 'string' ? headRepo.full_name : undefined,
-          },
-        })
-      }
-    }
-    if (parsed.workflow_runs.length < RUNS_PER_PAGE) break
   }
-  return runs
+  const result = spawnSync('gh', ['api', apiPath], {
+    encoding: 'utf8',
+    timeout: 30_000,
+    maxBuffer: 16 * 1024 * 1024,
+  })
+  if (result.status !== 0) return null
+  return parseWorkflowRunsPayload(result.stdout)
 }
 
 if (import.meta.main) {
@@ -460,7 +607,7 @@ if (import.meta.main) {
   const currentRunId = Number(process.env.GITHUB_RUN_ID ?? '0')
   const dispatchMode = process.env.AW_DISPATCH_MODE
 
-  const result = resolveCiClassification({
+  const result = await resolveCiClassificationAsync({
     eventName,
     payload,
     dispatchMode,
@@ -468,7 +615,10 @@ if (import.meta.main) {
     repository,
     currentRunId: Number.isSafeInteger(currentRunId) ? currentRunId : 0,
     git: runGit,
-    listCompletedMainPushRuns: () => (repository ? fetchCompletedMainPushRuns(repository) : null),
+    listCompletedMainPushRunsPage: (page, perPage) =>
+      repository
+        ? fetchCompletedMainPushRunsPage(repository, page, perPage)
+        : Promise.resolve(null),
   })
 
   const outputPath = process.env.GITHUB_OUTPUT

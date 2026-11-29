@@ -1,3 +1,9 @@
+## 2026-11-28 RFC-632 CI 后端分片内多进程并行、构建与检测减负、E2E 与迁移体系加速及纯前端单测分层（In Progress；`design/RFC-632-ci-intra-runner-parallelism-e2e-and-build-acceleration/`）
+
+- **来由**：RFC-631 收口后，用户 2026-11-28 询问「还有进一步优化手段吗」，审阅基于 RFC-631 托管实测数据剖析出的 7 项零收缩提速（A1–A7）与 1 项纯前端单测路径分层（B1）后回复「推进全部，直接落地」。
+- **范围**：后端分片内 `K=3` 隔离进程并发池与 LCOV/timings 合并（core `10→5`、migration `28→12`、nightly `44→20`，`--shm-size=512m` + `max_connections=300`）+ 纯前端 66 文件快通道 4-worker 并行；修复 `vite.config.ts` 30.1s 顶层同步空等、`build-binary` 减负（去未消费 242 MiB 上传、`compression-level: 1`、单步 bash 后台并行 `opencode`、跨 OS `frontend/dist` 缓存、nightly `--e2e-only`）与 `detect-changes` `sparse-checkout`；`e2e/a11y.spec.ts` 3 路拆分 + 3 页并发、无构建 E2E 精简 `--filter '!@agent-workflow/frontend'` 安装 + `os-core`（19→23 文件）精准 `--list`、5 份重型 spec 拆分、SQLite 懒编 PG 计划（`getPostgresqlPlan()`）与 `AW_E2E_BUILD` 门控快速 auth/节拍；`helpers/model/` 7 表批量插数加速 `rfc359-w6-t26`/`rfc311` + PG 门 P0 优先队列/动态 `freeSlots` 与 6 槽并发、`tsconfig.promises.json` 与 `lint` 单步并行；复用 `initialSourceVersion` 消除单版本 `rfc395` harness 双建库、`V3Harness.installHead()` 集群模板与惰性参考库、独立纯 JSON 目录缓存 `AW_OP_SOURCE_CATALOG_CACHE_DIR` 接入 `actions/cache@v6`（保持 `aw-test-fixtures` 严格 job-local）、`releaseUpgrade/build.ts` 哨兵重写集群 PG 模板、PG resume 并发；Core 慢测清肥 + 批跑池二期 + 116 份前端纯 Node 单测入 `source-guards`；清理 `windows-platform`/`visual-regression-nightly` 误触发与纯前端单测 `run_e2e=false`（`ci-timings` fail-closed `skip-frontend-test-only`）。能力影响清单见 proposal §3。
+- **现状**：三件套已通过独立只读功能设计门（Round 5 `PASS`，0 P0 / 0 P1 / 0 P2），正在一次性完成 T1–T8 全部实现与回归测试编写，完成后集中进入 T9 验证、实现门与 T10 托管 CI 验收。
+
 ## 2026-11-28 全部 workflow 的 CI 红格修复（缺陷修复与测试修复，不走 RFC；`2189bd9df` / `d40876662`）
 
 用户要求「看下所有类型 ci 有没有挂的，都修好」，并在本会话明确授权连同其他 session 引入的失败一起修。逐个 workflow 按失败运行的 job / 日志与确切提交归因后修复，修后全部经托管运行确认：

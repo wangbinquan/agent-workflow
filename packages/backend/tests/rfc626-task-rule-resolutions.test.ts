@@ -174,739 +174,749 @@ async function seedBodyIssues(h: V2Harness, status: string): Promise<void> {
   await writeTaskFixture(h, count, { repos: [repoRow(count)] })
 }
 
-describeV2Providers('RFC-626 F1 task rule resolutions', (h) => {
-  test('automatic: every task-body issue of an unfinished task ends it instead of blocking', async () => {
-    await h.install()
-    await seedBodyIssues(h, 'running')
-    const { summary, sink } = await convert(h, { resolution: 'automatic' })
-    expect(summary.blocks).toEqual([])
-    for (const [id, code] of BODY_ISSUES) {
-      const entry = settled(summary, id)
-      expect(entry).toMatchObject({
-        taskId: id,
-        cause: 'unprovable-records',
-        originalStatus: 'running',
-        parentTaskId: null,
-      })
-      expect(entry!.blockCodes).toContain(code)
-      // After the ending the rule takes its existing "task cannot continue" path.
-      expect(taskTarget(sink, id)).toMatchObject({
-        status: 'canceled',
-        finished_at: 123,
-        error_summary: 'ended by upgrade',
-        error_message: 'ended-by-upgrade',
-      })
-      expect(
-        summary.historyOnly.some(
-          (row) => row.history?.taskId === id && row.history.execution === 'retryable-history',
-        ),
-      ).toBe(true)
-    }
-    // A finished parent is not ended.
-    expect(settled(summary, 'origin-parent')).toBeUndefined()
-  }, 180_000)
-
-  // The epoch-1 SQLite schema fills missing lineage on insert (0210 trigger), and a parent the
-  // child names must exist (FK); the unresolvable shape is injected at the converter seam.
-  test('both modes: an unfinished child whose lineage cannot be derived ends (automatic) or blocks (operator)', async () => {
-    await h.install()
-    await writeTaskFixture(h, taskRow('orphan-lineage', { status: 'awaiting_review' }))
-    const source = async () =>
-      overrideSourceValues(await h.sourceHarness.source(), 'tasks', (row) => ({
-        ...row,
-        parent_task_id: 'deleted-parent',
-        execution_lineage_id: null,
-        lineage_slot_path_json: null,
-      }))
-    const automatic = await convert(h, { resolution: 'automatic', source: await source() })
-    expect(automatic.summary.blocks).toEqual([])
-    expect(settled(automatic.summary, 'orphan-lineage')).toMatchObject({
-      cause: 'unprovable-records',
-      originalStatus: 'awaiting_review',
-      blockCodes: ['v2-task-lineage-unresolved'],
-    })
-    expect(taskTarget(automatic.sink, 'orphan-lineage')).toMatchObject({ status: 'canceled' })
-    const operator = await convert(h, { source: await source() })
-    expect(operator.summary.blocks.map((block) => [block.code, block.taskId])).toEqual([
-      ['v2-task-lineage-unresolved', 'orphan-lineage'],
-    ])
-  }, 180_000)
-
-  test('operator: the same unfinished tasks block exactly as before and nothing is settled', async () => {
-    await h.install()
-    await seedBodyIssues(h, 'running')
-    const { summary } = await convert(h)
-    expect(summary.plan).not.toHaveProperty('settlements')
-    for (const [id, code] of BODY_ISSUES)
-      expect(
-        summary.blocks.some(
-          (block) =>
-            block.code === code &&
-            block.taskId === id &&
-            JSON.stringify(block.detail).includes('"executableTask"'),
-        ),
-      ).toBe(true)
-  }, 180_000)
-
-  test('automatic: a finished task with the same issues keeps its read-only history', async () => {
-    await h.install()
-    await seedBodyIssues(h, 'failed')
-    const { summary, sink } = await convert(h, { resolution: 'automatic' })
-    expect(summary.blocks).toEqual([])
-    expect(settlements(summary)).toEqual([])
-    for (const [id] of BODY_ISSUES) {
-      expect(taskTarget(sink, id)).toMatchObject({ status: 'failed' })
-      expect(summary.historyOnly.some((row) => row.history?.taskId === id)).toBe(true)
-    }
-  }, 180_000)
-
-  test('automatic: an undecodable task name (SQLite storage class) ends the unfinished task', async () => {
-    if (h.sourceHarness.provider !== 'sqlite') return
-    await h.install()
-    await writeTaskFixture(
-      h,
-      taskRow('named', { status: 'awaiting_human', name: new Uint8Array([255]) }),
-    )
-    const { summary, sink } = await convert(h, { resolution: 'automatic' })
-    expect(summary.blocks).toEqual([])
-    expect(settled(summary, 'named')!.blockCodes).toContain('v2-task-name-undecodable')
-    expect(taskTarget(sink, 'named')).toMatchObject({ status: 'canceled' })
-  }, 180_000)
-
-  // ---- workspace preparation and hosted commands ----------------------------------------
-
-  const seedPreparations = async () => {
-    await writeTaskFixture(h, taskRow('prep', { status: 'running', worktree_path: '' }))
-    await h.write('task_workspace_preparations', [
-      {
-        id: 'bound',
-        admission_key: 'bound-admission',
-        request_digest: 'digest',
-        lane: 'repository-preparation',
-        state: 'preparing',
-        admitted_task_id: 'prep',
-        created_at: 1,
-        updated_at: 2,
-      },
-      {
-        id: 'unbound',
-        admission_key: 'unbound-admission',
-        request_digest: 'digest',
-        lane: 'repository-preparation',
-        state: 'prepared',
-        created_at: 1,
-        updated_at: 2,
-      },
-    ])
-    await h.write('hosted_workspace_commands', [
-      {
-        execution_id: 'command',
-        task_id: 'external-task',
-        business_task_id: 'business-task',
-        operation: 'prepare',
-        request_key: 'command',
-        request_json: '{ "original": true }',
-        state: 'running',
-        epoch: 1,
-        created_at: 1,
-        updated_at: 2,
-      },
-    ])
-  }
-
-  test('automatic: an in-flight preparation ends its task; an unbound one is kept; a hosted command is set aside', async () => {
-    await h.install()
-    await seedPreparations()
-    const { summary, sink } = await convert(h, {
-      resolution: 'automatic',
-      extra: [preparations],
-    })
-    expect(summary.blocks).toEqual([])
-    expect(settlements(summary)).toEqual([
-      {
-        taskId: 'prep',
-        cause: 'unprovable-records',
-        originalStatus: 'running',
-        blockCodes: ['v2-task-workspace-preparation-in-flight'],
-        parentTaskId: null,
-      },
-    ])
-    expect(taskTarget(sink, 'prep')).toMatchObject({ status: 'canceled' })
-    // The bound row now belongs to a task that cannot continue: the existing history path.
-    expect(decisions(summary, 'v2-task-workspace-preparation-history')).toMatchObject([
-      { taskId: 'prep', state: 'preparing', execution: 'retryable-history' },
-    ])
-    // §3.4 row 18: the unbound row takes the "no task" path and is reported as kept.
-    expect(decisions(summary, 'v2-task-workspace-preparation-orphan')).toMatchObject([
-      {
-        automatic: 'kept',
-        sourceTable: 'task_workspace_preparations',
-        sourceKey: key('task_workspace_preparations', 'unbound'),
-        taskId: null,
-        state: 'prepared',
-      },
-    ])
-    expect(
-      sink
-        .rows('task_workspace_preparations')
-        .map((row) => [row.id, row.state])
-        .sort(),
-    ).toEqual([
-      ['bound', 'preparing'],
-      ['unbound', 'prepared'],
-    ])
-    expect(sink.rows('hosted_workspace_commands')).toEqual([])
-    expect(
-      dispositions(sink).find(
-        (row) => row.sourceTable === 'hosted_workspace_commands' && row.class === 'archived',
-      )?.decision?.code,
-    ).toBe('v2-task-hosted-workspace-command-in-flight')
-    expect(
-      decisions(summary, 'v2-row-set-aside').some(
-        (payload) =>
-          (payload as { sourceTable?: string }).sourceTable === 'hosted_workspace_commands',
-      ),
-    ).toBe(true)
-  }, 180_000)
-
-  test('operator: the three in-flight rows still block as before', async () => {
-    await h.install()
-    await seedPreparations()
-    const { summary } = await convert(h, { extra: [preparations] })
-    expect(
-      summary.blocks.map((block) => [block.code, block.sourceTable, block.taskId]).sort(),
-    ).toEqual(
-      [
-        [
-          'v2-task-hosted-workspace-command-in-flight',
-          'hosted_workspace_commands',
-          'external-task',
-        ],
-        ['v2-task-workspace-preparation-in-flight', 'task_workspace_preparations', 'prep'],
-        ['v2-task-workspace-preparation-in-flight', 'task_workspace_preparations', null],
-      ].sort(),
-    )
-    expect(decisions(summary, 'v2-task-workspace-preparation-orphan')).toEqual([])
-  }, 180_000)
-
-  // ---- generation 0 ---------------------------------------------------------------------
-
-  for (const resolution of ['operator', 'automatic'] as const)
-    test(`${resolution}: generation 0 is emitted by the task rule from the task row, without runs`, async () => {
+describeV2Providers(
+  'RFC-626 F1 task rule resolutions',
+  (h) => {
+    test('automatic: every task-body issue of an unfinished task ends it instead of blocking', async () => {
       await h.install()
-      await writeTaskFixture(h, taskRow('plain'))
-      const { summary, sink, links } = await convert(h, { resolution })
+      await seedBodyIssues(h, 'running')
+      const { summary, sink } = await convert(h, { resolution: 'automatic' })
       expect(summary.blocks).toEqual([])
-      expect(sink.rows('task_execution_generations')).toEqual([
+      for (const [id, code] of BODY_ISSUES) {
+        const entry = settled(summary, id)
+        expect(entry).toMatchObject({
+          taskId: id,
+          cause: 'unprovable-records',
+          originalStatus: 'running',
+          parentTaskId: null,
+        })
+        expect(entry!.blockCodes).toContain(code)
+        // After the ending the rule takes its existing "task cannot continue" path.
+        expect(taskTarget(sink, id)).toMatchObject({
+          status: 'canceled',
+          finished_at: 123,
+          error_summary: 'ended by upgrade',
+          error_message: 'ended-by-upgrade',
+        })
+        expect(
+          summary.historyOnly.some(
+            (row) => row.history?.taskId === id && row.history.execution === 'retryable-history',
+          ),
+        ).toBe(true)
+      }
+      // A finished parent is not ended.
+      expect(settled(summary, 'origin-parent')).toBeUndefined()
+    }, 180_000)
+
+    // The epoch-1 SQLite schema fills missing lineage on insert (0210 trigger), and a parent the
+    // child names must exist (FK); the unresolvable shape is injected at the converter seam.
+    test('both modes: an unfinished child whose lineage cannot be derived ends (automatic) or blocks (operator)', async () => {
+      await h.install()
+      await writeTaskFixture(h, taskRow('orphan-lineage', { status: 'awaiting_review' }))
+      const source = async () =>
+        overrideSourceValues(await h.sourceHarness.source(), 'tasks', (row) => ({
+          ...row,
+          parent_task_id: 'deleted-parent',
+          execution_lineage_id: null,
+          lineage_slot_path_json: null,
+        }))
+      const automatic = await convert(h, { resolution: 'automatic', source: await source() })
+      expect(automatic.summary.blocks).toEqual([])
+      expect(settled(automatic.summary, 'orphan-lineage')).toMatchObject({
+        cause: 'unprovable-records',
+        originalStatus: 'awaiting_review',
+        blockCodes: ['v2-task-lineage-unresolved'],
+      })
+      expect(taskTarget(automatic.sink, 'orphan-lineage')).toMatchObject({ status: 'canceled' })
+      const operator = await convert(h, { source: await source() })
+      expect(operator.summary.blocks.map((block) => [block.code, block.taskId])).toEqual([
+        ['v2-task-lineage-unresolved', 'orphan-lineage'],
+      ])
+    }, 180_000)
+
+    test('operator: the same unfinished tasks block exactly as before and nothing is settled', async () => {
+      await h.install()
+      await seedBodyIssues(h, 'running')
+      const { summary } = await convert(h)
+      expect(summary.plan).not.toHaveProperty('settlements')
+      for (const [id, code] of BODY_ISSUES)
+        expect(
+          summary.blocks.some(
+            (block) =>
+              block.code === code &&
+              block.taskId === id &&
+              JSON.stringify(block.detail).includes('"executableTask"'),
+          ),
+        ).toBe(true)
+    }, 180_000)
+
+    test('automatic: a finished task with the same issues keeps its read-only history', async () => {
+      await h.install()
+      await seedBodyIssues(h, 'failed')
+      const { summary, sink } = await convert(h, { resolution: 'automatic' })
+      expect(summary.blocks).toEqual([])
+      expect(settlements(summary)).toEqual([])
+      for (const [id] of BODY_ISSUES) {
+        expect(taskTarget(sink, id)).toMatchObject({ status: 'failed' })
+        expect(summary.historyOnly.some((row) => row.history?.taskId === id)).toBe(true)
+      }
+    }, 180_000)
+
+    test('automatic: an undecodable task name (SQLite storage class) ends the unfinished task', async () => {
+      if (h.sourceHarness.provider !== 'sqlite') return
+      await h.install()
+      await writeTaskFixture(
+        h,
+        taskRow('named', { status: 'awaiting_human', name: new Uint8Array([255]) }),
+      )
+      const { summary, sink } = await convert(h, { resolution: 'automatic' })
+      expect(summary.blocks).toEqual([])
+      expect(settled(summary, 'named')!.blockCodes).toContain('v2-task-name-undecodable')
+      expect(taskTarget(sink, 'named')).toMatchObject({ status: 'canceled' })
+    }, 180_000)
+
+    // ---- workspace preparation and hosted commands ----------------------------------------
+
+    const seedPreparations = async () => {
+      await writeTaskFixture(h, taskRow('prep', { status: 'running', worktree_path: '' }))
+      await h.write('task_workspace_preparations', [
         {
-          task_id: 'plain',
-          generation_seq: 0,
-          cause: 'legacy-epoch1',
-          previous_generation_seq: null,
-          operation_ref: null,
-          created_at: 1001,
+          id: 'bound',
+          admission_key: 'bound-admission',
+          request_digest: 'digest',
+          lane: 'repository-preparation',
+          state: 'preparing',
+          admitted_task_id: 'prep',
+          created_at: 1,
+          updated_at: 2,
+        },
+        {
+          id: 'unbound',
+          admission_key: 'unbound-admission',
+          request_digest: 'digest',
+          lane: 'repository-preparation',
+          state: 'prepared',
+          created_at: 1,
+          updated_at: 2,
+        },
+      ])
+      await h.write('hosted_workspace_commands', [
+        {
+          execution_id: 'command',
+          task_id: 'external-task',
+          business_task_id: 'business-task',
+          operation: 'prepare',
+          request_key: 'command',
+          request_json: '{ "original": true }',
+          state: 'running',
+          epoch: 1,
+          created_at: 1,
+          updated_at: 2,
+        },
+      ])
+    }
+
+    test('automatic: an in-flight preparation ends its task; an unbound one is kept; a hosted command is set aside', async () => {
+      await h.install()
+      await seedPreparations()
+      const { summary, sink } = await convert(h, {
+        resolution: 'automatic',
+        extra: [preparations],
+      })
+      expect(summary.blocks).toEqual([])
+      expect(settlements(summary)).toEqual([
+        {
+          taskId: 'prep',
+          cause: 'unprovable-records',
+          originalStatus: 'running',
+          blockCodes: ['v2-task-workspace-preparation-in-flight'],
+          parentTaskId: null,
+        },
+      ])
+      expect(taskTarget(sink, 'prep')).toMatchObject({ status: 'canceled' })
+      // The bound row now belongs to a task that cannot continue: the existing history path.
+      expect(decisions(summary, 'v2-task-workspace-preparation-history')).toMatchObject([
+        { taskId: 'prep', state: 'preparing', execution: 'retryable-history' },
+      ])
+      // §3.4 row 18: the unbound row takes the "no task" path and is reported as kept.
+      expect(decisions(summary, 'v2-task-workspace-preparation-orphan')).toMatchObject([
+        {
+          automatic: 'kept',
+          sourceTable: 'task_workspace_preparations',
+          sourceKey: key('task_workspace_preparations', 'unbound'),
+          taskId: null,
+          state: 'prepared',
         },
       ])
       expect(
-        links
-          .get(`tasks|${key('tasks', 'plain')}`)!
-          .filter((target) => target.table === 'task_execution_generations'),
-      ).toHaveLength(1)
-    }, 180_000)
-
-  test('automatic: a finished task whose run group is set aside still has generation 0', async () => {
-    await h.install()
-    await writeTaskFixture(h, taskRow('old-runs'))
-    await h.write('node_runs', [
-      runValues('broken-run', { task_id: 'old-runs', runtime_params_json: '{bad', seq: 1 }),
-      runValues('fine-run', { task_id: 'old-runs', seq: 2, retry_index: 1 }),
-    ])
-    const { summary, sink } = await convert(h, {
-      resolution: 'automatic',
-      extra: [runContribution],
-    })
-    expect(summary.blocks).toEqual([])
-    expect(settlements(summary)).toEqual([])
-    expect(sink.rows('node_runs')).toEqual([])
-    expect(archivedAs(sink, 'node_runs', 'broken-run')).toBe('v2-source-codec')
-    expect(archivedAs(sink, 'node_runs', 'fine-run')).toBe('v2-group-member-blocked')
-    expect(taskTarget(sink, 'old-runs')).toMatchObject({ status: 'done' })
-    expect(
-      sink
-        .rows('task_execution_generations')
-        .filter((row) => row.task_id === 'old-runs')
-        .map((row) => row.generation_seq),
-    ).toEqual([0])
-  }, 180_000)
-
-  test('automatic: the same run group set aside under an unfinished task ends it, generation 0 kept', async () => {
-    await h.install()
-    await writeTaskFixture(h, taskRow('live-runs', { status: 'interrupted' }))
-    await h.write('node_runs', [
-      runValues('broken-live', { task_id: 'live-runs', runtime_params_json: '{bad' }),
-    ])
-    const { summary, sink } = await convert(h, {
-      resolution: 'automatic',
-      extra: [runContribution],
-    })
-    expect(summary.blocks).toEqual([])
-    expect(settled(summary, 'live-runs')).toMatchObject({
-      cause: 'unprovable-records',
-      originalStatus: 'interrupted',
-    })
-    expect(settled(summary, 'live-runs')!.blockCodes).toContain('v2-source-codec')
-    expect(taskTarget(sink, 'live-runs')).toMatchObject({ status: 'canceled' })
-    expect(sink.rows('node_runs')).toEqual([])
-    expect(
-      sink.rows('task_execution_generations').filter((row) => row.task_id === 'live-runs'),
-    ).toHaveLength(1)
-  }, 180_000)
-
-  // ---- mount ordinal 0 ------------------------------------------------------------------
-
-  for (const resolution of ['operator', 'automatic'] as const)
-    test(`${resolution}: when mount ordinal 0 cannot be carried, the other mounts are not either`, async () => {
-      await h.install()
-      const task = taskRow('multi', { repo_count: 2 })
-      await writeTaskFixture(h, task, {
-        repos: [
-          repoRow(task, { repo_index: 0, worktree_path: 'wrong' }),
-          repoRow(task, {
-            repo_index: 1,
-            mount_path: 'pkg',
-            worktree_dir_name: 'pkg',
-            worktree_path: '/work/multi/pkg',
-          }),
-        ],
-      })
-      const { summary, sink } = await convert(h, { resolution })
-      expect(summary.blocks).toEqual([])
-      expect(sink.rows('task_repository_mounts')).toEqual([])
-      const evidence = sink
-        .rows('execution_legacy_evidence')
-        .filter((row) => row.record_kind === 'task-repo')
-        .map((row) => Buffer.from(row.content_inline_bytes as Uint8Array).toString())
-      expect(evidence).toHaveLength(2)
+        sink
+          .rows('task_workspace_preparations')
+          .map((row) => [row.id, row.state])
+          .sort(),
+      ).toEqual([
+        ['bound', 'preparing'],
+        ['unbound', 'prepared'],
+      ])
+      expect(sink.rows('hosted_workspace_commands')).toEqual([])
       expect(
-        evidence.filter((content) => content.includes('v2-task-mount-first-mount-unavailable')),
-      ).toHaveLength(1)
-      expect(taskTarget(sink, 'multi')).toMatchObject({ status: 'done' })
-    }, 180_000)
-
-  // ---- rows the lookups cannot use ------------------------------------------------------
-
-  const UNUSABLE: readonly (readonly [string, string, DecodedSourceRow])[] = [
-    ['bad-status', 'status', { status: 'paused' }],
-    ['bad-space', 'space_kind', { space_kind: 'cloud' }],
-    ['bad-start', 'started_at', { started_at: 9007199254740993n }],
-    ['bad-version', 'workflow_version', { workflow_version: 9007199254740993n }],
-    ['bad-count', 'repo_count', { repo_count: 9007199254740993n }],
-  ]
-  const seedUnusable = async () => {
-    await writeTaskFixture(h, taskRow('good'))
-    for (const [id] of UNUSABLE) {
-      const task = taskRow(id)
-      await writeTaskFixture(h, task, id === 'bad-count' ? { repos: [repoRow(task)] } : {})
-    }
-    const overrides = new Map(UNUSABLE.map(([id, , values]) => [id, values]))
-    return overrideSourceValues(await h.sourceHarness.source(), 'tasks', (row) => ({
-      ...row,
-      ...(overrides.get(String(row.id)) ?? {}),
-    }))
-  }
-
-  test('operator: unusable task rows block row by row instead of aborting the conversion', async () => {
-    await h.install()
-    const source = await seedUnusable()
-    const { summary, sink } = await convert(h, { source })
-    for (const [id, column] of UNUSABLE)
+        dispositions(sink).find(
+          (row) => row.sourceTable === 'hosted_workspace_commands' && row.class === 'archived',
+        )?.decision?.code,
+      ).toBe('v2-task-hosted-workspace-command-in-flight')
       expect(
-        summary.blocks.find(
-          (block) => block.code === 'v2-task-row-unusable' && block.sourceKey === key('tasks', id),
+        decisions(summary, 'v2-row-set-aside').some(
+          (payload) =>
+            (payload as { sourceTable?: string }).sourceTable === 'hosted_workspace_commands',
         ),
-      ).toMatchObject({ scope: 'row', taskId: id, missingFields: [column], detail: { column } })
-    expect(sink.rows('tasks').map((row) => row.id)).toEqual(['good'])
-  }, 180_000)
+      ).toBe(true)
+    }, 180_000)
 
-  test('automatic: unusable task rows are set aside and every other task converts', async () => {
-    await h.install()
-    const source = await seedUnusable()
-    const { summary, sink } = await convert(h, { resolution: 'automatic', source })
-    expect(summary.blocks).toEqual([])
-    for (const [id] of UNUSABLE) expect(archivedAs(sink, 'tasks', id)).toBe('v2-task-row-unusable')
-    expect(
-      dispositions(sink).find((row) => row.class === 'archived' && row.sourceTable === 'task_repos')
-        ?.decision?.code,
-    ).toBe('v2-group-member-blocked')
-    expect(sink.rows('tasks').map((row) => row.id)).toEqual(['good'])
-    expect(sink.rows('task_execution_generations').map((row) => row.task_id)).toEqual(['good'])
-  }, 180_000)
+    test('operator: the three in-flight rows still block as before', async () => {
+      await h.install()
+      await seedPreparations()
+      const { summary } = await convert(h, { extra: [preparations] })
+      expect(
+        summary.blocks.map((block) => [block.code, block.sourceTable, block.taskId]).sort(),
+      ).toEqual(
+        [
+          [
+            'v2-task-hosted-workspace-command-in-flight',
+            'hosted_workspace_commands',
+            'external-task',
+          ],
+          ['v2-task-workspace-preparation-in-flight', 'task_workspace_preparations', 'prep'],
+          ['v2-task-workspace-preparation-in-flight', 'task_workspace_preparations', null],
+        ].sort(),
+      )
+      expect(decisions(summary, 'v2-task-workspace-preparation-orphan')).toEqual([])
+    }, 180_000)
 
-  test('both modes: a repository index above 2^53 (SQLite) blocks its task group instead of aborting', async () => {
-    if (h.sourceHarness.provider !== 'sqlite') return
-    await h.install()
-    const task = taskRow('bad-index')
-    await writeTaskFixture(h, task, {
-      repos: [repoRow(task, { repo_index: 9007199254740993n })],
-    })
-    await writeTaskFixture(h, taskRow('fine'))
-    for (const resolution of ['operator', 'automatic'] as const) {
-      const { summary, sink } = await convert(h, { resolution })
-      expect(sink.rows('tasks').map((row) => row.id)).toEqual(['fine'])
-      if (resolution === 'operator')
-        expect(
-          summary.blocks.some(
-            (block) => block.code === 'v2-task-row-unusable' && block.sourceTable === 'task_repos',
-          ),
-        ).toBe(true)
-      else {
+    // ---- generation 0 ---------------------------------------------------------------------
+
+    for (const resolution of ['operator', 'automatic'] as const)
+      test(`${resolution}: generation 0 is emitted by the task rule from the task row, without runs`, async () => {
+        await h.install()
+        await writeTaskFixture(h, taskRow('plain'))
+        const { summary, sink, links } = await convert(h, { resolution })
         expect(summary.blocks).toEqual([])
-        expect(
-          dispositions(sink).find(
-            (row) => row.class === 'archived' && row.sourceTable === 'task_repos',
-          )?.decision?.code,
-        ).toBe('v2-task-row-unusable')
-      }
-    }
-  }, 180_000)
-
-  test('both modes: an undecodable task row no longer aborts; a running child set aside ends its parent', async () => {
-    await h.install()
-    await writeTaskFixture(h, taskRow('fine'))
-    await writeTaskFixture(h, taskRow('waiting', { status: 'running' }))
-    await writeTaskFixture(
-      h,
-      taskRow('broken-child', {
-        status: 'running',
-        parent_task_id: 'waiting',
-        ref_closure_json: '{bad',
-      }),
-    )
-    await writeTaskFixture(h, taskRow('unaffected', { status: 'running' }))
-    await writeTaskFixture(
-      h,
-      taskRow('old-child', {
-        status: 'done',
-        parent_task_id: 'unaffected',
-        ref_closure_json: '{bad',
-      }),
-    )
-    for (const resolution of ['operator', 'automatic'] as const) {
-      const { summary, sink } = await convert(h, { resolution })
-      if (resolution === 'operator') {
-        expect(
-          summary.blocks
-            .filter((block) => block.code === 'v2-source-codec')
-            .map((block) => block.taskId)
-            .sort(),
-        ).toEqual(['broken-child', 'old-child'])
-        expect(
-          sink
-            .rows('tasks')
-            .map((row) => row.id)
-            .sort(),
-        ).toEqual(['fine', 'unaffected', 'waiting'])
-      } else {
-        expect(summary.blocks).toEqual([])
-        expect(settlements(summary)).toEqual([
+        expect(sink.rows('task_execution_generations')).toEqual([
           {
-            taskId: 'waiting',
-            cause: 'unprovable-records',
-            originalStatus: 'running',
-            blockCodes: ['v2-source-codec'],
-            parentTaskId: null,
+            task_id: 'plain',
+            generation_seq: 0,
+            cause: 'legacy-epoch1',
+            previous_generation_seq: null,
+            operation_ref: null,
+            created_at: 1001,
           },
         ])
-        expect(archivedAs(sink, 'tasks', 'broken-child')).toBe('v2-source-codec')
-        expect(archivedAs(sink, 'tasks', 'old-child')).toBe('v2-source-codec')
-        expect(taskTarget(sink, 'waiting')).toMatchObject({ status: 'canceled' })
-        expect(taskTarget(sink, 'unaffected')).toMatchObject({ status: 'running' })
-        expect(taskTarget(sink, 'fine')).toMatchObject({ status: 'done' })
+        expect(
+          links
+            .get(`tasks|${key('tasks', 'plain')}`)!
+            .filter((target) => target.table === 'task_execution_generations'),
+        ).toHaveLength(1)
+      }, 180_000)
+
+    test('automatic: a finished task whose run group is set aside still has generation 0', async () => {
+      await h.install()
+      await writeTaskFixture(h, taskRow('old-runs'))
+      await h.write('node_runs', [
+        runValues('broken-run', { task_id: 'old-runs', runtime_params_json: '{bad', seq: 1 }),
+        runValues('fine-run', { task_id: 'old-runs', seq: 2, retry_index: 1 }),
+      ])
+      const { summary, sink } = await convert(h, {
+        resolution: 'automatic',
+        extra: [runContribution],
+      })
+      expect(summary.blocks).toEqual([])
+      expect(settlements(summary)).toEqual([])
+      expect(sink.rows('node_runs')).toEqual([])
+      expect(archivedAs(sink, 'node_runs', 'broken-run')).toBe('v2-source-codec')
+      expect(archivedAs(sink, 'node_runs', 'fine-run')).toBe('v2-group-member-blocked')
+      expect(taskTarget(sink, 'old-runs')).toMatchObject({ status: 'done' })
+      expect(
+        sink
+          .rows('task_execution_generations')
+          .filter((row) => row.task_id === 'old-runs')
+          .map((row) => row.generation_seq),
+      ).toEqual([0])
+    }, 180_000)
+
+    test('automatic: the same run group set aside under an unfinished task ends it, generation 0 kept', async () => {
+      await h.install()
+      await writeTaskFixture(h, taskRow('live-runs', { status: 'interrupted' }))
+      await h.write('node_runs', [
+        runValues('broken-live', { task_id: 'live-runs', runtime_params_json: '{bad' }),
+      ])
+      const { summary, sink } = await convert(h, {
+        resolution: 'automatic',
+        extra: [runContribution],
+      })
+      expect(summary.blocks).toEqual([])
+      expect(settled(summary, 'live-runs')).toMatchObject({
+        cause: 'unprovable-records',
+        originalStatus: 'interrupted',
+      })
+      expect(settled(summary, 'live-runs')!.blockCodes).toContain('v2-source-codec')
+      expect(taskTarget(sink, 'live-runs')).toMatchObject({ status: 'canceled' })
+      expect(sink.rows('node_runs')).toEqual([])
+      expect(
+        sink.rows('task_execution_generations').filter((row) => row.task_id === 'live-runs'),
+      ).toHaveLength(1)
+    }, 180_000)
+
+    // ---- mount ordinal 0 ------------------------------------------------------------------
+
+    for (const resolution of ['operator', 'automatic'] as const)
+      test(`${resolution}: when mount ordinal 0 cannot be carried, the other mounts are not either`, async () => {
+        await h.install()
+        const task = taskRow('multi', { repo_count: 2 })
+        await writeTaskFixture(h, task, {
+          repos: [
+            repoRow(task, { repo_index: 0, worktree_path: 'wrong' }),
+            repoRow(task, {
+              repo_index: 1,
+              mount_path: 'pkg',
+              worktree_dir_name: 'pkg',
+              worktree_path: '/work/multi/pkg',
+            }),
+          ],
+        })
+        const { summary, sink } = await convert(h, { resolution })
+        expect(summary.blocks).toEqual([])
+        expect(sink.rows('task_repository_mounts')).toEqual([])
+        const evidence = sink
+          .rows('execution_legacy_evidence')
+          .filter((row) => row.record_kind === 'task-repo')
+          .map((row) => Buffer.from(row.content_inline_bytes as Uint8Array).toString())
+        expect(evidence).toHaveLength(2)
+        expect(
+          evidence.filter((content) => content.includes('v2-task-mount-first-mount-unavailable')),
+        ).toHaveLength(1)
+        expect(taskTarget(sink, 'multi')).toMatchObject({ status: 'done' })
+      }, 180_000)
+
+    // ---- rows the lookups cannot use ------------------------------------------------------
+
+    const UNUSABLE: readonly (readonly [string, string, DecodedSourceRow])[] = [
+      ['bad-status', 'status', { status: 'paused' }],
+      ['bad-space', 'space_kind', { space_kind: 'cloud' }],
+      ['bad-start', 'started_at', { started_at: 9007199254740993n }],
+      ['bad-version', 'workflow_version', { workflow_version: 9007199254740993n }],
+      ['bad-count', 'repo_count', { repo_count: 9007199254740993n }],
+    ]
+    const seedUnusable = async () => {
+      await writeTaskFixture(h, taskRow('good'))
+      for (const [id] of UNUSABLE) {
+        const task = taskRow(id)
+        await writeTaskFixture(h, task, id === 'bad-count' ? { repos: [repoRow(task)] } : {})
+      }
+      const overrides = new Map(UNUSABLE.map(([id, , values]) => [id, values]))
+      return overrideSourceValues(await h.sourceHarness.source(), 'tasks', (row) => ({
+        ...row,
+        ...(overrides.get(String(row.id)) ?? {}),
+      }))
+    }
+
+    test('operator: unusable task rows block row by row instead of aborting the conversion', async () => {
+      await h.install()
+      const source = await seedUnusable()
+      const { summary, sink } = await convert(h, { source })
+      for (const [id, column] of UNUSABLE)
+        expect(
+          summary.blocks.find(
+            (block) =>
+              block.code === 'v2-task-row-unusable' && block.sourceKey === key('tasks', id),
+          ),
+        ).toMatchObject({ scope: 'row', taskId: id, missingFields: [column], detail: { column } })
+      expect(sink.rows('tasks').map((row) => row.id)).toEqual(['good'])
+    }, 180_000)
+
+    test('automatic: unusable task rows are set aside and every other task converts', async () => {
+      await h.install()
+      const source = await seedUnusable()
+      const { summary, sink } = await convert(h, { resolution: 'automatic', source })
+      expect(summary.blocks).toEqual([])
+      for (const [id] of UNUSABLE)
+        expect(archivedAs(sink, 'tasks', id)).toBe('v2-task-row-unusable')
+      expect(
+        dispositions(sink).find(
+          (row) => row.class === 'archived' && row.sourceTable === 'task_repos',
+        )?.decision?.code,
+      ).toBe('v2-group-member-blocked')
+      expect(sink.rows('tasks').map((row) => row.id)).toEqual(['good'])
+      expect(sink.rows('task_execution_generations').map((row) => row.task_id)).toEqual(['good'])
+    }, 180_000)
+
+    test('both modes: a repository index above 2^53 (SQLite) blocks its task group instead of aborting', async () => {
+      if (h.sourceHarness.provider !== 'sqlite') return
+      await h.install()
+      const task = taskRow('bad-index')
+      await writeTaskFixture(h, task, {
+        repos: [repoRow(task, { repo_index: 9007199254740993n })],
+      })
+      await writeTaskFixture(h, taskRow('fine'))
+      for (const resolution of ['operator', 'automatic'] as const) {
+        const { summary, sink } = await convert(h, { resolution })
+        expect(sink.rows('tasks').map((row) => row.id)).toEqual(['fine'])
+        if (resolution === 'operator')
+          expect(
+            summary.blocks.some(
+              (block) =>
+                block.code === 'v2-task-row-unusable' && block.sourceTable === 'task_repos',
+            ),
+          ).toBe(true)
+        else {
+          expect(summary.blocks).toEqual([])
+          expect(
+            dispositions(sink).find(
+              (row) => row.class === 'archived' && row.sourceTable === 'task_repos',
+            )?.decision?.code,
+          ).toBe('v2-task-row-unusable')
+        }
+      }
+    }, 180_000)
+
+    test('both modes: an undecodable task row no longer aborts; a running child set aside ends its parent', async () => {
+      await h.install()
+      await writeTaskFixture(h, taskRow('fine'))
+      await writeTaskFixture(h, taskRow('waiting', { status: 'running' }))
+      await writeTaskFixture(
+        h,
+        taskRow('broken-child', {
+          status: 'running',
+          parent_task_id: 'waiting',
+          ref_closure_json: '{bad',
+        }),
+      )
+      await writeTaskFixture(h, taskRow('unaffected', { status: 'running' }))
+      await writeTaskFixture(
+        h,
+        taskRow('old-child', {
+          status: 'done',
+          parent_task_id: 'unaffected',
+          ref_closure_json: '{bad',
+        }),
+      )
+      for (const resolution of ['operator', 'automatic'] as const) {
+        const { summary, sink } = await convert(h, { resolution })
+        if (resolution === 'operator') {
+          expect(
+            summary.blocks
+              .filter((block) => block.code === 'v2-source-codec')
+              .map((block) => block.taskId)
+              .sort(),
+          ).toEqual(['broken-child', 'old-child'])
+          expect(
+            sink
+              .rows('tasks')
+              .map((row) => row.id)
+              .sort(),
+          ).toEqual(['fine', 'unaffected', 'waiting'])
+        } else {
+          expect(summary.blocks).toEqual([])
+          expect(settlements(summary)).toEqual([
+            {
+              taskId: 'waiting',
+              cause: 'unprovable-records',
+              originalStatus: 'running',
+              blockCodes: ['v2-source-codec'],
+              parentTaskId: null,
+            },
+          ])
+          expect(archivedAs(sink, 'tasks', 'broken-child')).toBe('v2-source-codec')
+          expect(archivedAs(sink, 'tasks', 'old-child')).toBe('v2-source-codec')
+          expect(taskTarget(sink, 'waiting')).toMatchObject({ status: 'canceled' })
+          expect(taskTarget(sink, 'unaffected')).toMatchObject({ status: 'running' })
+          expect(taskTarget(sink, 'fine')).toMatchObject({ status: 'done' })
+        }
+      }
+    }, 180_000)
+
+    // ---- unreadable cache URL -------------------------------------------------------------
+
+    const linkedUrl = 'https://example.test/group/linked.git'
+    const conflictUrl = 'https://example.test/group/conflict.git'
+    const urlFacts: readonly (readonly [string, RepositoryUrlFact])[] = [
+      [
+        repositoryUrlFactKey(linkedUrl),
+        {
+          state: 'blocked',
+          cachedRepoId: 'cache-linked',
+          repoUrl: linkedUrl,
+          rawUrlDigest: null,
+          factIds: ['repository-url:cache-linked'],
+          reason: 'v2-boot-url-key-missing',
+        },
+      ],
+      [
+        repositoryUrlFactKey(conflictUrl),
+        {
+          state: 'blocked',
+          cachedRepoId: null,
+          repoUrl: conflictUrl,
+          rawUrlDigest: null,
+          factIds: [],
+          reason: 'v2-boot-url-reference-conflict',
+        },
+      ],
+    ]
+    const seedUrls = async () => {
+      for (const [id, url] of [
+        ['linked', linkedUrl],
+        ['unlinked', conflictUrl],
+      ] as const) {
+        const task = taskRow(id, { status: 'running', repo_url: url, cached_repo_id: null })
+        await writeTaskFixture(h, task, { repos: [repoRow(task)] })
       }
     }
-  }, 180_000)
 
-  // ---- unreadable cache URL -------------------------------------------------------------
+    test('operator: an unreadable cache URL still blocks the task', async () => {
+      await h.install()
+      await seedUrls()
+      const { summary, sink } = await convert(h, { urlFacts })
+      expect(
+        summary.blocks
+          .filter((block) => block.code === 'v2-boot-url-key-missing')
+          .map((block) => block.sourceTable)
+          .sort(),
+      ).toEqual(['task_repos', 'tasks'])
+      expect(sink.rows('tasks')).toEqual([])
+    }, 180_000)
 
-  const linkedUrl = 'https://example.test/group/linked.git'
-  const conflictUrl = 'https://example.test/group/conflict.git'
-  const urlFacts: readonly (readonly [string, RepositoryUrlFact])[] = [
-    [
-      repositoryUrlFactKey(linkedUrl),
-      {
-        state: 'blocked',
-        cachedRepoId: 'cache-linked',
-        repoUrl: linkedUrl,
-        rawUrlDigest: null,
-        factIds: ['repository-url:cache-linked'],
-        reason: 'v2-boot-url-key-missing',
-      },
-    ],
-    [
-      repositoryUrlFactKey(conflictUrl),
-      {
-        state: 'blocked',
-        cachedRepoId: null,
-        repoUrl: conflictUrl,
-        rawUrlDigest: null,
-        factIds: [],
-        reason: 'v2-boot-url-reference-conflict',
-      },
-    ],
-  ]
-  const seedUrls = async () => {
-    for (const [id, url] of [
-      ['linked', linkedUrl],
-      ['unlinked', conflictUrl],
-    ] as const) {
-      const task = taskRow(id, { status: 'running', repo_url: url, cached_repo_id: null })
+    test('automatic: an unreadable cache URL keeps the task, linked to the cache by URL hash', async () => {
+      await h.install()
+      await seedUrls()
+      const { summary, sink } = await convert(h, { resolution: 'automatic', urlFacts })
+      expect(summary.blocks).toEqual([])
+      expect(settlements(summary)).toEqual([])
+      expect(taskTarget(sink, 'linked')).toMatchObject({ status: 'running' })
+      const requested = (id: string) =>
+        JSON.parse(
+          String(sink.rows('task_workspaces').find((row) => row.task_id === id)!.requested_source),
+        ) as { cachedRepoId: string | null }
+      expect(requested('linked').cachedRepoId).toBe('cache-linked')
+      expect(requested('unlinked').cachedRepoId).toBeNull()
+      expect(
+        sink
+          .rows('task_repository_mounts')
+          .map((row) => [row.task_id, row.cached_repo_id])
+          .sort(),
+      ).toEqual([
+        ['linked', 'cache-linked'],
+        ['unlinked', null],
+      ])
+      const kept = decisions(summary, 'v2-boot-url-kept-unreadable') as {
+        sourceTable: string
+        taskId: string
+        cachedRepoId: string | null
+        reason: string
+        automatic: string
+      }[]
+      expect(
+        kept
+          .map((entry) => [entry.taskId, entry.sourceTable, entry.cachedRepoId, entry.reason])
+          .sort(),
+      ).toEqual(
+        [
+          ['linked', 'task_repos', 'cache-linked', 'v2-boot-url-key-missing'],
+          ['linked', 'tasks', 'cache-linked', 'v2-boot-url-key-missing'],
+          ['unlinked', 'task_repos', null, 'v2-boot-url-reference-conflict'],
+          ['unlinked', 'tasks', null, 'v2-boot-url-reference-conflict'],
+        ].sort(),
+      )
+      expect(kept.every((entry) => entry.automatic === 'kept')).toBe(true)
+    }, 180_000)
+
+    // Implementation gate G2-3: a cache row that could not be decoded is set aside by the cache
+    // rule; the task and its mount that name it by hash are kept without a cache ID (as the
+    // schedule rule keeps a schedule unlinked), never pointed at a row the new database lacks.
+    test('automatic: a cache that is set aside for its own row is not linked by URL hash', async () => {
+      await h.install()
+      const codecUrl = 'https://example.test/group/codec.git'
+      const task = taskRow('codec', { status: 'running', repo_url: codecUrl, cached_repo_id: null })
       await writeTaskFixture(h, task, { repos: [repoRow(task)] })
-    }
-  }
-
-  test('operator: an unreadable cache URL still blocks the task', async () => {
-    await h.install()
-    await seedUrls()
-    const { summary, sink } = await convert(h, { urlFacts })
-    expect(
-      summary.blocks
-        .filter((block) => block.code === 'v2-boot-url-key-missing')
-        .map((block) => block.sourceTable)
-        .sort(),
-    ).toEqual(['task_repos', 'tasks'])
-    expect(sink.rows('tasks')).toEqual([])
-  }, 180_000)
-
-  test('automatic: an unreadable cache URL keeps the task, linked to the cache by URL hash', async () => {
-    await h.install()
-    await seedUrls()
-    const { summary, sink } = await convert(h, { resolution: 'automatic', urlFacts })
-    expect(summary.blocks).toEqual([])
-    expect(settlements(summary)).toEqual([])
-    expect(taskTarget(sink, 'linked')).toMatchObject({ status: 'running' })
-    const requested = (id: string) =>
-      JSON.parse(
-        String(sink.rows('task_workspaces').find((row) => row.task_id === id)!.requested_source),
-      ) as { cachedRepoId: string | null }
-    expect(requested('linked').cachedRepoId).toBe('cache-linked')
-    expect(requested('unlinked').cachedRepoId).toBeNull()
-    expect(
-      sink
-        .rows('task_repository_mounts')
-        .map((row) => [row.task_id, row.cached_repo_id])
-        .sort(),
-    ).toEqual([
-      ['linked', 'cache-linked'],
-      ['unlinked', null],
-    ])
-    const kept = decisions(summary, 'v2-boot-url-kept-unreadable') as {
-      sourceTable: string
-      taskId: string
-      cachedRepoId: string | null
-      reason: string
-      automatic: string
-    }[]
-    expect(
-      kept
-        .map((entry) => [entry.taskId, entry.sourceTable, entry.cachedRepoId, entry.reason])
-        .sort(),
-    ).toEqual(
-      [
-        ['linked', 'task_repos', 'cache-linked', 'v2-boot-url-key-missing'],
-        ['linked', 'tasks', 'cache-linked', 'v2-boot-url-key-missing'],
-        ['unlinked', 'task_repos', null, 'v2-boot-url-reference-conflict'],
-        ['unlinked', 'tasks', null, 'v2-boot-url-reference-conflict'],
-      ].sort(),
-    )
-    expect(kept.every((entry) => entry.automatic === 'kept')).toBe(true)
-  }, 180_000)
-
-  // Implementation gate G2-3: a cache row that could not be decoded is set aside by the cache
-  // rule; the task and its mount that name it by hash are kept without a cache ID (as the
-  // schedule rule keeps a schedule unlinked), never pointed at a row the new database lacks.
-  test('automatic: a cache that is set aside for its own row is not linked by URL hash', async () => {
-    await h.install()
-    const codecUrl = 'https://example.test/group/codec.git'
-    const task = taskRow('codec', { status: 'running', repo_url: codecUrl, cached_repo_id: null })
-    await writeTaskFixture(h, task, { repos: [repoRow(task)] })
-    const { summary, sink } = await convert(h, {
-      resolution: 'automatic',
-      urlFacts: [
-        [
-          repositoryUrlFactKey(codecUrl),
-          {
-            state: 'blocked',
-            cachedRepoId: 'cache-codec',
-            repoUrl: codecUrl,
-            rawUrlDigest: null,
-            factIds: ['repository-url:cache-codec'],
-            reason: 'v2-boot-url-source-codec',
-          },
+      const { summary, sink } = await convert(h, {
+        resolution: 'automatic',
+        urlFacts: [
+          [
+            repositoryUrlFactKey(codecUrl),
+            {
+              state: 'blocked',
+              cachedRepoId: 'cache-codec',
+              repoUrl: codecUrl,
+              rawUrlDigest: null,
+              factIds: ['repository-url:cache-codec'],
+              reason: 'v2-boot-url-source-codec',
+            },
+          ],
         ],
-      ],
-    })
-    expect(summary.blocks).toEqual([])
-    expect(settlements(summary)).toEqual([])
-    expect(taskTarget(sink, 'codec')).toMatchObject({ status: 'running' })
-    const requested = JSON.parse(
-      String(sink.rows('task_workspaces').find((row) => row.task_id === 'codec')!.requested_source),
-    ) as { cachedRepoId: string | null; repoUrl: string | null }
-    expect(requested).toMatchObject({ cachedRepoId: null, repoUrl: codecUrl })
-    expect(
-      sink.rows('task_repository_mounts').map((row) => [row.task_id, row.cached_repo_id]),
-    ).toEqual([['codec', null]])
-    const kept = decisions(summary, 'v2-boot-url-kept-unreadable') as {
-      sourceTable: string
-      cachedRepoId: string | null
-      reason: string
-    }[]
-    expect(
-      kept.map((entry) => [entry.sourceTable, entry.cachedRepoId, entry.reason]).sort(),
-    ).toEqual([
-      ['task_repos', null, 'v2-boot-url-source-codec'],
-      ['tasks', null, 'v2-boot-url-source-codec'],
-    ])
-  }, 180_000)
-
-  // ---- missing owner --------------------------------------------------------------------
-
-  const seedOwners = async () => {
-    await writeTaskFixture(h, taskRow('owned-done'))
-    await writeTaskFixture(h, taskRow('owned-running', { status: 'running' }))
-    return overrideSourceValues(await h.sourceHarness.source(), 'tasks', (row) => ({
-      ...row,
-      owner_user_id: 'nonexistent-owner',
-    }))
-  }
-
-  test('operator: a missing owner still always blocks', async () => {
-    await h.install()
-    const source = await seedOwners()
-    const { summary, sink } = await convert(h, { source })
-    expect(
-      summary.blocks
-        .filter((block) => block.code === 'v2-task-owner-dangling')
-        .map((block) => block.taskId)
-        .sort(),
-    ).toEqual(['owned-done', 'owned-running'])
-    expect(sink.rows('tasks')).toEqual([])
-  }, 180_000)
-
-  test('automatic: a missing owner keeps the task with its owner cleared', async () => {
-    await h.install()
-    const source = await seedOwners()
-    const { summary, sink } = await convert(h, { resolution: 'automatic', source })
-    expect(summary.blocks).toEqual([])
-    // The owner says nothing about whether the task can continue; nothing is ended.
-    expect(settlements(summary)).toEqual([])
-    for (const id of ['owned-done', 'owned-running'])
-      expect(taskTarget(sink, id)).toMatchObject({ owner_user_id: null })
-    expect(taskTarget(sink, 'owned-running')).toMatchObject({ status: 'running' })
-    expect(decisions(summary, 'v2-task-owner-dangling-kept')).toEqual(
-      expect.arrayContaining([
-        {
-          automatic: 'kept',
-          sourceTable: 'tasks',
-          sourceKey: key('tasks', 'owned-done'),
-          taskId: 'owned-done',
-          ownerUserId: 'nonexistent-owner',
-        },
-        {
-          automatic: 'kept',
-          sourceTable: 'tasks',
-          sourceKey: key('tasks', 'owned-running'),
-          taskId: 'owned-running',
-          ownerUserId: 'nonexistent-owner',
-        },
-      ]),
-    )
-  }, 180_000)
-
-  // ---- cascade --------------------------------------------------------------------------
-
-  test('automatic: ending a task takes its cancelable children along, level by level', async () => {
-    await h.install()
-    await writeTaskFixture(h, taskRow('root', { status: 'running', workflow_snapshot: '{bad' }))
-    for (const status of [
-      'pending',
-      'running',
-      'awaiting_review',
-      'awaiting_human',
-      'interrupted',
-      'done',
-    ])
-      await writeTaskFixture(h, taskRow(`child-${status}`, { status, parent_task_id: 'root' }))
-    await writeTaskFixture(
-      h,
-      taskRow('grandchild', { status: 'pending', parent_task_id: 'child-pending' }),
-    )
-    await writeTaskFixture(
-      h,
-      taskRow('under-interrupted', { status: 'running', parent_task_id: 'child-interrupted' }),
-    )
-    const { summary, sink } = await convert(h, { resolution: 'automatic' })
-    expect(summary.blocks).toEqual([])
-    expect([...settlements(summary)].sort((a, b) => a.taskId.localeCompare(b.taskId))).toEqual(
-      (
-        [
-          {
-            taskId: 'child-awaiting_human',
-            cause: 'parent-cascade',
-            originalStatus: 'awaiting_human',
-            blockCodes: [],
-            parentTaskId: 'root',
-          },
-          {
-            taskId: 'child-awaiting_review',
-            cause: 'parent-cascade',
-            originalStatus: 'awaiting_review',
-            blockCodes: [],
-            parentTaskId: 'root',
-          },
-          {
-            taskId: 'child-pending',
-            cause: 'parent-cascade',
-            originalStatus: 'pending',
-            blockCodes: [],
-            parentTaskId: 'root',
-          },
-          {
-            taskId: 'child-running',
-            cause: 'parent-cascade',
-            originalStatus: 'running',
-            blockCodes: [],
-            parentTaskId: 'root',
-          },
-          {
-            taskId: 'grandchild',
-            cause: 'parent-cascade',
-            originalStatus: 'pending',
-            blockCodes: [],
-            parentTaskId: 'child-pending',
-          },
-          {
-            taskId: 'root',
-            cause: 'unprovable-records',
-            originalStatus: 'running',
-            blockCodes: ['v2-task-definition-incomplete'],
-            parentTaskId: null,
-          },
-        ] satisfies TaskSettlement[]
-      ).sort((a, b) => a.taskId.localeCompare(b.taskId)),
-    )
-    for (const id of ['child-pending', 'child-running', 'grandchild'])
-      expect(taskTarget(sink, id)).toMatchObject({
-        status: 'canceled',
-        finished_at: 123,
-        error_summary: 'canceled by parent task',
-        error_message: 'canceled-by-parent-cascade',
       })
-    expect(taskTarget(sink, 'root')).toMatchObject({
-      status: 'canceled',
-      error_summary: 'ended by upgrade',
-    })
-    expect(taskTarget(sink, 'child-interrupted')).toMatchObject({ status: 'interrupted' })
-    expect(taskTarget(sink, 'under-interrupted')).toMatchObject({ status: 'running' })
-    expect(taskTarget(sink, 'child-done')).toMatchObject({ status: 'done' })
-  }, 180_000)
-})
+      expect(summary.blocks).toEqual([])
+      expect(settlements(summary)).toEqual([])
+      expect(taskTarget(sink, 'codec')).toMatchObject({ status: 'running' })
+      const requested = JSON.parse(
+        String(
+          sink.rows('task_workspaces').find((row) => row.task_id === 'codec')!.requested_source,
+        ),
+      ) as { cachedRepoId: string | null; repoUrl: string | null }
+      expect(requested).toMatchObject({ cachedRepoId: null, repoUrl: codecUrl })
+      expect(
+        sink.rows('task_repository_mounts').map((row) => [row.task_id, row.cached_repo_id]),
+      ).toEqual([['codec', null]])
+      const kept = decisions(summary, 'v2-boot-url-kept-unreadable') as {
+        sourceTable: string
+        cachedRepoId: string | null
+        reason: string
+      }[]
+      expect(
+        kept.map((entry) => [entry.sourceTable, entry.cachedRepoId, entry.reason]).sort(),
+      ).toEqual([
+        ['task_repos', null, 'v2-boot-url-source-codec'],
+        ['tasks', null, 'v2-boot-url-source-codec'],
+      ])
+    }, 180_000)
+
+    // ---- missing owner --------------------------------------------------------------------
+
+    const seedOwners = async () => {
+      await writeTaskFixture(h, taskRow('owned-done'))
+      await writeTaskFixture(h, taskRow('owned-running', { status: 'running' }))
+      return overrideSourceValues(await h.sourceHarness.source(), 'tasks', (row) => ({
+        ...row,
+        owner_user_id: 'nonexistent-owner',
+      }))
+    }
+
+    test('operator: a missing owner still always blocks', async () => {
+      await h.install()
+      const source = await seedOwners()
+      const { summary, sink } = await convert(h, { source })
+      expect(
+        summary.blocks
+          .filter((block) => block.code === 'v2-task-owner-dangling')
+          .map((block) => block.taskId)
+          .sort(),
+      ).toEqual(['owned-done', 'owned-running'])
+      expect(sink.rows('tasks')).toEqual([])
+    }, 180_000)
+
+    test('automatic: a missing owner keeps the task with its owner cleared', async () => {
+      await h.install()
+      const source = await seedOwners()
+      const { summary, sink } = await convert(h, { resolution: 'automatic', source })
+      expect(summary.blocks).toEqual([])
+      // The owner says nothing about whether the task can continue; nothing is ended.
+      expect(settlements(summary)).toEqual([])
+      for (const id of ['owned-done', 'owned-running'])
+        expect(taskTarget(sink, id)).toMatchObject({ owner_user_id: null })
+      expect(taskTarget(sink, 'owned-running')).toMatchObject({ status: 'running' })
+      expect(decisions(summary, 'v2-task-owner-dangling-kept')).toEqual(
+        expect.arrayContaining([
+          {
+            automatic: 'kept',
+            sourceTable: 'tasks',
+            sourceKey: key('tasks', 'owned-done'),
+            taskId: 'owned-done',
+            ownerUserId: 'nonexistent-owner',
+          },
+          {
+            automatic: 'kept',
+            sourceTable: 'tasks',
+            sourceKey: key('tasks', 'owned-running'),
+            taskId: 'owned-running',
+            ownerUserId: 'nonexistent-owner',
+          },
+        ]),
+      )
+    }, 180_000)
+
+    // ---- cascade --------------------------------------------------------------------------
+
+    test('automatic: ending a task takes its cancelable children along, level by level', async () => {
+      await h.install()
+      await writeTaskFixture(h, taskRow('root', { status: 'running', workflow_snapshot: '{bad' }))
+      for (const status of [
+        'pending',
+        'running',
+        'awaiting_review',
+        'awaiting_human',
+        'interrupted',
+        'done',
+      ])
+        await writeTaskFixture(h, taskRow(`child-${status}`, { status, parent_task_id: 'root' }))
+      await writeTaskFixture(
+        h,
+        taskRow('grandchild', { status: 'pending', parent_task_id: 'child-pending' }),
+      )
+      await writeTaskFixture(
+        h,
+        taskRow('under-interrupted', { status: 'running', parent_task_id: 'child-interrupted' }),
+      )
+      const { summary, sink } = await convert(h, { resolution: 'automatic' })
+      expect(summary.blocks).toEqual([])
+      expect([...settlements(summary)].sort((a, b) => a.taskId.localeCompare(b.taskId))).toEqual(
+        (
+          [
+            {
+              taskId: 'child-awaiting_human',
+              cause: 'parent-cascade',
+              originalStatus: 'awaiting_human',
+              blockCodes: [],
+              parentTaskId: 'root',
+            },
+            {
+              taskId: 'child-awaiting_review',
+              cause: 'parent-cascade',
+              originalStatus: 'awaiting_review',
+              blockCodes: [],
+              parentTaskId: 'root',
+            },
+            {
+              taskId: 'child-pending',
+              cause: 'parent-cascade',
+              originalStatus: 'pending',
+              blockCodes: [],
+              parentTaskId: 'root',
+            },
+            {
+              taskId: 'child-running',
+              cause: 'parent-cascade',
+              originalStatus: 'running',
+              blockCodes: [],
+              parentTaskId: 'root',
+            },
+            {
+              taskId: 'grandchild',
+              cause: 'parent-cascade',
+              originalStatus: 'pending',
+              blockCodes: [],
+              parentTaskId: 'child-pending',
+            },
+            {
+              taskId: 'root',
+              cause: 'unprovable-records',
+              originalStatus: 'running',
+              blockCodes: ['v2-task-definition-incomplete'],
+              parentTaskId: null,
+            },
+          ] satisfies TaskSettlement[]
+        ).sort((a, b) => a.taskId.localeCompare(b.taskId)),
+      )
+      for (const id of ['child-pending', 'child-running', 'grandchild'])
+        expect(taskTarget(sink, id)).toMatchObject({
+          status: 'canceled',
+          finished_at: 123,
+          error_summary: 'canceled by parent task',
+          error_message: 'canceled-by-parent-cascade',
+        })
+      expect(taskTarget(sink, 'root')).toMatchObject({
+        status: 'canceled',
+        error_summary: 'ended by upgrade',
+      })
+      expect(taskTarget(sink, 'child-interrupted')).toMatchObject({ status: 'interrupted' })
+      expect(taskTarget(sink, 'under-interrupted')).toMatchObject({ status: 'running' })
+      expect(taskTarget(sink, 'child-done')).toMatchObject({ status: 'done' })
+    }, 180_000)
+  },
+  { initialSourceVersion: 'head' },
+)

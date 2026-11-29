@@ -787,6 +787,10 @@ async function startDaemonWithPortAllocator(
             ...process.env,
             AGENT_WORKFLOW_HOME: home,
             LANG: 'en_US.UTF-8',
+            // RFC-632 Track A3: enable compile-time gated fast argon2id parameters on the
+            // E2E binary by default (ignored in production binaries where AW_E2E_BUILD=false;
+            // specs can override via extraEnv).
+            AW_E2E_FAST_AUTH: '1',
             ...mockNpmRegistryEnv(home),
             // Intent authoring requires the current schema. Legacy stub
             // recordings retain their version unless the harness opts in.

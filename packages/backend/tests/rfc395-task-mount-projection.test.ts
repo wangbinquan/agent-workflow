@@ -244,64 +244,68 @@ import {
 } from './helpers/rfc395V2/taskFixtures'
 import { describeV2Providers } from './helpers/rfc395V2Harness'
 
-describeV2Providers('RFC-395 T composes B URL facts in its sole task claim', (h) => {
-  for (const blocked of [false, true])
-    test(`B URL fact ${blocked ? 'blocks without target rows' : 'changes workspace and mount with source evidence'}`, async () => {
-      await h.install()
-      const raw = 'https://example.test/repository.git/'
-      const url = 'https://example.test/repository.git'
-      const task = taskRow('url-fact', { repo_url: raw })
-      await writeTaskFixture(h, task, { repos: [repoRow(task)] })
-      const fact: RepositoryUrlFact = {
-        state: blocked ? 'blocked' : 'proven',
-        cachedRepoId: null,
-        repoUrl: blocked ? null : url,
-        rawUrlDigest: null,
-        factIds: ['url-fixture'],
-        reason: blocked ? 'v2-boot-url-unproven' : null,
-      }
-      const result = await convertTaskFixtures(h, {
-        extra: [
-          {
-            rules: [],
-            validators: [],
-            lookups: [
-              {
-                key: repositoryUrlFacts,
-                sources: [],
-                build(_staged, put) {
-                  put(repositoryUrlFactKey(raw), fact)
+describeV2Providers(
+  'RFC-395 T composes B URL facts in its sole task claim',
+  (h) => {
+    for (const blocked of [false, true])
+      test(`B URL fact ${blocked ? 'blocks without target rows' : 'changes workspace and mount with source evidence'}`, async () => {
+        await h.install()
+        const raw = 'https://example.test/repository.git/'
+        const url = 'https://example.test/repository.git'
+        const task = taskRow('url-fact', { repo_url: raw })
+        await writeTaskFixture(h, task, { repos: [repoRow(task)] })
+        const fact: RepositoryUrlFact = {
+          state: blocked ? 'blocked' : 'proven',
+          cachedRepoId: null,
+          repoUrl: blocked ? null : url,
+          rawUrlDigest: null,
+          factIds: ['url-fixture'],
+          reason: blocked ? 'v2-boot-url-unproven' : null,
+        }
+        const result = await convertTaskFixtures(h, {
+          extra: [
+            {
+              rules: [],
+              validators: [],
+              lookups: [
+                {
+                  key: repositoryUrlFacts,
+                  sources: [],
+                  build(_staged, put) {
+                    put(repositoryUrlFactKey(raw), fact)
+                  },
                 },
-              },
-            ],
-          },
-        ],
+              ],
+            },
+          ],
+        })
+        if (blocked) {
+          expect(result.summary.blocks.length).toBeGreaterThan(0)
+          expect(result.sink.rows('task_workspaces')).toEqual([])
+          expect(result.sink.rows('task_repository_mounts')).toEqual([])
+        } else {
+          expect(result.summary.blocks).toEqual([])
+          expect(
+            decodeRequestedSourceJson(
+              String(result.sink.rows('task_workspaces')[0]!.requested_source),
+            ).repoUrl,
+          ).toBe(url)
+          expect(result.sink.rows('task_repository_mounts')[0]!.repo_url).toBe(url)
+          expect(
+            [...result.sink.units.values()]
+              .flatMap((unit) => unit.dispositions)
+              .some(
+                (row) =>
+                  row.decision?.code === 'v2-task-repository-url-converged' && row.archive !== null,
+              ),
+          ).toBe(true)
+        }
+        expect(taskConversionRule.claims.filter((table) => table === 'tasks')).toHaveLength(1)
+        expect(taskConversionRule.lookups).toContain(repositoryUrlFacts)
       })
-      if (blocked) {
-        expect(result.summary.blocks.length).toBeGreaterThan(0)
-        expect(result.sink.rows('task_workspaces')).toEqual([])
-        expect(result.sink.rows('task_repository_mounts')).toEqual([])
-      } else {
-        expect(result.summary.blocks).toEqual([])
-        expect(
-          decodeRequestedSourceJson(
-            String(result.sink.rows('task_workspaces')[0]!.requested_source),
-          ).repoUrl,
-        ).toBe(url)
-        expect(result.sink.rows('task_repository_mounts')[0]!.repo_url).toBe(url)
-        expect(
-          [...result.sink.units.values()]
-            .flatMap((unit) => unit.dispositions)
-            .some(
-              (row) =>
-                row.decision?.code === 'v2-task-repository-url-converged' && row.archive !== null,
-            ),
-        ).toBe(true)
-      }
-      expect(taskConversionRule.claims.filter((table) => table === 'tasks')).toHaveLength(1)
-      expect(taskConversionRule.lookups).toContain(repositoryUrlFacts)
-    })
-})
+  },
+  { initialSourceVersion: 'head' },
+)
 
 // W1 fixes: the persisted minimal tree and borrowed root are consumed by isolation, not inferred at read time.
 import { DrizzleMergeStateLifecyclePersistence } from '@/modules/task-execution/infrastructure/mergeStateLifecyclePersistence'

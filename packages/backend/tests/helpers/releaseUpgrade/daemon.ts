@@ -358,7 +358,7 @@ export async function newTaskToDone(
       }
     }
     await Promise.race([
-      delay(500),
+      delay(50),
       daemon.child.exited.then((code) => {
         throw new Error(`daemon exited ${code} during task\n${daemon.child.output}`)
       }),

@@ -10,6 +10,8 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const appHome = process.env.AGENT_WORKFLOW_HOME ?? path.join(homedir(), '.agent-workflow')
 const infoPath = path.join(appHome, '.daemon.info')
 
+export const DEFAULT_DAEMON_TARGET = 'http://127.0.0.1:7456'
+
 // The root dev launcher starts Vite after backend health succeeds. Standalone
 // package dev still resolves its proxy target once at config-load time; reading
 // .daemon.info before the daemon has (re)written it, it would lock onto the
@@ -17,7 +19,6 @@ const infoPath = path.join(appHome, '.daemon.info')
 // is actually on a different port. We block here until the file exists AND
 // its recorded pid is a live process — that means the info is current — then
 // trust it. Sync sleep via Atomics.wait so we don't peg the CPU.
-const viteStartedAt = Date.now()
 function syncSleep(ms: number): void {
   const sab = new SharedArrayBuffer(4)
   Atomics.wait(new Int32Array(sab), 0, 0, ms)
@@ -56,8 +57,7 @@ function readDaemonTarget(): string | null {
 }
 
 function resolveDaemonTarget(): string {
-  const fallback = 'http://127.0.0.1:7456'
-  const deadline = viteStartedAt + 30_000
+  const deadline = Date.now() + 30_000
   let logged = false
   while (Date.now() < deadline) {
     const target = readDaemonTarget()
@@ -70,24 +70,38 @@ function resolveDaemonTarget(): string {
     syncSleep(250)
   }
   // eslint-disable-next-line no-console
-  console.warn(`[vite] daemon never appeared, falling back to ${fallback}`)
-  return fallback
+  console.warn(`[vite] daemon never appeared, falling back to ${DEFAULT_DAEMON_TARGET}`)
+  return DEFAULT_DAEMON_TARGET
 }
 
-const daemonTarget = resolveDaemonTarget()
-// eslint-disable-next-line no-console
-console.log(`[vite] proxying /api and /ws → ${daemonTarget}`)
+/**
+ * RFC-632: Production `vite build` never serves a dev proxy and must never
+ * block 30s waiting for `.daemon.info`. Only `command === 'serve'` probes it.
+ */
+export function resolveViteDaemonTarget(
+  command: 'serve' | 'build',
+  probe: () => string = resolveDaemonTarget,
+): string {
+  if (command !== 'serve') return DEFAULT_DAEMON_TARGET
+  const daemonTarget = probe()
+  // eslint-disable-next-line no-console
+  console.log(`[vite] proxying /api and /ws → ${daemonTarget}`)
+  return daemonTarget
+}
 
-export default defineConfig({
-  plugins: [react()],
-  resolve: {
-    alias: {
-      '@': path.resolve(here, 'src'),
+export default defineConfig(({ command }) => {
+  const daemonTarget = resolveViteDaemonTarget(command)
+  return {
+    plugins: [react()],
+    resolve: {
+      alias: {
+        '@': path.resolve(here, 'src'),
+      },
     },
-  },
-  server: {
-    port: 5174,
-    strictPort: true,
-    proxy: daemonProxy(daemonTarget),
-  },
+    server: {
+      port: 5174,
+      strictPort: true,
+      proxy: daemonProxy(daemonTarget),
+    },
+  }
 })

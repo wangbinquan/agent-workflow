@@ -155,6 +155,11 @@ let repoHead: string
 let stateDir: string
 let taskSequence = 0
 const workflows = new Map<WorkflowFile, WorkflowRow>()
+let prelaunchedTasks: {
+  defectFix: TaskRow
+  docBatchApprove: TaskRow
+  docBatchFailure: TaskRow
+}
 // Hosted Windows reached this two-generation nested wrapper scenario in 56.6s on the
 // previous green baseline, leaving less than four seconds of scheduling headroom. Hosted
 // macOS normally finishes the slowest scenario in 11-35s, but a degraded macos-latest
@@ -214,25 +219,52 @@ test.beforeAll(async () => {
   initGitRepo(repoDir)
   repoHead = runGit(['rev-parse', 'HEAD'], repoDir).trim()
 
-  for (const fixture of AGENT_FIXTURES) {
-    const response = await apiFetch('/api/agents', {
-      method: 'POST',
-      body: JSON.stringify({
-        ...fixture,
-        description: `business workflow fixture: ${fixture.name}`,
-        bodyMd: 'Deterministic agent used by real-daemon business workflow scenarios.',
-      }),
-    })
-    await expectHttp(response, 201, `create ${fixture.name}`)
-    const created = (await response.json()) as { permission: Record<string, unknown> }
-    expect(created.permission).toEqual(fixture.permission)
-  }
+  await Promise.all(
+    AGENT_FIXTURES.map(async (fixture) => {
+      const response = await apiFetch('/api/agents', {
+        method: 'POST',
+        body: JSON.stringify({
+          ...fixture,
+          description: `business workflow fixture: ${fixture.name}`,
+          bodyMd: 'Deterministic agent used by real-daemon business workflow scenarios.',
+        }),
+      })
+      await expectHttp(response, 201, `create ${fixture.name}`)
+      const created = (await response.json()) as { permission: Record<string, unknown> }
+      expect(created.permission).toEqual(fixture.permission)
+    }),
+  )
 
-  for (const file of WORKFLOW_FILES) {
-    // RFC-271 批次 I 下线了 `POST /api/workflows/import`（裸 YAML 导入）；fixture
-    // 装载改走公开的 `POST /api/workflows`，见 `workflow-fixtures.ts` 的说明。
-    workflows.set(file, await loadWorkflowFixture<WorkflowRow>(apiFetch, join(BUSINESS_DIR, file)))
-  }
+  await Promise.all(
+    WORKFLOW_FILES.map(async (file) => {
+      // RFC-271 批次 I 下线了 `POST /api/workflows/import`（裸 YAML 导入）；fixture
+      // 装载改走公开的 `POST /api/workflows`，见 `workflow-fixtures.ts` 的说明。
+      workflows.set(
+        file,
+        await loadWorkflowFixture<WorkflowRow>(apiFetch, join(BUSINESS_DIR, file)),
+      )
+    }),
+  )
+
+  // RFC-632 Track A3: validate and launch the 3 independent pure-API business workflows
+  // concurrently so their scheduler/worktree/stub stages overlap on the daemon while
+  // keeping all 3 named Playwright tests and every assertion intact.
+  await Promise.all(WORKFLOW_FILES.map((file) => validate(file)))
+  const [defectFix, docBatchApprove, docBatchFailure] = await Promise.all([
+    launch('defect-fix-controlled-release.yaml', {
+      defect: 'round cents correctly and reject invalid subtotals',
+      release_policy: 'NO_PUSH; require clean audit and passing contract checks',
+    }),
+    launch('document-batch-compliance-publishing.yaml', {
+      documents: 'docs/customer-policy.md\ndocs/partner-policy.md',
+      compliance_policy: 'RETENTION_OWNER_REQUIRED and legal approval evidence are mandatory',
+    }),
+    launch('document-batch-compliance-publishing.yaml', {
+      documents: 'docs/customer-policy.md\ndocs/unsourced-policy.md',
+      compliance_policy: 'RETENTION_OWNER_REQUIRED and legal approval evidence are mandatory',
+    }),
+  ])
+  prelaunchedTasks = { defectFix, docBatchApprove, docBatchFailure }
 })
 
 test.afterAll(async () => {
@@ -455,12 +487,7 @@ function exactPromptLineCount(prompt: string | null, expected: string): number {
 }
 
 test('缺陷修复与受控发布：第一轮发现边界问题，第二轮 clean 后才允许人工批准', async () => {
-  const file = 'defect-fix-controlled-release.yaml'
-  await validate(file)
-  const task = await launch(file, {
-    defect: 'round cents correctly and reject invalid subtotals',
-    release_policy: 'NO_PUSH; require clean audit and passing contract checks',
-  })
+  const task = prelaunchedTasks.defectFix
 
   const parked = await waitForTask(
     task.id,
@@ -571,12 +598,7 @@ test('缺陷修复与受控发布：第一轮发现边界问题，第二轮 clea
 })
 
 test('文档批处理与合规审阅：fanout 只跑一次，驳回修订后只发布人工接受项', async () => {
-  const file = 'document-batch-compliance-publishing.yaml'
-  await validate(file)
-  const task = await launch(file, {
-    documents: 'docs/customer-policy.md\ndocs/partner-policy.md',
-    compliance_policy: 'RETENTION_OWNER_REQUIRED and legal approval evidence are mandatory',
-  })
+  const task = prelaunchedTasks.docBatchApprove
 
   const firstPark = await waitForTask(
     task.id,
@@ -719,12 +741,7 @@ test('文档批处理与合规审阅：fanout 只跑一次，驳回修订后只�
 })
 
 test('文档批处理与合规审阅：任一分片失败时不生成草稿、不打开人工门、不发布', async () => {
-  const file = 'document-batch-compliance-publishing.yaml'
-  await validate(file)
-  const task = await launch(file, {
-    documents: 'docs/customer-policy.md\ndocs/unsourced-policy.md',
-    compliance_policy: 'RETENTION_OWNER_REQUIRED and legal approval evidence are mandatory',
-  })
+  const task = prelaunchedTasks.docBatchFailure
 
   const final = await waitForTerminal(task.id)
   expect(final.status).toBe('failed')

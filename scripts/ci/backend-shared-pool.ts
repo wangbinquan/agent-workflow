@@ -1,5 +1,6 @@
-// RFC-631: statically verified pure read-only backend core test pool that can safely
-// execute in a single non-isolated Bun process without cross-file state contamination.
+// RFC-631 / RFC-632: statically verified pure read-only backend core test pool and
+// pure SQLite migration-history batch pool that can safely execute in non-isolated
+// Bun processes without cross-file state contamination.
 // Zero imports (pure leaf module): runs directly under Bun in no-install CI jobs and
 // avoids circular imports with `./backend-shards`.
 // Transitive AST purity of every entry is locked by
@@ -18,9 +19,12 @@ export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/architecture/rfc317-guard-corpus-floor.test.ts',
   'packages/backend/tests/architecture/rfc317-guard-negative-fixture.test.ts',
   'packages/backend/tests/architecture/rfc317-identity-dispatch.test.ts',
+  'packages/backend/tests/architecture/rfc317-lifecycle-origin-neutrality.test.ts',
   'packages/backend/tests/architecture/rfc317-lifecycle-status-sets.test.ts',
   'packages/backend/tests/architecture/rfc317-mount-assembly-ledger.test.ts',
   'packages/backend/tests/architecture/rfc317-prompt-fencing-adoption.test.ts',
+  'packages/backend/tests/architecture/rfc317-stale-assertion-invariants.test.ts',
+  'packages/backend/tests/architecture/rfc317-table-ownership.test.ts',
   'packages/backend/tests/architecture/rfc317-transition-table-oracle.test.ts',
   'packages/backend/tests/architecture/rfc317-workspace-phase.test.ts',
   'packages/backend/tests/architecture/rfc319-capability-ledger.test.ts',
@@ -30,6 +34,7 @@ export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/architecture/rfc334-node-executor-boundary.test.ts',
   'packages/backend/tests/architecture/rfc349-postgresql-surface-guard.test.ts',
   'packages/backend/tests/architecture/rfc349-provider-cutover.test.ts',
+  'packages/backend/tests/architecture/rfc349-schema-contract.test.ts',
   'packages/backend/tests/architecture/rfc359-converged-twins.test.ts',
   'packages/backend/tests/architecture/rfc359-sync-transaction-highwater.test.ts',
   'packages/backend/tests/architecture/rfc359-w5-adapter-production-consumer.test.ts',
@@ -55,6 +60,7 @@ export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/architecture/rfc359-w7-task-insert-lineage-completeness.test.ts',
   'packages/backend/tests/architecture/rfc359-w8-capability-pair-conformance.test.ts',
   'packages/backend/tests/architecture/rfc359-w8-ci-dual-engine-wiring.test.ts',
+  'packages/backend/tests/architecture/rfc359-w8-t29-unnormalized-unique-insert.test.ts',
   'packages/backend/tests/architecture/rfc371-v2-observation-boundaries.test.ts',
   'packages/backend/tests/architecture/rfc374-node-run-order-guard.test.ts',
   'packages/backend/tests/architecture/rfc380-daemon-module-bundles.test.ts',
@@ -69,16 +75,21 @@ export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/architecture/rfc395-clarify-answer-boundary.test.ts',
   'packages/backend/tests/architecture/rfc395-content-boundary.test.ts',
   'packages/backend/tests/architecture/rfc395-d4-mint-order-boundary.test.ts',
+  'packages/backend/tests/architecture/rfc395-explicit-schema-contributions.test.ts',
   'packages/backend/tests/architecture/rfc395-fixture-direct-reads.test.ts',
   'packages/backend/tests/architecture/rfc395-fixture-direct-writes.test.ts',
   'packages/backend/tests/architecture/rfc395-neutral-query-boundary.test.ts',
   'packages/backend/tests/architecture/rfc395-nonruntime-source-roles.test.ts',
   'packages/backend/tests/architecture/rfc395-o1-cross-context-closure.test.ts',
+  'packages/backend/tests/architecture/rfc395-o2-cross-context-closure.test.ts',
+  'packages/backend/tests/architecture/rfc395-o3-cross-context-closure.test.ts',
   'packages/backend/tests/architecture/rfc395-port-role-classification.test.ts',
+  'packages/backend/tests/architecture/rfc395-r1-target-dormancy.test.ts',
   'packages/backend/tests/architecture/rfc395-reference-boundary.test.ts',
   'packages/backend/tests/architecture/rfc395-repository-boundary.test.ts',
   'packages/backend/tests/architecture/rfc395-run-selection-boundary.test.ts',
   'packages/backend/tests/architecture/rfc395-selection-semantics-ledger.test.ts',
+  'packages/backend/tests/architecture/rfc395-session-table-imports.test.ts',
   'packages/backend/tests/architecture/rfc395-task-definition-boundary.test.ts',
   'packages/backend/tests/architecture/rfc395-v2-dormancy.test.ts',
   'packages/backend/tests/architecture/rfc395-v3-dormancy.test.ts',
@@ -442,7 +453,10 @@ export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc349-functional-evidence.test.ts',
   'packages/backend/tests/rfc349-fusion-route-provider.test.ts',
   'packages/backend/tests/rfc349-memory-provider-boundary.test.ts',
+  'packages/backend/tests/rfc349-postgresql-logical-target-invariants.test.ts',
   'packages/backend/tests/rfc349-postgresql-numeric-projection.test.ts',
+  'packages/backend/tests/rfc349-postgresql-preflight.test.ts',
+  'packages/backend/tests/rfc349-provider-completeness.test.ts',
   'packages/backend/tests/rfc349-resource-catalog-acl-provider-boundary.test.ts',
   'packages/backend/tests/rfc349-resource-catalog-classic-postgresql-adapters.test.ts',
   'packages/backend/tests/rfc349-resource-catalog-intent-apply-postgresql.test.ts',
@@ -472,6 +486,7 @@ export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc355-intent-session-composer-judgements.test.ts',
   'packages/backend/tests/rfc355-intent-session-detail-judgements.test.ts',
   'packages/backend/tests/rfc357-narrow-projection.test.ts',
+  'packages/backend/tests/rfc359-f-i-13-unique-violation-errno.test.ts',
   'packages/backend/tests/rfc359-harness-hook-budgets.test.ts',
   'packages/backend/tests/rfc359-performance-profile-timing.test.ts',
   'packages/backend/tests/rfc359-performance-scoped-cpu-profile.test.ts',
@@ -511,6 +526,7 @@ export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc370-daemon-host-application.test.ts',
   'packages/backend/tests/rfc370-daemon-host-root-wiring.test.ts',
   'packages/backend/tests/rfc370-gate-continuation-driver.test.ts',
+  'packages/backend/tests/rfc370-m1-migration-link.test.ts',
   'packages/backend/tests/rfc370-m2-runtime-management.test.ts',
   'packages/backend/tests/rfc370-m3-source-token.test.ts',
   'packages/backend/tests/rfc370-program-evidence-root-wiring.test.ts',
@@ -590,6 +606,7 @@ export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc562-hosted-publication-journal-platform-boundary.test.ts',
   'packages/backend/tests/rfc563-content-reference-own-shapes-boundary.test.ts',
   'packages/backend/tests/rfc564-system-agent-run-vocabulary-boundary.test.ts',
+  'packages/backend/tests/rfc565-bound-owner-reads-boundary.test.ts',
   'packages/backend/tests/rfc566-development-purpose-selection-bootstrap-boundary.test.ts',
   'packages/backend/tests/rfc567-workflow-name-fragment-binding-boundary.test.ts',
   'packages/backend/tests/rfc569-public-callback-members-closed-boundary.test.ts',
@@ -626,6 +643,7 @@ export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/rfc607-requirement-materializer-stated-inputs-boundary.test.ts',
   'packages/backend/tests/rfc609-capability-template-owner-designated-adapter-boundary.test.ts',
   'packages/backend/tests/rfc614-launch-upload-admission-required-boundary.test.ts',
+  'packages/backend/tests/rfc615-history-row-bridge-scope.test.ts',
   'packages/backend/tests/rfc615-task-prefix-oracle.test.ts',
   'packages/backend/tests/rfc616-development-process-metrics.test.ts',
   'packages/backend/tests/rfc616-process-domain.test.ts',
@@ -691,6 +709,7 @@ export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/source-text-rfc066-pr-b-guards.test.ts',
   'packages/backend/tests/source-text-rfc067-guards.test.ts',
   'packages/backend/tests/spawn-diagnostics.test.ts',
+  'packages/backend/tests/sqlite-write-retry.test.ts',
   'packages/backend/tests/structural-diff-anon-class.test.ts',
   'packages/backend/tests/structural-diff-assemble-edge.test.ts',
   'packages/backend/tests/structural-diff-baseline-langs.test.ts',
@@ -734,11 +753,9 @@ export const SHARED_BATCH_POOL_FILES = Object.freeze([
   'packages/backend/tests/wrapper-progress-schema.test.ts',
 ] as const)
 
-/**
- * Strict subset of `SHARED_BATCH_POOL_FILES` that scans the canonical backend/package AST
- * corpus via `backendUnits` / `packageSrcUnits`. Clustered onto shard 2 during core
- * shard planning so the in-process read-only `census.ts` cache parses the corpus once.
- */
+// Subset of SHARED_BATCH_POOL_FILES that load the shared AST source corpus via `census.ts`
+// (`backendUnits` / `packageSrcUnits`). Co-locating them on a single shard lets them share
+// one warm process-level corpus cache instead of rebuilding 2,000+ ASTs per shard.
 export const SHARED_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/architecture/rfc294-review-module-layer-rules.test.ts',
   'packages/backend/tests/architecture/rfc294-review-offered-edge-dag.test.ts',
@@ -749,10 +766,14 @@ export const SHARED_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/architecture/rfc317-guard-corpus-floor.test.ts',
   'packages/backend/tests/architecture/rfc317-guard-negative-fixture.test.ts',
   'packages/backend/tests/architecture/rfc317-identity-dispatch.test.ts',
+  'packages/backend/tests/architecture/rfc317-lifecycle-origin-neutrality.test.ts',
   'packages/backend/tests/architecture/rfc317-lifecycle-status-sets.test.ts',
+  'packages/backend/tests/architecture/rfc317-stale-assertion-invariants.test.ts',
+  'packages/backend/tests/architecture/rfc317-table-ownership.test.ts',
   'packages/backend/tests/architecture/rfc317-transition-table-oracle.test.ts',
   'packages/backend/tests/architecture/rfc317-workspace-phase.test.ts',
   'packages/backend/tests/architecture/rfc349-provider-cutover.test.ts',
+  'packages/backend/tests/architecture/rfc349-schema-contract.test.ts',
   'packages/backend/tests/architecture/rfc359-converged-twins.test.ts',
   'packages/backend/tests/architecture/rfc359-w5-adapter-production-consumer.test.ts',
   'packages/backend/tests/architecture/rfc359-w5-dual-engine-predicate-gaps.test.ts',
@@ -770,8 +791,12 @@ export const SHARED_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/architecture/rfc393-cli-bootstrap-separation.test.ts',
   'packages/backend/tests/architecture/rfc394-deployment-profile.test.ts',
   'packages/backend/tests/architecture/rfc395-d4-mint-order-boundary.test.ts',
+  'packages/backend/tests/architecture/rfc395-explicit-schema-contributions.test.ts',
   'packages/backend/tests/architecture/rfc395-nonruntime-source-roles.test.ts',
+  'packages/backend/tests/architecture/rfc395-o2-cross-context-closure.test.ts',
+  'packages/backend/tests/architecture/rfc395-o3-cross-context-closure.test.ts',
   'packages/backend/tests/architecture/rfc395-port-role-classification.test.ts',
+  'packages/backend/tests/architecture/rfc395-r1-target-dormancy.test.ts',
   'packages/backend/tests/architecture/rfc395-repository-boundary.test.ts',
   'packages/backend/tests/architecture/rfc395-v2-dormancy.test.ts',
   'packages/backend/tests/architecture/rfc395-v3-dormancy.test.ts',
@@ -835,7 +860,103 @@ export const SHARED_CORPUS_CLUSTER_FILES = Object.freeze([
   'packages/backend/tests/rfc614-launch-upload-admission-required-boundary.test.ts',
 ] as const)
 
+/**
+ * RFC-632 Track A6 Phase 2: pure SQLite migration-history unit tests (`migration-0NNN.test.ts`)
+ * verified by AST purity guard to use only isolated temporary SQLite databases/directories with
+ * zero `process.env` writes, zero `mock.module`/`spyOn`/`setSystemTime`, zero child spawns,
+ * zero HTTP/WS servers, and zero mutable singleton writes. Executed in a dedicated non-isolated
+ * batch process so `verifyFrozenChain()` runs once per shard instead of once per file.
+ */
+export const SQLITE_MIGRATION_BATCH_POOL_FILES = Object.freeze([
+  'packages/backend/tests/migration-0002.test.ts',
+  'packages/backend/tests/migration-0008-cached-repos.test.ts',
+  'packages/backend/tests/migration-0010-opencode-session-id.test.ts',
+  'packages/backend/tests/migration-0011-mcps.test.ts',
+  'packages/backend/tests/migration-0012-node-run-events-session.test.ts',
+  'packages/backend/tests/migration-0014-plugins.test.ts',
+  'packages/backend/tests/migration-0015-inventory.test.ts',
+  'packages/backend/tests/migration-0016-mcp-probes.test.ts',
+  'packages/backend/tests/migration-0017-cached-repos-submodules.test.ts',
+  'packages/backend/tests/migration-0021-task-name.test.ts',
+  'packages/backend/tests/migration-0022-wrapper-progress.test.ts',
+  'packages/backend/tests/migration-0023-rfc041.test.ts',
+  'packages/backend/tests/migration-0024-distill-capture.test.ts',
+  'packages/backend/tests/migration-0025-injected-memories.test.ts',
+  'packages/backend/tests/migration-0026-port-validation-failures.test.ts',
+  'packages/backend/tests/migration-0027-distill-output-lang.test.ts',
+  'packages/backend/tests/migration-0028.test.ts',
+  'packages/backend/tests/migration-0029-rfc056-cross-clarify.test.ts',
+  'packages/backend/tests/migration-0030.test.ts',
+  'packages/backend/tests/migration-0031-clarify-rounds.test.ts',
+  'packages/backend/tests/migration-0032-rfc059-question-scopes.test.ts',
+  'packages/backend/tests/migration-0033-task-git-identity.test.ts',
+  'packages/backend/tests/migration-0034-task-repos.test.ts',
+  'packages/backend/tests/migration-0037-output-kind.test.ts',
+  'packages/backend/tests/migration-0038-backfill-review-kind.test.ts',
+  'packages/backend/tests/migration-0039-rfc075.test.ts',
+  'packages/backend/tests/migration-0040-rfc074-consumed-runs.test.ts',
+  'packages/backend/tests/migration-0041-rfc074-drop-cci.test.ts',
+  'packages/backend/tests/migration-0042-rfc079-doc-versions.test.ts',
+  'packages/backend/tests/migration-0043-shard-value-hash.test.ts',
+  'packages/backend/tests/migration-0044-rerun-cause.test.ts',
+  'packages/backend/tests/migration-0057-rfc115-drop-agent-params.test.ts',
+  'packages/backend/tests/migration-0058-rfc115-drop-agent-snapshot.test.ts',
+  'packages/backend/tests/migration-0090-rfc170.test.ts',
+  'packages/backend/tests/migration-0092-rfc178.test.ts',
+  'packages/backend/tests/migration-0098-rfc204-repo-cred.test.ts',
+  'packages/backend/tests/migration-0102-rfc210-submodule-isolation.test.ts',
+  'packages/backend/tests/migration-0104-rfc211-drop-onboarding.test.ts',
+  'packages/backend/tests/migration-0112-rfc223-pr2.test.ts',
+  'packages/backend/tests/migration-0113-rfc223-pr3.test.ts',
+  'packages/backend/tests/migration-0114-rfc225-workgroup-version.test.ts',
+  'packages/backend/tests/migration-0115-rfc223-pr3a-terminal.test.ts',
+  'packages/backend/tests/migration-0116-rfc223-skill-identity.test.ts',
+  'packages/backend/tests/migration-0117-rfc223-fusion-provenance.test.ts',
+  'packages/backend/tests/migration-0118-rfc223-owner-scoped-names.test.ts',
+  'packages/backend/tests/migration-0119-rfc224-opencode-session-owners.test.ts',
+  'packages/backend/tests/migration-0120-rfc224-runtime-probe-fence.test.ts',
+  'packages/backend/tests/migration-0121-rfc227-opencode-provenance.test.ts',
+  'packages/backend/tests/migration-0122-rfc229-workgroup-message-trigger.test.ts',
+  'packages/backend/tests/migration-0124-rfc235-intent-turn-session.test.ts',
+  'packages/backend/tests/migration-0125-rfc238-mcp-runtime-playground.test.ts',
+  'packages/backend/tests/migration-0128-rfc244-task-list-indexes.test.ts',
+  'packages/backend/tests/migration-0138-rfc257-webhook-triggers.test.ts',
+  'packages/backend/tests/migration-0144-rfc276-runtime-hardening-deprecation.test.ts',
+  'packages/backend/tests/migration-0150-rfc292-trigger-namespace.test.ts',
+  'packages/backend/tests/migration-0151-rfc285-workflow-soft-link.test.ts',
+  'packages/backend/tests/migration-0152-rfc293-intent-workbench.test.ts',
+  'packages/backend/tests/migration-0155-rfc301-task-launch-origin.test.ts',
+  'packages/backend/tests/migration-0156-rfc300-workspace-prune-cause.test.ts',
+  'packages/backend/tests/migration-0157-rfc303-mr-terminal-control.test.ts',
+  'packages/backend/tests/migration-0162-rfc305-user-permissions.test.ts',
+  'packages/backend/tests/migration-0173-rfc308-workspace-profile.test.ts',
+  'packages/backend/tests/migration-0188-rfc312-presence-grant.test.ts',
+  'packages/backend/tests/migration-0193-rfc310-custom-event-sources.test.ts',
+  'packages/backend/tests/migration-0194-rfc310-unified-event-delivery.test.ts',
+  'packages/backend/tests/migration-0195-rfc310-work-start-lifecycle-events.test.ts',
+  'packages/backend/tests/migration-0196-rfc310-task-event-delivery-link.test.ts',
+  'packages/backend/tests/migration-0197-rfc310-event-response-rules.test.ts',
+  'packages/backend/tests/migration-0198-rfc310-event-catalog-visibility.test.ts',
+  'packages/backend/tests/migration-0199-rfc310-legacy-webhook-catalog.test.ts',
+  'packages/backend/tests/migration-0202-rfc315-event-automation-permissions.test.ts',
+  'packages/backend/tests/migration-0203-task-catalog-visibility.test.ts',
+  'packages/backend/tests/migration-0205-rfc310-task-employee-case-link.test.ts',
+  'packages/backend/tests/migration-0206-rfc310-employee-case-name.test.ts',
+  'packages/backend/tests/migration-0208-rfc321-repository-transport-credentials.test.ts',
+  'packages/backend/tests/migration-0218-rfc341-committed-events.test.ts',
+  'packages/backend/tests/migration-0219-rfc341-task-cutover.test.ts',
+  'packages/backend/tests/migration-0220-rfc341-committed-delivery-fk-repair.test.ts',
+  'packages/backend/tests/migration-0221-rfc342-memory-scope-move-events.test.ts',
+  'packages/backend/tests/migration-0222-rfc341-collaboration-cutover.test.ts',
+  'packages/backend/tests/migration-0228-distill-source-kinds.test.ts',
+  'packages/backend/tests/migration-0256-rfc371-observation-v2.test.ts',
+  'packages/backend/tests/migration-0257-rfc370-v2-retire-host-execution.test.ts',
+] as const)
+
 const SHARED_BATCH_POOL_SET: ReadonlySet<string> = new Set(SHARED_BATCH_POOL_FILES)
+const SQLITE_MIGRATION_BATCH_POOL_SET: ReadonlySet<string> = new Set(
+  SQLITE_MIGRATION_BATCH_POOL_FILES,
+)
 
 export function partitionSharedBatchFiles(files: readonly string[]): {
   shared: string[]
@@ -848,4 +969,20 @@ export function partitionSharedBatchFiles(files: readonly string[]): {
     else isolated.push(file)
   }
   return { shared, isolated }
+}
+
+export function partitionBackendCoreChannels(files: readonly string[]): {
+  sharedReadOnly: string[]
+  sharedSqliteMigration: string[]
+  isolated: string[]
+} {
+  const sharedReadOnly: string[] = []
+  const sharedSqliteMigration: string[] = []
+  const isolated: string[] = []
+  for (const file of files) {
+    if (SHARED_BATCH_POOL_SET.has(file)) sharedReadOnly.push(file)
+    else if (SQLITE_MIGRATION_BATCH_POOL_SET.has(file)) sharedSqliteMigration.push(file)
+    else isolated.push(file)
+  }
+  return { sharedReadOnly, sharedSqliteMigration, isolated }
 }

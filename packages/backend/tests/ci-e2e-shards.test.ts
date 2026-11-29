@@ -359,9 +359,9 @@ describe('RFC-629 OS-core E2E tiering', () => {
     { id: 'non-core-2', file: 'e2e/identity-access.spec.ts', expectedStatus: 'passed' },
   ]
 
-  test('OS_CORE_E2E_SPECS has 19 unique repository-relative specs and parseE2ETier fails closed', () => {
-    expect(OS_CORE_E2E_SPECS).toHaveLength(19)
-    expect(new Set(OS_CORE_E2E_SPECS).size).toBe(19)
+  test('OS_CORE_E2E_SPECS has 23 unique repository-relative specs and parseE2ETier fails closed', () => {
+    expect(OS_CORE_E2E_SPECS).toHaveLength(23)
+    expect(new Set(OS_CORE_E2E_SPECS).size).toBe(23)
     expect(parseE2ETier('pr-full')).toBe('pr-full')
     expect(parseE2ETier('os-core')).toBe('os-core')
     for (const invalid of ['', 'nightly', 'full', 'core', 'OS-CORE']) {
@@ -369,7 +369,7 @@ describe('RFC-629 OS-core E2E tiering', () => {
     }
   })
 
-  test('filterE2EDiscoveryByTier keeps full population for pr-full and exact 19 specs for os-core, failing closed on any missing OS-core spec', () => {
+  test('filterE2EDiscoveryByTier keeps full population for pr-full and exact 23 specs for os-core, failing closed on any missing OS-core spec', () => {
     expect(filterE2EDiscoveryByTier(fullPopulation, 'pr-full')).toHaveLength(
       OS_CORE_E2E_SPECS.length + 2,
     )

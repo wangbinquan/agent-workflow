@@ -22,7 +22,14 @@
 //     / x86_64. (`process.arch` returns 'x64' for x86_64; we rename it.)
 
 import { createHash } from 'node:crypto'
-import { existsSync, mkdtempSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import { mkdir, rm } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
@@ -30,6 +37,8 @@ import { basename, dirname, join, posix, relative, resolve } from 'node:path'
 
 const repoRoot = resolve(import.meta.dirname, '..')
 const frontendDist = join(repoRoot, 'packages', 'frontend', 'dist')
+// Stored outside `packages/frontend/dist` so walkFiles(frontendDist) never embeds it.
+const frontendDistStampPath = join(repoRoot, 'packages', 'frontend', '.dist-input-digest')
 const migrationsDir = join(repoRoot, 'packages', 'backend', 'db', 'migrations')
 const postgresqlMigrationsDir = join(repoRoot, 'packages', 'backend', 'db', 'postgresql-migrations')
 const schemaHistoryDir = join(repoRoot, 'packages', 'backend', 'db', 'schema-history', 'epoch2')
@@ -169,10 +178,56 @@ function relImport(absPath: string): string {
   return posixRel.startsWith('.') ? posixRel : './' + posixRel
 }
 
-async function buildFrontend(): Promise<void> {
+export interface BuildBinaryOptions {
+  readonly buildProduction: boolean
+  readonly buildE2e: boolean
+  readonly reuseFrontendDist: boolean
+}
+
+export function parseBuildBinaryArgs(argv: readonly string[]): BuildBinaryOptions {
+  // `--e2e-only` explicitly takes precedence over `--include-e2e` (e.g. `bun run build:binary:e2e -- --e2e-only`).
+  const e2eOnly = argv.includes('--e2e-only')
+  const includeE2e = argv.includes('--include-e2e')
+  return {
+    buildProduction: !e2eOnly,
+    buildE2e: e2eOnly || includeE2e,
+    reuseFrontendDist: argv.includes('--reuse-frontend-dist'),
+  }
+}
+
+export function canReuseFrontendDist(options: {
+  readonly reuseFrontendDist: boolean
+  readonly distKey: string
+  readonly distDir?: string
+  readonly stampPath?: string
+}): boolean {
+  const distDir = options.distDir ?? frontendDist
+  const stampPath = options.stampPath ?? frontendDistStampPath
+  if (!options.reuseFrontendDist || options.distKey.trim() === '') return false
+  if (!existsSync(join(distDir, 'index.html')) || !existsSync(stampPath)) return false
+  try {
+    return readFileSync(stampPath, 'utf8').trim() === options.distKey.trim()
+  } catch {
+    return false
+  }
+}
+
+async function buildFrontend(options: {
+  readonly reuseFrontendDist: boolean
+  readonly distKey: string
+}): Promise<void> {
+  if (canReuseFrontendDist(options)) {
+    process.stdout.write(
+      `\n[build-binary] reusing cached packages/frontend/dist (${options.distKey})\n`,
+    )
+    return
+  }
   await run(['bun', 'run', '--filter', '@agent-workflow/frontend', 'build'], repoRoot)
   if (!existsSync(join(frontendDist, 'index.html'))) {
     throw new Error(`frontend build did not produce ${frontendDist}/index.html`)
+  }
+  if (options.distKey.trim() !== '') {
+    writeFileSync(frontendDistStampPath, `${options.distKey.trim()}\n`, 'utf8')
   }
 }
 
@@ -416,12 +471,13 @@ function grammarWasmPaths(): string[] {
 async function main(): Promise<void> {
   process.chdir(repoRoot)
   await mkdir(outDir, { recursive: true })
-  const includeE2eBinary = Bun.argv.includes('--include-e2e')
+  const { buildProduction, buildE2e, reuseFrontendDist } = parseBuildBinaryArgs(Bun.argv.slice(2))
+  const distKey = process.env.AW_FRONTEND_DIST_KEY?.trim() ?? ''
 
   // 1-2. Overlap frontend build with both independent helper source bundles, then render the
   //      production embed table in memory. The source-tree stub remains byte-for-byte untouched.
   const [, managedProcessLauncherSource, gitCredentialHelperSource] = await Promise.all([
-    buildFrontend(),
+    buildFrontend({ reuseFrontendDist, distKey }),
     buildManagedProcessLauncherSource(),
     buildGitCredentialHelperSource(),
   ])
@@ -451,7 +507,7 @@ async function main(): Promise<void> {
   } catch {
     /* no git — keep the fallback */
   }
-  if (includeE2eBinary) {
+  if (buildE2e) {
     // RFC-629: never overlap two in-process `Bun.build({ compile })` calls (shared cwd
     // `.bun-build` collisions & double peak memory). Pair each in-process daemon compile
     // with one out-of-process helper compile in its own isolated temp cwd.
@@ -463,55 +519,94 @@ async function main(): Promise<void> {
         mkdir(stubCwd, { recursive: true }),
         mkdir(toolCwd, { recursive: true }),
       ])
-      await Promise.all([
-        buildDaemonBinary({
-          outfile,
-          buildVersion,
-          generatedContents: generated.contents,
-          e2e: false,
-        }),
-        // RFC-254 T28b — the e2e model stand-in compiled as one artifact for every mode.
-        run(
-          [
-            'bun',
-            'build',
-            stubEntry,
-            '--compile',
-            '--target=bun',
-            '--minify',
-            `--outfile=${stubOutfile}`,
-          ],
-          stubCwd,
-        ),
-      ])
-      const size = statSync(outfile).size
-      process.stdout.write(`\nbuilt: ${outfile} (${(size / 1024 / 1024).toFixed(1)} MiB)\n`)
-      const stubSize = statSync(stubOutfile).size
-      process.stdout.write(
-        `\nbuilt e2e stub: ${stubOutfile} (${(stubSize / 1024 / 1024).toFixed(1)} MiB)\n`,
-      )
+      if (buildProduction) {
+        await Promise.all([
+          buildDaemonBinary({
+            outfile,
+            buildVersion,
+            generatedContents: generated.contents,
+            e2e: false,
+          }),
+          // RFC-254 T28b — the e2e model stand-in compiled as one artifact for every mode.
+          run(
+            [
+              'bun',
+              'build',
+              stubEntry,
+              '--compile',
+              '--target=bun',
+              '--minify',
+              `--outfile=${stubOutfile}`,
+            ],
+            stubCwd,
+          ),
+        ])
+        const size = statSync(outfile).size
+        process.stdout.write(`\nbuilt: ${outfile} (${(size / 1024 / 1024).toFixed(1)} MiB)\n`)
+        const stubSize = statSync(stubOutfile).size
+        process.stdout.write(
+          `\nbuilt e2e stub: ${stubOutfile} (${(stubSize / 1024 / 1024).toFixed(1)} MiB)\n`,
+        )
 
-      await Promise.all([
-        buildDaemonBinary({
-          outfile: e2eOutfile,
-          buildVersion,
-          generatedContents: generated.contents,
-          e2e: true,
-        }),
-        // One additional executable covers every external CLI-shaped dependency.
-        run(
-          [
-            'bun',
-            'build',
-            systemMockToolEntry,
-            '--compile',
-            '--target=bun',
-            '--minify',
-            `--outfile=${systemMockToolOutfile}`,
-          ],
-          toolCwd,
-        ),
-      ])
+        await Promise.all([
+          buildDaemonBinary({
+            outfile: e2eOutfile,
+            buildVersion,
+            generatedContents: generated.contents,
+            e2e: true,
+          }),
+          // One additional executable covers every external CLI-shaped dependency.
+          run(
+            [
+              'bun',
+              'build',
+              systemMockToolEntry,
+              '--compile',
+              '--target=bun',
+              '--minify',
+              `--outfile=${systemMockToolOutfile}`,
+            ],
+            toolCwd,
+          ),
+        ])
+      } else {
+        await Promise.all([
+          buildDaemonBinary({
+            outfile: e2eOutfile,
+            buildVersion,
+            generatedContents: generated.contents,
+            e2e: true,
+          }),
+          run(
+            [
+              'bun',
+              'build',
+              stubEntry,
+              '--compile',
+              '--target=bun',
+              '--minify',
+              `--outfile=${stubOutfile}`,
+            ],
+            stubCwd,
+          ),
+          run(
+            [
+              'bun',
+              'build',
+              systemMockToolEntry,
+              '--compile',
+              '--target=bun',
+              '--minify',
+              `--outfile=${systemMockToolOutfile}`,
+            ],
+            toolCwd,
+          ),
+        ])
+        const stubSize = statSync(stubOutfile).size
+        process.stdout.write(
+          `\nbuilt e2e stub: ${stubOutfile} (${(stubSize / 1024 / 1024).toFixed(1)} MiB)\n`,
+        )
+      }
       const e2eSize = statSync(e2eOutfile).size
       process.stdout.write(
         `\nbuilt test-only: ${e2eOutfile} (${(e2eSize / 1024 / 1024).toFixed(1)} MiB)\n`,
@@ -535,11 +630,16 @@ async function main(): Promise<void> {
   }
 
   // Spot-check the binaries concurrently: `--version` / `version` should print and exit 0.
-  if (includeE2eBinary) {
-    await Promise.all([
+  const smokeChecks: Promise<void>[] = []
+  if (buildProduction) {
+    smokeChecks.push(
       run([outfile, 'version'], repoRoot).then(() => {
         process.stdout.write(`\nsmoke ok: ${outfile} version\n`)
       }),
+    )
+  }
+  if (buildE2e) {
+    smokeChecks.push(
       run([e2eOutfile, 'version'], repoRoot).then(() => {
         process.stdout.write(`\nsmoke ok: ${e2eOutfile} version\n`)
       }),
@@ -551,11 +651,9 @@ async function main(): Promise<void> {
       run([systemMockToolOutfile, '--version'], repoRoot).then(() => {
         process.stdout.write(`\nsmoke ok: ${systemMockToolOutfile} --version\n`)
       }),
-    ])
-  } else {
-    await run([outfile, 'version'], repoRoot)
-    process.stdout.write(`\nsmoke ok: ${outfile} version\n`)
+    )
   }
+  await Promise.all(smokeChecks)
 }
 
 if (import.meta.main)

@@ -272,13 +272,15 @@ describe('repository test entrypoint', () => {
       'bun run depcheck',
       'bun run --filter @agent-workflow/shared test',
       'bun run test:system-mocks',
-      'bun run lint',
+      "bun run --filter '*' lint && bun run lint:repo-ui",
+      'bun run lint:promises',
       'bun run typecheck',
       'wait "$pid_format"',
       'wait "$pid_depcheck"',
       'wait "$pid_shared"',
       'wait "$pid_mocks"',
       'wait "$pid_lint"',
+      'wait "$pid_promises"',
       'wait "$pid_typecheck"',
       'exit "$failed"',
     ]) {
@@ -393,15 +395,15 @@ describe('repository test entrypoint', () => {
   test('every backend gate isolates files and randomizes execution order', () => {
     expect(backendPkg.scripts?.test).toBe(hardenedBunCommand)
     expect(backendBunfig).toContain('preload = ["./tests/setup.ts"]')
-    // RFC-627: per-push CI shards backend tests through deterministic LPT planning
-    // (`run-backend-shard.ts`: 16 core SQLite shards + conditional 28 dual-engine migration
-    // shards), while `backend-full-nightly.yml` runs the complete 44-shard dual-engine suite
-    // with `--coverage` and Codecov upload. Every leg preserves `--isolate --randomize`.
+    // RFC-627 / RFC-632: per-push CI shards backend tests through deterministic LPT planning
+    // (`run-backend-shard.ts`: 5 core SQLite shards + conditional 12 dual-engine migration
+    // shards with K=3 intra-runner isolated workers), while `backend-full-nightly.yml` runs the
+    // complete 20-shard dual-engine suite with `--workers=3 --coverage` and Codecov upload.
     expect(ciWorkflow).toContain(
-      'run: bun scripts/ci/run-backend-shard.ts --tier=core --shard=${{ matrix.shard }}/${{ matrix.shards }} --seed="$BUN_TEST_SEED" --timings-out="$RUNNER_TEMP/backend-core-timings.json"',
+      'run: bun scripts/ci/run-backend-shard.ts --tier=core --shard=${{ matrix.shard }}/${{ matrix.shards }} --seed="$BUN_TEST_SEED" --workers=3 --timings-out="$RUNNER_TEMP/backend-core-timings.json"',
     )
     expect(ciWorkflow).toContain(
-      'run: bun scripts/ci/run-backend-shard.ts --tier=migration --shard=${{ matrix.shard }}/${{ matrix.shards }} --seed="$BUN_TEST_SEED" --timings-out="$RUNNER_TEMP/backend-migration-timings.json"',
+      'run: bun scripts/ci/run-backend-shard.ts --tier=migration --shard=${{ matrix.shard }}/${{ matrix.shards }} --seed="$BUN_TEST_SEED" --workers=3 --timings-out="$RUNNER_TEMP/backend-migration-timings.json"',
     )
     const uploadTimings = ciWorkflow
       .slice(ciWorkflow.indexOf('- name: Upload measured backend test timings (ubuntu shards)'))
@@ -414,7 +416,7 @@ describe('repository test entrypoint', () => {
     expect(uploadTimings).toContain('path: ${{ runner.temp }}/backend-core-timings.json')
 
     expect(fullBackendNightly).toContain(
-      'run: bun scripts/ci/run-backend-shard.ts --tier=all --shard=${{ matrix.shard }}/${{ matrix.shards }} --seed="$BUN_TEST_SEED" --timings-out="$RUNNER_TEMP/backend-full-timings.json" --coverage',
+      'run: bun scripts/ci/run-backend-shard.ts --tier=all --shard=${{ matrix.shard }}/${{ matrix.shards }} --seed="$BUN_TEST_SEED" --workers=3 --timings-out="$RUNNER_TEMP/backend-full-timings.json" --coverage',
     )
     const nightlyUploadTimings = fullBackendNightly
       .slice(
@@ -693,11 +695,17 @@ describe('repository test entrypoint', () => {
 
     expect(bunCacheStep).toContain('uses: actions/cache@v6')
     expect(bunCacheStep).toContain("if: runner.os != 'Windows'")
+    expect(bunCacheStep).toContain("key: ${{ runner.os }}-bun-e2e-${{ hashFiles('bun.lock') }}")
     expect(buildBunCacheStep).toContain('uses: actions/cache@v6')
     expect(buildBunCacheStep).toContain("if: runner.os != 'Windows'")
     expect(installStep).not.toMatch(/^ {8}if:/m)
-    expect(installStep).toContain('run: bun install --frozen-lockfile')
+    expect(installStep).toContain(
+      "run: bun install --frozen-lockfile --filter '!@agent-workflow/frontend'",
+    )
     expect(browserCacheStep).not.toMatch(/^ {8}if:/m)
+    expect(buildJob).not.toContain('name: Upload artifact')
+    expect(buildJob).toContain('compression-level: 1')
+    expect(buildJob).toContain('bun run build:binary:e2e -- --reuse-frontend-dist')
   })
 
   test('the known sync-child regression has hard deadlines', () => {

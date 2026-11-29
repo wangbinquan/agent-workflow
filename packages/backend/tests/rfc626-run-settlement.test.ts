@@ -119,98 +119,108 @@ const restrictedCodes = (result: RunConversionResult) =>
     (disposition) => (disposition.decision?.detail as { codes: string[] }).codes,
   )
 
-describeV2Providers('RFC-626 F2 unprovable runs end their unfinished task', (h) => {
-  for (const code of UNPROVABLE_RUN_CODES)
-    test(`${code}: operator blocks; automatic ends the task, then records the run as history`, async () => {
-      const spec = CASES[code]
-      const options = await seed(h, 'running', spec)
+describeV2Providers(
+  'RFC-626 F2 unprovable runs end their unfinished task',
+  (h) => {
+    for (const code of UNPROVABLE_RUN_CODES)
+      test(`${code}: operator blocks; automatic ends the task, then records the run as history`, async () => {
+        const spec = CASES[code]
+        const options = await seed(h, 'running', spec)
 
-      const manual = await convertRuns(h, options)
-      expect(manual.plan.resolution).toBeUndefined()
-      expect(manual.plan.settlements).toBeUndefined()
-      expect(manual.summary.resolutions).toBeUndefined()
-      const blocked = manual.summary.blocks.filter((block) => block.code === code)
-      expect(blocked.length).toBeGreaterThan(0)
-      for (const block of blocked)
-        expect(block).toMatchObject({
-          scope: 'row',
-          sourceTable: 'node_runs',
-          taskId: 'task',
-          detail: { executableTask: { taskId: 'task', status: 'running' } },
-        })
-      expect(manual.calls.every((call) => call.phase === 'convert')).toBe(true)
-      expect(manual.calls.map((call) => call.code)).toContain(code)
+        const manual = await convertRuns(h, options)
+        expect(manual.plan.resolution).toBeUndefined()
+        expect(manual.plan.settlements).toBeUndefined()
+        expect(manual.summary.resolutions).toBeUndefined()
+        const blocked = manual.summary.blocks.filter((block) => block.code === code)
+        expect(blocked.length).toBeGreaterThan(0)
+        for (const block of blocked)
+          expect(block).toMatchObject({
+            scope: 'row',
+            sourceTable: 'node_runs',
+            taskId: 'task',
+            detail: { executableTask: { taskId: 'task', status: 'running' } },
+          })
+        expect(manual.calls.every((call) => call.phase === 'convert')).toBe(true)
+        expect(manual.calls.map((call) => call.code)).toContain(code)
 
-      const automatic = await convertRuns(h, { ...options, resolution: 'automatic' })
-      expect(automatic.plan.resolution).toBe('automatic')
-      expect(automatic.plan.settlements).toHaveLength(1)
-      const settlement = automatic.plan.settlements![0]!
-      expect(settlement).toMatchObject({
-        taskId: 'task',
-        cause: 'unprovable-records',
-        originalStatus: 'running',
-        parentTaskId: null,
-      })
-      expect(settlement.blockCodes).toContain(code)
-      expect<readonly string[]>([...settlement.blockCodes].sort()).toEqual(settlement.blockCodes)
-      // Discovery reached blockExecutable; the conversion proper never did.
-      expect(automatic.calls.filter((call) => call.phase === 'convert')).toEqual([])
-      expect(
-        automatic.calls.filter((call) => call.phase === 'discover').map((call) => call.code),
-      ).toContain(code)
-      expect(automatic.summary.blocks).toEqual([])
-      expect(automatic.summary.resolutions?.settledTasks).toEqual(automatic.plan.settlements)
-      // The same rows now take the rule's existing path for a task that cannot continue.
-      expect(restrictions(automatic).length).toBeGreaterThan(0)
-      for (const disposition of restrictions(automatic))
-        expect(disposition.history).toMatchObject({
+        const automatic = await convertRuns(h, { ...options, resolution: 'automatic' })
+        expect(automatic.plan.resolution).toBe('automatic')
+        expect(automatic.plan.settlements).toHaveLength(1)
+        const settlement = automatic.plan.settlements![0]!
+        expect(settlement).toMatchObject({
           taskId: 'task',
-          execution: 'retryable-history',
+          cause: 'unprovable-records',
+          originalStatus: 'running',
+          parentTaskId: null,
         })
-      expect(restrictedCodes(automatic)).toContain(code)
-      for (const disposition of restrictions(automatic))
+        expect(settlement.blockCodes).toContain(code)
+        expect<readonly string[]>([...settlement.blockCodes].sort()).toEqual(settlement.blockCodes)
+        // Discovery reached blockExecutable; the conversion proper never did.
+        expect(automatic.calls.filter((call) => call.phase === 'convert')).toEqual([])
         expect(
-          automatic.sink.rows('node_runs').find((row) => row.id === disposition.history!.runId),
-        ).toMatchObject({ record_mode: 'history-only' })
-    }, 180_000)
+          automatic.calls.filter((call) => call.phase === 'discover').map((call) => call.code),
+        ).toContain(code)
+        expect(automatic.summary.blocks).toEqual([])
+        expect(automatic.summary.resolutions?.settledTasks).toEqual(automatic.plan.settlements)
+        // The same rows now take the rule's existing path for a task that cannot continue.
+        expect(restrictions(automatic).length).toBeGreaterThan(0)
+        for (const disposition of restrictions(automatic))
+          expect(disposition.history).toMatchObject({
+            taskId: 'task',
+            execution: 'retryable-history',
+          })
+        expect(restrictedCodes(automatic)).toContain(code)
+        for (const disposition of restrictions(automatic))
+          expect(
+            automatic.sink.rows('node_runs').find((row) => row.id === disposition.history!.runId),
+          ).toMatchObject({ record_mode: 'history-only' })
+      }, 180_000)
 
-  // `h.install()` gives each test its own database; one seed per test.
-  for (const status of ['failed', 'canceled', 'done'])
-    test(`${status}: a task that can no longer continue is not ended; its unprovable runs stay history-only`, async () => {
-      const options = await seed(h, status, CASES['v2-run-null-nonce'])
-      for (const resolution of [undefined, 'automatic'] as const) {
-        const result = await convertRuns(h, {
-          ...options,
-          ...(resolution ? { resolution } : {}),
-        })
-        expect(result.summary.blocks).toEqual([])
+    // `h.install()` gives each test its own database; one seed per test.
+    for (const status of ['failed', 'canceled', 'done'])
+      test(`${status}: a task that can no longer continue is not ended; its unprovable runs stay history-only`, async () => {
+        const options = await seed(h, status, CASES['v2-run-null-nonce'])
+        for (const resolution of [undefined, 'automatic'] as const) {
+          const result = await convertRuns(h, {
+            ...options,
+            ...(resolution ? { resolution } : {}),
+          })
+          expect(result.summary.blocks).toEqual([])
+          expect(result.calls).toEqual([])
+          expect(result.plan.settlements).toEqual(resolution ? [] : undefined)
+          expect(restrictedCodes(result)).toContain('v2-run-null-nonce')
+        }
+      }, 180_000)
+
+    for (const status of [
+      'pending',
+      'running',
+      'awaiting_review',
+      'awaiting_human',
+      'interrupted',
+    ]) {
+      test(`${status}: an unfinished task whose runs are all provable is not ended`, async () => {
+        const options = await seed(h, status, { runs: [runValues('run')] })
+        const result = await convertRuns(h, { ...options, resolution: 'automatic' })
+        expect(result.plan.settlements).toEqual([])
         expect(result.calls).toEqual([])
-        expect(result.plan.settlements).toEqual(resolution ? [] : undefined)
+        expect(result.summary.blocks).toEqual([])
+        expect(result.summary.historyOnly).toEqual([])
+        expect(result.sink.rows('node_runs')).toMatchObject([
+          { id: 'run', record_mode: 'executable' },
+        ])
+      }, 180_000)
+
+      test(`${status}: the ended task records its original status`, async () => {
+        const options = await seed(h, status, CASES['v2-run-null-nonce'])
+        const result = await convertRuns(h, { ...options, resolution: 'automatic' })
+        expect(result.plan.settlements).toMatchObject([
+          { taskId: 'task', cause: 'unprovable-records', originalStatus: status },
+        ])
+        expect(result.summary.blocks).toEqual([])
         expect(restrictedCodes(result)).toContain('v2-run-null-nonce')
-      }
-    }, 180_000)
-
-  for (const status of ['pending', 'running', 'awaiting_review', 'awaiting_human', 'interrupted']) {
-    test(`${status}: an unfinished task whose runs are all provable is not ended`, async () => {
-      const options = await seed(h, status, { runs: [runValues('run')] })
-      const result = await convertRuns(h, { ...options, resolution: 'automatic' })
-      expect(result.plan.settlements).toEqual([])
-      expect(result.calls).toEqual([])
-      expect(result.summary.blocks).toEqual([])
-      expect(result.summary.historyOnly).toEqual([])
-      expect(result.sink.rows('node_runs')).toMatchObject([
-        { id: 'run', record_mode: 'executable' },
-      ])
-    }, 180_000)
-
-    test(`${status}: the ended task records its original status`, async () => {
-      const options = await seed(h, status, CASES['v2-run-null-nonce'])
-      const result = await convertRuns(h, { ...options, resolution: 'automatic' })
-      expect(result.plan.settlements).toMatchObject([
-        { taskId: 'task', cause: 'unprovable-records', originalStatus: status },
-      ])
-      expect(result.summary.blocks).toEqual([])
-      expect(restrictedCodes(result)).toContain('v2-run-null-nonce')
-    }, 180_000)
-  }
-})
+      }, 180_000)
+    }
+  },
+  { initialSourceVersion: 'head' },
+)

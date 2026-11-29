@@ -61,76 +61,80 @@ describe('RFC-395 V1 frozen codec', () => {
     ).toThrow(SourceBlockedError)
   })
 })
-describeV1Providers('RFC-395 V1 composite reader chunks', (h) => {
-  test('composite keys traverse stored chunks with non-aligned limits and unchanged digests', async () => {
-    const version = await h.install()
-    for (const [index, parts] of [
-      ['a', 'a', 'a'],
-      ['a', 'a', 'b'],
-      ['a', 'b', 'a'],
-      ['b', 'a', 'a'],
-      ['b', 'b', 'b'],
-    ].entries()) {
-      const values = [...parts, 'session', index]
-      const parameters = h.provider === 'sqlite' ? '?,?,?,?,?' : '$1,$2,$3,$4,$5'
-      await h.native.execute(
-        `INSERT INTO ${h.table('intent_provenance')} (resource_type,resource_id,commit_id,session_id,created_at) VALUES (${parameters})`,
-        values,
-      )
-    }
-    const backup = await h.backup(version)
-    const artifact = openEpoch1LogicalArtifactSource({
-      artifactRoot: backup.artifactRoot,
-      envelopeFileDigest: backup.envelopeFileDigest,
-      supportedSources: await h.manifest(),
-    })
-    const physical = await h.source()
-    try {
-      await artifact.preflight()
-      await physical.preflight()
-      for (const source of [physical, artifact]) {
-        const one = await source.readChunk('intent_provenance', null, 3)
-        const two = await source.readChunk('intent_provenance', one.lastKey, 3)
-        expect(one.rows.length).toBe(3)
-        expect(two.rows.length).toBe(2)
-        expect(one.migrationKey).toEqual(['resource_type', 'resource_id', 'commit_id'])
-        expect(
-          [...one.rows, ...two.rows].map((row) =>
-            row.key.map((part) => (part.type === 'text' ? part.value : null)),
-          ),
-        ).toEqual([
-          ['a', 'a', 'a'],
-          ['a', 'a', 'b'],
-          ['a', 'b', 'a'],
-          ['b', 'a', 'a'],
-          ['b', 'b', 'b'],
-        ])
-        expect((await source.readChunk('intent_provenance', one.lastKey, 3)).sourceDigest).toBe(
-          two.sourceDigest,
-        )
-        await expect(
-          source.readChunk('intent_provenance', one.lastKey!.slice(1), 3),
-        ).rejects.toBeInstanceOf(SourceBlockedError)
-        await expect(source.readChunk('no_such_codec', null, 1)).rejects.toBeInstanceOf(
-          SourceBlockedError,
+describeV1Providers(
+  'RFC-395 V1 composite reader chunks',
+  (h) => {
+    test('composite keys traverse stored chunks with non-aligned limits and unchanged digests', async () => {
+      const version = await h.install()
+      for (const [index, parts] of [
+        ['a', 'a', 'a'],
+        ['a', 'a', 'b'],
+        ['a', 'b', 'a'],
+        ['b', 'a', 'a'],
+        ['b', 'b', 'b'],
+      ].entries()) {
+        const values = [...parts, 'session', index]
+        const parameters = h.provider === 'sqlite' ? '?,?,?,?,?' : '$1,$2,$3,$4,$5'
+        await h.native.execute(
+          `INSERT INTO ${h.table('intent_provenance')} (resource_type,resource_id,commit_id,session_id,created_at) VALUES (${parameters})`,
+          values,
         )
       }
-    } finally {
-      await physical.close()
-      await artifact.close()
-      backup.close()
-    }
-  }, 240_000)
-  test('directory hashing retains original sorted order and segment framing', async () => {
-    const root = join(h.operationRoot, 'hash-framing')
-    mkdirSync(root, { recursive: true })
-    writeFileSync(join(root, 'z'), 'last')
-    writeFileSync(join(root, 'a'), 'first')
-    const digest = createSha256DigestBuilder()
-    digest.update(JSON.stringify(['/a', 5]))
-    digest.update('first')
-    digest.update(JSON.stringify(['/z', 4]))
-    digest.update('last')
-    expect(await sourceFilesDigest(root)).toBe(`sha256:${digest.digestHex()}`)
-  })
-})
+      const backup = await h.backup(version)
+      const artifact = openEpoch1LogicalArtifactSource({
+        artifactRoot: backup.artifactRoot,
+        envelopeFileDigest: backup.envelopeFileDigest,
+        supportedSources: await h.manifest(),
+      })
+      const physical = await h.source()
+      try {
+        await artifact.preflight()
+        await physical.preflight()
+        for (const source of [physical, artifact]) {
+          const one = await source.readChunk('intent_provenance', null, 3)
+          const two = await source.readChunk('intent_provenance', one.lastKey, 3)
+          expect(one.rows.length).toBe(3)
+          expect(two.rows.length).toBe(2)
+          expect(one.migrationKey).toEqual(['resource_type', 'resource_id', 'commit_id'])
+          expect(
+            [...one.rows, ...two.rows].map((row) =>
+              row.key.map((part) => (part.type === 'text' ? part.value : null)),
+            ),
+          ).toEqual([
+            ['a', 'a', 'a'],
+            ['a', 'a', 'b'],
+            ['a', 'b', 'a'],
+            ['b', 'a', 'a'],
+            ['b', 'b', 'b'],
+          ])
+          expect((await source.readChunk('intent_provenance', one.lastKey, 3)).sourceDigest).toBe(
+            two.sourceDigest,
+          )
+          await expect(
+            source.readChunk('intent_provenance', one.lastKey!.slice(1), 3),
+          ).rejects.toBeInstanceOf(SourceBlockedError)
+          await expect(source.readChunk('no_such_codec', null, 1)).rejects.toBeInstanceOf(
+            SourceBlockedError,
+          )
+        }
+      } finally {
+        await physical.close()
+        await artifact.close()
+        backup.close()
+      }
+    }, 240_000)
+    test('directory hashing retains original sorted order and segment framing', async () => {
+      const root = join(h.operationRoot, 'hash-framing')
+      mkdirSync(root, { recursive: true })
+      writeFileSync(join(root, 'z'), 'last')
+      writeFileSync(join(root, 'a'), 'first')
+      const digest = createSha256DigestBuilder()
+      digest.update(JSON.stringify(['/a', 5]))
+      digest.update('first')
+      digest.update(JSON.stringify(['/z', 4]))
+      digest.update('last')
+      expect(await sourceFilesDigest(root)).toBe(`sha256:${digest.digestHex()}`)
+    })
+  },
+  { initialSourceVersion: 'head' },
+)

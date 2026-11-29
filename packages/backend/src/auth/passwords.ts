@@ -5,17 +5,41 @@
 // Parameters track OWASP 2024 guidance for argon2id (memory ≈ 19 MiB,
 // timeCost = 2, parallelism = 1).
 
+declare const AW_E2E_BUILD: boolean | undefined
+
 export const HASH_OPTS = {
   algorithm: 'argon2id' as const,
   memoryCost: 19_456,
   timeCost: 2,
 } as const
 
+export const E2E_FAST_HASH_OPTS = {
+  algorithm: 'argon2id' as const,
+  memoryCost: 64,
+  timeCost: 1,
+} as const
+
+/**
+ * RFC-632 Track A3: compile-time gated password hash parameters. Production binaries define
+ * `AW_E2E_BUILD=false` so the fast-auth branch is dead-code eliminated and `HASH_OPTS` is always
+ * used. Only compiled E2E binaries (`AW_E2E_BUILD=true`) with `AW_E2E_FAST_AUTH=1` opt into
+ * lightweight argon2id costs to avoid repeated ~50ms bootstrap/login hashes across E2E daemons.
+ */
+export function resolvePasswordHashOpts(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+  isE2eBuild: boolean = typeof AW_E2E_BUILD === 'boolean' && AW_E2E_BUILD,
+): typeof HASH_OPTS | typeof E2E_FAST_HASH_OPTS {
+  if (isE2eBuild && env.AW_E2E_FAST_AUTH === '1') {
+    return E2E_FAST_HASH_OPTS
+  }
+  return HASH_OPTS
+}
+
 export async function hashPassword(plaintext: string): Promise<string> {
   if (plaintext.length < 8) {
     throw new Error('password too short')
   }
-  return Bun.password.hash(plaintext, HASH_OPTS)
+  return Bun.password.hash(plaintext, resolvePasswordHashOpts())
 }
 
 export async function verifyPassword(plaintext: string, hash: string): Promise<boolean> {

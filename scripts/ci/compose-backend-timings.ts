@@ -7,6 +7,7 @@ import {
   BACKEND_CORE_SHARDS,
   BACKEND_FULL_SHARDS,
   HISTORICAL_BACKEND_CORE_SHARDS,
+  HISTORICAL_BACKEND_FULL_SHARDS,
 } from './backend-shards'
 import {
   assertBackendTestPopulation,
@@ -27,7 +28,7 @@ export interface BackendTimingTarget {
 function allowedShardsForTier(tier: BackendTimingTier): readonly number[] {
   return tier === 'core'
     ? [BACKEND_CORE_SHARDS, ...HISTORICAL_BACKEND_CORE_SHARDS]
-    : [BACKEND_FULL_SHARDS]
+    : [BACKEND_FULL_SHARDS, ...HISTORICAL_BACKEND_FULL_SHARDS]
 }
 
 function checkedSource(source: BackendTimingSource, expectedTier: BackendTimingTier) {

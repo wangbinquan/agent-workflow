@@ -24,8 +24,9 @@ import {
 } from './testFixtureCache'
 
 const CLUSTER_TEMPLATE_KIND = 'pg-epoch1-r395-template'
-const CLUSTER_TEMPLATE_BUSY_MAX_ATTEMPTS = 6
+const CLUSTER_TEMPLATE_BUSY_MAX_ATTEMPTS = 16
 const CLUSTER_TEMPLATE_BUSY_BASE_DELAY_MS = 50
+const CLUSTER_TEMPLATE_BUSY_MAX_DELAY_MS = 600
 const CLUSTER_TEMPLATE_DRAIN_POLL_ATTEMPTS = 40
 const CLUSTER_TEMPLATE_DRAIN_POLL_DELAY_MS = 25
 
@@ -97,7 +98,12 @@ async function cloneDatabaseFromClusterTemplate(
         const code = postgresqlErrorCode(error)
         if (code === '3D000') return null
         if (code === '55006' && attempt < CLUSTER_TEMPLATE_BUSY_MAX_ATTEMPTS) {
-          const delayMs = CLUSTER_TEMPLATE_BUSY_BASE_DELAY_MS * attempt + ((attempt * 17) % 37)
+          const delayMs =
+            Math.min(
+              CLUSTER_TEMPLATE_BUSY_MAX_DELAY_MS,
+              Math.round(CLUSTER_TEMPLATE_BUSY_BASE_DELAY_MS * Math.pow(1.28, attempt - 1)),
+            ) +
+            ((attempt * 29) % 43)
           await new Promise((resolve) => setTimeout(resolve, delayMs))
           continue
         }

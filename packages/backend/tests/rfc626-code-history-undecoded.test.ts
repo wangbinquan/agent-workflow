@@ -190,125 +190,132 @@ const decisions = (sink: V2MemorySink, code: string) =>
         record.kind === 'decision' && record.code === code,
     )
 
-describeV2Providers('RFC-626 code history with undecodable rows', (h) => {
-  test('automatic keeps one package per table and an index the startup accepts', async () => {
-    await h.install()
-    await h.write('code_round_stages', [
-      frozenValues('code_round_stages', {
-        id: 'stage-good',
-        round_id: 'round',
-        stage_seq: 0,
-        status: 'done',
-        ended_at: 456,
-      }),
-      frozenValues('code_round_stages', {
-        id: 'stage-bad-json',
-        round_id: 'round',
-        stage_seq: 1,
-        status: 'done',
-        ended_at: 456,
-        counts_json: '{ invalid',
-      }),
-    ])
-    // SQLite keeps whatever was stored: text in an integer column of the first history table,
-    // whose rule also writes the zero-row packages of tables the source never had.
-    const sqlite = h.sourceHarness.provider === 'sqlite'
-    if (sqlite)
-      await h.write('code_ai_attempts', [
-        frozenValues('code_ai_attempts', {
-          id: 'attempt-bad-type',
+describeV2Providers(
+  'RFC-626 code history with undecodable rows',
+  (h) => {
+    test('automatic keeps one package per table and an index the startup accepts', async () => {
+      await h.install()
+      await h.write('code_round_stages', [
+        frozenValues('code_round_stages', {
+          id: 'stage-good',
           round_id: 'round',
-          status: 'validated',
-          ended_at: 'soon',
+          stage_seq: 0,
+          status: 'done',
+          ended_at: 456,
+        }),
+        frozenValues('code_round_stages', {
+          id: 'stage-bad-json',
+          round_id: 'round',
+          stage_seq: 1,
+          status: 'done',
+          ended_at: 456,
+          counts_json: '{ invalid',
         }),
       ])
-    const input = await historyInput(h)
-    try {
-      const sink = new V2MemorySink()
-      const summary = await runConversion({ ...input, resolution: 'automatic' }, sink)
-      expect(summary.blocks).toEqual([])
-      expect(summary.status).toBe('converted')
-      assertHistoryIndexInitializes(sink, input)
-
-      const stages = sink
-        .rows('code_history_archives')
-        .find((row) => row.source_table === 'code_round_stages')!
-      expect(stages.row_count).toBe(2)
-      const badKey = encodeMigrationKey('code_round_stages', [canonicalValue('stage-bad-json')])
-      expect(decisions(sink, HISTORY_KEPT_UNDECODED)).toEqual([
-        expect.objectContaining({
-          payload: expect.objectContaining({
-            automatic: 'kept',
-            sourceTable: 'code_round_stages',
-            sourceKey: badKey,
-            columns: ['counts_json'],
+      // SQLite keeps whatever was stored: text in an integer column of the first history table,
+      // whose rule also writes the zero-row packages of tables the source never had.
+      const sqlite = h.sourceHarness.provider === 'sqlite'
+      if (sqlite)
+        await h.write('code_ai_attempts', [
+          frozenValues('code_ai_attempts', {
+            id: 'attempt-bad-type',
+            round_id: 'round',
+            status: 'validated',
+            ended_at: 'soon',
           }),
-        }),
-      ])
-      // The upgrade acknowledged it as unfinished work, exactly like an operator would.
-      expect(decisions(sink, 'v2-code-history-unfinished')).toContainEqual(
-        expect.objectContaining({
-          payload: expect.objectContaining({ automatic: 'acknowledged', sourceKey: badKey }),
-        }),
-      )
-      const dispositions = [...sink.units.values()].flatMap((unit) => unit.dispositions)
-      expect(dispositions).toContainEqual(
-        expect.objectContaining({
-          sourceKey: badKey,
-          class: 'archived',
-          kind: 'archived',
-          decision: expect.objectContaining({ code: 'v2-code-history-acknowledged-unfinished' }),
-        }),
-      )
-      expect(
-        summary.tableReceipts.find((receipt) => receipt.sourceTable === 'code_round_stages')!
-          .counts,
-      ).toEqual({ converted: 0, preserved: 0, archived: 2, blocked: 0 })
-
-      if (sqlite) {
-        // The unreadable row is set aside alone; the package of its table still exists.
-        expect(
-          sink.rows('code_history_archives').find((row) => row.source_table === 'code_ai_attempts')!
-            .row_count,
-        ).toBe(0)
-        const attemptKey = encodeMigrationKey('code_ai_attempts', [
-          canonicalValue('attempt-bad-type'),
         ])
+      const input = await historyInput(h)
+      try {
+        const sink = new V2MemorySink()
+        const summary = await runConversion({ ...input, resolution: 'automatic' }, sink)
+        expect(summary.blocks).toEqual([])
+        expect(summary.status).toBe('converted')
+        assertHistoryIndexInitializes(sink, input)
+
+        const stages = sink
+          .rows('code_history_archives')
+          .find((row) => row.source_table === 'code_round_stages')!
+        expect(stages.row_count).toBe(2)
+        const badKey = encodeMigrationKey('code_round_stages', [canonicalValue('stage-bad-json')])
+        expect(decisions(sink, HISTORY_KEPT_UNDECODED)).toEqual([
+          expect.objectContaining({
+            payload: expect.objectContaining({
+              automatic: 'kept',
+              sourceTable: 'code_round_stages',
+              sourceKey: badKey,
+              columns: ['counts_json'],
+            }),
+          }),
+        ])
+        // The upgrade acknowledged it as unfinished work, exactly like an operator would.
+        expect(decisions(sink, 'v2-code-history-unfinished')).toContainEqual(
+          expect.objectContaining({
+            payload: expect.objectContaining({ automatic: 'acknowledged', sourceKey: badKey }),
+          }),
+        )
+        const dispositions = [...sink.units.values()].flatMap((unit) => unit.dispositions)
         expect(dispositions).toContainEqual(
           expect.objectContaining({
-            sourceKey: attemptKey,
+            sourceKey: badKey,
             class: 'archived',
             kind: 'archived',
-            targets: [],
-            decision: expect.objectContaining({ code: 'v2-source-codec' }),
+            decision: expect.objectContaining({ code: 'v2-code-history-acknowledged-unfinished' }),
           }),
         )
-        expect(decisions(sink, 'v2-row-set-aside')).toContainEqual(
-          expect.objectContaining({ payload: expect.objectContaining({ sourceKey: attemptKey }) }),
-        )
-      }
-      for (const absent of historySourceTables.filter((table) =>
-        input.preflight.expectedAbsent.includes(table),
-      ))
-        expect(decisions(sink, 'v2-code-history-originally-absent-table')).toContainEqual(
-          expect.objectContaining({ payload: expect.objectContaining({ table: absent }) }),
-        )
+        expect(
+          summary.tableReceipts.find((receipt) => receipt.sourceTable === 'code_round_stages')!
+            .counts,
+        ).toEqual({ converted: 0, preserved: 0, archived: 2, blocked: 0 })
 
-      // Operator resolution: the undecodable row still blocks its whole table's package.
-      const manualSink = new V2MemorySink()
-      const manual = await runConversion(input, manualSink)
-      expect(manual.status).toBe('blocked')
-      expect(manual.blocks).toContainEqual(
-        expect.objectContaining({ code: 'v2-source-codec', sourceKey: badKey }),
-      )
-      expect(
-        manualSink
-          .rows('code_history_archives')
-          .some((row) => row.source_table === 'code_round_stages'),
-      ).toBe(false)
-      expect(decisions(manualSink, HISTORY_KEPT_UNDECODED)).toEqual([])
-    } finally {
-      await input.source.close()
-    }
-  }, 300_000)
-})
+        if (sqlite) {
+          // The unreadable row is set aside alone; the package of its table still exists.
+          expect(
+            sink
+              .rows('code_history_archives')
+              .find((row) => row.source_table === 'code_ai_attempts')!.row_count,
+          ).toBe(0)
+          const attemptKey = encodeMigrationKey('code_ai_attempts', [
+            canonicalValue('attempt-bad-type'),
+          ])
+          expect(dispositions).toContainEqual(
+            expect.objectContaining({
+              sourceKey: attemptKey,
+              class: 'archived',
+              kind: 'archived',
+              targets: [],
+              decision: expect.objectContaining({ code: 'v2-source-codec' }),
+            }),
+          )
+          expect(decisions(sink, 'v2-row-set-aside')).toContainEqual(
+            expect.objectContaining({
+              payload: expect.objectContaining({ sourceKey: attemptKey }),
+            }),
+          )
+        }
+        for (const absent of historySourceTables.filter((table) =>
+          input.preflight.expectedAbsent.includes(table),
+        ))
+          expect(decisions(sink, 'v2-code-history-originally-absent-table')).toContainEqual(
+            expect.objectContaining({ payload: expect.objectContaining({ table: absent }) }),
+          )
+
+        // Operator resolution: the undecodable row still blocks its whole table's package.
+        const manualSink = new V2MemorySink()
+        const manual = await runConversion(input, manualSink)
+        expect(manual.status).toBe('blocked')
+        expect(manual.blocks).toContainEqual(
+          expect.objectContaining({ code: 'v2-source-codec', sourceKey: badKey }),
+        )
+        expect(
+          manualSink
+            .rows('code_history_archives')
+            .some((row) => row.source_table === 'code_round_stages'),
+        ).toBe(false)
+        expect(decisions(manualSink, HISTORY_KEPT_UNDECODED)).toEqual([])
+      } finally {
+        await input.source.close()
+      }
+    }, 300_000)
+  },
+  { initialSourceVersion: 'head' },
+)

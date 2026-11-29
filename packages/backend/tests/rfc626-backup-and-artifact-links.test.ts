@@ -122,418 +122,422 @@ function expectSharedHere(file: string, frozenCopy: string, names: number): void
   }
 }
 
-describeV1Providers('RFC-626 switch backup', (h) => {
-  if (h.provider === 'sqlite') {
-    const input = async (extra: Partial<SourceAccessInput> = {}): Promise<SourceAccessInput> => ({
-      manifest: await h.manifest(),
-      emptyTables: [],
-      operationRoot: join(h.operationRoot, 'access'),
-      location: {
-        kind: 'sqlite-file',
-        path: h.sqlitePath,
-        pointerPath: join(h.operationRoot, 'pointer.json'),
-      },
-      onMeasure,
-      ...extra,
-    })
-    /** The backup reopened as a backup source: the rows it holds. */
-    const backupRows = async (
-      receipt: SwitchBackupReceipt,
-      manifest: SourceAccessInput['manifest'],
-    ) => {
-      const reader = openBackupSource({
-        location: {
-          kind: 'backup',
-          sourceKind: 'sqlite-backup',
-          artifact: receipt.path!,
-          root: receipt.path!,
-        },
-        manifest,
-        operationRoot: join(h.operationRoot, `verify-${receipt.id}`),
+describeV1Providers(
+  'RFC-626 switch backup',
+  (h) => {
+    if (h.provider === 'sqlite') {
+      const input = async (extra: Partial<SourceAccessInput> = {}): Promise<SourceAccessInput> => ({
+        manifest: await h.manifest(),
         emptyTables: [],
+        operationRoot: join(h.operationRoot, 'access'),
+        location: {
+          kind: 'sqlite-file',
+          path: h.sqlitePath,
+          pointerPath: join(h.operationRoot, 'pointer.json'),
+        },
+        onMeasure,
+        ...extra,
       })
-      try {
-        await reader.preflight()
-        return (await reader.readChunk('maintenance_state', null, 100)).rows
-      } finally {
-        await reader.close()
-      }
-    }
-    const frozenRows = async (source: FrozenSourceHandle) =>
-      (await source.reader.readChunk('maintenance_state', null, 100)).rows
-
-    test('an automatic backup is the frozen copy itself: linked, not copied and not measured', async () => {
-      await h.install()
-      await h.seed()
-      const watch = createSourceWatch()
-      const request = await input({ resolution: 'automatic', watch })
-      const source = await openFrozenSource(request)
-      try {
-        const frozenCopy = frozenSourceDetails(source).sqlitePath!
-        // Read before the link: on macOS a hard link fails the connection the handle holds on
-        // the frozen copy — why macOS clones instead (next case). Elsewhere it reads on.
-        const rows = await frozenRows(source)
-        const destination = join(h.operationRoot, 'backups')
-        const create = () =>
-          createSwitchBackup({
-            sourcePath: frozenCopy,
-            destination,
-            frozen: source,
-            contentManifest: null,
-            resolution: 'automatic',
-            platform: 'linux',
-            onMeasure,
-          })
-        let receipt!: SwitchBackupReceipt
-        expect(
-          await digestsDuring(async () => {
-            receipt = await create()
-          }),
-        ).toBe(0)
-        expect(receipt).toMatchObject({
-          version: 1,
-          kind: 'sqlite-vacuum',
-          sourceWatermark: source.watermark,
-          contentManifestDigest: null,
+      /** The backup reopened as a backup source: the rows it holds. */
+      const backupRows = async (
+        receipt: SwitchBackupReceipt,
+        manifest: SourceAccessInput['manifest'],
+      ) => {
+        const reader = openBackupSource({
+          location: {
+            kind: 'backup',
+            sourceKind: 'sqlite-backup',
+            artifact: receipt.path!,
+            root: receipt.path!,
+          },
+          manifest,
+          operationRoot: join(h.operationRoot, `verify-${receipt.id}`),
+          emptyTables: [],
         })
-        const backup = join(receipt.path!, 'db.sqlite')
-        // One file under two names: the backup costs no space and no copy.
-        expect(statSync(backup).ino).toBe(statSync(frozenCopy).ino)
-        expect(statSync(backup).nlink).toBe(2)
-        expect(readManifest(receipt.path!)).toMatchObject({
-          manifestVersion: 1,
-          kind: 'pre-migration',
-        })
-        expect(await switchBackupMatches(receipt, source.watermark)).toBe(true)
-        // A second request finds the backup that is there.
-        expect(await create()).toEqual(receipt)
-        expect(readdirSync(destination)).toHaveLength(1)
-        // It reopens as a backup source with the rows of the freeze.
-        expect(await backupRows(receipt, request.manifest)).toEqual(rows)
-        // Writing the backup and reading from it did not make the source look changed.
-        expect(await digestsDuring(() => source.reader.assertUnchanged(source.preflight))).toBe(0)
-      } finally {
-        await source.close()
-        watch.close()
-      }
-      // The frozen copy and the backup both outlive the handle.
-      expect(existsSync(join(h.operationRoot, 'access/source-access/frozen/original.sqlite'))).toBe(
-        true,
-      )
-    })
-
-    test('on macOS the automatic backup is a clone of the frozen copy: not copied, not measured, and the frozen copy reads on', async () => {
-      await h.install()
-      await h.seed()
-      const watch = createSourceWatch()
-      const request = await input({ resolution: 'automatic', watch })
-      const source = await openFrozenSource(request)
-      try {
-        const frozenCopy = frozenSourceDetails(source).sqlitePath!
-        const clones: string[] = []
-        const links: string[] = []
-        const destination = join(h.operationRoot, 'backups')
-        const create = () =>
-          createSwitchBackup({
-            sourcePath: frozenCopy,
-            destination,
-            frozen: source,
-            contentManifest: null,
-            resolution: 'automatic',
-            platform: 'darwin',
-            link: refuseLinks(links),
-            clone: standInClone(clones),
-            onMeasure,
-          })
-        let receipt!: SwitchBackupReceipt
-        expect(
-          await digestsDuring(async () => {
-            receipt = await create()
-          }),
-        ).toBe(0)
-        const backup = join(receipt.path!, 'db.sqlite')
-        expect(clones).toEqual([backup])
-        // macOS never links: a link would fail the connections open on the frozen copy.
-        expect(links).toEqual([])
-        expectSeparateCopy(backup, frozenCopy)
-        expect(readManifest(receipt.path!)).toMatchObject({
-          manifestVersion: 1,
-          kind: 'pre-migration',
-        })
-        expect(await switchBackupMatches(receipt, source.watermark)).toBe(true)
-        expect(await create()).toEqual(receipt)
-        expect(clones).toHaveLength(1)
-        expect(await backupRows(receipt, request.manifest)).toEqual(await frozenRows(source))
-        expect(await digestsDuring(() => source.reader.assertUnchanged(source.preflight))).toBe(0)
-
-        // The real clone, where there is one: the regression of the first full run, in which
-        // the frozen copy could not be read once its backup existed ("disk I/O error").
-        if (process.platform === 'darwin') {
-          const real = await createSwitchBackup({
-            sourcePath: frozenCopy,
-            destination: join(h.operationRoot, 'real-backups'),
-            frozen: source,
-            contentManifest: null,
-            resolution: 'automatic',
-            onMeasure,
-          })
-          expectSeparateCopy(join(real.path!, 'db.sqlite'), frozenCopy)
-          expect(await frozenRows(source)).toEqual(await backupRows(real, request.manifest))
-          await source.reader.assertUnchanged(source.preflight)
+        try {
+          await reader.preflight()
+          return (await reader.readChunk('maintenance_state', null, 100)).rows
+        } finally {
+          await reader.close()
         }
-      } finally {
-        await source.close()
-        watch.close()
       }
-    })
+      const frozenRows = async (source: FrozenSourceHandle) =>
+        (await source.reader.readChunk('maintenance_state', null, 100)).rows
 
-    test('where the frozen copy can be neither linked nor cloned the backup is a copy with the same bytes', async () => {
-      await h.install()
-      await h.seed()
-      const source = await openFrozenSource(await input({ resolution: 'automatic' }))
-      try {
-        const frozenCopy = frozenSourceDetails(source).sqlitePath!
-        for (const platform of ['linux', 'darwin'] as const) {
-          const refused: string[] = []
-          const receipt = await createSwitchBackup({
-            sourcePath: frozenCopy,
-            destination: join(h.operationRoot, `backups-${platform}`),
-            frozen: source,
-            contentManifest: null,
-            resolution: 'automatic',
-            platform,
-            // Each platform tries one way of sharing the file; both are refused here.
-            link: refuseLinks(refused),
-            clone: refuseClones(refused),
-          })
-          const backup = join(receipt.path!, 'db.sqlite')
-          expect(refused).toEqual([backup])
-          expectSeparateCopy(backup, frozenCopy)
-          expect(await switchBackupMatches(receipt, source.watermark)).toBe(true)
-          expect(readManifest(receipt.path!)?.manifestVersion).toBe(1)
-        }
-        expect((await frozenRows(source)).length).toBeGreaterThan(0)
-      } finally {
-        await source.close()
-      }
-    })
-
-    test('an operator backup is made as before: a VACUUM copy of its own, compared by content', async () => {
-      await h.install()
-      await h.seed()
-      const source = await openFrozenSource(await input())
-      try {
-        const frozenCopy = frozenSourceDetails(source).sqlitePath!
-        let receipt!: SwitchBackupReceipt
-        // The two digests are the comparison of the backup with the frozen copy.
-        expect(
-          await digestsDuring(async () => {
-            receipt = await createSwitchBackup({
-              sourcePath: h.sqlitePath,
-              destination: join(h.operationRoot, 'backups'),
+      test('an automatic backup is the frozen copy itself: linked, not copied and not measured', async () => {
+        await h.install()
+        await h.seed()
+        const watch = createSourceWatch()
+        const request = await input({ resolution: 'automatic', watch })
+        const source = await openFrozenSource(request)
+        try {
+          const frozenCopy = frozenSourceDetails(source).sqlitePath!
+          // Read before the link: on macOS a hard link fails the connection the handle holds on
+          // the frozen copy — why macOS clones instead (next case). Elsewhere it reads on.
+          const rows = await frozenRows(source)
+          const destination = join(h.operationRoot, 'backups')
+          const create = () =>
+            createSwitchBackup({
+              sourcePath: frozenCopy,
+              destination,
               frozen: source,
               contentManifest: null,
+              resolution: 'automatic',
+              platform: 'linux',
               onMeasure,
             })
-          }),
-        ).toBe(2)
-        const backup = join(receipt.path!, 'db.sqlite')
-        expect(receipt.kind).toBe('sqlite-vacuum')
-        expect(statSync(backup).ino).not.toBe(statSync(frozenCopy).ino)
-        expect(statSync(backup).nlink).toBe(1)
-        // Sharing the file is only ever tried in an automatic backup, on either platform.
-        for (const platform of ['linux', 'darwin'] as const) {
-          const refused: string[] = []
-          await createSwitchBackup({
-            sourcePath: h.sqlitePath,
-            destination: join(h.operationRoot, `more-backups-${platform}`),
-            frozen: source,
-            contentManifest: null,
-            resolution: 'operator',
-            platform,
-            link: refuseLinks(refused),
-            clone: refuseClones(refused),
+          let receipt!: SwitchBackupReceipt
+          expect(
+            await digestsDuring(async () => {
+              receipt = await create()
+            }),
+          ).toBe(0)
+          expect(receipt).toMatchObject({
+            version: 1,
+            kind: 'sqlite-vacuum',
+            sourceWatermark: source.watermark,
+            contentManifestDigest: null,
           })
-          expect(refused).toEqual([])
+          const backup = join(receipt.path!, 'db.sqlite')
+          // One file under two names: the backup costs no space and no copy.
+          expect(statSync(backup).ino).toBe(statSync(frozenCopy).ino)
+          expect(statSync(backup).nlink).toBe(2)
+          expect(readManifest(receipt.path!)).toMatchObject({
+            manifestVersion: 1,
+            kind: 'pre-migration',
+          })
+          expect(await switchBackupMatches(receipt, source.watermark)).toBe(true)
+          // A second request finds the backup that is there.
+          expect(await create()).toEqual(receipt)
+          expect(readdirSync(destination)).toHaveLength(1)
+          // It reopens as a backup source with the rows of the freeze.
+          expect(await backupRows(receipt, request.manifest)).toEqual(rows)
+          // Writing the backup and reading from it did not make the source look changed.
+          expect(await digestsDuring(() => source.reader.assertUnchanged(source.preflight))).toBe(0)
+        } finally {
+          await source.close()
+          watch.close()
         }
-      } finally {
-        await source.close()
-      }
-    })
-
-    test('the adapter does not read its own automatic backup again, and a later process still verifies it', async () => {
-      await h.install()
-      await h.seed()
-      const source = await openFrozenSource(await input({ resolution: 'automatic' }))
-      try {
-        const adapter = createEpochBackupAdapter()
-        const receipt = await adapter.create({
-          operationId: 'dbm_rfc626_backup',
-          source,
-          destination: join(h.operationRoot, 'backups'),
-          resolution: 'automatic',
-        })
-        expectSharedHere(
-          join(receipt.path!, 'db.sqlite'),
-          frozenSourceDetails(source).sqlitePath!,
-          2,
-        )
-        expect(await adapter.matches(receipt, source.watermark)).toBe(true)
-        // The watermark is still compared.
-        expect(await adapter.matches(receipt, 'sha256:another-freeze')).toBe(false)
-        // The directory digest travels with the receipt: what is in the directory is not read
-        // to answer. A file put there behind the upgrade's back shows that — the adapter that
-        // wrote the backup does not see it, and a process that did not write it does.
-        writeFileSync(join(receipt.path!, 'put-there-later'), 'x')
-        expect(await adapter.matches(receipt, source.watermark)).toBe(true)
-        expect(await createEpochBackupAdapter().matches(receipt, source.watermark)).toBe(false)
-        expect(await switchBackupMatches(receipt, source.watermark)).toBe(false)
-        // A receipt is only vouched for as it was written, and only while its directory exists.
+        // The frozen copy and the backup both outlive the handle.
         expect(
-          await adapter.matches(
-            { ...receipt, digest: `sha256:${'0'.repeat(64)}` },
-            source.watermark,
-          ),
-        ).toBe(false)
-        rmSync(receipt.path!, { recursive: true, force: true })
-        expect(await adapter.matches(receipt, source.watermark)).toBe(false)
-      } finally {
-        await source.close()
-      }
-    })
+          existsSync(join(h.operationRoot, 'access/source-access/frozen/original.sqlite')),
+        ).toBe(true)
+      })
 
-    test('an operator backup is verified against the disk every time, as before', async () => {
-      await h.install()
-      await h.seed()
-      const source = await openFrozenSource(await input())
-      try {
-        const adapter = createEpochBackupAdapter()
-        const receipt = await adapter.create({
-          operationId: 'dbm_rfc626_backup',
-          source,
-          destination: join(h.operationRoot, 'backups'),
-        })
-        expect(await adapter.matches(receipt, source.watermark)).toBe(true)
-        writeFileSync(join(receipt.path!, 'put-there-later'), 'x')
-        expect(await adapter.matches(receipt, source.watermark)).toBe(false)
-      } finally {
-        await source.close()
-      }
-    })
+      test('on macOS the automatic backup is a clone of the frozen copy: not copied, not measured, and the frozen copy reads on', async () => {
+        await h.install()
+        await h.seed()
+        const watch = createSourceWatch()
+        const request = await input({ resolution: 'automatic', watch })
+        const source = await openFrozenSource(request)
+        try {
+          const frozenCopy = frozenSourceDetails(source).sqlitePath!
+          const clones: string[] = []
+          const links: string[] = []
+          const destination = join(h.operationRoot, 'backups')
+          const create = () =>
+            createSwitchBackup({
+              sourcePath: frozenCopy,
+              destination,
+              frozen: source,
+              contentManifest: null,
+              resolution: 'automatic',
+              platform: 'darwin',
+              link: refuseLinks(links),
+              clone: standInClone(clones),
+              onMeasure,
+            })
+          let receipt!: SwitchBackupReceipt
+          expect(
+            await digestsDuring(async () => {
+              receipt = await create()
+            }),
+          ).toBe(0)
+          const backup = join(receipt.path!, 'db.sqlite')
+          expect(clones).toEqual([backup])
+          // macOS never links: a link would fail the connections open on the frozen copy.
+          expect(links).toEqual([])
+          expectSeparateCopy(backup, frozenCopy)
+          expect(readManifest(receipt.path!)).toMatchObject({
+            manifestVersion: 1,
+            kind: 'pre-migration',
+          })
+          expect(await switchBackupMatches(receipt, source.watermark)).toBe(true)
+          expect(await create()).toEqual(receipt)
+          expect(clones).toHaveLength(1)
+          expect(await backupRows(receipt, request.manifest)).toEqual(await frozenRows(source))
+          expect(await digestsDuring(() => source.reader.assertUnchanged(source.preflight))).toBe(0)
 
-    test('a backup that fails reports what the failing party said, also when that is not an Error', async () => {
-      await h.install()
-      const source = await openFrozenSource(await input())
-      try {
-        // Database clients and object stores reject with plain objects (design §3.6).
-        const adapter = createEpochBackupAdapter({
-          async retained() {
-            throw { message: 'could not write: No space left on device', code: '53100' }
-          },
-        })
-        const error = await adapter
-          .create({
+          // The real clone, where there is one: the regression of the first full run, in which
+          // the frozen copy could not be read once its backup existed ("disk I/O error").
+          if (process.platform === 'darwin') {
+            const real = await createSwitchBackup({
+              sourcePath: frozenCopy,
+              destination: join(h.operationRoot, 'real-backups'),
+              frozen: source,
+              contentManifest: null,
+              resolution: 'automatic',
+              onMeasure,
+            })
+            expectSeparateCopy(join(real.path!, 'db.sqlite'), frozenCopy)
+            expect(await frozenRows(source)).toEqual(await backupRows(real, request.manifest))
+            await source.reader.assertUnchanged(source.preflight)
+          }
+        } finally {
+          await source.close()
+          watch.close()
+        }
+      })
+
+      test('where the frozen copy can be neither linked nor cloned the backup is a copy with the same bytes', async () => {
+        await h.install()
+        await h.seed()
+        const source = await openFrozenSource(await input({ resolution: 'automatic' }))
+        try {
+          const frozenCopy = frozenSourceDetails(source).sqlitePath!
+          for (const platform of ['linux', 'darwin'] as const) {
+            const refused: string[] = []
+            const receipt = await createSwitchBackup({
+              sourcePath: frozenCopy,
+              destination: join(h.operationRoot, `backups-${platform}`),
+              frozen: source,
+              contentManifest: null,
+              resolution: 'automatic',
+              platform,
+              // Each platform tries one way of sharing the file; both are refused here.
+              link: refuseLinks(refused),
+              clone: refuseClones(refused),
+            })
+            const backup = join(receipt.path!, 'db.sqlite')
+            expect(refused).toEqual([backup])
+            expectSeparateCopy(backup, frozenCopy)
+            expect(await switchBackupMatches(receipt, source.watermark)).toBe(true)
+            expect(readManifest(receipt.path!)?.manifestVersion).toBe(1)
+          }
+          expect((await frozenRows(source)).length).toBeGreaterThan(0)
+        } finally {
+          await source.close()
+        }
+      })
+
+      test('an operator backup is made as before: a VACUUM copy of its own, compared by content', async () => {
+        await h.install()
+        await h.seed()
+        const source = await openFrozenSource(await input())
+        try {
+          const frozenCopy = frozenSourceDetails(source).sqlitePath!
+          let receipt!: SwitchBackupReceipt
+          // The two digests are the comparison of the backup with the frozen copy.
+          expect(
+            await digestsDuring(async () => {
+              receipt = await createSwitchBackup({
+                sourcePath: h.sqlitePath,
+                destination: join(h.operationRoot, 'backups'),
+                frozen: source,
+                contentManifest: null,
+                onMeasure,
+              })
+            }),
+          ).toBe(2)
+          const backup = join(receipt.path!, 'db.sqlite')
+          expect(receipt.kind).toBe('sqlite-vacuum')
+          expect(statSync(backup).ino).not.toBe(statSync(frozenCopy).ino)
+          expect(statSync(backup).nlink).toBe(1)
+          // Sharing the file is only ever tried in an automatic backup, on either platform.
+          for (const platform of ['linux', 'darwin'] as const) {
+            const refused: string[] = []
+            await createSwitchBackup({
+              sourcePath: h.sqlitePath,
+              destination: join(h.operationRoot, `more-backups-${platform}`),
+              frozen: source,
+              contentManifest: null,
+              resolution: 'operator',
+              platform,
+              link: refuseLinks(refused),
+              clone: refuseClones(refused),
+            })
+            expect(refused).toEqual([])
+          }
+        } finally {
+          await source.close()
+        }
+      })
+
+      test('the adapter does not read its own automatic backup again, and a later process still verifies it', async () => {
+        await h.install()
+        await h.seed()
+        const source = await openFrozenSource(await input({ resolution: 'automatic' }))
+        try {
+          const adapter = createEpochBackupAdapter()
+          const receipt = await adapter.create({
+            operationId: 'dbm_rfc626_backup',
+            source,
+            destination: join(h.operationRoot, 'backups'),
+            resolution: 'automatic',
+          })
+          expectSharedHere(
+            join(receipt.path!, 'db.sqlite'),
+            frozenSourceDetails(source).sqlitePath!,
+            2,
+          )
+          expect(await adapter.matches(receipt, source.watermark)).toBe(true)
+          // The watermark is still compared.
+          expect(await adapter.matches(receipt, 'sha256:another-freeze')).toBe(false)
+          // The directory digest travels with the receipt: what is in the directory is not read
+          // to answer. A file put there behind the upgrade's back shows that — the adapter that
+          // wrote the backup does not see it, and a process that did not write it does.
+          writeFileSync(join(receipt.path!, 'put-there-later'), 'x')
+          expect(await adapter.matches(receipt, source.watermark)).toBe(true)
+          expect(await createEpochBackupAdapter().matches(receipt, source.watermark)).toBe(false)
+          expect(await switchBackupMatches(receipt, source.watermark)).toBe(false)
+          // A receipt is only vouched for as it was written, and only while its directory exists.
+          expect(
+            await adapter.matches(
+              { ...receipt, digest: `sha256:${'0'.repeat(64)}` },
+              source.watermark,
+            ),
+          ).toBe(false)
+          rmSync(receipt.path!, { recursive: true, force: true })
+          expect(await adapter.matches(receipt, source.watermark)).toBe(false)
+        } finally {
+          await source.close()
+        }
+      })
+
+      test('an operator backup is verified against the disk every time, as before', async () => {
+        await h.install()
+        await h.seed()
+        const source = await openFrozenSource(await input())
+        try {
+          const adapter = createEpochBackupAdapter()
+          const receipt = await adapter.create({
             operationId: 'dbm_rfc626_backup',
             source,
             destination: join(h.operationRoot, 'backups'),
           })
-          .catch((caught: unknown) => caught)
-        expect(error).toMatchObject({
-          category: 'backup-failed',
-          message: 'could not write: No space left on device',
-        })
-      } finally {
-        await source.close()
-      }
-    })
-
-    test('a backup registered in the artifact store shares its database with the frozen copy', async () => {
-      await h.install()
-      await h.seed()
-      const source = await openFrozenSource(await input({ resolution: 'automatic' }))
-      const store = createLocalEpochArtifacts(join(h.operationRoot, 'operation'))
-      const references = new Map<string, string>()
-      const artifacts: EpochSwitchArtifactPort = {
-        async put(name, bytes) {
-          const digest = await store.put(name, bytes)
-          references.set(name, digest)
-          return digest
-        },
-        async putFile(name, path) {
-          const digest = await store.putFile!(name, path)
-          references.set(name, digest)
-          return digest
-        },
-        get: (name, digest) => store.get(name, digest),
-      }
-      try {
-        const adapter = createEpochBackupAdapter()
-        const receipt = await adapter.create({
-          operationId: 'dbm_rfc626_backup',
-          source,
-          destination: join(h.operationRoot, 'operation/backup/0/final'),
-          artifacts,
-          resolution: 'automatic',
-        })
-        const name = `switch-backups/${receipt.id}/payload/db.sqlite`
-        const stored = join(
-          h.operationRoot,
-          'operation/.artifacts',
-          references.get(name)!.slice(7),
-          name,
-        )
-        // Frozen copy, backup and registered artifact are one file: three names, one database.
-        // On macOS each is a clone of the one before.
-        const frozenCopy = frozenSourceDetails(source).sqlitePath!
-        expectSharedHere(stored, frozenCopy, 3)
-        expect(await adapter.matches(receipt, source.watermark)).toBe(true)
-        // Neither the backup nor its registration stopped the frozen copy from being read.
-        expect((await frozenRows(source)).length).toBeGreaterThan(0)
-      } finally {
-        await source.close()
-      }
-    })
-  }
-
-  if (h.provider === 'postgresql')
-    test('a logical backup names its value rule in the manifest only when it is not the strict one', async () => {
-      await h.install()
-      await h.seed()
-      for (const resolution of [undefined, 'automatic'] as const) {
-        const label = resolution ?? 'operator'
-        const source = await openFrozenSource({
-          manifest: await h.manifest(),
-          emptyTables: [],
-          operationRoot: join(h.operationRoot, `access-${label}`),
-          location: { kind: 'postgresql-database', profileRef: 'env:RFC626_SOURCE' },
-          postgresql: () => h.runtime,
-          ...(resolution ? { resolution } : {}),
-        })
-        try {
-          const receipt = await createSwitchBackup({
-            source,
-            destination: join(h.operationRoot, `backups-${label}`),
-            operationId: 'dbm_rfc626_backup',
-            chunkRows: 2,
-            archive: { emptyArchive: { kind: 'born-hosted', async assertProvenance() {} } },
-            ...(resolution ? { resolution } : {}),
-          })
-          expect(receipt.kind).toBe('postgresql-logical')
-          const manifest = JSON.parse(
-            readFileSync(join(receipt.path!, 'manifest.json'), 'utf8'),
-          ) as { database: Record<string, unknown> }
-          // A manifest without the field is read by the strict rule; an operator backup must
-          // stay byte-compatible with what earlier releases wrote.
-          if (resolution === 'automatic') expect(manifest.database.valueRule).toBe('transport')
-          else expect(Object.hasOwn(manifest.database, 'valueRule')).toBe(false)
-          expect(readManifest(receipt.path!)?.manifestVersion).toBe(2)
-          expect(await switchBackupMatches(receipt, source.watermark)).toBe(true)
+          expect(await adapter.matches(receipt, source.watermark)).toBe(true)
+          writeFileSync(join(receipt.path!, 'put-there-later'), 'x')
+          expect(await adapter.matches(receipt, source.watermark)).toBe(false)
         } finally {
           await source.close()
         }
-      }
-    })
-})
+      })
+
+      test('a backup that fails reports what the failing party said, also when that is not an Error', async () => {
+        await h.install()
+        const source = await openFrozenSource(await input())
+        try {
+          // Database clients and object stores reject with plain objects (design §3.6).
+          const adapter = createEpochBackupAdapter({
+            async retained() {
+              throw { message: 'could not write: No space left on device', code: '53100' }
+            },
+          })
+          const error = await adapter
+            .create({
+              operationId: 'dbm_rfc626_backup',
+              source,
+              destination: join(h.operationRoot, 'backups'),
+            })
+            .catch((caught: unknown) => caught)
+          expect(error).toMatchObject({
+            category: 'backup-failed',
+            message: 'could not write: No space left on device',
+          })
+        } finally {
+          await source.close()
+        }
+      })
+
+      test('a backup registered in the artifact store shares its database with the frozen copy', async () => {
+        await h.install()
+        await h.seed()
+        const source = await openFrozenSource(await input({ resolution: 'automatic' }))
+        const store = createLocalEpochArtifacts(join(h.operationRoot, 'operation'))
+        const references = new Map<string, string>()
+        const artifacts: EpochSwitchArtifactPort = {
+          async put(name, bytes) {
+            const digest = await store.put(name, bytes)
+            references.set(name, digest)
+            return digest
+          },
+          async putFile(name, path) {
+            const digest = await store.putFile!(name, path)
+            references.set(name, digest)
+            return digest
+          },
+          get: (name, digest) => store.get(name, digest),
+        }
+        try {
+          const adapter = createEpochBackupAdapter()
+          const receipt = await adapter.create({
+            operationId: 'dbm_rfc626_backup',
+            source,
+            destination: join(h.operationRoot, 'operation/backup/0/final'),
+            artifacts,
+            resolution: 'automatic',
+          })
+          const name = `switch-backups/${receipt.id}/payload/db.sqlite`
+          const stored = join(
+            h.operationRoot,
+            'operation/.artifacts',
+            references.get(name)!.slice(7),
+            name,
+          )
+          // Frozen copy, backup and registered artifact are one file: three names, one database.
+          // On macOS each is a clone of the one before.
+          const frozenCopy = frozenSourceDetails(source).sqlitePath!
+          expectSharedHere(stored, frozenCopy, 3)
+          expect(await adapter.matches(receipt, source.watermark)).toBe(true)
+          // Neither the backup nor its registration stopped the frozen copy from being read.
+          expect((await frozenRows(source)).length).toBeGreaterThan(0)
+        } finally {
+          await source.close()
+        }
+      })
+    }
+
+    if (h.provider === 'postgresql')
+      test('a logical backup names its value rule in the manifest only when it is not the strict one', async () => {
+        await h.install()
+        await h.seed()
+        for (const resolution of [undefined, 'automatic'] as const) {
+          const label = resolution ?? 'operator'
+          const source = await openFrozenSource({
+            manifest: await h.manifest(),
+            emptyTables: [],
+            operationRoot: join(h.operationRoot, `access-${label}`),
+            location: { kind: 'postgresql-database', profileRef: 'env:RFC626_SOURCE' },
+            postgresql: () => h.runtime,
+            ...(resolution ? { resolution } : {}),
+          })
+          try {
+            const receipt = await createSwitchBackup({
+              source,
+              destination: join(h.operationRoot, `backups-${label}`),
+              operationId: 'dbm_rfc626_backup',
+              chunkRows: 2,
+              archive: { emptyArchive: { kind: 'born-hosted', async assertProvenance() {} } },
+              ...(resolution ? { resolution } : {}),
+            })
+            expect(receipt.kind).toBe('postgresql-logical')
+            const manifest = JSON.parse(
+              readFileSync(join(receipt.path!, 'manifest.json'), 'utf8'),
+            ) as { database: Record<string, unknown> }
+            // A manifest without the field is read by the strict rule; an operator backup must
+            // stay byte-compatible with what earlier releases wrote.
+            if (resolution === 'automatic') expect(manifest.database.valueRule).toBe('transport')
+            else expect(Object.hasOwn(manifest.database, 'valueRule')).toBe(false)
+            expect(readManifest(receipt.path!)?.manifestVersion).toBe(2)
+            expect(await switchBackupMatches(receipt, source.watermark)).toBe(true)
+          } finally {
+            await source.close()
+          }
+        }
+      })
+  },
+  { initialSourceVersion: 'head' },
+)
 
 describe('RFC-626 local artifact store', () => {
   const bytes = Buffer.alloc(256 * 1024, 7)

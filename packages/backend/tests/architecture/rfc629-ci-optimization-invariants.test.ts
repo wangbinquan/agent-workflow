@@ -10,7 +10,9 @@ import { filterBackendTestsByTier } from '../../../../scripts/ci/backend-shards'
 import {
   SHARED_BATCH_POOL_FILES,
   SHARED_CORPUS_CLUSTER_FILES,
+  SQLITE_MIGRATION_BATCH_POOL_FILES,
 } from '../../../../scripts/ci/backend-shared-pool'
+import { isFrontendTestOnlyPath } from '../../../../scripts/ci/classify-ci-changes'
 import { OS_CORE_E2E_SPECS } from '../../../../scripts/ci/e2e-shards'
 import {
   BACKEND_DOC_CONTRACT_TESTS,
@@ -481,9 +483,9 @@ describe('RFC-629 CI optimization structural invariants', () => {
     expect(offenders).toEqual([])
   })
 
-  test('OS_CORE_E2E_SPECS (19 specs) all exist on disk, are unique, and contain zero @nightly-only specs', () => {
-    expect(OS_CORE_E2E_SPECS).toHaveLength(19)
-    expect(new Set(OS_CORE_E2E_SPECS).size).toBe(19)
+  test('OS_CORE_E2E_SPECS (23 specs) all exist on disk, are unique, and contain zero @nightly-only specs', () => {
+    expect(OS_CORE_E2E_SPECS).toHaveLength(23)
+    expect(new Set(OS_CORE_E2E_SPECS).size).toBe(23)
     const missing: string[] = []
     const nightlyTagged: string[] = []
     for (const spec of OS_CORE_E2E_SPECS) {
@@ -619,6 +621,30 @@ const LOGGER_MUTATOR_SYMBOLS = new Set([
   'setLoggerStdoutWriterForTest',
 ])
 
+const PERSISTENCE_SCHEMA_MUTATOR_SYMBOLS = new Set(['substitutePersistenceSchemaHistory'])
+
+const HISTORY_ARTIFACTS_WRITER_SYMBOLS = new Set([
+  'writeHistoryArtifacts',
+  'generateHistoryBaseline',
+  'appendSchemaHistory',
+  'runSchemaHistoryCommand',
+  'generatePostgresqlCatalogArtifacts',
+])
+
+const HISTORY_CATALOG_DB_SYMBOLS = new Set([
+  'compilePostgresqlHistoryCatalog',
+  'readPostgresqlMajor',
+])
+
+const SHARED_BATCH_AUDITED_READONLY_LEAVES = new Set([
+  'packages/backend/src/platform/logging/logger.ts',
+  'packages/backend/src/bootstrap/persistenceHead.ts',
+  'packages/backend/src/platform/persistence/schema/history/artifacts.ts',
+  'packages/backend/src/platform/persistence/schema/history/catalog.ts',
+  'packages/backend/src/platform/persistence/sqliteWriteRetry.ts',
+  'packages/backend/src/platform/persistence/postgresqlSerializationRetry.ts',
+])
+
 const MUTABLE_SINGLETON_FILES = new Set<string>([
   ...SINGLETON_EXCEPTIONS.exceptions
     .filter((entry) => !PURE_SINGLETON_CATEGORIES.has(entry.category))
@@ -626,7 +652,6 @@ const MUTABLE_SINGLETON_FILES = new Set<string>([
   ...SINGLETON_EXCEPTIONS.pending.map((entry) => entry.file),
   'packages/backend/src/routes/registry.ts',
   'packages/backend/src/platform/operations/catalog.ts',
-  'packages/backend/src/bootstrap/persistenceSchema.ts',
   'packages/backend/src/ws/broadcaster.ts',
   'packages/backend/src/auth/oidc/endpoints.ts',
   'packages/backend/src/auth/oidc/flow.ts',
@@ -884,7 +909,7 @@ export function analyzeSharedBatchPurity(
   text: string,
   resolveImport: (fromRelPath: string, specifier: string) => string | null,
 ): SharedBatchFileAnalysis {
-  const checkIoVectors = relPath !== 'packages/backend/src/platform/logging/logger.ts'
+  const checkIoVectors = !SHARED_BATCH_AUDITED_READONLY_LEAVES.has(relPath)
   const source = ts.createSourceFile(
     relPath,
     text,
@@ -902,7 +927,10 @@ export function analyzeSharedBatchPurity(
   }
 
   const recordSpec = (spec: string) => {
-    if (BANNED_SHARED_BATCH_IMPORTS.has(spec)) {
+    const allowInMemoryCatalogSqlite =
+      relPath === 'packages/backend/src/platform/persistence/schema/history/catalog.ts' &&
+      spec === 'bun:sqlite'
+    if (!allowInMemoryCatalogSqlite && BANNED_SHARED_BATCH_IMPORTS.has(spec)) {
       violations.add(`banned-import:${spec}`)
       return
     }
@@ -938,6 +966,44 @@ export function analyzeSharedBatchPurity(
             )
           ) {
             violations.add('mutable-singleton:logger-mutator')
+          }
+        }
+        if (resolved === 'packages/backend/src/bootstrap/persistenceSchema.ts') {
+          if (
+            !clause?.namedBindings ||
+            !ts.isNamedImports(clause.namedBindings) ||
+            clause.namedBindings.elements.some(
+              (el) =>
+                !el.isTypeOnly &&
+                PERSISTENCE_SCHEMA_MUTATOR_SYMBOLS.has((el.propertyName ?? el.name).text),
+            )
+          ) {
+            violations.add('mutable-singleton:persistenceSchema-mutator')
+          }
+        }
+        if (resolved === 'packages/backend/src/platform/persistence/schema/history/artifacts.ts') {
+          if (
+            !clause?.namedBindings ||
+            !ts.isNamedImports(clause.namedBindings) ||
+            clause.namedBindings.elements.some(
+              (el) =>
+                !el.isTypeOnly &&
+                HISTORY_ARTIFACTS_WRITER_SYMBOLS.has((el.propertyName ?? el.name).text),
+            )
+          ) {
+            violations.add('fs-write-import:history-artifacts-writer')
+          }
+        }
+        if (resolved === 'packages/backend/src/platform/persistence/schema/history/catalog.ts') {
+          if (
+            !clause?.namedBindings ||
+            !ts.isNamedImports(clause.namedBindings) ||
+            clause.namedBindings.elements.some(
+              (el) =>
+                !el.isTypeOnly && HISTORY_CATALOG_DB_SYMBOLS.has((el.propertyName ?? el.name).text),
+            )
+          ) {
+            violations.add('banned-import:history-catalog-db')
           }
         }
         recordSpec(spec)
@@ -976,7 +1042,49 @@ export function analyzeSharedBatchPurity(
       ) {
         isTypeOnly = true
       }
-      if (!isTypeOnly) recordSpec(node.moduleSpecifier.text)
+      if (!isTypeOnly) {
+        const spec = node.moduleSpecifier.text
+        const resolved = resolveImport(relPath, spec)
+        if (resolved === 'packages/backend/src/bootstrap/persistenceSchema.ts') {
+          if (
+            !node.exportClause ||
+            !ts.isNamedExports(node.exportClause) ||
+            node.exportClause.elements.some(
+              (el) =>
+                !el.isTypeOnly &&
+                PERSISTENCE_SCHEMA_MUTATOR_SYMBOLS.has((el.propertyName ?? el.name).text),
+            )
+          ) {
+            violations.add('mutable-singleton:persistenceSchema-mutator')
+          }
+        }
+        if (resolved === 'packages/backend/src/platform/persistence/schema/history/artifacts.ts') {
+          if (
+            !node.exportClause ||
+            !ts.isNamedExports(node.exportClause) ||
+            node.exportClause.elements.some(
+              (el) =>
+                !el.isTypeOnly &&
+                HISTORY_ARTIFACTS_WRITER_SYMBOLS.has((el.propertyName ?? el.name).text),
+            )
+          ) {
+            violations.add('fs-write-import:history-artifacts-writer')
+          }
+        }
+        if (resolved === 'packages/backend/src/platform/persistence/schema/history/catalog.ts') {
+          if (
+            !node.exportClause ||
+            !ts.isNamedExports(node.exportClause) ||
+            node.exportClause.elements.some(
+              (el) =>
+                !el.isTypeOnly && HISTORY_CATALOG_DB_SYMBOLS.has((el.propertyName ?? el.name).text),
+            )
+          ) {
+            violations.add('banned-import:history-catalog-db')
+          }
+        }
+        recordSpec(spec)
+      }
     } else if (ts.isCallExpression(node)) {
       const expr = unwrapExpr(node.expression)
       if (expr.kind === ts.SyntaxKind.ImportKeyword && node.arguments.length >= 1) {
@@ -1172,6 +1280,7 @@ const BACKEND_NON_PATH_CALLEES = new Set([
   'toStrictEqual',
   'classifyChangedPaths',
   'isFrontendOnlyPath',
+  'isFrontendTestOnlyPath',
   'isBackendTestOnlyPath',
   'isDocsOnlyPath',
   'startsWith',
@@ -1766,11 +1875,13 @@ describe('RFC-631 shared batch purity & frontend-contract invariants — negativ
     const mockResolve = (_from: string, spec: string): string | null =>
       spec === '@/platform/logging/logger'
         ? 'packages/backend/src/platform/logging/logger.ts'
-        : spec === './helpers/badHelper'
-          ? 'packages/backend/tests/helpers/badHelper.ts'
-          : spec === '@/routes/registry'
-            ? 'packages/backend/src/routes/registry.ts'
-            : null
+        : spec === '@/bootstrap/persistenceSchema'
+          ? 'packages/backend/src/bootstrap/persistenceSchema.ts'
+          : spec === './helpers/badHelper'
+            ? 'packages/backend/tests/helpers/badHelper.ts'
+            : spec === '@/routes/registry'
+              ? 'packages/backend/src/routes/registry.ts'
+              : null
 
     for (const [label, code, expectedFragment] of cases) {
       const result = analyzeSharedBatchPurity(
@@ -1783,6 +1894,27 @@ describe('RFC-631 shared batch purity & frontend-contract invariants — negativ
         `${label}: got ${JSON.stringify(result.violations)}`,
       ).toBe(true)
     }
+
+    // RFC-632: persistenceSchema mutator import or namespace import is rejected; read-only imports pass.
+    for (const badPersistenceImport of [
+      `import { substitutePersistenceSchemaHistory } from '@/bootstrap/persistenceSchema'\nvoid substitutePersistenceSchemaHistory`,
+      `import * as ps from '@/bootstrap/persistenceSchema'\nvoid ps`,
+      `export { substitutePersistenceSchemaHistory } from '@/bootstrap/persistenceSchema'`,
+    ]) {
+      const res = analyzeSharedBatchPurity(
+        'packages/backend/tests/forged-ps.test.ts',
+        badPersistenceImport,
+        mockResolve,
+      )
+      expect(res.violations).toContain('mutable-singleton:persistenceSchema-mutator')
+    }
+    expect(
+      analyzeSharedBatchPurity(
+        'packages/backend/tests/clean-ps.test.ts',
+        `import { persistenceSchema, getPostgresqlPlan } from '@/bootstrap/persistenceSchema'\nvoid persistenceSchema\nvoid getPostgresqlPlan`,
+        mockResolve,
+      ).violations,
+    ).toEqual([])
 
     // Pure createLogger import is allowed (read-only logger instantiation without mutating global config).
     const pureLogger = analyzeSharedBatchPurity(
@@ -1905,5 +2037,631 @@ describe('RFC-631 shared batch purity & frontend-contract invariants — negativ
         label,
       ).toEqual([])
     }
+  })
+})
+
+// ---------------------------------------------------------------------------
+// RFC-632: SQLite migration batch pool purity & isFrontendTestOnlyPath zero-ref AST guards
+// ---------------------------------------------------------------------------
+
+const SQLITE_MIGRATION_BATCH_FILENAME_RE =
+  /^packages\/backend\/tests\/migration-\d{4}[^/]*\.test\.ts$/
+
+const SQLITE_MIGRATION_AUDITED_SUPPORT_FILES = new Set([
+  'packages/backend/tests/migration-freeze.ts',
+  'packages/backend/src/db/client.ts',
+  'packages/backend/src/platform/logging/logger.ts',
+  'packages/backend/src/bootstrap/persistenceHead.ts',
+  'packages/backend/src/platform/persistence/sqliteWriteRetry.ts',
+  'packages/backend/src/platform/persistence/postgresqlSerializationRetry.ts',
+])
+
+const BANNED_SQLITE_MIGRATION_IMPORTS = new Set([
+  'pg',
+  'pg-pool',
+  'drizzle-orm/node-postgres',
+  'node:child_process',
+  'child_process',
+  'node:http',
+  'http',
+  'node:https',
+  'https',
+  'node:net',
+  'net',
+  'node:dgram',
+  'dgram',
+  'node:tls',
+  'tls',
+  'node:worker_threads',
+  'worker_threads',
+  'node:cluster',
+  'cluster',
+])
+
+const BANNED_SQLITE_MIGRATION_PG_HELPERS = new Set([
+  'describeEachProvider',
+  'createPostgresqlTestDb',
+  'describeV1Providers',
+  'describeV2Providers',
+  'describeV3Providers',
+  'describeV3CrossProvider',
+  'describeQ3PhaseBoundary',
+  'describeRfc398Postgresql',
+])
+
+export function analyzeSqliteMigrationBatchPurity(
+  relPath: string,
+  text: string,
+  resolveImport: (fromRelPath: string, specifier: string) => string | null,
+): { violations: string[]; valueImports: string[] } {
+  const isAuditedSupport = SQLITE_MIGRATION_AUDITED_SUPPORT_FILES.has(relPath)
+  const source = ts.createSourceFile(
+    relPath,
+    text,
+    ts.ScriptTarget.Latest,
+    true,
+    relPath.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+  )
+  const violations = new Set<string>()
+  const valueImports = new Set<string>()
+
+  if (MUTABLE_SINGLETON_FILES.has(relPath) && !isAuditedSupport) {
+    violations.add(`mutable-singleton:${relPath}`)
+  }
+
+  const recordSpec = (spec: string) => {
+    if (BANNED_SQLITE_MIGRATION_IMPORTS.has(spec)) {
+      violations.add(`banned-import:${spec}`)
+      return
+    }
+    const resolved = resolveImport(relPath, spec)
+    if (resolved) valueImports.add(resolved)
+  }
+
+  const visit = (node: ts.Node) => {
+    if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
+      const clause = node.importClause
+      let isTypeOnly = Boolean(clause?.isTypeOnly)
+      if (
+        !isTypeOnly &&
+        clause &&
+        !clause.name &&
+        clause.namedBindings &&
+        ts.isNamedImports(clause.namedBindings) &&
+        clause.namedBindings.elements.length > 0 &&
+        clause.namedBindings.elements.every((el) => el.isTypeOnly)
+      ) {
+        isTypeOnly = true
+      }
+      if (!isTypeOnly) {
+        const spec = node.moduleSpecifier.text
+        const resolved = resolveImport(relPath, spec)
+        if (resolved === 'packages/backend/src/platform/logging/logger.ts') {
+          if (
+            !clause?.namedBindings ||
+            !ts.isNamedImports(clause.namedBindings) ||
+            clause.namedBindings.elements.some(
+              (el) =>
+                !el.isTypeOnly && LOGGER_MUTATOR_SYMBOLS.has((el.propertyName ?? el.name).text),
+            )
+          ) {
+            violations.add('mutable-singleton:logger-mutator')
+          }
+        }
+        if (resolved === 'packages/backend/src/bootstrap/persistenceSchema.ts') {
+          if (
+            !clause?.namedBindings ||
+            !ts.isNamedImports(clause.namedBindings) ||
+            clause.namedBindings.elements.some(
+              (el) =>
+                !el.isTypeOnly &&
+                PERSISTENCE_SCHEMA_MUTATOR_SYMBOLS.has((el.propertyName ?? el.name).text),
+            )
+          ) {
+            violations.add('mutable-singleton:persistenceSchema-mutator')
+          }
+        }
+        if (resolved === 'packages/backend/src/platform/persistence/schema/history/artifacts.ts') {
+          if (
+            !clause?.namedBindings ||
+            !ts.isNamedImports(clause.namedBindings) ||
+            clause.namedBindings.elements.some(
+              (el) =>
+                !el.isTypeOnly &&
+                HISTORY_ARTIFACTS_WRITER_SYMBOLS.has((el.propertyName ?? el.name).text),
+            )
+          ) {
+            violations.add('fs-write-import:history-artifacts-writer')
+          }
+        }
+        if (
+          resolved === 'packages/backend/src/db/client.ts' &&
+          relPath !== 'packages/backend/tests/migration-freeze.ts'
+        ) {
+          if (
+            !clause?.namedBindings ||
+            !ts.isNamedImports(clause.namedBindings) ||
+            clause.namedBindings.elements.some(
+              (el) =>
+                !el.isTypeOnly &&
+                (el.propertyName ?? el.name).text === 'registerLegacyDaemonTestFixture',
+            )
+          ) {
+            violations.add('mutable-singleton:db-client-fixture-mutator')
+          }
+        }
+        recordSpec(spec)
+      }
+    } else if (
+      ts.isExportDeclaration(node) &&
+      node.moduleSpecifier &&
+      ts.isStringLiteral(node.moduleSpecifier)
+    ) {
+      let isTypeOnly = Boolean(node.isTypeOnly)
+      if (
+        !isTypeOnly &&
+        node.exportClause &&
+        ts.isNamedExports(node.exportClause) &&
+        node.exportClause.elements.length > 0 &&
+        node.exportClause.elements.every((el) => el.isTypeOnly)
+      ) {
+        isTypeOnly = true
+      }
+      if (!isTypeOnly) {
+        const spec = node.moduleSpecifier.text
+        const resolved = resolveImport(relPath, spec)
+        if (resolved === 'packages/backend/src/platform/logging/logger.ts') {
+          if (
+            !node.exportClause ||
+            !ts.isNamedExports(node.exportClause) ||
+            node.exportClause.elements.some(
+              (el) =>
+                !el.isTypeOnly && LOGGER_MUTATOR_SYMBOLS.has((el.propertyName ?? el.name).text),
+            )
+          ) {
+            violations.add('mutable-singleton:logger-mutator')
+          }
+        }
+        if (resolved === 'packages/backend/src/bootstrap/persistenceSchema.ts') {
+          if (
+            !node.exportClause ||
+            !ts.isNamedExports(node.exportClause) ||
+            node.exportClause.elements.some(
+              (el) =>
+                !el.isTypeOnly &&
+                PERSISTENCE_SCHEMA_MUTATOR_SYMBOLS.has((el.propertyName ?? el.name).text),
+            )
+          ) {
+            violations.add('mutable-singleton:persistenceSchema-mutator')
+          }
+        }
+        if (resolved === 'packages/backend/src/platform/persistence/schema/history/artifacts.ts') {
+          if (
+            !node.exportClause ||
+            !ts.isNamedExports(node.exportClause) ||
+            node.exportClause.elements.some(
+              (el) =>
+                !el.isTypeOnly &&
+                HISTORY_ARTIFACTS_WRITER_SYMBOLS.has((el.propertyName ?? el.name).text),
+            )
+          ) {
+            violations.add('fs-write-import:history-artifacts-writer')
+          }
+        }
+        if (
+          resolved === 'packages/backend/src/db/client.ts' &&
+          relPath !== 'packages/backend/tests/migration-freeze.ts'
+        ) {
+          if (
+            !node.exportClause ||
+            !ts.isNamedExports(node.exportClause) ||
+            node.exportClause.elements.some(
+              (el) =>
+                !el.isTypeOnly &&
+                (el.propertyName ?? el.name).text === 'registerLegacyDaemonTestFixture',
+            )
+          ) {
+            violations.add('mutable-singleton:db-client-fixture-mutator')
+          }
+        }
+        recordSpec(spec)
+      }
+    } else if (ts.isCallExpression(node)) {
+      const expr = unwrapExpr(node.expression)
+      if (expr.kind === ts.SyntaxKind.ImportKeyword && node.arguments.length >= 1) {
+        const arg = unwrapExpr(node.arguments[0]!)
+        if (ts.isStringLiteral(arg) || ts.isNoSubstitutionTemplateLiteral(arg)) recordSpec(arg.text)
+      } else if (ts.isIdentifier(expr) && expr.text === 'require' && node.arguments.length >= 1) {
+        const arg = unwrapExpr(node.arguments[0]!)
+        if (ts.isStringLiteral(arg) || ts.isNoSubstitutionTemplateLiteral(arg)) recordSpec(arg.text)
+      }
+      if (ts.isIdentifier(expr)) {
+        if (BANNED_TEST_GLOBAL_IDENTIFIERS.has(expr.text)) {
+          violations.add(`test-global:${expr.text}`)
+        }
+        if (BANNED_SQLITE_MIGRATION_PG_HELPERS.has(expr.text)) {
+          violations.add(`pg-helper:${expr.text}`)
+        }
+        if (!isAuditedSupport && expr.text === 'fetch') {
+          violations.add('network:fetch')
+        }
+      } else if (ts.isPropertyAccessExpression(expr)) {
+        const recv = unwrapExpr(expr.expression)
+        const prop = expr.name.text
+        if (ts.isIdentifier(recv)) {
+          if (
+            (recv.text === 'mock' && prop === 'module') ||
+            ((recv.text === 'jest' || recv.text === 'vi') &&
+              (prop === 'mock' ||
+                prop === 'spyOn' ||
+                prop === 'useFakeTimers' ||
+                prop === 'setSystemTime' ||
+                prop === 'stubEnv' ||
+                prop === 'stubGlobal')) ||
+            (recv.text === 'expect' && prop === 'extend')
+          ) {
+            violations.add(`test-global:${recv.text}.${prop}`)
+          }
+          if (recv.text === 'process' && BANNED_PROCESS_METHODS.has(prop)) {
+            violations.add(`process-call:process.${prop}`)
+          }
+          if (
+            recv.text === 'Bun' &&
+            (prop === 'spawn' || prop === 'spawnSync' || prop === 'serve')
+          ) {
+            violations.add(`bun-io:Bun.${prop}`)
+          }
+          if ((recv.text === 'globalThis' || recv.text === 'global') && prop === 'fetch') {
+            violations.add(`global-io:${recv.text}.${prop}`)
+          }
+          if (
+            (recv.text === 'Object' &&
+              (prop === 'assign' || prop === 'defineProperty' || prop === 'defineProperties')) ||
+            (recv.text === 'Reflect' && (prop === 'set' || prop === 'deleteProperty'))
+          ) {
+            const firstArg = node.arguments[0]
+            if (firstArg) {
+              if (isProcessEnvExpr(firstArg))
+                violations.add(`process-env-write:${recv.text}.${prop}`)
+              else if (isProcessStreamExpr(firstArg))
+                violations.add(`process-stream-write:${recv.text}.${prop}`)
+              else if (isMutableGlobalObjectExpr(firstArg))
+                violations.add(`global-write:${recv.text}.${prop}`)
+            }
+          }
+        } else if (isProcessStreamExpr(recv) && prop === 'write') {
+          violations.add('process-stream-write')
+        }
+      }
+    } else if (ts.isNewExpression(node)) {
+      const expr = unwrapExpr(node.expression)
+      if (ts.isIdentifier(expr) && (expr.text === 'WebSocket' || expr.text === 'Worker')) {
+        violations.add(`network-worker:new ${expr.text}`)
+      }
+    } else if (ts.isBinaryExpression(node) && ASSIGNMENT_OPS.has(node.operatorToken.kind)) {
+      const hit = writeTargetViolation(node.left)
+      if (hit) violations.add(hit)
+    } else if (ts.isDeleteExpression(node)) {
+      const hit = writeTargetViolation(node.expression)
+      if (hit) violations.add(hit)
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(source)
+
+  return {
+    violations: [...violations].sort((a, b) => a.localeCompare(b)),
+    valueImports: [...valueImports].sort((a, b) => a.localeCompare(b)),
+  }
+}
+
+export function collectTransitiveSqliteMigrationBatchPurity(
+  entryRelPath: string,
+  readSource: (repoRelPath: string) => string | null,
+  resolveImport: (fromRelPath: string, specifier: string) => string | null,
+  analysisCache?: Map<string, { violations: string[]; valueImports: string[] }>,
+): string[] {
+  const visited = new Set<string>()
+  const queue = [entryRelPath]
+  const violations: string[] = []
+  while (queue.length > 0) {
+    const current = queue.pop()!
+    if (visited.has(current)) continue
+    visited.add(current)
+    let result = analysisCache?.get(current)
+    if (!result) {
+      const text = readSource(current)
+      if (text === null) continue
+      result = analyzeSqliteMigrationBatchPurity(current, text, resolveImport)
+      analysisCache?.set(current, result)
+    }
+    for (const violation of result.violations) violations.push(`${current} -> ${violation}`)
+    for (const next of result.valueImports) {
+      if (!visited.has(next)) queue.push(next)
+    }
+  }
+  return violations.sort((a, b) => a.localeCompare(b))
+}
+
+function matchesFrontendTestOnlyCandidate(candidate: string): boolean {
+  const normalized = posix.normalize(candidate.replaceAll('\\', '/')).replace(/^\/+/, '')
+  for (const variant of [normalized, `${normalized}.ts`, `${normalized}.tsx`]) {
+    if (isFrontendTestOnlyPath(variant)) return true
+  }
+  return false
+}
+
+/**
+ * Pure AST analyzer ensuring zero non-test frontend source files, E2E files, or scripts
+ * import or read any file classified by `isFrontendTestOnlyPath()`, keeping `run_e2e=false`
+ * on pure frontend unit-test diffs airtight.
+ */
+export function findFrontendTestOnlyReferences(relPath: string, sourceText: string): string[] {
+  const source = ts.createSourceFile(
+    relPath,
+    sourceText,
+    ts.ScriptTarget.Latest,
+    true,
+    relPath.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+  )
+  const fileDir = posix.dirname(relPath)
+  const hits = new Set<string>()
+
+  const resolveCandidate = (raw: string): string => {
+    const clean = raw.replaceAll('\\', '/')
+    if (clean.startsWith('@/')) return `packages/frontend/src/${clean.slice(2)}`
+    if (clean.startsWith('@agent-workflow/frontend/')) {
+      return `packages/frontend/${clean.slice('@agent-workflow/frontend/'.length)}`
+    }
+    if (clean.startsWith('./') || clean.startsWith('../')) {
+      return posix.normalize(posix.join(fileDir, clean))
+    }
+    return clean
+  }
+
+  const checkSpecifier = (raw: string) => {
+    const target = resolveCandidate(raw)
+    if (matchesFrontendTestOnlyCandidate(target)) {
+      hits.add(`${relPath}: ${target}`)
+    }
+  }
+
+  const visit = (node: ts.Node) => {
+    if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
+      checkSpecifier(node.moduleSpecifier.text)
+    } else if (
+      ts.isExportDeclaration(node) &&
+      node.moduleSpecifier &&
+      ts.isStringLiteral(node.moduleSpecifier)
+    ) {
+      checkSpecifier(node.moduleSpecifier.text)
+    } else if (ts.isCallExpression(node)) {
+      const expr = unwrapExpr(node.expression)
+      if (
+        (expr.kind === ts.SyntaxKind.ImportKeyword ||
+          (ts.isIdentifier(expr) && expr.text === 'require')) &&
+        node.arguments.length >= 1
+      ) {
+        const arg = unwrapExpr(node.arguments[0]!)
+        if (ts.isStringLiteral(arg) || ts.isNoSubstitutionTemplateLiteral(arg)) {
+          checkSpecifier(arg.text)
+        }
+      }
+      for (const arg of node.arguments) {
+        const unwrapped = unwrapExpr(arg)
+        if (ts.isStringLiteral(unwrapped) || ts.isNoSubstitutionTemplateLiteral(unwrapped)) {
+          if (matchesFrontendTestOnlyCandidate(unwrapped.text)) {
+            hits.add(`${relPath}: ${unwrapped.text}`)
+          }
+        }
+      }
+    } else if (
+      ts.isNewExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === 'URL' &&
+      node.arguments &&
+      node.arguments.length >= 1
+    ) {
+      const arg = unwrapExpr(node.arguments[0]!)
+      if (ts.isStringLiteral(arg) || ts.isNoSubstitutionTemplateLiteral(arg)) {
+        checkSpecifier(arg.text)
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(source)
+  return [...hits].sort((a, b) => a.localeCompare(b))
+}
+
+describe('RFC-632 SQLite migration batch pool, persistenceHead purity & frontend test-only isolation', () => {
+  test('persistenceHead.ts contains zero FS-write imports/calls and zero mutator exports', () => {
+    const relPath = 'packages/backend/src/bootstrap/persistenceHead.ts'
+    const text = readFileSync(resolve(REPO_ROOT, relPath), 'utf8')
+    const source = ts.createSourceFile(relPath, text, ts.ScriptTarget.Latest, true)
+    const findings: string[] = []
+    const visit = (node: ts.Node) => {
+      if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
+        const spec = node.moduleSpecifier.text
+        if (
+          spec === 'node:fs' ||
+          spec === 'fs' ||
+          spec === 'node:fs/promises' ||
+          spec === 'fs/promises'
+        ) {
+          const bindings = node.importClause?.namedBindings
+          if (bindings && ts.isNamedImports(bindings)) {
+            for (const el of bindings.elements) {
+              const name = (el.propertyName ?? el.name).text
+              if (FS_WRITE_NAMES.has(name)) findings.push(`fs-write-import:${name}`)
+            }
+          }
+        }
+      } else if (ts.isFunctionDeclaration(node) && node.name) {
+        const isExported = node.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)
+        if (isExported && /^(?:set|reset|substitute)/i.test(node.name.text)) {
+          findings.push(`mutator-export:${node.name.text}`)
+        }
+      } else if (ts.isCallExpression(node)) {
+        const expr = unwrapExpr(node.expression)
+        if (ts.isIdentifier(expr) && FS_WRITE_NAMES.has(expr.text)) {
+          findings.push(`fs-write-call:${expr.text}`)
+        }
+      }
+      ts.forEachChild(node, visit)
+    }
+    visit(source)
+    expect(findings).toEqual([])
+  })
+
+  test('every file in SQLITE_MIGRATION_BATCH_POOL_FILES exists, matches migration-0NNN, belongs to core, is disjoint from SHARED_BATCH_POOL_FILES, and is transitively pure', () => {
+    expect(SQLITE_MIGRATION_BATCH_POOL_FILES.length).toBeGreaterThanOrEqual(80)
+    const migrationPoolSet = new Set<string>(SQLITE_MIGRATION_BATCH_POOL_FILES)
+    expect(migrationPoolSet.size).toBe(SQLITE_MIGRATION_BATCH_POOL_FILES.length)
+
+    const sharedPoolSet = new Set<string>(SHARED_BATCH_POOL_FILES)
+    const coreSet = new Set(filterBackendTestsByTier(BACKEND_TEST_FILES, 'core'))
+    const resolveImport = makeBackendImportResolver(REPO_ROOT)
+    const analysisCache = new Map<string, { violations: string[]; valueImports: string[] }>()
+    const readRepoFile = (relPath: string): string | null => {
+      const abs = resolve(REPO_ROOT, relPath)
+      return existsSync(abs) ? readFileSync(abs, 'utf8') : null
+    }
+
+    const badNames: string[] = []
+    const overlaps: string[] = []
+    const nonExistent: string[] = []
+    const nonCore: string[] = []
+    const violations: string[] = []
+
+    for (const file of SQLITE_MIGRATION_BATCH_POOL_FILES) {
+      if (!SQLITE_MIGRATION_BATCH_FILENAME_RE.test(file)) badNames.push(file)
+      if (sharedPoolSet.has(file)) overlaps.push(file)
+      if (!existsSync(resolve(REPO_ROOT, file))) {
+        nonExistent.push(file)
+        continue
+      }
+      if (!coreSet.has(file)) nonCore.push(file)
+      const fileViolations = collectTransitiveSqliteMigrationBatchPurity(
+        file,
+        readRepoFile,
+        resolveImport,
+        analysisCache,
+      )
+      if (fileViolations.length > 0) {
+        violations.push(`${file}: ${fileViolations.slice(0, 3).join('; ')}`)
+      }
+    }
+
+    expect(badNames).toEqual([])
+    expect(overlaps).toEqual([])
+    expect(nonExistent).toEqual([])
+    expect(nonCore).toEqual([])
+    expect(violations).toEqual([])
+  }, 60_000)
+
+  test('zero non-test frontend src files, e2e/ files, or scripts/ reference any isFrontendTestOnlyPath() file', () => {
+    const frontendSrcFiles = walkFiles(resolve(REPO_ROOT, 'packages/frontend/src'), (name) =>
+      /\.[cm]?tsx?$/.test(name),
+    ).filter((rel) => !isFrontendTestOnlyPath(rel))
+    const scriptFiles = walkFiles(resolve(REPO_ROOT, 'scripts'), (name) =>
+      /\.[cm]?tsx?$/.test(name),
+    )
+    expect(frontendSrcFiles.length).toBeGreaterThanOrEqual(100)
+    expect(E2E_SOURCE_FILES.length).toBeGreaterThanOrEqual(100)
+    expect(scriptFiles.length).toBeGreaterThanOrEqual(20)
+
+    const offenders: string[] = []
+    for (const rel of [...frontendSrcFiles, ...E2E_SOURCE_FILES, ...scriptFiles]) {
+      const text = readFileSync(resolve(REPO_ROOT, rel), 'utf8')
+      offenders.push(...findFrontendTestOnlyReferences(rel, text))
+    }
+    expect(offenders).toEqual([])
+  }, 30_000)
+
+  test('RFC-632 negative & positive fixtures: SQLite migration purity and frontend test-only reference detectors catch forged violations cleanly', () => {
+    const mockResolve = (_from: string, spec: string): string | null =>
+      spec === '@/bootstrap/persistenceSchema'
+        ? 'packages/backend/src/bootstrap/persistenceSchema.ts'
+        : spec === '@/db/client'
+          ? 'packages/backend/src/db/client.ts'
+          : null
+
+    const forgedMigrationCases: readonly [string, string, string][] = [
+      ['PostgreSQL driver import', `import pg from 'pg'\nvoid pg`, 'banned-import:pg'],
+      [
+        'describeEachProvider helper',
+        `import { describeEachProvider } from './helpers/eachProvider'\ndescribeEachProvider('x', () => {})`,
+        'pg-helper:describeEachProvider',
+      ],
+      [
+        'Bun.spawn subprocess',
+        `export const x = () => Bun.spawn(['echo', 'hi'])`,
+        'bun-io:Bun.spawn',
+      ],
+      [
+        'process.env write',
+        `export function mutate() { process.env.AW_TEST = '1' }`,
+        'process-env-write',
+      ],
+      [
+        'setDefaultTimeout global',
+        `import { setDefaultTimeout } from 'bun:test'\nsetDefaultTimeout(30_000)`,
+        'test-global:setDefaultTimeout',
+      ],
+      [
+        'persistenceSchema mutator import',
+        `import { substitutePersistenceSchemaHistory } from '@/bootstrap/persistenceSchema'\nvoid substitutePersistenceSchemaHistory`,
+        'mutable-singleton:persistenceSchema-mutator',
+      ],
+      [
+        'direct registerLegacyDaemonTestFixture import',
+        `import { registerLegacyDaemonTestFixture } from '@/db/client'\nvoid registerLegacyDaemonTestFixture`,
+        'mutable-singleton:db-client-fixture-mutator',
+      ],
+    ]
+    for (const [label, code, expectedFragment] of forgedMigrationCases) {
+      const result = analyzeSqliteMigrationBatchPurity(
+        'packages/backend/tests/migration-0999-forged.test.ts',
+        code,
+        mockResolve,
+      )
+      expect(
+        result.violations.some((v) => v.includes(expectedFragment)),
+        `${label}: got ${JSON.stringify(result.violations)}`,
+      ).toBe(true)
+    }
+
+    // Positive control: pure migration-freeze + persistenceSchema read-only passes.
+    expect(
+      analyzeSqliteMigrationBatchPurity(
+        'packages/backend/tests/migration-0999-clean.test.ts',
+        `import { openFrozenMigrationDb } from './migration-freeze'\nimport { persistenceSchema } from '@/bootstrap/persistenceSchema'\nconst db = openFrozenMigrationDb()\nvoid db\nvoid persistenceSchema`,
+        mockResolve,
+      ).violations,
+    ).toEqual([])
+
+    // Frontend test-only reference detector catches imports, @/ alias, and fs path reads.
+    expect(
+      findFrontendTestOnlyReferences(
+        'e2e/forged.spec.ts',
+        `import '../packages/frontend/tests/app.test.tsx'\nconst src = readFileSync('packages/frontend/src/lib/foo.test.ts', 'utf8')\nvoid src`,
+      ),
+    ).toEqual([
+      'e2e/forged.spec.ts: packages/frontend/src/lib/foo.test.ts',
+      'e2e/forged.spec.ts: packages/frontend/tests/app.test.tsx',
+    ])
+    expect(
+      findFrontendTestOnlyReferences(
+        'packages/frontend/src/App.tsx',
+        `import { helper } from '@/components/foo.test'\nvoid helper`,
+      ),
+    ).toEqual(['packages/frontend/src/App.tsx: packages/frontend/src/components/foo.test'])
+    // Positive controls: helper/fixture files under tests/helpers and tests/fixtures are NOT test-only paths.
+    expect(
+      findFrontendTestOnlyReferences(
+        'e2e/clean.spec.ts',
+        `import { fix } from '../packages/frontend/tests/helpers/sample'\nimport { data } from '../packages/frontend/tests/fixtures/data'\nvoid fix\nvoid data`,
+      ),
+    ).toEqual([])
   })
 })

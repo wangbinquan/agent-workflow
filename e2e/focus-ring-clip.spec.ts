@@ -1007,7 +1007,13 @@ test('focus rings are not clipped anywhere', async ({ page }) => {
   )
   await context.addInitScript(AUDIT_ENGINE)
 
-  const extraPages = [await context.newPage(), await context.newPage()]
+  // RFC-632 Track A3: split the 22 static ROUTES across 4 concurrent pages alongside the
+  // seeded-detail page and dialog/narrow page (6 pages total) so static routes no longer form
+  // the long-pole tail.
+  const routeWorkerCount = 4
+  const extraPages = await Promise.all(
+    Array.from({ length: routeWorkerCount + 1 }, () => context.newPage()),
+  )
   const allPages = [page, ...extraPages]
   const cdps = await Promise.all(
     allPages.map(async (p) => {
@@ -1037,39 +1043,47 @@ test('focus rings are not clipped anywhere', async ({ page }) => {
     }
   }
 
+  const routeBuckets: string[][] = Array.from({ length: routeWorkerCount }, () => [])
+  ROUTES.forEach((route, index) => {
+    routeBuckets[index % routeWorkerCount]!.push(route)
+  })
+
   try {
-    // Partition the independent read-only surfaces across 3 concurrent pages.
-    // Page 0: static ROUTES + agent detail tabs
-    // Page 1: workflow editor + task detail tabs + workgroup detail + review detail + chatroom
-    // Page 2: secondary dialogs + batch-import dialog + narrow-viewport (@720) sweep
+    // Partition the independent read-only surfaces across 6 concurrent pages:
+    // Pages 0..3: 22 static ROUTES sharded 4 ways (+ agent detail tabs on Page 0)
+    // Page 4: workflow editor + task detail tabs + workgroup detail + review detail + chatroom
+    // Page 5: secondary dialogs + batch-import dialog + narrow-viewport (@720) sweep
     await Promise.all([
-      (async () => {
-        const p = allPages[0]!
-        const cdp = cdps[0]!
-        for (const route of ROUTES) {
+      ...routeBuckets.map(async (bucket, bucketIndex) => {
+        const p = allPages[bucketIndex]!
+        const cdp = cdps[bucketIndex]!
+        for (const route of bucket) {
           await p.goto(`${daemon.baseUrl}${route}`, { waitUntil: 'domcontentloaded' })
           await waitForRouteContent(p)
           record(route, await auditPage(p, cdp))
         }
-
-        // The canonical tabbed surface: mounts `.tabs` (TabBar, used by every tabbed
-        // page) and five keep-mounted panels of which only the active one is laid
-        // out — hidden panels are display:none and skipped, so visit each tab.
-        await p.goto(`${daemon.baseUrl}/agents/${seededAgentId}`, { waitUntil: 'domcontentloaded' })
-        await expect(p.locator('.agent-form')).toBeVisible()
-        const tabs = p.locator('[role="tab"]')
-        const tabCount = await tabs.count()
-        expect(tabCount, 'agent detail should mount its TabBar').toBeGreaterThan(1)
-        for (let i = 0; i < tabCount; i++) {
-          await tabs.nth(i).click()
-          await waitForSettledPaint(p)
-          record('/agents/{id}(tabs)', await auditPage(p, cdp))
+        if (bucketIndex === 0) {
+          // The canonical tabbed surface: mounts `.tabs` (TabBar, used by every tabbed
+          // page) and five keep-mounted panels of which only the active one is laid
+          // out — hidden panels are display:none and skipped, so visit each tab.
+          await p.goto(`${daemon.baseUrl}/agents/${seededAgentId}`, {
+            waitUntil: 'domcontentloaded',
+          })
+          await expect(p.locator('.agent-form')).toBeVisible()
+          const tabs = p.locator('[role="tab"]')
+          const tabCount = await tabs.count()
+          expect(tabCount, 'agent detail should mount its TabBar').toBeGreaterThan(1)
+          for (let i = 0; i < tabCount; i++) {
+            await tabs.nth(i).click()
+            await waitForSettledPaint(p)
+            record('/agents/{id}(tabs)', await auditPage(p, cdp))
+          }
         }
-      })(),
+      }),
 
       (async () => {
-        const p = allPages[1]!
-        const cdp = cdps[1]!
+        const p = allPages[routeWorkerCount]!
+        const cdp = cdps[routeWorkerCount]!
 
         // Workflow editor: canvas + right inspector + left node sidebar.
         await p.goto(`${daemon.baseUrl}/workflows/${seededWorkflowId}`, {
@@ -1147,8 +1161,8 @@ test('focus rings are not clipped anywhere', async ({ page }) => {
       })(),
 
       (async () => {
-        const p = allPages[2]!
-        const cdp = cdps[2]!
+        const p = allPages[routeWorkerCount + 1]!
+        const cdp = cdps[routeWorkerCount + 1]!
 
         // Secondary dialogs reachable from list pages. Each is a .dialog__body
         // scroll box holding form controls + buttons.

@@ -12,8 +12,10 @@ import { runTestCommand } from './helpers/testCommand'
 const root = resolve(import.meta.dir, '../../..')
 const require = createRequire(import.meta.url)
 const independentSpecs = [
-  ['e2e/rfc294-human-gate-restart.spec.ts', 3, [] as string[]],
-  ['e2e/crash-recovery.spec.ts', 3, [] as string[]],
+  ['e2e/rfc294-human-gate-restart.spec.ts', 1, [] as string[]],
+  ['e2e/rfc294-human-gate-restart-review.spec.ts', 2, [] as string[]],
+  ['e2e/crash-recovery.spec.ts', 2, [] as string[]],
+  ['e2e/crash-recovery-sigterm.spec.ts', 1, [] as string[]],
   // RFC-631: task-lifecycle-states shares one beforeAll/afterAll daemon across its 4 slow exit-0 cases
   // while retaining default per-case retry mode and all 7 cases.
   ['e2e/task-lifecycle-states.spec.ts', 7, ['test.beforeAll', 'test.afterAll']],

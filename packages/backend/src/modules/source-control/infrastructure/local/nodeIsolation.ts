@@ -174,6 +174,7 @@ export async function chooseIsoWorkspaceKey(opts: {
   baseKey: string
   canonRepos: CanonRepo[]
   log?: Logger
+  reclaimDelaysMs?: readonly number[]
 }): Promise<IsoWorkspaceKeyChoice> {
   let lastBlocked: { residualPath: string; lastError: string } | null = null
   for (let generation = 0; generation <= MAX_ISO_KEY_GENERATIONS; generation += 1) {
@@ -189,6 +190,7 @@ export async function chooseIsoWorkspaceKey(opts: {
         repoPath: repo.worktreePath,
         worktreePath: isoPath,
         ...(opts.log === undefined ? {} : { log: opts.log }),
+        ...(opts.reclaimDelaysMs === undefined ? {} : { delaysMs: opts.reclaimDelaysMs }),
       })
       if (outcome.kind === 'removed') reclaimed += 1
       else if (outcome.kind === 'blocked') {
@@ -201,6 +203,7 @@ export async function chooseIsoWorkspaceKey(opts: {
       // 只在**非空**时才算挡路。
       const removedContainer = await removeDirectoryWithRetry(containerPath, {
         ...(opts.log === undefined ? {} : { log: opts.log }),
+        ...(opts.reclaimDelaysMs === undefined ? {} : { delaysMs: opts.reclaimDelaysMs }),
       })
       if (!removedContainer.removed && containerStillBlocks(containerPath)) {
         blocked = {

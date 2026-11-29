@@ -1,12 +1,15 @@
-// RFC-631: backend frontend+doc contract test fast path executed when a push/PR modifies
+// RFC-631 / RFC-632: backend frontend+doc contract test fast path executed when a push/PR modifies
 // only `packages/frontend/**` (and/or docs-only Markdown files), mirroring `test-frontend`.
-// Zero third-party dependencies: runs directly under Bun using `node:*` and `./backend-shared-pool`.
+// Zero third-party dependencies: runs directly under Bun using `node:*`, `./backend-shards`,
+// and `./backend-shared-pool`.
 //
 // Completeness against ALL `packages/backend/tests/**/*.{test,spec}.ts` (including transitive
 // local helpers and symbol-aware frontend inspections) and exact sync with `.github/workflows/ci.yml:docs-fast-gate`
 // are locked by `packages/backend/tests/architecture/rfc629-ci-optimization-invariants.test.ts`.
-import { existsSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { loadBackendTimingWeights } from './backend-shards'
 import { partitionSharedBatchFiles } from './backend-shared-pool'
 
 /**
@@ -66,6 +69,7 @@ export const BACKEND_FRONTEND_CONTRACT_TESTS = Object.freeze([
   'packages/backend/tests/rfc578-release-registry-http-surface.test.ts',
   'packages/backend/tests/rfc624-test-execution-contracts.test.ts',
   'packages/backend/tests/rfc627-ci-change-classification.test.ts',
+  'packages/backend/tests/rfc632-ci-parallel-and-acceleration.test.ts',
   'packages/backend/tests/root-test-entrypoint.test.ts',
   'packages/backend/tests/route-error-code-coverage.test.ts',
   'packages/backend/tests/test-suite-policy.test.ts',
@@ -108,8 +112,19 @@ export const BACKEND_FRONTEND_FAST_PATH_TESTS: readonly string[] = Object.freeze
   ),
 )
 
+/**
+ * Heavy standalone shared-pool contract tests split into individual parallel units
+ * when `--workers >= 2` so they overlap with the batched `census.ts` corpus group.
+ */
+const STANDALONE_HEAVY_SHARED_CONTRACT_FILES: ReadonlySet<string> = new Set([
+  'packages/backend/tests/architecture/rfc629-shared-program-guards.test.ts',
+  'packages/backend/tests/architecture/rfc629-ci-optimization-invariants.test.ts',
+  'packages/backend/tests/test-suite-policy.test.ts',
+])
+
 export interface RunBackendFrontendContractArgs {
   seed?: string
+  workers?: number
 }
 
 export interface ContractFastPathChannelCommand {
@@ -122,6 +137,15 @@ export function parseRunBackendFrontendContractArgs(
   args: readonly string[],
 ): RunBackendFrontendContractArgs {
   let seed: string | undefined
+  let workers = 1
+
+  const parseWorkers = (raw: string | undefined): number => {
+    if (raw === undefined || !/^[1-8]$/.test(raw)) {
+      throw new Error(`Invalid --workers value '${raw ?? '(missing)'}': expected integer 1..8`)
+    }
+    return Number(raw)
+  }
+
   for (let index = 0; index < args.length; index++) {
     const arg = args[index]!
     if (arg === '--seed') {
@@ -132,16 +156,24 @@ export function parseRunBackendFrontendContractArgs(
       const value = arg.slice('--seed='.length)
       if (!value) throw new Error('Missing value for --seed')
       seed = value
+    } else if (arg === '--workers') {
+      workers = parseWorkers(args[++index])
+    } else if (arg.startsWith('--workers=')) {
+      workers = parseWorkers(arg.slice('--workers='.length))
     } else {
       throw new Error(`Unknown argument: ${arg}`)
     }
   }
-  return { seed }
+  return { seed, workers }
 }
 
 export function buildContractFastPathCommands(
   files: readonly string[] = BACKEND_FRONTEND_FAST_PATH_TESTS,
-  options?: { seed?: string },
+  options?: {
+    seed?: string
+    workers?: number
+    weights?: Readonly<Record<string, number>>
+  },
 ): {
   shared: string[]
   isolated: string[]
@@ -150,30 +182,113 @@ export function buildContractFastPathCommands(
   if (files.length === 0) {
     throw new Error('BACKEND_FRONTEND_FAST_PATH_TESTS must not be empty')
   }
+  const workers = options?.workers ?? 1
+  if (!Number.isInteger(workers) || workers < 1 || workers > 8) {
+    throw new Error(`Invalid workers count: ${workers}`)
+  }
   const { shared, isolated } = partitionSharedBatchFiles(files)
   const seedFlags = options?.seed ? ['--randomize', `--seed=${options.seed}`] : []
-  const commands: ContractFastPathChannelCommand[] = []
-  if (shared.length > 0) {
-    commands.push({
-      channel: 'shared',
-      files: shared,
-      args: ['bun', 'test', ...seedFlags, ...shared],
+
+  if (workers === 1) {
+    const commands: ContractFastPathChannelCommand[] = []
+    if (shared.length > 0) {
+      commands.push({
+        channel: 'shared',
+        files: shared,
+        args: ['bun', 'test', ...seedFlags, ...shared],
+      })
+    }
+    if (isolated.length > 0) {
+      commands.push({
+        channel: 'isolated',
+        files: isolated,
+        args: ['bun', 'test', '--isolate', ...seedFlags, ...isolated],
+      })
+    }
+    return { shared, isolated, commands }
+  }
+
+  const weights = options?.weights ?? {}
+  const weightOf = (file: string) => {
+    const known = weights[file]
+    return typeof known === 'number' && Number.isFinite(known) && known >= 0 ? known : 1_500
+  }
+
+  const weightedCommands: Array<{ command: ContractFastPathChannelCommand; weightMs: number }> = []
+  const standaloneShared: string[] = []
+  const batchedShared: string[] = []
+  for (const file of shared) {
+    if (STANDALONE_HEAVY_SHARED_CONTRACT_FILES.has(file)) standaloneShared.push(file)
+    else batchedShared.push(file)
+  }
+  for (const file of standaloneShared) {
+    weightedCommands.push({
+      command: {
+        channel: 'shared',
+        files: [file],
+        args: ['bun', 'test', ...seedFlags, file],
+      },
+      weightMs: weightOf(file),
     })
   }
+  if (batchedShared.length > 0) {
+    weightedCommands.push({
+      command: {
+        channel: 'shared',
+        files: batchedShared,
+        args: ['bun', 'test', ...seedFlags, ...batchedShared],
+      },
+      weightMs: batchedShared.reduce((sum, file) => sum + weightOf(file), 0),
+    })
+  }
+
   if (isolated.length > 0) {
-    commands.push({
-      channel: 'isolated',
-      files: isolated,
-      args: ['bun', 'test', '--isolate', ...seedFlags, ...isolated],
-    })
+    const bucketCount = Math.min(workers, isolated.length)
+    const buckets = Array.from({ length: bucketCount }, () => ({
+      files: [] as string[],
+      weightMs: 0,
+    }))
+    const sortedIsolated = [...isolated].sort(
+      (a, b) => weightOf(b) - weightOf(a) || a.localeCompare(b),
+    )
+    for (const file of sortedIsolated) {
+      let best = 0
+      for (let i = 1; i < buckets.length; i++) {
+        if (buckets[i]!.weightMs < buckets[best]!.weightMs) best = i
+      }
+      buckets[best]!.files.push(file)
+      buckets[best]!.weightMs += weightOf(file)
+    }
+    for (const bucket of buckets) {
+      if (bucket.files.length === 0) continue
+      bucket.files.sort((a, b) => a.localeCompare(b))
+      weightedCommands.push({
+        command: {
+          channel: 'isolated',
+          files: bucket.files,
+          args: ['bun', 'test', '--isolate', ...seedFlags, ...bucket.files],
+        },
+        weightMs: bucket.weightMs,
+      })
+    }
   }
-  return { shared, isolated, commands }
+
+  weightedCommands.sort(
+    (a, b) => b.weightMs - a.weightMs || a.command.files[0]!.localeCompare(b.command.files[0]!),
+  )
+
+  return {
+    shared,
+    isolated,
+    commands: weightedCommands.map((entry) => entry.command),
+  }
 }
 
 export interface RunBackendFrontendContractOptions {
   repoRoot?: string
   files?: readonly string[]
   seed?: string
+  workers?: number
   env?: Record<string, string | undefined>
   spawnChannel?: (
     command: ContractFastPathChannelCommand,
@@ -186,15 +301,37 @@ async function defaultSpawnChannel(
   command: ContractFastPathChannelCommand,
   cwd: string,
   env: Record<string, string | undefined>,
+  buffered: boolean,
 ): Promise<number> {
+  if (!buffered) {
+    const proc = Bun.spawn([...command.args], {
+      cwd,
+      env: env as Record<string, string>,
+      stdin: 'inherit',
+      stdout: 'inherit',
+      stderr: 'inherit',
+    })
+    return proc.exited
+  }
+  const startedAt = Date.now()
   const proc = Bun.spawn([...command.args], {
     cwd,
     env: env as Record<string, string>,
-    stdin: 'inherit',
-    stdout: 'inherit',
-    stderr: 'inherit',
+    stdout: 'pipe',
+    stderr: 'pipe',
   })
-  return proc.exited
+  const [stdout, stderr, exitCode] = await Promise.all([
+    new Response(proc.stdout).text(),
+    new Response(proc.stderr).text(),
+    proc.exited,
+  ])
+  const durationSec = ((Date.now() - startedAt) / 1000).toFixed(1)
+  process.stdout.write(
+    `\n=== Frontend-contract worker unit (channel=${command.channel}, files=${command.files.length}, exit=${exitCode}, ${durationSec}s) ===\n`,
+  )
+  if (stdout) process.stdout.write(stdout.endsWith('\n') ? stdout : `${stdout}\n`)
+  if (stderr) process.stderr.write(stderr.endsWith('\n') ? stderr : `${stderr}\n`)
+  return exitCode
 }
 
 export async function runBackendFrontendContractTests(
@@ -202,29 +339,73 @@ export async function runBackendFrontendContractTests(
 ): Promise<number> {
   const repoRoot = options.repoRoot ?? resolve(import.meta.dir, '../..')
   const files = options.files ?? BACKEND_FRONTEND_FAST_PATH_TESTS
+  const workers = options.workers ?? 1
+  if (!Number.isInteger(workers) || workers < 1 || workers > 8) {
+    throw new Error(`Invalid workers count: ${workers}`)
+  }
   const missing = files.filter((file) => !existsSync(resolve(repoRoot, file)))
   if (missing.length > 0) {
     throw new Error(`Missing backend frontend-contract test file(s):\n- ${missing.join('\n- ')}`)
   }
-  const plan = buildContractFastPathCommands(files, { seed: options.seed })
+  const weights = workers > 1 ? loadBackendTimingWeights(repoRoot, 'core') : undefined
+  const plan = buildContractFastPathCommands(files, {
+    seed: options.seed,
+    workers,
+    weights,
+  })
   const baseEnv = options.env ?? process.env
   const env: Record<string, string | undefined> = {
     ...baseEnv,
     AW_TEST_PROVIDERS: baseEnv.AW_TEST_PROVIDERS ?? 'sqlite',
   }
-  const spawnChannel = options.spawnChannel ?? defaultSpawnChannel
+  const spawnChannel =
+    options.spawnChannel ??
+    ((command, cwd, workerEnv) => defaultSpawnChannel(command, cwd, workerEnv, workers > 1))
   console.log(
-    `Running ${files.length} backend frontend+doc contract tests (shared=${plan.shared.length}, isolated=${plan.isolated.length})...`,
+    `Running ${files.length} backend frontend+doc contract tests (shared=${plan.shared.length}, isolated=${plan.isolated.length}, workers=${workers}, units=${plan.commands.length})...`,
   )
-  for (const command of plan.commands) {
-    const exitCode = await spawnChannel(command, repoRoot, env)
-    if (exitCode !== 0) return exitCode
+  if (workers === 1) {
+    for (const command of plan.commands) {
+      const exitCode = await spawnChannel(command, repoRoot, env)
+      if (exitCode !== 0) return exitCode
+    }
+    return 0
   }
-  return 0
+
+  const workRoot = mkdtempSync(join(tmpdir(), 'aw-fe-contract-'))
+  try {
+    let nextIndex = 0
+    const exitCodes: number[] = Array.from({ length: plan.commands.length }, () => 0)
+    const activeWorkers = Math.min(workers, plan.commands.length)
+    const runWorker = async (workerIndex: number) => {
+      const workerHome = join(workRoot, `w${workerIndex}`, 'home')
+      const workerTmp = join(workRoot, `w${workerIndex}`, 'tmp')
+      mkdirSync(workerHome, { recursive: true })
+      mkdirSync(workerTmp, { recursive: true })
+      const workerEnv: Record<string, string | undefined> = {
+        ...env,
+        AGENT_WORKFLOW_HOME: workerHome,
+        AGENT_WORKFLOW_TEST_SHARD_HOME: workerHome,
+        AGENT_WORKFLOW_TEST_SHARD_TMP: workerTmp,
+        TMPDIR: workerTmp,
+        TMP: workerTmp,
+        TEMP: workerTmp,
+      }
+      while (true) {
+        const idx = nextIndex++
+        if (idx >= plan.commands.length) break
+        exitCodes[idx] = await spawnChannel(plan.commands[idx]!, repoRoot, workerEnv)
+      }
+    }
+    await Promise.all(Array.from({ length: activeWorkers }, (_, idx) => runWorker(idx)))
+    return exitCodes.find((code) => code !== 0) ?? 0
+  } finally {
+    rmSync(workRoot, { recursive: true, force: true })
+  }
 }
 
 if (import.meta.main) {
-  const { seed } = parseRunBackendFrontendContractArgs(process.argv.slice(2))
-  const exitCode = await runBackendFrontendContractTests({ seed })
+  const { seed, workers } = parseRunBackendFrontendContractArgs(process.argv.slice(2))
+  const exitCode = await runBackendFrontendContractTests({ seed, workers })
   if (exitCode !== 0) process.exit(exitCode)
 }

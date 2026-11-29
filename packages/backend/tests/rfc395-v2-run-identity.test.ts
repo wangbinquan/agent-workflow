@@ -152,87 +152,95 @@ test("fanout with no aggregator writer records aggregatorId null without consult
   expect(definition.missingFacts).toEqual([])
 })
 
-describeV2Providers('RFC-395 V2-N D4 identity and nonce classes', (h) => {
-  for (const status of [
-    'pending',
-    'running',
-    'awaiting_review',
-    'awaiting_human',
-    'interrupted',
-    'failed',
-    'canceled',
-    'done',
-  ])
-    for (const defect of ['nonce', 'identity', 'container', 'collision'] as const)
-      test(`${status}: selected ${defect} uncertainty is blocked or listed as history-only`, async () => {
-        await h.install()
-        const task = taskFacts('task', status)
-        await writeTask(
-          h,
-          task,
-          defect === 'collision'
-            ? { $schema_version: 7, nodes: [{ id: '__commit_push__', kind: 'script' }], edges: [] }
-            : undefined,
-        )
-        await h.write('node_runs', [
-          runValues('run', {
-            ...(defect === 'nonce' ? { envelope_nonce: null } : {}),
-            ...(defect === 'identity' ? { node_id: 'missing' } : {}),
-            ...(defect === 'collision'
-              ? { node_id: '__commit_push__', commit_push_json: '{}' }
-              : {}),
-          }),
-        ])
-        const input = await h.input([conversion], {
-          fixtures: { taskFacts: [task], taskMounts: [taskMounts()] },
-          ...(defect === 'container'
-            ? {
-                source: overrideSourceValues(
-                  await h.sourceHarness.source(),
-                  'node_runs',
-                  (row) => ({ ...row, container_run_id: 'missing' }),
-                ),
-              }
-            : {}),
-        })
-        try {
-          const sink = new V2MemorySink()
-          const result = await runConversion(input, sink)
-          expect(result.blocks.length > 0).toBe(task.execution === 'executable')
-          if (task.execution === 'executable') {
-            expect(sink.rows('node_runs')).toEqual([])
-            expect(sink.rows('execution_legacy_evidence')).toEqual([])
-          } else {
-            const run = sink.rows('node_runs')[0]!
-            expect(run.record_mode).toBe('history-only')
-            if (defect === 'container') expect(run.container_run_id).toBe(null)
-            if (defect === 'nonce') expect(run.envelope_nonce).toBe(null)
-          }
-          const dispositions = [...sink.units.values()]
-            .flatMap((unit) => unit.dispositions)
-            .filter((entry) => entry.kind === 'history-only')
-          expect(dispositions).toHaveLength(task.execution === 'executable' ? 0 : 1)
-          if (task.execution !== 'executable')
-            expect(dispositions[0]!.history).toMatchObject({
-              taskId: 'task',
-              runId: 'run',
-              execution: task.execution,
-            })
-          expect(sink.rows('execution_legacy_evidence')).toHaveLength(
-            task.execution === 'executable' ? 0 : 1,
+describeV2Providers(
+  'RFC-395 V2-N D4 identity and nonce classes',
+  (h) => {
+    for (const status of [
+      'pending',
+      'running',
+      'awaiting_review',
+      'awaiting_human',
+      'interrupted',
+      'failed',
+      'canceled',
+      'done',
+    ])
+      for (const defect of ['nonce', 'identity', 'container', 'collision'] as const)
+        test(`${status}: selected ${defect} uncertainty is blocked or listed as history-only`, async () => {
+          await h.install()
+          const task = taskFacts('task', status)
+          await writeTask(
+            h,
+            task,
+            defect === 'collision'
+              ? {
+                  $schema_version: 7,
+                  nodes: [{ id: '__commit_push__', kind: 'script' }],
+                  edges: [],
+                }
+              : undefined,
           )
-          if (defect === 'collision')
-            expect(
-              [...sink.units.values()]
-                .flatMap((unit) => unit.records)
-                .filter(
-                  (record) =>
-                    record.kind === 'decision' &&
-                    record.code === 'v2-run-writer-user-node-conflict',
-                ),
-            ).toHaveLength(1)
-        } finally {
-          await input.source.close()
-        }
-      }, 180_000)
-})
+          await h.write('node_runs', [
+            runValues('run', {
+              ...(defect === 'nonce' ? { envelope_nonce: null } : {}),
+              ...(defect === 'identity' ? { node_id: 'missing' } : {}),
+              ...(defect === 'collision'
+                ? { node_id: '__commit_push__', commit_push_json: '{}' }
+                : {}),
+            }),
+          ])
+          const input = await h.input([conversion], {
+            fixtures: { taskFacts: [task], taskMounts: [taskMounts()] },
+            ...(defect === 'container'
+              ? {
+                  source: overrideSourceValues(
+                    await h.sourceHarness.source(),
+                    'node_runs',
+                    (row) => ({ ...row, container_run_id: 'missing' }),
+                  ),
+                }
+              : {}),
+          })
+          try {
+            const sink = new V2MemorySink()
+            const result = await runConversion(input, sink)
+            expect(result.blocks.length > 0).toBe(task.execution === 'executable')
+            if (task.execution === 'executable') {
+              expect(sink.rows('node_runs')).toEqual([])
+              expect(sink.rows('execution_legacy_evidence')).toEqual([])
+            } else {
+              const run = sink.rows('node_runs')[0]!
+              expect(run.record_mode).toBe('history-only')
+              if (defect === 'container') expect(run.container_run_id).toBe(null)
+              if (defect === 'nonce') expect(run.envelope_nonce).toBe(null)
+            }
+            const dispositions = [...sink.units.values()]
+              .flatMap((unit) => unit.dispositions)
+              .filter((entry) => entry.kind === 'history-only')
+            expect(dispositions).toHaveLength(task.execution === 'executable' ? 0 : 1)
+            if (task.execution !== 'executable')
+              expect(dispositions[0]!.history).toMatchObject({
+                taskId: 'task',
+                runId: 'run',
+                execution: task.execution,
+              })
+            expect(sink.rows('execution_legacy_evidence')).toHaveLength(
+              task.execution === 'executable' ? 0 : 1,
+            )
+            if (defect === 'collision')
+              expect(
+                [...sink.units.values()]
+                  .flatMap((unit) => unit.records)
+                  .filter(
+                    (record) =>
+                      record.kind === 'decision' &&
+                      record.code === 'v2-run-writer-user-node-conflict',
+                  ),
+              ).toHaveLength(1)
+          } finally {
+            await input.source.close()
+          }
+        }, 180_000)
+  },
+  { initialSourceVersion: 'head' },
+)

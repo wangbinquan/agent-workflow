@@ -106,7 +106,9 @@ describe('RFC-631 T4 — loadOperationSourceManifest Layer B safety invariants',
   test('Layer B hit bypasses live compile while still enforcing requireEmpty and cache.writeOnce; corrupt/disabled cache falls back to live compile', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'aw-rfc631-source-manifest-'))
     const previousCacheDir = process.env.AW_TEST_FIXTURE_CACHE_DIR
+    const previousCatalogCacheDir = process.env.AW_OP_SOURCE_CATALOG_CACHE_DIR
     try {
+      delete process.env.AW_OP_SOURCE_CATALOG_CACHE_DIR
       const major = 17
       const { chainDigest, serialized } = await buildSignedReferenceCatalogs(major)
       const cacheFile = join(
@@ -195,12 +197,79 @@ describe('RFC-631 T4 — loadOperationSourceManifest Layer B safety invariants',
         }),
       ).rejects.toThrow('live-compile-invoked')
       expect(stubRelative.counts.reserve).toBe(1)
+
+      // 5. RFC-632: AW_OP_SOURCE_CATALOG_CACHE_DIR takes precedence over AW_TEST_FIXTURE_CACHE_DIR,
+      //    falls back to live compile on corruption, and rejects relative paths without silently falling back.
+      const dedicatedDir = join(dir, 'dedicated-catalogs')
+      mkdirSync(dedicatedDir, { recursive: true })
+      const dedicatedFile = join(
+        dedicatedDir,
+        `${chainDigest.replace(/^sha256:/, '')}-pg${major}.json`,
+      )
+      writeFileSync(dedicatedFile, serialized)
+      // Corrupt fallback dir while dedicated dir is valid -> dedicated dir wins!
+      writeFileSync(cacheFile, '{"payload": {"version": 1}, "digest": "corrupt-fallback"}')
+      process.env.AW_TEST_FIXTURE_CACHE_DIR = dir
+      process.env.AW_OP_SOURCE_CATALOG_CACHE_DIR = dedicatedDir
+      const stubDedicatedHit = makeStubPostgresqlRuntime({ major, occupied: false })
+      const dedicatedManifest = await loadOperationSourceManifest({
+        runtime: stubDedicatedHit.runtime,
+        profileRef: 'scratch-test',
+        sourceFingerprint: 'sqlite:source',
+        supportedMajors: [major],
+        memoryCache: null,
+        cache: {
+          read: async () => null,
+          writeOnce: async () => undefined,
+        },
+      })
+      expect(dedicatedManifest).toBeDefined()
+      expect(stubDedicatedHit.counts.reserve).toBe(0)
+
+      // Corrupt dedicated file falls back to live compile even if fallback dir is valid.
+      writeFileSync(cacheFile, serialized)
+      writeFileSync(dedicatedFile, '{"payload": {"version": 1}, "digest": "tampered"}')
+      const stubDedicatedCorrupt = makeStubPostgresqlRuntime({ major, occupied: false })
+      await expect(
+        loadOperationSourceManifest({
+          runtime: stubDedicatedCorrupt.runtime,
+          profileRef: 'scratch-test',
+          sourceFingerprint: 'sqlite:source',
+          supportedMajors: [major],
+          memoryCache: null,
+          cache: {
+            read: async () => null,
+            writeOnce: async () => undefined,
+          },
+        }),
+      ).rejects.toThrow('live-compile-invoked')
+      expect(stubDedicatedCorrupt.counts.reserve).toBe(1)
+
+      // Relative AW_OP_SOURCE_CATALOG_CACHE_DIR is rejected (does NOT read fallback dir).
+      process.env.AW_OP_SOURCE_CATALOG_CACHE_DIR = 'relative/catalog-dir'
+      const stubDedicatedRelative = makeStubPostgresqlRuntime({ major, occupied: false })
+      await expect(
+        loadOperationSourceManifest({
+          runtime: stubDedicatedRelative.runtime,
+          profileRef: 'scratch-test',
+          sourceFingerprint: 'sqlite:source',
+          supportedMajors: [major],
+          memoryCache: null,
+          cache: {
+            read: async () => null,
+            writeOnce: async () => undefined,
+          },
+        }),
+      ).rejects.toThrow('live-compile-invoked')
+      expect(stubDedicatedRelative.counts.reserve).toBe(1)
     } finally {
       if (previousCacheDir === undefined) delete process.env.AW_TEST_FIXTURE_CACHE_DIR
       else process.env.AW_TEST_FIXTURE_CACHE_DIR = previousCacheDir
+      if (previousCatalogCacheDir === undefined) delete process.env.AW_OP_SOURCE_CATALOG_CACHE_DIR
+      else process.env.AW_OP_SOURCE_CATALOG_CACHE_DIR = previousCatalogCacheDir
       rmSync(dir, { recursive: true, force: true })
     }
-  })
+  }, 15_000)
 })
 
 describe('RFC-631 T3 / T5 — lazy catalogArtifacts & AW_E2E_BUILD observer poll cap', () => {

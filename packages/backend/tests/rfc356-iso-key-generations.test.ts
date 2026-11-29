@@ -28,6 +28,7 @@ import { runGit } from '../src/platform/execution/local/gitProcess'
 import { removeTempDirSync } from './fixtures/tempDir'
 
 const isWindows = process.platform === 'win32'
+const FAST_RECLAIM_DELAYS_MS: readonly number[] = [0, 1, 1]
 
 async function initRepo(): Promise<string> {
   const dir = mkdtempSync(join(tmpdir(), 'aw-rfc356g-repo-'))
@@ -53,6 +54,7 @@ describe('RFC-356 · 选键：常态零成本，有残留才回收', () => {
       taskId: 'T1',
       baseKey: 'K1',
       canonRepos: [canonRepoOf(repo)],
+      reclaimDelaysMs: FAST_RECLAIM_DELAYS_MS,
     })
     expect(chosen).toEqual({ key: 'K1', generation: 0, reclaimed: 0 })
     removeTempDirSync(appHome)
@@ -71,6 +73,7 @@ describe('RFC-356 · 选键：常态零成本，有残留才回收', () => {
       taskId: 'T2',
       baseKey: 'K2',
       canonRepos: [canonRepoOf(repo)],
+      reclaimDelaysMs: FAST_RECLAIM_DELAYS_MS,
     })
     expect(chosen.key).toBe('K2')
     expect(chosen.generation).toBe(0)
@@ -101,6 +104,7 @@ describe('RFC-356 · 选键：常态零成本，有残留才回收', () => {
           taskId: 'T3',
           baseKey: 'K3',
           canonRepos: [canonRepoOf(repo)],
+          reclaimDelaysMs: FAST_RECLAIM_DELAYS_MS,
         })
         expect(chosen.key).toBe('K3-2')
         expect(chosen.generation).toBe(1)
@@ -139,6 +143,7 @@ describe('RFC-356 · 选键：常态零成本，有残留才回收', () => {
           taskId: 'T4',
           baseKey: 'K4',
           canonRepos: [canonRepoOf(repo)],
+          reclaimDelaysMs: FAST_RECLAIM_DELAYS_MS,
         })
         throw new Error('应当抛 IsoWorkspaceBlockedError')
       } catch (error) {
@@ -177,6 +182,7 @@ describe('RFC-356 · 选键：常态零成本，有残留才回收', () => {
         { repoPath: repoA, worktreePath: repoA, mountPath: 'a', baseBranch: 'main' },
         { repoPath: repoB, worktreePath: repoB, mountPath: 'b', baseBranch: 'main' },
       ],
+      reclaimDelaysMs: FAST_RECLAIM_DELAYS_MS,
     })
     expect(chosen.key).toBe('KM')
     expect(chosen.generation).toBe(0)

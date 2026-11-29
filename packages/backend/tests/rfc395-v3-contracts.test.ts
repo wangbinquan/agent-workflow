@@ -891,49 +891,57 @@ test('meta roster is exactly 18 PK-only migration tables plus the three R2 table
   expect(ranges.columns.lastKey!.nullable).toBe(true)
 })
 
-describeV3Providers('RFC-395 V3 meta catalog contract', (h) => {
-  test('head plus the complete meta area and sentinel admits; real catalog columns match declarations', async () => {
-    await h.installHead()
-    expect((await h.admit()).contract.digest).toBe(h.head.contract.digest)
-    for (const table of EPOCH2_META_TABLES) {
-      const rows =
-        h.targetProvider === 'sqlite'
-          ? await h.target.execute(`PRAGMA table_info("aw_meta_${table.name}")`)
-          : await h.target.execute(
-              'SELECT column_name AS name FROM information_schema.columns WHERE table_schema = $1 AND table_name = $2 ORDER BY ordinal_position',
-              ['agent_workflow_meta', table.name],
-            )
-      expect(rows.map((row) => row.name)).toEqual(
-        Object.values(table.columns).map((column) => column.name),
-      )
-    }
-    if (h.targetProvider === 'postgresql')
-      expect((await h.catalog()).metaDigest).toBe(digestSchemaContract(EPOCH2_META_TABLES))
-  }, 90000)
-  test('source and target are independent and the source input uses the full V2 bootstrap assembly', async () => {
-    await h.source.install()
-    const input = await h.input()
-    expect(input.sourceScope).toBeUndefined()
-    expect(input.targetGeneration).toBe(h.generationId)
-    expect(input.preflight.fingerprint.provider).toBe(h.sourceProvider)
-    expect(h.operationRoot.startsWith(h.appHome)).toBe(true)
-    expect(h.pointerPath).not.toBe(h.daemonLockPath)
-    expect(h.operationLockPath).not.toBe(h.daemonLockPath)
-    const before = input.preflight.watermark
-    await h.installHead()
-    await input.source.assertUnchanged(input.preflight)
-    expect((await input.source.preflight()).watermark).toBe(before)
-  }, 90000)
-})
-describeV3CrossProvider('RFC-395 V3 cross-provider contract', (h) => {
-  test('a frozen SQLite source remains unchanged while a separate PostgreSQL target admits', async () => {
-    expect(h.sourceProvider).toBe('sqlite')
-    expect(h.targetProvider).toBe('postgresql')
-    await h.source.install()
-    const input = await h.input()
-    expect(input.preflight.fingerprint.provider).toBe('sqlite')
-    await h.installHead()
-    expect((await h.admit()).contract.digest).toBe(h.head.contract.digest)
-    await input.source.assertUnchanged(input.preflight)
-  }, 90000)
-})
+describeV3Providers(
+  'RFC-395 V3 meta catalog contract',
+  (h) => {
+    test('head plus the complete meta area and sentinel admits; real catalog columns match declarations', async () => {
+      await h.installHead()
+      expect((await h.admit()).contract.digest).toBe(h.head.contract.digest)
+      for (const table of EPOCH2_META_TABLES) {
+        const rows =
+          h.targetProvider === 'sqlite'
+            ? await h.target.execute(`PRAGMA table_info("aw_meta_${table.name}")`)
+            : await h.target.execute(
+                'SELECT column_name AS name FROM information_schema.columns WHERE table_schema = $1 AND table_name = $2 ORDER BY ordinal_position',
+                ['agent_workflow_meta', table.name],
+              )
+        expect(rows.map((row) => row.name)).toEqual(
+          Object.values(table.columns).map((column) => column.name),
+        )
+      }
+      if (h.targetProvider === 'postgresql')
+        expect((await h.catalog()).metaDigest).toBe(digestSchemaContract(EPOCH2_META_TABLES))
+    }, 90000)
+    test('source and target are independent and the source input uses the full V2 bootstrap assembly', async () => {
+      await h.source.install()
+      const input = await h.input()
+      expect(input.sourceScope).toBeUndefined()
+      expect(input.targetGeneration).toBe(h.generationId)
+      expect(input.preflight.fingerprint.provider).toBe(h.sourceProvider)
+      expect(h.operationRoot.startsWith(h.appHome)).toBe(true)
+      expect(h.pointerPath).not.toBe(h.daemonLockPath)
+      expect(h.operationLockPath).not.toBe(h.daemonLockPath)
+      const before = input.preflight.watermark
+      await h.installHead()
+      await input.source.assertUnchanged(input.preflight)
+      expect((await input.source.preflight()).watermark).toBe(before)
+    }, 90000)
+  },
+  { initialSourceVersion: 'head' },
+)
+describeV3CrossProvider(
+  'RFC-395 V3 cross-provider contract',
+  (h) => {
+    test('a frozen SQLite source remains unchanged while a separate PostgreSQL target admits', async () => {
+      expect(h.sourceProvider).toBe('sqlite')
+      expect(h.targetProvider).toBe('postgresql')
+      await h.source.install()
+      const input = await h.input()
+      expect(input.preflight.fingerprint.provider).toBe('sqlite')
+      await h.installHead()
+      expect((await h.admit()).contract.digest).toBe(h.head.contract.digest)
+      await input.source.assertUnchanged(input.preflight)
+    }, 90000)
+  },
+  { initialSourceVersion: 'head' },
+)

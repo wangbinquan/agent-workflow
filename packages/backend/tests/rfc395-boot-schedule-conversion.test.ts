@@ -263,154 +263,159 @@ test('real Git probes distinguish absent, files, non-repositories, bare roots, s
   }
 }, 30_000)
 
-describeV2Providers('RFC-395 captured schedule facts and target rows', (h) => {
-  test('captured facts drive copied, healed, disabled and blocked targets with complete effect evidence', async () => {
-    await h.install()
-    const current = ' { "launchKind" : "task" }\r\n'
-    const cases = [
-      { id: 'current', launch_payload: current },
-      {
-        id: 'heal',
-        launch_payload: JSON.stringify({
-          baseBranch: 'unused',
-          repos: [{ repoPath: '/present', baseBranch: 'gone' }],
-        }),
-      },
-      { id: 'absent', launch_payload: '{"repoPath":"/absent"}' },
-      { id: 'blocked', launch_payload: '{"repoPath":"/unavailable"}' },
-      {
-        id: 'disabled165',
-        enabled: false,
-        last_error: 'rfc165-local-path-retired: /kept',
-        launch_payload: '{"repoPath":"/kept165"}',
-      },
-      {
-        id: 'disabled248',
-        enabled: false,
-        last_error: 'rfc248-multi-repo-retired: old',
-        launch_payload: '{"repoPath":"/kept248"}',
-      },
-      { id: 'fetch', launch_payload: '{"repoPath":"/unused-fetch","fetchBeforeLaunch":true}' },
-      { id: 'multi', launch_payload: '{"repos":[{"repoPath":"/unused-multi"},{}]}' },
-    ]
-    await h.write(
-      'scheduled_tasks',
-      cases.map((row) =>
-        frozenValues('scheduled_tasks', {
-          enabled: true,
-          last_error: null,
-          next_run_at: 999,
-          updated_at: 7,
-          ...row,
-        }),
-      ),
-    )
-    const input = await h.input([
-      conversion,
-      { rules: [], validators: [], lookups: [fixtureLookup(repositoryUrlFacts, [])] },
-    ])
-    const capture: BootUpgradeCaptureInput = {
-      stage: 'plan',
-      source: {
-        reader: input.source,
-        preflight: input.preflight,
-        preUpgrade: null,
-        watermark: input.preflight.watermark,
-        evidenceRoot: null,
-        close: async () => {},
-      },
-      root: {
-        kind: 'app-home',
-        root: h.sourceHarness.operationRoot,
-        runsSupplied: false,
-        objects: 'none',
-      },
-      content: emptyV2Content,
-      manifest: {
-        version: 1,
-        roots: [],
-        files: [],
-        objects: [],
-        databaseTrees: [],
-        digest: valueDigest([]),
-      },
-      readArtifact: async () => null,
-      writeArtifact: async () => {},
-    }
-    const probed: string[] = []
-    let oid = 'first'
-    const environment = scheduledPayloadEnvironment(async (path, ref) => {
-      probed.push(path)
-      return {
-        ...local,
-        path,
-        ref,
-        realRoot: path,
-        fileUrl: pathToFileURL(path).href,
-        state: path === '/absent' ? 'absent' : path === '/unavailable' ? 'unavailable' : 'present',
-        branchOid: oid,
-        resolvedOid: null,
-      }
-    })
-    try {
-      const facts = createBootUpgradeFacts(await environment.capture(capture))
-      expect(probed.sort()).toEqual(['/absent', '/present', '/unavailable'])
-      oid = 'second'
-      const observations = createBootUpgradeFacts(await environment.capture(capture))
-      expect(observations.environmentDigest).toBe(facts.environmentDigest)
-      expect(valueDigest(observations)).not.toBe(valueDigest(facts))
-      const sink = new V2MemorySink(),
-        summary = await runConversion({ ...input, bootUpgradeFacts: facts }, sink)
-      const rows = sink.rows('scheduled_tasks')
-      expect(rows.find((row) => row.id === 'current')).toMatchObject({
-        launch_payload: current,
-        enabled: true,
-        updated_at: 7,
-        next_run_at: 999,
-      })
-      expect(rows.find((row) => row.id === 'heal')).toMatchObject({
-        launch_payload: JSON.stringify({ repoUrl: pathToFileURL('/present').href, ref: 'gone' }),
-        enabled: true,
-        updated_at: input.planTime,
-        next_run_at: 999,
-      })
-      for (const id of ['absent', 'fetch', 'multi'])
-        expect(rows.find((row) => row.id === id)).toMatchObject({
+describeV2Providers(
+  'RFC-395 captured schedule facts and target rows',
+  (h) => {
+    test('captured facts drive copied, healed, disabled and blocked targets with complete effect evidence', async () => {
+      await h.install()
+      const current = ' { "launchKind" : "task" }\r\n'
+      const cases = [
+        { id: 'current', launch_payload: current },
+        {
+          id: 'heal',
+          launch_payload: JSON.stringify({
+            baseBranch: 'unused',
+            repos: [{ repoPath: '/present', baseBranch: 'gone' }],
+          }),
+        },
+        { id: 'absent', launch_payload: '{"repoPath":"/absent"}' },
+        { id: 'blocked', launch_payload: '{"repoPath":"/unavailable"}' },
+        {
+          id: 'disabled165',
           enabled: false,
-          next_run_at: null,
-          updated_at: input.planTime,
-        })
-      expect(rows.find((row) => row.id === 'absent')!.last_error).toBe(
-        'rfc165-local-path-retired: /absent',
-      )
-      for (const id of ['disabled165', 'disabled248'])
-        expect(rows.find((row) => row.id === id)).toMatchObject({
+          last_error: 'rfc165-local-path-retired: /kept',
+          launch_payload: '{"repoPath":"/kept165"}',
+        },
+        {
+          id: 'disabled248',
           enabled: false,
-          next_run_at: 999,
-          updated_at: 7,
-        })
-      expect(rows.some((row) => row.id === 'blocked')).toBe(false)
-      const blocked = bootUpgradeEffectsFromRecords(summary.records).find(
-        (effect) => effect.disposition === 'blocked',
-      )!
-      expect(blocked).toMatchObject({
-        factIds: [scheduleGitFactId('/unavailable', null)],
-        before: { path: '/unavailable', factIds: [scheduleGitFactId('/unavailable', null)] },
-      })
-      expect(
-        summary.blocks.find((block) => block.code === 'v2-boot-schedule-git-unavailable')!.detail,
-      ).toMatchObject({ path: '/unavailable' })
-      const disabled = bootUpgradeEffectsFromRecords(summary.records).find(
-        (effect) => effect.reason === 'rfc165-local-path-retired',
-      )!
-      expect(disabled.after).toMatchObject({ enabled: false, nextRunCleared: true })
-      expect(
-        (await input.source.readChunk('scheduled_tasks', null, 100)).decodedRows.find(
-          (row) => row.id === 'absent',
+          last_error: 'rfc248-multi-repo-retired: old',
+          launch_payload: '{"repoPath":"/kept248"}',
+        },
+        { id: 'fetch', launch_payload: '{"repoPath":"/unused-fetch","fetchBeforeLaunch":true}' },
+        { id: 'multi', launch_payload: '{"repos":[{"repoPath":"/unused-multi"},{}]}' },
+      ]
+      await h.write(
+        'scheduled_tasks',
+        cases.map((row) =>
+          frozenValues('scheduled_tasks', {
+            enabled: true,
+            last_error: null,
+            next_run_at: 999,
+            updated_at: 7,
+            ...row,
+          }),
         ),
-      ).toMatchObject({ enabled: true, next_run_at: 999, updated_at: 7 })
-    } finally {
-      await input.source.close()
-    }
-  }, 180_000)
-})
+      )
+      const input = await h.input([
+        conversion,
+        { rules: [], validators: [], lookups: [fixtureLookup(repositoryUrlFacts, [])] },
+      ])
+      const capture: BootUpgradeCaptureInput = {
+        stage: 'plan',
+        source: {
+          reader: input.source,
+          preflight: input.preflight,
+          preUpgrade: null,
+          watermark: input.preflight.watermark,
+          evidenceRoot: null,
+          close: async () => {},
+        },
+        root: {
+          kind: 'app-home',
+          root: h.sourceHarness.operationRoot,
+          runsSupplied: false,
+          objects: 'none',
+        },
+        content: emptyV2Content,
+        manifest: {
+          version: 1,
+          roots: [],
+          files: [],
+          objects: [],
+          databaseTrees: [],
+          digest: valueDigest([]),
+        },
+        readArtifact: async () => null,
+        writeArtifact: async () => {},
+      }
+      const probed: string[] = []
+      let oid = 'first'
+      const environment = scheduledPayloadEnvironment(async (path, ref) => {
+        probed.push(path)
+        return {
+          ...local,
+          path,
+          ref,
+          realRoot: path,
+          fileUrl: pathToFileURL(path).href,
+          state:
+            path === '/absent' ? 'absent' : path === '/unavailable' ? 'unavailable' : 'present',
+          branchOid: oid,
+          resolvedOid: null,
+        }
+      })
+      try {
+        const facts = createBootUpgradeFacts(await environment.capture(capture))
+        expect(probed.sort()).toEqual(['/absent', '/present', '/unavailable'])
+        oid = 'second'
+        const observations = createBootUpgradeFacts(await environment.capture(capture))
+        expect(observations.environmentDigest).toBe(facts.environmentDigest)
+        expect(valueDigest(observations)).not.toBe(valueDigest(facts))
+        const sink = new V2MemorySink(),
+          summary = await runConversion({ ...input, bootUpgradeFacts: facts }, sink)
+        const rows = sink.rows('scheduled_tasks')
+        expect(rows.find((row) => row.id === 'current')).toMatchObject({
+          launch_payload: current,
+          enabled: true,
+          updated_at: 7,
+          next_run_at: 999,
+        })
+        expect(rows.find((row) => row.id === 'heal')).toMatchObject({
+          launch_payload: JSON.stringify({ repoUrl: pathToFileURL('/present').href, ref: 'gone' }),
+          enabled: true,
+          updated_at: input.planTime,
+          next_run_at: 999,
+        })
+        for (const id of ['absent', 'fetch', 'multi'])
+          expect(rows.find((row) => row.id === id)).toMatchObject({
+            enabled: false,
+            next_run_at: null,
+            updated_at: input.planTime,
+          })
+        expect(rows.find((row) => row.id === 'absent')!.last_error).toBe(
+          'rfc165-local-path-retired: /absent',
+        )
+        for (const id of ['disabled165', 'disabled248'])
+          expect(rows.find((row) => row.id === id)).toMatchObject({
+            enabled: false,
+            next_run_at: 999,
+            updated_at: 7,
+          })
+        expect(rows.some((row) => row.id === 'blocked')).toBe(false)
+        const blocked = bootUpgradeEffectsFromRecords(summary.records).find(
+          (effect) => effect.disposition === 'blocked',
+        )!
+        expect(blocked).toMatchObject({
+          factIds: [scheduleGitFactId('/unavailable', null)],
+          before: { path: '/unavailable', factIds: [scheduleGitFactId('/unavailable', null)] },
+        })
+        expect(
+          summary.blocks.find((block) => block.code === 'v2-boot-schedule-git-unavailable')!.detail,
+        ).toMatchObject({ path: '/unavailable' })
+        const disabled = bootUpgradeEffectsFromRecords(summary.records).find(
+          (effect) => effect.reason === 'rfc165-local-path-retired',
+        )!
+        expect(disabled.after).toMatchObject({ enabled: false, nextRunCleared: true })
+        expect(
+          (await input.source.readChunk('scheduled_tasks', null, 100)).decodedRows.find(
+            (row) => row.id === 'absent',
+          ),
+        ).toMatchObject({ enabled: true, next_run_at: 999, updated_at: 7 })
+      } finally {
+        await input.source.close()
+      }
+    }, 180_000)
+  },
+  { initialSourceVersion: 'head' },
+)

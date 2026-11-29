@@ -7,7 +7,8 @@ import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { expect } from 'bun:test'
 import { WORKFLOW_SCHEMA_VERSION, type WorkflowDefinition } from '@agent-workflow/shared'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ulid } from 'ulid'
 import {
@@ -30,6 +31,44 @@ export async function workspaceGit(cwd: string, args: string[]): Promise<string>
   const result = await runGit(cwd, args)
   if (result.exitCode !== 0) throw new Error(`git ${args.join(' ')}: ${result.stderr}`)
   return result.stdout.trim()
+}
+
+const templateRepoState: { promise: Promise<string> | null; dir: string | null } = {
+  promise: null,
+  dir: null,
+}
+
+async function getSingleMemberTemplateRepo(): Promise<string> {
+  if (templateRepoState.promise === null) {
+    templateRepoState.promise = (async () => {
+      const dir = mkdtempSync(join(tmpdir(), 'aw-single-member-tpl-'))
+      templateRepoState.dir = dir
+      process.once('exit', () => {
+        try {
+          rmSync(dir, { recursive: true, force: true })
+        } catch {
+          // best-effort process-exit cleanup
+        }
+      })
+      await workspaceGit(dir, ['init', '-q', '-b', 'main'])
+      await workspaceGit(dir, ['config', 'user.name', 'iso-regression'])
+      await workspaceGit(dir, ['config', 'user.email', 'iso@test.local'])
+      writeFileSync(join(dir, 'base.txt'), 'base\n')
+      mkdirSync(join(dir, 'src'))
+      writeFileSync(join(dir, 'src', 'a.ts'), 'export function value() { return 1 }\n')
+      await workspaceGit(dir, ['add', '.'])
+      await workspaceGit(dir, [
+        '-c',
+        'commit.gpgsign=false',
+        'commit',
+        '--no-verify',
+        '-qm',
+        'base',
+      ])
+      return dir
+    })()
+  }
+  return templateRepoState.promise
 }
 
 export async function singleMemberWorkspaceFixture(
@@ -73,25 +112,11 @@ export async function singleMemberWorkspaceFixture(
     definition: JSON.stringify(definition),
     schemaVersion: WORKFLOW_SCHEMA_VERSION,
   })
+  const templateRepo = await getSingleMemberTemplateRepo()
   const attachments = []
   for (const [index, mountPath] of mounts.entries()) {
     const repoPath = join(tmp, `src-${index}`)
-    mkdirSync(repoPath, { recursive: true })
-    await workspaceGit(repoPath, ['init', '-q', '-b', 'main'])
-    await workspaceGit(repoPath, ['config', 'user.name', 'iso-regression'])
-    await workspaceGit(repoPath, ['config', 'user.email', 'iso@test.local'])
-    writeFileSync(join(repoPath, 'base.txt'), 'base\n')
-    mkdirSync(join(repoPath, 'src'))
-    writeFileSync(join(repoPath, 'src', 'a.ts'), 'export function value() { return 1 }\n')
-    await workspaceGit(repoPath, ['add', '.'])
-    await workspaceGit(repoPath, [
-      '-c',
-      'commit.gpgsign=false',
-      'commit',
-      '--no-verify',
-      '-qm',
-      'base',
-    ])
+    cpSync(templateRepo, repoPath, { recursive: true })
     const id = ulid(),
       url = remoteUrlFor(repoPath)
     await insertOne(db, cachedRepos, {

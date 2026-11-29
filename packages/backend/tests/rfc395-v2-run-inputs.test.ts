@@ -72,67 +72,71 @@ test('duplicate source keys keep JSON last-value semantics and exact text ordina
   expect(converted.decisions[0]!.code).toBe('v2-run-inputs-duplicate-key')
 })
 
-describeV2Providers('RFC-395 V2-N consumed inputs', (h) => {
-  test('D2 conversion only writes recorded frame-input edges; source JSON text order is retained', async () => {
-    await h.install()
-    const task = taskFacts()
-    await writeTask(h, task)
-    await h.write('node_runs', [
-      runValues('p', { seq: 1 }),
-      runValues('c', { seq: 2, consumed_upstream_runs_json: '{ "10": "p", "2": "p" }' }),
-    ])
-    const input = await h.input([conversion], {
-      fixtures: { taskFacts: [task], taskMounts: [taskMounts()] },
-    })
-    try {
-      const sink = new V2MemorySink()
-      expect((await runConversion(input, sink)).blocks).toEqual([])
-      expect(
-        sink
-          .rows('node_run_inputs')
-          .map((row) => [row.ordinal, row.producer_node_id, row.input_kind]),
-      ).toEqual([
-        [0, '10', 'frame-input'],
-        [1, '2', 'frame-input'],
-      ])
-      expect(sink.rows('node_runs').find((row) => row.id === 'p')!.inputs_recorded).toBe(false)
-      expect(sink.rows('node_runs').find((row) => row.id === 'c')!.inputs_recorded).toBe(true)
-    } finally {
-      await input.source.close()
-    }
-  }, 180_000)
-  for (const status of ['running', 'failed', 'canceled', 'done'])
-    test(`D16 ${status}: malformed consumed JSON preserves fresh behavior and its original evidence`, async () => {
+describeV2Providers(
+  'RFC-395 V2-N consumed inputs',
+  (h) => {
+    test('D2 conversion only writes recorded frame-input edges; source JSON text order is retained', async () => {
       await h.install()
-      const task = taskFacts('task', status)
+      const task = taskFacts()
       await writeTask(h, task)
-      await h.write('node_runs', [runValues('c', { consumed_upstream_runs_json: '{bad' })])
+      await h.write('node_runs', [
+        runValues('p', { seq: 1 }),
+        runValues('c', { seq: 2, consumed_upstream_runs_json: '{ "10": "p", "2": "p" }' }),
+      ])
       const input = await h.input([conversion], {
         fixtures: { taskFacts: [task], taskMounts: [taskMounts()] },
       })
       try {
         const sink = new V2MemorySink()
-        const result = await runConversion(input, sink)
-        // CORE-1 must deliver the taken-over row to sequence/frame lookups too.
-        expect(result.blocks).toEqual([])
-        expect(result.historyOnly).toEqual([])
+        expect((await runConversion(input, sink)).blocks).toEqual([])
         expect(
-          [...sink.units.values()]
-            .flatMap((unit) => unit.dispositions)
-            .find((row) => row.decision?.code === 'v2-run-codec-takeover')!.codecColumns,
-        ).toEqual(['consumed_upstream_runs_json'])
-        expect(sink.rows('node_runs')[0]).toMatchObject({
-          id: 'c',
-          inputs_recorded: false,
-          record_mode: 'executable',
-        })
-        expect(sink.rows('node_run_inputs')).toEqual([])
-        const evidence = sink.rows('execution_legacy_evidence')[0]!
-        const original = Buffer.from(evidence.content_inline_bytes as Uint8Array).toString()
-        expect(original).toContain('v2-run-inputs-malformed')
-        expect(original).toContain('{bad')
+          sink
+            .rows('node_run_inputs')
+            .map((row) => [row.ordinal, row.producer_node_id, row.input_kind]),
+        ).toEqual([
+          [0, '10', 'frame-input'],
+          [1, '2', 'frame-input'],
+        ])
+        expect(sink.rows('node_runs').find((row) => row.id === 'p')!.inputs_recorded).toBe(false)
+        expect(sink.rows('node_runs').find((row) => row.id === 'c')!.inputs_recorded).toBe(true)
       } finally {
         await input.source.close()
       }
     }, 180_000)
-})
+    for (const status of ['running', 'failed', 'canceled', 'done'])
+      test(`D16 ${status}: malformed consumed JSON preserves fresh behavior and its original evidence`, async () => {
+        await h.install()
+        const task = taskFacts('task', status)
+        await writeTask(h, task)
+        await h.write('node_runs', [runValues('c', { consumed_upstream_runs_json: '{bad' })])
+        const input = await h.input([conversion], {
+          fixtures: { taskFacts: [task], taskMounts: [taskMounts()] },
+        })
+        try {
+          const sink = new V2MemorySink()
+          const result = await runConversion(input, sink)
+          // CORE-1 must deliver the taken-over row to sequence/frame lookups too.
+          expect(result.blocks).toEqual([])
+          expect(result.historyOnly).toEqual([])
+          expect(
+            [...sink.units.values()]
+              .flatMap((unit) => unit.dispositions)
+              .find((row) => row.decision?.code === 'v2-run-codec-takeover')!.codecColumns,
+          ).toEqual(['consumed_upstream_runs_json'])
+          expect(sink.rows('node_runs')[0]).toMatchObject({
+            id: 'c',
+            inputs_recorded: false,
+            record_mode: 'executable',
+          })
+          expect(sink.rows('node_run_inputs')).toEqual([])
+          const evidence = sink.rows('execution_legacy_evidence')[0]!
+          const original = Buffer.from(evidence.content_inline_bytes as Uint8Array).toString()
+          expect(original).toContain('v2-run-inputs-malformed')
+          expect(original).toContain('{bad')
+        } finally {
+          await input.source.close()
+        }
+      }, 180_000)
+  },
+  { initialSourceVersion: 'head' },
+)

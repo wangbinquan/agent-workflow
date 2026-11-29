@@ -306,55 +306,84 @@ describeEachProvider('RFC-359 W19 — filtered task page CTE range', (harness) =
       )
       const matrix = scenarios()
       expect(matrix).toHaveLength(63)
-      let nonEmptyScenarios = 0
-      for (const raw of matrix) {
-        let cursor: string | undefined
-        const seen: string[] = []
-        let pages = 0
-        for (;;) {
-          const request = { ...raw, ...(cursor === undefined ? {} : { cursor }) }
-          const parsed = parseTaskOperationsQuery(VIEWER, request, OPTIONS)
-          const expectedRows = await rawRows(
-            harness.db,
-            rootQuery(
-              harness.db,
-              workflowNameExpression,
-              VIEWER,
-              parsed,
-              OPTIONS.catalogVisibility,
-            ),
-          )
-          const actualRows = await rawRows(
-            harness.db,
-            fastFilteredRootQuery(
-              harness.db,
-              workflowNameExpression,
-              VIEWER,
-              parsed,
-              OPTIONS.catalogVisibility,
-            ),
-          )
-          expect(actualRows, JSON.stringify(request)).toEqual(expectedRows)
-          expect(JSON.stringify(actualRows)).toBe(JSON.stringify(expectedRows))
-          const expected = await page.list(VIEWER, request, { ...OPTIONS, pipeline: 'exhaustive' })
-          const actual = await page.list(VIEWER, request, OPTIONS)
-          expect(actual, JSON.stringify(request)).toEqual(expected)
-          expect(JSON.stringify(actual)).toBe(JSON.stringify(expected))
-          seen.push(...actual.items.map((item) => item.id))
-          expect(new Set(seen).size).toBe(seen.length)
-          pages += 1
-          expect(pages).toBeLessThanOrEqual(18)
-          if (actual.nextCursor === null) break
-          const parsedNext = parseTaskOperationsQuery(
-            VIEWER,
-            { ...raw, cursor: actual.nextCursor },
-            OPTIONS,
-          )
-          expect(typeof parsedNext.cursor?.branchStartedAt).toBe('number')
-          expect(parsedNext.cursor?.taskId).toBe(actual.items.at(-1)?.id)
-          cursor = actual.nextCursor
+      // On bun:sqlite, Drizzle's session calls `client.prepare(sql)` (uncached) on every execution;
+      // routing `prepare` through `client.query` reuses Bun's statement cache across the 1,600
+      // repeated matrix queries without altering SQL text, bindings, or returned rows.
+      const sqliteClient = (
+        harness.db as unknown as {
+          $client?: {
+            prepare?: (sql: string) => unknown
+            query?: (sql: string) => unknown
+          }
         }
-        if (seen.length > 0) nonEmptyScenarios += 1
+      ).$client
+      const originalPrepare =
+        sqliteClient &&
+        typeof sqliteClient.prepare === 'function' &&
+        typeof sqliteClient.query === 'function'
+          ? sqliteClient.prepare
+          : null
+      if (sqliteClient && originalPrepare) {
+        sqliteClient.prepare = sqliteClient.query!.bind(sqliteClient)
+      }
+      let nonEmptyScenarios = 0
+      try {
+        for (const raw of matrix) {
+          let cursor: string | undefined
+          const seen: string[] = []
+          let pages = 0
+          for (;;) {
+            const request = { ...raw, ...(cursor === undefined ? {} : { cursor }) }
+            const parsed = parseTaskOperationsQuery(VIEWER, request, OPTIONS)
+            const expectedRows = await rawRows(
+              harness.db,
+              rootQuery(
+                harness.db,
+                workflowNameExpression,
+                VIEWER,
+                parsed,
+                OPTIONS.catalogVisibility,
+              ),
+            )
+            const actualRows = await rawRows(
+              harness.db,
+              fastFilteredRootQuery(
+                harness.db,
+                workflowNameExpression,
+                VIEWER,
+                parsed,
+                OPTIONS.catalogVisibility,
+              ),
+            )
+            expect(actualRows, JSON.stringify(request)).toEqual(expectedRows)
+            expect(JSON.stringify(actualRows)).toBe(JSON.stringify(expectedRows))
+            const expected = await page.list(VIEWER, request, {
+              ...OPTIONS,
+              pipeline: 'exhaustive',
+            })
+            const actual = await page.list(VIEWER, request, OPTIONS)
+            expect(actual, JSON.stringify(request)).toEqual(expected)
+            expect(JSON.stringify(actual)).toBe(JSON.stringify(expected))
+            seen.push(...actual.items.map((item) => item.id))
+            expect(new Set(seen).size).toBe(seen.length)
+            pages += 1
+            expect(pages).toBeLessThanOrEqual(18)
+            if (actual.nextCursor === null) break
+            const parsedNext = parseTaskOperationsQuery(
+              VIEWER,
+              { ...raw, cursor: actual.nextCursor },
+              OPTIONS,
+            )
+            expect(typeof parsedNext.cursor?.branchStartedAt).toBe('number')
+            expect(parsedNext.cursor?.taskId).toBe(actual.items.at(-1)?.id)
+            cursor = actual.nextCursor
+          }
+          if (seen.length > 0) nonEmptyScenarios += 1
+        }
+      } finally {
+        if (sqliteClient && originalPrepare) {
+          sqliteClient.prepare = originalPrepare
+        }
       }
       expect(nonEmptyScenarios).toBeGreaterThan(40)
       expect(await storedJson(harness.db)).toBe(rawJsonBefore)

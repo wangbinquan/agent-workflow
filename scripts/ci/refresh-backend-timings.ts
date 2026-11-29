@@ -9,6 +9,7 @@ import {
   BACKEND_FULL_SHARDS,
   BACKEND_TEST_PATH_PATTERN,
   HISTORICAL_BACKEND_CORE_SHARDS,
+  HISTORICAL_BACKEND_FULL_SHARDS,
   filterBackendTestsByTier,
   isValidBackendTestPath,
 } from './backend-shards'
@@ -336,12 +337,17 @@ export function readBackendTimingSource(
     if (hasSqliteOnly) {
       throw new Error('Full backend timing source must not narrow AW_TEST_PROVIDERS to sqlite')
     }
+    const allowedFullShards: readonly number[] = [
+      BACKEND_FULL_SHARDS,
+      ...HISTORICAL_BACKEND_FULL_SHARDS,
+    ]
     if (
       isNightly &&
-      (sourceDefinition.path !== BACKEND_FULL_NIGHTLY_PATH || shardCount !== BACKEND_FULL_SHARDS)
+      (sourceDefinition.path !== BACKEND_FULL_NIGHTLY_PATH ||
+        !allowedFullShards.includes(shardCount))
     ) {
       throw new Error(
-        `Nightly backend timing source must be ${BACKEND_FULL_NIGHTLY_PATH} with ${BACKEND_FULL_SHARDS} shards`,
+        `Nightly backend timing source must be ${BACKEND_FULL_NIGHTLY_PATH} with ${BACKEND_FULL_SHARDS} (or historical ${HISTORICAL_BACKEND_FULL_SHARDS.join('/')}) shards`,
       )
     }
   }

@@ -113,161 +113,165 @@ function storedAddress(mode: (typeof cases)[number]['mode']): string {
   return `${escrowPrefix}zz`
 }
 
-describeV2Providers('RFC-626 cached repositories whose address is unreadable', (h) => {
-  for (const { mode, reason, cleared } of cases)
-    test(`${mode}: automatic keeps the repository (${reason}), operator blocks it`, async () => {
+describeV2Providers(
+  'RFC-626 cached repositories whose address is unreadable',
+  (h) => {
+    for (const { mode, reason, cleared } of cases)
+      test(`${mode}: automatic keeps the repository (${reason}), operator blocks it`, async () => {
+        await h.install()
+        const original = storedAddress(mode)
+        await h.write('cached_repos', [
+          frozenValues('cached_repos', {
+            id: 'cache',
+            url_hash: gitUrlCacheKeyWith(parseGitUrl(url)!, sha1Hex).hash,
+            url_enc: original,
+            url_redacted: null,
+            last_submodule_sync_error: null,
+          }),
+        ])
+        const input = await h.input([conversion])
+        try {
+          const environment = repositoryUrlEnvironment({
+            async open() {
+              if (mode === 'sealed-key-unreadable') throw new Error('secret.key is unreadable')
+              if (mode.endsWith('key-missing')) return null
+              const selected =
+                mode === 'sealed-wrong-key' ? createSecretBoxFromKey(Buffer.alloc(32, 8)) : box
+              return { identity: 'fixture', fingerprint: 'key', box: selected }
+            },
+          })
+          const facts = createBootUpgradeFacts(
+            await environment.capture(captureInput(input, h.sourceHarness.operationRoot)),
+          )
+          const source = (await input.source.readChunk('cached_repos', null, 10)).decodedRows[0]!
+
+          const sink = new V2MemorySink()
+          const summary = await runConversion(
+            { ...input, bootUpgradeFacts: facts, resolution: 'automatic' },
+            sink,
+          )
+          expect(summary.blocks).toEqual([])
+          expect(summary.status).toBe('converted')
+          const row = sink.rows('cached_repos').find((entry) => entry.id === 'cache')!
+          expect(row).toBeDefined()
+          expect(row.url_hash).toBe(source.url_hash!)
+          expect(row.local_path).toBe(source.local_path!)
+          if (cleared) {
+            expect(row.url_enc).toBeNull()
+            expect(row.url_redacted).toBeNull()
+          } else {
+            expect(row.url_enc).toBe(original)
+            expect(row.url_redacted).toBe(source.url_redacted!)
+          }
+          const kept = decisions(sink, URL_KEPT_UNREADABLE)
+          expect(kept).toHaveLength(1)
+          const payload = (kept[0] as Extract<MigrationRecord, { kind: 'decision' }>).payload as {
+            readonly [key: string]: unknown
+          }
+          expect(payload).toMatchObject({
+            automatic: 'kept',
+            sourceTable: 'cached_repos',
+            cacheId: 'cache',
+            reason,
+            encoding: mode.startsWith('sealed') ? 'sealed' : 'escrow',
+            address: cleared ? 'cleared' : 'unchanged',
+          })
+          const units = [...sink.units.values()]
+          if (cleared) {
+            // The original row, address included, is kept in an archive the decision names.
+            expect(typeof payload.archive).toBe('string')
+            const archive = units
+              .flatMap((unit) => unit.archives)
+              .find((entry) => entry.ref === payload.archive)!
+            expect(archive).toMatchObject({
+              kind: 'source-journal',
+              sourceTable: 'cached_repos',
+              format: 'logical-row@1',
+              rows: 1,
+            })
+            expect(Buffer.from(archive.bytes).toString('utf8')).toContain(original)
+            expect(units.flatMap((unit) => unit.dispositions)).toContainEqual(
+              expect.objectContaining({
+                sourceTable: 'cached_repos',
+                class: 'converted',
+                kind: 'conflict-resolved',
+                archive: payload.archive,
+                decision: expect.objectContaining({ code: URL_KEPT_UNREADABLE }),
+              }),
+            )
+          } else expect(payload.archive).toBeNull()
+          // The row is accounted as converted, not set aside.
+          expect(
+            summary.tableReceipts.find((receipt) => receipt.sourceTable === 'cached_repos')!.counts,
+          ).toMatchObject({ converted: 1, archived: 0, blocked: 0 })
+
+          // Operator resolution: the same facts still block the row, as before RFC-626.
+          const manualSink = new V2MemorySink()
+          const manual = await runConversion({ ...input, bootUpgradeFacts: facts }, manualSink)
+          expect(manual.status).toBe('blocked')
+          expect(manual.blocks.map((block) => block.code)).toEqual([reason])
+          expect(manualSink.rows('cached_repos')).toEqual([])
+          expect(decisions(manualSink, URL_KEPT_UNREADABLE)).toEqual([])
+          // The source is never written.
+          expect(
+            (await input.source.readChunk('cached_repos', null, 10)).decodedRows[0]!.url_enc,
+          ).toBe(original)
+        } finally {
+          await input.source.close()
+        }
+      }, 180_000)
+
+    test('facts that contradict the frozen row end the automatic upgrade with an engine error', async () => {
       await h.install()
-      const original = storedAddress(mode)
       await h.write('cached_repos', [
         frozenValues('cached_repos', {
           id: 'cache',
           url_hash: gitUrlCacheKeyWith(parseGitUrl(url)!, sha1Hex).hash,
-          url_enc: original,
+          url_enc: box.seal(url),
           url_redacted: null,
-          last_submodule_sync_error: null,
         }),
       ])
       const input = await h.input([conversion])
       try {
-        const environment = repositoryUrlEnvironment({
-          async open() {
-            if (mode === 'sealed-key-unreadable') throw new Error('secret.key is unreadable')
-            if (mode.endsWith('key-missing')) return null
-            const selected =
-              mode === 'sealed-wrong-key' ? createSecretBoxFromKey(Buffer.alloc(32, 8)) : box
-            return { identity: 'fixture', fingerprint: 'key', box: selected }
+        // No fact was captured for the row.
+        await expect(
+          runConversion({ ...input, resolution: 'automatic' }, new V2MemorySink()),
+        ).rejects.toThrow('v2-boot-url-fact-missing')
+        // A fact captured from a different row.
+        const changed = createBootUpgradeFacts([
+          {
+            id: 'repository-url:cache',
+            kind: 'repository-url-key',
+            material: null,
+            evidence: {
+              id: 'cache',
+              sourceDigest: valueDigest({ different: true }),
+              urlEnc: null,
+              urlRedacted: null,
+              reason: null,
+            },
           },
-        })
-        const facts = createBootUpgradeFacts(
-          await environment.capture(captureInput(input, h.sourceHarness.operationRoot)),
+        ])
+        await expect(
+          runConversion(
+            { ...input, bootUpgradeFacts: changed, resolution: 'automatic' },
+            new V2MemorySink(),
+          ),
+        ).rejects.toThrow('v2-boot-url-source-changed')
+        // Operator resolution keeps reporting both as blocks.
+        const manual = await runConversion({ ...input }, new V2MemorySink())
+        expect(manual.blocks.map((block) => block.code)).toEqual(['v2-boot-url-fact-missing'])
+        const manualChanged = await runConversion(
+          { ...input, bootUpgradeFacts: changed },
+          new V2MemorySink(),
         )
-        const source = (await input.source.readChunk('cached_repos', null, 10)).decodedRows[0]!
-
-        const sink = new V2MemorySink()
-        const summary = await runConversion(
-          { ...input, bootUpgradeFacts: facts, resolution: 'automatic' },
-          sink,
-        )
-        expect(summary.blocks).toEqual([])
-        expect(summary.status).toBe('converted')
-        const row = sink.rows('cached_repos').find((entry) => entry.id === 'cache')!
-        expect(row).toBeDefined()
-        expect(row.url_hash).toBe(source.url_hash!)
-        expect(row.local_path).toBe(source.local_path!)
-        if (cleared) {
-          expect(row.url_enc).toBeNull()
-          expect(row.url_redacted).toBeNull()
-        } else {
-          expect(row.url_enc).toBe(original)
-          expect(row.url_redacted).toBe(source.url_redacted!)
-        }
-        const kept = decisions(sink, URL_KEPT_UNREADABLE)
-        expect(kept).toHaveLength(1)
-        const payload = (kept[0] as Extract<MigrationRecord, { kind: 'decision' }>).payload as {
-          readonly [key: string]: unknown
-        }
-        expect(payload).toMatchObject({
-          automatic: 'kept',
-          sourceTable: 'cached_repos',
-          cacheId: 'cache',
-          reason,
-          encoding: mode.startsWith('sealed') ? 'sealed' : 'escrow',
-          address: cleared ? 'cleared' : 'unchanged',
-        })
-        const units = [...sink.units.values()]
-        if (cleared) {
-          // The original row, address included, is kept in an archive the decision names.
-          expect(typeof payload.archive).toBe('string')
-          const archive = units
-            .flatMap((unit) => unit.archives)
-            .find((entry) => entry.ref === payload.archive)!
-          expect(archive).toMatchObject({
-            kind: 'source-journal',
-            sourceTable: 'cached_repos',
-            format: 'logical-row@1',
-            rows: 1,
-          })
-          expect(Buffer.from(archive.bytes).toString('utf8')).toContain(original)
-          expect(units.flatMap((unit) => unit.dispositions)).toContainEqual(
-            expect.objectContaining({
-              sourceTable: 'cached_repos',
-              class: 'converted',
-              kind: 'conflict-resolved',
-              archive: payload.archive,
-              decision: expect.objectContaining({ code: URL_KEPT_UNREADABLE }),
-            }),
-          )
-        } else expect(payload.archive).toBeNull()
-        // The row is accounted as converted, not set aside.
-        expect(
-          summary.tableReceipts.find((receipt) => receipt.sourceTable === 'cached_repos')!.counts,
-        ).toMatchObject({ converted: 1, archived: 0, blocked: 0 })
-
-        // Operator resolution: the same facts still block the row, as before RFC-626.
-        const manualSink = new V2MemorySink()
-        const manual = await runConversion({ ...input, bootUpgradeFacts: facts }, manualSink)
-        expect(manual.status).toBe('blocked')
-        expect(manual.blocks.map((block) => block.code)).toEqual([reason])
-        expect(manualSink.rows('cached_repos')).toEqual([])
-        expect(decisions(manualSink, URL_KEPT_UNREADABLE)).toEqual([])
-        // The source is never written.
-        expect(
-          (await input.source.readChunk('cached_repos', null, 10)).decodedRows[0]!.url_enc,
-        ).toBe(original)
+        expect(manualChanged.blocks.map((block) => block.code)).toEqual([
+          'v2-boot-url-source-changed',
+        ])
       } finally {
         await input.source.close()
       }
     }, 180_000)
-
-  test('facts that contradict the frozen row end the automatic upgrade with an engine error', async () => {
-    await h.install()
-    await h.write('cached_repos', [
-      frozenValues('cached_repos', {
-        id: 'cache',
-        url_hash: gitUrlCacheKeyWith(parseGitUrl(url)!, sha1Hex).hash,
-        url_enc: box.seal(url),
-        url_redacted: null,
-      }),
-    ])
-    const input = await h.input([conversion])
-    try {
-      // No fact was captured for the row.
-      await expect(
-        runConversion({ ...input, resolution: 'automatic' }, new V2MemorySink()),
-      ).rejects.toThrow('v2-boot-url-fact-missing')
-      // A fact captured from a different row.
-      const changed = createBootUpgradeFacts([
-        {
-          id: 'repository-url:cache',
-          kind: 'repository-url-key',
-          material: null,
-          evidence: {
-            id: 'cache',
-            sourceDigest: valueDigest({ different: true }),
-            urlEnc: null,
-            urlRedacted: null,
-            reason: null,
-          },
-        },
-      ])
-      await expect(
-        runConversion(
-          { ...input, bootUpgradeFacts: changed, resolution: 'automatic' },
-          new V2MemorySink(),
-        ),
-      ).rejects.toThrow('v2-boot-url-source-changed')
-      // Operator resolution keeps reporting both as blocks.
-      const manual = await runConversion({ ...input }, new V2MemorySink())
-      expect(manual.blocks.map((block) => block.code)).toEqual(['v2-boot-url-fact-missing'])
-      const manualChanged = await runConversion(
-        { ...input, bootUpgradeFacts: changed },
-        new V2MemorySink(),
-      )
-      expect(manualChanged.blocks.map((block) => block.code)).toEqual([
-        'v2-boot-url-source-changed',
-      ])
-    } finally {
-      await input.source.close()
-    }
-  }, 180_000)
-})
+  },
+  { initialSourceVersion: 'head' },
+)

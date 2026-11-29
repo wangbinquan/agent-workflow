@@ -91,101 +91,105 @@ describeEachProvider('RFC-395 current committed routing', (h) => {
   })
 })
 
-describeV2Providers('RFC-395 frozen retired-shape admission evidence', (h) => {
-  test.each(['legacy', 'shadow', 'dispatchable'] as const)(
-    'source family %s is preserved in receipt and never silently promoted',
-    async (mode) => {
+describeV2Providers(
+  'RFC-395 frozen retired-shape admission evidence',
+  (h) => {
+    test.each(['legacy', 'shadow', 'dispatchable'] as const)(
+      'source family %s is preserved in receipt and never silently promoted',
+      async (mode) => {
+        await h.install()
+        // RFC-626 §3.3: every route the target seeds must stay in the source (the cutover rule
+        // checks them, and a missing one blocks the whole table), so only the route under test
+        // is replaced.
+        await h.sourceHarness.native.execute(
+          `DELETE FROM ${h.sourceHarness.table('committed_event_family_cutovers')} WHERE producer = 'collaboration' AND family = 'review'`,
+        )
+        const values = frozenValues('committed_event_family_cutovers', {
+          producer: 'collaboration',
+          family: 'review',
+          mode,
+          epoch: 7,
+          changed_at: 0,
+          change_ref: 'raw\nreference',
+        })
+        await h.write('committed_event_family_cutovers', [values])
+        const input = await h.input([
+          { rules: [familyCutoversRule], lookups: [seedPresence], validators: [] },
+        ])
+        try {
+          const sink = new V2MemorySink()
+          const result = await runConversion(input, sink)
+          const route = () =>
+            sink
+              .rows('committed_event_family_cutovers')
+              .filter((row) => row.producer === 'collaboration' && row.family === 'review')
+          const chunk = await input.source.readChunk('committed_event_family_cutovers', null, 100)
+          const index = chunk.decodedRows.findIndex(
+            (row) => row.producer === 'collaboration' && row.family === 'review',
+          )
+          expect(index).toBeGreaterThan(-1)
+          if (mode === 'dispatchable') {
+            expect(result.blocks).toEqual([])
+            expect(route()).toEqual([
+              {
+                producer: 'collaboration',
+                family: 'review',
+                epoch: 7,
+                changed_at: 0,
+                change_ref: 'raw\nreference',
+              },
+            ])
+          } else {
+            expect(result.blocks).toContainEqual(
+              expect.objectContaining({ code: 'v2-family-cutover-not-dispatchable' }),
+            )
+            expect(route()).toEqual([])
+          }
+          expect([...sink.units.values()].flatMap((unit) => unit.records)).toContainEqual(
+            expect.objectContaining({
+              kind: 'family-cutover-source',
+              payload: expect.objectContaining({ original: chunk.rows[index] }),
+            }),
+          )
+          expect(chunk.decodedRows[index]).toEqual(values)
+        } finally {
+          await input.source.close()
+        }
+      },
+    )
+    test('an os-active/zero source claim still blocks on a genuinely open legacy mission', async () => {
       await h.install()
-      // RFC-626 §3.3: every route the target seeds must stay in the source (the cutover rule
-      // checks them, and a missing one blocks the whole table), so only the route under test
-      // is replaced.
       await h.sourceHarness.native.execute(
-        `DELETE FROM ${h.sourceHarness.table('committed_event_family_cutovers')} WHERE producer = 'collaboration' AND family = 'review'`,
+        `DELETE FROM ${h.sourceHarness.table('employee_os_writer_state')}`,
       )
-      const values = frozenValues('committed_event_family_cutovers', {
-        producer: 'collaboration',
-        family: 'review',
-        mode,
-        epoch: 7,
-        changed_at: 0,
-        change_ref: 'raw\nreference',
-      })
-      await h.write('committed_event_family_cutovers', [values])
+      await h.write('employee_os_writer_state', [
+        frozenValues('employee_os_writer_state', {
+          id: 'global',
+          mode: 'os-active',
+          active_generation: 4,
+          legacy_open_mission_count: 0,
+          legacy_admissions_enabled: false,
+        }),
+      ])
+      await h.write('development_missions', [
+        frozenValues('development_missions', { id: 'open', terminal_at: null }),
+      ])
       const input = await h.input([
-        { rules: [familyCutoversRule], lookups: [seedPresence], validators: [] },
+        { rules: [writerDrainRule], lookups: [writerDrainLookup], validators: [] },
       ])
       try {
         const sink = new V2MemorySink()
-        const result = await runConversion(input, sink)
-        const route = () =>
-          sink
-            .rows('committed_event_family_cutovers')
-            .filter((row) => row.producer === 'collaboration' && row.family === 'review')
-        const chunk = await input.source.readChunk('committed_event_family_cutovers', null, 100)
-        const index = chunk.decodedRows.findIndex(
-          (row) => row.producer === 'collaboration' && row.family === 'review',
+        expect((await runConversion(input, sink)).blocks).toContainEqual(
+          expect.objectContaining({ code: 'v2-writer-not-os-active' }),
         )
-        expect(index).toBeGreaterThan(-1)
-        if (mode === 'dispatchable') {
-          expect(result.blocks).toEqual([])
-          expect(route()).toEqual([
-            {
-              producer: 'collaboration',
-              family: 'review',
-              epoch: 7,
-              changed_at: 0,
-              change_ref: 'raw\nreference',
-            },
-          ])
-        } else {
-          expect(result.blocks).toContainEqual(
-            expect.objectContaining({ code: 'v2-family-cutover-not-dispatchable' }),
-          )
-          expect(route()).toEqual([])
-        }
-        expect([...sink.units.values()].flatMap((unit) => unit.records)).toContainEqual(
-          expect.objectContaining({
-            kind: 'family-cutover-source',
-            payload: expect.objectContaining({ original: chunk.rows[index] }),
-          }),
-        )
-        expect(chunk.decodedRows[index]).toEqual(values)
+        expect([...sink.units.values()].flatMap((unit) => unit.rows)).toEqual([])
       } finally {
         await input.source.close()
       }
-    },
-  )
-  test('an os-active/zero source claim still blocks on a genuinely open legacy mission', async () => {
-    await h.install()
-    await h.sourceHarness.native.execute(
-      `DELETE FROM ${h.sourceHarness.table('employee_os_writer_state')}`,
-    )
-    await h.write('employee_os_writer_state', [
-      frozenValues('employee_os_writer_state', {
-        id: 'global',
-        mode: 'os-active',
-        active_generation: 4,
-        legacy_open_mission_count: 0,
-        legacy_admissions_enabled: false,
-      }),
-    ])
-    await h.write('development_missions', [
-      frozenValues('development_missions', { id: 'open', terminal_at: null }),
-    ])
-    const input = await h.input([
-      { rules: [writerDrainRule], lookups: [writerDrainLookup], validators: [] },
-    ])
-    try {
-      const sink = new V2MemorySink()
-      expect((await runConversion(input, sink)).blocks).toContainEqual(
-        expect.objectContaining({ code: 'v2-writer-not-os-active' }),
-      )
-      expect([...sink.units.values()].flatMap((unit) => unit.rows)).toEqual([])
-    } finally {
-      await input.source.close()
-    }
-  })
-})
+    })
+  },
+  { initialSourceVersion: 'head' },
+)
 
 test('retired runtime writers and phase-change APIs cannot revive', () => {
   const source = (path: string) => readFileSync(resolve(import.meta.dir, '../src', path), 'utf8')

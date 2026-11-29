@@ -26,7 +26,7 @@ export default [
     languageOptions: {
       parser: tseslint.parser,
       parserOptions: {
-        project: ['./packages/backend/tsconfig.json'],
+        project: ['./packages/backend/tsconfig.promises.json'],
         tsconfigRootDir: import.meta.dirname,
       },
     },

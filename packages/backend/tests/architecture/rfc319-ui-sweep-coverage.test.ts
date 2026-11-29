@@ -59,16 +59,27 @@ function focusRingSweptRoutes(): string[] {
 }
 
 /**
- * `a11y.spec.ts` 实际扫到的无参页面。
+ * `a11y*.spec.ts` 及 `e2e/helpers/a11yObservability.ts` 实际扫到的无参页面。
  *
  * 它没有清单，只有散落的 `page.goto(`${daemon.baseUrl}...`)`，所以这里就照它实际
  * 的样子解析——判据必须描述**现状**，不是描述我们希望它长成的样子。
  */
 function axeSweptRoutes(): string[] {
-  const source = repoFile('e2e/a11y.spec.ts')
-  const hits = [...source.matchAll(/page\.goto\(`\$\{daemon\.baseUrl\}([^`]*)`\)/g)]
-    .map((m) => m[1]!.split('?')[0]!)
-    .filter((p) => !p.includes('${'))
+  const a11yFiles = [
+    ...readdirSync(resolve(REPO_ROOT, 'e2e'))
+      .filter((name) => /^a11y.*\.spec\.ts$/.test(name))
+      .sort()
+      .map((name) => `e2e/${name}`),
+    'e2e/helpers/a11yObservability.ts',
+  ]
+  const hits: string[] = []
+  for (const rel of a11yFiles) {
+    const source = repoFile(rel)
+    for (const match of source.matchAll(/page\.goto\(`\$\{daemon\.baseUrl\}([^`]*)`\)/g)) {
+      const routePath = match[1]!.split('?')[0]!
+      if (!routePath.includes('${')) hits.push(routePath)
+    }
+  }
   return [...new Set(hits)].sort()
 }
 
@@ -340,12 +351,19 @@ describe('RFC-319 UX-46 —— 视觉门的触发条件本身', () => {
   })
 
   test('过滤清单盖住了视觉结果真正依赖的那几处', () => {
-    // 只列 `packages/frontend/**` 是不够的：基线、夹具、system-mocks、
-    // 甚至 playwright 版本本身都会改变渲染结果，改了它们却不跑门，
-    // 下一次夜跑才发现，而那时已经分不清是谁改的。
+    // 只列前端路径是不够的：基线、夹具、system-mocks、甚至 playwright 版本本身
+    // 都会改变渲染结果；RFC-632 排除纯前端单测文件的同时必须完整保留源码、静态资源、
+    // 入口 HTML、Vite/TS/Proxy 配置与依赖锁。
     const push = pathFilters('push')
     for (const required of [
-      'packages/frontend/**',
+      'packages/frontend/src/**',
+      '!packages/frontend/src/**/*.test.*',
+      'packages/frontend/public/**',
+      'packages/frontend/index.html',
+      'packages/frontend/package.json',
+      'packages/frontend/vite.config.ts',
+      'packages/frontend/devProxy.ts',
+      'packages/frontend/tsconfig.json',
       'e2e/visual-regression.spec.ts',
       'e2e/visual-regression.spec.ts-snapshots/**',
       'e2e/rfc250-visual-states.spec.ts',

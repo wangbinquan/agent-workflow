@@ -59,291 +59,298 @@ const neighbours = (path: string) =>
     .filter((name) => !/-(wal|shm|journal)$/.test(name))
     .sort()
 
-describeV1Providers('RFC-626 source precheck', (h) => {
-  if (h.provider === 'sqlite') {
-    const location = () => ({
-      kind: 'sqlite-file' as const,
-      path: h.sqlitePath,
-      pointerPath: join(h.operationRoot, 'missing-pointer.json'),
-    })
-    /** Opens the database as the check does and records every statement prepared on it. */
-    const recording = (statements: string[]) => (path: string) => {
-      const database = openSqliteForRead(path)
-      const query = database.query.bind(database)
-      database.query = ((sql: string) => {
-        statements.push(sql)
-        return query(sql)
-      }) as typeof database.query
-      return database
-    }
-
-    test('a released database passes, with its live bytes, without a single row being counted', async () => {
-      await h.install()
-      await h.seed()
-      const before = neighbours(h.sqlitePath)
-      const statements: string[] = []
-      const result = await precheckSource({
-        location: location(),
-        manifest: await h.manifest(),
-        openSqlite: recording(statements),
+describeV1Providers(
+  'RFC-626 source precheck',
+  (h) => {
+    if (h.provider === 'sqlite') {
+      const location = () => ({
+        kind: 'sqlite-file' as const,
+        path: h.sqlitePath,
+        pointerPath: join(h.operationRoot, 'missing-pointer.json'),
       })
-      expect(result).toEqual({ ok: true, liveBytes: liveBytesOf(h.sqlite) })
-      // The catalog and the journal were read, and every table was asked for one row at most.
-      expect(statements.length).toBeGreaterThan(100)
-      expect(statements.filter((sql) => COUNTS.test(sql))).toEqual([])
-      const tables = (
-        h.sqlite.query("SELECT name FROM sqlite_schema WHERE type='table'").all() as {
-          name: string
-        }[]
-      ).map((table) => table.name)
-      expect(
-        statements.filter((sql) => /^SELECT 1 AS present FROM .* LIMIT 1$/.test(sql)),
-      ).toHaveLength(tables.length)
-      // Nothing was created next to the database, and its bytes are as they were.
-      expect(neighbours(h.sqlitePath)).toEqual(before)
-      // The counted fingerprint, for contrast, is what the check must not do.
-      const counted: string[] = []
-      const database = recording(counted)(h.sqlitePath)
-      try {
-        collectSourceFingerprint(database)
-      } finally {
-        database.close()
+      /** Opens the database as the check does and records every statement prepared on it. */
+      const recording = (statements: string[]) => (path: string) => {
+        const database = openSqliteForRead(path)
+        const query = database.query.bind(database)
+        database.query = ((sql: string) => {
+          statements.push(sql)
+          return query(sql)
+        }) as typeof database.query
+        return database
       }
-      expect(counted.filter((sql) => COUNTS.test(sql))).toHaveLength(tables.length)
-    })
 
-    test('the structure without counts has the catalog and journal of the counted fingerprint', async () => {
-      await h.install()
-      await h.seed()
-      const counted = collectSourceFingerprint(h.sqlite)
-      const structure = collectSourceStructure(h.sqlite)
-      expect(structure.catalog).toEqual(counted.catalog)
-      expect(structure.catalogDigest).toBe(counted.catalogDigest)
-      expect(structure.journal).toEqual(counted.journal)
-      expect(structure.provider).toBe('sqlite')
-      // One for a table with rows, zero for an empty one — presence, not a count.
-      expect(structure.tableRows).toEqual(
-        Object.fromEntries(
-          Object.entries(counted.tableRows).map(([table, rows]) => [table, rows > 0 ? 1 : 0]),
-        ),
-      )
-      expect(counted.tableRows.maintenance_state).toBe(3)
-      expect(structure.tableRows.maintenance_state).toBe(1)
-      // It is not the fingerprint of the source and must never be taken for it.
-      expect(structure.digest).not.toBe(counted.digest)
-    })
+      test('a released database passes, with its live bytes, without a single row being counted', async () => {
+        await h.install()
+        await h.seed()
+        const before = neighbours(h.sqlitePath)
+        const statements: string[] = []
+        const result = await precheckSource({
+          location: location(),
+          manifest: await h.manifest(),
+          openSqlite: recording(statements),
+        })
+        expect(result).toEqual({ ok: true, liveBytes: liveBytesOf(h.sqlite) })
+        // The catalog and the journal were read, and every table was asked for one row at most.
+        expect(statements.length).toBeGreaterThan(100)
+        expect(statements.filter((sql) => COUNTS.test(sql))).toEqual([])
+        const tables = (
+          h.sqlite.query("SELECT name FROM sqlite_schema WHERE type='table'").all() as {
+            name: string
+          }[]
+        ).map((table) => table.name)
+        expect(
+          statements.filter((sql) => /^SELECT 1 AS present FROM .* LIMIT 1$/.test(sql)),
+        ).toHaveLength(tables.length)
+        // Nothing was created next to the database, and its bytes are as they were.
+        expect(neighbours(h.sqlitePath)).toEqual(before)
+        // The counted fingerprint, for contrast, is what the check must not do.
+        const counted: string[] = []
+        const database = recording(counted)(h.sqlitePath)
+        try {
+          collectSourceFingerprint(database)
+        } finally {
+          database.close()
+        }
+        expect(counted.filter((sql) => COUNTS.test(sql))).toHaveLength(tables.length)
+      })
 
-    test('the live bytes of a sparse database are far below the size of its file', async () => {
-      await h.install()
-      await h.seed()
-      const insert = h.sqlite.query(
-        'INSERT INTO maintenance_state (key, value, updated_at) VALUES (?, ?, 1)',
-      )
-      h.sqlite.exec('BEGIN')
-      for (let row = 0; row < 200; row += 1) insert.run(`rfc626-${row}`, 'x'.repeat(8192))
-      h.sqlite.exec('COMMIT')
-      h.sqlite.exec("DELETE FROM maintenance_state WHERE key LIKE 'rfc626-%'")
-      // The rows are gone and their pages are free, but the file keeps its size.
-      const fileBytes = statSync(h.sqlitePath).size
-      expect(pragma(h.sqlite, 'freelist_count') * pragma(h.sqlite, 'page_size')).toBeGreaterThan(
-        1_000_000,
-      )
-      const result = await precheckSource({ location: location(), manifest: await h.manifest() })
-      expect(result).toEqual({ ok: true, liveBytes: liveBytesOf(h.sqlite) })
-      expect(result.ok && result.liveBytes).toBeLessThan(fileBytes - 1_000_000)
-      expect(sqliteLiveBytes(h.sqlite)).toBe(liveBytesOf(h.sqlite))
-      // The plan's capacity measurement starts from the same number.
-      const measured = await measureMigrationCapacity(location(), join(h.operationRoot, 'absent'))
-      expect(measured.sourceBytes).toBe(liveBytesOf(h.sqlite))
-      expect(measured.operationBytes).toBe(0)
-      expect(measured.availableBytes).toBeGreaterThan(0)
-      expect(existsSync(join(h.operationRoot, 'absent'))).toBe(false)
-    })
-
-    test('a structure that is not a released one is refused with every object named', async () => {
-      await h.install()
-      await h.seed()
-      const index = h.sqlite
-        .query(
-          "SELECT name, tbl_name FROM sqlite_schema WHERE type='index' AND sql IS NOT NULL ORDER BY name LIMIT 1",
+      test('the structure without counts has the catalog and journal of the counted fingerprint', async () => {
+        await h.install()
+        await h.seed()
+        const counted = collectSourceFingerprint(h.sqlite)
+        const structure = collectSourceStructure(h.sqlite)
+        expect(structure.catalog).toEqual(counted.catalog)
+        expect(structure.catalogDigest).toBe(counted.catalogDigest)
+        expect(structure.journal).toEqual(counted.journal)
+        expect(structure.provider).toBe('sqlite')
+        // One for a table with rows, zero for an empty one — presence, not a count.
+        expect(structure.tableRows).toEqual(
+          Object.fromEntries(
+            Object.entries(counted.tableRows).map(([table, rows]) => [table, rows > 0 ? 1 : 0]),
+          ),
         )
-        .get() as { name: string; tbl_name: string }
-      h.sqlite.exec(`
+        expect(counted.tableRows.maintenance_state).toBe(3)
+        expect(structure.tableRows.maintenance_state).toBe(1)
+        // It is not the fingerprint of the source and must never be taken for it.
+        expect(structure.digest).not.toBe(counted.digest)
+      })
+
+      test('the live bytes of a sparse database are far below the size of its file', async () => {
+        await h.install()
+        await h.seed()
+        const insert = h.sqlite.query(
+          'INSERT INTO maintenance_state (key, value, updated_at) VALUES (?, ?, 1)',
+        )
+        h.sqlite.exec('BEGIN')
+        for (let row = 0; row < 200; row += 1) insert.run(`rfc626-${row}`, 'x'.repeat(8192))
+        h.sqlite.exec('COMMIT')
+        h.sqlite.exec("DELETE FROM maintenance_state WHERE key LIKE 'rfc626-%'")
+        // The rows are gone and their pages are free, but the file keeps its size.
+        const fileBytes = statSync(h.sqlitePath).size
+        expect(pragma(h.sqlite, 'freelist_count') * pragma(h.sqlite, 'page_size')).toBeGreaterThan(
+          1_000_000,
+        )
+        const result = await precheckSource({ location: location(), manifest: await h.manifest() })
+        expect(result).toEqual({ ok: true, liveBytes: liveBytesOf(h.sqlite) })
+        expect(result.ok && result.liveBytes).toBeLessThan(fileBytes - 1_000_000)
+        expect(sqliteLiveBytes(h.sqlite)).toBe(liveBytesOf(h.sqlite))
+        // The plan's capacity measurement starts from the same number.
+        const measured = await measureMigrationCapacity(location(), join(h.operationRoot, 'absent'))
+        expect(measured.sourceBytes).toBe(liveBytesOf(h.sqlite))
+        expect(measured.operationBytes).toBe(0)
+        expect(measured.availableBytes).toBeGreaterThan(0)
+        expect(existsSync(join(h.operationRoot, 'absent'))).toBe(false)
+      })
+
+      test('a structure that is not a released one is refused with every object named', async () => {
+        await h.install()
+        await h.seed()
+        const index = h.sqlite
+          .query(
+            "SELECT name, tbl_name FROM sqlite_schema WHERE type='index' AND sql IS NOT NULL ORDER BY name LIMIT 1",
+          )
+          .get() as { name: string; tbl_name: string }
+        h.sqlite.exec(`
         CREATE TABLE rfc626_extra (id INTEGER PRIMARY KEY, note TEXT);
         INSERT INTO rfc626_extra (note) VALUES ('kept by somebody');
         CREATE TABLE rfc626_empty (id INTEGER PRIMARY KEY);
         ALTER TABLE maintenance_state ADD COLUMN rfc626_note text;
         DROP INDEX "${index.name}";
       `)
-      const statements: string[] = []
-      const result = await precheckSource({
-        location: location(),
-        manifest: await h.manifest(),
-        openSqlite: recording(statements),
+        const statements: string[] = []
+        const result = await precheckSource({
+          location: location(),
+          manifest: await h.manifest(),
+          openSqlite: recording(statements),
+        })
+        if (result.ok) throw new Error('expected the structure to be refused')
+        expect(result.reason).toBe('structure')
+        expect(result.message).toStartWith(
+          'The structure of the database is not that of a released version',
+        )
+        // Added, removed and altered, each by name.
+        expect(result.message).toContain('unexpected: ')
+        expect(result.message).toContain('table rfc626_extra (holds rows)')
+        expect(result.message).toContain('table rfc626_empty (empty)')
+        expect(result.message).toContain('column maintenance_state.rfc626_note')
+        expect(result.message).toContain(`missing: index ${index.name} on ${index.tbl_name}`)
+        expect(result.message).toContain('changed: table maintenance_state')
+        // A table that is unexpected as a whole stands for its own columns.
+        expect(result.message).not.toContain('column rfc626_extra.')
+        expect(result.message).toEndWith('then start again.')
+        expect(result.detail).toMatchObject({
+          source: h.sqlitePath,
+          unexpected: expect.arrayContaining([
+            'table rfc626_extra (holds rows)',
+            'table rfc626_empty (empty)',
+            'column maintenance_state.rfc626_note',
+          ]),
+          missing: [`index ${index.name} on ${index.tbl_name}`],
+          changed: ['table maintenance_state'],
+          counts: { unexpected: 3, missing: 1, changed: 1 },
+        })
+        // Finding that out did not take a count either.
+        expect(statements.filter((sql) => COUNTS.test(sql))).toEqual([])
       })
-      if (result.ok) throw new Error('expected the structure to be refused')
-      expect(result.reason).toBe('structure')
-      expect(result.message).toStartWith(
-        'The structure of the database is not that of a released version',
-      )
-      // Added, removed and altered, each by name.
-      expect(result.message).toContain('unexpected: ')
-      expect(result.message).toContain('table rfc626_extra (holds rows)')
-      expect(result.message).toContain('table rfc626_empty (empty)')
-      expect(result.message).toContain('column maintenance_state.rfc626_note')
-      expect(result.message).toContain(`missing: index ${index.name} on ${index.tbl_name}`)
-      expect(result.message).toContain('changed: table maintenance_state')
-      // A table that is unexpected as a whole stands for its own columns.
-      expect(result.message).not.toContain('column rfc626_extra.')
-      expect(result.message).toEndWith('then start again.')
-      expect(result.detail).toMatchObject({
-        source: h.sqlitePath,
-        unexpected: expect.arrayContaining([
-          'table rfc626_extra (holds rows)',
-          'table rfc626_empty (empty)',
-          'column maintenance_state.rfc626_note',
-        ]),
-        missing: [`index ${index.name} on ${index.tbl_name}`],
-        changed: ['table maintenance_state'],
-        counts: { unexpected: 3, missing: 1, changed: 1 },
-      })
-      // Finding that out did not take a count either.
-      expect(statements.filter((sql) => COUNTS.test(sql))).toEqual([])
-    })
 
-    test('a file that is missing or is not a database is refused as unreadable, with the cause as text', async () => {
-      const missing = join(h.operationRoot, 'no-such.sqlite')
-      const absent = await precheckSource({
-        location: { ...location(), path: missing },
-        manifest: await h.manifest(),
-      })
-      expect(absent).toMatchObject({
-        ok: false,
-        reason: 'unreadable',
-        detail: { source: missing, error: 'the file does not exist' },
-      })
-      expect(absent.ok ? '' : absent.message).toContain(missing)
-      expect(existsSync(missing)).toBe(false)
+      test('a file that is missing or is not a database is refused as unreadable, with the cause as text', async () => {
+        const missing = join(h.operationRoot, 'no-such.sqlite')
+        const absent = await precheckSource({
+          location: { ...location(), path: missing },
+          manifest: await h.manifest(),
+        })
+        expect(absent).toMatchObject({
+          ok: false,
+          reason: 'unreadable',
+          detail: { source: missing, error: 'the file does not exist' },
+        })
+        expect(absent.ok ? '' : absent.message).toContain(missing)
+        expect(existsSync(missing)).toBe(false)
 
-      const garbage = join(h.operationRoot, 'garbage.sqlite')
-      writeFileSync(garbage, Buffer.alloc(8192, 0x61))
-      const corrupt = await precheckSource({
-        location: { ...location(), path: garbage },
-        manifest: await h.manifest(),
+        const garbage = join(h.operationRoot, 'garbage.sqlite')
+        writeFileSync(garbage, Buffer.alloc(8192, 0x61))
+        const corrupt = await precheckSource({
+          location: { ...location(), path: garbage },
+          manifest: await h.manifest(),
+        })
+        if (corrupt.ok) throw new Error('expected an unreadable source')
+        expect(corrupt.reason).toBe('unreadable')
+        expect(corrupt.message).toStartWith(
+          `The database file ${garbage} cannot be read as a SQLite database: `,
+        )
+        expect(corrupt.message).not.toContain('[object Object]')
+        expect(corrupt.message).toEndWith('then start again.')
+        expect(typeof corrupt.detail.error).toBe('string')
+        // The same file still has a size for the capacity estimate: that of its bytes.
+        expect(
+          (await measureMigrationCapacity({ ...location(), path: garbage }, h.operationRoot))
+            .sourceBytes,
+        ).toBe(8192)
+        expect(
+          (await measureMigrationCapacity({ ...location(), path: missing }, h.operationRoot))
+            .sourceBytes,
+        ).toBeNull()
       })
-      if (corrupt.ok) throw new Error('expected an unreadable source')
-      expect(corrupt.reason).toBe('unreadable')
-      expect(corrupt.message).toStartWith(
-        `The database file ${garbage} cannot be read as a SQLite database: `,
-      )
-      expect(corrupt.message).not.toContain('[object Object]')
-      expect(corrupt.message).toEndWith('then start again.')
-      expect(typeof corrupt.detail.error).toBe('string')
-      // The same file still has a size for the capacity estimate: that of its bytes.
-      expect(
-        (await measureMigrationCapacity({ ...location(), path: garbage }, h.operationRoot))
-          .sourceBytes,
-      ).toBe(8192)
-      expect(
-        (await measureMigrationCapacity({ ...location(), path: missing }, h.operationRoot))
-          .sourceBytes,
-      ).toBeNull()
-    })
 
-    test('without releases to compare with only readability and size are checked', async () => {
-      await h.install()
-      h.sqlite.exec('CREATE TABLE rfc626_extra (id INTEGER PRIMARY KEY)')
-      const manifest = await h.manifest()
-      for (const comparable of [
-        null,
-        { ...manifest, sources: manifest.sources.filter((source) => source.provider !== 'sqlite') },
-      ])
-        expect(await precheckSource({ location: location(), manifest: comparable })).toEqual({
+      test('without releases to compare with only readability and size are checked', async () => {
+        await h.install()
+        h.sqlite.exec('CREATE TABLE rfc626_extra (id INTEGER PRIMARY KEY)')
+        const manifest = await h.manifest()
+        for (const comparable of [
+          null,
+          {
+            ...manifest,
+            sources: manifest.sources.filter((source) => source.provider !== 'sqlite'),
+          },
+        ])
+          expect(await precheckSource({ location: location(), manifest: comparable })).toEqual({
+            ok: true,
+            liveBytes: liveBytesOf(h.sqlite),
+          })
+        expect((await precheckSource({ location: location(), manifest })).ok).toBe(false)
+      })
+
+      test('the adapter asks for what the check needs and leaves the operation directory uncreated', async () => {
+        await h.install()
+        const manifest = await h.manifest()
+        const operationRoot = join(h.operationRoot, 'operation-not-yet-registered')
+        const request = { location: location(), emptyTables: [], operationRoot }
+        const asked: string[] = []
+        const adapter = createEpochSourceAdapter({
+          async resolve() {
+            asked.push('resolve')
+            return { manifest }
+          },
+          async resolvePrecheck() {
+            asked.push('resolvePrecheck')
+            return { manifest }
+          },
+        })
+        expect(await adapter.precheck(request)).toEqual({
           ok: true,
           liveBytes: liveBytesOf(h.sqlite),
         })
-      expect((await precheckSource({ location: location(), manifest })).ok).toBe(false)
-    })
+        // The dedicated resolution is used: the ordinary one may prepare a scratch database.
+        expect(asked).toEqual(['resolvePrecheck'])
+        expect(existsSync(operationRoot)).toBe(false)
+        // Without it the ordinary resolution serves, which is enough for a file source.
+        const plain = createEpochSourceAdapter({
+          async resolve() {
+            asked.push('resolve')
+            return { manifest }
+          },
+        })
+        expect((await plain.precheck(request)).ok).toBe(true)
+        expect(asked).toEqual(['resolvePrecheck', 'resolve'])
+        expect(existsSync(operationRoot)).toBe(false)
+      })
+    }
 
-    test('the adapter asks for what the check needs and leaves the operation directory uncreated', async () => {
-      await h.install()
-      const manifest = await h.manifest()
-      const operationRoot = join(h.operationRoot, 'operation-not-yet-registered')
-      const request = { location: location(), emptyTables: [], operationRoot }
-      const asked: string[] = []
-      const adapter = createEpochSourceAdapter({
-        async resolve() {
-          asked.push('resolve')
-          return { manifest }
-        },
-        async resolvePrecheck() {
-          asked.push('resolvePrecheck')
-          return { manifest }
-        },
-      })
-      expect(await adapter.precheck(request)).toEqual({
-        ok: true,
-        liveBytes: liveBytesOf(h.sqlite),
-      })
-      // The dedicated resolution is used: the ordinary one may prepare a scratch database.
-      expect(asked).toEqual(['resolvePrecheck'])
-      expect(existsSync(operationRoot)).toBe(false)
-      // Without it the ordinary resolution serves, which is enough for a file source.
-      const plain = createEpochSourceAdapter({
-        async resolve() {
-          asked.push('resolve')
-          return { manifest }
-        },
-      })
-      expect((await plain.precheck(request)).ok).toBe(true)
-      expect(asked).toEqual(['resolvePrecheck', 'resolve'])
-      expect(existsSync(operationRoot)).toBe(false)
-    })
-  }
+    if (h.provider === 'postgresql')
+      test('a released PostgreSQL database passes with its size, and an added table is named', async () => {
+        await h.install()
+        await h.seed()
+        const input = {
+          location: { kind: 'postgresql-database' as const, profileRef: 'env:RFC626_SOURCE' },
+          manifest: await h.manifest(),
+          postgresql: () => h.runtime,
+        }
+        const passed = await precheckSource(input)
+        expect(passed.ok).toBe(true)
+        expect(passed.ok && passed.liveBytes).toBeGreaterThan(0)
+        // The structure without counts identifies like the counted fingerprint.
+        const counted = await collectSourceFingerprint(h.native)
+        const statements: string[] = []
+        const structure = await collectSourceStructure({
+          ...h.native,
+          async execute(statement, values) {
+            statements.push(statement)
+            return await h.native.execute(statement, values)
+          },
+        })
+        expect(structure.catalogDigest).toBe(counted.catalogDigest)
+        expect(structure.journal).toEqual(counted.journal)
+        expect(structure.tableRows).toEqual(
+          Object.fromEntries(
+            Object.entries(counted.tableRows).map(([table, rows]) => [table, rows > 0 ? 1 : 0]),
+          ),
+        )
+        expect(statements.filter((sql) => COUNTS.test(sql))).toEqual([])
 
-  if (h.provider === 'postgresql')
-    test('a released PostgreSQL database passes with its size, and an added table is named', async () => {
-      await h.install()
-      await h.seed()
-      const input = {
-        location: { kind: 'postgresql-database' as const, profileRef: 'env:RFC626_SOURCE' },
-        manifest: await h.manifest(),
-        postgresql: () => h.runtime,
-      }
-      const passed = await precheckSource(input)
-      expect(passed.ok).toBe(true)
-      expect(passed.ok && passed.liveBytes).toBeGreaterThan(0)
-      // The structure without counts identifies like the counted fingerprint.
-      const counted = await collectSourceFingerprint(h.native)
-      const statements: string[] = []
-      const structure = await collectSourceStructure({
-        ...h.native,
-        async execute(statement, values) {
-          statements.push(statement)
-          return await h.native.execute(statement, values)
-        },
+        await h.native.execute('CREATE TABLE agent_workflow.rfc626_extra (id integer PRIMARY KEY)')
+        await h.native.execute('INSERT INTO agent_workflow.rfc626_extra VALUES (1)')
+        const refused = await precheckSource(input)
+        if (refused.ok) throw new Error('expected the structure to be refused')
+        expect(refused.reason).toBe('structure')
+        expect(refused.message).toContain('table agent_workflow.rfc626_extra (holds rows)')
+        // A server major this build has no catalog for is refused by name, before anything else.
+        const unsupported = await precheckSource({ ...input, supportedPostgresqlMajors: [1] })
+        expect(unsupported).toMatchObject({ ok: false, reason: 'unreadable' })
+        expect(unsupported.ok ? '' : unsupported.message).toContain('upgrades from PostgreSQL 1')
       })
-      expect(structure.catalogDigest).toBe(counted.catalogDigest)
-      expect(structure.journal).toEqual(counted.journal)
-      expect(structure.tableRows).toEqual(
-        Object.fromEntries(
-          Object.entries(counted.tableRows).map(([table, rows]) => [table, rows > 0 ? 1 : 0]),
-        ),
-      )
-      expect(statements.filter((sql) => COUNTS.test(sql))).toEqual([])
-
-      await h.native.execute('CREATE TABLE agent_workflow.rfc626_extra (id integer PRIMARY KEY)')
-      await h.native.execute('INSERT INTO agent_workflow.rfc626_extra VALUES (1)')
-      const refused = await precheckSource(input)
-      if (refused.ok) throw new Error('expected the structure to be refused')
-      expect(refused.reason).toBe('structure')
-      expect(refused.message).toContain('table agent_workflow.rfc626_extra (holds rows)')
-      // A server major this build has no catalog for is refused by name, before anything else.
-      const unsupported = await precheckSource({ ...input, supportedPostgresqlMajors: [1] })
-      expect(unsupported).toMatchObject({ ok: false, reason: 'unreadable' })
-      expect(unsupported.ok ? '' : unsupported.message).toContain('upgrades from PostgreSQL 1')
-    })
-})
+  },
+  { initialSourceVersion: 'head' },
+)
 
 describe('RFC-626 source precheck on PostgreSQL, statement by statement', () => {
   const location = { kind: 'postgresql-database' as const, profileRef: 'env:RFC626_SOURCE' }

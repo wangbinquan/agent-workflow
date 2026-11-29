@@ -24,96 +24,30 @@
 //   * No screenshots / visual-regression mixing. axe is structural; visual
 //     diffs land in W2-5 (visual-regression.spec.ts).
 
-import { test, expect, type Page } from '@playwright/test'
-import AxeBuilder from '@axe-core/playwright'
+import { test, expect } from '@playwright/test'
 
-import { observationEn } from '../packages/frontend/src/i18n/observation'
 import { startDaemon, type DaemonHandle } from './harness'
+import {
+  expectNoCriticalOrSeriousAxeViolations,
+  postJson as postJsonToDaemon,
+  primeAuth,
+  seedTerminalTask as seedTerminalTaskOnDaemon,
+  setDaemonTheme as setThemeOnDaemon,
+} from './helpers/a11yObservability'
 import { routePopulatedInbox } from './inbox-fixtures'
 
 let daemon: DaemonHandle
 
-async function postJson(path: string, body: unknown): Promise<unknown> {
-  const response = await fetch(`${daemon.baseUrl}${path}`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${daemon.token}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(body),
-  })
-  expect(response.ok, `failed to seed ${path} (${response.status})`).toBe(true)
-  return response.json()
+function postJson(path: string, body: unknown): Promise<unknown> {
+  return postJsonToDaemon(daemon, path, body)
 }
 
-async function seedTerminalTask(label = 'detail'): Promise<string> {
-  const agentName = `a11y-task-${label}-agent`
-  const agent = (await postJson('/api/agents', {
-    name: agentName,
-    description: 'RFC-201 task detail accessibility fixture',
-    outputs: ['answer'],
-    readonly: true,
-    bodyMd: '',
-  })) as { id: string }
-  const workflow = (await postJson('/api/workflows', {
-    name: `a11y-task-${label}-workflow`,
-    description: 'RFC-201 task detail accessibility fixture',
-    definition: {
-      $schema_version: 1,
-      inputs: [{ kind: 'text', key: 'topic', label: 'Topic', required: true }],
-      nodes: [
-        { id: 'in_1', kind: 'input', inputKey: 'topic', position: { x: 0, y: 0 } },
-        {
-          id: 'agent_1',
-          kind: 'agent-single',
-          agentId: agent.id,
-          agentName,
-          promptTemplate: 'Explain {{topic}} briefly.',
-          position: { x: 320, y: 0 },
-        },
-        {
-          id: 'out_1',
-          kind: 'output',
-          ports: [{ name: 'answer', bind: { nodeId: 'agent_1', portName: 'answer' } }],
-          position: { x: 640, y: 0 },
-        },
-      ],
-      edges: [
-        {
-          id: 'e_in_agent',
-          source: { nodeId: 'in_1', portName: 'topic' },
-          target: { nodeId: 'agent_1', portName: 'topic' },
-        },
-        {
-          id: 'e_agent_out',
-          source: { nodeId: 'agent_1', portName: 'answer' },
-          target: { nodeId: 'out_1', portName: 'answer' },
-        },
-      ],
-    },
-  })) as { id: string }
-  const task = (await postJson('/api/tasks', {
-    workflowId: workflow.id,
-    name: `A11y task ${label}`,
-    scratch: true,
-    inputs: { topic: 'accessible page sections' },
-  })) as { id: string }
+function seedTerminalTask(label = 'detail'): Promise<string> {
+  return seedTerminalTaskOnDaemon(daemon, label)
+}
 
-  const deadline = Date.now() + 30_000
-  while (Date.now() < deadline) {
-    const response = await fetch(`${daemon.baseUrl}/api/tasks/${task.id}`, {
-      headers: { Authorization: `Bearer ${daemon.token}` },
-    })
-    if (response.ok) {
-      const current = (await response.json()) as { status: string }
-      if (current.status === 'done') return task.id
-      if (['failed', 'canceled', 'interrupted'].includes(current.status)) {
-        throw new Error(`a11y task fixture reached ${current.status}`)
-      }
-    }
-    await new Promise((resolve) => setTimeout(resolve, 100))
-  }
-  throw new Error('a11y task fixture did not finish in 30s')
+function setDaemonTheme(theme: 'light' | 'dark'): Promise<void> {
+  return setThemeOnDaemon(daemon, theme)
 }
 
 test.beforeAll(async () => {
@@ -123,101 +57,6 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   if (daemon !== undefined) await daemon.stop()
 })
-
-async function primeAuth(page: Page, d: DaemonHandle): Promise<void> {
-  await page.addInitScript(
-    ({ baseUrl, token }) => {
-      try {
-        window.localStorage.setItem('agent-workflow.baseUrl', baseUrl)
-        window.localStorage.setItem('agent-workflow.token', token)
-        window.localStorage.setItem('aw-language', 'en-US')
-      } catch {
-        /* ignore */
-      }
-    },
-    { baseUrl: d.baseUrl, token: d.token },
-  )
-}
-
-async function setDaemonTheme(theme: 'light' | 'dark'): Promise<void> {
-  const response = await fetch(`${daemon.baseUrl}/api/config`, {
-    method: 'PUT',
-    headers: {
-      Authorization: `Bearer ${daemon.token}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ theme }),
-  })
-  expect(response.ok).toBe(true)
-}
-
-/**
- * Pre-W2-6 known violations that exist in production today. Listed here
- * with a TODO + tracking note rather than failing the suite — new PRs
- * that introduce additional violations still go red, but landing W2-6
- * doesn't require fixing pre-existing ones in the same diff.
- *
- * Empty post-fix: RFC-054 W2-6 KNOWN_VIOLATIONS entries for /memory +
- * /settings color-contrast were lifted after the muted token in
- * styles.css was darkened from #6b7180 to #5b6271 (ratio 4.34 → 5.56),
- * clearing the WCAG AA 4.5:1 threshold.
- *
- * Format: `<route>::<rule-id>`.
- */
-const KNOWN_VIOLATIONS = new Set<string>()
-
-/**
- * Scan a single page for axe violations and fail the test if any critical
- * or serious ones are reported that aren't in `KNOWN_VIOLATIONS`. Returns
- * the moderate / minor count for informational logging.
- *
- * Also returns the set of violation keys actually seen so the allowlist
- * test below can detect stale entries (refactor fixed it; entry forgot
- * to come off).
- */
-async function expectNoCriticalOrSeriousAxeViolations(
-  page: Page,
-  pageLabel: string,
-): Promise<{ moderate: number; minor: number; seenKeys: Set<string> }> {
-  const results = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa'])
-    // Exclude xyflow's internal panels — they're third-party SVG content
-    // with their own a11y story (drag handles, edge labels). We assert on
-    // the page chrome around them, not the canvas internals.
-    .exclude('.react-flow__renderer')
-    .exclude('.react-flow__attribution')
-    .analyze()
-
-  const critical = results.violations.filter((v) => v.impact === 'critical')
-  const serious = results.violations.filter((v) => v.impact === 'serious')
-  const moderate = results.violations.filter((v) => v.impact === 'moderate')
-  const minor = results.violations.filter((v) => v.impact === 'minor')
-
-  const seenKeys = new Set<string>()
-  const blocking: typeof results.violations = []
-  for (const v of [...critical, ...serious]) {
-    const key = `${pageLabel}::${v.id}`
-    seenKeys.add(key)
-    if (!KNOWN_VIOLATIONS.has(key)) blocking.push(v)
-  }
-
-  if (blocking.length > 0) {
-    const lines = blocking.map(
-      (v) =>
-        `  [${v.impact}] ${v.id} (${v.nodes.length} node${v.nodes.length === 1 ? '' : 's'}): ${v.help}\n     ${v.helpUrl}\n` +
-        v.nodes
-          .map(
-            (n) =>
-              `       at: ${n.target.join(' ')}\n       ${n.failureSummary?.slice(0, 200) ?? ''}`,
-          )
-          .join('\n'),
-    )
-    throw new Error(
-      `axe-core found ${blocking.length} unallowlisted critical+serious violations on ${pageLabel}:\n${lines.join('\n')}\n\nIf this is an intentional regression please fix the UI; if it's a known issue, add the key '<route>::<rule-id>' to KNOWN_VIOLATIONS with a TODO and tracking comment.`,
-    )
-  }
-  return { moderate: moderate.length, minor: minor.length, seenKeys }
-}
 
 test.describe('RFC-054 W2-6 — accessibility (axe-core) on key pages', () => {
   test('/auth (unauthenticated landing) has no critical or serious violations', async ({
@@ -467,93 +306,4 @@ test.describe('RFC-054 W2-6 — accessibility (axe-core) on key pages', () => {
     await expect(page.getByRole('heading', { name: /^A11y task detail/ })).toBeVisible()
     await expectNoCriticalOrSeriousAxeViolations(page, '/tasks/:id')
   })
-
-  // RFC-630: the observation page's seven aspects at scope "all", at one workflow and at one task
-  // (design §13.2), light desktop and dark phone. Each scope is opened once and its aspects are
-  // switched by their tabs, as a reader does.
-  test('/observability seven aspects at three scopes pass a11y (light desktop)', async ({
-    page,
-  }) => {
-    test.setTimeout(240_000)
-    const scopes = await seedObservationScopes()
-    await setDaemonTheme('light')
-    await primeAuth(page, daemon)
-    await page.setViewportSize({ width: 1280, height: 800 })
-    await scanObservationScopes(page, scopes, 'light')
-  })
-
-  test('/observability seven aspects at three scopes pass a11y (390 dark)', async ({ page }) => {
-    test.setTimeout(240_000)
-    const scopes = await seedObservationScopes()
-    await setDaemonTheme('dark')
-    await primeAuth(page, daemon)
-    await page.setViewportSize({ width: 390, height: 844 })
-    await scanObservationScopes(page, scopes, '390 dark')
-  })
 })
-
-/** The aspect tabs of the observation page, in their order. */
-const OBSERVATION_ASPECTS = (
-  ['overview', 'cost', 'time', 'quality', 'human', 'stability', 'records'] as const
-).map((key) => observationEn.aspect[key])
-
-/** One scope of the observation page: its name in the scan's report and its URL search. */
-interface ObservationScanScope {
-  readonly label: string
-  readonly search: string
-}
-
-let observationScopes: Promise<readonly ObservationScanScope[]> | null = null
-
-/** "All", one workflow and one of its tasks — seeded once for both themes. */
-function seedObservationScopes(): Promise<readonly ObservationScanScope[]> {
-  observationScopes ??= (async () => {
-    const taskId = await seedTerminalTask('observations')
-    const response = await fetch(`${daemon.baseUrl}/api/tasks/${taskId}`, {
-      headers: { Authorization: `Bearer ${daemon.token}` },
-    })
-    expect(response.ok).toBe(true)
-    const { workflowId } = (await response.json()) as { workflowId: string }
-    return [
-      { label: 'all', search: 'aspect=overview' },
-      { label: 'workflow', search: `type=workflow&cap=${workflowId}` },
-      { label: 'task', search: `type=workflow&unit=${taskId}` },
-    ]
-  })()
-  return observationScopes
-}
-
-/** Every aspect of every scope, once nothing on it is still being computed. */
-async function scanObservationScopes(
-  page: Page,
-  scopes: readonly ObservationScanScope[],
-  variant: string,
-): Promise<void> {
-  const panel = page.getByRole('tabpanel')
-  const ready = async () => {
-    await expect(panel).toHaveAttribute('aria-busy', 'false')
-    await expect(panel.getByTestId('loading-state')).toHaveCount(0)
-  }
-  for (const scope of scopes) {
-    // The path is written out, not carried in the scope: the sweep-coverage guard reads the pages
-    // this spec scans from its `page.goto` calls.
-    await page.goto(`${daemon.baseUrl}/observability?${scope.search}`)
-    if (variant.includes('dark'))
-      await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
-    await expect(
-      page.getByRole('heading', { name: observationEn.page.title, level: 1 }),
-    ).toBeVisible()
-    for (const aspect of OBSERVATION_ASPECTS) {
-      const tab = page
-        .getByRole('tablist', { name: observationEn.aspect.label, exact: true })
-        .getByRole('tab', { name: aspect, exact: true })
-      if ((await tab.getAttribute('aria-selected')) !== 'true') await tab.click()
-      await expect(tab).toHaveAttribute('aria-selected', 'true')
-      await ready()
-      await expectNoCriticalOrSeriousAxeViolations(
-        page,
-        `/observability ${scope.label} · ${aspect} (${variant})`,
-      )
-    }
-  }
-}

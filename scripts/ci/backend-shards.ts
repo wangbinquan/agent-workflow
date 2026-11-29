@@ -9,10 +9,19 @@ export type BackendTestTier = 'core' | 'migration' | 'all'
 export const BACKEND_TEST_PATH_PATTERN =
   /^packages\/backend\/tests\/(?:[^/]+\/)*[^/]+\.(?:test|spec)\.ts$/
 
-export const BACKEND_CORE_SHARDS = 10
-export const HISTORICAL_BACKEND_CORE_SHARDS = Object.freeze([12, 16] as const)
-export const BACKEND_MIGRATION_SHARDS = 28
-export const BACKEND_FULL_SHARDS = 44
+export const BACKEND_CORE_SHARDS = 5
+export const HISTORICAL_BACKEND_CORE_SHARDS = Object.freeze([10, 12, 16] as const)
+export const BACKEND_MIGRATION_SHARDS = 12
+export const HISTORICAL_BACKEND_MIGRATION_SHARDS = Object.freeze([28] as const)
+export const BACKEND_FULL_SHARDS = 20
+export const HISTORICAL_BACKEND_FULL_SHARDS = Object.freeze([44] as const)
+
+/**
+ * RFC-632: Shard 1 uniquely installs `opencode-ai@latest` (~25s wall time) before tests start.
+ * Under K=3 intra-runner workers, 25s of pre-test wall time corresponds to 75,000ms of serial
+ * test-file weight. Applied strictly to internal LPT load tracking (never to `estimatedShardMs`).
+ */
+export const SHARD_1_SETUP_OFFSET_MS = 75_000
 
 export const DEFAULT_CORE_FILE_MS = 10_000
 export const DEFAULT_MIGRATION_FILE_MS = 30_000
@@ -65,8 +74,8 @@ export const TEST_BACKEND_POSTGRESQL_FILES = Object.freeze([
 /**
  * Heavy migration, cross-version upgrade, and hosted PostgreSQL recovery suites.
  * Any file matching these patterns (and not in `CORE_MIGRATION_SMOKE`) belongs to `migration`,
- * runs on every `mode=full` push (`test-backend-migration`, 28 shards, dual-engine PG) and
- * daily in `backend-full-nightly.yml` (44 shards, dual-engine PG + coverage).
+ * runs on every `mode=full` push (`test-backend-migration`, 12 shards, dual-engine PG) and
+ * daily in `backend-full-nightly.yml` (20 shards, dual-engine PG + coverage).
  */
 export const MIGRATION_TIER_PATTERNS: readonly RegExp[] = Object.freeze([
   /^packages\/backend\/tests\/release-upgrade-matrix-/,
@@ -219,6 +228,7 @@ export function planBackendShards(
   tier: BackendTestTier,
   current: number,
   total: number,
+  options?: { readonly shard1SetupOffsetMs?: number },
 ): BackendShardPlan {
   if (
     !Number.isSafeInteger(total) ||
@@ -305,6 +315,16 @@ export function planBackendShards(
     )
   }
 
+  // RFC-632: internal LPT load array incorporates Shard 1's pre-test `opencode` install cost
+  // without perturbing the reported file-weight sum in `estimatedShardMs`.
+  const lptLoads = [...estimatedShardMs]
+  if ((tier === 'core' || tier === 'all') && total > 1 && assignments[0]!.length > 0) {
+    const setupOffset = options?.shard1SetupOffsetMs ?? SHARD_1_SETUP_OFFSET_MS
+    if (Number.isFinite(setupOffset) && setupOffset > 0) {
+      lptLoads[0]! += setupOffset
+    }
+  }
+
   let currentEmptyShards = emptyShardCount
   for (let idx = 0; idx < remaining.length; idx++) {
     const { file, ms } = remaining[idx]!
@@ -317,8 +337,8 @@ export function planBackendShards(
         best = candidate
         continue
       }
-      const candMs = estimatedShardMs[candidate]!
-      const bestMs = estimatedShardMs[best]!
+      const candMs = lptLoads[candidate]!
+      const bestMs = lptLoads[best]!
       if (
         candMs < bestMs ||
         (candMs === bestMs && assignments[candidate]!.length === 0 && assignments[best]!.length > 0)
@@ -328,6 +348,7 @@ export function planBackendShards(
     }
     if (assignments[best]!.length === 0) currentEmptyShards--
     assignments[best]!.push(file)
+    lptLoads[best]! += ms
     estimatedShardMs[best]! += ms
   }
 

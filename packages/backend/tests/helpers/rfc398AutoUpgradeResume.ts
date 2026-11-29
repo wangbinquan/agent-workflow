@@ -225,34 +225,38 @@ export function registerPostgresqlResumePoint(point: string): void {
     throw new Error(`unknown RFC-398 PostgreSQL resume point ${point}`)
   describeRfc398Postgresql('PostgreSQL interrupted sessions retain allocations', () => {
     for (const victim of victims)
-      test(`${point}: kill ${victim}; same operation/run never creates another database`, async () => {
-        const f = await postgresqlAutoUpgradeFixture()
-        try {
-          if (point === 'acceptance-published') f.flag('negative-health')
-          f.barriers([point])
-          const parent = f.start()
-          const child = await f.reached(point)
-          const allocations = f.allocations()
-          expect(allocations).toHaveLength(2)
-          if (victim !== 'parent') f.kill(child.pid)
-          if (victim !== 'child') f.kill(parent.process.pid)
-          await parent.exited
-          f.flag('negative-health', false)
-          f.release(point)
-          const next = f.start()
-          if (point === 'acceptance-published') {
-            expect(await next.exited).toBe(1)
-            expect(f.sessions()[0]!.outcome).toBe('failed')
-            expect(f.journals()[0]!.payload.status).toBe('rolled-back')
-          } else {
-            await f.ready()
-            expect(f.sessions()[0]!.outcome).toBe('completed')
+      test.concurrent(
+        `${point}: kill ${victim}; same operation/run never creates another database`,
+        async () => {
+          const f = await postgresqlAutoUpgradeFixture()
+          try {
+            if (point === 'acceptance-published') f.flag('negative-health')
+            f.barriers([point])
+            const parent = f.start()
+            const child = await f.reached(point)
+            const allocations = f.allocations()
+            expect(allocations).toHaveLength(2)
+            if (victim !== 'parent') f.kill(child.pid)
+            if (victim !== 'child') f.kill(parent.process.pid)
+            await parent.exited
+            f.flag('negative-health', false)
+            f.release(point)
+            const next = f.start()
+            if (point === 'acceptance-published') {
+              expect(await next.exited).toBe(1)
+              expect(f.sessions()[0]!.outcome).toBe('failed')
+              expect(f.journals()[0]!.payload.status).toBe('rolled-back')
+            } else {
+              await f.ready()
+              expect(f.sessions()[0]!.outcome).toBe('completed')
+            }
+            expect(f.allocations()).toEqual(allocations)
+            expect(f.journals()).toHaveLength(1)
+          } finally {
+            await f.close()
           }
-          expect(f.allocations()).toEqual(allocations)
-          expect(f.journals()).toHaveLength(1)
-        } finally {
-          await f.close()
-        }
-      }, 300_000)
+        },
+        300_000,
+      )
   })
 }

@@ -48,8 +48,7 @@ import { composeSourceControlTaskPorts } from '@/modules/task-execution/composit
 import {
   type TaskFixtureSpec,
   type TaskRepoFixtureSpec,
-  taskFixture,
-  taskRepoFixture,
+  bulkSeedTasksWithReposFixture,
   workflowFixture,
 } from './helpers/model'
 import { withNativeTransactions } from './helpers/nativeTransactions'
@@ -298,9 +297,8 @@ async function seedAuditCorpus(db: PersistenceDb, n: number): Promise<void> {
     }
   }
   const batch = 300
-  for (let offset = 0; offset < taskRows.length; offset += batch) {
-    await taskFixture(db, taskRows.slice(offset, offset + batch))
-    await taskRepoFixture(db, repoRows.slice(offset, offset + batch))
+  await bulkSeedTasksWithReposFixture(db, taskRows, repoRows, { chunkSize: batch })
+  for (let offset = 0; offset < cacheRows.length; offset += batch) {
     await db.insert(cachedRepos).values(cacheRows.slice(offset, offset + batch))
     await db.insert(developmentMissions).values(missionRows.slice(offset, offset + batch))
   }

@@ -88,108 +88,112 @@ const kept = (sink: V2MemorySink) =>
         record.kind === 'decision' && record.code === DANGLING_REFERENCE_KEPT,
     )
 
-describeV2Providers('RFC-626 dangling references kept', (h) => {
-  test('automatic clears or re-points the reference and keeps the row; operator blocks', async () => {
-    await h.install()
-    await writeTaskFixture(h)
-    // The referenced rows exist physically; the lookups below leave them out, which is how the
-    // converter sees a reference to a row absent from the source.
-    await writeFrozenFixture(h, 'users', { id: 'creator', username: 'creator' })
-    await writeFrozenFixture(h, 'users', {
-      id: 'created-user',
-      username: 'created-user',
-      created_by: 'creator',
-    })
-    await writeFrozenFixture(h, 'task_collaborators', {
-      task_id: 'fixture-task',
-      user_id: 'created-user',
-      added_by: 'creator',
-    })
-    // Finished missions: an unfinished one is set aside before its reference matters.
-    await writeFrozenFixture(h, 'development_missions', { id: 'prior-mission', terminal_at: 100 })
-    await writeFrozenFixture(h, 'development_missions', {
-      id: 'reopened-mission',
-      reopened_from_mission_id: 'prior-mission',
-      terminal_at: 200,
-    })
-    const input = await h.input([
-      coreBFixture(
-        ['users', 'task_collaborators', 'development_missions'],
-        [
-          fixtureLookup(userIds.key, [
-            ['__system__', true],
-            ['created-user', true],
-          ]),
-          fixtureLookup(missionIds.key, [['reopened-mission', true]]),
-        ],
-      ),
-    ])
-    try {
-      const sink = new V2MemorySink()
-      const summary = await runConversion({ ...input, resolution: 'automatic' }, sink)
-      expect(summary.blocks).toEqual([])
-      expect(summary.status).toBe('converted')
-      expect(sink.rows('users').find((row) => row.id === 'created-user')!.created_by).toBeNull()
-      expect(sink.rows('task_collaborators')).toEqual([
-        expect.objectContaining({
-          task_id: 'fixture-task',
-          user_id: 'created-user',
-          added_by: '__system__',
-        }),
+describeV2Providers(
+  'RFC-626 dangling references kept',
+  (h) => {
+    test('automatic clears or re-points the reference and keeps the row; operator blocks', async () => {
+      await h.install()
+      await writeTaskFixture(h)
+      // The referenced rows exist physically; the lookups below leave them out, which is how the
+      // converter sees a reference to a row absent from the source.
+      await writeFrozenFixture(h, 'users', { id: 'creator', username: 'creator' })
+      await writeFrozenFixture(h, 'users', {
+        id: 'created-user',
+        username: 'created-user',
+        created_by: 'creator',
+      })
+      await writeFrozenFixture(h, 'task_collaborators', {
+        task_id: 'fixture-task',
+        user_id: 'created-user',
+        added_by: 'creator',
+      })
+      // Finished missions: an unfinished one is set aside before its reference matters.
+      await writeFrozenFixture(h, 'development_missions', { id: 'prior-mission', terminal_at: 100 })
+      await writeFrozenFixture(h, 'development_missions', {
+        id: 'reopened-mission',
+        reopened_from_mission_id: 'prior-mission',
+        terminal_at: 200,
+      })
+      const input = await h.input([
+        coreBFixture(
+          ['users', 'task_collaborators', 'development_missions'],
+          [
+            fixtureLookup(userIds.key, [
+              ['__system__', true],
+              ['created-user', true],
+            ]),
+            fixtureLookup(missionIds.key, [['reopened-mission', true]]),
+          ],
+        ),
       ])
-      expect(
-        sink.rows('development_missions').find((row) => row.id === 'reopened-mission')!
-          .reopened_from_mission_id,
-      ).toBeNull()
-      const decisions = kept(sink)
-      for (const [table, column, action, after, original] of [
-        ['users', 'created_by', 'detached', { type: 'null' }, 'creator'],
-        [
-          'task_collaborators',
-          'added_by',
-          'substituted',
-          { type: 'text', value: '__system__' },
-          'creator',
-        ],
-        [
-          'development_missions',
-          'reopened_from_mission_id',
-          'detached',
-          { type: 'null' },
-          'prior-mission',
-        ],
-      ] as const)
-        expect(decisions).toContainEqual(
+      try {
+        const sink = new V2MemorySink()
+        const summary = await runConversion({ ...input, resolution: 'automatic' }, sink)
+        expect(summary.blocks).toEqual([])
+        expect(summary.status).toBe('converted')
+        expect(sink.rows('users').find((row) => row.id === 'created-user')!.created_by).toBeNull()
+        expect(sink.rows('task_collaborators')).toEqual([
           expect.objectContaining({
-            payload: expect.objectContaining({
-              automatic: 'kept',
-              sourceTable: table,
-              column,
-              action,
-              previous: { [column]: { type: 'text', value: original } },
-              values: { [column]: after },
-            }),
+            task_id: 'fixture-task',
+            user_id: 'created-user',
+            added_by: '__system__',
           }),
-        )
-      expect(decisions).toHaveLength(3)
-      // Each kept row also carries the change as a disposition, like the memory pointers do.
-      const changed = [...sink.units.values()]
-        .flatMap((unit) => unit.dispositions)
-        .filter((entry) => entry.decision?.code === DANGLING_REFERENCE_KEPT)
-      expect(changed).toHaveLength(3)
-      expect(changed.every((entry) => entry.kind === 'conflict-resolved')).toBe(true)
+        ])
+        expect(
+          sink.rows('development_missions').find((row) => row.id === 'reopened-mission')!
+            .reopened_from_mission_id,
+        ).toBeNull()
+        const decisions = kept(sink)
+        for (const [table, column, action, after, original] of [
+          ['users', 'created_by', 'detached', { type: 'null' }, 'creator'],
+          [
+            'task_collaborators',
+            'added_by',
+            'substituted',
+            { type: 'text', value: '__system__' },
+            'creator',
+          ],
+          [
+            'development_missions',
+            'reopened_from_mission_id',
+            'detached',
+            { type: 'null' },
+            'prior-mission',
+          ],
+        ] as const)
+          expect(decisions).toContainEqual(
+            expect.objectContaining({
+              payload: expect.objectContaining({
+                automatic: 'kept',
+                sourceTable: table,
+                column,
+                action,
+                previous: { [column]: { type: 'text', value: original } },
+                values: { [column]: after },
+              }),
+            }),
+          )
+        expect(decisions).toHaveLength(3)
+        // Each kept row also carries the change as a disposition, like the memory pointers do.
+        const changed = [...sink.units.values()]
+          .flatMap((unit) => unit.dispositions)
+          .filter((entry) => entry.decision?.code === DANGLING_REFERENCE_KEPT)
+        expect(changed).toHaveLength(3)
+        expect(changed.every((entry) => entry.kind === 'conflict-resolved')).toBe(true)
 
-      // Operator resolution: the three rows block exactly as before RFC-626.
-      const manual = await runConversion(input, new V2MemorySink())
-      expect(manual.status).toBe('blocked')
-      expect(
-        manual.blocks
-          .filter((block) => block.code === 'v2-dangling-reference')
-          .map((block) => block.sourceTable)
-          .sort(),
-      ).toEqual(['development_missions', 'task_collaborators', 'users'])
-    } finally {
-      await input.source.close()
-    }
-  }, 180_000)
-})
+        // Operator resolution: the three rows block exactly as before RFC-626.
+        const manual = await runConversion(input, new V2MemorySink())
+        expect(manual.status).toBe('blocked')
+        expect(
+          manual.blocks
+            .filter((block) => block.code === 'v2-dangling-reference')
+            .map((block) => block.sourceTable)
+            .sort(),
+        ).toEqual(['development_missions', 'task_collaborators', 'users'])
+      } finally {
+        await input.source.close()
+      }
+    }, 180_000)
+  },
+  { initialSourceVersion: 'head' },
+)

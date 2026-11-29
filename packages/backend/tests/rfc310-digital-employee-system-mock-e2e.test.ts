@@ -32,6 +32,7 @@ import {
 } from './helpers/integrationTriggerResourceBinding'
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -149,6 +150,49 @@ function git(cwd: string, ...args: string[]): string {
   return process.stdout.toString().trim()
 }
 
+const gitTemplateCache = new Map<string, string>()
+
+function ensureBaselineRepoTemplate(key: string, readme: string, message: string): string {
+  const existing = gitTemplateCache.get(key)
+  if (existing !== undefined) return existing
+  const dir = mkdtempSync(join(tmpdir(), `rfc310-tpl-${key}-`))
+  roots.push(dir)
+  git(dir, 'init', '-q', '-b', 'main')
+  writeFileSync(join(dir, 'README.md'), readme)
+  git(dir, 'add', '-A')
+  git(
+    dir,
+    '-c',
+    'user.email=system-mock@example.com',
+    '-c',
+    'user.name=system-mock',
+    'commit',
+    '-q',
+    '-m',
+    message,
+  )
+  gitTemplateCache.set(key, dir)
+  return dir
+}
+
+function ensureBareRepoTemplate(): string {
+  const existing = gitTemplateCache.get('__bare__')
+  if (existing !== undefined) return existing
+  const dir = mkdtempSync(join(tmpdir(), 'rfc310-tpl-bare-'))
+  roots.push(dir)
+  git(dir, 'init', '-q', '--bare')
+  gitTemplateCache.set('__bare__', dir)
+  return dir
+}
+
+function copyBaselineRepo(target: string, key: string, readme: string, message: string): void {
+  cpSync(ensureBaselineRepoTemplate(key, readme, message), target, { recursive: true })
+}
+
+function copyBareRepo(target: string): void {
+  cpSync(ensureBareRepoTemplate(), target, { recursive: true })
+}
+
 // The mock's internal Git transport maps to a real bare repository under the
 // system temp root. Using that path keeps Git real while the MR API remains a
 // real HTTP system mock (the same arrangement as RFC-310's full journey test).
@@ -190,57 +234,22 @@ describeEachProvider('RFC-310 Digital Employee OS System Mock E2E（双引擎）
         const deliveryOnlyRemoteRepo = join(root, 'delivery-only-remote.git')
         const reviewBaselineRepo = join(root, 'review-baseline')
         const reviewProjectPath = 'rfc310/digital-employee-os-review'
-        mkdirSync(baselineRepo, { recursive: true })
-        git(baselineRepo, 'init', '-q', '-b', 'main')
-        writeFileSync(join(baselineRepo, 'README.md'), '# system-mock baseline\n')
-        git(baselineRepo, 'add', '-A')
-        git(
-          baselineRepo,
-          '-c',
-          'user.email=system-mock@example.com',
-          '-c',
-          'user.name=system-mock',
-          'commit',
-          '-q',
-          '-m',
-          'baseline',
-        )
-        mkdirSync(remoteRepo, { recursive: true })
-        git(remoteRepo, 'init', '-q', '--bare')
-        mkdirSync(dependencyBaselineRepo, { recursive: true })
-        git(dependencyBaselineRepo, 'init', '-q', '-b', 'main')
-        writeFileSync(join(dependencyBaselineRepo, 'README.md'), '# dependency baseline\n')
-        git(dependencyBaselineRepo, 'add', '-A')
-        git(
+        copyBaselineRepo(baselineRepo, 'baseline', '# system-mock baseline\n', 'baseline')
+        copyBareRepo(remoteRepo)
+        copyBaselineRepo(
           dependencyBaselineRepo,
-          '-c',
-          'user.email=system-mock@example.com',
-          '-c',
-          'user.name=system-mock',
-          'commit',
-          '-q',
-          '-m',
+          'dependency',
+          '# dependency baseline\n',
           'dependency baseline',
         )
-        mkdirSync(dependencyRemoteRepo, { recursive: true })
-        git(dependencyRemoteRepo, 'init', '-q', '--bare')
-        mkdirSync(deliveryOnlyBaselineRepo, { recursive: true })
-        git(deliveryOnlyBaselineRepo, 'init', '-q', '-b', 'main')
-        writeFileSync(join(deliveryOnlyBaselineRepo, 'README.md'), '# delivery-only baseline\n')
-        git(deliveryOnlyBaselineRepo, 'add', '-A')
-        git(
+        copyBareRepo(dependencyRemoteRepo)
+        copyBaselineRepo(
           deliveryOnlyBaselineRepo,
-          '-c',
-          'user.email=system-mock@example.com',
-          '-c',
-          'user.name=system-mock',
-          'commit',
-          '-q',
-          '-m',
+          'delivery-only',
+          '# delivery-only baseline\n',
           'delivery-only baseline',
         )
-        mkdirSync(deliveryOnlyRemoteRepo, { recursive: true })
-        git(deliveryOnlyRemoteRepo, 'init', '-q', '--bare')
+        copyBareRepo(deliveryOnlyRemoteRepo)
         const reviewProject = await suite.client.seedCodeHost({
           provider: 'gitlab',
           projectPath: reviewProjectPath,
@@ -2174,26 +2183,13 @@ describeEachProvider('RFC-310 Digital Employee OS System Mock E2E（双引擎）
           const terminalRepositoryId = `repo-system-mock-approval-${approvalStatus}`
           const terminalBaselineRepo = join(root, `approval-${approvalStatus}-baseline`)
           const terminalRemoteRepo = join(root, `approval-${approvalStatus}-remote.git`)
-          mkdirSync(terminalBaselineRepo, { recursive: true })
-          git(terminalBaselineRepo, 'init', '-q', '-b', 'main')
-          writeFileSync(
-            join(terminalBaselineRepo, 'README.md'),
-            `# ${approvalStatus} approval baseline\n`,
-          )
-          git(terminalBaselineRepo, 'add', '-A')
-          git(
+          copyBaselineRepo(
             terminalBaselineRepo,
-            '-c',
-            'user.email=system-mock@example.com',
-            '-c',
-            'user.name=system-mock',
-            'commit',
-            '-q',
-            '-m',
+            `approval-${approvalStatus}`,
+            `# ${approvalStatus} approval baseline\n`,
             `${approvalStatus} approval baseline`,
           )
-          mkdirSync(terminalRemoteRepo, { recursive: true })
-          git(terminalRemoteRepo, 'init', '-q', '--bare')
+          copyBareRepo(terminalRemoteRepo)
           await insertOne(db, cachedRepos, {
             id: terminalRepositoryId,
             urlHash: `rfc310-system-mock-approval-${approvalStatus}`,

@@ -61,9 +61,8 @@ import { composeSourceControlTaskPorts } from '@/modules/task-execution/composit
 import {
   type TaskFixtureSpec,
   type TaskRepoFixtureSpec,
+  bulkSeedTasksWithReposFixture,
   patchTaskFixture,
-  taskFixture,
-  taskRepoFixture,
   workflowFixture,
 } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
@@ -224,9 +223,8 @@ async function seed(db: PersistenceDb, n: number): Promise<void> {
   }
   // 分批插：PostgreSQL 的绑定参数上限是 65535，逐行插又会把整条 lane 拖成分钟级。
   const batch = 200
-  for (let offset = 0; offset < taskRows.length; offset += batch) {
-    await taskFixture(db, taskRows.slice(offset, offset + batch))
-    await taskRepoFixture(db, repoRows.slice(offset, offset + batch))
+  await bulkSeedTasksWithReposFixture(db, taskRows, repoRows, { chunkSize: batch })
+  for (let offset = 0; offset < cacheRows.length; offset += batch) {
     await db.insert(cachedRepos).values(cacheRows.slice(offset, offset + batch))
     await db.insert(developmentMissions).values(missionRows.slice(offset, offset + batch))
   }
