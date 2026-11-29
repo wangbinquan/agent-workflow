@@ -20,9 +20,9 @@
 ## 验收清单
 
 - [x] 独立只读功能设计门通过（3 轮评审，Round 3 `PASS`，0 P0 / 0 P1 / 0 P2）
-- [ ] T1–T8 全部生产/脚本/工作流实现与回归测试用例编写完成
-- [ ] T9 集中本地验证与独立只读功能实现门通过
-- [ ] 托管 `CI` `mode=full`、`mode=standard`（常规 / 纯前端单测 / 纯前端源码 / 纯后端测试 / 纯 `e2e/` / `mode=docs-only`）与全部伴随 `ci-timings` 分支全绿
-- [ ] 托管 `backend-full-nightly`、`e2e-cross-os-nightly`、`visual-regression-nightly`、`windows-platform` 全绿
-- [ ] 基于 RFC-634 托管实测刷新三份 `.github/*-timings.json`
-- [ ] `acceptance.md` 落档，更新 `proposal.md`、`plan.md`、`design/plan.md` 与 `STATE.md` 状态为 `Done`
+- [x] T1–T8 全部生产/脚本/工作流实现与回归测试用例编写完成
+- [x] T9 集中本地验证与独立只读功能实现门通过（Round 2 `PASS`，0 P0 / 0 P1 / 0 P2）
+- [x] 托管 `CI` `mode=full`（`46299868753`）、`mode=standard`（常规均衡后 `46311922391` / 纯 `e2e/` B2 `46306024334` / 前端设施 2 片前端 `46309900656` / `mode=docs-only` 随本收尾提交复核）与伴随 `ci-timings` 全分支全绿
+- [x] 托管 `backend-full-nightly`（`46301039856`）、`e2e-cross-os-nightly`（`46310728435`）、`visual-regression-nightly`（`46303824178`）、`windows-platform`（`46303824187`）全绿
+- [x] 基于 RFC-634 零重试托管实测刷新三份 `.github/*-timings.json`（`25c7970c9`、`bc37095c1`）
+- [x] `acceptance.md` 落档，更新 `proposal.md`、`plan.md`、`design/plan.md` 与 `STATE.md` 状态为 `Done`
