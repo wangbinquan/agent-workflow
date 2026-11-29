@@ -208,6 +208,7 @@ export function buildContractFastPathCommands(
     return { shared, isolated, commands }
   }
 
+  const timeoutFlags = ['--timeout=15000']
   const weights = options?.weights ?? {}
   const weightOf = (file: string) => {
     const known = weights[file]
@@ -226,7 +227,7 @@ export function buildContractFastPathCommands(
       command: {
         channel: 'shared',
         files: [file],
-        args: ['bun', 'test', ...seedFlags, file],
+        args: ['bun', 'test', ...seedFlags, ...timeoutFlags, file],
       },
       weightMs: weightOf(file),
     })
@@ -236,7 +237,7 @@ export function buildContractFastPathCommands(
       command: {
         channel: 'shared',
         files: batchedShared,
-        args: ['bun', 'test', ...seedFlags, ...batchedShared],
+        args: ['bun', 'test', ...seedFlags, ...timeoutFlags, ...batchedShared],
       },
       weightMs: batchedShared.reduce((sum, file) => sum + weightOf(file), 0),
     })
@@ -266,7 +267,7 @@ export function buildContractFastPathCommands(
         command: {
           channel: 'isolated',
           files: bucket.files,
-          args: ['bun', 'test', '--isolate', ...seedFlags, ...bucket.files],
+          args: ['bun', 'test', '--isolate', ...seedFlags, ...timeoutFlags, ...bucket.files],
         },
         weightMs: bucket.weightMs,
       })

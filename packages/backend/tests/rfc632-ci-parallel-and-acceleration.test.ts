@@ -359,6 +359,7 @@ describe('RFC-632 Track A1 — intra-runner worker pools, selective PG slot env 
       ],
       env: {},
       spawnChannel: async (cmd, _cwd, env) => {
+        expect(cmd.args).toContain('--timeout=15000')
         inFlight++
         maxInFlight = Math.max(maxInFlight, inFlight)
         observedHomes.add(env.AGENT_WORKFLOW_HOME ?? '')
