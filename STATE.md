@@ -1,3 +1,16 @@
+## 2026-11-28 全部 workflow 的 CI 红格修复（缺陷修复与测试修复，不走 RFC；`2189bd9df` / `d40876662`）
+
+用户要求「看下所有类型 ci 有没有挂的，都修好」，并在本会话明确授权连同其他 session 引入的失败一起修。逐个 workflow 按失败运行的 job / 日志与确切提交归因后修复，修后全部经托管运行确认：
+
+- **postgresql-evidence（自 11-01 每周红）——产品缺陷，未进入任何已发布版本**：RFC-398（`cc81d09c4`）由 generation pointer 派生的 PostgreSQL 配置总带 `databaseName` 键（无库名时值为 `undefined`，zod 与 structured clone 都保留该键），daemon 把它整份交给维护 Worker，而 Worker 的 strict init 帧（`platform/background/maintenanceProtocol.ts`）没有这个键，每次启动即失败退避。**11-01 起 main 上 PostgreSQL 安装的维护作业（事件归档、保留期清扫、任务归档、worktree GC、webhook 投递 GC 等）一个都没跑**；SQLite 不受影响；`git tag --contains cc81d09c4` 为空（最新 tag `v0.19.3`）。`d40876662` 让帧接受该键；回归用例沿 daemon 的真实路径（pointer → `pointerConfiguration` → `DAEMON_SESSION_ADAPTERS` → supervisor 帧 → `structuredClone` → Worker schema，两种 pointer）在旧 schema 下红、修后绿（`tests/rfc349-system-maintenance-provider.test.ts`）。托管 dispatch `46227652074`（weekly 档、含崩溃矩阵与三平台编译件）PASS。这类缺陷与本机复现命令记在 `docs/dev-gotchas.md`。
+- **e2e-full-nightly（自 11-26 红）**：RFC-602（`c37b675ff`）新注册的 `GET /api/tasks/:id/children` 没有 e2e 命中，RFC-319 端点账本对账失败；`2189bd9df` 在 WG-42 里读父任务的子任务页并断言。dispatch `46226396968` 通过，未命中集合与账本逐条相等。
+- **backend-macos-nightly（自 11-26 红）**：`rfc317-transition-table-oracle` 的 RFC-402/403/404 三条守卫在用例体内各自重解析整个 backend 源码（macOS runner 上 6–7.5 秒，超过 5 秒默认超时）；`2189bd9df` 改为文件加载时解析一次并共享，三条降到毫秒级。dispatch `46227654896` 通过。
+- **CI（`e5f8ac8b0` 上 backend shard 8/10）**：RFC-631 把 RFC-363 准入用例改为限槽并发后，等槽时间也计入各例超时，四例仍是默认 5 秒；`2189bd9df` 统一给 60 秒。
+- **visual-regression-nightly（`e5f8ac8b0` 上，本 session 的预期红）**：`changes-grouped-sidebar` 基线换成修好分段控件悬停缺陷后的托管实拍（方式 A）。
+- backend-full-nightly 的 RFC-370 observer 超时已由 RFC-631（`a71b8f2ca`）修复，之后的运行绿，未另改。
+
+修后 main 上每个 workflow 的最近一次运行均为 success（`Release` 只随 tag 触发、`CI work` 在 main 上没有运行，不在此列）。
+
 ## 2026-11-28 RFC-631 CI 纯单测共享批跑、架构扫描与迁移夹具加速、E2E 关键路径压缩及前后端双向分层（Done；`a71b8f2ca` / `2358820b7` / `74e96a1d5` / `dd5ee0899` / `693566212` / `6c6fee898`；`design/RFC-631-ci-shared-batch-e2e-parallel-and-frontend-tiering/`）
 
 - **来由**：RFC-629 收口后，用户 2026-11-28 询问「还有其他可落地措施吗」，审阅 6 项数据化优化方案（Track A 零收缩加速/假红根治 + Track B 升级测试归层与纯前端后端契约快通道）后回复「都做」，三件套通过 3 轮独立功能设计门后于同日获用户「批准实施」。
