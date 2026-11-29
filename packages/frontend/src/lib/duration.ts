@@ -12,9 +12,9 @@ export interface DurationToken {
   opts: Record<string, number>
 }
 
-/** Clamp negative spans (clock drift / dirty finishedAt) to zero. */
+/** Clamp negative or non-finite spans (clock drift / dirty finishedAt) to zero. */
 export function formatDurationMs(ms: number): DurationToken {
-  const t = Math.max(0, ms)
+  const t = Number.isFinite(ms) ? Math.max(0, ms) : 0
   if (t < 60_000) return { key: 'sec', opts: { s: Math.floor(t / 1000) } }
   const mins = Math.floor(t / 60_000)
   if (mins < 60) return { key: 'min', opts: { m: mins } }
