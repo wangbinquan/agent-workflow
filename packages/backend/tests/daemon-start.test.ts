@@ -71,7 +71,7 @@ describe('daemon start — HTTP contract on a shared bootstrapped daemon (M1 P-1
     child = spawnDaemon(env)
     reportSetupStage('operation-03-complete')
     reportSetupStage('operation-04-enter')
-    ;({ url, token } = await waitForReady(child.stdout, 25_000))
+    ;({ url, token } = await waitForReady(child.stdout, 10_000))
     reportSetupStage('operation-04-complete')
 
     // RFC-221: the daemon token is bootstrap-only. Complete the one-way
