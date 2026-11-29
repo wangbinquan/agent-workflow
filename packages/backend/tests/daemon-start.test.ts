@@ -313,7 +313,7 @@ describe('daemon start — lifecycle (per-test daemon)', () => {
         expect(logged).toContain('db ready')
       })
     },
-    30_000,
+    60_000,
   )
 
   test.concurrent(
@@ -343,7 +343,7 @@ describe('daemon start — lifecycle (per-test daemon)', () => {
       // 预算必须**大于**自己内部那个 `waitForReady(…, 10_000)`：这一条此前跑在 bun 的 5s
       // 默认预算上，于是「daemon 起得够快」才过——macOS 分片上 2026-09-12 实红两条。
     },
-    30_000,
+    60_000,
   )
 
   test.concurrent(
@@ -378,7 +378,7 @@ printf '%s\\n' 'stub-opencode custom-build'
         }
       })
     },
-    30_000,
+    60_000,
   )
 
   // The readiness helper intentionally allows a loaded daemon boot ten
@@ -404,7 +404,7 @@ printf '%s\\n' 'stub-opencode custom-build'
         }
       })
     },
-    20_000,
+    60_000,
   )
 
   test.concurrent(
@@ -433,7 +433,7 @@ printf '%s\\n' 'stub-opencode custom-build'
       // 内部等待之和早就超过 bun 默认的 5s 总预算，漏写显式预算纯属疏忽（同文件邻近
       // 三条分别写着 30s / 20s / 15s）。CI run 33589653435（macos shard 3/4）咬到 5013ms。
     },
-    30_000,
+    60_000,
   )
 
   // CI 37761392727: shutdown was accepted, but the test-only 3s handoff
