@@ -230,6 +230,7 @@ describe('RFC-632 Track A1 — intra-runner worker pools, selective PG slot env 
         fakeRepo,
         async (command, _cwd, env) => {
           const timingsFlag = command.find((a) => a.startsWith('--timings='))!
+          expect(command).toContain('--timeout=15000')
           const workerTimingsPath = timingsFlag.slice('--timings='.length)
           const files = command.filter((a) => a.startsWith('packages/backend/tests/'))
           seenUnits.push({
@@ -299,6 +300,7 @@ describe('RFC-632 Track A1 — intra-runner worker pools, selective PG slot env 
             `TN:\nSF:packages/backend/src/mod.ts\nDA:1,${files.length}\nLF:1\nLH:1\nend_of_record\n`,
           )
           const timingsFlag = command.find((a) => a.startsWith('--timings='))!
+          expect(command).toContain('--timeout=15000')
           const workerTimingsPath = timingsFlag.slice('--timings='.length)
           writeFileSync(
             workerTimingsPath,

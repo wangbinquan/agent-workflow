@@ -143,24 +143,11 @@ jobs:
         run: bunx playwright install --with-deps chromium
 
       - name: Install Playwright system deps (cache hit, Linux only)
+        # Visual regression baselines compare rendered pixels and require the exact Linux
+        # font packages installed by `playwright install-deps chromium` (not only the .so
+        # libraries verified by `ldd` in non-screenshot functional E2E jobs).
         if: steps.pw-cache.outputs.cache-hit == 'true' && runner.os == 'Linux'
-        shell: bash
-        run: |
-          set -euo pipefail
-          shopt -s nullglob
-          BINS=()
-          for candidate in \
-            "$PLAYWRIGHT_BROWSERS_PATH"/chromium_headless_shell-*/chrome-headless-shell-linux64/chrome-headless-shell \
-            "$PLAYWRIGHT_BROWSERS_PATH"/chromium-*/chrome-linux64/chrome; do
-            if [ -x "$candidate" ]; then
-              BINS+=("$candidate")
-            fi
-          done
-          if [ "${#BINS[@]}" -eq 0 ] || ! ldd_out=$(LC_ALL=C ldd "${BINS[@]}" 2>&1) || [[ "$ldd_out" == *"not found"* ]]; then
-            bunx playwright install-deps chromium
-          else
-            echo "All Playwright Chromium shared libraries already satisfied on runner image; skipping install-deps."
-          fi
+        run: bunx playwright install-deps chromium
 
       - name: Run visual regression spec
         env:

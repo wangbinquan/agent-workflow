@@ -97,10 +97,13 @@ export function parseRunBackendShardArgs(args: readonly string[]): RunBackendSha
   return { tier, current, total, seed, timingsOut, coverage, workers }
 }
 
+const MULTI_WORKER_TEST_TIMEOUT_MS = 15_000
+
 export function buildBunTestCommand(
   options: Pick<RunBackendShardOptions, 'seed' | 'timingsOut' | 'coverage'> & {
     isolate?: boolean
     coverageDir?: string
+    timeoutMs?: number
   },
   files: readonly string[],
 ): string[] {
@@ -108,6 +111,9 @@ export function buildBunTestCommand(
   const command = ['bun', 'test']
   if (isolate) command.push('--isolate')
   command.push('--randomize', `--seed=${options.seed}`)
+  if (options.timeoutMs !== undefined) {
+    command.push(`--timeout=${options.timeoutMs}`)
+  }
   if (options.coverage) {
     command.push('--coverage', '--coverage-reporter=lcov')
     if (options.coverageDir) command.push(`--coverage-dir=${options.coverageDir}`)
@@ -630,6 +636,8 @@ export async function runBackendShard(
               coverage: options.coverage,
               isolate: unit.isolate,
               coverageDir: meta.coverageDir,
+              // Scale Bun's default 5s per-test/hook timeout when multiple workers share runner CPU + PG.
+              timeoutMs: MULTI_WORKER_TEST_TIMEOUT_MS,
             },
             unit.files,
           )
