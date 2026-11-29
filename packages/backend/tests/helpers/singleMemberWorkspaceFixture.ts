@@ -51,6 +51,8 @@ async function getSingleMemberTemplateRepo(): Promise<string> {
         }
       })
       await workspaceGit(dir, ['init', '-q', '-b', 'main'])
+      await workspaceGit(dir, ['config', 'gc.auto', '0'])
+      await workspaceGit(dir, ['config', 'maintenance.auto', 'false'])
       await workspaceGit(dir, ['config', 'user.name', 'iso-regression'])
       await workspaceGit(dir, ['config', 'user.email', 'iso@test.local'])
       writeFileSync(join(dir, 'base.txt'), 'base\n')
@@ -58,6 +60,10 @@ async function getSingleMemberTemplateRepo(): Promise<string> {
       writeFileSync(join(dir, 'src', 'a.ts'), 'export function value() { return 1 }\n')
       await workspaceGit(dir, ['add', '.'])
       await workspaceGit(dir, [
+        '-c',
+        'gc.auto=0',
+        '-c',
+        'maintenance.auto=false',
         '-c',
         'commit.gpgsign=false',
         'commit',

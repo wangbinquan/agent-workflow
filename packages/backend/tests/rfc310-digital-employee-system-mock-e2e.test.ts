@@ -158,10 +158,16 @@ function ensureBaselineRepoTemplate(key: string, readme: string, message: string
   const dir = mkdtempSync(join(tmpdir(), `rfc310-tpl-${key}-`))
   roots.push(dir)
   git(dir, 'init', '-q', '-b', 'main')
+  git(dir, 'config', 'gc.auto', '0')
+  git(dir, 'config', 'maintenance.auto', 'false')
   writeFileSync(join(dir, 'README.md'), readme)
   git(dir, 'add', '-A')
   git(
     dir,
+    '-c',
+    'gc.auto=0',
+    '-c',
+    'maintenance.auto=false',
     '-c',
     'user.email=system-mock@example.com',
     '-c',
@@ -181,6 +187,8 @@ function ensureBareRepoTemplate(): string {
   const dir = mkdtempSync(join(tmpdir(), 'rfc310-tpl-bare-'))
   roots.push(dir)
   git(dir, 'init', '-q', '--bare')
+  git(dir, 'config', 'gc.auto', '0')
+  git(dir, 'config', 'maintenance.auto', 'false')
   gitTemplateCache.set('__bare__', dir)
   return dir
 }

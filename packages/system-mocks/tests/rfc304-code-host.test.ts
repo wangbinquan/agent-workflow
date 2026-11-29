@@ -1,4 +1,12 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  setDefaultTimeout,
+  test,
+} from 'bun:test'
 import { createHmac } from 'node:crypto'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
@@ -11,6 +19,10 @@ import {
   type StartedSystemMockSuite,
 } from '../src'
 import { runChecked } from '../src/core/process'
+
+// Real git + HTTP code-host seeding runs concurrently alongside lint/typecheck in CI;
+// grant headroom beyond Bun's 5s default so CPU sharing never trips a false timeout.
+setDefaultTimeout(20_000)
 
 let suite: StartedSystemMockSuite
 const temporaryPaths: string[] = []
