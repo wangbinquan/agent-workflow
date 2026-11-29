@@ -84,6 +84,14 @@ interface AdmissionEnv {
   readonly session: DatabaseSession
 }
 
+/**
+ * The budget of a case that names none. On SQLite the cases run concurrently behind a slot
+ * limiter, and the wait for a slot counts against the case's own timeout: under load the cases
+ * left at bun's 5 s default timed out while queued (CI 46222961425, shard 8/10, 2026-11-29:
+ * "Task admission atomically creates the frozen source and unmaterialized plan", 5004 ms).
+ */
+const ADMISSION_CASE_TIMEOUT_MS = 60_000
+
 function registerAdmissionSuite(
   runCase: (name: string, fn: (env: AdmissionEnv) => Promise<void>, timeoutMs?: number) => void,
 ) {
@@ -859,7 +867,7 @@ if (activeProviders.includes('sqlite')) {
             }
           })
         },
-        timeoutMs,
+        timeoutMs ?? ADMISSION_CASE_TIMEOUT_MS,
       )
     })
   })
@@ -871,7 +879,11 @@ if (pgProviders.length > 0) {
     'RFC-363 Task preparation admission',
     (harness) => {
       registerAdmissionSuite((name, fn, timeoutMs) => {
-        test(name, () => fn({ db: harness.db, session: harness.session }), timeoutMs)
+        test(
+          name,
+          () => fn({ db: harness.db, session: harness.session }),
+          timeoutMs ?? ADMISSION_CASE_TIMEOUT_MS,
+        )
       })
     },
     { providers: pgProviders },

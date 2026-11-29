@@ -329,9 +329,16 @@ const OFF_TABLE_DEVIATIONS: readonly OffTableDeviation[] = [
   },
 ]
 
+// The backend source and its CAS sites, parsed once when the file loads, for every test that
+// reads them. The three RFC-402/403/404 tests at the end of this file used to re-parse the whole
+// source inside their own bodies: 6–7.5 s each on the macOS runner, past bun's 5 s test timeout
+// (backend-macos-nightly 46146111200, 2026-11-28).
+const BACKEND_UNITS = packageSrcUnits(REPO_ROOT, 'backend')
+const BACKEND_SITES = casSites(BACKEND_UNITS)
+
 describe('RFC-317 T47 —— CAS 站点的 allowedFrom 必须能从转移表推出来', () => {
-  const units = packageSrcUnits(REPO_ROOT, 'backend')
-  const sites = casSites(units)
+  const units = BACKEND_UNITS
+  const sites = BACKEND_SITES
 
   test('语料非空：确实抽到了静态可知的 CAS 站点（抽空即假绿）', () => {
     // 这条不可省：下面的判据形如「越界集合等于账本」，抽不到站点时两边都空，满绿。
@@ -473,9 +480,9 @@ describe('RFC-317 T47 负向 fixture —— 预言与抽取判据真的会咬', 
 
 test('RFC-402 script ledger sites remain visible to the named-writer oracle after relocation', () => {
   // casSites orders by the `file:line` string; list these in source order instead.
-  const sites = casSites(packageSrcUnits(REPO_ROOT, 'backend'))
-    .filter((site) => site.file.startsWith('modules/task-execution/engine/node/script/'))
-    .sort((left, right) => left.file.localeCompare(right.file) || left.line - right.line)
+  const sites = BACKEND_SITES.filter((site) =>
+    site.file.startsWith('modules/task-execution/engine/node/script/'),
+  ).sort((left, right) => left.file.localeCompare(right.file) || left.line - right.line)
   expect(sites.map((site) => [site.file.split('/').at(-1), site.to, site.allowedFrom])).toEqual([
     ['runOneScriptAttempt.ts', 'failed', ['pending', 'running']],
     ['runOneScriptAttempt.ts', 'running', ['pending']],
@@ -490,7 +497,7 @@ test('RFC-402 script ledger sites remain visible to the named-writer oracle afte
 })
 
 test('RFC-404 call-node literal CAS sites moved with the shared child-call body', () => {
-  const all = casSites(packageSrcUnits(REPO_ROOT, 'backend'))
+  const all = BACKEND_SITES
   const sites = all
     .filter(
       (site) =>
@@ -515,7 +522,7 @@ test('RFC-404 call-node literal CAS sites moved with the shared child-call body'
 })
 
 test('RFC-403 code-host and cross-clarify literal CAS sites remain visible in their real owners', () => {
-  const all = casSites(packageSrcUnits(REPO_ROOT, 'backend'))
+  const all = BACKEND_SITES
   for (const [file, expected] of [
     ['code-host-call/runCodeHostCallNode.ts', ['running']],
     ['clarify-cross-agent/runCrossClarifyNode.ts', ['failed', 'canceled']],

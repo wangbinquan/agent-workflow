@@ -689,6 +689,22 @@ test.describe('call-workgroup child tasks', () => {
     expect(child.invocationDepth, '子任务的调用深度不是 1 ⇒ 深度上限那道闸拦不住递归调用').toBe(1)
     expect(child.status, '子任务没有跑到 done ⇒ 这次外包并没有真的完成').toBe('done')
 
+    // RFC-602 registered `GET /api/tasks/:id/children` (the cursor page the task page reads for
+    // its call nodes) and no e2e reached it, so the RFC-319 endpoint ledger failed every full
+    // nightly from 2026-11-26. The parent's page lists this child, finished, on one page.
+    const page = await api<{
+      schemaVersion: number
+      parentTaskId: string
+      items: { id: string; status: string }[]
+      nextCursor: string | null
+    }>(daemon, `/api/tasks/${parentTaskId}/children?limit=10`)
+    expect(page, '父任务的子任务页里没有这个子任务 ⇒ 任务页上 call 节点点不进子任务').toEqual({
+      schemaVersion: 1,
+      parentTaskId,
+      items: [{ id: childTaskId, status: 'done' }],
+      nextCursor: null,
+    })
+
     const room = await api<RoomResponse>(daemon, `/api/workgroup-tasks/${childTaskId}/room`)
     expect(room.config.goal, 'goalTemplate 没有在父侧渲染 ⇒ 组员照着一句 {{req}} 占位符干活').toBe(
       `RFC319_CALLWG_GOAL::${goalToken}`,
