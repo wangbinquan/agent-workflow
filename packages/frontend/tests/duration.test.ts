@@ -52,7 +52,18 @@ describe('taskDurationCell — per-status dispatch', () => {
 
   test('pending / terminal-without-finishedAt → dash', () => {
     expect(taskDurationCell({ ...base, status: 'pending' }, NOW)).toEqual({ kind: 'dash' })
+    expect(taskDurationCell({ ...base, status: 'done' }, NOW)).toEqual({ kind: 'dash' })
+    expect(taskDurationCell({ ...base, status: 'failed' }, NOW)).toEqual({ kind: 'dash' })
     expect(taskDurationCell({ ...base, status: 'interrupted' }, NOW)).toEqual({ kind: 'dash' })
     expect(taskDurationCell({ ...base, status: 'canceled' }, NOW)).toEqual({ kind: 'dash' })
+  })
+
+  test('clock skew (finishedAt or nowMs earlier than startedAt) clamps to 0s', () => {
+    expect(
+      taskDurationCell({ status: 'done', startedAt: NOW, finishedAt: NOW - 5_000 }, NOW),
+    ).toEqual({ kind: 'finished', dur: { key: 'sec', opts: { s: 0 } } })
+    expect(
+      taskDurationCell({ status: 'running', startedAt: NOW + 5_000, finishedAt: null }, NOW),
+    ).toEqual({ kind: 'running', dur: { key: 'sec', opts: { s: 0 } } })
   })
 })
