@@ -75,7 +75,10 @@ for (const provider of providers) {
     } finally {
       await rm(root, { recursive: true, force: true })
     }
-  }, 90_000)
+    // Two full uncached 39-version PG compiles (cold private cache + cacheRoot: null),
+    // each bounded by SOURCE_MANIFEST_PREPARE_MS (90s), need a combined 180s budget
+    // when sharing the runner PostgreSQL instance across 3 shard workers.
+  }, 180_000)
 
   test(`separate ${provider} Bun processes hit a full artifact after its builder has closed`, async () => {
     const root = await mkdtemp(join(tmpdir(), 'aw-r625-isolate-manifest-'))
@@ -112,7 +115,7 @@ try {
 }
 `,
     )
-    const deadline = performance.now() + 80_000
+    const deadline = performance.now() + 110_000
     const run = async () => {
       const database =
         provider === 'postgresql' ? await createRfc395FixtureDatabase(sourceUrl!) : undefined
@@ -169,7 +172,7 @@ try {
     } finally {
       await rm(root, { recursive: true, force: true })
     }
-  }, 90_000)
+  }, 120_000)
 }
 
 describeV1Providers(
