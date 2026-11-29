@@ -113,7 +113,7 @@ function restoreBrowserShell(snapshot: BrowserShellSnapshot): void {
 // then fires after happy-dom has torn `window` down — producing "ReferenceError:
 // window is not defined" inside react-dom's scheduler. Draining one
 // macrotask + microtask cycle after each test gives React a chance to finish.
-import { afterAll, afterEach, beforeAll, beforeEach, vi } from 'vitest'
+import { afterAll, afterEach, beforeEach, vi } from 'vitest'
 import { cleanup, configure } from '@testing-library/react'
 
 // RFC-254: Testing Library's `findBy*` / `waitFor` default to a 1000ms retry
@@ -242,13 +242,10 @@ async function restoreWorkerBaseline(): Promise<void> {
 }
 
 // RFC-634: under `dom-shared` (`isolate: false`), files share module singletons (such as `i18n`
-// and stores). Restore the worker's clean initial baseline before and after every test file so a
-// file-level `beforeAll` locale/storage/DOM mutation never leaks into a shuffled neighbor file.
+// and stores). Restore the worker's clean initial baseline before importing each test file and in
+// `afterAll` so top-level or `beforeAll` locale/storage/DOM mutations work within their own file
+// without ever leaking into a shuffled neighbor file.
 await restoreWorkerBaseline()
-
-beforeAll(async () => {
-  await restoreWorkerBaseline()
-})
 
 afterAll(async () => {
   await restoreWorkerBaseline()
