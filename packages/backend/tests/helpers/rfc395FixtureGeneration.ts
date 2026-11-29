@@ -49,16 +49,16 @@ async function computePgStructureAndMeta(pool: {
 }> {
   const [classes, attributes, constraints, indexes] = await Promise.all([
     pool.unsafe(
-      `SELECT n.nspname, c.relname, c.relkind
+      `SELECT n.nspname, c.relname, c.relkind::text AS relkind
        FROM pg_class c
        JOIN pg_namespace n ON n.oid = c.relnamespace
        WHERE n.nspname IN ('agent_workflow', 'agent_workflow_meta', 'public')
          AND c.relkind IN ('r', 'p', 'v', 'm', 'S', 'f')
-       ORDER BY n.nspname COLLATE "C", c.relname COLLATE "C", c.relkind COLLATE "C"`,
+       ORDER BY n.nspname COLLATE "C", c.relname COLLATE "C", c.relkind::text COLLATE "C"`,
     ),
     pool.unsafe(
       `SELECT n.nspname, c.relname, a.attnum, a.attname, format_type(a.atttypid, a.atttypmod) AS typ,
-              a.attnotnull, a.atthasdef, a.attgenerated, pg_get_expr(ad.adbin, ad.adrelid) AS defexpr
+              a.attnotnull, a.atthasdef, a.attgenerated::text AS attgenerated, pg_get_expr(ad.adbin, ad.adrelid) AS defexpr
        FROM pg_attribute a
        JOIN pg_class c ON c.oid = a.attrelid
        JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -70,7 +70,7 @@ async function computePgStructureAndMeta(pool: {
        ORDER BY n.nspname COLLATE "C", c.relname COLLATE "C", a.attnum`,
     ),
     pool.unsafe(
-      `SELECT n.nspname, c.relname, con.conname, con.contype, pg_get_constraintdef(con.oid, true) AS condef
+      `SELECT n.nspname, c.relname, con.conname, con.contype::text AS contype, pg_get_constraintdef(con.oid, true) AS condef
        FROM pg_constraint con
        JOIN pg_class c ON c.oid = con.conrelid
        JOIN pg_namespace n ON n.oid = c.relnamespace

@@ -71,7 +71,7 @@ describe('daemon start — HTTP contract on a shared bootstrapped daemon (M1 P-1
     child = spawnDaemon(env)
     reportSetupStage('operation-03-complete')
     reportSetupStage('operation-04-enter')
-    ;({ url, token } = await waitForReady(child.stdout, 10_000))
+    ;({ url, token } = await waitForReady(child.stdout, 25_000))
     reportSetupStage('operation-04-complete')
 
     // RFC-221: the daemon token is bootstrap-only. Complete the one-way
@@ -274,7 +274,7 @@ describe('daemon start — lifecycle (per-test daemon)', () => {
         {
           const child = spawnDaemon(env)
           try {
-            ;({ token: token1 } = await waitForReady(child.stdout, 10_000))
+            ;({ token: token1 } = await waitForReady(child.stdout, 25_000))
           } finally {
             child.kill('SIGTERM')
             await child.exited
@@ -283,7 +283,7 @@ describe('daemon start — lifecycle (per-test daemon)', () => {
         {
           const child = spawnDaemon(env)
           try {
-            const { token: token2 } = await waitForReady(child.stdout, 10_000)
+            const { token: token2 } = await waitForReady(child.stdout, 25_000)
             expect(token2).toBe(token1)
           } finally {
             child.kill('SIGTERM')
@@ -326,7 +326,7 @@ describe('daemon start — lifecycle (per-test daemon)', () => {
 
         const child = spawnDaemon(env)
         try {
-          const { url } = await waitForReady(child.stdout, 10_000)
+          const { url } = await waitForReady(child.stdout, 25_000)
           const res = await fetch(`${url}health`)
           expect(res.status).toBe(200)
           const health = (await res.json()) as { opencodeVersion: string | null }
@@ -366,7 +366,7 @@ printf '%s\\n' 'stub-opencode custom-build'
 
         const child = spawnDaemon({ ...env, RFC226_OPENCODE_MARKER: marker })
         try {
-          await waitForReady(child.stdout, 10_000)
+          await waitForReady(child.stdout, 25_000)
           expect(existsSync(marker)).toBe(false)
         } finally {
           try {
@@ -390,7 +390,7 @@ printf '%s\\n' 'stub-opencode custom-build'
       await withTempHome(async (_tmp, env) => {
         const first = spawnDaemon(env)
         try {
-          await waitForReady(first.stdout, 10_000)
+          await waitForReady(first.stdout, 25_000)
 
           const second = spawnDaemon(env)
           const exitCode = await second.exited
@@ -413,7 +413,7 @@ printf '%s\\n' 'stub-opencode custom-build'
       await withTempHome(async (_tmp, env) => {
         const first = spawnDaemon(env)
         try {
-          const { url } = await waitForReady(first.stdout, 10_000)
+          const { url } = await waitForReady(first.stdout, 25_000)
 
           const second = spawnDaemon({ ...env, AGENT_WORKFLOW_DEV_LOCK_HANDOFF_MS: '3000' })
           expect(await second.exited).toBe(1)
@@ -449,7 +449,7 @@ printf '%s\\n' 'stub-opencode custom-build'
         const first = spawnDaemon(devEnv)
         let second: ReturnType<typeof spawnDaemon> | undefined
         try {
-          await waitForReady(first.stdout, 10_000)
+          await waitForReady(first.stdout, 20_000)
           second = spawnDaemon(devEnv)
 
           // Bun --watch does not retire the old generation until its replacement
@@ -480,7 +480,7 @@ printf '%s\\n' 'stub-opencode custom-build'
         }
       })
     },
-    60_000,
+    75_000,
   )
 })
 

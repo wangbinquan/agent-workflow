@@ -317,7 +317,7 @@ export function getSchemaContract(): ReturnType<typeof compileContract> {
   return cachedSchemaContract.value
 }
 
-export function getSqlitePlan(): ReturnType<typeof compileSqlitePlan> {
+export function sqlitePlan(): ReturnType<typeof compileSqlitePlan> {
   if (cachedSqlitePlan.value === null) {
     cachedSqlitePlan.value = compileSqlitePlan(persistenceSchema)
   }

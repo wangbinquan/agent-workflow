@@ -10,7 +10,7 @@ import { frozenEpoch1Registry } from '@/platform/persistence/migration/epoch1/de
 import {
   persistenceSchema,
   getSchemaContract,
-  getSqlitePlan,
+  sqlitePlan,
   getPostgresqlPlan,
   nativeTableSets,
   persistenceSchemaBinding,
@@ -153,17 +153,17 @@ describe('RFC-395 II-b R1 target contract', () => {
     const postgresqlPlan = getPostgresqlPlan()
     expect(getPostgresqlPlan()).toBe(postgresqlPlan)
     expect(getSchemaContract().schemaEpoch).toBe(2)
-    expect(canonicalSchemaJson(getSqlitePlan().contract)).toBe(
+    expect(canonicalSchemaJson(sqlitePlan().contract)).toBe(
       canonicalSchemaJson(getSchemaContract()),
     )
     expect(canonicalSchemaJson(postgresqlPlan.contract)).toBe(
       canonicalSchemaJson(getSchemaContract()),
     )
-    expect(getSqlitePlan().contractDigest).toBe(getSchemaContract().digest)
+    expect(sqlitePlan().contractDigest).toBe(getSchemaContract().digest)
     expect(postgresqlPlan.contractDigest).toBe(getSchemaContract().digest)
     expect(getSchemaContract().digest).not.toBe(compileContract(frozenEpoch1Registry).digest)
     for (const definition of persistenceSchema.tables) {
-      const sqlite = getSqlitePlan().statements.find(
+      const sqlite = sqlitePlan().statements.find(
         (statement) => statement.kind === 'table' && statement.logicalId === definition.id,
       )!
       const pg = postgresqlPlan.statements.find(
@@ -250,7 +250,7 @@ describe('RFC-395 II-b R1 target contract', () => {
       for (const index of definition.indexes) {
         if (index.unique) expect(['distinct', 'not-distinct']).toContain(index.nulls)
         for (const [provider, statements] of [
-          ['sqlite', getSqlitePlan().statements],
+          ['sqlite', sqlitePlan().statements],
           ['postgresql', postgresqlPlan.statements],
         ] as const) {
           const statement = statements.find(
