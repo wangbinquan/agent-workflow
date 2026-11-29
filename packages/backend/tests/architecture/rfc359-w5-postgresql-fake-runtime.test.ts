@@ -147,6 +147,12 @@ export const FAKE_POSTGRESQL_RUNTIME_LITERALS: readonly string[] = [
   // (no count(*), nothing written) and its refusal of a server major without a catalog; the same
   // precheck runs on the real harness database in the same file (describeV1Providers).
   'rfc626-source-precheck.test.ts: 1',
+  // RFC-631 — the legitimate kind: the subject is the cache / preflight driver boundary itself
+  // (counting `reserve()` === 0 on Layer B hit vs === 1 on corrupt/disabled cache fallback and
+  // verifying lazy `catalogArtifacts()` memoization in SQLite-only core CI); a real pool cannot
+  // observe `reserve()` counts or abort live compilation deterministically. Real PG execution of
+  // `loadOperationSourceManifest` runs on PostgreSQL in the migration and PG suites.
+  'rfc631-migration-cache-and-pg-gate.test.ts: 1',
 ]
 
 function walk(root: string, dir: string, out: string[]): string[] {

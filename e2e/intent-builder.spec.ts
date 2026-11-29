@@ -51,6 +51,31 @@ async function authPage(page: Page, targetDaemon: DaemonHandle = daemon): Promis
   )
 }
 
+async function deleteAgentIfPresent(targetDaemon: DaemonHandle, name: string): Promise<void> {
+  const headers = { Authorization: `Bearer ${targetDaemon.token}` }
+  const listRes = await fetch(`${targetDaemon.baseUrl}/api/agents`, { headers })
+  if (!listRes.ok) return
+  const agents = (await listRes.json()) as Array<{ id: string; name: string }>
+  const match = agents.find((agent) => agent.name === name)
+  if (match === undefined) return
+  const detailRes = await fetch(`${targetDaemon.baseUrl}/api/agents/${match.id}`, { headers })
+  expect(detailRes.ok, `read agent ${match.name} before cleanup (${detailRes.status})`).toBe(true)
+  const detail = (await detailRes.json()) as { updatedAt: number; aclRevision: number }
+  const del = await fetch(`${targetDaemon.baseUrl}/api/agents/${match.id}`, {
+    method: 'DELETE',
+    headers: {
+      ...headers,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      confirm: match.name,
+      expectedUpdatedAt: detail.updatedAt,
+      expectedAclRevision: detail.aclRevision,
+    }),
+  })
+  expect(del.ok, `cleanup agent ${match.name} (${del.status})`).toBe(true)
+}
+
 /** Create a session through the UI and wait until the draft panel appears. */
 async function createSessionAndAwaitDraft(
   page: Page,
@@ -102,11 +127,7 @@ test('US-1: intent create → draft preview → commit → resource lands with p
     await page.getByTestId('intent-provenance-badge').click()
     await page.waitForURL(/\/intent\/[0-9A-Z]+/i)
   } finally {
-    const del = await fetch(`${daemon.baseUrl}/api/agents/${auditor!.id}`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${daemon.token}` },
-    })
-    expect(del.ok, `cleanup committed auditor agent (${del.status})`).toBe(true)
+    await deleteAgentIfPresent(daemon, 'e2e-auditor')
   }
 })
 
@@ -129,18 +150,22 @@ test('US-6: modify entry pre-mounts the target resource in a new session', async
   expect(created.ok).toBe(true)
   const auditor = (await created.json()) as { id: string }
 
-  await page.goto(`${daemon.baseUrl}/agents/${auditor.id}`)
-  await page.getByTestId('agent-intent-entry').click()
-  await page.waitForURL(/\/intent\?/)
-  const dialog = page.getByRole('dialog')
-  const dialogComposer = dialog.getByTestId('intent-create-dialog')
-  await dialogComposer.getByTestId('intent-create-message').fill('rename the auditor outputs')
-  await dialog.getByRole('button', { name: 'Start building' }).click()
-  await page.waitForURL(/\/intent\/[0-9A-Z]+/i)
-  // The prefilled mount landed in the top-level working-context bar.
-  await expect(page.getByText('e2e-modify-target', { exact: true })).toBeVisible({
-    timeout: 30_000,
-  })
+  try {
+    await page.goto(`${daemon.baseUrl}/agents/${auditor.id}`)
+    await page.getByTestId('agent-intent-entry').click()
+    await page.waitForURL(/\/intent\?/)
+    const dialog = page.getByRole('dialog')
+    const dialogComposer = dialog.getByTestId('intent-create-dialog')
+    await dialogComposer.getByTestId('intent-create-message').fill('rename the auditor outputs')
+    await dialog.getByRole('button', { name: 'Start building' }).click()
+    await page.waitForURL(/\/intent\/[0-9A-Z]+/i)
+    // The prefilled mount landed in the top-level working-context bar.
+    await expect(page.getByText('e2e-modify-target', { exact: true })).toBeVisible({
+      timeout: 30_000,
+    })
+  } finally {
+    await deleteAgentIfPresent(daemon, 'e2e-modify-target')
+  }
 })
 
 test('RFC-293 workbench queues context, iterates around checkpoints, discards, and scrolls independently', async ({
@@ -290,6 +315,8 @@ test('RFC-293 workbench queues context, iterates around checkpoints, discards, a
     })
   } finally {
     rmSync(sharedHoldFile, { force: true })
+    await deleteAgentIfPresent(daemon, 'e2e-auditor')
+    await deleteAgentIfPresent(daemon, 'e2e-working-context')
   }
 })
 

@@ -35,6 +35,7 @@ const REPO_ROOT = resolve(import.meta.dir, '../../..')
 function makeStubPostgresqlRuntime(options: {
   major?: number
   occupied?: boolean
+  fingerprint?: string
   onReserve?: () => never
 }): {
   runtime: PostgresqlDatabaseRuntime
@@ -42,6 +43,7 @@ function makeStubPostgresqlRuntime(options: {
 } {
   const counts = { readiness: 0, emptyCheck: 0, reserve: 0, close: 0 }
   const major = options.major ?? 17
+  const fingerprint = options.fingerprint ?? 'pg:scratch-stub'
   const pool = {
     async unsafe(query: string) {
       if (query.includes('server_version_num')) {
@@ -63,7 +65,7 @@ function makeStubPostgresqlRuntime(options: {
     providerPool: () => pool,
     async readiness() {
       counts.readiness++
-      return { databaseFingerprint: 'pg:scratch-stub' }
+      return { databaseFingerprint: fingerprint, ready: true }
     },
     async close() {
       counts.close++
@@ -220,18 +222,7 @@ describe('RFC-631 T3 / T5 — lazy catalogArtifacts & AW_E2E_BUILD observer poll
       expect(localCalls).toBe(0)
 
       let preflightCalls = 0
-      const stubRuntime = {
-        providerPool: () => ({
-          async unsafe(sql: string) {
-            if (sql.includes('server_version_num')) return [{ version: '170000' }]
-            return []
-          },
-        }),
-        async readiness() {
-          return { databaseFingerprint: 'pg:target', ready: true }
-        },
-        async close() {},
-      } as unknown as PostgresqlDatabaseRuntime
+      const stubRuntime = makeStubPostgresqlRuntime({ major: 17, fingerprint: 'pg:target' }).runtime
 
       const adapter = createExternalTargetPreflight({
         runtime: () => stubRuntime,
