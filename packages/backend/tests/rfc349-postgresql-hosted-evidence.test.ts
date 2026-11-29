@@ -187,8 +187,11 @@ describe('RFC-349 hosted external PostgreSQL evidence contract', () => {
     const ciWorkDoc = parse(owners['ci-work.yml'])
     const matrix = ciWorkDoc.jobs['test-backend'].strategy.matrix
     expect(matrix.os).toEqual(['ubuntu-latest'])
-    expect(matrix.shard).toEqual(
-      Array.from({ length: BACKEND_CORE_SHARDS }, (_, index) => index + 1),
+    const coreShardList = Array.from({ length: BACKEND_CORE_SHARDS }, (_, index) => index + 1).join(
+      ', ',
+    )
+    expect(matrix.shard).toBe(
+      `\${{ fromJSON(inputs.run_backend_full && '[${coreShardList}]' || '[1]') }}`,
     )
     expect(matrix.shards).toEqual([BACKEND_CORE_SHARDS])
     expect(matrix.include).toBeUndefined()
@@ -264,13 +267,16 @@ describe('RFC-349 hosted external PostgreSQL evidence contract', () => {
       'packages/backend/tests/cli.test.ts',
       'packages/backend/tests/opencode-version.test.ts',
     ])
-    for (const backend of [ubuntu, fullNightly]) {
+    for (const [backend, expectedIf] of [
+      [ubuntu, 'inputs.run_backend_full && matrix.shard == 1'],
+      [fullNightly, 'matrix.shard == 1'],
+    ] as const) {
       expect(backend.steps.some((step) => step.uses?.startsWith('actions/checkout@'))).toBe(true)
       const opencodeStep = backend.steps.find((step) =>
         step.run?.includes('bun install -g opencode-ai@latest'),
       )
       expect(opencodeStep).toBeDefined()
-      expect(opencodeStep?.if).toBe('matrix.shard == 1')
+      expect(opencodeStep?.if).toBe(expectedIf)
     }
     expect(macos.steps.some((step) => step.uses?.startsWith('actions/checkout@'))).toBe(true)
     expect(

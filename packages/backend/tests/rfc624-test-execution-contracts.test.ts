@@ -12,9 +12,11 @@ import { runTestCommand } from './helpers/testCommand'
 const root = resolve(import.meta.dir, '../../..')
 const require = createRequire(import.meta.url)
 const independentSpecs = [
-  ['e2e/rfc294-human-gate-restart.spec.ts', 3],
-  ['e2e/crash-recovery.spec.ts', 3],
-  ['e2e/task-lifecycle-states.spec.ts', 7],
+  ['e2e/rfc294-human-gate-restart.spec.ts', 3, [] as string[]],
+  ['e2e/crash-recovery.spec.ts', 3, [] as string[]],
+  // RFC-631: task-lifecycle-states shares one beforeAll/afterAll daemon across its 4 slow exit-0 cases
+  // while retaining default per-case retry mode and all 7 cases.
+  ['e2e/task-lifecycle-states.spec.ts', 7, ['test.beforeAll', 'test.afterAll']],
 ] as const
 const nodeGuards = [
   'tests/canvas-corner-theming-source.test.ts',
@@ -59,8 +61,8 @@ function retryModesAndCases(path: string) {
 }
 
 test('independent restart suites retain all 13 cases and ordered per-case retry units', () => {
-  for (const [file, cases] of independentSpecs) {
-    expect(retryModesAndCases(file)).toEqual({ modes: ['default'], hooks: [], cases })
+  for (const [file, cases, hooks] of independentSpecs) {
+    expect(retryModesAndCases(file)).toEqual({ modes: ['default'], hooks: [...hooks], cases })
   }
   expect(playwrightConfig.fullyParallel ?? false).toBe(false)
   expect(playwrightConfig.workers).toBe(4)

@@ -406,7 +406,9 @@ describe('repository test entrypoint', () => {
     const uploadTimings = ciWorkflow
       .slice(ciWorkflow.indexOf('- name: Upload measured backend test timings (ubuntu shards)'))
       .split('\n      - name:')[0]!
-    expect(uploadTimings).toContain("if: success() && matrix.os == 'ubuntu-latest'")
+    expect(uploadTimings).toContain(
+      "if: success() && inputs.run_backend_full && matrix.os == 'ubuntu-latest'",
+    )
     expect(uploadTimings).not.toContain('failure()')
     expect(uploadTimings).toContain('name: backend-core-timings-${{ matrix.shard }}')
     expect(uploadTimings).toContain('path: ${{ runner.temp }}/backend-core-timings.json')
@@ -491,8 +493,8 @@ describe('repository test entrypoint', () => {
         job: 'e2e',
         build: 'build-binary',
         os: 'ubuntu-24.04',
-        shards: '[1, 2, 3]',
-        total: 3,
+        shards: '[1, 2, 3, 4]',
+        total: 4,
         tier: 'pr-full',
       },
       // RFC-629: per-push macOS/Windows run the 19-spec OS-core subset across 2 shards;
@@ -521,7 +523,7 @@ describe('repository test entrypoint', () => {
     expect(backendJob).toContain('fail-fast: false')
     const matrix: {
       os: string[]
-      shard: number[]
+      shard: string | number[]
       shards: number[]
       include?: { os: string; shard: number; shards: number }[]
     } = parse(backendJob)['test-backend'].strategy.matrix
@@ -549,8 +551,12 @@ describe('repository test entrypoint', () => {
     expect(macosJob.strategy['fail-fast']).toBe(false)
 
     expect(matrix.os).toEqual(['ubuntu-latest'])
-    expect(matrix.shard).toEqual(
-      Array.from({ length: BACKEND_CORE_SHARDS }, (_, index) => index + 1),
+    const expectedCoreShardList = Array.from(
+      { length: BACKEND_CORE_SHARDS },
+      (_, index) => index + 1,
+    ).join(', ')
+    expect(matrix.shard).toBe(
+      `\${{ fromJSON(inputs.run_backend_full && '[${expectedCoreShardList}]' || '[1]') }}`,
     )
     expect(matrix.shards).toEqual([BACKEND_CORE_SHARDS])
 
@@ -571,8 +577,9 @@ describe('repository test entrypoint', () => {
     expect(macosJob.strategy.matrix.shards).toEqual([18])
 
     expect(backendJob).toContain(
-      'name: Backend tests (${{ matrix.os }} shard ${{ matrix.shard }}/${{ matrix.shards }})',
+      "name: ${{ inputs.run_backend_full && format('Backend tests ({0} shard {1}/{2})', matrix.os, matrix.shard, matrix.shards) || format('Backend frontend-contract tests ({0})', matrix.os) }}",
     )
+    expect(backendJob).toContain('bun scripts/ci/run-backend-frontend-contract-tests.ts')
     expect(backendJob).not.toContain('--coverage')
     expect(backendJob).not.toContain('codecov/codecov-action')
     expect(occurrenceCount(backendJob, `--shard=\${{ matrix.shard }}/\${{ matrix.shards }}`)).toBe(
@@ -672,14 +679,18 @@ describe('repository test entrypoint', () => {
     expect(e2eJob).toContain('AW_E2E_WINDOWS_EXCLUDE')
   })
 
-  test('Windows e2e skips only the slow Bun download cache', () => {
+  test('Windows e2e and build-binary skip only the slow Bun download cache', () => {
     const e2eJob = workflowJob(ciWorkflow, 'e2e')
     const bunCacheStep = workflowStep(e2eJob, 'Cache bun package downloads')
     const installStep = workflowStep(e2eJob, 'Install dependencies')
     const browserCacheStep = workflowStep(e2eJob, 'Cache Playwright browsers')
+    const buildJob = workflowJob(ciWorkflow, 'build-binary')
+    const buildBunCacheStep = workflowStep(buildJob, 'Cache bun package downloads')
 
     expect(bunCacheStep).toContain('uses: actions/cache@v6')
     expect(bunCacheStep).toContain("if: runner.os != 'Windows'")
+    expect(buildBunCacheStep).toContain('uses: actions/cache@v6')
+    expect(buildBunCacheStep).toContain("if: runner.os != 'Windows'")
     expect(installStep).not.toMatch(/^ {8}if:/m)
     expect(installStep).toContain('run: bun install --frozen-lockfile')
     expect(browserCacheStep).not.toMatch(/^ {8}if:/m)

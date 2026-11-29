@@ -307,6 +307,71 @@ function referencesIdentifier(unit: SourceUnit, name: string): boolean {
   return found
 }
 
+/** Single-pass index over `UNITS` for all `CONVERGED_TWINS` names, replacing per-twin full walks. */
+let twinIndexCache:
+  | {
+      readonly declarationsByName: ReadonlyMap<string, readonly string[]>
+      readonly referencesByName: ReadonlyMap<string, readonly string[]>
+    }
+  | undefined
+
+function getTwinIndex() {
+  if (twinIndexCache !== undefined) return twinIndexCache
+  const targetNames = new Set(CONVERGED_TWINS.map((twin) => twin.fn))
+  const declarationsByName = new Map<string, string[]>()
+  const referencesByName = new Map<string, string[]>()
+  for (const name of targetNames) {
+    declarationsByName.set(name, [])
+    referencesByName.set(name, [])
+  }
+  const isFunctionLike = (node: ts.Node): boolean =>
+    ts.isArrowFunction(node) || ts.isFunctionExpression(node)
+  for (const unit of UNITS) {
+    const matchedTargets: string[] = []
+    for (const name of targetNames) {
+      if (unit.text.includes(name)) matchedTargets.push(name)
+    }
+    if (matchedTargets.length === 0) continue
+    const candidateSet = new Set(matchedTargets)
+    const declaredHere = new Set<string>()
+    const referencedHere = new Set<string>()
+    const visit = (node: ts.Node): void => {
+      if (ts.isIdentifier(node) && candidateSet.has(node.text)) {
+        referencedHere.add(node.text)
+      }
+      if (ts.isFunctionDeclaration(node) && node.name !== undefined) {
+        if (candidateSet.has(node.name.text)) declaredHere.add(node.name.text)
+      } else if (ts.isClassDeclaration(node) && node.name !== undefined) {
+        if (candidateSet.has(node.name.text)) declaredHere.add(node.name.text)
+      } else if (
+        ts.isVariableDeclaration(node) &&
+        ts.isIdentifier(node.name) &&
+        node.initializer !== undefined &&
+        !ts.isIdentifier(node.initializer) &&
+        !ts.isPropertyAccessExpression(node.initializer)
+      ) {
+        if (candidateSet.has(node.name.text)) declaredHere.add(node.name.text)
+      } else if (
+        (ts.isMethodDeclaration(node) || ts.isPropertyAssignment(node)) &&
+        ts.isIdentifier(node.name)
+      ) {
+        if (
+          (ts.isMethodDeclaration(node) || isFunctionLike(node.initializer)) &&
+          candidateSet.has(node.name.text)
+        ) {
+          declaredHere.add(node.name.text)
+        }
+      }
+      ts.forEachChild(node, visit)
+    }
+    ts.forEachChild(unit.source, visit)
+    for (const name of declaredHere) declarationsByName.get(name)!.push(unit.path)
+    for (const name of referencedHere) referencesByName.get(name)!.push(unit.path)
+  }
+  twinIndexCache = { declarationsByName, referencesByName }
+  return twinIndexCache
+}
+
 describe('RFC-359 —— 已合一孪生体的定义点唯一', () => {
   test('语料是真的后端源码树', () => {
     expect(UNITS.length).toBeGreaterThanOrEqual(1500)
@@ -314,9 +379,8 @@ describe('RFC-359 —— 已合一孪生体的定义点唯一', () => {
 
   for (const twin of CONVERGED_TWINS) {
     test(`${twin.fn}：唯一定义 + 白名单消费（${twin.what}）`, () => {
-      const definitions = UNITS.filter((u) => declaredFunctionNames(u).has(twin.fn)).map(
-        (u) => u.path,
-      )
+      const index = getTwinIndex()
+      const definitions = [...(index.declarationsByName.get(twin.fn) ?? [])]
       const expected = [twin.definedIn, ...(twin.homonyms ?? []).map((entry) => entry.path)].sort()
       expect(
         definitions.sort(),
@@ -325,12 +389,9 @@ describe('RFC-359 —— 已合一孪生体的定义点唯一', () => {
       ).toEqual(expected)
 
       const homonymPaths = new Set((twin.homonyms ?? []).map((entry) => entry.path))
-      const referring = UNITS.filter(
-        (u) =>
-          u.path !== twin.definedIn &&
-          !homonymPaths.has(u.path) &&
-          referencesIdentifier(u, twin.fn),
-      ).map((u) => u.path)
+      const referring = (index.referencesByName.get(twin.fn) ?? []).filter(
+        (path) => path !== twin.definedIn && !homonymPaths.has(path),
+      )
       const allowed = new Set(twin.consumers)
       expect(
         referring.filter((p) => !allowed.has(p)),

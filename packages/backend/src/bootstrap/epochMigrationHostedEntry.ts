@@ -30,7 +30,7 @@ export function composeHostedEpochJobEntry(
         progress: createMigrationProgressReporter((line) => {
           writeSync(2, line)
         }),
-        catalogArtifacts: persistencePostgresqlCatalogs(),
+        catalogArtifacts: () => persistencePostgresqlCatalogs(),
         sourceBornOnPostgresql: env.CS_DATABASE_MIGRATION_SOURCE_BORN_ON_POSTGRESQL === '1',
         objects: createCrewStationObjectReader({
           baseUrl: env.CS_PLATFORM_API_URL ?? url,

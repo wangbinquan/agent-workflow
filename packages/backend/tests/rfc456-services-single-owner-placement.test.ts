@@ -66,11 +66,35 @@ function targetOf(from: string, specifier: string): string | null {
   return target.replace(/\.[cm]?tsx?$/, '')
 }
 
+function mightReferenceTarget(filePath: string, text: string, target: string): boolean {
+  const parts = target.split('/')
+  const base = parts[parts.length - 1]!
+  if (!text.includes(base)) return false
+  if (parts.length >= 2) {
+    const dir = parts.slice(0, -1).join('/')
+    const parentDir = parts[parts.length - 2]!
+    const relFromSrc = relative(SRC, filePath).split('\\').join('/')
+    if (!relFromSrc.startsWith(`${dir}/`) && !text.includes(parentDir)) return false
+  }
+  return true
+}
+
 /** `file -> target` for every import / re-export whose target satisfies `matches`. */
-function importsMatching(files: readonly string[], matches: (target: string) => boolean): string[] {
+function importsMatching(
+  files: readonly string[],
+  matches: (target: string) => boolean,
+  targetPreFilter?: readonly string[],
+): string[] {
   return files.flatMap((path) => {
+    const text = readFileSync(path, 'utf8')
+    if (
+      targetPreFilter !== undefined &&
+      !targetPreFilter.some((target) => mightReferenceTarget(path, text, target))
+    ) {
+      return []
+    }
     const rel = relative(REPO_ROOT, path).split('\\').join('/')
-    const unit = sourceUnit(rel, readFileSync(path, 'utf8'))
+    const unit = sourceUnit(rel, text)
     return [...new Set(importEdges(unit).map((edge) => targetOf(path, edge.specifier)))]
       .filter((target): target is string => target !== null && matches(target))
       .map((target) => `${relative(SRC, path).split('\\').join('/')} -> ${target}`)
@@ -91,8 +115,8 @@ describe('RFC-456 —— 14 个单一 owner 文件迁出 services/', () => {
   })
 
   test('src/ 与用例里零 import 旧路径', () => {
-    expect(importsMatching(walk(SRC), isOld)).toEqual([])
-    expect(importsMatching(walk(TESTS), isOld)).toEqual([])
+    expect(importsMatching(walk(SRC), isOld, OLD)).toEqual([])
+    expect(importsMatching(walk(TESTS), isOld, OLD)).toEqual([])
   }, 60_000)
 
   test('负对照：判据认得出别名与相对路径，也不误伤同前缀的文件', () => {

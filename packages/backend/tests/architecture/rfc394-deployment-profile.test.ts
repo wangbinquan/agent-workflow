@@ -1,11 +1,10 @@
 // RFC-394: lock the single deployment contract, its neutral consumers and exhaustive forwarding.
-import { setDefaultTimeout, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import ts from 'typescript'
 import { resolve } from 'node:path'
 import { backendUnits, sourceUnit, type SourceUnit } from './census'
 
-// Slowest case took 3.49 s on CI run 40433510287 including hooks (1.99 s before RFC-395 II-b); allow 20 s.
-setDefaultTimeout(20_000)
+const SLOW_TEST_TIMEOUT_MS = 20_000
 
 const PREFIX = 'packages/backend/src/'
 const PROFILE = PREFIX + 'bootstrap/deploymentProfile.ts'
@@ -250,11 +249,15 @@ export function deploymentProfileViolations(units: readonly SourceUnit[]): strin
 }
 let corpus: SourceUnit[] | undefined
 const real = () => (corpus ??= backendUnits(resolve(import.meta.dir, '../../../..')))
-test('the full production corpus satisfies the typed deployment profile contract', () => {
-  const units = real()
-  expect(units.length).toBeGreaterThanOrEqual(2000)
-  expect(deploymentProfileViolations(units)).toEqual([])
-})
+test(
+  'the full production corpus satisfies the typed deployment profile contract',
+  () => {
+    const units = real()
+    expect(units.length).toBeGreaterThanOrEqual(2000)
+    expect(deploymentProfileViolations(units)).toEqual([])
+  },
+  SLOW_TEST_TIMEOUT_MS,
+)
 const mutations: readonly [string, string, (text: string) => string, string][] = [
   ...RETIRED.map((name): [string, string, (text: string) => string, string] => [
     name,
@@ -421,61 +424,69 @@ const mutations: readonly [string, string, (text: string) => string, string][] =
   ],
 ]
 for (const [name, path, mutate, violation] of mutations)
-  test('negative fixture rejects ' + name, () => {
-    const units = real().filter((unit) =>
-      [
-        PROFILE,
-        START,
-        SESSION,
-        APPLICATION,
-        INPUT,
-        KEYS,
-        MAIN,
-        PREFIX + 'bootstrap/deployment.ts',
-      ].includes(unit.path),
-    )
-    const changed = units.map((unit) =>
-      unit.path === path ? sourceUnit(path, mutate(unit.text)) : unit,
-    )
-    expect(deploymentProfileViolations(changed)).toContain(violation)
-  })
+  test(
+    'negative fixture rejects ' + name,
+    () => {
+      const units = real().filter((unit) =>
+        [
+          PROFILE,
+          START,
+          SESSION,
+          APPLICATION,
+          INPUT,
+          KEYS,
+          MAIN,
+          PREFIX + 'bootstrap/deployment.ts',
+        ].includes(unit.path),
+      )
+      const changed = units.map((unit) =>
+        unit.path === path ? sourceUnit(path, mutate(unit.text)) : unit,
+      )
+      expect(deploymentProfileViolations(changed)).toContain(violation)
+    },
+    SLOW_TEST_TIMEOUT_MS,
+  )
 test('negative fixture rejects a missing contract source', () => {
   expect(deploymentProfileViolations([])).toContain('missing source: ' + PROFILE)
 })
 
 // Compile the actual table against a minimal contract: both omission and addition must be errors.
-test('the key table type rejects missing and extra keys in both directions', () => {
-  const units = real()
-  const profile = units.find((unit) => unit.path === PROFILE)!
-  const table = units.find((unit) => unit.path === KEYS)!
-  const keys = declarations([profile], 'DeploymentSelections')[0]!.node.members.map((member) =>
-    member.name!.getText(),
-  )
-  const declaration = descendants(table.source, ts.isVariableDeclaration).find(
-    (node) => node.name.getText() === 'DEPLOYMENT_SELECTION_KEYS',
-  )!
-  const code =
-    'interface DeploymentSelections {' +
-    keys.map((key) => key + '?: unknown').join(';') +
-    '}\nconst ' +
-    declaration.getText()
-  const diagnostics = (text: string) => {
-    const filename = '/selection-table.ts'
-    const options: ts.CompilerOptions = { noLib: true, strict: true, noEmit: true }
-    const source = ts.createSourceFile(
-      filename,
-      'type Record<K extends keyof any, T> = { [P in K]: T };\n' + text,
-      ts.ScriptTarget.Latest,
-      true,
+test(
+  'the key table type rejects missing and extra keys in both directions',
+  () => {
+    const units = real()
+    const profile = units.find((unit) => unit.path === PROFILE)!
+    const table = units.find((unit) => unit.path === KEYS)!
+    const keys = declarations([profile], 'DeploymentSelections')[0]!.node.members.map((member) =>
+      member.name!.getText(),
     )
-    const host = ts.createCompilerHost(options)
-    host.getSourceFile = (path) => (path === filename ? source : undefined)
-    const program = ts.createProgram([filename], options, host)
-    return program.getSemanticDiagnostics(source)
-  }
-  expect(diagnostics(code)).toEqual([])
-  expect(diagnostics(code.replace('secretBox: true,', ''))).not.toEqual([])
-  expect(
-    diagnostics(code.replace('secretBox: true,', 'secretBox: true, extra: true,')),
-  ).not.toEqual([])
-})
+    const declaration = descendants(table.source, ts.isVariableDeclaration).find(
+      (node) => node.name.getText() === 'DEPLOYMENT_SELECTION_KEYS',
+    )!
+    const code =
+      'interface DeploymentSelections {' +
+      keys.map((key) => key + '?: unknown').join(';') +
+      '}\nconst ' +
+      declaration.getText()
+    const diagnostics = (text: string) => {
+      const filename = '/selection-table.ts'
+      const options: ts.CompilerOptions = { noLib: true, strict: true, noEmit: true }
+      const source = ts.createSourceFile(
+        filename,
+        'type Record<K extends keyof any, T> = { [P in K]: T };\n' + text,
+        ts.ScriptTarget.Latest,
+        true,
+      )
+      const host = ts.createCompilerHost(options)
+      host.getSourceFile = (path) => (path === filename ? source : undefined)
+      const program = ts.createProgram([filename], options, host)
+      return program.getSemanticDiagnostics(source)
+    }
+    expect(diagnostics(code)).toEqual([])
+    expect(diagnostics(code.replace('secretBox: true,', ''))).not.toEqual([])
+    expect(
+      diagnostics(code.replace('secretBox: true,', 'secretBox: true, extra: true,')),
+    ).not.toEqual([])
+  },
+  SLOW_TEST_TIMEOUT_MS,
+)

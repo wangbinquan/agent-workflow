@@ -4,7 +4,7 @@
 // two profiles, bootstrap never substitutes a default for a stated selection: no `??`, no optional chaining, no
 // comparison with `undefined` (and, for a required one, none with `null`). The helpers that existed only to
 // default an absent selection stay retired. Reads the production sources without importing them.
-import { expect, setDefaultTimeout, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import { resolve } from 'node:path'
 import ts from 'typescript'
 import { backendUnits, sourceUnit, type SourceUnit } from './census'
@@ -16,8 +16,8 @@ import {
   SESSION_FACTORY_SELECTIONS,
 } from '../helpers/deploymentSelectionPartition'
 
-// Reads the whole backend corpus once (as the RFC-394 and RFC-428 locks do); allow the same budget.
-setDefaultTimeout(20_000)
+// Reads the whole backend corpus once (as the RFC-394 and RFC-428 locks do); allow the same budget per test.
+const TEST_TIMEOUT_MS = 20_000
 
 const ROOT = resolve(import.meta.dir, '../../../..')
 const PREFIX = 'packages/backend/src/'
@@ -216,59 +216,83 @@ function hostedViolations(hosted: SourceUnit | undefined): string[] {
   )
 }
 
+const consumerUnitCache = new WeakMap<SourceUnit, readonly string[]>()
+const retiredUnitCache = new WeakMap<SourceUnit, readonly string[]>()
+
+function consumerViolationsForUnit(unit: SourceUnit): readonly string[] {
+  const cached = consumerUnitCache.get(unit)
+  if (cached !== undefined) return cached
+  const errors: string[] = []
+  walk(unit.source, (node) => {
+    // `x?.stated`: the selection itself read as possibly absent.
+    if (ts.isPropertyAccessExpression(node) && node.questionDotToken !== undefined) {
+      const name = node.name.text
+      if (STATED.includes(name)) errors.push(`optional chain:${unit.path}:${name}`)
+    }
+    // `x.stated?.member` / `x.stated?.[key]`: a member of a selection reached as if it could be absent.
+    if (
+      (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) &&
+      node.questionDotToken !== undefined
+    ) {
+      const name = statedName(node.expression)
+      if (name !== undefined) errors.push(`optional chain:${unit.path}:${name}`)
+    }
+    if (ts.isCallExpression(node) && node.questionDotToken !== undefined) {
+      const name = statedName(node.expression)
+      if (name !== undefined) errors.push(`optional call:${unit.path}:${name}`)
+    }
+    if (!ts.isBinaryExpression(node)) return
+    if (node.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken) {
+      const name = statedName(node.left)
+      if (name !== undefined) errors.push(`default:${unit.path}:${name}`)
+      return
+    }
+    if (!EQUALITY.includes(node.operatorToken.kind)) return
+    for (const [side, other] of [
+      [node.left, node.right],
+      [node.right, node.left],
+    ] as const) {
+      const name = statedName(side)
+      if (name === undefined) continue
+      if (isUndefined(other)) errors.push(`undefined check:${unit.path}:${name}`)
+      else if (isNull(other) && REQUIRED.includes(name))
+        errors.push(`null check:${unit.path}:${name}`)
+    }
+  })
+  consumerUnitCache.set(unit, errors)
+  return errors
+}
+
 function consumerViolations(units: readonly SourceUnit[]): string[] {
   const errors: string[] = []
   for (const unit of units) {
     if (!unit.path.startsWith(BOOTSTRAP) || STATING_ROOTS(unit.path) || WORKER_ROOTS(unit.path))
       continue
-    walk(unit.source, (node) => {
-      // `x?.stated`: the selection itself read as possibly absent.
-      if (ts.isPropertyAccessExpression(node) && node.questionDotToken !== undefined) {
-        const name = node.name.text
-        if (STATED.includes(name)) errors.push(`optional chain:${unit.path}:${name}`)
-      }
-      // `x.stated?.member` / `x.stated?.[key]`: a member of a selection reached as if it could be absent.
-      if (
-        (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) &&
-        node.questionDotToken !== undefined
-      ) {
-        const name = statedName(node.expression)
-        if (name !== undefined) errors.push(`optional chain:${unit.path}:${name}`)
-      }
-      if (ts.isCallExpression(node) && node.questionDotToken !== undefined) {
-        const name = statedName(node.expression)
-        if (name !== undefined) errors.push(`optional call:${unit.path}:${name}`)
-      }
-      if (!ts.isBinaryExpression(node)) return
-      if (node.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken) {
-        const name = statedName(node.left)
-        if (name !== undefined) errors.push(`default:${unit.path}:${name}`)
-        return
-      }
-      if (!EQUALITY.includes(node.operatorToken.kind)) return
-      for (const [side, other] of [
-        [node.left, node.right],
-        [node.right, node.left],
-      ] as const) {
-        const name = statedName(side)
-        if (name === undefined) continue
-        if (isUndefined(other)) errors.push(`undefined check:${unit.path}:${name}`)
-        else if (isNull(other) && REQUIRED.includes(name))
-          errors.push(`null check:${unit.path}:${name}`)
-      }
-    })
+    errors.push(...consumerViolationsForUnit(unit))
   }
   return errors
+}
+
+function retiredViolationsForUnit(unit: SourceUnit): readonly string[] {
+  const cached = retiredUnitCache.get(unit)
+  if (cached !== undefined) return cached
+  const errors = new Set<string>()
+  if (RETIRED.some((name) => unit.text.includes(name))) {
+    walk(unit.source, (node) => {
+      if (ts.isIdentifier(node) && RETIRED.includes(node.text))
+        errors.add(`retired:${unit.path}:${node.text}`)
+    })
+  }
+  const list = [...errors]
+  retiredUnitCache.set(unit, list)
+  return list
 }
 
 function retiredViolations(units: readonly SourceUnit[]): string[] {
   const errors = new Set<string>()
   for (const unit of units) {
     if (!unit.path.startsWith(PREFIX)) continue
-    walk(unit.source, (node) => {
-      if (ts.isIdentifier(node) && RETIRED.includes(node.text))
-        errors.add(`retired:${unit.path}:${node.text}`)
-    })
+    for (const err of retiredViolationsForUnit(unit)) errors.add(err)
   }
   return [...errors]
 }
@@ -284,32 +308,40 @@ export function standaloneSelectionViolations(units: readonly SourceUnit[]): str
   ].sort()
 }
 
-test('the partition lists are disjoint and cover the contract once', () => {
-  expect(new Set(STATED).size).toBe(STATED.length)
-  // RFC-432: the ten session-scoped selections joined the required group (39 → 49; optional 17 → 7).
-  // RFC-433: the last seven left the optional group — two required (49 → 51), five nullable (6 → 11).
-  // RFC-527: candidate delivery and conflict merge left the nullable group — standalone selects the local effects
-  // (51 → 53, 11 → 9).
-  // RFC-531: the nullable repository remote became two required selections stated as factories — the mirror refresh a
-  // session factory, the mirrors built over the session's store in both deployments (62 → 63, 53 → 55, 9 → 8; session
-  // factories 10 → 11, factories 11 → 13).
-  // RFC-532: the database installation left the nullable group — standalone states its local installation (55 → 56,
-  // 8 → 7).
-  expect(STATED).toHaveLength(63)
-  expect(REQUIRED).toHaveLength(56)
-  expect(NULLABLE).toHaveLength(7)
-  expect(SESSION_FACTORIES).toHaveLength(11)
-  expect(SESSION_BUILT).toEqual(['repositoryMirrors'])
-  expect(FACTORIES).toHaveLength(13)
-  expect(new Set(FACTORIES).size).toBe(FACTORIES.length)
-  for (const name of FACTORIES) expect(REQUIRED).toContain(name)
-})
+test(
+  'the partition lists are disjoint and cover the contract once',
+  () => {
+    expect(new Set(STATED).size).toBe(STATED.length)
+    // RFC-432: the ten session-scoped selections joined the required group (39 → 49; optional 17 → 7).
+    // RFC-433: the last seven left the optional group — two required (49 → 51), five nullable (6 → 11).
+    // RFC-527: candidate delivery and conflict merge left the nullable group — standalone selects the local effects
+    // (51 → 53, 11 → 9).
+    // RFC-531: the nullable repository remote became two required selections stated as factories — the mirror refresh a
+    // session factory, the mirrors built over the session's store in both deployments (62 → 63, 53 → 55, 9 → 8; session
+    // factories 10 → 11, factories 11 → 13).
+    // RFC-532: the database installation left the nullable group — standalone states its local installation (55 → 56,
+    // 8 → 7).
+    expect(STATED).toHaveLength(63)
+    expect(REQUIRED).toHaveLength(56)
+    expect(NULLABLE).toHaveLength(7)
+    expect(SESSION_FACTORIES).toHaveLength(11)
+    expect(SESSION_BUILT).toEqual(['repositoryMirrors'])
+    expect(FACTORIES).toHaveLength(13)
+    expect(new Set(FACTORIES).size).toBe(FACTORIES.length)
+    for (const name of FACTORIES) expect(REQUIRED).toContain(name)
+  },
+  TEST_TIMEOUT_MS,
+)
 
-test('live corpus: the selection contract, the standalone profile and its consumers hold', () => {
-  const units = real()
-  expect(units.length).toBeGreaterThanOrEqual(2000)
-  expect(standaloneSelectionViolations(units)).toEqual([])
-})
+test(
+  'live corpus: the selection contract, the standalone profile and its consumers hold',
+  () => {
+    const units = real()
+    expect(units.length).toBeGreaterThanOrEqual(2000)
+    expect(standaloneSelectionViolations(units)).toEqual([])
+  },
+  TEST_TIMEOUT_MS,
+)
 
 const replace = (path: string, edit: (text: string) => string) =>
   real().map((unit) => (unit.path === path ? sourceUnit(path, edit(unit.text)) : unit))
@@ -479,47 +511,55 @@ const NEGATIVES: readonly [string, string, (text: string) => string, string][] =
   ],
 ]
 for (const [name, path, edit, violation] of NEGATIVES)
-  test('negative fixture over the corpus rejects ' + name, () => {
-    const units = replace(path, edit)
-    expect(units.find((unit) => unit.path === path)!.text).not.toBe(
-      real().find((unit) => unit.path === path)!.text,
-    )
-    expect(standaloneSelectionViolations(units)).toContain(violation)
-  })
+  test(
+    'negative fixture over the corpus rejects ' + name,
+    () => {
+      const units = replace(path, edit)
+      expect(units.find((unit) => unit.path === path)!.text).not.toBe(
+        real().find((unit) => unit.path === path)!.text,
+      )
+      expect(standaloneSelectionViolations(units)).toContain(violation)
+    },
+    TEST_TIMEOUT_MS,
+  )
 
-test('negative fixtures over fabricated units alone: every matcher still bites', () => {
-  const only = (path: string, text: string) =>
-    standaloneSelectionViolations([sourceUnit(path, text)])
-  expect(only(PROFILE, 'interface Other {}')).toContain('single selections declaration')
-  expect(only(PREFIX + 'bootstrap/x.ts', 'const a = input.workspaceContent?.bind(ref)')).toContain(
-    `optional chain:${PREFIX}bootstrap/x.ts:workspaceContent`,
-  )
-  expect(only(PREFIX + 'bootstrap/x.ts', 'const a = input.selections?.workspaceContent')).toContain(
-    `optional chain:${PREFIX}bootstrap/x.ts:workspaceContent`,
-  )
-  // The maintenance Worker's own effect families are not deployment selections.
-  expect(
-    only(
-      PREFIX + 'bootstrap/maintenanceWorkerGraph.ts',
-      'const a = workerEffects?.taskArchive',
-    ).filter((v) => v.startsWith('optional chain')),
-  ).toEqual([])
-  expect(only(PREFIX + 'bootstrap/x.ts', 'if (input.evidenceArtifacts !== null) run()')).toContain(
-    `null check:${PREFIX}bootstrap/x.ts:evidenceArtifacts`,
-  )
-  // A hosted-only capability is switched off by `null`; the explicit check is the intended consumer.
-  expect(
-    only(PREFIX + 'bootstrap/x.ts', 'if (input.taskRecovery !== null) run()').filter((v) =>
-      v.startsWith('null check'),
-    ),
-  ).toEqual([])
-  // The hosted root states its values and is not a consumer.
-  expect(
-    only(PREFIX + 'bootstrap/crewstation.ts', 'const a = input.workspaceContent ?? b').filter((v) =>
-      v.startsWith('default'),
-    ),
-  ).toEqual([])
-  expect(only(PREFIX + 'modules/x.ts', 'selectTaskRunRootSelection()')).toContain(
-    `retired:${PREFIX}modules/x.ts:selectTaskRunRootSelection`,
-  )
-})
+test(
+  'negative fixtures over fabricated units alone: every matcher still bites',
+  () => {
+    const only = (path: string, text: string) =>
+      standaloneSelectionViolations([sourceUnit(path, text)])
+    expect(only(PROFILE, 'interface Other {}')).toContain('single selections declaration')
+    expect(
+      only(PREFIX + 'bootstrap/x.ts', 'const a = input.workspaceContent?.bind(ref)'),
+    ).toContain(`optional chain:${PREFIX}bootstrap/x.ts:workspaceContent`)
+    expect(
+      only(PREFIX + 'bootstrap/x.ts', 'const a = input.selections?.workspaceContent'),
+    ).toContain(`optional chain:${PREFIX}bootstrap/x.ts:workspaceContent`)
+    // The maintenance Worker's own effect families are not deployment selections.
+    expect(
+      only(
+        PREFIX + 'bootstrap/maintenanceWorkerGraph.ts',
+        'const a = workerEffects?.taskArchive',
+      ).filter((v) => v.startsWith('optional chain')),
+    ).toEqual([])
+    expect(
+      only(PREFIX + 'bootstrap/x.ts', 'if (input.evidenceArtifacts !== null) run()'),
+    ).toContain(`null check:${PREFIX}bootstrap/x.ts:evidenceArtifacts`)
+    // A hosted-only capability is switched off by `null`; the explicit check is the intended consumer.
+    expect(
+      only(PREFIX + 'bootstrap/x.ts', 'if (input.taskRecovery !== null) run()').filter((v) =>
+        v.startsWith('null check'),
+      ),
+    ).toEqual([])
+    // The hosted root states its values and is not a consumer.
+    expect(
+      only(PREFIX + 'bootstrap/crewstation.ts', 'const a = input.workspaceContent ?? b').filter(
+        (v) => v.startsWith('default'),
+      ),
+    ).toEqual([])
+    expect(only(PREFIX + 'modules/x.ts', 'selectTaskRunRootSelection()')).toContain(
+      `retired:${PREFIX}modules/x.ts:selectTaskRunRootSelection`,
+    )
+  },
+  TEST_TIMEOUT_MS,
+)

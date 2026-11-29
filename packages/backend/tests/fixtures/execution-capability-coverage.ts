@@ -29,6 +29,8 @@ const live = (file: string, anchor: string): CoverageEvidence => ({
 
 const workflowMatrix = (anchor: string): CoverageEvidence =>
   e2e('e2e/workflow-matrix.spec.ts', anchor)
+const workflowMatrixAdvanced = (anchor: string): CoverageEvidence =>
+  e2e('e2e/workflow-matrix-advanced.spec.ts', anchor)
 
 export const RUNTIME_SCENARIOS = [
   'success',
@@ -51,17 +53,17 @@ export const EXECUTION_CAPABILITY_COVERAGE = {
     { id: 'wrapper-git', evidence: [workflowMatrix('wrapper-git: waits for its external input')] },
     {
       id: 'wrapper-loop',
-      evidence: [workflowMatrix('wrapper-loop review: rejection injects reason')],
+      evidence: [workflowMatrixAdvanced('wrapper-loop review: rejection injects reason')],
     },
     {
       id: 'wrapper-fanout',
       evidence: [workflowMatrix('wrapper-fanout: shards paths')],
     },
-    { id: 'review', evidence: [workflowMatrix('mixed wrappers + humans:')] },
-    { id: 'clarify', evidence: [workflowMatrix('clarify: agent asks,')] },
+    { id: 'review', evidence: [workflowMatrixAdvanced('mixed wrappers + humans:')] },
+    { id: 'clarify', evidence: [workflowMatrixAdvanced('clarify: agent asks,')] },
     {
       id: 'clarify-cross-agent',
-      evidence: [workflowMatrix('clarify-cross-agent: only the asker reruns')],
+      evidence: [workflowMatrixAdvanced('clarify-cross-agent: only the asker reruns')],
     },
     {
       id: 'call-workflow',
@@ -174,22 +176,22 @@ export const EXECUTION_CAPABILITY_COVERAGE = {
     {
       id: 'wrapper-git::wrapper-git',
       classification: 'supported',
-      evidence: [workflowMatrix('git inside git preserves')],
+      evidence: [workflowMatrixAdvanced('git inside git preserves')],
     },
     {
       id: 'wrapper-git::wrapper-loop',
       classification: 'supported',
-      evidence: [workflowMatrix('loop inside git produces')],
+      evidence: [workflowMatrixAdvanced('loop inside git produces')],
     },
     {
       id: 'wrapper-git::wrapper-fanout',
       classification: 'supported',
-      evidence: [workflowMatrix('git around fanout merges')],
+      evidence: [workflowMatrixAdvanced('git around fanout merges')],
     },
     {
       id: 'wrapper-loop::wrapper-git',
       classification: 'supported',
-      evidence: [workflowMatrix('git inside loop exposes')],
+      evidence: [workflowMatrixAdvanced('git inside loop exposes')],
     },
     {
       // RFC-354: loop-in-loop is supported at any depth (frames). The daemon
@@ -198,14 +200,14 @@ export const EXECUTION_CAPABILITY_COVERAGE = {
       id: 'wrapper-loop::wrapper-loop',
       classification: 'supported',
       evidence: [
-        workflowMatrix('loop-in-loop: every outer round opens a fresh inner generation'),
+        workflowMatrixAdvanced('loop-in-loop: every outer round opens a fresh inner generation'),
         fast('packages/backend/tests/rfc354-nested-loop-frames.test.ts', 'loop-in-loop'),
       ],
     },
     {
       id: 'wrapper-loop::wrapper-fanout',
       classification: 'supported',
-      evidence: [workflowMatrix('loop around fanout uses')],
+      evidence: [workflowMatrixAdvanced('loop around fanout uses')],
     },
     // RFC-354: a wrapper inside a fan-out body is rejected at SCHEMA time
     // (`wrapper-fanout-unsupported-inner-kind`, the launch gate never starts the
@@ -400,7 +402,7 @@ export const EXECUTION_CAPABILITY_COVERAGE = {
           'packages/backend/tests/rfc354-nested-depth3-frames.test.ts',
           'depth 3: loop ⊃ git ⊃ loop ⊃ agent',
         ),
-        workflowMatrix('depth-3 nesting: each outer round opens its own git generation'),
+        workflowMatrixAdvanced('depth-3 nesting: each outer round opens its own git generation'),
         e2e('e2e/rfc354-nested-frames-ui.spec.ts', '运行历史按帧分组成四组'),
       ],
     },
@@ -427,8 +429,8 @@ export const EXECUTION_CAPABILITY_COVERAGE = {
     },
     { id: 'input-rejection', evidence: [workflowMatrix('rejects missing, unknown')] },
     { id: 'file-artifacts', evidence: [workflowMatrix('output kinds: scalar')] },
-    { id: 'human-review-reject-approve', evidence: [workflowMatrix('review rejection')] },
-    { id: 'self-and-cross-clarify', evidence: [workflowMatrix('clarify-cross-agent:')] },
+    { id: 'human-review-reject-approve', evidence: [workflowMatrixAdvanced('review rejection')] },
+    { id: 'self-and-cross-clarify', evidence: [workflowMatrixAdvanced('clarify-cross-agent:')] },
     {
       id: 'daemon-crash-and-resume',
       evidence: [e2e('e2e/crash-recovery.spec.ts', 'SIGKILL daemon mid-task')],

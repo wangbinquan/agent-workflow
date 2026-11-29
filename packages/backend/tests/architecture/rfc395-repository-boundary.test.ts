@@ -1,13 +1,11 @@
 // RFC-395 II-a A2: one repository projection and one unbound predicate, with the old storage facts confined to adapters.
-import { expect, setDefaultTimeout, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import ts from 'typescript'
 import { packageSrcUnits, sourceUnit, type SourceUnit } from './census'
 
-// Parsing every backend source took 5.32 s and timed out at the 5 s default on
-// backend-macos-nightly run 40859820668 (shard 1/12, 2026-10-29). allow 20 s.
-setDefaultTimeout(20_000)
+const SLOW_TEST_TIMEOUT_MS = 20_000
 
 const root = resolve(import.meta.dir, '../../../..')
 const source = (path: string) => readFileSync(resolve(root, 'packages/backend/src', path), 'utf8')
@@ -250,16 +248,20 @@ function callsProjection(text: string, name: string): boolean {
   return found
 }
 
-test('backend readers use the shared unbound predicate and the single ancestor closure', () => {
-  const units = packageSrcUnits(root, 'backend')
-  expect(units.length).toBeGreaterThan(1000)
-  expect(
-    units.flatMap((unit) => inlineUnboundPredicates(unit).map((hit) => `${unit.path}: ${hit}`)),
-  ).toEqual([])
-  expect(
-    units.flatMap((unit) => retiredProjectionNames(unit).map((hit) => `${unit.path}: ${hit}`)),
-  ).toEqual([])
-})
+test(
+  'backend readers use the shared unbound predicate and the single ancestor closure',
+  () => {
+    const units = packageSrcUnits(root, 'backend')
+    expect(units.length).toBeGreaterThan(1000)
+    expect(
+      units.flatMap((unit) => inlineUnboundPredicates(unit).map((hit) => `${unit.path}: ${hit}`)),
+    ).toEqual([])
+    expect(
+      units.flatMap((unit) => retiredProjectionNames(unit).map((hit) => `${unit.path}: ${hit}`)),
+    ).toEqual([])
+  },
+  SLOW_TEST_TIMEOUT_MS,
+)
 
 test('negative fixtures cover operand order, coercion, length, truthiness, aliases, helpers and SQL', () => {
   for (const text of [

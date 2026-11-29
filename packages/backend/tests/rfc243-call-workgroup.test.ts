@@ -39,6 +39,8 @@ import { buildActor } from '../src/auth/actor'
 import { runGit } from '../src/platform/execution/local/gitProcess'
 import { seedTestDefaultOpencodeRuntime } from './helpers/executionRuntimeFixture'
 import { createAgent, createWorkgroup } from './helpers/model/resourceWrites'
+import { installTaskLifecycleAfterCommitTestPump } from './helpers/taskLifecycleCommittedEvents'
+import { testTaskTerminalWatch } from './helpers/taskTerminalWatch'
 
 const ulid = monotonicFactory()
 
@@ -79,6 +81,11 @@ async function buildHarness(): Promise<Harness> {
   process.env.SCENARIO_PLAN_FILE = planFile
   process.env.SCENARIO_STATE_DIR = stateDir
   const db = createInMemoryDb()
+  const uninstallAfterCommitPump = installTaskLifecycleAfterCommitTestPump(db, {
+    onExecutionWatch(_db, taskId, status) {
+      testTaskTerminalWatch(db).notify(taskId, status)
+    },
+  })
   await seedTestDefaultOpencodeRuntime(db)
   return {
     db,
@@ -88,6 +95,7 @@ async function buildHarness(): Promise<Harness> {
     stateDir,
     planFile,
     cleanup: () => {
+      uninstallAfterCommitPump()
       rmSync(tmp, { recursive: true, force: true })
       if (previousPlan === undefined) delete process.env.SCENARIO_PLAN_FILE
       else process.env.SCENARIO_PLAN_FILE = previousPlan

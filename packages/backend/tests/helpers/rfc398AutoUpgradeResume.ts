@@ -144,74 +144,78 @@ async function atPoint(f: AutoUpgradeFixture, point: string) {
 export function registerResumePoint(point: string): void {
   if (!RESUME_POINTS.includes(point)) throw new Error(`unknown RFC-398 resume point ${point}`)
   for (const victim of victims) {
-    test(`${point}: SIGKILL ${victim} preserves one operation and the durable acceptance decision`, async () => {
-      const f = await autoUpgradeFixture()
-      try {
-        const negative = point === 'acceptance-unpublished' || committed.includes(point)
-        if (negative) f.flag('negative-health')
-        const { parent, child } = await atPoint(f, point)
-        if (point === 'intent') expect(f.journals()).toHaveLength(0)
-        const firstId = f.sessions()[0]!.operationId
-        const sourceBefore = readFileSync(join(f.home, 'db.sqlite'))
-        const verifyCalls = f.events().filter((e) => e.point === 'verify-called').length
-        if (victim !== 'parent') f.kill(child)
-        if (victim !== 'child') f.kill(parent.process.pid)
-        await parent.exited
-        f.flag('negative-health', false)
-        f.flag('source-changed', false)
-        f.release(point)
-        if (point === 'refused') {
-          await f.wait(() =>
-            !isProcessAlive(child) ||
-            !existsSync(join(f.home, 'database-migrations/auto-upgrade/active.json'))
-              ? true
-              : null,
-          )
-          expect(f.sessions()[0]!.records.at(-1)).toMatchObject({
-            kind: 'refused',
-            data: { reason: 'plan-blocked' },
-          })
-          clearTarget(f)
-        }
-        const next = f.start()
-        // Killing P alone does not interrupt C's already computed negative result. C must
-        // publish it and roll back. Killing C before publication allows a new healthy verify.
-        const mustRollback =
-          committed.includes(point) || (point === 'acceptance-unpublished' && victim === 'parent')
-        if (mustRollback) {
-          expect(await next.exited).toBe(1)
-          expect(f.sessions()[0]).toMatchObject({
-            operationId: firstId,
-            outcome: 'failed',
-            verificationFailed: true,
-          })
-          expect(f.journals()[0]!.payload.status).toBe('rolled-back')
-          expect(readFileSync(join(f.home, 'db.sqlite'))).toEqual(sourceBefore)
-          expect(f.events().filter((e) => e.point === 'verify-called')).toHaveLength(verifyCalls)
-          expect(existsSync(join(f.home, 'database-generation.json'))).toBe(false)
-          expect(next.error).toContain('--retry')
-        } else {
-          await f.ready()
-          expect(f.sessions()[0]).toMatchObject({
-            operationId: firstId,
-            outcome: 'completed',
-            verificationFailed: false,
-          })
-          expect(f.journals()[0]!.payload.phase).toBe('verified')
-          expect(f.sessions()[0]!.records.some((r) => r.kind === 'verify-failed')).toBe(false)
-          if (point === 'failure-source-changed')
-            expect(f.journals()[0]!.payload.run!.ordinal).toBe(1)
-          if (point === 'acceptance-unpublished')
-            expect(f.events().filter((e) => e.point === 'verify-called').length).toBeGreaterThan(
-              verifyCalls,
+    test.concurrent(
+      `${point}: SIGKILL ${victim} preserves one operation and the durable acceptance decision`,
+      async () => {
+        const f = await autoUpgradeFixture()
+        try {
+          const negative = point === 'acceptance-unpublished' || committed.includes(point)
+          if (negative) f.flag('negative-health')
+          const { parent, child } = await atPoint(f, point)
+          if (point === 'intent') expect(f.journals()).toHaveLength(0)
+          const firstId = f.sessions()[0]!.operationId
+          const sourceBefore = readFileSync(join(f.home, 'db.sqlite'))
+          const verifyCalls = f.events().filter((e) => e.point === 'verify-called').length
+          if (victim !== 'parent') f.kill(child)
+          if (victim !== 'child') f.kill(parent.process.pid)
+          await parent.exited
+          f.flag('negative-health', false)
+          f.flag('source-changed', false)
+          f.release(point)
+          if (point === 'refused') {
+            await f.wait(() =>
+              !isProcessAlive(child) ||
+              !existsSync(join(f.home, 'database-migrations/auto-upgrade/active.json'))
+                ? true
+                : null,
             )
+            expect(f.sessions()[0]!.records.at(-1)).toMatchObject({
+              kind: 'refused',
+              data: { reason: 'plan-blocked' },
+            })
+            clearTarget(f)
+          }
+          const next = f.start()
+          // Killing P alone does not interrupt C's already computed negative result. C must
+          // publish it and roll back. Killing C before publication allows a new healthy verify.
+          const mustRollback =
+            committed.includes(point) || (point === 'acceptance-unpublished' && victim === 'parent')
+          if (mustRollback) {
+            expect(await next.exited).toBe(1)
+            expect(f.sessions()[0]).toMatchObject({
+              operationId: firstId,
+              outcome: 'failed',
+              verificationFailed: true,
+            })
+            expect(f.journals()[0]!.payload.status).toBe('rolled-back')
+            expect(readFileSync(join(f.home, 'db.sqlite'))).toEqual(sourceBefore)
+            expect(f.events().filter((e) => e.point === 'verify-called')).toHaveLength(verifyCalls)
+            expect(existsSync(join(f.home, 'database-generation.json'))).toBe(false)
+            expect(next.error).toContain('--retry')
+          } else {
+            await f.ready()
+            expect(f.sessions()[0]).toMatchObject({
+              operationId: firstId,
+              outcome: 'completed',
+              verificationFailed: false,
+            })
+            expect(f.journals()[0]!.payload.phase).toBe('verified')
+            expect(f.sessions()[0]!.records.some((r) => r.kind === 'verify-failed')).toBe(false)
+            if (point === 'failure-source-changed')
+              expect(f.journals()[0]!.payload.run!.ordinal).toBe(1)
+            if (point === 'acceptance-unpublished')
+              expect(f.events().filter((e) => e.point === 'verify-called').length).toBeGreaterThan(
+                verifyCalls,
+              )
+          }
+          expect(f.sessions()).toHaveLength(1)
+          expect(f.journals()).toHaveLength(1)
+        } finally {
+          await f.close()
         }
-        expect(f.sessions()).toHaveLength(1)
-        expect(f.journals()).toHaveLength(1)
-      } finally {
-        await f.close()
-      }
-    }, 240_000)
+      },
+      240_000,
+    )
   }
 }
 

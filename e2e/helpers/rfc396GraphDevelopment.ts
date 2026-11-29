@@ -106,7 +106,11 @@ export function createGraphDevelopmentSuite(slug: string): GraphDevelopmentSuite
   async function setup(): Promise<void> {
     const baseHome = process.env.RFC396_E2E_HOME
     const home = baseHome ? join(baseHome, slug) : undefined
-    daemon = await startDaemon({ stubMode: 'graph-development', home })
+    daemon = await startDaemon({
+      stubMode: 'graph-development',
+      home,
+      extraEnv: { AW_E2E_OBSERVER_POLL_CAP_MS: '1000' },
+    })
     daemonHandles.push(daemon)
     mocks = new SystemMockClient(
       process.env.AW_SYSTEM_MOCK_CONTROL_URL!,
@@ -822,7 +826,11 @@ export function createGraphDevelopmentSuite(slug: string): GraphDevelopmentSuite
       state: finalMrState,
     })
     if (finalMrState === 'closed') {
-      daemon = await startDaemon({ stubMode: 'graph-development', home: daemon.home })
+      daemon = await startDaemon({
+        stubMode: 'graph-development',
+        home: daemon.home,
+        extraEnv: { AW_E2E_OBSERVER_POLL_CAP_MS: '1000' },
+      })
       daemonHandles.push(daemon)
       const recovered = await caseProjection()
       expect(recovered.case.id).toBe(caseId)

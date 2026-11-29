@@ -138,6 +138,87 @@ const DEFERRED_PREPARATION = resolve(
 )
 const TEST_HOME = mkdtempSync(join(tmpdir(), 'aw-rfc287-t13-home-'))
 
+// RFC-631: local HTTP git failure/hang stub replacing unroutable black-hole `10.255.255.1:9`.
+// `/fail-503/*` returns real HTTP 503 (classified `retryable-network` by `gitFailureClass.ts`)
+// so git fails in ~20ms; `/hang/*` holds connections until aborted or explicitly released.
+let localFailServer: ReturnType<typeof Bun.serve> | null = null
+const hangingRequests = new Map<string, Set<() => void>>()
+const armedToggleTags = new Set<string>()
+
+function ensureLocalFailServer(): ReturnType<typeof Bun.serve> {
+  if (localFailServer !== null) return localFailServer
+  localFailServer = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    fetch(req) {
+      const { pathname } = new URL(req.url)
+      const hangMatch = /^\/hang\/([^/]+)\.git(?:\/|$)/.exec(pathname)
+      const toggleMatch = /^\/toggle\/([^/]+)\.git(?:\/|$)/.exec(pathname)
+      const tag =
+        hangMatch?.[1] ??
+        (toggleMatch && armedToggleTags.has(toggleMatch[1]!) ? toggleMatch[1]! : null)
+      if (tag !== null) {
+        return new Promise<Response>((resolveResponse) => {
+          let settled = false
+          let bucket = hangingRequests.get(tag)
+          if (!bucket) {
+            bucket = new Set()
+            hangingRequests.set(tag, bucket)
+          }
+          const finish = () => {
+            if (settled) return
+            settled = true
+            bucket!.delete(finish)
+            resolveResponse(new Response('Service Unavailable\n', { status: 503 }))
+          }
+          bucket.add(finish)
+          req.signal.addEventListener('abort', finish, { once: true })
+        })
+      }
+      return new Response('Service Unavailable\n', { status: 503 })
+    },
+  })
+  return localFailServer
+}
+
+function fail503Url(name = 'nope.git', credentials = ''): string {
+  const port = ensureLocalFailServer().port
+  return `http://${credentials}127.0.0.1:${port}/fail-503/${name}`
+}
+
+function hangUrl(tag: string): string {
+  const port = ensureLocalFailServer().port
+  return `http://127.0.0.1:${port}/hang/${tag}.git`
+}
+
+function toggleUrl(tag: string): string {
+  const port = ensureLocalFailServer().port
+  return `http://127.0.0.1:${port}/toggle/${tag}.git`
+}
+
+function armToggleHang(tag: string): void {
+  armedToggleTags.add(tag)
+}
+
+function releaseHang(tag: string): void {
+  armedToggleTags.delete(tag)
+  const bucket = hangingRequests.get(tag)
+  if (!bucket) return
+  for (const finish of [...bucket]) finish()
+}
+
+function stopLocalFailServer(): void {
+  armedToggleTags.clear()
+  for (const bucket of hangingRequests.values()) {
+    for (const finish of [...bucket]) finish()
+  }
+  hangingRequests.clear()
+  if (localFailServer !== null) {
+    localFailServer.stop(true)
+    localFailServer = null
+  }
+}
+
 // 最小合法定义——本用例测的是「准备阶段」，节点跑不跑无关紧要（准备失败时压根
 // 到不了调度）。形状照 gettask-multi-repo 的现成夹具。
 const WF_DEF = { $schema_version: 1, inputs: [], nodes: [], edges: [] } as const
@@ -204,8 +285,8 @@ describe('RFC-287 T13 — 延后准备（G7 核心）', () => {
       {
         workflowId,
         name: 'deferred-fail',
-        // 不可路由地址：克隆必然失败，且失败发生在「落行之后」。
-        repoUrl: 'http://10.255.255.1:9/nope.git',
+        // 本地 HTTP 503 桩：真实 git clone 必然失败，且失败发生在「落行之后」。
+        repoUrl: fail503Url(),
         inputs: {},
       } as never,
       {
@@ -328,7 +409,7 @@ describe('RFC-287 T13 — 延后准备（G7 核心）', () => {
         {
           workflowId,
           name: 'eager',
-          repoUrl: 'http://10.255.255.1:9/nope.git',
+          repoUrl: fail503Url(),
           inputs: {},
         } as never,
         {
@@ -441,7 +522,7 @@ describe('RFC-287 T13 — 重试准备（AC-11）', () => {
       {
         workflowId: s.workflowId,
         name: 'retry-prep',
-        repoUrl: 'http://10.255.255.1:9/nope.git',
+        repoUrl: fail503Url(),
         inputs: {},
       } as never,
       {
@@ -524,8 +605,8 @@ describe('RFC-287 G6 — 基线同步窗口化重试', () => {
         {
           workflowId: s.workflowId,
           name,
-          // 不可路由 ⇒ 连接超时 ⇒ 分类为 retryable-network。
-          repoUrl: 'http://10.255.255.1:9/nope.git',
+          // 本地 HTTP 503 桩 ⇒ 真实 git 报错 503 ⇒ 分类为 retryable-network。
+          repoUrl: fail503Url(),
           inputs: {},
         } as never,
         {
@@ -550,40 +631,46 @@ describe('RFC-287 G6 — 基线同步窗口化重试', () => {
     const dbA = createInMemoryDb()
     const s = await seed(dbA)
     const t0 = Date.now()
-    const task = await launchTestTask(
-      {
-        workflowId: s.workflowId,
-        name: 'g7-async',
-        // 不可路由：真去连要耗满 cloneTimeoutMs（3s）+ 窗口（4s）。
-        repoUrl: 'http://10.255.255.1:9/nope.git',
-        inputs: {},
-      } as never,
-      {
-        db: dbA,
-        actorUserId: s.userId,
-        appHome: TEST_HOME,
-        launchProvenance: { kind: 'direct-json', initiator: 'manual' },
-        deferRepoPreparation: true,
-        cloneTimeoutMs: 3_000,
-        gitBaselineSyncWindowMs: 4_000,
-      } as never,
-    )
-    const elapsed = Date.now() - t0
-    // 返回必须**远快于**准备本身。给 1.5s 余量：真同步的话至少 3s 起步。
-    expect(elapsed).toBeLessThan(1_500)
-    // 返回的是尚未准备的占位态——AC-10 把不变量从「有任务行就有工作树」改成
-    // 「`__repo_prep__` 行 done 之后才有工作树」，正是为了这一刻。
-    expect(task.status).toBe('pending')
-    expect(task.worktreePath).toBe('')
-    // 而准备确实在后台推进，并最终把任务落到 failed（远端不可达）。
-    await msUntilTerminal(dbA, task.id)
-    const { nodeRuns } = tablesOf(dbA)
-    const after = (await readTaskFixtures(dbA, { id: task.id }))[0]
-    expect(after?.status).toBe('failed')
-    const prep = (await dbA.select().from(nodeRuns).where(eq(nodeRuns.taskId, task.id))).find(
-      (r) => r.nodeId === REPO_PREP_NODE_ID,
-    )
-    expect(prep?.status).toBe('failed')
+    try {
+      const task = await launchTestTask(
+        {
+          workflowId: s.workflowId,
+          name: 'g7-async',
+          // 可控挂起桩：真同步等待会卡住直到释放/超时。
+          repoUrl: hangUrl('g7-async'),
+          inputs: {},
+        } as never,
+        {
+          db: dbA,
+          actorUserId: s.userId,
+          appHome: TEST_HOME,
+          launchProvenance: { kind: 'direct-json', initiator: 'manual' },
+          deferRepoPreparation: true,
+          cloneTimeoutMs: 3_000,
+          gitBaselineSyncWindowMs: 0,
+        } as never,
+      )
+      const elapsed = Date.now() - t0
+      // 返回必须**远快于**准备本身。给 1.5s 余量：真同步的话至少 3s 起步。
+      expect(elapsed).toBeLessThan(1_500)
+      // 返回的是尚未准备的占位态——AC-10 把不变量从「有任务行就有工作树」改成
+      // 「`__repo_prep__` 行 done 之后才有工作树」，正是为了这一刻。
+      expect(task.status).toBe('pending')
+      expect(task.worktreePath).toBe('')
+      // 断言完非阻塞返回后立即释放挂起，快速落到 failed。
+      releaseHang('g7-async')
+      // 而准备确实在后台推进，并最终把任务落到 failed（远端不可达）。
+      await msUntilTerminal(dbA, task.id)
+      const { nodeRuns } = tablesOf(dbA)
+      const after = (await readTaskFixtures(dbA, { id: task.id }))[0]
+      expect(after?.status).toBe('failed')
+      const prep = (await dbA.select().from(nodeRuns).where(eq(nodeRuns.taskId, task.id))).find(
+        (r) => r.nodeId === REPO_PREP_NODE_ID,
+      )
+      expect(prep?.status).toBe('failed')
+    } finally {
+      releaseHang('g7-async')
+    }
   }, 90_000)
 
   test('窗口耗尽后仍按失败收场，且原因不被重试吞掉', async () => {
@@ -593,7 +680,7 @@ describe('RFC-287 G6 — 基线同步窗口化重试', () => {
       {
         workflowId: s.workflowId,
         name: 'g6-exhaust',
-        repoUrl: 'http://10.255.255.1:9/nope.git',
+        repoUrl: fail503Url(),
         inputs: {},
       } as never,
       {
@@ -603,7 +690,7 @@ describe('RFC-287 G6 — 基线同步窗口化重试', () => {
         launchProvenance: { kind: 'direct-json', initiator: 'manual' },
         deferRepoPreparation: true,
         cloneTimeoutMs: 1_000,
-        gitBaselineSyncWindowMs: 2_000,
+        gitBaselineSyncWindowMs: 1_500,
       } as never,
     )
     await settle(db4, task.id)
@@ -703,7 +790,7 @@ describe('RFC-287 AC-11/AC-16 — 重试准备仓库', () => {
       {
         workflowId: s.workflowId,
         name,
-        repoUrl: 'http://10.255.255.1:9/nope.git',
+        repoUrl: fail503Url(),
         inputs: {},
       } as never,
       {
@@ -732,7 +819,7 @@ describe('RFC-287 AC-11/AC-16 — 重试准备仓库', () => {
       {
         workflowId: s.workflowId,
         name: 'ac10-repourl',
-        repoUrl: 'http://u:secret@10.255.255.1:9/nope.git',
+        repoUrl: fail503Url('nope.git', 'u:secret@'),
         inputs: {},
       } as never,
       {
@@ -860,7 +947,7 @@ describe('RFC-287 AC-11/AC-16 — 重试准备仓库', () => {
     insertOne(db, cachedRepos, {
       id: cachedId,
       urlHash: 'bf3hash',
-      urlRedacted: 'http://10.255.255.1:9/nope.git',
+      urlRedacted: fail503Url(),
       urlEnc: null,
       localPath: '/tmp/aw-bf3-mirror',
       lastFetchedAt: 0,
@@ -1105,8 +1192,8 @@ describe('RFC-287 G7 —— 定时触发与手动启动同一套语义', () => {
           workflowId: s.workflowId,
           name: 'sched-prep-fail',
           inputs: {},
-          // 不可路由地址：克隆必然失败，且（接线正确时）失败发生在落行**之后**。
-          repoUrl: 'http://10.255.255.1:9/nope.git',
+          // 本地 HTTP 503 桩：克隆必然失败，且（接线正确时）失败发生在落行**之后**。
+          repoUrl: fail503Url(),
         },
         scheduleSpec: { kind: 'daily', at: '09:00', timezone: 'UTC' },
         enabled: true,
@@ -1320,12 +1407,13 @@ async function launchFailingPrep2(
   db: DbClient,
   s: { workflowId: string; userId: string },
   name: string,
+  repoUrl = fail503Url(),
 ): Promise<string> {
   const task = await launchTestTask(
     {
       workflowId: s.workflowId,
       name,
-      repoUrl: 'http://10.255.255.1:9/nope.git',
+      repoUrl,
       inputs: {},
     } as never,
     {
@@ -1350,30 +1438,37 @@ describe('RFC-287 AC-11 —— 重试立刻返回，准备在后台推进', () =
   test('retryNode 不等准备跑完（否则长克隆必然撞连接超时）', async () => {
     const db = createInMemoryDb()
     const s = await seed(db)
-    const id = await launchFailingPrep2(db, s, 'ac11-async')
+    const id = await launchFailingPrep2(db, s, 'ac11-async', toggleUrl('ac11-async'))
     const { nodeRuns } = tablesOf(db)
     const prep = (await db.select().from(nodeRuns).where(eq(nodeRuns.taskId, id))).find(
       (r) => r.nodeId === REPO_PREP_NODE_ID,
     )
-    const t0 = Date.now()
-    const returned = await createRetryEngine(db, {
-      appHome: TEST_HOME,
-      resumeWith: REPO_PREP_DEPS(db, s.userId, 3_000),
-    }).retry({
-      taskId: id,
-      nodeRunId: prep!.id,
-      cascade: false,
-    })
-    const elapsed = Date.now() - t0
-    expect(elapsed, '重试请求必须立刻返回，不能等准备跑完').toBeLessThan(1_500)
-    // 而且返回的是「重新准备中」的任务视图：CAS 回 pending 已同步完成。
-    expect(returned.status).toBe('pending')
-    // 后台确实在推进：等它落定后仍是 failed（远端不可达），且铸出了第二条准备行。
-    await settle(db, id)
-    const runs = (await db.select().from(nodeRuns).where(eq(nodeRuns.taskId, id))).filter(
-      (r) => r.nodeId === REPO_PREP_NODE_ID,
-    )
-    expect(runs.length, '后台确实重跑了准备').toBe(2)
+    armToggleHang('ac11-async')
+    try {
+      const t0 = Date.now()
+      const returned = await createRetryEngine(db, {
+        appHome: TEST_HOME,
+        resumeWith: REPO_PREP_DEPS(db, s.userId, 3_000),
+      }).retry({
+        taskId: id,
+        nodeRunId: prep!.id,
+        cascade: false,
+      })
+      const elapsed = Date.now() - t0
+      expect(elapsed, '重试请求必须立刻返回，不能等准备跑完').toBeLessThan(1_500)
+      // 而且返回的是「重新准备中」的任务视图：CAS 回 pending 已同步完成。
+      expect(returned.status).toBe('pending')
+      // 断言完非阻塞返回后释放挂起，让后台准备快速落定。
+      releaseHang('ac11-async')
+      // 后台确实在推进：等它落定后仍是 failed（远端不可达），且铸出了第二条准备行。
+      await settle(db, id)
+      const runs = (await db.select().from(nodeRuns).where(eq(nodeRuns.taskId, id))).filter(
+        (r) => r.nodeId === REPO_PREP_NODE_ID,
+      )
+      expect(runs.length, '后台确实重跑了准备').toBe(2)
+    } finally {
+      releaseHang('ac11-async')
+    }
   }, 120_000)
 
   // 三轮门（Codex 契约面）P2：重试铸出的准备行原本写死 `retryIndex:0 / 'initial'`，
@@ -1430,8 +1525,8 @@ describe('RFC-287 AC-14 —— 准备窗口内的取消', () => {
       {
         workflowId: s.workflowId,
         name: 'ac14-cancel',
-        // 不可路由 + 长超时：确保取消发生在 clone **还在跑**的时候，而不是失败之后。
-        repoUrl: 'http://10.255.255.1:9/nope.git',
+        // 本地挂起桩 + 长超时：确保取消发生在 clone **还在跑**的时候，而不是失败之后。
+        repoUrl: hangUrl('ac14-cancel'),
         inputs: {},
       } as never,
       {
@@ -1697,7 +1792,7 @@ describe('RFC-287 三轮门并发面 —— 准备窗口的两条 P0', () => {
       {
         workflowId: s.workflowId,
         name: 'f2-shutdown',
-        repoUrl: 'http://10.255.255.1:9/nope.git',
+        repoUrl: hangUrl('f2-shutdown'),
         inputs: {},
       } as never,
       {
@@ -2462,7 +2557,7 @@ describe('RFC-287 五轮门 —— 补齐零测试的两处', () => {
       {
         workflowId: s.workflowId,
         name: 'ac14-delete',
-        repoUrl: 'http://10.255.255.1:9/nope.git',
+        repoUrl: hangUrl('ac14-delete'),
         inputs: {},
       } as never,
       {
@@ -2494,5 +2589,8 @@ describe('RFC-287 五轮门 —— 补齐零测试的两处', () => {
   }, 120_000)
 })
 
-// 收尾：临时 home 整体删掉。没有它，克隆残留会一直堆在磁盘上（见 TEST_HOME 注释）。
-afterAll(() => rmSync(TEST_HOME, { recursive: true, force: true }))
+// 收尾：停止本地桩服务并清理临时 home（见 TEST_HOME 注释）。
+afterAll(() => {
+  stopLocalFailServer()
+  rmSync(TEST_HOME, { recursive: true, force: true })
+})

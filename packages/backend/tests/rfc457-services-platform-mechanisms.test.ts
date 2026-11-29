@@ -50,10 +50,35 @@ function targetOf(from: string, specifier: string): string | null {
   return target.replace(/\.[cm]?tsx?$/, '')
 }
 
+function mightReferenceTarget(filePath: string, text: string, target: string): boolean {
+  const parts = target.split('/')
+  const base = parts[parts.length - 1]!
+  if (!text.includes(base)) return false
+  if (parts.length >= 2) {
+    const dir = parts.slice(0, -1).join('/')
+    const parentDir = parts[parts.length - 2]!
+    if (!slash(relative(SRC, filePath)).startsWith(`${dir}/`) && !text.includes(parentDir)) {
+      return false
+    }
+  }
+  return true
+}
+
 /** `file -> target` for every import / re-export whose target satisfies `matches`. */
-function importsMatching(files: readonly string[], matches: (target: string) => boolean): string[] {
+function importsMatching(
+  files: readonly string[],
+  matches: (target: string) => boolean,
+  targetPreFilter?: readonly string[],
+): string[] {
   return files.flatMap((path) => {
-    const unit = sourceUnit(slash(relative(REPO_ROOT, path)), readFileSync(path, 'utf8'))
+    const text = readFileSync(path, 'utf8')
+    if (
+      targetPreFilter !== undefined &&
+      !targetPreFilter.some((target) => mightReferenceTarget(path, text, target))
+    ) {
+      return []
+    }
+    const unit = sourceUnit(slash(relative(REPO_ROOT, path)), text)
     return [...new Set(importEdges(unit).map((edge) => targetOf(path, edge.specifier)))]
       .filter((target): target is string => target !== null && matches(target))
       .map((target) => `${slash(relative(SRC, path))} -> ${target}`)
@@ -72,9 +97,9 @@ describe('RFC-457 —— 平台机制迁出 services/', () => {
   })
 
   test('src/、用例与脚本里零 import 旧路径', () => {
-    expect(importsMatching(walk(SRC), isDeleted)).toEqual([])
-    expect(importsMatching(walk(TESTS), isDeleted)).toEqual([])
-    expect(importsMatching(SCRIPTS.flatMap(walk), isDeleted)).toEqual([])
+    expect(importsMatching(walk(SRC), isDeleted, DELETED)).toEqual([])
+    expect(importsMatching(walk(TESTS), isDeleted, DELETED)).toEqual([])
+    expect(importsMatching(SCRIPTS.flatMap(walk), isDeleted, DELETED)).toEqual([])
   }, 60_000)
 
   test('负对照：判据认得出别名与相对路径，也不误伤同前缀的文件', () => {

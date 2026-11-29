@@ -1,8 +1,8 @@
-## 2026-11-28 RFC-631 CI 纯单测共享批跑、架构扫描与迁移夹具加速、E2E 关键路径压缩及前后端双向分层（Draft；`design/RFC-631-ci-shared-batch-e2e-parallel-and-frontend-tiering/`）
+## 2026-11-28 RFC-631 CI 纯单测共享批跑、架构扫描与迁移夹具加速、E2E 关键路径压缩及前后端双向分层（In Progress；`design/RFC-631-ci-shared-batch-e2e-parallel-and-frontend-tiering/`）
 
 - **来由**：RFC-629 收口后，用户 2026-11-28 询问「还有其他可落地措施吗」，审阅 6 项数据化优化方案（Track A 零收缩加速/假红根治 + Track B 升级测试归层与纯前端后端契约快通道）后回复「都做」。
 - **范围**：后端只读/纯单测 AST 守卫共享批跑池与 `census.ts` 只读语料缓存（core 12→10 片）+ 6 处架构守卫算法优化；Linux `e2e` 3→4 片 + `ldd` 按需 `install-deps` + Top 5 重 PR spec 与 PR/Nightly 多 daemon 复用（显式避开并发 RFC-630 编辑的 `e2e/a11y.spec.ts`）；惰性 `persistencePostgresqlCatalogs()` + Core 慢测与 Migration 41 版本 PG 目录/Epoch-1 模板复用；根治 `rfc370` 1s 假红、Windows `build-binary` 跳过 Bun 缓存、4 槽 LPT 重叠 `test-backend-postgresql` 与 P0 变异；12 份重型升级/迁移测试归入 `migration`（补齐 16 处 `FULL_TRIGGER`）及纯前端改动后端 63 文件契约快通道（`ci-timings` `e2e-only-ci`）。能力影响清单见 proposal §3。
-- **现状**：三件套已落档，独立功能设计门 3 轮通过（Round 1 5 P0 / 5 P1 / 4 P2、Round 2 2 P0 / 5 P1 / 4 P2、Round 3 PASS + 1 P2 均已闭环，详见 design §9），待用户确认能力影响清单后批准实施。
+- **现状**：三件套已通过独立功能设计门 3 轮检视（Round 1 5 P0 / 5 P1 / 4 P2、Round 2 2 P0 / 5 P1 / 4 P2、Round 3 PASS + 1 P2，详见 design §9），用户 2026-11-28 批准实施，正在按 T1–T8 推进全量开发与回归测试编写。
 
 ## 2026-11-28 RFC-630 运行观测按领域模型重排——范围 × 关注面（Done；`792d8d791` / `854cff3b2` / `8faa4149d`；`design/RFC-630-observability-scope-aspect-navigation/`）
 

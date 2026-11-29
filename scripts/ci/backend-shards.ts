@@ -1,20 +1,24 @@
-// RFC-627: deterministic backend test tiering and LPT shard planning.
+// RFC-627 / RFC-631: deterministic backend test tiering and LPT shard planning.
 // Zero third-party dependencies: runs directly under Bun in no-install CI jobs.
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { SHARED_CORPUS_CLUSTER_FILES } from './backend-shared-pool'
 
 export type BackendTestTier = 'core' | 'migration' | 'all'
 
 export const BACKEND_TEST_PATH_PATTERN =
   /^packages\/backend\/tests\/(?:[^/]+\/)*[^/]+\.(?:test|spec)\.ts$/
 
-export const BACKEND_CORE_SHARDS = 12
-export const LEGACY_BACKEND_CORE_SHARDS = 16
+export const BACKEND_CORE_SHARDS = 10
+export const HISTORICAL_BACKEND_CORE_SHARDS = Object.freeze([12, 16] as const)
 export const BACKEND_MIGRATION_SHARDS = 28
 export const BACKEND_FULL_SHARDS = 44
 
 export const DEFAULT_CORE_FILE_MS = 10_000
 export const DEFAULT_MIGRATION_FILE_MS = 30_000
+
+const SHARED_CORPUS_COLD_PARSE_DISCOUNT_MS = 2_000
+const SHARED_CORPUS_MIN_DISCOUNTED_MS = 100
 
 /** Only backend tests that depend on or opportunistically probe a real `opencode` binary on PATH. */
 export const SHARD_1_PINNED_FILES = Object.freeze([
@@ -28,10 +32,6 @@ export const SHARD_1_PINNED_FILES = Object.freeze([
  * loses any PostgreSQL migration coverage when `migration = all \ core`.
  */
 export const CORE_MIGRATION_SMOKE = Object.freeze([
-  'packages/backend/tests/release-upgrade-matrix-55-v0_19_2-sqlite.test.ts',
-  'packages/backend/tests/release-upgrade-matrix-56-v0_19_3-sqlite.test.ts',
-  'packages/backend/tests/rfc398-auto-upgrade-resume-intent.test.ts',
-  'packages/backend/tests/rfc398-auto-upgrade-resume-phase-frozen.test.ts',
   'packages/backend/tests/rfc395-r1-target-contract.test.ts',
   'packages/backend/tests/rfc395-schema-equivalence.test.ts',
   'packages/backend/tests/rfc395-v3-plan-document.test.ts',
@@ -92,6 +92,14 @@ export const MIGRATION_TIER_PATTERNS: readonly RegExp[] = Object.freeze([
   /^packages\/backend\/tests\/upgrade-rolling\.test\.ts$/,
   /^packages\/backend\/tests\/fusion-provenance-repair\.test\.ts$/,
   /^packages\/backend\/tests\/rfc370-skill-identity-content\.test\.ts$/,
+  // RFC-631 Track B1: pure migration/upgrade-history suites tiered to `migration`.
+  /^packages\/backend\/tests\/rfc349-postgresql-migration-history(?:-load)?\.test\.ts$/,
+  /^packages\/backend\/tests\/rfc625-source-manifest-cache\.test\.ts$/,
+  /^packages\/backend\/tests\/epoch1-permission-text-contract\.test\.ts$/,
+  /^packages\/backend\/tests\/rfc401-epoch2-history-bridge\.test\.ts$/,
+  /^packages\/backend\/tests\/rfc374-postgresql-column-upgrade\.test\.ts$/,
+  /^packages\/backend\/tests\/rfc366-postgresql-check-upgrade\.test\.ts$/,
+  /^packages\/backend\/tests\/rfc359-t19h-postgresql-upgrade\.test\.ts$/,
 ])
 
 export interface BackendShardPlan {
@@ -251,22 +259,74 @@ export function planBackendShards(
     }
   }
 
+  // RFC-631: cluster pure corpus-scanning guards onto shard 2 (index 1) so the shared
+  // non-isolated process parses `backendUnits(ROOT)` once via `census.ts`.
+  if (tier === 'core' && total >= 2) {
+    const clusterHits = SHARED_CORPUS_CLUSTER_FILES.filter(
+      (file) => unique.has(file) && !pinnedSet.has(file),
+    ).sort((a, b) => a.localeCompare(b))
+    const requiredOtherEmptyShards = total - (assignments[0]!.length > 0 ? 2 : 1)
+    const remainingAfterCluster = unique.size - pinnedSet.size - clusterHits.length
+    if (clusterHits.length > 0 && remainingAfterCluster >= requiredOtherEmptyShards) {
+      const rawWeights = clusterHits.map((file) => weightOf(file))
+      const sortedWeights = [...rawWeights].sort((a, b) => a - b)
+      const mid = Math.floor(sortedWeights.length / 2)
+      const medianMs =
+        sortedWeights.length % 2 === 1
+          ? sortedWeights[mid]!
+          : (sortedWeights[mid - 1]! + sortedWeights[mid]!) / 2
+      const discountColdParse = medianMs > SHARED_CORPUS_COLD_PARSE_DISCOUNT_MS
+      for (let idx = 0; idx < clusterHits.length; idx++) {
+        const file = clusterHits[idx]!
+        const rawMs = rawWeights[idx]!
+        const effectiveMs =
+          discountColdParse && idx > 0
+            ? Math.max(
+                SHARED_CORPUS_MIN_DISCOUNTED_MS,
+                rawMs - SHARED_CORPUS_COLD_PARSE_DISCOUNT_MS,
+              )
+            : rawMs
+        pinnedSet.add(file)
+        assignments[1]!.push(file)
+        estimatedShardMs[1]! += effectiveMs
+      }
+    }
+  }
+
   const remaining = [...unique]
     .filter((file) => !pinnedSet.has(file))
     .map((file) => ({ file, ms: weightOf(file) }))
     .sort((a, b) => b.ms - a.ms || a.file.localeCompare(b.file))
 
-  if (pinnedSet.size > 0 && remaining.length < total - 1) {
+  const emptyShardCount = assignments.filter((bucket) => bucket.length === 0).length
+  if (remaining.length < emptyShardCount) {
     throw new Error(
-      `Cannot fill ${total} non-empty backend shards after pinning ${pinnedSet.size} file(s) to shard 1`,
+      `Cannot fill ${total} non-empty backend shards after pinning ${pinnedSet.size} file(s)`,
     )
   }
 
-  for (const { file, ms } of remaining) {
-    let best = 0
-    for (let candidate = 1; candidate < total; candidate++) {
-      if (estimatedShardMs[candidate]! < estimatedShardMs[best]!) best = candidate
+  let currentEmptyShards = emptyShardCount
+  for (let idx = 0; idx < remaining.length; idx++) {
+    const { file, ms } = remaining[idx]!
+    const remainingCount = remaining.length - idx
+    const mustFillEmpty = currentEmptyShards > 0 && remainingCount <= currentEmptyShards
+    let best = -1
+    for (let candidate = 0; candidate < total; candidate++) {
+      if (mustFillEmpty && assignments[candidate]!.length > 0) continue
+      if (best === -1) {
+        best = candidate
+        continue
+      }
+      const candMs = estimatedShardMs[candidate]!
+      const bestMs = estimatedShardMs[best]!
+      if (
+        candMs < bestMs ||
+        (candMs === bestMs && assignments[candidate]!.length === 0 && assignments[best]!.length > 0)
+      ) {
+        best = candidate
+      }
     }
+    if (assignments[best]!.length === 0) currentEmptyShards--
     assignments[best]!.push(file)
     estimatedShardMs[best]! += ms
   }

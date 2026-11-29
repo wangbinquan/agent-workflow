@@ -20,6 +20,7 @@ import { equal, invariant } from './data'
 import type { BuiltRelease } from './build'
 import type { SourceCensus } from './source'
 import { supplyMatrixInputs } from './fixtureInputs'
+import { prepareRfc395SourceManifest } from '../rfc395SourceManifestFixture'
 import type { Snapshot } from './data'
 
 export async function automaticUpgrade(built: BuiltRelease, expected: { rows: Snapshot }) {
@@ -55,7 +56,10 @@ export async function automaticUpgrade(built: BuiltRelease, expected: { rows: Sn
     env,
     config,
     head: persistenceHead(),
-    catalogArtifacts: persistencePostgresqlCatalogs(),
+    catalogArtifacts: () => persistencePostgresqlCatalogs(),
+    ...(config.database.provider === 'sqlite'
+      ? { sourceManifest: () => prepareRfc395SourceManifest({ provider: 'sqlite' }) }
+      : {}),
     autoUpgrade: true,
     sessionLock: lock,
     autoUpgradeRecords: records,

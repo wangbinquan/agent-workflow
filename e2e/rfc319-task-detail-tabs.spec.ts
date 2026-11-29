@@ -120,27 +120,29 @@ test.beforeAll(async () => {
   holdFile = join(holdDir, 'turn-hold')
   matrixStateDir = mkdtempSync(join(tmpdir(), 'aw-rfc319-tdt-matrix-state-'))
   cleanupPaths.push(holdDir, matrixStateDir)
-
-  matrixDaemon = await startDaemon({
-    stubMode: 'workflow-matrix',
-    extraEnv: { MATRIX_STATE_DIR: matrixStateDir },
-    // 与 `e2e/workflow-matrix.spec.ts` 同源的两个预算：`defaultNodeRetries: 1`
-    // 让「首次失败 → 框架自动重试一次 → 成功」成为一条**真实可达**的历史，
-    // TASK-26 的级联判据就建在它留下的那条失败尝试上；`sessionRestartBudget: 0`
-    // 防止 RFC-313 的乘积把 attempt 次数翻倍。
-    configOverrides: { defaultNodeRetries: 1, sessionRestartBudget: 0 },
-  })
-  commitDaemon = await startDaemon({ stubMode: 'commit' })
-  slowDaemon = await startDaemon({
-    stubMode: 'slow',
-    extraEnv: { STUB_OPENCODE_SLEEP_MS: '0', STUB_OPENCODE_HOLD_FILE: holdFile },
-  })
-
-  kindsFixture = await seedOutputKindsWorkflow(matrixDaemon)
-  chainFixture = await seedChainWorkflow(matrixDaemon)
-  retryFixture = await seedRetryChainWorkflow(matrixDaemon)
-  commitFixture = await seedPlainWorkflow(commitDaemon, 'rfc319tdt-commit')
-  slowFixture = await seedPlainWorkflow(slowDaemon, 'rfc319tdt-slow')
+  ;[matrixDaemon, commitDaemon, slowDaemon] = await Promise.all([
+    startDaemon({
+      stubMode: 'workflow-matrix',
+      extraEnv: { MATRIX_STATE_DIR: matrixStateDir },
+      // 与 `e2e/workflow-matrix.spec.ts` 同源的两个预算：`defaultNodeRetries: 1`
+      // 让「首次失败 → 框架自动重试一次 → 成功」成为一条**真实可达**的历史，
+      // TASK-26 的级联判据就建在它留下的那条失败尝试上；`sessionRestartBudget: 0`
+      // 防止 RFC-313 的乘积把 attempt 次数翻倍。
+      configOverrides: { defaultNodeRetries: 1, sessionRestartBudget: 0 },
+    }),
+    startDaemon({ stubMode: 'commit' }),
+    startDaemon({
+      stubMode: 'slow',
+      extraEnv: { STUB_OPENCODE_SLEEP_MS: '0', STUB_OPENCODE_HOLD_FILE: holdFile },
+    }),
+  ])
+  ;[kindsFixture, chainFixture, retryFixture, commitFixture, slowFixture] = await Promise.all([
+    seedOutputKindsWorkflow(matrixDaemon),
+    seedChainWorkflow(matrixDaemon),
+    seedRetryChainWorkflow(matrixDaemon),
+    seedPlainWorkflow(commitDaemon, 'rfc319tdt-commit'),
+    seedPlainWorkflow(slowDaemon, 'rfc319tdt-slow'),
+  ])
 })
 
 test.afterAll(async () => {

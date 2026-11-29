@@ -57,6 +57,7 @@ import { liveSqlitePath } from './storage'
 import { nodeRunFixtureSql, taskFixtureSql } from './fixtures/model'
 import {
   chmodSync,
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -147,19 +148,44 @@ function runCli(
   return { out: result.output, code: result.status }
 }
 
+let readyHomeTemplatePromise: Promise<string> | undefined
+let readyHomeTemplateDir: string | undefined
+
+function ensureReadyHomeTemplate(): Promise<string> {
+  return (readyHomeTemplatePromise ??= (async () => {
+    const dir = freshHome('template')
+    const daemon = await startDaemon({ home: dir })
+    await daemon.stop()
+    readyHomeTemplateDir = dir
+    return dir
+  })())
+}
+
+test.afterAll(() => {
+  if (readyHomeTemplateDir !== undefined) bestEffortRemove(readyHomeTemplateDir)
+})
+
 /**
  * 一个「已经被真实启动过一次」的 home：库迁到最新、管理员已建、token 已生成。
  *
  * 闸门类用例必须从这样的现场出发——在一个空目录上把库弄坏是伪造不出来的，产品在那种
- * 情况下本来就该建一个新库。
+ * 情况下本来就该建一个新库。克隆不可变 templateHome 并覆写 configOverrides，避免
+ * 7 条用例各自冷启一次空 daemon。
  */
 async function readyHome(
   tag: string,
   configOverrides: Record<string, unknown> = {},
 ): Promise<string> {
+  const template = await ensureReadyHomeTemplate()
   const home = freshHome(tag)
-  const daemon = await startDaemon({ home, configOverrides })
-  await daemon.stop()
+  cpSync(template, home, { recursive: true })
+  if (Object.keys(configOverrides).length > 0) {
+    const configPath = join(home, 'config.json')
+    const base = existsSync(configPath)
+      ? (JSON.parse(readFileSync(configPath, 'utf8')) as Record<string, unknown>)
+      : {}
+    writeFileSync(configPath, JSON.stringify({ ...base, ...configOverrides }, null, 2), 'utf8')
+  }
   return home
 }
 

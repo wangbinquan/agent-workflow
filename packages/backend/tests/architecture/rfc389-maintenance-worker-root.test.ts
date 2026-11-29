@@ -83,23 +83,51 @@ function variable(unit: SourceUnit | undefined, name: string): ts.Expression | u
     })
   return result
 }
+const unitImportEdgesCache = new WeakMap<SourceUnit, ReturnType<typeof importEdges>>()
+const platformBootstrapPathCache = new WeakMap<SourceUnit, number>()
+
+function cachedImportEdges(unit: SourceUnit): ReturnType<typeof importEdges> {
+  const cached = unitImportEdgesCache.get(unit)
+  if (cached !== undefined) return cached
+  const edges = importEdges(unit)
+  unitImportEdgesCache.set(unit, edges)
+  return edges
+}
+
+function platformBootstrapPathCount(unit: SourceUnit): number {
+  const cached = platformBootstrapPathCache.get(unit)
+  if (cached !== undefined) return cached
+  let count = 0
+  if (unit.text.includes('bootstrap/')) {
+    walk(unit.source, (node) => {
+      if (ts.isStringLiteralLike(node) && node.text.includes('bootstrap/')) count++
+    })
+  }
+  platformBootstrapPathCache.set(unit, count)
+  return count
+}
+
 export function workerRootViolations(
   units: readonly SourceUnit[],
   build: string,
   binaries: readonly string[],
 ): string[] {
   const errors: string[] = []
-  const paths = new Set(units.map((unit) => unit.path))
-  const find = (name: string) => units.find((unit) => unit.path === PREFIX + name)
+  const byPath = new Map<string, SourceUnit>()
+  const paths = new Set<string>()
+  for (const unit of units) {
+    paths.add(unit.path)
+    if (!byPath.has(unit.path)) byPath.set(unit.path, unit)
+  }
+  const find = (name: string) => byPath.get(PREFIX + name)
   for (const unit of units) {
     if (unit.path === PREFIX + 'platform/background/maintenanceWorker.ts')
       errors.push('retired platform root')
-    if (unit.path.startsWith(PREFIX + 'platform/'))
-      walk(unit.source, (node) => {
-        if (ts.isStringLiteralLike(node) && node.text.includes('bootstrap/'))
-          errors.push('platform contains bootstrap path')
-      })
-    for (const edge of importEdges(unit)) {
+    if (unit.path.startsWith(PREFIX + 'platform/')) {
+      const bootstrapCount = platformBootstrapPathCount(unit)
+      for (let i = 0; i < bootstrapCount; i++) errors.push('platform contains bootstrap path')
+    }
+    for (const edge of cachedImportEdges(unit)) {
       const target = resolveImport(unit.path, edge.specifier, paths)
       if (
         target === PREFIX + ROOT_ENTRY &&

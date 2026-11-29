@@ -1,12 +1,12 @@
 import { TASK_AGGREGATE_LOCK_ORDER } from '@/modules/task-execution/application/ports/taskAggregateWrite'
 // RFC-395 II-a A2: definition mutations and workgroup config reads stay behind their ports.
-import { setDefaultTimeout, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import ts from 'typescript'
 
-// Slowest case took 3.66 s on CI run 40433510287 including hooks (1.92 s before RFC-395 II-b); allow 20 s.
-setDefaultTimeout(20_000)
+// Slowest case took 3.66 s on CI run 40433510287 including hooks (1.92 s before RFC-395 II-b); allow 20 s per test.
+const TEST_TIMEOUT_MS = 20_000
 
 const root = resolve(import.meta.dir, '../../src')
 const writer = 'modules/task-execution/infrastructure/taskDefinitionWriteParticipant.ts'
@@ -200,31 +200,37 @@ function sources(directory: string): string[] {
   })
 }
 
-test('all backend and shared sources keep definition writes and configuration reads inside the adapters', () => {
-  const sharedRoot = resolve(root, '../../shared/src')
-  const backend = sources(root)
-  const shared = sources(sharedRoot)
-  expect(backend.length).toBeGreaterThan(1000)
-  expect(shared.length).toBeGreaterThan(100)
-  const files = [...backend, ...shared]
-  expect(files.length).toBeGreaterThan(1000)
-  expect(
-    files.flatMap((file) => {
-      const path = shared.includes(file)
-        ? `shared/${relative(sharedRoot, file).replaceAll('\\', '/')}`
-        : relative(root, file).replaceAll('\\', '/')
-      return definitionBoundaryViolations(path, readFileSync(file, 'utf8')).map(
-        (finding) => `${path}: ${finding}`,
-      )
-    }),
-  ).toEqual([])
-})
+test(
+  'all backend and shared sources keep definition writes and configuration reads inside the adapters',
+  () => {
+    const sharedRoot = resolve(root, '../../shared/src')
+    const backend = sources(root)
+    const shared = sources(sharedRoot)
+    expect(backend.length).toBeGreaterThan(1000)
+    expect(shared.length).toBeGreaterThan(100)
+    const files = [...backend, ...shared]
+    expect(files.length).toBeGreaterThan(1000)
+    expect(
+      files.flatMap((file) => {
+        const path = shared.includes(file)
+          ? `shared/${relative(sharedRoot, file).replaceAll('\\', '/')}`
+          : relative(root, file).replaceAll('\\', '/')
+        return definitionBoundaryViolations(path, readFileSync(file, 'utf8')).map(
+          (finding) => `${path}: ${finding}`,
+        )
+      }),
+    ).toEqual([])
+  },
+  TEST_TIMEOUT_MS,
+)
 
-test('negative fixture catches inline, aliased, spread, computed and raw SQL writes plus config reads', () => {
-  expect(
-    definitionBoundaryViolations(
-      'modules/example/infrastructure/store.ts',
-      `
+test(
+  'negative fixture catches inline, aliased, spread, computed and raw SQL writes plus config reads',
+  () => {
+    expect(
+      definitionBoundaryViolations(
+        'modules/example/infrastructure/store.ts',
+        `
     const snapshot = { workflowSnapshot: 'next' };
     const patch = { ...snapshot, ['workflowVersion']: 2 };
     db.update(tasks).set(patch);
@@ -232,225 +238,256 @@ test('negative fixture catches inline, aliased, spread, computed and raw SQL wri
     const config2 = row['workgroupConfigJson'];
     const { workgroupConfigJson: config3 } = row;
   `,
-    ),
-  ).toEqual([
-    'write:workflowSnapshot',
-    'write:workflowVersion',
-    'read:workgroupConfigJson',
-    'read:workgroupConfigJson',
-    'read:workgroupConfigJson',
-  ])
-  expect(
-    definitionBoundaryViolations(
-      'store.ts',
-      'db.execute(sql`UPDATE tasks SET workflow_snapshot = value`)',
-    ),
-  ).toEqual(['write:sql-definition'])
-  expect(
-    definitionBoundaryViolations(
-      'store.ts',
-      'db.execute(sql`SELECT workgroup_config_json FROM tasks`)',
-    ),
-  ).toEqual(['read:sql-config'])
-  expect(
-    definitionBoundaryViolations('store.ts', 'db.update(tasks).set({ workgroupConfigJson: next })'),
-  ).toEqual(['write:workgroupConfigJson'])
-  expect(definitionBoundaryViolations('store.ts', 'db.update(tasks).set({ name: next })')).toEqual(
-    [],
-  )
-})
-
-test('negative fixtures catch opaque lifecycle spreads and all task-table receiver forms', () => {
-  for (const patch of [
-    '{ ...(input.extra ?? {}) }',
-    '{ ...input.extra }',
-    '{ ...(ok ? input.extra : {}) }',
-  ])
-    expect(definitionBoundaryViolations('store.ts', `db.update(tasks).set(${patch})`)).toContain(
-      'write:unknown-spread',
-    )
-  for (const [setup, receiver] of [
-    ['', 'tablesOf(tx).tasks'],
-    ['const table = tablesOf(tx).tasks;', 'table'],
-    ['const { tasks: taskTable } = tablesOf(tx);', 'taskTable'],
-    ['const table = tasks; const alias = table;', 'alias'],
-    ["import { tasks as taskRows } from './schema';", 'taskRows'],
-    ['', "tablesOf(tx)['tasks']"],
-  ])
+      ),
+    ).toEqual([
+      'write:workflowSnapshot',
+      'write:workflowVersion',
+      'read:workgroupConfigJson',
+      'read:workgroupConfigJson',
+      'read:workgroupConfigJson',
+    ])
     expect(
       definitionBoundaryViolations(
         'store.ts',
-        `${setup} db.update(${receiver}).set({ workflowSnapshot: next })`,
+        'db.execute(sql`UPDATE tasks SET workflow_snapshot = value`)',
+      ),
+    ).toEqual(['write:sql-definition'])
+    expect(
+      definitionBoundaryViolations(
+        'store.ts',
+        'db.execute(sql`SELECT workgroup_config_json FROM tasks`)',
+      ),
+    ).toEqual(['read:sql-config'])
+    expect(
+      definitionBoundaryViolations(
+        'store.ts',
+        'db.update(tasks).set({ workgroupConfigJson: next })',
+      ),
+    ).toEqual(['write:workgroupConfigJson'])
+    expect(
+      definitionBoundaryViolations('store.ts', 'db.update(tasks).set({ name: next })'),
+    ).toEqual([])
+  },
+  TEST_TIMEOUT_MS,
+)
+
+test(
+  'negative fixtures catch opaque lifecycle spreads and all task-table receiver forms',
+  () => {
+    for (const patch of [
+      '{ ...(input.extra ?? {}) }',
+      '{ ...input.extra }',
+      '{ ...(ok ? input.extra : {}) }',
+    ])
+      expect(definitionBoundaryViolations('store.ts', `db.update(tasks).set(${patch})`)).toContain(
+        'write:unknown-spread',
+      )
+    for (const [setup, receiver] of [
+      ['', 'tablesOf(tx).tasks'],
+      ['const table = tablesOf(tx).tasks;', 'table'],
+      ['const { tasks: taskTable } = tablesOf(tx);', 'taskTable'],
+      ['const table = tasks; const alias = table;', 'alias'],
+      ["import { tasks as taskRows } from './schema';", 'taskRows'],
+      ['', "tablesOf(tx)['tasks']"],
+    ])
+      expect(
+        definitionBoundaryViolations(
+          'store.ts',
+          `${setup} db.update(${receiver}).set({ workflowSnapshot: next })`,
+        ),
+      ).toEqual(['write:workflowSnapshot'])
+    expect(
+      definitionBoundaryViolations(
+        'store.ts',
+        'const query = db.update(tablesOf(tx).tasks); query.set({ workflowSnapshot: next })',
       ),
     ).toEqual(['write:workflowSnapshot'])
-  expect(
-    definitionBoundaryViolations(
-      'store.ts',
-      'const query = db.update(tablesOf(tx).tasks); query.set({ workflowSnapshot: next })',
-    ),
-  ).toEqual(['write:workflowSnapshot'])
-  expect(
-    definitionBoundaryViolations(
-      'store.ts',
-      'db.update(tasks).set({ ...(ok ? { workflowVersion: 2 } : {}) })',
-    ),
-  ).toEqual(['write:workflowVersion'])
-  expect(
-    definitionBoundaryViolations(
-      'store.ts',
-      'db.update(tasks).set({ ...(ok ? { name: next } : {}) })',
-    ),
-  ).toEqual([])
-})
+    expect(
+      definitionBoundaryViolations(
+        'store.ts',
+        'db.update(tasks).set({ ...(ok ? { workflowVersion: 2 } : {}) })',
+      ),
+    ).toEqual(['write:workflowVersion'])
+    expect(
+      definitionBoundaryViolations(
+        'store.ts',
+        'db.update(tasks).set({ ...(ok ? { name: next } : {}) })',
+      ),
+    ).toEqual([])
+  },
+  TEST_TIMEOUT_MS,
+)
 
-test('negative fixtures cover raw SQL calls and whole-row reads hidden in shared helpers', () => {
-  expect(
-    definitionBoundaryViolations('store.ts', "sql.raw('SELECT workgroup_config_json FROM tasks')"),
-  ).toEqual(['read:sql-config'])
-  const query = 'const [row] = await db.select().from(tasks); return sharedHelper(row)'
-  const helper = 'export function sharedHelper(row) { return JSON.parse(row.workgroupConfigJson) }'
-  expect([
-    ...definitionBoundaryViolations('store.ts', query),
-    ...definitionBoundaryViolations('shared/hiddenConfig.ts', helper),
-  ]).toEqual(['read:workgroupConfigJson'])
-  // Even a new helper in the canonical shared file cannot borrow the row adapter exception.
-  expect(definitionBoundaryViolations(sharedReader, helper)).toEqual(['read:workgroupConfigJson'])
-  expect(
-    definitionBoundaryViolations(
-      sharedReader,
-      'export function taskWorkgroupConfigFromRow(row) { return decodeTaskWorkgroupConfig(row.workgroupConfigJson) }',
-    ),
-  ).toEqual([])
-})
+test(
+  'negative fixtures cover raw SQL calls and whole-row reads hidden in shared helpers',
+  () => {
+    expect(
+      definitionBoundaryViolations(
+        'store.ts',
+        "sql.raw('SELECT workgroup_config_json FROM tasks')",
+      ),
+    ).toEqual(['read:sql-config'])
+    const query = 'const [row] = await db.select().from(tasks); return sharedHelper(row)'
+    const helper =
+      'export function sharedHelper(row) { return JSON.parse(row.workgroupConfigJson) }'
+    expect([
+      ...definitionBoundaryViolations('store.ts', query),
+      ...definitionBoundaryViolations('shared/hiddenConfig.ts', helper),
+    ]).toEqual(['read:workgroupConfigJson'])
+    // Even a new helper in the canonical shared file cannot borrow the row adapter exception.
+    expect(definitionBoundaryViolations(sharedReader, helper)).toEqual(['read:workgroupConfigJson'])
+    expect(
+      definitionBoundaryViolations(
+        sharedReader,
+        'export function taskWorkgroupConfigFromRow(row) { return decodeTaskWorkgroupConfig(row.workgroupConfigJson) }',
+      ),
+    ).toEqual([])
+  },
+  TEST_TIMEOUT_MS,
+)
 
-test('the three existing command sites and legacy lifecycle companion use the one writer', () => {
-  const read = (path: string) => readFileSync(resolve(root, path), 'utf8')
-  const sync = read('modules/task-execution/infrastructure/taskRouteOperations.ts')
-  expect(sync).toContain('createTaskDefinitionWriteParticipantInTx(tx).syncWorkflow(')
-  expect(sync).toContain("'task-not-syncable'")
-  const room = read('modules/task-execution/infrastructure/workgroupTaskRoomTaskParticipant.ts')
-  expect(room).toContain('.replaceWorkgroupRuntimeConfig(')
-  expect(room).toContain('.continueWorkgroupTask(')
-  expect(room).toContain('if (!changed) return false')
-  expect(room).toContain('if (!changed) return null')
-  expect(read('modules/task-execution/infrastructure/taskLifecycleWriteSequence.ts')).toContain(
-    '.transitionLifecycle(input)',
-  )
-})
+test(
+  'the three existing command sites and legacy lifecycle companion use the one writer',
+  () => {
+    const read = (path: string) => readFileSync(resolve(root, path), 'utf8')
+    const sync = read('modules/task-execution/infrastructure/taskRouteOperations.ts')
+    expect(sync).toContain('createTaskDefinitionWriteParticipantInTx(tx).syncWorkflow(')
+    expect(sync).toContain("'task-not-syncable'")
+    const room = read('modules/task-execution/infrastructure/workgroupTaskRoomTaskParticipant.ts')
+    expect(room).toContain('.replaceWorkgroupRuntimeConfig(')
+    expect(room).toContain('.continueWorkgroupTask(')
+    expect(room).toContain('if (!changed) return false')
+    expect(room).toContain('if (!changed) return null')
+    expect(read('modules/task-execution/infrastructure/taskLifecycleWriteSequence.ts')).toContain(
+      '.transitionLifecycle(input)',
+    )
+  },
+  TEST_TIMEOUT_MS,
+)
 
 // Reader-side routing is deliberate: launch identity/mode and current editable roster differ.
-test('each reader uses its launch or runtime side', () => {
-  const sites: ReadonlyArray<readonly [string, string]> = [
-    // RFC-395 II-a A7: rowToTask and its launch projection moved to the owner query.
-    ['modules/task-execution/infrastructure/taskDetailQueries.ts', '.launch.workgroupName'],
-    ['modules/task-execution/infrastructure/taskDetailQueries.ts', '.launch.goal'],
-    [
-      'modules/task-execution/infrastructure/executionOutcome.ts',
-      'workgroupLaunchMode(task.workgroupConfig?.launch)',
-    ],
-    [
-      'modules/task-execution/engine/task/dynamicWorkflowGenerate.ts',
-      'row.workgroupConfig?.runtime.config',
-    ],
-    [
-      'modules/task-execution/engine/task/taskEngineRegistry.ts',
-      'workgroupLaunchMode(task.workgroupConfig?.launch)',
-    ],
-    [
-      'modules/task-execution/infrastructure/taskRouteOperations.ts',
-      'row.workgroupLaunch?.workgroupName',
-    ],
-    [
-      'modules/task-execution/infrastructure/taskRouteOperations.ts',
-      'taskWorkgroupConfigFromRow(row).launch.workgroupName',
-    ],
-    ['modules/task-execution/infrastructure/taskRouteOperations.ts', '.launch.goal'],
-    ['modules/task-execution/infrastructure/taskRouteOperations.ts', '.launch.mode'],
-    [
-      'modules/task-execution/infrastructure/taskRouteRepairOperations.ts',
-      'ctx.task.workgroupConfig?.launch.mode',
-    ],
-    [
-      'modules/task-execution/infrastructure/taskListPage/filters.ts',
-      'taskWorkgroupNameExpression(db, alias)',
-    ],
-    ['modules/collaboration/infrastructure/taskQuestions.ts', 't.workgroupConfig?.launch.mode'],
-    [
-      'modules/collaboration/infrastructure/taskQuestionDispatch.ts',
-      'taskRow.workgroupConfig?.launch.mode',
-    ],
-    [
-      'modules/collaboration/infrastructure/collaborationWorkgroupClarify.ts',
-      'row.config.runtime.raw',
-    ],
-    [
-      'modules/collaboration/infrastructure/collaborationWorkgroupClarify.ts',
-      'row.config.launch.mode',
-    ],
-    ['modules/memory/application/distill/schedule.ts', 'taskRow.workgroupConfig?.runtime.config'],
-    [
-      'modules/resource-catalog/infrastructure/workgroupTaskRoom.ts',
-      'parseConfig(task?.workgroupConfig?.runtime)',
-    ],
-    [
-      'modules/resource-catalog/infrastructure/workgroupTaskRoomQueries.ts',
-      'parseConfig(task.workgroupConfig?.runtime)',
-    ],
-    [
-      'modules/resource-catalog/infrastructure/workgroupTaskRoomCommands.ts',
-      'loaded.task.workgroupConfig?.runtime.revision',
-    ],
-    [
-      'modules/task-execution/infrastructure/workgroupTurnsPersistence.ts',
-      'hostSnapshot.workgroupConfig?.runtime.config',
-    ],
-    [
-      'modules/task-execution/infrastructure/taskEngineApplicationPersistence.ts',
-      'workgroupConfig: taskWorkgroupConfigFromRow(task)',
-    ],
-  ]
-  for (const [path, expression] of sites)
-    expect(readFileSync(resolve(root, path), 'utf8')).toContain(expression)
-  const commands = readFileSync(
-    resolve(root, 'modules/resource-catalog/infrastructure/workgroupTaskRoomCommands.ts'),
-    'utf8',
-  )
-  expect(commands).toContain("'workgroup-config-conflict'")
-  expect(commands).toContain("'workgroup-dw-gate-not-open'")
-})
+test(
+  'each reader uses its launch or runtime side',
+  () => {
+    const sites: ReadonlyArray<readonly [string, string]> = [
+      // RFC-395 II-a A7: rowToTask and its launch projection moved to the owner query.
+      ['modules/task-execution/infrastructure/taskDetailQueries.ts', '.launch.workgroupName'],
+      ['modules/task-execution/infrastructure/taskDetailQueries.ts', '.launch.goal'],
+      [
+        'modules/task-execution/infrastructure/executionOutcome.ts',
+        'workgroupLaunchMode(task.workgroupConfig?.launch)',
+      ],
+      [
+        'modules/task-execution/engine/task/dynamicWorkflowGenerate.ts',
+        'row.workgroupConfig?.runtime.config',
+      ],
+      [
+        'modules/task-execution/engine/task/taskEngineRegistry.ts',
+        'workgroupLaunchMode(task.workgroupConfig?.launch)',
+      ],
+      [
+        'modules/task-execution/infrastructure/taskRouteOperations.ts',
+        'row.workgroupLaunch?.workgroupName',
+      ],
+      [
+        'modules/task-execution/infrastructure/taskRouteOperations.ts',
+        'taskWorkgroupConfigFromRow(row).launch.workgroupName',
+      ],
+      ['modules/task-execution/infrastructure/taskRouteOperations.ts', '.launch.goal'],
+      ['modules/task-execution/infrastructure/taskRouteOperations.ts', '.launch.mode'],
+      [
+        'modules/task-execution/infrastructure/taskRouteRepairOperations.ts',
+        'ctx.task.workgroupConfig?.launch.mode',
+      ],
+      [
+        'modules/task-execution/infrastructure/taskListPage/filters.ts',
+        'taskWorkgroupNameExpression(db, alias)',
+      ],
+      ['modules/collaboration/infrastructure/taskQuestions.ts', 't.workgroupConfig?.launch.mode'],
+      [
+        'modules/collaboration/infrastructure/taskQuestionDispatch.ts',
+        'taskRow.workgroupConfig?.launch.mode',
+      ],
+      [
+        'modules/collaboration/infrastructure/collaborationWorkgroupClarify.ts',
+        'row.config.runtime.raw',
+      ],
+      [
+        'modules/collaboration/infrastructure/collaborationWorkgroupClarify.ts',
+        'row.config.launch.mode',
+      ],
+      ['modules/memory/application/distill/schedule.ts', 'taskRow.workgroupConfig?.runtime.config'],
+      [
+        'modules/resource-catalog/infrastructure/workgroupTaskRoom.ts',
+        'parseConfig(task?.workgroupConfig?.runtime)',
+      ],
+      [
+        'modules/resource-catalog/infrastructure/workgroupTaskRoomQueries.ts',
+        'parseConfig(task.workgroupConfig?.runtime)',
+      ],
+      [
+        'modules/resource-catalog/infrastructure/workgroupTaskRoomCommands.ts',
+        'loaded.task.workgroupConfig?.runtime.revision',
+      ],
+      [
+        'modules/task-execution/infrastructure/workgroupTurnsPersistence.ts',
+        'hostSnapshot.workgroupConfig?.runtime.config',
+      ],
+      [
+        'modules/task-execution/infrastructure/taskEngineApplicationPersistence.ts',
+        'workgroupConfig: taskWorkgroupConfigFromRow(task)',
+      ],
+    ]
+    for (const [path, expression] of sites)
+      expect(readFileSync(resolve(root, path), 'utf8')).toContain(expression)
+    const commands = readFileSync(
+      resolve(root, 'modules/resource-catalog/infrastructure/workgroupTaskRoomCommands.ts'),
+      'utf8',
+    )
+    expect(commands).toContain("'workgroup-config-conflict'")
+    expect(commands).toContain("'workgroup-dw-gate-not-open'")
+  },
+  TEST_TIMEOUT_MS,
+)
 
-test('both workgroup contexts import the shared decoder and types without adding a TaskExecution edge', () => {
-  // RFC-424: the legacy work-group state module lost its last production consumer and left src for
-  // tests/helpers; the resource-catalog side of the work-group context is the task room alone.
-  expect(
-    existsSync(resolve(root, 'modules/resource-catalog/infrastructure/legacy/workgroup/state.ts')),
-  ).toBe(false)
-  const room = readFileSync(
-    resolve(root, 'modules/resource-catalog/infrastructure/workgroupTaskRoom.ts'),
-    'utf8',
-  )
-  const adapter = readFileSync(
-    resolve(root, 'modules/task-execution/infrastructure/taskWorkgroupConfig.ts'),
-    'utf8',
-  )
-  const decoder = readFileSync(
-    resolve(root, 'modules/task-execution/domain/taskWorkgroupConfig.ts'),
-    'utf8',
-  )
-  expect(decoder).toMatch(
-    /export\s*\{[^}]*decodeTaskWorkgroupConfig[^}]*\}\s*from '@agent-workflow\/shared'/,
-  )
-  expect(adapter).toMatch(
-    /import\s*\{[^}]*decodeTaskWorkgroupConfig[^}]*\}\s*from '\.\.\/domain\/taskWorkgroupConfig'/,
-  )
-  expect(adapter).toContain('taskWorkgroupConfigFromRow({')
-  expect(adapter).toContain('columns.workgroupLaunchConfigJson')
-  expect(adapter).toContain('columns.workgroupConfigJson')
-  expect(room).toMatch(
-    /import\s*\{[^}]*type TaskWorkgroupRuntimeConfig[^}]*\}\s*from '@agent-workflow\/shared'/,
-  )
-  expect(room).not.toContain("from '@/modules/task-execution/public/types'")
-})
+test(
+  'both workgroup contexts import the shared decoder and types without adding a TaskExecution edge',
+  () => {
+    // RFC-424: the legacy work-group state module lost its last production consumer and left src for
+    // tests/helpers; the resource-catalog side of the work-group context is the task room alone.
+    expect(
+      existsSync(
+        resolve(root, 'modules/resource-catalog/infrastructure/legacy/workgroup/state.ts'),
+      ),
+    ).toBe(false)
+    const room = readFileSync(
+      resolve(root, 'modules/resource-catalog/infrastructure/workgroupTaskRoom.ts'),
+      'utf8',
+    )
+    const adapter = readFileSync(
+      resolve(root, 'modules/task-execution/infrastructure/taskWorkgroupConfig.ts'),
+      'utf8',
+    )
+    const decoder = readFileSync(
+      resolve(root, 'modules/task-execution/domain/taskWorkgroupConfig.ts'),
+      'utf8',
+    )
+    expect(decoder).toMatch(
+      /export\s*\{[^}]*decodeTaskWorkgroupConfig[^}]*\}\s*from '@agent-workflow\/shared'/,
+    )
+    expect(adapter).toMatch(
+      /import\s*\{[^}]*decodeTaskWorkgroupConfig[^}]*\}\s*from '\.\.\/domain\/taskWorkgroupConfig'/,
+    )
+    expect(adapter).toContain('taskWorkgroupConfigFromRow({')
+    expect(adapter).toContain('columns.workgroupLaunchConfigJson')
+    expect(adapter).toContain('columns.workgroupConfigJson')
+    expect(room).toMatch(
+      /import\s*\{[^}]*type TaskWorkgroupRuntimeConfig[^}]*\}\s*from '@agent-workflow\/shared'/,
+    )
+    expect(room).not.toContain("from '@/modules/task-execution/public/types'")
+  },
+  TEST_TIMEOUT_MS,
+)
 
 const subordinateWriters: Readonly<Record<string, readonly string[]>> = {
   taskDefinitions: [writer],
@@ -494,136 +531,159 @@ function subordinateUpdateViolations(path: string, text: string): string[] {
   })
   return violations
 }
-test('Task subordinate UPDATEs have explicit owner writers', () => {
-  expect(
-    sources(root).flatMap((file) =>
-      subordinateUpdateViolations(
-        relative(root, file).replaceAll('\\', '/'),
-        readFileSync(file, 'utf8'),
+test(
+  'Task subordinate UPDATEs have explicit owner writers',
+  () => {
+    expect(
+      sources(root).flatMap((file) =>
+        subordinateUpdateViolations(
+          relative(root, file).replaceAll('\\', '/'),
+          readFileSync(file, 'utf8'),
+        ),
       ),
-    ),
-  ).toEqual([])
-  expect(
-    subordinateUpdateViolations(
-      'unknown.ts',
-      'const { taskDefinitions: d } = tablesOf(tx); tx.update(d).set({ inputs: value })',
-    ),
-  ).toEqual(['taskDefinitions'])
-  expect(
-    subordinateUpdateViolations('unknown.ts', 'tx.update(tablesOf(tx).taskWorkspaces).set(patch)'),
-  ).toEqual(['taskWorkspaces'])
-})
-test('aggregate lock adapter follows the exported W0 lock order and preserves final-CAS rollback', () => {
-  expect(TASK_AGGREGATE_LOCK_ORDER).toEqual([
-    'task_execution_owners',
-    'tasks',
-    'task-subordinate-rows',
-    'node_runs',
-    'node_run_selections',
-  ])
-  const text = readFileSync(resolve(root, writer), 'utf8')
-  expect(text).toContain('engineOf(tx).lockAggregateRoot(tx, tasks, tasks.id, taskId)')
-  const file = ts.createSourceFile(writer, text, ts.ScriptTarget.Latest, true)
-  const rootStage = TASK_AGGREGATE_LOCK_ORDER[1]
-  const roots: string[] = []
-  const visit = (node: ts.Node): void => {
-    if (
-      ts.isCallExpression(node) &&
-      ts.isPropertyAccessExpression(node.expression) &&
-      node.expression.name.text === 'lockAggregateRoot'
-    )
-      roots.push(node.arguments[1]!.getText(file))
-    ts.forEachChild(node, visit)
-  }
-  visit(file)
-  expect(roots).toEqual([rootStage])
-  expect(text).toContain('throw new TaskAggregateCasMiss(input.taskId)')
-  expect(text).toContain('[...new Set(taskIds)].sort()')
-})
+    ).toEqual([])
+    expect(
+      subordinateUpdateViolations(
+        'unknown.ts',
+        'const { taskDefinitions: d } = tablesOf(tx); tx.update(d).set({ inputs: value })',
+      ),
+    ).toEqual(['taskDefinitions'])
+    expect(
+      subordinateUpdateViolations(
+        'unknown.ts',
+        'tx.update(tablesOf(tx).taskWorkspaces).set(patch)',
+      ),
+    ).toEqual(['taskWorkspaces'])
+  },
+  TEST_TIMEOUT_MS,
+)
+test(
+  'aggregate lock adapter follows the exported W0 lock order and preserves final-CAS rollback',
+  () => {
+    expect(TASK_AGGREGATE_LOCK_ORDER).toEqual([
+      'task_execution_owners',
+      'tasks',
+      'task-subordinate-rows',
+      'node_runs',
+      'node_run_selections',
+    ])
+    const text = readFileSync(resolve(root, writer), 'utf8')
+    expect(text).toContain('engineOf(tx).lockAggregateRoot(tx, tasks, tasks.id, taskId)')
+    const file = ts.createSourceFile(writer, text, ts.ScriptTarget.Latest, true)
+    const rootStage = TASK_AGGREGATE_LOCK_ORDER[1]
+    const roots: string[] = []
+    const visit = (node: ts.Node): void => {
+      if (
+        ts.isCallExpression(node) &&
+        ts.isPropertyAccessExpression(node.expression) &&
+        node.expression.name.text === 'lockAggregateRoot'
+      )
+        roots.push(node.arguments[1]!.getText(file))
+      ts.forEachChild(node, visit)
+    }
+    visit(file)
+    expect(roots).toEqual([rootStage])
+    expect(text).toContain('throw new TaskAggregateCasMiss(input.taskId)')
+    expect(text).toContain('[...new Set(taskIds)].sort()')
+  },
+  TEST_TIMEOUT_MS,
+)
 
 // W1 fix: fence/root ordering and delegation must remain visible in the actual writers.
-test('owned Task writers fence before roots and child launch locks every ancestor before writes', () => {
-  for (const [path, fence, rootLock] of [
-    [
-      'taskEngineApplicationPersistence.ts',
-      'await fenceTaskWrite(transaction,',
-      'await taskAggregateWrite.lockTaskAggregateRoot(transaction,',
-    ],
-    [
-      'taskRuntimeLifecyclePersistence.ts',
-      'await this.fence(tx, input)\n      await taskAggregateWrite',
-      'await guard?.(tx)',
-    ],
-  ]) {
-    const source = readFileSync(
-      resolve(root, 'modules/task-execution/infrastructure', path!),
+test(
+  'owned Task writers fence before roots and child launch locks every ancestor before writes',
+  () => {
+    for (const [path, fence, rootLock] of [
+      [
+        'taskEngineApplicationPersistence.ts',
+        'await fenceTaskWrite(transaction,',
+        'await taskAggregateWrite.lockTaskAggregateRoot(transaction,',
+      ],
+      [
+        'taskRuntimeLifecyclePersistence.ts',
+        'await this.fence(tx, input)\n      await taskAggregateWrite',
+        'await guard?.(tx)',
+      ],
+    ]) {
+      const source = readFileSync(
+        resolve(root, 'modules/task-execution/infrastructure', path!),
+        'utf8',
+      )
+      expect(source.indexOf(fence!)).toBeGreaterThanOrEqual(0)
+      expect(source.indexOf(rootLock!)).toBeGreaterThan(source.indexOf(fence!))
+    }
+    const child = readFileSync(
+      resolve(root, 'modules/task-execution/infrastructure/childExecutionLaunchOperations.ts'),
       'utf8',
     )
-    expect(source.indexOf(fence!)).toBeGreaterThanOrEqual(0)
-    expect(source.indexOf(rootLock!)).toBeGreaterThan(source.indexOf(fence!))
-  }
-  const child = readFileSync(
-    resolve(root, 'modules/task-execution/infrastructure/childExecutionLaunchOperations.ts'),
-    'utf8',
-  )
-  const locks = child.indexOf('await lockTaskAggregateRoots(tx, ancestorIds)')
-  expect(locks).toBeGreaterThanOrEqual(0)
-  expect(locks).toBeLessThan(child.indexOf('await admitTransferredWorkspace(tx,'))
-  expect(child).toContain('[...ancestorIds].sort()')
-  expect(child).not.toContain('insertOne(tx, workgroupTaskState')
-  const scheduler = readFileSync(
-    resolve(root, 'modules/task-execution/infrastructure/schedulerCompletionPersistence.ts'),
-    'utf8',
-  )
-  expect(scheduler).toContain('await fenceTaskWrite(tx,')
-  expect(scheduler).toContain('createTaskRepositorySourceStore(tx)')
-  expect(scheduler).toContain('.updateMount(')
-  expect(scheduler).not.toContain('.update(taskRepos)')
-})
+    const locks = child.indexOf('await lockTaskAggregateRoots(tx, ancestorIds)')
+    expect(locks).toBeGreaterThanOrEqual(0)
+    expect(locks).toBeLessThan(child.indexOf('await admitTransferredWorkspace(tx,'))
+    expect(child).toContain('[...ancestorIds].sort()')
+    expect(child).not.toContain('insertOne(tx, workgroupTaskState')
+    const scheduler = readFileSync(
+      resolve(root, 'modules/task-execution/infrastructure/schedulerCompletionPersistence.ts'),
+      'utf8',
+    )
+    expect(scheduler).toContain('await fenceTaskWrite(tx,')
+    expect(scheduler).toContain('createTaskRepositorySourceStore(tx)')
+    expect(scheduler).toContain('.updateMount(')
+    expect(scheduler).not.toContain('.update(taskRepos)')
+  },
+  TEST_TIMEOUT_MS,
+)
 
-test('human gate lifecycle owns an injected journal and forwards the same restriction port', () => {
-  const source = readFileSync(
-    resolve(root, 'modules/task-execution/infrastructure/humanGateTaskLifecyclePersistence.ts'),
-    'utf8',
-  )
-  const factory = readFileSync(
-    resolve(root, 'modules/collaboration/infrastructure/humanGateOpenFactory.ts'),
-    'utf8',
-  )
-  // RFC-399 A8: the journal remains per lifecycle; the provider owns its construction.
-  expect(source).not.toMatch(/^const journal =/m)
-  expect(factory).not.toMatch(/^const journal =/m)
-  expect(source).toContain('this.gates = options.humanGateOpen({')
-  expect(source).toContain('readonly historyRestrictions: HistoryRestrictionPort')
-  expect(source).toMatch(
-    /taskPersistenceInTransaction: createHumanGatePersistenceParticipantInTx,\s*historyRestrictions: options\.historyRestrictions,/,
-  )
-  expect(factory).toMatch(
-    /const journal = new DatabaseHumanGateOperationJournal\(\s*input\.taskPersistenceInTransaction,\s*input\.historyRestrictions,/,
-  )
-  expect(source).toContain('consumedInputs: createConsumedInputsParticipantInTx()')
-  expect(source).toContain('this.gates.inTransaction(tx, {')
-  // RFC-485: task-execution's node-run reads on the same transaction arrive with the other task participants.
-  expect(source).toContain('nodeRuns: createNodeRunQueries(tx),')
-  expect(factory).toMatch(
-    /new DatabaseHumanGateOpenParticipantInTx\(\s*tx,\s*journal,\s*participants\.mint,\s*participants\.lifecycle,\s*participants\.consumedInputs,\s*participants\.nodeRuns,\s*input\.historyRestrictions,/,
-  )
-  const fenceStart = source.indexOf('async function fence(')
-  const fenceEnd = source.indexOf('async function parkRevision(')
-  const fence = source.slice(fenceStart, fenceEnd)
-  expect(fence.indexOf('await assertTaskOwnerTx(')).toBeGreaterThanOrEqual(0)
-  expect(fence.indexOf('await taskAggregateWrite.lockTaskAggregateRoot(')).toBeGreaterThan(
-    fence.indexOf('await assertTaskOwnerTx('),
-  )
-})
+test(
+  'human gate lifecycle owns an injected journal and forwards the same restriction port',
+  () => {
+    const source = readFileSync(
+      resolve(root, 'modules/task-execution/infrastructure/humanGateTaskLifecyclePersistence.ts'),
+      'utf8',
+    )
+    const factory = readFileSync(
+      resolve(root, 'modules/collaboration/infrastructure/humanGateOpenFactory.ts'),
+      'utf8',
+    )
+    // RFC-399 A8: the journal remains per lifecycle; the provider owns its construction.
+    expect(source).not.toMatch(/^const journal =/m)
+    expect(factory).not.toMatch(/^const journal =/m)
+    expect(source).toContain('this.gates = options.humanGateOpen({')
+    expect(source).toContain('readonly historyRestrictions: HistoryRestrictionPort')
+    expect(source).toMatch(
+      /taskPersistenceInTransaction: createHumanGatePersistenceParticipantInTx,\s*historyRestrictions: options\.historyRestrictions,/,
+    )
+    expect(factory).toMatch(
+      /const journal = new DatabaseHumanGateOperationJournal\(\s*input\.taskPersistenceInTransaction,\s*input\.historyRestrictions,/,
+    )
+    expect(source).toContain('consumedInputs: createConsumedInputsParticipantInTx()')
+    expect(source).toContain('this.gates.inTransaction(tx, {')
+    // RFC-485: task-execution's node-run reads on the same transaction arrive with the other task participants.
+    expect(source).toContain('nodeRuns: createNodeRunQueries(tx),')
+    expect(factory).toMatch(
+      /new DatabaseHumanGateOpenParticipantInTx\(\s*tx,\s*journal,\s*participants\.mint,\s*participants\.lifecycle,\s*participants\.consumedInputs,\s*participants\.nodeRuns,\s*input\.historyRestrictions,/,
+    )
+    const fenceStart = source.indexOf('async function fence(')
+    const fenceEnd = source.indexOf('async function parkRevision(')
+    const fence = source.slice(fenceStart, fenceEnd)
+    expect(fence.indexOf('await assertTaskOwnerTx(')).toBeGreaterThanOrEqual(0)
+    expect(fence.indexOf('await taskAggregateWrite.lockTaskAggregateRoot(')).toBeGreaterThan(
+      fence.indexOf('await assertTaskOwnerTx('),
+    )
+  },
+  TEST_TIMEOUT_MS,
+)
 
-test('node mint explicitly distinguishes unrecorded from recorded-empty inputs', () => {
-  const source = readFileSync(
-    new URL(
-      '../../src/modules/task-execution/infrastructure/nodeRunMintParticipant.ts',
-      import.meta.url,
-    ),
-    'utf8',
-  )
-  expect(source).toContain('inputsRecorded: record.recordedInputs !== null')
-})
+test(
+  'node mint explicitly distinguishes unrecorded from recorded-empty inputs',
+  () => {
+    const source = readFileSync(
+      new URL(
+        '../../src/modules/task-execution/infrastructure/nodeRunMintParticipant.ts',
+        import.meta.url,
+      ),
+      'utf8',
+    )
+    expect(source).toContain('inputsRecorded: record.recordedInputs !== null')
+  },
+  TEST_TIMEOUT_MS,
+)

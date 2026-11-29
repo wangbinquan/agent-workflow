@@ -40,7 +40,12 @@ async function acquireStartLock(
     if (!active || active.pid === process.pid) return false
     options.log.info('数据库升级进行中', { pid: active.pid, operation: active.operationId })
     await autoUpgradeTestCheckpoint('startup-waiting-upgrade')
-    await Bun.sleep(2000)
+    const waitDeadline = Date.now() + 2_000
+    while (Date.now() < waitDeadline) {
+      const current = liveAutoUpgrade(appHome)
+      if (!current || current.pid === process.pid) break
+      await Bun.sleep(Math.min(50, Math.max(1, waitDeadline - Date.now())))
+    }
     return true
   }
   for (;;) {

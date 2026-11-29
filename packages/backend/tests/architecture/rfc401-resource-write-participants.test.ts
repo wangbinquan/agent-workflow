@@ -186,23 +186,32 @@ function calls(node: ts.Node, source: ts.SourceFile, callee: string): boolean {
   return found
 }
 
-export function writeStackViolations(units: readonly SourceUnit[]): string[] {
+const unitViolationsCache = new WeakMap<SourceUnit, readonly string[]>()
+
+function violationsForUnit(unit: SourceUnit): readonly string[] {
+  const cached = unitViolationsCache.get(unit)
+  if (cached !== undefined) return cached
   const found = new Set<string>()
-  for (const unit of units) {
-    for (const stack of STACKS) {
-      if (unit.path === stack.participant || stack.legacyImporters.includes(unit.path)) continue
-      const imported = importedNames(unit, stack.program).filter((name) =>
-        stack.programExports.includes(name),
-      )
-      if (imported.length > 0) found.add(`${stack.kind}-write-program:${unit.path}`)
-      if (stack.rowWrite?.test(unit.text) === true)
-        found.add(`${stack.kind}-row-write:${unit.path}`)
-    }
-    const agent = STACKS[0]!
-    if (unit.path !== GRAPH && unit.path !== agent.participant && unit.path !== GRAPH_QUERY) {
-      if (importedNames(unit, '/agentDependencies').includes('assertAgentDependencyGraph'))
-        found.add('graph-check:' + unit.path)
-    }
+  for (const stack of STACKS) {
+    if (unit.path === stack.participant || stack.legacyImporters.includes(unit.path)) continue
+    const imported = importedNames(unit, stack.program).filter((name) =>
+      stack.programExports.includes(name),
+    )
+    if (imported.length > 0) found.add(`${stack.kind}-write-program:${unit.path}`)
+    if (stack.rowWrite?.test(unit.text) === true) found.add(`${stack.kind}-row-write:${unit.path}`)
+  }
+  const agent = STACKS[0]!
+  if (unit.path !== GRAPH && unit.path !== agent.participant && unit.path !== GRAPH_QUERY) {
+    if (importedNames(unit, '/agentDependencies').includes('assertAgentDependencyGraph'))
+      found.add('graph-check:' + unit.path)
+  }
+  const needsAstWalk =
+    unit.text.includes('agent-runtime-not-found') ||
+    unit.text.includes('BundleCycleError') ||
+    unit.text.includes('semantics') ||
+    RETIRED_STRINGS.some((value) => unit.text.includes(value)) ||
+    RETIRED_IDENTIFIERS.some((value) => unit.text.includes(value))
+  if (needsAstWalk) {
     walk(unit.source, (node) => {
       if (ts.isStringLiteralLike(node) && node.text === 'agent-runtime-not-found')
         found.add('intent-runtime-code:' + unit.path)
@@ -224,9 +233,21 @@ export function writeStackViolations(units: readonly SourceUnit[]): string[] {
         found.add('intent-graph-semantics:' + unit.path)
     })
   }
+  const list = [...found]
+  unitViolationsCache.set(unit, list)
+  return list
+}
+
+export function writeStackViolations(units: readonly SourceUnit[]): string[] {
+  const found = new Set<string>()
+  const byPath = new Map<string, SourceUnit>()
+  for (const unit of units) {
+    if (!byPath.has(unit.path)) byPath.set(unit.path, unit)
+    for (const violation of violationsForUnit(unit)) found.add(violation)
+  }
   for (const stack of STACKS)
     for (const scene of stack.scenes) {
-      const unit = units.find((candidate) => candidate.path === scene.path)
+      const unit = byPath.get(scene.path)
       if (unit === undefined) continue
       let fn: ts.FunctionDeclaration | undefined
       walk(unit.source, (node) => {

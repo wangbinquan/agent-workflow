@@ -296,59 +296,76 @@ test('RFC-319 OPS-003: start 的非法 flag 值以退出码 2 拒绝，且一个
 })
 
 // ---------------------------------------------------------------------------
+// 共享只读 daemon（OPS-004 单实例锁拒绝 + OPS-009 status running 态均只读）
+// ---------------------------------------------------------------------------
+
+let sharedReadonlyHome: string | undefined
+let sharedReadonlyDaemon: DaemonHandle | undefined
+let sharedReadonlyPromise: Promise<{ home: string; daemon: DaemonHandle }> | undefined
+
+function ensureSharedReadonlyDaemon(): Promise<{ home: string; daemon: DaemonHandle }> {
+  return (sharedReadonlyPromise ??= (async () => {
+    const home = freshHome('readonly')
+    const daemon = await startDaemon({ home })
+    sharedReadonlyHome = home
+    sharedReadonlyDaemon = daemon
+    return { home, daemon }
+  })())
+}
+
+test.afterAll(async () => {
+  if (sharedReadonlyDaemon !== undefined) await sharedReadonlyDaemon.stop()
+  if (sharedReadonlyHome !== undefined) rmSync(sharedReadonlyHome, { recursive: true, force: true })
+})
+
+// ---------------------------------------------------------------------------
 // OPS-004 —— 单实例锁
 // ---------------------------------------------------------------------------
 
 test('RFC-319 OPS-004: 第二个 daemon 起不来，并报出正在占用的那个 PID 与锁文件路径 @nightly', async () => {
-  const home = freshHome('singleton')
-  const daemon: DaemonHandle = await startDaemon({ home })
-  try {
-    const livePid = readLockPid(home)
-    expect(
-      livePid,
-      '在跑的 daemon 没有把自己的 PID 写进锁文件 ⇒ 后面所有「谁占着」的回答都无从谈起',
-    ).toMatch(/^\d+$/)
+  const { home, daemon } = await ensureSharedReadonlyDaemon()
+  const livePid = readLockPid(home)
+  expect(
+    livePid,
+    '在跑的 daemon 没有把自己的 PID 写进锁文件 ⇒ 后面所有「谁占着」的回答都无从谈起',
+  ).toMatch(/^\d+$/)
 
-    const second = runCli(home, ['start', '--host', '127.0.0.1', '--port', '0'])
-    expect(
-      second.code,
-      '同一个 home 上第二个 daemon 居然启动成功 ⇒ 两个进程同时写同一个 SQLite 与同一批 worktree，' +
-        '任务状态互相覆盖，这是数据损坏级别的后果',
-    ).not.toBe(0)
-    expect(
-      second.out,
-      '被拒时没有报出正在占用的 PID ⇒ 用户知道「起不来」却不知道该去看哪个进程，' +
-        '最常见的下一步就是盲目 `pkill -f agent-workflow`，把在跑的任务一起带走',
-    ).toContain(`another daemon is already running (PID ${livePid})`)
-    expect(
-      second.out,
-      '被拒时没有报出锁文件路径 ⇒ 真的遇到陈旧锁时用户不知道要删哪个文件（它还是个隐藏文件）',
-    ).toContain(`lock file: ${lockPath(home)}`)
-    expect(second.out, '被拒时没有给出「如果它是陈旧的该怎么办」 ⇒ 用户在一条死路上停住').toContain(
-      'if it is stale, remove the lock file manually and try again',
-    )
+  const second = runCli(home, ['start', '--host', '127.0.0.1', '--port', '0'])
+  expect(
+    second.code,
+    '同一个 home 上第二个 daemon 居然启动成功 ⇒ 两个进程同时写同一个 SQLite 与同一批 worktree，' +
+      '任务状态互相覆盖，这是数据损坏级别的后果',
+  ).not.toBe(0)
+  expect(
+    second.out,
+    '被拒时没有报出正在占用的 PID ⇒ 用户知道「起不来」却不知道该去看哪个进程，' +
+      '最常见的下一步就是盲目 `pkill -f agent-workflow`，把在跑的任务一起带走',
+  ).toContain(`another daemon is already running (PID ${livePid})`)
+  expect(
+    second.out,
+    '被拒时没有报出锁文件路径 ⇒ 真的遇到陈旧锁时用户不知道要删哪个文件（它还是个隐藏文件）',
+  ).toContain(`lock file: ${lockPath(home)}`)
+  expect(second.out, '被拒时没有给出「如果它是陈旧的该怎么办」 ⇒ 用户在一条死路上停住').toContain(
+    'if it is stale, remove the lock file manually and try again',
+  )
 
-    // 报出来的那个 PID 必须是真凶：与 `.daemon.info` 记的是同一个进程。
-    const info = JSON.parse(readFileSync(daemonInfoPath(home), 'utf8')) as { pid: number }
-    expect(
-      String(info.pid),
-      '拒绝信息里的 PID 与 daemon 自己登记的 PID 不是同一个 ⇒ 用户会按报错去 kill 一个无关进程',
-    ).toBe(livePid)
+  // 报出来的那个 PID 必须是真凶：与 `.daemon.info` 记的是同一个进程。
+  const info = JSON.parse(readFileSync(daemonInfoPath(home), 'utf8')) as { pid: number }
+  expect(
+    String(info.pid),
+    '拒绝信息里的 PID 与 daemon 自己登记的 PID 不是同一个 ⇒ 用户会按报错去 kill 一个无关进程',
+  ).toBe(livePid)
 
-    // 被拒的那次启动**不许**破坏在跑的这个实例：锁还在、健康探针照常回答。
-    expect(
-      existsSync(lockPath(home)),
-      '一次被拒绝的启动把在跑实例的锁文件删掉了 ⇒ 单实例保护当场失效，下一次启动就能真的起第二个',
-    ).toBe(true)
-    const health = await readHealth(daemon.baseUrl)
-    expect(
-      health.ok,
-      '被拒的那次启动把在跑的 daemon 弄坏了 ⇒ 用户只是手滑起了第二次，结果把正在服务的实例搞挂',
-    ).toBe(true)
-  } finally {
-    await daemon.stop()
-    rmSync(home, { recursive: true, force: true })
-  }
+  // 被拒的那次启动**不许**破坏在跑的这个实例：锁还在、健康探针照常回答。
+  expect(
+    existsSync(lockPath(home)),
+    '一次被拒绝的启动把在跑实例的锁文件删掉了 ⇒ 单实例保护当场失效，下一次启动就能真的起第二个',
+  ).toBe(true)
+  const health = await readHealth(daemon.baseUrl)
+  expect(
+    health.ok,
+    '被拒的那次启动把在跑的 daemon 弄坏了 ⇒ 用户只是手滑起了第二次，结果把正在服务的实例搞挂',
+  ).toBe(true)
 })
 
 // ---------------------------------------------------------------------------
@@ -357,11 +374,6 @@ test('RFC-319 OPS-004: 第二个 daemon 起不来，并报出正在占用的那�
 
 test('RFC-319 OPS-005: 端口被别人占着时启动失败要指名道姓说是哪个端口，且不会把这个 home 卡死 @nightly', async () => {
   const home = freshHome('portclash')
-  // 先用 harness 正常起一次：这一步把 home 初始化好（管理员账号、库、token），
-  // 后面「冲突之后还能不能起来」才有一个真正可登录的实例可验。
-  const warmup: DaemonHandle = await startDaemon({ home })
-  await warmup.stop()
-
   const occupied = await occupyLoopbackPort()
   let released = false
   let revived: DaemonHandle | null = null
@@ -540,8 +552,6 @@ test('RFC-319 OPS-008: 没有锁与陈旧锁，stop 都要自愈成功而不是�
 test('RFC-319 OPS-009: status 的三态各说各的话，running 那一档的读数与 /health 逐项对得上 @nightly', async () => {
   const notRunning = freshHome('status-off')
   const staleLock = freshHome('status-stale')
-  const running = freshHome('status-on')
-  let daemon: DaemonHandle | null = null
   try {
     // ① not-running
     const off = runCli(notRunning, ['status'])
@@ -574,9 +584,9 @@ test('RFC-319 OPS-009: status 的三态各说各的话，running 那一档的读
         '用户永远发现不了上一次是异常死亡',
     ).not.toBe(off.out)
 
-    // ③ running：读数必须是真的，而不是排版好看的常量。
-    daemon = await startDaemon({ home: running })
-    const on = runCli(running, ['status'])
+    // ③ running：复用只读共享 daemon，读数必须是真的，而不是排版好看的常量。
+    const { home: runningHome, daemon: runningDaemon } = await ensureSharedReadonlyDaemon()
+    const on = runCli(runningHome, ['status'])
     expect(
       on.code,
       '在跑的时候 `status` 以非 0 退出 ⇒ 监控脚本会对一个健康的实例持续报警，' +
@@ -586,27 +596,27 @@ test('RFC-319 OPS-009: status 的三态各说各的话，running 那一档的读
       'agent-workflow: daemon running',
     )
 
-    const health = await readHealth(daemon.baseUrl)
+    const health = await readHealth(runningDaemon.baseUrl)
     // RFC-370 v2 §3.7：平台探针与 /health 同一个公开面，同一实例同时可用。
-    const live = await fetch(`${daemon.baseUrl}/live`)
+    const live = await fetch(`${runningDaemon.baseUrl}/live`)
     expect(live.status, '`/live` 不是 200 ⇒ 平台存活探针会反复重启一个健康的实例').toBe(200)
     expect(await live.json()).toEqual({ alive: true })
-    const ready = await fetch(`${daemon.baseUrl}/ready`)
+    const ready = await fetch(`${runningDaemon.baseUrl}/ready`)
     expect(ready.status, '`/ready` 不是 200 ⇒ 平台永远不会把流量切到这个实例').toBe(200)
     expect(await ready.json()).toEqual({ ready: true })
     expect(
       statusField(on.out, 'pid'),
       '`status` 报的 PID 与锁文件里的不是同一个 ⇒ 用户按它去 `kill` / 去 `ps` 查的是别的进程',
-    ).toBe(readLockPid(running))
+    ).toBe(readLockPid(runningHome))
     expect(
       statusField(on.out, 'url'),
       '`status` 给的 URL 不是这个实例真正在监听的地址 ⇒ 用户照着它开浏览器打不开，' +
         '而这正是新用户找到界面的唯一入口',
-    ).toBe(`${daemon.baseUrl}/`)
+    ).toBe(`${runningDaemon.baseUrl}/`)
     expect(
       statusField(on.out, 'host:port'),
       '`status` 报的 host:port 与实际监听的不一致 ⇒ 排查连不上的问题时会被带偏到防火墙 / DNS 方向',
-    ).toBe(daemon.baseUrl.replace(/^https?:\/\//, ''))
+    ).toBe(runningDaemon.baseUrl.replace(/^https?:\/\//, ''))
     expect(
       statusField(on.out, 'db version'),
       '`status` 的 db version 与 /health 读数对不上 ⇒ 升级前后判断迁移是否落地的两个入口互相矛盾，' +
@@ -626,10 +636,8 @@ test('RFC-319 OPS-009: status 的三态各说各的话，running 那一档的读
       '`status` 的 uptime 不是一个可读的秒数 ⇒ 「这个进程是不是刚刚崩溃重启过」无从判断',
     ).toBeGreaterThanOrEqual(0)
   } finally {
-    if (daemon !== null) await daemon.stop()
     rmSync(notRunning, { recursive: true, force: true })
     rmSync(staleLock, { recursive: true, force: true })
-    rmSync(running, { recursive: true, force: true })
   }
 })
 

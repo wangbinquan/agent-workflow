@@ -23,12 +23,21 @@ import { startDaemon, type DaemonHandle } from './harness'
 import { describeBlocking } from './axe-blocking'
 
 let daemon: DaemonHandle
+let sharedHoldDir: string
+let sharedHoldFile: string
 
 test.beforeAll(async () => {
-  daemon = await startDaemon({ stubMode: 'intent' })
+  sharedHoldDir = mkdtempSync(join(tmpdir(), 'aw-intent-hold-'))
+  sharedHoldFile = join(sharedHoldDir, 'first-turn.hold')
+  daemon = await startDaemon({
+    stubMode: 'intent',
+    extraEnv: { STUB_INTENT_HOLD_FILE: sharedHoldFile },
+  })
 })
 test.afterAll(async () => {
-  await daemon.stop()
+  if (sharedHoldFile !== undefined) rmSync(sharedHoldFile, { force: true })
+  if (daemon !== undefined) await daemon.stop()
+  if (sharedHoldDir !== undefined) rmSync(sharedHoldDir, { recursive: true, force: true })
 })
 
 async function authPage(page: Page, targetDaemon: DaemonHandle = daemon): Promise<void> {
@@ -87,10 +96,18 @@ test('US-1: intent create → draft preview → commit → resource lands with p
   expect(auditor).toBeTruthy()
 
   // Provenance badge on the resource detail page links back to the session.
-  await page.goto(`${daemon.baseUrl}/agents/${auditor!.id}`)
-  await expect(page.getByTestId('intent-provenance-badge')).toBeVisible({ timeout: 15_000 })
-  await page.getByTestId('intent-provenance-badge').click()
-  await page.waitForURL(/\/intent\/[0-9A-Z]+/i)
+  try {
+    await page.goto(`${daemon.baseUrl}/agents/${auditor!.id}`)
+    await expect(page.getByTestId('intent-provenance-badge')).toBeVisible({ timeout: 15_000 })
+    await page.getByTestId('intent-provenance-badge').click()
+    await page.waitForURL(/\/intent\/[0-9A-Z]+/i)
+  } finally {
+    const del = await fetch(`${daemon.baseUrl}/api/agents/${auditor!.id}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${daemon.token}` },
+    })
+    expect(del.ok, `cleanup committed auditor agent (${del.status})`).toBe(true)
+  }
 })
 
 test('US-6: modify entry pre-mounts the target resource in a new session', async ({ page }) => {
@@ -129,21 +146,15 @@ test('US-6: modify entry pre-mounts the target resource in a new session', async
 test('RFC-293 workbench queues context, iterates around checkpoints, discards, and scrolls independently', async ({
   page,
 }, testInfo) => {
-  const holdDir = mkdtempSync(join(tmpdir(), 'aw-intent-hold-'))
-  const holdFile = join(holdDir, 'first-turn.hold')
-  writeFileSync(holdFile, 'held')
-  let workbenchDaemon: DaemonHandle | undefined
+  rmSync(sharedHoldFile, { force: true })
+  writeFileSync(sharedHoldFile, 'held')
   try {
-    workbenchDaemon = await startDaemon({
-      stubMode: 'intent',
-      extraEnv: { STUB_INTENT_HOLD_FILE: holdFile },
-    })
-    await authPage(page, workbenchDaemon)
+    await authPage(page, daemon)
     await page.setViewportSize({ width: 1800, height: 1000 })
-    const targetResponse = await fetch(`${workbenchDaemon.baseUrl}/api/agents`, {
+    const targetResponse = await fetch(`${daemon.baseUrl}/api/agents`, {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${workbenchDaemon.token}`,
+        Authorization: `Bearer ${daemon.token}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
@@ -155,7 +166,7 @@ test('RFC-293 workbench queues context, iterates around checkpoints, discards, a
     })
     expect(targetResponse.ok).toBe(true)
 
-    await page.goto(`${workbenchDaemon.baseUrl}/intent`)
+    await page.goto(`${daemon.baseUrl}/intent`)
     const create = page.getByTestId('intent-create-inline')
     await create.getByTestId('intent-create-message').fill('build an iterative intent workbench')
     await create.getByRole('button', { name: 'Start building' }).click()
@@ -176,7 +187,7 @@ test('RFC-293 workbench queues context, iterates around checkpoints, discards, a
     // 先等这次重渲染**完成**（已选项出现在弹窗里）再点，是真同步点而不是 sleep。
     await expect(workingDialog.getByText(/e2e-working-context/)).toBeVisible({ timeout: 15_000 })
     await workingDialog.getByRole('button', { name: 'Refresh after this turn' }).click()
-    rmSync(holdFile, { force: true })
+    rmSync(sharedHoldFile, { force: true })
     await expect(page.getByText('e2e-working-context', { exact: true })).toBeVisible({
       timeout: 30_000,
     })
@@ -278,9 +289,7 @@ test('RFC-293 workbench queues context, iterates around checkpoints, discards, a
       contentType: 'image/png',
     })
   } finally {
-    rmSync(holdFile, { force: true })
-    if (workbenchDaemon !== undefined) await workbenchDaemon.stop()
-    rmSync(holdDir, { recursive: true, force: true })
+    rmSync(sharedHoldFile, { force: true })
   }
 })
 
@@ -654,38 +663,50 @@ test('a11y + mobile dark: /intent list and session detail', async ({ page }) => 
     body: JSON.stringify({ theme: 'dark' }),
   })
   expect(themed.ok).toBe(true)
-  await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto(`${daemon.baseUrl}/intent/${rows[0]!.id}`)
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
-  // The reserved generation may settle before or after navigation. The
-  // canonical journey therefore legitimately opens Build while generating or
-  // Review once the draft is ready. This a11y/layout probe owns Build, so make
-  // that tab choice explicit instead of racing the agent turn.
-  const buildTab = page.getByRole('tab', { name: 'Build workspace' })
-  await expect(buildTab).toBeVisible()
-  await buildTab.click()
-  await expect(buildTab).toHaveAttribute('aria-selected', 'true')
-  await expect(page.getByTestId('intent-composer')).toBeVisible({ timeout: 15_000 })
-  const mobileLayout = await page.evaluate(() => {
-    const content = document.querySelector<HTMLElement>('.content')
-    const build = document.querySelector<HTMLElement>('[data-testid="intent-build-workspace"]')
-    const review = document.querySelector<HTMLElement>('[data-testid="intent-review-workspace"]')
-    if (content === null || build === null || review === null) return null
-    return {
-      hasHorizontalOverflow: content.scrollWidth > content.clientWidth,
-      panelsRemainMounted: build.isConnected && review.isConnected,
-      buildVisible: build.getBoundingClientRect().height > 0,
-      reviewHidden: review.getBoundingClientRect().height === 0,
-    }
-  })
-  expect(mobileLayout).toEqual({
-    hasHorizontalOverflow: false,
-    panelsRemainMounted: true,
-    buildVisible: true,
-    reviewHidden: true,
-  })
-  const detailScan = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()
-  expect(describeBlocking(detailScan)).toEqual([])
+  try {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto(`${daemon.baseUrl}/intent/${rows[0]!.id}`)
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+    // The reserved generation may settle before or after navigation. The
+    // canonical journey therefore legitimately opens Build while generating or
+    // Review once the draft is ready. This a11y/layout probe owns Build, so make
+    // that tab choice explicit instead of racing the agent turn.
+    const buildTab = page.getByRole('tab', { name: 'Build workspace' })
+    await expect(buildTab).toBeVisible()
+    await buildTab.click()
+    await expect(buildTab).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByTestId('intent-composer')).toBeVisible({ timeout: 15_000 })
+    const mobileLayout = await page.evaluate(() => {
+      const content = document.querySelector<HTMLElement>('.content')
+      const build = document.querySelector<HTMLElement>('[data-testid="intent-build-workspace"]')
+      const review = document.querySelector<HTMLElement>('[data-testid="intent-review-workspace"]')
+      if (content === null || build === null || review === null) return null
+      return {
+        hasHorizontalOverflow: content.scrollWidth > content.clientWidth,
+        panelsRemainMounted: build.isConnected && review.isConnected,
+        buildVisible: build.getBoundingClientRect().height > 0,
+        reviewHidden: review.getBoundingClientRect().height === 0,
+      }
+    })
+    expect(mobileLayout).toEqual({
+      hasHorizontalOverflow: false,
+      panelsRemainMounted: true,
+      buildVisible: true,
+      reviewHidden: true,
+    })
+    const detailScan = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()
+    expect(describeBlocking(detailScan)).toEqual([])
+  } finally {
+    const resetTheme = await fetch(`${daemon.baseUrl}/api/config`, {
+      method: 'PUT',
+      headers: {
+        Authorization: `Bearer ${daemon.token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ theme: 'light' }),
+    })
+    expect(resetTheme.ok).toBe(true)
+  }
 })
 
 test('390px touch flow creates a session and advances the commit stepper', async ({ browser }) => {

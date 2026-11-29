@@ -14,7 +14,7 @@ import type {
 } from '@/modules/event-center/application/ports/customObserverProgram'
 import type { WorkspaceHelper } from '@/platform/crewstation/workspaceProtocol'
 
-function input(source?: string): CustomObserverProgramInput {
+function input(source?: string, timeoutMs = 10_000): CustomObserverProgramInput {
   const draft = customEventSourceDraftSchema.parse({
     schemaVersion: 1,
     displayName: { 'zh-CN': '远程观察器', 'en-US': 'Remote observer' },
@@ -24,7 +24,7 @@ function input(source?: string): CustomObserverProgramInput {
     ingestionMode: 'state-change',
     program: {
       language: 'node',
-      timeoutMs: 1000,
+      timeoutMs,
       source:
         source ??
         `
@@ -61,6 +61,7 @@ test('hosted observer runs the real task-image script and the common policy owns
   const keys: string[] = []
   const receipts = new Map<string, unknown>()
   let launches = 0
+  let expectedScriptTimeoutMs = 10_000
   const helper: WorkspaceHelper = {
     async call<T>(
       taskId: string,
@@ -71,7 +72,7 @@ test('hosted observer runs the real task-image script and the common policy owns
       expect(taskId).toBe('observer:source')
       const key = options?.operationId
       if (operation === 'observer-run') {
-        expect(options?.timeoutMs).toBe(31_000)
+        expect(options?.timeoutMs).toBe(expectedScriptTimeoutMs + 30_000)
         keys.push(key!)
       }
       if (key && receipts.has(key)) return receipts.get(key) as T
@@ -105,7 +106,8 @@ test('hosted observer runs the real task-image script and the common policy owns
       ),
     ).rejects.toThrow('exactly one JSON envelope')
     expect(readdirSync(join(root, 'observers'))).toEqual([])
-    const timedOut = input('setInterval(() => {}, 1000)')
+    expectedScriptTimeoutMs = 1_000
+    const timedOut = input('setInterval(() => {}, 1000)', 1_000)
     await expect(
       executeCustomObserverProgram(createCrewStationObserverProgramFactory(helper), timedOut),
     ).rejects.toThrow('observer script failed: timeout')

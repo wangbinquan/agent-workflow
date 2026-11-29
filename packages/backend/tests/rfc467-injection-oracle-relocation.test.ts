@@ -56,9 +56,25 @@ function targetOf(from: string, specifier: string): string | null {
   return rel.startsWith('..') ? null : rel.replace(/\.[cm]?tsx?$/, '')
 }
 
+function mightReferenceTarget(filePath: string, text: string, target: string): boolean {
+  const parts = target.split('/')
+  const base = parts[parts.length - 1]!
+  if (!text.includes(base)) return false
+  if (parts.length >= 2) {
+    const dir = parts.slice(0, -1).join('/')
+    const parentDir = parts[parts.length - 2]!
+    if (!slash(relative(SRC, filePath)).startsWith(`${dir}/`) && !text.includes(parentDir)) {
+      return false
+    }
+  }
+  return true
+}
+
 const importsOf = (files: readonly string[], targets: readonly string[]) =>
   files.flatMap((path) => {
-    const unit = sourceUnit(slash(relative(REPO_ROOT, path)), readFileSync(path, 'utf8'))
+    const text = readFileSync(path, 'utf8')
+    if (!targets.some((target) => mightReferenceTarget(path, text, target))) return []
+    const unit = sourceUnit(slash(relative(REPO_ROOT, path)), text)
     return importEdges(unit)
       .map((edge) => targetOf(path, edge.specifier))
       .filter((target): target is string => target !== null)

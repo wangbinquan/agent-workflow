@@ -66,6 +66,17 @@ function buildFrozenSqlite(path: string, history: FrozenEpoch1History, signal?: 
   }
 }
 
+let executableDigestPromise: Promise<string> | undefined
+
+function processExecutableDigest(): Promise<string> {
+  return (executableDigestPromise ??= fixtureFileDigest(process.execPath).catch(
+    (error: unknown) => {
+      executableDigestPromise = undefined
+      throw error
+    },
+  ))
+}
+
 async function sqliteIdentity(): Promise<FrozenSqliteIdentity> {
   const probe = new Database(':memory:')
   try {
@@ -97,7 +108,7 @@ async function sqliteIdentity(): Promise<FrozenSqliteIdentity> {
     return {
       bunVersion: Bun.version,
       bunRevision: Bun.revision,
-      compilerDigest: await fixtureFileDigest(process.execPath),
+      compilerDigest: await processExecutableDigest(),
       platform: process.platform,
       architecture: process.arch,
       sqliteVersion: version.version,

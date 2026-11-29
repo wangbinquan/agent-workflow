@@ -6,7 +6,9 @@ import type { EpochTargetLocation, TargetPreflight } from '../run/types'
 
 export function createExternalTargetPreflight(input: {
   readonly runtime: (profileRef: string) => PostgresqlDatabaseRuntime
-  readonly catalogArtifacts: readonly PostgresqlCatalogArtifact[]
+  readonly catalogArtifacts:
+    | readonly PostgresqlCatalogArtifact[]
+    | (() => readonly PostgresqlCatalogArtifact[])
   readonly capacity?: (
     profileRef: string,
   ) => Promise<{ readonly availableBytes: number | null; readonly requiredBytes: number }>
@@ -17,6 +19,12 @@ export function createExternalTargetPreflight(input: {
     sourceFingerprint: string | null
   }): Promise<TargetPreflight>
 } {
+  let resolvedCatalogArtifacts: readonly PostgresqlCatalogArtifact[] | undefined
+  const getCatalogArtifacts = (): readonly PostgresqlCatalogArtifact[] =>
+    (resolvedCatalogArtifacts ??=
+      typeof input.catalogArtifacts === 'function'
+        ? input.catalogArtifacts()
+        : input.catalogArtifacts)
   return {
     async preflight(request) {
       if (request.provider !== 'postgresql' || request.location.kind !== 'postgresql-target')
@@ -28,7 +36,7 @@ export function createExternalTargetPreflight(input: {
           runtime,
           profileRef,
           sourceFingerprint: request.sourceFingerprint,
-          supportedMajors: input.catalogArtifacts.map((artifact) => artifact.postgresqlMajor),
+          supportedMajors: getCatalogArtifacts().map((artifact) => artifact.postgresqlMajor),
           ...(await input.capacity?.(profileRef)),
         })
       } finally {

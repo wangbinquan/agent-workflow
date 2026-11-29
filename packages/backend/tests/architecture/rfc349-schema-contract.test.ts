@@ -28,20 +28,26 @@ const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..', '..')
 const contract = buildLogicalSchemaContract()
 
 function sourceMentionsArchiveTable(text: string, schemaSymbol: string, tableId: string): boolean {
+  // Fast lossless pre-filter: neither symbol nor case-insensitive tableId appears in text.
+  if (!text.includes(schemaSymbol) && !text.toLowerCase().includes(tableId.toLowerCase())) {
+    return false
+  }
   // U-5 names archive sections in one pure decoder; a SQL/import/use elsewhere remains a consumer.
-  const source = ts.createSourceFile('archive.ts', text, ts.ScriptTarget.Latest, true)
-  for (const statement of source.statements) {
-    if (!ts.isVariableStatement(statement)) continue
-    for (const declaration of statement.declarationList.declarations) {
-      const init = declaration.initializer
-      const value = init && ts.isAsExpression(init) ? init.expression : init
-      if (
-        declaration.name.getText(source) === 'CODE_HISTORY_TABLES' &&
-        value &&
-        ts.isArrayLiteralExpression(value) &&
-        value.elements.every(ts.isStringLiteral)
-      )
-        text = text.replace(declaration.getText(source), '')
+  if (text.includes('CODE_HISTORY_TABLES')) {
+    const source = ts.createSourceFile('archive.ts', text, ts.ScriptTarget.Latest, true)
+    for (const statement of source.statements) {
+      if (!ts.isVariableStatement(statement)) continue
+      for (const declaration of statement.declarationList.declarations) {
+        const init = declaration.initializer
+        const value = init && ts.isAsExpression(init) ? init.expression : init
+        if (
+          declaration.name.getText(source) === 'CODE_HISTORY_TABLES' &&
+          value &&
+          ts.isArrayLiteralExpression(value) &&
+          value.elements.every(ts.isStringLiteral)
+        )
+          text = text.replace(declaration.getText(source), '')
+      }
     }
   }
   const symbolPattern = new RegExp(`\\b${schemaSymbol}\\b`)

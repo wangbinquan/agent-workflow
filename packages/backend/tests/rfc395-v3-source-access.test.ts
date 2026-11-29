@@ -2,10 +2,7 @@ import { epochSourceArchiveInput } from '@/bootstrap/epochMigration'
 import { SQL } from 'bun'
 import type { PostgresqlPool } from '@/platform/persistence/postgresqlRuntime'
 import { loadFrozenEpoch1History } from '@/platform/persistence/migration/epoch1/bundle'
-import {
-  compileEpoch1PostgresqlCatalog,
-  loadSupportedSourceManifest,
-} from '@/platform/persistence/migration/supportedSources'
+import { prepareRfc395SourceManifest } from './helpers/rfc395SourceManifestFixture'
 import { LEGACY_MIGRATION_HASHES } from '@/platform/persistence/migration/epoch1/journalAliases'
 // RFC-395 V3-F: source snapshots, retained upgrade evidence and restart bindings.
 import { setDefaultTimeout, expect, test } from 'bun:test'
@@ -747,15 +744,9 @@ describeV3CrossProvider('RFC-395 V3 upgraded SQLite-origin logical artifact', (h
       // This fixture starts on SQLite but upgrades a logical copy on PostgreSQL.
       // Its admission manifest must describe both physical engines. Compile the
       // frozen PG plans while the owned scratch is still empty (DDL rolls back).
-      const manifest = await loadSupportedSourceManifest({
-        async postgresqlCatalog(version) {
-          const reference = await h.runtime.providerPool().reserve()
-          try {
-            return await compileEpoch1PostgresqlCatalog(reference, version)
-          } finally {
-            reference.release()
-          }
-        },
+      const manifest = await prepareRfc395SourceManifest({
+        provider: 'postgresql',
+        referencePool: h.runtime.providerPool(),
       })
       const request: SourceAccessInput = {
         location: {

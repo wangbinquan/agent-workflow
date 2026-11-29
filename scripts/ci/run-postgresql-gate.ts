@@ -1,14 +1,25 @@
-// RFC-629: concurrent isolated-database runner for `ci-work.yml:test-backend-postgresql`.
-// Zero third-party dependencies: runs directly under Bun using `Bun.SQL`, `node:*`, and `./backend-shards`.
+// RFC-629 / RFC-631: concurrent isolated-database runner for `ci-work.yml:test-backend-postgresql`.
+// Zero third-party dependencies: runs directly under Bun using `Bun.SQL`, `node:*`,
+// `./backend-shards`, and `./rfc359-p0-mutations-core`.
 //
-// Each concurrent worker slot receives its own ephemeral PostgreSQL database (`aw_pg_gate_<pid>_<slot>`)
-// so suites that connect directly to `AW_TEST_POSTGRESQL_URL` / `RFC357_DATABASE_URL` and execute
-// `DROP SCHEMA public CASCADE` never race each other, while `describeEachProvider` suites still share
-// one cluster-wide template database keyed without URL pathname.
+// Each concurrent gate worker slot receives its own ephemeral PostgreSQL database
+// (`aw_pg_gate_<pid>_<slot>`) so suites that connect directly to `AW_TEST_POSTGRESQL_URL` /
+// `RFC357_DATABASE_URL` and execute `DROP SCHEMA public CASCADE` never race each other, while
+// `describeEachProvider` suites still share one cluster-wide template database keyed without URL pathname.
+// When `--with-p0-mutations-dir=<dir>` is provided, workers that finish gate files seamlessly join
+// the RFC-359 P0 historical mutation DAG on the same concurrency pool using `baseEnv` (never `slotEnv`).
 import { SQL } from 'bun'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
-import { TEST_BACKEND_POSTGRESQL_FILES } from './backend-shards'
+import { loadBackendTimingWeights, TEST_BACKEND_POSTGRESQL_FILES } from './backend-shards'
+import {
+  createP0MutationCoordinator,
+  PHASES,
+  type P0MutationRunSummary,
+  type Phase,
+  type Provider,
+  type RunPhaseFn,
+} from './rfc359-p0-mutations-core'
 
 const SLOT_DB_NAME_PATTERN = /^[a-z][a-z0-9_]{0,62}$/
 const SKIPPED_REAL_POSTGRESQL_PATTERN = /\(skip\).*real PostgreSQL/
@@ -16,6 +27,7 @@ const SKIPPED_REAL_POSTGRESQL_PATTERN = /\(skip\).*real PostgreSQL/
 export interface RunPostgresqlGateArgs {
   concurrency: number
   logOut?: string
+  withP0MutationsDir?: string
 }
 
 export interface PostgresqlGateFileResult {
@@ -33,6 +45,13 @@ export interface RunPostgresqlGateOptions {
   repoRoot: string
   baseEnv?: Record<string, string | undefined>
   logOut?: string
+  withP0MutationsDir?: string
+  timingWeights?: Readonly<Record<string, number>>
+  p0Providers?: readonly Provider[]
+  p0Phases?: readonly Phase[]
+  p0SourceFiles?: readonly string[]
+  runP0Phase?: RunPhaseFn
+  onP0Log?: (line: string) => void
   provisionSlot?: (baseUrl: string, databaseName: string) => Promise<void>
   cleanupSlot?: (baseUrl: string, databaseName: string) => Promise<void>
   runFile?: (
@@ -43,8 +62,9 @@ export interface RunPostgresqlGateOptions {
 }
 
 export function parseRunPostgresqlGateArgs(args: readonly string[]): RunPostgresqlGateArgs {
-  let concurrency = 3
+  let concurrency = 4
   let logOut: string | undefined
+  let withP0MutationsDir: string | undefined
 
   const parseConcurrency = (raw: string | undefined): number => {
     if (raw === undefined || !/^[1-8]$/.test(raw)) {
@@ -67,12 +87,20 @@ export function parseRunPostgresqlGateArgs(args: readonly string[]): RunPostgres
       const value = arg.slice('--log-out='.length)
       if (!value) throw new Error('Missing --log-out path')
       logOut = value
+    } else if (arg === '--with-p0-mutations-dir') {
+      const value = args[++index]
+      if (!value) throw new Error('Missing --with-p0-mutations-dir path')
+      withP0MutationsDir = value
+    } else if (arg.startsWith('--with-p0-mutations-dir=')) {
+      const value = arg.slice('--with-p0-mutations-dir='.length)
+      if (!value) throw new Error('Missing --with-p0-mutations-dir path')
+      withP0MutationsDir = value
     } else {
       throw new Error(`Unknown argument: ${arg}`)
     }
   }
 
-  return { concurrency, logOut }
+  return { concurrency, logOut, withP0MutationsDir }
 }
 
 export function rewritePostgresqlDatabaseUrl(baseUrl: string, databaseName: string): string {
@@ -111,6 +139,20 @@ export function assertNoSkippedRealPostgresql(combinedOutput: string): void {
   if (SKIPPED_REAL_POSTGRESQL_PATTERN.test(combinedOutput)) {
     throw new Error('At least one real PostgreSQL parity test was skipped; refusing silent green.')
   }
+}
+
+export function orderGateFilesLpt(
+  files: readonly string[],
+  weights: Readonly<Record<string, number>>,
+): number[] {
+  return files
+    .map((file, index) => ({
+      index,
+      weight:
+        typeof weights[file] === 'number' && Number.isFinite(weights[file]) ? weights[file]! : 0,
+    }))
+    .sort((a, b) => b.weight - a.weight || a.index - b.index)
+    .map((entry) => entry.index)
 }
 
 async function defaultProvisionSlot(baseUrl: string, databaseName: string): Promise<void> {
@@ -164,9 +206,12 @@ async function defaultRunFile(
   return { exitCode, output }
 }
 
-export async function runPostgresqlGate(
-  options: RunPostgresqlGateOptions,
-): Promise<{ results: PostgresqlGateFileResult[]; combinedOutput: string; failedFiles: string[] }> {
+export async function runPostgresqlGate(options: RunPostgresqlGateOptions): Promise<{
+  results: PostgresqlGateFileResult[]
+  combinedOutput: string
+  failedFiles: string[]
+  p0Summary?: P0MutationRunSummary
+}> {
   const files = options.files ?? TEST_BACKEND_POSTGRESQL_FILES
   if (files.length === 0) {
     throw new Error('TEST_BACKEND_POSTGRESQL_FILES must not be empty')
@@ -183,12 +228,30 @@ export async function runPostgresqlGate(
   const cleanupSlot = options.cleanupSlot ?? defaultCleanupSlot
   const runFile = options.runFile ?? defaultRunFile
   const baseEnv = options.baseEnv ?? process.env
+  const weights = options.timingWeights ?? loadBackendTimingWeights(options.repoRoot, 'all')
+  const scheduledIndices = orderGateFilesLpt(files, weights)
+
+  const p0Coordinator = options.withP0MutationsDir
+    ? createP0MutationCoordinator({
+        providers: options.p0Providers ?? (['sqlite', 'postgresql'] as const),
+        phases: options.p0Phases ?? PHASES,
+        outputDir: resolve(options.withP0MutationsDir),
+        repoRoot: options.repoRoot,
+        // Strictly pass `baseEnv` (never `slotEnv`) so P0 mutation phases always run against
+        // the baseline PostgreSQL URL instead of an ephemeral gate slot database.
+        baseEnv,
+        sourceFiles: options.p0SourceFiles,
+        runPhaseFn: options.runP0Phase,
+        onLog: options.onP0Log,
+      })
+    : null
 
   const createdSlots: { slot: number; dbName: string; url: string }[] = []
   const orderedResults: (PostgresqlGateFileResult | undefined)[] = Array.from(
     { length: files.length },
     () => undefined,
   )
+  let p0Summary: P0MutationRunSummary | undefined
   let runError: unknown = null
 
   const cleanupErrors: Error[] = []
@@ -200,26 +263,41 @@ export async function runPostgresqlGate(
       createdSlots.push({ slot, dbName, url })
     }
 
-    let nextIndex = 0
-    const runWorker = async (slotInfo: { slot: number; dbName: string; url: string }) => {
-      const slotEnv = buildPostgresqlSlotEnv(baseEnv, slotInfo.url)
-      while (true) {
-        const index = nextIndex++
-        if (index >= files.length) return
-        const file = files[index]!
-        const startedAt = Date.now()
-        const { exitCode, output } = await runFile(file, slotEnv, options.repoRoot)
-        orderedResults[index] = {
-          file,
-          slot: slotInfo.slot,
-          exitCode,
-          durationMs: Date.now() - startedAt,
-          output,
+    let nextScheduledPos = 0
+    const workerCount = p0Coordinator !== null ? options.concurrency : createdSlots.length
+    const runWorker = async (workerIndex: number) => {
+      const slotInfo = createdSlots[workerIndex]
+      if (slotInfo !== undefined) {
+        const slotEnv = buildPostgresqlSlotEnv(baseEnv, slotInfo.url)
+        while (true) {
+          const pos = nextScheduledPos++
+          if (pos >= scheduledIndices.length) break
+          const index = scheduledIndices[pos]!
+          const file = files[index]!
+          const startedAt = Date.now()
+          const { exitCode, output } = await runFile(file, slotEnv, options.repoRoot)
+          orderedResults[index] = {
+            file,
+            slot: slotInfo.slot,
+            exitCode,
+            durationMs: Date.now() - startedAt,
+            output,
+          }
+        }
+      }
+      if (p0Coordinator !== null) {
+        while (true) {
+          const task = await p0Coordinator.awaitNextTask()
+          if (task === null) break
+          await p0Coordinator.executeTask(task)
         }
       }
     }
 
-    await Promise.all(createdSlots.map((slotInfo) => runWorker(slotInfo)))
+    await Promise.all(Array.from({ length: workerCount }, (_, index) => runWorker(index)))
+    if (p0Coordinator !== null) {
+      p0Summary = p0Coordinator.finalize()
+    }
   } catch (error) {
     runError = error
   } finally {
@@ -259,11 +337,13 @@ export async function runPostgresqlGate(
   }
 
   const failedFiles = results.filter((entry) => entry.exitCode !== 0).map((entry) => entry.file)
-  return { results, combinedOutput, failedFiles }
+  return { results, combinedOutput, failedFiles, p0Summary }
 }
 
 if (import.meta.main) {
-  const { concurrency, logOut } = parseRunPostgresqlGateArgs(process.argv.slice(2))
+  const { concurrency, logOut, withP0MutationsDir } = parseRunPostgresqlGateArgs(
+    process.argv.slice(2),
+  )
   const baseUrl = process.env.AW_TEST_POSTGRESQL_URL ?? process.env.RFC357_DATABASE_URL
   if (!baseUrl) {
     console.error('AW_TEST_POSTGRESQL_URL or RFC357_DATABASE_URL is required')
@@ -272,23 +352,45 @@ if (import.meta.main) {
   const repoRoot = resolve(import.meta.dir, '../..')
   const startedAt = Date.now()
   console.log(
-    `Running ${TEST_BACKEND_POSTGRESQL_FILES.length} real PostgreSQL gate files across ${concurrency} isolated slot database(s)...`,
+    `Running ${TEST_BACKEND_POSTGRESQL_FILES.length} real PostgreSQL gate files` +
+      (withP0MutationsDir ? ' + RFC-359 P0 historical mutations' : '') +
+      ` across ${concurrency} shared worker slot(s)...`,
   )
-  const { results, combinedOutput, failedFiles } = await runPostgresqlGate({
+  const { results, combinedOutput, failedFiles, p0Summary } = await runPostgresqlGate({
     files: TEST_BACKEND_POSTGRESQL_FILES,
     baseUrl,
     concurrency,
     repoRoot,
     logOut,
+    withP0MutationsDir,
   })
   process.stdout.write(combinedOutput)
   const totalMs = Date.now() - startedAt
   console.log(
-    `PostgreSQL gate completed ${results.length} files in ${(totalMs / 1000).toFixed(1)}s (failed=${failedFiles.length}).`,
+    `PostgreSQL gate completed ${results.length} files in ${(totalMs / 1000).toFixed(1)}s (failed=${failedFiles.length}` +
+      (p0Summary ? `, p0=${p0Summary.passed ? 'passed' : 'failed'}` : '') +
+      ').',
   )
+  let hasFailure = false
   if (failedFiles.length > 0) {
     console.error(`Failed PostgreSQL gate files:\n- ${failedFiles.join('\n- ')}`)
+    hasFailure = true
+  }
+  try {
+    assertNoSkippedRealPostgresql(combinedOutput)
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error))
+    hasFailure = true
+  }
+  if (p0Summary !== undefined) {
+    if (!p0Summary.passed) {
+      console.error(`[rfc359-p0] failed; see ${p0Summary.resultsPath}`)
+      hasFailure = true
+    } else {
+      console.log(`[rfc359-p0] passed; see ${p0Summary.resultsPath}`)
+    }
+  }
+  if (hasFailure) {
     process.exit(1)
   }
-  assertNoSkippedRealPostgresql(combinedOutput)
 }

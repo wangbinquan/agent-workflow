@@ -1,10 +1,22 @@
-// RFC-629: AST-backed invariants locking the frontend cross-package contract test list,
-// E2E isolation from backend `*.test.ts`/`*.spec.ts` files, and OS-core E2E spec integrity.
+// RFC-629 / RFC-631: AST-backed invariants locking the frontend cross-package contract test list,
+// E2E isolation from backend `*.test.ts`/`*.spec.ts` files, OS-core E2E spec integrity,
+// backend read-only shared batch pool purity, and backend frontend+doc contract completeness.
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, posix, relative, resolve } from 'node:path'
 import ts from 'typescript'
+import { parse as parseYaml } from 'yaml'
+import { filterBackendTestsByTier } from '../../../../scripts/ci/backend-shards'
+import {
+  SHARED_BATCH_POOL_FILES,
+  SHARED_CORPUS_CLUSTER_FILES,
+} from '../../../../scripts/ci/backend-shared-pool'
 import { OS_CORE_E2E_SPECS } from '../../../../scripts/ci/e2e-shards'
+import {
+  BACKEND_DOC_CONTRACT_TESTS,
+  BACKEND_FRONTEND_CONTRACT_TESTS,
+  BACKEND_FRONTEND_FAST_PATH_TESTS,
+} from '../../../../scripts/ci/run-backend-frontend-contract-tests'
 import { FRONTEND_CROSS_PACKAGE_TESTS } from '../../../../scripts/ci/run-frontend-contract-tests'
 
 const REPO_ROOT = resolve(import.meta.dir, '../../../..')
@@ -34,6 +46,10 @@ const FRONTEND_TEST_FILES = walkFiles(resolve(REPO_ROOT, 'packages/frontend'), (
 
 const E2E_SOURCE_FILES = walkFiles(resolve(REPO_ROOT, 'e2e'), (name) =>
   /\.[cm]?tsx?$/.test(name),
+).sort((a, b) => a.localeCompare(b))
+
+const BACKEND_TEST_FILES = walkFiles(resolve(REPO_ROOT, 'packages/backend/tests'), (name) =>
+  /\.(?:test|spec)\.ts$/.test(name),
 ).sort((a, b) => a.localeCompare(b))
 
 function isOutsideFrontendAndShared(repoRelPath: string): boolean {
@@ -574,5 +590,1320 @@ import { helper } from '../packages/backend/tests/helpers/fixture'
 test('clean', async () => { void helper })
 `
     expect(findE2eBackendTestReferences('e2e/clean.spec.ts', cleanE2e)).toEqual([])
+  })
+})
+
+// ---------------------------------------------------------------------------
+// RFC-631: Backend read-only shared batch pool transitive AST purity guard
+// ---------------------------------------------------------------------------
+
+const SINGLETON_EXCEPTIONS = JSON.parse(
+  readFileSync(resolve(REPO_ROOT, 'architecture/module-singleton-exceptions.json'), 'utf8'),
+) as {
+  exceptions: { file: string; category: string }[]
+  pending: { file: string }[]
+}
+
+const PURE_SINGLETON_CATEGORIES = new Set([
+  'immutable-memo',
+  'identity-keyed',
+  'dynamic-scope-cache',
+  'unique-counter',
+  'runtime-initialisation',
+  'process-output',
+])
+
+const LOGGER_MUTATOR_SYMBOLS = new Set([
+  'configureLogger',
+  'resetLoggerForTest',
+  'setLoggerStdoutWriterForTest',
+])
+
+const MUTABLE_SINGLETON_FILES = new Set<string>([
+  ...SINGLETON_EXCEPTIONS.exceptions
+    .filter((entry) => !PURE_SINGLETON_CATEGORIES.has(entry.category))
+    .map((entry) => entry.file),
+  ...SINGLETON_EXCEPTIONS.pending.map((entry) => entry.file),
+  'packages/backend/src/routes/registry.ts',
+  'packages/backend/src/platform/operations/catalog.ts',
+  'packages/backend/src/bootstrap/persistenceSchema.ts',
+  'packages/backend/src/ws/broadcaster.ts',
+  'packages/backend/src/auth/oidc/endpoints.ts',
+  'packages/backend/src/auth/oidc/flow.ts',
+  'packages/backend/src/platform/health/recoveryCounters.ts',
+  'packages/backend/src/platform/configuration/fileConfiguration.ts',
+  'packages/backend/src/platform/execution/local/process.ts',
+  'packages/backend/src/modules/collaboration/infrastructure/clarifyFollowupActivity.ts',
+  'packages/backend/src/modules/intent/application/turnEngine.ts',
+  'packages/backend/src/modules/resource-catalog/application/agents/agentLaunchReservation.ts',
+  'packages/backend/src/modules/runtime-management/infrastructure/drivers/opencode/models.ts',
+  'packages/backend/src/modules/task-execution/infrastructure/taskDriverLifecycle.ts',
+  'packages/backend/src/platform/persistence/migration/artifactDirectoryCache.ts',
+  'packages/backend/src/platform/persistence/migration/freeze/sourceAccess.ts',
+  'packages/backend/src/platform/persistence/migration/freeze/sourceManifest.ts',
+  'packages/backend/tests/helpers/gitHttpRemote.ts',
+  'packages/backend/tests/helpers/schemaFixture.ts',
+  'packages/backend/tests/helpers/rfc395SourceManifestFixture.ts',
+])
+
+const BANNED_SHARED_BATCH_IMPORTS = new Set([
+  'bun:sqlite',
+  'pg',
+  'pg-pool',
+  'drizzle-orm/bun-sqlite',
+  'drizzle-orm/node-postgres',
+  'node:child_process',
+  'child_process',
+  'node:http',
+  'http',
+  'node:https',
+  'https',
+  'node:net',
+  'net',
+  'node:dgram',
+  'dgram',
+  'node:tls',
+  'tls',
+  'node:worker_threads',
+  'worker_threads',
+  'node:cluster',
+  'cluster',
+])
+
+const FS_WRITE_NAMES = new Set([
+  'writeFile',
+  'writeFileSync',
+  'appendFile',
+  'appendFileSync',
+  'mkdir',
+  'mkdirSync',
+  'mkdtemp',
+  'mkdtempSync',
+  'rm',
+  'rmSync',
+  'rmdir',
+  'rmdirSync',
+  'unlink',
+  'unlinkSync',
+  'rename',
+  'renameSync',
+  'cp',
+  'cpSync',
+  'copyFile',
+  'copyFileSync',
+  'chmod',
+  'chmodSync',
+  'chown',
+  'chownSync',
+  'truncate',
+  'truncateSync',
+  'symlink',
+  'symlinkSync',
+  'link',
+  'linkSync',
+  'utimes',
+  'utimesSync',
+  'openSync',
+  'createWriteStream',
+])
+
+const DB_HELPER_IDENTIFIERS = new Set([
+  'createTestDb',
+  'describeEachProvider',
+  'openDb',
+  'testDatabase',
+  'eachProvider',
+  'createSqliteTestDb',
+  'createPostgresqlTestDb',
+])
+
+const BANNED_TEST_GLOBAL_IDENTIFIERS = new Set([
+  'spyOn',
+  'setDefaultTimeout',
+  'setSystemTime',
+  'useFakeTimers',
+])
+
+const BANNED_PROCESS_METHODS = new Set([
+  'chdir',
+  'exit',
+  'kill',
+  'umask',
+  'on',
+  'once',
+  'addListener',
+  'off',
+  'removeListener',
+  'removeAllListeners',
+  'setMaxListeners',
+])
+
+const MUTABLE_GLOBAL_ROOTS = new Set([
+  'globalThis',
+  'global',
+  'Date',
+  'Math',
+  'console',
+  'Bun',
+  'fetch',
+])
+
+const MUTABLE_PROTOTYPE_ROOTS = new Set([
+  'Object',
+  'Array',
+  'String',
+  'Number',
+  'Boolean',
+  'Function',
+  'Promise',
+  'Error',
+  'Map',
+  'Set',
+  'RegExp',
+])
+
+const ASSIGNMENT_OPS = new Set<ts.SyntaxKind>([
+  ts.SyntaxKind.EqualsToken,
+  ts.SyntaxKind.PlusEqualsToken,
+  ts.SyntaxKind.MinusEqualsToken,
+  ts.SyntaxKind.AsteriskEqualsToken,
+  ts.SyntaxKind.SlashEqualsToken,
+  ts.SyntaxKind.PercentEqualsToken,
+  ts.SyntaxKind.AmpersandAmpersandEqualsToken,
+  ts.SyntaxKind.BarBarEqualsToken,
+  ts.SyntaxKind.QuestionQuestionEqualsToken,
+])
+
+function unwrapExpr(expr: ts.Expression): ts.Expression {
+  while (
+    ts.isParenthesizedExpression(expr) ||
+    ts.isAsExpression(expr) ||
+    ts.isSatisfiesExpression(expr) ||
+    ts.isNonNullExpression(expr)
+  ) {
+    expr = expr.expression
+  }
+  return expr
+}
+
+function isProcessEnvExpr(expr: ts.Expression): boolean {
+  const node = unwrapExpr(expr)
+  return (
+    ts.isPropertyAccessExpression(node) &&
+    ts.isIdentifier(node.expression) &&
+    node.expression.text === 'process' &&
+    node.name.text === 'env'
+  )
+}
+
+function isProcessStreamExpr(expr: ts.Expression): boolean {
+  const node = unwrapExpr(expr)
+  return (
+    ts.isPropertyAccessExpression(node) &&
+    ts.isIdentifier(node.expression) &&
+    node.expression.text === 'process' &&
+    (node.name.text === 'stdout' || node.name.text === 'stderr')
+  )
+}
+
+function isMutableGlobalObjectExpr(expr: ts.Expression): boolean {
+  const node = unwrapExpr(expr)
+  if (ts.isIdentifier(node) && MUTABLE_GLOBAL_ROOTS.has(node.text)) return true
+  return (
+    ts.isPropertyAccessExpression(node) &&
+    ts.isIdentifier(node.expression) &&
+    MUTABLE_PROTOTYPE_ROOTS.has(node.expression.text) &&
+    node.name.text === 'prototype'
+  )
+}
+
+function writeTargetViolation(target: ts.Expression): string | null {
+  const node = unwrapExpr(target)
+  if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) {
+    const base = unwrapExpr(node.expression)
+    if (isProcessEnvExpr(base)) return 'process-env-write'
+    if (isProcessStreamExpr(base)) return 'process-stream-write'
+    if (isMutableGlobalObjectExpr(base)) return `global-write:${base.getText()}`
+    if (
+      ts.isPropertyAccessExpression(base) &&
+      ts.isIdentifier(base.expression) &&
+      (base.expression.text === 'globalThis' || base.expression.text === 'global')
+    ) {
+      return `global-write:${base.expression.text}`
+    }
+  }
+  if (ts.isIdentifier(node) && node.text === 'fetch') return 'global-write:fetch'
+  return null
+}
+
+function makeBackendImportResolver(repoRoot: string) {
+  const cache = new Map<string, string | null>()
+  return (fromRelPath: string, specifier: string): string | null => {
+    const key = `${fromRelPath}\0${specifier}`
+    if (cache.has(key)) return cache.get(key)!
+    let base: string | null = null
+    if (specifier.startsWith('@/')) {
+      base = `packages/backend/src/${specifier.slice(2)}`
+    } else if (specifier.startsWith('./') || specifier.startsWith('../')) {
+      base = posix.normalize(posix.join(posix.dirname(fromRelPath), specifier))
+    } else {
+      cache.set(key, null)
+      return null
+    }
+    if (!base.startsWith('packages/backend/tests/') && !base.startsWith('packages/backend/src/')) {
+      cache.set(key, null)
+      return null
+    }
+    const trimmedJs = base.endsWith('.js') ? base.slice(0, -3) : base
+    for (const candidate of [
+      base,
+      `${trimmedJs}.ts`,
+      `${trimmedJs}.tsx`,
+      `${base}/index.ts`,
+      `${base}/index.tsx`,
+    ]) {
+      const abs = resolve(repoRoot, candidate)
+      if (existsSync(abs) && statSync(abs).isFile()) {
+        cache.set(key, candidate)
+        return candidate
+      }
+    }
+    cache.set(key, null)
+    return null
+  }
+}
+
+export interface SharedBatchFileAnalysis {
+  violations: string[]
+  valueImports: string[]
+  usesCorpus: boolean
+}
+
+export function analyzeSharedBatchPurity(
+  relPath: string,
+  text: string,
+  resolveImport: (fromRelPath: string, specifier: string) => string | null,
+): SharedBatchFileAnalysis {
+  const checkIoVectors = relPath !== 'packages/backend/src/platform/logging/logger.ts'
+  const source = ts.createSourceFile(
+    relPath,
+    text,
+    ts.ScriptTarget.Latest,
+    true,
+    relPath.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+  )
+  const violations = new Set<string>()
+  const valueImports = new Set<string>()
+  const fsNamespaceAliases = new Set<string>(['fs', 'fsPromises'])
+  let usesCorpus = false
+
+  if (MUTABLE_SINGLETON_FILES.has(relPath)) {
+    violations.add(`mutable-singleton:${relPath}`)
+  }
+
+  const recordSpec = (spec: string) => {
+    if (BANNED_SHARED_BATCH_IMPORTS.has(spec)) {
+      violations.add(`banned-import:${spec}`)
+      return
+    }
+    const resolved = resolveImport(relPath, spec)
+    if (resolved) valueImports.add(resolved)
+  }
+
+  const visit = (node: ts.Node) => {
+    if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
+      const clause = node.importClause
+      let isTypeOnly = Boolean(clause?.isTypeOnly)
+      if (
+        !isTypeOnly &&
+        clause &&
+        !clause.name &&
+        clause.namedBindings &&
+        ts.isNamedImports(clause.namedBindings) &&
+        clause.namedBindings.elements.length > 0 &&
+        clause.namedBindings.elements.every((el) => el.isTypeOnly)
+      ) {
+        isTypeOnly = true
+      }
+      if (!isTypeOnly) {
+        const spec = node.moduleSpecifier.text
+        const resolved = resolveImport(relPath, spec)
+        if (resolved === 'packages/backend/src/platform/logging/logger.ts') {
+          if (
+            !clause?.namedBindings ||
+            !ts.isNamedImports(clause.namedBindings) ||
+            clause.namedBindings.elements.some(
+              (el) =>
+                !el.isTypeOnly && LOGGER_MUTATOR_SYMBOLS.has((el.propertyName ?? el.name).text),
+            )
+          ) {
+            violations.add('mutable-singleton:logger-mutator')
+          }
+        }
+        recordSpec(spec)
+        if (
+          checkIoVectors &&
+          (spec === 'node:fs' ||
+            spec === 'fs' ||
+            spec === 'node:fs/promises' ||
+            spec === 'fs/promises')
+        ) {
+          if (clause?.name) fsNamespaceAliases.add(clause.name.text)
+          if (clause?.namedBindings && ts.isNamespaceImport(clause.namedBindings)) {
+            fsNamespaceAliases.add(clause.namedBindings.name.text)
+          }
+          if (clause?.namedBindings && ts.isNamedImports(clause.namedBindings)) {
+            for (const el of clause.namedBindings.elements) {
+              if (el.isTypeOnly) continue
+              const orig = (el.propertyName ?? el.name).text
+              if (FS_WRITE_NAMES.has(orig)) violations.add(`fs-write-import:${orig}`)
+            }
+          }
+        }
+      }
+    } else if (
+      ts.isExportDeclaration(node) &&
+      node.moduleSpecifier &&
+      ts.isStringLiteral(node.moduleSpecifier)
+    ) {
+      let isTypeOnly = Boolean(node.isTypeOnly)
+      if (
+        !isTypeOnly &&
+        node.exportClause &&
+        ts.isNamedExports(node.exportClause) &&
+        node.exportClause.elements.length > 0 &&
+        node.exportClause.elements.every((el) => el.isTypeOnly)
+      ) {
+        isTypeOnly = true
+      }
+      if (!isTypeOnly) recordSpec(node.moduleSpecifier.text)
+    } else if (ts.isCallExpression(node)) {
+      const expr = unwrapExpr(node.expression)
+      if (expr.kind === ts.SyntaxKind.ImportKeyword && node.arguments.length >= 1) {
+        const arg = unwrapExpr(node.arguments[0]!)
+        if (ts.isStringLiteral(arg) || ts.isNoSubstitutionTemplateLiteral(arg)) recordSpec(arg.text)
+      } else if (ts.isIdentifier(expr) && expr.text === 'require' && node.arguments.length >= 1) {
+        const arg = unwrapExpr(node.arguments[0]!)
+        if (ts.isStringLiteral(arg) || ts.isNoSubstitutionTemplateLiteral(arg)) recordSpec(arg.text)
+      }
+      if (ts.isIdentifier(expr)) {
+        if (expr.text === 'backendUnits' || expr.text === 'packageSrcUnits') usesCorpus = true
+        if (BANNED_TEST_GLOBAL_IDENTIFIERS.has(expr.text))
+          violations.add(`test-global:${expr.text}`)
+        if (checkIoVectors) {
+          if (FS_WRITE_NAMES.has(expr.text)) violations.add(`fs-write:${expr.text}`)
+          else if (DB_HELPER_IDENTIFIERS.has(expr.text)) violations.add(`db-helper:${expr.text}`)
+          else if (expr.text === 'fetch') violations.add('network:fetch')
+          else if (expr.text === 'setInterval' || expr.text === 'setTimeout')
+            violations.add(`timer:${expr.text}`)
+        }
+      } else if (ts.isPropertyAccessExpression(expr)) {
+        const recv = unwrapExpr(expr.expression)
+        const prop = expr.name.text
+        if (ts.isIdentifier(recv)) {
+          if (
+            (recv.text === 'mock' && prop === 'module') ||
+            ((recv.text === 'jest' || recv.text === 'vi') &&
+              (prop === 'mock' ||
+                prop === 'spyOn' ||
+                prop === 'useFakeTimers' ||
+                prop === 'setSystemTime' ||
+                prop === 'stubEnv' ||
+                prop === 'stubGlobal')) ||
+            (recv.text === 'expect' && prop === 'extend')
+          ) {
+            violations.add(`test-global:${recv.text}.${prop}`)
+          }
+          if (recv.text === 'process' && BANNED_PROCESS_METHODS.has(prop)) {
+            violations.add(`process-call:process.${prop}`)
+          }
+          if (checkIoVectors) {
+            if (
+              recv.text === 'Bun' &&
+              (prop === 'write' ||
+                prop === 'spawn' ||
+                prop === 'spawnSync' ||
+                prop === 'serve' ||
+                prop === 'sleep')
+            ) {
+              violations.add(`bun-io:Bun.${prop}`)
+            }
+            if (fsNamespaceAliases.has(recv.text) && FS_WRITE_NAMES.has(prop)) {
+              violations.add(`fs-write:${recv.text}.${prop}`)
+            }
+            if (
+              (recv.text === 'globalThis' || recv.text === 'global') &&
+              (prop === 'fetch' || prop === 'setTimeout' || prop === 'setInterval')
+            ) {
+              violations.add(`global-io:${recv.text}.${prop}`)
+            }
+          }
+          if (
+            (recv.text === 'Object' &&
+              (prop === 'assign' || prop === 'defineProperty' || prop === 'defineProperties')) ||
+            (recv.text === 'Reflect' && (prop === 'set' || prop === 'deleteProperty'))
+          ) {
+            const firstArg = node.arguments[0]
+            if (firstArg) {
+              if (isProcessEnvExpr(firstArg))
+                violations.add(`process-env-write:${recv.text}.${prop}`)
+              else if (isProcessStreamExpr(firstArg))
+                violations.add(`process-stream-write:${recv.text}.${prop}`)
+              else if (isMutableGlobalObjectExpr(firstArg))
+                violations.add(`global-write:${recv.text}.${prop}`)
+            }
+          }
+        } else if (isProcessStreamExpr(recv) && prop === 'write') {
+          violations.add('process-stream-write')
+        } else if (
+          checkIoVectors &&
+          ts.isPropertyAccessExpression(recv) &&
+          ts.isIdentifier(recv.expression) &&
+          fsNamespaceAliases.has(recv.expression.text) &&
+          recv.name.text === 'promises' &&
+          FS_WRITE_NAMES.has(prop)
+        ) {
+          violations.add(`fs-write:${recv.expression.text}.promises.${prop}`)
+        }
+      }
+    } else if (ts.isNewExpression(node)) {
+      const expr = unwrapExpr(node.expression)
+      if (
+        checkIoVectors &&
+        ts.isIdentifier(expr) &&
+        (expr.text === 'WebSocket' || expr.text === 'Worker')
+      ) {
+        violations.add(`network-worker:new ${expr.text}`)
+      }
+    } else if (ts.isBinaryExpression(node) && ASSIGNMENT_OPS.has(node.operatorToken.kind)) {
+      const hit = writeTargetViolation(node.left)
+      if (hit) violations.add(hit)
+    } else if (ts.isDeleteExpression(node)) {
+      const hit = writeTargetViolation(node.expression)
+      if (hit) violations.add(hit)
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(source)
+
+  return {
+    violations: [...violations].sort((a, b) => a.localeCompare(b)),
+    valueImports: [...valueImports].sort((a, b) => a.localeCompare(b)),
+    usesCorpus,
+  }
+}
+
+export function collectTransitiveSharedBatchPurity(
+  entryRelPath: string,
+  readSource: (repoRelPath: string) => string | null,
+  resolveImport: (fromRelPath: string, specifier: string) => string | null,
+  analysisCache?: Map<string, SharedBatchFileAnalysis>,
+): { violations: string[]; usesCorpus: boolean } {
+  const visited = new Set<string>()
+  const queue = [entryRelPath]
+  const violations: string[] = []
+  let usesCorpus = false
+  while (queue.length > 0) {
+    const current = queue.pop()!
+    if (visited.has(current)) continue
+    visited.add(current)
+    let result = analysisCache?.get(current)
+    if (!result) {
+      const text = readSource(current)
+      if (text === null) continue
+      result = analyzeSharedBatchPurity(current, text, resolveImport)
+      analysisCache?.set(current, result)
+    }
+    if (result.usesCorpus) usesCorpus = true
+    for (const violation of result.violations) violations.push(`${current} -> ${violation}`)
+    for (const next of result.valueImports) {
+      if (!visited.has(next)) queue.push(next)
+    }
+  }
+  return { violations: violations.sort((a, b) => a.localeCompare(b)), usesCorpus }
+}
+
+// ---------------------------------------------------------------------------
+// RFC-631: Backend frontend-contract symbol-aware AST completeness guard
+// ---------------------------------------------------------------------------
+
+const BACKEND_FRONTEND_MULTI_PURPOSE_SKIP = new Set([
+  'packages/backend/tests/architecture/census.ts',
+  'packages/backend/tests/architecture/architectureReport.ts',
+  'packages/backend/tests/architecture/rfc294Gates.ts',
+  'packages/backend/tests/architecture/guardManifest.ts',
+  'packages/backend/tests/helpers/rfc629SharedProgramRules.ts',
+  'scripts/build-binary.ts',
+  'scripts/ci/classify-ci-changes.ts',
+  'scripts/ci/run-frontend-contract-tests.ts',
+  'scripts/ci/run-backend-frontend-contract-tests.ts',
+  'scripts/ci/backend-shards.ts',
+  'scripts/ci/backend-shared-pool.ts',
+  'scripts/ci/e2e-shards.ts',
+])
+
+const FRONTEND_SYMBOL_CALLS = new Set([
+  'guardTestFiles',
+  'readReportSource',
+  'readCommittedArchitectureSource',
+])
+
+const BACKEND_FS_OR_WALK_CALLS = new Set([
+  'readFileSync',
+  'readFile',
+  'readdirSync',
+  'readdir',
+  'existsSync',
+  'statSync',
+  'lstatSync',
+  'createProgram',
+  'spawnSync',
+  'execFileSync',
+  'packageSrcUnits',
+])
+
+const BACKEND_NON_PATH_CALLEES = new Set([
+  'expect',
+  'toEqual',
+  'toBe',
+  'toContain',
+  'toMatch',
+  'toMatchObject',
+  'toStrictEqual',
+  'classifyChangedPaths',
+  'isFrontendOnlyPath',
+  'isBackendTestOnlyPath',
+  'isDocsOnlyPath',
+  'startsWith',
+  'endsWith',
+  'includes',
+  'match',
+  'exec',
+  'replace',
+  'replaceAll',
+  'split',
+  'set',
+  'add',
+  'has',
+  'get',
+])
+
+function isFrontendTargetPath(pathValue: string): boolean {
+  const normalized = posix.normalize(pathValue).replace(/^\/+/, '')
+  return normalized === 'packages/frontend' || normalized.startsWith('packages/frontend/')
+}
+
+function isInsideNonPathCall(node: ts.Node): boolean {
+  let current: ts.Node | undefined = node.parent
+  while (current) {
+    if (ts.isCallExpression(current)) {
+      const expr = unwrapExpr(current.expression)
+      const name = ts.isIdentifier(expr)
+        ? expr.text
+        : ts.isPropertyAccessExpression(expr)
+          ? expr.name.text
+          : null
+      if (name && BACKEND_NON_PATH_CALLEES.has(name)) return true
+    }
+    current = current.parent
+  }
+  return false
+}
+
+function makeBackendHelperResolver(repoRoot: string) {
+  const cache = new Map<string, string | null>()
+  return (fromRelPath: string, specifier: string): string | null => {
+    if (!specifier.startsWith('./') && !specifier.startsWith('../')) return null
+    const key = `${fromRelPath}\0${specifier}`
+    if (cache.has(key)) return cache.get(key)!
+    const base = posix.normalize(posix.join(posix.dirname(fromRelPath), specifier))
+    if (!base.startsWith('packages/backend/tests/') && !base.startsWith('scripts/')) {
+      cache.set(key, null)
+      return null
+    }
+    const trimmedJs = base.endsWith('.js') ? base.slice(0, -3) : base
+    for (const candidate of [base, `${trimmedJs}.ts`, `${trimmedJs}.tsx`, `${base}/index.ts`]) {
+      const abs = resolve(repoRoot, candidate)
+      if (existsSync(abs) && statSync(abs).isFile()) {
+        cache.set(key, candidate)
+        return candidate
+      }
+    }
+    cache.set(key, null)
+    return null
+  }
+}
+
+export function analyzeBackendFrontendContractSource(
+  relPath: string,
+  text: string,
+  resolveLocalHelper: (fromRelPath: string, specifier: string) => string | null,
+): { hits: string[]; helpers: string[] } {
+  const source = ts.createSourceFile(relPath, text, ts.ScriptTarget.Latest, true)
+  const fileDir = posix.dirname(relPath)
+  const hits = new Set<string>()
+  const helpers = new Set<string>()
+  const pathBindings = new Map<string, string>()
+  const stringBindings = new Map<string, string>()
+  const arrayStringBindings = new Map<string, string[]>()
+  const pathHelpers = new Map<string, string>()
+  let hasFsOrWalk = false
+  let hasDirWalk = false
+  let hasGitSpawn = false
+
+  const evalString = (expr: ts.Expression): string | null => {
+    const node = unwrapExpr(expr)
+    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text
+    if (ts.isIdentifier(node)) return stringBindings.get(node.text) ?? null
+    if (ts.isTemplateExpression(node)) {
+      let out = node.head.text
+      for (const span of node.templateSpans) {
+        const part = evalString(span.expression)
+        if (part === null) return null
+        out += part + span.literal.text
+      }
+      return out
+    }
+    return null
+  }
+
+  const evalStringArray = (expr: ts.Expression): string[] | null => {
+    const node = unwrapExpr(expr)
+    if (ts.isIdentifier(node)) return arrayStringBindings.get(node.text) ?? null
+    if (ts.isArrayLiteralExpression(node)) {
+      const values: string[] = []
+      for (const element of node.elements) {
+        if (ts.isSpreadElement(element)) {
+          const nested = evalStringArray(element.expression)
+          if (nested) values.push(...nested)
+        } else {
+          const item = evalString(element)
+          if (item !== null) values.push(item)
+        }
+      }
+      return values
+    }
+    return null
+  }
+
+  const isImportMetaProp = (expr: ts.Expression, prop: string): boolean => {
+    const node = unwrapExpr(expr)
+    return (
+      ts.isPropertyAccessExpression(node) &&
+      ts.isMetaProperty(node.expression) &&
+      node.name.text === prop
+    )
+  }
+
+  const calleeName = (call: ts.CallExpression): string | null => {
+    const expr = unwrapExpr(call.expression)
+    if (ts.isIdentifier(expr)) return expr.text
+    if (ts.isPropertyAccessExpression(expr)) return expr.name.text
+    return null
+  }
+
+  const evalPath = (expr: ts.Expression): string | null => {
+    const node = unwrapExpr(expr)
+    if (ts.isIdentifier(node)) {
+      if (node.text === '__dirname') return fileDir
+      if (node.text === '__filename') return relPath
+      return pathBindings.get(node.text) ?? null
+    }
+    if (isImportMetaProp(node, 'dirname') || isImportMetaProp(node, 'dir')) return fileDir
+    if (isImportMetaProp(node, 'filename')) return relPath
+    if (ts.isCallExpression(node)) {
+      const name = calleeName(node)
+      if (
+        ts.isPropertyAccessExpression(node.expression) &&
+        ts.isIdentifier(node.expression.expression) &&
+        node.expression.expression.text === 'process' &&
+        node.expression.name.text === 'cwd'
+      ) {
+        return '.'
+      }
+      if (name === 'fileURLToPath' && node.arguments.length === 1) {
+        const arg = unwrapExpr(node.arguments[0]!)
+        if (isImportMetaProp(arg, 'url')) return relPath
+        if (
+          ts.isNewExpression(arg) &&
+          ts.isIdentifier(arg.expression) &&
+          arg.expression.text === 'URL' &&
+          arg.arguments &&
+          arg.arguments.length === 2 &&
+          isImportMetaProp(arg.arguments[1]!, 'url')
+        ) {
+          const target = evalString(arg.arguments[0]!)
+          return target === null ? null : posix.normalize(posix.join(fileDir, target))
+        }
+      }
+      if (name === 'dirname' && node.arguments.length === 1) {
+        const inner = evalPath(node.arguments[0]!)
+        return inner === null ? null : posix.dirname(inner)
+      }
+      if ((name === 'resolve' || name === 'join') && node.arguments.length >= 1) {
+        const first = evalPath(node.arguments[0]!)
+        if (first !== null) {
+          const segments: string[] = []
+          for (const arg of node.arguments.slice(1)) {
+            const segment = evalString(arg)
+            if (segment === null) return null
+            segments.push(segment)
+          }
+          return posix.normalize(posix.join(first, ...segments))
+        }
+      }
+      if (ts.isIdentifier(node.expression)) {
+        const base = pathHelpers.get(node.expression.text)
+        if (base !== undefined && node.arguments.length === 1) {
+          const arg = evalString(node.arguments[0]!)
+          if (arg !== null) return posix.normalize(posix.join(base, arg))
+        }
+      }
+    }
+    return null
+  }
+
+  const recordPathHelper = (
+    name: string,
+    params: readonly ts.ParameterDeclaration[],
+    bodyExpr: ts.Expression | undefined,
+  ) => {
+    if (!bodyExpr || params.length !== 1 || !ts.isIdentifier(params[0]!.name)) return
+    const paramName = params[0]!.name.text
+    let call = unwrapExpr(bodyExpr)
+    if (
+      ts.isCallExpression(call) &&
+      BACKEND_FS_OR_WALK_CALLS.has(calleeName(call) ?? '') &&
+      call.arguments.length >= 1
+    ) {
+      call = unwrapExpr(call.arguments[0]!)
+    }
+    if (
+      ts.isCallExpression(call) &&
+      (calleeName(call) === 'resolve' || calleeName(call) === 'join') &&
+      call.arguments.length >= 2
+    ) {
+      const last = unwrapExpr(call.arguments[call.arguments.length - 1]!)
+      if (!ts.isIdentifier(last) || last.text !== paramName) return
+      const base = evalPath(call.arguments[0]!)
+      if (base === null) return
+      const middle: string[] = []
+      for (const arg of call.arguments.slice(1, -1)) {
+        const segment = evalString(arg)
+        if (segment === null) return
+        middle.push(segment)
+      }
+      pathHelpers.set(name, posix.normalize(posix.join(base, ...middle)))
+    }
+  }
+
+  const pass1 = (node: ts.Node) => {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+      const init = unwrapExpr(node.initializer)
+      const str = evalString(init)
+      if (str !== null) stringBindings.set(node.name.text, str)
+      const arr = evalStringArray(init)
+      if (arr !== null) arrayStringBindings.set(node.name.text, arr)
+      const pathVal = evalPath(init)
+      if (pathVal !== null) pathBindings.set(node.name.text, pathVal)
+      if (ts.isArrowFunction(init)) {
+        const bodyExpr = ts.isBlock(init.body)
+          ? init.body.statements.find(ts.isReturnStatement)?.expression
+          : init.body
+        recordPathHelper(node.name.text, init.parameters, bodyExpr)
+      }
+    } else if (ts.isFunctionDeclaration(node) && node.name && node.body) {
+      const ret = node.body.statements.find(ts.isReturnStatement)?.expression
+      recordPathHelper(node.name.text, node.parameters, ret)
+    } else if (ts.isCallExpression(node)) {
+      const name = calleeName(node)
+      if (
+        name &&
+        (BACKEND_FS_OR_WALK_CALLS.has(name) || /^walk/i.test(name) || /glob/i.test(name))
+      ) {
+        hasFsOrWalk = true
+      }
+      if (
+        name &&
+        (name === 'readdirSync' || name === 'readdir' || /^walk/i.test(name) || /glob/i.test(name))
+      ) {
+        hasDirWalk = true
+      }
+      if (name === 'spawnSync' || name === 'execFileSync') {
+        hasGitSpawn = true
+      }
+    }
+    ts.forEachChild(node, pass1)
+  }
+  pass1(source)
+
+  const recordSpec = (spec: string) => {
+    if (spec === '@agent-workflow/frontend' || spec.startsWith('@agent-workflow/frontend/')) {
+      hits.add(`import:${spec}`)
+      return
+    }
+    if (spec.includes('frontendRouteCoverage')) {
+      hits.add(`symbol-import:${spec}`)
+      return
+    }
+    if (spec.startsWith('./') || spec.startsWith('../')) {
+      const target = posix.normalize(posix.join(fileDir, spec))
+      if (isFrontendTargetPath(target)) {
+        hits.add(`import:${target}`)
+        return
+      }
+      const helper = resolveLocalHelper(relPath, spec)
+      if (helper && !BACKEND_FRONTEND_MULTI_PURPOSE_SKIP.has(helper)) {
+        helpers.add(helper)
+      }
+    }
+  }
+
+  const checkArrayContext = (arr: ts.ArrayLiteralExpression) => {
+    if (isInsideNonPathCall(arr)) return
+    const values = evalStringArray(arr)
+    if (!values) return
+    for (const value of values) {
+      const norm = value.replaceAll('\\', '/').replace(/^\.\//, '')
+      if (
+        norm === 'packages/frontend' ||
+        norm.startsWith('packages/frontend/') ||
+        (norm === 'packages' && hasDirWalk) ||
+        (norm === 'frontend' && (values.includes('backend') || values.includes('shared')))
+      ) {
+        hits.add(`array-literal:${norm}`)
+      }
+    }
+  }
+
+  const pass2 = (node: ts.Node) => {
+    if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
+      recordSpec(node.moduleSpecifier.text)
+    } else if (
+      ts.isExportDeclaration(node) &&
+      node.moduleSpecifier &&
+      ts.isStringLiteral(node.moduleSpecifier)
+    ) {
+      recordSpec(node.moduleSpecifier.text)
+    } else if (ts.isCallExpression(node)) {
+      const expr = unwrapExpr(node.expression)
+      const name = calleeName(node)
+      if (expr.kind === ts.SyntaxKind.ImportKeyword && node.arguments.length >= 1) {
+        const spec = evalString(node.arguments[0]!)
+        if (spec !== null) recordSpec(spec)
+      } else if (ts.isIdentifier(expr) && expr.text === 'require' && node.arguments.length >= 1) {
+        const spec = evalString(node.arguments[0]!)
+        if (spec !== null) recordSpec(spec)
+      }
+
+      if (name && FRONTEND_SYMBOL_CALLS.has(name)) {
+        hits.add(`symbol:${name}`)
+      }
+      if (name === 'packageSrcUnits' && node.arguments.length >= 2) {
+        const pkg = evalString(node.arguments[1]!)
+        if (pkg === 'frontend') hits.add('symbol:packageSrcUnits(frontend)')
+      }
+      if ((name === 'resolve' || name === 'join') && node.arguments.length >= 2) {
+        const target = evalPath(node)
+        if (target !== null) {
+          if (isFrontendTargetPath(target)) hits.add(`path:${target}`)
+          else if (target === 'packages' && hasDirWalk) hits.add('path:packages(walk)')
+        }
+      }
+      if (name && BACKEND_FS_OR_WALK_CALLS.has(name) && node.arguments.length >= 1) {
+        const target = evalPath(node.arguments[0]!)
+        if (target !== null) {
+          if (isFrontendTargetPath(target)) hits.add(`fs:${target}`)
+          else if (target === 'packages' && hasDirWalk) hits.add('fs:packages(walk)')
+        }
+      }
+      if (ts.isIdentifier(expr) && pathHelpers.has(expr.text)) {
+        const target = evalPath(node)
+        if (target !== null) {
+          if (isFrontendTargetPath(target)) hits.add(`helper:${target}`)
+          else if (target === 'packages' && hasDirWalk) hits.add('helper:packages(walk)')
+        }
+      }
+      if (
+        hasGitSpawn &&
+        name &&
+        !BACKEND_NON_PATH_CALLEES.has(name) &&
+        !isInsideNonPathCall(node)
+      ) {
+        for (const arg of node.arguments) {
+          const str = evalString(arg)
+          if (str !== null) {
+            const norm = str.replaceAll('\\', '/').replace(/^\.\//, '')
+            if (norm === 'packages/frontend' || norm.startsWith('packages/frontend/')) {
+              hits.add(`git-path:${norm}`)
+            }
+          }
+        }
+      }
+    } else if (
+      ts.isNewExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === 'URL' &&
+      node.arguments &&
+      node.arguments.length === 2 &&
+      isImportMetaProp(node.arguments[1]!, 'url')
+    ) {
+      const spec = evalString(node.arguments[0]!)
+      if (spec !== null) {
+        const target = posix.normalize(posix.join(fileDir, spec))
+        if (isFrontendTargetPath(target)) hits.add(`url:${target}`)
+      }
+    } else if (hasFsOrWalk && ts.isArrayLiteralExpression(node)) {
+      checkArrayContext(node)
+    }
+    ts.forEachChild(node, pass2)
+  }
+  pass2(source)
+
+  return {
+    hits: [...hits].sort((a, b) => a.localeCompare(b)),
+    helpers: [...helpers].sort((a, b) => a.localeCompare(b)),
+  }
+}
+
+export function collectTransitiveBackendFrontendRefs(
+  entryRelPath: string,
+  readSource: (repoRelPath: string) => string | null,
+  resolveLocalHelper: (fromRelPath: string, specifier: string) => string | null,
+  analysisCache?: Map<string, { hits: string[]; helpers: string[] }>,
+): string[] {
+  const visited = new Set<string>()
+  const queue = [entryRelPath]
+  const findings = new Set<string>()
+  while (queue.length > 0) {
+    const current = queue.pop()!
+    if (visited.has(current)) continue
+    visited.add(current)
+    let result = analysisCache?.get(current)
+    if (!result) {
+      const text = readSource(current)
+      if (text === null) continue
+      result = analyzeBackendFrontendContractSource(current, text, resolveLocalHelper)
+      analysisCache?.set(current, result)
+    }
+    for (const hit of result.hits) findings.add(`${current} -> ${hit}`)
+    for (const next of result.helpers) {
+      if (!visited.has(next)) queue.push(next)
+    }
+  }
+  return [...findings].sort((a, b) => a.localeCompare(b))
+}
+
+describe('RFC-631 backend shared batch purity & frontend-contract bidirectional invariants', () => {
+  test('every file in SHARED_BATCH_POOL_FILES exists, belongs to core, is transitively pure, and contains SHARED_CORPUS_CLUSTER_FILES', () => {
+    expect(BACKEND_TEST_FILES.length).toBeGreaterThanOrEqual(500)
+    const coreSet = new Set(filterBackendTestsByTier(BACKEND_TEST_FILES, 'core'))
+    const poolSet = new Set<string>(SHARED_BATCH_POOL_FILES)
+    expect(poolSet.size).toBe(SHARED_BATCH_POOL_FILES.length)
+    expect(SHARED_BATCH_POOL_FILES.length).toBeGreaterThanOrEqual(500)
+
+    const nonExistent: string[] = []
+    const nonCore: string[] = []
+    const violations: string[] = []
+    const resolveImport = makeBackendImportResolver(REPO_ROOT)
+    const analysisCache = new Map<string, SharedBatchFileAnalysis>()
+    const readRepoFile = (relPath: string): string | null => {
+      const abs = resolve(REPO_ROOT, relPath)
+      return existsSync(abs) ? readFileSync(abs, 'utf8') : null
+    }
+
+    for (const file of SHARED_BATCH_POOL_FILES) {
+      if (!existsSync(resolve(REPO_ROOT, file))) {
+        nonExistent.push(file)
+        continue
+      }
+      if (!coreSet.has(file)) nonCore.push(file)
+      const result = collectTransitiveSharedBatchPurity(
+        file,
+        readRepoFile,
+        resolveImport,
+        analysisCache,
+      )
+      if (result.violations.length > 0) {
+        violations.push(`${file}: ${result.violations.slice(0, 3).join('; ')}`)
+      }
+    }
+
+    expect(nonExistent).toEqual([])
+    expect(nonCore).toEqual([])
+    expect(
+      violations,
+      'Any test in SHARED_BATCH_POOL_FILES must be transitively pure read-only (no DB, FS write, process.env/global mutation, spy/mock/timers, or mutable singleton imports)',
+    ).toEqual([])
+
+    const clusterNotInPool = SHARED_CORPUS_CLUSTER_FILES.filter((file) => !poolSet.has(file))
+    expect(clusterNotInPool).toEqual([])
+    expect(new Set(SHARED_CORPUS_CLUSTER_FILES).size).toBe(SHARED_CORPUS_CLUSTER_FILES.length)
+  }, 60_000)
+
+  test('BACKEND_FRONTEND_CONTRACT_TESTS matches exact symbol-aware AST detection and BACKEND_DOC_CONTRACT_TESTS stays synced with ci.yml:docs-fast-gate', () => {
+    const coreSet = new Set(filterBackendTestsByTier(BACKEND_TEST_FILES, 'core'))
+    const resolveLocalHelper = makeBackendHelperResolver(REPO_ROOT)
+    const analysisCache = new Map<string, { hits: string[]; helpers: string[] }>()
+    const readRepoFile = (relPath: string): string | null => {
+      const abs = resolve(REPO_ROOT, relPath)
+      return existsSync(abs) ? readFileSync(abs, 'utf8') : null
+    }
+
+    const detected: string[] = []
+    for (const file of BACKEND_TEST_FILES) {
+      const hits = collectTransitiveBackendFrontendRefs(
+        file,
+        readRepoFile,
+        resolveLocalHelper,
+        analysisCache,
+      )
+      if (hits.length > 0) detected.push(file)
+    }
+    detected.sort((a, b) => a.localeCompare(b))
+    const expectedFrontend = [...BACKEND_FRONTEND_CONTRACT_TESTS].sort((a, b) => a.localeCompare(b))
+    expect(
+      detected,
+      'Any backend test inspecting packages/frontend/** must be registered in scripts/ci/run-backend-frontend-contract-tests.ts',
+    ).toEqual(expectedFrontend)
+
+    const ciDoc = parseYaml(
+      readFileSync(resolve(REPO_ROOT, '.github/workflows/ci.yml'), 'utf8'),
+    ) as {
+      jobs: {
+        'docs-fast-gate': {
+          steps: { name?: string; run?: string }[]
+        }
+      }
+    }
+    const docStep = ciDoc.jobs['docs-fast-gate'].steps.find(
+      (step) => step.name === 'Run backend doc-contract tests',
+    )
+    const docGateFiles = [
+      ...(docStep?.run?.matchAll(/packages\/backend\/tests\/[A-Za-z0-9_./-]+\.test\.ts/g) ?? []),
+    ]
+      .map((match) => match[0])
+      .sort((a, b) => a.localeCompare(b))
+    expect(
+      ([...BACKEND_DOC_CONTRACT_TESTS] as string[]).sort((a, b) => a.localeCompare(b)),
+    ).toEqual(docGateFiles)
+    expect(new Set(BACKEND_DOC_CONTRACT_TESTS).size).toBe(BACKEND_DOC_CONTRACT_TESTS.length)
+
+    for (const file of BACKEND_FRONTEND_FAST_PATH_TESTS) {
+      expect(existsSync(resolve(REPO_ROOT, file)), `missing fast-path file: ${file}`).toBe(true)
+      expect(coreSet.has(file), `fast-path file must belong to core: ${file}`).toBe(true)
+    }
+  }, 60_000)
+})
+
+describe('RFC-631 shared batch purity & frontend-contract invariants — negative & positive fixtures', () => {
+  const noResolve = () => null
+
+  test('shared batch purity rejects DB helpers, FS writes, env/global/stream mutations, timers, child_process, test globals, logger mutators, mutable singletons, and transitive helper leaks', () => {
+    const cases: readonly [string, string, string][] = [
+      [
+        'DB helper call',
+        `import { describeEachProvider } from './helpers/eachProvider'\ndescribeEachProvider('x', () => {})`,
+        'db-helper:describeEachProvider',
+      ],
+      [
+        'FS write import & call',
+        `import { writeFileSync } from 'node:fs'\nwriteFileSync('/tmp/x', '1')`,
+        'fs-write-import:writeFileSync',
+      ],
+      [
+        'process.env mutation',
+        `export function mutate() { process.env.FOO = 'bar' }`,
+        'process-env-write',
+      ],
+      [
+        'process.env delete',
+        `export function mutate() { delete process.env.FOO }`,
+        'process-env-write',
+      ],
+      [
+        'globalThis mutation',
+        `export function mutate() { (globalThis as Record<string, unknown>).x = 1 }`,
+        'global-write:globalThis',
+      ],
+      [
+        'Object.assign(process.env, ...)',
+        `export function mutate() { Object.assign(process.env, { A: '1' }) }`,
+        'process-env-write:Object.assign',
+      ],
+      [
+        'setDefaultTimeout test global',
+        `import { setDefaultTimeout } from 'bun:test'\nsetDefaultTimeout(20_000)`,
+        'test-global:setDefaultTimeout',
+      ],
+      [
+        'spyOn and mock.module',
+        `import { mock, spyOn } from 'bun:test'\nspyOn(console, 'log')\nmock.module('x', () => ({}))`,
+        'test-global:mock.module',
+      ],
+      [
+        'timers & child_process',
+        `import { spawnSync } from 'node:child_process'\nsetTimeout(() => {}, 10)\nvoid spawnSync`,
+        'banned-import:node:child_process',
+      ],
+      [
+        'Bun.spawn / Bun.write',
+        `export const x = () => Bun.write('/tmp/a', 'b')`,
+        'bun-io:Bun.write',
+      ],
+      [
+        'process.chdir & stream write',
+        `export const x = () => { process.chdir('/tmp'); process.stdout.write('hi') }`,
+        'process-call:process.chdir',
+      ],
+      [
+        'logger mutator import',
+        `import { configureLogger } from '@/platform/logging/logger'\nconfigureLogger({ level: 'debug' })`,
+        'mutable-singleton:logger-mutator',
+      ],
+    ]
+
+    const mockResolve = (_from: string, spec: string): string | null =>
+      spec === '@/platform/logging/logger'
+        ? 'packages/backend/src/platform/logging/logger.ts'
+        : spec === './helpers/badHelper'
+          ? 'packages/backend/tests/helpers/badHelper.ts'
+          : spec === '@/routes/registry'
+            ? 'packages/backend/src/routes/registry.ts'
+            : null
+
+    for (const [label, code, expectedFragment] of cases) {
+      const result = analyzeSharedBatchPurity(
+        'packages/backend/tests/forged.test.ts',
+        code,
+        mockResolve,
+      )
+      expect(
+        result.violations.some((entry) => entry.includes(expectedFragment)),
+        `${label}: got ${JSON.stringify(result.violations)}`,
+      ).toBe(true)
+    }
+
+    // Pure createLogger import is allowed (read-only logger instantiation without mutating global config).
+    const pureLogger = analyzeSharedBatchPurity(
+      'packages/backend/tests/clean-logger.test.ts',
+      `import { createLogger } from '@/platform/logging/logger'\nexport const log = createLogger('x')`,
+      mockResolve,
+    )
+    expect(pureLogger.violations).toEqual([])
+
+    // Transitive helper mutation and mutable singleton import are caught across files.
+    const virtualFiles = new Map<string, string>([
+      [
+        'packages/backend/tests/transitive.test.ts',
+        `import { touchEnv } from './helpers/badHelper'\nexport const x = touchEnv()`,
+      ],
+      [
+        'packages/backend/tests/helpers/badHelper.ts',
+        `import '@/routes/registry'\nexport function touchEnv() { process.env.LEAK = '1' }`,
+      ],
+      ['packages/backend/src/routes/registry.ts', `export const reg = new Map()`],
+    ])
+    const transitive = collectTransitiveSharedBatchPurity(
+      'packages/backend/tests/transitive.test.ts',
+      (rel) => virtualFiles.get(rel) ?? null,
+      mockResolve,
+    )
+    expect(transitive.violations.some((v) => v.includes('process-env-write'))).toBe(true)
+    expect(
+      transitive.violations.some((v) =>
+        v.includes('mutable-singleton:packages/backend/src/routes/registry.ts'),
+      ),
+    ).toBe(true)
+  })
+
+  test('backend frontend-contract detector catches all 4 access classes and stays clean on false-positive controls', () => {
+    const positiveCases: readonly [string, string, string][] = [
+      [
+        'relative import into packages/frontend',
+        `import { starters } from '../../frontend/src/lib/workflow-starters'\nvoid starters`,
+        'import:packages/frontend/src/lib/workflow-starters',
+      ],
+      [
+        'workspace @agent-workflow/frontend import',
+        `import { x } from '@agent-workflow/frontend/src/App'\nvoid x`,
+        'import:@agent-workflow/frontend/src/App',
+      ],
+      [
+        'path.resolve + readFileSync targeting packages/frontend',
+        `import { readFileSync } from 'node:fs'\nimport { resolve } from 'node:path'\nconst ROOT = resolve(import.meta.dir, '../../..')\nreadFileSync(resolve(ROOT, 'packages/frontend/src/App.tsx'), 'utf8')`,
+        'path:packages/frontend/src/App.tsx',
+      ],
+      [
+        'inline array literal across workspace packages with dir walk',
+        `import { readdirSync } from 'node:fs'\nfor (const pkg of ['backend', 'shared', 'frontend']) { readdirSync(pkg) }`,
+        'array-literal:frontend',
+      ],
+      [
+        'packageSrcUnits frontend call',
+        `import { packageSrcUnits } from './architecture/census'\nexport const u = packageSrcUnits('/repo', 'frontend')`,
+        'symbol:packageSrcUnits(frontend)',
+      ],
+      [
+        'multi-package guardTestFiles / readReportSource / readCommittedArchitectureSource',
+        `export const a = guardTestFiles('/repo'); export const b = readReportSource('/repo')`,
+        'symbol:guardTestFiles',
+      ],
+      [
+        'frontendRouteCoverage helper import',
+        `import { parseRoutes } from './helpers/frontendRouteCoverage'\nvoid parseRoutes`,
+        'symbol-import:./helpers/frontendRouteCoverage',
+      ],
+    ]
+
+    for (const [label, code, expectedHit] of positiveCases) {
+      const result = analyzeBackendFrontendContractSource(
+        'packages/backend/tests/forged-fe.test.ts',
+        code,
+        noResolve,
+      )
+      expect(result.hits, label).toContain(expectedHit)
+    }
+
+    // Transitive local helper reading frontend is also detected.
+    const helperFiles = new Map<string, string>([
+      [
+        'packages/backend/tests/via-helper.test.ts',
+        `import { readUi } from './helpers/uiReader'\nexport const s = readUi()`,
+      ],
+      [
+        'packages/backend/tests/helpers/uiReader.ts',
+        `import { readFileSync } from 'node:fs'\nimport { resolve } from 'node:path'\nconst ROOT = resolve(import.meta.dir, '../../../..')\nexport const readUi = () => readFileSync(resolve(ROOT, 'packages/frontend/package.json'), 'utf8')`,
+      ],
+    ])
+    const transitiveHits = collectTransitiveBackendFrontendRefs(
+      'packages/backend/tests/via-helper.test.ts',
+      (rel) => helperFiles.get(rel) ?? null,
+      (_from, spec) =>
+        spec === './helpers/uiReader' ? 'packages/backend/tests/helpers/uiReader.ts' : null,
+    )
+    expect(transitiveHits.some((hit) => hit.includes('packages/frontend/package.json'))).toBe(true)
+
+    // False-positive controls: backend-only packageSrcUnits, expect assertions, and classifyChangedPaths literals.
+    const cleanCases: readonly [string, string][] = [
+      [
+        'backend-only packageSrcUnits',
+        `import { packageSrcUnits } from './architecture/census'\nexport const u = packageSrcUnits('/repo', 'backend')`,
+      ],
+      [
+        'classifier path literals inside NON_PATH_CALLEES',
+        `import { readFileSync } from 'node:fs'\nvoid readFileSync('/tmp/a', 'utf8')\nexpect(classifyChangedPaths(['packages/frontend/src/App.tsx']).mode).toBe('standard')\nexpect(isFrontendOnlyPath('packages/frontend/src/App.tsx')).toBe(true)`,
+      ],
+    ]
+    for (const [label, code] of cleanCases) {
+      expect(
+        analyzeBackendFrontendContractSource(
+          'packages/backend/tests/clean-backend.test.ts',
+          code,
+          noResolve,
+        ).hits,
+        label,
+      ).toEqual([])
+    }
   })
 })

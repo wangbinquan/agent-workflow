@@ -17,6 +17,7 @@ import {
   isBackendTestOnlyPath,
   isDocsOnlyPath,
   isFrontendFullTriggerPath,
+  isFrontendOnlyPath,
   isFullTriggerPath,
   MAX_ANCESTOR_DISTANCE,
   parseNullSeparatedPaths,
@@ -693,23 +694,79 @@ describe('RFC-627 range resolution, queue coalescing, and fail-closed fallbacks'
       runE2e: true,
     })
 
-    // Frontend or shared change enables full frontend Vitest and E2E.
+    // Frontend or shared change enables full frontend Vitest and E2E;
+    // pure frontend (+ docs) also narrows runBackendFull to false (contract fast path).
     expect(classifyChangedPaths(['packages/frontend/src/App.tsx'])).toMatchObject({
       mode: 'standard',
+      runBackendFull: false,
       runFrontendFull: true,
       runE2e: true,
     })
+    expect(classifyChangedPaths(['packages/frontend/src/App.tsx', 'STATE.md'])).toMatchObject({
+      mode: 'standard',
+      runBackendFull: false,
+      runFrontendFull: true,
+      runE2e: true,
+    })
+    expect(classifyChangedPaths(['packages/shared/src/types.ts'])).toMatchObject({
+      mode: 'standard',
+      runBackendFull: true,
+      runFrontendFull: true,
+      runE2e: true,
+    })
+    for (const path of [
+      'packages/frontend/src/App.tsx',
+      'packages/frontend/tests/example.test.ts',
+    ]) {
+      expect(isFrontendOnlyPath(path), path).toBe(true)
+    }
+    for (const path of [
+      'packages/frontend',
+      'packages/shared/src/types.ts',
+      'packages/backend/src/main.ts',
+      'packages/frontend/../backend/src/main.ts',
+      'STATE.md',
+    ]) {
+      expect(isFrontendOnlyPath(path), path).toBe(false)
+    }
+    // RFC-631: all 16 newly added bootstrap / embed / fixture-cache / release-upgrade-test files promote to full.
+    for (const path of [
+      'packages/backend/src/main.ts',
+      'packages/backend/src/bootstrap/standalone.ts',
+      'packages/backend/src/bootstrap/daemonStart.ts',
+      'packages/backend/src/bootstrap/deployment.ts',
+      'packages/backend/src/bootstrap/commandBootstraps.ts',
+      'packages/backend/src/bootstrap/crewstation.ts',
+      'packages/backend/src/bootstrap/doctorDiagnostics.ts',
+      'packages/backend/src/bootstrap/repositoryBackupPreparation.ts',
+      'packages/backend/src/bootstrap/daemonProviderRuntimeRouter.ts',
+      'packages/backend/src/bootstrap/daemonProviderSession.ts',
+      'packages/backend/src/bootstrap/daemonProviderRuntimeSession.ts',
+      'packages/backend/src/bootstrap/daemonProviderRuntimeHandles.ts',
+      'packages/backend/src/embed.ts',
+      'packages/backend/src/embed.generated.ts',
+      'packages/backend/tests/helpers/testFixtureCache.ts',
+      '.github/scripts/release-upgrade.test.ts',
+    ]) {
+      expect(isFullTriggerPath(path), path).toBe(true)
+      expect(classifyChangedPaths([path]), path).toMatchObject({
+        mode: 'full',
+        runBackendFull: true,
+      })
+    }
 
-    // Docs-only skips both.
+    // Docs-only skips all three heavy legs.
     expect(classifyChangedPaths(['STATE.md'])).toMatchObject({
       mode: 'docs-only',
+      runBackendFull: false,
       runFrontendFull: false,
       runE2e: false,
     })
 
-    // Empty / invalid diff fails closed to true/true.
+    // Empty / invalid diff fails closed to true/true/true.
     expect(classifyChangedPaths([])).toMatchObject({
       mode: 'full',
+      runBackendFull: true,
       runFrontendFull: true,
       runE2e: true,
     })

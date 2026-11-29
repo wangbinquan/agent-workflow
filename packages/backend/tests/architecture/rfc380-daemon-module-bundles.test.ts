@@ -1,11 +1,10 @@
 // RFC-380 / RFC-381 / RFC-382 / RFC-383 / RFC-384 / RFC-376 hard gate: bundles are session-scoped, and the application graph constructs each bundle once.
-import { setDefaultTimeout, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import ts from 'typescript'
 import { resolve } from 'node:path'
 import { backendUnits, sourceUnit, type SourceUnit } from './census'
 
-// Slowest case took 3.40 s on CI run 40433510287 including hooks (2.08 s before RFC-395 II-b); allow 20 s.
-setDefaultTimeout(20_000)
+const SLOW_TEST_TIMEOUT_MS = 20_000
 
 const PREFIX = 'packages/backend/src/'
 const BUNDLES = [
@@ -285,14 +284,18 @@ function valid() {
   )
 }
 describe('RFC-380 daemon module bundles', () => {
-  test('complete source corpus keeps the twelve application-session bundles', () => {
-    const units = backendUnits(resolve(import.meta.dir, '../../../..'))
-    expect(units.length).toBeGreaterThanOrEqual(2000)
-    expect(
-      units.filter((u) => u.path.startsWith(PREFIX + 'bootstrap/daemonModules/')),
-    ).toHaveLength(13)
-    expect(daemonBundleViolations(units)).toEqual([])
-  })
+  test(
+    'complete source corpus keeps the twelve application-session bundles',
+    () => {
+      const units = backendUnits(resolve(import.meta.dir, '../../../..'))
+      expect(units.length).toBeGreaterThanOrEqual(2000)
+      expect(
+        units.filter((u) => u.path.startsWith(PREFIX + 'bootstrap/daemonModules/')),
+      ).toHaveLength(13)
+      expect(daemonBundleViolations(units)).toEqual([])
+    },
+    SLOW_TEST_TIMEOUT_MS,
+  )
   test('accepts one bundle per session', () => {
     expect(daemonBundleViolations(valid())).toEqual([])
   })
@@ -382,23 +385,27 @@ function operationRecoveryRestrictions(source: SourceUnit): number {
   })
   return restrictions
 }
-test('both providers register operation recovery; retired boot upgrades stay absent', () => {
-  const lifecycle = backendUnits(resolve(import.meta.dir, '../../../..')).find(
-    (u) => u.path === PREFIX + 'bootstrap/daemonLifecycleProgram.ts',
-  )!
-  expect(lifecycle).toBeDefined()
-  expect(lifecycle.text).toContain("id: 'skill-operation-recovery'")
-  expect(lifecycle.text).not.toContain("id: 'legacy-mission-recovery'")
-  expect(operationRecoveryRestrictions(lifecycle)).toBe(0)
-  expect(
-    operationRecoveryRestrictions(
-      unit(
-        'bootstrap/daemonLifecycleProgram.ts',
-        "const steps = [{ id: 'skill-operation-recovery', providers: ['sqlite'] }]",
+test(
+  'both providers register operation recovery; retired boot upgrades stay absent',
+  () => {
+    const lifecycle = backendUnits(resolve(import.meta.dir, '../../../..')).find(
+      (u) => u.path === PREFIX + 'bootstrap/daemonLifecycleProgram.ts',
+    )!
+    expect(lifecycle).toBeDefined()
+    expect(lifecycle.text).toContain("id: 'skill-operation-recovery'")
+    expect(lifecycle.text).not.toContain("id: 'legacy-mission-recovery'")
+    expect(operationRecoveryRestrictions(lifecycle)).toBe(0)
+    expect(
+      operationRecoveryRestrictions(
+        unit(
+          'bootstrap/daemonLifecycleProgram.ts',
+          "const steps = [{ id: 'skill-operation-recovery', providers: ['sqlite'] }]",
+        ),
       ),
-    ),
-  ).toBe(1)
-})
+    ).toBe(1)
+  },
+  SLOW_TEST_TIMEOUT_MS,
+)
 
 // RFC-391: the application is built before maintenance, which reads that same intent bundle.
 function intentMaintenanceOrderViolations(source: SourceUnit): string[] {
@@ -433,20 +440,24 @@ function intentMaintenanceOrderViolations(source: SourceUnit): string[] {
     errors.push('maintenance must use the session application intent bundle')
   return errors
 }
-test('application and intent precede maintenance; inversions and missing reads fail', () => {
-  const session = backendUnits(resolve(import.meta.dir, '../../../..')).find(
-    (u) => u.path === PREFIX + 'bootstrap/daemonSession.ts',
-  )!
-  expect(intentMaintenanceOrderViolations(session)).toEqual([])
-  const fixture = (reverse: boolean) =>
-    unit(
-      'bootstrap/daemonSession.ts',
-      `function composeDaemonSession() { const application = composeDaemonApplication({}); ${reverse ? 'createMaintenanceService({});' : ''} const intentModules = runtime.intentModules; ${reverse ? '' : 'createMaintenanceService({});'} }`,
-    )
-  expect(intentMaintenanceOrderViolations(fixture(false))).toEqual([])
-  expect(intentMaintenanceOrderViolations(fixture(true))).toHaveLength(1)
-  expect(intentMaintenanceOrderViolations(unit('bootstrap/daemonSession.ts', ''))).toHaveLength(2)
-})
+test(
+  'application and intent precede maintenance; inversions and missing reads fail',
+  () => {
+    const session = backendUnits(resolve(import.meta.dir, '../../../..')).find(
+      (u) => u.path === PREFIX + 'bootstrap/daemonSession.ts',
+    )!
+    expect(intentMaintenanceOrderViolations(session)).toEqual([])
+    const fixture = (reverse: boolean) =>
+      unit(
+        'bootstrap/daemonSession.ts',
+        `function composeDaemonSession() { const application = composeDaemonApplication({}); ${reverse ? 'createMaintenanceService({});' : ''} const intentModules = runtime.intentModules; ${reverse ? '' : 'createMaintenanceService({});'} }`,
+      )
+    expect(intentMaintenanceOrderViolations(fixture(false))).toEqual([])
+    expect(intentMaintenanceOrderViolations(fixture(true))).toHaveLength(1)
+    expect(intentMaintenanceOrderViolations(unit('bootstrap/daemonSession.ts', ''))).toHaveLength(2)
+  },
+  SLOW_TEST_TIMEOUT_MS,
+)
 test('the session intent bundle cannot move outside the application graph', () => {
   const units = valid()
   units[0] = unit(

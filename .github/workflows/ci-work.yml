@@ -1,9 +1,14 @@
 name: CI work
 
-# RFC-615 / RFC-627 / RFC-629: same-commit reusable calculation stage; ci.yml owns classification and CI required.
+# RFC-615 / RFC-627 / RFC-629 / RFC-631: same-commit reusable calculation stage; ci.yml owns classification and CI required.
 on:
   workflow_call:
     inputs:
+      run_backend_full:
+        description: 'Run the complete 10-shard SQLite core backend suite and real PostgreSQL gate (false runs frontend+doc contract fast path only)'
+        type: boolean
+        required: false
+        default: true
       run_migration_full:
         description: 'Run the complete 28-shard dual-engine PostgreSQL migration test matrix'
         type: boolean
@@ -175,17 +180,18 @@ jobs:
           exit "$failed"
 
   test-backend:
-    # RFC-627 / RFC-629: per-push core backend suite (SQLite-only, no coverage, 12 LPT-planned shards).
-    # Real PostgreSQL parity runs on every push via `test-backend-postgresql` (16 curated files +
-    # P0 mutations), on every migration/schema push via `test-backend-migration` (28 dual-engine
-    # shards), and daily across the complete suite + coverage via `backend-full-nightly.yml`.
-    name: Backend tests (${{ matrix.os }} shard ${{ matrix.shard }}/${{ matrix.shards }})
+    # RFC-627 / RFC-629 / RFC-631: per-push core backend suite (SQLite-only, no coverage, 10 LPT-planned shards
+    # with read-only shared batching), or 1-shard frontend+doc contract fast path on frontend-only diffs.
+    # Real PostgreSQL parity runs on every backend-touching push via `test-backend-postgresql` (16 curated files
+    # overlapped with RFC-359 P0 mutations), on every migration/schema push via `test-backend-migration` (28
+    # dual-engine shards), and daily across the complete suite + coverage via `backend-full-nightly.yml`.
+    name: ${{ inputs.run_backend_full && format('Backend tests ({0} shard {1}/{2})', matrix.os, matrix.shard, matrix.shards) || format('Backend frontend-contract tests ({0})', matrix.os) }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest]
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
-        shards: [12]
+        shard: ${{ fromJSON(inputs.run_backend_full && '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]' || '[1]') }}
+        shards: [10]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     env:
@@ -208,7 +214,7 @@ jobs:
       - name: Install current opencode (diagnostic compatibility coverage)
         # Only cli.test.ts and opencode-version.test.ts inspect a real PATH binary;
         # scripts/ci/backend-shards.ts pins both deterministically to shard 1.
-        if: matrix.shard == 1
+        if: inputs.run_backend_full && matrix.shard == 1
         shell: bash
         run: |
           bun install -g opencode-ai@latest
@@ -234,15 +240,20 @@ jobs:
           MATRIX_SHARD: ${{ matrix.shard }}
 
       - name: Test backend (ubuntu core shard — SQLite)
-        if: matrix.os == 'ubuntu-latest'
+        if: inputs.run_backend_full && matrix.os == 'ubuntu-latest'
         shell: bash
         run: bun scripts/ci/run-backend-shard.ts --tier=core --shard=${{ matrix.shard }}/${{ matrix.shards }} --seed="$BUN_TEST_SEED" --timings-out="$RUNNER_TEMP/backend-core-timings.json"
         env:
           RUN_GIT_NETWORK: '1'
           RUN_CHAOS: '1'
 
+      - name: Test backend (ubuntu frontend-contract fast path — SQLite)
+        if: ${{ !inputs.run_backend_full }}
+        shell: bash
+        run: bun scripts/ci/run-backend-frontend-contract-tests.ts --seed="$BUN_TEST_SEED"
+
       - name: Upload measured backend test timings (ubuntu shards)
-        if: success() && matrix.os == 'ubuntu-latest'
+        if: success() && inputs.run_backend_full && matrix.os == 'ubuntu-latest'
         continue-on-error: true
         uses: actions/upload-artifact@v6
         with:
@@ -253,10 +264,11 @@ jobs:
           retention-days: 14
 
   test-backend-postgresql:
-    # RFC-357 / RFC-627 / RFC-629: per-push real PostgreSQL 17 + same-process dual-engine parity gate.
-    # Runs the 16 curated suites in parallel across 3 isolated slot databases (sharing one cluster
-    # template via AW_TEST_FIXTURE_CACHE_DIR) followed by concurrent RFC-359 P0 mutations.
+    # RFC-357 / RFC-627 / RFC-629 / RFC-631: per-push real PostgreSQL 17 + same-process dual-engine parity gate.
+    # Runs the 16 curated suites in LPT order overlapped with RFC-359 P0 historical mutations across one
+    # shared 4-slot worker pool (isolated slot DBs for gate files; base URL for P0 mutations).
     name: Backend tests (real PostgreSQL)
+    if: ${{ inputs.run_backend_full }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -307,17 +319,13 @@ jobs:
           bun pg-probe.mjs
           rm -f pg-probe.mjs
 
-      - name: Test real PostgreSQL parity and core dual-engine suites
-        shell: bash
-        run: bun scripts/ci/run-postgresql-gate.ts --concurrency=3 --log-out=rfc357-postgres.log
-
-      - name: Verify RFC-359 original P0 mutations on both databases
+      - name: Test real PostgreSQL parity, core dual-engine suites and RFC-359 P0 mutations
         shell: bash
         run: >-
-          bun scripts/rfc359-p0-mutations.ts
-          --providers sqlite,postgresql
-          --concurrency 4
-          --output-dir test-results/rfc359-p0-mutations
+          bun scripts/ci/run-postgresql-gate.ts
+          --concurrency=4
+          --log-out=rfc357-postgres.log
+          --with-p0-mutations-dir=test-results/rfc359-p0-mutations
 
       - name: Upload RFC-359 P0 positive and mutation evidence
         if: always()
@@ -664,6 +672,7 @@ jobs:
           bun-version: '1.4.3'
 
       - name: Cache bun package downloads
+        if: runner.os != 'Windows'
         uses: actions/cache@v6
         with:
           path: ~/.bun/install/cache
@@ -753,8 +762,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04]
-        shard: [1, 2, 3]
-        shards: [3]
+        shard: [1, 2, 3, 4]
+        shards: [4]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     env:
@@ -811,7 +820,22 @@ jobs:
       - name: Install Playwright system deps (cache hit, Linux only)
         if: steps.pw-cache.outputs.cache-hit == 'true' && runner.os == 'Linux'
         shell: bash
-        run: bunx playwright install-deps chromium
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          BINS=()
+          for candidate in \
+            "$PLAYWRIGHT_BROWSERS_PATH"/chromium_headless_shell-*/chrome-headless-shell-linux64/chrome-headless-shell \
+            "$PLAYWRIGHT_BROWSERS_PATH"/chromium-*/chrome-linux64/chrome; do
+            if [ -x "$candidate" ]; then
+              BINS+=("$candidate")
+            fi
+          done
+          if [ "${#BINS[@]}" -eq 0 ] || ! ldd_out=$(LC_ALL=C ldd "${BINS[@]}" 2>&1) || [[ "$ldd_out" == *"not found"* ]]; then
+            bunx playwright install-deps chromium
+          else
+            echo "All Playwright Chromium shared libraries already satisfied on runner image; skipping install-deps."
+          fi
 
       - name: Run e2e (shard ${{ matrix.shard }}/${{ matrix.shards }})
         env:

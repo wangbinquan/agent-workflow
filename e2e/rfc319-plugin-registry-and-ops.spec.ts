@@ -1302,25 +1302,26 @@ test('RFC-319 OPS-X7: 同一个 home 上再起一个 dev 代次——在位的�
 // ---------------------------------------------------------------------------
 
 test('RFC-319 EVENT-X5: webhook 起的任务终态后自动清工作区——开关关着一个字节都不动；开着之后只清「webhook 起的 + 一次性空间」那一类，手工任务与常驻本地仓一个都不许碰 @nightly', async () => {
-  const home = freshDaemonHome('wsclean')
-  const daemonForCleanup = await startDaemon({ home })
+  const wsRoot = mkdtempSync(join(tmpdir(), 'aw-rfc319-wsclean-'))
+  const daemonForCleanup = daemon
+  const runSuffix = Date.now().toString(36).toUpperCase()
   try {
     const seeded = ['off', 'on', 'manual', 'local'].map((tag) => {
-      const id = `RFC319B108WS${tag.toUpperCase()}`
-      const worktree = join(home, `ws-${tag}`)
+      const id = `RFC319B108WS${tag.toUpperCase()}${runSuffix}`
+      const worktree = join(wsRoot, `ws-${tag}`)
       mkdirSync(worktree, { recursive: true })
       writeFileSync(join(worktree, 'marker.txt'), tag, 'utf-8')
       return { tag, id, worktree }
     })
     for (const row of seeded) {
       runSqlite(
-        databaseFileOf(home),
+        databaseFileOf(daemonHome),
         taskFixtureSql({
           id: row.id,
           name: row.id,
           workflowId: 'rfc319-b108-wf',
           workflowSnapshot: '{"$schema_version":1,"inputs":[],"nodes":[],"edges":[]}',
-          repoPath: join(home, 'fixture-repo'),
+          repoPath: join(wsRoot, 'fixture-repo'),
           worktreePath: row.worktree,
           baseBranch: 'main',
           branch: `agent-workflow/${row.id}`,
@@ -1367,21 +1368,6 @@ test('RFC-319 EVENT-X5: webhook 起的任务终态后自动清工作区——开
 
     const onRow = seeded.find((row) => row.tag === 'on')!
     await cancelTask(daemonForCleanup, onRow.id)
-    // 回收是**取消返回之后**才发生的：终态 CAS 只盖 `workspace_pruning_at`（一阶认领）并把
-    // `workspacePruneClaim` 放进生命周期事件，物理删除由 durable 消费者
-    // `task-workspace-prune-nudge` 拿到那条事件后做（`settle: 'delivery-accepted'` —— 发布方只
-    // 等「投递被接收」，不等 handler 跑完）。所以这里读到的第一帧合法地会是 `pruning`。
-    //
-    // 这一格从 2026-09-07 的夜跑（`fa92150c7`，上一次绿是 09-06 的 `d88867805`）起连红十二晚，
-    // 每次都是 `Expected 'pruned' / Received 'pruning'`——一阶认领做到了，只是单次即读抢在
-    // 二阶物理删除之前。功能面从未坏过：后端那条同名判据
-    // （`tests/rfc300-webhook-workspace-cleanup-e2e.test.ts`）一直是**轮询**等
-    // `workspace_pruned_at`，本机复跑照旧全绿。所以这里跟着轮询，**不是**把红掩过去：
-    //   · 轮询的是 `pruned` 这个终值，超时（30s）即真失败——回收没做就是没做；
-    //   · `pruned` 是在物理删除成功**之后**才盖的戳，所以紧随其后的 `existsSync === false` 仍然
-    //     是硬断言，不会被轮询「等成」真；
-    //   · 上面「开关关着」那一格与下面 manual / local 两格都是**否定断言**（不该发生的事），
-    //     它们必须保持单次即读——轮询一个「不该出现的值」只会把判据变成恒真。
     await expect
       .poll(async () => (await taskWorkspaceState(daemonForCleanup, onRow.id)).workspaceState, {
         timeout: 30_000,
@@ -1407,7 +1393,14 @@ test('RFC-319 EVENT-X5: webhook 起的任务终态后自动清工作区——开
       expect(existsSync(join(row.worktree, 'marker.txt')), why).toBe(true)
     }
   } finally {
-    await daemonForCleanup.stop()
-    rmSync(home, { recursive: true, force: true })
+    await fetch(`${daemonForCleanup.baseUrl}/api/config`, {
+      method: 'PUT',
+      headers: {
+        Authorization: `Bearer ${daemonForCleanup.token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ webhookTaskWorkspaceAutoCleanup: false }),
+    }).catch(() => undefined)
+    rmSync(wsRoot, { recursive: true, force: true })
   }
 })

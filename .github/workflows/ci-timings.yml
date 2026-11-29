@@ -102,6 +102,25 @@ jobs:
                 echo "Legacy non-push CI run ${SOURCE_RUN}; skipping legacy collector."
                 mode="skip-docs-only"
               fi
+            elif [ "$legacy_count" -eq 0 ] && [ "$core_count" -eq 0 ] && [ "$full_count" -eq 0 ] && [ "$e2e_count" -gt 0 ]; then
+              # Fail closed: allow e2e-only-ci ONLY when test-backend ran the frontend-contract fast path,
+              # zero full backend core shards existed, and test-backend-postgresql was legitimately skipped.
+              jobs_json=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${SOURCE_RUN}/jobs?per_page=100" --paginate)
+              pg_conclusions=$(printf '%s\n' "$jobs_json" | jq -r '.jobs[] | select(.name | test("^Full CI / (Backend tests \\(real PostgreSQL\\)|test-backend-postgresql)$")) | .conclusion')
+              pg_jobs=$(printf '%s\n' "$pg_conclusions" | grep -Ec '.+' || true)
+              pg_non_skipped=$(printf '%s\n' "$pg_conclusions" | grep -Evc '^skipped$|^$' || true)
+              contract_conclusions=$(printf '%s\n' "$jobs_json" | jq -r '.jobs[] | select(.name | test("^Full CI / Backend frontend-contract tests \\(ubuntu-latest\\)$")) | .conclusion')
+              contract_jobs=$(printf '%s\n' "$contract_conclusions" | grep -Ec '.+' || true)
+              contract_success=$(printf '%s\n' "$contract_conclusions" | grep -Ec '^success$' || true)
+              full_shard_names=$(printf '%s\n' "$jobs_json" | jq -r '.jobs[] | select(.name | test("^Full CI / Backend tests \\(ubuntu-latest shard ")) | .name')
+              full_shard_jobs=$(printf '%s\n' "$full_shard_names" | grep -Ec '.+' || true)
+              echo "Observed frontend-only backend job conclusions on run ${SOURCE_RUN}: pg_jobs=${pg_jobs} pg_non_skipped=${pg_non_skipped} contract_jobs=${contract_jobs} contract_success=${contract_success} full_shard_jobs=${full_shard_jobs}"
+              if [ "$pg_jobs" -ge 1 ] && [ "$pg_non_skipped" -eq 0 ] && [ "$contract_jobs" -eq 1 ] && [ "$contract_success" -eq 1 ] && [ "$full_shard_jobs" -eq 0 ]; then
+                mode="e2e-only-ci"
+              else
+                echo "::error::CI run ${SOURCE_RUN} has 0 backend timing artifacts without verified frontend-contract fast path (pg_jobs=${pg_jobs}, pg_non_skipped=${pg_non_skipped}, contract_jobs=${contract_jobs}, contract_success=${contract_success}, full_shard_jobs=${full_shard_jobs})"
+                exit 1
+              fi
             else
               echo "::error::Inconsistent CI timing artifacts on run ${SOURCE_RUN} (legacy=${legacy_count}, core=${core_count}, full=${full_count}, e2e=${e2e_count})"
               exit 1
@@ -113,7 +132,7 @@ jobs:
           echo "mode=${mode}" >> "$GITHUB_OUTPUT"
 
       - uses: oven-sh/setup-bun@v2
-        if: steps.inspect.outputs.mode == 'legacy-ci' || steps.inspect.outputs.mode == 'core-ci' || steps.inspect.outputs.mode == 'core-only-ci' || steps.inspect.outputs.mode == 'full-nightly' || steps.inspect.outputs.mode == 'cross-os-e2e-nightly'
+        if: steps.inspect.outputs.mode == 'legacy-ci' || steps.inspect.outputs.mode == 'core-ci' || steps.inspect.outputs.mode == 'core-only-ci' || steps.inspect.outputs.mode == 'e2e-only-ci' || steps.inspect.outputs.mode == 'full-nightly' || steps.inspect.outputs.mode == 'cross-os-e2e-nightly'
         with:
           bun-version: '1.4.3'
 
@@ -142,7 +161,7 @@ jobs:
           path: ${{ runner.temp }}/measured-backend
 
       - uses: actions/download-artifact@v6
-        if: steps.inspect.outputs.mode == 'legacy-ci' || steps.inspect.outputs.mode == 'core-ci' || steps.inspect.outputs.mode == 'cross-os-e2e-nightly'
+        if: steps.inspect.outputs.mode == 'legacy-ci' || steps.inspect.outputs.mode == 'core-ci' || steps.inspect.outputs.mode == 'e2e-only-ci' || steps.inspect.outputs.mode == 'cross-os-e2e-nightly'
         with:
           github-token: ${{ github.token }}
           run-id: ${{ github.event.workflow_run.id }}
@@ -150,7 +169,7 @@ jobs:
           path: ${{ runner.temp }}/measured-e2e
 
       - name: Validate complete source measurements and prepare review artifacts
-        if: steps.inspect.outputs.mode == 'legacy-ci' || steps.inspect.outputs.mode == 'core-ci' || steps.inspect.outputs.mode == 'core-only-ci' || steps.inspect.outputs.mode == 'full-nightly' || steps.inspect.outputs.mode == 'cross-os-e2e-nightly'
+        if: steps.inspect.outputs.mode == 'legacy-ci' || steps.inspect.outputs.mode == 'core-ci' || steps.inspect.outputs.mode == 'core-only-ci' || steps.inspect.outputs.mode == 'e2e-only-ci' || steps.inspect.outputs.mode == 'full-nightly' || steps.inspect.outputs.mode == 'cross-os-e2e-nightly'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -187,6 +206,12 @@ jobs:
                 "$RUNNER_TEMP/measured-backend" "$SOURCE_RUN" \
                 "$RUNNER_TEMP/timing-review/backend-core-test-timings.json"
               ;;
+            e2e-only-ci)
+              bun scripts/ci/refresh-e2e-timings.ts \
+                --merge-base .github/e2e-test-timings.json \
+                "$RUNNER_TEMP/measured-e2e" "$SOURCE_RUN" \
+                "$RUNNER_TEMP/timing-review/e2e-test-timings.json"
+              ;;
             full-nightly)
               bun scripts/ci/refresh-backend-timings.ts --tier all \
                 "$RUNNER_TEMP/measured-backend" "$SOURCE_RUN" \
@@ -206,7 +231,7 @@ jobs:
           esac
 
       - uses: actions/upload-artifact@v6
-        if: steps.inspect.outputs.mode == 'legacy-ci' || steps.inspect.outputs.mode == 'core-ci' || steps.inspect.outputs.mode == 'core-only-ci' || steps.inspect.outputs.mode == 'full-nightly' || steps.inspect.outputs.mode == 'cross-os-e2e-nightly'
+        if: steps.inspect.outputs.mode == 'legacy-ci' || steps.inspect.outputs.mode == 'core-ci' || steps.inspect.outputs.mode == 'core-only-ci' || steps.inspect.outputs.mode == 'e2e-only-ci' || steps.inspect.outputs.mode == 'full-nightly' || steps.inspect.outputs.mode == 'cross-os-e2e-nightly'
         with:
           name: reviewed-ci-timings-${{ github.event.workflow_run.id }}
           path: ${{ runner.temp }}/timing-review/

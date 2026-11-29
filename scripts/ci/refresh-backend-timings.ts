@@ -8,7 +8,7 @@ import {
   BACKEND_CORE_SHARDS,
   BACKEND_FULL_SHARDS,
   BACKEND_TEST_PATH_PATTERN,
-  LEGACY_BACKEND_CORE_SHARDS,
+  HISTORICAL_BACKEND_CORE_SHARDS,
   filterBackendTestsByTier,
   isValidBackendTestPath,
 } from './backend-shards'
@@ -260,8 +260,13 @@ export function assertSafeBackendTimingUploads(
         /^backend-(?:test|core|full)-timings-/.test(step.with.name),
     )
     const condition = typeof upload?.if === 'string' ? upload.if.trim() : ''
-    const expected = hasOsMatrix ? "success() && matrix.os == 'ubuntu-latest'" : 'success()'
-    if (condition !== expected) {
+    const allowedConditions = hasOsMatrix
+      ? [
+          "success() && inputs.run_backend_full && matrix.os == 'ubuntu-latest'",
+          "success() && matrix.os == 'ubuntu-latest'",
+        ]
+      : ['success()']
+    if (!allowedConditions.includes(condition)) {
       throw new Error(
         'Legacy rerun artifacts may retain failed samples; require success-only uploads',
       )
@@ -275,6 +280,9 @@ export function assertSafeBackendTimingUploads(
     ?.split('      - name: Upload measured backend test timings')[1]
     ?.split('\n      - name:')[0]
   if (
+    !upload?.includes(
+      "        if: success() && inputs.run_backend_full && matrix.os == 'ubuntu-latest'\n",
+    ) &&
     !upload?.includes("        if: success() && matrix.os == 'ubuntu-latest'\n") &&
     !upload?.includes('        if: success()\n')
   )
@@ -314,11 +322,14 @@ export function readBackendTimingSource(
 
   const hasSqliteOnly = jobHasSqliteProviderNarrowing(parsedJob)
   if (tier === 'core') {
-    const validCoreShards =
-      shardCount === BACKEND_CORE_SHARDS || shardCount === LEGACY_BACKEND_CORE_SHARDS
+    const allowedCoreShards: readonly number[] = [
+      BACKEND_CORE_SHARDS,
+      ...HISTORICAL_BACKEND_CORE_SHARDS,
+    ]
+    const validCoreShards = allowedCoreShards.includes(shardCount)
     if (sourceDefinition.path !== CI_WORKFLOW_PATH || !validCoreShards || !hasSqliteOnly) {
       throw new Error(
-        `Core backend timing source must be ${CI_WORKFLOW_PATH} with ${BACKEND_CORE_SHARDS} (or historical ${LEGACY_BACKEND_CORE_SHARDS}) SQLite shards`,
+        `Core backend timing source must be ${CI_WORKFLOW_PATH} with ${BACKEND_CORE_SHARDS} (or historical ${HISTORICAL_BACKEND_CORE_SHARDS.join('/')}) SQLite shards`,
       )
     }
   } else {

@@ -344,15 +344,36 @@ describe('RFC-629 T2 — rfc294Gates generics & cycles, Argon2id cache, and stop
 
 describe('RFC-629 T5 — run-postgresql-gate.ts isolated slot databases and fail-closed skip check', () => {
   test('argument parser, URL rewriter, slot env builder, and skip guard fail closed on invalid inputs', () => {
-    expect(parseRunPostgresqlGateArgs([])).toEqual({ concurrency: 3, logOut: undefined })
-    expect(parseRunPostgresqlGateArgs(['--concurrency=4', '--log-out', 'out.log'])).toEqual({
+    expect(parseRunPostgresqlGateArgs([])).toEqual({
+      concurrency: 4,
+      logOut: undefined,
+      withP0MutationsDir: undefined,
+    })
+    expect(
+      parseRunPostgresqlGateArgs([
+        '--concurrency=4',
+        '--log-out',
+        'out.log',
+        '--with-p0-mutations-dir=test-results/p0',
+      ]),
+    ).toEqual({
       concurrency: 4,
       logOut: 'out.log',
+      withP0MutationsDir: 'test-results/p0',
+    })
+    expect(
+      parseRunPostgresqlGateArgs(['--with-p0-mutations-dir', 'test-results/p0-spaced']),
+    ).toEqual({
+      concurrency: 4,
+      logOut: undefined,
+      withP0MutationsDir: 'test-results/p0-spaced',
     })
     for (const bad of [
       ['--concurrency=0'],
       ['--concurrency=9'],
       ['--concurrency=abc'],
+      ['--with-p0-mutations-dir'],
+      ['--with-p0-mutations-dir='],
       ['--bad'],
     ]) {
       expect(() => parseRunPostgresqlGateArgs(bad), bad.join(' ')).toThrow()

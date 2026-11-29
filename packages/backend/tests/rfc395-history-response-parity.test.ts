@@ -36,10 +36,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { loadFrozenEpoch1History } from '@/platform/persistence/migration/epoch1/bundle'
 import { frozenEpoch1Contract } from '@/platform/persistence/migration/epoch1/contract'
 import { migratePostgresqlSchema } from '@/platform/persistence/migration/legacy/postgresqlMigrator'
-import {
-  loadSupportedSourceManifest,
-  compileEpoch1PostgresqlCatalog,
-} from '@/platform/persistence/migration/supportedSources'
+import { prepareRfc395SourceManifest } from './helpers/rfc395SourceManifestFixture'
 import { openEpoch1SqliteSource } from '@/platform/persistence/migration/sqliteSourceReader'
 import { openEpoch1PostgresqlSource } from '@/platform/persistence/migration/postgresqlSourceReader'
 import { parameters } from '@/platform/persistence/schema/history/connection'
@@ -637,19 +634,10 @@ describeEachProvider('RFC-395 converter to HTTP epoch-1 parity', (target) => {
       try {
         const history = await loadFrozenEpoch1History()
         // PG catalog compilation requires the still-empty reference database and rolls back its DDL.
-        const manifest = await loadSupportedSourceManifest(
+        const manifest = await prepareRfc395SourceManifest(
           source.provider === 'sqlite'
-            ? {}
-            : {
-                async postgresqlCatalog(version) {
-                  const connection = await source.pool.reserve()
-                  try {
-                    return await compileEpoch1PostgresqlCatalog(connection, version)
-                  } finally {
-                    connection.release()
-                  }
-                },
-              },
+            ? { provider: 'sqlite' }
+            : { provider: 'postgresql', referencePool: source.pool },
         )
         if (source.provider === 'sqlite')
           await installFrozenSqlite(source.sqlite, history.sqlite.length)

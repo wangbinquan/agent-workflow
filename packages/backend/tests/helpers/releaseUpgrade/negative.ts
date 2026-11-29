@@ -1,13 +1,10 @@
 // RFC-398 §7.5: mutation-sensitive identification proofs on caller-owned copies.
 import { Database } from 'bun:sqlite'
-import {
-  compileEpoch1PostgresqlCatalog,
-  identifySource,
-  loadSupportedSourceManifest,
-} from '@/platform/persistence/migration/supportedSources'
+import { identifySource } from '@/platform/persistence/migration/supportedSources'
 import { collectSourceFingerprint } from '@/platform/persistence/migration/sourceCatalog'
 import { postgresqlHistoryConnection } from '@/platform/persistence/schema/history/connection'
 import { SourceBlockedError } from '@/platform/persistence/migration/sourceTypes'
+import { prepareRfc395SourceManifest } from '../rfc395SourceManifestFixture'
 import type { BuiltRelease } from './build'
 import { invariant } from './data'
 
@@ -29,7 +26,7 @@ export async function missingAliasProof(built: BuiltRelease): Promise<void> {
     !built.release.releasedSql.some((r) => r.migration === '0111_rfc223_agent_refs_to_id')
   )
     return
-  const manifest = await loadSupportedSourceManifest(),
+  const manifest = await prepareRfc395SourceManifest({ provider: 'sqlite' }),
     copy = structuredClone(manifest)
   const receipt = built.release.epoch1!.sqlite.find(
     (entry) => entry.tag === '0111_rfc223_agent_refs_to_id',
@@ -64,28 +61,24 @@ export async function missingBridgeProof(built: BuiltRelease): Promise<void> {
   const referenceRuntime = pg.runtime(reference.database)
   const sourceRuntime = pg.runtime(built.database!.database)
   try {
-    const compiler = await referenceRuntime.providerPool().reserve()
+    const manifest = await prepareRfc395SourceManifest({
+      provider: 'postgresql',
+      referencePool: referenceRuntime.providerPool(),
+    })
+    const connection = await sourceRuntime.providerPool().reserve()
     try {
-      const manifest = await loadSupportedSourceManifest({
-        postgresqlCatalog: (version) => compileEpoch1PostgresqlCatalog(compiler, version),
-      })
-      const connection = await sourceRuntime.providerPool().reserve()
-      try {
-        const fingerprint = await collectSourceFingerprint(postgresqlHistoryConnection(connection))
-        identifySource({ fingerprint, manifest })
-        const copy = {
-          ...manifest,
-          sources: manifest.sources.filter((source) => source.readMode !== 'logical-bridge'),
-        }
-        rejected(
-          () => identifySource({ fingerprint, manifest: copy }),
-          `${built.release.tag}: missing released PG bridges`,
-        )
-      } finally {
-        connection.release()
+      const fingerprint = await collectSourceFingerprint(postgresqlHistoryConnection(connection))
+      identifySource({ fingerprint, manifest })
+      const copy = {
+        ...manifest,
+        sources: manifest.sources.filter((source) => source.readMode !== 'logical-bridge'),
       }
+      rejected(
+        () => identifySource({ fingerprint, manifest: copy }),
+        `${built.release.tag}: missing released PG bridges`,
+      )
     } finally {
-      compiler.release()
+      connection.release()
     }
   } finally {
     await Promise.all([referenceRuntime.close(), sourceRuntime.close()])

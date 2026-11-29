@@ -173,7 +173,10 @@ async function seedAgent(
 }
 
 let fixtureTeardownStarted = false
-let fixtureStarts: Promise<void>[] = []
+const fixtureStarts: Promise<void>[] = []
+let daemonReady: Promise<void> | undefined
+let workflowDaemonReady: Promise<void> | undefined
+let updateDaemonReady: Promise<void> | undefined
 
 async function ownFixtureStartup(
   start: Promise<DaemonHandle>,
@@ -186,33 +189,48 @@ async function ownFixtureStartup(
   else record(child)
 }
 
-test.beforeAll(async () => {
-  fixtureStarts = [
-    ownFixtureStartup(startDaemon({ stubMode: 'intent' }), (child) => {
+function ensureDaemon(): Promise<void> {
+  if (daemonReady === undefined) {
+    daemonReady = ownFixtureStartup(startDaemon({ stubMode: 'intent' }), (child) => {
       daemon = child
-    }),
-    ownFixtureStartup(
+    })
+    fixtureStarts.push(daemonReady)
+  }
+  return daemonReady
+}
+
+function ensureWorkflowDaemon(): Promise<void> {
+  if (workflowDaemonReady === undefined) {
+    workflowDaemonReady = ownFixtureStartup(
       startDaemon({ stubMode: 'intent', extraEnv: { STUB_INTENT_VARIANT: 'workflow' } }),
       (child) => {
         workflowDaemon = child
       },
-    ),
-    ownFixtureStartup(
+    )
+    fixtureStarts.push(workflowDaemonReady)
+  }
+  return workflowDaemonReady
+}
+
+function ensureUpdateDaemon(): Promise<void> {
+  if (updateDaemonReady === undefined) {
+    updateDaemonReady = ownFixtureStartup(
       startDaemon({ stubMode: 'intent', extraEnv: { STUB_INTENT_VARIANT: 'update' } }),
       (child) => {
         updateDaemon = child
       },
-    ),
-  ]
-  await Promise.all(fixtureStarts)
-})
+    )
+    fixtureStarts.push(updateDaemonReady)
+  }
+  return updateDaemonReady
+}
 
 test.afterAll(async () => {
   fixtureTeardownStarted = true
-  await Promise.all([
-    ...[daemon, workflowDaemon, updateDaemon].filter((d) => d !== undefined).map((d) => d.stop()),
-    Promise.allSettled(fixtureStarts),
-  ])
+  await Promise.allSettled(fixtureStarts)
+  await Promise.all(
+    [daemon, workflowDaemon, updateDaemon].filter((d) => d !== undefined).map((d) => d.stop()),
+  )
 })
 
 async function authPage(page: Page, target: DaemonHandle): Promise<void> {
@@ -335,6 +353,7 @@ function immutableDraftFields(draft: DraftDto): Record<string, unknown> {
 test('RFC-319 INTENT-13b: 迭代之后每一版历史修订的内容仍能原样读回——changeset 与当时的校验结论逐字保留', async ({
   page,
 }) => {
+  await ensureUpdateDaemon()
   await authPage(page, updateDaemon)
   const targetName = `rfc319-hist-${++sequence}`
   await seedAgent(updateDaemon, targetName, 'original description')
@@ -426,6 +445,7 @@ test('RFC-319 INTENT-13b: 迭代之后每一版历史修订的内容仍能原样
 test('RFC-319 INTENT-24: 空闲态用「Save and generate」保存工作上下文，同一步就把下一轮跑起来 @nightly', async ({
   page,
 }) => {
+  await ensureDaemon()
   await authPage(page, daemon)
   const mountName = `rfc319-ws-idle-${++sequence}`
   const mounted = await seedAgent(daemon, mountName, 'context for the next turn')
@@ -500,6 +520,7 @@ test('RFC-319 INTENT-24: 空闲态用「Save and generate」保存工作上下�
 test('RFC-319 INTENT-26: 勾选移除后保存，只有被勾的那个离开工作上下文，没勾的原样留下 @nightly', async ({
   page,
 }) => {
+  await ensureDaemon()
   await authPage(page, daemon)
   const keepName = `rfc319-ws-keep-${++sequence}`
   const dropName = `rfc319-ws-drop-${++sequence}`
@@ -570,6 +591,7 @@ test('RFC-319 INTENT-26: 勾选移除后保存，只有被勾的那个离开工�
 test('RFC-319 INTENT-28: 草稿 op 大纲逐条可选，选中项换成对应资源类型的富预览 @nightly', async ({
   page,
 }) => {
+  await ensureWorkflowDaemon()
   await authPage(page, workflowDaemon)
   await createSessionAndAwaitDraft(page, workflowDaemon, 'build a request-to-worker workflow')
 
@@ -647,6 +669,7 @@ test('RFC-319 INTENT-28: 草稿 op 大纲逐条可选，选中项换成对应资
 test('RFC-319 INTENT-31: 别处改动工作上下文后草稿转过期——横幅显形、提交入口锁死、Rebase 推进纪元 @nightly', async ({
   page,
 }) => {
+  await ensureDaemon()
   await authPage(page, daemon)
   const otherName = `rfc319-stale-${++sequence}`
   const other = await seedAgent(daemon, otherName, 'mounted by another writer')
@@ -755,6 +778,7 @@ test('RFC-319 INTENT-31: 别处改动工作上下文后草稿转过期——横�
 test('RFC-319 INTENT-32: 候选历史逐版列出四种生命周期（current / committed / discarded / superseded） @nightly', async ({
   page,
 }) => {
+  await ensureDaemon()
   await authPage(page, daemon)
   const landedName = `rfc319-intent32-${++sequence}`
   const sessionId = await createSessionAndAwaitDraft(page, daemon, 'build me an auditor agent')
@@ -837,6 +861,7 @@ test('RFC-319 INTENT-32: 候选历史逐版列出四种生命周期（current / 
 test('RFC-319 INTENT-33: 提交记录既给成功回执（落地了什么、是不是复制）也留下失败提交的错误原文 @nightly', async ({
   page,
 }) => {
+  await ensureUpdateDaemon()
   await authPage(page, updateDaemon)
   const targetName = `rfc319-intent33-${++sequence}`
   const target = await seedAgent(updateDaemon, targetName, 'original description')
@@ -930,6 +955,7 @@ test('RFC-319 INTENT-33: 提交记录既给成功回执（落地了什么、是�
 test('RFC-319 INTENT-40: 提交响应丢失后原样重试，同一 clientMutationId 只在服务端落一次 @nightly', async ({
   page,
 }) => {
+  await ensureDaemon()
   await authPage(page, daemon)
   const landedName = `rfc319-intent40-${++sequence}`
   const sessionId = await createSessionAndAwaitDraft(page, daemon, 'build me an auditor agent')
@@ -1043,6 +1069,7 @@ test('RFC-319 INTENT-40: 提交响应丢失后原样重试，同一 clientMutati
 test('RFC-319 INTENT-42: 底层草稿换了修订时提交对话框自动关闭，只是会话状态变了则不关 @nightly', async ({
   page,
 }) => {
+  await ensureDaemon()
   await authPage(page, daemon)
   const otherName = `rfc319-intent42-${++sequence}`
   const other = await seedAgent(daemon, otherName, 'mounted while the dialog is open')

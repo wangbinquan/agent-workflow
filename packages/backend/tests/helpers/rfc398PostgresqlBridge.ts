@@ -15,10 +15,7 @@ import {
   applyFrozenSqliteMigrations,
   createFrozenSqliteJournal,
 } from '@/platform/persistence/migration/epoch1/sqliteChain'
-import {
-  compileEpoch1PostgresqlCatalog,
-  loadSupportedSourceManifest,
-} from '@/platform/persistence/migration/supportedSources'
+import { prepareRfc395SourceManifest } from './rfc395SourceManifestFixture'
 import { executePostgresqlReferenceStatements } from '@/platform/persistence/postgresql/referenceStatements'
 import { openEpoch1PostgresqlSource } from '@/platform/persistence/migration/postgresqlSourceReader'
 import { openEpoch1SqliteSource } from '@/platform/persistence/migration/sqliteSourceReader'
@@ -66,15 +63,10 @@ async function fixture(release: ReleasedPostgresqlSource, invalid = false) {
     const source = await f.create()
     const reference = await f.create()
     const runtime = f.runtime(source.database)
-    const compiler = await f.runtime(reference.database).providerPool().reserve()
-    let manifest
-    try {
-      manifest = await loadSupportedSourceManifest({
-        postgresqlCatalog: (version) => compileEpoch1PostgresqlCatalog(compiler, version),
-      })
-    } finally {
-      compiler.release()
-    }
+    const manifest = await prepareRfc395SourceManifest({
+      provider: 'postgresql',
+      referencePool: f.runtime(reference.database).providerPool(),
+    })
     const sqliteManifest = {
       ...manifest,
       sources: manifest.sources.map((entry) =>

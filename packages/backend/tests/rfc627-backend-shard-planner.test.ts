@@ -50,7 +50,7 @@ describe('RFC-627 backend tiering and PostgreSQL coverage invariants', () => {
   test('CORE_MIGRATION_SMOKE files exist, live in core, and contain zero dual-provider or PostgreSQL helpers', () => {
     const forbiddenPgHelperPattern =
       /\b(?:describeEachProvider|describeQ3PhaseBoundary|describeV[123]Providers|describeV3CrossProvider|describeRfc398Postgresql)\b|includes\(\s*['"]postgresql['"]\s*\)|===\s*['"]postgresql['"]/
-    expect(CORE_MIGRATION_SMOKE.length).toBe(7)
+    expect(CORE_MIGRATION_SMOKE.length).toBe(3)
     for (const file of CORE_MIGRATION_SMOKE) {
       expect(existsSync(resolve(ROOT, file)), `missing smoke file: ${file}`).toBe(true)
       expect(coreSet.has(file), `expected in core: ${file}`).toBe(true)
@@ -111,9 +111,12 @@ describe('RFC-627 backend tiering and PostgreSQL coverage invariants', () => {
     }[]
     const pgTestStep = pgSteps.find((step) => step.name?.includes('Test real PostgreSQL parity'))
     expect(pgTestStep?.run).toBeDefined()
-    expect(pgTestStep!.run!).toContain('bun scripts/ci/run-postgresql-gate.ts --concurrency=3')
+    expect(pgTestStep!.run!).toContain('bun scripts/ci/run-postgresql-gate.ts')
+    expect(pgTestStep!.run!).toContain('--concurrency=4')
+    expect(pgTestStep!.run!).toContain('--with-p0-mutations-dir=test-results/rfc359-p0-mutations')
     const gateScript = readFileSync(resolve(ROOT, 'scripts/ci/run-postgresql-gate.ts'), 'utf8')
-    expect(gateScript).toContain("import { TEST_BACKEND_POSTGRESQL_FILES } from './backend-shards'")
+    expect(gateScript).toContain('TEST_BACKEND_POSTGRESQL_FILES')
+    expect(gateScript).toContain("from './backend-shards'")
   })
 
   test('docs-fast-gate executes all 23 existing backend files under sqlite and 2 existing shared files via shared filter', () => {
@@ -156,7 +159,7 @@ describe('RFC-627 backend tiering and PostgreSQL coverage invariants', () => {
 })
 
 describe('RFC-627 LPT shard planning and wrapper self-verification', () => {
-  test('plans deterministic exact-once shards across core (12), migration (28), and all (44) and pins opencode tests to shard 1', () => {
+  test('plans deterministic exact-once shards across core (10), migration (28), and all (44) and pins opencode tests to shard 1', () => {
     const all = discoverBackendTests(ROOT)
     for (const pinned of SHARD_1_PINNED_FILES) {
       expect(existsSync(resolve(ROOT, pinned)), pinned).toBe(true)

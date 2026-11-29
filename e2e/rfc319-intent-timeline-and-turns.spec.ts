@@ -306,13 +306,14 @@ async function seedWorkflow(d: DaemonHandle, name: string, description: string):
 let suggestDaemon: DaemonHandle
 /** 只追问、不建议挂载（INTENT-18）。 */
 let questionsDaemon: DaemonHandle
-/** 首轮挂住不放，用于取消 / 打断（INTENT-16 / INTENT-23）。 */
+/** 文件门控的通用 intent stub：同时服务取消/打断（holdFile）、失败重试（holdFailFile）与普通轮次（无门控文件）。 */
 let holdDaemon: DaemonHandle
-/** 普通 intent stub（INTENT-X4）。 */
+/** 复用 holdDaemon（无 hold/fail 文件时即普通 intent stub，用于 INTENT-X4）。 */
 let plainDaemon: DaemonHandle
 
 let suggestFailFile = ''
 let holdFile = ''
+let holdFailFile = ''
 let scratchDir = ''
 
 /** 三条挂载建议里两条要有真实资源，第三条故意没有（零候选告警）。 */
@@ -324,49 +325,40 @@ test.beforeAll(async () => {
   scratchDir = mkdtempSync(join(tmpdir(), 'aw-rfc319-intent-turns-'))
   suggestFailFile = join(scratchDir, 'suggest.fail')
   holdFile = join(scratchDir, 'hold.turn')
-
-  suggestDaemon = await startDaemon({
-    stubMode: 'intent',
-    extraEnv: {
-      STUB_INTENT_VARIANT: 'questions',
-      STUB_INTENT_MOUNT_REQUESTS: '1',
-      STUB_INTENT_FAIL_FILE: suggestFailFile,
-    },
-  })
-  questionsDaemon = await startDaemon({
-    stubMode: 'intent',
-    extraEnv: { STUB_INTENT_VARIANT: 'questions' },
-  })
-  holdDaemon = await startDaemon({
-    stubMode: 'intent',
-    extraEnv: { STUB_INTENT_HOLD_FILE: holdFile },
-  })
-  plainDaemon = await startDaemon({ stubMode: 'intent' })
-
-  suggestedAgentId = await seedAgent(suggestDaemon, SUGGESTED_AGENT, 'existing auditor persona')
-  // 同名两条：workflows.name 没有唯一索引（db/schema.ts:474 明写「not unique」），
-  // 这正是「一条建议对上多个候选」在产品里成立的原因。描述不同才好在下拉里分辨。
-  suggestedWorkflowAId = await seedWorkflow(
-    suggestDaemon,
-    SUGGESTED_WORKFLOW,
-    'candidate A review pipeline',
-  )
-  suggestedWorkflowBId = await seedWorkflow(
-    suggestDaemon,
-    SUGGESTED_WORKFLOW,
-    'candidate B review pipeline',
-  )
+  holdFailFile = join(scratchDir, 'hold.fail')
+  ;[suggestDaemon, questionsDaemon, holdDaemon] = await Promise.all([
+    startDaemon({
+      stubMode: 'intent',
+      extraEnv: {
+        STUB_INTENT_VARIANT: 'questions',
+        STUB_INTENT_MOUNT_REQUESTS: '1',
+        STUB_INTENT_FAIL_FILE: suggestFailFile,
+      },
+    }),
+    startDaemon({
+      stubMode: 'intent',
+      extraEnv: { STUB_INTENT_VARIANT: 'questions' },
+    }),
+    startDaemon({
+      stubMode: 'intent',
+      extraEnv: { STUB_INTENT_HOLD_FILE: holdFile, STUB_INTENT_FAIL_FILE: holdFailFile },
+    }),
+  ])
+  plainDaemon = holdDaemon
+  ;[suggestedAgentId, suggestedWorkflowAId, suggestedWorkflowBId] = await Promise.all([
+    seedAgent(suggestDaemon, SUGGESTED_AGENT, 'existing auditor persona'),
+    // 同名两条：workflows.name 没有唯一索引（db/schema.ts:474 明写「not unique」），
+    // 这正是「一条建议对上多个候选」在产品里成立的原因。描述不同才好在下拉里分辨。
+    seedWorkflow(suggestDaemon, SUGGESTED_WORKFLOW, 'candidate A review pipeline'),
+    seedWorkflow(suggestDaemon, SUGGESTED_WORKFLOW, 'candidate B review pipeline'),
+  ])
 })
 
 test.afterAll(async () => {
   rmSync(holdFile, { force: true })
+  rmSync(holdFailFile, { force: true })
   rmSync(suggestFailFile, { force: true })
-  await Promise.all([
-    suggestDaemon.stop(),
-    questionsDaemon.stop(),
-    holdDaemon.stop(),
-    plainDaemon.stop(),
-  ])
+  await Promise.all([suggestDaemon.stop(), questionsDaemon.stop(), holdDaemon.stop()])
   rmSync(scratchDir, { recursive: true, force: true })
 })
 
@@ -624,12 +616,10 @@ test('RFC-319 INTENT-16: 取消生成——服务端轮次落成 intent-run-abor
 test('RFC-319 INTENT-17: 失败轮的诊断卡片（分类标题 + 建议 + 三行证据）与「Retry turn」重跑成功 @nightly', async ({
   page,
 }) => {
-  const failFile = join(scratchDir, 'retry.fail')
+  rmSync(holdFile, { force: true })
+  const failFile = holdFailFile
   writeFileSync(failFile, 'fail')
-  const failDaemon = await startDaemon({
-    stubMode: 'intent',
-    extraEnv: { STUB_INTENT_FAIL_FILE: failFile },
-  })
+  const failDaemon = holdDaemon
   try {
     await authPage(page, failDaemon)
     const sessionId = await createSession(failDaemon, 'rfc319 failing turn')
@@ -703,7 +693,6 @@ test('RFC-319 INTENT-17: 失败轮的诊断卡片（分类标题 + 建议 + 三�
     ).toHaveCount(0)
   } finally {
     rmSync(failFile, { force: true })
-    await failDaemon.stop()
   }
 })
 
@@ -1196,6 +1185,8 @@ test('RFC-319 INTENT-23: 「停止本轮并立即刷新」——当前轮落成 
 test('RFC-319 INTENT-X4: 翻历史时新 turn 不抢滚动位置，「回到最新」点一下回底并重新贴底 @nightly', async ({
   page,
 }) => {
+  rmSync(holdFile, { force: true })
+  rmSync(holdFailFile, { force: true })
   await authPage(page, plainDaemon)
   const sessionId = await createSession(plainDaemon, 'rfc319 return to latest')
   await waitForSettled(plainDaemon, sessionId)

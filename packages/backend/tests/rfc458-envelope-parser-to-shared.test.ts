@@ -61,9 +61,25 @@ function targetOf(from: string, specifier: string): string | null {
   return target.replace(/\.[cm]?tsx?$/, '')
 }
 
+function mightReferenceTarget(filePath: string, text: string, target: string): boolean {
+  const parts = target.split('/')
+  const base = parts[parts.length - 1]!
+  if (!text.includes(base)) return false
+  if (parts.length >= 2) {
+    const dir = parts.slice(0, -1).join('/')
+    const parentDir = parts[parts.length - 2]!
+    if (!slash(relative(SRC, filePath)).startsWith(`${dir}/`) && !text.includes(parentDir)) {
+      return false
+    }
+  }
+  return true
+}
+
 function importsOfDeleted(files: readonly string[]): string[] {
   return files.flatMap((path) => {
-    const unit = sourceUnit(slash(relative(REPO_ROOT, path)), readFileSync(path, 'utf8'))
+    const text = readFileSync(path, 'utf8')
+    if (!DELETED.some((target) => mightReferenceTarget(path, text, target))) return []
+    const unit = sourceUnit(slash(relative(REPO_ROOT, path)), text)
     return [...new Set(importEdges(unit).map((edge) => targetOf(path, edge.specifier)))]
       .filter((target): target is string => target !== null && DELETED.includes(target))
       .map((target) => `${slash(relative(REPO_ROOT, path))} -> ${target}`)

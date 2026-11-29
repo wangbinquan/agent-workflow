@@ -51,7 +51,7 @@ export function waitForAutoUpgradeFixture<T>(
   return new Promise<T>((accept, reject) => {
     let settled = false
     const watcher = watch(hooks, () => inspect())
-    const fallback = setInterval(() => inspect(), 200) // readiness may write only outside hooks
+    const fallback = setInterval(() => inspect(), 50) // readiness may write only outside hooks
     const timer = setTimeout(
       () =>
         done(

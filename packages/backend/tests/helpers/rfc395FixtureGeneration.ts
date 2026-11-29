@@ -1,7 +1,9 @@
 // Per-test native generations, with immutable per-suite installation templates.
+import { SQL } from 'bun'
 import { Database } from 'bun:sqlite'
-import { join } from 'node:path'
-import { writeFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { existsSync, writeFileSync } from 'node:fs'
+import { isAbsolute, join } from 'node:path'
 import type { DatabaseProvider } from '@/platform/persistence/databaseProviders'
 import type { PostgresqlDatabaseRuntime } from '@/platform/persistence/postgresqlRuntime'
 import { migrationPostgresqlRuntime } from '@/platform/persistence/migration/freeze/postgresqlDatabases'
@@ -15,12 +17,159 @@ import {
   createRfc395FixtureRuntime,
   type FixtureDatabase,
 } from './rfc395FixturePostgresql'
+import {
+  fixtureCacheKey,
+  materializeTestFixtureBytes,
+  TEST_FIXTURE_CACHE_ENV,
+} from './testFixtureCache'
+
+const CLUSTER_TEMPLATE_KIND = 'pg-epoch1-r395-template'
+const CLUSTER_TEMPLATE_BUSY_MAX_ATTEMPTS = 6
+const CLUSTER_TEMPLATE_BUSY_BASE_DELAY_MS = 50
+const CLUSTER_TEMPLATE_DRAIN_POLL_ATTEMPTS = 40
+const CLUSTER_TEMPLATE_DRAIN_POLL_DELAY_MS = 25
+
+function postgresqlErrorCode(error: unknown): string | undefined {
+  if (!error || typeof error !== 'object') return undefined
+  const record = error as {
+    readonly code?: unknown
+    readonly errno?: unknown
+    readonly cause?: unknown
+  }
+  if (typeof record.code === 'string' && record.code.length > 0) return record.code
+  if (typeof record.errno === 'string' && record.errno.length > 0) return record.errno
+  return record.cause !== undefined ? postgresqlErrorCode(record.cause) : undefined
+}
+
+function clusterTemplateIdentity(sourceUrl: string, key: string) {
+  const parsedUrl = new URL(sourceUrl)
+  const inputs = {
+    format: 1 as const,
+    protocol: parsedUrl.protocol,
+    host: parsedUrl.host,
+    username: parsedUrl.username,
+    search: parsedUrl.search,
+    key,
+  }
+  const cacheKey = fixtureCacheKey(CLUSTER_TEMPLATE_KIND, inputs)
+  return {
+    cacheKey,
+    templateName: `aw_tpl_e1_${cacheKey.slice(0, 16)}`,
+    inputs,
+  }
+}
+
+async function waitForZeroClusterTemplateBackends(admin: SQL, databaseName: string): Promise<void> {
+  for (let attempt = 0; attempt < CLUSTER_TEMPLATE_DRAIN_POLL_ATTEMPTS; attempt += 1) {
+    const rows = (await admin.unsafe(
+      'SELECT count(*)::int AS cnt FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()',
+      [databaseName],
+    )) as readonly Record<string, unknown>[]
+    if (Number(rows[0]?.['cnt'] ?? 0) === 0) return
+    await new Promise((resolve) => setTimeout(resolve, CLUSTER_TEMPLATE_DRAIN_POLL_DELAY_MS))
+  }
+}
+
+async function cloneDatabaseFromClusterTemplate(
+  sourceUrl: string,
+  templateName: string,
+): Promise<FixtureDatabase | null> {
+  const url = new URL(sourceUrl)
+  const prefix = url.pathname
+    .slice(1)
+    .replace(/[^a-zA-Z0-9_]/g, '_')
+    .slice(0, 16)
+  const name = `${prefix}_r395_${randomUUID().replaceAll('-', '')}`
+  const adminUrl = new URL(sourceUrl)
+  adminUrl.searchParams.set(
+    'options',
+    `${adminUrl.searchParams.get('options') ?? ''} -c statement_timeout=30000 -c lock_timeout=30000`.trim(),
+  )
+  const admin = new SQL(adminUrl.toString(), { max: 1, idleTimeout: 0, connectionTimeout: 10 })
+  let cloned = false
+  try {
+    for (let attempt = 1; attempt <= CLUSTER_TEMPLATE_BUSY_MAX_ATTEMPTS; attempt += 1) {
+      try {
+        await admin.unsafe(`CREATE DATABASE "${name}" TEMPLATE "${templateName}"`)
+        cloned = true
+        break
+      } catch (error) {
+        const code = postgresqlErrorCode(error)
+        if (code === '3D000') return null
+        if (code === '55006' && attempt < CLUSTER_TEMPLATE_BUSY_MAX_ATTEMPTS) {
+          const delayMs = CLUSTER_TEMPLATE_BUSY_BASE_DELAY_MS * attempt + ((attempt * 17) % 37)
+          await new Promise((resolve) => setTimeout(resolve, delayMs))
+          continue
+        }
+        if (code === '55006') return null
+        throw error
+      }
+    }
+  } finally {
+    await admin.close({ timeout: 5 })
+  }
+  if (!cloned) return null
+  url.pathname = `/${name}`
+  let dropped = false
+  return {
+    name,
+    url: url.toString(),
+    async drop() {
+      if (dropped) return
+      const connection = new SQL(adminUrl.toString(), {
+        max: 1,
+        idleTimeout: 0,
+        connectionTimeout: 10,
+      })
+      try {
+        await connection.unsafe(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`)
+        dropped = true
+      } finally {
+        await connection.close({ timeout: 5 })
+      }
+    },
+  }
+}
+
+async function publishClusterTemplateFromPhysical(
+  sourceUrl: string,
+  physical: FixtureDatabase,
+  key: string,
+): Promise<string> {
+  const { templateName, inputs } = clusterTemplateIdentity(sourceUrl, key)
+  await materializeTestFixtureBytes({
+    kind: CLUSTER_TEMPLATE_KIND,
+    inputs,
+    buildBytes: async () => {
+      const adminUrl = new URL(sourceUrl)
+      adminUrl.searchParams.set(
+        'options',
+        `${adminUrl.searchParams.get('options') ?? ''} -c statement_timeout=30000 -c lock_timeout=30000`.trim(),
+      )
+      const admin = new SQL(adminUrl.toString(), { max: 1, idleTimeout: 0, connectionTimeout: 10 })
+      try {
+        await admin.unsafe(
+          'SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()',
+          [templateName],
+        )
+        await waitForZeroClusterTemplateBackends(admin, templateName)
+        await admin.unsafe(`DROP DATABASE IF EXISTS "${templateName}"`)
+        await admin.unsafe(`CREATE DATABASE "${templateName}" TEMPLATE "${physical.name}"`)
+        return new TextEncoder().encode(JSON.stringify({ version: 1, templateName }))
+      } finally {
+        await admin.close({ timeout: 5 })
+      }
+    },
+  })
+  return templateName
+}
 
 export class Rfc395FixtureGeneration {
   private database: Database | undefined
   private runtimeValue: (PostgresqlDatabaseRuntime & { cancelQueries(): Promise<void> }) | undefined
   private physical: FixtureDatabase | undefined
   private readonly templates = new Map<string, Buffer | FixtureDatabase>()
+  private readonly sharedClusterTemplates = new Map<string, string>()
   private installed = false
   private initialTemplate: { key: string; prepared: boolean } | undefined
   private stopping = false
@@ -36,6 +185,29 @@ export class Rfc395FixtureGeneration {
     })
     this.pending = operation
     return operation
+  }
+  private canUseSharedClusterTemplate(key: string): boolean {
+    const cacheRoot = process.env[TEST_FIXTURE_CACHE_ENV]
+    return (
+      this.provider === 'postgresql' &&
+      this.sourceUrl !== undefined &&
+      this.createDatabase === createRfc395FixtureDatabase &&
+      typeof cacheRoot === 'string' &&
+      isAbsolute(cacheRoot) &&
+      key.startsWith('sha256:')
+    )
+  }
+  private resolveExistingClusterTemplateName(key: string): string | undefined {
+    if (!this.canUseSharedClusterTemplate(key)) return undefined
+    const known = this.sharedClusterTemplates.get(key)
+    if (known) return known
+    const cacheRoot = process.env[TEST_FIXTURE_CACHE_ENV]!
+    const { cacheKey, templateName } = clusterTemplateIdentity(this.sourceUrl!, key)
+    if (existsSync(join(cacheRoot, `${CLUSTER_TEMPLATE_KIND}-${cacheKey}`, 'manifest.json'))) {
+      this.sharedClusterTemplates.set(key, templateName)
+      return templateName
+    }
+    return undefined
   }
 
   constructor(
@@ -90,20 +262,38 @@ export class Rfc395FixtureGeneration {
       this.installed = false
       const cached =
         initialTemplateKey === undefined ? undefined : this.templates.get(initialTemplateKey)
-      this.initialTemplate =
-        initialTemplateKey === undefined
-          ? undefined
-          : { key: initialTemplateKey, prepared: cached !== undefined }
       if (this.provider === 'sqlite') {
+        this.initialTemplate =
+          initialTemplateKey === undefined
+            ? undefined
+            : { key: initialTemplateKey, prepared: cached !== undefined }
         const path = join(this.root, `${crypto.randomUUID()}.sqlite`)
         if (Buffer.isBuffer(cached)) writeFileSync(path, cached)
         this.openSqlite(path)
       } else {
         if (!this.sourceUrl) throw new Error('PostgreSQL fixture requires a test database URL')
-        this.physical = await this.createDatabase(
-          this.sourceUrl,
-          cached && !Buffer.isBuffer(cached) ? cached : undefined,
-        )
+        let prepared = cached !== undefined
+        if (cached && !Buffer.isBuffer(cached)) {
+          this.physical = await this.createDatabase(this.sourceUrl, cached)
+        } else {
+          const clusterTemplateName =
+            initialTemplateKey === undefined
+              ? undefined
+              : this.resolveExistingClusterTemplateName(initialTemplateKey)
+          const cloned = clusterTemplateName
+            ? await cloneDatabaseFromClusterTemplate(this.sourceUrl, clusterTemplateName)
+            : null
+          if (cloned) {
+            this.physical = cloned
+            prepared = true
+          } else {
+            if (clusterTemplateName && initialTemplateKey !== undefined)
+              this.sharedClusterTemplates.delete(initialTemplateKey)
+            this.physical = await this.createDatabase(this.sourceUrl, undefined)
+          }
+        }
+        this.initialTemplate =
+          initialTemplateKey === undefined ? undefined : { key: initialTemplateKey, prepared }
         this.assertRunning()
         this.openPostgresql()
       }
@@ -143,17 +333,55 @@ export class Rfc395FixtureGeneration {
         this.openPostgresql()
       }
     } else {
-      await install()
-      this.assertRunning()
-      if (this.provider === 'sqlite') this.templates.set(key, this.sqlite.serialize())
-      else {
-        // CREATE DATABASE ... TEMPLATE requires zero sessions on the source database.
-        await this.runtime.close()
-        this.runtimeValue = undefined
-        try {
-          this.templates.set(key, await this.createDatabase(this.sourceUrl!, this.physical))
-        } finally {
-          if (!this.stopping) this.openPostgresql()
+      const existingClusterTemplate = this.resolveExistingClusterTemplateName(key)
+      let clonedFromCluster: FixtureDatabase | null = null
+      let clusterTemplateMissed = false
+      if (existingClusterTemplate) {
+        await this.disposeCurrent()
+        this.assertRunning()
+        clonedFromCluster = await cloneDatabaseFromClusterTemplate(
+          this.sourceUrl!,
+          existingClusterTemplate,
+        )
+        if (clonedFromCluster) {
+          this.physical = clonedFromCluster
+          this.assertRunning()
+          this.openPostgresql()
+        } else {
+          clusterTemplateMissed = true
+          this.sharedClusterTemplates.delete(key)
+          this.physical = await this.createDatabase(this.sourceUrl!, undefined)
+          this.assertRunning()
+          this.openPostgresql()
+        }
+      }
+      if (!clonedFromCluster) {
+        await install()
+        this.assertRunning()
+        if (this.provider === 'sqlite') this.templates.set(key, this.sqlite.serialize())
+        else {
+          // CREATE DATABASE ... TEMPLATE requires zero sessions on the source database.
+          await this.runtime.close()
+          this.runtimeValue = undefined
+          try {
+            if (!clusterTemplateMissed && this.canUseSharedClusterTemplate(key)) {
+              try {
+                const templateName = await publishClusterTemplateFromPhysical(
+                  this.sourceUrl!,
+                  this.physical!,
+                  key,
+                )
+                this.sharedClusterTemplates.set(key, templateName)
+              } catch {
+                // Fall back to a per-suite private template if shared cluster publication fails.
+                this.templates.set(key, await this.createDatabase(this.sourceUrl!, this.physical))
+              }
+            } else {
+              this.templates.set(key, await this.createDatabase(this.sourceUrl!, this.physical))
+            }
+          } finally {
+            if (!this.stopping) this.openPostgresql()
+          }
         }
       }
     }
@@ -197,6 +425,7 @@ export class Rfc395FixtureGeneration {
       )),
     ]
     this.templates.clear()
+    this.sharedClusterTemplates.clear()
     const errors = results.flatMap((result) =>
       result.status === 'rejected' ? [result.reason as unknown] : [],
     )

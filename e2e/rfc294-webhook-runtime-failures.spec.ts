@@ -113,26 +113,28 @@ interface DurableTaskProvenance {
 const TERMINAL_TASK_STATUSES = new Set(['done', 'failed', 'canceled', 'interrupted'])
 const AGENT_NODE_ID = 'runtime_agent'
 const NODE_RETRIES = 1
-const NODE_TIMEOUT_MS = 10_000
-const TIMEOUT_STUB_DELAY_MS = 12_000
+const NODE_TIMEOUT_MS = process.platform === 'linux' ? 4_000 : 10_000
+const TIMEOUT_STUB_DELAY_MS = NODE_TIMEOUT_MS + 1_000
 // The per-node deadline starts before the compiled stub has finished parsing
-// its invocation.  Keep the post-SIGTERM window comfortably wider than the
-// remaining 2s response delay, otherwise a cold start can make the fixture's
-// own exit timer win before it writes the deliberately late envelope.
-const TIMEOUT_TERMINATION_DELAY_MS = 14_000
-// The timeout fixture exercises every automatic attempt and then waits for
-// each signalled child to release.  Derive the task-level observation budget
-// from that complete path instead of a generic 45s poll: on a saturated macOS
-// runner, two 10s deadlines plus both delayed termination windows crossed the
-// old bound twice while the task was still legitimately running.
-const TIMEOUT_TASK_TERMINAL_WAIT_MS =
-  (NODE_RETRIES + 1) * (NODE_TIMEOUT_MS + TIMEOUT_TERMINATION_DELAY_MS) + TIMEOUT_STUB_DELAY_MS
+// its invocation. Keep Linux tight while preserving macOS/Windows cold-start
+// headroom so the fixture emits the deliberately late envelope before exiting.
+const TIMEOUT_TERMINATION_DELAY_MS =
+  process.platform === 'linux' ? 4_000 : process.platform === 'darwin' ? 6_000 : 14_000
+// Derive the task-level observation budget from every automatic attempt plus
+// delayed termination windows, floored at 45s so shorter Linux timeouts never
+// under-budget the outer terminal poll.
+const TIMEOUT_TASK_TERMINAL_WAIT_MS = Math.max(
+  45_000,
+  (NODE_RETRIES + 1) * (NODE_TIMEOUT_MS + TIMEOUT_TERMINATION_DELAY_MS) + TIMEOUT_STUB_DELAY_MS,
+)
+const PROTOCOLS = ['opencode', 'claude-code'] as const
+const SCENARIOS = ['crash', 'terminal', 'timeout', 'empty', 'wrong-nonce'] as const
 
 test.describe.configure({ mode: 'serial' })
 test.setTimeout(180_000)
 
-function scenarioAgent(scenario: Scenario): string {
-  return `webhook-runtime-${scenario}`
+function scenarioAgent(protocol: Protocol, scenario: Scenario): string {
+  return `webhook-runtime-${protocol}-${scenario}`
 }
 
 function pidIsAlive(pid: number): boolean {
@@ -146,391 +148,400 @@ function pidIsAlive(pid: number): boolean {
   }
 }
 
+let daemon: DaemonHandle
+let root: string
+let stateDir: string
+const endpointsByProtocol = new Map<Protocol, { id: string; urlToken: string; secret: string }>()
+const fixturesByProtocol = new Map<Protocol, Map<Scenario, Fixture>>()
+
+function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  return fetch(`${daemon.baseUrl}${path}`, {
+    ...init,
+    headers: {
+      Authorization: `Bearer ${daemon.token}`,
+      ...(init.body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      ...init.headers,
+    },
+  })
+}
+
+async function expectHttp(response: Response, status: number, label: string): Promise<void> {
+  if (response.status === status) return
+  throw new Error(
+    `${label}: expected HTTP ${status}, got ${response.status}: ${await response.text()}`,
+  )
+}
+
+async function postJson<T>(path: string, body: unknown): Promise<T> {
+  const response = await apiFetch(path, { method: 'POST', body: JSON.stringify(body) })
+  await expectHttp(response, 201, `POST ${path}`)
+  return (await response.json()) as T
+}
+
+async function waitFor<T>(
+  read: () => Promise<T>,
+  predicate: (value: T) => boolean,
+  label: string,
+  timeoutMs = 30_000,
+): Promise<T> {
+  const deadline = Date.now() + timeoutMs
+  let last: T | undefined
+  let lastReadError: string | null = null
+  while (Date.now() < deadline) {
+    try {
+      last = await read()
+      lastReadError = null
+    } catch (error) {
+      // Hosted runners can briefly reset an otherwise healthy loopback
+      // connection while isolated daemons are active. Every caller supplies
+      // an observation-only read, so retry it within the existing deadline;
+      // webhook delivery and retry writes still fail immediately.
+      lastReadError = error instanceof Error ? `${error.name}: ${error.message}` : String(error)
+      await new Promise((resolveWait) => setTimeout(resolveWait, 100))
+      continue
+    }
+    if (predicate(last)) return last
+    await new Promise((resolveWait) => setTimeout(resolveWait, 100))
+  }
+  throw new Error(
+    `${label} timed out; last=${JSON.stringify(last)}; lastReadError=${lastReadError ?? 'none'}; daemon=${JSON.stringify(daemon.diagnostics())}`,
+  )
+}
+
+async function createFixture(
+  protocol: Protocol,
+  endpointId: string,
+  scenario: Scenario,
+): Promise<void> {
+  const agentName = scenarioAgent(protocol, scenario)
+  const agent = await postJson<AgentRow>('/api/agents', {
+    name: agentName,
+    description: `${protocol} webhook ${scenario} runtime failure fixture`,
+    outputs: ['answer'],
+    outputKinds: { answer: 'string' },
+    readonly: true,
+    runtime: protocol,
+    bodyMd: `[AW_SCENARIO_AGENT:${agentName}]\nFollow the workflow protocol exactly.`,
+  })
+  const workflow = await postJson<WorkflowRow>('/api/workflows', {
+    name: `${protocol}-webhook-runtime-${scenario}`,
+    description: 'Webhook-to-runtime failure durability fixture.',
+    definition: {
+      $schema_version: 5,
+      inputs: [],
+      nodes: [
+        {
+          id: AGENT_NODE_ID,
+          kind: 'agent-single',
+          agentId: agent.id,
+          agentName: agent.name,
+          promptTemplate: [
+            'AW_SCENARIO_TASK={{__task_id__}}',
+            `AW_SCENARIO_NODE=${AGENT_NODE_ID}`,
+            'repo={{trigger.webhook.repo_path}}',
+            'pipeline={{trigger.webhook.pipeline_status}}',
+          ].join('\n'),
+          position: { x: 240, y: 0 },
+        },
+        {
+          id: 'final_output',
+          kind: 'output',
+          ports: [{ name: 'answer', bind: { nodeId: AGENT_NODE_ID, portName: 'answer' } }],
+          position: { x: 600, y: 0 },
+        },
+      ],
+      edges: [
+        {
+          id: 'runtime_to_output',
+          source: { nodeId: AGENT_NODE_ID, portName: 'answer' },
+          target: { nodeId: 'final_output', portName: 'answer' },
+        },
+      ],
+    },
+  })
+  const repoPath = `runtime-faults/${protocol}/${scenario}`
+  const trigger = await postJson<TriggerRow>('/api/webhook-triggers', {
+    name: `${protocol}-runtime-${scenario}`,
+    endpointId,
+    repoScope: { kind: 'exact', paths: [repoPath] },
+    eventTypes: ['pipeline_failed'],
+    ignoreUsernames: [],
+    autoRegisterRepos: false,
+    launchKind: 'workflow',
+    launchRefId: workflow.id,
+    launchPayload: { inputs: {}, scratch: true },
+  })
+  let protocolFixtures = fixturesByProtocol.get(protocol)
+  if (!protocolFixtures) {
+    protocolFixtures = new Map<Scenario, Fixture>()
+    fixturesByProtocol.set(protocol, protocolFixtures)
+  }
+  protocolFixtures.set(scenario, { triggerId: trigger.id, repoPath, agentName })
+}
+
+function webhookBody(repoPath: string): string {
+  return JSON.stringify({
+    object_kind: 'pipeline',
+    user: { username: 'runtime-operator' },
+    project: {
+      path_with_namespace: repoPath,
+      web_url: `https://gitlab.invalid/${repoPath}`,
+      git_http_url: `https://gitlab.invalid/${repoPath}.git`,
+      git_ssh_url: `git@gitlab.invalid:${repoPath}.git`,
+    },
+    object_attributes: {
+      id: 294,
+      ref: 'feature/runtime-fault',
+      status: 'failed',
+      sha: '294294',
+      url: `https://gitlab.invalid/${repoPath}/-/pipelines/294`,
+    },
+  })
+}
+
+async function deliver(
+  endpoint: { urlToken: string; secret: string },
+  fixture: Fixture,
+  eventUuid: string,
+): Promise<IngressResponse> {
+  const response = await fetch(`${daemon.baseUrl}/webhooks/gitlab/${endpoint.urlToken}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-gitlab-token': endpoint.secret,
+      'x-gitlab-event': 'Pipeline Hook',
+      'x-gitlab-event-uuid': eventUuid,
+    },
+    body: webhookBody(fixture.repoPath),
+  })
+  await expectHttp(response, 200, `deliver ${eventUuid}`)
+  return (await response.json()) as IngressResponse
+}
+
+async function delivery(id: string): Promise<DeliveryRow> {
+  const response = await apiFetch(`/api/webhook-deliveries/${id}`)
+  await expectHttp(response, 200, `read delivery ${id}`)
+  return (await response.json()) as DeliveryRow
+}
+
+async function fires(triggerId: string): Promise<FireRow[]> {
+  const response = await apiFetch(`/api/webhook-triggers/${triggerId}/fires`)
+  await expectHttp(response, 200, `read fires ${triggerId}`)
+  return (await response.json()) as FireRow[]
+}
+
+async function task(taskId: string): Promise<TaskRow> {
+  const response = await apiFetch(`/api/tasks/${taskId}`)
+  await expectHttp(response, 200, `read task ${taskId}`)
+  return (await response.json()) as TaskRow
+}
+
+async function nodeRuns(taskId: string): Promise<NodeRunsResponse> {
+  const response = await apiFetch(`/api/tasks/${taskId}/node-runs`)
+  await expectHttp(response, 200, `read node runs ${taskId}`)
+  return (await response.json()) as NodeRunsResponse
+}
+
+async function nodeEvents(taskId: string, nodeRunId: string): Promise<unknown> {
+  const response = await apiFetch(`/api/tasks/${taskId}/node-runs/${nodeRunId}/events`)
+  await expectHttp(response, 200, `read node events ${nodeRunId}`)
+  return response.json()
+}
+
+async function waitForLaunchedLineage(
+  fixture: Fixture,
+  deliveryId: string,
+  terminalTimeoutMs = 45_000,
+): Promise<{ delivery: DeliveryRow; fire: FireRow; task: TaskRow }> {
+  const durableDelivery = await waitFor(
+    () => delivery(deliveryId),
+    (row) => row.status === 'matched',
+    `delivery ${deliveryId} matched`,
+  )
+  const history = await waitFor(
+    () => fires(fixture.triggerId),
+    (rows) => rows.some((row) => row.deliveryId === deliveryId && row.outcome === 'launched'),
+    `fire for delivery ${deliveryId}`,
+  )
+  const fire = history.find((row) => row.deliveryId === deliveryId && row.outcome === 'launched')!
+  expect(fire.taskId).not.toBeNull()
+  const terminalTask = await waitFor(
+    () => task(fire.taskId!),
+    (row) => TERMINAL_TASK_STATUSES.has(row.status),
+    `task ${fire.taskId} terminal`,
+    terminalTimeoutMs,
+  )
+  expect(terminalTask.id).toBe(fire.taskId)
+  expect(terminalTask.webhookSourceLink).toEqual({
+    kind: 'pipeline',
+    url: `https://gitlab.invalid/${fixture.repoPath}/-/pipelines/294`,
+  })
+  const provenance = querySqlite<DurableTaskProvenance>(
+    liveSqlitePath(daemon.home),
+    readTaskFixturesSql(
+      { id: fixtureSqlParameter },
+      {
+        origin: 'launchOrigin',
+        legacyTriggerId: 'webhookTriggerId',
+        legacyFireId: 'webhookFireId',
+        eventSubscriptionId: 'eventSubscriptionId',
+        eventDeliveryId: 'eventDeliveryId',
+        triggerContextJson: 'triggerContextJson',
+      },
+    ),
+    [terminalTask.id],
+  )
+  expect(provenance).toHaveLength(1)
+  expect(provenance[0]).toMatchObject({
+    origin: 'event',
+    legacyTriggerId: null,
+    legacyFireId: null,
+    eventDeliveryId: fire.id,
+  })
+  expect(provenance[0]?.eventSubscriptionId).toContain(`route:${fixture.triggerId}:`)
+  expect(provenance[0]?.triggerContextJson).not.toBeNull()
+  expect(JSON.parse(provenance[0]!.triggerContextJson!)).toMatchObject({
+    trigger: {
+      webhook: {
+        event_type: 'pipeline_failed',
+        repo_path: fixture.repoPath,
+        pipeline_url: `https://gitlab.invalid/${fixture.repoPath}/-/pipelines/294`,
+      },
+    },
+  })
+  return { delivery: durableDelivery, fire, task: terminalTask }
+}
+
+function agentRuns(data: NodeRunsResponse): NodeRunRow[] {
+  return data.runs
+    .filter((row) => row.nodeId === AGENT_NODE_ID)
+    .sort((left, right) => left.retryIndex - right.retryIndex)
+}
+
+function tracesFor(taskId: string): ScenarioTrace[] {
+  try {
+    return readFileSync(join(stateDir, 'trace.jsonl'), 'utf8')
+      .trim()
+      .split('\n')
+      .filter((line) => line.length > 0)
+      .map((line) => JSON.parse(line) as ScenarioTrace)
+      .filter((trace) => trace.task === taskId)
+  } catch {
+    return []
+  }
+}
+
+async function expectProcessesReaped(runs: NodeRunRow[]): Promise<void> {
+  const pids = runs.map((run) => run.pid)
+  expect(pids.every((pid): pid is number => typeof pid === 'number' && pid > 0)).toBe(true)
+  await waitFor(
+    async () => pids.map((pid) => (pid === null ? false : pidIsAlive(pid))),
+    (alive) => alive.every((value) => value === false),
+    `runtime pids ${pids.join(',')} reaped`,
+    10_000,
+  )
+}
+
+async function retryNodeAfterDriverRelease(taskId: string, nodeRunId: string): Promise<void> {
+  const deadline = Date.now() + 10_000
+  let last = ''
+  while (Date.now() < deadline) {
+    const response = await apiFetch(`/api/tasks/${taskId}/nodes/${nodeRunId}/retry?cascade=false`, {
+      method: 'POST',
+    })
+    if (response.ok) return
+    last = await response.text()
+    if (response.status !== 409 || !last.includes('task-still-running')) {
+      throw new Error(`retry ${nodeRunId} failed: HTTP ${response.status}: ${last}`)
+    }
+    await new Promise((resolveWait) => setTimeout(resolveWait, 100))
+  }
+  throw new Error(`task driver did not release for retry ${nodeRunId}; last=${last}`)
+}
+
+test.beforeAll(async () => {
+  root = mkdtempSync(join(tmpdir(), 'aw-webhook-runtime-shared-'))
+  stateDir = join(root, 'state')
+  mkdirSync(stateDir)
+  const planFile = join(root, 'scenario-plan.json')
+  const agents: Record<string, unknown[]> = {}
+  for (const protocol of PROTOCOLS) {
+    agents[scenarioAgent(protocol, 'crash')] = [
+      { exitCode: 23, stderr: 'simulated-webhook-runtime-crash/{{protocol}}/0' },
+      { exitCode: 23, stderr: 'simulated-webhook-runtime-crash/{{protocol}}/1' },
+      {
+        requirePrompt: [`runtime-faults/${protocol}/crash`],
+        output: { answer: 'manual-retry-recovered/{{protocol}}' },
+      },
+    ]
+    agents[scenarioAgent(protocol, 'timeout')] = [
+      {
+        requirePrompt: [`runtime-faults/${protocol}/timeout`],
+        delayMs: TIMEOUT_STUB_DELAY_MS,
+        terminationDelayMs: TIMEOUT_TERMINATION_DELAY_MS,
+        output: { answer: 'timeout-output-must-never-project' },
+      },
+    ]
+    agents[scenarioAgent(protocol, 'terminal')] = [
+      {
+        requirePrompt: [`runtime-faults/${protocol}/terminal`],
+        terminalError: 'provider quota rejected the webhook runtime request',
+      },
+    ]
+    agents[scenarioAgent(protocol, 'empty')] = [
+      {
+        silentExit: true,
+        stderr: 'diagnostic-only-empty-output/{{protocol}}',
+      },
+    ]
+    agents[scenarioAgent(protocol, 'wrong-nonce')] = [
+      {
+        rawText:
+          '<workflow-output nonce="wrong-webhook-nonce"><port name="answer">corrupt-output-must-not-project</port></workflow-output>',
+        sessionId: 'wrong-nonce-session-{{protocol}}',
+      },
+    ]
+  }
+  writeFileSync(planFile, JSON.stringify({ version: 1, agents }))
+  daemon = await startDaemon({
+    stubMode: 'runtime-scenario',
+    extraEnv: { SCENARIO_PLAN_FILE: planFile, SCENARIO_STATE_DIR: stateDir },
+    // Each failed node gets exactly one automatic retry. Keep ordinary
+    // runtime fixtures well clear of a loaded Windows runner's compiled-
+    // stub cold start while the timeout fixture remains deterministically
+    // later than the same global deadline.
+    configOverrides: {
+      defaultNodeRetries: NODE_RETRIES,
+      // RFC-313: 上限已是两个预算的乘积；置 0 保持「1+defaultNodeRetries」的既有计数。
+      sessionRestartBudget: 0,
+      defaultPerNodeTimeoutMs: NODE_TIMEOUT_MS,
+    },
+  })
+  await Promise.all(
+    PROTOCOLS.map(async (protocol) => {
+      const endpoint = await postJson<{ id: string; urlToken: string; secret: string }>(
+        '/api/webhook-endpoints',
+        { name: `${protocol}-runtime-failure-endpoint` },
+      )
+      endpointsByProtocol.set(protocol, endpoint)
+      await Promise.all(SCENARIOS.map((scenario) => createFixture(protocol, endpoint.id, scenario)))
+    }),
+  )
+})
+
+test.afterAll(async () => {
+  if (daemon !== undefined) await daemon.stop()
+  if (root !== undefined) rmSync(root, { recursive: true, force: true })
+})
+
 for (const protocol of ['opencode', 'claude-code'] as const) {
   test.describe(`webhook runtime failure lineage: ${protocol}`, () => {
-    let daemon: DaemonHandle
-    let root: string
-    let stateDir: string
-    const fixtures = new Map<Scenario, Fixture>()
-
-    function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
-      return fetch(`${daemon.baseUrl}${path}`, {
-        ...init,
-        headers: {
-          Authorization: `Bearer ${daemon.token}`,
-          ...(init.body === undefined ? {} : { 'Content-Type': 'application/json' }),
-          ...init.headers,
-        },
-      })
-    }
-
-    async function expectHttp(response: Response, status: number, label: string): Promise<void> {
-      if (response.status === status) return
-      throw new Error(
-        `${label}: expected HTTP ${status}, got ${response.status}: ${await response.text()}`,
-      )
-    }
-
-    async function postJson<T>(path: string, body: unknown): Promise<T> {
-      const response = await apiFetch(path, { method: 'POST', body: JSON.stringify(body) })
-      await expectHttp(response, 201, `POST ${path}`)
-      return (await response.json()) as T
-    }
-
-    async function waitFor<T>(
-      read: () => Promise<T>,
-      predicate: (value: T) => boolean,
-      label: string,
-      timeoutMs = 30_000,
-    ): Promise<T> {
-      const deadline = Date.now() + timeoutMs
-      let last: T | undefined
-      let lastReadError: string | null = null
-      while (Date.now() < deadline) {
-        try {
-          last = await read()
-          lastReadError = null
-        } catch (error) {
-          // Hosted runners can briefly reset an otherwise healthy loopback
-          // connection while isolated daemons are active. Every caller supplies
-          // an observation-only read, so retry it within the existing deadline;
-          // webhook delivery and retry writes still fail immediately.
-          lastReadError = error instanceof Error ? `${error.name}: ${error.message}` : String(error)
-          await new Promise((resolveWait) => setTimeout(resolveWait, 100))
-          continue
-        }
-        if (predicate(last)) return last
-        await new Promise((resolveWait) => setTimeout(resolveWait, 100))
-      }
-      throw new Error(
-        `${label} timed out; last=${JSON.stringify(last)}; lastReadError=${lastReadError ?? 'none'}; daemon=${JSON.stringify(daemon.diagnostics())}`,
-      )
-    }
-
-    async function createFixture(endpointId: string, scenario: Scenario): Promise<void> {
-      const agentName = scenarioAgent(scenario)
-      const agent = await postJson<AgentRow>('/api/agents', {
-        name: agentName,
-        description: `${protocol} webhook ${scenario} runtime failure fixture`,
-        outputs: ['answer'],
-        outputKinds: { answer: 'string' },
-        readonly: true,
-        runtime: protocol,
-        bodyMd: `[AW_SCENARIO_AGENT:${agentName}]\nFollow the workflow protocol exactly.`,
-      })
-      const workflow = await postJson<WorkflowRow>('/api/workflows', {
-        name: `${protocol}-webhook-runtime-${scenario}`,
-        description: 'Webhook-to-runtime failure durability fixture.',
-        definition: {
-          $schema_version: 5,
-          inputs: [],
-          nodes: [
-            {
-              id: AGENT_NODE_ID,
-              kind: 'agent-single',
-              agentId: agent.id,
-              agentName: agent.name,
-              promptTemplate: [
-                'AW_SCENARIO_TASK={{__task_id__}}',
-                `AW_SCENARIO_NODE=${AGENT_NODE_ID}`,
-                'repo={{trigger.webhook.repo_path}}',
-                'pipeline={{trigger.webhook.pipeline_status}}',
-              ].join('\n'),
-              position: { x: 240, y: 0 },
-            },
-            {
-              id: 'final_output',
-              kind: 'output',
-              ports: [{ name: 'answer', bind: { nodeId: AGENT_NODE_ID, portName: 'answer' } }],
-              position: { x: 600, y: 0 },
-            },
-          ],
-          edges: [
-            {
-              id: 'runtime_to_output',
-              source: { nodeId: AGENT_NODE_ID, portName: 'answer' },
-              target: { nodeId: 'final_output', portName: 'answer' },
-            },
-          ],
-        },
-      })
-      const repoPath = `runtime-faults/${protocol}/${scenario}`
-      const trigger = await postJson<TriggerRow>('/api/webhook-triggers', {
-        name: `${protocol}-runtime-${scenario}`,
-        endpointId,
-        repoScope: { kind: 'exact', paths: [repoPath] },
-        eventTypes: ['pipeline_failed'],
-        ignoreUsernames: [],
-        autoRegisterRepos: false,
-        launchKind: 'workflow',
-        launchRefId: workflow.id,
-        launchPayload: { inputs: {}, scratch: true },
-      })
-      fixtures.set(scenario, { triggerId: trigger.id, repoPath, agentName })
-    }
-
-    function webhookBody(repoPath: string): string {
-      return JSON.stringify({
-        object_kind: 'pipeline',
-        user: { username: 'runtime-operator' },
-        project: {
-          path_with_namespace: repoPath,
-          web_url: `https://gitlab.invalid/${repoPath}`,
-          git_http_url: `https://gitlab.invalid/${repoPath}.git`,
-          git_ssh_url: `git@gitlab.invalid:${repoPath}.git`,
-        },
-        object_attributes: {
-          id: 294,
-          ref: 'feature/runtime-fault',
-          status: 'failed',
-          sha: '294294',
-          url: `https://gitlab.invalid/${repoPath}/-/pipelines/294`,
-        },
-      })
-    }
-
-    async function deliver(
-      endpoint: { urlToken: string; secret: string },
-      fixture: Fixture,
-      eventUuid: string,
-    ): Promise<IngressResponse> {
-      const response = await fetch(`${daemon.baseUrl}/webhooks/gitlab/${endpoint.urlToken}`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-gitlab-token': endpoint.secret,
-          'x-gitlab-event': 'Pipeline Hook',
-          'x-gitlab-event-uuid': eventUuid,
-        },
-        body: webhookBody(fixture.repoPath),
-      })
-      await expectHttp(response, 200, `deliver ${eventUuid}`)
-      return (await response.json()) as IngressResponse
-    }
-
-    async function delivery(id: string): Promise<DeliveryRow> {
-      const response = await apiFetch(`/api/webhook-deliveries/${id}`)
-      await expectHttp(response, 200, `read delivery ${id}`)
-      return (await response.json()) as DeliveryRow
-    }
-
-    async function fires(triggerId: string): Promise<FireRow[]> {
-      const response = await apiFetch(`/api/webhook-triggers/${triggerId}/fires`)
-      await expectHttp(response, 200, `read fires ${triggerId}`)
-      return (await response.json()) as FireRow[]
-    }
-
-    async function task(taskId: string): Promise<TaskRow> {
-      const response = await apiFetch(`/api/tasks/${taskId}`)
-      await expectHttp(response, 200, `read task ${taskId}`)
-      return (await response.json()) as TaskRow
-    }
-
-    async function nodeRuns(taskId: string): Promise<NodeRunsResponse> {
-      const response = await apiFetch(`/api/tasks/${taskId}/node-runs`)
-      await expectHttp(response, 200, `read node runs ${taskId}`)
-      return (await response.json()) as NodeRunsResponse
-    }
-
-    async function nodeEvents(taskId: string, nodeRunId: string): Promise<unknown> {
-      const response = await apiFetch(`/api/tasks/${taskId}/node-runs/${nodeRunId}/events`)
-      await expectHttp(response, 200, `read node events ${nodeRunId}`)
-      return response.json()
-    }
-
-    async function waitForLaunchedLineage(
-      fixture: Fixture,
-      deliveryId: string,
-      terminalTimeoutMs = 45_000,
-    ): Promise<{ delivery: DeliveryRow; fire: FireRow; task: TaskRow }> {
-      const durableDelivery = await waitFor(
-        () => delivery(deliveryId),
-        (row) => row.status === 'matched',
-        `delivery ${deliveryId} matched`,
-      )
-      const history = await waitFor(
-        () => fires(fixture.triggerId),
-        (rows) => rows.some((row) => row.deliveryId === deliveryId && row.outcome === 'launched'),
-        `fire for delivery ${deliveryId}`,
-      )
-      const fire = history.find(
-        (row) => row.deliveryId === deliveryId && row.outcome === 'launched',
-      )!
-      expect(fire.taskId).not.toBeNull()
-      const terminalTask = await waitFor(
-        () => task(fire.taskId!),
-        (row) => TERMINAL_TASK_STATUSES.has(row.status),
-        `task ${fire.taskId} terminal`,
-        terminalTimeoutMs,
-      )
-      expect(terminalTask.id).toBe(fire.taskId)
-      expect(terminalTask.webhookSourceLink).toEqual({
-        kind: 'pipeline',
-        url: `https://gitlab.invalid/${fixture.repoPath}/-/pipelines/294`,
-      })
-      const provenance = querySqlite<DurableTaskProvenance>(
-        liveSqlitePath(daemon.home),
-        readTaskFixturesSql(
-          { id: fixtureSqlParameter },
-          {
-            origin: 'launchOrigin',
-            legacyTriggerId: 'webhookTriggerId',
-            legacyFireId: 'webhookFireId',
-            eventSubscriptionId: 'eventSubscriptionId',
-            eventDeliveryId: 'eventDeliveryId',
-            triggerContextJson: 'triggerContextJson',
-          },
-        ),
-        [terminalTask.id],
-      )
-      expect(provenance).toHaveLength(1)
-      expect(provenance[0]).toMatchObject({
-        origin: 'event',
-        legacyTriggerId: null,
-        legacyFireId: null,
-        eventDeliveryId: fire.id,
-      })
-      expect(provenance[0]?.eventSubscriptionId).toContain(`route:${fixture.triggerId}:`)
-      expect(provenance[0]?.triggerContextJson).not.toBeNull()
-      expect(JSON.parse(provenance[0]!.triggerContextJson!)).toMatchObject({
-        trigger: {
-          webhook: {
-            event_type: 'pipeline_failed',
-            repo_path: fixture.repoPath,
-            pipeline_url: `https://gitlab.invalid/${fixture.repoPath}/-/pipelines/294`,
-          },
-        },
-      })
-      return { delivery: durableDelivery, fire, task: terminalTask }
-    }
-
-    function agentRuns(data: NodeRunsResponse): NodeRunRow[] {
-      return data.runs
-        .filter((row) => row.nodeId === AGENT_NODE_ID)
-        .sort((left, right) => left.retryIndex - right.retryIndex)
-    }
-
-    function tracesFor(taskId: string): ScenarioTrace[] {
-      try {
-        return readFileSync(join(stateDir, 'trace.jsonl'), 'utf8')
-          .trim()
-          .split('\n')
-          .filter((line) => line.length > 0)
-          .map((line) => JSON.parse(line) as ScenarioTrace)
-          .filter((trace) => trace.task === taskId)
-      } catch {
-        return []
-      }
-    }
-
-    async function expectProcessesReaped(runs: NodeRunRow[]): Promise<void> {
-      const pids = runs.map((run) => run.pid)
-      expect(pids.every((pid): pid is number => typeof pid === 'number' && pid > 0)).toBe(true)
-      await waitFor(
-        async () => pids.map((pid) => (pid === null ? false : pidIsAlive(pid))),
-        (alive) => alive.every((value) => value === false),
-        `runtime pids ${pids.join(',')} reaped`,
-        10_000,
-      )
-    }
-
-    async function retryNodeAfterDriverRelease(taskId: string, nodeRunId: string): Promise<void> {
-      const deadline = Date.now() + 10_000
-      let last = ''
-      while (Date.now() < deadline) {
-        const response = await apiFetch(
-          `/api/tasks/${taskId}/nodes/${nodeRunId}/retry?cascade=false`,
-          { method: 'POST' },
-        )
-        if (response.ok) return
-        last = await response.text()
-        if (response.status !== 409 || !last.includes('task-still-running')) {
-          throw new Error(`retry ${nodeRunId} failed: HTTP ${response.status}: ${last}`)
-        }
-        await new Promise((resolveWait) => setTimeout(resolveWait, 100))
-      }
-      throw new Error(`task driver did not release for retry ${nodeRunId}; last=${last}`)
-    }
-
-    let endpoint: { id: string; urlToken: string; secret: string }
-
-    test.beforeAll(async () => {
-      root = mkdtempSync(join(tmpdir(), `aw-webhook-runtime-${protocol}-`))
-      stateDir = join(root, 'state')
-      mkdirSync(stateDir)
-      const planFile = join(root, 'scenario-plan.json')
-      writeFileSync(
-        planFile,
-        JSON.stringify({
-          version: 1,
-          agents: {
-            [scenarioAgent('crash')]: [
-              { exitCode: 23, stderr: 'simulated-webhook-runtime-crash/{{protocol}}/0' },
-              { exitCode: 23, stderr: 'simulated-webhook-runtime-crash/{{protocol}}/1' },
-              {
-                requirePrompt: [`runtime-faults/${protocol}/crash`],
-                output: { answer: 'manual-retry-recovered/{{protocol}}' },
-              },
-            ],
-            [scenarioAgent('timeout')]: [
-              {
-                requirePrompt: [`runtime-faults/${protocol}/timeout`],
-                delayMs: TIMEOUT_STUB_DELAY_MS,
-                terminationDelayMs: TIMEOUT_TERMINATION_DELAY_MS,
-                output: { answer: 'timeout-output-must-never-project' },
-              },
-            ],
-            [scenarioAgent('terminal')]: [
-              {
-                requirePrompt: [`runtime-faults/${protocol}/terminal`],
-                terminalError: 'provider quota rejected the webhook runtime request',
-              },
-            ],
-            [scenarioAgent('empty')]: [
-              {
-                silentExit: true,
-                stderr: 'diagnostic-only-empty-output/{{protocol}}',
-              },
-            ],
-            [scenarioAgent('wrong-nonce')]: [
-              {
-                rawText:
-                  '<workflow-output nonce="wrong-webhook-nonce"><port name="answer">corrupt-output-must-not-project</port></workflow-output>',
-                sessionId: 'wrong-nonce-session-{{protocol}}',
-              },
-            ],
-          },
-        }),
-      )
-      daemon = await startDaemon({
-        stubMode: 'runtime-scenario',
-        extraEnv: { SCENARIO_PLAN_FILE: planFile, SCENARIO_STATE_DIR: stateDir },
-        // Each failed node gets exactly one automatic retry. Keep ordinary
-        // runtime fixtures well clear of a loaded Windows runner's compiled-
-        // stub cold start while the timeout fixture remains deterministically
-        // later than the same global deadline.
-        configOverrides: {
-          defaultNodeRetries: NODE_RETRIES,
-          // RFC-313: 上限已是两个预算的乘积；置 0 保持「1+defaultNodeRetries」的既有计数。
-          sessionRestartBudget: 0,
-          defaultPerNodeTimeoutMs: NODE_TIMEOUT_MS,
-        },
-      })
-      endpoint = await postJson('/api/webhook-endpoints', {
-        name: `${protocol}-runtime-failure-endpoint`,
-      })
-      for (const scenario of ['crash', 'terminal', 'timeout', 'empty', 'wrong-nonce'] as const) {
-        await createFixture(endpoint.id, scenario)
-      }
-    })
-
-    test.afterAll(async () => {
-      if (daemon !== undefined) await daemon.stop()
-      if (root !== undefined) rmSync(root, { recursive: true, force: true })
-    })
+    const getEndpoint = () => endpointsByProtocol.get(protocol)!
+    const getFixture = (scenario: Scenario) => fixturesByProtocol.get(protocol)!.get(scenario)!
 
     test('concurrent duplicate delivery launches one crashing task; manual retry proves driver/process release', async () => {
-      const fixture = fixtures.get('crash')!
+      const endpoint = getEndpoint()
+      const fixture = getFixture('crash')
       const uuid = `${protocol}-webhook-crash-dedup`
       const ingress = await Promise.all([
         deliver(endpoint, fixture, uuid),
@@ -617,7 +628,8 @@ for (const protocol of ['opencode', 'claude-code'] as const) {
     })
 
     test('runtime timeout kills every attempt, records node-timeout and suppresses late output', async () => {
-      const fixture = fixtures.get('timeout')!
+      const endpoint = getEndpoint()
+      const fixture = getFixture('timeout')
       const uuid = `${protocol}-webhook-runtime-timeout`
       const accepted = await deliver(endpoint, fixture, uuid)
       expect(accepted.status).toBe('received')
@@ -684,7 +696,8 @@ for (const protocol of ['opencode', 'claude-code'] as const) {
     // retry.  That is a red-first RFC-294 gap, not behavior to lock in here.
     if (protocol === 'claude-code') {
       test('structured runtime terminal error is permanent and does not burn the retry budget', async () => {
-        const fixture = fixtures.get('terminal')!
+        const endpoint = getEndpoint()
+        const fixture = getFixture('terminal')
         const uuid = `${protocol}-webhook-runtime-terminal-error`
         const accepted = await deliver(endpoint, fixture, uuid)
         expect(accepted.status).toBe('received')
@@ -720,7 +733,8 @@ for (const protocol of ['opencode', 'claude-code'] as const) {
     }
 
     test('stderr-only clean runtime exit retries fresh and never creates a ghost value', async () => {
-      const fixture = fixtures.get('empty')!
+      const endpoint = getEndpoint()
+      const fixture = getFixture('empty')
       const uuid = `${protocol}-webhook-runtime-empty`
       const accepted = await deliver(endpoint, fixture, uuid)
       expect(accepted.status).toBe('received')
@@ -758,7 +772,8 @@ for (const protocol of ['opencode', 'claude-code'] as const) {
     })
 
     test('well-formed output carrying the wrong nonce is rejected and never becomes a durable port', async () => {
-      const fixture = fixtures.get('wrong-nonce')!
+      const endpoint = getEndpoint()
+      const fixture = getFixture('wrong-nonce')
       const uuid = `${protocol}-webhook-runtime-wrong-nonce`
       const accepted = await deliver(endpoint, fixture, uuid)
       expect(accepted.status).toBe('received')

@@ -4,12 +4,11 @@
 import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
-import { setDefaultTimeout, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import ts from 'typescript'
 import ledger from '../fixtures/rfc395-run-selection-boundary-ledger.json'
 
-// Slowest case took 3.15 s on CI run 40433510287 including hooks (2.31 s before RFC-395 II-b); allow 20 s.
-setDefaultTimeout(20_000)
+const SLOW_TEST_TIMEOUT_MS = 20_000
 
 const backend = resolve(import.meta.dir, '../..')
 const oracle = 'src/modules/task-execution/infrastructure/migration/oracle/'
@@ -235,24 +234,28 @@ function files(directory: string): string[] {
 }
 
 describe('RFC-395 II-a A3 run-selection boundary', () => {
-  test('business sources contain no unrecorded selection or cross-context NodeRun reads', () => {
-    const corpus = files(join(backend, 'src'))
-    expect(corpus.length).toBeGreaterThan(1000)
-    const actual = corpus.flatMap((path) =>
-      runSelectionBoundaryHits(relative(backend, path), readFileSync(path, 'utf8')),
-    )
-    expect(boundaryViolations(actual, ledger.entries as Hit[])).toEqual([])
-    expect(ledger.entries.length).toBeLessThanOrEqual(initialExceptions.size)
-    for (const entry of ledger.entries) {
-      expect(initialExceptions.has(digest(entry as Hit))).toBe(true)
-      expect(entry.removeBy).toBe(
-        entry.path.includes('/migration/')
-          ? 'epoch-1-conversion-retirement'
-          : 'owner-query-retirement',
+  test(
+    'business sources contain no unrecorded selection or cross-context NodeRun reads',
+    () => {
+      const corpus = files(join(backend, 'src'))
+      expect(corpus.length).toBeGreaterThan(1000)
+      const actual = corpus.flatMap((path) =>
+        runSelectionBoundaryHits(relative(backend, path), readFileSync(path, 'utf8')),
       )
-      expect(entry.why.length).toBeGreaterThan(20)
-    }
-  })
+      expect(boundaryViolations(actual, ledger.entries as Hit[])).toEqual([])
+      expect(ledger.entries.length).toBeLessThanOrEqual(initialExceptions.size)
+      for (const entry of ledger.entries) {
+        expect(initialExceptions.has(digest(entry as Hit))).toBe(true)
+        expect(entry.removeBy).toBe(
+          entry.path.includes('/migration/')
+            ? 'epoch-1-conversion-retirement'
+            : 'owner-query-retirement',
+        )
+        expect(entry.why.length).toBeGreaterThan(20)
+      }
+    },
+    SLOW_TEST_TIMEOUT_MS,
+  )
   test('negative controls reject direct, renamed, namespace, bracket and callback legacy pickers', () => {
     for (const name of legacy) {
       for (const snippet of [

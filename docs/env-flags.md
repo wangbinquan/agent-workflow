@@ -11,7 +11,7 @@
 | 变量                                      | 读取点                                                                             | 语义                                                                                 |
 | ----------------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
 | `AGENT_WORKFLOW_HOME`                     | `backend/src/platform/configuration/installationPaths.ts`                          | app home 根目录覆盖（worktrees / skills / runs 等全在其下）                          |
-| `AGENT_WORKFLOW_VERSION`                  | `backend/src/platform/execution/version.ts`                                                      | 版本号覆盖（dev/测试）；优先于构建期注入值，双缺省 `0.0.0-dev`                       |
+| `AGENT_WORKFLOW_VERSION`                  | `backend/src/platform/execution/version.ts`                                        | 版本号覆盖（dev/测试）；优先于构建期注入值，双缺省 `0.0.0-dev`                       |
 | `AGENT_WORKFLOW_SKIP_INTEGRITY_CHECK`     | `backend/src/bootstrap/daemonStart.ts`                                             | `=1` 跳过单二进制完整性自检——最后手段、不安全，错误提示里明示                        |
 | `AGENT_WORKFLOW_DEV_LOCK_HANDOFF_MS`      | `backend/src/bootstrap/daemonStart.ts`                                             | dev 模式下单实例 flock 交接的等待毫秒数                                              |
 | `AGENT_WORKFLOW_DEV_TYPE_PACKAGE_OVERLAY` | `backend/src/bootstrap/daemonStart.ts`                                             | 仅与 dev lock handoff 同时启用：类型包同 revision 漂移时使用内存草稿，不改冻结 DB 行 |
@@ -47,7 +47,7 @@ CS RFC-042 数据库恢复 Job 另注入 `CS_DATABASE_RESTORE_REFERENCE`（托�
 
 | 变量                                                               | 写入点                                                                                    | 语义                                                                                                                                                                                    |
 | ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `AW_ENVELOPE_NONCE`                                                | `backend/src/modules/task-execution/infrastructure/local/scriptRun.ts`                                                       | script 节点输出信封 nonce（防内容伪造信封；转义坑见 `envelope.ts` 注释）                                                                                                                |
+| `AW_ENVELOPE_NONCE`                                                | `backend/src/modules/task-execution/infrastructure/local/scriptRun.ts`                    | script 节点输出信封 nonce（防内容伪造信封；转义坑见 `envelope.ts` 注释）                                                                                                                |
 | `OPENCODE_AW_INVENTORY_OUT`                                        | `packages/shared/src/inventory.ts`（协议常量）                                            | opencode dump 插件把启动 inventory JSON 写到该路径，框架运行后读回                                                                                                                      |
 | `AW_GIT_CRED_HOST` / `AW_GIT_CRED_FILE`                            | `backend/src/main.ts`（credential-helper 子命令模式读取）                                 | 内部 git credential helper 通道（路径/host 而非明文密钥，RFC-205）                                                                                                                      |
 | `AW_MANAGED_PROCESS_LAUNCH_NONCE`                                  | `backend/src/services/execution/managedProcess.ts` 写入，`backend/src/main.ts` 读取       | Windows 编译单二进制递归启动 launcher 的内部入口标记；完整请求仍走回执后的 activation frame，启动真实 target 前删除                                                                     |
@@ -139,17 +139,22 @@ define 固定为 `false`，所以同名进程变量不会暂停正式服务。
 「编译 daemon → 编译 launcher → 编译 runtime」完整链路的 stdout 传递。该 probe 先检查
 `AW_E2E_BUILD`；正式二进制拒绝进入此路径，不把该变量作为生产运行时配置。
 
+### RFC-631 测试/E2E 加速开关（仅测试环境与专用测试二进制）
+
+- `AW_TEST_FIXTURE_CACHE_DIR`：测试专用 job 本地不可变夹具缓存根目录（须为绝对路径）。由 `backend/src/platform/persistence/migration/freeze/sourceManifest.ts` 在 `openPostgresqlScratch({ requireEmpty: true })` 通过后按摘要读写不可变 epoch-1 PostgreSQL 参考目录缓存（写回前仍走完整摘要校验与每操作 `cache.writeOnce`）；生产环境不设置。
+- `AW_E2E_OBSERVER_POLL_CAP_MS`：由 `backend/src/modules/event-center/infrastructure/eventStore.ts` 读取的事件中心观察器轮询周期上限（毫秒，严格正整数）。仅在构建期 `AW_E2E_BUILD=true` 的专用 E2E 测试二进制中生效；正式二进制把 `AW_E2E_BUILD` 固定为 `false` 并做死代码消除，不改变生产轮询行为。
+
 ## 同形非 env（TS 符号 / 构建期注入 / 模板哨兵——**不是**环境变量）
 
-| token                             | 位置                                                                                                                           | 实为                                                                         |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
-| `AW_E2E_BUILD`                    | `scripts/build-binary.ts` → `backend/src/modules/collaboration/infrastructure/humanGateDecisionE2eBarrier.ts`                  | 构建期 test-only binary 布尔开关                                             |
-| `AW_COMPILED_BUILD`               | `scripts/build-binary.ts` → `backend/src/platform/background/maintenanceWorkerSupervisor.ts`、`backend/src/services/backup.ts` | 构建期 define 注入的布尔常量，用于选择 bundled Worker 入口与编译产物备份实现 |
-| `AW_BUILD_VERSION`                | `scripts/build-binary.ts` → `backend/src/platform/execution/version.ts`（`declare const`）                                                   | 构建期 define 注入的全局常量                                                 |
-| `AW_INTERNAL_GIT_IDENTITY`        | `backend/src/util/git.ts`                                                                                                      | 导出的 TS 常量名（内部 git spawn 的身份 env 集合）                           |
-| `AW_MANAGED_PROCESS_LAUNCH_ERROR` | `backend/src/platform/execution/local/managedProcessLauncher.ts`                                                               | launcher stderr 失败控制帧前缀（不是环境变量）                               |
-| `AW_MANAGED_PROCESS_LAUNCH_READY` | `backend/src/platform/execution/local/managedProcessLauncher.ts`                                                               | launcher stderr 就绪控制帧前缀（不是环境变量）                               |
-| `__AW_CODEHOST_VAR_`              | `packages/shared/src/codeHost/template.ts`                                                                                     | code-host 模板变量哨兵前缀                                                   |
+| token                             | 位置                                                                                                                                                                           | 实为                                                                         |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| `AW_E2E_BUILD`                    | `scripts/build-binary.ts` → `backend/src/modules/collaboration/infrastructure/humanGateDecisionE2eBarrier.ts`、`backend/src/modules/event-center/infrastructure/eventStore.ts` | 构建期 test-only binary 布尔开关                                             |
+| `AW_COMPILED_BUILD`               | `scripts/build-binary.ts` → `backend/src/platform/background/maintenanceWorkerSupervisor.ts`、`backend/src/services/backup.ts`                                                 | 构建期 define 注入的布尔常量，用于选择 bundled Worker 入口与编译产物备份实现 |
+| `AW_BUILD_VERSION`                | `scripts/build-binary.ts` → `backend/src/platform/execution/version.ts`（`declare const`）                                                                                     | 构建期 define 注入的全局常量                                                 |
+| `AW_INTERNAL_GIT_IDENTITY`        | `backend/src/util/git.ts`                                                                                                                                                      | 导出的 TS 常量名（内部 git spawn 的身份 env 集合）                           |
+| `AW_MANAGED_PROCESS_LAUNCH_ERROR` | `backend/src/platform/execution/local/managedProcessLauncher.ts`                                                                                                               | launcher stderr 失败控制帧前缀（不是环境变量）                               |
+| `AW_MANAGED_PROCESS_LAUNCH_READY` | `backend/src/platform/execution/local/managedProcessLauncher.ts`                                                                                                               | launcher stderr 就绪控制帧前缀（不是环境变量）                               |
+| `__AW_CODEHOST_VAR_`              | `packages/shared/src/codeHost/template.ts`                                                                                                                                     | code-host 模板变量哨兵前缀                                                   |
 
 ## 已删除
 

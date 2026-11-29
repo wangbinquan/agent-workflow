@@ -226,7 +226,10 @@ test.beforeAll(async () => {
     home: process.env.RFC396_CARE_E2E_HOME,
     // The existing native pipeline purpose binding projects this exact URL
     // from daemon startup into adapter extraEnv, independently of secretProjection.
-    extraEnv: { AW_PIPELINE_MOCK_URL: pipelineMockUrl },
+    extraEnv: {
+      AW_PIPELINE_MOCK_URL: pipelineMockUrl,
+      AW_E2E_OBSERVER_POLL_CAP_MS: '1000',
+    },
   })
   mocks = new SystemMockClient(
     process.env.AW_SYSTEM_MOCK_CONTROL_URL!,

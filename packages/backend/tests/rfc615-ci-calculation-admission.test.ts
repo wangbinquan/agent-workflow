@@ -50,6 +50,7 @@ const skippedE2eBuildEnvs = Object.fromEntries(
 const docsOnlySuccess: Record<string, string> = {
   DETECT_CHANGES_RESULT: 'success',
   CI_MODE: 'docs-only',
+  RUN_BACKEND_FULL: 'false',
   RUN_E2E: 'false',
   DOCS_FAST_GATE_RESULT: 'success',
   FULL_CI_RESULT: 'skipped',
@@ -59,6 +60,7 @@ const docsOnlySuccess: Record<string, string> = {
 const standardSuccess: Record<string, string> = {
   DETECT_CHANGES_RESULT: 'success',
   CI_MODE: 'standard',
+  RUN_BACKEND_FULL: 'true',
   RUN_E2E: 'true',
   DOCS_FAST_GATE_RESULT: 'skipped',
   FULL_CI_RESULT: 'success',
@@ -72,9 +74,16 @@ const standardNoE2eSuccess: Record<string, string> = {
   ...skippedE2eBuildEnvs,
 }
 
+const standardFrontendOnlySuccess: Record<string, string> = {
+  ...standardSuccess,
+  RUN_BACKEND_FULL: 'false',
+  TEST_BACKEND_POSTGRESQL_RESULT: 'skipped',
+}
+
 const fullSuccess: Record<string, string> = {
   DETECT_CHANGES_RESULT: 'success',
   CI_MODE: 'full',
+  RUN_BACKEND_FULL: 'true',
   RUN_E2E: 'true',
   DOCS_FAST_GATE_RESULT: 'skipped',
   FULL_CI_RESULT: 'success',
@@ -112,6 +121,7 @@ describe('RFC-615 / RFC-627 CI admission, tiering, and terminal gate', () => {
     expect(entry.jobs['full-ci'].needs).toEqual(['detect-changes'])
     expect(entry.jobs['full-ci'].uses).toBe(`./${CI_WORKFLOW_PATH}`)
     expect(entry.jobs['full-ci'].with).toEqual({
+      run_backend_full: "${{ needs['detect-changes'].outputs.run_backend_full != 'false' }}",
       run_migration_full: "${{ needs['detect-changes'].outputs.mode == 'full' }}",
       links_base_sha: "${{ needs['detect-changes'].outputs.links_base_sha }}",
       run_frontend_full: "${{ needs['detect-changes'].outputs.run_frontend_full != 'false' }}",
@@ -158,7 +168,15 @@ describe('RFC-615 / RFC-627 CI admission, tiering, and terminal gate', () => {
         expect(matrix.include).toBeUndefined()
         expect(matrix.exclude).toBeUndefined()
         expect(job.strategy['fail-fast']).toBe(false)
-        if (id === 'test-frontend') {
+        if (id === 'test-backend') {
+          expect(matrix.os).toEqual(['ubuntu-latest'])
+          expect(matrix.shard).toBe(
+            "${{ fromJSON(inputs.run_backend_full && '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]' || '[1]') }}",
+          )
+          expect(matrix.shards).toEqual([10])
+          // Full core backend runs 10 Ubuntu shards (frontend-only contract fast path runs 1).
+          count = 10
+        } else if (id === 'test-frontend') {
           expect(matrix.os).toEqual(['ubuntu-latest'])
           expect(matrix.shard).toBe(
             "${{ fromJSON(inputs.run_frontend_full && '[1, 2, 3]' || '[1]') }}",
@@ -175,29 +193,73 @@ describe('RFC-615 / RFC-627 CI admission, tiering, and terminal gate', () => {
       fullCalculationJobs += count
       if (id !== 'test-backend-migration') standardCalculationJobs += count
     }
-    // RFC-629: Standard calculation (max): lint(1) + core backend(12) + PG(1) + frontend(3) +
-    // scans(1) + perf(1) + docs(1) + build(3) + e2e(3 Linux + 2 macOS + 2 Windows = 7) = 30.
-    // Full adds 28 migration shards = 58.
-    expect(standardCalculationJobs).toBe(30)
-    expect(fullCalculationJobs).toBe(58)
+    // RFC-631: Standard calculation (max): lint(1) + core backend(10) + PG(1) + frontend(3) +
+    // scans(1) + perf(1) + docs(1) + build(3) + e2e(4 Linux + 2 macOS + 2 Windows = 8) = 29.
+    // Full adds 28 migration shards = 57.
+    expect(standardCalculationJobs).toBe(29)
+    expect(fullCalculationJobs).toBe(57)
     expect(required.env.DETECT_CHANGES_RESULT).toBe("${{ needs['detect-changes'].result }}")
     expect(required.env.CI_MODE).toBe("${{ needs['detect-changes'].outputs.mode }}")
+    expect(required.env.RUN_BACKEND_FULL).toBe(
+      "${{ needs['detect-changes'].outputs.run_backend_full }}",
+    )
     expect(required.env.RUN_E2E).toBe("${{ needs['detect-changes'].outputs.run_e2e }}")
     expect(required.env.DOCS_FAST_GATE_RESULT).toBe("${{ needs['docs-fast-gate'].result }}")
     expect(required.env.FULL_CI_RESULT).toBe("${{ needs['full-ci'].result }}")
   })
 
-  test('the actual required Bash script accepts valid docs-only, standard, and full outcomes (with and without E2E)', () => {
+  test('the actual required Bash script accepts valid docs-only, standard, and full outcomes (with and without E2E or backend full)', () => {
     for (const [label, env] of [
       ['docs-only', docsOnlySuccess],
       ['standard', standardSuccess],
       ['standard (run_e2e=false)', standardNoE2eSuccess],
+      ['standard (run_backend_full=false)', standardFrontendOnlySuccess],
       ['full', fullSuccess],
       ['full (run_e2e=false)', fullNoE2eSuccess],
     ] as const) {
       const result = executeGate(env)
       expect(result.error, label).toBeUndefined()
       expect(result.status, `${label}: ${result.stdout}${result.stderr}`).toBe(0)
+    }
+  })
+
+  test('the actual required Bash script enforces RUN_BACKEND_FULL invariants and rejects full mode without full backend', () => {
+    for (const base of [standardSuccess, fullSuccess]) {
+      for (const badRunBackendFull of ['', 'yes', 'TRUE', '1', 'auto']) {
+        const result = executeGate({ ...base, RUN_BACKEND_FULL: badRunBackendFull })
+        expect(result.status).toBe(1)
+        expect(result.stdout).toContain(
+          `invalid RUN_BACKEND_FULL '${badRunBackendFull || 'missing'}'`,
+        )
+      }
+    }
+    const invalidFull = executeGate({
+      ...fullSuccess,
+      RUN_BACKEND_FULL: 'false',
+      TEST_BACKEND_POSTGRESQL_RESULT: 'skipped',
+    })
+    expect(invalidFull.status).toBe(1)
+    expect(invalidFull.stdout).toContain('CI_MODE=full requires RUN_BACKEND_FULL=true')
+
+    for (const badPgOutcome of ['success', 'failure', 'cancelled', '', 'unknown']) {
+      const result = executeGate({
+        ...standardFrontendOnlySuccess,
+        TEST_BACKEND_POSTGRESQL_RESULT: badPgOutcome,
+      })
+      expect(result.status).toBe(1)
+      expect(result.stdout).toContain(
+        `test-backend-postgresql concluded '${badPgOutcome || 'missing'}', expected 'skipped'`,
+      )
+    }
+    for (const badBackendOutcome of ['skipped', 'failure', 'cancelled', '']) {
+      const result = executeGate({
+        ...standardFrontendOnlySuccess,
+        TEST_BACKEND_RESULT: badBackendOutcome,
+      })
+      expect(result.status).toBe(1)
+      expect(result.stdout).toContain(
+        `test-backend concluded '${badBackendOutcome || 'missing'}', expected 'success'`,
+      )
     }
   })
 
@@ -332,14 +394,17 @@ describe('RFC-615 / RFC-627 no-install CI scripts and timing workflow resolution
   test('all no-install CI scripts import only Bun builtins, node:* builtins, and local sibling modules', () => {
     const noInstallScripts = [
       'scripts/ci/workflow-source.ts',
+      'scripts/ci/backend-shared-pool.ts',
       'scripts/ci/backend-shards.ts',
       'scripts/ci/e2e-shards.ts',
       'scripts/ci/classify-ci-changes.ts',
       'scripts/ci/refresh-backend-timings.ts',
       'scripts/ci/compose-backend-timings.ts',
       'scripts/ci/refresh-e2e-timings.ts',
+      'scripts/ci/rfc359-p0-mutations-core.ts',
       'scripts/ci/run-postgresql-gate.ts',
       'scripts/ci/run-frontend-contract-tests.ts',
+      'scripts/ci/run-backend-frontend-contract-tests.ts',
     ]
     for (const relPath of noInstallScripts) {
       const source = readFileSync(resolve(root, relPath), 'utf8')

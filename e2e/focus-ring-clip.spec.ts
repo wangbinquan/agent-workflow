@@ -69,139 +69,167 @@ test.beforeAll(async () => {
   expect(res.ok, `failed to seed agent (${res.status})`).toBe(true)
   seededAgentId = ((await res.json()) as { id: string }).id
 
-  const wfRes = await api('/api/workflows', {
-    name: 'focus-ring-audit-workflow',
-    description: 'RFC-206 focus-ring clip audit fixture',
-    definition: {
-      $schema_version: 1,
-      inputs: [{ kind: 'text', key: 'topic', label: 'Topic', required: true }],
-      nodes: [
-        { id: 'in_1', kind: 'input', inputKey: 'topic', position: { x: 0, y: 0 } },
-        {
-          id: 'agent_1',
-          kind: 'agent-single',
-          agentId: seededAgentId,
-          agentName: SEEDED_AGENT,
-          promptTemplate: 'Explain {{topic}} briefly.',
-          position: { x: 320, y: 0 },
-        },
-        {
-          id: 'out_1',
-          kind: 'output',
-          ports: [{ name: 'answer', bind: { nodeId: 'agent_1', portName: 'answer' } }],
-          position: { x: 640, y: 0 },
-        },
+  // Parallelize independent workflow, review-workflow, and workgroup creation
+  // followed by parallel launch + terminal/parked polling.
+  const [wfRes, revWfRes, wgRes] = await Promise.all([
+    api('/api/workflows', {
+      name: 'focus-ring-audit-workflow',
+      description: 'RFC-206 focus-ring clip audit fixture',
+      definition: {
+        $schema_version: 1,
+        inputs: [{ kind: 'text', key: 'topic', label: 'Topic', required: true }],
+        nodes: [
+          { id: 'in_1', kind: 'input', inputKey: 'topic', position: { x: 0, y: 0 } },
+          {
+            id: 'agent_1',
+            kind: 'agent-single',
+            agentId: seededAgentId,
+            agentName: SEEDED_AGENT,
+            promptTemplate: 'Explain {{topic}} briefly.',
+            position: { x: 320, y: 0 },
+          },
+          {
+            id: 'out_1',
+            kind: 'output',
+            ports: [{ name: 'answer', bind: { nodeId: 'agent_1', portName: 'answer' } }],
+            position: { x: 640, y: 0 },
+          },
+        ],
+        edges: [
+          {
+            id: 'e_in_agent',
+            source: { nodeId: 'in_1', portName: 'topic' },
+            target: { nodeId: 'agent_1', portName: 'topic' },
+          },
+          {
+            id: 'e_agent_out',
+            source: { nodeId: 'agent_1', portName: 'answer' },
+            target: { nodeId: 'out_1', portName: 'answer' },
+          },
+        ],
+      },
+    }),
+    api('/api/workflows', {
+      name: 'focus-ring-audit-review-wf',
+      description: 'RFC-206 review-surface fixture',
+      definition: {
+        $schema_version: 2,
+        inputs: [{ kind: 'text', key: 'topic', label: 'Topic', required: true }],
+        nodes: [
+          { id: 'in_1', kind: 'input', inputKey: 'topic', position: { x: 0, y: 0 } },
+          {
+            id: 'agent_1',
+            kind: 'agent-single',
+            agentId: seededAgentId,
+            agentName: SEEDED_AGENT,
+            promptTemplate: 'Write a design for {{topic}}.',
+            position: { x: 320, y: 0 },
+          },
+          {
+            id: 'review_1',
+            kind: 'review',
+            title: 'focus ring audit review',
+            description: '',
+            inputSource: { nodeId: 'agent_1', portName: 'answer' },
+            rerunnableOnReject: [],
+            rerunnableOnIterate: [],
+            rollbackFilesOnReject: false,
+            rollbackFilesOnIterate: false,
+            position: { x: 640, y: 0 },
+          },
+          {
+            id: 'out_1',
+            kind: 'output',
+            ports: [{ name: 'doc', bind: { nodeId: 'review_1', portName: 'approved_doc' } }],
+            position: { x: 960, y: 0 },
+          },
+        ],
+        edges: [
+          {
+            id: 'e1',
+            source: { nodeId: 'in_1', portName: 'topic' },
+            target: { nodeId: 'agent_1', portName: 'topic' },
+          },
+          {
+            id: 'e2',
+            source: { nodeId: 'agent_1', portName: 'answer' },
+            target: { nodeId: 'review_1', portName: '__review_input__' },
+          },
+          {
+            id: 'e3',
+            source: { nodeId: 'review_1', portName: 'approved_doc' },
+            target: { nodeId: 'out_1', portName: 'doc' },
+          },
+        ],
+      },
+    }),
+    api('/api/workgroups', {
+      name: 'focus-ring-audit-wg',
+      description: '',
+      instructions: '',
+      mode: 'leader_worker',
+      leaderDisplayName: 'Lead',
+      maxRounds: 2,
+      completionGate: false,
+      members: [
+        { memberType: 'agent', agentId: seededAgentId, displayName: 'Lead' },
+        { memberType: 'agent', agentId: seededAgentId, displayName: 'Member' },
       ],
-      edges: [
-        {
-          id: 'e_in_agent',
-          source: { nodeId: 'in_1', portName: 'topic' },
-          target: { nodeId: 'agent_1', portName: 'topic' },
-        },
-        {
-          id: 'e_agent_out',
-          source: { nodeId: 'agent_1', portName: 'answer' },
-          target: { nodeId: 'out_1', portName: 'answer' },
-        },
-      ],
-    },
-  })
+    }),
+  ])
+
   expect(wfRes.ok, `failed to seed workflow (${wfRes.status})`).toBe(true)
+  expect(revWfRes.ok, `failed to seed review workflow (${revWfRes.status})`).toBe(true)
+  expect(wgRes.ok, `failed to seed workgroup (${wgRes.status})`).toBe(true)
+
   seededWorkflowId = ((await wfRes.json()) as { id: string }).id
+  const revWfId = ((await revWfRes.json()) as { id: string }).id
+  seededWorkgroupId = ((await wgRes.json()) as { id: string }).id
 
-  const taskRes = await api('/api/tasks', {
-    workflowId: seededWorkflowId,
-    name: 'Focus ring audit task',
-    scratch: true,
-    inputs: { topic: 'clipped focus rings' },
-  })
-  expect(taskRes.ok, `failed to seed task (${taskRes.status})`).toBe(true)
-  seededTaskId = ((await taskRes.json()) as { id: string }).id
-
-  // Drive it to a terminal state so the detail page renders its real panes
-  // (outputs, worktree diff, run log) rather than a spinner.
-  const deadline = Date.now() + 60_000
-  for (;;) {
-    const r = await fetch(`${daemon.baseUrl}/api/tasks/${seededTaskId}`, {
-      headers: { Authorization: `Bearer ${daemon.token}` },
-    })
-    if (r.ok) {
-      const { status } = (await r.json()) as { status: string }
-      if (['done', 'failed', 'canceled', 'interrupted'].includes(status)) break
-    }
-    expect(Date.now() < deadline, 'seeded task never reached a terminal state').toBe(true)
-    await new Promise((resolve) => setTimeout(resolve, 150))
-  }
-
-  // ── T5' batch 2 fixtures ──────────────────────────────────────────────
-  // A task parked at awaiting_review, so /reviews/{id} renders its real
-  // two-pane layout (.review-detail__layout has padding-right only).
-  const revWf = (await api('/api/workflows', {
-    name: 'focus-ring-audit-review-wf',
-    description: 'RFC-206 review-surface fixture',
-    definition: {
-      $schema_version: 2,
-      inputs: [{ kind: 'text', key: 'topic', label: 'Topic', required: true }],
-      nodes: [
-        { id: 'in_1', kind: 'input', inputKey: 'topic', position: { x: 0, y: 0 } },
-        {
-          id: 'agent_1',
-          kind: 'agent-single',
-          agentId: seededAgentId,
-          agentName: SEEDED_AGENT,
-          promptTemplate: 'Write a design for {{topic}}.',
-          position: { x: 320, y: 0 },
-        },
-        {
-          id: 'review_1',
-          kind: 'review',
-          title: 'focus ring audit review',
-          description: '',
-          inputSource: { nodeId: 'agent_1', portName: 'answer' },
-          rerunnableOnReject: [],
-          rerunnableOnIterate: [],
-          rollbackFilesOnReject: false,
-          rollbackFilesOnIterate: false,
-          position: { x: 640, y: 0 },
-        },
-        {
-          id: 'out_1',
-          kind: 'output',
-          ports: [{ name: 'doc', bind: { nodeId: 'review_1', portName: 'approved_doc' } }],
-          position: { x: 960, y: 0 },
-        },
-      ],
-      edges: [
-        {
-          id: 'e1',
-          source: { nodeId: 'in_1', portName: 'topic' },
-          target: { nodeId: 'agent_1', portName: 'topic' },
-        },
-        {
-          id: 'e2',
-          source: { nodeId: 'agent_1', portName: 'answer' },
-          target: { nodeId: 'review_1', portName: '__review_input__' },
-        },
-        {
-          id: 'e3',
-          source: { nodeId: 'review_1', portName: 'approved_doc' },
-          target: { nodeId: 'out_1', portName: 'doc' },
-        },
-      ],
-    },
-  })) as Response
-  expect(revWf.ok, `failed to seed review workflow (${revWf.status})`).toBe(true)
-  {
-    const revWfId = ((await revWf.json()) as { id: string }).id
-    const revTask = await api('/api/tasks', {
+  const [taskRes, revTaskRes, wgTaskRes] = await Promise.all([
+    api('/api/tasks', {
+      workflowId: seededWorkflowId,
+      name: 'Focus ring audit task',
+      scratch: true,
+      inputs: { topic: 'clipped focus rings' },
+    }),
+    api('/api/tasks', {
       workflowId: revWfId,
       name: 'Focus ring audit review task',
       scratch: true,
       inputs: { topic: 'focus rings' },
-    })
-    expect(revTask.ok, `failed to launch review task (${revTask.status})`).toBe(true)
-    {
-      const revTaskId = ((await revTask.json()) as { id: string }).id
+    }),
+    api(`/api/workgroups/${seededWorkgroupId}/tasks`, {
+      name: 'Focus ring audit workgroup task',
+      goal: 'audit the focus rings',
+      scratch: true,
+    }),
+  ])
+
+  expect(taskRes.ok, `failed to seed task (${taskRes.status})`).toBe(true)
+  expect(revTaskRes.ok, `failed to launch review task (${revTaskRes.status})`).toBe(true)
+  expect(wgTaskRes.ok, `failed to launch workgroup task (${wgTaskRes.status})`).toBe(true)
+
+  seededTaskId = ((await taskRes.json()) as { id: string }).id
+  const revTaskId = ((await revTaskRes.json()) as { id: string }).id
+  seededWorkgroupTaskId = ((await wgTaskRes.json()) as { id: string }).id
+
+  await Promise.all([
+    (async () => {
+      const deadline = Date.now() + 60_000
+      for (;;) {
+        const r = await fetch(`${daemon.baseUrl}/api/tasks/${seededTaskId}`, {
+          headers: { Authorization: `Bearer ${daemon.token}` },
+        })
+        if (r.ok) {
+          const { status } = (await r.json()) as { status: string }
+          if (['done', 'failed', 'canceled', 'interrupted'].includes(status)) break
+        }
+        expect(Date.now() < deadline, 'seeded task never reached a terminal state').toBe(true)
+        await new Promise((resolve) => setTimeout(resolve, 100))
+      }
+    })(),
+    (async () => {
       const revDeadline = Date.now() + 60_000
       while (Date.now() < revDeadline) {
         const r = await fetch(`${daemon.baseUrl}/api/reviews?status=pending`, {
@@ -219,57 +247,34 @@ test.beforeAll(async () => {
             break
           }
         }
-        await new Promise((resolve) => setTimeout(resolve, 250))
+        await new Promise((resolve) => setTimeout(resolve, 100))
       }
       expect(seededReviewId, 'review task never parked at awaiting_review').not.toBe('')
-    }
-  }
-
-  // A workgroup task, so the chatroom pane renders member cards + run log —
-  // where T4's "focus ring 100% invisible" bug lived, found by the STATIC
-  // audit because the geometry audit could not reach this surface.
-  const wg = await api('/api/workgroups', {
-    name: 'focus-ring-audit-wg',
-    description: '',
-    instructions: '',
-    mode: 'leader_worker',
-    leaderDisplayName: 'Lead',
-    maxRounds: 2,
-    completionGate: false,
-    members: [
-      { memberType: 'agent', agentId: seededAgentId, displayName: 'Lead' },
-      { memberType: 'agent', agentId: seededAgentId, displayName: 'Member' },
-    ],
-  })
-  expect(wg.ok, `failed to seed workgroup (${wg.status})`).toBe(true)
-  seededWorkgroupId = ((await wg.json()) as { id: string }).id
-  const wgTask = await api(`/api/workgroups/${seededWorkgroupId}/tasks`, {
-    name: 'Focus ring audit workgroup task',
-    goal: 'audit the focus rings',
-    scratch: true,
-  })
-  expect(wgTask.ok, `failed to launch workgroup task (${wgTask.status})`).toBe(true)
-  seededWorkgroupTaskId = ((await wgTask.json()) as { id: string }).id
-
-  // Settle it before auditing. The chatroom pane is WS-driven, so a still-running
-  // workgroup task keeps re-rendering under the audit — tagged nodes disappear
-  // mid-measurement and coverage silently drops. Terminal (or parked) is enough.
-  const wgDeadline = Date.now() + 90_000
-  while (Date.now() < wgDeadline) {
-    const r = await fetch(`${daemon.baseUrl}/api/tasks/${seededWorkgroupTaskId}`, {
-      headers: { Authorization: `Bearer ${daemon.token}` },
-    })
-    if (r.ok) {
-      const { status } = (await r.json()) as { status: string }
-      if (
-        ['done', 'failed', 'canceled', 'interrupted', 'awaiting_review', 'awaiting_human'].includes(
-          status,
-        )
-      )
-        break
-    }
-    await new Promise((resolve) => setTimeout(resolve, 250))
-  }
+    })(),
+    (async () => {
+      const wgDeadline = Date.now() + 90_000
+      while (Date.now() < wgDeadline) {
+        const r = await fetch(`${daemon.baseUrl}/api/tasks/${seededWorkgroupTaskId}`, {
+          headers: { Authorization: `Bearer ${daemon.token}` },
+        })
+        if (r.ok) {
+          const { status } = (await r.json()) as { status: string }
+          if (
+            [
+              'done',
+              'failed',
+              'canceled',
+              'interrupted',
+              'awaiting_review',
+              'awaiting_human',
+            ].includes(status)
+          )
+            break
+        }
+        await new Promise((resolve) => setTimeout(resolve, 100))
+      }
+    })(),
+  ])
 })
 
 test.afterAll(async () => {
@@ -596,25 +601,62 @@ async function auditPage(
   page: Page,
   cdp: CDPSession,
 ): Promise<{ found: Violation[]; measured: number }> {
-  await page.evaluate(AUDIT_ENGINE)
+  const hasEngine = await page.evaluate(() => Boolean(window.__frAudit))
+  if (!hasEngine) await page.evaluate(AUDIT_ENGINE)
   const count = await page.evaluate(() => window.__frAudit.tag())
 
   // nodeIds are invalidated by navigation — always re-root per page.
   const { root } = await cdp.send('DOM.getDocument', { depth: -1 })
+  const { nodeIds } = await cdp.send('DOM.querySelectorAll', {
+    nodeId: root.nodeId,
+    selector: '[data-fr-audit]',
+  })
+  const nodeIdByIndex = new Map<number, number>()
+  if (nodeIds.length === count) {
+    for (let i = 0; i < count; i++) nodeIdByIndex.set(i, nodeIds[i]!)
+  } else {
+    // DOM churned between tag() and querySelectorAll: align each nodeId by its
+    // exact `data-fr-audit` attribute so no off-by-one shift can occur.
+    for (const nodeId of nodeIds) {
+      try {
+        const { attributes } = await cdp.send('DOM.getAttributes', { nodeId })
+        for (let k = 0; k + 1 < attributes.length; k += 2) {
+          if (attributes[k] === 'data-fr-audit') {
+            const parsed = Number(attributes[k + 1])
+            if (Number.isInteger(parsed) && parsed >= 0 && parsed < count) {
+              nodeIdByIndex.set(parsed, nodeId)
+            }
+            break
+          }
+        }
+      } catch {
+        // Node disappeared between querySelectorAll and getAttributes; fallback below.
+      }
+    }
+  }
+
   const found: Violation[] = []
   let measured = 0 // main-region only — see measure()'s inMain
   let alive = 0
 
   for (let i = 0; i < count; i++) {
-    const { nodeId } = await cdp.send('DOM.querySelector', {
-      nodeId: root.nodeId,
-      selector: `[data-fr-audit="${i}"]`,
-    })
+    let nodeId = nodeIdByIndex.get(i) ?? 0
+    if (!nodeId && nodeIds.length !== count) {
+      const queried = await cdp.send('DOM.querySelector', {
+        nodeId: root.nodeId,
+        selector: `[data-fr-audit="${i}"]`,
+      })
+      nodeId = queried.nodeId
+    }
     if (!nodeId) continue
-    await cdp.send('CSS.forcePseudoState', {
-      nodeId,
-      forcedPseudoClasses: ['focus', 'focus-visible'],
-    })
+    try {
+      await cdp.send('CSS.forcePseudoState', {
+        nodeId,
+        forcedPseudoClasses: ['focus', 'focus-visible'],
+      })
+    } catch {
+      continue
+    }
     const r = (await page.evaluate((n) => window.__frAudit.measure(n), i)) as {
       alive: boolean
       inMain: boolean
@@ -628,7 +670,11 @@ async function auditPage(
     // Clearing is mandatory: forced state is per-node and persistent, so
     // leaving it on pollutes later measurements (e.g. an ancestor that would
     // then match :focus-within).
-    await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] })
+    try {
+      await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] })
+    } catch {
+      // Ignore if node vanished right after measurement.
+    }
   }
 
   await page.evaluate(() => window.__frAudit.untag())
@@ -881,21 +927,6 @@ test.describe('RFC-206 — audit engine self-checks', () => {
 
 // ───────────────────────── route sweep ─────────────────────────
 
-async function primeAuth(page: Page, d: DaemonHandle): Promise<void> {
-  await page.addInitScript(
-    ({ baseUrl, token }) => {
-      try {
-        window.localStorage.setItem('agent-workflow.baseUrl', baseUrl)
-        window.localStorage.setItem('agent-workflow.token', token)
-        window.localStorage.setItem('aw-language', 'en-US')
-      } catch {
-        /* ignore */
-      }
-    },
-    { baseUrl: d.baseUrl, token: d.token },
-  )
-}
-
 /** Routes re-swept at <=720px, where styles.css swaps in a different container
  *  regime. Kept to a representative subset so the extra pass stays cheap. */
 const NARROW_ROUTES = ['/agents', '/tasks', '/workflows', '/settings', '/memory', '/clarify']
@@ -939,11 +970,43 @@ const ROUTES = [
  *
  * Per-route granularity is preserved in the failure message instead.
  */
+async function waitForSettledPaint(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      }),
+  )
+}
+
 test('focus rings are not clipped anywhere', async ({ page }) => {
   test.setTimeout(240_000)
-  await primeAuth(page, daemon)
+  const context = page.context()
+  await context.addInitScript(
+    ({ baseUrl, token }) => {
+      try {
+        window.localStorage.setItem('agent-workflow.baseUrl', baseUrl)
+        window.localStorage.setItem('agent-workflow.token', token)
+        window.localStorage.setItem('aw-language', 'en-US')
+      } catch {
+        /* ignore */
+      }
+    },
+    { baseUrl: daemon.baseUrl, token: daemon.token },
+  )
+  await context.addInitScript(AUDIT_ENGINE)
 
-  const cdp = await page.context().newCDPSession(page)
+  const extraPages = [await context.newPage(), await context.newPage()]
+  const allPages = [page, ...extraPages]
+  const cdps = await Promise.all(
+    allPages.map(async (p) => {
+      const cdp = await context.newCDPSession(p)
+      await cdp.send('DOM.enable')
+      await cdp.send('CSS.enable')
+      return cdp
+    }),
+  )
+
   const blocking: Array<{ route: string; v: Violation }> = []
 
   // Which surfaces were actually reached, and how many controls each one
@@ -963,172 +1026,190 @@ test('focus rings are not clipped anywhere', async ({ page }) => {
     }
   }
 
-  const sweep = async (): Promise<{ found: Violation[]; measured: number }> => {
-    await cdp.send('DOM.enable')
-    await cdp.send('CSS.enable')
-    return auditPage(page, cdp)
+  try {
+    // Partition the independent read-only surfaces across 3 concurrent pages.
+    // Page 0: static ROUTES + agent detail tabs
+    // Page 1: workflow editor + task detail tabs + workgroup detail + review detail + chatroom
+    // Page 2: secondary dialogs + batch-import dialog + narrow-viewport (@720) sweep
+    await Promise.all([
+      (async () => {
+        const p = allPages[0]!
+        const cdp = cdps[0]!
+        for (const route of ROUTES) {
+          await p.goto(`${daemon.baseUrl}${route}`, { waitUntil: 'domcontentloaded' })
+          await expect(p.locator('.app-shell, .page, main').first()).toBeVisible()
+          await waitForSettledPaint(p)
+          record(route, await auditPage(p, cdp))
+        }
+
+        // The canonical tabbed surface: mounts `.tabs` (TabBar, used by every tabbed
+        // page) and five keep-mounted panels of which only the active one is laid
+        // out — hidden panels are display:none and skipped, so visit each tab.
+        await p.goto(`${daemon.baseUrl}/agents/${seededAgentId}`, { waitUntil: 'domcontentloaded' })
+        await expect(p.locator('.agent-form')).toBeVisible()
+        const tabs = p.locator('[role="tab"]')
+        const tabCount = await tabs.count()
+        expect(tabCount, 'agent detail should mount its TabBar').toBeGreaterThan(1)
+        for (let i = 0; i < tabCount; i++) {
+          await tabs.nth(i).click()
+          await waitForSettledPaint(p)
+          record('/agents/{id}(tabs)', await auditPage(p, cdp))
+        }
+      })(),
+
+      (async () => {
+        const p = allPages[1]!
+        const cdp = cdps[1]!
+
+        // Workflow editor: canvas + right inspector + left node sidebar.
+        await p.goto(`${daemon.baseUrl}/workflows/${seededWorkflowId}`, {
+          waitUntil: 'domcontentloaded',
+        })
+        await expect(p.locator('.workflow-canvas, .canvas-frame').first()).toBeVisible()
+        const node = p.locator('.react-flow__node').first()
+        await expect(node).toBeVisible()
+        await waitForSettledPaint(p)
+        record('/workflows/{id}(editor)', await auditPage(p, cdp))
+
+        // …and again with a node selected, which is the only way the right-hand
+        // inspector (its own scroll box, full-width form controls) ever mounts.
+        await node.click()
+        await waitForSettledPaint(p)
+        record('/workflows/{id}(editor+inspector)', await auditPage(p, cdp))
+
+        // Task detail: .task-detail__pane is overflow:auto with NO padding of its
+        // own — only `> .workgroup-room` was ever protected, so every other pane is
+        // unguarded. Walk its real rendered TaskDetailTab SPA buttons.
+        await p.goto(`${daemon.baseUrl}/tasks/${seededTaskId}`, { waitUntil: 'domcontentloaded' })
+        await expect(p.locator('.page--task-detail, .task-detail__panes').first()).toBeVisible()
+        await expect(p.locator('[data-task-detail-section-link="outputs"]')).toBeVisible()
+        await waitForSettledPaint(p)
+        record('/tasks/{id}', await auditPage(p, cdp))
+
+        const TASK_TABS = [
+          'details',
+          'node-runs',
+          'outputs',
+          'changes',
+          'worktree-files',
+          'task-questions',
+          'feedback',
+        ] as const
+        for (const tab of TASK_TABS) {
+          const btn = p.locator(`[data-task-detail-section-link="${tab}"]`)
+          if ((await btn.count()) === 0) continue
+          await btn.first().click()
+          await expect(p.locator('.page--task-detail, .task-detail__panes').first()).toBeVisible()
+          await waitForSettledPaint(p)
+          record(`/tasks/{id}?tab=${tab}`, await auditPage(p, cdp))
+        }
+
+        // Workgroup detail (the room's own page, distinct from the task chatroom pane).
+        await p.goto(`${daemon.baseUrl}/workgroups/${seededWorkgroupId}`, {
+          waitUntil: 'domcontentloaded',
+        })
+        await expect(p.locator('.app-shell, .page, main').first()).toBeVisible()
+        await waitForSettledPaint(p)
+        record('/workgroups/{id}', await auditPage(p, cdp))
+
+        // Review detail: .review-detail__layout carries `padding-right: 14px` only
+        // (added for a different clip report), so left/top/bottom had zero room.
+        if (seededReviewId) {
+          await p.goto(`${daemon.baseUrl}/reviews/${seededReviewId}`, {
+            waitUntil: 'domcontentloaded',
+          })
+          await expect(
+            p.locator('.page--review-detail, .review-detail__layout').first(),
+          ).toBeVisible()
+          await waitForSettledPaint(p)
+          record('/reviews/{id}', await auditPage(p, cdp))
+        }
+
+        // Workgroup room (chatroom pane): member cards + run log rows.
+        if (seededWorkgroupTaskId) {
+          await p.goto(`${daemon.baseUrl}/tasks/${seededWorkgroupTaskId}?tab=chatroom`, {
+            waitUntil: 'domcontentloaded',
+          })
+          await expect(p.locator('.page--task-detail').first()).toBeVisible()
+          await expect(p.locator('.workgroup-room, .task-detail__panes').first()).toBeVisible()
+          await waitForSettledPaint(p)
+          record('/tasks/{id}?tab=chatroom', await auditPage(p, cdp))
+        }
+      })(),
+
+      (async () => {
+        const p = allPages[2]!
+        const cdp = cdps[2]!
+
+        // Secondary dialogs reachable from list pages. Each is a .dialog__body
+        // scroll box holding form controls + buttons.
+        const DIALOGS: Array<{
+          route: string
+          open: (dialogPage: Page) => Promise<void>
+          label: string
+        }> = [
+          {
+            route: '/workflows',
+            open: async (dialogPage) => {
+              await dialogPage.getByTestId('workflow-new-button').click()
+              const createDialog = dialogPage
+                .getByTestId('workflow-create-dialog')
+                .getByRole('dialog')
+              await expect(createDialog).toBeVisible()
+              await waitForSettledPaint(dialogPage)
+              record('/workflows(create-dialog)', await auditPage(dialogPage, cdp))
+              await createDialog.getByTestId('workflow-create-package').click()
+            },
+            label: '/workflows(import-dialog)',
+          },
+          {
+            route: '/memory',
+            open: async (dialogPage) => {
+              await dialogPage
+                .getByRole('button', { name: /new memory/i })
+                .first()
+                .click()
+            },
+            label: '/memory(new-dialog)',
+          },
+        ]
+        for (const d of DIALOGS) {
+          await p.goto(`${daemon.baseUrl}${d.route}`, { waitUntil: 'domcontentloaded' })
+          await expect(p.locator('.app-shell, .page, main').first()).toBeVisible()
+          await d.open(p)
+          await expect(p.locator('.dialog__panel').first()).toBeVisible()
+          await waitForSettledPaint(p)
+          record(d.label, await auditPage(p, cdp))
+          await p.keyboard.press('Escape')
+        }
+
+        // The originally reported repro: the batch-import dialog's textarea lost the
+        // top 2px of its ring because `.dialog__body` only ever got a HORIZONTAL inset.
+        await p.goto(`${daemon.baseUrl}/repos`, { waitUntil: 'domcontentloaded' })
+        await p.getByRole('button', { name: /batch import/i }).click()
+        await expect(p.locator('.dialog__panel')).toBeVisible()
+        await waitForSettledPaint(p)
+        record('/repos(batch-import-dialog)', await auditPage(p, cdp))
+
+        // ── Narrow viewport (<=720px) ─────────────────────────────────────────
+        await p.setViewportSize({ width: 720, height: 900 })
+        for (const route of NARROW_ROUTES) {
+          await p.goto(`${daemon.baseUrl}${route}`, { waitUntil: 'domcontentloaded' })
+          await expect(p.locator('.app-shell, .page, main').first()).toBeVisible()
+          await waitForSettledPaint(p)
+          record(`${route}@720`, await auditPage(p, cdp))
+        }
+        await p.goto(`${daemon.baseUrl}/tasks/${seededTaskId}`, { waitUntil: 'domcontentloaded' })
+        await expect(p.locator('.page--task-detail').first()).toBeVisible()
+        await waitForSettledPaint(p)
+        record('/tasks/{id}@720', await auditPage(p, cdp))
+        await p.setViewportSize({ width: 1280, height: 800 })
+      })(),
+    ])
+  } finally {
+    await Promise.allSettled(cdps.map((cdp) => cdp.detach()))
+    await Promise.allSettled(extraPages.map((p) => p.close()))
   }
-
-  for (const route of ROUTES) {
-    await page.goto(`${daemon.baseUrl}${route}`)
-    await expect(page.locator('.app-shell, .page, main').first()).toBeVisible()
-    await page.waitForTimeout(300) // let lazy panels settle
-    record(route, await sweep())
-  }
-
-  // The canonical tabbed surface: mounts `.tabs` (TabBar, used by every tabbed
-  // page) and five keep-mounted panels of which only the active one is laid
-  // out — hidden panels are display:none and skipped, so visit each tab.
-  await page.goto(`${daemon.baseUrl}/agents/${seededAgentId}`)
-  await expect(page.locator('.agent-form')).toBeVisible()
-  const tabs = page.locator('[role="tab"]')
-  const tabCount = await tabs.count()
-  expect(tabCount, 'agent detail should mount its TabBar').toBeGreaterThan(1)
-  for (let i = 0; i < tabCount; i++) {
-    await tabs.nth(i).click()
-    await page.waitForTimeout(200)
-    record('/agents/{id}(tabs)', await sweep())
-  }
-
-  // ── RFC-206 T5': fixture-backed surfaces ──────────────────────────────
-  // These carry the app's densest chrome and none of it renders on an empty
-  // install, so before T5' they were entirely unaudited.
-
-  // Workflow editor: canvas + right inspector + left node sidebar. Its panels
-  // are the zero-padding scroll boxes the static audit flagged (.inspector,
-  // .editor-sidebar, .workflow-node-picker__groups).
-  await page.goto(`${daemon.baseUrl}/workflows/${seededWorkflowId}`)
-  await expect(page.locator('.workflow-canvas, .canvas-frame').first()).toBeVisible()
-  await page.waitForTimeout(1200) // xyflow mounts asynchronously
-  record('/workflows/{id}(editor)', await sweep())
-
-  // …and again with a node selected, which is the only way the right-hand
-  // inspector (its own scroll box, full-width form controls) ever mounts.
-  const node = page.locator('.react-flow__node').first()
-  if (await node.count()) {
-    await node.click()
-    await page.waitForTimeout(500)
-    record('/workflows/{id}(editor+inspector)', await sweep())
-  }
-
-  // Task detail: .task-detail__pane is overflow:auto with NO padding of its
-  // own — only `> .workgroup-room` was ever protected, so every other pane is
-  // unguarded. Walk its tabs the same way as the agent form.
-  await page.goto(`${daemon.baseUrl}/tasks/${seededTaskId}`)
-  await expect(page.locator('.page--task-detail, .task-detail__panes').first()).toBeVisible()
-  await page.waitForTimeout(600)
-  record('/tasks/{id}', await sweep())
-  // Task detail navigates by `?tab=` (PageSectionNav, not a role=tab TabBar),
-  // so drive it by URL — deterministic, and it avoids the outputs panel's own
-  // hidden [role="tab"] list, which is unclickable and just times out.
-  const TASK_TABS = [
-    'details',
-    'execution',
-    'node-runs',
-    'outputs',
-    'artifacts',
-    'changes',
-    'worktree-files',
-    'task-questions',
-    'feedback',
-  ]
-  for (const tab of TASK_TABS) {
-    await page.goto(`${daemon.baseUrl}/tasks/${seededTaskId}?tab=${tab}`)
-    await expect(page.locator('.page--task-detail, .task-detail__panes').first()).toBeVisible()
-    await page.waitForTimeout(350)
-    record(`/tasks/{id}?tab=${tab}`, await sweep())
-  }
-
-  // Workgroup detail (the room's own page, distinct from the task chatroom pane).
-  await page.goto(`${daemon.baseUrl}/workgroups/${seededWorkgroupId}`)
-  await expect(page.locator('.app-shell, .page, main').first()).toBeVisible()
-  await page.waitForTimeout(500)
-  record('/workgroups/{id}', await sweep())
-
-  // Review detail: .review-detail__layout carries `padding-right: 14px` only
-  // (added for a different clip report), so left/top/bottom had zero room.
-  if (seededReviewId) {
-    await page.goto(`${daemon.baseUrl}/reviews/${seededReviewId}`)
-    await expect(page.locator('.page--review-detail, .review-detail__layout').first()).toBeVisible()
-    await page.waitForTimeout(700)
-    record('/reviews/{id}', await sweep())
-  }
-
-  // Workgroup room (chatroom pane): member cards + run log rows. T4's
-  // "focus ring 100% invisible" bug lived here and the geometry audit could
-  // not see it until this fixture existed.
-  if (seededWorkgroupTaskId) {
-    await page.goto(`${daemon.baseUrl}/tasks/${seededWorkgroupTaskId}?tab=chatroom`)
-    await expect(page.locator('.page--task-detail').first()).toBeVisible()
-    await page.waitForTimeout(900)
-    record('/tasks/{id}?tab=chatroom', await sweep())
-  }
-
-  // Secondary dialogs reachable from list pages. Each is a .dialog__body
-  // scroll box holding form controls + buttons.
-  const DIALOGS: Array<{ route: string; open: (page: Page) => Promise<void>; label: string }> = [
-    {
-      route: '/workflows',
-      open: async (page) => {
-        await page.getByTestId('workflow-new-button').click()
-        const createDialog = page.getByTestId('workflow-create-dialog').getByRole('dialog')
-        await expect(createDialog).toBeVisible()
-        await page.waitForTimeout(250)
-        record('/workflows(create-dialog)', await sweep())
-        await createDialog.getByTestId('workflow-create-package').click()
-      },
-      label: '/workflows(import-dialog)',
-    },
-    {
-      route: '/memory',
-      open: async (page) => {
-        await page
-          .getByRole('button', { name: /new memory/i })
-          .first()
-          .click()
-      },
-      label: '/memory(new-dialog)',
-    },
-  ]
-  for (const d of DIALOGS) {
-    await page.goto(`${daemon.baseUrl}${d.route}`)
-    await expect(page.locator('.app-shell, .page, main').first()).toBeVisible()
-    await d.open(page)
-    await expect(page.locator('.dialog__panel').first()).toBeVisible()
-    await page.waitForTimeout(400)
-    record(d.label, await sweep())
-    await page.keyboard.press('Escape')
-  }
-
-  // The originally reported repro: the batch-import dialog's textarea lost the
-  // top 2px of its ring because `.dialog__body` only ever got a HORIZONTAL inset.
-  await page.goto(`${daemon.baseUrl}/repos`)
-  await page.getByRole('button', { name: /batch import/i }).click()
-  await expect(page.locator('.dialog__panel')).toBeVisible()
-  record('/repos(batch-import-dialog)', await sweep())
-
-  // ── Narrow viewport (<=720px) ─────────────────────────────────────────
-  // styles.css has a whole `@media (max-width: 720px)` regime that swaps
-  // containers around — `.md-editor--fill` gains `overflow-y: auto` with no
-  // padding, `.workgroup-room__side` flips to `overflow: visible`, the tasks
-  // toolbar's `.segmented` becomes the scroll box itself (2px padding vs a 4px
-  // ring), and `.page--split` grows a mobile back button. None of that is
-  // exercised at the desktop viewport, so half the responsive CSS was
-  // unaudited. Required by design.md §6 ("只测了默认视口" failure mode).
-  await page.setViewportSize({ width: 720, height: 900 })
-  for (const route of NARROW_ROUTES) {
-    await page.goto(`${daemon.baseUrl}${route}`)
-    await expect(page.locator('.app-shell, .page, main').first()).toBeVisible()
-    await page.waitForTimeout(350)
-    record(`${route}@720`, await sweep())
-  }
-  await page.goto(`${daemon.baseUrl}/tasks/${seededTaskId}`)
-  await expect(page.locator('.page--task-detail').first()).toBeVisible()
-  await page.waitForTimeout(500)
-  record('/tasks/{id}@720', await sweep())
-  await page.setViewportSize({ width: 1280, height: 800 })
-
-  await cdp.detach()
 
   // Coverage gate. Every fixture-backed surface below is reached through a
   // conditional (`if (seededReviewId)`, `if (!(await btn.count())) continue`),
@@ -1140,7 +1221,11 @@ test('focus rings are not clipped anywhere', async ({ page }) => {
     '/workflows/{id}(editor)',
     '/workflows/{id}(editor+inspector)',
     '/tasks/{id}',
+    '/tasks/{id}?tab=details',
+    '/tasks/{id}?tab=node-runs',
     '/tasks/{id}?tab=outputs',
+    '/tasks/{id}?tab=task-questions',
+    '/tasks/{id}?tab=feedback',
     '/reviews/{id}',
     '/tasks/{id}?tab=chatroom',
     '/repos(batch-import-dialog)',

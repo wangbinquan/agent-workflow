@@ -104,7 +104,9 @@ export interface LocalEpochSwitchOptions {
   config: Config
   env: EpochMigrationEnv
   head: HistoryVersion
-  catalogArtifacts: readonly PostgresqlCatalogArtifact[]
+  catalogArtifacts:
+    | readonly PostgresqlCatalogArtifact[]
+    | (() => readonly PostgresqlCatalogArtifact[])
   sourceManifest?: () => Promise<SupportedSourceManifest>
   probes?: readonly ReadOnlyProbe[]
   acceptanceProbes?: readonly ReadOnlyProbe[]
@@ -392,6 +394,12 @@ export function composeLocalEpochSwitchDependencies(
   options: LocalEpochSwitchOptions,
 ): EpochSwitchDependencies {
   const { appHome, env, head, faults } = options
+  let resolvedCatalogArtifacts: readonly PostgresqlCatalogArtifact[] | undefined
+  const getCatalogArtifacts = (): readonly PostgresqlCatalogArtifact[] =>
+    (resolvedCatalogArtifacts ??=
+      typeof options.catalogArtifacts === 'function'
+        ? options.catalogArtifacts()
+        : options.catalogArtifacts)
   const pointerPath = join(appHome, 'database-generation.json')
   const journal = createFileEpochSwitchJournal({
     root: join(appHome, 'database-migrations'),
@@ -431,7 +439,7 @@ export function composeLocalEpochSwitchDependencies(
                 runtime: runtimeFor(scratch),
                 profileRef: scratch,
                 sourceFingerprint,
-                supportedMajors: options.catalogArtifacts.map((a) => a.postgresqlMajor),
+                supportedMajors: getCatalogArtifacts().map((a) => a.postgresqlMajor),
                 cache: {
                   read: (name) => journal.readArtifact(operationId, name),
                   writeOnce: (name, bytes) => journal.writeOnce(operationId, name, bytes),
@@ -447,7 +455,7 @@ export function composeLocalEpochSwitchDependencies(
             runtime: runtimeFor(scratch),
             profileRef: scratch,
             sourceFingerprint,
-            supportedMajors: options.catalogArtifacts.map((a) => a.postgresqlMajor),
+            supportedMajors: getCatalogArtifacts().map((a) => a.postgresqlMajor),
             requireEmpty,
           })
         }
@@ -474,7 +482,7 @@ export function composeLocalEpochSwitchDependencies(
         const sourceRuntime =
           location.kind === 'postgresql-database' ? runtimeFor(location.profileRef) : null
         if (sourceRuntime) runtimes.push(sourceRuntime)
-        const majors = options.catalogArtifacts.map((a) => a.postgresqlMajor)
+        const majors = sourceRuntime ? getCatalogArtifacts().map((a) => a.postgresqlMajor) : []
         return {
           manifest: options.sourceManifest
             ? await options.sourceManifest()
@@ -525,7 +533,7 @@ export function composeLocalEpochSwitchDependencies(
   }
   const pgPreflight = createExternalTargetPreflight({
     runtime: runtimeFor,
-    catalogArtifacts: options.catalogArtifacts,
+    catalogArtifacts: getCatalogArtifacts,
   })
   let targetProfile: string | null = null
   const catalogCache = new HistoryCatalogCache(async (plan) => {
@@ -536,7 +544,7 @@ export function composeLocalEpochSwitchDependencies(
         .providerPool()
         .unsafe("SELECT current_setting('server_version_num') AS version")
       const major = Math.floor(Number(rows[0]?.version) / 10_000)
-      const artifact = options.catalogArtifacts.find(
+      const artifact = getCatalogArtifacts().find(
         (a) => a.planDigest === plan.digest && a.postgresqlMajor === major,
       )
       if (!artifact)

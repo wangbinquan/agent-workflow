@@ -670,60 +670,63 @@ describe('RFC-629 3/2/2 os-core CI and 0/3/4 cross-OS nightly E2E timing refresh
     )
   }
 
-  test('3/2/2 os-core CI refresh requires --merge-base, updates linux full + macOS/Windows 19 OS-core specs, and preserves non-core entries', () => {
-    const source: E2ETimingSource = {
-      ...sourceMetadata,
-      shardCounts: E2E_SHARD_COUNTS,
-      sourceWorkflow: 'CI',
+  test('4/2/2 (current) and 3/2/2 (historical) os-core CI refresh requires --merge-base, updates linux full + macOS/Windows 19 OS-core specs, and preserves non-core entries', () => {
+    for (const shardCounts of [E2E_SHARD_COUNTS, { linux: 3, macos: 2, windows: 2 } as const]) {
+      const source: E2ETimingSource = {
+        ...sourceMetadata,
+        shardCounts,
+        sourceWorkflow: 'CI',
+      }
+      const artifacts = buildTieredArtifacts(source, {
+        linux: { tests: fullTests, tier: 'pr-full', durationMs: 150 },
+        macos: { tests: osCoreTests, tier: 'os-core', durationMs: 300 },
+        windows: { tests: osCoreTests, tier: 'os-core', durationMs: 400 },
+      })
+
+      // Refuses partial refresh without --merge-base (prevents wiping non-os-core entries).
+      expect(() => mergeE2ETimings(artifacts, source)).toThrow('--merge-base')
+
+      const merged = mergeE2ETimings(artifacts, source, 60_000, baseTimings())
+      expect(merged.provenance.sourceShardCounts).toEqual(shardCounts)
+      expect(merged.provenance.sourceTiers).toEqual({
+        linux: 'pr-full',
+        macos: 'os-core',
+        windows: 'os-core',
+      })
+      expect(merged.provenance.mergedFromBase).toBe(true)
+      // Linux replaced completely (stale-linux removed, fullTests measured).
+      expect(merged.platforms.linux['e2e/stale-linux.spec.ts']).toBeUndefined()
+      expect(merged.platforms.linux['e2e/main.spec.ts']).toBe(150)
+      expect(merged.platforms.linux['e2e/auth-isolation.spec.ts']).toBe(150)
+      // macOS/Windows updated OS-core entries AND preserved non-core entries from baseTimings.
+      expect(merged.platforms.macos['e2e/main.spec.ts']).toBe(300)
+      expect(merged.platforms.macos['e2e/auth-isolation.spec.ts']).toBe(810)
+      expect(merged.platforms.macos['e2e/identity-access.spec.ts']).toBe(820)
+      expect(merged.platforms.windows['e2e/main.spec.ts']).toBe(400)
+      expect(merged.platforms.windows['e2e/auth-isolation.spec.ts']).toBe(830)
+      expect(merged.platforms.windows['e2e/identity-access.spec.ts']).toBe(840)
+
+      // Wrong plan.tier fails closed.
+      const wrongTier = buildTieredArtifacts(source, {
+        linux: { tests: fullTests, tier: 'pr-full' },
+        macos: { tests: osCoreTests, tier: 'pr-full' },
+        windows: { tests: osCoreTests, tier: 'os-core' },
+      })
+      expect(() => mergeE2ETimings(wrongTier, source, 60_000, baseTimings())).toThrow(
+        'source/platform/tier/shard',
+      )
+
+      // Extra spec in macOS os-core population fails closed against exact OS_CORE_E2E_SPECS set.
+      const extraCoreSpec = buildTieredArtifacts(source, {
+        linux: { tests: fullTests, tier: 'pr-full' },
+        macos: { tests: fullTests, tier: 'os-core' },
+        windows: { tests: osCoreTests, tier: 'os-core' },
+      })
+      expect(() => mergeE2ETimings(extraCoreSpec, source, 60_000, baseTimings())).toThrow(
+        'OS_CORE_E2E_SPECS',
+      )
     }
-    const artifacts = buildTieredArtifacts(source, {
-      linux: { tests: fullTests, tier: 'pr-full', durationMs: 150 },
-      macos: { tests: osCoreTests, tier: 'os-core', durationMs: 300 },
-      windows: { tests: osCoreTests, tier: 'os-core', durationMs: 400 },
-    })
-
-    // Refuses partial refresh without --merge-base (prevents wiping non-os-core entries).
-    expect(() => mergeE2ETimings(artifacts, source)).toThrow('--merge-base')
-
-    const merged = mergeE2ETimings(artifacts, source, 60_000, baseTimings())
-    expect(merged.provenance.sourceShardCounts).toEqual({ linux: 3, macos: 2, windows: 2 })
-    expect(merged.provenance.sourceTiers).toEqual({
-      linux: 'pr-full',
-      macos: 'os-core',
-      windows: 'os-core',
-    })
-    expect(merged.provenance.mergedFromBase).toBe(true)
-    // Linux replaced completely (stale-linux removed, fullTests measured).
-    expect(merged.platforms.linux['e2e/stale-linux.spec.ts']).toBeUndefined()
-    expect(merged.platforms.linux['e2e/main.spec.ts']).toBe(150)
-    expect(merged.platforms.linux['e2e/auth-isolation.spec.ts']).toBe(150)
-    // macOS/Windows updated OS-core entries AND preserved non-core entries from baseTimings.
-    expect(merged.platforms.macos['e2e/main.spec.ts']).toBe(300)
-    expect(merged.platforms.macos['e2e/auth-isolation.spec.ts']).toBe(810)
-    expect(merged.platforms.macos['e2e/identity-access.spec.ts']).toBe(820)
-    expect(merged.platforms.windows['e2e/main.spec.ts']).toBe(400)
-    expect(merged.platforms.windows['e2e/auth-isolation.spec.ts']).toBe(830)
-    expect(merged.platforms.windows['e2e/identity-access.spec.ts']).toBe(840)
-
-    // Wrong plan.tier fails closed.
-    const wrongTier = buildTieredArtifacts(source, {
-      linux: { tests: fullTests, tier: 'pr-full' },
-      macos: { tests: osCoreTests, tier: 'pr-full' },
-      windows: { tests: osCoreTests, tier: 'os-core' },
-    })
-    expect(() => mergeE2ETimings(wrongTier, source, 60_000, baseTimings())).toThrow(
-      'source/platform/tier/shard',
-    )
-
-    // Extra spec in macOS os-core population fails closed against exact OS_CORE_E2E_SPECS set.
-    const extraCoreSpec = buildTieredArtifacts(source, {
-      linux: { tests: fullTests, tier: 'pr-full' },
-      macos: { tests: fullTests, tier: 'os-core' },
-      windows: { tests: osCoreTests, tier: 'os-core' },
-    })
-    expect(() => mergeE2ETimings(extraCoreSpec, source, 60_000, baseTimings())).toThrow(
-      'OS_CORE_E2E_SPECS',
-    )
+    expect(E2E_SHARD_COUNTS).toEqual({ linux: 4, macos: 2, windows: 2 })
   })
 
   test('0/3/4 cross-OS nightly refresh requires --merge-base, replaces macOS/Windows pr-full while preserving Linux, and validates live workflow', () => {

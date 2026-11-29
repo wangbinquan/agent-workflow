@@ -17,8 +17,10 @@ import { createHistoryVersion } from '@/platform/persistence/schema/history/comp
 import {
   HistoryCatalogCache,
   compilePostgresqlHistoryCatalog,
+  verifyPostgresqlCatalogArtifact,
   type PostgresqlCatalogArtifact,
 } from '@/platform/persistence/schema/history/catalog'
+import { digestSchemaContract } from '@/platform/persistence/schema/canonical'
 import { sqliteHistoryConnection } from '@/platform/persistence/schema/history/connection'
 import { installHistoryHead } from '@/platform/persistence/schema/history/apply'
 import { admitHistory } from '@/platform/persistence/schema/history/admission'
@@ -41,6 +43,9 @@ import {
   closePostgresqlFixtureDatabases,
 } from './eachProvider'
 import { createRfc395FixtureDatabase, createRfc395FixtureRuntime } from './rfc395FixturePostgresql'
+import { materializeTestFixtureBytes, TEST_FIXTURE_CACHE_ENV } from './testFixtureCache'
+
+const EPOCH2_META_DIGEST = digestSchemaContract(EPOCH2_META_TABLES)
 
 export interface V3Harness {
   readonly source: V2Harness
@@ -141,17 +146,61 @@ function withV3Target(
   const catalog = async (): Promise<PostgresqlCatalogArtifact> => {
     if (!reference) throw new Error('V3 catalog requires the PostgreSQL reference database')
     if (artifact) return artifact
-    const connection = await reference.providerPool().reserve()
-    try {
-      artifact = await compilePostgresqlHistoryCatalog(
-        connection,
-        head.postgresql,
-        EPOCH2_META_TABLES,
-      )
-      return artifact
-    } finally {
-      connection.release()
+    const compileFresh = async (): Promise<PostgresqlCatalogArtifact> => {
+      const connection = await reference!.providerPool().reserve()
+      try {
+        return await compilePostgresqlHistoryCatalog(
+          connection,
+          head.postgresql,
+          EPOCH2_META_TABLES,
+        )
+      } finally {
+        connection.release()
+      }
     }
+    if (!process.env[TEST_FIXTURE_CACHE_ENV]) {
+      artifact = await compileFresh()
+      return artifact
+    }
+    const versionRows = await reference
+      .providerPool()
+      .unsafe("SELECT current_setting('server_version_num') AS version")
+    const serverVersion = Number(versionRows[0]?.version)
+    const postgresqlMajor = Number.isSafeInteger(serverVersion)
+      ? Math.floor(serverVersion / 10_000)
+      : 0
+    if (postgresqlMajor <= 0) {
+      artifact = await compileFresh()
+      return artifact
+    }
+    const { bytes } = await materializeTestFixtureBytes({
+      kind: 'pg-v3-history-catalog',
+      inputs: {
+        format: 1,
+        planDigest: head.postgresql.digest,
+        metaDigest: EPOCH2_META_DIGEST,
+        serverVersion,
+        postgresqlMajor,
+      },
+      buildBytes: async () => new TextEncoder().encode(JSON.stringify(await compileFresh())),
+    })
+    try {
+      const parsed = JSON.parse(new TextDecoder().decode(bytes)) as PostgresqlCatalogArtifact | null
+      if (parsed) {
+        verifyPostgresqlCatalogArtifact(
+          parsed,
+          head.postgresql,
+          EPOCH2_META_TABLES,
+          postgresqlMajor,
+        )
+        artifact = parsed
+        return artifact
+      }
+    } catch {
+      // Fall through to compile fresh if the cached artifact fails digest/identity verification.
+    }
+    artifact = await compileFresh()
+    return artifact
   }
   beforeEach(async () => {
     appHome = mkdtempSync(join(tmpdir(), 'aw-rfc395-v3-'))

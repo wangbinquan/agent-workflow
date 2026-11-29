@@ -646,7 +646,7 @@
           "test": "full cycle: launch → questioner emits cross-clarify → user submits → questioner reruns with the Q&A (RFC-162: designer does NOT rerun by default) → done"
         },
         {
-          "file": "e2e/workflow-matrix.spec.ts",
+          "file": "e2e/workflow-matrix-advanced.spec.ts",
           "test": "clarify-cross-agent: only the asker reruns with Q&A and the upstream designer stays stable"
         }
       ]
@@ -664,7 +664,7 @@
           "test": "full cycle: launch → questioner emits cross-clarify → user submits → questioner reruns with the Q&A (RFC-162: designer does NOT rerun by default) → done"
         },
         {
-          "file": "e2e/workflow-matrix.spec.ts",
+          "file": "e2e/workflow-matrix-advanced.spec.ts",
           "test": "clarify: agent asks, the user stops ask-back, and the rerun publishes output"
         }
       ]
@@ -710,7 +710,7 @@
       "status": "covered",
       "evidence": [
         {
-          "file": "e2e/workflow-matrix.spec.ts",
+          "file": "e2e/workflow-matrix-advanced.spec.ts",
           "test": "wrapper-loop review: rejection injects reason and prior output into the rerun, then a second approval exits"
         }
       ]
@@ -1742,19 +1742,19 @@
           "test": "wrapper-git: a successful no-op inner scope completes with an empty generated diff"
         },
         {
-          "file": "e2e/workflow-matrix.spec.ts",
+          "file": "e2e/workflow-matrix-advanced.spec.ts",
           "test": "nested wrappers: git around fanout merges every shard change before computing one outer diff"
         },
         {
-          "file": "e2e/workflow-matrix.spec.ts",
+          "file": "e2e/workflow-matrix-advanced.spec.ts",
           "test": "nested wrappers: git inside loop exposes only the last iteration diff"
         },
         {
-          "file": "e2e/workflow-matrix.spec.ts",
+          "file": "e2e/workflow-matrix-advanced.spec.ts",
           "test": "nested wrappers: loop inside git produces one cumulative full-loop diff"
         },
         {
-          "file": "e2e/workflow-matrix.spec.ts",
+          "file": "e2e/workflow-matrix-advanced.spec.ts",
           "test": "nested wrappers: git inside git preserves the complete mutation at both boundaries"
         }
       ]
@@ -2308,15 +2308,15 @@
           "test": "missing envelope gets protocol feedback, retries and recovers"
         },
         {
-          "file": "e2e/workflow-matrix.spec.ts",
+          "file": "e2e/workflow-matrix-advanced.spec.ts",
           "test": "runtime lifecycle: a fresh-session process retry fails once, then succeeds on the configured retry"
         },
         {
-          "file": "e2e/workflow-matrix.spec.ts",
+          "file": "e2e/workflow-matrix-advanced.spec.ts",
           "test": "runtime lifecycle: a permanent process failure exhausts the configured retry budget"
         },
         {
-          "file": "e2e/workflow-matrix.spec.ts",
+          "file": "e2e/workflow-matrix-advanced.spec.ts",
           "test": "runtime lifecycle: the global per-node timeout is applied to every retry and ends in failure"
         }
       ]
@@ -2338,7 +2338,7 @@
           "test": "timeout applies to every retry and never projects a late output"
         },
         {
-          "file": "e2e/workflow-matrix.spec.ts",
+          "file": "e2e/workflow-matrix-advanced.spec.ts",
           "test": "runtime lifecycle: cancel interrupts a running subprocess and prevents output projection"
         },
         {
@@ -4699,15 +4699,15 @@
       "status": "covered",
       "evidence": [
         {
-          "file": "e2e/workflow-matrix.spec.ts",
+          "file": "e2e/workflow-matrix-advanced.spec.ts",
           "test": "wrapper-loop review: awaiting_review bubbles, approval resumes the same wrapper, port-not-empty exits"
         },
         {
-          "file": "e2e/workflow-matrix.spec.ts",
+          "file": "e2e/workflow-matrix-advanced.spec.ts",
           "test": "wrapper-loop review: rejection injects reason and prior output into the rerun, then a second approval exits"
         },
         {
-          "file": "e2e/workflow-matrix.spec.ts",
+          "file": "e2e/workflow-matrix-advanced.spec.ts",
           "test": "mixed wrappers + humans: clarified decision survives review rejection before fanout and final approval"
         },
         {
@@ -8052,11 +8052,11 @@
       "status": "covered",
       "evidence": [
         {
-          "file": "e2e/workflow-matrix.spec.ts",
+          "file": "e2e/workflow-matrix-advanced.spec.ts",
           "test": "loop-in-loop: every outer round opens a fresh inner generation, and the agent really runs four times"
         },
         {
-          "file": "e2e/workflow-matrix.spec.ts",
+          "file": "e2e/workflow-matrix-advanced.spec.ts",
           "test": "depth-3 nesting: each outer round opens its own git generation, inner generation and change set"
         }
       ]

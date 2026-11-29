@@ -35,6 +35,7 @@ jobs:
       mode: ${{ steps.classify.outputs.mode }}
       base_sha: ${{ steps.classify.outputs.base_sha }}
       links_base_sha: ${{ steps.classify.outputs.links_base_sha }}
+      run_backend_full: ${{ steps.classify.outputs.run_backend_full }}
       run_frontend_full: ${{ steps.classify.outputs.run_frontend_full }}
       run_e2e: ${{ steps.classify.outputs.run_e2e }}
       gitleaks_base_sha: ${{ steps.classify.outputs.gitleaks_base_sha }}
@@ -151,6 +152,7 @@ jobs:
            needs['detect-changes'].outputs.mode == 'full') }}
     uses: ./.github/workflows/ci-work.yml
     with:
+      run_backend_full: ${{ needs['detect-changes'].outputs.run_backend_full != 'false' }}
       run_migration_full: ${{ needs['detect-changes'].outputs.mode == 'full' }}
       links_base_sha: ${{ needs['detect-changes'].outputs.links_base_sha }}
       run_frontend_full: ${{ needs['detect-changes'].outputs.run_frontend_full != 'false' }}
@@ -169,6 +171,7 @@ jobs:
     env:
       DETECT_CHANGES_RESULT: ${{ needs['detect-changes'].result }}
       CI_MODE: ${{ needs['detect-changes'].outputs.mode }}
+      RUN_BACKEND_FULL: ${{ needs['detect-changes'].outputs.run_backend_full }}
       RUN_E2E: ${{ needs['detect-changes'].outputs.run_e2e }}
       DOCS_FAST_GATE_RESULT: ${{ needs['docs-fast-gate'].result }}
       FULL_CI_RESULT: ${{ needs['full-ci'].result }}
@@ -214,7 +217,18 @@ jobs:
               expect_result full-ci success "$FULL_CI_RESULT"
               expect_result lint success "$LINT_RESULT"
               expect_result test-backend success "$TEST_BACKEND_RESULT"
-              expect_result test-backend-postgresql success "$TEST_BACKEND_POSTGRESQL_RESULT"
+              if [ "$RUN_BACKEND_FULL" = "true" ]; then
+                expect_result test-backend-postgresql success "$TEST_BACKEND_POSTGRESQL_RESULT"
+              elif [ "$RUN_BACKEND_FULL" = "false" ]; then
+                if [ "$CI_MODE" = "full" ]; then
+                  echo "::error::CI_MODE=full requires RUN_BACKEND_FULL=true"
+                  failed=1
+                fi
+                expect_result test-backend-postgresql skipped "$TEST_BACKEND_POSTGRESQL_RESULT"
+              else
+                echo "::error::invalid RUN_BACKEND_FULL '${RUN_BACKEND_FULL:-missing}', expected true|false"
+                failed=1
+              fi
               expect_result test-frontend success "$TEST_FRONTEND_RESULT"
               expect_result scans success "$SCANS_RESULT"
               expect_result perf success "$PERF_RESULT"

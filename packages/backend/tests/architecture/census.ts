@@ -206,20 +206,41 @@ export function backendUnits(repoRoot: string): SourceUnit[] {
   return packageSrcUnits(repoRoot, 'backend')
 }
 
+const CANONICAL_REPO_ROOT = resolve(import.meta.dir, '..', '..', '..', '..')
+const canonicalPackageUnitsCache = new Map<
+  'backend' | 'shared' | 'frontend',
+  readonly SourceUnit[]
+>()
+
 /**
  * 任一 workspace 包 `src/` 下的全部生产源文件。
  *
  * 跨包语料是**必需的**，不是锦上添花：`shared/` 里的注册表可能只被 `frontend/`
  * 消费，只扫 backend 会把它误判成死表。同理只扫 shared 会漏掉 backend 侧的读点。
+ *
+ * RFC-631: 在规范仓库根（`CANONICAL_REPO_ROOT`）下启用进程内只读缓存并返回浅拷贝：
+ * 既消除单文件内重复调用（2×–4×），也让同进程共享只读批跑池中的全部架构守卫共用同一份 AST 语料。
+ * 临时目录负夹具（`resolve(repoRoot) !== CANONICAL_REPO_ROOT`）永不缓存。
  */
 export function packageSrcUnits(
   repoRoot: string,
   pkg: 'backend' | 'shared' | 'frontend',
 ): SourceUnit[] {
-  const srcRoot = resolve(repoRoot, 'packages', pkg, 'src')
+  const resolvedRoot = resolve(repoRoot)
+  if (resolvedRoot === CANONICAL_REPO_ROOT) {
+    const cached = canonicalPackageUnitsCache.get(pkg)
+    if (cached !== undefined) return [...cached]
+    const srcRoot = resolve(resolvedRoot, 'packages', pkg, 'src')
+    const built = walkTsFiles(srcRoot, [])
+      .sort()
+      .map((path) => sourceUnit(portable(relative(resolvedRoot, path)), readFileSync(path, 'utf8')))
+    canonicalPackageUnitsCache.set(pkg, built)
+    return [...built]
+  }
+  const srcRoot = resolve(resolvedRoot, 'packages', pkg, 'src')
   return walkTsFiles(srcRoot, [])
     .sort()
-    .map((path) => sourceUnit(portable(relative(repoRoot, path)), readFileSync(path, 'utf8')))
+    .map((path) => sourceUnit(portable(relative(resolvedRoot, path)), readFileSync(path, 'utf8')))
 }
 
 export function isModuleUnit(unit: SourceUnit): boolean {

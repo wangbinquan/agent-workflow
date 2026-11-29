@@ -25,6 +25,7 @@ export interface ChangeClassificationResult {
   mode: CiMode
   baseSha: string
   linksBaseSha: string
+  runBackendFull: boolean
   runFrontendFull: boolean
   runE2e: boolean
   gitleaksBaseSha: string
@@ -58,8 +59,18 @@ export const DOCS_ONLY_EXCLUDED_PATHS = Object.freeze([
 
 /** Exact repository files whose modification always promotes CI to `mode=full`. */
 export const FULL_TRIGGER_EXACT_PATHS = Object.freeze([
+  'packages/backend/src/main.ts',
+  'packages/backend/src/embed.ts',
+  'packages/backend/src/embed.generated.ts',
   'packages/backend/src/platform/contracts/migrationDecision.ts',
   'packages/backend/src/platform/contracts/historyRestriction.ts',
+  'packages/backend/src/bootstrap/standalone.ts',
+  'packages/backend/src/bootstrap/daemonStart.ts',
+  'packages/backend/src/bootstrap/deployment.ts',
+  'packages/backend/src/bootstrap/commandBootstraps.ts',
+  'packages/backend/src/bootstrap/crewstation.ts',
+  'packages/backend/src/bootstrap/doctorDiagnostics.ts',
+  'packages/backend/src/bootstrap/repositoryBackupPreparation.ts',
   'packages/backend/src/bootstrap/conversionRules.ts',
   'packages/backend/src/bootstrap/persistenceSchema.ts',
   'packages/backend/src/bootstrap/persistenceHead.ts',
@@ -70,6 +81,10 @@ export const FULL_TRIGGER_EXACT_PATHS = Object.freeze([
   'packages/backend/src/bootstrap/targetSchemaRoster.json',
   'packages/backend/src/bootstrap/daemonProviderBootstrap.ts',
   'packages/backend/src/bootstrap/daemonProviderMigrationAdmission.ts',
+  'packages/backend/src/bootstrap/daemonProviderRuntimeRouter.ts',
+  'packages/backend/src/bootstrap/daemonProviderSession.ts',
+  'packages/backend/src/bootstrap/daemonProviderRuntimeSession.ts',
+  'packages/backend/src/bootstrap/daemonProviderRuntimeHandles.ts',
   'packages/backend/src/cli/epochMigration.ts',
   'packages/backend/src/cli/epochMigrationLegacy.ts',
   'packages/backend/src/cli/database.ts',
@@ -80,9 +95,11 @@ export const FULL_TRIGGER_EXACT_PATHS = Object.freeze([
   'packages/backend/tests/migration-freeze.ts',
   'packages/backend/tests/helpers/eachProvider.ts',
   'packages/backend/tests/helpers/testDatabase.ts',
+  'packages/backend/tests/helpers/testFixtureCache.ts',
   'packages/backend/tests/helpers/epochMigrationReachability.ts',
   'scripts/schema-history.ts',
   '.github/scripts/release-upgrade.ts',
+  '.github/scripts/release-upgrade.test.ts',
   'design/RFC-395-database-target-schema-rebuild/table-mapping.md',
   'design/RFC-349-postgresql-provider-one-click-migration/schema-contract.json',
   'design/RFC-349-postgresql-provider-one-click-migration/schema-contract.md',
@@ -194,6 +211,16 @@ export function isFrontendFullTriggerPath(path: string): boolean {
 }
 
 /**
+ * Pure frontend repository paths (`packages/frontend/**`). Changes confined to these
+ * paths (and docs-only paths) cannot alter backend runtime logic and can run the
+ * backend frontend+doc contract fast path (`runBackendFull = false`) alongside full
+ * frontend Vitest + full E2E.
+ */
+export function isFrontendOnlyPath(path: string): boolean {
+  return isValidRepoRelativePath(path) && path.startsWith('packages/frontend/')
+}
+
+/**
  * Pure backend test files (`packages/backend/tests/**\/*.{test,spec}.ts`, excluding
  * `helpers/` and `fixtures/` which may be imported by `e2e/`). Changes confined to
  * these paths and docs-only paths do not affect the compiled binary or browser E2E.
@@ -210,6 +237,7 @@ export function isBackendTestOnlyPath(path: string): boolean {
 
 export function classifyChangedPaths(paths: readonly string[]): {
   mode: CiMode
+  runBackendFull: boolean
   runFrontendFull: boolean
   runE2e: boolean
   reason: string
@@ -217,6 +245,7 @@ export function classifyChangedPaths(paths: readonly string[]): {
   if (paths.length === 0)
     return {
       mode: 'full',
+      runBackendFull: true,
       runFrontendFull: true,
       runE2e: true,
       reason: 'empty diff; failing closed to full verification',
@@ -224,6 +253,7 @@ export function classifyChangedPaths(paths: readonly string[]): {
   if (paths.some((path) => !isValidRepoRelativePath(path)))
     return {
       mode: 'full',
+      runBackendFull: true,
       runFrontendFull: true,
       runE2e: true,
       reason: 'invalid path in diff; failing closed to full verification',
@@ -231,22 +261,26 @@ export function classifyChangedPaths(paths: readonly string[]): {
   if (paths.every(isDocsOnlyPath))
     return {
       mode: 'docs-only',
+      runBackendFull: false,
       runFrontendFull: false,
       runE2e: false,
       reason: `all ${paths.length} changed files match strict Markdown docs allowlist`,
     }
+  const runBackendFull = !paths.every((path) => isFrontendOnlyPath(path) || isDocsOnlyPath(path))
   const runFrontendFull = paths.some(isFrontendFullTriggerPath)
   const runE2e = !paths.every((path) => isDocsOnlyPath(path) || isBackendTestOnlyPath(path))
   const fullHit = paths.find(isFullTriggerPath)
   if (fullHit !== undefined)
     return {
       mode: 'full',
+      runBackendFull,
       runFrontendFull,
       runE2e,
       reason: `full verification triggered by ${fullHit}`,
     }
   return {
     mode: 'standard',
+    runBackendFull,
     runFrontendFull,
     runE2e,
     reason: `${paths.length} non-migration code/test files changed`,
@@ -271,6 +305,7 @@ function failClosedFull(reason: string): ChangeClassificationResult {
     mode: 'full',
     baseSha: '',
     linksBaseSha: 'ALL',
+    runBackendFull: true,
     runFrontendFull: true,
     runE2e: true,
     gitleaksBaseSha: '',
@@ -356,6 +391,7 @@ export function resolveCiClassification(options: {
     mode: classified.mode,
     baseSha,
     linksBaseSha: baseSha,
+    runBackendFull: classified.runBackendFull,
     runFrontendFull: classified.runFrontendFull,
     runE2e: classified.runE2e,
     gitleaksBaseSha: baseSha,
@@ -444,6 +480,7 @@ if (import.meta.main) {
         `mode=${clean(result.mode)}`,
         `base_sha=${clean(result.baseSha)}`,
         `links_base_sha=${clean(result.linksBaseSha)}`,
+        `run_backend_full=${result.runBackendFull}`,
         `run_frontend_full=${result.runFrontendFull}`,
         `run_e2e=${result.runE2e}`,
         `gitleaks_base_sha=${clean(result.gitleaksBaseSha)}`,

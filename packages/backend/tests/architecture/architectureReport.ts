@@ -141,7 +141,11 @@ interface NamedNode {
   readonly exported: boolean
 }
 
-function topLevelNamedNodes(unit: SourceUnit): NamedNode[] {
+const topLevelNamedNodesCache = new WeakMap<SourceUnit, readonly NamedNode[]>()
+
+function topLevelNamedNodes(unit: SourceUnit): readonly NamedNode[] {
+  const cached = topLevelNamedNodesCache.get(unit)
+  if (cached !== undefined) return cached
   const out: NamedNode[] = []
   for (const statement of unit.source.statements) {
     const name = declarationName(statement)
@@ -157,7 +161,9 @@ function topLevelNamedNodes(unit: SourceUnit): NamedNode[] {
       }
     }
   }
-  return out.sort((left, right) => left.name.localeCompare(right.name))
+  out.sort((left, right) => left.name.localeCompare(right.name))
+  topLevelNamedNodesCache.set(unit, out)
+  return out
 }
 
 function physicalLayer(unit: SourceUnit): string {
@@ -586,6 +592,20 @@ function attemptsFor(candidate: string): string[] {
   ]
 }
 
+const unitsByPathIndexCache = new WeakMap<readonly SourceUnit[], Map<string, SourceUnit>>()
+
+function unitsByPathIndex(allUnits: readonly SourceUnit[]): Map<string, SourceUnit> {
+  let index = unitsByPathIndexCache.get(allUnits)
+  if (index === undefined) {
+    index = new Map<string, SourceUnit>()
+    for (const unit of allUnits) {
+      if (!index.has(unit.path)) index.set(unit.path, unit)
+    }
+    unitsByPathIndexCache.set(allUnits, index)
+  }
+  return index
+}
+
 function resolveSpecifier(
   allUnits: readonly SourceUnit[],
   fromPath: string,
@@ -603,8 +623,12 @@ function resolveSpecifier(
     candidate = posix.normalize(posix.join(posix.dirname(fromPath), specifier))
   }
   if (candidate === null) return null
-  const attempts = new Set(attemptsFor(portable(candidate)))
-  return allUnits.find((unit) => attempts.has(unit.path)) ?? null
+  const byPath = unitsByPathIndex(allUnits)
+  for (const attempt of attemptsFor(portable(candidate))) {
+    const hit = byPath.get(attempt)
+    if (hit !== undefined) return hit
+  }
+  return null
 }
 
 interface SymbolImport {
@@ -617,7 +641,19 @@ interface SymbolImport {
   readonly specifier: string
 }
 
-function symbolImports(unit: SourceUnit, allUnits: readonly SourceUnit[]): SymbolImport[] {
+const symbolImportsCache = new WeakMap<
+  readonly SourceUnit[],
+  WeakMap<SourceUnit, readonly SymbolImport[]>
+>()
+
+function symbolImports(unit: SourceUnit, allUnits: readonly SourceUnit[]): readonly SymbolImport[] {
+  let byUnit = symbolImportsCache.get(allUnits)
+  if (byUnit === undefined) {
+    byUnit = new WeakMap<SourceUnit, readonly SymbolImport[]>()
+    symbolImportsCache.set(allUnits, byUnit)
+  }
+  const cached = byUnit.get(unit)
+  if (cached !== undefined) return cached
   const out: SymbolImport[] = []
   const add = (
     specifier: string,
@@ -707,11 +743,13 @@ function symbolImports(unit: SourceUnit, allUnits: readonly SourceUnit[]): Symbo
     }
     add(edge.specifier, '*', '*', edge.kind, edge.syntax)
   }
-  return out.sort((left, right) =>
+  out.sort((left, right) =>
     `${left.fromFile}|${left.toFile}|${left.importedName}|${left.edgeKind}`.localeCompare(
       `${right.fromFile}|${right.toFile}|${right.importedName}|${right.edgeKind}`,
     ),
   )
+  byUnit.set(unit, out)
+  return out
 }
 
 function publicLocation(path: string): { context: string; entrypoint: string } | null {
@@ -1661,13 +1699,21 @@ function buildPublicSurfaces(
   const declarationKeyById = new Map<string, string>()
   const resolver = createShapeResolver(allUnits)
   const unitsByPath = new Map(backend.map((unit) => [unit.path, unit]))
+  const edgesByToFile = new Map<string, ObservedContextEdge[]>()
+  for (const edge of observedEdges) {
+    let list = edgesByToFile.get(edge.toFile)
+    if (list === undefined) {
+      list = []
+      edgesByToFile.set(edge.toFile, list)
+    }
+    list.push(edge)
+  }
   const consumersFor = (
     unit: SourceUnit,
     symbol: string,
   ): { edges: ObservedContextEdge[]; memberEdges: (name: string) => string[] } => {
-    const edges = observedEdges.filter(
-      (edge) =>
-        edge.toFile === unit.path && (edge.targetSymbol === symbol || edge.targetSymbol === '*'),
+    const edges = (edgesByToFile.get(unit.path) ?? []).filter(
+      (edge) => edge.targetSymbol === symbol || edge.targetSymbol === '*',
     )
     return {
       edges,
@@ -2503,6 +2549,19 @@ function buildFacades(
   backend: readonly SourceUnit[],
   observedEdges: readonly ObservedContextEdge[],
 ): FacadeEntry[] {
+  const edgeIdsByFile = new Map<string, Set<string>>()
+  const indexEdge = (file: string, id: string): void => {
+    let set = edgeIdsByFile.get(file)
+    if (set === undefined) {
+      set = new Set<string>()
+      edgeIdsByFile.set(file, set)
+    }
+    set.add(id)
+  }
+  for (const edge of observedEdges) {
+    indexEdge(edge.fromFile, edge.id)
+    indexEdge(edge.toFile, edge.id)
+  }
   return backend
     .filter((unit) => unit.path.startsWith(`${BACKEND_PREFIX}services/`))
     .map((unit) => {
@@ -2511,10 +2570,7 @@ function buildFacades(
         unit.source.statements.every(
           (statement) => ts.isExportDeclaration(statement) || ts.isEmptyStatement(statement),
         )
-      const boundaryEdgeIds = observedEdges
-        .filter((edge) => edge.fromFile === unit.path || edge.toFile === unit.path)
-        .map((edge) => edge.id)
-        .sort()
+      const boundaryEdgeIds = [...(edgeIdsByFile.get(unit.path) ?? [])].sort()
       return {
         id: `facade:${unit.path}`,
         file: unit.path,

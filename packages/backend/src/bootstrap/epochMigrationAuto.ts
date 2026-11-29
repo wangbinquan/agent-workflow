@@ -156,7 +156,7 @@ export async function runAutomaticEpochUpgrade(
       config,
       env,
       head: persistenceHead(),
-      catalogArtifacts: persistencePostgresqlCatalogs(),
+      catalogArtifacts: () => persistencePostgresqlCatalogs(),
       candidateBuild: env.AGENT_WORKFLOW_BUILD ?? env.AGENT_WORKFLOW_VERSION ?? appVersion(),
       autoUpgrade: true,
       sourceWatch,

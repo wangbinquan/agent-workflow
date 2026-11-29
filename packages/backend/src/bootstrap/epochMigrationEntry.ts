@@ -39,7 +39,7 @@ export function composeEpochMigrationCommand() {
     config,
     env: process.env,
     head: persistenceHead(),
-    catalogArtifacts: persistencePostgresqlCatalogs(),
+    catalogArtifacts: () => persistencePostgresqlCatalogs(),
     sourceBornOnPostgresql: process.env.AGENT_WORKFLOW_SOURCE_BORN_ON_POSTGRESQL === '1',
   })
   return {

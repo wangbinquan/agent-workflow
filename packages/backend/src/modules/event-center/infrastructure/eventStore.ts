@@ -27,6 +27,26 @@ import {
   type ObserverActivationRecord,
 } from '../domain/model'
 
+declare const AW_E2E_BUILD: boolean | undefined
+
+/**
+ * RFC-631: E2E-build-only observer poll interval cap. Production binaries define
+ * `AW_E2E_BUILD=false` (dead-code eliminated) and source `bun test` leaves it
+ * undefined, so production polling intervals are never altered.
+ */
+export function effectiveObserverPollIntervalMs(
+  configuredMs: number,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+  isE2eBuild: boolean = typeof AW_E2E_BUILD === 'boolean' && AW_E2E_BUILD,
+): number {
+  if (!isE2eBuild) return configuredMs
+  const raw = env.AW_E2E_OBSERVER_POLL_CAP_MS?.trim()
+  if (!raw || !/^[1-9]\d*$/.test(raw)) return configuredMs
+  const capMs = Number(raw)
+  if (!Number.isSafeInteger(capMs) || capMs <= 0) return configuredMs
+  return Math.min(configuredMs, capMs)
+}
+
 function sourceWhere(db: object, ref: EventExactRef) {
   const { eventSources } = tablesOf(db)
   return and(eq(eventSources.sourceId, ref.id), eq(eventSources.revision, ref.revision))
@@ -1349,7 +1369,10 @@ export function createEventStore(
               leaseExpiresAt: null,
               nextScanAt: nudgedDuringRun
                 ? input.now
-                : input.now + Math.min(input.run.source.pollIntervalMs, 30_000),
+                : input.now +
+                  effectiveObserverPollIntervalMs(
+                    Math.min(input.run.source.pollIntervalMs, 30_000),
+                  ),
               lastErrorCode: input.errorCode,
               updatedAt: input.now,
             })
@@ -1459,7 +1482,9 @@ export function createEventStore(
             cursorJson: input.cursorJson,
             leaseOwner: null,
             leaseExpiresAt: null,
-            nextScanAt: nudgedDuringRun ? input.now : input.now + input.run.source.pollIntervalMs,
+            nextScanAt: nudgedDuringRun
+              ? input.now
+              : input.now + effectiveObserverPollIntervalMs(input.run.source.pollIntervalMs),
             lastSuccessAt: input.now,
             lastErrorCode: null,
             updatedAt: input.now,

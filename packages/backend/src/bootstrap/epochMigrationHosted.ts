@@ -35,7 +35,10 @@ import { createTargetGenerationPort } from '@/modules/system-operations/composit
 import { createDryRunSink } from '@/modules/system-operations/composition/epochMigration'
 import { EPOCH2_META_TABLES } from '@/modules/system-operations/composition/epochMigration'
 import { compileMetaTables } from '@/platform/persistence/schema/history/meta'
-import { HistoryCatalogCache } from '@/platform/persistence/schema/history/catalog'
+import {
+  HistoryCatalogCache,
+  type PostgresqlCatalogArtifact,
+} from '@/platform/persistence/schema/history/catalog'
 import {
   postgresqlRuntimeFor,
   preflightPostgresqlConversionTarget,
@@ -178,6 +181,12 @@ export async function composeHostedEpochSwitch(
   contract: HostedEpochJobContract,
   options: HostedEpochCompositionOptions,
 ): Promise<HostedEpochJobHandle> {
+  let resolvedCatalogArtifacts: readonly PostgresqlCatalogArtifact[] | undefined
+  const getCatalogArtifacts = (): readonly PostgresqlCatalogArtifact[] =>
+    (resolvedCatalogArtifacts ??=
+      typeof options.catalogArtifacts === 'function'
+        ? options.catalogArtifacts()
+        : options.catalogArtifacts)
   const runtime = (profileRef: string) =>
     postgresqlRuntimeFor({
       profileRef:
@@ -224,7 +233,7 @@ export async function composeHostedEpochSwitch(
             runtime: selected,
             profileRef,
             sourceFingerprint,
-            supportedMajors: options.catalogArtifacts.map((a) => a.postgresqlMajor),
+            supportedMajors: getCatalogArtifacts().map((a) => a.postgresqlMajor),
           })
         } finally {
           await selected.close()
@@ -234,7 +243,7 @@ export async function composeHostedEpochSwitch(
         runtime: targetRuntime,
         profileRef: 'crewstation:target',
         sourceFingerprint,
-        supportedMajors: options.catalogArtifacts.map((a) => a.postgresqlMajor),
+        supportedMajors: getCatalogArtifacts().map((a) => a.postgresqlMajor),
       })
       const tables = await connection.execute(
         "SELECT n.nspname AS schema, c.relname AS name FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname NOT IN ('pg_catalog','information_schema') AND n.nspname NOT LIKE 'pg_toast%' AND c.relkind IN ('r','p','v','m','S','f')",
@@ -305,7 +314,7 @@ export async function composeHostedEpochSwitch(
                   runtime: runtime(scratch),
                   profileRef: scratch,
                   sourceFingerprint,
-                  supportedMajors: options.catalogArtifacts.map((a) => a.postgresqlMajor),
+                  supportedMajors: getCatalogArtifacts().map((a) => a.postgresqlMajor),
                   cache: createHostedReferenceCache(journal, operationId),
                 })
               : await loadSupportedSourceManifest()
@@ -316,7 +325,7 @@ export async function composeHostedEpochSwitch(
               runtime: runtime(scratch),
               profileRef: scratch,
               sourceFingerprint,
-              supportedMajors: options.catalogArtifacts.map((a) => a.postgresqlMajor),
+              supportedMajors: getCatalogArtifacts().map((a) => a.postgresqlMajor),
               requireEmpty,
             })
           }
@@ -344,7 +353,7 @@ export async function composeHostedEpochSwitch(
       } finally {
         await selected.close()
       }
-      const artifact = options.catalogArtifacts.find(
+      const artifact = getCatalogArtifacts().find(
         (a) => a.planDigest === plan.digest && a.postgresqlMajor === major,
       )
       if (!artifact)

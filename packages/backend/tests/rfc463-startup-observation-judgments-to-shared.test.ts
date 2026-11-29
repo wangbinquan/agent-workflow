@@ -64,13 +64,30 @@ function specifiersOf(path: string): string[] {
   return [...new Set(importEdges(unit).map((edge) => edge.specifier))]
 }
 
+function mightReferenceTarget(filePath: string, text: string, target: string): boolean {
+  const parts = target.split('/')
+  const base = parts[parts.length - 1]!
+  if (!text.includes(base)) return false
+  if (parts.length >= 2) {
+    const dir = parts.slice(0, -1).join('/')
+    const parentDir = parts[parts.length - 2]!
+    if (!slash(relative(SRC, filePath)).startsWith(`${dir}/`) && !text.includes(parentDir)) {
+      return false
+    }
+  }
+  return true
+}
+
 function importsOfDeleted(files: readonly string[]): string[] {
-  return files.flatMap((path) =>
-    specifiersOf(path)
+  return files.flatMap((path) => {
+    const text = readFileSync(path, 'utf8')
+    if (!DELETED.some((target) => mightReferenceTarget(path, text, target))) return []
+    const unit = sourceUnit(slash(relative(REPO_ROOT, path)), text)
+    return [...new Set(importEdges(unit).map((edge) => edge.specifier))]
       .map((specifier) => targetOf(path, specifier))
       .filter((target): target is string => target !== null && DELETED.includes(target))
-      .map((target) => `${slash(relative(REPO_ROOT, path))} -> ${target}`),
-  )
+      .map((target) => `${slash(relative(REPO_ROOT, path))} -> ${target}`)
+  })
 }
 
 describe('RFC-463 —— 两个判定文件迁出 services/', () => {

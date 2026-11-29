@@ -80,27 +80,46 @@ let commitFixtures: AgentWorkflow
 let runFixtures: AgentWorkflow
 let failFixtures: AgentWorkflow
 
+let commitDaemonReady: Promise<void> | undefined
+let runDaemonReady: Promise<void> | undefined
+let failDaemonReady: Promise<void> | undefined
+
+function ensureCommitDaemon(): Promise<void> {
+  return (commitDaemonReady ??= (async () => {
+    commitDaemon = await startDaemon({ stubMode: 'commit' })
+    commitFixtures = await seedAgentAndWorkflow(commitDaemon, 'rfc319wt-commit')
+  })())
+}
+
+function ensureRunDaemon(): Promise<void> {
+  return (runDaemonReady ??= (async () => {
+    runDaemon = await startDaemon({
+      stubMode: 'slow',
+      extraEnv: { STUB_OPENCODE_SLEEP_MS: '0', STUB_OPENCODE_HOLD_FILE: holdFile },
+    })
+    runFixtures = await seedAgentAndWorkflow(runDaemon, 'rfc319wt-run')
+  })())
+}
+
+function ensureFailDaemon(): Promise<void> {
+  return (failDaemonReady ??= (async () => {
+    failDaemon = await startDaemon({
+      stubMode: 'slow',
+      extraEnv: { STUB_OPENCODE_SLEEP_MS: '0', STUB_OPENCODE_EXIT_CODE: '1' },
+      configOverrides: { defaultNodeRetries: 0, sessionRestartBudget: 0 },
+    })
+    failFixtures = await seedAgentAndWorkflow(failDaemon, 'rfc319wt-fail')
+  })())
+}
+
 test.beforeAll(async () => {
   holdDir = mkdtempSync(join(tmpdir(), 'aw-rfc319-wt-hold-'))
   holdFile = join(holdDir, 'turn-hold')
   cleanupPaths.push(holdDir)
-
-  commitDaemon = await startDaemon({ stubMode: 'commit' })
-  runDaemon = await startDaemon({
-    stubMode: 'slow',
-    extraEnv: { STUB_OPENCODE_SLEEP_MS: '0', STUB_OPENCODE_HOLD_FILE: holdFile },
-  })
-  failDaemon = await startDaemon({
-    stubMode: 'slow',
-    extraEnv: { STUB_OPENCODE_SLEEP_MS: '0', STUB_OPENCODE_EXIT_CODE: '1' },
-  })
-
-  commitFixtures = await seedAgentAndWorkflow(commitDaemon, 'rfc319wt-commit')
-  runFixtures = await seedAgentAndWorkflow(runDaemon, 'rfc319wt-run')
-  failFixtures = await seedAgentAndWorkflow(failDaemon, 'rfc319wt-fail')
 })
 
 test.afterAll(async () => {
+  await Promise.allSettled([commitDaemonReady, runDaemonReady, failDaemonReady])
   for (const daemon of [commitDaemon, runDaemon, failDaemon]) {
     if (daemon !== undefined) await daemon.stop()
   }
@@ -305,6 +324,7 @@ function writeIntoWorktree(worktreePath: string, rel: string, contents: string |
 test('RFC-319 REPO-14b: 带凭据的远端 URL 在接口与任务详情页都只剩脱敏形态，原始凭据在整个 DOM 里一次都不出现', async ({
   page,
 }) => {
+  await ensureRunDaemon()
   // 这个串既是「用户名」也是「口令」的位置上的秘密。挑成人类词组而不是随机高熵串，
   // 是为了不踩 gitleaks 的 generic-api-key（见 docs/dev-gotchas.md 那条）；
   // 判据只需要它**足够独特**，能在整页 HTML 里搜。
@@ -392,6 +412,7 @@ test('RFC-319 REPO-14b: 带凭据的远端 URL 在接口与任务详情页都只
 // ---------------------------------------------------------------------------
 
 test('RFC-319 REPO-38b: 取消任务之后工作树连同内容仍在 worktrees/{repo-slug}/{task-id} 上，产品自己也还读得到它', async () => {
+  await ensureRunDaemon()
   const repo = seedPlainRepo('cancel')
 
   // hold 文件把「这一回合还在飞」做成确定性的：stub 起来后落 `<hold>.started`，
@@ -479,6 +500,7 @@ test('RFC-319 REPO-38b: 取消任务之后工作树连同内容仍在 worktrees/
 // ---------------------------------------------------------------------------
 
 test('RFC-319 REPO-38c: 恢复失败任务时，重试节点的工作树被 pre_snapshot 带回快照那一刻——快照后的改动与新文件一并消失', async () => {
+  await ensureFailDaemon()
   const repo = seedPlainRepo('resume')
   const taskId = await launchTask(failDaemon, failFixtures, {
     name: 'rfc319-repo38c',
@@ -570,6 +592,7 @@ test('RFC-319 REPO-38c: 恢复失败任务时，重试节点的工作树被 pre_
 // ---------------------------------------------------------------------------
 
 test('RFC-319 REPO-17: 自动提交推送落在远端的那笔提交——内容、LLM 生成的信息、提交人身份逐项对得上 @nightly', async () => {
+  await ensureCommitDaemon()
   const remote = seedBareRemote('push')
   const branch = 'rfc319-repo17'
   const taskId = await launchTask(commitDaemon, commitFixtures, {
@@ -631,6 +654,7 @@ test('RFC-319 REPO-17: 自动提交推送落在远端的那笔提交——内容
 // ---------------------------------------------------------------------------
 
 test('RFC-319 REPO-19: 任务没有产生任何净改动时，既不生成 commit&push 行，也不往远端推出任何分支 @nightly', async () => {
+  await ensureRunDaemon()
   const remote = seedBareRemote('empty')
   const before = branchesOf(remote)
   expect(before, '夹具远端一开始就不止 main ⇒ 下面的「没多出分支」判据是空洞的').toEqual(['main'])
@@ -671,6 +695,7 @@ test('RFC-319 REPO-19: 任务没有产生任何净改动时，既不生成 commi
 // ---------------------------------------------------------------------------
 
 test('RFC-319 REPO-X3: 配置了排除模式之后，被排除的文件真的进不了提交——同一份改动在开关两侧结局相反 @nightly', async () => {
+  await ensureCommitDaemon()
   const dbPatterns = async (patterns: string[]): Promise<void> => {
     const res = await req(commitDaemon, '/api/config', {
       method: 'PUT',
@@ -748,6 +773,7 @@ const PNG_BYTES = Buffer.from(
 test('RFC-319 REPO-37: 工作树字节代理只把工作树内的文件按真实类型交出来——越界与非成员各自被挡在门外 @nightly', async ({
   page,
 }) => {
+  await ensureRunDaemon()
   const repo = seedPlainRepo('proxy')
   const taskId = await launchTask(runDaemon, runFixtures, {
     name: 'rfc319-repo37',
@@ -839,6 +865,7 @@ const OVERSIZED_BYTES = 3 * 1024 * 1024 + 7
 test('RFC-319 REPO-X1: 工作目录页签逐层懒加载、预览真实内容、超过 2 MiB 只给提示但仍可下载原始字节 @nightly', async ({
   page,
 }) => {
+  await ensureRunDaemon()
   const repo = seedPlainRepo('files')
   const taskId = await launchTask(runDaemon, runFixtures, {
     name: 'rfc319-repox1',
@@ -972,6 +999,7 @@ test('RFC-319 REPO-X1: 工作目录页签逐层懒加载、预览真实内容、
 test('RFC-319 REPO-X2: 变更页签渲染的是真工作树算出来的 git diff——改动、新增、未跟踪三类文件都在，正文是真实新增行 @nightly', async ({
   page,
 }) => {
+  await ensureRunDaemon()
   const repo = seedPlainRepo('diff')
   const taskId = await launchTask(runDaemon, runFixtures, {
     name: 'rfc319-repox2',

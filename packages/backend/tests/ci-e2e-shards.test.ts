@@ -110,6 +110,7 @@ describe('duration partitions', () => {
     'e2e/d.spec.ts': 20_000,
   })
   for (const [platform, total] of [
+    ['linux', 4],
     ['linux', 3],
     ['macos', 3],
     ['macos', 4],

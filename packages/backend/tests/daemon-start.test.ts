@@ -4,7 +4,7 @@ import { DAEMON_BOOT_STEPS } from '../src/bootstrap/daemonLifecycleProgram'
 // neither execute its configured binary nor fail because that binary is
 // missing/incompatible; version admission belongs to explicit runtime checks.
 
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import {
   chmodSync,
   existsSync,
@@ -230,19 +230,30 @@ describe('daemon start — HTTP contract on a shared bootstrapped daemon (M1 P-1
 })
 
 // Lifecycle tests need independent daemon processes (restart / second-instance
-// lock), so they keep a fresh home + their own spawns per test.
+// lock), so they keep a fresh home + their own spawns per test, bounded to 3
+// concurrent lifecycle daemons to avoid runner contention.
 describe('daemon start — lifecycle (per-test daemon)', () => {
-  let tmp: string
-  let env: Record<string, string>
+  const MAX_CONCURRENT_LIFECYCLE = 3
+  let activeLifecycle = 0
+  const waitingLifecycle: Array<() => void> = []
 
-  beforeEach(() => {
-    tmp = mkdtempSync(join(tmpdir(), 'aw-daemon-'))
-    env = { ...(process.env as Record<string, string>), AGENT_WORKFLOW_HOME: tmp }
-  })
-
-  afterEach(() => {
-    rmSync(tmp, { recursive: true, force: true })
-  })
+  async function withTempHome<T>(
+    fn: (tmp: string, env: Record<string, string>) => Promise<T>,
+  ): Promise<T> {
+    while (activeLifecycle >= MAX_CONCURRENT_LIFECYCLE) {
+      await new Promise<void>((resolveWait) => waitingLifecycle.push(resolveWait))
+    }
+    activeLifecycle++
+    const tmp = mkdtempSync(join(tmpdir(), 'aw-daemon-'))
+    const env = { ...(process.env as Record<string, string>), AGENT_WORKFLOW_HOME: tmp }
+    try {
+      return await fn(tmp, env)
+    } finally {
+      rmSync(tmp, { recursive: true, force: true })
+      activeLifecycle--
+      waitingLifecycle.shift()?.()
+    }
+  }
 
   // Two full daemon boots, and each `waitForReady` below already grants ten
   // seconds — so the case declared a twenty-second intent inside bun's default
@@ -255,186 +266,222 @@ describe('daemon start — lifecycle (per-test daemon)', () => {
   // time-dependent: the token either survives a restart or it does not. That is
   // the distinction between a timeout caused by a race (never paper over it)
   // and one caused by work that outgrew its allowance.
-  test('token + config persist across daemon restarts', async () => {
-    let token1: string
-    {
-      const child = spawnDaemon(env)
-      try {
-        ;({ token: token1 } = await waitForReady(child.stdout, 10_000))
-      } finally {
-        child.kill('SIGTERM')
-        await child.exited
-      }
-    }
-    {
-      const child = spawnDaemon(env)
-      try {
-        const { token: token2 } = await waitForReady(child.stdout, 10_000)
-        expect(token2).toBe(token1)
-      } finally {
-        child.kill('SIGTERM')
-        await child.exited
-      }
-    }
+  test.concurrent(
+    'token + config persist across daemon restarts',
+    async () => {
+      await withTempHome(async (tmp, env) => {
+        let token1: string
+        {
+          const child = spawnDaemon(env)
+          try {
+            ;({ token: token1 } = await waitForReady(child.stdout, 10_000))
+          } finally {
+            child.kill('SIGTERM')
+            await child.exited
+          }
+        }
+        {
+          const child = spawnDaemon(env)
+          try {
+            const { token: token2 } = await waitForReady(child.stdout, 10_000)
+            expect(token2).toBe(token1)
+          } finally {
+            child.kill('SIGTERM')
+            await child.exited
+          }
+        }
 
-    // Token file mode preserved across restarts.
-    const tokenFile = join(tmp, 'token')
-    expect(existsSync(tokenFile)).toBe(true)
-    // RFC-254 T32: same reasoning as `auth-token.test.ts` — on Windows `chmod`
-    // is a no-op and `stat` synthesizes 0o666 for everything, so 0o600 is not a
-    // fact about this file there. What this assertion is really for — that a
-    // restart PRESERVES the token file rather than recreating it wide open — is
-    // asserted on both platforms by pinning whichever value the platform can
-    // actually report.
-    expect(statSync(tokenFile).mode & 0o777).toBe(
-      statMetadataIsAuthoritative(process.platform) ? 0o600 : 0o666,
-    )
+        // Token file mode preserved across restarts.
+        const tokenFile = join(tmp, 'token')
+        expect(existsSync(tokenFile)).toBe(true)
+        // RFC-254 T32: same reasoning as `auth-token.test.ts` — on Windows `chmod`
+        // is a no-op and `stat` synthesizes 0o666 for everything, so 0o600 is not a
+        // fact about this file there. What this assertion is really for — that a
+        // restart PRESERVES the token file rather than recreating it wide open — is
+        // asserted on both platforms by pinning whichever value the platform can
+        // actually report.
+        expect(statSync(tokenFile).mode & 0o777).toBe(
+          statMetadataIsAuthoritative(process.platform) ? 0o600 : 0o666,
+        )
 
-    // Daemon log accumulated info.
-    const logFile = join(tmp, 'logs', 'daemon.log')
-    expect(existsSync(logFile)).toBe(true)
-    const logged = readFileSync(logFile, 'utf-8')
-    expect(logged).toContain('lock acquired')
-    expect(logged).not.toContain('opencode probe ok')
-    expect(logged).toContain('db ready')
-  }, 30_000)
+        // Daemon log accumulated info.
+        const logFile = join(tmp, 'logs', 'daemon.log')
+        expect(existsSync(logFile)).toBe(true)
+        const logged = readFileSync(logFile, 'utf-8')
+        expect(logged).toContain('lock acquired')
+        expect(logged).not.toContain('opencode probe ok')
+        expect(logged).toContain('db ready')
+      })
+    },
+    30_000,
+  )
 
-  test('missing OpenCode binary does not block startup and health reports not probed', async () => {
-    const configPath = join(tmp, 'config.json')
-    loadConfig(configPath)
-    applyConfigPatch(configPath, { opencodePath: join(tmp, 'missing-opencode') })
+  test.concurrent(
+    'missing OpenCode binary does not block startup and health reports not probed',
+    async () => {
+      await withTempHome(async (tmp, env) => {
+        const configPath = join(tmp, 'config.json')
+        loadConfig(configPath)
+        applyConfigPatch(configPath, { opencodePath: join(tmp, 'missing-opencode') })
 
-    const child = spawnDaemon(env)
-    try {
-      const { url } = await waitForReady(child.stdout, 10_000)
-      const res = await fetch(`${url}health`)
-      expect(res.status).toBe(200)
-      const health = (await res.json()) as { opencodeVersion: string | null }
-      expect(health.opencodeVersion).toBeNull()
-    } finally {
-      try {
-        child.kill('SIGTERM')
-      } catch {
-        /* child may already have exited on a regression */
-      }
-      await child.exited
-    }
-    // 预算必须**大于**自己内部那个 `waitForReady(…, 10_000)`：这一条此前跑在 bun 的 5s
-    // 默认预算上，于是「daemon 起得够快」才过——macOS 分片上 2026-09-12 实红两条。
-  }, 30_000)
+        const child = spawnDaemon(env)
+        try {
+          const { url } = await waitForReady(child.stdout, 10_000)
+          const res = await fetch(`${url}health`)
+          expect(res.status).toBe(200)
+          const health = (await res.json()) as { opencodeVersion: string | null }
+          expect(health.opencodeVersion).toBeNull()
+        } finally {
+          try {
+            child.kill('SIGTERM')
+          } catch {
+            /* child may already have exited on a regression */
+          }
+          await child.exited
+        }
+      })
+      // 预算必须**大于**自己内部那个 `waitForReady(…, 10_000)`：这一条此前跑在 bun 的 5s
+      // 默认预算上，于是「daemon 起得够快」才过——macOS 分片上 2026-09-12 实红两条。
+    },
+    30_000,
+  )
 
-  test('startup never executes a configured OpenCode binary, regardless of reported version', async () => {
-    const marker = join(tmp, 'opencode-was-executed')
-    const poison = join(tmp, 'poison-opencode')
-    writeFileSync(
-      poison,
-      `#!/bin/sh
+  test.concurrent(
+    'startup never executes a configured OpenCode binary, regardless of reported version',
+    async () => {
+      await withTempHome(async (tmp, env) => {
+        const marker = join(tmp, 'opencode-was-executed')
+        const poison = join(tmp, 'poison-opencode')
+        writeFileSync(
+          poison,
+          `#!/bin/sh
 : > "$RFC226_OPENCODE_MARKER"
 printf '%s\\n' 'stub-opencode custom-build'
 `,
-    )
-    chmodSync(poison, 0o755)
-    const configPath = join(tmp, 'config.json')
-    loadConfig(configPath)
-    applyConfigPatch(configPath, { opencodePath: poison })
+        )
+        chmodSync(poison, 0o755)
+        const configPath = join(tmp, 'config.json')
+        loadConfig(configPath)
+        applyConfigPatch(configPath, { opencodePath: poison })
 
-    const child = spawnDaemon({ ...env, RFC226_OPENCODE_MARKER: marker })
-    try {
-      await waitForReady(child.stdout, 10_000)
-      expect(existsSync(marker)).toBe(false)
-    } finally {
-      try {
-        child.kill('SIGTERM')
-      } catch {
-        /* child may already have exited on a regression */
-      }
-      await child.exited
-    }
-  }, 30_000)
+        const child = spawnDaemon({ ...env, RFC226_OPENCODE_MARKER: marker })
+        try {
+          await waitForReady(child.stdout, 10_000)
+          expect(existsSync(marker)).toBe(false)
+        } finally {
+          try {
+            child.kill('SIGTERM')
+          } catch {
+            /* child may already have exited on a regression */
+          }
+          await child.exited
+        }
+      })
+    },
+    30_000,
+  )
 
   // The readiness helper intentionally allows a loaded daemon boot ten
   // seconds. Bun's five-second default must not preempt that contract before
   // the second process can exercise the already-held lock.
-  test('a second daemon start is rejected while the first holds the lock', async () => {
-    const first = spawnDaemon(env)
-    try {
-      await waitForReady(first.stdout, 10_000)
+  test.concurrent(
+    'a second daemon start is rejected while the first holds the lock',
+    async () => {
+      await withTempHome(async (_tmp, env) => {
+        const first = spawnDaemon(env)
+        try {
+          await waitForReady(first.stdout, 10_000)
 
-      const second = spawnDaemon(env)
-      const exitCode = await second.exited
-      expect(exitCode).toBe(1)
-      const stderr = await new Response(second.stderr).text()
-      expect(stderr).toContain('another daemon is already running')
-      expect(stderr).toContain(`PID ${first.pid ?? -1}`)
-    } finally {
-      first.kill('SIGTERM')
-      await first.exited
-    }
-  }, 20_000)
+          const second = spawnDaemon(env)
+          const exitCode = await second.exited
+          expect(exitCode).toBe(1)
+          const stderr = await new Response(second.stderr).text()
+          expect(stderr).toContain('another daemon is already running')
+          expect(stderr).toContain(`PID ${first.pid ?? -1}`)
+        } finally {
+          first.kill('SIGTERM')
+          await first.exited
+        }
+      })
+    },
+    20_000,
+  )
 
-  test('a dev watcher start cannot replace a regular daemon', async () => {
-    const first = spawnDaemon(env)
-    try {
-      const { url } = await waitForReady(first.stdout, 10_000)
+  test.concurrent(
+    'a dev watcher start cannot replace a regular daemon',
+    async () => {
+      await withTempHome(async (_tmp, env) => {
+        const first = spawnDaemon(env)
+        try {
+          const { url } = await waitForReady(first.stdout, 10_000)
 
-      const second = spawnDaemon({ ...env, AGENT_WORKFLOW_DEV_LOCK_HANDOFF_MS: '3000' })
-      expect(await second.exited).toBe(1)
-      expect(await new Response(second.stderr).text()).toContain(
-        'another daemon is already running',
-      )
+          const second = spawnDaemon({ ...env, AGENT_WORKFLOW_DEV_LOCK_HANDOFF_MS: '3000' })
+          expect(await second.exited).toBe(1)
+          expect(await new Response(second.stderr).text()).toContain(
+            'another daemon is already running',
+          )
 
-      // Probing a regular owner's control endpoint must not send it a shutdown
-      // request as a side effect of starting the development command.
-      expect((await fetch(`${url}health`)).status).toBe(200)
-    } finally {
-      first.kill('SIGTERM')
-      await first.exited
-    }
-    // 它自己起两个 daemon 进程、`waitForReady` 一条就给到 10s、handoff 又是 3s——
-    // 内部等待之和早就超过 bun 默认的 5s 总预算，漏写显式预算纯属疏忽（同文件邻近
-    // 三条分别写着 30s / 20s / 15s）。CI run 33589653435（macos shard 3/4）咬到 5013ms。
-  }, 30_000)
+          // Probing a regular owner's control endpoint must not send it a shutdown
+          // request as a side effect of starting the development command.
+          expect((await fetch(`${url}health`)).status).toBe(200)
+        } finally {
+          first.kill('SIGTERM')
+          await first.exited
+        }
+      })
+      // 它自己起两个 daemon 进程、`waitForReady` 一条就给到 10s、handoff 又是 3s——
+      // 内部等待之和早就超过 bun 默认的 5s 总预算，漏写显式预算纯属疏忽（同文件邻近
+      // 三条分别写着 30s / 20s / 15s）。CI run 33589653435（macos shard 3/4）咬到 5013ms。
+    },
+    30_000,
+  )
 
   // CI 37761392727: shutdown was accepted, but the test-only 3s handoff
   // expired before the prior generation released its lock. Use the package dev
   // command's 35s handoff. The replacement readiness wait includes that handoff
   // plus its original 10s boot; the first readiness wait stays at 10s.
   // The 60s case budget also covers cleanup; original exit/health assertions stay.
-  test('dev watcher replacement drains the previous generation before taking its lock', async () => {
-    const devEnv = { ...env, AGENT_WORKFLOW_DEV_LOCK_HANDOFF_MS: '35000' }
-    const first = spawnDaemon(devEnv)
-    let second: ReturnType<typeof spawnDaemon> | undefined
-    try {
-      await waitForReady(first.stdout, 10_000)
-      second = spawnDaemon(devEnv)
-
-      // Bun --watch does not retire the old generation until its replacement
-      // is ready. The replacement must therefore request the old dev daemon's
-      // normal graceful shutdown itself; waiting for Bun creates a deadlock.
-      const [firstExitCode, { url }] = await Promise.all([
-        first.exited,
-        waitForReady(second.stdout, 45_000),
-      ])
-      expect(firstExitCode).toBe(0)
-      const health = await fetch(`${url}health`)
-      expect(health.status).toBe(200)
-    } finally {
-      try {
-        first.kill('SIGTERM')
-      } catch {
-        /* already stopped */
-      }
-      await first.exited
-      if (second !== undefined) {
+  test.concurrent(
+    'dev watcher replacement drains the previous generation before taking its lock',
+    async () => {
+      await withTempHome(async (_tmp, env) => {
+        const devEnv = { ...env, AGENT_WORKFLOW_DEV_LOCK_HANDOFF_MS: '35000' }
+        const first = spawnDaemon(devEnv)
+        let second: ReturnType<typeof spawnDaemon> | undefined
         try {
-          second.kill('SIGTERM')
-        } catch {
-          /* old behavior exits before the handoff */
+          await waitForReady(first.stdout, 10_000)
+          second = spawnDaemon(devEnv)
+
+          // Bun --watch does not retire the old generation until its replacement
+          // is ready. The replacement must therefore request the old dev daemon's
+          // normal graceful shutdown itself; waiting for Bun creates a deadlock.
+          const [firstExitCode, { url }] = await Promise.all([
+            first.exited,
+            waitForReady(second.stdout, 45_000),
+          ])
+          expect(firstExitCode).toBe(0)
+          const health = await fetch(`${url}health`)
+          expect(health.status).toBe(200)
+        } finally {
+          try {
+            first.kill('SIGTERM')
+          } catch {
+            /* already stopped */
+          }
+          await first.exited
+          if (second !== undefined) {
+            try {
+              second.kill('SIGTERM')
+            } catch {
+              /* old behavior exits before the handoff */
+            }
+            await second.exited
+          }
         }
-        await second.exited
-      }
-    }
-  }, 60_000)
+      })
+    },
+    60_000,
+  )
 })
 
 // --- helpers ---
