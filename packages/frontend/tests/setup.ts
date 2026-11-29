@@ -113,7 +113,7 @@ function restoreBrowserShell(snapshot: BrowserShellSnapshot): void {
 // then fires after happy-dom has torn `window` down — producing "ReferenceError:
 // window is not defined" inside react-dom's scheduler. Draining one
 // macrotask + microtask cycle after each test gives React a chance to finish.
-import { afterEach, beforeEach, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, vi } from 'vitest'
 import { cleanup, configure } from '@testing-library/react'
 
 // RFC-254: Testing Library's `findBy*` / `waitFor` default to a 1000ms retry
@@ -198,5 +198,60 @@ afterEach(async () => {
 // `enumPicker.otherPlaceholder`). vitest setup is an ES module, so
 // top-level await is supported here.
 const { default: i18n } = await import('../src/i18n')
+
+interface WorkerBaseline {
+  readonly language: string | undefined
+  readonly browserShell: BrowserShellSnapshot
+}
+
+const WORKER_BASELINE_KEY = Symbol.for('agent-workflow.vitest.workerBaseline')
+
+function getOrCaptureWorkerBaseline(): WorkerBaseline {
+  const holder = globalThis as Record<PropertyKey, unknown>
+  const existing = holder[WORKER_BASELINE_KEY] as WorkerBaseline | undefined
+  if (existing !== undefined) return existing
+  const captured: WorkerBaseline = {
+    language: i18n.resolvedLanguage ?? i18n.language,
+    browserShell: snapshotBrowserShell(),
+  }
+  holder[WORKER_BASELINE_KEY] = captured
+  return captured
+}
+
+const workerBaseline = getOrCaptureWorkerBaseline()
+
+async function restoreWorkerBaseline(): Promise<void> {
+  if (vi.isFakeTimers()) vi.useRealTimers()
+  cleanup()
+  localStorage.clear()
+  sessionStorage.clear()
+  if (
+    workerBaseline.language !== undefined &&
+    (i18n.resolvedLanguage ?? i18n.language) !== workerBaseline.language
+  ) {
+    await i18n.changeLanguage(workerBaseline.language)
+    // i18next-browser-languagedetector caches the active locale into localStorage on changeLanguage.
+    localStorage.clear()
+  }
+  restoreBrowserShell(workerBaseline.browserShell)
+  vi.restoreAllMocks()
+  resetDeploymentModeForTest()
+  setInboxOpen(false)
+  resetUnexpectedNetworkRequests()
+  installUnexpectedNetworkGuard()
+}
+
+// RFC-634: under `dom-shared` (`isolate: false`), files share module singletons (such as `i18n`
+// and stores). Restore the worker's clean initial baseline before and after every test file so a
+// file-level `beforeAll` locale/storage/DOM mutation never leaks into a shuffled neighbor file.
+await restoreWorkerBaseline()
+
+beforeAll(async () => {
+  await restoreWorkerBaseline()
+})
+
+afterAll(async () => {
+  await restoreWorkerBaseline()
+})
 
 export {}
