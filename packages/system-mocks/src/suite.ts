@@ -137,8 +137,24 @@ class SystemMockGateway {
     if (this.#closed) return
     this.#closed = true
     await this.#mcp.close()
+    this.#server.closeAllConnections?.()
     await new Promise<void>((resolve) => this.#server.close(() => resolve()))
-    await rm(this.#suiteRoot, { recursive: true, force: true })
+    try {
+      await rm(this.#suiteRoot, {
+        recursive: true,
+        force: true,
+        maxRetries: 25,
+        retryDelay: 200,
+      })
+    } catch (error) {
+      const code =
+        error !== null && typeof error === 'object' && 'code' in error
+          ? String((error as { code?: unknown }).code)
+          : ''
+      if (process.platform !== 'win32' || !['EBUSY', 'EPERM', 'ENOTEMPTY'].includes(code)) {
+        throw error
+      }
+    }
   }
 
   async #handle(request: IncomingMessage, response: ServerResponse): Promise<void> {

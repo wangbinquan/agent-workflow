@@ -184,7 +184,12 @@ export class CodeHostStore {
   async reset(): Promise<void> {
     this.#projects.clear()
     this.#nextId = 1000
-    await rm(join(this.#suiteRoot, 'code-hosts'), { recursive: true, force: true })
+    await rm(join(this.#suiteRoot, 'code-hosts'), {
+      recursive: true,
+      force: true,
+      maxRetries: 25,
+      retryDelay: 200,
+    })
   }
 
   async seed(seed: MockCodeHostSeed): Promise<MockCodeHostProject> {
@@ -218,7 +223,19 @@ export class CodeHostStore {
       })
     }
     const headSha = await runChecked('git', ['rev-parse', 'HEAD'], { cwd: worktree })
-    await runChecked('git', ['clone', '-q', '--bare', worktree, repositoryPath])
+    await runChecked('git', [
+      '-c',
+      'gc.auto=0',
+      '-c',
+      'maintenance.auto=false',
+      'clone',
+      '-q',
+      '--bare',
+      worktree,
+      repositoryPath,
+    ])
+    await runChecked('git', ['config', 'gc.auto', '0'], { cwd: repositoryPath })
+    await runChecked('git', ['config', 'maintenance.auto', 'false'], { cwd: repositoryPath })
     await runChecked('git', ['update-ref', specialRef(seed.provider, number), headSha], {
       cwd: repositoryPath,
     })
