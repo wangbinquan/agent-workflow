@@ -49,6 +49,7 @@ import {
 } from '../../../scripts/ci/classify-ci-changes'
 import { runBackendFrontendContractTests } from '../../../scripts/ci/run-backend-frontend-contract-tests'
 import {
+  buildBunTestCommand,
   buildShardWorkerEnv,
   mergeLcovReports,
   runBackendShard,
@@ -78,6 +79,17 @@ describe('RFC-632 Track A1 — intra-runner worker pools, selective PG slot env 
     )
     expect(pgOnly.AGENT_WORKFLOW_HOME).toBe('/tmp/w0/home')
     expect(pgOnly.AGENT_WORKFLOW_TEST_SHARD_HOME).toBe('/tmp/w0/home')
+
+    const singleWorkerCmd = buildBunTestCommand(
+      { seed: '7', timingsOut: '/tmp/t.json', coverage: false },
+      ['packages/backend/tests/a.test.ts'],
+    )
+    expect(singleWorkerCmd.some((arg) => arg.startsWith('--timeout='))).toBe(false)
+    const multiWorkerCmd = buildBunTestCommand(
+      { seed: '7', timingsOut: '/tmp/t.json', coverage: false, timeoutMs: 15_000 },
+      ['packages/backend/tests/a.test.ts'],
+    )
+    expect(multiWorkerCmd).toContain('--timeout=15000')
     expect(pgOnly.AGENT_WORKFLOW_TEST_SHARD_TMP).toBe('/tmp/w0/tmp')
     expect(pgOnly.TMPDIR).toBe('/tmp/w0/tmp')
     expect(pgOnly.AW_TEST_FIXTURE_CACHE_DIR).toBe('/tmp/shared-fixtures')
