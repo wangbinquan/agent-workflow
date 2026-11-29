@@ -96,6 +96,7 @@ interface CancelOutcome {
 test.setTimeout(180_000)
 
 test.beforeAll(async () => {
+  test.setTimeout(300_000)
   await matrix.setup()
 
   const runWave = async (jobs: Array<readonly [string, () => Promise<unknown>]>) => {

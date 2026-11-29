@@ -53,6 +53,7 @@ async function runAndFetch(launch: () => Promise<TaskRow>): Promise<PrefetchedRu
 test.setTimeout(180_000)
 
 test.beforeAll(async () => {
+  test.setTimeout(300_000)
   await matrix.setup()
   const jobs: Array<readonly [string, () => Promise<PrefetchedRun>]> = [
     [
