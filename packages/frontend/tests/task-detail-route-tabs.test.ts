@@ -47,6 +47,17 @@ describe('task-detail search syntax', () => {
     })
   })
 
+  test('validator normalizes pre-merge worktree tab aliases to changes while preserving search payload', () => {
+    expect(validateTaskDetailSearch({ tab: 'worktree-diff', focus: 'node-1' })).toEqual({
+      tab: 'changes',
+      focus: 'node-1',
+    })
+    expect(validateTaskDetailSearch({ tab: 'worktree-structure', trace: 7 })).toEqual({
+      tab: 'changes',
+      trace: 7,
+    })
+  })
+
   test('functional tab updater changes only tab', () => {
     expect(withTaskDetailTab({ tab: 'details', focus: 'node-1', trace: 2 }, 'node-runs')).toEqual({
       tab: 'node-runs',
