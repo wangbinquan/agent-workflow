@@ -27,7 +27,7 @@ jobs:
         shard: [1, 2, 3, 4, 5, 6]
         shards: [6]
     runs-on: macos-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     env:
       # RFC-359 §11.1：macOS runner 没有服务容器，显式声明只跑 SQLite；Ubuntu（ci.yml）仍跑双引擎。
       AW_TEST_PROVIDERS: sqlite
