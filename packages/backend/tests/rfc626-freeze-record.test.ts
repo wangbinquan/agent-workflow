@@ -755,7 +755,7 @@ describeV1Providers('RFC-626 freeze record', (h) => {
         watch.close()
       }
     })
-}, { initialSourceVersion: 'head' })
+})
 
 describe('RFC-626 freeze record file', () => {
   const preflight = {

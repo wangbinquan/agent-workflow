@@ -78,7 +78,7 @@ interface EditorWorkflowFixture {
   workflowId: string
 }
 
-interface Rfc321CredsFixture {
+interface Rfc321SettingsFixture {
   daemon: DaemonHandle
   seededAt: Date
 }
@@ -93,7 +93,7 @@ interface VisualRegressionWorkerFixtures {
   cleanLightDaemon: DaemonHandle | null
   seededResourcesDaemon: SeededResourcesFixture | null
   editorWorkflowDaemon: EditorWorkflowFixture | null
-  rfc321CredsDaemon: Rfc321CredsFixture | null
+  rfc321SettingsDaemon: Rfc321SettingsFixture | null
   terminalTaskDaemon: TerminalTaskFixture | null
 }
 
@@ -160,7 +160,7 @@ const test = base.extend<VisualRegressionTestFixtures, VisualRegressionWorkerFix
     },
     { scope: 'worker' },
   ],
-  rfc321CredsDaemon: [
+  rfc321SettingsDaemon: [
     // eslint-disable-next-line no-empty-pattern
     async ({}, use) => {
       if (!RUN_VISUAL_REGRESSION) {
@@ -438,7 +438,7 @@ async function seedRfc321AccountCredentials(d: DaemonHandle): Promise<void> {
 
 async function openRfc321AccountScene(
   page: Page,
-  fixture: Rfc321CredsFixture,
+  fixture: Rfc321SettingsFixture,
   theme: 'light' | 'dark',
 ): Promise<Locator> {
   const { daemon: d, seededAt } = fixture
@@ -1279,17 +1279,20 @@ test.describe('RFC-054 W2-5 — visual regression on key pages', () => {
 
   test('RFC-321 account code-push credentials · 1280 light', async ({
     page,
-    rfc321CredsDaemon,
+    rfc321SettingsDaemon,
   }) => {
-    const fixture = requireWorkerFixture(rfc321CredsDaemon, 'rfc321CredsDaemon')
+    const fixture = requireWorkerFixture(rfc321SettingsDaemon, 'rfc321SettingsDaemon')
     await page.setViewportSize({ width: 1280, height: 900 })
     await openRfc321AccountScene(page, fixture, 'light')
     await waitForStableAuthenticatedShell(page)
     await expect(page).toHaveScreenshot('rfc321-account-code-push-1280-light.png', SNAPSHOT_OPTS)
   })
 
-  test('RFC-321 account code-push credentials · 1280 dark', async ({ page, rfc321CredsDaemon }) => {
-    const fixture = requireWorkerFixture(rfc321CredsDaemon, 'rfc321CredsDaemon')
+  test('RFC-321 account code-push credentials · 1280 dark', async ({
+    page,
+    rfc321SettingsDaemon,
+  }) => {
+    const fixture = requireWorkerFixture(rfc321SettingsDaemon, 'rfc321SettingsDaemon')
     await page.setViewportSize({ width: 1280, height: 900 })
     await openRfc321AccountScene(page, fixture, 'dark')
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
@@ -1297,8 +1300,11 @@ test.describe('RFC-054 W2-5 — visual regression on key pages', () => {
     await expect(page).toHaveScreenshot('rfc321-account-code-push-1280-dark.png', SNAPSHOT_OPTS)
   })
 
-  test('RFC-321 account code-push credentials · 390 light', async ({ page, rfc321CredsDaemon }) => {
-    const fixture = requireWorkerFixture(rfc321CredsDaemon, 'rfc321CredsDaemon')
+  test('RFC-321 account code-push credentials · 390 light', async ({
+    page,
+    rfc321SettingsDaemon,
+  }) => {
+    const fixture = requireWorkerFixture(rfc321SettingsDaemon, 'rfc321SettingsDaemon')
     // Keep the phone breakpoint while making both full-width cards visible in
     // one component baseline; the functional E2E owns the canonical 390×844
     // scroll journey.
@@ -1313,8 +1319,11 @@ test.describe('RFC-054 W2-5 — visual regression on key pages', () => {
     )
   })
 
-  test('RFC-321 account code-push credentials · 390 dark', async ({ page, rfc321CredsDaemon }) => {
-    const fixture = requireWorkerFixture(rfc321CredsDaemon, 'rfc321CredsDaemon')
+  test('RFC-321 account code-push credentials · 390 dark', async ({
+    page,
+    rfc321SettingsDaemon,
+  }) => {
+    const fixture = requireWorkerFixture(rfc321SettingsDaemon, 'rfc321SettingsDaemon')
     await page.setViewportSize({ width: 390, height: 1600 })
     const panel = await openRfc321AccountScene(page, fixture, 'dark')
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')

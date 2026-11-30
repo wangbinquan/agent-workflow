@@ -191,7 +191,7 @@ describe('RFC-349 hosted external PostgreSQL evidence contract', () => {
       ', ',
     )
     expect(matrix.shard).toBe(
-      `\${{ fromJSON(inputs.run_backend_full && '[${coreShardList}]' || '[1]') }}`,
+      `\${{ fromJSON(inputs.backend_test_mode == 'full' && '[${coreShardList}]' || '[1]') }}`,
     )
     expect(matrix.shards).toEqual([BACKEND_CORE_SHARDS])
     expect(matrix.include).toBeUndefined()
@@ -227,9 +227,10 @@ describe('RFC-349 hosted external PostgreSQL evidence contract', () => {
     const macosMatrix = parse(
       readFileSync(resolve(ROOT, '.github', 'workflows', 'backend-macos-nightly.yml'), 'utf8'),
     ).jobs['test-backend-macos'].strategy.matrix
-    // 2026-10-29：RFC-395 语料让 macOS 12 片各跑 9~15 分钟、8/12 撞上预算，加 runner 到 18 片。
-    expect(macosMatrix.shard).toEqual(Array.from({ length: 18 }, (_, index) => index + 1))
-    expect(macosMatrix.shards).toEqual([18])
+    // RFC-635 Track D5: SQLite-only macOS nightly uses --shared-pool --workers=3 across 6 shards
+    // (compacted from 18 shards after 4-pool batching + openDb template cache).
+    expect(macosMatrix.shard).toEqual(Array.from({ length: 6 }, (_, index) => index + 1))
+    expect(macosMatrix.shards).toEqual([6])
     // 全量 e2e 腿不得重新加上 PR 档的过滤，否则 `@nightly` 会全域失守：删掉的那 9 条
     // lane 里的 e2e 正是靠「不过滤」才和它等价。只看真正执行的 `run:` 行——这份 YAML 的
     // 注释里就写着 PR 档用 `--grep-invert '@nightly'`，全文匹配会把注释也算进去。
@@ -251,7 +252,7 @@ describe('RFC-349 hosted external PostgreSQL evidence contract', () => {
     type BackendJob = {
       'runs-on': string
       strategy: { matrix: { os?: string[] } }
-      steps: { uses?: string; run?: string; if?: string }[]
+      steps: { uses?: string; run?: string; if?: string; env?: Record<string, string> }[]
     }
     const workflow = (name: string) =>
       parse(readFileSync(resolve(ROOT, '.github', 'workflows', name), 'utf8'))
@@ -261,22 +262,29 @@ describe('RFC-349 hosted external PostgreSQL evidence contract', () => {
     expect(ubuntu.strategy.matrix.os).toEqual(['ubuntu-latest'])
     expect(fullNightly['runs-on']).toBe('ubuntu-latest')
     expect(macos['runs-on']).toBe('macos-latest')
-    // RFC-627: Ubuntu shards pin cli.test.ts and opencode-version.test.ts to shard 1 and install
-    // opencode on shard 1 only; macOS nightly still installs opencode on its native shards.
+    // RFC-627 / RFC-635: Ubuntu shards pin cli.test.ts and opencode-version.test.ts to shard 1
+    // and install opencode on shard 1 only (overlapped in parallel with bun install); macOS
+    // nightly still installs opencode on its native shards.
     expect(SHARD_1_PINNED_FILES).toEqual([
       'packages/backend/tests/cli.test.ts',
       'packages/backend/tests/opencode-version.test.ts',
     ])
-    for (const [backend, expectedIf] of [
-      [ubuntu, 'inputs.run_backend_full && matrix.shard == 1'],
-      [fullNightly, 'matrix.shard == 1'],
+    for (const [backend, expectedEnvKey, expectedEnvExpr, expectedShellGuard] of [
+      [
+        ubuntu,
+        'INSTALL_OPENCODE',
+        "${{ inputs.backend_test_mode == 'full' && matrix.shard == 1 }}",
+        'if [ "$INSTALL_OPENCODE" = "true" ]; then',
+      ],
+      [fullNightly, 'MATRIX_SHARD', '${{ matrix.shard }}', 'if [ "$MATRIX_SHARD" = "1" ]; then'],
     ] as const) {
       expect(backend.steps.some((step) => step.uses?.startsWith('actions/checkout@'))).toBe(true)
       const opencodeStep = backend.steps.find((step) =>
         step.run?.includes('bun install -g opencode-ai@latest'),
       )
       expect(opencodeStep).toBeDefined()
-      expect(opencodeStep?.if).toBe(expectedIf)
+      expect(opencodeStep?.env?.[expectedEnvKey]).toBe(expectedEnvExpr)
+      expect(opencodeStep?.run).toContain(expectedShellGuard)
     }
     expect(macos.steps.some((step) => step.uses?.startsWith('actions/checkout@'))).toBe(true)
     expect(

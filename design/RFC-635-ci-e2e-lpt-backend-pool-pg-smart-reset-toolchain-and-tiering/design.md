@@ -91,7 +91,7 @@
 ### 1.5 A5：视觉回归 worker 级预置 daemon 与 slim install
 
 1. **`e2e/visual-regression.spec.ts`**：
-   - 保留现有 `cleanLightDaemon`（worker-scoped），新增 4 个 worker-scoped 只读预置夹具：`seededResourcesDaemon`（8 场景）、`editorWorkflowDaemon`（8 场景）、`rfc321CredsDaemon`（4 场景）、`terminalTaskDaemon`（2 场景），每个均以 `if (!RUN_VISUAL_REGRESSION) { await use(null); return }` 守卫零启动。
+   - 保留现有 `cleanLightDaemon`（worker-scoped），新增 4 个 worker-scoped 只读预置夹具：`seededResourcesDaemon`（8 场景）、`editorWorkflowDaemon`（8 场景）、`rfc321SettingsDaemon`（4 场景）、`terminalTaskDaemon`（2 场景），每个均以 `if (!RUN_VISUAL_REGRESSION) { await use(null); return }` 守卫零启动。
    - 6 处只读暗色场景通过 `page.route('**/api/config')` 将只读响应的 `theme` 覆写为 `'dark'`（复用 L128 既有模式）；仅 3 处有唯一全局写副作用的场景保留 `isolatedDaemon`。
    - `waitForStableAuthenticatedShell(page: Page)` 保持签名与最后一行 `NAV_GROUPS` 锚点（严守 `e2e-visual-infrastructure.test.ts`），将末尾 500ms `page.waitForLoadState('networkidle')` 替换为 `await page.evaluate(() => document.fonts.ready)` + 既有显式 DOM 稳定断言。
 2. **`e2e/rfc250-visual-states.spec.ts`**：
@@ -147,7 +147,7 @@
    - 将 `rfc395V1Harness.ts:345` 的默认 `resetStrategy` 切为 `'truncate'`，对显式断言新鲜数据库名/OID 的用例（如 `rfc625-source-manifest-native.test.ts:178-205`）显式标注 `{ resetStrategy: 'clone' }`，其余继续依赖 `rfc395FixtureGeneration.ts:385-425` `computePgStructureAndMeta` 在任何 DDL/`agent_workflow_meta` 漂移时 fail-closed 自动回退 `'clone'`。
 2. **`rfc395V3Harness.ts:600-615,755-776`**：
    - 移除在即将 `DROP DATABASE WITH (FORCE)` 的库上白跑 `DROP SCHEMA agent_workflow CASCADE; DROP SCHEMA agent_workflow_meta CASCADE;` 的冗余步骤；当测试使用标准模板目标且未破坏目标库 DDL/meta 指纹时，以 `TRUNCATE` 复用目标库（同步通过 `installTargetSentinel(tx)` 恢复 `"agent_workflow_meta"."schema_migrations"` epoch-2 拒旧哨兵，并直接采样全部序列关系 `(last_value, is_called)` 准确捕获 `setval(seq, N, false)`）。
-3. **补齐单版本 `initialSourceVersion` 与 `R2Harness` 惰性 `referenceDatabase`**：审计全部 `describeV1Providers`/`describeV2Providers`/`describeV3Providers` 套件并补齐缺失的单版本 `initialSourceVersion`（实盘审计补齐 4 处单版本套件，全仓合计 102 处声明覆盖 92 个测试文件；其余系多版本矩阵或无需该项的 V2/V3 套件），并将 `rfc395R2Harness.ts:129-145` 的 `referenceDatabase` 改为按需懒建。
+3. **补齐单版本 `initialSourceVersion` 与 `R2Harness` 惰性 `referenceDatabase`**：审计全部 `describeV1Providers`/`describeV2Providers`/`describeV3Providers` 套件并补齐缺失的单版本 `initialSourceVersion`（实盘审计补齐 2 处单版本套件 `rfc398-epoch1-codec-corrections.test.ts` 与 `rfc395-production-source-manifest.test.ts`，全仓合计 100 处声明覆盖 90 个测试文件；其余系多版本矩阵、自行 `installFrozenSqlite` 建库或无需该项的 V2/V3 套件），并将 `rfc395R2Harness.ts:129-145` 的 `referenceDatabase` 改为按需懒建。
 
 ### 2.4 B4：`main.ts` 子命令懒加载、SQLite release baseline 哨兵缓存与 Job 级摘要记忆化
 

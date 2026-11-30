@@ -53,62 +53,66 @@ test('the manifest carries the frozen V9 correction and relabels only the matchi
   expect(withLogicalCodecCorrections(agents, manifest.codecCorrections)).toBe(agents)
 })
 
-describeV1Providers('RFC-398 epoch-1 codec corrections', (h) => {
-  test('a pre-correction source reads plain permission keys instead of refusing them', async () => {
-    const version = await h.install('pre-seq')
-    const grants = version.contract.tables.find((table) => table.id === 'user_permission_grants')!
-    expect(grants.columns.find((column) => column.name === 'permission')!.logicalCodec).toBe(
-      'json-text',
-    )
-    const users = version.contract.tables.find((table) => table.id === 'users')!
-    const row = frozenValues('users', { id: 'rfc398-regular', username: 'rfc398-regular' })
-    const columns = users.columns.map((column) => column.name).filter((name) => name in row)
-    const placeholder = (index: number) => (h.provider === 'sqlite' ? '?' : `$${index + 1}`)
-    await h.native.execute(
-      `INSERT INTO ${h.table('users')} (${columns.map((name) => `"${name}"`).join(',')}) VALUES (${columns.map((_, i) => placeholder(i)).join(',')})`,
-      columns.map((name) => {
-        const value = row[name]
-        return h.provider === 'sqlite' && typeof value === 'boolean' ? Number(value) : value
-      }),
-    )
-    await h.native.execute(
-      `INSERT INTO ${h.table('user_permission_grants')} (user_id, permission, granted_by_user_id, granted_at) VALUES (${[0, 1, 2, 3].map(placeholder).join(',')})`,
-      ['rfc398-regular', 'users:presence', null, 123],
-    )
-    const source = await h.source()
-    const expected = await source.preflight()
-    const chunk = await source.readChunk('user_permission_grants', null, 10)
-    expect(chunk.decodedRows).toEqual([
-      expect.objectContaining({ user_id: 'rfc398-regular', permission: 'users:presence' }),
-    ])
-    // The offline copy (PostgreSQL scratch copy and SQLite file copy) re-verifies every copied
-    // row with the same corrected codec before replaying 0038 / 0262 to the head contract.
-    const manifest = await h.manifest()
-    const copy =
-      h.provider === 'sqlite'
-        ? await upgradeEpoch1Copy({
-            source: source as Epoch1SqliteSource,
-            expected,
-            manifest,
-            operationRoot: h.operationRoot,
-          })
-        : await upgradeEpoch1Copy({
-            source,
-            manifest,
-            operationRoot: h.operationRoot,
-            createEmptyDatabase: () => createOffline(h),
-          })
-    try {
-      const reader = copy.reader
-      expect((await reader.preflight()).contract?.digest).toBe(manifest.headDigest)
-      expect((await reader.readChunk('user_permission_grants', null, 10)).decodedRows).toEqual([
-        expect.objectContaining({ permission: 'users:presence' }),
+describeV1Providers(
+  'RFC-398 epoch-1 codec corrections',
+  (h) => {
+    test('a pre-correction source reads plain permission keys instead of refusing them', async () => {
+      const version = await h.install('pre-seq')
+      const grants = version.contract.tables.find((table) => table.id === 'user_permission_grants')!
+      expect(grants.columns.find((column) => column.name === 'permission')!.logicalCodec).toBe(
+        'json-text',
+      )
+      const users = version.contract.tables.find((table) => table.id === 'users')!
+      const row = frozenValues('users', { id: 'rfc398-regular', username: 'rfc398-regular' })
+      const columns = users.columns.map((column) => column.name).filter((name) => name in row)
+      const placeholder = (index: number) => (h.provider === 'sqlite' ? '?' : `$${index + 1}`)
+      await h.native.execute(
+        `INSERT INTO ${h.table('users')} (${columns.map((name) => `"${name}"`).join(',')}) VALUES (${columns.map((_, i) => placeholder(i)).join(',')})`,
+        columns.map((name) => {
+          const value = row[name]
+          return h.provider === 'sqlite' && typeof value === 'boolean' ? Number(value) : value
+        }),
+      )
+      await h.native.execute(
+        `INSERT INTO ${h.table('user_permission_grants')} (user_id, permission, granted_by_user_id, granted_at) VALUES (${[0, 1, 2, 3].map(placeholder).join(',')})`,
+        ['rfc398-regular', 'users:presence', null, 123],
+      )
+      const source = await h.source()
+      const expected = await source.preflight()
+      const chunk = await source.readChunk('user_permission_grants', null, 10)
+      expect(chunk.decodedRows).toEqual([
+        expect.objectContaining({ user_id: 'rfc398-regular', permission: 'users:presence' }),
       ])
-    } finally {
-      await copy.close()
-    }
-  }, 300_000)
-}, { initialSourceVersion: 'pre-seq' })
+      // The offline copy (PostgreSQL scratch copy and SQLite file copy) re-verifies every copied
+      // row with the same corrected codec before replaying 0038 / 0262 to the head contract.
+      const manifest = await h.manifest()
+      const copy =
+        h.provider === 'sqlite'
+          ? await upgradeEpoch1Copy({
+              source: source as Epoch1SqliteSource,
+              expected,
+              manifest,
+              operationRoot: h.operationRoot,
+            })
+          : await upgradeEpoch1Copy({
+              source,
+              manifest,
+              operationRoot: h.operationRoot,
+              createEmptyDatabase: () => createOffline(h),
+            })
+      try {
+        const reader = copy.reader
+        expect((await reader.preflight()).contract?.digest).toBe(manifest.headDigest)
+        expect((await reader.readChunk('user_permission_grants', null, 10)).decodedRows).toEqual([
+          expect.objectContaining({ permission: 'users:presence' }),
+        ])
+      } finally {
+        await copy.close()
+      }
+    }, 300_000)
+  },
+  { initialSourceVersion: 'pre-seq' },
+)
 
 async function createOffline(h: V1Harness): Promise<OfflinePostgresqlDatabase> {
   const name = `rfc398_codec_${crypto.randomUUID().replaceAll('-', '')}`

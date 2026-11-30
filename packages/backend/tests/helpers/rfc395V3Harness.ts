@@ -527,28 +527,38 @@ function withV3Target(
       const existing = wrappedPools.get(cacheKey)
       if (existing) return existing
       const rawPool = base.providerPool(role)
-      const wrapped: PostgresqlPool = {
-        async reserve(options) {
-          if (needsEmptyBeforeRawUse) await ensureEmptyTarget()
-          return rawPool.reserve(options)
-        },
-        unsafe(query, parameters) {
-          if (!needsEmptyBeforeRawUse) return rawPool.unsafe(query, parameters)
-          return {
-            then(onfulfilled, onrejected) {
-              return ensureEmptyTarget()
-                .then(() => rawPool.unsafe(query, parameters))
-                .then(onfulfilled, onrejected)
-            },
-            values() {
-              return ensureEmptyTarget().then(() => rawPool.unsafe(query, parameters).values())
-            },
+      const wrapped = new Proxy(rawPool, {
+        get(target, prop, receiver) {
+          if (prop === 'reserve') {
+            return async (options?: Parameters<PostgresqlPool['reserve']>[0]) => {
+              if (needsEmptyBeforeRawUse) await ensureEmptyTarget()
+              return target.reserve(options)
+            }
           }
+          if (prop === 'unsafe') {
+            return (
+              query: Parameters<PostgresqlPool['unsafe']>[0],
+              parameters?: Parameters<PostgresqlPool['unsafe']>[1],
+            ) => {
+              if (!needsEmptyBeforeRawUse) return target.unsafe(query, parameters)
+              return {
+                then(onfulfilled: unknown, onrejected: unknown) {
+                  return ensureEmptyTarget()
+                    .then(() => target.unsafe(query, parameters))
+                    .then(
+                      onfulfilled as ((value: unknown) => unknown) | undefined,
+                      onrejected as ((reason: unknown) => unknown) | undefined,
+                    )
+                },
+                values() {
+                  return ensureEmptyTarget().then(() => target.unsafe(query, parameters).values())
+                },
+              }
+            }
+          }
+          return Reflect.get(target, prop, receiver)
         },
-        close(options) {
-          return rawPool.close(options)
-        },
-      }
+      })
       wrappedPools.set(cacheKey, wrapped)
       return wrapped
     }

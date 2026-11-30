@@ -2,10 +2,11 @@ import type { HistoryVersion } from '../schema/history/types'
 import type { MetaTableDeclaration } from '../schema/history/meta'
 // One synchronous epoch-2 baseline for native SQLite and provider fixtures.
 import { Database } from 'bun:sqlite'
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 import { nativeTransactionSync } from '@/db/txSync'
+import { sha256Hex } from '@/platform/contracts/hash'
 import { canonicalSchemaJson } from '@/platform/persistence/schema/canonical'
 import { quoteSchemaIdentifier as quote } from '@/platform/persistence/schema/expressions'
 import { compileMetaTables } from '@/platform/persistence/schema/history/meta'
@@ -36,18 +37,15 @@ function sqliteFixtureCacheDir(): string | null {
 
 export function sqliteBaselineTemplateCacheKey(definition: BaselineDefinition): string {
   const { head, metaTables } = definition
-  return createHash('sha256')
-    .update(
-      JSON.stringify([
-        head.contract.version,
-        head.contract.contract.digest,
-        head.sqlite.digest,
-        head.postgresql.digest,
-        compileMetaTables('sqlite', metaTables),
-      ]),
-    )
-    .digest('hex')
-    .slice(0, 24)
+  return sha256Hex(
+    JSON.stringify([
+      head.contract.version,
+      head.contract.contract.digest,
+      head.sqlite.digest,
+      head.postgresql.digest,
+      compileMetaTables('sqlite', metaTables),
+    ]),
+  ).slice(0, 24)
 }
 
 function sqliteBaselineTemplateFilePath(definition: BaselineDefinition): string | null {

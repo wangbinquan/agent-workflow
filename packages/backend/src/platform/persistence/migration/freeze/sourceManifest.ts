@@ -1,6 +1,7 @@
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join } from 'node:path'
+import { createSha256DigestBuilder } from '@/platform/contracts/hash'
 import { canonicalSchemaJson, digestSchemaContract } from '../../schema/canonical'
 import { readPostgresqlMajor } from '../../schema/history/catalog'
 import { postgresqlHistoryConnection } from '../../schema/history/connection'
@@ -73,7 +74,7 @@ export function tryStreamingUnindentPayloadDigest(
   const payloadEnd = buf.length - ENVELOPE_SUFFIX.length
   if (payloadStart >= payloadEnd || buf[payloadStart] !== 0x7b /* '{' */) return null
 
-  const hash = createHash('sha256')
+  const hash = createSha256DigestBuilder()
   let cursor = payloadStart
   let isFirstLine = true
   while (cursor < payloadEnd) {
@@ -91,7 +92,7 @@ export function tryStreamingUnindentPayloadDigest(
     hash.update('\n')
     cursor = lineEnd + 1
   }
-  return `sha256:${hash.digest('hex')}`
+  return `sha256:${hash.digestHex()}`
 }
 
 export function parseAndVerifyReferenceCatalogs(

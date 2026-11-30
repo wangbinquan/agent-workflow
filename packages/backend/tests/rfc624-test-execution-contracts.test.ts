@@ -20,7 +20,7 @@ const independentSpecs = [
   [
     'e2e/task-lifecycle-states.spec.ts',
     7,
-    ['default', 'default', 'parallel'],
+    ['default', 'parallel'],
     ['test.beforeAll', 'test.afterAll'],
   ],
 ] as const

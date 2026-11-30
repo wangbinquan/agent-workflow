@@ -21,8 +21,10 @@ if (shardTemp !== undefined) {
   process.env.TEMP = shardTemp
 }
 
-// RFC-635 Track B1: lazily load shared-app-pool singleton resetter ONLY inside
-// non-isolated app-pool batches so pure read-only and isolated tests pay zero import cost.
+// RFC-635 Track B1: load shared-app-pool singleton resetter + canonical operation declarations
+// at preload time ONLY inside non-isolated app-pool batches so pure read-only and isolated tests
+// pay zero import cost, while shared-process batches register canonical HTTP operations before
+// any route-only test can create fallback `legacy-http.*` bindings.
 let sharedPoolResetFn: (() => void) | undefined
 function getSharedPoolResetFn(): (() => void) | undefined {
   if (process.env.AW_TEST_SHARED_APP_POOL !== '1') return undefined
@@ -34,6 +36,9 @@ function getSharedPoolResetFn(): (() => void) | undefined {
     sharedPoolResetFn = mod.resetBackendSharedPoolSingletons
   }
   return sharedPoolResetFn
+}
+if (process.env.AW_TEST_SHARED_APP_POOL === '1') {
+  getSharedPoolResetFn()
 }
 
 // RFC-635 Track B5: reference-count concurrent `test.concurrent` siblings so an

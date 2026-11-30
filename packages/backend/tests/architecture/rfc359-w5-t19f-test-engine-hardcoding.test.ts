@@ -93,8 +93,8 @@ export const TEST_ENGINE_HARDCODING_DEBT: readonly string[] = [
   'git-repo-cache.test.ts: 1', // sqlite-execution-engine
   'helpers/epoch1Protocol/sqliteClient.ts: 2', // frozen-migration-revision
   'helpers/nativeQueryFixture.ts: 1', // real-file-database
-  // RFC-398 design §7.2 / §7.4: real released SQLite files and the SQLite bridge used to build PG sources; both provider matrix lanes consume this helper.
-  'helpers/releaseUpgrade/build.ts: 5', // real-file-database
+  // RFC-398 design §7.2 / §7.4 + RFC-635 B4: real released SQLite files, SQLite baseline sentinel cache rewrite, and the SQLite bridge used to build PG sources; both provider matrix lanes consume this helper.
+  'helpers/releaseUpgrade/build.ts: 7', // real-file-database
   // RFC-398 design §7.5: mutate the frozen SQLite journal alias; a current-schema eachProvider DB cannot represent this release artifact.
   'helpers/releaseUpgrade/negative.ts: 1', // real-file-database
   // RFC-626 design §7: writes the overlay of a matrix seed into the released SQLite file it was built
@@ -375,6 +375,10 @@ export const TEST_ENGINE_HARDCODING_DEBT: readonly string[] = [
   'rfc626-source-catalog-prefixes.test.ts: 1', // real-file-database
   'rfc626-source-precheck.test.ts: 2', // real-file-database
   'rfc626-sqlite-source-identity.test.ts: 2', // real-file-database
+  // RFC-635 B1/B4: direct bun:sqlite handles inspect on-disk SQLite baseline template cache files
+  // and sentinel-rewritten release-upgrade SQLite files; the B2 smart-reset parity test in the same
+  // file uses describeEachProvider.
+  'rfc635-ci-e2e-lpt-backend-pool-pg-smart-reset-toolchain-and-tiering.test.ts: 3', // real-file-database
   'runner-subagent-live-capture.test.ts: 6', // real-file-database
   'scheduler-audit-gap1-limits-resume-startedat.test.ts: 1', // sqlite-execution-engine
   'scheduler-audit-gap4-loop-exit-out-of-scope-port.test.ts: 1', // sqlite-execution-engine

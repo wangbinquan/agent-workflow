@@ -118,18 +118,16 @@ describe('apiRequest', () => {
   })
 
   test('getBlob keeps the shared structured error decoder', async () => {
-    vi.stubGlobal(
-      'fetch',
-      async () =>
-        jsonResponse(
-          {
-            ok: false,
-            code: 'workflow-version-mismatch',
-            message: 'workflow changed',
-            details: { current: { version: 5 } },
-          },
-          { status: 409 },
-        ),
+    vi.stubGlobal('fetch', async () =>
+      jsonResponse(
+        {
+          ok: false,
+          code: 'workflow-version-mismatch',
+          message: 'workflow changed',
+          details: { current: { version: 5 } },
+        },
+        { status: 409 },
+      ),
     )
 
     await expect(
@@ -142,13 +140,11 @@ describe('apiRequest', () => {
   })
 
   test('throws ApiError preserving code/message/details on backend error (nested shape)', async () => {
-    vi.stubGlobal(
-      'fetch',
-      async () =>
-        jsonResponse(
-          { error: { code: 'task-not-found', message: "task 'x' not found", details: { id: 'x' } } },
-          { status: 404 },
-        ),
+    vi.stubGlobal('fetch', async () =>
+      jsonResponse(
+        { error: { code: 'task-not-found', message: "task 'x' not found", details: { id: 'x' } } },
+        { status: 404 },
+      ),
     )
 
     await expect(apiRequest('/api/tasks/x')).rejects.toMatchObject({
@@ -166,18 +162,16 @@ describe('apiRequest', () => {
   // `repo-clone-failed: ...` message. If anyone re-tightens isErrorPayload to
   // the nested shape only, this test catches it.
   test("throws ApiError reading the daemon's flat error payload", async () => {
-    vi.stubGlobal(
-      'fetch',
-      async () =>
-        jsonResponse(
-          {
-            ok: false,
-            code: 'repo-clone-failed',
-            message: 'git clone failed for https://***@host.example/foo.git: fatal: ...',
-            details: { url: 'https://***@host.example/foo.git', stderr: 'fatal: ...' },
-          },
-          { status: 400 },
-        ),
+    vi.stubGlobal('fetch', async () =>
+      jsonResponse(
+        {
+          ok: false,
+          code: 'repo-clone-failed',
+          message: 'git clone failed for https://***@host.example/foo.git: fatal: ...',
+          details: { url: 'https://***@host.example/foo.git', stderr: 'fatal: ...' },
+        },
+        { status: 400 },
+      ),
     )
 
     await expect(apiRequest('/api/tasks', { method: 'POST', body: {} })).rejects.toMatchObject({
@@ -188,15 +182,13 @@ describe('apiRequest', () => {
   })
 
   test('401 clears the stored token', async () => {
-    vi.stubGlobal(
-      'fetch',
-      async () =>
-        jsonResponse(
-          { error: { code: 'auth-required', message: 'token rejected' } },
-          {
-            status: 401,
-          },
-        ),
+    vi.stubGlobal('fetch', async () =>
+      jsonResponse(
+        { error: { code: 'auth-required', message: 'token rejected' } },
+        {
+          status: 401,
+        },
+      ),
     )
 
     await expect(apiRequest('/api/agents')).rejects.toBeInstanceOf(ApiError)

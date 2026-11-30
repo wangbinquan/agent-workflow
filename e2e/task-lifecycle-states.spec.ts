@@ -23,10 +23,8 @@ import { join } from 'node:path'
 import { startDaemon, type DaemonHandle } from './harness'
 import { initGitRepo, repoRemoteUrl } from './command'
 
-// Each case rebuilds its own daemon + fixture repo + AGENT_WORKFLOW_HOME for
-// isolation. Serial mode is for port allocation hygiene only.
-// Every case owns its daemon/home. Keep file order, but retry only the failed case.
-test.describe.configure({ mode: 'default' })
+// Each describe block below configures its own mode ('default' for shared-daemon cases,
+// 'parallel' for isolated-daemon cases).
 test.setTimeout(120_000)
 
 // ----------------------------------------------------------------------------

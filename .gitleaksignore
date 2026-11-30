@@ -128,3 +128,6 @@ cc81d09c4931b85cd3151e97684ef76e8d8b835b:packages/backend/tests/fixtures/release
 cc81d09c4931b85cd3151e97684ef76e8d8b835b:packages/backend/tests/fixtures/release-upgrade/seeds/epoch1/0160_rfc304_concurrency.json:generic-api-key:18
 cc81d09c4931b85cd3151e97684ef76e8d8b835b:packages/backend/tests/fixtures/release-upgrade/seeds/epoch2/0000.json:generic-api-key:4179
 cc81d09c4931b85cd3151e97684ef76e8d8b835b:packages/backend/tests/fixtures/release-upgrade/seeds/epoch2/0000.json:generic-api-key:4216
+# RFC-635 — Playwright worker fixture TypeScript property name in visual-regression.spec.ts
+# triggered generic-api-key; renamed in the follow-up commit. Exempt only the published fingerprint.
+c66acf6041de0874599013dcb72657e958b841fa:e2e/visual-regression.spec.ts:generic-api-key:96

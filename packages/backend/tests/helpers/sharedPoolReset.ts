@@ -1,6 +1,9 @@
 // RFC-635 Track B1: centralized test-only singleton reset hook invoked by
 // `packages/backend/tests/setup.ts` ONLY when `AW_TEST_SHARED_APP_POOL === '1'`.
 // Uses only existing production reset exports — zero new production singletons or exports.
+// Also preloads canonical MCP HTTP operation declarations before any route-only test can
+// trigger fallback `legacy-http.*` route bindings in the shared process.
+import '@/mcp/operationBindings'
 
 import { clearEndpointCaches } from '@/auth/oidc/endpoints'
 import { clearPendingFlows } from '@/auth/oidc/flow'

@@ -282,28 +282,32 @@ describeV3Providers('production epoch-1 PostgreSQL source manifest', (h) => {
   })
 })
 
-describeV3CrossProvider('production SQLite-origin artifact with PostgreSQL scratch', (h) => {
-  test('default restore composition identifies the upgraded scratch and reopens it at run', async () => {
-    const version = await h.source.install('pre-seq')
-    const backup = await h.source.sourceHarness.backup(version)
-    const { options, scratch } = await productionOptions(h)
-    try {
-      const plan = await composeLocalEpochSwitch(options).restoreBackup({
-        ...planInput,
-        artifact: backup.artifactRoot,
-      })
-      expect(plan.plan.payload.source.provider).toBe('sqlite')
-      expect(plan.plan.payload.source.location).toMatchObject({
-        kind: 'backup',
-        sourceKind: 'logical-artifact',
-      })
-      const catalog = readFileSync(catalogFile(h, plan.operationId))
-      await runAndVerify(options, plan)
-      expect(readFileSync(catalogFile(h, plan.operationId))).toEqual(catalog)
-      expect(readGenerationPointerV2(h.pointerPath).payload.role).toBe('restored')
-    } finally {
-      backup.close()
-      await scratch.drop()
-    }
-  })
-}, { initialSourceVersion: 'pre-seq' })
+describeV3CrossProvider(
+  'production SQLite-origin artifact with PostgreSQL scratch',
+  (h) => {
+    test('default restore composition identifies the upgraded scratch and reopens it at run', async () => {
+      const version = await h.source.install('pre-seq')
+      const backup = await h.source.sourceHarness.backup(version)
+      const { options, scratch } = await productionOptions(h)
+      try {
+        const plan = await composeLocalEpochSwitch(options).restoreBackup({
+          ...planInput,
+          artifact: backup.artifactRoot,
+        })
+        expect(plan.plan.payload.source.provider).toBe('sqlite')
+        expect(plan.plan.payload.source.location).toMatchObject({
+          kind: 'backup',
+          sourceKind: 'logical-artifact',
+        })
+        const catalog = readFileSync(catalogFile(h, plan.operationId))
+        await runAndVerify(options, plan)
+        expect(readFileSync(catalogFile(h, plan.operationId))).toEqual(catalog)
+        expect(readGenerationPointerV2(h.pointerPath).payload.role).toBe('restored')
+      } finally {
+        backup.close()
+        await scratch.drop()
+      }
+    })
+  },
+  { initialSourceVersion: 'pre-seq' },
+)

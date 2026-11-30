@@ -94,6 +94,7 @@ import {
   postgresqlTemplateCacheIdentity,
   resolvePostgresqlTemplateSlot,
 } from './helpers/eachProvider'
+import { workflowFixture } from './helpers/model/workflow'
 import {
   RELEASE_SQLITE_TEMPLATE_SENTINEL,
   rewriteSqliteReleaseBaselineSentinel,
@@ -864,11 +865,11 @@ describeEachProvider('RFC-635 B2 — dual-engine smart dirty-table reset parity'
   test('restoreFixture clears dirty tables, restores mutated seed rows, preserves untouched schema_history identity on PG, and resets sequences', async () => {
     const binding = harness.applicationBinding
     if (binding.provider === 'sqlite') {
-      binding.db.$client
-        .query(
-          "INSERT INTO workflows (id, name, definition, created_at, updated_at) VALUES ('wf-smart-1', 'Smart', '{}', 1, 1)",
-        )
-        .run()
+      await workflowFixture(harness.db, {
+        id: 'wf-smart-1',
+        name: 'Smart',
+        definition: '{"$schema_version":2,"inputs":[],"nodes":[],"edges":[]}',
+      })
       await harness.restoreFixture()
       const after = harness.applicationBinding
       if (after.provider === 'sqlite') {

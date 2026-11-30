@@ -725,42 +725,46 @@ jobs:
           TARGETED_BACKEND_TESTS: ${{ inputs.targeted_backend_tests }}
         run: |
           export PATH="$HOME/.bun/bin:$PATH"
-          bun -e '
-            import { BACKEND_TEST_META_GUARD_FILES } from "./scripts/ci/classify-ci-changes.ts";
-            const seed = process.env.BUN_TEST_SEED || "1";
-            const targeted = JSON.parse(process.env.TARGETED_BACKEND_TESTS || "[]") as string[];
-            const targetedSet = new Set(targeted);
-            const metaOnly = BACKEND_TEST_META_GUARD_FILES.filter((file) => !targetedSet.has(file));
-            if (targeted.length > 0) {
-              console.log(`Running ${targeted.length} targeted dual-engine backend test(s):`, targeted);
-              const proc = Bun.spawn(
-                ["bun", "test", "--isolate", "--randomize", `--seed=${seed}`, ...targeted],
-                { stdin: "inherit", stdout: "inherit", stderr: "inherit" },
-              );
-              const code = await proc.exited;
-              if (code !== 0) process.exit(code);
-            }
-            if (metaOnly.length > 0) {
-              console.log(`Running ${metaOnly.length} backend test meta-guard(s)...`);
-              const metaEnv = { ...process.env, AW_TEST_PROVIDERS: "sqlite" };
-              delete metaEnv.AW_TEST_POSTGRESQL_URL;
-              delete metaEnv.RFC357_DATABASE_URL;
-              delete metaEnv.RFC359_DATABASE_URL;
-              const proc = Bun.spawn(
-                [
-                  "bun",
-                  "scripts/ci/run-backend-file-list.ts",
-                  "--workers=4",
-                  "--shared-pool",
-                  `--seed=${seed}`,
-                  ...metaOnly,
-                ],
-                { stdin: "inherit", stdout: "inherit", stderr: "inherit", env: metaEnv },
-              );
-              const code = await proc.exited;
-              if (code !== 0) process.exit(code);
-            }
-          '
+          cat > "$RUNNER_TEMP/run-targeted-backend-pg.ts" <<'EOF'
+          import { resolve } from 'node:path'
+          const { BACKEND_TEST_META_GUARD_FILES } = (await import(
+            resolve(process.cwd(), 'scripts/ci/classify-ci-changes.ts')
+          )) as { BACKEND_TEST_META_GUARD_FILES: readonly string[] }
+          const seed = process.env.BUN_TEST_SEED || '1'
+          const targeted = JSON.parse(process.env.TARGETED_BACKEND_TESTS || '[]') as string[]
+          const targetedSet = new Set(targeted)
+          const metaOnly = BACKEND_TEST_META_GUARD_FILES.filter((file) => !targetedSet.has(file))
+          if (targeted.length > 0) {
+            console.log(`Running ${targeted.length} targeted dual-engine backend test(s):`, targeted)
+            const proc = Bun.spawn(
+              ['bun', 'test', '--isolate', '--randomize', `--seed=${seed}`, ...targeted],
+              { stdin: 'inherit', stdout: 'inherit', stderr: 'inherit' },
+            )
+            const code = await proc.exited
+            if (code !== 0) process.exit(code)
+          }
+          if (metaOnly.length > 0) {
+            console.log(`Running ${metaOnly.length} backend test meta-guard(s)...`)
+            const metaEnv = { ...process.env, AW_TEST_PROVIDERS: 'sqlite' }
+            delete metaEnv.AW_TEST_POSTGRESQL_URL
+            delete metaEnv.RFC357_DATABASE_URL
+            delete metaEnv.RFC359_DATABASE_URL
+            const proc = Bun.spawn(
+              [
+                'bun',
+                'scripts/ci/run-backend-file-list.ts',
+                '--workers=4',
+                '--shared-pool',
+                `--seed=${seed}`,
+                ...metaOnly,
+              ],
+              { stdin: 'inherit', stdout: 'inherit', stderr: 'inherit', env: metaEnv },
+            )
+            const code = await proc.exited
+            if (code !== 0) process.exit(code)
+          }
+          EOF
+          bun "$RUNNER_TEMP/run-targeted-backend-pg.ts"
 
       - name: Run targeted backend tests + meta-guards (pure SQLite)
         if: ${{ !inputs.targeted_backend_needs_pg }}
@@ -772,42 +776,46 @@ jobs:
           TARGETED_BACKEND_TESTS: ${{ inputs.targeted_backend_tests }}
         run: |
           export PATH="$HOME/.bun/bin:$PATH"
-          bun -e '
-            import { BACKEND_TEST_META_GUARD_FILES } from "./scripts/ci/classify-ci-changes.ts";
-            const seed = process.env.BUN_TEST_SEED || "1";
-            const targeted = JSON.parse(process.env.TARGETED_BACKEND_TESTS || "[]") as string[];
-            const targetedSet = new Set(targeted);
-            const metaOnly = BACKEND_TEST_META_GUARD_FILES.filter((file) => !targetedSet.has(file));
-            if (targeted.length > 0) {
-              console.log(`Running ${targeted.length} targeted SQLite backend test(s):`, targeted);
-              const proc = Bun.spawn(
-                ["bun", "test", "--isolate", "--randomize", `--seed=${seed}`, ...targeted],
-                { stdin: "inherit", stdout: "inherit", stderr: "inherit" },
-              );
-              const code = await proc.exited;
-              if (code !== 0) process.exit(code);
-            }
-            if (metaOnly.length > 0) {
-              console.log(`Running ${metaOnly.length} backend test meta-guard(s)...`);
-              const metaEnv = { ...process.env, AW_TEST_PROVIDERS: "sqlite" };
-              delete metaEnv.AW_TEST_POSTGRESQL_URL;
-              delete metaEnv.RFC357_DATABASE_URL;
-              delete metaEnv.RFC359_DATABASE_URL;
-              const proc = Bun.spawn(
-                [
-                  "bun",
-                  "scripts/ci/run-backend-file-list.ts",
-                  "--workers=4",
-                  "--shared-pool",
-                  `--seed=${seed}`,
-                  ...metaOnly,
-                ],
-                { stdin: "inherit", stdout: "inherit", stderr: "inherit", env: metaEnv },
-              );
-              const code = await proc.exited;
-              if (code !== 0) process.exit(code);
-            }
-          '
+          cat > "$RUNNER_TEMP/run-targeted-backend-sqlite.ts" <<'EOF'
+          import { resolve } from 'node:path'
+          const { BACKEND_TEST_META_GUARD_FILES } = (await import(
+            resolve(process.cwd(), 'scripts/ci/classify-ci-changes.ts')
+          )) as { BACKEND_TEST_META_GUARD_FILES: readonly string[] }
+          const seed = process.env.BUN_TEST_SEED || '1'
+          const targeted = JSON.parse(process.env.TARGETED_BACKEND_TESTS || '[]') as string[]
+          const targetedSet = new Set(targeted)
+          const metaOnly = BACKEND_TEST_META_GUARD_FILES.filter((file) => !targetedSet.has(file))
+          if (targeted.length > 0) {
+            console.log(`Running ${targeted.length} targeted SQLite backend test(s):`, targeted)
+            const proc = Bun.spawn(
+              ['bun', 'test', '--isolate', '--randomize', `--seed=${seed}`, ...targeted],
+              { stdin: 'inherit', stdout: 'inherit', stderr: 'inherit' },
+            )
+            const code = await proc.exited
+            if (code !== 0) process.exit(code)
+          }
+          if (metaOnly.length > 0) {
+            console.log(`Running ${metaOnly.length} backend test meta-guard(s)...`)
+            const metaEnv = { ...process.env, AW_TEST_PROVIDERS: 'sqlite' }
+            delete metaEnv.AW_TEST_POSTGRESQL_URL
+            delete metaEnv.RFC357_DATABASE_URL
+            delete metaEnv.RFC359_DATABASE_URL
+            const proc = Bun.spawn(
+              [
+                'bun',
+                'scripts/ci/run-backend-file-list.ts',
+                '--workers=4',
+                '--shared-pool',
+                `--seed=${seed}`,
+                ...metaOnly,
+              ],
+              { stdin: 'inherit', stdout: 'inherit', stderr: 'inherit', env: metaEnv },
+            )
+            const code = await proc.exited
+            if (code !== 0) process.exit(code)
+          }
+          EOF
+          bun "$RUNNER_TEMP/run-targeted-backend-sqlite.ts"
 
       - name: Stop PostgreSQL
         if: always() && steps.postgres.outcome != '' && steps.postgres.outcome != 'skipped'
@@ -905,19 +913,23 @@ jobs:
         env:
           TARGETED_FRONTEND_TESTS: ${{ inputs.targeted_frontend_tests }}
         run: |
-          bun -e '
-            import { FRONTEND_TEST_META_GUARD_FILES } from "./scripts/ci/classify-ci-changes.ts";
-            const changed = JSON.parse(process.env.TARGETED_FRONTEND_TESTS || "[]") as string[];
-            const strip = (file: string) => file.replace(/^packages\/frontend\//, "");
-            const files = [...new Set([...changed, ...FRONTEND_TEST_META_GUARD_FILES].map(strip))].sort();
-            if (files.length === 0) throw new Error("Expected at least one targeted frontend test");
-            console.log(`Running ${files.length} targeted frontend test(s):`, files);
-            const proc = Bun.spawn(
-              ["bun", "run", "--filter", "@agent-workflow/frontend", "test", "--", ...files],
-              { stdin: "inherit", stdout: "inherit", stderr: "inherit" },
-            );
-            process.exit(await proc.exited);
-          '
+          cat > "$RUNNER_TEMP/run-targeted-frontend.ts" <<'EOF'
+          import { resolve } from 'node:path'
+          const { FRONTEND_TEST_META_GUARD_FILES } = (await import(
+            resolve(process.cwd(), 'scripts/ci/classify-ci-changes.ts')
+          )) as { FRONTEND_TEST_META_GUARD_FILES: readonly string[] }
+          const changed = JSON.parse(process.env.TARGETED_FRONTEND_TESTS || '[]') as string[]
+          const strip = (file: string) => file.replace(/^packages\/frontend\//, '')
+          const files = [...new Set([...changed, ...FRONTEND_TEST_META_GUARD_FILES].map(strip))].sort()
+          if (files.length === 0) throw new Error('Expected at least one targeted frontend test')
+          console.log(`Running ${files.length} targeted frontend test(s):`, files)
+          const proc = Bun.spawn(
+            ['bun', 'run', '--filter', '@agent-workflow/frontend', 'test', '--', ...files],
+            { stdin: 'inherit', stdout: 'inherit', stderr: 'inherit' },
+          )
+          process.exit(await proc.exited)
+          EOF
+          bun "$RUNNER_TEMP/run-targeted-frontend.ts"
 
   static-checks:
     # RFC-635 Track D2: merged microbenchmarks + static scans + design link checks on one slim runner.

@@ -112,9 +112,7 @@ describe('TaskDiagnosePanel — reopen + edge cases', () => {
   test('fetch error path renders error-box', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () =>
-        jsonResponse({ ok: false, code: 'internal-error', message: 'boom' }, 500),
-      ),
+      vi.fn(async () => jsonResponse({ ok: false, code: 'internal-error', message: 'boom' }, 500)),
     )
     const Wrapper = makeWrapper()
     render(
