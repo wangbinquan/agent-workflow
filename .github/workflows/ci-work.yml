@@ -1013,7 +1013,7 @@ jobs:
           pid_actionlint=$!
 
           (
-            {
+            (
               command -v shellcheck >/dev/null 2>&1 || { echo "::error::shellcheck not installed on runner"; exit 1; }
               mapfile -d '' scripts < <(find . -path ./node_modules -prune -o -path ./dist -prune -o -path ./.git -prune -o -type f -name '*.sh' -print0)
               if [ "${#scripts[@]}" -eq 0 ]; then
@@ -1021,13 +1021,13 @@ jobs:
                 exit 1
               fi
               shellcheck --severity=error "${scripts[@]}"
-            } > "$RUNNER_TEMP/shellcheck.log" 2>&1
+            ) > "$RUNNER_TEMP/shellcheck.log" 2>&1
             echo "$?" > "$RUNNER_TEMP/shellcheck.rc"
           ) &
           pid_shellcheck=$!
 
           (
-            {
+            (
               if [ -n "$GITLEAKS_BASE_SHA" ] \
                 && git cat-file -e "${GITLEAKS_BASE_SHA}^{commit}" 2>/dev/null \
                 && git merge-base --is-ancestor "$GITLEAKS_BASE_SHA" HEAD 2>/dev/null; then
@@ -1043,7 +1043,7 @@ jobs:
                 git fetch --unshallow
               fi
               "$tool_dir/gitleaks" detect --source . --no-banner --redact --verbose
-            } > "$RUNNER_TEMP/gitleaks.log" 2>&1
+            ) > "$RUNNER_TEMP/gitleaks.log" 2>&1
             echo "$?" > "$RUNNER_TEMP/gitleaks.rc"
           ) &
           pid_gitleaks=$!

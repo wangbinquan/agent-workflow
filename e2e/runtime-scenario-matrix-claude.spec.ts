@@ -30,17 +30,14 @@ function assertSettled(key: string): void {
 test.beforeAll(async () => {
   test.setTimeout(300_000)
   await suite.setup()
-  await runWithConcurrency(
-    [
-      () => settle('success', () => suite.runSuccess()),
-      () => settle('memory', () => suite.runMemoryInjection()),
-      () => settle('retry', () => suite.runRetry()),
-      () => settle('envelope', () => suite.runEnvelope()),
-      () => settle('clarify', () => suite.runClarify()),
-      () => settle('sessionMissing', () => suite.runSessionMissing()),
-    ],
-    4,
-  )
+  await runWithConcurrency(4, [
+    () => settle('success', () => suite.runSuccess()),
+    () => settle('memory', () => suite.runMemoryInjection()),
+    () => settle('retry', () => suite.runRetry()),
+    () => settle('envelope', () => suite.runEnvelope()),
+    () => settle('clarify', () => suite.runClarify()),
+    () => settle('sessionMissing', () => suite.runSessionMissing()),
+  ])
   await Promise.all([
     settle('timeout', () => suite.runTimeout()),
     settle('cancel', () => suite.runCancel()),
