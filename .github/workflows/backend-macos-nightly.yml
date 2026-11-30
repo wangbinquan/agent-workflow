@@ -93,6 +93,6 @@ jobs:
 
       - name: Test backend (macOS shard — LPT 3-worker SQLite)
         shell: bash
-        run: bun scripts/ci/run-backend-shard.ts --tier=all --shard=${{ matrix.shard }}/${{ matrix.shards }} --seed="$BUN_TEST_SEED" --workers=3
+        run: bun scripts/ci/run-backend-shard.ts --tier=all --shard=${{ matrix.shard }}/${{ matrix.shards }} --seed="$BUN_TEST_SEED" --workers=3 --timings-out="$RUNNER_TEMP/backend-macos-timings-shard-${{ matrix.shard }}.json"
         env:
           RUN_GIT_NETWORK: '1'

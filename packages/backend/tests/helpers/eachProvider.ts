@@ -1022,14 +1022,16 @@ async function resetToSnapshotFull(
   }
 }
 
+const POSTGRESQL_RAW_PRISTINE_STATE = new WeakMap<RawQuery, { isPristineFromTemplate: boolean }>()
+
 async function resetToSnapshot(
   raw: RawQuery,
   snapshot: PostgresqlSchemaSnapshot,
   options: DescribeEachProviderOptions,
-  pristineState?: { isPristineFromTemplate: boolean },
 ): Promise<void> {
   if (snapshot.tables.length === 0) return
 
+  const pristineState = POSTGRESQL_RAW_PRISTINE_STATE.get(raw)
   if (pristineState?.isPristineFromTemplate === true) {
     pristineState.isPristineFromTemplate = false
     if (options.bootstrap !== 'required' && snapshot.hasLoginPolicy) {
@@ -1776,7 +1778,6 @@ interface PostgresqlHarnessDatabase {
   readonly sinks: Set<StatementSink>
   readonly dropObservation: PostgresqlDropObservation
   readonly createDropConnection: () => PostgresqlHarnessDropConnection
-  readonly pristineState: { isPristineFromTemplate: boolean }
 }
 
 /** 每个真库都走原有的一次初始化：迁移、生成代、迁移种子与录制客户端；命中集群模板时直接复用克隆与静态快照。 */
@@ -1892,6 +1893,7 @@ async function createPostgresqlHarnessDatabase(
         snapshotSchema(query),
       )
     }
+    POSTGRESQL_RAW_PRISTINE_STATE.set(query, { isPristineFromTemplate: true })
     return {
       runtime,
       applicationBinding: Object.freeze({
@@ -1906,7 +1908,6 @@ async function createPostgresqlHarnessDatabase(
       sinks,
       dropObservation: createPostgresqlDropObservation(sourceUrl),
       createDropConnection: () => createPostgresqlHarnessDropConnection(sourceUrl),
-      pristineState: { isPristineFromTemplate: true },
     }
   } catch (error) {
     try {
@@ -2308,9 +2309,9 @@ function registerPostgresql(
         }
         try {
           for (const [index, database] of databases.entries()) {
-            const { client, raw, snapshot, sinks, pristineState } = database
+            const { client, raw, snapshot, sinks } = database
             await runProviderHarnessLifecycleStep(phase, 'fixture.reset', () =>
-              resetToSnapshot(raw, snapshot, options, pristineState),
+              resetToSnapshot(raw, snapshot, options),
             )
             resetPostgresqlGenerationWriteCache(database.applicationBinding.runtime)
             if (options.bootstrap !== 'required') registerLegacyDaemonTestFixture(client)
@@ -2325,7 +2326,8 @@ function registerPostgresql(
               await query(statement)
             }
             state.restoreFixture = async () => {
-              pristineState.isPristineFromTemplate = false
+              const pristineState = POSTGRESQL_RAW_PRISTINE_STATE.get(query)
+              if (pristineState !== undefined) pristineState.isPristineFromTemplate = false
               await resetToSnapshot(query, snapshot, options)
               resetPostgresqlGenerationWriteCache(database.applicationBinding.runtime)
               if (options.bootstrap !== 'required') registerLegacyDaemonTestFixture(client)
