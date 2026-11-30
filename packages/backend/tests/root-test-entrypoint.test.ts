@@ -439,7 +439,10 @@ describe('repository test entrypoint', () => {
       ),
     ).toBe(true)
     expect(macosBackendNightly).toContain(
-      'run: bun scripts/ci/run-backend-shard.ts --tier=all --shard=${{ matrix.shard }}/${{ matrix.shards }} --seed="$BUN_TEST_SEED" --workers=3\n',
+      'bun scripts/ci/run-backend-shard.ts --tier=core --shard=${{ matrix.shard }}/${{ matrix.shards }} --seed="$BUN_TEST_SEED" --workers=3 --timings-out="$RUNNER_TEMP/backend-macos-core-shard-${{ matrix.shard }}.json"',
+    )
+    expect(macosBackendNightly).toContain(
+      'bun scripts/ci/run-backend-shard.ts --tier=migration --shard=${{ matrix.shard }}/${{ matrix.shards }} --seed="$BUN_TEST_SEED" --workers=3 --timings-out="$RUNNER_TEMP/backend-macos-migration-shard-${{ matrix.shard }}.json"',
     )
     for (const workflow of [ciWorkflow, fullBackendNightly, macosBackendNightly]) {
       expect(workflow).toContain('name: Derive reproducible backend test seed')
@@ -580,9 +583,11 @@ describe('repository test entrypoint', () => {
     expect(
       occurrenceCount(fullBackendNightly, `--shard=\${{ matrix.shard }}/\${{ matrix.shards }}`),
     ).toBe(1)
+    // RFC-635 Track D5: macOS nightly runs the exact disjoint partition `--tier=core` (4-pool
+    // SQLite batching + SQLite core weights) followed by `--tier=migration`.
     expect(
       occurrenceCount(macosBackendNightly, `--shard=\${{ matrix.shard }}/\${{ matrix.shards }}`),
-    ).toBe(1)
+    ).toBe(2)
     const coverageStep = workflowStep(
       fullBackendNightly,
       'Upload backend coverage to Codecov (nightly full shards)',

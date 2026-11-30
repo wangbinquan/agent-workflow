@@ -1,8 +1,10 @@
 # macOS backend suite — nightly.
 #
 # RFC-635 Track D5: upgraded from 18 serial shards to 6 LPT-planned shards using
-# `run-backend-shard.ts --tier=all --workers=3`, Shard-1-only parallel `opencode-ai@latest`,
-# and `AW_TEST_FIXTURE_CACHE_DIR` + `AW_TEST_JOB_IMMUTABLE_ROOT` (saving ~67% macOS runner-min).
+# `run-backend-shard.ts --tier=core` (full 4-pool SQLite batching + SQLite core weights) followed
+# by `--tier=migration` (disjoint partition `core ∪ migration === all`, `--workers=3`), Shard-1-only
+# parallel `opencode-ai@latest`, and `AW_TEST_FIXTURE_CACHE_DIR` + `AW_TEST_JOB_IMMUTABLE_ROOT`
+# (saving ~67% macOS runner-min).
 
 name: backend-macos-nightly
 
@@ -25,7 +27,7 @@ jobs:
         shard: [1, 2, 3, 4, 5, 6]
         shards: [6]
     runs-on: macos-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     env:
       # RFC-359 §11.1：macOS runner 没有服务容器，显式声明只跑 SQLite；Ubuntu（ci.yml）仍跑双引擎。
       AW_TEST_PROVIDERS: sqlite
@@ -91,8 +93,15 @@ jobs:
         env:
           MATRIX_SHARD: ${{ matrix.shard }}
 
-      - name: Test backend (macOS shard — LPT 3-worker SQLite)
+      - name: Test backend (macOS shard — LPT 3-worker SQLite core + migration)
         shell: bash
-        run: bun scripts/ci/run-backend-shard.ts --tier=all --shard=${{ matrix.shard }}/${{ matrix.shards }} --seed="$BUN_TEST_SEED" --workers=3 --timings-out="$RUNNER_TEMP/backend-macos-timings-shard-${{ matrix.shard }}.json"
         env:
           RUN_GIT_NETWORK: '1'
+        run: |
+          core_rc=0
+          bun scripts/ci/run-backend-shard.ts --tier=core --shard=${{ matrix.shard }}/${{ matrix.shards }} --seed="$BUN_TEST_SEED" --workers=3 --timings-out="$RUNNER_TEMP/backend-macos-core-shard-${{ matrix.shard }}.json" || core_rc=$?
+          mig_rc=0
+          bun scripts/ci/run-backend-shard.ts --tier=migration --shard=${{ matrix.shard }}/${{ matrix.shards }} --seed="$BUN_TEST_SEED" --workers=3 --timings-out="$RUNNER_TEMP/backend-macos-migration-shard-${{ matrix.shard }}.json" || mig_rc=$?
+          if [ "$core_rc" -ne 0 ] || [ "$mig_rc" -ne 0 ]; then
+            exit 1
+          fi
