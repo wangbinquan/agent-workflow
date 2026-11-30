@@ -4,23 +4,20 @@
 //
 // Every unfinished unit counts once: waiting when its status says a person has to act or one
 // of its own gate rounds is open, running otherwise (queued ones included); interrupted ones on
-// their own. Open and interrupted units are read up to the live limit each, newest first; a
-// phase that held more is marked truncated. A waiting round is listed once: rounds inherited
+// their own. RFC-633: this in-memory engine is the oracle of the projection's "right now"; the
+// rounds are listed a page at a time, oldest first. A waiting round is listed once: rounds inherited
 // from a task the unit started belong to that task. The handler of a delivery is the member it
 // is assigned to, of any other round the unit's owner (who may answer for its members); nobody
 // for a viewer who may not see people. A filter of whole runs (origin, owner, version) filters
 // the rows read, so counts and lists agree; a filter on a part of each run has no "right now".
 //
-// Alerts: one rule in every scope. The newest `OBSERVATION_LIVE_LIMIT` unresolved alerts of the
-// installation are considered; of those, the ones on a unit of the scope that the viewer may see
-// are counted, and the newest `OBSERVATION_LIVE_ROWS` of the same set are listed, so the count
-// and the list agree. An alert on a task that is no unit (deleted, of a retired kind, the host of
-// an action) is in neither. When the installation has more unresolved alerts than were
-// considered, `truncated.alerts` says so: the count is then a lower bound.
+// Alerts: one rule in every scope. The unresolved alerts of the installation are considered; of
+// those, the ones on a unit of the scope that the viewer may see are counted, and one page of the
+// same set is listed (RFC-633: every one, paged), so the count and the list agree. An alert on a
+// task that is no unit (deleted, of a retired kind, the host of an action) is in neither.
 
 import {
-  OBSERVATION_LIVE_LIMIT,
-  OBSERVATION_LIVE_ROWS,
+  OBSERVATION_LIVE_PAGE_SIZE,
   type ObservationAlert,
   type ObservationCapabilityRef,
   type ObservationLive,
@@ -55,6 +52,8 @@ import {
   type ObservationRequest,
 } from './observationScope'
 import {
+  MEMORY_ENGINE_COVERAGE,
+  MEMORY_ENGINE_UNIT_LIMIT,
   scopeRowAttributes,
   scopeRowId,
   scopeRowSubjectName,
@@ -167,7 +166,7 @@ export function createLiveState(
     }
     // Alerts are mostly on cases that still run: those come in one read, the rest one by one.
     const cases = new Map<string, ProcessEmployeeCaseRow>(
-      (await sources.employees.activeCases(viewer, { limit: OBSERVATION_LIVE_LIMIT })).map(
+      (await sources.employees.activeCases(viewer, { limit: MEMORY_ENGINE_UNIT_LIMIT })).map(
         (row) => [row.caseId, row],
       ),
     )
@@ -200,12 +199,12 @@ export function createLiveState(
   async function alertsOf(
     request: ObservationRequest,
     target: ScopeTarget,
+    page: number,
   ): Promise<{
     readonly rows: ObservationAlert[]
     readonly count: number
-    readonly truncated: boolean
   }> {
-    const open = await sources.alerts.openAlerts(OBSERVATION_LIVE_LIMIT)
+    const open = await sources.alerts.openAlerts(MEMORY_ENGINE_UNIT_LIMIT)
     const places = await alertPlacesOf(
       request.viewer,
       open.rows.map((row) => row.taskId),
@@ -220,11 +219,9 @@ export function createLiveState(
         return []
       return [observationAlertOf(row, place.unit)]
     })
-    return {
-      rows: kept.slice(0, OBSERVATION_LIVE_ROWS),
-      count: kept.length,
-      truncated: open.total > open.rows.length,
-    }
+    // RFC-633: every open alert counts; one page of them is listed.
+    const size = OBSERVATION_LIVE_PAGE_SIZE
+    return { rows: kept.slice((page - 1) * size, page * size), count: kept.length }
   }
 
   /** The member each open delivery is assigned to, by the delivery's assignment. */
@@ -278,11 +275,11 @@ export function createLiveState(
         scope: echoOf(request, capability, null, onlyLabelOf(request.only, { identities })),
         viewerScope: request.viewerScope,
         identities,
+        coverage: MEMORY_ENGINE_COVERAGE,
         counts: { running: 0, waiting: 0, interrupted: 0, openAlerts: 0 },
-        truncated: { open: false, interrupted: false, alerts: false },
         longestWaitMs: null,
-        waiting: [],
-        alerts: [],
+        waiting: { items: [], total: 0, page: query.waitingPage, pageSize: OBSERVATION_LIVE_PAGE_SIZE },
+        alerts: { items: [], total: 0, page: query.alertsPage, pageSize: OBSERVATION_LIVE_PAGE_SIZE },
       }
     }
     // Calls that belong to no task have no units and no alerts.
@@ -296,8 +293,8 @@ export function createLiveState(
 
     const target = scopeTargetOf(position)
     const [open, interrupted] = await Promise.all([
-      loader.activeRows(viewer, target, 'open', OBSERVATION_LIVE_LIMIT),
-      loader.activeRows(viewer, target, 'interrupted', OBSERVATION_LIVE_LIMIT),
+      loader.activeRows(viewer, target, 'open', MEMORY_ENGINE_UNIT_LIMIT),
+      loader.activeRows(viewer, target, 'interrupted', MEMORY_ENGINE_UNIT_LIMIT),
     ])
     let capability: ObservationCapabilityRef | null = null
     if (target.type !== null && position.capability !== null) {
@@ -318,17 +315,21 @@ export function createLiveState(
     const rounds = openRoundsOf(listed.items)
     const longestWaitMs = rounds.length === 0 ? null : Math.max(0, asOf - rounds[0]!.gate.openedAt)
 
-    // The oldest rounds are listed with their stages' names: their units at full depth.
-    const shown = new Set(
-      rounds.slice(0, OBSERVATION_LIVE_ROWS).map((round) => round.item.facts.unit.id),
-    )
+    // One page of the rounds, oldest first, listed with their stages' names: their units at full depth.
+    const size = OBSERVATION_LIVE_PAGE_SIZE
+    const pageRounds = rounds.slice((query.waitingPage - 1) * size, query.waitingPage * size)
+    const shown = new Set(pageRounds.map((round) => round.item.facts.unit.id))
     const detailed = await loader.assemble(
       openRows.filter((row) => shown.has(scopeRowId(row))),
       'full',
       asOf,
       { people },
     )
-    const oldest = openRoundsOf(detailed.items).slice(0, OBSERVATION_LIVE_ROWS)
+    // The page's rounds again, from the units read at full depth (same rounds, same order).
+    const roundKey = (round: WaitingRound) =>
+      `${round.item.facts.unit.id}\u0000${round.gate.instanceKey}\u0000${round.gate.openedAt}`
+    const pageKeys = new Set(pageRounds.map(roundKey))
+    const oldest = openRoundsOf(detailed.items).filter((round) => pageKeys.has(roundKey(round)))
     const handlers = people ? await deliveryHandlersOf(oldest) : new Map<string, string | null>()
     const waiting: ObservationWaitingRow[] = oldest.map(({ item, gate }) => {
       const unit = item.facts.unit
@@ -351,7 +352,7 @@ export function createLiveState(
       }
     })
 
-    const alerts = await alertsOf(request, target)
+    const alerts = await alertsOf(request, target, query.alertsPage)
     const identities = await identitiesOf(sources, request, [
       ...waiting.map((row) => row.handlerUserId),
       request.only?.kind === 'owner' ? request.only.key : null,
@@ -361,20 +362,21 @@ export function createLiveState(
       scope: echoOf(request, capability, null, onlyLabelOf(request.only, { identities })),
       viewerScope: request.viewerScope,
       identities,
+      coverage: MEMORY_ENGINE_COVERAGE,
       counts: {
         running: listed.items.length - waitingUnits,
         waiting: waitingUnits,
         interrupted: interruptedRows.length,
         openAlerts: alerts.count,
       },
-      truncated: {
-        open: open.partial,
-        interrupted: interrupted.partial,
-        alerts: alerts.truncated,
-      },
       longestWaitMs,
-      waiting,
-      alerts: alerts.rows,
+      waiting: { items: waiting, total: rounds.length, page: query.waitingPage, pageSize: size },
+      alerts: {
+        items: alerts.rows,
+        total: alerts.count,
+        page: query.alertsPage,
+        pageSize: OBSERVATION_LIVE_PAGE_SIZE,
+      },
     }
   }
 }

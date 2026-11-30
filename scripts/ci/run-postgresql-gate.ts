@@ -123,6 +123,7 @@ export function rewritePostgresqlDatabaseUrl(baseUrl: string, databaseName: stri
 export function buildPostgresqlSlotEnv(
   baseEnv: Record<string, string | undefined>,
   slotUrl: string,
+  slot?: number,
 ): Record<string, string | undefined> {
   const env: Record<string, string | undefined> = {
     ...baseEnv,
@@ -131,6 +132,12 @@ export function buildPostgresqlSlotEnv(
   }
   if (baseEnv.RFC359_DATABASE_URL !== undefined) {
     env.RFC359_DATABASE_URL = slotUrl
+  }
+  if (slot !== undefined && Number.isInteger(slot) && slot >= 0 && slot <= 7) {
+    env.AW_TEST_PG_TEMPLATE_SLOT = String(slot)
+  }
+  if (baseEnv.CI === 'true') {
+    env.AW_TEST_JOB_IMMUTABLE_ROOT = '1'
   }
   return env
 }
@@ -271,12 +278,12 @@ export async function runPostgresqlGate(options: RunPostgresqlGateOptions): Prom
     // Launching both `current-before` baselines at t=0 unlocks all 14 P0 mutations ~40s earlier,
     // while dynamic slot borrowing guarantees any idle worker can run a gate file even when
     // `files.length < concurrency` and never starves gate files when `concurrency <= 2`.
-    const runWorker = async () => {
+    const runWorker = async (workerIndex: number) => {
       while (true) {
         if (p0Coordinator !== null) {
           const p0Task = p0Coordinator.tryClaimReadyTask()
           if (p0Task !== null) {
-            await p0Coordinator.executeTask(p0Task)
+            await p0Coordinator.executeTask(p0Task, { templateSlot: workerIndex })
             continue
           }
         }
@@ -285,7 +292,7 @@ export async function runPostgresqlGate(options: RunPostgresqlGateOptions): Prom
           const pos = nextScheduledPos++
           const index = scheduledIndices[pos]!
           const file = files[index]!
-          const slotEnv = buildPostgresqlSlotEnv(baseEnv, slotInfo.url)
+          const slotEnv = buildPostgresqlSlotEnv(baseEnv, slotInfo.url, workerIndex)
           try {
             const startedAt = Date.now()
             const { exitCode, output } = await runFile(file, slotEnv, options.repoRoot)
@@ -304,7 +311,7 @@ export async function runPostgresqlGate(options: RunPostgresqlGateOptions): Prom
         if (p0Coordinator !== null) {
           const p0Task = await p0Coordinator.awaitNextTask()
           if (p0Task !== null) {
-            await p0Coordinator.executeTask(p0Task)
+            await p0Coordinator.executeTask(p0Task, { templateSlot: workerIndex })
             continue
           }
           if (nextScheduledPos < scheduledIndices.length) {
@@ -315,7 +322,9 @@ export async function runPostgresqlGate(options: RunPostgresqlGateOptions): Prom
       }
     }
 
-    await Promise.all(Array.from({ length: workerCount }, () => runWorker()))
+    await Promise.all(
+      Array.from({ length: workerCount }, (_, workerIndex) => runWorker(workerIndex)),
+    )
     if (p0Coordinator !== null) {
       p0Summary = p0Coordinator.finalize()
     }

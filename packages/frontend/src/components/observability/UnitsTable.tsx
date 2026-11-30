@@ -7,16 +7,18 @@
 //     unfinished ones, whatever the time range — and four sortable columns;
 //   · the status is the object's own label (the task page's, the case page's); the origin says
 //     "子任务" or "数字员工调用" for runs another run started;
-//   · a row leads to that unit's whole course.
+//   · a row leads to that unit's whole course — except an archived one (RFC-633), which keeps only
+//     its statistics: it says "已归档" and leads nowhere.
+//
+// RFC-633 §8.5: search and sort cover every unit of the window, and the unfinished ones of every
+// time; there is no "only the newest N" any more.
 //
 // Everything is kept in the URL (search, filter, sort, columns, page).
 import { useEffect, useState, type FormEvent, type ReactElement, type ReactNode } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import {
-  OBSERVATION_LIVE_LIMIT,
   OBSERVATION_UNIT_FILTERS,
-  OBSERVATION_UNIT_LIMIT,
   observationLevel,
   type ObservationLevel,
   type ObservationType,
@@ -26,7 +28,6 @@ import {
   type ObservationViewerScope,
 } from '@agent-workflow/shared'
 import { EmptyState } from '@/components/EmptyState'
-import { ErrorBanner } from '@/components/ErrorBanner'
 import { FilterBar, FilterField } from '@/components/FilterBar'
 import { TextInput } from '@/components/Form'
 import { LoadingState } from '@/components/LoadingState'
@@ -35,9 +36,11 @@ import { Pagination } from '@/components/Pagination'
 import { Segmented } from '@/components/Segmented'
 import { SegmentedBar, SegmentedBarLegend } from '@/components/SegmentedBar'
 import { SortHeaderCell, type SortState } from '@/components/SortHeaderCell'
+import { StatusChip } from '@/components/StatusChip'
 import { TableViewport } from '@/components/TableViewport'
 import { shouldRowNavigate } from '@/lib/row-nav'
 import { CapabilityName } from './CapabilityName'
+import { ObservationQueryError } from './ObservationCoverage'
 import type { ObservationUnitsArgs } from './observationClient'
 import {
   DASH,
@@ -169,6 +172,27 @@ const cellClass = (column: UnitColumn): string | undefined =>
 const roundsOf = (row: ObservationUnitRow, kind: string) =>
   row.gateRounds.find((entry) => entry.kind === kind)?.rounds ?? 0
 
+/**
+ * RFC-633 §7.3: the mark of an archived task or case beside its name. Only its statistics are
+ * kept, so it is not a way into its whole course; the chip's title says why.
+ */
+export function ArchivedMark(): ReactElement {
+  const { t } = useTranslation()
+  return (
+    <>
+      {' '}
+      <StatusChip
+        kind="neutral"
+        size="sm"
+        title={t('observation.records.units.archivedHint')}
+        data-testid="observation-unit-archived"
+      >
+        {t('observation.records.units.archived')}
+      </StatusChip>
+    </>
+  )
+}
+
 /** What the completion column says about one workgroup task. */
 export function completionText(row: ObservationUnitRow, t: Translate): string {
   if (row.capped) return t('observation.records.units.capped')
@@ -199,7 +223,7 @@ export function UnitsTable(props: {
     search.cols !== undefined && sets.includes(search.cols) ? search.cols : 'summary'
   const columns = unitColumns(set, position.type, level, viewerScope)
   const status: ObservationUnitFilter = search.status ?? 'all'
-  const live = status === 'running' || status === 'waiting' || status === 'interrupted'
+  const unfinished = status === 'running' || status === 'waiting' || status === 'interrupted'
   const sortNow = observationSortOf(search)
   const sort: SortState = { key: sortNow.sort, direction: sortNow.direction }
   const [draft, setDraft] = useState(search.q ?? '')
@@ -341,7 +365,7 @@ export function UnitsTable(props: {
   let body: ReactElement
   if (data === undefined)
     body = units.query.error ? (
-      <ErrorBanner error={units.query.error} onRetry={() => void units.query.refetch()} />
+      <ObservationQueryError error={units.query.error} onRetry={() => void units.query.refetch()} />
     ) : (
       <LoadingState />
     )
@@ -360,33 +384,45 @@ export function UnitsTable(props: {
             </thead>
             <tbody>
               {rows.map((row) => {
-                // A row leads to the unit's whole course (proposal §5.7).
-                const link = pageLink(
-                  positionSearch(
-                    search,
-                    unitPosition({ type: row.type, id: row.unitId }, row.capability.id),
-                    viewerScope,
-                    'overview',
-                  ),
-                )
+                // A row leads to the unit's whole course (proposal §5.7); an archived one has
+                // none any more (RFC-633 §7.3).
+                const link = row.archived
+                  ? null
+                  : pageLink(
+                      positionSearch(
+                        search,
+                        unitPosition({ type: row.type, id: row.unitId }, row.capability.id),
+                        viewerScope,
+                        'overview',
+                      ),
+                    )
                 return (
                   <tr
                     key={row.unitId}
                     data-unit={row.unitId}
-                    className="data-table__row"
-                    onClick={(event) => {
-                      if (shouldRowNavigate(event)) void navigate(link)
-                    }}
+                    className={link === null ? undefined : 'data-table__row'}
+                    onClick={
+                      link === null
+                        ? undefined
+                        : (event) => {
+                            if (shouldRowNavigate(event)) void navigate(link)
+                          }
+                    }
                   >
                     <th scope="row" className="observation-records__name">
-                      <Link
-                        className="data-table__link"
-                        to={link.to}
-                        search={link.search}
-                        title={t('observation.records.units.open', { name: row.name })}
-                      >
-                        {row.name}
-                      </Link>
+                      {link === null ? (
+                        row.name
+                      ) : (
+                        <Link
+                          className="data-table__link"
+                          to={link.to}
+                          search={link.search}
+                          title={t('observation.records.units.open', { name: row.name })}
+                        >
+                          {row.name}
+                        </Link>
+                      )}
+                      {row.archived ? <ArchivedMark /> : null}
                     </th>
                     {columns.map((column) => (
                       <td key={column} className={cellClass(column)}>
@@ -480,17 +516,8 @@ export function UnitsTable(props: {
       )}
       {body}
       <div className="observation-agg__notes">
-        <p className="muted observation-agg__note">
-          {t(live ? 'observation.records.units.liveList' : 'observation.records.units.considered', {
-            limit: live ? OBSERVATION_LIVE_LIMIT : OBSERVATION_UNIT_LIMIT,
-          })}
-        </p>
-        {data?.truncated === true ? (
-          <p className="muted observation-agg__note">
-            {t('observation.records.units.truncated', {
-              limit: live ? OBSERVATION_LIVE_LIMIT : OBSERVATION_UNIT_LIMIT,
-            })}
-          </p>
+        {unfinished ? (
+          <p className="muted observation-agg__note">{t('observation.records.units.liveList')}</p>
         ) : null}
         <p className="muted observation-agg__note">{t('observation.records.units.openHint')}</p>
       </div>

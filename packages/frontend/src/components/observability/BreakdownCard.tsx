@@ -1,16 +1,22 @@
 // RFC-630 proposal §4.3 / §5.2 item 4 — the "按…看" card of an aspect: a picker among the
 // dimensions this scope offers (`breakdownChoices`, kept in `search.by`) and the table of the chosen
-// one. Every dimension of the summary arrives in the one summary response, so switching dimension
-// asks the server nothing; "by unit" (the cost aspect) reads the 50 most expensive units from the
-// unit list, and the human aspect's two gate dimensions read the gate measures.
+// one. "By unit" (the cost aspect) reads the 50 most expensive units from the unit list, and the
+// human aspect's two gate dimensions read the gate measures.
+//
+// RFC-633 §8.4: the summary carries the dimension this card shows (`observationLazyBreakdowns`
+// asks for the same one, `shownBreakdown`) with stage and cause, and every row of it — none is
+// merged away, the table sorts them all. Picking another dimension asks the server for it; until
+// it arrives the card says it is loading, over the numbers of a moment ago.
 //
 // Clicking a row (proposal §4.3): type, capability and unit rows move the scope and keep the "only"
 // filter; rows of the other dimensions set the "only" filter while none is active, and are not
 // links while one is (they then show both conditions at once); gate kinds and handlers never are.
+// An archived task or case leads nowhere: only its statistics are kept.
 import { useState, type ReactElement } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import {
+  OBSERVATION_UNIT_TOP,
   observationLevel,
   observationTokenTotal,
   type ObservationAspect,
@@ -28,7 +34,6 @@ import {
 } from '@agent-workflow/shared'
 import { Card } from '@/components/Card'
 import { EmptyState } from '@/components/EmptyState'
-import { ErrorBanner } from '@/components/ErrorBanner'
 import { LoadingState } from '@/components/LoadingState'
 import { NoticeBanner } from '@/components/NoticeBanner'
 import { OwnerLabel } from '@/components/OwnerLabel'
@@ -40,11 +45,12 @@ import {
   GATE_KIND_COLUMNS,
   HANDLER_COLUMNS,
   aspectWording,
-  defaultBreakdown,
+  shownBreakdown,
   type HandlerColumn,
 } from './aspectSpec'
 import { BreakdownTable, type BreakdownContext, type BreakdownExtraColumn } from './BreakdownTable'
 import { CapabilityName } from './CapabilityName'
+import { ObservationQueryError } from './ObservationCoverage'
 import type { ObservationUnitsArgs } from './observationClient'
 import {
   count,
@@ -74,9 +80,7 @@ import {
   type ObservationSearch,
 } from './observationSearch'
 import { capabilityTypeColumns, stageTypeColumns } from './typeColumns'
-
-/** "按任务与交办看" lists the most expensive this many (proposal §4.3). */
-export const OBSERVATION_UNIT_TOP = 50
+import { ArchivedMark } from './UnitsTable'
 
 const ratio = (part: number, whole: number): number | null => (whole > 0 ? part / whole : null)
 
@@ -292,7 +296,11 @@ function UnitsTop(props: {
   if (first === null) return null
   if (page1.data === undefined)
     return query.error ? (
-      <ErrorBanner error={query.error} onRetry={() => void query.refetch()} />
+      <ObservationQueryError
+        error={query.error}
+        onRetry={() => void query.refetch()}
+        size="compact"
+      />
     ) : (
       <LoadingState size="compact" />
     )
@@ -336,26 +344,38 @@ function UnitsTop(props: {
           </thead>
           <tbody>
             {rows.map((row) => {
-              const link = pageLink(
-                positionSearch(
-                  props.search,
-                  unitPosition({ type: row.type, id: row.unitId }, row.capability.id),
-                  props.viewerScope,
-                ),
-              )
+              // RFC-633: an archived unit keeps only its statistics; its whole course is gone.
+              const link = row.archived
+                ? null
+                : pageLink(
+                    positionSearch(
+                      props.search,
+                      unitPosition({ type: row.type, id: row.unitId }, row.capability.id),
+                      props.viewerScope,
+                    ),
+                  )
               return (
                 <tr
                   key={row.unitId}
                   data-row={row.unitId}
-                  className="data-table__row"
-                  onClick={(event) => {
-                    if (shouldRowNavigate(event)) void navigate(link)
-                  }}
+                  className={link === null ? undefined : 'data-table__row'}
+                  onClick={
+                    link === null
+                      ? undefined
+                      : (event) => {
+                          if (shouldRowNavigate(event)) void navigate(link)
+                        }
+                  }
                 >
                   <th scope="row" className="observation-agg__name">
-                    <Link className="data-table__link" to={link.to} search={link.search}>
-                      {row.name}
-                    </Link>
+                    {link === null ? (
+                      row.name
+                    ) : (
+                      <Link className="data-table__link" to={link.to} search={link.search}>
+                        {row.name}
+                      </Link>
+                    )}
+                    {row.archived ? <ArchivedMark /> : null}
                   </th>
                   <td>
                     <CapabilityName capability={row.capability} />
@@ -387,6 +407,11 @@ export function BreakdownCard(props: {
   viewerScope: ObservationViewerScope
   /** The unit list's request for this scope ("by unit"); null where there is none. */
   units: ObservationUnitsArgs | null
+  /**
+   * RFC-633: the summary on screen is a reading of a moment ago while the one with the dimension
+   * just picked is read; a dimension it does not carry is then on its way, not empty.
+   */
+  pending?: boolean
 }): ReactElement | null {
   const { t, i18n } = useTranslation()
   const { summary, aspect, search, viewerScope } = props
@@ -394,11 +419,8 @@ export function BreakdownCard(props: {
   const only = observationOnlyOf(search)
   const level = observationLevel(position)
   const choices = breakdownChoices(aspect, position, only, viewerScope, summary.grain)
-  if (choices.length === 0) return null
-  const by =
-    search.by !== undefined && choices.includes(search.by)
-      ? search.by
-      : (defaultBreakdown(aspect, choices) ?? choices[0]!)
+  const by = shownBreakdown(aspect, choices, search.by)
+  if (by === null) return null
   // Inside one capability a stage keeps its own word (节点 / 成员 / 工作项).
   const capabilityType = level === 'capability' ? position.type : null
   const title = t('observation.breakdown.title', {
@@ -453,7 +475,11 @@ export function BreakdownCard(props: {
     const breakdown = summary.breakdowns[by]
     body =
       breakdown === undefined ? (
-        <EmptyState size="compact" title={t('observation.breakdown.empty')} />
+        props.pending === true ? (
+          <LoadingState size="compact" data-testid="observation-breakdown-loading" />
+        ) : (
+          <EmptyState size="compact" title={t('observation.breakdown.empty')} />
+        )
       ) : (
         <BreakdownTable
           // A new dimension or aspect starts again at its own default order.

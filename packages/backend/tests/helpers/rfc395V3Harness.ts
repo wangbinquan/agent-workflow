@@ -4,7 +4,7 @@ import { sqliteHistorySession } from '@/platform/persistence/sqlite/historySessi
 // V3 fixtures keep the frozen source and an independently empty target alive together.
 import { afterAll, afterEach, beforeEach, describe } from 'bun:test'
 import { Database } from 'bun:sqlite'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, isAbsolute, join } from 'node:path'
@@ -14,6 +14,7 @@ import type { DatabaseProvider } from '@/platform/persistence/databaseProviders'
 import {
   createPostgresqlDatabaseRuntime,
   type PostgresqlDatabaseRuntime,
+  type PostgresqlPool,
 } from '@/platform/persistence/postgresqlRuntime'
 import { createHistoryVersion } from '@/platform/persistence/schema/history/compiler'
 import {
@@ -31,6 +32,10 @@ import {
   installConversionHead,
   installHistoryHead,
 } from '@/platform/persistence/schema/history/apply'
+import {
+  initializeFirstWriteMarker,
+  installTargetSentinel,
+} from '@/platform/persistence/schema/history/markers'
 import { admitHistory } from '@/platform/persistence/schema/history/admission'
 import { verifyHistoryVersion } from '@/platform/persistence/schema/history/artifacts'
 import type { MetaTableDeclaration } from '@/platform/persistence/schema/history/meta'
@@ -62,6 +67,7 @@ import {
   createRfc395FixtureRuntime,
   type FixtureDatabase,
 } from './rfc395FixturePostgresql'
+import { computePgDdlFingerprint } from './rfc395FixtureGeneration'
 import {
   fixtureCacheKey,
   materializeTestFixtureBytes,
@@ -456,6 +462,7 @@ function withV3Target(
   let appHome: string
   let database: Database | undefined
   let targetRuntimeInput: Parameters<typeof createPostgresqlDatabaseRuntime>[0] | undefined
+  let rawRuntime: PostgresqlDatabaseRuntime | undefined
   let runtime: PostgresqlDatabaseRuntime | undefined
   let reference: PostgresqlDatabaseRuntime | undefined
   const urlEnv = resolvePostgresqlTestUrlEnv(process.env)
@@ -467,6 +474,104 @@ function withV3Target(
   let artifact: PostgresqlCatalogArtifact | undefined
   let targetHead = head
   const readers = new Set<VersionedSourceReader>()
+  let targetDbState: 'empty' | 'conv-template' | 'head-template' | 'dirty' = 'empty'
+  let needsEmptyBeforeRawUse = false
+  let emptyPromise: Promise<void> | undefined
+  let convBaseline:
+    | {
+        readonly ddlFingerprint: string
+        readonly businessTables: readonly string[]
+        readonly metaTables: readonly string[]
+        readonly schemaHistoryHash: string
+      }
+    | undefined
+
+  const quotePgIdent = (identifier: string): string => `"${identifier.replaceAll('"', '""')}"`
+
+  const computeSchemaHistoryHash = async (pool: PostgresqlPool): Promise<string> => {
+    const rows = await pool.unsafe(
+      'SELECT row_to_json(t)::text AS r FROM "agent_workflow_meta"."schema_history" AS t',
+    )
+    const normalized = rows
+      .map((row) => {
+        const parsed = JSON.parse(String(row['r'])) as Record<string, unknown>
+        delete parsed.applied_at
+        return JSON.stringify(
+          Object.fromEntries(Object.entries(parsed).sort(([a], [b]) => a.localeCompare(b))),
+        )
+      })
+      .sort((a, b) => a.localeCompare(b))
+    return createHash('sha256').update(JSON.stringify(normalized)).digest('hex')
+  }
+
+  const ensureEmptyTarget = async (): Promise<void> => {
+    if (!needsEmptyBeforeRawUse || !rawRuntime) return
+    if (!emptyPromise) {
+      emptyPromise = (async () => {
+        const pool = rawRuntime!.providerPool()
+        await pool.unsafe('DROP SCHEMA IF EXISTS agent_workflow CASCADE')
+        await pool.unsafe('DROP SCHEMA IF EXISTS agent_workflow_meta CASCADE')
+        needsEmptyBeforeRawUse = false
+        targetDbState = 'empty'
+      })().finally(() => {
+        emptyPromise = undefined
+      })
+    }
+    await emptyPromise
+  }
+
+  const wrapRuntimeForLazyEmpty = (base: PostgresqlDatabaseRuntime): PostgresqlDatabaseRuntime => {
+    const wrappedPools = new Map<string, PostgresqlPool>()
+    const wrapPool = (role?: Parameters<PostgresqlDatabaseRuntime['providerPool']>[0]) => {
+      const cacheKey = role ?? '__default__'
+      const existing = wrappedPools.get(cacheKey)
+      if (existing) return existing
+      const rawPool = base.providerPool(role)
+      const wrapped: PostgresqlPool = {
+        async reserve(options) {
+          if (needsEmptyBeforeRawUse) await ensureEmptyTarget()
+          return rawPool.reserve(options)
+        },
+        unsafe(query, parameters) {
+          if (!needsEmptyBeforeRawUse) return rawPool.unsafe(query, parameters)
+          return {
+            then(onfulfilled, onrejected) {
+              return ensureEmptyTarget()
+                .then(() => rawPool.unsafe(query, parameters))
+                .then(onfulfilled, onrejected)
+            },
+            values() {
+              return ensureEmptyTarget().then(() => rawPool.unsafe(query, parameters).values())
+            },
+          }
+        },
+        close(options) {
+          return rawPool.close(options)
+        },
+      }
+      wrappedPools.set(cacheKey, wrapped)
+      return wrapped
+    }
+    return {
+      ...base,
+      providerPool(role) {
+        return wrapPool(role)
+      },
+      async readiness() {
+        if (needsEmptyBeforeRawUse) await ensureEmptyTarget()
+        return base.readiness()
+      },
+      health() {
+        return base.health()
+      },
+      acquireMigrationAdvisoryLock(id) {
+        return base.acquireMigrationAdvisoryLock(id)
+      },
+      close() {
+        return base.close()
+      },
+    }
+  }
 
   const open = (index: number) => {
     const input: Parameters<typeof createPostgresqlDatabaseRuntime>[0] = {
@@ -497,7 +602,7 @@ function withV3Target(
   }
 
   const catalog = async (): Promise<PostgresqlCatalogArtifact> => {
-    if (provider !== 'postgresql' || !runtime)
+    if (provider !== 'postgresql' || !rawRuntime)
       throw new Error('V3 catalog requires the PostgreSQL target runtime')
     if (artifact) return artifact
     const compileFresh = async (): Promise<PostgresqlCatalogArtifact> => {
@@ -513,7 +618,7 @@ function withV3Target(
         connection.release()
       }
     }
-    const versionRows = await runtime
+    const versionRows = await rawRuntime
       .providerPool()
       .unsafe("SELECT current_setting('server_version_num') AS version")
     const serverVersion = Number(versionRows[0]?.version)
@@ -603,15 +708,49 @@ function withV3Target(
             'V3 PostgreSQL tests require AW_TEST_POSTGRESQL_URL or RFC357_DATABASE_URL',
           )
         databases[0] = await createRfc395FixtureDatabase(sourceUrl)
+        targetDbState = 'empty'
+        needsEmptyBeforeRawUse = false
+      } else if (targetDbState === 'conv-template' || targetDbState === 'head-template') {
+        // RFC-635 B3: Do not wastefully DROP SCHEMA CASCADE on a template-populated DB that is
+        // about to be TRUNCATE-reused by canonical installTargetFromTemplate() or dropped by
+        // installHead(). Any raw DB access transparently triggers ensureEmptyTarget() first.
+        needsEmptyBeforeRawUse = true
+      } else if (targetDbState === 'dirty') {
+        const cleanupRuntime = open(0)
+        try {
+          const pool = cleanupRuntime.providerPool()
+          await pool.unsafe('DROP SCHEMA IF EXISTS agent_workflow CASCADE')
+          await pool.unsafe('DROP SCHEMA IF EXISTS agent_workflow_meta CASCADE')
+        } finally {
+          await cleanupRuntime.close()
+        }
+        targetDbState = 'empty'
+        needsEmptyBeforeRawUse = false
       }
       // Tests that exercise owned-runtime closure must not poison the next test.
-      runtime = open(0)
-      const pool = runtime.providerPool()
-      await pool.unsafe('DROP SCHEMA IF EXISTS agent_workflow CASCADE')
-      await pool.unsafe('DROP SCHEMA IF EXISTS agent_workflow_meta CASCADE')
-      target = openConversionTarget({ runtime })
-      // Own asynchronous reservation/setup even when the test only inspects a pure plan.
-      await target.execute('SELECT 1')
+      rawRuntime = open(0)
+      runtime = wrapRuntimeForLazyEmpty(rawRuntime)
+      if (needsEmptyBeforeRawUse) {
+        let materializedTarget: ConversionTargetConnection | undefined
+        const ensureTarget = (): ConversionTargetConnection =>
+          (materializedTarget ??= openConversionTarget({ runtime: runtime! }))
+        target = {
+          provider: 'postgresql',
+          execute: (sql, values) => ensureTarget().execute(sql, values),
+          transaction: (work) => ensureTarget().transaction(work),
+          close: async () => {
+            if (materializedTarget) {
+              const current = materializedTarget
+              materializedTarget = undefined
+              await current.close()
+            }
+          },
+        }
+      } else {
+        target = openConversionTarget({ runtime })
+        // Own asynchronous reservation/setup even when the test only inspects a pure plan.
+        await target.execute('SELECT 1')
+      }
     }
     cache = new HistoryCatalogCache(async () => catalog())
   }, 90000)
@@ -619,9 +758,16 @@ function withV3Target(
     // A timed-out queued target operation must not prevent its physical pool from closing.
     const results = await Promise.allSettled([
       ...[...readers].map((reader) => reader.close()),
-      ...[target, runtime, reference].map((resource) => resource?.close()),
+      ...[target, rawRuntime, reference].map((resource) => resource?.close()),
     ])
     readers.clear()
+    if (targetDbState === 'empty') {
+      // Conservative: a test that started on an empty DB may have created tables or schemas.
+      targetDbState = 'dirty'
+    }
+    needsEmptyBeforeRawUse = false
+    emptyPromise = undefined
+    rawRuntime = undefined
     runtime = undefined
     reference = undefined
     if (appHome) rmSync(appHome, { recursive: true, force: true })
@@ -632,7 +778,7 @@ function withV3Target(
   }, 60000)
   afterAll(async () => {
     await closePostgresqlFixtureDatabases(
-      [runtime, reference].filter((pool) => pool !== undefined),
+      [rawRuntime, reference].filter((pool) => pool !== undefined),
       databases,
     )
   }, 90000)
@@ -707,9 +853,11 @@ function withV3Target(
         installPath: 'test-baseline' as const,
       }
       if (sourceUrl && process.env[TEST_FIXTURE_CACHE_ENV]) {
-        // Step 2: close active target & runtime without dropping the still-alive empty databases[0].
-        await Promise.allSettled([target.close(), runtime!.close()])
+        // Step 2: close active target & runtime without dropping the still-alive databases[0].
+        await Promise.allSettled([target.close(), rawRuntime!.close()])
+        rawRuntime = undefined
         runtime = undefined
+        needsEmptyBeforeRawUse = false
         // Step 3: materialize job-local cluster template & clone with 16x 55006 retry.
         let cloned: FixtureDatabase | null = null
         try {
@@ -727,15 +875,24 @@ function withV3Target(
           const previous = databases[0]
           databases[0] = cloned
           if (previous) await previous.drop().catch(() => {})
-          runtime = open(0)
+          rawRuntime = open(0)
+          runtime = wrapRuntimeForLazyEmpty(rawRuntime)
           target = openConversionTarget({ runtime })
+          targetDbState = 'head-template'
           await target.execute('SELECT 1')
           return
         }
-        // Step 4b: fallback — reopen surviving empty databases[0] and install live.
-        runtime = open(0)
+        // Step 4b: fallback — reopen surviving databases[0], clean any residual schemas, and install live.
+        rawRuntime = open(0)
+        runtime = wrapRuntimeForLazyEmpty(rawRuntime)
+        const pool = rawRuntime.providerPool()
+        await pool.unsafe('DROP SCHEMA IF EXISTS agent_workflow CASCADE')
+        await pool.unsafe('DROP SCHEMA IF EXISTS agent_workflow_meta CASCADE')
         target = openConversionTarget({ runtime })
+      } else if (needsEmptyBeforeRawUse) {
+        await ensureEmptyTarget()
       }
+      targetDbState = 'dirty'
       await installHistoryHead(postgresqlHistorySession(runtime!.providerPool()), options)
     },
     async installTargetFromTemplate(request) {
@@ -748,12 +905,132 @@ function withV3Target(
         Boolean(process.env[TEST_FIXTURE_CACHE_ENV])
 
       if (!isCanonicalConversion) {
+        if (needsEmptyBeforeRawUse) await ensureEmptyTarget()
+        targetDbState = 'dirty'
         return await installConversionTarget(target, request)
       }
 
       verifyHistoryVersion(request.head)
-      await Promise.allSettled([target.close(), runtime!.close()])
+      const deferred = request.head.postgresql.head.filter(
+        (statement) => statement.kind === 'constraint' && statement.logicalId.includes(':fk:'),
+      )
+
+      // RFC-635 B3: Reuse intact canonical conversion target DB via TRUNCATE instead of
+      // DROP SCHEMA + DROP DATABASE + CREATE DATABASE TEMPLATE when DDL and schema_history match.
+      if (targetDbState === 'conv-template' && convBaseline && rawRuntime) {
+        try {
+          const pool = rawRuntime.providerPool()
+          const [currentDdl, currentSchemaHistoryHash] = await Promise.all([
+            computePgDdlFingerprint(pool),
+            computeSchemaHistoryHash(pool),
+          ])
+          if (
+            currentDdl.ddlFingerprint === convBaseline.ddlFingerprint &&
+            currentSchemaHistoryHash === convBaseline.schemaHistoryHash
+          ) {
+            const [dirtyTableRows, allSeqRows] = await Promise.all([
+              pool.unsafe(
+                `SELECT n.nspname, c.relname
+                 FROM pg_class c
+                 JOIN pg_namespace n ON n.oid = c.relnamespace
+                 WHERE n.nspname IN ('agent_workflow', 'agent_workflow_meta')
+                   AND c.relkind IN ('r', 'p')
+                   AND pg_relation_size(c.oid) > 0`,
+              ),
+              pool.unsafe(
+                `SELECT s.schemaname, s.sequencename, s.start_value::text AS start_value,
+                        tn.nspname AS owner_schema, tc.relname AS owner_table
+                 FROM pg_sequences s
+                 JOIN pg_namespace sn ON sn.nspname = s.schemaname
+                 JOIN pg_class sc ON sc.relnamespace = sn.oid AND sc.relname = s.sequencename AND sc.relkind = 'S'
+                 LEFT JOIN pg_depend d ON d.objid = sc.oid AND d.deptype IN ('a', 'i')
+                 LEFT JOIN pg_class tc ON tc.oid = d.refobjid
+                 LEFT JOIN pg_namespace tn ON tn.oid = tc.relnamespace
+                 WHERE s.schemaname IN ('agent_workflow', 'agent_workflow_meta')`,
+              ),
+            ])
+            const tablesToTruncate = new Set<string>()
+            for (const row of dirtyTableRows) {
+              const schema = String(row['nspname'])
+              const rel = String(row['relname'])
+              if (schema === 'agent_workflow_meta' && rel === 'schema_history') continue
+              tablesToTruncate.add(`${quotePgIdent(schema)}.${quotePgIdent(rel)}`)
+            }
+            const unownedSequences: string[] = []
+            if (allSeqRows.length > 0) {
+              const seqParts = allSeqRows.map((row) => {
+                const schema = String(row['schemaname'])
+                const name = String(row['sequencename'])
+                const key = `${schema}.${name}`
+                return (
+                  `SELECT '${key.replaceAll("'", "''")}' AS seq_key, ` +
+                  `last_value::text AS last_value, is_called ` +
+                  `FROM ${quotePgIdent(schema)}.${quotePgIdent(name)}`
+                )
+              })
+              const seqStateRows = await pool.unsafe(seqParts.join(' UNION ALL '))
+              const seqStates = new Map<string, { lastValue: string; isCalled: boolean }>()
+              for (const row of seqStateRows) {
+                seqStates.set(String(row['seq_key']), {
+                  lastValue: String(row['last_value']),
+                  isCalled: Boolean(row['is_called']),
+                })
+              }
+              for (const row of allSeqRows) {
+                const schema = String(row['schemaname'])
+                const name = String(row['sequencename'])
+                const startValue = String(row['start_value'])
+                const state = seqStates.get(`${schema}.${name}`)
+                if (state && state.lastValue === startValue && !state.isCalled) continue
+                const ownerSchema = row['owner_schema'] ? String(row['owner_schema']) : null
+                const ownerTable = row['owner_table'] ? String(row['owner_table']) : null
+                if (ownerSchema && ownerTable) {
+                  if (ownerSchema === 'agent_workflow_meta' && ownerTable === 'schema_history') {
+                    unownedSequences.push(`${quotePgIdent(schema)}.${quotePgIdent(name)}`)
+                    continue
+                  }
+                  tablesToTruncate.add(`${quotePgIdent(ownerSchema)}.${quotePgIdent(ownerTable)}`)
+                } else {
+                  unownedSequences.push(`${quotePgIdent(schema)}.${quotePgIdent(name)}`)
+                }
+              }
+            }
+            tablesToTruncate.add('"agent_workflow_meta"."first_write"')
+            tablesToTruncate.add('"agent_workflow_meta"."schema_migrations"')
+            const rawTarget = openConversionTarget({ runtime: rawRuntime })
+            try {
+              await rawTarget.transaction(async (tx) => {
+                if (tablesToTruncate.size > 0) {
+                  await tx.execute(
+                    `TRUNCATE TABLE ${[...tablesToTruncate].join(', ')} RESTART IDENTITY CASCADE`,
+                  )
+                }
+                for (const seq of unownedSequences) {
+                  await tx.execute(`ALTER SEQUENCE ${seq} RESTART`)
+                }
+                await initializeFirstWriteMarker(tx, request.generationId)
+                await installTargetSentinel(tx)
+                await tx.execute(
+                  'UPDATE "agent_workflow_meta"."schema_history" SET applied_at = $1',
+                  [request.now],
+                )
+              })
+            } finally {
+              await rawTarget.close()
+            }
+            needsEmptyBeforeRawUse = false
+            targetDbState = 'conv-template'
+            return { deferred }
+          }
+        } catch {
+          // Fail closed: fall through to fresh clone from cluster template.
+        }
+      }
+
+      await Promise.allSettled([target.close(), rawRuntime!.close()])
+      rawRuntime = undefined
       runtime = undefined
+      needsEmptyBeforeRawUse = false
       let cloned: FixtureDatabase | null = null
       try {
         const templateName = await ensureV3ConversionTargetClusterTemplate(
@@ -766,14 +1043,20 @@ function withV3Target(
         cloned = null
       }
       if (!cloned) {
-        runtime = open(0)
+        rawRuntime = open(0)
+        runtime = wrapRuntimeForLazyEmpty(rawRuntime)
+        const pool = rawRuntime.providerPool()
+        await pool.unsafe('DROP SCHEMA IF EXISTS agent_workflow CASCADE')
+        await pool.unsafe('DROP SCHEMA IF EXISTS agent_workflow_meta CASCADE')
         target = openConversionTarget({ runtime })
+        targetDbState = 'dirty'
         return await installConversionTarget(target, request)
       }
       const previous = databases[0]
       databases[0] = cloned
       if (previous) await previous.drop().catch(() => {})
-      runtime = open(0)
+      rawRuntime = open(0)
+      runtime = wrapRuntimeForLazyEmpty(rawRuntime)
       target = openConversionTarget({ runtime })
       await target.transaction(async (tx) => {
         await tx.execute(
@@ -784,9 +1067,17 @@ function withV3Target(
           request.now,
         ])
       })
-      const deferred = request.head.postgresql.head.filter(
-        (statement) => statement.kind === 'constraint' && statement.logicalId.includes(':fk:'),
-      )
+      if (!convBaseline) {
+        try {
+          const pool = rawRuntime.providerPool()
+          const [{ ddlFingerprint, businessTables, metaTables }, schemaHistoryHash] =
+            await Promise.all([computePgDdlFingerprint(pool), computeSchemaHistoryHash(pool)])
+          convBaseline = { ddlFingerprint, businessTables, metaTables, schemaHistoryHash }
+        } catch {
+          convBaseline = undefined
+        }
+      }
+      targetDbState = 'conv-template'
       return { deferred }
     },
     admit: () =>

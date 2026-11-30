@@ -134,27 +134,19 @@ export type ObservationUnitSort = (typeof OBSERVATION_UNIT_SORTS)[number]
 export const OBSERVATION_BUCKETS = ['1h', '3h', 'day', 'week'] as const
 export type ObservationBucket = (typeof OBSERVATION_BUCKETS)[number]
 
-// --- limits -----------------------------------------------------------------
+// --- page sizes ---------------------------------------------------------------
+//
+// RFC-633: no statistic has a unit limit any more — every number covers every unit of the
+// window. What remains are the sizes of the pages a list is read in.
 
-/** Units one summary aggregates before it is marked partial (newest first). */
-export const OBSERVATION_UNIT_LIMIT = 2_000
-/**
- * Unfinished units "right now" reads per phase (open, interrupted), and the newest unresolved
- * alerts of the installation it considers.
- */
-export const OBSERVATION_LIVE_LIMIT = 500
-/** Rows of the waiting list and of the open-alert list. */
-export const OBSERVATION_LIVE_ROWS = 50
-/** Calls one unit's call table carries. */
-export const OBSERVATION_UNIT_CALL_LIMIT = 2_000
-/** Calls any other call table considers (the newest that match). */
-export const OBSERVATION_CALL_LIST_LIMIT = 5_000
-/** Rows of one breakdown; the rest are merged into one row. */
-export const OBSERVATION_BREAKDOWN_ROWS = 200
 /** Newest units offered by the scope picker of one capability. */
 export const OBSERVATION_RECENT_UNITS = 50
 export const OBSERVATION_UNIT_PAGE_SIZE = 25
 export const OBSERVATION_CALL_PAGE_SIZE = 50
+/** Rows of a page of the waiting list and of the alert lists. */
+export const OBSERVATION_LIVE_PAGE_SIZE = 50
+/** "By task and case" lists the costliest units only; the unit list has them all. */
+export const OBSERVATION_UNIT_TOP = 50
 
 /** The reserved capability id of units that have no source id. */
 export const OBSERVATION_NO_CAPABILITY = '-'
@@ -447,6 +439,18 @@ export const ObservationSummaryQuerySchema = z
     compare: z.enum(PROCESS_COMPARE_MODES).default('off'),
     /** With `compare=version`: units of a revision below it are the baseline. */
     split: z.coerce.number().int().min(0).optional(),
+    /**
+     * RFC-633 §8.4: the breakdowns to return besides stage and cause (always returned where
+     * offered), comma-separated. Omitted: every dimension the scope offers.
+     */
+    breakdowns: z
+      .string()
+      .check(utf16MaxLength(200))
+      .transform((value) => value.split(',').filter((item) => item !== ''))
+      .pipe(z.array(z.enum(OBSERVATION_DIMENSIONS)))
+      .optional(),
+    /** RFC-633: the page of resolved alerts. */
+    resolvedPage: z.coerce.number().int().min(1).max(100_000).default(1),
   })
   .refine(validWindow, { message: 'invalid-window' })
   .refine(validScope, { message: 'capability-needs-type' })
@@ -496,7 +500,13 @@ export type ObservationUnitCallsQuery = z.infer<typeof ObservationUnitCallsQuery
 
 /** "Right now": no window. Only filters of whole runs (origin, owner, version) are accepted. */
 export const ObservationLiveQuerySchema = z
-  .object({ ...scopeShape, ...onlyShape })
+  .object({
+    ...scopeShape,
+    ...onlyShape,
+    /** RFC-633: pages of the waiting list and of the open alerts. */
+    waitingPage: z.coerce.number().int().min(1).max(100_000).default(1),
+    alertsPage: z.coerce.number().int().min(1).max(100_000).default(1),
+  })
   .refine(validScope, { message: 'capability-needs-type' })
   .refine(validOnly, { message: 'only-incomplete' })
 export type ObservationLiveQuery = z.infer<typeof ObservationLiveQuerySchema>
@@ -954,12 +964,43 @@ export interface ObservationScopeEcho {
   readonly only: (ObservationOnly & { readonly label: ObservationLabel | null }) | null
 }
 
+/**
+ * RFC-633 §6 / §5.5 — how complete and how fresh the statistics behind a response are. A window
+ * not yet covered by the history backfill is answered with `observation-not-covered` instead of
+ * numbers (`OBSERVATION_NOT_COVERED_CODE`).
+ */
+export interface ObservationCoverage {
+  /** Units that started at or after it are all projected; null before the backfill started. */
+  readonly coveredFrom: number | null
+  /** The history backfill has reached the start of the retention period. */
+  readonly complete: boolean
+  readonly backfill: { readonly done: number; readonly total: number }
+  /** How far behind the live part of the projection is; null when it is not behind. */
+  readonly lagMs: number | null
+  /** Units whose statistics could not be computed (they count with their last numbers, or not at all). */
+  readonly failedUnits: number
+  /**
+   * Every unit that has not ended has been projected once (design §5.4, §6): until then "right
+   * now" has no numbers (`observation-not-covered`).
+   */
+  readonly unfinishedProjected: boolean
+  /**
+   * The version of the scope the numbers are of (`observation.changed` frames carry the same
+   * numbers): a refetch that comes back older than a frame already seen is fetched once more.
+   */
+  readonly version: number
+}
+
+/** The error code of a window the history backfill has not reached yet (HTTP 409). */
+export const OBSERVATION_NOT_COVERED_CODE = 'observation-not-covered'
+
 interface ObservationEnvelope {
   readonly asOf: number
   readonly scope: ObservationScopeEcho
   /** `all`: every unit; `own`: units the viewer owns or takes part in. */
   readonly viewerScope: ObservationViewerScope
   readonly identities: readonly ProcessIdentity[]
+  readonly coverage: ObservationCoverage
 }
 
 export interface ObservationAlert {
@@ -970,6 +1011,8 @@ export interface ObservationAlert {
   readonly resolvedAt: number | null
   readonly unit: ObservationUnitRef
   readonly capabilityName: string | null
+  /** RFC-633: the unit's facts were archived — only its statistics are kept; it cannot be opened. */
+  readonly archived?: boolean
 }
 
 export interface ObservationHint {
@@ -1018,8 +1061,7 @@ export interface ObservationScopes {
   readonly from: number
   readonly to: number
   readonly viewerScope: ObservationViewerScope
-  /** More units exist than the limit: counts cover the newest only. */
-  readonly partial: boolean
+  readonly coverage: ObservationCoverage
   readonly types: readonly {
     readonly type: ObservationType
     /** Units started in the window; calls for `platform`. */
@@ -1033,6 +1075,8 @@ export interface ObservationScopes {
         readonly name: string
         readonly startedAt: number
         readonly status: ObservationUnitStatus
+        /** RFC-633: archived — only its statistics are kept; it cannot be opened. */
+        readonly archived?: boolean
       }[]
     | null
   /** With a workflow or digital-employee `capability`: revisions seen in the window, newest first. */
@@ -1101,11 +1145,28 @@ export interface ObservationBreakdownRow {
 
 export interface ObservationBreakdown {
   readonly dimension: ObservationDimension
+  /** RFC-633: every value of the dimension, none merged away. */
   readonly rows: readonly ObservationBreakdownRow[]
-  /** Rows beyond the limit, merged; with it the rows add up to the totals again. */
-  readonly rest: { readonly rows: number; readonly measures: ObservationMeasures } | null
   /** false: counts and durations of the rows overlap (a call that used two models is under both). */
   readonly countsAdditive: boolean
+}
+
+/** RFC-633 §8.4 — a value an "only" filter can be set to, as the scope bar offers it. */
+export interface ObservationOnlyCandidate {
+  readonly key: string
+  readonly label: ObservationLabel | null
+  readonly sub: string | null
+  readonly userId?: string
+  readonly model?: ObservationBreakdownRow['model']
+  readonly stage?: ObservationBreakdownRow['stage']
+}
+
+/** A page of alerts, newest first. */
+export interface ObservationAlertPage {
+  readonly items: readonly ObservationAlert[]
+  readonly total: number
+  readonly page: number
+  readonly pageSize: number
 }
 
 /** Detail of each kind of human gate, in the shapes RFC-616 introduced. */
@@ -1159,15 +1220,18 @@ export interface ObservationSummary extends ObservationEnvelope {
     readonly bucket: ObservationBucket
     readonly points: readonly ObservationTrendPoint[]
   }
+  /** RFC-633: stage and cause, and the dimensions the request asked for (`breakdowns`). */
   readonly breakdowns: Readonly<Partial<Record<ObservationDimension, ObservationBreakdown>>>
+  /** RFC-633 §8.4: the values each offered "only" filter can take, inside the active filter. */
+  readonly candidates: Readonly<Partial<Record<ObservationOnlyKind, readonly ObservationOnlyCandidate[]>>>
   readonly gates: ObservationGateDetails
   /** One capability of a type that has a detail; null otherwise. */
   readonly capability: ObservationCapabilityDetail | null
   /** One capability: what the tasks its units started spent. */
   readonly invoked: ObservationInvoked | null
   readonly hints: readonly ObservationHint[]
-  /** Alerts of the units in the window that have been resolved, newest first. */
-  readonly resolvedAlerts: readonly ObservationAlert[]
+  /** Alerts of the units in the window that have been resolved, newest first, a page of them. */
+  readonly resolvedAlerts: ObservationAlertPage
   /** Revisions seen in the window, newest first, for the "split at revision" control. */
   readonly revisions: readonly { readonly revision: number; readonly units: number }[]
 }
@@ -1183,6 +1247,8 @@ export interface ObservationUnitRow extends ProcessUnitRow {
   readonly tokenClasses: ObservationTokens
   /** Closed gate rounds of its own, manual retries and operations. */
   readonly interventions: number
+  /** RFC-633: archived — only its statistics are kept; its whole course cannot be opened. */
+  readonly archived: boolean
 }
 
 export interface ObservationUnitPage extends ObservationEnvelope {
@@ -1193,8 +1259,6 @@ export interface ObservationUnitPage extends ObservationEnvelope {
   readonly total: number
   readonly page: number
   readonly pageSize: number
-  /** More units exist than the list considers (the summary limit, or the live limit). */
-  readonly truncated: boolean
   /** Labels of the rework work items the rows refer to. */
   readonly stageLabels: Readonly<Record<string, ObservationLabel>>
 }
@@ -1215,8 +1279,6 @@ export interface ObservationCallPage extends ObservationEnvelope {
   readonly total: number
   readonly page: number
   readonly pageSize: number
-  /** More calls matched than the list considers. */
-  readonly truncated: boolean
 }
 
 // --- responses: one unit ------------------------------------------------------------
@@ -1353,26 +1415,20 @@ export interface ObservationLive extends ObservationEnvelope {
     readonly running: number
     readonly waiting: number
     readonly interrupted: number
-    /** Unresolved alerts on units of the scope, among those considered (see `truncated.alerts`). */
+    /** Unresolved alerts on units of the scope. */
     readonly openAlerts: number
-  }
-  readonly truncated: {
-    /** A phase held more units than the limit: its counts cover the newest only. */
-    readonly open: boolean
-    readonly interrupted: boolean
-    /**
-     * The installation has more unresolved alerts than the newest `OBSERVATION_LIVE_LIMIT` that
-     * were considered: `counts.openAlerts` and `alerts` cover those only, so the count is a
-     * lower bound. Independent of the scope: it is about the installation's alerts.
-     */
-    readonly alerts: boolean
   }
   /** Age of the oldest open gate round; null when nothing waits on a gate. */
   readonly longestWaitMs: number | null
-  /** Open gate rounds, oldest first, at most `OBSERVATION_LIVE_ROWS`. */
-  readonly waiting: readonly ObservationWaitingRow[]
-  /** Unresolved alerts, newest first, at most `OBSERVATION_LIVE_ROWS`. */
-  readonly alerts: readonly ObservationAlert[]
+  /** Open gate rounds, oldest first: one page of them. */
+  readonly waiting: {
+    readonly items: readonly ObservationWaitingRow[]
+    readonly total: number
+    readonly page: number
+    readonly pageSize: number
+  }
+  /** Unresolved alerts, newest first: one page of them. */
+  readonly alerts: ObservationAlertPage
 }
 
 // --- responses: actual spend ----------------------------------------------------------
@@ -1390,8 +1446,6 @@ export interface ObservationSpend {
 export interface ObservationActual extends ObservationEnvelope {
   readonly from: number
   readonly to: number
-  /** The visible tasks with calls in the window exceeded the read budget: totals are a subset. */
-  readonly partial: boolean
   readonly totals: ObservationSpend
   /** The part of the totals spent by units that started before the window. */
   readonly earlier: { readonly units: number; readonly tokens: number; readonly costNano: number }
@@ -1407,4 +1461,66 @@ export interface ObservationActual extends ObservationEnvelope {
     readonly end: number
     readonly spend: ObservationSpend
   }[]
+}
+
+// --- RFC-633: statistic jobs (custom periods) ------------------------------------------
+
+export const OBSERVATION_JOB_STATES = ['pending', 'running', 'done', 'failed', 'canceled'] as const
+export type ObservationJobState = (typeof OBSERVATION_JOB_STATES)[number]
+
+/**
+ * RFC-633 §9 — what a statistic job computes: the summary of one scope in one window (every
+ * aspect and every breakdown at once, so switching aspects never runs it again) and, where the
+ * scope offers it, the actual spend of the window.
+ */
+export const ObservationJobRequestSchema = z
+  .object({
+    ...scopeShape,
+    ...onlyShape,
+    ...windowShape,
+    compare: z.enum(PROCESS_COMPARE_MODES).default('off'),
+    split: z.coerce.number().int().min(0).optional(),
+  })
+  .refine(validWindow, { message: 'invalid-window' })
+  .refine(validScope, { message: 'capability-needs-type' })
+  .refine(validOnly, { message: 'only-incomplete' })
+  .refine((v) => v.compare !== 'version' || v.split !== undefined, { message: 'split-required' })
+export type ObservationJobRequest = z.infer<typeof ObservationJobRequestSchema>
+
+export const ObservationJobParamsSchema = z.object({ id: idText(64) })
+export type ObservationJobParams = z.infer<typeof ObservationJobParamsSchema>
+
+export interface ObservationJobResult {
+  readonly summary: ObservationSummary
+  /** null when the scope offers no actual spend. */
+  readonly actual: ObservationActual | null
+}
+
+/**
+ * RFC-633 §8.1 / §9 — a summary the server decided to compute in the background (a custom period,
+ * or a large scope of an account that sees only some units): HTTP 202 with the job to follow.
+ */
+export interface ObservationSummaryDeferred {
+  readonly job: ObservationJob
+}
+
+export interface ObservationJob {
+  readonly id: string
+  readonly state: ObservationJobState
+  readonly progress: {
+    readonly done: number
+    readonly total: number
+    /** The step being computed, as a key the page translates. */
+    readonly step: string | null
+  }
+  readonly createdAt: number
+  readonly startedAt: number | null
+  readonly finishedAt: number | null
+  /** When the result is dropped; null while it is computed. */
+  readonly expiresAt: number | null
+  /** Units of the window changed after the job finished: "统计之后有新变化". */
+  readonly stale: boolean
+  readonly result: ObservationJobResult | null
+  /** Why it failed, as a key the page translates. */
+  readonly error: string | null
 }

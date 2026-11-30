@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { api, ApiError, apiRequest } from '../src/api/client'
 import { clearToken, setBaseUrl, setToken } from '../src/stores/auth'
 
-const realFetch = globalThis.fetch
 function jsonResponse(body: unknown, init: ResponseInit = {}): Response {
   return new Response(JSON.stringify(body), {
     ...init,
@@ -19,7 +18,7 @@ describe('apiRequest', () => {
     setToken('tok')
   })
   afterEach(() => {
-    globalThis.fetch = realFetch
+    vi.unstubAllGlobals()
     window.localStorage.clear()
   })
 
@@ -27,7 +26,7 @@ describe('apiRequest', () => {
     const fetchMock = vi.fn(async (_req: RequestInfo | URL, _init?: RequestInit) =>
       jsonResponse({ ok: true }),
     )
-    globalThis.fetch = fetchMock as unknown as typeof fetch
+    vi.stubGlobal('fetch', fetchMock)
 
     await apiRequest('/api/health')
     const call = fetchMock.mock.calls[0]
@@ -40,7 +39,7 @@ describe('apiRequest', () => {
     const fetchMock = vi.fn(async (_req: RequestInfo | URL, _init?: RequestInit) =>
       jsonResponse([]),
     )
-    globalThis.fetch = fetchMock as unknown as typeof fetch
+    vi.stubGlobal('fetch', fetchMock)
 
     await apiRequest('/api/tasks', { query: { status: 'running', skip: undefined, limit: 10 } })
     expect(String(fetchMock.mock.calls[0]?.[0])).toBe(
@@ -52,7 +51,7 @@ describe('apiRequest', () => {
     const fetchMock = vi.fn(async (_req: RequestInfo | URL, _init?: RequestInit) =>
       jsonResponse({ id: 'x' }),
     )
-    globalThis.fetch = fetchMock as unknown as typeof fetch
+    vi.stubGlobal('fetch', fetchMock)
 
     await apiRequest('/api/tasks', { method: 'POST', body: { foo: 'bar' } })
     const init = fetchMock.mock.calls[0]?.[1] as RequestInit
@@ -65,7 +64,7 @@ describe('apiRequest', () => {
     const fetchMock = vi.fn(async (_req: RequestInfo | URL, _init?: RequestInit) =>
       jsonResponse({ ok: true }),
     )
-    globalThis.fetch = fetchMock as unknown as typeof fetch
+    vi.stubGlobal('fetch', fetchMock)
 
     await api.deleteJson('/api/workflows/w1', {
       expectedVersion: 3,
@@ -103,7 +102,7 @@ describe('apiRequest', () => {
           headers: { 'Content-Type': 'application/yaml' },
         }),
     )
-    globalThis.fetch = fetchMock as unknown as typeof fetch
+    vi.stubGlobal('fetch', fetchMock)
 
     const blob = await api.getBlob('/api/workflows/w1/export', {
       expectedVersion: 4,
@@ -119,16 +118,19 @@ describe('apiRequest', () => {
   })
 
   test('getBlob keeps the shared structured error decoder', async () => {
-    globalThis.fetch = (async () =>
-      jsonResponse(
-        {
-          ok: false,
-          code: 'workflow-version-mismatch',
-          message: 'workflow changed',
-          details: { current: { version: 5 } },
-        },
-        { status: 409 },
-      )) as unknown as typeof fetch
+    vi.stubGlobal(
+      'fetch',
+      async () =>
+        jsonResponse(
+          {
+            ok: false,
+            code: 'workflow-version-mismatch',
+            message: 'workflow changed',
+            details: { current: { version: 5 } },
+          },
+          { status: 409 },
+        ),
+    )
 
     await expect(
       api.getBlob('/api/workflows/w1/export', { expectedVersion: 4 }),
@@ -140,11 +142,14 @@ describe('apiRequest', () => {
   })
 
   test('throws ApiError preserving code/message/details on backend error (nested shape)', async () => {
-    globalThis.fetch = (async () =>
-      jsonResponse(
-        { error: { code: 'task-not-found', message: "task 'x' not found", details: { id: 'x' } } },
-        { status: 404 },
-      )) as unknown as typeof fetch
+    vi.stubGlobal(
+      'fetch',
+      async () =>
+        jsonResponse(
+          { error: { code: 'task-not-found', message: "task 'x' not found", details: { id: 'x' } } },
+          { status: 404 },
+        ),
+    )
 
     await expect(apiRequest('/api/tasks/x')).rejects.toMatchObject({
       name: 'ApiError',
@@ -161,16 +166,19 @@ describe('apiRequest', () => {
   // `repo-clone-failed: ...` message. If anyone re-tightens isErrorPayload to
   // the nested shape only, this test catches it.
   test("throws ApiError reading the daemon's flat error payload", async () => {
-    globalThis.fetch = (async () =>
-      jsonResponse(
-        {
-          ok: false,
-          code: 'repo-clone-failed',
-          message: 'git clone failed for https://***@host.example/foo.git: fatal: ...',
-          details: { url: 'https://***@host.example/foo.git', stderr: 'fatal: ...' },
-        },
-        { status: 400 },
-      )) as unknown as typeof fetch
+    vi.stubGlobal(
+      'fetch',
+      async () =>
+        jsonResponse(
+          {
+            ok: false,
+            code: 'repo-clone-failed',
+            message: 'git clone failed for https://***@host.example/foo.git: fatal: ...',
+            details: { url: 'https://***@host.example/foo.git', stderr: 'fatal: ...' },
+          },
+          { status: 400 },
+        ),
+    )
 
     await expect(apiRequest('/api/tasks', { method: 'POST', body: {} })).rejects.toMatchObject({
       name: 'ApiError',
@@ -180,24 +188,30 @@ describe('apiRequest', () => {
   })
 
   test('401 clears the stored token', async () => {
-    globalThis.fetch = (async () =>
-      jsonResponse(
-        { error: { code: 'auth-required', message: 'token rejected' } },
-        {
-          status: 401,
-        },
-      )) as unknown as typeof fetch
+    vi.stubGlobal(
+      'fetch',
+      async () =>
+        jsonResponse(
+          { error: { code: 'auth-required', message: 'token rejected' } },
+          {
+            status: 401,
+          },
+        ),
+    )
 
     await expect(apiRequest('/api/agents')).rejects.toBeInstanceOf(ApiError)
     expect(window.localStorage.getItem('agent-workflow.token')).toBeNull()
   })
 
   test('non-JSON 500 still surfaces as ApiError', async () => {
-    globalThis.fetch = (async () =>
-      new Response('boom', {
-        status: 500,
-        statusText: 'Internal Server Error',
-      })) as unknown as typeof fetch
+    vi.stubGlobal(
+      'fetch',
+      async () =>
+        new Response('boom', {
+          status: 500,
+          statusText: 'Internal Server Error',
+        }),
+    )
 
     await expect(apiRequest('/api/agents')).rejects.toMatchObject({
       status: 500,
@@ -210,7 +224,7 @@ describe('apiRequest', () => {
     const fetchMock = vi.fn(async (_req: RequestInfo | URL, _init?: RequestInit) =>
       jsonResponse({ ok: true }),
     )
-    globalThis.fetch = fetchMock as unknown as typeof fetch
+    vi.stubGlobal('fetch', fetchMock)
 
     await apiRequest('/api/health')
     const headers = (fetchMock.mock.calls[0]?.[1] as RequestInit).headers as Record<string, string>
@@ -223,9 +237,9 @@ describe('apiRequest', () => {
   // (2) caller-driven aborts pass through untouched (they are not outages);
   // (3) a huge non-JSON error body is capped, never buffered whole.
   test('fetch rejection becomes ApiError network-unreachable (status 0)', async () => {
-    globalThis.fetch = (async () => {
+    vi.stubGlobal('fetch', async () => {
       throw new TypeError('Failed to fetch')
-    }) as unknown as typeof fetch
+    })
 
     await expect(apiRequest('/api/agents')).rejects.toMatchObject({
       name: 'ApiError',
@@ -237,21 +251,24 @@ describe('apiRequest', () => {
 
   test('AbortError from fetch propagates unchanged (not wrapped as ApiError)', async () => {
     const abort = new DOMException('The operation was aborted.', 'AbortError')
-    globalThis.fetch = (async () => {
+    vi.stubGlobal('fetch', async () => {
       throw abort
-    }) as unknown as typeof fetch
+    })
 
     await expect(apiRequest('/api/agents')).rejects.toBe(abort)
   })
 
   test('non-JSON error body is capped at 2 KiB without buffering the whole body', async () => {
     const big = 'x'.repeat(1 << 20) // 1 MiB proxy error page
-    globalThis.fetch = (async () =>
-      new Response(big, {
-        status: 502,
-        statusText: 'Bad Gateway',
-        headers: { 'Content-Type': 'text/html' },
-      })) as unknown as typeof fetch
+    vi.stubGlobal(
+      'fetch',
+      async () =>
+        new Response(big, {
+          status: 502,
+          statusText: 'Bad Gateway',
+          headers: { 'Content-Type': 'text/html' },
+        }),
+    )
 
     const err = await apiRequest('/api/agents').then(
       () => null,

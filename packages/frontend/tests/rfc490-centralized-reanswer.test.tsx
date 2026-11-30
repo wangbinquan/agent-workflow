@@ -27,7 +27,7 @@ beforeEach(() => {
   vi.spyOn(clarifyDraftStore, 'setClarifyDraft').mockResolvedValue(undefined)
   vi.spyOn(clarifyDraftStore, 'deleteClarifyDraft').mockResolvedValue(undefined)
   // The dialog focuses its first question on open, which scrolls it into view.
-  Element.prototype.scrollIntoView = vi.fn()
+  vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
 })
 afterEach(() => {
   cleanup()

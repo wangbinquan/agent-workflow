@@ -13,8 +13,6 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { TaskDiagnosePanel } from '../src/components/tasks/TaskDiagnosePanel'
 import { setBaseUrl, setToken } from '../src/stores/auth'
 
-const realFetch = globalThis.fetch
-
 function jsonResponse(body: unknown): Response {
   return new Response(JSON.stringify(body), {
     headers: { 'Content-Type': 'application/json' },
@@ -32,20 +30,23 @@ describe('TaskDiagnosePanel', () => {
     setToken('tok')
   })
   afterEach(() => {
-    globalThis.fetch = realFetch
+    vi.unstubAllGlobals()
     vi.restoreAllMocks()
   })
 
   test('renders empty state when openAlerts is empty', async () => {
-    globalThis.fetch = vi.fn(async () =>
-      jsonResponse({
-        scanned: 1,
-        newAlerts: 0,
-        promotedAlerts: 0,
-        resolvedAlerts: 0,
-        openAlerts: [],
-      }),
-    ) as unknown as typeof fetch
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        jsonResponse({
+          scanned: 1,
+          newAlerts: 0,
+          promotedAlerts: 0,
+          resolvedAlerts: 0,
+          openAlerts: [],
+        }),
+      ),
+    )
     const Wrapper = makeWrapper()
     render(
       <Wrapper>
@@ -66,34 +67,37 @@ describe('TaskDiagnosePanel', () => {
     vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockImplementation(function (this: Element) {
       return this.classList.contains('table-viewport__scroller') ? 920 : 0
     })
-    globalThis.fetch = vi.fn(async () =>
-      jsonResponse({
-        scanned: 1,
-        newAlerts: 0,
-        promotedAlerts: 0,
-        resolvedAlerts: 0,
-        openAlerts: [
-          {
-            id: 'a',
-            taskId: 't1',
-            rule: 'R1',
-            severity: 'error',
-            detail: { rule: 'R1', actualStatus: 'awaiting_review' },
-            detectedAt: Date.UTC(2026, 0, 1),
-            resolvedAt: null,
-          },
-          {
-            id: 'b',
-            taskId: 't1',
-            rule: 'S4',
-            severity: 'warning',
-            detail: { rule: 'S4', pendingForMs: 600000 },
-            detectedAt: Date.UTC(2026, 0, 1),
-            resolvedAt: null,
-          },
-        ],
-      }),
-    ) as unknown as typeof fetch
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        jsonResponse({
+          scanned: 1,
+          newAlerts: 0,
+          promotedAlerts: 0,
+          resolvedAlerts: 0,
+          openAlerts: [
+            {
+              id: 'a',
+              taskId: 't1',
+              rule: 'R1',
+              severity: 'error',
+              detail: { rule: 'R1', actualStatus: 'awaiting_review' },
+              detectedAt: Date.UTC(2026, 0, 1),
+              resolvedAt: null,
+            },
+            {
+              id: 'b',
+              taskId: 't1',
+              rule: 'S4',
+              severity: 'warning',
+              detail: { rule: 'S4', pendingForMs: 600000 },
+              detectedAt: Date.UTC(2026, 0, 1),
+              resolvedAt: null,
+            },
+          ],
+        }),
+      ),
+    )
     const Wrapper = makeWrapper()
     render(
       <Wrapper>
@@ -136,7 +140,7 @@ describe('TaskDiagnosePanel', () => {
         openAlerts: [],
       }),
     )
-    globalThis.fetch = fetchMock as unknown as typeof fetch
+    vi.stubGlobal('fetch', fetchMock)
     const Wrapper = makeWrapper()
     render(
       <Wrapper>
@@ -159,7 +163,7 @@ describe('TaskDiagnosePanel', () => {
         openAlerts: [],
       }),
     )
-    globalThis.fetch = fetchMock as unknown as typeof fetch
+    vi.stubGlobal('fetch', fetchMock)
     const Wrapper = makeWrapper()
     render(
       <Wrapper>

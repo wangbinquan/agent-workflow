@@ -67,6 +67,45 @@ export function effectiveObserverPollIntervalMs(
   return Math.min(configuredMs, capMs)
 }
 
+export const E2E_MIN_LEASE_MS = 500
+export const E2E_MIN_RETRY_BACKOFF_CAP_MS = 100
+
+/**
+ * RFC-635 Track A3: E2E-build-only lease duration cap for observer/delivery/outbox leases so
+ * SIGKILL-and-restart E2E tests do not sit idle for 60s waiting on a dead daemon's lease.
+ * Production binaries define `AW_E2E_BUILD=false` (dead-code eliminated) and always return
+ * `defaultMs`.
+ */
+export function effectiveE2eLeaseMs(
+  defaultMs: number,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+  isE2eBuild: boolean = typeof AW_E2E_BUILD === 'boolean' && AW_E2E_BUILD,
+): number {
+  if (!isE2eBuild) return defaultMs
+  const raw = env.AW_E2E_LEASE_MS?.trim()
+  if (!raw || !/^[1-9]\d*$/.test(raw)) return defaultMs
+  const parsed = Number(raw)
+  if (!Number.isSafeInteger(parsed) || parsed <= 0) return defaultMs
+  return Math.min(defaultMs, Math.max(E2E_MIN_LEASE_MS, parsed))
+}
+
+/**
+ * RFC-635 Track A3: E2E-build-only retry/poll backoff cap for fence/delivery/child-mission/
+ * transient wakes. Production binaries define `AW_E2E_BUILD=false` and always return `defaultMs`.
+ */
+export function effectiveE2eRetryBackoffMs(
+  defaultMs: number,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+  isE2eBuild: boolean = typeof AW_E2E_BUILD === 'boolean' && AW_E2E_BUILD,
+): number {
+  if (!isE2eBuild) return defaultMs
+  const raw = env.AW_E2E_RETRY_BACKOFF_CAP_MS?.trim()
+  if (!raw || !/^[1-9]\d*$/.test(raw)) return defaultMs
+  const parsed = Number(raw)
+  if (!Number.isSafeInteger(parsed) || parsed <= 0) return defaultMs
+  return Math.min(defaultMs, Math.max(E2E_MIN_RETRY_BACKOFF_CAP_MS, parsed))
+}
+
 export const DAEMON_CADENCE = {
   /** autoKill 扫描（modules/task-execution/application/recovery/heartbeatKill.ts；DEFAULT OFF 的自动闭环之一）。 */
   autoKill: 5 * MINUTE_MS,

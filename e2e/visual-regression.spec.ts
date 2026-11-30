@@ -68,19 +68,44 @@ const VISUAL_RUNTIME_STATUS = {
   ],
 } as const
 
+interface SeededResourcesFixture {
+  daemon: DaemonHandle
+  resources: SeededResources
+}
+
+interface EditorWorkflowFixture {
+  daemon: DaemonHandle
+  workflowId: string
+}
+
+interface Rfc321CredsFixture {
+  daemon: DaemonHandle
+  seededAt: Date
+}
+
+interface TerminalTaskFixture {
+  daemon: DaemonHandle
+  taskId: string
+  agentId: string
+}
+
 interface VisualRegressionWorkerFixtures {
   cleanLightDaemon: DaemonHandle | null
+  seededResourcesDaemon: SeededResourcesFixture | null
+  editorWorkflowDaemon: EditorWorkflowFixture | null
+  rfc321CredsDaemon: Rfc321CredsFixture | null
+  terminalTaskDaemon: TerminalTaskFixture | null
 }
 
 interface VisualRegressionTestFixtures {
   isolatedDaemon: DaemonHandle
 }
 
-// RFC-634: run scenes in parallel across 4 Playwright workers. Strictly zero-write
-// `clean + light` scenes share one worker-scoped `cleanLightDaemon` (with `theme: 'light'`
-// pre-set once at worker boot, skipped completely when `RUN_VISUAL_REGRESSION` is unset).
-// Every scene that seeds DB state, writes config/credentials, or switches to dark theme
-// receives its own test-scoped `isolatedDaemon`.
+// RFC-634 + RFC-635: run scenes in parallel across 4 Playwright workers. Read-only
+// visual scenes share worker-scoped pre-seeded daemons (each skipped completely when
+// `RUN_VISUAL_REGRESSION` is unset), and read-only dark scenes override GET /api/config
+// theme via `routeDarkTheme(page)` without mutating daemon state. Only scenes with unique
+// DB/config mutations use test-scoped `isolatedDaemon`.
 const test = base.extend<VisualRegressionTestFixtures, VisualRegressionWorkerFixtures>({
   cleanLightDaemon: [
     // eslint-disable-next-line no-empty-pattern
@@ -93,6 +118,78 @@ const test = base.extend<VisualRegressionTestFixtures, VisualRegressionWorkerFix
       try {
         await setDaemonTheme(handle, 'light')
         await use(handle)
+      } finally {
+        await handle.stop()
+      }
+    },
+    { scope: 'worker' },
+  ],
+  seededResourcesDaemon: [
+    // eslint-disable-next-line no-empty-pattern
+    async ({}, use) => {
+      if (!RUN_VISUAL_REGRESSION) {
+        await use(null)
+        return
+      }
+      const handle = await startDaemon()
+      try {
+        await setDaemonTheme(handle, 'light')
+        const resources = await seedResources(handle)
+        await use({ daemon: handle, resources })
+      } finally {
+        await handle.stop()
+      }
+    },
+    { scope: 'worker' },
+  ],
+  editorWorkflowDaemon: [
+    // eslint-disable-next-line no-empty-pattern
+    async ({}, use) => {
+      if (!RUN_VISUAL_REGRESSION) {
+        await use(null)
+        return
+      }
+      const handle = await startDaemon()
+      try {
+        await setDaemonTheme(handle, 'light')
+        const workflowId = await seedEditorWorkflow(handle)
+        await use({ daemon: handle, workflowId })
+      } finally {
+        await handle.stop()
+      }
+    },
+    { scope: 'worker' },
+  ],
+  rfc321CredsDaemon: [
+    // eslint-disable-next-line no-empty-pattern
+    async ({}, use) => {
+      if (!RUN_VISUAL_REGRESSION) {
+        await use(null)
+        return
+      }
+      const handle = await startDaemon()
+      try {
+        await setDaemonTheme(handle, 'light')
+        await seedRfc321AccountCredentials(handle)
+        await use({ daemon: handle, seededAt: new Date() })
+      } finally {
+        await handle.stop()
+      }
+    },
+    { scope: 'worker' },
+  ],
+  terminalTaskDaemon: [
+    // eslint-disable-next-line no-empty-pattern
+    async ({}, use) => {
+      if (!RUN_VISUAL_REGRESSION) {
+        await use(null)
+        return
+      }
+      const handle = await startDaemon()
+      try {
+        await setDaemonTheme(handle, 'light')
+        const { taskId, agentId } = await seedTerminalTask(handle)
+        await use({ daemon: handle, taskId, agentId })
       } finally {
         await handle.stop()
       }
@@ -113,9 +210,34 @@ const test = base.extend<VisualRegressionTestFixtures, VisualRegressionWorkerFix
   },
 })
 
-function requireSharedCleanLightDaemon(handle: DaemonHandle | null): DaemonHandle {
-  if (handle === null) throw new Error('visual-regression: cleanLightDaemon is not running')
+function requireWorkerFixture<T>(handle: T | null, name: string): T {
+  if (handle === null) throw new Error(`visual-regression: ${name} is not running`)
   return handle
+}
+
+function requireSharedCleanLightDaemon(handle: DaemonHandle | null): DaemonHandle {
+  return requireWorkerFixture(handle, 'cleanLightDaemon')
+}
+
+async function routeDarkTheme(page: Page): Promise<void> {
+  await page.route('**/api/config', async (route) => {
+    if (route.request().method() !== 'GET') {
+      await route.continue()
+      return
+    }
+    const response = await route.fetch()
+    const body = (await response.json()) as Record<string, unknown>
+    await route.fulfill({ response, json: { ...body, theme: 'dark' } })
+  })
+}
+
+async function waitForFontsAndPaint(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    await document.fonts.ready
+    await new Promise<void>((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+    })
+  })
 }
 
 test.beforeEach(async ({ page }) => {
@@ -191,7 +313,7 @@ async function waitForStableAuthenticatedShell(page: Page): Promise<void> {
   await expect(
     page.locator('[data-testid^="shell-navigation-"]:visible a[href^="/memory"]'),
   ).toBeVisible()
-  await page.waitForLoadState('networkidle')
+  await waitForFontsAndPaint(page)
 }
 
 async function setDaemonTheme(d: DaemonHandle, theme: 'light' | 'dark'): Promise<void> {
@@ -236,9 +358,20 @@ interface SeededResources {
 async function prepareScene(
   page: Page,
   d: DaemonHandle,
-  options: { theme: 'light' | 'dark'; fixture: SceneFixture; sharedCleanLight?: boolean },
+  options: {
+    theme: 'light' | 'dark'
+    fixture: SceneFixture
+    sharedCleanLight?: boolean
+    sharedDaemon?: boolean
+  },
 ): Promise<SeededResources | null> {
   await page.emulateMedia({ colorScheme: options.theme })
+  if (options.sharedDaemon) {
+    if (options.theme === 'dark') {
+      await routeDarkTheme(page)
+    }
+    return null
+  }
   if (!options.sharedCleanLight) {
     await setDaemonTheme(d, options.theme)
   }
@@ -305,15 +438,15 @@ async function seedRfc321AccountCredentials(d: DaemonHandle): Promise<void> {
 
 async function openRfc321AccountScene(
   page: Page,
-  d: DaemonHandle,
+  fixture: Rfc321CredsFixture,
   theme: 'light' | 'dark',
 ): Promise<Locator> {
-  await prepareScene(page, d, { theme, fixture: 'clean' })
-  await seedRfc321AccountCredentials(d)
+  const { daemon: d, seededAt } = fixture
+  await prepareScene(page, d, { theme, fixture: 'clean', sharedDaemon: true })
   // Keep RelativeTime deterministic without coupling the baseline to the day
-  // on which it was generated: the backend write above and this browser clock
-  // are always only milliseconds apart, so the UI renders "just now".
-  await page.clock.setFixedTime(new Date())
+  // on which it was generated: pin browser time to the daemon seed timestamp
+  // so the UI renders "just now" even when multiple scenes share the worker daemon.
+  await page.clock.setFixedTime(seededAt)
   await primeAuth(page, d)
   await page.goto(`${d.baseUrl}/account?section=codePush`)
   const panel = page.locator(
@@ -327,7 +460,7 @@ async function openRfc321AccountScene(
   )
   await expect(credentialCard).toContainText('p321')
   await expect(credentialCard.getByTestId('account-code-push-token-gitlab')).toHaveValue('')
-  await page.waitForLoadState('networkidle')
+  await waitForFontsAndPaint(page)
   return panel
 }
 
@@ -1068,7 +1201,7 @@ test.describe('RFC-054 W2-5 — visual regression on key pages', () => {
     await expect(page.getByTestId('repo-group-node-settings-apps/web')).toBeVisible()
     // The compact shell intentionally hides the desktop user menu. The dialog
     // content above is the stable authenticated-state anchor for this scene.
-    await page.waitForLoadState('networkidle')
+    await waitForFontsAndPaint(page)
     await expect(page).toHaveScreenshot('repo-group-inline-736.png', SNAPSHOT_OPTS)
   })
 
@@ -1095,7 +1228,7 @@ test.describe('RFC-054 W2-5 — visual regression on key pages', () => {
       await checkbox.click()
     }
     await expect(page.getByTestId('repo-group-batch-bar')).toBeVisible()
-    await page.waitForLoadState('networkidle')
+    await waitForFontsAndPaint(page)
     await expect(page).toHaveScreenshot('repo-group-batch-390.png', SNAPSHOT_OPTS)
   })
 
@@ -1146,28 +1279,31 @@ test.describe('RFC-054 W2-5 — visual regression on key pages', () => {
 
   test('RFC-321 account code-push credentials · 1280 light', async ({
     page,
-    isolatedDaemon: d,
+    rfc321CredsDaemon,
   }) => {
+    const fixture = requireWorkerFixture(rfc321CredsDaemon, 'rfc321CredsDaemon')
     await page.setViewportSize({ width: 1280, height: 900 })
-    await openRfc321AccountScene(page, d, 'light')
+    await openRfc321AccountScene(page, fixture, 'light')
     await waitForStableAuthenticatedShell(page)
     await expect(page).toHaveScreenshot('rfc321-account-code-push-1280-light.png', SNAPSHOT_OPTS)
   })
 
-  test('RFC-321 account code-push credentials · 1280 dark', async ({ page, isolatedDaemon: d }) => {
+  test('RFC-321 account code-push credentials · 1280 dark', async ({ page, rfc321CredsDaemon }) => {
+    const fixture = requireWorkerFixture(rfc321CredsDaemon, 'rfc321CredsDaemon')
     await page.setViewportSize({ width: 1280, height: 900 })
-    await openRfc321AccountScene(page, d, 'dark')
+    await openRfc321AccountScene(page, fixture, 'dark')
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
     await waitForStableAuthenticatedShell(page)
     await expect(page).toHaveScreenshot('rfc321-account-code-push-1280-dark.png', SNAPSHOT_OPTS)
   })
 
-  test('RFC-321 account code-push credentials · 390 light', async ({ page, isolatedDaemon: d }) => {
+  test('RFC-321 account code-push credentials · 390 light', async ({ page, rfc321CredsDaemon }) => {
+    const fixture = requireWorkerFixture(rfc321CredsDaemon, 'rfc321CredsDaemon')
     // Keep the phone breakpoint while making both full-width cards visible in
     // one component baseline; the functional E2E owns the canonical 390×844
     // scroll journey.
     await page.setViewportSize({ width: 390, height: 1600 })
-    const panel = await openRfc321AccountScene(page, d, 'light')
+    const panel = await openRfc321AccountScene(page, fixture, 'light')
     await expect
       .poll(async () => panel.evaluate((element) => element.scrollWidth <= element.clientWidth + 1))
       .toBe(true)
@@ -1177,9 +1313,10 @@ test.describe('RFC-054 W2-5 — visual regression on key pages', () => {
     )
   })
 
-  test('RFC-321 account code-push credentials · 390 dark', async ({ page, isolatedDaemon: d }) => {
+  test('RFC-321 account code-push credentials · 390 dark', async ({ page, rfc321CredsDaemon }) => {
+    const fixture = requireWorkerFixture(rfc321CredsDaemon, 'rfc321CredsDaemon')
     await page.setViewportSize({ width: 390, height: 1600 })
-    const panel = await openRfc321AccountScene(page, d, 'dark')
+    const panel = await openRfc321AccountScene(page, fixture, 'dark')
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
     await expect
       .poll(async () => panel.evaluate((element) => element.scrollWidth <= element.clientWidth + 1))
@@ -1201,8 +1338,12 @@ test.describe('RFC-054 W2-5 — visual regression on key pages', () => {
     await expect(page).toHaveScreenshot('onboarding.png', SNAPSHOT_OPTS)
   })
 
-  test('/ (homepage / dashboard, seeded non-first-run)', async ({ page, isolatedDaemon: d }) => {
-    await prepareScene(page, d, { theme: 'light', fixture: 'seeded-resources' })
+  test('/ (homepage / dashboard, seeded non-first-run)', async ({
+    page,
+    seededResourcesDaemon,
+  }) => {
+    const { daemon: d } = requireWorkerFixture(seededResourcesDaemon, 'seededResourcesDaemon')
+    await prepareScene(page, d, { theme: 'light', fixture: 'seeded-resources', sharedDaemon: true })
     await page.clock.setFixedTime(HOMEPAGE_VISUAL_TIME)
     await primeAuth(page, d)
     await page.goto(`${d.baseUrl}/`)
@@ -1880,8 +2021,9 @@ test.describe('RFC-054 W2-5 — visual regression on key pages', () => {
     })
   })
 
-  test('RFC-195 inbox empty dialog (light)', async ({ page, isolatedDaemon: d }) => {
-    await prepareScene(page, d, { theme: 'light', fixture: 'seeded-resources' })
+  test('RFC-195 inbox empty dialog (light)', async ({ page, seededResourcesDaemon }) => {
+    const { daemon: d } = requireWorkerFixture(seededResourcesDaemon, 'seededResourcesDaemon')
+    await prepareScene(page, d, { theme: 'light', fixture: 'seeded-resources', sharedDaemon: true })
     await primeAuth(page, d)
     await page.goto(`${d.baseUrl}/agents`)
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
@@ -1897,8 +2039,9 @@ test.describe('RFC-054 W2-5 — visual regression on key pages', () => {
     await expect(page).toHaveScreenshot('inbox-empty-light.png', SNAPSHOT_OPTS)
   })
 
-  test('RFC-195 inbox populated dialog (light)', async ({ page, isolatedDaemon: d }) => {
-    await prepareScene(page, d, { theme: 'light', fixture: 'seeded-resources' })
+  test('RFC-195 inbox populated dialog (light)', async ({ page, seededResourcesDaemon }) => {
+    const { daemon: d } = requireWorkerFixture(seededResourcesDaemon, 'seededResourcesDaemon')
+    await prepareScene(page, d, { theme: 'light', fixture: 'seeded-resources', sharedDaemon: true })
     await routePopulatedInbox(page)
     await primeAuth(page, d)
     await page.goto(`${d.baseUrl}/agents`)
@@ -1910,8 +2053,9 @@ test.describe('RFC-054 W2-5 — visual regression on key pages', () => {
     await expect(page).toHaveScreenshot('inbox-populated-light.png', SNAPSHOT_OPTS)
   })
 
-  test('RFC-195 inbox populated dialog (dark)', async ({ page, isolatedDaemon: d }) => {
-    await prepareScene(page, d, { theme: 'dark', fixture: 'seeded-resources' })
+  test('RFC-195 inbox populated dialog (dark)', async ({ page, seededResourcesDaemon }) => {
+    const { daemon: d } = requireWorkerFixture(seededResourcesDaemon, 'seededResourcesDaemon')
+    await prepareScene(page, d, { theme: 'dark', fixture: 'seeded-resources', sharedDaemon: true })
     await routePopulatedInbox(page)
     await primeAuth(page, d)
     await page.goto(`${d.baseUrl}/agents`)
@@ -1926,9 +2070,13 @@ test.describe('RFC-054 W2-5 — visual regression on key pages', () => {
   // RFC-198 T8 — five representative 390x844 mobile surfaces. Keep this
   // intentionally small: UX geometry has broader semantic coverage in
   // ux-consistency.spec.ts; these scenes lock the most important pixels.
-  test('390 mobile home with navigation (seeded, light)', async ({ page, isolatedDaemon: d }) => {
+  test('390 mobile home with navigation (seeded, light)', async ({
+    page,
+    seededResourcesDaemon,
+  }) => {
+    const { daemon: d } = requireWorkerFixture(seededResourcesDaemon, 'seededResourcesDaemon')
     await page.setViewportSize({ width: 390, height: 844 })
-    await prepareScene(page, d, { theme: 'light', fixture: 'seeded-resources' })
+    await prepareScene(page, d, { theme: 'light', fixture: 'seeded-resources', sharedDaemon: true })
     await primeAuth(page, d)
     await page.goto(`${d.baseUrl}/`)
     await expect(page.getByTestId('homepage')).toBeVisible()
@@ -1969,9 +2117,10 @@ test.describe('RFC-054 W2-5 — visual regression on key pages', () => {
     await expect(page).toHaveScreenshot('mobile-home-nav.png', SNAPSHOT_OPTS)
   })
 
-  test('390 mobile workflow gallery (seeded, light)', async ({ page, isolatedDaemon: d }) => {
+  test('390 mobile workflow gallery (seeded, light)', async ({ page, seededResourcesDaemon }) => {
+    const { daemon: d } = requireWorkerFixture(seededResourcesDaemon, 'seededResourcesDaemon')
     await page.setViewportSize({ width: 390, height: 844 })
-    await prepareScene(page, d, { theme: 'light', fixture: 'seeded-resources' })
+    await prepareScene(page, d, { theme: 'light', fixture: 'seeded-resources', sharedDaemon: true })
     await primeAuth(page, d)
     await page.goto(`${d.baseUrl}/workflows`)
     await expect(page.getByRole('heading', { name: 'Workflows', exact: true })).toBeVisible()
@@ -1980,11 +2129,14 @@ test.describe('RFC-054 W2-5 — visual regression on key pages', () => {
     await expect(page).toHaveScreenshot('mobile-workflows.png', SNAPSHOT_OPTS)
   })
 
-  test('390 mobile agent split detail (seeded, light)', async ({ page, isolatedDaemon: d }) => {
+  test('390 mobile agent split detail (seeded, light)', async ({ page, seededResourcesDaemon }) => {
+    const { daemon: d, resources: fixture } = requireWorkerFixture(
+      seededResourcesDaemon,
+      'seededResourcesDaemon',
+    )
     await page.setViewportSize({ width: 390, height: 844 })
-    const fixture = await prepareScene(page, d, { theme: 'light', fixture: 'seeded-resources' })
+    await prepareScene(page, d, { theme: 'light', fixture: 'seeded-resources', sharedDaemon: true })
     await primeAuth(page, d)
-    if (fixture === null) throw new Error('mobile agent scene requires seeded resources')
     await page.goto(`${d.baseUrl}/agents/${fixture.agentId}`)
     await expect(
       page.getByRole('heading', { name: 'visual-stub-agent', exact: true }),
@@ -2007,11 +2159,13 @@ test.describe('RFC-054 W2-5 — visual regression on key pages', () => {
     await expect(page).toHaveScreenshot('mobile-settings-network.png', SNAPSHOT_OPTS)
   })
 
-  test('RFC-299 390 mobile OIDC card dialog (clean, dark)', async ({ page, isolatedDaemon: d }) => {
+  test('RFC-299 390 mobile OIDC card dialog (clean, dark)', async ({ page, cleanLightDaemon }) => {
+    const d = requireSharedCleanLightDaemon(cleanLightDaemon)
     await page.setViewportSize({ width: 390, height: 844 })
-    await prepareScene(page, d, { theme: 'dark', fixture: 'clean' })
+    await prepareScene(page, d, { theme: 'dark', fixture: 'clean', sharedDaemon: true })
     await primeAuth(page, d)
     await page.goto(`${d.baseUrl}/settings?tab=authentication`)
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
     await expect(page.getByTestId('oidc-add-provider')).toBeVisible()
     await page.getByTestId('oidc-add-provider').click()
     const dialog = page.getByRole('dialog', { name: 'Add OIDC provider' })
@@ -2020,10 +2174,10 @@ test.describe('RFC-054 W2-5 — visual regression on key pages', () => {
     await expect(page).toHaveScreenshot('mobile-settings-oidc-dialog.png', SNAPSHOT_OPTS)
   })
 
-  test('390 mobile terminal task detail (seeded, light)', async ({ page, isolatedDaemon: d }) => {
+  test('390 mobile terminal task detail (seeded, light)', async ({ page, terminalTaskDaemon }) => {
+    const { daemon: d, taskId } = requireWorkerFixture(terminalTaskDaemon, 'terminalTaskDaemon')
     await page.setViewportSize({ width: 390, height: 844 })
-    await prepareScene(page, d, { theme: 'light', fixture: 'clean' })
-    const { taskId } = await seedTerminalTask(d)
+    await prepareScene(page, d, { theme: 'light', fixture: 'clean', sharedDaemon: true })
     await primeAuth(page, d)
     await page.goto(`${d.baseUrl}/tasks/${taskId}`)
     await expect(page.getByRole('heading', { name: /Mobile visual task/ })).toBeVisible()
@@ -2042,10 +2196,16 @@ test.describe('RFC-054 W2-5 — visual regression on key pages', () => {
 
   // RFC-199 T16.3 — deterministic editor workspace modes. Random resource
   // ids are masked; the graph, viewport, theme, and selected node are fixed.
-  test('RFC-199 editor 1536 three-rail workspace (light)', async ({ page, isolatedDaemon: d }) => {
+  test('RFC-199 editor 1536 three-rail workspace (light)', async ({
+    page,
+    editorWorkflowDaemon,
+  }) => {
+    const { daemon: d, workflowId } = requireWorkerFixture(
+      editorWorkflowDaemon,
+      'editorWorkflowDaemon',
+    )
     await page.setViewportSize({ width: 1536, height: 900 })
-    await prepareScene(page, d, { theme: 'light', fixture: 'clean' })
-    const workflowId = await seedEditorWorkflow(d)
+    await prepareScene(page, d, { theme: 'light', fixture: 'clean', sharedDaemon: true })
     await openEditorScene(page, d, workflowId, 3)
     const beforeSelection = await readVisualCanvasViewport(page)
     await page.locator('.react-flow__node[data-id="visual_agent"]').click()
@@ -2059,10 +2219,13 @@ test.describe('RFC-054 W2-5 — visual regression on key pages', () => {
     })
   })
 
-  test('RFC-199 editor 1280 inspector rail (light)', async ({ page, isolatedDaemon: d }) => {
+  test('RFC-199 editor 1280 inspector rail (light)', async ({ page, editorWorkflowDaemon }) => {
+    const { daemon: d, workflowId } = requireWorkerFixture(
+      editorWorkflowDaemon,
+      'editorWorkflowDaemon',
+    )
     await page.setViewportSize({ width: 1280, height: 800 })
-    await prepareScene(page, d, { theme: 'light', fixture: 'clean' })
-    const workflowId = await seedEditorWorkflow(d)
+    await prepareScene(page, d, { theme: 'light', fixture: 'clean', sharedDaemon: true })
     await openEditorScene(page, d, workflowId, 3)
     const beforeSelection = await readVisualCanvasViewport(page)
     await page.locator('.react-flow__node[data-id="visual_agent"]').click()
@@ -2077,11 +2240,14 @@ test.describe('RFC-054 W2-5 — visual regression on key pages', () => {
 
   test('RFC-295 editor 1280 runtime parameter picker open (light)', async ({
     page,
-    isolatedDaemon: d,
+    editorWorkflowDaemon,
   }) => {
+    const { daemon: d, workflowId } = requireWorkerFixture(
+      editorWorkflowDaemon,
+      'editorWorkflowDaemon',
+    )
     await page.setViewportSize({ width: 1280, height: 800 })
-    await prepareScene(page, d, { theme: 'light', fixture: 'clean' })
-    const workflowId = await seedEditorWorkflow(d)
+    await prepareScene(page, d, { theme: 'light', fixture: 'clean', sharedDaemon: true })
     await openEditorScene(page, d, workflowId, 3)
     const beforeSelection = await readVisualCanvasViewport(page)
     await page.locator('.react-flow__node[data-id="visual_agent"]').click()
@@ -2098,10 +2264,13 @@ test.describe('RFC-054 W2-5 — visual regression on key pages', () => {
     })
   })
 
-  test('RFC-199 editor 1280 inspector rail (dark)', async ({ page, isolatedDaemon: d }) => {
+  test('RFC-199 editor 1280 inspector rail (dark)', async ({ page, editorWorkflowDaemon }) => {
+    const { daemon: d, workflowId } = requireWorkerFixture(
+      editorWorkflowDaemon,
+      'editorWorkflowDaemon',
+    )
     await page.setViewportSize({ width: 1280, height: 800 })
-    await prepareScene(page, d, { theme: 'dark', fixture: 'clean' })
-    const workflowId = await seedEditorWorkflow(d)
+    await prepareScene(page, d, { theme: 'dark', fixture: 'clean', sharedDaemon: true })
     await openEditorScene(page, d, workflowId, 3)
     const beforeSelection = await readVisualCanvasViewport(page)
     await page.locator('.react-flow__node[data-id="visual_agent"]').click()
@@ -2115,10 +2284,13 @@ test.describe('RFC-054 W2-5 — visual regression on key pages', () => {
     })
   })
 
-  test('RFC-199 editor 1179 palette side modal (light)', async ({ page, isolatedDaemon: d }) => {
+  test('RFC-199 editor 1179 palette side modal (light)', async ({ page, editorWorkflowDaemon }) => {
+    const { daemon: d, workflowId } = requireWorkerFixture(
+      editorWorkflowDaemon,
+      'editorWorkflowDaemon',
+    )
     await page.setViewportSize({ width: 1179, height: 800 })
-    await prepareScene(page, d, { theme: 'light', fixture: 'clean' })
-    const workflowId = await seedEditorWorkflow(d)
+    await prepareScene(page, d, { theme: 'light', fixture: 'clean', sharedDaemon: true })
     await openEditorScene(page, d, workflowId, 3)
     await page.getByTestId('workflow-canvas-add').click()
     await expect(page.locator('.editor-layout')).toHaveAttribute('data-workspace-mode', 'compact')
@@ -2131,11 +2303,14 @@ test.describe('RFC-054 W2-5 — visual regression on key pages', () => {
 
   test('RFC-219 editor 1179 large catalog Human category (dark)', async ({
     page,
-    isolatedDaemon: d,
+    editorWorkflowDaemon,
   }) => {
+    const { daemon: d, workflowId } = requireWorkerFixture(
+      editorWorkflowDaemon,
+      'editorWorkflowDaemon',
+    )
     await page.setViewportSize({ width: 1179, height: 800 })
-    await prepareScene(page, d, { theme: 'dark', fixture: 'clean' })
-    const workflowId = await seedEditorWorkflow(d)
+    await prepareScene(page, d, { theme: 'dark', fixture: 'clean', sharedDaemon: true })
     await routeLargeAgentCatalog(page, 50)
     await openEditorScene(page, d, workflowId, 3)
     // RFC-253 added a late/stale-baseline-sensitive category to this scene.
@@ -2157,10 +2332,16 @@ test.describe('RFC-054 W2-5 — visual regression on key pages', () => {
     })
   })
 
-  test('RFC-199 editor 1179 inspector side modal (light)', async ({ page, isolatedDaemon: d }) => {
+  test('RFC-199 editor 1179 inspector side modal (light)', async ({
+    page,
+    editorWorkflowDaemon,
+  }) => {
+    const { daemon: d, workflowId } = requireWorkerFixture(
+      editorWorkflowDaemon,
+      'editorWorkflowDaemon',
+    )
     await page.setViewportSize({ width: 1179, height: 800 })
-    await prepareScene(page, d, { theme: 'light', fixture: 'clean' })
-    const workflowId = await seedEditorWorkflow(d)
+    await prepareScene(page, d, { theme: 'light', fixture: 'clean', sharedDaemon: true })
     await openEditorScene(page, d, workflowId, 3)
     const beforeSelection = await readVisualCanvasViewport(page)
     await page.locator('.react-flow__node[data-id="visual_agent"]').click()
@@ -2175,11 +2356,14 @@ test.describe('RFC-054 W2-5 — visual regression on key pages', () => {
 
   test('RFC-199 editor 390 empty canvas with picker (light)', async ({
     page,
-    isolatedDaemon: d,
+    seededResourcesDaemon,
   }) => {
+    const { daemon: d, resources: seeded } = requireWorkerFixture(
+      seededResourcesDaemon,
+      'seededResourcesDaemon',
+    )
     await page.setViewportSize({ width: 390, height: 844 })
-    const seeded = await prepareScene(page, d, { theme: 'light', fixture: 'seeded-resources' })
-    if (seeded === null) throw new Error('visual-regression: missing seeded workflow')
+    await prepareScene(page, d, { theme: 'light', fixture: 'seeded-resources', sharedDaemon: true })
     await openEditorScene(page, d, seeded.workflowId, 0)
     await page.getByTestId('workflow-empty-add-first').click()
     await expect(page.locator('.editor-layout')).toHaveAttribute('data-workspace-mode', 'phone')
@@ -2190,10 +2374,16 @@ test.describe('RFC-054 W2-5 — visual regression on key pages', () => {
     await expect(page).toHaveScreenshot('workflow-editor-390-empty-picker-light.png', SNAPSHOT_OPTS)
   })
 
-  test('RFC-199 editor 390 full-screen inspector (light)', async ({ page, isolatedDaemon: d }) => {
+  test('RFC-199 editor 390 full-screen inspector (light)', async ({
+    page,
+    editorWorkflowDaemon,
+  }) => {
+    const { daemon: d, workflowId } = requireWorkerFixture(
+      editorWorkflowDaemon,
+      'editorWorkflowDaemon',
+    )
     await page.setViewportSize({ width: 390, height: 844 })
-    await prepareScene(page, d, { theme: 'light', fixture: 'clean' })
-    const workflowId = await seedEditorWorkflow(d)
+    await prepareScene(page, d, { theme: 'light', fixture: 'clean', sharedDaemon: true })
     await openEditorScene(page, d, workflowId, 3)
     await page.locator('.react-flow__node[data-id="visual_agent"]').click()
     await expect(page.locator('.editor-layout')).toHaveAttribute('data-workspace-mode', 'phone')
@@ -2222,11 +2412,15 @@ test.describe('RFC-054 W2-5 — visual regression on key pages', () => {
 
   test('RFC-199 deterministic dynamic-workflow preview (light)', async ({
     page,
-    isolatedDaemon: d,
+    terminalTaskDaemon,
   }) => {
+    const {
+      daemon: d,
+      taskId,
+      agentId,
+    } = requireWorkerFixture(terminalTaskDaemon, 'terminalTaskDaemon')
     await page.setViewportSize({ width: 1280, height: 800 })
-    await prepareScene(page, d, { theme: 'light', fixture: 'clean' })
-    const { taskId, agentId } = await seedTerminalTask(d)
+    await prepareScene(page, d, { theme: 'light', fixture: 'clean', sharedDaemon: true })
     await routeDynamicWorkflowPreview(page, taskId, agentId)
     await primeAuth(page, d)
     await page.goto(`${d.baseUrl}/tasks/${taskId}?tab=dw-orchestration`)

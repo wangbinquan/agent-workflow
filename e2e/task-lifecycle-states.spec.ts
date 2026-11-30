@@ -459,308 +459,318 @@ function resetSharedHold(): void {
   rmSync(`${sharedHoldFile}.started`, { force: true })
 }
 
-test.beforeAll(async () => {
-  sharedHoldDir = mkdtempSync(join(tmpdir(), 'aw-e2e-lifecycle-hold-'))
-  sharedHoldFile = join(sharedHoldDir, 'turn-hold')
-  sharedRepo = makeFixtureRepo()
-  sharedSlowDaemon = await startDaemon({
-    stubMode: 'slow',
-    extraEnv: { STUB_OPENCODE_SLEEP_MS: '0', STUB_OPENCODE_HOLD_FILE: sharedHoldFile },
+test.describe('shared slow daemon states', () => {
+  test.describe.configure({ mode: 'default' })
+
+  test.beforeAll(async () => {
+    sharedHoldDir = mkdtempSync(join(tmpdir(), 'aw-e2e-lifecycle-hold-'))
+    sharedHoldFile = join(sharedHoldDir, 'turn-hold')
+    sharedRepo = makeFixtureRepo()
+    sharedSlowDaemon = await startDaemon({
+      stubMode: 'slow',
+      extraEnv: { STUB_OPENCODE_SLEEP_MS: '0', STUB_OPENCODE_HOLD_FILE: sharedHoldFile },
+    })
   })
-})
 
-test.afterAll(async () => {
-  if (sharedHoldFile !== undefined) resetSharedHold()
-  if (sharedSlowDaemon !== undefined) await sharedSlowDaemon.stop()
-  if (sharedHoldDir !== undefined) rmSync(sharedHoldDir, { recursive: true, force: true })
-  sharedRepo?.cleanup()
-})
+  test.afterAll(async () => {
+    if (sharedHoldFile !== undefined) resetSharedHold()
+    if (sharedSlowDaemon !== undefined) await sharedSlowDaemon.stop()
+    if (sharedHoldDir !== undefined) rmSync(sharedHoldDir, { recursive: true, force: true })
+    sharedRepo?.cleanup()
+  })
 
-// LOCKS: task-state-running — scheduler dispatch flips pending → running and
-// emits `task.status` over WS while the agent process is alive.
-test('task lifecycle: running (slow stub + dispatch)', async ({ page }) => {
-  resetSharedHold()
-  writeFileSync(sharedHoldFile, 'held')
-  let taskId: string | undefined
-  try {
+  // LOCKS: task-state-running — scheduler dispatch flips pending → running and
+  // emits `task.status` over WS while the agent process is alive.
+  test('task lifecycle: running (slow stub + dispatch)', async ({ page }) => {
+    resetSharedHold()
+    writeFileSync(sharedHoldFile, 'held')
+    let taskId: string | undefined
+    try {
+      const rec = attachWsTaskStatusRecorder(page)
+      await primeAuthLocalStorage(page, sharedSlowDaemon)
+      // Open /tasks first to establish the /ws/tasks subscription BEFORE
+      // launching the task. The list channel broadcasts task.status for
+      // every state change so we catch the initial pending → running flip.
+      await page.goto(`${sharedSlowDaemon.baseUrl}/tasks`)
+      await expect(page.getByRole('heading', { name: 'Tasks', exact: true })).toBeVisible({
+        timeout: 10_000,
+      })
+
+      const fixtures = await seedLinearWorkflow(sharedSlowDaemon, {
+        agentName: `lifecycle-running-${Date.now()}`,
+      })
+      taskId = await launchTask(sharedSlowDaemon, fixtures.workflowId, sharedRepo.repoDir)
+
+      // API layer.
+      await waitForStatus(
+        sharedSlowDaemon,
+        taskId,
+        (s) => s === 'running',
+        FROM_LAUNCH_WAIT_MS,
+        'running-api',
+      )
+      // WS layer.
+      await waitForWsStatus(rec, taskId, 'running', 5_000)
+      // UI layer.
+      await page.goto(`${sharedSlowDaemon.baseUrl}/tasks/${taskId}`)
+      await expect(page.locator('.status-chip', { hasText: /^running$/i }).first()).toBeVisible({
+        timeout: 15_000,
+      })
+    } finally {
+      rmSync(sharedHoldFile, { force: true })
+      if (taskId !== undefined) {
+        await fetch(`${sharedSlowDaemon.baseUrl}/api/tasks/${taskId}/cancel`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${sharedSlowDaemon.token}` },
+        }).catch(() => undefined)
+        await waitForStatus(
+          sharedSlowDaemon,
+          taskId,
+          (s) => ['done', 'failed', 'canceled', 'interrupted'].includes(s),
+          15_000,
+          'running-cleanup-terminal',
+        ).catch(() => undefined)
+      }
+      resetSharedHold()
+    }
+  })
+
+  // LOCKS: task-state-done — happy path with fast stub; final terminal status.
+  test('task lifecycle: done (fast stub happy path)', async ({ page }) => {
+    resetSharedHold()
     const rec = attachWsTaskStatusRecorder(page)
     await primeAuthLocalStorage(page, sharedSlowDaemon)
-    // Open /tasks first to establish the /ws/tasks subscription BEFORE
-    // launching the task. The list channel broadcasts task.status for
-    // every state change so we catch the initial pending → running flip.
     await page.goto(`${sharedSlowDaemon.baseUrl}/tasks`)
     await expect(page.getByRole('heading', { name: 'Tasks', exact: true })).toBeVisible({
       timeout: 10_000,
     })
 
     const fixtures = await seedLinearWorkflow(sharedSlowDaemon, {
-      agentName: `lifecycle-running-${Date.now()}`,
+      agentName: `lifecycle-done-${Date.now()}`,
     })
-    taskId = await launchTask(sharedSlowDaemon, fixtures.workflowId, sharedRepo.repoDir)
+    const taskId = await launchTask(sharedSlowDaemon, fixtures.workflowId, sharedRepo.repoDir)
 
-    // API layer.
     await waitForStatus(
       sharedSlowDaemon,
       taskId,
-      (s) => s === 'running',
+      (s) => s === 'done',
       FROM_LAUNCH_WAIT_MS,
-      'running-api',
+      'done-api',
     )
-    // WS layer.
-    await waitForWsStatus(rec, taskId, 'running', 5_000)
-    // UI layer.
+    await waitForWsStatus(rec, taskId, 'done', 5_000)
     await page.goto(`${sharedSlowDaemon.baseUrl}/tasks/${taskId}`)
-    await expect(page.locator('.status-chip', { hasText: /^running$/i }).first()).toBeVisible({
+    await expect(page.locator('.status-chip', { hasText: /^done$/i }).first()).toBeVisible({
       timeout: 15_000,
     })
-  } finally {
-    rmSync(sharedHoldFile, { force: true })
-    if (taskId !== undefined) {
-      await fetch(`${sharedSlowDaemon.baseUrl}/api/tasks/${taskId}/cancel`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${sharedSlowDaemon.token}` },
-      }).catch(() => undefined)
+  })
+
+  // LOCKS: task-state-canceled — POST /cancel during running flips → canceled.
+  test('task lifecycle: canceled (POST /api/tasks/:id/cancel mid-running)', async ({ page }) => {
+    resetSharedHold()
+    writeFileSync(sharedHoldFile, 'held')
+    try {
+      const rec = attachWsTaskStatusRecorder(page)
+      await primeAuthLocalStorage(page, sharedSlowDaemon)
+      await page.goto(`${sharedSlowDaemon.baseUrl}/tasks`)
+
+      const fixtures = await seedLinearWorkflow(sharedSlowDaemon, {
+        agentName: `lifecycle-canceled-${Date.now()}`,
+      })
+      const taskId = await launchTask(sharedSlowDaemon, fixtures.workflowId, sharedRepo.repoDir)
       await waitForStatus(
         sharedSlowDaemon,
         taskId,
-        (s) => ['done', 'failed', 'canceled', 'interrupted'].includes(s),
-        15_000,
-        'running-cleanup-terminal',
-      ).catch(() => undefined)
+        (s) => s === 'running',
+        FROM_LAUNCH_WAIT_MS,
+        'running-precancel',
+      )
+
+      const cancelRes = await fetch(`${sharedSlowDaemon.baseUrl}/api/tasks/${taskId}/cancel`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${sharedSlowDaemon.token}` },
+      })
+      expect(cancelRes.ok).toBe(true)
+
+      await waitForStatus(sharedSlowDaemon, taskId, (s) => s === 'canceled', 15_000, 'canceled-api')
+      await waitForWsStatus(rec, taskId, 'canceled', 5_000)
+      await page.goto(`${sharedSlowDaemon.baseUrl}/tasks/${taskId}`)
+      await expect(page.locator('.status-chip', { hasText: /^canceled$/i }).first()).toBeVisible({
+        timeout: 15_000,
+      })
+    } finally {
+      resetSharedHold()
     }
+  })
+
+  // LOCKS: task-state-awaiting_review — agent completes, review node creates
+  // doc_version v1, task transitions to awaiting_review.
+  test('task lifecycle: awaiting_review (agent → review node)', async ({ page }) => {
     resetSharedHold()
-  }
-})
-
-// LOCKS: task-state-done — happy path with fast stub; final terminal status.
-test('task lifecycle: done (fast stub happy path)', async ({ page }) => {
-  resetSharedHold()
-  const rec = attachWsTaskStatusRecorder(page)
-  await primeAuthLocalStorage(page, sharedSlowDaemon)
-  await page.goto(`${sharedSlowDaemon.baseUrl}/tasks`)
-  await expect(page.getByRole('heading', { name: 'Tasks', exact: true })).toBeVisible({
-    timeout: 10_000,
-  })
-
-  const fixtures = await seedLinearWorkflow(sharedSlowDaemon, {
-    agentName: `lifecycle-done-${Date.now()}`,
-  })
-  const taskId = await launchTask(sharedSlowDaemon, fixtures.workflowId, sharedRepo.repoDir)
-
-  await waitForStatus(
-    sharedSlowDaemon,
-    taskId,
-    (s) => s === 'done',
-    FROM_LAUNCH_WAIT_MS,
-    'done-api',
-  )
-  await waitForWsStatus(rec, taskId, 'done', 5_000)
-  await page.goto(`${sharedSlowDaemon.baseUrl}/tasks/${taskId}`)
-  await expect(page.locator('.status-chip', { hasText: /^done$/i }).first()).toBeVisible({
-    timeout: 15_000,
-  })
-})
-
-// LOCKS: task-state-failed — agent exits non-zero with no retries → task=failed.
-//
-// The retry budget is global (RFC-115 removed the per-node `retries` override)
-// and RFC-313 made the attempt cap (1+defaultNodeRetries)×(1+sessionRestartBudget)
-// = 8 by default. A dead per-node `retries: 0` left this case running all eight
-// attempts; on a loaded macOS runner (CI 38697276940, 2026-10-15) eight ~7 s
-// spawns outlasted the 60 s wait. Pin both budgets to 0 so the case exercises
-// exactly what it names: one non-zero exit, task failed.
-test('task lifecycle: failed (stub exit 1, retries=0)', async ({ page }) => {
-  const repo = makeFixtureRepo()
-  const daemon = await startDaemon({
-    stubMode: 'slow',
-    extraEnv: { STUB_OPENCODE_SLEEP_MS: '0', STUB_OPENCODE_EXIT_CODE: '1' },
-    configOverrides: { defaultNodeRetries: 0, sessionRestartBudget: 0 },
-  })
-  try {
-    const rec = attachWsTaskStatusRecorder(page)
-    await primeAuthLocalStorage(page, daemon)
-    await page.goto(`${daemon.baseUrl}/tasks`)
-
-    const fixtures = await seedLinearWorkflow(daemon, { agentName: 'lifecycle-failed' })
-    const taskId = await launchTask(daemon, fixtures.workflowId, repo.repoDir)
-
-    // This path includes the real clone + runner teardown before the task can
-    // publish its terminal state. On a loaded macOS CI shard, the same product
-    // revision has taken just over 30 seconds to converge, so a 30-second
-    // oracle races the behavior it is meant to observe. Keep the wait bounded
-    // by the case's 120-second budget while allowing the terminal transition.
-    await waitForStatus(daemon, taskId, (s) => s === 'failed', 60_000, 'failed-api')
-    await waitForWsStatus(rec, taskId, 'failed', 5_000)
-    await page.goto(`${daemon.baseUrl}/tasks/${taskId}`)
-    await expect(page.locator('.status-chip', { hasText: /^failed$/i }).first()).toBeVisible({
-      timeout: 15_000,
-    })
-  } finally {
-    await daemon.stop()
-    repo.cleanup()
-  }
-})
-
-// LOCKS: task-state-canceled — POST /cancel during running flips → canceled.
-test('task lifecycle: canceled (POST /api/tasks/:id/cancel mid-running)', async ({ page }) => {
-  resetSharedHold()
-  writeFileSync(sharedHoldFile, 'held')
-  try {
     const rec = attachWsTaskStatusRecorder(page)
     await primeAuthLocalStorage(page, sharedSlowDaemon)
     await page.goto(`${sharedSlowDaemon.baseUrl}/tasks`)
 
-    const fixtures = await seedLinearWorkflow(sharedSlowDaemon, {
-      agentName: `lifecycle-canceled-${Date.now()}`,
-    })
+    const fixtures = await seedReviewWorkflow(
+      sharedSlowDaemon,
+      `lifecycle-agent-review-${Date.now()}`,
+    )
     const taskId = await launchTask(sharedSlowDaemon, fixtures.workflowId, sharedRepo.repoDir)
+
     await waitForStatus(
       sharedSlowDaemon,
       taskId,
-      (s) => s === 'running',
+      (s) => s === 'awaiting_review',
       FROM_LAUNCH_WAIT_MS,
-      'running-precancel',
+      'awaiting_review-api',
     )
-
-    const cancelRes = await fetch(`${sharedSlowDaemon.baseUrl}/api/tasks/${taskId}/cancel`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${sharedSlowDaemon.token}` },
-    })
-    expect(cancelRes.ok).toBe(true)
-
-    await waitForStatus(sharedSlowDaemon, taskId, (s) => s === 'canceled', 15_000, 'canceled-api')
-    await waitForWsStatus(rec, taskId, 'canceled', 5_000)
+    await waitForWsStatus(rec, taskId, 'awaiting_review', 5_000)
     await page.goto(`${sharedSlowDaemon.baseUrl}/tasks/${taskId}`)
-    await expect(page.locator('.status-chip', { hasText: /^canceled$/i }).first()).toBeVisible({
+    // i18n en-US task status chip for awaiting_review = "Awaiting review".
+    await expect(
+      page.locator('.status-chip', { hasText: /^Awaiting review$/i }).first(),
+    ).toBeVisible({
       timeout: 15_000,
     })
-  } finally {
-    resetSharedHold()
-  }
+  })
 })
 
-// LOCKS: task-state-interrupted — SIGKILL daemon mid-task + reboot reaps to
-// interrupted. NOTE: WS event for the interrupted transition is NOT broadcast
-// (orphans.ts updates the DB row directly without calling emitTaskStatus), so
-// this case verifies API + UI only. If a future refactor adds the broadcast,
-// add a `waitForWsStatus(rec, taskId, 'interrupted')` here.
-test('task lifecycle: interrupted (SIGKILL → restart → orphan reap)', async ({ page }) => {
-  const repo = makeFixtureRepo()
-  const daemonA = await startDaemon({
-    stubMode: 'slow',
-    extraEnv: { STUB_OPENCODE_SLEEP_MS: '20000' },
-  })
-  const home = daemonA.home
-  try {
-    const fixtures = await seedLinearWorkflow(daemonA, { agentName: 'lifecycle-interrupted' })
-    const taskId = await launchTask(daemonA, fixtures.workflowId, repo.repoDir)
-    await waitForStatus(
-      daemonA,
-      taskId,
-      (s) => s === 'running',
-      FROM_LAUNCH_WAIT_MS,
-      'A-running-int',
-    )
+test.describe('dedicated daemon states', () => {
+  test.describe.configure({ mode: 'parallel' })
 
-    await daemonA.killChild('SIGKILL')
-
-    const daemonB = await startDaemon({
-      home,
+  // LOCKS: task-state-failed — agent exits non-zero with no retries → task=failed.
+  //
+  // The retry budget is global (RFC-115 removed the per-node `retries` override)
+  // and RFC-313 made the attempt cap (1+defaultNodeRetries)×(1+sessionRestartBudget)
+  // = 8 by default. A dead per-node `retries: 0` left this case running all eight
+  // attempts; on a loaded macOS runner (CI 38697276940, 2026-10-15) eight ~7 s
+  // spawns outlasted the 60 s wait. Pin both budgets to 0 so the case exercises
+  // exactly what it names: one non-zero exit, task failed.
+  test('task lifecycle: failed (stub exit 1, retries=0)', async ({ page }) => {
+    const repo = makeFixtureRepo()
+    const daemon = await startDaemon({
       stubMode: 'slow',
-      extraEnv: { STUB_OPENCODE_SLEEP_MS: '0' },
+      extraEnv: { STUB_OPENCODE_SLEEP_MS: '0', STUB_OPENCODE_EXIT_CODE: '1' },
+      configOverrides: { defaultNodeRetries: 0, sessionRestartBudget: 0 },
     })
     try {
-      await primeAuthLocalStorage(page, daemonB)
-      // Orphan reap runs at boot synchronously; by the time daemonB returns
-      // ready the row is already 'interrupted'.
-      expect(await getTaskStatus(daemonB, taskId)).toBe('interrupted')
+      const rec = attachWsTaskStatusRecorder(page)
+      await primeAuthLocalStorage(page, daemon)
+      await page.goto(`${daemon.baseUrl}/tasks`)
 
-      await page.goto(`${daemonB.baseUrl}/tasks/${taskId}`)
-      await expect(page.locator('.status-chip', { hasText: /^interrupted$/i }).first()).toBeVisible(
-        { timeout: 15_000 },
-      )
+      const fixtures = await seedLinearWorkflow(daemon, { agentName: 'lifecycle-failed' })
+      const taskId = await launchTask(daemon, fixtures.workflowId, repo.repoDir)
+
+      // This path includes the real clone + runner teardown before the task can
+      // publish its terminal state. On a loaded macOS CI shard, the same product
+      // revision has taken just over 30 seconds to converge, so a 30-second
+      // oracle races the behavior it is meant to observe. Keep the wait bounded
+      // by the case's 120-second budget while allowing the terminal transition.
+      await waitForStatus(daemon, taskId, (s) => s === 'failed', 60_000, 'failed-api')
+      await waitForWsStatus(rec, taskId, 'failed', 5_000)
+      await page.goto(`${daemon.baseUrl}/tasks/${taskId}`)
+      await expect(page.locator('.status-chip', { hasText: /^failed$/i }).first()).toBeVisible({
+        timeout: 15_000,
+      })
     } finally {
-      await daemonB.stop()
+      await daemon.stop()
+      repo.cleanup()
     }
-  } finally {
-    try {
-      rmSync(home, { recursive: true, force: true })
-    } catch {
-      /* best-effort */
-    }
-    repo.cleanup()
-  }
-})
-
-// LOCKS: task-state-awaiting_review — agent completes, review node creates
-// doc_version v1, task transitions to awaiting_review.
-test('task lifecycle: awaiting_review (agent → review node)', async ({ page }) => {
-  resetSharedHold()
-  const rec = attachWsTaskStatusRecorder(page)
-  await primeAuthLocalStorage(page, sharedSlowDaemon)
-  await page.goto(`${sharedSlowDaemon.baseUrl}/tasks`)
-
-  const fixtures = await seedReviewWorkflow(
-    sharedSlowDaemon,
-    `lifecycle-agent-review-${Date.now()}`,
-  )
-  const taskId = await launchTask(sharedSlowDaemon, fixtures.workflowId, sharedRepo.repoDir)
-
-  await waitForStatus(
-    sharedSlowDaemon,
-    taskId,
-    (s) => s === 'awaiting_review',
-    FROM_LAUNCH_WAIT_MS,
-    'awaiting_review-api',
-  )
-  await waitForWsStatus(rec, taskId, 'awaiting_review', 5_000)
-  await page.goto(`${sharedSlowDaemon.baseUrl}/tasks/${taskId}`)
-  // i18n en-US task status chip for awaiting_review = "Awaiting review".
-  await expect(page.locator('.status-chip', { hasText: /^Awaiting review$/i }).first()).toBeVisible(
-    { timeout: 15_000 },
-  )
-})
-
-// LOCKS: task-state-awaiting_human — clarify-aware agent emits <workflow-
-// clarify>, clarify node parks awaiting user answers, task transitions to
-// awaiting_human.
-test('task lifecycle: awaiting_human (clarify stub asks question)', async ({ page }) => {
-  const repo = makeFixtureRepo()
-  const clarifyState = mkdtempSync(join(tmpdir(), 'aw-e2e-clarify-state-'))
-  const daemon = await startDaemon({
-    stubMode: 'clarify',
-    extraEnv: { CLARIFY_STUB_STATE: clarifyState },
   })
-  try {
-    const rec = attachWsTaskStatusRecorder(page)
-    await primeAuthLocalStorage(page, daemon)
-    await page.goto(`${daemon.baseUrl}/tasks`)
 
-    const fixtures = await seedClarifyWorkflow(daemon)
-    const taskId = await launchTask(daemon, fixtures.workflowId, repo.repoDir)
-
-    await waitForStatus(
-      daemon,
-      taskId,
-      (s) => s === 'awaiting_human',
-      FROM_LAUNCH_WAIT_MS,
-      'awaiting_human-api',
-    )
-    await waitForWsStatus(rec, taskId, 'awaiting_human', 5_000)
-    await page.goto(`${daemon.baseUrl}/tasks/${taskId}`)
-    // i18n en-US task status chip for awaiting_human = "Awaiting input"
-    // (the node-level chip is "Awaiting answer"; either may surface
-    // depending on the page section — accept both).
-    await expect(
-      page.locator('.status-chip', { hasText: /Awaiting (input|answer)/i }).first(),
-    ).toBeVisible({ timeout: 15_000 })
-  } finally {
-    await daemon.stop()
+  // LOCKS: task-state-interrupted — SIGKILL daemon mid-task + reboot reaps to
+  // interrupted. NOTE: WS event for the interrupted transition is NOT broadcast
+  // (orphans.ts updates the DB row directly without calling emitTaskStatus), so
+  // this case verifies API + UI only. If a future refactor adds the broadcast,
+  // add a `waitForWsStatus(rec, taskId, 'interrupted')` here.
+  test('task lifecycle: interrupted (SIGKILL → restart → orphan reap)', async ({ page }) => {
+    const repo = makeFixtureRepo()
+    const daemonA = await startDaemon({
+      stubMode: 'slow',
+      extraEnv: { STUB_OPENCODE_SLEEP_MS: '20000' },
+    })
+    const home = daemonA.home
     try {
-      rmSync(clarifyState, { recursive: true, force: true })
-    } catch {
-      /* best-effort */
+      const fixtures = await seedLinearWorkflow(daemonA, { agentName: 'lifecycle-interrupted' })
+      const taskId = await launchTask(daemonA, fixtures.workflowId, repo.repoDir)
+      await waitForStatus(
+        daemonA,
+        taskId,
+        (s) => s === 'running',
+        FROM_LAUNCH_WAIT_MS,
+        'A-running-int',
+      )
+
+      await daemonA.killChild('SIGKILL')
+
+      const daemonB = await startDaemon({
+        home,
+        stubMode: 'slow',
+        extraEnv: { STUB_OPENCODE_SLEEP_MS: '0' },
+      })
+      try {
+        await primeAuthLocalStorage(page, daemonB)
+        // Orphan reap runs at boot synchronously; by the time daemonB returns
+        // ready the row is already 'interrupted'.
+        expect(await getTaskStatus(daemonB, taskId)).toBe('interrupted')
+
+        await page.goto(`${daemonB.baseUrl}/tasks/${taskId}`)
+        await expect(
+          page.locator('.status-chip', { hasText: /^interrupted$/i }).first(),
+        ).toBeVisible({ timeout: 15_000 })
+      } finally {
+        await daemonB.stop()
+      }
+    } finally {
+      try {
+        rmSync(home, { recursive: true, force: true })
+      } catch {
+        /* best-effort */
+      }
+      repo.cleanup()
     }
-    repo.cleanup()
-  }
+  })
+
+  // LOCKS: task-state-awaiting_human — clarify-aware agent emits <workflow-
+  // clarify>, clarify node parks awaiting user answers, task transitions to
+  // awaiting_human.
+  test('task lifecycle: awaiting_human (clarify stub asks question)', async ({ page }) => {
+    const repo = makeFixtureRepo()
+    const clarifyState = mkdtempSync(join(tmpdir(), 'aw-e2e-clarify-state-'))
+    const daemon = await startDaemon({
+      stubMode: 'clarify',
+      extraEnv: { CLARIFY_STUB_STATE: clarifyState },
+    })
+    try {
+      const rec = attachWsTaskStatusRecorder(page)
+      await primeAuthLocalStorage(page, daemon)
+      await page.goto(`${daemon.baseUrl}/tasks`)
+
+      const fixtures = await seedClarifyWorkflow(daemon)
+      const taskId = await launchTask(daemon, fixtures.workflowId, repo.repoDir)
+
+      await waitForStatus(
+        daemon,
+        taskId,
+        (s) => s === 'awaiting_human',
+        FROM_LAUNCH_WAIT_MS,
+        'awaiting_human-api',
+      )
+      await waitForWsStatus(rec, taskId, 'awaiting_human', 5_000)
+      await page.goto(`${daemon.baseUrl}/tasks/${taskId}`)
+      // i18n en-US task status chip for awaiting_human = "Awaiting input"
+      // (the node-level chip is "Awaiting answer"; either may surface
+      // depending on the page section — accept both).
+      await expect(
+        page.locator('.status-chip', { hasText: /Awaiting (input|answer)/i }).first(),
+      ).toBeVisible({ timeout: 15_000 })
+    } finally {
+      await daemon.stop()
+      try {
+        rmSync(clarifyState, { recursive: true, force: true })
+      } catch {
+        /* best-effort */
+      }
+      repo.cleanup()
+    }
+  })
 })

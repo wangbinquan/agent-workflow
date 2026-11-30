@@ -25,10 +25,7 @@
 // of the call's unit; only the units on the page are read at full depth for that.
 
 import {
-  OBSERVATION_CALL_LIST_LIMIT,
   OBSERVATION_CALL_PAGE_SIZE,
-  OBSERVATION_UNIT_CALL_LIMIT,
-  OBSERVATION_UNIT_LIMIT,
   PROCESS_CAUSE_GROUP_OF,
   PROCESS_UNATTRIBUTED_STAGE,
   observationBuiltinRuntimeId,
@@ -73,7 +70,17 @@ import {
   withAttribute,
   type ObservationRequest,
 } from './observationScope'
-import { scopeRowId, scopeRowSubjectName, type ScopeLoad, type ScopeLoader } from './scopeLoader'
+import {
+  MEMORY_ENGINE_COVERAGE,
+  MEMORY_ENGINE_UNIT_LIMIT,
+  scopeRowId,
+  scopeRowSubjectName,
+  type ScopeLoad,
+  type ScopeLoader,
+} from './scopeLoader'
+
+/** RFC-633: the in-memory engine reads every call it is asked for (it is the oracle and one unit's view). */
+const MEMORY_ENGINE_CALL_LIMIT = 1_000_000
 import { chunked, type ProcessSources } from './sources'
 
 export interface CallTablesDeps {
@@ -453,6 +460,8 @@ export function createCallTables(deps: CallTablesDeps): CallTables {
       readonly rows: readonly ObservationCallRow[]
       readonly facts: readonly ProcessUnitFacts[]
       readonly stages: readonly ProcessStage[]
+      /** RFC-633: the statistics' coverage (a unit's own calls are read live: complete). */
+      readonly coverage?: ObservationCallPage['coverage']
     },
   ): Promise<ObservationCallPage> {
     const identities = await identitiesOf(sources, request, [
@@ -473,11 +482,11 @@ export function createCallTables(deps: CallTablesDeps): CallTables {
       ),
       viewerScope: request.viewerScope,
       identities,
+      coverage: input.coverage ?? MEMORY_ENGINE_COVERAGE,
       items: input.rows,
       total: input.list.total,
       page: input.page,
       pageSize: OBSERVATION_CALL_PAGE_SIZE,
-      truncated: input.list.truncated,
     }
   }
 
@@ -491,7 +500,7 @@ export function createCallTables(deps: CallTablesDeps): CallTables {
       const { viewer, position, part } = request
       const pageSize = OBSERVATION_CALL_PAGE_SIZE
       const offset = (query.page - 1) * pageSize
-      const cap = OBSERVATION_CALL_LIST_LIMIT
+      const cap = MEMORY_ENGINE_CALL_LIMIT
       const window = { from: query.from, to: query.to }
       const empty = (capability: ObservationCapabilityRef | null) =>
         pageOf(request, {
@@ -540,7 +549,7 @@ export function createCallTables(deps: CallTablesDeps): CallTables {
       const target = scopeTargetOf(position)
       const load = await loader.load(viewer, target, window, needsRuns ? 'full' : 'list', asOf, {
         people: request.people,
-        limit: OBSERVATION_UNIT_LIMIT,
+        limit: MEMORY_ENGINE_UNIT_LIMIT,
       })
       let capability: ObservationCapabilityRef | null = null
       if (target.type !== null && position.capability !== null) {
@@ -615,7 +624,8 @@ export function createCallTables(deps: CallTablesDeps): CallTables {
           ...callConditionsOf([item.facts], request.part, stages),
           order: 'asc',
         },
-        { offset: (query.page - 1) * pageSize, limit: pageSize, cap: OBSERVATION_UNIT_CALL_LIMIT },
+        // RFC-633: every call of the unit, paged (no cap).
+        { offset: (query.page - 1) * pageSize, limit: pageSize, cap: MEMORY_ENGINE_CALL_LIMIT },
       )
       return pageOf(request, {
         asOf,

@@ -9,13 +9,17 @@
 // (`RecordsView`). All statistic aspects read the one summary the page fetched; "right now" is
 // fetched here, every 30 seconds while the page is visible, only on the overview, human and
 // stability aspects and never with a part filter (`observationLiveEnabled`).
+//
+// RFC-633: the waiting list, the open alerts and the resolved alerts are read a page at a time;
+// the pages are this view's own state and start again at the first when the scope changes. For a
+// custom period the actual spend is the one its statistic job computed with the summary.
 import { useState, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  OBSERVATION_CALL_LIST_LIMIT,
-  type ObservationMetricId,
-  type ObservationSummary,
-  type ObservationViewerScope,
+import type {
+  ObservationActual,
+  ObservationMetricId,
+  ObservationSummary,
+  ObservationViewerScope,
 } from '@agent-workflow/shared'
 import { EmptyState } from '@/components/EmptyState'
 import { ActualSpendCard } from './ActualSpendCard'
@@ -32,6 +36,7 @@ import {
   useObservationActual,
   useObservationCalls,
   useObservationLive,
+  useObservationResolvedAlerts,
   type ObservationArgs,
 } from './observationQueries'
 import {
@@ -54,6 +59,13 @@ export interface AggregateViewProps {
   readonly viewerScope: ObservationViewerScope
   readonly args: ObservationArgs
   readonly summary: ObservationSummary
+  /**
+   * RFC-633: the actual spend a statistic job computed with the summary (null: none for this
+   * scope); undefined where the card reads it itself.
+   */
+  readonly actual?: ObservationActual | null
+  /** RFC-633: the summary on screen is a moment old while another dimension is read. */
+  readonly pending?: boolean
 }
 
 /** The records aspect above one unit: the unit table at whole-run grain, the call table otherwise. */
@@ -88,7 +100,6 @@ export function RecordsView(props: {
       onPage={(page) =>
         props.onSearch(withFields(search, { page: page <= 1 ? undefined : page }, viewerScope))
       }
-      limit={OBSERVATION_CALL_LIST_LIMIT}
       // Inside one capability's scope a call's unit is of that capability: the address keeps it.
       unitLink={(unit) =>
         pageLink(
@@ -113,6 +124,14 @@ export function RecordsView(props: {
   )
 }
 
+interface ListPages {
+  /** The scope the pages are of: another scope starts every list at its first page. */
+  readonly of: string
+  readonly waiting: number
+  readonly alerts: number
+  readonly resolved: number
+}
+
 export function AggregateView(props: AggregateViewProps): ReactElement {
   const { t } = useTranslation()
   const { search, summary, args, viewerScope } = props
@@ -120,12 +139,39 @@ export function AggregateView(props: AggregateViewProps): ReactElement {
   const position = observationPositionOf(search)
   const cards = aspectCards(aspect)
   const liveOn = observationLiveEnabled(search) && args.live !== null
-  const live = useObservationLive(args.live, { enabled: liveOn })
+
+  // The pages of the three lists, kept per scope and window.
+  const pagesOf = JSON.stringify([position, search.only ?? null, args.window.range ?? null])
+  const [held, setHeld] = useState<ListPages>({ of: pagesOf, waiting: 1, alerts: 1, resolved: 1 })
+  const pages = held.of === pagesOf ? held : { of: pagesOf, waiting: 1, alerts: 1, resolved: 1 }
+  const turn = (list: 'waiting' | 'alerts' | 'resolved') => (page: number) => {
+    const to = Math.max(1, page)
+    setHeld({
+      of: pages.of,
+      waiting: list === 'waiting' ? to : pages.waiting,
+      alerts: list === 'alerts' ? to : pages.alerts,
+      resolved: list === 'resolved' ? to : pages.resolved,
+    })
+  }
+
+  const live = useObservationLive(
+    args.live === null
+      ? null
+      : { ...args.live, waitingPage: pages.waiting, alertsPage: pages.alerts },
+    { enabled: liveOn },
+  )
+  const resolved = useObservationResolvedAlerts(
+    cards.alerts ? args.summary : null,
+    pages.resolved,
+    summary.resolvedAlerts,
+  )
   // `observationActualOffered` decides where the actual spend exists; where it does not, the card's
   // place says why (platform calls are counted by call time already; a stage or a cause is told
-  // apart only through executions).
-  const actualOn = cards.actual && args.actual !== null
-  const actual = useObservationActual(actualOn ? args.actual : null)
+  // apart only through executions). A job's result already holds it.
+  const fromJob = props.actual !== undefined
+  // A job that computed no actual spend for this scope has none to show.
+  const actualOn = cards.actual && args.actual !== null && !(fromJob && props.actual === null)
+  const actual = useObservationActual(actualOn && !fromJob ? args.actual : null)
   // Picking a stage sets the "only" filter: not while one is active (proposal §4.3).
   const pickStage = rowDrillable('stage', observationOnlyOf(search))
     ? (stageKey: string) =>
@@ -154,6 +200,7 @@ export function AggregateView(props: AggregateViewProps): ReactElement {
         live={liveData}
         error={liveError}
         onRetry={retryLive}
+        onPage={turn('waiting')}
         search={search}
         viewerScope={viewerScope}
       />
@@ -164,7 +211,11 @@ export function AggregateView(props: AggregateViewProps): ReactElement {
       live={liveData}
       error={liveError}
       onRetry={retryLive}
-      resolved={summary.resolvedAlerts}
+      onOpenPage={turn('alerts')}
+      resolved={resolved.data}
+      resolvedError={resolved.query.error}
+      onResolvedRetry={() => void resolved.query.refetch()}
+      onResolvedPage={turn('resolved')}
       search={search}
       viewerScope={viewerScope}
     />
@@ -219,11 +270,12 @@ export function AggregateView(props: AggregateViewProps): ReactElement {
         onSearch={props.onSearch}
         viewerScope={viewerScope}
         units={args.units}
+        pending={props.pending === true}
       />
       {actualOn ? (
         <ActualSpendCard
-          actual={actual.data}
-          error={actual.query.error}
+          actual={fromJob ? (props.actual ?? undefined) : actual.data}
+          error={fromJob ? null : actual.query.error}
           onRetry={() => void actual.query.refetch()}
           type={position.type}
         />

@@ -40,14 +40,14 @@ function quotePgIdent(identifier: string): string {
   return `"${identifier.replaceAll('"', '""')}"`
 }
 
-async function computePgStructureAndMeta(pool: {
+export async function computePgDdlFingerprint(pool: {
   unsafe(query: string, params?: unknown[]): PromiseLike<readonly Record<string, unknown>[]>
 }): Promise<{
   ddlFingerprint: string
   businessTables: string[]
-  metaHash: string
+  metaTables: string[]
 }> {
-  const [classes, attributes, constraints, indexes] = await Promise.all([
+  const [classes, attributes, constraints, indexes, triggers] = await Promise.all([
     pool.unsafe(
       `SELECT n.nspname, c.relname, c.relkind::text AS relkind
        FROM pg_class c
@@ -87,10 +87,19 @@ async function computePgStructureAndMeta(pool: {
        WHERE n.nspname IN ('agent_workflow', 'agent_workflow_meta', 'public')
        ORDER BY n.nspname COLLATE "C", tc.relname COLLATE "C", ic.relname COLLATE "C"`,
     ),
+    pool.unsafe(
+      `SELECT n.nspname, c.relname, t.tgname, pg_get_triggerdef(t.oid) AS tgdef
+       FROM pg_trigger t
+       JOIN pg_class c ON c.oid = t.tgrelid
+       JOIN pg_namespace n ON n.oid = c.relnamespace
+       WHERE NOT t.tgisinternal
+         AND n.nspname IN ('agent_workflow', 'agent_workflow_meta', 'public')
+       ORDER BY n.nspname COLLATE "C", c.relname COLLATE "C", t.tgname COLLATE "C"`,
+    ),
   ])
 
   const ddlFingerprint = createHash('sha256')
-    .update(JSON.stringify({ classes, attributes, constraints, indexes }))
+    .update(JSON.stringify({ classes, attributes, constraints, indexes, triggers }))
     .digest('hex')
 
   const businessTables = classes
@@ -109,6 +118,18 @@ async function computePgStructureAndMeta(pool: {
     )
     .map((row) => String(row['relname']))
     .sort((a, b) => a.localeCompare(b))
+
+  return { ddlFingerprint, businessTables, metaTables }
+}
+
+async function computePgStructureAndMeta(pool: {
+  unsafe(query: string, params?: unknown[]): PromiseLike<readonly Record<string, unknown>[]>
+}): Promise<{
+  ddlFingerprint: string
+  businessTables: string[]
+  metaHash: string
+}> {
+  const { ddlFingerprint, businessTables, metaTables } = await computePgDdlFingerprint(pool)
 
   const metaHasher = createHash('sha256')
   for (const table of metaTables) {

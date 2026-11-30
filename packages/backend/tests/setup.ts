@@ -5,7 +5,7 @@
 // hooks and restore after each case so randomized neighbors inherit the suite
 // baseline rather than the previous case's mutations.
 
-import { afterEach, beforeEach } from 'bun:test'
+import { afterAll, afterEach, beforeEach } from 'bun:test'
 import { readdirSync } from 'node:fs'
 
 // The optimized local gate runs several complete Bun shards in parallel. Keep
@@ -21,6 +21,24 @@ if (shardTemp !== undefined) {
   process.env.TEMP = shardTemp
 }
 
+// RFC-635 Track B1: lazily load shared-app-pool singleton resetter ONLY inside
+// non-isolated app-pool batches so pure read-only and isolated tests pay zero import cost.
+let sharedPoolResetFn: (() => void) | undefined
+function getSharedPoolResetFn(): (() => void) | undefined {
+  if (process.env.AW_TEST_SHARED_APP_POOL !== '1') return undefined
+  if (sharedPoolResetFn === undefined) {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const mod = require('./helpers/sharedPoolReset') as {
+      resetBackendSharedPoolSingletons: () => void
+    }
+    sharedPoolResetFn = mod.resetBackendSharedPoolSingletons
+  }
+  return sharedPoolResetFn
+}
+
+// RFC-635 Track B5: reference-count concurrent `test.concurrent` siblings so an
+// early-finishing sibling never clears the baseline snapshot of a still-running sibling.
+let activeTestDepth = 0
 let envAtTestStart: NodeJS.ProcessEnv | undefined
 let cwdAtTestStart: string | undefined
 let cwdEntriesAtTestStart: Set<string> | undefined
@@ -48,12 +66,18 @@ function listEntries(dir: string): Set<string> | undefined {
 }
 
 beforeEach(() => {
-  envAtTestStart = { ...process.env }
-  cwdAtTestStart = process.cwd()
-  cwdEntriesAtTestStart = listEntries(cwdAtTestStart)
+  if (activeTestDepth === 0) {
+    envAtTestStart = { ...process.env }
+    cwdAtTestStart = process.cwd()
+    cwdEntriesAtTestStart = listEntries(cwdAtTestStart)
+  }
+  activeTestDepth += 1
 })
 
 afterEach(() => {
+  activeTestDepth = Math.max(0, activeTestDepth - 1)
+  if (activeTestDepth > 0) return
+
   const env = envAtTestStart
   const cwd = cwdAtTestStart
   const entriesBefore = cwdEntriesAtTestStart
@@ -62,6 +86,7 @@ afterEach(() => {
   cwdEntriesAtTestStart = undefined
   if (env !== undefined) restoreEnv(env)
   if (cwd !== undefined && process.cwd() !== cwd) process.chdir(cwd)
+  getSharedPoolResetFn()?.()
 
   // Working-directory leak invariant.
   //
@@ -103,4 +128,8 @@ afterEach(() => {
       }
     }
   }
+})
+
+afterAll(() => {
+  if (activeTestDepth === 0) getSharedPoolResetFn()?.()
 })

@@ -38,6 +38,7 @@ import { pgQuote, rfc398Postgresql } from '../rfc398Postgresql'
 import {
   fixtureCacheKey,
   fixtureDigest,
+  materializeTestFixture,
   materializeTestFixtureBytes,
   TEST_FIXTURE_CACHE_ENV,
 } from '../testFixtureCache'
@@ -63,6 +64,8 @@ export type Variant = 'sqlite' | 'sqlite-no-sidecar' | 'postgresql'
 const NOW = 1778459500000
 const RELEASE_PG_TEMPLATE_KIND = 'pg-epoch1-release-baseline-template'
 const RELEASE_PG_TEMPLATE_SENTINEL = '/__AW_RELEASE_TEMPLATE_HOME__'
+const RELEASE_SQLITE_TEMPLATE_KIND = 'sqlite-epoch1-release-baseline'
+export const RELEASE_SQLITE_TEMPLATE_SENTINEL = '/__AW_RELEASE_TEMPLATE_HOME__'
 const RELEASE_PG_TEMPLATE_DRAIN_ATTEMPTS = 40
 const RELEASE_PG_TEMPLATE_DRAIN_DELAY_MS = 25
 export interface BuiltRelease {
@@ -552,6 +555,177 @@ async function ensureReleasePostgresqlBaselineTemplate(
   return templateName
 }
 
+/**
+ * RFC-635 B4: Rewrites sentinel paths in a copied SQLite epoch-1 release baseline template
+ * without triggering immutability/observation BEFORE UPDATE triggers or foreign-key checks.
+ * NOTE: `PRAGMA foreign_keys = OFF/ON` are no-ops inside a SQLite transaction, so they MUST
+ * wrap the transaction from outside.
+ */
+export function rewriteSqliteReleaseBaselineSentinel(
+  dbPath: string,
+  sentinel: string,
+  targetHome: string,
+): void {
+  const jsonEscapedHome = JSON.stringify(targetHome).slice(1, -1)
+  const db = new Database(dbPath)
+  try {
+    db.exec('PRAGMA foreign_keys = OFF')
+    try {
+      db.transaction(() => {
+        const triggers = db
+          .query<
+            { name: string; sql: string },
+            []
+          >("SELECT name, sql FROM sqlite_schema WHERE type = 'trigger' AND sql IS NOT NULL ORDER BY name")
+          .all()
+        for (const trigger of triggers) {
+          db.exec(`DROP TRIGGER ${q(trigger.name)}`)
+        }
+        const tables = db
+          .query<
+            { name: string; sql: string | null },
+            []
+          >("SELECT name, sql FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
+          .all()
+        for (const table of tables) {
+          const cols = db
+            .query<{ name: string; pk: number }, []>(`PRAGMA table_info(${q(table.name)})`)
+            .all()
+          const isWithoutRowid = /\bWITHOUT\s+ROWID\b/i.test(table.sql ?? '')
+          const pkCols = cols
+            .filter((col) => col.pk > 0)
+            .sort((a, b) => a.pk - b.pk)
+            .map((col) => col.name)
+          for (const col of cols) {
+            if (!isWithoutRowid) {
+              const matches = db
+                .query<
+                  { rowid: number | bigint; val: string },
+                  [string]
+                >(`SELECT rowid, ${q(col.name)} AS val FROM ${q(table.name)} WHERE typeof(${q(col.name)}) = 'text' AND instr(${q(col.name)}, ?) > 0`)
+                .all(sentinel)
+              if (matches.length === 0) continue
+              const update = db.query(
+                `UPDATE ${q(table.name)} SET ${q(col.name)} = ? WHERE rowid = ?`,
+              )
+              for (const row of matches) {
+                let nextVal: string
+                try {
+                  JSON.parse(row.val)
+                  nextVal = row.val.replaceAll(sentinel, jsonEscapedHome)
+                } catch {
+                  nextVal = row.val.replaceAll(sentinel, targetHome)
+                }
+                update.run(nextVal, row.rowid)
+              }
+            } else if (pkCols.length > 0) {
+              const pkSelect = pkCols.map((pk) => q(pk)).join(', ')
+              const pkWhere = pkCols.map((pk) => `${q(pk)} = ?`).join(' AND ')
+              const matches = db
+                .query<
+                  Record<string, SQLQueryBindings>,
+                  [string]
+                >(`SELECT ${pkSelect}, ${q(col.name)} AS __aw_val FROM ${q(table.name)} WHERE typeof(${q(col.name)}) = 'text' AND instr(${q(col.name)}, ?) > 0`)
+                .all(sentinel)
+              if (matches.length === 0) continue
+              const update = db.query(
+                `UPDATE ${q(table.name)} SET ${q(col.name)} = ? WHERE ${pkWhere}`,
+              )
+              for (const row of matches) {
+                const raw = String(row['__aw_val'])
+                let nextVal: string
+                try {
+                  JSON.parse(raw)
+                  nextVal = raw.replaceAll(sentinel, jsonEscapedHome)
+                } catch {
+                  nextVal = raw.replaceAll(sentinel, targetHome)
+                }
+                update.run(nextVal, ...pkCols.map((pk) => row[pk]!))
+              }
+            }
+          }
+        }
+        for (const trigger of triggers) {
+          db.exec(trigger.sql)
+        }
+      })()
+    } finally {
+      db.exec('PRAGMA foreign_keys = ON')
+    }
+    const fkViolations = db.query('PRAGMA foreign_key_check').all()
+    equal(fkViolations, [], 'sqlite baseline sentinel rewrite FK integrity')
+  } finally {
+    db.close()
+  }
+}
+
+async function tryLoadSqliteBaselineFromTemplate(built: BuiltRelease): Promise<boolean> {
+  const { release } = built
+  if (!release.epoch1 || !process.env[TEST_FIXTURE_CACHE_ENV]) return false
+  const exemptions = readApprovedExemptions()
+  const inputs = {
+    format: 1 as const,
+    buildKey: release.buildKey,
+    tag: release.tag,
+    sqliteReceipts: release.epoch1.sqlite.map((r) => ({
+      tag: r.tag,
+      hash: r.hash,
+      created_at: r.created_at,
+    })),
+    releasedSql: release.releasedSql
+      .filter((entry) => entry.provider === 'sqlite')
+      .map((entry) => ({
+        migration: entry.migration,
+        file: entry.file,
+        sha256: entry.sha256,
+      })),
+    seedsDigest: fixtureDigest(JSON.stringify(built.seeds)),
+    exemptionsDigest: fixtureDigest(JSON.stringify(exemptions)),
+  }
+  await materializeTestFixture({
+    kind: RELEASE_SQLITE_TEMPLATE_KIND,
+    inputs,
+    destination: built.sourcePath,
+    async build(artifactPath) {
+      const workHome = mkdtempSync(join(tmpdir(), 'aw-rel-sqlite-tpl-'))
+      try {
+        const report = buildSeedDatabase(release, workHome, {
+          exemptions,
+          beforeMigration: migrationExpectations,
+          rowHome: RELEASE_SQLITE_TEMPLATE_SENTINEL,
+          contentHome: null,
+        })
+        equal(report.failures, [], 'release reconstruction')
+        invariant(
+          !existsSync(join(workHome, 'database-generation.json')),
+          'epoch-1 SQLite must not have a pointer',
+        )
+        const db = new Database(join(workHome, 'db.sqlite'))
+        try {
+          db.exec('PRAGMA journal_mode=WAL')
+          db.exec('PRAGMA wal_checkpoint(TRUNCATE)')
+        } finally {
+          db.close()
+        }
+        copyFileSync(join(workHome, 'db.sqlite'), artifactPath)
+      } finally {
+        rmSync(workHome, { recursive: true, force: true })
+      }
+    },
+  })
+  rewriteSqliteReleaseBaselineSentinel(
+    built.sourcePath,
+    RELEASE_SQLITE_TEMPLATE_SENTINEL,
+    built.home,
+  )
+  for (const seed of built.seeds) materializeSeedContent(seed, built.home)
+  invariant(
+    !existsSync(join(built.home, 'database-generation.json')),
+    'epoch-1 SQLite must not have a pointer',
+  )
+  return true
+}
+
 async function tryLoadPostgresqlBaselineFromTemplate(built: BuiltRelease): Promise<boolean> {
   const { release, pg } = built
   if (!pg || !release.epoch1?.postgresql || !process.env[TEST_FIXTURE_CACHE_ENV]) return false
@@ -764,15 +938,17 @@ export async function buildReleaseHome(
     )
     if (release.epoch2) await installNative(built)
     else if (provider === 'sqlite') {
-      const report = buildSeedDatabase(release, home, {
-        exemptions: readApprovedExemptions(),
-        beforeMigration: migrationExpectations,
-      })
-      equal(report.failures, [], 'release reconstruction')
-      invariant(
-        !existsSync(join(home, 'database-generation.json')),
-        'epoch-1 SQLite must not have a pointer',
-      )
+      if (!(await tryLoadSqliteBaselineFromTemplate(built))) {
+        const report = buildSeedDatabase(release, home, {
+          exemptions: readApprovedExemptions(),
+          beforeMigration: migrationExpectations,
+        })
+        equal(report.failures, [], 'release reconstruction')
+        invariant(
+          !existsSync(join(home, 'database-generation.json')),
+          'epoch-1 SQLite must not have a pointer',
+        )
+      }
     } else if (!(await tryLoadPostgresqlBaselineFromTemplate(built))) {
       built.database = await pg!.create()
       built.env.RFC398_URL = built.database.url

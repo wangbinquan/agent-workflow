@@ -9,6 +9,7 @@ import {
 import { and, asc, eq, inArray } from 'drizzle-orm'
 import { ConflictError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import { createLogger } from '@/platform/logging/logger'
+import { NO_PROCESS_FACT_CHANGES } from '@/platform/contracts/processFactChanges'
 import type { WorkgroupTaskRoomCommands } from '../application/workgroups/taskRoomContracts'
 import {
   ConfigPatchSchema,
@@ -43,6 +44,15 @@ export function createWorkgroupTaskRoomCommands(
 ): WorkgroupTaskRoomCommands {
   const now = dependencies.now ?? Date.now
   const nextId = dependencies.id ?? ulid
+  const factChanges = dependencies.processFactChanges ?? NO_PROCESS_FACT_CHANGES
+  /**
+   * RFC-633 §2.3: a committed room write changed the task's facts (messages, assignments, gates,
+   * roster); none of them carries a committed event, so the statistics hear it here — after the
+   * room's transaction committed, before its frames go out.
+   */
+  const factsChanged = (taskId: string): void => {
+    factChanges.changed({ taskIds: [taskId] })
+  }
   /**
    * 提交之后驱动那条已准入的继续意图。放在事务外、广播之后：事务里驱动会把调度器的整段执行
    * 拖进写锁，广播之前驱动则会让实时订阅看到「先动起来、后收到消息」的倒序。
@@ -156,6 +166,7 @@ export function createWorkgroupTaskRoomCommands(
           ],
         }
       })
+      factsChanged(input.taskId)
       for (const event of result.events) dependencies.broadcast(input.taskId, event)
       await drive(input.taskId, result.continuation)
       return result.receipt
@@ -239,6 +250,7 @@ export function createWorkgroupTaskRoomCommands(
         }
         return { messageId, continuation }
       })
+      factsChanged(input.taskId)
       dependencies.broadcast(input.taskId, {
         type: 'wg.assignment.updated',
         assignmentId: input.assignmentId,
@@ -336,6 +348,7 @@ export function createWorkgroupTaskRoomCommands(
           continuation: continued.intentId,
         }
       })
+      factsChanged(input.taskId)
       for (const nodeRunId of result.closed) {
         dependencies.broadcast(input.taskId, {
           type: 'node.status',
@@ -485,6 +498,7 @@ export function createWorkgroupTaskRoomCommands(
         }
         return { decision: 'reject' as const, continuation: continued.intentId }
       })
+      factsChanged(input.taskId)
       await drive(input.taskId, result.continuation)
       const { continuation: _continuation, ...outcome } = result
       return outcome
@@ -817,6 +831,7 @@ export function createWorkgroupTaskRoomCommands(
         }
         return { changes, assignmentEvents, messageId, continuation, dismissedHumans }
       })
+      factsChanged(input.taskId)
       for (const event of result.assignmentEvents) {
         dependencies.broadcast(input.taskId, {
           type: 'wg.assignment.updated',
@@ -904,6 +919,7 @@ export function createWorkgroupTaskRoomCommands(
         })
         return id
       })
+      factsChanged(input.taskId)
       dependencies.broadcast(input.taskId, {
         type: 'wg.assignment.updated',
         assignmentId: input.assignmentId,

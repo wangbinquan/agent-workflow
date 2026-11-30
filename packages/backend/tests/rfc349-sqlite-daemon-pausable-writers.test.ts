@@ -19,7 +19,10 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-import { DAEMON_BACKGROUND_JOBS } from '../src/bootstrap/daemonLifecycleProgram'
+import {
+  DAEMON_BACKGROUND_JOBS,
+  DAEMON_INSTANCE_JOBS,
+} from '../src/bootstrap/daemonLifecycleProgram'
 import { propertyBodies } from './helpers/daemonProgramSource'
 
 const backendRoot = resolve(import.meta.dir, '..')
@@ -41,6 +44,22 @@ const PAUSABLE_WRITERS = [
   { id: 'after-commit-event-pump', factory: 'afterCommitPumpFactory' },
   // RFC-616：过程度量的文本主题分析队列每拍认领并写回一行分析记录，同样是周期写手。
   { id: 'process-insight', factory: 'processInsightRuntimeFactory' },
+  // RFC-633：运行统计投影的四个要执行权的写手——排空循环（写投影行与清标记）、回填（置标记）、
+  // 每日保留期清理（删行）、后台统计任务（写任务行）。漏掉任何一个，它都会写穿迁移的冻结窗口。
+  { id: 'observation-projection', factory: 'observationProjectionRuntimeFactory' },
+  { id: 'observation-backfill', factory: 'observationBackfillRuntimeFactory' },
+  { id: 'observation-retention', factory: 'observationRetentionRuntimeFactory' },
+  { id: 'observation-statistic-jobs', factory: 'observationStatisticJobsRuntimeFactory' },
+] as const
+
+/**
+ * RFC-633 D9 —— 每个提供服务的实例都跑的写手（提示合并器每 100 ms 批量写标记；版本轮询只读，但同属
+ * 这一类）。它们不等执行权，却同样必须是会话的句柄：冻结窗口里一条提示的批量写入就足以让拷贝以
+ * `sqlite-source-mutated` 收场。
+ */
+const INSTANCE_WRITERS = [
+  { id: 'observation-hint-merger', factory: 'observationHintMergerRuntimeFactory' },
+  { id: 'observation-version-poller', factory: 'observationVersionPollerRuntimeFactory' },
 ] as const
 
 describe('RFC-349 SQLite daemon periodic writers are provider-session handles', () => {
@@ -68,6 +87,22 @@ describe('RFC-349 SQLite daemon periodic writers are provider-session handles', 
       expect(DAEMON_BACKGROUND_JOBS.filter((job) => job.id === writer.id)).toHaveLength(1)
       expect(propertyBodies(postgresqlList, writer.id)).toEqual([writer.factory])
     }
+  })
+
+  test('RFC-633 D9: the every-instance writers are session handles too (the instance job list)', () => {
+    expect(propertyBodies(START, 'instanceJobs')).toHaveLength(1)
+    const instanceList = propertyBodies(START, 'instanceJobs')[0]!
+    for (const writer of INSTANCE_WRITERS) {
+      expect(DAEMON_INSTANCE_JOBS.filter((job) => job.id === writer.id)).toHaveLength(1)
+      expect(
+        propertyBodies(instanceList, writer.id),
+        `${writer.id} 不在会话的 instanceJobs 里 ⇒ 它会写穿迁移的冻结窗口`,
+      ).toEqual([writer.factory])
+    }
+    // And none of them is hidden in the execution-gated list (a standby would never run it).
+    const backgroundList = propertyBodies(START, 'backgroundJobs')[0]!
+    for (const writer of INSTANCE_WRITERS)
+      expect(propertyBodies(backgroundList, writer.id)).toEqual([])
   })
 
   test('shutdown no longer stops them by hand: the session owns their lifecycle', () => {

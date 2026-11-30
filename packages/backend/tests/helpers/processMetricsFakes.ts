@@ -6,18 +6,29 @@
 // summed from those slices. Aggregates of calls that belong to no task (and every
 // other aggregate but the per-task totals) are computed from the seeded call rows,
 // the same rows `callsOf` lists.
+// RFC-633 — also the reads of the statistics projection (no viewer): where a task
+// belongs, who may see a task or a case, the tasks above a task (from the seeded
+// descendant rows), the task and case lists, and the cases with unpublished
+// lifecycle events (`pendingOutboxCases`).
 //
 // The use cases only ever talk to ports. These fakes implement every port over
 // plain arrays, so the assemblers of the three subject kinds can be tested
 // without a database and with numbers small enough to check by hand. The real
 // implementations have their own dual-provider tests.
-import type { ProcessIdentity, ProcessTextSource, WorkflowDefinition } from '@agent-workflow/shared'
+import {
+  TERMINAL_TASK_STATUSES,
+  type ProcessIdentity,
+  type ProcessTextSource,
+  type TaskStatus,
+  type WorkflowDefinition,
+} from '@agent-workflow/shared'
 import { buildActor, type Actor } from '@/auth/actor'
 import type {
   CallAggregate,
   CallBucketOptions,
   CallFilter,
   CallGroup,
+  CallIndexRow,
   CallListFilter,
   CallListPage,
   CallModelRow,
@@ -46,9 +57,11 @@ import {
   type ProcessSubjectEventRow,
   type ProcessTaskLineageRow,
   type ProcessTaskGateRoundRow,
+  type ProcessTaskProjectionLookup,
   type ProcessTaskUnitKind,
   type ProcessTaskUnitRow,
   type ProcessTextItem,
+  type ProcessUnitViewerRow,
   type ProcessViewer,
   type ProcessWorkgroupAssignmentRow,
   type ProcessWorkgroupGateDecisionRow,
@@ -100,6 +113,9 @@ export interface FakeHostTask {
   /** By default the owner of the round's case. */
   ownerUserId?: string | null
   startedAt?: number
+  /** RFC-633: what the projection's task lists read of a host task; `done`, never finished, by default. */
+  status?: TaskStatus
+  finishedAt?: number | null
 }
 
 const OPEN_TASK_STATUSES: readonly string[] = [
@@ -108,6 +124,15 @@ const OPEN_TASK_STATUSES: readonly string[] = [
   'awaiting_review',
   'awaiting_human',
 ]
+
+/** RFC-633: the statuses `terminalBetween` reads (`interrupted` is terminal). */
+const TERMINAL_STATUSES: readonly string[] = TERMINAL_TASK_STATUSES
+
+/** RFC-633: ids in the database's byte order (text columns are `COLLATE "C"` on PostgreSQL). */
+const byId = (left: string, right: string) => (left < right ? -1 : left > right ? 1 : 0)
+
+/** RFC-633: how many rows a list read may return, as the real reads take a limit. */
+const room = (limit: number) => Math.max(0, Math.floor(limit))
 
 export interface FakeCase {
   readonly row: ProcessEmployeeCaseRow
@@ -155,6 +180,8 @@ export interface FakeProcessData {
   /** RFC-630: lifecycle alerts and recovery events, by task. */
   alerts: ProcessAlertRow[]
   recoveryEvents: ProcessRecoveryEventRow[]
+  /** RFC-633: cases whose lifecycle outbox still holds an entry not yet published. */
+  pendingOutboxCases: string[]
 }
 
 /** Every id-list method of a real port refuses more than 500 ids; the fakes do too. */
@@ -206,6 +233,7 @@ export function fakeProcessSources(seed: Partial<FakeProcessData> = {}): {
     workflowNames: new Map(),
     alerts: [],
     recoveryEvents: [],
+    pendingOutboxCases: [],
     ...seed,
   }
   const newestFirst = (
@@ -305,6 +333,23 @@ export function fakeProcessSources(seed: Partial<FakeProcessData> = {}): {
     async usageSince() {
       return data.usageSince
     },
+    // RFC-633: every seeded call of the tasks, one row each, oldest first (the projection's
+    // `call-place` rows are written from these).
+    async callIndex(taskIds: readonly string[]): Promise<CallIndexRow[]> {
+      const ids = bounded(taskIds)
+      return data.callRows
+        .filter((row) => row.taskId !== null && ids.has(row.taskId))
+        .sort((a, b) => a.startedAt - b.startedAt || byId(a.id, b.id))
+        .map((row) => ({
+          id: row.id,
+          taskId: row.taskId!,
+          nodeRunId: row.nodeRunId,
+          purpose: row.purpose,
+          systemKind: row.systemKind,
+          startedAt: row.startedAt,
+          endedAt: row.endedAt,
+        }))
+    },
     async aggregate(filter: CallFilter, group: CallGroup, options?: number | CallBucketOptions) {
       // RFC-630: every aggregate but the per-task totals is read from the seeded call rows.
       if (filter.scope.kind !== 'tasks' || group !== 'task')
@@ -383,6 +428,78 @@ export function fakeProcessSources(seed: Partial<FakeProcessData> = {}): {
       : (caseOfRound(host.roundId)?.row.ownerUserId ?? null)
   const hostVisible = (viewer: ProcessViewer, host: FakeHostTask) =>
     sees(viewer, hostOwner(host), caseOfRound(host.roundId)?.members ?? [])
+
+  // RFC-633: what the projection's reads see of the seeded tasks. A host task that is also a
+  // `FakeTask` is that task; a deleted `FakeTask` is gone, as a soft-deleted row is to the lists.
+  const isUnitTask = (taskId: string) => data.tasks.some((task) => task.row.taskId === taskId)
+  const hostStartedAt = (host: FakeHostTask) =>
+    host.startedAt ?? caseOfRound(host.roundId)?.row.createdAt ?? 0
+  const hostsOnly = () =>
+    data.hostTasks.filter(
+      (host, index, all) =>
+        !isUnitTask(host.taskId) &&
+        all.findIndex((other) => other.taskId === host.taskId) === index,
+    )
+  const listedTasks = () => [
+    ...data.tasks
+      .filter((task) => task.deleted !== true)
+      .map((task) => ({
+        taskId: task.row.taskId,
+        startedAt: task.row.startedAt,
+        status: task.row.status as string,
+        finishedAt: task.row.finishedAt,
+      })),
+    ...hostsOnly().map((host) => ({
+      taskId: host.taskId,
+      startedAt: hostStartedAt(host),
+      status: (host.status ?? 'done') as string,
+      finishedAt: host.finishedAt ?? null,
+    })),
+  ]
+  const taskIdsWhere = (
+    keep: (status: string) => boolean,
+    after: string | null,
+    limit: number,
+  ): string[] =>
+    listedTasks()
+      .filter((task) => keep(task.status) && (after === null || task.taskId > after))
+      .map((task) => task.taskId)
+      .sort(byId)
+      .slice(0, room(limit))
+  /** The units a seeded descendant row puts above the task. */
+  const unitsAbove = (taskId: string) => [
+    ...new Set(
+      data.descendants.filter((row) => row.taskId === taskId).map((row) => row.unitTaskId),
+    ),
+  ]
+  const caseIdsWhere = (
+    keep: (row: ProcessEmployeeCaseRow) => boolean,
+    after: string | null,
+    limit: number,
+  ): string[] =>
+    data.cases
+      .filter((item) => keep(item.row) && (after === null || item.row.caseId > after))
+      .map((item) => item.row.caseId)
+      .sort(byId)
+      .slice(0, room(limit))
+  const viewerOrder = (left: ProcessUnitViewerRow, right: ProcessUnitViewerRow) => {
+    const rank = { owner: 0, collaborator: 1, observer: 2, member: 3 } as const
+    return (
+      byId(left.unitId, right.unitId) ||
+      rank[left.role] - rank[right.role] ||
+      byId(left.userId, right.userId)
+    )
+  }
+  const distinctViewers = (rows: readonly ProcessUnitViewerRow[]) =>
+    rows
+      .filter(
+        (row, index) =>
+          rows.findIndex(
+            (other) =>
+              other.unitId === row.unitId && other.userId === row.userId && other.role === row.role,
+          ) === index,
+      )
+      .sort(viewerOrder)
 
   const sources: ProcessSources = {
     tasks: {
@@ -541,6 +658,115 @@ export function fakeProcessSources(seed: Partial<FakeProcessData> = {}): {
             subjectKind: row.subjectKind ?? 'digital-employee',
           }))
       },
+      // RFC-633: the projection's reads. No viewer; a deleted `FakeTask` is absent.
+      async projectionLookup(taskIds) {
+        const ids = bounded(taskIds)
+        const rows: ProcessTaskProjectionLookup[] = []
+        for (const task of data.tasks)
+          if (ids.has(task.row.taskId) && task.deleted !== true)
+            rows.push({ taskId: task.row.taskId, kind: 'unit', unit: rowOf(task) })
+        for (const host of hostsOnly()) {
+          if (!ids.has(host.taskId)) continue
+          const basics = {
+            ownerUserId: hostOwner(host),
+            startedAt: hostStartedAt(host),
+            status: host.status ?? 'done',
+            finishedAt: host.finishedAt ?? null,
+          }
+          const subjectKind = host.subjectKind ?? 'digital-employee'
+          rows.push(
+            subjectKind === 'digital-employee'
+              ? {
+                  taskId: host.taskId,
+                  kind: 'employee-host',
+                  ...basics,
+                  caseId: hostCaseOf(host),
+                  roundId: host.roundId,
+                }
+              : { taskId: host.taskId, kind: 'other', ...basics, subjectKind },
+          )
+        }
+        return rows.sort((left, right) => byId(left.taskId, right.taskId))
+      },
+      async viewers(taskIds) {
+        const ids = bounded(taskIds)
+        const rows: ProcessUnitViewerRow[] = []
+        for (const task of data.tasks) {
+          if (!ids.has(task.row.taskId)) continue
+          if (task.row.ownerUserId !== null)
+            rows.push({ unitId: task.row.taskId, userId: task.row.ownerUserId, role: 'owner' })
+          for (const userId of task.collaborators ?? [])
+            rows.push({ unitId: task.row.taskId, userId, role: 'collaborator' })
+        }
+        // A host task is seen by whom `unit` and `lineage` let see it: its owner and the case members.
+        for (const host of hostsOnly()) {
+          if (!ids.has(host.taskId)) continue
+          const owner = hostOwner(host)
+          if (owner !== null) rows.push({ unitId: host.taskId, userId: owner, role: 'owner' })
+          for (const userId of caseOfRound(host.roundId)?.members ?? [])
+            rows.push({ unitId: host.taskId, userId, role: 'collaborator' })
+        }
+        return distinctViewers(rows)
+      },
+      async ancestors(taskIds) {
+        const ids = bounded(taskIds)
+        const known = (taskId: string) =>
+          isUnitTask(taskId) ||
+          data.hostTasks.some((host) => host.taskId === taskId) ||
+          data.descendants.some((row) => row.taskId === taskId || row.unitTaskId === taskId)
+        // Nearest first: an ancestor that has more ancestors of its own sits lower in the chain.
+        return [...ids].filter(known).map((taskId) => ({
+          taskId,
+          ancestorIds: unitsAbove(taskId).sort(
+            (left, right) =>
+              unitsAbove(right).length - unitsAbove(left).length || byId(left, right),
+          ),
+        }))
+      },
+      async page(query) {
+        const before = query.before
+        return listedTasks()
+          .filter(
+            (task) =>
+              task.startedAt >= query.notBefore &&
+              (before === null ||
+                task.startedAt < before.startedAt ||
+                (task.startedAt === before.startedAt && task.taskId < before.taskId)),
+          )
+          .sort(
+            (left, right) => right.startedAt - left.startedAt || byId(right.taskId, left.taskId),
+          )
+          .slice(0, room(query.limit))
+          .map((task) => ({ taskId: task.taskId, startedAt: task.startedAt }))
+      },
+      async runningTaskIds(limit) {
+        return taskIdsWhere((status) => status === 'running', null, limit)
+      },
+      async unfinishedTaskIds(after, limit) {
+        return taskIdsWhere((status) => OPEN_TASK_STATUSES.includes(status), after, limit)
+      },
+      async interruptedTaskIds(after, limit) {
+        return taskIdsWhere((status) => status === 'interrupted', after, limit)
+      },
+      async terminalBetween(query) {
+        const after = query.after
+        return listedTasks()
+          .flatMap((task) =>
+            task.finishedAt !== null &&
+            TERMINAL_STATUSES.includes(task.status) &&
+            task.finishedAt >= query.from &&
+            task.finishedAt < query.to &&
+            (after === null ||
+              task.finishedAt > after.at ||
+              (task.finishedAt === after.at && task.taskId > after.taskId))
+              ? [{ taskId: task.taskId, terminalAt: task.finishedAt }]
+              : [],
+          )
+          .sort(
+            (left, right) => left.terminalAt - right.terminalAt || byId(left.taskId, right.taskId),
+          )
+          .slice(0, room(query.limit))
+      },
     },
     workgroups: {
       async rosters(taskIds) {
@@ -687,6 +913,79 @@ export function fakeProcessSources(seed: Partial<FakeProcessData> = {}): {
       async texts(caseIds) {
         const ids = bounded(caseIds)
         return data.employeeTexts.filter((item) => item.caseId !== null && ids.has(item.caseId))
+      },
+      // RFC-633: the projection's reads. No viewer.
+      async casesByIds(caseIds) {
+        const ids = bounded(caseIds)
+        return data.cases
+          .filter((item) => ids.has(item.row.caseId))
+          .map((item) => item.row)
+          .sort((left, right) => byId(left.caseId, right.caseId))
+      },
+      async caseViewers(caseIds) {
+        const ids = bounded(caseIds)
+        return distinctViewers(
+          data.cases
+            .filter((item) => ids.has(item.row.caseId))
+            .flatMap((item): ProcessUnitViewerRow[] => [
+              ...(item.row.ownerUserId === null
+                ? []
+                : [
+                    {
+                      unitId: item.row.caseId,
+                      userId: item.row.ownerUserId,
+                      role: 'owner' as const,
+                    },
+                  ]),
+              ...(item.members ?? []).map((userId) => ({
+                unitId: item.row.caseId,
+                userId,
+                role: 'member' as const,
+              })),
+            ]),
+        )
+      },
+      async casePage(query) {
+        const before = query.before
+        return data.cases
+          .filter(
+            (item) =>
+              item.row.createdAt >= query.notBefore &&
+              (before === null || item.row.caseId < before),
+          )
+          .map((item) => ({ caseId: item.row.caseId, createdAt: item.row.createdAt }))
+          .sort((left, right) => byId(right.caseId, left.caseId))
+          .slice(0, room(query.limit))
+      },
+      async activeCaseIds(limit) {
+        return caseIdsWhere((row) => row.state === 'active', null, limit)
+      },
+      async unfinishedCaseIds(after, limit) {
+        return caseIdsWhere((row) => row.state !== 'terminal', after, limit)
+      },
+      async caseTerminalBetween(query) {
+        const after = query.after
+        return data.cases
+          .flatMap((item) => {
+            const at = item.row.terminalAt
+            return item.row.state === 'terminal' &&
+              at !== null &&
+              at >= query.from &&
+              at < query.to &&
+              (after === null ||
+                at > after.at ||
+                (at === after.at && item.row.caseId > after.caseId))
+              ? [{ caseId: item.row.caseId, terminalAt: at }]
+              : []
+          })
+          .sort(
+            (left, right) => left.terminalAt - right.terminalAt || byId(left.caseId, right.caseId),
+          )
+          .slice(0, room(query.limit))
+      },
+      async outboxPending(caseIds) {
+        const ids = bounded(caseIds)
+        return new Set(data.pendingOutboxCases.filter((caseId) => ids.has(caseId)))
       },
     },
     events: {

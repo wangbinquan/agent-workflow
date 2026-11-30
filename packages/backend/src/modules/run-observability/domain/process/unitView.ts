@@ -42,6 +42,8 @@ export function observationUnitRowOf(
     calls: usageTotals.calls,
     tokenClasses: usageTotals.tokenClasses,
     interventions: item.interventions,
+    // RFC-633: a unit read from its live facts is never one whose facts were archived.
+    archived: false,
   }
 }
 

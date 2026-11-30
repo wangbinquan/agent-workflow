@@ -67,17 +67,15 @@ const NO_EMPLOYEE_TYPES: Parameters<typeof createProcessEmployeeFacts>[1] = {
   contextCodecs: [],
 }
 
-/** The read model as the daemon composes it, over one database and one clock. */
-export function composeObservation(db: PersistenceDb, clock: () => number): RunObservation {
+/**
+ * RFC-633: the owners' fact implementations and directories the read model is composed with, as
+ * `composeObservation` binds them — what a test projects the units with (the statistics are read
+ * from the projection, `helpers/statisticsProjection.ts`).
+ */
+export function observationFactsOf(db: PersistenceDb, clock: () => number) {
   const owners = composeOwnerIdentityQueries(db)
   const workflows = createWorkflowExecutionQueries(db)
-  return composeRunObservation({
-    db,
-    runtimes: {
-      async directory() {
-        return { runtimes: [] }
-      },
-    },
+  return {
     tasks: createProcessTaskFacts(db, clock),
     workgroups: createProcessWorkgroupFacts(db),
     gates: createProcessGateFacts(db, taskExecutionParticipants),
@@ -85,12 +83,30 @@ export function composeObservation(db: PersistenceDb, clock: () => number): RunO
     events: createProcessSubjectEvents(db),
     alerts: createProcessAlertFacts(db),
     identities: {
-      identities: async (userIds) => [...(await owners.loadOwnerIdentities(userIds)).values()],
+      identities: async (userIds: readonly string[]) => [
+        ...(await owners.loadOwnerIdentities(userIds)).values(),
+      ],
     },
     workflowNames: {
-      names: async (workflowIds) =>
+      names: async (workflowIds: readonly string[]) =>
         new Map((await workflows.summaries(workflowIds)).map((row) => [row.id, row.name])),
     },
+  } satisfies Pick<
+    Parameters<typeof composeRunObservation>[0],
+    'tasks' | 'workgroups' | 'gates' | 'employees' | 'events' | 'alerts' | 'identities' | 'workflowNames'
+  >
+}
+
+/** The read model as the daemon composes it, over one database and one clock. */
+export function composeObservation(db: PersistenceDb, clock: () => number): RunObservation {
+  return composeRunObservation({
+    db,
+    runtimes: {
+      async directory() {
+        return { runtimes: [] }
+      },
+    },
+    ...observationFactsOf(db, clock),
     runner: {
       async run() {
         return { ok: false, code: 'observation-fixture-no-model', message: 'no model here' }

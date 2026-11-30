@@ -1,0 +1,90 @@
+{
+  "formatVersion": 1,
+  "epoch": 2,
+  "after": "0019_rfc633_observation_statistic_jobs",
+  "provenance": {
+    "kind": "curated",
+    "sources": [
+      "design/RFC-633-observability-complete-live-statistics/design.md"
+    ],
+    "note": "RFC-633 independently authored statistic jobs: a finished custom month of one workflow for an account that reads every task (its result abbreviated to the envelope, totals, trend and actual spend), a running quarter of an account that sees only its own units, claimed by one instance under a lease, and a year refused because the backfill had not covered it. JSON columns hold raw JSON text. Seed rows represent a native installation at this history point; an ordinary upgrade adds an empty table, and the projection fills it from the facts afterwards (the history backfill of design section 6). No production projector, assembler, store or query was used to author values."
+  },
+  "rows": [
+    {
+      "table": "observation_statistic_jobs",
+      "values": {
+        "job_id": "rfc633-job-month",
+        "share_key": "{\"capability\":\"rfc633-workflow\",\"compare\":\"off\",\"from\":1775867500000,\"only\":null,\"onlyKind\":null,\"split\":null,\"to\":1778459500000,\"type\":\"workflow\",\"tzOffset\":480,\"viewer\":\"all\"}",
+        "viewer_key": "all",
+        "request_json": "{\"request\":{\"capability\":\"rfc633-workflow\",\"compare\":\"off\",\"from\":1775867500000,\"to\":1778459500000,\"type\":\"workflow\",\"tzOffset\":480},\"viewer\":{\"permissions\":[\"tasks:read:all\"],\"userId\":\"rfc633-user-admin\"}}",
+        "state": "done",
+        "claimed_by": null,
+        "claimed_until": null,
+        "progress_done": 2,
+        "progress_total": 2,
+        "progress_label": null,
+        "result_json": "{\"actual\":{\"bucket\":\"day\",\"detached\":null,\"earlier\":{\"costNano\":0,\"tokens\":0,\"units\":0},\"from\":1775867500000,\"to\":1778459500000,\"totals\":{\"calls\":4,\"costNano\":336500000,\"endedCalls\":4,\"failedCalls\":1,\"tokens\":{\"cacheRead\":37000,\"cacheWrite\":5400,\"input\":78500,\"output\":11400},\"unpricedCalls\":0}},\"summary\":{\"asOf\":1778459517000,\"baseline\":null,\"coverage\":{\"backfill\":{\"done\":7259518000,\"total\":31622400000},\"complete\":false,\"coveredFrom\":1771199999000,\"failedUnits\":0,\"lagMs\":null,\"unfinishedProjected\":true,\"version\":9},\"from\":1775867500000,\"grain\":\"unit\",\"hints\":[],\"revisions\":[{\"revision\":3,\"units\":1}],\"runsAre\":\"executions\",\"scope\":{\"capability\":{\"deleted\":false,\"id\":\"rfc633-workflow\",\"name\":\"Implement and review\",\"type\":\"workflow\"},\"only\":null,\"type\":\"workflow\",\"unit\":null},\"to\":1778459500000,\"totals\":{\"calls\":4,\"costNano\":336500000,\"endedCalls\":4,\"failedCalls\":1,\"incompleteCalls\":0,\"runs\":{\"count\":4,\"ended\":4,\"failed\":1,\"interrupted\":0,\"retries\":1},\"statuses\":{\"active\":0,\"canceled\":0,\"failed\":0,\"interrupted\":0,\"succeeded\":1},\"tokens\":{\"cacheRead\":37000,\"cacheWrite\":5400,\"input\":78500,\"output\":11400},\"units\":1,\"unpricedCalls\":0},\"trend\":{\"bucket\":\"day\",\"points\":[{\"end\":1778515200000,\"start\":1778428800000,\"tokens\":{\"cacheRead\":37000,\"cacheWrite\":5400,\"input\":78500,\"output\":11400},\"values\":{\"costNano\":336500000,\"successRate\":1,\"tokens\":132300,\"units\":1}}]},\"viewerScope\":\"all\"}}",
+        "watchers_json": "[\"rfc633-user-admin\"]",
+        "created_by": "rfc633-user-admin",
+        "created_at": 1778459510000,
+        "started_at": 1778459511000,
+        "finished_at": 1778459517000,
+        "expires_at": 1778545917000,
+        "error": null
+      }
+    },
+    {
+      "table": "observation_statistic_jobs",
+      "values": {
+        "job_id": "rfc633-job-quarter",
+        "share_key": "{\"capability\":null,\"compare\":\"period\",\"from\":1770683500000,\"only\":null,\"onlyKind\":null,\"split\":null,\"to\":1778459500000,\"type\":\"workflow\",\"tzOffset\":480,\"viewer\":\"user:rfc633-user-reviewer\"}",
+        "viewer_key": "user:rfc633-user-reviewer",
+        "request_json": "{\"request\":{\"compare\":\"period\",\"from\":1770683500000,\"to\":1778459500000,\"type\":\"workflow\",\"tzOffset\":480},\"viewer\":{\"permissions\":[\"tasks:read:own\"],\"userId\":\"rfc633-user-reviewer\"}}",
+        "state": "running",
+        "claimed_by": "rfc633-instance-a",
+        "claimed_until": 1778459583000,
+        "progress_done": 1,
+        "progress_total": 2,
+        "progress_label": "actual",
+        "result_json": null,
+        "watchers_json": "[\"rfc633-user-reviewer\"]",
+        "created_by": "rfc633-user-reviewer",
+        "created_at": 1778459520000,
+        "started_at": 1778459521000,
+        "finished_at": null,
+        "expires_at": null,
+        "error": null
+      }
+    },
+    {
+      "table": "observation_statistic_jobs",
+      "values": {
+        "job_id": "rfc633-job-year",
+        "share_key": "{\"capability\":null,\"compare\":\"off\",\"from\":1746923500000,\"only\":null,\"onlyKind\":null,\"split\":null,\"to\":1778459500000,\"type\":null,\"tzOffset\":480,\"viewer\":\"all\"}",
+        "viewer_key": "all",
+        "request_json": "{\"request\":{\"compare\":\"off\",\"from\":1746923500000,\"to\":1778459500000,\"tzOffset\":480},\"viewer\":{\"permissions\":[\"tasks:read:all\"],\"userId\":\"rfc633-user-admin\"}}",
+        "state": "failed",
+        "claimed_by": null,
+        "claimed_until": null,
+        "progress_done": 0,
+        "progress_total": 2,
+        "progress_label": "summary",
+        "result_json": null,
+        "watchers_json": "[\"rfc633-user-admin\"]",
+        "created_by": "rfc633-user-admin",
+        "created_at": 1778459530000,
+        "started_at": 1778459531000,
+        "finished_at": 1778459532000,
+        "expires_at": null,
+        "error": "not-covered"
+      }
+    }
+  ],
+  "historyExpectations": [
+    {
+      "table": "observation_statistic_jobs",
+      "rows": []
+    }
+  ],
+  "content": []
+}

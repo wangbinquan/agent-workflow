@@ -46,6 +46,15 @@ export interface WsInvalidationOptions<Ctx> {
    * auth rotation) so events missed while disconnected cannot leave stale UI.
    */
   reconcileOnOpen?: (ctx: Ctx | undefined) => readonly QueryKey[]
+  /**
+   * RFC-633 §10：`false` 时失效**不取消**正在进行的重取——TanStack Query 5 的
+   * `invalidateQueries` 默认 `cancelRefetch: true`，会掐掉在飞的请求重新发一次；
+   * 一个面的重取若比帧间隔还慢（运行观测的汇总在满量下要几百毫秒到两秒，变化帧
+   * 每秒都可能来），默认行为会让它永远取不完。`false` 让在飞的那次跑完，新的
+   * 失效由下一帧或版本追取补上。帧失效与 `reconcileOnOpen` 都按此执行。省略时
+   * 行为与以前完全相同（单参数调用）。
+   */
+  cancelRefetch?: boolean
 }
 
 /** RFC-311（audit L5/P1-5）：leading + trailing 合并——同一 queryKey 的首次
@@ -66,12 +75,20 @@ export function useWsInvalidation<M extends { type: string }, Ctx = void>(
   const ctxRef = useRef(ctx)
   const reconcileOnOpenRef = useRef(options?.reconcileOnOpen)
   const coalesceMsRef = useRef(options?.coalesceMs ?? INVALIDATE_COALESCE_MS)
+  const cancelRefetchRef = useRef(options?.cancelRefetch)
   useEffect(() => {
     rulesRef.current = rules
     ctxRef.current = ctx
     reconcileOnOpenRef.current = options?.reconcileOnOpen
     coalesceMsRef.current = options?.coalesceMs ?? INVALIDATE_COALESCE_MS
+    cancelRefetchRef.current = options?.cancelRefetch
   })
+  // RFC-633: only an explicit `cancelRefetch: false` adds the second argument, so every
+  // existing surface keeps the exact single-argument call it always made.
+  const invalidate = (key: QueryKey) =>
+    cancelRefetchRef.current === false
+      ? qc.invalidateQueries({ queryKey: key }, { cancelRefetch: false })
+      : qc.invalidateQueries({ queryKey: key })
   const pendingKeysRef = useRef(new Map<string, QueryKey>())
   const lastSentAtRef = useRef(new Map<string, number>())
   const flushTimerRef = useRef<number | null>(null)
@@ -82,7 +99,7 @@ export function useWsInvalidation<M extends { type: string }, Ctx = void>(
     const now = Date.now()
     for (const [hash, key] of keys) {
       lastSentAtRef.current.set(hash, now)
-      void qc.invalidateQueries({ queryKey: key })
+      void invalidate(key)
     }
   }
   useEffect(
@@ -113,7 +130,7 @@ export function useWsInvalidation<M extends { type: string }, Ctx = void>(
         const lastSentAt = lastSentAtRef.current.get(hash)
         if (lastSentAt === undefined || now - lastSentAt >= coalesceMsRef.current) {
           lastSentAtRef.current.set(hash, now)
-          void qc.invalidateQueries({ queryKey: key })
+          void invalidate(key)
         } else {
           pendingKeysRef.current.set(hash, key)
         }
@@ -128,7 +145,9 @@ export function useWsInvalidation<M extends { type: string }, Ctx = void>(
     const keys = reconcileOnOpenRef.current?.(ctxRef.current)
     if (keys === undefined) return
     for (const key of keys) {
-      void qc.invalidateQueries({ queryKey: key })
+      void (cancelRefetchRef.current === false
+        ? qc.invalidateQueries({ queryKey: key }, { cancelRefetch: false })
+        : qc.invalidateQueries({ queryKey: key }))
     }
   }, [connectionState.connectionEpoch, path, qc])
   return connectionState

@@ -9,19 +9,20 @@ export type BackendTestTier = 'core' | 'migration' | 'all'
 export const BACKEND_TEST_PATH_PATTERN =
   /^packages\/backend\/tests\/(?:[^/]+\/)*[^/]+\.(?:test|spec)\.ts$/
 
-export const BACKEND_CORE_SHARDS = 5
-export const HISTORICAL_BACKEND_CORE_SHARDS = Object.freeze([10, 12, 16] as const)
-export const BACKEND_MIGRATION_SHARDS = 12
-export const HISTORICAL_BACKEND_MIGRATION_SHARDS = Object.freeze([28] as const)
+export const BACKEND_CORE_SHARDS = 4
+export const HISTORICAL_BACKEND_CORE_SHARDS = Object.freeze([5, 10, 12, 16] as const)
+export const BACKEND_MIGRATION_SHARDS = 8
+export const HISTORICAL_BACKEND_MIGRATION_SHARDS = Object.freeze([12, 28] as const)
 export const BACKEND_FULL_SHARDS = 20
 export const HISTORICAL_BACKEND_FULL_SHARDS = Object.freeze([44] as const)
 
 /**
- * RFC-632: Shard 1 uniquely installs `opencode-ai@latest` (~25s wall time) before tests start.
- * Under K=3 intra-runner workers, 25s of pre-test wall time corresponds to 75,000ms of serial
- * test-file weight. Applied strictly to internal LPT load tracking (never to `estimatedShardMs`).
+ * RFC-632 / RFC-635: Shard 1 installs `opencode-ai@latest` in parallel with `bun install`
+ * (residual ~15s wall time beyond `bun install`). Under K=3 intra-runner workers, ~15s of
+ * residual setup time corresponds to 45,000ms of serial test-file weight. Applied strictly
+ * to internal LPT load tracking (never to `estimatedShardMs`).
  */
-export const SHARD_1_SETUP_OFFSET_MS = 75_000
+export const SHARD_1_SETUP_OFFSET_MS = 45_000
 
 export const DEFAULT_CORE_FILE_MS = 10_000
 export const DEFAULT_MIGRATION_FILE_MS = 30_000

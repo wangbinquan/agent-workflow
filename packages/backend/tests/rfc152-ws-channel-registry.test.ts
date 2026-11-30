@@ -19,6 +19,7 @@ import { TOKEN_ALLOWED_WS_CHANNELS } from '../src/ws/server'
 import { describe, expect, test } from 'bun:test'
 
 import type { ServerWebSocket } from 'bun'
+import type { ObservationWsMessage } from '@agent-workflow/shared'
 import { buildActor, type Actor } from '../src/auth/actor'
 import { createInMemoryDb } from '../src/db/client'
 import {
@@ -26,7 +27,9 @@ import {
   MEMORY_CHANNEL,
   MEMORY_DISTILL_JOB_CHANNEL,
   MCP_RUNTIME_TESTS_CHANNEL,
+  OBSERVATION_CHANNEL,
   mcpRuntimeTestsBroadcaster,
+  observationBroadcaster,
   REPO_IMPORT_CHANNEL,
   SCHEDULED_TASK_CHANNEL,
   TASK_CHANNEL,
@@ -39,6 +42,7 @@ import {
   WS_CHANNEL_KINDS,
   checkUpgradeGate,
   gatedSubscribe,
+  observationFrameVisible,
   parseWsChannel,
   type AnyChannelParams,
   type IdentityAccessWsBinding,
@@ -109,10 +113,13 @@ const ALL_KINDS: WsChannelKind[] = [
   'intent-sessions', // RFC-234
   'mcp-runtime-tests', // RFC-238
   'presence', // RFC-312
+  // RFC-633: `/ws/observation` — takes the place of the observation stream RFC-371 v2 retired on
+  // 2026-10-14 (`rfc152-ws-paths-interlock`), at a different path.
+  'observation',
 ]
 
 describe('RFC-152 — WS_CHANNELS exhaustion lock', () => {
-  test('registry keys are exactly the twelve channels (and WS_CHANNEL_KINDS mirrors them)', () => {
+  test('registry keys are exactly the thirteen channels (and WS_CHANNEL_KINDS mirrors them)', () => {
     expect(Object.keys(WS_CHANNELS).sort()).toEqual([...ALL_KINDS].sort())
     expect([...WS_CHANNEL_KINDS].sort()).toEqual([...ALL_KINDS].sort())
     for (const kind of ALL_KINDS) {
@@ -176,6 +183,10 @@ describe('RFC-152 — WS_CHANNELS exhaustion lock', () => {
       MCP_RUNTIME_TESTS_CHANNEL,
     )
     expect(MCP_RUNTIME_TESTS_CHANNEL).toBe('mcp-runtime-tests')
+    // RFC-633.
+    expect(WS_CHANNELS.observation.helloName({ kind: 'observation' })).toBe('observation')
+    expect(WS_CHANNELS.observation.channelKeyOf({ kind: 'observation' })).toBe(OBSERVATION_CHANNEL)
+    expect(OBSERVATION_CHANNEL).toBe('observation')
   })
 
   test('the three auth forms are NOT flattened (D1): gates sit exactly where they did', () => {
@@ -194,6 +205,11 @@ describe('RFC-152 — WS_CHANNELS exhaustion lock', () => {
     // 资源管理员）就位，仍无 frameGate（帧面全通，门在升级时一次判定）。
     expect(WS_CHANNELS['repo-import'].upgradeGate).toBeDefined()
     expect(WS_CHANNELS['repo-import'].frameGate).toBeUndefined()
+    // RFC-633: observation has both — `tasks:read` at upgrade, and a frame gate that keeps a
+    // statistic job's progress to the accounts watching that job.
+    expect(WS_CHANNELS.observation.upgradeGate).toBeDefined()
+    expect(WS_CHANNELS.observation.frameGate).toBeDefined()
+    expect(WS_CHANNELS.observation.aclBypassShortCircuit).not.toBe(true)
     // No cross-contamination.
     expect(WS_CHANNELS.task.frameGate).toBeUndefined()
     expect(WS_CHANNELS['memory-distill-jobs'].frameGate).toBeUndefined()
@@ -247,6 +263,7 @@ describe('RFC-152 — WS_CHANNELS exhaustion lock', () => {
     // 逐条列举保留（它是**意图确认**：每条路径解析成什么由人过一遍），
     // 覆盖面则由上面那条「遍历 ALL_KINDS」的守卫兜住。
     expect(parse('/ws/presence')).toEqual({ kind: 'presence' })
+    expect(parse('/ws/observation')).toEqual({ kind: 'observation' })
     // Unknown channels stay null (server maps to 404 ws-unknown-channel).
     expect(parse('/ws/bogus')).toBeNull()
     expect(parse('/ws/tasks/')).toBeNull()
@@ -324,6 +341,21 @@ describe('RFC-152 — upgrade gates', () => {
     expect(await checkUpgradeGate(channels, actor, { kind: 'intent-sessions' })).toBe(true)
     expect(await checkUpgradeGate(channels, actor, { kind: 'mcp-runtime-tests' })).toBe(true)
     expect(await checkUpgradeGate(channels, actor, { kind: 'authority' })).toBe(true)
+  })
+
+  test('RFC-633: observation admits an account that may read tasks, and only one', async () => {
+    const params: AnyChannelParams = { kind: 'observation' }
+    const reader = makeActor('user')
+    expect(reader.permissions.has('tasks:read')).toBe(true)
+    expect(await checkUpgradeGate(channels, reader, params)).toBe(true)
+    const withoutTasksRead: Actor = {
+      ...reader,
+      permissions: new Set([...reader.permissions].filter((point) => point !== 'tasks:read')),
+    }
+    expect(await checkUpgradeGate(channels, withoutTasksRead, params)).toEqual({
+      code: 'permission-required',
+      message: 'observation channel requires tasks:read',
+    })
   })
 })
 
@@ -627,5 +659,72 @@ describe('RFC-317 T56 —— WS 通道的 token 可达性是一次显式决定',
       denied as string[],
       'token 可达性变了——这是一次安全决定，改动必须同时更新 ws/server.ts 里逐条写明的理由',
     ).toEqual(['authority', 'intent-sessions', 'presence', 'repo-import'].sort())
+  })
+})
+
+// RFC-633 §10 —— `/ws/observation` 的帧去向：`observation.changed` / `.backfill` / `.lag` 只说哪些范围换了
+// 版本，发给通道上的每条连接（升级门已挡过 `tasks:read`）；`observation.job` 带一个统计任务的进度，只发给
+// 投影随帧点名的关注者。关注者只在进程内的上下文里，不上线。
+describe('RFC-633 — /ws/observation frame routing', () => {
+  const flush = () => new Promise((r) => setTimeout(r, 10))
+  const changed: ObservationWsMessage = {
+    type: 'observation.changed',
+    changed: [{ scope: 'all', version: 7 }],
+    at: 1_000,
+  }
+  const job: ObservationWsMessage = {
+    type: 'observation.job',
+    id: 'job-1',
+    state: 'running',
+    done: 2,
+    total: 5,
+    step: 'units',
+  }
+
+  test('the decision: job frames only to watchers, every other frame to everyone', () => {
+    const watcher = makeActor('user', 'watcher-1')
+    const stranger = makeActor('user', 'stranger-1')
+    const watchers = { kind: 'observation.job-watchers' as const, userIds: new Set(['watcher-1']) }
+    expect(observationFrameVisible(watcher, changed, undefined)).toBe(true)
+    expect(observationFrameVisible(stranger, changed, undefined)).toBe(true)
+    expect(observationFrameVisible(watcher, job, watchers)).toBe(true)
+    expect(observationFrameVisible(stranger, job, watchers)).toBe(false)
+    // A job frame that names nobody reaches nobody.
+    expect(observationFrameVisible(watcher, job, undefined)).toBe(false)
+    expect(observationFrameVisible(watcher, { type: 'observation.lag', lagMs: 0 }, undefined)).toBe(
+      true,
+    )
+    expect(
+      observationFrameVisible(
+        stranger,
+        { type: 'observation.backfill', done: 1, total: 2, coveredFrom: null },
+        undefined,
+      ),
+    ).toBe(true)
+  })
+
+  test('through the real broadcaster and pipeline', async () => {
+    const watcher = makeFakeWs(makeActor('user', 'watcher-1'))
+    const stranger = makeFakeWs(makeActor('user', 'stranger-1'))
+    for (const target of [watcher, stranger]) {
+      gatedSubscribe(
+        target.ws,
+        WS_CHANNELS.observation,
+        { kind: 'observation' },
+        STUB_REALTIME_RUNTIME.channels,
+      )
+    }
+    observationBroadcaster.broadcast(OBSERVATION_CHANNEL, changed)
+    observationBroadcaster.broadcast(OBSERVATION_CHANNEL, job, {
+      kind: 'observation.job-watchers',
+      userIds: new Set(['watcher-1']),
+    })
+    await flush()
+    expect(watcher.sent).toEqual([{ type: 'hello', channel: 'observation' }, changed, job])
+    expect(stranger.sent).toEqual([{ type: 'hello', channel: 'observation' }, changed])
+    // The watcher set never reaches the wire.
+    expect(JSON.stringify(watcher.sent)).not.toContain('watcher-1')
+    watcher.ws.data.unsubscribe()
+    stranger.ws.data.unsubscribe()
   })
 })

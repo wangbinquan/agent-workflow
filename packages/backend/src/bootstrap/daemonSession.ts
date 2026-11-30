@@ -3,7 +3,7 @@ import { selectedSqlitePath } from '@/platform/persistence/databaseProviderRunti
 // RFC-391 — the sole daemon session graph and lifecycle composition.
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { deploymentSelectionsOf } from './deploymentSelections'
-import { composeDaemonApplication } from './daemonApplication'
+import { composeDaemonApplication, type DaemonApplicationRuntime } from './daemonApplication'
 import { DAEMON_SESSION_ADAPTERS, type DaemonSessionAdapter } from './daemonSessionAdapters'
 import type {
   DaemonProviderSessionComposeInput,
@@ -19,7 +19,11 @@ import type { ExecutionAuthorityPort } from '@/modules/system-operations/public/
 
 // RFC-366: the stored budget may carry only the RFC-044 pair; the resolver is the
 // single place the newer per-source caps get their defaults.
-import { DAEMON_SHUTDOWN_ABORT_REASON, resolveSourceContextBudget } from '@agent-workflow/shared'
+import {
+  DAEMON_SHUTDOWN_ABORT_REASON,
+  resolveSourceContextBudget,
+  type ObservationWsMessage,
+} from '@agent-workflow/shared'
 import {
   type TaskExecutionBackgroundControl,
   type TaskExecutionBackgroundStartDependencies,
@@ -31,7 +35,13 @@ import { runTaskIdleTimeoutSweep } from '@/modules/task-execution/composition/ta
 import { startBatchImportGc } from '@/modules/source-control/composition'
 import { materializingSpaces } from '@/platform/workspace/materializingSpaces'
 import { startBackupScheduler } from '@/platform/background/providerBackupScheduler'
-import { tasksListBroadcaster, TASKS_LIST_CHANNEL } from '@/ws/broadcaster'
+import {
+  observationBroadcaster,
+  OBSERVATION_CHANNEL,
+  tasksListBroadcaster,
+  TASKS_LIST_CHANNEL,
+} from '@/ws/broadcaster'
+import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { Paths } from '@/platform/configuration/installationPaths'
 import type { buildWebSocketAdapter } from '@/ws/server'
 import {
@@ -80,6 +90,7 @@ import {
   createManagedWorkerRuntimeHandleFactory,
   createPollingDaemonRuntimeHandleFactory,
   createSignalledDaemonRuntimeHandleFactory,
+  createStartStopDaemonRuntimeHandleFactory,
 } from '@/bootstrap/daemonProviderRuntimeHandles'
 import { MAINTENANCE_WORKER_ENTRY } from '@/bootstrap/maintenanceWorkerEntries'
 import { startMaintenanceWorkerSupervisor } from '@/platform/background/maintenanceWorkerSupervisor'
@@ -326,6 +337,11 @@ export async function composeDaemonSession(
           taskId,
         })
       }
+      // RFC-633 §2.3: the Worker's alert writer has no sink of its own; the daemon hears its
+      // opened, promoted and resolved alerts here and tells the statistics projection.
+      const alertTaskIds = [...delta.alerts.map((alert) => alert.taskId), ...delta.resolvedTaskIds]
+      if (alertTaskIds.length > 0)
+        runtime.observationProjection.factChanges.changed({ taskIds: alertTaskIds })
     },
     onIntentQueued(sessionIds) {
       intentQueuedResumption.enqueue(sessionIds)
@@ -419,6 +435,22 @@ export async function composeDaemonSession(
   const committedEventProjectionLedger = createCommittedEventProjectionLedger()
   const committedEventPersistence = createCommittedEventDeliveryPersistence(db)
   const terminalSweep = createHumanGateTerminalSweepCommand(db, taskExecutionParticipants)
+  // RFC-633 §2.3 / §5.2: the run statistics projection. Its two durable consumers (one per producer, created by the
+  // producer's own factory) mark the event's tasks in a transaction of their own, then wake the drain loop.
+  const observationProjection = runtime.observationProjection
+  const observationProjectionJob = observationJobById(
+    observationProjection.executionJobs,
+    'observation-projection',
+  )
+  const markStatistics = async (
+    taskIds: readonly string[],
+    urgency: 'transition' | 'live',
+  ): Promise<void> => {
+    await databaseSessionFor(db).transaction(
+      async (tx) => await observationProjection.marks.markTasksInTx(tx, taskIds, urgency),
+    )
+    observationProjectionJob.wake?.()
+  }
   const committedEventDispatcher = createCommittedEventDispatcher({
     persistence: committedEventPersistence,
     workerId: `committed-events-${DAEMON_GENERATION}`,
@@ -448,6 +480,7 @@ export async function composeDaemonSession(
             taskId,
           })
         },
+        markStatistics,
       }),
       ...createCollaborationDurableConsumerDefinitions({
         events: runtime.eventCenter.commands,
@@ -459,6 +492,7 @@ export async function composeDaemonSession(
             taskId: request.taskId,
           })
         },
+        markStatistics,
       }),
       ...committedEventProjectors,
     ],
@@ -724,6 +758,28 @@ export async function composeDaemonSession(
       })
     },
   })
+  // RFC-633 §5.2 / §6 / §7.1 / §9: the run statistics projection's writers that need execution authority (the drain
+  // loop, the backfill marker, the daily retention, the statistic jobs). Their cadences are the projection's own.
+  const observationProjectionRuntimeFactory =
+    createStartStopDaemonRuntimeHandleFactory(observationProjectionJob)
+  const observationBackfillRuntimeFactory = createStartStopDaemonRuntimeHandleFactory(
+    observationJobById(observationProjection.executionJobs, 'observation-backfill'),
+  )
+  const observationRetentionRuntimeFactory = createStartStopDaemonRuntimeHandleFactory(
+    observationJobById(observationProjection.executionJobs, 'observation-retention'),
+  )
+  const observationStatisticJobsRuntimeFactory = createStartStopDaemonRuntimeHandleFactory(
+    observationJobById(observationProjection.executionJobs, 'observation-statistic-jobs'),
+  )
+  // RFC-633 D9: every serving instance — a hosted standby too — merges the hints its writes leave and polls the
+  // versions to push its own pages; the poller's handle also carries the `/ws/observation` frame relay.
+  const observationHintMergerRuntimeFactory = createStartStopDaemonRuntimeHandleFactory(
+    observationJobById(observationProjection.instanceJobs, 'observation-hint-merger'),
+  )
+  const observationVersionPollerRuntimeFactory = createStartStopDaemonRuntimeHandleFactory(
+    observationJobById(observationProjection.instanceJobs, 'observation-version-poller'),
+    { attach: () => relayObservationFrames(observationProjection.frames) },
+  )
 
   // RFC-359 W3-T14 / RFC-391: both providers retain the same close participants and order.
   const memoryDistillRecoverOnClose: DaemonProviderCloseParticipant = Object.freeze({
@@ -803,6 +859,14 @@ export async function composeDaemonSession(
       'submodule-refresh': submoduleRefreshRuntimeFactory,
       'batch-import-gc': batchImportRuntimeFactory,
       'process-insight': processInsightRuntimeFactory,
+      'observation-projection': observationProjectionRuntimeFactory,
+      'observation-backfill': observationBackfillRuntimeFactory,
+      'observation-retention': observationRetentionRuntimeFactory,
+      'observation-statistic-jobs': observationStatisticJobsRuntimeFactory,
+    },
+    instanceJobs: {
+      'observation-hint-merger': observationHintMergerRuntimeFactory,
+      'observation-version-poller': observationVersionPollerRuntimeFactory,
     },
     closeParticipants: {
       'memory-distill-recover-running': memoryDistillRecoverOnClose,
@@ -834,4 +898,37 @@ export async function composeDaemonSession(
 /** RFC-391: both providers protect live drivers and workspace materializations. */
 export function snapshotMaintenanceTaskIds(activeTaskIds: () => readonly string[]): string[] {
   return [...new Set([...activeTaskIds(), ...materializingSpaces.keys()])]
+}
+
+type ObservationProjection = DaemonApplicationRuntime['observationProjection']
+type ObservationProjectionJob = ObservationProjection['executionJobs'][number]
+/** Who a projection frame is for, beside the frame: a job frame names the job's watchers. */
+interface ObservationFrameAudience {
+  readonly jobWatchers?: readonly string[]
+}
+
+/** RFC-633: one of the projection's jobs, by the id the lifecycle program declares for it. */
+export function observationJobById(
+  jobs: readonly ObservationProjectionJob[],
+  id: string,
+): ObservationProjectionJob {
+  const job = jobs.find((candidate) => candidate.id === id)
+  if (job === undefined) throw new Error(`observation-projection-job-missing:${id}`)
+  return job
+}
+
+/**
+ * RFC-633 §10: relay the projection's frames to `/ws/observation` until the returned detach. A job
+ * frame carries its watchers beside it (never on the wire); the registry's frame gate keeps it to them.
+ */
+export function relayObservationFrames(frames: ObservationProjection['frames']): () => void {
+  return frames.subscribe((frame: ObservationWsMessage, audience: ObservationFrameAudience) => {
+    observationBroadcaster.broadcast(
+      OBSERVATION_CHANNEL,
+      frame,
+      audience.jobWatchers === undefined
+        ? undefined
+        : { kind: 'observation.job-watchers', userIds: new Set(audience.jobWatchers) },
+    )
+  })
 }

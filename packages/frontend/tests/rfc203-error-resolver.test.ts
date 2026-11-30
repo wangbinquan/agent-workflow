@@ -9,12 +9,12 @@
 // domain/fallback tiers ONLY (design-gate P1 — string-only surfaces must
 // not lose the diagnostic while exact matches stay clean sentences).
 
-import { beforeAll, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { ApiError } from '../src/api/client'
 import i18n, { describeApiError, setLanguage } from '../src/i18n'
 import { domainOf, labelForCode, resolveApiError } from '../src/i18n/errors'
 
-beforeAll(async () => {
+beforeEach(async () => {
   // i18n bootstraps via side effect of importing ../src/i18n.
   await new Promise<void>((resolve) => {
     if (i18n.isInitialized) resolve()

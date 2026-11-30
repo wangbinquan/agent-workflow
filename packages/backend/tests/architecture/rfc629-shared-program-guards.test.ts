@@ -75,33 +75,47 @@ const BACKEND_FILES = walkSources(BACKEND_SRC, /\.ts$/)
 const SHARED_FILES = walkSources(SHARED_SRC, /\.[cm]?tsx?$/)
 const FRONTEND_FILES = walkSources(FRONTEND_SRC, /\.[cm]?tsx?$/)
 
-interface LoadedPrograms {
+interface LoadedBackendProgram {
   readonly backendSharedProgram: ts.Program
   readonly backendChecker: ts.TypeChecker
+}
+
+interface LoadedFrontendProgram {
   readonly frontendProgram: ts.Program
   readonly frontendChecker: ts.TypeChecker
 }
 
-let loaded: LoadedPrograms | undefined
+let loadedBackend: LoadedBackendProgram | undefined
+let loadedFrontend: LoadedFrontendProgram | undefined
 
-function requireLoaded(): LoadedPrograms {
-  if (loaded === undefined) throw new Error('RFC-629 shared programs not initialized')
-  return loaded
-}
-
-describe('RFC-629 shared TypeScript program guards', () => {
-  beforeAll(() => {
+function requireBackendLoaded(): LoadedBackendProgram {
+  if (loadedBackend === undefined) {
     const backendSharedProgram = ts.createProgram(
       [...BACKEND_FILES, ...SHARED_FILES],
       readCompilerOptions(BACKEND_ROOT),
     )
-    const frontendProgram = ts.createProgram(FRONTEND_FILES, readCompilerOptions(FRONTEND_ROOT))
-    loaded = {
+    loadedBackend = {
       backendSharedProgram,
       backendChecker: backendSharedProgram.getTypeChecker(),
+    }
+  }
+  return loadedBackend
+}
+
+function requireFrontendLoaded(): LoadedFrontendProgram {
+  if (loadedFrontend === undefined) {
+    const frontendProgram = ts.createProgram(FRONTEND_FILES, readCompilerOptions(FRONTEND_ROOT))
+    loadedFrontend = {
       frontendProgram,
       frontendChecker: frontendProgram.getTypeChecker(),
     }
+  }
+  return loadedFrontend
+}
+
+describe('RFC-629 shared TypeScript program guards', () => {
+  beforeAll(() => {
+    requireBackendLoaded()
   }, 120_000)
 
   test('corpus floors: backend, shared and frontend source trees are non-empty', () => {
@@ -112,7 +126,7 @@ describe('RFC-629 shared TypeScript program guards', () => {
   })
 
   test('RFC-359 W5-T18: bare `db.transaction(` matches exact empty ledger and active primitives', () => {
-    const { backendSharedProgram, backendChecker } = requireLoaded()
+    const { backendSharedProgram, backendChecker } = requireBackendLoaded()
     const counts = new Map<string, number>()
     const offenders: string[] = []
     for (const file of BACKEND_FILES) {
@@ -134,7 +148,7 @@ describe('RFC-629 shared TypeScript program guards', () => {
   }, 30_000)
 
   test('RFC-359 W5: unattended `void <promise>` matches exact high-water ledger', () => {
-    const { backendSharedProgram, backendChecker } = requireLoaded()
+    const { backendSharedProgram, backendChecker } = requireBackendLoaded()
     const offenders: string[] = []
     for (const file of BACKEND_FILES) {
       const rel = slash(relative(BACKEND_SRC, file))
@@ -147,7 +161,7 @@ describe('RFC-629 shared TypeScript program guards', () => {
   }, 30_000)
 
   test('RFC-395 I-b: no business query uses a dialect terminal or database-level raw execution', () => {
-    const { backendSharedProgram, backendChecker } = requireLoaded()
+    const { backendSharedProgram, backendChecker } = requireBackendLoaded()
     const findings = BACKEND_FILES.flatMap((file) => {
       const rel = slash(relative(BACKEND_SRC, file))
       if (isNeutralQueryWiringPath(rel)) return []
@@ -159,7 +173,7 @@ describe('RFC-629 shared TypeScript program guards', () => {
   }, 30_000)
 
   test('S-10 & RFC-317 T37: zero decorative async or raw SQLite transactions outside db/txSync.ts', () => {
-    const { backendSharedProgram, backendChecker } = requireLoaded()
+    const { backendSharedProgram, backendChecker } = requireBackendLoaded()
     const asyncActual: Record<string, number> = {}
     const rawActual: Record<string, number> = {}
     for (const file of BACKEND_FILES) {
@@ -189,8 +203,8 @@ describe('RFC-629 shared TypeScript program guards', () => {
   }, 30_000)
 
   test('RFC-374: NodeRun mint order R1-R4 across backend, shared and frontend matches exact exception ledger', () => {
-    const { backendSharedProgram, backendChecker, frontendProgram, frontendChecker } =
-      requireLoaded()
+    const { backendSharedProgram, backendChecker } = requireBackendLoaded()
+    const { frontendProgram, frontendChecker } = requireFrontendLoaded()
     const hits = [
       ...[...BACKEND_FILES, ...SHARED_FILES].flatMap((file) => {
         const source = backendSharedProgram.getSourceFile(file)
@@ -218,10 +232,11 @@ describe('RFC-629 shared TypeScript program guards', () => {
         'never.ts': { count: 1, reason: 'stale negative fixture' },
       }).some((error) => error.startsWith('stale:')),
     ).toBe(true)
-  }, 30_000)
+  }, 60_000)
 
   test('RFC-395 D4: backend, shared and frontend sources keep no epoch-1 mint order outside the oracle', () => {
-    const { backendSharedProgram, frontendProgram } = requireLoaded()
+    const { backendSharedProgram } = requireBackendLoaded()
+    const { frontendProgram } = requireFrontendLoaded()
     const units = [
       ...[...BACKEND_FILES, ...SHARED_FILES]
         .map((file) => ({

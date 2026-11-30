@@ -1,3 +1,4 @@
+import { SQL } from 'bun'
 import { postgresqlHistorySession } from '@/platform/persistence/postgresql/historySession'
 import { sqliteHistorySession } from '@/platform/persistence/sqlite/historySession'
 // RFC-395: native fixtures do not install an unused application database around every generation.
@@ -75,6 +76,10 @@ export interface R2Harness {
 }
 export interface R2TargetHarness extends R2Harness {
   readonly referencePool: PostgresqlPool
+  /** RFC-635: Lazily creates the owned PG reference database/runtime only on catalog/manifest cache miss. */
+  ensureReferencePool(): Promise<PostgresqlPool>
+  /** RFC-635: Base PG URL for lightweight read-only server identity queries. */
+  readonly referenceIdentityUrl?: string
   installFixture(key: string, install: () => Promise<void>): Promise<void>
   afterTest(cleanup: () => Promise<void>): void
   catalog(version: HistoryVersion): Promise<PostgresqlCatalogArtifact>
@@ -104,6 +109,30 @@ export function withR2TargetHarness(
     body(createR2TargetHarness(() => harness.capabilities.provider)))
 }
 
+const postgresqlServerMajorCache = new Map<string, Promise<number>>()
+
+function readPostgresqlServerMajor(url: string): Promise<number> {
+  const cached = postgresqlServerMajorCache.get(url)
+  if (cached) return cached
+  const pending = (async () => {
+    const conn = new SQL(url, { max: 1, idleTimeout: 0, connectionTimeout: 10 })
+    try {
+      const rows = (await conn.unsafe(
+        "SELECT current_setting('server_version_num') AS version",
+      )) as { version?: unknown }[] | undefined
+      const serverVersion = Number(rows?.[0]?.version)
+      return Number.isSafeInteger(serverVersion) ? Math.floor(serverVersion / 10_000) : 0
+    } finally {
+      await conn.close({ timeout: 5 })
+    }
+  })().catch((error: unknown) => {
+    postgresqlServerMajorCache.delete(url)
+    throw error
+  })
+  postgresqlServerMajorCache.set(url, pending)
+  return pending
+}
+
 function createR2TargetHarness(
   selection: DatabaseProvider | (() => DatabaseProvider),
   initialFixtureKey?: () => Promise<string>,
@@ -114,6 +143,7 @@ function createR2TargetHarness(
   let generation: Rfc395FixtureGeneration
   let referenceDatabase: FixtureDatabase | undefined
   let reference: ReturnType<typeof createRfc395FixtureRuntime> | undefined
+  let referenceOpening: Promise<ReturnType<typeof createRfc395FixtureRuntime>> | undefined
   const urlEnv = resolvePostgresqlTestUrlEnv(process.env)
   const sourceUrl = urlEnv ? process.env[urlEnv] : undefined
   let cache: HistoryCatalogCache
@@ -126,7 +156,14 @@ function createR2TargetHarness(
     provider = typeof selection === 'string' ? selection : selection()
     root ??= mkdtempSync(join(tmpdir(), 'aw-rfc395-r2-'))
     generation ??= new Rfc395FixtureGeneration(provider, root, sourceUrl, undefined, resetStrategy)
-    if (provider === 'postgresql' && !reference) {
+    if (provider === 'postgresql' && !sourceUrl) {
+      throw new Error('R2 PostgreSQL tests require AW_TEST_POSTGRESQL_URL or RFC357_DATABASE_URL')
+    }
+  }
+  const ensureReference = async (): Promise<ReturnType<typeof createRfc395FixtureRuntime>> => {
+    if (reference) return reference
+    if (referenceOpening) return referenceOpening
+    referenceOpening = (async () => {
       if (!sourceUrl)
         throw new Error('R2 PostgreSQL tests require AW_TEST_POSTGRESQL_URL or RFC357_DATABASE_URL')
       referenceDatabase ??= await createRfc395FixtureDatabase(sourceUrl)
@@ -142,7 +179,11 @@ function createR2TargetHarness(
         },
         env: { R2_REFERENCE_URL: referenceDatabase.url },
       })
-    }
+      return reference
+    })().finally(() => {
+      referenceOpening = undefined
+    })
+    return referenceOpening
   }
   const initialize = () =>
     (initialization ??= initializeGeneration().finally(() => {
@@ -156,20 +197,15 @@ function createR2TargetHarness(
     if (pending) return pending
     const compiling = (async () => {
       const compileFresh = async (): Promise<PostgresqlCatalogArtifact> => {
-        const connection = await reference!.providerPool('migration').reserve()
+        const refRuntime = await ensureReference()
+        const connection = await refRuntime.providerPool('migration').reserve()
         try {
           return await compilePostgresqlHistoryCatalog(connection, version.postgresql)
         } finally {
           connection.release()
         }
       }
-      const versionRows = await reference!
-        .providerPool('migration')
-        .unsafe("SELECT current_setting('server_version_num') AS version")
-      const serverVersion = Number(versionRows[0]?.version)
-      const postgresqlMajor = Number.isSafeInteger(serverVersion)
-        ? Math.floor(serverVersion / 10_000)
-        : 0
+      const postgresqlMajor = sourceUrl ? await readPostgresqlServerMajor(sourceUrl) : 0
       const cacheFile =
         postgresqlMajor > 0 ? resolveJobLocalR2CatalogCacheFile(key, postgresqlMajor) : null
       let artifact: PostgresqlCatalogArtifact
@@ -271,7 +307,18 @@ function createR2TargetHarness(
       return generation.runtime.providerPool()
     },
     get referencePool() {
-      return reference!.providerPool('migration')
+      if (!reference)
+        throw new Error(
+          'R2 referencePool is lazy; call ensureReferencePool() when compiling PostgreSQL catalogs',
+        )
+      return reference.providerPool('migration')
+    },
+    async ensureReferencePool() {
+      const refRuntime = await ensureReference()
+      return refRuntime.providerPool('migration')
+    },
+    get referenceIdentityUrl() {
+      return provider === 'postgresql' ? sourceUrl : undefined
     },
     get cache() {
       return cache

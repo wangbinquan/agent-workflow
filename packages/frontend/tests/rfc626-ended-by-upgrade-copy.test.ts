@@ -6,7 +6,7 @@
 // 的原因表按字面量把它翻成给人看的话。新原因漏登记 EXACT_TOKENS，或者两份语言包缺了这个键，
 // 都会静默退回通用文案——用户看到的就是「任务失败」而不知道是升级结束的。文案取设计原文。
 
-import { beforeAll, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 
 import i18n, { SUPPORTED_LANGUAGES, setLanguage } from '../src/i18n'
 import { describeTaskFailure } from '../src/lib/task-failure'
@@ -17,7 +17,7 @@ const COPY = {
   'en-US': 'Ended during the upgrade: its records from the previous version cannot be continued.',
 } as const
 
-beforeAll(async () => {
+beforeEach(async () => {
   await new Promise<void>((resolve) => {
     if (i18n.isInitialized) resolve()
     else i18n.on('initialized', () => resolve())

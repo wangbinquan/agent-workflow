@@ -121,6 +121,11 @@ export interface SpawnOptions {
    */
   extraEnv?: Record<string, string>
   /**
+   * RFC-635 Track A4: opt out of E2E `PRAGMA synchronous = OFF` when a spec explicitly
+   * asserts `PRAGMA synchronous = NORMAL`.
+   */
+  sqliteSyncNormal?: boolean
+  /**
    * Test-local config fields merged over the harness defaults. Binding and
    * authentication-owned fields remain fixed by the harness.
    */
@@ -791,6 +796,9 @@ async function startDaemonWithPortAllocator(
             // E2E binary by default (ignored in production binaries where AW_E2E_BUILD=false;
             // specs can override via extraEnv).
             AW_E2E_FAST_AUTH: '1',
+            // RFC-635 Track A4: compile-time gated SQLite PRAGMA synchronous=OFF (WAL stays
+            // SIGKILL-safe; production binaries fold AW_E2E_BUILD=false and ignore this env).
+            ...(opts.sqliteSyncNormal ? {} : { AW_E2E_SQLITE_SYNC_OFF: '1' }),
             ...mockNpmRegistryEnv(home),
             // Intent authoring requires the current schema. Legacy stub
             // recordings retain their version unless the harness opts in.

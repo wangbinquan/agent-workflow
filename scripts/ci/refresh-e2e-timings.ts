@@ -29,10 +29,11 @@ export const CROSS_OS_NIGHTLY_E2E_SHARD_COUNTS = Object.freeze({
   windows: 4,
 } as const)
 
-export type E2ETimingSourceKind = 'ci' | 'cross-os-nightly'
+export type E2ETimingSourceKind = 'ci' | 'ci-linux-only' | 'cross-os-nightly'
 
 export type E2EShardTopology =
   | Readonly<{ linux: 4 | 3; macos: 2; windows: 2 }>
+  | Readonly<{ linux: 4 | 3; macos: 0; windows: 0 }>
   | Readonly<{ linux: 3; macos: 3 | 4; windows: 4 }>
   | Readonly<{ linux: 0; macos: 3 | 4; windows: 4 }>
 
@@ -73,6 +74,10 @@ function isPartialOsCoreCiTopology(counts: E2EShardTopology): boolean {
   return (counts.linux === 4 || counts.linux === 3) && counts.macos === 2 && counts.windows === 2
 }
 
+function isLinuxOnlyCiTopology(counts: E2EShardTopology): boolean {
+  return (counts.linux === 4 || counts.linux === 3) && counts.macos === 0 && counts.windows === 0
+}
+
 function isCrossOsNightlyTopology(counts: E2EShardTopology): boolean {
   return counts.linux === 0 && (counts.macos === 3 || counts.macos === 4) && counts.windows === 4
 }
@@ -88,11 +93,14 @@ function readE2EShardCounts(value: unknown): E2EShardTopology {
   const counts = object(value)
   if (JSON.stringify(Object.keys(counts).sort()) !== JSON.stringify(['linux', 'macos', 'windows']))
     throw new Error(
-      'Source E2E shard topology must be 4/2/2, 0/4/4, or historical 0/3/4, 3/2/2, 3/3/4 or 3/4/4',
+      'Source E2E shard topology must be 4/2/2, 4/0/0, 0/4/4, or historical 0/3/4, 3/2/2, 3/0/0, 3/3/4 or 3/4/4',
     )
   const { linux, macos, windows } = counts
   if ((linux === 4 || linux === 3) && macos === 2 && windows === 2) {
     return Object.freeze({ linux, macos: 2, windows: 2 } as const)
+  }
+  if ((linux === 4 || linux === 3) && macos === 0 && windows === 0) {
+    return Object.freeze({ linux, macos: 0, windows: 0 } as const)
   }
   if (linux === 3 && (macos === 3 || macos === 4) && windows === 4) {
     return Object.freeze({ linux: 3, macos, windows: 4 } as const)
@@ -101,7 +109,7 @@ function readE2EShardCounts(value: unknown): E2EShardTopology {
     return Object.freeze({ linux: 0, macos, windows: 4 } as const)
   }
   throw new Error(
-    'Source E2E shard topology must be 4/2/2, 0/4/4, or historical 0/3/4, 3/2/2, 3/3/4 or 3/4/4',
+    'Source E2E shard topology must be 4/2/2, 4/0/0, 0/4/4, or historical 0/3/4, 3/2/2, 3/0/0, 3/3/4 or 3/4/4',
   )
 }
 
@@ -145,6 +153,15 @@ export function assertE2EShardTopology(workflow: string): E2EShardTopology {
   return readE2EShardCounts(counts)
 }
 
+/**
+ * RFC-635: validate the source SHA's CI matrix and project to the Linux-only (`4/0/0` or `3/0/0`)
+ * topology used when `run_cross_os_e2e=false` on pure-frontend pushes.
+ */
+export function assertLinuxOnlyCiE2ETopology(workflow: string): E2EShardTopology {
+  const full = assertE2EShardTopology(workflow)
+  return readE2EShardCounts({ linux: full.linux, macos: 0, windows: 0 })
+}
+
 /** Read the source SHA's cross-OS nightly E2E matrix (`0/4/4` or historical `0/3/4`). */
 export function assertCrossOsNightlyE2ETopology(workflow: string): E2EShardTopology {
   const jobs = object(object(YAML.parse(workflow)).jobs)
@@ -173,11 +190,12 @@ export function mergeE2ETimings(
     throw new Error('Invalid E2E timing source')
   const shardCounts = readE2EShardCounts(source.shardCounts)
   const partialCi = isPartialOsCoreCiTopology(shardCounts)
+  const linuxOnlyCi = isLinuxOnlyCiTopology(shardCounts)
   const crossOsNightly = isCrossOsNightlyTopology(shardCounts)
-  const requiresMergeBase = partialCi || crossOsNightly
+  const requiresMergeBase = partialCi || linuxOnlyCi || crossOsNightly
   if (requiresMergeBase && mergeBase === undefined) {
     throw new Error(
-      'Partial E2E timing refresh (4/2/2 or 3/2/2 os-core, or 0/4/4 / 0/3/4 cross-OS nightly) requires --merge-base to preserve unmeasured entries',
+      'Partial E2E timing refresh (4/2/2, 4/0/0, 3/2/2, 3/0/0, or 0/4/4 / 0/3/4 cross-OS nightly) requires --merge-base to preserve unmeasured entries',
     )
   }
   const validatedBase = mergeBase === undefined ? undefined : parseE2ETimings(mergeBase)
@@ -346,12 +364,16 @@ export function mergeE2ETimings(
 
   const platforms: E2ETimings['platforms'] = {
     linux: crossOsNightly ? { ...validatedBase!.platforms.linux } : measuredPlatforms.linux,
-    macos: partialCi
-      ? { ...validatedBase!.platforms.macos, ...measuredPlatforms.macos }
-      : measuredPlatforms.macos,
-    windows: partialCi
-      ? { ...validatedBase!.platforms.windows, ...measuredPlatforms.windows }
-      : measuredPlatforms.windows,
+    macos: linuxOnlyCi
+      ? { ...validatedBase!.platforms.macos }
+      : partialCi
+        ? { ...validatedBase!.platforms.macos, ...measuredPlatforms.macos }
+        : measuredPlatforms.macos,
+    windows: linuxOnlyCi
+      ? { ...validatedBase!.platforms.windows }
+      : partialCi
+        ? { ...validatedBase!.platforms.windows, ...measuredPlatforms.windows }
+        : measuredPlatforms.windows,
   }
   for (const platform of ['linux', 'macos', 'windows'] as const)
     platforms[platform] = Object.fromEntries(
@@ -439,12 +461,12 @@ export function parseRefreshE2ETimingsArgs(args: readonly string[]): {
     const arg = args[index]!
     if (arg === '--source') {
       const value = args[++index]
-      if (value !== 'ci' && value !== 'cross-os-nightly')
+      if (value !== 'ci' && value !== 'ci-linux-only' && value !== 'cross-os-nightly')
         throw new Error(`Invalid --source value: ${value ?? '(missing)'}`)
       sourceKind = value
     } else if (arg.startsWith('--source=')) {
       const value = arg.slice('--source='.length)
-      if (value !== 'ci' && value !== 'cross-os-nightly')
+      if (value !== 'ci' && value !== 'ci-linux-only' && value !== 'cross-os-nightly')
         throw new Error(`Invalid --source value: ${value}`)
       sourceKind = value
     } else if (arg === '--merge-base') {
@@ -470,7 +492,7 @@ export function parseRefreshE2ETimingsArgs(args: readonly string[]): {
     !output
   )
     throw new Error(
-      'Usage: bun scripts/ci/refresh-e2e-timings.ts [--source=ci|cross-os-nightly] [--merge-base FILE] ARTIFACTS_DIR RUN_ID OUTPUT_JSON',
+      'Usage: bun scripts/ci/refresh-e2e-timings.ts [--source=ci|ci-linux-only|cross-os-nightly] [--merge-base FILE] ARTIFACTS_DIR RUN_ID OUTPUT_JSON',
     )
   return { sourceKind, mergeBasePath, directory, runId: Number(runArgument), output }
 }
@@ -496,7 +518,9 @@ if (import.meta.main) {
   const shardCounts =
     sourceKind === 'cross-os-nightly'
       ? assertCrossOsNightlyE2ETopology(resolveCrossOsNightlyE2ESource(readSourceFile).workflow)
-      : assertE2EShardTopology(resolveCiWorkSource(readSourceFile).workflow)
+      : sourceKind === 'ci-linux-only'
+        ? assertLinuxOnlyCiE2ETopology(resolveCiWorkSource(readSourceFile).workflow)
+        : assertE2EShardTopology(resolveCiWorkSource(readSourceFile).workflow)
   const mergeBase =
     mergeBasePath === undefined
       ? undefined

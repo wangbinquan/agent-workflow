@@ -72,6 +72,7 @@ import {
 import { and, asc, count, desc, eq, gt, inArray, isNull, sql, type SQL } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import type { TaskDeletionCollaborationInTx } from '../application/ports/taskDeletionCollaboration'
+import type { TaskDeletionObservationPort } from '../application/ports/taskStatisticsProjection'
 import type { TaskDeletionEffects } from '../application/ports/taskDeletionContentEffects'
 import { nodeRunMintIdentityForSlot } from '../application/nodeRunMintIdentity'
 import { cancelAndReadTask } from '../application/digitalEmployeeExecution'
@@ -270,6 +271,8 @@ export interface TaskRouteOperationsDependencies {
   readonly effects: TaskDeletionEffects
   /** RFC-476: collaboration's in-transaction deletion participant, injected by the composition root. */
   readonly taskDeletionCollaboration: TaskDeletionCollaborationInTx
+  /** RFC-633 §7.2: the run statistics projection's half of a deletion, bound by the composition root. */
+  readonly taskDeletionObservation?: TaskDeletionObservationPort
   readonly topology: SchedulerRuntimeTopology
   readonly resumeRuntimeFor: (
     actor: Actor,
@@ -2614,6 +2617,9 @@ export function createTaskRouteOperations(
         activity: dependencies.activity,
         effects: dependencies.effects,
         collaboration: dependencies.taskDeletionCollaboration,
+        ...(dependencies.taskDeletionObservation === undefined
+          ? {}
+          : { observation: dependencies.taskDeletionObservation }),
       }),
     async resume({ actor, taskId }) {
       await resumeTaskAs(actor, taskId)

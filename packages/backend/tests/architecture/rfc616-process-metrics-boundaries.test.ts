@@ -31,6 +31,13 @@ const OWN_TABLES = new Set([
   'observationPrices',
   'observationOperations',
   'observationInsightAnalyses',
+  // RFC-633 §3: the statistics projection (epoch-2 history 0015–0020).
+  'observationUnits',
+  'observationUnitFacts',
+  'observationUnitViewers',
+  'observationDefinitions',
+  'observationStatisticJobs',
+  'observationProjectionState',
 ])
 
 /** The six fact implementations and the contract each one implements. */
@@ -123,7 +130,7 @@ describe('RFC-616 process metrics boundaries', () => {
     ).toBeGreaterThanOrEqual(10)
   })
 
-  test('run observation reads its own five tables and no other', () => {
+  test('run observation reads its own eleven tables and no other', () => {
     expect(foreignTables(units)).toEqual([])
     // The process queries themselves never touch a table: they only talk to ports.
     const application = units.filter(

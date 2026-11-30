@@ -20,6 +20,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { databaseSessionFor, engineOf } from '@/platform/persistence/databaseTransaction'
 import { retryingWriteTransaction } from '@/platform/persistence/retryingWriteTransaction'
 import { runWorkgroupCommit } from './workgroupCommitQueue'
+import { taskFactsChangedAfterCommit } from './taskFactChanges'
 import {
   WORKGROUP_TURN_ASSIGNMENT_TRANSITIONS,
   WORKGROUP_TURN_GATE_TRANSITIONS,
@@ -579,6 +580,10 @@ export function createWorkgroupTurnsPersistence(
               )
               if (skipped !== null) skippedOperationKeys.push(skipped)
             }
+            // RFC-633 §2.3 / D8: the room's messages, assignments and acknowledgements carry no
+            // committed event; the change is announced once this ledger transaction commits.
+            if (input.operations.length > 0)
+              taskFactsChangedAfterCommit(transaction, [input.taskId])
             return { committed: true, mintedRuns, skippedOperationKeys, failedRunIds }
           })
         } catch (error) {

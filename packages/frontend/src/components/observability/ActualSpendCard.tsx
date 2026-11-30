@@ -5,6 +5,9 @@
 // a sentence on how it relates to the cost above. It follows the scope and the "only" filter; the
 // page does not ask for it for one unit, a stage or a cause filter, or platform calls (counted by
 // call time already), and says why in its place (`observationActualOffered`).
+//
+// RFC-633 §8.8: it covers every call of the window — no read budget cuts it to a subset any more;
+// for a custom period it comes from the background statistic job with the summary.
 import type { ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -15,10 +18,9 @@ import {
 import { Card } from '@/components/Card'
 import { ColumnChart } from '@/components/ColumnChart'
 import { EmptyState } from '@/components/EmptyState'
-import { ErrorBanner } from '@/components/ErrorBanner'
 import { LoadingState } from '@/components/LoadingState'
 import { MetricGrid, MetricTile } from '@/components/MetricTile'
-import { NoticeBanner } from '@/components/NoticeBanner'
+import { ObservationQueryError } from './ObservationCoverage'
 import { count, metricLabel, pricedCost, scopeWords, tokens } from './observationFormat'
 import { bucketLabel, tokenColumnParts } from './ObservationTrend'
 
@@ -38,7 +40,7 @@ export function ActualSpendCard(props: {
   let body: ReactElement
   if (actual === undefined)
     body = props.error ? (
-      <ErrorBanner error={props.error} onRetry={props.onRetry} />
+      <ObservationQueryError error={props.error} onRetry={props.onRetry} size="compact" />
     ) : (
       <LoadingState size="compact" />
     )
@@ -76,11 +78,6 @@ export function ActualSpendCard(props: {
     })
     body = (
       <div className="stack--sm">
-        {actual.partial ? (
-          <NoticeBanner tone="warning" size="compact">
-            {t('observation.actual.partial')}
-          </NoticeBanner>
-        ) : null}
         <MetricGrid compact testid="observation-actual-tiles">
           <MetricTile
             label={metricLabel('costNano', t)}

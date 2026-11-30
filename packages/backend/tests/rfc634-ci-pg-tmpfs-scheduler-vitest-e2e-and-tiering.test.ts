@@ -11,6 +11,7 @@ import {
   SHARED_BATCH_POOL_FILES,
   SQLITE_INMEMORY_BATCH_POOL_FILES,
   SQLITE_MIGRATION_BATCH_POOL_FILES,
+  isPureSqliteUnitBatchFile,
 } from '../../../scripts/ci/backend-shared-pool'
 import {
   FULL_TRIGGER_EXACT_PATHS,
@@ -130,8 +131,22 @@ describe('RFC-634 A1–A2: lane-preseeded backend shard scheduler & SQLite in-me
     expect(units[3]!.isolate).toBe(true)
   })
 
-  test('tier=all with coverage=true enables pure shared batches while isolating SQLite in-memory pool', () => {
-    const selectedFiles = [roSample[0]!, migSample[0]!, inMemSample[0]!, isoSample[0]!]
+  test('tier=all with coverage=true enables pure shared batches (including zero-PG SQLite unit subset) while isolating dual-engine SQLite in-memory tests', () => {
+    const dualEngineInMem = SQLITE_INMEMORY_BATCH_POOL_FILES.find(
+      (file) => !isPureSqliteUnitBatchFile(file),
+    )!
+    const pureZeroPgInMem = SQLITE_INMEMORY_BATCH_POOL_FILES.find((file) =>
+      isPureSqliteUnitBatchFile(file),
+    )!
+    expect(dualEngineInMem).toBeDefined()
+    expect(pureZeroPgInMem).toBeDefined()
+    const selectedFiles = [
+      roSample[0]!,
+      migSample[0]!,
+      pureZeroPgInMem,
+      dualEngineInMem,
+      isoSample[0]!,
+    ]
     const units = buildShardExecutionUnits({
       selectedFiles,
       tier: 'all',
@@ -144,7 +159,8 @@ describe('RFC-634 A1–A2: lane-preseeded backend shard scheduler & SQLite in-me
     const isolated = new Set(units.filter((u) => u.isolate).flatMap((u) => u.files))
     expect(nonIsolated.has(roSample[0]!)).toBe(true)
     expect(nonIsolated.has(migSample[0]!)).toBe(true)
-    expect(isolated.has(inMemSample[0]!)).toBe(true)
+    expect(nonIsolated.has(pureZeroPgInMem)).toBe(true)
+    expect(isolated.has(dualEngineInMem)).toBe(true)
     expect(isolated.has(isoSample[0]!)).toBe(true)
   })
 
@@ -160,6 +176,13 @@ describe('RFC-634 A1–A2: lane-preseeded backend shard scheduler & SQLite in-me
     expect(enabledUnits.every((u) => !u.isolate)).toBe(true)
     expect(enabledUnits.length).toBe(3) // Math.ceil(95 / 40) = 3 chunks
     expect(enabledUnits.flatMap((u) => u.files).sort()).toEqual([...inMemSample].sort())
+
+    // Dual-engine files inside SQLITE_INMEMORY_BATCH_POOL_FILES must always isolate whenever
+    // any leg of the triple gate is violated (including tier=all).
+    const dualEngineInMemSample = SQLITE_INMEMORY_BATCH_POOL_FILES.filter(
+      (file) => !isPureSqliteUnitBatchFile(file),
+    ).slice(0, 6)
+    expect(dualEngineInMemSample.length).toBeGreaterThanOrEqual(3)
 
     const negativeCases: ReadonlyArray<{
       label: string
@@ -195,7 +218,7 @@ describe('RFC-634 A1–A2: lane-preseeded backend shard scheduler & SQLite in-me
     ]
     for (const entry of negativeCases) {
       const units = buildShardExecutionUnits({
-        selectedFiles: inMemSample.slice(0, 6),
+        selectedFiles: dualEngineInMemSample,
         tier: entry.tier,
         coverage: false,
         workers: 3,
@@ -547,6 +570,7 @@ describe('RFC-634 A9–A10: generic run-backend-file-list multi-worker runner', 
       files: [...sampleShared, ...sampleIsolated],
       workers: 3,
       sharedPool: true,
+      env: { AW_TEST_PROVIDERS: 'sqlite' },
       spawnChannel: async (_cmd, _cwd, env) => {
         if (env.AGENT_WORKFLOW_HOME) homes.add(env.AGENT_WORKFLOW_HOME)
         if (env.TMPDIR) tmps.add(env.TMPDIR)
@@ -564,6 +588,7 @@ describe('RFC-634 A9–A10: generic run-backend-file-list multi-worker runner', 
       files: sampleIsolated,
       workers: 2,
       sharedPool: false,
+      env: { AW_TEST_PROVIDERS: 'sqlite' },
       spawnChannel: async (cmd) => (cmd.files.includes(sampleIsolated[1]!) ? 1 : 0),
     })
     expect(exitFail).toBe(1)
@@ -675,8 +700,17 @@ describe('RFC-634 Track A9 + Track B1–B3: change classification & dual fail-cl
     expect(classifyChangedPaths(['packages/backend/tests/smoke.test.ts']).runBackendSrcLint).toBe(
       false,
     )
-    // Mode=full forces runBackendSrcLint=true even for migration test-only paths.
-    const migrationFull = classifyChangedPaths(['packages/backend/tests/rfc395-v3-sink.test.ts'])
+    // Single non-imported migration test takes targeted mode with PG enabled;
+    // mode=full (e.g. imported migration fixture test) forces runBackendSrcLint=true.
+    const migrationTargeted = classifyChangedPaths([
+      'packages/backend/tests/rfc395-v3-sink.test.ts',
+    ])
+    expect(migrationTargeted.mode).toBe('standard')
+    expect(migrationTargeted.backendTestMode).toBe('targeted')
+    expect(migrationTargeted.targetedBackendNeedsPg).toBe(true)
+    const migrationFull = classifyChangedPaths([
+      'packages/backend/tests/rfc395-v2-generic-fixtures.test.ts',
+    ])
     expect(migrationFull.mode).toBe('full')
     expect(migrationFull.runBackendSrcLint).toBe(true)
     // Fail-closed resolution forces runBackendSrcLint=true.
@@ -696,10 +730,10 @@ describe('RFC-634 Track A9 + Track B1–B3: change classification & dual fail-cl
 
   test('B3: every scripts/ci/* file is classified with dual fail-closed semantics (unknown -> full + runFrontendFull)', () => {
     const fullCiScripts = FULL_TRIGGER_EXACT_PATHS.filter((p) => p.startsWith('scripts/ci/'))
-    expect(fullCiScripts).toHaveLength(10)
-    expect(STANDARD_ONLY_NON_FRONTEND_CI_SCRIPTS).toHaveLength(6)
+    expect(fullCiScripts).toHaveLength(8)
+    expect(STANDARD_ONLY_NON_FRONTEND_CI_SCRIPTS).toHaveLength(9)
     expect(STANDARD_ONLY_FRONTEND_CI_SCRIPTS).toHaveLength(2)
-    expect(STANDARD_ONLY_CI_SCRIPTS).toHaveLength(8)
+    expect(STANDARD_ONLY_CI_SCRIPTS).toHaveLength(11)
 
     const diskCiScripts = readdirSync(resolve(ROOT, 'scripts/ci'))
       .filter((name) => name.endsWith('.ts'))

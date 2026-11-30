@@ -11,9 +11,10 @@
 //     units (more are under Records);
 //   · beside the current segment a link to the object's own page while the object still exists
 //     (`capabilityPageLink`, the one rule the capability names in the tables follow too);
-//   · the "only" picker lists the values that really occur in this scope and window (they are the
-//     keys of the summary's breakdowns) for the kinds this position offers; an active filter is a
-//     removable tag.
+//   · the "only" picker lists the values that really occur in this scope and window for the kinds
+//     this position offers — RFC-633 §8.4: the summary's `candidates`, every value of each kind,
+//     no longer the rows of its breakdowns (which now carry only the dimensions the page shows);
+//     one unit offers the values of its own breakdowns; an active filter is a removable tag.
 //
 // The scope and the aspect never reset each other: moving the scope keeps the aspect, the time
 // and, where it is still valid, the "only" filter (`withPosition`).
@@ -24,8 +25,9 @@ import {
   OBSERVATION_TYPES,
   observationLevel,
   observationOnlyAllowed,
-  type ObservationBreakdown,
   type ObservationCapabilityRef,
+  type ObservationOnlyCandidate,
+  type ObservationOnlyKind,
   type ObservationScopes,
   type ObservationSummary,
   type ObservationType,
@@ -58,6 +60,30 @@ const NOT_A_VALUE: Readonly<Partial<Record<string, readonly string[]>>> = {
   origin: ['platform'],
   owner: ['platform', '-'],
   version: ['-'],
+}
+
+/**
+ * The values each "only" kind can take here: the summary's candidates above one unit; for one
+ * unit, the rows of its own breakdowns (a unit's are complete, and carry the same names).
+ */
+export function onlyCandidatesOf(
+  summary: Pick<ObservationSummary, 'candidates'> | undefined,
+  unit: Pick<ObservationUnitDetail, 'breakdowns'> | undefined,
+  level: ReturnType<typeof observationLevel>,
+): Readonly<Partial<Record<ObservationOnlyKind, readonly ObservationOnlyCandidate[]>>> {
+  if (level !== 'unit') return summary?.candidates ?? {}
+  const candidates: Partial<Record<ObservationOnlyKind, readonly ObservationOnlyCandidate[]>> = {}
+  for (const [kind, breakdown] of Object.entries(unit?.breakdowns ?? {}))
+    if (breakdown !== undefined)
+      candidates[kind as ObservationOnlyKind] = breakdown.rows.map((row) => ({
+        key: row.key,
+        label: row.label,
+        sub: row.sub,
+        ...(row.userId === undefined ? {} : { userId: row.userId }),
+        ...(row.model === undefined ? {} : { model: row.model }),
+        ...(row.stage === undefined ? {} : { stage: row.stage }),
+      }))
+  return candidates
 }
 
 /** The size of a type or a capability, for the picker's descriptions. */
@@ -244,15 +270,18 @@ export function ObservationScopeBar(props: {
     nextOptions = capabilitiesOf(type).map((ref) => capabilityOption(ref, ref.id))
     onNext = (value) => move({ type, capability: value, unit: null })
   } else if (level === 'capability' && type !== null && type !== 'platform') {
-    nextOptions = (scopes?.recentUnits ?? []).map((entry) => ({
-      value: entry.id,
-      label: entry.name,
-      description: dateTime(entry.startedAt, language),
-    }))
+    // RFC-633 §7.3: an archived unit keeps only its statistics — there is no whole course to open.
+    nextOptions = (scopes?.recentUnits ?? [])
+      .filter((entry) => entry.archived !== true)
+      .map((entry) => ({
+        value: entry.id,
+        label: entry.name,
+        description: dateTime(entry.startedAt, language),
+      }))
     onNext = (value) => move({ type, capability: capabilityId, unit: value })
   }
 
-  // "只看": the values of this scope's breakdowns, for the kinds this position offers.
+  // "只看": the values this scope offers, for the kinds this position offers.
   const naming: ObservationNaming = {
     t,
     language,
@@ -260,18 +289,17 @@ export function ObservationScopeBar(props: {
     type,
   }
   const capabilityType = level === 'capability' || level === 'unit' ? type : null
-  const breakdowns: Readonly<Partial<Record<string, ObservationBreakdown>>> =
-    level === 'unit' ? (props.unit?.breakdowns ?? {}) : (props.summary?.breakdowns ?? {})
+  const candidates = onlyCandidatesOf(props.summary, props.unit, level)
   const filterOptions: ScopeBarOption[] = OBSERVATION_ONLY_KINDS.filter(
     (kind) =>
       observationOnlyAllowed(position, kind, viewerScope) &&
       !(kind === 'version' && search.compare === 'version'),
   ).flatMap((kind) =>
-    (breakdowns[kind]?.rows ?? [])
-      .filter((row) => !(NOT_A_VALUE[kind] ?? []).includes(row.key))
-      .map((row) => ({
-        value: observationOnlyParam({ kind, key: row.key }),
-        label: breakdownRowName(kind, row, naming),
+    (candidates[kind] ?? [])
+      .filter((candidate) => !(NOT_A_VALUE[kind] ?? []).includes(candidate.key))
+      .map((candidate) => ({
+        value: observationOnlyParam({ kind, key: candidate.key }),
+        label: breakdownRowName(kind, candidate, naming),
         group: dimensionName(kind, t, capabilityType),
       })),
   )

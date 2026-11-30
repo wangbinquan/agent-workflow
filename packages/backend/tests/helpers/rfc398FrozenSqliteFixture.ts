@@ -14,6 +14,7 @@ import {
   fixtureDigest,
   fixtureFileDigest,
   materializeTestFixture,
+  readOrComputeJobIdentityDigest,
   TEST_FIXTURE_CACHE_ENV,
   type FixtureInput,
 } from './testFixtureCache'
@@ -69,12 +70,12 @@ function buildFrozenSqlite(path: string, history: FrozenEpoch1History, signal?: 
 let executableDigestPromise: Promise<string> | undefined
 
 function processExecutableDigest(): Promise<string> {
-  return (executableDigestPromise ??= fixtureFileDigest(process.execPath).catch(
-    (error: unknown) => {
-      executableDigestPromise = undefined
-      throw error
-    },
-  ))
+  return (executableDigestPromise ??= readOrComputeJobIdentityDigest('executableDigest', () =>
+    fixtureFileDigest(process.execPath),
+  ).catch((error: unknown) => {
+    executableDigestPromise = undefined
+    throw error
+  }))
 }
 
 async function sqliteIdentity(): Promise<FrozenSqliteIdentity> {

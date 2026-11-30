@@ -1,9 +1,10 @@
 // RFC-630 proposal §5.4 / §5.7 — the call table: one runtime process a row, every number in full
 // (no K or M). Columns: start, [task or case], stage, which execution, cause, agent, runtime, model,
 // status, call time, usage state, the four token classes, cost; system work carries its kind. A
-// totals row sits under it, and a note says when the list was cut at its limit. One unit's table
-// lists only its own calls; the tables that span units have a "任务或交办" column whose rows lead
-// to that unit.
+// totals row sits under it. One unit's table lists only its own calls; the tables that span units
+// have a "任务或交办" column whose rows lead to that unit.
+//
+// RFC-633 §8.7: every call is listed, a page at a time — the list is never cut at a limit.
 import type { ReactElement } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
@@ -15,12 +16,12 @@ import {
   type ObservationUnitRef,
 } from '@agent-workflow/shared'
 import { EmptyState } from '@/components/EmptyState'
-import { ErrorBanner } from '@/components/ErrorBanner'
 import { LoadingState } from '@/components/LoadingState'
 import { Pagination } from '@/components/Pagination'
 import { TableViewport } from '@/components/TableViewport'
 import { shouldRowNavigate } from '@/lib/row-nav'
 import { OBSERVATION_TOKEN_CLASSES } from './aspectSpec'
+import { ObservationQueryError } from './ObservationCoverage'
 import {
   DASH,
   callCost,
@@ -76,8 +77,6 @@ export function CallsTable(props: {
   showUnit: boolean
   pageNumber: number
   onPage: (page: number) => void
-  /** The cap the list was cut at, named in the truncation note. */
-  limit: number
   /** Optional: where a row's unit leads (with `showUnit`); without it the unit is plain text. */
   unitLink?: (unit: ObservationUnitRef) => ObservationPageLink | null
   /** Optional: the totals over every page; without them the footer sums the rows shown. */
@@ -91,7 +90,7 @@ export function CallsTable(props: {
 
   if (page === undefined)
     return props.error ? (
-      <ErrorBanner error={props.error} onRetry={props.onRetry} />
+      <ObservationQueryError error={props.error} onRetry={props.onRetry} />
     ) : (
       <LoadingState />
     )
@@ -259,16 +258,6 @@ export function CallsTable(props: {
         {summed && page.total > page.items.length ? (
           <p className="muted observation-agg__note">
             {t('observation.records.calls.pageTotal', { count: page.items.length })}
-          </p>
-        ) : null}
-        {page.truncated ? (
-          <p className="muted observation-agg__note" data-testid="observation-calls-truncated">
-            {t(
-              props.showUnit
-                ? 'observation.records.calls.truncated'
-                : 'observation.records.calls.truncatedUnit',
-              { limit: count(props.limit, language) },
-            )}
           </p>
         ) : null}
         {props.showUnit ? null : (

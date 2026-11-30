@@ -110,7 +110,7 @@ function retiredMarkdownLinks(path: string, text: string): string[] {
     .map((link) => `${slash(relative(REPO_ROOT, path))} -> ${link}`)
 }
 
-/** The module specifier the import that binds `name` comes from (or null). */
+/** The module specifier the static or destructured dynamic `await import(...)` that binds `name` comes from (or null). */
 function sourceOfName(path: string, text: string, name: string): string | null {
   const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
   for (const statement of source.statements) {
@@ -121,7 +121,66 @@ function sourceOfName(path: string, text: string, name: string): string | null {
       if (named.elements.some((element) => element.name.text === name))
         return statement.moduleSpecifier.text
   }
-  return null
+  const importCallSpecifier = (expr: ts.Expression): string | null => {
+    let cur = expr
+    while (ts.isAwaitExpression(cur) || ts.isParenthesizedExpression(cur)) cur = cur.expression
+    if (
+      ts.isCallExpression(cur) &&
+      cur.expression.kind === ts.SyntaxKind.ImportKeyword &&
+      cur.arguments.length >= 1 &&
+      ts.isStringLiteral(cur.arguments[0]!)
+    ) {
+      return cur.arguments[0]!.text
+    }
+    return null
+  }
+  const objectPatternBinds = (pattern: ts.ObjectBindingPattern, target: string): boolean =>
+    pattern.elements.some((el) => ts.isIdentifier(el.name) && el.name.text === target)
+
+  let dynamicMatch: string | null = null
+  const visit = (node: ts.Node) => {
+    if (dynamicMatch !== null) return
+    if (ts.isVariableDeclaration(node) && node.initializer) {
+      if (ts.isObjectBindingPattern(node.name) && objectPatternBinds(node.name, name)) {
+        const spec = importCallSpecifier(node.initializer)
+        if (spec !== null) {
+          dynamicMatch = spec
+          return
+        }
+      } else if (ts.isArrayBindingPattern(node.name)) {
+        let init = node.initializer
+        while (ts.isAwaitExpression(init) || ts.isParenthesizedExpression(init))
+          init = init.expression
+        if (
+          ts.isCallExpression(init) &&
+          ts.isPropertyAccessExpression(init.expression) &&
+          ts.isIdentifier(init.expression.expression) &&
+          init.expression.expression.text === 'Promise' &&
+          init.expression.name.text === 'all' &&
+          init.arguments.length === 1 &&
+          ts.isArrayLiteralExpression(init.arguments[0]!)
+        ) {
+          const argElems = init.arguments[0]!.elements
+          node.name.elements.forEach((binding, index) => {
+            if (
+              dynamicMatch === null &&
+              ts.isBindingElement(binding) &&
+              ts.isObjectBindingPattern(binding.name) &&
+              objectPatternBinds(binding.name, name) &&
+              index < argElems.length
+            ) {
+              const spec = importCallSpecifier(argElems[index]!)
+              if (spec !== null) dynamicMatch = spec
+            }
+          })
+          if (dynamicMatch !== null) return
+        }
+      }
+    }
+    node.forEachChild(visit)
+  }
+  visit(source)
+  return dynamicMatch
 }
 
 /** Names a file re-exports (`export { … } from` / `export type { … } from`), sorted. */

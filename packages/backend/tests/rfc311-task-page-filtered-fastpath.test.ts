@@ -343,21 +343,27 @@ describeEachProvider('RFC-311 G1 — filtered fast path === exhaustive pipeline'
     await seedBase(db)
     await insertForest(db, buildForest(70))
 
-    let totalNonEmpty = 0
-    for (const who of [actor('admin', 'admin'), actor('alice'), actor('bob')]) {
-      for (const filters of FILTER_MATRIX) {
-        const fast = await collectPages(db, who, filters, 4, 'auto')
-        const slow = await collectPages(db, who, filters, 4, 'exhaustive')
-        const label = `${who.user.id} ${JSON.stringify(filters)}`
-        expect(
-          fast.items.map((i) => i.id),
-          label,
-        ).toEqual(slow.items.map((i) => i.id))
-        expect(fast.items, label).toEqual(slow.items)
-        expect(fast.facets, label).toEqual(slow.facets)
-        if (fast.items.length > 0) totalNonEmpty += 1
-      }
-    }
+    const actorResults = await Promise.all(
+      [actor('admin', 'admin'), actor('alice'), actor('bob')].map(async (who) => {
+        let nonEmpty = 0
+        for (const filters of FILTER_MATRIX) {
+          const [fast, slow] = await Promise.all([
+            collectPages(db, who, filters, 4, 'auto'),
+            collectPages(db, who, filters, 4, 'exhaustive'),
+          ])
+          const label = `${who.user.id} ${JSON.stringify(filters)}`
+          expect(
+            fast.items.map((i) => i.id),
+            label,
+          ).toEqual(slow.items.map((i) => i.id))
+          expect(fast.items, label).toEqual(slow.items)
+          expect(fast.facets, label).toEqual(slow.facets)
+          if (fast.items.length > 0) nonEmpty += 1
+        }
+        return nonEmpty
+      }),
+    )
+    const totalNonEmpty = actorResults.reduce((sum, count) => sum + count, 0)
     // Preserve the original whole-matrix negative control.
     expect(totalNonEmpty).toBeGreaterThan(FILTER_MATRIX.length)
   }, 60_000)

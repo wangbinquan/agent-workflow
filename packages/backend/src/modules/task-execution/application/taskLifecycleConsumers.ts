@@ -25,6 +25,19 @@ function isContinuationHandoff(
   )
 }
 
+/** RFC-633 §2.3 / §5.1: how urgent a task event's change is for the statistics projection. */
+export type TaskStatisticsMarkUrgency = 'transition' | 'live'
+
+/**
+ * RFC-633 §2.3: the urgency of one task event — creation and a lifecycle transition (an end, a
+ * reopening, a continuation handoff) are transitions, a batch of node status changes is live.
+ */
+export function taskStatisticsMarkUrgency(
+  type: ReturnType<typeof decodeTaskLifecycleCommittedEvent>['type'],
+): TaskStatisticsMarkUrgency {
+  return type === 'task.node-statuses-transitioned.v1' ? 'live' : 'transition'
+}
+
 export function createTaskLifecycleDurableConsumerDefinitions(input: {
   readonly events: EventObservationParticipant
   readonly closeTerminalGates: (taskId: string, status: 'done' | 'canceled') => Promise<void>
@@ -33,6 +46,15 @@ export function createTaskLifecycleDurableConsumerDefinitions(input: {
   readonly nudgeWorkspacePrune: (taskId: string) => Promise<void>
   /** RFC-366: enqueue a `task-run` distill for a task that just settled. */
   readonly enqueueTaskRunDistill: (taskId: string) => Promise<void>
+  /**
+   * RFC-633 §2.3: mark the tasks for the statistics projection, durably (bootstrap binds run
+   * observation's marks in a transaction of their own). Absent outside a daemon: the delivery is
+   * accepted with nothing to mark.
+   */
+  readonly markStatistics?: (
+    taskIds: readonly string[],
+    urgency: TaskStatisticsMarkUrgency,
+  ) => Promise<void>
 }): readonly CommittedEventConsumerDefinition[] {
   return [
     {
@@ -154,6 +176,24 @@ export function createTaskLifecycleDurableConsumerDefinitions(input: {
       handle() {
         // The node rows are already durable. This receipt records that the
         // periodic/read-model recovery path may now treat the nudge as seen.
+      },
+    },
+    {
+      // RFC-633 §2.3 / §5.1 —— 运行观测的统计投影按任务置待重算标记。只按事件里的任务 id 标记、
+      // 不读别的表（祖先与交办由投影自己沿事实端口找）；标记写在投影自有的表里，写成之后才接受投递，
+      // 所以结算方式是 `durable-effect-recorded`。PostgreSQL 两段式重试的中转态照样标记：投影会重读
+      // 真实状态，多标一次无害，少标一次才会让统计停在旧值上。
+      id: 'observation-projection-task',
+      eventTypes: [
+        'task.created.v1',
+        'task.lifecycle-transitioned.v1',
+        'task.node-statuses-transitioned.v1',
+      ],
+      deliveryClass: 'rebuildable',
+      settle: 'durable-effect-recorded',
+      async handle(value) {
+        const event = decodeTaskLifecycleCommittedEvent(value)
+        await input.markStatistics?.([event.payload.taskId], taskStatisticsMarkUrgency(event.type))
       },
     },
   ]

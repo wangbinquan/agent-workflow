@@ -108,14 +108,8 @@ jobs:
         with:
           bun-version: '1.4.3'
 
-      - name: Cache bun package downloads
-        uses: actions/cache@v6
-        with:
-          path: ~/.bun/install/cache
-          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
-          restore-keys: ${{ runner.os }}-bun-
-
       - name: Cache compiled frontend dist
+        id: frontend-dist-cache
         uses: actions/cache@v6
         with:
           path: |
@@ -123,20 +117,80 @@ jobs:
             packages/frontend/.dist-input-digest
           key: frontend-dist-v1-${{ hashFiles('packages/frontend/src/**', 'packages/frontend/public/**', 'packages/frontend/index.html', 'packages/frontend/package.json', 'packages/frontend/vite.config.ts', 'packages/frontend/devProxy.ts', 'packages/frontend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'tsconfig.base.json', 'bun.lock') }}
 
-      - name: Install dependencies
+      - name: Verify cached frontend dist
+        id: frontend-dist-valid
+        shell: bash
+        env:
+          FRONTEND_DIST_CACHE_HIT: ${{ steps.frontend-dist-cache.outputs.cache-hit }}
+          AW_FRONTEND_DIST_KEY: frontend-dist-v1-${{ hashFiles('packages/frontend/src/**', 'packages/frontend/public/**', 'packages/frontend/index.html', 'packages/frontend/package.json', 'packages/frontend/vite.config.ts', 'packages/frontend/devProxy.ts', 'packages/frontend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'tsconfig.base.json', 'bun.lock') }}
+        run: |
+          set -euo pipefail
+          if [ "$FRONTEND_DIST_CACHE_HIT" = "true" ] \
+            && [ -f packages/frontend/dist/index.html ] \
+            && [ -f packages/frontend/.dist-input-digest ] \
+            && [ "$(tr -d '[:space:]' < packages/frontend/.dist-input-digest)" = "$AW_FRONTEND_DIST_KEY" ]; then
+            echo "usable=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "usable=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Cache compiled system-mocks binaries
+        id: mocks-cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            dist/stub-opencode-*
+            dist/system-mock-tool-*
+            dist/.mock-input-digest
+          key: system-mocks-bin-v1-${{ runner.os }}-${{ runner.arch }}-bun-1.4.3-${{ hashFiles('packages/system-mocks/src/**', 'packages/system-mocks/package.json', 'packages/system-mocks/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'packages/shared/tsconfig.json', 'scripts/build-binary.ts', 'tsconfig.base.json', 'package.json', 'bun.lock') }}
+
+      - name: Cache bun package downloads (slim)
+        if: steps.frontend-dist-valid.outputs.usable == 'true'
+        uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-e2e-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-e2e-
+
+      - name: Cache bun package downloads (full)
+        if: steps.frontend-dist-valid.outputs.usable != 'true'
+        uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-
+
+      - name: Install dependencies (slim — reuse cached frontend dist)
+        if: steps.frontend-dist-valid.outputs.usable == 'true'
+        shell: bash
+        run: bun install --frozen-lockfile --filter '!@agent-workflow/frontend'
+
+      - name: Install dependencies (full — rebuild frontend dist)
+        if: steps.frontend-dist-valid.outputs.usable != 'true'
+        shell: bash
         run: bun install --frozen-lockfile
 
       - name: Build daemon binary
+        shell: bash
         env:
           AW_FRONTEND_DIST_KEY: frontend-dist-v1-${{ hashFiles('packages/frontend/src/**', 'packages/frontend/public/**', 'packages/frontend/index.html', 'packages/frontend/package.json', 'packages/frontend/vite.config.ts', 'packages/frontend/devProxy.ts', 'packages/frontend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'tsconfig.base.json', 'bun.lock') }}
-        run: bun run build:binary:e2e -- --e2e-only --reuse-frontend-dist
+        run: |
+          chmod +x dist/stub-opencode-* dist/system-mock-tool-* 2>/dev/null || true
+          bun run build:binary:e2e -- --e2e-only --reuse-frontend-dist --reuse-cached-mocks
+
+      - name: Resolve Playwright version for browser cache key
+        id: pw-ver
+        shell: bash
+        run: |
+          ver=$(bun -e "console.log(JSON.parse(require('node:fs').readFileSync('node_modules/@playwright/test/package.json','utf8')).version)")
+          echo "version=${ver}" >> "$GITHUB_OUTPUT"
 
       - name: Cache Playwright browsers
         id: pw-cache
         uses: actions/cache@v6
         with:
           path: ${{ env.PLAYWRIGHT_BROWSERS_PATH }}
-          key: ${{ runner.os }}-playwright-${{ hashFiles('bun.lock') }}
+          key: ${{ runner.os }}-playwright-full-v1-${{ steps.pw-ver.outputs.version }}
 
       - name: Install Playwright (chromium)
         if: steps.pw-cache.outputs.cache-hit != 'true'

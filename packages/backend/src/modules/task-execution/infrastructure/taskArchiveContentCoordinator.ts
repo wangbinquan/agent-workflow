@@ -76,6 +76,7 @@ import type {
   TaskArchiveSweepReceipt,
 } from '../application/ports/taskArchiveMaintenanceCommand'
 import type { TerminalMaintenanceStore } from '../application/ports/terminalMaintenanceStore'
+import type { TaskArchiveObservationPort } from '../application/ports/taskStatisticsProjection'
 import type { TerminalMaintenanceClaim } from '../domain/ownership'
 import { sweepArchiveTempDirectories } from './archiveTempDirectorySweep'
 import {
@@ -98,7 +99,11 @@ const MAX_TREE_DEPTH = 64
 const TERMINAL = TERMINAL_TASK_STATUSES
 
 type ArchiveReader = PersistenceDb | PersistenceTx
-type ArchiveOptions = TaskArchiveMaintenanceOptions & { readonly source?: 'sweep' | 'manual' }
+type ArchiveOptions = TaskArchiveMaintenanceOptions & {
+  readonly source?: 'sweep' | 'manual'
+  /** RFC-633 §7.3: the run statistics projection's half of the archive (absent: none). */
+  readonly observation?: TaskArchiveObservationPort
+}
 
 /** 一棵树的全部任务 id（root 优先，去重，深度有界）。 */
 async function collectTree(db: ArchiveReader, rootTaskId: string): Promise<string[]> {
@@ -128,11 +133,24 @@ interface TreeCandidate {
   readonly lastFinishedAt: number
 }
 
-/** 可归档的树：整树全终态，且 max(finishedAt) 早于 cutoff。 */
+/** RFC-633 §7.3: whether the selection also asks the statistics projection, and as a dry run or not. */
+interface ArchiveReadiness {
+  readonly observation: TaskArchiveObservationPort
+  readonly preview: boolean
+}
+
+/**
+ * 可归档的树：整树全终态，且 max(finishedAt) 早于 cutoff。
+ *
+ * RFC-633 §7.3：接了统计投影时，扫描方式与上限不变（按结束时间从最老取 `4 × limit` 个根、整树判据），
+ * 之后去掉投影说「统计还不是当前的」那些根，再取前 `limit` 棵。被去掉的根由投影置 archive 标记优先处理
+ * （预览是演练，不置标记），下一轮即可归档。
+ */
 async function findArchivableTrees(
   db: PersistenceDb,
   cutoff: number,
   limit: number,
+  readiness?: ArchiveReadiness,
 ): Promise<readonly TreeCandidate[]> {
   const { tasks } = tablesOf(db)
   const roots = await db
@@ -173,9 +191,14 @@ async function findArchivableTrees(
       taskIds,
       lastFinishedAt: Math.max(...rows.map((row) => row.finishedAt ?? 0)),
     })
-    if (out.length >= limit) break
+    // 不接投影时前 `limit` 棵即答案；接了投影时其中一些会被去掉，所以把整个扫描窗口留下。
+    if (readiness === undefined && out.length >= limit) break
   }
-  return out
+  if (readiness === undefined || out.length === 0) return out
+  const notReady = await readiness.observation.notReadyRoots(db, out, {
+    preview: readiness.preview,
+  })
+  return out.filter((tree) => !notReady.has(tree.rootTaskId)).slice(0, limit)
 }
 
 async function writeJsonl(
@@ -530,6 +553,7 @@ async function finalizeDatabase(
   taskIds: readonly string[],
   claim: TerminalMaintenanceClaim,
   now: number,
+  observation?: TaskArchiveObservationPort,
 ): Promise<TerminalMaintenanceClaim> {
   return await databaseSessionFor(db).serializable(async (tx) => {
     await assertTerminalMaintenanceClaimTx(tx, { claim, expectedState: 'io-complete' })
@@ -539,6 +563,8 @@ async function finalizeDatabase(
       throw new Error(`archive task tree changed after claim '${claim.claimId}'`)
     }
     await lockTaskAggregateRoots(tx, expectedIds)
+    // RFC-633 §7.3：归档后照常计入——投影行是这棵树仅剩的统计记录，与删库同一笔事务写下「已归档」。
+    await observation?.markArchivedInTx(tx, expectedIds)
     const publications = createContentPublicationLedger(tx)
     for (const taskId of expectedIds)
       for (const owner of ['node-run-output', 'node-run-prompt'])
@@ -647,7 +673,14 @@ async function archiveClaimed(
   await content.move(tmpDir, finalDir)
 
   const ioClaim = await maintenance.transition({ claim: initialClaim, to: 'io-complete', now })
-  const finalized = await finalizeDatabase(db, rootTaskId, taskIds, ioClaim, now)
+  const finalized = await finalizeDatabase(
+    db,
+    rootTaskId,
+    taskIds,
+    ioClaim,
+    now,
+    options.observation,
+  )
   // The rows are gone: release what the store keeps per task (a hosted task's
   // volume). Before completing the claim, so a crash repeats it on recovery.
   await content.releaseTaskStorage(taskIds)
@@ -731,7 +764,7 @@ async function recoverClaimedArchives(
   db: PersistenceDb,
   collaboration: TaskArchiveCollaborationSectionsPort,
   maintenance: TerminalMaintenanceStore,
-  options: TaskArchiveMaintenanceOptions,
+  options: ArchiveOptions,
   content: TaskArchiveContentPort,
 ): Promise<{ readonly promoted: readonly string[]; readonly claimedRoots: ReadonlySet<string> }> {
   const promoted: string[] = []
@@ -744,7 +777,7 @@ async function recoverClaimedArchives(
     claimedRoots.add(item.rootTaskId)
     const plan = parseArchiveCleanupPlan(item.cleanupPlanJson)
     if (plan === null || plan.archiveRoot !== options.archiveDir) continue
-    const claimOptions: TaskArchiveMaintenanceOptions = {
+    const claimOptions: ArchiveOptions = {
       ...options,
       archiveDir: plan.archiveRoot,
       runsDir: plan.runsRoot,
@@ -810,7 +843,14 @@ async function recoverClaimedArchives(
         continue
       }
       claim = rootExists
-        ? await finalizeDatabase(db, item.rootTaskId, members, claim, Date.now())
+        ? await finalizeDatabase(
+            db,
+            item.rootTaskId,
+            members,
+            claim,
+            Date.now(),
+            options.observation,
+          )
         : await maintenance.transition({ claim, to: 'db-finalized' })
       state = 'db-finalized'
     }
@@ -882,13 +922,22 @@ async function archiveCandidates(
   return { archived, skipped }
 }
 
-/** 终态任务树归档出库：一份实现，SQLite / PostgreSQL 共用。 */
+/**
+ * 终态任务树归档出库：一份实现，SQLite / PostgreSQL 共用。
+ *
+ * RFC-633 §7.3：`observation` 是运行观测统计投影的那一半（维护 Worker、手动归档、预览三处都接）：
+ * 挑选时去掉统计尚不是当前的树（预览只读、不置标记），删库的事务里写「已归档」。缺席时行为与此前逐字相同。
+ */
 export function createTaskArchiveContentCoordinator(
   db: PersistenceDb,
   collaboration: TaskArchiveCollaborationSectionsPort,
   content: TaskArchiveContentPort,
+  observation?: TaskArchiveObservationPort,
 ): TaskArchiveMaintenanceCommand {
   const maintenance: TerminalMaintenanceStore = new DrizzleTerminalMaintenancePersistence(db)
+  const readiness = (preview: boolean): ArchiveReadiness | undefined =>
+    observation === undefined ? undefined : { observation, preview }
+  const withObservation = observation === undefined ? {} : { observation }
   return Object.freeze({
     /** 一轮归档扫描。默认关闭；`enabled=false` 或 `retentionDays<=0` 直接返回。 */
     async runSweep(
@@ -897,12 +946,13 @@ export function createTaskArchiveContentCoordinator(
     ): Promise<TaskArchiveSweepReceipt> {
       if (!config.enabled || config.retentionDays <= 0) return { archived: [], skipped: 0 }
       const now = options.now ?? Date.now()
-      const effective = { ...options, now, source: 'sweep' as const }
+      const effective = { ...options, now, source: 'sweep' as const, ...withObservation }
       await recoverClaimedArchives(db, collaboration, maintenance, effective, content)
       const candidates = await findArchivableTrees(
         db,
         now - config.retentionDays * 86_400_000,
         config.maxTreesPerSweep ?? 50,
+        readiness(false),
       )
       const { archived, skipped } = await archiveCandidates(
         db,
@@ -935,6 +985,8 @@ export function createTaskArchiveContentCoordinator(
         db,
         now - input.retentionDays * 86_400_000,
         input.maxTrees,
+        // 预览是演练：同一个判定，但不置 archive 标记。
+        readiness(true),
       )
       return candidates.map((candidate) => ({
         rootTaskId: candidate.rootTaskId,
@@ -953,12 +1005,13 @@ export function createTaskArchiveContentCoordinator(
       options: TaskArchiveMaintenanceOptions,
     ): Promise<TaskArchiveSweepReceipt> {
       const now = input.now ?? options.now ?? Date.now()
-      const effective = { ...options, now, source: 'manual' as const }
+      const effective = { ...options, now, source: 'manual' as const, ...withObservation }
       await recoverClaimedArchives(db, collaboration, maintenance, effective, content)
       const candidates = await findArchivableTrees(
         db,
         now - input.retentionDays * 86_400_000,
         input.maxTrees,
+        readiness(false),
       )
       const { archived, skipped } = await archiveCandidates(
         db,
@@ -980,7 +1033,13 @@ export function createTaskArchiveContentCoordinator(
     },
     /** boot 时续做崩溃留下的 archive / retention 认领，再按同一份规则收尾 `.tmp-*` 残留。 */
     async recover(options: TaskArchiveMaintenanceOptions): Promise<TaskArchiveRecoveryReceipt> {
-      const claims = await recoverClaimedArchives(db, collaboration, maintenance, options, content)
+      const claims = await recoverClaimedArchives(
+        db,
+        collaboration,
+        maintenance,
+        { ...options, ...withObservation },
+        content,
+      )
       const swept = await sweepArchiveTempDirectories({
         content,
         archiveRoot: options.archiveDir,

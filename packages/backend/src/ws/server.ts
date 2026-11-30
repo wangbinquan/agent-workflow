@@ -503,6 +503,8 @@ export const TOKEN_ALLOWED_WS_CHANNELS: Readonly<Record<WsChannelKind, boolean>>
   'memory-distill-jobs': true,
   'scheduled-tasks': true,
   'mcp-runtime-tests': true,
+  // RFC-633: a token that may read the statistics may follow their versions (the frames carry no numbers).
+  observation: true,
   'repo-import': false,
   'intent-sessions': false,
   authority: false,

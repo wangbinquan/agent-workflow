@@ -4,6 +4,9 @@
 // RFC-630 §3.2 — units of the three task kinds (workflow, workgroup, single
 // agent), the open and interrupted units of any start time, a digital
 // employee's internal host task pointing at its case, and each task's lineage.
+// RFC-633 §4–§6 — what the statistics projection reads without a viewer: where
+// each task belongs, who may see it, the tasks above it, and the task lists the
+// backfill, the sweep and the start-up marking walk.
 //
 // Nothing here classifies: rows keep their raw rerun cause, status and
 // timestamps, and the engine decides what counts as an execution (design §4.1).
@@ -11,7 +14,10 @@
 import {
   CANCELABLE_TASK_STATUSES,
   SETTINGS_NUMERIC_BOUNDS,
+  TASK_STATUS,
+  TERMINAL_TASK_STATUSES,
   WorkflowDefinitionSchema,
+  isTerminalTaskStatus,
   migrateWorkflowDefinitionToLatest,
   type ProcessOrigin,
   type TaskStatus,
@@ -24,6 +30,7 @@ import {
   countDistinct,
   desc,
   eq,
+  gt,
   gte,
   inArray,
   isNotNull,
@@ -43,8 +50,10 @@ import {
   type ProcessNodeRunRow,
   type ProcessTaskFacts,
   type ProcessTaskLineageRow,
+  type ProcessTaskProjectionLookup,
   type ProcessTaskUnitKind,
   type ProcessTaskUnitRow,
+  type ProcessUnitViewerRow,
   type ProcessViewer,
   type ProcessWrapperRow,
 } from '@/platform/contracts/processFacts'
@@ -55,7 +64,7 @@ import { chunkedAll } from '@/platform/persistence/sqlChunk'
 import { callHumanWaitMs, decodeCallHumanWait } from '../domain/resourceLimitUsage'
 import type { TaskWorkgroupLaunchConfig } from '../domain/taskWorkgroupConfig'
 import { createNodeRunQueries } from './nodeRunQueries'
-import { taskVisibilityCondition, visibleTaskIdsFor } from './taskAuthorization'
+import { readTaskAudiences, taskVisibilityCondition, visibleTaskIdsFor } from './taskAuthorization'
 import { taskWorkgroupLaunchSelection } from './taskWorkgroupConfig'
 
 /**
@@ -79,6 +88,25 @@ const ACTIVE_STATUSES: Readonly<Record<'open' | 'interrupted', readonly TaskStat
   open: CANCELABLE_TASK_STATUSES,
   interrupted: ['interrupted'],
 }
+
+/**
+ * RFC-633 — the statuses of a task that has not reached a terminal status (`interrupted` is
+ * terminal in the shared lifecycle), as a positive list: the status index serves an IN list,
+ * not a NOT IN.
+ */
+const UNFINISHED_STATUSES: readonly TaskStatus[] = TASK_STATUS.filter(
+  (status) => !isTerminalTaskStatus(status),
+)
+
+/**
+ * RFC-633 — how far an ancestor chain is followed: the bound the archive walk puts on one task
+ * tree (MAX_TREE_DEPTH in taskArchiveContentCoordinator.ts). Real chains are much shorter; the
+ * bound only stops a corrupt parent chain.
+ */
+const MAX_ANCESTOR_DEPTH = 64
+
+/** A list read with no room reads nothing: drizzle leaves a negative LIMIT out, which reads every row. */
+const noRoom = (limit: number): boolean => !(limit > 0)
 
 function isUnitKind(kind: string): kind is ProcessTaskUnitKind {
   return (UNIT_KINDS as readonly string[]).includes(kind)
@@ -376,6 +404,32 @@ export function createProcessTaskFacts(
         ? child
         : { ...child, callNodeId: binding.callNodeId, callNodeRunId: binding.callNodeRunId }
     })
+  }
+
+  /**
+   * RFC-633 — not deleted tasks in the statuses, any age, by id after `after`. The statuses lead
+   * the task list's status indexes; the id order is a sort of the matching tasks.
+   */
+  async function taskIdsInStatus(
+    statuses: readonly TaskStatus[],
+    after: string | null,
+    limit: number,
+  ): Promise<string[]> {
+    if (noRoom(limit)) return []
+    const { tasks } = tablesOf(db)
+    const rows = await db
+      .select({ taskId: tasks.id })
+      .from(tasks)
+      .where(
+        and(
+          inArray(tasks.status, [...statuses]),
+          after === null ? undefined : gt(tasks.id, after),
+          isNull(tasks.deletedAt),
+        ),
+      )
+      .orderBy(asc(tasks.id))
+      .limit(limit)
+    return rows.map((row) => row.taskId)
   }
 
   return {
@@ -766,6 +820,164 @@ export function createProcessTaskFacts(
                 subjectKind: row.subjectKind ?? 'unknown',
               },
             ],
+      )
+    },
+
+    async projectionLookup(taskIds) {
+      const ids = processFactIds(taskIds)
+      if (!ids.length) return []
+      const { tasks, taskDefinitions, taskLaunchContexts } = tablesOf(db)
+      // No viewer and any status. A task without a definition row is of the historical unknown kind.
+      const rows = await db
+        .select(unitFields(db))
+        .from(tasks)
+        .leftJoin(taskDefinitions, eq(taskDefinitions.taskId, tasks.id))
+        .leftJoin(taskLaunchContexts, eq(taskLaunchContexts.taskId, tasks.id))
+        .where(and(inArray(tasks.id, ids), isNull(tasks.deletedAt)))
+        .orderBy(asc(tasks.id))
+      // The rows of the unit kinds become the very rows `units` lists.
+      const sources = rows.flatMap((row) => {
+        const { subjectKind, engineKind } = row
+        return subjectKind !== null && engineKind !== null && isUnitKind(subjectKind)
+          ? [{ ...row, subjectKind, engineKind }]
+          : []
+      })
+      const units = new Map((await unitRows(sources)).map((unit) => [unit.taskId, unit]))
+      return rows.map((row): ProcessTaskProjectionLookup => {
+        const unit = units.get(row.taskId)
+        if (unit !== undefined) return { taskId: row.taskId, kind: 'unit', unit }
+        const basics = {
+          ownerUserId: row.ownerUserId,
+          startedAt: Number(row.startedAt),
+          status: row.status,
+          finishedAt: row.finishedAt === null ? null : Number(row.finishedAt),
+        }
+        // The internal host task answers with the case and round `unit` points at; the host of an
+        // agent or script action carries only its round reference.
+        if (row.subjectKind === EMPLOYEE_HOST_KIND)
+          return {
+            taskId: row.taskId,
+            kind: 'employee-host',
+            ...basics,
+            caseId: row.employeeCaseId,
+            roundId: row.employeeRoundId,
+          }
+        return {
+          taskId: row.taskId,
+          kind: 'other',
+          ...basics,
+          subjectKind: row.subjectKind ?? 'unknown',
+        }
+      })
+    },
+
+    async viewers(taskIds) {
+      const ids = processFactIds(taskIds)
+      if (!ids.length) return []
+      // The visibility rule's own inverse, kept next to it in taskAuthorization.ts.
+      return (await readTaskAudiences(db, ids)).map(
+        (row): ProcessUnitViewerRow => ({ unitId: row.taskId, userId: row.userId, role: row.role }),
+      )
+    },
+
+    async ancestors(taskIds) {
+      const ids = processFactIds(taskIds)
+      if (!ids.length) return []
+      // One read per level of every chain at once. Soft deletion does not cut a chain: the parent
+      // reference is structural, and the caller looks the ancestors up for itself.
+      const parentOf = new Map<string, string | null>()
+      let frontier: string[] = ids
+      for (let level = 0; frontier.length > 0 && level < MAX_ANCESTOR_DEPTH; level++) {
+        const rows = await chunkedAll(frontier, (chunk) => {
+          const { tasks } = tablesOf(db)
+          return db
+            .select({ taskId: tasks.id, parentTaskId: tasks.parentTaskId })
+            .from(tasks)
+            .where(inArray(tasks.id, chunk))
+        })
+        for (const row of rows) parentOf.set(row.taskId, row.parentTaskId)
+        frontier = [
+          ...new Set(
+            rows.flatMap((row) =>
+              row.parentTaskId === null || parentOf.has(row.parentTaskId) ? [] : [row.parentTaskId],
+            ),
+          ),
+        ]
+      }
+      return ids.flatMap((taskId) => {
+        if (!parentOf.has(taskId)) return []
+        const ancestorIds: string[] = []
+        // A task met twice is a corrupt cycle: the chain ends before it repeats.
+        const seen = new Set([taskId])
+        for (
+          let parent = parentOf.get(taskId) ?? null;
+          parent !== null && !seen.has(parent) && ancestorIds.length < MAX_ANCESTOR_DEPTH;
+          parent = parentOf.get(parent) ?? null
+        ) {
+          ancestorIds.push(parent)
+          seen.add(parent)
+        }
+        return [{ taskId, ancestorIds }]
+      })
+    },
+
+    async page(query) {
+      if (noRoom(query.limit)) return []
+      const { tasks } = tablesOf(db)
+      // `idx_tasks_list_started_id` serves the order and the cursor. The cursor is a row-value
+      // comparison: spelled out as an OR, SQLite sorts the whole table under bound parameters (RFC-311).
+      const rows = await db
+        .select({ taskId: tasks.id, startedAt: tasks.startedAt })
+        .from(tasks)
+        .where(
+          and(
+            gte(tasks.startedAt, query.notBefore),
+            query.before === null
+              ? undefined
+              : sql`(${tasks.startedAt}, ${tasks.id}) < (${query.before.startedAt}, ${query.before.taskId})`,
+            isNull(tasks.deletedAt),
+          ),
+        )
+        .orderBy(desc(tasks.startedAt), desc(tasks.id))
+        .limit(query.limit)
+      return rows.map((row) => ({ taskId: row.taskId, startedAt: Number(row.startedAt) }))
+    },
+
+    async runningTaskIds(limit) {
+      return await taskIdsInStatus(['running'], null, limit)
+    },
+
+    async unfinishedTaskIds(after, limit) {
+      return await taskIdsInStatus(UNFINISHED_STATUSES, after, limit)
+    },
+
+    async interruptedTaskIds(after, limit) {
+      return await taskIdsInStatus(['interrupted'], after, limit)
+    },
+
+    async terminalBetween(query) {
+      if (noRoom(query.limit)) return []
+      const { tasks } = tablesOf(db)
+      // `idx_tasks_status_finished` serves the statuses and the range.
+      const rows = await db
+        .select({ taskId: tasks.id, terminalAt: tasks.finishedAt })
+        .from(tasks)
+        .where(
+          and(
+            inArray(tasks.status, [...TERMINAL_TASK_STATUSES]),
+            gte(tasks.finishedAt, query.from),
+            lt(tasks.finishedAt, query.to),
+            query.after === null
+              ? undefined
+              : sql`(${tasks.finishedAt}, ${tasks.id}) > (${query.after.at}, ${query.after.taskId})`,
+            isNull(tasks.deletedAt),
+          ),
+        )
+        .orderBy(asc(tasks.finishedAt), asc(tasks.id))
+        .limit(query.limit)
+      // The range leaves no NULL finish time; the guard only narrows the type.
+      return rows.flatMap((row) =>
+        row.terminalAt === null ? [] : [{ taskId: row.taskId, terminalAt: Number(row.terminalAt) }],
       )
     },
   }

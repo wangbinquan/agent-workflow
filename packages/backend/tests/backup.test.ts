@@ -167,10 +167,11 @@ describe('createBackup', () => {
           .get() as { generation_id: string }
       ).generation_id,
       schemaDigest: manifest.database.schemaDigest,
-      // The activated registry has 246 tables: RFC-602 adds 10 derived history
+      // The activated registry has 252 tables: RFC-602 adds 10 derived history
       // index tables to the previous 234, RFC-616 adds the two process-metrics
-      // tables of run observation; migration metadata is a separate artifact.
-      activeTableCount: 246,
+      // tables of run observation, RFC-633 the six tables of its statistics
+      // projection; migration metadata is a separate artifact.
+      activeTableCount: 252,
       archiveOnlyTableCount: 0,
     })
   })

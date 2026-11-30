@@ -213,6 +213,21 @@ async function seedPublishedEmployee(): Promise<void> {
     registrationRef: ExactRef
   }> = []
 
+  const toolSpecs: Array<{
+    workItemRef: string
+    slotRef: string
+    roleRef: string
+    implementation:
+      | { kind: 'agent'; agentRef: { id: string; revision: number } }
+      | {
+          kind: 'program'
+          runtimeKind: 'node'
+          source: string
+          parameterValues: Record<string, never>
+          runtimeProfileRef: { id: string; revision: number }
+        }
+  }> = []
+
   for (const item of typePackage.authoringManifest.workItems) {
     if (
       item.responsibilityLaneId !== null &&
@@ -258,35 +273,58 @@ async function seedPublishedEmployee(): Promise<void> {
         if (implementation === null) {
           throw new Error(`${item.workItemRef}/${slot.slotRef} has no browser fixture executor`)
         }
+        toolSpecs.push({
+          workItemRef: item.workItemRef,
+          slotRef: slot.slotRef,
+          roleRef: role.roleRef,
+          implementation,
+        })
+      }
+    }
+  }
+
+  let nextTool = 0
+  const publishedBindings = new Array<{
+    workItemRef: string
+    slotRef: string
+    registrationRef: ExactRef
+  }>(toolSpecs.length)
+  await Promise.all(
+    Array.from({ length: Math.min(4, Math.max(1, toolSpecs.length)) }, async () => {
+      for (;;) {
+        const index = nextTool++
+        if (index >= toolSpecs.length) return
+        const spec = toolSpecs[index]!
         const draft = await requestJson<ToolDraft>(
-          `/api/digital-employee-types/${encodeURIComponent(TYPE_REF)}/work-items/${encodeURIComponent(item.workItemRef)}/tools`,
+          `/api/digital-employee-types/${encodeURIComponent(TYPE_REF)}/work-items/${encodeURIComponent(spec.workItemRef)}/tools`,
           {
             method: 'POST',
             body: {
-              displayName: `${item.workItemRef}/${slot.slotRef}`,
+              displayName: `${spec.workItemRef}/${spec.slotRef}`,
               description: 'Current Digital Employee OS browser fixture',
-              roleRef: role.roleRef,
-              implementation,
+              roleRef: spec.roleRef,
+              implementation: spec.implementation,
             },
           },
         )
         if (draft.validationReceipt.status !== 'valid') {
           throw new Error(
-            `tool ${item.workItemRef}/${slot.slotRef} invalid: ${JSON.stringify(draft.validationReceipt.checks)}`,
+            `tool ${spec.workItemRef}/${spec.slotRef} invalid: ${JSON.stringify(draft.validationReceipt.checks)}`,
           )
         }
         const published = await requestJson<{ ref: ExactRef }>(
-          `/api/digital-employee-types/${encodeURIComponent(TYPE_REF)}/work-items/${encodeURIComponent(item.workItemRef)}/tools/${encodeURIComponent(draft.id)}/publish`,
+          `/api/digital-employee-types/${encodeURIComponent(TYPE_REF)}/work-items/${encodeURIComponent(spec.workItemRef)}/tools/${encodeURIComponent(draft.id)}/publish`,
           { method: 'POST', body: {} },
         )
-        bindings.push({
-          workItemRef: item.workItemRef,
-          slotRef: slot.slotRef,
+        publishedBindings[index] = {
+          workItemRef: spec.workItemRef,
+          slotRef: spec.slotRef,
           registrationRef: published.ref,
-        })
+        }
       }
-    }
-  }
+    }),
+  )
+  bindings.push(...publishedBindings)
 
   const job = await requestJson<{ id: string }>(
     `/api/digital-employee-types/${encodeURIComponent(TYPE_REF)}/job-templates`,
@@ -420,7 +458,12 @@ test.beforeAll(async () => {
   )
   daemon = await startDaemon({
     stubMode: 'development',
-    extraEnv: { AW_E2E_OBSERVER_POLL_CAP_MS: '500', AW_E2E_OS_CADENCE_MS: '200' },
+    extraEnv: {
+      AW_E2E_OBSERVER_POLL_CAP_MS: '500',
+      AW_E2E_OS_CADENCE_MS: '200',
+      AW_E2E_LEASE_MS: '2000',
+      AW_E2E_RETRY_BACKOFF_CAP_MS: '1500',
+    },
   })
   await requestJson('/api/code-hosts/gitlab', {
     method: 'PUT',

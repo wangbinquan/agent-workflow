@@ -19,6 +19,7 @@ import { producerShardSlot } from '../domain/runInputShard'
 import { taskAggregateWrite } from './taskDefinitionWriteParticipant'
 import { taskMountKeysReader } from './taskCheckpointPersistence'
 import { decodeConsumedEdges } from './runSelection/consumedCodec'
+import { taskFactsChangedAfterCommit } from './taskFactChanges'
 
 type Run = PersistenceTables['nodeRuns']['$inferSelect']
 type Config = Omit<PersistenceTables['nodeRunConfigs']['$inferInsert'], 'nodeRunId'>
@@ -280,6 +281,9 @@ export async function compareAndWriteNodeRunInTx(
       `node_run ${nodeRunId} changed concurrently`,
     )
   await companions(tx, run, write, mounts)
+  // RFC-633 §2.3 / D8: every node-run status CAS goes through here, inside its caller's
+  // transaction; the change is announced once that transaction commits.
+  taskFactsChangedAfterCommit(tx, [run.taskId])
 }
 
 export async function compareAndWriteMergeStateInTx(

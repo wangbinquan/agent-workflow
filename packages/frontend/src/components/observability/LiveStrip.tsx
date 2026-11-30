@@ -2,41 +2,29 @@
 // is running, waiting for a person (and the longest wait), interrupted, and how many alerts are
 // open — right now, not limited by the time range. Each number leads on: running and interrupted
 // to the records filtered to them, waiting to the human aspect, alerts to the stability aspect.
-// When the installation has more open alerts than the server counted, the alert number is a lower
-// bound and says so in words.
+// RFC-633: every number is exact — no phase and no alert list is cut at a limit any more.
 import type { ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  OBSERVATION_LIVE_LIMIT,
-  type ObservationAspect,
-  type ObservationLive,
-  type ObservationUnitFilter,
-  type ObservationViewerScope,
+import type {
+  ObservationAspect,
+  ObservationLive,
+  ObservationUnitFilter,
+  ObservationViewerScope,
 } from '@agent-workflow/shared'
 import { Card } from '@/components/Card'
-import { ErrorBanner } from '@/components/ErrorBanner'
 import { LoadingState } from '@/components/LoadingState'
 import { MetricGrid, MetricTile, type MetricTileLink } from '@/components/MetricTile'
-import { count, duration, type Translate } from './observationFormat'
+import { ObservationQueryError } from './ObservationCoverage'
+import { count, duration } from './observationFormat'
 import { withFields } from './observationLinks'
 import { withAspect, type ObservationSearch } from './observationSearch'
 
-/**
- * The open-alert number of "right now" — the strip's tile and the stability aspect's — and, when
- * the server considered fewer open alerts than there are, that it is a lower bound, in words.
- */
+/** The open-alert number of "right now": the strip's tile and the stability aspect's. */
 export function openAlertsTile(
-  live: Pick<ObservationLive, 'counts' | 'truncated'>,
-  t: Translate,
+  live: Pick<ObservationLive, 'counts'>,
   language: string,
-): { readonly value: string; readonly detail?: string } {
-  const value = count(live.counts.openAlerts, language)
-  return live.truncated.alerts
-    ? {
-        value: t('observation.live.atLeast', { value }),
-        detail: t('observation.live.alertsLowerBound'),
-      }
-    : { value }
+): { readonly value: string } {
+  return { value: count(live.counts.openAlerts, language) }
 }
 
 export function LiveStrip(props: {
@@ -70,7 +58,7 @@ export function LiveStrip(props: {
     >
       {live === undefined ? (
         props.error ? (
-          <ErrorBanner error={props.error} onRetry={props.onRetry} />
+          <ObservationQueryError error={props.error} onRetry={props.onRetry} size="compact" />
         ) : (
           <LoadingState size="compact" />
         )
@@ -104,16 +92,11 @@ export function LiveStrip(props: {
             />
             <MetricTile
               label={t('observation.live.openAlerts')}
-              {...openAlertsTile(live, t, i18n.language)}
+              {...openAlertsTile(live, i18n.language)}
               link={go('stability')}
               testid="observation-live-alerts"
             />
           </MetricGrid>
-          {live.truncated.open || live.truncated.interrupted ? (
-            <p className="muted observation-agg__note">
-              {t('observation.live.truncated', { limit: OBSERVATION_LIVE_LIMIT })}
-            </p>
-          ) : null}
         </div>
       )}
     </Card>

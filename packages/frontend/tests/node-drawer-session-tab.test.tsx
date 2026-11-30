@@ -86,24 +86,26 @@ const SAMPLE_SESSION: SessionViewResponse = {
   },
 }
 
-const originalFetch = globalThis.fetch
 beforeEach(() => {
-  globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
-    const url = typeof input === 'string' ? input : input.toString()
-    if (url.includes('/session')) {
-      return new Response(JSON.stringify(SAMPLE_SESSION), {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input.toString()
+      if (url.includes('/session')) {
+        return new Response(JSON.stringify(SAMPLE_SESSION), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      return new Response(JSON.stringify({ events: [], cursor: null }), {
         status: 200,
         headers: { 'content-type': 'application/json' },
       })
-    }
-    return new Response(JSON.stringify({ events: [], cursor: null }), {
-      status: 200,
-      headers: { 'content-type': 'application/json' },
-    })
-  }) as unknown as typeof globalThis.fetch
+    }),
+  )
 })
 afterEach(() => {
-  globalThis.fetch = originalFetch
+  vi.unstubAllGlobals()
   document.body.innerHTML = ''
 })
 

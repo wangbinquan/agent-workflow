@@ -108,7 +108,7 @@ describeV1Providers('RFC-398 epoch-1 codec corrections', (h) => {
       await copy.close()
     }
   }, 300_000)
-})
+}, { initialSourceVersion: 'pre-seq' })
 
 async function createOffline(h: V1Harness): Promise<OfflinePostgresqlDatabase> {
   const name = `rfc398_codec_${crypto.randomUUID().replaceAll('-', '')}`

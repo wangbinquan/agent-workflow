@@ -1,0 +1,53 @@
+{
+  "formatVersion": 1,
+  "epoch": 2,
+  "after": "0017_rfc633_observation_unit_viewers",
+  "provenance": {
+    "kind": "curated",
+    "sources": [
+      "design/RFC-633-observability-complete-live-statistics/design.md"
+    ],
+    "note": "RFC-633 independently authored viewer rows: the owner, a collaborator and an observer of the projected task of 0015, and the owner of the task that belongs to no unit. Seed rows represent a native installation at this history point; an ordinary upgrade adds an empty table, and the projection fills it from the facts afterwards (the history backfill of design section 6). No production projector, assembler, store or query was used to author values."
+  },
+  "rows": [
+    {
+      "table": "observation_unit_viewers",
+      "values": {
+        "unit_id": "rfc633-task-export",
+        "user_id": "rfc633-user-owner",
+        "role": "owner"
+      }
+    },
+    {
+      "table": "observation_unit_viewers",
+      "values": {
+        "unit_id": "rfc633-task-export",
+        "user_id": "rfc633-user-reviewer",
+        "role": "collaborator"
+      }
+    },
+    {
+      "table": "observation_unit_viewers",
+      "values": {
+        "unit_id": "rfc633-task-export",
+        "user_id": "rfc633-user-observer",
+        "role": "observer"
+      }
+    },
+    {
+      "table": "observation_unit_viewers",
+      "values": {
+        "unit_id": "rfc633-task-action-host",
+        "user_id": "rfc633-user-owner",
+        "role": "owner"
+      }
+    }
+  ],
+  "historyExpectations": [
+    {
+      "table": "observation_unit_viewers",
+      "rows": []
+    }
+  ],
+  "content": []
+}

@@ -40,4 +40,6 @@ export interface TaskDeletionParticipant {
   ): Promise<readonly { readonly id: string; readonly ownerUserId: string | null }[]>
   deleteRoot(taskId: string): Promise<void>
   recomputeAncestors(parentTaskId: string | null): Promise<void>
+  /** RFC-633 §7.2: the tasks above a deleted subtree, from `parentTaskId` up, nearest first. */
+  ancestors(parentTaskId: string | null): Promise<readonly string[]>
 }

@@ -55,6 +55,7 @@ import { ConflictError, NotFoundError } from '@/platform/errors/domainErrors'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import type { TaskDeletionCollaborationInTx } from '../application/ports/taskDeletionCollaboration'
 import type { TaskDeletionEffects } from '../application/ports/taskDeletionContentEffects'
+import type { TaskDeletionObservationPort } from '../application/ports/taskStatisticsProjection'
 import type { TaskExecutionPermits } from '../application/ports/taskExecutionPermits'
 import type { ActiveTaskExecutionParticipant } from '../application/ports/taskExecutionRuntimeParticipants'
 import { requireTaskDeletionEffects } from '../application/taskDeletionEffects'
@@ -98,6 +99,8 @@ export async function deleteTask(
     /** RFC-526: the deployment's deletion effects (required; the daemon gives its selection's). */
     effects: TaskDeletionEffects
     collaboration: TaskDeletionCollaborationInTx
+    /** RFC-633 §7.2: the run statistics projection's half of the deletion (absent: none). */
+    observation?: TaskDeletionObservationPort
   }>,
 ): Promise<DeleteTaskResult> {
   const effects = options.effects
@@ -229,6 +232,7 @@ export async function deleteTask(
   // one transaction (closes the resume/retry TOCTOU — §6.2).
   const release = await options.executionPermits.getTaskWriteSem(taskId).acquire()
   let deletedAudiences: Array<{ taskId: string; visibleUserIds: ReadonlySet<string> }> = []
+  let deletedTaskIds: readonly string[] = []
   // The claim this transaction fences is read from a `const`, never from the
   // mutable `maintenanceClaim`: the neutral primitive may replay the whole body
   // (SQLite retries a writer-contention BUSY, PostgreSQL a serialization
@@ -280,6 +284,16 @@ export async function deleteTask(
       // Explicit task-scoped deletes; committed lifecycle facts intentionally
       // survive task deletion as Event Center audit records.
       await collaboration.deleteFeedback(cascadeIds)
+      // RFC-633 §7.2: the statistics of the deleted subtree go in the same transaction — the
+      // projection tombstones them before their rows go, so a projection write racing this
+      // deletion cannot bring them back — and the tasks above it are marked.
+      if (options.observation !== undefined) {
+        await options.observation.deletedInTx(tx, {
+          taskIds: cascadeIds,
+          ancestorTaskIds: await participant.ancestors(row.parentTaskId),
+        })
+      }
+      deletedTaskIds = cascadeIds
       await participant.deleteRoot(taskId)
 
       await participant.recomputeAncestors(row.parentTaskId)
@@ -293,6 +307,8 @@ export async function deleteTask(
     release()
   }
 
+  // RFC-633 §7.2: the deletion committed — the statistics pages hear about it.
+  options.observation?.afterDeletedCommit(deletedTaskIds)
   // Best-effort disk cleanup (GC orphan-scan is the backstop). The exact plan
   // survives task-row deletion and is reused by boot recovery.
   const cleanup = await cleanupDeletedTaskResources(cleanupPlan, effects)

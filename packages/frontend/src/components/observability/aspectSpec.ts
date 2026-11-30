@@ -477,6 +477,22 @@ export function defaultBreakdown(
   return BY_PREFERENCE[aspect].find((by) => choices.includes(by)) ?? choices[0] ?? null
 }
 
+/**
+ * The dimension the "按…看" card shows: the one in the address when this scope offers it, else
+ * the aspect's default. RFC-633 §8.4: the summary request asks for the same one
+ * (`observationLazyBreakdowns`), so the card and the request never disagree.
+ */
+export function shownBreakdown(
+  aspect: ObservationAspect,
+  choices: readonly ObservationBy[],
+  by: ObservationBy | undefined,
+): ObservationBy | null {
+  if (choices.length === 0) return null
+  return by !== undefined && choices.includes(by)
+    ? by
+    : (defaultBreakdown(aspect, choices) ?? choices[0]!)
+}
+
 // --- the cards every scope of an aspect has ------------------------------------------------------
 
 /**

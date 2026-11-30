@@ -11,8 +11,6 @@
 // version) filters the rows; a filter on a part of each run has no unit list (422).
 
 import {
-  OBSERVATION_LIVE_LIMIT,
-  OBSERVATION_UNIT_LIMIT,
   OBSERVATION_UNIT_PAGE_SIZE,
   type ObservationCapabilityRef,
   type ObservationLabel,
@@ -37,6 +35,8 @@ import {
   withAttribute,
 } from './observationScope'
 import {
+  MEMORY_ENGINE_COVERAGE,
+  MEMORY_ENGINE_UNIT_LIMIT,
   scopeRowAttributes,
   scopeRowId,
   scopeRowLeadMs,
@@ -98,7 +98,6 @@ export function createUnitList(
       readonly capability: ObservationCapabilityRef | null
       readonly items: readonly ObservationUnitRow[]
       readonly total: number
-      readonly truncated: boolean
       readonly stageLabels: Readonly<Record<string, ObservationLabel>>
     }): Promise<ObservationUnitPage> =>
       identitiesOf(sources, request, [
@@ -109,16 +108,16 @@ export function createUnitList(
         scope: echoOf(request, input.capability, null, onlyLabelOf(request.only, { identities })),
         viewerScope: request.viewerScope,
         identities,
+        coverage: MEMORY_ENGINE_COVERAGE,
         from: query.from,
         to: query.to,
         items: input.items,
         total: input.total,
         page,
         pageSize,
-        truncated: input.truncated,
         stageLabels: input.stageLabels,
       }))
-    const nothing = { items: [], total: 0, truncated: false, stageLabels: {} } as const
+    const nothing = { items: [], total: 0, stageLabels: {} } as const
 
     // Calls that belong to no task have no units.
     if (position.type === 'platform')
@@ -135,14 +134,14 @@ export function createUnitList(
     const status = query.status
     const found: ScopeRows =
       status === 'running' || status === 'waiting'
-        ? await loader.activeRows(viewer, target, 'open', OBSERVATION_LIVE_LIMIT)
+        ? await loader.activeRows(viewer, target, 'open', MEMORY_ENGINE_UNIT_LIMIT)
         : status === 'interrupted'
-          ? await loader.activeRows(viewer, target, 'interrupted', OBSERVATION_LIVE_LIMIT)
+          ? await loader.activeRows(viewer, target, 'interrupted', MEMORY_ENGINE_UNIT_LIMIT)
           : await loader.windowRows(
               viewer,
               target,
               { from: query.from, to: query.to },
-              OBSERVATION_UNIT_LIMIT,
+              MEMORY_ENGINE_UNIT_LIMIT,
             )
 
     let capability: ObservationCapabilityRef | null = null
@@ -227,7 +226,6 @@ export function createUnitList(
       capability,
       items,
       total: sorted.length,
-      truncated: found.partial,
       stageLabels: reworkLabelsOf(pageLoad, items),
     })
   }

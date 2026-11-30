@@ -31,6 +31,7 @@ import {
   ExecutionStatusSchema,
   OBSERVATION_BUCKETS,
   OBSERVATION_CALL_PAGE_SIZE,
+  OBSERVATION_LIVE_PAGE_SIZE,
   OBSERVATION_TYPES,
   OBSERVATION_UNIT_PAGE_SIZE,
   OverviewResponseSchema,
@@ -943,9 +944,10 @@ export const ENDPOINTS: EndpointSpec[] = [
   { method: 'POST', path: '/api/runtimes/:name/probe' },
   { method: 'POST', path: '/api/runtimes/:name/enabled' },
 
-  // RFC-630: the run-observation page, computed on demand from the call ledger and the
-  // owners' facts. The numbers are covered by rfc630-*.test.ts and the routes by
-  // rfc630-observation-http.test.ts; this inventory covers the mounted app.
+  // RFC-630: the run-observation page; RFC-633: read from the statistics projection (the harness
+  // seeds a complete coverage, `seedCompleteStatisticsCoverage`). The numbers are covered by
+  // rfc630-*/rfc633-*.test.ts and the routes by rfc630-observation-http.test.ts; this inventory
+  // covers the mounted app.
   ...((): EndpointSpec[] => {
     // Thirty whole UTC days: a weekly trend and exactly thirty daily actual-spend buckets.
     const from = Date.UTC(2026, 8, 1)
@@ -959,12 +961,23 @@ export const ENDPOINTS: EndpointSpec[] = [
       unit: z.null(),
       only: z.null(),
     })
+    const coverage = z.object({
+      coveredFrom: z.number().nullable(),
+      complete: z.boolean(),
+      lagMs: z.number().nullable(),
+      failedUnits: count,
+      unfinishedProjected: z.boolean(),
+      version: count,
+    })
     const envelope = {
       asOf: z.number(),
       scope: everything,
       viewerScope: z.enum(['all', 'own']),
       identities: z.array(z.object({ id: z.string() })),
+      coverage,
     }
+    const page = <T extends z.ZodType>(item: T, pageSize: number) =>
+      z.object({ items: z.array(item), total: count, page: z.literal(1), pageSize: z.literal(pageSize) })
     return [
       {
         method: 'GET' as const,
@@ -976,7 +989,7 @@ export const ENDPOINTS: EndpointSpec[] = [
             from: z.literal(from),
             to: z.literal(to),
             viewerScope: z.enum(['all', 'own']),
-            partial: z.boolean(),
+            coverage,
             types: z.array(
               z.object({
                 type: z.enum(OBSERVATION_TYPES),
@@ -1010,7 +1023,8 @@ export const ENDPOINTS: EndpointSpec[] = [
             capability: z.null(),
             invoked: z.null(),
             hints: z.array(z.unknown()),
-            resolvedAlerts: z.array(z.unknown()),
+            candidates: z.object({}).passthrough(),
+            resolvedAlerts: page(z.unknown(), OBSERVATION_LIVE_PAGE_SIZE),
           }),
         },
       },
@@ -1029,7 +1043,6 @@ export const ENDPOINTS: EndpointSpec[] = [
             total: count,
             page: z.literal(1),
             pageSize: z.literal(OBSERVATION_UNIT_PAGE_SIZE),
-            truncated: z.boolean(),
           }),
         },
       },
@@ -1044,7 +1057,6 @@ export const ENDPOINTS: EndpointSpec[] = [
             total: count,
             page: z.literal(1),
             pageSize: z.literal(OBSERVATION_CALL_PAGE_SIZE),
-            truncated: z.boolean(),
           }),
         },
       },
@@ -1062,10 +1074,9 @@ export const ENDPOINTS: EndpointSpec[] = [
               interrupted: count,
               openAlerts: count,
             }),
-            truncated: z.object({ open: z.boolean(), interrupted: z.boolean() }),
             longestWaitMs: z.number().nullable(),
-            waiting: z.array(z.unknown()),
-            alerts: z.array(z.unknown()),
+            waiting: page(z.unknown(), OBSERVATION_LIVE_PAGE_SIZE),
+            alerts: page(z.unknown(), OBSERVATION_LIVE_PAGE_SIZE),
           }),
         },
       },
@@ -1078,7 +1089,6 @@ export const ENDPOINTS: EndpointSpec[] = [
             ...envelope,
             from: z.literal(from),
             to: z.literal(to),
-            partial: z.boolean(),
             totals: z.object({ calls: count, failedCalls: count, costNano: count, tokens }),
             earlier: z.object({ units: count, tokens: count, costNano: count }),
             // Scope "all": calls of deleted tasks and retired task kinds, inside the totals.
@@ -1092,6 +1102,12 @@ export const ENDPOINTS: EndpointSpec[] = [
           }),
         },
       },
+
+      // RFC-633 §9: statistic jobs of custom windows (state and result shapes locked by the
+      // rfc633-projection-* tests; the default e2e run hits all three).
+      { method: 'POST' as const, path: '/api/observability/jobs' },
+      { method: 'GET' as const, path: '/api/observability/jobs/:id' },
+      { method: 'DELETE' as const, path: '/api/observability/jobs/:id' },
 
       // RFC-371 v2: price lines per runtime and actual model (paths unchanged by RFC-630).
       {

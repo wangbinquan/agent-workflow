@@ -109,7 +109,12 @@ export function createGraphDevelopmentSuite(slug: string): GraphDevelopmentSuite
     daemon = await startDaemon({
       stubMode: 'graph-development',
       home,
-      extraEnv: { AW_E2E_OBSERVER_POLL_CAP_MS: '500', AW_E2E_OS_CADENCE_MS: '200' },
+      extraEnv: {
+        AW_E2E_OBSERVER_POLL_CAP_MS: '500',
+        AW_E2E_OS_CADENCE_MS: '200',
+        AW_E2E_LEASE_MS: '2000',
+        AW_E2E_RETRY_BACKOFF_CAP_MS: '1500',
+      },
     })
     daemonHandles.push(daemon)
     mocks = new SystemMockClient(
@@ -829,7 +834,12 @@ export function createGraphDevelopmentSuite(slug: string): GraphDevelopmentSuite
       daemon = await startDaemon({
         stubMode: 'graph-development',
         home: daemon.home,
-        extraEnv: { AW_E2E_OBSERVER_POLL_CAP_MS: '500', AW_E2E_OS_CADENCE_MS: '200' },
+        extraEnv: {
+          AW_E2E_OBSERVER_POLL_CAP_MS: '500',
+          AW_E2E_OS_CADENCE_MS: '200',
+          AW_E2E_LEASE_MS: '2000',
+          AW_E2E_RETRY_BACKOFF_CAP_MS: '1500',
+        },
       })
       daemonHandles.push(daemon)
       const recovered = await caseProjection()

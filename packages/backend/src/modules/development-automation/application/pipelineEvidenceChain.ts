@@ -13,6 +13,7 @@
 // collect 是读，不走 effect；fence 失败丢弃快照并带 backoff 重采（不打 provider
 // 风暴）。「还没跑完」永远不交给 repair Agent（anyRunning → wait）。
 
+import { effectiveE2eRetryBackoffMs } from '@/platform/background/daemonCadence'
 import type { AutomationPolicyContent } from '../domain/automationPolicy'
 import type { NextDecision } from '../domain/decision'
 import { pipelineProviderBindingSchema } from '../domain/digitalEmployee'
@@ -296,7 +297,12 @@ export async function handleCollectPipelineEvidence(
     if (!fence.ok) {
       await deps.persistCells(
         mission.id,
-        { '__pipeline.fenceRetryAt': knownCell(String(now + FENCE_RETRY_BACKOFF_MS), 'fence') },
+        {
+          '__pipeline.fenceRetryAt': knownCell(
+            String(now + effectiveE2eRetryBackoffMs(FENCE_RETRY_BACKOFF_MS)),
+            'fence',
+          ),
+        },
         { kind: 'pipeline-fence-discard', code: fence.code },
       )
       return 'collected' // 快照已丢弃；backoff 后 sweep 重采，不是故障。

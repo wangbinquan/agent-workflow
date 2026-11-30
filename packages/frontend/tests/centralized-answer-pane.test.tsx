@@ -53,7 +53,7 @@ beforeEach(() => {
   // jsdom lacks scrollIntoView; QuestionFormHandle.focus() calls it. 2026-07-10 the pane
   // auto-focuses the FIRST question on open, so EVERY renderDialog with questions now hits
   // focus() — patch file-wide (was previously only in the keyboard-nav describe).
-  Element.prototype.scrollIntoView = vi.fn()
+  vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
 })
 
 afterEach(() => {
@@ -1006,7 +1006,7 @@ describe('CentralizedAnswerDialog — cross-round keyboard navigation', () => {
   // jsdom doesn't implement Element.prototype.scrollIntoView; QuestionForm's focus() handle calls
   // it, so patch it (per the QuestionForm focus test) — otherwise focus() throws.
   beforeEach(() => {
-    Element.prototype.scrollIntoView = vi.fn()
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
   })
 
   // 用户 2026-07-10 —「点开处理待指派问题弹框时，默认 focus 第一个问题，好使用快捷键答题」。

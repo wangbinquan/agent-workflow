@@ -1,6 +1,7 @@
 // RFC-630 §7 (design/RFC-630-observability-scope-aspect-navigation/design.md) — the read
 // surface of the run-observation page: eight routes over one scope, one optional "only"
-// filter, one window and one set of measures.
+// filter, one window and one set of measures. RFC-633 §9 adds the three routes of statistic
+// jobs (a custom window computed in the background), and a summary may answer 202 with one.
 //
 // Same gate as every statistics route before them: `tasks:read`, tokens allowed. What a
 // caller may see is narrowed in the use cases by its `tasks:read:all` / `tasks:read:own`
@@ -9,12 +10,16 @@
 //   · `null` (not found, or not visible)              → 404 `observation-not-found`
 //   · a redirect (the task hosts a case's round)      → 409 with `{ type, unitId }` of the case
 //   · what the use cases throw (`observationUnsupported`) passes through (422 with its reason)
+//   · a window the statistics do not cover yet (`observationNotCovered`) passes through (409)
+//   · a summary computed by a statistic job                   → 202 with `{ job }`
 
 import type { Context, Hono } from 'hono'
 import type { z } from 'zod'
 import {
   ObservationActualQuerySchema,
   ObservationCallsQuerySchema,
+  ObservationJobParamsSchema,
+  ObservationJobRequestSchema,
   ObservationLiveQuerySchema,
   ObservationScopesQuerySchema,
   ObservationSummaryQuerySchema,
@@ -31,12 +36,24 @@ import {
   OBSERVATION_HOST_TASK_CODE,
   OBSERVATION_NOT_FOUND_CODE,
   isObservationRedirect,
+  type ObservationJobs,
   type ObservationQueries,
   type ObservationRedirect,
 } from '../../application/process/observationApi'
 
 export interface ObservabilityRouteDependencies {
   readonly queries: ObservationQueries
+  /** RFC-633 §9: statistic jobs. */
+  readonly jobs: ObservationJobs
+}
+
+/** The body of a request, as JSON; an unreadable body is an invalid one. */
+async function bodyOf(c: Context): Promise<unknown> {
+  try {
+    return await c.req.json()
+  } catch {
+    return undefined
+  }
 }
 
 function parse<T extends z.ZodType>(schema: T, value: unknown): z.infer<T> {
@@ -93,13 +110,53 @@ export function mountObservabilityRoutes(app: Hono, deps: ObservabilityRouteDepe
       path: '/api/observability/summary',
       summary: 'Measures, trend, breakdowns, human gates and hints of one scope in a window',
     },
+    async (c) => {
+      const result = found(
+        await deps.queries.summary(actorOf(c), parse(ObservationSummaryQuerySchema, c.req.query())),
+      )
+      // RFC-633 §8.1: computed in the background; the page follows the job.
+      return 'job' in result ? c.json(result, 202) : c.json(result)
+    },
+  )
+  registerRoute(
+    app,
+    {
+      ...gate,
+      method: 'POST',
+      path: '/api/observability/jobs',
+      summary: 'Start (or join) the background computation of a summary and its actual spend',
+    },
+    async (c) =>
+      c.json(
+        await deps.jobs.request(actorOf(c), parse(ObservationJobRequestSchema, await bodyOf(c))),
+        202,
+      ),
+  )
+  registerRoute(
+    app,
+    {
+      ...gate,
+      method: 'GET',
+      path: '/api/observability/jobs/:id',
+      summary: 'State, progress and result of a statistic job',
+    },
+    async (c) =>
+      c.json(
+        found(await deps.jobs.get(actorOf(c), parse(ObservationJobParamsSchema, c.req.param()).id)),
+      ),
+  )
+  registerRoute(
+    app,
+    {
+      ...gate,
+      method: 'DELETE',
+      path: '/api/observability/jobs/:id',
+      summary: 'Stop following a statistic job; the last follower stops it',
+    },
     async (c) =>
       c.json(
         found(
-          await deps.queries.summary(
-            actorOf(c),
-            parse(ObservationSummaryQuerySchema, c.req.query()),
-          ),
+          await deps.jobs.cancel(actorOf(c), parse(ObservationJobParamsSchema, c.req.param()).id),
         ),
       ),
   )

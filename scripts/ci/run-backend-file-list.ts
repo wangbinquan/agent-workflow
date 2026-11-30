@@ -281,6 +281,17 @@ export async function runBackendFileList(options: RunBackendFileListOptions): Pr
     weights,
   })
   const baseEnv = options.env ?? process.env
+  const pgUrlEnvKeys = [
+    'AW_TEST_POSTGRESQL_URL',
+    'RFC357_DATABASE_URL',
+    'RFC359_DATABASE_URL',
+  ] as const
+  const activePgUrls = pgUrlEnvKeys.filter((key) => (baseEnv[key]?.trim().length ?? 0) > 0)
+  if (workers > 1 && activePgUrls.length > 0 && baseEnv.AW_TEST_PROVIDERS?.trim() !== 'sqlite') {
+    throw new Error(
+      `Refusing to run run-backend-file-list with --workers=${workers} while shared PostgreSQL URL env(s) [${activePgUrls.join(', ')}] are set without AW_TEST_PROVIDERS=sqlite; use per-slot PG provisioning or --workers=1.`,
+    )
+  }
   const spawnChannel =
     options.spawnChannel ??
     ((command, cwd, workerEnv) => defaultSpawnChannel(command, cwd, workerEnv, workers > 1))

@@ -1,6 +1,8 @@
 import type { TaskExecutionPermitRegistry } from '@/modules/task-execution/composition'
 import { composeTaskExecutionParticipantBindings } from './crossContextClosure'
 import type { HistoryRestrictionPort } from '@/platform/contracts/historyRestriction'
+import type { ProcessFactChangeSink } from '@/platform/contracts/processFactChanges'
+import { createLogger } from '@/platform/logging/logger'
 import type { CodeHistoryQueryReader as ImportedCodeHistoryReader } from '@/modules/code-capability/composition/historyQueries'
 import { composeHumanGateTaskLockPort } from '@/modules/task-execution/composition'
 import { createTaskWorktreeLocator } from '@/modules/task-execution/composition'
@@ -139,6 +141,11 @@ export interface ProviderAppOwnerInput<P extends DatabaseProvider> {
   readonly databaseMigration: DatabaseMigrationModule
   readonly portArtifacts: PortArtifactOperations
   readonly integrationIdentityAccess: IntegrationTriggerIdentityAccess
+  /**
+   * RFC-633 §2.3 / D7: the session's "facts changed" sink for the workgroup room's event-less
+   * writes (bootstrap binds it to the run observation composed below once it exists).
+   */
+  readonly processFactChanges?: ProcessFactChangeSink
   readonly modules: Readonly<{
     core: SelectedDaemonProviderCore<P>
     repository: DaemonRepositoryCredentials
@@ -370,6 +377,9 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
     broadcast(taskId, event) {
       taskBroadcaster.broadcast(TASK_CHANNEL(taskId), { id: -1, ...event })
     },
+    ...(input.processFactChanges === undefined
+      ? {}
+      : { processFactChanges: input.processFactChanges }),
   })
 
   const integrationRoutes: ProviderAppCompositionInput<
@@ -441,6 +451,35 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
           opencodeVersion: input.opencodeVersion,
           dbVersion: input.dbVersion,
           databaseIdentity: createDatabaseHealthIdentity(input.db, core.provider),
+          // RFC-633 §12 / T15: the run statistics' delay, backlog and consumers' dead letters.
+          statistics: async () => {
+            const deadLetter = async (consumerId: string) =>
+              (
+                await eventCenter.committedEvents.queries.deliveryPage({
+                  page: 1,
+                  limit: 1,
+                  stage: 'consumer-delivery',
+                  state: 'dead-letter',
+                  producer: null,
+                  family: null,
+                  aggregateId: null,
+                  consumerId,
+                })
+              ).total
+            const [projection, task, collaboration] = await Promise.all([
+              observability.projection.health(Date.now()),
+              deadLetter('observation-projection-task'),
+              deadLetter('observation-projection-collaboration'),
+            ])
+            return {
+              ...projection,
+              deadLetters: {
+                'observation-projection-task': task,
+                'observation-projection-collaboration': collaboration,
+              },
+              readers: observability.statisticsReaders.state(),
+            }
+          },
         }),
         identityAccess: identityAccess.diagnostics,
         database: core.healthDatabase,
@@ -471,6 +510,7 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
   // analysis runs on the same system-agent family as narratives.
   const processOwners = composeOwnerIdentityQueries(input.db)
   const processWorkflows = createWorkflowExecutionQueries(input.db)
+  const observationLog = createLogger('run-observation')
   const observability = composeRunObservation({
     db: input.db,
     runtimes: runtimeManagement.observations,
@@ -502,6 +542,13 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
     }),
     schedule: async () => (await configuration.read()).processInsightSchedule ?? 'manual',
     writable: () => core.sourceWriteWindow.writable(),
+    // RFC-633: the projection's and the statistic jobs' background failures go to the daemon log.
+    report: (error: unknown) => {
+      observationLog.error('run observation background work failed', {
+        error: error instanceof Error ? error.message : String(error),
+        ...(error instanceof Error && error.stack !== undefined ? { stack: error.stack } : {}),
+      })
+    },
   })
   const platformRoutes: ProviderAppCompositionInput<SelectedDaemonProviderCore<P>>['platform'] =
     Object.freeze({
@@ -788,6 +835,7 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
     composition,
     resourcePackageApplyActivity: resourcePackageBinding.applyActivity,
     processInsights: observability.insights,
+    observationProjection: observability.projection,
   })
 }
 
@@ -848,4 +896,9 @@ export interface ProviderAppComposition<P extends DatabaseProvider> {
   readonly resourcePackageApplyActivity: ResourcePackageApplyActivityQuery
   /** RFC-616: the queue of text-theme analyses, worked by the session's background job. */
   readonly processInsights: RunObservation['insights']
+  /**
+   * RFC-633: the run statistics projection's participants — bootstrap binds the modules' sinks and
+   * ports to them, runs its jobs and relays its frames to `/ws/observation`.
+   */
+  readonly observationProjection: RunObservation['projection']
 }

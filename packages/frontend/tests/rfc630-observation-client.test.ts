@@ -15,6 +15,11 @@
 // response is shown only for the window it was computed for, so a new time range never shows the
 // old range's numbers while it loads (B8); a 4xx is an answer and is not asked for again (B11.3);
 // the platform type has no actual spend, while every kind of system work has (B7).
+//
+// RFC-633 (design/RFC-633-observability-complete-live-statistics): the summary asks for the one
+// breakdown the page shows besides stage and cause, so picking another dimension asks once for it;
+// a fixed period is keyed by its preset and asks for the period up to the moment of each request
+// (see rfc633-observation-queries.test.ts for the rest of RFC-633's data layer).
 import { createElement, type ReactNode } from 'react'
 import { QueryClient, QueryClientProvider, focusManager } from '@tanstack/react-query'
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
@@ -446,19 +451,24 @@ describe('RFC-630 queries: from the address to the requests', () => {
       }),
       anchor,
     )
-    // The window, and with it the range the address states (kept out of keys and requests).
+    // The window, and with it the range the address states (kept out of keys and requests) and,
+    // RFC-633, the fixed period it is (in the keys instead of the two ends).
     const window = {
       ...observationStatsWindow({ from: anchor - 7 * DAY, to: anchor }),
       range: '7d',
+      preset: '7d',
     }
     expect(args.window).toEqual(window)
     expect(args.future).toBe(false)
+    // The records show no breakdown: the summary asks for what the overview shows (by type), so
+    // switching aspect keeps the one summary.
     expect(args.summary).toEqual({
       position: ALL,
       only: null,
       window,
       compare: 'off',
       split: null,
+      breakdowns: ['type'],
     })
     expect(args.units).toEqual({
       position: ALL,
@@ -538,17 +548,22 @@ describe('RFC-630 queries: from the address to the requests', () => {
     expect([origin.units, origin.live, origin.actual].every((value) => value !== null)).toBe(true)
   })
 
-  test('the summary request ignores the aspect, the dimension, the gate kind and the records', () => {
+  // RFC-633 §8.4: the summary depends on the aspect only through the breakdown the "按…看" card
+  // shows — stage and cause always come, any other dimension is asked for when it is shown.
+  test('the summary request ignores the aspect, the gate kind and the records; another dimension is asked for', () => {
     const key = (raw: Record<string, unknown>) =>
       observationStatsKeys.summary(observationArgs(validate(raw), anchor).summary!)
     const base = key({ type: 'workflow', cap: 'wf' })
     for (const raw of [
-      { aspect: 'cost', by: 'model' },
+      { aspect: 'cost' },
       { aspect: 'human', gate: 'review', by: 'gate' },
       { aspect: 'records', status: 'failed', sort: 'cost', page: 3, q: 'x' },
       { aspect: 'time', by: 'stage' },
+      { aspect: 'cost', by: 'cause' },
+      { aspect: 'cost', by: 'unit' },
     ])
-      expect(key({ type: 'workflow', cap: 'wf', ...raw })).toEqual(base)
+      expect(key({ type: 'workflow', cap: 'wf', ...raw }), JSON.stringify(raw)).toEqual(base)
+    expect(key({ type: 'workflow', cap: 'wf', aspect: 'cost', by: 'model' })).not.toEqual(base)
     expect(key({ type: 'workflow', cap: 'wf', range: '7d' })).not.toEqual(base)
     expect(key({ type: 'workflow', cap: 'wf', only: 'agent:a' })).not.toEqual(base)
     expect(key({ type: 'workflow', cap: 'wf', compare: 'period' })).not.toEqual(base)
@@ -716,12 +731,12 @@ describe('RFC-630 queries: refetch rules (fake timers)', () => {
         : response(bodyOf(url, 'running'))
     const unitArgs = { type: 'workflow' as const, unitId: 't-1', only: null }
     const hook = renderHook(
-      ({ page }) => {
+      ({ page, refreshedAt }: { page: number; refreshedAt: number | null }) => {
         const unit = useObservationUnit(unitArgs)
         const calls = useObservationUnitCalls({ ...unitArgs, page }, { unfinished: true })
-        return { unit, calls, fetching: useObservationFetching() }
+        return { unit, calls, fetching: useObservationFetching(refreshedAt) }
       },
-      { wrapper, initialProps: { page: 1 } },
+      { wrapper, initialProps: { page: 1, refreshedAt: null as number | null } },
     )
     await flush()
     expect(hook.result.current.fetching).toBe(false)
@@ -737,14 +752,14 @@ describe('RFC-630 queries: refetch rules (fake timers)', () => {
     expect(seen.every((value) => !value)).toBe(true)
 
     // Another page of its calls: the first read of that key is waited on.
-    hook.rerender({ page: 2 })
+    hook.rerender({ page: 2, refreshedAt: null })
     await flush()
     expect(hook.result.current.fetching).toBe(true)
     release!()
     await flush()
     expect(hook.result.current.fetching).toBe(false)
 
-    // A refresh asks for the unit again: waited on until it arrives (held back here).
+    // RFC-633: an invalidation the page makes by itself (a change frame) is not waited on.
     let answer: (() => void) | null = null
     reply = (url) =>
       new Promise<Response>((resolve) => {
@@ -756,23 +771,39 @@ describe('RFC-630 queries: refetch rules (fake timers)', () => {
       })
     act(() => void client.invalidateQueries({ queryKey: OBSERVATION_STATS_QUERY }))
     await flush()
+    expect(hook.result.current.fetching).toBe(false)
+    answer!()
+    await flush()
+
+    // A refresh asks for the unit again: waited on until it arrives (held back here).
+    answer = null
+    hook.rerender({ page: 2, refreshedAt: Date.now() + 1 })
+    act(() => void client.invalidateQueries({ queryKey: OBSERVATION_STATS_QUERY }))
+    await flush()
     expect(hook.result.current.fetching).toBe(true)
     answer!()
     await flush()
     expect(hook.result.current.fetching).toBe(false)
   })
 
+  // RFC-633: a refetch the page makes by itself (a change frame invalidates the query) is not waited
+  // on — only a key's first read, and what "刷新" asked for (`refreshedAt`) until it arrives.
   test('what the page waits on, as a rule', () => {
-    const query = (endpoint: string, data: unknown, isInvalidated = false) => ({
+    const query = (endpoint: string, data: unknown, dataUpdatedAt = 1_000) => ({
       queryKey: [...OBSERVATION_STATS_QUERY, endpoint],
-      state: { data, isInvalidated },
+      state: { data, dataUpdatedAt },
     })
     expect(observationWaitedOn(query('summary', undefined))).toBe(true)
     expect(observationWaitedOn(query('unitCalls', undefined))).toBe(true)
     expect(observationWaitedOn(query('unit', { kind: 'detail' }))).toBe(false)
-    expect(observationWaitedOn(query('unit', { kind: 'detail' }, true))).toBe(true)
+    // Asked for again by "刷新" after the reading on screen was taken: waited on until it arrives.
+    expect(observationWaitedOn(query('unit', { kind: 'detail' }, 1_000), 2_000)).toBe(true)
+    expect(observationWaitedOn(query('summary', { kind: 'summary' }, 3_000), 2_000)).toBe(false)
     expect(observationWaitedOn(query('live', undefined))).toBe(false)
-    expect(observationWaitedOn(query('insight', undefined, true))).toBe(false)
+    expect(observationWaitedOn(query('insight', undefined), 2_000)).toBe(false)
+    // A statistic job shows its own progress.
+    expect(observationWaitedOn(query('job', undefined))).toBe(false)
+    expect(observationWaitedOn(query('jobStart', undefined))).toBe(false)
   })
 
   test('a redirect to the case is not polled', async () => {
@@ -811,7 +842,9 @@ describe('RFC-630 queries: refetch rules (fake timers)', () => {
     expect(calls()).toBe(2)
   })
 
-  test('the window end moves only when the range changes or on refresh', async () => {
+  // RFC-633: the anchor still says where a range ends for the sentences and the text-theme
+  // analysis; a fixed period's requests ask up to their own moment whatever it is.
+  test('the anchor moves only when the range changes or on refresh', async () => {
     vi.useFakeTimers()
     const t0 = Date.UTC(2026, 10, 27, 8, 0)
     vi.setSystemTime(t0)
@@ -833,8 +866,8 @@ describe('RFC-630 queries: refetch rules (fake timers)', () => {
     // Another range: a new end.
     hook.rerender({ search: validate({ aspect: 'cost', range: '7d' }) })
     expect(hook.result.current.anchor).toBe(t0 + 5_000)
-    // Refresh: a new end. A preset's window moved with it, so its windowed requests go out by
-    // their new keys; only the requests without a window are asked again by their own.
+    // Refresh: a new end. A custom period's window moved with it, so its windowed requests go out
+    // by their new keys; the requests without a window are asked again by their own.
     vi.setSystemTime(t0 + 9_000)
     act(() => hook.result.current.refresh())
     expect(hook.result.current.anchor).toBe(t0 + 9_000)
@@ -867,7 +900,9 @@ describe('RFC-630 queries: refetch rules (fake timers)', () => {
     expect(hook.result.current.anchor).toBe(t0 + 13_000)
   })
 
-  test('changing aspect asks for no new summary; a new scope never shows the old answer', async () => {
+  // RFC-633 §8.4: the summary carries the breakdown the page shows; picking another dimension asks
+  // once for it, and a dimension already read is not asked for again.
+  test('changing aspect asks for no new summary, another dimension once; a new scope never shows the old answer', async () => {
     vi.useFakeTimers()
     const usePage = (search: ObservationSearch) => {
       const { anchor } = useObservationAnchor(search)
@@ -880,9 +915,9 @@ describe('RFC-630 queries: refetch rules (fake timers)', () => {
     })
     await flush()
     expect(summaries()).toBe(1)
-    expect(hook.result.current.data?.scope.type).toBeNull()
+    expect(hook.result.current.summary?.scope.type).toBeNull()
     for (const search of [
-      validate({ aspect: 'cost', by: 'model' }),
+      validate({ aspect: 'cost' }),
       validate({ aspect: 'human', gate: 'review', by: 'gate' }),
       validate({ aspect: 'records', status: 'failed', page: 2 }),
     ]) {
@@ -890,6 +925,16 @@ describe('RFC-630 queries: refetch rules (fake timers)', () => {
       await flush()
     }
     expect(summaries()).toBe(1)
+    // Another dimension: asked for once, by name; asked for again it is read from the cache.
+    hook.rerender({ search: validate({ aspect: 'cost', by: 'model' }) })
+    await flush()
+    expect(summaries()).toBe(2)
+    expect(requests.at(-1)!.searchParams.get('breakdowns')).toBe('model')
+    hook.rerender({ search: validate({ aspect: 'overview' }) })
+    await flush()
+    hook.rerender({ search: validate({ aspect: 'cost', by: 'model' }) })
+    await flush()
+    expect(summaries()).toBe(2)
     // A new scope: one more request, and until it answers the old answer is kept but not shown.
     let release: () => void = () => {}
     reply = (url) =>
@@ -900,12 +945,12 @@ describe('RFC-630 queries: refetch rules (fake timers)', () => {
         : response(bodyOf(url))
     hook.rerender({ search: validate({ type: 'workflow' }) })
     await flush()
-    expect(summaries()).toBe(2)
+    expect(summaries()).toBe(3)
     expect(hook.result.current.query.data).toBeDefined()
-    expect(hook.result.current.data).toBeUndefined()
+    expect(hook.result.current.summary).toBeUndefined()
     release()
     await flush()
-    expect(hook.result.current.data?.scope.type).toBe('workflow')
+    expect(hook.result.current.summary?.scope.type).toBe('workflow')
   })
 })
 
@@ -936,6 +981,25 @@ describe('RFC-630 queries: what "刷新" asks for again', () => {
       observationStatsKeys.unit({ type: 'workflow', unitId: 't', only: null }),
       observationStatsKeys.unitCalls({ type: 'workflow', unitId: 't', only: null, page: 1 }),
       observationStatsKeys.live({ position: WF, only: null }),
+      // RFC-633: a statistic job is followed by its id, and a fixed period by its preset.
+      observationStatsKeys.job(WF, 'job-1'),
+      observationStatsKeys.summary({
+        position: WF,
+        only: null,
+        window: { ...WINDOW, preset: '7d' },
+        compare: 'off',
+        split: null,
+      }),
+      observationStatsKeys.units({
+        position: WF,
+        only: null,
+        window: { ...WINDOW, preset: '30d' },
+        status: 'all',
+        q: null,
+        sort: 'start',
+        direction: 'desc',
+        page: 1,
+      }),
     ]
     const insight = observationInsightKey({
       kind: 'workflow',
@@ -989,7 +1053,9 @@ describe('RFC-630 queries: what "刷新" asks for again', () => {
     expect(hook.result.current.summary.data).toBeDefined()
   })
 
-  test('a preset: one request by the new key, the old key is not asked again', async () => {
+  // RFC-633: a fixed period is keyed by its preset, so "刷新" asks again by the same key — for the
+  // period up to the moment of the new request.
+  test('a preset: one request again, by the same key, up to the new moment', async () => {
     vi.useFakeTimers()
     const t0 = Date.UTC(2026, 10, 27, 8, 0)
     vi.setSystemTime(t0)
@@ -1007,7 +1073,7 @@ describe('RFC-630 queries: what "刷新" asks for again', () => {
     await flush()
     const asked = requests.filter((url) => url.pathname === '/api/observability/summary')
     expect(asked.map((url) => Number(url.searchParams.get('to')))).toEqual([t0, t0 + HOUR])
-    expect(hook.result.current.summary.data).toBeDefined()
+    expect(hook.result.current.summary.summary).toBeDefined()
   })
 })
 
@@ -1033,7 +1099,7 @@ describe('RFC-630 queries: a new time range never shows the old range’s number
       initialProps: { search: validate({}) },
     })
     await flush()
-    const first = hook.result.current.data!
+    const first = hook.result.current.summary!
     expect(first.to - first.from).toBe(30 * DAY)
     let release: () => void = () => {}
     reply = (url) =>
@@ -1045,10 +1111,10 @@ describe('RFC-630 queries: a new time range never shows the old range’s number
     hook.rerender({ search: validate({ range: '7d' }) })
     await flush()
     expect(hook.result.current.query.data).toBeUndefined()
-    expect(hook.result.current.data).toBeUndefined()
+    expect(hook.result.current.summary).toBeUndefined()
     release()
     await flush()
-    const next = hook.result.current.data!
+    const next = hook.result.current.summary!
     expect(next.to - next.from).toBe(7 * DAY)
   })
 
@@ -1065,7 +1131,7 @@ describe('RFC-630 queries: a new time range never shows the old range’s number
       { wrapper },
     )
     await flush()
-    const first = hook.result.current.summary.data!
+    const first = hook.result.current.summary.summary!
     expect(first.to).toBe(t0)
     let release: () => void = () => {}
     reply = (url) =>
@@ -1079,11 +1145,11 @@ describe('RFC-630 queries: a new time range never shows the old range’s number
     await flush()
     // The window moved by an hour; what is on screen is still the reading of a moment ago, and
     // the query says it is being read again.
-    expect(hook.result.current.summary.data).toBe(first)
+    expect(hook.result.current.summary.summary).toBe(first)
     expect(hook.result.current.summary.query.isFetching).toBe(true)
     release()
     await flush()
-    expect(hook.result.current.summary.data!.to).toBe(t0 + HOUR)
+    expect(hook.result.current.summary.summary!.to).toBe(t0 + HOUR)
   })
 
   // The pickers of the scope bar (counts, the newest units, the "partial" line) are of a window

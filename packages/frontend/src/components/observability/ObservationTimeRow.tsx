@@ -7,7 +7,13 @@
 // the row and the range on screen stays as it was. A custom range wholly in the future falls back
 // to the last 30 days, and the row says so. For one task or case the row is one sentence: it is
 // read over its whole course, with no time range.
-import { useEffect, useId, useState, type ReactElement } from 'react'
+//
+// RFC-633 proposal §4.1 / §4.2: beside the controls, how fresh the numbers are (`status`, the page's
+// `ObservationFreshness`); a custom range that is one of the presets is applied as that preset, so
+// it is shown live (`observationPresetOf`); a range that starts before the 366-day retention is
+// counted from the retention's start, and the row says so; a period comparison without a baseline
+// says why — the previous period is beyond the retention, or not yet in the history backfill.
+import { useEffect, useId, useState, type ReactElement, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   observationLevel,
@@ -18,13 +24,16 @@ import { FilterBar, FilterField } from '@/components/FilterBar'
 import { TextInput } from '@/components/Form'
 import { Segmented } from '@/components/Segmented'
 import { Select } from '@/components/Select'
-import { scopeWords } from './observationFormat'
+import { dateTime, scopeWords } from './observationFormat'
 import { withFields } from './observationLinks'
 import {
+  OBSERVATION_RETENTION_MS,
   OBSERVATION_SEARCH_RANGES,
   customRangeOf,
   observationDateTimeText,
   observationPositionOf,
+  observationPresetOf,
+  observationRetentionOf,
   observationWindow,
   type ObservationRangeError,
   type ObservationSearch,
@@ -43,8 +52,10 @@ export function ObservationTimeRow(props: {
   future: boolean
   /** The summary on screen: its revisions and the comparison it was computed with. */
   summary: ObservationSummary | undefined
+  /** RFC-633: how fresh the numbers on screen are, shown under the controls. */
+  status?: ReactNode
 }): ReactElement {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { search, viewerScope, summary } = props
   const errorId = useId()
   const position = observationPositionOf(search)
@@ -90,15 +101,24 @@ export function ObservationTimeRow(props: {
     props.onSearch(withFields(search, { range: next, from: undefined, to: undefined }, viewerScope))
   }
   const apply = () => {
-    const result = customRangeOf(fromText, toText, Date.now())
+    const now = Date.now()
+    const result = customRangeOf(fromText, toText, now)
     if (!result.ok) {
       setError(result.error)
       return
     }
     setError(null)
     setEditing(false)
+    // RFC-633 proposal §4.2: a custom range that is one of the presets is that preset, shown live.
+    const preset = observationPresetOf(result.from, result.to, now)
     props.onSearch(
-      withFields(search, { range: 'custom', from: result.from, to: result.to }, viewerScope),
+      withFields(
+        search,
+        preset === null
+          ? { range: 'custom', from: result.from, to: result.to }
+          : { range: preset, from: undefined, to: undefined },
+        viewerScope,
+      ),
     )
   }
 
@@ -122,6 +142,16 @@ export function ObservationTimeRow(props: {
   const versionType = position.type === 'digital-employee' ? 'digital-employee' : 'workflow'
   const shown = summary?.compare
   const { noun } = scopeWords(position.type, t)
+  // RFC-633 proposal §4.2: a range that starts before the retention is counted from its start.
+  const clipped = observationRetentionOf(window, props.anchor) === 'clipped'
+  const compareBasis =
+    shown === undefined || shown.mode === 'off'
+      ? null
+      : shown.unavailable !== undefined
+        ? t(`observation.compare.unavailable.${shown.unavailable}`)
+        : shown.baselineUnits === 0
+          ? t('observation.compare.noBaseline')
+          : t(`observation.compare.basis.${shown.mode}`, { count: shown.baselineUnits, noun })
 
   return (
     <div className="stack--sm" data-testid="observation-time-row">
@@ -226,13 +256,23 @@ export function ObservationTimeRow(props: {
           {t('observation.range.future')}
         </p>
       ) : null}
-      {shown !== undefined && shown.mode !== 'off' ? (
-        <p className="muted observation-agg__note" data-testid="observation-compare-basis">
-          {shown.baselineUnits === 0
-            ? t('observation.compare.noBaseline')
-            : t(`observation.compare.basis.${shown.mode}`, { count: shown.baselineUnits, noun })}
+      {clipped ? (
+        <p className="muted observation-agg__note" data-testid="observation-range-retention">
+          {t('observation.range.retentionClipped', {
+            from: dateTime(props.anchor - OBSERVATION_RETENTION_MS, i18n.language),
+          })}
         </p>
       ) : null}
+      {props.status}
+      {compareBasis === null ? null : (
+        <p
+          className="muted observation-agg__note"
+          data-testid="observation-compare-basis"
+          {...(shown?.unavailable === undefined ? {} : { 'data-unavailable': shown.unavailable })}
+        >
+          {compareBasis}
+        </p>
+      )}
     </div>
   )
 }

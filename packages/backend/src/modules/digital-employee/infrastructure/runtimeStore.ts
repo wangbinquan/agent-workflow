@@ -31,7 +31,15 @@ import { EMPLOYEE_TERMINAL_CATALOG_CANCELED_KINDS } from '@agent-workflow/shared
 import { z } from 'zod'
 
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
-import { affectedRows, databaseSessionFor } from '@/platform/persistence/databaseTransaction'
+import {
+  affectedRows,
+  databaseSessionFor,
+  queueAfterCommit,
+} from '@/platform/persistence/databaseTransaction'
+import {
+  NO_PROCESS_FACT_CHANGES,
+  type ProcessFactChangeSink,
+} from '@/platform/contracts/processFactChanges'
 import { ConflictError, NotFoundError } from '@/platform/errors/domainErrors'
 import type {
   AttentionBindingRecord,
@@ -333,6 +341,11 @@ export interface RuntimePersistenceOptions {
    * 由组合根注入；缺席时 `admitReactionDispatch` 抛错，结算也不收口 claim（旧装配路径）。
    */
   readonly reactionAdmission?: (tx: PersistenceDb) => ReactionExecutionAdmissionParticipantV1
+  /**
+   * RFC-633 §2.3 / D7: told after a committed write of a case's rounds, metering receipts,
+   * members or owner — none of them carries an event. Absent: nobody listens.
+   */
+  readonly processFactChanges?: ProcessFactChangeSink
 }
 
 export function createRuntimePersistence(
@@ -342,6 +355,12 @@ export function createRuntimePersistence(
   const session = databaseSessionFor(db)
   const engine = session.engine
   const maxEmployeeOutcomeGroups = 50_000
+  const factChanges = options.processFactChanges ?? NO_PROCESS_FACT_CHANGES
+  /** RFC-633 D8: announced once the write's transaction commits (now, outside one). */
+  const caseFactsChanged = (handle: object, caseId: string): void => {
+    if (factChanges === NO_PROCESS_FACT_CHANGES) return
+    queueAfterCommit(handle, () => factChanges.changed({ caseIds: [caseId] }))
+  }
   return {
     async createCase(input) {
       await session.transaction(async (tx) => {
@@ -573,6 +592,8 @@ export function createRuntimePersistence(
           tx.select().from(employeeCases).where(eq(employeeCases.id, input.caseId)),
         )
         if (updated === undefined) throw new Error('employee case disappeared while metering')
+        // RFC-633 §2.3: a metering receipt and the case's consumed totals.
+        if (applied) caseFactsChanged(tx, input.caseId)
         return { applied, caseRecord: caseRecord(updated) }
       })
     },
@@ -617,6 +638,8 @@ export function createRuntimePersistence(
             })),
           )
         }
+        // RFC-633 §2.3: owner and members decide who sees the case's statistics.
+        caseFactsChanged(tx, input.caseId)
         return {
           previousOwnerUserId: current.ownerUserId,
           previousMemberUserIds: before.map((row) => row.userId),
@@ -1451,18 +1474,23 @@ export function createRuntimePersistence(
             updatedAt: input.round.createdAt,
           })
         }
+        // RFC-633 §2.3: a new round (and the case's current work item).
+        caseFactsChanged(tx, input.round.caseId)
         return true
       })
     },
 
     async markRoundRunning(roundId, executionRef, now) {
       const { employeeReactionRounds } = tablesOf(db)
-      await db
+      const started = await db
         .update(employeeReactionRounds)
         .set({ state: 'running', executionRef, updatedAt: now })
         .where(
           and(eq(employeeReactionRounds.id, roundId), eq(employeeReactionRounds.state, 'planned')),
         )
+        .returning({ caseId: employeeReactionRounds.caseId })
+      // RFC-633 §2.3: the round started.
+      for (const row of started) caseFactsChanged(db, row.caseId)
     },
 
     async adoptLegacyReactionLaunches(input) {
@@ -1776,6 +1804,8 @@ export function createRuntimePersistence(
             createdAt: input.now,
           })
         }
+        // RFC-633 §2.3: the round went back to planned with a new attempt.
+        caseFactsChanged(tx, round.caseId)
       })
     },
 
@@ -2099,6 +2129,9 @@ export function createRuntimePersistence(
             occurredAt: input.now,
           })
         }
+        // RFC-633 §2.3: the round settled (and its contexts moved); a state change also reaches
+        // the statistics once its lifecycle outbox entry is published.
+        caseFactsChanged(tx, round.caseId)
       })
     },
 

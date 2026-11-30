@@ -65,7 +65,8 @@ export const observationZh = {
     asOf: '数据截至 {{time}}',
     refresh: '刷新',
     refreshing: '正在刷新…',
-    autoRefresh: '统计不会自动刷新；“当前”和还没结束的{{noun}}在页面可见时每 30 秒刷新。',
+    autoRefresh:
+      '固定时间范围的统计随数据实时更新；自定义时间段在后台统计，算完后显示。按这里立即重新读取。',
     computing: '正在计算…',
     controlsLabel: '范围、时间与对比',
     listSeparator: '、',
@@ -77,7 +78,6 @@ export const observationZh = {
     only: '只看',
     clearOnly: '取消只看',
     recent: '列出最近 {{count}} 个；更多的在明细里找',
-    partial: '选择范围时列出的个数只统计了最近的 {{limit}} 个任务与交办。',
     units: '{{count}} 个{{noun}}',
     calls: '{{count}} 次调用',
     wholeType: '全部{{type}}',
@@ -137,6 +137,7 @@ export const observationZh = {
     },
     future: '所选的时间范围整个在将来，按近 30 天显示。',
     none: '看的是全过程，没有时间范围。',
+    retentionClipped: '统计数字只保留 366 天：这段时间从 {{from}} 起统计。',
   },
   compare: {
     label: '对比',
@@ -150,6 +151,10 @@ export const observationZh = {
     },
     oneRevision: '时间范围内只有一个版本，不能按版本分界',
     noBaseline: '对比的那一组里没有样本，不显示变化。',
+    unavailable: {
+      retention: '上一期超出统计保留期（366 天），不显示对比。',
+      'not-covered': '上一期的历史统计还在建立中，建立完成前不显示对比。',
+    },
     noVersionOnly: '按版本分界对比时，不能再只看某个版本。',
     basis: {
       period: '对比的是紧邻的上一个等长时间范围，共 {{count}} 个{{noun}}。',
@@ -593,7 +598,6 @@ export const observationZh = {
   breakdown: {
     pick: '按…看',
     title: '按{{dimension}}看',
-    rest: '其余 {{count}} 项',
     total: '合计',
     clickHint: '点一行，范围就收窄到它。',
     notClickable:
@@ -601,7 +605,6 @@ export const observationZh = {
     notDrillable: '这一种的行不能点。',
     countsNotAdditive:
       '一次调用用到不止一个模型时，它在每个模型下各算一次，所以次数、时长、失败不能相加；Token 与成本可以相加。',
-    truncated: '最多 {{limit}} 行，其余按成本合并成“其余”一行，所以各行相加仍等于合计。',
     unitTop: '只列出成本最高的 {{count}} 个；全部在“明细”里。',
     baseline: '{{value}}（基线 {{baseline}}）',
     costShareByTokens: '范围里有未定价的调用，成本占比按 Token 算。',
@@ -632,13 +635,11 @@ export const observationZh = {
     longest: '最久等了 {{duration}}',
     interrupted: '已中断',
     openAlerts: '未解决告警',
-    atLeast: '至少 {{value}}',
-    alertsLowerBound: '未解决的告警超过了统计的上限，实际不止这么多',
-    truncated: '未结束的只统计最近的 {{limit}} 个',
     now: '此刻的数字，不受时间范围影响',
     waitingTitle: '现在在等谁',
     waitingHint: '还没处理的人工门，等得最久的在前；不受时间范围影响。',
     waitingEmpty: '现在没有等人处理的人工门。',
+    waitingCount: '共 {{count}} 轮在等人处理',
     members: '任务成员',
     round: '第 {{ordinal}} 轮',
     col: {
@@ -653,9 +654,7 @@ export const observationZh = {
   alerts: {
     title: '告警',
     open: '未解决的告警',
-    openCount: '共 {{count}} 条未解决，列出最近的 {{shown}} 条',
-    openCountLowerBound:
-      '至少 {{count}} 条未解决（超过了统计的上限，实际不止这么多），列出最近的 {{shown}} 条',
+    openCount: '共 {{count}} 条未解决，最近的在前',
     resolved: '这段时间开始的{{noun}}上已解决的告警',
     empty: '没有告警',
     col: {
@@ -1021,7 +1020,6 @@ export const observationZh = {
     detached: '已删除或已停用类型的任务：{{cost}}（{{tokens}} Token），计入合计',
     relation:
       '和上面“成本”的关系：上面是这段时间开始的{{noun}}到现在为止的全部消耗，含它们在这段时间之后花的；这里是这段时间里实际发生的调用，含更早开始的{{noun}}在这段时间里花的。',
-    partial: '这段时间里有调用的任务太多，只统计了其中一部分。',
     chart: '按调用开始的时间，{{bucket}}一段',
     bar: '{{start}}：{{calls}} 次调用；输入 {{input}}，缓存读取 {{cacheRead}}，缓存写入 {{cacheWrite}}，输出 {{output}}；{{cost}}',
     empty: '这个时间范围内没有调用',
@@ -1085,10 +1083,9 @@ export const observationZh = {
       empty: '这个筛选下没有{{noun}}',
       openHint: '点一行看它的全过程',
       open: '查看 {{name}}',
-      considered: '搜索与排序覆盖的是统计到的最近 {{limit}} 个。',
-      liveList:
-        '运行中、等人处理、已中断列出的是还没结束的，不受时间范围影响，最多最近的 {{limit}} 个。',
-      truncated: '超出上限，只列出最近的 {{limit}} 个。',
+      liveList: '运行中、等人处理、已中断列出的是还没结束的，不受时间范围影响。',
+      archived: '已归档',
+      archivedHint: '已归档：只保留统计数字，不能再打开它的全过程。',
       yes: '是',
       no: '否',
       noRuntime: '没有运行时长记录',
@@ -1122,8 +1119,6 @@ export const observationZh = {
       system: '系统工作 · {{kind}}',
       total: '合计',
       totalCount: '共 {{count}} 次调用',
-      truncatedUnit: '调用过多，只显示最近的 {{limit}} 条。',
-      truncated: '符合条件的调用超过 {{limit}} 次，只列出最近的 {{limit}} 次。',
       ownOnly: '只列它自己的调用；子任务的调用在子任务的范围里。',
       pageTotal: '合计只含这一页的 {{count}} 次调用。',
       empty: '没有调用',
@@ -1292,12 +1287,66 @@ export const observationZh = {
   notes: {
     title: '数据说明',
     own: '你只能看到自己发起或参与的任务与交办。',
-    partial: '超出上限，统计只包含最近的 {{limit}} 个{{noun}}；建议缩小时间范围或范围。',
     usageLowerBound: '部分调用的用量不完整，Token 是下界。',
     unpriced: '部分调用没有定价，成本是下界（显示为“¥x 起”，全部未定价时显示“未定价”）。',
     withoutUsage: '有 {{count}} 个{{noun}}开始于最早一条调用记录之前，不进 Token 统计。',
     withoutRuntime: '有 {{count}} 个{{noun}}没有运行时长记录，不进时间拆分。',
     withoutCause: '有 {{count}} 次执行没有记录原因，按首次执行计。',
+    failedUnits:
+      '有 {{count}} 个{{noun}}的统计没能算出：算过的按上次算出的数字计入，从未算出的没有计入。',
+  },
+  // RFC-633 — how fresh the numbers on screen are (the line beside the time row).
+  freshness: {
+    live: '实时 · 更新于 {{time}}',
+    lag: '统计延迟（约 {{duration}}）',
+    lagHint: '后台统计落后于最新的变化；屏幕上的数字更新于 {{time}}。',
+    computed: '统计于 {{time}}',
+  },
+  // RFC-633 — the history backfill after an upgrade, and the retention period.
+  coverage: {
+    building: '历史统计建立中 {{percent}}%',
+    banner:
+      '升级后正在从最近的任务往前补算历史统计：已经算到的时间段照常显示，还没算到的不显示数字。',
+    notStarted: '历史统计的补算还没开始；补算到这段时间之前不显示数字，不拿不完整的数字充数。',
+    notCovered:
+      '历史统计已补算到 {{time}}，这段时间更早；补算到之前不显示数字，不拿不完整的数字充数。',
+    progressLabel: '历史统计的补算进度',
+    outsideTitle: '这段时间早于统计保留期',
+    outside: '每个任务与交办的统计数字保留到它结束后 366 天，这段时间的数字已经清理。',
+  },
+  // RFC-633 — the background statistic job of a custom period.
+  job: {
+    title: '后台统计中',
+    progressLabel: '正在统计这段时间里的全部{{noun}}',
+    hint: '统计在后台进行，可以离开页面，回来后看到进度或结果；结果保留 24 小时，看得到它的人共用。',
+    starting: '正在开始统计…',
+    cancel: '取消',
+    rerun: '重新统计',
+    canceled: '已取消这次统计。',
+    failedTitle: '统计没有完成',
+    stale: '统计之后，这段时间里又有了新变化。',
+    rerunning: '正在重新统计',
+    rerunningLabel: '下面是 {{time}} 的统计结果，新的结果算完后替换',
+    rerunFailed: '重新统计没有完成（{{reason}}），下面仍是 {{time}} 的统计结果。',
+    rerunCanceled: '已取消重新统计，下面是 {{time}} 的统计结果。',
+    step: {
+      queued: '等待开始',
+      units: '统计任务与交办',
+      summary: '汇总数字',
+      breakdowns: '分组',
+      trend: '变化图',
+      gates: '人工介入',
+      compare: '对比',
+      actual: '期间实际消耗',
+      finishing: '整理结果',
+      other: '统计中',
+    },
+    error: {
+      restarted: '服务重启，统计中断了。',
+      expired: '统计结果已过期。',
+      'not-covered': '这段时间的历史统计还在建立中。',
+      other: '统计时出了错。',
+    },
   },
   notApplicable: {
     title: '不适用',
@@ -1340,7 +1389,7 @@ export const observationEn: ObservationMessages = {
     refresh: 'Refresh',
     refreshing: 'Refreshing…',
     autoRefresh:
-      'Statistics do not refresh on their own; “Right now” and unfinished {{noun}} refresh every 30 seconds while the page is visible.',
+      'Fixed time ranges update live as the data changes; a custom period is computed in the background and shown when done. Press to read everything again now.',
     computing: 'Computing…',
     controlsLabel: 'Scope, time and comparison',
     listSeparator: ', ',
@@ -1352,8 +1401,6 @@ export const observationEn: ObservationMessages = {
     only: 'Only',
     clearOnly: 'Clear the filter',
     recent: 'The newest {{count}}; find more under Records',
-    partial:
-      'The counts listed when choosing a scope cover only the newest {{limit}} tasks and assignments.',
     units: '{{count}} {{noun}}',
     calls: '{{count}} calls',
     wholeType: 'All {{type}}',
@@ -1430,6 +1477,7 @@ export const observationEn: ObservationMessages = {
     },
     future: 'The chosen range lies wholly in the future; the last 30 days are shown instead.',
     none: 'This is the whole course; there is no time range.',
+    retentionClipped: 'Statistics are kept for 366 days: this range is counted from {{from}}.',
   },
   compare: {
     label: 'Comparison',
@@ -1443,6 +1491,12 @@ export const observationEn: ObservationMessages = {
     },
     oneRevision: 'Only one version in this time range; nothing to split',
     noBaseline: 'The compared group has no samples, so no change is shown.',
+    unavailable: {
+      retention:
+        'The previous period lies beyond the 366-day retention of the statistics, so no comparison is shown.',
+      'not-covered':
+        'The history of the previous period is still being built, so no comparison is shown yet.',
+    },
     noVersionOnly: 'While splitting at a version, you cannot also show only one version.',
     basis: {
       period: 'Compared with the period of equal length just before: {{count}} {{noun}}.',
@@ -1956,7 +2010,6 @@ export const observationEn: ObservationMessages = {
   breakdown: {
     pick: 'Break down by…',
     title: 'By {{dimension}}',
-    rest: '{{count}} more',
     total: 'Total',
     clickHint: 'Select a row to narrow the scope to it.',
     notClickable:
@@ -1964,8 +2017,6 @@ export const observationEn: ObservationMessages = {
     notDrillable: 'Rows of this kind cannot be selected.',
     countsNotAdditive:
       'A call that used more than one model counts under each of them, so runs, times and failures do not add up; tokens and cost do.',
-    truncated:
-      'At most {{limit}} rows; the rest, by cost, are merged into one “more” row, so the rows still add up to the total.',
     unitTop: 'Only the {{count}} most expensive are listed; all of them are under Records.',
     baseline: '{{value}} (baseline {{baseline}})',
     costShareByTokens: 'Some calls in this scope are unpriced, so the cost share is by tokens.',
@@ -1997,13 +2048,11 @@ export const observationEn: ObservationMessages = {
     longest: 'longest wait {{duration}}',
     interrupted: 'Interrupted',
     openAlerts: 'Open alerts',
-    atLeast: 'At least {{value}}',
-    alertsLowerBound: 'There are more open alerts than were counted; the real number is higher',
-    truncated: 'Unfinished ones: only the newest {{limit}} are counted',
     now: 'Right now, not limited by the time range',
     waitingTitle: 'Who is being waited for',
     waitingHint: 'Open human gates, longest wait first; not limited by the time range.',
     waitingEmpty: 'No human gate is waiting right now.',
+    waitingCount: '{{count}} rounds waiting for people',
     members: 'Task members',
     round: 'round {{ordinal}}',
     col: {
@@ -2018,9 +2067,7 @@ export const observationEn: ObservationMessages = {
   alerts: {
     title: 'Alerts',
     open: 'Open alerts',
-    openCount: '{{count}} open; the newest {{shown}} are listed',
-    openCountLowerBound:
-      'At least {{count}} open (more than were counted; the real number is higher); the newest {{shown}} are listed',
+    openCount: '{{count}} open, newest first',
     resolved: 'Resolved alerts on {{noun}} started in the time range',
     empty: 'No alerts',
     col: {
@@ -2405,7 +2452,6 @@ export const observationEn: ObservationMessages = {
     detached: 'Deleted tasks and retired task kinds: {{cost}} ({{tokens}} tokens), in the total',
     relation:
       'How it relates to “Cost” above: that is everything the {{noun}} started in the time range have spent up to now, including after the range; this is the calls that happened in the range, including those of {{noun}} started earlier.',
-    partial: 'Too many tasks had calls in this time range; only part of them is counted.',
     chart: 'By the start of each call, {{bucket}}',
     bar: '{{start}}: {{calls}} calls; input {{input}}, cache read {{cacheRead}}, cache write {{cacheWrite}}, output {{output}}; {{cost}}',
     empty: 'No calls in this time range',
@@ -2469,10 +2515,11 @@ export const observationEn: ObservationMessages = {
       empty: 'No {{noun}} match this filter',
       openHint: 'Select a row to see its whole course',
       open: 'View {{name}}',
-      considered: 'Search and sorting cover the newest {{limit}} counted.',
       liveList:
-        'Running, waiting and interrupted list the unfinished ones, whatever the time range: the newest {{limit}} at most.',
-      truncated: 'Over the limit; only the newest {{limit}} are listed.',
+        'Running, waiting and interrupted list the unfinished ones, whatever the time range.',
+      archived: 'Archived',
+      archivedHint:
+        'Archived: only its statistics are kept; its whole course can no longer be opened.',
       yes: 'Yes',
       no: 'No',
       noRuntime: 'No running-time record',
@@ -2506,8 +2553,6 @@ export const observationEn: ObservationMessages = {
       system: 'System work · {{kind}}',
       total: 'Total',
       totalCount: '{{count}} calls in all',
-      truncatedUnit: 'Too many calls; showing the newest {{limit}}.',
-      truncated: 'More than {{limit}} calls match; the newest {{limit}} are listed.',
       ownOnly: 'Only its own calls are listed; the calls of child tasks are in their own scope.',
       pageTotal: 'The totals cover the {{count}} calls on this page.',
       empty: 'No calls',
@@ -2683,8 +2728,6 @@ export const observationEn: ObservationMessages = {
   notes: {
     title: 'About the data',
     own: 'You can see only the tasks and assignments you started or take part in.',
-    partial:
-      'Over the limit: the statistics cover only the newest {{limit}} {{noun}}. Narrow the time range or the scope.',
     usageLowerBound: 'Some calls reported incomplete usage; tokens are a lower bound.',
     unpriced:
       'Some calls have no price; the cost is a lower bound (shown as “From ¥x”, or “Unpriced” when nothing is priced).',
@@ -2693,6 +2736,63 @@ export const observationEn: ObservationMessages = {
     withoutRuntime:
       '{{count}} {{noun}} have no running-time record and are left out of the time split.',
     withoutCause: '{{count}} executions have no recorded cause and count as first executions.',
+    failedUnits:
+      'The statistics of {{count}} {{noun}} could not be computed: those computed before count with their last numbers, the others are not counted.',
+  },
+  freshness: {
+    live: 'Live · updated {{time}}',
+    lag: 'Statistics lag behind (about {{duration}})',
+    lagHint:
+      'The background statistics are behind the latest changes; the numbers were updated {{time}}.',
+    computed: 'Computed {{time}}',
+  },
+  coverage: {
+    building: 'Building the statistics history: {{percent}}%',
+    banner:
+      'After the upgrade the statistics history is being built, from the newest tasks back: time ranges it has reached show as usual, the others show no numbers yet.',
+    notStarted:
+      'Building the statistics history has not started yet; this time range shows no numbers until it is reached, rather than incomplete ones.',
+    notCovered:
+      'The statistics history reaches back to {{time}}, and this time range is earlier; it shows no numbers until it is reached, rather than incomplete ones.',
+    progressLabel: 'Progress of building the statistics history',
+    outsideTitle: 'This time range is older than the statistics are kept',
+    outside:
+      'The statistics of each task and assignment are kept until 366 days after it ended; those of this time range have been removed.',
+  },
+  job: {
+    title: 'Computing in the background',
+    progressLabel: 'Counting every {{noun}} of this period',
+    hint: 'The statistics are computed in the background: you may leave the page and come back to the progress or the result. The result is kept for 24 hours and shared by everyone who may see it.',
+    starting: 'Starting the statistics…',
+    cancel: 'Cancel',
+    rerun: 'Compute again',
+    canceled: 'These statistics were canceled.',
+    failedTitle: 'The statistics did not finish',
+    stale: 'There have been changes in this period since these statistics were computed.',
+    rerunning: 'Computing again',
+    rerunningLabel:
+      'Below are the statistics computed {{time}}; the new ones replace them when done',
+    rerunFailed:
+      'Computing again did not finish ({{reason}}); below are still the statistics computed {{time}}.',
+    rerunCanceled: 'Computing again was canceled; below are the statistics computed {{time}}.',
+    step: {
+      queued: 'Waiting to start',
+      units: 'Counting tasks and assignments',
+      summary: 'Adding up the numbers',
+      breakdowns: 'Breaking down',
+      trend: 'Building the trend',
+      gates: 'Human steps',
+      compare: 'Comparing',
+      actual: 'Actual spend in the period',
+      finishing: 'Putting the result together',
+      other: 'Computing',
+    },
+    error: {
+      restarted: 'The service restarted and interrupted the statistics.',
+      expired: 'The result has expired.',
+      'not-covered': 'The statistics history of this period is still being built.',
+      other: 'Something went wrong while computing.',
+    },
   },
   notApplicable: {
     title: 'Not applicable',

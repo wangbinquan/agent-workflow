@@ -196,15 +196,18 @@ export async function loadOperations(
 /**
  * Load everything known about the tasks. `withNodeRuns: false` skips node runs
  * and wrappers at every depth (digital-employee host tasks are measured by
- * round, not by node run).
+ * round, not by node run). RFC-633: `endedAtOrBefore` reads the queried tasks' own calls that
+ * had ended by then (the projection's snapshot; the calls after it are added when read).
  */
 export async function loadTaskBundle(
   sources: ProcessSources,
   taskIds: readonly string[],
   depth: ProcessDepth,
-  options: { readonly withNodeRuns?: boolean } = {},
+  options: { readonly withNodeRuns?: boolean; readonly endedAtOrBefore?: number } = {},
 ): Promise<TaskBundle> {
   const withNodeRuns = options.withNodeRuns ?? true
+  const callOptions =
+    options.endedAtOrBefore === undefined ? undefined : { endedAtOrBefore: options.endedAtOrBefore }
   const descendantRows = await chunked(taskIds, (chunk) => sources.tasks.descendants(chunk))
   const allTaskIds = [...new Set([...taskIds, ...descendantRows.map((row) => row.taskId)])]
   const full = depth === 'full'
@@ -243,8 +246,8 @@ export async function loadTaskBundle(
   }
   if (full) {
     const [callRows, modelRows] = await Promise.all([
-      chunked(taskIds, (chunk) => sources.calls.callSlices(chunk)),
-      chunked(taskIds, (chunk) => sources.calls.modelSlices(chunk)),
+      chunked(taskIds, (chunk) => sources.calls.callSlices(chunk, callOptions)),
+      chunked(taskIds, (chunk) => sources.calls.modelSlices(chunk, callOptions)),
     ])
     for (const [taskId, taskRows] of groupBy(callRows, (row) => row.taskId)) {
       calls.set(taskId, taskRows)
@@ -259,7 +262,9 @@ export async function loadTaskBundle(
 
   const followups = full
     ? groupBy(
-        await chunked(taskIds, (chunk) => sources.calls.systemCalls(chunk, CLARIFY_FOLLOWUP_KIND)),
+        await chunked(taskIds, (chunk) =>
+          sources.calls.systemCalls(chunk, CLARIFY_FOLLOWUP_KIND, callOptions),
+        ),
         (row) => row.taskId,
       )
     : new Map<string, SystemCallSlice[]>()

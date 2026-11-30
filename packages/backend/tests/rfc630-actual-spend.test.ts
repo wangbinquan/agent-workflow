@@ -21,8 +21,13 @@
 //     null for a capability that never had a visible unit;
 //   - a member sees only the calls of tasks and cases it may see and its own platform calls; a
 //     caller who may read no task gets zeros;
-//   - RFC-371 v2's read budget and its `partial` flag; one aggregate without chunking when every
-//     task is in the scope, otherwise 500 task ids per statement.
+//   - RFC-371 v2's read budget; one aggregate without chunking when every task is in the scope,
+//     otherwise 500 task ids per statement.
+//
+// RFC-633: the page reads actual spend from the statistics projection, without any budget
+// (design §8.8; `rfc633-list-queries`, `rfc633-statistics-oracle-*`). This in-memory engine is
+// the projection's oracle now; it kept the budget for a member, but no answer carries a
+// `partial` flag any more.
 import { describe, expect, test } from 'bun:test'
 import {
   ObservationActualQuerySchema,
@@ -927,7 +932,6 @@ describe('RFC-630 actual spend — the scope "everything"', () => {
       to: T0 + 7 * DAY,
       viewerScope: 'all',
       identities: [],
-      partial: false,
       bucket: 'day',
       scope: { type: null, capability: null, unit: null, only: null },
     })
@@ -976,7 +980,8 @@ describe('RFC-630 actual spend — the scope "everything"', () => {
     expect(brief(result.totals)).toEqual({ calls: 11, tokens: 409, costNano: 3_980 })
     expect(result.detached).toEqual({ calls: 2, tokens: 11, costNano: 110 })
     expect(result.earlier).toEqual({ units: 2, tokens: 88, costNano: 880 })
-    expect(result.partial).toBe(false)
+    // RFC-633: no answer says `partial` any more.
+    expect('partial' in result).toBe(false)
   })
 
   test('a caller who may read no task gets zeros and every bucket, not an error', async () => {
@@ -997,21 +1002,25 @@ describe('RFC-630 actual spend — the scope "everything"', () => {
     })
   })
 
-  test('the read budget of a member: beyond it the answer covers the newest subset and says so', async () => {
+  test('the read budget of a member: the in-memory engine reads the newest subset, 500 ids at a time', async () => {
     const ids = [
       'wf-a1',
       ...Array.from({ length: ACTUAL_TASK_BUDGET }, (_, index) => `bulk-${index}`),
     ]
     const { spend, lineageBatches, log } = harness({ ...WORLD, windowIds: () => ids })
     const result = (await spend.actual(member, query()))!
-    expect(result.partial).toBe(true)
+    // RFC-633: the `partial` flag is gone from every answer (the page's actual spend is read
+    // from the projection, which has no budget); the in-memory engine still stops at its budget.
+    expect('partial' in result).toBe(false)
     // The budget's tasks, 500 at a time; the one over it is not read.
     expect(lineageBatches).toHaveLength(ACTUAL_TASK_BUDGET / PROCESS_FACT_ID_BATCH)
     expect(Math.max(...lineageBatches)).toBe(PROCESS_FACT_ID_BATCH)
     expect(brief(result.totals)).toEqual({ calls: 4, tokens: 178, costNano: 1_780 })
     expect(log.every((entry) => entry.scope !== 'all')).toBe(true)
-    // A caller who may read every task has no budget.
-    expect((await actualOf({ ...WORLD, windowIds: () => ids }, admin)).partial).toBe(false)
+    // A caller who may read every task has no budget: every task in one aggregate.
+    const everything = await actualOf({ ...WORLD, windowIds: () => ids }, admin)
+    expect('partial' in everything).toBe(false)
+    expect(brief(everything.totals)).toEqual(brief((await actualOf(WORLD, admin)).totals))
   })
 })
 

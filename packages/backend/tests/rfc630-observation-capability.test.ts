@@ -10,7 +10,8 @@
 //   - the stage rows: nodes, the loop wrapper, the call node (its own tokens, the child's waiting
 //     only), platform work; the review statistics of this workflow only;
 //   - a member sees its own tasks without per-person detail; a collaborator sees the task it takes
-//     part in; beyond the unit limit the newest units count and the note says so; units before
+//     part in; RFC-633: past RFC-630's unit limit every unit counts, and the note has neither
+//     `partial` nor `unitLimit`; units before
 //     the first recorded call and without a running-time record are counted apart; the first
 //     tasks of an installation keep their tokens; the calls of a task a unit started are not a
 //     record of the unit's own; a cost that rests on calls without a price is flagged;
@@ -31,7 +32,6 @@
 //     fact source that fails fails the request instead of answering zero.
 import { describe, expect, test } from 'bun:test'
 import {
-  OBSERVATION_UNIT_LIMIT,
   ObservationSummaryQuerySchema,
   ObservationUnitsQuerySchema,
   observationMetricValue,
@@ -61,6 +61,8 @@ const M = 60_000
 const H = 60 * M
 const NOW = 100 * H
 const WINDOW = { from: 0, to: 1_000 * H, tzOffset: 0, compare: 'off' as const }
+/** RFC-630's unit limit (`OBSERVATION_UNIT_LIMIT`), removed by RFC-633. */
+const RFC630_UNIT_LIMIT = 2_000
 
 const admin = person('admin', 'admin')
 const alice = person('alice', 'user')
@@ -365,6 +367,8 @@ async function summaryOf(
     ObservationSummaryQuerySchema.parse({ ...WINDOW, ...over }),
   )
   if (summary === null) throw new Error('the scope was expected to exist')
+  // RFC-633: only the projected summary may defer a large scope to a statistic job.
+  if ('job' in summary) throw new Error('the in-memory engine answers at once')
   return summary
 }
 
@@ -500,10 +504,9 @@ describe('RFC-630 one workflow: its own summary', () => {
       { revision: 2, units: 1 },
       { revision: 1, units: 2 },
     ])
+    // RFC-633: no unit limit, so no `partial` and no `unitLimit` in the note.
     expect(summary.note).toEqual({
       units: 3,
-      partial: false,
-      unitLimit: OBSERVATION_UNIT_LIMIT,
       unitsWithoutUsage: 0,
       unitsWithoutRuntime: 0,
       runsWithoutCause: 0,
@@ -664,8 +667,10 @@ describe('RFC-630 one workflow: who and what is counted', () => {
     expect(summary.metrics.successRate).toEqual({ value: null, baseline: null })
   })
 
-  test('beyond the unit limit the newest units are aggregated and the answer says so', async () => {
-    const tasks = Array.from({ length: OBSERVATION_UNIT_LIMIT + 1 }, (_, index) => ({
+  // RFC-633 (design §8.1, proposal AC-1): no unit limit is left — one unit past RFC-630's limit
+  // counts like every other, the oldest included, and nothing says "partial".
+  test('past RFC-630\'s unit limit every unit is aggregated, the oldest included', async () => {
+    const tasks = Array.from({ length: RFC630_UNIT_LIMIT + 1 }, (_, index) => ({
       kind: 'workflow' as const,
       row: taskUnit({
         taskId: `t${index}`,
@@ -675,15 +680,13 @@ describe('RFC-630 one workflow: who and what is counted', () => {
       }),
     }))
     const summary = await summaryOf(observationOf({ tasks }))
-    expect(summary.note).toMatchObject({
-      units: OBSERVATION_UNIT_LIMIT,
-      partial: true,
-      unitLimit: OBSERVATION_UNIT_LIMIT,
-    })
-    // The oldest task is the one left out.
-    expect(summary.totals.units).toBe(OBSERVATION_UNIT_LIMIT)
+    expect(summary.note).toMatchObject({ units: RFC630_UNIT_LIMIT + 1 })
+    expect('partial' in summary.note).toBe(false)
+    expect('unitLimit' in summary.note).toBe(false)
+    // The oldest task counts too.
+    expect(summary.totals.units).toBe(RFC630_UNIT_LIMIT + 1)
     const workflow = summary.capability as ProcessWorkflowSummary
-    expect(workflow.trend.reduce((sum, point) => sum + point.units, 0)).toBe(OBSERVATION_UNIT_LIMIT)
+    expect(workflow.trend.reduce((sum, point) => sum + point.units, 0)).toBe(RFC630_UNIT_LIMIT + 1)
   })
 
   test('units before the first recorded call and units without a running-time record are counted apart', async () => {

@@ -103,12 +103,25 @@ export function hasUbuntuPostgresWiring(
 
   const startIndex = steps.findIndex((step) => step.id === 'postgres')
   const start = steps[startIndex]
+  const expectedStartCmd = `${helper} start ${expectation.dbName}`
+  const hasValidStartRun = (run: unknown): boolean => {
+    if (typeof run !== 'string') return false
+    if (run.trim() === expectedStartCmd) return true
+    const escaped = expectedStartCmd.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const startLinePattern = new RegExp(`(^|\\n)\\s*${escaped}(?:\\s|$)`)
+    if (!startLinePattern.test(run)) return false
+    // If PG start is overlapped in background (`&`), the step must wait for its PID before exiting.
+    if (new RegExp(`(^|\\n)\\s*${escaped}[^\\n]*&\\s*($|\\n)`).test(run)) {
+      return /\bwait\s+"?\$[A-Za-z_][A-Za-z0-9_]*"?/.test(run)
+    }
+    return true
+  }
   if (
     !start ||
     steps.filter((step) => step.id === 'postgres').length !== 1 ||
     start.shell !== 'bash' ||
     start.if !== ubuntuCondition ||
-    start.run !== `${helper} start ${expectation.dbName}`
+    !hasValidStartRun(start.run)
   )
     return false
   const checkoutIndex = steps.findIndex(
@@ -252,6 +265,17 @@ export function isDocsFastGateOverride(row: ProviderOverride): boolean {
   )
 }
 
+export function isTargetedBackendSqliteStepOverride(row: ProviderOverride): boolean {
+  return (
+    row.workflow === 'ci-work.yml' &&
+    row.job === 'test-backend-targeted' &&
+    row.scope === 'step' &&
+    row.step === 'Run targeted backend tests + meta-guards (pure SQLite)' &&
+    row.runner === 'ubuntu-latest' &&
+    row.condition === '${{ !inputs.targeted_backend_needs_pg }}'
+  )
+}
+
 function readWorkflows(): ReadonlyArray<readonly [string, string]> {
   return readdirSync(WORKFLOWS)
     .filter((name) => name.endsWith('.yml') || name.endsWith('.yaml'))
@@ -307,7 +331,7 @@ describe('RFC-359 W8 / RFC-627 —— CI 的双引擎接线', () => {
     ).toBe(true)
   })
 
-  test('③④ AW_TEST_PROVIDERS 仅用于已批准的四处 SQLite 收窄，不能静默关掉三条双引擎作业', () => {
+  test('③④ AW_TEST_PROVIDERS 仅用于已批准的五处 SQLite 收窄，不能静默关掉双引擎作业', () => {
     const overrides = providerOverrides(files)
     expect(
       overrides
@@ -317,6 +341,7 @@ describe('RFC-359 W8 / RFC-627 —— CI 的双引擎接线', () => {
         '有一整条 lane 的 PostgreSQL 验证被静默关掉，而**不会有任何用例变红**。',
     ).toEqual([
       'backend-macos-nightly.yml:test-backend-macos:job:(job)=sqlite',
+      'ci-work.yml:test-backend-targeted:step:Run targeted backend tests + meta-guards (pure SQLite)=sqlite',
       'ci-work.yml:test-backend:job:(job)=sqlite',
       'ci.yml:docs-fast-gate:step:Run backend doc-contract tests=sqlite',
       'windows-platform.yml:platform:job:(job)=sqlite',
@@ -328,11 +353,29 @@ describe('RFC-359 W8 / RFC-627 —— CI 的双引擎接线', () => {
           isMacosNightlyOverride(row) ||
           isCoreBackendTierOverride(row) ||
           isDocsFastGateOverride(row) ||
+          isTargetedBackendSqliteStepOverride(row) ||
           (row.scope === 'step' && excludesUbuntu(row.condition)),
-        `${row.workflow}:${row.job}:${row.step} 关掉了 PostgreSQL 且不在已批准的四处清单内`,
+        `${row.workflow}:${row.job}:${row.step} 关掉了 PostgreSQL 且不在已批准的五处清单内`,
       ).toBe(true)
       expect(row.value, `${row.step} 的 AW_TEST_PROVIDERS 值意外`).toBe('sqlite')
     }
+
+    // Verify `test-backend-targeted`'s dual-engine PG step keeps AW_TEST_PROVIDERS unset and sets both PG URLs.
+    const targetedJob = jobsOf(ci).find(([name]) => name === 'test-backend-targeted')?.[1]
+    expect(targetedJob, '`ci-work.yml` 缺少 `test-backend-targeted`').toBeDefined()
+    expect(envOf(targetedJob ?? {})['AW_TEST_PROVIDERS']).toBeUndefined()
+    const targetedPgStep = stepsOf(targetedJob ?? {}).find(
+      (step) => step.name === 'Run targeted backend tests + meta-guards (dual-engine PG)',
+    )
+    expect(targetedPgStep).toBeDefined()
+    expect(targetedPgStep?.if).toBe('${{ inputs.targeted_backend_needs_pg }}')
+    expect(envOf(targetedPgStep ?? {})['AW_TEST_PROVIDERS']).toBeUndefined()
+    expect(envOf(targetedPgStep ?? {})['AW_TEST_POSTGRESQL_URL']).toBe(
+      'postgresql://postgres:postgres@127.0.0.1:5432/awtest',
+    )
+    expect(envOf(targetedPgStep ?? {})['RFC357_DATABASE_URL']).toBe(
+      'postgresql://postgres:postgres@127.0.0.1:5432/awtest',
+    )
 
     const windows = parse(readFileSync(join(WORKFLOWS, 'windows-platform.yml'), 'utf8')) as unknown
     const platform = jobsOf(windows).find(([name]) => name === 'platform')?.[1]

@@ -23,6 +23,7 @@ import {
   processSystemWorkOfCall,
   type ObservationBucket,
   type ObservationCapabilityRef,
+  type ObservationCoverage,
   type ObservationUnitRedirect,
   type ObservationUnitRef,
   type ObservationUnitStatus,
@@ -160,6 +161,24 @@ export interface ScopeRows {
   /** More units exist than the limit: only the newest were kept. */
   readonly partial: boolean
 }
+
+/**
+ * RFC-633 — the in-memory engine now reads one unit's detail and is the oracle the statistics
+ * tests compare the projection with; it reads at most this many units of a window (the test
+ * fixtures hold far fewer). Page statistics are read from the projection, without a limit.
+ */
+export const MEMORY_ENGINE_UNIT_LIMIT = 100_000
+
+/** The coverage of an answer computed from the live facts: complete, never behind. */
+export const MEMORY_ENGINE_COVERAGE = {
+  coveredFrom: 0,
+  complete: true,
+  backfill: { done: 1, total: 1 },
+  lagMs: null,
+  failedUnits: 0,
+  unfinishedProjected: true,
+  version: 0,
+} as const satisfies ObservationCoverage
 
 /** The assembled units of a set of rows, in the rows' order, with the loads they came from. */
 export interface ScopeLoad {

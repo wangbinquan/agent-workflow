@@ -1,9 +1,18 @@
 // Read immutable Git objects in the primary checkout. No alternate index,
 // checkout, worktree or copy of a working tree is created.
 import { spawnSync } from 'node:child_process'
+import { resolve } from 'node:path'
 import { sourceUnit, type SourceUnit } from '../../packages/backend/tests/architecture/census'
 
 const parsedBlobCache = new Map<string, { readonly text: string; readonly unit: SourceUnit }>()
+
+interface CommittedArchitectureSourceSnapshot {
+  readonly sourceSha: string
+  readonly units: readonly SourceUnit[]
+  readonly texts: ReadonlyMap<string, string>
+}
+
+const committedSourceByShaCache = new Map<string, CommittedArchitectureSourceSnapshot>()
 
 function cachedSourceUnit(path: string, text: string): SourceUnit {
   const cached = parsedBlobCache.get(path)
@@ -20,6 +29,17 @@ export function readCommittedArchitectureSource(repoRoot: string, ref: string) {
   })
   if (revision.status !== 0) throw new Error('architecture source revision is unavailable')
   const sourceSha = revision.stdout.trim()
+  const cacheKey = /^[0-9a-f]{40}$/i.test(sourceSha) ? `${resolve(repoRoot)}\0${sourceSha}` : null
+  if (cacheKey !== null) {
+    const cached = committedSourceByShaCache.get(cacheKey)
+    if (cached !== undefined) {
+      return {
+        sourceSha: cached.sourceSha,
+        units: [...cached.units],
+        readText: (path: string) => cached.texts.get(path),
+      }
+    }
+  }
   const listing = spawnSync(
     'git',
     [
@@ -72,13 +92,17 @@ export function readCommittedArchitectureSource(repoRoot: string, ref: string) {
     texts.set(path, result.stdout.subarray(offset, offset + size).toString('utf8'))
     offset += size + 1
   }
+  const units = paths.map((path) => {
+    const text = texts.get(path)
+    if (text === undefined) throw new Error('architecture production source is missing: ' + path)
+    return cachedSourceUnit(path, text)
+  })
+  if (cacheKey !== null) {
+    committedSourceByShaCache.set(cacheKey, { sourceSha, units, texts })
+  }
   return {
     sourceSha,
-    units: paths.map((path) => {
-      const text = texts.get(path)
-      if (text === undefined) throw new Error('architecture production source is missing: ' + path)
-      return cachedSourceUnit(path, text)
-    }),
+    units: [...units],
     readText: (path: string) => texts.get(path),
   }
 }

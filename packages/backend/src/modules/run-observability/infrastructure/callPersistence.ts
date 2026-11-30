@@ -40,9 +40,11 @@ import type {
   CallList,
   CallListFilter,
   CallModelKey,
+  CallIndexRow,
   CallModelRow,
   CallRow,
   CallSlice,
+  CallSliceOptions,
   CallStore,
   GroupedModelAggregate,
   ModelSlice,
@@ -539,10 +541,10 @@ export function createCallPersistence(db: PersistenceDb): CallStore {
     async interruptRunning(bootAt, at) {
       const { observationCalls } = tablesOf(db)
       const stale = await db
-        .select({ id: observationCalls.id })
+        .select({ id: observationCalls.id, taskId: observationCalls.taskId })
         .from(observationCalls)
         .where(and(eq(observationCalls.status, 'running'), lt(observationCalls.startedAt, bootAt)))
-      if (!stale.length) return 0
+      if (!stale.length) return { calls: 0, taskIds: [], platform: false }
       for (let i = 0; i < stale.length; i += 500)
         await db
           .update(observationCalls)
@@ -561,7 +563,11 @@ export function createCallPersistence(db: PersistenceDb): CallStore {
               eq(observationCalls.status, 'running'),
             ),
           )
-      return stale.length
+      return {
+        calls: stale.length,
+        taskIds: [...new Set(stale.flatMap((row) => (row.taskId === null ? [] : [row.taskId])))],
+        platform: stale.some((row) => row.taskId === null),
+      }
     },
 
     async windowTaskIds(from, to, limit) {
@@ -701,7 +707,7 @@ export function createCallPersistence(db: PersistenceDb): CallStore {
       return rows.map((row) => ({ runtimeId: row.runtimeId, model: row.model, calls: row.calls }))
     },
 
-    async callSlices(taskIds) {
+    async callSlices(taskIds, options) {
       const ids = boundedIds(taskIds)
       if (!ids.length) return []
       const { observationCalls } = tablesOf(db)
@@ -729,7 +735,7 @@ export function createCallPersistence(db: PersistenceDb): CallStore {
           costNano: total(observationCalls.costNano),
         })
         .from(observationCalls)
-        .where(inArray(observationCalls.taskId, ids))
+        .where(and(inArray(observationCalls.taskId, ids), endedBy(db, options)))
         .groupBy(
           observationCalls.taskId,
           observationCalls.nodeRunId,
@@ -743,7 +749,7 @@ export function createCallPersistence(db: PersistenceDb): CallStore {
       )
     },
 
-    async modelSlices(taskIds) {
+    async modelSlices(taskIds, options) {
       const ids = boundedIds(taskIds)
       if (!ids.length) return []
       const { observationCalls, observationCallModels } = tablesOf(db)
@@ -770,7 +776,7 @@ export function createCallPersistence(db: PersistenceDb): CallStore {
         })
         .from(observationCalls)
         .leftJoin(observationCallModels, eq(observationCallModels.callId, observationCalls.id))
-        .where(inArray(observationCalls.taskId, ids))
+        .where(and(inArray(observationCalls.taskId, ids), endedBy(db, options)))
         .groupBy(
           observationCalls.taskId,
           observationCalls.nodeRunId,
@@ -815,7 +821,7 @@ export function createCallPersistence(db: PersistenceDb): CallStore {
       }
     },
 
-    async systemCalls(taskIds, systemKind) {
+    async systemCalls(taskIds, systemKind, options) {
       const ids = boundedIds(taskIds)
       if (!ids.length) return []
       const { observationCalls } = tablesOf(db)
@@ -837,6 +843,7 @@ export function createCallPersistence(db: PersistenceDb): CallStore {
             inArray(observationCalls.taskId, ids),
             eq(observationCalls.purpose, 'system'),
             eq(observationCalls.systemKind, systemKind),
+            endedBy(db, options),
           ),
         )
         .orderBy(asc(observationCalls.startedAt), asc(observationCalls.id))
@@ -860,6 +867,40 @@ export function createCallPersistence(db: PersistenceDb): CallStore {
       )
     },
 
+    async callIndex(taskIds) {
+      const ids = boundedIds(taskIds)
+      if (!ids.length) return []
+      const { observationCalls } = tablesOf(db)
+      const rows = await db
+        .select({
+          id: observationCalls.id,
+          taskId: observationCalls.taskId,
+          nodeRunId: observationCalls.nodeRunId,
+          purpose: observationCalls.purpose,
+          systemKind: observationCalls.systemKind,
+          startedAt: observationCalls.startedAt,
+          endedAt: observationCalls.endedAt,
+        })
+        .from(observationCalls)
+        .where(inArray(observationCalls.taskId, ids))
+        .orderBy(asc(observationCalls.startedAt), asc(observationCalls.id))
+      return rows.flatMap((row): CallIndexRow[] =>
+        row.taskId === null
+          ? []
+          : [
+              {
+                id: row.id,
+                taskId: row.taskId,
+                nodeRunId: row.nodeRunId,
+                purpose: row.purpose,
+                systemKind: row.systemKind,
+                startedAt: Number(row.startedAt),
+                endedAt: row.endedAt === null ? null : Number(row.endedAt),
+              },
+            ],
+      )
+    },
+
     async usageSince() {
       const { observationCalls } = tablesOf(db)
       const row = await first(
@@ -872,6 +913,19 @@ export function createCallPersistence(db: PersistenceDb): CallStore {
       return row ? Number(row.startedAt) : null
     },
   }
+}
+
+/**
+ * RFC-633 §8.1: only the calls that had ended by `endedAtOrBefore` (the projection's snapshot);
+ * no condition without it.
+ */
+function endedBy(db: object, options: CallSliceOptions | undefined): SQL | undefined {
+  if (options?.endedAtOrBefore === undefined) return undefined
+  const { observationCalls } = tablesOf(db)
+  return and(
+    isNotNull(observationCalls.endedAt),
+    sql`${observationCalls.endedAt} <= ${options.endedAtOrBefore}`,
+  )
 }
 
 /** Facts ports take at most 500 ids per call; callers chunk. */

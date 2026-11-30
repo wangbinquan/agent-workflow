@@ -1153,7 +1153,10 @@ jobs:
           Remove-Item -Recurse -Force $root -ErrorAction SilentlyContinue
 
   typecheck-and-build:
-    name: Windows typecheck + compiled binary smoke
+    # RFC-635 Track D5: per-push Windows binary 4-item smoke moved into `ci-work.yml:build-binary-windows`;
+    # this job runs nightly / manually for full Windows `tsc --noEmit` parity + full smoke.
+    name: Windows typecheck (tsc parity) + compiled binary smoke
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
@@ -1167,13 +1170,6 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Cache TypeScript incremental build info
-        uses: actions/cache@v6
-        with:
-          path: node_modules/.cache/tsc
-          key: tsc-v1-${{ runner.os }}-bun-1.4.3-${{ hashFiles('bun.lock', 'package.json', 'packages/*/package.json', 'tsconfig.base.json', 'packages/*/tsconfig.json') }}-${{ github.sha }}
-          restore-keys: tsc-v1-${{ runner.os }}-bun-1.4.3-${{ hashFiles('bun.lock', 'package.json', 'packages/*/package.json', 'tsconfig.base.json', 'packages/*/tsconfig.json') }}-
-
       - name: Cache compiled frontend dist
         uses: actions/cache@v6
         with:
@@ -1182,11 +1178,20 @@ jobs:
             packages/frontend/.dist-input-digest
           key: frontend-dist-v1-${{ hashFiles('packages/frontend/src/**', 'packages/frontend/public/**', 'packages/frontend/index.html', 'packages/frontend/package.json', 'packages/frontend/vite.config.ts', 'packages/frontend/devProxy.ts', 'packages/frontend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'tsconfig.base.json', 'bun.lock') }}
 
-      - name: Typecheck
+      - name: Cache compiled system-mocks binaries
+        uses: actions/cache@v6
+        with:
+          path: |
+            dist/stub-opencode-*
+            dist/system-mock-tool-*
+            dist/.mock-input-digest
+          key: system-mocks-bin-v1-${{ runner.os }}-${{ runner.arch }}-bun-1.4.3-${{ hashFiles('packages/system-mocks/src/**', 'packages/system-mocks/package.json', 'packages/system-mocks/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'packages/shared/tsconfig.json', 'scripts/build-binary.ts', 'tsconfig.base.json', 'package.json', 'bun.lock') }}
+
+      - name: Typecheck (tsc parity)
         # Full backend checking exceeded V8's default ~4 GiB heap on this runner.
         env:
           NODE_OPTIONS: --max-old-space-size=6144
-        run: bun run typecheck
+        run: bun run typecheck:tsc
 
       # Proves the artifact naming (`windows-x86_64` + `.exe`) and that the
       # compiled binary actually starts on Windows. `build:binary` runs its own
@@ -1198,7 +1203,7 @@ jobs:
         shell: bash
         env:
           AW_FRONTEND_DIST_KEY: frontend-dist-v1-${{ hashFiles('packages/frontend/src/**', 'packages/frontend/public/**', 'packages/frontend/index.html', 'packages/frontend/package.json', 'packages/frontend/vite.config.ts', 'packages/frontend/devProxy.ts', 'packages/frontend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'tsconfig.base.json', 'bun.lock') }}
-        run: bun run build:binary:e2e -- --reuse-frontend-dist
+        run: bun run build:binary:e2e -- --reuse-frontend-dist --reuse-cached-mocks
 
       - name: Show artifact
         shell: bash

@@ -7,8 +7,15 @@
 // One read model serves the whole page (RFC-630 §1): the call ledger and the owners'
 // facts are read by the observation use cases; the call recorder, the price lines, the
 // text-theme analyses and the recorder of human operations are assembled beside them.
+//
+// RFC-633: the page's statistics are read from the statistics projection, which this composition
+// also assembles — its store, its participants (marks, deletion, archive), its background jobs
+// and frames, and the statistic jobs of custom windows. The in-memory engine stays for one unit's
+// detail and its calls.
 
+import { randomUUID } from 'node:crypto'
 import type { Hono } from 'hono'
+import { ulid } from 'ulid'
 import type { ProcessInsightSchedule } from '@agent-workflow/shared'
 import type {
   ProcessAlertFacts,
@@ -18,6 +25,8 @@ import type {
   ProcessTaskFacts,
   ProcessWorkgroupFacts,
 } from '@/platform/contracts/processFacts'
+import { engineOf } from '@/platform/persistence/databaseTransaction'
+import type { ProcessFactChangeSink } from '@/platform/contracts/processFactChanges'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { attachRouteOperationSink } from '@/routes/registry'
 import type { CallObservationLifecycle, CallObservations } from '../application/callObservations'
@@ -40,6 +49,31 @@ import { createProcessTexts } from '../application/process/processTexts'
 import type { ProcessSources } from '../application/process/sources'
 import { createSubjectActivity } from '../application/process/subjectActivity'
 import { createCallRecorder } from '../application/recordCalls'
+import type { ObservationArchiveParticipant, ObservationProjectionParticipants } from '../application/projection/participants'
+import { coverageOf } from '../application/projection/jobs'
+import { createArchiveParticipant, createObservationProjection } from '../application/projection/projection'
+import { employeeAssembler } from '../application/projection/employeeAssembly'
+import { workflowAssembler } from '../application/projection/workflowAssembly'
+import { workgroupAssembler } from '../application/projection/workgroupAssembly'
+import { createEmployeeStatistics } from '../application/statistics/employeeStatistics'
+import { createWorkgroupStatistics } from '../application/statistics/workgroupStatistics'
+import { workflowStatistics } from '../application/statistics/kinds'
+import { scopeKeyOf } from '../application/statistics/coverage'
+import { createResultCache, windowKeyOf } from '../application/statistics/resultCache'
+import { createProjectedSummary, type CachedHints } from '../application/statistics/summary'
+import { requestOf } from '../application/process/observationScope'
+import { stableJson } from '../domain/projection/rowDiff'
+import { createStatisticJobs } from '../application/statistics/statisticJobs'
+import { createProjectedLists } from '../application/statistics/lists/lists'
+import type { StatisticsReadWorkerDatabase } from '../infrastructure/statistics/readWorker/protocol'
+import {
+  listQueriesOf,
+  type StatisticsReadPorts,
+} from '../infrastructure/statistics/readWorker/readPorts'
+import { createStatisticsReaders } from '../infrastructure/statistics/readWorker/readers'
+import { createScopeLoader } from '../application/process/scopeLoader'
+import { createProjectionStore } from '../infrastructure/projection/projectionStore'
+import { createStatisticJobStore } from '../infrastructure/statistics/statisticJobStore'
 import { createCallPersistence } from '../infrastructure/callPersistence'
 import { createInsightPersistence } from '../infrastructure/insightPersistence'
 import { createOperationPersistence } from '../infrastructure/operationPersistence'
@@ -56,7 +90,23 @@ export interface RunObservation {
   readonly pricing: ObservationPricing
   /** RFC-616: the queue of text-theme analyses, worked by the session's background job. */
   readonly insights: InsightAnalyses
-  /** Mounts the eight statistics routes, the three price routes and the two analysis routes. */
+  /**
+   * RFC-633: the statistics projection — the sink and participants the owners' writes reach it
+   * through, its background jobs (execution authority / every serving instance) and its frames.
+   */
+  readonly projection: ObservationProjectionParticipants
+  /**
+   * RFC-633 D6: where the statistics are read — on SQLite two read Workers (the page's, the
+   * statistic jobs'), on PostgreSQL the pool with capped concurrency. They follow the provider
+   * session: paused while the database is frozen, closed at the end.
+   */
+  readonly statisticsReaders: {
+    state(): Readonly<Record<'page' | 'jobs', string>>
+    pause(): Promise<void>
+    resume(): void
+    close(): Promise<void>
+  }
+  /** Mounts the eleven statistics routes, the three price routes and the two analysis routes. */
   mount(app: Hono): void
 }
 
@@ -77,17 +127,43 @@ export interface RunObservationInput {
   /** false while the database must not be written; human operations are then not recorded. */
   readonly writable?: () => boolean
   readonly clock?: () => number
+  /** RFC-633: errors of the projection's and the statistic jobs' background work. */
+  readonly report?: (error: unknown) => void
+  /**
+   * RFC-633 D6, SQLite: the daemon's database file the statistics read Workers open read-only.
+   * Absent or null: the statistics are read in process (PostgreSQL ignores it).
+   */
+  readonly statisticsDatabase?: StatisticsReadWorkerDatabase | null
 }
 
-/** The write side alone: what runtime callers need to record their calls. */
+/** This process, for the claims of the projection and of statistic jobs. */
+const processOwner = () => `observation:${process.pid}:${randomUUID()}`
+
+/**
+ * RFC-633 §7.3 — the archive participant alone, over any database handle: what the maintenance
+ * Worker's graph needs (design D5).
+ */
+export function createObservationArchiveParticipant(
+  db: PersistenceDb,
+  clock: () => number = Date.now,
+): ObservationArchiveParticipant {
+  return createArchiveParticipant({ store: createProjectionStore(db), clock })
+}
+
+/**
+ * The write side alone: what runtime callers need to record their calls. RFC-633: `changes` is
+ * where the statistics hear of the writes (bootstrap binds it to the projection's hint merger).
+ */
 export function composeRunObservationCalls(
   db: PersistenceDb,
   clock: () => number = Date.now,
+  changes?: ProcessFactChangeSink,
 ): CallObservations & CallObservationLifecycle {
   return createCallRecorder({
     store: createCallPersistence(db),
     prices: createPricePersistence(db),
     clock,
+    ...(changes === undefined ? {} : { changes }),
   })
 }
 
@@ -106,7 +182,13 @@ export function composeRunObservation(input: RunObservationInput): RunObservatio
   const clock = input.clock ?? Date.now
   const callStore = createCallPersistence(input.db)
   const priceStore = createPricePersistence(input.db)
-  const calls = createCallRecorder({ store: callStore, prices: priceStore, clock })
+  // RFC-633: the calls recorded here reach the projection composed below (once it exists).
+  const calls = createCallRecorder({
+    store: callStore,
+    prices: priceStore,
+    clock,
+    changes: { changed: (change) => projection.factChanges.changed(change) },
+  })
   const pricing = createObservationPricing({
     prices: priceStore,
     calls: callStore,
@@ -125,11 +207,143 @@ export function composeRunObservation(input: RunObservationInput): RunObservatio
     identities: input.identities,
     workflowNames: input.workflowNames,
   }
-  const queries = createObservationQueries({
+  const report = input.report ?? (() => {})
+  const owner = processOwner()
+
+  // RFC-633: the statistics projection's store, and where its statistics are read (D6): the page's
+  // reads and the statistic jobs' reads apart, off the main thread on SQLite.
+  const projectionStore = createProjectionStore(input.db)
+  const readers = createStatisticsReaders({
+    db: input.db,
+    sqliteFile: input.statisticsDatabase ?? null,
+    report,
+  })
+  const statistics = readers.page.statistics
+  const coverage = async (now: number, scopeKey: string) => {
+    const [state, versions] = await Promise.all([
+      coverageOf(projectionStore, now),
+      projectionStore.versions(),
+    ])
+    return {
+      coveredFrom: state.coveredFrom,
+      complete: state.complete,
+      backfill: state.backfill,
+      lagMs: state.lagMs,
+      failedUnits: state.failedUnits,
+      unfinishedProjected: state.unfinishedProjected,
+      version: versions.get(scopeKey) ?? 0,
+    }
+  }
+  const memory = createObservationQueries({
     sources,
     actual: createActualSpend({ sources, clock }),
     clock,
+    coverage: (now) => coverage(now, 'all'),
   })
+  const loader = createScopeLoader(sources)
+  const kindsOf = (ports: StatisticsReadPorts) => ({
+    workflow: workflowStatistics,
+    agent: workflowStatistics,
+    workgroup: createWorkgroupStatistics(ports.workgroup),
+    'digital-employee': createEmployeeStatistics(ports.employee),
+  })
+  const kinds = kindsOf(readers.page)
+  // Design §8.10: hints at most once a minute per capability version.
+  const versionOf = async (scopeKey: string) => (await projectionStore.versions()).get(scopeKey) ?? 0
+  const hintCache = createResultCache<CachedHints>({
+    clock,
+    report,
+    minIntervalMs: 60_000,
+    maxEntries: 500,
+  })
+  // A statistic job computes the summary now; the page's summary may hand a large scope to a job.
+  const summaryNow = createProjectedSummary({
+    sources,
+    loader,
+    queries: readers.jobs.statistics,
+    kinds: kindsOf(readers.jobs),
+    clock,
+    coverage,
+    hintCache,
+    versionOf,
+  })
+  // RFC-633 §8.5–§8.8: the five lists over the projection. Actual spend asks for the tasks it
+  // cannot place yet to be projected first (design §6).
+  const listsOf = (ports: StatisticsReadPorts) =>
+    createProjectedLists({
+      sources,
+      loader,
+      queries: listQueriesOf(ports),
+      coverage,
+      markForProjection: async (taskIds) => {
+        if (taskIds.length > 0) projection.factChanges.changed({ taskIds, urgency: 'live' })
+      },
+      clock,
+    })
+  const lists = listsOf(readers.page)
+  const jobLists = listsOf(readers.jobs)
+  const jobs = createStatisticJobs({
+    store: createStatisticJobStore(input.db),
+    queries: readers.page.jobs,
+    summary: summaryNow,
+    actual: (actor, query) => jobLists.actual(actor, query),
+    clock,
+    newId: ulid,
+    owner,
+    report,
+  })
+  const summaryOrJob = createProjectedSummary({
+    sources,
+    loader,
+    queries: statistics,
+    kinds,
+    clock,
+    coverage,
+    hintCache,
+    versionOf,
+    defer: jobs.defer,
+  })
+  // Design §8.10: each view of an account that reads every task is computed once at a time and
+  // served from its last result while its scope's version has not moved. Accounts that see only
+  // some units read small scopes directly and large ones through a job.
+  const summaryCache = createResultCache<Awaited<ReturnType<typeof summaryOrJob>>>({
+    clock,
+    report,
+  })
+  const summary: ObservationQueries['summary'] = async (actor, query) => {
+    const reading = requestOf(actor, query)
+    if (!reading.viewer.canReadAll) return await summaryOrJob(actor, query)
+    const version = await versionOf(scopeKeyOf(reading.position))
+    const { from: _from, to: _to, ...view } = query
+    const key = stableJson({ ...view, window: windowKeyOf(query, clock()) })
+    return (await summaryCache.read(key, version, () => summaryOrJob(actor, query))).value
+  }
+  const projection = createObservationProjection({
+    db: input.db,
+    sources,
+    store: projectionStore,
+    assemblers: {
+      workflow: workflowAssembler,
+      workgroup: workgroupAssembler,
+      employee: employeeAssembler,
+    },
+    clock,
+    isolation: engineOf(input.db).isolation,
+    owner,
+    report,
+    jobFrames: jobs.frames,
+  })
+  // One unit's detail and its calls are read from its live facts (the in-memory engine).
+  const queries: ObservationQueries = {
+    scopes: lists.scopes,
+    summary,
+    units: lists.units,
+    calls: lists.calls,
+    unit: memory.unit,
+    unitCalls: memory.unitCalls,
+    live: lists.live,
+    actual: lists.actual,
+  }
   const insights = createInsightAnalyses({
     store: createInsightPersistence(input.db),
     runner: input.runner,
@@ -145,9 +359,20 @@ export function composeRunObservation(input: RunObservationInput): RunObservatio
     queries,
     pricing,
     insights,
+    projection: {
+      ...projection,
+      // The statistic jobs run where the projection's writers run: with execution authority.
+      executionJobs: [...projection.executionJobs, jobs.runner],
+    },
+    statisticsReaders: {
+      state: () => readers.state(),
+      pause: () => readers.pause(),
+      resume: () => readers.resume(),
+      close: () => readers.close(),
+    },
     mount: (app) => {
       attachRouteOperationSink(app, operations)
-      mountObservabilityRoutes(app, { queries })
+      mountObservabilityRoutes(app, { queries, jobs })
       mountPricingRoutes(app, { pricing })
       mountInsightRoutes(app, { insights })
     },

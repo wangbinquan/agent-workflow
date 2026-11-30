@@ -135,9 +135,18 @@ export interface DatabaseSession {
   snapshotRead<T>(body: (tx: PersistenceTx) => Promise<T>): Promise<T>
 }
 
+/** RFC-633 D8 — one callback queued on a transaction: it runs once the transaction has committed. */
+type AfterCommitRun = () => void
+
 interface TransactionFrame {
   readonly client: object
   readonly tx: PersistenceTx
+  /**
+   * RFC-633 D8 — what `queueAfterCommit` queued while this transaction was open. A frame exists
+   * only for the outermost transaction of a client (a nested call reuses it), so the queue runs
+   * when that one commits; a rolled-back or replayed attempt drops its own queue with its frame.
+   */
+  readonly afterCommit: AfterCommitRun[]
 }
 
 /** 当前 async 上下文里已打开的事务帧。用于重入检出。 */
@@ -162,8 +171,74 @@ export function databaseTransactionIsActive(handle: PersistenceTx): boolean {
   )
 }
 
-function withFrame<T>(client: object, tx: PersistenceTx, run: () => Promise<T>): Promise<T> {
-  const next: readonly TransactionFrame[] = [...(frames.getStore() ?? []), { client, tx }]
+/** The handle's identity, or undefined for an object no provider constructed (a test double). */
+function boundIdentityOf(handle: object): object | undefined {
+  try {
+    return databaseHandleContext(handle).identity
+  } catch {
+    return undefined
+  }
+}
+
+/** The open transaction frame `handle` belongs to in this async context (its client's outermost one). */
+function afterCommitFrameOf(handle: object): TransactionFrame | undefined {
+  const open = frames.getStore()
+  if (open === undefined || open.length === 0) return undefined
+  const identity = boundIdentityOf(handle)
+  return open.find(
+    (frame) =>
+      frame.tx === handle ||
+      (identity !== undefined &&
+        (frame.client === identity || boundIdentityOf(frame.tx) === identity)),
+  )
+}
+
+/** Runs committed callbacks in queue order; one that throws is logged and the rest still run. */
+function runAfterCommit(queue: readonly AfterCommitRun[]): void {
+  for (const run of queue) {
+    try {
+      run()
+    } catch (error) {
+      log.warn('after-commit callback failed [RFC-633]', {
+        error: error instanceof Error ? error.message : String(error),
+      })
+    }
+  }
+}
+
+/**
+ * RFC-633 D8 — runs `run` after the transaction `handle` belongs to has committed.
+ *
+ * Inside a transaction opened by `databaseSessionFor(...).transaction / serializable /
+ * snapshotRead` (in this async context, nested calls included), `run` is queued on the outermost
+ * transaction of that client: it runs right after that transaction commits — after the SQLite
+ * writer lease is released — and is dropped when the transaction rolls back or an attempt is
+ * replayed (SQLite writer contention, PostgreSQL serialization failure). Outside a transaction
+ * the write is already committed, so `run` runs right away.
+ *
+ * `run` is synchronous and must not throw; one that throws is logged and never fails the commit.
+ * This is how a write site inside a transaction someone else owns tells a reader about a
+ * committed change without ever exposing an uncommitted state (`platform/contracts/processFactChanges`).
+ */
+export function queueAfterCommit(handle: object, run: () => void): void {
+  const frame = afterCommitFrameOf(handle)
+  if (frame === undefined) {
+    runAfterCommit([run])
+    return
+  }
+  frame.afterCommit.push(run)
+}
+
+function withFrame<T>(
+  client: object,
+  tx: PersistenceTx,
+  afterCommit: AfterCommitRun[],
+  run: () => Promise<T>,
+): Promise<T> {
+  const next: readonly TransactionFrame[] = [
+    ...(frames.getStore() ?? []),
+    { client, tx, afterCommit },
+  ]
   // 同时登记进 `db/transactionScope`：`dbTxSync` 据此判断「有事务开着且我不在它的上下文里」，
   // 把过渡期最危险的那个形态（旁观者写入被静默卷入并回滚）变成一条明确的错误。
   return runInExplicitTransactionScope(client, async () => await frames.run(next, run))
@@ -198,19 +273,22 @@ export function createSqliteDatabaseSession(db: DbClient): DatabaseSession {
     // 计时从 BEGIN 起：租约、让出与重试退避的等待都不占写锁，RFC-311 的事务时长守卫看的是持锁时间。
     let startedAt = performance.now()
     let lockHeldMs = 0
+    // RFC-633 D8：只有 COMMIT 成功的那一次尝试的队列会被执行；回滚或被重放的尝试连同帧一起丢掉。
+    const outcome: { committed: AfterCommitRun[] | null } = { committed: null }
     try {
       // 旁观者隔离（头注释）：让出本任务，被本轮唤醒的同步写者先跑完，事务在干净的任务里开始。
       await yieldEventLoopTask()
       return await retrySqliteWrite(
         async () => {
           startedAt = performance.now()
+          const afterCommit: AfterCommitRun[] = []
           try {
             db.run(sql.raw('BEGIN IMMEDIATE'))
             const yieldWatch = watchEventLoopYield()
             try {
               let result: T
               try {
-                result = await withFrame(client, tx, async () => await body(tx))
+                result = await withFrame(client, tx, afterCommit, async () => await body(tx))
               } catch (error) {
                 // ROLLBACK 自身失败意味着连接状态不可知——不吞，让它盖过原错误往上抛，
                 // 由调用方按「连接不可用」处置。静默继续会把后续语句留在一个开着的事务里。
@@ -218,6 +296,7 @@ export function createSqliteDatabaseSession(db: DbClient): DatabaseSession {
                 throw error
               }
               db.run(sql.raw('COMMIT'))
+              outcome.committed = afterCommit
               return result
             } finally {
               yieldWatch.stop()
@@ -236,6 +315,8 @@ export function createSqliteDatabaseSession(db: DbClient): DatabaseSession {
       release()
       // 与 dbTxSync 同一个观测点（RFC-311 的事务时长守卫读它），迁过来的事务不能从指标里消失。
       observeDbTransaction(db, lockHeldMs)
+      // RFC-633 D8：提交之后、租约释放之后、在调用方的 async 上下文里（帧已不在）执行。
+      if (outcome.committed !== null) runAfterCommit(outcome.committed)
     }
   }
   // BEGIN IMMEDIATE 下整个库独占，已是最强隔离；serializable 与 transaction 是同一条路。
@@ -260,21 +341,28 @@ export function createPostgresqlDatabaseSession(db: PostgresqlDatabaseClient): D
     async transaction<T>(body: (tx: PersistenceTx) => Promise<T>): Promise<T> {
       const reused = reuseFrame(client)
       if (reused !== undefined) return await body(reused)
-      return await db.transaction(async (tx) => {
+      // RFC-633 D8：驱动的事务回调返回即已提交；抛错则已回滚，队列随之丢弃。
+      const afterCommit: AfterCommitRun[] = []
+      const result = await db.transaction(async (tx) => {
         const handle = inheritDatabaseHandle(tx, db)
-        return await withFrame(client, handle, async () => await body(handle))
+        return await withFrame(client, handle, afterCommit, async () => await body(handle))
       })
+      runAfterCommit(afterCommit)
+      return result
     },
     async snapshotRead<T>(body: (tx: PersistenceTx) => Promise<T>): Promise<T> {
       const reused = reuseFrame(client)
       if (reused !== undefined) return await body(reused)
-      return await db.transaction(
+      const afterCommit: AfterCommitRun[] = []
+      const result = await db.transaction(
         async (tx) => {
           const handle = inheritDatabaseHandle(tx, db) as unknown as PersistenceTx
-          return await withFrame(client, handle, async () => await body(handle))
+          return await withFrame(client, handle, afterCommit, async () => await body(handle))
         },
         { isolationLevel: 'repeatable read', accessMode: 'read only' },
       )
+      runAfterCommit(afterCommit)
+      return result
     },
     async serializable<T>(body: (tx: PersistenceTx) => Promise<T>): Promise<T> {
       const reused = reuseFrame(client)
@@ -282,11 +370,14 @@ export function createPostgresqlDatabaseSession(db: PostgresqlDatabaseClient): D
       // 蓝本：modules/task-execution/infrastructure/postgresqlTaskLifecycleTransaction.ts 的
       // withSerializableTaskExecution。整笔事务作为重试单元——body 必须可重放。
       for (let attempt = 0; ; attempt += 1) {
+        // RFC-633 D8：每次尝试一个新队列；被重放的尝试已回滚，它排的提交后回调一条都不执行。
+        const afterCommit: AfterCommitRun[] = []
+        let result: T
         try {
-          return await db.transaction(
+          result = await db.transaction(
             async (tx) => {
               const handle = inheritDatabaseHandle(tx, db) as unknown as PersistenceTx
-              return await withFrame(client, handle, async () => await body(handle))
+              return await withFrame(client, handle, afterCommit, async () => await body(handle))
             },
             { isolationLevel: 'serializable' },
           )
@@ -294,6 +385,8 @@ export function createPostgresqlDatabaseSession(db: PostgresqlDatabaseClient): D
           if (await retryPostgresqlSerialization(attempt, error)) continue
           throw error
         }
+        runAfterCommit(afterCommit)
+        return result
       }
     },
   })

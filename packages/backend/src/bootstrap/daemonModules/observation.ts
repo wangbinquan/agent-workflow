@@ -1,4 +1,5 @@
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import type { ProcessFactChangeSink } from '@/platform/contracts/processFactChanges'
 import { composeMcpRuntimeTestProvider } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { type McpCatalogModule } from '@/modules/resource-catalog/public/operations'
 import { composeRunObservationCalls } from '@/modules/run-observability/composition/runObservation'
@@ -42,11 +43,17 @@ export interface DaemonObservationInput {
   readonly runtimeDiagnosticTestDependencies?: Parameters<
     DaemonObservationAdapters['runtimeManagement']
   >[0]['runtimeDiagnosticTestDependencies']
+  /**
+   * RFC-633 §2.3: the session's "facts changed" sink — the call recorder announces accepted and
+   * ended calls, usage updates and the startup repair of interrupted calls (bootstrap late-binds it
+   * to run observation's projection, which is composed after this bundle).
+   */
+  readonly processFactChanges?: ProcessFactChangeSink
 }
 
 export function composeDaemonObservationModules(input: DaemonObservationInput) {
   const { identityAccess, runtimeRegistry } = input
-  const observationCalls = composeRunObservationCalls(input.db)
+  const observationCalls = composeRunObservationCalls(input.db, Date.now, input.processFactChanges)
   const systemAgentObservations = composeSystemAgentObservations({ calls: observationCalls })
   const family = () =>
     input.adapters.systemAgentRunFamily({

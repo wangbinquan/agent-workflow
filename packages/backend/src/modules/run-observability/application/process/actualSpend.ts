@@ -69,6 +69,7 @@ import {
 } from '../../domain/process/actualSpend'
 import { capabilityKeyOf } from '../../domain/process/model'
 import { canReadTasks, observationUnsupported, viewerOf } from './observationApi'
+import { MEMORY_ENGINE_COVERAGE } from './scopeLoader'
 import { chunked, type ProcessSources } from './sources'
 
 /**
@@ -486,9 +487,10 @@ export function createActualSpend(deps: {
           viewerScope,
           // The card names nobody.
           identities: [],
+          // The in-memory engine reads the live facts: complete, never behind.
+          coverage: MEMORY_ENGINE_COVERAGE,
           from: query.from,
           to: query.to,
-          partial: input.partial,
           totals: spendOfBuckets(buckets),
           earlier: input.earlier,
           detached: input.detached,

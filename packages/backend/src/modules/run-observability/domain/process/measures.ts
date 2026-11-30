@@ -23,9 +23,7 @@
 // the measures describe that part of each run; what only whole runs have is null.
 
 import {
-  PROCESS_CAUSE_GROUPS,
   PROCESS_CAUSE_GROUP_OF,
-  PROCESS_GATE_KINDS,
   processSystemWorkOfCall,
   type ObservationMeasures,
   type ObservationTokens,
@@ -41,7 +39,8 @@ import {
   type ProcessGateRound,
   type ProcessUnitFacts,
 } from './model'
-import { EMPTY_STAT, statOf, sum } from './stats'
+import { aggregatesOfSamples, measuresOfAggregates } from './measureAggregates'
+import { sum } from './stats'
 import type { ProcessUnitNumbers } from './unitSummary'
 
 export type MeasureGrain = 'unit' | 'part'
@@ -202,7 +201,7 @@ function gateOf(samples: MeasureSamples, kind: ProcessGateKind): GateSample {
 }
 
 /** Outcomes that are a decision, and those of them that did not approve, by gate kind. */
-const DECISIONS: Partial<
+export const GATE_DECISIONS: Partial<
   Record<
     ProcessGateKind,
     { readonly decided: ReadonlySet<string>; readonly rejected: ReadonlySet<string> }
@@ -350,7 +349,7 @@ export function addUnitSamples(
       const entry = gateOf(samples, gate.kind)
       entry.waits.push(wait)
       samples.gateWaits.push(wait)
-      const decisions = DECISIONS[gate.kind]
+      const decisions = GATE_DECISIONS[gate.kind]
       if (decisions !== undefined && gate.outcome !== null && decisions.decided.has(gate.outcome)) {
         entry.judged++
         if (decisions.rejected.has(gate.outcome)) entry.rejected++
@@ -555,81 +554,12 @@ export function mergeSamples(a: MeasureSamples, b: MeasureSamples): MeasureSampl
 /** At most this many failure codes are listed. */
 export const MEASURE_FAILURE_CODES = 10
 
-/** Finish the samples. */
+/**
+ * Finish the samples. RFC-633: through the aggregates the SQL engine also fills, so both engines
+ * derive every measure the same way (`measureAggregates.ts`).
+ */
 export function measuresOf(samples: MeasureSamples, spec: MeasureSpec): ObservationMeasures {
-  const unitGrain = spec.grain === 'unit'
-  return {
-    units: samples.units,
-    statuses: unitGrain ? { ...samples.statuses } : null,
-    tokens: samples.tokens,
-    costNano: samples.costNano,
-    calls: samples.calls,
-    endedCalls: samples.endedCalls,
-    failedCalls: samples.failedCalls,
-    incompleteCalls: samples.incompleteCalls,
-    unpricedCalls: samples.unpricedCalls,
-    perUnit: unitGrain ? { ...samples.perUnit } : null,
-    lead: unitGrain ? statOf(samples.lead) : null,
-    time: unitGrain
-      ? {
-          sample: samples.time.sample,
-          leadMs: samples.time.leadMs,
-          autoMs: samples.time.autoMs,
-          waitMs: samples.time.waitMs,
-          otherMs: samples.time.otherMs,
-          waits: PROCESS_GATE_KINDS.flatMap((kind) => {
-            const ms = samples.time.waits.get(kind) ?? 0
-            return ms > 0 ? [{ kind, ms }] : []
-          }),
-        }
-      : null,
-    firstPass: unitGrain ? { ...samples.firstPass } : null,
-    interventions: unitGrain ? { ...samples.interventions } : null,
-    causes: PROCESS_CAUSE_GROUPS.map((cause) => {
-      const entry = samples.causes.get(cause)
-      return {
-        cause,
-        tokens: entry?.tokens ?? 0,
-        costNano: entry?.costNano ?? 0,
-        runs: entry?.runs ?? 0,
-        activeMs: entry?.activeMs ?? 0,
-      }
-    }),
-    system: [...samples.system]
-      .map(([kind, value]) => ({ kind, ...value }))
-      .filter((entry) => entry.tokens > 0 || entry.costNano > 0 || entry.calls > 0)
-      .sort(
-        (a, b) => b.tokens - a.tokens || b.costNano - a.costNano || a.kind.localeCompare(b.kind),
-      ),
-    runs: { ...samples.runs },
-    runMs: { ...statOf(samples.runMs), total: samples.runMsTotal },
-    failureCodes: [...samples.failureCodes]
-      .map(([code, runs]) => ({ code, runs }))
-      .sort((a, b) => b.runs - a.runs || a.code.localeCompare(b.code))
-      .slice(0, MEASURE_FAILURE_CODES),
-    gates: spec.gates
-      ? PROCESS_GATE_KINDS.flatMap((kind) => {
-          const entry = samples.gates.get(kind)
-          if (entry === undefined || entry.waits.length === 0) return []
-          return [
-            {
-              kind,
-              rounds: entry.waits.length,
-              waitMs: statOf(entry.waits),
-              waitTotalMs: sum(entry.waits),
-              judged: entry.judged,
-              rejected: entry.rejected,
-            },
-          ]
-        })
-      : [],
-    gateWaitMs: spec.gates
-      ? { ...statOf(samples.gateWaits), total: sum(samples.gateWaits) }
-      : { ...EMPTY_STAT, total: 0 },
-    review: spec.gates ? { ...samples.review } : null,
-    clarify: spec.gates ? { ...samples.clarify } : null,
-    stability: unitGrain ? { ...samples.stability } : null,
-  }
+  return measuresOfAggregates(aggregatesOfSamples(samples), spec)
 }
 
 /** RFC-630 §4.2 — the measures of whole runs. */

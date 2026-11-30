@@ -10,8 +10,7 @@
 // "platform calls" has no units at all: its summary is read from the call ledger alone.
 
 import {
-  OBSERVATION_LIVE_ROWS,
-  OBSERVATION_UNIT_LIMIT,
+  OBSERVATION_LIVE_PAGE_SIZE,
   observationDimensionsOf,
   observationGrain,
   observationTrendBucket,
@@ -91,6 +90,8 @@ import {
   type ObservationRequest,
 } from './observationScope'
 import {
+  MEMORY_ENGINE_COVERAGE,
+  MEMORY_ENGINE_UNIT_LIMIT,
   scopeRowSubjectName,
   type PlatformFilter,
   type PlatformLoad,
@@ -176,13 +177,9 @@ function detailPeople(detail: ObservationCapabilityDetail | null): string[] {
   return ids
 }
 
-function noteOf(
-  items: readonly ProcessUnitNumbers[],
-  partial: boolean,
-  totals: ObservationMeasures,
-): ProcessDataNote {
+function noteOf(items: readonly ProcessUnitNumbers[], totals: ObservationMeasures): ProcessDataNote {
   return {
-    ...dataNoteOf(items, partial, OBSERVATION_UNIT_LIMIT),
+    ...dataNoteOf(items),
     // Of what the numbers cover: a part of each run, and calls that belong to no task.
     usageLowerBound: totals.incompleteCalls > 0,
     unpriced: totals.unpricedCalls > 0,
@@ -319,18 +316,22 @@ export function createSummaryQuery(
     return hintsAcrossCapabilities(perCapability)
   }
 
+  /** RFC-633: every resolved alert of the units, newest first, one page of them. */
   async function resolvedAlertsOf(
     request: ObservationRequest,
     items: readonly ProcessUnitNumbers[],
-  ): Promise<ObservationAlert[]> {
-    if (!request.readable || items.length === 0) return []
+    page: number,
+  ): Promise<ObservationSummary['resolvedAlerts']> {
+    const pageSize = OBSERVATION_LIVE_PAGE_SIZE
+    if (!request.readable || items.length === 0) return { items: [], total: 0, page, pageSize }
     const units = alertTasksOf(items)
-    const rows = await chunked([...units.keys()], (chunk) => sources.alerts.alerts(chunk))
-    return rows
+    const rows = (await chunked([...units.keys()], (chunk) => sources.alerts.alerts(chunk)))
       .filter((row) => row.resolvedAt !== null)
       .sort(newestAlertFirst)
-      .slice(0, OBSERVATION_LIVE_ROWS)
+    const alerts: ObservationAlert[] = rows
+      .slice((page - 1) * pageSize, page * pageSize)
       .map((row) => observationAlertOf(row, units.get(row.taskId)!))
+    return { items: alerts, total: rows.length, page, pageSize }
   }
 
   /** The type "platform calls": no units, the call ledger alone. */
@@ -379,9 +380,10 @@ export function createSummaryQuery(
       scope: echoOf(request, capability, null, onlyLabelOf(only, { platform: platform.calls })),
       viewerScope: request.viewerScope,
       identities: [],
+      coverage: MEMORY_ENGINE_COVERAGE,
       from: query.from,
       to: query.to,
-      note: noteOf([], false, totals),
+      note: noteOf([], totals),
       grain: 'part',
       runsAre: 'calls',
       notApplicable: { quality: 'platform', human: 'platform' },
@@ -401,11 +403,12 @@ export function createSummaryQuery(
         }),
       },
       breakdowns,
+      candidates: {},
       gates: NO_GATES,
       capability: null,
       invoked: null,
       hints: [],
-      resolvedAlerts: [],
+      resolvedAlerts: { items: [], total: 0, page: query.resolvedPage, pageSize: OBSERVATION_LIVE_PAGE_SIZE },
       revisions: [],
     }
   }
@@ -420,7 +423,7 @@ export function createSummaryQuery(
     const { viewer, people, position, level, part, only } = request
     const target = scopeTargetOf(position)
     const window = { from: query.from, to: query.to }
-    const options = { people, limit: OBSERVATION_UNIT_LIMIT }
+    const options = { people, limit: MEMORY_ENGINE_UNIT_LIMIT }
     const load = request.readable
       ? await loader.load(viewer, target, window, 'full', asOf, options)
       : { ...loader.empty(), partial: false }
@@ -527,8 +530,6 @@ export function createSummaryQuery(
       subjectId: null,
       subjectName: null,
       scope: request.viewerScope,
-      partial: load.partial,
-      unitLimit: OBSERVATION_UNIT_LIMIT,
       compare: { mode: query.compare, split },
       identities: [],
     }
@@ -597,9 +598,10 @@ export function createSummaryQuery(
       scope: echoOf(request, capability, null, label),
       viewerScope: request.viewerScope,
       identities,
+      coverage: MEMORY_ENGINE_COVERAGE,
       from: query.from,
       to: query.to,
-      note: noteOf(current, load.partial, totals),
+      note: noteOf(current, totals),
       grain: observationGrain(position, only),
       runsAre: spec.runsAre,
       notApplicable,
@@ -619,11 +621,13 @@ export function createSummaryQuery(
         }),
       },
       breakdowns,
+      // The oracle has no "only" candidates: the projection's are checked on their own.
+      candidates: {},
       gates,
       capability: detail,
       invoked,
       hints,
-      resolvedAlerts: await resolvedAlertsOf(request, current),
+      resolvedAlerts: await resolvedAlertsOf(request, current, query.resolvedPage),
       revisions,
     }
   }

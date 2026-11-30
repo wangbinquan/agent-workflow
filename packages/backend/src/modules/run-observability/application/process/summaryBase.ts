@@ -42,22 +42,14 @@ export interface SummaryFrame {
   readonly subjectId: string | null
   readonly subjectName: string | null
   readonly scope: 'all' | 'own'
-  readonly partial: boolean
-  readonly unitLimit: number
   readonly compare: { readonly mode: ProcessCompareMode; readonly split: number | null }
   readonly identities: readonly ProcessIdentity[]
 }
 
-export function dataNoteOf(
-  numbers: readonly ProcessUnitNumbers[],
-  partial: boolean,
-  unitLimit: number,
-): ProcessDataNote {
+export function dataNoteOf(numbers: readonly ProcessUnitNumbers[]): ProcessDataNote {
   const ended = numbers.filter((item) => unitEnded(item.facts.unit))
   return {
     units: numbers.length,
-    partial,
-    unitLimit,
     unitsWithoutUsage: ended.filter((item) => !item.facts.hasUsageRecord).length,
     unitsWithoutRuntime: ended.filter((item) => item.time.autoMs === null).length,
     runsWithoutCause: sum(numbers.map((item) => item.facts.runsWithoutCause)),
@@ -104,7 +96,7 @@ export function baseSummary(
     subjectId: frame.subjectId,
     subjectName: frame.subjectName,
     scope: frame.scope,
-    note: dataNoteOf(current, frame.partial, frame.unitLimit),
+    note: dataNoteOf(current),
     identities: frame.identities,
     compare: {
       mode: frame.compare.mode,
@@ -162,9 +154,22 @@ export function clarifyHintFacts(clarify: ProcessClarifySummary | null): HintFac
   }
 }
 
+/** What the hint rules read of a stage's totals (both engines' shapes have it). */
+export type StageHintTotals = Pick<
+  StageTotals,
+  | 'units'
+  | 'runs'
+  | 'autoRetryRuns'
+  | 'failureCodes'
+  | 'reviewDecided'
+  | 'reviewSentBack'
+  | 'endedRuns'
+  | 'failedRuns'
+>
+
 /** The stage facts the hint rules read, from raw stage totals. */
 export function stageHintFacts(
-  totals: ReadonlyMap<string, StageTotals>,
+  totals: ReadonlyMap<string, StageHintTotals>,
   extra: (key: string) => Partial<HintFacts['stages'][number]> = () => ({}),
 ): HintFacts['stages'] {
   return [...totals].map(([key, entry]) => {

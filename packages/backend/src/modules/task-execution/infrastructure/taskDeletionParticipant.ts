@@ -66,6 +66,26 @@ export function createTaskDeletionParticipantInTx(tx: PersistenceTx): TaskDeleti
           await publications.release(tx, { owner, scope: id }, Date.now())
       await tx.delete(tasks).where(eq(tasks.id, taskId))
     },
+    async ancestors(parentTaskId) {
+      // RFC-633 §7.2: the parent chain the statistics projection marks after a deletion, nearest
+      // first. Bounded like `recomputeAncestors`; a cycle or a missing row ends the walk.
+      const chain: string[] = []
+      let cursor: string | null = parentTaskId
+      for (let depth = 0; cursor !== null && depth < 64; depth += 1) {
+        if (chain.includes(cursor)) break
+        const parent: { readonly id: string; readonly parentTaskId: string | null } | undefined = (
+          await tx
+            .select({ id: tasks.id, parentTaskId: tasks.parentTaskId })
+            .from(tasks)
+            .where(eq(tasks.id, cursor))
+            .limit(1)
+        )[0]
+        if (parent === undefined) break
+        chain.push(parent.id)
+        cursor = parent.parentTaskId
+      }
+      return chain
+    },
     async recomputeAncestors(parentTaskId) {
       // RFC-311 实现门 P1-6/P2-3:`branch_started_at` 是「子树 max(started_at)」的
       // 物化值,此前只有铸行点向上推进(单调 MAX),删掉一个子任务后父行会**永久**

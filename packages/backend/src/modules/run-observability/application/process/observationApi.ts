@@ -20,6 +20,9 @@ import type {
   ObservationActualQuery,
   ObservationCallPage,
   ObservationCallsQuery,
+  ObservationJob,
+  ObservationJobRequest,
+  ObservationSummaryDeferred,
   ObservationLive,
   ObservationLiveQuery,
   ObservationScopes,
@@ -47,7 +50,14 @@ export const isObservationRedirect = (value: object): value is ObservationRedire
 
 export interface ObservationQueries {
   scopes(actor: Actor, query: ObservationScopesQuery): Promise<ObservationScopes>
-  summary(actor: Actor, query: ObservationSummaryQuery): Promise<ObservationSummary | null>
+  /**
+   * RFC-633 §8.1 / §8.9: a scope too large for a page read of an account that sees only some units
+   * is answered with the statistic job that computes it (`ObservationSummaryDeferred`, HTTP 202).
+   */
+  summary(
+    actor: Actor,
+    query: ObservationSummaryQuery,
+  ): Promise<ObservationSummary | ObservationSummaryDeferred | null>
   units(actor: Actor, query: ObservationUnitsQuery): Promise<ObservationUnitPage | null>
   calls(actor: Actor, query: ObservationCallsQuery): Promise<ObservationCallPage | null>
   unit(
@@ -62,6 +72,16 @@ export interface ObservationQueries {
   ): Promise<ObservationCallPage | ObservationRedirect | null>
   live(actor: Actor, query: ObservationLiveQuery): Promise<ObservationLive | null>
   actual(actor: Actor, query: ObservationActualQuery): Promise<ObservationActual | null>
+}
+
+/** RFC-633 §9 — statistic jobs as the HTTP layer sees them. */
+export interface ObservationJobs {
+  /** Join the job of the same request and visibility, or start one. */
+  request(actor: Actor, body: ObservationJobRequest): Promise<ObservationJob>
+  /** Null: no such job, or one of another visibility (the route answers 404). */
+  get(actor: Actor, jobId: string): Promise<ObservationJob | null>
+  /** Stop following the job; the last one to leave stops it. */
+  cancel(actor: Actor, jobId: string): Promise<ObservationJob | null>
 }
 
 export const OBSERVATION_UNSUPPORTED = [

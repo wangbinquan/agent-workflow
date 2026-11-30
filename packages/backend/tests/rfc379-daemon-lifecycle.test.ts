@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import {
   DAEMON_BOOT_STEPS,
+  DAEMON_INSTANCE_JOBS,
   DAEMON_RUNTIME_JOBS,
   DAEMON_BACKGROUND_JOBS,
   DAEMON_CLOSE_PARTICIPANTS,
@@ -68,10 +69,23 @@ test('the canonical program declares every step, phase, failure policy and profi
     'submodule-refresh',
     'batch-import-gc',
     'process-insight',
+    // RFC-633: the run statistics projection's execution-authority writers.
+    'observation-projection',
+    'observation-backfill',
+    'observation-retention',
+    'observation-statistic-jobs',
     'hosted-execution-settlement',
     'hosted-workspace-command-reconciliation',
     'hosted-workspace-lifecycle',
   ])
+  // RFC-633 D9: the every-instance jobs, the only ones not gated by execution authority.
+  expect(DAEMON_INSTANCE_JOBS.map(({ id }) => id)).toEqual([
+    'observation-hint-merger',
+    'observation-version-poller',
+  ])
+  for (const job of DAEMON_INSTANCE_JOBS) expect(job.requiresExecution).toBe(false)
+  for (const job of [...DAEMON_RUNTIME_JOBS, ...DAEMON_BACKGROUND_JOBS])
+    expect(job.requiresExecution).toBe(true)
   expect(DAEMON_CLOSE_PARTICIPANTS.map(({ id }) => id)).toEqual([
     'memory-distill-recover-running',
     'task-execution-final-close',
@@ -92,6 +106,7 @@ test('G12: full provider records yield identical standalone lists and only the d
       program.runtimeFactories,
       program.backgroundWriterFactories,
       program.providerCloseParticipants,
+      program.instanceFactories,
     ].map((list) => list.map(({ id }) => id))
   }
   expect(lists('sqlite', 'standalone')).toEqual(lists('postgresql', 'standalone'))
@@ -101,6 +116,96 @@ test('G12: full provider records yield identical standalone lists and only the d
   expect(hosted[1]).toEqual(local[1])
   expect(hosted[2]!.slice(0, -3)).toEqual(local[2]!)
   expect(hosted[3]).toEqual(local[3])
+  // RFC-633 D9: both deployments run the same every-instance jobs.
+  expect(hosted[4]).toEqual(local[4])
+  expect(local[4]).toEqual(['observation-hint-merger', 'observation-version-poller'])
+})
+
+// RFC-633 D9 —— 「每个提供服务的实例」类作业：不等执行权（托管的备用实例也提供页面、接受写入），
+// 但仍是会话的句柄（数据库迁移冻结时随其它写手一起停）。它们排在最前：最先启动、最后停下。
+describe('RFC-633 D9 every-instance jobs', () => {
+  test('the session options put them first and leave them ungated', () => {
+    const program = lifecycleFixture('postgresql', 'crewstation').compose()
+    const options = program.sessionOptions({
+      authority: {
+        current: () => ({ kind: 'standby', reason: 'test' }),
+        whenActive: () => new Promise<ExecutionFence>(() => {}),
+      },
+      onActivationFailure: (error) => {
+        throw error
+      },
+    })
+    expect(options.runtimeFactories.map(({ id }) => id)).toEqual([
+      'observation-hint-merger',
+      'observation-version-poller',
+      ...DAEMON_RUNTIME_JOBS.map(({ id }) => id),
+    ])
+    // The very factory objects: no activation wrapper around them.
+    expect(options.runtimeFactories.slice(0, 2)).toEqual([...program.instanceFactories])
+    expect(options.backgroundWriterFactories.map(({ id }) => id)).not.toContain(
+      'observation-hint-merger',
+    )
+  })
+
+  test('a standby starts them at once; a pause stops them after every other handle and a resume starts them again', async () => {
+    const fixture = lifecycleFixture('postgresql', 'crewstation')
+    const program = fixture.compose()
+    const session = await runtimeSession({
+      provider: 'postgresql',
+      ...program.sessionOptions({
+        authority: {
+          current: () => ({ kind: 'standby', reason: 'test' }),
+          whenActive: () => new Promise<ExecutionFence>(() => {}),
+        },
+        onActivationFailure: (error) => {
+          throw error
+        },
+      }),
+    })
+    await session.resume({ ...lifecycle, provider: 'postgresql' })
+    expect(fixture.events.filter((event) => event.startsWith('start:'))).toEqual([
+      'start:observation-hint-merger',
+      'start:observation-version-poller',
+    ])
+    await session.pause({ ...lifecycle, provider: 'postgresql' })
+    const stops = fixture.events.filter((event) => event.startsWith('stop:'))
+    expect(stops.slice(-2)).toEqual([
+      'stop:observation-version-poller',
+      'stop:observation-hint-merger',
+    ])
+    await session.resume({ ...lifecycle, provider: 'postgresql' })
+    expect(
+      fixture.events.filter((event) => event === 'start:observation-hint-merger'),
+    ).toHaveLength(2)
+    await session.close({ reason: 'daemon-shutdown' })
+  })
+
+  test('a standalone session starts them before the runtime jobs and stops them last', async () => {
+    const fixture = lifecycleFixture('sqlite')
+    const program = fixture.compose()
+    const session = await runtimeSession({ provider: 'sqlite', ...program.sessionOptions() })
+    await session.resume({ ...lifecycle, provider: 'sqlite' })
+    const starts = fixture.events.filter((event) => event.startsWith('start:'))
+    expect(starts.slice(0, 3)).toEqual([
+      'start:observation-hint-merger',
+      'start:observation-version-poller',
+      'start:intent-queued-resumption',
+    ])
+    await session.close({ reason: 'provider-switch' })
+    const stops = fixture.events.filter((event) => event.startsWith('stop:'))
+    expect(stops.slice(-2)).toEqual([
+      'stop:observation-version-poller',
+      'stop:observation-hint-merger',
+    ])
+  })
+
+  test('a missing every-instance job fails construction', () => {
+    const absent = lifecycleFixture()
+    delete (absent.input.instanceJobs as Partial<typeof absent.input.instanceJobs>)[
+      'observation-hint-merger'
+    ]
+    expect(absent.compose).toThrow('observation-hint-merger')
+  })
 })
 
 for (const provider of ['sqlite', 'postgresql'] as const)
@@ -267,7 +372,11 @@ test('hosted standby starts authority only after prepare, and recovers before an
     }),
   })
   await session.resume({ ...lifecycle, provider: 'postgresql' })
-  expect(fixture.events.filter((event) => event.startsWith('start:'))).toEqual([])
+  // RFC-633 D9: only the every-instance jobs start on a standby; everything else waits for authority.
+  expect(fixture.events.filter((event) => event.startsWith('start:'))).toEqual([
+    'start:observation-hint-merger',
+    'start:observation-version-poller',
+  ])
   const fence = { epoch: 1 } as ExecutionFence
   state = { kind: 'active', fence }
   active.resolve(fence)

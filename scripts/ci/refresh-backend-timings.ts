@@ -264,6 +264,7 @@ export function assertSafeBackendTimingUploads(
     const allowedConditions = hasOsMatrix
       ? [
           "success() && inputs.run_backend_full && matrix.os == 'ubuntu-latest'",
+          "success() && inputs.backend_test_mode == 'full' && matrix.os == 'ubuntu-latest'",
           "success() && matrix.os == 'ubuntu-latest'",
         ]
       : ['success()']
@@ -283,6 +284,9 @@ export function assertSafeBackendTimingUploads(
   if (
     !upload?.includes(
       "        if: success() && inputs.run_backend_full && matrix.os == 'ubuntu-latest'\n",
+    ) &&
+    !upload?.includes(
+      "        if: success() && inputs.backend_test_mode == 'full' && matrix.os == 'ubuntu-latest'\n",
     ) &&
     !upload?.includes("        if: success() && matrix.os == 'ubuntu-latest'\n") &&
     !upload?.includes('        if: success()\n')

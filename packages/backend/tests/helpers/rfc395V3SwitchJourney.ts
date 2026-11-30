@@ -422,6 +422,12 @@ function providerJourney(h: V3Harness, selected: string) {
     })
 }
 export function describeV3SwitchJourney(scenario: string): void {
-  describeV3Providers('V3-S native same-provider switch', (h) => providerJourney(h, scenario))
-  describeV3CrossProvider('V3-S SQLite to PostgreSQL switch', (h) => providerJourney(h, scenario))
+  describeV3Providers('V3-S native same-provider switch', (h) => providerJourney(h, scenario), {
+    initialSourceVersion: 'head',
+  })
+  describeV3CrossProvider(
+    'V3-S SQLite to PostgreSQL switch',
+    (h) => providerJourney(h, scenario),
+    { initialSourceVersion: 'head' },
+  )
 }

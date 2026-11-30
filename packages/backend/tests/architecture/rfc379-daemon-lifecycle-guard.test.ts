@@ -4,6 +4,7 @@ import { resolve } from 'node:path'
 import ts from 'typescript'
 import { backendUnits, sourceUnit, type SourceUnit } from './census'
 import {
+  DAEMON_INSTANCE_JOBS,
   DAEMON_RUNTIME_JOBS,
   DAEMON_BACKGROUND_JOBS,
   DAEMON_CLOSE_PARTICIPANTS,
@@ -28,17 +29,23 @@ const LISTS = new Set([
   'DAEMON_BOOT_STEPS',
   'DAEMON_RUNTIME_JOBS',
   'DAEMON_BACKGROUND_JOBS',
+  // RFC-633 D9: the every-instance jobs are declared in the program too, and only there.
+  'DAEMON_INSTANCE_JOBS',
   'DAEMON_CLOSE_PARTICIPANTS',
 ])
 const PROPERTIES = new Set([
   'runtimeFactories',
   'backgroundWriterFactories',
   'providerCloseParticipants',
+  'instanceFactories',
 ])
 const IDS = new Set<string>(
-  [...DAEMON_RUNTIME_JOBS, ...DAEMON_BACKGROUND_JOBS, ...DAEMON_CLOSE_PARTICIPANTS].map(
-    ({ id }) => id,
-  ),
+  [
+    ...DAEMON_RUNTIME_JOBS,
+    ...DAEMON_BACKGROUND_JOBS,
+    ...DAEMON_INSTANCE_JOBS,
+    ...DAEMON_CLOSE_PARTICIPANTS,
+  ].map(({ id }) => id),
 )
 function walk(node: ts.Node, visit: (node: ts.Node) => void) {
   visit(node)

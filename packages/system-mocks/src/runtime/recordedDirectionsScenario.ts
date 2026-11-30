@@ -93,7 +93,10 @@ export async function runRecordedDirectionsScenario(
         throw new Error('Direction lost confirmed choices')
     }
     log(stage.kind)
-    await new Promise((resolve) => setTimeout(resolve, 1000))
+    const followupDelayRaw = Number(process.env.AW_MOCK_FOLLOWUP_DELAY_MS ?? '1000')
+    const followupDelayMs =
+      Number.isFinite(followupDelayRaw) && followupDelayRaw >= 0 ? followupDelayRaw : 1000
+    if (followupDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, followupDelayMs))
     emitClarifyEvent(
       '<workflow-clarify>',
       JSON.stringify({

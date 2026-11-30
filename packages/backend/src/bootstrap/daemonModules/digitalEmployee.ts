@@ -1,4 +1,5 @@
 import type { HistoryRestrictionPort } from '@/platform/contracts/historyRestriction'
+import type { ProcessFactChangeSink } from '@/platform/contracts/processFactChanges'
 import type { DigitalEmployeeWriterInstallation as ImportedDigitalEmployeeWriterInstallation } from '@/modules/digital-employee/composition'
 // RFC-383: one digital-employee module and its satellites per provider session.
 import {
@@ -150,11 +151,18 @@ export interface DaemonDigitalEmployeeInput {
     | 'employeeCaseWorkspaceEffects'
     | 'programFixtureProcess'
   >
+  /**
+   * RFC-633 §2.3 / D7: the session's "facts changed" sink (bootstrap binds run observation's hint
+   * merger to it) — case outbox publications, rounds, metering, members, owner and approvals.
+   */
+  readonly processFactChanges?: ProcessFactChangeSink
 }
 
 /** RFC-383: the authoring, HTTP, work-start and OS worker all share this passive session graph. */
 export function composeDaemonDigitalEmployeeModules(input: DaemonDigitalEmployeeInput) {
   const { db, appHome, resources, repository, integration, taskExecution, log } = input
+  const factChanges =
+    input.processFactChanges === undefined ? {} : { processFactChanges: input.processFactChanges }
   const graphDeliveryTypePackage =
     composeGraphDeliveryLifecycleTypePackage(graphEmployeeTypePackage)
   // RFC-616: the module and its process facts are handed the same registered types.
@@ -309,6 +317,7 @@ export function composeDaemonDigitalEmployeeModules(input: DaemonDigitalEmployee
           log.warn('graph design refresh unavailable', { caseId, error: String(error) }),
         )
     },
+    ...factChanges,
   })
   const employeeWorkspace = composeDevelopmentEmployeeWorkspace({
     automationWorkspaceEffects: input.workspaceEffects.automationWorkspaceEffects,
@@ -361,6 +370,7 @@ export function composeDaemonDigitalEmployeeModules(input: DaemonDigitalEmployee
       ...candidates,
       ...sourceControl,
     },
+    ...factChanges,
   })
   const caseDetailProjection = composeDevelopmentEmployeeCaseDetailProjection(
     createDevelopmentEmployeeCaseWorkspaceDetailReader(db),
@@ -390,6 +400,7 @@ export function composeDaemonDigitalEmployeeModules(input: DaemonDigitalEmployee
     },
     inputArtifacts: employeeInputArtifacts,
     connectionCatalog: integration.developmentToolConnections,
+    ...factChanges,
     runtime: {
       eventCenter: integration.eventCenter.participant,
       codecs: typeCodecs,

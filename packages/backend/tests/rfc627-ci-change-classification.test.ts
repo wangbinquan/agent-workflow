@@ -124,8 +124,7 @@ describe('RFC-627 change classification rules', () => {
       'packages/backend/tests/helpers/releaseUpgrade/seed.ts',
       'packages/backend/tests/helpers/epoch1Protocol/fixture.ts',
       'packages/backend/tests/helpers/epoch2Snapshot.ts',
-      'packages/backend/tests/rfc626-target-retire.test.ts',
-      'packages/backend/tests/rfc370-m0-hosted-postgresql.integration.test.ts',
+      'packages/backend/tests/rfc395-v2-generic-fixtures.test.ts',
       'scripts/ci/classify-ci-changes.ts',
       'scripts/release-upgrade/registry.ts',
       'scripts/schema-history.ts',
@@ -133,14 +132,38 @@ describe('RFC-627 change classification rules', () => {
       '.github/scripts/ci-postgresql-service.sh',
       '.github/workflows/ci.yml',
       '.github/workflows/ci-work.yml',
-      '.github/workflows/backend-full-nightly.yml',
-      '.github/workflows/ci-timings.yml',
       'package.json',
       'bun.lock',
       'bunfig.toml',
     ]) {
       expect(isFullTriggerPath(path), path).toBe(true)
       expect(classifyChangedPaths([path]).mode, path).toBe('full')
+    }
+
+    // RFC-635: single non-imported migration tests still satisfy isFullTriggerPath (promoting to full
+    // when paired with production/non-test edits or >10 files), while standalone single-file edits
+    // take the targeted backend test fast path with real PostgreSQL enabled.
+    for (const path of [
+      'packages/backend/tests/rfc626-target-retire.test.ts',
+      'packages/backend/tests/rfc370-m0-hosted-postgresql.integration.test.ts',
+    ]) {
+      expect(isFullTriggerPath(path), path).toBe(true)
+      expect(classifyChangedPaths([path]), path).toMatchObject({
+        mode: 'standard',
+        backendTestMode: 'targeted',
+        targetedBackendTests: [path],
+        targetedBackendNeedsPg: true,
+      })
+      expect(classifyChangedPaths([path, 'e2e/smoke.spec.ts']).mode, path).toBe('full')
+    }
+
+    // RFC-635: non-migration CI workflows stay standard instead of triggering the 8-shard migration tier.
+    for (const path of [
+      '.github/workflows/backend-full-nightly.yml',
+      '.github/workflows/ci-timings.yml',
+    ]) {
+      expect(isFullTriggerPath(path), path).toBe(false)
+      expect(classifyChangedPaths([path]).mode, path).toBe('standard')
     }
 
     // Ordinary feature/UI/core test changes stay in standard mode.
@@ -155,11 +178,15 @@ describe('RFC-627 change classification rules', () => {
       expect(classifyChangedPaths([path]).mode, path).toBe('standard')
     }
 
-    // Editing any CORE_MIGRATION_SMOKE test itself promotes to full because those files
-    // belong to the release-upgrade / rfc395 / rfc398 migration test families.
+    // RFC-635: CORE_MIGRATION_SMOKE tests live in the core tier (and FULL_TRIGGER_PATTERNS narrows
+    // rfc395/398/625/626 matching to tests/helpers/), so editing them stays standard/targeted.
     for (const path of CORE_MIGRATION_SMOKE) {
-      expect(isFullTriggerPath(path), path).toBe(true)
-      expect(classifyChangedPaths([path]).mode, path).toBe('full')
+      expect(isFullTriggerPath(path), path).toBe(false)
+      expect(classifyChangedPaths([path]), path).toMatchObject({
+        mode: 'standard',
+        backendTestMode: 'targeted',
+        targetedBackendTests: [path],
+      })
     }
 
     // Mixed sets upgrade to the strictest mode required.
@@ -231,11 +258,15 @@ describe('RFC-627 change classification rules', () => {
     }
   })
 
-  test('structural invariant: every real migration-tier test file in the repo promotes CI to full', () => {
+  test('structural invariant: every real migration-tier test file in the repo satisfies isFullTriggerPath and promotes non-targeted diffs to full', () => {
     const all = discoverBackendTests(ROOT)
     const migrationFiles = filterBackendTestsByTier(all, 'migration')
     expect(migrationFiles.length).toBeGreaterThanOrEqual(300)
-    const unpromoted = migrationFiles.filter((file) => classifyChangedPaths([file]).mode !== 'full')
+    const unflagged = migrationFiles.filter((file) => !isFullTriggerPath(file))
+    expect(unflagged).toEqual([])
+    const unpromoted = migrationFiles.filter(
+      (file) => classifyChangedPaths([file, 'e2e/smoke.spec.ts']).mode !== 'full',
+    )
     expect(unpromoted).toEqual([])
   })
 
@@ -352,7 +383,14 @@ describe('RFC-627 range resolution, queue coalescing, and fail-closed fallbacks'
       linksBaseSha: SHA_GREEN,
       changedCount: 2,
     })
-    expect(calls).toContainEqual(['diff', '--name-only', '-z', '--no-renames', SHA_GREEN, SHA_HEAD])
+    expect(calls).toContainEqual([
+      'diff',
+      '--name-status',
+      '-z',
+      '--no-renames',
+      SHA_GREEN,
+      SHA_HEAD,
+    ])
   })
 
   test('queue coalescing: superseded migration push followed by regular code push promotes to full', () => {
@@ -500,7 +538,7 @@ describe('RFC-627 range resolution, queue coalescing, and fail-closed fallbacks'
     ])
     expect(calls).toContainEqual([
       'diff',
-      '--name-only',
+      '--name-status',
       '-z',
       '--no-renames',
       SHA_PR_BASE,
@@ -668,14 +706,26 @@ describe('RFC-627 range resolution, queue coalescing, and fail-closed fallbacks'
       runE2e: false,
     })
 
-    // Pure backend migration test: mode=full is orthogonal to runE2e=false!
+    // Pure backend migration test: single non-imported file uses targeted mode with PG enabled (runE2e=false);
+    // imported migration fixture test promotes to full while keeping runE2e=false!
     expect(classifyChangedPaths(['packages/backend/tests/rfc395-v1-golden.test.ts'])).toMatchObject(
       {
-        mode: 'full',
+        mode: 'standard',
+        backendTestMode: 'targeted',
+        targetedBackendTests: ['packages/backend/tests/rfc395-v1-golden.test.ts'],
+        targetedBackendNeedsPg: true,
         runFrontendFull: false,
         runE2e: false,
       },
     )
+    expect(
+      classifyChangedPaths(['packages/backend/tests/rfc395-v2-generic-fixtures.test.ts']),
+    ).toMatchObject({
+      mode: 'full',
+      backendTestMode: 'full',
+      runFrontendFull: false,
+      runE2e: false,
+    })
 
     // Backend helper change could be imported by e2e/, so runE2e stays true.
     expect(classifyChangedPaths(['packages/backend/tests/helpers/testDatabase.ts'])).toMatchObject({
@@ -760,7 +810,9 @@ describe('RFC-627 range resolution, queue coalescing, and fail-closed fallbacks'
     expect(classifyChangedPaths(['packages/frontend/tests/example.test.ts'])).toMatchObject({
       mode: 'standard',
       runBackendFull: false,
-      runFrontendFull: true,
+      runFrontendFull: false,
+      frontendTestMode: 'targeted',
+      targetedFrontendTests: ['packages/frontend/tests/example.test.ts'],
       runE2e: false,
     })
     expect(
@@ -768,7 +820,9 @@ describe('RFC-627 range resolution, queue coalescing, and fail-closed fallbacks'
     ).toMatchObject({
       mode: 'standard',
       runBackendFull: false,
-      runFrontendFull: true,
+      runFrontendFull: false,
+      frontendTestMode: 'targeted',
+      targetedFrontendTests: ['packages/frontend/src/components/Panel.test.tsx'],
       runE2e: false,
     })
     expect(
@@ -831,7 +885,9 @@ describe('RFC-627 range resolution, queue coalescing, and fail-closed fallbacks'
     })
 
     // resolveCiClassification propagates gitleaksBaseSha on verified ancestor and clears it on fail-closed.
-    const { git } = makeGit({ diffStdout: 'packages/backend/tests/rfc395-v1-golden.test.ts\0' })
+    const { git } = makeGit({
+      diffStdout: 'M\0packages/backend/tests/rfc395-v2-generic-fixtures.test.ts\0',
+    })
     expect(
       resolveCiClassification({
         eventName: 'push',

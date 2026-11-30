@@ -19,6 +19,7 @@ import type {
   WorkgroupTaskRoomTaskParticipantInTx,
 } from '@/modules/task-execution/public/commands'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import type { ProcessFactChangeSink } from '@/platform/contracts/processFactChanges'
 import { NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import { deriveBudgetUsed, roundedModeOf } from '../application/workgroups/workgroupRoomProjection'
 import {
@@ -78,6 +79,12 @@ export interface WorkgroupTaskRoomDependencies {
   readonly dynamicWorkflow: WorkgroupTaskRoomDynamicWorkflowOperations
   readonly systemUserId: string
   readonly broadcast: (taskId: string, event: RoomEvent) => void
+  /**
+   * RFC-633 §2.3 / D7: told after each committed room write (messages, assignments, the
+   * completion and dynamic-workflow gates, configuration) — none of them carries a committed
+   * event. Absent: nobody listens.
+   */
+  readonly processFactChanges?: ProcessFactChangeSink
   readonly now?: () => number
   readonly id?: () => string
 }

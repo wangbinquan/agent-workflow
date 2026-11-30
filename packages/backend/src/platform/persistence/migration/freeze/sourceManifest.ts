@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join } from 'node:path'
 import { canonicalSchemaJson, digestSchemaContract } from '../../schema/canonical'
@@ -36,6 +36,64 @@ export function computeOperationSourceChainDigest(history: FrozenEpoch1History):
   })
 }
 
+const PAYLOAD_PREFIX = Buffer.from('{\n  "digest": "')
+const PAYLOAD_SEPARATOR = Buffer.from('",\n  "payload": ')
+const ENVELOPE_SUFFIX = Buffer.from('\n}\n')
+const NEWLINE_BYTE = 0x0a
+const SPACE_BYTE = 0x20
+
+/**
+ * RFC-635 B5: Streaming 2-space unindent SHA-256 verification for canonical envelopes
+ * emitted by `serializeReferenceCatalogs` (`canonicalSchemaJson({ payload, digest })`).
+ * Returns `'sha256:<hex>'` when `bytes` is a valid 2-space canonical envelope whose
+ * `"payload"` slice hashes cleanly, or `null` to trigger authoritative fallback to
+ * `digestSchemaContract(payload)`.
+ */
+export function tryStreamingUnindentPayloadDigest(
+  bytes: Uint8Array,
+  expectedDigest: string,
+): string | null {
+  const buf = Buffer.isBuffer(bytes)
+    ? bytes
+    : Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  if (buf.length < PAYLOAD_PREFIX.length + expectedDigest.length + PAYLOAD_SEPARATOR.length + 6) {
+    return null
+  }
+  if (!buf.subarray(0, PAYLOAD_PREFIX.length).equals(PAYLOAD_PREFIX)) return null
+  const digestEnd = PAYLOAD_PREFIX.length + expectedDigest.length
+  if (buf.subarray(PAYLOAD_PREFIX.length, digestEnd).toString('utf8') !== expectedDigest) {
+    return null
+  }
+  if (!buf.subarray(digestEnd, digestEnd + PAYLOAD_SEPARATOR.length).equals(PAYLOAD_SEPARATOR)) {
+    return null
+  }
+  if (!buf.subarray(buf.length - ENVELOPE_SUFFIX.length).equals(ENVELOPE_SUFFIX)) return null
+
+  const payloadStart = digestEnd + PAYLOAD_SEPARATOR.length
+  const payloadEnd = buf.length - ENVELOPE_SUFFIX.length
+  if (payloadStart >= payloadEnd || buf[payloadStart] !== 0x7b /* '{' */) return null
+
+  const hash = createHash('sha256')
+  let cursor = payloadStart
+  let isFirstLine = true
+  while (cursor < payloadEnd) {
+    const nl = buf.indexOf(NEWLINE_BYTE, cursor)
+    const lineEnd = nl !== -1 && nl < payloadEnd ? nl : payloadEnd
+    if (isFirstLine) {
+      hash.update(buf.subarray(cursor, lineEnd))
+      isFirstLine = false
+    } else {
+      if (lineEnd - cursor < 2 || buf[cursor] !== SPACE_BYTE || buf[cursor + 1] !== SPACE_BYTE) {
+        return null
+      }
+      hash.update(buf.subarray(cursor + 2, lineEnd))
+    }
+    hash.update('\n')
+    cursor = lineEnd + 1
+  }
+  return `sha256:${hash.digest('hex')}`
+}
+
 export function parseAndVerifyReferenceCatalogs(
   bytes: Uint8Array,
   chainDigest: string,
@@ -43,16 +101,22 @@ export function parseAndVerifyReferenceCatalogs(
   versions: readonly { readonly plan: { readonly digest: string } }[],
 ): ReferenceCatalogs | null {
   try {
-    const stored = JSON.parse(Buffer.from(bytes).toString('utf8')) as {
+    const buf = Buffer.isBuffer(bytes)
+      ? bytes
+      : Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+    const stored = JSON.parse(buf.toString('utf8')) as {
       payload?: ReferenceCatalogs
       digest?: string
     } | null
     const payload = stored?.payload
+    if (!stored || !payload || typeof payload !== 'object' || typeof stored.digest !== 'string') {
+      return null
+    }
+    const streamingDigest = tryStreamingUnindentPayloadDigest(buf, stored.digest)
+    const canonicalFastHit = streamingDigest !== null && streamingDigest === stored.digest
+    const digestMatches = canonicalFastHit || stored.digest === digestSchemaContract(payload)
     if (
-      !stored ||
-      !payload ||
-      typeof payload !== 'object' ||
-      stored.digest !== digestSchemaContract(payload) ||
+      !digestMatches ||
       payload.version !== 1 ||
       payload.chainDigest !== chainDigest ||
       payload.postgresqlMajor !== major ||
@@ -66,6 +130,9 @@ export function parseAndVerifyReferenceCatalogs(
       )
     )
       return null
+    if (canonicalFastHit) {
+      referenceCatalogSerializedCache.set(payload, Buffer.from(buf))
+    }
     return payload
   } catch {
     return null

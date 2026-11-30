@@ -28,6 +28,7 @@ import { ErrorBanner } from '@/components/ErrorBanner'
 import { Field, NumberInput, TextInput } from '@/components/Form'
 import { LoadingState } from '@/components/LoadingState'
 import { NoticeBanner } from '@/components/NoticeBanner'
+import { ProgressBar } from '@/components/ProgressBar'
 import { SettingsCard } from '@/components/settings/SettingsCard'
 import { StatusChip, type StatusChipKind } from '@/components/StatusChip'
 import { DOWNLOAD_DEADLINE_MS, saveBlobAs } from '@/lib/download'
@@ -532,16 +533,17 @@ export function DatabaseMigrationSection({ config }: { readonly config: Config }
               <code>{latest.operationId}</code>
               <StatusChip kind={phaseKind(latest)}>{latest.phase}</StatusChip>
             </div>
-            <label className="database-migration-progress">
-              <span>
-                {t('settings.database.progress', {
-                  completed: latest.progress.tablesCompleted,
-                  total: latest.tableCounts.source,
-                  percent: statusPercent(latest),
-                })}
-              </span>
-              <progress max={100} value={statusPercent(latest)} />
-            </label>
+            {/* RFC-633: the shared progress bar; the label already states the percent. */}
+            <ProgressBar
+              label={t('settings.database.progress', {
+                completed: latest.progress.tablesCompleted,
+                total: latest.tableCounts.source,
+                percent: statusPercent(latest),
+              })}
+              percent={statusPercent(latest)}
+              showPercent={false}
+              data-testid="database-migration-progress"
+            />
             <dl className="database-migration-facts">
               <div>
                 <dt>{t('settings.database.currentTable')}</dt>

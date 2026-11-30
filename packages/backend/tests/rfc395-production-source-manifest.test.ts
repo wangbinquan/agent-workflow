@@ -306,4 +306,4 @@ describeV3CrossProvider('production SQLite-origin artifact with PostgreSQL scrat
       await scratch.drop()
     }
   })
-})
+}, { initialSourceVersion: 'pre-seq' })

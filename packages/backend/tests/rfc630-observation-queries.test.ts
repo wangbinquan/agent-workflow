@@ -20,6 +20,10 @@
 //     is refused;
 //   - the hints of a scope of several capabilities are the hints each capability shows itself;
 //   - an account that may read no task gets empty answers; a member gets no per-person field.
+//
+// RFC-633: every breakdown is complete — no `rest` row any more (design §8.4) — and the scope
+// picker counts every unit, with no `partial` flag; the summary may be deferred to a statistic
+// job by the projected engine only, never by this in-memory one.
 import { describe, expect, test } from 'bun:test'
 import {
   ObservationCallsQuerySchema,
@@ -94,6 +98,7 @@ async function summaryOf(
 ): Promise<ObservationSummary> {
   const summary = await queries.summary(actor, summaryQuery(over))
   if (summary === null) throw new Error('the scope was expected to exist')
+  if ('job' in summary) throw new Error('the in-memory engine answers at once')
   return summary
 }
 
@@ -647,7 +652,8 @@ describe('RFC-630 every task counts under its own capability', () => {
     // The child is a unit of this scope: nothing else was started.
     expect(nested.invoked).toBeNull()
     const stages = nested.breakdowns.stage!
-    expect(stages.rest).toBeNull()
+    // RFC-633: every row is there; nothing is merged into a rest row.
+    expect('rest' in stages).toBe(false)
     expect(
       sum(
         stages.rows
@@ -815,9 +821,8 @@ describe('RFC-630 calls that belong to no task', () => {
     })
     const addsUp = (summary: ObservationSummary, dimension: 'type' | 'capability' | 'origin') => {
       const breakdown = summary.breakdowns[dimension]!
-      const rows = [...breakdown.rows.map((row) => row.measures), breakdown.rest?.measures].filter(
-        (measures) => measures !== undefined,
-      )
+      // RFC-633: the rows are every value of the dimension (no rest row to add).
+      const rows = breakdown.rows.map((row) => row.measures)
       expect([dimension, sum(rows.map((measures) => measures.runs.count))]).toEqual([
         dimension,
         summary.totals.runs.count,
@@ -945,7 +950,7 @@ describe('RFC-630 additivity across levels', () => {
     expect(all.totals.costNano).toBe(5_350)
     expect(tokensOf(all.totals)).toBe(535)
     const byType = all.breakdowns.type!
-    expect(byType.rest).toBeNull()
+    expect('rest' in byType).toBe(false)
     expect(sum(byType.rows.map((row) => row.measures.costNano))).toBe(all.totals.costNano)
     expect(sum(byType.rows.map((row) => tokensOf(row.measures)))).toBe(tokensOf(all.totals))
 
@@ -968,7 +973,7 @@ describe('RFC-630 additivity across levels', () => {
         tokensOf(scope.totals),
       ])
       const capabilities = scope.breakdowns.capability!
-      expect(capabilities.rest).toBeNull()
+      expect('rest' in capabilities).toBe(false)
       expect([type, sum(capabilities.rows.map((entry) => entry.measures.costNano))]).toEqual([
         type,
         scope.totals.costNano,
@@ -1127,7 +1132,8 @@ describe('RFC-630 scopes', () => {
     const queries = observationOf(world())
     const scopes = await queries.scopes(admin, ObservationScopesQuerySchema.parse(WINDOW))
     const byType = Object.fromEntries(scopes.types.map((entry) => [entry.type, entry]))
-    expect(scopes.partial).toBe(false)
+    // RFC-633: every unit is counted; no `partial` flag.
+    expect('partial' in scopes).toBe(false)
     expect(byType.workflow!.units).toBe(4)
     expect(
       byType.workflow!.capabilities.map((entry) => [entry.id, entry.name, entry.units]),

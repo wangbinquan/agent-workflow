@@ -138,16 +138,46 @@ describe('RFC-630 vocabulary: every value the page renders has a name', () => {
   test('the three errors of a custom range and the seven data notes', () => {
     for (const error of ['invalid', 'order', 'tooLong'])
       for (const text of both(`range.error.${error}`)) expect(text).not.toBe('')
+    // RFC-633: no note says "only the newest N" any more; a note counts the units whose
+    // statistics failed.
     for (const note of [
       'own',
-      'partial',
       'usageLowerBound',
       'unpriced',
       'withoutUsage',
       'withoutRuntime',
       'withoutCause',
+      'failedUnits',
     ])
       for (const text of both(`notes.${note}`)) expect(text, note).not.toBe('')
+    expect(zh.has('notes.partial')).toBe(false)
+  })
+
+  test('RFC-633: the words of freshness, the backfill, the comparison and the statistic job', () => {
+    for (const key of [
+      'freshness.live',
+      'freshness.lag',
+      'freshness.computed',
+      'coverage.building',
+      'coverage.notCovered',
+      'coverage.notStarted',
+      'coverage.outside',
+      'compare.unavailable.retention',
+      'compare.unavailable.not-covered',
+      'range.retentionClipped',
+      'job.cancel',
+      'job.rerun',
+      'job.stale',
+      'job.step.other',
+      'job.error.other',
+      'records.units.archived',
+    ])
+      for (const text of both(key)) expect(text, key).not.toBe('')
+    expect(t('observation.freshness.live', { time: '10:00:37' })).toBe('实时 · 更新于 10:00:37')
+    expect(t('observation.freshness.lag', { duration: '45 秒' })).toBe('统计延迟（约 45 秒）')
+    expect(t('observation.coverage.building', { percent: 37 })).toBe('历史统计建立中 37%')
+    expect(t('observation.freshness.computed', { time: '10:00' })).toBe('统计于 10:00')
+    expect(t('observation.job.stale')).toContain('统计之后')
   })
 })
 

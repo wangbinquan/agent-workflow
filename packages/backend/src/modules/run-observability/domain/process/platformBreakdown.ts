@@ -10,10 +10,9 @@
 //
 // Platform calls carry only sums (usage, call counts and, when runs are calls, runs), never
 // units, statuses or duration samples, so adding them to a finished row is exact: the rows of a
-// dimension plus `rest` still add up to the totals.
+// dimension still add up to the totals. RFC-633: no row is merged away any more.
 
 import {
-  OBSERVATION_BREAKDOWN_ROWS,
   PROCESS_CAUSE_GROUPS,
   processSystemWorkOfCall,
   type ObservationBreakdown,
@@ -198,14 +197,6 @@ export function platformContributions(
   return result
 }
 
-/** Keys of these dimensions are never a unit's: a platform row is always a row of its own. */
-const PLATFORM_ONLY_KEYS: ReadonlySet<ObservationDimension> = new Set([
-  'type',
-  'capability',
-  'origin',
-  'owner',
-])
-
 const nothing = (rows: readonly PlatformCallTotals[]) =>
   rows.every((row) => row.calls === 0 && row.costNano === 0 && tokenSum(row) === 0)
 
@@ -217,9 +208,7 @@ const causeOrder = (key: string) => {
 /**
  * RFC-630 §5.5 — a breakdown with the platform calls (already narrowed to the active "only"
  * part, if any) added. A row of the same key takes them; a key no row has becomes a row of its
- * own, unless rows were merged into `rest` and the key may be among them, in which case `rest`
- * takes them. Rows are ordered as `breakdownOf` orders them; should new rows pass the row limit,
- * the cheapest new rows are merged into `rest`, so the rows plus `rest` still add up.
+ * own. Rows are ordered as the breakdown orders them (RFC-633: all of them, none merged).
  */
 export function withPlatformRows(input: {
   readonly breakdown: ObservationBreakdown
@@ -236,8 +225,6 @@ export function withPlatformRows(input: {
   const drill = dimension === 'type' || dimension === 'capability' || !input.filtered
   const rows = [...breakdown.rows]
   const position = new Map(rows.map((row, index) => [row.key, index]))
-  let rest = breakdown.rest
-  const fresh = new Set<string>()
   for (const [key, { rows: parts, meta }] of contributions) {
     if (nothing(parts)) continue
     const at = position.get(key)
@@ -246,18 +233,13 @@ export function withPlatformRows(input: {
       rows[at] = { ...row, measures: addPlatformMeasures(row.measures, parts, input.runsAre) }
       continue
     }
-    if (rest !== null && !PLATFORM_ONLY_KEYS.has(dimension)) {
-      rest = { rows: rest.rows, measures: addPlatformMeasures(rest.measures, parts, input.runsAre) }
-      continue
-    }
-    fresh.add(key)
     position.set(key, rows.length)
     rows.push({ key, drill, measures: platformMeasuresOf(parts), ...meta })
   }
-  // Cause rows are never cut and keep the order of the six groups (stages get no platform calls).
+  // Cause rows keep the order of the six groups (stages get no platform calls).
   if (dimension === 'cause') {
     rows.sort((a, b) => causeOrder(a.key) - causeOrder(b.key))
-    return { ...breakdown, rows, rest }
+    return { ...breakdown, rows }
   }
   rows.sort(
     (a, b) =>
@@ -265,24 +247,10 @@ export function withPlatformRows(input: {
       b.measures.units - a.measures.units ||
       a.key.localeCompare(b.key),
   )
-  while (rows.length > OBSERVATION_BREAKDOWN_ROWS) {
-    let index = rows.length - 1
-    while (index >= 0 && !fresh.has(rows[index]!.key)) index--
-    if (index < 0) break
-    const [moved] = rows.splice(index, 1)
-    const parts = contributions.get(moved!.key)!.rows
-    rest =
-      rest === null
-        ? { rows: 1, measures: platformMeasuresOf(parts) }
-        : {
-            rows: rest.rows + 1,
-            measures: addPlatformMeasures(rest.measures, parts, input.runsAre),
-          }
-  }
-  return { ...breakdown, rows, rest }
+  return { ...breakdown, rows }
 }
 
 /** A breakdown with no row yet: what the type "platform calls" starts from. */
 export function emptyBreakdown(dimension: ObservationDimension): ObservationBreakdown {
-  return { dimension, rows: [], rest: null, countsAdditive: dimension !== 'model' }
+  return { dimension, rows: [], countsAdditive: dimension !== 'model' }
 }

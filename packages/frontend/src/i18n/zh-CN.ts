@@ -56,6 +56,11 @@ export interface Resources {
   columnChart: {
     noSample: string
   }
+  // RFC-633 §11 — the shared progress bar (components/ProgressBar.tsx).
+  progressBar: {
+    percent: string
+    indeterminate: string
+  }
   // RFC-307 — rendering a capability's stage sequence as a flow.
   capabilityFlow: {
     kind: { program: string; script: string; ai: string; invoke: string }
@@ -6885,6 +6890,10 @@ export const zhCN: Resources = {
   },
   columnChart: {
     noSample: '没有样本',
+  },
+  progressBar: {
+    percent: '{{percent}}%',
+    indeterminate: '进行中',
   },
   capabilityFlow: {
     kind: { program: '程序步', script: '脚本步', ai: 'AI 步', invoke: '子序列' },

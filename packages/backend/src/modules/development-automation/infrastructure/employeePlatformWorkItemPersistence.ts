@@ -6,7 +6,11 @@ import { tablesOf, type PersistenceTables } from '@/platform/persistence/session
 import { desc, eq } from 'drizzle-orm'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
+import { databaseSessionFor, queueAfterCommit } from '@/platform/persistence/databaseTransaction'
+import {
+  NO_PROCESS_FACT_CHANGES,
+  type ProcessFactChangeSink,
+} from '@/platform/contracts/processFactChanges'
 import type {
   EmployeeApprovalSagaRecord,
   EmployeeChangeCandidateRecord,
@@ -34,8 +38,18 @@ function workspaceRecord(
 
 export function createEmployeePlatformWorkItemPersistence(
   db: PersistenceDb,
+  /**
+   * RFC-633 §2.3 / D7: told after an approval saga of a case was submitted or observed — the
+   * case's approval facts carry no event. Absent: nobody listens.
+   */
+  processFactChanges: ProcessFactChangeSink = NO_PROCESS_FACT_CHANGES,
 ): EmployeePlatformWorkItemPersistence {
   const session = databaseSessionFor(db)
+  const approvalsChanged = (rows: readonly { readonly caseId: string }[]): void => {
+    if (rows.length === 0 || processFactChanges === NO_PROCESS_FACT_CHANGES) return
+    const caseIds = [...new Set(rows.map((row) => row.caseId))]
+    queueAfterCommit(db, () => processFactChanges.changed({ caseIds }))
+  }
   return {
     async currentWorkspace(caseId) {
       const { employeeCaseWorkspaces, cachedRepos } = tablesOf(db)
@@ -88,7 +102,7 @@ export function createEmployeePlatformWorkItemPersistence(
     },
     async recordApprovalSubmission(input) {
       const { employeeApprovalSagas } = tablesOf(db)
-      await db
+      const submitted = await db
         .update(employeeApprovalSagas)
         .set({
           correlationRef: input.correlationRef,
@@ -99,10 +113,12 @@ export function createEmployeePlatformWorkItemPersistence(
           updatedAt: input.updatedAt,
         })
         .where(eq(employeeApprovalSagas.idempotencyKey, input.idempotencyKey))
+        .returning({ caseId: employeeApprovalSagas.caseId })
+      approvalsChanged(submitted)
     },
     async recordApprovalObservation(input) {
       const { employeeApprovalSagas } = tablesOf(db)
-      await db
+      const observed = await db
         .update(employeeApprovalSagas)
         .set({
           latestStatus: input.latestStatus,
@@ -112,6 +128,8 @@ export function createEmployeePlatformWorkItemPersistence(
           updatedAt: input.updatedAt,
         })
         .where(eq(employeeApprovalSagas.idempotencyKey, input.idempotencyKey))
+        .returning({ caseId: employeeApprovalSagas.caseId })
+      approvalsChanged(observed)
     },
     async insertCandidate(input) {
       const { employeeChangeCandidates } = tablesOf(db)

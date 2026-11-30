@@ -12,9 +12,11 @@
 //     of their own tasks, the capability leading to its own page, and a row leading to that
 //     unit's human aspect;
 //   · the alerts card: the total of open alerts with the newest rows, the resolved alerts of the
-//     window, a row leading to that unit's stability aspect;
-//   · when the installation has more open alerts than the server counted, the strip's tile, the
-//     stability tile and the alerts card say the number is a lower bound, in words.
+//     window, a row leading to that unit's stability aspect.
+//
+// RFC-633 §8.6 (design/RFC-633-observability-complete-live-statistics): the numbers are exact —
+// no lower bound and no "only the newest N" any more — and the waiting list, the open alerts and
+// the resolved alerts are read a page at a time, with page numbers when there is more than one.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
   Outlet,
@@ -27,9 +29,10 @@ import {
 } from '@tanstack/react-router'
 import type { ReactElement } from 'react'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type {
   ObservationAlert,
+  ObservationAlertPage,
   ObservationLive,
   ObservationWaitingRow,
 } from '@agent-workflow/shared'
@@ -42,7 +45,15 @@ import {
 } from '../src/components/observability/observationSearch'
 import { WaitingList } from '../src/components/observability/WaitingList'
 import i18n from '../src/i18n'
-import { HOUR, MINUTE, echo, live, summary } from './rfc630-observation-fixtures'
+import {
+  HOUR,
+  MINUTE,
+  alertPage,
+  echo,
+  live,
+  summary,
+  waitingPage,
+} from './rfc630-observation-fixtures'
 
 const NOW = 1_800_000_000_000
 const SCOPE = '/observability?type=workflow&cap=wf-1'
@@ -144,19 +155,26 @@ describe('RFC-630 right now: the strip', () => {
     expect(screen.getByTestId('observation-live').textContent).not.toContain('只统计最近的')
   })
 
-  test('cut at the limit: the unfinished ones say so, the alerts say they are a lower bound', async () => {
-    mountStrip({ ...now, truncated: { open: true, interrupted: false, alerts: true } })
-    await screen.findByTestId('observation-live')
-    expect(screen.getByTestId('observation-live').textContent).toContain(
-      '未结束的只统计最近的 500 个',
+  // RFC-633: no phase and no alert list is cut at a limit, so no number is a lower bound.
+  test('every number is exact: no "at least", no limit note', async () => {
+    mountStrip(
+      live({
+        ...now,
+        counts: { running: 1_200, waiting: 640, interrupted: 730, openAlerts: 2_400 },
+      }),
     )
-    expect(tile('observation-live-alerts').value).toBe('至少 4')
-    expect(tile('observation-live-alerts').details).toEqual([
-      '未解决的告警超过了统计的上限，实际不止这么多',
-    ])
+    await screen.findByTestId('observation-live')
+    expect(tile('observation-live-running').value).toBe('1,200')
+    expect(tile('observation-live-interrupted').value).toBe('730')
+    expect(tile('observation-live-alerts').value).toBe('2,400')
+    expect(tile('observation-live-alerts').details).toEqual([])
+    const text = screen.getByTestId('observation-live').textContent ?? ''
+    expect(text).not.toContain('至少')
+    expect(text).not.toContain('上限')
+    expect(text).not.toContain('只统计最近的')
   })
 
-  test('the stability tile says the same lower bound', async () => {
+  test('the stability tile shows the same exact number', async () => {
     harness(
       (search) => (
         <ObservationTiles
@@ -164,17 +182,14 @@ describe('RFC-630 right now: the strip', () => {
           aspect="stability"
           search={search}
           viewerScope="all"
-          live={{ ...now, truncated: { open: false, interrupted: false, alerts: true } }}
+          live={live({ ...now, counts: { ...now.counts, openAlerts: 2_400 } })}
         />
       ),
       '/observability?aspect=stability&type=workflow',
     )
     await screen.findByTestId('observation-tiles')
-    expect(tile('observation-tile-live-alerts').value).toBe('至少 4')
-    expect(tile('observation-tile-live-alerts').details).toEqual([
-      '未解决的告警超过了统计的上限，实际不止这么多',
-      '此刻的数字，不受时间范围影响',
-    ])
+    expect(tile('observation-tile-live-alerts').value).toBe('2,400')
+    expect(tile('observation-tile-live-alerts').details).toEqual(['此刻的数字，不受时间范围影响'])
   })
 })
 
@@ -211,15 +226,16 @@ describe('RFC-630 right now: who is being waited for', () => {
         { id: 'u-1', username: 'lin', displayName: '林' },
         { id: 'u-2', username: 'wang', displayName: '王' },
       ],
-      waiting: rows,
+      waiting: waitingPage(rows),
     })
 
-  function mountList(value: ObservationLive) {
+  function mountList(value: ObservationLive, onPage?: (page: number) => void) {
     return harness((search) => (
       <WaitingList
         live={value}
         error={null}
         onRetry={noop}
+        {...(onPage === undefined ? {} : { onPage })}
         search={search}
         viewerScope={value.viewerScope}
       />
@@ -278,8 +294,29 @@ describe('RFC-630 right now: who is being waited for', () => {
   })
 
   test('nothing waits: said in words', async () => {
-    mountList({ ...waiting('all'), waiting: [] })
+    mountList({ ...waiting('all'), waiting: waitingPage([]) })
     expect(await screen.findByText('现在没有等人处理的人工门。')).toBeTruthy()
+  })
+
+  // RFC-633 §8.6: every open gate is listed, a page at a time — no "the longest 50" any more.
+  test('the total of every open gate, and page numbers when there is more than one page', async () => {
+    const onPage = vi.fn()
+    mountList(
+      { ...waiting('all'), waiting: waitingPage(rows, { total: 120, pageSize: 50 }) },
+      onPage,
+    )
+    await screen.findByRole('table', { name: '现在在等谁' })
+    expect(screen.getByTestId('observation-waiting-count').textContent).toBe('共 120 轮在等人处理')
+    const pages = screen.getByTestId('observation-waiting-pages')
+    expect(pages.textContent).toContain('3')
+    fireEvent.click(within(pages).getByRole('button', { name: /下一页|Next/ }))
+    expect(onPage).toHaveBeenCalledWith(2)
+  })
+
+  test('one page: no page numbers', async () => {
+    mountList(waiting('all'), vi.fn())
+    await screen.findByRole('table', { name: '现在在等谁' })
+    expect(screen.queryByTestId('observation-waiting-pages')).toBeNull()
   })
 })
 
@@ -316,11 +353,19 @@ describe('RFC-630 right now: the alerts card', () => {
       asOf: NOW,
       scope: echo({ type: 'workflow' }),
       counts: { running: 0, waiting: 0, interrupted: 0, openAlerts: 60 },
-      alerts: open,
+      alerts: alertPage(open, { total: 60 }),
       ...over,
     })
 
-  function mountCard(value: ObservationLive, initial?: string) {
+  function mountCard(
+    value: ObservationLive,
+    initial?: string,
+    extra: {
+      resolvedPage?: ObservationAlertPage | undefined
+      onOpenPage?: (page: number) => void
+      onResolvedPage?: (page: number) => void
+    } = {},
+  ) {
     return harness(
       (search) => (
         <AlertsCard
@@ -328,7 +373,9 @@ describe('RFC-630 right now: the alerts card', () => {
           live={value}
           error={null}
           onRetry={noop}
-          resolved={resolved}
+          resolved={'resolvedPage' in extra ? extra.resolvedPage : alertPage(resolved)}
+          {...(extra.onOpenPage === undefined ? {} : { onOpenPage: extra.onOpenPage })}
+          {...(extra.onResolvedPage === undefined ? {} : { onResolvedPage: extra.onResolvedPage })}
           search={search}
           viewerScope="all"
         />
@@ -352,7 +399,7 @@ describe('RFC-630 right now: the alerts card', () => {
     mountCard(now())
     await screen.findByTestId('observation-alerts')
     expect(screen.getByTestId('observation-alerts-count').textContent).toBe(
-      '共 60 条未解决，列出最近的 2 条',
+      '共 60 条未解决，最近的在前',
     )
     const rule = i18n.t('tasks.diagnose.rule.S3')
     expect(bodyRows('observation-alerts-open').map((line) => [line[0], line[1], line[2]])).toEqual([
@@ -368,12 +415,41 @@ describe('RFC-630 right now: the alerts card', () => {
     ])
   })
 
-  test('more open alerts than were counted: the total says it is a lower bound', async () => {
-    mountCard(now({ truncated: { open: false, interrupted: false, alerts: true } }))
+  // RFC-633 §8.6: the open alerts are counted and listed in full, a page at a time.
+  test('the open alerts: an exact total, never a lower bound, and their pages', async () => {
+    const onOpenPage = vi.fn()
+    mountCard(now({ alerts: alertPage(open, { total: 60, pageSize: 50 }) }), undefined, {
+      onOpenPage,
+    })
     await screen.findByTestId('observation-alerts')
-    expect(screen.getByTestId('observation-alerts-count').textContent).toBe(
-      '至少 60 条未解决（超过了统计的上限，实际不止这么多），列出最近的 2 条',
-    )
+    const count = screen.getByTestId('observation-alerts-count').textContent ?? ''
+    expect(count).not.toContain('至少')
+    expect(count).not.toContain('上限')
+    const pages = screen.getByTestId('observation-alerts-open-pages')
+    expect(pages.textContent).toContain('2')
+    fireEvent.click(within(pages).getByRole('button', { name: /下一页|Next/ }))
+    expect(onOpenPage).toHaveBeenCalledWith(2)
+    // The resolved ones fit on one page: no page numbers under them.
+    expect(screen.queryByTestId('observation-alerts-resolved-pages')).toBeNull()
+  })
+
+  // RFC-633 §8.4: the resolved alerts of the window are a page of them too.
+  test('the resolved alerts: their pages, and loading while another page is read', async () => {
+    const onResolvedPage = vi.fn()
+    mountCard(now(), undefined, {
+      resolvedPage: alertPage(resolved, { total: 130, page: 2, pageSize: 50 }),
+      onResolvedPage,
+    })
+    const pages = await screen.findByTestId('observation-alerts-resolved-pages')
+    expect(pages.textContent).toContain('3')
+    fireEvent.click(within(pages).getByRole('button', { name: /上一页|Prev/ }))
+    expect(onResolvedPage).toHaveBeenCalledWith(1)
+    cleanup()
+
+    mountCard(now(), undefined, { resolvedPage: undefined })
+    const card = await screen.findByTestId('observation-alerts')
+    const section = within(card).getByRole('region', { name: /已解决的告警/ })
+    expect(within(section).getByTestId('loading-state')).toBeTruthy()
   })
 
   test("an alert row leads to that unit's stability aspect", async () => {
@@ -391,6 +467,29 @@ describe('RFC-630 right now: the alerts card', () => {
     await waitFor(() =>
       expect(searchOf(router)).toMatchObject({ unit: 't-2', aspect: 'stability' }),
     )
+  })
+
+  // RFC-633 §7.3: a resolved alert of an archived unit stays listed, marked, and leads nowhere:
+  // only the unit's statistics are kept, there is no whole course to open.
+  test('an alert of an archived unit is marked and is no link', async () => {
+    const router = mountCard(now(), undefined, {
+      resolvedPage: alertPage([
+        alert({
+          id: 'al-8',
+          detectedAt: NOW - 40 * HOUR,
+          resolvedAt: NOW - 39 * HOUR,
+          unit: { type: 'workflow', id: 't-old', name: '旧任务' },
+          archived: true,
+        }),
+      ]),
+    })
+    const table = await screen.findByTestId('observation-alerts-resolved')
+    expect(within(table).queryByRole('link', { name: '旧任务' })).toBeNull()
+    expect(within(table).getByTestId('observation-unit-archived')).toBeTruthy()
+    const before = searchOf(router)
+    fireEvent.click(within(table).getByText('旧任务').closest('tr')!.querySelector('th')!)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(searchOf(router)).toEqual(before)
   })
 
   // Implementation gate, rounds 2 and 3: a row opened the unit without the capability, so a

@@ -5,10 +5,11 @@
 // caller.
 //
 // Rows are sortable by any number column (`SortHeaderCell`); at first they follow the aspect's main
-// metric, largest first, and stages follow the definition as a tree. Beyond the row limit the
-// server merged the rest into one "其余" row, so the rows still add up to the totals; the cost
-// aspect has a totals row. A row the caller can lead somewhere is a real link in its name cell,
-// and a click anywhere on the row follows it (`shouldRowNavigate`).
+// metric, largest first, and stages follow the definition as a tree. RFC-633 §8.4: the server sends
+// every value of the dimension — none is merged into a "其余" row any more — so the table lists all
+// of them and sorts them here; the cost aspect has a totals row, on the base of the whole
+// dimension. A row the caller can lead somewhere is a real link in its name cell, and a click
+// anywhere on the row follows it (`shouldRowNavigate`).
 //
 // The base of the totals row and of the shares follows what the rows count (`breakdownBase`):
 // rows of agents, models and system work count calls while a whole run, a stage or a cause counts
@@ -19,7 +20,6 @@ import { useMemo, useState, type CSSProperties, type ReactElement, type ReactNod
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import {
-  OBSERVATION_BREAKDOWN_ROWS,
   observationMetricValue,
   observationTokenTotal,
   type ObservationAspect,
@@ -129,22 +129,20 @@ function summed(
  *
  *   · rows that count calls (agents, models, system work) in a scope whose totals count
  *     executions: the totals row's 次数 is the scope's calls; "占全部时长" divides by the rows'
- *     own summed time (with the "其余" row), and by nothing where a call that used two models is
- *     under both (`countsAdditive` false: the table says those columns do not add up);
+ *     own summed time (every row of the dimension, RFC-633), and by nothing where a call that
+ *     used two models is under both (`countsAdditive` false: the table says those columns do not
+ *     add up);
  *   · rows of system work are a part of the scope, only its system work: their totals row is
  *     their own sum, so it says what they add up to;
  *   · otherwise the scope's totals, as the rows count what the scope counts (a wrapper stage is
  *     the subtotal of the stages inside it, so a sum of rows would count them twice).
  */
 export function breakdownBase(
-  breakdown: Pick<ObservationBreakdown, 'dimension' | 'rows' | 'rest' | 'countsAdditive'>,
+  breakdown: Pick<ObservationBreakdown, 'dimension' | 'rows' | 'countsAdditive'>,
   scope: { readonly runsAre: 'executions' | 'calls'; readonly totals: ObservationMeasures },
 ): BreakdownBase {
   const { totals } = scope
-  const parts = [
-    ...breakdown.rows.map((row) => row.measures),
-    ...(breakdown.rest === null ? [] : [breakdown.rest.measures]),
-  ]
+  const parts = breakdown.rows.map((row) => row.measures)
   if (breakdown.dimension === 'system') {
     const row = summed(parts, totals)
     return { totals, runMs: row.runMs.total, row }
@@ -314,7 +312,7 @@ export function BreakdownTable(props: {
     dimension: dimensionName(dimension, t, context.type),
   })
 
-  if (breakdown.rows.length === 0 && breakdown.rest === null)
+  if (breakdown.rows.length === 0)
     return (
       <EmptyState
         size="compact"
@@ -486,28 +484,15 @@ export function BreakdownTable(props: {
               )
             })}
           </tbody>
-          {breakdown.rest !== null || totals ? (
+          {totals ? (
             <tfoot>
-              {breakdown.rest === null ? null : (
-                <tr className="observation-agg__rest" data-row="rest">
-                  <th scope="row">
-                    {t('observation.breakdown.rest', { count: breakdown.rest.rows })}
-                  </th>
-                  {numberCells(breakdown.rest.measures, null)}
-                  {extras.map((extra) => (
-                    <td key={extra.key} />
-                  ))}
-                </tr>
-              )}
-              {totals ? (
-                <tr className="observation-agg__total" data-row="total">
-                  <th scope="row">{t('observation.breakdown.total')}</th>
-                  {numberCells(base.row, null)}
-                  {extras.map((extra) => (
-                    <td key={extra.key} />
-                  ))}
-                </tr>
-              ) : null}
+              <tr className="observation-agg__total" data-row="total">
+                <th scope="row">{t('observation.breakdown.total')}</th>
+                {numberCells(base.row, null)}
+                {extras.map((extra) => (
+                  <td key={extra.key} />
+                ))}
+              </tr>
             </tfoot>
           ) : null}
         </table>
@@ -515,11 +500,6 @@ export function BreakdownTable(props: {
       {!breakdown.countsAdditive ? (
         <p className="muted observation-agg__note">
           {t('observation.breakdown.countsNotAdditive')}
-        </p>
-      ) : null}
-      {breakdown.rest !== null ? (
-        <p className="muted observation-agg__note">
-          {t('observation.breakdown.truncated', { limit: OBSERVATION_BREAKDOWN_ROWS })}
         </p>
       ) : null}
       {priceNote ? (

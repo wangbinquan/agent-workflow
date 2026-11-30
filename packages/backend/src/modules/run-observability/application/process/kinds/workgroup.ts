@@ -77,14 +77,13 @@ import {
   type SummaryFrame,
 } from '../summaryBase'
 import { referencedStages } from './workflow'
+import { HUMANS_STAGE, LEADER_STAGE, isLed, memberStage } from '../../../domain/process/workgroupStages'
+// RFC-633: the stage keys live in the domain; this module keeps exporting them.
+export { HUMANS_STAGE, LEADER_STAGE, isLed, memberStage }
 import { taskUnitFacts, unitOfTask } from './taskUnits'
 
-export const LEADER_STAGE = 'leader'
 /** List depth cannot tell members apart; all member work sits on this stage. */
 const MEMBERS_STAGE = 'members'
-/** Per-person detail hidden: every human member is folded into this row. */
-const HUMANS_STAGE = 'member-human'
-const memberStage = (memberId: string) => `member:${memberId}`
 
 interface RoundTotals {
   assignments: number
@@ -111,8 +110,6 @@ export interface WorkgroupUnitExtras extends ProcessUnitRowExtras {
   readonly protocolRetries: ReadonlyMap<string, number>
 }
 
-/** Only leader dispatch has a leader: the other modes store one at most, and never run it. */
-const isLed = (mode: WorkgroupMode | null | undefined): boolean => mode === 'leader_worker'
 
 export interface WorkgroupCapabilityLoad {
   /** Leader, members and other stages seen, with names from the newest roster that has them. */
@@ -241,13 +238,22 @@ export async function loadWorkgroupUnits(
   sources: ProcessSources,
   rows: readonly ProcessTaskUnitRow[],
   depth: ProcessDepth,
-  options: { readonly people: boolean },
+  options: {
+    readonly people: boolean
+    /** RFC-633: the projection reads the calls ended by its snapshot (`loadTaskBundle`). */
+    readonly endedAtOrBefore?: number
+  },
 ): Promise<WorkgroupLoad> {
   const taskIds = rows.map((row) => row.taskId)
   const full = depth === 'full'
   const [bundle, usageSince, rosterRows, assignmentRows, gateRuns, gateDecisions, activity] =
     await Promise.all([
-      loadTaskBundle(sources, taskIds, depth),
+      loadTaskBundle(
+        sources,
+        taskIds,
+        depth,
+        options.endedAtOrBefore === undefined ? {} : { endedAtOrBefore: options.endedAtOrBefore },
+      ),
       sources.calls.usageSince(),
       chunked(taskIds, (chunk) => sources.workgroups.rosters(chunk)),
       chunked(taskIds, (chunk) => sources.workgroups.assignments(chunk)),

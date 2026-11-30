@@ -96,6 +96,16 @@ describe('RFC-371 v2 observation boundaries', () => {
       // RFC-630 removed the RFC-371 v2 task-facts port, and with it the one import of
       // identity-access's public authority snapshot.
       '@/modules/runtime-management/public/queries',
+      // RFC-633: the "facts changed" exit the owners' writes reach the statistics through, the
+      // projection's bulk writes and schema expressions, its fingerprint hash, and the statistics
+      // read Worker's own read-only connection (bound through the provider binding, D6).
+      '@/platform/contracts/processFactChanges',
+      '@/platform/persistence/batchInsert',
+      '@/platform/persistence/schema/expressions',
+      '@/platform/contracts/hash',
+      '@/platform/persistence/sqlite/openForRead',
+      '@/db/client',
+      'node:crypto',
       'drizzle-orm',
       'hono',
       'ulid',
@@ -120,6 +130,13 @@ describe('RFC-371 v2 observation boundaries', () => {
       // RFC-616: recorded human operations and queued text-theme analyses.
       'observationOperations',
       'observationInsightAnalyses',
+      // RFC-633 §3: the statistics projection.
+      'observationUnits',
+      'observationUnitFacts',
+      'observationUnitViewers',
+      'observationDefinitions',
+      'observationStatisticJobs',
+      'observationProjectionState',
     ])
     const importsTables = (unit: SourceUnit) =>
       unit.source.statements.some(

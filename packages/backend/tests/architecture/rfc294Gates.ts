@@ -32,6 +32,8 @@ export const BINARY_ENTRIES = [
   'platform/persistence/sqliteLogicalSourceWorker.ts',
   'platform/execution/local/managedProcessLauncherEntry.ts',
   'platform/execution/local/gitCredentialHelper.ts',
+  // RFC-633 D6: the SQLite statistics read Worker.
+  'modules/run-observability/infrastructure/statistics/readWorker/statisticsReadWorker.ts',
 ].map((path) => BACKEND_PREFIX + path)
 
 export interface ResolvedEdge extends ImportEdge {

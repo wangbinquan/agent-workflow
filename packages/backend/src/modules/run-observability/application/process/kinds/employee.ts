@@ -225,6 +225,8 @@ export async function loadEmployeeUnits(
   sources: ProcessSources,
   rows: readonly ProcessEmployeeCaseRow[],
   depth: ProcessDepth,
+  /** RFC-633: the projection reads the host tasks' calls ended by its snapshot (`loadTaskBundle`). */
+  options: { readonly endedAtOrBefore?: number } = {},
 ): Promise<EmployeeLoad> {
   const caseIds = rows.map((row) => row.caseId)
   const full = depth === 'full'
@@ -258,7 +260,9 @@ export async function loadEmployeeUnits(
     sources,
     hostRows.map((row) => row.taskId),
     depth,
-    { withNodeRuns: false },
+    options.endedAtOrBefore === undefined
+      ? { withNodeRuns: false }
+      : { withNodeRuns: false, endedAtOrBefore: options.endedAtOrBefore },
   )
 
   // RFC-630 §5.3: one manifest per employee, its newest case's (rows are newest first); it

@@ -9,7 +9,7 @@
 //      量级（≥60 锁量级即可，新码走族兜底不红）。
 //   3. 接线：ValidationPanel（workflows.edit.tsx）与 ErrorDetails 的 issues
 //      分支都必须走 describeValidationIssue —— 巨型路由/组件按仓规源级兜底。
-import { beforeAll, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import i18n, { setLanguage } from '../src/i18n'
@@ -17,7 +17,7 @@ import { describeValidationIssue } from '../src/i18n/errors'
 import { zhCN } from '../src/i18n/zh-CN'
 import { enUS } from '../src/i18n/en-US'
 
-beforeAll(async () => {
+beforeEach(async () => {
   await new Promise<void>((resolvePromise) => {
     if (i18n.isInitialized) resolvePromise()
     else i18n.on('initialized', () => resolvePromise())

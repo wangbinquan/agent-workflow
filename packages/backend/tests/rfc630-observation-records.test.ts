@@ -3,9 +3,10 @@
 //   - the unit list's seven status filters: the window's units for all, succeeded, failed and
 //     canceled; the unfinished units whenever they started for running and waiting (split by
 //     a status that waits for a person or an open gate round of the unit's own) and for
-//     interrupted; search by name or id; the four sorts both ways; paging and `total`; the
-//     truncation flag of both reads; run-attribute filters filter the rows, a part filter is
-//     refused; the platform type has no units;
+//     interrupted; search by name or id; the four sorts both ways; paging and `total`
+//     (RFC-633: no limit and no truncation flag on either read — every unit is listed);
+//     run-attribute filters filter the rows, a part filter is refused; the platform type has no
+//     units;
 //   - the call tables: an "only" stage that is a question stage lists the follow-up calls
 //     placed on it by time; "only" cause = system lists the system calls without a node run and
 //     the sessions of commit and push and of conflict resolution; "only" system kind lists the
@@ -25,6 +26,7 @@ import {
   ObservationCallsQuerySchema,
   ObservationSummaryQuerySchema,
   ObservationUnitsQuerySchema,
+  type ObservationSummary,
   type ObservationUnitPage,
 } from '@agent-workflow/shared'
 import type { Actor } from '@/auth/actor'
@@ -70,6 +72,16 @@ const workflowTask = (over: Parameters<typeof taskUnit>[0]): FakeTask => ({
   kind: 'workflow',
   row: taskUnit(over),
 })
+
+/** A summary of the in-memory engine (RFC-633: only the projected one may defer to a job). */
+async function summaryOf(
+  queries: ObservationQueries,
+  over: Record<string, unknown>,
+): Promise<ObservationSummary> {
+  const summary = await queries.summary(admin, ObservationSummaryQuerySchema.parse({ ...WINDOW, ...over }))
+  if (summary === null || 'job' in summary) throw new Error('the summary was expected')
+  return summary
+}
 
 async function pageOf(
   queries: ObservationQueries,
@@ -149,7 +161,9 @@ describe('RFC-630 the unit list', () => {
     const all = await pageOf(queries)
     // Newest first; the unit that started after the window is not in it.
     expect(idsOf(all)).toEqual(['u-int', 'u-gate', 'u-wait', 'u-canceled', 'u-failed', 'u-done'])
-    expect(all).toMatchObject({ total: 6, page: 1, pageSize: 25, truncated: false })
+    expect(all).toMatchObject({ total: 6, page: 1, pageSize: 25 })
+    // RFC-633: no list is cut any more, so none says so.
+    expect('truncated' in all).toBe(false)
     expect(idsOf(await pageOf(queries, { status: 'succeeded' }))).toEqual(['u-done'])
     expect(idsOf(await pageOf(queries, { status: 'failed' }))).toEqual(['u-failed'])
     expect(idsOf(await pageOf(queries, { status: 'canceled' }))).toEqual(['u-canceled'])
@@ -259,7 +273,7 @@ describe('RFC-630 the unit list', () => {
     ).rejects.toMatchObject({ status: 422, details: { reason: 'only-not-allowed' } })
     // Calls that belong to no task have no units.
     const platform = await pageOf(queries, { type: 'platform', capability: 'intent' })
-    expect(platform).toMatchObject({ items: [], total: 0, truncated: false })
+    expect(platform).toMatchObject({ items: [], total: 0 })
     expect(platform.scope.capability).toEqual({
       type: 'platform',
       id: 'intent',
@@ -286,7 +300,7 @@ describe('RFC-630 the unit list', () => {
       ),
     })
     const first = await pageOf(queries)
-    expect(first).toMatchObject({ total: 30, page: 1, pageSize: 25, truncated: false })
+    expect(first).toMatchObject({ total: 30, page: 1, pageSize: 25 })
     expect(first.items).toHaveLength(25)
     expect(first.items[0]!.unitId).toBe('p-29')
     const second = await pageOf(queries, { page: 2 })
@@ -296,7 +310,9 @@ describe('RFC-630 the unit list', () => {
     expect((await pageOf(queries, { page: 3 })).items).toEqual([])
   })
 
-  test('truncation: more unfinished units than the live limit, more units than the summary limit', async () => {
+  // RFC-633 (design §8.5, proposal AC-1): RFC-630 kept at most 500 unfinished units and the newest
+  // 2,000 of a window and said `truncated`; every unit is listed now, the oldest included.
+  test('no limit: more unfinished units than the old live limit, more units than the old summary limit', async () => {
     const running = observationOf({
       tasks: Array.from({ length: 501 }, (_, index) =>
         workflowTask({
@@ -307,10 +323,11 @@ describe('RFC-630 the unit list', () => {
         }),
       ),
     })
-    expect(await pageOf(running, { status: 'running' })).toMatchObject({
-      total: 500,
-      truncated: true,
-    })
+    const open = await pageOf(running, { status: 'running' })
+    expect(open.total).toBe(501)
+    expect('truncated' in open).toBe(false)
+    const lastOpen = await pageOf(running, { status: 'running', page: Math.ceil(501 / 25) })
+    expect(lastOpen.items.at(-1)!.unitId).toBe('r-000')
     const many = observationOf({
       tasks: Array.from({ length: 2_001 }, (_, index) =>
         workflowTask({
@@ -321,11 +338,12 @@ describe('RFC-630 the unit list', () => {
       ),
     })
     const page = await pageOf(many)
-    expect(page).toMatchObject({ total: 2_000, truncated: true })
-    // The newest 2000 are kept: the oldest one is not among them.
+    expect(page.total).toBe(2_001)
+    expect('truncated' in page).toBe(false)
     expect(page.items[0]!.unitId).toBe('w-2000')
-    const last = await pageOf(many, { page: 80 })
-    expect(last.items.at(-1)!.unitId).toBe('w-0001')
+    // The last page ends with the oldest unit, which RFC-630 left out.
+    const last = await pageOf(many, { page: Math.ceil(2_001 / 25) })
+    expect(last.items.at(-1)!.unitId).toBe('w-0000')
   })
 })
 
@@ -550,8 +568,7 @@ describe('RFC-630 the call tables', () => {
     return page
   }
   const summaryCalls = async (queries: ObservationQueries, over: Record<string, unknown>) =>
-    (await queries.summary(admin, ObservationSummaryQuerySchema.parse({ ...WINDOW, ...over })))!
-      .totals.calls
+    (await summaryOf(queries, over)).totals.calls
   const capability = { type: 'workflow', capability: 'wf-q' } as const
 
   test('only a question stage: the follow-up calls placed on it by time', async () => {
@@ -642,7 +659,7 @@ describe('RFC-630 the call tables', () => {
       ),
     })
     const first = await callsOf(queries, { type: 'platform' })
-    expect(first).toMatchObject({ total: 55, page: 1, pageSize: 50, truncated: false })
+    expect(first).toMatchObject({ total: 55, page: 1, pageSize: 50 })
     expect(first.items).toHaveLength(50)
     expect(first.items[0]!.id).toBe('pc-54')
     const second = await callsOf(queries, { type: 'platform', page: 2 })
@@ -725,13 +742,10 @@ describe('RFC-630 the call tables', () => {
 
   test('every row of every part breakdown: the call table holds the calls the summary counts', async () => {
     const queries = observationOf(ledger())
-    const summary = await queries.summary(
-      admin,
-      ObservationSummaryQuerySchema.parse({ ...WINDOW, ...capability }),
-    )
+    const summary = await summaryOf(queries, capability)
     let checked = 0
     for (const dimension of ['stage', 'agent', 'model', 'cause', 'system'] as const) {
-      const breakdown = summary!.breakdowns[dimension]
+      const breakdown = summary.breakdowns[dimension]
       expect([dimension, breakdown === undefined]).toEqual([dimension, false])
       for (const row of breakdown!.rows) {
         const scope = { ...capability, onlyKind: dimension, only: row.key }

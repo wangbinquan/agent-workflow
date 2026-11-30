@@ -61,6 +61,10 @@ describe('RFC-319 R1 —— 端点命中账本的结构（无 journal 也必须�
       'GET /api/observability/units/:type/:unitId/calls',
       'GET /api/observability/live',
       'GET /api/observability/actual',
+      // RFC-633 §9: statistic jobs (custom windows), hit by e2e/rfc633-observability-jobs.spec.ts.
+      'POST /api/observability/jobs',
+      'GET /api/observability/jobs/:id',
+      'DELETE /api/observability/jobs/:id',
       'GET /api/observability/pricing',
       'GET /api/observability/pricing/:runtimeId/history',
       'POST /api/observability/pricing/:runtimeId',

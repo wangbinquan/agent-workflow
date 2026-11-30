@@ -161,6 +161,23 @@ add`.** Each worktree spawns 2 git child processes; at 10 tasks that
   should watch the daemon log on the first cycle — directory walking
   is filesystem-bound and unmetered.
 
+## Run statistics at scale (RFC-633)
+
+The observation page reads its numbers from run-observability's statistics projection: every
+task and digital-employee case is projected once into six tables and the page aggregates all of
+them in SQL (design/RFC-633-observability-complete-live-statistics). What that means for a
+deployment:
+
+- **Database**: at about 100,000 tasks a week, use PostgreSQL. SQLite carries about 10,000 tasks a
+  week (proposal §6 budgets; the measured figures of plan T19 go below once taken).
+- **Volume**: on PostgreSQL a full year at 100,000 tasks a week takes about 25–30 GB of projection
+  rows (0.3–1 % of the raw facts); SQLite about a tenth of that at its scale. Backups grow by the
+  same amount. Units are kept 366 days after they ended (`observation-retention`).
+- **After an upgrade** the tables start empty; the history backfill fills them from the newest
+  units back, while the page shows "历史统计建立中 x%" for windows it has not reached yet.
+- **Health**: `GET /health` reports `statistics` — the live delay, the background backlog, units
+  whose statistics failed and the two consumers' dead letters.
+
 ## Re-running
 
 ```

@@ -147,4 +147,19 @@
 
 ### 4.3 实现与验证
 
-（待批准后填写）
+**实现中的决定（2026-11-29）**：
+
+- **一套收尾函数**：SQL 只给合计与精确分位数的 `{n, p50, p90, sum}`，比率与表格行仍由同一组 TypeScript 函数算出（`domain/process/measureAggregates.ts` 的 `measuresOfAggregates`、`stageSummary.ts` 的 `stageRowsOfAggregates`）；旧的内存引擎改为调用它们，留作对照与单个单元的视图。
+- **分位数**：两种数据库都用 `ROW_NUMBER()` 加计数取秩 (n+1)/2 与 (9n+9)/10，与 `nearestRank` 相同，没有新增方言能力（T2 原写的 `orderedRank` 能力未加）。
+- **实时用量**：投影只吸收到快照时刻已结束的调用，`last_projected_at` 即快照时刻；查询时加上运行中的调用（不限开始时间）与结束晚于投影的调用（6 小时内），经 `call-place` 行归位。
+- **工作组人类成员的两种变体**：`observation_unit_facts.k_variant` 进主键，`''` 为共读行，`raw` / `folded` 为两种视图不同的行；每个事实读取都带查看者的变体条件（`sqlParts.ts` 的 `sliceWindowOf` / `windowConditions` / `variantCondition`）。
+- **复合键分隔符**：PostgreSQL 的 `text` 不能含 NUL，SQL 里的复合键用 `\u001f`。
+- **“当前”的覆盖**：`ObservationCoverage` 增加 `unfinishedProjected`；投影循环在一片里没有认领到实时部分的单元时置位（不等回填结束）。
+- **推迟到统计任务的判定**：只能看部分的账号、范围内单元数超过 20,000 时摘要返回 202 与任务（`STATISTIC_JOB_DEFER_UNITS`，待 T19 校准）；已解决告警的后续页总是直接算。
+- **运行中单元的分时**：明细里运行中单元的自动 / 等待分时取最近一次投影，最多落后一个兜底周期（60 秒），节点转移时随提示更新。设计 §2.2 写的是读取时现算，集中验证时评估是否需要补上。
+- **已归档单元**：`ObservationAlert` 与 `recentUnits` 增加可选的 `archived`，页面对它们不给链接。
+- **健康项（T15）**：`GET /health` 增加 `statistics`：实时延迟、实时与后台积压、统计失败数、两个消费者的死信数、两个读取方的状态。
+- **结构历史的体量**：0015～0020 的产物共 39.4 MiB，其中目录（PostgreSQL 15～18）26.2 MiB，契约与两种计划 13.3 MiB；design §13 的“约 14 MiB”只算了后者。
+- **读 Worker 的端口**：汇总、统计任务、五个列表、工作组与数字员工的查询都登记为读端口（`readWorker/readPorts.ts`），SQLite 上整页的统计读取都不占主线程。
+
+（集中验证、实现门与 CI 的结果待补。）

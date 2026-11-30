@@ -20,8 +20,9 @@ import {
 } from '../application/taskDeletionEffects'
 
 import { databaseSessionFor, engineOf } from '@/platform/persistence/databaseTransaction'
-import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
 import type { TaskExecutionPermitRegistry } from '../application/ports/taskExecutionPermits'
+import type { TaskDeletionObservationPort } from '../application/ports/taskStatisticsProjection'
 import { ConflictError } from '@/platform/errors/domainErrors'
 import { createLogger } from '@/platform/logging/logger'
 import { TASKS_LIST_CHANNEL, tasksListBroadcaster } from '@/ws/broadcaster'
@@ -160,6 +161,27 @@ interface DeletedAudience {
   readonly visibleUserIds: ReadonlySet<string>
 }
 
+/** RFC-633 §7.2: the tasks from `parentTaskId` up, nearest first (bounded like the recompute walk). */
+async function ancestorChain(tx: PersistenceTx, parentTaskId: string | null): Promise<string[]> {
+  const { tasks } = tablesOf(tx)
+  const chain: string[] = []
+  let cursor = parentTaskId
+  for (let depth = 0; cursor !== null && depth < 64; depth += 1) {
+    if (chain.includes(cursor)) break
+    const parent: { readonly id: string; readonly parentTaskId: string | null } | undefined = (
+      await tx
+        .select({ id: tasks.id, parentTaskId: tasks.parentTaskId })
+        .from(tasks)
+        .where(eq(tasks.id, cursor))
+        .limit(1)
+    )[0]
+    if (parent === undefined) break
+    chain.push(parent.id)
+    cursor = parent.parentTaskId
+  }
+  return chain
+}
+
 /**
  * The DB half of a resumed delete: re-check terminal status, prove the claimed member set is still
  * exactly the cascade tree, drop the root row (FK cascade takes the tree), bubble
@@ -171,6 +193,8 @@ async function finalizeDeleteRowsTx(input: {
   readonly rootTaskId: string
   readonly members: readonly MaintenanceMemberSnapshot[]
   readonly plan: DeleteCleanupPlanV2
+  /** RFC-633 §7.2: the run statistics projection's half of the deletion (absent: none). */
+  readonly observation?: TaskDeletionObservationPort
 }): Promise<{ claim: TerminalMaintenanceClaim; audiences: readonly DeletedAudience[] }> {
   return await databaseSessionFor(input.db).transaction(async (tx) => {
     const { taskExecutionMaintenanceClaims, taskCollaborators, taskFeedback } = tablesOf(tx)
@@ -246,6 +270,14 @@ async function finalizeDeleteRowsTx(input: {
         return { taskId: row.id, visibleUserIds }
       })
       await tx.delete(taskFeedback).where(inArray(taskFeedback.taskId, cascadeIds))
+      // RFC-633 §7.2: the resumed deletion takes the subtree's statistics with it, in the same
+      // transaction and before the task rows go (as `deleteTask` does), and marks the tasks above.
+      if (input.observation !== undefined) {
+        await input.observation.deletedInTx(tx, {
+          taskIds: cascadeIds,
+          ancestorTaskIds: await ancestorChain(tx, fresh.parentTaskId ?? input.plan.parentTaskId),
+        })
+      }
       await tx.delete(tasks).where(eq(tasks.id, input.rootTaskId))
 
       let cursor = fresh.parentTaskId ?? input.plan.parentTaskId
@@ -287,6 +319,8 @@ export async function recoverInterruptedTaskDeletes(
   terminalMaintenance: TerminalMaintenanceStore = new DrizzleTerminalMaintenancePersistence(db),
   /** RFC-526: the deployment's deletion effects (required; the daemon gives its selection's). */
   effects: TaskDeletionEffects,
+  /** RFC-633 §7.2: the run statistics projection's half of a resumed deletion (absent: none). */
+  observation?: TaskDeletionObservationPort,
 ): Promise<DeleteRecoveryResult> {
   requireTaskDeletionEffects(effects)
   const completed: string[] = []
@@ -327,6 +361,7 @@ export async function recoverInterruptedTaskDeletes(
           rootTaskId: item.rootTaskId,
           members: item.members,
           plan,
+          ...(observation === undefined ? {} : { observation }),
         })
         claim = finalized.claim
         audiences = finalized.audiences
@@ -334,6 +369,9 @@ export async function recoverInterruptedTaskDeletes(
         release()
       }
       state = 'db-finalized'
+      // RFC-633 §7.2: the resumed deletion committed — the statistics pages hear about it.
+      if (audiences.length > 0)
+        observation?.afterDeletedCommit(audiences.map((audience) => audience.taskId))
       for (const audience of audiences) {
         tasksListBroadcaster.broadcast(
           TASKS_LIST_CHANNEL,

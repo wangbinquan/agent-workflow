@@ -57,6 +57,7 @@ import {
 import {
   createDrizzleTaskArchiveMaintenanceCommand,
   type TaskArchiveContentBinding,
+  type TaskArchiveObservationPort,
 } from './taskArchiveMaintenance'
 import type { AutomaticTaskRepairOptions } from '../infrastructure/taskRouteRepairOperations'
 import { createTaskLifecycleAutoRepairCommand } from './taskLifecycleRepair'
@@ -206,6 +207,8 @@ export interface TaskExecutionProviderRuntimeDependencies {
   readonly clarifyNav: TaskNodeRunClarifyNavPort
   /** RFC-526: the deployment's archive content binding (required; the daemon always gives it). */
   readonly archive: TaskArchiveContentBinding
+  /** RFC-633 §7.3: run observation's archive participant, bound by the composition root (absent: none). */
+  readonly archiveObservation?: TaskArchiveObservationPort
   /** RFC-527: hosted task recovery; standalone states `null`. */
   readonly recoverySelection: TaskRecoveryProviderSelection | null
   /** RFC-431: the deployment's selection, never re-defaulted here. */
@@ -413,6 +416,7 @@ export function composeTaskExecutionProviderRuntime(
       db,
       dependencies.archiveCollaboration,
       dependencies.archive,
+      dependencies.archiveObservation,
     ),
     autoResume,
     repositoryPreparationRetry,

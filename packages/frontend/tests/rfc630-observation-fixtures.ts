@@ -2,12 +2,19 @@
 // rfc630-observation-records, rfc630-observation-breakdown). Every builder returns a complete,
 // self-consistent response of the frozen HTTP contract (packages/shared/src/schemas/observability.ts)
 // that a test overrides field by field.
+//
+// RFC-633: every response carries its coverage (complete, caught up, version 1 by default); the
+// lists of "right now" and the resolved alerts are pages; nothing is `partial` or `truncated`.
 import {
   PROCESS_CAUSE_GROUPS,
+  type ObservationAlert,
+  type ObservationAlertPage,
   type ObservationBreakdown,
   type ObservationBreakdownRow,
   type ObservationCallPage,
   type ObservationCallRow,
+  type ObservationCoverage,
+  type ObservationJob,
   type ObservationLive,
   type ObservationMeasures,
   type ObservationScopeEcho,
@@ -15,6 +22,7 @@ import {
   type ObservationSummary,
   type ObservationUnitPage,
   type ObservationUnitRow,
+  type ObservationWaitingRow,
   type ProcessDataNote,
   type ProcessStat,
 } from '@agent-workflow/shared'
@@ -103,13 +111,60 @@ export function partMeasures(over: Partial<ObservationMeasures> = {}): Observati
 export function note(over: Partial<ProcessDataNote> = {}): ProcessDataNote {
   return {
     units: 10,
-    partial: false,
-    unitLimit: 2000,
     unitsWithoutUsage: 0,
     unitsWithoutRuntime: 0,
     runsWithoutCause: 0,
     usageLowerBound: false,
     unpriced: false,
+    ...over,
+  }
+}
+
+/** RFC-633: statistics that are complete and caught up, at version 1 of their scope. */
+export function coverage(over: Partial<ObservationCoverage> = {}): ObservationCoverage {
+  return {
+    coveredFrom: 0,
+    complete: true,
+    backfill: { done: 100, total: 100 },
+    lagMs: null,
+    failedUnits: 0,
+    unfinishedProjected: true,
+    version: 1,
+    ...over,
+  }
+}
+
+/** RFC-633: one page of a list, the whole list when nothing else is said. */
+export function listPage<T>(
+  items: readonly T[],
+  over: Partial<{ total: number; page: number; pageSize: number }> = {},
+): { items: readonly T[]; total: number; page: number; pageSize: number } {
+  return { items, total: items.length, page: 1, pageSize: 50, ...over }
+}
+
+export const alertPage = (
+  items: readonly ObservationAlert[],
+  over: Partial<Omit<ObservationAlertPage, 'items'>> = {},
+): ObservationAlertPage => listPage(items, over)
+
+export const waitingPage = (
+  items: readonly ObservationWaitingRow[],
+  over: Partial<{ total: number; page: number; pageSize: number }> = {},
+): ObservationLive['waiting'] => listPage(items, over)
+
+/** RFC-633: a statistic job, pending unless said otherwise. */
+export function job(over: Partial<ObservationJob> = {}): ObservationJob {
+  return {
+    id: 'job-1',
+    state: 'pending',
+    progress: { done: 0, total: 0, step: null },
+    createdAt: 1_800_000_000_000,
+    startedAt: null,
+    finishedAt: null,
+    expiresAt: null,
+    stale: false,
+    result: null,
+    error: null,
     ...over,
   }
 }
@@ -130,7 +185,7 @@ export function breakdown(
   rows: readonly ObservationBreakdownRow[],
   over: Partial<ObservationBreakdown> = {},
 ): ObservationBreakdown {
-  return { dimension, rows, rest: null, countsAdditive: true, ...over }
+  return { dimension, rows, countsAdditive: true, ...over }
 }
 
 export function summary(over: Partial<ObservationSummary> = {}): ObservationSummary {
@@ -139,6 +194,7 @@ export function summary(over: Partial<ObservationSummary> = {}): ObservationSumm
     scope: echo(),
     viewerScope: 'all',
     identities: [],
+    coverage: coverage(),
     from: 1_797_408_000_000,
     to: 1_800_000_000_000,
     note: note(),
@@ -150,6 +206,7 @@ export function summary(over: Partial<ObservationSummary> = {}): ObservationSumm
     compare: { mode: 'off', split: null, baselineUnits: 0 },
     trend: { bucket: 'week', points: [] },
     breakdowns: {},
+    candidates: {},
     gates: {
       review: null,
       clarify: null,
@@ -161,7 +218,7 @@ export function summary(over: Partial<ObservationSummary> = {}): ObservationSumm
     capability: null,
     invoked: null,
     hints: [],
-    resolvedAlerts: [],
+    resolvedAlerts: alertPage([]),
     revisions: [],
     ...over,
   }
@@ -173,7 +230,7 @@ export function scopes(over: Partial<ObservationScopes> = {}): ObservationScopes
     from: 1_797_408_000_000,
     to: 1_800_000_000_000,
     viewerScope: 'all',
-    partial: false,
+    coverage: coverage(),
     types: [
       {
         type: 'workflow',
@@ -199,11 +256,11 @@ export function live(over: Partial<ObservationLive> = {}): ObservationLive {
     scope: echo(),
     viewerScope: 'all',
     identities: [],
+    coverage: coverage(),
     counts: { running: 2, waiting: 1, interrupted: 0, openAlerts: 0 },
-    truncated: { open: false, interrupted: false, alerts: false },
     longestWaitMs: 3 * HOUR,
-    waiting: [],
-    alerts: [],
+    waiting: waitingPage([]),
+    alerts: alertPage([]),
     ...over,
   }
 }
@@ -246,6 +303,7 @@ export function unitRow(over: Partial<ObservationUnitRow> = {}): ObservationUnit
     calls: 7,
     tokenClasses: { input: 8000, cacheRead: 3000, cacheWrite: 400, output: 1000 },
     interventions: 3,
+    archived: false,
     ...over,
   }
 }
@@ -259,13 +317,13 @@ export function unitPage(
     scope: echo(),
     viewerScope: 'all',
     identities: [{ id: 'u-1', username: 'lin', displayName: '林' }],
+    coverage: coverage(),
     from: 1_797_408_000_000,
     to: 1_800_000_000_000,
     items,
     total: items.length,
     page: 1,
     pageSize: 25,
-    truncated: false,
     stageLabels: {},
     ...over,
   }
@@ -326,11 +384,11 @@ export function callPage(
     scope: echo(),
     viewerScope: 'all',
     identities: [],
+    coverage: coverage(),
     items,
     total: items.length,
     page: 1,
     pageSize: 50,
-    truncated: false,
     ...over,
   }
 }

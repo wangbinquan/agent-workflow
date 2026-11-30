@@ -3,6 +3,10 @@ import { z } from 'zod'
 import { utf16MaxLength } from '@agent-workflow/shared'
 import { createTriggerContext } from '@agent-workflow/shared'
 
+import {
+  effectiveE2eLeaseMs,
+  effectiveE2eRetryBackoffMs,
+} from '@/platform/background/daemonCadence'
 import { ConflictError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import type {
   CustomEventObserverProgramPort,
@@ -123,8 +127,8 @@ export class EventCenterService {
     this.#now = deps.now ?? Date.now
     this.#id = deps.id ?? ulid
     this.#workerId = deps.workerId ?? `event-center-${ulid()}`
-    this.#observerLeaseMs = deps.observerLeaseMs ?? 60_000
-    this.#deliveryLeaseMs = deps.deliveryLeaseMs ?? 60_000
+    this.#observerLeaseMs = deps.observerLeaseMs ?? effectiveE2eLeaseMs(60_000)
+    this.#deliveryLeaseMs = deps.deliveryLeaseMs ?? effectiveE2eLeaseMs(60_000)
     this.#typePackageDescriptorJsons = deps.typePackageDescriptorJsons
   }
 
@@ -736,7 +740,10 @@ export class EventCenterService {
       const now = this.#now()
       const nextAttemptAt = terminal
         ? now
-        : now + Math.min(30_000, 1_000 * 2 ** Math.max(0, delivery.attemptCount - 1))
+        : now +
+          effectiveE2eRetryBackoffMs(
+            Math.min(30_000, 1_000 * 2 ** Math.max(0, delivery.attemptCount - 1)),
+          )
       await this.#settleDelivery({
         delivery,
         claim,

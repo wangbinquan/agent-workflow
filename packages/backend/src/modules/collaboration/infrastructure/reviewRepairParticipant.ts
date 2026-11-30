@@ -38,6 +38,7 @@ import type {
   ReviewRepairInspection,
   ReviewRepairParticipant,
 } from '../application/ports/reviewRepairParticipant'
+import { collaborationFactsChangedAfterCommit } from './collaborationFactChanges'
 
 type ReviewIdentity = Parameters<ReviewRepairParticipant['inspect']>[0]
 
@@ -134,6 +135,8 @@ export function createReviewRepairParticipant(
           ),
         )
         .returning({ id: docVersions.id })
+      // RFC-633 §2.3: the repair reopened the review round without a committed event.
+      if (changed.length === 1) collaborationFactsChangedAfterCommit(db, [input.taskId])
       return changed.length === 1
     },
   })

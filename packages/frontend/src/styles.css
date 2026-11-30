@@ -18616,17 +18616,6 @@ fieldset.settings-card {
   margin: var(--space-1) 0 0;
 }
 
-.database-migration-progress {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.database-migration-progress progress {
-  width: 100%;
-  accent-color: var(--accent);
-}
-
 .database-migration-table-list {
   display: block;
   line-height: 1.8;
@@ -30270,6 +30259,39 @@ button.status-chip {
   font-variant-numeric: tabular-nums;
 }
 
+/* RFC-633 §11 — the shared progress bar (components/ProgressBar.tsx): a native <progress>
+   under its label, the percent beside the label, an optional line under the bar. */
+.progress-bar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.progress-bar__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.progress-bar__label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.progress-bar__percent {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.progress-bar__track {
+  width: 100%;
+  accent-color: var(--accent);
+}
+.progress-bar__detail {
+  color: var(--muted);
+  font-size: var(--font-sm);
+}
+
 .column-chart {
   display: flex;
   align-items: stretch;
@@ -30968,10 +30990,6 @@ button.status-chip {
 }
 .observation-agg__price {
   margin-top: var(--space-1);
-}
-.observation-agg__rest > th,
-.observation-agg__rest > td {
-  color: var(--muted);
 }
 .observation-agg__total > th,
 .observation-agg__total > td,

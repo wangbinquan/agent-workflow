@@ -43,6 +43,7 @@ import { composeIntentMaintenanceCommandsForDatabase } from '@/modules/intent/co
 import { composeDevelopmentAutomationMaintenanceCommands } from '@/modules/development-automation/composition'
 import { composeDigitalEmployeeMaintenanceCommands } from '@/modules/digital-employee/composition'
 import { createDrizzleTaskArchiveMaintenanceCommand } from '@/modules/task-execution/composition/taskArchiveMaintenance'
+import { createObservationArchiveParticipant } from '@/modules/run-observability/composition/runObservation'
 import { createTaskExecutionPersistence } from '@/modules/task-execution/composition/taskExecutionPersistence'
 import { composePluginGenerationGcCommand } from '@/modules/resource-catalog/composition/pluginGenerationGc'
 import {
@@ -293,6 +294,9 @@ export const composeMaintenanceWorkerGraph = async (
     client,
     closure.collaborationReads.archive,
     effects.taskArchive,
+    // RFC-633 §7.3 / D5: the sweep runs here, so the statistics projection's archive half does too — it reads and
+    // writes only run observation's own rows (no fact ports), on the Worker's own client.
+    createObservationArchiveParticipant(client),
   )
   const workspaceMaintenanceCommand = createWorkerWorkspaceMaintenanceCommand(
     (isMaterializingTask) => {

@@ -37,6 +37,16 @@ function isDatabaseHandle(type: ts.Type, checker: ts.TypeChecker): boolean {
 }
 
 export function countBareTransactions(source: ts.SourceFile, checker: ts.TypeChecker): number {
+  const text = source.text
+  if (
+    !text.includes('transaction') &&
+    !text.includes('begin') &&
+    !text.includes('savepoint') &&
+    !text.includes('\\u') &&
+    !text.includes('\\x')
+  ) {
+    return 0
+  }
   let count = 0
   const visit = (node: ts.Node): void => {
     if (ts.isCallExpression(node)) {
@@ -117,6 +127,7 @@ export function countUnattendedVoidPromises(
   source: ts.SourceFile,
   checker: ts.TypeChecker,
 ): number {
+  if (!/\bvoid\b/.test(source.text)) return 0
   let count = 0
   const visit = (node: ts.Node): void => {
     if (ts.isExpressionStatement(node) && ts.isVoidExpression(node.expression)) {
@@ -142,7 +153,28 @@ export function isNeutralQueryWiringPath(path: string): boolean {
   )
 }
 
+const BUILTIN_NON_DB_GLOBALS = new Set([
+  'Object',
+  'Promise',
+  'Reflect',
+  'Math',
+  'JSON',
+  'Array',
+  'Map',
+  'Set',
+  'Headers',
+])
+
 export function sqliteQueryFindings(source: ts.SourceFile, checker: ts.TypeChecker): string[] {
+  const text = source.text
+  if (
+    !text.includes('drizzle-orm/sqlite-core') &&
+    !/\.(?:get|all|run|values)\s*\(/.test(text) &&
+    !text.includes('\\u') &&
+    !text.includes('\\x')
+  ) {
+    return []
+  }
   const findings: string[] = []
   function visit(node: ts.Node): void {
     if (
@@ -154,11 +186,14 @@ export function sqliteQueryFindings(source: ts.SourceFile, checker: ts.TypeCheck
     if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
       const method = node.expression.name.text
       if (['get', 'all', 'run', 'values'].includes(method)) {
-        const receiver = checker.getTypeAtLocation(node.expression.expression)
-        const has = (name: string) => checker.getPropertyOfType(receiver, name) !== undefined
-        if (has('select') && has('insert')) findings.push(`raw database .${method}`)
-        else if (method !== 'values' && has('then') && has('getSQL'))
-          findings.push(`SQLite query .${method}`)
+        const targetExpr = node.expression.expression
+        if (!(ts.isIdentifier(targetExpr) && BUILTIN_NON_DB_GLOBALS.has(targetExpr.text))) {
+          const receiver = checker.getTypeAtLocation(targetExpr)
+          const has = (name: string) => checker.getPropertyOfType(receiver, name) !== undefined
+          if (has('select') && has('insert')) findings.push(`raw database .${method}`)
+          else if (method !== 'values' && has('then') && has('getSQL'))
+            findings.push(`SQLite query .${method}`)
+        }
       }
     }
     ts.forEachChild(node, visit)
@@ -291,47 +326,61 @@ export function detectNodeRunIdOrder(
   source: ts.SourceFile,
   checker: ts.TypeChecker,
 ): NodeRunOrderViolation[] {
+  const text = source.text
+  if (!text.includes('runId') && !text.includes('RunId') && !/\.\s*id\b/.test(text)) {
+    return []
+  }
+  if (
+    !text.includes('orderBy') &&
+    !text.includes('localeCompare') &&
+    !/[<>]/.test(text) &&
+    !/\b(?:gt|gte|lt|lte)\s*\(/.test(text)
+  ) {
+    return []
+  }
   const hits: NodeRunOrderViolation[] = []
   const frontendNodeRun =
     source.fileName.replaceAll('\\', '/').includes('/frontend/') &&
     /import\s+(?:type\s+)?[\s\S]*?\{[^}]*\bNodeRun\b[^}]*\}\s*from\s*['"]@agent-workflow\/shared['"]/.test(
-      source.text,
+      text,
     )
   const tables = new Set(['nodeRuns'])
   const visitAll = (node: ts.Node, fn: (node: ts.Node) => void): void => {
     fn(node)
     ts.forEachChild(node, (child) => visitAll(child, fn))
   }
-  let grew = true
-  while (grew) {
-    grew = false
-    visitAll(source, (node) => {
-      if (
-        ts.isImportSpecifier(node) &&
-        node.propertyName?.text === 'nodeRuns' &&
-        !tables.has(node.name.text)
-      ) {
-        tables.add(node.name.text)
-        grew = true
-      }
-      if (
-        !ts.isVariableDeclaration(node) ||
-        !ts.isIdentifier(node.name) ||
-        !node.initializer ||
-        !ts.isCallExpression(node.initializer)
-      )
-        return
-      const init = node.initializer
-      if (
-        init.expression.getText(source) === 'alias' &&
-        init.arguments[0] &&
-        tables.has(init.arguments[0].getText(source)) &&
-        !tables.has(node.name.text)
-      ) {
-        tables.add(node.name.text)
-        grew = true
-      }
-    })
+  if (text.includes('nodeRuns')) {
+    let grew = true
+    while (grew) {
+      grew = false
+      visitAll(source, (node) => {
+        if (
+          ts.isImportSpecifier(node) &&
+          node.propertyName?.text === 'nodeRuns' &&
+          !tables.has(node.name.text)
+        ) {
+          tables.add(node.name.text)
+          grew = true
+        }
+        if (
+          !ts.isVariableDeclaration(node) ||
+          !ts.isIdentifier(node.name) ||
+          !node.initializer ||
+          !ts.isCallExpression(node.initializer)
+        )
+          return
+        const init = node.initializer
+        if (
+          init.expression.getText(source) === 'alias' &&
+          init.arguments[0] &&
+          tables.has(init.arguments[0].getText(source)) &&
+          !tables.has(node.name.text)
+        ) {
+          tables.add(node.name.text)
+          grew = true
+        }
+      })
+    }
   }
   const tableRefs = (node: ts.Node, property: string): Set<string> => {
     const refs = new Set<string>()

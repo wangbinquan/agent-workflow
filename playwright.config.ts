@@ -77,7 +77,9 @@ export default defineConfig({
     actionTimeout: 15_000,
     navigationTimeout: 30_000,
     trace: process.env.CI ? 'on-first-retry' : 'retain-on-failure',
-    video: process.env.CI ? 'retain-on-failure' : 'off',
+    // RFC-635 A1: avoid live CDP + ffmpeg VP8 software encoding on every passing attempt-1 page
+    // (including 59 --retries=0 visual-regression scenes); CI retries=1 still captures full video+trace.
+    video: process.env.CI ? 'on-first-retry' : 'off',
   },
   projects,
 })

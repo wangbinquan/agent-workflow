@@ -13,6 +13,10 @@
 // was; a member reads the tasks it owns or takes part in and its own task-less calls.
 // The call-time totals of the old overview are actual spend (rfc630-actual-spend-store);
 // keyset pages gave way to page numbers (rfc630-observation-records, the module contract).
+//
+// RFC-633: the summary and the unit list are read from the statistics projection; the tests
+// project their tasks (`projectObservationTasks`) before they read them. One unit's own call
+// table is still read from its live facts.
 import { nodeRunFixture, taskFixture, workflowFixture } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -32,6 +36,7 @@ import { encodeLineageSlotPath } from '@/modules/task-execution/domain/execution
 import type { CallObservationStart } from '@/modules/run-observability/public/participants'
 import { describeEachProvider } from './helpers/eachProvider'
 import { fakeProcessSources } from './helpers/processMetricsFakes'
+import { projectObservationTasks } from './helpers/statisticsProjection'
 
 const HOUR = 3_600_000
 const DAY = 24 * HOUR
@@ -87,6 +92,29 @@ function compose(db: PersistenceDb, now: { value: number }) {
 }
 
 type Queries = ReturnType<typeof compose>['queries']
+
+/**
+ * RFC-633: project the three base tasks as the drain loop would, over the same facts `compose`
+ * reads (the real task facts, the other contexts' fakes), and record the history as complete.
+ */
+async function projectBase(db: PersistenceDb, now: { value: number }) {
+  const { sources } = fakeProcessSources()
+  await projectObservationTasks({
+    db,
+    facts: {
+      tasks: createProcessTaskFacts(db, () => now.value),
+      workgroups: sources.workgroups,
+      gates: sources.gates,
+      employees: sources.employees,
+      events: sources.events,
+      alerts: sources.alerts,
+      identities: sources.identities,
+      workflowNames: sources.workflowNames,
+    },
+    clock: () => now.value,
+    taskIds: ['t-own', 't-collab', 't-hidden'],
+  })
+}
 
 /** The table of one task's own calls, in the order they ran. */
 async function unitCallsOf(queries: Queries, actor: Actor, unitId: string) {
@@ -535,8 +563,11 @@ describeEachProvider('RFC-371 v2 observation store', (harness) => {
 
     // RFC-630: the breakdown by model reads all three calls on that one line, and the task's call
     // table names it for every call, the legacy row recorded without a runtime key included.
+    await projectBase(db, now)
     const summary = await queries.summary(admin, ObservationSummaryQuerySchema.parse(WINDOW))
-    const byModel = summary!.breakdowns.model!.rows
+    // RFC-633: an administrator's summary is computed at once, never deferred to a job.
+    if (summary === null || 'job' in summary) throw new Error('the summary was expected')
+    const byModel = summary.breakdowns.model!.rows
     expect(byModel.map((row) => [row.key, row.measures.calls])).toEqual([
       [observationModelKey('builtin:opencode', 'opencode-go/deepseek'), 3],
     ])
@@ -650,6 +681,7 @@ describeEachProvider('RFC-371 v2 observation store', (harness) => {
     // Before the window: still a call of the task, which started inside it.
     await seedCall(call('c-old', { startedAt: T0 - DAY }), [model('sonnet', 9, 9)])
 
+    await projectBase(db, now)
     const units = await unitsOf(queries, admin)
     expect(units.map((row) => row.unitId)).toEqual(['t-hidden', 't-collab', 't-own'])
     // A task's consumption includes its system work (the merge) and its call before the window.
@@ -716,6 +748,7 @@ describeEachProvider('RFC-371 v2 observation store', (harness) => {
         usage: { state: 'complete', models: [model('sonnet', 10, 1)] },
       })
     }
+    await projectBase(db, now)
     expect((await unitsOf(queries, member)).map((row) => row.unitId)).toEqual(['t-collab', 't-own'])
     expect(await queries.unit(member, { type: 'workflow', unitId: 't-hidden' }, {})).toBeNull()
     expect((await unitCallsOf(queries, member, 't-own')).map((row) => row.id)).toEqual([

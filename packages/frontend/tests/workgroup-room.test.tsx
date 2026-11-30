@@ -271,7 +271,13 @@ function installFetch(
       if (url.includes('/confirm') && method === 'POST') {
         return overrides.confirm !== undefined ? overrides.confirm() : json({ decision: 'approve' })
       }
-      if (url.includes('/node-runs')) {
+      if (url.includes('/events')) {
+        return json({ events: [] })
+      }
+      if (url.includes('/inventory')) {
+        return json({ code: 'nope', message: 'nope' }, 500)
+      }
+      if (url.includes('/node-runs') && !url.includes('/session')) {
         return json({ runs: overrides.runs ?? [makeRun({ id: 'nr1' })], outputs: [] })
       }
       if (url.includes('/api/users/lookup')) {

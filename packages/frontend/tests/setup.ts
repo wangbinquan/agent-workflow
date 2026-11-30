@@ -53,6 +53,9 @@ Object.defineProperty(globalThis, 'localStorage', { value: shim, configurable: t
 if (typeof globalThis.window !== 'undefined') {
   Object.defineProperty(globalThis.window, 'localStorage', { value: shim, configurable: true })
 }
+if (typeof Element !== 'undefined' && typeof Element.prototype.scrollIntoView !== 'function') {
+  Element.prototype.scrollIntoView = () => {}
+}
 
 type StorageSnapshot = Array<[string, string]>
 type AttributeSnapshot = Array<[string, string]>
@@ -163,7 +166,7 @@ afterEach(async () => {
   // the shared hook and poisoning every shuffled neighbor in this worker.
   if (vi.isFakeTimers()) vi.useRealTimers()
   cleanup()
-  await new Promise((resolve) => setTimeout(resolve, 0))
+  await new Promise((resolve) => setImmediate(resolve))
   const unexpected = takeUnexpectedNetworkRequests()
   const restoreLanguage = languageAtTestStart
   languageAtTestStart = undefined
@@ -177,7 +180,10 @@ afterEach(async () => {
   const restoreShell = browserShellAtTestStart
   browserShellAtTestStart = undefined
   if (restoreShell !== undefined) restoreBrowserShell(restoreShell)
+  vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
   vi.restoreAllMocks()
+  installUnexpectedNetworkGuard()
   resetDeploymentModeForTest()
   setInboxOpen(false)
   if (unexpected.length > 0) {
@@ -234,6 +240,8 @@ async function restoreWorkerBaseline(): Promise<void> {
     localStorage.clear()
   }
   restoreBrowserShell(workerBaseline.browserShell)
+  vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
   vi.restoreAllMocks()
   resetDeploymentModeForTest()
   setInboxOpen(false)

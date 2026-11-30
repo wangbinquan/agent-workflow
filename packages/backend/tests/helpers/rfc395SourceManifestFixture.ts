@@ -32,9 +32,11 @@ import {
   fixtureDigest,
   fixtureFileDigest,
   materializeTestFixture,
+  readOrComputeJobIdentityDigest,
   TEST_FIXTURE_CACHE_ENV,
   type FixtureInput,
 } from './testFixtureCache'
+import { createRfc395FixtureRuntime } from './rfc395FixturePostgresql'
 
 export const SOURCE_MANIFEST_PREPARE_MS = 90_000
 const kind = 'rfc395-source-manifest'
@@ -74,6 +76,10 @@ export interface SourceManifestAdmission {
 export interface SourceManifestFixtureOptions {
   provider: DatabaseProvider
   referencePool?: PostgresqlPool
+  /** RFC-635: Lazy PG reference pool factory (invoked only on catalog/manifest cache miss). */
+  ensureReferencePool?: () => Promise<PostgresqlPool>
+  /** RFC-635: Read-only PG server URL for lightweight identity queries without allocating a scratch DB. */
+  identityUrl?: string
   cacheRoot?: string | null
   signal?: AbortSignal
   /** Includes admission and key hashing, not just materialization. Never exceeds beforeAll. */
@@ -111,12 +117,14 @@ export async function sourceManifestImplementationDigest(
       signal?.throwIfAborted()
       return cached
     }
-    const pending = computeSourceManifestImplementationDigest(normalizedRoot, signal).catch(
-      (error: unknown) => {
-        canonicalImplementationDigestCache.delete(normalizedRoot)
-        throw error
-      },
-    )
+    const pending = readOrComputeJobIdentityDigest(
+      'sourceManifestImplementationDigest',
+      () => computeSourceManifestImplementationDigest(normalizedRoot, signal),
+      signal,
+    ).catch((error: unknown) => {
+      canonicalImplementationDigestCache.delete(normalizedRoot)
+      throw error
+    })
     canonicalImplementationDigestCache.set(normalizedRoot, pending)
     return pending
   }
@@ -178,7 +186,9 @@ function sourceManifestRuntimeIdentity(): Promise<SourceManifestRuntimeIdentity>
       return {
         bunVersion: Bun.version,
         bunRevision: Bun.revision,
-        executableDigest: await fixtureFileDigest(process.execPath),
+        executableDigest: await readOrComputeJobIdentityDigest('executableDigest', () =>
+          fixtureFileDigest(process.execPath),
+        ),
         platform: process.platform,
         architecture: process.arch,
         sqliteVersion: row.version,
@@ -461,17 +471,53 @@ export async function prepareRfc395SourceManifest(
     admissionMs = performance.now() - started
     const root =
       options.cacheRoot === undefined ? process.env[TEST_FIXTURE_CACHE_ENV] : options.cacheRoot
-    if (options.provider === 'postgresql' && !options.referencePool)
+    if (options.provider === 'postgresql' && !options.referencePool && !options.ensureReferencePool)
       throw new Error('PostgreSQL source manifest requires its owned reference pool')
-    const pg =
-      root && options.provider === 'postgresql'
-        ? await postgresqlIdentity(options.referencePool!, signal)
-        : null
-    const major =
-      pg?.major ??
-      (options.provider === 'postgresql'
-        ? await readPostgresqlMajor(postgresqlHistoryConnection(options.referencePool!))
-        : 0)
+    const resolveCompilePool = async (): Promise<PostgresqlPool> => {
+      if (options.referencePool) return options.referencePool
+      return options.ensureReferencePool!()
+    }
+    const readPgIdentityAndMajor = async (): Promise<{
+      pg: SourceManifestPostgresqlIdentity | null
+      major: number
+    }> => {
+      if (options.provider !== 'postgresql') return { pg: null, major: 0 }
+      if (options.referencePool) {
+        const pg = root ? await postgresqlIdentity(options.referencePool, signal) : null
+        const major =
+          pg?.major ??
+          (await readPostgresqlMajor(postgresqlHistoryConnection(options.referencePool)))
+        return { pg, major }
+      }
+      if (options.identityUrl) {
+        const probeRuntime = createRfc395FixtureRuntime({
+          generationId: 'dbg_rfc395_reference',
+          config: {
+            provider: 'postgresql',
+            urlEnv: 'R2_REFERENCE_URL',
+            poolMax: 1,
+            connectTimeoutMs: 10_000,
+            statementTimeoutMs: 30_000,
+            idleTimeoutMs: 30_000,
+          },
+          env: { R2_REFERENCE_URL: options.identityUrl },
+        })
+        try {
+          const probePool = probeRuntime.providerPool('migration')
+          const pg = root ? await postgresqlIdentity(probePool, signal) : null
+          const major =
+            pg?.major ?? (await readPostgresqlMajor(postgresqlHistoryConnection(probePool)))
+          return { pg, major }
+        } finally {
+          await probeRuntime.close()
+        }
+      }
+      const pool = await resolveCompilePool()
+      const pg = root ? await postgresqlIdentity(pool, signal) : null
+      const major = pg?.major ?? (await readPostgresqlMajor(postgresqlHistoryConnection(pool)))
+      return { pg, major }
+    }
+    const { pg, major } = await readPgIdentityAndMajor()
     checkpoint()
     const original = async () => {
       checkpoint()
@@ -499,7 +545,8 @@ export async function prepareRfc395SourceManifest(
             readFixtureCacheReferenceCatalogs(sharedCatalogFile, opChainDigest, major, versions),
           async () => {
             const compiled: ReferenceCatalogs['catalogs'][number][] = []
-            const connection = await options.referencePool!.reserve({ signal })
+            const compilePool = await resolveCompilePool()
+            const connection = await compilePool.reserve({ signal })
             try {
               for (const version of versions) {
                 checkpoint()
@@ -535,7 +582,8 @@ export async function prepareRfc395SourceManifest(
             )
             if (hit) return hit
           }
-          const connection = await options.referencePool!.reserve({ signal })
+          const compilePool = await resolveCompilePool()
+          const connection = await compilePool.reserve({ signal })
           try {
             checkpoint()
             const catalog = await compileEpoch1PostgresqlCatalog(connection, version)

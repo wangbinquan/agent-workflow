@@ -163,17 +163,13 @@ export function ObservationTiles(props: {
               testid="observation-tile-live-waiting"
             />
           )
-        const alerts = live === undefined ? null : openAlertsTile(live, t, language)
+        const alerts = live === undefined ? null : openAlertsTile(live, language)
         return (
           <MetricTile
             key="live-alerts"
             label={t('observation.live.openAlerts')}
             value={alerts === null ? DASH : alerts.value}
-            detail={
-              alerts?.detail === undefined
-                ? t('observation.live.now')
-                : [alerts.detail, t('observation.live.now')]
-            }
+            detail={t('observation.live.now')}
             testid="observation-tile-live-alerts"
           />
         )

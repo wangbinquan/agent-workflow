@@ -36,7 +36,7 @@ import {
   withOpSourceCatalogBuildLock,
 } from '@/platform/persistence/migration/freeze/sourceManifest'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { DEFAULT_DAEMON_TARGET, resolveViteDaemonTarget } from '../../frontend/vite.config'
+import { DEFAULT_DAEMON_TARGET, resolveViteDaemonTarget } from '../../frontend/devProxy'
 import { canReuseFrontendDist, parseBuildBinaryArgs } from '../../../scripts/build-binary'
 import {
   SHARED_BATCH_POOL_FILES,
@@ -326,7 +326,12 @@ describe('RFC-632 Track A1 — intra-runner worker pools, selective PG slot env 
               files: Object.fromEntries(files.map((f) => [f, 50])),
             }),
           )
-          pgObservedUrls.add(env?.AW_TEST_POSTGRESQL_URL ?? '')
+          if (isPureShared) {
+            // Non-PG shared units never consume a PG slot and never inherit the unisolated base PG URL.
+            expect(env?.AW_TEST_POSTGRESQL_URL).toBeUndefined()
+          } else {
+            pgObservedUrls.add(env?.AW_TEST_POSTGRESQL_URL ?? '')
+          }
           rfc357Observed.add(env?.RFC357_DATABASE_URL)
           return 0
         },
@@ -415,21 +420,29 @@ describe('RFC-632 Track A2 — vite build-mode fast path, build-binary flags & g
       buildProduction: true,
       buildE2e: false,
       reuseFrontendDist: false,
+      reuseCachedMocks: false,
+      mocksOnly: false,
     })
     expect(parseBuildBinaryArgs(['--include-e2e'])).toEqual({
       buildProduction: true,
       buildE2e: true,
       reuseFrontendDist: false,
+      reuseCachedMocks: false,
+      mocksOnly: false,
     })
     expect(parseBuildBinaryArgs(['--include-e2e', '--e2e-only', '--reuse-frontend-dist'])).toEqual({
       buildProduction: false,
       buildE2e: true,
       reuseFrontendDist: true,
+      reuseCachedMocks: false,
+      mocksOnly: false,
     })
     expect(parseBuildBinaryArgs(['--e2e-only', '--include-e2e'])).toEqual({
       buildProduction: false,
       buildE2e: true,
       reuseFrontendDist: false,
+      reuseCachedMocks: false,
+      mocksOnly: false,
     })
 
     const dir = mkdtempSync(join(tmpdir(), 'aw-rfc632-fe-dist-'))
@@ -541,7 +554,9 @@ describe('RFC-632 Track A2 — vite build-mode fast path, build-binary flags & g
       mode: 'standard',
       baseSha: hit25Sha,
       runBackendFull: false,
-      runFrontendFull: true,
+      runFrontendFull: false,
+      frontendTestMode: 'targeted',
+      targetedFrontendTests: ['packages/frontend/tests/sample.test.ts'],
       runE2e: false,
     })
 
@@ -859,19 +874,30 @@ describe('RFC-632 Track B1 — ci-timings.yml fail-closed zero-artifact verifica
   }
   const inspectScript = timingsDoc.jobs.collect.steps.find((s) => s.id === 'inspect')?.run ?? ''
 
-  function runInspectScript(jobsPayload: { jobs: { name: string; conclusion: string }[] }) {
+  function runInspectScript(payload: {
+    jobs: { name: string; conclusion: string }[]
+    artifacts?: readonly string[]
+  }) {
     const dir = mkdtempSync(join(tmpdir(), 'aw-rfc632-ci-timings-'))
     const ghBin = join(dir, 'gh')
     const outFile = join(dir, 'github-output.txt')
     const jobsJsonPath = join(dir, 'jobs.json')
+    const artifactsPath = join(dir, 'artifacts.txt')
     try {
-      writeFileSync(jobsJsonPath, JSON.stringify(jobsPayload))
+      writeFileSync(jobsJsonPath, JSON.stringify({ jobs: payload.jobs }))
+      writeFileSync(
+        artifactsPath,
+        payload.artifacts && payload.artifacts.length > 0
+          ? `${payload.artifacts.join('\n')}\n`
+          : '',
+      )
       writeFileSync(outFile, '')
       writeFileSync(
         ghBin,
         `#!/usr/bin/env bash
 set -euo pipefail
 if [[ "$*" == *"/artifacts"* ]]; then
+  cat "${artifactsPath}"
   exit 0
 fi
 if [[ "$*" == *"/jobs"* ]]; then
@@ -963,6 +989,60 @@ exit 1
     const visualSnapshotOnly = runInspectScript({ jobs: visualSnapshotOnlyJobs })
     expect(visualSnapshotOnly.status, visualSnapshotOnly.stdout + visualSnapshotOnly.stderr).toBe(0)
     expect(visualSnapshotOnly.mode).toBe('skip-frontend-test-only')
+
+    // 2c. RFC-635: Verified targeted-test-only run (backend or frontend targeted job succeeded,
+    //     all full backend shards + PG + E2E/build skipped) -> skip-targeted-test-only.
+    const targetedBackendJobs = [
+      { name: 'Classify CI verification tier', conclusion: 'success' },
+      { name: 'Docs fast gate (links + doc contract tests)', conclusion: 'skipped' },
+      { name: 'Full CI / Backend targeted tests (ubuntu-latest)', conclusion: 'success' },
+      { name: 'Full CI / Backend tests (real PostgreSQL)', conclusion: 'skipped' },
+      { name: 'Full CI / build-binary', conclusion: 'skipped' },
+      { name: 'Full CI / build-binary-macos', conclusion: 'skipped' },
+      { name: 'Full CI / build-binary-windows', conclusion: 'skipped' },
+      { name: 'Full CI / e2e', conclusion: 'skipped' },
+      { name: 'Full CI / e2e-macos', conclusion: 'skipped' },
+      { name: 'Full CI / e2e-windows', conclusion: 'skipped' },
+      { name: 'CI required', conclusion: 'success' },
+    ]
+    const targetedBackendOnly = runInspectScript({ jobs: targetedBackendJobs })
+    expect(
+      targetedBackendOnly.status,
+      targetedBackendOnly.stdout + targetedBackendOnly.stderr,
+    ).toBe(0)
+    expect(targetedBackendOnly.mode).toBe('skip-targeted-test-only')
+
+    // 2d. RFC-635: Verified frontend-only E2E run (4 Linux E2E shards succeeded, cross-OS build+E2E skipped)
+    //     selects e2e-linux-only-ci so macOS/Windows timings are preserved from --merge-base.
+    const linuxOnlyE2eJobs = [
+      { name: 'Classify CI verification tier', conclusion: 'success' },
+      { name: 'Full CI / Backend frontend-contract tests (ubuntu-latest)', conclusion: 'success' },
+      { name: 'Full CI / Backend tests (real PostgreSQL)', conclusion: 'skipped' },
+      {
+        name: 'Full CI / Build production binary + e2e artifact (smoke) (ubuntu-24.04)',
+        conclusion: 'success',
+      },
+      { name: 'Full CI / build-binary-macos', conclusion: 'skipped' },
+      { name: 'Full CI / build-binary-windows', conclusion: 'skipped' },
+      { name: 'Full CI / Playwright e2e (ubuntu-24.04 shard 1/4)', conclusion: 'success' },
+      { name: 'Full CI / Playwright e2e (ubuntu-24.04 shard 2/4)', conclusion: 'success' },
+      { name: 'Full CI / Playwright e2e (ubuntu-24.04 shard 3/4)', conclusion: 'success' },
+      { name: 'Full CI / Playwright e2e (ubuntu-24.04 shard 4/4)', conclusion: 'success' },
+      { name: 'Full CI / e2e-macos', conclusion: 'skipped' },
+      { name: 'Full CI / e2e-windows', conclusion: 'skipped' },
+      { name: 'CI required', conclusion: 'success' },
+    ]
+    const linuxOnlyE2e = runInspectScript({
+      artifacts: [
+        'e2e-test-timings-linux-1',
+        'e2e-test-timings-linux-2',
+        'e2e-test-timings-linux-3',
+        'e2e-test-timings-linux-4',
+      ],
+      jobs: linuxOnlyE2eJobs,
+    })
+    expect(linuxOnlyE2e.status, linuxOnlyE2e.stdout + linuxOnlyE2e.stderr).toBe(0)
+    expect(linuxOnlyE2e.mode).toBe('e2e-linux-only-ci')
 
     // 3. Unexpected zero-artifact runs MUST fail closed (exit non-zero).
     const brokenCases: readonly [string, { name: string; conclusion: string }[]][] = [

@@ -82,11 +82,22 @@ const WORKER_ENTRIES = [
   // RFC-370 §9.2 V9: the hosted deployment's Worker entry (registers its effects).
   join(backendSrc, 'bootstrap', 'maintenanceWorkerEntry.ts'),
   join(backendSrc, 'platform', 'persistence', 'sqliteLogicalSourceWorker.ts'),
+  // RFC-633 D6: the SQLite statistics read Worker (page reads and statistic-job reads).
+  join(
+    backendSrc,
+    'modules',
+    'run-observability',
+    'infrastructure',
+    'statistics',
+    'readWorker',
+    'statisticsReadWorker.ts',
+  ),
 ]
 // Test-only external executables are owned by the unified system mock package.
 const stubEntry = join(repoRoot, 'packages', 'system-mocks', 'src', 'runtime', 'dispatch.ts')
 const systemMockToolEntry = join(repoRoot, 'packages', 'system-mocks', 'src', 'tool.ts')
 const outDir = join(repoRoot, 'dist')
+const mockInputDigestStampPath = join(outDir, '.mock-input-digest')
 
 /**
  * RFC-254 T26 — `win32` is spelled `windows` in the artifact name, matching how
@@ -182,16 +193,73 @@ export interface BuildBinaryOptions {
   readonly buildProduction: boolean
   readonly buildE2e: boolean
   readonly reuseFrontendDist: boolean
+  readonly reuseCachedMocks: boolean
+  readonly mocksOnly: boolean
 }
 
 export function parseBuildBinaryArgs(argv: readonly string[]): BuildBinaryOptions {
+  // `--mocks-only` builds only `stub-opencode` + `system-mock-tool` (cache-eviction self-heal).
   // `--e2e-only` explicitly takes precedence over `--include-e2e` (e.g. `bun run build:binary:e2e -- --e2e-only`).
+  const mocksOnly = argv.includes('--mocks-only')
   const e2eOnly = argv.includes('--e2e-only')
   const includeE2e = argv.includes('--include-e2e')
   return {
-    buildProduction: !e2eOnly,
-    buildE2e: e2eOnly || includeE2e,
+    buildProduction: !mocksOnly && !e2eOnly,
+    buildE2e: !mocksOnly && (e2eOnly || includeE2e),
     reuseFrontendDist: argv.includes('--reuse-frontend-dist'),
+    reuseCachedMocks: !mocksOnly && argv.includes('--reuse-cached-mocks'),
+    mocksOnly,
+  }
+}
+
+/**
+ * RFC-635 D1: Compute the exact deterministic input digest matching the workflow
+ * `system-mocks-bin-v1-...` cache key across all source, config, and lockfile inputs.
+ */
+export function computeMockBinaryInputDigest(root: string = repoRoot): string {
+  const exactFiles = [
+    'packages/system-mocks/package.json',
+    'packages/system-mocks/tsconfig.json',
+    'packages/shared/package.json',
+    'packages/shared/tsconfig.json',
+    'scripts/build-binary.ts',
+    'tsconfig.base.json',
+    'package.json',
+    'bun.lock',
+  ]
+    .map((rel) => join(root, rel))
+    .filter((abs) => existsSync(abs))
+  const walkedFiles = [
+    ...walkFiles(join(root, 'packages', 'system-mocks', 'src')),
+    ...walkFiles(join(root, 'packages', 'shared', 'src')),
+    ...exactFiles,
+  ].sort()
+  const hash = createHash('sha256')
+  hash.update(`bun:${Bun.version}\0platform:${platformSuffix()}\0`)
+  hash.update(fileBundleDigest(root, walkedFiles))
+  return `sha256:${hash.digest('hex')}`
+}
+
+export function canReuseCachedMocks(options: {
+  readonly reuseCachedMocks: boolean
+  readonly mockDigest: string
+  readonly stubOutfile: string
+  readonly systemMockToolOutfile: string
+  readonly stampPath?: string
+}): boolean {
+  const stampPath = options.stampPath ?? mockInputDigestStampPath
+  if (!options.reuseCachedMocks || options.mockDigest.trim() === '') return false
+  if (
+    !existsSync(options.stubOutfile) ||
+    !existsSync(options.systemMockToolOutfile) ||
+    !existsSync(stampPath)
+  ) {
+    return false
+  }
+  try {
+    return readFileSync(stampPath, 'utf8').trim() === options.mockDigest.trim()
+  } catch {
+    return false
   }
 }
 
@@ -471,8 +539,73 @@ function grammarWasmPaths(): string[] {
 async function main(): Promise<void> {
   process.chdir(repoRoot)
   await mkdir(outDir, { recursive: true })
-  const { buildProduction, buildE2e, reuseFrontendDist } = parseBuildBinaryArgs(Bun.argv.slice(2))
+  const { buildProduction, buildE2e, reuseFrontendDist, reuseCachedMocks, mocksOnly } =
+    parseBuildBinaryArgs(Bun.argv.slice(2))
   const distKey = process.env.AW_FRONTEND_DIST_KEY?.trim() ?? ''
+  const stubOutfile = join(outDir, `stub-opencode-${platformSuffix()}${executableExtension()}`)
+  const systemMockToolOutfile = join(
+    outDir,
+    `system-mock-tool-${platformSuffix()}${executableExtension()}`,
+  )
+  const mockDigest =
+    mocksOnly || buildE2e
+      ? process.env.AW_MOCK_BIN_KEY?.trim() || computeMockBinaryInputDigest(repoRoot)
+      : ''
+
+  if (mocksOnly) {
+    const compileWorkRoot = mkdtempSync(join(tmpdir(), 'aw-build-mocks-'))
+    const stubCwd = join(compileWorkRoot, 'stub')
+    const toolCwd = join(compileWorkRoot, 'tool')
+    try {
+      await Promise.all([mkdir(stubCwd, { recursive: true }), mkdir(toolCwd, { recursive: true })])
+      await Promise.all([
+        run(
+          [
+            'bun',
+            'build',
+            stubEntry,
+            '--compile',
+            '--target=bun',
+            '--minify',
+            `--outfile=${stubOutfile}`,
+          ],
+          stubCwd,
+        ),
+        run(
+          [
+            'bun',
+            'build',
+            systemMockToolEntry,
+            '--compile',
+            '--target=bun',
+            '--minify',
+            `--outfile=${systemMockToolOutfile}`,
+          ],
+          toolCwd,
+        ),
+      ])
+      writeFileSync(mockInputDigestStampPath, `${mockDigest}\n`, 'utf8')
+      const stubSize = statSync(stubOutfile).size
+      const toolSize = statSync(systemMockToolOutfile).size
+      process.stdout.write(
+        `\nbuilt e2e stub: ${stubOutfile} (${(stubSize / 1024 / 1024).toFixed(1)} MiB)\n`,
+      )
+      process.stdout.write(
+        `\nbuilt system mock tool: ${systemMockToolOutfile} (${(toolSize / 1024 / 1024).toFixed(1)} MiB)\n`,
+      )
+      await Promise.all([
+        run([stubOutfile, '--version'], repoRoot, { AW_STUB_MODE: 'basic' }).then(() => {
+          process.stdout.write(`\nsmoke ok: ${stubOutfile} --version\n`)
+        }),
+        run([systemMockToolOutfile, '--version'], repoRoot).then(() => {
+          process.stdout.write(`\nsmoke ok: ${systemMockToolOutfile} --version\n`)
+        }),
+      ])
+    } finally {
+      await rm(compileWorkRoot, { recursive: true, force: true })
+    }
+    return
+  }
 
   // 1-2. Overlap frontend build with both independent helper source bundles, then render the
   //      production embed table in memory. The source-tree stub remains byte-for-byte untouched.
@@ -490,11 +623,6 @@ async function main(): Promise<void> {
   // 3. bun build --compile.
   const outfile = join(outDir, `agent-workflow-${platformSuffix()}${executableExtension()}`)
   const e2eOutfile = join(outDir, `agent-workflow-e2e-${platformSuffix()}${executableExtension()}`)
-  const stubOutfile = join(outDir, `stub-opencode-${platformSuffix()}${executableExtension()}`)
-  const systemMockToolOutfile = join(
-    outDir,
-    `system-mock-tool-${platformSuffix()}${executableExtension()}`,
-  )
   // RFC-213 impl-gate P1-3: stamp a real binary identity into the executable so
   // the pre-migration restore gate can tell two releases apart (platform/execution/version.ts).
   // git describe gives the tag on releases and tag-N-gSHA on intermediate builds;
@@ -508,6 +636,15 @@ async function main(): Promise<void> {
     /* no git — keep the fallback */
   }
   if (buildE2e) {
+    const reusingMocks = canReuseCachedMocks({
+      reuseCachedMocks,
+      mockDigest,
+      stubOutfile,
+      systemMockToolOutfile,
+    })
+    if (reusingMocks) {
+      process.stdout.write(`\n[build-binary] reusing cached mock binaries (${mockDigest})\n`)
+    }
     // RFC-629: never overlap two in-process `Bun.build({ compile })` calls (shared cwd
     // `.bun-build` collisions & double peak memory). Pair each in-process daemon compile
     // with one out-of-process helper compile in its own isolated temp cwd.
@@ -515,10 +652,12 @@ async function main(): Promise<void> {
     const stubCwd = join(compileWorkRoot, 'stub')
     const toolCwd = join(compileWorkRoot, 'tool')
     try {
-      await Promise.all([
-        mkdir(stubCwd, { recursive: true }),
-        mkdir(toolCwd, { recursive: true }),
-      ])
+      if (!reusingMocks) {
+        await Promise.all([
+          mkdir(stubCwd, { recursive: true }),
+          mkdir(toolCwd, { recursive: true }),
+        ])
+      }
       if (buildProduction) {
         await Promise.all([
           buildDaemonBinary({
@@ -528,25 +667,31 @@ async function main(): Promise<void> {
             e2e: false,
           }),
           // RFC-254 T28b — the e2e model stand-in compiled as one artifact for every mode.
-          run(
-            [
-              'bun',
-              'build',
-              stubEntry,
-              '--compile',
-              '--target=bun',
-              '--minify',
-              `--outfile=${stubOutfile}`,
-            ],
-            stubCwd,
-          ),
+          ...(reusingMocks
+            ? []
+            : [
+                run(
+                  [
+                    'bun',
+                    'build',
+                    stubEntry,
+                    '--compile',
+                    '--target=bun',
+                    '--minify',
+                    `--outfile=${stubOutfile}`,
+                  ],
+                  stubCwd,
+                ),
+              ]),
         ])
         const size = statSync(outfile).size
         process.stdout.write(`\nbuilt: ${outfile} (${(size / 1024 / 1024).toFixed(1)} MiB)\n`)
-        const stubSize = statSync(stubOutfile).size
-        process.stdout.write(
-          `\nbuilt e2e stub: ${stubOutfile} (${(stubSize / 1024 / 1024).toFixed(1)} MiB)\n`,
-        )
+        if (!reusingMocks) {
+          const stubSize = statSync(stubOutfile).size
+          process.stdout.write(
+            `\nbuilt e2e stub: ${stubOutfile} (${(stubSize / 1024 / 1024).toFixed(1)} MiB)\n`,
+          )
+        }
 
         await Promise.all([
           buildDaemonBinary({
@@ -556,18 +701,22 @@ async function main(): Promise<void> {
             e2e: true,
           }),
           // One additional executable covers every external CLI-shaped dependency.
-          run(
-            [
-              'bun',
-              'build',
-              systemMockToolEntry,
-              '--compile',
-              '--target=bun',
-              '--minify',
-              `--outfile=${systemMockToolOutfile}`,
-            ],
-            toolCwd,
-          ),
+          ...(reusingMocks
+            ? []
+            : [
+                run(
+                  [
+                    'bun',
+                    'build',
+                    systemMockToolEntry,
+                    '--compile',
+                    '--target=bun',
+                    '--minify',
+                    `--outfile=${systemMockToolOutfile}`,
+                  ],
+                  toolCwd,
+                ),
+              ]),
         ])
       } else {
         await Promise.all([
@@ -577,44 +726,55 @@ async function main(): Promise<void> {
             generatedContents: generated.contents,
             e2e: true,
           }),
-          run(
-            [
-              'bun',
-              'build',
-              stubEntry,
-              '--compile',
-              '--target=bun',
-              '--minify',
-              `--outfile=${stubOutfile}`,
-            ],
-            stubCwd,
-          ),
-          run(
-            [
-              'bun',
-              'build',
-              systemMockToolEntry,
-              '--compile',
-              '--target=bun',
-              '--minify',
-              `--outfile=${systemMockToolOutfile}`,
-            ],
-            toolCwd,
-          ),
+          ...(reusingMocks
+            ? []
+            : [
+                run(
+                  [
+                    'bun',
+                    'build',
+                    stubEntry,
+                    '--compile',
+                    '--target=bun',
+                    '--minify',
+                    `--outfile=${stubOutfile}`,
+                  ],
+                  stubCwd,
+                ),
+                run(
+                  [
+                    'bun',
+                    'build',
+                    systemMockToolEntry,
+                    '--compile',
+                    '--target=bun',
+                    '--minify',
+                    `--outfile=${systemMockToolOutfile}`,
+                  ],
+                  toolCwd,
+                ),
+              ]),
         ])
-        const stubSize = statSync(stubOutfile).size
-        process.stdout.write(
-          `\nbuilt e2e stub: ${stubOutfile} (${(stubSize / 1024 / 1024).toFixed(1)} MiB)\n`,
-        )
+        if (!reusingMocks) {
+          const stubSize = statSync(stubOutfile).size
+          process.stdout.write(
+            `\nbuilt e2e stub: ${stubOutfile} (${(stubSize / 1024 / 1024).toFixed(1)} MiB)\n`,
+          )
+        }
+      }
+      if (!reusingMocks && mockDigest) {
+        writeFileSync(mockInputDigestStampPath, `${mockDigest}\n`, 'utf8')
       }
       const e2eSize = statSync(e2eOutfile).size
       process.stdout.write(
         `\nbuilt test-only: ${e2eOutfile} (${(e2eSize / 1024 / 1024).toFixed(1)} MiB)\n`,
       )
-      const toolSize = statSync(systemMockToolOutfile).size
-      process.stdout.write(
-        `\nbuilt system mock tool: ${systemMockToolOutfile} (${(toolSize / 1024 / 1024).toFixed(1)} MiB)\n`,
-      )
+      if (!reusingMocks) {
+        const toolSize = statSync(systemMockToolOutfile).size
+        process.stdout.write(
+          `\nbuilt system mock tool: ${systemMockToolOutfile} (${(toolSize / 1024 / 1024).toFixed(1)} MiB)\n`,
+        )
+      }
     } finally {
       await rm(compileWorkRoot, { recursive: true, force: true })
     }

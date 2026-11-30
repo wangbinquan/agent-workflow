@@ -19,6 +19,7 @@ import type {
   ObservationBreakdown,
   ObservationBreakdownRow,
   ObservationCapabilityDetail,
+  ObservationCoverage,
   ObservationGateDetails,
   ObservationGateRoundRow,
   ObservationMeasures,
@@ -99,11 +100,20 @@ export function partMeasures(over: Partial<ObservationMeasures> = {}): Observati
   })
 }
 
+/** RFC-633: statistics that are complete and caught up, at version 1 of their scope. */
+export const COVERED: ObservationCoverage = {
+  coveredFrom: 0,
+  complete: true,
+  backfill: { done: 100, total: 100 },
+  lagMs: null,
+  failedUnits: 0,
+  unfinishedProjected: true,
+  version: 1,
+}
+
 export function note(over: Partial<ProcessDataNote> = {}): ProcessDataNote {
   return {
     units: 10,
-    partial: false,
-    unitLimit: 2000,
     unitsWithoutUsage: 0,
     unitsWithoutRuntime: 0,
     runsWithoutCause: 0,
@@ -133,7 +143,7 @@ export function breakdown(
   dimension: ObservationBreakdown['dimension'],
   rows: readonly ObservationBreakdownRow[],
 ): ObservationBreakdown {
-  return { dimension, rows, rest: null, countsAdditive: true }
+  return { dimension, rows, countsAdditive: true }
 }
 
 export const NO_GATE_DETAILS: ObservationGateDetails = {
@@ -151,6 +161,7 @@ export function summary(over: Partial<ObservationSummary> = {}): ObservationSumm
     scope: { type: null, capability: null, unit: null, only: null },
     viewerScope: 'all',
     identities: [],
+    coverage: COVERED,
     from: 1_700_000_000_000 - 30 * 24 * HOUR,
     to: 1_700_000_000_000,
     note: note(),
@@ -162,11 +173,12 @@ export function summary(over: Partial<ObservationSummary> = {}): ObservationSumm
     compare: { mode: 'off', split: null, baselineUnits: 0 },
     trend: { bucket: 'week', points: [] },
     breakdowns: {},
+    candidates: {},
     gates: NO_GATE_DETAILS,
     capability: null,
     invoked: null,
     hints: [],
-    resolvedAlerts: [],
+    resolvedAlerts: { items: [], total: 0, page: 1, pageSize: 50 },
     revisions: [],
     ...over,
   }
@@ -401,6 +413,7 @@ export function unitRow(over: Partial<ObservationUnitRow> = {}): ObservationUnit
     calls: 4,
     tokenClasses: { input: 1000, cacheRead: 0, cacheWrite: 0, output: 500 },
     interventions: 2,
+    archived: false,
     ...over,
   }
 }
@@ -486,6 +499,7 @@ export function unitDetail(over: Partial<ObservationUnitDetail> = {}): Observati
       { id: 'u-1', username: 'alice', displayName: 'Alice' },
       { id: 'u-2', username: 'bob', displayName: 'Bob' },
     ],
+    coverage: COVERED,
     unit,
     note: note({ units: 1 }),
     grain: 'unit',

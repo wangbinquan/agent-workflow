@@ -1,4 +1,5 @@
 import { readFileSync, writeFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
 import type {
   FullConfig,
   FullResult,
@@ -9,7 +10,9 @@ import type {
 } from '@playwright/test/reporter'
 import {
   assertE2ERuntimeSelection,
+  canonicalE2ETestLookupKey,
   parseE2EShardPlan,
+  relativeE2ESpec,
   selectedE2ETests,
   type DiscoveredE2ETest,
   type E2EShardPlan,
@@ -83,22 +86,76 @@ export class E2ETimingCollector {
   }
 }
 
+export function resolveCanonicalRuntimeIds(options: {
+  plan: E2EShardPlan
+  runtimeTests: readonly TestCase[]
+  repoRoot: string
+}): { canonicalIds: string[]; runtimeToCanonical: Map<string, string> } {
+  const { plan, runtimeTests, repoRoot } = options
+  const expected = selectedE2ETests(plan)
+  const expectedById = new Map<string, DiscoveredE2ETest>()
+  const expectedByLookup = new Map<string, DiscoveredE2ETest>()
+  for (const test of expected) {
+    expectedById.set(test.id, test)
+    if (test.titlePath !== undefined) {
+      const key = canonicalE2ETestLookupKey(test.file, test.titlePath)
+      if (expectedByLookup.has(key)) {
+        throw new Error(`Duplicate canonical E2E lookup key in shard plan: ${test.file}`)
+      }
+      expectedByLookup.set(key, test)
+    }
+  }
+
+  const runtimeToCanonical = new Map<string, string>()
+  const canonicalIds: string[] = []
+  for (const runtimeTest of runtimeTests) {
+    let canonicalId = runtimeTest.id
+    if (!expectedById.has(canonicalId)) {
+      const locationFile = runtimeTest.location?.file
+      const titlePath =
+        typeof runtimeTest.titlePath === 'function' ? runtimeTest.titlePath().slice(3) : undefined
+      if (locationFile && titlePath) {
+        const file = relativeE2ESpec(repoRoot, locationFile)
+        const matched = expectedByLookup.get(canonicalE2ETestLookupKey(file, titlePath))
+        if (matched) canonicalId = matched.id
+      }
+    }
+    if (runtimeToCanonical.has(runtimeTest.id)) {
+      throw new Error(`Duplicate runtime Playwright test id: ${runtimeTest.id}`)
+    }
+    runtimeToCanonical.set(runtimeTest.id, canonicalId)
+    canonicalIds.push(canonicalId)
+  }
+  return { canonicalIds, runtimeToCanonical }
+}
+
 export default class E2ETimingsReporter implements Reporter {
   private readonly plan: E2EShardPlan
   private readonly collector: E2ETimingCollector
+  private readonly configuredRepoRoot: string | undefined
+  private runtimeToCanonical = new Map<string, string>()
   private selectionError: string | undefined
 
-  constructor(options: { planPath: string }) {
+  constructor(options: { planPath: string; repoRoot?: string }) {
     this.plan = parseE2EShardPlan(JSON.parse(readFileSync(options.planPath, 'utf8')))
     this.collector = new E2ETimingCollector(selectedE2ETests(this.plan))
+    this.configuredRepoRoot = options.repoRoot
+  }
+  private resolveRepoRoot(config: FullConfig): string {
+    if (this.configuredRepoRoot) return this.configuredRepoRoot
+    if (config.configFile) return dirname(config.configFile)
+    if (config.rootDir) return dirname(config.rootDir)
+    return typeof __dirname === 'string' ? resolve(__dirname, '../..') : process.cwd()
   }
   onBegin(config: FullConfig, suite: Suite): void {
     try {
-      assertE2ERuntimeSelection(
-        this.plan,
-        suite.allTests().map((test) => test.id),
-        config,
-      )
+      const { canonicalIds, runtimeToCanonical } = resolveCanonicalRuntimeIds({
+        plan: this.plan,
+        runtimeTests: suite.allTests(),
+        repoRoot: this.resolveRepoRoot(config),
+      })
+      this.runtimeToCanonical = runtimeToCanonical
+      assertE2ERuntimeSelection(this.plan, canonicalIds, config)
     } catch (error) {
       // Playwright catches reporter callback exceptions. Explicitly return a
       // failed result in onEnd so a missing/duplicate selection cannot go green.
@@ -107,11 +164,16 @@ export default class E2ETimingsReporter implements Reporter {
     }
   }
   onTestBegin(test: TestCase): void {
-    if (!this.selectionError) this.collector.begin(test.id, performance.now())
+    if (!this.selectionError) {
+      const canonicalId = this.runtimeToCanonical.get(test.id) ?? test.id
+      this.collector.begin(canonicalId, performance.now())
+    }
   }
   onTestEnd(test: TestCase, result: TestResult): void {
-    if (!this.selectionError)
-      this.collector.end(test.id, result.status, result.retry, performance.now())
+    if (!this.selectionError) {
+      const canonicalId = this.runtimeToCanonical.get(test.id) ?? test.id
+      this.collector.end(canonicalId, result.status, result.retry, performance.now())
+    }
   }
   async onEnd(result: FullResult): Promise<{ status: 'failed' } | void> {
     const output = process.env.AW_E2E_TIMINGS_OUTPUT

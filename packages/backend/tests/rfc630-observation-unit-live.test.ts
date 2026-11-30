@@ -11,12 +11,13 @@
 //   - "right now": a running parent whose child waits for a review counts one running and one
 //     waiting and lists the round once; a delivery waits on the member it is assigned to, any
 //     other round on the unit's owner, nobody for a member; the interrupted count is the
-//     interrupted list; both phases flag truncation; a part filter is refused; alerts follow one
-//     rule in every scope (implementation gate, finding A3): of the newest unresolved alerts of
-//     the installation, those on a visible unit of the scope are counted and the newest of them
-//     listed, so the count is the list's length when nothing is cut; an alert on a task that is
-//     no unit (deleted, gone) is in neither; `truncated.alerts` says when the installation has
-//     more unresolved alerts than were considered.
+//     interrupted list; a part filter is refused; alerts follow one rule in every scope
+//     (implementation gate, finding A3): the unresolved alerts on a visible unit of the scope are
+//     counted and listed, newest first; an alert on a task that is no unit (deleted, gone) is in
+//     neither.
+//   - RFC-633 (design §8.6, proposal AC-1): no limit is left — every unfinished unit counts,
+//     every unresolved alert counts, and the waiting rounds and the alerts are listed a page at a
+//     time (`waiting` and `alerts` are pages with their totals); nothing says `truncated`.
 import { describe, expect, test } from 'bun:test'
 import {
   ObservationLiveQuerySchema,
@@ -515,10 +516,11 @@ describe('RFC-630 right now', () => {
     const queries = observationOf(world())
     const live = await liveOf(queries)
     expect(live.counts).toEqual({ running: 1, waiting: 2, interrupted: 1, openAlerts: 2 })
-    expect(live.truncated).toEqual({ open: false, interrupted: false, alerts: false })
+    expect('truncated' in live).toBe(false)
     expect(live.longestWaitMs).toBe(NOW - 12 * H)
+    expect(live.waiting).toMatchObject({ total: 2, page: 1, pageSize: 50 })
     expect(
-      live.waiting.map((row) => [
+      live.waiting.items.map((row) => [
         row.unit.id,
         row.kind,
         row.stageKey,
@@ -530,7 +532,7 @@ describe('RFC-630 right now', () => {
       // A delivery waits on the member it is assigned to.
       ['Wl', 'delivery', 'member:m-h', 'Carol', 'carol'],
     ])
-    expect(live.waiting[0]).toMatchObject({
+    expect(live.waiting.items[0]).toMatchObject({
       capability: { type: 'workflow', id: 'wf-c', name: 'Flow C', deleted: false },
       since: 12 * H,
       ordinal: 1,
@@ -558,37 +560,40 @@ describe('RFC-630 right now', () => {
     const queries = observationOf(world())
     const live = await liveOf(queries, {}, alice)
     expect(live.viewerScope).toBe('own')
-    expect(live.waiting.map((row) => row.unit.id)).toEqual(['Cl', 'Wl'])
-    expect(live.waiting.every((row) => row.handlerUserId === null)).toBe(true)
+    expect(live.waiting.items.map((row) => row.unit.id)).toEqual(['Cl', 'Wl'])
+    expect(live.waiting.items.every((row) => row.handlerUserId === null)).toBe(true)
     // Without per-person detail every human member is one row.
-    expect(live.waiting[1]!.stageKey).toBe('member-human')
+    expect(live.waiting.items[1]!.stageKey).toBe('member-human')
     expect(live.identities).toEqual([])
     // The alerts on the units it may see, the same rule as for everybody.
     expect(live.counts.openAlerts).toBe(2)
-    expect(live.alerts).toHaveLength(2)
+    expect(live.alerts.items).toHaveLength(2)
+    expect(live.alerts.total).toBe(2)
   })
 
   test('alerts: one set for the count and the list, in every scope', async () => {
     const queries = observationOf(world())
     const all = await liveOf(queries)
     // Neither the alert on a task that is gone nor the one on the deleted task: no unit holds them.
-    expect(all.alerts.map((alert) => alert.id)).toEqual(['al-cl', 'al-pl'])
-    expect(all.counts.openAlerts).toBe(all.alerts.length)
-    expect(all.truncated.alerts).toBe(false)
+    expect(all.alerts.items.map((alert) => alert.id)).toEqual(['al-cl', 'al-pl'])
+    expect(all.counts.openAlerts).toBe(all.alerts.total)
+    expect(all.alerts.total).toBe(all.alerts.items.length)
     const flow = await liveOf(queries, { type: 'workflow', capability: 'wf-a' })
-    expect(flow.alerts.map((alert) => alert.id)).toEqual(['al-pl'])
+    expect(flow.alerts.items.map((alert) => alert.id)).toEqual(['al-pl'])
     expect(flow.counts.openAlerts).toBe(1)
-    expect(flow.alerts[0]).toMatchObject({
+    expect(flow.alerts.items[0]).toMatchObject({
       unit: { type: 'workflow', id: 'Pl', name: 'task Pl' },
       capabilityName: 'Flow A',
     })
     expect(flow.counts).toMatchObject({ running: 1, waiting: 0, interrupted: 1 })
     const group = await liveOf(queries, { type: 'workgroup' })
     expect(group.counts).toEqual({ running: 0, waiting: 1, interrupted: 0, openAlerts: 0 })
-    expect(group.alerts).toEqual([])
+    expect(group.alerts).toEqual({ items: [], total: 0, page: 1, pageSize: 50 })
   })
 
-  test('more unresolved alerts than are considered: the newest count, and the answer says so', async () => {
+  // RFC-633 (design §8.6): RFC-630 considered the newest 500 unresolved alerts and listed 50;
+  // every one counts now, and every one is listed, a page at a time, the oldest on the last page.
+  test('every unresolved alert counts and is listed a page at a time, past the old limits', async () => {
     const open = (count: number) =>
       Array.from({ length: count }, (_, index) =>
         workflowTask({
@@ -607,30 +612,28 @@ describe('RFC-630 right now', () => {
           detectedAt: (index + 1) * 1_000,
         }),
       )
-    // Exactly as many as are considered: nothing is cut.
-    const fits = observationOf({ tasks: open(500), alerts: alerts(500) })
-    const whole = await liveOf(fits)
-    expect(whole.counts.openAlerts).toBe(500)
-    expect(whole.truncated.alerts).toBe(false)
-    // The list is the newest of the same set.
-    expect(whole.alerts).toHaveLength(50)
-    expect(whole.alerts[0]!.id).toBe('al-499')
-
-    // One more: the oldest is not considered, in "everything" and in a narrower scope alike.
-    const cut = observationOf({ tasks: open(501), alerts: alerts(501) })
-    const all = await liveOf(cut)
-    expect(all.truncated.alerts).toBe(true)
-    expect(all.counts.openAlerts).toBe(500)
-    expect(all.alerts[0]!.id).toBe('al-500')
-    expect(all.alerts.map((alert) => alert.id)).not.toContain('al-000')
-    const even = await liveOf(cut, { type: 'workflow', capability: 'wf-even' })
-    expect(even.truncated.alerts).toBe(true)
-    // a-000 … a-500 even: 251 tasks, of which the oldest (a-000) is not among the newest 500 alerts.
-    expect(even.counts.openAlerts).toBe(250)
-    expect(even.alerts.every((alert) => Number(alert.id.slice(3)) % 2 === 0)).toBe(true)
+    const many = observationOf({ tasks: open(501), alerts: alerts(501) })
+    const all = await liveOf(many)
+    expect('truncated' in all).toBe(false)
+    expect(all.counts.openAlerts).toBe(501)
+    expect(all.alerts).toMatchObject({ total: 501, page: 1, pageSize: 50 })
+    // The first page is the newest fifty.
+    expect(all.alerts.items).toHaveLength(50)
+    expect(all.alerts.items[0]!.id).toBe('al-500')
+    // The last page holds the oldest, which RFC-630 did not consider.
+    const last = await liveOf(many, { alertsPage: Math.ceil(501 / 50) })
+    expect(last.alerts.items.map((alert) => alert.id)).toEqual(['al-000'])
+    expect(last.alerts.total).toBe(501)
+    // In a narrower scope alike: a-000 … a-500 even are 251 tasks, every one of them counted.
+    const even = await liveOf(many, { type: 'workflow', capability: 'wf-even' })
+    expect(even.counts.openAlerts).toBe(251)
+    expect(even.alerts.total).toBe(251)
+    expect(even.alerts.items.every((alert) => Number(alert.id.slice(3)) % 2 === 0)).toBe(true)
   })
 
-  test('each phase flags truncation; a part filter has no "right now"', async () => {
+  // RFC-633 (design §8.6): RFC-630 kept 500 unfinished units of each phase and flagged the rest;
+  // every one counts now.
+  test('every unfinished unit of both phases counts, past the old limit; a part filter has no "right now"', async () => {
     const queries = observationOf({
       tasks: [
         ...Array.from({ length: 501 }, (_, index) =>
@@ -651,15 +654,16 @@ describe('RFC-630 right now', () => {
       ],
     })
     const live = await liveOf(queries)
-    expect(live.truncated).toEqual({ open: true, interrupted: true, alerts: false })
-    expect(live.counts).toMatchObject({ running: 500, waiting: 0, interrupted: 500 })
+    expect('truncated' in live).toBe(false)
+    expect(live.counts).toMatchObject({ running: 501, waiting: 0, interrupted: 501 })
     await expect(
       queries.live(admin, ObservationLiveQuerySchema.parse({ onlyKind: 'agent', only: 'agent-1' })),
     ).rejects.toMatchObject({ status: 422, details: { reason: 'live-part' } })
     // Calls that belong to no task have nothing "right now".
     expect(await liveOf(queries, { type: 'platform' })).toMatchObject({
       counts: { running: 0, waiting: 0, interrupted: 0, openAlerts: 0 },
-      waiting: [],
+      waiting: { items: [], total: 0 },
+      alerts: { items: [], total: 0 },
     })
   })
 })

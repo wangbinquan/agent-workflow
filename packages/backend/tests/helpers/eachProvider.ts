@@ -642,38 +642,146 @@ interface PostgresqlSeed {
   /** 迁移刚种下的行，json 数组文本；每个用例前原样种回。 */
   readonly rowsJson: string
   /**
-   * 大种子表上次种下之后的行身份（`ctid:xmin` 列表）。复位时身份没变就整表留着、不截不种，
-   * 见 `STABLE_SEED_MIN_BYTES`。只有 `snapshotSchema` 判定合格的表才有这一格。
+   * 种子表上次种下之后的行身份（`ctid:xmin` 列表）。复位时身份没变且未被父表级联清空就整表留着、
+   * 不截不种。RFC-635 起对全部种子表生效（涵盖 4.2 MB `schema_history` 与小型种子表）。
    */
   stableIdentity?: string
-  /** RFC-629: marks seeds eligible for `stableIdentity` refresh on template-cloned DBs. */
+  /** RFC-629 / RFC-635: marks seeds eligible for `stableIdentity` refresh on template-cloned DBs. */
   readonly stableSeedEligible?: boolean
 }
 
-/**
- * RFC-395 II-b：epoch-2 的 `agent_workflow_meta.schema_history` 带一行约 4.2MB 的目录工件，
- * 每个用例前截掉再经 `json_populate_recordset` 种回要 ~100ms（本机 tmpfs 实测：复位 91ms →
- * 209ms；CI 上 PostgreSQL 用例因此整体慢约一半）。这么大的种子表在复位时先比行身份：
- * 任何 UPDATE / DELETE / INSERT / TRUNCATE 都会换掉 `ctid:xmin`，身份相同即内容未动，
- * 留着不截不种；变了就照旧整表截掉重种。只给没有出向外键（否则会被别的表 CASCADE 截空）、
- * 也不拥有序列（否则 `restart identity` 漏复位）的表。判据在
- * `tests/rfc395-harness-stable-seed-reset.test.ts`。
- */
-const STABLE_SEED_MIN_BYTES = 64 * 1024
-
-async function seedIdentity(raw: RawQuery, seed: PostgresqlSeed): Promise<string> {
-  const [row] = await rows(
-    raw,
-    `select coalesce(string_agg(ctid::text || ':' || xmin::text, ',' order by ctid), '') ` +
-      `as identity from "${seed.schema}"."${seed.table}"`,
-  )
-  return String(row?.['identity'] ?? '')
+export interface PostgresqlSequenceSnapshot {
+  readonly schema: string
+  readonly name: string
+  /** Unquoted `schema.table` when owned (`deptype in ('a','i')`), or `null` for standalone sequences. */
+  readonly owningTable: string | null
+  readonly baselineLastValue: string
+  readonly baselineIsCalled: boolean
 }
 
 interface PostgresqlSchemaSnapshot {
   readonly tables: readonly string[]
   readonly seeds: readonly PostgresqlSeed[]
   readonly hasLoginPolicy: boolean
+  /** RFC-635: transitive parent -> descendant FK closure keyed by unquoted `schema.table`. */
+  readonly fkDependents: Readonly<Record<string, readonly string[]>>
+  /** RFC-635: all sequences in `('agent_workflow', 'agent_workflow_meta')` with exact baselines. */
+  readonly sequences: readonly PostgresqlSequenceSnapshot[]
+}
+
+function escapeSqlLiteral(value: string): string {
+  return value.replaceAll("'", "''")
+}
+
+function quoteSqlIdent(value: string): string {
+  return `"${value.replaceAll('"', '""')}"`
+}
+
+function unquoteQualifiedTable(quoted: string): string {
+  const match = /^"([^"]+)"\."([^"]+)"$/.exec(quoted)
+  if (match) return `${match[1]!}.${match[2]!}`
+  return quoted.replaceAll('"', '')
+}
+
+function quoteQualifiedTableKey(key: string): string {
+  const dot = key.indexOf('.')
+  if (dot <= 0) return quoteSqlIdent(key)
+  return `${quoteSqlIdent(key.slice(0, dot))}.${quoteSqlIdent(key.slice(dot + 1))}`
+}
+
+/**
+ * RFC-635: compute transitive parent -> child FK closure so truncating a parent with CASCADE
+ * accurately accounts for every descendant table (including any seeded descendant table).
+ */
+export function computeTransitiveFkDependents(
+  edges: readonly { readonly parent: string; readonly child: string }[],
+): Record<string, string[]> {
+  const direct = new Map<string, Set<string>>()
+  for (const { parent, child } of edges) {
+    if (parent === child) continue
+    let set = direct.get(parent)
+    if (!set) {
+      set = new Set<string>()
+      direct.set(parent, set)
+    }
+    set.add(child)
+  }
+  const closure: Record<string, string[]> = {}
+  for (const parent of direct.keys()) {
+    const visited = new Set<string>()
+    const queue = [...(direct.get(parent) ?? [])]
+    while (queue.length > 0) {
+      const current = queue.pop()!
+      if (visited.has(current)) continue
+      visited.add(current)
+      for (const next of direct.get(current) ?? []) {
+        if (!visited.has(next)) queue.push(next)
+      }
+    }
+    closure[parent] = [...visited].sort((a, b) => a.localeCompare(b))
+  }
+  return closure
+}
+
+/** Expand dirty table keys through transitive FK CASCADE closure. */
+export function expandTruncatedTableClosure(
+  dirtyTableKeys: Iterable<string>,
+  fkDependents: Readonly<Record<string, readonly string[]>>,
+): Set<string> {
+  const truncated = new Set<string>()
+  for (const key of dirtyTableKeys) {
+    truncated.add(key)
+    const dependents = fkDependents[key]
+    if (dependents) {
+      for (const dep of dependents) truncated.add(dep)
+    }
+  }
+  return truncated
+}
+
+async function batchSeedIdentities(
+  raw: RawQuery,
+  seeds: readonly PostgresqlSeed[],
+): Promise<Map<string, string>> {
+  const out = new Map<string, string>()
+  if (seeds.length === 0) return out
+  const parts = seeds.map((seed) => {
+    const key = `${seed.schema}.${seed.table}`
+    return (
+      `select '${escapeSqlLiteral(key)}' as seed_key, ` +
+      `coalesce(string_agg(ctid::text || ':' || xmin::text, ',' order by ctid), '') as identity ` +
+      `from ${quoteSqlIdent(seed.schema)}.${quoteSqlIdent(seed.table)}`
+    )
+  })
+  const result = await rows(raw, parts.join(' union all '))
+  for (const row of result) {
+    out.set(String(row['seed_key']), String(row['identity'] ?? ''))
+  }
+  return out
+}
+
+async function sampleSequenceStates(
+  raw: RawQuery,
+  sequences: readonly { readonly schema: string; readonly name: string }[],
+): Promise<Map<string, { lastValue: string; isCalled: boolean }>> {
+  const out = new Map<string, { lastValue: string; isCalled: boolean }>()
+  if (sequences.length === 0) return out
+  const parts = sequences.map((seq) => {
+    const key = `${seq.schema}.${seq.name}`
+    return (
+      `select '${escapeSqlLiteral(key)}' as seq_key, ` +
+      `last_value::text as last_value, is_called ` +
+      `from ${quoteSqlIdent(seq.schema)}.${quoteSqlIdent(seq.name)}`
+    )
+  })
+  const result = await rows(raw, parts.join(' union all '))
+  for (const row of result) {
+    out.set(String(row['seq_key']), {
+      lastValue: String(row['last_value']),
+      isCalled: Boolean(row['is_called']),
+    })
+  }
+  return out
 }
 
 type RawQuery = (query: string, parameters?: readonly unknown[]) => Promise<unknown>
@@ -693,10 +801,10 @@ async function snapshotSchema(raw: RawQuery): Promise<PostgresqlSchemaSnapshot> 
   for (const { schema, table } of tables) {
     const [row] = await rows(
       raw,
-      `select coalesce(json_agg(t), '[]'::json)::text as rows_json from "${schema}"."${table}" t`,
+      `select coalesce(json_agg(t), '[]'::json)::text as rows_json from ${quoteSqlIdent(schema)}.${quoteSqlIdent(table)} t`,
     )
     const rowsJson = String(row?.['rows_json'] ?? '[]')
-    if (rowsJson !== '[]') seeds.push({ schema, table, rowsJson })
+    if (rowsJson !== '[]') seeds.push({ schema, table, rowsJson, stableSeedEligible: true })
   }
   const foreignKeys = await rows(
     raw,
@@ -708,9 +816,16 @@ async function snapshotSchema(raw: RawQuery): Promise<PostgresqlSchemaSnapshot> 
        join pg_class parent on parent.oid = fk.confrelid
        join pg_namespace parent_ns on parent_ns.oid = parent.relnamespace
       where fk.contype = 'f'
-        and child_ns.nspname in ('agent_workflow', 'agent_workflow_meta')`,
+        and child_ns.nspname in ('agent_workflow', 'agent_workflow_meta')
+        and parent_ns.nspname in ('agent_workflow', 'agent_workflow_meta')`,
   )
   const keyOf = (schema: string, table: string) => `${schema}.${table}`
+  const fkDependents = computeTransitiveFkDependents(
+    foreignKeys.map((fk) => ({
+      parent: keyOf(String(fk['parent_schema']), String(fk['parent_table'])),
+      child: keyOf(String(fk['child_schema']), String(fk['child_table'])),
+    })),
+  )
   const pending = new Map(seeds.map((seed) => [keyOf(seed.schema, seed.table), seed]))
   const orderedSeeds: PostgresqlSeed[] = []
   // Includes the frozen source's logical_copy_operations -> database_generations FK.
@@ -731,39 +846,65 @@ async function snapshotSchema(raw: RawQuery): Promise<PostgresqlSchemaSnapshot> 
       pending.delete(key)
     }
   }
-  const sequenceOwners = new Set(
-    (
-      await rows(
-        raw,
-        `select owner_ns.nspname as owner_schema, owner.relname as owner_table
-           from pg_depend dependency
-           join pg_class sequence on sequence.oid = dependency.objid and sequence.relkind = 'S'
-           join pg_class owner on owner.oid = dependency.refobjid
-           join pg_namespace owner_ns on owner_ns.oid = owner.relnamespace
-          where dependency.deptype in ('a', 'i')
-            and owner_ns.nspname in ('agent_workflow', 'agent_workflow_meta')`,
-      )
-    ).map((row) => keyOf(String(row['owner_schema']), String(row['owner_table']))),
-  )
+  // Discover all sequences in both managed schemas and map owning tables (`deptype in ('a','i')`).
+  // PostgreSQL 17 `pg_sequences` has no `is_called` column, so sample exact `(last_value, is_called)`
+  // directly from the sequence relations via a single batched UNION ALL query.
+  const discoveredSeqs = (
+    await rows(
+      raw,
+      `select schemaname, sequencename
+         from pg_sequences
+        where schemaname in ('agent_workflow', 'agent_workflow_meta')
+        order by schemaname, sequencename`,
+    )
+  ).map((row) => ({ schema: String(row['schemaname']), name: String(row['sequencename']) }))
+  const seqOwnerMap = new Map<string, string>()
+  for (const row of await rows(
+    raw,
+    `select seq_ns.nspname as seq_schema, sequence.relname as seq_name,
+            owner_ns.nspname as owner_schema, owner.relname as owner_table
+       from pg_depend dependency
+       join pg_class sequence on sequence.oid = dependency.objid and sequence.relkind = 'S'
+       join pg_namespace seq_ns on seq_ns.oid = sequence.relnamespace
+       join pg_class owner on owner.oid = dependency.refobjid
+       join pg_namespace owner_ns on owner_ns.oid = owner.relnamespace
+      where dependency.deptype in ('a', 'i')
+        and seq_ns.nspname in ('agent_workflow', 'agent_workflow_meta')
+        and owner_ns.nspname in ('agent_workflow', 'agent_workflow_meta')`,
+  )) {
+    seqOwnerMap.set(
+      keyOf(String(row['seq_schema']), String(row['seq_name'])),
+      keyOf(String(row['owner_schema']), String(row['owner_table'])),
+    )
+  }
+  const seqStates = await sampleSequenceStates(raw, discoveredSeqs)
+  const sequences: PostgresqlSequenceSnapshot[] = discoveredSeqs.map((seq) => {
+    const key = keyOf(seq.schema, seq.name)
+    const state = seqStates.get(key)
+    if (!state) {
+      throw new Error(`PostgreSQL snapshot missing sequence state for ${key}`)
+    }
+    return {
+      schema: seq.schema,
+      name: seq.name,
+      owningTable: seqOwnerMap.get(key) ?? null,
+      baselineLastValue: state.lastValue,
+      baselineIsCalled: state.isCalled,
+    }
+  })
+
+  const identities = await batchSeedIdentities(raw, orderedSeeds)
   for (const seed of orderedSeeds) {
-    const key = keyOf(seed.schema, seed.table)
-    const referencesAnotherTable = foreignKeys.some(
-      (foreignKey) =>
-        keyOf(String(foreignKey.child_schema), String(foreignKey.child_table)) === key,
-    )
-    if (
-      seed.rowsJson.length >= STABLE_SEED_MIN_BYTES &&
-      !referencesAnotherTable &&
-      !sequenceOwners.has(key)
-    )
-      seed.stableIdentity = await seedIdentity(raw, seed)
+    seed.stableIdentity = identities.get(keyOf(seed.schema, seed.table))
   }
   return {
-    tables: tables.map(({ schema, table }) => `"${schema}"."${table}"`),
+    tables: tables.map(({ schema, table }) => `${quoteSqlIdent(schema)}.${quoteSqlIdent(table)}`),
     seeds: orderedSeeds,
     hasLoginPolicy: tables.some(
       ({ schema, table }) => schema === 'agent_workflow' && table === 'auth_login_policy',
     ),
+    fkDependents,
+    sequences,
   }
 }
 
@@ -819,44 +960,191 @@ async function truncateAll(raw: RawQuery, tables: readonly string[]): Promise<vo
   })
 }
 
-async function resetToSnapshot(
+async function restoreSequenceValue(raw: RawQuery, seq: PostgresqlSequenceSnapshot): Promise<void> {
+  const qualified = `${quoteSqlIdent(seq.schema)}.${quoteSqlIdent(seq.name)}`
+  await raw(
+    `select setval('${escapeSqlLiteral(qualified)}', ${seq.baselineLastValue}::bigint, ${seq.baselineIsCalled ? 'true' : 'false'})`,
+  )
+}
+
+async function reinsertSeedsAndRefresh(
   raw: RawQuery,
   snapshot: PostgresqlSchemaSnapshot,
+  seedsToReinsert: readonly PostgresqlSeed[],
   options: DescribeEachProviderOptions,
 ): Promise<void> {
-  if (snapshot.tables.length === 0) return
-  const kept = new Set<PostgresqlSeed>()
-  for (const seed of snapshot.seeds) {
-    if (
-      seed.stableIdentity !== undefined &&
-      (await seedIdentity(raw, seed)) === seed.stableIdentity
-    )
-      kept.add(seed)
-  }
-  const keptTables = new Set([...kept].map((seed) => `"${seed.schema}"."${seed.table}"`))
-  await truncateAll(
-    raw,
-    snapshot.tables.filter((table) => !keptTables.has(table)),
-  )
-  for (const seed of snapshot.seeds) {
-    if (kept.has(seed)) continue
+  for (const seed of seedsToReinsert) {
     // 不走绑定参数：Bun.SQL 会把字符串参数按 json 类型二次序列化成 JSON 标量（"[...]"），
     // json_populate_recordset 收到的就不是数组。用带唯一标签的美元引号把数组文本内联进去。
     if (seed.rowsJson.includes('$aw_seed$')) {
       throw new Error(`seed rows for ${seed.table} contain the dollar-quote tag`)
     }
     await raw(
-      `insert into "${seed.schema}"."${seed.table}" ` +
-        `select * from json_populate_recordset(null::"${seed.schema}"."${seed.table}", ` +
+      `insert into ${quoteSqlIdent(seed.schema)}.${quoteSqlIdent(seed.table)} ` +
+        `select * from json_populate_recordset(null::${quoteSqlIdent(seed.schema)}.${quoteSqlIdent(seed.table)}, ` +
         `$aw_seed$${seed.rowsJson}$aw_seed$::json)`,
     )
-    if (seed.stableIdentity !== undefined) seed.stableIdentity = await seedIdentity(raw, seed)
   }
-  if (options.bootstrap !== 'required' && snapshot.hasLoginPolicy) {
+  const reinsertedKeys = new Set(seedsToReinsert.map((seed) => `${seed.schema}.${seed.table}`))
+  if (
+    options.bootstrap !== 'required' &&
+    snapshot.hasLoginPolicy &&
+    reinsertedKeys.has('agent_workflow.auth_login_policy')
+  ) {
     await raw(
       `update "agent_workflow"."auth_login_policy" ` +
         `set bootstrap_completed_at = coalesce(bootstrap_completed_at, 0) where id = 'global'`,
     )
+  }
+  if (seedsToReinsert.length > 0) {
+    const refreshed = await batchSeedIdentities(raw, seedsToReinsert)
+    for (const seed of seedsToReinsert) {
+      seed.stableIdentity = refreshed.get(`${seed.schema}.${seed.table}`)
+    }
+  }
+}
+
+async function resetToSnapshotFull(
+  raw: RawQuery,
+  snapshot: PostgresqlSchemaSnapshot,
+  options: DescribeEachProviderOptions,
+): Promise<void> {
+  await truncateAll(raw, snapshot.tables)
+  await reinsertSeedsAndRefresh(raw, snapshot, snapshot.seeds, options)
+  for (const seq of snapshot.sequences) {
+    if (
+      seq.owningTable === null ||
+      seq.baselineLastValue !== '1' ||
+      seq.baselineIsCalled !== false
+    ) {
+      await restoreSequenceValue(raw, seq)
+    }
+  }
+}
+
+async function resetToSnapshot(
+  raw: RawQuery,
+  snapshot: PostgresqlSchemaSnapshot,
+  options: DescribeEachProviderOptions,
+  pristineState?: { isPristineFromTemplate: boolean },
+): Promise<void> {
+  if (snapshot.tables.length === 0) return
+
+  if (pristineState?.isPristineFromTemplate === true) {
+    pristineState.isPristineFromTemplate = false
+    if (options.bootstrap !== 'required' && snapshot.hasLoginPolicy) {
+      await raw(
+        `update "agent_workflow"."auth_login_policy" ` +
+          `set bootstrap_completed_at = coalesce(bootstrap_completed_at, 0) where id = 'global'`,
+      )
+      const loginPolicySeed = snapshot.seeds.find(
+        (seed) => seed.schema === 'agent_workflow' && seed.table === 'auth_login_policy',
+      )
+      if (loginPolicySeed !== undefined) {
+        const refreshed = await batchSeedIdentities(raw, [loginPolicySeed])
+        loginPolicySeed.stableIdentity = refreshed.get('agent_workflow.auth_login_policy')
+      }
+    }
+    return
+  }
+
+  const knownTableKeys = new Set(snapshot.tables.map(unquoteQualifiedTable))
+  const seedTableKeys = new Set(snapshot.seeds.map((seed) => `${seed.schema}.${seed.table}`))
+  const dirtyTableKeys = new Set<string>()
+  const dirtyUnownedSequences: PostgresqlSequenceSnapshot[] = []
+  let fallbackFull = false
+
+  try {
+    // 1. Non-seed tables with allocated heap pages (`pg_relation_size > 0`).
+    // Strictly exclude `seedTableKeys` so untouched seed tables (including 4.2 MB
+    // `agent_workflow_meta.schema_history`) are never marked dirty by relation size.
+    const relationRows = await rows(
+      raw,
+      `select n.nspname as schemaname, c.relname as tablename, pg_relation_size(c.oid) as rel_bytes
+         from pg_class c
+         join pg_namespace n on n.oid = c.relnamespace
+        where n.nspname in ('agent_workflow', 'agent_workflow_meta')
+          and c.relkind = 'r'`,
+    )
+    for (const row of relationRows) {
+      const key = `${String(row['schemaname'])}.${String(row['tablename'])}`
+      if (!knownTableKeys.has(key)) {
+        fallbackFull = true
+        break
+      }
+      if (!seedTableKeys.has(key) && Number(row['rel_bytes'] ?? 0) > 0) {
+        dirtyTableKeys.add(key)
+      }
+    }
+
+    // 2. Seed tables checked via exact `(ctid, xmin)` row identity in one batched query.
+    if (!fallbackFull && snapshot.seeds.length > 0) {
+      const currentIdentities = await batchSeedIdentities(raw, snapshot.seeds)
+      for (const seed of snapshot.seeds) {
+        const key = `${seed.schema}.${seed.table}`
+        if (
+          seed.stableIdentity === undefined ||
+          currentIdentities.get(key) !== seed.stableIdentity
+        ) {
+          dirtyTableKeys.add(key)
+        }
+      }
+    }
+
+    // 3. All sequences across both managed schemas checked via exact `(last_value, is_called)`.
+    if (!fallbackFull && snapshot.sequences.length > 0) {
+      const currentSeqs = await sampleSequenceStates(raw, snapshot.sequences)
+      for (const seq of snapshot.sequences) {
+        const key = `${seq.schema}.${seq.name}`
+        const current = currentSeqs.get(key)
+        if (
+          current === undefined ||
+          current.lastValue !== seq.baselineLastValue ||
+          current.isCalled !== seq.baselineIsCalled
+        ) {
+          if (seq.owningTable !== null) dirtyTableKeys.add(seq.owningTable)
+          else dirtyUnownedSequences.push(seq)
+        }
+      }
+    }
+  } catch {
+    fallbackFull = true
+  }
+
+  if (fallbackFull) {
+    await resetToSnapshotFull(raw, snapshot, options)
+    return
+  }
+
+  if (dirtyTableKeys.size === 0 && dirtyUnownedSequences.length === 0) {
+    return
+  }
+
+  const truncatedTableKeys = expandTruncatedTableClosure(dirtyTableKeys, snapshot.fkDependents)
+
+  if (dirtyTableKeys.size > 0) {
+    const dirtyQuoted = [...dirtyTableKeys]
+      .sort((a, b) => a.localeCompare(b))
+      .map(quoteQualifiedTableKey)
+    await truncateAll(raw, dirtyQuoted)
+  }
+
+  const affectedSeeds = snapshot.seeds.filter((seed) =>
+    truncatedTableKeys.has(`${seed.schema}.${seed.table}`),
+  )
+  await reinsertSeedsAndRefresh(raw, snapshot, affectedSeeds, options)
+
+  for (const seq of dirtyUnownedSequences) {
+    await restoreSequenceValue(raw, seq)
+  }
+  for (const seq of snapshot.sequences) {
+    if (
+      seq.owningTable !== null &&
+      truncatedTableKeys.has(seq.owningTable) &&
+      (seq.baselineLastValue !== '1' || seq.baselineIsCalled !== false)
+    ) {
+      await restoreSequenceValue(raw, seq)
+    }
   }
 }
 
@@ -1136,7 +1424,7 @@ export function postgresqlTemplateCacheIdentity(sourceUrl: string): {
   readonly key: string
   readonly templateName: string
   readonly inputs: {
-    readonly format: 1
+    readonly format: 2
     readonly protocol: string
     readonly host: string
     readonly username: string
@@ -1150,10 +1438,11 @@ export function postgresqlTemplateCacheIdentity(sourceUrl: string): {
 } {
   const parsedUrl = new URL(sourceUrl)
   const head = persistenceHead()
-  // RFC-629: WHATWG URL.origin is always "null" for postgresql://, and template DBs are
+  // RFC-629 / RFC-635: WHATWG URL.origin is always "null" for postgresql://, and template DBs are
   // cluster-wide (independent of pathname), so key by cluster identity + full schema digests.
+  // `format: 2` includes `fkDependents` and `sequences` snapshots for smart dirty-table reset.
   const inputs = {
-    format: 1 as const,
+    format: 2 as const,
     protocol: parsedUrl.protocol,
     host: parsedUrl.host,
     username: parsedUrl.username,
@@ -1166,6 +1455,100 @@ export function postgresqlTemplateCacheIdentity(sourceUrl: string): {
   }
   const key = fixtureCacheKey('pg-epoch2-template', inputs)
   return { key, templateName: `aw_tpl_${key.slice(0, 16)}`, inputs }
+}
+
+/**
+ * RFC-635 Track B2: parse worker-dedicated PG template slot `0..7` from `AW_TEST_PG_TEMPLATE_SLOT`.
+ * Rejects any out-of-range or non-integer string safely (returns `undefined`, using shared template).
+ */
+export function resolvePostgresqlTemplateSlot(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): number | undefined {
+  const raw = env.AW_TEST_PG_TEMPLATE_SLOT?.trim()
+  if (raw === undefined || !/^[0-7]$/.test(raw)) return undefined
+  return Number(raw)
+}
+
+function slotAdvisoryLockKey(slotTemplateName: string): number {
+  let hash = 2166136261
+  for (let i = 0; i < slotTemplateName.length; i++) {
+    hash ^= slotTemplateName.charCodeAt(i)
+    hash = Math.imul(hash, 16777619)
+  }
+  return hash | 0
+}
+
+const readySlotTemplates = new Set<string>()
+
+async function ensurePostgresqlSlotTemplate(
+  sourceUrl: string,
+  baseTemplateName: string,
+  slot: number,
+): Promise<string> {
+  const slotTemplateName = `${baseTemplateName}_s${slot}`
+  if (readySlotTemplates.has(slotTemplateName)) return slotTemplateName
+  const admin = createPostgresqlHarnessDropConnection(sourceUrl)
+  const lockKey = slotAdvisoryLockKey(slotTemplateName)
+  let lockHeld = false
+  try {
+    await admin.unsafe(`select pg_advisory_lock(${lockKey})`)
+    lockHeld = true
+    const existing = (await admin.unsafe(
+      `select 1 as ok from pg_database where datname = '${escapeSqlLiteral(slotTemplateName)}'`,
+    )) as readonly Record<string, unknown>[]
+    if (existing.length > 0) {
+      readySlotTemplates.add(slotTemplateName)
+      return slotTemplateName
+    }
+    // Strictly clone from baseTemplateName — NEVER fall back to an empty `CREATE DATABASE`.
+    for (let attempt = 1; attempt <= POSTGRESQL_TEMPLATE_BUSY_MAX_ATTEMPTS; attempt += 1) {
+      try {
+        await admin.unsafe(`create database "${slotTemplateName}" template "${baseTemplateName}"`)
+        readySlotTemplates.add(slotTemplateName)
+        return slotTemplateName
+      } catch (error) {
+        const code = postgresqlErrorCode(error)
+        if (code === '42P04') {
+          readySlotTemplates.add(slotTemplateName)
+          return slotTemplateName
+        }
+        if (code === '55006' && attempt < POSTGRESQL_TEMPLATE_BUSY_MAX_ATTEMPTS) {
+          const delayMs =
+            Math.min(
+              POSTGRESQL_TEMPLATE_BUSY_MAX_DELAY_MS,
+              Math.round(POSTGRESQL_TEMPLATE_BUSY_BASE_DELAY_MS * Math.pow(1.28, attempt - 1)),
+            ) +
+            ((attempt * 29) % 43)
+          await new Promise((resolve) => setTimeout(resolve, delayMs))
+          continue
+        }
+        // Fail closed: remove any partial slot DB and fall back to reading baseTemplateName.
+        try {
+          await admin.unsafe(`drop database if exists "${slotTemplateName}" with (force)`)
+        } catch {
+          // ignore cleanup failure
+        }
+        return baseTemplateName
+      }
+    }
+    return baseTemplateName
+  } catch {
+    try {
+      await admin.unsafe(`drop database if exists "${slotTemplateName}" with (force)`)
+    } catch {
+      // ignore cleanup failure
+    }
+    return baseTemplateName
+  } finally {
+    if (lockHeld) {
+      try {
+        await admin.unsafe(`select pg_advisory_unlock(${lockKey})`)
+      } catch {
+        // ignore unlock failure
+      }
+    }
+    await admin.close({ timeout: 5 })
+  }
 }
 
 function postgresqlErrorCode(error: unknown): string | undefined {
@@ -1285,9 +1668,11 @@ async function ensurePostgresqlEpoch2Template(
             table: seed.table,
             schema: seed.schema,
             rowsJson: seed.rowsJson,
-            stableSeedEligible: seed.stableIdentity !== undefined,
+            stableSeedEligible: true,
           })),
           hasLoginPolicy: snapshot.hasLoginPolicy,
+          fkDependents: snapshot.fkDependents,
+          sequences: snapshot.sequences,
         }
         return new TextEncoder().encode(JSON.stringify(serialized))
       } finally {
@@ -1296,7 +1681,12 @@ async function ensurePostgresqlEpoch2Template(
     },
   })
   const staticSnapshot = JSON.parse(new TextDecoder().decode(bytes)) as PostgresqlSchemaSnapshot
-  return { templateName, staticSnapshot }
+  const slot = resolvePostgresqlTemplateSlot(process.env)
+  const effectiveTemplateName =
+    slot !== undefined
+      ? await ensurePostgresqlSlotTemplate(sourceUrl, templateName, slot)
+      : templateName
+  return { templateName: effectiveTemplateName, staticSnapshot }
 }
 
 export async function createPostgresqlFileDatabase(
@@ -1386,6 +1776,7 @@ interface PostgresqlHarnessDatabase {
   readonly sinks: Set<StatementSink>
   readonly dropObservation: PostgresqlDropObservation
   readonly createDropConnection: () => PostgresqlHarnessDropConnection
+  readonly pristineState: { isPristineFromTemplate: boolean }
 }
 
 /** 每个真库都走原有的一次初始化：迁移、生成代、迁移种子与录制客户端；命中集群模板时直接复用克隆与静态快照。 */
@@ -1444,15 +1835,18 @@ async function createPostgresqlHarnessDatabase(
         table: seed.table,
         schema: seed.schema,
         rowsJson: seed.rowsJson,
-        stableSeedEligible: seed.stableSeedEligible,
+        stableSeedEligible: true,
       }))
+      const identities = await batchSeedIdentities(query, clonedSeeds)
       for (const seed of clonedSeeds) {
-        if (seed.stableSeedEligible) seed.stableIdentity = await seedIdentity(query, seed)
+        seed.stableIdentity = identities.get(`${seed.schema}.${seed.table}`)
       }
       snapshot = {
         tables: [...clonedFromTemplate.staticSnapshot.tables],
         seeds: clonedSeeds,
         hasLoginPolicy: clonedFromTemplate.staticSnapshot.hasLoginPolicy,
+        fkDependents: clonedFromTemplate.staticSnapshot.fkDependents ?? {},
+        sequences: clonedFromTemplate.staticSnapshot.sequences ?? [],
       }
     } else {
       // 与 rfc357 / rfc359 的真库用例同一套姿势：清干净、按基线迁移、自己登记一个活跃生成代
@@ -1512,6 +1906,7 @@ async function createPostgresqlHarnessDatabase(
       sinks,
       dropObservation: createPostgresqlDropObservation(sourceUrl),
       createDropConnection: () => createPostgresqlHarnessDropConnection(sourceUrl),
+      pristineState: { isPristineFromTemplate: true },
     }
   } catch (error) {
     try {
@@ -1913,9 +2308,9 @@ function registerPostgresql(
         }
         try {
           for (const [index, database] of databases.entries()) {
-            const { client, raw, snapshot, sinks } = database
+            const { client, raw, snapshot, sinks, pristineState } = database
             await runProviderHarnessLifecycleStep(phase, 'fixture.reset', () =>
-              resetToSnapshot(raw, snapshot, options),
+              resetToSnapshot(raw, snapshot, options, pristineState),
             )
             resetPostgresqlGenerationWriteCache(database.applicationBinding.runtime)
             if (options.bootstrap !== 'required') registerLegacyDaemonTestFixture(client)
@@ -1930,6 +2325,7 @@ function registerPostgresql(
               await query(statement)
             }
             state.restoreFixture = async () => {
+              pristineState.isPristineFromTemplate = false
               await resetToSnapshot(query, snapshot, options)
               resetPostgresqlGenerationWriteCache(database.applicationBinding.runtime)
               if (options.bootstrap !== 'required') registerLegacyDaemonTestFixture(client)

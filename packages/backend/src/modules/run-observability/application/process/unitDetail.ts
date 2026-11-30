@@ -14,10 +14,10 @@
 // the gate rounds are then those of the part.
 
 import {
-  OBSERVATION_UNIT_LIMIT,
   observationDimensionsOf,
   observationGrain,
   type ObservationBreakdown,
+  type ObservationCoverage,
   type ObservationOperationRow,
   type ObservationPartKind,
   type ObservationRecoveryRow,
@@ -38,7 +38,7 @@ import {
 import { unitStageRows } from './kinds/workflow'
 import type { ObservationRedirect } from './observationApi'
 import { assertOnlyOffered, echoOf, identitiesOf, onlyLabelOf, requestOf } from './observationScope'
-import type { ScopeLoader } from './scopeLoader'
+import { MEMORY_ENGINE_COVERAGE, type ScopeLoader } from './scopeLoader'
 import { chunked, type ProcessSources } from './sources'
 import { dataNoteOf } from './summaryBase'
 import { alertTasksOf, observationAlertOf } from './unitAlerts'
@@ -48,6 +48,8 @@ export interface UnitDetailDeps {
   readonly sources: ProcessSources
   readonly loader: ScopeLoader
   readonly clock: () => number
+  /** RFC-633: the statistics' coverage the envelope reports (lag, failed units); complete by default. */
+  readonly coverage?: (now: number) => Promise<ObservationCoverage>
 }
 
 export function createUnitDetail(
@@ -133,9 +135,11 @@ export function createUnitDetail(
       ),
       viewerScope: request.viewerScope,
       identities,
+      // One unit is read from its live facts: nothing of it waits for the projection.
+      coverage: (await deps.coverage?.(asOf)) ?? MEMORY_ENGINE_COVERAGE,
       unit: unitRowOf(item, load, people),
       note: {
-        ...dataNoteOf([item], false, OBSERVATION_UNIT_LIMIT),
+        ...dataNoteOf([item]),
         usageLowerBound: totals.incompleteCalls > 0,
         unpriced: totals.unpricedCalls > 0,
       },

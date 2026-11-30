@@ -98,7 +98,7 @@ export interface Rfc630Harness {
     path: string,
     token?: string,
     body?: unknown,
-    method?: 'GET' | 'POST' | 'PUT',
+    method?: 'GET' | 'POST' | 'PUT' | 'DELETE',
   ): Promise<Response>
   api<T>(path: string, body?: unknown, token?: string): Promise<T>
   seedAgent(name: string, token?: string, markdown?: boolean): Promise<string>
@@ -132,7 +132,7 @@ export async function startRfc630ObservabilityHarness(options: {
     path: string,
     token = daemon.token,
     body?: unknown,
-    method: 'GET' | 'POST' | 'PUT' = body === undefined ? 'GET' : 'POST',
+    method: 'GET' | 'POST' | 'PUT' | 'DELETE' = body === undefined ? 'GET' : 'POST',
   ): Promise<Response> {
     return fetch(`${daemon.baseUrl}${path}`, {
       method,
@@ -489,6 +489,24 @@ export async function startRfc630ObservabilityHarness(options: {
     return page
   }
 
+  /**
+   * RFC-633: the statistics are read from the projection, which takes the seeded units in within
+   * seconds. Wait until it holds all of them and nothing is waiting to be projected, so every
+   * test reads final numbers.
+   */
+  async function statisticsSettled(units: number): Promise<void> {
+    const deadline = Date.now() + 60_000
+    for (;;) {
+      const answer = await request(`${OBSERVATION}/summary?${windowQuery()}&breakdowns=,`)
+      if (answer.status === 200) {
+        const summary = (await answer.json()) as ObservationSummary
+        if (summary.coverage.lagMs === null && summary.totals.units >= units) return
+      }
+      if (Date.now() > deadline) throw new Error(`statistics did not take in ${units} units`)
+      await pause(500)
+    }
+  }
+
   try {
     const price = await priceTheModel()
     const [workflow, group, review, hinted] = await Promise.all([
@@ -497,6 +515,7 @@ export async function startRfc630ObservabilityHarness(options: {
       seedReviewTask(),
       options.includeHinted ? seedHintedWorkflow() : Promise.resolve(undefined),
     ])
+    await statisticsSettled(3 + (hinted?.taskIds.length ?? 0))
     return {
       daemon,
       price,

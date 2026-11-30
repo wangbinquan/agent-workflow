@@ -47,7 +47,7 @@ export function tokenTotal(
 /**
  * A point in time with its year, to the minute: the "as of" time of the page, the start of a
  * unit in a picker, when a text theme analysis was made. The page writes every date and time
- * through these three functions, so it shows one format.
+ * through the functions of this section, so it shows one format.
  */
 export function dateTime(at: number, language: string): string {
   return new Date(at).toLocaleString(language, {
@@ -71,6 +71,29 @@ export function shortDateTime(
   return new Date(at).toLocaleString(language, {
     month: '2-digit',
     day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    ...(options.seconds === true ? { second: '2-digit' as const } : {}),
+  })
+}
+
+/**
+ * RFC-633: the time of day, for "更新于 hh:mm:ss" (with the seconds) and "统计于 hh:mm"; a moment of
+ * another day than `now` keeps its month and day, so it cannot be read as today.
+ */
+export function clockTime(
+  at: number,
+  language: string,
+  options: { readonly seconds?: boolean; readonly now?: number } = {},
+): string {
+  const day = new Date(at)
+  const today = new Date(options.now ?? Date.now())
+  const sameDay =
+    day.getFullYear() === today.getFullYear() &&
+    day.getMonth() === today.getMonth() &&
+    day.getDate() === today.getDate()
+  if (!sameDay) return shortDateTime(at, language, options)
+  return day.toLocaleTimeString(language, {
     hour: '2-digit',
     minute: '2-digit',
     ...(options.seconds === true ? { second: '2-digit' as const } : {}),

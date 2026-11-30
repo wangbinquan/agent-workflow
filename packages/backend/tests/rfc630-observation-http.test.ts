@@ -13,6 +13,10 @@
 //     while the three price routes and the two text-theme analysis routes keep their paths.
 // Replaces rfc371-v2-observation-http.test.ts and rfc616-process-http.test.ts; their
 // scenarios that still apply are carried over below.
+//
+// RFC-633: the summary decodes the page of its resolved alerts (`resolvedPage`, default 1) and
+// the breakdowns it is asked for; "right now" the pages of its waiting rounds and open alerts
+// (`waitingPage`, `alertsPage`, default 1); the three routes of statistic jobs share the gate.
 import { describe, expect, test } from 'bun:test'
 import { Hono, type MiddlewareHandler } from 'hono'
 import {
@@ -29,6 +33,7 @@ import {
   canReadTasks,
   observationUnsupported,
   viewerOf,
+  type ObservationJobs,
   type ObservationQueries,
   type ObservationUnsupported,
 } from '@/modules/run-observability/application/process/observationApi'
@@ -58,6 +63,7 @@ function appFor(
   actor: Actor,
   overrides: {
     queries?: Partial<ObservationQueries>
+    jobs?: Partial<ObservationJobs>
     insights?: Partial<InsightAnalyses>
     pricing?: Partial<ObservationPricing>
   } = {},
@@ -82,6 +88,13 @@ function appFor(
     actual: record('actual', { asOf: 1, buckets: [] }),
     ...overrides.queries,
   } as unknown as ObservationQueries
+  // RFC-633 §9: statistic jobs; recorded like the reads.
+  const jobs = {
+    request: record('jobRequest', { id: 'j1', state: 'pending' }),
+    get: record('jobGet', { id: 'j1', state: 'done' }),
+    cancel: record('jobCancel', { id: 'j1', state: 'canceled' }),
+    ...overrides.jobs,
+  } as unknown as ObservationJobs
   const insights = {
     view: record('view', { result: null }),
     request: record('request', { id: 'a1', status: 'pending' }),
@@ -100,7 +113,7 @@ function appFor(
   }
   app.use('*', inject)
   app.onError(errorHandler)
-  mountObservabilityRoutes(app, { queries })
+  mountObservabilityRoutes(app, { queries, jobs })
   mountPricingRoutes(app, { pricing })
   mountInsightRoutes(app, { insights })
   return { app, seen }
@@ -191,7 +204,8 @@ describe('RFC-630 observation routes: decoding', () => {
       200,
     )
     expect(seen).toEqual([
-      { method: 'summary', args: [{ ...decodedWindow, compare: 'off' }] },
+      // RFC-633: the first page of the resolved alerts unless another is asked for.
+      { method: 'summary', args: [{ ...decodedWindow, compare: 'off', resolvedPage: 1 }] },
       {
         method: 'summary',
         args: [
@@ -205,11 +219,36 @@ describe('RFC-630 observation routes: decoding', () => {
             tzOffset: 480,
             compare: 'version',
             split: 3,
+            resolvedPage: 1,
           },
         ],
       },
-      { method: 'summary', args: [{ ...decodedWindow, type: 'agent', compare: 'period' }] },
+      {
+        method: 'summary',
+        args: [{ ...decodedWindow, type: 'agent', compare: 'period', resolvedPage: 1 }],
+      },
     ])
+  })
+
+  test('RFC-633: a summary decodes the breakdowns it is asked for and the page of its resolved alerts', async () => {
+    const { app, seen } = appFor(member)
+    expect(
+      (await app.request(`${BASE}/summary?${window}&breakdowns=agent,owner&resolvedPage=3`)).status,
+    ).toBe(200)
+    expect(seen).toEqual([
+      {
+        method: 'summary',
+        args: [{ ...decodedWindow, compare: 'off', breakdowns: ['agent', 'owner'], resolvedPage: 3 }],
+      },
+    ])
+    // An unknown dimension and a page below one are refused at the edge.
+    for (const path of [
+      `${BASE}/summary?${window}&breakdowns=colour`,
+      `${BASE}/summary?${window}&resolvedPage=0`,
+      `${BASE}/live?waitingPage=0`,
+      `${BASE}/live?alertsPage=abc`,
+    ])
+      expect([path, (await app.request(path)).status]).toEqual([path, 422])
   })
 
   test('`-` names the units without a source id and reaches the use case as is', async () => {
@@ -325,11 +364,21 @@ describe('RFC-630 observation routes: decoding', () => {
         )
       ).status,
     ).toBe(200)
+    // RFC-633: the first page of the waiting rounds and of the open alerts unless asked otherwise.
     expect(seen).toEqual([
-      { method: 'live', args: [{}] },
+      { method: 'live', args: [{ waitingPage: 1, alertsPage: 1 }] },
       {
         method: 'live',
-        args: [{ type: 'workgroup', capability: 'wg-1', onlyKind: 'owner', only: 'u-1' }],
+        args: [
+          {
+            type: 'workgroup',
+            capability: 'wg-1',
+            onlyKind: 'owner',
+            only: 'u-1',
+            waitingPage: 1,
+            alertsPage: 1,
+          },
+        ],
       },
     ])
   })
@@ -620,6 +669,22 @@ describe('RFC-630 observation routes: gate', () => {
         (candidate) => candidate.method === 'GET' && candidate.path === path,
       )
       expect([path, route?.permissions, route?.tokenAccess]).toEqual([
+        path,
+        ['tasks:read'],
+        'allow',
+      ])
+    }
+    // RFC-633 §9: the routes of statistic jobs have the same gate.
+    for (const [method, path] of [
+      ['POST', '/api/observability/jobs'],
+      ['GET', '/api/observability/jobs/:id'],
+      ['DELETE', '/api/observability/jobs/:id'],
+    ] as const) {
+      const route = allOperationRoutes().find(
+        (candidate) => candidate.method === method && candidate.path === path,
+      )
+      expect([method, path, route?.permissions, route?.tokenAccess]).toEqual([
+        method,
         path,
         ['tasks:read'],
         'allow',

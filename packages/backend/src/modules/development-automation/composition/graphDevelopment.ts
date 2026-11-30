@@ -1,5 +1,6 @@
 import { canonicalJson } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import type { ProcessFactChangeSink } from '@/platform/contracts/processFactChanges'
 import type {
   EmployeeCaseDetailProjectionParticipant,
   EmployeeCaseDetailProjectionInputV1,
@@ -85,6 +86,8 @@ export function composeGraphDevelopment(input: {
     }): Promise<{ invocationRef: string; outputJson: string }>
   }
   changed?: (caseId: string) => void
+  /** RFC-633 §2.3 / D7: told when a case's approval saga was submitted or observed. */
+  processFactChanges?: ProcessFactChangeSink
 }) {
   const store = createGraphDesignStore(input.db),
     artifacts = createGraphDesignArtifacts(input.artifacts)
@@ -151,7 +154,10 @@ export function composeGraphDevelopment(input: {
     sourceControl: input.workspace.sourceControl,
     candidates: input.candidates,
     workspacePersistence: createEmployeeWorkspacePersistence(input.db),
-    platformPersistence: createEmployeePlatformWorkItemPersistence(input.db),
+    platformPersistence: createEmployeePlatformWorkItemPersistence(
+      input.db,
+      input.processFactChanges,
+    ),
     store,
     commands,
     execution,

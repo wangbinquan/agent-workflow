@@ -15,6 +15,115 @@ import {
 import { dirname, isAbsolute, join } from 'node:path'
 
 export const TEST_FIXTURE_CACHE_ENV = 'AW_TEST_FIXTURE_CACHE_DIR'
+export const TEST_JOB_IMMUTABLE_ROOT_ENV = 'AW_TEST_JOB_IMMUTABLE_ROOT'
+
+interface JobIdentityFile {
+  version: 1
+  bunRevision: string
+  execPath: string
+  execSize: number
+  execMtimeMs: number
+  fields: Record<string, string>
+}
+
+export async function resolveJobImmutableCacheFile(): Promise<{
+  filePath: string
+  bunRevision: string
+  execPath: string
+  execSize: number
+  execMtimeMs: number
+} | null> {
+  if (process.env[TEST_JOB_IMMUTABLE_ROOT_ENV] !== '1') return null
+  const cacheDir = process.env[TEST_FIXTURE_CACHE_ENV]?.trim()
+  if (!cacheDir || !isAbsolute(cacheDir)) return null
+  try {
+    const execStat = await lstat(process.execPath)
+    const bunRev = Bun.revision.replace(/[^a-zA-Z0-9._-]/g, '_')
+    const mtimeInt = Math.trunc(execStat.mtimeMs)
+    const filePath = join(cacheDir, `job-identity-${bunRev}-${execStat.size}-${mtimeInt}.json`)
+    return {
+      filePath,
+      bunRevision: Bun.revision,
+      execPath: process.execPath,
+      execSize: execStat.size,
+      execMtimeMs: mtimeInt,
+    }
+  } catch {
+    return null
+  }
+}
+
+export async function readOrComputeJobIdentityDigest(
+  field: string,
+  compute: () => Promise<string>,
+  signal?: AbortSignal,
+): Promise<string> {
+  signal?.throwIfAborted()
+  const meta = await resolveJobImmutableCacheFile()
+  if (!meta) return compute()
+  let existingFields: Record<string, string> = {}
+  try {
+    const parsed = JSON.parse(await readFile(meta.filePath, 'utf8')) as Partial<JobIdentityFile>
+    if (
+      parsed &&
+      parsed.version === 1 &&
+      parsed.bunRevision === meta.bunRevision &&
+      parsed.execPath === meta.execPath &&
+      parsed.execSize === meta.execSize &&
+      parsed.execMtimeMs === meta.execMtimeMs &&
+      parsed.fields &&
+      typeof parsed.fields === 'object'
+    ) {
+      existingFields = { ...parsed.fields }
+      const hit = existingFields[field]
+      if (typeof hit === 'string' && /^[a-f0-9]{64}$/.test(hit)) {
+        signal?.throwIfAborted()
+        return hit
+      }
+    }
+  } catch {
+    // Cache miss or concurrent partial write; recompute below.
+  }
+  const value = await compute()
+  signal?.throwIfAborted()
+  if (/^[a-f0-9]{64}$/.test(value)) {
+    const tmpPath = `${meta.filePath}.${process.pid}.${randomUUID()}.tmp`
+    try {
+      await mkdir(dirname(meta.filePath), { recursive: true })
+      // Re-read just before writing so sibling workers' fields are preserved.
+      try {
+        const latest = JSON.parse(await readFile(meta.filePath, 'utf8')) as Partial<JobIdentityFile>
+        if (
+          latest &&
+          latest.version === 1 &&
+          latest.bunRevision === meta.bunRevision &&
+          latest.execPath === meta.execPath &&
+          latest.execSize === meta.execSize &&
+          latest.execMtimeMs === meta.execMtimeMs &&
+          latest.fields &&
+          typeof latest.fields === 'object'
+        ) {
+          existingFields = { ...latest.fields }
+        }
+      } catch {
+        // ignore
+      }
+      const payload: JobIdentityFile = {
+        version: 1,
+        bunRevision: meta.bunRevision,
+        execPath: meta.execPath,
+        execSize: meta.execSize,
+        execMtimeMs: meta.execMtimeMs,
+        fields: { ...existingFields, [field]: value },
+      }
+      await writeFile(tmpPath, JSON.stringify(payload), 'utf8')
+      await rename(tmpPath, meta.filePath)
+    } catch {
+      await rm(tmpPath, { force: true }).catch(() => undefined)
+    }
+  }
+  return value
+}
 export type FixtureInput =
   | null
   | boolean

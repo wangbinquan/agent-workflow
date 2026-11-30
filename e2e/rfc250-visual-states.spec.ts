@@ -83,19 +83,67 @@ index bbbb..cccc 100644
 +Interaction states are recoverable and explicit.
 `
 
-interface Rfc250VisualFixtures {
+interface ComplexWorkflowFixture {
   daemon: DaemonHandle
+  workflowId: string
+}
+
+interface Rfc250VisualWorkerFixtures {
+  sharedLightDaemon: DaemonHandle | null
+  complexWorkflowDaemon: ComplexWorkflowFixture | null
+}
+
+interface Rfc250VisualTestFixtures {
+  isolatedDaemon: DaemonHandle
   ownedTempDirs: string[]
 }
 
-const test = base.extend<Rfc250VisualFixtures>({
+const test = base.extend<Rfc250VisualTestFixtures, Rfc250VisualWorkerFixtures>({
+  sharedLightDaemon: [
+    // eslint-disable-next-line no-empty-pattern
+    async ({}, use) => {
+      if (!RUN_VISUAL_REGRESSION) {
+        await use(null)
+        return
+      }
+      const handle = await startDaemon()
+      try {
+        await setLightTheme(handle)
+        await use(handle)
+      } finally {
+        await handle.stop()
+      }
+    },
+    { scope: 'worker' },
+  ],
+  complexWorkflowDaemon: [
+    // eslint-disable-next-line no-empty-pattern
+    async ({}, use) => {
+      if (!RUN_VISUAL_REGRESSION) {
+        await use(null)
+        return
+      }
+      const handle = await startDaemon()
+      try {
+        await setLightTheme(handle)
+        const workflowId = await seedComplexWorkflow(handle)
+        await use({ daemon: handle, workflowId })
+      } finally {
+        await handle.stop()
+      }
+    },
+    { scope: 'worker' },
+  ],
   // eslint-disable-next-line no-empty-pattern
   ownedTempDirs: async ({}, use) => {
     const dirs: string[] = []
     await use(dirs)
     for (const path of dirs) rmSync(path, { recursive: true, force: true })
   },
-  daemon: async ({ ownedTempDirs }, use, testInfo) => {
+  isolatedDaemon: async ({ ownedTempDirs }, use, testInfo) => {
+    if (!RUN_VISUAL_REGRESSION) {
+      throw new Error('RFC-250 visual: isolatedDaemon requested without RUN_VISUAL_REGRESSION=1')
+    }
     let handle: DaemonHandle
     if (testInfo.title.includes('Clarify local-only')) {
       const stubState = mkdtempSync(join(tmpdir(), 'aw-rfc250-visual-clarify-state-'))
@@ -114,6 +162,11 @@ const test = base.extend<Rfc250VisualFixtures>({
     }
   },
 })
+
+function requireWorkerFixture<T>(fixture: T | null, name: string): T {
+  if (fixture === null) throw new Error(`RFC-250 visual: ${name} is not running`)
+  return fixture
+}
 
 function authHeaders(d: DaemonHandle): Record<string, string> {
   return {
@@ -149,10 +202,13 @@ async function primePage(
   page: Page,
   d: DaemonHandle,
   viewport: { width: number; height: number } = { width: 1280, height: 800 },
+  skipThemePut = false,
 ): Promise<void> {
   await page.setViewportSize(viewport)
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
-  await setLightTheme(d)
+  if (!skipThemePut) {
+    await setLightTheme(d)
+  }
   await page.addInitScript(
     ({ baseUrl, token }) => {
       window.localStorage.setItem('agent-workflow.baseUrl', baseUrl)
@@ -277,9 +333,12 @@ async function seedComplexWorkflow(d: DaemonHandle): Promise<string> {
   return workflow.id
 }
 
-async function openComplexWorkflow(page: Page, d: DaemonHandle): Promise<Locator> {
-  const workflowId = await seedComplexWorkflow(d)
-  await primePage(page, d)
+async function openComplexWorkflow(
+  page: Page,
+  d: DaemonHandle,
+  workflowId: string,
+): Promise<Locator> {
+  await primePage(page, d, undefined, true)
   await page.goto(`${d.baseUrl}/workflows/${workflowId}`)
   const canvas = page.locator('.workflow-canvas')
   await expect(canvas).toBeVisible()
@@ -522,9 +581,10 @@ async function openDirtyTaskWizard(
   page: Page,
   d: DaemonHandle,
   viewport: { width: number; height: number },
+  skipThemePut = false,
 ): Promise<void> {
   const agentId = await createAgent(d, `rfc250-wizard-${viewport.width}`)
-  await primePage(page, d, viewport)
+  await primePage(page, d, viewport, skipThemePut)
   await page.goto(`${d.baseUrl}/tasks/new?kind=agent&agentId=${agentId}`)
   await expect(page.getByTestId('task-wizard')).toBeVisible()
   await page.getByTestId('wizard-space-scratch').click()
@@ -560,8 +620,9 @@ test.describe('RFC-250 §12.3 high-risk visual states', () => {
   test.describe.configure({ mode: 'parallel' })
   test.setTimeout(120_000)
 
-  test('PAT permission matrix · 390', async ({ page, daemon }) => {
-    await primePage(page, daemon, { width: 390, height: 844 })
+  test('PAT permission matrix · 390', async ({ page, sharedLightDaemon }) => {
+    const daemon = requireWorkerFixture(sharedLightDaemon, 'sharedLightDaemon')
+    await primePage(page, daemon, { width: 390, height: 844 }, true)
     await page.goto(`${daemon.baseUrl}/account?section=tokens`)
     const panel = page.locator(
       'section.account-section-panel[aria-labelledby="account-section-title-tokens"]',
@@ -575,8 +636,9 @@ test.describe('RFC-250 §12.3 high-risk visual states', () => {
     await expect(dialog).toHaveScreenshot('pat-permission-matrix-390.png', COMPONENT_SNAPSHOT_OPTS)
   })
 
-  test('PAT masked reveal', async ({ page, daemon }) => {
-    await primePage(page, daemon)
+  test('PAT masked reveal', async ({ page, sharedLightDaemon }) => {
+    const daemon = requireWorkerFixture(sharedLightDaemon, 'sharedLightDaemon')
+    await primePage(page, daemon, undefined, true)
     await page.goto(`${daemon.baseUrl}/account?section=tokens`)
     await page.getByTestId('token-create-open').click()
     await page.getByTestId('token-create-name').fill('RFC-250 release automation')
@@ -593,27 +655,37 @@ test.describe('RFC-250 §12.3 high-risk visual states', () => {
     })
   })
 
-  test('Task Wizard dirty dialog · desktop', async ({ page, daemon }) => {
-    await openDirtyTaskWizard(page, daemon, { width: 1280, height: 800 })
+  test('Task Wizard dirty dialog · desktop', async ({ page, sharedLightDaemon }) => {
+    const daemon = requireWorkerFixture(sharedLightDaemon, 'sharedLightDaemon')
+    await openDirtyTaskWizard(page, daemon, { width: 1280, height: 800 }, true)
     await waitForStableDesktopShell(page)
     await expect(page).toHaveScreenshot('task-wizard-dirty-desktop.png', SNAPSHOT_OPTS)
   })
 
-  test('Task Wizard dirty dialog · 390', async ({ page, daemon }) => {
-    await openDirtyTaskWizard(page, daemon, { width: 390, height: 844 })
+  test('Task Wizard dirty dialog · 390', async ({ page, sharedLightDaemon }) => {
+    const daemon = requireWorkerFixture(sharedLightDaemon, 'sharedLightDaemon')
+    await openDirtyTaskWizard(page, daemon, { width: 390, height: 844 }, true)
     await expect(page).toHaveScreenshot('task-wizard-dirty-390.png', SNAPSHOT_OPTS)
   })
 
-  test('complex Workflow readable camera', async ({ page, daemon }) => {
-    await openComplexWorkflow(page, daemon)
+  test('complex Workflow readable camera', async ({ page, complexWorkflowDaemon }) => {
+    const { daemon, workflowId } = requireWorkerFixture(
+      complexWorkflowDaemon,
+      'complexWorkflowDaemon',
+    )
+    await openComplexWorkflow(page, daemon, workflowId)
     await expect(page).toHaveScreenshot('workflow-complex-readable.png', {
       ...SNAPSHOT_OPTS,
       mask: [page.locator('.page--editor .page__meta code')],
     })
   })
 
-  test('complex Workflow explicit overview', async ({ page, daemon }) => {
-    const canvas = await openComplexWorkflow(page, daemon)
+  test('complex Workflow explicit overview', async ({ page, complexWorkflowDaemon }) => {
+    const { daemon, workflowId } = requireWorkerFixture(
+      complexWorkflowDaemon,
+      'complexWorkflowDaemon',
+    )
+    const canvas = await openComplexWorkflow(page, daemon, workflowId)
     await page.getByTestId('workflow-camera-overview').click()
     await expect(canvas).toHaveAttribute('data-camera-mode', 'overview')
     await expect(page.getByTestId('workflow-camera-readable')).toBeVisible()
@@ -623,7 +695,7 @@ test.describe('RFC-250 §12.3 high-risk visual states', () => {
     })
   })
 
-  test('Clarify local-only draft', async ({ page, daemon, ownedTempDirs }) => {
+  test('Clarify local-only draft', async ({ page, isolatedDaemon: daemon, ownedTempDirs }) => {
     const nodeRunId = await seedClarifySession(daemon, ownedTempDirs)
     await page.route(`**/api/clarify/${nodeRunId}/draft`, async (route) => {
       if (route.request().method() !== 'PUT') return route.continue()
@@ -651,7 +723,8 @@ test.describe('RFC-250 §12.3 high-risk visual states', () => {
     await expect(main).toHaveScreenshot('clarify-draft-local-only.png', COMPONENT_SNAPSHOT_OPTS)
   })
 
-  test('Changes grouped sidebar', async ({ page, daemon, ownedTempDirs }) => {
+  test('Changes grouped sidebar', async ({ page, sharedLightDaemon, ownedTempDirs }) => {
+    const daemon = requireWorkerFixture(sharedLightDaemon, 'sharedLightDaemon')
     const taskId = await seedGitTask(daemon, ownedTempDirs)
     await page.route(`**/api/tasks/${taskId}/diff`, async (route) => {
       await route.fulfill({
@@ -679,7 +752,7 @@ test.describe('RFC-250 §12.3 high-risk visual states', () => {
         body: JSON.stringify({ code: 'narrative-not-found', message: 'No narrative yet.' }),
       })
     })
-    await primePage(page, daemon)
+    await primePage(page, daemon, undefined, true)
     await page.goto(`${daemon.baseUrl}/tasks/${taskId}?tab=changes`)
     const panel = page.getByTestId('change-review')
     await expect(panel).toBeVisible()
@@ -693,7 +766,7 @@ test.describe('RFC-250 §12.3 high-risk visual states', () => {
     await expect(panel).toHaveScreenshot('changes-grouped-sidebar.png', COMPONENT_SNAPSHOT_OPTS)
   })
 
-  test('Agent resource-integrity blocker', async ({ page, daemon }) => {
+  test('Agent resource-integrity blocker', async ({ page, isolatedDaemon: daemon }) => {
     const agentId = await createAgent(daemon, 'rfc250-blocker-agent')
     await page.route(
       (url) => url.pathname === `/api/agents/${agentId}/resource-status`,

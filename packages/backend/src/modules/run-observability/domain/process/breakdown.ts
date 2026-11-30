@@ -7,9 +7,8 @@
 // so (but for type and capability, which change the position and keep the filter)
 // its `drill` is false.
 //
-// At most OBSERVATION_BREAKDOWN_ROWS rows are kept, the most costly first; the
-// others are merged into `rest`, so the rows still add up to the scope's totals.
-// Stages are never cut and keep the catalogue's order. A call that used two
+// RFC-633: every row is kept, the most costly first (stages and causes keep their own
+// order), so the rows add up to the scope's totals. A call that used two
 // models is under both model rows: only tokens and cost add up there.
 //
 // Platform calls (calls that belong to no task) are passed in aggregated; under
@@ -17,7 +16,6 @@
 // per system kind, and in the agent, model, cause (system) and system-kind rows.
 
 import {
-  OBSERVATION_BREAKDOWN_ROWS,
   PROCESS_CAUSE_GROUPS,
   observationModelKey,
   observationTokenTotal,
@@ -36,7 +34,6 @@ import {
   addPlatformSamples,
   emptySamples,
   measuresOf,
-  mergeSamples,
   samplesOf,
   type MeasureSamples,
   type MeasureSpec,
@@ -431,23 +428,9 @@ export function breakdownOf(
     : unitRows(context, dimension)
   const countsAdditive = dimension !== 'model'
   if (dimension === 'stage' || dimension === 'cause') {
-    return { dimension, rows: drafts.map(rowOf), rest: null, countsAdditive }
+    return { dimension, rows: drafts.map(rowOf), countsAdditive }
   }
-  const sorted = [...drafts].sort(costOrder)
-  const kept = sorted.slice(0, OBSERVATION_BREAKDOWN_ROWS)
-  const others = sorted.slice(OBSERVATION_BREAKDOWN_ROWS)
-  const rest =
-    others.length === 0
-      ? null
-      : {
-          rows: others.length,
-          measures: measuresOf(
-            others.map((draft) => draft.samples).reduce(mergeSamples, emptySamples()),
-            // The widest spec among the merged rows: platform rows have no units to lose.
-            others.find((draft) => draft.spec.grain === 'unit')?.spec ?? others[0]!.spec,
-          ),
-        }
-  return { dimension, rows: kept.map(rowOf), rest, countsAdditive }
+  return { dimension, rows: [...drafts].sort(costOrder).map(rowOf), countsAdditive }
 }
 
 /** Every breakdown the scope offers (`observationDimensionsOf`), by dimension. */

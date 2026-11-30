@@ -352,6 +352,57 @@ export function createLazyPausableDaemonRuntimeServiceBindings(
   return Object.freeze({ runtimeFactory, closeParticipant })
 }
 
+/**
+ * RFC-633 — a job that starts synchronously and whose `stop` resolves once the work it had in
+ * progress has settled (the run statistics projection's loops, merger and poller).
+ */
+export interface StartStopDaemonJob {
+  readonly id: string
+  readonly start: () => void
+  readonly stop: () => Promise<void>
+}
+
+/**
+ * Adapt a start / stop job to the provider-session handle contract. A resume starts the same job
+ * again on a fresh handle. `attach` runs right before the job starts and its returned detach once
+ * the job has stopped (a frame relay that lives exactly as long as the job).
+ */
+export function createStartStopDaemonRuntimeHandleFactory(
+  job: StartStopDaemonJob,
+  options: { readonly attach?: () => () => void } = {},
+): DaemonProviderRuntimeHandleFactory {
+  return Object.freeze({
+    id: job.id,
+    start() {
+      const detach = options.attach?.()
+      try {
+        job.start()
+      } catch (error) {
+        detach?.()
+        throw error
+      }
+      let stopping: Promise<void> | null = null
+      return Object.freeze({
+        stop() {
+          stopping ??= invokeAsPromise(() => job.stop()).finally(() => detach?.())
+          return stopping
+        },
+        drain() {
+          if (stopping === null) {
+            return Promise.reject(
+              new DaemonProviderRuntimeHandleAdapterError(
+                'daemon-provider-runtime-handle-drain-before-stop',
+                `daemon provider runtime handle ${job.id} cannot drain before stop`,
+              ),
+            )
+          }
+          return stopping
+        },
+      } satisfies DaemonProviderRuntimeHandle)
+    },
+  })
+}
+
 /** RFC-370 §9.2 V1 — a deployment-contributed background owner. Stopping it
  * aborts its signal with the daemon-shutdown reason: an owner observing remote
  * executions detaches from them instead of cancelling them. */

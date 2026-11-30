@@ -378,7 +378,8 @@ describeEachProvider('RFC-630 actual spend over the call store', (harness) => {
     expect(flat(all.totals)).toEqual(
       await overviewUsage(calls, tasks, viewerOfActor(admin), WINDOW),
     )
-    expect(all.partial).toBe(false)
+    // RFC-633: no budget, no `partial` flag.
+    expect('partial' in all).toBe(false)
     // The deleted task, the retired kind and the task row that is gone, inside the totals.
     expect(all.detached).toEqual({ calls: 3, tokens: 21, costNano: 210 })
     // t-early started ten days before the window.

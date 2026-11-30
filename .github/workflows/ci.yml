@@ -38,7 +38,15 @@ jobs:
       run_backend_full: ${{ steps.classify.outputs.run_backend_full }}
       run_frontend_full: ${{ steps.classify.outputs.run_frontend_full }}
       run_e2e: ${{ steps.classify.outputs.run_e2e }}
+      run_cross_os_e2e: ${{ steps.classify.outputs.run_cross_os_e2e }}
       run_backend_src_lint: ${{ steps.classify.outputs.run_backend_src_lint }}
+      run_depcheck: ${{ steps.classify.outputs.run_depcheck }}
+      backend_test_mode: ${{ steps.classify.outputs.backend_test_mode }}
+      frontend_test_mode: ${{ steps.classify.outputs.frontend_test_mode }}
+      backend_contract_scope: ${{ steps.classify.outputs.backend_contract_scope }}
+      targeted_backend_tests: ${{ steps.classify.outputs.targeted_backend_tests }}
+      targeted_backend_needs_pg: ${{ steps.classify.outputs.targeted_backend_needs_pg }}
+      targeted_frontend_tests: ${{ steps.classify.outputs.targeted_frontend_tests }}
       gitleaks_base_sha: ${{ steps.classify.outputs.gitleaks_base_sha }}
       reason: ${{ steps.classify.outputs.reason }}
     steps:
@@ -160,13 +168,21 @@ jobs:
       links_base_sha: ${{ needs['detect-changes'].outputs.links_base_sha }}
       run_frontend_full: ${{ needs['detect-changes'].outputs.run_frontend_full != 'false' }}
       run_e2e: ${{ needs['detect-changes'].outputs.run_e2e != 'false' }}
+      run_cross_os_e2e: ${{ needs['detect-changes'].outputs.run_cross_os_e2e != 'false' }}
       run_backend_src_lint: ${{ needs['detect-changes'].outputs.run_backend_src_lint != 'false' }}
+      run_depcheck: ${{ needs['detect-changes'].outputs.run_depcheck != 'false' }}
+      backend_test_mode: ${{ needs['detect-changes'].outputs.backend_test_mode || 'full' }}
+      frontend_test_mode: ${{ needs['detect-changes'].outputs.frontend_test_mode || 'full' }}
+      backend_contract_scope: ${{ needs['detect-changes'].outputs.backend_contract_scope || 'all' }}
+      targeted_backend_tests: ${{ needs['detect-changes'].outputs.targeted_backend_tests || '[]' }}
+      targeted_backend_needs_pg: ${{ needs['detect-changes'].outputs.targeted_backend_needs_pg == 'true' }}
+      targeted_frontend_tests: ${{ needs['detect-changes'].outputs.targeted_frontend_tests || '[]' }}
       gitleaks_base_sha: ${{ needs['detect-changes'].outputs.gitleaks_base_sha }}
 
   ci-required:
     # One stable, unique terminal context for branch protection. It fails closed
-    # on every mode (docs-only / standard / full) and rejects any missing,
-    # unknown, cancelled, failed or unexpectedly skipped job.
+    # on every mode (docs-only / standard / full, including targeted and linux-only E2E)
+    # and rejects any missing, unknown, cancelled, failed or unexpectedly skipped job.
     name: CI required
     if: ${{ always() }}
     needs: [detect-changes, docs-fast-gate, full-ci]
@@ -177,16 +193,19 @@ jobs:
       CI_MODE: ${{ needs['detect-changes'].outputs.mode }}
       RUN_BACKEND_FULL: ${{ needs['detect-changes'].outputs.run_backend_full }}
       RUN_E2E: ${{ needs['detect-changes'].outputs.run_e2e }}
+      RUN_CROSS_OS_E2E: ${{ needs['detect-changes'].outputs.run_cross_os_e2e }}
+      BACKEND_TEST_MODE: ${{ needs['detect-changes'].outputs.backend_test_mode }}
+      FRONTEND_TEST_MODE: ${{ needs['detect-changes'].outputs.frontend_test_mode }}
       DOCS_FAST_GATE_RESULT: ${{ needs['docs-fast-gate'].result }}
       FULL_CI_RESULT: ${{ needs['full-ci'].result }}
       LINT_RESULT: ${{ needs['full-ci'].outputs['lint'] }}
       TEST_BACKEND_RESULT: ${{ needs['full-ci'].outputs['test-backend'] }}
       TEST_BACKEND_POSTGRESQL_RESULT: ${{ needs['full-ci'].outputs['test-backend-postgresql'] }}
       TEST_BACKEND_MIGRATION_RESULT: ${{ needs['full-ci'].outputs['test-backend-migration'] }}
+      TEST_BACKEND_TARGETED_RESULT: ${{ needs['full-ci'].outputs['test-backend-targeted'] }}
       TEST_FRONTEND_RESULT: ${{ needs['full-ci'].outputs['test-frontend'] }}
-      SCANS_RESULT: ${{ needs['full-ci'].outputs['scans'] }}
-      PERF_RESULT: ${{ needs['full-ci'].outputs['perf'] }}
-      DOCS_RESULT: ${{ needs['full-ci'].outputs['docs'] }}
+      TEST_FRONTEND_TARGETED_RESULT: ${{ needs['full-ci'].outputs['test-frontend-targeted'] }}
+      STATIC_CHECKS_RESULT: ${{ needs['full-ci'].outputs['static-checks'] }}
       BUILD_BINARY_RESULT: ${{ needs['full-ci'].outputs['build-binary'] }}
       BUILD_BINARY_MACOS_RESULT: ${{ needs['full-ci'].outputs['build-binary-macos'] }}
       BUILD_BINARY_WINDOWS_RESULT: ${{ needs['full-ci'].outputs['build-binary-windows'] }}
@@ -220,30 +239,82 @@ jobs:
               expect_result docs-fast-gate skipped "$DOCS_FAST_GATE_RESULT"
               expect_result full-ci success "$FULL_CI_RESULT"
               expect_result lint success "$LINT_RESULT"
-              expect_result test-backend success "$TEST_BACKEND_RESULT"
-              if [ "$RUN_BACKEND_FULL" = "true" ]; then
-                expect_result test-backend-postgresql success "$TEST_BACKEND_POSTGRESQL_RESULT"
-              elif [ "$RUN_BACKEND_FULL" = "false" ]; then
-                if [ "$CI_MODE" = "full" ]; then
-                  echo "::error::CI_MODE=full requires RUN_BACKEND_FULL=true"
+              expect_result static-checks success "$STATIC_CHECKS_RESULT"
+
+              case "$BACKEND_TEST_MODE" in
+                full)
+                  if [ "$RUN_BACKEND_FULL" != "true" ]; then
+                    echo "::error::BACKEND_TEST_MODE=full requires RUN_BACKEND_FULL=true"
+                    failed=1
+                  fi
+                  expect_result test-backend success "$TEST_BACKEND_RESULT"
+                  expect_result test-backend-postgresql success "$TEST_BACKEND_POSTGRESQL_RESULT"
+                  expect_result test-backend-targeted skipped "$TEST_BACKEND_TARGETED_RESULT"
+                  ;;
+                contract)
+                  if [ "$CI_MODE" = "full" ]; then
+                    echo "::error::CI_MODE=full requires BACKEND_TEST_MODE=full"
+                    failed=1
+                  fi
+                  expect_result test-backend success "$TEST_BACKEND_RESULT"
+                  expect_result test-backend-postgresql skipped "$TEST_BACKEND_POSTGRESQL_RESULT"
+                  expect_result test-backend-targeted skipped "$TEST_BACKEND_TARGETED_RESULT"
+                  ;;
+                targeted)
+                  if [ "$CI_MODE" = "full" ]; then
+                    echo "::error::CI_MODE=full requires BACKEND_TEST_MODE=full"
+                    failed=1
+                  fi
+                  expect_result test-backend skipped "$TEST_BACKEND_RESULT"
+                  expect_result test-backend-postgresql skipped "$TEST_BACKEND_POSTGRESQL_RESULT"
+                  expect_result test-backend-targeted success "$TEST_BACKEND_TARGETED_RESULT"
+                  ;;
+                *)
+                  echo "::error::invalid BACKEND_TEST_MODE '${BACKEND_TEST_MODE:-missing}', expected full|contract|targeted"
                   failed=1
-                fi
-                expect_result test-backend-postgresql skipped "$TEST_BACKEND_POSTGRESQL_RESULT"
-              else
-                echo "::error::invalid RUN_BACKEND_FULL '${RUN_BACKEND_FULL:-missing}', expected true|false"
-                failed=1
-              fi
-              expect_result test-frontend success "$TEST_FRONTEND_RESULT"
-              expect_result scans success "$SCANS_RESULT"
-              expect_result perf success "$PERF_RESULT"
-              expect_result docs success "$DOCS_RESULT"
+                  ;;
+              esac
+
+              case "$FRONTEND_TEST_MODE" in
+                full|contract)
+                  expect_result test-frontend success "$TEST_FRONTEND_RESULT"
+                  expect_result test-frontend-targeted skipped "$TEST_FRONTEND_TARGETED_RESULT"
+                  ;;
+                targeted)
+                  if [ "$CI_MODE" = "full" ]; then
+                    echo "::error::CI_MODE=full forbids FRONTEND_TEST_MODE=targeted"
+                    failed=1
+                  fi
+                  expect_result test-frontend skipped "$TEST_FRONTEND_RESULT"
+                  expect_result test-frontend-targeted success "$TEST_FRONTEND_TARGETED_RESULT"
+                  ;;
+                *)
+                  echo "::error::invalid FRONTEND_TEST_MODE '${FRONTEND_TEST_MODE:-missing}', expected full|contract|targeted"
+                  failed=1
+                  ;;
+              esac
+
               if [ "$RUN_E2E" = "true" ]; then
                 expect_result build-binary success "$BUILD_BINARY_RESULT"
-                expect_result build-binary-macos success "$BUILD_BINARY_MACOS_RESULT"
-                expect_result build-binary-windows success "$BUILD_BINARY_WINDOWS_RESULT"
                 expect_result e2e success "$E2E_RESULT"
-                expect_result e2e-macos success "$E2E_MACOS_RESULT"
-                expect_result e2e-windows success "$E2E_WINDOWS_RESULT"
+                if [ "$RUN_CROSS_OS_E2E" = "true" ]; then
+                  expect_result build-binary-macos success "$BUILD_BINARY_MACOS_RESULT"
+                  expect_result build-binary-windows success "$BUILD_BINARY_WINDOWS_RESULT"
+                  expect_result e2e-macos success "$E2E_MACOS_RESULT"
+                  expect_result e2e-windows success "$E2E_WINDOWS_RESULT"
+                elif [ "$RUN_CROSS_OS_E2E" = "false" ]; then
+                  if [ "$CI_MODE" = "full" ]; then
+                    echo "::error::CI_MODE=full requires RUN_CROSS_OS_E2E=true when RUN_E2E=true"
+                    failed=1
+                  fi
+                  expect_result build-binary-macos skipped "$BUILD_BINARY_MACOS_RESULT"
+                  expect_result build-binary-windows skipped "$BUILD_BINARY_WINDOWS_RESULT"
+                  expect_result e2e-macos skipped "$E2E_MACOS_RESULT"
+                  expect_result e2e-windows skipped "$E2E_WINDOWS_RESULT"
+                else
+                  echo "::error::invalid RUN_CROSS_OS_E2E '${RUN_CROSS_OS_E2E:-missing}', expected true|false"
+                  failed=1
+                fi
               elif [ "$RUN_E2E" = "false" ]; then
                 expect_result build-binary skipped "$BUILD_BINARY_RESULT"
                 expect_result build-binary-macos skipped "$BUILD_BINARY_MACOS_RESULT"
@@ -255,6 +326,7 @@ jobs:
                 echo "::error::invalid RUN_E2E '${RUN_E2E:-missing}', expected true|false"
                 failed=1
               fi
+
               if [ "$CI_MODE" = "full" ]; then
                 expect_result test-backend-migration success "$TEST_BACKEND_MIGRATION_RESULT"
               else

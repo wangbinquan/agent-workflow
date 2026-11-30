@@ -3,8 +3,8 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { execFileSync } from 'node:child_process'
 import {
+  cpSync,
   existsSync,
-  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -26,11 +26,41 @@ const worker = resolve(import.meta.dir, 'fixtures', 'rfc363-preparation-crash-wo
 function git(repo: string, ...args: string[]) {
   return execFileSync('git', args, { cwd: repo, encoding: 'utf8' }).trim()
 }
+let templateRepo: { readonly dir: string; readonly base: string } | undefined
+function getTemplateRepo(): { readonly dir: string; readonly base: string } {
+  if (templateRepo) return templateRepo
+  const dir = mkdtempSync(join(tmpdir(), 'rfc363-crash-tpl-'))
+  process.once('exit', () => {
+    try {
+      rmSync(dir, { recursive: true, force: true })
+    } catch {
+      // best-effort process-exit cleanup
+    }
+  })
+  git(dir, 'init', '-q', '-b', 'main')
+  git(dir, 'config', 'gc.auto', '0')
+  git(dir, 'config', 'maintenance.auto', 'false')
+  writeFileSync(join(dir, 'a.txt'), 'frozen')
+  git(dir, 'add', 'a.txt')
+  git(
+    dir,
+    '-c',
+    'user.name=RFC363',
+    '-c',
+    'user.email=rfc363@example.test',
+    'commit',
+    '-qm',
+    'frozen',
+  )
+  const base = git(dir, 'rev-parse', 'HEAD')
+  templateRepo = { dir, base }
+  return templateRepo
+}
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), 'rfc363-crash-'))
   const repo = join(root, 'source')
-  mkdirSync(repo)
-  git(repo, 'init', '-q', '-b', 'main')
+  const tpl = getTemplateRepo()
+  cpSync(tpl.dir, repo, { recursive: true })
   const commit = (text: string) => {
     writeFileSync(join(repo, 'a.txt'), text)
     git(repo, 'add', 'a.txt')
@@ -49,7 +79,7 @@ function fixture() {
   return {
     root,
     repo,
-    base: commit('frozen'),
+    base: tpl.base,
     commit,
     cleanup: () => rmSync(root, { recursive: true, force: true }),
   }
@@ -343,15 +373,17 @@ if (activeProviders.includes('sqlite')) {
     let active = 0
     const queue: Array<() => void> = []
     async function withSlot<T>(fn: () => Promise<T>): Promise<T> {
-      while (active >= MAX_SQLITE_CONCURRENCY) {
+      if (active >= MAX_SQLITE_CONCURRENCY) {
         await new Promise<void>((resolveWait) => queue.push(resolveWait))
+      } else {
+        active++
       }
-      active++
       try {
         return await fn()
       } finally {
-        active--
-        queue.shift()?.()
+        const next = queue.shift()
+        if (next) next()
+        else active--
       }
     }
     for (const point of CRASH_POINTS) {

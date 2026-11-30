@@ -1,11 +1,28 @@
 // RFC-616 §3.2 / §6.3 — digital-employee facts offered to process metrics through the platform contract.
 // RFC-630 §3.2 — also the cases that have not ended (whenever they were created) and the case of a round.
+// RFC-633 §4–§6 — what the statistics projection reads without a viewer: cases by id, who may see each case,
+// the case lists the backfill, the sweep and the start-up marking walk, and whether a case's lifecycle events
+// have all been published.
 //
 // This module stays the only owner of three things the facts are built from: who may see a case, what a case
 // lifecycle event says, and how an employee type is asked about its own content. Process metrics reads none of
 // these tables and interprets none of these documents.
 
-import { and, asc, desc, eq, gte, inArray, lt, ne, or, type SQL } from 'drizzle-orm'
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  gte,
+  inArray,
+  isNotNull,
+  lt,
+  ne,
+  or,
+  sql,
+  type SQL,
+} from 'drizzle-orm'
 import { z } from 'zod'
 
 import {
@@ -16,6 +33,7 @@ import {
   type ProcessEmployeeManifest,
   type ProcessEmployeeTransitionRow,
   type ProcessSubjectEventRow,
+  type ProcessUnitViewerRow,
   type ProcessViewer,
 } from '@/platform/contracts/processFacts'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -71,6 +89,28 @@ const FINAL_APPROVAL_STATUSES: ReadonlySet<string> = new Set([
 const registeredTypeSchema = z.object({ typeRef: employeeTypeRefSchema })
 
 const caseStateSchema = z.enum(['active', 'waiting', 'blocked', 'terminal'])
+
+/** RFC-633 — the states of a case that has not ended, as a positive list the state index can serve. */
+const UNFINISHED_CASE_STATES: readonly ProcessEmployeeCaseRow['state'][] =
+  caseStateSchema.options.filter((state) => state !== 'terminal')
+
+/**
+ * RFC-633 — the outbox kind a case lifecycle event is published through (the only writer of the kind is
+ * `enqueueCaseLifecycleEventTx`, runtimeStore.ts).
+ */
+const CASE_LIFECYCLE_OUTBOX_KIND = 'event-publish'
+
+/**
+ * RFC-633 — outbox states of an entry that is still on its way to the event center: waiting for a worker, or
+ * claimed by one (an expired claim is claimed again). `completed` is published; `failed` is the dispatch's
+ * terminal give-up, which no worker retries, so the case's published history can no longer change through it.
+ */
+const UNPUBLISHED_OUTBOX_STATES = ['pending', 'claimed'] as const
+
+/** A list read with no room reads nothing: drizzle leaves a negative LIMIT out, which reads every row. */
+const noRoom = (limit: number): boolean => !(limit > 0)
+
+const VIEWER_ROLE_ORDER: Readonly<Record<'owner' | 'member', number>> = { owner: 0, member: 1 }
 
 /** The part of a stored lifecycle event this module reads back: the routing facts it published with it. */
 const lifecycleDocumentSchema = z.object({
@@ -168,6 +208,38 @@ function visibleTo(db: PersistenceDb, viewer: ProcessViewer): SQL | undefined {
         .from(employeeCaseMembers)
         .where(eq(employeeCaseMembers.userId, viewer.userId)),
     ),
+  )
+}
+
+/**
+ * RFC-633 — `visibleTo` turned around: the people it lets read each case, the owner and every member (either
+ * member role). Kept next to the rule so the two change together. Ordered by case, owner first, then user.
+ */
+async function caseAudiences(
+  db: PersistenceDb,
+  caseIds: readonly string[],
+): Promise<ProcessUnitViewerRow[]> {
+  const { employeeCases, employeeCaseMembers } = tablesOf(db)
+  const owners = await db
+    .select({ caseId: employeeCases.id, userId: employeeCases.ownerUserId })
+    .from(employeeCases)
+    .where(and(inArray(employeeCases.id, [...caseIds]), isNotNull(employeeCases.ownerUserId)))
+  const members = await db
+    .select({ caseId: employeeCaseMembers.caseId, userId: employeeCaseMembers.userId })
+    .from(employeeCaseMembers)
+    .where(inArray(employeeCaseMembers.caseId, [...caseIds]))
+  const audience = new Map<string, ProcessUnitViewerRow & { readonly role: 'owner' | 'member' }>()
+  const admit = (row: ProcessUnitViewerRow & { readonly role: 'owner' | 'member' }) =>
+    audience.set(`${row.unitId}\u0000${row.userId}\u0000${row.role}`, row)
+  for (const owner of owners)
+    if (owner.userId !== null) admit({ unitId: owner.caseId, userId: owner.userId, role: 'owner' })
+  for (const member of members)
+    admit({ unitId: member.caseId, userId: member.userId, role: 'member' })
+  return [...audience.values()].sort(
+    (left, right) =>
+      (left.unitId < right.unitId ? -1 : left.unitId > right.unitId ? 1 : 0) ||
+      VIEWER_ROLE_ORDER[left.role] - VIEWER_ROLE_ORDER[right.role] ||
+      (left.userId < right.userId ? -1 : left.userId > right.userId ? 1 : 0),
   )
 }
 
@@ -338,6 +410,28 @@ export function createProcessEmployeeFacts(
       }
     }
     return feedback
+  }
+
+  /** RFC-633 — cases in the states, any age, by id after `after`. The states lead the case state index. */
+  async function caseIdsInState(
+    states: readonly ProcessEmployeeCaseRow['state'][],
+    after: string | null,
+    limit: number,
+  ): Promise<string[]> {
+    if (noRoom(limit)) return []
+    const { employeeCases } = tablesOf(db)
+    const rows = await db
+      .select({ caseId: employeeCases.id })
+      .from(employeeCases)
+      .where(
+        and(
+          inArray(employeeCases.state, [...states]),
+          after === null ? undefined : gt(employeeCases.id, after),
+        ),
+      )
+      .orderBy(asc(employeeCases.id))
+      .limit(limit)
+    return rows.map((row) => row.caseId)
   }
 
   return {
@@ -623,6 +717,95 @@ export function createProcessEmployeeFacts(
           text: item.text,
         })),
       )
+    },
+
+    async casesByIds(caseIds) {
+      const ids = bounded(caseIds)
+      if (ids.length === 0) return []
+      const { employeeCases, employeeDefinitions } = tablesOf(db)
+      // No viewer and any state: the rows `case` returns to a viewer who may read every case.
+      const rows = await db
+        .select(caseFields(db))
+        .from(employeeCases)
+        .leftJoin(employeeDefinitions, eq(employeeDefinitions.id, employeeCases.employeeId))
+        .where(inArray(employeeCases.id, ids))
+        .orderBy(asc(employeeCases.id))
+      return rows.map(caseRow)
+    },
+
+    async caseViewers(caseIds) {
+      const ids = bounded(caseIds)
+      if (ids.length === 0) return []
+      return await caseAudiences(db, ids)
+    },
+
+    async casePage(query) {
+      if (noRoom(query.limit)) return []
+      const { employeeCases } = tablesOf(db)
+      // The primary key serves the order and the cursor: case ids are ULIDs, minted in creation order.
+      const rows = await db
+        .select({ caseId: employeeCases.id, createdAt: employeeCases.createdAt })
+        .from(employeeCases)
+        .where(
+          and(
+            query.before === null ? undefined : lt(employeeCases.id, query.before),
+            gte(employeeCases.createdAt, query.notBefore),
+          ),
+        )
+        .orderBy(desc(employeeCases.id))
+        .limit(query.limit)
+      return rows.map((row) => ({ caseId: row.caseId, createdAt: Number(row.createdAt) }))
+    },
+
+    async activeCaseIds(limit) {
+      return await caseIdsInState(['active'], null, limit)
+    },
+
+    async unfinishedCaseIds(after, limit) {
+      return await caseIdsInState(UNFINISHED_CASE_STATES, after, limit)
+    },
+
+    async caseTerminalBetween(query) {
+      if (noRoom(query.limit)) return []
+      const { employeeCases } = tablesOf(db)
+      // `terminal_at` is set exactly while a case is terminal (runtimeStore.ts keeps the first moment).
+      const rows = await db
+        .select({ caseId: employeeCases.id, terminalAt: employeeCases.terminalAt })
+        .from(employeeCases)
+        .where(
+          and(
+            eq(employeeCases.state, 'terminal'),
+            gte(employeeCases.terminalAt, query.from),
+            lt(employeeCases.terminalAt, query.to),
+            query.after === null
+              ? undefined
+              : sql`(${employeeCases.terminalAt}, ${employeeCases.id}) > (${query.after.at}, ${query.after.caseId})`,
+          ),
+        )
+        .orderBy(asc(employeeCases.terminalAt), asc(employeeCases.id))
+        .limit(query.limit)
+      // The range leaves no NULL terminal moment; the guard only narrows the type.
+      return rows.flatMap((row) =>
+        row.terminalAt === null ? [] : [{ caseId: row.caseId, terminalAt: Number(row.terminalAt) }],
+      )
+    },
+
+    async outboxPending(caseIds) {
+      const ids = bounded(caseIds)
+      if (ids.length === 0) return new Set<string>()
+      const { employeeOsOutbox } = tablesOf(db)
+      // Unpublished entries are few: the outbox's state index finds them, the case filter narrows them.
+      const rows = await db
+        .select({ caseId: employeeOsOutbox.caseId })
+        .from(employeeOsOutbox)
+        .where(
+          and(
+            inArray(employeeOsOutbox.state, [...UNPUBLISHED_OUTBOX_STATES]),
+            eq(employeeOsOutbox.kind, CASE_LIFECYCLE_OUTBOX_KIND),
+            inArray(employeeOsOutbox.caseId, ids),
+          ),
+        )
+      return new Set(rows.flatMap((row) => (row.caseId === null ? [] : [row.caseId])))
     },
   }
 }

@@ -9,9 +9,11 @@
 //      Releasing one subscriber keeps the socket; releasing the last closes
 //      it. Different paths get different sockets.
 //   3. path === null ⇒ no subscription.
+//   4. RFC-633: the opt-in `cancelRefetch: false` invalidates without cancelling a refetch in
+//      flight (frames, trailing edge and reconcile alike); without it the call is unchanged.
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query'
 import { render, act } from '@testing-library/react'
 import { setBaseUrl, setToken } from '../src/stores/auth'
 import { useWsInvalidation, type WsInvalidationRules } from '../src/hooks/useWsInvalidation'
@@ -225,6 +227,104 @@ describe('useWsInvalidation — same-path socket sharing (D5 refcount)', () => {
     // numeric epoch.
     utils.rerender(view('/ws/b'))
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['rotated'] })
+  })
+})
+
+// RFC-633 §10: a surface whose refetch can outlast the interval between frames (the observation
+// page) must not have each frame cancel the refetch in flight — TanStack Query 5 cancels by
+// default, so the slow refetch would never finish. `cancelRefetch: false` is opt-in; every other
+// surface keeps the exact single-argument call.
+describe('RFC-633 — cancelRefetch: false keeps the refetch in flight', () => {
+  function OptionProbe({
+    rules,
+    options,
+  }: {
+    rules: WsInvalidationRules<ProbeMsg>
+    options: Parameters<typeof useWsInvalidation<ProbeMsg>>[3]
+  }) {
+    useWsInvalidation<ProbeMsg>('/ws/probe', rules, undefined, options)
+    return null
+  }
+
+  function mountWith(options: Parameters<typeof useWsInvalidation<ProbeMsg>>[3]) {
+    const qc = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } })
+    const invalidateSpy = vi.spyOn(qc, 'invalidateQueries')
+    render(
+      <QueryClientProvider client={qc}>
+        <OptionProbe rules={{ ping: () => [['list']] }} options={options} />
+      </QueryClientProvider>,
+    )
+    return { qc, invalidateSpy, sock: MockSocket.instances[MockSocket.instances.length - 1]! }
+  }
+
+  test('frames, the trailing edge and the reconcile all pass cancelRefetch: false', () => {
+    vi.useFakeTimers()
+    try {
+      const { invalidateSpy, sock } = mountWith({
+        cancelRefetch: false,
+        reconcileOnOpen: () => [['surface']],
+      })
+      act(() => {
+        sock.fireMessage({ type: 'ping', n: 1 })
+        sock.fireMessage({ type: 'ping', n: 2 })
+      })
+      act(() => {
+        vi.advanceTimersByTime(1_100)
+      })
+      act(() => {
+        for (const fn of sock.listeners.open ?? []) fn(null)
+      })
+      const list = invalidateSpy.mock.calls.filter(
+        (call) => JSON.stringify((call[0] as { queryKey: unknown }).queryKey) === '["list"]',
+      )
+      // Leading and trailing edge, each without cancelling what is in flight.
+      expect(list).toHaveLength(2)
+      for (const call of list) expect(call[1]).toEqual({ cancelRefetch: false })
+      expect(invalidateSpy).toHaveBeenCalledWith(
+        { queryKey: ['surface'] },
+        { cancelRefetch: false },
+      )
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('without the option the call is exactly as before: one argument', () => {
+    const { invalidateSpy, sock } = mountWith(undefined)
+    act(() => {
+      sock.fireMessage({ type: 'ping', n: 1 })
+    })
+    expect(invalidateSpy).toHaveBeenCalledTimes(1)
+    expect(invalidateSpy.mock.calls[0]).toEqual([{ queryKey: ['list'] }])
+  })
+
+  test('a refetch in flight survives a frame, and its answer is kept', async () => {
+    const answers: ((value: string) => void)[] = []
+    const { qc, sock } = mountWith({ cancelRefetch: false })
+    qc.setQueryData(['list'], 'first')
+    // An observer keeps the query active, as a mounted page does.
+    const observer = new QueryObserver<string>(qc, {
+      queryKey: ['list'],
+      staleTime: Infinity,
+      queryFn: () =>
+        new Promise<string>((done) => {
+          answers.push(done)
+        }),
+    })
+    const unsubscribe = observer.subscribe(() => undefined)
+    const inFlight = observer.refetch()
+    expect(answers).toHaveLength(1)
+    act(() => {
+      sock.fireMessage({ type: 'ping', n: 1 })
+    })
+    // The frame neither cancelled the request in flight nor started another one.
+    expect(answers).toHaveLength(1)
+    act(() => answers[0]!('second'))
+    await act(async () => {
+      await inFlight
+    })
+    expect(qc.getQueryData(['list'])).toBe('second')
+    unsubscribe()
   })
 })
 

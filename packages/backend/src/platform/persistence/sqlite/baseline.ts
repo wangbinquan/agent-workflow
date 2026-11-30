@@ -2,8 +2,10 @@ import type { HistoryVersion } from '../schema/history/types'
 import type { MetaTableDeclaration } from '../schema/history/meta'
 // One synchronous epoch-2 baseline for native SQLite and provider fixtures.
 import { Database } from 'bun:sqlite'
+import { createHash, randomUUID } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { isAbsolute, join } from 'node:path'
 import { nativeTransactionSync } from '@/db/txSync'
-import { randomUUID } from 'node:crypto'
 import { canonicalSchemaJson } from '@/platform/persistence/schema/canonical'
 import { quoteSchemaIdentifier as quote } from '@/platform/persistence/schema/expressions'
 import { compileMetaTables } from '@/platform/persistence/schema/history/meta'
@@ -25,6 +27,52 @@ interface BaselineDefinition {
 }
 const snapshots = new WeakMap<HistoryVersion, Uint8Array>()
 const TEMPLATE_GENERATION = 'dbg_sqlite_baseline_template'
+
+function sqliteFixtureCacheDir(): string | null {
+  const raw = process.env.AW_TEST_FIXTURE_CACHE_DIR?.trim()
+  if (!raw || !isAbsolute(raw)) return null
+  return raw
+}
+
+export function sqliteBaselineTemplateCacheKey(definition: BaselineDefinition): string {
+  const { head, metaTables } = definition
+  return createHash('sha256')
+    .update(
+      JSON.stringify([
+        head.contract.version,
+        head.contract.contract.digest,
+        head.sqlite.digest,
+        head.postgresql.digest,
+        compileMetaTables('sqlite', metaTables),
+      ]),
+    )
+    .digest('hex')
+    .slice(0, 24)
+}
+
+function sqliteBaselineTemplateFilePath(definition: BaselineDefinition): string | null {
+  const dir = sqliteFixtureCacheDir()
+  if (!dir) return null
+  return join(dir, `sqlite-template-${sqliteBaselineTemplateCacheKey(definition)}.sqlite`)
+}
+
+function writeAtomicCacheBytes(path: string, bytes: Uint8Array): void {
+  const dir = sqliteFixtureCacheDir()
+  if (!dir) return
+  const tempPath = `${path}.tmp.${process.pid}.${randomUUID()}`
+  try {
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(tempPath, bytes)
+    renameSync(tempPath, path)
+  } catch {
+    try {
+      rmSync(tempPath, { force: true })
+    } catch {
+      /* ignore best-effort cleanup */
+    }
+  }
+}
+
 function registry(definition: BaselineDefinition): SchemaRegistry {
   const contract = definition.head.contract.contract
   return {
@@ -92,9 +140,22 @@ export function installSqliteBaseline(
     database.exec(`PRAGMA foreign_keys = ${foreignKeys ? 'ON' : 'OFF'}`)
   }
 }
+
 export function serializeSqliteBaseline(definition: BaselineDefinition): Uint8Array {
   const cached = snapshots.get(definition.head)
   if (cached) return cached
+  const cacheFile = sqliteBaselineTemplateFilePath(definition)
+  if (cacheFile && existsSync(cacheFile)) {
+    try {
+      const diskBytes = new Uint8Array(readFileSync(cacheFile))
+      if (diskBytes.byteLength > 0) {
+        snapshots.set(definition.head, diskBytes)
+        return diskBytes
+      }
+    } catch {
+      /* rebuild on unreadable cache entry */
+    }
+  }
   const database = new Database(':memory:')
   try {
     installSqliteBaseline(definition, database, {
@@ -104,11 +165,70 @@ export function serializeSqliteBaseline(definition: BaselineDefinition): Uint8Ar
     })
     const snapshot = database.serialize()
     snapshots.set(definition.head, snapshot)
+    if (cacheFile) writeAtomicCacheBytes(cacheFile, snapshot)
     return snapshot
   } finally {
     database.close()
   }
 }
+
+export function ensureSqliteBaselineTemplateFile(definition: BaselineDefinition): string | null {
+  const cacheFile = sqliteBaselineTemplateFilePath(definition)
+  if (!cacheFile) return null
+  if (!existsSync(cacheFile)) {
+    const bytes = serializeSqliteBaseline(definition)
+    if (!existsSync(cacheFile)) writeAtomicCacheBytes(cacheFile, bytes)
+  }
+  return existsSync(cacheFile) ? cacheFile : null
+}
+
+/**
+ * RFC-635 Track B1: shared metadata-stamping transaction for both in-memory deserialized
+ * baselines (`hydrateSqliteBaseline`) and template-copied on-disk DBs (`openDb`).
+ */
+export function stampHydratedSqliteBaselineMetadata(
+  definition: BaselineDefinition,
+  database: Database,
+  options: SqliteBaselineOptions = {},
+): void {
+  const now = options.now ?? Date.now()
+  const generationId = options.generationId ?? `dbg_test_${randomUUID()}`
+  database.exec('PRAGMA foreign_keys = ON')
+  nativeTransactionSync(database, () => {
+    database.query('UPDATE aw_meta_schema_history SET applied_at = ?').run(now)
+    database.query('UPDATE aw_meta_first_write SET generation_id = ?').run(generationId)
+    database
+      .query('UPDATE aw_meta_generations SET generation_id = ?, created_at = ?, activated_at = ?')
+      .run(generationId, now, now)
+    // Only install-time cells vary between hydrated copies; keys and literal seeds are fixed.
+    for (const contribution of registry(definition).contributions)
+      for (const seed of contribution.seeds ?? []) {
+        const table = contribution.tables.find((table) => table.id === seed.table)!
+        for (const row of seed.rows) {
+          const timed = Object.entries(row).filter(
+            ([, value]) => typeof value === 'object' && value !== null,
+          )
+          if (!timed.length) continue
+          const keys = table.primaryKey.map((key) => {
+            const value = row[key]
+            if (value === undefined || typeof value === 'object')
+              throw new Error('Install seed requires literal primary keys')
+            return typeof value === 'boolean' ? Number(value) : value
+          })
+          database
+            .query(
+              `UPDATE ${quote(table.id)} SET ${timed.map(([column]) => `${quote(column)} = ?`).join(', ')} WHERE ${table.primaryKey.map((key) => `${quote(key)} = ?`).join(' AND ')}`,
+            )
+            .run(...timed.map(() => now), ...keys)
+        }
+      }
+    if (options.bootstrap !== 'required')
+      database.exec(
+        "UPDATE auth_login_policy SET bootstrap_completed_at = coalesce(bootstrap_completed_at, 0) WHERE id = 'global'",
+      )
+  })
+}
+
 /** Deserialize a pre-serialized SQLite baseline template and stamp per-instance metadata. */
 export function hydrateSqliteBaseline(
   definition: BaselineDefinition,
@@ -116,43 +236,8 @@ export function hydrateSqliteBaseline(
   options: SqliteBaselineOptions = {},
 ): Database {
   const database = Database.deserialize(serialized)
-  const now = options.now ?? Date.now()
-  const generationId = options.generationId ?? `dbg_test_${randomUUID()}`
   try {
-    database.exec('PRAGMA foreign_keys = ON')
-    nativeTransactionSync(database, () => {
-      database.query('UPDATE aw_meta_schema_history SET applied_at = ?').run(now)
-      database.query('UPDATE aw_meta_first_write SET generation_id = ?').run(generationId)
-      database
-        .query('UPDATE aw_meta_generations SET generation_id = ?, created_at = ?, activated_at = ?')
-        .run(generationId, now, now)
-      // Only install-time cells vary between hydrated copies; keys and literal seeds are fixed.
-      for (const contribution of registry(definition).contributions)
-        for (const seed of contribution.seeds ?? []) {
-          const table = contribution.tables.find((table) => table.id === seed.table)!
-          for (const row of seed.rows) {
-            const timed = Object.entries(row).filter(
-              ([, value]) => typeof value === 'object' && value !== null,
-            )
-            if (!timed.length) continue
-            const keys = table.primaryKey.map((key) => {
-              const value = row[key]
-              if (value === undefined || typeof value === 'object')
-                throw new Error('Install seed requires literal primary keys')
-              return typeof value === 'boolean' ? Number(value) : value
-            })
-            database
-              .query(
-                `UPDATE ${quote(table.id)} SET ${timed.map(([column]) => `${quote(column)} = ?`).join(', ')} WHERE ${table.primaryKey.map((key) => `${quote(key)} = ?`).join(' AND ')}`,
-              )
-              .run(...timed.map(() => now), ...keys)
-          }
-        }
-      if (options.bootstrap !== 'required')
-        database.exec(
-          "UPDATE auth_login_policy SET bootstrap_completed_at = coalesce(bootstrap_completed_at, 0) WHERE id = 'global'",
-        )
-    })
+    stampHydratedSqliteBaselineMetadata(definition, database, options)
     return database
   } catch (error) {
     database.close()

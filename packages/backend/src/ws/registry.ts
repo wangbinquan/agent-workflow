@@ -38,6 +38,7 @@ import type { ServerWebSocket } from 'bun'
 import type {
   IntentSessionWsMessage,
   McpRuntimeTestWsMessage,
+  ObservationWsMessage,
   PresenceWsMessage,
   MemoryDistillJobWsMessage,
   ScheduledTaskWsMessage,
@@ -70,8 +71,10 @@ import {
   INTENT_SESSIONS_CHANNEL,
   intentSessionsBroadcaster,
   MCP_RUNTIME_TESTS_CHANNEL,
+  OBSERVATION_CHANNEL,
   PRESENCE_CHANNEL,
   mcpRuntimeTestsBroadcaster,
+  observationBroadcaster,
   presenceBroadcaster,
   SCHEDULED_TASK_CHANNEL,
   scheduledTaskBroadcaster,
@@ -90,6 +93,7 @@ import {
   type WorkgroupsBroadcastContext,
   type WorkflowsBroadcastContext,
   type McpRuntimeTestBroadcastContext,
+  type ObservationBroadcastContext,
   type TasksListBroadcastContext,
 } from './broadcaster'
 
@@ -114,6 +118,7 @@ export interface ChannelParamsByKind {
   'intent-sessions': { kind: 'intent-sessions' }
   'mcp-runtime-tests': { kind: 'mcp-runtime-tests' }
   presence: { kind: 'presence' }
+  observation: { kind: 'observation' }
 }
 
 export interface ChannelMessageByKind {
@@ -129,6 +134,7 @@ export interface ChannelMessageByKind {
   'intent-sessions': IntentSessionWsMessage
   'mcp-runtime-tests': McpRuntimeTestWsMessage
   presence: PresenceWsMessage
+  observation: ObservationWsMessage
 }
 
 /** Process-local metadata delivered beside frames; never part of JSON wire. */
@@ -145,6 +151,7 @@ export interface ChannelBroadcastContextByKind {
   'intent-sessions': never
   'mcp-runtime-tests': McpRuntimeTestBroadcastContext
   presence: never
+  observation: ObservationBroadcastContext
 }
 
 export type WsChannelKind = keyof ChannelParamsByKind
@@ -956,6 +963,49 @@ export const WS_CHANNELS: WsChannelRegistry = {
       })
     },
   },
+  // RFC-633 §10 —— 运行观测的统计已变。整条连接在升级时由 `tasks:read` 挡住（与读统计的 HTTP 路由同一个权限点）：
+  // `observation.changed` / `.backfill` / `.lag` 只说「哪些范围换了版本」，不带数字，可见范围由每次重取自己判，
+  // 所以发给通道上的每条连接；`observation.job` 带的是一个统计任务的进度，只发给正在看那个任务的账号
+  // （投影把关注者随帧放在进程内上下文里，不上线）。
+  // 它取代 2026-10-14 随 RFC-371 v2 退役的观测通道，路径不同（`/ws/observation`）。
+  observation: {
+    kind: 'observation',
+    revalidation: {
+      refreshActor: true,
+      cache: {
+        kind: 'none',
+        why: 'pure in-memory check on the job watchers the producer attaches to each job frame',
+      },
+      rerunUpgradeGate: true,
+    },
+    helloName: () => 'observation',
+    pathRe: /^\/ws\/observation$/,
+    samplePath: '/ws/observation',
+    parse: () => ({ kind: 'observation' }),
+    broadcaster: observationBroadcaster,
+    channelKeyOf: () => OBSERVATION_CHANNEL,
+    upgradeGate: async (_channels, actor) =>
+      actor.permissions.has('tasks:read')
+        ? true
+        : {
+            code: 'permission-required',
+            message: 'observation channel requires tasks:read',
+          },
+    frameGate: async (ctx, msg, context) => observationFrameVisible(ctx.actor, msg, context),
+  },
+}
+
+/**
+ * RFC-633 §10 —— who receives an `/ws/observation` frame: a job frame only an account the producer
+ * named as one of the job's watchers; every other frame everyone on the (already gated) channel.
+ */
+export function observationFrameVisible(
+  actor: Actor,
+  msg: ObservationWsMessage,
+  context: ObservationBroadcastContext | undefined,
+): boolean {
+  if (msg.type !== 'observation.job') return true
+  return context?.kind === 'observation.job-watchers' && context.userIds.has(actor.user.id)
 }
 
 /** Registry iteration order == the pre-registry parseChannel check order. */

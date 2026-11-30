@@ -17,9 +17,9 @@ import {
   OBSERVATION_NO_CAPABILITY,
   OBSERVATION_RECENT_UNITS,
   OBSERVATION_TYPES,
-  OBSERVATION_UNIT_LIMIT,
   processSystemWorkOfCall,
   type ObservationCapabilityRef,
+  type ObservationCoverage,
   type ObservationScopes,
   type ObservationScopesQuery,
   type ObservationType,
@@ -33,6 +33,8 @@ import type { ObservationQueries } from './observationApi'
 import { createSummaryQuery } from './observationSummary'
 import { requestOf, scopeTargetOf } from './observationScope'
 import {
+  MEMORY_ENGINE_COVERAGE,
+  MEMORY_ENGINE_UNIT_LIMIT,
   createScopeLoader,
   scopeRowAttributes,
   scopeRowCapability,
@@ -53,17 +55,20 @@ export function createObservationQueries(deps: {
   readonly sources: ProcessSources
   readonly actual: ActualSpend
   readonly clock?: () => number
+  /** RFC-633: the statistics' coverage one unit's detail reports (complete by default). */
+  readonly coverage?: (now: number) => Promise<ObservationCoverage>
 }): ObservationQueries {
   const clock = deps.clock ?? Date.now
   const loader = createScopeLoader(deps.sources)
   const context = { sources: deps.sources, loader, clock }
+  const unitContext = deps.coverage === undefined ? context : { ...context, coverage: deps.coverage }
   const tables = createCallTables(context)
   return {
     scopes: createScopeList(context),
     summary: createSummaryQuery(context),
     units: createUnitList(context),
     calls: (actor, query) => tables.calls(actor, query),
-    unit: createUnitDetail(context),
+    unit: createUnitDetail(unitContext),
     unitCalls: (actor, params, query) => tables.unitCalls(actor, params, query),
     live: createLiveState(context),
     actual: (actor, query) => deps.actual.actual(actor, query),
@@ -102,7 +107,7 @@ function createScopeList(deps: {
       from: query.from,
       to: query.to,
       viewerScope: request.viewerScope,
-      partial: false,
+      coverage: MEMORY_ENGINE_COVERAGE,
       types: OBSERVATION_TYPES.map((type) => ({ type, units: 0, capabilities: [] })),
       recentUnits: oneCapability && position.type !== 'platform' ? [] : null,
       revisions: oneCapability && versioned ? [] : null,
@@ -110,7 +115,7 @@ function createScopeList(deps: {
     if (!request.readable) return empty
 
     const [found, platform] = await Promise.all([
-      loader.windowRows(viewer, { type: null, capability: null }, window, OBSERVATION_UNIT_LIMIT),
+      loader.windowRows(viewer, { type: null, capability: null }, window, MEMORY_ENGINE_UNIT_LIMIT),
       sources.calls.aggregate({ scope: tasklessScopeOf(viewer), ...window }, 'kind'),
     ])
     const counts = new Map<string, CapabilityCount>()
@@ -190,7 +195,7 @@ function createScopeList(deps: {
         viewer,
         scopeTargetOf(position),
         window,
-        OBSERVATION_UNIT_LIMIT,
+        MEMORY_ENGINE_UNIT_LIMIT,
       )
       recentUnits = own.rows.slice(0, OBSERVATION_RECENT_UNITS).map((row) => ({
         id: scopeRowId(row),
@@ -209,6 +214,6 @@ function createScopeList(deps: {
           .sort((a, b) => b.revision - a.revision)
       }
     }
-    return { ...empty, partial: found.partial, types, recentUnits, revisions }
+    return { ...empty, types, recentUnits, revisions }
   }
 }

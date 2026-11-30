@@ -105,11 +105,11 @@ const SAMPLE_SESSION: SessionViewResponse = {
   },
 }
 
-const originalFetch = globalThis.fetch
 beforeEach(() => {
-  globalThis.fetch = vi.fn(
-    async () => new Response(JSON.stringify(SAMPLE_SESSION), { status: 200 }),
-  ) as unknown as typeof globalThis.fetch
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response(JSON.stringify(SAMPLE_SESSION), { status: 200 })),
+  )
 })
 afterEach(() => {
   // Unmount React via testing-library first so portaled children (the
@@ -117,7 +117,7 @@ afterEach(() => {
   // Wiping document.body.innerHTML before cleanup() races React's
   // removeChild and crashes happy-dom.
   cleanup()
-  globalThis.fetch = originalFetch
+  vi.unstubAllGlobals()
 })
 
 describe('Session attempts dropdown picker', () => {

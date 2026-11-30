@@ -8,6 +8,7 @@ import {
   index,
 } from '@/platform/persistence/schema/dsl'
 import { materializeDrizzle } from '@/platform/persistence/schema/drizzle'
+import { projectionTableDefinitions } from './projectionSchema'
 
 const owner = defineContribution('run-observability')
 
@@ -230,5 +231,7 @@ export const schemaContribution = {
     observationPricesDefinition,
     observationOperationsDefinition,
     observationInsightAnalysesDefinition,
+    // RFC-633: the statistics projection (epoch-2 history 0015–0020).
+    ...projectionTableDefinitions,
   ],
 } as const

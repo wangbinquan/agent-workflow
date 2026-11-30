@@ -20,6 +20,7 @@ import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, or } from 'dri
 import { ulid } from 'ulid'
 import { taskSubjectFromDefinition } from '../domain/taskSubject'
 import { taskWorkgroupConfigSelection } from './taskWorkgroupConfig'
+import { taskFactsChangedAfterCommit } from './taskFactChanges'
 
 import { databaseSessionFor, engineOf } from '@/platform/persistence/databaseTransaction'
 
@@ -1061,6 +1062,14 @@ export function createTaskRecoveryOperations(
           transitions.push(Object.freeze({ row, kind: 'promoted' as const }))
         }
       }
+      // RFC-633 §2.3: the one writer of lifecycle alerts (stuck-task detector and invariant scan,
+      // on the routes, the background loops and the maintenance Worker) — an opened, promoted or
+      // resolved alert changes its task's facts. The Worker's database has no sink attached; the
+      // daemon hears its deltas through the maintenance service instead.
+      taskFactsChangedAfterCommit(db, [
+        ...resolvedTaskIds,
+        ...transitions.map((transition) => transition.row.taskId),
+      ])
       return Object.freeze({
         newAlerts,
         promotedAlerts,

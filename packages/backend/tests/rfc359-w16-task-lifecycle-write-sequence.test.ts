@@ -359,6 +359,8 @@ describeEachProvider('RFC-359 lifecycle physical write sequence', (harness) => {
     ])
     expect(durable.deliveries.map(({ consumerId, state }) => ({ consumerId, state }))).toEqual([
       { consumerId: 'event-center.task-lifecycle', state: 'pending' },
+      // RFC-633 §2.3：运行统计投影按任务置标记的持久消费者，同样必须在投递名单上。
+      { consumerId: 'observation-projection-task', state: 'pending' },
       { consumerId: 'task-child-budget', state: 'pending' },
       { consumerId: 'task-execution-watch', state: 'pending' },
       // RFC-366：任务执行结束的记忆提炼消费者。它**必须**在这张投递名单上——

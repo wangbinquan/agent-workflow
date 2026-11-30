@@ -132,7 +132,9 @@ export function describeV1Providers(
       const getManifest = () =>
         (manifest ??= prepareRfc395SourceManifest({
           provider,
-          referencePool: provider === 'postgresql' ? h.referencePool : undefined,
+          ensureReferencePool:
+            provider === 'postgresql' ? () => h.ensureReferencePool() : undefined,
+          identityUrl: provider === 'postgresql' ? h.referenceIdentityUrl : undefined,
           build(original, { history, postgresqlMajor, cacheKey }) {
             // Preserve existing in-isolate preparation reuse, including cache-disabled runs.
             // Enabled materializations deserialize separate graphs rather than exposing this value.
@@ -342,6 +344,6 @@ export function describeV1Providers(
       body(extended)
     },
     fixtures.initialKey,
-    options.resetStrategy ?? 'clone',
+    options.resetStrategy ?? 'truncate',
   )
 }

@@ -81,6 +81,40 @@ export type ProcessTaskUnitLookup =
       readonly employeeHost: { readonly caseId: string | null; readonly roundId: string | null }
     }
 
+/**
+ * RFC-633 §4 step 2 — what the statistics projection finds for a task id. It reads every task
+ * (no viewer). `unit`: a task of a unit kind, with its row as `units` lists it (any status);
+ * `employee-host`: a digital employee's internal host task (the case and round it serves;
+ * `caseId` null for the host of an agent or script action); `other`: a task of a retired or
+ * unknown kind, which belongs to no unit.
+ */
+export type ProcessTaskProjectionLookup =
+  | { readonly taskId: string; readonly kind: 'unit'; readonly unit: ProcessTaskUnitRow }
+  | ({ readonly taskId: string; readonly kind: 'employee-host' } & ProcessTaskProjectionBasics & {
+      readonly caseId: string | null
+      readonly roundId: string | null
+    })
+  | ({ readonly taskId: string; readonly kind: 'other' } & ProcessTaskProjectionBasics & {
+      readonly subjectKind: string
+    })
+
+/** What every looked-up task carries. */
+export interface ProcessTaskProjectionBasics {
+  readonly ownerUserId: string | null
+  readonly startedAt: number
+  /** Raw task status: task-execution's terminal statuses include `interrupted`. */
+  readonly status: TaskStatus
+  readonly finishedAt: number | null
+}
+
+/** RFC-633 §3.3 — who may see a unit: the rule the fact ports apply to viewers. */
+export interface ProcessUnitViewerRow {
+  /** The task id, or the case id. */
+  readonly unitId: string
+  readonly userId: string
+  readonly role: 'owner' | 'collaborator' | 'observer' | 'member'
+}
+
 /** Where a task belongs, for attributing what it consumed. */
 export interface ProcessTaskLineageRow {
   readonly taskId: string
@@ -263,6 +297,40 @@ export interface ProcessTaskFacts {
       readonly subjectKind: string
     }[]
   >
+
+  // RFC-633 — what the statistics projection reads. No viewer: it projects every task, and
+  // applies visibility itself when it is read (`observation_unit_viewers`).
+
+  /** Where each task belongs (design §4 step 2); ids with no task row (or a soft-deleted one) are absent. */
+  projectionLookup(taskIds: readonly string[]): Promise<readonly ProcessTaskProjectionLookup[]>
+  /** Owner, collaborators and observers of each task (`taskAuthorization.ts` visibility rule). */
+  viewers(taskIds: readonly string[]): Promise<readonly ProcessUnitViewerRow[]>
+  /** The tasks above each task, nearest first; a root task has none. */
+  ancestors(
+    taskIds: readonly string[],
+  ): Promise<readonly { readonly taskId: string; readonly ancestorIds: readonly string[] }[]>
+  /**
+   * Every task (any kind, child tasks included), newest first by (started_at, id), strictly
+   * before the cursor, none that started before `notBefore` (design §6).
+   */
+  page(query: {
+    readonly before: { readonly startedAt: number; readonly taskId: string } | null
+    readonly notBefore: number
+    readonly limit: number
+  }): Promise<readonly { readonly taskId: string; readonly startedAt: number }[]>
+  /** Tasks in status `running` (design §5.3), at most `limit`. */
+  runningTaskIds(limit: number): Promise<readonly string[]>
+  /** Tasks not in a terminal status (`interrupted` is terminal), any age, by id after `after`. */
+  unfinishedTaskIds(after: string | null, limit: number): Promise<readonly string[]>
+  /** Tasks in status `interrupted`, any age, by id after `after` (they are in "当前" until archived). */
+  interruptedTaskIds(after: string | null, limit: number): Promise<readonly string[]>
+  /** Tasks whose terminal moment (`finished_at` of a terminal status) is in [from, to), oldest first. */
+  terminalBetween(query: {
+    readonly from: number
+    readonly to: number
+    readonly after: { readonly at: number; readonly taskId: string } | null
+    readonly limit: number
+  }): Promise<readonly { readonly taskId: string; readonly terminalAt: number }[]>
 }
 
 // --- task-execution: workgroup ----------------------------------------------------
@@ -599,6 +667,38 @@ export interface ProcessEmployeeFacts {
   manifest(typeId: string, typeRevision: number): Promise<ProcessEmployeeManifest | null>
   /** Feedback people wrote, through the type's own projection. */
   texts(caseIds: readonly string[]): Promise<readonly ProcessTextItem[]>
+
+  // RFC-633 — what the statistics projection reads (no viewer; see ProcessTaskFacts).
+
+  /** Cases by id, any state; ids that name no case are absent. */
+  casesByIds(caseIds: readonly string[]): Promise<readonly ProcessEmployeeCaseRow[]>
+  /** Owner and members of each case (`processEmployeeFacts.ts` visibility rule), role `owner` / `member`. */
+  caseViewers(caseIds: readonly string[]): Promise<readonly ProcessUnitViewerRow[]>
+  /**
+   * Case ids newest first by primary key (a ULID: the order of creation), strictly before
+   * `before`, none created before `notBefore` (design §6).
+   */
+  casePage(query: {
+    readonly before: string | null
+    readonly notBefore: number
+    readonly limit: number
+  }): Promise<readonly { readonly caseId: string; readonly createdAt: number }[]>
+  /** Cases in state `active` (design §5.3), at most `limit`. */
+  activeCaseIds(limit: number): Promise<readonly string[]>
+  /** Cases not terminal, any age, by id after `after`. */
+  unfinishedCaseIds(after: string | null, limit: number): Promise<readonly string[]>
+  /** Cases whose `terminal_at` is in [from, to), oldest first. */
+  caseTerminalBetween(query: {
+    readonly from: number
+    readonly to: number
+    readonly after: { readonly at: number; readonly caseId: string } | null
+    readonly limit: number
+  }): Promise<readonly { readonly caseId: string; readonly terminalAt: number }[]>
+  /**
+   * Cases whose lifecycle outbox still holds an entry not yet published to the event center: their
+   * state history may still change (design §4 step 6), so they are not final.
+   */
+  outboxPending(caseIds: readonly string[]): Promise<ReadonlySet<string>>
 }
 
 /** The subject type case lifecycle events are published under. */

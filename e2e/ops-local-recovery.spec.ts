@@ -26,6 +26,7 @@ import { expect, test } from '@playwright/test'
 import { RELEASE_CLI_TIMEOUT_MS, runCommandResult } from './command'
 import { defaultBinaryPath, startDaemon, type DaemonHandle } from './harness'
 
+test.describe.configure({ mode: 'parallel' })
 test.setTimeout(180_000)
 
 const PASSWORD = 'Rfc319LockoutPass!1'

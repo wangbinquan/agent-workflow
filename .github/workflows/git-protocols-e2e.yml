@@ -82,6 +82,8 @@ jobs:
     # Pinned, not ubuntu-latest: Playwright 1.60.0 cannot install Chromium on ubuntu-26.04
     # (ubuntu-latest since 2026-11-03).
     runs-on: ubuntu-24.04
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.ms-playwright
     steps:
       - uses: actions/checkout@v5
 
@@ -97,6 +99,58 @@ jobs:
           docker compose -f scripts/git-protocols/docker-compose.test.yml up -d
           echo "Gitea container starting; healthcheck will block downstream."
 
+      - name: Cache compiled frontend dist
+        id: frontend-dist-cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            packages/frontend/dist
+            packages/frontend/.dist-input-digest
+          key: frontend-dist-v1-${{ hashFiles('packages/frontend/src/**', 'packages/frontend/public/**', 'packages/frontend/index.html', 'packages/frontend/package.json', 'packages/frontend/vite.config.ts', 'packages/frontend/devProxy.ts', 'packages/frontend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'tsconfig.base.json', 'bun.lock') }}
+
+      - name: Verify cached frontend dist
+        id: frontend-dist-valid
+        shell: bash
+        env:
+          FRONTEND_DIST_CACHE_HIT: ${{ steps.frontend-dist-cache.outputs.cache-hit }}
+          AW_FRONTEND_DIST_KEY: frontend-dist-v1-${{ hashFiles('packages/frontend/src/**', 'packages/frontend/public/**', 'packages/frontend/index.html', 'packages/frontend/package.json', 'packages/frontend/vite.config.ts', 'packages/frontend/devProxy.ts', 'packages/frontend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'tsconfig.base.json', 'bun.lock') }}
+        run: |
+          set -euo pipefail
+          if [ "$FRONTEND_DIST_CACHE_HIT" = "true" ] \
+            && [ -f packages/frontend/dist/index.html ] \
+            && [ -f packages/frontend/.dist-input-digest ] \
+            && [ "$(tr -d '[:space:]' < packages/frontend/.dist-input-digest)" = "$AW_FRONTEND_DIST_KEY" ]; then
+            echo "usable=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "usable=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Cache compiled system-mocks binaries
+        id: mocks-cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            dist/stub-opencode-*
+            dist/system-mock-tool-*
+            dist/.mock-input-digest
+          key: system-mocks-bin-v1-${{ runner.os }}-${{ runner.arch }}-bun-1.4.3-${{ hashFiles('packages/system-mocks/src/**', 'packages/system-mocks/package.json', 'packages/system-mocks/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'packages/shared/tsconfig.json', 'scripts/build-binary.ts', 'tsconfig.base.json', 'package.json', 'bun.lock') }}
+
+      - name: Cache bun package downloads (slim)
+        if: steps.frontend-dist-valid.outputs.usable == 'true'
+        uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-e2e-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-e2e-
+
+      - name: Cache bun package downloads (full)
+        if: steps.frontend-dist-valid.outputs.usable != 'true'
+        uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-
+
       - name: Seed admin user / token / repo
         # The script exits 0 only on success — non-zero short-circuits
         # the whole job (no cleanup ambiguity).
@@ -108,14 +162,62 @@ jobs:
           # Each `KEY=VAL` line into the workflow env for subsequent steps.
           grep -E '^[A-Z_]+=' /tmp/seed.env >> "$GITHUB_ENV"
 
-      - name: Install dependencies
+      - name: Install dependencies (slim — reuse cached frontend dist)
+        if: steps.frontend-dist-valid.outputs.usable == 'true'
+        shell: bash
+        run: bun install --frozen-lockfile --filter '!@agent-workflow/frontend'
+
+      - name: Install dependencies (full — rebuild frontend dist)
+        if: steps.frontend-dist-valid.outputs.usable != 'true'
+        shell: bash
         run: bun install --frozen-lockfile
 
       - name: Build daemon binary (spec spawns it via harness)
-        run: bun run build:binary:e2e
+        shell: bash
+        env:
+          AW_FRONTEND_DIST_KEY: frontend-dist-v1-${{ hashFiles('packages/frontend/src/**', 'packages/frontend/public/**', 'packages/frontend/index.html', 'packages/frontend/package.json', 'packages/frontend/vite.config.ts', 'packages/frontend/devProxy.ts', 'packages/frontend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'tsconfig.base.json', 'bun.lock') }}
+        run: |
+          chmod +x dist/stub-opencode-* dist/system-mock-tool-* 2>/dev/null || true
+          bun run build:binary:e2e -- --e2e-only --reuse-frontend-dist --reuse-cached-mocks
 
-      - name: Install Playwright (chromium only — git spec is headless API-driven)
-        run: bunx playwright install --with-deps chromium
+      - name: Resolve Playwright version for browser cache key
+        id: pw-ver
+        shell: bash
+        run: |
+          ver=$(bun -e "console.log(JSON.parse(require('node:fs').readFileSync('node_modules/@playwright/test/package.json','utf8')).version)")
+          echo "version=${ver}" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright headless shell browser
+        id: pw-cache
+        uses: actions/cache@v6
+        with:
+          path: ${{ env.PLAYWRIGHT_BROWSERS_PATH }}
+          key: ${{ runner.os }}-playwright-shell-v1-${{ steps.pw-ver.outputs.version }}
+
+      - name: Install Playwright headless shell (chromium only — git spec is headless API-driven)
+        if: steps.pw-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: bunx playwright install --with-deps --only-shell chromium
+
+      - name: Install Playwright system deps (cache hit, Linux only)
+        if: steps.pw-cache.outputs.cache-hit == 'true' && runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          BINS=()
+          for candidate in \
+            "$PLAYWRIGHT_BROWSERS_PATH"/chromium_headless_shell-*/chrome-headless-shell-linux64/chrome-headless-shell \
+            "$PLAYWRIGHT_BROWSERS_PATH"/chromium-*/chrome-linux64/chrome; do
+            if [ -x "$candidate" ]; then
+              BINS+=("$candidate")
+            fi
+          done
+          if [ "${#BINS[@]}" -eq 0 ] || ! ldd_out=$(LC_ALL=C ldd "${BINS[@]}" 2>&1) || [[ "$ldd_out" == *"not found"* ]]; then
+            bunx playwright install-deps chromium
+          else
+            echo "All Playwright Chromium shared libraries already satisfied on runner image; skipping install-deps."
+          fi
 
       - name: Run git-protocols spec
         env:

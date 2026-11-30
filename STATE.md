@@ -1,3 +1,8 @@
+## 2026-11-29 RFC-635 CI 全链路二次深度提速——E2E LPT 与去录屏、后端应用批跑池与 PG 脏表重置、原生工具链及精准分层（In Progress；`design/RFC-635-ci-e2e-lpt-backend-pool-pg-smart-reset-toolchain-and-tiering/`）
+
+- **来由**：RFC-634 收口后，用户 2026-11-29 询问「你继续看下，还有没有下一步优化手段」，审阅基于 RFC-634 托管实测与全仓二次深度剖析给出的 Track A–D（17 项零质量妥协主线）与 Track E（原生 `oxlint-tsgolint`/`tsgo`、纯前端跳过跨 OS `os-core` E2E、`--only-shell` 与 `vmThreads`）后指令「全部推进直到完成实现并上库」。
+- **现状**：Track A–E 全部生产代码、脚本、14 份 workflow 与测试用例均已完成，本地集中验证通过（RFC-635 零错零警），独立只读功能实现门 Round 3 **PASS（0 P0 / 0 P1 / 0 P2）**；待同树并发 RFC-633 在制品就绪后上库并执行托管 CI / Nightly 验收与 timings 刷新。
+
 ## 2026-11-29 RFC-634 CI PostgreSQL 内存引擎调优、后端调度与冷启动治理、前端双层并发、E2E/视觉加速及精准分层（Done；`a192aa0a5` / `ab4dadfb5` / `9069b04a8` / `25c7970c9` / `c545e91c9` / `e7267c7cf` / `7e73c2583` / `bc37095c1`；`design/RFC-634-ci-pg-tmpfs-scheduler-vitest-e2e-and-tiering-acceleration/`）
 
 - **来由**：RFC-632 收口后，用户 2026-11-29 询问「针对CI效率还能继续做哪些」，审阅基于 RFC-632 托管实测与全仓源码二次审计定位的 Track A 1–10（零覆盖收缩）与 Track B B1–B3（精准路径分层）后回复「全部推进直到完成实现并上库」。

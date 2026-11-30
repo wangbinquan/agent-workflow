@@ -89,6 +89,7 @@ export type RunPhaseFn = (
 export interface RunPhaseOptions {
   repoRoot?: string
   baseEnv?: Record<string, string | undefined>
+  templateSlot?: number
 }
 
 export interface P0MutationCoordinatorOptions {
@@ -106,7 +107,10 @@ export interface P0MutationCoordinatorOptions {
 export interface P0MutationCoordinator {
   tryClaimReadyTask: () => P0ScheduledTask | null
   awaitNextTask: () => Promise<P0ScheduledTask | null>
-  executeTask: (task: P0ScheduledTask) => Promise<void>
+  executeTask: (
+    task: P0ScheduledTask,
+    options?: { readonly templateSlot?: number },
+  ) => Promise<void>
   finalize: () => P0MutationRunSummary
 }
 
@@ -855,6 +859,14 @@ export async function runPhase(
     AW_TEST_PROVIDERS: provider,
     FORCE_COLOR: '0',
     NO_COLOR: '1',
+    ...(provider === 'postgresql' &&
+    options?.templateSlot !== undefined &&
+    Number.isInteger(options.templateSlot) &&
+    options.templateSlot >= 0 &&
+    options.templateSlot <= 7
+      ? { AW_TEST_PG_TEMPLATE_SLOT: String(options.templateSlot) }
+      : {}),
+    ...(baseEnv.CI === 'true' ? { AW_TEST_JOB_IMMUTABLE_ROOT: '1' } : {}),
   }
   delete env['RFC359_P0_MUTATION']
   if (phase.mutation) env['RFC359_P0_MUTATION'] = phase.mutation
@@ -1164,12 +1176,21 @@ export function createP0MutationCoordinator(
     }
   }
 
-  const executeTask = async (task: P0ScheduledTask): Promise<void> => {
+  const executeTask = async (
+    task: P0ScheduledTask,
+    taskOptions?: { readonly templateSlot?: number },
+  ): Promise<void> => {
     onLog(`[rfc359-p0] ${task.provider} ${task.phase.id}`)
     let result: PhaseRunResult | undefined
     let failure: string | undefined
     try {
-      result = await runPhaseFn(task.provider, task.phase, outputDir, { repoRoot, baseEnv })
+      result = await runPhaseFn(task.provider, task.phase, outputDir, {
+        repoRoot,
+        baseEnv,
+        ...(taskOptions?.templateSlot !== undefined
+          ? { templateSlot: taskOptions.templateSlot }
+          : {}),
+      })
       if (!result.valid) {
         failure = `${task.provider}/${task.phase.id}: ${result.reasons.join('; ')}`
       }

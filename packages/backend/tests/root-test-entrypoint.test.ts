@@ -134,7 +134,7 @@ const e2eCommandHelper = readFileSync(resolve(root, 'e2e', 'command.ts'), 'utf8'
 const e2eSqliteRunner = readFileSync(resolve(root, 'e2e', 'fixtures', 'sqlite-exec.ts'), 'utf8')
 const e2eSpecSources = readE2eSpecSources(resolve(root, 'e2e'))
 const hardenedBunCommand = 'bun test --isolate --randomize'
-const hardenedSharedCommand = `${hardenedBunCommand} --dots`
+const hardenedSharedCommand = 'bun test --randomize --dots'
 const localShardedBackendCommand = 'bun run scripts/test-backend-sharded.ts'
 const hardenedFrontendCommand = 'vitest run --sequence.shuffle'
 const boundedGateFrontendCommand = `${hardenedFrontendCommand} --maxWorkers=2`
@@ -269,6 +269,7 @@ describe('repository test entrypoint', () => {
     const lintJob = workflowJob(ciWorkflow, 'lint')
     for (const marker of [
       'RUN_BACKEND_SRC_LINT: ${{ inputs.run_backend_src_lint }}',
+      'RUN_DEPCHECK: ${{ inputs.run_depcheck }}',
       'bun run format:check',
       'bun run depcheck',
       'bun run --filter @agent-workflow/shared test',
@@ -276,13 +277,15 @@ describe('repository test entrypoint', () => {
       "bun run --filter '*' lint && bun run lint:repo-ui",
       'bun run lint:promises',
       'bun run typecheck',
-      'wait "$pid_light"',
+      'wait "$pid_format"',
+      'wait "$pid_tests"',
       'format.rc',
       'depcheck.rc',
       'shared-test.rc',
       'system-mocks-test.rc',
       'wait "$pid_lint"',
-      'wait "$pid_promises"',
+      'lint.rc',
+      'lint-promises.rc',
       'wait "$pid_typecheck"',
       'exit "$failed"',
     ]) {
@@ -290,46 +293,24 @@ describe('repository test entrypoint', () => {
     }
   })
 
-  test('ci-work.yml:lint keeps scoped Prettier, ESLint, and TypeScript incremental caches under node_modules/.cache', () => {
+  test('ci-work.yml:lint keeps a combined Prettier + ESLint cache under node_modules/.cache (tsgo needs no .tsbuildinfo cache)', () => {
     const expectedVersion = pkg.packageManager?.match(/^bun@(\d+\.\d+\.\d+)$/)?.[1]
     const steps = parse(ciWorkflow).jobs.lint.steps as {
       uses?: string
       with?: { path?: string; key?: string; 'restore-keys'?: string }
     }[]
     const qualityCaches = steps.filter((step) => step.with?.path?.includes('node_modules/.cache/'))
-    expect(qualityCaches).toHaveLength(3)
-    const prettierPrefix =
-      `prettier-v1-\${{ runner.os }}-bun-${expectedVersion}-` +
-      "${{ hashFiles('bun.lock', 'package.json', 'packages/*/package.json', '**/.prettier*', '**/prettier.config.*', '!**/node_modules/**') }}-"
-    const eslintPrefix =
-      `eslint-v1-\${{ runner.os }}-bun-${expectedVersion}-` +
-      "${{ hashFiles('bun.lock', 'package.json', 'packages/*/package.json', 'eslint.config.js') }}-"
-    const tscPrefix =
-      `tsc-v1-\${{ runner.os }}-bun-${expectedVersion}-` +
-      "${{ hashFiles('bun.lock', 'package.json', 'packages/*/package.json', 'tsconfig.base.json', 'packages/*/tsconfig.json') }}-"
+    expect(qualityCaches).toHaveLength(1)
+    const lintPrefix =
+      `lint-caches-v1-\${{ runner.os }}-bun-${expectedVersion}-` +
+      "${{ hashFiles('bun.lock', 'package.json', 'packages/*/package.json', 'eslint.config.js', '**/.prettier*', '**/prettier.config.*', '!**/node_modules/**') }}-"
     expect(qualityCaches.map((step) => ({ uses: step.uses, with: step.with }))).toEqual([
       {
         uses: 'actions/cache@v6',
         with: {
-          path: 'node_modules/.cache/prettier',
-          key: prettierPrefix + '${{ github.sha }}',
-          'restore-keys': prettierPrefix,
-        },
-      },
-      {
-        uses: 'actions/cache@v6',
-        with: {
-          path: 'node_modules/.cache/eslint',
-          key: eslintPrefix + '${{ github.sha }}',
-          'restore-keys': eslintPrefix,
-        },
-      },
-      {
-        uses: 'actions/cache@v6',
-        with: {
-          path: 'node_modules/.cache/tsc',
-          key: tscPrefix + '${{ github.sha }}',
-          'restore-keys': tscPrefix,
+          path: 'node_modules/.cache/prettier\nnode_modules/.cache/eslint\n',
+          key: lintPrefix + '${{ github.sha }}',
+          'restore-keys': lintPrefix,
         },
       },
     ])
@@ -397,28 +378,28 @@ describe('repository test entrypoint', () => {
   test('every backend gate isolates files and randomizes execution order', () => {
     expect(backendPkg.scripts?.test).toBe(hardenedBunCommand)
     expect(backendBunfig).toContain('preload = ["./tests/setup.ts"]')
-    // RFC-627 / RFC-632 / RFC-634: per-push CI shards backend tests through deterministic LPT planning
-    // (`run-backend-shard.ts`: 5 core SQLite shards with K=4 workers + conditional 12 dual-engine
-    // migration shards with K=3 intra-runner isolated workers), while `backend-full-nightly.yml`
-    // runs the complete 20-shard dual-engine suite with `--workers=3 --coverage` and Codecov upload.
+    // RFC-627 / RFC-632 / RFC-634 / RFC-635: per-push CI shards backend tests through deterministic LPT planning
+    // (`run-backend-shard.ts`: 4 core SQLite shards with K=4 workers + conditional 8 dual-engine
+    // migration shards with `--workers=4 --pg-workers=3`), while `backend-full-nightly.yml`
+    // runs the complete 20-shard dual-engine suite with `--workers=4 --pg-workers=3 --coverage` and Codecov upload.
     expect(ciWorkflow).toContain(
       'run: bun scripts/ci/run-backend-shard.ts --tier=core --shard=${{ matrix.shard }}/${{ matrix.shards }} --seed="$BUN_TEST_SEED" --workers=4 --timings-out="$RUNNER_TEMP/backend-core-timings.json"',
     )
     expect(ciWorkflow).toContain(
-      'run: bun scripts/ci/run-backend-shard.ts --tier=migration --shard=${{ matrix.shard }}/${{ matrix.shards }} --seed="$BUN_TEST_SEED" --workers=3 --timings-out="$RUNNER_TEMP/backend-migration-timings.json"',
+      'run: bun scripts/ci/run-backend-shard.ts --tier=migration --shard=${{ matrix.shard }}/${{ matrix.shards }} --seed="$BUN_TEST_SEED" --workers=4 --pg-workers=3 --timings-out="$RUNNER_TEMP/backend-migration-timings.json"',
     )
     const uploadTimings = ciWorkflow
       .slice(ciWorkflow.indexOf('- name: Upload measured backend test timings (ubuntu shards)'))
       .split('\n      - name:')[0]!
     expect(uploadTimings).toContain(
-      "if: success() && inputs.run_backend_full && matrix.os == 'ubuntu-latest'",
+      "if: success() && inputs.backend_test_mode == 'full' && matrix.os == 'ubuntu-latest'",
     )
     expect(uploadTimings).not.toContain('failure()')
     expect(uploadTimings).toContain('name: backend-core-timings-${{ matrix.shard }}')
     expect(uploadTimings).toContain('path: ${{ runner.temp }}/backend-core-timings.json')
 
     expect(fullBackendNightly).toContain(
-      'run: bun scripts/ci/run-backend-shard.ts --tier=all --shard=${{ matrix.shard }}/${{ matrix.shards }} --seed="$BUN_TEST_SEED" --workers=3 --timings-out="$RUNNER_TEMP/backend-full-timings.json" --coverage',
+      'run: bun scripts/ci/run-backend-shard.ts --tier=all --shard=${{ matrix.shard }}/${{ matrix.shards }} --seed="$BUN_TEST_SEED" --workers=4 --pg-workers=3 --timings-out="$RUNNER_TEMP/backend-full-timings.json" --coverage',
     )
     const nightlyUploadTimings = fullBackendNightly
       .slice(
@@ -458,7 +439,7 @@ describe('repository test entrypoint', () => {
       ),
     ).toBe(true)
     expect(macosBackendNightly).toContain(
-      `run: ${hardenedBunCommand} --seed="$BUN_TEST_SEED" --shard=\${{ matrix.shard }}/\${{ matrix.shards }}\n`,
+      'run: bun scripts/ci/run-backend-shard.ts --tier=all --shard=${{ matrix.shard }}/${{ matrix.shards }} --seed="$BUN_TEST_SEED" --workers=3\n',
     )
     for (const workflow of [ciWorkflow, fullBackendNightly, macosBackendNightly]) {
       expect(workflow).toContain('name: Derive reproducible backend test seed')
@@ -564,7 +545,7 @@ describe('repository test entrypoint', () => {
       (_, index) => index + 1,
     ).join(', ')
     expect(matrix.shard).toBe(
-      `\${{ fromJSON(inputs.run_backend_full && '[${expectedCoreShardList}]' || '[1]') }}`,
+      `\${{ fromJSON(inputs.backend_test_mode == 'full' && '[${expectedCoreShardList}]' || '[1]') }}`,
     )
     expect(matrix.shards).toEqual([BACKEND_CORE_SHARDS])
 
@@ -580,12 +561,12 @@ describe('repository test entrypoint', () => {
     expect(fullNightlyJob.strategy.matrix.shards).toEqual([BACKEND_FULL_SHARDS])
 
     expect(macosJob.strategy.matrix.shard).toEqual(
-      Array.from({ length: 18 }, (_, index) => index + 1),
+      Array.from({ length: 6 }, (_, index) => index + 1),
     )
-    expect(macosJob.strategy.matrix.shards).toEqual([18])
+    expect(macosJob.strategy.matrix.shards).toEqual([6])
 
     expect(backendJob).toContain(
-      "name: ${{ inputs.run_backend_full && format('Backend tests ({0} shard {1}/{2})', matrix.os, matrix.shard, matrix.shards) || format('Backend frontend-contract tests ({0})', matrix.os) }}",
+      "name: ${{ inputs.backend_test_mode == 'full' && format('Backend tests ({0} shard {1}/{2})', matrix.os, matrix.shard, matrix.shards) || format('Backend frontend-contract tests ({0})', matrix.os) }}",
     )
     expect(backendJob).toContain('bun scripts/ci/run-backend-frontend-contract-tests.ts')
     expect(backendJob).not.toContain('--coverage')
@@ -624,7 +605,7 @@ describe('repository test entrypoint', () => {
     // Vitest runs daily in e2e-cross-os-nightly.yml and e2e-harness.test.ts runs in windows-platform.yml.
     expect(frontendJob).toContain('os: [ubuntu-latest]')
     expect(frontendJob).toContain(
-      "shard: ${{ fromJSON(inputs.run_frontend_full && '[1, 2]' || '[1]') }}",
+      "shard: ${{ fromJSON(inputs.frontend_test_mode == 'full' && '[1, 2]' || '[1]') }}",
     )
     expect(occurrenceCount(frontendJob, `--shard=\${{ matrix.shard }}/2`)).toBe(1)
     expect(frontendJob).toContain('bun scripts/ci/run-frontend-contract-tests.ts')
@@ -659,9 +640,11 @@ describe('repository test entrypoint', () => {
     for (const platform of e2ePlatforms) {
       const job = workflowJob(ciWorkflow, platform.job)
       expect(job).toContain(`needs: ${platform.build}`)
-      expect(job).toContain(
-        `if: \${{ !cancelled() && inputs.run_e2e && needs.${platform.build}.result == 'success' }}`,
-      )
+      const expectedIf =
+        platform.job === 'e2e'
+          ? `if: \${{ !cancelled() && inputs.run_e2e && needs.${platform.build}.result == 'success' }}`
+          : `if: \${{ !cancelled() && inputs.run_e2e && inputs.run_cross_os_e2e && needs['${platform.build}'].result == 'success' }}`
+      expect(job).toContain(expectedIf)
       expect(job).toContain('fail-fast: false')
       expect(job).toContain(`os: [${platform.os}]`)
       expect(job).toContain(`shard: ${platform.shards}`)
@@ -682,8 +665,9 @@ describe('repository test entrypoint', () => {
     expect(occurrenceCount(e2eJob, '--shard=${{ matrix.shard }}/${{ matrix.shards }}')).toBe(1)
     expect(e2eJob).toContain('bun run scripts/ci/plan-e2e-shards.ts')
     expect(e2eJob).toContain('--tier "$AW_E2E_TIER"')
+    expect(e2eJob).toContain('--tiers-out "$AW_E2E_SHARD_TIERS_JSON"')
     expect(occurrenceCount(e2eJob, '--list --reporter=json --project=chromium')).toBe(2)
-    expect(occurrenceCount(e2eJob, '--config=playwright.ci.config.ts --project=chromium')).toBe(2)
+    expect(occurrenceCount(e2eJob, '--config=playwright.ci.config.ts')).toBe(2)
     expect(e2eJob).not.toContain('bun run e2e -- --shard=')
     expect(e2eJob).toContain('AW_E2E_WINDOWS_EXCLUDE')
   })
@@ -692,7 +676,7 @@ describe('repository test entrypoint', () => {
     const e2eJob = workflowJob(ciWorkflow, 'e2e')
     const bunCacheStep = workflowStep(e2eJob, 'Cache bun package downloads')
     const installStep = workflowStep(e2eJob, 'Install dependencies')
-    const browserCacheStep = workflowStep(e2eJob, 'Cache Playwright browsers')
+    const browserCacheStep = workflowStep(e2eJob, 'Cache Playwright headless shell browser')
     const buildJob = workflowJob(ciWorkflow, 'build-binary')
     const buildFrontendDistCacheStep = workflowStep(buildJob, 'Cache compiled frontend dist')
     const buildFrontendDistValidStep = workflowStep(buildJob, 'Verify cached frontend dist')
@@ -739,7 +723,9 @@ describe('repository test entrypoint', () => {
     expect(browserCacheStep).not.toMatch(/^ {8}if:/m)
     expect(buildJob).not.toContain('name: Upload artifact')
     expect(buildJob).toContain('compression-level: 1')
-    expect(buildJob).toContain('bun run build:binary:e2e -- --reuse-frontend-dist')
+    expect(buildJob).toContain(
+      'bun run build:binary:e2e -- --reuse-frontend-dist --reuse-cached-mocks',
+    )
   })
 
   test('the known sync-child regression has hard deadlines', () => {
@@ -961,10 +947,10 @@ describe('repository test entrypoint', () => {
       ['test-backend', 15],
       ['test-backend-postgresql', 15],
       ['test-backend-migration', 15],
+      ['test-backend-targeted', 15],
       ['test-frontend', 20],
-      ['scans', 15],
-      ['perf', 15],
-      ['docs', 15],
+      ['test-frontend-targeted', 15],
+      ['static-checks', 15],
       ['build-binary', 15],
       ['build-binary-macos', 15],
       ['build-binary-windows', 15],
@@ -996,10 +982,15 @@ describe('repository test entrypoint', () => {
       expect(job).toContain(`timeout-minutes: ${minutes}`)
     }
 
-    const fullNightlyJob = workflowJob(fullBackendNightly, 'test-backend-full')
-    expect(workflowJobNames(fullBackendNightly)).toEqual(['test-backend-full'])
-    expect(occurrenceCount(fullNightlyJob, 'timeout-minutes:')).toBe(1)
-    expect(fullNightlyJob).toContain('timeout-minutes: 15')
+    expect(workflowJobNames(fullBackendNightly)).toEqual([
+      'test-backend-full',
+      'typecheck-tsc-parity',
+    ])
+    for (const nightlyJobName of ['test-backend-full', 'typecheck-tsc-parity']) {
+      const nightlyJob = workflowJob(fullBackendNightly, nightlyJobName)
+      expect(occurrenceCount(nightlyJob, 'timeout-minutes:')).toBe(1)
+      expect(nightlyJob).toContain('timeout-minutes: 15')
+    }
 
     const visualJob = workflowJob(visualWorkflow, 'visual-regression')
     expect(workflowJobNames(visualWorkflow)).toEqual(['visual-regression'])
@@ -1063,21 +1054,39 @@ describe('repository test entrypoint', () => {
     // shard used to take the shipped-binary smoke, the Playwright suite, the
     // axe a11y sweep and the focus-ring geometry audit down with it — while the
     // run still looked like "those guards had nothing to say".
-    for (const job of ['build-binary', 'build-binary-macos', 'build-binary-windows']) {
+    for (const [job, expectedIf] of [
+      ['build-binary', 'if: ${{ !cancelled() && inputs.run_e2e }}'],
+      [
+        'build-binary-macos',
+        'if: ${{ !cancelled() && inputs.run_e2e && inputs.run_cross_os_e2e }}',
+      ],
+      [
+        'build-binary-windows',
+        'if: ${{ !cancelled() && inputs.run_e2e && inputs.run_cross_os_e2e }}',
+      ],
+    ] as const) {
       const source = workflowJob(ciWorkflow, job)
-      expect(`${job}: ${source.includes('if: ${{ !cancelled() && inputs.run_e2e }}')}`).toBe(
-        `${job}: true`,
-      )
+      expect(`${job}: ${source.includes(expectedIf)}`).toBe(`${job}: true`)
     }
-    for (const [job, build] of [
-      ['e2e', 'build-binary'],
-      ['e2e-macos', 'build-binary-macos'],
-      ['e2e-windows', 'build-binary-windows'],
-    ]) {
-      const source = workflowJob(ciWorkflow, job!)
-      expect(source).toContain(
-        `if: \${{ !cancelled() && inputs.run_e2e && needs.${build}.result == 'success' }}`,
-      )
+    for (const [job, build, expectedIf] of [
+      [
+        'e2e',
+        'build-binary',
+        "if: ${{ !cancelled() && inputs.run_e2e && needs.build-binary.result == 'success' }}",
+      ],
+      [
+        'e2e-macos',
+        'build-binary-macos',
+        "if: ${{ !cancelled() && inputs.run_e2e && inputs.run_cross_os_e2e && needs['build-binary-macos'].result == 'success' }}",
+      ],
+      [
+        'e2e-windows',
+        'build-binary-windows',
+        "if: ${{ !cancelled() && inputs.run_e2e && inputs.run_cross_os_e2e && needs['build-binary-windows'].result == 'success' }}",
+      ],
+    ] as const) {
+      const source = workflowJob(ciWorkflow, job)
+      expect(source).toContain(expectedIf)
       expect(source).toContain(`needs: ${build}`)
     }
   })
@@ -1122,7 +1131,12 @@ describe('repository test entrypoint', () => {
     expect(requiredJob).toContain('expect_result full-ci success "$FULL_CI_RESULT"')
 
     const conditionallySkippable = new Set([
+      'test-backend',
+      'test-backend-postgresql',
       'test-backend-migration',
+      'test-backend-targeted',
+      'test-frontend',
+      'test-frontend-targeted',
       'build-binary',
       'build-binary-macos',
       'build-binary-windows',

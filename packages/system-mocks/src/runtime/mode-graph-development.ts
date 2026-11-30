@@ -197,7 +197,12 @@ export function run(argv: readonly string[]) {
     ? readFileSync('graph-design-request.json', 'utf8')
     : call.prompt
   if (!prompt.includes('INPUT_JSON') && prompt.includes('"outputSchema"')) {
-    if (prompt.includes('rfc396-cancelable-call')) Bun.sleepSync(3000)
+    if (prompt.includes('rfc396-cancelable-call')) {
+      const cancelDelayRaw = Number(process.env.AW_MOCK_CANCELABLE_DELAY_MS ?? '3000')
+      const cancelDelayMs =
+        Number.isFinite(cancelDelayRaw) && cancelDelayRaw >= 0 ? cancelDelayRaw : 3000
+      if (cancelDelayMs > 0) Bun.sleepSync(cancelDelayMs)
+    }
     const input = objectAfter(prompt, '')
     emitTextEvent(
       JSON.stringify({

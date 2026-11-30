@@ -210,6 +210,22 @@ export const MCP_SURFACE_EXEMPTION_LEAVES: ReadonlyArray<ExemptLeaf> = [
     group: '/api/observability',
     category: 'not-in-scope',
   },
+  // RFC-633 §9: the statistic jobs of custom windows, followed by the page.
+  {
+    leaf: 'POST /api/observability/jobs',
+    group: '/api/observability',
+    category: 'not-in-scope',
+  },
+  {
+    leaf: 'GET /api/observability/jobs/:id',
+    group: '/api/observability',
+    category: 'not-in-scope',
+  },
+  {
+    leaf: 'DELETE /api/observability/jobs/:id',
+    group: '/api/observability',
+    category: 'not-in-scope',
+  },
   // RFC-616: reading and requesting a text-theme analysis (RFC-630 kept their paths).
   {
     leaf: 'GET /api/observability/process/subjects/:id/:id/insight',

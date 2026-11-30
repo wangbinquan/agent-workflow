@@ -21,6 +21,29 @@ export interface HealthRouteDependencies {
     provider: DatabaseConfig['provider']
     databaseName: string | null
   }>
+  /**
+   * RFC-633 §12 / T15: the run statistics — how far the live part is behind, what the background
+   * part still has to do, units whose statistics failed, dead letters of their two consumers.
+   * Bootstrap binds it; absent, the probe reports none.
+   */
+  readonly statistics?: () => Promise<HealthStatisticsSnapshot>
+}
+
+/** This binding's own shape of the run statistics' state (the assembly root fills it). */
+export interface HealthStatisticsSnapshot {
+  readonly lagMs: number | null
+  readonly backlog: { readonly live: number; readonly background: number }
+  readonly failedUnits: number
+  readonly backfill: {
+    readonly complete: boolean
+    readonly coveredFrom: number | null
+    readonly done: number
+    readonly total: number
+  }
+  /** Dead-lettered deliveries of the statistics' durable consumers, by consumer id. */
+  readonly deadLetters: Readonly<Record<string, number>> | null
+  /** Where the statistics are read (RFC-633 D6): each reader's state (`ready`, `restarting`, …). */
+  readonly readers?: Readonly<Record<string, string>>
 }
 
 export interface IdentityAccessHealthDiagnostics {
@@ -81,6 +104,8 @@ export function mountHealthRoutes(
         // RFC-305 §9: since-boot access/authority diagnostics. Permission ids,
         // credentials and account profile fields never enter this public gauge.
         identityAccess: identityAccess.snapshot(),
+        // RFC-633 §12: the run statistics' delay and backlog; null when unknown right now.
+        statistics: deps.statistics === undefined ? null : await deps.statistics().catch(() => null),
       })
     },
   )

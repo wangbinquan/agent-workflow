@@ -1,4 +1,4 @@
-# RFC-319 —— 全量 e2e 夜跑 + 覆盖账本对账。
+# RFC-319 / RFC-635 —— 全量 e2e 夜跑 + 覆盖账本对账。
 #
 # 为什么单独一条腿：
 #   * PR 的 `e2e` job 只跑 **PR 档**（`--grep-invert '@nightly'`），这样每个 PR 的
@@ -7,8 +7,7 @@
 #     拿它比账本会得到一份错误的、过大的未命中集合，于是账本会被「修」成更宽松的值。
 #     判据必须和它的语料同档——所以这条腿不加任何 grep 过滤。
 #
-# 红了怎么办：与仓内既有的三条 nightly 同待遇（webkit / visual-regression /
-# evidence-soak）——不 gate 合并，靠人看。`fail-fast: false` 让所有分片都报出状态。
+# RFC-635 Track D5: 新增共享 `build-binary`（`--e2e-only`）+ 全套缓存与自愈，消除 4 分片重复编译与安装。
 #
 # 触发：
 #   * `schedule` —— 06:00 UTC 每天，排在 webkit(07:00) / evidence-soak(08:30) /
@@ -27,8 +26,100 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  build-binary:
+    name: Build e2e full-tier binary (ubuntu-24.04)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.3'
+
+      - name: Cache compiled frontend dist
+        id: frontend-dist-cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            packages/frontend/dist
+            packages/frontend/.dist-input-digest
+          key: frontend-dist-v1-${{ hashFiles('packages/frontend/src/**', 'packages/frontend/public/**', 'packages/frontend/index.html', 'packages/frontend/package.json', 'packages/frontend/vite.config.ts', 'packages/frontend/devProxy.ts', 'packages/frontend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'tsconfig.base.json', 'bun.lock') }}
+
+      - name: Verify cached frontend dist
+        id: frontend-dist-valid
+        shell: bash
+        env:
+          FRONTEND_DIST_CACHE_HIT: ${{ steps.frontend-dist-cache.outputs.cache-hit }}
+          AW_FRONTEND_DIST_KEY: frontend-dist-v1-${{ hashFiles('packages/frontend/src/**', 'packages/frontend/public/**', 'packages/frontend/index.html', 'packages/frontend/package.json', 'packages/frontend/vite.config.ts', 'packages/frontend/devProxy.ts', 'packages/frontend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'tsconfig.base.json', 'bun.lock') }}
+        run: |
+          set -euo pipefail
+          if [ "$FRONTEND_DIST_CACHE_HIT" = "true" ] \
+            && [ -f packages/frontend/dist/index.html ] \
+            && [ -f packages/frontend/.dist-input-digest ] \
+            && [ "$(tr -d '[:space:]' < packages/frontend/.dist-input-digest)" = "$AW_FRONTEND_DIST_KEY" ]; then
+            echo "usable=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "usable=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Cache compiled system-mocks binaries
+        id: mocks-cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            dist/stub-opencode-*
+            dist/system-mock-tool-*
+            dist/.mock-input-digest
+          key: system-mocks-bin-v1-${{ runner.os }}-${{ runner.arch }}-bun-1.4.3-${{ hashFiles('packages/system-mocks/src/**', 'packages/system-mocks/package.json', 'packages/system-mocks/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'packages/shared/tsconfig.json', 'scripts/build-binary.ts', 'tsconfig.base.json', 'package.json', 'bun.lock') }}
+
+      - name: Cache bun package downloads (slim)
+        if: steps.frontend-dist-valid.outputs.usable == 'true'
+        uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-e2e-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-e2e-
+
+      - name: Cache bun package downloads (full)
+        if: steps.frontend-dist-valid.outputs.usable != 'true'
+        uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-
+
+      - name: Install dependencies (slim — reuse cached frontend dist)
+        if: steps.frontend-dist-valid.outputs.usable == 'true'
+        shell: bash
+        run: bun install --frozen-lockfile --filter '!@agent-workflow/frontend'
+
+      - name: Install dependencies (full — rebuild frontend dist)
+        if: steps.frontend-dist-valid.outputs.usable != 'true'
+        shell: bash
+        run: bun install --frozen-lockfile
+
+      - name: Build test-only e2e binaries
+        shell: bash
+        env:
+          AW_FRONTEND_DIST_KEY: frontend-dist-v1-${{ hashFiles('packages/frontend/src/**', 'packages/frontend/public/**', 'packages/frontend/index.html', 'packages/frontend/package.json', 'packages/frontend/vite.config.ts', 'packages/frontend/devProxy.ts', 'packages/frontend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'tsconfig.base.json', 'bun.lock') }}
+        run: |
+          chmod +x dist/stub-opencode-* dist/system-mock-tool-* 2>/dev/null || true
+          bun run build:binary:e2e -- --e2e-only --reuse-frontend-dist --reuse-cached-mocks
+
+      - name: Upload test-only e2e artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: agent-workflow-e2e-full-ubuntu-24.04
+          path: dist/agent-workflow-e2e-*
+          compression-level: 1
+          if-no-files-found: error
+
   e2e-full:
     name: Playwright full tier (shard ${{ matrix.shard }}/4)
+    needs: build-binary
+    if: ${{ !cancelled() && needs['build-binary'].result == 'success' }}
     strategy:
       fail-fast: false
       matrix:
@@ -49,41 +140,100 @@ jobs:
         with:
           bun-version: '1.4.3'
 
-      - name: Install dependencies
-        shell: bash
-        run: bun install --frozen-lockfile
+      - name: Cache bun package downloads
+        uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-e2e-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-e2e-
 
-      - name: Build production + test-only e2e binaries
+      - name: Install dependencies (slim)
         shell: bash
-        run: bun run build:binary:e2e
+        run: bun install --frozen-lockfile --filter '!@agent-workflow/frontend'
 
-      - name: Install Playwright browsers (+ system deps)
+      - name: Download test-only e2e binary from build-binary
+        uses: actions/download-artifact@v8
+        with:
+          name: agent-workflow-e2e-full-ubuntu-24.04
+          path: dist
+
+      - name: Cache compiled system-mocks binaries
+        id: mocks-cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            dist/stub-opencode-*
+            dist/system-mock-tool-*
+            dist/.mock-input-digest
+          key: system-mocks-bin-v1-${{ runner.os }}-${{ runner.arch }}-bun-1.4.3-${{ hashFiles('packages/system-mocks/src/**', 'packages/system-mocks/package.json', 'packages/system-mocks/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'packages/shared/tsconfig.json', 'scripts/build-binary.ts', 'tsconfig.base.json', 'package.json', 'bun.lock') }}
+
+      - name: Build system-mocks binaries on cache miss (self-heal)
+        if: steps.mocks-cache.outputs.cache-hit != 'true'
         shell: bash
-        run: bunx playwright install --with-deps chromium
+        run: bun run scripts/build-binary.ts --mocks-only
+
+      - name: Restore executable bit on the e2e binary and mock executables
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x dist/agent-workflow-e2e-*
+          test -n "$(find dist -maxdepth 1 -type f -name 'stub-opencode-*')"
+          chmod +x dist/stub-opencode-*
+          test -n "$(find dist -maxdepth 1 -type f -name 'system-mock-tool-*')"
+          chmod +x dist/system-mock-tool-*
+
+      - name: Resolve Playwright version for browser cache key
+        id: pw-ver
+        shell: bash
+        run: |
+          ver=$(bun -e "console.log(JSON.parse(require('node:fs').readFileSync('node_modules/@playwright/test/package.json','utf8')).version)")
+          echo "version=${ver}" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright headless shell browser
+        id: pw-cache
+        uses: actions/cache@v6
+        with:
+          path: ${{ env.PLAYWRIGHT_BROWSERS_PATH }}
+          key: ${{ runner.os }}-playwright-shell-v1-${{ steps.pw-ver.outputs.version }}
+
+      - name: Install Playwright headless shell (+ system deps)
+        if: steps.pw-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: bunx playwright install --with-deps --only-shell chromium
+
+      - name: Install Playwright system deps (cache hit, Linux only)
+        if: steps.pw-cache.outputs.cache-hit == 'true' && runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          BINS=()
+          for candidate in \
+            "$PLAYWRIGHT_BROWSERS_PATH"/chromium_headless_shell-*/chrome-headless-shell-linux64/chrome-headless-shell \
+            "$PLAYWRIGHT_BROWSERS_PATH"/chromium-*/chrome-linux64/chrome; do
+            if [ -x "$candidate" ]; then
+              BINS+=("$candidate")
+            fi
+          done
+          if [ "${#BINS[@]}" -eq 0 ] || ! ldd_out=$(LC_ALL=C ldd "${BINS[@]}" 2>&1) || [[ "$ldd_out" == *"not found"* ]]; then
+            bunx playwright install-deps chromium
+          else
+            echo "All Playwright Chromium shared libraries already satisfied on runner image; skipping install-deps."
+          fi
 
       # 不加 `--grep-invert`：这条腿的全部意义就是**全量**。
-      # journal **刻意不放在 `test-results/` 下**：那个目录归 Playwright 所有，它在每次
-      # 运行开始时清空它。CI 里一次 checkout 只跑一次没问题，但开发机上共享工作树时，
-      # 另一个人跑一次 `bun run e2e` 就会把你刚采集的 journal 连锅端走——本 RFC 开发
-      # 期间实撞一次，账本当场被写成「全都没覆盖」。
-      # `AW_E2E_ROUTE_JOURNAL` 打开 harness 的命中采集（见 e2e/route-journal.ts）：
-      # 它把每个 daemon 的 `logLevel` 提到 debug，并在删临时 home 之前把逐请求
-      # `req` 行捞进这个目录。没有这个变量时采集整套是空操作。
+      # `AW_E2E_ROUTE_JOURNAL` 打开 harness 的命中采集（见 e2e/route-journal.ts）。
       - name: Run e2e (full tier, shard ${{ matrix.shard }}/4)
         env:
           CI: 'true'
           AW_E2E_ROUTE_JOURNAL: ${{ github.workspace }}/route-hits
         shell: bash
         # Concurrent compiled daemons still overload the two-core Ubuntu runner:
-        # the same shard lost one listener, missed the boot-resume window and
-        # delayed maintenance sweeps even at two workers. Keep every shard,
-        # case, retry, trace and coverage assertion; serialize within each
+        # keep every shard, case, retry, trace and coverage assertion; serialize within each
         # already-parallel matrix runner instead of weakening those contracts.
         run: bun run e2e -- --shard=${{ matrix.shard }}/4 --workers=1
 
       - name: Upload route-hit journal
-        # `always()`：分片红了它的 journal 仍然有价值（跑过的部分是真命中）。
-        # 下游聚合 job 会单独判断「上游是不是全绿」，不靠这里的有无来推断。
         if: always()
         uses: actions/upload-artifact@v6
         with:
@@ -108,9 +258,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      # 上游没全绿时**显式失败**，而不是拿残缺语料去比账本。
-      # 少一个分片 = 少一批命中 = 账本里凭空多出一堆「未覆盖」，那是误报，
-      # 而误报会训练人忽略这条腿。
       - name: Refuse to reconcile on incomplete data
         if: needs.e2e-full.result != 'success'
         shell: bash
@@ -126,9 +273,16 @@ jobs:
         with:
           bun-version: '1.4.3'
 
-      - name: Install dependencies
+      - name: Cache bun package downloads
+        uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-e2e-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-e2e-
+
+      - name: Install dependencies (slim)
         shell: bash
-        run: bun install --frozen-lockfile
+        run: bun install --frozen-lockfile --filter '!@agent-workflow/frontend'
 
       - name: Download every shard's journal
         uses: actions/download-artifact@v6
@@ -136,8 +290,6 @@ jobs:
           pattern: route-hits-shard*
           path: merged-journals
 
-      # 分片数不足 = 语料不全。这一步是 R1 fail-closed 的第一道：
-      # 没有它，「少下载了一个 artifact」会安静地表现为「覆盖变差了」。
       - name: Assert every shard contributed
         shell: bash
         run: |

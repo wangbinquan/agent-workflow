@@ -1,0 +1,157 @@
+// RFC-633 §4–§7 — what the projection application asks of its store. One implementation per
+// database is not needed: the store is written once over the neutral persistence layer.
+
+import type { PersistenceTx } from '@/platform/persistence/persistenceDb'
+import type {
+  ProjectedDefinitionRow,
+  ProjectedFactRow,
+  ProjectedUnit,
+  ProjectedUnitRow,
+  ProjectedViewerRow,
+} from '../../domain/projection/rows'
+import type {
+  ProjectionHostState,
+  ProjectionMarkReason,
+  ProjectionRowState,
+  ProjectionUnitKind,
+} from '../../domain/projection/vocabulary'
+
+export interface UnitMark {
+  readonly unitId: string
+  readonly unitKind: ProjectionUnitKind
+  readonly reason: ProjectionMarkReason
+}
+
+/** A unit the drain loop took to project (design §4 step 1). */
+export interface ClaimedUnit {
+  readonly unitId: string
+  readonly unitKind: ProjectionUnitKind
+  /** The mark sequence at the claim: clearing compares against it (design §4 step 4). */
+  readonly claimedSeq: number
+  readonly reason: ProjectionMarkReason | null
+  readonly rowState: ProjectionRowState
+  readonly lastProjectedAt: number | null
+  readonly archivedAt: number | null
+  readonly deletedAt: number | null
+  readonly hasArchivedHosts: boolean
+  readonly failures: number
+}
+
+export interface ExistingProjection {
+  readonly unit: ProjectedUnitRow | null
+  readonly facts: readonly ProjectedFactRow[]
+  readonly viewers: readonly ProjectedViewerRow[]
+  /** A case's `host-ref` rows: which host tasks are archived or deleted. */
+  readonly hosts: ReadonlyMap<string, ProjectionHostState>
+}
+
+/** What one projection of one claimed unit writes. */
+export type ProjectionOutcome =
+  | {
+      readonly kind: 'projected'
+      readonly claimed: ClaimedUnit
+      readonly projected: ProjectedUnit
+      /** When the facts were read: calls that ended later are added live (design §8.1). */
+      readonly snapshotAt: number
+      /** The unit has ended and nothing it depends on can still change (design §4 step 6). */
+      readonly final: boolean
+      readonly fingerprint: string
+      /** Rows to keep as they are: those of a case's archived host tasks (design §7.3). */
+      readonly keepSourceTasks: ReadonlySet<string>
+    }
+  | {
+      readonly kind: 'non-unit'
+      readonly claimed: ClaimedUnit
+      readonly row: ProjectedUnitRow
+      readonly viewers: readonly ProjectedViewerRow[]
+    }
+  | { readonly kind: 'tombstone'; readonly claimed: ClaimedUnit }
+  /** Nothing to write (an archived or deleted unit): only the mark is cleared. */
+  | { readonly kind: 'skip'; readonly claimed: ClaimedUnit }
+  | { readonly kind: 'failed'; readonly claimed: ClaimedUnit; readonly error: string }
+
+/** What a batch write changed, for the versions and the notifications (design §4 step 5). */
+export interface ProjectionWriteResult {
+  /** Units whose rows changed, with the scopes their numbers belong to. */
+  readonly changedScopes: ReadonlySet<string>
+  readonly written: number
+  readonly failed: number
+}
+
+/** A unit the archive readiness check reads (design §7.3). */
+export interface ArchiveReadinessRow {
+  readonly unitId: string
+  readonly rowState: ProjectionRowState
+  readonly current: boolean
+  readonly failed: boolean
+  readonly terminalAt: number | null
+  readonly lastProjectedAt: number | null
+}
+
+export interface ProjectionStore {
+  /** Upsert marks (design §5.1); `tx` keeps them in the caller's transaction. */
+  mark(marks: readonly UnitMark[], now: number, tx?: PersistenceTx): Promise<void>
+  /** Units holding the tasks: those that started them (`invoked`), the cases they serve (`host-ref`). */
+  holders(
+    taskIds: readonly string[],
+    tx?: PersistenceTx,
+  ): Promise<{ readonly tasks: readonly string[]; readonly cases: readonly string[] }>
+  /**
+   * Claim units to project, most urgent first: `live` takes the live reasons (transition, live,
+   * sweep, review) in priority order, `background` the backfill and archive marks.
+   */
+  claim(input: {
+    readonly owner: string
+    readonly now: number
+    readonly leaseMs: number
+    readonly throttleMs: number
+    readonly live: number
+    readonly background: number
+  }): Promise<readonly ClaimedUnit[]>
+  existing(unitIds: readonly string[]): Promise<ReadonlyMap<string, ExistingProjection>>
+  write(outcomes: readonly ProjectionOutcome[], now: number): Promise<ProjectionWriteResult>
+  /** Design §7.2 steps 1–4, inside the deletion transaction; returns the units to mark. */
+  tombstoneInTx(
+    tx: PersistenceTx,
+    taskIds: readonly string[],
+    now: number,
+  ): Promise<{ readonly referencingUnits: readonly UnitMark[]; readonly scopes: ReadonlySet<string> }>
+  markArchivedInTx(tx: PersistenceTx, taskIds: readonly string[], now: number): Promise<void>
+  /** The rows the archive readiness rule reads, by task id; and the cases that hold each as a host. */
+  readiness(taskIds: readonly string[]): Promise<{
+    readonly rows: ReadonlyMap<string, ArchiveReadinessRow>
+    readonly hostOf: ReadonlyMap<string, string>
+  }>
+  state<T>(key: string): Promise<T | null>
+  setState(key: string, value: unknown, now: number): Promise<void>
+  /** Move the versions of the scopes (design §8.10); returns the new versions. */
+  bumpVersions(scopes: ReadonlySet<string>, now: number): Promise<ReadonlyMap<string, number>>
+  /**
+   * The scopes whose numbers hold the tasks' calls: their own units', and those of the units that
+   * started them or that they serve as hosts (design §2.2 #15).
+   */
+  scopesOfTasks(taskIds: readonly string[]): Promise<ReadonlySet<string>>
+  versions(): Promise<ReadonlyMap<string, number>>
+  /** The live lag and the background backlog (design §5.5). */
+  backlog(now: number): Promise<{
+    readonly lagMs: number | null
+    readonly byReason: ReadonlyMap<ProjectionMarkReason, number>
+    readonly failedUnits: number
+  }>
+  /** Delete what is past retention (design §7.1); returns how many units went. */
+  purge(input: { readonly floor: number; readonly now: number; readonly limit: number }): Promise<number>
+  /** Definitions saved with projected units, by key. */
+  definitions(
+    keys: readonly Pick<ProjectedDefinitionRow, 'subjectKind' | 'subjectId' | 'revision'>[],
+  ): Promise<readonly ProjectedDefinitionRow[]>
+}
+
+/** Scope keys of versions and frames: `all`, `type:<t>`, `capability:<t>:<id>`. */
+export function scopesOfUnit(unit: Pick<ProjectedUnitRow, 'type' | 'capability'>): string[] {
+  if (unit.type === null) return ['all']
+  return [
+    'all',
+    `type:${unit.type}`,
+    ...(unit.capability === null ? [] : [`capability:${unit.type}:${unit.capability}`]),
+  ]
+}

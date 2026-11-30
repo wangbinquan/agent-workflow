@@ -1,8 +1,16 @@
 // RFC-371 v2 §4 — the write side: accept before spawn, replace usage in place,
 // end once. Writes for one call are serialized here so a late progress update
 // can never overwrite the final snapshot.
+//
+// RFC-633 §2.3 / §8.10: after each write the statistics hear of it — a call accepted or ended
+// marks its unit to be projected again (`live`), a usage update only moves the versions of the
+// scopes holding it (`usage`): running calls are read live by every page.
 
 import { observationBuiltinRuntimeId } from '@agent-workflow/shared'
+import {
+  NO_PROCESS_FACT_CHANGES,
+  type ProcessFactChangeSink,
+} from '@/platform/contracts/processFactChanges'
 import type { CallObservations, CallObservationLifecycle } from './callObservations'
 import type { CallStore, PricedModelUsage } from './ports/callStore'
 import type { PriceStore } from './ports/priceStore'
@@ -21,9 +29,22 @@ export function createCallRecorder(deps: {
   /** Price lines are read per write: a few indexed rows, never cached across saves. */
   readonly prices: Pick<PriceStore, 'line'>
   readonly clock?: () => number
+  /** RFC-633: where the statistics hear of the writes. */
+  readonly changes?: ProcessFactChangeSink
 }): CallObservations & CallObservationLifecycle {
   const clock = deps.clock ?? Date.now
+  const changes = deps.changes ?? NO_PROCESS_FACT_CHANGES
   const queues = new Map<string, Promise<void>>()
+  /** The task of each call this recorder accepted and has not seen end (null: a platform call). */
+  const taskOf = new Map<string, string | null>()
+  const TASKS_KEPT = 10_000
+
+  const announce = (callId: string, urgency: 'live' | 'usage') => {
+    if (!taskOf.has(callId)) return
+    const taskId = taskOf.get(callId) ?? null
+    if (taskId === null) changes.changed({ platform: true, urgency: 'usage' })
+    else changes.changed({ taskIds: [taskId], urgency })
+  }
 
   function enqueue(callId: string, operation: () => Promise<void>): Promise<void> {
     // The stored tail never rejects; the caller still sees this write's own outcome.
@@ -112,19 +133,30 @@ export function createCallRecorder(deps: {
         },
         clock(),
       )
+      if (taskOf.size >= TASKS_KEPT) taskOf.delete(taskOf.keys().next().value!)
+      taskOf.set(call.id, call.taskId)
+      announce(call.id, 'live')
     },
-    usage(callId, usage) {
-      return enqueue(callId, () => write(callId, usage))
+    async usage(callId, usage) {
+      await enqueue(callId, () => write(callId, usage))
+      announce(callId, 'usage')
     },
-    finish(callId, outcome) {
+    async finish(callId, outcome) {
       const end = { status: outcome.status, endedAt: outcome.endedAt }
       const usage = outcome.usage ? finalUsageOf(outcome.usage, outcome.status) : null
-      return enqueue(callId, () =>
+      await enqueue(callId, () =>
         usage ? write(callId, usage, end) : deps.store.end(callId, end, clock()),
       )
+      announce(callId, 'live')
+      taskOf.delete(callId)
     },
     async repairInterrupted(bootAt) {
-      return await deps.store.interruptRunning(bootAt, clock())
+      const repaired = await deps.store.interruptRunning(bootAt, clock())
+      // The calls ended: their units are projected again (design §2.3, "启动时中断调用后的修复").
+      if (repaired.taskIds.length > 0)
+        changes.changed({ taskIds: repaired.taskIds, urgency: 'transition' })
+      if (repaired.platform) changes.changed({ platform: true, urgency: 'usage' })
+      return repaired.calls
     },
   }
 }

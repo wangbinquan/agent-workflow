@@ -19,15 +19,14 @@
 import { useEffect } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
-import {
-  OBSERVATION_UNIT_CALL_LIMIT,
-  type ObservationAspect,
-  type ObservationBy,
-  type ObservationGateRoundRow,
-  type ObservationOnly,
-  type ObservationPartKind,
-  type ObservationUnitDetail,
-  type ObservationUnitRow,
+import type {
+  ObservationAspect,
+  ObservationBy,
+  ObservationGateRoundRow,
+  ObservationOnly,
+  ObservationPartKind,
+  ObservationUnitDetail,
+  ObservationUnitRow,
 } from '@agent-workflow/shared'
 import { ApiError } from '@/api/client'
 import { Card } from '@/components/Card'
@@ -369,7 +368,6 @@ function UnitAspect(props: {
         onPage={(page) =>
           onSearch(validateObservationSearch({ ...search, page }, detail.viewerScope))
         }
-        limit={OBSERVATION_UNIT_CALL_LIMIT}
         // The footer totals every call of the unit, not only the page shown.
         totals={{
           calls: detail.totals.calls,

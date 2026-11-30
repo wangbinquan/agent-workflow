@@ -7,7 +7,10 @@
 
 import { ulid } from 'ulid'
 
-import { effectiveObserverPollIntervalMs } from '@/platform/background/daemonCadence'
+import {
+  effectiveE2eRetryBackoffMs,
+  effectiveObserverPollIntervalMs,
+} from '@/platform/background/daemonCadence'
 import { actionTemplateContentSchema } from '../domain/actionTemplate'
 import { canonicalDigest } from '../domain/canonicalJson'
 import {
@@ -1327,7 +1330,10 @@ export async function handleChildMissionDecision(
     missionId: mission.id,
     decisionId,
     reason: `child-mission:${receipt.childMissionRef}`,
-    resumeAt: Math.min(Date.parse(selected.deadlineAt), deps.now() + 30_000),
+    resumeAt: Math.min(
+      Date.parse(selected.deadlineAt),
+      deps.now() + effectiveE2eRetryBackoffMs(30_000),
+    ),
     wakeSources: ['webhook', 'timer', 'manual'],
     attemptOrdinal: receipt.childRevision,
     now: deps.now(),

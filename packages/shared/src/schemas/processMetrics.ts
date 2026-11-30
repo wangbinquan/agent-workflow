@@ -167,11 +167,8 @@ export interface ProcessUnitCounts {
 
 /** What the numbers on this page do and do not cover. */
 export interface ProcessDataNote {
-  /** Units the statistics were computed from. */
+  /** Units the statistics were computed from: RFC-633, every unit of the window. */
   readonly units: number
-  /** More units exist than the limit; only the newest were aggregated. */
-  readonly partial: boolean
-  readonly unitLimit: number
   /**
    * Ended units with no recorded call of their own that started before the first recorded
    * runtime call: no token statistics.
@@ -630,6 +627,12 @@ export interface ProcessCompareInfo {
   readonly split: number | null
   /** Units of the baseline group. */
   readonly baselineUnits: number
+  /**
+   * RFC-633 §8.4: why a period comparison has no baseline although one was asked for — the
+   * previous period starts before the 366-day retention, or the history backfill has not
+   * reached it yet. Absent when there is a baseline (or none was asked for).
+   */
+  readonly unavailable?: 'retention' | 'not-covered'
 }
 
 interface ProcessSummaryBase {

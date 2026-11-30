@@ -7,6 +7,7 @@ import {
   parseE2EDiscovery,
   parseE2ETier,
   parseE2ETimings,
+  partitionShardFilesIntoDurationTiers,
   planE2EShards,
 } from './e2e-shards'
 
@@ -19,12 +20,20 @@ for (let index = 0; index < args.length; index++) {
   const key = equals < 0 ? argument : argument.slice(0, equals)
   const value = equals < 0 ? args[++index] : argument.slice(equals + 1)
   if (
-    !['--report', '--platform', '--shard', '--output', '--timings', '--tier'].includes(key) ||
+    ![
+      '--report',
+      '--platform',
+      '--shard',
+      '--output',
+      '--timings',
+      '--tier',
+      '--tiers-out',
+    ].includes(key) ||
     !value ||
     options.has(key)
   )
     throw new Error(
-      'Usage: plan-e2e-shards.ts --report FILE --platform Linux|macOS|Windows --shard N/M --output FILE [--timings FILE] [--tier pr-full|os-core]',
+      'Usage: plan-e2e-shards.ts --report FILE --platform Linux|macOS|Windows --shard N/M --output FILE [--timings FILE] [--tier pr-full|os-core] [--tiers-out FILE]',
     )
   options.set(key, value)
 }
@@ -59,6 +68,15 @@ const plan = planE2EShards(
   tier,
 )
 writeFileSync(required('--output'), `${JSON.stringify(plan, null, 2)}\n`)
+const tiersOut = options.get('--tiers-out')
+if (tiersOut) {
+  const tiers = partitionShardFilesIntoDurationTiers(
+    plan.assignments[plan.shard.current - 1]!,
+    timings,
+    plan.platform,
+  )
+  writeFileSync(tiersOut, `${JSON.stringify(tiers, null, 2)}\n`)
+}
 console.log(
   `E2E ${plan.platform} [${plan.tier}] ${plan.shard.current}/${plan.shard.total}: ${plan.assignments[plan.shard.current - 1]!.length}/${new Set(tests.map((test) => test.file)).size} files; discovery ${plan.discoveryDigest}; ${plan.unknownFiles.length} unmeasured files use ${timings.defaultMs}ms`,
 )

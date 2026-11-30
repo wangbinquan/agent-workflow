@@ -4,7 +4,8 @@
 // without leaking it into a new implementation round or changing a saved replay.
 // Run the real repository check through Bun explicitly so every assertion also
 // runs on native Windows; this suite does not require POSIX shebang/chmod semantics.
-import { afterEach, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
@@ -57,7 +58,9 @@ import {
 } from '@/modules/development-automation/domain/verificationProfile'
 import { EvidenceStore } from '@/modules/development-automation/infrastructure/evidenceStore'
 import { graphFixture } from './helpers/graphDesign'
-import { describeEachProvider } from './helpers/eachProvider'
+import { describeEachProvider, resolveTestProviders } from './helpers/eachProvider'
+import { createTestDb } from './helpers/testDatabase'
+import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 
 const roots: string[] = []
 afterEach(() => {
@@ -108,7 +111,11 @@ function getMrBridgeTemplateRepo(unborn: boolean): string {
   return dir
 }
 
-describeEachProvider('RFC-396 MR candidate bridge', (harness) => {
+function registerMrBridgeSuite(
+  harness: { readonly db: PersistenceDb },
+  caseTest: (name: string, fn: () => Promise<void>, timeout?: number) => void,
+  trackRoot: (dir: string) => void,
+) {
   function platformPlan(
     work: GraphEmployeeContext,
     workItemRef: 'verify-change' | 'deliver-result',
@@ -171,7 +178,7 @@ describeEachProvider('RFC-396 MR candidate bridge', (harness) => {
     } = {},
   ) {
     const root = mkdtempSync(join(tmpdir(), 'rfc396-mr-bridge-'))
-    roots.push(root)
+    trackRoot(root)
     const repo = join(root, 'repo')
     cpSync(getMrBridgeTemplateRepo(unborn), repo, { recursive: true })
     const sourceControl = bindEmployeeCaseWorkspaceParticipant({
@@ -578,8 +585,6 @@ describeEachProvider('RFC-396 MR candidate bridge', (harness) => {
     }
   }
 
-  const caseTest = test
-
   const repairContent = {
     commitMessage: 'fix: add ci/verified-release.json with exact src/clamp.cjs SHA-256',
     mergeRequestTitle: 'Repair the verified release pipeline',
@@ -779,7 +784,7 @@ describeEachProvider('RFC-396 MR candidate bridge', (harness) => {
     },
   )
 
-  caseTest.each([
+  for (const [label, issueState] of [
     ['missing context', undefined],
     ['missing content', {}],
     ['null content', { deliveryContent: null }],
@@ -792,29 +797,31 @@ describeEachProvider('RFC-396 MR candidate bridge', (harness) => {
       { deliveryContent: { ...repairContent, mergeRequestTitle: 'x'.repeat(241) } },
     ],
     ['blank description', { deliveryContent: { ...repairContent, mergeRequestDescription: '' } }],
-  ])('R24 redelivery falls back to implementation content for %s', async (_label, issueState) => {
-    const f = await publishedHandoffFixture()
-    const p = deliveryPlatform(f)
-    writeFileSync(
-      join((await p.workspace()).workspacePath, 'booking.js'),
-      'export const reserve = () => "预约";\n// repair without delivery content\n',
-    )
-    expect(
-      JSON.parse(
-        await p.compose().execute(platformPlan(p.work, 'verify-change', 'fallback-checks')),
-      ).result.passed,
-    ).toBe(true)
-    const plan = deliveryPlan(p.work, 'fallback-delivery', issueState)
-    const delivered = JSON.parse(await p.compose().execute(plan)).result
-    expect(p.messages).toEqual([f.implementation.deliveryContent.commitMessage])
-    expect(p.handoffs[0]!.deliveryContent).toEqual(f.implementation.deliveryContent)
-    expect(git(f.repo, 'log', '-1', '--format=%s', delivered.commitSha)).toBe(
-      `aw: ${f.implementation.deliveryContent.commitMessage}`,
-    )
-    expect(JSON.parse(await p.compose().execute(plan)).result).toEqual(delivered)
-    expect(p.messages).toHaveLength(1)
-    expect(p.handoffs).toHaveLength(1)
-  })
+  ] as const) {
+    caseTest(`R24 redelivery falls back to implementation content for ${label}`, async () => {
+      const f = await publishedHandoffFixture()
+      const p = deliveryPlatform(f)
+      writeFileSync(
+        join((await p.workspace()).workspacePath, 'booking.js'),
+        'export const reserve = () => "预约";\n// repair without delivery content\n',
+      )
+      expect(
+        JSON.parse(
+          await p.compose().execute(platformPlan(p.work, 'verify-change', 'fallback-checks')),
+        ).result.passed,
+      ).toBe(true)
+      const plan = deliveryPlan(p.work, 'fallback-delivery', issueState)
+      const delivered = JSON.parse(await p.compose().execute(plan)).result
+      expect(p.messages).toEqual([f.implementation.deliveryContent.commitMessage])
+      expect(p.handoffs[0]!.deliveryContent).toEqual(f.implementation.deliveryContent)
+      expect(git(f.repo, 'log', '-1', '--format=%s', delivered.commitSha)).toBe(
+        `aw: ${f.implementation.deliveryContent.commitMessage}`,
+      )
+      expect(JSON.parse(await p.compose().execute(plan)).result).toEqual(delivered)
+      expect(p.messages).toHaveLength(1)
+      expect(p.handoffs).toHaveLength(1)
+    })
+  }
 
   async function publishedHandoffFixture() {
     const f = await fixture()
@@ -2292,4 +2299,83 @@ describeEachProvider('RFC-396 MR candidate bridge', (harness) => {
     },
     30_000,
   )
-})
+}
+
+const activeProviders = resolveTestProviders(process.env)
+
+if (activeProviders.includes('sqlite')) {
+  describe('RFC-396 MR candidate bridge [sqlite]', () => {
+    const MAX_SQLITE_CONCURRENCY = 4
+    let active = 0
+    const queue: Array<() => void> = []
+    async function withSlot<T>(fn: () => Promise<T>): Promise<T> {
+      if (active >= MAX_SQLITE_CONCURRENCY) {
+        await new Promise<void>((resolveWait) => queue.push(resolveWait))
+      } else {
+        active++
+      }
+      try {
+        return await fn()
+      } finally {
+        const next = queue.shift()
+        if (next) next()
+        else active--
+      }
+    }
+    const sqliteCaseContext = new AsyncLocalStorage<{
+      readonly db: PersistenceDb
+      readonly localRoots: string[]
+    }>()
+    const sqliteHarness = {
+      get db(): PersistenceDb {
+        const store = sqliteCaseContext.getStore()
+        if (!store) throw new Error('RFC-396 SQLite concurrent test context not active')
+        return store.db
+      },
+    }
+    registerMrBridgeSuite(
+      sqliteHarness,
+      (name, fn, timeout) => {
+        test.concurrent(
+          name,
+          () =>
+            withSlot(async () => {
+              const testDb = await createTestDb({ provider: 'sqlite' })
+              const localRoots: string[] = []
+              try {
+                await sqliteCaseContext.run({ db: testDb.db, localRoots }, fn)
+              } finally {
+                for (const dir of localRoots) rmSync(dir, { recursive: true, force: true })
+                await testDb.close()
+              }
+            }),
+          // Bun's test.concurrent timeout starts at t=0 while queued behind withSlot(4);
+          // allow 120s wall clock across 37 queued cases so the tail never spuriously times out.
+          Math.max(timeout ?? 30_000, 120_000),
+        )
+      },
+      (dir) => {
+        sqliteCaseContext.getStore()?.localRoots.push(dir)
+      },
+    )
+  })
+}
+
+const pgProviders = activeProviders.filter((provider) => provider !== 'sqlite')
+if (pgProviders.length > 0) {
+  describeEachProvider(
+    'RFC-396 MR candidate bridge',
+    (harness) => {
+      registerMrBridgeSuite(
+        harness,
+        (name, fn, timeout) => {
+          test(name, fn, timeout)
+        },
+        (dir) => {
+          roots.push(dir)
+        },
+      )
+    },
+    { providers: pgProviders },
+  )
+}

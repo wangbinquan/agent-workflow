@@ -186,6 +186,7 @@ import {
   appendReviewSelectionChangedCommittedEvent,
 } from './collaborationCommittedEvents'
 import { DatabaseCommittedReviewArtifactReader } from './committedReviewArtifactReader'
+import { collaborationFactsChangedAfterCommit } from './collaborationFactChanges'
 import {
   DatabaseHumanGateOperationJournal,
   type HumanGateOperationJournal,
@@ -789,6 +790,9 @@ async function dispatchReviewNodeUnlocked(args: DispatchReviewArgs): Promise<Dis
                 decidedAt,
               })
               .where(inArray(docVersions.id, currentPendingIds))
+            // RFC-633 §2.3: the empty-source refresh retires the pending round without a
+            // committed event; announced once this transaction commits.
+            collaborationFactsChangedAfterCommit(tx, [taskId])
           }
           await args.taskExecutionParticipants
             .createConsumedInputsParticipantInTx()

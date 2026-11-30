@@ -353,8 +353,6 @@ function employeeSummary(
   const now = Date.now()
   const note = {
     units: 8,
-    partial: false,
-    unitLimit: 2_000,
     unitsWithoutUsage: 0,
     unitsWithoutRuntime: 0,
     runsWithoutCause: 0,
@@ -464,6 +462,16 @@ function employeeSummary(
     },
     viewerScope: 'all',
     identities: [],
+    // RFC-633: complete statistics, caught up.
+    coverage: {
+      coveredFrom: 0,
+      complete: true,
+      backfill: { done: 1, total: 1 },
+      lagMs: null,
+      failedUnits: 0,
+      unfinishedProjected: true,
+      version: 1,
+    },
     from: now - 30 * DAY,
     to: now,
     note,
@@ -510,10 +518,10 @@ function employeeSummary(
             ],
           }),
         })),
-        rest: null,
         countsAdditive: true,
       },
     },
+    candidates: {},
     gates: {
       review: null,
       clarify: null,
@@ -525,7 +533,7 @@ function employeeSummary(
     capability,
     invoked: null,
     hints: [],
-    resolvedAlerts: [],
+    resolvedAlerts: { items: [], total: 0, page: 1, pageSize: 50 },
     revisions: [{ revision: typeRef.revision, units: 8 }],
   }
 }

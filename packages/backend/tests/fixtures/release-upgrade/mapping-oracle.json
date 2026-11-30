@@ -14294,6 +14294,409 @@
         }
       ],
       "projections": []
+    },
+    {
+      "table": "observation_units",
+      "sourcePhase": "current",
+      "source": "rfc633",
+      "references": [
+        "design/RFC-633-observability-complete-live-statistics/design.md"
+      ],
+      "disposition": "preserved",
+      "sourceKey": [
+        "unit_id"
+      ],
+      "destinations": [
+        {
+          "table": "observation_units",
+          "key": {
+            "unit_id": {
+              "sourceColumn": "unit_id"
+            }
+          },
+          "preserveColumns": [
+            "unit_id",
+            "row_state",
+            "unit_kind",
+            "type",
+            "subject_id",
+            "subject_revision",
+            "subject_name_frozen",
+            "capability",
+            "name",
+            "name_folded",
+            "origin",
+            "owner_user_id",
+            "status",
+            "outcome",
+            "terminal_at",
+            "started_at",
+            "ended_at",
+            "limit_canceled",
+            "waiting",
+            "lead_ms",
+            "auto_ms",
+            "wait_ms",
+            "other_ms",
+            "auto_record_ms",
+            "has_usage_record",
+            "token_sample",
+            "calls",
+            "calls_ended",
+            "calls_failed",
+            "calls_incomplete",
+            "calls_unpriced",
+            "tok_input",
+            "tok_cache_read",
+            "tok_cache_write",
+            "tok_output",
+            "cost_nano",
+            "runs",
+            "ended_runs",
+            "failed_runs",
+            "interrupted_runs",
+            "retry_runs",
+            "active_ms",
+            "manual_retries",
+            "failed_wrappers",
+            "runs_without_cause",
+            "recoveries",
+            "intervention_ops",
+            "repair_ops",
+            "own_gate_rounds",
+            "interventions",
+            "first_pass",
+            "workgroup_mode",
+            "type_json",
+            "dirty_seq",
+            "projected_seq",
+            "dirty_first_at",
+            "dirty_reason",
+            "claimed_by",
+            "claimed_until",
+            "last_projected_at",
+            "fingerprint",
+            "final_at",
+            "archived_at",
+            "has_archived_hosts",
+            "deleted_at",
+            "failures",
+            "failure_state",
+            "failed_at",
+            "updated_at"
+          ],
+          "targetKeyColumns": [
+            "unit_id"
+          ]
+        }
+      ],
+      "projections": [],
+      "rebuildMeaning": "Native schema upgrade preserves every stored value; an ordinary upgrade adds the table empty and the history backfill fills it. The projection may re-project a unit whose facts still exist (transition, live, sweep, review, backfill and archive marks) and then rewrites its numbers, mark and projection-state columns from those facts; compare unit_id, row_state and the unit's identity (unit_kind, type, subject, revision, owner, start and terminal times) together with the independently authored numbers. A unit whose facts were archived (archived_at set) has no other record of its statistics and must survive unchanged; tombstone and non-unit rows keep their state and times."
+    },
+    {
+      "table": "observation_unit_facts",
+      "sourcePhase": "current",
+      "source": "rfc633",
+      "references": [
+        "design/RFC-633-observability-complete-live-statistics/design.md"
+      ],
+      "disposition": "preserved",
+      "sourceKey": [
+        "unit_id",
+        "kind",
+        "row_key",
+        "k_variant"
+      ],
+      "destinations": [
+        {
+          "table": "observation_unit_facts",
+          "key": {
+            "unit_id": {
+              "sourceColumn": "unit_id"
+            },
+            "kind": {
+              "sourceColumn": "kind"
+            },
+            "row_key": {
+              "sourceColumn": "row_key"
+            },
+            "k_variant": {
+              "sourceColumn": "k_variant"
+            }
+          },
+          "preserveColumns": [
+            "unit_id",
+            "kind",
+            "row_key",
+            "seq",
+            "started_at",
+            "type",
+            "capability",
+            "unit_status",
+            "k_stage",
+            "k_related",
+            "k_node",
+            "k_cause",
+            "k_system",
+            "k_agent",
+            "k_agent_name",
+            "k_runtime",
+            "k_runtime_name",
+            "k_protocol",
+            "k_model",
+            "k_round",
+            "k_member",
+            "k_member_type",
+            "k_account",
+            "k_item",
+            "k_code",
+            "k_run",
+            "k_node_run",
+            "k_ref",
+            "k_variant",
+            "k_source_task",
+            "k_gate_kind",
+            "k_instance",
+            "k_outcome",
+            "k_status",
+            "k_user",
+            "n_calls",
+            "n_ended",
+            "n_failed",
+            "n_incomplete",
+            "n_unpriced",
+            "n_duration_ms",
+            "n_tok_input",
+            "n_tok_cache_read",
+            "n_tok_cache_write",
+            "n_tok_output",
+            "n_tokens",
+            "n_cost_nano",
+            "n_runs",
+            "n_ended_runs",
+            "n_failed_runs",
+            "n_interrupted_runs",
+            "n_active_ms",
+            "n_rounds",
+            "n_shards",
+            "n_ordinal",
+            "n_value",
+            "n_value2",
+            "n_value3",
+            "n_wait_ms",
+            "n_response_ms",
+            "n_handling_ms",
+            "n_rework_ms",
+            "n_extra_rounds",
+            "b_void",
+            "b_inherited",
+            "b_mindmap",
+            "b_closed",
+            "b_failed",
+            "b_interrupted",
+            "b_unpriced",
+            "b_first_review",
+            "b_first_approved",
+            "b_decided",
+            "b_rejected",
+            "m_comments",
+            "m_commenters",
+            "m_documents",
+            "m_documents_accepted",
+            "m_questions",
+            "m_questions_with_recommendation",
+            "m_answers_recommended",
+            "m_answers_other",
+            "m_answers_custom",
+            "m_answers_skipped",
+            "m_depth_sum",
+            "m_depth_max",
+            "m_followup_requests",
+            "m_questions_initial",
+            "m_questions_followup",
+            "m_maturity_decided",
+            "m_maturity_provisional",
+            "m_maturity_unmarked",
+            "t_start",
+            "t_end",
+            "t_first_open",
+            "j_extra"
+          ],
+          "targetKeyColumns": [
+            "unit_id",
+            "kind",
+            "row_key",
+            "k_variant"
+          ]
+        }
+      ],
+      "projections": [],
+      "rebuildMeaning": "Native schema upgrade preserves every stored value. Re-projecting a unit compares its new rows with the stored ones by (unit_id, kind, row_key, k_variant) and writes only those that changed, so a rebuild may replace a unit's rows while its facts exist. The rows of an archived unit, and the rows a case keeps from an archived host task (k_source_task), are never recomputed and must survive byte-for-byte, the JSON text of j_extra included."
+    },
+    {
+      "table": "observation_unit_viewers",
+      "sourcePhase": "current",
+      "source": "rfc633",
+      "references": [
+        "design/RFC-633-observability-complete-live-statistics/design.md"
+      ],
+      "disposition": "preserved",
+      "sourceKey": [
+        "unit_id",
+        "user_id",
+        "role"
+      ],
+      "destinations": [
+        {
+          "table": "observation_unit_viewers",
+          "key": {
+            "unit_id": {
+              "sourceColumn": "unit_id"
+            },
+            "user_id": {
+              "sourceColumn": "user_id"
+            },
+            "role": {
+              "sourceColumn": "role"
+            }
+          },
+          "preserveColumns": [
+            "unit_id",
+            "user_id",
+            "role"
+          ],
+          "targetKeyColumns": [
+            "unit_id",
+            "user_id",
+            "role"
+          ]
+        }
+      ],
+      "projections": [],
+      "rebuildMeaning": "Native schema upgrade preserves every stored value. Re-projecting a unit rewrites its viewer set from the owner, collaborators, observers and members its owning contexts report; compare (unit_id, user_id, role). The viewers of an archived unit are the only record of who may read its statistics and must survive unchanged."
+    },
+    {
+      "table": "observation_definitions",
+      "sourcePhase": "current",
+      "source": "rfc633",
+      "references": [
+        "design/RFC-633-observability-complete-live-statistics/design.md"
+      ],
+      "disposition": "preserved",
+      "sourceKey": [
+        "subject_kind",
+        "subject_id",
+        "revision"
+      ],
+      "destinations": [
+        {
+          "table": "observation_definitions",
+          "key": {
+            "subject_kind": {
+              "sourceColumn": "subject_kind"
+            },
+            "subject_id": {
+              "sourceColumn": "subject_id"
+            },
+            "revision": {
+              "sourceColumn": "revision"
+            }
+          },
+          "preserveColumns": [
+            "subject_kind",
+            "subject_id",
+            "revision",
+            "catalog_json",
+            "updated_at"
+          ],
+          "targetKeyColumns": [
+            "subject_kind",
+            "subject_id",
+            "revision"
+          ]
+        }
+      ],
+      "projections": [],
+      "rebuildMeaning": "Native schema upgrade preserves every stored value. A definition is written once per (subject_kind, subject_id, revision) from the frozen definition of a unit projected with it, so a rebuild writes the same catalog_json text again. A row stays while any unit, archived ones included, refers to it; retention removes only rows no unit refers to."
+    },
+    {
+      "table": "observation_statistic_jobs",
+      "sourcePhase": "current",
+      "source": "rfc633",
+      "references": [
+        "design/RFC-633-observability-complete-live-statistics/design.md"
+      ],
+      "disposition": "preserved",
+      "sourceKey": [
+        "job_id"
+      ],
+      "destinations": [
+        {
+          "table": "observation_statistic_jobs",
+          "key": {
+            "job_id": {
+              "sourceColumn": "job_id"
+            }
+          },
+          "preserveColumns": [
+            "job_id",
+            "share_key",
+            "viewer_key",
+            "request_json",
+            "state",
+            "claimed_by",
+            "claimed_until",
+            "progress_done",
+            "progress_total",
+            "progress_label",
+            "result_json",
+            "watchers_json",
+            "created_by",
+            "created_at",
+            "started_at",
+            "finished_at",
+            "expires_at",
+            "error"
+          ],
+          "targetKeyColumns": [
+            "job_id"
+          ]
+        }
+      ],
+      "projections": [],
+      "rebuildMeaning": "Native schema upgrade preserves every stored value. Jobs are recomputable work: a restart fails a running job as restarted, a finished result expires 24 hours after it finished, failed and canceled jobs are purged after a day, and asking again creates a new job. No rebuild recreates a job; compare job_id with every stored value, the JSON text of request_json, result_json and watchers_json unchanged."
+    },
+    {
+      "table": "observation_projection_state",
+      "sourcePhase": "current",
+      "source": "rfc633",
+      "references": [
+        "design/RFC-633-observability-complete-live-statistics/design.md"
+      ],
+      "disposition": "preserved",
+      "sourceKey": [
+        "key"
+      ],
+      "destinations": [
+        {
+          "table": "observation_projection_state",
+          "key": {
+            "key": {
+              "sourceColumn": "key"
+            }
+          },
+          "preserveColumns": [
+            "key",
+            "value_json",
+            "updated_at"
+          ],
+          "targetKeyColumns": [
+            "key"
+          ]
+        }
+      ],
+      "projections": [],
+      "rebuildMeaning": "Native schema upgrade preserves every stored value. The keys hold the backfill cursor and coverage, the versions of each scope, the last drain, the age-review progress and the last retention run; a full re-projection may restart the backfill and only ever moves versions forward. Compare key with value_json as stored text."
     }
   ]
 }

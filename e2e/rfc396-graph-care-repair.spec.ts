@@ -228,8 +228,11 @@ test.beforeAll(async () => {
     // from daemon startup into adapter extraEnv, independently of secretProjection.
     extraEnv: {
       AW_PIPELINE_MOCK_URL: pipelineMockUrl,
-      AW_E2E_OBSERVER_POLL_CAP_MS: '500',
+      // RFC-635 A3: avoid spawning the 71 MB system-mock-tool.exe every 500ms on Windows Defender.
+      AW_E2E_OBSERVER_POLL_CAP_MS: process.platform === 'win32' ? '2000' : '800',
       AW_E2E_OS_CADENCE_MS: '200',
+      AW_E2E_LEASE_MS: '2000',
+      AW_E2E_RETRY_BACKOFF_CAP_MS: '1500',
     },
   })
   mocks = new SystemMockClient(
@@ -296,11 +299,6 @@ test.beforeAll(async () => {
     expect(groups, item).toHaveLength(1)
     return groups![0]!.roleRef
   }
-  const implement = await registerProgram(
-    'implement-change',
-    role('implement-change'),
-    implementationProgram,
-  )
   // The job chooses the handler, but all route metadata belongs to the exact
   // published classifier revision and must remain identical in both requests.
   const failureRoute = {
@@ -309,19 +307,17 @@ test.beforeAll(async () => {
     description: 'Repair without changing the approved graph behavior',
     fallback: true,
   }
-  const classify = await registerProgram(
-    'classify-pipeline',
-    role('classify-pipeline'),
-    classifyProgram,
-    {
+  const [implement, classify, repair] = await Promise.all([
+    registerProgram('implement-change', role('implement-change'), implementationProgram),
+    registerProgram('classify-pipeline', role('classify-pipeline'), classifyProgram, {
       dispatchRouteDefinitions: [failureRoute],
-    },
-  )
-  const repair = await registerProgram('repair-pipeline', role('repair-pipeline'), repairProgram, {
-    acceptedDispatchRoutes: [
-      { classifierWorkItemRef: 'classify-pipeline', routeRefs: [failureRoute.routeRef] },
-    ],
-  })
+    }),
+    registerProgram('repair-pipeline', role('repair-pipeline'), repairProgram, {
+      acceptedDispatchRoutes: [
+        { classifierWorkItemRef: 'classify-pipeline', routeRefs: [failureRoute.routeRef] },
+      ],
+    }),
+  ])
   const jobs = await api<{
     items: {
       id: string

@@ -30,6 +30,7 @@ import { createTaskAuthorizationParticipantInTx } from './taskAuthorization'
 import { submitTaskContinuation } from './taskContinuationAdmission'
 import { terminalizeTaskExecutionIntentsInTx } from './taskExecutionIntentTerminalPersistence'
 import { appendTaskLifecycleTransitionCommittedEvent } from './taskLifecycleCommittedEvents'
+import { taskFactsChangedAfterCommit } from './taskFactChanges'
 
 const HOST_NODE_IDS = ['__wg_leader__', '__wg_member__'] as const
 
@@ -243,6 +244,9 @@ export function createWorkgroupTaskRoomTaskParticipantInTx(
           )
           .onConflictDoNothing()
       }
+      // RFC-633 §2.3 / D8: the room's roster and the task's collaborators changed (no committed
+      // event carries either); announced once the room's transaction commits.
+      taskFactsChangedAfterCommit(tx, [input.taskId])
       return true
     },
     async dismissOpenClarifyParksForAutonomous(

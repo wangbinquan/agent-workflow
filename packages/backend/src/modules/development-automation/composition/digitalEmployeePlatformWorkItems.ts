@@ -15,6 +15,7 @@ import { createEmployeePlatformWorkItemPersistence } from '../infrastructure/emp
 import { createGitBaselineReader } from '../infrastructure/gitBaselineReader'
 import { businessTreeSnapshot, businessTreeSnapshotDigest } from '../application/workspaceValidator'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import type { ProcessFactChangeSink } from '@/platform/contracts/processFactChanges'
 
 export interface DevelopmentEmployeePlatformWorkItemsCompositionInput extends Omit<
   DevelopmentEmployeePlatformWorkItemsInput,
@@ -72,11 +73,13 @@ type DevelopmentEmployeePlatformWorkItemsBootstrapInput = Omit<
 export function composeDevelopmentEmployeePlatformWorkItems(
   input: DevelopmentEmployeePlatformWorkItemsBootstrapInput & {
     readonly db: PersistenceDb
+    /** RFC-633 §2.3 / D7: told when a case's approval saga was submitted or observed. */
+    readonly processFactChanges?: ProcessFactChangeSink
   },
 ): ReturnType<typeof composeDevelopmentEmployeePlatformWorkItemsFromPersistence> {
-  const { db, ...composition } = input
+  const { db, processFactChanges, ...composition } = input
   return composeDevelopmentEmployeePlatformWorkItemsFromPersistence({
     ...composition,
-    persistence: createEmployeePlatformWorkItemPersistence(db),
+    persistence: createEmployeePlatformWorkItemPersistence(db, processFactChanges),
   })
 }

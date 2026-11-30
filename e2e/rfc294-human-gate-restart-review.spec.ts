@@ -22,7 +22,7 @@ import {
   type TaskQuestionSummary,
 } from './helpers/humanGateRestart'
 
-test.describe.configure({ mode: 'default' })
+test.describe.configure({ mode: 'parallel' })
 test.setTimeout(150_000)
 
 test('clarify and review continuations recover when SIGKILL lands after commit but before wake', async () => {

@@ -19,7 +19,7 @@
 // stability: the generic failure-rate column) are not type columns.
 import { createElement } from 'react'
 import { cleanup, screen, within } from '@testing-library/react'
-import { afterEach, beforeAll, describe, expect, test } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import type { ObservationAspect, ObservationBreakdownRow } from '@agent-workflow/shared'
 import { BreakdownTable } from '../src/components/observability/BreakdownTable'
 import {
@@ -42,7 +42,7 @@ import {
   workgroupDetail,
 } from './rfc630-typed.fixtures'
 
-beforeAll(async () => {
+beforeEach(async () => {
   await i18n.changeLanguage('zh-CN')
 })
 afterEach(cleanup)

@@ -3,12 +3,12 @@
 // against a faked server.
 //
 // Locks: the seven aspect tabs; switching aspect keeps the scope and asks for no new summary, and
-// switching the "按…看" dimension asks for none either (requests are counted); a breakdown row
+// switching the "按…看" dimension asks for it once (RFC-633; requests are counted); a breakdown row
 // narrows the scope; with an "only" filter active a row of a dimension inside the run is not a link
 // while a capability row is, and keeps the filter; the filter tag clears it; the custom time range
 // (applied, refused with an inline error that keeps the range, back to a preset); comparison
 // deltas in percentage points for rates and in percent otherwise; platform calls say "not
-// applicable" for quality and human; the notes for partial data and for a viewer of their own
+// applicable" for quality and human; the notes for failed statistics and for a viewer of their own
 // tasks (whose owner filter is dropped); an unknown capability says so and offers the level above;
 // "right now" is polled every 30 seconds only on the overview, human and stability aspects and
 // never with a part filter (fake timers); and "刷新" moves "数据截至".
@@ -26,6 +26,12 @@
 // of a capability without a source or a deleted one in the scope bar.
 //
 // Package B's modules are replaced by stand-ins so that this file tests the page alone.
+//
+// RFC-633 (design/RFC-633-observability-complete-live-statistics): the page listens on
+// `/ws/observation`; here the socket is a stand-in that is open and says nothing, so the page
+// behaves as with a quiet channel (rfc633-observation-live.test.tsx drives the frames). A custom
+// period is computed by a statistic job (POST /jobs, then GET /jobs/:id); switching to another
+// "按…看" dimension asks for it once.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
   Outlet,
@@ -67,7 +73,9 @@ import {
   breakdown,
   callPage,
   callRow,
+  coverage,
   echo,
+  job,
   live,
   measures,
   note,
@@ -80,6 +88,11 @@ import {
   YUAN,
 } from './rfc630-observation-fixtures'
 import { workflowDetail, workflowStage } from './rfc630-typed.fixtures'
+
+// A quiet, open channel: no frame, and no reconnect to reconcile.
+vi.mock('@/hooks/useWebSocket', () => ({
+  useWebSocket: () => ({ connected: true, connectionEpoch: 0 }),
+}))
 
 vi.mock('@/components/observability/StageOverview', () => ({
   StageOverview: () => <div data-testid="stage-overview-stub" />,
@@ -108,6 +121,8 @@ const LIVE = `${BASE}/live`
 interface Call {
   readonly method: string
   readonly url: URL
+  /** The JSON body of a POST. */
+  readonly body?: unknown
 }
 const calls: Call[] = []
 type Answer = { status?: number; body: unknown }
@@ -115,7 +130,9 @@ type Answer = { status?: number; body: unknown }
 type Handler = (call: Call) => Answer | Promise<Answer>
 const handlers = new Map<string, Handler>()
 const get = (path: string, handler: Handler) => handlers.set(`GET ${path}`, handler)
-const requestsTo = (path: string) => calls.filter((call) => call.url.pathname === path)
+const post = (path: string, handler: Handler) => handlers.set(`POST ${path}`, handler)
+const requestsTo = (path: string, method = 'GET') =>
+  calls.filter((call) => call.url.pathname === path && call.method === method)
 
 /** The scope a request asked for, echoed the way the server echoes it. */
 function echoOf(url: URL, name = '需求开发'): ObservationScopeEcho {
@@ -165,8 +182,8 @@ function serve(over: { summary?: Handler } = {}) {
       scope: echoOf(call.url),
       viewerScope: 'all',
       identities: [],
+      coverage: coverage(),
       ...windowOf(call.url),
-      partial: false,
       totals: {
         calls: 0,
         failedCalls: 0,
@@ -186,15 +203,36 @@ function serve(over: { summary?: Handler } = {}) {
       scope: echoOf(call.url),
       viewerScope: 'all',
       identities: [],
+      coverage: coverage(),
       ...windowOf(call.url),
       items: [],
       total: 0,
       page: 1,
       pageSize: 25,
-      truncated: false,
       stageLabels: {},
     },
   }))
+  // RFC-633 §9: a custom period's statistic job — done at once with the summary of what was asked.
+  post(`${BASE}/jobs`, (call) => ({ body: doneJob(call) }))
+  get(`${BASE}/jobs/job-1`, () => ({ body: lastJob ?? job() }))
+}
+
+/** The job the server last handed back; GET /jobs/job-1 answers with it. */
+let lastJob: ReturnType<typeof job> | null = null
+
+/** A finished job whose result is the summary of the custom period the POST asked for. */
+function doneJob(call: Call, over: Parameters<typeof summary>[0] = {}) {
+  const asked = call.body as { from: number; to: number; type?: string; capability?: string }
+  const url = new URL('http://localhost/api/observability/summary')
+  for (const [key, value] of Object.entries(asked))
+    if (value !== undefined) url.searchParams.set(key, String(value))
+  lastJob = job({
+    state: 'done',
+    finishedAt: Date.now(),
+    progress: { done: 4, total: 4, step: null },
+    result: { summary: summaryFor(url, over), actual: null },
+  })
+  return lastJob
 }
 
 function mount(
@@ -204,7 +242,11 @@ function mount(
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (raw, init) => {
     const url = new URL(String(raw))
     const method = init?.method ?? 'GET'
-    const call: Call = { method, url }
+    const call: Call = {
+      method,
+      url,
+      ...(typeof init?.body === 'string' ? { body: JSON.parse(init.body) as unknown } : {}),
+    }
     calls.push(call)
     const handler = handlers.get(`${method} ${url.pathname}`)
     if (!handler) throw new Error(`Unexpected request: ${method} ${url.pathname}`)
@@ -303,6 +345,7 @@ beforeEach(async () => {
   await i18n.changeLanguage('zh-CN')
   calls.length = 0
   handlers.clear()
+  lastJob = null
 })
 
 afterEach(() => {
@@ -330,7 +373,9 @@ describe('RFC-630 page: aspects and requests', () => {
     expect(screen.getByRole('tabpanel')).toBeTruthy()
   })
 
-  test('switching aspect keeps the scope and asks for no new summary; so does switching dimension', async () => {
+  // RFC-633 §8.4: the summary carries the dimension the "按…看" card shows; picking another one asks
+  // for it once — and only then — while switching aspect asks for nothing.
+  test('switching aspect keeps the scope and asks for no new summary; another dimension is asked for once', async () => {
     serve({
       summary: (call) => ({
         body: summaryFor(call.url, {
@@ -358,13 +403,20 @@ describe('RFC-630 page: aspects and requests', () => {
     expect(searchOf(router)).toMatchObject({ type: 'workflow', cap: 'wf-1' })
     await screen.findByTestId('observation-breakdown')
     expect(requestsTo(SUMMARY)).toHaveLength(1)
+    // Stage and cause always come; nothing else was asked for by the first request.
+    expect(requestsTo(SUMMARY)[0]!.url.searchParams.get('breakdowns')).toBe(',')
 
     pick('按…看', 'Agent')
     await waitFor(() => expect(searchOf(router).by).toBe('agent'))
-    expect(within(screen.getByTestId('observation-breakdown')).getByText('coder')).toBeTruthy()
+    await waitFor(() =>
+      expect(within(screen.getByTestId('observation-breakdown')).getByText('coder')).toBeTruthy(),
+    )
+    expect(requestsTo(SUMMARY)).toHaveLength(2)
+    expect(requestsTo(SUMMARY)[1]!.url.searchParams.get('breakdowns')).toBe('agent')
+    // The aspect follows the dimension in the address: nothing more to ask for.
     fireEvent.click(tab('效率'))
     await waitFor(() => expect(searchOf(router).aspect).toBe('time'))
-    expect(requestsTo(SUMMARY)).toHaveLength(1)
+    expect(requestsTo(SUMMARY)).toHaveLength(2)
   })
 
   test('a breakdown row narrows the scope', async () => {
@@ -455,6 +507,9 @@ describe('RFC-630 page: the "only" filter', () => {
 
 describe('RFC-630 page: time and comparison', () => {
   test('a custom range is applied, a wrong one is refused in the row, and a preset brings it back', async () => {
+    // RFC-633: the range lies inside the 366-day retention at this moment, whenever this runs.
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-02-01T09:00:00'))
     serve()
     const router = mount('/observability')
     await screen.findByTestId('observation-tiles')
@@ -476,11 +531,12 @@ describe('RFC-630 page: time and comparison', () => {
     await waitFor(() => expect(searchOf(router).range).toBe('custom'))
     expect(searchOf(router).from).toBe(new Date('2026-01-10T00:00').getTime())
     expect(searchOf(router).to).toBe(new Date('2026-01-20T12:30').getTime())
+    // RFC-633 §9: a custom period is computed by a statistic job, asked for with its two ends.
     await waitFor(() =>
       expect(
-        requestsTo(SUMMARY).some(
+        requestsTo(`${BASE}/jobs`, 'POST').some(
           (call) =>
-            call.url.searchParams.get('from') === String(new Date('2026-01-10T00:00').getTime()),
+            (call.body as { from?: number }).from === new Date('2026-01-10T00:00').getTime(),
         ),
       ).toBe(true),
     )
@@ -548,12 +604,15 @@ describe('RFC-630 page: states and notes', () => {
     expect(screen.queryByTestId('observation-not-applicable')).toBeNull()
   })
 
-  test('partial data and a viewer of their own tasks are said once, at the top; the owner filter goes', async () => {
+  // RFC-633: no note says "only the newest N" — every unit is counted — but the units whose
+  // statistics could not be computed are counted in the notes.
+  test('failed statistics and a viewer of their own tasks are said once, at the top; the owner filter goes', async () => {
     get(`${BASE}/scopes`, () => ({ body: scopes({ viewerScope: 'own' }) }))
     get(SUMMARY, (call) => ({
       body: summaryFor(call.url, {
         viewerScope: 'own',
-        note: note({ partial: true, unitsWithoutRuntime: 3 }),
+        note: note({ unitsWithoutRuntime: 3 }),
+        coverage: coverage({ failedUnits: 2 }),
       }),
     }))
     get(LIVE, (call) => ({ body: live({ scope: echoOf(call.url), viewerScope: 'own' }) }))
@@ -561,8 +620,10 @@ describe('RFC-630 page: states and notes', () => {
     await waitFor(() => expect(searchOf(router).only).toBeUndefined())
     const notes = await screen.findByTestId('observation-notes')
     expect(notes.textContent).toContain('你只能看到自己发起或参与的任务与交办。')
-    expect(notes.textContent).toContain('超出上限，统计只包含最近的 2,000 个任务与交办')
+    expect(notes.textContent).not.toContain('超出上限')
+    expect(notes.textContent).not.toContain('最近的 2,000 个')
     expect(notes.textContent).toContain('有 3 个任务与交办没有运行时长记录，不进时间拆分。')
+    expect(notes.textContent).toContain('有 2 个任务与交办的统计没能算出')
     expect(screen.getAllByTestId('observation-notes')).toHaveLength(1)
     // Once the viewer is known, the statistics on screen are asked for without the owner filter.
     expect(requestsTo(SUMMARY).at(-1)!.url.searchParams.get('onlyKind')).toBeNull()
@@ -711,30 +772,31 @@ describe('RFC-630 page: right now and refresh', () => {
   // B1 (AC-22): a custom range that already ended keeps its window on refresh, so its keys did not
   // change; what started in it may still be running, so its statistics must be read again — and
   // "数据截至" is when the numbers on screen were computed, the response's `asOf`, not the anchor.
-  test('a custom range that already ended: "刷新" reads its statistics again; "数据截至" is the response’s', async () => {
+  // RFC-633: its statistics are a job's: "刷新" asks for the job of the same window again.
+  test('a custom range that already ended: "刷新" asks for its statistics again; "数据截至" is the result’s', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     vi.setSystemTime(new Date('2026-11-20T09:00:00'))
     const from = new Date('2026-11-01T00:00:00').getTime()
     const to = new Date('2026-11-10T00:00:00').getTime()
     let computedAt = new Date('2026-11-20T08:59:00').getTime()
-    serve({ summary: (call) => ({ body: summaryFor(call.url, { asOf: computedAt }) }) })
+    serve()
+    post(`${BASE}/jobs`, (call) => ({ body: doneJob(call, { asOf: computedAt }) }))
     mount(`/observability?range=custom&from=${from}&to=${to}`)
     await screen.findByTestId('observation-tiles')
     const asOf = (at: number) => `数据截至 ${dateTime(at, 'zh-CN')}`
     // When the summary was computed, not where the window ends.
     expect(screen.getByTestId('observation-as-of').textContent).toBe(asOf(computedAt))
-    expect(requestsTo(SUMMARY)).toHaveLength(1)
+    const jobs = () => requestsTo(`${BASE}/jobs`, 'POST')
+    expect(jobs()).toHaveLength(1)
+    // A custom period never reads the summary directly.
+    expect(requestsTo(SUMMARY)).toHaveLength(0)
 
     vi.setSystemTime(new Date('2026-11-20T11:30:00'))
     computedAt = new Date('2026-11-20T11:30:00').getTime()
     fireEvent.click(screen.getByRole('button', { name: '刷新' }))
-    await waitFor(() => expect(requestsTo(SUMMARY)).toHaveLength(2))
+    await waitFor(() => expect(jobs()).toHaveLength(2))
     // The same window, asked again.
-    for (const call of requestsTo(SUMMARY))
-      expect([call.url.searchParams.get('from'), call.url.searchParams.get('to')]).toEqual([
-        String(from),
-        String(to),
-      ])
+    for (const call of jobs()) expect(call.body).toMatchObject({ from, to })
     await waitFor(() =>
       expect(screen.getByTestId('observation-as-of').textContent).toBe(asOf(computedAt)),
     )
@@ -1378,8 +1440,8 @@ describe('RFC-630 page: actual spend', () => {
     scope: echoOf(url),
     viewerScope: 'all',
     identities: [],
+    coverage: coverage(),
     ...windowOf(url),
-    partial: false,
     totals: spend(),
     earlier: { units: 0, tokens: 0, costNano: 0 },
     detached: null,
@@ -1798,8 +1860,9 @@ describe('RFC-630 page: data notes, an empty window and the time row', () => {
       expect(within(controls).getByRole('radiogroup', { name }).parentElement!.className).toContain(
         'page-filter',
       )
+    // RFC-633: the statistics follow the data; the sentence says so, never "不会自动刷新".
     expect(screen.getByRole('button', { name: '刷新' }).getAttribute('title')).toBe(
-      '统计不会自动刷新；“当前”和还没结束的任务与交办在页面可见时每 30 秒刷新。',
+      '固定时间范围的统计随数据实时更新；自定义时间段在后台统计，算完后显示。按这里立即重新读取。',
     )
   })
 })
@@ -1859,22 +1922,15 @@ describe('RFC-630 page: one wrapper of a workflow', () => {
   })
 })
 
-// B11.2 (implementation gate): past the unit limit the scope pickers count the newest units only.
+// B11.2 (implementation gate) said when the scope pickers counted the newest units only. RFC-633:
+// they count every unit of the window, so there is no such line at all.
 describe('RFC-630 page: the counts of the scope pickers', () => {
-  test('past the limit one muted line says they are of the newest units only', async () => {
-    serve()
-    get(`${BASE}/scopes`, () => ({ body: scopes({ partial: true }) }))
-    mount('/observability')
-    const line = await screen.findByTestId('observation-scopes-partial')
-    expect(line.textContent).toBe('选择范围时列出的个数只统计了最近的 2,000 个任务与交办。')
-    expect(line.className).toContain('muted')
-  })
-
-  test('within the limit there is no such line', async () => {
+  test('the counts are of every unit: no "only the newest" line', async () => {
     serve()
     mount('/observability')
     await screen.findByTestId('observation-tiles')
     expect(screen.queryByTestId('observation-scopes-partial')).toBeNull()
+    expect(screen.getByTestId('observation-page').textContent).not.toContain('只统计了最近的')
   })
 })
 

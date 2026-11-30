@@ -18,8 +18,6 @@ import { enUS } from '../src/i18n/en-US'
 import { zhCN } from '../src/i18n/zh-CN'
 import { setBaseUrl, setToken } from '../src/stores/auth'
 
-const realFetch = globalThis.fetch
-
 function jsonResponse(body: unknown, init: ResponseInit = {}): Response {
   return new Response(JSON.stringify(body), {
     ...init,
@@ -84,11 +82,11 @@ describe('StuckTaskBanner', () => {
     setToken('tok')
   })
   afterEach(() => {
-    globalThis.fetch = realFetch
+    vi.unstubAllGlobals()
   })
 
   test('renders nothing when alerts list is empty', async () => {
-    globalThis.fetch = mockFetch({ alerts: [] }) as unknown as typeof fetch
+    vi.stubGlobal('fetch', mockFetch({ alerts: [] }))
     const Wrapper = makeWrapper()
     const { container } = render(
       <Wrapper>
@@ -103,17 +101,20 @@ describe('StuckTaskBanner', () => {
   })
 
   test('renders warning variant for warning-only alerts', async () => {
-    globalThis.fetch = mockFetch({
-      alerts: [
-        {
-          id: 'a',
-          rule: 'S4',
-          severity: 'warning',
-          detail: { rule: 'S4' },
-          detectedAt: 1000,
-        },
-      ],
-    }) as unknown as typeof fetch
+    vi.stubGlobal(
+      'fetch',
+      mockFetch({
+        alerts: [
+          {
+            id: 'a',
+            rule: 'S4',
+            severity: 'warning',
+            detail: { rule: 'S4' },
+            detectedAt: 1000,
+          },
+        ],
+      }),
+    )
     const Wrapper = makeWrapper()
     render(
       <Wrapper>
@@ -128,12 +129,15 @@ describe('StuckTaskBanner', () => {
   })
 
   test('renders danger variant when at least one error severity is present', async () => {
-    globalThis.fetch = mockFetch({
-      alerts: [
-        { id: 'a', rule: 'S4', severity: 'warning', detail: {}, detectedAt: 1 },
-        { id: 'b', rule: 'R1', severity: 'error', detail: {}, detectedAt: 2 },
-      ],
-    }) as unknown as typeof fetch
+    vi.stubGlobal(
+      'fetch',
+      mockFetch({
+        alerts: [
+          { id: 'a', rule: 'S4', severity: 'warning', detail: {}, detectedAt: 1 },
+          { id: 'b', rule: 'R1', severity: 'error', detail: {}, detectedAt: 2 },
+        ],
+      }),
+    )
     const Wrapper = makeWrapper()
     render(
       <Wrapper>
@@ -147,26 +151,29 @@ describe('StuckTaskBanner', () => {
   })
 
   test('clicking Diagnose opens the panel', async () => {
-    globalThis.fetch = mockFetch({
-      alerts: [{ id: 'a', rule: 'S4', severity: 'warning', detail: {}, detectedAt: 1 }],
-      diagnose: {
-        scanned: 1,
-        newAlerts: 0,
-        promotedAlerts: 0,
-        resolvedAlerts: 0,
-        openAlerts: [
-          {
-            id: 'a',
-            taskId: 't1',
-            rule: 'S4',
-            severity: 'warning',
-            detail: { rule: 'S4' },
-            detectedAt: 1,
-            resolvedAt: null,
-          },
-        ],
-      },
-    }) as unknown as typeof fetch
+    vi.stubGlobal(
+      'fetch',
+      mockFetch({
+        alerts: [{ id: 'a', rule: 'S4', severity: 'warning', detail: {}, detectedAt: 1 }],
+        diagnose: {
+          scanned: 1,
+          newAlerts: 0,
+          promotedAlerts: 0,
+          resolvedAlerts: 0,
+          openAlerts: [
+            {
+              id: 'a',
+              taskId: 't1',
+              rule: 'S4',
+              severity: 'warning',
+              detail: { rule: 'S4' },
+              detectedAt: 1,
+              resolvedAt: null,
+            },
+          ],
+        },
+      }),
+    )
     const Wrapper = makeWrapper()
     render(
       <Wrapper>
@@ -182,9 +189,12 @@ describe('StuckTaskBanner', () => {
   })
 
   test('dismiss hides the current alert signature', async () => {
-    globalThis.fetch = mockFetch({
-      alerts: [{ id: 'a', rule: 'S4', severity: 'warning', detail: {}, detectedAt: 1 }],
-    }) as unknown as typeof fetch
+    vi.stubGlobal(
+      'fetch',
+      mockFetch({
+        alerts: [{ id: 'a', rule: 'S4', severity: 'warning', detail: {}, detectedAt: 1 }],
+      }),
+    )
     const Wrapper = makeWrapper()
     render(
       <Wrapper>
@@ -205,7 +215,7 @@ describe('StuckTaskBanner', () => {
       detail: {},
       detectedAt: 1,
     }
-    globalThis.fetch = mockFetch({ alerts: [initial] }) as unknown as typeof fetch
+    vi.stubGlobal('fetch', mockFetch({ alerts: [initial] }))
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(
       <QueryClientProvider client={qc}>
@@ -237,12 +247,15 @@ describe('StuckTaskBanner', () => {
   // that is AHEAD of this bundle (emitting a rule we have no entry for)
   // shows the bare rule code instead of leaking the raw i18n key.
   test('S5 renders its bundle label; unknown rule falls back to the bare code', async () => {
-    globalThis.fetch = mockFetch({
-      alerts: [
-        { id: 'a', rule: 'S5', severity: 'warning', detail: { rule: 'S5' }, detectedAt: 1 },
-        { id: 'b', rule: 'S9', severity: 'warning', detail: {}, detectedAt: 2 },
-      ],
-    }) as unknown as typeof fetch
+    vi.stubGlobal(
+      'fetch',
+      mockFetch({
+        alerts: [
+          { id: 'a', rule: 'S5', severity: 'warning', detail: { rule: 'S5' }, detectedAt: 1 },
+          { id: 'b', rule: 'S9', severity: 'warning', detail: {}, detectedAt: 2 },
+        ],
+      }),
+    )
     const Wrapper = makeWrapper()
     render(
       <Wrapper>

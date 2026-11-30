@@ -71,8 +71,7 @@ describe('setActiveAnchorMarks', () => {
 describe('scrollToAnchorMark', () => {
   test('命中:滚动到第一段并返回 true', () => {
     const root = makeRoot()
-    const spy = vi.fn()
-    Element.prototype.scrollIntoView = spy
+    const spy = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
     expect(scrollToAnchorMark(root, 'a', SEL)).toBe(true)
     expect(spy).toHaveBeenCalledTimes(1)
     expect(spy).toHaveBeenCalledWith({ behavior: 'auto', block: 'center' })
@@ -82,8 +81,7 @@ describe('scrollToAnchorMark', () => {
 
   test('未命中:返回 false 且不滚动', () => {
     const root = makeRoot()
-    const spy = vi.fn()
-    Element.prototype.scrollIntoView = spy
+    const spy = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
     expect(scrollToAnchorMark(root, 'missing', SEL)).toBe(false)
     expect(spy).not.toHaveBeenCalled()
   })

@@ -198,38 +198,42 @@ test.describe('RFC-054 W2-3 — workflow editor inspector, catalog & lifecycle',
       { width: 390, height: 844 },
       { width: 640, height: 400 },
     ]
-    const samples: Geometry[] = []
+    const samples: Geometry[] = new Array<Geometry>(viewports.length)
+    const context = page.context()
+    let nextViewport = 0
+    const sampleViewport = async (vpPage: typeof page): Promise<void> => {
+      for (;;) {
+        const index = nextViewport++
+        if (index >= viewports.length) return
+        const viewport = viewports[index]!
+        await vpPage.setViewportSize(viewport)
+        await suite.openEditor(vpPage)
+        // RFC-250 intentionally opens narrow canvases on the stable entry node
+        // instead of shrinking the whole graph into an unreadable overview.
+        // This case owns workspace/Inspector geometry, so interact with that
+        // guaranteed-visible entry rather than an off-screen downstream node.
+        const visibleEntryNode = vpPage.locator('.react-flow__node[data-id="in_1"]')
+        await expect(visibleEntryNode).toBeInViewport()
+        await visibleEntryNode.click()
+        const expectedMode =
+          viewport.width >= 1536
+            ? 'wide'
+            : viewport.width >= 1180
+              ? 'medium'
+              : viewport.width >= 721
+                ? 'compact'
+                : 'phone'
+        await expect(vpPage.locator('.editor-layout')).toHaveAttribute(
+          'data-workspace-mode',
+          expectedMode,
+        )
+        if (expectedMode === 'wide' || expectedMode === 'medium') {
+          await expect(vpPage.locator('.editor-layout > .inspector')).toBeVisible()
+        } else {
+          await expect(vpPage.getByTestId('workflow-editor-inspector-surface')).toBeVisible()
+        }
 
-    for (const viewport of viewports) {
-      await page.setViewportSize(viewport)
-      await suite.openEditor(page)
-      // RFC-250 intentionally opens narrow canvases on the stable entry node
-      // instead of shrinking the whole graph into an unreadable overview.
-      // This case owns workspace/Inspector geometry, so interact with that
-      // guaranteed-visible entry rather than an off-screen downstream node.
-      const visibleEntryNode = page.locator('.react-flow__node[data-id="in_1"]')
-      await expect(visibleEntryNode).toBeInViewport()
-      await visibleEntryNode.click()
-      const expectedMode =
-        viewport.width >= 1536
-          ? 'wide'
-          : viewport.width >= 1180
-            ? 'medium'
-            : viewport.width >= 721
-              ? 'compact'
-              : 'phone'
-      await expect(page.locator('.editor-layout')).toHaveAttribute(
-        'data-workspace-mode',
-        expectedMode,
-      )
-      if (expectedMode === 'wide' || expectedMode === 'medium') {
-        await expect(page.locator('.editor-layout > .inspector')).toBeVisible()
-      } else {
-        await expect(page.getByTestId('workflow-editor-inspector-surface')).toBeVisible()
-      }
-
-      samples.push(
-        await page.evaluate((currentViewport) => {
+        samples[index] = await vpPage.evaluate((currentViewport) => {
           const layout = document.querySelector<HTMLElement>('.editor-layout')
           const canvas = document.querySelector<HTMLElement>('.editor-layout > .canvas-frame')
           if (layout === null || canvas === null) throw new Error('editor geometry owner missing')
@@ -252,8 +256,14 @@ test.describe('RFC-054 W2-3 — workflow editor inspector, catalog & lifecycle',
             rootOverflow:
               document.documentElement.scrollWidth - document.documentElement.clientWidth,
           }
-        }, viewport),
-      )
+        }, viewport)
+      }
+    }
+    const extraPages = await Promise.all([context.newPage(), context.newPage(), context.newPage()])
+    try {
+      await Promise.all([sampleViewport(page), ...extraPages.map((p) => sampleViewport(p))])
+    } finally {
+      await Promise.all(extraPages.map((p) => p.close()))
     }
 
     await testInfo.attach('rfc199-responsive-editor-geometry.json', {
@@ -400,74 +410,92 @@ test.describe('RFC-054 W2-3 — workflow editor inspector, catalog & lifecycle',
   }) => {
     const daemon = suite.getDaemon()
     const workflowId = suite.getWorkflowId()
-    await page.setViewportSize({ width: 1536, height: 900 })
-    await suite.openEditor(page)
-    await page.locator('.react-flow__node[data-id="agent_1"] .canvas-node__header').click()
-    await expect(page.locator('.editor-layout > .inspector')).toBeVisible()
-    await suite.expectEditorAxeClean(page, '1536 editor inspector rail')
+    const context = page.context()
+    const [p1536, p1280, p1179] = await Promise.all([
+      context.newPage(),
+      context.newPage(),
+      context.newPage(),
+    ])
+    let dialog: ReturnType<typeof page.getByTestId>
+    try {
+      await Promise.all([
+        (async () => {
+          await p1536.setViewportSize({ width: 1536, height: 900 })
+          await suite.openEditor(p1536)
+          await p1536.locator('.react-flow__node[data-id="agent_1"] .canvas-node__header').click()
+          await expect(p1536.locator('.editor-layout > .inspector')).toBeVisible()
+          await suite.expectEditorAxeClean(p1536, '1536 editor inspector rail')
+        })(),
+        (async () => {
+          await p1280.setViewportSize({ width: 1280, height: 800 })
+          await suite.openEditor(p1280)
+          await p1280.locator('.react-flow__node[data-id="agent_1"] .canvas-node__header').click()
+          await expect(p1280.locator('.editor-layout > .inspector')).toBeVisible()
+          await suite.expectEditorAxeClean(p1280, '1280 editor inspector rail')
+        })(),
+        (async () => {
+          await p1179.setViewportSize({ width: 1179, height: 800 })
+          await suite.openEditor(p1179)
+          await p1179.getByTestId('workflow-canvas-add').click()
+          await expect(p1179.getByTestId('workflow-node-picker-dialog')).toBeVisible()
+          await expect(p1179.getByRole('dialog')).toHaveCount(1)
+          await suite.expectEditorAxeClean(p1179, '1179 editor palette dialog')
+          await p1179.getByTestId('workflow-node-picker-dialog').locator('.dialog__close').click()
+        })(),
+        (async () => {
+          await page.setViewportSize({ width: 390, height: 844 })
+          await suite.openEditor(page)
+          await page.getByTestId('workflow-canvas-add').click()
+          dialog = page.getByTestId('workflow-node-picker-dialog')
+          await expect(dialog).toBeVisible()
+          await expect(page.getByRole('dialog')).toHaveCount(1)
+          await suite.expectEditorAxeClean(page, '390 editor NodePicker dialog')
+          await dialog.locator('.dialog__close').click()
 
-    await page.setViewportSize({ width: 1280, height: 800 })
-    await suite.openEditor(page)
-    await page.locator('.react-flow__node[data-id="agent_1"] .canvas-node__header').click()
-    await expect(page.locator('.editor-layout > .inspector')).toBeVisible()
-    await suite.expectEditorAxeClean(page, '1280 editor inspector rail')
+          // The 390px readable-focus camera keeps the entry node actionable while
+          // downstream agent_1 is intentionally outside the viewport.
+          const visibleEntryNode = page.locator('.react-flow__node[data-id="in_1"]')
+          await expect(visibleEntryNode).toBeInViewport()
+          await visibleEntryNode.click()
+          dialog = page.getByTestId('workflow-editor-inspector-surface')
+          await expect(dialog).toBeVisible()
+          await suite.expectEditorAxeClean(page, '390 editor inspector dialog')
+          await dialog.getByTestId('inspector-connect-next').click()
+          dialog = page.getByRole('dialog', { name: 'Connect workflow steps' })
+          await expect(dialog).toBeVisible()
+          await expect(page.getByRole('dialog')).toHaveCount(1)
+          await suite.expectEditorAxeClean(page, '390 editor connection dialog')
+          await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
 
-    await page.setViewportSize({ width: 1179, height: 800 })
-    await suite.openEditor(page)
-    await page.getByTestId('workflow-canvas-add').click()
-    await expect(page.getByTestId('workflow-node-picker-dialog')).toBeVisible()
-    await expect(page.getByRole('dialog')).toHaveCount(1)
-    await suite.expectEditorAxeClean(page, '1179 editor palette dialog')
-    await page.getByTestId('workflow-node-picker-dialog').locator('.dialog__close').click()
+          dialog = page.getByTestId('workflow-editor-inspector-surface')
+          await expect(dialog).toBeVisible()
+          await dialog.locator('.dialog__close').click()
+          await page.getByTestId('workflow-more-actions').click()
+          dialog = page.getByTestId('workflow-actions-dialog')
+          await expect(dialog).toBeVisible()
+          await expect(dialog.getByTestId('workflow-copy-action')).toBeVisible()
+          await suite.expectEditorAxeClean(page, '390 editor More actions dialog')
+          await dialog.getByTestId('workflow-rename-button').click()
+          dialog = page.getByTestId('workflow-rename-dialog')
+          await expect(dialog).toBeVisible()
+          await expect(page.getByRole('dialog')).toHaveCount(1)
+          await suite.expectEditorAxeClean(page, '390 editor Rename dialog')
+          await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
 
-    await page.setViewportSize({ width: 390, height: 844 })
-    await suite.openEditor(page)
-    await page.getByTestId('workflow-canvas-add').click()
-    let dialog = page.getByTestId('workflow-node-picker-dialog')
-    await expect(dialog).toBeVisible()
-    await expect(page.getByRole('dialog')).toHaveCount(1)
-    await suite.expectEditorAxeClean(page, '390 editor NodePicker dialog')
-    await dialog.locator('.dialog__close').click()
-
-    // The 390px readable-focus camera keeps the entry node actionable while
-    // downstream agent_1 is intentionally outside the viewport.
-    const visibleEntryNode = page.locator('.react-flow__node[data-id="in_1"]')
-    await expect(visibleEntryNode).toBeInViewport()
-    await visibleEntryNode.click()
-    dialog = page.getByTestId('workflow-editor-inspector-surface')
-    await expect(dialog).toBeVisible()
-    await suite.expectEditorAxeClean(page, '390 editor inspector dialog')
-    await dialog.getByTestId('inspector-connect-next').click()
-    dialog = page.getByRole('dialog', { name: 'Connect workflow steps' })
-    await expect(dialog).toBeVisible()
-    await expect(page.getByRole('dialog')).toHaveCount(1)
-    await suite.expectEditorAxeClean(page, '390 editor connection dialog')
-    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
-
-    dialog = page.getByTestId('workflow-editor-inspector-surface')
-    await expect(dialog).toBeVisible()
-    await dialog.locator('.dialog__close').click()
-    await page.getByTestId('workflow-more-actions').click()
-    dialog = page.getByTestId('workflow-actions-dialog')
-    await expect(dialog).toBeVisible()
-    await expect(dialog.getByTestId('workflow-copy-action')).toBeVisible()
-    await suite.expectEditorAxeClean(page, '390 editor More actions dialog')
-    await dialog.getByTestId('workflow-rename-button').click()
-    dialog = page.getByTestId('workflow-rename-dialog')
-    await expect(dialog).toBeVisible()
-    await expect(page.getByRole('dialog')).toHaveCount(1)
-    await suite.expectEditorAxeClean(page, '390 editor Rename dialog')
-    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
-
-    await page.getByTestId('workflow-more-actions').click()
-    dialog = page.getByTestId('workflow-actions-dialog')
-    await dialog.getByTestId('workflow-delete-button').click()
-    dialog = page.getByRole('dialog', { name: 'Delete workflow' })
-    await expect(dialog).toBeVisible()
-    await expect(page.getByRole('dialog')).toHaveCount(1)
-    await suite.expectEditorAxeClean(page, '390 editor Delete dialog')
-    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
-    await expect(page.getByTestId('workflow-more-actions')).toBeFocused()
+          await page.getByTestId('workflow-more-actions').click()
+          dialog = page.getByTestId('workflow-actions-dialog')
+          await dialog.getByTestId('workflow-delete-button').click()
+          dialog = page.getByRole('dialog', { name: 'Delete workflow' })
+          await expect(dialog).toBeVisible()
+          await expect(page.getByRole('dialog')).toHaveCount(1)
+          await suite.expectEditorAxeClean(page, '390 editor Delete dialog')
+          await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+          await expect(page.getByTestId('workflow-more-actions')).toBeFocused()
+        })(),
+      ])
+    } finally {
+      await Promise.all([p1536.close(), p1280.close(), p1179.close()])
+    }
 
     // One dark representative catches token/contrast regressions too.
     const dark = await fetch(`${daemon.baseUrl}/api/config`, {

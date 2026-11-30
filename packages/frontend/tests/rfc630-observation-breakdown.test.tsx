@@ -1,7 +1,10 @@
 // RFC-630 proposal §4.3 / §5.2 item 4 / §5.3 (design/RFC-630-observability-scope-aspect-navigation/)
 // — the "按…看" card and table (components/observability/BreakdownCard.tsx, BreakdownTable.tsx).
 //
-// Locks: the rows, the "其余" row and the totals row add up (tokens and cost; where the rows count
+// RFC-633 §8.4: the server sends every row of a dimension — no "其余" row any more — so the rows
+// and the totals row add up by themselves, and the table sorts every row on the client.
+//
+// Locks: the rows and the totals row add up (tokens and cost; where the rows count
 // what the scope counts the totals row is the scope's totals, never a sum of rows, because a wrapper
 // stage is the subtotal of the stages inside it); stages are a tree in definition order and causes keep their group order until a header is
 // clicked; model rows carry the note that counts do not add up, and an unpriced model row links to
@@ -164,37 +167,53 @@ afterEach(() => {
 })
 
 describe('RFC-630 breakdown: rows add up', () => {
-  test('rows, the "其余" row and the totals row add up in tokens and cost', async () => {
+  // RFC-633 §8.4: every row comes — none is merged into "其余" — so the rows add up to the totals.
+  test('every row and the totals row add up in tokens and cost; there is no "其余" row', async () => {
     mountTable(
-      breakdown(
-        'agent',
-        [
-          row('agent-1', {
-            label: 'coder',
-            measures: partMeasures({ tokens: tokensOf(1000), costNano: YUAN }),
-          }),
-          row('agent-2', {
-            label: 'reviewer',
-            measures: partMeasures({ tokens: tokensOf(600), costNano: 0.6 * YUAN }),
-          }),
-        ],
-        {
-          rest: {
-            rows: 3,
-            measures: partMeasures({ tokens: tokensOf(400), costNano: 0.4 * YUAN }),
-          },
-        },
-      ),
+      breakdown('agent', [
+        row('agent-1', {
+          label: 'coder',
+          measures: partMeasures({ tokens: tokensOf(1000), costNano: YUAN }),
+        }),
+        row('agent-2', {
+          label: 'reviewer',
+          measures: partMeasures({ tokens: tokensOf(600), costNano: 0.6 * YUAN }),
+        }),
+        row('agent-3', {
+          label: 'tester',
+          measures: partMeasures({ tokens: tokensOf(400), costNano: 0.4 * YUAN }),
+        }),
+      ]),
     )
     await screen.findByTestId('breakdown-under-test')
-    expect(rowNames()).toEqual(['agent-1', 'agent-2', 'rest', 'total'])
-    expect(column('名称')).toEqual(['coder', 'reviewer', '其余 3 项', '合计'])
+    expect(rowNames()).toEqual(['agent-1', 'agent-2', 'agent-3', 'total'])
+    expect(column('名称')).toEqual(['coder', 'reviewer', 'tester', '合计'])
     expect(column('成本')).toEqual(['¥1.00', '¥0.60', '¥0.40', '¥2.00'])
     expect(column('Token')).toEqual(['1K', '600', '400', '2K'])
     expect(column('成本占比')).toEqual(['50%', '30%', '20%', '100%'])
-    expect(screen.getByTestId('breakdown-under-test').textContent).toContain(
-      '最多 200 行，其余按成本合并成“其余”一行，所以各行相加仍等于合计。',
+    const text = screen.getByTestId('breakdown-under-test').textContent ?? ''
+    expect(text).not.toContain('其余')
+    expect(text).not.toContain('最多 200 行')
+  })
+
+  // RFC-633: the table lists every row it is given, however many, and sorts all of them.
+  test('a dimension of more than 200 values lists every row and sorts them all', async () => {
+    const many = Array.from({ length: 230 }, (_, index) =>
+      row(`agent-${index}`, {
+        label: `agent ${index}`,
+        measures: partMeasures({ tokens: tokensOf(10), costNano: (index + 1) * 1_000_000 }),
+      }),
     )
+    mountTable(breakdown('agent', many))
+    await screen.findByTestId('breakdown-under-test')
+    const names = rowNames()
+    expect(names).toHaveLength(231)
+    expect(names.at(-1)).toBe('total')
+    // The cost aspect opens on cost, largest first: the last value given is the first row.
+    expect(names[0]).toBe('agent-229')
+    fireEvent.click(screen.getByRole('button', { name: '成本，降序' }))
+    expect(rowNames()[0]).toBe('agent-0')
+    expect(rowNames()).toHaveLength(231)
   })
 
   test("a wrapper is the subtotal of what runs inside it: a tree, and the totals row is the scope's", async () => {
@@ -270,25 +289,25 @@ describe('RFC-630 breakdown: the base of the totals row and the shares', () => {
     runs: runs(30),
     runMs: minutes(240),
   })
-  const agents = breakdown(
-    'agent',
-    [
-      row('agent-1', {
-        label: 'coder',
-        measures: partMeasures({ runs: runs(12), runMs: minutes(60), calls: 12 }),
-      }),
-      row('agent-2', {
-        label: 'reviewer',
-        measures: partMeasures({ runs: runs(5), runMs: minutes(30), calls: 5 }),
-      }),
-    ],
-    { rest: { rows: 4, measures: partMeasures({ runs: runs(3), runMs: minutes(10), calls: 3 }) } },
-  )
+  const agents = breakdown('agent', [
+    row('agent-1', {
+      label: 'coder',
+      measures: partMeasures({ runs: runs(12), runMs: minutes(60), calls: 12 }),
+    }),
+    row('agent-2', {
+      label: 'reviewer',
+      measures: partMeasures({ runs: runs(5), runMs: minutes(30), calls: 5 }),
+    }),
+    row('agent-3', {
+      label: 'tester',
+      measures: partMeasures({ runs: runs(3), runMs: minutes(10), calls: 3 }),
+    }),
+  ])
 
-  test('by agent: the totals row counts the scope’s calls, the sum of the rows and the rest', async () => {
+  test('by agent: the totals row counts the scope’s calls, the sum of every row', async () => {
     mountTable(agents, 'cost', { totals: wholeRun })
     await screen.findByTestId('breakdown-under-test')
-    expect(rowNames()).toEqual(['agent-1', 'agent-2', 'rest', 'total'])
+    expect(rowNames()).toEqual(['agent-1', 'agent-2', 'agent-3', 'total'])
     expect(column('调用次数')).toEqual(['12', '5', '3', '20'])
   })
 
@@ -708,5 +727,48 @@ describe('RFC-630 breakdown: names without a plain name (carried over)', () => {
     const unnamedRow = table.querySelector(`[data-row="${unnamed}"]`) as HTMLElement
     expect(unnamedRow.textContent).toContain('未定价')
     expect(within(cell(named)).getByRole('link', { name: '配置价格' })).toBeTruthy()
+  })
+})
+
+// RFC-633 §8.4: the summary carries only the dimension the card shows (and stage and cause);
+// another one picked is read then. While it is read the card says so over the numbers of a moment
+// ago, and a dimension that came back without rows is "no data", never an endless wait.
+describe('RFC-633 breakdown: a dimension asked for when it is picked', () => {
+  function mountPending(pending: boolean | undefined, data: ObservationSummary) {
+    return harness('/observability?aspect=cost&type=workflow&cap=wf-1&by=agent', (search, go) => (
+      <BreakdownCard
+        summary={data}
+        aspect={search.aspect}
+        search={search}
+        onSearch={go}
+        viewerScope="all"
+        units={null}
+        {...(pending === undefined ? {} : { pending })}
+      />
+    ))
+  }
+
+  test('while the picked dimension is read the card shows it is loading', async () => {
+    mountPending(true, summary({ breakdowns: {} }))
+    const card = await screen.findByTestId('observation-breakdown')
+    expect(within(card).getByTestId('observation-breakdown-loading')).toBeTruthy()
+    expect(within(card).queryByText('这个时间范围内没有数据')).toBeNull()
+  })
+
+  test('a dimension the summary does not carry, once read, is no data', async () => {
+    mountPending(undefined, summary({ breakdowns: {} }))
+    const card = await screen.findByTestId('observation-breakdown')
+    expect(within(card).getByText('这个时间范围内没有数据')).toBeTruthy()
+    expect(within(card).queryByTestId('observation-breakdown-loading')).toBeNull()
+  })
+
+  test('the dimension once it arrives is the table, whatever `pending` says', async () => {
+    mountPending(
+      true,
+      summary({ breakdowns: { agent: breakdown('agent', [row('agent-1', { label: 'coder' })]) } }),
+    )
+    const card = await screen.findByTestId('observation-breakdown')
+    expect(within(card).getByText('coder')).toBeTruthy()
+    expect(within(card).queryByTestId('observation-breakdown-loading')).toBeNull()
   })
 })

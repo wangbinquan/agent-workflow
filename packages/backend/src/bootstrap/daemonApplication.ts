@@ -99,6 +99,14 @@ import { codeHostNodeRequests } from '@/modules/integration/composition'
 import type { Config } from '@agent-workflow/shared'
 import type { DatabaseSourceWriteWindow } from '@/auth/application/authPersistence'
 import type { SecretBox } from '@/platform/contracts/secretBox'
+import type {
+  ProcessFactChange,
+  ProcessFactChangeSink,
+} from '@/platform/contracts/processFactChanges'
+import type {
+  TaskArchiveObservationPort,
+  TaskDeletionObservationPort,
+} from '@/modules/task-execution/composition/taskArchiveMaintenance'
 import type { BuildScheduleLaunch } from '@/modules/integration/composition/scheduledTasks'
 import type { ScheduleAuthorityRuntime } from '@/modules/integration/composition/scheduledTasks'
 import { type RuntimeDiagnosticDependencies } from '@/modules/runtime-management/composition/runtimeManagement'
@@ -289,6 +297,11 @@ export interface DaemonApplicationRuntime<P extends DatabaseProvider = DatabaseP
   readonly resourcePackageActivity: ResourcePackageApplyActivityQuery
   /** RFC-616: the text-theme analysis queue the session's `process-insight` job works. */
   readonly processInsights: ProviderAppComposition<P>['processInsights']
+  /**
+   * RFC-633: the run statistics projection — the session runs its jobs, binds its marks to the
+   * durable consumers and relays its frames to `/ws/observation`.
+   */
+  readonly observationProjection: ProviderAppComposition<P>['observationProjection']
   readonly driveHumanGateContinuation: (input: {
     readonly taskId: string
     readonly continuationRef: string
@@ -345,6 +358,10 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
   // RFC-548: the daemon's one set of batch imports — the HTTP operations start and read batches on it, the realtime
   // policy looks up a batch's owner on it, and the session's GC ticker evicts completed ones from it.
   const repositoryBatchImports = createRepositoryBatchImports()
+  // RFC-633: the modules composed below tell the run statistics projection about their changes, but run observation
+  // reads their facts and is composed after them (in the HTTP graph) — so they get late-bound halves, bound right
+  // after the HTTP graph exists (composition is passive; nothing calls them before).
+  const statistics = createLateStatisticsProjection()
   const realtimePolicy = composeDaemonRealtimePolicy({
     resourceVisibility: {
       canViewResource: (actor, type, row) =>
@@ -424,6 +441,7 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
     },
     mcpRuntimeTestDependencies: input.testSeams?.mcpRuntimeTestDependencies,
     runtimeDiagnosticTestDependencies: input.testSeams?.runtimeDiagnosticTestDependencies,
+    processFactChanges: statistics.factChanges,
   })
   const { observationCalls, memorySystemAgentBinding, runtimeSessionLeases, mcpRuntimeTests } =
     observationModules
@@ -546,6 +564,11 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
       },
     },
     finalizeWorkspace: (taskId) => workspaceMaintenance.finalizeClaimedWorkspace(taskId),
+    statistics: {
+      factChanges: statistics.factChanges,
+      deletion: statistics.deletion,
+      archive: statistics.archive,
+    },
     testSeams:
       phase.kind === 'unstarted'
         ? { schedulerDriver: input.testSeams?.schedulerDriver }
@@ -645,6 +668,7 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
       employeeCaseWorkspaceEffects: input.employeeCaseWorkspaceEffects,
       programFixtureProcess: input.programFixtureProcess,
     },
+    processFactChanges: statistics.factChanges,
   })
   const developmentAutomationModules = composeDaemonDevelopmentAutomationModules({
     db: input.db,
@@ -720,6 +744,7 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
     databaseMigration: input.databaseMigration,
     portArtifacts,
     integrationIdentityAccess,
+    processFactChanges: statistics.factChanges,
     modules: {
       core,
       repository: repositoryCredentials,
@@ -752,6 +777,8 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
       buildScheduleLaunch: input.testSeams?.buildScheduleLaunch,
     },
   })
+  // RFC-633: run observation exists now — the late-bound halves the modules hold reach it from here on.
+  statistics.bind(http.observationProjection)
   // RFC-359 W3-T4（P0-3 / P0-4）：boot 恢复四步与 SQLite 同一段序列（composition/bootRecovery.ts）——
   // 撤销旧 daemon 的 owner → 收割孤儿 run → 修 runtime session lease → 清算 effect 并释放 / 闭合 owner。
   // 必须在 HTTP 与任何自动续跑之前；此前 PG daemon 从未跑过，重启一次就把上一代任务永久卡在 running。
@@ -803,6 +830,8 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
         taskExecutionProvider.executionPermits,
         undefined,
         input.taskDeletionEffects,
+        // RFC-633 §7.2: a resumed deletion takes the subtree's statistics with it, like a fresh one.
+        statistics.deletion,
       )
       if (
         deleteRecovery.completed.length > 0 ||
@@ -978,6 +1007,7 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
     intentModules,
     resourcePackageActivity: http.resourcePackageApplyActivity,
     processInsights: http.processInsights,
+    observationProjection: http.observationProjection,
     // RFC-370 hosted acceptance: claiming while this process's parked driver
     // still drained its admitted work was an owner conflict that the worker
     // retried (and warned about) every second for as long as that work ran.
@@ -1011,6 +1041,70 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
       integrationIdentityAccess,
       resourcePackageApplyActivity: http.resourcePackageApplyActivity,
     }),
+  })
+}
+
+/** RFC-633: the run statistics projection's participants, as the HTTP graph exposes them. */
+type StatisticsProjection = ProviderAppComposition<DatabaseProvider>['observationProjection']
+
+/** How many fact changes a late-bound sink keeps before it is bound (composition is passive). */
+const UNBOUND_FACT_CHANGE_LIMIT = 1_000
+
+/**
+ * RFC-633 — the halves of the run statistics projection the modules hold before it exists.
+ *
+ * Run observation reads the owners' facts, so it is composed after them (in the HTTP graph), while
+ * the owners need its sink and its deletion and archive participants at their own composition.
+ * These forwarders break that cycle: the application binds them once, right after the HTTP graph.
+ * A fact change announced before (none is: composition is passive) is kept and handed over at
+ * binding; a deletion or an archive cannot run before it and refuses to.
+ */
+export function createLateStatisticsProjection() {
+  let target: StatisticsProjection | null = null
+  const pending: ProcessFactChange[] = []
+  const bound = (): StatisticsProjection => {
+    if (target === null) throw new Error('statistics-projection-not-bound')
+    return target
+  }
+  const factChanges: ProcessFactChangeSink = Object.freeze({
+    changed(change: ProcessFactChange) {
+      if (target !== null) {
+        target.factChanges.changed(change)
+        return
+      }
+      if (pending.length < UNBOUND_FACT_CHANGE_LIMIT) pending.push(change)
+    },
+  })
+  const deletion: TaskDeletionObservationPort = Object.freeze({
+    deletedInTx: (
+      tx: Parameters<TaskDeletionObservationPort['deletedInTx']>[0],
+      input: Parameters<TaskDeletionObservationPort['deletedInTx']>[1],
+    ) => bound().deletion.deletedInTx(tx, input),
+    afterDeletedCommit(taskIds: readonly string[]) {
+      target?.deletion.afterDeletedCommit(taskIds)
+    },
+  })
+  const archive: TaskArchiveObservationPort = Object.freeze({
+    notReadyRoots: (
+      db: Parameters<TaskArchiveObservationPort['notReadyRoots']>[0],
+      trees: Parameters<TaskArchiveObservationPort['notReadyRoots']>[1],
+      options: Parameters<TaskArchiveObservationPort['notReadyRoots']>[2],
+    ) => bound().archive.notReadyRoots(db, trees, options),
+    markArchivedInTx: (
+      tx: Parameters<TaskArchiveObservationPort['markArchivedInTx']>[0],
+      taskIds: readonly string[],
+    ) => bound().archive.markArchivedInTx(tx, taskIds),
+  })
+  return Object.freeze({
+    factChanges,
+    deletion,
+    archive,
+    /** Binds the forwarders to the composed projection and hands over what arrived before. */
+    bind(projection: StatisticsProjection): void {
+      if (target !== null) throw new Error('statistics-projection-already-bound')
+      target = projection
+      for (const change of pending.splice(0)) projection.factChanges.changed(change)
+    },
   })
 }
 

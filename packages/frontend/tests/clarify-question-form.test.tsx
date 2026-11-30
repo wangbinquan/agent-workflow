@@ -430,11 +430,10 @@ describe('QuestionForm — keyboard advance', () => {
 // at the bottom" case the bug report carves out).
 describe('QuestionForm — focus() handle scrolls active card to top', () => {
   test('imperative focus aligns the card to the top of the scroll container', () => {
-    const scrollSpy = vi.fn()
-    // jsdom doesn't implement Element.prototype.scrollIntoView — patch it
-    // on the prototype so the spy fires regardless of which element the
-    // handle ends up calling it on.
-    Element.prototype.scrollIntoView = scrollSpy
+    // jsdom doesn't implement Element.prototype.scrollIntoView — spy on the
+    // prototype stub installed by tests/setup.ts so the spy fires regardless
+    // of which element the handle ends up calling it on.
+    const scrollSpy = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
     const ref = createRef<QuestionFormHandle>()
     render(
       <QuestionForm
@@ -468,9 +467,9 @@ describe('QuestionForm — focus() handle scrolls active card to top', () => {
   // no-op there visually.
   test('when wrapped in .clarify-question-wrapper, scrollIntoView targets the wrapper', () => {
     const scrolledOn: Element[] = []
-    Element.prototype.scrollIntoView = function (this: Element) {
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
       scrolledOn.push(this)
-    } as typeof Element.prototype.scrollIntoView
+    })
     const ref = createRef<QuestionFormHandle>()
     render(
       <div className="clarify-question-wrapper" data-testid="wrapper">

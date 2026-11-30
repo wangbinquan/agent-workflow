@@ -18,6 +18,8 @@
 
 import { ulid } from 'ulid'
 
+import { effectiveE2eRetryBackoffMs } from '@/platform/background/daemonCadence'
+
 import {
   automationPolicyContentSchema,
   type AutomationPolicyContent,
@@ -1752,8 +1754,10 @@ async function handleDecision(
             reason: 'requirement-answers-pending',
             resumeAt:
               now +
-              (backoffDelayMs(DEFAULT_TRANSIENT_BACKOFF, polls - 1) ??
-                DEFAULT_TRANSIENT_BACKOFF.maxMs),
+              effectiveE2eRetryBackoffMs(
+                backoffDelayMs(DEFAULT_TRANSIENT_BACKOFF, polls - 1) ??
+                  DEFAULT_TRANSIENT_BACKOFF.maxMs,
+              ),
             wakeSources: ['requirement', 'timer'],
             attemptOrdinal: polls,
             now,

@@ -7,8 +7,12 @@
 // filters, the unfinished ones saying they ignore the time range; the four sortable columns with
 // `aria-sort` on the sorted one only; page numbers; the object's own status label and the origin of
 // a run another run started; a row leads to that unit's whole course. The call table: every column
-// of proposal §5.4, full numbers (no K or M), the totals row, the truncation note, a row leading to
-// its unit, and one unit's table listing only its own calls.
+// of proposal §5.4, full numbers (no K or M), the totals row, a row leading to its unit, and one
+// unit's table listing only its own calls.
+//
+// RFC-633 §8.5 / §8.7 (design/RFC-633-observability-complete-live-statistics): search and sort
+// cover every unit — no "the newest N" note — and no call list is cut at a limit; an archived unit
+// says "已归档" and leads nowhere.
 //
 // Carried over from the deleted old-page tests (RFC-630 WP9): the cells of the 概要 set (the time
 // split as a thin bar read as one image, a run without a running-time record saying so, a legend in
@@ -34,8 +38,6 @@ import type { ReactElement } from 'react'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import {
-  OBSERVATION_CALL_LIST_LIMIT,
-  OBSERVATION_UNIT_CALL_LIMIT,
   type ObservationCapabilityDetail,
   type ObservationCapabilityRef,
   type ObservationScopeEcho,
@@ -279,11 +281,41 @@ describe('RFC-630 records: the unit table', () => {
     fireEvent.click(within(group).getByRole('radio', { name: '等人处理' }))
     await waitFor(() => expect(searchOf(router).status).toBe('waiting'))
     await waitFor(() => expect(lastUnits().searchParams.get('status')).toBe('waiting'))
-    expect(screen.getByTestId('observation-units').textContent).toContain(
-      '运行中、等人处理、已中断列出的是还没结束的，不受时间范围影响，最多最近的 500 个。',
-    )
+    const text = screen.getByTestId('observation-units').textContent ?? ''
+    expect(text).toContain('运行中、等人处理、已中断列出的是还没结束的，不受时间范围影响。')
+    // RFC-633: every unfinished one is listed; there is no limit to name.
+    expect(text).not.toContain('最多最近的')
     fireEvent.click(within(group).getByRole('radio', { name: '全部' }))
     await waitFor(() => expect(searchOf(router).status).toBeUndefined())
+    // Every unit of the window is searched and sorted: no "统计到的最近 N 个" under the table.
+    await waitFor(() =>
+      expect(screen.getByTestId('observation-units').textContent).not.toContain('不受时间范围影响'),
+    )
+    expect(screen.getByTestId('observation-units').textContent).not.toContain('统计到的最近')
+  })
+
+  // RFC-633 §7.3: an archived task or case keeps only its statistics.
+  test('an archived unit says so and leads nowhere; the others still open their course', async () => {
+    unitAnswer = (url) => ({
+      ...unitPage([
+        unitRow(),
+        unitRow({ unitId: 'task-old', taskId: 'task-old', name: '旧任务', archived: true }),
+      ]),
+      scope: echoOf(url),
+    })
+    mountUnits('/observability?aspect=records&type=workflow')
+    const table = await screen.findByTestId('observation-units-table')
+    const archived = table.querySelector('[data-unit="task-old"]') as HTMLElement
+    const name = within(archived).getByRole('rowheader')
+    expect(within(name).getByTestId('observation-unit-archived').textContent).toBe('已归档')
+    expect(within(name).queryByRole('link')).toBeNull()
+    expect(archived.className).not.toContain('data-table__row')
+    expect(within(name).getByTestId('observation-unit-archived').getAttribute('title')).toBe(
+      '已归档：只保留统计数字，不能再打开它的全过程。',
+    )
+    const current = table.querySelector('[data-unit="task-1"]') as HTMLElement
+    expect(within(current).getByRole('link', { name: '实现登录' })).toBeTruthy()
+    expect(within(current).queryByTestId('observation-unit-archived')).toBeNull()
   })
 
   test('four sortable columns; aria-sort only on the sorted one', async () => {
@@ -810,7 +842,6 @@ describe('RFC-630 records: the call table', () => {
         showUnit
         pageNumber={1}
         onPage={() => undefined}
-        limit={OBSERVATION_CALL_LIST_LIMIT}
         unitLink={(unit) => pageLink(positionSearch(search, unitPosition(unit, null), 'all'))}
         {...props}
       />
@@ -888,29 +919,26 @@ describe('RFC-630 records: the call table', () => {
     expect(screen.getByTestId('observation-calls').textContent).not.toContain('合计只含这一页')
   })
 
-  test('the truncation note names the cap; a row leads to its unit', async () => {
-    const router = mountCalls({ page: { ...page, truncated: true } })
+  // RFC-633 §8.7: every call is listed, page by page — no list is cut at a limit.
+  test('a row leads to its unit; however many calls, there is no truncation note', async () => {
+    const router = mountCalls({ page: { ...page, total: 12_000 } })
     const table = await screen.findByRole('table', { name: '调用' })
-    expect(screen.getByTestId('observation-calls-truncated').textContent).toBe(
-      '符合条件的调用超过 5,000 次，只列出最近的 5,000 次。',
-    )
+    expect(screen.queryByTestId('observation-calls-truncated')).toBeNull()
+    expect(screen.getByTestId('observation-calls').textContent).not.toContain('只列出最近')
+    expect(screen.getByTestId('observation-calls-pages').textContent).toContain('240')
     fireEvent.click(within(table).getAllByRole('link', { name: '实现登录' })[0]!)
     await waitFor(() => expect(searchOf(router).unit).toBe('task-1'))
     expect(searchOf(router).only).toBe('agent:agent-1')
   })
 
-  test("one unit's table: no unit column, its own calls only, its own cap", async () => {
-    mountCalls({
-      showUnit: false,
-      limit: OBSERVATION_UNIT_CALL_LIMIT,
-      page: { ...page, truncated: true },
-    })
+  test("one unit's table: no unit column, its own calls only, never cut", async () => {
+    mountCalls({ showUnit: false, page: { ...page, total: 4_000 } })
     const table = await screen.findByRole('table', { name: '调用' })
     expect(headers(table)).not.toContain('任务或交办')
     expect(within(table).queryAllByRole('link')).toEqual([])
     const text = screen.getByTestId('observation-calls').textContent ?? ''
     expect(text).toContain('只列它自己的调用；子任务的调用在子任务的范围里。')
-    expect(text).toContain('调用过多，只显示最近的 2,000 条。')
+    expect(text).not.toContain('调用过多')
   })
 
   // Locks the usage state of a call whose runtime reported nothing, and a failed call's status.

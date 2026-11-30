@@ -34,6 +34,7 @@ import {
 } from '../../src/modules/system-operations/composition/databaseMigration'
 import { getWorkflow } from '../../src/modules/resource-catalog/infrastructure/legacy/workflow'
 import { createUser } from '../helpers/userFixture'
+import { seedCompleteStatisticsCoverage } from '../helpers/statisticsCoverage'
 const openTestApplication = registerProviderHttpApplicationLifetime()
 
 export const DAEMON_TOKEN = 'a'.repeat(64)
@@ -127,6 +128,9 @@ export async function buildContractHarness(): Promise<ContractHarness> {
     role: 'admin',
     password: 'correctPassword123',
   })
+  // RFC-633: the statistics of the empty database are complete (what the daemon's first
+  // background round writes; the harness runs no background job).
+  await seedCompleteStatisticsCoverage(db)
   const { users, mcps, plugins, workgroups, scheduledTasks, memories } = tablesOf(db),
     { skills } = tablesOf(db)
   const aliceRows = await db.select().from(users)

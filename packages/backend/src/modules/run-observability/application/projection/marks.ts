@@ -1,0 +1,161 @@
+// RFC-633 §5.1 — marking units for projection. Every signal ends here: the durable consumers (in
+// their delivery), the hint merger (for write sites without an event), the sweep, the reviews,
+// the backfill and the archive. A task mark also marks what holds the task:
+//   - the tasks above it (its rounds are their inherited rounds; a new child is in their
+//     `invoked`), through the fact port, and through the `invoked` rows already projected;
+//   - the case it serves as a host or tool task, through the `host-ref` rows.
+// So a change two hops away (child → ancestor, host → case) is one mark, not two projections.
+
+import type { ProcessFactChange, ProcessFactChangeSink } from '@/platform/contracts/processFactChanges'
+import type { PersistenceTx } from '@/platform/persistence/persistenceDb'
+import type { ProjectionMarkReason } from '../../domain/projection/vocabulary'
+import { chunked, type ProcessSources } from '../process/sources'
+import type { ProjectionStore, UnitMark } from './ports'
+
+export interface MarkCommands {
+  /** Mark tasks and cases, with what holds them, in the caller's transaction when given one. */
+  mark(
+    change: { readonly taskIds?: readonly string[]; readonly caseIds?: readonly string[] },
+    reason: ProjectionMarkReason,
+    tx?: PersistenceTx,
+  ): Promise<void>
+}
+
+export function createMarkCommands(deps: {
+  readonly sources: ProcessSources
+  readonly store: ProjectionStore
+  readonly clock: () => number
+  /** Wakes the drain loop of this process. */
+  readonly wake: () => void
+}): MarkCommands {
+  return {
+    async mark(change, reason, tx) {
+      const taskIds = [...new Set(change.taskIds ?? [])]
+      const caseIds = [...new Set(change.caseIds ?? [])]
+      if (taskIds.length === 0 && caseIds.length === 0) return
+      const marks: UnitMark[] = [
+        ...taskIds.map((unitId): UnitMark => ({ unitId, unitKind: 'task', reason })),
+        ...caseIds.map((unitId): UnitMark => ({ unitId, unitKind: 'case', reason })),
+      ]
+      if (taskIds.length > 0) {
+        const [ancestors, holders] = await Promise.all([
+          chunked(taskIds, (chunk) => deps.sources.tasks.ancestors(chunk)),
+          deps.store.holders(taskIds, tx),
+        ])
+        for (const row of ancestors)
+          for (const id of row.ancestorIds) marks.push({ unitId: id, unitKind: 'task', reason })
+        for (const id of holders.tasks) marks.push({ unitId: id, unitKind: 'task', reason })
+        for (const id of holders.cases) marks.push({ unitId: id, unitKind: 'case', reason })
+      }
+      await deps.store.mark(marks, deps.clock(), tx)
+      deps.wake()
+    },
+  }
+}
+
+/**
+ * The hint merger behind `ProcessFactChangeSink` (design §2.3): `changed` only remembers the ids;
+ * every 100 ms the remembered ids are marked in one write. Runs on every serving instance (D9),
+ * pauses during a database migration freeze with the job that drives it.
+ */
+export function createHintMerger(deps: {
+  readonly marks: MarkCommands
+  /**
+   * Design §8.10 — the versions of the scopes holding calls whose live usage moved; called at most
+   * once every `USAGE_VERSION_MS`.
+   */
+  readonly usageMoved?: (taskIds: readonly string[], platform: boolean) => Promise<void>
+  readonly clock?: () => number
+  /** Errors are reported, never thrown at the write site. */
+  readonly report: (error: unknown) => void
+}) {
+  const clock = deps.clock ?? Date.now
+  let transitionTasks = new Set<string>()
+  let transitionCases = new Set<string>()
+  let liveTasks = new Set<string>()
+  let liveCases = new Set<string>()
+  let usageTasks = new Set<string>()
+  let usagePlatform = false
+  let usageMovedAt = 0
+  let flushing: Promise<void> | null = null
+
+  const pending = () =>
+    transitionTasks.size + transitionCases.size + liveTasks.size + liveCases.size > 0
+
+  const sink: ProcessFactChangeSink = {
+    changed(change: ProcessFactChange) {
+      try {
+        if (change.urgency === 'usage') {
+          for (const id of change.taskIds ?? []) usageTasks.add(id)
+          if (change.platform === true) usagePlatform = true
+          return
+        }
+        const transition = change.urgency === 'transition'
+        for (const id of change.taskIds ?? []) (transition ? transitionTasks : liveTasks).add(id)
+        for (const id of change.caseIds ?? []) (transition ? transitionCases : liveCases).add(id)
+      } catch (error) {
+        deps.report(error)
+      }
+    },
+  }
+
+  /** The usage of running calls moved: their scopes' versions, at most once a second. */
+  async function flushUsage(): Promise<void> {
+    if (deps.usageMoved === undefined || (usageTasks.size === 0 && !usagePlatform)) return
+    const now = clock()
+    if (now - usageMovedAt < USAGE_VERSION_MS) return
+    usageMovedAt = now
+    const tasks = [...usageTasks]
+    const platform = usagePlatform
+    usageTasks = new Set()
+    usagePlatform = false
+    try {
+      await deps.usageMoved(tasks, platform)
+    } catch (error) {
+      for (const id of tasks) usageTasks.add(id)
+      usagePlatform ||= platform
+      deps.report(error)
+    }
+  }
+
+  async function flush(): Promise<void> {
+    if (flushing !== null) return await flushing
+    await flushUsage()
+    if (!pending()) return
+    const batch = { transitionTasks, transitionCases, liveTasks, liveCases }
+    transitionTasks = new Set()
+    transitionCases = new Set()
+    liveTasks = new Set()
+    liveCases = new Set()
+    flushing = (async () => {
+      try {
+        await deps.marks.mark(
+          { taskIds: [...batch.transitionTasks], caseIds: [...batch.transitionCases] },
+          'transition',
+        )
+        await deps.marks.mark(
+          {
+            taskIds: [...batch.liveTasks].filter((id) => !batch.transitionTasks.has(id)),
+            caseIds: [...batch.liveCases].filter((id) => !batch.transitionCases.has(id)),
+          },
+          'live',
+        )
+      } catch (error) {
+        // The ids go back in: the next flush tries again.
+        for (const id of batch.transitionTasks) transitionTasks.add(id)
+        for (const id of batch.transitionCases) transitionCases.add(id)
+        for (const id of batch.liveTasks) liveTasks.add(id)
+        for (const id of batch.liveCases) liveCases.add(id)
+        deps.report(error)
+      } finally {
+        flushing = null
+      }
+    })()
+    return await flushing
+  }
+
+  return { sink, flush, pending }
+}
+
+/** Design §8.10: running calls' usage moves the versions of a scope at most once a second. */
+export const USAGE_VERSION_MS = 1_000

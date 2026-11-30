@@ -363,6 +363,12 @@ export const COLLABORATION_DURABLE_CONSUMER_MANIFEST = [
     eventTypes: ['collaboration.human-gate-decision-committed.v1'],
     deliveryClass: 'rebuildable',
   },
+  {
+    // RFC-633 §2.3 —— 运行观测的统计投影置标记；每一种协作事件都投给它。
+    id: 'observation-projection-collaboration',
+    eventTypes: COLLABORATION_COMMITTED_EVENT_TYPES,
+    deliveryClass: 'rebuildable',
+  },
 ] as const satisfies readonly Readonly<{
   id: string
   eventTypes: readonly CollaborationCommittedEventType[]

@@ -6,7 +6,16 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 // 调用方迁完前保留（W4 pair-deletion）。
 
 import { chunkedAll } from '@/platform/persistence/sqlChunk'
-import { and, eq, inArray, or, type Placeholder, type SQL, type SQLWrapper } from 'drizzle-orm'
+import {
+  and,
+  eq,
+  inArray,
+  isNotNull,
+  or,
+  type Placeholder,
+  type SQL,
+  type SQLWrapper,
+} from 'drizzle-orm'
 
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
 import type {
@@ -164,6 +173,66 @@ export async function visibleTaskIdsFor(
       )
   })
   return new Set(rows.map((row) => row.id))
+}
+
+/** 判据放行的一个人，以及放行他的那层身份。 */
+export interface TaskAudienceRow {
+  readonly taskId: string
+  readonly userId: string
+  /** `owner`：任务的 owner（`tasks.owner_user_id` 或 owner 成员行）；其余即成员行的角色。 */
+  readonly role: 'owner' | 'collaborator' | 'observer'
+}
+
+const AUDIENCE_ROLE_ORDER: Readonly<Record<TaskAudienceRow['role'], number>> = {
+  owner: 0,
+  collaborator: 1,
+  observer: 2,
+}
+
+/**
+ * RFC-633 —— `taskVisibilityCondition` 的**反面**：每个任务被判据放行的人——owner，以及
+ * `task_collaborators` 里**任意角色**的一行。放在判据旁边，两条路才不会漂：判据加一种身份，
+ * 这里跟着加。
+ *
+ * 判据本身不看删除，这里也不看；不存在的任务没有行。同一 (任务, 人, 角色) 只出一次，
+ * 按任务、角色（owner → collaborator → observer）、人排序。
+ */
+export async function readTaskAudiences(
+  db: TaskVisibilityReader,
+  taskIds: readonly string[],
+): Promise<readonly TaskAudienceRow[]> {
+  const ids = [...new Set(taskIds)]
+  if (ids.length === 0) return []
+  const owners = await chunkedAll(ids, (chunk) => {
+    const { tasks } = tablesOf(db)
+    return db
+      .select({ taskId: tasks.id, userId: tasks.ownerUserId })
+      .from(tasks)
+      .where(and(inArray(tasks.id, chunk), isNotNull(tasks.ownerUserId)))
+  })
+  const memberships = await chunkedAll(ids, (chunk) => {
+    const { taskCollaborators } = tablesOf(db)
+    return db
+      .select({
+        taskId: taskCollaborators.taskId,
+        userId: taskCollaborators.userId,
+        role: taskCollaborators.role,
+      })
+      .from(taskCollaborators)
+      .where(inArray(taskCollaborators.taskId, chunk))
+  })
+  const audience = new Map<string, TaskAudienceRow>()
+  const admit = (row: TaskAudienceRow) =>
+    audience.set(`${row.taskId}\u0000${row.userId}\u0000${row.role}`, row)
+  for (const owner of owners)
+    if (owner.userId !== null) admit({ taskId: owner.taskId, userId: owner.userId, role: 'owner' })
+  for (const membership of memberships) admit(membership)
+  return [...audience.values()].sort(
+    (left, right) =>
+      (left.taskId < right.taskId ? -1 : left.taskId > right.taskId ? 1 : 0) ||
+      AUDIENCE_ROLE_ORDER[left.role] - AUDIENCE_ROLE_ORDER[right.role] ||
+      (left.userId < right.userId ? -1 : left.userId > right.userId ? 1 : 0),
+  )
 }
 
 export async function readRealtimeTaskAudience(db: PersistenceDb, taskId: string, userId: string) {

@@ -55,6 +55,7 @@ import {
 import i18n from '../src/i18n'
 import { setBaseUrl, setToken } from '../src/stores/auth'
 import {
+  COVERED,
   HOUR,
   MIN,
   breakdown,
@@ -161,11 +162,11 @@ function callPage(
     },
     viewerScope: 'all',
     identities: [],
+    coverage: COVERED,
     items: ids.map((id) => ({ id }) as unknown as ObservationCallPage['items'][number]),
     total: ids.length,
     page: 1,
     pageSize: 50,
-    truncated: false,
   }
 }
 

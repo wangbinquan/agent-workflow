@@ -2,17 +2,17 @@
 // by" (`domain/process/breakdown.ts`).
 //
 // Locks the additivity the page promises (proposal AC-6): in every dimension the
-// rows plus `rest` add up to the scope's tokens and cost — platform calls included
+// rows add up to the scope's tokens and cost — platform calls included
 // under "everything" — a capability is the sum of its units and a type the sum of
 // its capabilities; the model rows split tokens and cost exactly while their call
 // counts overlap (`countsAdditive: false`); an active "only" filter makes the rows
 // of other dimensions unclickable (`drill: false`) while type and capability rows
-// still change the position; at most OBSERVATION_BREAKDOWN_ROWS rows are kept by
-// cost with the rest merged; stages keep the catalogue's order, are never cut, and
-// carry what the tasks a call node started spent, outside every total.
+// still change the position; RFC-633: every row is kept, the most costly first — no
+// row limit and no merged `rest` row any more (design §8.4); stages keep the
+// catalogue's order, are never cut, and carry what the tasks a call node started
+// spent, outside every total.
 import { describe, expect, test } from 'bun:test'
 import {
-  OBSERVATION_BREAKDOWN_ROWS,
   observationModelKey,
   observationTokenTotal,
   type ObservationDimension,
@@ -190,13 +190,11 @@ function totals(): ObservationMeasures {
   return measuresOf(samples, UNIT_MEASURES)
 }
 
-const rowsAndRest = (dimension: ObservationDimension, over: Partial<BreakdownContext> = {}) => {
-  const breakdown = breakdownOf(context(over), dimension)
-  return [
-    ...breakdown.rows.map((row) => row.measures),
-    ...(breakdown.rest === null ? [] : [breakdown.rest.measures]),
-  ]
-}
+/** RFC-633: the rows are every value of the dimension (there is no rest row any more). */
+const rowsAndRest = (dimension: ObservationDimension, over: Partial<BreakdownContext> = {}) =>
+  breakdownOf(context(over), dimension).rows.map((row) => row.measures)
+/** RFC-630's row limit (`OBSERVATION_BREAKDOWN_ROWS`), removed by RFC-633. */
+const RFC630_BREAKDOWN_ROWS = 200
 const tokenSum = (list: readonly ObservationMeasures[]) =>
   list.reduce((sum, measures) => sum + observationTokenTotal(measures.tokens), 0)
 const costSum = (list: readonly ObservationMeasures[]) =>
@@ -354,24 +352,25 @@ describe('RFC-630 breakdowns under an "only" filter', () => {
 })
 
 describe('RFC-630 breakdown rows', () => {
-  test('at most the row limit is kept, the most costly first; the rest is merged and still adds up', () => {
+  // RFC-633 (design §8.4, proposal AC-1): past RFC-630's limit of 200 rows every value keeps its
+  // own row — none is merged into a rest row — most costly first, and the rows add up.
+  test('every row is kept past the old row limit, the most costly first, and the rows add up', () => {
     const many = numbersOf(
-      Array.from({ length: OBSERVATION_BREAKDOWN_ROWS + 5 }, (_, index) =>
+      Array.from({ length: RFC630_BREAKDOWN_ROWS + 5 }, (_, index) =>
         unitWith({ id: `t${index}`, subjectId: `wf-${index}`, subjectName: `flow ${index}` }, [
           { agent: 'A', tokens: 1, cost: index + 1 },
         ]),
       ),
     )
     const breakdown = breakdownOf(context({ units: many, platform: null }), 'capability')
-    expect(breakdown.rows).toHaveLength(OBSERVATION_BREAKDOWN_ROWS)
-    expect(breakdown.rows[0]!.measures.costNano).toBe(OBSERVATION_BREAKDOWN_ROWS + 5)
-    expect(breakdown.rest).toMatchObject({
-      rows: 5,
-      measures: { units: 5, costNano: 1 + 2 + 3 + 4 + 5 },
-    })
-    const list = [...breakdown.rows.map((row) => row.measures), breakdown.rest!.measures]
+    expect(breakdown.rows).toHaveLength(RFC630_BREAKDOWN_ROWS + 5)
+    expect('rest' in breakdown).toBe(false)
+    expect(breakdown.rows[0]!.measures.costNano).toBe(RFC630_BREAKDOWN_ROWS + 5)
+    // The cheapest ones, which RFC-630 merged, are the last rows.
+    expect(breakdown.rows.slice(-5).map((row) => row.measures.costNano)).toEqual([5, 4, 3, 2, 1])
+    const list = breakdown.rows.map((row) => row.measures)
     expect(costSum(list)).toBe(unitMeasuresOf(many).costNano)
-    expect(tokenSum(list)).toBe(OBSERVATION_BREAKDOWN_ROWS + 5)
+    expect(tokenSum(list)).toBe(RFC630_BREAKDOWN_ROWS + 5)
   })
 
   test('stages: the catalogue order, never cut, with what a call node started outside the totals', () => {
@@ -423,7 +422,7 @@ describe('RFC-630 breakdown rows', () => {
       'loop',
       'code',
     ])
-    expect(breakdown.rest).toBeNull()
+    expect('rest' in breakdown).toBe(false)
     const row = (key: string) => breakdown.rows.find((item) => item.key === key)!
     expect(row('call').invoked).toEqual({ tasks: 2, tokens: 570, costNano: 57, unpriced: true })
     expect(row('design').invoked).toBeUndefined()

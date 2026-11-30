@@ -265,8 +265,8 @@ export function createWorkgroupMatrixHarness(
           // 计数全部翻倍；置 0 即退化成 1+defaultNodeRetries，逐字等于 RFC-313 落地前。
           sessionRestartBudget: 0,
           defaultPerNodeTimeoutMs: 10_000,
-          maxConcurrentNodes: 6,
-          multiProcessSubprocessConcurrency: 6,
+          maxConcurrentNodes: 10,
+          multiProcessSubprocessConcurrency: 10,
         },
       })
 
@@ -615,9 +615,17 @@ export function createWorkgroupMatrixHarness(
       // external model: every invocation belongs to one of the deterministic
       // fixture agents above and was captured in the isolated state directory.
       const trace = readFileSync(join(stateDir!, 'prompts.jsonl'), 'utf-8')
-        .trim()
         .split('\n')
-        .map((line) => JSON.parse(line) as { agent: string })
+        .flatMap((line) => {
+          const trimmed = line.trim()
+          if (!trimmed) return []
+          try {
+            return [JSON.parse(trimmed) as { agent: string }]
+          } catch {
+            // A sibling parallel matrix task may be mid-append on the shared JSONL log.
+            return []
+          }
+        })
       expect(trace.some((entry) => entry.agent === 'aw-workflow-orchestrator')).toBe(true)
       expect(trace.some((entry) => entry.agent === 'showcase-dw-reviewer')).toBe(true)
     },

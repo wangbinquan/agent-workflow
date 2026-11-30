@@ -226,6 +226,25 @@ export interface ModelSlice {
   readonly unpricedCalls: number
 }
 
+/**
+ * RFC-633 §8.1: the projection stores the calls that had ended when it read them; the queries add
+ * every other call. `endedAtOrBefore` keeps only calls ended at or before that moment.
+ */
+export interface CallSliceOptions {
+  readonly endedAtOrBefore?: number
+}
+
+/** RFC-633 §3.2 `call-place`: one call of a task, with what places it inside its unit. */
+export interface CallIndexRow {
+  readonly id: string
+  readonly taskId: string
+  readonly nodeRunId: string | null
+  readonly purpose: 'task' | 'system'
+  readonly systemKind: string | null
+  readonly startedAt: number
+  readonly endedAt: number | null
+}
+
 /** RFC-630: the calls of one task recorded without a node run, with one purpose and system kind. */
 export interface CallsWithoutRun {
   readonly taskId: string
@@ -287,7 +306,11 @@ export interface CallStore {
   /** Ends a running call without a usage snapshot (pending usage becomes `none`). */
   end(callId: string, end: NonNullable<CallUsageWrite['end']>, at: number): Promise<void>
   /** Calls still running from before this daemon started can no longer report. */
-  interruptRunning(bootAt: number, at: number): Promise<number>
+  /** RFC-633: with the tasks of the calls it ended, so their units are projected again. */
+  interruptRunning(
+    bootAt: number,
+    at: number,
+  ): Promise<{ readonly calls: number; readonly taskIds: readonly string[]; readonly platform: boolean }>
   /** Distinct task ids with a call started in the window (at most `limit`). */
   windowTaskIds(from: number, to: number, limit: number): Promise<readonly string[]>
   /**
@@ -316,16 +339,22 @@ export interface CallStore {
     readonly { readonly runtimeId: string; readonly model: string; readonly calls: number }[]
   >
   /** RFC-630: every call of the tasks (≤ 500), by node run, purpose, system kind, agent and runtime. */
-  callSlices(taskIds: readonly string[]): Promise<readonly CallSlice[]>
+  callSlices(taskIds: readonly string[], options?: CallSliceOptions): Promise<readonly CallSlice[]>
   /** RFC-630: every call of the tasks (≤ 500) split by model, by the same keys plus the model. */
-  modelSlices(taskIds: readonly string[]): Promise<readonly ModelSlice[]>
+  modelSlices(taskIds: readonly string[], options?: CallSliceOptions): Promise<readonly ModelSlice[]>
+  /** RFC-633: every call of the tasks (≤ 500), one row each, oldest first. */
+  callIndex(taskIds: readonly string[]): Promise<readonly CallIndexRow[]>
   /**
    * RFC-630: filter first, keep the newest `cap` matching calls (start time, id as
    * tie-break), order them as asked, return `[offset, offset + limit)`.
    */
   callsOf(filter: CallListFilter, page: CallListPage): Promise<CallList>
   /** RFC-616: the system calls of one kind made for the tasks (≤ 500), oldest first. */
-  systemCalls(taskIds: readonly string[], systemKind: string): Promise<readonly SystemCallSlice[]>
+  systemCalls(
+    taskIds: readonly string[],
+    systemKind: string,
+    options?: CallSliceOptions,
+  ): Promise<readonly SystemCallSlice[]>
   /** RFC-616: start of the oldest recorded call; null when nothing was ever recorded. */
   usageSince(): Promise<number | null>
 }

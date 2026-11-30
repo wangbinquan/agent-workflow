@@ -509,6 +509,54 @@ export const PresenceWsMessageSchema = z.discriminatedUnion('type', [
 export type PresenceWsMessage = z.infer<typeof PresenceWsMessageSchema>
 
 // -----------------------------------------------------------------------------
+// RFC-633 —— /ws/observation：运行观测的统计已变。
+//
+// 帧只说「哪些范围的统计换了版本」，不带数字：客户端据此让对应的查询失效并重取（合并窗口
+// 1 秒、前沿立即、不取消进行中的重取）。同一时刻每个实例每秒最多一帧。这条通道取代
+// 2026-10-14 随 RFC-371 v2 退役的观测通道（`rfc152-ws-paths-interlock.test.ts` 记着它），
+// 路径不同。升级门是 `tasks:read`：可见范围由每次重取自己判，帧里没有可越权的内容。
+// -----------------------------------------------------------------------------
+
+export const ObservationWsMessageSchema = z.discriminatedUnion('type', [
+  z
+    .object({
+      type: z.literal('observation.changed'),
+      /** Scopes whose statistics moved to a new version: `all`, `type:<t>`, `capability:<t>:<id>`. */
+      changed: z
+        .array(z.object({ scope: z.string(), version: z.number().int().nonnegative() }).strict())
+        .nonempty(),
+      at: z.number().int(),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('observation.job'),
+      id: z.string(),
+      state: z.enum(['pending', 'running', 'done', 'failed', 'canceled']),
+      done: z.number().int().nonnegative(),
+      total: z.number().int().nonnegative(),
+      step: z.string().nullable(),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('observation.backfill'),
+      done: z.number().int().nonnegative(),
+      total: z.number().int().nonnegative(),
+      coveredFrom: z.number().int().nullable(),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('observation.lag'),
+      /** How far the live part of the projection is behind; 0 when it has caught up. */
+      lagMs: z.number().int().nonnegative(),
+    })
+    .strict(),
+])
+export type ObservationWsMessage = z.infer<typeof ObservationWsMessageSchema>
+
+// -----------------------------------------------------------------------------
 // Client → server control frames common to every channel.
 // -----------------------------------------------------------------------------
 
@@ -575,4 +623,6 @@ export const WS_PATHS = {
   mcpRuntimeTests: '/ws/mcp-runtime-tests',
   /** RFC-312 — 在线状态流（`users:presence` 升级门；整条连接级鉴权，无 frameGate）。 */
   presence: '/ws/presence',
+  /** RFC-633 — 运行观测统计的版本变化与统计任务进度（`tasks:read` 升级门）。 */
+  observation: '/ws/observation',
 } as const

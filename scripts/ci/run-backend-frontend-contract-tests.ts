@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { loadBackendTimingWeights } from './backend-shards'
 import { partitionSharedBatchFiles } from './backend-shared-pool'
+import type { BackendContractScope } from './classify-ci-changes'
 
 /**
  * Backend test files (tracked on HEAD) that import, read, walk, or assert against
@@ -71,6 +72,7 @@ export const BACKEND_FRONTEND_CONTRACT_TESTS = Object.freeze([
   'packages/backend/tests/rfc627-ci-change-classification.test.ts',
   'packages/backend/tests/rfc632-ci-parallel-and-acceleration.test.ts',
   'packages/backend/tests/rfc634-ci-pg-tmpfs-scheduler-vitest-e2e-and-tiering.test.ts',
+  'packages/backend/tests/rfc635-ci-e2e-lpt-backend-pool-pg-smart-reset-toolchain-and-tiering.test.ts',
   'packages/backend/tests/root-test-entrypoint.test.ts',
   'packages/backend/tests/route-error-code-coverage.test.ts',
   'packages/backend/tests/test-suite-policy.test.ts',
@@ -176,21 +178,85 @@ export const BACKEND_E2E_CONTRACT_TESTS = Object.freeze([
   'packages/backend/tests/rfc624-test-execution-contracts.test.ts',
   'packages/backend/tests/rfc627-ci-change-classification.test.ts',
   'packages/backend/tests/rfc634-ci-pg-tmpfs-scheduler-vitest-e2e-and-tiering.test.ts',
+  'packages/backend/tests/rfc635-ci-e2e-lpt-backend-pool-pg-smart-reset-toolchain-and-tiering.test.ts',
   'packages/backend/tests/root-test-entrypoint.test.ts',
   'packages/backend/tests/route-error-code-coverage.test.ts',
   'packages/backend/tests/test-suite-policy.test.ts',
 ] as const)
 
-/** Deduplicated sorted union of frontend, documentation, and E2E contract tests. */
-export const BACKEND_FRONTEND_FAST_PATH_TESTS: readonly string[] = Object.freeze(
-  [
-    ...new Set([
-      ...BACKEND_FRONTEND_CONTRACT_TESTS,
-      ...BACKEND_DOC_CONTRACT_TESTS,
-      ...BACKEND_E2E_CONTRACT_TESTS,
-    ]),
-  ].sort((a, b) => a.localeCompare(b)),
+/**
+ * RFC-635 Track D4: backend tests referencing visual regression snapshot directories (`*-snapshots/`).
+ */
+export const BACKEND_VISUAL_CONTRACT_TESTS = Object.freeze([
+  'packages/backend/tests/architecture/rfc319-ui-sweep-coverage.test.ts',
+  'packages/backend/tests/architecture/rfc629-ci-optimization-invariants.test.ts',
+  'packages/backend/tests/rfc634-ci-pg-tmpfs-scheduler-vitest-e2e-and-tiering.test.ts',
+  'packages/backend/tests/rfc635-ci-e2e-lpt-backend-pool-pg-smart-reset-toolchain-and-tiering.test.ts',
+] as const)
+
+/**
+ * RFC-635 Track D4: backend tests validating `.github/*-test-timings*.json` schemas, planners,
+ * and refresh workflows.
+ */
+export const BACKEND_TIMINGS_CONTRACT_TESTS = Object.freeze([
+  'packages/backend/tests/architecture/rfc629-ci-optimization-invariants.test.ts',
+  'packages/backend/tests/ci-backend-timing-refresh.test.ts',
+  'packages/backend/tests/ci-e2e-timing-refresh.test.ts',
+  'packages/backend/tests/rfc615-ci-calculation-admission.test.ts',
+  'packages/backend/tests/rfc627-backend-shard-planner.test.ts',
+  'packages/backend/tests/rfc627-ci-change-classification.test.ts',
+  'packages/backend/tests/rfc631-ci-batch-and-tiering.test.ts',
+  'packages/backend/tests/rfc632-ci-parallel-and-acceleration.test.ts',
+  'packages/backend/tests/rfc634-ci-pg-tmpfs-scheduler-vitest-e2e-and-tiering.test.ts',
+  'packages/backend/tests/rfc635-ci-e2e-lpt-backend-pool-pg-smart-reset-toolchain-and-tiering.test.ts',
+  'packages/backend/tests/root-test-entrypoint.test.ts',
+] as const)
+
+function sortedUnion(...lists: readonly (readonly string[])[]): readonly string[] {
+  return Object.freeze([...new Set(lists.flat())].sort((a, b) => a.localeCompare(b)))
+}
+
+/** Deduplicated sorted union of frontend, documentation, E2E, visual, and timings contract tests. */
+export const BACKEND_FRONTEND_FAST_PATH_TESTS: readonly string[] = sortedUnion(
+  BACKEND_FRONTEND_CONTRACT_TESTS,
+  BACKEND_DOC_CONTRACT_TESTS,
+  BACKEND_E2E_CONTRACT_TESTS,
+  BACKEND_VISUAL_CONTRACT_TESTS,
+  BACKEND_TIMINGS_CONTRACT_TESTS,
 )
+
+const VALID_CONTRACT_SCOPES: ReadonlySet<string> = new Set<BackendContractScope>([
+  'all',
+  'frontend',
+  'e2e',
+  'visual',
+  'timings',
+])
+
+export function resolveBackendContractScopeFiles(
+  scope: BackendContractScope = 'all',
+): readonly string[] {
+  switch (scope) {
+    case 'all':
+      return BACKEND_FRONTEND_FAST_PATH_TESTS
+    case 'frontend':
+      return sortedUnion(
+        BACKEND_FRONTEND_CONTRACT_TESTS,
+        BACKEND_DOC_CONTRACT_TESTS,
+        BACKEND_VISUAL_CONTRACT_TESTS,
+      )
+    case 'e2e':
+      return sortedUnion(
+        BACKEND_E2E_CONTRACT_TESTS,
+        BACKEND_DOC_CONTRACT_TESTS,
+        BACKEND_TIMINGS_CONTRACT_TESTS,
+      )
+    case 'visual':
+      return sortedUnion(BACKEND_VISUAL_CONTRACT_TESTS, BACKEND_DOC_CONTRACT_TESTS)
+    case 'timings':
+      return sortedUnion(BACKEND_TIMINGS_CONTRACT_TESTS, BACKEND_DOC_CONTRACT_TESTS)
+  }
+}
 
 /**
  * Heavy standalone shared-pool contract tests split into individual parallel units
@@ -205,6 +271,7 @@ const STANDALONE_HEAVY_SHARED_CONTRACT_FILES: ReadonlySet<string> = new Set([
 export interface RunBackendFrontendContractArgs {
   seed?: string
   workers?: number
+  scope?: BackendContractScope
 }
 
 export interface ContractFastPathChannelCommand {
@@ -218,12 +285,22 @@ export function parseRunBackendFrontendContractArgs(
 ): RunBackendFrontendContractArgs {
   let seed: string | undefined
   let workers = 1
+  let scope: BackendContractScope = 'all'
 
   const parseWorkers = (raw: string | undefined): number => {
     if (raw === undefined || !/^[1-8]$/.test(raw)) {
       throw new Error(`Invalid --workers value '${raw ?? '(missing)'}': expected integer 1..8`)
     }
     return Number(raw)
+  }
+
+  const parseScope = (raw: string | undefined): BackendContractScope => {
+    if (raw === undefined || !VALID_CONTRACT_SCOPES.has(raw)) {
+      throw new Error(
+        `Invalid --scope value '${raw ?? '(missing)'}': expected all|frontend|e2e|visual|timings`,
+      )
+    }
+    return raw as BackendContractScope
   }
 
   for (let index = 0; index < args.length; index++) {
@@ -240,11 +317,15 @@ export function parseRunBackendFrontendContractArgs(
       workers = parseWorkers(args[++index])
     } else if (arg.startsWith('--workers=')) {
       workers = parseWorkers(arg.slice('--workers='.length))
+    } else if (arg === '--scope') {
+      scope = parseScope(args[++index])
+    } else if (arg.startsWith('--scope=')) {
+      scope = parseScope(arg.slice('--scope='.length))
     } else {
       throw new Error(`Unknown argument: ${arg}`)
     }
   }
-  return { seed, workers }
+  return { seed, workers, scope }
 }
 
 export function buildContractFastPathCommands(
@@ -368,6 +449,7 @@ export function buildContractFastPathCommands(
 export interface RunBackendFrontendContractOptions {
   repoRoot?: string
   files?: readonly string[]
+  scope?: BackendContractScope
   seed?: string
   workers?: number
   env?: Record<string, string | undefined>
@@ -419,7 +501,8 @@ export async function runBackendFrontendContractTests(
   options: RunBackendFrontendContractOptions = {},
 ): Promise<number> {
   const repoRoot = options.repoRoot ?? resolve(import.meta.dir, '../..')
-  const files = options.files ?? BACKEND_FRONTEND_FAST_PATH_TESTS
+  const scope: BackendContractScope = options.scope ?? 'all'
+  const files = options.files ?? resolveBackendContractScopeFiles(scope)
   const workers = options.workers ?? 1
   if (!Number.isInteger(workers) || workers < 1 || workers > 8) {
     throw new Error(`Invalid workers count: ${workers}`)
@@ -486,7 +569,7 @@ export async function runBackendFrontendContractTests(
 }
 
 if (import.meta.main) {
-  const { seed, workers } = parseRunBackendFrontendContractArgs(process.argv.slice(2))
-  const exitCode = await runBackendFrontendContractTests({ seed, workers })
+  const { seed, workers, scope } = parseRunBackendFrontendContractArgs(process.argv.slice(2))
+  const exitCode = await runBackendFrontendContractTests({ seed, workers, scope })
   if (exitCode !== 0) process.exit(exitCode)
 }

@@ -3,7 +3,7 @@
 
 import { Database, type Changes } from 'bun:sqlite'
 import { drizzle } from 'drizzle-orm/bun-sqlite'
-import { chmodSync, mkdirSync, statSync } from 'node:fs'
+import { chmodSync, copyFileSync, existsSync, mkdirSync, rmSync, statSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { createLogger } from '@/platform/logging/logger'
 import {
@@ -11,7 +11,12 @@ import {
   persistenceSchemaBinding,
   rowRuleCodes,
 } from '@/bootstrap/persistenceSchema'
-import { createSqliteBaseline, installSqliteBaseline } from '@/bootstrap/persistenceBaseline'
+import {
+  createSqliteBaseline,
+  ensureSqliteBaselineTemplateFile,
+  installSqliteBaseline,
+  stampHydratedSqliteBaselineMetadata,
+} from '@/bootstrap/persistenceBaseline'
 import { bindSchemaRowRuleErrors } from '@/platform/persistence/schema/rowRules'
 import { bindDatabaseHandle } from '@/platform/persistence/sessionTables'
 import { createSqliteCapabilities } from '@/platform/persistence/capabilities'
@@ -25,6 +30,18 @@ import {
 export { observeDbTransaction } from './transactionScope'
 
 const schema = nativeTableSets.sqlite
+
+declare const AW_E2E_BUILD: boolean | undefined
+
+export function resolveSqliteSynchronousPragma(
+  synchronous: 'NORMAL' | 'FULL' | undefined,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+  isE2eBuild: boolean = typeof AW_E2E_BUILD === 'boolean' && AW_E2E_BUILD,
+): 'FULL' | 'NORMAL' | 'OFF' {
+  if (synchronous === 'FULL') return 'FULL'
+  if (isE2eBuild && env.AW_E2E_SQLITE_SYNC_OFF === '1') return 'OFF'
+  return 'NORMAL'
+}
 
 export type DbClient = ReturnType<typeof drizzle<typeof schema>>
 
@@ -262,6 +279,34 @@ export function instrumentSlowStatements(
 export function openDb(opts: OpenDbOptions): DbClient {
   mkdirSync(dirname(opts.path), { recursive: true })
 
+  // RFC-635 Track B1: in test runs with AW_TEST_FIXTURE_CACHE_DIR, copy the pre-migrated
+  // SQLite baseline template before opening empty on-disk DBs, then apply PRAGMAs and stamp
+  // per-instance metadata below. Any copy failure falls back silently to installSqliteBaseline.
+  let seededFromTemplate = false
+  if (
+    !opts.skipMigrations &&
+    opts.path.length > 0 &&
+    opts.path !== ':memory:' &&
+    !existsSync(opts.path) &&
+    !existsSync(`${opts.path}-wal`) &&
+    !existsSync(`${opts.path}-shm`)
+  ) {
+    try {
+      const templatePath = ensureSqliteBaselineTemplateFile()
+      if (templatePath) {
+        copyFileSync(templatePath, opts.path)
+        seededFromTemplate = true
+      }
+    } catch {
+      try {
+        rmSync(opts.path, { force: true })
+      } catch {
+        /* best-effort cleanup */
+      }
+      seededFromTemplate = false
+    }
+  }
+
   // A truncated / header-clobbered file throws at OPEN or the first PRAGMA —
   // BEFORE quick_check can run — so fold that into the same corruption signal.
   let sqlite: Database
@@ -281,7 +326,7 @@ export function openDb(opts: OpenDbOptions): DbClient {
     const busyTimeoutMs = Math.max(0, Math.floor(opts.busyTimeoutMs ?? 5_000))
     sqlite.exec(`PRAGMA busy_timeout = ${busyTimeoutMs};`)
     if (opts.journalMode !== 'preserve') sqlite.exec('PRAGMA journal_mode = WAL;')
-    sqlite.exec(`PRAGMA synchronous = ${opts.synchronous === 'FULL' ? 'FULL' : 'NORMAL'};`)
+    sqlite.exec(`PRAGMA synchronous = ${resolveSqliteSynchronousPragma(opts.synchronous)};`)
     // RFC-311 — capacity pragmas for a single long-lived connection over a
     // multi-GB file. Negative cache_size = KiB budget. mmap_size is a request:
     // unsupported filesystems answer 0 and reads fall back to the page cache.
@@ -357,11 +402,18 @@ export function openDb(opts: OpenDbOptions): DbClient {
   guardForeignStatements(sqlite, db as object)
   try {
     if (!opts.skipMigrations) {
-      const objects = sqlite
-        .query("SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
-        .all()
-      if (!objects.length)
-        installSqliteBaseline(sqlite, { bootstrap: 'required', generationId: opts.generationId })
+      if (seededFromTemplate) {
+        stampHydratedSqliteBaselineMetadata(sqlite, {
+          bootstrap: 'required',
+          generationId: opts.generationId,
+        })
+      } else {
+        const objects = sqlite
+          .query("SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
+          .all()
+        if (!objects.length)
+          installSqliteBaseline(sqlite, { bootstrap: 'required', generationId: opts.generationId })
+      }
       const history = persistenceSchemaBinding.history
       admitSqliteHistorySync(sqlite, { binary: history.head(), metaTables: history.metaTables })
       sqlite.exec('PRAGMA foreign_keys = ON')

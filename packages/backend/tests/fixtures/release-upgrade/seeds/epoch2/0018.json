@@ -1,0 +1,31 @@
+{
+  "formatVersion": 1,
+  "epoch": 2,
+  "after": "0018_rfc633_observation_definitions",
+  "provenance": {
+    "kind": "curated",
+    "sources": [
+      "design/RFC-633-observability-complete-live-statistics/design.md"
+    ],
+    "note": "RFC-633 independently authored definition row: the frozen definition of revision 3 of the workflow the task of 0015 ran (design, a review of it, implement, output), stored as raw JSON text. Seed rows represent a native installation at this history point; an ordinary upgrade adds an empty table, and the projection fills it from the facts afterwards (the history backfill of design section 6). No production projector, assembler, store or query was used to author values."
+  },
+  "rows": [
+    {
+      "table": "observation_definitions",
+      "values": {
+        "subject_kind": "workflow",
+        "subject_id": "rfc633-workflow",
+        "revision": 3,
+        "catalog_json": "{\"definition\":{\"$schema_version\":1,\"edges\":[{\"id\":\"review-design\",\"source\":{\"nodeId\":\"design\",\"portName\":\"document\"},\"target\":{\"nodeId\":\"design-review\",\"portName\":\"__review_input__\"}},{\"id\":\"implement-design\",\"source\":{\"nodeId\":\"design-review\",\"portName\":\"approved_doc\"},\"target\":{\"nodeId\":\"implement\",\"portName\":\"design\"}},{\"id\":\"output-summary\",\"source\":{\"nodeId\":\"implement\",\"portName\":\"summary\"},\"target\":{\"nodeId\":\"output\",\"portName\":\"summary\"}}],\"inputs\":[],\"nodes\":[{\"agentId\":\"rfc633-agent-designer\",\"agentName\":\"designer\",\"id\":\"design\",\"kind\":\"agent-single\",\"position\":{\"x\":0,\"y\":0},\"promptTemplate\":\"Write a short design for the requested change.\"},{\"id\":\"design-review\",\"inputSource\":{\"nodeId\":\"design\",\"portName\":\"document\"},\"kind\":\"review\",\"position\":{\"x\":320,\"y\":0},\"rerunnableOnIterate\":[],\"rerunnableOnReject\":[],\"rollbackFilesOnIterate\":false,\"rollbackFilesOnReject\":false,\"title\":\"Review the design\"},{\"agentId\":\"rfc633-agent-coder\",\"agentName\":\"coder\",\"id\":\"implement\",\"kind\":\"agent-single\",\"position\":{\"x\":640,\"y\":0},\"promptTemplate\":\"Implement the approved design.\\n\\n{{design}}\"},{\"id\":\"output\",\"kind\":\"output\",\"ports\":[{\"bind\":{\"nodeId\":\"implement\",\"portName\":\"summary\"},\"name\":\"summary\"}],\"position\":{\"x\":960,\"y\":0}}]}}",
+        "updated_at": 1778457702000
+      }
+    }
+  ],
+  "historyExpectations": [
+    {
+      "table": "observation_definitions",
+      "rows": []
+    }
+  ],
+  "content": []
+}

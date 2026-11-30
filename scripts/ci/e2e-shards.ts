@@ -44,7 +44,15 @@ export interface DiscoveredE2ETest {
   id: string
   file: string
   expectedStatus: string
+  titlePath?: readonly string[]
 }
+export interface E2EDurationTier {
+  tier: number
+  project: string
+  files: string[]
+}
+export const E2E_DURATION_TIER_THRESHOLDS_MS = Object.freeze([55_000, 30_000, 15_000, 0] as const)
+export const E2E_TIER_PROJECT_PREFIX = 'chromium-tier-'
 export interface E2ETimings {
   version: 1
   defaultMs: number
@@ -131,6 +139,69 @@ function canonicalTests(tests: DiscoveredE2ETest[]): DiscoveredE2ETest[] {
   return sorted
 }
 
+export function canonicalE2ETestLookupKey(file: string, titlePath: readonly string[]): string {
+  return `${e2eSpecPath(file)}\0${titlePath.join('\0')}`
+}
+
+export function partitionShardFilesIntoDurationTiers(
+  files: readonly string[],
+  timings: E2ETimings,
+  platform: E2EPlatform,
+): E2EDurationTier[] {
+  const buckets: string[][] = E2E_DURATION_TIER_THRESHOLDS_MS.map(() => [])
+  const platformTimings = timings.platforms[platform]
+  for (const rawFile of files) {
+    const file = e2eSpecPath(rawFile)
+    const durationMs = platformTimings[file] ?? timings.defaultMs
+    let tierIndex = E2E_DURATION_TIER_THRESHOLDS_MS.length - 1
+    for (let i = 0; i < E2E_DURATION_TIER_THRESHOLDS_MS.length; i++) {
+      if (durationMs >= E2E_DURATION_TIER_THRESHOLDS_MS[i]!) {
+        tierIndex = i
+        break
+      }
+    }
+    buckets[tierIndex]!.push(file)
+  }
+  const result: E2EDurationTier[] = []
+  for (let tier = 0; tier < buckets.length; tier++) {
+    const tierFiles = [...buckets[tier]!].sort((a, b) => a.localeCompare(b))
+    if (tierFiles.length > 0) {
+      result.push({
+        tier,
+        project: `${E2E_TIER_PROJECT_PREFIX}${tier}`,
+        files: tierFiles,
+      })
+    }
+  }
+  return result
+}
+
+export function parseE2EDurationTiers(value: unknown): E2EDurationTier[] {
+  const items = array(value)
+  if (items.length === 0) throw new Error('Expected at least one E2E duration tier')
+  const seenProjects = new Set<string>()
+  const seenFiles = new Set<string>()
+  return items.map((entry) => {
+    const row = object(entry)
+    const tier = row.tier
+    if (typeof tier !== 'number' || !Number.isInteger(tier) || tier < 0 || tier > 3)
+      throw new Error(`Invalid E2E duration tier index: ${String(tier)}`)
+    const project = text(row.project)
+    if (project !== `${E2E_TIER_PROJECT_PREFIX}${tier}` || seenProjects.has(project))
+      throw new Error(`Invalid or duplicate E2E duration tier project: ${project}`)
+    seenProjects.add(project)
+    const files = array(row.files).map((file) => {
+      const normalized = e2eSpecPath(text(file))
+      if (seenFiles.has(normalized))
+        throw new Error(`Duplicate E2E spec across duration tiers: ${normalized}`)
+      seenFiles.add(normalized)
+      return normalized
+    })
+    if (files.length === 0) throw new Error(`Empty E2E duration tier: ${project}`)
+    return { tier, project, files }
+  })
+}
+
 /** JSON comes from `playwright test --list --reporter=json`, with the same grep as execution. */
 export function parseE2EDiscovery(value: unknown, repoRoot: string): DiscoveredE2ETest[] {
   const report = object(value)
@@ -141,8 +212,12 @@ export function parseE2EDiscovery(value: unknown, repoRoot: string): DiscoveredE
   const reportRoot = text(config.rootDir)
   if (!paths.isAbsolute(reportRoot)) throw new Error('Playwright rootDir must be absolute')
   const tests: DiscoveredE2ETest[] = []
-  const visit = (value: unknown) => {
+  const visit = (value: unknown, describeTitles: readonly string[], isFileSuite: boolean) => {
     const suite = object(value)
+    const nextDescribeTitles =
+      !isFileSuite && typeof suite.title === 'string' && suite.title.length > 0
+        ? [...describeTitles, suite.title]
+        : describeTitles
     for (const value of array(suite.specs)) {
       const spec = object(value)
       const entries = array(spec.tests)
@@ -151,15 +226,19 @@ export function parseE2EDiscovery(value: unknown, repoRoot: string): DiscoveredE
       const test = object(entries[0])
       if (array(test.results).length)
         throw new Error('Expected discovery, not an executed test report')
-      tests.push({
+      const entry: DiscoveredE2ETest = {
         id: text(spec.id),
         file: relativeE2ESpec(repoRoot, paths.resolve(reportRoot, text(spec.file))),
         expectedStatus: text(test.expectedStatus),
-      })
+      }
+      if (typeof spec.title === 'string') {
+        entry.titlePath = [...nextDescribeTitles, spec.title]
+      }
+      tests.push(entry)
     }
-    for (const child of array(suite.suites ?? [])) visit(child)
+    for (const child of array(suite.suites ?? [])) visit(child, nextDescribeTitles, false)
   }
-  for (const suite of array(report.suites)) visit(suite)
+  for (const suite of array(report.suites)) visit(suite, [], true)
   return canonicalTests(tests)
 }
 
@@ -247,11 +326,19 @@ export function parseE2EShardPlan(value: unknown): E2EShardPlan {
   const tests = canonicalTests(
     array(data.tests).map((value) => {
       const test = object(value)
-      return {
+      const parsed: DiscoveredE2ETest = {
         id: text(test.id),
         file: e2eSpecPath(text(test.file)),
         expectedStatus: text(test.expectedStatus),
       }
+      if (test.titlePath !== undefined) {
+        parsed.titlePath = array(test.titlePath).map((segment) => {
+          if (typeof segment !== 'string')
+            throw new Error('Expected E2E titlePath segments to be strings')
+          return segment
+        })
+      }
+      return parsed
     }),
   )
   if (data.discoveryDigest !== discoveryDigest(tests))

@@ -222,9 +222,9 @@ describe('RFC-627 LPT shard planning and wrapper self-verification', () => {
       'packages/backend/tests/opencode-version.test.ts',
     )
 
-    // RFC-632: default Shard 1 opencode setup offset biases internal LPT packing away from shard 1
-    // while keeping reported estimatedShardMs equal to the exact file-weight sum.
-    expect(SHARD_1_SETUP_OFFSET_MS).toBe(75_000)
+    // RFC-632 / RFC-635: default Shard 1 opencode setup offset biases internal LPT packing away
+    // from shard 1 while keeping reported estimatedShardMs equal to the exact file-weight sum.
+    expect(SHARD_1_SETUP_OFFSET_MS).toBe(45_000)
     const offsetFiles = [
       'packages/backend/tests/cli.test.ts',
       'packages/backend/tests/opencode-version.test.ts',
@@ -448,6 +448,7 @@ describe('RFC-627 LPT shard planning and wrapper self-verification', () => {
       timingsOut: '/tmp/t.json',
       coverage: false,
       workers: 1,
+      pgWorkers: 1,
     })
     expect(
       parseRunBackendShardArgs([
@@ -470,12 +471,40 @@ describe('RFC-627 LPT shard planning and wrapper self-verification', () => {
       timingsOut: '/tmp/f.json',
       coverage: true,
       workers: 3,
+      pgWorkers: 3,
+    })
+    expect(
+      parseRunBackendShardArgs([
+        '--tier=migration',
+        '--shard=1/8',
+        '--seed=77',
+        '--workers=4',
+        '--pg-workers=3',
+        '--timings-out=/tmp/m.json',
+      ]),
+    ).toEqual({
+      tier: 'migration',
+      current: 1,
+      total: 8,
+      seed: '77',
+      timingsOut: '/tmp/m.json',
+      coverage: false,
+      workers: 4,
+      pgWorkers: 3,
     })
     for (const badArgs of [
       [],
       ['--tier=core', '--shard=1/5', '--seed=abc', '--timings-out=/tmp/t.json'],
       ['--tier=core', '--shard=1/5', '--seed=1', '--workers=0', '--timings-out=/tmp/t.json'],
       ['--tier=core', '--shard=1/5', '--seed=1', '--workers=9', '--timings-out=/tmp/t.json'],
+      [
+        '--tier=core',
+        '--shard=1/5',
+        '--seed=1',
+        '--workers=3',
+        '--pg-workers=4',
+        '--timings-out=/tmp/t.json',
+      ],
       ['--tier=core', '--shard=1/5', '--seed=1', '--timings-out=/tmp/t.json', '--unknown'],
     ]) {
       expect(() => parseRunBackendShardArgs(badArgs)).toThrow()

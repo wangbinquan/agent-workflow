@@ -1,6 +1,6 @@
-# RFC-629 / RFC-632 / RFC-634: daily full cross-OS E2E (macOS 4-shard + Windows 4-shard pr-full),
+# RFC-629 / RFC-632 / RFC-634 / RFC-635: daily full cross-OS E2E (macOS 4-shard + Windows 4-shard pr-full),
 # Windows full 2-shard frontend Vitest sweep, and full-history gitleaks scan.
-# Per-push CI runs full Linux E2E (4 shards) + 23 OS-core specs on macOS/Windows (2 shards each)
+# Per-push CI runs full Linux E2E (4 shards) + 23 OS-core specs on macOS/Windows (2 shards each; skipped on pure-frontend diffs)
 # and Ubuntu frontend + incremental gitleaks; this nightly closes the complete cross-OS & full-history loop.
 
 name: e2e-cross-os-nightly
@@ -56,6 +56,16 @@ jobs:
             echo "usable=false" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Cache compiled system-mocks binaries
+        id: mocks-cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            dist/stub-opencode-*
+            dist/system-mock-tool-*
+            dist/.mock-input-digest
+          key: system-mocks-bin-v1-${{ runner.os }}-${{ runner.arch }}-bun-1.4.3-${{ hashFiles('packages/system-mocks/src/**', 'packages/system-mocks/package.json', 'packages/system-mocks/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'packages/shared/tsconfig.json', 'scripts/build-binary.ts', 'tsconfig.base.json', 'package.json', 'bun.lock') }}
+
       - name: Cache bun package downloads (slim)
         if: steps.frontend-dist-valid.outputs.usable == 'true'
         uses: actions/cache@v6
@@ -86,16 +96,15 @@ jobs:
         shell: bash
         env:
           AW_FRONTEND_DIST_KEY: frontend-dist-v1-${{ hashFiles('packages/frontend/src/**', 'packages/frontend/public/**', 'packages/frontend/index.html', 'packages/frontend/package.json', 'packages/frontend/vite.config.ts', 'packages/frontend/devProxy.ts', 'packages/frontend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'tsconfig.base.json', 'bun.lock') }}
-        run: bun run build:binary:e2e -- --e2e-only --reuse-frontend-dist
+        run: |
+          chmod +x dist/stub-opencode-* dist/system-mock-tool-* 2>/dev/null || true
+          bun run build:binary:e2e -- --e2e-only --reuse-frontend-dist --reuse-cached-mocks
 
       - name: Upload test-only e2e artifact
         uses: actions/upload-artifact@v6
         with:
           name: agent-workflow-e2e-macos-latest
-          path: |
-            dist/agent-workflow-e2e-*
-            dist/stub-opencode-*
-            dist/system-mock-tool-*
+          path: dist/agent-workflow-e2e-*
           compression-level: 1
           if-no-files-found: error
 
@@ -137,6 +146,16 @@ jobs:
             echo "usable=false" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Cache compiled system-mocks binaries
+        id: mocks-cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            dist/stub-opencode-*
+            dist/system-mock-tool-*
+            dist/.mock-input-digest
+          key: system-mocks-bin-v1-${{ runner.os }}-${{ runner.arch }}-bun-1.4.3-${{ hashFiles('packages/system-mocks/src/**', 'packages/system-mocks/package.json', 'packages/system-mocks/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'packages/shared/tsconfig.json', 'scripts/build-binary.ts', 'tsconfig.base.json', 'package.json', 'bun.lock') }}
+
       - name: Install dependencies (slim — reuse cached frontend dist)
         if: steps.frontend-dist-valid.outputs.usable == 'true'
         shell: bash
@@ -151,16 +170,13 @@ jobs:
         shell: bash
         env:
           AW_FRONTEND_DIST_KEY: frontend-dist-v1-${{ hashFiles('packages/frontend/src/**', 'packages/frontend/public/**', 'packages/frontend/index.html', 'packages/frontend/package.json', 'packages/frontend/vite.config.ts', 'packages/frontend/devProxy.ts', 'packages/frontend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'tsconfig.base.json', 'bun.lock') }}
-        run: bun run build:binary:e2e -- --e2e-only --reuse-frontend-dist
+        run: bun run build:binary:e2e -- --e2e-only --reuse-frontend-dist --reuse-cached-mocks
 
       - name: Upload test-only e2e artifact
         uses: actions/upload-artifact@v6
         with:
           name: agent-workflow-e2e-windows-latest
-          path: |
-            dist/agent-workflow-e2e-*
-            dist/stub-opencode-*
-            dist/system-mock-tool-*
+          path: dist/agent-workflow-e2e-*
           compression-level: 1
           if-no-files-found: error
 
@@ -200,11 +216,26 @@ jobs:
         shell: bash
         run: bun install --frozen-lockfile --filter '!@agent-workflow/frontend'
 
-      - name: Download test-only e2e binary + stub
+      - name: Download test-only e2e binary
         uses: actions/download-artifact@v8
         with:
           name: agent-workflow-e2e-${{ matrix.os }}
           path: dist
+
+      - name: Cache compiled system-mocks binaries
+        id: mocks-cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            dist/stub-opencode-*
+            dist/system-mock-tool-*
+            dist/.mock-input-digest
+          key: system-mocks-bin-v1-${{ runner.os }}-${{ runner.arch }}-bun-1.4.3-${{ hashFiles('packages/system-mocks/src/**', 'packages/system-mocks/package.json', 'packages/system-mocks/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'packages/shared/tsconfig.json', 'scripts/build-binary.ts', 'tsconfig.base.json', 'package.json', 'bun.lock') }}
+
+      - name: Build system-mocks binaries on cache miss (self-heal)
+        if: steps.mocks-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: bun run scripts/build-binary.ts --mocks-only
 
       - name: Restore executable bit on the e2e binary and mock executables
         shell: bash
@@ -216,23 +247,31 @@ jobs:
           test -n "$(find dist -maxdepth 1 -type f -name 'system-mock-tool-*')"
           chmod +x dist/system-mock-tool-*
 
-      - name: Cache Playwright browsers
+      - name: Resolve Playwright version for browser cache key
+        id: pw-ver
+        shell: bash
+        run: |
+          ver=$(bun -e "console.log(JSON.parse(require('node:fs').readFileSync('node_modules/@playwright/test/package.json','utf8')).version)")
+          echo "version=${ver}" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright headless shell browser
         id: pw-cache
         uses: actions/cache@v6
         with:
           path: ${{ env.PLAYWRIGHT_BROWSERS_PATH }}
-          key: ${{ runner.os }}-playwright-${{ hashFiles('bun.lock') }}
+          key: ${{ runner.os }}-playwright-shell-v1-${{ steps.pw-ver.outputs.version }}
 
-      - name: Install Playwright browsers
+      - name: Install Playwright headless shell
         if: steps.pw-cache.outputs.cache-hit != 'true'
         shell: bash
-        run: bunx playwright install --with-deps chromium
+        run: bunx playwright install --with-deps --only-shell chromium
 
       - name: Run full e2e (shard ${{ matrix.shard }}/${{ matrix.shards }})
         env:
           CI: 'true'
           PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/e2e-discovery.json
           AW_E2E_SHARD_PLAN: ${{ runner.temp }}/e2e-shard-plan.json
+          AW_E2E_SHARD_TIERS_JSON: ${{ runner.temp }}/e2e-duration-tiers.json
           AW_E2E_TIMINGS_OUTPUT: ${{ runner.temp }}/e2e-timings.json
           AW_E2E_WINDOWS_EXCLUDE: 'focus rings are not clipped anywhere|rfc250-workflow-camera'
           AW_E2E_TIER_EXCLUDE: '@nightly'
@@ -248,12 +287,13 @@ jobs:
           bun run scripts/ci/plan-e2e-shards.ts \
             --report "$PLAYWRIGHT_JSON_OUTPUT_NAME" --platform "$RUNNER_OS" \
             --tier "$AW_E2E_TIER" \
-            --shard=${{ matrix.shard }}/${{ matrix.shards }} --output "$AW_E2E_SHARD_PLAN"
+            --shard=${{ matrix.shard }}/${{ matrix.shards }} --output "$AW_E2E_SHARD_PLAN" \
+            --tiers-out "$AW_E2E_SHARD_TIERS_JSON"
           if [ "$RUNNER_OS" = "Windows" ]; then
-            bun run e2e -- --config=playwright.ci.config.ts --project=chromium \
+            bun run e2e -- --config=playwright.ci.config.ts \
               --grep-invert "$AW_E2E_TIER_EXCLUDE|$AW_E2E_WINDOWS_EXCLUDE"
           else
-            bun run e2e -- --config=playwright.ci.config.ts --project=chromium \
+            bun run e2e -- --config=playwright.ci.config.ts \
               --grep-invert "$AW_E2E_TIER_EXCLUDE"
           fi
 
@@ -316,6 +356,15 @@ jobs:
       - name: Install dependencies
         shell: bash
         run: bun install --frozen-lockfile
+
+      - name: Cache Vitest module transform cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            node_modules/.experimental-vitest-cache
+            packages/frontend/node_modules/.experimental-vitest-cache
+          key: vitest-fs-cache-v1-${{ runner.os }}-bun-1.4.3-${{ hashFiles('bun.lock', 'packages/frontend/vitest.config.ts', 'packages/frontend/tsconfig.json', 'tsconfig.base.json') }}-${{ github.sha }}
+          restore-keys: vitest-fs-cache-v1-${{ runner.os }}-bun-1.4.3-${{ hashFiles('bun.lock', 'packages/frontend/vitest.config.ts', 'packages/frontend/tsconfig.json', 'tsconfig.base.json') }}-
 
       - name: Test (frontend, vitest shard)
         shell: bash

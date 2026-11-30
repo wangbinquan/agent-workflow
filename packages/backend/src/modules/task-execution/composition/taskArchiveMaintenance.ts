@@ -2,6 +2,7 @@ import type { TaskArchiveCollaborationSectionsPort } from '../application/ports/
 // RFC-370: select archive content at composition; both providers share the original coordinator.
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { TaskArchiveContentPort } from '../application/ports/taskArchiveContent'
+import type { TaskArchiveObservationPort } from '../application/ports/taskStatisticsProjection'
 import type {
   TaskArchiveMaintenanceCommand,
   TaskArchiveMaintenanceOptions,
@@ -25,6 +26,12 @@ export type {
   TaskArchivePreviewTree,
   TaskArchiveSweepReceipt,
 } from '../application/ports/taskArchiveMaintenanceCommand'
+/** RFC-633 §7.2 / §7.3: the ports bootstrap binds run observation's deletion and archive halves to. */
+export type {
+  TaskArchiveObservationPort,
+  TaskArchiveObservationTree,
+  TaskDeletionObservationPort,
+} from '../application/ports/taskStatisticsProjection'
 
 /**
  * A selected store and its logical roots travel together through every archive consumer. RFC-431: the
@@ -45,8 +52,13 @@ export function createDrizzleTaskArchiveMaintenanceCommand(
     readonly content: TaskArchiveContentPort
     readonly locations?: TaskArchiveContentBinding['locations']
   },
+  /**
+   * RFC-633 §7.3: the run statistics projection's half of the archive — the daemon's and the
+   * maintenance Worker's graphs bind it (absent: archive exactly as before).
+   */
+  observation?: TaskArchiveObservationPort,
 ): TaskArchiveMaintenanceCommand {
-  const command = createTaskArchiveContentCoordinator(db, collaboration, input.content)
+  const command = createTaskArchiveContentCoordinator(db, collaboration, input.content, observation)
   if (input.locations === undefined) return command
   // Freeze the selected roots once. Request timestamps and archive policy remain caller-owned.
   const locations = Object.freeze({

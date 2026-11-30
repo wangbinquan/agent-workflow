@@ -402,13 +402,13 @@ function queriesOf(seed: Partial<FakeProcessData>) {
     clock: () => NOW,
   })
   /** The summary of a type (`capability` null) or of one capability; null when it is not found. */
-  const whole = (
+  const whole = async (
     actor: Actor,
     type: ObservationUnitType,
     capability: string | null,
     window: QueryWindow,
-  ): Promise<ObservationSummary | null> =>
-    queries.summary(
+  ): Promise<ObservationSummary | null> => {
+    const found = await queries.summary(
       actor,
       ObservationSummaryQuerySchema.parse({
         ...window,
@@ -416,6 +416,11 @@ function queriesOf(seed: Partial<FakeProcessData>) {
         ...(capability === null ? {} : { capability }),
       }),
     )
+    // RFC-633: only the projected summary may defer a large scope to a statistic job; the
+    // in-memory engine always answers at once.
+    if (found !== null && 'job' in found) throw new Error('the in-memory engine answers at once')
+    return found
+  }
   return {
     whole,
     /** One capability's own summary, in RFC-616's shape; null when the capability is not found. */

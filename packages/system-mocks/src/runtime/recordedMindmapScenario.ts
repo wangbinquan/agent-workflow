@@ -60,7 +60,10 @@ export async function runRecordedMindmapScenario(prompt: string, stateDir: strin
     })
     // A brief model-boundary delay also exercises editing another question while
     // production holds the follow-up request; cancellation is covered separately.
-    await new Promise((resolve) => setTimeout(resolve, 1000))
+    const followupDelayRaw = Number(process.env.AW_MOCK_FOLLOWUP_DELAY_MS ?? '1000')
+    const followupDelayMs =
+      Number.isFinite(followupDelayRaw) && followupDelayRaw >= 0 ? followupDelayRaw : 1000
+    if (followupDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, followupDelayMs))
     const { mindmap, ...content } = question
     emitClarifyEvent(
       '<workflow-clarify>',

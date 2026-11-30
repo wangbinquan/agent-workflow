@@ -32,8 +32,18 @@ describe('RFC-152 — WS_PATHS ↔ registry pathRe interlock', () => {
         'mcpRuntimeTests',
         'presence',
         // RFC-371 v2 retired `observability`: the page refreshes on demand instead of a push stream.
+        // RFC-633 added `observation` (`/ws/observation`, `tasks:read` upgrade gate): a different
+        // path that takes the retired channel's place — the page learns which statistics changed.
+        'observation',
       ].sort(),
     )
+  })
+
+  test('RFC-633: observation parses back to its channel, at its own path', () => {
+    expect(WS_PATHS.observation).toBe('/ws/observation')
+    expect(parse(WS_PATHS.observation)).toEqual({ kind: 'observation' })
+    // The retired RFC-371 v1 stream used another path; nothing answers it.
+    expect(parse('/ws/observability')).toBeNull()
   })
 
   test('task(id) — parses back with %-decoding and ?since intact', () => {

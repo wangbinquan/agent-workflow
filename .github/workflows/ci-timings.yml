@@ -78,8 +78,9 @@ jobs:
             fi
           elif [ "$SOURCE_WORKFLOW" = "CI" ]; then
             if [ -z "$names" ]; then
-              # Fail closed: allow zero-artifact skip ONLY for verified docs-only runs or verified
-              # frontend-test-only / visual-snapshot-only runs (frontend-contract fast path + PG skipped + all E2E/build skipped).
+              # Fail closed: allow zero-artifact skip ONLY for verified docs-only runs, verified
+              # frontend-test-only / visual-snapshot-only / timings-only contract runs, or verified
+              # targeted test-only runs (all full backend shards + PG + E2E/build skipped).
               jobs_json=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${SOURCE_RUN}/jobs?per_page=100" --paginate)
               docs_gate_conclusions=$(printf '%s\n' "$jobs_json" | jq -r '.jobs[] | select(.name == "Docs fast gate (links + doc contract tests)") | .conclusion')
               docs_gate_success=$(printf '%s\n' "$docs_gate_conclusions" | grep -Ec '^success$' || true)
@@ -95,17 +96,24 @@ jobs:
                 contract_conclusions=$(printf '%s\n' "$jobs_json" | jq -r '.jobs[] | select(.name | test("^Full CI / Backend frontend-contract tests \\(ubuntu-latest\\)$")) | .conclusion')
                 contract_jobs=$(printf '%s\n' "$contract_conclusions" | grep -Ec '.+' || true)
                 contract_success=$(printf '%s\n' "$contract_conclusions" | grep -Ec '^success$' || true)
+                targeted_be_conclusions=$(printf '%s\n' "$jobs_json" | jq -r '.jobs[] | select(.name | test("^Full CI / (Backend targeted tests \\(ubuntu-latest\\)|test-backend-targeted)$")) | .conclusion')
+                targeted_be_success=$(printf '%s\n' "$targeted_be_conclusions" | grep -Ec '^success$' || true)
+                targeted_fe_conclusions=$(printf '%s\n' "$jobs_json" | jq -r '.jobs[] | select(.name | test("^Full CI / (Frontend targeted tests \\(ubuntu-latest\\)|test-frontend-targeted)$")) | .conclusion')
+                targeted_fe_success=$(printf '%s\n' "$targeted_fe_conclusions" | grep -Ec '^success$' || true)
                 full_shard_names=$(printf '%s\n' "$jobs_json" | jq -r '.jobs[] | select(.name | test("^Full CI / Backend tests \\(ubuntu-latest shard ")) | .name')
                 full_shard_jobs=$(printf '%s\n' "$full_shard_names" | grep -Ec '.+' || true)
                 e2e_conclusions=$(printf '%s\n' "$jobs_json" | jq -r '.jobs[] | select(.name | test("^Full CI / (Playwright e2e|e2e($|-)|Build production binary|build-binary($|-))")) | .conclusion')
                 e2e_build_jobs=$(printf '%s\n' "$e2e_conclusions" | grep -Ec '.+' || true)
                 e2e_non_skipped=$(printf '%s\n' "$e2e_conclusions" | grep -Evc '^skipped$|^$' || true)
-                echo "Observed zero-artifact CI job conclusions on run ${SOURCE_RUN}: docs_gate_success=${docs_gate_success} full_ci_jobs=${full_ci_jobs} pg_jobs=${pg_jobs} pg_non_skipped=${pg_non_skipped} contract_jobs=${contract_jobs} contract_success=${contract_success} full_shard_jobs=${full_shard_jobs} e2e_build_jobs=${e2e_build_jobs} e2e_non_skipped=${e2e_non_skipped}"
-                if [ "$pg_jobs" -ge 1 ] && [ "$pg_non_skipped" -eq 0 ] && [ "$contract_jobs" -eq 1 ] && [ "$contract_success" -eq 1 ] && [ "$full_shard_jobs" -eq 0 ] && [ "$e2e_build_jobs" -ge 6 ] && [ "$e2e_non_skipped" -eq 0 ]; then
-                  echo "frontend-test-only CI run ${SOURCE_RUN}; no backend or E2E timing artifacts uploaded."
+                echo "Observed zero-artifact CI job conclusions on run ${SOURCE_RUN}: docs_gate_success=${docs_gate_success} full_ci_jobs=${full_ci_jobs} pg_jobs=${pg_jobs} pg_non_skipped=${pg_non_skipped} contract_jobs=${contract_jobs} contract_success=${contract_success} targeted_be_success=${targeted_be_success} targeted_fe_success=${targeted_fe_success} full_shard_jobs=${full_shard_jobs} e2e_build_jobs=${e2e_build_jobs} e2e_non_skipped=${e2e_non_skipped}"
+                if [ "$pg_jobs" -ge 1 ] && [ "$pg_non_skipped" -eq 0 ] && [ "$full_shard_jobs" -eq 0 ] && [ "$e2e_build_jobs" -ge 6 ] && [ "$e2e_non_skipped" -eq 0 ] && { [ "$targeted_be_success" -eq 1 ] || [ "$targeted_fe_success" -eq 1 ]; }; then
+                  echo "targeted test-only CI run ${SOURCE_RUN}; no backend or E2E timing artifacts uploaded."
+                  mode="skip-targeted-test-only"
+                elif [ "$pg_jobs" -ge 1 ] && [ "$pg_non_skipped" -eq 0 ] && [ "$contract_jobs" -eq 1 ] && [ "$contract_success" -eq 1 ] && [ "$full_shard_jobs" -eq 0 ] && [ "$e2e_build_jobs" -ge 6 ] && [ "$e2e_non_skipped" -eq 0 ]; then
+                  echo "frontend-test-only / snapshot / timings contract CI run ${SOURCE_RUN}; no backend or E2E timing artifacts uploaded."
                   mode="skip-frontend-test-only"
                 else
-                  echo "::error::CI run ${SOURCE_RUN} has 0 artifacts without verified docs-only or frontend-test-only fast path"
+                  echo "::error::CI run ${SOURCE_RUN} has 0 artifacts without verified docs-only, targeted-test-only, or contract-only fast path"
                   exit 1
                 fi
               fi
@@ -132,8 +140,8 @@ jobs:
                 mode="skip-docs-only"
               fi
             elif [ "$legacy_count" -eq 0 ] && [ "$core_count" -eq 0 ] && [ "$full_count" -eq 0 ] && [ "$e2e_count" -gt 0 ]; then
-              # Fail closed: allow e2e-only-ci ONLY when test-backend ran the frontend-contract fast path,
-              # zero full backend core shards existed, and test-backend-postgresql was legitimately skipped.
+              # Fail closed: allow e2e-only-ci / e2e-linux-only-ci ONLY when test-backend ran the
+              # contract fast path, zero full backend core shards existed, and PG gate was skipped.
               jobs_json=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${SOURCE_RUN}/jobs?per_page=100" --paginate)
               pg_conclusions=$(printf '%s\n' "$jobs_json" | jq -r '.jobs[] | select(.name | test("^Full CI / (Backend tests \\(real PostgreSQL\\)|test-backend-postgresql)$")) | .conclusion')
               pg_jobs=$(printf '%s\n' "$pg_conclusions" | grep -Ec '.+' || true)
@@ -143,9 +151,18 @@ jobs:
               contract_success=$(printf '%s\n' "$contract_conclusions" | grep -Ec '^success$' || true)
               full_shard_names=$(printf '%s\n' "$jobs_json" | jq -r '.jobs[] | select(.name | test("^Full CI / Backend tests \\(ubuntu-latest shard ")) | .name')
               full_shard_jobs=$(printf '%s\n' "$full_shard_names" | grep -Ec '.+' || true)
-              echo "Observed frontend-only backend job conclusions on run ${SOURCE_RUN}: pg_jobs=${pg_jobs} pg_non_skipped=${pg_non_skipped} contract_jobs=${contract_jobs} contract_success=${contract_success} full_shard_jobs=${full_shard_jobs}"
+              cross_os_conclusions=$(printf '%s\n' "$jobs_json" | jq -r '.jobs[] | select(.name | test("^Full CI / (Playwright e2e \\((macos-latest|windows-latest)|e2e-(macos|windows)$|Build production binary.*\\((macos-latest|windows-latest)|build-binary-(macos|windows)$)")) | .conclusion')
+              cross_os_jobs=$(printf '%s\n' "$cross_os_conclusions" | grep -Ec '.+' || true)
+              cross_os_non_skipped=$(printf '%s\n' "$cross_os_conclusions" | grep -Evc '^skipped$|^$' || true)
+              linux_e2e_conclusions=$(printf '%s\n' "$jobs_json" | jq -r '.jobs[] | select(.name | test("^Full CI / Playwright e2e \\(ubuntu-24\\.04 shard ")) | .conclusion')
+              linux_e2e_success=$(printf '%s\n' "$linux_e2e_conclusions" | grep -Ec '^success$' || true)
+              echo "Observed frontend/e2e-only job conclusions on run ${SOURCE_RUN}: pg_jobs=${pg_jobs} pg_non_skipped=${pg_non_skipped} contract_jobs=${contract_jobs} contract_success=${contract_success} full_shard_jobs=${full_shard_jobs} cross_os_jobs=${cross_os_jobs} cross_os_non_skipped=${cross_os_non_skipped} linux_e2e_success=${linux_e2e_success}"
               if [ "$pg_jobs" -ge 1 ] && [ "$pg_non_skipped" -eq 0 ] && [ "$contract_jobs" -eq 1 ] && [ "$contract_success" -eq 1 ] && [ "$full_shard_jobs" -eq 0 ]; then
-                mode="e2e-only-ci"
+                if [ "$cross_os_jobs" -ge 4 ] && [ "$cross_os_non_skipped" -eq 0 ] && [ "$linux_e2e_success" -eq 4 ] && [ "$e2e_count" -eq 4 ]; then
+                  mode="e2e-linux-only-ci"
+                else
+                  mode="e2e-only-ci"
+                fi
               else
                 echo "::error::CI run ${SOURCE_RUN} has 0 backend timing artifacts without verified frontend-contract fast path (pg_jobs=${pg_jobs}, pg_non_skipped=${pg_non_skipped}, contract_jobs=${contract_jobs}, contract_success=${contract_success}, full_shard_jobs=${full_shard_jobs})"
                 exit 1
@@ -161,7 +178,7 @@ jobs:
           echo "mode=${mode}" >> "$GITHUB_OUTPUT"
 
       - uses: oven-sh/setup-bun@v2
-        if: steps.inspect.outputs.mode == 'legacy-ci' || steps.inspect.outputs.mode == 'core-ci' || steps.inspect.outputs.mode == 'core-only-ci' || steps.inspect.outputs.mode == 'e2e-only-ci' || steps.inspect.outputs.mode == 'full-nightly' || steps.inspect.outputs.mode == 'cross-os-e2e-nightly'
+        if: steps.inspect.outputs.mode == 'legacy-ci' || steps.inspect.outputs.mode == 'core-ci' || steps.inspect.outputs.mode == 'core-only-ci' || steps.inspect.outputs.mode == 'e2e-only-ci' || steps.inspect.outputs.mode == 'e2e-linux-only-ci' || steps.inspect.outputs.mode == 'full-nightly' || steps.inspect.outputs.mode == 'cross-os-e2e-nightly'
         with:
           bun-version: '1.4.3'
 
@@ -190,7 +207,7 @@ jobs:
           path: ${{ runner.temp }}/measured-backend
 
       - uses: actions/download-artifact@v6
-        if: steps.inspect.outputs.mode == 'legacy-ci' || steps.inspect.outputs.mode == 'core-ci' || steps.inspect.outputs.mode == 'e2e-only-ci' || steps.inspect.outputs.mode == 'cross-os-e2e-nightly'
+        if: steps.inspect.outputs.mode == 'legacy-ci' || steps.inspect.outputs.mode == 'core-ci' || steps.inspect.outputs.mode == 'e2e-only-ci' || steps.inspect.outputs.mode == 'e2e-linux-only-ci' || steps.inspect.outputs.mode == 'cross-os-e2e-nightly'
         with:
           github-token: ${{ github.token }}
           run-id: ${{ github.event.workflow_run.id }}
@@ -198,7 +215,7 @@ jobs:
           path: ${{ runner.temp }}/measured-e2e
 
       - name: Validate complete source measurements and prepare review artifacts
-        if: steps.inspect.outputs.mode == 'legacy-ci' || steps.inspect.outputs.mode == 'core-ci' || steps.inspect.outputs.mode == 'core-only-ci' || steps.inspect.outputs.mode == 'e2e-only-ci' || steps.inspect.outputs.mode == 'full-nightly' || steps.inspect.outputs.mode == 'cross-os-e2e-nightly'
+        if: steps.inspect.outputs.mode == 'legacy-ci' || steps.inspect.outputs.mode == 'core-ci' || steps.inspect.outputs.mode == 'core-only-ci' || steps.inspect.outputs.mode == 'e2e-only-ci' || steps.inspect.outputs.mode == 'e2e-linux-only-ci' || steps.inspect.outputs.mode == 'full-nightly' || steps.inspect.outputs.mode == 'cross-os-e2e-nightly'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -255,6 +272,13 @@ jobs:
                 "$RUNNER_TEMP/measured-e2e" "$SOURCE_RUN" \
                 "$RUNNER_TEMP/timing-review/e2e-test-timings.json"
               ;;
+            e2e-linux-only-ci)
+              bun scripts/ci/refresh-e2e-timings.ts \
+                --source=ci-linux-only \
+                --merge-base .github/e2e-test-timings.json \
+                "$RUNNER_TEMP/measured-e2e" "$SOURCE_RUN" \
+                "$RUNNER_TEMP/timing-review/e2e-test-timings.json"
+              ;;
             full-nightly)
               if grep -q -- '--merge-base' scripts/ci/refresh-backend-timings.ts; then
                 bun scripts/ci/refresh-backend-timings.ts --tier all \
@@ -281,7 +305,7 @@ jobs:
           esac
 
       - uses: actions/upload-artifact@v6
-        if: steps.inspect.outputs.mode == 'legacy-ci' || steps.inspect.outputs.mode == 'core-ci' || steps.inspect.outputs.mode == 'core-only-ci' || steps.inspect.outputs.mode == 'e2e-only-ci' || steps.inspect.outputs.mode == 'full-nightly' || steps.inspect.outputs.mode == 'cross-os-e2e-nightly'
+        if: steps.inspect.outputs.mode == 'legacy-ci' || steps.inspect.outputs.mode == 'core-ci' || steps.inspect.outputs.mode == 'core-only-ci' || steps.inspect.outputs.mode == 'e2e-only-ci' || steps.inspect.outputs.mode == 'e2e-linux-only-ci' || steps.inspect.outputs.mode == 'full-nightly' || steps.inspect.outputs.mode == 'cross-os-e2e-nightly'
         with:
           name: reviewed-ci-timings-${{ github.event.workflow_run.id }}
           path: ${{ runner.temp }}/timing-review/

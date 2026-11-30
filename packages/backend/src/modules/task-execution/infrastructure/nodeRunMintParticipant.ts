@@ -19,6 +19,7 @@ import { taskReadColumns } from './taskRepositorySql'
 import { resolveTaskExecutionGenerationInTx } from './taskExecutionGeneration'
 import { writeNodeRunTablesInTx } from './nodeRunWriteProtocol'
 import { selectMintedRunInTx } from './runSelection/selectionWrite'
+import { taskFactsChangedAfterCommit } from './taskFactChanges'
 
 export interface NodeRunMintParticipantInTx {
   mint(input: NodeRunMintInput): Promise<string>
@@ -125,6 +126,9 @@ export function* nodeRunMintProgram(
     }),
   )
   yield* transactionStep(() => selectMintedRunInTx(tx, { ...record, generationSeq }, input.cause))
+  // RFC-633 §2.3 / D8: a new node run changes its task's facts; announced once the caller's
+  // transaction commits, dropped with it on rollback.
+  taskFactsChangedAfterCommit(tx, [record.taskId])
   return record.id
 }
 

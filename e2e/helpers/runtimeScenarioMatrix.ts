@@ -324,16 +324,7 @@ export function createRuntimeScenarioMatrixHarness(protocol: Protocol) {
             }
           }),
       )
-      let allTraces: ScenarioTrace[] = []
-      try {
-        allTraces = readFileSync(join(stateDir, 'trace.jsonl'), 'utf8')
-          .trim()
-          .split('\n')
-          .filter((line) => line.length > 0)
-          .map((line) => JSON.parse(line) as ScenarioTrace)
-      } catch {
-        // Diagnostics only.
-      }
+      const allTraces = readAllTraces()
       throw new Error(
         `${protocol} ${scenario} ended ${terminal.status}: ${JSON.stringify({
           taskError: terminal.errorMessage,
@@ -359,19 +350,27 @@ export function createRuntimeScenarioMatrixHarness(protocol: Protocol) {
     return data
   }
 
-  function tracesFor(taskId: string): ScenarioTrace[] {
+  function readAllTraces(): ScenarioTrace[] {
     let source = ''
     try {
       source = readFileSync(join(stateDir, 'trace.jsonl'), 'utf8')
     } catch {
       return []
     }
-    return source
-      .trim()
-      .split('\n')
-      .filter((line) => line.length > 0)
-      .map((line) => JSON.parse(line) as ScenarioTrace)
-      .filter((trace) => trace.task === taskId)
+    return source.split('\n').flatMap((line) => {
+      const trimmed = line.trim()
+      if (!trimmed) return []
+      try {
+        return [JSON.parse(trimmed) as ScenarioTrace]
+      } catch {
+        // A sibling parallel matrix task may be mid-append on the shared JSONL trace.
+        return []
+      }
+    })
+  }
+
+  function tracesFor(taskId: string): ScenarioTrace[] {
+    return readAllTraces().filter((trace) => trace.task === taskId)
   }
 
   function clip(text: string, limit: number): string {
@@ -408,20 +407,14 @@ export function createRuntimeScenarioMatrixHarness(protocol: Protocol) {
           return []
         }
       })
-    let lastTraces: unknown[] = []
-    try {
-      lastTraces = readFileSync(join(stateDir, 'trace.jsonl'), 'utf8')
-        .trim()
-        .split('\n')
-        .filter((line) => line.length > 0)
-        .slice(-4)
-        .map((line) => {
-          const trace = JSON.parse(line) as ScenarioTrace
-          return { task: trace.task, node: trace.node, agent: trace.agent, call: trace.callIndex }
-        })
-    } catch {
-      // No trace file yet.
-    }
+    const lastTraces = readAllTraces()
+      .slice(-4)
+      .map((trace) => ({
+        task: trace.task,
+        node: trace.node,
+        agent: trace.agent,
+        call: trace.callIndex,
+      }))
     return {
       files: names.length,
       scopes,
@@ -702,6 +695,8 @@ export function createRuntimeScenarioMatrixHarness(protocol: Protocol) {
         defaultNodeRetries: 1,
         sessionRestartBudget: 0,
         defaultPerNodeTimeoutMs: RUNTIME_SCENARIO_TIMEOUT_MS,
+        maxConcurrentNodes: 8,
+        multiProcessSubprocessConcurrency: 8,
       },
     })
 

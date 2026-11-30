@@ -73,13 +73,24 @@ describe('RFC-401 epoch-2 history row bridge', () => {
     expect(history.versions.length).toBeGreaterThan(1)
   })
 
-  test('the additive bridge carries every older version to the head across whole new tables', () => {
-    for (const version of history.versions) {
-      const bridge = resolvePostgresqlAdditiveRowBridge(history, between(version, history.head))
-      expect(bridge.source).toBe(version.contract)
-      expect(bridge.target).toBe(history.head.contract)
+  // RFC-633 §13: bridging every version to the head folds the chain once per version, so the
+  // case grew with the square of the history (15 versions took 3.5 s on CI against a 5 s budget;
+  // RFC-633 takes it to 21). Each edge is folded and checked against its next version's contract
+  // once here, and the whole chain once more from the root; every other older version reaches
+  // the head through the same edges.
+  test('the additive bridge carries each version to the next and the root to the head across whole new tables', () => {
+    for (const [index, version] of history.versions.slice(1).entries()) {
+      const previous = history.versions[index]!
+      const bridge = resolvePostgresqlAdditiveRowBridge(history, between(previous, version))
+      expect(bridge.source).toBe(previous.contract)
+      expect(bridge.target).toBe(version.contract)
       expect(bridge.steps).toEqual([])
     }
+    const root = history.versions[0]!
+    const chain = resolvePostgresqlAdditiveRowBridge(history, between(root, history.head))
+    expect(chain.source).toBe(root.contract)
+    expect(chain.target).toBe(history.head.contract)
+    expect(chain.steps).toEqual([])
   })
 
   test('the index-only bridge still rejects a new table, and no bridge runs backwards', () => {

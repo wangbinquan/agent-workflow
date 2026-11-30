@@ -389,8 +389,7 @@ describe('RFC-630 several workflows in one batch', () => {
           subjectId,
           subjectName: null,
           scope: 'all',
-          partial: false,
-          unitLimit: 2_000,
+          // RFC-633: a summary frame has no unit limit (`partial`, `unitLimit`) any more.
           compare: { mode: 'off', split: null },
           identities: [],
         },

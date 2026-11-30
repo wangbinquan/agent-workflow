@@ -11,8 +11,6 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { TaskDiagnosePanel } from '../src/components/tasks/TaskDiagnosePanel'
 import { setBaseUrl, setToken } from '../src/stores/auth'
 
-const realFetch = globalThis.fetch
-
 function jsonResponse(body: unknown, status: number = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -31,7 +29,7 @@ describe('TaskDiagnosePanel — reopen + edge cases', () => {
     setToken('tok')
   })
   afterEach(() => {
-    globalThis.fetch = realFetch
+    vi.unstubAllGlobals()
   })
 
   test('close (open=false) then reopen (open=true) triggers a second fetch', async () => {
@@ -44,7 +42,7 @@ describe('TaskDiagnosePanel — reopen + edge cases', () => {
         openAlerts: [],
       }),
     )
-    globalThis.fetch = fetchMock as unknown as typeof fetch
+    vi.stubGlobal('fetch', fetchMock)
     const Wrapper = makeWrapper()
     const { rerender } = render(
       <Wrapper>
@@ -82,15 +80,18 @@ describe('TaskDiagnosePanel — reopen + edge cases', () => {
       detectedAt: Date.now() - i * 1000,
       resolvedAt: null,
     }))
-    globalThis.fetch = vi.fn(async () =>
-      jsonResponse({
-        scanned: 1,
-        newAlerts: 0,
-        promotedAlerts: 0,
-        resolvedAlerts: 0,
-        openAlerts,
-      }),
-    ) as unknown as typeof fetch
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        jsonResponse({
+          scanned: 1,
+          newAlerts: 0,
+          promotedAlerts: 0,
+          resolvedAlerts: 0,
+          openAlerts,
+        }),
+      ),
+    )
     const Wrapper = makeWrapper()
     render(
       <Wrapper>
@@ -109,9 +110,12 @@ describe('TaskDiagnosePanel — reopen + edge cases', () => {
   })
 
   test('fetch error path renders error-box', async () => {
-    globalThis.fetch = vi.fn(async () =>
-      jsonResponse({ ok: false, code: 'internal-error', message: 'boom' }, 500),
-    ) as unknown as typeof fetch
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        jsonResponse({ ok: false, code: 'internal-error', message: 'boom' }, 500),
+      ),
+    )
     const Wrapper = makeWrapper()
     render(
       <Wrapper>
@@ -126,12 +130,15 @@ describe('TaskDiagnosePanel — reopen + edge cases', () => {
 
   test('rescan button is disabled while pending', async () => {
     let resolveResp: ((r: Response) => void) | null = null
-    globalThis.fetch = vi.fn(
-      () =>
-        new Promise<Response>((resolve) => {
-          resolveResp = resolve
-        }),
-    ) as unknown as typeof fetch
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        () =>
+          new Promise<Response>((resolve) => {
+            resolveResp = resolve
+          }),
+      ),
+    )
     const Wrapper = makeWrapper()
     render(
       <Wrapper>
@@ -165,7 +172,7 @@ describe('TaskDiagnosePanel — reopen + edge cases', () => {
         echoUrl: url,
       })
     })
-    globalThis.fetch = fetchMock as unknown as typeof fetch
+    vi.stubGlobal('fetch', fetchMock)
     const Wrapper = makeWrapper()
     const onClose = () => {}
     const { rerender } = render(

@@ -6,12 +6,12 @@
 // path) localize; unknown summaries keep raw for the detail block and never
 // leak the machine token as the title.
 
-import { beforeAll, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import i18n, { setLanguage } from '../src/i18n'
 import { describeTaskFailure } from '../src/lib/task-failure'
 import { FAILURE_CODES } from '@agent-workflow/shared'
 
-beforeAll(async () => {
+beforeEach(async () => {
   await new Promise<void>((resolve) => {
     if (i18n.isInitialized) resolve()
     else i18n.on('initialized', () => resolve())

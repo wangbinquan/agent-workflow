@@ -269,6 +269,20 @@ context 值级 DAG 与 `platform` 不 import `modules` 已由结构门锁死（`
 - **改界面上的叫法，要在全部 e2e 规格里搜旧文案。** 本 RFC 把执行次序的 “Initial” 改成 “First execution”；`e2e/main.spec.ts` 里一条旧的节点抽屉用例用 `/initial/i` 断言这个标签，而本地只跑了本 RFC 的规格和无障碍扫描，于是 Ubuntu、macOS、Windows 的 CI 各红一条。e2e 常把文案写成不区分大小写的正则，按 i18n 的 key 搜不到：改英文文案之前，用旧词在 `e2e/` 下不区分大小写地搜一遍。
 - **视觉回归的一个场景里有几张截图时，第一张不同就停，后面的图这一轮没有比。** `toHaveScreenshot` 不是软断言。RFC-199 的动态工作流场景先比画布、再比整页：第一轮失败工件里只有画布的图，按 `e2e/visual-regression.README.md` 方式 A 换掉画布的 Linux 基线后，第二轮才报整页那张。动到这类场景覆盖的页面时，先在本机跑 `bun run test:visual -- --update-snapshots`：`git status` 里变了的 macOS 图，就是 Linux 上也会变的图；托管运行的工件里缺哪几张，就要再等一轮托管运行。
 
+## 统计投影上的读写（RFC-633，2026-11-29）
+
+- **PostgreSQL 的 `text` 不能含 NUL。** 在 SQL 里把两列拼成一个键（`runtime || '\u0000' || model`）时，SQLite 照常，PostgreSQL 直接报
+  `invalid byte sequence for encoding "UTF8": 0x00`。SQL 里的复合键用单元分隔符 `\u001f`（`infrastructure/statistics/sqlParts.ts` 的
+  `KEY_SEPARATOR`），只在 JS 内存里当 Map 键的才可以用 `\u0000`。
+- **统计的每个读接口在回填状态写入前都答 409 `observation-not-covered`。** 新库也一样：投影的状态行要由后台作业第一轮写下。不跑后台作业
+  就组装应用或 `composeRunObservation` 的用例（契约清单、HTTP 用例），先调 `tests/helpers/statisticsCoverage.ts` 的
+  `seedCompleteStatisticsCoverage(db)`；要断言数字的，还要先把单元投影进去。e2e 的观测夹具在播种后等统计吃进全部单元
+  （`statisticsSettled`）再开始断言。
+- **工作组按成员取键的事实行有两种变体，读 `observation_unit_facts` 必须带查看者的变体条件。** `k_variant` 是主键的一部分：`''` 是所有人
+  共读的行，`raw` / `folded` 是只能看部分任务的账号把人类成员并成 `member-human` 前后不同的行。漏了条件，成员相关的调用、门轮次、执行
+  会被数两遍。用 `sliceWindowOf(scope)` 配 `windowConditions(alias, window)`（事实行默认带上变体），或单独的 `variantCondition`。
+
+
 ## 测试 / CI
 
 - **改了共享 union / schema / 导出类型之后，本地自查必须覆盖「爆炸半径」而不是「我改的那几个文件」**（2026-09-21 实撞两次，RFC-366 + RFC-367 各中一次，方向相反）：两次都是「绿」的口径比改动的影响面窄，于是人declare done 之后才由对方查出来。

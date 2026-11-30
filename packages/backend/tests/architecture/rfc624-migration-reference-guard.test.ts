@@ -24,6 +24,8 @@ import {
 import {
   resolveMigrationSpecifiers,
   resolveMigrationSpecifierSites,
+  resolveMigrationSpecifierSitesFiltered,
+  type MigrationSpecifierFilter,
   type MigrationSpecifierSite,
 } from '../helpers/rfc624MigrationSpecifiers'
 
@@ -76,6 +78,17 @@ export function matchMigrationRule(
   return hits
 }
 
+function buildRuleSpecifierFilter(): MigrationSpecifierFilter {
+  const targets = new Set<string>()
+  const prefixes = new Set<string>()
+  for (const rule of MIGRATION_REFERENCE_RULES) {
+    for (const oldPath of rule.oldPaths) targets.add(oldPath)
+    for (const prefix of rule.oldPrefixes ?? []) prefixes.add(prefix)
+    for (const entry of rule.forbiddenNamedImports ?? []) targets.add(entry.target)
+  }
+  return { targets, prefixes: [...prefixes] }
+}
+
 function readMigrationCorpus(repo: string): readonly ReferenceFile[] {
   const backend = join(repo, 'packages/backend')
   const src = join(backend, 'src')
@@ -87,9 +100,10 @@ function readMigrationCorpus(repo: string): readonly ReferenceFile[] {
     ...walk(join(repo, 'tests')),
   ]
   expect(files.length).toBeGreaterThanOrEqual(6000)
+  const filter = buildRuleSpecifierFilter()
   return files.map((path) => ({
     file: slash(relative(repo, path)),
-    sites: resolveMigrationSpecifierSites(src, path, readFileSync(path, 'utf8')),
+    sites: resolveMigrationSpecifierSitesFiltered(src, path, readFileSync(path, 'utf8'), filter),
   }))
 }
 

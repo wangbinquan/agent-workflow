@@ -24,8 +24,9 @@
     "start": "bun run src/cli.ts",
     "lint": "eslint src tests --max-warnings=0 --cache --cache-strategy content --cache-location ../../node_modules/.cache/eslint/system-mocks",
     "lint:fix": "eslint src tests --fix",
-    "typecheck": "tsc --noEmit",
-    "test": "bun test --isolate --randomize"
+    "typecheck": "tsgo --noEmit",
+    "typecheck:tsc": "tsc --noEmit",
+    "test": "bun run ../../scripts/ci/run-system-mocks-tests.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.1",

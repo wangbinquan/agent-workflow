@@ -1,0 +1,61 @@
+{
+  "formatVersion": 1,
+  "epoch": 2,
+  "after": "0020_rfc633_observation_projection_state",
+  "provenance": {
+    "kind": "curated",
+    "sources": [
+      "design/RFC-633-observability-complete-live-statistics/design.md"
+    ],
+    "note": "RFC-633 independently authored projection state: the history backfill (tasks done, cases still being marked; the cursor is the placeholder case of 0015), the versions of the three scopes the projected task belongs to, the last completed drain, the progress of the age review and the last retention run. Seed rows represent a native installation at this history point; an ordinary upgrade adds an empty table, and the projection fills it from the facts afterwards (the history backfill of design section 6). No production projector, assembler, store or query was used to author values."
+  },
+  "rows": [
+    {
+      "table": "observation_projection_state",
+      "values": {
+        "key": "backfill",
+        "value_json": "{\"caseCursor\":\"rfc633-case-renewal\",\"caseDone\":false,\"caseEdge\":1771199999000,\"coveredFrom\":1771199999000,\"startedAt\":1778459000000,\"task\":{\"startedAt\":1746925000000,\"taskId\":\"rfc633-task-oldest\"},\"taskDone\":true}",
+        "updated_at": 1778459400000
+      }
+    },
+    {
+      "table": "observation_projection_state",
+      "values": {
+        "key": "versions",
+        "value_json": "{\"all\":42,\"capability:workflow:rfc633-workflow\":9,\"type:workflow\":31}",
+        "updated_at": 1778457702000
+      }
+    },
+    {
+      "table": "observation_projection_state",
+      "values": {
+        "key": "drained-at",
+        "value_json": "1778459490000",
+        "updated_at": 1778459490000
+      }
+    },
+    {
+      "table": "observation_projection_state",
+      "values": {
+        "key": "reviewed-to",
+        "value_json": "1778455800000",
+        "updated_at": 1778459460000
+      }
+    },
+    {
+      "table": "observation_projection_state",
+      "values": {
+        "key": "retention-ran-at",
+        "value_json": "1778400000000",
+        "updated_at": 1778400000000
+      }
+    }
+  ],
+  "historyExpectations": [
+    {
+      "table": "observation_projection_state",
+      "rows": []
+    }
+  ],
+  "content": []
+}

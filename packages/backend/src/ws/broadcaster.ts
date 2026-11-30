@@ -88,11 +88,14 @@ export const SCHEDULED_TASK_CHANNEL: ChannelKey = 'scheduled-tasks' // RFC-159
 export const INTENT_SESSIONS_CHANNEL: ChannelKey = 'intent-sessions' // RFC-234
 export const MCP_RUNTIME_TESTS_CHANNEL: ChannelKey = 'mcp-runtime-tests' // RFC-238
 export const PRESENCE_CHANNEL: ChannelKey = 'presence' // RFC-312
+/** RFC-633: run observation's statistics versions, statistic-job progress, backfill and lag. */
+export const OBSERVATION_CHANNEL: ChannelKey = 'observation'
 
 import type {
   IntentSessionWsMessage,
   McpRuntimeTestWsMessage,
   MemoryDistillJobWsMessage,
+  ObservationWsMessage,
   ScheduledTaskWsMessage,
   MemoryWsMessage,
   PresenceWsMessage,
@@ -162,6 +165,17 @@ export interface McpRuntimeTestBroadcastContext {
   ownerUserId: string
 }
 
+/**
+ * RFC-633 §9 / §10 —— the accounts watching a statistic job: an `observation.job` frame reaches
+ * only them. Delivered beside the frame, never serialized.
+ */
+export interface ObservationJobWatchersContext {
+  kind: 'observation.job-watchers'
+  userIds: ReadonlySet<string>
+}
+
+export type ObservationBroadcastContext = ObservationJobWatchersContext
+
 export const taskBroadcaster = new TypedBroadcaster<TaskWsMessage>()
 /** Silent product channel: revision notifications are sent directly by the
  * revalidation pass, while the registry still requires a typed subscriber. */
@@ -189,6 +203,11 @@ export const mcpRuntimeTestsBroadcaster = new TypedBroadcaster<
 >() // RFC-238
 /** RFC-312 —— 在线状态。只广播 presence.changed；snapshot 在 onOpenExtra 里点对点发。 */
 export const presenceBroadcaster = new TypedBroadcaster<PresenceWsMessage>()
+/** RFC-633 —— 运行观测的统计版本变化与统计任务进度（bootstrap 把投影的帧转进来）。 */
+export const observationBroadcaster = new TypedBroadcaster<
+  ObservationWsMessage,
+  ObservationBroadcastContext
+>()
 
 /** Reset all broadcasters — only used in tests between cases. */
 export function resetBroadcastersForTests(): void {

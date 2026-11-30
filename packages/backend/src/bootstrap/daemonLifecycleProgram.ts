@@ -109,6 +109,32 @@ export const DAEMON_BACKGROUND_JOBS = [
   { id: 'submodule-refresh', phase: 'pre-listen', requiresExecution: true, stopTimeoutMs: 10000 },
   { id: 'batch-import-gc', phase: 'pre-listen', requiresExecution: true, stopTimeoutMs: 10000 },
   { id: 'process-insight', phase: 'pre-listen', requiresExecution: true, stopTimeoutMs: 10000 },
+  // RFC-633 §5.2 / §6 / §7.1 / §9: the run statistics projection's writers that need execution
+  // authority — the drain loop, the backfill marker, the daily retention and the statistic jobs.
+  {
+    id: 'observation-projection',
+    phase: 'pre-listen',
+    requiresExecution: true,
+    stopTimeoutMs: 10000,
+  },
+  {
+    id: 'observation-backfill',
+    phase: 'pre-listen',
+    requiresExecution: true,
+    stopTimeoutMs: 10000,
+  },
+  {
+    id: 'observation-retention',
+    phase: 'pre-listen',
+    requiresExecution: true,
+    stopTimeoutMs: 10000,
+  },
+  {
+    id: 'observation-statistic-jobs',
+    phase: 'pre-listen',
+    requiresExecution: true,
+    stopTimeoutMs: 10000,
+  },
   {
     id: 'hosted-execution-settlement',
     phase: 'pre-listen',
@@ -132,6 +158,29 @@ export const DAEMON_BACKGROUND_JOBS = [
   },
 ] as const
 
+/**
+ * RFC-633 D9 — jobs of every serving instance. A hosted standby serves the pages and accepts
+ * writes too (`executionAvailability.ts`, `databaseWriteBarrier.ts`), so these start with the
+ * session instead of waiting for execution authority (`startOnExecutionActive`). They are still
+ * session handles: a database migration's freeze stops them like every other writer, and a resume
+ * starts them again. They start before the runtime jobs and stop after every other handle, so a
+ * hint a stopping writer leaves behind is still merged.
+ */
+export const DAEMON_INSTANCE_JOBS = [
+  {
+    id: 'observation-hint-merger',
+    phase: 'pre-listen',
+    requiresExecution: false,
+    stopTimeoutMs: 10000,
+  },
+  {
+    id: 'observation-version-poller',
+    phase: 'pre-listen',
+    requiresExecution: false,
+    stopTimeoutMs: 10000,
+  },
+] as const
+
 export const DAEMON_CLOSE_PARTICIPANTS = [
   { id: 'memory-distill-recover-running' },
   { id: 'task-execution-final-close' },
@@ -143,6 +192,7 @@ export const DAEMON_CLOSE_PARTICIPANTS = [
 
 export type DaemonBootStepId = (typeof DAEMON_BOOT_STEPS)[number]['id']
 export type DaemonRuntimeJobId = (typeof DAEMON_RUNTIME_JOBS)[number]['id']
+export type DaemonInstanceJobId = (typeof DAEMON_INSTANCE_JOBS)[number]['id']
 type BackgroundDeclaration = (typeof DAEMON_BACKGROUND_JOBS)[number]
 export type DaemonBackgroundJobId = Exclude<
   BackgroundDeclaration,
@@ -158,6 +208,8 @@ export interface DaemonLifecycleInput {
   readonly steps: DaemonBootSteps
   readonly runtimeJobs: Record<DaemonRuntimeJobId, DaemonProviderRuntimeHandleFactory>
   readonly backgroundJobs: Record<DaemonBackgroundJobId, DaemonProviderRuntimeHandleFactory>
+  /** RFC-633 D9: every serving instance runs these, a hosted standby included. */
+  readonly instanceJobs: Record<DaemonInstanceJobId, DaemonProviderRuntimeHandleFactory>
   readonly closeParticipants: Record<DaemonCloseParticipantId, DaemonProviderCloseParticipant>
   readonly profileJobs?: readonly DaemonProviderRuntimeHandleFactory[]
   readonly detachedTimeoutMs?: number
@@ -199,6 +251,10 @@ export function composeDaemonLifecycle(input: DaemonLifecycleInput) {
         throw new Error(`daemon lifecycle missing or mismatched implementation: ${id}`)
       return implementation
     })
+  const instanceFactories = ordered(DAEMON_INSTANCE_JOBS, input.instanceJobs).map((factory, i) => ({
+    ...factory,
+    stopTimeoutMs: DAEMON_INSTANCE_JOBS[i]!.stopTimeoutMs,
+  }))
   const runtimeFactories = ordered(DAEMON_RUNTIME_JOBS, input.runtimeJobs).map((factory, i) => ({
     ...factory,
     stopTimeoutMs: DAEMON_RUNTIME_JOBS[i]!.stopTimeoutMs,
@@ -210,7 +266,11 @@ export function composeDaemonLifecycle(input: DaemonLifecycleInput) {
     ),
     ...profileJobs,
   ].map((factory) => ({ ...factory, stopTimeoutMs: 10_000 }))
-  validateDaemonJobFactories([...runtimeFactories, ...backgroundWriterFactories])
+  validateDaemonJobFactories([
+    ...instanceFactories,
+    ...runtimeFactories,
+    ...backgroundWriterFactories,
+  ])
   const providerCloseParticipants = ordered(DAEMON_CLOSE_PARTICIPANTS, input.closeParticipants)
   const receipts: DaemonBootStepReceipt[] = []
   const stepStarts = new Map<string, number>()
@@ -330,6 +390,7 @@ export function composeDaemonLifecycle(input: DaemonLifecycleInput) {
   }
   return Object.freeze({
     declarations,
+    instanceFactories,
     runtimeFactories,
     backgroundWriterFactories,
     providerCloseParticipants,
@@ -355,7 +416,9 @@ export function composeDaemonLifecycle(input: DaemonLifecycleInput) {
           ? factory
           : startOnExecutionActive(execution.authority, factory, execution.onActivationFailure)
       return {
-        runtimeFactories: runtimeFactories.map(gate),
+        // RFC-633 D9: the instance jobs are not gated — they start with the session on a hosted
+        // standby too — and come first, so they start first and stop last.
+        runtimeFactories: [...instanceFactories, ...runtimeFactories.map(gate)],
         backgroundWriterFactories: backgroundWriterFactories.map(gate),
         providerCloseParticipants,
         beforeClose: drain,

@@ -8,7 +8,12 @@ import {
   TaskLaunchOriginSchema,
   type TaskLaunchOrigin,
 } from '@agent-workflow/shared'
+import { effectiveE2eLeaseMs } from '@/platform/background/daemonCadence'
 import { retryAttemptCap } from '@/platform/contracts/retryAttemptCap'
+import {
+  NO_PROCESS_FACT_CHANGES,
+  type ProcessFactChangeSink,
+} from '@/platform/contracts/processFactChanges'
 
 import type { EventCenterParticipant } from '@/modules/event-center/public/participants'
 import type { EventObservationInput } from '@/modules/event-center/public/types'
@@ -371,6 +376,12 @@ export interface DigitalEmployeeRuntimeServiceDependencies {
    * 参与者不在这里：它绑定在 store 的事务上（`createRuntimePersistence` 的 `reactionAdmission`）。
    */
   readonly reactionExecution: DigitalEmployeeReactionExecutionWiring
+  /**
+   * RFC-633 §2.3 / D7: told after an outbox entry of a case was settled. A case's lifecycle
+   * transition reaches the event center only through its outbox, so the statistics hear about it
+   * once it has been published. Absent: nobody listens.
+   */
+  readonly processFactChanges?: ProcessFactChangeSink
 }
 
 export interface DigitalEmployeeReactionExecutionWiring {
@@ -547,6 +558,7 @@ export class DigitalEmployeeRuntimeService {
   readonly #workerId: string
   readonly #outboxLeaseMs: number
   readonly #reactionExecution: DigitalEmployeeReactionExecutionWiring
+  readonly #factChanges: ProcessFactChangeSink
   #legacyLaunchesAdopted: Promise<unknown> | null = null
 
   constructor(deps: DigitalEmployeeRuntimeServiceDependencies) {
@@ -569,7 +581,8 @@ export class DigitalEmployeeRuntimeService {
     this.#now = deps.now ?? Date.now
     this.#id = deps.id ?? ulid
     this.#workerId = deps.workerId ?? `digital-employee-${ulid()}`
-    this.#outboxLeaseMs = deps.outboxLeaseMs ?? 60_000
+    this.#outboxLeaseMs = deps.outboxLeaseMs ?? effectiveE2eLeaseMs(60_000)
+    this.#factChanges = deps.processFactChanges ?? NO_PROCESS_FACT_CHANGES
     for (const codec of deps.runtimeCodecs) {
       if (this.#codecs.has(codec.typeId)) {
         throw new Error(`duplicate employee runtime codec: ${codec.typeId}`)
@@ -2662,6 +2675,9 @@ export class DigitalEmployeeRuntimeService {
         throw new Error(`outbox kind not implemented: ${outbox.kind}`)
       }
       await this.#store.completeOutbox(outbox.id, this.#workerId, this.#now())
+      // RFC-633 §2.3: published — a lifecycle entry's history is in the event center now, so
+      // the case's statistics may read it (a transition); any other entry changed the case too.
+      this.#caseFactsChanged(outbox.caseId, outbox.kind === 'event-publish' ? 'transition' : 'live')
       return 'completed'
     } catch (error) {
       const caseRecord = outbox.caseId === null ? null : await this.#store.getCase(outbox.caseId)
@@ -2748,9 +2764,17 @@ export class DigitalEmployeeRuntimeService {
             this.#now(),
           )
         }
+        // RFC-633 §2.3: the exhausted entry settled its round or blocked / ended its case.
+        this.#caseFactsChanged(outbox.caseId, 'transition')
       }
       return 'retried'
     }
+  }
+
+  /** RFC-633 §2.3: the case's facts changed (never throws; a case-less entry tells nobody). */
+  #caseFactsChanged(caseId: string | null, urgency: 'transition' | 'live'): void {
+    if (caseId === null) return
+    this.#factChanges.changed({ caseIds: [caseId], urgency })
   }
 
   /**

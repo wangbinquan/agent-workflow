@@ -235,6 +235,17 @@ export const TASK_LIFECYCLE_DURABLE_CONSUMER_MANIFEST = [
     eventTypes: ['task.node-statuses-transitioned.v1'],
     deliveryClass: 'rebuildable',
   },
+  {
+    // RFC-633 §2.3 —— 运行观测的统计投影置标记。与上面那条 RFC-366 同理：**必须登记在这里**，
+    // 只建消费者定义而不登记，事件照常提交、这条永远收不到投递（`committed-event-consumer-delivery-parity`）。
+    id: 'observation-projection-task',
+    eventTypes: [
+      'task.created.v1',
+      'task.lifecycle-transitioned.v1',
+      'task.node-statuses-transitioned.v1',
+    ],
+    deliveryClass: 'rebuildable',
+  },
 ] as const satisfies readonly Readonly<{
   id: string
   eventTypes: readonly TaskLifecycleCommittedEventType[]

@@ -50,10 +50,10 @@ describe('RFC-631 T1 — backend shared batch pool & LPT corpus clustering', () 
     const core = filterBackendTestsByTier(all, 'core')
     expect(all.length).toBeGreaterThanOrEqual(2_500)
     expect(core.length).toBeGreaterThanOrEqual(2_000)
-    expect(BACKEND_CORE_SHARDS).toBe(5)
-    expect(HISTORICAL_BACKEND_CORE_SHARDS).toEqual([10, 12, 16])
-    expect(BACKEND_MIGRATION_SHARDS).toBe(12)
-    expect(HISTORICAL_BACKEND_MIGRATION_SHARDS).toEqual([28])
+    expect(BACKEND_CORE_SHARDS).toBe(4)
+    expect(HISTORICAL_BACKEND_CORE_SHARDS).toEqual([5, 10, 12, 16])
+    expect(BACKEND_MIGRATION_SHARDS).toBe(8)
+    expect(HISTORICAL_BACKEND_MIGRATION_SHARDS).toEqual([12, 28])
     expect(BACKEND_FULL_SHARDS).toBe(20)
     expect(HISTORICAL_BACKEND_FULL_SHARDS).toEqual([44])
     expect(SHARED_BATCH_POOL_FILES.length).toBeGreaterThanOrEqual(700)
@@ -64,6 +64,7 @@ describe('RFC-631 T1 — backend shared batch pool & LPT corpus clustering', () 
       coreChannels.sharedReadOnly.length +
         coreChannels.sharedSqliteMigration.length +
         coreChannels.sharedSqliteInMemory.length +
+        coreChannels.sharedSqliteApp.length +
         coreChannels.isolated.length,
     ).toBe(core.length)
     expect(CORE_MIGRATION_SMOKE).toEqual([
@@ -293,15 +294,25 @@ describe('RFC-631 T1 — backend shared batch pool & LPT corpus clustering', () 
 
 describe('RFC-631 T6 — backend frontend+doc contract fast path & runBackendFull classifier', () => {
   test('run-backend-frontend-contract-tests parses CLI args, partitions shared/isolated, enforces file existence, and propagates channel failures', async () => {
-    expect(parseRunBackendFrontendContractArgs([])).toEqual({ seed: undefined, workers: 1 })
-    expect(parseRunBackendFrontendContractArgs(['--seed=99'])).toEqual({ seed: '99', workers: 1 })
+    expect(parseRunBackendFrontendContractArgs([])).toEqual({
+      seed: undefined,
+      workers: 1,
+      scope: 'all',
+    })
+    expect(parseRunBackendFrontendContractArgs(['--seed=99'])).toEqual({
+      seed: '99',
+      workers: 1,
+      scope: 'all',
+    })
     expect(parseRunBackendFrontendContractArgs(['--seed', '101', '--workers=4'])).toEqual({
       seed: '101',
       workers: 4,
+      scope: 'all',
     })
-    expect(parseRunBackendFrontendContractArgs(['--workers', '3'])).toEqual({
+    expect(parseRunBackendFrontendContractArgs(['--workers', '3', '--scope=timings'])).toEqual({
       seed: undefined,
       workers: 3,
+      scope: 'timings',
     })
     for (const bad of [
       ['--seed'],
@@ -389,13 +400,15 @@ describe('RFC-631 T6 — backend frontend+doc contract fast path & runBackendFul
       runFrontendFull: true,
       runE2e: true,
     })
-    // Pure frontend unit tests (+ docs) skip E2E (RFC-632 Track B1) while keeping frontend full + backend fast path.
+    // Pure frontend unit tests (+ docs) skip E2E (RFC-632 Track B1) and use targeted frontend mode (RFC-635 D4).
     expect(
       classifyChangedPaths(['packages/frontend/tests/example.test.ts', 'docs/env-flags.md']),
     ).toMatchObject({
       mode: 'standard',
       runBackendFull: false,
-      runFrontendFull: true,
+      runFrontendFull: false,
+      frontendTestMode: 'targeted',
+      targetedFrontendTests: ['packages/frontend/tests/example.test.ts'],
       runE2e: false,
     })
     expect(isFrontendOnlyPath('packages/frontend/src/App.tsx')).toBe(true)

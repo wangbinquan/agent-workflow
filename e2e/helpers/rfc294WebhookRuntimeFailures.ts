@@ -384,16 +384,25 @@ export function createWebhookRuntimeFailureHarness(protocol: Protocol) {
   }
 
   function tracesFor(taskId: string): ScenarioTrace[] {
+    let source = ''
     try {
-      return readFileSync(join(stateDir, 'trace.jsonl'), 'utf8')
-        .trim()
-        .split('\n')
-        .filter((line) => line.length > 0)
-        .map((line) => JSON.parse(line) as ScenarioTrace)
-        .filter((trace) => trace.task === taskId)
+      source = readFileSync(join(stateDir, 'trace.jsonl'), 'utf8')
     } catch {
       return []
     }
+    return source
+      .split('\n')
+      .flatMap((line) => {
+        const trimmed = line.trim()
+        if (!trimmed) return []
+        try {
+          return [JSON.parse(trimmed) as ScenarioTrace]
+        } catch {
+          // A sibling parallel Wave 1 task may be mid-append on the shared JSONL trace.
+          return []
+        }
+      })
+      .filter((trace) => trace.task === taskId)
   }
 
   async function expectProcessesReaped(runs: NodeRunRow[]): Promise<void> {
@@ -475,6 +484,8 @@ export function createWebhookRuntimeFailureHarness(protocol: Protocol) {
         defaultNodeRetries: NODE_RETRIES,
         sessionRestartBudget: 0,
         defaultPerNodeTimeoutMs: NODE_TIMEOUT_MS,
+        maxConcurrentNodes: 8,
+        multiProcessSubprocessConcurrency: 8,
       },
     })
     endpoint = await postJson<{ id: string; urlToken: string; secret: string }>(

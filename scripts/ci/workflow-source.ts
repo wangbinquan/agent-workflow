@@ -32,7 +32,7 @@ export const LEGACY_CI_WORK_JOB_IDS = [
   'e2e-windows',
 ] as const
 
-export const CI_WORK_JOB_IDS = [
+export const RFC627_CI_WORK_JOB_IDS = [
   'lint',
   'test-backend',
   'test-backend-postgresql',
@@ -41,6 +41,23 @@ export const CI_WORK_JOB_IDS = [
   'scans',
   'perf',
   'docs',
+  'build-binary',
+  'build-binary-macos',
+  'build-binary-windows',
+  'e2e',
+  'e2e-macos',
+  'e2e-windows',
+] as const
+
+export const CI_WORK_JOB_IDS = [
+  'lint',
+  'test-backend',
+  'test-backend-postgresql',
+  'test-backend-migration',
+  'test-backend-targeted',
+  'test-frontend',
+  'test-frontend-targeted',
+  'static-checks',
   'build-binary',
   'build-binary-macos',
   'build-binary-windows',
@@ -74,8 +91,9 @@ export function resolveCiWorkSource(readSourceFile: (path: string) => string): {
     throw new Error('Source calculation workflow must be reusable only')
   const names = Object.keys(calculation.jobs ?? {}).sort()
   const matchesCurrent = JSON.stringify(names) === JSON.stringify([...CI_WORK_JOB_IDS].sort())
+  const matchesRfc627 = JSON.stringify(names) === JSON.stringify([...RFC627_CI_WORK_JOB_IDS].sort())
   const matchesLegacy = JSON.stringify(names) === JSON.stringify([...LEGACY_CI_WORK_JOB_IDS].sort())
-  if (!matchesCurrent && !matchesLegacy)
+  if (!matchesCurrent && !matchesRfc627 && !matchesLegacy)
     throw new Error('Source calculation workflow has an unknown job population')
   return { path: CI_WORKFLOW_PATH, workflow }
 }
@@ -92,7 +110,11 @@ export function resolveNightlyBackendSource(readSourceFile: (path: string) => st
   if (!parsed?.on || !('schedule' in parsed.on) || !('workflow_dispatch' in parsed.on))
     throw new Error('Nightly backend workflow must declare schedule and workflow_dispatch triggers')
   const names = Object.keys(parsed.jobs ?? {}).sort()
-  if (JSON.stringify(names) !== JSON.stringify(['test-backend-full']))
+  const allowedPopulations = [
+    JSON.stringify(['test-backend-full']),
+    JSON.stringify(['test-backend-full', 'typecheck-tsc-parity']),
+  ]
+  if (!allowedPopulations.includes(JSON.stringify(names)))
     throw new Error('Nightly backend workflow has an unknown job population')
   return { path: BACKEND_FULL_NIGHTLY_PATH, workflow }
 }

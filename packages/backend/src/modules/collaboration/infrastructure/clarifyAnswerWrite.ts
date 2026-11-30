@@ -6,6 +6,7 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 import { ConflictError, NotFoundError } from '@/platform/errors/domainErrors'
 import type { ClarifyAnswerWritePort } from '../application/ports/clarifyAnswerWrite'
 import { clarifyRoundTransition, projectClarifyAnswers } from '../domain/clarifyAnswers'
+import { collaborationFactsChangedAfterCommit } from './collaborationFactChanges'
 
 export async function lockClarifyRound(tx: PersistenceTx, roundId: string): Promise<void> {
   const { clarifyRounds } = tablesOf(tx)
@@ -139,6 +140,8 @@ export function createClarifyAnswerWritePort(db: PersistenceDb): ClarifyAnswerWr
             .returning({ id: clarifyRounds.id })
           if (changed.length !== 1) revisionConflict()
         }
+        // RFC-633 §2.3: a draft changes who took part in the round; no committed event carries it.
+        collaborationFactsChangedAfterCommit(tx, [round.taskId])
         return { taskId: round.taskId, updatedAt: now }
       })
     },
@@ -249,6 +252,9 @@ export function createClarifyAnswerWritePort(db: PersistenceDb): ClarifyAnswerWr
         )
         .returning({ id: clarifyRounds.id })
       if (changed.length !== 1) revisionConflict()
+      // RFC-633 §2.3: the seal's caller appends a committed event too; announcing it here as
+      // well keeps every write of this port on one path (marks are idempotent).
+      collaborationFactsChangedAfterCommit(tx, [round.taskId], 'transition')
     },
     async appendQuestions(tx, roundId, revision) {
       await lockClarifyRound(tx, roundId)
@@ -282,6 +288,8 @@ export function createClarifyAnswerWritePort(db: PersistenceDb): ClarifyAnswerWr
         )
         .returning({ id: clarifyRounds.id })
       if (changed.length !== 1) revisionConflict()
+      // RFC-633 §2.3: a follow-up adds questions to the round; no committed event carries it.
+      collaborationFactsChangedAfterCommit(tx, [round.taskId])
     },
     async transition(input, tx) {
       const apply = async (writer: PersistenceTx) => {
@@ -307,9 +315,17 @@ export function createClarifyAnswerWritePort(db: PersistenceDb): ClarifyAnswerWr
                 : [eq(clarifyRounds.status, input.expectedStatus)]),
             ),
           )
-          .returning({ id: clarifyRounds.id })
+          .returning({ id: clarifyRounds.id, taskId: clarifyRounds.taskId })
         if (changed.length && answers === null)
           await writer.delete(clarifyAnswers).where(eq(clarifyAnswers.roundId, input.roundId))
+        // RFC-633 §2.3 / D8: sealed, abandoned, reopened or canceled — the terminal sweep, the
+        // repair and the workgroup room use this transition without a committed event, so it is
+        // announced here, once the caller's transaction commits.
+        collaborationFactsChangedAfterCommit(
+          writer,
+          changed.map((row) => row.taskId),
+          'transition',
+        )
         return changed.length === 1
       }
       return tx ? apply(tx) : databaseSessionFor(db).transaction(apply)

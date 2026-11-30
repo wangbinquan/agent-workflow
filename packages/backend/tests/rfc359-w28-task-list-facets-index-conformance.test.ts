@@ -1,9 +1,15 @@
 // RFC-359 W28: the original full task page and facet SQL keeps its complete
 // ordered results when one additive index covers the facet read. Tiny plans
 // prove the access mechanism; hosted full HTTP runs retain the latency gate.
-import { patchTaskFixture, taskFixture, workflowFixture, readTaskFixtures } from './helpers/model'
+import {
+  patchTaskFixture,
+  taskFixture,
+  workflowFixture,
+  readTaskFixtures,
+  type TaskFixtureSpec,
+} from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
-import { tablesOf } from '@/platform/persistence/sessionTables'
+import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
 import { rawRows } from '@/platform/persistence/queryHelpers'
 import { persistenceHead } from '@/bootstrap/persistenceHead'
 import { frozenEpoch1Contract } from '@/platform/persistence/migration/epoch1/contract'
@@ -70,9 +76,11 @@ async function seed(db: PersistenceDb): Promise<void> {
     'failed',
     'canceled',
   ] as const
+  const taskRows: TaskFixtureSpec[] = []
+  const alertRows: PersistenceTables['lifecycleAlerts']['$inferInsert'][] = []
   for (let index = 0; index < 96; index++) {
     const id = `w28-facet-${String(index).padStart(3, '0')}`
-    await taskFixture(db, {
+    taskRows.push({
       id,
       name: `fixture ${index}`,
       workflowId: 'w28-facet-workflow',
@@ -99,7 +107,7 @@ async function seed(db: PersistenceDb): Promise<void> {
       workgroupId: index % 7 === 0 ? 'fixture-workgroup' : null,
     })
     if (index % 8 === 0) {
-      await insertOne(db, lifecycleAlerts, {
+      alertRows.push({
         id: `w28-alert-${index}`,
         taskId: id,
         rule: `fixture-${index}`,
@@ -109,6 +117,10 @@ async function seed(db: PersistenceDb): Promise<void> {
         resolvedAt: index % 16 === 0 ? null : 2,
       })
     }
+  }
+  await taskFixture(db, taskRows)
+  if (alertRows.length > 0) {
+    await db.insert(lifecycleAlerts).values(alertRows)
   }
 }
 

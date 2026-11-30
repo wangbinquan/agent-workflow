@@ -6,14 +6,14 @@
 // 同理，`idle-timeout-reap` 这条恢复事件不登记就会在「恢复」区显示成裸 code。
 // 小时单位是本 RFC 新引入的 NumberRangeUnit，一并锁住它的换算。
 
-import { beforeAll, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 
 import i18n, { setLanguage } from '../src/i18n'
 import { describeTaskFailure } from '../src/lib/task-failure'
 import { formatUnitValue } from '../src/lib/formatUnit'
 import { RECOVERY_EVENT_KINDS } from '../src/components/tasks/RecoverySection'
 
-beforeAll(async () => {
+beforeEach(async () => {
   await new Promise<void>((resolve) => {
     if (i18n.isInitialized) resolve()
     else i18n.on('initialized', () => resolve())

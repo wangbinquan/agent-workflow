@@ -1,27 +1,7 @@
-# RFC-054 W1-8 — nightly cross-browser sanity sweep.
+# RFC-054 W1-8 / RFC-635 — nightly cross-browser webkit sanity sweep.
 #
-# Why a separate workflow:
-#   * Webkit re-runs the full e2e suite which doubles CI cost; we want
-#     this signal but not on every PR. Decoupling lets PR ci.yml stay
-#     chromium-only (~22s/shard) while webkit drift still surfaces with
-#     ≤ 24h latency.
-#   * Failures here open a regression issue to be triaged separately —
-#     they don't gate merging. (`fail-fast: false` on the matrix so all
-#     four shards report their state even when one is red.)
-#
-# Trigger:
-#   * `schedule` — 07:00 UTC every day (~midnight Pacific / 16:00 JST).
-#   * `workflow_dispatch` — manual button on the Actions tab when a PR
-#     touches focus-trap / animation / selector code and the author wants
-#     pre-merge webkit feedback.
-#
-# Coverage parity with PR `e2e` job:
-#   * Same matrix shape (`os × shard`), same build-binary path, same
-#     stub-opencode wiring.
-#   * Extra env `PLAYWRIGHT_WEBKIT=1` registers the webkit project in
-#     `playwright.config.ts`; `--project=webkit` filters Playwright to
-#     that project only (no chromium re-run — chromium is covered by the
-#     PR gate).
+# RFC-635 Track D5: adds shared `build-binary` (`--e2e-only` per OS) + frontend/mocks/bun/Playwright caches
+# so the 8 webkit shards skip redundant compilation and dependency installation.
 
 name: e2e-webkit-nightly
 
@@ -37,16 +17,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  e2e-webkit:
-    name: Playwright webkit (shard ${{ matrix.shard }}/4)
+  build-binary:
+    name: Build webkit e2e binary (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
-        # Pinned, not ubuntu-latest: Playwright 1.60.0 cannot install WebKit on ubuntu-26.04
-        # (ubuntu-latest since 2026-11-03).
         os: [ubuntu-24.04, macos-latest]
-        shard: [1, 2, 3, 4]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
 
@@ -55,21 +33,172 @@ jobs:
         with:
           bun-version: '1.4.3'
 
-      - name: Install dependencies
+      - name: Cache compiled frontend dist
+        id: frontend-dist-cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            packages/frontend/dist
+            packages/frontend/.dist-input-digest
+          key: frontend-dist-v1-${{ hashFiles('packages/frontend/src/**', 'packages/frontend/public/**', 'packages/frontend/index.html', 'packages/frontend/package.json', 'packages/frontend/vite.config.ts', 'packages/frontend/devProxy.ts', 'packages/frontend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'tsconfig.base.json', 'bun.lock') }}
+
+      - name: Verify cached frontend dist
+        id: frontend-dist-valid
+        shell: bash
+        env:
+          FRONTEND_DIST_CACHE_HIT: ${{ steps.frontend-dist-cache.outputs.cache-hit }}
+          AW_FRONTEND_DIST_KEY: frontend-dist-v1-${{ hashFiles('packages/frontend/src/**', 'packages/frontend/public/**', 'packages/frontend/index.html', 'packages/frontend/package.json', 'packages/frontend/vite.config.ts', 'packages/frontend/devProxy.ts', 'packages/frontend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'tsconfig.base.json', 'bun.lock') }}
+        run: |
+          set -euo pipefail
+          if [ "$FRONTEND_DIST_CACHE_HIT" = "true" ] \
+            && [ -f packages/frontend/dist/index.html ] \
+            && [ -f packages/frontend/.dist-input-digest ] \
+            && [ "$(tr -d '[:space:]' < packages/frontend/.dist-input-digest)" = "$AW_FRONTEND_DIST_KEY" ]; then
+            echo "usable=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "usable=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Cache compiled system-mocks binaries
+        id: mocks-cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            dist/stub-opencode-*
+            dist/system-mock-tool-*
+            dist/.mock-input-digest
+          key: system-mocks-bin-v1-${{ runner.os }}-${{ runner.arch }}-bun-1.4.3-${{ hashFiles('packages/system-mocks/src/**', 'packages/system-mocks/package.json', 'packages/system-mocks/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'packages/shared/tsconfig.json', 'scripts/build-binary.ts', 'tsconfig.base.json', 'package.json', 'bun.lock') }}
+
+      - name: Cache bun package downloads (slim)
+        if: steps.frontend-dist-valid.outputs.usable == 'true'
+        uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-e2e-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-e2e-
+
+      - name: Cache bun package downloads (full)
+        if: steps.frontend-dist-valid.outputs.usable != 'true'
+        uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-
+
+      - name: Install dependencies (slim — reuse cached frontend dist)
+        if: steps.frontend-dist-valid.outputs.usable == 'true'
+        shell: bash
+        run: bun install --frozen-lockfile --filter '!@agent-workflow/frontend'
+
+      - name: Install dependencies (full — rebuild frontend dist)
+        if: steps.frontend-dist-valid.outputs.usable != 'true'
         shell: bash
         run: bun install --frozen-lockfile
 
-      - name: Build production + test-only e2e binaries
+      - name: Build test-only e2e binaries
         shell: bash
-        run: bun run build:binary:e2e
+        env:
+          AW_FRONTEND_DIST_KEY: frontend-dist-v1-${{ hashFiles('packages/frontend/src/**', 'packages/frontend/public/**', 'packages/frontend/index.html', 'packages/frontend/package.json', 'packages/frontend/vite.config.ts', 'packages/frontend/devProxy.ts', 'packages/frontend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'tsconfig.base.json', 'bun.lock') }}
+        run: |
+          chmod +x dist/stub-opencode-* dist/system-mock-tool-* 2>/dev/null || true
+          bun run build:binary:e2e -- --e2e-only --reuse-frontend-dist --reuse-cached-mocks
+
+      - name: Upload test-only e2e artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: agent-workflow-e2e-webkit-${{ matrix.os }}
+          path: dist/agent-workflow-e2e-*
+          compression-level: 1
+          if-no-files-found: error
+
+  e2e-webkit:
+    name: Playwright webkit (${{ matrix.os }} shard ${{ matrix.shard }}/4)
+    needs: build-binary
+    if: ${{ !cancelled() && needs['build-binary'].result == 'success' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Pinned, not ubuntu-latest: Playwright 1.60.0 cannot install WebKit on ubuntu-26.04
+        # (ubuntu-latest since 2026-11-03).
+        os: [ubuntu-24.04, macos-latest]
+        shard: [1, 2, 3, 4]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.ms-playwright
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.3'
+
+      - name: Cache bun package downloads
+        uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-e2e-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-e2e-
+
+      - name: Install dependencies (slim)
+        shell: bash
+        run: bun install --frozen-lockfile --filter '!@agent-workflow/frontend'
+
+      - name: Download test-only e2e binary from build-binary
+        uses: actions/download-artifact@v8
+        with:
+          name: agent-workflow-e2e-webkit-${{ matrix.os }}
+          path: dist
+
+      - name: Cache compiled system-mocks binaries
+        id: mocks-cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            dist/stub-opencode-*
+            dist/system-mock-tool-*
+            dist/.mock-input-digest
+          key: system-mocks-bin-v1-${{ runner.os }}-${{ runner.arch }}-bun-1.4.3-${{ hashFiles('packages/system-mocks/src/**', 'packages/system-mocks/package.json', 'packages/system-mocks/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'packages/shared/tsconfig.json', 'scripts/build-binary.ts', 'tsconfig.base.json', 'package.json', 'bun.lock') }}
+
+      - name: Build system-mocks binaries on cache miss (self-heal)
+        if: steps.mocks-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: bun run scripts/build-binary.ts --mocks-only
+
+      - name: Restore executable bit on the e2e binary and mock executables
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x dist/agent-workflow-e2e-*
+          test -n "$(find dist -maxdepth 1 -type f -name 'stub-opencode-*')"
+          chmod +x dist/stub-opencode-*
+          test -n "$(find dist -maxdepth 1 -type f -name 'system-mock-tool-*')"
+          chmod +x dist/system-mock-tool-*
+
+      - name: Resolve Playwright version for browser cache key
+        id: pw-ver
+        shell: bash
+        run: |
+          ver=$(bun -e "console.log(JSON.parse(require('node:fs').readFileSync('node_modules/@playwright/test/package.json','utf8')).version)")
+          echo "version=${ver}" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright webkit browser
+        id: pw-cache
+        uses: actions/cache@v6
+        with:
+          path: ${{ env.PLAYWRIGHT_BROWSERS_PATH }}
+          key: ${{ runner.os }}-playwright-webkit-v1-${{ steps.pw-ver.outputs.version }}
 
       - name: Install Playwright browsers (webkit)
-        # `--with-deps` installs the system libs webkit needs on
-        # Ubuntu (`libwebkit2gtk-4.0`, fonts, etc.). On macOS the
-        # WebKit engine ships with the OS so only the playwright binary
-        # is downloaded.
+        if: steps.pw-cache.outputs.cache-hit != 'true'
         shell: bash
         run: bunx playwright install --with-deps webkit
+
+      - name: Install Playwright webkit system deps (cache hit, Linux only)
+        if: steps.pw-cache.outputs.cache-hit == 'true' && runner.os == 'Linux'
+        shell: bash
+        run: bunx playwright install-deps webkit
 
       - name: Run e2e (webkit, shard ${{ matrix.shard }}/4)
         env:

@@ -6,7 +6,7 @@
 // split/table/form/dialog surfaces, the workflow deep-create transaction,
 // and explicit/system theme precedence.
 
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, test as base, type Locator, type Page } from '@playwright/test'
 
 import { startDaemon, type DaemonHandle } from './harness'
 import { routePopulatedInbox } from './inbox-fixtures'
@@ -15,27 +15,46 @@ import { routeTaskOperationsFixture } from './task-operations-fixtures'
 const FIXTURE_AGENT = 'ux-fixture-agent'
 const FIXTURE_WORKFLOW = 'ux-fixture-workflow'
 
-let daemon: DaemonHandle
-let fixtureAgentId = ''
+interface UxLightEnv {
+  daemon: DaemonHandle
+  fixtureAgentId: string
+}
+
+const test = base.extend<Record<string, never>, { uxLightEnv: UxLightEnv }>({
+  uxLightEnv: [
+    // eslint-disable-next-line no-empty-pattern
+    async ({}, use) => {
+      const handle = await startDaemon()
+      try {
+        await setDaemonTheme(handle, 'light')
+        const fixtureAgentId = await seedRepresentativeResources(handle)
+        await use({ daemon: handle, fixtureAgentId })
+      } finally {
+        await handle.stop()
+      }
+    },
+    { scope: 'worker' },
+  ],
+})
 
 type AppTheme = 'system' | 'light' | 'dark'
 
-async function primeAuth(page: Page): Promise<void> {
+async function primeAuth(page: Page, d: DaemonHandle): Promise<void> {
   await page.addInitScript(
     ({ baseUrl, token }) => {
       window.localStorage.setItem('agent-workflow.baseUrl', baseUrl)
       window.localStorage.setItem('agent-workflow.token', token)
       window.localStorage.setItem('aw-language', 'en-US')
     },
-    { baseUrl: daemon.baseUrl, token: daemon.token },
+    { baseUrl: d.baseUrl, token: d.token },
   )
 }
 
-async function setDaemonTheme(theme: AppTheme): Promise<void> {
-  const response = await fetch(`${daemon.baseUrl}/api/config`, {
+async function setDaemonTheme(d: DaemonHandle, theme: AppTheme): Promise<void> {
+  const response = await fetch(`${d.baseUrl}/api/config`, {
     method: 'PUT',
     headers: {
-      Authorization: `Bearer ${daemon.token}`,
+      Authorization: `Bearer ${d.token}`,
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({ theme }),
@@ -43,11 +62,11 @@ async function setDaemonTheme(theme: AppTheme): Promise<void> {
   expect(response.ok, `failed to set ${theme} theme (${response.status})`).toBe(true)
 }
 
-async function setDaemonLanguage(language: 'en-US' | 'zh-CN'): Promise<void> {
-  const response = await fetch(`${daemon.baseUrl}/api/config`, {
+async function setDaemonLanguage(d: DaemonHandle, language: 'en-US' | 'zh-CN'): Promise<void> {
+  const response = await fetch(`${d.baseUrl}/api/config`, {
     method: 'PUT',
     headers: {
-      Authorization: `Bearer ${daemon.token}`,
+      Authorization: `Bearer ${d.token}`,
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({ language }),
@@ -55,11 +74,11 @@ async function setDaemonLanguage(language: 'en-US' | 'zh-CN'): Promise<void> {
   expect(response.ok, `failed to set ${language} language (${response.status})`).toBe(true)
 }
 
-async function postFixture(path: string, body: unknown): Promise<unknown> {
-  const response = await fetch(`${daemon.baseUrl}${path}`, {
+async function postFixture(d: DaemonHandle, path: string, body: unknown): Promise<unknown> {
+  const response = await fetch(`${d.baseUrl}${path}`, {
     method: 'POST',
     headers: {
-      Authorization: `Bearer ${daemon.token}`,
+      Authorization: `Bearer ${d.token}`,
       'Content-Type': 'application/json',
     },
     body: JSON.stringify(body),
@@ -68,16 +87,15 @@ async function postFixture(path: string, body: unknown): Promise<unknown> {
   return response.json()
 }
 
-async function seedRepresentativeResources(): Promise<void> {
-  const agent = (await postFixture('/api/agents', {
+async function seedRepresentativeResources(d: DaemonHandle): Promise<string> {
+  const agent = (await postFixture(d, '/api/agents', {
     name: FIXTURE_AGENT,
     description: 'RFC-198 responsive split fixture',
     outputs: ['answer'],
     readonly: true,
     bodyMd: '',
   })) as { id: string }
-  fixtureAgentId = agent.id
-  await postFixture('/api/workflows', {
+  await postFixture(d, '/api/workflows', {
     name: FIXTURE_WORKFLOW,
     description: 'RFC-198 gallery fixture',
     definition: {
@@ -87,10 +105,11 @@ async function seedRepresentativeResources(): Promise<void> {
       edges: [],
     },
   })
+  return agent.id
 }
 
-async function openAgents(page: Page): Promise<void> {
-  await page.goto(`${daemon.baseUrl}/agents`)
+async function openAgents(page: Page, d: DaemonHandle): Promise<void> {
+  await page.goto(`${d.baseUrl}/agents`)
   await expect(page.getByRole('heading', { name: 'Agents', exact: true })).toBeVisible()
 }
 
@@ -321,14 +340,7 @@ async function controlColors(locator: Locator): Promise<{
 }
 
 test.describe('RFC-198 global UX browser matrix', () => {
-  test.beforeAll(async () => {
-    daemon = await startDaemon()
-    await seedRepresentativeResources()
-  })
-
-  test.afterAll(async () => {
-    if (daemon !== undefined) await daemon.stop()
-  })
+  test.describe.configure({ mode: 'parallel' })
 
   test('uses the canonical 1280x800 project viewport', async ({ page }) => {
     expect(page.viewportSize()).toEqual({ width: 1280, height: 800 })
@@ -336,6 +348,7 @@ test.describe('RFC-198 global UX browser matrix', () => {
 
   test('RFC-340 reviewer deep link loads, assigns an active user, and saves on a narrow screen', async ({
     page,
+    uxLightEnv: { daemon },
   }) => {
     const taskId = 'ux-reviewer-task'
     const reviewer = {
@@ -407,7 +420,7 @@ test.describe('RFC-198 global UX browser matrix', () => {
     )
 
     await page.setViewportSize({ width: 390, height: 844 })
-    await primeAuth(page)
+    await primeAuth(page, daemon)
     await page.goto(`${daemon.baseUrl}/tasks/${taskId}/reviewers`)
     await expect(page.getByTestId('task-reviewers-page')).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Architecture review' })).toBeVisible()
@@ -427,9 +440,9 @@ test.describe('RFC-198 global UX browser matrix', () => {
 
   test('all settings sections expose their semantic cards without page overflow', async ({
     page,
+    uxLightEnv: { daemon },
   }) => {
-    await setDaemonTheme('light')
-    await primeAuth(page)
+    await primeAuth(page, daemon)
 
     const sections = [
       // RFC-371 adds the immutable CNY token-pricing card beside the runtime registry.
@@ -482,10 +495,10 @@ test.describe('RFC-198 global UX browser matrix', () => {
 
   test('1280 light covers home, gallery, side-by-side split, table, and settings form', async ({
     page,
+    uxLightEnv: { daemon },
   }) => {
     await page.emulateMedia({ colorScheme: 'dark' })
-    await setDaemonTheme('light')
-    await primeAuth(page)
+    await primeAuth(page, daemon)
 
     await page.goto(`${daemon.baseUrl}/`)
     await expect(page.getByTestId('homepage')).toBeVisible()
@@ -514,7 +527,7 @@ test.describe('RFC-198 global UX browser matrix', () => {
     await expect(trigger).toBeFocused()
     await expectNoPageOverflow(page)
 
-    await openAgents(page)
+    await openAgents(page, daemon)
     const listBox = await page.locator('.split__list').boundingBox()
     const detailBox = await page.getByTestId('split-detail').boundingBox()
     expect(listBox).not.toBeNull()
@@ -539,79 +552,12 @@ test.describe('RFC-198 global UX browser matrix', () => {
     await expectNoPageOverflow(page)
   })
 
-  test('a single enabled runtime stays visible and round-trips inherit and explicit pin', async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 390, height: 844 })
-    await setDaemonTheme('light')
-    await primeAuth(page)
-
-    // RFC-250 final-audit P1: reproduce the real single-runtime installation
-    // without mutating the daemon registry shared by the rest of this matrix.
-    // The response still comes from the production endpoint; this route only
-    // narrows its enabled inventory to the existing opencode profile.
-    await page.route(/\/api\/runtimes(?:\?.*)?$/, async (route) => {
-      const response = await route.fetch()
-      const body = (await response.json()) as {
-        runtimes: Array<{
-          name: string
-          protocol: string
-          enabled: boolean
-          isDefault: boolean
-          model: string | null
-        }>
-      }
-      const opencode = body.runtimes.find((runtime) => runtime.name === 'opencode')
-      expect(opencode, 'the E2E daemon must expose the built-in opencode runtime').toBeDefined()
-      await route.fulfill({
-        response,
-        json: { runtimes: [{ ...opencode!, enabled: true, isDefault: true }] },
-      })
-    })
-
-    await page.goto(`${daemon.baseUrl}/agents/${fixtureAgentId}`)
-    const runtime = page.getByRole('combobox', { name: 'Runtime', exact: true })
-    await expect(runtime).toBeVisible()
-    await expect(runtime).toBeEnabled()
-    await expect(runtime).toContainText('Inherit')
-    await expectNoPageOverflow(page)
-
-    await runtime.click()
-    await page.getByRole('option', { name: 'opencode', exact: true }).click()
-    const pinSaved = page.waitForResponse(
-      (response) =>
-        response.request().method() === 'PUT' &&
-        new URL(response.url()).pathname === `/api/agents/${fixtureAgentId}`,
-    )
-    await page.getByTestId('agent-save-button').click()
-    expect((await pinSaved).ok()).toBe(true)
-
-    await page.reload()
-    await expect(runtime).toBeEnabled()
-    await expect(runtime).toContainText('opencode')
-
-    await runtime.click()
-    await page.getByRole('option', { name: /Inherit/, exact: false }).click()
-    const inheritSaved = page.waitForResponse(
-      (response) =>
-        response.request().method() === 'PUT' &&
-        new URL(response.url()).pathname === `/api/agents/${fixtureAgentId}`,
-    )
-    await page.getByTestId('agent-save-button').click()
-    expect((await inheritSaved).ok()).toBe(true)
-
-    await page.reload()
-    await expect(runtime).toBeEnabled()
-    await expect(runtime).toContainText('Inherit')
-    await expectNoPageOverflow(page)
-  })
-
   test('1081 to 1080 split resize hands off only hidden-list focus and preserves detail draft focus', async ({
     page,
+    uxLightEnv: { daemon, fixtureAgentId },
   }) => {
     await page.setViewportSize({ width: 1081, height: 800 })
-    await setDaemonTheme('light')
-    await primeAuth(page)
+    await primeAuth(page, daemon)
     await page.goto(`${daemon.baseUrl}/agents/${fixtureAgentId}`)
 
     const list = page.locator('.split__list')
@@ -667,10 +613,10 @@ test.describe('RFC-198 global UX browser matrix', () => {
 
   test('640x400 keeps ResourceSplit actions fixed while the active detail panel owns scrolling', async ({
     page,
+    uxLightEnv: { daemon, fixtureAgentId },
   }) => {
     await page.setViewportSize({ width: 640, height: 400 })
-    await setDaemonTheme('light')
-    await primeAuth(page)
+    await primeAuth(page, daemon)
     await page.goto(`${daemon.baseUrl}/agents/${fixtureAgentId}`)
 
     const main = page.getByTestId('app-shell-main')
@@ -697,10 +643,10 @@ test.describe('RFC-198 global UX browser matrix', () => {
 
   test('640x400 settings keeps its selector, purpose, field, and final action reachable', async ({
     page,
+    uxLightEnv: { daemon },
   }) => {
     await page.setViewportSize({ width: 640, height: 400 })
-    await setDaemonTheme('light')
-    await primeAuth(page)
+    await primeAuth(page, daemon)
     await page.goto(`${daemon.baseUrl}/settings?tab=network`)
 
     await expect(page.getByTestId('settings-compact-select')).toBeInViewport()
@@ -716,11 +662,11 @@ test.describe('RFC-198 global UX browser matrix', () => {
 
   test('1024 keeps the desktop shell while resource split uses one full-height pane and table scroll stays internal', async ({
     page,
+    uxLightEnv: { daemon, fixtureAgentId },
   }) => {
     await page.setViewportSize({ width: 1024, height: 768 })
-    await setDaemonTheme('light')
-    await primeAuth(page)
-    await openAgents(page)
+    await primeAuth(page, daemon)
+    await openAgents(page, daemon)
 
     await expect(page.getByTestId('desktop-sidebar')).toBeVisible()
     await expect(page.getByTestId('mobile-topbar')).toHaveCount(0)
@@ -747,11 +693,11 @@ test.describe('RFC-198 global UX browser matrix', () => {
 
   test('901/900 is the single shell boundary and resize never focuses hidden chrome', async ({
     page,
+    uxLightEnv: { daemon },
   }) => {
     await page.setViewportSize({ width: 901, height: 800 })
-    await setDaemonTheme('light')
-    await primeAuth(page)
-    await openAgents(page)
+    await primeAuth(page, daemon)
+    await openAgents(page, daemon)
 
     const desktop = page.getByTestId('desktop-sidebar')
     await expect(desktop).toBeVisible()
@@ -786,13 +732,13 @@ test.describe('RFC-198 global UX browser matrix', () => {
 
   test('Inbox follows desktop, tablet, and mobile placement with focus restoration', async ({
     page,
+    uxLightEnv: { daemon },
   }) => {
     await routePopulatedInbox(page, { rows: 6 })
-    await setDaemonTheme('light')
-    await primeAuth(page)
+    await primeAuth(page, daemon)
 
     await page.setViewportSize({ width: 901, height: 800 })
-    await openAgents(page)
+    await openAgents(page, daemon)
     const desktopTrigger = page.getByTestId('inbox-footer-button')
     await desktopTrigger.click()
     const dialog = page.getByTestId('inbox-drawer').getByRole('dialog')
@@ -834,13 +780,13 @@ test.describe('RFC-198 global UX browser matrix', () => {
 
   test('200% zoom-equivalent CSS viewport keeps navigation and the primary action reachable', async ({
     page,
+    uxLightEnv: { daemon },
   }) => {
     // Browser zoom turns a 1280x800 physical viewport into an approximately
     // 640x400 CSS viewport at 200%. Playwright has no cross-browser zoom API,
     // so this uses that exact CSS viewport equivalence in Chromium and WebKit.
     await page.setViewportSize({ width: 640, height: 400 })
-    await setDaemonTheme('light')
-    await primeAuth(page)
+    await primeAuth(page, daemon)
     await page.goto(`${daemon.baseUrl}/workflows`)
 
     await expect(page.getByTestId('mobile-topbar')).toBeVisible()
@@ -860,32 +806,13 @@ test.describe('RFC-198 global UX browser matrix', () => {
     await expectNoPageOverflow(page)
   })
 
-  test('Chinese page-section navigation stays discoverable at 1280 and 390', async ({ page }) => {
-    await setDaemonTheme('light')
-    await setDaemonLanguage('zh-CN')
-    await primeAuth(page)
-
-    try {
-      await page.goto(`${daemon.baseUrl}/settings?tab=limits`)
-      await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
-      await expect(page.getByRole('navigation', { name: '设置分区' })).toBeVisible()
-      await expect(page.getByRole('heading', { name: '限额', exact: true })).toBeVisible()
-      await expectNoPageOverflow(page)
-
-      await page.setViewportSize({ width: 390, height: 844 })
-      await expect(page.getByTestId('settings-compact-select')).toBeVisible()
-      await expect(page.getByRole('combobox', { name: '设置分区' })).toBeVisible()
-      await expectNoPageOverflow(page)
-    } finally {
-      await setDaemonLanguage('en-US')
-    }
-  })
-
-  test('reduced motion makes overflowing TabBar controls scroll instantly', async ({ page }) => {
+  test('reduced motion makes overflowing TabBar controls scroll instantly', async ({
+    page,
+    uxLightEnv: { daemon },
+  }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    await setDaemonTheme('light')
-    await primeAuth(page)
+    await primeAuth(page, daemon)
     await page.goto(`${daemon.baseUrl}/agents/new`)
 
     const tablist = page.getByRole('tablist', { name: 'Agent configuration groups' })
@@ -917,11 +844,11 @@ test.describe('RFC-198 global UX browser matrix', () => {
 
   test('768 compact shell keeps split actions and form fields at usable widths', async ({
     page,
+    uxLightEnv: { daemon },
   }) => {
     await page.setViewportSize({ width: 768, height: 1024 })
-    await setDaemonTheme('light')
     await routeTaskFixture(page)
-    await primeAuth(page)
+    await primeAuth(page, daemon)
     await page.goto(`${daemon.baseUrl}/agents/new`)
 
     await expect(page.getByTestId('mobile-topbar')).toBeVisible()
@@ -951,9 +878,9 @@ test.describe('RFC-198 global UX browser matrix', () => {
 
   test('721/720 changes content and form while compact resource split stays route-owned', async ({
     page,
+    uxLightEnv: { daemon, fixtureAgentId },
   }) => {
-    await setDaemonTheme('light')
-    await primeAuth(page)
+    await primeAuth(page, daemon)
 
     await page.setViewportSize({ width: 721, height: 800 })
     await page.goto(`${daemon.baseUrl}/workflows`)
@@ -969,7 +896,7 @@ test.describe('RFC-198 global UX browser matrix', () => {
       ),
     ).toBe(2)
 
-    await openAgents(page)
+    await openAgents(page, daemon)
     await expect(page.locator('.split__list')).toBeVisible()
     await expect(page.getByTestId('split-detail')).toBeHidden()
     await expectNoPageOverflow(page)
@@ -995,7 +922,7 @@ test.describe('RFC-198 global UX browser matrix', () => {
       ),
     ).toBe(1)
 
-    await openAgents(page)
+    await openAgents(page, daemon)
     await expect(page.locator('.split__list')).toBeVisible()
     await expect(page.getByTestId('split-detail')).toBeHidden()
     await page.goto(`${daemon.baseUrl}/agents/${fixtureAgentId}`)
@@ -1007,12 +934,12 @@ test.describe('RFC-198 global UX browser matrix', () => {
 
   test('390 light keeps mobile navigation, split focus, and tasks table reachable', async ({
     page,
+    uxLightEnv: { daemon, fixtureAgentId },
   }) => {
     await page.setViewportSize({ width: 390, height: 844 })
-    await setDaemonTheme('light')
     await routeTaskFixture(page)
-    await primeAuth(page)
-    await openAgents(page)
+    await primeAuth(page, daemon)
+    await openAgents(page, daemon)
 
     const menu = page.getByTestId('mobile-menu-trigger')
     await menu.focus()
@@ -1061,7 +988,7 @@ test.describe('RFC-198 global UX browser matrix', () => {
     await expect(page.getByTestId('memory-section-panel')).toBeVisible()
     await expect(page.getByTestId('mobile-nav-dialog')).toHaveCount(0)
 
-    await openAgents(page)
+    await openAgents(page, daemon)
     const card = page.getByTestId(`split-card-${fixtureAgentId}`)
     await card.focus()
     await page.keyboard.press('Enter')
@@ -1090,10 +1017,10 @@ test.describe('RFC-198 global UX browser matrix', () => {
 
   test('390 workflow deep-create is one-shot and import dialog fits with focus restoration', async ({
     page,
+    uxLightEnv: { daemon },
   }) => {
     await page.setViewportSize({ width: 390, height: 844 })
-    await setDaemonTheme('light')
-    await primeAuth(page)
+    await primeAuth(page, daemon)
     await page.goto(`${daemon.baseUrl}/agents`)
     await page.goto(`${daemon.baseUrl}/workflows?create=1&scope=all`)
 
@@ -1157,11 +1084,11 @@ test.describe('RFC-198 global UX browser matrix', () => {
 
   test('390 OIDC table and ConfirmDialog keep overflow and focus inside their owners', async ({
     page,
+    uxLightEnv: { daemon },
   }) => {
     await page.setViewportSize({ width: 390, height: 844 })
-    await setDaemonTheme('light')
     await routeOidcFixture(page)
-    await primeAuth(page)
+    await primeAuth(page, daemon)
     await page.goto(`${daemon.baseUrl}/settings?tab=authentication`)
 
     const deleteTrigger = page.getByTestId('oidc-delete-ux-provider')
@@ -1225,12 +1152,116 @@ test.describe('RFC-198 global UX browser matrix', () => {
     await providerDialog.getByRole('button', { name: 'Cancel' }).click()
     await expect(providerDialog).toHaveCount(0)
   })
+})
+
+test.describe('RFC-198 global UX browser matrix (stateful theme, language, and agent mutations)', () => {
+  test.describe.configure({ mode: 'serial' })
+
+  let statefulDaemon: DaemonHandle
+  let statefulAgentId = ''
+
+  test.beforeAll(async () => {
+    statefulDaemon = await startDaemon()
+    statefulAgentId = await seedRepresentativeResources(statefulDaemon)
+  })
+
+  test.afterAll(async () => {
+    if (statefulDaemon !== undefined) await statefulDaemon.stop()
+  })
+
+  test('a single enabled runtime stays visible and round-trips inherit and explicit pin', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await setDaemonTheme(statefulDaemon, 'light')
+    await primeAuth(page, statefulDaemon)
+
+    // RFC-250 final-audit P1: reproduce the real single-runtime installation
+    // without mutating the daemon registry shared by the rest of this matrix.
+    // The response still comes from the production endpoint; this route only
+    // narrows its enabled inventory to the existing opencode profile.
+    await page.route(/\/api\/runtimes(?:\?.*)?$/, async (route) => {
+      const response = await route.fetch()
+      const body = (await response.json()) as {
+        runtimes: Array<{
+          name: string
+          protocol: string
+          enabled: boolean
+          isDefault: boolean
+          model: string | null
+        }>
+      }
+      const opencode = body.runtimes.find((runtime) => runtime.name === 'opencode')
+      expect(opencode, 'the E2E daemon must expose the built-in opencode runtime').toBeDefined()
+      await route.fulfill({
+        response,
+        json: { runtimes: [{ ...opencode!, enabled: true, isDefault: true }] },
+      })
+    })
+
+    await page.goto(`${statefulDaemon.baseUrl}/agents/${statefulAgentId}`)
+    const runtime = page.getByRole('combobox', { name: 'Runtime', exact: true })
+    await expect(runtime).toBeVisible()
+    await expect(runtime).toBeEnabled()
+    await expect(runtime).toContainText('Inherit')
+    await expectNoPageOverflow(page)
+
+    await runtime.click()
+    await page.getByRole('option', { name: 'opencode', exact: true }).click()
+    const pinSaved = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'PUT' &&
+        new URL(response.url()).pathname === `/api/agents/${statefulAgentId}`,
+    )
+    await page.getByTestId('agent-save-button').click()
+    expect((await pinSaved).ok()).toBe(true)
+
+    await page.reload()
+    await expect(runtime).toBeEnabled()
+    await expect(runtime).toContainText('opencode')
+
+    await runtime.click()
+    await page.getByRole('option', { name: /Inherit/, exact: false }).click()
+    const inheritSaved = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'PUT' &&
+        new URL(response.url()).pathname === `/api/agents/${statefulAgentId}`,
+    )
+    await page.getByTestId('agent-save-button').click()
+    expect((await inheritSaved).ok()).toBe(true)
+
+    await page.reload()
+    await expect(runtime).toBeEnabled()
+    await expect(runtime).toContainText('Inherit')
+    await expectNoPageOverflow(page)
+  })
+
+  test('Chinese page-section navigation stays discoverable at 1280 and 390', async ({ page }) => {
+    await setDaemonTheme(statefulDaemon, 'light')
+    await setDaemonLanguage(statefulDaemon, 'zh-CN')
+    await primeAuth(page, statefulDaemon)
+
+    try {
+      await page.goto(`${statefulDaemon.baseUrl}/settings?tab=limits`)
+      await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
+      await expect(page.getByRole('navigation', { name: '设置分区' })).toBeVisible()
+      await expect(page.getByRole('heading', { name: '限额', exact: true })).toBeVisible()
+      await expectNoPageOverflow(page)
+
+      await page.setViewportSize({ width: 390, height: 844 })
+      await expect(page.getByTestId('settings-compact-select')).toBeVisible()
+      await expect(page.getByRole('combobox', { name: '设置分区' })).toBeVisible()
+      await expectNoPageOverflow(page)
+    } finally {
+      await setDaemonLanguage(statefulDaemon, 'en-US')
+    }
+  })
 
   test('explicit app themes win over the opposite OS color scheme on desktop', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'dark' })
-    await setDaemonTheme('light')
-    await primeAuth(page)
-    await openAgents(page)
+    await setDaemonTheme(statefulDaemon, 'light')
+    await primeAuth(page, statefulDaemon)
+    await openAgents(page, statefulDaemon)
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
     expect(await readThemeStyles(page)).toEqual({
       theme: 'light',
@@ -1239,7 +1270,7 @@ test.describe('RFC-198 global UX browser matrix', () => {
     })
 
     await page.emulateMedia({ colorScheme: 'light' })
-    await setDaemonTheme('dark')
+    await setDaemonTheme(statefulDaemon, 'dark')
     await page.reload()
     await expect(page.getByRole('heading', { name: 'Agents', exact: true })).toBeVisible()
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
@@ -1252,10 +1283,10 @@ test.describe('RFC-198 global UX browser matrix', () => {
 
   test('1280 dark covers status, settings, and dialog surfaces', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light' })
-    await setDaemonTheme('dark')
+    await setDaemonTheme(statefulDaemon, 'dark')
     await routeTaskFixture(page)
-    await primeAuth(page)
-    await page.goto(`${daemon.baseUrl}/tasks`)
+    await primeAuth(page, statefulDaemon)
+    await page.goto(`${statefulDaemon.baseUrl}/tasks`)
 
     const taskRow = page.getByTestId('task-row-ux-task-1')
     await expect(taskRow).toBeVisible()
@@ -1267,14 +1298,14 @@ test.describe('RFC-198 global UX browser matrix', () => {
     )
     await expectNoPageOverflow(page)
 
-    await page.goto(`${daemon.baseUrl}/settings?tab=appearance`)
+    await page.goto(`${statefulDaemon.baseUrl}/settings?tab=appearance`)
     await expect(
       page.locator('.settings-section-layout .page-section-nav__leaf[aria-current="page"]'),
     ).toContainText('Appearance')
     await expect(page.getByRole('button', { name: 'Save' })).toBeVisible()
 
     await routeReviewDiffFixture(page)
-    await page.goto(`${daemon.baseUrl}/reviews/ux-review`)
+    await page.goto(`${statefulDaemon.baseUrl}/reviews/ux-review`)
     await expect(page.getByRole('heading', { name: /Responsive review task/ })).toBeVisible()
     await page.getByRole('radio', { name: 'Word' }).click()
     const diff = page.getByTestId('markdown-diff-view')
@@ -1285,7 +1316,7 @@ test.describe('RFC-198 global UX browser matrix', () => {
     await expect(diff.locator('.diff-del').first()).toHaveCSS('color', 'rgb(244, 164, 164)')
     await expectNoPageOverflow(page)
 
-    await page.goto(`${daemon.baseUrl}/workflows`)
+    await page.goto(`${statefulDaemon.baseUrl}/workflows`)
     const { dialog } = await openWorkflowPackageDialog(page)
     await expect(dialog).toHaveCSS('background-color', 'rgb(28, 32, 40)')
     await expectNoPageOverflow(page)
@@ -1296,12 +1327,12 @@ test.describe('RFC-198 global UX browser matrix', () => {
   }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.emulateMedia({ colorScheme: 'light' })
-    await setDaemonTheme('dark')
+    await setDaemonTheme(statefulDaemon, 'dark')
     await routeTaskFixture(page)
     await routeReviewDiffFixture(page)
-    await primeAuth(page)
+    await primeAuth(page, statefulDaemon)
 
-    await page.goto(`${daemon.baseUrl}/reviews/ux-review`)
+    await page.goto(`${statefulDaemon.baseUrl}/reviews/ux-review`)
     await expect(page.getByRole('heading', { name: /Responsive review task/ })).toBeVisible()
     const reviewActions = page.locator('.review-detail__page-header-actions')
     await expect(reviewActions).toBeVisible()
@@ -1316,12 +1347,12 @@ test.describe('RFC-198 global UX browser matrix', () => {
     }
     await expectNoPageOverflow(page)
 
-    await page.goto(`${daemon.baseUrl}/tasks`)
+    await page.goto(`${statefulDaemon.baseUrl}/tasks`)
     await expect(page.getByTestId('task-row-ux-task-1')).toBeVisible()
     await expectTaskOperationsFits(page, page.getByTestId('tasks-search'))
     await expectNoPageOverflow(page)
 
-    await page.goto(`${daemon.baseUrl}/settings?tab=network`)
+    await page.goto(`${statefulDaemon.baseUrl}/settings?tab=network`)
 
     await expect(page.getByTestId('mobile-topbar')).toBeVisible()
     await expect(page.getByTestId('settings-bind-port')).toBeVisible()
@@ -1340,9 +1371,9 @@ test.describe('RFC-198 global UX browser matrix', () => {
     page,
   }) => {
     await page.emulateMedia({ colorScheme: 'light' })
-    await setDaemonTheme('dark')
-    await primeAuth(page)
-    await page.goto(`${daemon.baseUrl}/skills/new`)
+    await setDaemonTheme(statefulDaemon, 'dark')
+    await primeAuth(page, statefulDaemon)
+    await page.goto(`${statefulDaemon.baseUrl}/skills/new`)
     await page.getByTestId('skills-tab-zip').click()
 
     // The theme is applied ASYNCHRONOUSLY after load, so "the button is
@@ -1362,7 +1393,7 @@ test.describe('RFC-198 global UX browser matrix', () => {
     expect(explicitDark.background).toBe('rgb(39, 89, 165)')
 
     await page.emulateMedia({ colorScheme: 'dark' })
-    await setDaemonTheme('system')
+    await setDaemonTheme(statefulDaemon, 'system')
     await page.reload()
     await expect(page.locator('html')).not.toHaveAttribute('data-theme')
     await page.getByTestId('skills-tab-zip').click()

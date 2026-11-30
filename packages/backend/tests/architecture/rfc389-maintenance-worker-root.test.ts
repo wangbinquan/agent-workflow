@@ -50,6 +50,8 @@ const FACTORIES = [
   'composeWebhookDeliveryPersistenceFor',
   'createTaskExecutionPersistence',
   'createDrizzleTaskArchiveMaintenanceCommand',
+  // RFC-633 §7.3 / D5: the run statistics projection's archive half, on the Worker's own client.
+  'createObservationArchiveParticipant',
   'composeWorkspacePreparationMaintenance',
   'createWorkerWorkspaceMaintenanceCommand',
   'composeRepositoryPreparation',

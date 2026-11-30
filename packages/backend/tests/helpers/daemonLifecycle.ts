@@ -1,6 +1,7 @@
 // RFC-379: complete fake provider records exercise the real lifecycle program.
 import {
   DAEMON_BOOT_STEPS,
+  DAEMON_INSTANCE_JOBS,
   DAEMON_RUNTIME_JOBS,
   DAEMON_BACKGROUND_JOBS,
   DAEMON_CLOSE_PARTICIPANTS,
@@ -63,6 +64,10 @@ export function lifecycleFixture(
         factory(id),
       ]),
     ) as unknown as DaemonLifecycleInput['backgroundJobs'],
+    // RFC-633 D9: the every-instance jobs (hint merger, version poller).
+    instanceJobs: Object.fromEntries(
+      DAEMON_INSTANCE_JOBS.map(({ id }) => [id, factory(id)]),
+    ) as unknown as DaemonLifecycleInput['instanceJobs'],
     closeParticipants: Object.fromEntries(
       DAEMON_CLOSE_PARTICIPANTS.map(({ id }) => [
         id,

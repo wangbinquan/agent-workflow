@@ -1,21 +1,8 @@
 # macOS backend suite — nightly.
 #
-# Why a separate workflow (2026-10-14 CI 提速):
-#   * Main CI's wall clock is bounded by the account's concurrency quota
-#     (20 jobs, of which only 5 may be macOS). The twelve macOS backend shards
-#     alone took ~78 runner-minutes per push and sat in front of the macOS e2e
-#     shards, making the macOS queue the critical path of every run.
-#   * The same suite still runs on every push on ubuntu (24 shards, SQLite +
-#     PostgreSQL). macOS-only regressions now surface with ≤ 24h latency, and
-#     `workflow_dispatch` gives pre-merge feedback when a change touches
-#     darwin-specific process / filesystem / git behaviour.
-#
-# The job budget, seed derivation and test command are exactly what ci.yml's
-# macOS legs used (see the history in ci.yml `test-backend`). The shard count
-# follows the same rule as Ubuntu — add runners, keep the budget: 12 → 18 on
-# 2026-10-29, after the RFC-395 corpus put 9-15 min on each of the twelve
-# shards and run 40909866975 cancelled shard 8/12 at the 15-minute budget
-# (its RFC-376 report contract test alone took 215 s).
+# RFC-635 Track D5: upgraded from 18 serial shards to 6 LPT-planned shards using
+# `run-backend-shard.ts --tier=all --workers=3`, Shard-1-only parallel `opencode-ai@latest`,
+# and `AW_TEST_FIXTURE_CACHE_DIR` + `AW_TEST_JOB_IMMUTABLE_ROOT` (saving ~67% macOS runner-min).
 
 name: backend-macos-nightly
 
@@ -35,13 +22,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]
-        shards: [18]
+        shard: [1, 2, 3, 4, 5, 6]
+        shards: [6]
     runs-on: macos-latest
     timeout-minutes: 15
     env:
       # RFC-359 §11.1：macOS runner 没有服务容器，显式声明只跑 SQLite；Ubuntu（ci.yml）仍跑双引擎。
       AW_TEST_PROVIDERS: sqlite
+      AW_TEST_JOB_IMMUTABLE_ROOT: '1'
     steps:
       - uses: actions/checkout@v5
 
@@ -57,16 +45,41 @@ jobs:
           key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
           restore-keys: ${{ runner.os }}-bun-
 
-      - name: Install current opencode (diagnostic compatibility coverage)
+      - name: Install dependencies (and opencode on shard 1 in parallel)
         shell: bash
+        env:
+          MATRIX_SHARD: ${{ matrix.shard }}
         run: |
-          bun install -g opencode-ai@latest
-          export PATH="$HOME/.bun/bin:$PATH"
-          opencode --version
+          set -euo pipefail
+          opencode_pid=""
+          if [ "$MATRIX_SHARD" = "1" ]; then
+            BUN_INSTALL_CACHE_DIR="$RUNNER_TEMP/bun-global-cache" \
+              bun install -g opencode-ai@latest > "$RUNNER_TEMP/opencode-install.log" 2>&1 &
+            opencode_pid=$!
+          fi
+          install_rc=0
+          bun install --frozen-lockfile || install_rc=$?
+          opencode_rc=0
+          if [ -n "$opencode_pid" ]; then
+            wait "$opencode_pid" || opencode_rc=$?
+            cat "$RUNNER_TEMP/opencode-install.log"
+          fi
+          if [ "$install_rc" -ne 0 ]; then
+            echo "::error::bun install failed with exit $install_rc"
+            exit "$install_rc"
+          fi
+          if [ "$opencode_rc" -ne 0 ]; then
+            echo "::error::opencode-ai@latest install failed with exit $opencode_rc"
+            exit "$opencode_rc"
+          fi
+          if [ "$MATRIX_SHARD" = "1" ]; then
+            export PATH="$HOME/.bun/bin:$PATH"
+            opencode --version
+          fi
 
-      - name: Install dependencies
+      - name: Prepare job-local immutable test fixture cache
         shell: bash
-        run: bun install --frozen-lockfile
+        run: echo "AW_TEST_FIXTURE_CACHE_DIR=$RUNNER_TEMP/aw-test-fixtures" >> "$GITHUB_ENV"
 
       - name: Derive reproducible backend test seed
         shell: bash
@@ -78,8 +91,8 @@ jobs:
         env:
           MATRIX_SHARD: ${{ matrix.shard }}
 
-      - name: Test backend (macOS shard — no coverage)
+      - name: Test backend (macOS shard — LPT 3-worker SQLite)
         shell: bash
-        run: bun test --isolate --randomize --seed="$BUN_TEST_SEED" --shard=${{ matrix.shard }}/${{ matrix.shards }}
+        run: bun scripts/ci/run-backend-shard.ts --tier=all --shard=${{ matrix.shard }}/${{ matrix.shards }} --seed="$BUN_TEST_SEED" --workers=3
         env:
           RUN_GIT_NETWORK: '1'

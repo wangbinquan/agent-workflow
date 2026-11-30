@@ -280,7 +280,7 @@ describe('design link workflow wiring', () => {
       readFileSync(resolve(root, '.github/workflows/design-links-nightly.yml'), 'utf8'),
     )
     for (const [job, all, expectedBaseEnv] of [
-      [main.jobs.docs, false, '${{ inputs.links_base_sha }}'],
+      [main.jobs['static-checks'], false, '${{ inputs.links_base_sha }}'],
       [
         entry.jobs['docs-fast-gate'],
         false,

@@ -447,6 +447,50 @@ export function observationWindow(
   return { from: anchor - OBSERVATION_RANGE_MS[preset], to: anchor, future: false }
 }
 
+/**
+ * RFC-633 §7.1: the statistics of a task or case are kept until 366 days after it ended (one that
+ * has not ended is kept). A window is read against that period at its anchor.
+ */
+export const OBSERVATION_RETENTION_MS = 366 * 24 * HOUR_MS
+
+export type ObservationRetention = 'inside' | 'clipped' | 'outside'
+
+/**
+ * Where a window lies against the retention period at `now` (proposal §4.2): wholly before it —
+ * its numbers are gone; starting before it — it is counted from the retention's start, and the
+ * page says so; inside it.
+ */
+export function observationRetentionOf(
+  window: { readonly from: number; readonly to: number },
+  now: number,
+): ObservationRetention {
+  const start = now - OBSERVATION_RETENTION_MS
+  if (window.to <= start) return 'outside'
+  return window.from < start ? 'clipped' : 'inside'
+}
+
+/** A custom range is typed to the minute: within this of a preset it is that preset. */
+const PRESET_TOLERANCE_MS = 60_000
+
+/**
+ * RFC-633 proposal §4.2: a custom range that is one of the presets — it ends now (or later, which
+ * counts as now) and is as long as the preset, to the minute — is shown as that preset, live.
+ * Null for any other range.
+ */
+export function observationPresetOf(
+  from: number,
+  to: number,
+  now: number,
+): ObservationRangePreset | null {
+  if (to < now - PRESET_TOLERANCE_MS) return null
+  const span = Math.min(to, now) - from
+  return (
+    OBSERVATION_RANGE_PRESETS.find(
+      (preset) => Math.abs(span - OBSERVATION_RANGE_MS[preset]) <= PRESET_TOLERANCE_MS,
+    ) ?? null
+  )
+}
+
 export const OBSERVATION_RANGE_ERRORS = [
   'observation.range.error.invalid',
   'observation.range.error.order',

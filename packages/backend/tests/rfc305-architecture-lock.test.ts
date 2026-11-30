@@ -10,7 +10,6 @@ import { existsSync, readdirSync, readFileSync, mkdtempSync } from 'node:fs'
 import { relative, resolve, join } from 'node:path'
 import { PERMISSIONS, SYSTEM_DOMAIN_POINTS } from '@agent-workflow/shared'
 import ts from 'typescript'
-import { backendUnits, packageSrcUnits } from './architecture/census'
 
 import { tmpdir } from 'node:os'
 
@@ -58,24 +57,11 @@ function relativeToRepo(file: string): string {
 // 因此**凡是要扫整棵树的锁都显式写 20_000**，不靠「谁先跑」的运气。
 const parsedSources = new Map<string, ts.SourceFile>()
 const rawTexts = new Map<string, string>()
-let censusIndex: Map<string, { readonly text: string; readonly source: ts.SourceFile }> | null =
-  null
-
-function getCensusIndex(): Map<string, { readonly text: string; readonly source: ts.SourceFile }> {
-  if (censusIndex === null) {
-    censusIndex = new Map()
-    for (const unit of [...backendUnits(REPO_ROOT), ...packageSrcUnits(REPO_ROOT, 'frontend')]) {
-      censusIndex.set(unit.path, { text: unit.text, source: unit.source })
-    }
-  }
-  return censusIndex
-}
 
 function readSourceText(file: string): string {
   const cached = rawTexts.get(file)
   if (cached !== undefined) return cached
-  const fromCensus = getCensusIndex().get(relativeToRepo(file))
-  const text = fromCensus !== undefined ? fromCensus.text : readFileSync(file, 'utf8')
+  const text = readFileSync(file, 'utf8')
   rawTexts.set(file, text)
   return text
 }
@@ -83,12 +69,6 @@ function readSourceText(file: string): string {
 function parse(file: string): ts.SourceFile {
   const cached = parsedSources.get(file)
   if (cached !== undefined) return cached
-  const fromCensus = getCensusIndex().get(relativeToRepo(file))
-  if (fromCensus !== undefined) {
-    parsedSources.set(file, fromCensus.source)
-    rawTexts.set(file, fromCensus.text)
-    return fromCensus.source
-  }
   const text = readSourceText(file)
   const source = ts.createSourceFile(
     file,

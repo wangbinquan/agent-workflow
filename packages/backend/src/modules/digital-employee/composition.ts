@@ -1,4 +1,5 @@
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
+import type { ProcessFactChangeSink } from '@/platform/contracts/processFactChanges'
 import type { PostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
 import type { ExecutionContractParticipant } from '@/modules/execution-contract/public/types'
 import type { EventCenterParticipant } from '@/modules/event-center/public/participants'
@@ -203,6 +204,11 @@ export interface DigitalEmployeeCompositionOptions {
     readonly detailProjectionParticipants?: readonly EmployeeCaseDetailProjectionParticipant[]
     readonly workerId?: string
   }
+  /**
+   * RFC-633 §2.3 / D7: told when a case's facts changed without an event — a published
+   * lifecycle outbox entry, rounds, metering receipts, members and owner. Absent: nobody listens.
+   */
+  readonly processFactChanges?: ProcessFactChangeSink
   readonly now?: () => number
   readonly id?: () => string
 }
@@ -536,6 +542,9 @@ function composeDigitalEmployeeFromPersistence(
               : service.ensureExecutionPolicyFromLimits(await options.retryLimits.current()),
           inputUploads: inputUploadStore,
           inputArtifacts,
+          ...(options.processFactChanges === undefined
+            ? {}
+            : { processFactChanges: options.processFactChanges }),
           ...(options.now === undefined ? {} : { now: options.now }),
           ...(options.id === undefined ? {} : { id: options.id }),
           ...(options.runtime.workerId === undefined ? {} : { workerId: options.runtime.workerId }),
@@ -765,12 +774,14 @@ export function composeDigitalEmployee(
       options.typePackageDriftPolicy === 'draft-overlay'
         ? withTypePackageDraftOverlay(persisted)
         : persisted,
-    runtime: createRuntimePersistence(
-      options.db,
-      options.runtime === undefined
+    runtime: createRuntimePersistence(options.db, {
+      ...(options.runtime === undefined
         ? {}
-        : { reactionAdmission: options.runtime.reactionExecution.admission },
-    ),
+        : { reactionAdmission: options.runtime.reactionExecution.admission }),
+      ...(options.processFactChanges === undefined
+        ? {}
+        : { processFactChanges: options.processFactChanges }),
+    }),
     reactionArtifacts: createReactionArtifactPersistence(options.db),
     inputUploads: createEmployeeInputUploadPersistence(options.db),
     migrationStatus: () => writerCutover.analyze(),

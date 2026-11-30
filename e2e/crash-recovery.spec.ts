@@ -45,9 +45,9 @@ import {
 // Crash-recovery loop touches the database multiple times across daemon
 // restarts; default 90s timeout is enough but bump locally if the e2e box
 // is slow.
-// Every case owns its daemon/home. Keep file order, but retry only the failed case.
+// Every case owns its daemon/home and ephemeral port; run concurrently across workers (RFC-635 A4).
 // Companion graceful-shutdown case runs in `e2e/crash-recovery-sigterm.spec.ts`.
-test.describe.configure({ mode: 'default' })
+test.describe.configure({ mode: 'parallel' })
 test.setTimeout(120_000)
 
 test('SIGKILL daemon mid-task → restart → task=interrupted → click Resume → done', async ({

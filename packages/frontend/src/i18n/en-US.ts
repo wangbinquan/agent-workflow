@@ -46,6 +46,10 @@ export const enUS: Resources = {
   columnChart: {
     noSample: 'No sample',
   },
+  progressBar: {
+    percent: '{{percent}}%',
+    indeterminate: 'In progress',
+  },
   capabilityFlow: {
     kind: { program: 'Program', script: 'Script', ai: 'AI', invoke: 'Sub-sequence' },
     parallel: 'Sharded',

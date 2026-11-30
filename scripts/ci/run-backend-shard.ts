@@ -25,7 +25,11 @@ import {
   planBackendShards,
   type BackendTestTier,
 } from './backend-shards'
-import { partitionBackendCoreChannels } from './backend-shared-pool'
+import {
+  isKnownPureSqliteBackendTest,
+  isPureSqliteUnitBatchFile,
+  partitionBackendCoreChannels,
+} from './backend-shared-pool'
 import { rewritePostgresqlDatabaseUrl } from './run-postgresql-gate'
 
 const SLOT_DB_NAME_PATTERN = /^[a-z][a-z0-9_]{0,62}$/
@@ -43,6 +47,7 @@ export interface RunBackendShardOptions {
   timingsOut: string
   coverage: boolean
   workers?: number
+  pgWorkers?: number
 }
 
 export interface RunBackendShardHooks {
@@ -65,10 +70,11 @@ export function parseRunBackendShardArgs(args: readonly string[]): RunBackendSha
   let timingsOut: string | undefined
   let coverage = false
   let workers = 1
+  let rawPgWorkers: number | undefined
 
-  const parseWorkers = (raw: string | undefined): number => {
+  const parseCount = (flag: string, raw: string | undefined): number => {
     if (raw === undefined || !/^[1-8]$/.test(raw)) {
-      throw new Error(`Invalid --workers value '${raw ?? '(missing)'}': expected integer 1..8`)
+      throw new Error(`Invalid ${flag} value '${raw ?? '(missing)'}': expected integer 1..8`)
     }
     return Number(raw)
   }
@@ -84,17 +90,27 @@ export function parseRunBackendShardArgs(args: readonly string[]): RunBackendSha
     else if (arg === '--timings-out') timingsOut = args[++index]
     else if (arg.startsWith('--timings-out=')) timingsOut = arg.slice('--timings-out='.length)
     else if (arg === '--coverage') coverage = true
-    else if (arg === '--workers') workers = parseWorkers(args[++index])
-    else if (arg.startsWith('--workers=')) workers = parseWorkers(arg.slice('--workers='.length))
+    else if (arg === '--workers') workers = parseCount('--workers', args[++index])
+    else if (arg.startsWith('--workers='))
+      workers = parseCount('--workers', arg.slice('--workers='.length))
+    else if (arg === '--pg-workers') rawPgWorkers = parseCount('--pg-workers', args[++index])
+    else if (arg.startsWith('--pg-workers='))
+      rawPgWorkers = parseCount('--pg-workers', arg.slice('--pg-workers='.length))
     else throw new Error(`Unknown argument: ${arg}`)
   }
   if (!tierArg || !shardArg || !seed || !/^\d+$/.test(seed) || !timingsOut)
     throw new Error(
-      'Usage: bun scripts/ci/run-backend-shard.ts --tier=<core|migration|all> --shard=N/M --seed=SEED --timings-out=PATH [--coverage] [--workers=1..8]',
+      'Usage: bun scripts/ci/run-backend-shard.ts --tier=<core|migration|all> --shard=N/M --seed=SEED --timings-out=PATH [--coverage] [--workers=1..8] [--pg-workers=1..8]',
     )
+  const pgWorkers = rawPgWorkers ?? workers
+  if (pgWorkers > workers) {
+    throw new Error(
+      `Invalid --pg-workers value '${pgWorkers}': must be less than or equal to --workers (${workers})`,
+    )
+  }
   const tier = parseBackendTestTier(tierArg)
   const { current, total } = parseShardSpec(shardArg)
-  return { tier, current, total, seed, timingsOut, coverage, workers }
+  return { tier, current, total, seed, timingsOut, coverage, workers, pgWorkers }
 }
 
 const MULTI_WORKER_TEST_TIMEOUT_MS = 15_000
@@ -133,6 +149,8 @@ export function buildShardWorkerEnv(
   workerHome: string,
   workerTmp: string,
   slotUrl?: string,
+  templateSlot?: number,
+  extraEnv?: Record<string, string | undefined>,
 ): Record<string, string | undefined> {
   const env: Record<string, string | undefined> = {
     ...baseEnv,
@@ -142,6 +160,7 @@ export function buildShardWorkerEnv(
     TMPDIR: workerTmp,
     TMP: workerTmp,
     TEMP: workerTmp,
+    ...(baseEnv.CI === 'true' ? { AW_TEST_JOB_IMMUTABLE_ROOT: '1' } : {}),
   }
   if (slotUrl) {
     for (const key of PG_URL_ENV_KEYS) {
@@ -149,6 +168,20 @@ export function buildShardWorkerEnv(
       if (typeof existing === 'string' && existing.trim().length > 0) {
         env[key] = slotUrl
       }
+    }
+  }
+  if (
+    templateSlot !== undefined &&
+    Number.isInteger(templateSlot) &&
+    templateSlot >= 0 &&
+    templateSlot <= 7
+  ) {
+    env.AW_TEST_PG_TEMPLATE_SLOT = String(templateSlot)
+  }
+  if (extraEnv) {
+    for (const [key, value] of Object.entries(extraEnv)) {
+      if (value === undefined) delete env[key]
+      else env[key] = value
     }
   }
   return env
@@ -398,9 +431,14 @@ export interface ShardExecutionUnit {
   readonly isolate: boolean
   readonly files: readonly string[]
   readonly weightMs: number
+  /** RFC-635 B6: Fail-closed flag; false only when every file is AST-locked zero-PG pure SQLite. */
+  readonly usesPg: boolean
+  /** RFC-635 B1: Injects `AW_TEST_SHARED_APP_POOL=1` so `setup.ts` resets registered singletons between tests. */
+  readonly sharedAppPool?: boolean
 }
 
 const SQLITE_INMEMORY_CHUNK_TARGET_FILES = 40
+const SQLITE_APP_CHUNK_TARGET_FILES = 35
 
 function splitFilesLpt(
   files: readonly string[],
@@ -438,11 +476,13 @@ export function buildShardExecutionUnits(options: {
   readonly tier: BackendTestTier
   readonly coverage: boolean
   readonly workers: number
+  readonly pgWorkers?: number
   readonly weights: Readonly<Record<string, number>>
   readonly baseEnv?: Record<string, string | undefined>
 }): ShardExecutionUnit[] {
   const { selectedFiles, tier, workers, weights } = options
   const env = options.baseEnv ?? {}
+  const pgWorkers = Math.max(1, Math.min(options.pgWorkers ?? workers, workers))
   const defaultWeightMs = tier === 'core' ? 1_000 : 10_000
   const weightOf = (file: string): number => {
     const known = weights[file]
@@ -453,41 +493,52 @@ export function buildShardExecutionUnits(options: {
   const sumWeight = (files: readonly string[]) =>
     files.reduce((sum, file) => sum + weightOf(file), 0)
 
-  const { sharedReadOnly, sharedSqliteMigration, sharedSqliteInMemory, isolated } =
+  const { sharedReadOnly, sharedSqliteMigration, sharedSqliteInMemory, sharedSqliteApp, isolated } =
     partitionBackendCoreChannels(selectedFiles)
 
-  // RFC-634: pure read-only and SQLite-migration batches are safe on both `core` and `all`
-  // (including `--coverage`, where each execution unit gets its own `coverageDir` merged via
-  // `mergeLcovReports`). `SQLITE_INMEMORY_BATCH_POOL_FILES` is strictly triple-gated to pure
-  // SQLite `core` runs (`tier === 'core' && !hasPostgresqlUrl && AW_TEST_PROVIDERS === 'sqlite'`).
+  // RFC-634 / RFC-635 B1:
+  // - Read-only & SQLite-migration batches are safe on both `core` and `all` (including `--coverage`).
+  // - Full `SQLITE_INMEMORY_BATCH_POOL_FILES` and `SQLITE_APP_BATCH_POOL_FILES` (which include
+  //   `describeEachProvider` files) are strictly triple-gated to pure-SQLite `core` runs
+  //   (`tier === 'core' && !hasPostgresqlUrl && AW_TEST_PROVIDERS === 'sqlite'`).
+  // - On `tier === 'all'` (Nightly dual-engine), the AST-verified zero-PG subset
+  //   (`PURE_SQLITE_UNIT_BATCH_FILES`) of `inmemory` and `app` is still batched non-isolated.
   const allowPureSharedBatches = tier === 'core' || tier === 'all'
   const hasPostgresqlUrl = firstConfiguredPostgresqlUrl(env) !== undefined
-  const allowSqliteInMemoryBatch =
+  const allowFullSqliteCoreBatches =
     tier === 'core' && !hasPostgresqlUrl && env.AW_TEST_PROVIDERS?.trim() === 'sqlite'
 
   const activeSharedReadOnly = allowPureSharedBatches ? sharedReadOnly : []
   const activeSharedSqliteMigration = allowPureSharedBatches ? sharedSqliteMigration : []
-  const activeSharedSqliteInMemory = allowSqliteInMemoryBatch ? sharedSqliteInMemory : []
+
+  const activeSharedSqliteInMemory = allowFullSqliteCoreBatches
+    ? sharedSqliteInMemory
+    : tier === 'all'
+      ? sharedSqliteInMemory.filter(isPureSqliteUnitBatchFile)
+      : []
+  const remainingSqliteInMemory = allowFullSqliteCoreBatches
+    ? []
+    : tier === 'all'
+      ? sharedSqliteInMemory.filter((file) => !isPureSqliteUnitBatchFile(file))
+      : sharedSqliteInMemory
+
+  const activeSharedSqliteApp = allowFullSqliteCoreBatches
+    ? sharedSqliteApp
+    : tier === 'all'
+      ? sharedSqliteApp.filter(isPureSqliteUnitBatchFile)
+      : []
+  const remainingSqliteApp = allowFullSqliteCoreBatches
+    ? []
+    : tier === 'all'
+      ? sharedSqliteApp.filter((file) => !isPureSqliteUnitBatchFile(file))
+      : sharedSqliteApp
+
   const isolatedFiles = [
     ...isolated,
     ...(allowPureSharedBatches ? [] : [...sharedReadOnly, ...sharedSqliteMigration]),
-    ...(allowSqliteInMemoryBatch ? [] : sharedSqliteInMemory),
+    ...remainingSqliteInMemory,
+    ...remainingSqliteApp,
   ].sort((a, b) => a.localeCompare(b))
-
-  const hasAnyShared =
-    activeSharedReadOnly.length > 0 ||
-    activeSharedSqliteMigration.length > 0 ||
-    activeSharedSqliteInMemory.length > 0
-
-  if (!hasAnyShared) {
-    const buckets = splitFilesLpt(selectedFiles, weights, workers, defaultWeightMs)
-    return buckets.map((bucket, idx) => ({
-      label: `isolated-${idx + 1}`,
-      isolate: true,
-      files: bucket.files,
-      weightMs: bucket.weightMs,
-    }))
-  }
 
   const sharedUnits: ShardExecutionUnit[] = []
   if (activeSharedReadOnly.length > 0) {
@@ -496,6 +547,7 @@ export function buildShardExecutionUnits(options: {
       isolate: false,
       files: activeSharedReadOnly,
       weightMs: sumWeight(activeSharedReadOnly),
+      usesPg: false,
     })
   }
   if (activeSharedSqliteMigration.length > 0) {
@@ -504,6 +556,7 @@ export function buildShardExecutionUnits(options: {
       isolate: false,
       files: activeSharedSqliteMigration,
       weightMs: sumWeight(activeSharedSqliteMigration),
+      usesPg: false,
     })
   }
   if (activeSharedSqliteInMemory.length > 0) {
@@ -513,6 +566,7 @@ export function buildShardExecutionUnits(options: {
         isolate: false,
         files: activeSharedSqliteInMemory,
         weightMs: sumWeight(activeSharedSqliteInMemory),
+        usesPg: false,
       })
     } else {
       const chunkCount = Math.max(
@@ -528,6 +582,36 @@ export function buildShardExecutionUnits(options: {
           isolate: false,
           files: chunk.files,
           weightMs: chunk.weightMs,
+          usesPg: false,
+        })
+      }
+    }
+  }
+  if (activeSharedSqliteApp.length > 0) {
+    if (workers <= 1) {
+      sharedUnits.push({
+        label: 'shared-sqlite-app',
+        isolate: false,
+        files: activeSharedSqliteApp,
+        weightMs: sumWeight(activeSharedSqliteApp),
+        usesPg: false,
+        sharedAppPool: true,
+      })
+    } else {
+      const chunkCount = Math.max(
+        1,
+        Math.ceil(activeSharedSqliteApp.length / SQLITE_APP_CHUNK_TARGET_FILES),
+      )
+      const chunks = splitFilesLpt(activeSharedSqliteApp, weights, chunkCount, defaultWeightMs)
+      for (let idx = 0; idx < chunks.length; idx++) {
+        const chunk = chunks[idx]!
+        sharedUnits.push({
+          label: chunks.length === 1 ? 'shared-sqlite-app' : `shared-sqlite-app-${idx + 1}`,
+          isolate: false,
+          files: chunk.files,
+          weightMs: chunk.weightMs,
+          usesPg: false,
+          sharedAppPool: true,
         })
       }
     }
@@ -543,9 +627,65 @@ export function buildShardExecutionUnits(options: {
         isolate: true,
         files: isolatedFiles,
         weightMs: sumWeight(isolatedFiles),
+        usesPg: isolatedFiles.some((file) => !isKnownPureSqliteBackendTest(file)),
       })
     }
     return units
+  }
+
+  // RFC-635 B6: When PG concurrency is capped below total worker concurrency (`pgWorkers < workers`),
+  // explicitly separate fail-closed PG isolated files (`usesPg = true`) from AST-verified pure-SQLite
+  // isolated files (`usesPg = false`), chunking non-PG isolated files into `Math.max(workers, 2 * workers)`
+  // fine-grained buckets so the extra non-PG worker and any early-finishing PG workers drain them
+  // with zero head-of-line blocking.
+  if (pgWorkers < workers) {
+    const pgIsolated = isolatedFiles.filter((file) => !isKnownPureSqliteBackendTest(file))
+    const nonPgIsolated = isolatedFiles.filter((file) => isKnownPureSqliteBackendTest(file))
+    const units: ShardExecutionUnit[] = [...sharedUnits]
+    if (pgIsolated.length > 0) {
+      const pgBuckets = splitFilesLpt(pgIsolated, weights, pgWorkers, defaultWeightMs)
+      for (let idx = 0; idx < pgBuckets.length; idx++) {
+        const bucket = pgBuckets[idx]!
+        units.push({
+          label: `isolated-pg-${idx + 1}`,
+          isolate: true,
+          files: bucket.files,
+          weightMs: bucket.weightMs,
+          usesPg: true,
+        })
+      }
+    }
+    if (nonPgIsolated.length > 0) {
+      const nonPgBuckets = splitFilesLpt(
+        nonPgIsolated,
+        weights,
+        Math.max(workers, 2 * workers),
+        defaultWeightMs,
+      )
+      for (let idx = 0; idx < nonPgBuckets.length; idx++) {
+        const bucket = nonPgBuckets[idx]!
+        units.push({
+          label: `isolated-nonpg-${idx + 1}`,
+          isolate: true,
+          files: bucket.files,
+          weightMs: bucket.weightMs,
+          usesPg: false,
+        })
+      }
+    }
+    units.sort((a, b) => b.weightMs - a.weightMs || a.label.localeCompare(b.label))
+    return units
+  }
+
+  if (sharedUnits.length === 0) {
+    const buckets = splitFilesLpt(isolatedFiles, weights, workers, defaultWeightMs)
+    return buckets.map((bucket, idx) => ({
+      label: `isolated-${idx + 1}`,
+      isolate: true,
+      files: bucket.files,
+      weightMs: bucket.weightMs,
+      usesPg: bucket.files.some((file) => !isKnownPureSqliteBackendTest(file)),
+    }))
   }
 
   // RFC-634: lane-preseeded LPT for `workers > 1`. Seed virtual worker lane loads with
@@ -594,11 +734,26 @@ export function buildShardExecutionUnits(options: {
       isolate: true,
       files: bucket.files,
       weightMs: bucket.weightMs,
+      usesPg: bucket.files.some((file) => !isKnownPureSqliteBackendTest(file)),
     })
   }
 
   units.sort((a, b) => b.weightMs - a.weightMs || a.label.localeCompare(b.label))
   return units
+}
+
+function buildSingleWorkerUnitEnv(
+  baseEnv: Record<string, string | undefined>,
+  unit: ShardExecutionUnit,
+): Record<string, string | undefined> | undefined {
+  const needsSharedAppPool = unit.sharedAppPool === true
+  const needsImmutableRoot = baseEnv.CI === 'true'
+  if (!needsSharedAppPool && !needsImmutableRoot) return undefined
+  return {
+    ...baseEnv,
+    ...(needsSharedAppPool ? { AW_TEST_SHARED_APP_POOL: '1' } : {}),
+    ...(needsImmutableRoot ? { AW_TEST_JOB_IMMUTABLE_ROOT: '1' } : {}),
+  }
 }
 
 export async function runBackendShard(
@@ -610,6 +765,10 @@ export async function runBackendShard(
   const workers = options.workers ?? 1
   if (!Number.isInteger(workers) || workers < 1 || workers > 8) {
     throw new Error(`Invalid workers count: ${workers}`)
+  }
+  const pgWorkers = options.pgWorkers ?? workers
+  if (!Number.isInteger(pgWorkers) || pgWorkers < 1 || pgWorkers > workers) {
+    throw new Error(`Invalid pgWorkers count: ${pgWorkers} (must be 1..${workers})`)
   }
 
   const allFiles = filterBackendTestsByTier(discoverBackendTests(repoRoot), options.tier)
@@ -634,6 +793,7 @@ export async function runBackendShard(
     tier: options.tier,
     coverage: options.coverage,
     workers,
+    pgWorkers,
     weights,
     baseEnv,
   })
@@ -650,7 +810,10 @@ export async function runBackendShard(
       },
       onlyUnit.files,
     )
-    const exitCode = await spawn(command, repoRoot)
+    const unitEnv = buildSingleWorkerUnitEnv(baseEnv, onlyUnit)
+    const exitCode = unitEnv
+      ? await spawn(command, repoRoot, unitEnv)
+      : await spawn(command, repoRoot)
     if (exitCode === 0) {
       readVerifiedTimingsMap(timingsPath, selectedFiles)
     }
@@ -662,19 +825,21 @@ export async function runBackendShard(
   const workRoot = mkdtempSync(join(tmpdir(), 'aw-backend-shard-'))
   const pgBaseUrl = firstConfiguredPostgresqlUrl(baseEnv)
   const activeWorkers = Math.min(workers, units.length)
-  const needsSlotDbs = activeWorkers > 1 && pgBaseUrl !== undefined
+  const pgUnitCount = units.filter((unit) => unit.usesPg).length
+  const pgSlotCount =
+    activeWorkers > 1 && pgBaseUrl !== undefined ? Math.min(pgWorkers, pgUnitCount) : 0
   const provisionSlot = hooks.provisionSlot ?? defaultProvisionSlot
   const cleanupSlot = hooks.cleanupSlot ?? defaultCleanupSlot
-  const createdSlots: { workerIndex: number; dbName: string; slotUrl: string }[] = []
+  const createdSlots: { slotIndex: number; dbName: string; slotUrl: string }[] = []
   const cleanupErrors: Error[] = []
 
   try {
-    if (needsSlotDbs && pgBaseUrl) {
-      for (let workerIndex = 0; workerIndex < activeWorkers; workerIndex++) {
-        const dbName = `aw_shard_slot_${process.pid}_${workerIndex}`
+    if (pgSlotCount > 0 && pgBaseUrl) {
+      for (let slotIndex = 0; slotIndex < pgSlotCount; slotIndex++) {
+        const dbName = `aw_shard_slot_${process.pid}_${slotIndex}`
         const slotUrl = rewritePostgresqlDatabaseUrl(pgBaseUrl, dbName)
         await provisionSlot(pgBaseUrl, dbName)
-        createdSlots.push({ workerIndex, dbName, slotUrl })
+        createdSlots.push({ slotIndex, dbName, slotUrl })
       }
     }
 
@@ -707,25 +872,53 @@ export async function runBackendShard(
           },
           unit.files,
         )
-        const exitCode = await spawn(command, repoRoot)
+        const unitEnv = buildSingleWorkerUnitEnv(baseEnv, unit)
+        const exitCode = unitEnv
+          ? await spawn(command, repoRoot, unitEnv)
+          : await spawn(command, repoRoot)
         if (exitCode !== 0) {
           return { selectedFiles, estimatedMs, exitCode }
         }
       }
     } else {
-      let nextUnit = 0
+      // RFC-635 B6: Slot-aware dual-semaphore dispatcher eliminating head-of-line blocking.
+      const pending = Array.from({ length: units.length }, (_, idx) => idx)
+      const freePgSlots = [...createdSlots]
+      const pgSlotWaiters: Array<() => void> = []
+      const wakeAllWaiters = () => {
+        while (pgSlotWaiters.length > 0) pgSlotWaiters.shift()!()
+      }
       const exitCodes: number[] = Array.from({ length: units.length }, () => 0)
+
       const runWorker = async (workerIndex: number) => {
         const workerHome = join(workRoot, `w${workerIndex}`, 'home')
         const workerTmp = join(workRoot, `w${workerIndex}`, 'tmp')
         mkdirSync(workerHome, { recursive: true })
         mkdirSync(workerTmp, { recursive: true })
-        const slot = createdSlots.find((entry) => entry.workerIndex === workerIndex)
-        const workerEnv = buildShardWorkerEnv(baseEnv, workerHome, workerTmp, slot?.slotUrl)
 
-        while (true) {
-          const idx = nextUnit++
-          if (idx >= units.length) break
+        while (pending.length > 0) {
+          let pickPos = -1
+          let acquiredSlot: { slotIndex: number; dbName: string; slotUrl: string } | undefined
+
+          if (!pgBaseUrl || freePgSlots.length > 0) {
+            pickPos = 0
+            const candidate = units[pending[0]!]!
+            if (pgBaseUrl && candidate.usesPg) {
+              acquiredSlot = freePgSlots.shift()!
+            }
+          } else {
+            // All PG slots are currently busy: skip head-of-line PG units and dispatch the
+            // heaviest non-PG unit so CPU workers stay saturated.
+            pickPos = pending.findIndex((unitIdx) => !units[unitIdx]!.usesPg)
+            if (pickPos === -1) {
+              await new Promise<void>((resolveWait) => pgSlotWaiters.push(resolveWait))
+              continue
+            }
+          }
+
+          const idx = pending.splice(pickPos, 1)[0]!
+          if (pending.length === 0) wakeAllWaiters()
+
           const unit = units[idx]!
           const meta = unitTimings[idx]!
           if (meta.coverageDir) mkdirSync(meta.coverageDir, { recursive: true })
@@ -741,7 +934,29 @@ export async function runBackendShard(
             },
             unit.files,
           )
-          exitCodes[idx] = await spawn(command, repoRoot, workerEnv)
+          const extraEnv: Record<string, string | undefined> = {}
+          if (unit.sharedAppPool) extraEnv.AW_TEST_SHARED_APP_POOL = '1'
+          if (pgBaseUrl && !unit.usesPg) {
+            for (const key of PG_URL_ENV_KEYS) extraEnv[key] = undefined
+            extraEnv.AW_TEST_PG_TEMPLATE_SLOT = undefined
+          }
+          const unitEnv = buildShardWorkerEnv(
+            baseEnv,
+            workerHome,
+            workerTmp,
+            acquiredSlot?.slotUrl,
+            acquiredSlot?.slotIndex,
+            Object.keys(extraEnv).length > 0 ? extraEnv : undefined,
+          )
+          try {
+            exitCodes[idx] = await spawn(command, repoRoot, unitEnv)
+          } finally {
+            if (acquiredSlot) {
+              freePgSlots.push(acquiredSlot)
+              freePgSlots.sort((a, b) => a.slotIndex - b.slotIndex)
+              wakeAllWaiters()
+            }
+          }
         }
       }
 

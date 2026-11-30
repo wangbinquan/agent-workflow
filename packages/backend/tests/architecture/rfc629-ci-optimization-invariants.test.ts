@@ -8,22 +8,61 @@ import ts from 'typescript'
 import { parse as parseYaml } from 'yaml'
 import { filterBackendTestsByTier } from '../../../../scripts/ci/backend-shards'
 import {
+  PURE_SQLITE_MIGRATION_TEST_FILES,
+  PURE_SQLITE_UNIT_BATCH_FILES,
   SHARED_BATCH_POOL_FILES,
   SHARED_CORPUS_CLUSTER_FILES,
+  SQLITE_APP_BATCH_POOL_FILES,
   SQLITE_INMEMORY_BATCH_POOL_FILES,
   SQLITE_MIGRATION_BATCH_POOL_FILES,
 } from '../../../../scripts/ci/backend-shared-pool'
-import { isFrontendTestOnlyPath } from '../../../../scripts/ci/classify-ci-changes'
+import {
+  BACKEND_TEST_META_GUARD_FILES,
+  FRONTEND_TEST_META_GUARD_FILES,
+  IMPORTED_BACKEND_TEST_FILES,
+  IMPORTED_FRONTEND_TEST_FILES,
+  isBackendTestOnlyPath,
+  isFrontendTestOnlyPath,
+} from '../../../../scripts/ci/classify-ci-changes'
 import { OS_CORE_E2E_SPECS } from '../../../../scripts/ci/e2e-shards'
 import {
   BACKEND_DOC_CONTRACT_TESTS,
   BACKEND_E2E_CONTRACT_TESTS,
   BACKEND_FRONTEND_CONTRACT_TESTS,
   BACKEND_FRONTEND_FAST_PATH_TESTS,
+  BACKEND_TIMINGS_CONTRACT_TESTS,
+  BACKEND_VISUAL_CONTRACT_TESTS,
 } from '../../../../scripts/ci/run-backend-frontend-contract-tests'
 import { FRONTEND_CROSS_PACKAGE_TESTS } from '../../../../scripts/ci/run-frontend-contract-tests'
 
 const REPO_ROOT = resolve(import.meta.dir, '../../../..')
+
+// RFC-635 B5: file-level shared AST & text caches eliminate 3-4x duplicate TypeScript parses
+// across the backend/frontend/E2E invariant suites while staying 100% safe for synthetic fixtures.
+const SOURCE_FILE_CACHE = new Map<string, { text: string; source: ts.SourceFile }>()
+const REPO_FILE_TEXT_CACHE = new Map<string, string | null>()
+
+function parseCachedSourceFile(relPath: string, sourceText: string): ts.SourceFile {
+  const cached = SOURCE_FILE_CACHE.get(relPath)
+  if (cached && cached.text === sourceText) return cached.source
+  const source = ts.createSourceFile(
+    relPath,
+    sourceText,
+    ts.ScriptTarget.Latest,
+    true,
+    relPath.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+  )
+  SOURCE_FILE_CACHE.set(relPath, { text: sourceText, source })
+  return source
+}
+
+function readCachedRepoFile(relPath: string): string | null {
+  if (REPO_FILE_TEXT_CACHE.has(relPath)) return REPO_FILE_TEXT_CACHE.get(relPath)!
+  const abs = resolve(REPO_ROOT, relPath)
+  const text = existsSync(abs) && statSync(abs).isFile() ? readFileSync(abs, 'utf8') : null
+  REPO_FILE_TEXT_CACHE.set(relPath, text)
+  return text
+}
 
 function walkFiles(
   dir: string,
@@ -85,13 +124,7 @@ export function analyzeFrontendSource(
   relPath: string,
   sourceText: string,
 ): { crossPackage: string[]; localImports: string[] } {
-  const source = ts.createSourceFile(
-    relPath,
-    sourceText,
-    ts.ScriptTarget.Latest,
-    true,
-    relPath.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
-  )
+  const source = parseCachedSourceFile(relPath, sourceText)
   const fileDir = posix.dirname(relPath)
   const crossPackage = new Set<string>()
   const localImports = new Set<string>()
@@ -385,13 +418,7 @@ const BACKEND_TEST_FILE_REF = /(?:^|\/)packages\/backend\/tests\/.*\.(?:test|spe
  * file, keeping `isBackendTestOnlyPath()` (`run_e2e=false`) airtight.
  */
 export function findE2eBackendTestReferences(relPath: string, sourceText: string): string[] {
-  const source = ts.createSourceFile(
-    relPath,
-    sourceText,
-    ts.ScriptTarget.Latest,
-    true,
-    relPath.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
-  )
+  const source = parseCachedSourceFile(relPath, sourceText)
   const fileDir = posix.dirname(relPath)
   const hits = new Set<string>()
 
@@ -912,13 +939,7 @@ export function analyzeSharedBatchPurity(
   resolveImport: (fromRelPath: string, specifier: string) => string | null,
 ): SharedBatchFileAnalysis {
   const checkIoVectors = !SHARED_BATCH_AUDITED_READONLY_LEAVES.has(relPath)
-  const source = ts.createSourceFile(
-    relPath,
-    text,
-    ts.ScriptTarget.Latest,
-    true,
-    relPath.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
-  )
+  const source = parseCachedSourceFile(relPath, text)
   const violations = new Set<string>()
   const valueImports = new Set<string>()
   const fsNamespaceAliases = new Set<string>(['fs', 'fsPromises'])
@@ -1354,7 +1375,7 @@ export function analyzeBackendFrontendContractSource(
   text: string,
   resolveLocalHelper: (fromRelPath: string, specifier: string) => string | null,
 ): { hits: string[]; helpers: string[] } {
-  const source = ts.createSourceFile(relPath, text, ts.ScriptTarget.Latest, true)
+  const source = parseCachedSourceFile(relPath, text)
   const fileDir = posix.dirname(relPath)
   const hits = new Set<string>()
   const helpers = new Set<string>()
@@ -1810,7 +1831,7 @@ describe('RFC-631 backend shared batch purity & frontend-contract bidirectional 
       )
     }
     const migrationPgHelperPattern =
-      /\b(?:describeQ3PhaseBoundary|describeV[123]Providers|describeV3CrossProvider|describeRfc398Postgresql)\b/
+      /(?:^|[^\w/])(?:describeQ3PhaseBoundary|describeV[123]Providers|describeV3CrossProvider|describeRfc398Postgresql)\s*\(/
     for (const file of BACKEND_FRONTEND_FAST_PATH_TESTS) {
       expect(existsSync(resolve(REPO_ROOT, file)), `missing fast-path file: ${file}`).toBe(true)
       if (!file.startsWith('packages/backend/tests/architecture/')) {
@@ -2114,13 +2135,7 @@ export function analyzeSqliteMigrationBatchPurity(
   resolveImport: (fromRelPath: string, specifier: string) => string | null,
 ): { violations: string[]; valueImports: string[] } {
   const isAuditedSupport = SQLITE_MIGRATION_AUDITED_SUPPORT_FILES.has(relPath)
-  const source = ts.createSourceFile(
-    relPath,
-    text,
-    ts.ScriptTarget.Latest,
-    true,
-    relPath.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
-  )
+  const source = parseCachedSourceFile(relPath, text)
   const violations = new Set<string>()
   const valueImports = new Set<string>()
 
@@ -2416,13 +2431,7 @@ function matchesFrontendTestOnlyCandidate(candidate: string): boolean {
  * on pure frontend unit-test diffs airtight.
  */
 export function findFrontendTestOnlyReferences(relPath: string, sourceText: string): string[] {
-  const source = ts.createSourceFile(
-    relPath,
-    sourceText,
-    ts.ScriptTarget.Latest,
-    true,
-    relPath.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
-  )
+  const source = parseCachedSourceFile(relPath, sourceText)
   const fileDir = posix.dirname(relPath)
   const hits = new Set<string>()
 
@@ -2733,13 +2742,7 @@ export function analyzeSqliteInMemoryBatchPurity(
 ): { violations: string[]; valueImports: string[] } {
   const isAuditedSupport = SQLITE_INMEMORY_AUDITED_SUPPORT_FILES.has(relPath)
   const isTestSide = relPath.startsWith('packages/backend/tests/')
-  const source = ts.createSourceFile(
-    relPath,
-    text,
-    ts.ScriptTarget.Latest,
-    true,
-    relPath.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
-  )
+  const source = parseCachedSourceFile(relPath, text)
   const violations = new Set<string>()
   const valueImports = new Set<string>()
   const fsNamespaceAliases = new Set<string>(['fs', 'fsPromises'])
@@ -3115,13 +3118,7 @@ const VITEST_DOM_GLOBAL_ROOTS = new Set([
 ])
 
 export function analyzeFrontendSourceGuardPurity(relPath: string, text: string): string[] {
-  const source = ts.createSourceFile(
-    relPath,
-    text,
-    ts.ScriptTarget.Latest,
-    true,
-    relPath.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
-  )
+  const source = parseCachedSourceFile(relPath, text)
   const violations = new Set<string>()
   const checkSpec = (spec: string) => {
     if (
@@ -3189,13 +3186,7 @@ export function analyzeFrontendSourceGuardPurity(relPath: string, text: string):
 }
 
 export function analyzeFrontendDomSharedPurity(relPath: string, text: string): string[] {
-  const source = ts.createSourceFile(
-    relPath,
-    text,
-    ts.ScriptTarget.Latest,
-    true,
-    relPath.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
-  )
+  const source = parseCachedSourceFile(relPath, text)
   const violations = new Set<string>()
   const checkSpec = (spec: string) => {
     if (/(?:^|\/)(?:canvasClipboard|usePresence|useWebSocket)(?:\.tsx?)?$/.test(spec)) {
@@ -3250,14 +3241,15 @@ export function analyzeFrontendDomSharedPurity(relPath: string, text: string): s
         const recv = unwrapExpr(expr.expression)
         const prop = expr.name.text
         if (ts.isIdentifier(recv) && recv.text === 'vi') {
+          // RFC-635 Track E3: `packages/frontend/tests/setup.ts` invokes `vi.unstubAllGlobals()`
+          // and `vi.unstubAllEnvs()` in `afterEach`, so `vi.stubGlobal` and `vi.stubEnv` are
+          // safe in `dom-shared` while module-graph mutators stay quarantined in `dom-isolated`.
           if (
             prop === 'mock' ||
             prop === 'hoisted' ||
             prop === 'doMock' ||
             prop === 'unmock' ||
-            prop === 'resetModules' ||
-            prop === 'stubGlobal' ||
-            prop === 'stubEnv'
+            prop === 'resetModules'
           ) {
             violations.add(`vi.${prop}`)
           }
@@ -3347,13 +3339,7 @@ export function analyzeFrontendDomSharedPurity(relPath: string, text: string): s
 }
 
 export function findSnapshotDirReferences(relPath: string, text: string): string[] {
-  const source = ts.createSourceFile(
-    relPath,
-    text,
-    ts.ScriptTarget.Latest,
-    true,
-    relPath.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
-  )
+  const source = parseCachedSourceFile(relPath, text)
   const hits = new Set<string>()
   const inspectLiteral = (value: string) => {
     if (/(?:\.spec\.ts-snapshots(?:\/|$)|-snapshots\/)/.test(value)) {
@@ -3391,7 +3377,7 @@ export function analyzeBackendE2eContractSource(
   text: string,
   resolveLocalHelper: (fromRelPath: string, specifier: string) => string | null,
 ): { hits: string[]; helpers: string[] } {
-  const source = ts.createSourceFile(relPath, text, ts.ScriptTarget.Latest, true)
+  const source = parseCachedSourceFile(relPath, text)
   const fileDir = posix.dirname(relPath)
   const hits = new Set<string>()
   const helpers = new Set<string>()
@@ -3744,7 +3730,15 @@ describe('RFC-634 SQLite in-memory batch pool, Vitest 4-project isolation, snaps
 
     expect(sourceGuards.length).toBeGreaterThanOrEqual(300)
     expect(nodeIsolated).toEqual(['tests/e2e-harness.test.ts'])
-    expect(domIsolated.length).toBeGreaterThanOrEqual(150)
+    expect(domIsolated.length).toBeGreaterThanOrEqual(100)
+
+    // RFC-635 Track E3: dom-shared relies on setup.ts unstubbing globals & envs after every test.
+    const frontendSetup = readFileSync(
+      resolve(REPO_ROOT, 'packages/frontend/tests/setup.ts'),
+      'utf8',
+    )
+    expect(frontendSetup).toContain('vi.unstubAllGlobals()')
+    expect(frontendSetup).toContain('vi.unstubAllEnvs()')
 
     const sgSet = new Set(sourceGuards)
     const niSet = new Set(nodeIsolated)
@@ -3870,6 +3864,8 @@ describe('RFC-634 SQLite in-memory batch pool, Vitest 4-project isolation, snaps
         ...BACKEND_FRONTEND_CONTRACT_TESTS,
         ...BACKEND_DOC_CONTRACT_TESTS,
         ...BACKEND_E2E_CONTRACT_TESTS,
+        ...BACKEND_VISUAL_CONTRACT_TESTS,
+        ...BACKEND_TIMINGS_CONTRACT_TESTS,
       ]),
     ].sort((a, b) => a.localeCompare(b))
     expect([...BACKEND_FRONTEND_FAST_PATH_TESTS]).toEqual(expectedUnion)
@@ -3966,11 +3962,12 @@ describe('RFC-634 SQLite in-memory batch pool, Vitest 4-project isolation, snaps
       ),
     ).toEqual([])
 
-    // Frontend dom-shared purity: catches vi.mock, globalThis/window/prototype/URL/overflow writes, Object.assign/Reflect/process.env, beforeAll, and static/dynamic/re-exported singleton imports.
+    // Frontend dom-shared purity: catches vi.mock, globalThis/window/prototype/URL/overflow writes, Object.assign/Reflect/process.env, beforeAll, and static/dynamic/re-exported singleton imports;
+    // allows vi.stubGlobal/vi.stubEnv because setup.ts calls vi.unstubAllGlobals/vi.unstubAllEnvs in afterEach.
     expect(
       analyzeFrontendDomSharedPurity(
         'packages/frontend/tests/bad-ds.test.tsx',
-        `import { useWebSocket } from '@/hooks/useWebSocket'\nexport { usePresence } from '@/hooks/usePresence'\nvoid import('@/lib/canvasClipboard')\nvi.stubGlobal('fetch', () => {})\nglobalThis.WebSocket = class {} as never\nObject.assign(globalThis, { x: 1 })\nReflect.set(window, 'y', 2)\nprocess.env.NODE_ENV = 'test'\nHTMLElement.prototype.scrollIntoView = () => {}\nURL.createObjectURL = () => 'blob:x'\ndocument.body.style.overflow = 'hidden'\nbeforeAll(() => {})\nsetGatewayReloadForTest(() => {})\nvoid useWebSocket`,
+        `import { useWebSocket } from '@/hooks/useWebSocket'\nexport { usePresence } from '@/hooks/usePresence'\nvoid import('@/lib/canvasClipboard')\nvi.mock('@/foo', () => ({}))\nglobalThis.WebSocket = class {} as never\nObject.assign(globalThis, { x: 1 })\nReflect.set(window, 'y', 2)\nprocess.env.NODE_ENV = 'test'\nHTMLElement.prototype.scrollIntoView = () => {}\nURL.createObjectURL = () => 'blob:x'\ndocument.body.style.overflow = 'hidden'\nbeforeAll(() => {})\nsetGatewayReloadForTest(() => {})\nvoid useWebSocket`,
       ),
     ).toEqual([
       'banned-call:beforeAll',
@@ -3985,12 +3982,12 @@ describe('RFC-634 SQLite in-memory batch pool, Vitest 4-project isolation, snaps
       'singleton-import:@/hooks/useWebSocket',
       'singleton-import:@/lib/canvasClipboard',
       'url-write:URL.createObjectURL',
-      'vi.stubGlobal',
+      'vi.mock',
     ])
     expect(
       analyzeFrontendDomSharedPurity(
         'packages/frontend/tests/clean-ds.test.tsx',
-        `import { render } from '@testing-library/react'\nexport function run() { render(null) }`,
+        `import { render } from '@testing-library/react'\nexport function run() { vi.stubGlobal('fetch', () => {}); vi.stubEnv('FOO', '1'); render(null) }`,
       ),
     ).toEqual([])
 
@@ -4033,4 +4030,740 @@ describe('RFC-634 SQLite in-memory batch pool, Vitest 4-project isolation, snaps
       ).hits,
     ).toEqual([])
   })
+})
+
+const SQLITE_APP_RESETTABLE_OR_SAFE_SINGLETONS = new Set([
+  'packages/backend/src/routes/registry.ts',
+  'packages/backend/src/platform/operations/catalog.ts',
+  'packages/backend/src/ws/broadcaster.ts',
+  'packages/backend/src/ws/connections.ts',
+  'packages/backend/src/ws/registry.ts',
+  'packages/backend/src/ws/revalidationHook.ts',
+  'packages/backend/src/auth/oidc/endpoints.ts',
+  'packages/backend/src/auth/oidc/flow.ts',
+  'packages/backend/src/platform/health/recoveryCounters.ts',
+  'packages/backend/src/platform/configuration/fileConfiguration.ts',
+  'packages/backend/src/platform/execution/local/process.ts',
+  'packages/backend/src/platform/execution/local/windowsJobObject.ts',
+  'packages/backend/src/platform/persistence/archive.ts',
+  'packages/backend/src/platform/workspace/local/gitVersion.ts',
+  'packages/backend/src/platform/execution/local/win32Acl.ts',
+  'packages/backend/src/db/client.ts',
+  'packages/backend/src/modules/collaboration/infrastructure/clarifyFollowupActivity.ts',
+  'packages/backend/src/modules/resource-catalog/application/agents/agentLaunchReservation.ts',
+  'packages/backend/src/modules/resource-catalog/infrastructure/legacy/skillBootVerify.ts',
+  'packages/backend/src/modules/resource-catalog/infrastructure/local/filePluginInstallation.ts',
+  'packages/backend/src/modules/runtime-management/infrastructure/drivers/opencode/models.ts',
+  'packages/backend/src/modules/runtime-management/infrastructure/drivers/opencode/versionRegistry.ts',
+  'packages/backend/src/modules/task-execution/infrastructure/taskDriverLifecycle.ts',
+])
+
+const SQLITE_APP_UNRESETTABLE_SINGLETONS = new Set(
+  [...MUTABLE_SINGLETON_FILES].filter(
+    (file) => !SQLITE_APP_RESETTABLE_OR_SAFE_SINGLETONS.has(file),
+  ),
+)
+
+const SQLITE_APP_AUDITED_SUPPORT_FILES = new Set([
+  ...SQLITE_INMEMORY_AUDITED_SUPPORT_FILES,
+  'packages/backend/tests/helpers/sharedPoolReset.ts',
+  'packages/backend/tests/helpers/epoch2RuntimePorts.ts',
+  'packages/backend/tests/helpers/providerHttpApplicationScope.ts',
+  'packages/backend/tests/helpers/providerHttpApplication.ts',
+])
+
+const SQLITE_APP_BANNED_TEST_SYMBOLS = new Set([
+  'startSystemMockSuite',
+  'startDaemon',
+  'startGitHttpRemote',
+  'createPostgresqlTestDb',
+  'registerRoute',
+  'allRouteMeta',
+  'resetRouteMetaRegistry',
+  'assertOperationCatalogClosed',
+  'configureLogger',
+  'setLoggerStdoutWriterForTest',
+  'substitutePersistenceSchemaHistory',
+  'registerLegacyDaemonTestFixture',
+  'setExpiredCredentialHandler',
+  'registerRevalidationTrigger',
+])
+
+export function analyzeSqliteAppBatchPurity(
+  relPath: string,
+  text: string,
+  resolveImport: (fromRelPath: string, specifier: string) => string | null,
+): { violations: string[]; valueImports: string[] } {
+  const isAudited = SQLITE_APP_AUDITED_SUPPORT_FILES.has(relPath)
+  const isTestSide = relPath.startsWith('packages/backend/tests/')
+  const source = parseCachedSourceFile(relPath, text)
+  const violations = new Set<string>()
+  const valueImports = new Set<string>()
+
+  if (SQLITE_APP_UNRESETTABLE_SINGLETONS.has(relPath) && !isAudited) {
+    violations.add(`unresettable-singleton:${relPath}`)
+  }
+  if (isTestSide && !isAudited && relPath.includes('system-mock')) {
+    violations.add('system-mock-test')
+  }
+
+  const visit = (node: ts.Node) => {
+    if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
+      const clause = node.importClause
+      const isTypeOnly =
+        Boolean(clause?.isTypeOnly) ||
+        Boolean(
+          clause &&
+          !clause.name &&
+          clause.namedBindings &&
+          ts.isNamedImports(clause.namedBindings) &&
+          clause.namedBindings.elements.length > 0 &&
+          clause.namedBindings.elements.every((el) => el.isTypeOnly),
+        )
+      if (!isTypeOnly && !isAudited) {
+        const spec = node.moduleSpecifier.text
+        if (isTestSide && BANNED_SQLITE_INMEMORY_IMPORTS.has(spec)) {
+          violations.add(`banned-import:${spec}`)
+        }
+        if (spec === '@agent-workflow/system-mocks') {
+          violations.add('banned-import:system-mocks')
+        }
+        if (isTestSide && clause?.namedBindings && ts.isNamedImports(clause.namedBindings)) {
+          for (const el of clause.namedBindings.elements) {
+            if (el.isTypeOnly) continue
+            const orig = (el.propertyName ?? el.name).text
+            if (SQLITE_APP_BANNED_TEST_SYMBOLS.has(orig)) {
+              violations.add(`banned-sym:${orig}`)
+            }
+          }
+        }
+        const resolved = resolveImport(relPath, spec)
+        if (resolved) valueImports.add(resolved)
+      }
+    } else if (
+      ts.isExportDeclaration(node) &&
+      node.moduleSpecifier &&
+      ts.isStringLiteral(node.moduleSpecifier) &&
+      !node.isTypeOnly &&
+      !isAudited
+    ) {
+      const resolved = resolveImport(relPath, node.moduleSpecifier.text)
+      if (resolved) valueImports.add(resolved)
+    } else if (!isAudited && isTestSide && ts.isCallExpression(node)) {
+      const expr = unwrapExpr(node.expression)
+      if (ts.isIdentifier(expr)) {
+        if (BANNED_TEST_GLOBAL_IDENTIFIERS.has(expr.text)) {
+          violations.add(`test-global:${expr.text}`)
+        }
+        if (SQLITE_APP_BANNED_TEST_SYMBOLS.has(expr.text)) {
+          violations.add(`banned-call:${expr.text}`)
+        }
+        if (expr.text === 'describeEachProvider' && node.arguments.length >= 3) {
+          const third = unwrapExpr(node.arguments[2]!)
+          if (ts.isObjectLiteralExpression(third)) {
+            for (const p of third.properties) {
+              if (ts.isSpreadAssignment(p)) violations.add('provider-override:spread')
+              else if (ts.isPropertyAssignment(p) || ts.isShorthandPropertyAssignment(p)) {
+                if (ts.isComputedPropertyName(p.name)) violations.add('provider-override:computed')
+                else {
+                  const key =
+                    ts.isIdentifier(p.name) || ts.isStringLiteral(p.name) ? p.name.text : null
+                  if (key === 'providers') violations.add('provider-override')
+                }
+              }
+            }
+          } else {
+            violations.add('provider-override:dynamic')
+          }
+        }
+      } else if (ts.isPropertyAccessExpression(expr)) {
+        const recv = unwrapExpr(expr.expression)
+        const prop = expr.name.text
+        if (ts.isIdentifier(recv)) {
+          if (
+            (recv.text === 'mock' && prop === 'module') ||
+            ((recv.text === 'jest' || recv.text === 'vi') &&
+              (prop === 'mock' ||
+                prop === 'spyOn' ||
+                prop === 'useFakeTimers' ||
+                prop === 'setSystemTime' ||
+                prop === 'stubEnv' ||
+                prop === 'stubGlobal')) ||
+            (recv.text === 'expect' && prop === 'extend')
+          ) {
+            violations.add(`test-global:${recv.text}.${prop}`)
+          }
+          if (recv.text === 'process' && BANNED_PROCESS_METHODS.has(prop)) {
+            violations.add(`process-call:process.${prop}`)
+          }
+          if (
+            recv.text === 'Bun' &&
+            (prop === 'spawn' || prop === 'spawnSync' || prop === 'serve')
+          ) {
+            violations.add(`bun-io:Bun.${prop}`)
+          }
+          if (
+            (recv.text === 'Object' &&
+              (prop === 'assign' || prop === 'defineProperty' || prop === 'defineProperties')) ||
+            (recv.text === 'Reflect' && (prop === 'set' || prop === 'deleteProperty'))
+          ) {
+            const firstArg = node.arguments[0]
+            if (firstArg) {
+              if (isProcessEnvExpr(firstArg)) violations.add('process-env-write')
+              else if (isMutableGlobalObjectExpr(firstArg)) {
+                violations.add(`global-write:${recv.text}.${prop}`)
+              }
+            }
+          }
+        }
+      }
+    } else if (!isAudited && isTestSide && ts.isNewExpression(node)) {
+      const expr = unwrapExpr(node.expression)
+      if (ts.isIdentifier(expr) && (expr.text === 'WebSocket' || expr.text === 'Worker')) {
+        violations.add(`new:${expr.text}`)
+      }
+    } else if (
+      !isAudited &&
+      isTestSide &&
+      ts.isBinaryExpression(node) &&
+      ASSIGNMENT_OPS.has(node.operatorToken.kind)
+    ) {
+      const hit = writeTargetViolation(node.left)
+      if (hit) violations.add(hit)
+    } else if (!isAudited && isTestSide && ts.isDeleteExpression(node)) {
+      const hit = writeTargetViolation(node.expression)
+      if (hit) violations.add(hit)
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(source)
+  return {
+    violations: [...violations].sort((a, b) => a.localeCompare(b)),
+    valueImports: [...valueImports].sort((a, b) => a.localeCompare(b)),
+  }
+}
+
+const ZERO_PG_IMPORTS = new Set(['pg', 'pg-pool', 'drizzle-orm/node-postgres'])
+const ZERO_PG_HELPER_FILES = new Set([
+  'packages/backend/tests/helpers/eachProvider.ts',
+  'packages/backend/tests/helpers/rfc395V1Harness.ts',
+  'packages/backend/tests/helpers/rfc395V2Harness.ts',
+  'packages/backend/tests/helpers/rfc395V3Harness.ts',
+  'packages/backend/tests/helpers/rfc395R2Harness.ts',
+  'packages/backend/tests/helpers/rfc395FixtureGeneration.ts',
+  'packages/backend/tests/helpers/rfc395Q3Harness.ts',
+  'packages/backend/tests/helpers/rfc398PostgresqlHarness.ts',
+])
+const ZERO_PG_IDENTIFIERS = new Set([
+  'describeEachProvider',
+  'describeEachProviderHttpApplication',
+  'createPostgresqlTestDb',
+  'describeV1Providers',
+  'describeV2Providers',
+  'describeV3Providers',
+  'describeV3CrossProvider',
+  'describeQ3PhaseBoundary',
+  'describeRfc398Postgresql',
+  'describeRfc395R2',
+  'openPostgresqlDatabaseRuntime',
+  'createPostgresqlTestSchema',
+  'createPostgresqlScratchDatabase',
+])
+
+function usesPostgresqlTransitively(
+  relPath: string,
+  readRepo: (path: string) => string | null,
+  resolveImport: (fromRelPath: string, specifier: string) => string | null,
+  memo: Map<string, boolean>,
+  visiting = new Set<string>(),
+): boolean {
+  if (memo.has(relPath)) return memo.get(relPath)!
+  if (visiting.has(relPath)) return false
+  visiting.add(relPath)
+  const text = readRepo(relPath)
+  if (text === null) return true
+  if (ZERO_PG_HELPER_FILES.has(relPath)) {
+    memo.set(relPath, true)
+    return true
+  }
+  if (/^packages\/backend\/tests\/release-upgrade-matrix-[^/]+-sqlite\.test\.ts$/.test(relPath)) {
+    if (/registerMatrixCase\(['"][^'"]+-sqlite['"]\)/.test(text) && !text.includes('postgresql')) {
+      memo.set(relPath, false)
+      return false
+    }
+  }
+  if (
+    relPath.startsWith('packages/backend/tests/') &&
+    (text.includes('AW_TEST_POSTGRESQL_URL') || text.includes('RFC357_DATABASE_URL'))
+  ) {
+    memo.set(relPath, true)
+    return true
+  }
+  const source = parseCachedSourceFile(relPath, text)
+  let hit = false
+  const childTests: string[] = []
+  const visit = (node: ts.Node) => {
+    if (hit) return
+    if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
+      const clause = node.importClause
+      const isTypeOnly =
+        Boolean(clause?.isTypeOnly) ||
+        Boolean(
+          clause &&
+          !clause.name &&
+          clause.namedBindings &&
+          ts.isNamedImports(clause.namedBindings) &&
+          clause.namedBindings.elements.length > 0 &&
+          clause.namedBindings.elements.every((el) => el.isTypeOnly),
+        )
+      if (!isTypeOnly) {
+        const spec = node.moduleSpecifier.text
+        if (ZERO_PG_IMPORTS.has(spec)) {
+          hit = true
+          return
+        }
+        const resolved = resolveImport(relPath, spec)
+        if (resolved && resolved.startsWith('packages/backend/tests/')) childTests.push(resolved)
+        if (
+          resolved &&
+          relPath.startsWith('packages/backend/tests/') &&
+          (resolved.endsWith('postgresqlDatabaseClient.ts') ||
+            resolved.endsWith('postgresqlPool.ts') ||
+            resolved.endsWith('postgresqlClient.ts'))
+        ) {
+          hit = true
+          return
+        }
+      }
+    } else if (ts.isCallExpression(node)) {
+      const expr = unwrapExpr(node.expression)
+      if (ts.isIdentifier(expr) && ZERO_PG_IDENTIFIERS.has(expr.text)) {
+        hit = true
+        return
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(source)
+  if (!hit) {
+    for (const child of childTests) {
+      if (usesPostgresqlTransitively(child, readRepo, resolveImport, memo, visiting)) {
+        hit = true
+        break
+      }
+    }
+  }
+  visiting.delete(relPath)
+  memo.set(relPath, hit)
+  return hit
+}
+
+function isBackendTestsDirPath(raw: string): boolean {
+  const norm = posix.normalize(raw.replaceAll('\\', '/')).replace(/^\/+/, '').replace(/^\.\//, '')
+  return norm === 'packages/backend/tests' || norm === 'packages/backend/tests/architecture'
+}
+
+function detectBackendTestsDirWalker(relPath: string, text: string): string[] {
+  const source = parseCachedSourceFile(relPath, text)
+  const fileDir = posix.dirname(relPath)
+  const pathBindings = new Map<string, string>()
+  const strBindings = new Map<string, string>()
+  const arrBindings = new Map<string, string[]>()
+  const hits = new Set<string>()
+  let hasFsOrWalk = false
+
+  const calleeName = (call: ts.CallExpression): string | null => {
+    const expr = unwrapExpr(call.expression)
+    if (ts.isIdentifier(expr)) return expr.text
+    if (ts.isPropertyAccessExpression(expr)) return expr.name.text
+    return null
+  }
+  const isImportMetaProp = (expr: ts.Expression, prop: string): boolean => {
+    const node = unwrapExpr(expr)
+    return (
+      ts.isPropertyAccessExpression(node) &&
+      ts.isMetaProperty(node.expression) &&
+      node.name.text === prop
+    )
+  }
+  const evalStr = (expr: ts.Expression): string | null => {
+    const node = unwrapExpr(expr)
+    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text
+    if (ts.isIdentifier(node)) return strBindings.get(node.text) ?? null
+    if (ts.isTemplateExpression(node)) {
+      let out = node.head.text
+      for (const span of node.templateSpans) {
+        const part = evalStr(span.expression)
+        if (part === null) return null
+        out += part + span.literal.text
+      }
+      return out
+    }
+    return null
+  }
+  const evalStrArr = (expr: ts.Expression): string[] | null => {
+    const node = unwrapExpr(expr)
+    if (ts.isIdentifier(node)) return arrBindings.get(node.text) ?? null
+    if (ts.isArrayLiteralExpression(node)) {
+      const vals: string[] = []
+      for (const el of node.elements) {
+        if (ts.isSpreadElement(el)) {
+          const nested = evalStrArr(el.expression)
+          if (nested) vals.push(...nested)
+        } else {
+          const s = evalStr(el)
+          if (s !== null) vals.push(s)
+        }
+      }
+      return vals
+    }
+    return null
+  }
+  const evalPath = (expr: ts.Expression): string | null => {
+    const node = unwrapExpr(expr)
+    if (ts.isIdentifier(node)) {
+      if (node.text === '__dirname') return fileDir
+      if (node.text === '__filename') return relPath
+      return pathBindings.get(node.text) ?? null
+    }
+    if (isImportMetaProp(node, 'dirname') || isImportMetaProp(node, 'dir')) return fileDir
+    if (isImportMetaProp(node, 'filename')) return relPath
+    if (ts.isCallExpression(node)) {
+      const name = calleeName(node)
+      if (name === 'dirname' && node.arguments.length === 1) {
+        const inner = evalPath(node.arguments[0]!)
+        return inner === null ? null : posix.dirname(inner)
+      }
+      if ((name === 'resolve' || name === 'join') && node.arguments.length >= 1) {
+        const first = evalPath(node.arguments[0]!)
+        if (first !== null) {
+          const segs: string[] = []
+          for (const arg of node.arguments.slice(1)) {
+            const s = evalStr(arg)
+            if (s === null) return null
+            segs.push(s)
+          }
+          return posix.normalize(posix.join(first, ...segs))
+        }
+      }
+    }
+    return null
+  }
+
+  const pass1 = (node: ts.Node) => {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+      const init = unwrapExpr(node.initializer)
+      const s = evalStr(init)
+      if (s !== null) strBindings.set(node.name.text, s)
+      const a = evalStrArr(init)
+      if (a !== null) arrBindings.set(node.name.text, a)
+      const p = evalPath(init)
+      if (p !== null) pathBindings.set(node.name.text, p)
+    } else if (ts.isCallExpression(node)) {
+      const name = calleeName(node)
+      if (
+        name &&
+        (BACKEND_FS_OR_WALK_CALLS.has(name) || /^walk/i.test(name) || /glob/i.test(name))
+      ) {
+        hasFsOrWalk = true
+      }
+    }
+    ts.forEachChild(node, pass1)
+  }
+  pass1(source)
+
+  const pass2 = (node: ts.Node) => {
+    if (ts.isCallExpression(node)) {
+      const name = calleeName(node)
+      if (
+        name &&
+        (name === 'readdirSync' || name === 'readdir' || /^walk/i.test(name)) &&
+        node.arguments.length >= 1
+      ) {
+        const p = evalPath(node.arguments[0]!)
+        if (p !== null && isBackendTestsDirPath(p)) hits.add(`walk:${p}`)
+      }
+      if (
+        hasFsOrWalk &&
+        (name === 'resolve' || name === 'join') &&
+        node.arguments.length >= 2 &&
+        !isInsideNonPathCall(node)
+      ) {
+        const p = evalPath(node)
+        if (p !== null && isBackendTestsDirPath(p)) hits.add(`path:${p}`)
+      }
+    } else if (hasFsOrWalk && ts.isArrayLiteralExpression(node) && !isInsideNonPathCall(node)) {
+      const vals = evalStrArr(node)
+      if (vals) {
+        for (const v of vals) {
+          if (isBackendTestsDirPath(v)) hits.add(`array:${v}`)
+        }
+      }
+    }
+    ts.forEachChild(node, pass2)
+  }
+  pass2(source)
+  return [...hits].sort((a, b) => a.localeCompare(b))
+}
+
+function isDesignPrototypeOrMetricsPath(raw: string): boolean {
+  const norm = posix.normalize(raw.replaceAll('\\', '/')).replace(/^\/+/, '').replace(/^\.\//, '')
+  return (
+    /^design\/[^/]+\/prototype(?:\/|$)/.test(norm) || /^design\/[^/]+\/metrics\.json$/.test(norm)
+  )
+}
+
+function findDesignPrototypeOrMetricsReads(relPath: string, text: string): string[] {
+  if (!text.includes('prototype') && !text.includes('metrics.json')) return []
+  const source = parseCachedSourceFile(relPath, text)
+  const fileDir = posix.dirname(relPath)
+  const hits = new Set<string>()
+  const visit = (node: ts.Node) => {
+    if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
+      const spec = node.moduleSpecifier.text
+      const resolved = spec.startsWith('.') ? posix.normalize(posix.join(fileDir, spec)) : spec
+      if (isDesignPrototypeOrMetricsPath(resolved)) hits.add(`import:${resolved}`)
+    } else if (ts.isCallExpression(node) && !isInsideNonPathCall(node)) {
+      const expr = unwrapExpr(node.expression)
+      const name = ts.isIdentifier(expr)
+        ? expr.text
+        : ts.isPropertyAccessExpression(expr)
+          ? expr.name.text
+          : null
+      if (
+        name &&
+        (BACKEND_FS_OR_WALK_CALLS.has(name) ||
+          name === 'resolve' ||
+          name === 'join' ||
+          name === 'require')
+      ) {
+        for (const arg of node.arguments) {
+          const u = unwrapExpr(arg)
+          if (ts.isStringLiteral(u) || ts.isNoSubstitutionTemplateLiteral(u)) {
+            if (isDesignPrototypeOrMetricsPath(u.text)) hits.add(`${name}:${u.text}`)
+          }
+        }
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(source)
+  return [...hits].sort((a, b) => a.localeCompare(b))
+}
+
+describe('RFC-635 SQLite app batch pool, zero-PG locks, imported test & meta-guard inventories, and design prototype/metrics zero-read invariants', () => {
+  test('SQLITE_APP_BATCH_POOL_FILES exists, belongs to core, is pairwise disjoint across all 4 batch pools, and is transitively pure', () => {
+    expect(SQLITE_APP_BATCH_POOL_FILES.length).toBeGreaterThanOrEqual(200)
+    const appSet = new Set<string>(SQLITE_APP_BATCH_POOL_FILES)
+    expect(appSet.size).toBe(SQLITE_APP_BATCH_POOL_FILES.length)
+
+    const sharedSet = new Set<string>(SHARED_BATCH_POOL_FILES)
+    const migrationSet = new Set<string>(SQLITE_MIGRATION_BATCH_POOL_FILES)
+    const inMemSet = new Set<string>(SQLITE_INMEMORY_BATCH_POOL_FILES)
+    const coreSet = new Set(filterBackendTestsByTier(BACKEND_TEST_FILES, 'core'))
+    const resolveImport = makeBackendImportResolver(REPO_ROOT)
+    const analysisCache = new Map<string, { violations: string[]; valueImports: string[] }>()
+
+    const overlaps: string[] = []
+    const nonExistent: string[] = []
+    const nonCore: string[] = []
+    const violations: string[] = []
+
+    for (const file of SQLITE_APP_BATCH_POOL_FILES) {
+      if (sharedSet.has(file) || migrationSet.has(file) || inMemSet.has(file)) overlaps.push(file)
+      if (!existsSync(resolve(REPO_ROOT, file))) {
+        nonExistent.push(file)
+        continue
+      }
+      if (!coreSet.has(file)) nonCore.push(file)
+      const visited = new Set<string>()
+      const queue: string[] = [file]
+      const fileViolations: string[] = []
+      while (queue.length > 0) {
+        const cur = queue.pop()!
+        if (visited.has(cur)) continue
+        visited.add(cur)
+        let res = analysisCache.get(cur)
+        if (!res) {
+          const text = readCachedRepoFile(cur)
+          if (text === null) continue
+          res = analyzeSqliteAppBatchPurity(cur, text, resolveImport)
+          analysisCache.set(cur, res)
+        }
+        for (const v of res.violations) fileViolations.push(`${cur} -> ${v}`)
+        for (const next of res.valueImports) {
+          if (!visited.has(next)) queue.push(next)
+        }
+      }
+      if (fileViolations.length > 0) {
+        violations.push(`${file}: ${fileViolations.slice(0, 3).join('; ')}`)
+      }
+    }
+
+    expect(overlaps).toEqual([])
+    expect(nonExistent).toEqual([])
+    expect(nonCore).toEqual([])
+    expect(violations).toEqual([])
+  }, 60_000)
+
+  test('PURE_SQLITE_UNIT_BATCH_FILES and PURE_SQLITE_MIGRATION_TEST_FILES are AST-verified zero-PG subsets', () => {
+    expect(PURE_SQLITE_UNIT_BATCH_FILES.length).toBeGreaterThanOrEqual(400)
+    expect(PURE_SQLITE_MIGRATION_TEST_FILES.length).toBeGreaterThanOrEqual(50)
+    expect(new Set(PURE_SQLITE_UNIT_BATCH_FILES).size).toBe(PURE_SQLITE_UNIT_BATCH_FILES.length)
+    expect(new Set(PURE_SQLITE_MIGRATION_TEST_FILES).size).toBe(
+      PURE_SQLITE_MIGRATION_TEST_FILES.length,
+    )
+
+    const inMemOrApp = new Set<string>([
+      ...SQLITE_INMEMORY_BATCH_POOL_FILES,
+      ...SQLITE_APP_BATCH_POOL_FILES,
+    ])
+    const migSet = new Set(filterBackendTestsByTier(BACKEND_TEST_FILES, 'migration'))
+    const resolveImport = makeBackendImportResolver(REPO_ROOT)
+    const pgMemo = new Map<string, boolean>()
+
+    const invalidUnit: string[] = []
+    for (const file of PURE_SQLITE_UNIT_BATCH_FILES) {
+      if (!inMemOrApp.has(file) || !existsSync(resolve(REPO_ROOT, file))) invalidUnit.push(file)
+      else if (usesPostgresqlTransitively(file, readCachedRepoFile, resolveImport, pgMemo)) {
+        invalidUnit.push(`uses-pg:${file}`)
+      }
+    }
+    const invalidMig: string[] = []
+    for (const file of PURE_SQLITE_MIGRATION_TEST_FILES) {
+      if (!migSet.has(file) || !existsSync(resolve(REPO_ROOT, file))) invalidMig.push(file)
+      else if (usesPostgresqlTransitively(file, readCachedRepoFile, resolveImport, pgMemo)) {
+        invalidMig.push(`uses-pg:${file}`)
+      }
+    }
+    expect(invalidUnit).toEqual([])
+    expect(invalidMig).toEqual([])
+  }, 60_000)
+
+  test('IMPORTED_BACKEND_TEST_FILES and IMPORTED_FRONTEND_TEST_FILES match exact AST import graphs', () => {
+    const resolveBackend = makeBackendImportResolver(REPO_ROOT)
+    const allScanFiles = [
+      ...walkFiles(resolve(REPO_ROOT, 'packages/backend'), (name) => /\.[cm]?tsx?$/.test(name)),
+      ...walkFiles(resolve(REPO_ROOT, 'packages/frontend'), (name) => /\.[cm]?tsx?$/.test(name)),
+      ...walkFiles(resolve(REPO_ROOT, 'scripts'), (name) => /\.[cm]?tsx?$/.test(name)),
+      ...E2E_SOURCE_FILES,
+    ]
+    const importedBackend = new Set<string>()
+    const importedFrontend = new Set<string>()
+
+    const resolveGeneral = (fromRel: string, spec: string): string | null => {
+      if (spec.startsWith('./') || spec.startsWith('../')) {
+        const base = posix.normalize(posix.join(posix.dirname(fromRel), spec))
+        const trimmed = base.endsWith('.js') ? base.slice(0, -3) : base
+        for (const cand of [base, `${trimmed}.ts`, `${trimmed}.tsx`, `${base}/index.ts`]) {
+          const abs = resolve(REPO_ROOT, cand)
+          if (existsSync(abs) && statSync(abs).isFile()) return cand
+        }
+      }
+      if (fromRel.startsWith('packages/backend/')) return resolveBackend(fromRel, spec)
+      if (fromRel.startsWith('packages/frontend/') && spec.startsWith('@/')) {
+        const base = `packages/frontend/src/${spec.slice(2)}`
+        for (const cand of [base, `${base}.ts`, `${base}.tsx`]) {
+          const abs = resolve(REPO_ROOT, cand)
+          if (existsSync(abs) && statSync(abs).isFile()) return cand
+        }
+      }
+      return null
+    }
+
+    for (const rel of allScanFiles) {
+      const text = readCachedRepoFile(rel)
+      if (!text || (!text.includes('.test') && !text.includes('.spec'))) continue
+      const source = parseCachedSourceFile(rel, text)
+      const checkSpec = (spec: string) => {
+        const resolved = resolveGeneral(rel, spec)
+        if (!resolved || resolved === rel) return
+        if (isBackendTestOnlyPath(resolved)) importedBackend.add(resolved)
+        if (isFrontendTestOnlyPath(resolved)) importedFrontend.add(resolved)
+      }
+      const visit = (node: ts.Node) => {
+        if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
+          checkSpec(node.moduleSpecifier.text)
+        } else if (
+          ts.isExportDeclaration(node) &&
+          node.moduleSpecifier &&
+          ts.isStringLiteral(node.moduleSpecifier)
+        ) {
+          checkSpec(node.moduleSpecifier.text)
+        } else if (ts.isCallExpression(node)) {
+          const expr = unwrapExpr(node.expression)
+          if (
+            (expr.kind === ts.SyntaxKind.ImportKeyword ||
+              (ts.isIdentifier(expr) && expr.text === 'require')) &&
+            node.arguments.length >= 1
+          ) {
+            const arg = unwrapExpr(node.arguments[0]!)
+            if (ts.isStringLiteral(arg) || ts.isNoSubstitutionTemplateLiteral(arg)) {
+              checkSpec(arg.text)
+            }
+          }
+        }
+        ts.forEachChild(node, visit)
+      }
+      visit(source)
+    }
+
+    expect([...importedBackend].sort((a, b) => a.localeCompare(b))).toEqual(
+      [...IMPORTED_BACKEND_TEST_FILES].sort((a, b) => a.localeCompare(b)),
+    )
+    expect([...importedFrontend].sort((a, b) => a.localeCompare(b))).toEqual(
+      [...IMPORTED_FRONTEND_TEST_FILES].sort((a, b) => a.localeCompare(b)),
+    )
+  }, 60_000)
+
+  test('BACKEND_TEST_META_GUARD_FILES and FRONTEND_TEST_META_GUARD_FILES are complete, valid, and design prototype/metrics have zero code reads', () => {
+    expect(BACKEND_TEST_META_GUARD_FILES.length).toBeGreaterThanOrEqual(70)
+    expect(new Set(BACKEND_TEST_META_GUARD_FILES).size).toBe(BACKEND_TEST_META_GUARD_FILES.length)
+    expect(FRONTEND_TEST_META_GUARD_FILES.length).toBeGreaterThanOrEqual(2)
+    expect(new Set(FRONTEND_TEST_META_GUARD_FILES).size).toBe(FRONTEND_TEST_META_GUARD_FILES.length)
+
+    const metaSet = new Set<string>(BACKEND_TEST_META_GUARD_FILES)
+    const pgOnlyHarnessPattern =
+      /(?:^|[^\w/])(?:describeQ3PhaseBoundary|describeV[123]Providers|describeV3CrossProvider|describeRfc398Postgresql)\s*\(/
+    for (const file of BACKEND_TEST_META_GUARD_FILES) {
+      expect(existsSync(resolve(REPO_ROOT, file)), file).toBe(true)
+      const text = readCachedRepoFile(file) ?? ''
+      expect(
+        pgOnlyHarnessPattern.test(text),
+        `meta-guard must run cleanly without PostgreSQL: ${file}`,
+      ).toBe(false)
+    }
+    for (const file of FRONTEND_TEST_META_GUARD_FILES) {
+      expect(existsSync(resolve(REPO_ROOT, file)), file).toBe(true)
+    }
+
+    // Every backend test walking packages/backend/tests/ must be registered in BACKEND_TEST_META_GUARD_FILES.
+    const unregisteredWalkers: string[] = []
+    for (const file of BACKEND_TEST_FILES) {
+      const text = readCachedRepoFile(file)
+      if (!text) continue
+      const hits = detectBackendTestsDirWalker(file, text)
+      if (hits.length > 0 && !metaSet.has(file)) {
+        unregisteredWalkers.push(`${file} (${hits.join(', ')})`)
+      }
+    }
+    expect(unregisteredWalkers).toEqual([])
+
+    // Zero production or test files read design/*/prototype/** or design/*/metrics.json.
+    const repoCodeFiles = [
+      ...walkFiles(resolve(REPO_ROOT, 'packages/backend'), (name) => /\.[cm]?tsx?$/.test(name)),
+      ...walkFiles(resolve(REPO_ROOT, 'packages/frontend'), (name) => /\.[cm]?tsx?$/.test(name)),
+      ...walkFiles(resolve(REPO_ROOT, 'packages/shared'), (name) => /\.[cm]?tsx?$/.test(name)),
+      ...E2E_SOURCE_FILES,
+    ]
+    const designReadHits: string[] = []
+    for (const rel of repoCodeFiles) {
+      const text = readCachedRepoFile(rel)
+      if (!text) continue
+      for (const hit of findDesignPrototypeOrMetricsReads(rel, text)) {
+        designReadHits.push(`${rel} -> ${hit}`)
+      }
+    }
+    expect(designReadHits).toEqual([])
+  }, 60_000)
 })

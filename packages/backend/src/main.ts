@@ -14,46 +14,13 @@
 // deployment.
 
 import { appVersion } from './platform/execution/version'
-import { runGitCredentialSubcommand } from './platform/execution/local/gitCredentialLease'
-import { backupCommand } from './cli/backup'
-import { restoreCommand, parseRestoreArguments, RESTORE_USAGE } from './cli/restore'
-import { configGetCommand, configSetCommand } from './cli/config-cli'
-import { dbCompactCommand } from './cli/dbCompact'
-import { databaseCommand } from './cli/database'
-import { selectDeployment } from './bootstrap/deployment'
-import {
-  composeBackupCommandOperations,
-  composeConfigCommandPersistence,
-  composeLocalDatabaseMigrationCommandOperations,
-  composeMigrationReportCommandDependencies,
-  composePackageCommandBootstrap,
-  composeRestoreCommandOperations,
-  composeStatusCommandDaemonRuntime,
-  composeUserCommandBootstrap,
-  runDoctorCommand,
-} from './bootstrap/commandBootstraps'
-import { runManagedProcessOutputProbe } from './bootstrap/managedProcessOutputProbe'
-import { migrationReportCommand } from './cli/migrationReport'
-import { startCommand } from './bootstrap/daemonStart'
-import {
-  type DevelopmentOverlay,
-  createDevelopmentDaemonState,
-  reloadDevelopmentDaemon,
-  type DevelopmentDaemonState,
-} from './bootstrap/developmentReload'
-import { statusCommand, formatStatus } from './cli/status'
-import { parseStopTimeoutMs, stopCommand } from './cli/stop'
-import { packageCommand } from './cli/package'
-import { runUserCommand } from './cli/userBootstrap'
-import { authCommand } from './cli/auth'
-import { getLogicalSchemaContract } from './bootstrap/persistenceSchema'
+import type { DevelopmentOverlay, DevelopmentDaemonState } from './bootstrap/developmentReload'
 import {
   MANAGED_PROCESS_LAUNCHER_SUBCOMMAND,
   MANAGED_PROCESS_LAUNCH_NONCE_ENV,
   runManagedProcessLauncher,
 } from './platform/execution/local/managedProcessLauncher'
 import { Paths } from './platform/configuration/installationPaths'
-import { createLogger } from './platform/logging/logger'
 
 declare const AW_E2E_BUILD: boolean | undefined
 
@@ -145,6 +112,7 @@ async function main(): Promise<void> {
       }
       const target = readFlag(Bun.argv, '--target')
       if (target === undefined) process.exit(2)
+      const { runManagedProcessOutputProbe } = await import('./bootstrap/managedProcessOutputProbe')
       const probe = await runManagedProcessOutputProbe(target, process.env)
       console.log(probe.output)
       process.exit(probe.exitCode)
@@ -158,6 +126,8 @@ async function main(): Promise<void> {
       // never prompts, never logs (a stray log line would land in git's stderr).
       const operation = Bun.argv[3] ?? ''
       const stdin = await Bun.stdin.text().catch(() => '')
+      const { runGitCredentialSubcommand } =
+        await import('./platform/execution/local/gitCredentialLease')
       const out = runGitCredentialSubcommand(operation, stdin)
       if (out.length > 0) process.stdout.write(out)
       process.exit(0)
@@ -170,10 +140,16 @@ async function main(): Promise<void> {
       if (port !== undefined) launch.port = port
       const host = readFlag(Bun.argv, '--host')
       if (host !== undefined) launch.host = host
+      const [{ selectDeployment }, { startCommand }] = await Promise.all([
+        import('./bootstrap/deployment'),
+        import('./bootstrap/daemonStart'),
+      ])
       // RFC-370 v2 §3.1: the deployment selects its adapters once; flags still win.
       const profile = await selectDeployment(process.env).profile()
       const start = (development?: DevelopmentOverlay) => startCommand(profile, launch, development)
       if (process.env.AGENT_WORKFLOW_DEV_HOT_RELOAD === '1') {
+        const { createDevelopmentDaemonState, reloadDevelopmentDaemon } =
+          await import('./bootstrap/developmentReload')
         const retained = globalThis as typeof globalThis & {
           agentWorkflowDevelopment?: DevelopmentDaemonState
         }
@@ -186,6 +162,7 @@ async function main(): Promise<void> {
     }
 
     case 'stop': {
+      const { parseStopTimeoutMs, stopCommand } = await import('./cli/stop')
       const rawTimeout = readFlag(Bun.argv, '--timeout')
       const timeoutMs = rawTimeout === undefined ? undefined : parseStopTimeoutMs(rawTimeout)
       if (timeoutMs === null) {
@@ -203,6 +180,8 @@ async function main(): Promise<void> {
     }
 
     case 'status': {
+      const [{ statusCommand, formatStatus }, { composeStatusCommandDaemonRuntime }] =
+        await Promise.all([import('./cli/status'), import('./bootstrap/commandBootstraps')])
       const result = await statusCommand(composeStatusCommandDaemonRuntime())
       process.stdout.write(formatStatus(result))
       if (result.state !== 'running') process.exit(1)
@@ -210,6 +189,7 @@ async function main(): Promise<void> {
     }
 
     case 'doctor': {
+      const { runDoctorCommand } = await import('./bootstrap/commandBootstraps')
       const { ok, output } = await runDoctorCommand()
       process.stdout.write(output)
       if (!ok) process.exit(1)
@@ -262,11 +242,17 @@ async function main(): Promise<void> {
         break
       }
       if (Bun.argv[3] === 'compact') {
+        const [{ dbCompactCommand }, { getLogicalSchemaContract }] = await Promise.all([
+          import('./cli/dbCompact'),
+          import('./bootstrap/persistenceSchema'),
+        ])
         const result = dbCompactCommand(getLogicalSchemaContract())
         process.stdout.write(result.output)
         if (result.status !== 'ok') process.exit(1)
         break
       }
+      const [{ databaseCommand }, { composeLocalDatabaseMigrationCommandOperations }] =
+        await Promise.all([import('./cli/database'), import('./bootstrap/commandBootstraps')])
       const result = await databaseCommand(
         Bun.argv.slice(3),
         composeLocalDatabaseMigrationCommandOperations(),
@@ -279,12 +265,16 @@ async function main(): Promise<void> {
     case 'config': {
       const action = Bun.argv[3]
       const rest = Bun.argv.slice(4)
-      if (action === 'get') {
-        const { output } = await configGetCommand(rest, composeConfigCommandPersistence())
-        process.stdout.write(output)
-      } else if (action === 'set') {
-        const { output } = await configSetCommand(rest, composeConfigCommandPersistence())
-        process.stdout.write(output)
+      if (action === 'get' || action === 'set') {
+        const { configGetCommand, configSetCommand } = await import('./cli/config-cli')
+        const { composeConfigCommandPersistence } = await import('./bootstrap/commandBootstraps')
+        if (action === 'get') {
+          const { output } = await configGetCommand(rest, composeConfigCommandPersistence())
+          process.stdout.write(output)
+        } else {
+          const { output } = await configSetCommand(rest, composeConfigCommandPersistence())
+          process.stdout.write(output)
+        }
       } else {
         console.error('usage: agent-workflow config <get|set> ...')
         process.exit(2)
@@ -293,17 +283,22 @@ async function main(): Promise<void> {
     }
 
     case 'migrate': {
+      const { selectDeployment } = await import('./bootstrap/deployment')
       const { output } = await selectDeployment(process.env).migrate()
       process.stdout.write(output)
       break
     }
 
     case 'verify-database-restore': {
+      const { selectDeployment } = await import('./bootstrap/deployment')
       process.stdout.write(await selectDeployment(process.env).verifyDatabaseRestore())
       break
     }
 
     case 'migration-report': {
+      const { migrationReportCommand } = await import('./cli/migrationReport')
+      const { composeMigrationReportCommandDependencies } =
+        await import('./bootstrap/commandBootstraps')
       const { output } = await migrationReportCommand(
         Bun.argv.slice(3),
         composeMigrationReportCommandDependencies(),
@@ -313,6 +308,7 @@ async function main(): Promise<void> {
     }
 
     case 'verify-database-migration': {
+      const { selectDeployment } = await import('./bootstrap/deployment')
       process.stdout.write(await selectDeployment(process.env).verifyDatabaseMigration())
       break
     }
@@ -325,6 +321,10 @@ async function main(): Promise<void> {
       break
 
     case 'backup': {
+      const [{ backupCommand }, { composeBackupCommandOperations }] = await Promise.all([
+        import('./cli/backup'),
+        import('./bootstrap/commandBootstraps'),
+      ])
       const operations = await composeBackupCommandOperations()
       try {
         const result = await backupCommand(Bun.argv.slice(3), operations)
@@ -337,8 +337,10 @@ async function main(): Promise<void> {
     }
 
     case 'restore': {
-      const { classifyRestoreArtifact, composeEpochMigrationCommand } =
-        await import('./bootstrap/epochMigrationEntry')
+      const [
+        { classifyRestoreArtifact, composeEpochMigrationCommand },
+        { restoreCommand, parseRestoreArguments, RESTORE_USAGE },
+      ] = await Promise.all([import('./bootstrap/epochMigrationEntry'), import('./cli/restore')])
       const { artifact, contentRoot } = parseRestoreArguments(Bun.argv.slice(3))
       if (!artifact) {
         process.stdout.write(RESTORE_USAGE)
@@ -364,6 +366,7 @@ async function main(): Promise<void> {
         )
         break
       }
+      const { composeRestoreCommandOperations } = await import('./bootstrap/commandBootstraps')
       const operations = composeRestoreCommandOperations()
       try {
         const result = await restoreCommand(Bun.argv.slice(3), operations)
@@ -376,6 +379,10 @@ async function main(): Promise<void> {
     }
 
     case 'package': {
+      const [{ packageCommand }, { composePackageCommandBootstrap }] = await Promise.all([
+        import('./cli/package'),
+        import('./bootstrap/commandBootstraps'),
+      ])
       const result = await packageCommand(Bun.argv.slice(3), composePackageCommandBootstrap)
       process.stdout.write(result.output)
       if (result.status !== 'ok') process.exit(1)
@@ -383,6 +390,10 @@ async function main(): Promise<void> {
     }
 
     case 'user': {
+      const [{ runUserCommand }, { composeUserCommandBootstrap }] = await Promise.all([
+        import('./cli/userBootstrap'),
+        import('./bootstrap/commandBootstraps'),
+      ])
       const rest = Bun.argv.slice(3)
       const result = await runUserCommand(rest, await composeUserCommandBootstrap())
       process.stdout.write(result.output)
@@ -391,6 +402,10 @@ async function main(): Promise<void> {
     }
 
     case 'auth': {
+      const [{ authCommand }, { composeUserCommandBootstrap }] = await Promise.all([
+        import('./cli/auth'),
+        import('./bootstrap/commandBootstraps'),
+      ])
       const bootstrap = await composeUserCommandBootstrap()
       try {
         const result = await authCommand(Bun.argv.slice(3), bootstrap.auth)
@@ -475,10 +490,11 @@ async function main(): Promise<void> {
   }
 }
 
-main().catch((err: unknown) => {
+main().catch(async (err: unknown) => {
   const msg = err instanceof Error ? err.message : String(err)
   // Keep the failing development generation's stack in both the terminal and daemon log.
   if (process.env.AGENT_WORKFLOW_DEV_HOT_RELOAD === '1') {
+    const { createLogger } = await import('./platform/logging/logger')
     createLogger('dev').error('development startup failed', {
       error: msg,
       stack: err instanceof Error ? err.stack : undefined,

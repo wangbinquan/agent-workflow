@@ -27,6 +27,7 @@ import { ForbiddenError, ValidationError } from '@/platform/errors/domainErrors'
 import { triggerRevalidationAndWait } from '@/ws/revalidationHook'
 import { TASKS_LIST_CHANNEL, tasksListBroadcaster } from '@/ws/broadcaster'
 import { withTaskReviewMutationLock } from './reviewMutationLock'
+import { collaborationFactsChangedAfterCommit } from './collaborationFactChanges'
 
 /** Row-shape that visibility checks accept. The full `tasks` row is supersets of this. */
 export type TaskRowForVisibility = Pick<TaskGateContext, 'id' | 'ownerUserId'>
@@ -452,6 +453,9 @@ async function updateTaskMembersLocked(
     if (values.length > 0) {
       await tx.insert(taskCollaborators).values(values)
     }
+    // RFC-633 §2.3: owner, collaborators and observers decide who sees the task's statistics; no
+    // committed event carries them, so the replacement is announced once it commits.
+    collaborationFactsChangedAfterCommit(tx, [task.id])
   })
 
   return { prevOwner, nextOwner, beforeCollaborators, nextMembers }
@@ -530,5 +534,7 @@ export async function recordLaunchContext(
   const insertCollab = buildLaunchCollabRows(args, rows)
   if (insertCollab.length > 0) {
     await db.insert(taskCollaborators).values(insertCollab)
+    // RFC-633 §2.3: written after the task row; the task's statistics viewers changed.
+    collaborationFactsChangedAfterCommit(db, [args.taskId])
   }
 }

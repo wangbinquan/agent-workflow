@@ -519,6 +519,13 @@ export const {
   observationPrices,
   observationOperations,
   observationInsightAnalyses,
+  // RFC-633: the statistics projection.
+  observationUnits,
+  observationUnitFacts,
+  observationUnitViewers,
+  observationDefinitions,
+  observationStatisticJobs,
+  observationProjectionState,
   runtimes,
   cachedRepos,
   hostedTaskWorkspaces,

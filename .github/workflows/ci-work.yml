@@ -1,16 +1,16 @@
 name: CI work
 
-# RFC-615 / RFC-627 / RFC-629 / RFC-631 / RFC-632 / RFC-634: same-commit reusable calculation stage; ci.yml owns classification and CI required.
+# RFC-615 / RFC-627 / RFC-629 / RFC-631 / RFC-632 / RFC-634 / RFC-635: same-commit reusable calculation stage; ci.yml owns classification and CI required.
 on:
   workflow_call:
     inputs:
       run_backend_full:
-        description: 'Run the complete 5-shard SQLite core backend suite and real PostgreSQL gate (false runs frontend+doc+e2e contract fast path only)'
+        description: 'Run the complete 4-shard SQLite core backend suite and real PostgreSQL gate (false runs contract or targeted fast path)'
         type: boolean
         required: false
         default: true
       run_migration_full:
-        description: 'Run the complete 12-shard dual-engine PostgreSQL migration test matrix'
+        description: 'Run the complete 8-shard dual-engine PostgreSQL migration test matrix'
         type: boolean
         required: false
         default: true
@@ -20,20 +20,60 @@ on:
         required: false
         default: ''
       run_frontend_full:
-        description: 'Run the complete 2-shard frontend Vitest suite (false runs cross-package contract tests only)'
+        description: 'Run the complete 2-shard frontend Vitest suite (false runs contract or targeted fast path)'
         type: boolean
         required: false
         default: true
       run_e2e:
-        description: 'Run binary builds and cross-OS Playwright E2E suites'
+        description: 'Run binary builds and Playwright E2E suites'
+        type: boolean
+        required: false
+        default: true
+      run_cross_os_e2e:
+        description: 'Run macOS and Windows binary builds and OS-core Playwright E2E suites (false on pure-frontend diffs; Linux full E2E still runs)'
         type: boolean
         required: false
         default: true
       run_backend_src_lint:
-        description: 'Run backend promise-safety ESLint check (false when backend/shared source and TS/ESLint configs are untouched)'
+        description: 'Run backend promise-safety type-aware check (false when backend/shared source and TS/lint configs are untouched)'
         type: boolean
         required: false
         default: true
+      run_depcheck:
+        description: 'Run dependency-cruiser boundary check (false when src, tsconfig, lockfile, and workflow configs are untouched)'
+        type: boolean
+        required: false
+        default: true
+      backend_test_mode:
+        description: 'Backend test execution mode: full | contract | targeted | none'
+        type: string
+        required: false
+        default: 'full'
+      frontend_test_mode:
+        description: 'Frontend test execution mode: full | contract | targeted | none'
+        type: string
+        required: false
+        default: 'full'
+      backend_contract_scope:
+        description: 'Scoped backend contract suite when backend_test_mode=contract: all | frontend | e2e | visual | timings'
+        type: string
+        required: false
+        default: 'all'
+      targeted_backend_tests:
+        description: 'JSON array of existing repo-relative backend test paths for backend_test_mode=targeted'
+        type: string
+        required: false
+        default: '[]'
+      targeted_backend_needs_pg:
+        description: 'Whether targeted backend tests require real PostgreSQL dual-engine execution'
+        type: boolean
+        required: false
+        default: false
+      targeted_frontend_tests:
+        description: 'JSON array of existing repo-relative frontend test paths for frontend_test_mode=targeted'
+        type: string
+        required: false
+        default: '[]'
       gitleaks_base_sha:
         description: 'Verified green ancestor commit SHA for incremental gitleaks scanning (empty scans full history)'
         type: string
@@ -55,18 +95,18 @@ on:
       test-backend-migration:
         description: Result of the complete test-backend-migration job or matrix
         value: ${{ fromJSON(toJSON(jobs['test-backend-migration'])).result }}
+      test-backend-targeted:
+        description: Result of the complete test-backend-targeted job or matrix
+        value: ${{ fromJSON(toJSON(jobs['test-backend-targeted'])).result }}
       test-frontend:
         description: Result of the complete test-frontend job or matrix
         value: ${{ fromJSON(toJSON(jobs['test-frontend'])).result }}
-      scans:
-        description: Result of the complete scans job or matrix
-        value: ${{ fromJSON(toJSON(jobs['scans'])).result }}
-      perf:
-        description: Result of the complete perf job or matrix
-        value: ${{ fromJSON(toJSON(jobs['perf'])).result }}
-      docs:
-        description: Result of the complete docs job or matrix
-        value: ${{ fromJSON(toJSON(jobs['docs'])).result }}
+      test-frontend-targeted:
+        description: Result of the complete test-frontend-targeted job or matrix
+        value: ${{ fromJSON(toJSON(jobs['test-frontend-targeted'])).result }}
+      static-checks:
+        description: Result of the complete static-checks job or matrix
+        value: ${{ fromJSON(toJSON(jobs['static-checks'])).result }}
       build-binary:
         description: Result of the complete build-binary job or matrix
         value: ${{ fromJSON(toJSON(jobs['build-binary'])).result }}
@@ -109,42 +149,43 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Cache Prettier results
+      - name: Cache Prettier and ESLint results
         uses: actions/cache@v6
         with:
-          path: node_modules/.cache/prettier
-          key: prettier-v1-${{ runner.os }}-bun-1.4.3-${{ hashFiles('bun.lock', 'package.json', 'packages/*/package.json', '**/.prettier*', '**/prettier.config.*', '!**/node_modules/**') }}-${{ github.sha }}
-          restore-keys: prettier-v1-${{ runner.os }}-bun-1.4.3-${{ hashFiles('bun.lock', 'package.json', 'packages/*/package.json', '**/.prettier*', '**/prettier.config.*', '!**/node_modules/**') }}-
-
-      - name: Cache ESLint results
-        uses: actions/cache@v6
-        with:
-          path: node_modules/.cache/eslint
-          key: eslint-v1-${{ runner.os }}-bun-1.4.3-${{ hashFiles('bun.lock', 'package.json', 'packages/*/package.json', 'eslint.config.js') }}-${{ github.sha }}
-          restore-keys: eslint-v1-${{ runner.os }}-bun-1.4.3-${{ hashFiles('bun.lock', 'package.json', 'packages/*/package.json', 'eslint.config.js') }}-
-
-      - name: Cache TypeScript incremental build info
-        uses: actions/cache@v6
-        with:
-          path: node_modules/.cache/tsc
-          key: tsc-v1-${{ runner.os }}-bun-1.4.3-${{ hashFiles('bun.lock', 'package.json', 'packages/*/package.json', 'tsconfig.base.json', 'packages/*/tsconfig.json') }}-${{ github.sha }}
-          restore-keys: tsc-v1-${{ runner.os }}-bun-1.4.3-${{ hashFiles('bun.lock', 'package.json', 'packages/*/package.json', 'tsconfig.base.json', 'packages/*/tsconfig.json') }}-
+          path: |
+            node_modules/.cache/prettier
+            node_modules/.cache/eslint
+          key: lint-caches-v1-${{ runner.os }}-bun-1.4.3-${{ hashFiles('bun.lock', 'package.json', 'packages/*/package.json', 'eslint.config.js', '**/.prettier*', '**/prettier.config.*', '!**/node_modules/**') }}-${{ github.sha }}
+          restore-keys: lint-caches-v1-${{ runner.os }}-bun-1.4.3-${{ hashFiles('bun.lock', 'package.json', 'packages/*/package.json', 'eslint.config.js', '**/.prettier*', '**/prettier.config.*', '!**/node_modules/**') }}-
 
       - name: Format + Depcheck + Shared + System mocks + Lint + Promises + Typecheck
         shell: bash
         env:
           NODE_OPTIONS: --max-old-space-size=6144
           RUN_BACKEND_SRC_LINT: ${{ inputs.run_backend_src_lint }}
+          RUN_DEPCHECK: ${{ inputs.run_depcheck }}
         run: |
           set -u
           failed=0
+          # Lane 1: Prettier format check + conditional dependency-cruiser check.
           (
             rc=0
             bun run format:check > "$RUNNER_TEMP/format.log" 2>&1 || rc=1
             echo "$rc" > "$RUNNER_TEMP/format.rc"
-            rc=0
-            bun run depcheck > "$RUNNER_TEMP/depcheck.log" 2>&1 || rc=1
-            echo "$rc" > "$RUNNER_TEMP/depcheck.rc"
+            if [ "${RUN_DEPCHECK:-true}" = "true" ]; then
+              rc=0
+              bun run depcheck > "$RUNNER_TEMP/depcheck.log" 2>&1 || rc=1
+              echo "$rc" > "$RUNNER_TEMP/depcheck.rc"
+            else
+              echo "Skipped (run_depcheck=false; source, tsconfig, lockfile, and workflow configs unchanged)" > "$RUNNER_TEMP/depcheck.log"
+              echo "0" > "$RUNNER_TEMP/depcheck.rc"
+            fi
+            exit 0
+          ) &
+          pid_format=$!
+
+          # Lane 2: Shared + system-mocks package unit suites.
+          (
             rc=0
             bun run --filter @agent-workflow/shared test > "$RUNNER_TEMP/shared-test.log" 2>&1 || rc=1
             echo "$rc" > "$RUNNER_TEMP/shared-test.rc"
@@ -153,18 +194,30 @@ jobs:
             echo "$rc" > "$RUNNER_TEMP/system-mocks-test.rc"
             exit 0
           ) &
-          pid_light=$!
-          (bun run --filter '*' lint && bun run lint:repo-ui) > "$RUNNER_TEMP/lint.log" 2>&1 &
+          pid_tests=$!
+
+          # Lane 3: ESLint + type-aware oxlint promise-safety gate.
+          (
+            rc=0
+            (bun run --filter '*' lint && bun run lint:repo-ui) > "$RUNNER_TEMP/lint.log" 2>&1 || rc=1
+            echo "$rc" > "$RUNNER_TEMP/lint.rc"
+            if [ "${RUN_BACKEND_SRC_LINT:-true}" = "true" ]; then
+              rc=0
+              bun run lint:promises > "$RUNNER_TEMP/lint-promises.log" 2>&1 || rc=1
+              echo "$rc" > "$RUNNER_TEMP/lint-promises.rc"
+            else
+              echo "Skipped (run_backend_src_lint=false; backend/shared source and TS/lint configs unchanged)" > "$RUNNER_TEMP/lint-promises.log"
+              echo "0" > "$RUNNER_TEMP/lint-promises.rc"
+            fi
+            exit 0
+          ) &
           pid_lint=$!
-          pid_promises=""
-          if [ "${RUN_BACKEND_SRC_LINT:-true}" = "true" ]; then
-            bun run lint:promises > "$RUNNER_TEMP/lint-promises.log" 2>&1 &
-            pid_promises=$!
-          fi
+
+          # Lane 4: Native tsgo workspace typecheck.
           bun run typecheck > "$RUNNER_TEMP/typecheck.log" 2>&1 &
           pid_typecheck=$!
 
-          wait "$pid_light" || { echo "::error::lightweight lint lane crashed"; failed=1; }
+          wait "$pid_format" || { echo "::error::format/depcheck lane crashed"; failed=1; }
           if [ "$(cat "$RUNNER_TEMP/format.rc" 2>/dev/null || echo 1)" != "0" ]; then
             echo "::error::format:check failed"
             failed=1
@@ -179,6 +232,7 @@ jobs:
           echo "=== depcheck ==="
           cat "$RUNNER_TEMP/depcheck.log"
 
+          wait "$pid_tests" || { echo "::error::shared/system-mocks lane crashed"; failed=1; }
           if [ "$(cat "$RUNNER_TEMP/shared-test.rc" 2>/dev/null || echo 1)" != "0" ]; then
             echo "::error::shared test failed"
             failed=1
@@ -193,18 +247,20 @@ jobs:
           echo "=== test:system-mocks ==="
           cat "$RUNNER_TEMP/system-mocks-test.log"
 
-          wait "$pid_lint" || { echo "::error::lint failed"; failed=1; }
+          wait "$pid_lint" || { echo "::error::lint lane crashed"; failed=1; }
+          if [ "$(cat "$RUNNER_TEMP/lint.rc" 2>/dev/null || echo 1)" != "0" ]; then
+            echo "::error::lint failed"
+            failed=1
+          fi
           echo "=== lint ==="
           cat "$RUNNER_TEMP/lint.log"
 
-          if [ -n "$pid_promises" ]; then
-            wait "$pid_promises" || { echo "::error::lint:promises failed"; failed=1; }
-            echo "=== lint:promises ==="
-            cat "$RUNNER_TEMP/lint-promises.log"
-          else
-            echo "=== lint:promises ==="
-            echo "Skipped (run_backend_src_lint=false; backend/shared source and TS/ESLint configs unchanged)"
+          if [ "$(cat "$RUNNER_TEMP/lint-promises.rc" 2>/dev/null || echo 1)" != "0" ]; then
+            echo "::error::lint:promises failed"
+            failed=1
           fi
+          echo "=== lint:promises ==="
+          cat "$RUNNER_TEMP/lint-promises.log"
 
           wait "$pid_typecheck" || { echo "::error::typecheck failed"; failed=1; }
           echo "=== typecheck ==="
@@ -213,22 +269,22 @@ jobs:
           exit "$failed"
 
   test-backend:
-    # RFC-627 / RFC-629 / RFC-631 / RFC-632 / RFC-634: per-push core backend suite (SQLite-only, no coverage, 5 LPT-planned
-    # shards with K=4 intra-runner isolated worker pools + shared batching), or 1-shard frontend+doc+e2e contract fast path.
-    # Real PostgreSQL parity runs on every backend-touching push via `test-backend-postgresql` (16 curated files
-    # overlapped with RFC-359 P0 mutations), on every migration/schema push via `test-backend-migration` (12
-    # dual-engine shards, K=3 workers), and daily across the complete suite + coverage via `backend-full-nightly.yml`.
-    name: ${{ inputs.run_backend_full && format('Backend tests ({0} shard {1}/{2})', matrix.os, matrix.shard, matrix.shards) || format('Backend frontend-contract tests ({0})', matrix.os) }}
+    # RFC-627 / RFC-629 / RFC-631 / RFC-632 / RFC-634 / RFC-635: per-push core backend suite (SQLite-only,
+    # no coverage, 4 LPT-planned shards with shared app/in-memory/read-only batch pools + K=4 intra-runner workers),
+    # or 1-shard scoped contract fast path. Skipped when `backend_test_mode == 'targeted'`.
+    name: ${{ inputs.backend_test_mode == 'full' && format('Backend tests ({0} shard {1}/{2})', matrix.os, matrix.shard, matrix.shards) || format('Backend frontend-contract tests ({0})', matrix.os) }}
+    if: ${{ inputs.backend_test_mode == 'full' || inputs.backend_test_mode == 'contract' }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest]
-        shard: ${{ fromJSON(inputs.run_backend_full && '[1, 2, 3, 4, 5]' || '[1]') }}
-        shards: [5]
+        shard: ${{ fromJSON(inputs.backend_test_mode == 'full' && '[1, 2, 3, 4]' || '[1]') }}
+        shards: [4]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     env:
       AW_TEST_PROVIDERS: sqlite
+      AW_TEST_JOB_IMMUTABLE_ROOT: '1'
     steps:
       - uses: actions/checkout@v5
 
@@ -244,19 +300,39 @@ jobs:
           key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
           restore-keys: ${{ runner.os }}-bun-
 
-      - name: Install current opencode (diagnostic compatibility coverage)
+      - name: Install dependencies (and opencode on shard 1 in parallel)
         # Only cli.test.ts and opencode-version.test.ts inspect a real PATH binary;
         # scripts/ci/backend-shards.ts pins both deterministically to shard 1.
-        if: inputs.run_backend_full && matrix.shard == 1
         shell: bash
+        env:
+          INSTALL_OPENCODE: ${{ inputs.backend_test_mode == 'full' && matrix.shard == 1 }}
         run: |
-          bun install -g opencode-ai@latest
-          export PATH="$HOME/.bun/bin:$PATH"
-          opencode --version
-
-      - name: Install dependencies
-        shell: bash
-        run: bun install --frozen-lockfile
+          set -euo pipefail
+          opencode_pid=""
+          if [ "$INSTALL_OPENCODE" = "true" ]; then
+            BUN_INSTALL_CACHE_DIR="$RUNNER_TEMP/bun-global-cache" \
+              bun install -g opencode-ai@latest > "$RUNNER_TEMP/opencode-install.log" 2>&1 &
+            opencode_pid=$!
+          fi
+          install_rc=0
+          bun install --frozen-lockfile || install_rc=$?
+          opencode_rc=0
+          if [ -n "$opencode_pid" ]; then
+            wait "$opencode_pid" || opencode_rc=$?
+            cat "$RUNNER_TEMP/opencode-install.log"
+          fi
+          if [ "$install_rc" -ne 0 ]; then
+            echo "::error::bun install failed with exit $install_rc"
+            exit "$install_rc"
+          fi
+          if [ "$opencode_rc" -ne 0 ]; then
+            echo "::error::opencode-ai@latest install failed with exit $opencode_rc"
+            exit "$opencode_rc"
+          fi
+          if [ "$INSTALL_OPENCODE" = "true" ]; then
+            export PATH="$HOME/.bun/bin:$PATH"
+            opencode --version
+          fi
 
       - name: Prepare job-local immutable test fixture cache
         shell: bash
@@ -273,7 +349,7 @@ jobs:
           MATRIX_SHARD: ${{ matrix.shard }}
 
       - name: Test backend (ubuntu core shard — SQLite)
-        if: inputs.run_backend_full && matrix.os == 'ubuntu-latest'
+        if: inputs.backend_test_mode == 'full' && matrix.os == 'ubuntu-latest'
         shell: bash
         run: bun scripts/ci/run-backend-shard.ts --tier=core --shard=${{ matrix.shard }}/${{ matrix.shards }} --seed="$BUN_TEST_SEED" --workers=4 --timings-out="$RUNNER_TEMP/backend-core-timings.json"
         env:
@@ -281,12 +357,12 @@ jobs:
           RUN_CHAOS: '1'
 
       - name: Test backend (ubuntu frontend-contract fast path — SQLite)
-        if: ${{ !inputs.run_backend_full }}
+        if: ${{ inputs.backend_test_mode == 'contract' }}
         shell: bash
-        run: bun scripts/ci/run-backend-frontend-contract-tests.ts --seed="$BUN_TEST_SEED" --workers=4
+        run: bun scripts/ci/run-backend-frontend-contract-tests.ts --scope="${{ inputs.backend_contract_scope }}" --seed="$BUN_TEST_SEED" --workers=4
 
       - name: Upload measured backend test timings (ubuntu shards)
-        if: success() && inputs.run_backend_full && matrix.os == 'ubuntu-latest'
+        if: success() && inputs.backend_test_mode == 'full' && matrix.os == 'ubuntu-latest'
         continue-on-error: true
         uses: actions/upload-artifact@v6
         with:
@@ -297,23 +373,18 @@ jobs:
           retention-days: 14
 
   test-backend-postgresql:
-    # RFC-357 / RFC-627 / RFC-629 / RFC-631 / RFC-632: per-push real PostgreSQL 17 + same-process dual-engine parity gate.
-    # Runs the 16 curated suites in LPT order overlapped with RFC-359 P0 historical mutations across one
-    # shared 6-slot worker pool (isolated slot DBs for gate files; base URL for P0 mutations).
+    # RFC-357 / RFC-627 / RFC-629 / RFC-631 / RFC-632 / RFC-635: per-push real PostgreSQL 17 +
+    # same-process dual-engine parity gate with slim install overlapped against PostgreSQL boot.
     name: Backend tests (real PostgreSQL)
-    if: ${{ inputs.run_backend_full }}
+    if: ${{ inputs.backend_test_mode == 'full' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
       RFC357_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/rfc357
       AW_TEST_POSTGRESQL_URL: postgresql://postgres:postgres@127.0.0.1:5432/rfc357
+      AW_TEST_JOB_IMMUTABLE_ROOT: '1'
     steps:
       - uses: actions/checkout@v5
-
-      - name: Start PostgreSQL
-        id: postgres
-        shell: bash
-        run: bash .github/scripts/ci-postgresql-service.sh start rfc357
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
@@ -324,12 +395,29 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/.bun/install/cache
-          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
-          restore-keys: ${{ runner.os }}-bun-
+          key: ${{ runner.os }}-bun-e2e-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-e2e-
 
-      - name: Install dependencies
+      - name: Start PostgreSQL and install dependencies (slim)
+        id: postgres
         shell: bash
-        run: bun install --frozen-lockfile
+        run: |
+          set -euo pipefail
+          bash .github/scripts/ci-postgresql-service.sh start rfc357 > "$RUNNER_TEMP/pg-start.log" 2>&1 &
+          pg_pid=$!
+          install_rc=0
+          bun install --frozen-lockfile --filter '!@agent-workflow/frontend' || install_rc=$?
+          pg_rc=0
+          wait "$pg_pid" || pg_rc=$?
+          cat "$RUNNER_TEMP/pg-start.log"
+          if [ "$pg_rc" -ne 0 ]; then
+            echo "::error::PostgreSQL start failed with exit $pg_rc"
+            exit "$pg_rc"
+          fi
+          if [ "$install_rc" -ne 0 ]; then
+            echo "::error::bun install failed with exit $install_rc"
+            exit "$install_rc"
+          fi
 
       - name: Prepare job-local immutable test fixture cache
         shell: bash
@@ -386,27 +474,22 @@ jobs:
         run: bash .github/scripts/ci-postgresql-service.sh stop
 
   test-backend-migration:
-    # RFC-627 / RFC-632: full dual-engine PostgreSQL migration, upgrade, and hosted recovery matrix.
-    # Triggered automatically when changes touch persistence/migration/schema/CI/lock/migration tests,
-    # or on manual workflow_dispatch (default mode=full).
+    # RFC-627 / RFC-632 / RFC-635: full dual-engine PostgreSQL migration, upgrade, and hosted recovery matrix.
+    # 8 shards with slot-aware dual-semaphore scheduling (`--workers=4 --pg-workers=3`) and slim install.
     name: Backend migration tests (${{ matrix.os }} shard ${{ matrix.shard }}/${{ matrix.shards }})
     if: ${{ inputs.run_migration_full }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest]
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
-        shards: [12]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shards: [8]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
+    env:
+      AW_TEST_JOB_IMMUTABLE_ROOT: '1'
     steps:
       - uses: actions/checkout@v5
-
-      - name: Start PostgreSQL (ubuntu shards)
-        id: postgres
-        if: matrix.os == 'ubuntu-latest'
-        shell: bash
-        run: bash .github/scripts/ci-postgresql-service.sh start awtest
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
@@ -417,12 +500,30 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/.bun/install/cache
-          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
-          restore-keys: ${{ runner.os }}-bun-
+          key: ${{ runner.os }}-bun-e2e-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-e2e-
 
-      - name: Install dependencies
+      - name: Start PostgreSQL and install dependencies (ubuntu shards, slim)
+        id: postgres
+        if: matrix.os == 'ubuntu-latest'
         shell: bash
-        run: bun install --frozen-lockfile
+        run: |
+          set -euo pipefail
+          bash .github/scripts/ci-postgresql-service.sh start awtest > "$RUNNER_TEMP/pg-start.log" 2>&1 &
+          pg_pid=$!
+          install_rc=0
+          bun install --frozen-lockfile --filter '!@agent-workflow/frontend' || install_rc=$?
+          pg_rc=0
+          wait "$pg_pid" || pg_rc=$?
+          cat "$RUNNER_TEMP/pg-start.log"
+          if [ "$pg_rc" -ne 0 ]; then
+            echo "::error::PostgreSQL start failed with exit $pg_rc"
+            exit "$pg_rc"
+          fi
+          if [ "$install_rc" -ne 0 ]; then
+            echo "::error::bun install failed with exit $install_rc"
+            exit "$install_rc"
+          fi
 
       - name: Prepare job-local immutable test fixture cache
         shell: bash
@@ -483,7 +584,7 @@ jobs:
       - name: Test backend migration (ubuntu shard — dual-engine)
         if: matrix.os == 'ubuntu-latest'
         shell: bash
-        run: bun scripts/ci/run-backend-shard.ts --tier=migration --shard=${{ matrix.shard }}/${{ matrix.shards }} --seed="$BUN_TEST_SEED" --workers=3 --timings-out="$RUNNER_TEMP/backend-migration-timings.json"
+        run: bun scripts/ci/run-backend-shard.ts --tier=migration --shard=${{ matrix.shard }}/${{ matrix.shards }} --seed="$BUN_TEST_SEED" --workers=4 --pg-workers=3 --timings-out="$RUNNER_TEMP/backend-migration-timings.json"
         env:
           AW_TEST_POSTGRESQL_URL: postgresql://postgres:postgres@127.0.0.1:5432/awtest
           RUN_GIT_NETWORK: '1'
@@ -494,16 +595,236 @@ jobs:
         shell: bash
         run: bash .github/scripts/ci-postgresql-service.sh stop
 
+  test-backend-targeted:
+    # RFC-635 Track D4: targeted single-runner backend verification for pure test-file diffs
+    # (1..10 non-imported test files + optional docs). Starts real PostgreSQL dual-engine whenever
+    # any surviving target file falls outside the AST-verified pure-SQLite whitelist.
+    name: Backend targeted tests (ubuntu-latest)
+    if: ${{ inputs.backend_test_mode == 'targeted' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      AW_TEST_JOB_IMMUTABLE_ROOT: '1'
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.3'
+
+      - name: Cache bun package downloads
+        uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-
+
+      - name: Start PostgreSQL and install dependencies (dual-engine targeted tests)
+        id: postgres
+        if: ${{ inputs.targeted_backend_needs_pg }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash .github/scripts/ci-postgresql-service.sh start awtest > "$RUNNER_TEMP/pg-start.log" 2>&1 &
+          pg_pid=$!
+          install_rc=0
+          bun install --frozen-lockfile || install_rc=$?
+          pg_rc=0
+          wait "$pg_pid" || pg_rc=$?
+          cat "$RUNNER_TEMP/pg-start.log"
+          if [ "$pg_rc" -ne 0 ]; then
+            echo "::error::PostgreSQL start failed with exit $pg_rc"
+            exit "$pg_rc"
+          fi
+          if [ "$install_rc" -ne 0 ]; then
+            echo "::error::bun install failed with exit $install_rc"
+            exit "$install_rc"
+          fi
+
+      - name: Install dependencies (SQLite-only targeted tests)
+        if: ${{ !inputs.targeted_backend_needs_pg }}
+        shell: bash
+        run: bun install --frozen-lockfile
+
+      - name: Install current opencode when targeted tests probe PATH binary
+        if: ${{ contains(inputs.targeted_backend_tests, 'packages/backend/tests/cli.test.ts') || contains(inputs.targeted_backend_tests, 'packages/backend/tests/opencode-version.test.ts') }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          BUN_INSTALL_CACHE_DIR="$RUNNER_TEMP/bun-global-cache" bun install -g opencode-ai@latest
+          export PATH="$HOME/.bun/bin:$PATH"
+          opencode --version
+
+      - name: Prepare job-local immutable test fixture cache
+        shell: bash
+        run: echo "AW_TEST_FIXTURE_CACHE_DIR=$RUNNER_TEMP/aw-test-fixtures" >> "$GITHUB_ENV"
+
+      - name: Cache immutable op-source PG reference catalogs
+        if: ${{ inputs.targeted_backend_needs_pg }}
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/aw-op-source-catalogs
+          key: op-source-catalogs-v2-${{ runner.os }}-pg17-${{ hashFiles('packages/backend/db/migrations/**', 'packages/backend/db/postgresql-migrations/**', 'packages/backend/src/platform/persistence/migration/freeze/**', 'packages/backend/src/platform/persistence/migration/epoch1/**', 'packages/backend/src/platform/persistence/schema/**', 'packages/backend/src/modules/system-operations/infrastructure/persistence/migrationMetaTables.ts', 'packages/backend/tests/fixtures/shipped-migrations/**') }}
+          restore-keys: op-source-catalogs-v2-${{ runner.os }}-pg17-
+
+      - name: Prepare op-source PG catalog cache dir
+        if: ${{ inputs.targeted_backend_needs_pg }}
+        shell: bash
+        run: echo "AW_OP_SOURCE_CATALOG_CACHE_DIR=$RUNNER_TEMP/aw-op-source-catalogs" >> "$GITHUB_ENV"
+
+      - name: Cache immutable V3 history PG reference catalogs
+        if: ${{ inputs.targeted_backend_needs_pg }}
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/aw-v3-history-catalogs
+          key: v3-history-catalogs-v1-${{ runner.os }}-pg17-${{ hashFiles('packages/backend/db/migrations/**', 'packages/backend/db/postgresql-migrations/**', 'packages/backend/src/platform/persistence/migration/freeze/**', 'packages/backend/src/platform/persistence/migration/epoch1/**', 'packages/backend/src/platform/persistence/schema/**', 'packages/backend/src/modules/system-operations/infrastructure/persistence/migrationMetaTables.ts', 'packages/backend/tests/fixtures/shipped-migrations/**') }}
+          restore-keys: v3-history-catalogs-v1-${{ runner.os }}-pg17-
+
+      - name: Prepare V3 history PG catalog cache dir
+        if: ${{ inputs.targeted_backend_needs_pg }}
+        shell: bash
+        run: echo "AW_V3_HISTORY_CATALOG_CACHE_DIR=$RUNNER_TEMP/aw-v3-history-catalogs" >> "$GITHUB_ENV"
+
+      - name: Derive reproducible backend test seed
+        shell: bash
+        run: |
+          seed=$(( (GITHUB_RUN_NUMBER * 10 + 1) % 2147483647 ))
+          if (( seed == 0 )); then seed=1; fi
+          echo "BUN_TEST_SEED=$seed" >> "$GITHUB_ENV"
+          echo "Backend test seed: $seed"
+
+      - name: Assert the PostgreSQL service is reachable (targeted dual-engine)
+        if: ${{ inputs.targeted_backend_needs_pg }}
+        shell: bash
+        env:
+          AW_TEST_POSTGRESQL_URL: postgresql://postgres:postgres@127.0.0.1:5432/awtest
+        run: |
+          cat > pg-probe.mjs <<'PROBE'
+          import { SQL } from 'bun'
+          const sql = new SQL(process.env.AW_TEST_POSTGRESQL_URL)
+          const rows = await sql`select 1 as ok`
+          if (rows[0]?.ok !== 1) {
+            console.error('postgres did not answer', rows)
+            process.exit(1)
+          }
+          console.log('postgres reachable')
+          await sql.close()
+          PROBE
+          bun pg-probe.mjs
+          rm -f pg-probe.mjs
+
+      - name: Run targeted backend tests + meta-guards (dual-engine PG)
+        if: ${{ inputs.targeted_backend_needs_pg }}
+        shell: bash
+        env:
+          AW_TEST_POSTGRESQL_URL: postgresql://postgres:postgres@127.0.0.1:5432/awtest
+          RFC357_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/awtest
+          RUN_GIT_NETWORK: '1'
+          RUN_CHAOS: '1'
+          TARGETED_BACKEND_TESTS: ${{ inputs.targeted_backend_tests }}
+        run: |
+          export PATH="$HOME/.bun/bin:$PATH"
+          bun -e '
+            import { BACKEND_TEST_META_GUARD_FILES } from "./scripts/ci/classify-ci-changes.ts";
+            const seed = process.env.BUN_TEST_SEED || "1";
+            const targeted = JSON.parse(process.env.TARGETED_BACKEND_TESTS || "[]") as string[];
+            const targetedSet = new Set(targeted);
+            const metaOnly = BACKEND_TEST_META_GUARD_FILES.filter((file) => !targetedSet.has(file));
+            if (targeted.length > 0) {
+              console.log(`Running ${targeted.length} targeted dual-engine backend test(s):`, targeted);
+              const proc = Bun.spawn(
+                ["bun", "test", "--isolate", "--randomize", `--seed=${seed}`, ...targeted],
+                { stdin: "inherit", stdout: "inherit", stderr: "inherit" },
+              );
+              const code = await proc.exited;
+              if (code !== 0) process.exit(code);
+            }
+            if (metaOnly.length > 0) {
+              console.log(`Running ${metaOnly.length} backend test meta-guard(s)...`);
+              const metaEnv = { ...process.env, AW_TEST_PROVIDERS: "sqlite" };
+              delete metaEnv.AW_TEST_POSTGRESQL_URL;
+              delete metaEnv.RFC357_DATABASE_URL;
+              delete metaEnv.RFC359_DATABASE_URL;
+              const proc = Bun.spawn(
+                [
+                  "bun",
+                  "scripts/ci/run-backend-file-list.ts",
+                  "--workers=4",
+                  "--shared-pool",
+                  `--seed=${seed}`,
+                  ...metaOnly,
+                ],
+                { stdin: "inherit", stdout: "inherit", stderr: "inherit", env: metaEnv },
+              );
+              const code = await proc.exited;
+              if (code !== 0) process.exit(code);
+            }
+          '
+
+      - name: Run targeted backend tests + meta-guards (pure SQLite)
+        if: ${{ !inputs.targeted_backend_needs_pg }}
+        shell: bash
+        env:
+          AW_TEST_PROVIDERS: sqlite
+          RUN_GIT_NETWORK: '1'
+          RUN_CHAOS: '1'
+          TARGETED_BACKEND_TESTS: ${{ inputs.targeted_backend_tests }}
+        run: |
+          export PATH="$HOME/.bun/bin:$PATH"
+          bun -e '
+            import { BACKEND_TEST_META_GUARD_FILES } from "./scripts/ci/classify-ci-changes.ts";
+            const seed = process.env.BUN_TEST_SEED || "1";
+            const targeted = JSON.parse(process.env.TARGETED_BACKEND_TESTS || "[]") as string[];
+            const targetedSet = new Set(targeted);
+            const metaOnly = BACKEND_TEST_META_GUARD_FILES.filter((file) => !targetedSet.has(file));
+            if (targeted.length > 0) {
+              console.log(`Running ${targeted.length} targeted SQLite backend test(s):`, targeted);
+              const proc = Bun.spawn(
+                ["bun", "test", "--isolate", "--randomize", `--seed=${seed}`, ...targeted],
+                { stdin: "inherit", stdout: "inherit", stderr: "inherit" },
+              );
+              const code = await proc.exited;
+              if (code !== 0) process.exit(code);
+            }
+            if (metaOnly.length > 0) {
+              console.log(`Running ${metaOnly.length} backend test meta-guard(s)...`);
+              const metaEnv = { ...process.env, AW_TEST_PROVIDERS: "sqlite" };
+              delete metaEnv.AW_TEST_POSTGRESQL_URL;
+              delete metaEnv.RFC357_DATABASE_URL;
+              delete metaEnv.RFC359_DATABASE_URL;
+              const proc = Bun.spawn(
+                [
+                  "bun",
+                  "scripts/ci/run-backend-file-list.ts",
+                  "--workers=4",
+                  "--shared-pool",
+                  `--seed=${seed}`,
+                  ...metaOnly,
+                ],
+                { stdin: "inherit", stdout: "inherit", stderr: "inherit", env: metaEnv },
+              );
+              const code = await proc.exited;
+              if (code !== 0) process.exit(code);
+            }
+          '
+
+      - name: Stop PostgreSQL
+        if: always() && steps.postgres.outcome != '' && steps.postgres.outcome != 'skipped'
+        shell: bash
+        run: bash .github/scripts/ci-postgresql-service.sh stop
+
   test-frontend:
-    # RFC-629 / RFC-634: Ubuntu-only per push (Windows 2-shard Vitest runs daily in e2e-cross-os-nightly.yml;
-    # the sole Windows-sensitive frontend test `e2e-harness.test.ts` runs in windows-platform.yml).
-    # Backend-only diffs run the complete cross-package frontend contract set in shard 1.
-    name: ${{ inputs.run_frontend_full && format('Frontend tests ({0} shard {1}/2)', matrix.os, matrix.shard) || format('Frontend contract tests ({0})', matrix.os) }}
+    # RFC-629 / RFC-634 / RFC-635: Ubuntu-only per push (Windows 2-shard Vitest runs daily in
+    # e2e-cross-os-nightly.yml). Uses WeightedShardSequencer + experimental.fsModuleCache.
+    # Skipped when `frontend_test_mode == 'targeted'`.
+    name: ${{ inputs.frontend_test_mode == 'full' && format('Frontend tests ({0} shard {1}/2)', matrix.os, matrix.shard) || format('Frontend contract tests ({0})', matrix.os) }}
+    if: ${{ inputs.frontend_test_mode == 'full' || inputs.frontend_test_mode == 'contract' }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest]
-        shard: ${{ fromJSON(inputs.run_frontend_full && '[1, 2]' || '[1]') }}
+        shard: ${{ fromJSON(inputs.frontend_test_mode == 'full' && '[1, 2]' || '[1]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -526,19 +847,84 @@ jobs:
         shell: bash
         run: bun install --frozen-lockfile
 
+      - name: Cache Vitest module transform cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            node_modules/.experimental-vitest-cache
+            packages/frontend/node_modules/.experimental-vitest-cache
+          key: vitest-fs-cache-v1-${{ runner.os }}-bun-1.4.3-${{ hashFiles('bun.lock', 'packages/frontend/vitest.config.ts', 'packages/frontend/tsconfig.json', 'tsconfig.base.json') }}-${{ github.sha }}
+          restore-keys: vitest-fs-cache-v1-${{ runner.os }}-bun-1.4.3-${{ hashFiles('bun.lock', 'packages/frontend/vitest.config.ts', 'packages/frontend/tsconfig.json', 'tsconfig.base.json') }}-
+
       - name: Test (frontend, vitest shard)
-        if: ${{ inputs.run_frontend_full }}
+        if: ${{ inputs.frontend_test_mode == 'full' }}
         shell: bash
         run: bun run --filter @agent-workflow/frontend test -- --shard=${{ matrix.shard }}/2
 
       - name: Test (frontend, cross-package contract tests)
-        if: ${{ !inputs.run_frontend_full }}
+        if: ${{ inputs.frontend_test_mode == 'contract' }}
         shell: bash
         run: bun scripts/ci/run-frontend-contract-tests.ts
 
-  scans:
-    name: Static scans (audit + actionlint + shellcheck + gitleaks)
+  test-frontend-targeted:
+    # RFC-635 Track D4: targeted single-runner frontend Vitest verification for pure frontend test diffs.
+    name: Frontend targeted tests (ubuntu-latest)
+    if: ${{ inputs.frontend_test_mode == 'targeted' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.3'
+
+      - name: Cache bun package downloads
+        uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-
+
+      - name: Install dependencies
+        shell: bash
+        run: bun install --frozen-lockfile
+
+      - name: Cache Vitest module transform cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            node_modules/.experimental-vitest-cache
+            packages/frontend/node_modules/.experimental-vitest-cache
+          key: vitest-fs-cache-v1-${{ runner.os }}-bun-1.4.3-${{ hashFiles('bun.lock', 'packages/frontend/vitest.config.ts', 'packages/frontend/tsconfig.json', 'tsconfig.base.json') }}-${{ github.sha }}
+          restore-keys: vitest-fs-cache-v1-${{ runner.os }}-bun-1.4.3-${{ hashFiles('bun.lock', 'packages/frontend/vitest.config.ts', 'packages/frontend/tsconfig.json', 'tsconfig.base.json') }}-
+
+      - name: Run targeted frontend tests + meta-guards
+        shell: bash
+        env:
+          TARGETED_FRONTEND_TESTS: ${{ inputs.targeted_frontend_tests }}
+        run: |
+          bun -e '
+            import { FRONTEND_TEST_META_GUARD_FILES } from "./scripts/ci/classify-ci-changes.ts";
+            const changed = JSON.parse(process.env.TARGETED_FRONTEND_TESTS || "[]") as string[];
+            const strip = (file: string) => file.replace(/^packages\/frontend\//, "");
+            const files = [...new Set([...changed, ...FRONTEND_TEST_META_GUARD_FILES].map(strip))].sort();
+            if (files.length === 0) throw new Error("Expected at least one targeted frontend test");
+            console.log(`Running ${files.length} targeted frontend test(s):`, files);
+            const proc = Bun.spawn(
+              ["bun", "run", "--filter", "@agent-workflow/frontend", "test", "--", ...files],
+              { stdin: "inherit", stdout: "inherit", stderr: "inherit" },
+            );
+            process.exit(await proc.exited);
+          '
+
+  static-checks:
+    # RFC-635 Track D2: merged microbenchmarks + static scans + design link checks on one slim runner.
+    name: Static checks (perf + scans + design links)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
@@ -554,8 +940,8 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/.bun/install/cache
-          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
-          restore-keys: ${{ runner.os }}-bun-
+          key: ${{ runner.os }}-bun-e2e-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-e2e-
 
       - name: Cache static scan tools (actionlint + gitleaks)
         uses: actions/cache@v6
@@ -563,89 +949,9 @@ jobs:
           path: ~/.local/bin/aw-ci-tools
           key: ci-scan-tools-v1-${{ runner.os }}-actionlint-1.7.12-gitleaks-8.30.1
 
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
-
-      - name: dependency audit gate (high+critical)
-        run: bun run audit:gate
-
-      - name: actionlint (GitHub Actions workflow lint)
+      - name: Install dependencies (slim)
         shell: bash
-        run: |
-          set -euo pipefail
-          tool_dir="$HOME/.local/bin/aw-ci-tools"
-          mkdir -p "$tool_dir"
-          if [ ! -x "$tool_dir/actionlint" ]; then
-            bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash) 1.7.12 "$tool_dir"
-          fi
-          "$tool_dir/actionlint" -color
-
-      - name: shellcheck (native shell script lint)
-        shell: bash
-        run: |
-          set -euo pipefail
-          command -v shellcheck >/dev/null 2>&1 || { echo "::error::shellcheck not installed on runner"; exit 1; }
-          mapfile -d '' scripts < <(find . -path ./node_modules -prune -o -path ./dist -prune -o -path ./.git -prune -o -type f -name '*.sh' -print0)
-          if [ "${#scripts[@]}" -eq 0 ]; then
-            echo "::error::expected at least one shell script to lint"
-            exit 1
-          fi
-          shellcheck --severity=error "${scripts[@]}"
-
-      - name: gitleaks (secret scanning)
-        shell: bash
-        env:
-          GITLEAKS_BASE_SHA: ${{ inputs.gitleaks_base_sha }}
-        run: |
-          set -euo pipefail
-          tool_dir="$HOME/.local/bin/aw-ci-tools"
-          mkdir -p "$tool_dir"
-          version=8.30.1
-          if [ ! -x "$tool_dir/gitleaks" ]; then
-            curl -fsSL \
-              "https://github.com/gitleaks/gitleaks/releases/download/v${version}/gitleaks_${version}_linux_x64.tar.gz" \
-              | tar -xz -C "$tool_dir" gitleaks
-          fi
-          if [ -n "$GITLEAKS_BASE_SHA" ] \
-            && git cat-file -e "${GITLEAKS_BASE_SHA}^{commit}" 2>/dev/null \
-            && git merge-base --is-ancestor "$GITLEAKS_BASE_SHA" HEAD 2>/dev/null; then
-            commit_count=$(git rev-list --count "${GITLEAKS_BASE_SHA}..HEAD")
-            if [ "$commit_count" -gt 0 ]; then
-              echo "Incremental gitleaks scan across ${commit_count} commit(s): ${GITLEAKS_BASE_SHA}..HEAD"
-              "$tool_dir/gitleaks" detect --source . --log-opts="${GITLEAKS_BASE_SHA}..HEAD" --no-banner --redact --verbose
-              exit 0
-            fi
-          fi
-          echo "Falling back to full-history gitleaks scan"
-          if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then
-            git fetch --unshallow
-          fi
-          "$tool_dir/gitleaks" detect --source . --no-banner --redact --verbose
-
-      - name: Epoch-2 schema history matches the live registry
-        run: bun run scripts/schema-history.ts --check
-
-  perf:
-    name: Perf microbenchmark gate
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v5
-
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: '1.4.3'
-
-      - name: Cache bun package downloads
-        uses: actions/cache@v6
-        with:
-          path: ~/.bun/install/cache
-          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
-          restore-keys: ${{ runner.os }}-bun-
-
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
+        run: bun install --frozen-lockfile --filter '!@agent-workflow/frontend'
 
       - name: Run microbenchmarks
         run: bun run tests/perf/run.ts --out /tmp/current-perf.json
@@ -661,19 +967,93 @@ jobs:
           path: /tmp/current-perf.json
           if-no-files-found: ignore
 
-  docs:
-    name: Markdown link check (design/)
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v5
+      - name: Static scans (audit + actionlint + shellcheck + gitleaks + schema-history)
+        shell: bash
+        env:
+          GITLEAKS_BASE_SHA: ${{ inputs.gitleaks_base_sha }}
+        run: |
+          set -euo pipefail
+          tool_dir="$HOME/.local/bin/aw-ci-tools"
+          mkdir -p "$tool_dir"
+          if [ ! -x "$tool_dir/actionlint" ]; then
+            bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash) 1.7.12 "$tool_dir"
+          fi
+          gitleaks_version=8.30.1
+          if [ ! -x "$tool_dir/gitleaks" ]; then
+            curl -fsSL \
+              "https://github.com/gitleaks/gitleaks/releases/download/v${gitleaks_version}/gitleaks_${gitleaks_version}_linux_x64.tar.gz" \
+              | tar -xz -C "$tool_dir" gitleaks
+          fi
 
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: '1.4.3'
+          set +e
+          failed=0
+
+          (
+            bun run audit:gate > "$RUNNER_TEMP/audit.log" 2>&1
+            echo "$?" > "$RUNNER_TEMP/audit.rc"
+          ) &
+          pid_audit=$!
+
+          (
+            "$tool_dir/actionlint" -color > "$RUNNER_TEMP/actionlint.log" 2>&1
+            echo "$?" > "$RUNNER_TEMP/actionlint.rc"
+          ) &
+          pid_actionlint=$!
+
+          (
+            {
+              command -v shellcheck >/dev/null 2>&1 || { echo "::error::shellcheck not installed on runner"; exit 1; }
+              mapfile -d '' scripts < <(find . -path ./node_modules -prune -o -path ./dist -prune -o -path ./.git -prune -o -type f -name '*.sh' -print0)
+              if [ "${#scripts[@]}" -eq 0 ]; then
+                echo "::error::expected at least one shell script to lint"
+                exit 1
+              fi
+              shellcheck --severity=error "${scripts[@]}"
+            } > "$RUNNER_TEMP/shellcheck.log" 2>&1
+            echo "$?" > "$RUNNER_TEMP/shellcheck.rc"
+          ) &
+          pid_shellcheck=$!
+
+          (
+            {
+              if [ -n "$GITLEAKS_BASE_SHA" ] \
+                && git cat-file -e "${GITLEAKS_BASE_SHA}^{commit}" 2>/dev/null \
+                && git merge-base --is-ancestor "$GITLEAKS_BASE_SHA" HEAD 2>/dev/null; then
+                commit_count=$(git rev-list --count "${GITLEAKS_BASE_SHA}..HEAD")
+                if [ "$commit_count" -gt 0 ]; then
+                  echo "Incremental gitleaks scan across ${commit_count} commit(s): ${GITLEAKS_BASE_SHA}..HEAD"
+                  "$tool_dir/gitleaks" detect --source . --log-opts="${GITLEAKS_BASE_SHA}..HEAD" --no-banner --redact --verbose
+                  exit $?
+                fi
+              fi
+              echo "Falling back to full-history gitleaks scan"
+              if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then
+                git fetch --unshallow
+              fi
+              "$tool_dir/gitleaks" detect --source . --no-banner --redact --verbose
+            } > "$RUNNER_TEMP/gitleaks.log" 2>&1
+            echo "$?" > "$RUNNER_TEMP/gitleaks.rc"
+          ) &
+          pid_gitleaks=$!
+
+          (
+            bun run scripts/schema-history.ts --check > "$RUNNER_TEMP/schema-history.log" 2>&1
+            echo "$?" > "$RUNNER_TEMP/schema-history.rc"
+          ) &
+          pid_schema=$!
+
+          wait "$pid_audit" "$pid_actionlint" "$pid_shellcheck" "$pid_gitleaks" "$pid_schema"
+
+          for check in audit actionlint shellcheck gitleaks schema-history; do
+            rc=$(cat "$RUNNER_TEMP/${check}.rc" 2>/dev/null || echo 1)
+            echo "=== ${check} (exit=${rc}) ==="
+            cat "$RUNNER_TEMP/${check}.log" 2>/dev/null || true
+            if [ "$rc" != "0" ]; then
+              echo "::error::${check} failed (exit=${rc})"
+              failed=1
+            fi
+          done
+          exit "$failed"
 
       - name: Check every local design link and install Lychee
         uses: lycheeverse/lychee-action@v2
@@ -733,6 +1113,24 @@ jobs:
             echo "usable=false" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Cache compiled system-mocks binaries
+        id: mocks-cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            dist/stub-opencode-*
+            dist/system-mock-tool-*
+            dist/.mock-input-digest
+          key: system-mocks-bin-v1-${{ runner.os }}-${{ runner.arch }}-bun-1.4.3-${{ hashFiles('packages/system-mocks/src/**', 'packages/system-mocks/package.json', 'packages/system-mocks/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'packages/shared/tsconfig.json', 'scripts/build-binary.ts', 'tsconfig.base.json', 'package.json', 'bun.lock') }}
+
+      - name: Cache compiled e2e daemon binary (e2e-only fast path)
+        id: e2e-daemon-cache
+        if: ${{ !inputs.run_backend_full && !inputs.run_frontend_full && inputs.run_e2e }}
+        uses: actions/cache@v6
+        with:
+          path: dist/agent-workflow-e2e-*
+          key: e2e-daemon-bin-v1-${{ runner.os }}-${{ runner.arch }}-bun-1.4.3-${{ hashFiles('packages/backend/src/**', 'packages/backend/db/**', 'packages/backend/package.json', 'packages/backend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'packages/shared/tsconfig.json', 'tsconfig.base.json', 'package.json', 'scripts/build-binary.ts', 'bun.lock', 'packages/frontend/src/**', 'packages/frontend/public/**', 'packages/frontend/index.html', 'packages/frontend/package.json', 'packages/frontend/vite.config.ts', 'packages/frontend/devProxy.ts', 'packages/frontend/tsconfig.json') }}
+
       - name: Cache bun package downloads (slim)
         if: runner.os != 'Windows' && steps.frontend-dist-valid.outputs.usable == 'true'
         uses: actions/cache@v6
@@ -763,18 +1161,33 @@ jobs:
         shell: bash
         env:
           AW_FRONTEND_DIST_KEY: frontend-dist-v1-${{ hashFiles('packages/frontend/src/**', 'packages/frontend/public/**', 'packages/frontend/index.html', 'packages/frontend/package.json', 'packages/frontend/vite.config.ts', 'packages/frontend/devProxy.ts', 'packages/frontend/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'tsconfig.base.json', 'bun.lock') }}
+          E2E_ONLY: ${{ !inputs.run_backend_full && !inputs.run_frontend_full && inputs.run_e2e }}
+          E2E_DAEMON_CACHE_HIT: ${{ steps.e2e-daemon-cache.outputs.cache-hit }}
+          MOCKS_CACHE_HIT: ${{ steps.mocks-cache.outputs.cache-hit }}
         run: |
           set -euo pipefail
+          chmod +x dist/agent-workflow-e2e-* dist/stub-opencode-* dist/system-mock-tool-* 2>/dev/null || true
+
           opencode_pid=""
-          if [ "$RUNNER_OS" != "Windows" ]; then
-            bun install -g opencode-ai@latest > "$RUNNER_TEMP/opencode-install.log" 2>&1 &
+          if [ "$RUNNER_OS" != "Windows" ] && [ "$E2E_ONLY" != "true" ]; then
+            BUN_INSTALL_CACHE_DIR="$RUNNER_TEMP/bun-global-cache" \
+              bun install -g opencode-ai@latest > "$RUNNER_TEMP/opencode-install.log" 2>&1 &
             opencode_pid=$!
           fi
 
-          bun run build:binary:e2e -- --reuse-frontend-dist
+          if [ "$E2E_ONLY" = "true" ] && [ "$E2E_DAEMON_CACHE_HIT" = "true" ] && [ -n "$(find dist -maxdepth 1 -type f -name 'agent-workflow-e2e-*' 2>/dev/null)" ]; then
+            echo "Reusing cached e2e daemon binary on e2e-only fast path."
+            if [ "$MOCKS_CACHE_HIT" != "true" ] || [ ! -f dist/.mock-input-digest ]; then
+              bun run scripts/build-binary.ts --mocks-only
+            fi
+          elif [ "$E2E_ONLY" = "true" ]; then
+            bun run build:binary:e2e -- --e2e-only --reuse-frontend-dist --reuse-cached-mocks
+          else
+            bun run build:binary:e2e -- --reuse-frontend-dist --reuse-cached-mocks
+          fi
           ls -lh dist/
 
-          if [ "$RUNNER_OS" != "Windows" ]; then
+          if [ "$RUNNER_OS" != "Windows" ] && [ "$E2E_ONLY" != "true" ]; then
             if ! wait "$opencode_pid"; then
               echo "::error::Failed to install opencode-ai@latest"
               cat "$RUNNER_TEMP/opencode-install.log"
@@ -794,20 +1207,48 @@ jobs:
             "$bin" doctor
           fi
 
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            if [ "$E2E_ONLY" != "true" ]; then
+              binary=$(find dist -maxdepth 1 -type f -name 'agent-workflow-windows-*' ! -name 'agent-workflow-e2e-*' | head -n 1)
+              test -n "$binary"
+              "$binary" doctor || true
+              "$binary" version
+            fi
+            stub=$(find dist -maxdepth 1 -type f -name 'stub-opencode-windows-*' | head -n 1)
+            test -n "$stub"
+            AW_STUB_MODE=basic "$stub" --version
+            AW_STUB_MODE=clarify "$stub" --version
+            if AW_STUB_MODE=nope "$stub" --version; then
+              echo "unknown mode should have failed" >&2
+              exit 1
+            fi
+            tool=$(find dist -maxdepth 1 -type f -name 'system-mock-tool-windows-*' | head -n 1)
+            test -n "$tool"
+            "$tool" --version
+          fi
+
+      - name: RFC-328 compiled daemon-launcher-runtime output (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $stub = Get-ChildItem -Path dist -Filter 'stub-opencode-windows-*' -File | Select-Object -First 1
+          if ($null -eq $stub) { throw 'compiled stub-opencode artifact is missing' }
+          $daemon = Get-ChildItem -Path dist -Filter 'agent-workflow-e2e-windows-*' -File | Select-Object -First 1
+          if ($null -eq $daemon) { throw 'compiled e2e daemon artifact is missing' }
+          & $daemon.FullName __managed-process-output-probe --target $stub.FullName
+          if ($LASTEXITCODE -ne 0) { throw "compiled managed-process probe failed with exit $LASTEXITCODE" }
+
       - name: Upload test-only e2e artifact
         uses: actions/upload-artifact@v6
         with:
           name: agent-workflow-e2e-${{ matrix.os }}
-          path: |
-            dist/agent-workflow-e2e-*
-            dist/stub-opencode-*
-            dist/system-mock-tool-*
+          path: dist/agent-workflow-e2e-*
           compression-level: 1
           if-no-files-found: error
 
   build-binary-macos:
     name: Build production binary + e2e artifact (smoke) (${{ matrix.os }})
-    if: ${{ !cancelled() && inputs.run_e2e }}
+    if: ${{ !cancelled() && inputs.run_e2e && inputs.run_cross_os_e2e }}
     strategy:
       fail-fast: false
       matrix:
@@ -818,7 +1259,7 @@ jobs:
 
   build-binary-windows:
     name: Build production binary + e2e artifact (smoke) (${{ matrix.os }})
-    if: ${{ !cancelled() && inputs.run_e2e }}
+    if: ${{ !cancelled() && inputs.run_e2e && inputs.run_cross_os_e2e }}
     strategy:
       fail-fast: false
       matrix:
@@ -862,11 +1303,26 @@ jobs:
         shell: bash
         run: bun install --frozen-lockfile --filter '!@agent-workflow/frontend'
 
-      - name: Download test-only e2e binary + stub from build-binary
+      - name: Download test-only e2e binary from build-binary
         uses: actions/download-artifact@v8
         with:
           name: agent-workflow-e2e-${{ matrix.os }}
           path: dist
+
+      - name: Cache compiled system-mocks binaries
+        id: mocks-cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            dist/stub-opencode-*
+            dist/system-mock-tool-*
+            dist/.mock-input-digest
+          key: system-mocks-bin-v1-${{ runner.os }}-${{ runner.arch }}-bun-1.4.3-${{ hashFiles('packages/system-mocks/src/**', 'packages/system-mocks/package.json', 'packages/system-mocks/tsconfig.json', 'packages/shared/src/**', 'packages/shared/package.json', 'packages/shared/tsconfig.json', 'scripts/build-binary.ts', 'tsconfig.base.json', 'package.json', 'bun.lock') }}
+
+      - name: Build system-mocks binaries on cache miss (self-heal)
+        if: steps.mocks-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: bun run scripts/build-binary.ts --mocks-only
 
       - name: Restore executable bit on the e2e binary and mock executables
         shell: bash
@@ -878,17 +1334,24 @@ jobs:
           test -n "$(find dist -maxdepth 1 -type f -name 'system-mock-tool-*')"
           chmod +x dist/system-mock-tool-*
 
-      - name: Cache Playwright browsers
+      - name: Resolve Playwright version for browser cache key
+        id: pw-ver
+        shell: bash
+        run: |
+          ver=$(bun -e "console.log(JSON.parse(require('node:fs').readFileSync('node_modules/@playwright/test/package.json','utf8')).version)")
+          echo "version=${ver}" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright headless shell browser
         id: pw-cache
         uses: actions/cache@v6
         with:
           path: ${{ env.PLAYWRIGHT_BROWSERS_PATH }}
-          key: ${{ runner.os }}-playwright-${{ hashFiles('bun.lock') }}
+          key: ${{ runner.os }}-playwright-shell-v1-${{ steps.pw-ver.outputs.version }}
 
-      - name: Install Playwright browsers (+ system deps)
+      - name: Install Playwright headless shell (+ system deps)
         if: steps.pw-cache.outputs.cache-hit != 'true'
         shell: bash
-        run: bunx playwright install --with-deps chromium
+        run: bunx playwright install --with-deps --only-shell chromium
 
       - name: Install Playwright system deps (cache hit, Linux only)
         if: steps.pw-cache.outputs.cache-hit == 'true' && runner.os == 'Linux'
@@ -915,6 +1378,7 @@ jobs:
           CI: 'true'
           PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/e2e-discovery.json
           AW_E2E_SHARD_PLAN: ${{ runner.temp }}/e2e-shard-plan.json
+          AW_E2E_SHARD_TIERS_JSON: ${{ runner.temp }}/e2e-duration-tiers.json
           AW_E2E_TIMINGS_OUTPUT: ${{ runner.temp }}/e2e-timings.json
           AW_E2E_WINDOWS_EXCLUDE: 'focus rings are not clipped anywhere|rfc250-workflow-camera'
           AW_E2E_TIER_EXCLUDE: '@nightly'
@@ -941,12 +1405,13 @@ jobs:
           bun run scripts/ci/plan-e2e-shards.ts \
             --report "$PLAYWRIGHT_JSON_OUTPUT_NAME" --platform "$RUNNER_OS" \
             --tier "$AW_E2E_TIER" \
-            --shard=${{ matrix.shard }}/${{ matrix.shards }} --output "$AW_E2E_SHARD_PLAN"
+            --shard=${{ matrix.shard }}/${{ matrix.shards }} --output "$AW_E2E_SHARD_PLAN" \
+            --tiers-out "$AW_E2E_SHARD_TIERS_JSON"
           if [ "$RUNNER_OS" = "Windows" ]; then
-            bun run e2e -- --config=playwright.ci.config.ts --project=chromium \
+            bun run e2e -- --config=playwright.ci.config.ts \
               --grep-invert "$AW_E2E_TIER_EXCLUDE|$AW_E2E_WINDOWS_EXCLUDE"
           else
-            bun run e2e -- --config=playwright.ci.config.ts --project=chromium \
+            bun run e2e -- --config=playwright.ci.config.ts \
               --grep-invert "$AW_E2E_TIER_EXCLUDE"
           fi
 
@@ -976,7 +1441,7 @@ jobs:
   e2e-macos:
     name: Playwright e2e (${{ matrix.os }} shard ${{ matrix.shard }}/${{ matrix.shards }})
     needs: build-binary-macos
-    if: ${{ !cancelled() && inputs.run_e2e && needs.build-binary-macos.result == 'success' }}
+    if: ${{ !cancelled() && inputs.run_e2e && inputs.run_cross_os_e2e && needs['build-binary-macos'].result == 'success' }}
     strategy:
       fail-fast: false
       matrix:
@@ -995,7 +1460,7 @@ jobs:
   e2e-windows:
     name: Playwright e2e (${{ matrix.os }} shard ${{ matrix.shard }}/${{ matrix.shards }})
     needs: build-binary-windows
-    if: ${{ !cancelled() && inputs.run_e2e && needs.build-binary-windows.result == 'success' }}
+    if: ${{ !cancelled() && inputs.run_e2e && inputs.run_cross_os_e2e && needs['build-binary-windows'].result == 'success' }}
     strategy:
       fail-fast: false
       matrix:

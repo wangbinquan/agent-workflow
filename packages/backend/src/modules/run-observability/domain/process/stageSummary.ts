@@ -8,7 +8,8 @@
 import type { ProcessLoopFacts, ProcessStageRow } from '@agent-workflow/shared'
 import { unitEnded, type ProcessStage } from './model'
 import { gateSpan, unionLength } from './timeline'
-import { ratio, statOf, sum } from './stats'
+import { quantileOf, statOfQuantile, type QuantileAggregate } from './measureAggregates'
+import { ratio, sum } from './stats'
 import type { ProcessUnitNumbers } from './unitSummary'
 
 export interface StageTotals {
@@ -178,26 +179,101 @@ export function stageTotalsOf(numbers: readonly ProcessUnitNumbers[], now: numbe
   return { totals, allTokens }
 }
 
-function loopFactsOf(
+/**
+ * RFC-633 — the per-stage totals with the duration sample as a quantile aggregate: what both the
+ * in-memory engine and the SQL engine hand `stageRowsOfAggregates`.
+ */
+export type StageAggregates = Omit<StageTotals, 'durations'> & {
+  readonly durations: QuantileAggregate
+}
+
+export function stageAggregatesOf(totals: StageTotals): StageAggregates {
+  return { ...totals, durations: quantileOf(totals.durations) }
+}
+
+/** A loop's and a fan-out's own invocations at one stage (`loopFactsOf`, the fan-out row). */
+export interface StageWrapperAggregates {
+  /** Invocations in ended units; `capped` uses the stage's loop settings. */
+  readonly loop: {
+    readonly runs: number
+    readonly roundsSum: number
+    readonly roundsMax: number | null
+    readonly capped: number
+  }
+  /** Invocations in every unit. */
+  readonly fanout: {
+    readonly runs: number
+    readonly shardsSum: number
+    readonly failedWithShards: number
+    readonly withShards: number
+  }
+}
+
+type LoopSettings = { readonly maxIterations: number | null; readonly continuesAtCap: boolean }
+
+/** The wrapper aggregates of the units, stage by stage (the in-memory engine's way). */
+export function stageWrapperAggregatesOf(
   numbers: readonly ProcessUnitNumbers[],
-  stageKey: string,
-  settings: { readonly maxIterations: number | null; readonly continuesAtCap: boolean } | undefined,
+  loops: ReadonlyMap<string, LoopSettings> | undefined,
+): Map<string, StageWrapperAggregates> {
+  const out = new Map<
+    string,
+    {
+      loop: { runs: number; roundsSum: number; roundsMax: number | null; capped: number }
+      fanout: { runs: number; shardsSum: number; failedWithShards: number; withShards: number }
+    }
+  >()
+  const of = (key: string) => {
+    let entry = out.get(key)
+    if (entry === undefined) {
+      entry = {
+        loop: { runs: 0, roundsSum: 0, roundsMax: null, capped: 0 },
+        fanout: { runs: 0, shardsSum: 0, failedWithShards: 0, withShards: 0 },
+      }
+      out.set(key, entry)
+    }
+    return entry
+  }
+  for (const item of numbers) {
+    const ended = unitEnded(item.facts.unit)
+    for (const wrapper of item.facts.wrappers) {
+      const entry = of(wrapper.stageKey)
+      entry.fanout.runs++
+      entry.fanout.shardsSum += wrapper.shards
+      if (wrapper.shards > 0) entry.fanout.withShards++
+      if (wrapper.status === 'failed' && wrapper.shards > 0) entry.fanout.failedWithShards++
+      if (!ended) continue
+      const settings = loops?.get(wrapper.stageKey)
+      const max = settings?.maxIterations ?? null
+      const continuesAtCap = settings?.continuesAtCap ?? false
+      entry.loop.runs++
+      entry.loop.roundsSum += wrapper.rounds
+      entry.loop.roundsMax =
+        entry.loop.roundsMax === null ? wrapper.rounds : Math.max(entry.loop.roundsMax, wrapper.rounds)
+      if (
+        wrapper.status === 'exhausted' ||
+        (continuesAtCap && max !== null && wrapper.rounds >= max)
+      )
+        entry.loop.capped++
+    }
+  }
+  return out
+}
+
+function loopFactsOf(
+  wrapper: StageWrapperAggregates | undefined,
+  settings: LoopSettings | undefined,
 ): ProcessLoopFacts | null {
-  const runs = numbers
-    .filter((item) => unitEnded(item.facts.unit))
-    .flatMap((item) => item.facts.wrappers.filter((wrapper) => wrapper.stageKey === stageKey))
-  if (runs.length === 0 && settings === undefined) return null
+  const runs = wrapper?.loop.runs ?? 0
+  if (runs === 0 && settings === undefined) return null
   const max = settings?.maxIterations ?? null
   const continuesAtCap = settings?.continuesAtCap ?? false
   // A loop that continues after the cap ends `done` either way: "ran every round" is all we can see.
-  const capped = runs.filter(
-    (run) => run.status === 'exhausted' || (continuesAtCap && max !== null && run.rounds >= max),
-  )
   return {
-    roundsMean: ratio(sum(runs.map((run) => run.rounds)), runs.length),
-    roundsMax: runs.length ? Math.max(...runs.map((run) => run.rounds)) : null,
+    roundsMean: ratio(wrapper?.loop.roundsSum ?? 0, runs),
+    roundsMax: runs ? (wrapper?.loop.roundsMax ?? null) : null,
     maxIterations: max,
-    capRate: ratio(capped.length, runs.length),
+    capRate: ratio(wrapper?.loop.capped ?? 0, runs),
     capIncludesFullRuns: continuesAtCap,
   }
 }
@@ -205,10 +281,7 @@ function loopFactsOf(
 export interface StageRowsInput {
   readonly stages: readonly ProcessStage[]
   readonly numbers: readonly ProcessUnitNumbers[]
-  readonly loops?: ReadonlyMap<
-    string,
-    { readonly maxIterations: number | null; readonly continuesAtCap: boolean }
-  >
+  readonly loops?: ReadonlyMap<string, LoopSettings>
   /** Units of the comparison baseline; null when comparison is off. */
   readonly baseline?: readonly ProcessUnitNumbers[] | null
   readonly now: number
@@ -217,19 +290,38 @@ export interface StageRowsInput {
 export function stageRowsOf(input: StageRowsInput): ProcessStageRow[] {
   const { totals, allTokens } = stageTotalsOf(input.numbers, input.now)
   const baseline = input.baseline == null ? null : stageTotalsOf(input.baseline, input.now).totals
+  const aggregate = (map: ReadonlyMap<string, StageTotals>) =>
+    new Map([...map].map(([key, value]) => [key, stageAggregatesOf(value)]))
+  return stageRowsOfAggregates({
+    stages: input.stages,
+    totals: aggregate(totals),
+    allTokens,
+    wrappers: stageWrapperAggregatesOf(input.numbers, input.loops),
+    ...(input.loops === undefined ? {} : { loops: input.loops }),
+    baseline: baseline === null ? null : aggregate(baseline),
+  })
+}
+
+/** RFC-633 — the stage rows from aggregates: the one place a stage row is derived. */
+export function stageRowsOfAggregates(input: {
+  readonly stages: readonly ProcessStage[]
+  readonly totals: ReadonlyMap<string, StageAggregates>
+  readonly allTokens: number
+  readonly wrappers: ReadonlyMap<string, StageWrapperAggregates>
+  readonly loops?: ReadonlyMap<string, LoopSettings>
+  readonly baseline?: ReadonlyMap<string, StageAggregates> | null
+}): ProcessStageRow[] {
+  const { totals, allTokens } = input
+  const baseline = input.baseline ?? null
+  const empty = stageAggregatesOf(emptyTotals())
   return [...input.stages]
     .sort((a, b) => a.order - b.order)
     .map((stage): ProcessStageRow => {
-      const entry = totals.get(stage.key) ?? emptyTotals()
+      const entry = totals.get(stage.key) ?? empty
       const [topCode, topRuns] = [...entry.failureCodes].sort(
         (a, b) => b[1] - a[1] || a[0].localeCompare(b[0]),
       )[0] ?? [null, 0]
-      const fanoutRuns =
-        stage.kind === 'wrapper-fanout'
-          ? input.numbers.flatMap((item) =>
-              item.facts.wrappers.filter((wrapper) => wrapper.stageKey === stage.key),
-            )
-          : []
+      const wrapper = input.wrappers.get(stage.key)
       const base = baseline?.get(stage.key)
       return {
         key: stage.key,
@@ -240,7 +332,7 @@ export function stageRowsOf(input: StageRowsInput): ProcessStageRow[] {
         removed: stage.removed,
         units: entry.units,
         runsPerUnit: ratio(entry.runs, entry.unitsRun),
-        durationMs: statOf(entry.durations),
+        durationMs: statOfQuantile(entry.durations),
         tokensPerUnit: entry.tokenUnits > 0 ? Math.round(entry.tokens / entry.tokenUnits) : null,
         costNanoPerUnit:
           entry.tokenUnits > 0 ? Math.round(entry.costNano / entry.tokenUnits) : null,
@@ -259,15 +351,15 @@ export function stageRowsOf(input: StageRowsInput): ProcessStageRow[] {
         gateFirstPassRate: ratio(entry.firstRoundApproved, entry.firstRoundDecided),
         loop:
           stage.kind === 'wrapper-loop'
-            ? loopFactsOf(input.numbers, stage.key, input.loops?.get(stage.key))
+            ? loopFactsOf(wrapper, input.loops?.get(stage.key))
             : null,
         fanout:
           stage.kind === 'wrapper-fanout'
             ? {
-                shardsMean: ratio(sum(fanoutRuns.map((run) => run.shards)), fanoutRuns.length),
+                shardsMean: ratio(wrapper?.fanout.shardsSum ?? 0, wrapper?.fanout.runs ?? 0),
                 shardFailureRate: ratio(
-                  fanoutRuns.filter((run) => run.status === 'failed' && run.shards > 0).length,
-                  fanoutRuns.filter((run) => run.shards > 0).length,
+                  wrapper?.fanout.failedWithShards ?? 0,
+                  wrapper?.fanout.withShards ?? 0,
                 ),
               }
             : null,
@@ -275,7 +367,7 @@ export function stageRowsOf(input: StageRowsInput): ProcessStageRow[] {
           baseline === null
             ? null
             : {
-                durationP50: base ? statOf(base.durations).p50 : null,
+                durationP50: base ? statOfQuantile(base.durations).p50 : null,
                 tokensPerUnit:
                   base && base.tokenUnits > 0 ? Math.round(base.tokens / base.tokenUnits) : null,
               },

@@ -6,13 +6,18 @@
 // page reads back; platform windows are start-inclusive and end-exclusive and the system
 // kind narrows them; a call finalized concurrently keeps its first final snapshot; a full
 // page of calls takes a query budget that does not grow with the calls; and the assembly
-// mounts exactly the eight statistics routes, the three price routes and the two
-// text-theme analysis routes.
+// mounts exactly the eleven statistics routes (RFC-633 added the three routes of statistic
+// jobs), the three price routes and the two text-theme analysis routes.
+//
+// RFC-633: lists have no cap any more — a page of calls carries its exact total and no
+// `truncated` flag; a summary may be deferred to a statistic job (`ObservationSummaryDeferred`),
+// which platform calls never are.
 //
 // The other contexts' facts are in-memory fakes here: platform calls belong to no task, and
 // the real fact implementations have their own dual-provider tests.
 import { expect, test } from 'bun:test'
 import { Hono } from 'hono'
+import { ObservationSummaryQuerySchema, type ObservationSummary } from '@agent-workflow/shared'
 import { buildActor } from '@/auth/actor'
 import { composeRunObservation } from '@/modules/run-observability/composition/runObservation'
 import type {
@@ -86,6 +91,18 @@ describeEachProvider('run-observability assembled write and query contract', (ha
     })
   }
 
+  /** The platform summary: computed now, never deferred (RFC-633 defers large own-unit scopes). */
+  async function platformSummary(
+    queries: ReturnType<typeof compose>['queries'],
+  ): Promise<ObservationSummary> {
+    const summary = await queries.summary(
+      admin,
+      ObservationSummaryQuerySchema.parse({ ...platform, compare: 'off' }),
+    )
+    if (summary === null || 'job' in summary) throw new Error('platform summaries answer at once')
+    return summary
+  }
+
   async function platformCalls(
     queries: ReturnType<typeof compose>['queries'],
     extra: { readonly capability?: string; readonly page?: number } = {},
@@ -107,13 +124,15 @@ describeEachProvider('run-observability assembled write and query contract', (ha
 
     const all = await platformCalls(observation.queries)
     expect(all.items.map((row) => row.id).sort()).toEqual(['inside', 'start'])
-    expect(all).toMatchObject({ total: 2, truncated: false })
+    // RFC-633: the total is exact; no cap, so no `truncated` flag.
+    expect(all.total).toBe(2)
+    expect('truncated' in all).toBe(false)
     const intent = await platformCalls(observation.queries, { capability: 'intent' })
     expect(intent.items.map((row) => row.id)).toEqual(['start'])
     expect(intent.total).toBe(1)
 
-    const summary = await observation.queries.summary(admin, { ...platform, compare: 'off' })
-    expect(summary?.totals.calls).toBe(2)
+    const summary = await platformSummary(observation.queries)
+    expect(summary.totals.calls).toBe(2)
   })
 
   test('concurrent finalization serializes each call and late progress cannot replace its final model snapshot', async () => {
@@ -128,8 +147,8 @@ describeEachProvider('run-observability assembled write and query contract', (ha
     const page = await platformCalls(queries)
     expect(page.items).toHaveLength(1)
     expect(page.items[0]).toMatchObject({ status: 'done', endedAt: 1_700, input: 25 })
-    const summary = await queries.summary(admin, { ...platform, compare: 'off' })
-    expect(summary?.totals).toMatchObject({ calls: 1, failedCalls: 0, tokens: { input: 25 } })
+    const summary = await platformSummary(queries)
+    expect(summary.totals).toMatchObject({ calls: 1, failedCalls: 0, tokens: { input: 25 } })
   })
 
   test('a full page of calls takes a query budget that does not grow with the calls', async () => {
@@ -153,7 +172,8 @@ describeEachProvider('run-observability assembled write and query contract', (ha
 
     const first = await platformCalls(queries)
     expect(first.items).toHaveLength(first.pageSize)
-    expect(first).toMatchObject({ total: 63, page: 1, truncated: false })
+    expect(first).toMatchObject({ total: 63, page: 1 })
+    expect('truncated' in first).toBe(false)
     const second = await platformCalls(queries, { page: 2 })
     expect(second.items).toHaveLength(63 - first.pageSize)
     expect(
@@ -162,7 +182,7 @@ describeEachProvider('run-observability assembled write and query contract', (ha
     ).toBe(63)
 
     const empty = await queries.calls(admin, { ...platform, from: 3_000, to: 4_000, page: 1 })
-    expect(empty).toMatchObject({ items: [], total: 0, truncated: false })
+    expect(empty).toMatchObject({ items: [], total: 0 })
   })
 
   test('the assembly mounts the statistics, price and analysis routes and nothing else', () => {
@@ -179,6 +199,10 @@ describeEachProvider('run-observability assembled write and query contract', (ha
       [
         'GET /api/observability/scopes',
         'GET /api/observability/summary',
+        // RFC-633 §9: statistic jobs of custom windows.
+        'POST /api/observability/jobs',
+        'GET /api/observability/jobs/:id',
+        'DELETE /api/observability/jobs/:id',
         'GET /api/observability/units',
         'GET /api/observability/calls',
         'GET /api/observability/units/:type/:unitId',

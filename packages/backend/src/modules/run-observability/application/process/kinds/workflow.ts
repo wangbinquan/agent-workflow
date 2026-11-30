@@ -72,7 +72,12 @@ export interface WorkflowLoad {
   /** Follow-up generation calls, by the unit that made them. */
   readonly followups: ReadonlyMap<
     string,
-    readonly { readonly durationMs: number | null; readonly tokens: number }[]
+    readonly {
+      /** RFC-633: the call, for the projection's `mindmap-call` rows. */
+      readonly callId: string
+      readonly durationMs: number | null
+      readonly tokens: number
+    }[]
   >
 }
 
@@ -102,10 +107,17 @@ export async function loadWorkflowUnits(
   sources: ProcessSources,
   rows: readonly ProcessTaskUnitRow[],
   depth: ProcessDepth,
+  /** RFC-633: the projection reads the calls ended by its snapshot (`loadTaskBundle`). */
+  options: { readonly endedAtOrBefore?: number } = {},
 ): Promise<WorkflowLoad> {
   const taskIds = rows.map((row) => row.taskId)
   const [bundle, usageSince, names] = await Promise.all([
-    loadTaskBundle(sources, taskIds, depth),
+    loadTaskBundle(
+      sources,
+      taskIds,
+      depth,
+      options.endedAtOrBefore === undefined ? {} : { endedAtOrBefore: options.endedAtOrBefore },
+    ),
     sources.calls.usageSince(),
     workflowNamesOf(
       sources,
@@ -179,6 +191,7 @@ export async function loadWorkflowUnits(
     taskIds.map((taskId) => [
       taskId,
       (bundle.followups.get(taskId) ?? []).map((call) => ({
+        callId: call.id,
         durationMs: call.endedAt === null ? null : Math.max(0, call.endedAt - call.startedAt),
         tokens: call.tokens,
       })),

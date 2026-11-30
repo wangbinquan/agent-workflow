@@ -7,6 +7,7 @@ import type { PersistenceTx } from '@/platform/persistence/persistenceDb'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { and, eq } from 'drizzle-orm'
 import type { HumanGatePersistenceParticipantInTx } from '../application/ports/humanGatePersistenceParticipant'
+import { taskFactsChangedAfterCommit } from './taskFactChanges'
 
 /** 只迁移既有调用点的聚合锁，不增加检查或另开事务。 */
 async function lockTaskForHumanGateInTx(tx: PersistenceTx, taskId: string): Promise<void> {
@@ -69,6 +70,8 @@ async function cancelTaskGateRunsInTx(
       .returning({ nodeRunId: nodeRuns.id, nodeId: nodeRuns.nodeId })
     canceled.push(...rows)
   }
+  // RFC-633 §2.3 / D8: announced once the sweep's transaction commits.
+  if (canceled.length > 0) taskFactsChangedAfterCommit(tx, [input.taskId])
   return canceled
 }
 
@@ -94,6 +97,8 @@ async function transferTaskOwnerInTx(
 ): Promise<void> {
   const { tasks } = tablesOf(tx)
   await tx.update(tasks).set({ ownerUserId }).where(eq(tasks.id, taskId))
+  // RFC-633 §2.3 / D8: who may see the task's statistics changed; no committed event carries it.
+  taskFactsChangedAfterCommit(tx, [taskId])
 }
 
 async function appendHumanGateTextEventInTx(

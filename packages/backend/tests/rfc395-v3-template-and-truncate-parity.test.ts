@@ -5,6 +5,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createHistoryVersion } from '@/platform/persistence/schema/history/compiler'
+import { EPOCH2_SENTINEL } from '@/platform/persistence/schema/history/markers'
 import { metaTableName } from '@/platform/persistence/schema/history/meta'
 import { migrationPostgresqlRuntime } from '@/platform/persistence/migration/freeze/postgresqlDatabases'
 import { openConversionTarget } from '@/platform/persistence/migration/target/connection'
@@ -33,8 +34,12 @@ interface TargetStructureSnapshot {
   readonly constraints: readonly Record<string, unknown>[]
   readonly indexes: readonly Record<string, unknown>[]
   readonly firstWrite: readonly Record<string, unknown>[]
+  readonly schemaMigrations: readonly Record<string, unknown>[]
   readonly schemaHistory: readonly Record<string, unknown>[]
   readonly generations: readonly Record<string, unknown>[]
+  readonly sequences: Readonly<
+    Record<string, { readonly lastValue: string; readonly isCalled: boolean }>
+  >
 }
 
 function normalizeRows(rows: readonly Record<string, unknown>[]): Record<string, unknown>[] {
@@ -57,6 +62,13 @@ async function snapshotTargetStructure(
       `SELECT generation_id, first_live_write_at FROM ${metaTableName(provider, 'first_write')}`,
     ),
   )
+  const schemaMigrations = normalizeRows(
+    await execute(
+      provider === 'sqlite'
+        ? 'SELECT id, hash, created_at FROM "__drizzle_migrations" ORDER BY id'
+        : `SELECT baseline_id, contract_digest, plan_digest, applied_at FROM ${metaTableName(provider, 'schema_migrations')} ORDER BY baseline_id`,
+    ),
+  )
   const schemaHistory = normalizeRows(
     await execute(`SELECT * FROM ${metaTableName(provider, 'schema_history')} ORDER BY version`),
   )
@@ -77,11 +89,13 @@ async function snapshotTargetStructure(
       constraints: [],
       indexes: objects.filter((row) => row['type'] === 'index'),
       firstWrite,
+      schemaMigrations,
       schemaHistory,
       generations,
+      sequences: {},
     }
   }
-  const [tables, columns, constraints, indexes] = await Promise.all([
+  const [tables, columns, constraints, indexes, seqList] = await Promise.all([
     execute(
       `SELECT n.nspname, c.relname, c.relkind::text AS relkind
        FROM pg_class c
@@ -121,8 +135,36 @@ async function snapshotTargetStructure(
        WHERE n.nspname IN ('agent_workflow', 'agent_workflow_meta')
        ORDER BY n.nspname COLLATE "C", tc.relname COLLATE "C", ic.relname COLLATE "C"`,
     ),
+    execute(
+      `SELECT schemaname, sequencename
+       FROM pg_sequences
+       WHERE schemaname IN ('agent_workflow', 'agent_workflow_meta')
+       ORDER BY schemaname COLLATE "C", sequencename COLLATE "C"`,
+    ),
   ])
-  return { tables, columns, constraints, indexes, firstWrite, schemaHistory, generations }
+  const sequences: Record<string, { readonly lastValue: string; readonly isCalled: boolean }> = {}
+  for (const seq of seqList) {
+    const schema = String(seq['schemaname'])
+    const name = String(seq['sequencename'])
+    const rows = await execute(
+      `SELECT last_value::text AS last_value, is_called FROM "${schema.replaceAll('"', '""')}"."${name.replaceAll('"', '""')}"`,
+    )
+    sequences[`${schema}.${name}`] = {
+      lastValue: String(rows[0]!['last_value']),
+      isCalled: Boolean(rows[0]!['is_called']),
+    }
+  }
+  return {
+    tables,
+    columns,
+    constraints,
+    indexes,
+    firstWrite,
+    schemaMigrations,
+    schemaHistory,
+    generations,
+    sequences,
+  }
 }
 
 describe('RFC-634 A4: V3 history catalog cache directory resolution', () => {
@@ -218,9 +260,45 @@ describeV3Providers('RFC-634 A5: V3 conversion target cluster template parity', 
       expect(templateSnapshot.firstWrite).toEqual([
         { generation_id: request.generationId, first_live_write_at: null },
       ])
+      expect(templateSnapshot.schemaMigrations).toHaveLength(1)
+      expect(Object.values(templateSnapshot.schemaMigrations[0]!)).toContain(EPOCH2_SENTINEL)
       expect(templateSnapshot.generations).toEqual([])
       expect(templateSnapshot.schemaHistory).toHaveLength(1)
       expect(Number(templateSnapshot.schemaHistory[0]!['applied_at'])).toBe(request.now)
+
+      // RFC-635 B3: Exercise the PostgreSQL TRUNCATE reuse path directly after dirtying a
+      // business table, deleting the epoch-2 refusal sentinel, and modifying a sequence with
+      // `setval(seq, 500, false)` (where pg_sequences.last_value stays NULL).
+      if (h.targetProvider === 'postgresql') {
+        const beforeDb = String(
+          (await h.target.execute('SELECT current_database() AS name'))[0]!['name'],
+        )
+        await h.target.execute(
+          `INSERT INTO ${targetTableName('postgresql', 'maintenance_state')} (key, value, updated_at) VALUES ('v3-truncate-dirty', 'v', 1)`,
+        )
+        await h.target.execute(`DELETE FROM ${metaTableName('postgresql', 'schema_migrations')}`)
+        const seqKey = Object.keys(templateSnapshot.sequences)[0]
+        expect(seqKey).toBeDefined()
+        const [seqSchema, seqName] = seqKey!.split('.')
+        await h.target.execute(`SELECT setval('"${seqSchema}"."${seqName}"', 500, false)`)
+        const reusedResult = await h.installTargetFromTemplate(request)
+        const afterDb = String(
+          (await h.target.execute('SELECT current_database() AS name'))[0]!['name'],
+        )
+        expect(afterDb).toBe(beforeDb)
+        expect(reusedResult.deferred).toEqual(rawResult.deferred)
+        const reusedSnapshot = await snapshotTargetStructure('postgresql', (sql, values) =>
+          h.target.execute(sql, values),
+        )
+        expect(reusedSnapshot).toEqual(rawSnapshot)
+        expect(reusedSnapshot.schemaMigrations).toHaveLength(1)
+        expect(Object.values(reusedSnapshot.schemaMigrations[0]!)).toContain(EPOCH2_SENTINEL)
+        expect(
+          await h.target.execute(
+            `SELECT * FROM ${targetTableName('postgresql', 'maintenance_state')}`,
+          ),
+        ).toEqual([])
+      }
     } finally {
       await rawTarget?.close().catch(() => undefined)
       await rawRuntime?.close().catch(() => undefined)

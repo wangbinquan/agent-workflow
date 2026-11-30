@@ -30,6 +30,7 @@ import { createNodeRunQueries } from './nodeRunQueries'
 import { createRunHistorySnapshot } from '../application/runHistory'
 import { taskReadColumns } from './taskRepositorySql'
 import { taskWorkgroupConfigSelection } from './taskWorkgroupConfig'
+import { taskFactsChangedAfterCommit } from './taskFactChanges'
 
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm'
 import { ulid } from 'ulid'
@@ -1670,6 +1671,8 @@ export function createTaskRouteRepairOperations(
       .update(lifecycleAlerts)
       .set({ resolvedAt: now() })
       .where(and(eq(lifecycleAlerts.id, ctx.alert.id), isNull(lifecycleAlerts.resolvedAt)))
+    // RFC-633 §2.3: the repaired alert is resolved; its task's facts changed.
+    taskFactsChangedAfterCommit(dependencies.db, [ctx.task.id])
     input.onResolved?.(ctx.task.id)
     const onAlert = input.onAlert
     await runLifecycleInvariants({

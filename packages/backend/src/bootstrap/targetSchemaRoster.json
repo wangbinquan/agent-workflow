@@ -1058,6 +1058,12 @@
     "definition": "reused"
   },
   {
+    "table": "observation_definitions",
+    "owner": "run-observability",
+    "sources": [],
+    "definition": "target"
+  },
+  {
     "table": "observation_insight_analyses",
     "owner": "run-observability",
     "sources": [],
@@ -1074,6 +1080,36 @@
     "owner": "run-observability",
     "sources": ["observation_prices"],
     "definition": "reused"
+  },
+  {
+    "table": "observation_projection_state",
+    "owner": "run-observability",
+    "sources": [],
+    "definition": "target"
+  },
+  {
+    "table": "observation_statistic_jobs",
+    "owner": "run-observability",
+    "sources": [],
+    "definition": "target"
+  },
+  {
+    "table": "observation_unit_facts",
+    "owner": "run-observability",
+    "sources": [],
+    "definition": "target"
+  },
+  {
+    "table": "observation_unit_viewers",
+    "owner": "run-observability",
+    "sources": [],
+    "definition": "target"
+  },
+  {
+    "table": "observation_units",
+    "owner": "run-observability",
+    "sources": [],
+    "definition": "target"
   },
   {
     "table": "observer_activations",
