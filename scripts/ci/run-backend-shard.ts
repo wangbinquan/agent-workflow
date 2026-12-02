@@ -12,7 +12,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { tmpdir, totalmem } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import {
   assertTimingsMatchPlannedFiles,
@@ -55,6 +55,8 @@ export interface RunBackendShardHooks {
   readonly provisionSlot?: (baseUrl: string, databaseName: string) => Promise<void>
   readonly cleanupSlot?: (baseUrl: string, databaseName: string) => Promise<void>
   readonly coverageOut?: string
+  /** The machine's RAM in bytes; defaults to `os.totalmem()`. */
+  readonly totalMemoryBytes?: number
 }
 
 export type RunBackendShardSpawn = (
@@ -114,6 +116,19 @@ export function parseRunBackendShardArgs(args: readonly string[]): RunBackendSha
 }
 
 const MULTI_WORKER_TEST_TIMEOUT_MS = 15_000
+
+/**
+ * A child's peak resident memory in whole megabytes, from `Subprocess.resourceUsage().maxRSS`.
+ * Bun documents the figure in bytes and macOS reports bytes (checked on Bun 1.4.3); the system
+ * call underneath reports kilobytes on Linux. A test process never peaks below 16 MB, and a
+ * figure in kilobytes would have to mean more than 16 TB to reach 2^24, so anything below 2^24
+ * is read as kilobytes. Unknown or non-positive figures give `undefined`.
+ */
+export function peakRssMegabytes(maxRss: number | undefined): number | undefined {
+  if (typeof maxRss !== 'number' || !Number.isFinite(maxRss) || maxRss <= 0) return undefined
+  const bytes = maxRss < 2 ** 24 ? maxRss * 1024 : maxRss
+  return Math.round(bytes / 1024 ** 2)
+}
 
 export function buildBunTestCommand(
   options: Pick<RunBackendShardOptions, 'seed' | 'timingsOut' | 'coverage'> & {
@@ -435,6 +450,78 @@ export interface ShardExecutionUnit {
   readonly usesPg: boolean
   /** RFC-635 B1: Injects `AW_TEST_SHARED_APP_POOL=1` so `setup.ts` resets registered singletons between tests. */
   readonly sharedAppPool?: boolean
+  /** Runs before the worker pool starts, with nothing else running. See `splitMemoryHeavyUnits`. */
+  readonly exclusive?: boolean
+}
+
+/**
+ * Test files whose own process needs several GB of memory.
+ *
+ * `rfc629-shared-program-guards` builds two complete TypeScript programs with their type checkers
+ * (backend + shared, and frontend). Measured on 2026-12-02 (macOS arm64, Bun 1.4.3, peak memory
+ * footprint from `/usr/bin/time -l`): this file alone 3.5 GB; the 206-file shared read-only unit
+ * that holds it 4.5 GB; the same unit without it 2.4 GB; an ordinary isolated unit of 147 files
+ * 0.6 GB. Module state lives as long as a shared process does, so in that unit the programs are
+ * kept until the last file ends.
+ */
+export const MEMORY_HEAVY_BACKEND_TEST_FILES: readonly string[] = Object.freeze([
+  'packages/backend/tests/architecture/rfc629-shared-program-guards.test.ts',
+])
+
+/**
+ * Below this much RAM a memory-heavy file gets the machine to itself. GitHub's macOS runner has
+ * 7 GB and its Ubuntu runner 16 GB; the line is drawn between them.
+ */
+export const LOW_MEMORY_RUNNER_BYTES = 12 * 1024 ** 3
+
+/**
+ * Takes every memory-heavy file out of the unit that holds it and gives it a unit of its own,
+ * marked `exclusive`: the runner executes those first, one at a time, before any worker starts.
+ * The file keeps the mode and environment of the unit it came from; only its process and its
+ * moment change. Units that hold no such file are returned as they are.
+ *
+ * Why: on the 7 GB macOS runner the shared read-only unit of shard 2 (4.5 GB) ran next to one or
+ * two other workers. The machine paged, the unit took 477 to 753 s (68 s on a 64 GB machine), and
+ * the tests that read the source tree passed their 15 to 30 s limits (backend-macos-nightly runs
+ * 46898864471 and 46918116011). With the file apart, at most 3.5 GB is in use at any moment.
+ */
+export function splitMemoryHeavyUnits(
+  units: readonly ShardExecutionUnit[],
+  weights: Readonly<Record<string, number>>,
+  tier: BackendTestTier,
+): ShardExecutionUnit[] {
+  const heavy = new Set<string>(MEMORY_HEAVY_BACKEND_TEST_FILES)
+  const defaultWeightMs = tier === 'core' ? 1_000 : 10_000
+  const weightOf = (file: string): number => {
+    const known = weights[file]
+    return typeof known === 'number' && Number.isFinite(known) && known >= 0
+      ? known
+      : defaultWeightMs
+  }
+  const exclusive: ShardExecutionUnit[] = []
+  const rest: ShardExecutionUnit[] = []
+  for (const unit of units) {
+    const taken = unit.files.filter((file) => heavy.has(file))
+    if (taken.length === 0) {
+      rest.push(unit)
+      continue
+    }
+    for (const file of taken) {
+      exclusive.push({
+        ...unit,
+        label: `memory-heavy-${exclusive.length + 1}`,
+        files: [file],
+        weightMs: weightOf(file),
+        exclusive: true,
+      })
+    }
+    const kept = unit.files.filter((file) => !heavy.has(file))
+    if (kept.length > 0) {
+      const takenMs = taken.reduce((sum, file) => sum + weightOf(file), 0)
+      rest.push({ ...unit, files: kept, weightMs: Math.max(0, unit.weightMs - takenMs) })
+    }
+  }
+  return [...exclusive, ...rest]
 }
 
 const SQLITE_INMEMORY_CHUNK_TARGET_FILES = 40
@@ -788,7 +875,7 @@ export async function runBackendShard(
   rmSync(timingsPath, { force: true })
 
   const baseEnv = hooks.baseEnv ?? process.env
-  const units = buildShardExecutionUnits({
+  const plannedUnits = buildShardExecutionUnits({
     selectedFiles,
     tier: options.tier,
     coverage: options.coverage,
@@ -797,6 +884,19 @@ export async function runBackendShard(
     weights,
     baseEnv,
   })
+  // With one worker nothing runs next to anything, so there is nothing to set apart.
+  const totalMemoryBytes = hooks.totalMemoryBytes ?? totalmem()
+  const units =
+    workers > 1 && totalMemoryBytes < LOW_MEMORY_RUNNER_BYTES
+      ? splitMemoryHeavyUnits(plannedUnits, weights, options.tier)
+      : plannedUnits
+  const exclusiveUnitCount = units.filter((unit) => unit.exclusive === true).length
+  if (exclusiveUnitCount > 0) {
+    console.log(
+      `Backend shard ${options.current}/${options.total}: ${(totalMemoryBytes / 1024 ** 3).toFixed(1)} GB of RAM, ` +
+        `so ${exclusiveUnitCount} memory-heavy file(s) run alone before the ${workers} workers start`,
+    )
+  }
 
   // Preserve single-process fast path when workers === 1 and only one execution unit exists.
   if (workers === 1 && units.length === 1) {
@@ -882,7 +982,8 @@ export async function runBackendShard(
       }
     } else {
       // RFC-635 B6: Slot-aware dual-semaphore dispatcher eliminating head-of-line blocking.
-      const pending = Array.from({ length: units.length }, (_, idx) => idx)
+      // `pending` is filled per phase below: first the exclusive units, then all the others.
+      const pending: number[] = []
       const freePgSlots = [...createdSlots]
       const pgSlotWaiters: Array<() => void> = []
       const wakeAllWaiters = () => {
@@ -960,6 +1061,15 @@ export async function runBackendShard(
         }
       }
 
+      // Exclusive units (see `splitMemoryHeavyUnits`) run first, on one worker, while nothing
+      // else runs. A failure there does not stop the rest: like every other unit's, it is reported
+      // at the end, so one run shows every failing unit.
+      const exclusiveIndexes = units.flatMap((unit, idx) => (unit.exclusive === true ? [idx] : []))
+      if (exclusiveIndexes.length > 0) {
+        pending.push(...exclusiveIndexes)
+        await runWorker(0)
+      }
+      pending.push(...units.flatMap((unit, idx) => (unit.exclusive === true ? [] : [idx])))
       await Promise.all(Array.from({ length: activeWorkers }, (_, idx) => runWorker(idx)))
       const firstFailure = exitCodes.find((code) => code !== 0)
       if (firstFailure !== undefined) {
@@ -1045,8 +1155,12 @@ if (import.meta.main) {
       child.exited,
     ])
     const durationSec = ((Date.now() - startedAt) / 1000).toFixed(1)
+    // The peak memory of the unit's process, so that a unit that outgrows its runner can be told
+    // from one that is merely slow (see `MEMORY_HEAVY_BACKEND_TEST_FILES`).
+    const peakMb = peakRssMegabytes(child.resourceUsage()?.maxRSS)
+    const peakRss = peakMb === undefined ? '' : `, peak rss ${peakMb} MB`
     process.stdout.write(
-      `\n=== Backend shard ${options.current}/${options.total} worker unit (tier=${options.tier}, mode=${mode}, files=${fileCount}, exit=${exitCode}, ${durationSec}s) ===\n`,
+      `\n=== Backend shard ${options.current}/${options.total} worker unit (tier=${options.tier}, mode=${mode}, files=${fileCount}, exit=${exitCode}, ${durationSec}s${peakRss}) ===\n`,
     )
     if (stdout) process.stdout.write(stdout.endsWith('\n') ? stdout : `${stdout}\n`)
     if (stderr) process.stderr.write(stderr.endsWith('\n') ? stderr : `${stderr}\n`)

@@ -151,7 +151,12 @@ jobs:
               contract_success=$(printf '%s\n' "$contract_conclusions" | grep -Ec '^success$' || true)
               full_shard_names=$(printf '%s\n' "$jobs_json" | jq -r '.jobs[] | select(.name | test("^Full CI / Backend tests \\(ubuntu-latest shard ")) | .name')
               full_shard_jobs=$(printf '%s\n' "$full_shard_names" | grep -Ec '.+' || true)
-              cross_os_conclusions=$(printf '%s\n' "$jobs_json" | jq -r '.jobs[] | select(.name | test("^Full CI / (Playwright e2e \\((macos-latest|windows-latest)|e2e-(macos|windows)$|Build production binary.*\\((macos-latest|windows-latest)|build-binary-(macos|windows)$)")) | .conclusion')
+              # A matrix job skipped by its job-level `if` is listed once, under its unexpanded name:
+              # "Playwright e2e (<matrix.os expression> shard …)" and "Build production binary + e2e
+              # artifact (smoke) (<matrix.os expression>)". That is what the macOS / Windows jobs of
+              # a Linux-only run look like (CI run 46913172325), so the placeholder is matched as
+              # well as an expanded OS name. The Linux jobs ran and carry expanded names.
+              cross_os_conclusions=$(printf '%s\n' "$jobs_json" | jq -r '.jobs[] | select(.name | test("^Full CI / (Playwright e2e \\((macos-latest|windows-latest|\\$\\{\\{ *matrix\\.os *\\}\\})|e2e-(macos|windows)$|Build production binary.*\\((macos-latest|windows-latest|\\$\\{\\{ *matrix\\.os *\\}\\})|build-binary-(macos|windows)$)")) | .conclusion')
               cross_os_jobs=$(printf '%s\n' "$cross_os_conclusions" | grep -Ec '.+' || true)
               cross_os_non_skipped=$(printf '%s\n' "$cross_os_conclusions" | grep -Evc '^skipped$|^$' || true)
               linux_e2e_conclusions=$(printf '%s\n' "$jobs_json" | jq -r '.jobs[] | select(.name | test("^Full CI / Playwright e2e \\(ubuntu-24\\.04 shard ")) | .conclusion')

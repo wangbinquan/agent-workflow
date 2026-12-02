@@ -1044,6 +1044,84 @@ exit 1
     expect(linuxOnlyE2e.status, linuxOnlyE2e.stdout + linuxOnlyE2e.stderr).toBe(0)
     expect(linuxOnlyE2e.mode).toBe('e2e-linux-only-ci')
 
+    // 2e. The same kind of run as GitHub really lists it. A matrix job skipped by its job-level
+    //     `if` is listed once, under its unexpanded name, so the macOS and Windows jobs of a
+    //     Linux-only run carry no OS name at all. Case 2d names them by job id, which the hosted
+    //     API never returns for such a run: on CI run 46913172325 (2026-12-02, the first hosted
+    //     pure-frontend run) the refresh counted no cross-OS job, took the eight-shard branch and
+    //     failed on "Expected all 8 E2E timing artifacts" (CI timing refresh run 46914422530).
+    //     The names and artifact names below are that run's, copied from the jobs API.
+    const skippedE2eMatrix =
+      'Full CI / Playwright e2e (${{ matrix.os }} shard ${{ matrix.shard }}/${{ matrix.shards }})'
+    const skippedBuildMatrix =
+      'Full CI / Build production binary + e2e artifact (smoke) (${{ matrix.os }})'
+    const hostedLinuxOnlyJobs = [
+      { name: 'Classify CI verification tier', conclusion: 'success' },
+      { name: 'Docs fast gate (links + doc contract tests)', conclusion: 'skipped' },
+      {
+        name: 'Full CI / Backend migration tests (${{ matrix.os }} shard ${{ matrix.shard }}/${{ matrix.shards }})',
+        conclusion: 'skipped',
+      },
+      { name: 'Full CI / Backend targeted tests (ubuntu-latest)', conclusion: 'skipped' },
+      { name: 'Full CI / Backend tests (real PostgreSQL)', conclusion: 'skipped' },
+      { name: skippedBuildMatrix, conclusion: 'skipped' },
+      { name: skippedBuildMatrix, conclusion: 'skipped' },
+      { name: 'Full CI / Frontend targeted tests (ubuntu-latest)', conclusion: 'skipped' },
+      { name: skippedE2eMatrix, conclusion: 'skipped' },
+      { name: skippedE2eMatrix, conclusion: 'skipped' },
+      { name: 'Full CI / Backend frontend-contract tests (ubuntu-latest)', conclusion: 'success' },
+      {
+        name: 'Full CI / Build production binary + e2e artifact (smoke) (ubuntu-24.04)',
+        conclusion: 'success',
+      },
+      { name: 'Full CI / Frontend tests (ubuntu-latest shard 1/2)', conclusion: 'success' },
+      { name: 'Full CI / Frontend tests (ubuntu-latest shard 2/2)', conclusion: 'success' },
+      {
+        name: 'Full CI / Lint + Typecheck + Format + Shared + system mock tests',
+        conclusion: 'success',
+      },
+      { name: 'Full CI / Playwright e2e (ubuntu-24.04 shard 1/4)', conclusion: 'success' },
+      { name: 'Full CI / Playwright e2e (ubuntu-24.04 shard 2/4)', conclusion: 'success' },
+      { name: 'Full CI / Playwright e2e (ubuntu-24.04 shard 3/4)', conclusion: 'success' },
+      { name: 'Full CI / Playwright e2e (ubuntu-24.04 shard 4/4)', conclusion: 'success' },
+      { name: 'Full CI / Static checks (perf + scans + design links)', conclusion: 'success' },
+      { name: 'CI required', conclusion: 'success' },
+    ]
+    const hostedLinuxArtifacts = [
+      'e2e-test-timings-Linux-1',
+      'e2e-test-timings-Linux-2',
+      'e2e-test-timings-Linux-3',
+      'e2e-test-timings-Linux-4',
+    ]
+    const hostedLinuxOnly = runInspectScript({
+      artifacts: hostedLinuxArtifacts,
+      jobs: hostedLinuxOnlyJobs,
+    })
+    expect(hostedLinuxOnly.status, hostedLinuxOnly.stdout + hostedLinuxOnly.stderr).toBe(0)
+    expect(hostedLinuxOnly.mode).toBe('e2e-linux-only-ci')
+
+    // A cross-OS job that did run keeps the run out of the Linux-only branch, also when the
+    // other cross-OS jobs are listed as skipped placeholders: the collector then asks for the
+    // artifacts of every platform and fails closed on the missing ones.
+    const oneCrossOsJobRan = runInspectScript({
+      artifacts: hostedLinuxArtifacts,
+      jobs: [
+        ...hostedLinuxOnlyJobs,
+        { name: 'Full CI / Playwright e2e (macos-latest shard 1/2)', conclusion: 'success' },
+      ],
+    })
+    expect(oneCrossOsJobRan.status, oneCrossOsJobRan.stdout + oneCrossOsJobRan.stderr).toBe(0)
+    expect(oneCrossOsJobRan.mode).toBe('e2e-only-ci')
+
+    // Fewer skipped cross-OS jobs than the two builds and two suites of the workflow is not a
+    // verified Linux-only run either.
+    const missingCrossOsJobs = runInspectScript({
+      artifacts: hostedLinuxArtifacts,
+      jobs: hostedLinuxOnlyJobs.filter((job) => job.name !== skippedBuildMatrix),
+    })
+    expect(missingCrossOsJobs.status, missingCrossOsJobs.stdout + missingCrossOsJobs.stderr).toBe(0)
+    expect(missingCrossOsJobs.mode).toBe('e2e-only-ci')
+
     // 3. Unexpected zero-artifact runs MUST fail closed (exit non-zero).
     const brokenCases: readonly [string, { name: string; conclusion: string }[]][] = [
       ['zero jobs at all', [{ name: 'Classify CI verification tier', conclusion: 'success' }]],

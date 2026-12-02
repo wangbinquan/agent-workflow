@@ -142,9 +142,11 @@ test('complete production corpus has one graph pair, one lifecycle and the exact
     'snapshotMaintenanceTaskIds(runtime.taskExecutionModules.activeTaskIds)',
   )
   expect(session).toContain('...materializingSpaces.keys()')
-  // The case that reads the whole source tree first in its process pays for the read: 48.2 s on
-  // the macOS nightly (run 46898864471, shard 2/6) against the 30 s this had, 2.6 s for the whole
-  // file on Ubuntu. Same ceiling as the other first readers (`rfc629-shared-program-guards`).
+  // 48.2 s on the macOS nightly (run 46898864471, shard 2/6) against the 30 s this had; the whole
+  // file takes 2.6 s on Ubuntu. The macOS runner was paging: its 7 GB did not hold the 4.5 GB
+  // shared unit next to the other workers (see `splitMemoryHeavyUnits` in
+  // scripts/ci/run-backend-shard.ts, which removes that cause). The limit stays generous: it is a
+  // limit for a case that reads the whole source tree, not an expectation.
 }, 120_000)
 test('compliant fixtures and every structural rejection use the same detector', () => {
   expect(neutralDaemonViolations(valid())).toEqual([])

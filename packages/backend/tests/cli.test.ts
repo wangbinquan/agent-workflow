@@ -30,11 +30,15 @@ import { readControlFile, requestShutdown } from '../src/platform/execution/loca
 
 const mainPath = resolve(import.meta.dir, '..', 'src', 'main.ts')
 
-// 这四条会 spawn 一个真的 daemon 并等它打出 ready，等待预算 10~15s；bun 的**每条用例默认
-// 超时是 5s**，于是它们在慢机器上必然先被 5s 掐掉——不是偶发，是等待预算天生大于用例预算。
-// 2026-09-02 macOS shard 1/4 就以 `[5025.77ms]` 红在 RFC-300 那条上。给它们一个大于自身
-// 等待预算的显式超时，让超时真的由 `waitForReady` 的诊断信息来报。
+// 这四条会 spawn 一个真的 daemon 并等它打出 ready；bun 的**每条用例默认超时是 5s**，于是
+// 它们在慢机器上必然先被 5s 掐掉——不是偶发，是等待预算天生大于用例预算。2026-09-02 macOS
+// shard 1/4 就以 `[5025.77ms]` 红在 RFC-300 那条上。给它们一个大于自身等待预算的显式超时，
+// 让超时真的由 `waitForReady` 的诊断信息来报。
 const DAEMON_TEST_TIMEOUT_MS = 60_000
+// 等 ready 的上限。四条并发地各起一个 daemon，macOS 夜间机器上 10s 不够：RFC-300 那条在
+// backend-macos-nightly run 46918116011（分片 1/6，2026-12-02）等了 10s 没等到，整条 16.8s。
+// 这是上限不是预期；本机与 Ubuntu 上 ready 在 1~3s 内。留在用例预算之内。
+const DAEMON_READY_TIMEOUT_MS = 30_000
 
 describe('CLI subcommands (P-1-05)', () => {
   let tmp: string
@@ -242,7 +246,7 @@ describe('CLI subcommands (P-1-05)', () => {
       })
 
       try {
-        await waitForReady(child.stdout, 10_000, child.stderr, child)
+        await waitForReady(child.stdout, DAEMON_READY_TIMEOUT_MS, child.stderr, child)
 
         // status sees the daemon, /health is reachable.
         const status = await statusCommand(composeStatusCommandDaemonRuntime())
@@ -330,7 +334,12 @@ describe('CLI isolated daemon spawns (concurrent)', () => {
           stderr: 'pipe',
         })
         try {
-          const ready = await waitForReady(child.stdout, 15_000, child.stderr, child)
+          const ready = await waitForReady(
+            child.stdout,
+            DAEMON_READY_TIMEOUT_MS,
+            child.stderr,
+            child,
+          )
           const boundPort = Number(new URL(ready.url).port)
           expect(boundPort).toBeGreaterThan(0)
           expect(
@@ -405,7 +414,7 @@ describe('CLI isolated daemon spawns (concurrent)', () => {
           stderr: 'pipe',
         })
         try {
-          await waitForReady(child.stdout, 10_000, child.stderr, child)
+          await waitForReady(child.stdout, DAEMON_READY_TIMEOUT_MS, child.stderr, child)
           expect(existsSync(scratch)).toBe(false)
           const verified = new Database(
             currentSqlitePath(
@@ -452,7 +461,7 @@ describe('CLI isolated daemon spawns (concurrent)', () => {
           stderr: 'pipe',
         })
         try {
-          await waitForReady(child.stdout, 10_000, child.stderr, child)
+          await waitForReady(child.stdout, DAEMON_READY_TIMEOUT_MS, child.stderr, child)
           const infoPath = join(localTmp, '.daemon.info')
           expect(existsSync(infoPath)).toBe(true)
           const info = JSON.parse(readFileSync(infoPath, 'utf-8')) as Record<string, unknown>

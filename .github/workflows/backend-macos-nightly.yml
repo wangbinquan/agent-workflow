@@ -5,12 +5,20 @@
 # by `--tier=migration` (disjoint partition `core ∪ migration === all`), Shard-1-only parallel
 # `opencode-ai@latest`, and `AW_TEST_FIXTURE_CACHE_DIR` + `AW_TEST_JOB_IMMUTABLE_ROOT`.
 #
-# Two workers, not three (2026-12-02). The macOS runner has three cores and 7 GB. With three
-# workers the tests that read the whole source tree ran in three processes at once and took up
-# to twenty times their Ubuntu time: on run 46898864471 shard 2 — where those tests are clustered
-# — failed on two timeouts (`rfc391-neutral-daemon-graph` 48 s against 30 s, the RFC-346 contracts
-# 20.1 s against 20 s), and the three runs before it failed on other tests each time. The workflow
-# had not been green once with three workers. The job budget follows the lower concurrency.
+# The macOS runner has three cores and 7 GB (2026-12-02). Two things follow.
+#
+# Memory. Shard 2 holds the tests that read the whole source tree, in one shared process, and
+# among them `rfc629-shared-program-guards`, which builds two TypeScript programs with their type
+# checkers. That process needs 4.5 GB (the one file 3.5 GB of it) and ran next to the other
+# workers: the machine paged, the unit took 477 to 753 s against 68 s on a 64 GB machine, and its
+# tests passed their 15 to 30 s limits — two on run 46898864471 with three workers, seven on run
+# 46918116011 with two. The worker count was not the cause. `run-backend-shard.ts` now runs such a
+# file first and alone on a machine with less than 12 GB (`splitMemoryHeavyUnits`), and prints
+# each unit's peak memory.
+#
+# CPU. Two workers, not three. With three, the tests that start real daemons and drive whole
+# scenarios had too little of three cores: on run 46838438935 30 s limits were passed on shard 5
+# (RFC-213 restore) and shard 6 (three clarify/review scenarios). The job budget follows.
 
 name: backend-macos-nightly
 
