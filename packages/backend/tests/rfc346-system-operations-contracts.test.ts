@@ -24,8 +24,10 @@ import {
 } from '@/modules/system-operations/application/systemOperationContracts'
 import { createSystemOperationDescriptors } from '@/modules/system-operations/application/operationDescriptors'
 
-// Slowest case took 5.41 s on CI run 40433510287 including hooks (4.40 s before RFC-395 II-b); allow 20 s.
-setDefaultTimeout(20_000)
+// Slowest case took 5.41 s on CI run 40433510287 including hooks (4.40 s before RFC-395 II-b).
+// It reads every backend source unit; on the macOS nightly, beside two other processes doing the
+// same, it took 20.1 s against the 20 s this had (run 46898864471, shard 2/6). Allow 60 s.
+setDefaultTimeout(60_000)
 
 const SOURCE_ROOT = join(import.meta.dirname, '../src')
 const REPO_ROOT = join(import.meta.dirname, '../../..')

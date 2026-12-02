@@ -2,9 +2,15 @@
 #
 # RFC-635 Track D5: upgraded from 18 serial shards to 6 LPT-planned shards using
 # `run-backend-shard.ts --tier=core` (full 4-pool SQLite batching + SQLite core weights) followed
-# by `--tier=migration` (disjoint partition `core ∪ migration === all`, `--workers=3`), Shard-1-only
-# parallel `opencode-ai@latest`, and `AW_TEST_FIXTURE_CACHE_DIR` + `AW_TEST_JOB_IMMUTABLE_ROOT`
-# (saving ~67% macOS runner-min).
+# by `--tier=migration` (disjoint partition `core ∪ migration === all`), Shard-1-only parallel
+# `opencode-ai@latest`, and `AW_TEST_FIXTURE_CACHE_DIR` + `AW_TEST_JOB_IMMUTABLE_ROOT`.
+#
+# Two workers, not three (2026-12-02). The macOS runner has three cores and 7 GB. With three
+# workers the tests that read the whole source tree ran in three processes at once and took up
+# to twenty times their Ubuntu time: on run 46898864471 shard 2 — where those tests are clustered
+# — failed on two timeouts (`rfc391-neutral-daemon-graph` 48 s against 30 s, the RFC-346 contracts
+# 20.1 s against 20 s), and the three runs before it failed on other tests each time. The workflow
+# had not been green once with three workers. The job budget follows the lower concurrency.
 
 name: backend-macos-nightly
 
@@ -27,7 +33,7 @@ jobs:
         shard: [1, 2, 3, 4, 5, 6]
         shards: [6]
     runs-on: macos-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     env:
       # RFC-359 §11.1：macOS runner 没有服务容器，显式声明只跑 SQLite；Ubuntu（ci.yml）仍跑双引擎。
       AW_TEST_PROVIDERS: sqlite
@@ -93,15 +99,15 @@ jobs:
         env:
           MATRIX_SHARD: ${{ matrix.shard }}
 
-      - name: Test backend (macOS shard — LPT 3-worker SQLite core + migration)
+      - name: Test backend (macOS shard — LPT 2-worker SQLite core + migration)
         shell: bash
         env:
           RUN_GIT_NETWORK: '1'
         run: |
           core_rc=0
-          bun scripts/ci/run-backend-shard.ts --tier=core --shard=${{ matrix.shard }}/${{ matrix.shards }} --seed="$BUN_TEST_SEED" --workers=3 --timings-out="$RUNNER_TEMP/backend-macos-core-shard-${{ matrix.shard }}.json" || core_rc=$?
+          bun scripts/ci/run-backend-shard.ts --tier=core --shard=${{ matrix.shard }}/${{ matrix.shards }} --seed="$BUN_TEST_SEED" --workers=2 --timings-out="$RUNNER_TEMP/backend-macos-core-shard-${{ matrix.shard }}.json" || core_rc=$?
           mig_rc=0
-          bun scripts/ci/run-backend-shard.ts --tier=migration --shard=${{ matrix.shard }}/${{ matrix.shards }} --seed="$BUN_TEST_SEED" --workers=3 --timings-out="$RUNNER_TEMP/backend-macos-migration-shard-${{ matrix.shard }}.json" || mig_rc=$?
+          bun scripts/ci/run-backend-shard.ts --tier=migration --shard=${{ matrix.shard }}/${{ matrix.shards }} --seed="$BUN_TEST_SEED" --workers=2 --timings-out="$RUNNER_TEMP/backend-macos-migration-shard-${{ matrix.shard }}.json" || mig_rc=$?
           if [ "$core_rc" -ne 0 ] || [ "$mig_rc" -ne 0 ]; then
             exit 1
           fi

@@ -438,12 +438,17 @@ describe('repository test entrypoint', () => {
           path.startsWith('packages/backend/tests/') && Number.isInteger(ms) && ms >= 0,
       ),
     ).toBe(true)
+    // RFC-635 takeover (2026-12-02): two workers on the three-core, 7 GB macOS runner. With three
+    // the whole-source tests ran in three processes at once and timed out (run 46898864471 shard
+    // 2: `rfc391-neutral-daemon-graph` 48 s against 30 s); the workflow was never green with three.
     expect(macosBackendNightly).toContain(
-      'bun scripts/ci/run-backend-shard.ts --tier=core --shard=${{ matrix.shard }}/${{ matrix.shards }} --seed="$BUN_TEST_SEED" --workers=3 --timings-out="$RUNNER_TEMP/backend-macos-core-shard-${{ matrix.shard }}.json"',
+      'bun scripts/ci/run-backend-shard.ts --tier=core --shard=${{ matrix.shard }}/${{ matrix.shards }} --seed="$BUN_TEST_SEED" --workers=2 --timings-out="$RUNNER_TEMP/backend-macos-core-shard-${{ matrix.shard }}.json"',
     )
     expect(macosBackendNightly).toContain(
-      'bun scripts/ci/run-backend-shard.ts --tier=migration --shard=${{ matrix.shard }}/${{ matrix.shards }} --seed="$BUN_TEST_SEED" --workers=3 --timings-out="$RUNNER_TEMP/backend-macos-migration-shard-${{ matrix.shard }}.json"',
+      'bun scripts/ci/run-backend-shard.ts --tier=migration --shard=${{ matrix.shard }}/${{ matrix.shards }} --seed="$BUN_TEST_SEED" --workers=2 --timings-out="$RUNNER_TEMP/backend-macos-migration-shard-${{ matrix.shard }}.json"',
     )
+    expect(macosBackendNightly).not.toContain('--workers=3')
+    expect(parse(macosBackendNightly).jobs['test-backend-macos']['timeout-minutes']).toBe(40)
     for (const workflow of [ciWorkflow, fullBackendNightly, macosBackendNightly]) {
       expect(workflow).toContain('name: Derive reproducible backend test seed')
       expect(workflow).toContain('echo "BUN_TEST_SEED=$seed" >> "$GITHUB_ENV"')

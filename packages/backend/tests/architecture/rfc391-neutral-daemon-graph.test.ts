@@ -142,7 +142,10 @@ test('complete production corpus has one graph pair, one lifecycle and the exact
     'snapshotMaintenanceTaskIds(runtime.taskExecutionModules.activeTaskIds)',
   )
   expect(session).toContain('...materializingSpaces.keys()')
-}, 30_000)
+  // The case that reads the whole source tree first in its process pays for the read: 48.2 s on
+  // the macOS nightly (run 46898864471, shard 2/6) against the 30 s this had, 2.6 s for the whole
+  // file on Ubuntu. Same ceiling as the other first readers (`rfc629-shared-program-guards`).
+}, 120_000)
 test('compliant fixtures and every structural rejection use the same detector', () => {
   expect(neutralDaemonViolations(valid())).toEqual([])
   for (const [path, source, violation] of [
