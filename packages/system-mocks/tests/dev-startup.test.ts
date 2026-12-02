@@ -349,11 +349,25 @@ if (service === 'backend') writeFileSync(${JSON.stringify(join(appHome, '.daemon
       expect(existsSync(frontendFile)).toBe(false)
       expect(existsSync(loginFile)).toBe(false)
       writeFileSync(readyFile, 'yes')
-      await until(() => existsSync(frontendFile) && existsSync(loginFile))
-      const records = [backendFile, frontendFile, loginFile].map(
-        (path) =>
-          JSON.parse(readFileSync(path, 'utf8')) as { pid: number; url: string; runtime: string },
-      )
+      // A service writes its record with one `writeFileSync`: the file exists, empty, a moment
+      // before its content does, so seeing the file is not enough to read it. On CI run
+      // 46983315277 (2026-12-02) the parse met an empty file: "JSON Parse error: Unexpected EOF".
+      const readRecord = (
+        path: string,
+      ): { pid: number; url: string; runtime: string } | undefined => {
+        try {
+          return JSON.parse(readFileSync(path, 'utf8')) as {
+            pid: number
+            url: string
+            runtime: string
+          }
+        } catch {
+          return undefined
+        }
+      }
+      const recordFiles = [backendFile, frontendFile, loginFile]
+      await until(() => recordFiles.every((path) => readRecord(path) !== undefined))
+      const records = recordFiles.map((path) => readRecord(path)!)
       controller.abort()
       expect(await running).toBe(0)
       for (const record of records) {
