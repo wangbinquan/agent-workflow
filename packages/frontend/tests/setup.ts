@@ -117,7 +117,8 @@ function restoreBrowserShell(snapshot: BrowserShellSnapshot): void {
 // window is not defined" inside react-dom's scheduler. Draining one
 // macrotask + microtask cycle after each test gives React a chance to finish.
 import { afterAll, afterEach, beforeEach, vi } from 'vitest'
-import { cleanup, configure } from '@testing-library/react'
+import { act, cleanup, configure } from '@testing-library/react'
+import { createRoot } from 'react-dom/client'
 
 // RFC-254: Testing Library's `findBy*` / `waitFor` default to a 1000ms retry
 // window. On the windows-latest CI runner an async fetch → re-render (e.g. a
@@ -140,6 +141,31 @@ import { setInboxOpen } from '../src/stores/inbox'
 // Install immediately so test modules that capture the current fetch as their
 // restore target capture the guard, not Node's real network implementation.
 installUnexpectedNetworkGuard()
+
+// react-dom keeps "a mouse button is down" in a module variable of its select-event plugin: a
+// `mousedown` sets it, only a `mouseup` / `contextmenu` / `dragend` clears it, and while it is
+// set React makes no `onSelect` (react-dom 19.2.6, `react-dom-client.development.js:3707` and
+// `:19661-19667`). A test that ends on `fireEvent.mouseDown(...)` — 73 files have one with no
+// release — leaves it set. Under `dom-shared` (`isolate: false`) the files of a worker share that
+// module, so whether a later `fireEvent.select` assertion passes depended on the shuffle seed:
+// tests/form.test.tsx failed that way in CI run 46883743793 (seed 1796215362728) on a commit that
+// touched none of it. React only hears events inside one of its roots; the release is dispatched
+// on the container of a root kept for this purpose, one per worker, never attached to the page.
+const REACT_POINTER_RELEASE_KEY = Symbol.for('agent-workflow.vitest.reactPointerRelease')
+
+function releaseReactPointerState(): void {
+  const holder = globalThis as Record<PropertyKey, unknown>
+  let host = holder[REACT_POINTER_RELEASE_KEY] as HTMLElement | undefined
+  if (host === undefined) {
+    host = document.createElement('div')
+    // Creating the root is what attaches React's listeners to the container; nothing is rendered.
+    act(() => {
+      createRoot(host as HTMLElement)
+    })
+    holder[REACT_POINTER_RELEASE_KEY] = host
+  }
+  host.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
+}
 
 let languageAtTestStart: string | undefined
 let localStorageAtTestStart: StorageSnapshot = []
@@ -166,6 +192,7 @@ afterEach(async () => {
   // the shared hook and poisoning every shuffled neighbor in this worker.
   if (vi.isFakeTimers()) vi.useRealTimers()
   cleanup()
+  releaseReactPointerState()
   await new Promise((resolve) => setImmediate(resolve))
   const unexpected = takeUnexpectedNetworkRequests()
   const restoreLanguage = languageAtTestStart
@@ -229,6 +256,7 @@ const workerBaseline = getOrCaptureWorkerBaseline()
 async function restoreWorkerBaseline(): Promise<void> {
   if (vi.isFakeTimers()) vi.useRealTimers()
   cleanup()
+  releaseReactPointerState()
   localStorage.clear()
   sessionStorage.clear()
   if (

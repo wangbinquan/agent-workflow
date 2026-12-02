@@ -10140,7 +10140,7 @@ I-b 之前 PostgreSQL 也走 sqlite-core 的 builder（sqlite-proxy），测试�
 
   在 `packages/frontend` 下跑：`REPRO_SEED=<种子> REPRO_ORDER=<逗号分隔的文件> ./node_modules/.bin/vitest run --config <上面的文件> --root . --project dom-shared --maxWorkers=1 <同一批文件>`。这次 26 个文件一次重放即红；逐个排在 `tests/form.test.tsx` 之前时，25 个里有 3 个让它红：`tests/canvas-edge-inspector.test.tsx`、`tests/rfc616-settings-process-insight.test.tsx`、`tests/intent-list-inline.test.tsx`，各有一处没有配对的 `fireEvent.mouseDown`。
 - **判据**：前端分片里红的是一个与本次改动无关、单跑必过的 DOM 用例时，先看它在不在 `dom-shared`，再看日志里排在它前面的 `dom-shared` 文件。这类红不是“重跑就过了”可以打发的，也不是推送者的缺陷：按上面的配方几分钟能拿到证据，归因到共享模块状态。
-- **怎么修**（本条只记录；这次按「CI 红了先归因，再由责任 session 修复」没有代改）：受害一侧自保最省——在 `fireEvent.select(node)` 之前先对同一个节点 `fireEvent.mouseUp(node)`，临时项目里验证过它让 `onSelect` 恢复触发；或者把依赖 `onSelect` 的文件列进 `domIsolatedFiles`。给 73 个文件逐个补 `mouseUp` 挡不住以后新写的。
+- **修法**（2026-12-02，用户把 RFC-635 交给发现它的会话之后）：在共享的 `tests/setup.ts` 里统一处理——每个用例结束、每个文件前后，对一个专门留着的 React 根的容器发一次 `mouseup`，把标志复位（`releaseReactPointerState`；React 只听得到自己根里的事件，所以要有一个根；每个 worker 一个，不挂到页面上）。这是 `dom-shared` 自己的职责：共享模块的项目由 setup 负责把跨文件状态还原，RFC-634 修 i18n 语言泄漏时走的也是这里。没有选“让受害用例自保”或“给 73 个文件补 `mouseUp`”，那两种都挡不住以后新写的。回归锁：`tests/rfc635-shared-dom-react-pointer-state.test.tsx`（用修复前的 setup 跑会红）。
 - **同类**：凡是测试依赖 react-dom 或别的第三方模块的**模块级**状态（这里是 `mouseDown`，同一个插件里还有 `activeElement` / `lastSelection`），在 `isolate: false` 的项目里都要自己先把状态置到已知值，不能假设“上一个文件收拾过”。
 
 ## 前端：传送到 body 的弹层超出视口，会把整页横向滚走（2026-12-02 用户实报）
