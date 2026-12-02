@@ -792,6 +792,16 @@ describeEachProvider('RFC-633 T19 scale, sustained-load and calibration', (harne
           }
         }
 
+        // What is measured below is a page that is open: its views were read within the last 30
+        // seconds. Phase 2 moved this clock three and a half minutes ahead (six 35-second slides),
+        // so every view here looks like one nobody has read for longer than `SUMMARY_MAX_STALE_MS`:
+        // its next read is computed before it is answered (design §17.1 on §8.10), and those
+        // computations take their turns ahead of the refreshes. Left as it was, the first sample
+        // measured a page being reopened — on SQLite 0.3 s more than every other sample, and with
+        // 12 samples the p95 is that one sample (found by running this test on the code before and
+        // after the takeover review, 2026-12-02). The five views are read once first.
+        await runOneRealFiveViewWave()
+
         const liveHopSamples = STRICT ? 12 : 5
         const { maxGapMs: activeEventLoopMaxGapMs } = await measureEventLoopMaxGapMs(async () => {
           mergerJob.start()
