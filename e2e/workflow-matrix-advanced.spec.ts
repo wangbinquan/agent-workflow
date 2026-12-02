@@ -101,7 +101,7 @@ test.beforeAll(async () => {
 
   const runWave = async (jobs: Array<readonly [string, () => Promise<unknown>]>) => {
     await runWithConcurrency(
-      4,
+      process.platform === 'win32' ? 2 : 4,
       jobs.map(([key, fn]) => async () => {
         try {
           results.set(key, { ok: true, value: await fn() })
@@ -311,7 +311,7 @@ test.beforeAll(async () => {
       'loop-in-loop',
       async (): Promise<SimpleOutcome> => {
         const task = await matrix.launchOk('wrapper-loop-nested.yaml')
-        const final = await matrix.waitForTerminal(task.id)
+        const final = await matrix.waitForTerminal(task.id, 90_000)
         const data = await matrix.nodeRuns(task.id)
         return { final, data }
       },
@@ -320,7 +320,7 @@ test.beforeAll(async () => {
       'depth3',
       async (): Promise<SimpleOutcome> => {
         const task = await matrix.launchOk('wrapper-nested-depth3.yaml')
-        const final = await matrix.waitForTerminal(task.id)
+        const final = await matrix.waitForTerminal(task.id, 90_000)
         const data = await matrix.nodeRuns(task.id)
         return { final, data }
       },

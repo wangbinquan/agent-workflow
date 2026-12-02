@@ -161,7 +161,7 @@ jobs:
       - name: Format + Depcheck + Shared + System mocks + Lint + Promises + Typecheck
         shell: bash
         env:
-          NODE_OPTIONS: --max-old-space-size=6144
+          NODE_OPTIONS: --max-old-space-size=8192
           RUN_BACKEND_SRC_LINT: ${{ inputs.run_backend_src_lint }}
           RUN_DEPCHECK: ${{ inputs.run_depcheck }}
         run: |

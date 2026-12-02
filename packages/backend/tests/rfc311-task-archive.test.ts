@@ -12,6 +12,7 @@ import { insertOne } from '@/platform/persistence/singleInsert'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
+import { seedUnitRow } from './helpers/rfc633ProjectionFixtures'
 // RFC-311 T19 — 终态任务树归档出库(proposal §5 C1,用户拍板「归档到归档目录、
 // 从表里删除、界面不可见」)。
 //
@@ -482,6 +483,19 @@ describeEachProviderHttpApplication(
       })
     }
 
+    /** RFC-633 §7.2: mark manually seeded archived-candidate tasks as projected before calling POST /api/tasks/archive. */
+    async function seedProjected(db: Db, id: string, terminalAt: number): Promise<void> {
+      await seedUnitRow(db, {
+        unitId: id,
+        subjectId: 'wf1',
+        terminalAt,
+        startedAt: terminalAt,
+        endedAt: terminalAt,
+        lastProjectedAt: terminalAt,
+        finalAt: terminalAt,
+      })
+    }
+
     test('dry-run 是默认:给出预览,但一行不删、一条审计都不写', async () => {
       const { db, app } = await appWith()
       await seedBase(db)
@@ -492,6 +506,8 @@ describeEachProviderHttpApplication(
         finishedAt: NOW - 299 * DAY,
         parentTaskId: 'old',
       })
+      await seedProjected(db, 'old', NOW - 300 * DAY)
+      await seedProjected(db, 'kid', NOW - 299 * DAY)
 
       const res = await post(app, { retentionDays: 90 })
       expect(res.status).toBe(200)
@@ -514,6 +530,8 @@ describeEachProviderHttpApplication(
         finishedAt: NOW - 299 * DAY,
         parentTaskId: 'old',
       })
+      await seedProjected(db, 'old', NOW - 300 * DAY)
+      await seedProjected(db, 'kid', NOW - 299 * DAY)
 
       const res = await post(app, { retentionDays: 90, dryRun: false })
       expect(res.status).toBe(200)
@@ -539,6 +557,7 @@ describeEachProviderHttpApplication(
       const { db, app } = await appWith({ taskArchive: { enabled: false, retentionDays: 90 } })
       await seedBase(db)
       await addTask(db, { id: 'old', status: 'done', finishedAt: NOW - 300 * DAY })
+      await seedProjected(db, 'old', NOW - 300 * DAY)
 
       // 不传 retentionDays 时回落到配置值。
       const res = await post(app, { dryRun: false })

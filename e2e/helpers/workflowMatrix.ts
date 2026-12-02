@@ -531,9 +531,9 @@ export function createWorkflowMatrixHarness(
     )
   }
 
-  async function waitForTerminal(taskId: string): Promise<TaskRow> {
+  async function waitForTerminal(taskId: string, timeoutMs = 45_000): Promise<TaskRow> {
     const terminal = new Set(['done', 'failed', 'canceled', 'interrupted', 'exhausted'])
-    return waitForTask(taskId, (task) => terminal.has(task.status))
+    return waitForTask(taskId, (task) => terminal.has(task.status), timeoutMs)
   }
 
   function readRuntimeCancelReady(taskId: string): RuntimeCancelReady | null {

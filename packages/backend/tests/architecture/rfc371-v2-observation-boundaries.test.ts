@@ -106,6 +106,7 @@ describe('RFC-371 v2 observation boundaries', () => {
       '@/platform/contracts/hash',
       '@/platform/persistence/sqlite/openForRead',
       '@/db/client',
+      'node:async_hooks',
       'node:crypto',
       'drizzle-orm',
       'hono',

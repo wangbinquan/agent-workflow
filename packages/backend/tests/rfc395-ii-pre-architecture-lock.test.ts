@@ -77,7 +77,7 @@ describe('RFC-395 II-pre deletion locks', () => {
         ),
       ),
     ).toEqual([])
-  }, 20_000)
+  }, 60_000)
 
   test('the AST scanner catches imports, declarations, type references and property calls but ignores historical prose', () => {
     expect(

@@ -198,5 +198,5 @@ jobs:
       - name: Run tsc parity typecheck
         shell: bash
         env:
-          NODE_OPTIONS: --max-old-space-size=6144
+          NODE_OPTIONS: --max-old-space-size=8192
         run: bun run typecheck:tsc

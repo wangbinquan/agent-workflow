@@ -381,7 +381,9 @@ describe('RFC-477 —— R1 销账与方向', () => {
       ).filter((s) => s.startsWith('@/modules/system-operations')),
     ).toEqual(['@/modules/system-operations/public/operations'])
     // Bootstrap still spreads system-operations' audit into the policy's persistence.
-    expect(read('bootstrap/resourceLimits.ts')).toContain('...createResourceLimitAudit(input.db),')
+    expect(read('bootstrap/resourceLimits.ts')).toContain(
+      '...createResourceLimitAudit(input.db, input.processFactChanges),',
+    )
   })
 })
 

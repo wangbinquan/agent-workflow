@@ -1190,7 +1190,7 @@ jobs:
       - name: Typecheck (tsc parity)
         # Full backend checking exceeded V8's default ~4 GiB heap on this runner.
         env:
-          NODE_OPTIONS: --max-old-space-size=6144
+          NODE_OPTIONS: --max-old-space-size=8192
         run: bun run typecheck:tsc
 
       # Proves the artifact naming (`windows-x86_64` + `.exe`) and that the

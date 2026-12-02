@@ -746,7 +746,7 @@ export function createCallPersistence(db: PersistenceDb): CallStore {
           runtime,
         )
         .orderBy(
-          asc(observationCalls.taskId),
+          engine.ascNullsFirst(observationCalls.taskId),
           engine.ascNullsFirst(observationCalls.nodeRunId),
           asc(observationCalls.purpose),
           engine.ascNullsFirst(observationCalls.systemKind),
@@ -797,7 +797,7 @@ export function createCallPersistence(db: PersistenceDb): CallStore {
           parts.model,
         )
         .orderBy(
-          asc(observationCalls.taskId),
+          engine.ascNullsFirst(observationCalls.taskId),
           engine.ascNullsFirst(observationCalls.nodeRunId),
           asc(observationCalls.purpose),
           engine.ascNullsFirst(observationCalls.systemKind),

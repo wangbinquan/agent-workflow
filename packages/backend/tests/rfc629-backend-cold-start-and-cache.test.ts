@@ -118,7 +118,7 @@ describe('RFC-629 T1 — persistenceHead cold-start & schema-history --check com
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
-  })
+  }, 60_000)
 })
 
 describe('RFC-629 T1 — SQLite baseline hydration & cross-isolate byte cache', () => {

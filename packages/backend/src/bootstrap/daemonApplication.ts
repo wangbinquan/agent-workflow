@@ -745,7 +745,7 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
       httpTurnFixture: input.testSeams?.intentTestDependencies?.runFn,
     },
   })
-  const http: ProviderAppComposition<P> = composeProviderAppComposition({
+  const http = composeProviderAppComposition({
     historyRestrictions: gateHistoryRestrictions,
     codeHistory,
     repositoryBatchImports,

@@ -183,6 +183,7 @@ export interface CandidateKey {
 
 export interface PriorityGate {
   run<T>(priority: number, task: () => Promise<T>, token?: number): Promise<T>
+  nextToken(): number
 }
 
 interface QueryPriorityContext {
@@ -192,7 +193,6 @@ interface QueryPriorityContext {
 }
 
 const queryPriorityStorage = new AsyncLocalStorage<QueryPriorityContext>()
-let nextPriorityToken = 0
 
 /**
  * Priority-ordered async semaphore for live-page SQL statement scheduling: grants free slots to
@@ -202,6 +202,7 @@ let nextPriorityToken = 0
 export function createPriorityGate(limit: number): PriorityGate {
   let active = 0
   let seq = 0
+  let tokenSeq = 0
   let grantScheduled = false
   const waiting: {
     readonly priority: number
@@ -275,6 +276,10 @@ export function createPriorityGate(limit: number): PriorityGate {
         }
       }
     },
+    nextToken(): number {
+      tokenSeq += 1
+      return tokenSeq
+    },
   }
 }
 
@@ -284,7 +289,7 @@ export function withQueryPriority<T>(
   priority: number,
   fn: () => Promise<T>,
 ): Promise<T> {
-  return queryPriorityStorage.run({ gate, priority, token: (nextPriorityToken += 1) }, fn)
+  return queryPriorityStorage.run({ gate, priority, token: gate.nextToken() }, fn)
 }
 
 /**

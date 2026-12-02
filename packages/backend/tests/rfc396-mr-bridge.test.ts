@@ -4,8 +4,7 @@
 // without leaking it into a new implementation round or changing a saved replay.
 // Run the real repository check through Bun explicitly so every assertion also
 // runs on native Windows; this suite does not require POSIX shebang/chmod semantics.
-import { afterEach, describe, expect, test } from 'bun:test'
-import { AsyncLocalStorage } from 'node:async_hooks'
+import { afterEach, expect, test } from 'bun:test'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
@@ -58,11 +57,11 @@ import {
 } from '@/modules/development-automation/domain/verificationProfile'
 import { EvidenceStore } from '@/modules/development-automation/infrastructure/evidenceStore'
 import { graphFixture } from './helpers/graphDesign'
-import { describeEachProvider, resolveTestProviders } from './helpers/eachProvider'
-import { createTestDb } from './helpers/testDatabase'
+import { describeEachProvider } from './helpers/eachProvider'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 
 const roots: string[] = []
+let cachedBaseEnvironment: { readonly description: string; readonly digest: string } | null = null
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
 })
@@ -374,7 +373,9 @@ function registerMrBridgeSuite(
           })
         },
         async environment(path) {
-          const actual = await verificationEffects.environment!(path)
+          const actual =
+            cachedBaseEnvironment ??
+            (cachedBaseEnvironment = await verificationEffects.environment!(path))
           return { ...actual, digest: sha256Hex(`${actual.digest}:${environmentGeneration}`) }
         },
       },
@@ -2301,81 +2302,20 @@ function registerMrBridgeSuite(
   )
 }
 
-const activeProviders = resolveTestProviders(process.env)
-
-if (activeProviders.includes('sqlite')) {
-  describe('RFC-396 MR candidate bridge [sqlite]', () => {
-    const MAX_SQLITE_CONCURRENCY = 4
-    let active = 0
-    const queue: Array<() => void> = []
-    async function withSlot<T>(fn: () => Promise<T>): Promise<T> {
-      if (active >= MAX_SQLITE_CONCURRENCY) {
-        await new Promise<void>((resolveWait) => queue.push(resolveWait))
-      } else {
-        active++
-      }
-      try {
-        return await fn()
-      } finally {
-        const next = queue.shift()
-        if (next) next()
-        else active--
-      }
-    }
-    const sqliteCaseContext = new AsyncLocalStorage<{
-      readonly db: PersistenceDb
-      readonly localRoots: string[]
-    }>()
-    const sqliteHarness = {
-      get db(): PersistenceDb {
-        const store = sqliteCaseContext.getStore()
-        if (!store) throw new Error('RFC-396 SQLite concurrent test context not active')
-        return store.db
-      },
-    }
-    registerMrBridgeSuite(
-      sqliteHarness,
-      (name, fn, timeout) => {
-        test.concurrent(
-          name,
-          () =>
-            withSlot(async () => {
-              const testDb = await createTestDb({ provider: 'sqlite' })
-              const localRoots: string[] = []
-              try {
-                await sqliteCaseContext.run({ db: testDb.db, localRoots }, fn)
-              } finally {
-                for (const dir of localRoots) rmSync(dir, { recursive: true, force: true })
-                await testDb.close()
-              }
-            }),
-          // Bun's test.concurrent timeout starts at t=0 while queued behind withSlot(4);
-          // allow 120s wall clock across 37 queued cases so the tail never spuriously times out.
-          Math.max(timeout ?? 30_000, 120_000),
-        )
-      },
-      (dir) => {
-        sqliteCaseContext.getStore()?.localRoots.push(dir)
-      },
-    )
-  })
-}
-
-const pgProviders = activeProviders.filter((provider) => provider !== 'sqlite')
-if (pgProviders.length > 0) {
-  describeEachProvider(
-    'RFC-396 MR candidate bridge',
-    (harness) => {
-      registerMrBridgeSuite(
-        harness,
-        (name, fn, timeout) => {
-          test(name, fn, timeout)
-        },
-        (dir) => {
-          roots.push(dir)
-        },
-      )
+// Keep all 37 cases serial on both SQLite and PostgreSQL: under Bun 1.4.3,
+// running `test.concurrent` across ~1,500 git/verification `Bun.spawn` calls
+// interleaved with `Bun.spawnSync` intermittently leaves unreaped zombie
+// children whose `proc.exited` never resolves (120s timeout). Reusing the git
+// template repo (`cpSync`) and observing the host verification environment once
+// per process keeps the serial suite fast without tripping the Bun spawn race.
+describeEachProvider('RFC-396 MR candidate bridge', (harness) => {
+  registerMrBridgeSuite(
+    harness,
+    (name, fn, timeout) => {
+      test(name, fn, timeout)
     },
-    { providers: pgProviders },
+    (dir) => {
+      roots.push(dir)
+    },
   )
-}
+})
