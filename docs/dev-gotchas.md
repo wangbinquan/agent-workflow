@@ -10142,3 +10142,13 @@ I-b 之前 PostgreSQL 也走 sqlite-core 的 builder（sqlite-proxy），测试�
 - **判据**：前端分片里红的是一个与本次改动无关、单跑必过的 DOM 用例时，先看它在不在 `dom-shared`，再看日志里排在它前面的 `dom-shared` 文件。这类红不是“重跑就过了”可以打发的，也不是推送者的缺陷：按上面的配方几分钟能拿到证据，归因到共享模块状态。
 - **怎么修**（本条只记录；这次按「CI 红了先归因，再由责任 session 修复」没有代改）：受害一侧自保最省——在 `fireEvent.select(node)` 之前先对同一个节点 `fireEvent.mouseUp(node)`，临时项目里验证过它让 `onSelect` 恢复触发；或者把依赖 `onSelect` 的文件列进 `domIsolatedFiles`。给 73 个文件逐个补 `mouseUp` 挡不住以后新写的。
 - **同类**：凡是测试依赖 react-dom 或别的第三方模块的**模块级**状态（这里是 `mouseDown`，同一个插件里还有 `activeElement` / `lastSelection`），在 `isolate: false` 的项目里都要自己先把状态置到已知值，不能假设“上一个文件收拾过”。
+
+## 前端：传送到 body 的弹层超出视口，会把整页横向滚走（2026-12-02 用户实报）
+
+- **症状**：运行观测页点开“只看…”，整页往左移了 77 像素，侧栏被切掉一截，弹层收起才复原（用户原话“弹出的时候会把界面压坏”）。1280、1024、390 三种宽度都一样，手机宽度下移了 97 像素。
+- **机理**：`Select` / `MultiSelect` / `UserPicker` 的列表经 `AppPortal` 传送到 body，`position: absolute`，坐标由 `hooks/usePopoverPosition.ts` 从触发器的矩形算出。原来只做了上下方向的避让（放不下就翻到上面），左右方向固定从触发器的**左**边缘起。列表的宽度跟内容走，比触发器宽、触发器又贴着页面右边时（“只看…”是 75 像素的按钮配 207 像素的列表），列表有一截落在视口之外。它是文档里的绝对定位元素，文档因此变宽；组件随后把焦点交给列表里的搜索框，浏览器为了让获得焦点的元素可见，把整页横向滚了过去。
+- **修法**（都在共享原语里，三个组件一起受益）：
+  - `usePopoverPosition`：列表从触发器左边缘起放不下时，改为与触发器的**右**边缘对齐，并且无论多宽都不出视口；列表是由第一次定位触发的那次渲染挂上去的，所以在**同一次提交**里再量一次（无依赖的 `useLayoutEffect`），不等下一帧——它挂上去之后马上就要拿焦点。
+  - `.select__listbox`、`.user-picker__results`：`width: max-content` 加 `max-width: calc(100vw - 32px)`。绝对定位而没有自己宽度的盒子，宽度会被挤成“`left` 右边剩下的空间”；位置又是按宽度算的，往左一挪它就变宽、再挪、再变宽，每一步是一次同步重渲染。给它一个不随位置变的宽度，一次就收敛。
+- **判据**：弹层、提示、菜单一类“传送到 body 再手工定位”的东西，自查两件事——贴着视口的四条边各打开一次，看 `document.documentElement.scrollWidth` 有没有超过 `clientWidth`、`scrollX` 是不是还为 0；宽度有没有依赖位置。`position: absolute` 的弹层出界会撑大文档，`position: fixed` 的不会，但同样会被焦点滚动带出问题。
+- **回归锁**：`tests/use-popover-position.test.ts`（定位规则、同一次提交内完成、样式里的宽度规则）与 `e2e/rfc630-observability-aspects.spec.ts` 的「the "only" picker opens inside the viewport…」（桌面与手机宽度下列表在视口内、页面没有横向滚动）。

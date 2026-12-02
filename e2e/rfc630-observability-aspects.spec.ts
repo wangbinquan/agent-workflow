@@ -642,6 +642,60 @@ test('at phone width in both themes no scope of the page scrolls sideways', asyn
   }
 })
 
+// The "only" picker is a narrow trigger at the right end of the scope bar, and its list is wider
+// than it. The list was placed from the trigger's left edge, so part of it lay past the right edge
+// of the viewport; it made the document wider, and when its search box took focus the browser
+// scrolled the whole page sideways — the sidebar was cut off for as long as the list was open
+// (user report, 2026-12-02: "弹出的时候会把界面压坏"). Fixed in the shared `usePopoverPosition`.
+test('the "only" picker opens inside the viewport and the page does not move sideways', async ({
+  page,
+}) => {
+  const { daemon } = harness
+  await harness.prime(page, 'light')
+  for (const viewport of [
+    { width: 1280, height: 900 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(viewport)
+    await page.goto(`${daemon.baseUrl}/observability`)
+    await expect(page.getByTestId('observation-page')).toBeVisible()
+    await settled(page)
+
+    const picker = scopeBar(page).getByRole('combobox', { name: en.only.pickerLabel, exact: true })
+    await picker.click()
+    const listbox = page.getByRole('listbox', { name: en.only.pickerLabel, exact: true })
+    await expect(listbox).toBeVisible()
+    // The list takes focus on a timer after it opens: that is when the page used to move.
+    await expect
+      .poll(() => page.evaluate(() => document.activeElement?.closest('[role="listbox"]') !== null))
+      .toBe(true)
+
+    const at = `${viewport.width}px`
+    const trigger = (await picker.boundingBox())!
+    const list = (await listbox.boundingBox())!
+    expect(list.x, `${at}: the list starts inside the viewport`).toBeGreaterThanOrEqual(0)
+    expect(list.x + list.width, `${at}: the list ends inside the viewport`).toBeLessThanOrEqual(
+      viewport.width,
+    )
+    // This is the case that broke: from the trigger's left edge the list would not fit. It ends
+    // where its trigger ends instead.
+    expect(
+      trigger.x + list.width,
+      `${at}: from the trigger's left edge the list would cross the right edge`,
+    ).toBeGreaterThan(viewport.width - 8)
+    expect(
+      Math.abs(list.x + list.width - (trigger.x + trigger.width)),
+      `${at}: the list ends at the right edge of its trigger`,
+    ).toBeLessThanOrEqual(1)
+    expect(await page.evaluate(() => scrollX), `${at}: the page did not scroll sideways`).toBe(0)
+    expect(await overflow(page), `${at}: nothing is wider than the page`).toBe(0)
+
+    await page.keyboard.press('Escape')
+    await expect(listbox).toHaveCount(0)
+  }
+  await page.unrouteAll()
+})
+
 // --- prices --------------------------------------------------------------------------------------
 
 test('a CNY price per runtime model is saved and survives reopening its history', async ({

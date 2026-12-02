@@ -3728,6 +3728,13 @@ code {
      toast / tooltip layers if we ever add them. */
   z-index: 1200;
   max-height: 280px;
+  /* As wide as its content wherever its trigger is, and never wider than the viewport. Left to
+     the default, an absolutely positioned box is squeezed to the room right of its `left`, so its
+     width would change as usePopoverPosition moves it back inside the viewport — and the move is
+     computed from the width. 32px: the margin kept on both sides, and a classic scrollbar, which
+     100vw includes. A long option is cut with an ellipsis instead of widening the page. */
+  width: max-content;
+  max-width: calc(100vw - 32px);
   overflow-y: auto;
   outline: none;
 }
@@ -21135,6 +21142,9 @@ fieldset.settings-card {
      listbox so the list floats above .dialog__overlay too. */
   z-index: 1200;
   max-height: 248px;
+  /* Same rule as .select__listbox: a width that does not depend on where the list is placed. */
+  width: max-content;
+  max-width: calc(100vw - 32px);
   overflow-y: auto;
   margin: 0;
   padding: 4px;
