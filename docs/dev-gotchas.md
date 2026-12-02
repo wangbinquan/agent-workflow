@@ -10089,3 +10089,48 @@ I-b 之前 PostgreSQL 也走 sqlite-core 的 builder（sqlite-proxy），测试�
 - **按行 diff 写回时，跨类别共用递增 `seq` 会导致无关行批量误判为变更**：`flattenUnit` 若对所有 fact 类别共用同一个 `order` 计数器，新增一条 `run` 行会使后续 `call-slice` / `failure-code` 的 `seq` 整体偏移，触发不必要的全量删插。`seq` 必须按 `kind` 独立计数。
 - **统计读 Worker 必须被动构造并随 provider session 暂停/恢复**：SQLite 模式下读 Worker 打开只读连接；若在组合根装配期就立即 `new Worker(...)`，一方面违背被动组合契约，另一方面在数据库迁移冻结窗口会持有打开的文件句柄或竞态。经 `startPaused: true` 延迟启动，挂进 `DAEMON_INSTANCE_JOBS`（最先启动、最后暂停）与 `DAEMON_CLOSE_PARTICIPANTS`，并在迁移冻结时 `pause()` 排空关闭连接。
 - **异步测试中发 WS 帧前先等初始查询进入 `idle`**：配合 `cancelRefetch: false` 的 WS 失效 hook 在初始请求仍在途时不会取消在途请求；组件测试在 `expect(fetchCalls).toHaveLength(1)` 后还需等待 `client.isFetching() === 0` 再推 WS 帧，避免把“首轮刚发出尚未回包”的时序竞态误判为逻辑缺陷。
+
+## 前端 `dom-shared`（`isolate: false`）：上一个测试文件留在 react-dom 里的状态会让下一个文件失败（2026-12-02 CI 实撞）
+
+- **症状**：`tests/form.test.tsx` 的「TextArea preserves ref forwarding and the typed field allowlist」在前端分片里红，`expect(onSelect).toHaveBeenCalledTimes(1)` 得到 0 次。单跑这个文件必过，被推送的提交也没有碰它、它测的组件、`vitest.config.ts` 与 `tests/setup.ts`（`3a44be2aa`，run 46883743793 的 `Frontend tests (ubuntu-latest shard 2/2)`，种子 `1796215362728`；同一分片其余 4,049 个用例通过）。
+- **机理**（三处都读了源码，并在仓库外的临时项目里用同一套依赖版本复现）：
+  - `@testing-library/react` 的 `fireEvent.select` 发完原生 `select` 后会 `node.focus()` 再补一个 `keyUp`，`onSelect` 是 React 的 SelectEventPlugin 在这个 `keyUp` 上合成的（`node_modules/@testing-library/react/dist/fire-event.js:41-55`）。
+  - SelectEventPlugin 有一个模块级的 `mouseDown` 标志：`mousedown` 置真，只有 `mouseup` / `contextmenu` / `dragend` 复位；为真时不合成 `onSelect`（react-dom 19.2.6，`node_modules/react-dom/cjs/react-dom-client.development.js:3707`、`:19661-19667`，声明在 `:25435-25438`）。
+  - `dom-shared` 项目是 `pool: 'threads'` + `isolate: false`（`packages/frontend/vitest.config.ts`，RFC-634 / RFC-635 起），同一个 worker 里先后跑的测试文件共用一份 react-dom。前一个文件最后一次鼠标事件如果是没有配对的 `fireEvent.mouseDown(...)`，标志带着真值进入下一个文件。
+  - 文件顺序每次随机（`vitest run --sequence.shuffle`，种子取当时的时间），撞不撞上取决于那一次的种子和 worker 分配——所以它在别人的提交上绿、在一个无关的提交上红。
+- **范围**（2026-12-02 在 `3a44be2aa` 上数）：`packages/frontend` 里有 73 个测试文件用了 `fireEvent.mouseDown`，且全文没有 `mouseUp` / `contextMenu` / `dragEnd` / `userEvent`；依赖 `fireEvent.select` 的有两个文件，`tests/form.test.tsx` 在 `dom-shared`（会中招），`tests/workgroup-room.test.tsx` 在 `dom-isolated`（不会）。
+- **定位配方**：从失败分片的日志里取种子和排在受害文件之前的 `dom-shared` 文件，按原顺序放进一个 worker 重放，再对半、逐个缩小。重放要一个按给定顺序排文件的 sequencer——仓内的 `WeightedShardSequencer` 会按种子重排文件，命令行只能决定跑哪些文件、决定不了先后。把下面的配置放在**仓库外**的目录里（旁边建一个指向 `packages/frontend/node_modules` 的 `node_modules` 软链，让 `vitest/config` 解析得到；直接用绝对路径 import vitest 的 `dist` 会在启动时报 `tinyrainbow … is not a function`）：
+
+  ```ts
+  import { mergeConfig } from 'vitest/config'
+  import { BaseSequencer } from 'vitest/node'
+  import base from '<仓库绝对路径>/packages/frontend/vitest.config.ts'
+
+  const ORDER = (process.env.REPRO_ORDER ?? '').split(',').filter((entry) => entry.length > 0)
+  const rank = (spec: { moduleId: string }) => {
+    const index = ORDER.findIndex((entry) => spec.moduleId.endsWith(entry))
+    return index === -1 ? ORDER.length : index
+  }
+  class ListSequencer extends BaseSequencer {
+    override async shard<T>(files: T[]) {
+      return files
+    }
+    override async sort<T extends { moduleId: string }>(files: T[]) {
+      return [...files].sort((a, b) => rank(a) - rank(b))
+    }
+  }
+  export default mergeConfig(base, {
+    test: {
+      sequence: {
+        sequencer: ListSequencer,
+        shuffle: { files: false, tests: true },
+        seed: Number(process.env.REPRO_SEED),
+      },
+    },
+  })
+  ```
+
+  在 `packages/frontend` 下跑：`REPRO_SEED=<种子> REPRO_ORDER=<逗号分隔的文件> ./node_modules/.bin/vitest run --config <上面的文件> --root . --project dom-shared --maxWorkers=1 <同一批文件>`。这次 26 个文件一次重放即红；逐个排在 `tests/form.test.tsx` 之前时，25 个里有 3 个让它红：`tests/canvas-edge-inspector.test.tsx`、`tests/rfc616-settings-process-insight.test.tsx`、`tests/intent-list-inline.test.tsx`，各有一处没有配对的 `fireEvent.mouseDown`。
+- **判据**：前端分片里红的是一个与本次改动无关、单跑必过的 DOM 用例时，先看它在不在 `dom-shared`，再看日志里排在它前面的 `dom-shared` 文件。这类红不是“重跑就过了”可以打发的，也不是推送者的缺陷：按上面的配方几分钟能拿到证据，归因到共享模块状态。
+- **怎么修**（本条只记录；这次按「CI 红了先归因，再由责任 session 修复」没有代改）：受害一侧自保最省——在 `fireEvent.select(node)` 之前先对同一个节点 `fireEvent.mouseUp(node)`，临时项目里验证过它让 `onSelect` 恢复触发；或者把依赖 `onSelect` 的文件列进 `domIsolatedFiles`。给 73 个文件逐个补 `mouseUp` 挡不住以后新写的。
+- **同类**：凡是测试依赖 react-dom 或别的第三方模块的**模块级**状态（这里是 `mouseDown`，同一个插件里还有 `activeElement` / `lastSelection`），在 `isolate: false` 的项目里都要自己先把状态置到已知值，不能假设“上一个文件收拾过”。

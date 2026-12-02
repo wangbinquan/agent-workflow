@@ -40,6 +40,7 @@
   - **做了什么**：九路只读检视加逐条读码核实；用实现前的提交 `221eeba5b` 与 HEAD 在同一份数据上经 HTTP 对照约 5,500 个请求；本机开发库升级回填验证；SQLite 52 万单元夹具上量冷算。
   - **结果**：约 40 处功能缺陷已修并各带回归用例（清单见 plan §4.4；设计原文的更正见 design §17）。典型的几处：升级后“当前”可能一直不可用、租约过期后旧数据盖掉新数据、从未投影成功的任务让实际消耗与自定义周期永久失败、宿主任务早于交办归档丢数据、只能看部分的账号在量大时任务越堆越多、已完成的自定义结果再打开要从头重算。
   - **没有达到、待用户决定**：proposal §6 的速度目标在目标规模下没有全部达到——冷开（第一次打开、换范围、换“只看”）在 SQLite 近 90 天约 3.7～7.4 秒、PostgreSQL 近 7 天起 2.8～27 秒；第一版以结果缓存命中的 1～6 毫秒记为达标。design §16 规定这种情况的退路（预聚合）是新设计，须回设计门并由用户确认。另有两处未登记的口径差异待确认（proposal §5 末）。选项见 plan §4.4「待用户决定」。**在用户决定之前本 RFC 保持 In Progress。**
+  - **托管 CI（`3a44be2aa`，run 46883743793）**：类型检查与 lint、静态检查、后端四个分片、真实 PostgreSQL、前端分片 1/2、三个系统的构建、三个系统的 Playwright 全部通过；视觉回归（run 46883743774）通过。红了一格：前端分片 2/2 的 4,050 个用例里 1 个失败——`tests/form.test.tsx` 的「TextArea preserves ref forwarding…」，`onSelect` 没有触发。**归因：不是这次提交的改动**。它、它测的组件、`vitest.config.ts` 都不在提交里；按该次运行的种子把排在它前面的 25 个 `dom-shared` 文件放进同一个 worker，本地复现，逐个重放定位到三个同样不在提交里的文件（`canvas-edge-inspector`、`rfc616-settings-process-insight`、`intent-list-inline`），各有一处没有配对的 `fireEvent.mouseDown`，在 `isolate: false` 的 `dom-shared` 项目（RFC-634 / RFC-635）里把 react-dom 的 `mouseDown` 标志带给下一个文件。按 CLAUDE.md 没有代改、没有重跑追绿；证据、机理与定位配方记在 `docs/dev-gotchas.md` 文末一节。整体 CI 因此仍是红的。
 
 ## 2026-11-29 RFC-632 CI 后端分片内多进程并行、构建与检测减负、E2E 与迁移体系加速及纯前端单测分层（Done；`50032d5e6` / `1252abdf7` / `f88bda99c` / `91097f506` / `585c84f24` / `2e242b56e` / `c743fa32d` / `77f7ae716` / `e3fcc938a` / `42c01f93b`；`design/RFC-632-ci-intra-runner-parallelism-e2e-and-build-acceleration/`）
 
