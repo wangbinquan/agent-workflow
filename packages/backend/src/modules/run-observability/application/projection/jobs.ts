@@ -386,7 +386,9 @@ export function createProjectionJobs(deps: ProjectionJobsDeps) {
       try {
         if (lead) {
           await periodicMarks(started)
+          if (!running) break
           await deps.flushHints()
+          if (!running) break
         }
         const background = Math.max(1, Math.round(batch * deps.budget.backgroundShare))
         const claimed = await store.claim({
@@ -671,13 +673,12 @@ export function createProjectionJobs(deps: ProjectionJobsDeps) {
       }
       if (now - lastLagAt >= SLOW_FRAME_MS) {
         lastLagAt = now
-        const backlog = await store.backlog(now)
-        const lag = backlog.lagMs ?? 0
+        const coverage = await coverageOf(store, now)
+        const lag = coverage.lagMs ?? 0
         if (lag !== lastLag) {
           lastLag = lag
           deps.frames.emit({ type: 'observation.lag', lagMs: Math.round(lag) })
         }
-        const coverage = await coverageOf(store, now)
         const backfill = `${coverage.backfill.done}/${coverage.backfill.total}/${coverage.coveredFrom}`
         if (backfill !== lastBackfill && !coverage.complete) {
           lastBackfill = backfill

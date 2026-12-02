@@ -60,7 +60,7 @@ import {
 import { engineOf } from '@/platform/persistence/databaseTransaction'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { chunkedAll } from '@/platform/persistence/sqlChunk'
+import { chunkedAll, SQL_IN_CHUNK } from '@/platform/persistence/sqlChunk'
 import { callHumanWaitMs, decodeCallHumanWait } from '../domain/resourceLimitUsage'
 import type { TaskWorkgroupLaunchConfig } from '../domain/taskWorkgroupConfig'
 import { createNodeRunQueries } from './nodeRunQueries'
@@ -374,9 +374,20 @@ export function createProcessTaskFacts(
     const unbound = children.filter((child) => child.callNodeRunId === null)
     if (!unbound.length) return children
     const bindings = await chunkedAll(
-      unbound.map((child) => child.taskId),
+      unbound,
       (chunk) => {
+        const chunkParentIds = [
+          ...new Set(
+            chunk.map((child) => child.parentTaskId).filter((id): id is string => id !== null),
+          ),
+        ]
+        const chunkChildIds = [...new Set(chunk.map((child) => child.taskId))]
+        if (!chunkParentIds.length || !chunkChildIds.length) return Promise.resolve([])
         const { nodeRuns } = tablesOf(db)
+        // Bound both `task_id` and `child_task_id`: only a run of the child's own parent may place
+        // it, and scoping by `task_id` keeps SQLite on `idx_node_runs_task*` even when `ANALYZE`
+        // records mostly-NULL `child_task_id` statistics on large tables (avoiding a full scan of
+        // `node_runs`).
         return db
           .select({
             childTaskId: nodeRuns.childTaskId,
@@ -386,8 +397,14 @@ export function createProcessTaskFacts(
             seq: nodeRuns.seq,
           })
           .from(nodeRuns)
-          .where(inArray(nodeRuns.childTaskId, chunk))
+          .where(
+            and(
+              inArray(nodeRuns.taskId, chunkParentIds),
+              inArray(nodeRuns.childTaskId, chunkChildIds),
+            ),
+          )
       },
+      Math.floor(SQL_IN_CHUNK / 2),
     )
     // The run that recorded the child first is the one that started it.
     const firstBinding = new Map<string, (typeof bindings)[number]>()

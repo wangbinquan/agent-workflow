@@ -123,7 +123,9 @@ jobs:
         os: [ubuntu-24.04, macos-latest]
         shard: [1, 2, 3, 4]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    # Ubuntu runs the full suite (including @nightly) serially (`--workers=1`), so give it the
+    # same 60-minute ceiling as `e2e-full-nightly` rather than cancelling healthy shards at 30m.
+    timeout-minutes: 60
     env:
       PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.ms-playwright
     steps:

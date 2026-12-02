@@ -336,7 +336,10 @@ describe('combination scenarios: agent × review × clarify (current code)', () 
             c.cleanup()
           }
         }),
-      budgetMs + 10_000,
+      // Bun starts the per-test timeout when `test.concurrent` enters `withScenarioSlot`, so queued
+      // scenarios wait behind `MAX_SCENARIO_CONCURRENCY` before running; the inner `watchdog` still
+      // enforces `budgetMs` once a slot is acquired.
+      Math.max(budgetMs + 10_000, 120_000),
     )
   }
   afterAll(() => {

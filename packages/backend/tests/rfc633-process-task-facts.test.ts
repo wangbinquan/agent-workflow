@@ -33,6 +33,7 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { describeEachProvider } from './helpers/eachProvider'
 import {
+  nodeRunFixture,
   patchTaskFixture,
   taskFixture,
   workflowFixture,
@@ -648,6 +649,127 @@ describeEachProvider('RFC-633 process task facts for the statistics projection',
       expect(await facts.ancestors(thrice('batch-kid'))).toEqual([
         { taskId: 'batch-kid', ancestorIds: ['batch'] },
       ])
+    })
+  })
+
+  describe('descendants unbound child lookup', () => {
+    test('scopes node_runs lookup by parent task_id so SQLite never full-scans node_runs under mostly-NULL child_task_id ANALYZE stats', async () => {
+      const db = harness.db
+      await seedBase(db)
+      await seedTask(db, 'd-parent', { startedAt: T0 + 1 * HOUR })
+      await seedTask(db, 'd-other', { startedAt: T0 + 1 * HOUR })
+      await seedTask(db, 'd-child', { parentTaskId: 'd-parent', startedAt: T0 + 2 * HOUR })
+      await seedTask(db, 'd-orphan', { parentTaskId: 'd-parent', startedAt: T0 + 3 * HOUR })
+
+      // Decoy run on an unrelated parent must not place `d-child`; the earliest run on `d-parent` wins.
+      await nodeRunFixture(db, {
+        id: 'd-run-decoy',
+        taskId: 'd-other',
+        nodeId: 'wrong-call',
+        status: 'done',
+        childTaskId: 'd-child',
+        startedAt: T0 + 1 * HOUR,
+        finishedAt: T0 + 2 * HOUR,
+      })
+      await nodeRunFixture(db, {
+        id: 'd-run-first',
+        taskId: 'd-parent',
+        nodeId: 'call-a',
+        status: 'done',
+        childTaskId: 'd-child',
+        startedAt: T0 + 2 * HOUR,
+        finishedAt: T0 + 3 * HOUR,
+      })
+      await nodeRunFixture(db, {
+        id: 'd-run-second',
+        taskId: 'd-parent',
+        nodeId: 'call-b',
+        status: 'done',
+        childTaskId: 'd-child',
+        startedAt: T0 + 3 * HOUR,
+        finishedAt: T0 + 4 * HOUR,
+      })
+
+      const rawSqlite =
+        harness.applicationBinding.provider === 'sqlite'
+          ? (
+              db as unknown as {
+                $client: {
+                  exec(sql: string): void
+                  prepare(sql: string): unknown
+                  query(sql: string): { all(...params: unknown[]): unknown[] }
+                }
+              }
+            ).$client
+          : null
+
+      const capturedNodeRunQueries: string[] = []
+      let restoreCapture: (() => void) | null = null
+      if (rawSqlite !== null) {
+        rawSqlite.exec(`
+          ANALYZE;
+          INSERT OR REPLACE INTO sqlite_stat1(tbl, idx, stat) VALUES
+            ('node_runs', 'idx_node_runs_child_task', '3000000 3000000'),
+            ('node_runs', 'idx_node_runs_task_seq', '3000000 30 1'),
+            ('node_runs', 'idx_node_runs_task', '3000000 30 1 1 1'),
+            ('node_runs', 'idx_node_runs_container', '3000000 30 30 1 1');
+          ANALYZE sqlite_master;
+        `)
+        const origPrepare = rawSqlite.prepare.bind(rawSqlite)
+        const origQuery = rawSqlite.query.bind(rawSqlite)
+        const record = (statement: string) => {
+          if (/from\s+"?node_runs"?/iu.test(statement) && /child_task_id/iu.test(statement)) {
+            capturedNodeRunQueries.push(statement)
+          }
+        }
+        rawSqlite.prepare = (statement: string) => {
+          record(statement)
+          return origPrepare(statement)
+        }
+        rawSqlite.query = (statement: string) => {
+          record(statement)
+          return origQuery(statement)
+        }
+        restoreCapture = () => {
+          rawSqlite.prepare = origPrepare
+          rawSqlite.query = origQuery
+        }
+      }
+
+      let found: Awaited<ReturnType<ProcessTaskFacts['descendants']>>
+      try {
+        found = await factsOf(db).descendants(['d-parent'])
+      } finally {
+        restoreCapture?.()
+      }
+
+      expect(found).toEqual([
+        {
+          unitTaskId: 'd-parent',
+          taskId: 'd-child',
+          callNodeId: 'call-a',
+          callNodeRunId: 'd-run-first',
+        },
+        {
+          unitTaskId: 'd-parent',
+          taskId: 'd-orphan',
+          callNodeId: null,
+          callNodeRunId: null,
+        },
+      ])
+
+      if (rawSqlite !== null) {
+        expect(capturedNodeRunQueries.length).toBeGreaterThan(0)
+        for (const statement of capturedNodeRunQueries) {
+          const paramCount = (statement.match(/\?/gu) ?? []).length
+          const plan = rawSqlite
+            .query(`EXPLAIN QUERY PLAN ${statement}`)
+            .all(...Array.from({ length: paramCount }, () => 'x')) as { detail: string }[]
+          const summary = plan.map((row) => row.detail).join(' | ')
+          expect(summary).toContain('SEARCH node_runs USING INDEX')
+          expect(summary).not.toContain('SCAN node_runs')
+        }
+      }
     })
   })
 })
