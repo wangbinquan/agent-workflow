@@ -476,9 +476,18 @@ export async function startRfc630ObservabilityHarness(options: {
       { baseUrl: daemon.baseUrl, sessionToken: token },
     )
     await page.route('**/api/config', async (route) => {
-      const response = await route.fetch()
-      const config = (await response.json()) as Record<string, unknown>
-      await route.fulfill({ response, json: { ...config, language: 'en-US', theme } })
+      try {
+        const response = await route.fetch()
+        const config = (await response.json()) as Record<string, unknown>
+        await route.fulfill({ response, json: { ...config, language: 'en-US', theme } })
+      } catch (error) {
+        // A config request can still be on its way when a test ends and its page closes. The
+        // callback then fails with "Target page, context or browser has been closed", and
+        // Playwright reports the test as failed after every assertion of it has passed
+        // (e2e-cross-os-nightly run 46995582033, Windows shard 3/4, 2026-12-02: passed on retry,
+        // which made the run's timings unusable). Only that one error is let go.
+        if (!/Target page, context or browser has been closed/.test(String(error))) throw error
+      }
     })
   }
 

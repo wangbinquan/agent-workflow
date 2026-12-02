@@ -198,42 +198,44 @@ test.describe('RFC-054 W2-3 — workflow editor inspector, catalog & lifecycle',
       { width: 390, height: 844 },
       { width: 640, height: 400 },
     ]
-    const samples: Geometry[] = new Array<Geometry>(viewports.length)
-    const context = page.context()
-    let nextViewport = 0
-    const sampleViewport = async (vpPage: typeof page): Promise<void> => {
-      for (;;) {
-        const index = nextViewport++
-        if (index >= viewports.length) return
-        const viewport = viewports[index]!
-        await vpPage.setViewportSize(viewport)
-        await suite.openEditor(vpPage)
-        // RFC-250 intentionally opens narrow canvases on the stable entry node
-        // instead of shrinking the whole graph into an unreadable overview.
-        // This case owns workspace/Inspector geometry, so interact with that
-        // guaranteed-visible entry rather than an off-screen downstream node.
-        const visibleEntryNode = vpPage.locator('.react-flow__node[data-id="in_1"]')
-        await expect(visibleEntryNode).toBeInViewport()
-        await visibleEntryNode.click()
-        const expectedMode =
-          viewport.width >= 1536
-            ? 'wide'
-            : viewport.width >= 1180
-              ? 'medium'
-              : viewport.width >= 721
-                ? 'compact'
-                : 'phone'
-        await expect(vpPage.locator('.editor-layout')).toHaveAttribute(
-          'data-workspace-mode',
-          expectedMode,
-        )
-        if (expectedMode === 'wide' || expectedMode === 'medium') {
-          await expect(vpPage.locator('.editor-layout > .inspector')).toBeVisible()
-        } else {
-          await expect(vpPage.getByTestId('workflow-editor-inspector-surface')).toBeVisible()
-        }
+    // One page, one viewport after another, as before RFC-635. RFC-635 sampled the viewports on
+    // four pages of one browser context at once; on a slow Windows runner a phone-width sample
+    // then came back without the inspector dialog the test had just waited for
+    // (e2e-cross-os-nightly run 46995582033, shard 1/4, 2026-12-02: `dialogWidth` null, passed on
+    // retry). Why the dialog was gone was not established. The four pages on one workflow are
+    // what RFC-635 added here — the editor keeps the tabs of a workflow in step with one another
+    // — so the test goes back to the form that had been stable. It costs about ten seconds.
+    const samples: Geometry[] = []
+    for (const viewport of viewports) {
+      await page.setViewportSize(viewport)
+      await suite.openEditor(page)
+      // RFC-250 intentionally opens narrow canvases on the stable entry node
+      // instead of shrinking the whole graph into an unreadable overview.
+      // This case owns workspace/Inspector geometry, so interact with that
+      // guaranteed-visible entry rather than an off-screen downstream node.
+      const visibleEntryNode = page.locator('.react-flow__node[data-id="in_1"]')
+      await expect(visibleEntryNode).toBeInViewport()
+      await visibleEntryNode.click()
+      const expectedMode =
+        viewport.width >= 1536
+          ? 'wide'
+          : viewport.width >= 1180
+            ? 'medium'
+            : viewport.width >= 721
+              ? 'compact'
+              : 'phone'
+      await expect(page.locator('.editor-layout')).toHaveAttribute(
+        'data-workspace-mode',
+        expectedMode,
+      )
+      if (expectedMode === 'wide' || expectedMode === 'medium') {
+        await expect(page.locator('.editor-layout > .inspector')).toBeVisible()
+      } else {
+        await expect(page.getByTestId('workflow-editor-inspector-surface')).toBeVisible()
+      }
 
-        samples[index] = await vpPage.evaluate((currentViewport) => {
+      samples.push(
+        await page.evaluate((currentViewport) => {
           const layout = document.querySelector<HTMLElement>('.editor-layout')
           const canvas = document.querySelector<HTMLElement>('.editor-layout > .canvas-frame')
           if (layout === null || canvas === null) throw new Error('editor geometry owner missing')
@@ -256,14 +258,8 @@ test.describe('RFC-054 W2-3 — workflow editor inspector, catalog & lifecycle',
             rootOverflow:
               document.documentElement.scrollWidth - document.documentElement.clientWidth,
           }
-        }, viewport)
-      }
-    }
-    const extraPages = await Promise.all([context.newPage(), context.newPage(), context.newPage()])
-    try {
-      await Promise.all([sampleViewport(page), ...extraPages.map((p) => sampleViewport(p))])
-    } finally {
-      await Promise.all(extraPages.map((p) => p.close()))
+        }, viewport),
+      )
     }
 
     await testInfo.attach('rfc199-responsive-editor-geometry.json', {
