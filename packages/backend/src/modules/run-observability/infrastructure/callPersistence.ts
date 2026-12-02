@@ -31,7 +31,7 @@ import {
   type SQL,
 } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
+import { databaseSessionFor, engineOf } from '@/platform/persistence/databaseTransaction'
 import type {
   CallAggregate,
   CallBucketOptions,
@@ -713,6 +713,7 @@ export function createCallPersistence(db: PersistenceDb): CallStore {
       const { observationCalls } = tablesOf(db)
       const agent = agentKeyOf(db)
       const runtime = runtimeKey()
+      const engine = engineOf(db)
       const rows = await db
         .select({
           taskId: observationCalls.taskId,
@@ -744,6 +745,14 @@ export function createCallPersistence(db: PersistenceDb): CallStore {
           agent,
           runtime,
         )
+        .orderBy(
+          asc(observationCalls.taskId),
+          engine.ascNullsFirst(observationCalls.nodeRunId),
+          asc(observationCalls.purpose),
+          engine.ascNullsFirst(observationCalls.systemKind),
+          asc(agent),
+          asc(runtime),
+        )
       return rows.flatMap((row): CallSlice[] =>
         row.taskId === null ? [] : [{ ...row, taskId: row.taskId, calls: Number(row.calls) }],
       )
@@ -753,6 +762,7 @@ export function createCallPersistence(db: PersistenceDb): CallStore {
       const ids = boundedIds(taskIds)
       if (!ids.length) return []
       const { observationCalls, observationCallModels } = tablesOf(db)
+      const engine = engineOf(db)
       const agent = agentKeyOf(db)
       const runtime = runtimeKey()
       // Calls without any model row are kept (left join) under model ''.
@@ -785,6 +795,15 @@ export function createCallPersistence(db: PersistenceDb): CallStore {
           agent,
           runtime,
           parts.model,
+        )
+        .orderBy(
+          asc(observationCalls.taskId),
+          engine.ascNullsFirst(observationCalls.nodeRunId),
+          asc(observationCalls.purpose),
+          engine.ascNullsFirst(observationCalls.systemKind),
+          asc(agent),
+          asc(runtime),
+          asc(parts.model),
         )
       return rows.flatMap((row): ModelSlice[] =>
         row.taskId === null

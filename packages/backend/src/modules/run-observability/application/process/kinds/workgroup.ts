@@ -77,7 +77,12 @@ import {
   type SummaryFrame,
 } from '../summaryBase'
 import { referencedStages } from './workflow'
-import { HUMANS_STAGE, LEADER_STAGE, isLed, memberStage } from '../../../domain/process/workgroupStages'
+import {
+  HUMANS_STAGE,
+  LEADER_STAGE,
+  isLed,
+  memberStage,
+} from '../../../domain/process/workgroupStages'
 // RFC-633: the stage keys live in the domain; this module keeps exporting them.
 export { HUMANS_STAGE, LEADER_STAGE, isLed, memberStage }
 import { taskUnitFacts, unitOfTask } from './taskUnits'
@@ -109,7 +114,6 @@ export interface WorkgroupUnitExtras extends ProcessUnitRowExtras {
   /** Turns re-run because their output did not follow the turn protocol, by stage. */
   readonly protocolRetries: ReadonlyMap<string, number>
 }
-
 
 export interface WorkgroupCapabilityLoad {
   /** Leader, members and other stages seen, with names from the newest roster that has them. */

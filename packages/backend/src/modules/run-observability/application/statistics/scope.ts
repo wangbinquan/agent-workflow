@@ -6,7 +6,12 @@ import { scopeTargetOf } from '../process/observationScope'
 import type { StatisticsScope } from './ports'
 
 export type UnitType = 'workflow' | 'workgroup' | 'agent' | 'digital-employee'
-export const UNIT_TYPES: readonly UnitType[] = ['workflow', 'workgroup', 'agent', 'digital-employee']
+export const UNIT_TYPES: readonly UnitType[] = [
+  'workflow',
+  'workgroup',
+  'agent',
+  'digital-employee',
+]
 
 /**
  * The units of a request in a window, before a run-attribute filter and a revision split (what

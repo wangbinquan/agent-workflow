@@ -281,7 +281,9 @@ context 值级 DAG 与 `platform` 不 import `modules` 已由结构门锁死（`
 - **工作组按成员取键的事实行有两种变体，读 `observation_unit_facts` 必须带查看者的变体条件。** `k_variant` 是主键的一部分：`''` 是所有人
   共读的行，`raw` / `folded` 是只能看部分任务的账号把人类成员并成 `member-human` 前后不同的行。漏了条件，成员相关的调用、门轮次、执行
   会被数两遍。用 `sliceWindowOf(scope)` 配 `windowConditions(alias, window)`（事实行默认带上变体），或单独的 `variantCondition`。
-
+- **PostgreSQL 禁止在 `GROUP BY` 里放字符串字面量（`non-integer constant in GROUP BY`）。** SQLite 接受 `GROUP BY '', w.k_gate_kind`，PostgreSQL 会直接报语法错 42601。省略分组 CTE 直接查表时，无分组查询不要写 `GROUP BY ''`，改为 `HAVING COUNT(*) > 0`（单行聚合）或直接 `GROUP BY w.k_gate_kind`。
+- **PostgreSQL 并发投影 Worker 对共享表做批量 upsert 必须去重并按主键规范排序，否则必撞 `40P01` AB/BA 死锁。** `PROJECTION_BUDGETS['read-committed']` 开两个并发 drain Worker，按任务顺序每单元 upsert `observation_definitions` 时两个事务交叉锁同一批 `(subject_kind, subject_id, revision)` 直接死锁。凡是批量事务内会触碰共享行（`observation_definitions`、`observation_units` 标记/行锁/墓碑/归档），一律批内去重、按规范码点升序加锁，并跳过内容未变的冗余写入。
+- **统计端口内部必须把 SQL 并发扇出压在 `≤ 2`（`runLimited(..., 2)`），且禁止把百万行 `ORDER BY` 传回 JS 去重。** `readLimiter` 按「端口调用数」（页面 4 + 任务 2，加投影写入 2）限流而非按连接数限流；单次端口调用内部若 `Promise.all` 发出 8～15 条语句，会把 PostgreSQL 默认 `poolMax=16` 打满并触发 `bun:sql` 连接等待挂死（`ERR_POSTGRES_IDLE_TIMEOUT`）。同时，对 520 万行表取每组最新一行时不要写 `ORDER BY started_at DESC` 全量回传或整表 `ROW_NUMBER()` 排序，改用流式 `GROUP BY ... MAX(started_at)` 加索引点查，且当事实表冗余列已满足 scope 时省略冗余的 `JOIN observation_units`。
 
 ## 测试 / CI
 
@@ -890,7 +892,7 @@ bun 报出的用例时长包含 `beforeEach` / `afterEach`（实测：700ms 的 
 - **`grep -E` 的 `\s`**：macOS 的 `/usr/bin/grep -E` 不认 `\s`，`'util',\s*'errors'` 一类的模式什么也搜不到却不报错（RFC-575 漏过一处分段路径）。
   用 `[[:space:]]`。
 - **检索结果别截断，按名字拼的路径单独搜**（RFC-579 推红，2026-11-25）：按文件名列表拼路径的写法（`for (const f of ['clarify', 'reviews'])
-  SRC(`routes/${f}.ts`)`）里既没有 `routes/clarify` 也没有 `'clarify.ts'`，只剩一个裸名字；它出现在对名字列表的检索里，但那次检索的输出被
+SRC(`routes/${f}.ts`)`）里既没有 `routes/clarify` 也没有 `'clarify.ts'`，只剩一个裸名字；它出现在对名字列表的检索里，但那次检索的输出被
   `head -20` 截掉了。挪文件前把全部检索结果写进文件再逐条看，另搜 `routes/\${`、`` `routes/ `` 一类模板写法；对分成多行的段式路径
   （`'routes',` 换行 `'developmentConfig.ts'`）用跨行匹配（Python 的 `re.S`）搜。
 - **前端与 shared 的用例也读后端文件**（RFC-579 推红）：`packages/frontend/tests/code-config-api-base.test.ts` 按段拼路径读后端的路由文件，
@@ -912,7 +914,7 @@ JSON），整条命令在执行前就中止，只打印一行 `no matches found`
 ## 文件挪进模块后，模块内部别再经**本模块的 public 入口**取值：public 反向 import composition barrel，barrel 一导出它就成了求值环（RFC-452 实撞，2026-11-05）
 
 - 现象：集中验证里 70 多个用例文件在一两秒内全红，报的都是 `ReferenceError: Cannot access 'taskExecutionModuleInternal' before
-  initialization`（`modules/task-execution/public/participants.ts`）。tsc / eslint 全过——这是模块**求值顺序**的问题，类型层看不见。
+initialization`（`modules/task-execution/public/participants.ts`）。tsc / eslint 全过——这是模块**求值顺序**的问题，类型层看不见。
 - 成因：迁入 task-execution 的会话树读端原样保留了旧取法——经 `public/participants` 取 `selectNodeRunPromptOperations`。它在 legacy 时只被
   路由晚加载；迁入后被新的诊断装配用，而诊断装配从 composition barrel 导出。`public/participants` 自己又从 barrel 取 `taskExecutionModule`：
   barrel 求值到一半 → 诊断装配 → 会话树读端 → `public/participants` → 读 barrel 里还没初始化的 const。
@@ -1204,7 +1206,7 @@ RFC-454 删 30 个 `services/` 一跳转出，tsc / eslint 全过，集中验证
   `raw as unknown as TaskMechanicsState` 伪造、没给仓库 git 工作区，`tsc` 0 错，推送后 Windows 平台与后端分片 41 各红 2 条。把可选改为必填
   或删去缺省时，再按被改函数在 `src/` 里的调用方选一遍直接导入这些调用方的用例，并全仓搜对被改类型的 `as unknown as` 伪造。
 - **按正则给几十个用例补 import，会插进模板字符串里**（RFC-530 实撞）：脚本按“最后一行 `^import …`”定位插入点，`rfc310-digital-employee-human-
-  review-system-mock-e2e` 里有一段写进磁盘的 mock 脚本源码（模板字符串，里面也有 `import` 行），新 import 插进了模板、顶层反而缺，`tsc` 报找不到
+review-system-mock-e2e` 里有一段写进磁盘的 mock 脚本源码（模板字符串，里面也有 `import` 行），新 import 插进了模板、顶层反而缺，`tsc` 报找不到
   名字，若名字碰巧已在作用域里还会静默改坏生成的脚本。插入点按 TypeScript 语法树取最后一个顶层 `ImportDeclaration`；批量改完再扫一遍模板字面量
   里有没有新插的 import。
 - **按被改文件的路径找“读其源码的用例”，要按去掉扩展名的路径与被删调用点的函数名都搜一遍**（RFC-530 实撞，补正提交修）：集中验证按
@@ -6123,7 +6125,7 @@ value, expected 1`）说明漂移不止在**路径**，还在**请求体形状**
 ## 本机 GitLab 是明文 HTTP 时，数字员工推送报“could not read Password”（2026-11-27 实撞）
 
 - **症状**：数字员工在“提交 MR”受阻，原因是 `repository-push-authentication-failed · fatal: could not read
-  Password for 'http://***@127.0.0.1:8929': terminal prompts disabled`。代码平台连接已配置，“测试连接”通过。
+Password for 'http://***@127.0.0.1:8929': terminal prompts disabled`。代码平台连接已配置，“测试连接”通过。
 - **原因**：仓库地址是 `http://` 时，只有代码平台连接上配了覆盖这个地址的**传输映射**（`transportMappings`，
   其中 `httpBaseUrl` 以 `http://` 开头），平台才把它当作自己托管的端点、用平台令牌推送
   （`packages/shared/src/repository-transport.ts` 的 `resolveManagedRepositoryHttpEndpoint`）。没有映射时走不带
@@ -6175,7 +6177,7 @@ verified`——而同一份代码首次运行完全正常。
 
 `'/api': target` 在 Vite 里等于 `{ target, changeOrigin: true }`（`vite/dist/node/chunks/dep-*.js`
 的 proxy 中间件）：daemon 收到的 `Host` 是它自己的地址，也没有 `X-Forwarded-Host`。没配
-`publicBaseUrl` 时，daemon 按「config → X-Forwarded-* → Host」推算对外地址（`routes/publicOrigin.ts`），
+`publicBaseUrl` 时，daemon 按「config → X-Forwarded-\* → Host」推算对外地址（`routes/publicOrigin.ts`），
 于是登录页「身份提供方」按钮发出的 `redirect_uri` 指向 daemon 端口。开发模式下 daemon 不提供页面，
 登录完落在 `{"code":"route-not-found","message":"no route for /tasks"}`。dev-auth 一键登录页（7460）
 不受影响：它在服务端走完授权，再把回调改写到 Vite 上。
@@ -10043,3 +10045,11 @@ I-b 之前 PostgreSQL 也走 sqlite-core 的 builder（sqlite-proxy），测试�
   - `full`：触及迁移/持久化/平台内容迁移/全部模块与平台 `schema.ts`/双引擎夹具/任一迁移测试/CI/锁文件时自动触发，在 `standard` 基础上加跑 28 片真 PostgreSQL 双引擎完整迁移矩阵（`test-backend-migration`）；也可在 Actions 里手动 `workflow_dispatch`（默认 `mode=full`）对任意 `main` 提交强制补跑完整验证。每日 02:00 UTC 的 `backend-full-nightly.yml` 跑全套 44 片双引擎 + `--coverage` + Codecov。
 - **仓库根 `bun test` 会静默跳过 `packages/shared/tests/*`**：根目录 `bunfig.toml` 固定 `[test] root = "packages/backend/tests"`，在仓库根执行 `bun test packages/shared/tests/xxx.test.ts` 会 0 条用例且退出码 0。跑 shared 测试必须用 `bun run --filter @agent-workflow/shared test -- tests/xxx.test.ts`（`docs-fast-gate` 已拆分为独立步骤）。
 - **无 `--shard` 调用 `bun test --timings=<out> --update-timings` 会合并已有文件**：包装脚本 `scripts/ci/run-backend-shard.ts` 在启动前先删除目标 `timingsOut`，并在 0 退出后校验写出的文件键集与本片规划清单严格相等，避免静默漏跑或混入旧分片数据。
+
+## RFC-633：运行统计投影的双引擎与并发陷阱（2026-11-30）
+
+- **PostgreSQL `text` 列不允许 NUL (`\u0000`) 字节**：复合键（如 `observation_unit_facts` 的 `row_key` / `k_instance`）在 SQLite 中可用 `\u0000` 拼接且不会报错，但在 PostgreSQL UTF-8 库上写入直接报 `PostgresError 22021: invalid byte sequence for encoding "UTF8": 0x00`。凡会落库的复合键分隔符统一使用 ASCII Unit Separator `\u001f`。
+- **SQL 三值逻辑下的 `<> 'interrupted'` 会静默漏掉 `NULL`**：`observation_units` 中 `non-unit` 行的 `status` 为 `NULL`；保留期清理语句若写成 `o.status <> 'interrupted'`，在 SQL 三值逻辑下求值为 `UNKNOWN`（即 `FALSE`），导致 `non-unit` 永远不被清理。对可空枚举做排除条件时务必显式写 `o.status IS NULL OR o.status <> '...'`。
+- **按行 diff 写回时，跨类别共用递增 `seq` 会导致无关行批量误判为变更**：`flattenUnit` 若对所有 fact 类别共用同一个 `order` 计数器，新增一条 `run` 行会使后续 `call-slice` / `failure-code` 的 `seq` 整体偏移，触发不必要的全量删插。`seq` 必须按 `kind` 独立计数。
+- **统计读 Worker 必须被动构造并随 provider session 暂停/恢复**：SQLite 模式下读 Worker 打开只读连接；若在组合根装配期就立即 `new Worker(...)`，一方面违背被动组合契约，另一方面在数据库迁移冻结窗口会持有打开的文件句柄或竞态。经 `startPaused: true` 延迟启动，挂进 `DAEMON_INSTANCE_JOBS`（最先启动、最后暂停）与 `DAEMON_CLOSE_PARTICIPANTS`，并在迁移冻结时 `pause()` 排空关闭连接。
+- **异步测试中发 WS 帧前先等初始查询进入 `idle`**：配合 `cancelRefetch: false` 的 WS 失效 hook 在初始请求仍在途时不会取消在途请求；组件测试在 `expect(fetchCalls).toHaveLength(1)` 后还需等待 `client.isFetching() === 0` 再推 WS 帧，避免把“首轮刚发出尚未回包”的时序竞态误判为逻辑缺陷。

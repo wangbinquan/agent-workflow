@@ -31,8 +31,9 @@ import {
   waitShareOfAggregates,
   type ProjectedSummaryFrame,
 } from './baseSummary'
+import { UNIT_MEASURES } from '../../domain/process/measures'
 import type { ProjectionQueries } from './projectionQueries'
-import type { ScopeUnitRef, StatisticsScope } from './ports'
+import type { SampleResult, ScopeUnitRef, StatisticsScope } from './ports'
 
 export interface KindInput {
   readonly queries: ProjectionQueries
@@ -71,7 +72,10 @@ export interface KindStatistics {
   detail(
     input: KindInput,
     stages: readonly ProcessStage[],
-  ): Promise<{ readonly detail: ObservationCapabilityDetail; readonly hints: readonly ProcessHint[] }>
+  ): Promise<{
+    readonly detail: ObservationCapabilityDetail
+    readonly hints: readonly ProcessHint[]
+  }>
   /** Hints only (a capability of a scope of several, design §8.3). */
   hints(input: KindInput, stages: readonly ProcessStage[]): Promise<readonly ProcessHint[]>
   /** Columns only this type has on a type-level breakdown by capability, by `capabilityGroupKey`. */
@@ -100,9 +104,13 @@ const executedIdsOf = (keys: readonly string[]) =>
 /** The newest unit's definition (design §2.2 #3), saved with its revision. */
 async function definitionOf(input: KindInput): Promise<WorkflowDefinition | null> {
   const newest = input.newest
-  if (newest === null || newest.type !== 'workflow' || newest.subjectId === null) return null
+  if (newest === null || newest.type !== 'workflow') return null
   const [row] = await input.queries.definitions([
-    { subjectKind: 'workflow', subjectId: newest.subjectId, revision: newest.subjectRevision ?? 0 },
+    {
+      subjectKind: 'workflow',
+      subjectId: newest.subjectId ?? newest.unitId,
+      revision: newest.subjectId === null ? 0 : (newest.subjectRevision ?? 0),
+    },
   ])
   const catalog = row?.catalog as { readonly definition?: WorkflowDefinition } | undefined
   return catalog?.definition ?? null
@@ -155,8 +163,13 @@ function catalogBaseOf(input: KindInput): Promise<CatalogBase> {
 async function workflowCatalog(input: KindInput, rows: 'shared' | 'detail' = 'shared') {
   const base = await catalogBaseOf(input)
   const definitionRead = base.definition !== null || input.capability.type === 'agent'
+  const matchesUnfiltered =
+    input.baseline === null &&
+    input.scope.attribute === null &&
+    input.scope.revision === null &&
+    input.scope.tokenSample === input.unfiltered.tokenSample
   const referenced =
-    rows === 'shared'
+    rows === 'shared' || matchesUnfiltered
       ? base.referenced
       : (
           await input.queries.stageReferences(
@@ -175,36 +188,64 @@ async function workflowHints(
   input: KindInput,
   kind: 'workflow' | 'agent',
   catalogue: readonly ProcessStage[],
-  loops: ReadonlyMap<string, { readonly maxIterations: number | null; readonly continuesAtCap: boolean }>,
+  loops: ReadonlyMap<
+    string,
+    { readonly maxIterations: number | null; readonly continuesAtCap: boolean }
+  >,
   clarify: Awaited<ReturnType<ProjectionQueries['gateDetails']>>['clarify'],
+  precomputed?: {
+    readonly samples?: SampleResult
+    readonly stages?: Awaited<ReturnType<ProjectionQueries['stageTotals']>>
+  },
 ): Promise<ProcessHint[]> {
   const { queries, scope, asOf } = input
-  const [samples, stages, gates, rework] = await Promise.all([
-    queries.samples({
+  const samples =
+    precomputed?.samples ??
+    (await queries.samples({
       scope,
       parts: [],
-      spec: { grain: 'unit', runsAre: 'executions', usage: 'calls', gates: true, wrapperKey: null },
+      spec: {
+        grain: 'unit',
+        runsAre: 'executions',
+        usage: 'calls',
+        gates: false,
+        wrapperKey: null,
+      },
       grouping: { kind: 'none' },
       asOf,
-    }),
-    queries.stageTotals({ scope, asOf, loops }),
-    queries.gateHintFacts(scope, asOf, ['review', 'clarify']),
-    // The token sample's rework tokens (`reworkTokensOf`): its units only.
-    queries.samples({
-      scope: { ...scope, tokenSample: true },
-      parts: [{ kind: 'cause', key: 'review-rework' }],
-      spec: { grain: 'part', runsAre: 'executions', usage: 'calls', gates: false, wrapperKey: null },
-      grouping: { kind: 'none' },
-      asOf,
-    }),
-  ])
+      skipQuantiles: true,
+      skipFailures: true,
+    }))
+  const stages =
+    precomputed?.stages ?? (await queries.stageTotals({ scope, asOf, loops, hintsOnly: true }))
+  const gates = await queries.gateHintFacts(scope, asOf, ['review', 'clarify'])
   const aggregates = samples.groups.get('')
+  const anyRework = aggregates?.causes.get('review-rework')
+  const rework =
+    anyRework === undefined || (anyRework.tokens === 0 && anyRework.costNano === 0)
+      ? null
+      : // The token sample's rework tokens (`reworkTokensOf`): its units only.
+        await queries.samples({
+          scope: { ...scope, tokenSample: true },
+          parts: [{ kind: 'cause', key: 'review-rework' }],
+          spec: {
+            grain: 'part',
+            runsAre: 'executions',
+            usage: 'calls',
+            gates: false,
+            wrapperKey: null,
+          },
+          grouping: { kind: 'none' },
+          asOf,
+          skipQuantiles: true,
+          skipFailures: true,
+        })
   const time = aggregates === undefined ? null : timeSplitOfAggregates(aggregates)
   const topWait = time === null ? { kind: null, share: null } : topWaitOf(time)
   const metrics = aggregates === undefined ? {} : commonMetricsOf(aggregates)
   const tokenSample = aggregates?.perUnit.sample ?? 0
   // Rework tokens of the token sample (`reworkTokensOf`): the cause share among the sample's units.
-  const reworkTokens = rework.groups.get('')
+  const reworkTokens = rework?.groups.get('')
   const reworkOfSample = reworkTokens?.causes.get('review-rework')
   const allTokens = aggregates?.perUnit.tokens ?? 0
   // Loop facts as the stage rows give them (`row.loop`): loop stages of the catalogue that ran or
@@ -258,30 +299,57 @@ export const workflowStatistics: KindStatistics = {
     const { queries, scope, asOf } = input
     const { catalog, definition, stages: rowStages } = await workflowCatalog(input, 'detail')
     const loops = catalog.loops
-    const [note, origins] = await Promise.all([
-      queries.note(scope),
-      queries.attributeCounts(input.unfiltered, 'origin'),
-    ])
+    const note = await queries.note(scope)
+    const origins = await queries.attributeCounts(input.unfiltered, 'origin')
+    const mindmapCategories =
+      definition !== null
+        ? Object.fromEntries(
+            [...catalog.mindmapCategories].map(([stage, categories]) => [stage, [...categories]]),
+          )
+        : undefined
     const gates = await queries.gateDetails({
       scope,
       parts: [],
       asOf,
       people: input.people,
       units: note.units,
+      ...(mindmapCategories === undefined ? {} : { mindmapCategories }),
     })
     if (input.capability.type === 'agent') {
-      const hints = await cachedHints(input, () =>
-        workflowHints(input, 'agent', stages, loops, gates.clarify),
-      )
+      const hints = await cachedHints(input, async () => {
+        const totalsSample = await queries.samples({
+          scope,
+          parts: [],
+          spec: UNIT_MEASURES,
+          grouping: { kind: 'none' },
+          asOf,
+        })
+        return await workflowHints(input, 'agent', stages, loops, gates.clarify, {
+          samples: totalsSample,
+        })
+      })
       return { detail: { kind: 'agent' }, hints }
     }
-    const [stageTotals, baselineTotals, hints] = await Promise.all([
-      queries.stageTotals({ scope, asOf, loops }),
+    const stageTotals = await queries.stageTotals({ scope, asOf, loops })
+    const baselineTotals =
       input.baseline === null
-        ? Promise.resolve(null)
-        : queries.stageTotals({ scope: input.baseline, asOf, loops }),
-      cachedHints(input, () => workflowHints(input, 'workflow', rowStages, loops, gates.clarify)),
-    ])
+        ? null
+        : await queries.stageTotals({ scope: input.baseline, asOf, loops })
+    const hints = await cachedHints(input, async () => {
+      // Reuse the request-memoized unit totals (`samples` with `UNIT_MEASURES`, identical to
+      // `summary.ts`'s `totals` and `baseSummaryOf`'s `sampleOf(scope)`) and `stageTotals` above.
+      const totalsSample = await queries.samples({
+        scope,
+        parts: [],
+        spec: UNIT_MEASURES,
+        grouping: { kind: 'none' },
+        asOf,
+      })
+      return await workflowHints(input, 'workflow', rowStages, loops, gates.clarify, {
+        samples: totalsSample,
+        stages: stageTotals,
+      })
+    })
     const rows = stageRowsOfAggregates({
       stages: rowStages,
       totals: stageTotals.totals,
@@ -322,13 +390,29 @@ export const workflowStatistics: KindStatistics = {
   },
   async hints(input, stages) {
     const { catalog } = await workflowCatalog(input)
-    const note = await input.queries.note(input.scope)
+    const samples = await input.queries.samples({
+      scope: input.scope,
+      parts: [],
+      spec: {
+        grain: 'unit',
+        runsAre: 'executions',
+        usage: 'calls',
+        gates: false,
+        wrapperKey: null,
+      },
+      grouping: { kind: 'none' },
+      asOf: input.asOf,
+      skipQuantiles: true,
+      skipFailures: true,
+    })
+    const units = samples.groups.get('')?.units ?? 0
     const gates = await input.queries.gateDetails({
       scope: input.scope,
       parts: [],
       asOf: input.asOf,
       people: false,
-      units: note.units,
+      units,
+      clarifyOnly: true,
     })
     return await workflowHints(
       input,
@@ -336,6 +420,7 @@ export const workflowStatistics: KindStatistics = {
       stages,
       catalog.loops,
       gates.clarify,
+      { samples },
     )
   },
 }

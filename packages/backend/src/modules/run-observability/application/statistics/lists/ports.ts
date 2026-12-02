@@ -353,6 +353,32 @@ export type ListDefinitions = (
   keys: readonly Pick<ProjectedDefinitionRow, 'subjectKind' | 'subjectId' | 'revision'>[],
 ) => Promise<readonly ProjectedDefinitionRow[]>
 
+/** One projected workgroup roster member row (`wg-roster`), readable after archive (design §7.2). */
+export interface ListWorkgroupRosterEntry {
+  readonly unitId: string
+  readonly stage: string
+  readonly position: number
+  readonly memberId: string | null
+  readonly displayName: string | null
+  readonly agentName: string | null
+}
+
+export type ListWorkgroupRosters = (
+  unitIds: readonly string[],
+  variant: ListVariant,
+) => Promise<readonly ListWorkgroupRosterEntry[]>
+
+/** A projected digital-employee case's type revision (`observation_units.type_json`). */
+export interface ListEmployeeTypeRef {
+  readonly unitId: string
+  readonly typeId: string
+  readonly typeRevision: number
+}
+
+export type ListEmployeeTypes = (
+  unitIds: readonly string[],
+) => Promise<readonly ListEmployeeTypeRef[]>
+
 /** The SQL adapters of the lists, bound once by the composition. */
 export interface ProjectedListQueries {
   readonly units: UnitListQueries
@@ -361,4 +387,6 @@ export interface ProjectedListQueries {
   readonly scopes: ScopeListQueries
   readonly actual: ActualQueries
   readonly definitions: ListDefinitions
+  readonly workgroupRosters?: ListWorkgroupRosters
+  readonly employeeTypes?: ListEmployeeTypes
 }

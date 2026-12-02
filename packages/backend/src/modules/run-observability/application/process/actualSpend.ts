@@ -40,7 +40,6 @@ import {
   type ObservationUnitType,
   type ObservationViewerScope,
 } from '@agent-workflow/shared'
-import type { Actor } from '@/auth/actor'
 import type {
   ProcessTaskLineageRow,
   ProcessTaskUnitKind,
@@ -68,7 +67,12 @@ import {
   type ActualWindow,
 } from '../../domain/process/actualSpend'
 import { capabilityKeyOf } from '../../domain/process/model'
-import { canReadTasks, observationUnsupported, viewerOf } from './observationApi'
+import {
+  canReadTasks,
+  observationUnsupported,
+  viewerOf,
+  type ObservationCaller,
+} from './observationApi'
 import { MEMORY_ENGINE_COVERAGE } from './scopeLoader'
 import { chunked, type ProcessSources } from './sources'
 
@@ -84,7 +88,7 @@ const NAME_LOOKUP_UNITS = 20
 const EVER = { from: 0, to: Number.MAX_SAFE_INTEGER } as const
 
 export interface ActualSpend {
-  actual(actor: Actor, query: ObservationActualQuery): Promise<ObservationActual | null>
+  actual(actor: ObservationCaller, query: ObservationActualQuery): Promise<ObservationActual | null>
 }
 
 /** The part of a request the call store applies to every statement. */

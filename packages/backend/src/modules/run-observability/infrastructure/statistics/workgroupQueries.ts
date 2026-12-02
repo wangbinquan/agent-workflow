@@ -8,7 +8,6 @@
 import { PROCESS_UNATTRIBUTED_STAGE, type WorkgroupMode } from '@agent-workflow/shared'
 import { sql, type SQL } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { rawRows } from '@/platform/persistence/queryHelpers'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { EMPTY_QUANTILE, type QuantileAggregate } from '../../domain/process/measureAggregates'
 import { LEADER_STAGE } from '../../domain/process/workgroupStages'
@@ -36,10 +35,12 @@ import {
 } from '../../application/statistics/workgroupQueriesPort'
 import {
   int,
+  liveCallsCte,
   quantilesSql,
   scopeConditions,
   sliceSourceSql,
   sliceWindowOf,
+  statsRows,
   windowConditions,
 } from './sqlParts'
 
@@ -69,7 +70,7 @@ const at = (alias: string, property: Parameters<typeof factColumn>[0]): SQL =>
   sql.raw(`${alias}.${factColumn(property)}`)
 
 async function rowsOf(db: PersistenceDb, query: SQL): Promise<Record<string, unknown>[]> {
-  return (await Promise.resolve(rawRows(db, query))) as Record<string, unknown>[]
+  return await statsRows(db, query)
 }
 
 const ENDED = sql`u.status IN ('succeeded', 'failed', 'canceled')`
@@ -83,7 +84,7 @@ const isSystem = (column: SQL): SQL => sql`SUBSTR(${column}, 1, 7) = 'system:'`
 function unitsCte(db: PersistenceDb, scope: StatisticsScope, by: 'none' | 'capability'): SQL {
   const t = tablesOf(db)
   const group = by === 'none' ? sql`''` : sql`(o.type || ':' || o.capability)`
-  return sql`u AS (
+  return sql`u AS MATERIALIZED (
     SELECT o.unit_id AS unit_id, ${group} AS g, o.status AS status, o.started_at AS started_at,
       o.token_sample AS token_sample, o.workgroup_mode AS mode,
       (o.tok_input + o.tok_cache_read + o.tok_cache_write + o.tok_output) AS tokens,
@@ -119,11 +120,11 @@ const EMPTY_SUMS: WorkgroupUnitSums = {
 }
 
 export function createWorkgroupQueries(db: PersistenceDb): WorkgroupQueries {
-  const t = tablesOf(db)
-  const facts = t.observationUnitFacts
+  const factsTable = () => tablesOf(db).observationUnitFacts
 
   return {
     async roster(scope): Promise<WorkgroupRosterRead> {
+      const facts = factsTable()
       const window = sliceWindowOf(scope)
       const ctes = sql`WITH ${unitsCte(db, scope, 'none')}`
       const memberRow = sql`f.kind = 'wg-roster' AND SUBSTR(f.row_key, 1, ${int(WG_MEMBER_ROW_PREFIX.length)}) = ${WG_MEMBER_ROW_PREFIX}`
@@ -194,6 +195,7 @@ export function createWorkgroupQueries(db: PersistenceDb): WorkgroupQueries {
     },
 
     async unitSums(scope, by) {
+      const facts = factsTable()
       const window = sliceWindowOf(scope)
       const ctes = sql`WITH ${unitsCte(db, scope, by)}`
       const unitRow = sql`w.unit_id = u.unit_id AND w.kind = 'wg-round' AND w.row_key = ${WG_UNIT_ROW} AND ${windowConditions('w', window)}`
@@ -318,6 +320,7 @@ export function createWorkgroupQueries(db: PersistenceDb): WorkgroupQueries {
     },
 
     async rounds(scope) {
+      const facts = factsTable()
       const window = sliceWindowOf(scope)
       const ctes = sql`WITH ${unitsCte(db, scope, 'none')}`
       // Ended units of leader dispatch that ran rounds (`roundRows`).
@@ -370,6 +373,7 @@ export function createWorkgroupQueries(db: PersistenceDb): WorkgroupQueries {
     },
 
     async members(scope) {
+      const facts = factsTable()
       const window = sliceWindowOf(scope)
       const present = sql`${at('m', WG_MEMBER.rosterPosition)} IS NOT NULL`
       const found = await rowsOf(
@@ -398,6 +402,7 @@ export function createWorkgroupQueries(db: PersistenceDb): WorkgroupQueries {
     },
 
     async deliveries(scope) {
+      const facts = factsTable()
       const window = sliceWindowOf(scope)
       const ctes = sql`WITH ${unitsCte(db, scope, 'none')}`
       const rounds = (group: SQL) => sql`SELECT ${group} AS g, g0.n_wait_ms AS v
@@ -406,8 +411,8 @@ export function createWorkgroupQueries(db: PersistenceDb): WorkgroupQueries {
           AND COALESCE(g0.b_inherited, FALSE) = FALSE AND COALESCE(g0.b_void, FALSE) = FALSE
           AND g0.b_closed = TRUE`
       const [all, byStage] = await Promise.all([
-        rowsOf(db, sql`${ctes} ${quantilesSql(rounds(sql`''`))}`),
-        rowsOf(db, sql`${ctes} ${quantilesSql(rounds(sql`g0.k_stage`))}`),
+        rowsOf(db, sql`${ctes} ${quantilesSql(db, rounds(sql`''`))}`),
+        rowsOf(db, sql`${ctes} ${quantilesSql(db, rounds(sql`g0.k_stage`))}`),
       ])
       return {
         all: quantileOfRow(all[0]),
@@ -419,20 +424,27 @@ export function createWorkgroupQueries(db: PersistenceDb): WorkgroupQueries {
       const window = sliceWindowOf(scope)
       const found = await rowsOf(
         db,
-        sql`WITH ${unitsCte(db, scope, 'none')}, cs AS (${sliceSourceSql(db, 'call', asOf, window)})
+        sql`WITH ${unitsCte(db, scope, 'none')}, ${liveCallsCte(db, asOf, window)}, cs AS (${sliceSourceSql(db, 'call', asOf, window)})
         SELECT x.actor AS actor, SUM(x.tokens) AS tokens, SUM(x.cost) AS cost FROM (
           SELECT (CASE WHEN s.k_cause = 'system' OR ${isSystem(sql`s.k_stage`)} THEN 'system'
               WHEN s.k_stage = ${LEADER_STAGE} THEN 'leader'
               WHEN s.k_stage = ${PROCESS_UNATTRIBUTED_STAGE} THEN 'unattributed'
               ELSE 'member' END) AS actor,
             s.n_tokens AS tokens, s.n_cost_nano AS cost
-          FROM cs s JOIN u ON u.unit_id = s.unit_id
+          FROM cs s
         ) x GROUP BY x.actor`,
       )
       const out = new Map<WorkgroupActor, { tokens: number; costNano: number }>()
       for (const row of found) {
-        const actor = text(row.actor) as WorkgroupActor
-        out.set(actor, { tokens: num(row.tokens), costNano: num(row.cost) })
+        const actor = text(row.actor)
+        if (
+          actor === 'leader' ||
+          actor === 'member' ||
+          actor === 'system' ||
+          actor === 'unattributed'
+        ) {
+          out.set(actor, { tokens: num(row.tokens), costNano: num(row.cost) })
+        }
       }
       return out
     },

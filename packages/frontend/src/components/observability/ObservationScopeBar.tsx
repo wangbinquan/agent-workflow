@@ -214,11 +214,13 @@ export function ObservationScopeBar(props: {
           noun: t(`observation.scope.one.${isCase ? 'case' : 'task'}`),
         }),
         value: unitId,
-        options: recent.map((entry) => ({
-          value: entry.id,
-          label: entry.name,
-          description: dateTime(entry.startedAt, language),
-        })),
+        options: recent
+          .filter((entry) => entry.archived !== true || entry.id === unitId)
+          .map((entry) => ({
+            value: entry.id,
+            label: entry.name,
+            description: dateTime(entry.startedAt, language),
+          })),
         onPick: (value) => move({ type, capability: capabilityId, unit: value }),
       },
       link: isCase

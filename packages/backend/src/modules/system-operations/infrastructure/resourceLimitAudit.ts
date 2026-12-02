@@ -5,6 +5,7 @@ import { ulid } from 'ulid'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { bumpRecoveryCounter } from '@/platform/health/recoveryCounters'
 import { createLogger } from '@/platform/logging/logger'
+import type { ProcessFactChangeSink } from '@/platform/contracts/processFactChanges'
 import type {
   ResourceLimitAudit,
   ResourceLimitCancellationAudit,
@@ -12,7 +13,10 @@ import type {
 
 const log = createLogger('resource-limits')
 
-export function createResourceLimitAudit(db: PersistenceDb): ResourceLimitAudit {
+export function createResourceLimitAudit(
+  db: PersistenceDb,
+  changes?: ProcessFactChangeSink,
+): ResourceLimitAudit {
   return {
     async recordLimitCancellation(input: ResourceLimitCancellationAudit): Promise<void> {
       bumpRecoveryCounter('limit-cancel')
@@ -29,6 +33,7 @@ export function createResourceLimitAudit(db: PersistenceDb): ResourceLimitAudit 
           afterJson: JSON.stringify({ status: 'canceled' }),
           createdAt: input.now,
         })
+        changes?.changed({ taskIds: [input.taskId], urgency: 'transition' })
       } catch (error) {
         log.warn('resource-limit recovery audit dropped', { error: String(error) })
       }

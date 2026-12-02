@@ -72,6 +72,7 @@ import {
   OBSERVATION_HOST_TASK_CODE,
   OBSERVATION_NOT_FOUND_CODE,
   isObservationRedirect,
+  type ObservationJobs,
   type ObservationQueries,
 } from '@/modules/run-observability/application/process/observationApi'
 import { spendOfBuckets } from '@/modules/run-observability/domain/process/actualSpend'
@@ -80,6 +81,7 @@ import { errorHandler } from '@/platform/errors/domainErrors'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { taskChildrenFixture } from './helpers/model/taskChildren'
+import { projectObservationDatabase } from './helpers/statisticsProjection'
 import {
   DAY,
   HOUR,
@@ -87,6 +89,7 @@ import {
   composeObservation,
   costOfCall,
   internalHostOf,
+  observationFactsOf,
   observer,
   seedAlert,
   seedCalls,
@@ -800,7 +803,8 @@ async function summaryOf(
     actor,
     ObservationSummaryQuerySchema.parse({ ...WINDOW, ...over }),
   )
-  if (summary === null) throw new Error(`no summary for ${JSON.stringify(over)}`)
+  if (summary === null || 'job' in summary)
+    throw new Error(`no summary for ${JSON.stringify(over)}`)
   return summary
 }
 
@@ -860,6 +864,18 @@ async function actualOf(
 }
 
 /** The routes over the composed use cases, with the actor a session would have put there. */
+const NO_JOBS: ObservationJobs = {
+  async request() {
+    throw new Error('statistic jobs are not exercised here')
+  },
+  async get() {
+    return null
+  },
+  async cancel() {
+    return null
+  },
+}
+
 function routesOf(queries: ObservationQueries, actor: Actor): Hono {
   const app = new Hono()
   const inject: MiddlewareHandler = async (c, next) => {
@@ -868,7 +884,7 @@ function routesOf(queries: ObservationQueries, actor: Actor): Hono {
   }
   app.use('*', inject)
   app.onError(errorHandler)
-  mountObservabilityRoutes(app, { queries })
+  mountObservabilityRoutes(app, { queries, jobs: NO_JOBS })
   return app
 }
 
@@ -889,11 +905,9 @@ const addNumbers = (rows: readonly ReturnType<typeof spendNumbers>[]) =>
     }),
     { costNano: 0, input: 0, cacheRead: 0, cacheWrite: 0, output: 0 },
   )
-/** The rows of a breakdown with what was merged beyond the row limit. */
-const rowsWithRest = (breakdown: ObservationBreakdown | undefined) => [
-  ...(breakdown?.rows ?? []).map((row) => spendNumbers(row.measures)),
-  ...(breakdown?.rest ? [spendNumbers(breakdown.rest.measures)] : []),
-]
+/** The rows of a breakdown (RFC-633 returns every row with no `rest` truncation). */
+const rowsWithRest = (breakdown: ObservationBreakdown | undefined) =>
+  (breakdown?.rows ?? []).map((row) => spendNumbers(row.measures))
 const costsOf = (breakdown: ObservationBreakdown | undefined) =>
   Object.fromEntries((breakdown?.rows ?? []).map((row) => [row.key, row.measures.costNano]))
 const roundsOf = (measures: ObservationMeasures, kind: string) =>
@@ -909,6 +923,11 @@ const UNIT_TYPES = ['workflow', 'workgroup', 'agent', 'digital-employee', 'platf
 describeEachProvider('RFC-630 observation through the composed read model', (harness) => {
   async function open(): Promise<ObservationQueries> {
     await seedWorld(harness.db)
+    await projectObservationDatabase({
+      db: harness.db,
+      facts: observationFactsOf(harness.db, () => NOW),
+      clock: () => NOW,
+    })
     return composeObservation(harness.db, () => NOW).queries
   }
 
@@ -922,7 +941,7 @@ describeEachProvider('RFC-630 observation through the composed read model', (har
       expect(expected.costNano).toBe(6_250)
       expect(spendNumbers(all.totals)).toEqual(expected)
       expect(all.totals.units).toBe(17)
-      expect(all.note).toMatchObject({ units: 17, partial: false })
+      expect(all.note).toMatchObject({ units: 17 })
       expect(costsOf(all.breakdowns.type)).toEqual({
         workflow: 4_290,
         workgroup: 500,
@@ -951,7 +970,6 @@ describeEachProvider('RFC-630 observation through the composed read model', (har
 
       // Every level adds up, for cost and each token class.
       const byType = all.breakdowns.type!
-      expect(byType.rest).toBeNull()
       expect(addNumbers(rowsWithRest(byType))).toEqual(spendNumbers(all.totals))
       const typeTotals: ReturnType<typeof spendNumbers>[] = []
       for (const type of UNIT_TYPES) {
@@ -1017,7 +1035,6 @@ describeEachProvider('RFC-630 observation through the composed read model', (har
       expect(nested.invoked).toBeNull()
 
       const stages = nested.breakdowns.stage!
-      expect(stages.rest).toBeNull()
       expect(
         addNumbers(
           stages.rows
@@ -1176,7 +1193,6 @@ describeEachProvider('RFC-630 observation through the composed read model', (har
       })
       expect(brief(actual.totals)).toMatchObject({ calls: 77, costNano: 6_510 })
       expect(actual.totals.failedCalls).toBe(1)
-      expect(actual.partial).toBe(false)
       // E1 started ten days before the window; only its call inside the window counts.
       expect(actual.earlier).toEqual({ units: 1, tokens: 6, costNano: 60 })
       // The deleted task, the retired kind and the host of an agent action: in the totals.
@@ -1406,9 +1422,9 @@ describeEachProvider('RFC-630 observation through the composed read model', (har
       const live = await liveOf(queries, admin)
       // P-live and the queued Q-1 run; C-live waits; I-1 is interrupted.
       expect(live.counts).toEqual({ running: 2, waiting: 1, interrupted: 1, openAlerts: 2 })
-      expect(live.truncated).toEqual({ open: false, interrupted: false, alerts: false })
-      expect(live.waiting).toHaveLength(1)
-      expect(live.waiting).toMatchObject([
+      expect(live.waiting.items).toHaveLength(1)
+      expect(live.waiting.total).toBe(1)
+      expect(live.waiting.items).toMatchObject([
         {
           unit: { type: 'workflow', id: 'C-live', name: 'task C-live' },
           capability: { type: 'workflow', id: 'wf-review', name: 'Review flow', deleted: false },
@@ -1444,13 +1460,14 @@ describeEachProvider('RFC-630 observation through the composed read model', (har
       ])
 
       // Unresolved alerts with their total; the resolved one is in the window's summary.
-      expect(live.alerts.map((alert) => [alert.id, alert.unit.id]).sort()).toEqual([
+      expect(live.alerts.items.map((alert) => [alert.id, alert.unit.id]).sort()).toEqual([
         ['al-open-1', 'P-live'],
         ['al-open-2', 'I-1'],
       ])
-      expect(live.alerts).toHaveLength(live.counts.openAlerts)
+      expect(live.alerts.items).toHaveLength(live.counts.openAlerts)
+      expect(live.alerts.total).toBe(live.counts.openAlerts)
       const all = await summaryOf(queries, admin)
-      expect(all.resolvedAlerts.map((alert) => [alert.id, alert.unit.id])).toEqual([
+      expect(all.resolvedAlerts.items.map((alert) => [alert.id, alert.unit.id])).toEqual([
         ['al-resolved', 'P'],
       ])
       // One capability: its own open units only.
@@ -1529,7 +1546,7 @@ describeEachProvider('RFC-630 observation through the composed read model', (har
       const firstPage = await callsOf(queries, admin, everything)
       const secondPage = await callsOf(queries, admin, { ...everything, page: 2 })
       expect(everythingSummary.totals.calls).toBe(5 + 51)
-      expect(firstPage).toMatchObject({ total: 56, truncated: false })
+      expect(firstPage).toMatchObject({ total: 56 })
       expect(firstPage.items).toHaveLength(firstPage.pageSize)
       expect(secondPage.items).toHaveLength(56 - firstPage.pageSize)
       expect(new Set([...firstPage.items, ...secondPage.items].map((row) => row.id)).size).toBe(56)
@@ -1538,7 +1555,7 @@ describeEachProvider('RFC-630 observation through the composed read model', (har
       const platformSummary = await summaryOf(queries, admin, { type: 'platform' })
       const platformFirst = await callsOf(queries, admin, { type: 'platform' })
       const platformSecond = await callsOf(queries, admin, { type: 'platform', page: 2 })
-      expect(platformFirst).toMatchObject({ total: 51, page: 1, truncated: false })
+      expect(platformFirst).toMatchObject({ total: 51, page: 1 })
       expect(platformFirst.total).toBe(platformSummary.totals.calls)
       expect(platformFirst.items).toHaveLength(platformFirst.pageSize)
       expect(platformSecond).toMatchObject({ total: 51, page: 2 })
@@ -1648,15 +1665,16 @@ describeEachProvider('RFC-630 observation through the composed read model', (har
 
       const live = await liveOf(queries, alice)
       expect(live.counts).toEqual({ running: 1, waiting: 1, interrupted: 0, openAlerts: 1 })
-      expect(live.waiting.map((row) => [row.unit.id, row.handlerUserId])).toEqual([
+      expect(live.waiting.items.map((row) => [row.unit.id, row.handlerUserId])).toEqual([
         ['C-live', null],
       ])
-      expect(live.alerts.map((alert) => alert.id)).toEqual(['al-open-1'])
+      expect(live.alerts.items.map((alert) => alert.id)).toEqual(['al-open-1'])
       expect(live.identities).toEqual([])
 
       const actual = await actualOf(queries, alice)
-      // Her units, her deleted task and action host, and the task-less calls she started.
-      expect(actual.totals.costNano).toBe(3_090 + 50 + 80 + 160)
+      // Her units, her non-unit action host, and the task-less calls she started; deleted tasks
+      // leave tombstones without viewers and are visible only to `tasks:read:all` (RFC-633 §7.2/§8.8).
+      expect(actual.totals.costNano).toBe(3_090 + 80 + 160)
       expect(actual.identities).toEqual([])
 
       // The account that may read every task sees who did what.
@@ -1674,7 +1692,7 @@ describeEachProvider('RFC-630 observation through the composed read model', (har
       expect(seen.gateRounds.map((round) => round.deciderUserId)).toEqual([ALICE])
       expect(seen.operations.map((row) => row.actorUserId)).toEqual([ALICE])
       expect(seen.identities.map((identity) => identity.id)).toEqual([ALICE])
-      expect((await liveOf(queries, admin)).waiting[0]!.handlerUserId).toBe(ALICE)
+      expect((await liveOf(queries, admin)).waiting.items[0]!.handlerUserId).toBe(ALICE)
     },
     TEST_BUDGET_MS,
   )

@@ -36,7 +36,9 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 import { createSession } from './helpers/auth/sessionStore'
 import { describeEachProvider } from './helpers/eachProvider'
 import { nodeRunFixture, taskFixture, workflowFixture } from './helpers/model'
+import { observationFactsOf } from './helpers/observationSeed'
 import { registerProviderHttpApplicationLifetime } from './helpers/providerHttpApplication'
+import { projectObservationDatabase } from './helpers/statisticsProjection'
 import { createUser } from './helpers/userFixture'
 
 const openTestApplication = registerProviderHttpApplicationLifetime()
@@ -226,9 +228,18 @@ describeEachProvider('RFC-630 observation through the composed application', (ha
     return { application, get }
   }
 
+  async function projectAllRows() {
+    await projectObservationDatabase({
+      db: harness.db,
+      facts: observationFactsOf(harness.db, Date.now),
+      clock: Date.now,
+    })
+  }
+
   async function open() {
     const opened = await openEmpty()
     const people = await seed(harness.db)
+    await projectAllRows()
     return { ...opened, ...people }
   }
 
@@ -266,7 +277,7 @@ describeEachProvider('RFC-630 observation through the composed application', (ha
       ['t-b', 'failed', b.callTokens, b.callCost],
       ['t-a', 'succeeded', a.callTokens, a.callCost],
     ])
-    expect(units).toMatchObject({ total: 2, page: 1, truncated: false })
+    expect(units).toMatchObject({ total: 2, page: 1 })
     // The view "by task" of the cost aspect (sorted by cost, which assembles every row first):
     // the same numbers. No price line exists here, so both cost nothing and keep their order.
     const byCost = await get<ObservationUnitPage>(
@@ -298,7 +309,7 @@ describeEachProvider('RFC-630 observation through the composed application', (ha
   test('the workflow and its type are summarized from the bound fact sources', async () => {
     const { get } = await open()
     const type = await get<ObservationSummary>(`${BASE}/summary?type=workflow&${WINDOW}`)
-    expect(type).toMatchObject({ viewerScope: 'all', note: { partial: false } })
+    expect(type).toMatchObject({ viewerScope: 'all' })
     const rows = type.breakdowns.capability!.rows
     expect(rows.map((row) => row.key)).toEqual(['workflow:wf-asm'])
     // The current name comes from the workflow catalogue.
@@ -453,6 +464,7 @@ describeEachProvider('RFC-630 observation through the composed application', (ha
     // The daemon's own token is not a person: its cancel succeeds and leaves no row.
     expect((await cancel('t-d', DAEMON_TOKEN)).status).toBe(200)
     expect(await recorded()).toEqual(rows)
+    await projectAllRows()
 
     // The recorded cancel is one human intervention of t-c; t-d has none.
     const summary = await get<ObservationSummary>(`${BASE}/summary?${WORKFLOW('wf-asm')}&${WINDOW}`)
@@ -540,6 +552,7 @@ describeEachProvider('RFC-630 observation through the composed application', (ha
         },
       })
     }
+    await projectAllRows()
 
     const summary = await get<ObservationSummary>(
       `${BASE}/summary?${WORKFLOW('wf-first')}&${WINDOW}`,

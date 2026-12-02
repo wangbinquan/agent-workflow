@@ -2,6 +2,7 @@
 // these ports; the implementation computes it in SQL over all projected units (design §8.1), so
 // nothing here has a unit limit.
 
+import { AsyncLocalStorage } from 'node:async_hooks'
 import type {
   ObservationBucket,
   ObservationPartKind,
@@ -77,6 +78,17 @@ export interface SampleQuery {
   readonly grouping: SampleGrouping
   /** The moment the numbers are of: running calls are added up to it (design §8.1). */
   readonly asOf: number
+  /** Omit exact lead/runMs quantile sorts when the caller only reads sums/counts (e.g. hints). */
+  readonly skipQuantiles?: boolean
+  /** Omit failure-code breakdown when the caller does not read failureCodes. */
+  readonly skipFailures?: boolean
+  /** Omit cause/system breakdowns when the caller does not read causes or system slices. */
+  readonly skipCauses?: boolean
+  /**
+   * Trend buckets only read `OBSERVATION_TREND_METRICS` (skipping `unit-wait`, failure codes,
+   * system breakdown, `call-slice` when `runsAre === 'executions'`, and gate wait quantiles).
+   */
+  readonly trendOnly?: boolean
 }
 
 /** A group of a part dimension, with what the page names it by. */
@@ -165,4 +177,122 @@ export interface CandidateKey {
   /** Agent rows: the first name seen; model rows: the runtime. */
   readonly agentName?: string | null
   readonly model?: SampleGroupMeta['model']
+}
+
+// --- RFC-633 §5.5 / §8.1: statement-level preemptive priority gate ---------------------------
+
+export interface PriorityGate {
+  run<T>(priority: number, task: () => Promise<T>, token?: number): Promise<T>
+}
+
+interface QueryPriorityContext {
+  readonly gate: PriorityGate
+  readonly priority: number
+  readonly token: number
+}
+
+const queryPriorityStorage = new AsyncLocalStorage<QueryPriorityContext>()
+let nextPriorityToken = 0
+
+/**
+ * Priority-ordered async semaphore for live-page SQL statement scheduling: grants free slots to
+ * the lowest `(priority, token)` first (FIFO within one caller's statements), preventing both
+ * lower-priority heavy views and equal-priority sibling views from 1-for-1 interleaving.
+ */
+export function createPriorityGate(limit: number): PriorityGate {
+  let active = 0
+  let seq = 0
+  let grantScheduled = false
+  const waiting: {
+    readonly priority: number
+    readonly token: number
+    readonly order: number
+    readonly grant: () => void
+  }[] = []
+
+  const isHigher = (
+    a: { readonly priority: number; readonly token: number; readonly order?: number },
+    b: { readonly priority: number; readonly token: number; readonly order?: number },
+  ): boolean =>
+    a.priority < b.priority ||
+    (a.priority === b.priority &&
+      (a.token < b.token || (a.token === b.token && (a.order ?? 0) < (b.order ?? 0))))
+
+  const bestWaitingIndex = (): number => {
+    let best = 0
+    for (let i = 1; i < waiting.length; i += 1) {
+      if (isHigher(waiting[i]!, waiting[best]!)) best = i
+    }
+    return best
+  }
+
+  const grantOne = (): void => {
+    if (waiting.length === 0 || active >= limit) return
+    waiting.splice(bestWaitingIndex(), 1)[0]!.grant()
+  }
+
+  const scheduleDeferredGrant = (): void => {
+    if (grantScheduled) return
+    grantScheduled = true
+    // Yield one macrotask turn so the active caller whose microtask continuation is about to issue
+    // its next SQL statement claims the slot directly instead of interleaving 1-for-1 with a
+    // lower-priority or later-started sibling view.
+    setImmediate(() => {
+      grantScheduled = false
+      while (waiting.length > 0 && active < limit) grantOne()
+    })
+  }
+
+  return {
+    async run<T>(priority: number, task: () => Promise<T>, token = 0): Promise<T> {
+      const bestIdx = waiting.length > 0 ? bestWaitingIndex() : -1
+      const best = bestIdx === -1 ? null : waiting[bestIdx]!
+      const canClaimNow = active < limit && (best === null || !isHigher(best, { priority, token }))
+      if (!canClaimNow) {
+        await new Promise<void>((resolve) => {
+          waiting.push({
+            priority,
+            token,
+            order: (seq += 1),
+            grant: () => {
+              active += 1
+              resolve()
+            },
+          })
+          if (active < limit) grantOne()
+        })
+      } else {
+        active += 1
+      }
+      try {
+        return await task()
+      } finally {
+        active -= 1
+        if (waiting.length > 0 && active < limit) {
+          const next = waiting[bestWaitingIndex()]!
+          if (isHigher(next, { priority, token })) grantOne()
+          else scheduleDeferredGrant()
+        }
+      }
+    },
+  }
+}
+
+/** Runs `fn` with statement-level scheduling priority `priority` on `gate`. */
+export function withQueryPriority<T>(
+  gate: PriorityGate,
+  priority: number,
+  fn: () => Promise<T>,
+): Promise<T> {
+  return queryPriorityStorage.run({ gate, priority, token: (nextPriorityToken += 1) }, fn)
+}
+
+/**
+ * Gates one statistics SQL statement under the active live-summary priority context when present;
+ * outside a live summary (statistic jobs, SQLite read Worker, direct queries), executes directly.
+ */
+export function runWithQueryPriority<T>(fn: () => Promise<T>): Promise<T> {
+  const ctx = queryPriorityStorage.getStore()
+  if (ctx === undefined) return fn()
+  return ctx.gate.run(ctx.priority, fn, ctx.token)
 }

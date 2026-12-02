@@ -4,7 +4,7 @@
   "entries": [
     {
       "path": "modules/collaboration/infrastructure/clarifyAnswerWrite.ts",
-      "sha256": "b75a256b9e52b408b940b2776d27a6e3a65f377bf602c2e353c5811a9b338705",
+      "sha256": "aa541257ad43bd92d8494d3c97a220e2240c3bf4e92493fee3c778936b2c7ad8",
       "dependencies": [
         {
           "path": "modules/collaboration/infrastructure/clarify/seal.ts",
@@ -14,18 +14,18 @@
       "sites": [
         {
           "table": "clarifyAnswerDrafts",
-          "line": 95
+          "line": 96
         },
         {
           "table": "clarifyAnswerAttributions",
-          "line": 120
+          "line": 121
         },
         {
           "table": "clarifyAnswers",
-          "line": 192
+          "line": 195
         }
       ],
-      "why": "READ COMMITTED saveDraft takes a question-key advisory lock before checking draft/attribution, plus a round ordinal lock before MAX+1. seal takes the exclusive round lock before reading answers; clarify/seal.ts opens the caller transaction. Regressions: rfc395-clarify-target-concurrency.test.ts. RFC-400: reviewed the seal.ts change (the task node-status event is appended through the injected task-execution participant on the same tx); the round lock, the caller transaction and the answer insert order remain unchanged. RFC-442: reviewed the seal.ts change (setNodeClarifyDirectiveTx is imported from the sibling infrastructure module instead of the deleted services/taskClarifyDirective re-export; same function); the round lock, the caller transaction and the answer insert order remain unchanged. RFC-454: reviewed the seal.ts change (sealAnswersServerSide, reconcileRoundEntriesTx and wgClarifyAskerKeyForRound are imported from their collaboration declarations instead of the deleted services/ re-exports; the asker key moved verbatim into collaboration domain); the round lock, the caller transaction and the answer insert order remain unchanged. RFC-482: reviewed the seal.ts change (the human-gate persistence participant and the in-transaction stop-directive write come from the participant bindings — the same task-execution factories, built on the same transaction — instead of task-execution's public entry and the deleted collaboration directive forwarder); the round lock, the caller transaction and the answer insert order remain unchanged. RFC-485: reviewed the seal.ts change (the task-gate read inside the seal transaction comes from the participant bindings — the same task-execution factory, built on the same transaction — instead of task-execution's public entry); the round lock, the caller transaction and the answer insert order remain unchanged. RFC-537: reviewed the seal.ts change (the post-commit publish passes args.db, the database the seal transaction committed on, so the after-commit pump comes from that handle instead of a process-level registration; it still runs after the transaction); the round lock, the caller transaction and the answer insert order remain unchanged."
+      "why": "READ COMMITTED saveDraft takes a question-key advisory lock before checking draft/attribution, plus a round ordinal lock before MAX+1. seal takes the exclusive round lock before reading answers; clarify/seal.ts opens the caller transaction. Regressions: rfc395-clarify-target-concurrency.test.ts. RFC-400: reviewed the seal.ts change (the task node-status event is appended through the injected task-execution participant on the same tx); the round lock, the caller transaction and the answer insert order remain unchanged. RFC-442: reviewed the seal.ts change (setNodeClarifyDirectiveTx is imported from the sibling infrastructure module instead of the deleted services/taskClarifyDirective re-export; same function); the round lock, the caller transaction and the answer insert order remain unchanged. RFC-454: reviewed the seal.ts change (sealAnswersServerSide, reconcileRoundEntriesTx and wgClarifyAskerKeyForRound are imported from their collaboration declarations instead of the deleted services/ re-exports; the asker key moved verbatim into collaboration domain); the round lock, the caller transaction and the answer insert order remain unchanged. RFC-482: reviewed the seal.ts change (the human-gate persistence participant and the in-transaction stop-directive write come from the participant bindings — the same task-execution factories, built on the same transaction — instead of task-execution's public entry and the deleted collaboration directive forwarder); the round lock, the caller transaction and the answer insert order remain unchanged. RFC-485: reviewed the seal.ts change (the task-gate read inside the seal transaction comes from the participant bindings — the same task-execution factory, built on the same transaction — instead of task-execution's public entry); the round lock, the caller transaction and the answer insert order remain unchanged. RFC-537: reviewed the seal.ts change (the post-commit publish passes args.db, the database the seal transaction committed on, so the after-commit pump comes from that handle instead of a process-level registration; it still runs after the transaction); the round lock, the caller transaction and the answer insert order remain unchanged. RFC-633: reviewed the clarifyAnswerWrite.ts change (queues an after-commit statistics fact-change hint once the clarify answer commits); advisory locks, round locks and insert order remain unchanged."
     },
     {
       "path": "modules/task-execution/infrastructure/nodeExecutionPersistence.ts",
@@ -37,7 +37,7 @@
         },
         {
           "path": "modules/task-execution/infrastructure/nodeRunWriteProtocol.ts",
-          "sha256": "8d5897eb4387c62cd32ac9cd4fc2d1205e0d5a8c2fdf1acf120ca14aae6821d4"
+          "sha256": "2d1a28da26807cf3cc7f2c83e7849e00d2c3568239121f781d49a403b1da4167"
         }
       ],
       "sites": [
@@ -46,7 +46,7 @@
           "line": 352
         }
       ],
-      "why": "replaceOutputs uses withTaskExecutionWrite (READ COMMITTED), then fencedTaskId: owner fence -> task root -> node-run lock, before reading/deleting/inserting outputs for that nodeRunId. Regressions: rfc395-run-write-atomicity.test.ts. RFC-397: reviewed the session-helper comment change; owner/task/run lock protocol and output replacement remain unchanged."
+      "why": "replaceOutputs uses withTaskExecutionWrite (READ COMMITTED), then fencedTaskId: owner fence -> task root -> node-run lock, before reading/deleting/inserting outputs for that nodeRunId. Regressions: rfc395-run-write-atomicity.test.ts. RFC-397: reviewed the session-helper comment change; owner/task/run lock protocol and output replacement remain unchanged. RFC-633: reviewed the nodeRunWriteProtocol.ts change (queues an after-commit statistics fact-change hint on node-run state transitions); owner/task/run lock protocol and output replacement remain unchanged."
     }
   ]
 }

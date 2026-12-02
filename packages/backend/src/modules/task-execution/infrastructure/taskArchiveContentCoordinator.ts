@@ -131,6 +131,11 @@ interface TreeCandidate {
   readonly rootTaskId: string
   readonly taskIds: readonly string[]
   readonly lastFinishedAt: number
+  readonly tasks: readonly {
+    readonly taskId: string
+    readonly startedAt: number
+    readonly finishedAt: number
+  }[]
 }
 
 /** RFC-633 §7.3: whether the selection also asks the statistics projection, and as a dry run or not. */
@@ -170,7 +175,12 @@ async function findArchivableTrees(
     const taskIds = await collectTree(db, root.id)
     const rows = await chunkedAll(taskIds, async (chunk) => {
       return await db
-        .select({ status: tasks.status, finishedAt: tasks.finishedAt })
+        .select({
+          id: tasks.id,
+          status: tasks.status,
+          startedAt: tasks.startedAt,
+          finishedAt: tasks.finishedAt,
+        })
         .from(tasks)
         .where(inArray(tasks.id, chunk))
     })
@@ -190,6 +200,11 @@ async function findArchivableTrees(
       rootTaskId: root.id,
       taskIds,
       lastFinishedAt: Math.max(...rows.map((row) => row.finishedAt ?? 0)),
+      tasks: rows.map((row) => ({
+        taskId: row.id,
+        startedAt: Number(row.startedAt),
+        finishedAt: Number(row.finishedAt),
+      })),
     })
     // 不接投影时前 `limit` 棵即答案；接了投影时其中一些会被去掉，所以把整个扫描窗口留下。
     if (readiness === undefined && out.length >= limit) break

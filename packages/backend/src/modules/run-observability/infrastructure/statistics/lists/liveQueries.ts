@@ -39,15 +39,19 @@ import { createListUnitReads } from './unitReads'
 /** The open rounds of the scope's unfinished units: `FROM … WHERE …`. */
 function openRoundsFrom(db: object, scope: ListScope, variant: ListVariant): SQL {
   const t = tablesOf(db)
-  return sql`FROM ${t.observationUnitFacts} g JOIN ${t.observationUnits} o ON o.unit_id = g.unit_id
+  // Drive from `observation_units` via `observation_units_open_idx` (`row_state = 'projected' AND
+  // ended_at IS NULL AND archived_at IS NULL`) and probe `observation_unit_facts` on its PK
+  // `(unit_id, kind)` instead of scanning every historical `gate-round` fact row.
+  return sql`FROM ${t.observationUnits} o CROSS JOIN ${t.observationUnitFacts} g
     WHERE ${andAll([
+      scopeUnitConditions(db, scope),
+      phaseConditions({ kind: 'open' }),
+      sql`g.unit_id = o.unit_id`,
       sql`g.kind = 'gate-round'`,
       sql`g.t_end IS NULL`,
       sql`COALESCE(g.b_void, FALSE) = FALSE`,
       sql`COALESCE(g.b_inherited, FALSE) = FALSE`,
       factVariant('g', variant),
-      scopeUnitConditions(db, scope),
-      phaseConditions({ kind: 'open' }),
     ])}`
 }
 
@@ -76,6 +80,7 @@ export async function queryLiveCounts(db: PersistenceDb, scope: ListScope): Prom
         FROM ${t.observationUnits} o
         WHERE ${andAll([
           scopeUnitConditions(db, scope),
+          sql`o.ended_at IS NULL`,
           sql`o.archived_at IS NULL`,
           sql`o.status IN ('active', 'interrupted')`,
         ])}`,

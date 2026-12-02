@@ -129,7 +129,10 @@ export function createStatisticJobStore(db: PersistenceDb): StatisticJobStore {
           ? [...new Set([...current.watchers, userId])]
           : current.watchers.filter((watcher) => watcher !== userId)
         if (next.length !== current.watchers.length || on)
-          await tx.update(j).set({ watchersJson: stableJson(next) }).where(eq(j.jobId, jobId))
+          await tx
+            .update(j)
+            .set({ watchersJson: stableJson(next) })
+            .where(eq(j.jobId, jobId))
         return next
       })
     },
@@ -195,8 +198,8 @@ export function createStatisticJobStore(db: PersistenceDb): StatisticJobStore {
         .set({
           state: 'done',
           resultJson: stableJson(result),
-          progressDone: 2,
-          progressTotal: 2,
+          progressDone: sql`CASE WHEN ${j.progressTotal} > 0 THEN ${j.progressTotal} ELSE 7 END`,
+          progressTotal: sql`CASE WHEN ${j.progressTotal} > 0 THEN ${j.progressTotal} ELSE 7 END`,
           progressLabel: null,
           finishedAt: now,
           expiresAt,
@@ -220,7 +223,13 @@ export function createStatisticJobStore(db: PersistenceDb): StatisticJobStore {
       const j = table(db)
       const rows = await db
         .update(j)
-        .set({ state: 'failed', error: 'restarted', finishedAt: now, claimedBy: null, claimedUntil: null })
+        .set({
+          state: 'failed',
+          error: 'restarted',
+          finishedAt: now,
+          claimedBy: null,
+          claimedUntil: null,
+        })
         .where(eq(j.state, 'running'))
         .returning({ jobId: j.jobId })
       return rows.length
@@ -255,7 +264,9 @@ export function createStatisticJobStore(db: PersistenceDb): StatisticJobStore {
           ),
         )
       // The result stays out of the frames: only state and progress travel.
-      return rows.map((row) => ({ ...recordOf({ ...(row as Record<string, unknown>), resultJson: null }) }))
+      return rows.map((row) => ({
+        ...recordOf({ ...(row as Record<string, unknown>), resultJson: null }),
+      }))
     },
   }
 }

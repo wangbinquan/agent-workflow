@@ -973,7 +973,7 @@ export function createProcessTaskFacts(
             isNull(tasks.deletedAt),
           ),
         )
-        .orderBy(asc(tasks.finishedAt), asc(tasks.id))
+        .orderBy(engineOf(db).ascNullsFirst(tasks.finishedAt), asc(tasks.id))
         .limit(query.limit)
       // The range leaves no NULL finish time; the guard only narrows the type.
       return rows.flatMap((row) =>

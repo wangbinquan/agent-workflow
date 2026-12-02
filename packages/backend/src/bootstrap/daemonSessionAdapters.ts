@@ -25,6 +25,7 @@ import { openSqliteMaintenanceAdmissionStore } from '@/platform/persistence/sqli
 import { createMaintenanceRunStore } from '@/platform/persistence/maintenanceRunStore'
 import type { createMaintenanceService } from '@/platform/background/maintenanceService'
 import type { startMaintenanceWorkerSupervisor } from '@/platform/background/maintenanceWorkerSupervisor'
+import type { StatisticsReadWorkerDatabase } from '@/modules/run-observability/composition/runObservation'
 import { join } from 'node:path'
 
 type ApplicationProviders = {
@@ -63,6 +64,8 @@ export interface DaemonSessionAdapter<P extends DatabaseProvider = DatabaseProvi
       current: Config,
     ) => Parameters<typeof startMaintenanceWorkerSupervisor>[0]['databaseInit']
   }
+  /** RFC-633 D6: SQLite read Worker connection settings; PostgreSQL returns null (reads over pool). */
+  statisticsDatabase(input: DaemonApplicationInput<P>): StatisticsReadWorkerDatabase | null
   recoveryProofGeneration(provider: DaemonApplicationProvider<P>): string
 }
 
@@ -107,6 +110,15 @@ export const DAEMON_SESSION_ADAPTERS: {
         },
       }),
     }),
+    statisticsDatabase: (input) =>
+      input.dbPath === undefined || input.dbPath === ':memory:'
+        ? null
+        : {
+            path: input.dbPath,
+            busyTimeoutMs: 5_000,
+            pageCacheMib: input.config.sqlitePageCacheMib,
+            mmapMib: input.config.sqliteMmapMib,
+          },
     recoveryProofGeneration: () => DAEMON_GENERATION,
   },
   postgresql: {
@@ -137,6 +149,7 @@ export const DAEMON_SESSION_ADAPTERS: {
         database: requireDatabaseConfig(config.database, 'postgresql'),
       }),
     }),
+    statisticsDatabase: () => null,
     recoveryProofGeneration: (provider) => provider.runtime.generationId,
   },
 } satisfies { readonly [P in DatabaseProvider]: DaemonSessionAdapter<P> }

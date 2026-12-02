@@ -284,7 +284,7 @@ export async function startRfc630ObservabilityHarness(options: {
     await expect
       .poll(
         async () =>
-          (await api<ObservationLive>(`${OBSERVATION}/live`)).waiting.some(
+          (await api<ObservationLive>(`${OBSERVATION}/live`)).waiting.items.some(
             (row) => row.unit.id === taskId,
           ),
         { timeout: 30_000, intervals: [250, 500, 1000] },
@@ -587,8 +587,7 @@ export function windowQuery(): string {
 
 export function partsOf(breakdown: ObservationBreakdown | undefined): ObservationMeasures[] {
   expect(breakdown, 'the breakdown is in the summary').toBeDefined()
-  const { rows, rest } = breakdown!
-  return [...rows.map((row) => row.measures), ...(rest === null ? [] : [rest.measures])]
+  return breakdown!.rows.map((row) => row.measures)
 }
 
 export const overflow = (page: Page) =>
@@ -672,6 +671,7 @@ export async function summaryOf(answer: Promise<PageResponse>): Promise<Observat
 }
 
 export async function columnOf(table: Locator, label: string): Promise<number> {
+  await expect(table.locator('thead th').first()).toBeVisible()
   const names = await table
     .locator('thead th')
     .evaluateAll((cells) =>

@@ -41,6 +41,12 @@ export interface ObservationArchiveTree {
   readonly taskIds: readonly string[]
   /** The newest finish of the tree's tasks (`TreeCandidate.lastFinishedAt`). */
   readonly lastFinishedAt: number
+  /** Per-task start and terminal timestamps for exact retention/backfill/projection checks (§7.3). */
+  readonly tasks?: readonly {
+    readonly taskId: string
+    readonly startedAt: number
+    readonly finishedAt: number
+  }[]
 }
 
 /** task-execution's archive selection and transaction (design §7.3). */
@@ -73,7 +79,10 @@ export interface ObservationJob {
 export interface ObservationFrameSource {
   /** `jobWatchers`: a job frame goes to the accounts watching the job only. */
   subscribe(
-    listener: (frame: ObservationWsMessage, audience: { readonly jobWatchers?: readonly string[] }) => void,
+    listener: (
+      frame: ObservationWsMessage,
+      audience: { readonly jobWatchers?: readonly string[] },
+    ) => void,
   ): () => void
 }
 

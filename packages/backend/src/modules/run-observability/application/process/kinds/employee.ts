@@ -320,7 +320,8 @@ export async function loadEmployeeUnits(
         relatedStageKey: inherited ? null : stageKey,
         kind: gate.kind,
         subject: { kind: 'node-run', id: gate.gateNodeRunId },
-        instanceKey: `${gate.taskId}\u0000${gate.instanceKey}`,
+        // RFC-633: PostgreSQL text cannot hold NUL, so separate with ASCII unit separator (\u001f).
+        instanceKey: `${gate.taskId}\u001f${gate.instanceKey}`,
         ordinal: gate.ordinal,
         void: gate.void,
         ...(inherited ? { inherited: true, childTaskId: gate.taskId } : {}),

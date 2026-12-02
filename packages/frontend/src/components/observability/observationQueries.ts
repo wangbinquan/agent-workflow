@@ -22,7 +22,7 @@
 //   and by `observation.job` frames, its result kept for the request while a new run computes. The
 //   unit and call tables of a custom period are read directly, like any other page of a table.
 // - The summary asks only for the breakdown the page shows (`observationLazyBreakdowns`).
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   keepPreviousData,
   skipToken,
@@ -640,17 +640,27 @@ export function useObservationStatistics(
   const custom = args !== null && args.window.preset === undefined
   const fixed = useObservationSummary(custom ? null : args)
   const startArgs = custom ? args : null
+  const forceRerunRef = useRef(false)
   const start = useQuery<ObservationJob>({
     queryKey: startArgs === null ? off('jobStart') : observationStatsKeys.jobStart(startArgs),
     queryFn:
       startArgs === null
         ? skipToken
-        : ({ signal }) => observationStatsApi.startJob(startArgs, signal),
+        : ({ signal }) => {
+            const force = forceRerunRef.current
+            forceRerunRef.current = false
+            return observationStatsApi.startJob(
+              startArgs,
+              signal,
+              force ? { force: true } : undefined,
+            )
+          },
     staleTime: Infinity,
     retry: observationRetry,
     meta: rangeMeta(startArgs?.window),
   })
   const origin: ObservationJob | null = custom ? (start.data ?? null) : fixed.deferred
+  const originAt = custom ? start.dataUpdatedAt : fixed.query.dataUpdatedAt
   const [canceled, setCanceled] = useState<string | null>(null)
   const position = args?.position ?? NO_POSITION
   const statusKey = origin === null ? off('job') : observationStatsKeys.job(position, origin.id)
@@ -658,21 +668,23 @@ export function useObservationStatistics(
     queryKey: statusKey,
     queryFn:
       origin === null ? skipToken : ({ signal }) => observationStatsApi.job(origin.id, signal),
+    initialData: origin ?? undefined,
+    initialDataUpdatedAt: origin === null ? undefined : originAt,
     staleTime: Infinity,
     retry: observationRetry,
     refetchInterval: (query) => {
-      const state = (query.state.data ?? origin)?.state
+      const current = query.state.data ?? origin
       return origin !== null &&
         canceled !== origin.id &&
-        state !== undefined &&
-        observationJobActive(state)
+        current !== null &&
+        (observationJobActive(current.state) ||
+          (current.state === 'done' && current.result === null))
         ? OBSERVATION_JOB_POLL_MS
         : false
     },
   })
   // The newer of the two words about the job: its own read, or what handed it over (asking again
   // may hand back the same job, further along).
-  const originAt = custom ? start.dataUpdatedAt : fixed.query.dataUpdatedAt
   const job =
     status.data !== undefined && (origin === null || status.dataUpdatedAt >= originAt)
       ? status.data
@@ -710,8 +722,10 @@ export function useObservationStatistics(
   }
   const rerun = () => {
     setCanceled(null)
-    if (custom) void start.refetch()
-    else void fixed.query.refetch()
+    if (custom) {
+      forceRerunRef.current = true
+      void start.refetch()
+    } else void fixed.query.refetch()
   }
 
   const error = custom

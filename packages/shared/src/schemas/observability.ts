@@ -416,7 +416,7 @@ const windowShape = {
   /** Minutes east of UTC used to align time buckets. */
   tzOffset: z.coerce.number().int().min(-840).max(840).default(0),
 }
-const pageShape = { page: z.coerce.number().int().min(1).max(100_000).default(1) }
+const pageShape = { page: z.coerce.number().int().min(1).max(Number.MAX_SAFE_INTEGER).default(1) }
 
 const validWindow = (v: { from: number; to: number }) =>
   v.to > v.from && v.to - v.from <= OBSERVATION_MAX_WINDOW_MS
@@ -450,7 +450,7 @@ export const ObservationSummaryQuerySchema = z
       .pipe(z.array(z.enum(OBSERVATION_DIMENSIONS)))
       .optional(),
     /** RFC-633: the page of resolved alerts. */
-    resolvedPage: z.coerce.number().int().min(1).max(100_000).default(1),
+    resolvedPage: z.coerce.number().int().min(1).max(Number.MAX_SAFE_INTEGER).default(1),
   })
   .refine(validWindow, { message: 'invalid-window' })
   .refine(validScope, { message: 'capability-needs-type' })
@@ -504,8 +504,8 @@ export const ObservationLiveQuerySchema = z
     ...scopeShape,
     ...onlyShape,
     /** RFC-633: pages of the waiting list and of the open alerts. */
-    waitingPage: z.coerce.number().int().min(1).max(100_000).default(1),
-    alertsPage: z.coerce.number().int().min(1).max(100_000).default(1),
+    waitingPage: z.coerce.number().int().min(1).max(Number.MAX_SAFE_INTEGER).default(1),
+    alertsPage: z.coerce.number().int().min(1).max(Number.MAX_SAFE_INTEGER).default(1),
   })
   .refine(validScope, { message: 'capability-needs-type' })
   .refine(validOnly, { message: 'only-incomplete' })
@@ -1223,7 +1223,9 @@ export interface ObservationSummary extends ObservationEnvelope {
   /** RFC-633: stage and cause, and the dimensions the request asked for (`breakdowns`). */
   readonly breakdowns: Readonly<Partial<Record<ObservationDimension, ObservationBreakdown>>>
   /** RFC-633 §8.4: the values each offered "only" filter can take, inside the active filter. */
-  readonly candidates: Readonly<Partial<Record<ObservationOnlyKind, readonly ObservationOnlyCandidate[]>>>
+  readonly candidates: Readonly<
+    Partial<Record<ObservationOnlyKind, readonly ObservationOnlyCandidate[]>>
+  >
   readonly gates: ObservationGateDetails
   /** One capability of a type that has a detail; null otherwise. */
   readonly capability: ObservationCapabilityDetail | null
@@ -1480,6 +1482,8 @@ export const ObservationJobRequestSchema = z
     ...windowShape,
     compare: z.enum(PROCESS_COMPARE_MODES).default('off'),
     split: z.coerce.number().int().min(0).optional(),
+    /** Explicit rerun ("重新统计"): bypass the 10 s reuse throttle when an existing result is stale. */
+    force: z.boolean().optional(),
   })
   .refine(validWindow, { message: 'invalid-window' })
   .refine(validScope, { message: 'capability-needs-type' })

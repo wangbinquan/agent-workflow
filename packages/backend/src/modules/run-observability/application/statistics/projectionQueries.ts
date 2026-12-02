@@ -39,6 +39,8 @@ export interface ProjectionQueries {
       string,
       { readonly maxIterations: number | null; readonly continuesAtCap: boolean }
     >
+    /** Hint-only mode: skips stage quantiles, token joins, waits, and fanout aggregates. */
+    readonly hintsOnly?: boolean
   }): Promise<StageTotalsResult>
   stageReferences(scopes: readonly StatisticsScope[]): Promise<StageReferencesResult>
   gateDetails(input: {
@@ -47,6 +49,10 @@ export interface ProjectionQueries {
     readonly asOf: number
     readonly people: boolean
     readonly units: number
+    /** Configured mindmap top-level categories per stage from the scope's newest workflow definitions. */
+    readonly mindmapCategories?: Readonly<Record<string, readonly string[]>>
+    /** Hint-only mode: computes only `clarify` and skips `review`, `mindmap`, decision gates, and `people`. */
+    readonly clarifyOnly?: boolean
   }): Promise<ObservationGateDetails>
   gateHintFacts(
     scope: StatisticsScope,
@@ -58,7 +64,10 @@ export interface ProjectionQueries {
     readonly stageKeys: readonly string[] | null
     readonly excludeScopeUnits: boolean
     readonly stageRows?: readonly StageRowRestriction[]
-  }): Promise<{ readonly total: InvokedTotals | null; readonly byRow: ReadonlyMap<string, InvokedTotals> }>
+  }): Promise<{
+    readonly total: InvokedTotals | null
+    readonly byRow: ReadonlyMap<string, InvokedTotals>
+  }>
   resolvedAlerts(
     scope: StatisticsScope,
     page: { readonly offset: number; readonly limit: number },

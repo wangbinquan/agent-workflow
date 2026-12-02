@@ -44,6 +44,8 @@ export interface StatisticsReadersInput {
   readonly report?: (error: unknown) => void
   /** Test seam: the read Workers' constructor. */
   readonly workerFactory?: (reader: StatisticsReaderName) => StatisticsReadWorkerLike
+  /** Start paused until `resume()` (passive daemon composition; default false). */
+  readonly startPaused?: boolean
 }
 
 export interface StatisticsReaders {
@@ -64,8 +66,11 @@ type Isolation = ReturnType<typeof engineOf>['isolation']
 
 const READERS_BY_ISOLATION = {
   exclusive: (input: StatisticsReadersInput) =>
-    input.sqliteFile === null ? inProcessReaders(input.db) : workerReaders(input, input.sqliteFile),
-  'read-committed': (input: StatisticsReadersInput) => inProcessReaders(input.db),
+    input.sqliteFile === null
+      ? inProcessReaders(input.db, input.startPaused)
+      : workerReaders(input, input.sqliteFile),
+  'read-committed': (input: StatisticsReadersInput) =>
+    inProcessReaders(input.db, input.startPaused),
 } as const satisfies Record<Isolation, (input: StatisticsReadersInput) => StatisticsReaders>
 
 export function createStatisticsReaders(input: StatisticsReadersInput): StatisticsReaders {
@@ -102,10 +107,10 @@ function readersOf(
   })
 }
 
-function inProcessReaders(db: PersistenceDb): StatisticsReaders {
+function inProcessReaders(db: PersistenceDb, startPaused?: boolean): StatisticsReaders {
   const ports = buildStatisticsReadPorts(db)
-  const page = limitStatisticsReadPorts(ports, STATISTICS_READ_LIMITS.page)
-  const jobs = limitStatisticsReadPorts(ports, STATISTICS_READ_LIMITS.jobs)
+  const page = limitStatisticsReadPorts(ports, STATISTICS_READ_LIMITS.page, { startPaused })
+  const jobs = limitStatisticsReadPorts(ports, STATISTICS_READ_LIMITS.jobs, { startPaused })
   return readersOf({ page: page.ports, jobs: jobs.ports }, { page, jobs })
 }
 
@@ -121,6 +126,7 @@ function workerReaders(
       name,
       database,
       report: input.report,
+      startPaused: input.startPaused,
       workerFactory: factory === undefined ? undefined : () => factory(name),
     })
   const page = start('page')

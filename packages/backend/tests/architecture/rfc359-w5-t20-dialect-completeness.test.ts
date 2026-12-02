@@ -231,6 +231,13 @@ const DIALECT_CONSTRUCTS: readonly DialectConstruct[] = [
     capability: [],
     why: 'SQLite 的 `LIMIT offset, count` 简写；PG 只认 LIMIT … OFFSET …（两边都认的写法）。',
   },
+  {
+    id: 'percentile-disc-within-group',
+    pattern: /\bpercentile_disc\s*\(|\bwithin\s+group\b/iu,
+    dialect: 'postgresql-only',
+    capability: ['orderedRank'],
+    why: 'RFC-633 §8.2 (T2, D4)：PG 用 `percentile_disc(ARRAY[...]) WITHIN GROUP (ORDER BY v)`，SQLite 无 ordered-set aggregate，走 `ROW_NUMBER() OVER (...)` + `COUNT(*) OVER (...)`；业务查询一律走 `orderedRank` 能力。',
+  },
 ]
 
 /**
@@ -246,9 +253,12 @@ const PORTABLE_SQL_FUNCTIONS: Readonly<Record<string, string>> = {
   nullif: 'SQL-92 标量，两个引擎原生比较并返回 NULL。',
   coalesce: 'SQL-92 标量，两侧同名同参同义。',
   count: 'SQL-92 聚合，两侧同名同参。（int8 归一同 avg，另有守卫。）',
+  lead: 'SQL:2003 窗口函数 `LEAD(expr) OVER (PARTITION BY ... ORDER BY ...)`，SQLite 3.25+ 与 PG 原生同义；RFC-633 门轮次返工计算在双引擎上共用。',
   length: 'SQL-92 标量，两侧对文本都按字符计。（blob/bytea 上都按字节，语义同样对齐。）',
   lower: 'SQL-92 标量；两侧都只对 ASCII 做无争议折叠，本仓的搜索路径正是按 ASCII 语义对齐的。',
   min: 'SQL-92 聚合（单参数形态）；多参数标量形态是 SQLite 专属，那一支由 max/greatest 一路处置。',
+  row_number:
+    'SQL:2003 窗口函数 `ROW_NUMBER() OVER (...)`，SQLite 3.25+ 与 PG 均为 1 起算整型序号；RFC-633 统计查询的按分组取首/最新行在双引擎上共用（分位数已归口到 `orderedRank` 能力）。',
   substr:
     'SQL-92 `SUBSTRING` 的通用简写，两侧都原生提供 `substr(text, from, count)`，且都是 **1 起算、取 count 个字符**——语义逐字相同。RFC-359 W7 引入：已提交事件出站存储的 stage 筛子要按**字节**比消费者 id 前缀，不能用 `LIKE`（SQLite 的 LIKE 对 ASCII 大小写不敏感、PG 敏感，两侧筛出来的行会和各自 JS 投影的 stage 对不上，2026-09-07 双引擎对拍实测）。两个引擎上的真实执行由 `rfc359-w7-committed-events-conformance.test.ts` 覆盖。',
   sum: 'SQL-92 聚合，两侧同名同参。（int8 归一同 avg，另有守卫。）',

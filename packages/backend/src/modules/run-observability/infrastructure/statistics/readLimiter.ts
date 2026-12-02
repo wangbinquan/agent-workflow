@@ -9,6 +9,7 @@
 // calls still waiting fail the same way; calls already running finish, and `pause()` / `close()`
 // resolve once they have.
 
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { statisticsReadPortShape } from './readWorker/protocol'
 import type { StatisticsReadPorts } from './readWorker/readPorts'
 import { statisticsUnavailable } from './readWorker/unavailable'
@@ -36,12 +37,13 @@ type Method = (...args: unknown[]) => Promise<unknown>
 export function limitStatisticsReadPorts(
   ports: StatisticsReadPorts,
   limit: number,
+  options: { readonly startPaused?: boolean } = {},
 ): LimitedStatisticsReadPorts {
   if (!Number.isSafeInteger(limit) || limit < 1)
     throw new RangeError(`a statistics read limit is a positive integer, not ${limit}`)
   const waiting: Waiting[] = []
   const running = new Set<Promise<unknown>>()
-  let paused = false
+  let paused = options.startPaused ?? false
   let closed = false
 
   function admitNext(): void {
@@ -53,10 +55,13 @@ export function limitStatisticsReadPorts(
     if (closed) return Promise.reject(statisticsUnavailable('closed'))
     if (paused) return Promise.reject(statisticsUnavailable('paused'))
     return new Promise<unknown>((resolve, reject) => {
+      // Capture caller's async context (e.g. live-summary SQL priority) so a call admitted later
+      // from another caller's `release()` keeps its own scheduling priority.
+      const inCallerContext = AsyncLocalStorage.snapshot()
       const start = () => {
         let work: Promise<unknown>
         try {
-          work = Promise.resolve(task())
+          work = Promise.resolve(inCallerContext(task))
         } catch (error) {
           work = Promise.reject(error)
         }

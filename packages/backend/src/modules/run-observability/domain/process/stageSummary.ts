@@ -249,7 +249,9 @@ export function stageWrapperAggregatesOf(
       entry.loop.runs++
       entry.loop.roundsSum += wrapper.rounds
       entry.loop.roundsMax =
-        entry.loop.roundsMax === null ? wrapper.rounds : Math.max(entry.loop.roundsMax, wrapper.rounds)
+        entry.loop.roundsMax === null
+          ? wrapper.rounds
+          : Math.max(entry.loop.roundsMax, wrapper.rounds)
       if (
         wrapper.status === 'exhausted' ||
         (continuesAtCap && max !== null && wrapper.rounds >= max)
@@ -350,9 +352,7 @@ export function stageRowsOfAggregates(input: {
           entry.gateWaitUnits > 0 ? Math.round(entry.gateWaitMs / entry.gateWaitUnits) : null,
         gateFirstPassRate: ratio(entry.firstRoundApproved, entry.firstRoundDecided),
         loop:
-          stage.kind === 'wrapper-loop'
-            ? loopFactsOf(wrapper, input.loops?.get(stage.key))
-            : null,
+          stage.kind === 'wrapper-loop' ? loopFactsOf(wrapper, input.loops?.get(stage.key)) : null,
         fanout:
           stage.kind === 'wrapper-fanout'
             ? {

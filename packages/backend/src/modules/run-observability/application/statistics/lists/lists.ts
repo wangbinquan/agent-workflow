@@ -32,7 +32,16 @@ export function createProjectedLists(
 ): Pick<ObservationQueries, 'scopes' | 'units' | 'calls' | 'live' | 'actual'> {
   const catalogues =
     deps.catalogues ??
-    createStageCatalogues({ sources: deps.sources, definitions: deps.queries.definitions })
+    createStageCatalogues({
+      sources: deps.sources,
+      definitions: deps.queries.definitions,
+      ...(deps.queries.workgroupRosters === undefined
+        ? {}
+        : { workgroupRosters: deps.queries.workgroupRosters }),
+      ...(deps.queries.employeeTypes === undefined
+        ? {}
+        : { employeeTypes: deps.queries.employeeTypes }),
+    })
   const common = {
     sources: deps.sources,
     loader: deps.loader,

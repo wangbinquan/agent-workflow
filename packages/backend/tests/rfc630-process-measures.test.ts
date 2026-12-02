@@ -192,7 +192,7 @@ describe('RFC-630 interventions and waiting', () => {
             kind: 'clarify',
             stageKey: 'call',
             relatedStageKey: null,
-            instanceKey: 'child\u0000ask',
+            instanceKey: 'child\u001fask',
             inherited: true,
             childTaskId: 'child',
             openedAt: 3 * HOUR,
@@ -446,7 +446,7 @@ describe('RFC-630 human gates', () => {
               outcome: 'continue',
             }),
             // Inherited from a task this unit started: waiting only.
-            gateOf({ instanceKey: 'child\u0000r', inherited: true, childTaskId: 'child' }),
+            gateOf({ instanceKey: 'child\u001fr', inherited: true, childTaskId: 'child' }),
           ],
         }),
       ]),

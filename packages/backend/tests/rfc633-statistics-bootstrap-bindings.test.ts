@@ -1,112 +1,61 @@
-// RFC-633 §1 "装配" / D9 / §10 (design/RFC-633-observability-complete-live-statistics/design.md) —
-// the bootstrap pieces that connect the run statistics projection to the rest of the daemon.
+// RFC-633 §1 "装配" / D6 / D9 / §10 (design/RFC-633-observability-complete-live-statistics/design.md) —
+// the bootstrap pieces that connect the run statistics projection and its read Workers to the daemon.
 //
 // Why this test exists: run observation reads every owner's facts, so it is composed after the
 // owners (in the HTTP graph), yet the owners need its "facts changed" sink and its deletion and
-// archive halves at their own composition. `createLateStatisticsProjection` breaks that cycle; a
-// change announced before binding must not be lost, a deletion before binding must refuse rather
-// than silently skip the projection, and a second binding is a wiring bug. The projection's jobs
-// reach the lifecycle program through `createStartStopDaemonRuntimeHandleFactory` (a resumable,
-// single-use handle per session resume), and its frames reach `/ws/observation` through
-// `relayObservationFrames`, which carries a job frame's watchers beside it, never on the wire.
+// archive halves at their own composition. `daemonApplication.ts` breaks that cycle with lexical
+// closures over `http.observationProjection` (RFC-359 W11: no nullable holder / late-bind slot).
+// On SQLite, `DAEMON_SESSION_ADAPTERS` supplies the database file path and budgets so the daemon
+// spawns the two read Workers on session resume and pauses/closes them on freeze/shutdown. The
+// projection's jobs reach the lifecycle program through `createStartStopDaemonRuntimeHandleFactory`
+// (a resumable, single-use handle per session resume), and its frames reach `/ws/observation`
+// through `relayObservationFrames`, which carries a job frame's watchers beside it, never on the wire.
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import ts from 'typescript'
 
-import type { ObservationWsMessage } from '@agent-workflow/shared'
-import { createLateStatisticsProjection } from '../src/bootstrap/daemonApplication'
+import { DEFAULT_CONFIG, type ObservationWsMessage } from '@agent-workflow/shared'
+import { DAEMON_SESSION_ADAPTERS } from '../src/bootstrap/daemonSessionAdapters'
 import { createStartStopDaemonRuntimeHandleFactory } from '../src/bootstrap/daemonProviderRuntimeHandles'
 import { observationJobById, relayObservationFrames } from '../src/bootstrap/daemonSession'
-import type { ProcessFactChange } from '../src/platform/contracts/processFactChanges'
-import type { PersistenceTx } from '../src/platform/persistence/persistenceDb'
 import { OBSERVATION_CHANNEL, observationBroadcaster } from '../src/ws/broadcaster'
 
-type Projection = Parameters<ReturnType<typeof createLateStatisticsProjection>['bind']>[0]
-
-function fakeProjection() {
-  const told: ProcessFactChange[] = []
-  const calls: string[] = []
-  const projection = {
-    factChanges: { changed: (change: ProcessFactChange) => void told.push(change) },
-    deletion: {
-      async deletedInTx(_tx: PersistenceTx, input: { readonly taskIds: readonly string[] }) {
-        calls.push(`deleted:${input.taskIds.join(',')}`)
-      },
-      afterDeletedCommit(taskIds: readonly string[]) {
-        calls.push(`after-deleted:${taskIds.join(',')}`)
-      },
-    },
-    archive: {
-      async notReadyRoots() {
-        calls.push('not-ready')
-        return new Set(['root-x'])
-      },
-      async markArchivedInTx(_tx: PersistenceTx, taskIds: readonly string[]) {
-        calls.push(`archived:${taskIds.join(',')}`)
-      },
-    },
-  } as unknown as Projection
-  return { projection, told, calls }
-}
-
-const TX = {} as PersistenceTx
-
-describe('RFC-633 createLateStatisticsProjection', () => {
-  test('changes announced before binding are handed over in order; after binding they go straight through', () => {
-    const late = createLateStatisticsProjection()
-    late.factChanges.changed({ taskIds: ['early-1'] })
-    late.factChanges.changed({ caseIds: ['case-1'], urgency: 'transition' })
-    const fake = fakeProjection()
-    late.bind(fake.projection)
-    expect(fake.told).toEqual([
-      { taskIds: ['early-1'] },
-      { caseIds: ['case-1'], urgency: 'transition' },
-    ])
-    late.factChanges.changed({ taskIds: ['late-1'] })
-    expect(fake.told).toHaveLength(3)
-    expect(fake.told[2]).toEqual({ taskIds: ['late-1'] })
+describe('RFC-633 D6 statistics read worker database selection', () => {
+  test('SQLite supplies read Worker database settings for a file DB and null for in-memory/omitted DB', () => {
+    const config = { ...DEFAULT_CONFIG, sqlitePageCacheMib: 64, sqliteMmapMib: 128 }
+    expect(
+      DAEMON_SESSION_ADAPTERS.sqlite.statisticsDatabase({
+        dbPath: '/tmp/daemon/db.sqlite',
+        config,
+      } as never),
+    ).toEqual({
+      path: '/tmp/daemon/db.sqlite',
+      busyTimeoutMs: 5_000,
+      pageCacheMib: 64,
+      mmapMib: 128,
+    })
+    expect(
+      DAEMON_SESSION_ADAPTERS.sqlite.statisticsDatabase({
+        dbPath: ':memory:',
+        config,
+      } as never),
+    ).toBeNull()
+    expect(
+      DAEMON_SESSION_ADAPTERS.sqlite.statisticsDatabase({
+        dbPath: undefined,
+        config,
+      } as never),
+    ).toBeNull()
   })
 
-  test('before binding a deletion and an archive refuse; the after-commit notice is a no-op', async () => {
-    const late = createLateStatisticsProjection()
-    await expect(
-      late.deletion.deletedInTx(TX, { taskIds: ['t'], ancestorTaskIds: [] }),
-    ).rejects.toThrow('statistics-projection-not-bound')
-    await expect(late.archive.markArchivedInTx(TX, ['t'])).rejects.toThrow(
-      'statistics-projection-not-bound',
-    )
-    expect(() => late.deletion.afterDeletedCommit(['t'])).not.toThrow()
-  })
-
-  test('after binding the deletion and archive halves forward to the projection', async () => {
-    const late = createLateStatisticsProjection()
-    const fake = fakeProjection()
-    late.bind(fake.projection)
-    await late.deletion.deletedInTx(TX, { taskIds: ['a', 'b'], ancestorTaskIds: ['p'] })
-    late.deletion.afterDeletedCommit(['a', 'b'])
-    expect(await late.archive.notReadyRoots({} as never, [], { preview: true })).toEqual(
-      new Set(['root-x']),
-    )
-    await late.archive.markArchivedInTx(TX, ['c'])
-    expect(fake.calls).toEqual(['deleted:a,b', 'after-deleted:a,b', 'not-ready', 'archived:c'])
-  })
-
-  test('a second binding is a wiring bug', () => {
-    const late = createLateStatisticsProjection()
-    late.bind(fakeProjection().projection)
-    expect(() => late.bind(fakeProjection().projection)).toThrow(
-      'statistics-projection-already-bound',
-    )
-  })
-
-  test('the unbound buffer is bounded', () => {
-    const late = createLateStatisticsProjection()
-    for (let i = 0; i < 1_500; i += 1) late.factChanges.changed({ taskIds: [`t-${i}`] })
-    const fake = fakeProjection()
-    late.bind(fake.projection)
-    expect(fake.told).toHaveLength(1_000)
-    expect(fake.told[0]).toEqual({ taskIds: ['t-0'] })
+  test('PostgreSQL returns null so statistics reads run over the pool with concurrency limits', () => {
+    expect(
+      DAEMON_SESSION_ADAPTERS.postgresql.statisticsDatabase({
+        dbPath: '/ignored/path',
+        config: DEFAULT_CONFIG,
+      } as never),
+    ).toBeNull()
   })
 })
 
@@ -287,9 +236,23 @@ describe('RFC-633 the call recorder and the background error report are bound (s
     expect(composed[0]!.get('processFactChanges')).toBe('statistics.factChanges')
   })
 
-  test('run observation gets a report for its background failures', () => {
+  test('run observation gets a report for its background failures and read Worker settings', () => {
     const composed = callArguments('daemonHttpComposition.ts', 'composeRunObservation')
     expect(composed).toHaveLength(1)
     expect(composed[0]!.get('report')).toContain('observationLog.error(')
+    expect(composed[0]!.get('statisticsDatabase')).toBe('input.statisticsDatabase')
+    expect(composed[0]!.get('statisticsReadersPaused')).toBe('input.statisticsReadersPaused')
+    const httpCalls = callArguments('daemonApplication.ts', 'composeProviderAppComposition')
+    expect(httpCalls).toHaveLength(1)
+    expect(httpCalls[0]!.get('statisticsDatabase')).toBe(
+      "phase.kind === 'daemon' ? adapter.statisticsDatabase(input) : null",
+    )
+    expect(httpCalls[0]!.get('statisticsReadersPaused')).toBe("phase.kind === 'daemon'")
+    const resourceLimitCalls = callArguments(
+      'daemonApplication.ts',
+      'composeResourceLimitOperations',
+    )
+    expect(resourceLimitCalls).toHaveLength(1)
+    expect(resourceLimitCalls[0]!.get('processFactChanges')).toBe('statistics.factChanges')
   })
 })

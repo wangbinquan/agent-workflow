@@ -17,6 +17,9 @@ import type {
   TaskArchiveObservationTree,
 } from '@/modules/task-execution/composition/taskArchiveMaintenance'
 import type { TaskArchiveContentPort } from '@/modules/task-execution/application/ports/taskArchiveContent'
+import { createArchiveParticipant } from '@/modules/run-observability/application/projection/projection'
+import { PROJECTION_STATE_KEYS } from '@/modules/run-observability/application/projection/jobs'
+import { createProjectionStore } from '@/modules/run-observability/infrastructure/projection/projectionStore'
 import { databaseTransactionIsActive } from '@/platform/persistence/databaseTransaction'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { insertOne } from '@/platform/persistence/singleInsert'
@@ -174,8 +177,18 @@ describeEachProvider('RFC-633 task archive statistics port', (harness) => {
       {
         preview: true,
         trees: [
-          { rootTaskId: OLDER, taskIds: [OLDER], lastFinishedAt: NOW - 20 * DAY },
-          { rootTaskId: NEWER, taskIds: [NEWER], lastFinishedAt: NOW - 10 * DAY },
+          {
+            rootTaskId: OLDER,
+            taskIds: [OLDER],
+            lastFinishedAt: NOW - 20 * DAY,
+            tasks: [{ taskId: OLDER, startedAt: NOW - 21 * DAY, finishedAt: NOW - 20 * DAY }],
+          },
+          {
+            rootTaskId: NEWER,
+            taskIds: [NEWER],
+            lastFinishedAt: NOW - 10 * DAY,
+            tasks: [{ taskId: NEWER, startedAt: NOW - 11 * DAY, finishedAt: NOW - 10 * DAY }],
+          },
         ],
       },
     ])
@@ -225,5 +238,253 @@ describeEachProvider('RFC-633 task archive statistics port', (harness) => {
     expect(result.archived).toEqual([])
     expect(result.skipped).toBe(1)
     expect(await readTaskFixtures(harness.db, { id: OLDER })).toHaveLength(1)
+  })
+
+  test('RFC-633 P0-2: notReadyRoots rejects null terminalAt, checks tool workflow own row + startedAt backfill, and markArchivedInTx bumps versions', async () => {
+    const store = createProjectionStore(harness.db)
+    const participant = createArchiveParticipant({ store, clock: () => NOW })
+    const { observationUnits, observationUnitFacts } = tablesOf(harness.db)
+    // Backfill covered down to 120d ago; a task started 200d ago & finished 100d ago is NOT covered!
+    await store.setState(
+      PROJECTION_STATE_KEYS.backfill,
+      { complete: false, taskDone: false, caseDone: false, coveredFrom: NOW - 120 * DAY },
+      NOW,
+    )
+    // 1. Projected task whose `terminal_at` is NULL (still looks running in projection).
+    await insertOne(harness.db, observationUnits, {
+      unitId: 'running-stale',
+      rowState: 'projected',
+      unitKind: 'task',
+      type: 'workflow',
+      capability: 'wf-1',
+      status: 'active',
+      startedAt: NOW - 105 * DAY,
+      terminalAt: null,
+      dirtySeq: 1,
+      projectedSeq: 1,
+      lastProjectedAt: NOW - 100 * DAY,
+      updatedAt: NOW,
+    })
+    // 2. Digital-employee case (ready) + tool workflow task that has BOTH `host-ref` AND its own
+    //    unfinalized workflow row (`terminal_at: null`).
+    await insertOne(harness.db, observationUnits, {
+      unitId: 'case-ready',
+      rowState: 'projected',
+      unitKind: 'case',
+      type: 'digital-employee',
+      capability: 'emp-1',
+      status: 'active',
+      startedAt: NOW - 110 * DAY,
+      terminalAt: null,
+      dirtySeq: 2,
+      projectedSeq: 2,
+      lastProjectedAt: NOW - 50 * DAY,
+      updatedAt: NOW,
+    })
+    await insertOne(harness.db, observationUnits, {
+      unitId: 'tool-wf',
+      rowState: 'projected',
+      unitKind: 'task',
+      type: 'workflow',
+      capability: 'wf-tool',
+      status: 'active',
+      startedAt: NOW - 108 * DAY,
+      terminalAt: null,
+      dirtySeq: 1,
+      projectedSeq: 1,
+      lastProjectedAt: NOW - 105 * DAY,
+      updatedAt: NOW,
+    })
+    await insertOne(harness.db, observationUnitFacts, {
+      unitId: 'case-ready',
+      kind: 'host-ref',
+      rowKey: 'tool-wf',
+      kVariant: '',
+      seq: 0,
+      startedAt: NOW - 110 * DAY,
+      type: 'digital-employee',
+      capability: 'emp-1',
+      unitStatus: 'active',
+      kRef: 'tool-wf',
+      kStatus: 'present',
+    })
+    // 3. Ready finalized workflow unit for version-bump check.
+    await insertOne(harness.db, observationUnits, {
+      unitId: 'ready-wf',
+      rowState: 'projected',
+      unitKind: 'task',
+      type: 'workflow',
+      capability: 'wf-1',
+      status: 'succeeded',
+      startedAt: NOW - 105 * DAY,
+      terminalAt: NOW - 100 * DAY,
+      dirtySeq: 1,
+      projectedSeq: 1,
+      lastProjectedAt: NOW - 99 * DAY,
+      updatedAt: NOW,
+    })
+
+    const notReady = await participant.notReadyRoots(
+      harness.db,
+      [
+        {
+          rootTaskId: 'running-stale',
+          taskIds: ['running-stale'],
+          lastFinishedAt: NOW - 100 * DAY,
+          tasks: [
+            {
+              taskId: 'running-stale',
+              startedAt: NOW - 105 * DAY,
+              finishedAt: NOW - 100 * DAY,
+            },
+          ],
+        },
+        {
+          rootTaskId: 'tool-wf',
+          taskIds: ['tool-wf'],
+          lastFinishedAt: NOW - 100 * DAY,
+          tasks: [{ taskId: 'tool-wf', startedAt: NOW - 108 * DAY, finishedAt: NOW - 100 * DAY }],
+        },
+        {
+          rootTaskId: 'unbackfilled-early-start',
+          taskIds: ['unbackfilled-early-start'],
+          lastFinishedAt: NOW - 100 * DAY,
+          tasks: [
+            {
+              taskId: 'unbackfilled-early-start',
+              startedAt: NOW - 200 * DAY,
+              finishedAt: NOW - 100 * DAY,
+            },
+          ],
+        },
+        {
+          rootTaskId: 'ready-wf',
+          taskIds: ['ready-wf'],
+          lastFinishedAt: NOW - 100 * DAY,
+          tasks: [{ taskId: 'ready-wf', startedAt: NOW - 105 * DAY, finishedAt: NOW - 100 * DAY }],
+        },
+      ],
+      { preview: true },
+    )
+    expect([...notReady].sort()).toEqual(['running-stale', 'tool-wf', 'unbackfilled-early-start'])
+
+    const versionsBefore = await store.versions()
+    await harness.session.transaction(async (tx) => {
+      await participant.markArchivedInTx(tx, ['ready-wf'])
+    })
+    const versionsAfter = await store.versions()
+    expect(versionsAfter.get('all')).toBe((versionsBefore.get('all') ?? 0) + 1)
+    expect(versionsAfter.get('type:workflow')).toBe((versionsBefore.get('type:workflow') ?? 0) + 1)
+    expect(versionsAfter.get('capability:workflow:wf-1')).toBe(
+      (versionsBefore.get('capability:workflow:wf-1') ?? 0) + 1,
+    )
+  })
+
+  test('RFC-633 2B P1-1: unprojected tool workflow (host-ref + invoked, ownRow absent) is blocked and marked, while pure internal host is allowed', async () => {
+    const store = createProjectionStore(harness.db)
+    const participant = createArchiveParticipant({ store, clock: () => NOW })
+    const { observationUnits, observationUnitFacts } = tablesOf(harness.db)
+    await store.setState(
+      PROJECTION_STATE_KEYS.backfill,
+      { complete: false, taskDone: false, caseDone: false, coveredFrom: NOW - 30 * DAY },
+      NOW,
+    )
+    // Digital-employee case already projected during backfill (`lastProjectedAt` covers hosts).
+    await insertOne(harness.db, observationUnits, {
+      unitId: 'case-backfill',
+      rowState: 'projected',
+      unitKind: 'case',
+      type: 'digital-employee',
+      capability: 'emp-1',
+      status: 'succeeded',
+      startedAt: NOW - 100 * DAY,
+      terminalAt: NOW - 94 * DAY,
+      dirtySeq: 1,
+      projectedSeq: 1,
+      lastProjectedAt: NOW - 90 * DAY,
+      updatedAt: NOW,
+    })
+    // Pure internal host: ONLY `host-ref`, NO `invoked`, NO own row in `observation_units`.
+    await insertOne(harness.db, observationUnitFacts, {
+      unitId: 'case-backfill',
+      kind: 'host-ref',
+      rowKey: 'internal-host-95d',
+      kVariant: '',
+      seq: 0,
+      startedAt: NOW - 100 * DAY,
+      type: 'digital-employee',
+      capability: 'emp-1',
+      unitStatus: 'succeeded',
+      kRef: 'internal-host-95d',
+      kStatus: 'present',
+    })
+    // Tool workflow invoked by case: BOTH `host-ref` AND `invoked`, NO own row yet (casePage ran before taskPage).
+    await insertOne(harness.db, observationUnitFacts, {
+      unitId: 'case-backfill',
+      kind: 'host-ref',
+      rowKey: 'tool-wf-unprojected',
+      kVariant: '',
+      seq: 0,
+      startedAt: NOW - 100 * DAY,
+      type: 'digital-employee',
+      capability: 'emp-1',
+      unitStatus: 'succeeded',
+      kRef: 'tool-wf-unprojected',
+      kStatus: 'present',
+    })
+    await insertOne(harness.db, observationUnitFacts, {
+      unitId: 'case-backfill',
+      kind: 'invoked',
+      rowKey: 'tool-wf-unprojected',
+      kVariant: '',
+      seq: 0,
+      startedAt: NOW - 100 * DAY,
+      type: 'digital-employee',
+      capability: 'emp-1',
+      unitStatus: 'succeeded',
+      kRef: 'tool-wf-unprojected',
+    })
+
+    const notReady = await participant.notReadyRoots(
+      harness.db,
+      [
+        {
+          rootTaskId: 'internal-host-95d',
+          taskIds: ['internal-host-95d'],
+          lastFinishedAt: NOW - 95 * DAY,
+          tasks: [
+            {
+              taskId: 'internal-host-95d',
+              startedAt: NOW - 96 * DAY,
+              finishedAt: NOW - 95 * DAY,
+            },
+          ],
+        },
+        {
+          rootTaskId: 'tool-wf-unprojected',
+          taskIds: ['tool-wf-unprojected'],
+          lastFinishedAt: NOW - 95 * DAY,
+          tasks: [
+            {
+              taskId: 'tool-wf-unprojected',
+              startedAt: NOW - 96 * DAY,
+              finishedAt: NOW - 95 * DAY,
+            },
+          ],
+        },
+      ],
+      { preview: false },
+    )
+    expect([...notReady]).toEqual(['tool-wf-unprojected'])
+    // Non-preview pass queued a placeholder mark (`archive`) for the unprojected tool workflow.
+    const readiness = await store.readiness(['tool-wf-unprojected', 'internal-host-95d'])
+    expect(readiness.rows.get('tool-wf-unprojected')).toMatchObject({
+      unitId: 'tool-wf-unprojected',
+      rowState: 'placeholder',
+      current: false,
+    })
+    expect(readiness.rows.has('internal-host-95d')).toBe(false)
+    expect(readiness.invokedTasks.has('tool-wf-unprojected')).toBe(true)
+    expect(readiness.invokedTasks.has('internal-host-95d')).toBe(false)
   })
 })

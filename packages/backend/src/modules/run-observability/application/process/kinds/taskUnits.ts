@@ -126,7 +126,8 @@ export function gateOfTaskRound(
     kind: row.kind,
     subject: { kind: 'node-run', id: row.gateNodeRunId },
     // Rounds of a called task must never be numbered together with the unit's own.
-    instanceKey: inherited ? `${row.taskId}\u0000${row.instanceKey}` : row.instanceKey,
+    // RFC-633: PostgreSQL text cannot hold NUL, so separate with ASCII unit separator (\u001f).
+    instanceKey: inherited ? `${row.taskId}\u001f${row.instanceKey}` : row.instanceKey,
     ordinal: row.ordinal,
     void: row.void,
     ...(inherited ? { inherited: true, childTaskId: row.taskId } : {}),

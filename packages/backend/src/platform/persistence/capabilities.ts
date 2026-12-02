@@ -35,7 +35,7 @@
 // 不是隔离级别。
 
 import { rawExec, rawFirst } from '@/platform/persistence/queryHelpers'
-import { sql, type SQL, type SQLWrapper } from 'drizzle-orm'
+import { inArray, sql, type SQL, type SQLWrapper } from 'drizzle-orm'
 import { SQLiteSyncDialect } from 'drizzle-orm/sqlite-core'
 import type { Column, Table } from 'drizzle-orm'
 
@@ -119,11 +119,17 @@ export interface EngineCapabilities {
   deleteByCandidates(table: Table, idColumn: Column, candidates: SQL): SQL
 
   /**
-   * 锁住聚合根，供「读—改—写」用。PG 渲染 `SELECT … FOR UPDATE`；SQLite no-op（已独占）。
+   * 锁住聚合根（单条或按主键升序批量锁定），供「读—改—写」用。PG 渲染 `SELECT … FOR UPDATE`；
+   * SQLite no-op（已独占）。
    * **写法纪律**：读—改—写中间不锁的形状在 SQLite 上碰巧正确、在 PG 上是竞态——合一时必须改成
    * 先调这个，不能原样搬。
    */
-  lockAggregateRoot(tx: PersistenceTx, table: Table, idColumn: Column, id: string): Promise<void>
+  lockAggregateRoot(
+    tx: PersistenceTx,
+    table: Table,
+    idColumn: Column,
+    id: string | readonly string[],
+  ): Promise<void>
 
   /**
    * RFC-370 v3 — hold an aggregate root against **transitions** for the rest of the
@@ -225,6 +231,26 @@ export interface EngineCapabilities {
   uniqueViolationTarget(error: unknown): string | undefined
 
   /**
+   * RFC-633 §8.2 (T2, D4) — exact nearest-rank ordered quantiles (rank ⌈(numerator/denominator)·n⌉)
+   * over a subquery exposing nullable numeric column `v` (NULLs excluded) and zero or more grouping
+   * columns (`groupColumns`, validated SQL identifiers). Returns one row per non-empty group with
+   * the grouping columns, `n` (count), `total` (sum of `v`), and one column per requested rank.
+   *
+   * - PostgreSQL: `percentile_disc(ARRAY[...]) WITHIN GROUP (ORDER BY r.v)` in a single grouped
+   *   ordered-set aggregate.
+   * - SQLite: `ROW_NUMBER() OVER (...)` + `COUNT(*) OVER (...)` with exact integer rank arithmetic.
+   */
+  orderedRank(input: {
+    readonly values: SQL
+    readonly groupColumns: readonly string[]
+    readonly ranks: readonly {
+      readonly alias: string
+      readonly numerator: number
+      readonly denominator: number
+    }[]
+  }): SQL
+
+  /**
    * 同步读一行（不经事件循环）。SQLite 驱动本身同步：直接读文件，跨进程写者（CLI 建号 / 改权）立即可见；
    * PG 无法同步网络读，返回 undefined——调用方退回本进程缓存等替代面。返回 null 表示查到了但没有行。
    * 只给确实必须在当前 tick 判定的路径（RFC-305 的 WS 出站授权围栏）；别的读一律走异步。
@@ -237,6 +263,36 @@ export interface EngineCapabilities {
 // ─────────────────────────────────────────────────────────────────────────────
 
 const LIKE_ESCAPE = '\\'
+const SQL_IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/
+
+function validateOrderedRank(input: {
+  readonly groupColumns: readonly string[]
+  readonly ranks: readonly {
+    readonly alias: string
+    readonly numerator: number
+    readonly denominator: number
+  }[]
+}): void {
+  for (const col of input.groupColumns) {
+    if (!SQL_IDENT.test(col)) throw new Error(`orderedRank: invalid group column ${col}`)
+  }
+  if (input.ranks.length === 0) throw new Error('orderedRank: at least one rank is required')
+  for (const rank of input.ranks) {
+    if (!SQL_IDENT.test(rank.alias))
+      throw new Error(`orderedRank: invalid rank alias ${rank.alias}`)
+    if (
+      !Number.isSafeInteger(rank.numerator) ||
+      !Number.isSafeInteger(rank.denominator) ||
+      rank.numerator <= 0 ||
+      rank.denominator <= 0 ||
+      rank.numerator > rank.denominator
+    ) {
+      throw new Error(
+        `orderedRank: invalid rank fraction ${rank.numerator}/${rank.denominator} for ${rank.alias}`,
+      )
+    }
+  }
+}
 
 /**
  * `jsonMemberText` 的成员名闭集。两个引擎的 JSON 取值都要把成员名嵌进 SQL 文本
@@ -410,6 +466,37 @@ export function createSqliteCapabilities(): EngineCapabilities {
       classifySqliteError(error) === 'unique-violation'
         ? (firstMessageCapture(error, /UNIQUE constraint failed:\s*([^\n]+?)\s*$/) ?? '')
         : undefined,
+    orderedRank: (input) => {
+      validateOrderedRank(input)
+      const rankSelects = sql.raw(
+        input.ranks
+          .map(
+            (rank) =>
+              `MAX(CASE WHEN q.rn = (${rank.numerator} * q.n + ${rank.denominator - 1}) / ${rank.denominator} THEN q.v END) AS ${rank.alias}`,
+          )
+          .join(', '),
+      )
+      if (input.groupColumns.length === 0) {
+        return sql`SELECT MAX(q.n) AS n, SUM(q.v) AS total, ${rankSelects}
+          FROM (
+            SELECT r.v AS v,
+              ROW_NUMBER() OVER (ORDER BY r.v) AS rn,
+              COUNT(*) OVER () AS n
+            FROM (${input.values}) r WHERE r.v IS NOT NULL
+          ) q HAVING COUNT(*) > 0`
+      }
+      const rCols = sql.raw(input.groupColumns.map((col) => `r.${col} AS ${col}`).join(', '))
+      const qCols = sql.raw(input.groupColumns.map((col) => `q.${col} AS ${col}`).join(', '))
+      const partBy = sql.raw(input.groupColumns.map((col) => `r.${col}`).join(', '))
+      const groupBy = sql.raw(input.groupColumns.map((col) => `q.${col}`).join(', '))
+      return sql`SELECT ${qCols}, MAX(q.n) AS n, SUM(q.v) AS total, ${rankSelects}
+        FROM (
+          SELECT ${rCols}, r.v AS v,
+            ROW_NUMBER() OVER (PARTITION BY ${partBy} ORDER BY r.v) AS rn,
+            COUNT(*) OVER (PARTITION BY ${partBy}) AS n
+          FROM (${input.values}) r WHERE r.v IS NOT NULL
+        ) q GROUP BY ${groupBy}`
+    },
     readRowSync: (db, query) => {
       const compiled = sqliteDialect.sqlToQuery(query)
       const row = (db as unknown as DbClient).$client
@@ -471,7 +558,18 @@ export function createPostgresqlCapabilities(): EngineCapabilities {
     deleteByCandidates: (table, idColumn, candidates) =>
       sql`with candidates as (${candidates}) delete from ${table} using candidates where ${idColumn} = candidates.id returning ${idColumn} as ${sql.identifier('id')}`,
     async lockAggregateRoot(tx, table, idColumn, id) {
-      await rawExec(tx, sql`select 1 from ${table} where ${idColumn} = ${id} for update`)
+      if (typeof id === 'string') {
+        await rawExec(tx, sql`select 1 from ${table} where ${idColumn} = ${id} for update`)
+        return
+      }
+      const ordered = [...new Set(id)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+      for (let offset = 0; offset < ordered.length; offset += SQL_IN_CHUNK) {
+        const part = ordered.slice(offset, offset + SQL_IN_CHUNK)
+        await rawExec(
+          tx,
+          sql`select 1 from ${table} where ${inArray(idColumn, part)} order by ${idColumn} asc for update`,
+        )
+      }
     },
     async holdAggregateRoot(tx, table, idColumn, id) {
       await rawExec(tx, sql`select 1 from ${table} where ${idColumn} = ${id} for key share`)
@@ -537,6 +635,39 @@ export function createPostgresqlCapabilities(): EngineCapabilities {
       return 'other'
     },
     uniqueViolationTarget: (error) => postgresqlUniqueViolationConstraint(error),
+    orderedRank: (input) => {
+      validateOrderedRank(input)
+      const probs = sql.raw(
+        input.ranks
+          .map(
+            (rank) =>
+              `(${rank.numerator}::double precision / ${rank.denominator}::double precision)`,
+          )
+          .join(', '),
+      )
+      const rankSelects = sql.raw(
+        input.ranks.map((rank, index) => `q._ranks[${index + 1}] AS ${rank.alias}`).join(', '),
+      )
+      if (input.groupColumns.length === 0) {
+        return sql`SELECT q.n AS n, q.total AS total, ${rankSelects}
+          FROM (
+            SELECT COUNT(*) AS n, SUM(r.v) AS total,
+              percentile_disc(ARRAY[${probs}]) WITHIN GROUP (ORDER BY r.v) AS _ranks
+            FROM (${input.values}) r WHERE r.v IS NOT NULL
+            HAVING COUNT(*) > 0
+          ) q`
+      }
+      const rCols = sql.raw(input.groupColumns.map((col) => `r.${col} AS ${col}`).join(', '))
+      const qCols = sql.raw(input.groupColumns.map((col) => `q.${col} AS ${col}`).join(', '))
+      const groupBy = sql.raw(input.groupColumns.map((col) => `r.${col}`).join(', '))
+      return sql`SELECT ${qCols}, q.n AS n, q.total AS total, ${rankSelects}
+        FROM (
+          SELECT ${rCols}, COUNT(*) AS n, SUM(r.v) AS total,
+            percentile_disc(ARRAY[${probs}]) WITHIN GROUP (ORDER BY r.v) AS _ranks
+          FROM (${input.values}) r WHERE r.v IS NOT NULL
+          GROUP BY ${groupBy}
+        ) q`
+    },
     // 网络驱动没有同步读；围栏类调用方退回本进程缓存（RFC-349 V1 的既有形态）。
     readRowSync: () => undefined,
   } satisfies EngineCapabilities))

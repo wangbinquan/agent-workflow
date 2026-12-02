@@ -21,7 +21,6 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { TASK_DEFINITION_HOSTS } from '@agent-workflow/shared'
-import { eq } from 'drizzle-orm'
 import { createProcessTaskFacts } from '@/modules/task-execution/composition/processFacts'
 import { visibleTaskIdsFor } from '@/modules/task-execution/infrastructure/taskAuthorization'
 import {
@@ -33,7 +32,12 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { describeEachProvider } from './helpers/eachProvider'
-import { taskFixture, workflowFixture, type TaskFixtureSpec } from './helpers/model'
+import {
+  patchTaskFixture,
+  taskFixture,
+  workflowFixture,
+  type TaskFixtureSpec,
+} from './helpers/model'
 import { taskChildrenFixture } from './helpers/model/taskChildren'
 
 const MINUTE = 60_000
@@ -402,8 +406,7 @@ describeEachProvider('RFC-633 process task facts for the statistics projection',
           subjectKind: 'workflow',
         },
       ])
-      const { tasks } = tablesOf(db)
-      await db.update(tasks).set({ parentTaskId: 'cyc-b' }).where(eq(tasks.id, 'cyc-a'))
+      await patchTaskFixture(db, { id: 'cyc-a' }, { parentTaskId: 'cyc-b' })
 
       const facts = factsOf(db)
       const [deep, shallow] = await facts.ancestors([name(69), name(10)])

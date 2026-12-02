@@ -35,6 +35,7 @@ const DECODED_BY_CALLER: Record<string, Record<string, string>> = {
       'RFC-359 W4-D19c 的 `greatest` 能力：SQLite 分支渲染的是**两参数的标量** max(a, b)（SQLite 只有多参数' +
       '形态才是标量函数，单参数才是聚合），PG 分支渲染 greatest(a, b)。它用在 onConflictDoUpdate 的 set 子句里' +
       '让游标只前进不后退，根本不是投影列——没有值回到 JS 侧，也就没有可解码的东西。',
+    n: 'RFC-633 T2 `orderedRank` 能力：返回含 n/total/分位列的查询片段，全部调用方经 num()/numOrNull() 解码。',
   },
   'modules/integration/infrastructure/webhookDeliveryQueries.ts': {
     '?':
@@ -74,6 +75,102 @@ const DECODED_BY_CALLER: Record<string, Record<string, string>> = {
     facet_all: 'page.ts normalizes all four aggregate facet fields with numericOrZero().',
     workflow_name:
       'Fast page queries share page.ts and projection.ts numeric() / numericOrZero() decoders.',
+  },
+  // RFC-633: projection store and SQL statistics queries pass every rawRows numeric column through num()/numOrNull()/intNum().
+  'modules/run-observability/infrastructure/projection/projectionStore.ts': {
+    reason: 'backlog() decodes units and first_at through num() / numOrNull().',
+    units: 'backlog() decodes failed units count through num().',
+  },
+  'modules/run-observability/infrastructure/statistics/employeeQueries.ts': {
+    '?': 'bucket() helper SQL fragment embedded inside caseSums(), which decodes every column via num().',
+    g: 'caseSums() decodes every unit, outcome, block, feedback, and operation count via num().',
+    reason: 'blockReasons() decodes units via num().',
+    ended_settled: 'approvals() decodes ended_settled via num().',
+    stage: 'roundsByItem() decodes rounds and attempts via num().',
+    merged: 'cycle() decodes merged and split via num().',
+  },
+  'modules/run-observability/infrastructure/statistics/gateQueries.ts': {
+    user_id: 'peopleOf() decodes decisions, comments, and answers via num().',
+    all_rounds:
+      'review/clarify/completion/planConfirm summary queries decode every aggregate via num()/numOrNull().',
+    ordinal: 'clarify ordinal query decodes round/answer counts via num().',
+    stage: 'per-stage gate summary queries decode every count/sum via num().',
+    maps: 'mindmap summary query decodes map/question/depth/maturity counts via num().',
+    duration_sum: 'mindmap follow-up query decodes duration_sum/tokens/calls via num().',
+    extra_sum: 'rework/extra-rounds query decodes extra_sum/extra_rounds via num().',
+  },
+  'modules/run-observability/infrastructure/statistics/jobQueries.ts': {
+    x: 'changedSince() checks row presence only; no numeric column returned.',
+    units: 'count() decodes units via num().',
+  },
+  'modules/run-observability/infrastructure/statistics/lists/actualQueries.ts': {
+    task_id: 'actualQueries aggregates decode tokens/cost/calls via num().',
+    place_kind: 'actualQueries breakdown aggregates decode tokens/cost/calls via num().',
+    units: 'actualQueries unit count query decodes units via num().',
+  },
+  'modules/run-observability/infrastructure/statistics/lists/callTableQueries.ts': {
+    total: 'callTableQueries totals query decodes total/tokens/cost/calls via num().',
+  },
+  'modules/run-observability/infrastructure/statistics/lists/liveQueries.ts': {
+    running: 'liveQueries counts query decodes running/waiting/interrupted via num().',
+    total: 'liveQueries count queries decode total via num().',
+    oldest: 'liveQueries oldest wait query decodes oldest via numOrNull().',
+    lo: 'liveQueries open-wait query decodes span totals via num().',
+    earlier_rows: 'liveQueries earlier-rows query decodes count via num().',
+  },
+  'modules/run-observability/infrastructure/statistics/lists/scopeListQueries.ts': {
+    unit_type: 'scopeListQueries groups query decodes unit counts via num().',
+    revision: 'scopeListQueries versions query decodes unit counts via num().',
+  },
+  'modules/run-observability/infrastructure/statistics/lists/unitListQueries.ts': {
+    total: 'unitListQueries count query decodes total via num().',
+  },
+  'modules/run-observability/infrastructure/statistics/lists/unitReads.ts': {
+    units: 'unitReads count query decodes units via num().',
+  },
+  'modules/run-observability/infrastructure/statistics/miscQueries.ts': {
+    MATERIALIZED:
+      'invoked-by-stage query CTE (`WITH k AS MATERIALIZED`) decodes tasks/tokens/cost via num().',
+    task_id: 'invoked query decodes tokens/cost/calls via num().',
+    total: 'resolvedAlerts count query decodes total via num().',
+    revision: 'revisions query decodes units via num().',
+    type: 'queryCapabilityGroups() decodes units and max_started via num().',
+    units: 'note/count queries decode every unit/run count via num().',
+    k: 'bucket/trend queries decode every point aggregate via num()/numOrNull().',
+    kind: 'onlyCandidates queries decode counts via num().',
+    grp: 'candidateKeys() / newestSlicePerGroup() aggregates decode numeric columns via num().',
+  },
+  'modules/run-observability/infrastructure/statistics/sampleQueries.ts': {
+    '?': 'dynamic status-column fragment inside unitGrainParts(); callers decode via num().',
+    g: 'unitGrainParts() queries decode every sum/count/quantile via num()/numOrNull().',
+    grp: 'partGrainParts()/causeAndSystemParts()/gateParts() decode every aggregate via num()/numOrNull().',
+    MATERIALIZED:
+      'partGrainParts() 4-in-1 cause CTE (`WITH pu AS MATERIALIZED`) decodes every count/sum/quantile via num()/numOrNull().',
+    sys_kind:
+      'partGrainParts() system-work breakdown fallback decodes tokens/cost/calls via num().',
+    units: 'partGrainParts() optional COUNT(DISTINCT unit_id) fragment decoded via num().',
+    retries: 'partGrainParts() call-runs fragment decoded via num().',
+    unit_id:
+      'per-unit subqueries feed quantiles/totals whose outputs pass through num()/numOrNull().',
+  },
+  'modules/run-observability/infrastructure/statistics/sqlParts.ts': {
+    unit_id: 'liveUnitUsageSql() CTE rows are summed and decoded via num() in callers.',
+  },
+  'modules/run-observability/infrastructure/statistics/stageQueries.ts': {
+    stage:
+      'stageQueries aggregates decode every run/call/token/cost/wait/wrapper count via num()/numOrNull().',
+    g: 'stageQueries duration quantile input feeds quantilesSql() decoded via num()/numOrNull().',
+    units: 'queryStageTotals() optional COUNT(DISTINCT unit_id) fragment decoded via num().',
+    units_run: 'queryStageTotals() execution query decodes units_run/runs/active_ms via num().',
+    unit_id: 'queryStageTotals() touched/tokens distinct-unit counts are decoded via num().',
+    asking_units: 'queryStageTotals() clarify counts decode asking_units/rounds via num().',
+  },
+  'modules/run-observability/infrastructure/statistics/workgroupQueries.ts': {
+    g: 'unitSums() queries decode every unit/execution/source/clarify aggregate via num().',
+    rounds: 'rounds() distribution query decodes rounds and units via num().',
+    round: 'rounds() per-round query decodes assignments/tokens/duration aggregates via num().',
+    stage: 'members() query decodes present/assignments/clarify/protocol aggregates via num().',
+    actor: 'actors() query decodes tokens and cost via num().',
   },
 }
 

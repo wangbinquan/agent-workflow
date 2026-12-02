@@ -1201,8 +1201,8 @@ describe('RFC-630 who may see what', () => {
     ).toMatchObject({ items: [], total: 0 })
     expect(await queries.live(nobody, ObservationLiveQuerySchema.parse({}))).toMatchObject({
       counts: { running: 0, waiting: 0, interrupted: 0, openAlerts: 0 },
-      waiting: [],
-      alerts: [],
+      waiting: { items: [], total: 0 },
+      alerts: { items: [], total: 0 },
     })
     const scopes = await queries.scopes(nobody, ObservationScopesQuerySchema.parse(WINDOW))
     expect(scopes.types.every((entry) => entry.units === 0)).toBe(true)

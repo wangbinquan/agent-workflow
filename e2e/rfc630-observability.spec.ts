@@ -214,8 +214,7 @@ test('the eight routes answer for the real tasks, scope "all" adds up, and a wro
 
   const live = await harness.api<ObservationLive>(`${OBSERVATION}/live`)
   expect(live.counts.waiting).toBeGreaterThanOrEqual(1)
-  expect(live.truncated).toEqual({ open: false, interrupted: false, alerts: false })
-  expect(live.waiting.find((row) => row.unit.id === review.taskId)).toMatchObject({
+  expect(live.waiting.items.find((row) => row.unit.id === review.taskId)).toMatchObject({
     kind: 'review',
     capability: { id: review.workflowId, name: review.workflowName },
   })
@@ -568,6 +567,7 @@ test('钱花在哪: Everything › Cost drilled type › capability › stage, e
     en.dimension.agent,
   )
   await expectAddress(page, { only: 'stage:explain', by: 'agent' })
+  await settled(page)
   await level(stage, en.dimension.agent)
 })
 

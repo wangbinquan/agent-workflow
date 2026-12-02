@@ -117,8 +117,12 @@ const sumOf = (values: readonly number[]) => values.reduce((total, value) => tot
 
 /** Rows that share a key are one row: their counts add up (an assembler may emit them split). */
 class RowCollector {
-  private readonly rows = new Map<string, { kind: ProjectionFactKind; rowKey: string; values: Record<string, unknown> }>()
-  private order = 0
+  private readonly rows = new Map<
+    string,
+    { kind: ProjectionFactKind; rowKey: string; values: Record<string, unknown> }
+  >()
+  /** Per-kind sequence counter so adding one row of kind A never shifts `seq` of kind B (design §3.7). */
+  private readonly orderByKind = new Map<ProjectionFactKind, number>()
   private readonly seqOf = new Map<string, number>()
 
   constructor(
@@ -139,11 +143,12 @@ class RowCollector {
     const existing = this.rows.get(identity)
     if (existing === undefined) {
       this.rows.set(identity, { kind, rowKey, values: { ...values } })
-      this.seqOf.set(identity, this.order++)
+      const next = this.orderByKind.get(kind) ?? 0
+      this.orderByKind.set(kind, next + 1)
+      this.seqOf.set(identity, next)
       return
     }
-    if (additive.length === 0)
-      throw new Error(`projection row ${kind}/${rowKey} produced twice`)
+    if (additive.length === 0) throw new Error(`projection row ${kind}/${rowKey} produced twice`)
     for (const field of additive) {
       const value = values[field]
       if (typeof value !== 'number') continue
@@ -340,7 +345,12 @@ export function flattenUnit(input: FlattenInput): ProjectedUnit {
   for (const execution of facts.executions) {
     rows.add(
       'execution',
-      rowKeyOf([execution.stageKey, execution.cause, execution.systemKind ?? null, execution.round]),
+      rowKeyOf([
+        execution.stageKey,
+        execution.cause,
+        execution.systemKind ?? null,
+        execution.round,
+      ]),
       {
         kStage: execution.stageKey,
         kCause: execution.cause,

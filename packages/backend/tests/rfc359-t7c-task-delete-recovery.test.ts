@@ -279,7 +279,7 @@ test('源码锁：PG daemon 在可用性闸之后、HTTP 之前续做 delete 认
     failure: 'best-effort',
   })
   expect(bootImplementation(daemon, 'task-delete-recovery')).toMatch(
-    /await recoverInterruptedTaskDeletes\(\s*input\.db,\s*taskExecutionProvider\.executionPermits,\s*undefined,\s*input\.taskDeletionEffects,?\s*\)/,
+    /await recoverInterruptedTaskDeletes\(\s*input\.db,\s*taskExecutionProvider\.executionPermits,\s*undefined,\s*input\.taskDeletionEffects,(?:\s*\/\/[^\n]*\n)*\s*statistics\.deletion,?\s*\)/,
   )
   // RFC-476: the deletion moved into task-execution (`infrastructure/taskDelete.ts`); the boot step takes the
   // recovery from task-execution's boot recovery composition, which re-exports the one implementation.

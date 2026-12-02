@@ -120,7 +120,14 @@ export function callPlacesOf(
     if (call.purpose === 'system') {
       const followup =
         run === undefined && call.systemKind === CLARIFY_FOLLOWUP_KIND
-          ? attributed.get(call.id)
+          ? (attributed.get(call.id) ??
+            facts.gates.find(
+              (gate) =>
+                gate.kind === 'clarify' &&
+                gate.inherited !== true &&
+                gate.openedAt <= call.startedAt &&
+                (gate.closedAt === null || call.startedAt <= gate.closedAt),
+            )?.stageKey)
           : undefined
       return {
         callId: call.id,

@@ -272,7 +272,6 @@ export function useObservationLiveRefresh(options: {
 }): ObservationLiveState {
   const client = useQueryClient()
   const seenRef = useRef(new Map<string, number>())
-  const caughtUpRef = useRef(new Map<string, number>())
   const openedRef = useRef(false)
   const mountedAtRef = useRef<number | null>(null)
   useEffect(() => {
@@ -284,6 +283,8 @@ export function useObservationLiveRefresh(options: {
   })
   const [lag, setLag] = useState<ObservationLiveState['lag']>(null)
   const [backfill, setBackfill] = useState<ObservationLiveState['backfill']>(null)
+  const lagRef = useRef<ObservationLiveState['lag']>(null)
+  const backfillRef = useRef<ObservationLiveState['backfill']>(null)
 
   const rules: WsInvalidationRules<ObservationWsMessage> = {
     'observation.changed': (message) => {
@@ -299,13 +300,21 @@ export function useObservationLiveRefresh(options: {
     'observation.backfill': (message) => {
       const now = Date.now()
       // The page re-renders only when what it shows moves: the whole percent or the covered start.
-      setBackfill((previous) =>
-        previous !== null &&
-        previous.coveredFrom === message.coveredFrom &&
-        wholePercent(previous.done, previous.total) === wholePercent(message.done, message.total)
-          ? previous
-          : { done: message.done, total: message.total, coveredFrom: message.coveredFrom, at: now },
-      )
+      const previous = backfillRef.current
+      if (
+        previous === null ||
+        previous.coveredFrom !== message.coveredFrom ||
+        wholePercent(previous.done, previous.total) !== wholePercent(message.done, message.total)
+      ) {
+        const next = {
+          done: message.done,
+          total: message.total,
+          coveredFrom: message.coveredFrom,
+          at: now,
+        }
+        backfillRef.current = next
+        setBackfill(next)
+      }
       void client.invalidateQueries(
         {
           queryKey: OBSERVATION_STATS_QUERY,
@@ -316,12 +325,15 @@ export function useObservationLiveRefresh(options: {
     },
     'observation.lag': (message) => {
       // Likewise: only a change of the whole seconds the page could say.
-      setLag((previous) =>
-        previous !== null &&
-        Math.round(previous.lagMs / 1_000) === Math.round(message.lagMs / 1_000)
-          ? previous
-          : { lagMs: message.lagMs, at: Date.now() },
-      )
+      const previous = lagRef.current
+      if (
+        previous === null ||
+        Math.round(previous.lagMs / 1_000) !== Math.round(message.lagMs / 1_000)
+      ) {
+        const next = { lagMs: message.lagMs, at: Date.now() }
+        lagRef.current = next
+        setLag(next)
+      }
     },
   }
 
@@ -347,20 +359,45 @@ export function useObservationLiveRefresh(options: {
     },
   )
 
-  // Version catch-up, outside the cache's own notification so the refetch starts after it.
+  // Bounded backoff catch-up retries: when the server's SWR `resultCache` returns the previous
+  // version while recomputing the new one (or waiting out its cooldown), retrying with bounded
+  // backoff converges well within AC-3 (10 s) without ever looping indefinitely.
+  const catchUpDelaysMs = [250, 750, 1_500, 3_000] as const
   useEffect(() => {
     if (!options.enabled) return
-    return client.getQueryCache().subscribe((event) => {
+    const attempts = new Map<string, { target: number; count: number; timer: number | null }>()
+    const clearEntry = (queryHash: string) => {
+      const entry = attempts.get(queryHash)
+      if (entry?.timer !== null && entry !== undefined) window.clearTimeout(entry.timer)
+      attempts.delete(queryHash)
+    }
+    const unsubscribe = client.getQueryCache().subscribe((event) => {
       if (event.type !== 'updated' || event.action.type !== 'success') return
       if (ownRef.current) return
       const { queryKey, queryHash } = event.query
       const target = observationCatchUpTarget(queryKey, event.query.state.data, seenRef.current)
-      if (target === null || caughtUpRef.current.get(queryHash) === target) return
-      caughtUpRef.current.set(queryHash, target)
-      window.setTimeout(() => {
+      if (target === null) {
+        clearEntry(queryHash)
+        return
+      }
+      const existing = attempts.get(queryHash)
+      if (existing !== undefined && existing.target !== target) {
+        clearEntry(queryHash)
+      }
+      const current = attempts.get(queryHash) ?? { target, count: 0, timer: null }
+      if (current.timer !== null || current.count >= catchUpDelaysMs.length) return
+      const delay = catchUpDelaysMs[current.count]!
+      current.count += 1
+      current.timer = window.setTimeout(() => {
+        current.timer = null
         void client.invalidateQueries({ queryKey, exact: true }, { cancelRefetch: false })
-      }, 0)
+      }, delay)
+      attempts.set(queryHash, current)
     })
+    return () => {
+      unsubscribe()
+      for (const queryHash of [...attempts.keys()]) clearEntry(queryHash)
+    }
   }, [client, options.enabled])
 
   // While the channel is down, every 30 seconds.

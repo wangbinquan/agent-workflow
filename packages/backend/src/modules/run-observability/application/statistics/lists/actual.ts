@@ -26,7 +26,6 @@ import {
   type ObservationUnitType,
   type ObservationViewerScope,
 } from '@agent-workflow/shared'
-import type { Actor } from '@/auth/actor'
 import type {
   ProcessTaskUnitKind,
   ProcessTaskUnitRow,
@@ -41,7 +40,12 @@ import {
 } from '../../../domain/process/actualSpend'
 import { capabilityKeyOf } from '../../../domain/process/model'
 import type { CallModelKey } from '../../ports/callStore'
-import { canReadTasks, observationUnsupported, viewerOf } from '../../process/observationApi'
+import {
+  canReadTasks,
+  observationUnsupported,
+  viewerOf,
+  type ObservationCaller,
+} from '../../process/observationApi'
 import type { ProcessSources } from '../../process/sources'
 import { coveredWindow, observationNotCovered, scopeKeyOf } from '../coverage'
 import { LIST_UNIT_TYPES } from './listCommon'
@@ -120,7 +124,7 @@ export function actualRequestOf(
 
 export function createProjectedActual(
   deps: ProjectedActualDeps,
-): (actor: Actor, query: ObservationActualQuery) => Promise<ObservationActual | null> {
+): (actor: ObservationCaller, query: ObservationActualQuery) => Promise<ObservationActual | null> {
   const { sources } = deps
 
   /** The newest visible tasks of one capability, whenever they started. */

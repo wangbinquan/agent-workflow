@@ -301,6 +301,8 @@ function partKeysOf(
       for (const item of items) {
         for (const slice of item.facts.usage)
           if (slice.cause === 'system') kinds.add(processSystemWorkOfCall(slice.systemKind))
+        for (const slice of item.facts.models)
+          if (slice.cause === 'system') kinds.add(processSystemWorkOfCall(slice.systemKind))
         for (const execution of item.facts.executions)
           if (execution.cause === 'system') kinds.add(processSystemWorkOfCall(execution.systemKind))
       }

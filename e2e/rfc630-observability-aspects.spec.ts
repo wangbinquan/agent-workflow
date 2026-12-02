@@ -790,7 +790,9 @@ test('without tasks:read there is no entry and the routes refuse; a viewer of th
   )
   expect(units.items.map((row) => row.unitId)).toEqual([own.taskId])
   const live = await harness.api<ObservationLive>(`${OBSERVATION}/live`, undefined, user.token)
-  expect(live.waiting.map((row) => [row.unit.id, row.handlerUserId])).toEqual([[own.taskId, null]])
+  expect(live.waiting.items.map((row) => [row.unit.id, row.handlerUserId])).toEqual([
+    [own.taskId, null],
+  ])
   const foreign = await harness.request(
     `${OBSERVATION}/units/workflow/${workflow.taskId}`,
     user.token,

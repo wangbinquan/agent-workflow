@@ -40,12 +40,25 @@ import {
   type ObservationTrendPoint,
   type ProcessHint,
   type ProcessStageKind,
+  type WorkflowDefinition,
 } from '@agent-workflow/shared'
-import type { Actor } from '@/auth/actor'
 import { previousWindow } from '../../domain/process/compare'
-import { HINT_THRESHOLDS, hintsAcrossCapabilities, observationHintOf, type HintStageOf } from '../../domain/process/hints'
-import { measuresOfAggregates, type MeasureAggregates } from '../../domain/process/measureAggregates'
-import { PLATFORM_MEASURES, type MeasureSpec, type PlatformCallTotals, type PlatformCalls } from '../../domain/process/measures'
+import {
+  HINT_THRESHOLDS,
+  hintsAcrossCapabilities,
+  observationHintOf,
+  type HintStageOf,
+} from '../../domain/process/hints'
+import {
+  measuresOfAggregates,
+  type MeasureAggregates,
+} from '../../domain/process/measureAggregates'
+import {
+  PLATFORM_MEASURES,
+  type MeasureSpec,
+  type PlatformCallTotals,
+  type PlatformCalls,
+} from '../../domain/process/measures'
 import { OBSERVATION_NO_CAPABILITY } from '@agent-workflow/shared'
 import type { ProcessStage } from '../../domain/process/model'
 import { isWrapperStage, specOfParts, stagesUnder } from '../../domain/process/parts'
@@ -56,7 +69,12 @@ import {
   withPlatformRows,
 } from '../../domain/process/platformBreakdown'
 import { NO_KEY, PLATFORM_ROW_KEY } from '../../domain/process/breakdown'
-import { observationUnsupported } from '../process/observationApi'
+import { workflowStageCatalog } from '../../domain/process/stages'
+import {
+  observationUnsupported,
+  type ObservationCaller,
+  type ObservationQueries,
+} from '../process/observationApi'
 import {
   assertOnlyOffered,
   bareCapabilityOf,
@@ -75,15 +93,17 @@ import { chunked, workflowNamesOf, type ProcessSources } from '../process/source
 import { EMPTY_AGGREGATES, type ProjectedSummaryFrame } from './baseSummary'
 import type { KindInput, KindStatistics } from './kinds'
 import type { ProjectionQueries } from './projectionQueries'
-import type {
-  PartRestriction,
-  SampleGrouping,
-  ScopeUnitRef,
-  StageRowRestriction,
-  StatisticsScope,
+import {
+  createPriorityGate,
+  withQueryPriority,
+  type PartRestriction,
+  type SampleGrouping,
+  type ScopeUnitRef,
+  type StageRowRestriction,
+  type StatisticsScope,
 } from './ports'
 import { coveredWindow, retentionFloorOf, scopeKeyOf } from './coverage'
-import { windowKeyOf } from './resultCache'
+import { createResultCache, windowCachePartsOf } from './resultCache'
 import { stableJson } from '../../domain/projection/rowDiff'
 
 export type UnitType = 'workflow' | 'workgroup' | 'agent' | 'digital-employee'
@@ -128,12 +148,13 @@ export interface ProjectedSummaryDeps {
       key: string,
       version: number,
       compute: () => Promise<CachedHints>,
+      bucket?: number,
     ): Promise<{ readonly value: CachedHints }>
   }
   /** The version of a scope (`scopeKeyOf`), for the hint cache. */
   readonly versionOf?: (scopeKey: string) => Promise<number>
   readonly defer?: (
-    actor: Actor,
+    actor: ObservationCaller,
     query: ObservationSummaryQuery,
     request: ObservationRequest,
   ) => Promise<ObservationSummaryDeferred | null>
@@ -165,29 +186,65 @@ function platformRowsOf(
 ): readonly PlatformCallTotals[] {
   if (platform == null) return []
   const narrowing = parts.filter((part) => !(part.kind === 'cause' && part.key === 'system'))
-  if (parts.some((part) => part.kind === 'stage' || (part.kind === 'cause' && part.key !== 'system')))
+  if (
+    parts.some((part) => part.kind === 'stage' || (part.kind === 'cause' && part.key !== 'system'))
+  )
     return []
   if (narrowing.length === 0) return platform.byKind
   if (narrowing.length > 1) return []
   const part = narrowing[0]!
   if (part.kind === 'agent') return platform.byAgent.filter((row) => row.key === part.key)
   if (part.kind === 'model') return platform.byModel.filter((row) => row.key === part.key)
-  return platform.byKind.filter((row) => processSystemWorkOfCall(row.systemKind ?? row.key) === part.key)
+  return platform.byKind.filter(
+    (row) => processSystemWorkOfCall(row.systemKind ?? row.key) === part.key,
+  )
 }
 
 const isEmptyMeasures = (measures: ObservationMeasures) =>
   measures.units === 0 &&
   measures.calls === 0 &&
   measures.costNano === 0 &&
-  measures.tokens.input + measures.tokens.cacheRead + measures.tokens.cacheWrite + measures.tokens.output === 0
+  measures.tokens.input +
+    measures.tokens.cacheRead +
+    measures.tokens.cacheWrite +
+    measures.tokens.output ===
+    0
 
 const costOrder = (a: ObservationBreakdownRow, b: ObservationBreakdownRow) =>
   b.measures.costNano - a.measures.costNano ||
   b.measures.units - a.measures.units ||
   a.key.localeCompare(b.key)
 
+/**
+ * Runs independent summary sub-tasks with bounded concurrency; every underlying port call is
+ * capped at <= 2 SQL statements and gated by `readLimiter` (4 page / 2 job), keeping PostgreSQL
+ * pool usage strictly under `poolMax` (16) while utilizing parallel cores on cold 5.2M reads.
+ */
+async function mapConcurrent<T, R>(
+  items: readonly T[],
+  limit: number,
+  fn: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length)
+  let cursor = 0
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (cursor < items.length) {
+      const index = cursor
+      cursor += 1
+      results[index] = await fn(items[index]!)
+    }
+  })
+  await Promise.all(workers)
+  return results
+}
+
 export function createProjectedSummary(deps: ProjectedSummaryDeps) {
   const { sources, loader, queries } = deps
+  // Statement-level preemptive priority gate across live page summaries and background hint
+  // refreshes: keeps PostgreSQL parallel query worker occupancy <= 3 (leaving CPU/buffer headroom
+  // for concurrent writes under active 5-view refresh) while letting shorter-window live updates
+  // (e.g. 7d) preempt longer-window refreshes (30d/90d) between individual SQL statements.
+  const liveSqlGate = createPriorityGate(1)
 
   const viewerKeyOf = (scope: StatisticsScope) =>
     scope.viewer.canReadAll ? 'all' : `user:${scope.viewer.userId}`
@@ -196,9 +253,12 @@ export function createProjectedSummary(deps: ProjectedSummaryDeps) {
     key: string,
     scopeKey: string,
     compute: () => Promise<CachedHints>,
+    bucket = 0,
+    gate?: (task: () => Promise<CachedHints>) => Promise<CachedHints>,
   ): Promise<CachedHints> {
-    if (deps.hintCache === undefined || deps.versionOf === undefined) return await compute()
-    return (await deps.hintCache.read(key, await deps.versionOf(scopeKey), compute)).value
+    const run = gate === undefined ? compute : () => gate(compute)
+    if (deps.hintCache === undefined || deps.versionOf === undefined) return await run()
+    return (await deps.hintCache.read(key, await deps.versionOf(scopeKey), run, bucket)).value
   }
 
   /** A capability's own hints through the cache (`KindInput.hintsCached`). */
@@ -208,18 +268,59 @@ export function createProjectedSummary(deps: ProjectedSummaryDeps) {
     frame: ProjectedSummaryFrame,
     scope: StatisticsScope,
     asOf: number,
+    gate?: (task: () => Promise<CachedHints>) => Promise<CachedHints>,
   ): KindInput['hintsCached'] {
     if (groupKey === null) return undefined
-    const key = `own|${viewerKeyOf(scope)}|${groupKey}|${windowKeyOf(scope, asOf, HINT_WINDOW_ALIGN_MS)}|${stableJson(
-      { attribute: request.attribute, compare: frame.compare },
-    )}`
+    const windowParts = windowCachePartsOf(scope, asOf, HINT_WINDOW_ALIGN_MS)
+    const key = `own|${viewerKeyOf(scope)}|${groupKey}|${windowParts.key}|${stableJson({
+      attribute: request.attribute,
+      compare: frame.compare,
+    })}`
     return async (compute) =>
       (
-        await readHints(key, `capability:${groupKey}`, async () => ({
-          hints: await compute(),
-          stages: [],
-        }))
+        await readHints(
+          key,
+          `capability:${groupKey}`,
+          async () => ({
+            hints: await compute(),
+            stages: [],
+          }),
+          windowParts.bucket,
+          gate,
+        )
       ).hints
+  }
+
+  /** Configured mindmap categories per stage from the scope's newest workflow definitions (design §2.2 #3). */
+  async function mindmapCategoriesOf(
+    scope: StatisticsScope,
+    capGroups: typeof queries.capabilityGroups,
+  ): Promise<Readonly<Record<string, readonly string[]>> | undefined> {
+    if (!scope.types.includes('workflow')) return undefined
+    const groups = (await capGroups(scope)).filter((group) => group.newest.type === 'workflow')
+    if (groups.length === 0) return {}
+    const defs = await queries.definitions(
+      groups.map((group) => ({
+        subjectKind: 'workflow' as const,
+        subjectId: group.newest.subjectId ?? group.newest.unitId,
+        revision: group.newest.subjectId === null ? 0 : (group.newest.subjectRevision ?? 0),
+      })),
+    )
+    const defByKey = new Map(defs.map((row) => [`${row.subjectId}\u0000${row.revision}`, row]))
+    const categories: Record<string, readonly string[]> = {}
+    for (const group of groups) {
+      const subjectId = group.newest.subjectId ?? group.newest.unitId
+      const revision = group.newest.subjectId === null ? 0 : (group.newest.subjectRevision ?? 0)
+      const catalog = defByKey.get(`${subjectId}\u0000${revision}`)?.catalog as
+        | { readonly definition?: WorkflowDefinition }
+        | undefined
+      if (catalog?.definition === undefined) continue
+      for (const [stageKey, names] of workflowStageCatalog(catalog.definition, [])
+        .mindmapCategories) {
+        if (!(stageKey in categories)) categories[stageKey] = [...names]
+      }
+    }
+    return categories
   }
 
   /** Current names of capabilities (design §2.2 #10): workflows and employees live, the others frozen. */
@@ -261,29 +362,26 @@ export function createProjectedSummary(deps: ProjectedSummaryDeps) {
     return out
   }
 
-  /** Breakdown rows of a dimension of the position or of the run: the units grouped. */
-  async function unitRows(input: {
-    readonly scope: StatisticsScope
-    readonly parts: readonly PartRestriction[]
-    readonly spec: MeasureSpec
-    readonly dimension: 'type' | 'capability' | 'origin' | 'owner' | 'version'
-    readonly filtered: boolean
-    readonly platform: PlatformCalls | null
-    readonly asOf: number
-    readonly extras: ReadonlyMap<string, ObservationCapabilityExtra> | null
-  }): Promise<ObservationBreakdownRow[]> {
+  /** Builds breakdown rows of a unit-level dimension from a precomputed `samples` result. */
+  async function unitRowsFromResult(
+    input: {
+      readonly scope: StatisticsScope
+      readonly parts: readonly PartRestriction[]
+      readonly spec: MeasureSpec
+      readonly dimension: 'type' | 'capability' | 'origin' | 'owner' | 'version'
+      readonly filtered: boolean
+      readonly platform: PlatformCalls | null
+      readonly asOf: number
+      readonly extras: ReadonlyMap<string, ObservationCapabilityExtra> | null
+      readonly capGroups: typeof queries.capabilityGroups
+    },
+    result: Awaited<ReturnType<ProjectionQueries['samples']>>,
+  ): Promise<ObservationBreakdownRow[]> {
     const { dimension, spec } = input
     const drill = dimension === 'type' || dimension === 'capability' || !input.filtered
-    const result = await queries.samples({
-      scope: input.scope,
-      parts: input.parts,
-      spec,
-      grouping: { kind: 'unit', dimension },
-      asOf: input.asOf,
-    })
     const refs =
       dimension === 'capability'
-        ? await capabilityRefs(await queries.capabilityGroups(input.scope))
+        ? await capabilityRefs(await input.capGroups(input.scope))
         : new Map<string, ObservationCapabilityRef>()
     const rows: ObservationBreakdownRow[] = []
     for (const [key, aggregates] of result.groups) {
@@ -318,7 +416,11 @@ export function createProjectedSummary(deps: ProjectedSummaryDeps) {
             label: null,
             sub: 'platform',
             drill,
-            measures: addPlatformMeasures(measuresOfAggregates(EMPTY_AGGREGATES, platformSpec), parts, spec.runsAre),
+            measures: addPlatformMeasures(
+              measuresOfAggregates(EMPTY_AGGREGATES, platformSpec),
+              parts,
+              spec.runsAre,
+            ),
             capability: { type: 'platform', id: kind, name: null, deleted: false },
           })
         }
@@ -328,11 +430,38 @@ export function createProjectedSummary(deps: ProjectedSummaryDeps) {
           label: null,
           sub: null,
           drill,
-          measures: addPlatformMeasures(measuresOfAggregates(EMPTY_AGGREGATES, platformSpec), platform, spec.runsAre),
+          measures: addPlatformMeasures(
+            measuresOfAggregates(EMPTY_AGGREGATES, platformSpec),
+            platform,
+            spec.runsAre,
+          ),
         })
       }
     }
     return rows
+  }
+
+  /** Breakdown rows of a dimension of the position or of the run: the units grouped. */
+  async function unitRows(input: {
+    readonly scope: StatisticsScope
+    readonly parts: readonly PartRestriction[]
+    readonly spec: MeasureSpec
+    readonly dimension: 'type' | 'capability' | 'origin' | 'owner' | 'version'
+    readonly filtered: boolean
+    readonly platform: PlatformCalls | null
+    readonly asOf: number
+    readonly extras: ReadonlyMap<string, ObservationCapabilityExtra> | null
+    readonly capGroups: typeof queries.capabilityGroups
+    readonly samples: typeof queries.samples
+  }): Promise<ObservationBreakdownRow[]> {
+    const result = await input.samples({
+      scope: input.scope,
+      parts: input.parts,
+      spec: input.spec,
+      grouping: { kind: 'unit', dimension: input.dimension },
+      asOf: input.asOf,
+    })
+    return await unitRowsFromResult(input, result)
   }
 
   /** Breakdown rows of a dimension inside the run: each value restricts every unit in turn. */
@@ -345,6 +474,7 @@ export function createProjectedSummary(deps: ProjectedSummaryDeps) {
     readonly filtered: boolean
     readonly platform: PlatformCalls | null
     readonly asOf: number
+    readonly emptyUnitSample?: boolean
   }): Promise<ObservationBreakdownRow[]> {
     const { dimension, parts, stages } = input
     const drill = !input.filtered
@@ -368,36 +498,65 @@ export function createProjectedSummary(deps: ProjectedSummaryDeps) {
     // One spec for all rows but a wrapper's: the sample engine takes the per-row spec from the
     // grouping (wrapper rows), so the common spec is that of an ordinary value.
     const commonSpec = specOf(dimension === 'stage' ? '' : 'x')
-    const result = await queries.samples({ scope: input.scope, parts, spec: commonSpec, grouping, asOf: input.asOf })
+    const result =
+      input.emptyUnitSample === true
+        ? { groups: new Map(), meta: new Map() }
+        : await queries.samples({
+            scope: input.scope,
+            parts,
+            spec: commonSpec,
+            grouping,
+            asOf: input.asOf,
+          })
     // Only a stage keeps the tasks a unit started (`restrictToPart`): under another part a stage
     // row has none; under a stage part, those of both stages.
     const activeStage = parts.find((part) => part.kind === 'stage')
     const invokedKept = parts.every((part) => part.kind === 'stage')
-    const [invoked, baseline] = await Promise.all([
+    const invoked =
       dimension === 'stage' && invokedKept
-        ? queries.invoked({
+        ? await queries.invoked({
             scope: input.scope,
-            stageKeys: activeStage === undefined ? null : (activeStage.stageKeys ?? [activeStage.key]),
+            stageKeys:
+              activeStage === undefined ? null : (activeStage.stageKeys ?? [activeStage.key]),
             excludeScopeUnits: false,
             stageRows,
           })
-        : Promise.resolve(null),
+        : null
+    const baseline =
       dimension === 'stage' && input.baseline !== null
-        ? queries.samples({ scope: input.baseline, parts, spec: commonSpec, grouping, asOf: input.asOf })
-        : Promise.resolve(null),
-    ])
+        ? await queries.samples({
+            scope: input.baseline,
+            parts,
+            spec: commonSpec,
+            grouping,
+            asOf: input.asOf,
+          })
+        : null
     // The keys, in the order and with the names of `partKeysOf`.
-    const keys: { key: string; label: ObservationLabel | null; sub: string | null; fields: Partial<ObservationBreakdownRow> }[] = []
+    const keys: {
+      key: string
+      label: ObservationLabel | null
+      sub: string | null
+      fields: Partial<ObservationBreakdownRow>
+    }[] = []
     if (dimension === 'stage') {
       for (const stage of [...stages].sort((a, b) => a.order - b.order))
         keys.push({
           key: stage.key,
           label: stage.label,
           sub: null,
-          fields: { stage: { kind: stage.kind, parentKey: stage.parentKey, order: stage.order, removed: stage.removed } },
+          fields: {
+            stage: {
+              kind: stage.kind,
+              parentKey: stage.parentKey,
+              order: stage.order,
+              removed: stage.removed,
+            },
+          },
         })
     } else if (dimension === 'cause') {
-      for (const cause of PROCESS_CAUSE_GROUPS) keys.push({ key: cause, label: null, sub: null, fields: {} })
+      for (const cause of PROCESS_CAUSE_GROUPS)
+        keys.push({ key: cause, label: null, sub: null, fields: {} })
     } else {
       const seen = new Set<string>()
       for (const [rawKey] of result.groups) {
@@ -425,17 +584,24 @@ export function createProjectedSummary(deps: ProjectedSummaryDeps) {
       // Values only platform calls have.
       const extra =
         dimension === 'agent'
-          ? (input.platform?.byAgent ?? []).map((row) => ({ key: row.key, label: row.label, sub: null, fields: {} }))
+          ? (input.platform?.byAgent ?? []).map((row) => ({
+              key: row.key,
+              label: row.label,
+              sub: null,
+              fields: {},
+            }))
           : dimension === 'model'
             ? (input.platform?.byModel ?? []).flatMap((row) =>
                 row.model === undefined
                   ? []
-                  : [{
-                      key: row.key,
-                      label: row.model.model === '' ? null : row.model.model,
-                      sub: row.model.runtimeName,
-                      fields: { model: row.model },
-                    }],
+                  : [
+                      {
+                        key: row.key,
+                        label: row.model.model === '' ? null : row.model.model,
+                        sub: row.model.runtimeName,
+                        fields: { model: row.model },
+                      },
+                    ],
               )
             : (input.platform?.byKind ?? []).map((row) => ({
                 key: processSystemWorkOfCall(row.systemKind ?? row.key),
@@ -443,10 +609,11 @@ export function createProjectedSummary(deps: ProjectedSummaryDeps) {
                 sub: null,
                 fields: {},
               }))
-      for (const item of extra) if (!seen.has(item.key)) {
-        seen.add(item.key)
-        keys.push(item)
-      }
+      for (const item of extra)
+        if (!seen.has(item.key)) {
+          seen.add(item.key)
+          keys.push(item)
+        }
       if (dimension === 'system') keys.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
     }
     // The sample engine keys model rows by runtime and model with the unit separator between them.
@@ -460,7 +627,10 @@ export function createProjectedSummary(deps: ProjectedSummaryDeps) {
       const spec = specOf(item.key)
       const aggregates = result.groups.get(groupKeyOf(item.key))
       let measures = measuresOfAggregates(aggregates ?? EMPTY_AGGREGATES, spec)
-      const platform = platformRowsOf(input.platform, [...parts, { kind: dimension, key: item.key }])
+      const platform = platformRowsOf(input.platform, [
+        ...parts,
+        { kind: dimension, key: item.key },
+      ])
       measures = addPlatformMeasures(measures, platform, spec.runsAre)
       let fields: Partial<ObservationBreakdownRow> = item.fields
       if (dimension === 'stage') {
@@ -468,7 +638,12 @@ export function createProjectedSummary(deps: ProjectedSummaryDeps) {
         if (started !== undefined && started.tasks > 0)
           fields = {
             ...fields,
-            invoked: { tasks: started.tasks, tokens: started.tokens, costNano: started.costNano, unpriced: started.unpriced },
+            invoked: {
+              tasks: started.tasks,
+              tokens: started.tokens,
+              costNano: started.costNano,
+              unpriced: started.unpriced,
+            },
           }
         if (baseline !== null) {
           const base = baseline.groups.get(item.key)
@@ -481,8 +656,10 @@ export function createProjectedSummary(deps: ProjectedSummaryDeps) {
                 : {
                     runMsP50: baseMeasures.runMs.p50,
                     tokens:
-                      baseMeasures.tokens.input + baseMeasures.tokens.cacheRead +
-                      baseMeasures.tokens.cacheWrite + baseMeasures.tokens.output,
+                      baseMeasures.tokens.input +
+                      baseMeasures.tokens.cacheRead +
+                      baseMeasures.tokens.cacheWrite +
+                      baseMeasures.tokens.output,
                   },
           }
         }
@@ -501,7 +678,9 @@ export function createProjectedSummary(deps: ProjectedSummaryDeps) {
     readonly parts: readonly PartRestriction[]
     readonly stages: readonly ProcessStage[]
     readonly platform: PlatformCalls | null
+    readonly breakdowns: Partial<Record<ObservationDimension, ObservationBreakdown>>
     readonly asOf: number
+    readonly concurrency?: number
   }): Promise<Partial<Record<ObservationOnlyKind, readonly ObservationOnlyCandidate[]>>> {
     const { request } = input
     const offered = observationDimensionsOf(request.position, null, request.viewerScope).filter(
@@ -509,7 +688,7 @@ export function createProjectedSummary(deps: ProjectedSummaryDeps) {
         dimension !== 'type' && dimension !== 'capability',
     )
     const out: Partial<Record<ObservationOnlyKind, readonly ObservationOnlyCandidate[]>> = {}
-    for (const kind of offered) {
+    await mapConcurrent(offered, input.concurrency ?? 2, async (kind) => {
       if (kind === 'stage') {
         out.stage = [...input.stages]
           .sort((a, b) => a.order - b.order)
@@ -517,17 +696,42 @@ export function createProjectedSummary(deps: ProjectedSummaryDeps) {
             key: stage.key,
             label: stage.label,
             sub: null,
-            stage: { kind: stage.kind, parentKey: stage.parentKey, order: stage.order, removed: stage.removed },
+            stage: {
+              kind: stage.kind,
+              parentKey: stage.parentKey,
+              order: stage.order,
+              removed: stage.removed,
+            },
           }))
       } else if (kind === 'cause') {
         out.cause = PROCESS_CAUSE_GROUPS.map((cause) => ({ key: cause, label: null, sub: null }))
       } else if (kind === 'agent' || kind === 'model' || kind === 'system') {
-        const keys = await queries.candidateKeys({
-          scope: input.scope,
-          parts: input.parts.filter((part) => part.kind !== kind),
-          dimension: kind,
-          asOf: input.asOf,
-        })
+        const computed = input.breakdowns[kind]
+        if (computed !== undefined && input.parts.length === 0) {
+          out[kind] = computed.rows.map((row) => ({
+            key: row.key,
+            label: kind === 'system' ? null : row.label,
+            sub: kind === 'model' ? row.sub : null,
+            ...(kind === 'model' && row.model !== undefined ? { model: row.model } : {}),
+          }))
+          return
+        }
+        // When `parts` is empty and the `cause` breakdown has no `'system'` row, neither
+        // `call-slice` nor `execution` contains any `k_cause = 'system'` row in scope — skip the
+        // two fact scans and still merge any platform `byKind` candidates below.
+        const skipEmptySystem =
+          kind === 'system' &&
+          input.parts.length === 0 &&
+          input.breakdowns.cause !== undefined &&
+          !input.breakdowns.cause.rows.some((row) => row.key === 'system')
+        const keys = skipEmptySystem
+          ? []
+          : await queries.candidateKeys({
+              scope: input.scope,
+              parts: input.parts.filter((part) => part.kind !== kind),
+              dimension: kind,
+              asOf: input.asOf,
+            })
         const list: ObservationOnlyCandidate[] = keys.map((item) => {
           if (kind === 'model' && item.model !== undefined)
             return {
@@ -536,7 +740,11 @@ export function createProjectedSummary(deps: ProjectedSummaryDeps) {
               sub: item.model.runtimeName,
               model: item.model,
             }
-          return { key: item.key, label: kind === 'agent' ? (item.agentName ?? null) : null, sub: null }
+          return {
+            key: item.key,
+            label: kind === 'agent' ? (item.agentName ?? null) : null,
+            sub: null,
+          }
         })
         const seen = new Set(list.map((item) => item.key))
         for (const row of kind === 'agent'
@@ -544,17 +752,35 @@ export function createProjectedSummary(deps: ProjectedSummaryDeps) {
           : kind === 'model'
             ? (input.platform?.byModel ?? [])
             : (input.platform?.byKind ?? [])) {
-          const key = kind === 'system' ? processSystemWorkOfCall(row.systemKind ?? row.key) : row.key
+          const key =
+            kind === 'system' ? processSystemWorkOfCall(row.systemKind ?? row.key) : row.key
           if (seen.has(key)) continue
           seen.add(key)
           list.push(
             kind === 'model' && row.model !== undefined
-              ? { key, label: row.model.model === '' ? null : row.model.model, sub: row.model.runtimeName, model: row.model }
+              ? {
+                  key,
+                  label: row.model.model === '' ? null : row.model.model,
+                  sub: row.model.runtimeName,
+                  model: row.model,
+                }
               : { key, label: kind === 'agent' ? row.label : null, sub: null },
           )
         }
         out[kind] = list
       } else {
+        const computed = input.breakdowns[kind]
+        if (computed !== undefined && input.scope.attribute === null && input.parts.length === 0) {
+          out[kind] = computed.rows
+            .filter((row) => row.key !== PLATFORM_ROW_KEY)
+            .map((row) => ({
+              key: row.key,
+              label: null,
+              sub: null,
+              ...(kind === 'owner' && row.key !== NO_KEY ? { userId: row.key } : {}),
+            }))
+          return
+        }
         const keys = await queries.attributeKeys({ ...input.scope, attribute: null }, kind)
         out[kind] = keys.map((key) => ({
           key,
@@ -563,18 +789,21 @@ export function createProjectedSummary(deps: ProjectedSummaryDeps) {
           ...(kind === 'owner' && key !== NO_KEY ? { userId: key } : {}),
         }))
       }
-    }
+    })
     return out
   }
 
   function hintStagesOf(detail: ObservationCapabilityDetail): HintStageOf {
     const stages = new Map<string, { label: ObservationLabel; kind: ProcessStageKind }>()
     if (detail.kind === 'workflow')
-      for (const stage of detail.stages) stages.set(stage.key, { label: stage.label, kind: stage.kind })
+      for (const stage of detail.stages)
+        stages.set(stage.key, { label: stage.label, kind: stage.kind })
     else if (detail.kind === 'workgroup')
-      for (const member of detail.members) stages.set(member.key, { label: member.name ?? member.key, kind: member.role })
+      for (const member of detail.members)
+        stages.set(member.key, { label: member.name ?? member.key, kind: member.role })
     else if (detail.kind === 'digital-employee')
-      for (const item of detail.workItems) stages.set(item.key, { label: item.label, kind: item.kind })
+      for (const item of detail.workItems)
+        stages.set(item.key, { label: item.label, kind: item.kind })
     return (stageKey) => stages.get(stageKey) ?? null
   }
 
@@ -592,12 +821,19 @@ export function createProjectedSummary(deps: ProjectedSummaryDeps) {
       const start = observationBucketStart(entry.start, input.bucket, input.tzOffset)
       platform.set(start, [...(platform.get(start) ?? []), ...entry.rows])
     }
-    return observationBucketsOf(input.from, input.to, input.bucket, input.tzOffset).map(({ start, end }) => {
-      const measures = measuresWith(input.result.groups.get(String(start)), input.spec, platform.get(start))
-      const values = {} as Record<ObservationTrendMetric, number | null>
-      for (const id of OBSERVATION_TREND_METRICS) values[id] = observationMetricValue(measures, id)
-      return { start, end, values, tokens: measures.tokens }
-    })
+    return observationBucketsOf(input.from, input.to, input.bucket, input.tzOffset).map(
+      ({ start, end }) => {
+        const measures = measuresWith(
+          input.result.groups.get(String(start)),
+          input.spec,
+          platform.get(start),
+        )
+        const values = {} as Record<ObservationTrendMetric, number | null>
+        for (const id of OBSERVATION_TREND_METRICS)
+          values[id] = observationMetricValue(measures, id)
+        return { start, end, values, tokens: measures.tokens }
+      },
+    )
   }
 
   async function resolvedAlertsOf(
@@ -607,7 +843,10 @@ export function createProjectedSummary(deps: ProjectedSummaryDeps) {
   ): Promise<ObservationSummary['resolvedAlerts']> {
     const pageSize = OBSERVATION_LIVE_PAGE_SIZE
     if (!request.readable) return { items: [], total: 0, page, pageSize }
-    const found = await queries.resolvedAlerts(scope, { offset: (page - 1) * pageSize, limit: pageSize })
+    const found = await queries.resolvedAlerts(scope, {
+      offset: (page - 1) * pageSize,
+      limit: pageSize,
+    })
     const refs = await capabilityRefs(found.items.map((item) => ({ newest: item.unit })))
     const items: ObservationAlert[] = found.items.map((item) => ({
       id: item.id,
@@ -637,7 +876,10 @@ export function createProjectedSummary(deps: ProjectedSummaryDeps) {
     const window = { from: query.from, to: query.to }
     const nothing: PlatformLoad = { calls: { byKind: [], byAgent: [], byModel: [] }, trend: [] }
     const platform = request.readable
-      ? await loader.platformCalls(viewer, window, filter, { breakdown: true, trend: { bucket, tzOffset: query.tzOffset } })
+      ? await loader.platformCalls(viewer, window, filter, {
+          breakdown: true,
+          trend: { bucket, tzOffset: query.tzOffset },
+        })
       : nothing
     const totals = platformMeasuresOf(platform.calls.byKind)
     let baseline: ObservationMeasures | null = null
@@ -657,15 +899,25 @@ export function createProjectedSummary(deps: ProjectedSummaryDeps) {
         filtered: only !== null,
       })
     const capability: ObservationCapabilityRef | null =
-      position.capability === null ? null : { type: 'platform', id: position.capability, name: null, deleted: false }
+      position.capability === null
+        ? null
+        : { type: 'platform', id: position.capability, name: null, deleted: false }
     const candidates: Partial<Record<ObservationOnlyKind, readonly ObservationOnlyCandidate[]>> = {}
     for (const row of breakdowns.agent?.rows ?? []) {
-      candidates.agent = [...(candidates.agent ?? []), { key: row.key, label: row.label, sub: row.sub }]
+      candidates.agent = [
+        ...(candidates.agent ?? []),
+        { key: row.key, label: row.label, sub: row.sub },
+      ]
     }
     for (const row of breakdowns.model?.rows ?? []) {
       candidates.model = [
         ...(candidates.model ?? []),
-        { key: row.key, label: row.label, sub: row.sub, ...(row.model === undefined ? {} : { model: row.model }) },
+        {
+          key: row.key,
+          label: row.label,
+          sub: row.sub,
+          ...(row.model === undefined ? {} : { model: row.model }),
+        },
       ]
     }
     return {
@@ -692,15 +944,20 @@ export function createProjectedSummary(deps: ProjectedSummaryDeps) {
       compare: { mode: query.compare, split: null, baselineUnits: 0 },
       trend: {
         bucket,
-        points: observationBucketsOf(query.from, query.to, bucket, query.tzOffset).map(({ start, end }) => {
-          const rows = platform.trend
-            .filter((entry) => observationBucketStart(entry.start, bucket, query.tzOffset) === start)
-            .flatMap((entry) => entry.rows)
-          const measures = platformMeasuresOf(rows)
-          const values = {} as Record<ObservationTrendMetric, number | null>
-          for (const id of OBSERVATION_TREND_METRICS) values[id] = observationMetricValue(measures, id)
-          return { start, end, values, tokens: measures.tokens }
-        }),
+        points: observationBucketsOf(query.from, query.to, bucket, query.tzOffset).map(
+          ({ start, end }) => {
+            const rows = platform.trend
+              .filter(
+                (entry) => observationBucketStart(entry.start, bucket, query.tzOffset) === start,
+              )
+              .flatMap((entry) => entry.rows)
+            const measures = platformMeasuresOf(rows)
+            const values = {} as Record<ObservationTrendMetric, number | null>
+            for (const id of OBSERVATION_TREND_METRICS)
+              values[id] = observationMetricValue(measures, id)
+            return { start, end, values, tokens: measures.tokens }
+          },
+        ),
       },
       breakdowns,
       candidates,
@@ -708,7 +965,12 @@ export function createProjectedSummary(deps: ProjectedSummaryDeps) {
       capability: null,
       invoked: null,
       hints: [],
-      resolvedAlerts: { items: [], total: 0, page: query.resolvedPage, pageSize: OBSERVATION_LIVE_PAGE_SIZE },
+      resolvedAlerts: {
+        items: [],
+        total: 0,
+        page: query.resolvedPage,
+        pageSize: OBSERVATION_LIVE_PAGE_SIZE,
+      },
       revisions: [],
     }
   }
@@ -720,10 +982,41 @@ export function createProjectedSummary(deps: ProjectedSummaryDeps) {
     bucket: ObservationBucket,
     coverage: ObservationCoverage,
     from: number,
+    onProgress?: (step: 'units' | 'breakdowns' | 'trend' | 'gates' | 'compare') => Promise<void>,
   ): Promise<ObservationSummary | null> {
     const { viewer, people, position, level, part, only } = request
+    // Memoize repeated read-only calls (`capabilityGroups`, `note`, `gateDetails`, `revisions`)
+    // within one summary request so summary-level queries and `kind.detail()` share one SQL scan
+    // when their inputs match (e.g. capability views calling `note`/`gateDetails`/`revisions` twice).
+    const memoize = <Arg, Res>(fn: (arg: Arg) => Promise<Res>): ((arg: Arg) => Promise<Res>) => {
+      const cache = new Map<string, Promise<Res>>()
+      return (arg: Arg) => {
+        const key = stableJson(arg)
+        let pending = cache.get(key)
+        if (pending === undefined) {
+          pending = fn(arg)
+          cache.set(key, pending)
+        }
+        return pending
+      }
+    }
+    const capGroups: typeof queries.capabilityGroups = memoize((scope) =>
+      queries.capabilityGroups(scope),
+    )
+    const reqQueries: ProjectionQueries = {
+      ...queries,
+      capabilityGroups: capGroups,
+      samples: memoize((input) => queries.samples(input)),
+      note: memoize((scope) => queries.note(scope)),
+      gateDetails: memoize((input) => queries.gateDetails(input)),
+      revisions: memoize((scopes) => queries.revisions(scopes)),
+    }
     const target = scopeTargetOf(position)
-    const types: readonly UnitType[] = !request.readable ? [] : target.type === null ? UNIT_TYPES : [target.type]
+    const types: readonly UnitType[] = !request.readable
+      ? []
+      : target.type === null
+        ? UNIT_TYPES
+        : [target.type]
     const unfiltered: StatisticsScope = {
       from,
       to: query.to,
@@ -745,7 +1038,8 @@ export function createProjectedSummary(deps: ProjectedSummaryDeps) {
       const before = previousWindow(query.from, query.to)
       const floor = retentionFloorOf(asOf)
       if (before.from < floor) unavailable = 'retention'
-      else if (coverage.coveredFrom === null || before.from < coverage.coveredFrom) unavailable = 'not-covered'
+      else if (coverage.coveredFrom === null || before.from < coverage.coveredFrom)
+        unavailable = 'not-covered'
       else baseline = { ...filteredScope, from: before.from, to: before.to }
     }
 
@@ -762,7 +1056,7 @@ export function createProjectedSummary(deps: ProjectedSummaryDeps) {
           type === 'digital-employee'
             ? newest === null
               ? []
-              : [((await sources.employees.casesByIds([newest.unitId]))[0]?.employeeName ?? null)]
+              : [(await sources.employees.casesByIds([newest.unitId]))[0]?.employeeName ?? null]
             : units.map((unit) => (type === 'workflow' ? null : unit.subjectNameFrozen))
         capability = await loader.capabilityRef(viewer, type, position.capability, seenNames)
       } else capability = bareCapabilityOf(position)
@@ -779,7 +1073,9 @@ export function createProjectedSummary(deps: ProjectedSummaryDeps) {
       : null
     const basePlatform =
       withPlatform && baseline !== null && query.compare === 'period'
-        ? await loader.platformCalls(viewer, { from: baseline.from, to: baseline.to }, filter, { breakdown: false })
+        ? await loader.platformCalls(viewer, { from: baseline.from, to: baseline.to }, filter, {
+            breakdown: false,
+          })
         : null
 
     const kindOf = type === null ? null : deps.kinds[type]
@@ -801,11 +1097,18 @@ export function createProjectedSummary(deps: ProjectedSummaryDeps) {
       compare: { mode: query.compare, split },
       identities: [],
     }
+    // Live-page hint refreshes share `liveSqlGate` at lowest statement priority so background
+    // `hintCache` refreshes yield between individual SQL statements to active views and writes.
+    const hintGate =
+      onProgress === undefined
+        ? (task: () => Promise<CachedHints>) =>
+            withQueryPriority(liveSqlGate, Number.MAX_SAFE_INTEGER, task)
+        : undefined
     const kindInput: KindInput | null =
       kindOf === null || capability === null || groupKey === null
         ? null
         : {
-            queries,
+            queries: reqQueries,
             sources,
             scope: current,
             baseline,
@@ -815,7 +1118,7 @@ export function createProjectedSummary(deps: ProjectedSummaryDeps) {
             newest,
             people,
             frame,
-            hintsCached: cachedHintsOf(request, groupKey, frame, current, asOf),
+            hintsCached: cachedHintsOf(request, groupKey, frame, current, asOf, hintGate),
           }
     const stages = kindInput === null ? [] : await kindOf!.stages(kindInput)
     const parts: PartRestriction[] =
@@ -830,97 +1133,471 @@ export function createProjectedSummary(deps: ProjectedSummaryDeps) {
           ]
     const spec = specOfParts(part === null ? [] : [part], stages)
 
-    const [totalsResult, baselineResult] = await Promise.all([
-      queries.samples({ scope: current, parts, spec, grouping: { kind: 'none' }, asOf }),
-      baseline === null
+    const narrowed = narrowsPlatform(part)
+    const offered = observationDimensionsOf(position, only, request.viewerScope)
+    const wanted = new Set<ObservationDimension>(query.breakdowns ?? offered)
+    wanted.add('stage')
+    wanted.add('cause')
+    const wantedOffered = offered.filter((dimension) => wanted.has(dimension))
+    const reusesTypeForTotals = wantedOffered.includes('type')
+    const finishBreakdown = (
+      dimension: ObservationDimension,
+      rows: ObservationBreakdownRow[],
+    ): ObservationBreakdown => {
+      if (dimension !== 'stage' && dimension !== 'cause') rows.sort(costOrder)
+      let breakdown: ObservationBreakdown = {
+        dimension,
+        rows,
+        countsAdditive: dimension !== 'model',
+      }
+      if (platform !== null && narrowed)
+        breakdown = withPlatformRows({
+          breakdown,
+          dimension,
+          platform: platform.calls,
+          runsAre: spec.runsAre,
+          filtered: only !== null,
+        })
+      return breakdown
+    }
+    const computeOneBreakdown = async (
+      dimension: ObservationDimension,
+      extras: unknown,
+      computedCause?: ObservationBreakdown,
+      totalsForReuse?: Awaited<ReturnType<ProjectionQueries['samples']>>,
+    ) => {
+      let rows: ObservationBreakdownRow[]
+      if (PART_DIMENSIONS.has(dimension)) {
+        // When `parts` is empty and the `cause` breakdown has no `'system'` row, neither
+        // `call-slice`, `execution`, nor `run` has any `k_cause = 'system'` row in scope — skip
+        // scanning `observation_unit_facts` while still folding any `platform.byKind` rows.
+        const emptyUnitSample =
+          dimension === 'system' &&
+          parts.length === 0 &&
+          computedCause !== undefined &&
+          !computedCause.rows.some((row) => row.key === 'system')
+        rows = await partRows({
+          scope: current,
+          baseline: groupKey === null ? null : baseline,
+          parts,
+          dimension: dimension as 'stage' | 'agent' | 'model' | 'cause' | 'system',
+          stages,
+          filtered: only !== null,
+          platform: platform !== null && !narrowed ? platform.calls : null,
+          asOf,
+          emptyUnitSample,
+        })
+      } else {
+        // When `totals` is already computed and a unit attribute (`origin` / `owner` / `version`)
+        // takes at most 1 distinct value in scope (e.g. every task has `origin = 'manual'`), that
+        // single group is bit-for-bit identical to `totals` — avoid re-scanning millions of rows.
+        if (
+          parts.length === 0 &&
+          totalsForReuse !== undefined &&
+          (dimension === 'origin' || dimension === 'owner' || dimension === 'version')
+        ) {
+          const attrKeys = await reqQueries.attributeKeys(current, dimension)
+          if (attrKeys.length <= 1) {
+            const onlyGroup = totalsForReuse.groups.get('')
+            const reused: Awaited<ReturnType<ProjectionQueries['samples']>> =
+              attrKeys.length === 1 && onlyGroup !== undefined
+                ? { groups: new Map([[attrKeys[0]!, onlyGroup]]), meta: new Map() }
+                : { groups: new Map(), meta: new Map() }
+            rows = await unitRowsFromResult(
+              {
+                scope: current,
+                parts,
+                spec,
+                dimension,
+                filtered: only !== null,
+                platform: platform !== null && !narrowed ? platform.calls : null,
+                asOf,
+                extras: null,
+                capGroups,
+              },
+              reused,
+            )
+            return finishBreakdown(dimension, rows)
+          }
+        }
+        rows = await unitRows({
+          scope: current,
+          parts,
+          spec,
+          dimension: dimension as 'type' | 'capability' | 'origin' | 'owner' | 'version',
+          filtered: only !== null,
+          platform: platform !== null && !narrowed ? platform.calls : null,
+          asOf,
+          extras: extras as Awaited<ReturnType<NonNullable<KindStatistics['capabilityExtras']>>>,
+          capGroups,
+          samples: reqQueries.samples,
+        })
+      }
+      return finishBreakdown(dimension, rows)
+    }
+    /**
+     * Computes the `'type'` unit-partition breakdown and reuses its `SampleResult` directly for
+     * `totals` (`grouping: 'none'`) whenever all matching units belong to at most one `o.type`
+     * (exact mathematical identity — every quantile, distinct count, and sum matches bit-for-bit).
+     */
+    const computeTotalsAndType = async (
+      extras: Awaited<ReturnType<NonNullable<KindStatistics['capabilityExtras']>>> | null,
+    ): Promise<{
+      readonly totals: Awaited<ReturnType<ProjectionQueries['samples']>>
+      readonly typeBreakdown: ObservationBreakdown
+    }> => {
+      const typeSamples = await reqQueries.samples({
+        scope: current,
+        parts,
+        spec,
+        grouping: { kind: 'unit', dimension: 'type' },
+        asOf,
+      })
+      const rows = await unitRowsFromResult(
+        {
+          scope: current,
+          parts,
+          spec,
+          dimension: 'type',
+          filtered: only !== null,
+          platform: platform !== null && !narrowed ? platform.calls : null,
+          asOf,
+          extras,
+          capGroups,
+        },
+        typeSamples,
+      )
+      const typeBreakdown = finishBreakdown('type', rows)
+      let totals: Awaited<ReturnType<ProjectionQueries['samples']>>
+      if (typeSamples.groups.size === 0) {
+        totals = { groups: new Map(), meta: new Map() }
+      } else if (typeSamples.groups.size === 1) {
+        const [, onlyGroup] = [...typeSamples.groups][0]!
+        totals = { groups: new Map([['', onlyGroup]]), meta: new Map() }
+      } else {
+        totals = await reqQueries.samples({
+          scope: current,
+          parts,
+          spec,
+          grouping: { kind: 'none' },
+          asOf,
+        })
+      }
+      return { totals, typeBreakdown }
+    }
+    const computeBreakdowns = async (
+      precomputedType: ObservationBreakdown | null = null,
+      totalsForReuse?: Awaited<ReturnType<ProjectionQueries['samples']>>,
+    ) => {
+      const extras =
+        level === 'type' && type !== null && deps.kinds[type].capabilityExtras !== undefined
+          ? await deps.kinds[type].capabilityExtras!(queries, current, asOf)
+          : null
+      const out: Partial<Record<ObservationDimension, ObservationBreakdown>> = {}
+      if (precomputedType !== null) out.type = precomputedType
+      const remaining =
+        precomputedType === null
+          ? wantedOffered
+          : wantedOffered.filter((dimension) => dimension !== 'type')
+      // Run non-slice breakdowns (`capability`, `cause`, `origin`, `owner`, `stage`, `version`)
+      // at concurrency 2, then evaluate `system` (which can skip unit scans when `cause` found no
+      // `'system'` rows), and run slice-heavy `agent` / `model` breakdowns sequentially so two
+      // 5.2M-row per-unit quantile sorts never contend with each other for PG workers/work_mem.
+      const standard = remaining.filter(
+        (dimension) => dimension !== 'agent' && dimension !== 'model' && dimension !== 'system',
+      )
+      const sliceHeavy = remaining.filter(
+        (dimension) => dimension === 'agent' || dimension === 'model',
+      )
+      await mapConcurrent(standard, 2, async (dimension) => {
+        out[dimension] = await computeOneBreakdown(dimension, extras, undefined, totalsForReuse)
+      })
+      if (remaining.includes('system')) {
+        out.system = await computeOneBreakdown('system', extras, out.cause, totalsForReuse)
+      }
+      for (const dimension of sliceHeavy) {
+        out[dimension] = await computeOneBreakdown(dimension, extras, undefined, totalsForReuse)
+      }
+      const ordered: Partial<Record<ObservationDimension, ObservationBreakdown>> = {}
+      for (const dimension of wantedOffered) {
+        if (out[dimension] !== undefined) ordered[dimension] = out[dimension]
+      }
+      return ordered
+    }
+    const computeTrend = () =>
+      reqQueries.samples({
+        scope: current,
+        parts,
+        spec,
+        grouping: { kind: 'bucket', bucket, tzOffset: query.tzOffset },
+        asOf,
+        trendOnly: true,
+      })
+    const computeDetail = () =>
+      kindInput === null ? Promise.resolve(null) : kindOf!.detail(kindInput, stages)
+    const computeInvoked = () =>
+      groupKey === null
         ? Promise.resolve(null)
-        : queries.samples({ scope: baseline, parts, spec, grouping: { kind: 'none' }, asOf }),
-    ])
+        : queries.invoked({
+            scope: current,
+            stageKeys:
+              parts[0]?.kind === 'stage'
+                ? (parts[0].stageKeys ?? [parts[0].key])
+                : parts.length === 0
+                  ? null
+                  : [],
+            excludeScopeUnits: true,
+          })
+    const computeGates = async (units: number) => {
+      const mindmapCategories = spec.gates
+        ? await mindmapCategoriesOf(unfiltered, capGroups)
+        : undefined
+      return await reqQueries.gateDetails({
+        scope: current,
+        parts,
+        asOf,
+        people,
+        units,
+        ...(mindmapCategories === undefined ? {} : { mindmapCategories }),
+      })
+    }
+    const computeRevisions = () =>
+      groupKey !== null && (type === 'workflow' || type === 'digital-employee')
+        ? reqQueries.revisions(
+            split !== null && baseline !== null ? [current, baseline] : [current],
+          )
+        : Promise.resolve([])
+
+    let totalsResult: Awaited<ReturnType<ProjectionQueries['samples']>>
+    let baselineResult: Awaited<ReturnType<ProjectionQueries['samples']>> | null
+    let breakdowns: Partial<Record<ObservationDimension, ObservationBreakdown>>
+    let gates: Awaited<ReturnType<ProjectionQueries['gateDetails']>>
+    let trendResult: Awaited<ReturnType<ProjectionQueries['samples']>>
+    let detailOut: Awaited<ReturnType<typeof computeDetail>>
+    let candidates: Partial<Record<ObservationOnlyKind, readonly ObservationOnlyCandidate[]>>
+    let invoked: Awaited<ReturnType<typeof computeInvoked>>
+    let resolvedAlerts: Awaited<ReturnType<typeof resolvedAlertsOf>>
+    let revisions: Awaited<ReturnType<typeof computeRevisions>>
+    let note: Awaited<ReturnType<ProjectionQueries['note']>>
+    let baselineNote: Awaited<ReturnType<ProjectionQueries['note']>> | null
+
+    if (onProgress !== undefined) {
+      // Statistic job path: preserve exact ordered progress phases for live job UI updates while
+      // running one multi-million-row query at a time so wide 365-day breakdowns never contend
+      // with each other for PG parallel workers, work_mem, or temp disk.
+      await onProgress('units')
+      let precomputedType: ObservationBreakdown | null = null
+      if (reusesTypeForTotals) {
+        const totalsAndType = await computeTotalsAndType(null)
+        totalsResult = totalsAndType.totals
+        precomputedType = totalsAndType.typeBreakdown
+        baselineResult =
+          baseline === null
+            ? null
+            : await reqQueries.samples({
+                scope: baseline,
+                parts,
+                spec,
+                grouping: { kind: 'none' },
+                asOf,
+              })
+      } else {
+        totalsResult = await reqQueries.samples({
+          scope: current,
+          parts,
+          spec,
+          grouping: { kind: 'none' },
+          asOf,
+        })
+        baselineResult =
+          baseline === null
+            ? null
+            : await reqQueries.samples({
+                scope: baseline,
+                parts,
+                spec,
+                grouping: { kind: 'none' },
+                asOf,
+              })
+      }
+      await onProgress('breakdowns')
+      breakdowns = await computeBreakdowns(precomputedType, totalsResult)
+      await onProgress('trend')
+      const totalsUnits = measuresWith(
+        totalsResult.groups.get(''),
+        spec,
+        platform?.calls.byKind,
+      ).units
+      ;[gates, trendResult, detailOut] = await Promise.all([
+        computeGates(totalsUnits),
+        computeTrend(),
+        computeDetail(),
+      ])
+      await onProgress('gates')
+      ;[candidates, invoked, resolvedAlerts] = await Promise.all([
+        candidatesOf({
+          request,
+          scope: current,
+          parts,
+          stages,
+          platform: platform?.calls ?? null,
+          breakdowns,
+          asOf,
+          concurrency: 2,
+        }),
+        computeInvoked(),
+        resolvedAlertsOf(request, current, query.resolvedPage),
+      ])
+      await onProgress('compare')
+      ;[revisions, note, baselineNote] = await Promise.all([
+        computeRevisions(),
+        reqQueries.note(current),
+        baseline !== null && parts.length > 0 ? reqQueries.note(baseline) : Promise.resolve(null),
+      ])
+    } else {
+      // Live page path: run tasks one at a time inside the active `withQueryPriority(liveSqlGate)`
+      // context so PG executes at most 1 SQL statement (<= 3 parallel workers) at any instant and
+      // shorter-window live updates preempt longer-window refreshes between individual statements.
+      const extras =
+        level === 'type' && type !== null && deps.kinds[type].capabilityExtras !== undefined
+          ? await deps.kinds[type].capabilityExtras!(queries, current, asOf)
+          : null
+      let totalsRes!: Awaited<ReturnType<ProjectionQueries['samples']>>
+      let baselineRes: Awaited<ReturnType<ProjectionQueries['samples']>> | null = null
+      const breakdownsRes: Partial<Record<ObservationDimension, ObservationBreakdown>> = {}
+      let gatesRes!: Awaited<ReturnType<ProjectionQueries['gateDetails']>>
+      let trendRes!: Awaited<ReturnType<ProjectionQueries['samples']>>
+      let detailRes: Awaited<ReturnType<typeof computeDetail>> = null
+      let invokedRes: Awaited<ReturnType<typeof computeInvoked>> = null
+      let resolvedAlertsRes!: Awaited<ReturnType<typeof resolvedAlertsOf>>
+      let revisionsRes: Awaited<ReturnType<typeof computeRevisions>> = []
+      let noteRes!: Awaited<ReturnType<ProjectionQueries['note']>>
+      let baselineNoteRes: Awaited<ReturnType<ProjectionQueries['note']>> | null = null
+
+      const remainingBreakdowns = reusesTypeForTotals
+        ? wantedOffered.filter((dimension) => dimension !== 'type')
+        : wantedOffered
+      const runTotals = async () => {
+        if (reusesTypeForTotals) {
+          const { totals, typeBreakdown } = await computeTotalsAndType(extras)
+          totalsRes = totals
+          breakdownsRes.type = typeBreakdown
+        } else {
+          totalsRes = await reqQueries.samples({
+            scope: current,
+            parts,
+            spec,
+            grouping: { kind: 'none' },
+            asOf,
+          })
+        }
+      }
+
+      const tasks: (() => Promise<void>)[] =
+        parts.length === 0
+          ? [
+              async () => {
+                noteRes = await reqQueries.note(current)
+                gatesRes = await computeGates(noteRes.units)
+              },
+              runTotals,
+              ...remainingBreakdowns.map((dimension) => async () => {
+                breakdownsRes[dimension] = await computeOneBreakdown(
+                  dimension,
+                  extras,
+                  breakdownsRes.cause,
+                  totalsRes,
+                )
+              }),
+              async () => {
+                trendRes = await computeTrend()
+              },
+              async () => {
+                resolvedAlertsRes = await resolvedAlertsOf(request, current, query.resolvedPage)
+              },
+            ]
+          : [
+              async () => {
+                await runTotals()
+                gatesRes = await computeGates(
+                  measuresWith(totalsRes.groups.get(''), spec, platform?.calls.byKind).units,
+                )
+              },
+              ...remainingBreakdowns.map((dimension) => async () => {
+                breakdownsRes[dimension] = await computeOneBreakdown(
+                  dimension,
+                  extras,
+                  breakdownsRes.cause,
+                )
+              }),
+              async () => {
+                trendRes = await computeTrend()
+              },
+              async () => {
+                noteRes = await reqQueries.note(current)
+              },
+              async () => {
+                resolvedAlertsRes = await resolvedAlertsOf(request, current, query.resolvedPage)
+              },
+            ]
+      if (baseline !== null) {
+        tasks.push(async () => {
+          baselineRes = await reqQueries.samples({
+            scope: baseline,
+            parts,
+            spec,
+            grouping: { kind: 'none' },
+            asOf,
+          })
+          if (parts.length > 0) baselineNoteRes = await reqQueries.note(baseline)
+        })
+      }
+      if (kindInput !== null) {
+        tasks.push(async () => {
+          detailRes = await computeDetail()
+        })
+      }
+      if (groupKey !== null) {
+        tasks.push(async () => {
+          invokedRes = await computeInvoked()
+        })
+      }
+      if (groupKey !== null && (type === 'workflow' || type === 'digital-employee')) {
+        tasks.push(async () => {
+          revisionsRes = await computeRevisions()
+        })
+      }
+      await mapConcurrent(tasks, 1, (run) => run())
+      const candidatesRes = await candidatesOf({
+        request,
+        scope: current,
+        parts,
+        stages,
+        platform: platform?.calls ?? null,
+        breakdowns: breakdownsRes,
+        asOf,
+        concurrency: 1,
+      })
+      totalsResult = totalsRes
+      baselineResult = baselineRes
+      breakdowns = breakdownsRes
+      gates = gatesRes
+      trendResult = trendRes
+      detailOut = detailRes
+      candidates = candidatesRes
+      invoked = invokedRes
+      resolvedAlerts = resolvedAlertsRes
+      revisions = revisionsRes
+      note = noteRes
+      baselineNote = baselineNoteRes
+    }
+
     const totals = measuresWith(totalsResult.groups.get(''), spec, platform?.calls.byKind)
     let baselineMeasures: ObservationMeasures | null = null
     if (baselineResult !== null) {
       const measures = measuresWith(baselineResult.groups.get(''), spec, basePlatform?.calls.byKind)
       baselineMeasures = measures.units === 0 && measures.calls === 0 ? null : measures
     }
-
-    // Breakdowns: stage and cause always (where offered), the others as asked (design §8.4).
-    const narrowed = narrowsPlatform(part)
-    const offered = observationDimensionsOf(position, only, request.viewerScope)
-    const wanted = new Set<ObservationDimension>(query.breakdowns ?? offered)
-    wanted.add('stage')
-    wanted.add('cause')
-    const extras =
-      level === 'type' && type !== null && deps.kinds[type].capabilityExtras !== undefined
-        ? await deps.kinds[type].capabilityExtras!(queries, current, asOf)
-        : null
-    const breakdowns: Partial<Record<ObservationDimension, ObservationBreakdown>> = {}
-    await Promise.all(
-      offered
-        .filter((dimension) => wanted.has(dimension))
-        .map(async (dimension) => {
-          let rows: ObservationBreakdownRow[]
-          if (PART_DIMENSIONS.has(dimension)) {
-            rows = await partRows({
-              scope: current,
-              baseline: groupKey === null ? null : baseline,
-              parts,
-              dimension: dimension as 'stage' | 'agent' | 'model' | 'cause' | 'system',
-              stages,
-              filtered: only !== null,
-              platform: platform !== null && !narrowed ? platform.calls : null,
-              asOf,
-            })
-          } else {
-            rows = await unitRows({
-              scope: current,
-              parts,
-              spec,
-              dimension: dimension as 'type' | 'capability' | 'origin' | 'owner' | 'version',
-              filtered: only !== null,
-              platform: platform !== null && !narrowed ? platform.calls : null,
-              asOf,
-              extras,
-            })
-          }
-          if (dimension !== 'stage' && dimension !== 'cause') rows.sort(costOrder)
-          let breakdown: ObservationBreakdown = { dimension, rows, countsAdditive: dimension !== 'model' }
-          if (platform !== null && narrowed)
-            breakdown = withPlatformRows({
-              breakdown,
-              dimension,
-              platform: platform.calls,
-              runsAre: spec.runsAre,
-              filtered: only !== null,
-            })
-          breakdowns[dimension] = breakdown
-        }),
-    )
-
-    // What the units of the part hold: their gates, what they started (design §8.3).
-    const units = totals.units
-    const [gates, invoked, trendResult, detailOut, candidates, resolvedAlerts, revisions] = await Promise.all([
-      queries.gateDetails({ scope: current, parts, asOf, people, units }),
-      groupKey === null
-        ? Promise.resolve(null)
-        : queries.invoked({
-            scope: current,
-            stageKeys: parts[0]?.kind === 'stage' ? (parts[0].stageKeys ?? [parts[0].key]) : parts.length === 0 ? null : [],
-            excludeScopeUnits: true,
-          }),
-      queries.samples({
-        scope: current,
-        parts,
-        spec,
-        grouping: { kind: 'bucket', bucket, tzOffset: query.tzOffset },
-        asOf,
-      }),
-      kindInput === null ? Promise.resolve(null) : kindOf!.detail(kindInput, stages),
-      candidatesOf({ request, scope: current, parts, stages, platform: platform?.calls ?? null, asOf }),
-      resolvedAlertsOf(request, current, query.resolvedPage),
-      groupKey !== null && (type === 'workflow' || type === 'digital-employee')
-        ? queries.revisions(split !== null && baseline !== null ? [current, baseline] : [current])
-        : Promise.resolve([]),
-    ])
 
     let detail: ObservationCapabilityDetail | null = null
     let hints: ObservationHint[]
@@ -929,13 +1606,12 @@ export function createProjectedSummary(deps: ProjectedSummaryDeps) {
       const stageOf = hintStagesOf(detailOut.detail)
       hints = detailOut.hints.map((hint) => observationHintOf(hint, null, stageOf))
     } else {
-      hints = await hintsAcross(current, asOf, people, frame)
+      hints = await hintsAcross(current, asOf, people, frame, capGroups, hintGate)
     }
 
     const notApplicable: Partial<Record<ObservationAspect, ObservationNotApplicable>> = spec.gates
       ? {}
       : { human: 'no-gates' }
-    const note = await queries.note(current)
     const identities = await identitiesOf(sources, request, [
       ...(breakdowns.owner?.rows.map((row) => row.userId) ?? []),
       ...(candidates.owner?.map((row) => row.userId) ?? []),
@@ -943,11 +1619,14 @@ export function createProjectedSummary(deps: ProjectedSummaryDeps) {
       ...detailPeople(detail),
       only?.kind === 'owner' ? only.key : null,
     ])
-    const label = onlyLabelOf(only, {
-      stages,
-      platform: platform?.calls ?? null,
-      identities,
-    }) ?? labelFromCandidates(only, candidates)
+    const label =
+      only?.kind === 'model'
+        ? modelOnlyLabel(only.key, candidates.model, platform?.calls.byModel ?? null)
+        : (onlyLabelOf(only, {
+            stages,
+            platform: platform?.calls ?? null,
+            identities,
+          }) ?? labelFromCandidates(only, candidates))
 
     return {
       asOf,
@@ -973,7 +1652,12 @@ export function createProjectedSummary(deps: ProjectedSummaryDeps) {
       compare: {
         mode: query.compare,
         split,
-        baselineUnits: baselineResult?.groups.get('')?.units ?? 0,
+        baselineUnits:
+          baseline === null
+            ? 0
+            : parts.length > 0
+              ? (baselineNote?.units ?? 0)
+              : (baselineResult?.groups.get('')?.units ?? 0),
         ...(unavailable === undefined ? {} : { unavailable }),
       },
       trend: {
@@ -1005,64 +1689,94 @@ export function createProjectedSummary(deps: ProjectedSummaryDeps) {
     asOf: number,
     people: boolean,
     frame: ProjectedSummaryFrame,
+    capGroups: typeof queries.capabilityGroups,
+    hintGate?: (task: () => Promise<CachedHints>) => Promise<CachedHints>,
   ): Promise<ObservationHint[]> {
-    const groups = (await queries.capabilityGroups(scope)).filter(
-      (group) => group.units >= HINT_THRESHOLDS.minUnits,
+    const rawGroups = await capGroups(scope)
+    const unfilteredGroups =
+      scope.attribute === null ? null : await capGroups({ ...scope, attribute: null })
+    const unfilteredNewest = new Map(
+      (unfilteredGroups ?? []).map((group) => [
+        `${group.newest.type}:${group.newest.capability}`,
+        group.newest,
+      ]),
     )
-    const refs = await capabilityRefs(groups)
-    const perCapability: { capability: ObservationCapabilityRef; hints: readonly ProcessHint[]; stageOf: HintStageOf }[] = []
-    for (const group of groups) {
-      const key = `${group.newest.type}:${group.newest.capability}`
-      const capability = refs.get(key)!
-      const kind = deps.kinds[group.newest.type]
-      const input: KindInput = {
-        queries,
-        sources,
-        scope: { ...scope, types: [group.newest.type], capability: group.newest.capability },
-        baseline: null,
-        unfiltered: { ...scope, attribute: null, types: [group.newest.type], capability: group.newest.capability },
-        asOf,
-        capability,
-        newest: group.newest,
-        people,
-        frame: {
-          ...frame,
-          subjectId: group.newest.subjectId,
-          subjectName: capability.name,
-          compare: { mode: 'off', split: null },
-        },
-      }
-      const computeHints = async (): Promise<CachedHints> => {
-        const catalogue = await kind.stages(input)
-        return { hints: await kind.hints(input, catalogue), stages: catalogue }
-      }
-      const { hints, stages } = await readHints(
-        `across|${viewerKeyOf(scope)}|${key}|${windowKeyOf(scope, asOf, HINT_WINDOW_ALIGN_MS)}|${stableJson(scope.attribute)}`,
-        `capability:${key}`,
-        computeHints,
-      )
-      // The stages a hint may name are those its capability's own summary lists
-      // (`hintStagesOf`): every catalogue stage of a workflow; a workgroup's members and a digital
-      // employee's work items only — never their platform work or what nothing could place.
-      const named =
-        group.newest.type === 'workgroup' || group.newest.type === 'digital-employee'
-          ? stages.filter((stage) => !stage.key.startsWith('system:') && stage.kind !== 'unattributed')
-          : stages
-      perCapability.push({
-        capability,
-        hints,
-        stageOf: (stageKey) => {
-          const stage = named.find((item) => item.key === stageKey)
-          return stage === undefined ? null : { label: stage.label, kind: stage.kind }
-        },
+    const groups = rawGroups
+      .filter((group) => group.units >= HINT_THRESHOLDS.minUnits)
+      .map((group) => {
+        const key = `${group.newest.type}:${group.newest.capability}`
+        return { ...group, newest: unfilteredNewest.get(key) ?? group.newest }
       })
-    }
+    const refs = await capabilityRefs(groups)
+    const perCapability = await mapConcurrent(
+      groups,
+      hintGate === undefined ? 2 : 1,
+      async (group) => {
+        const key = `${group.newest.type}:${group.newest.capability}`
+        const capability = refs.get(key)!
+        const kind = deps.kinds[group.newest.type]
+        const input: KindInput = {
+          queries,
+          sources,
+          scope: { ...scope, types: [group.newest.type], capability: group.newest.capability },
+          baseline: null,
+          unfiltered: {
+            ...scope,
+            attribute: null,
+            types: [group.newest.type],
+            capability: group.newest.capability,
+          },
+          asOf,
+          capability,
+          newest: group.newest,
+          people,
+          frame: {
+            ...frame,
+            subjectId: group.newest.subjectId,
+            subjectName: capability.name,
+            compare: { mode: 'off', split: null },
+          },
+        }
+        const computeHints = async (): Promise<CachedHints> => {
+          const catalogue = await kind.stages(input)
+          return { hints: await kind.hints(input, catalogue), stages: catalogue }
+        }
+        const hintWindow = windowCachePartsOf(scope, asOf, HINT_WINDOW_ALIGN_MS)
+        const { hints, stages } = await readHints(
+          `across|${viewerKeyOf(scope)}|${key}|${hintWindow.key}|${stableJson(scope.attribute)}`,
+          `capability:${key}`,
+          computeHints,
+          hintWindow.bucket,
+          hintGate,
+        )
+        // The stages a hint may name are those its capability's own summary lists (`hintStagesOf`):
+        // every catalogue stage of a workflow; none for a single agent; a workgroup's members and a
+        // digital employee's work items only — never their platform work or what nothing could place.
+        const named =
+          group.newest.type === 'agent'
+            ? []
+            : group.newest.type === 'workgroup' || group.newest.type === 'digital-employee'
+              ? stages.filter(
+                  (stage) => !stage.key.startsWith('system:') && stage.kind !== 'unattributed',
+                )
+              : stages
+        return {
+          capability,
+          hints,
+          stageOf: (stageKey: string) => {
+            const stage = named.find((item) => item.key === stageKey)
+            return stage === undefined ? null : { label: stage.label, kind: stage.kind }
+          },
+        }
+      },
+    )
     return hintsAcrossCapabilities(perCapability)
   }
 
   return async function summary(
-    actor: Actor,
+    actor: ObservationCaller,
     query: ObservationSummaryQuery,
+    onProgress?: (step: 'units' | 'breakdowns' | 'trend' | 'gates' | 'compare') => Promise<void>,
   ): Promise<ObservationSummary | ObservationSummaryDeferred | null> {
     const asOf = deps.clock()
     const request = requestOf(actor, query)
@@ -1075,13 +1789,23 @@ export function createProjectedSummary(deps: ProjectedSummaryDeps) {
     }
     const bucket = observationTrendBucket(query.to - query.from)
     const coverage = await deps.coverage(asOf, scopeKeyOf(request.position))
-    if (request.position.type === 'platform') return await platformSummary(request, query, asOf, bucket, coverage)
+    if (request.position.type === 'platform') {
+      await onProgress?.('units')
+      return await platformSummary(request, query, asOf, bucket, coverage)
+    }
     // A window the history backfill has not reached is answered without numbers (design §6); one
     // that starts before the retention period is cut at its start.
     const { from } = coveredWindow(query, coverage, asOf)
     const deferred = deps.defer === undefined ? null : await deps.defer(actor, query, request)
     if (deferred !== null) return deferred
-    return await unitSummary(request, query, asOf, bucket, coverage, from)
+    if (onProgress === undefined) {
+      const scopeFactor = request.position.capability !== null ? 0.5 : 1
+      const viewPriority = Math.max(0, query.to - query.from) * scopeFactor
+      return await withQueryPriority(liveSqlGate, viewPriority, () =>
+        unitSummary(request, query, asOf, bucket, coverage, from, undefined),
+      )
+    }
+    return await unitSummary(request, query, asOf, bucket, coverage, from, onProgress)
   }
 }
 
@@ -1089,9 +1813,40 @@ export function createProjectedSummary(deps: ProjectedSummaryDeps) {
 function detailPeople(detail: ObservationCapabilityDetail | null): string[] {
   if (detail === null || detail.kind === 'agent') return []
   const ids: string[] = []
-  if (detail.kind !== 'workgroup') for (const row of detail.review?.people ?? []) ids.push(row.userId)
-  if (detail.kind !== 'digital-employee') for (const row of detail.clarify?.people ?? []) ids.push(row.userId)
+  if (detail.kind !== 'workgroup')
+    for (const row of detail.review?.people ?? []) ids.push(row.userId)
+  if (detail.kind !== 'digital-employee')
+    for (const row of detail.clarify?.people ?? []) ids.push(row.userId)
   return ids
+}
+
+/** A model "only" label resolved from model candidates and platform calls (matching `onlyLabelOf`). */
+function modelOnlyLabel(
+  key: string,
+  modelCandidates: readonly ObservationOnlyCandidate[] | undefined,
+  platformModels: readonly PlatformCallTotals[] | null,
+): ObservationLabel | null {
+  const parsed = parseObservationModelKey(key)
+  if (parsed === null || parsed.model === '') return null
+  let runtimeName: string | null = null
+  for (const candidate of modelCandidates ?? []) {
+    if (candidate.model?.runtimeKey === parsed.runtimeKey && candidate.model.runtimeName !== null) {
+      runtimeName = candidate.model.runtimeName
+      break
+    }
+    if (candidate.key === key && candidate.sub !== null) {
+      runtimeName ??= candidate.sub
+    }
+  }
+  if (runtimeName === null) {
+    for (const row of platformModels ?? []) {
+      if (row.model?.runtimeKey === parsed.runtimeKey && row.model.runtimeName !== null) {
+        runtimeName = row.model.runtimeName
+        break
+      }
+    }
+  }
+  return runtimeName === null ? parsed.model : `${parsed.model} (${runtimeName})`
 }
 
 /** An agent's or a model's label when only the projection knows it (no facts are loaded now). */
@@ -1102,8 +1857,61 @@ function labelFromCandidates(
   if (only === null) return null
   const found = candidates[only.kind]?.find((candidate) => candidate.key === only.key)
   if (found === undefined) return null
-  if (only.kind === 'model' && found.label !== null && found.sub !== null) return `${found.label} (${found.sub})`
+  if (only.kind === 'model' && found.label !== null && found.sub !== null)
+    return `${found.label} (${found.sub})`
   return found.label
 }
 
+/**
+ * Design §8.10: each view of an account that reads every task is computed once at a time and served
+ * from its last result while its scope's version has not moved. Accounts that see only some units
+ * read small scopes directly and large ones through a job.
+ */
+export function createCachedSummary(deps: {
+  readonly compute: ObservationQueries['summary']
+  readonly versionOf: (scopeKey: string) => Promise<number>
+  readonly clock: () => number
+  readonly monotonicClock?: () => number
+  /** Design §5.5: views taking turns on the page share (SQLite: 1; PG: 1 fast + 1 heavy lane). */
+  readonly maxConcurrent?: number
+  readonly maxFastConcurrent?: number
+  readonly maxHeavyConcurrent?: number
+  readonly heavyThresholdMs?: number
+  readonly report?: (error: unknown) => void
+}): ObservationQueries['summary'] & { readonly clear: () => void } {
+  const cache = createResultCache<Awaited<ReturnType<ObservationQueries['summary']>>>({
+    clock: deps.clock,
+    ...(deps.monotonicClock === undefined ? {} : { monotonicClock: deps.monotonicClock }),
+    report: deps.report,
+    ...(deps.maxConcurrent === undefined ? {} : { maxConcurrent: deps.maxConcurrent }),
+    ...(deps.maxFastConcurrent === undefined ? {} : { maxFastConcurrent: deps.maxFastConcurrent }),
+    ...(deps.maxHeavyConcurrent === undefined
+      ? {}
+      : { maxHeavyConcurrent: deps.maxHeavyConcurrent }),
+    ...(deps.heavyThresholdMs === undefined ? {} : { heavyThresholdMs: deps.heavyThresholdMs }),
+  })
+  const HEAVY_WINDOW_SPAN_MS = 14 * 24 * 60 * 60 * 1_000
+  const fn: ObservationQueries['summary'] = async (actor, query) => {
+    const reading = requestOf(actor, query)
+    if (!reading.viewer.canReadAll) return await deps.compute(actor, query)
+    const version = await deps.versionOf(scopeKeyOf(reading.position))
+    const { from: _from, to: _to, ...view } = query
+    const windowParts = windowCachePartsOf(query, deps.clock())
+    const key = stableJson({ ...view, window: windowParts.key })
+    // Classify wide non-capability spans (> 14d, e.g. all-30d / all-90d) into the heavy lane
+    // explicitly so a transient cold-disk spike on a 7d or single-capability view can never demote
+    // it behind 30d/90d refreshes (design §5.5 / §8.10).
+    const heavy =
+      Math.max(0, query.to - query.from) > HEAVY_WINDOW_SPAN_MS &&
+      reading.position.capability === null
+    return (
+      await cache.read(key, version, () => deps.compute(actor, query), windowParts.bucket, {
+        heavy,
+      })
+    ).value
+  }
+  return Object.assign(fn, { clear: () => cache.clear() })
+}
+
+export { OBSERVATION_FIGURE_RULES } from '../../domain/process/figureRules'
 export { platformRowsOf, measuresWith }

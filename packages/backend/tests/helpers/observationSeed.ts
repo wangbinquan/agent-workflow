@@ -93,7 +93,14 @@ export function observationFactsOf(db: PersistenceDb, clock: () => number) {
     },
   } satisfies Pick<
     Parameters<typeof composeRunObservation>[0],
-    'tasks' | 'workgroups' | 'gates' | 'employees' | 'events' | 'alerts' | 'identities' | 'workflowNames'
+    | 'tasks'
+    | 'workgroups'
+    | 'gates'
+    | 'employees'
+    | 'events'
+    | 'alerts'
+    | 'identities'
+    | 'workflowNames'
   >
 }
 

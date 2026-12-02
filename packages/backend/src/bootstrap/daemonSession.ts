@@ -771,6 +771,22 @@ export async function composeDaemonSession(
   const observationStatisticJobsRuntimeFactory = createStartStopDaemonRuntimeHandleFactory(
     observationJobById(observationProjection.executionJobs, 'observation-statistic-jobs'),
   )
+  // RFC-633 D6: SQLite read Workers (or PostgreSQL read limiters) start on every serving instance
+  // and pause/drain before any database freeze or migration snapshot touches the database file.
+  const observationStatisticsReadersBindings = createLazyPausableDaemonRuntimeServiceBindings({
+    runtimeId: 'observation-statistics-readers',
+    closeParticipantId: 'observation-statistics-readers-final-close',
+    start: () => {
+      runtime.statisticsReaders.resume()
+    },
+    service: {
+      pause: () => runtime.statisticsReaders.pause(),
+      resume: async () => {
+        runtime.statisticsReaders.resume()
+      },
+      stop: () => runtime.statisticsReaders.close(),
+    },
+  })
   // RFC-633 D9: every serving instance — a hosted standby too — merges the hints its writes leave and polls the
   // versions to push its own pages; the poller's handle also carries the `/ws/observation` frame relay.
   const observationHintMergerRuntimeFactory = createStartStopDaemonRuntimeHandleFactory(
@@ -865,6 +881,7 @@ export async function composeDaemonSession(
       'observation-statistic-jobs': observationStatisticJobsRuntimeFactory,
     },
     instanceJobs: {
+      'observation-statistics-readers': observationStatisticsReadersBindings.runtimeFactory,
       'observation-hint-merger': observationHintMergerRuntimeFactory,
       'observation-version-poller': observationVersionPollerRuntimeFactory,
     },
@@ -873,6 +890,8 @@ export async function composeDaemonSession(
       'task-execution-final-close': taskExecutionBindings.closeParticipant,
       'maintenance-final-close': maintenanceBindings.closeParticipant,
       'mcp-runtime-tests-final-close': mcpRuntimeBindings.closeParticipant,
+      'observation-statistics-readers-final-close':
+        observationStatisticsReadersBindings.closeParticipant,
       'task-execution-graceful-shutdown': gracefulTaskShutdown,
       'webhook-terminal-control': webhookTerminalClose,
     },

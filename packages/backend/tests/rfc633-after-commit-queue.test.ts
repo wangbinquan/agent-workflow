@@ -128,7 +128,7 @@ describeEachProvider('RFC-633 D8 after-commit queue', (harness) => {
     })
     await harness.session.snapshotRead(async (tx) => {
       queueAfterCommit(tx, () => log.push('snapshot'))
-      expect(log).toEqual([])
+      expect(log).toEqual(['serializable'])
     })
     expect(log).toEqual(['serializable', 'snapshot'])
   })

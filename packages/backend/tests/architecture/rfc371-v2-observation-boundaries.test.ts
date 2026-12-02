@@ -100,6 +100,7 @@ describe('RFC-371 v2 observation boundaries', () => {
       // projection's bulk writes and schema expressions, its fingerprint hash, and the statistics
       // read Worker's own read-only connection (bound through the provider binding, D6).
       '@/platform/contracts/processFactChanges',
+      '@/platform/background/daemonCadence',
       '@/platform/persistence/batchInsert',
       '@/platform/persistence/schema/expressions',
       '@/platform/contracts/hash',

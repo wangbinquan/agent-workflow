@@ -27,14 +27,18 @@ import {
   type ProcessIdentity,
   type ProcessOrigin,
 } from '@agent-workflow/shared'
-import type { Actor } from '@/auth/actor'
 import type { ProcessViewer } from '@/platform/contracts/processFacts'
 import { NO_KEY } from '../../domain/process/breakdown'
 import type { PlatformCalls } from '../../domain/process/measures'
 import type { ProcessStage, ProcessUnitFacts } from '../../domain/process/model'
 import type { ProcessPart } from '../../domain/process/parts'
 import type { CallRow } from '../ports/callStore'
-import { canReadTasks, observationUnsupported, viewerOf } from './observationApi'
+import {
+  canReadTasks,
+  observationUnsupported,
+  viewerOf,
+  type ObservationCaller,
+} from './observationApi'
 import type { PlatformFilter, ScopeTarget } from './scopeLoader'
 import { chunked, type ProcessSources } from './sources'
 
@@ -57,7 +61,7 @@ export interface ObservationRequest {
 }
 
 export function requestOf(
-  actor: Actor,
+  actor: ObservationCaller,
   query: {
     readonly type?: ObservationType
     readonly capability?: string

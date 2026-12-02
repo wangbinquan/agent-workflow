@@ -573,6 +573,7 @@ export function createTaskRecoveryOperations(
     async recordEvent(input: RecordTaskRecoveryEventInput): Promise<void> {
       const { recoveryEvents } = tablesOf(db)
       await insertOne(db, recoveryEvents, input)
+      if (input.taskId !== null) taskFactsChangedAfterCommit(db, [input.taskId], 'transition')
     },
 
     async listEventsForTask(

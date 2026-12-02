@@ -204,6 +204,48 @@ describeEachProvider('RFC-633 projection store — a task deletion', (harness) =
     expect(waiting(await unitOfDb(harness.db, 'parent'))).toBe(false)
     expect(waiting(await unitOfDb(harness.db, 'case-1'))).toBe(false)
   })
+
+  test('RFC-633 2A P1-1: tombstoneInTx merges extraMarks in one ascending lock pass without deadlock', async () => {
+    const db = harness.db
+    // 3-level tree where ULIDs sort as `a-grand < b-parent < c-child`, with `a-grand` unprojected
+    // so the lock pass must cover both existing and brand-new rows in ascending `unit_id` order.
+    await seedUnitRow(db, { unitId: 'b-parent', subjectId: 'wf-1' })
+    await seedFactRow(db, {
+      unitId: 'b-parent',
+      kind: 'invoked',
+      rowKey: 'c-child',
+      kRef: 'c-child',
+    })
+    await seedUnitRow(db, { unitId: 'c-child', subjectId: 'wf-2' })
+    const store = createProjectionStore(db)
+    const [tombstoneRes] = await Promise.all([
+      harness.session.transaction(
+        async (tx) =>
+          await store.tombstoneInTx(tx, ['c-child'], T0 + 10, [
+            { unitId: 'a-grand', unitKind: 'task', reason: 'transition' },
+            { unitId: 'b-parent', unitKind: 'task', reason: 'transition' },
+            // Deleted unit in `extraMarks` must be ignored rather than re-marked dirty.
+            { unitId: 'c-child', unitKind: 'task', reason: 'transition' },
+          ]),
+      ),
+      store.mark(
+        [
+          { unitId: 'a-grand', unitKind: 'task', reason: 'live' },
+          { unitId: 'b-parent', unitKind: 'task', reason: 'live' },
+          { unitId: 'c-child', unitKind: 'task', reason: 'live' },
+        ],
+        T0 + 11,
+      ),
+    ])
+    expect(tombstoneRes.deferredMarks).toEqual([])
+    expect(await unitOfDb(db, 'c-child')).toMatchObject({ rowState: 'tombstone' })
+    const grand = await unitOfDb(db, 'a-grand')
+    expect(waiting(grand)).toBe(true)
+    expect(grand.dirtyReason).toBe('transition')
+    const parent = await unitOfDb(db, 'b-parent')
+    expect(waiting(parent)).toBe(true)
+    expect(parent.dirtyReason).toBe('transition')
+  })
 })
 
 describeEachProvider('RFC-633 projection store — a task archive', (harness) => {

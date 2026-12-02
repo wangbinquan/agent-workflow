@@ -7,32 +7,36 @@
 // order), so a catalogue completed with them keeps the same order (`completeStages`).
 
 import { sql, type SQL } from 'drizzle-orm'
-import { rawRows } from '@/platform/persistence/queryHelpers'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { EMPTY_QUANTILE, type QuantileAggregate } from '../../domain/process/measureAggregates'
-import type {
-  StageAggregates,
-  StageWrapperAggregates,
-} from '../../domain/process/stageSummary'
+import type { StageAggregates, StageWrapperAggregates } from '../../domain/process/stageSummary'
 import type { StatisticsScope } from '../../application/statistics/ports'
 import {
+  NO_LIVE_CALLS,
+  factsSatisfyScope,
+  findUnabsorbedLiveCalls,
   int,
+  joinSql,
+  liveCallsCte,
+  presentFactKinds,
   quantilesSql,
+  runLimited,
   scopeConditions,
   sliceSourceSql,
   sliceWindowOf,
+  statsRows,
   valuesTable,
   variantCondition,
   windowConditions,
   type SliceWindow,
 } from './sqlParts'
 
-const num = (value: unknown): number =>
-  value === null || value === undefined ? 0 : Number(value)
+const num = (value: unknown): number => (value === null || value === undefined ? 0 : Number(value))
 const numOrNull = (value: unknown): number | null =>
   value === null || value === undefined ? null : Number(value)
-const text = (value: unknown): string => (value === null || value === undefined ? '' : String(value))
+const text = (value: unknown): string =>
+  value === null || value === undefined ? '' : String(value)
 
 export interface StageQuery {
   readonly scope: StatisticsScope
@@ -41,6 +45,8 @@ export interface StageQuery {
     string,
     { readonly maxIterations: number | null; readonly continuesAtCap: boolean }
   >
+  /** When true, only computes stage facts read by `stageHintFacts` + loop hints. */
+  readonly hintsOnly?: boolean
 }
 
 export interface StageResult {
@@ -84,16 +90,39 @@ function emptyAggregates(): {
 export async function queryStageTotals(db: PersistenceDb, query: StageQuery): Promise<StageResult> {
   const t = tablesOf(db)
   const window = windowOf(query.scope)
-  const ctes = sql`WITH u AS (
+  const hintsOnly = query.hintsOnly === true
+  const present = await presentFactKinds(
+    db,
+    window,
+    hintsOnly
+      ? ['execution', 'wrapper', 'failure-code', 'stage-wait', 'gate-round']
+      : ['execution', 'wrapper', 'failure-code', 'stage-wait', 'gate-round', 'call-place'],
+  )
+  const direct = factsSatisfyScope(query.scope)
+  const liveCalls =
+    !hintsOnly && present.has('call-place')
+      ? await findUnabsorbedLiveCalls(db, query.asOf, window)
+      : NO_LIVE_CALLS
+  const hasLiveCalls = liveCalls.kind !== 'none'
+  const uCte = sql`u AS (
       SELECT o.unit_id AS unit_id, o.status AS status, o.token_sample AS token_sample
       FROM ${t.observationUnits} o WHERE ${scopeConditions(db, query.scope)}
-    ),
-    cs AS (${sliceSourceSql(db, 'call', query.asOf, window)})`
-  const rows = async (body: SQL) =>
-    (await Promise.resolve(rawRows(db, sql`${ctes} ${body}`))) as Record<string, unknown>[]
+    )`
+  const baseCtes = direct ? sql`` : sql`WITH ${uCte}`
+  const callCtes = sql`WITH ${uCte}${
+    hasLiveCalls ? sql`, ${liveCallsCte(db, query.asOf, window, liveCalls)}` : sql``
+  },
+    cs AS (${sliceSourceSql(db, 'call', query.asOf, window, ['token_sample'], undefined, hasLiveCalls)})`
+  const rows = async (body: SQL) => await statsRows(db, sql`${baseCtes} ${body}`)
+  const callRows = async (body: SQL) => await statsRows(db, sql`${callCtes} ${body}`)
   const facts = (kind: string) =>
-    sql`(SELECT f.* FROM ${t.observationUnitFacts} f JOIN u ON u.unit_id = f.unit_id
-      WHERE f.kind = ${kind} AND ${windowConditions('f', window)})`
+    direct
+      ? sql`(SELECT f.* FROM ${t.observationUnitFacts} f
+          WHERE f.kind = ${kind} AND ${windowConditions('f', window)})`
+      : sql`(SELECT f.*, u.status AS u_status FROM ${t.observationUnitFacts} f JOIN u ON u.unit_id = f.unit_id
+          WHERE f.kind = ${kind} AND ${windowConditions('f', window)})`
+  const statusOf = (alias: string) =>
+    direct ? sql.raw(`${alias}.unit_status`) : sql.raw(`${alias}.u_status`)
 
   const totals = new Map<string, ReturnType<typeof emptyAggregates>>()
   const of = (key: string) => {
@@ -118,99 +147,207 @@ export async function queryStageTotals(db: PersistenceDb, query: StageQuery): Pr
     { max_iterations: 'INTEGER', continues: 'INTEGER' },
   )
 
+  const emptyRows = (): Promise<Record<string, unknown>[]> => Promise.resolve([])
+  const hasWrapper = present.has('wrapper')
+  const hasExecution = present.has('execution')
+  const hasStageWait = present.has('stage-wait')
+  const hasGateRound = present.has('gate-round')
+  // When neither `wrapper` nor `stage-wait` exists, `touched` equals `units_run` directly.
+  const foldTouchedIntoExecutions = hasExecution && !hasWrapper && !hasStageWait
+  // When no unabsorbed live calls exist, `tokens` and `tokenUnits` can be computed in one single
+  // pass over `kind IN ('call-slice', 'execution')` joined to token-sample units.
+  const mergeTokensAndUnits = !hintsOnly && !hasLiveCalls && hasExecution
+  const noWrapper = hasWrapper
+    ? sql` AND NOT EXISTS (
+        SELECT 1 FROM ${t.observationUnitFacts} w2
+        WHERE w2.unit_id = e.unit_id AND w2.kind = 'wrapper' AND w2.k_stage = e.k_stage
+          AND w2.n_duration_ms IS NOT NULL AND ${variantCondition('w2', window)})`
+    : sql``
   const [
     executions,
-    unitsRun,
     durations,
     failures,
     tokens,
     tokenUnits,
-    allTokens,
     waits,
-    asking,
-    reviews,
+    relatedGates,
     firstRounds,
     touched,
     loops,
     fanouts,
-  ] = await Promise.all([
-    rows(sql`SELECT e.k_stage AS stage, SUM(e.n_runs) AS runs, SUM(e.n_ended_runs) AS ended,
+  ] = await runLimited([
+    () =>
+      hasExecution
+        ? rows(sql`SELECT e.k_stage AS stage, SUM(e.n_runs) AS runs, SUM(e.n_ended_runs) AS ended,
         SUM(e.n_failed_runs) AS failed,
-        SUM(CASE WHEN e.k_cause = 'auto-retry' THEN e.n_runs ELSE 0 END) AS retries
-      FROM ${facts('execution')} e GROUP BY e.k_stage`),
-    rows(sql`SELECT p.stage AS stage, COUNT(*) AS units FROM (
-        SELECT e.unit_id AS unit_id, e.k_stage AS stage, SUM(e.n_runs) AS runs
-        FROM ${facts('execution')} e GROUP BY e.unit_id, e.k_stage
-      ) p WHERE p.runs > 0 GROUP BY p.stage`),
+        SUM(CASE WHEN e.k_cause = 'auto-retry' THEN e.n_runs ELSE 0 END) AS retries${
+          !hintsOnly || foldTouchedIntoExecutions
+            ? sql`, COUNT(DISTINCT CASE WHEN e.n_runs > 0 THEN e.unit_id END) AS units_run`
+            : sql``
+        }
+      FROM ${facts('execution')} e GROUP BY e.k_stage`)
+        : emptyRows(),
     // A wrapper's duration is its own invocations' span; any other stage's its executions'.
-    rows(
-      quantilesSql(sql`SELECT d.stage AS g, d.ms AS v FROM (
-          SELECT w.unit_id AS unit_id, w.k_stage AS stage, SUM(w.n_duration_ms) AS ms
-          FROM ${facts('wrapper')} w JOIN u ON u.unit_id = w.unit_id
-          WHERE u.status = 'succeeded' AND w.n_duration_ms IS NOT NULL
-          GROUP BY w.unit_id, w.k_stage
-          UNION ALL
-          SELECT e.unit_id, e.k_stage, SUM(e.n_active_ms)
-          FROM ${facts('execution')} e JOIN u ON u.unit_id = e.unit_id
-          WHERE u.status = 'succeeded' AND NOT EXISTS (
-            SELECT 1 FROM ${t.observationUnitFacts} w2
-            WHERE w2.unit_id = e.unit_id AND w2.kind = 'wrapper' AND w2.k_stage = e.k_stage
-              AND w2.n_duration_ms IS NOT NULL AND ${variantCondition('w2', window)})
-          GROUP BY e.unit_id, e.k_stage HAVING SUM(e.n_runs) > 0
-        ) d`),
-    ),
-    rows(sql`SELECT c.k_stage AS stage, c.k_code AS code, SUM(c.n_runs) AS runs
-      FROM ${facts('failure-code')} c GROUP BY c.k_stage, c.k_code`),
-    rows(sql`SELECT s.k_stage AS stage, SUM(s.n_tokens) AS tokens, SUM(s.n_cost_nano) AS cost,
-        SUM(CASE WHEN s.k_cause = 'review-rework' THEN s.n_tokens ELSE 0 END) AS rework
-      FROM cs s JOIN u ON u.unit_id = s.unit_id WHERE u.token_sample = TRUE GROUP BY s.k_stage`),
+    () =>
+      hintsOnly
+        ? emptyRows()
+        : hasWrapper && hasExecution
+          ? rows(
+              quantilesSql(
+                db,
+                sql`SELECT d.stage AS g, d.ms AS v FROM (
+            SELECT w.unit_id AS unit_id, w.k_stage AS stage, SUM(w.n_duration_ms) AS ms
+            FROM ${facts('wrapper')} w
+            WHERE ${statusOf('w')} = 'succeeded' AND w.n_duration_ms IS NOT NULL
+            GROUP BY w.unit_id, w.k_stage
+            UNION ALL
+            SELECT e.unit_id, e.k_stage, SUM(e.n_active_ms)
+            FROM ${facts('execution')} e
+            WHERE ${statusOf('e')} = 'succeeded'${noWrapper}
+            GROUP BY e.unit_id, e.k_stage HAVING SUM(e.n_runs) > 0
+          ) d`,
+              ),
+            )
+          : hasWrapper
+            ? rows(
+                quantilesSql(
+                  db,
+                  sql`SELECT d.stage AS g, d.ms AS v FROM (
+              SELECT w.unit_id AS unit_id, w.k_stage AS stage, SUM(w.n_duration_ms) AS ms
+              FROM ${facts('wrapper')} w
+              WHERE ${statusOf('w')} = 'succeeded' AND w.n_duration_ms IS NOT NULL
+              GROUP BY w.unit_id, w.k_stage
+            ) d`,
+                ),
+              )
+            : hasExecution
+              ? rows(
+                  quantilesSql(
+                    db,
+                    sql`SELECT d.stage AS g, d.ms AS v FROM (
+                SELECT e.unit_id AS unit_id, e.k_stage AS stage, SUM(e.n_active_ms) AS ms
+                FROM ${facts('execution')} e
+                WHERE ${statusOf('e')} = 'succeeded'
+                GROUP BY e.unit_id, e.k_stage HAVING SUM(e.n_runs) > 0
+              ) d`,
+                  ),
+                )
+              : emptyRows(),
+    () =>
+      present.has('failure-code')
+        ? rows(sql`SELECT c.k_stage AS stage, c.k_code AS code, SUM(c.n_runs) AS runs
+      FROM ${facts('failure-code')} c GROUP BY c.k_stage, c.k_code`)
+        : emptyRows(),
+    () =>
+      hintsOnly
+        ? emptyRows()
+        : mergeTokensAndUnits
+          ? statsRows(
+              db,
+              sql`WITH tu AS (
+                SELECT o.unit_id AS unit_id FROM ${t.observationUnits} o
+                WHERE ${scopeConditions(db, query.scope)} AND o.token_sample = TRUE
+              )
+              SELECT f.k_stage AS stage,
+                SUM(CASE WHEN f.kind = 'call-slice' THEN f.n_tokens ELSE 0 END) AS tokens,
+                SUM(CASE WHEN f.kind = 'call-slice' THEN f.n_cost_nano ELSE 0 END) AS cost,
+                SUM(CASE WHEN f.kind = 'call-slice' AND f.k_cause = 'review-rework' THEN f.n_tokens ELSE 0 END) AS rework,
+                COUNT(DISTINCT f.unit_id) AS units
+              FROM ${t.observationUnitFacts} f JOIN tu ON tu.unit_id = f.unit_id
+              WHERE f.kind IN ('call-slice', 'execution') AND ${windowConditions('f', window)}
+              GROUP BY f.k_stage`,
+            )
+          : callRows(
+              sql`SELECT s.k_stage AS stage, SUM(s.n_tokens) AS tokens, SUM(s.n_cost_nano) AS cost,
+              SUM(CASE WHEN s.k_cause = 'review-rework' THEN s.n_tokens ELSE 0 END) AS rework${
+                hasExecution ? sql`` : sql`, COUNT(DISTINCT s.unit_id) AS units`
+              }
+            FROM cs s WHERE s.u_token_sample = TRUE GROUP BY s.k_stage`,
+            ),
     // A stage that ran without calling a model still belongs to the token sample, with zero.
-    rows(sql`SELECT x.stage AS stage, COUNT(*) AS units FROM (
-        SELECT s.unit_id AS unit_id, s.k_stage AS stage FROM cs s JOIN u ON u.unit_id = s.unit_id
-          WHERE u.token_sample = TRUE
+    () =>
+      hasExecution && !hintsOnly && !mergeTokensAndUnits
+        ? callRows(sql`SELECT x.stage AS stage, COUNT(*) AS units FROM (
+        SELECT s.unit_id AS unit_id, s.k_stage AS stage FROM cs s
+          WHERE s.u_token_sample = TRUE
         UNION
-        SELECT e.unit_id, e.k_stage FROM ${facts('execution')} e JOIN u ON u.unit_id = e.unit_id
-          WHERE u.token_sample = TRUE
-      ) x GROUP BY x.stage`),
-    rows(sql`SELECT SUM(s.n_tokens) AS tokens FROM cs s JOIN u ON u.unit_id = s.unit_id
-      WHERE u.token_sample = TRUE`),
-    rows(sql`SELECT w.k_stage AS stage, COUNT(*) AS units, SUM(w.n_rounds) AS rounds,
-        SUM(CASE WHEN u.status = 'succeeded' THEN 1 ELSE 0 END) AS wait_units,
-        SUM(CASE WHEN u.status = 'succeeded' THEN COALESCE(w.n_wait_ms, 0) ELSE 0 END) AS wait_ms
-      FROM ${facts('stage-wait')} w JOIN u ON u.unit_id = w.unit_id GROUP BY w.k_stage`),
-    rows(sql`SELECT g.k_related AS stage, COUNT(DISTINCT g.unit_id) AS units
-      FROM ${facts('gate-round')} g WHERE g.k_gate_kind = 'clarify' AND g.k_related IS NOT NULL
-      GROUP BY g.k_related`),
-    rows(sql`SELECT g.k_related AS stage, COUNT(*) AS decided,
-        SUM(CASE WHEN g.k_outcome IN ('iterated', 'rejected') THEN 1 ELSE 0 END) AS sent_back
+        SELECT e.unit_id, e.k_stage FROM ${t.observationUnitFacts} e JOIN u ON u.unit_id = e.unit_id
+          WHERE e.kind = 'execution' AND ${windowConditions('e', window)} AND u.token_sample = TRUE
+      ) x GROUP BY x.stage`)
+        : emptyRows(),
+    () =>
+      hasStageWait && !hintsOnly
+        ? rows(sql`SELECT w.k_stage AS stage, COUNT(*) AS units, SUM(w.n_rounds) AS rounds,
+        SUM(CASE WHEN ${statusOf('w')} = 'succeeded' THEN 1 ELSE 0 END) AS wait_units,
+        SUM(CASE WHEN ${statusOf('w')} = 'succeeded' THEN COALESCE(w.n_wait_ms, 0) ELSE 0 END) AS wait_ms
+      FROM ${facts('stage-wait')} w GROUP BY w.k_stage`)
+        : emptyRows(),
+    () =>
+      hasGateRound
+        ? rows(sql`SELECT g.k_related AS stage,
+        SUM(CASE WHEN g.k_gate_kind = 'review' AND COALESCE(g.b_void, FALSE) = FALSE AND g.b_closed = TRUE THEN 1 ELSE 0 END) AS decided,
+        SUM(CASE WHEN g.k_gate_kind = 'review' AND COALESCE(g.b_void, FALSE) = FALSE AND g.b_closed = TRUE AND g.k_outcome IN ('iterated', 'rejected') THEN 1 ELSE 0 END) AS sent_back${
+          hintsOnly
+            ? sql``
+            : sql`, COUNT(DISTINCT CASE WHEN g.k_gate_kind = 'clarify' THEN g.unit_id END) AS asking_units`
+        }
       FROM ${facts('gate-round')} g
-      WHERE g.k_gate_kind = 'review' AND COALESCE(g.b_void, FALSE) = FALSE AND g.b_closed = TRUE
-        AND g.k_related IS NOT NULL
-      GROUP BY g.k_related`),
-    rows(sql`SELECT g.k_stage AS stage, COUNT(*) AS decided,
+      WHERE g.k_related IS NOT NULL${
+        hintsOnly
+          ? sql` AND g.k_gate_kind = 'review' AND COALESCE(g.b_void, FALSE) = FALSE AND g.b_closed = TRUE`
+          : sql``
+      }
+      GROUP BY g.k_related`)
+        : emptyRows(),
+    () =>
+      hasGateRound && !hintsOnly
+        ? rows(sql`SELECT g.k_stage AS stage, COUNT(*) AS decided,
         SUM(CASE WHEN g.b_first_approved THEN 1 ELSE 0 END) AS approved
-      FROM ${facts('gate-round')} g WHERE g.b_first_review = TRUE GROUP BY g.k_stage`),
-    rows(sql`SELECT x.stage AS stage, COUNT(*) AS units FROM (
-        SELECT e.unit_id AS unit_id, e.k_stage AS stage FROM ${facts('execution')} e
-          GROUP BY e.unit_id, e.k_stage HAVING SUM(e.n_runs) > 0
-        UNION
-        SELECT w.unit_id, w.k_stage FROM ${facts('wrapper')} w WHERE w.n_duration_ms IS NOT NULL
-        UNION
-        SELECT h.unit_id, h.k_stage FROM ${facts('stage-wait')} h
-      ) x GROUP BY x.stage`),
-    rows(sql`SELECT w.k_stage AS stage, COUNT(*) AS runs, SUM(w.n_rounds) AS rounds_sum,
+      FROM ${facts('gate-round')} g WHERE g.b_first_review = TRUE GROUP BY g.k_stage`)
+        : emptyRows(),
+    () => {
+      if (foldTouchedIntoExecutions || !(hasExecution || hasWrapper || hasStageWait))
+        return emptyRows()
+      const touchedKinds: SQL[] = []
+      const touchedConds: SQL[] = []
+      if (hasExecution) {
+        touchedKinds.push(sql`'execution'`)
+        touchedConds.push(sql`(f.kind = 'execution' AND f.n_runs > 0)`)
+      }
+      if (hasWrapper) {
+        touchedKinds.push(sql`'wrapper'`)
+        touchedConds.push(sql`(f.kind = 'wrapper' AND f.n_duration_ms IS NOT NULL)`)
+      }
+      if (hasStageWait) {
+        touchedKinds.push(sql`'stage-wait'`)
+        touchedConds.push(sql`f.kind = 'stage-wait'`)
+      }
+      return rows(sql`SELECT f.k_stage AS stage, COUNT(DISTINCT f.unit_id) AS units
+        FROM ${t.observationUnitFacts} f${direct ? sql`` : sql` JOIN u ON u.unit_id = f.unit_id`}
+        WHERE f.kind IN (${joinSql(touchedKinds, ', ')})
+          AND (${joinSql(touchedConds, ' OR ')})
+          AND ${windowConditions('f', window)}
+        GROUP BY f.k_stage`)
+    },
+    () =>
+      hasWrapper
+        ? rows(sql`SELECT w.k_stage AS stage, COUNT(*) AS runs, SUM(w.n_rounds) AS rounds_sum,
         MAX(w.n_rounds) AS rounds_max,
         SUM(CASE WHEN w.k_status = 'exhausted'
               OR (ls.continues = 1 AND ls.max_iterations IS NOT NULL AND w.n_rounds >= ls.max_iterations)
             THEN 1 ELSE 0 END) AS capped
-      FROM ${facts('wrapper')} w JOIN u ON u.unit_id = w.unit_id
+      FROM ${facts('wrapper')} w
         LEFT JOIN ${loopSettings} ls ON ls.stage_key = w.k_stage
-      WHERE u.status IN ('succeeded', 'failed', 'canceled')
-      GROUP BY w.k_stage`),
-    rows(sql`SELECT w.k_stage AS stage, COUNT(*) AS runs, SUM(w.n_shards) AS shards_sum,
+      WHERE ${statusOf('w')} IN ('succeeded', 'failed', 'canceled')
+      GROUP BY w.k_stage`)
+        : emptyRows(),
+    () =>
+      hasWrapper && !hintsOnly
+        ? rows(sql`SELECT w.k_stage AS stage, COUNT(*) AS runs, SUM(w.n_shards) AS shards_sum,
         SUM(CASE WHEN w.k_status = 'failed' AND w.n_shards > 0 THEN 1 ELSE 0 END) AS failed_with_shards,
         SUM(CASE WHEN w.n_shards > 0 THEN 1 ELSE 0 END) AS with_shards
-      FROM ${facts('wrapper')} w GROUP BY w.k_stage`),
+      FROM ${facts('wrapper')} w GROUP BY w.k_stage`)
+        : emptyRows(),
   ])
 
   for (const row of executions) {
@@ -219,8 +356,12 @@ export async function queryStageTotals(db: PersistenceDb, query: StageQuery): Pr
     entry.endedRuns = num(row.ended)
     entry.failedRuns = num(row.failed)
     entry.autoRetryRuns = num(row.retries)
+    if (!hintsOnly || foldTouchedIntoExecutions) {
+      const u = num(row.units_run)
+      entry.unitsRun = u
+      if (foldTouchedIntoExecutions) entry.units = u
+    }
   }
-  for (const row of unitsRun) of(text(row.stage)).unitsRun = num(row.units)
   for (const row of durations) {
     const n = num(row.n)
     const quantile: QuantileAggregate =
@@ -234,11 +375,15 @@ export async function queryStageTotals(db: PersistenceDb, query: StageQuery): Pr
     const code = text(row.code)
     entry.failureCodes.set(code, (entry.failureCodes.get(code) ?? 0) + num(row.runs))
   }
+  let allTokensSum = 0
   for (const row of tokens) {
     const entry = of(text(row.stage))
-    entry.tokens = num(row.tokens)
+    const stageTokens = num(row.tokens)
+    allTokensSum += stageTokens
+    entry.tokens = stageTokens
     entry.costNano = num(row.cost)
     entry.reworkTokens = num(row.rework)
+    if (mergeTokensAndUnits || !present.has('execution')) entry.tokenUnits = num(row.units)
   }
   for (const row of tokenUnits) of(text(row.stage)).tokenUnits = num(row.units)
   for (const row of waits) {
@@ -248,11 +393,16 @@ export async function queryStageTotals(db: PersistenceDb, query: StageQuery): Pr
     entry.gateWaitUnits = num(row.wait_units)
     entry.gateWaitMs = num(row.wait_ms)
   }
-  for (const row of asking) of(text(row.stage)).unitsAsking = num(row.units)
-  for (const row of reviews) {
-    const entry = of(text(row.stage))
-    entry.reviewDecided = num(row.decided)
-    entry.reviewSentBack = num(row.sent_back)
+  for (const row of relatedGates) {
+    const decided = num(row.decided)
+    const sentBack = num(row.sent_back)
+    const askingUnits = num(row.asking_units)
+    if (decided > 0 || sentBack > 0 || askingUnits > 0) {
+      const entry = of(text(row.stage))
+      entry.reviewDecided = decided
+      entry.reviewSentBack = sentBack
+      entry.unitsAsking = askingUnits
+    }
   }
   for (const row of firstRounds) {
     const entry = of(text(row.stage))
@@ -297,7 +447,7 @@ export async function queryStageTotals(db: PersistenceDb, query: StageQuery): Pr
 
   return {
     totals: totals as ReadonlyMap<string, StageAggregates>,
-    allTokens: num(allTokens[0]?.tokens),
+    allTokens: allTokensSum,
     wrappers,
   }
 }
@@ -321,43 +471,57 @@ const KIND_RANK: Readonly<Record<string, number>> = {
   invoked: 4,
 }
 
+type StageSeenKey = {
+  readonly scopeIndex: number
+  readonly startedAt: number
+  readonly unitId: string
+  readonly kindRank: number
+  readonly seq: number
+}
+
+function compareStageSeen(a: StageSeenKey, b: StageSeenKey): number {
+  return (
+    a.scopeIndex - b.scopeIndex ||
+    b.startedAt - a.startedAt ||
+    (b.unitId < a.unitId ? -1 : b.unitId > a.unitId ? 1 : 0) ||
+    a.kindRank - b.kindRank ||
+    a.seq - b.seq
+  )
+}
+
 /** `scopes` in order (the current units, then a comparison baseline's). */
 export async function queryStageReferences(
   db: PersistenceDb,
   scopes: readonly StatisticsScope[],
 ): Promise<StageReferences> {
   const t = tablesOf(db)
-  const first = new Map<string, number>()
+  const first = new Map<string, StageSeenKey>()
   const executed = new Set<string>()
-  let offset = 0
-  for (const scope of scopes) {
+  for (let scopeIndex = 0; scopeIndex < scopes.length; scopeIndex++) {
+    const scope = scopes[scopeIndex]!
     const window = windowOf(scope)
-    const rows = (await Promise.resolve(
-      rawRows(
-        db,
-        sql`WITH u AS (
-            SELECT o.unit_id AS unit_id,
-              ROW_NUMBER() OVER (ORDER BY o.started_at DESC, o.unit_id DESC) AS r
-            FROM ${t.observationUnits} o WHERE ${scopeConditions(db, scope)}
-          )
-          SELECT f.k_stage AS stage, f.k_related AS related, f.kind AS kind, f.b_inherited AS inherited,
-            MIN(u.r * 100000000 + (CASE f.kind WHEN 'execution' THEN 0 WHEN 'call-slice' THEN 1
-              WHEN 'gate-round' THEN 2 WHEN 'wrapper' THEN 3 ELSE 4 END) * 1000000 + f.seq) AS seen
-          FROM ${t.observationUnitFacts} f JOIN u ON u.unit_id = f.unit_id
-          WHERE f.kind IN ('execution', 'call-slice', 'gate-round', 'wrapper', 'invoked', 'run')
-            AND ${windowConditions('f', window)}
-          GROUP BY f.k_stage, f.k_related, f.kind, f.b_inherited`,
-      ),
-    )) as Record<string, unknown>[]
-    let maxRank = 0
-    for (const row of rows) {
+    const direct = factsSatisfyScope(scope)
+    const fromClause = direct
+      ? sql`${t.observationUnitFacts} f`
+      : sql`${t.observationUnitFacts} f JOIN ${t.observationUnits} o ON o.unit_id = f.unit_id AND ${scopeConditions(db, scope)}`
+    // Streaming HashAggregate (no ROW_NUMBER() sort over millions of units).
+    const grouped = await statsRows(
+      db,
+      sql`SELECT f.k_stage AS stage, f.k_related AS related, f.kind AS kind, f.b_inherited AS inherited,
+          MAX(f.started_at) AS max_started
+        FROM ${fromClause}
+        WHERE f.kind IN ('execution', 'call-slice', 'gate-round', 'wrapper', 'invoked', 'run')
+          AND ${windowConditions('f', window)}
+        GROUP BY f.k_stage, f.k_related, f.kind, f.b_inherited`,
+    )
+    const stageMaxStarted = new Map<string, number>()
+    for (const row of grouped) {
       const stage = text(row.stage)
       const kind = text(row.kind)
-      const seen = num(row.seen)
-      maxRank = Math.max(maxRank, Math.floor(seen / 100000000))
+      const maxStarted = num(row.max_started)
       if (kind in KIND_RANK) {
-        const at = offset * 100000000 + seen
-        if (!first.has(stage) || first.get(stage)! > at) first.set(stage, at)
+        const prev = stageMaxStarted.get(stage)
+        if (prev === undefined || maxStarted > prev) stageMaxStarted.set(stage, maxStarted)
       }
       // What ran: node runs, wrappers, own gates (and their related stages), invoked tasks.
       const inherited = row.inherited === true || row.inherited === 1
@@ -367,10 +531,53 @@ export async function queryStageReferences(
         if (row.related !== null && row.related !== undefined) executed.add(text(row.related))
       }
     }
-    offset += maxRank + 1
+    // Check if any two distinct stages share the exact same max_started; only then probe those
+    // timestamps for exact `(unit_id DESC, kind_rank ASC, seq ASC)` tie-breaking.
+    const stagesByTs = new Map<number, string[]>()
+    for (const [stage, ts] of stageMaxStarted) {
+      const list = stagesByTs.get(ts)
+      if (list) list.push(stage)
+      else stagesByTs.set(ts, [stage])
+    }
+    const tiedTs: number[] = []
+    for (const [ts, stages] of stagesByTs) {
+      if (stages.length > 1) tiedTs.push(ts)
+      else {
+        const stage = stages[0]!
+        if (!first.has(stage)) {
+          first.set(stage, { scopeIndex, startedAt: ts, unitId: '', kindRank: 0, seq: 0 })
+        }
+      }
+    }
+    if (tiedTs.length > 0) {
+      const tsList = tiedTs.map((ts) => int(ts))
+      const detailRows = await statsRows(
+        db,
+        sql`SELECT f.k_stage AS stage, f.started_at AS started_at, f.unit_id AS unit_id,
+            f.kind AS kind, f.seq AS seq
+          FROM ${fromClause}
+          WHERE f.kind IN ('execution', 'call-slice', 'gate-round', 'wrapper', 'invoked')
+            AND ${windowConditions('f', window)}
+            AND f.started_at IN (${joinSql(tsList, ', ')})`,
+      )
+      for (const row of detailRows) {
+        const stage = text(row.stage)
+        const ts = num(row.started_at)
+        if (stageMaxStarted.get(stage) !== ts) continue
+        const candidate: StageSeenKey = {
+          scopeIndex,
+          startedAt: ts,
+          unitId: text(row.unit_id),
+          kindRank: KIND_RANK[text(row.kind)] ?? 4,
+          seq: num(row.seq),
+        }
+        const prev = first.get(stage)
+        if (prev === undefined || compareStageSeen(candidate, prev) < 0) first.set(stage, candidate)
+      }
+    }
   }
   return {
-    referenced: [...first].sort((a, b) => a[1] - b[1]).map(([stage]) => stage),
+    referenced: [...first].sort((a, b) => compareStageSeen(a[1], b[1])).map(([stage]) => stage),
     executed: [...executed],
   }
 }

@@ -37,6 +37,16 @@ describe('RFC-284 T22 — DAEMON_CADENCE 数值锁', () => {
       scheduledTasks: 30_000,
       // RFC-616 新增（非调参）：过程度量文本主题分析队列的认领拍，每拍至多处理一条。
       processInsight: 2_000,
+      // RFC-633 新增（非调参）：运行观测全量统计投影、回填、保留、提示合并、版本推送与后台统计任务的节拍。
+      observationProjectionIdle: 1_000,
+      observationProjectionSweep: 60_000,
+      observationProjectionReview: 60_000,
+      observationBackfill: 1_000,
+      observationRetention: 3_600_000,
+      observationHintMerger: 100,
+      observationVersionPoller: 1_000,
+      observationStatisticJobsIdle: 1_000,
+      observationStatisticJobsPurge: 60_000,
     })
   })
 })

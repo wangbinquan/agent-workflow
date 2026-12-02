@@ -6,7 +6,10 @@
 //   - the case it serves as a host or tool task, through the `host-ref` rows.
 // So a change two hops away (child → ancestor, host → case) is one mark, not two projections.
 
-import type { ProcessFactChange, ProcessFactChangeSink } from '@/platform/contracts/processFactChanges'
+import type {
+  ProcessFactChange,
+  ProcessFactChangeSink,
+} from '@/platform/contracts/processFactChanges'
 import type { PersistenceTx } from '@/platform/persistence/persistenceDb'
 import type { ProjectionMarkReason } from '../../domain/projection/vocabulary'
 import { chunked, type ProcessSources } from '../process/sources'
@@ -21,32 +24,57 @@ export interface MarkCommands {
   ): Promise<void>
 }
 
+export interface ExpandableMarkCommands extends MarkCommands {
+  /** Resolve tasks and cases into all unit marks (self + ancestors + holders) without writing. */
+  expand(
+    change: { readonly taskIds?: readonly string[]; readonly caseIds?: readonly string[] },
+    reason: ProjectionMarkReason,
+    tx?: PersistenceTx,
+  ): Promise<readonly UnitMark[]>
+}
+
 export function createMarkCommands(deps: {
   readonly sources: ProcessSources
   readonly store: ProjectionStore
   readonly clock: () => number
   /** Wakes the drain loop of this process. */
   readonly wake: () => void
-}): MarkCommands {
-  return {
-    async mark(change, reason, tx) {
-      const taskIds = [...new Set(change.taskIds ?? [])]
-      const caseIds = [...new Set(change.caseIds ?? [])]
-      if (taskIds.length === 0 && caseIds.length === 0) return
-      const marks: UnitMark[] = [
-        ...taskIds.map((unitId): UnitMark => ({ unitId, unitKind: 'task', reason })),
-        ...caseIds.map((unitId): UnitMark => ({ unitId, unitKind: 'case', reason })),
-      ]
-      if (taskIds.length > 0) {
-        const [ancestors, holders] = await Promise.all([
-          chunked(taskIds, (chunk) => deps.sources.tasks.ancestors(chunk)),
-          deps.store.holders(taskIds, tx),
-        ])
-        for (const row of ancestors)
-          for (const id of row.ancestorIds) marks.push({ unitId: id, unitKind: 'task', reason })
-        for (const id of holders.tasks) marks.push({ unitId: id, unitKind: 'task', reason })
-        for (const id of holders.cases) marks.push({ unitId: id, unitKind: 'case', reason })
+}): ExpandableMarkCommands {
+  async function expand(
+    change: { readonly taskIds?: readonly string[]; readonly caseIds?: readonly string[] },
+    reason: ProjectionMarkReason,
+    tx?: PersistenceTx,
+  ): Promise<readonly UnitMark[]> {
+    const taskIds = [...new Set(change.taskIds ?? [])]
+    const caseIds = [...new Set(change.caseIds ?? [])]
+    if (taskIds.length === 0 && caseIds.length === 0) return []
+    const marks: UnitMark[] = [
+      ...taskIds.map((unitId): UnitMark => ({ unitId, unitKind: 'task', reason })),
+      ...caseIds.map((unitId): UnitMark => ({ unitId, unitKind: 'case', reason })),
+    ]
+    if (taskIds.length > 0) {
+      const ancestors = await chunked(taskIds, (chunk) => deps.sources.tasks.ancestors(chunk))
+      const allTaskIds = new Set(taskIds)
+      for (const row of ancestors) {
+        for (const id of row.ancestorIds) {
+          allTaskIds.add(id)
+          marks.push({ unitId: id, unitKind: 'task', reason })
+        }
       }
+      // Look up holders of both the changed tasks AND their ancestors so a child spawned by a
+      // digital-employee tool workflow also marks the owning case (design §2.2 #14 / §5.1).
+      const holders = await deps.store.holders([...allTaskIds], tx)
+      for (const id of holders.tasks) marks.push({ unitId: id, unitKind: 'task', reason })
+      for (const id of holders.cases) marks.push({ unitId: id, unitKind: 'case', reason })
+    }
+    return marks
+  }
+
+  return {
+    expand,
+    async mark(change, reason, tx) {
+      const marks = await expand(change, reason, tx)
+      if (marks.length === 0) return
       await deps.store.mark(marks, deps.clock(), tx)
       deps.wake()
     },

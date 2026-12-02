@@ -91,12 +91,12 @@ export type ProcessTaskUnitLookup =
 export type ProcessTaskProjectionLookup =
   | { readonly taskId: string; readonly kind: 'unit'; readonly unit: ProcessTaskUnitRow }
   | ({ readonly taskId: string; readonly kind: 'employee-host' } & ProcessTaskProjectionBasics & {
-      readonly caseId: string | null
-      readonly roundId: string | null
-    })
+        readonly caseId: string | null
+        readonly roundId: string | null
+      })
   | ({ readonly taskId: string; readonly kind: 'other' } & ProcessTaskProjectionBasics & {
-      readonly subjectKind: string
-    })
+        readonly subjectKind: string
+      })
 
 /** What every looked-up task carries. */
 export interface ProcessTaskProjectionBasics {

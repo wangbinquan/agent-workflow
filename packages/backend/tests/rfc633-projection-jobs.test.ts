@@ -342,7 +342,7 @@ describeEachProvider('RFC-633 projection jobs — the drain loop', (harness) => 
       {
         tasks: [
           task('running', { status: 'running' }),
-          task('done', { status: 'done', finishedAt: NOW - DAY_MS }),
+          task('done', { status: 'done', finishedAt: NOW - 2 * DAY_MS }),
         ],
         cases: [{ row: caseRow({ caseId: 'case-active', state: 'active' }) }],
       },
@@ -417,6 +417,7 @@ describeEachProvider('RFC-633 projection jobs — the drain loop', (harness) => 
     let calls = 0
     const { projector, slices } = recordingProjector(async () => {
       if (calls++ === 0) await gate.promise
+      await settleAll(harness.db)
     })
     const w = jobsWorld(harness, { tasks: [task('running', { status: 'running' })] }, { projector })
     w.start(w.drain)
@@ -439,6 +440,23 @@ describeEachProvider('RFC-633 projection jobs — the drain loop', (harness) => 
     await w.store.mark([mark('another', 'transition')], NOW)
     await w.nextIdle(true)
     expect(slices.some((slice) => slice.some((unit) => unit.unitId === 'another'))).toBe(true)
+    expect(await w.store.state(PROJECTION_STATE_KEYS.unfinishedProjected)).toBe(true)
+  }, 30_000)
+
+  test('RFC-633 P1-7: unfinishedProjected stays null while a live mark remains unsettled (throttled or failed write)', async () => {
+    const { projector } = recordingProjector()
+    const w = jobsWorld(
+      harness,
+      { tasks: [task('still-dirty', { status: 'running' })] },
+      { projector },
+    )
+    w.start(w.drain)
+    await w.nextIdle(false)
+    // Because the fake projector never cleared `dirty_seq > projected_seq`, the live mark is
+    // still pending under lease, so `unfinishedProjected` MUST NOT be declared true prematurely.
+    expect(await w.store.state(PROJECTION_STATE_KEYS.unfinishedProjected)).toBeNull()
+    await settleAll(harness.db)
+    await w.nextIdle(true)
     expect(await w.store.state(PROJECTION_STATE_KEYS.unfinishedProjected)).toBe(true)
   }, 30_000)
 
@@ -485,11 +503,14 @@ describeEachProvider('RFC-633 projection jobs — the drain loop', (harness) => 
     })
     await w.store.mark([mark('unit', 'transition'), mark('host', 'live')], NOW)
     w.start(w.drain)
-    // The host's case is projected in a later slice of its own.
+    // The host's case is projected in a later slice of its own; wait for its scope version bump too.
     await eventually(
-      async () => (await unitState(harness.db, 'case-1'))?.rowState ?? null,
-      (state) => state === 'projected',
-      { what: 'the host task’s case projected' },
+      async () => ({
+        state: (await unitState(harness.db, 'case-1'))?.rowState ?? null,
+        version: (await w.store.versions()).get('capability:digital-employee:emp-1') ?? 0,
+      }),
+      (seen) => seen.state === 'projected' && seen.version >= 1,
+      { what: 'the host task’s case projected and its scope version bumped' },
     )
     const changed = w.received.filter((item) => item.frame.type === 'observation.changed')
     const first = changed[0]!.frame as Extract<
@@ -551,12 +572,18 @@ describeEachProvider('RFC-633 projection jobs — the drain loop', (harness) => 
     expect(PROJECTION_BUDGETS['read-committed']).toEqual({
       sliceMs: 500,
       backgroundShare: 0.25,
-      writeDuty: 1,
+      writeDuty: 0.6,
+      maxBatch: 200,
+      concurrency: 2,
+      yieldBetweenUnits: false,
     })
     expect(PROJECTION_BUDGETS.exclusive).toEqual({
       sliceMs: 50,
       backgroundShare: 0.1,
       writeDuty: 0.25,
+      maxBatch: 10,
+      concurrency: 1,
+      yieldBetweenUnits: true,
     })
     const { projector } = recordingProjector()
     const w = jobsWorld(harness, {}, { projector })
@@ -1013,7 +1040,13 @@ describeEachProvider('RFC-633 projection jobs — coverage', (harness) => {
     })
     await store.setState(
       PROJECTION_STATE_KEYS.backfill,
-      { coveredFrom: NOW - 10 * DAY_MS, taskDone: true, caseDone: true },
+      { coveredFrom: NOW - 10 * DAY_MS, taskDone: true, caseDone: true, complete: false },
+      NOW,
+    )
+    expect((await coverageOf(store, NOW)).complete).toBe(false)
+    await store.setState(
+      PROJECTION_STATE_KEYS.backfill,
+      { coveredFrom: NOW - 10 * DAY_MS, taskDone: true, caseDone: true, complete: true },
       NOW,
     )
     expect(await coverageOf(store, NOW)).toMatchObject({

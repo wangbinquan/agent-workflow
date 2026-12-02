@@ -21,6 +21,8 @@
 //   - a comparison's `baselineUnits` under an "only" part counts the baseline's units as the
 //     oracle does.
 import { expect, test } from 'bun:test'
+import { eq } from 'drizzle-orm'
+import { tablesOf } from '@/platform/persistence/sessionTables'
 import {
   OBSERVATION_NOT_COVERED_CODE,
   ObservationCallsQuerySchema,
@@ -45,6 +47,7 @@ import {
 } from '@/modules/run-observability/application/statistics/summary'
 import { createProjectionQueries } from '@/modules/run-observability/infrastructure/statistics/statisticsQueries'
 import type { ProcessTaskGateRoundRow } from '@/platform/contracts/processFacts'
+import { OBSERVATION_FIGURE_RULES } from '@/modules/run-observability/application/statistics/summary'
 import { describeEachProvider } from './helpers/eachProvider'
 import {
   gateRound,
@@ -252,18 +255,20 @@ describeEachProvider('RFC-633 statistics oracle: the rules', (harness) => {
       ).toEqual([])
 
       // A 60-day window starts before the coverage: no numbers, the coverage instead.
-      const reads: Promise<unknown>[] = [
-        env.projected.summary(
-          admin,
-          ObservationSummaryQuerySchema.parse({ from: NOW - 60 * DAY, to: NOW }),
-        ),
-        env.projected.units(
-          admin,
-          ObservationUnitsQuerySchema.parse({ from: NOW - 60 * DAY, to: NOW }),
-        ),
+      const reads: (() => Promise<unknown>)[] = [
+        () =>
+          env.projected.summary(
+            admin,
+            ObservationSummaryQuerySchema.parse({ from: NOW - 60 * DAY, to: NOW }),
+          ),
+        () =>
+          env.projected.units(
+            admin,
+            ObservationUnitsQuerySchema.parse({ from: NOW - 60 * DAY, to: NOW }),
+          ),
       ]
       for (const read of reads) {
-        const refused = await settle(read)
+        const refused = await settle(read())
         expect(refused.ok).toBe(false)
         if (!refused.ok) {
           expect(refused.error.code).toBe(OBSERVATION_NOT_COVERED_CODE)
@@ -683,6 +688,154 @@ describeEachProvider('RFC-633 statistics oracle: the rules', (harness) => {
           expect(differences(oracle.compare, projected.compare)).toEqual([])
           expect(differences(oracle.baseline, projected.baseline)).toEqual([])
         }
+      }
+    },
+    BUDGET_MS,
+  )
+
+  test('T4: every design §8.3 figure rule is declared once with non-empty fields', () => {
+    expect(OBSERVATION_FIGURE_RULES.length).toBeGreaterThanOrEqual(20)
+    const keys = OBSERVATION_FIGURE_RULES.map((rule) => rule.id)
+    expect(new Set(keys).size).toBe(keys.length)
+    for (const rule of OBSERVATION_FIGURE_RULES) {
+      expect(rule.sample.length).toBeGreaterThan(0)
+      expect(rule.filter.length).toBeGreaterThan(0)
+      expect(rule.aggregation.length).toBeGreaterThan(0)
+      expect(rule.partRule.length).toBeGreaterThan(0)
+      expect(rule.reference.length).toBeGreaterThan(0)
+    }
+  })
+
+  test(
+    'RFC-633 P1-2: onlyKind=model still produces agent and system candidates matching the in-memory engine',
+    async () => {
+      const env = await oracleOf(harness.db, WORLD)
+      const base = await summaryOf(env.projected, admin, {
+        type: 'workflow',
+        from: NOW - 30 * DAY,
+        to: NOW,
+      })
+      const modelKey = base.candidates.model?.[0]?.key
+      expect(modelKey).toBeDefined()
+      const query = {
+        type: 'workflow' as const,
+        from: NOW - 30 * DAY,
+        to: NOW,
+        onlyKind: 'model' as const,
+        only: modelKey!,
+      }
+      const oracle = await summaryOf(env.oracle, admin, query)
+      const projected = await summaryOf(env.projected, admin, query)
+      // Oracle returns `candidates: {}` by design; its breakdowns carry the exact partKeysOf sets.
+      expect((projected.candidates.agent ?? []).map((c) => c.key).sort()).toEqual(
+        (oracle.breakdowns.agent?.rows ?? []).map((r) => r.key).sort(),
+      )
+      expect((projected.candidates.agent ?? []).length).toBeGreaterThan(0)
+      expect((projected.candidates.system ?? []).map((c) => c.key).sort()).toEqual(
+        (oracle.breakdowns.system?.rows ?? []).map((r) => r.key).sort(),
+      )
+    },
+    BUDGET_MS,
+  )
+
+  test(
+    'RFC-633 P2-5 / 2A P2-1: a call started over 6 hours ago that finishes after last_projected_at stays counted (zero dip, including under only=agent/model)',
+    async () => {
+      const longStart = NOW - 10 * HOUR
+      const def = workflowDefinition([
+        { id: 'code', kind: 'agent-single', title: 'Code' },
+        { id: 'review', kind: 'review', title: 'Review' },
+      ])
+      const world = smallWorld({
+        tasks: [
+          flowTask({
+            taskId: 'long-call-task',
+            subjectId: 'wf-long',
+            subjectRevision: 1,
+            startedAt: longStart,
+            finishedAt: null,
+            status: 'running',
+            autoMs: null,
+          }),
+        ],
+        definitions: new Map([['long-call-task', def]]),
+        nodeRuns: [
+          nodeRun({
+            taskId: 'long-call-task',
+            nodeRunId: 'nr-long-1',
+            nodeId: 'code',
+            seq: 1,
+            status: 'failed',
+            failureCode: 'E_OVER_6H',
+            startedAt: longStart,
+            finishedAt: longStart + 30 * MIN,
+          }),
+        ],
+        gateRounds: [
+          gateRound({
+            taskId: 'long-call-task',
+            gateNodeRunId: 'long-call-task:review-1',
+            stageNodeId: 'review',
+            relatedNodeId: 'code',
+            openedAt: longStart + 40 * MIN,
+            closedAt: longStart + 50 * MIN,
+            deciderUserId: 'bob',
+          }),
+        ],
+        calls: [
+          call({
+            id: 'call-over-6h',
+            taskId: 'long-call-task',
+            nodeRunId: 'nr-long-1',
+            status: 'running',
+            startedAt: longStart + MIN,
+            endedAt: null,
+          }),
+        ],
+        workflowNames: new Map([['wf-long', 'Long Flow']]),
+      })
+      const env = await oracleOf(harness.db, world)
+      // Simulate `last_projected_at = NOW - 30m` and the >6h call ending at `NOW - 5m` before
+      // re-projection runs (design §8.1: zero dip on finish).
+      const { observationCalls, observationUnits } = tablesOf(harness.db)
+      await harness.db
+        .update(observationUnits)
+        .set({ lastProjectedAt: NOW - 30 * MIN, finalAt: null })
+        .where(eq(observationUnits.unitId, 'long-call-task'))
+      await harness.db
+        .update(observationCalls)
+        .set({ status: 'done', endedAt: NOW - 5 * MIN, updatedAt: NOW - 5 * MIN })
+        .where(eq(observationCalls.id, 'call-over-6h'))
+      const res = await summaryOf(env.projected, admin, {
+        type: 'workflow',
+        capability: 'wf-long',
+        from: NOW - 24 * HOUR,
+        to: NOW,
+      })
+      expect(res.totals.calls).toBe(1)
+      expect(res.totals.costNano).toBeGreaterThan(0)
+      const agentKey = res.breakdowns.agent?.rows[0]?.key
+      const modelKey = res.breakdowns.model?.rows[0]?.key
+      expect(agentKey).toBeDefined()
+      expect(modelKey).toBeDefined()
+      // Under `onlyKind=agent` and `onlyKind=model`, `derivedExists` must also include the >6h
+      // ended call so derived failureCodes / gateRounds do not dip until re-projection.
+      for (const part of [
+        { onlyKind: 'agent' as const, only: agentKey!, expectedGates: 1 },
+        { onlyKind: 'model' as const, only: modelKey!, expectedGates: 0 },
+      ]) {
+        const filtered = await summaryOf(env.projected, admin, {
+          type: 'workflow',
+          capability: 'wf-long',
+          from: NOW - 24 * HOUR,
+          to: NOW,
+          onlyKind: part.onlyKind,
+          only: part.only,
+        })
+        expect(filtered.totals.calls).toBe(1)
+        expect(filtered.totals.runs.count).toBe(1)
+        expect(filtered.totals.failureCodes).toEqual([{ code: 'E_OVER_6H', runs: 1 }])
+        expect(filtered.totals.gates.reduce((sum, g) => sum + g.rounds, 0)).toBe(part.expectedGates)
       }
     },
     BUDGET_MS,

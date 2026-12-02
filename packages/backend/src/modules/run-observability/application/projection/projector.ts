@@ -9,6 +9,7 @@
 //
 // A unit that cannot be assembled fails alone: the batch is retried unit by unit.
 
+import type { ProcessGateKind } from '@agent-workflow/shared'
 import { sha256Hex } from '@/platform/contracts/hash'
 import type {
   ProcessEmployeeCaseRow,
@@ -19,8 +20,20 @@ import type {
 import { callPlacesOf, type UnitAssembly } from './assembly'
 import { flattenUnit, nonUnitRow, type AlertInput } from '../../domain/projection/flatten'
 import { stableJson } from '../../domain/projection/rowDiff'
-import type { ProjectedFactRow, ProjectedUnit, ProjectedViewerRow } from '../../domain/projection/rows'
+import {
+  factIdentity,
+  SHARED_VARIANT,
+  type ProjectedFactRow,
+  type ProjectedUnit,
+  type ProjectedViewerRow,
+} from '../../domain/projection/rows'
 import { unitEnded } from '../../domain/process/model'
+import {
+  gateSpan,
+  splitUnitTime,
+  unionLength,
+  type ProcessSpan,
+} from '../../domain/process/timeline'
 import { unitNumbers } from '../../domain/process/unitSummary'
 import type { CallIndexRow } from '../ports/callStore'
 import { chunked, type ProcessSources } from '../process/sources'
@@ -48,6 +61,8 @@ export interface ProjectorDeps {
 export interface ProjectionRun extends ProjectionWriteResult {
   /** Marks the projection found it must add: the cases of host tasks it met. */
   readonly marks: readonly UnitMark[]
+  /** Milliseconds spent pacing between single-unit writes under `writeDuty < 1` on SQLite. */
+  readonly pacedMs?: number
 }
 
 const viewersOf = (
@@ -66,9 +81,21 @@ const groupByUnit = <T extends { readonly unitId: string }>(rows: readonly T[]) 
   return out
 }
 
-/** Sum of the usage columns of kept call slices (a case's archived hosts, design §7.3). */
-function addKeptUsage(projected: ProjectedUnit, kept: readonly ProjectedFactRow[]): ProjectedUnit {
+/**
+ * Merge preserved rows of a case's archived host tasks back into the unit's summary columns and
+ * wait breakdowns (`call-slice` usage, `hasUsageRecord`/`tokenSample`, `gate-round` interventions
+ * and `stage-wait`/`unit-wait`/`waitMs`/`autoMs`/`otherMs`, design §7.3).
+ */
+function addKeptUsage(
+  projected: ProjectedUnit,
+  kept: readonly ProjectedFactRow[],
+  assembly: UnitAssembly,
+  now: number,
+): ProjectedUnit {
   if (kept.length === 0) return projected
+  const freshIds = new Set(projected.facts.map(factIdentity))
+  const uniqueKept = kept.filter((row) => !freshIds.has(factIdentity(row)))
+  if (uniqueKept.length === 0) return projected
   let calls = 0
   let ended = 0
   let failed = 0
@@ -79,24 +106,124 @@ function addKeptUsage(projected: ProjectedUnit, kept: readonly ProjectedFactRow[
   let cacheWrite = 0
   let output = 0
   let cost = 0
-  for (const row of kept) {
-    if (row.kind !== 'call-slice') continue
-    calls += row.nCalls ?? 0
-    ended += row.nEnded ?? 0
-    failed += row.nFailed ?? 0
-    incomplete += row.nIncomplete ?? 0
-    unpriced += row.nUnpriced ?? 0
-    input += row.nTokInput ?? 0
-    cacheRead += row.nTokCacheRead ?? 0
-    cacheWrite += row.nTokCacheWrite ?? 0
-    output += row.nTokOutput ?? 0
-    cost += row.nCostNano ?? 0
+  let keptOwnGateRounds = 0
+  const keptGates: {
+    readonly stageKey: string
+    readonly kind: ProcessGateKind
+    readonly void: boolean
+    readonly inherited: boolean
+    readonly openedAt: number
+    readonly closedAt: number | null
+  }[] = []
+  for (const row of uniqueKept) {
+    if (row.kind === 'call-slice') {
+      calls += row.nCalls ?? 0
+      ended += row.nEnded ?? 0
+      failed += row.nFailed ?? 0
+      incomplete += row.nIncomplete ?? 0
+      unpriced += row.nUnpriced ?? 0
+      input += row.nTokInput ?? 0
+      cacheRead += row.nTokCacheRead ?? 0
+      cacheWrite += row.nTokCacheWrite ?? 0
+      output += row.nTokOutput ?? 0
+      cost += row.nCostNano ?? 0
+    } else if (
+      row.kind === 'gate-round' &&
+      row.kStage !== undefined &&
+      row.kStage !== null &&
+      row.kGateKind !== undefined &&
+      row.kGateKind !== null &&
+      row.tStart !== undefined &&
+      row.tStart !== null
+    ) {
+      const isVoid = Boolean(row.bVoid)
+      const isInherited = Boolean(row.bInherited)
+      const isClosed = Boolean(row.bClosed) && row.tEnd !== undefined && row.tEnd !== null
+      if (!isVoid && !isInherited && isClosed) keptOwnGateRounds += 1
+      keptGates.push({
+        stageKey: row.kStage,
+        kind: row.kGateKind as ProcessGateKind,
+        void: isVoid,
+        inherited: isInherited,
+        openedAt: Number(row.tStart),
+        closedAt: row.tEnd === undefined || row.tEnd === null ? null : Number(row.tEnd),
+      })
+    }
   }
   const unit = projected.unit
+  const isUnitEnded = unitEnded(assembly.facts.unit)
+  const hasUsageRecord = unit.hasUsageRecord || calls > 0
+  const tokenSample = isUnitEnded && hasUsageRecord
+  let nextFacts = projected.facts
+  let leadMs = unit.leadMs
+  let autoMs = unit.autoMs
+  let waitMs = unit.waitMs
+  let otherMs = unit.otherMs
+  if (keptGates.length > 0) {
+    const combinedGates = [...assembly.facts.gates, ...keptGates]
+    const time = splitUnitTime(assembly.facts.unit, combinedGates, now)
+    if (isUnitEnded) {
+      leadMs = time.leadMs
+      autoMs = time.autoMs
+      waitMs = time.waitMs
+      otherMs = time.otherMs
+    }
+    const start = assembly.facts.unit.startedAt
+    const end = Math.max(start, assembly.facts.unit.endedAt ?? now)
+    const held = new Map<string, { rounds: number; spans: ProcessSpan[] }>()
+    for (const gate of combinedGates) {
+      const entry = held.get(gate.stageKey) ?? { rounds: 0, spans: [] }
+      const span = gateSpan(gate, start, end)
+      if (span !== null) entry.spans.push(span)
+      if (!gate.void && gate.closedAt !== null && gate.inherited !== true) entry.rounds++
+      held.set(gate.stageKey, entry)
+    }
+    const base = {
+      unitId: unit.unitId,
+      startedAt: unit.startedAt!,
+      type: unit.type!,
+      capability: unit.capability!,
+      unitStatus: unit.status!,
+      kVariant: SHARED_VARIANT,
+    }
+    const rebuiltStageWaits: ProjectedFactRow[] = [...held.entries()].map(
+      ([stageKey, entry], seq) => ({
+        ...base,
+        kind: 'stage-wait' as const,
+        rowKey: stageKey,
+        seq,
+        kStage: stageKey,
+        nRounds: entry.rounds,
+        nWaitMs: isUnitEnded ? unionLength(entry.spans) : null,
+      }),
+    )
+    const rebuiltUnitWaits: ProjectedFactRow[] = isUnitEnded
+      ? time.waits.map((wait, seq) => ({
+          ...base,
+          kind: 'unit-wait' as const,
+          rowKey: wait.kind,
+          seq,
+          kGateKind: wait.kind,
+          nWaitMs: wait.ms,
+        }))
+      : []
+    nextFacts = [
+      ...projected.facts.filter((row) => row.kind !== 'stage-wait' && row.kind !== 'unit-wait'),
+      ...rebuiltStageWaits,
+      ...rebuiltUnitWaits,
+    ]
+  }
   return {
     ...projected,
+    facts: nextFacts,
     unit: {
       ...unit,
+      leadMs,
+      autoMs,
+      waitMs,
+      otherMs,
+      hasUsageRecord,
+      tokenSample,
       calls: unit.calls + calls,
       callsEnded: unit.callsEnded + ended,
       callsFailed: unit.callsFailed + failed,
@@ -107,9 +234,23 @@ function addKeptUsage(projected: ProjectedUnit, kept: readonly ProjectedFactRow[
       tokCacheWrite: unit.tokCacheWrite + cacheWrite,
       tokOutput: unit.tokOutput + output,
       costNano: unit.costNano + cost,
+      ownGateRounds: unit.ownGateRounds + keptOwnGateRounds,
+      interventions: unit.interventions + keptOwnGateRounds,
     },
   }
 }
+
+export interface ProjectOptions {
+  /** Design §5.2 (SQLite): yield one macrotask between units and after slow (>20 ms) assembly. */
+  readonly yieldBetweenUnits?: boolean
+  /** Share of wall time projection writes may take when pacing single-unit commits on SQLite. */
+  readonly writeDuty?: number
+}
+
+const yieldMacrotask = (): Promise<void> =>
+  new Promise<void>((resolve) => {
+    setImmediate(resolve)
+  })
 
 export function createProjector(deps: ProjectorDeps) {
   const { sources, store } = deps
@@ -117,6 +258,7 @@ export function createProjector(deps: ProjectorDeps) {
   async function assembleTasks(
     rows: readonly ProcessTaskUnitRow[],
     snapshotAt: number,
+    yieldBetweenUnits: boolean,
   ): Promise<{ assemblies: UnitAssembly[]; failed: Map<string, string> }> {
     const assemblies: UnitAssembly[] = []
     const failed = new Map<string, string>()
@@ -130,6 +272,17 @@ export function createProjector(deps: ProjectorDeps) {
     ][]) {
       if (kindRows.length === 0) continue
       const assembler = deps.assemblers[kind]
+      if (yieldBetweenUnits && kindRows.length > 1) {
+        for (const row of kindRows) {
+          try {
+            assemblies.push(...(await assembler.assemble(sources, [row], snapshotAt)))
+          } catch (error) {
+            failed.set(row.taskId, String(error))
+          }
+          await yieldMacrotask()
+        }
+        continue
+      }
       try {
         assemblies.push(...(await assembler.assemble(sources, kindRows, snapshotAt)))
       } catch {
@@ -149,11 +302,27 @@ export function createProjector(deps: ProjectorDeps) {
   async function assembleCases(
     rows: readonly ProcessEmployeeCaseRow[],
     snapshotAt: number,
+    yieldBetweenUnits: boolean,
   ): Promise<{ assemblies: UnitAssembly[]; failed: Map<string, string> }> {
     const failed = new Map<string, string>()
     if (rows.length === 0) return { assemblies: [], failed }
+    if (yieldBetweenUnits && rows.length > 1) {
+      const assemblies: UnitAssembly[] = []
+      for (const row of rows) {
+        try {
+          assemblies.push(...(await deps.assemblers.employee.assemble(sources, [row], snapshotAt)))
+        } catch (error) {
+          failed.set(row.caseId, String(error))
+        }
+        await yieldMacrotask()
+      }
+      return { assemblies, failed }
+    }
     try {
-      return { assemblies: [...(await deps.assemblers.employee.assemble(sources, rows, snapshotAt))], failed }
+      return {
+        assemblies: [...(await deps.assemblers.employee.assemble(sources, rows, snapshotAt))],
+        failed,
+      }
     } catch {
       const assemblies: UnitAssembly[] = []
       for (const row of rows) {
@@ -168,7 +337,12 @@ export function createProjector(deps: ProjectorDeps) {
   }
 
   return {
-    async project(claimed: readonly ClaimedUnit[]): Promise<ProjectionRun> {
+    async project(
+      claimed: readonly ClaimedUnit[],
+      options: ProjectOptions = {},
+    ): Promise<ProjectionRun> {
+      const yieldBetween = options.yieldBetweenUnits === true
+      const assemblyStart = yieldBetween ? performance.now() : 0
       // The snapshot is taken before anything is read: a call ending later is added live.
       const snapshotAt = deps.clock()
       const outcomes: ProjectionOutcome[] = []
@@ -225,9 +399,10 @@ export function createProjector(deps: ProjectorDeps) {
 
       // Facts.
       const [tasks, cases] = await Promise.all([
-        assembleTasks(unitRows, snapshotAt),
-        assembleCases([...caseRows.values()], snapshotAt),
+        assembleTasks(unitRows, snapshotAt, yieldBetween),
+        assembleCases([...caseRows.values()], snapshotAt, yieldBetween),
       ])
+      if (yieldBetween && performance.now() - assemblyStart >= 20) await yieldMacrotask()
       for (const [unitId, error] of [...tasks.failed, ...cases.failed])
         outcomes.push({ kind: 'failed', claimed: byId.get(unitId)!, error })
       const assemblies = [...tasks.assemblies, ...cases.assemblies]
@@ -299,7 +474,8 @@ export function createProjector(deps: ProjectorDeps) {
         const numbers = unitNumbers(assembly.facts, now)
         const keep = new Set<string>()
         const before = existing.get(assembly.unitId)
-        for (const [taskId, state] of before?.hosts ?? []) if (state === 'archived') keep.add(taskId)
+        for (const [taskId, state] of before?.hosts ?? [])
+          if (state === 'archived') keep.add(taskId)
         const calls = callsOfUnit.get(assembly.unitId) ?? []
         let projected = flattenUnit({
           unitKind: assembly.unitKind,
@@ -347,8 +523,12 @@ export function createProjector(deps: ProjectorDeps) {
             projected,
             before.facts.filter(
               (row: ProjectedFactRow) =>
-                row.kSourceTask !== undefined && row.kSourceTask !== null && keep.has(row.kSourceTask),
+                row.kSourceTask !== undefined &&
+                row.kSourceTask !== null &&
+                keep.has(row.kSourceTask),
             ),
+            assembly,
+            now,
           )
         }
         const ended = unitEnded(assembly.facts.unit)
@@ -362,6 +542,7 @@ export function createProjector(deps: ProjectorDeps) {
           fingerprint: sha256Hex(stableJson({ unit: projected.unit, facts: projected.facts })),
           keepSourceTasks: keep,
         })
+        if (yieldBetween) await yieldMacrotask()
       }
       for (const lookup of nonUnits) {
         outcomes.push({
@@ -377,6 +558,36 @@ export function createProjector(deps: ProjectorDeps) {
           }),
           viewers: viewersOf(lookup.taskId, viewers.get(lookup.taskId)),
         })
+      }
+
+      if (yieldBetween && outcomes.length > 1) {
+        const changedScopes = new Set<string>()
+        let written = 0
+        let failedCount = 0
+        let pacedMs = 0
+        const writeDuty = options?.writeDuty ?? 1
+        for (const outcome of outcomes) {
+          const writeStart = performance.now()
+          const one = await store.write([outcome], deps.clock())
+          const writeMs = Math.max(0, performance.now() - writeStart)
+          for (const scope of one.changedScopes) changedScopes.add(scope)
+          written += one.written
+          failedCount += one.failed
+          // Spread SQLite's `writeDuty` sleep smoothly between individual unit commits rather than
+          // bursting 10 writes back-to-back, so concurrent foreground writes see minimal contention.
+          if (writeDuty > 0 && writeDuty < 1) {
+            const pauseMs = Math.min(
+              25,
+              Math.max(1, Math.round((writeMs * (1 - writeDuty)) / writeDuty)),
+            )
+            const pauseStart = performance.now()
+            await new Promise<void>((resolve) => setTimeout(resolve, pauseMs))
+            pacedMs += Math.max(0, performance.now() - pauseStart)
+          } else {
+            await yieldMacrotask()
+          }
+        }
+        return { changedScopes, written, failed: failedCount, marks, pacedMs }
       }
 
       const result = await store.write(outcomes, deps.clock())

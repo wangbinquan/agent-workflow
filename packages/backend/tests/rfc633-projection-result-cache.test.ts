@@ -23,6 +23,11 @@ import { describe, expect, test } from 'bun:test'
 
 import { OBSERVATION_NOT_COVERED_CODE, type ObservationCoverage } from '@agent-workflow/shared'
 import { PROJECTION_RETENTION_MS } from '@/modules/run-observability/application/projection/jobs'
+import {
+  createPriorityGate,
+  runWithQueryPriority,
+  withQueryPriority,
+} from '@/modules/run-observability/application/statistics/ports'
 import { scopesOfUnit } from '@/modules/run-observability/application/projection/ports'
 import {
   coveredWindow,
@@ -33,6 +38,7 @@ import {
   OPEN_END_MS,
   WINDOW_ALIGN_MS,
   createResultCache,
+  windowCachePartsOf,
   windowKeyOf,
 } from '@/modules/run-observability/application/statistics/resultCache'
 import { ConflictError } from '@/platform/errors/domainErrors'
@@ -323,5 +329,545 @@ describe('RFC-633 §6 / §7.1 — what a response may cover', () => {
       { type: 'digital-employee', capability: 'emp-1', unit: null },
     ] as const)
       expect(moved).toContain(scopeKeyOf(position))
+  })
+
+  test('RFC-633 P1-1/P1-2: open-span SWR survives 30s bucket slides and schedules deferred refresh after cooldown', async () => {
+    const week = 7 * DAY_MS
+    const a = windowCachePartsOf({ from: NOW - week, to: NOW }, NOW)
+    const b = windowCachePartsOf(
+      { from: NOW + 35 * SECOND - week, to: NOW + 35 * SECOND },
+      NOW + 35 * SECOND,
+    )
+    expect(a.key).toBe(b.key)
+    expect(b.bucket).toBe(a.bucket + 1)
+
+    // Real-clock deferred refresh: a version change arriving inside cooldown is scheduled and runs
+    // automatically once the cooldown elapses (never silently dropped).
+    const cache = createResultCache<string>({ clock: Date.now, minIntervalMs: 30 })
+    let runs = 0
+    expect((await cache.read(a.key, 1, async () => `v${++runs}`, a.bucket)).value).toBe('v1')
+    // Arrives immediately inside 30ms cooldown: returns stale v1 now and arms deferred timer.
+    expect((await cache.read(a.key, 2, async () => `v${++runs}`, b.bucket)).value).toBe('v1')
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    expect((await cache.read(a.key, 2, async () => `v${++runs}`, b.bucket)).value).toBe('v2')
+    expect(runs).toBe(2)
+    cache.clear()
+  })
+
+  test('RFC-633 2B P2-1: bucket monotonicity prevents downgrade, preserves higher pending version, and reschedules early timer wakeups', async () => {
+    // 1. Older open-window bucket from a lagging tab must not downgrade or trigger recompute.
+    const clock = handClock(T0)
+    const cache = createResultCache<string>({ clock: clock.now, minIntervalMs: 20 })
+    let runs = 0
+    expect((await cache.read('open-7d', 2, async () => `run-${++runs}`, 10)).value).toBe('run-1')
+    clock.advance(100)
+    expect((await cache.read('open-7d', 2, async () => `run-${++runs}`, 9)).value).toBe('run-1')
+    expect(runs).toBe(1)
+
+    // 2. While inflight, a lower version with a newer bucket must not overwrite a higher pending version.
+    const gate = deferred<string>()
+    expect(
+      (
+        await cache.read(
+          'open-7d',
+          3,
+          async () => {
+            runs++
+            return await gate.promise
+          },
+          10,
+        )
+      ).value,
+    ).toBe('run-1')
+    expect(runs).toBe(2)
+    // Queue pending version 5 (bucket 10), then send older version 4 (bucket 11): v5 must win.
+    await cache.read('open-7d', 5, async () => `v5-${++runs}`, 10)
+    await cache.read('open-7d', 4, async () => `v4-${++runs}`, 11)
+    gate.resolve('v3')
+    await macrotask()
+    // 3. Early wakeup reschedule: timer fires while `clock()` is still inside cooldown, reschedules,
+    //    and executes once `clock()` advances past `minIntervalMs` (never silently stranded).
+    await new Promise((resolve) => setTimeout(resolve, 40))
+    expect((await cache.read('open-7d', 3, async () => 'unused', 10)).value).toBe('v3')
+    clock.advance(25)
+    await new Promise((resolve) => setTimeout(resolve, 45))
+    expect(await cache.read('open-7d', 5, async () => 'unused', 10)).toMatchObject({
+      value: 'v5-3',
+      version: 5,
+    })
+    cache.clear()
+  })
+
+  test('RFC-633 §5.5: maxConcurrent serializes view turns, prioritizes cold loads, adopts newer pending versions, and excludes queue wait from cooldown duration', async () => {
+    const clock = handClock(T0)
+    const cache = createResultCache<string>({
+      clock: clock.now,
+      minIntervalMs: 1_000,
+      maxConcurrent: 1,
+    })
+    // Warm two views first.
+    await cache.read('slow', 1, async () => 'slow-v1')
+    await cache.read('fast', 1, async () => 'fast-v1')
+    clock.advance(2_000)
+
+    const order: string[] = []
+    const slowGate = deferred<string>()
+    const fastGate = deferred<string>()
+    // Kick off a slow refresh (takes the sole slot), then queue a background refresh for `fast`
+    // (v2, later upgraded to v3 while waiting in queue), then a cold load (`cold`) that must jump
+    // ahead of the queued background refresh.
+    await cache.read('slow', 2, async () => {
+      order.push('slow-v2')
+      clock.advance(3_000)
+      return await slowGate.promise
+    })
+    await cache.read('fast', 2, async () => {
+      order.push('fast-v2-superseded')
+      return 'fast-v2'
+    })
+    await cache.read('fast', 3, async () => {
+      order.push('fast-v3')
+      clock.advance(200)
+      return await fastGate.promise
+    })
+    const coldRead = cache.read('cold', 1, async () => {
+      order.push('cold-v1')
+      return 'cold-v1'
+    })
+    // Only `slow` is executing so far.
+    expect(order).toEqual(['slow-v2'])
+    slowGate.resolve('slow-v2')
+    expect((await coldRead).value).toBe('cold-v1')
+    // `cold` jumped ahead of `fast`, and `fast` adopted v3 directly (skipping superseded v2).
+    expect(order).toEqual(['slow-v2', 'cold-v1', 'fast-v3'])
+    fastGate.resolve('fast-v3')
+    await macrotask()
+    expect(await cache.read('fast', 3, async () => 'unused')).toMatchObject({
+      value: 'fast-v3',
+      version: 3,
+    })
+    // `fast` ran for 200ms (not 3,200ms including queue wait behind `slow`), so after 1,000ms
+    // (`minIntervalMs`) it can refresh again immediately without convoy-inflated cooldown!
+    clock.advance(1_000)
+    let refreshed = false
+    await cache.read('fast', 4, async () => {
+      refreshed = true
+      return 'fast-v4'
+    })
+    expect(refreshed).toBe(true)
+    cache.clear()
+  })
+
+  test('RFC-633 §5.5: refreshQueue runs faster views ahead of heavy views with linear aging so heavy views never starve', async () => {
+    const clock = handClock(T0)
+    const cache = createResultCache<string>({
+      clock: clock.now,
+      minIntervalMs: 1_000,
+      maxConcurrent: 1,
+    })
+    // Warm three views with distinct durations: active=1s, heavy=8s, light=1s.
+    await cache.read('active', 1, async () => {
+      clock.advance(1_000)
+      return 'a1'
+    })
+    await cache.read('heavy', 1, async () => {
+      clock.advance(8_000)
+      return 'h1'
+    })
+    await cache.read('light', 1, async () => {
+      clock.advance(1_000)
+      return 'l1'
+    })
+    clock.advance(20_000)
+
+    const runOrder: string[] = []
+    const activeGate = deferred<string>()
+    await cache.read('active', 2, async () => {
+      runOrder.push('active')
+      return await activeGate.promise
+    })
+    // Queue `heavy` (8s) BEFORE `light` (1s): `light` must run first once `active` finishes.
+    await cache.read('heavy', 2, async () => {
+      runOrder.push('heavy')
+      return 'h2'
+    })
+    await cache.read('light', 2, async () => {
+      runOrder.push('light')
+      return 'l2'
+    })
+    activeGate.resolve('a2')
+    await macrotask()
+    await macrotask()
+    expect(runOrder).toEqual(['active', 'light', 'heavy'])
+    cache.clear()
+  })
+
+  test('RFC-633 §5.5: version-changed refreshes preempt bucket-only clock slides and maxHeavyConcurrent keeps fast lane open', async () => {
+    const clock = handClock(T0)
+    const cache = createResultCache<string>({
+      clock: clock.now,
+      minIntervalMs: 1_000,
+      maxConcurrent: 2,
+      maxFastConcurrent: 1,
+      maxHeavyConcurrent: 1,
+      heavyThresholdMs: 4_000,
+    })
+    // Warm two heavy views (6s, 7s) and two fast views (1s, 1s).
+    await cache.read(
+      'heavy-a',
+      1,
+      async () => {
+        clock.advance(6_000)
+        return 'ha1'
+      },
+      1,
+    )
+    await cache.read(
+      'heavy-b',
+      1,
+      async () => {
+        clock.advance(7_000)
+        return 'hb1'
+      },
+      1,
+    )
+    await cache.read(
+      'fast-slide',
+      1,
+      async () => {
+        clock.advance(1_000)
+        return 'fs1'
+      },
+      1,
+    )
+    await cache.read(
+      'fast-live',
+      1,
+      async () => {
+        clock.advance(1_000)
+        return 'fl1'
+      },
+      1,
+    )
+    await cache.read(
+      'fast-hold',
+      1,
+      async () => {
+        clock.advance(1_000)
+        return 'fh0'
+      },
+      1,
+    )
+    clock.advance(20_000)
+
+    const started: string[] = []
+    const heavyAGate = deferred<string>()
+    const fastHoldGate = deferred<string>()
+    // 1. Start heavy-a (takes heavy slot) + heavy-b (must queue because maxHeavyConcurrent=1).
+    await cache.read(
+      'heavy-a',
+      2,
+      async () => {
+        started.push('heavy-a')
+        return await heavyAGate.promise
+      },
+      1,
+    )
+    await cache.read(
+      'heavy-b',
+      2,
+      async () => {
+        started.push('heavy-b')
+        return 'hb2'
+      },
+      1,
+    )
+    // Only heavy-a should be running; heavy-b must NOT take the second slot!
+    expect(started).toEqual(['heavy-a'])
+
+    // 2. A fast view can start IMMEDIATELY alongside heavy-a in the fast lane!
+    await cache.read(
+      'fast-hold',
+      2,
+      async () => {
+        started.push('fast-hold')
+        return await fastHoldGate.promise
+      },
+      1,
+    )
+    expect(started).toEqual(['heavy-a', 'fast-hold'])
+
+    // 3. Queue a pure bucket-slide refresh (`fast-slide`, v1 bucket 2) BEFORE a live version-bump
+    //    refresh (`fast-live`, v2 bucket 1); fast-live must jump ahead when fast-hold frees the slot!
+    await cache.read(
+      'fast-slide',
+      1,
+      async () => {
+        started.push('fast-slide')
+        return 'fs2'
+      },
+      2,
+    )
+    await cache.read(
+      'fast-live',
+      2,
+      async () => {
+        started.push('fast-live')
+        return 'fl2'
+      },
+      1,
+    )
+    fastHoldGate.resolve('fh1')
+    await macrotask()
+    await macrotask()
+    expect(started).toEqual(['heavy-a', 'fast-hold', 'fast-live', 'fast-slide'])
+
+    // 4. Releasing heavy-a finally admits heavy-b.
+    heavyAGate.resolve('ha2')
+    await macrotask()
+    expect(started).toEqual(['heavy-a', 'fast-hold', 'fast-live', 'fast-slide', 'heavy-b'])
+    cache.clear()
+  })
+
+  test('RFC-633 §5.5: statement-level priority gate preempts heavy queries without 1-for-1 interleaving', async () => {
+    const gate = createPriorityGate(1)
+    const order: string[] = []
+    let inflight = 0
+    let maxInflight = 0
+    const exec = async (label: string, ms: number) =>
+      await runWithQueryPriority(async () => {
+        inflight += 1
+        maxInflight = Math.max(maxInflight, inflight)
+        order.push(label)
+        await new Promise((resolve) => setTimeout(resolve, ms))
+        inflight -= 1
+      })
+
+    const heavy = withQueryPriority(gate, 30, async () => {
+      for (let i = 0; i < 4; i += 1) await exec(`heavy-${i}`, 25)
+    })
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    const fast = withQueryPriority(gate, 7, async () => {
+      for (let i = 0; i < 4; i += 1) await exec(`fast-${i}`, 5)
+    })
+    await Promise.all([heavy, fast])
+
+    expect(maxInflight).toBe(1)
+    expect(order).toEqual([
+      'heavy-0',
+      'fast-0',
+      'fast-1',
+      'fast-2',
+      'fast-3',
+      'heavy-1',
+      'heavy-2',
+      'heavy-3',
+    ])
+
+    // Equal-priority callers also avoid 1-for-1 interleaving (earlier-started caller finishes first).
+    order.length = 0
+    const a = withQueryPriority(gate, 7, async () => {
+      for (let i = 0; i < 3; i += 1) await exec(`a-${i}`, 10)
+    })
+    await new Promise((resolve) => setTimeout(resolve, 2))
+    const b = withQueryPriority(gate, 7, async () => {
+      for (let i = 0; i < 3; i += 1) await exec(`b-${i}`, 10)
+    })
+    await Promise.all([a, b])
+    expect(order).toEqual(['a-0', 'a-1', 'a-2', 'b-0', 'b-1', 'b-2'])
+  })
+
+  test('RFC-633 §8.10: monotonicClock isolates compute duration from wall-clock jumps', async () => {
+    const wall = handClock(T0)
+    let mono = 100
+    const cache = createResultCache<string>({
+      clock: wall.now,
+      monotonicClock: () => mono,
+      minIntervalMs: 1_000,
+    })
+    // Simulate a +35s wall-clock step while compute actually took only 200ms on monotonic clock.
+    await cache.read('v', 1, async () => {
+      wall.advance(35_000)
+      mono += 200
+      return 'r1'
+    })
+    // Advance wall clock by 1.5s (> max(1s, 2 * 200ms) = 1s, << 2 * 35s = 70s): refresh must start now!
+    wall.advance(1_500)
+    let refreshed = false
+    await cache.read('v', 2, async () => {
+      refreshed = true
+      mono += 100
+      return 'r2'
+    })
+    await macrotask()
+    expect(refreshed).toBe(true)
+    cache.clear()
+  })
+
+  test('RFC-633 §5.5: explicit heavy lane override prevents transient slowdowns from demoting fast views', async () => {
+    const clock = handClock(T0)
+    const cache = createResultCache<string>({
+      clock: clock.now,
+      minIntervalMs: 1_000,
+      maxConcurrent: 2,
+      maxFastConcurrent: 1,
+      maxHeavyConcurrent: 1,
+      heavyThresholdMs: 4_000,
+    })
+    // Warm a fast-classified view (`heavy: false`) with a transient 10s cold-disk spike (> 4s threshold),
+    // and a heavy-classified view (`heavy: true`) that happened to warm quickly (1s < 4s threshold).
+    await cache.read(
+      'week-view',
+      1,
+      async () => {
+        clock.advance(10_000)
+        return 'w1'
+      },
+      1,
+      { heavy: false },
+    )
+    await cache.read(
+      'month-view',
+      1,
+      async () => {
+        clock.advance(1_000)
+        return 'm1'
+      },
+      1,
+      { heavy: true },
+    )
+    clock.advance(25_000)
+
+    const started: string[] = []
+    const monthGate = deferred<string>()
+    await cache.read(
+      'month-view',
+      2,
+      async () => {
+        started.push('month-view')
+        return await monthGate.promise
+      },
+      1,
+      { heavy: true },
+    )
+    // Even though week-view's previous durationMs was 10s (>= heavyThresholdMs), `heavy: false`
+    // keeps it in the fast lane so it starts immediately alongside `month-view`!
+    await cache.read(
+      'week-view',
+      2,
+      async () => {
+        started.push('week-view')
+        return 'w2'
+      },
+      1,
+      { heavy: false },
+    )
+    expect(started).toEqual(['month-view', 'week-view'])
+    monthGate.resolve('m2')
+    await macrotask()
+    cache.clear()
+  })
+
+  test('RFC-633 R3 P2-1: lexicographic (version, bucket) staleness blocks lower-version higher-bucket downgrade and lane-only caps drain queue', async () => {
+    const clock = handClock(T0)
+    const cache = createResultCache<string>({
+      clock: clock.now,
+      minIntervalMs: 1_000,
+      maxFastConcurrent: 1,
+    })
+
+    // Path A: cached `(v=3, b=10)` ignores late `(v=2, b=11)` request (no downgrade recompute).
+    let calls = 0
+    const first = await cache.read(
+      'k',
+      3,
+      async () => {
+        calls += 1
+        return 'v3-b10'
+      },
+      10,
+      { heavy: false },
+    )
+    expect(first.value).toBe('v3-b10')
+    clock.advance(5_000)
+    const staleLowerVersion = await cache.read(
+      'k',
+      2,
+      async () => {
+        calls += 1
+        return 'v2-b11'
+      },
+      11,
+      { heavy: false },
+    )
+    await macrotask()
+    expect(staleLowerVersion.value).toBe('v3-b10')
+    expect(staleLowerVersion.version).toBe(3)
+    expect(calls).toBe(1)
+
+    // Path B: while `start(4, 10)` is inflight, `(v=3, b=12)` arrives -> queued pending must NOT
+    // trigger a downgrade refresh after `(4, 10)` settles.
+    clock.advance(5_000)
+    const inflightGate = deferred<string>()
+    await cache.read(
+      'k',
+      4,
+      async () => {
+        calls += 1
+        return await inflightGate.promise
+      },
+      10,
+      { heavy: false },
+    )
+    await cache.read(
+      'k',
+      3,
+      async () => {
+        calls += 1
+        return 'v3-b12'
+      },
+      12,
+      { heavy: false },
+    )
+    inflightGate.resolve('v4-b10')
+    await macrotask()
+    clock.advance(5_000)
+    await new Promise((r) => setTimeout(r, 30))
+    const after = await cache.read('k', 4, async () => 'unexpected', 10, { heavy: false })
+    expect(after.value).toBe('v4-b10')
+    expect(after.version).toBe(4)
+    expect(calls).toBe(2)
+
+    // Lane cap (`maxFastConcurrent: 1`) WITHOUT `maxConcurrent` must still drain queued refreshes.
+    const aGate = deferred<string>()
+    await cache.read('a', 1, async () => 'a1', 1, { heavy: false })
+    await cache.read('b', 1, async () => 'b1', 1, { heavy: false })
+    clock.advance(5_000)
+    const order: string[] = []
+    await cache.read(
+      'a',
+      2,
+      async () => {
+        order.push('a')
+        return await aGate.promise
+      },
+      1,
+      { heavy: false },
+    )
+    await cache.read(
+      'b',
+      2,
+      async () => {
+        order.push('b')
+        return 'b2'
+      },
+      1,
+      { heavy: false },
+    )
+    expect(order).toEqual(['a'])
+    aGate.resolve('a2')
+    await macrotask()
+    expect(order).toEqual(['a', 'b'])
+    cache.clear()
   })
 })

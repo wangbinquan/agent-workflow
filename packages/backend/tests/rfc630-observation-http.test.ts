@@ -238,7 +238,9 @@ describe('RFC-630 observation routes: decoding', () => {
     expect(seen).toEqual([
       {
         method: 'summary',
-        args: [{ ...decodedWindow, compare: 'off', breakdowns: ['agent', 'owner'], resolvedPage: 3 }],
+        args: [
+          { ...decodedWindow, compare: 'off', breakdowns: ['agent', 'owner'], resolvedPage: 3 },
+        ],
       },
     ])
     // An unknown dimension and a page below one are refused at the edge.

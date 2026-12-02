@@ -977,7 +977,12 @@ export const ENDPOINTS: EndpointSpec[] = [
       coverage,
     }
     const page = <T extends z.ZodType>(item: T, pageSize: number) =>
-      z.object({ items: z.array(item), total: count, page: z.literal(1), pageSize: z.literal(pageSize) })
+      z.object({
+        items: z.array(item),
+        total: count,
+        page: z.literal(1),
+        pageSize: z.literal(pageSize),
+      })
     return [
       {
         method: 'GET' as const,

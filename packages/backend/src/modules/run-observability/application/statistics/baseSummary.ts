@@ -19,10 +19,7 @@ import {
 } from '@agent-workflow/shared'
 import { dayIndex, dayLabel } from '../../domain/statistics'
 import { comparedMetrics, type MetricValues } from '../../domain/process/compare'
-import {
-  statOfQuantile,
-  type MeasureAggregates,
-} from '../../domain/process/measureAggregates'
+import { statOfQuantile, type MeasureAggregates } from '../../domain/process/measureAggregates'
 import { UNIT_MEASURES } from '../../domain/process/measures'
 import { apportion, ratio, sum } from '../../domain/process/stats'
 import type { ProjectionQueries } from './projectionQueries'
@@ -146,9 +143,11 @@ async function weeklyTrend(
   const result = await queries.samples({
     scope,
     parts: [],
-    spec: UNIT_MEASURES,
+    spec: { ...UNIT_MEASURES, gates: false },
     grouping: { kind: 'bucket', bucket: 'week', tzOffset: frame.tzOffset },
     asOf: frame.asOf,
+    trendOnly: true,
+    skipCauses: true,
   })
   const byWeek = new Map<number, MeasureAggregates>()
   for (const [key, aggregates] of result.groups) {
@@ -203,14 +202,12 @@ export async function baseSummaryOf(input: BaseSummaryInput): Promise<BaseSummar
         asOf: frame.asOf,
       })
     ).groups.get('')
-  const [current, baseline, note, endedGates, trend, revisions] = await Promise.all([
-    sampleOf(scope),
-    input.baseline === null ? Promise.resolve(undefined) : sampleOf(input.baseline),
-    queries.note(scope),
-    queries.endedGateRounds(scope),
-    weeklyTrend(queries, scope, frame),
-    queries.revisions(input.revisionScopes),
-  ])
+  const current = await sampleOf(scope)
+  const baseline = input.baseline === null ? undefined : await sampleOf(input.baseline)
+  const note = await queries.note(scope)
+  const endedGates = await queries.endedGateRounds(scope)
+  const trend = await weeklyTrend(queries, scope, frame)
+  const revisions = await queries.revisions(input.revisionScopes)
   const aggregates = current ?? EMPTY_AGGREGATES
   const metrics: MetricValues = { ...commonMetricsOf(aggregates), ...input.metrics }
   const baselineMetrics: MetricValues | null =

@@ -1846,4 +1846,103 @@ describe('RFC-633 the stage catalogues of a page', () => {
       'en-US': 'Fix',
     })
   })
+
+  test('RFC-633 P1-8: archived workgroup & employee stage catalogues read projected wg-roster and definitions when live sources are empty', async () => {
+    const manifest: ProcessEmployeeManifest = {
+      typeId: 'dev',
+      typeRevision: 2,
+      regions: [],
+      workItems: [
+        {
+          workItemRef: 'wi-archived',
+          regionId: 'r',
+          laneId: 'l',
+          order: 0,
+          label: { 'zh-CN': '已归档工作项', 'en-US': 'Archived Item' },
+          nodeKind: 'system',
+        },
+      ],
+      reworkWorkItemRefs: null,
+    }
+    const catalogues = createStageCatalogues({
+      sources: sourcesOf({ rosters: [], cases: [], manifests: {} }),
+      definitions: async () => [
+        {
+          subjectKind: 'employee-type',
+          subjectId: 'dev',
+          revision: 2,
+          catalog: { manifest },
+        },
+      ],
+      workgroupRosters: async (_ids, variant) =>
+        variant === 'raw'
+          ? [
+              {
+                unitId: 'wg-archived',
+                stage: 'leader',
+                position: 0,
+                memberId: 'lead',
+                displayName: 'Lead Archived',
+                agentName: null,
+              },
+              {
+                unitId: 'wg-archived',
+                stage: 'member:h1',
+                position: 1,
+                memberId: 'h1',
+                displayName: 'Alice Human',
+                agentName: null,
+              },
+            ]
+          : [
+              {
+                unitId: 'wg-archived',
+                stage: 'leader',
+                position: 0,
+                memberId: 'lead',
+                displayName: 'Lead Archived',
+                agentName: null,
+              },
+              {
+                unitId: 'wg-archived',
+                stage: 'member-human',
+                position: 1,
+                memberId: null,
+                displayName: null,
+                agentName: null,
+              },
+            ],
+      employeeTypes: async () => [{ unitId: 'case-archived', typeId: 'dev', typeRevision: 2 }],
+    })
+    const units = [
+      unitRef({
+        unitId: 'wg-archived',
+        type: 'workgroup',
+        capability: 'g-arch',
+        subjectId: 'g-arch',
+        archived: true,
+      }),
+      unitRef({
+        unitId: 'case-archived',
+        unitKind: 'case',
+        type: 'digital-employee',
+        capability: 'emp-arch',
+        subjectId: 'emp-arch',
+        archived: true,
+      }),
+    ]
+    const rawCat = await catalogues.of(units, { people: true })
+    expect([...rawCat.labels({ type: 'workgroup', capability: 'g-arch' })]).toEqual([
+      ['leader', 'Lead Archived'],
+      ['member:h1', 'Alice Human'],
+    ])
+    expect([...rawCat.labels({ type: 'digital-employee', capability: 'emp-arch' })]).toEqual([
+      ['wi-archived', { 'zh-CN': '已归档工作项', 'en-US': 'Archived Item' }],
+    ])
+    const foldedCat = await catalogues.of(units, { people: false })
+    expect([...foldedCat.labels({ type: 'workgroup', capability: 'g-arch' })]).toEqual([
+      ['leader', 'Lead Archived'],
+      ['member-human', 'member-human'],
+    ])
+  })
 })

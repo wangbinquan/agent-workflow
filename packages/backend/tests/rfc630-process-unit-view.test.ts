@@ -115,7 +115,7 @@ function scenario() {
         kind: 'clarify',
         stageKey: 'call',
         relatedStageKey: null,
-        instanceKey: 'child\u0000ask',
+        instanceKey: 'child\u001fask',
         inherited: true,
         childTaskId: 'child',
         openedAt: 50 * MIN,

@@ -2086,7 +2086,11 @@ export async function projectAll(input: {
     clock,
   })
   const marks: UnitMark[] = [
-    ...input.taskIds.map((unitId) => ({ unitId, unitKind: 'task' as const, reason: 'backfill' as const })),
+    ...input.taskIds.map((unitId) => ({
+      unitId,
+      unitKind: 'task' as const,
+      reason: 'backfill' as const,
+    })),
     ...(input.caseIds ?? []).map((unitId) => ({
       unitId,
       unitKind: 'case' as const,

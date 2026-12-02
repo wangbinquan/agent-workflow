@@ -236,6 +236,7 @@ export interface UnitSeed {
   readonly deletedAt?: number | null
   readonly failures?: number
   readonly failureState?: 'failed' | null
+  readonly typeJson?: string | null
 }
 
 /** A row of `observation_units`; a projected, succeeded workflow unit unless said otherwise. */
@@ -266,6 +267,7 @@ export async function seedUnitRow(db: PersistenceDb, seed: UnitSeed): Promise<vo
     deletedAt: seed.deletedAt ?? null,
     failures: seed.failures ?? 0,
     failureState: seed.failureState ?? null,
+    typeJson: seed.typeJson ?? null,
     updatedAt: T0,
   })
 }

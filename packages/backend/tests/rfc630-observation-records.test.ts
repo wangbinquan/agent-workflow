@@ -78,7 +78,10 @@ async function summaryOf(
   queries: ObservationQueries,
   over: Record<string, unknown>,
 ): Promise<ObservationSummary> {
-  const summary = await queries.summary(admin, ObservationSummaryQuerySchema.parse({ ...WINDOW, ...over }))
+  const summary = await queries.summary(
+    admin,
+    ObservationSummaryQuerySchema.parse({ ...WINDOW, ...over }),
+  )
   if (summary === null || 'job' in summary) throw new Error('the summary was expected')
   return summary
 }

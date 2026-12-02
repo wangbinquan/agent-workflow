@@ -197,6 +197,62 @@ describeEachProvider('RFC-633 projection store — retention', (harness) => {
     expect(await present(['old-interrupted'])).toEqual(['old-interrupted'])
     expect(await definitionsOfDb(harness.db)).toEqual(['workflow:wf-interrupted@1'])
   })
+
+  test('RFC-633 R3 P1-1: employee-type definitions paginate keyset, match case-sensitively, and purge unreferenced entries', async () => {
+    // 105 digital-employee units referencing lowercase `typea@2` (> PAGE_SIZE=100) plus 1 unit at
+    // `emp-999` referencing `TypeA@2`, so verifying `TypeA@2` via case-insensitive LIKE must cross
+    // a keyset page boundary (`PAGE_SIZE=100`) to find the exact case-sensitive match at row 106,
+    // while `TypeA@1` and `TYPEA@2` (no exact match across all 106 rows) are purged.
+    for (let i = 0; i < 105; i += 1) {
+      await seedUnitRow(harness.db, {
+        unitId: `emp-${String(i).padStart(3, '0')}`,
+        type: 'digital-employee',
+        subjectId: 'emp-1',
+        terminalAt: NOW - DAY_MS,
+        typeJson: JSON.stringify({ typeId: 'typea', typeRevision: 2 }),
+      })
+    }
+    await seedUnitRow(harness.db, {
+      unitId: 'emp-999',
+      type: 'digital-employee',
+      subjectId: 'emp-2',
+      terminalAt: NOW - DAY_MS,
+      typeJson: JSON.stringify({ typeId: 'TypeA', typeRevision: 2 }),
+    })
+    // Same ASCII letters as `typea` / `TypeA`, different case (`TYPEA`) -> must be purged!
+    await seedDefinitionRow(harness.db, {
+      subjectKind: 'employee-type',
+      subjectId: 'TYPEA',
+      revision: 2,
+      updatedAt: FLOOR - DAY_MS,
+    })
+    // Referenced lowercase `typea@2` (hit on page 1) -> kept!
+    await seedDefinitionRow(harness.db, {
+      subjectKind: 'employee-type',
+      subjectId: 'typea',
+      revision: 2,
+      updatedAt: FLOOR - DAY_MS,
+    })
+    // Referenced `TypeA@2` (hit only on page 2 after skipping 105 lowercase `typea` rows) -> kept!
+    await seedDefinitionRow(harness.db, {
+      subjectKind: 'employee-type',
+      subjectId: 'TypeA',
+      revision: 2,
+      updatedAt: FLOOR - DAY_MS,
+    })
+    // Same typeId with unreferenced revision -> purged!
+    await seedDefinitionRow(harness.db, {
+      subjectKind: 'employee-type',
+      subjectId: 'typea',
+      revision: 1,
+      updatedAt: FLOOR - DAY_MS,
+    })
+    expect(await purge()).toBe(0)
+    expect(await definitionsOfDb(harness.db)).toEqual([
+      'employee-type:TypeA@2',
+      'employee-type:typea@2',
+    ])
+  })
 })
 
 describeEachProvider('RFC-633 projection store — definitions', (harness) => {

@@ -29,6 +29,7 @@ import type { DeploymentSelections } from './deploymentProfile'
 import {
   composeRunObservation,
   type RunObservation,
+  type StatisticsReadWorkerDatabase,
 } from '@/modules/run-observability/composition/runObservation'
 import type { RuntimeProfileConfigurationCommands } from '@/modules/runtime-management/public/commands'
 import { createProcessAlertFacts } from '@/modules/system-operations/composition/processAlertFacts'
@@ -146,6 +147,10 @@ export interface ProviderAppOwnerInput<P extends DatabaseProvider> {
    * writes (bootstrap binds it to the run observation composed below once it exists).
    */
   readonly processFactChanges?: ProcessFactChangeSink
+  /** RFC-633 D6: SQLite read Worker database file settings (null on PostgreSQL or in-memory tests). */
+  readonly statisticsDatabase?: StatisticsReadWorkerDatabase | null
+  /** RFC-633 D6: keep statistics readers paused until the daemon session resumes them. */
+  readonly statisticsReadersPaused?: boolean
   readonly modules: Readonly<{
     core: SelectedDaemonProviderCore<P>
     repository: DaemonRepositoryCredentials
@@ -549,6 +554,8 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
         ...(error instanceof Error && error.stack !== undefined ? { stack: error.stack } : {}),
       })
     },
+    statisticsDatabase: input.statisticsDatabase,
+    statisticsReadersPaused: input.statisticsReadersPaused,
   })
   const platformRoutes: ProviderAppCompositionInput<SelectedDaemonProviderCore<P>>['platform'] =
     Object.freeze({
@@ -836,6 +843,7 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
     resourcePackageApplyActivity: resourcePackageBinding.applyActivity,
     processInsights: observability.insights,
     observationProjection: observability.projection,
+    statisticsReaders: observability.statisticsReaders,
   })
 }
 
@@ -901,4 +909,6 @@ export interface ProviderAppComposition<P extends DatabaseProvider> {
    * ports to them, runs its jobs and relays its frames to `/ws/observation`.
    */
   readonly observationProjection: RunObservation['projection']
+  /** RFC-633 D6: SQLite read Workers (or PostgreSQL pool limiters) paused with the provider session. */
+  readonly statisticsReaders: RunObservation['statisticsReaders']
 }

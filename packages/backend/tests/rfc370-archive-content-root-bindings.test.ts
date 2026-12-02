@@ -88,6 +88,7 @@ test('both provider aggregates use the selected binding with their original data
       'db',
       'dependencies.archiveCollaboration',
       'dependencies.archive',
+      'dependencies.archiveObservation',
     ])
   }
   const helper = declaration(provider, 'createTaskArchiveMaintenanceCommand')

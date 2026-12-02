@@ -310,7 +310,11 @@ export interface CallStore {
   interruptRunning(
     bootAt: number,
     at: number,
-  ): Promise<{ readonly calls: number; readonly taskIds: readonly string[]; readonly platform: boolean }>
+  ): Promise<{
+    readonly calls: number
+    readonly taskIds: readonly string[]
+    readonly platform: boolean
+  }>
   /** Distinct task ids with a call started in the window (at most `limit`). */
   windowTaskIds(from: number, to: number, limit: number): Promise<readonly string[]>
   /**
@@ -341,7 +345,10 @@ export interface CallStore {
   /** RFC-630: every call of the tasks (≤ 500), by node run, purpose, system kind, agent and runtime. */
   callSlices(taskIds: readonly string[], options?: CallSliceOptions): Promise<readonly CallSlice[]>
   /** RFC-630: every call of the tasks (≤ 500) split by model, by the same keys plus the model. */
-  modelSlices(taskIds: readonly string[], options?: CallSliceOptions): Promise<readonly ModelSlice[]>
+  modelSlices(
+    taskIds: readonly string[],
+    options?: CallSliceOptions,
+  ): Promise<readonly ModelSlice[]>
   /** RFC-633: every call of the tasks (≤ 500), one row each, oldest first. */
   callIndex(taskIds: readonly string[]): Promise<readonly CallIndexRow[]>
   /**

@@ -49,23 +49,31 @@ import { createProcessTexts } from '../application/process/processTexts'
 import type { ProcessSources } from '../application/process/sources'
 import { createSubjectActivity } from '../application/process/subjectActivity'
 import { createCallRecorder } from '../application/recordCalls'
-import type { ObservationArchiveParticipant, ObservationProjectionParticipants } from '../application/projection/participants'
+import type {
+  ObservationArchiveParticipant,
+  ObservationProjectionParticipants,
+} from '../application/projection/participants'
 import { coverageOf } from '../application/projection/jobs'
-import { createArchiveParticipant, createObservationProjection } from '../application/projection/projection'
+import {
+  createArchiveParticipant,
+  createObservationProjection,
+} from '../application/projection/projection'
 import { employeeAssembler } from '../application/projection/employeeAssembly'
 import { workflowAssembler } from '../application/projection/workflowAssembly'
 import { workgroupAssembler } from '../application/projection/workgroupAssembly'
 import { createEmployeeStatistics } from '../application/statistics/employeeStatistics'
 import { createWorkgroupStatistics } from '../application/statistics/workgroupStatistics'
 import { workflowStatistics } from '../application/statistics/kinds'
-import { scopeKeyOf } from '../application/statistics/coverage'
-import { createResultCache, windowKeyOf } from '../application/statistics/resultCache'
-import { createProjectedSummary, type CachedHints } from '../application/statistics/summary'
-import { requestOf } from '../application/process/observationScope'
-import { stableJson } from '../domain/projection/rowDiff'
-import { createStatisticJobs } from '../application/statistics/statisticJobs'
+import { createResultCache } from '../application/statistics/resultCache'
+import {
+  createCachedSummary,
+  createProjectedSummary,
+  type CachedHints,
+} from '../application/statistics/summary'
+import { createStatisticJobs, type StatisticJobs } from '../application/statistics/statisticJobs'
 import { createProjectedLists } from '../application/statistics/lists/lists'
 import type { StatisticsReadWorkerDatabase } from '../infrastructure/statistics/readWorker/protocol'
+export type { StatisticsReadWorkerDatabase }
 import {
   listQueriesOf,
   type StatisticsReadPorts,
@@ -87,6 +95,8 @@ export interface RunObservation {
   readonly calls: CallObservations & CallObservationLifecycle
   /** RFC-630: the eight read use cases of the observation page. */
   readonly queries: ObservationQueries
+  /** RFC-633 §9: background statistic jobs bound to the dedicated `jobs` read Worker / limiter. */
+  readonly jobs: Pick<StatisticJobs, 'request' | 'get' | 'cancel' | 'runner'>
   readonly pricing: ObservationPricing
   /** RFC-616: the queue of text-theme analyses, worked by the session's background job. */
   readonly insights: InsightAnalyses
@@ -134,6 +144,11 @@ export interface RunObservationInput {
    * Absent or null: the statistics are read in process (PostgreSQL ignores it).
    */
   readonly statisticsDatabase?: StatisticsReadWorkerDatabase | null
+  /**
+   * RFC-633 D6: start the statistics readers paused until `statisticsReaders.resume()` is called
+   * (used by daemon sessions so composition stays passive and respects database freeze windows).
+   */
+  readonly statisticsReadersPaused?: boolean
 }
 
 /** This process, for the claims of the projection and of statistic jobs. */
@@ -171,10 +186,12 @@ export function composeRunObservationCalls(
 export function composeOperationRecorder(input: {
   readonly db: PersistenceDb
   readonly writable?: () => boolean
+  readonly changes?: ProcessFactChangeSink
 }): OperationRecorder {
   return createOperationRecorder({
     store: createOperationPersistence(input.db),
     writable: input.writable,
+    ...(input.changes === undefined ? {} : { changes: input.changes }),
   })
 }
 
@@ -217,6 +234,7 @@ export function composeRunObservation(input: RunObservationInput): RunObservatio
     db: input.db,
     sqliteFile: input.statisticsDatabase ?? null,
     report,
+    startPaused: input.statisticsReadersPaused,
   })
   const statistics = readers.page.statistics
   const coverage = async (now: number, scopeKey: string) => {
@@ -249,12 +267,15 @@ export function composeRunObservation(input: RunObservationInput): RunObservatio
   })
   const kinds = kindsOf(readers.page)
   // Design §8.10: hints at most once a minute per capability version.
-  const versionOf = async (scopeKey: string) => (await projectionStore.versions()).get(scopeKey) ?? 0
+  const versionOf = async (scopeKey: string) =>
+    (await projectionStore.versions()).get(scopeKey) ?? 0
   const hintCache = createResultCache<CachedHints>({
     clock,
+    monotonicClock: () => performance.now(),
     report,
     minIntervalMs: 60_000,
     maxEntries: 500,
+    maxConcurrent: 1,
   })
   // A statistic job computes the summary now; the page's summary may hand a large scope to a job.
   const summaryNow = createProjectedSummary({
@@ -276,7 +297,7 @@ export function composeRunObservation(input: RunObservationInput): RunObservatio
       queries: listQueriesOf(ports),
       coverage,
       markForProjection: async (taskIds) => {
-        if (taskIds.length > 0) projection.factChanges.changed({ taskIds, urgency: 'live' })
+        projection.factChanges.changed({ taskIds, urgency: 'live' })
       },
       clock,
     })
@@ -287,6 +308,7 @@ export function composeRunObservation(input: RunObservationInput): RunObservatio
     queries: readers.page.jobs,
     summary: summaryNow,
     actual: (actor, query) => jobLists.actual(actor, query),
+    coverage,
     clock,
     newId: ulid,
     owner,
@@ -303,21 +325,22 @@ export function composeRunObservation(input: RunObservationInput): RunObservatio
     versionOf,
     defer: jobs.defer,
   })
-  // Design §8.10: each view of an account that reads every task is computed once at a time and
-  // served from its last result while its scope's version has not moved. Accounts that see only
-  // some units read small scopes directly and large ones through a job.
-  const summaryCache = createResultCache<Awaited<ReturnType<typeof summaryOrJob>>>({
+  const isolation = engineOf(input.db).isolation
+  // Design §5.5: views take turns on the page share. SQLite serializes to 1 view for its single
+  // `page` read Worker; PostgreSQL splits into 1 fast lane (< 7.5s) + 1 heavy lane (>= 7.5s) so
+  // weekly/capability views never convoy with each other or get demoted behind 30d/90d refreshes,
+  // while the statement-level priority gate preserves write-latency headroom.
+  const summary = createCachedSummary({
+    compute: summaryOrJob,
+    versionOf,
     clock,
+    monotonicClock: () => performance.now(),
+    maxConcurrent: isolation === 'read-committed' ? 2 : 1,
+    ...(isolation === 'read-committed'
+      ? { maxFastConcurrent: 1, maxHeavyConcurrent: 1, heavyThresholdMs: 7_500 }
+      : {}),
     report,
   })
-  const summary: ObservationQueries['summary'] = async (actor, query) => {
-    const reading = requestOf(actor, query)
-    if (!reading.viewer.canReadAll) return await summaryOrJob(actor, query)
-    const version = await versionOf(scopeKeyOf(reading.position))
-    const { from: _from, to: _to, ...view } = query
-    const key = stableJson({ ...view, window: windowKeyOf(query, clock()) })
-    return (await summaryCache.read(key, version, () => summaryOrJob(actor, query))).value
-  }
   const projection = createObservationProjection({
     db: input.db,
     sources,
@@ -328,7 +351,7 @@ export function composeRunObservation(input: RunObservationInput): RunObservatio
       employee: employeeAssembler,
     },
     clock,
-    isolation: engineOf(input.db).isolation,
+    isolation,
     owner,
     report,
     jobFrames: jobs.frames,
@@ -352,11 +375,21 @@ export function composeRunObservation(input: RunObservationInput): RunObservatio
     activity: createSubjectActivity(sources),
     clock,
   })
-  // RFC-616 §5.4: routes that declare `observe` hand their successful calls to this recorder.
-  const operations = composeOperationRecorder({ db: input.db, writable: input.writable })
+  // RFC-616 §5.4 / RFC-633 §2.3: routes that declare `observe` hand their successful calls to this recorder.
+  const operations = composeOperationRecorder({
+    db: input.db,
+    writable: input.writable,
+    changes: projection.factChanges,
+  })
   return {
     calls,
     queries,
+    jobs: {
+      request: jobs.request,
+      get: jobs.get,
+      cancel: jobs.cancel,
+      runner: jobs.runner,
+    },
     pricing,
     insights,
     projection: {
@@ -366,9 +399,17 @@ export function composeRunObservation(input: RunObservationInput): RunObservatio
     },
     statisticsReaders: {
       state: () => readers.state(),
-      pause: () => readers.pause(),
+      pause: async () => {
+        summary.clear()
+        hintCache.clear()
+        await readers.pause()
+      },
       resume: () => readers.resume(),
-      close: () => readers.close(),
+      close: async () => {
+        summary.clear()
+        hintCache.clear()
+        await readers.close()
+      },
     },
     mount: (app) => {
       attachRouteOperationSink(app, operations)

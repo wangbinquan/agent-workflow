@@ -45,7 +45,7 @@ const ASSEMBLY_FIELDS = [
   'sourceControl: input.workspace.sourceControl',
   'candidates: input.candidates',
   'workspacePersistence: createEmployeeWorkspacePersistence(input.db)',
-  'platformPersistence: createEmployeePlatformWorkItemPersistence(input.db)',
+  'platformPersistence: createEmployeePlatformWorkItemPersistence(input.db,input.processFactChanges,)',
   'store',
   'commands',
   'execution',

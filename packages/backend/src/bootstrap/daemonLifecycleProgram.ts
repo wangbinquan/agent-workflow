@@ -168,6 +168,12 @@ export const DAEMON_BACKGROUND_JOBS = [
  */
 export const DAEMON_INSTANCE_JOBS = [
   {
+    id: 'observation-statistics-readers',
+    phase: 'pre-listen',
+    requiresExecution: false,
+    stopTimeoutMs: 10000,
+  },
+  {
     id: 'observation-hint-merger',
     phase: 'pre-listen',
     requiresExecution: false,
@@ -186,6 +192,7 @@ export const DAEMON_CLOSE_PARTICIPANTS = [
   { id: 'task-execution-final-close' },
   { id: 'maintenance-final-close' },
   { id: 'mcp-runtime-tests-final-close' },
+  { id: 'observation-statistics-readers-final-close' },
   { id: 'task-execution-graceful-shutdown' },
   { id: 'webhook-terminal-control' },
 ] as const

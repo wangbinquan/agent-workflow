@@ -36,6 +36,7 @@ import {
   type ProcessUnitViewerRow,
   type ProcessViewer,
 } from '@/platform/contracts/processFacts'
+import { engineOf } from '@/platform/persistence/databaseTransaction'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { EMPLOYEE_CASE_STATE_CHANGED_EVENT_REF } from '../application/lifecycleEvents'
@@ -782,7 +783,7 @@ export function createProcessEmployeeFacts(
               : sql`(${employeeCases.terminalAt}, ${employeeCases.id}) > (${query.after.at}, ${query.after.caseId})`,
           ),
         )
-        .orderBy(asc(employeeCases.terminalAt), asc(employeeCases.id))
+        .orderBy(engineOf(db).ascNullsFirst(employeeCases.terminalAt), asc(employeeCases.id))
         .limit(query.limit)
       // The range leaves no NULL terminal moment; the guard only narrows the type.
       return rows.flatMap((row) =>

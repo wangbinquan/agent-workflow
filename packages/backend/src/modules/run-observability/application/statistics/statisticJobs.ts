@@ -15,6 +15,7 @@ import {
   OBSERVATION_NOT_COVERED_CODE,
   type ObservationActual,
   type ObservationActualQuery,
+  type ObservationCoverage,
   type ObservationJob,
   type ObservationJobRequest,
   type ObservationJobResult,
@@ -24,12 +25,13 @@ import {
   type ObservationSummaryQuery,
   type ObservationWsMessage,
 } from '@agent-workflow/shared'
-import type { Actor } from '@/auth/actor'
+import { DAEMON_CADENCE } from '@/platform/background/daemonCadence'
 import { DomainError } from '@/platform/errors/domainErrors'
 import { stableJson } from '../../domain/projection/rowDiff'
 import type { ObservationJob as BackgroundJob } from '../projection/participants'
-import { requestOf, type ObservationRequest } from '../process/observationScope'
-import { OBSERVATION_UNSUPPORTED_CODE } from '../process/observationApi'
+import { platformInScope, requestOf, type ObservationRequest } from '../process/observationScope'
+import { OBSERVATION_UNSUPPORTED_CODE, type ObservationCaller } from '../process/observationApi'
+import { coveredWindow, scopeKeyOf } from './coverage'
 import type { StatisticsScope } from './ports'
 import { statisticsScopesOf } from './scope'
 
@@ -51,9 +53,9 @@ export const STATISTIC_JOB_DEFER_UNITS = 20_000
  */
 export const STATISTIC_JOB_REFRESH_MS = 10_000
 /** How often the runner looks for work when nothing woke it. */
-const RUNNER_IDLE_MS = 1_000
+const RUNNER_IDLE_MS = DAEMON_CADENCE.observationStatisticJobsIdle
 /** How often expired results are dropped. */
-const PURGE_EVERY_MS = 60_000
+const PURGE_EVERY_MS = DAEMON_CADENCE.observationStatisticJobsPurge
 
 /** The permissions that decide what a job may read. */
 type ReadPermission = 'tasks:read:all' | 'tasks:read:own'
@@ -130,25 +132,45 @@ export interface StatisticJobStore {
 }
 
 /** What the jobs read of the projection (infrastructure). */
+export interface StatisticJobChangedOptions {
+  /** Also detect platform calls (`task_id IS NULL`) changed since `since`. */
+  readonly includePlatform?: boolean
+  /** When `compare === 'period'`, also detect changes in the previous period window. */
+  readonly previousWindow?: { readonly from: number; readonly to: number } | null
+}
+
 export interface StatisticJobQueries {
   /**
-   * Units of the scope were projected again after `since`, or deleted since: the result no
-   * longer holds (design §9 "落后"). Units outside the window never make it stale.
+   * Units (and optional platform calls / previous period) of the scope were projected again after
+   * `since`, or deleted since: the result no longer holds (design §9 "落后"). Units outside the
+   * window never make it stale.
    */
-  changedSince(scope: StatisticsScope, since: number): Promise<boolean>
+  changedSince(
+    scope: StatisticsScope,
+    since: number,
+    options?: StatisticJobChangedOptions,
+  ): Promise<boolean>
   /** Units of the scope the viewer may read (the path is chosen by count, design §8.1). */
   count(scope: StatisticsScope): Promise<number>
 }
+
+export type StatisticJobSummaryStep = 'units' | 'breakdowns' | 'trend' | 'gates' | 'compare'
 
 export interface StatisticJobsDeps {
   readonly store: StatisticJobStore
   readonly queries: StatisticJobQueries
   /** The summary computed now, never deferred again. */
   readonly summary: (
-    actor: Actor,
+    caller: ObservationCaller,
     query: ObservationSummaryQuery,
+    onProgress?: (step: StatisticJobSummaryStep) => Promise<void>,
   ) => Promise<ObservationSummary | ObservationSummaryDeferred | null>
-  readonly actual: (actor: Actor, query: ObservationActualQuery) => Promise<ObservationActual | null>
+  readonly actual: (
+    caller: ObservationCaller,
+    query: ObservationActualQuery,
+  ) => Promise<ObservationActual | null>
+  /** Design §6: check history backfill coverage before creating a job (409 when uncovered). */
+  readonly coverage?: (now: number, scopeKey: string) => Promise<ObservationCoverage>
   readonly clock: () => number
   readonly newId: () => string
   /** This instance, for claims. */
@@ -201,15 +223,14 @@ function actualQueryOf(request: ObservationJobRequest): ObservationActualQuery {
 }
 
 /**
- * The account a job reads as: what a summary reads of an actor is its id and its two read
+ * The account a job reads as: what a summary reads of a caller is its id and its two read
  * permissions (`viewerOf`, `canReadTasks`), and nothing else.
  */
-function actorOfViewer(viewer: StatisticJobViewer): Actor {
+function callerOfViewer(viewer: StatisticJobViewer): ObservationCaller {
   return {
     user: { id: viewer.userId },
-    source: 'session',
     permissions: new Set(viewer.permissions),
-  } as unknown as Actor
+  }
 }
 
 const isUnsupported = (error: unknown) =>
@@ -218,11 +239,20 @@ const isUnsupported = (error: unknown) =>
 /** Why a job failed, as the key the page translates (`job.error.*`). */
 export const STATISTIC_JOB_ERRORS = ['restarted', 'expired', 'not-covered', 'failed'] as const
 function jobErrorOf(error: unknown): (typeof STATISTIC_JOB_ERRORS)[number] {
-  if (error instanceof DomainError && error.code === OBSERVATION_NOT_COVERED_CODE) return 'not-covered'
+  if (error instanceof DomainError && error.code === OBSERVATION_NOT_COVERED_CODE)
+    return 'not-covered'
   return 'failed'
 }
 
 const RUNNING_STATES: ReadonlySet<ObservationJobState> = new Set(['pending', 'running'])
+const STATISTIC_JOB_TOTAL_STEPS = 7
+const SUMMARY_STEP_INDEX: Readonly<Record<StatisticJobSummaryStep, number>> = {
+  units: 0,
+  breakdowns: 1,
+  trend: 2,
+  gates: 3,
+  compare: 4,
+}
 
 export function createStatisticJobs(deps: StatisticJobsDeps) {
   const { store, clock } = deps
@@ -230,9 +260,18 @@ export function createStatisticJobs(deps: StatisticJobsDeps) {
   async function publicOf(record: StatisticJobRecord): Promise<ObservationJob> {
     let stale = false
     if (record.state === 'done' && record.finishedAt !== null) {
-      const request = requestOf(actorOfViewer(record.viewer), summaryQueryOf(record.request))
+      const request = requestOf(callerOfViewer(record.viewer), summaryQueryOf(record.request))
       const { filtered } = statisticsScopesOf(request, record.request)
-      stale = await deps.queries.changedSince(filtered, record.finishedAt)
+      const span = Math.max(1, record.request.to - record.request.from)
+      const previousWindow =
+        record.request.compare === 'period'
+          ? { from: record.request.from - span, to: record.request.from }
+          : null
+      stale = await deps.queries.changedSince(filtered, record.finishedAt, {
+        includePlatform:
+          request.readable && (request.position.type === 'platform' || platformInScope(request)),
+        previousWindow,
+      })
     }
     return {
       id: record.jobId,
@@ -249,7 +288,7 @@ export function createStatisticJobs(deps: StatisticJobsDeps) {
   }
 
   /** The job of the caller with this id; null when there is none it may follow. */
-  async function own(actor: Actor, jobId: string): Promise<StatisticJobRecord | null> {
+  async function own(actor: ObservationCaller, jobId: string): Promise<StatisticJobRecord | null> {
     const record = await store.get(jobId)
     if (record === null) return null
     const request = requestOf(actor, summaryQueryOf(record.request))
@@ -257,16 +296,27 @@ export function createStatisticJobs(deps: StatisticJobsDeps) {
   }
 
   /** Design §9 — join the job of the same share key, or start one. */
-  async function request(actor: Actor, body: ObservationJobRequest): Promise<ObservationJob> {
+  async function request(
+    actor: ObservationCaller,
+    body: ObservationJobRequest,
+  ): Promise<ObservationJob> {
     const now = clock()
-    const reading = requestOf(actor, summaryQueryOf(body))
+    const { force, ...storedBody } = body
+    const reading = requestOf(actor, summaryQueryOf(storedBody))
+    // Design §6 / §11: check backfill coverage upfront so uncovered custom windows answer 409
+    // `observation-not-covered` (with backfill progress) instead of creating a job that fails.
+    if (deps.coverage !== undefined && reading.readable && reading.position.type !== 'platform') {
+      const coverage = await deps.coverage(now, scopeKeyOf(reading.position))
+      coveredWindow({ from: storedBody.from, to: storedBody.to }, coverage, now)
+    }
     const viewerKey = viewerKeyOf(reading.viewer)
-    const shareKey = shareKeyOf(body, viewerKey)
+    const shareKey = shareKeyOf(storedBody, viewerKey)
     const existing = await store.shared(shareKey, now)
     if (existing !== null) {
       const reusable =
         RUNNING_STATES.has(existing.state) ||
         (existing.state === 'done' &&
+          force !== true &&
           (now - (existing.finishedAt ?? now) < STATISTIC_JOB_REFRESH_MS ||
             !(await publicOf(existing)).stale))
       if (reusable) {
@@ -278,7 +328,7 @@ export function createStatisticJobs(deps: StatisticJobsDeps) {
       jobId: deps.newId(),
       shareKey,
       viewerKey,
-      request: body,
+      request: storedBody,
       viewer: {
         userId: actor.user.id,
         permissions: READ_PERMISSIONS.filter((permission) => actor.permissions.has(permission)),
@@ -286,7 +336,7 @@ export function createStatisticJobs(deps: StatisticJobsDeps) {
       state: 'pending',
       claimedBy: null,
       claimedUntil: null,
-      progress: { done: 0, total: 2, step: null },
+      progress: { done: 0, total: STATISTIC_JOB_TOTAL_STEPS, step: null },
       result: null,
       watchers: [actor.user.id],
       createdBy: actor.user.id,
@@ -301,13 +351,13 @@ export function createStatisticJobs(deps: StatisticJobsDeps) {
     return await publicOf(record)
   }
 
-  async function get(actor: Actor, jobId: string): Promise<ObservationJob | null> {
+  async function get(actor: ObservationCaller, jobId: string): Promise<ObservationJob | null> {
     const record = await own(actor, jobId)
     return record === null ? null : await publicOf(record)
   }
 
   /** Design §9 — leaving a job removes only the caller; the last one to leave stops it. */
-  async function cancel(actor: Actor, jobId: string): Promise<ObservationJob | null> {
+  async function cancel(actor: ObservationCaller, jobId: string): Promise<ObservationJob | null> {
     const record = await own(actor, jobId)
     if (record === null) return null
     const watchers = await store.watch(jobId, actor.user.id, false)
@@ -322,7 +372,7 @@ export function createStatisticJobs(deps: StatisticJobsDeps) {
    * now; any other is answered now unless its scope holds more units than a page read should take.
    */
   async function defer(
-    actor: Actor,
+    actor: ObservationCaller,
     query: ObservationSummaryQuery,
     reading: ObservationRequest,
   ): Promise<ObservationSummaryDeferred | null> {
@@ -335,29 +385,32 @@ export function createStatisticJobs(deps: StatisticJobsDeps) {
   }
 
   async function run(record: StatisticJobRecord): Promise<void> {
-    const actor = actorOfViewer(record.viewer)
+    const caller = callerOfViewer(record.viewer)
     const step = async (done: number, name: string) => {
       const ours = await store.progress(
         record.jobId,
         deps.owner,
-        { done, total: 2, step: name },
+        { done, total: STATISTIC_JOB_TOTAL_STEPS, step: name },
         clock(),
         STATISTIC_JOB_LEASE_MS,
       )
       if (!ours) throw new JobLeft()
     }
     try {
-      await step(0, 'summary')
-      const summary = await deps.summary(actor, summaryQueryOf(record.request))
+      await step(0, 'units')
+      const summary = await deps.summary(caller, summaryQueryOf(record.request), async (name) => {
+        await step(SUMMARY_STEP_INDEX[name], name)
+      })
       if (summary === null || 'job' in summary) throw new Error('summary-unavailable')
-      await step(1, 'actual')
+      await step(5, 'actual')
       let actual: ObservationActual | null = null
       try {
-        actual = await deps.actual(actor, actualQueryOf(record.request))
+        actual = await deps.actual(caller, actualQueryOf(record.request))
       } catch (error) {
         // A scope that has no actual spend (one unit, a stage, a cause) has none in the job either.
         if (!isUnsupported(error)) throw error
       }
+      await step(6, 'finishing')
       const now = clock()
       await store.finish(
         record.jobId,
@@ -413,7 +466,12 @@ export function createStatisticJobs(deps: StatisticJobsDeps) {
             }
             const room = STATISTIC_JOB_CONCURRENCY - active.size
             if (room > 0) {
-              for (const record of await store.claim(deps.owner, now, STATISTIC_JOB_LEASE_MS, room)) {
+              for (const record of await store.claim(
+                deps.owner,
+                now,
+                STATISTIC_JOB_LEASE_MS,
+                room,
+              )) {
                 const work = run(record).finally(() => {
                   active.delete(work)
                   wakeUp?.()
@@ -445,7 +503,9 @@ export function createStatisticJobs(deps: StatisticJobsDeps) {
   const lastSent = new Map<string, string>()
   async function frames(
     since: number,
-  ): Promise<readonly { readonly frame: ObservationWsMessage; readonly watchers: readonly string[] }[]> {
+  ): Promise<
+    readonly { readonly frame: ObservationWsMessage; readonly watchers: readonly string[] }[]
+  > {
     const out: { frame: ObservationWsMessage; watchers: readonly string[] }[] = []
     const seen = new Set<string>()
     for (const record of await store.recent(since)) {

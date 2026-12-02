@@ -61,7 +61,8 @@ const FACT_WRITE =
   /^\s*(?:insert\s+into|delete\s+from|update)\s+(?:"[^"]+"\.)?"observation_unit_facts"/i
 const VIEWER_WRITE =
   /^\s*(?:insert\s+into|delete\s+from|update)\s+(?:"[^"]+"\.)?"observation_unit_viewers"/i
-const UNIT_LOCK = /^\s*update\s+(?:"[^"]+"\.)?"observation_units"/i
+const UNIT_LOCK =
+  /^\s*(?:update\s+(?:"[^"]+"\.)?"observation_units"|select\s+1\s+from\s+(?:"[^"]+"\.)?"observation_units".*for\s+update)/i
 
 const openRecordings: StatementRecording[] = []
 afterEach(() => {
@@ -741,5 +742,133 @@ describeEachProvider('RFC-633 projection store — design §7.3, a case’s host
     )
     expect(await hostState('host-b')).toBe('deleted')
     expect((await sliceOf('host-a'))?.nCalls).toBe(5)
+  })
+
+  test('concurrent batches sharing observation_definitions in opposite order do not deadlock', async () => {
+    const store = createProjectionStore(harness.db)
+    const ids = ['conc-a1', 'conc-a2', 'conc-b1', 'conc-b2']
+    await store.mark(
+      ids.map((id) => mark(id, 'backfill')),
+      T0,
+    )
+    const batchA = await store.claim({
+      ...claimInput(T0 + 1),
+      owner: 'worker-a',
+      live: 0,
+      background: 2,
+    })
+    const batchB = await store.claim({
+      ...claimInput(T0 + 1),
+      owner: 'worker-b',
+      live: 0,
+      background: 2,
+    })
+    expect(batchA).toHaveLength(2)
+    expect(batchB).toHaveLength(2)
+    const def = (subjectId: string, revision: number) => ({
+      subjectKind: 'workflow' as const,
+      subjectId,
+      revision,
+      catalog: { subjectId, revision },
+    })
+    const make = (claimed: ClaimedUnit, defs: ReturnType<typeof def>[]) => {
+      const base = projectedUnit({ id: claimed.unitId })
+      return projectedOutcome(claimed, { ...base, definitions: defs }, { snapshotAt: T0 + 2 })
+    }
+    const defsForward = [def('wf-0', 0), def('wf-1', 0), def('wf-2', 0), def('wf-3', 0)]
+    const defsReverse = [...defsForward].reverse()
+    const [resA, resB] = await Promise.all([
+      store.write([make(batchA[0]!, defsForward), make(batchA[1]!, defsForward)], T0 + 3),
+      store.write([make(batchB[0]!, defsReverse), make(batchB[1]!, defsReverse)], T0 + 3),
+    ])
+    expect(resA.written).toBe(2)
+    expect(resB.written).toBe(2)
+    const saved = await store.definitions(
+      defsForward.map(({ subjectKind, subjectId, revision }) => ({
+        subjectKind,
+        subjectId,
+        revision,
+      })),
+    )
+    expect(saved).toHaveLength(4)
+  })
+
+  test('RFC-633 P1-1/P1-6/P1-7/P2-2: concurrent host archive race, unit_status sync, retryFailed, tombstone failure clear, and hasPendingLiveMarks', async () => {
+    const store = createProjectionStore(harness.db)
+    // 1. Concurrent host archive between claim() and write() keeps facts and keeps unit dirty.
+    await project(
+      harness,
+      caseProjection(
+        [
+          { host: 'host-a', calls: 2 },
+          { host: 'host-b', calls: 3 },
+        ],
+        ['host-a', 'host-b'],
+      ),
+      T0,
+    )
+    await store.mark([mark('case-1', 'transition', 'case')], T0 + 10)
+    const claimedBeforeArchive = await claimOne(harness, 'case-1', T0 + 11)
+    expect(claimedBeforeArchive.hasArchivedHosts).toBe(false)
+    // Host-a gets archived AFTER claimBeforeArchive!
+    await harness.session.transaction(async (tx) => {
+      await store.markArchivedInTx(tx, ['host-a'], T0 + 12)
+    })
+    // Stale write with empty keepSourceTasks must NOT drop host-a facts or reset hasArchivedHosts.
+    await store.write(
+      [
+        projectedOutcome(
+          claimedBeforeArchive,
+          caseProjection([{ host: 'host-b', calls: 4 }], ['host-a', 'host-b']),
+        ),
+      ],
+      T0 + 13,
+    )
+    expect((await sliceOf('host-a'))?.nCalls).toBe(2)
+    const afterRace = await unitOfDb(harness.db, 'case-1')
+    expect(afterRace.hasArchivedHosts).toBe(true)
+    expect(waiting(afterRace)).toBe(true)
+
+    // Subsequent re-projection sees `hasArchivedHosts: true` and syncs `unit_status` on kept rows.
+    const reclaimed = await claimOne(harness, 'case-1', T0 + 20)
+    expect(reclaimed.hasArchivedHosts).toBe(true)
+    const activeBase = caseProjection([{ host: 'host-b', calls: 4 }], ['host-a', 'host-b'])
+    const succeededProjected = {
+      ...activeBase,
+      unit: { ...activeBase.unit, status: 'failed' as const },
+      facts: activeBase.facts.map((f) => ({ ...f, unitStatus: 'failed' as const })),
+    }
+    await store.write(
+      [projectedOutcome(reclaimed, succeededProjected, { keep: ['host-a'] })],
+      T0 + 21,
+    )
+    expect((await sliceOf('host-a'))?.unitStatus).toBe('failed')
+
+    // 2. Failed unit daily retry (`retryFailed`) + tombstone clears failed state from backlog.
+    await store.mark([mark('fail-u', 'live'), mark('del-fail-u', 'live')], T0 + 30)
+    for (let i = 0; i < PROJECTION_FAILURE_LIMIT; i += 1) {
+      const c = await store.claim({ ...claimInput(T0 + 31 + i), throttleMs: 0 })
+      await store.write(
+        c.map((claimed) => ({ kind: 'failed' as const, claimed, error: 'boom' })),
+        T0 + 31 + i,
+      )
+    }
+    expect((await store.backlog(T0 + 100)).failedUnits).toBe(2)
+    // Tombstone one failed unit → backlog drops to 1 immediately.
+    await harness.session.transaction(async (tx) => {
+      await store.tombstoneInTx(tx, ['del-fail-u'], T0 + 101)
+    })
+    expect((await store.backlog(T0 + 102)).failedUnits).toBe(1)
+    // Before 24h cutoff, retryFailed does nothing; after cutoff, it re-marks `fail-u` dirty.
+    expect(await store.retryFailed({ cutoff: T0, now: T0 + 105, limit: 100 })).toBe(0)
+    expect(
+      await store.retryFailed({
+        cutoff: T0 + 100,
+        now: T0 + 86_400_100,
+        limit: 100,
+      }),
+    ).toBe(1)
+    expect((await store.backlog(T0 + 86_400_100)).failedUnits).toBe(0)
+    expect(await store.hasPendingLiveMarks()).toBe(true)
   })
 })

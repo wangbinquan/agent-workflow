@@ -32,6 +32,12 @@ export interface TaskArchiveObservationTree {
   readonly taskIds: readonly string[]
   /** The newest `finished_at` of the tree's tasks. */
   readonly lastFinishedAt: number
+  /** Per-task start and terminal timestamps for exact retention/backfill/projection checks (§7.3). */
+  readonly tasks?: readonly {
+    readonly taskId: string
+    readonly startedAt: number
+    readonly finishedAt: number
+  }[]
 }
 
 /** Called by the archive selection and the archive transaction (`taskArchiveContentCoordinator.ts`). */

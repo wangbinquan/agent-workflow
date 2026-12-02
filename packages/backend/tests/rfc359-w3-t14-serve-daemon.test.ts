@@ -75,6 +75,7 @@ test('两个 provider 会话声明同一组关闭参与者、同一顺序', () =
     'task-execution-final-close',
     'maintenance-final-close',
     'mcp-runtime-tests-final-close',
+    'observation-statistics-readers-final-close',
     'task-execution-graceful-shutdown',
     'webhook-terminal-control',
   ])

@@ -20,7 +20,14 @@ import { employeeStagesOf } from '../../process/kinds/employee'
 import { HUMANS_STAGE, LEADER_STAGE, isLed, memberStage } from '../../process/kinds/workgroup'
 import { chunked, type ProcessSources } from '../../process/sources'
 import { newestFirst } from './listCommon'
-import type { ListDefinitions, ListUnitRef } from './ports'
+import type {
+  ListDefinitions,
+  ListEmployeeTypes,
+  ListUnitRef,
+  ListWorkgroupRosterEntry,
+  ListWorkgroupRosters,
+} from './ports'
+import type { ProcessEmployeeManifest } from '@/platform/contracts/processFacts'
 
 export interface CatalogueCapability {
   readonly type: ProjectedUnitType
@@ -93,10 +100,26 @@ export function catalogueOf(stages: ReadonlyMap<string, readonly ProcessStage[]>
   }
 }
 
+/** The manifest a digital-employee type revision was saved with (`employeeAssembly.ts`). */
+function employeeManifestOf(
+  row: ProjectedDefinitionRow | undefined,
+): ProcessEmployeeManifest | null {
+  const catalog = row?.catalog as { readonly manifest?: unknown } | null | undefined
+  const manifest = catalog?.manifest
+  if (manifest === null || typeof manifest !== 'object') return null
+  return Array.isArray((manifest as { readonly workItems?: unknown }).workItems)
+    ? (manifest as ProcessEmployeeManifest)
+    : null
+}
+
 export function createStageCatalogues(deps: {
   readonly sources: Pick<ProcessSources, 'employees' | 'workgroups'>
   /** Definitions saved with projected units (`observation_definitions`). */
   readonly definitions: ListDefinitions
+  /** Projected workgroup `wg-roster` facts (readable even after workgroup tasks are archived). */
+  readonly workgroupRosters?: ListWorkgroupRosters
+  /** Projected digital-employee `(typeId, typeRevision)` from `observation_units.type_json`. */
+  readonly employeeTypes?: ListEmployeeTypes
 }): StageCatalogues {
   const { sources } = deps
   return {
@@ -114,19 +137,15 @@ export function createStageCatalogues(deps: {
         [...groups].filter(([, list]) => list[0]!.type === type)
       const stages = new Map<string, readonly ProcessStage[]>()
 
-      // Workflows: the newest unit's revision.
+      // Workflows: the newest unit's revision (sourceless tasks keep their definition under unitId).
       const workflows = newestOf('workflow')
-      const keys = workflows.flatMap(([, list]) => {
+      const keys = workflows.map(([, list]) => {
         const newest = list[0]!
-        return newest.subjectId === null
-          ? []
-          : [
-              {
-                subjectKind: 'workflow' as const,
-                subjectId: newest.subjectId,
-                revision: newest.subjectRevision ?? 0,
-              },
-            ]
+        return {
+          subjectKind: 'workflow' as const,
+          subjectId: newest.subjectId ?? newest.unitId,
+          revision: newest.subjectId === null ? 0 : (newest.subjectRevision ?? 0),
+        }
       })
       const saved = keys.length === 0 ? [] : await deps.definitions(keys)
       const savedOf = new Map(
@@ -136,10 +155,9 @@ export function createStageCatalogues(deps: {
       )
       for (const [key, list] of workflows) {
         const newest = list[0]!
-        const row =
-          newest.subjectId === null
-            ? undefined
-            : savedOf.get(`${newest.subjectId}\u0000${newest.subjectRevision ?? 0}`)
+        const subjectId = newest.subjectId ?? newest.unitId
+        const revision = newest.subjectId === null ? 0 : (newest.subjectRevision ?? 0)
+        const row = savedOf.get(`${subjectId}\u0000${revision}`)
         stages.set(key, workflowStages(definitionOf(row)))
       }
 
@@ -147,27 +165,61 @@ export function createStageCatalogues(deps: {
       for (const [key, list] of newestOf('agent'))
         stages.set(key, agentStageCatalog(list[0]!.subjectNameFrozen, []).stages)
 
-      // Workgroups: the rosters, newest first; the first name seen wins, a leader's real name
-      // replaces a nameless one.
+      // Workgroups: projected `wg-roster` rows first (survives archive, design §7.2), falling back
+      // to live `sources.workgroups.rosters` only for units without projected roster rows.
       const workgroups = newestOf('workgroup')
       if (workgroups.length > 0) {
         const taskIds = workgroups.flatMap(([, list]) => list.map((unit) => unit.unitId))
-        const rosters = new Map(
-          (await chunked(taskIds, (chunk) => sources.workgroups.rosters(chunk))).map((row) => [
-            row.taskId,
-            row,
-          ]),
-        )
+        const projectedRosters = new Map<string, ListWorkgroupRosterEntry[]>()
+        if (deps.workgroupRosters !== undefined) {
+          const rows = await deps.workgroupRosters(taskIds, options.people ? 'raw' : 'folded')
+          for (const row of rows) {
+            const list = projectedRosters.get(row.unitId)
+            if (list) list.push(row)
+            else projectedRosters.set(row.unitId, [row])
+          }
+        }
+        const missingRosterIds = taskIds.filter((id) => !projectedRosters.has(id))
+        const liveRosters =
+          missingRosterIds.length === 0
+            ? new Map()
+            : new Map(
+                (await chunked(missingRosterIds, (chunk) => sources.workgroups.rosters(chunk))).map(
+                  (row) => [row.taskId, row],
+                ),
+              )
         for (const [key, list] of workgroups) {
           const named = new Map<string, ObservationLabel>()
           for (const unit of list) {
-            const roster = rosters.get(unit.unitId)
+            const projected = projectedRosters.get(unit.unitId)
+            if (projected !== undefined) {
+              for (const entry of projected) {
+                const stage = entry.stage
+                if (stage === LEADER_STAGE) {
+                  const existing = named.get(LEADER_STAGE)
+                  if (existing === undefined)
+                    named.set(LEADER_STAGE, entry.displayName ?? LEADER_STAGE)
+                  else if (existing === LEADER_STAGE && entry.displayName)
+                    named.set(LEADER_STAGE, entry.displayName)
+                  continue
+                }
+                if (named.has(stage)) continue
+                named.set(
+                  stage,
+                  stage === HUMANS_STAGE
+                    ? stage
+                    : (entry.displayName ?? entry.agentName ?? entry.memberId ?? stage),
+                )
+              }
+              continue
+            }
+            const roster = liveRosters.get(unit.unitId)
             if (roster === undefined) continue
             const led = isLed(roster.mode)
             const humans = new Set(
               roster.members
-                .filter((member) => member.memberType === 'human')
-                .map((member) => member.id),
+                .filter((member: { readonly memberType: string }) => member.memberType === 'human')
+                .map((member: { readonly id: string }) => member.id),
             )
             for (const member of roster.members) {
               const stage =
@@ -200,25 +252,61 @@ export function createStageCatalogues(deps: {
         }
       }
 
-      // Digital employees: the work items of the newest case's type revision.
+      // Digital employees: projected `(typeId, typeRevision)` + `observation_definitions` first
+      // (survives archive), falling back to live `sources.employees` when not projected.
       const employees = newestOf('digital-employee')
       if (employees.length > 0) {
-        const cases = new Map(
-          (
-            await chunked(
-              employees.map(([, list]) => list[0]!.unitId),
-              (chunk) => sources.employees.casesByIds(chunk),
-            )
-          ).map((row) => [row.caseId, row]),
+        const newestIds = employees.map(([, list]) => list[0]!.unitId)
+        const projectedTypes = new Map(
+          (deps.employeeTypes === undefined ? [] : await deps.employeeTypes(newestIds)).map(
+            (row) => [row.unitId, row],
+          ),
         )
-        const manifests = new Map<string, readonly ProcessStage[]>()
+        const missingCaseIds = newestIds.filter((id) => !projectedTypes.has(id))
+        const liveCases =
+          missingCaseIds.length === 0
+            ? new Map()
+            : new Map(
+                (await chunked(missingCaseIds, (chunk) => sources.employees.casesByIds(chunk))).map(
+                  (row) => [row.caseId, row],
+                ),
+              )
+        const refByGroup = new Map<
+          string,
+          { readonly typeId: string; readonly typeRevision: number }
+        >()
+        const defKeys: {
+          readonly subjectKind: 'employee-type'
+          readonly subjectId: string
+          readonly revision: number
+        }[] = []
         for (const [key, list] of employees) {
-          const row = cases.get(list[0]!.unitId)
-          if (row === undefined) continue
-          const typeKey = `${row.typeId}@${row.typeRevision}`
+          const unitId = list[0]!.unitId
+          const ref = projectedTypes.get(unitId) ?? liveCases.get(unitId)
+          if (ref === undefined) continue
+          refByGroup.set(key, { typeId: ref.typeId, typeRevision: ref.typeRevision })
+          defKeys.push({
+            subjectKind: 'employee-type',
+            subjectId: ref.typeId,
+            revision: ref.typeRevision,
+          })
+        }
+        const savedDefs = defKeys.length === 0 ? [] : await deps.definitions(defKeys)
+        const savedManifests = new Map<string, ProcessEmployeeManifest>()
+        for (const row of savedDefs) {
+          if (row.subjectKind !== 'employee-type') continue
+          const manifest = employeeManifestOf(row)
+          if (manifest !== null) savedManifests.set(`${row.subjectId}@${row.revision}`, manifest)
+        }
+        const manifests = new Map<string, readonly ProcessStage[]>()
+        for (const [key, ref] of refByGroup) {
+          const typeKey = `${ref.typeId}@${ref.typeRevision}`
           let found = manifests.get(typeKey)
           if (found === undefined) {
-            found = employeeStagesOf(await sources.employees.manifest(row.typeId, row.typeRevision))
+            const manifest =
+              savedManifests.get(typeKey) ??
+              (await sources.employees.manifest(ref.typeId, ref.typeRevision))
+            found = employeeStagesOf(manifest)
             manifests.set(typeKey, found)
           }
           stages.set(key, found)

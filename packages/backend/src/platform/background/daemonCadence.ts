@@ -167,6 +167,24 @@ export const DAEMON_CADENCE = {
    * 每拍最多取一条排队中的分析；队列为空时一拍只是一条索引查询。每周定时的检查由它自己按小时节流。
    */
   processInsight: 2_000,
+  /** RFC-633 §5.2 —— 统计投影排空循环空闲时的唤醒闩上限（1 秒接住备用实例/维护 Worker 的标记）。 */
+  observationProjectionIdle: 1_000,
+  /** RFC-633 §5.3 —— 运行中任务与进行中交办的兜底 sweep 周期。 */
+  observationProjectionSweep: MINUTE_MS,
+  /** RFC-633 §5.4 —— 终态满 1 小时与 24 小时的按年龄复核步进周期。 */
+  observationProjectionReview: MINUTE_MS,
+  /** RFC-633 §6 —— 历史回填分页置标记的步进间隔（上一页投影清零后推进下一页）。 */
+  observationBackfill: 1_000,
+  /** RFC-633 §7.1 —— 投影保留期（366 天）清理检查周期（内部按 24 小时节流）。 */
+  observationRetention: HOUR_MS,
+  /** RFC-633 §2.3 —— 每服务实例的事实变化提示合并刷盘周期。 */
+  observationHintMerger: 100,
+  /** RFC-633 §10 —— 每服务实例的版本、任务进度与延迟轮询推送周期。 */
+  observationVersionPoller: 1_000,
+  /** RFC-633 §9 —— 后台统计任务执行器的空闲轮询周期。 */
+  observationStatisticJobsIdle: 1_000,
+  /** RFC-633 §9 —— 后台统计任务过期结果清理周期。 */
+  observationStatisticJobsPurge: MINUTE_MS,
 } as const satisfies Record<string, number>
 
 /**

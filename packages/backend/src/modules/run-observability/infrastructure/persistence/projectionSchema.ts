@@ -7,7 +7,12 @@
 // No foreign key reaches another context: units are tasks and cases, which other contexts own.
 // Times are epoch milliseconds.
 
-import { column as c, defineContribution, index, retention } from '@/platform/persistence/schema/dsl'
+import {
+  column as c,
+  defineContribution,
+  index,
+  retention,
+} from '@/platform/persistence/schema/dsl'
 import type { SchemaExpression } from '@/platform/persistence/schema/expressions'
 import { materializeDrizzle } from '@/platform/persistence/schema/drizzle'
 import {

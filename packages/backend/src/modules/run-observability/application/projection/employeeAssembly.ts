@@ -60,7 +60,7 @@ export function employeeDefinitionOf(manifest: ProcessEmployeeManifest): Project
 /** The task a gate round of a case happened in: the prefix of its instance key (`pushGate`). */
 function gateTaskOf(instanceKey: string | null | undefined): string | null {
   if (instanceKey === null || instanceKey === undefined) return null
-  const cut = instanceKey.indexOf('\u0000')
+  const cut = instanceKey.indexOf('\u001f')
   return cut > 0 ? instanceKey.slice(0, cut) : null
 }
 

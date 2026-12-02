@@ -73,7 +73,7 @@ export function createProjectedScopes(
       queries.capabilities(everything, window),
       // Calls that belong to no task are not projected: the call ledger counts them in the window.
       sources.calls.aggregate(
-        { scope: tasklessScopeOf(viewer), from: query.from, to: query.to },
+        { scope: tasklessScopeOf(viewer), from: window.from, to: window.to },
         'kind',
       ),
     ])

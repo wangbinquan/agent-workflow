@@ -402,6 +402,7 @@ export const OBSERVATION_CALL_PAGE_SIZE = 50
 - 查询键都放在 `['observability', 'stats', …]` 下。现在统计的根键是价格键的前缀（`FE/components/observability/observationClient.ts:22-23`），刷新统计会连带重读价格，这次分开。
 - `summary` 在页面壳里取一次，六个面共用；换面不发请求，换“按…看”的维度也不发请求。
 - `anchor` 保存在页面状态里，只在打开页面、换时间范围、点刷新时更新为当时的时间（proposal §5.9）；统计类查询不设过期。
+  > **RFC-633 取代说明（2026-11-30）**：本节（对应 proposal §5.9）的“2,000 个单元上限、分组截断与 `rest`、固定 `anchor` 手动刷新、`partial`/`truncated` 标志”已被 [RFC-633](../RFC-633-observability-complete-live-statistics/design.md) 取代——固定周期改由统计投影后台增量维护并通过 `/ws/observation` 实时刷新，自定义周期通过后台统计任务全量计算并展示进度，明细/调用表/当前/告警改为完整页码分页。
 - `live` 每 30 秒重取，只在概况、人工介入、稳定性三个面、并且没有“只看”运行内部切面时启用，页面不可见时暂停。单个单元与它的调用表在单元未结束时每 30 秒重取（沿用 `ObservationTaskDetail.tsx:51-54` 的规则）。
 - 切换范围时不显示上一个范围的数据：只有响应里回显的范围与请求一致时才沿用旧数据（推广 `ProcessSubject.tsx:89-91`）。
 - 状态用现有组件：加载 `LoadingState`，出错 `ErrorBanner`（可重试），时间范围内没有数据 `EmptyState`（当前条仍显示），不适用与找不到对象 `NoticeBanner`。

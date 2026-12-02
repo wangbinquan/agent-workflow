@@ -22,11 +22,11 @@ import { describe, expect, test } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, relative, resolve } from 'node:path'
 import ts from 'typescript'
-import { binaryEntries } from './architecture/architectureReport'
-import { backendUnits, importEdges, sourceUnit, type SourceUnit } from './architecture/census'
-import { BINARY_ENTRIES, resolveImport } from './architecture/rfc294Gates'
+import { binaryEntries } from './architectureReport'
+import { backendUnits, importEdges, sourceUnit, type SourceUnit } from './census'
+import { BINARY_ENTRIES, resolveImport } from './rfc294Gates'
 
-const REPO = resolve(import.meta.dir, '..', '..', '..')
+const REPO = resolve(import.meta.dir, '..', '..', '..', '..')
 const SRC = resolve(REPO, 'packages', 'backend', 'src')
 const PREFIX = 'packages/backend/src/'
 const READER = 'modules/run-observability/infrastructure/statistics/readWorker/'

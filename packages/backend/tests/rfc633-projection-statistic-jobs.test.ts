@@ -37,6 +37,7 @@ import {
   type ObservationSummaryQuery,
 } from '@agent-workflow/shared'
 import type { Actor } from '@/auth/actor'
+import type { ObservationCaller } from '@/modules/run-observability/application/process/observationApi'
 import { observationUnsupported } from '@/modules/run-observability/application/process/observationApi'
 import { requestOf } from '@/modules/run-observability/application/process/observationScope'
 import type { ObservationJob as BackgroundJob } from '@/modules/run-observability/application/projection/participants'
@@ -85,8 +86,12 @@ afterEach(async () => {
 
 /** The summary and the actual spend a job computes: recorded, held or failed as a test says. */
 function computations() {
-  const summaries: { readonly actor: Actor; readonly query: ObservationSummaryQuery }[] = []
-  const actuals: { readonly actor: Actor; readonly query: ObservationActualQuery }[] = []
+  const summaries: {
+    readonly actor: ObservationCaller
+    readonly query: ObservationSummaryQuery
+  }[] = []
+  const actuals: { readonly actor: ObservationCaller; readonly query: ObservationActualQuery }[] =
+    []
   const holds = new Map<number, Promise<void>>()
   const summaryErrors = new Map<number, Error>()
   let actualError: Error | null = null
@@ -105,14 +110,14 @@ function computations() {
     failActual(error: Error) {
       actualError = error
     },
-    async summary(actor: Actor, query: ObservationSummaryQuery) {
+    async summary(actor: ObservationCaller, query: ObservationSummaryQuery) {
       summaries.push({ actor, query })
       await holds.get(query.from)
       const error = summaryErrors.get(query.from)
       if (error !== undefined) throw error
       return { kind: 'summary', from: query.from } as unknown as ObservationSummary
     },
-    async actual(actor: Actor, query: ObservationActualQuery) {
+    async actual(actor: ObservationCaller, query: ObservationActualQuery) {
       actuals.push({ actor, query })
       if (actualError !== null) throw actualError
       return { kind: 'actual', from: query.from } as unknown as ObservationActual
@@ -211,7 +216,7 @@ describeEachProvider('RFC-633 statistic jobs — watchers and cancel', (harness)
     const first = await jobs.request(ADMIN, WINDOW)
     expect(first).toMatchObject({
       state: 'pending',
-      progress: { done: 0, total: 2, step: null },
+      progress: { done: 0, total: 7, step: null },
       createdAt: FINISHED,
       startedAt: null,
       finishedAt: null,
@@ -272,7 +277,7 @@ describeEachProvider('RFC-633 statistic jobs — the runner', (harness) => {
     expect(await jobs.get(ADMIN, ids[1]!)).toMatchObject({
       state: 'running',
       startedAt: FINISHED,
-      progress: { done: 0, total: 2, step: 'summary' },
+      progress: { done: 0, total: 7, step: 'units' },
     })
     expect((await recordOf(harness, ids[1]!)).claimedBy).toBe('instance-a')
     expect(await world.stateOf(ADMIN, ids[2]!)).toBe('pending')
@@ -295,7 +300,7 @@ describeEachProvider('RFC-633 statistic jobs — the runner', (harness) => {
     const done = await jobs.get(ADMIN, ids[0]!)
     expect(done).toMatchObject({
       state: 'done',
-      progress: { done: 2, total: 2, step: null },
+      progress: { done: 7, total: 7, step: null },
       finishedAt: FINISHED,
       expiresAt: FINISHED + STATISTIC_JOB_RETENTION_MS,
       stale: false,
@@ -572,7 +577,7 @@ describeEachProvider('RFC-633 statistic jobs — frames for the watchers', (harn
           id: job.id,
           state: 'pending',
           done: 0,
-          total: 2,
+          total: 7,
           step: null,
         },
         watchers: ['admin-1', 'admin-2'],
@@ -588,8 +593,8 @@ describeEachProvider('RFC-633 statistic jobs — frames for the watchers', (harn
           type: 'observation.job',
           id: job.id,
           state: 'done',
-          done: 2,
-          total: 2,
+          done: 7,
+          total: 7,
           step: null,
         },
         watchers: ['admin-1', 'admin-2'],
@@ -598,5 +603,89 @@ describeEachProvider('RFC-633 statistic jobs — frames for the watchers', (harn
     expect(await world.jobs.frames(FINISHED - 2 * SECOND)).toEqual([])
     // A job that ended before the poll's window is no longer read.
     expect(await world.jobs.frames(FINISHED + SECOND)).toEqual([])
+  }, 30_000)
+
+  test('RFC-633 P1-3/P1-4/P2-2: force bypasses 10s reuse, upfront coverage rejects 409, and changedSince tracks platform & compare=period', async () => {
+    // 1. Upfront coverage rejects uncovered custom window with 409 before inserting any job.
+    const clock = handClock(FINISHED)
+    const store = createStatisticJobStore(harness.db)
+    const uncoveredJobs = createStatisticJobs({
+      store,
+      queries: createStatisticJobQueries(harness.db),
+      summary: async () => ({ kind: 'summary' }) as unknown as ObservationSummary,
+      actual: async () => null,
+      coverage: async () => ({
+        coveredFrom: T0 + 3 * DAY_MS,
+        complete: false,
+        backfill: { done: 100, total: 1000 },
+        lagMs: null,
+        failedUnits: 0,
+        unfinishedProjected: true,
+        version: 1,
+      }),
+      clock: clock.now,
+      newId: () => `uncovered-${Math.random()}`,
+      owner: 'instance-a',
+      report: () => {},
+    })
+    await expect(uncoveredJobs.request(ADMIN, WINDOW)).rejects.toMatchObject({
+      code: OBSERVATION_NOT_COVERED_CODE,
+      status: 409,
+    })
+
+    // 2. Explicit `force: true` starts a new job immediately even within the 10s refresh window.
+    const world = jobsOf(harness)
+    const first = await world.jobs.request(ADMIN, WINDOW)
+    world.startRunner()
+    await world.until(ADMIN, first.id, 'done')
+    // Non-forced within 10s reuses `first`.
+    expect((await world.jobs.request(ADMIN, WINDOW)).id).toBe(first.id)
+    // Forced starts a fresh job immediately.
+    const forced = await world.jobs.request(ADMIN, { ...WINDOW, force: true })
+    expect(forced.id).not.toBe(first.id)
+
+    // 3. `changedSince` detects previous-period unit updates (`compare: 'period'`) & platform calls.
+    const compareWindow: ObservationJobRequest = { ...WINDOW, compare: 'period' }
+    const compareJob = await world.jobs.request(ADMIN, compareWindow)
+    await world.until(ADMIN, compareJob.id, 'done')
+    expect((await world.jobs.get(ADMIN, compareJob.id))?.stale).toBe(false)
+    await seedUnitRow(harness.db, {
+      unitId: 'prev-period-unit',
+      startedAt: WINDOW.from - 2 * DAY_MS,
+      lastProjectedAt: FINISHED + 1_000,
+    })
+    expect((await world.jobs.get(ADMIN, compareJob.id))?.stale).toBe(true)
+
+    const platformJob = await world.jobs.request(ADMIN, { ...WINDOW, type: 'platform' })
+    await world.until(ADMIN, platformJob.id, 'done')
+    expect((await world.jobs.get(ADMIN, platformJob.id))?.stale).toBe(false)
+    const { observationCalls } = tablesOf(harness.db)
+    await harness.db.insert(observationCalls).values({
+      id: 'plat-call-stale',
+      purpose: 'system',
+      taskId: null,
+      nodeRunId: null,
+      systemKind: 'commit',
+      systemLabel: 'commit',
+      ownerUserId: ADMIN.user.id,
+      agentId: null,
+      agentName: 'sys',
+      runtimeId: null,
+      runtimeName: null,
+      protocol: 'http',
+      status: 'done',
+      startedAt: WINDOW.from + HOUR_MS,
+      endedAt: WINDOW.from + HOUR_MS + 100,
+      usageState: 'complete',
+      inputTokens: 10,
+      cacheReadTokens: 0,
+      cacheWriteTokens: 0,
+      outputTokens: 5,
+      reasoningTokens: 0,
+      costNano: 100,
+      costState: 'priced',
+      updatedAt: FINISHED + 2_000,
+    })
+    expect((await world.jobs.get(ADMIN, platformJob.id))?.stale).toBe(true)
   }, 30_000)
 })

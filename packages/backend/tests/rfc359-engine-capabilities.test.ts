@@ -224,6 +224,96 @@ describe('RFC-359 能力矩阵 —— SQLite 真实执行', () => {
     expect(cap.uniqueViolationTarget(caught)).toBe('cap_scratch.name')
     expect(cap.uniqueViolationTarget(new Error('anything else'))).toBeUndefined()
   })
+
+  test('orderedRank：单组、分组、多键分组与空集都按最近秩 ⌈p·n⌉ 返回精确分位数', async () => {
+    const db = scratch()
+    const ranks = [
+      { alias: 'p50', numerator: 1, denominator: 2 },
+      { alias: 'p90', numerator: 9, denominator: 10 },
+    ] as const
+    // Empty set -> 0 rows for both ungrouped and grouped
+    expect(
+      await rawRows(
+        db,
+        cap.orderedRank({
+          values: sql`select v from cap_scratch`,
+          groupColumns: [],
+          ranks,
+        }),
+      ),
+    ).toEqual([])
+    expect(
+      await rawRows(
+        db,
+        cap.orderedRank({
+          values: sql`select name as g, v from cap_scratch`,
+          groupColumns: ['g'],
+          ranks,
+        }),
+      ),
+    ).toEqual([])
+
+    const values = sql`
+      select 'a' as g, 'x' as k, 10 as v
+      union all select 'a', 'x', 20
+      union all select 'a', 'x', 30
+      union all select 'a', 'x', 40
+      union all select 'a', 'x', 50
+      union all select 'a', 'x', 60
+      union all select 'a', 'x', 70
+      union all select 'a', 'x', 80
+      union all select 'a', 'x', 90
+      union all select 'a', 'x', 100
+      union all select 'a', 'x', null
+      union all select 'b', 'y', 7
+      union all select 'b', 'y', 7
+      union all select 'b', 'y', 25
+    `
+    const grouped = (await rawRows(
+      db,
+      sql`select * from (${cap.orderedRank({ values, groupColumns: ['g'], ranks })}) t order by g`,
+    )) as Record<string, unknown>[]
+    expect(
+      grouped.map((row) => ({
+        g: String(row.g),
+        n: Number(row.n),
+        total: Number(row.total),
+        p50: Number(row.p50),
+        p90: Number(row.p90),
+      })),
+    ).toEqual([
+      { g: 'a', n: 10, total: 550, p50: 50, p90: 90 },
+      { g: 'b', n: 3, total: 39, p50: 7, p90: 25 },
+    ])
+    const keyed = (await rawRows(
+      db,
+      sql`select * from (${cap.orderedRank({ values, groupColumns: ['g', 'k'], ranks })}) t order by g, k`,
+    )) as Record<string, unknown>[]
+    expect(
+      keyed.map((row) => ({
+        g: String(row.g),
+        k: String(row.k),
+        n: Number(row.n),
+        p50: Number(row.p50),
+        p90: Number(row.p90),
+      })),
+    ).toEqual([
+      { g: 'a', k: 'x', n: 10, p50: 50, p90: 90 },
+      { g: 'b', k: 'y', n: 3, p50: 7, p90: 25 },
+    ])
+    const ungrouped = (await rawRows(
+      db,
+      cap.orderedRank({ values, groupColumns: [], ranks }),
+    )) as Record<string, unknown>[]
+    expect(
+      ungrouped.map((row) => ({
+        n: Number(row.n),
+        total: Number(row.total),
+        p50: Number(row.p50),
+        p90: Number(row.p90),
+      })),
+    ).toEqual([{ n: 13, total: 589, p50: 40, p90: 90 }])
+  })
 })
 
 // ─── PostgreSQL：真实执行 ─────────────────────────────────────────────────────
@@ -494,6 +584,82 @@ describe('RFC-359 能力矩阵 —— PostgreSQL 真实执行', () => {
           await stable
           await update
         }
+
+        // RFC-633 T2: orderedRank via percentile_disc(ARRAY[...]) WITHIN GROUP (ORDER BY v)
+        const ranks = [
+          { alias: 'p50', numerator: 1, denominator: 2 },
+          { alias: 'p90', numerator: 9, denominator: 10 },
+        ] as const
+        expect(
+          await rawRows(
+            db,
+            cap.orderedRank({
+              values: sql`select v from cap_scratch where 1 = 0`,
+              groupColumns: [],
+              ranks,
+            }),
+          ),
+        ).toEqual([])
+        const rankValues = sql`
+          select 'a'::text as g, 'x'::text as k, 10::bigint as v
+          union all select 'a'::text, 'x'::text, 20::bigint
+          union all select 'a'::text, 'x'::text, 30::bigint
+          union all select 'a'::text, 'x'::text, 40::bigint
+          union all select 'a'::text, 'x'::text, 50::bigint
+          union all select 'a'::text, 'x'::text, 60::bigint
+          union all select 'a'::text, 'x'::text, 70::bigint
+          union all select 'a'::text, 'x'::text, 80::bigint
+          union all select 'a'::text, 'x'::text, 90::bigint
+          union all select 'a'::text, 'x'::text, 100::bigint
+          union all select 'a'::text, 'x'::text, null::bigint
+          union all select 'b'::text, 'y'::text, 7::bigint
+          union all select 'b'::text, 'y'::text, 7::bigint
+          union all select 'b'::text, 'y'::text, 25::bigint
+        `
+        const pgGrouped = (await rawRows(
+          db,
+          sql`select * from (${cap.orderedRank({ values: rankValues, groupColumns: ['g'], ranks })}) t order by g`,
+        )) as Record<string, unknown>[]
+        expect(
+          pgGrouped.map((row) => ({
+            g: String(row.g),
+            n: Number(row.n),
+            total: Number(row.total),
+            p50: Number(row.p50),
+            p90: Number(row.p90),
+          })),
+        ).toEqual([
+          { g: 'a', n: 10, total: 550, p50: 50, p90: 90 },
+          { g: 'b', n: 3, total: 39, p50: 7, p90: 25 },
+        ])
+        const pgKeyed = (await rawRows(
+          db,
+          sql`select * from (${cap.orderedRank({ values: rankValues, groupColumns: ['g', 'k'], ranks })}) t order by g, k`,
+        )) as Record<string, unknown>[]
+        expect(
+          pgKeyed.map((row) => ({
+            g: String(row.g),
+            k: String(row.k),
+            n: Number(row.n),
+            p50: Number(row.p50),
+            p90: Number(row.p90),
+          })),
+        ).toEqual([
+          { g: 'a', k: 'x', n: 10, p50: 50, p90: 90 },
+          { g: 'b', k: 'y', n: 3, p50: 7, p90: 25 },
+        ])
+        const pgUngrouped = (await rawRows(
+          db,
+          cap.orderedRank({ values: rankValues, groupColumns: [], ranks }),
+        )) as Record<string, unknown>[]
+        expect(
+          pgUngrouped.map((row) => ({
+            n: Number(row.n),
+            total: Number(row.total),
+            p50: Number(row.p50),
+            p90: Number(row.p90),
+          })),
+        ).toEqual([{ n: 13, total: 589, p50: 40, p90: 90 }])
       } finally {
         try {
           await raw('drop table if exists public.cap_scratch')

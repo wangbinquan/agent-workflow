@@ -46,7 +46,10 @@ export const PROJECTION_MARK_PRIORITY: Readonly<Record<ProjectionMarkReason, num
 export const PROJECTION_LIVE_REASONS: readonly ProjectionMarkReason[] = ['transition', 'live']
 
 /** Reasons the drain loop gives a guaranteed share of every slice (design §5.2). */
-export const PROJECTION_BACKGROUND_REASONS: readonly ProjectionMarkReason[] = ['backfill', 'archive']
+export const PROJECTION_BACKGROUND_REASONS: readonly ProjectionMarkReason[] = [
+  'backfill',
+  'archive',
+]
 
 /**
  * The reason a mark leaves behind. A clean row takes the new reason; a dirty one keeps the more

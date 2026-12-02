@@ -26,7 +26,6 @@ import {
   ObservationLiveQuerySchema,
   ObservationSummaryQuerySchema,
   ObservationUnitsQuerySchema,
-  OBSERVATION_UNIT_LIMIT,
   type RerunCause,
 } from '@agent-workflow/shared'
 import { splitTaskCreation } from '@/modules/task-execution/domain/taskCreation'
@@ -38,6 +37,7 @@ import type { PersistenceInsertValues } from '@/platform/persistence/singleInser
 import { taskRepositoryNodePaths } from '@/platform/taskRepository'
 import { describeEachProvider } from './helpers/eachProvider'
 import { nodeRunFixtureIdentity } from './helpers/model/identity'
+import { projectObservationDatabase } from './helpers/statisticsProjection'
 import {
   DAY,
   HOUR,
@@ -46,6 +46,7 @@ import {
   callRowsOf,
   caseRowOf,
   composeObservation,
+  observationFactsOf,
   observer,
   reviewVersionRowOf,
   roundRowOf,
@@ -85,6 +86,7 @@ const WINDOW = { from: NOW - 30 * DAY, to: NOW } as const
 
 const ADMIN = 'perf-admin'
 const OWNERS = Array.from({ length: 10 }, (_, index) => `perf-owner-${index}`)
+const BENCHMARK_UNITS = 2_000
 const UNITS = { workflow: 1_000, workgroup: 400, agent: 300, cases: 300 } as const
 const LARGEST_WORKFLOW_UNITS = 400
 const ROUNDS_PER_CASE = 3
@@ -653,11 +655,14 @@ describeEachProvider(
       'the summary scales with the units, not with their square; on request, within the budgets of AC-18',
       async () => {
         const fixture = fixtureOf()
-        expect(UNITS.workflow + UNITS.workgroup + UNITS.agent + UNITS.cases).toBe(
-          OBSERVATION_UNIT_LIMIT,
-        )
+        expect(UNITS.workflow + UNITS.workgroup + UNITS.agent + UNITS.cases).toBe(BENCHMARK_UNITS)
         const seedStarted = performance.now()
         await seedFixture(harness.db, harness.session, fixture)
+        await projectObservationDatabase({
+          db: harness.db,
+          facts: observationFactsOf(harness.db, () => NOW),
+          clock: () => NOW,
+        })
         const seedMs = performance.now() - seedStarted
 
         const queries = composeObservation(harness.db, () => NOW).queries
@@ -679,46 +684,54 @@ describeEachProvider(
         const all = await queries.summary(admin, everything)
         const one = await queries.summary(admin, largest)
         const now = await queries.live(admin, live)
-        if (all === null || one === null || now === null)
+        if (all === null || 'job' in all || one === null || 'job' in one || now === null)
           throw new Error('every scope of the fixture exists')
-        expect(all.totals.units).toBe(OBSERVATION_UNIT_LIMIT)
-        expect(all.note.partial).toBe(false)
+        expect(all.totals.units).toBe(BENCHMARK_UNITS)
         // Every call of the units, and the task-less calls of the window.
         expect(all.totals.calls).toBe(fixture.calls.length)
         expect(one.totals.units).toBe(LARGEST_WORKFLOW_UNITS)
         expect(now.counts.running + now.counts.waiting).toBe(fixture.open)
         expect(now.counts.interrupted).toBe(fixture.interrupted)
-        expect(now.truncated).toEqual({ open: false, interrupted: false, alerts: false })
         // The list considers every unit of the scope and hands back its dearest first.
         const dearest = await queries.units(admin, byCost)
         if (dearest === null) throw new Error('the unit list of everything exists')
-        expect(dearest.total).toBe(OBSERVATION_UNIT_LIMIT)
-        expect(dearest.truncated).toBe(false)
+        expect(dearest.total).toBe(BENCHMARK_UNITS)
         expect(dearest.items.length).toBe(dearest.pageSize)
         const costs = dearest.items.map((item) => item.costNano)
         expect(costs).toEqual([...costs].sort((a, b) => b - a))
         expect(costs[0]!).toBeGreaterThan(0)
 
-        // The scaling guard: a quarter of the window, then the whole of it, in turn.
+        // The scaling guard: a quarter of the window, then the whole of it, in turn. Distinct
+        // closed end timestamps bypass the per-view summary cache so each round measures real SQL.
         const quarter = ObservationSummaryQuerySchema.parse({
           from: String(NOW - (WINDOW.to - WINDOW.from) / 4),
           to: String(NOW),
         })
         const part = await queries.summary(admin, quarter)
-        if (part === null) throw new Error('the last quarter of the window has units')
+        if (part === null || 'job' in part)
+          throw new Error('the last quarter of the window has units')
         // About a quarter of the units, of every type.
-        expect(part.totals.units).toBeGreaterThan(OBSERVATION_UNIT_LIMIT / 4 - 60)
-        expect(part.totals.units).toBeLessThan(OBSERVATION_UNIT_LIMIT / 4 + 60)
+        expect(part.totals.units).toBeGreaterThan(BENCHMARK_UNITS / 4 - 60)
+        expect(part.totals.units).toBeLessThan(BENCHMARK_UNITS / 4 + 60)
         expect(part.breakdowns.type?.rows.map((row) => row.key).sort()).toEqual(
           all.breakdowns.type?.rows.map((row) => row.key).sort(),
         )
         let quarterMin = Infinity
         let wholeMin = Infinity
         for (let round = 0; round < SCALING_ROUNDS; round++) {
-          quarterMin = Math.min(quarterMin, await elapsedMs(() => queries.summary(admin, quarter)))
-          wholeMin = Math.min(wholeMin, await elapsedMs(() => queries.summary(admin, everything)))
+          const closedTo = String(NOW - 120_000 - round)
+          const qRound = ObservationSummaryQuerySchema.parse({
+            from: String(NOW - (WINDOW.to - WINDOW.from) / 4),
+            to: closedTo,
+          })
+          const wRound = ObservationSummaryQuerySchema.parse({
+            from: String(WINDOW.from),
+            to: closedTo,
+          })
+          quarterMin = Math.min(quarterMin, await elapsedMs(() => queries.summary(admin, qRound)))
+          wholeMin = Math.min(wholeMin, await elapsedMs(() => queries.summary(admin, wRound)))
         }
-        const scaling = wholeMin / quarterMin
+        const scaling = wholeMin / Math.max(quarterMin, 1)
 
         const everythingMs = await medianMs(MEASURED_RUNS, () => queries.summary(admin, everything))
         const largestMs = await medianMs(MEASURED_RUNS, () => queries.summary(admin, largest))

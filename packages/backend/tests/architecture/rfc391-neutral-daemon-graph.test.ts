@@ -15,6 +15,7 @@ const FIELDS = [
   'taskExecution',
   'afterCore',
   'maintenance',
+  'statisticsDatabase',
   'recoveryProofGeneration',
 ].sort()
 const RETIRED = [

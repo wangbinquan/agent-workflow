@@ -139,6 +139,27 @@ function serve(over: { summary?: Handler } = {}) {
   on('GET', `${BASE}/scopes`, () => ({ body: scopes() }))
   on('GET', SUMMARY, over.summary ?? ((call) => ({ body: summaryFor(call.url) })))
   on('GET', `${BASE}/live`, (call) => ({ body: live({ scope: echoOf(call.url) }) }))
+  on('GET', `${BASE}/actual`, (call) => ({
+    body: {
+      scope: echoOf(call.url),
+      viewerScope: 'all',
+      identities: [],
+      coverage: coverage(),
+      ...windowOf(call.url),
+      totals: {
+        calls: 0,
+        failedCalls: 0,
+        incompleteCalls: 0,
+        unpricedCalls: 0,
+        tokens: { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 },
+        costNano: 0,
+      },
+      earlier: { units: 0, tokens: 0, costNano: 0 },
+      detached: null,
+      bucket: 'day',
+      buckets: [],
+    },
+  }))
   on('GET', `${BASE}/units`, (call) => ({
     body: { ...unitPage([]), scope: echoOf(call.url), ...windowOf(call.url) },
   }))
@@ -617,7 +638,7 @@ describe('RFC-633 page: ranges, filters and units', () => {
     await waitFor(() => expect(card.querySelector('[data-row="task-old"]')).not.toBeNull())
     const archived = card.querySelector('[data-row="task-old"]') as HTMLElement
     expect(within(archived).getByTestId('observation-unit-archived').textContent).toBe('已归档')
-    expect(within(archived).queryByRole('link')).toBeNull()
+    expect(within(archived.querySelector('th')!).queryByRole('link')).toBeNull()
     const current = card.querySelector('[data-row="task-1"]') as HTMLElement
     expect(within(current).getByRole('link', { name: '实现登录' })).toBeTruthy()
   })

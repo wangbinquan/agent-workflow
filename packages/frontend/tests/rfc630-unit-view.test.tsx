@@ -103,13 +103,11 @@ vi.mock('../src/components/observability/CallsTable', () => ({
   CallsTable: (props: {
     page: ObservationCallPage | undefined
     showUnit: boolean
-    limit: number
     pageNumber: number
   }) => (
     <div
       data-testid="calls-stub"
       data-show-unit={String(props.showUnit)}
-      data-limit={props.limit}
       data-page={props.pageNumber}
       data-calls={(props.page?.items ?? []).map((call) => call.id).join(',')}
     />
@@ -589,12 +587,11 @@ describe('RFC-630 unit view: a workflow task, aspect by aspect', () => {
     expect(screen.getByTestId('breakdown-stub').getAttribute('data-aspect')).toBe('stability')
   })
 
-  test('records: the call table of its own calls, at most 2,000, without a unit column', async () => {
+  test('records: the call table of its own calls, paginated, without a unit column', async () => {
     mount(at('records'))
     const table = await screen.findByTestId('calls-stub')
     await waitFor(() => expect(table.getAttribute('data-calls')).toBe('call-1,call-2'))
     expect(table.getAttribute('data-show-unit')).toBe('false')
-    expect(table.getAttribute('data-limit')).toBe('2000')
     expect(requestsTo(`${BASE}/units/workflow/t-1/calls`)[0]!.url.searchParams.get('page')).toBe(
       '1',
     )

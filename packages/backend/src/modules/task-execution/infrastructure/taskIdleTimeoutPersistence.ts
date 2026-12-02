@@ -23,6 +23,7 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 import { first } from '@/platform/persistence/queryHelpers'
 
 import { insertOne } from '@/platform/persistence/singleInsert'
+import { taskFactsChangedAfterCommit } from './taskFactChanges'
 import { and, desc, eq, inArray, isNotNull, isNull } from 'drizzle-orm'
 import { ulid } from 'ulid'
 
@@ -261,6 +262,7 @@ export function createTaskIdleTimeoutPersistence(
           }),
           createdAt: input.now,
         })
+        taskFactsChangedAfterCommit(db, [input.taskId], 'transition')
       } catch (error) {
         log.warn('idle-timeout recovery audit dropped', { error: String(error) })
       }

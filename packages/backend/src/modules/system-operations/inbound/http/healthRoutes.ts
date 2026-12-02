@@ -105,7 +105,8 @@ export function mountHealthRoutes(
         // credentials and account profile fields never enter this public gauge.
         identityAccess: identityAccess.snapshot(),
         // RFC-633 §12: the run statistics' delay and backlog; null when unknown right now.
-        statistics: deps.statistics === undefined ? null : await deps.statistics().catch(() => null),
+        statistics:
+          deps.statistics === undefined ? null : await deps.statistics().catch(() => null),
       })
     },
   )

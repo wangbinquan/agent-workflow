@@ -305,7 +305,19 @@ describe('RFC-633 statistics read Worker protocol', () => {
 
   test('the proxy offers exactly the methods buildStatisticsReadPorts builds, each sent by its own name', async () => {
     const built = buildStatisticsReadPorts({} as PersistenceDb)
-    expect(Object.keys(SHAPE).sort()).toEqual(['jobs', 'statistics'])
+    const expectedPorts = [
+      'employee',
+      'jobs',
+      'listActual',
+      'listCalls',
+      'listDefinitions',
+      'listLive',
+      'listScopes',
+      'listUnits',
+      'statistics',
+      'workgroup',
+    ]
+    expect(Object.keys(SHAPE).sort()).toEqual(expectedPorts)
     expect(SHAPE.statistics).toEqual(Object.keys(built.statistics).sort())
     expect(SHAPE.jobs).toEqual(Object.keys(built.jobs).sort())
     expect(SHAPE.statistics).toEqual(
@@ -323,7 +335,7 @@ describe('RFC-633 statistics read Worker protocol', () => {
       },
       SHAPE,
     ) as unknown as Record<string, Record<string, (...args: unknown[]) => Promise<unknown>>>
-    expect(Object.keys(proxy).sort()).toEqual(['jobs', 'statistics'])
+    expect(Object.keys(proxy).sort()).toEqual(expectedPorts)
     const expected: (readonly [string, string, readonly unknown[]])[] = []
     for (const [port, methods] of Object.entries(SHAPE)) {
       expect(Object.keys(proxy[port]!).sort()).toEqual([...methods])

@@ -177,7 +177,10 @@ function detailPeople(detail: ObservationCapabilityDetail | null): string[] {
   return ids
 }
 
-function noteOf(items: readonly ProcessUnitNumbers[], totals: ObservationMeasures): ProcessDataNote {
+function noteOf(
+  items: readonly ProcessUnitNumbers[],
+  totals: ObservationMeasures,
+): ProcessDataNote {
   return {
     ...dataNoteOf(items),
     // Of what the numbers cover: a part of each run, and calls that belong to no task.
@@ -408,7 +411,12 @@ export function createSummaryQuery(
       capability: null,
       invoked: null,
       hints: [],
-      resolvedAlerts: { items: [], total: 0, page: query.resolvedPage, pageSize: OBSERVATION_LIVE_PAGE_SIZE },
+      resolvedAlerts: {
+        items: [],
+        total: 0,
+        page: query.resolvedPage,
+        pageSize: OBSERVATION_LIVE_PAGE_SIZE,
+      },
       revisions: [],
     }
   }

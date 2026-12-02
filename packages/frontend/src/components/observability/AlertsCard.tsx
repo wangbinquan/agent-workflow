@@ -90,7 +90,7 @@ function AlertTable(props: {
             return (
               <tr
                 key={alert.id}
-                className="data-table__row"
+                className={archived ? undefined : 'data-table__row'}
                 onClick={(event) => {
                   if (!archived && shouldRowNavigate(event)) void navigate(link)
                 }}

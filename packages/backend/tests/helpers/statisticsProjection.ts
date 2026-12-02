@@ -16,7 +16,14 @@ import { projectAll } from './statisticsOracle'
 /** The fact ports a composition is given (`RunObservationInput`). */
 export type ObservationFacts = Pick<
   RunObservationInput,
-  'tasks' | 'workgroups' | 'gates' | 'employees' | 'events' | 'alerts' | 'identities' | 'workflowNames'
+  | 'tasks'
+  | 'workgroups'
+  | 'gates'
+  | 'employees'
+  | 'events'
+  | 'alerts'
+  | 'identities'
+  | 'workflowNames'
 >
 
 /** The sources `composeRunObservation` reads: the facts it is given, the database's call ledger and operations. */

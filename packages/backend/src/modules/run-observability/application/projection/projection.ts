@@ -8,6 +8,7 @@ import type { CaseKindAssembler, TaskKindAssembler } from './assembly'
 import {
   PROJECTION_BUDGETS,
   PROJECTION_RETENTION_MS,
+  PROJECTION_STATE_KEYS,
   coverageOf,
   createFrameHub,
   createProjectionJobs,
@@ -20,7 +21,7 @@ import type {
   ObservationDeletionParticipant,
   ObservationProjectionParticipants,
 } from './participants'
-import type { ProjectionStore } from './ports'
+import type { ProjectionStore, UnitMark } from './ports'
 import { createProjector } from './projector'
 
 export interface ObservationProjectionDeps {
@@ -51,38 +52,101 @@ export function createArchiveParticipant(deps: {
     async notReadyRoots(_db, trees, options) {
       const now = deps.clock()
       const floor = now - PROJECTION_RETENTION_MS
-      const { rows, hostOf } = await deps.store.readiness(trees.flatMap((tree) => tree.taskIds))
+      const [{ rows, hostOf, invokedTasks }, backfill] = await Promise.all([
+        deps.store.readiness(trees.flatMap((tree) => tree.taskIds)),
+        deps.store.state<{
+          readonly taskDone?: boolean
+          readonly caseDone?: boolean
+          readonly complete?: boolean
+          readonly coveredFrom?: number
+        }>(PROJECTION_STATE_KEYS.backfill),
+      ])
+      const coveredByBackfill = (at: number): boolean =>
+        backfill !== null &&
+        (backfill.complete === true ||
+          (backfill.taskDone === true && backfill.caseDone === true) ||
+          (typeof backfill.coveredFrom === 'number' && at >= backfill.coveredFrom))
       const notReady = new Set<string>()
-      const toMark: { unitId: string; unitKind: 'task' | 'case' }[] = []
+      const toMark = new Map<string, { unitId: string; unitKind: 'task' | 'case' }>()
+      const queueMark = (unitId: string, unitKind: 'task' | 'case') => {
+        toMark.set(`${unitKind}\u0000${unitId}`, { unitId, unitKind })
+      }
       for (const tree of trees) {
         let ready = true
+        const taskMeta = new Map(tree.tasks?.map((item) => [item.taskId, item]) ?? [])
         for (const taskId of tree.taskIds) {
-          // A host or tool task of a case is ready when its case's projection is current.
+          const meta = taskMeta.get(taskId)
+          const taskStartedAt = meta?.startedAt ?? tree.lastFinishedAt
+          const taskFinishedAt = meta?.finishedAt ?? tree.lastFinishedAt
+          // A host or tool task of a case is ready when its owning case's projection has absorbed
+          // everything up to `taskFinishedAt` (and, if this task is ALSO its own unit such as a
+          // tool workflow, its own unit row must be finalized too — design §7.3).
           const holder = hostOf.get(taskId)
-          const row = rows.get(holder ?? taskId)
-          if (row === undefined) {
-            // Never projected: archiving it would lose it, unless it is past retention anyway.
-            if (tree.lastFinishedAt >= floor) {
+          if (holder !== undefined) {
+            const caseRow = rows.get(holder)
+            if (caseRow === undefined) {
+              if (taskStartedAt >= floor && !coveredByBackfill(taskStartedAt)) {
+                ready = false
+                queueMark(holder, 'case')
+              }
+            } else if (!caseRow.failed) {
+              const caseTarget = Math.max(caseRow.terminalAt ?? 0, taskFinishedAt)
+              const caseCurrent =
+                caseRow.current &&
+                caseRow.lastProjectedAt !== null &&
+                caseRow.lastProjectedAt >= caseTarget
+              if (!caseCurrent) {
+                ready = false
+                queueMark(caseRow.unitId, 'case')
+              }
+            }
+            const ownRow = rows.get(taskId)
+            if (ownRow !== undefined && ownRow.rowState !== 'non-unit' && !ownRow.failed) {
+              const ownCurrent =
+                ownRow.current &&
+                ownRow.terminalAt !== null &&
+                ownRow.lastProjectedAt !== null &&
+                ownRow.lastProjectedAt >= Math.max(ownRow.terminalAt, taskFinishedAt)
+              if (!ownCurrent) {
+                ready = false
+                queueMark(ownRow.unitId, 'task')
+              }
+            } else if (ownRow === undefined && invokedTasks.has(taskId) && taskStartedAt >= floor) {
+              // Tool workflow / invoked child task whose owning case was projected first (e.g.
+              // during backfill before `taskPage` reached it): block archival and queue its own
+              // unit projection so its workflow statistics are not lost permanently (design §7.3).
               ready = false
-              toMark.push({ unitId: taskId, unitKind: 'task' })
+              queueMark(taskId, 'task')
+            }
+            continue
+          }
+          const row = rows.get(taskId)
+          if (row === undefined) {
+            // Design §7.3: no projection row is "not current" only if its start time is within the
+            // 366-day retention window AND not yet covered by backfill.
+            if (taskStartedAt >= floor && !coveredByBackfill(taskStartedAt)) {
+              ready = false
+              queueMark(taskId, 'task')
             }
             continue
           }
           if (row.failed) continue
           const current =
             row.current &&
-            (row.terminalAt === null || (row.lastProjectedAt ?? 0) >= row.terminalAt)
+            row.terminalAt !== null &&
+            row.lastProjectedAt !== null &&
+            row.lastProjectedAt >= Math.max(row.terminalAt, taskFinishedAt)
           if (!current) {
             ready = false
-            toMark.push({ unitId: row.unitId, unitKind: holder === undefined ? 'task' : 'case' })
+            queueMark(row.unitId, 'task')
           }
         }
         if (!ready) notReady.add(tree.rootTaskId)
       }
       // A preview only looks; a real round asks for these to be projected first.
-      if (!options.preview && toMark.length > 0)
+      if (!options.preview && toMark.size > 0)
         await deps.store.mark(
-          toMark.map((mark) => ({ ...mark, reason: 'archive' as const })),
+          [...toMark.values()].map((mark) => ({ ...mark, reason: 'archive' as const })),
           now,
         )
       return notReady
@@ -139,24 +203,43 @@ export function createObservationProjection(
   })
   wakeLoop = jobs.wake
 
-  // The scopes a deletion moves, kept from its transaction to its commit (a rollback leaves
-  // an entry that the next deletion of the same tasks replaces).
-  const pendingScopes = new Map<string, ReadonlySet<string>>()
+  // The scopes and any late-arriving deferred marks a deletion produces, kept from its transaction
+  // to its commit (a rollback leaves an entry that the next deletion of the same tasks replaces).
+  const pendingDeletions = new Map<
+    string,
+    { readonly scopes: ReadonlySet<string>; readonly deferredMarks: readonly UnitMark[] }
+  >()
   const deletionKey = (taskIds: readonly string[]) => [...taskIds].sort().join('\u0000')
   const deletion: ObservationDeletionParticipant = {
     async deletedInTx(tx, input) {
       const now = deps.clock()
-      const { scopes } = await deps.store.tombstoneInTx(tx, input.taskIds, now)
-      if (pendingScopes.size > 1_000) pendingScopes.clear()
-      pendingScopes.set(deletionKey(input.taskIds), scopes)
-      // The tasks above lose what they started and the rounds inherited from it.
-      if (input.ancestorTaskIds.length > 0)
-        await marks.mark({ taskIds: input.ancestorTaskIds }, 'transition', tx)
+      // Expand ancestor marks before locking so tombstones, referencing units, and surviving
+      // ancestors (plus their holders) are locked together in a single ascending `unit_id` pass.
+      const extraMarks =
+        input.ancestorTaskIds.length > 0
+          ? await marks.expand({ taskIds: input.ancestorTaskIds }, 'transition', tx)
+          : []
+      const { scopes, deferredMarks } = await deps.store.tombstoneInTx(
+        tx,
+        input.taskIds,
+        now,
+        extraMarks,
+      )
+      if (pendingDeletions.size > 1_000) pendingDeletions.clear()
+      pendingDeletions.set(deletionKey(input.taskIds), { scopes, deferredMarks })
     },
     afterDeletedCommit(taskIds) {
       const key = deletionKey(taskIds)
-      const scopes = pendingScopes.get(key) ?? new Set(['all'])
-      pendingScopes.delete(key)
+      const pending = pendingDeletions.get(key)
+      pendingDeletions.delete(key)
+      const scopes = pending?.scopes ?? new Set(['all'])
+      const deferredMarks = pending?.deferredMarks ?? []
+      if (deferredMarks.length > 0) {
+        void deps.store
+          .mark(deferredMarks, deps.clock())
+          .then(() => wakeLoop())
+          .catch(deps.report)
+      }
       void deps.store
         .bumpVersions(scopes, deps.clock())
         .then((versions) => {
@@ -187,7 +270,10 @@ export function createObservationProjection(
     frames,
     flushHints: merger.flush,
     async health(now) {
-      const [backlog, coverage] = await Promise.all([deps.store.backlog(now), coverageOf(deps.store, now)])
+      const [backlog, coverage] = await Promise.all([
+        deps.store.backlog(now),
+        coverageOf(deps.store, now),
+      ])
       let live = 0
       let background = 0
       for (const [reason, units] of backlog.byReason)

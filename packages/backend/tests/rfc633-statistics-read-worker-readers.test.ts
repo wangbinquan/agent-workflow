@@ -221,4 +221,35 @@ describeEachProvider('RFC-633 statistics readers', (harness) => {
     expect(readers.state()).toEqual({ page: 'closed', jobs: 'closed' })
     expect(workers.map((worker) => worker.closeAsked)).toEqual(workers.map(() => true))
   })
+
+  test('startPaused defers spawning Workers until resume (passive daemon composition)', async () => {
+    const db = harness.db
+    await seedScope(db)
+    const spawned: StatisticsReaderName[] = []
+    const readers = createStatisticsReaders({
+      db,
+      sqliteFile: SQLITE_FILE,
+      startPaused: true,
+      workerFactory: (reader) => {
+        spawned.push(reader)
+        return new AnsweringWorker({ 'jobs.count': 7 })
+      },
+    })
+    try {
+      expect(readers.state()).toEqual({ page: 'paused', jobs: 'paused' })
+      expect(spawned).toEqual([])
+      expect(isStatisticsUnavailable(await failureOf(readers.page.jobs.count(SCOPE)))).toBe(true)
+      readers.resume()
+      if (harness.capabilities.isolation === 'exclusive') {
+        expect(spawned).toEqual(['page', 'jobs'])
+        expect(await readers.page.jobs.count(SCOPE)).toBe(7)
+      } else {
+        expect(spawned).toEqual([])
+        expect(await readers.page.jobs.count(SCOPE)).toBe(2)
+      }
+    } finally {
+      await readers.close()
+    }
+    expect(readers.state()).toEqual({ page: 'closed', jobs: 'closed' })
+  })
 })

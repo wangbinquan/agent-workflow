@@ -314,13 +314,17 @@ describe('RFC-633 live: version catch-up', () => {
     return null
   }
 
-  test('an answer older than the frame it was asked for is asked for once more, once', async () => {
-    const asked = serveVersions([1, 2, 3, 3])
+  test('an answer older than the frame it was asked for retries with bounded backoff until it catches up', async () => {
+    // First refetch answers stale v2 (server SWR recomputing); retry 1 also sees stale v2; retry 2 gets v3.
+    const asked = serveVersions([1, 2, 2, 3, 3])
     mount([
       createElement(LiveProbe, { key: 'live' }),
       createElement(SummaryProbe, { key: 'summary' }),
     ])
-    await waitFor(() => expect(asked).toHaveLength(1))
+    await waitFor(() => {
+      expect(asked).toHaveLength(1)
+      expect(client.isFetching()).toBe(0)
+    })
     act(() => socket().open())
     act(() =>
       socket().frame({
@@ -329,19 +333,22 @@ describe('RFC-633 live: version catch-up', () => {
         at: 1,
       }),
     )
-    // The refetch answers version 2, older than the frame's 3: asked for once more, answering 3.
-    await waitFor(() => expect(asked).toHaveLength(3))
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    expect(asked).toHaveLength(3)
+    await waitFor(() => expect(asked).toHaveLength(4), { timeout: 3_000 })
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(asked).toHaveLength(4)
   })
 
-  test('a catch-up that still comes back old is not chased again', async () => {
-    const asked = serveVersions([1, 2, 2, 2])
+  test('a catch-up that keeps coming back old stops after the bounded retry limit', async () => {
+    vi.useFakeTimers()
+    const asked = serveVersions([1, 2, 2, 2, 2, 2, 2])
     mount([
       createElement(LiveProbe, { key: 'live' }),
       createElement(SummaryProbe, { key: 'summary' }),
     ])
-    await waitFor(() => expect(asked).toHaveLength(1))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(50)
+    })
+    expect(asked).toHaveLength(1)
     act(() =>
       socket().frame({
         type: 'observation.changed',
@@ -349,9 +356,15 @@ describe('RFC-633 live: version catch-up', () => {
         at: 1,
       }),
     )
-    await waitFor(() => expect(asked).toHaveLength(3))
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    expect(asked).toHaveLength(3)
+    // Initial invalidation + 4 bounded retries (250 + 750 + 1500 + 3000 ms = 5500 ms), then stops!
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000)
+    })
+    expect(asked).toHaveLength(6)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000)
+    })
+    expect(asked).toHaveLength(6)
   })
 
   test('a viewer of their own tasks gets no catch-up beyond the frames', async () => {
@@ -360,7 +373,10 @@ describe('RFC-633 live: version catch-up', () => {
       createElement(LiveProbe, { key: 'live', viewerScope: 'own' }),
       createElement(SummaryProbe, { key: 'summary' }),
     ])
-    await waitFor(() => expect(asked).toHaveLength(1))
+    await waitFor(() => {
+      expect(asked).toHaveLength(1)
+      expect(client.isFetching()).toBe(0)
+    })
     act(() =>
       socket().frame({
         type: 'observation.changed',

@@ -2,10 +2,10 @@
 //
 // - Marks are upserts that only ever move `dirty_seq` forward (design §5.1).
 // - A claim takes units under a lease; PostgreSQL skips rows another slice holds.
-// - A write takes the unit rows' locks first (`UPDATE … WHERE deleted_at IS NULL AND archived_at IS
-//   NULL RETURNING`), so a deletion that wrote its tombstone first can never be undone by a
-//   projection that read the task before it was deleted (design §4 step 4, §7.2), under
-//   PostgreSQL's READ COMMITTED as under SQLite's exclusive transactions.
+// - A write takes the unit rows' locks first in canonical ascending `unit_id` order (design §4
+//   step 4, §7.2, §12), so a deletion or archive mark written first can never be undone by a
+//   projection that read the task earlier, and concurrent writers never AB/BA deadlock on
+//   PostgreSQL `READ COMMITTED`.
 // - Only rows that changed are written (design §3.7); the mark is cleared by compare-and-set on
 //   the sequence the claim saw, so a change made while the unit was projected is never lost.
 
@@ -36,7 +36,6 @@ import {
   type ArchiveReadinessRow,
   type ClaimedUnit,
   type ExistingProjection,
-  type ProjectionOutcome,
   type ProjectionStore,
   type ProjectionWriteResult,
   type UnitMark,
@@ -55,6 +54,9 @@ const chunk = <T>(items: readonly T[], size = ID_BATCH): T[][] => {
   return out
 }
 
+const sortIds = (items: Iterable<string>): string[] =>
+  [...new Set(items)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+
 const num = (value: unknown): number => (value === null || value === undefined ? 0 : Number(value))
 const numOrNull = (value: unknown): number | null =>
   value === null || value === undefined ? null : Number(value)
@@ -71,7 +73,8 @@ const parseJson = (value: unknown): unknown => {
 /** `PROJECTION_MARK_PRIORITY` of a reason column, as SQL. */
 function priorityOf(column: SQL): SQL {
   const cases = PROJECTION_MARK_REASONS.map(
-    (reason) => sql`WHEN ${sql.raw(`'${reason}'`)} THEN ${sql.raw(String(PROJECTION_MARK_PRIORITY[reason]))}`,
+    (reason) =>
+      sql`WHEN ${sql.raw(`'${reason}'`)} THEN ${sql.raw(String(PROJECTION_MARK_PRIORITY[reason]))}`,
   )
   return sql`(CASE ${column} ${sql.join(cases, sql.raw(' '))} ELSE 9 END)`
 }
@@ -99,7 +102,10 @@ function readFact(row: Record<string, unknown>): ProjectedFactRow {
 /** The unit columns a projection writes (everything but the mark and the projection state). */
 function unitColumns(row: ProjectedUnitRow): Record<string, unknown> {
   const { typeJson, ...rest } = row
-  return { ...rest, typeJson: typeJson === null || typeJson === undefined ? null : stableJson(typeJson) }
+  return {
+    ...rest,
+    typeJson: typeJson === null || typeJson === undefined ? null : stableJson(typeJson),
+  }
 }
 
 function readUnit(row: Record<string, unknown>): ProjectedUnitRow {
@@ -126,16 +132,18 @@ export function createProjectionStore(db: PersistenceDb): ProjectionStore {
     }
     const t = tablesOf(handle)
     const u = t.observationUnits
-    const rows = [...byUnit.values()].map((mark) => ({
-      unitId: mark.unitId,
-      rowState: 'placeholder' as const,
-      unitKind: mark.unitKind,
-      dirtySeq: 1,
-      projectedSeq: 0,
-      dirtyFirstAt: now,
-      dirtyReason: mark.reason,
-      updatedAt: now,
-    }))
+    const rows = [...byUnit.values()]
+      .sort((a, b) => (a.unitId < b.unitId ? -1 : a.unitId > b.unitId ? 1 : 0))
+      .map((mark) => ({
+        unitId: mark.unitId,
+        rowState: 'placeholder' as const,
+        unitKind: mark.unitKind,
+        dirtySeq: 1,
+        projectedSeq: 0,
+        dirtyFirstAt: now,
+        dirtyReason: mark.reason,
+        updatedAt: now,
+      }))
     const excluded = (name: string) => sql`excluded.${sql.identifier(name)}`
     await insertInBatches(handle, u, rows, (batch) =>
       handle
@@ -211,9 +219,10 @@ export function createProjectionStore(db: PersistenceDb): ProjectionStore {
     const t = tablesOf(db)
     const u = t.observationUnits
     const seq = claimed.claimedSeq
+    const carryAt = claimed.claimedAt ?? now
     return {
       projectedSeq: seq,
-      dirtyFirstAt: sql`CASE WHEN ${u.dirtySeq} = ${seq} THEN NULL ELSE ${now} END`,
+      dirtyFirstAt: sql`CASE WHEN ${u.dirtySeq} = ${seq} THEN NULL ELSE ${carryAt} END`,
       dirtyReason: sql`CASE WHEN ${u.dirtySeq} = ${seq} THEN NULL ELSE ${u.dirtyReason} END`,
       claimedBy: null,
       claimedUntil: null,
@@ -227,13 +236,17 @@ export function createProjectionStore(db: PersistenceDb): ProjectionStore {
     next: readonly ProjectedFactRow[],
     existing: readonly ProjectedFactRow[],
     keepSourceTasks: ReadonlySet<string>,
+    projectedUnitStatus: ProjectedUnitRow['status'],
+    batchInserts?: Record<string, unknown>[],
   ): Promise<boolean> {
     const t = tablesOf(tx)
     const f = t.observationUnitFacts
     // Rows of a case's archived host tasks stay as they are: nothing can rebuild them (§7.3).
     const kept = existing.filter(
       (row) =>
-        (row.kSourceTask !== undefined && row.kSourceTask !== null && keepSourceTasks.has(row.kSourceTask)) ||
+        (row.kSourceTask !== undefined &&
+          row.kSourceTask !== null &&
+          keepSourceTasks.has(row.kSourceTask)) ||
         // A host reference that is archived or deleted keeps its state.
         (row.kind === 'host-ref' && row.kStatus !== undefined && row.kStatus !== 'present'),
     )
@@ -266,7 +279,19 @@ export function createProjectionStore(db: PersistenceDb): ProjectionStore {
       }
     }
     const inserts = [...diff.insert, ...diff.update].map(storedFact)
-    await insertInBatches(tx, f, inserts, (batch) => tx.insert(f).values(batch as never))
+    if (batchInserts !== undefined) batchInserts.push(...inserts)
+    else await insertInBatches(tx, f, inserts, (batch) => tx.insert(f).values(batch as never))
+    // Keep mirrored `unit_status` on preserved archived-host rows in sync with the unit row so
+    // `directFacts` queries (which omit `JOIN observation_units`) never read stale status.
+    if (
+      projectedUnitStatus !== null &&
+      kept.some((row) => row.unitStatus !== projectedUnitStatus)
+    ) {
+      await tx
+        .update(f)
+        .set({ unitStatus: projectedUnitStatus })
+        .where(and(eq(f.unitId, unitId), sql`${f.unitStatus} <> ${projectedUnitStatus}`))
+    }
     return inserts.length > 0 || diff.remove.length > 0
   }
 
@@ -275,6 +300,7 @@ export function createProjectionStore(db: PersistenceDb): ProjectionStore {
     unitId: string,
     next: readonly ProjectedViewerRow[],
     existing: readonly ProjectedViewerRow[],
+    batchInserts?: ProjectedViewerRow[],
   ): Promise<boolean> {
     const t = tablesOf(tx)
     const v = t.observationUnitViewers
@@ -284,7 +310,8 @@ export function createProjectionStore(db: PersistenceDb): ProjectionStore {
         .delete(v)
         .where(and(eq(v.unitId, unitId), eq(v.userId, row.userId), eq(v.role, row.role)))
     }
-    await insertInBatches(tx, v, diff.insert, (batch) => tx.insert(v).values([...batch]))
+    if (batchInserts !== undefined) batchInserts.push(...diff.insert)
+    else await insertInBatches(tx, v, diff.insert, (batch) => tx.insert(v).values([...batch]))
     return diff.insert.length > 0 || diff.remove.length > 0
   }
 
@@ -294,23 +321,203 @@ export function createProjectionStore(db: PersistenceDb): ProjectionStore {
     now: number,
   ): Promise<void> {
     if (rows.length === 0) return
+    // Deduplicate and sort canonically by primary key so concurrent PostgreSQL drain workers
+    // acquire index/row locks in identical order (preventing AB/BA 40P01 deadlocks) and skip
+    // unchanged definitions instead of rewriting them on every unit in a batch.
+    const unique = new Map<string, { row: ProjectedDefinitionRow; json: string }>()
+    for (const row of rows) {
+      const key = `${row.subjectKind}\u0000${row.subjectId}\u0000${row.revision}`
+      unique.set(key, { row, json: stableJson(row.catalog) })
+    }
+    const sorted = [...unique.values()].sort((a, b) => {
+      if (a.row.subjectKind !== b.row.subjectKind)
+        return a.row.subjectKind < b.row.subjectKind ? -1 : 1
+      if (a.row.subjectId !== b.row.subjectId) return a.row.subjectId < b.row.subjectId ? -1 : 1
+      return a.row.revision - b.row.revision
+    })
     const t = tablesOf(tx)
     const d = t.observationDefinitions
-    for (const row of rows) {
+    const existingJson = new Map<string, string>()
+    for (const part of chunk(sorted, 200)) {
+      const found = await tx
+        .select({
+          subjectKind: d.subjectKind,
+          subjectId: d.subjectId,
+          revision: d.revision,
+          catalogJson: d.catalogJson,
+        })
+        .from(d)
+        .where(
+          sql.join(
+            part.map(
+              ({ row }) =>
+                sql`(${d.subjectKind} = ${row.subjectKind} AND ${d.subjectId} = ${row.subjectId} AND ${d.revision} = ${row.revision})`,
+            ),
+            sql.raw(' OR '),
+          ),
+        )
+      for (const row of found) {
+        existingJson.set(
+          `${row.subjectKind}\u0000${row.subjectId}\u0000${Number(row.revision)}`,
+          row.catalogJson,
+        )
+      }
+    }
+    for (const { row, json } of sorted) {
+      const key = `${row.subjectKind}\u0000${row.subjectId}\u0000${row.revision}`
+      if (existingJson.get(key) === json) continue
       await tx
         .insert(d)
         .values({
           subjectKind: row.subjectKind,
           subjectId: row.subjectId,
           revision: row.revision,
-          catalogJson: stableJson(row.catalog),
+          catalogJson: json,
           updatedAt: now,
         })
         .onConflictDoUpdate({
           target: [d.subjectKind, d.subjectId, d.revision],
-          set: { catalogJson: stableJson(row.catalog), updatedAt: now },
+          set: { catalogJson: json, updatedAt: now },
         })
     }
+  }
+
+  async function bumpVersionsInTx(
+    tx: PersistenceTx,
+    scopes: ReadonlySet<string>,
+    now: number,
+  ): Promise<Map<string, number>> {
+    if (scopes.size === 0) return new Map()
+    const t = tablesOf(tx)
+    const s = t.observationProjectionState
+    // One row holds every version; it is locked while it is moved (PG: FOR UPDATE).
+    await tx
+      .insert(s)
+      .values({ key: VERSIONS_KEY, valueJson: '{}', updatedAt: now })
+      .onConflictDoNothing()
+    await engineOf(tx).lockAggregateRoot(tx, s, s.key, VERSIONS_KEY)
+    const [row] = await tx.select({ value: s.valueJson }).from(s).where(eq(s.key, VERSIONS_KEY))
+    const versions = (parseJson(row?.value) ?? {}) as Record<string, number>
+    const moved = new Map<string, number>()
+    for (const scope of scopes) {
+      const next = (versions[scope] ?? 0) + 1
+      versions[scope] = next
+      moved.set(scope, next)
+    }
+    await tx
+      .update(s)
+      .set({ valueJson: stableJson(versions), updatedAt: now })
+      .where(eq(s.key, VERSIONS_KEY))
+    return moved
+  }
+
+  /**
+   * Design §7.1: delete `observation_definitions` rows no remaining projected unit references,
+   * probing one definition at a time via indexed `LIMIT 1` lookups (O(1) memory — never loads
+   * `observation_units` into JS).
+   */
+  async function purgeUnusedDefinitionsInTx(tx: PersistenceTx): Promise<number> {
+    const tt = tablesOf(tx)
+    const defs = await tx
+      .select({
+        subjectKind: tt.observationDefinitions.subjectKind,
+        subjectId: tt.observationDefinitions.subjectId,
+        revision: tt.observationDefinitions.revision,
+      })
+      .from(tt.observationDefinitions)
+    if (defs.length === 0) return 0
+    let removed = 0
+    for (const def of defs) {
+      const rev = Number(def.revision)
+      let referenced = false
+      if (def.subjectKind === 'workflow') {
+        // Uses `observation_units_revision_idx` (type, capability, subject_revision) WHERE row_state = 'projected'.
+        const revClause =
+          rev === 0
+            ? sql`(o.subject_revision = 0 OR o.subject_revision IS NULL)`
+            : sql`o.subject_revision = ${rev}`
+        const hit = (await Promise.resolve(
+          rawRows(
+            tx,
+            sql`SELECT 1 AS x FROM ${tt.observationUnits} o
+              WHERE o.row_state = 'projected' AND o.type = 'workflow'
+                AND o.capability = ${def.subjectId} AND o.subject_id = ${def.subjectId}
+                AND ${revClause}
+              LIMIT 1`,
+          ),
+        )) as Record<string, unknown>[]
+        referenced = hit.length > 0
+        if (!referenced && rev === 0) {
+          // Orphan workflow unit whose `subject_id IS NULL` uses `unit_id` as its definition key.
+          const orphanHit = (await Promise.resolve(
+            rawRows(
+              tx,
+              sql`SELECT 1 AS x FROM ${tt.observationUnits} o
+                WHERE o.unit_id = ${def.subjectId} AND o.row_state = 'projected'
+                  AND o.type = 'workflow' AND o.subject_id IS NULL
+                LIMIT 1`,
+            ),
+          )) as Record<string, unknown>[]
+          referenced = orphanHit.length > 0
+        }
+      } else {
+        // Bounded keyset pagination over `o.unit_id` (O(1) memory) so active digital-employee
+        // definitions stop on the first batch while case-sensitive JSON verification stays exact.
+        const engine = engineOf(tx)
+        const idLike = engine.likeEscape(`"typeId":${JSON.stringify(def.subjectId)}`)
+        const revCommaLike = engine.likeEscape(`"typeRevision":${rev},`)
+        const revEndLike = engine.likeEscape(`"typeRevision":${rev}}`)
+        const PAGE_SIZE = 100
+        let afterId: string | null = null
+        for (;;) {
+          const cursorClause = afterId === null ? sql`` : sql`AND o.unit_id > ${afterId}`
+          const candidates = (await Promise.resolve(
+            rawRows(
+              tx,
+              sql`SELECT o.unit_id AS unit_id, o.type_json AS type_json FROM ${tt.observationUnits} o
+                WHERE o.row_state = 'projected' AND o.type = 'digital-employee'
+                  AND ${engine.likeCaseInsensitive(sql`o.type_json`, idLike.pattern, idLike.escape)}
+                  AND (${engine.likeCaseInsensitive(sql`o.type_json`, revCommaLike.pattern, revCommaLike.escape)}
+                    OR ${engine.likeCaseInsensitive(sql`o.type_json`, revEndLike.pattern, revEndLike.escape)})
+                  ${cursorClause}
+                ORDER BY o.unit_id ASC
+                LIMIT ${PAGE_SIZE}`,
+            ),
+          )) as { unit_id?: unknown; type_json?: unknown }[]
+          if (
+            candidates.some((row) => {
+              const parsed = parseJson(row.type_json) as {
+                readonly typeId?: unknown
+                readonly typeRevision?: unknown
+              } | null
+              return (
+                parsed !== null &&
+                typeof parsed === 'object' &&
+                parsed.typeId === def.subjectId &&
+                Number(parsed.typeRevision) === rev
+              )
+            })
+          ) {
+            referenced = true
+            break
+          }
+          if (candidates.length < PAGE_SIZE) break
+          afterId = String(candidates[candidates.length - 1]!.unit_id ?? '')
+        }
+      }
+      if (referenced) continue
+      await tx
+        .delete(tt.observationDefinitions)
+        .where(
+          and(
+            eq(tt.observationDefinitions.subjectKind, def.subjectKind),
+            eq(tt.observationDefinitions.subjectId, def.subjectId),
+            eq(tt.observationDefinitions.revision, def.revision),
+          ),
+        )
+      removed++
+    }
+    return removed
   }
 
   return {
@@ -352,6 +559,7 @@ export function createProjectionStore(db: PersistenceDb): ProjectionStore {
                 unitId: String(row.unit_id),
                 unitKind: row.unit_kind === 'case' ? 'case' : 'task',
                 claimedSeq: num(row.dirty_seq),
+                claimedAt: input.now,
                 reason: (row.dirty_reason ?? null) as ProjectionMarkReason | null,
                 rowState: String(row.row_state) as ProjectionRowState,
                 lastProjectedAt: numOrNull(row.last_projected_at),
@@ -372,7 +580,7 @@ export function createProjectionStore(db: PersistenceDb): ProjectionStore {
         await take(['archive', 'backfill'], input.live + input.background)
         if (claimed.length === 0) return claimed
         const u = t.observationUnits
-        for (const ids of chunk(claimed.map((unit) => unit.unitId))) {
+        for (const ids of chunk(sortIds(claimed.map((unit) => unit.unitId)))) {
           await tx
             .update(u)
             .set({ claimedBy: input.owner, claimedUntil: input.now + input.leaseMs })
@@ -388,7 +596,8 @@ export function createProjectionStore(db: PersistenceDb): ProjectionStore {
       const f = t.observationUnitFacts
       const tasks = new Set<string>()
       const cases = new Set<string>()
-      for (const ids of chunk(taskIds)) {
+      const orderedIds = sortIds(taskIds)
+      for (const ids of chunk(orderedIds)) {
         const rows = await handle
           .select({ unitId: f.unitId, kind: f.kind })
           .from(f)
@@ -408,12 +617,12 @@ export function createProjectionStore(db: PersistenceDb): ProjectionStore {
       const t = tablesOf(db)
       const u = t.observationUnits
       const f = t.observationUnitFacts
-      for (const ids of chunk([...new Set(taskIds)])) {
+      for (const ids of chunk(sortIds(taskIds))) {
         const holders = await db
           .select({ unitId: f.unitId })
           .from(f)
           .where(and(inArray(f.kind, ['invoked', 'host-ref']), inArray(f.kRef, ids)))
-        const unitIds = [...new Set([...ids, ...holders.map((row) => row.unitId)])]
+        const unitIds = sortIds([...ids, ...holders.map((row) => row.unitId)])
         for (const part of chunk(unitIds)) {
           const rows = await db
             .select({ type: u.type, capability: u.capability })
@@ -430,30 +639,44 @@ export function createProjectionStore(db: PersistenceDb): ProjectionStore {
       return await session().transaction(async (tx): Promise<ProjectionWriteResult> => {
         const t = tablesOf(tx)
         const u = t.observationUnits
+        const engine = engineOf(tx)
         const changedScopes = new Set<string>()
         let written = 0
         let failed = 0
-        // Lock the rows of units that are still there: a tombstone or an archive mark written
-        // since the claim wins (design §4 step 4.1).
-        const lockIds = outcomes
-          .filter((outcome) => outcome.kind !== 'skip' && outcome.kind !== 'failed')
-          .map((outcome) => outcome.claimed.unitId)
+        // Pre-lock EVERY unit row touched by this batch (including failed & skip) in canonical
+        // ascending `unit_id` order (PG: `ORDER BY unit_id ASC FOR UPDATE`) before any UPDATE so
+        // concurrent `markWith` / `tombstoneInTx` / `markArchivedInTx` never AB/BA deadlock, and a
+        // tombstone or archive mark committed since claim always wins (design §4 step 4.1, §7.2).
+        const allLockIds = sortIds(outcomes.map((outcome) => outcome.claimed.unitId))
+        for (const ids of chunk(allLockIds)) {
+          await engine.lockAggregateRoot(tx, u, u.unitId, ids)
+        }
+        const writableIds = sortIds(
+          outcomes
+            .filter((outcome) => outcome.kind !== 'skip' && outcome.kind !== 'failed')
+            .map((outcome) => outcome.claimed.unitId),
+        )
         const live = new Set<string>()
-        for (const ids of chunk(lockIds)) {
+        const archivedHostUnits = new Set<string>()
+        for (const ids of chunk(writableIds)) {
           const rows = await tx
-            .update(u)
-            .set({ updatedAt: now })
-            .where(
-              and(
-                inArray(u.unitId, ids),
-                sql`${u.deletedAt} IS NULL`,
-                sql`${u.archivedAt} IS NULL`,
-              ),
-            )
-            .returning({ unitId: u.unitId })
-          for (const row of rows as { unitId: string }[]) live.add(row.unitId)
+            .select({
+              unitId: u.unitId,
+              deletedAt: u.deletedAt,
+              archivedAt: u.archivedAt,
+              hasArchivedHosts: u.hasArchivedHosts,
+            })
+            .from(u)
+            .where(inArray(u.unitId, ids))
+          for (const row of rows) {
+            if (row.deletedAt === null && row.archivedAt === null) live.add(row.unitId)
+            if (row.hasArchivedHosts) archivedHostUnits.add(row.unitId)
+          }
         }
         const existing = await readExisting(tx, [...live])
+        const batchFactInserts: Record<string, unknown>[] = []
+        const batchViewerInserts: ProjectedViewerRow[] = []
+        const batchDefinitions: ProjectedDefinitionRow[] = []
 
         for (const outcome of outcomes) {
           const id = outcome.claimed.unitId
@@ -468,6 +691,7 @@ export function createProjectionStore(db: PersistenceDb): ProjectionStore {
                       failures,
                       failureState: 'failed',
                       failedAt: now,
+                      finalAt: null,
                       ...clearMark(outcome.claimed, now),
                     }
                   : { failures, claimedBy: null, claimedUntil: null, updatedAt: now },
@@ -491,6 +715,9 @@ export function createProjectionStore(db: PersistenceDb): ProjectionStore {
               .set({
                 rowState: 'tombstone',
                 deletedAt: sql`COALESCE(${u.deletedAt}, ${now})`,
+                failures: 0,
+                failureState: null,
+                failedAt: null,
                 ...clearMark(outcome.claimed, now),
               })
               .where(eq(u.unitId, id))
@@ -499,7 +726,7 @@ export function createProjectionStore(db: PersistenceDb): ProjectionStore {
           }
           if (outcome.kind === 'non-unit') {
             await tx.delete(t.observationUnitFacts).where(eq(t.observationUnitFacts.unitId, id))
-            await writeViewers(tx, id, outcome.viewers, before?.viewers ?? [])
+            await writeViewers(tx, id, outcome.viewers, before?.viewers ?? [], batchViewerInserts)
             await tx
               .update(u)
               .set({
@@ -516,9 +743,35 @@ export function createProjectionStore(db: PersistenceDb): ProjectionStore {
             continue
           }
           const { projected } = outcome
-          await writeFacts(tx, id, projected.facts, before?.facts ?? [], outcome.keepSourceTasks)
-          await writeViewers(tx, id, projected.viewers, before?.viewers ?? [])
-          await writeDefinitions(tx, projected.definitions, now)
+          // Detect any host task archived between `claim()` and `write()` so its kept facts are
+          // never deleted and `has_archived_hosts` never regresses to false (design §7.3).
+          const archivedInDb = new Set<string>()
+          for (const [hostTaskId, state] of before?.hosts ?? []) {
+            if (state === 'archived') archivedInDb.add(hostTaskId)
+          }
+          const newlyArchived = [...archivedInDb].some(
+            (taskId) => !outcome.keepSourceTasks.has(taskId),
+          )
+          if (newlyArchived) {
+            await tx
+              .update(u)
+              .set({ hasArchivedHosts: true, claimedBy: null, claimedUntil: null, updatedAt: now })
+              .where(eq(u.unitId, id))
+            continue
+          }
+          const keepSourceTasks = new Set<string>([...outcome.keepSourceTasks, ...archivedInDb])
+          const hasArchivedHosts = keepSourceTasks.size > 0 || archivedHostUnits.has(id)
+          await writeFacts(
+            tx,
+            id,
+            projected.facts,
+            before?.facts ?? [],
+            keepSourceTasks,
+            projected.unit.status,
+            batchFactInserts,
+          )
+          await writeViewers(tx, id, projected.viewers, before?.viewers ?? [], batchViewerInserts)
+          batchDefinitions.push(...projected.definitions)
           const seq = outcome.claimed.claimedSeq
           await tx
             .update(u)
@@ -529,7 +782,7 @@ export function createProjectionStore(db: PersistenceDb): ProjectionStore {
               finalAt: outcome.final
                 ? sql`CASE WHEN ${u.dirtySeq} = ${seq} THEN COALESCE(${u.finalAt}, ${now}) ELSE NULL END`
                 : null,
-              hasArchivedHosts: outcome.keepSourceTasks.size > 0,
+              hasArchivedHosts,
               failures: 0,
               failureState: null,
               failedAt: null,
@@ -539,23 +792,121 @@ export function createProjectionStore(db: PersistenceDb): ProjectionStore {
           for (const scope of scopesOfUnit(projected.unit)) changedScopes.add(scope)
           written++
         }
+        await insertInBatches(tx, t.observationUnitFacts, batchFactInserts, (batch) =>
+          tx.insert(t.observationUnitFacts).values(batch as never),
+        )
+        await insertInBatches(tx, t.observationUnitViewers, batchViewerInserts, (batch) =>
+          tx.insert(t.observationUnitViewers).values([...batch]),
+        )
+        await writeDefinitions(tx, batchDefinitions, now)
         return { changedScopes, written, failed }
       })
     },
 
-    async tombstoneInTx(tx, taskIds, now) {
+    async tombstoneInTx(tx, taskIds, now, extraMarks = []) {
       const t = tablesOf(tx)
       const u = t.observationUnits
       const f = t.observationUnitFacts
+      const engine = engineOf(tx)
       const scopes = new Set<string>()
       const referencing = new Map<string, UnitMark>()
-      if (taskIds.length === 0) return { referencingUnits: [], scopes }
-      for (const ids of chunk(taskIds)) {
+      const orderedIds = sortIds(taskIds)
+      const deletedSet = new Set(orderedIds)
+      const extraMap = new Map<string, UnitMark>()
+      for (const mark of extraMarks) {
+        if (deletedSet.has(mark.unitId)) continue
+        const previous = extraMap.get(mark.unitId)
+        if (
+          previous === undefined ||
+          PROJECTION_MARK_PRIORITY[mark.reason] < PROJECTION_MARK_PRIORITY[previous.reason]
+        ) {
+          extraMap.set(mark.unitId, mark)
+        }
+      }
+      if (orderedIds.length === 0) {
+        if (extraMap.size > 0) {
+          const extraIds = sortIds(extraMap.keys())
+          await insertInBatches(
+            tx,
+            u,
+            extraIds.map((id) => ({
+              unitId: id,
+              rowState: 'placeholder' as const,
+              unitKind: extraMap.get(id)!.unitKind,
+              dirtySeq: 0,
+              projectedSeq: 0,
+              updatedAt: now,
+            })),
+            (batch) =>
+              tx
+                .insert(u)
+                .values([...batch])
+                .onConflictDoNothing(),
+          )
+          for (const ids of chunk(extraIds)) {
+            await engine.lockAggregateRoot(tx, u, u.unitId, ids)
+          }
+          await markWith(tx, [...extraMap.values()], now)
+        }
+        return { referencingUnits: [], scopes, deferredMarks: [] }
+      }
+      // Discover referencing units first so tombstones, referencing units, and caller-expanded
+      // ancestor/holder marks are all pre-inserted and locked in one canonical ascending `unit_id`
+      // pass before any write to `observation_units` (prevents AB/BA deadlocks on PostgreSQL even
+      // for unprojected ancestors that do not yet have a row).
+      for (const ids of chunk(orderedIds)) {
+        const refs = await tx
+          .select({ unitId: f.unitId })
+          .from(f)
+          .where(and(inArray(f.kind, ['invoked', 'gate-round', 'host-ref']), inArray(f.kRef, ids)))
+        for (const row of refs) {
+          if (deletedSet.has(row.unitId)) continue
+          referencing.set(row.unitId, {
+            unitId: row.unitId,
+            unitKind: 'task',
+            reason: 'transition',
+          })
+        }
+      }
+      const allLockIds = sortIds([...orderedIds, ...referencing.keys(), ...extraMap.keys()])
+      const lockedSet = new Set(allLockIds)
+      await insertInBatches(
+        tx,
+        u,
+        allLockIds.map((id) => ({
+          unitId: id,
+          rowState: 'placeholder' as const,
+          unitKind:
+            extraMap.get(id)?.unitKind ?? referencing.get(id)?.unitKind ?? ('task' as const),
+          dirtySeq: 0,
+          projectedSeq: 0,
+          updatedAt: now,
+        })),
+        (batch) =>
+          tx
+            .insert(u)
+            .values([...batch])
+            .onConflictDoNothing(),
+      )
+      for (const ids of chunk(allLockIds)) {
+        await engine.lockAggregateRoot(tx, u, u.unitId, ids)
+      }
+      for (const ids of chunk(orderedIds)) {
         const before = await tx
-          .select({ unitId: u.unitId, type: u.type, capability: u.capability })
+          .select({
+            unitId: u.unitId,
+            rowState: u.rowState,
+            dirtySeq: u.dirtySeq,
+            type: u.type,
+            capability: u.capability,
+          })
           .from(u)
           .where(inArray(u.unitId, ids))
-        for (const row of before) scopesOfUnit(row).forEach((scope) => scopes.add(scope))
+        for (const row of before) {
+          // Ignore brand-new `dirty_seq = 0` placeholders we just inserted for never-projected tasks.
+          if (row.rowState === 'placeholder' && Number(row.dirtySeq) === 0) continue
+          scopesOfUnit(row).forEach((scope) => scopes.add(scope))
+        }
         // 1. The tombstone first: its row lock is what keeps a projection from writing it back.
         await insertInBatches(
           tx,
@@ -565,6 +916,9 @@ export function createProjectionStore(db: PersistenceDb): ProjectionStore {
             rowState: 'tombstone' as const,
             unitKind: 'task' as const,
             deletedAt: now,
+            failures: 0,
+            failureState: null,
+            failedAt: null,
             updatedAt: now,
           })),
           (batch) =>
@@ -576,20 +930,32 @@ export function createProjectionStore(db: PersistenceDb): ProjectionStore {
                 set: {
                   rowState: 'tombstone',
                   deletedAt: sql`COALESCE(${u.deletedAt}, ${now})`,
+                  failures: 0,
+                  failureState: null,
+                  failedAt: null,
                   updatedAt: now,
                 },
               }),
         )
         // 2. Their own rows.
         await tx.delete(f).where(inArray(f.unitId, ids))
-        await tx.delete(t.observationUnitViewers).where(inArray(t.observationUnitViewers.unitId, ids))
+        await tx
+          .delete(t.observationUnitViewers)
+          .where(inArray(t.observationUnitViewers.unitId, ids))
         // 3. What other units hold of them: what they started, the rounds inherited from them,
         //    and, for a case, the rows its deleted host task produced.
         const refs = await tx
           .select({ unitId: f.unitId, kind: f.kind, kRef: f.kRef })
           .from(f)
           .where(and(inArray(f.kind, ['invoked', 'gate-round', 'host-ref']), inArray(f.kRef, ids)))
-        for (const row of refs) referencing.set(row.unitId, { unitId: row.unitId, unitKind: 'task', reason: 'transition' })
+        for (const row of refs) {
+          if (deletedSet.has(row.unitId)) continue
+          referencing.set(row.unitId, {
+            unitId: row.unitId,
+            unitKind: 'task',
+            reason: 'transition',
+          })
+        }
         await tx
           .delete(f)
           .where(and(inArray(f.kind, ['invoked', 'gate-round']), inArray(f.kRef, ids)))
@@ -599,42 +965,95 @@ export function createProjectionStore(db: PersistenceDb): ProjectionStore {
           .where(and(eq(f.kind, 'host-ref'), inArray(f.kRef, ids)))
         await tx.delete(f).where(inArray(f.kSourceTask, ids))
       }
-      // Units that are cases are marked as cases.
-      for (const ids of chunk([...referencing.keys()])) {
+      // Resolve case unitKinds for every referencing and extra unit.
+      const toResolve = sortIds([...referencing.keys(), ...extraMap.keys()])
+      const caseUnitIds = new Set<string>()
+      for (const ids of chunk(toResolve)) {
         const caseRows = await tx
           .select({ unitId: u.unitId, unitKind: u.unitKind })
           .from(u)
           .where(inArray(u.unitId, ids))
-        for (const row of caseRows)
-          if (row.unitKind === 'case')
-            referencing.set(row.unitId, { unitId: row.unitId, unitKind: 'case', reason: 'transition' })
+        for (const row of caseRows) if (row.unitKind === 'case') caseUnitIds.add(row.unitId)
       }
-      await markWith(tx, [...referencing.values()], now)
-      return { referencingUnits: [...referencing.values()], scopes }
+      for (const [id, mark] of referencing) {
+        if (caseUnitIds.has(id)) referencing.set(id, { ...mark, unitKind: 'case' })
+      }
+      // Split marks: units already locked in `lockedSet` are marked atomically inside `tx`; any
+      // late-arriving referencing unit discovered under PG `READ COMMITTED` after the lock pass is
+      // returned in `deferredMarks` to be marked after commit without out-of-order locking.
+      const inTxMap = new Map<string, UnitMark>()
+      const deferredMarks: UnitMark[] = []
+      const mergeInTx = (mark: UnitMark) => {
+        const resolved = caseUnitIds.has(mark.unitId)
+          ? { ...mark, unitKind: 'case' as const }
+          : mark
+        const previous = inTxMap.get(resolved.unitId)
+        if (
+          previous === undefined ||
+          PROJECTION_MARK_PRIORITY[resolved.reason] < PROJECTION_MARK_PRIORITY[previous.reason]
+        ) {
+          inTxMap.set(resolved.unitId, resolved)
+        }
+      }
+      for (const mark of extraMap.values()) mergeInTx(mark)
+      for (const mark of referencing.values()) {
+        if (lockedSet.has(mark.unitId)) mergeInTx(mark)
+        else deferredMarks.push(mark)
+      }
+      await markWith(tx, [...inTxMap.values()], now)
+      return { referencingUnits: [...referencing.values()], scopes, deferredMarks }
     },
 
     async markArchivedInTx(tx, taskIds, now) {
+      if (taskIds.length === 0) return
       const t = tablesOf(tx)
       const u = t.observationUnits
       const f = t.observationUnitFacts
-      for (const ids of chunk(taskIds)) {
+      const engine = engineOf(tx)
+      const orderedIds = sortIds(taskIds)
+      // Discover owning cases first so task rows and case rows are locked in one canonical
+      // ascending `unit_id` pass before any write.
+      const hostCases = new Set<string>()
+      for (const ids of chunk(orderedIds)) {
+        const hosts = await tx
+          .select({ unitId: f.unitId })
+          .from(f)
+          .where(and(eq(f.kind, 'host-ref'), inArray(f.kRef, ids), eq(f.kStatus, 'present')))
+        for (const row of hosts) hostCases.add(row.unitId)
+      }
+      const orderedCases = sortIds(hostCases)
+      const allLockIds = sortIds([...orderedIds, ...orderedCases])
+      for (const ids of chunk(allLockIds)) {
+        await engine.lockAggregateRoot(tx, u, u.unitId, ids)
+      }
+      const scopes = new Set<string>()
+      for (const ids of chunk(allLockIds)) {
+        const rows = await tx
+          .select({ type: u.type, capability: u.capability })
+          .from(u)
+          .where(and(inArray(u.unitId, ids), eq(u.rowState, 'projected')))
+        for (const row of rows) scopesOfUnit(row).forEach((scope) => scopes.add(scope))
+      }
+      for (const ids of chunk(orderedIds)) {
         await tx
           .update(u)
           .set({ archivedAt: sql`COALESCE(${u.archivedAt}, ${now})`, updatedAt: now })
           .where(inArray(u.unitId, ids))
-        const hosts = await tx
+        await tx
           .update(f)
           .set({ kStatus: 'archived' })
           .where(and(eq(f.kind, 'host-ref'), inArray(f.kRef, ids), eq(f.kStatus, 'present')))
-          .returning({ unitId: f.unitId })
-        const cases = [...new Set((hosts as { unitId: string }[]).map((row) => row.unitId))]
-        for (const part of chunk(cases)) {
-          await tx
-            .update(u)
-            .set({ hasArchivedHosts: true, updatedAt: now })
-            .where(inArray(u.unitId, part))
-        }
       }
+      for (const part of chunk(orderedCases)) {
+        await tx
+          .update(u)
+          .set({ hasArchivedHosts: true, updatedAt: now })
+          .where(inArray(u.unitId, part))
+      }
+      // Design §8.10: archiving advances the versions of every affected scope atomically inside the
+      // archive transaction (both daemon manual archive and maintenance worker archive) so open
+      // pages refresh `/live` and `/units` archived markers via `observation-version-poller`.
+      if (scopes.size > 0) await bumpVersionsInTx(tx, scopes, now)
     },
 
     async readiness(taskIds) {
@@ -643,6 +1062,7 @@ export function createProjectionStore(db: PersistenceDb): ProjectionStore {
       const f = t.observationUnitFacts
       const rows = new Map<string, ArchiveReadinessRow>()
       const hostOf = new Map<string, string>()
+      const invokedTasks = new Set<string>()
       const readRows = async (ids: readonly string[]) => {
         for (const part of chunk(ids)) {
           const found = await db
@@ -671,14 +1091,21 @@ export function createProjectionStore(db: PersistenceDb): ProjectionStore {
       }
       await readRows(taskIds)
       for (const part of chunk(taskIds)) {
-        const refs = await db
-          .select({ unitId: f.unitId, kRef: f.kRef })
-          .from(f)
-          .where(and(eq(f.kind, 'host-ref'), inArray(f.kRef, part)))
+        const [refs, invoked] = await Promise.all([
+          db
+            .select({ unitId: f.unitId, kRef: f.kRef })
+            .from(f)
+            .where(and(eq(f.kind, 'host-ref'), inArray(f.kRef, part))),
+          db
+            .select({ kRef: f.kRef })
+            .from(f)
+            .where(and(eq(f.kind, 'invoked'), inArray(f.kRef, part))),
+        ])
         for (const row of refs) if (row.kRef !== null) hostOf.set(row.kRef, row.unitId)
+        for (const row of invoked) if (row.kRef !== null) invokedTasks.add(row.kRef)
       }
       await readRows([...new Set(hostOf.values())].filter((id) => !rows.has(id)))
-      return { rows, hostOf }
+      return { rows, hostOf, invokedTasks }
     },
 
     async state<T>(key: string): Promise<T | null> {
@@ -702,29 +1129,7 @@ export function createProjectionStore(db: PersistenceDb): ProjectionStore {
 
     async bumpVersions(scopes, now) {
       if (scopes.size === 0) return new Map()
-      return await session().transaction(async (tx) => {
-        const t = tablesOf(tx)
-        const s = t.observationProjectionState
-        // One row holds every version; it is locked while it is moved (PG: FOR UPDATE).
-        await tx
-          .insert(s)
-          .values({ key: VERSIONS_KEY, valueJson: '{}', updatedAt: now })
-          .onConflictDoNothing()
-        await engineOf(tx).lockAggregateRoot(tx, s, s.key, VERSIONS_KEY)
-        const [row] = await tx.select({ value: s.valueJson }).from(s).where(eq(s.key, VERSIONS_KEY))
-        const versions = (parseJson(row?.value) ?? {}) as Record<string, number>
-        const moved = new Map<string, number>()
-        for (const scope of scopes) {
-          const next = (versions[scope] ?? 0) + 1
-          versions[scope] = next
-          moved.set(scope, next)
-        }
-        await tx
-          .update(s)
-          .set({ valueJson: stableJson(versions), updatedAt: now })
-          .where(eq(s.key, VERSIONS_KEY))
-        return moved
-      })
+      return await session().transaction((tx) => bumpVersionsInTx(tx, scopes, now))
     },
 
     async versions() {
@@ -756,7 +1161,8 @@ export function createProjectionStore(db: PersistenceDb): ProjectionStore {
       const [failed] = (await Promise.resolve(
         rawRows(
           db,
-          sql`SELECT COUNT(*) AS units FROM ${t.observationUnits} o WHERE o.failure_state = 'failed'`,
+          sql`SELECT COUNT(*) AS units FROM ${t.observationUnits} o
+            WHERE o.final_at IS NULL AND o.row_state <> 'tombstone' AND o.failure_state = 'failed'`,
         ),
       )) as Record<string, unknown>[]
       return {
@@ -770,35 +1176,106 @@ export function createProjectionStore(db: PersistenceDb): ProjectionStore {
       const t = tablesOf(db)
       const u = t.observationUnits
       // Ended units past retention, and tombstones past it. Not an interrupted unit that is not
-      // archived: it is still in "当前" and can be resumed (design §7.1).
+      // archived: it is still in "当前" and can be resumed (design §7.1). Guard NULL status on
+      // `non-unit` rows (SQL `NOT (NULL = 'interrupted' AND ...)` evaluates to UNKNOWN).
       const rows = await Promise.resolve(
         rawRows(
           db,
           sql`SELECT o.unit_id AS unit_id FROM ${u} o
             WHERE (o.row_state IN ('projected', 'non-unit') AND o.terminal_at IS NOT NULL
                 AND o.terminal_at < ${input.floor}
-                AND NOT (o.status = 'interrupted' AND o.archived_at IS NULL))
+                AND (o.status IS NULL OR o.status <> 'interrupted' OR o.archived_at IS NOT NULL))
               OR (o.row_state = 'tombstone' AND o.deleted_at IS NOT NULL AND o.deleted_at < ${input.floor})
             LIMIT ${input.limit}`,
         ),
       )
-      const ids = (rows as Record<string, unknown>[]).map((row) => String(row.unit_id))
-      if (ids.length === 0) return 0
+      const ids = sortIds((rows as Record<string, unknown>[]).map((row) => String(row.unit_id)))
       await session().transaction(async (tx) => {
         const tt = tablesOf(tx)
+        const engine = engineOf(tx)
+        // Lock parent `observation_units` rows in canonical ascending `unit_id` order before
+        // deleting facts/viewers/units so `purge()` never AB/BA deadlocks against concurrent
+        // `write()` / `mark()` / `tombstoneInTx()`.
         for (const part of chunk(ids)) {
-          await tx.delete(tt.observationUnitFacts).where(inArray(tt.observationUnitFacts.unitId, part))
+          await engine.lockAggregateRoot(tx, tt.observationUnits, tt.observationUnits.unitId, part)
+        }
+        for (const part of chunk(ids)) {
+          await tx
+            .delete(tt.observationUnitFacts)
+            .where(inArray(tt.observationUnitFacts.unitId, part))
           await tx
             .delete(tt.observationUnitViewers)
             .where(inArray(tt.observationUnitViewers.unitId, part))
           await tx.delete(tt.observationUnits).where(inArray(tt.observationUnits.unitId, part))
         }
-        // Catalogues no unit has written for a whole retention period.
-        await tx
-          .delete(tt.observationDefinitions)
-          .where(sql`${tt.observationDefinitions.updatedAt} < ${input.floor}`)
+        // Only sweep unused definitions on the final (non-full) chunk so multi-chunk retention
+        // loops do not re-check definitions on every 1,000-unit slice (design §7.1).
+        if (ids.length < input.limit) {
+          await purgeUnusedDefinitionsInTx(tx)
+        }
       })
       return ids.length
+    },
+
+    async purgeUnusedDefinitions() {
+      return await session().transaction((tx) => purgeUnusedDefinitionsInTx(tx))
+    },
+
+    async retryFailed(input) {
+      const t = tablesOf(db)
+      const u = t.observationUnits
+      const rows = await Promise.resolve(
+        rawRows(
+          db,
+          sql`SELECT o.unit_id AS unit_id FROM ${u} o
+            WHERE o.final_at IS NULL AND o.row_state <> 'tombstone'
+              AND o.archived_at IS NULL AND o.failure_state = 'failed'
+              AND o.failed_at IS NOT NULL AND o.failed_at <= ${input.cutoff}
+            ORDER BY o.unit_id
+            LIMIT ${input.limit}`,
+        ),
+      )
+      const ids = sortIds((rows as Record<string, unknown>[]).map((row) => String(row.unit_id)))
+      if (ids.length === 0) return 0
+      await session().transaction(async (tx) => {
+        const tt = tablesOf(tx)
+        const tu = tt.observationUnits
+        const engine = engineOf(tx)
+        for (const part of chunk(ids)) {
+          await engine.lockAggregateRoot(tx, tu, tu.unitId, part)
+          await tx
+            .update(tu)
+            .set({
+              failures: 0,
+              failureState: null,
+              failedAt: null,
+              dirtySeq: sql`${tu.dirtySeq} + 1`,
+              dirtyFirstAt: sql`COALESCE(${tu.dirtyFirstAt}, ${input.now})`,
+              dirtyReason: sql`CASE WHEN ${tu.dirtySeq} = ${tu.projectedSeq} THEN 'review'
+                WHEN ${priorityOf(sql`'review'`)} < ${priorityOf(sql`${tu.dirtyReason}`)} THEN 'review'
+                ELSE ${tu.dirtyReason} END`,
+              claimedBy: null,
+              claimedUntil: null,
+              updatedAt: input.now,
+            })
+            .where(inArray(tu.unitId, part))
+        }
+      })
+      return ids.length
+    },
+
+    async hasPendingLiveMarks() {
+      const t = tablesOf(db)
+      const rows = (await Promise.resolve(
+        rawRows(
+          db,
+          sql`SELECT 1 AS x FROM ${t.observationUnits} o
+            WHERE o.dirty_seq > o.projected_seq
+              AND o.dirty_reason IN ('transition', 'live', 'sweep', 'review')
+            LIMIT 1`,
+        ),
+      )) as Record<string, unknown>[]
+      return rows.length > 0
     },
 
     async definitions(keys) {

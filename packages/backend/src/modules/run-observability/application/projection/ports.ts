@@ -28,6 +28,8 @@ export interface ClaimedUnit {
   readonly unitKind: ProjectionUnitKind
   /** The mark sequence at the claim: clearing compares against it (design §4 step 4). */
   readonly claimedSeq: number
+  /** When this claim was taken: if dirty_seq moved before write, dirty_first_at resets to this (design §4 step 4). */
+  readonly claimedAt?: number
   readonly reason: ProjectionMarkReason | null
   readonly rowState: ProjectionRowState
   readonly lastProjectedAt: number | null
@@ -110,17 +112,32 @@ export interface ProjectionStore {
   }): Promise<readonly ClaimedUnit[]>
   existing(unitIds: readonly string[]): Promise<ReadonlyMap<string, ExistingProjection>>
   write(outcomes: readonly ProjectionOutcome[], now: number): Promise<ProjectionWriteResult>
-  /** Design §7.2 steps 1–4, inside the deletion transaction; returns the units to mark. */
+  /**
+   * Design §7.2 steps 1–4, inside the deletion transaction. Accepts caller-expanded `extraMarks`
+   * (e.g. surviving ancestors and their holders) so tombstones, referencing units, and extra marks
+   * are locked together in one canonical ascending `unit_id` pass. Late-arriving referencing units
+   * discovered after locking under `READ COMMITTED` are returned in `deferredMarks` for post-commit
+   * marking rather than locking out of order inside `tx`.
+   */
   tombstoneInTx(
     tx: PersistenceTx,
     taskIds: readonly string[],
     now: number,
-  ): Promise<{ readonly referencingUnits: readonly UnitMark[]; readonly scopes: ReadonlySet<string> }>
+    extraMarks?: readonly UnitMark[],
+  ): Promise<{
+    readonly referencingUnits: readonly UnitMark[]
+    readonly scopes: ReadonlySet<string>
+    readonly deferredMarks: readonly UnitMark[]
+  }>
   markArchivedInTx(tx: PersistenceTx, taskIds: readonly string[], now: number): Promise<void>
-  /** The rows the archive readiness rule reads, by task id; and the cases that hold each as a host. */
+  /**
+   * The rows the archive readiness rule reads, by task id; the cases that hold each as a host
+   * (`host-ref`); and task ids referenced as invoked tool/child units (`invoked`).
+   */
   readiness(taskIds: readonly string[]): Promise<{
     readonly rows: ReadonlyMap<string, ArchiveReadinessRow>
     readonly hostOf: ReadonlyMap<string, string>
+    readonly invokedTasks: ReadonlySet<string>
   }>
   state<T>(key: string): Promise<T | null>
   setState(key: string, value: unknown, now: number): Promise<void>
@@ -139,7 +156,21 @@ export interface ProjectionStore {
     readonly failedUnits: number
   }>
   /** Delete what is past retention (design §7.1); returns how many units went. */
-  purge(input: { readonly floor: number; readonly now: number; readonly limit: number }): Promise<number>
+  purge(input: {
+    readonly floor: number
+    readonly now: number
+    readonly limit: number
+  }): Promise<number>
+  /** Delete `observation_definitions` rows no remaining projected unit references (design §7.1). */
+  purgeUnusedDefinitions(): Promise<number>
+  /** Design §4 step 7: retry `failure_state = 'failed'` units whose failure is older than `cutoff`. */
+  retryFailed(input: {
+    readonly cutoff: number
+    readonly now: number
+    readonly limit: number
+  }): Promise<number>
+  /** True while any live-priority mark (`transition`/`live`/`sweep`/`review`) still waits. */
+  hasPendingLiveMarks(): Promise<boolean>
   /** Definitions saved with projected units, by key. */
   definitions(
     keys: readonly Pick<ProjectedDefinitionRow, 'subjectKind' | 'subjectId' | 'revision'>[],

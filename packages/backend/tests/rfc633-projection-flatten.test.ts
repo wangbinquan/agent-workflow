@@ -333,8 +333,8 @@ describe('RFC-633 flattening a unit into projection rows', () => {
         kVariant: SHARED_VARIANT,
       })
     }
-    // The assembly order is kept, one place per row (design §2.2 #12, #13).
-    expect(new Set(rows.map((row) => row.seq)).size).toBe(rows.length)
+    // Per-kind assembly order is kept without shifting unrelated kinds' `seq` (design §2.2 #12, #13, §3.7).
+    expect(new Set(rows.map((row) => `${row.kind}/${row.seq}`)).size).toBe(rows.length)
   })
 
   test('the values of each kind of row', () => {

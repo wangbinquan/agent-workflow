@@ -17,7 +17,13 @@ import type {
   UnitListQueries,
   UnitListQuery,
 } from '../../../application/statistics/lists/ports'
-import { liveUnitUsageSql } from '../sqlParts'
+import {
+  NO_LIVE_CALLS,
+  findUnabsorbedLiveCalls,
+  liveCallsCte,
+  liveUnitUsageSql,
+  presentFactKinds,
+} from '../sqlParts'
 import {
   EVER,
   andAll,
@@ -108,8 +114,15 @@ export async function queryUnitPage(
 
   // The calls a unit made since its projection (running, or ended after it), added to its usage.
   const window = query.phase.kind === 'window' ? query.phase.window : EVER
-  const live = liveUnitUsageSql(db, query.asOf, sliceWindowOfList(query.scope, window))
-  const plus = (name: string) => sql.raw(`(o.${name} + COALESCE(lu.${name}, 0))`)
+  const sliceWindow = sliceWindowOfList(query.scope, window)
+  const hasCallPlace = (await presentFactKinds(db, sliceWindow, ['call-place'])).has('call-place')
+  const liveCalls = hasCallPlace
+    ? await findUnabsorbedLiveCalls(db, query.asOf, sliceWindow)
+    : NO_LIVE_CALLS
+  const hasLiveCalls = liveCalls.kind !== 'none'
+  const live = hasLiveCalls ? liveUnitUsageSql(db, query.asOf, sliceWindow) : null
+  const plus = (name: string) =>
+    hasLiveCalls ? sql.raw(`(o.${name} + COALESCE(lu.${name}, 0))`) : sql.raw(`o.${name}`)
   const sortValue: SQL = (() => {
     switch (query.sort) {
       case 'start':
@@ -126,7 +139,7 @@ export async function queryUnitPage(
   const direction = sql.raw(query.direction === 'asc' ? 'ASC' : 'DESC')
   const found = await rows(
     db,
-    sql`SELECT o.unit_id AS unit_id, o.unit_kind AS unit_kind, o.type AS unit_type,
+    sql`${hasLiveCalls ? sql`WITH ${liveCallsCte(db, query.asOf, sliceWindow, liveCalls)} ` : sql``}SELECT o.unit_id AS unit_id, o.unit_kind AS unit_kind, o.type AS unit_type,
         o.capability AS capability, o.subject_id AS subject_id, o.subject_revision AS subject_revision,
         o.subject_name_frozen AS subject_name_frozen, o.name AS unit_name, o.status AS unit_status,
         o.started_at AS started_at, o.owner_user_id AS owner_user_id, o.origin AS origin,
@@ -139,7 +152,7 @@ export async function queryUnitPage(
         o.retry_runs AS retry_runs, o.manual_retries AS manual_retries,
         o.interventions AS interventions, o.first_pass AS first_pass, o.type_json AS type_json,
         o.archived_at AS archived_at
-      FROM ${t.observationUnits} o LEFT JOIN (${live}) lu ON lu.unit_id = o.unit_id
+      FROM ${t.observationUnits} o${live === null ? sql`` : sql` LEFT JOIN (${live}) lu ON lu.unit_id = o.unit_id`}
       WHERE ${where}
       ORDER BY ${sortValue} ${direction}, o.started_at DESC, o.unit_id DESC
       LIMIT ${int(limit)} OFFSET ${int(offset)}`,

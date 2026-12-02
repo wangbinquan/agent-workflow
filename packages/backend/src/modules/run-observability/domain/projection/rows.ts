@@ -206,7 +206,7 @@ export const factIdentity = (row: Pick<ProjectedFactRow, 'kind' | 'rowKey' | 'kV
 export const ROW_KEY_SEPARATOR = '\u001f'
 
 export function rowKeyOf(parts: readonly (string | number | null | undefined)[]): string {
-  return parts.map((part) => (part === null || part === undefined ? '' : String(part))).join(
-    ROW_KEY_SEPARATOR,
-  )
+  return parts
+    .map((part) => (part === null || part === undefined ? '' : String(part)))
+    .join(ROW_KEY_SEPARATOR)
 }

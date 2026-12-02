@@ -93,6 +93,13 @@ const ALLOWLIST: Record<string, { governance: SpawnGovernance; count: number; wh
       '启动/重启调用共同拥有 watchdog、terminate、drain 与有界重启，后台重任务不再散落' +
       '到 HTTP 主事件循环。',
   },
+  'modules/run-observability/infrastructure/statistics/readWorker/statisticsReadSupervisor.ts': {
+    governance: 'kernel',
+    count: 4,
+    why:
+      'RFC-633 D6 的统计只读 Worker supervisor（页面与统计任务各一）：本地 spawn() 仅起 ' +
+      'Bun Worker 线程并附握手/关闭超时、暂停与退避重启，不派生外部子进程。',
+  },
   // RFC-591: the git process runner (and its one spawn) moved from util/git.ts into platform's execution layer.
   'platform/execution/local/gitProcess.ts': {
     governance: 'process-group',

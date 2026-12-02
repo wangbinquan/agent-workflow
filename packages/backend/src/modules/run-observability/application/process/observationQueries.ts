@@ -61,7 +61,8 @@ export function createObservationQueries(deps: {
   const clock = deps.clock ?? Date.now
   const loader = createScopeLoader(deps.sources)
   const context = { sources: deps.sources, loader, clock }
-  const unitContext = deps.coverage === undefined ? context : { ...context, coverage: deps.coverage }
+  const unitContext =
+    deps.coverage === undefined ? context : { ...context, coverage: deps.coverage }
   const tables = createCallTables(context)
   return {
     scopes: createScopeList(context),

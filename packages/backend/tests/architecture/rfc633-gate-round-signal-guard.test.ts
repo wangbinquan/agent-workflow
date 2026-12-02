@@ -65,6 +65,8 @@ const SIGNALLED_WRITERS: Readonly<Record<string, Signal>> = {
     'appendHumanGateOpenedCommittedEvent',
     'file',
   ),
+  // Creating a document version for a review round (single-doc or multi-doc).
+  [`${COLLABORATION}review.ts#createDocVersion`]: hint,
   // The empty-source refresh of a stale review round.
   [`${COLLABORATION}review.ts#dispatchReviewNodeUnlocked`]: hint,
   [`${COLLABORATION}review.ts#addReviewCommentUnlocked`]: event(

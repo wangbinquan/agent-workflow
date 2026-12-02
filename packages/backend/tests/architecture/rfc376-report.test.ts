@@ -340,6 +340,7 @@ describe('RFC-376 committed report contract', () => {
       'packages/backend/src/platform/execution/local/managedProcessLauncherEntry.ts',
       'packages/backend/src/platform/persistence/sqlite/backupVacuumWorker.ts',
       'packages/backend/src/platform/persistence/sqliteLogicalSourceWorker.ts',
+      'packages/backend/src/modules/run-observability/infrastructure/statistics/readWorker/statisticsReadWorker.ts',
       // Governed-field anchors required by buildGovernedFieldSurfaces
       'packages/backend/src/modules/task-execution/infrastructure/hostTaskLaunch.ts',
       'packages/backend/src/modules/development-automation/application/employeeTypePackage.ts',

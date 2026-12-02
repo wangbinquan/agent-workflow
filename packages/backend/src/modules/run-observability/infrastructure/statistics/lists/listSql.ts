@@ -139,6 +139,7 @@ export function phaseConditions(phase: ListPhase, alias = 'o'): SQL {
     case 'open':
       return andAll([
         sql`${col('status')} = 'active'`,
+        sql`${col('ended_at')} IS NULL`,
         sql`${col('archived_at')} IS NULL`,
         phase.waiting === undefined
           ? null
@@ -147,7 +148,11 @@ export function phaseConditions(phase: ListPhase, alias = 'o'): SQL {
             : sql`${col('waiting')} = FALSE`,
       ])
     case 'interrupted':
-      return andAll([sql`${col('status')} = 'interrupted'`, sql`${col('archived_at')} IS NULL`])
+      return andAll([
+        sql`${col('status')} = 'interrupted'`,
+        sql`${col('ended_at')} IS NULL`,
+        sql`${col('archived_at')} IS NULL`,
+      ])
   }
 }
 

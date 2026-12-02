@@ -1394,6 +1394,8 @@ async function createDocVersion(args: CreateDocVersionArgs): Promise<DocVersion>
     decidedBy: null,
     createdAt: now,
   })
+  // RFC-633 §2.3: gate-round document version writes announce their task after commit.
+  collaborationFactsChangedAfterCommit(args.db, [args.taskId])
 
   return {
     id,

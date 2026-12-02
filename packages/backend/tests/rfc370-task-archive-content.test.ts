@@ -20,6 +20,7 @@ import { createDrizzleTaskArchiveMaintenanceCommand } from '@/modules/task-execu
 import { createTaskArchiveMaintenanceCommand } from '@/modules/task-execution/composition/providerRuntime'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
 import { describeEachProvider } from './helpers/eachProvider'
+import { seedCompleteStatisticsCoverage } from './helpers/statisticsCoverage'
 
 const NOW = 1_788_278_400_000
 const DAY = 86_400_000
@@ -674,6 +675,7 @@ describeEachProviderHttpApplication(
       const db = scope.harness.db
       await seedTask(db)
       await patchTaskFixture(db, { id: ROOT }, { finishedAt: Date.now() - 10 * DAY })
+      await seedCompleteStatisticsCoverage(db)
       const entered = barrier()
       const release = barrier()
       const store = memoryContent({

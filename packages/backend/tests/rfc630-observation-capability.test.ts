@@ -669,7 +669,7 @@ describe('RFC-630 one workflow: who and what is counted', () => {
 
   // RFC-633 (design §8.1, proposal AC-1): no unit limit is left — one unit past RFC-630's limit
   // counts like every other, the oldest included, and nothing says "partial".
-  test('past RFC-630\'s unit limit every unit is aggregated, the oldest included', async () => {
+  test("past RFC-630's unit limit every unit is aggregated, the oldest included", async () => {
     const tasks = Array.from({ length: RFC630_UNIT_LIMIT + 1 }, (_, index) => ({
       kind: 'workflow' as const,
       row: taskUnit({

@@ -278,8 +278,18 @@ export function createLiveState(
         coverage: MEMORY_ENGINE_COVERAGE,
         counts: { running: 0, waiting: 0, interrupted: 0, openAlerts: 0 },
         longestWaitMs: null,
-        waiting: { items: [], total: 0, page: query.waitingPage, pageSize: OBSERVATION_LIVE_PAGE_SIZE },
-        alerts: { items: [], total: 0, page: query.alertsPage, pageSize: OBSERVATION_LIVE_PAGE_SIZE },
+        waiting: {
+          items: [],
+          total: 0,
+          page: query.waitingPage,
+          pageSize: OBSERVATION_LIVE_PAGE_SIZE,
+        },
+        alerts: {
+          items: [],
+          total: 0,
+          page: query.alertsPage,
+          pageSize: OBSERVATION_LIVE_PAGE_SIZE,
+        },
       }
     }
     // Calls that belong to no task have no units and no alerts.

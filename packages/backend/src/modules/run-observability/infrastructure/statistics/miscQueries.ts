@@ -3,7 +3,6 @@
 // capabilities of a scope with their newest unit, and the values an "only" filter can take.
 
 import { sql, type SQL } from 'drizzle-orm'
-import { rawRows } from '@/platform/persistence/queryHelpers'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import type { ProjectedUnitType } from '../../domain/projection/rows'
@@ -21,31 +20,41 @@ import type {
 import { sampleSqlInternals } from './sampleQueries'
 import {
   LIVE_CALL_HORIZON_MS,
+  NO_LIVE_CALLS,
+  factsSatisfyScope,
+  findUnabsorbedLiveCalls,
+  int,
+  joinSql,
   liveUnitUsageSql,
+  partGroupKey,
+  presentFactKinds,
   scopeConditions,
   sliceWindowOf,
+  statsRows,
+  systemWorkOf,
   valuesTable,
   windowConditions,
   type SliceWindow,
 } from './sqlParts'
 
-const num = (value: unknown): number =>
-  value === null || value === undefined ? 0 : Number(value)
+const num = (value: unknown): number => (value === null || value === undefined ? 0 : Number(value))
 const numOrNull = (value: unknown): number | null =>
   value === null || value === undefined ? null : Number(value)
-const text = (value: unknown): string => (value === null || value === undefined ? '' : String(value))
+const text = (value: unknown): string =>
+  value === null || value === undefined ? '' : String(value)
 
 const windowOf = (scope: StatisticsScope): SliceWindow => sliceWindowOf(scope)
 
 async function rows(db: PersistenceDb, query: SQL): Promise<Record<string, unknown>[]> {
-  return (await Promise.resolve(rawRows(db, query))) as Record<string, unknown>[]
+  return await statsRows(db, query)
 }
 
 function unitRefOf(row: Record<string, unknown>): ScopeUnitRef {
   return {
     unitId: text(row.unit_id),
     type: text(row.type) as ProjectedUnitType,
-    subjectId: row.subject_id === null || row.subject_id === undefined ? null : text(row.subject_id),
+    subjectId:
+      row.subject_id === null || row.subject_id === undefined ? null : text(row.subject_id),
     subjectRevision: numOrNull(row.subject_revision),
     subjectNameFrozen:
       row.subject_name_frozen === null || row.subject_name_frozen === undefined
@@ -73,27 +82,32 @@ export async function queryInvoked(
     /** Rows of a breakdown by stage: totals per row (each row with what it holds). */
     readonly stageRows?: readonly StageRowRestriction[]
   },
-): Promise<{ readonly total: InvokedTotals | null; readonly byRow: ReadonlyMap<string, InvokedTotals> }> {
+): Promise<{
+  readonly total: InvokedTotals | null
+  readonly byRow: ReadonlyMap<string, InvokedTotals>
+}> {
   const t = tablesOf(db)
   const window = windowOf(input.scope)
-  const u = sql`(SELECT o.unit_id AS unit_id, ROW_NUMBER() OVER (ORDER BY o.started_at DESC, o.unit_id DESC) AS r
-    FROM ${t.observationUnits} o WHERE ${scopeConditions(db, input.scope)})`
+  if (input.stageKeys !== null && input.stageKeys.length === 0)
+    return { total: null, byRow: new Map() }
+  const present = await presentFactKinds(db, window, ['invoked'])
+  if (!present.has('invoked')) return { total: null, byRow: new Map() }
+  const direct = factsSatisfyScope(input.scope)
   const stageFilter =
     input.stageKeys === null
       ? sql`1 = 1`
-      : input.stageKeys.length === 0
-        ? sql`1 = 0`
-        : sql`i.k_stage IN (${sql.join(
-            input.stageKeys.map((key) => sql`${key}`),
-            sql.raw(', '),
-          )})`
+      : sql`i.k_stage IN (${sql.join(
+          input.stageKeys.map((key) => sql`${key}`),
+          sql.raw(', '),
+        )})`
   const exclusion = input.excludeScopeUnits
-    ? sql`AND i.k_ref NOT IN (SELECT su.unit_id FROM ${u} su)`
+    ? sql`AND i.k_ref IS NOT NULL AND NOT EXISTS (SELECT 1 FROM ${t.observationUnits} su WHERE su.unit_id = i.k_ref AND ${scopeConditions(db, input.scope, 'su')})`
     : sql``
   // The invoked rows the parts keep, and each started task's spend, live: every call of the task,
   // ended or running (`usageTotals`, read by task). Only the started tasks' calls are read.
-  const kept = sql`SELECT i.k_ref AS task_id, i.k_stage AS stage, uu.r AS r, i.seq AS seq
-    FROM ${t.observationUnitFacts} i JOIN ${u} uu ON uu.unit_id = i.unit_id
+  const kept = sql`SELECT i.k_ref AS task_id, i.k_stage AS stage, i.started_at AS started_at,
+      i.unit_id AS unit_id, i.seq AS seq
+    FROM ${t.observationUnitFacts} i${direct ? sql`` : sql` JOIN ${t.observationUnits} uu ON uu.unit_id = i.unit_id AND ${scopeConditions(db, input.scope, 'uu')}`}
     WHERE i.kind = 'invoked' AND ${windowConditions('i', window)} AND ${stageFilter} ${exclusion}`
   const spendOf = (tasks: SQL) => sql`(SELECT c.task_id AS task_id,
       SUM(c.input_tokens + c.cache_read_tokens + c.cache_write_tokens + c.output_tokens) AS tokens,
@@ -102,16 +116,19 @@ export async function queryInvoked(
     FROM ${t.observationCalls} c WHERE c.task_id IN (${tasks}) GROUP BY c.task_id)`
   const first = await rows(
     db,
-    sql`WITH k AS (${kept})
+    sql`WITH k AS MATERIALIZED (${kept})
       SELECT x.task_id AS task_id, x.stage AS stage, s.tokens AS tokens, s.cost AS cost, s.unpriced AS unpriced
       FROM (
         SELECT k.task_id AS task_id, k.stage AS stage,
-          ROW_NUMBER() OVER (PARTITION BY k.task_id ORDER BY k.r, k.seq) AS pick
+          ROW_NUMBER() OVER (PARTITION BY k.task_id ORDER BY k.started_at DESC, k.unit_id DESC, k.seq ASC) AS pick
         FROM k
       ) x LEFT JOIN ${spendOf(sql`SELECT DISTINCT k.task_id FROM k`)} s ON s.task_id = x.task_id
       WHERE x.pick = 1`,
   )
-  const byStage = new Map<string, { tasks: number; tokens: number; costNano: number; unpriced: boolean }>()
+  const byStage = new Map<
+    string,
+    { tasks: number; tokens: number; costNano: number; unpriced: boolean }
+  >()
   let tokens = 0
   let cost = 0
   let unpriced = false
@@ -148,7 +165,7 @@ export async function queryInvoked(
     )
     const perRow = await rows(
       db,
-      sql`WITH k AS (${kept})
+      sql`WITH k AS MATERIALIZED (${kept})
         SELECT x.row_key AS row_key, COUNT(*) AS tasks, SUM(COALESCE(s.tokens, 0)) AS tokens,
           SUM(COALESCE(s.cost, 0)) AS cost, SUM(COALESCE(s.unpriced, 0)) AS unpriced
         FROM (
@@ -178,6 +195,8 @@ export async function queryResolvedAlerts(
 ): Promise<{ readonly items: readonly ScopeAlert[]; readonly total: number }> {
   const t = tablesOf(db)
   const window = windowOf(scope)
+  const present = await presentFactKinds(db, window, ['alert'])
+  if (!present.has('alert')) return { total: 0, items: [] }
   const base = sql`FROM ${t.observationUnitFacts} a JOIN ${t.observationUnits} o ON o.unit_id = a.unit_id
     WHERE a.kind = 'alert' AND a.k_status = 'resolved' AND ${windowConditions('a', window)}
       AND ${scopeConditions(db, scope)}`
@@ -229,9 +248,12 @@ export async function queryRevisions(
         WHERE ${scopeConditions(db, scope)} AND o.subject_revision IS NOT NULL
         GROUP BY o.subject_revision`,
     )
-    for (const row of found) counts.set(num(row.revision), (counts.get(num(row.revision)) ?? 0) + num(row.units))
+    for (const row of found)
+      counts.set(num(row.revision), (counts.get(num(row.revision)) ?? 0) + num(row.units))
   }
-  return [...counts].map(([revision, units]) => ({ revision, units })).sort((a, b) => b.revision - a.revision)
+  return [...counts]
+    .map(([revision, units]) => ({ revision, units }))
+    .sort((a, b) => b.revision - a.revision)
 }
 
 /** The data note of the scope's units (`dataNoteOf`, without the limit it no longer has). */
@@ -280,23 +302,39 @@ export async function queryCapabilityGroups(
   scope: StatisticsScope,
 ): Promise<readonly { readonly units: number; readonly newest: ScopeUnitRef }[]> {
   const t = tablesOf(db)
-  const found = await rows(
+  const where = scopeConditions(db, scope)
+  // Streaming HashAggregate (no sort over millions of units), followed by an indexed LIMIT 1
+  // probe on `(type, capability, started_at)` per capability group.
+  const counts = await rows(
     db,
-    sql`SELECT x.units AS units, x.unit_id AS unit_id, x.type AS type, x.subject_id AS subject_id,
-        x.subject_revision AS subject_revision, x.subject_name_frozen AS subject_name_frozen,
-        x.capability AS capability, x.name AS name, x.started_at AS started_at
-      FROM (
-        SELECT o.unit_id AS unit_id, o.type AS type, o.subject_id AS subject_id,
-          o.subject_revision AS subject_revision, o.subject_name_frozen AS subject_name_frozen,
-          o.capability AS capability, o.name AS name, o.started_at AS started_at,
-          COUNT(*) OVER (PARTITION BY o.type, o.capability) AS units,
-          ROW_NUMBER() OVER (PARTITION BY o.type, o.capability ORDER BY o.started_at DESC, o.unit_id DESC) AS pick
-        FROM ${t.observationUnits} o WHERE ${scopeConditions(db, scope)}
-      ) x
-      WHERE x.pick = 1
-      ORDER BY x.started_at DESC, x.unit_id DESC`,
+    sql`SELECT o.type AS type, o.capability AS capability, COUNT(*) AS units,
+        MAX(o.started_at) AS max_started
+      FROM ${t.observationUnits} o WHERE ${where}
+      GROUP BY o.type, o.capability`,
   )
-  return found.map((row) => ({ units: num(row.units), newest: unitRefOf(row) }))
+  const out: { readonly units: number; readonly newest: ScopeUnitRef }[] = []
+  for (const group of counts) {
+    const type = text(group.type)
+    const capability = text(group.capability)
+    const maxStarted = num(group.max_started)
+    const [newest] = await rows(
+      db,
+      sql`SELECT o.unit_id AS unit_id, o.type AS type, o.subject_id AS subject_id,
+          o.subject_revision AS subject_revision, o.subject_name_frozen AS subject_name_frozen,
+          o.capability AS capability, o.name AS name, o.started_at AS started_at
+        FROM ${t.observationUnits} o
+        WHERE ${where} AND o.type = ${type} AND o.capability = ${capability} AND o.started_at = ${maxStarted}
+        ORDER BY o.unit_id DESC LIMIT 1`,
+    )
+    if (newest !== undefined) {
+      out.push({ units: num(group.units), newest: unitRefOf(newest) })
+    }
+  }
+  return out.sort(
+    (a, b) =>
+      b.newest.startedAt - a.newest.startedAt ||
+      (b.newest.unitId < a.newest.unitId ? -1 : b.newest.unitId > a.newest.unitId ? 1 : 0),
+  )
 }
 
 /**
@@ -312,24 +350,83 @@ export async function queryCandidateKeys(
     readonly asOf: number
   },
 ): Promise<readonly CandidateKey[]> {
-  const grouping: SampleGrouping = { kind: input.dimension }
-  const plan = sampleSqlInternals.planOf(db, {
-    scope: input.scope,
-    parts: input.parts,
-    spec: { grain: 'part', runsAre: 'calls', usage: 'calls', gates: false, wrapperKey: null },
-    grouping,
-    asOf: input.asOf,
-  })
-  const atom = input.dimension === 'model' ? 'model-slice' : 'call-slice'
-  const kept = sampleSqlInternals.kept(plan, atom)
-  const keys = new Map<string, CandidateKey>()
-  if (kept !== null) {
-    const found = await rows(
+  const window = sliceWindowOf(input.scope)
+  const present = await presentFactKinds(db, window, ['call-place', 'execution'])
+  const liveCalls = present.has('call-place')
+    ? await findUnabsorbedLiveCalls(db, input.asOf, window)
+    : NO_LIVE_CALLS
+  // Fast direct scan on `observation_unit_facts` when there are no part filters, no unabsorbed
+  // live calls, and `observation_unit_facts` satisfies the scope: avoids unused `WITH u, cs, ms`
+  // CTE planner inflation (which otherwise crosses PostgreSQL's `jit_above_cost` threshold).
+  if (input.parts.length === 0 && liveCalls.kind === 'none' && factsSatisfyScope(input.scope)) {
+    const t = tablesOf(db)
+    if (input.dimension === 'system') {
+      const kinds = present.has('execution')
+        ? sql`f.kind IN ('call-slice', 'execution')`
+        : sql`f.kind = 'call-slice'`
+      const found = await rows(
+        db,
+        sql`SELECT DISTINCT ${systemWorkOf(sql`f.k_system`)} AS grp
+          FROM ${t.observationUnitFacts} f
+          WHERE ${kinds} AND f.k_cause = 'system' AND ${windowConditions('f', window)}`,
+      )
+      return found.map((row) => ({ key: text(row.grp) }))
+    }
+    const atom = input.dimension === 'model' ? 'model-slice' : 'call-slice'
+    const grpExpr = partGroupKey(input.dimension, 'f')
+    const grpBy = input.dimension === 'model' ? sql`f.k_runtime, f.k_model` : sql`f.k_agent`
+    const maxRows = await rows(
       db,
-      sql`${plan.ctes} SELECT x.grp AS grp, x.k_agent_name AS agent_name, x.k_runtime AS runtime,
-          x.k_runtime_name AS runtime_name, x.k_protocol AS protocol, x.k_model AS model
-        FROM ${kept} x ORDER BY x.started_at DESC, x.unit_id DESC, x.seq ASC`,
+      sql`SELECT ${grpExpr} AS grp, MAX(f.started_at) AS max_started
+        FROM ${t.observationUnitFacts} f
+        WHERE f.kind = ${atom} AND ${windowConditions('f', window)}
+        GROUP BY ${grpBy}`,
     )
+    if (maxRows.length === 0) return []
+    const maxByGroup = new Map<string, number>()
+    const timestamps = new Set<number>()
+    for (const row of maxRows) {
+      const ts = num(row.max_started)
+      maxByGroup.set(text(row.grp), ts)
+      timestamps.add(ts)
+    }
+    let found: Record<string, unknown>[]
+    if (timestamps.size <= 200) {
+      const tsList = [...timestamps].map((ts) => int(ts))
+      const candidates = await rows(
+        db,
+        sql`SELECT ${grpExpr} AS grp, f.started_at AS started_at, f.unit_id AS unit_id,
+            f.seq AS seq, f.k_agent_name AS agent_name, f.k_runtime AS runtime,
+            f.k_runtime_name AS runtime_name, f.k_protocol AS protocol, f.k_model AS model
+          FROM ${t.observationUnitFacts} f
+          WHERE f.kind = ${atom} AND ${windowConditions('f', window)}
+            AND f.started_at IN (${joinSql(tsList, ', ')})`,
+      )
+      found = candidates
+        .filter((row) => maxByGroup.get(text(row.grp)) === num(row.started_at))
+        .sort(
+          (a, b) =>
+            num(b.started_at) - num(a.started_at) ||
+            (text(b.unit_id) < text(a.unit_id) ? -1 : text(b.unit_id) > text(a.unit_id) ? 1 : 0) ||
+            num(a.seq) - num(b.seq),
+        )
+    } else {
+      found = await rows(
+        db,
+        sql`SELECT r.grp AS grp, r.agent_name AS agent_name, r.runtime AS runtime,
+            r.runtime_name AS runtime_name, r.protocol AS protocol, r.model AS model
+          FROM (
+            SELECT ${grpExpr} AS grp, f.started_at AS started_at, f.unit_id AS unit_id,
+              f.seq AS seq, f.k_agent_name AS agent_name, f.k_runtime AS runtime,
+              f.k_runtime_name AS runtime_name, f.k_protocol AS protocol, f.k_model AS model,
+              ROW_NUMBER() OVER (PARTITION BY ${grpBy} ORDER BY f.started_at DESC, f.unit_id DESC, f.seq ASC) AS rn
+            FROM ${t.observationUnitFacts} f
+            WHERE f.kind = ${atom} AND ${windowConditions('f', window)}
+          ) r WHERE r.rn = 1
+          ORDER BY r.started_at DESC, r.unit_id DESC, r.seq ASC`,
+      )
+    }
+    const keys = new Map<string, CandidateKey>()
     for (const row of found) {
       const key = text(row.grp)
       if (keys.has(key)) continue
@@ -345,18 +442,79 @@ export async function queryCandidateKeys(
                 model: text(row.model),
               },
             }
-          : input.dimension === 'agent'
-            ? { key, agentName: row.agent_name === null || row.agent_name === '' ? null : text(row.agent_name) }
-            : { key },
+          : {
+              key,
+              agentName:
+                row.agent_name === null || row.agent_name === '' ? null : text(row.agent_name),
+            },
       )
+    }
+    return [...keys.values()]
+  }
+  const grouping: SampleGrouping = { kind: input.dimension }
+  const plan = sampleSqlInternals.planOf(
+    db,
+    {
+      scope: input.scope,
+      parts: input.parts,
+      spec: { grain: 'part', runsAre: 'calls', usage: 'calls', gates: false, wrapperKey: null },
+      grouping,
+      asOf: input.asOf,
+    },
+    present,
+    liveCalls,
+  )
+  const atom =
+    input.dimension === 'model' || input.parts.some((part) => part.kind === 'model')
+      ? 'model-slice'
+      : 'call-slice'
+  const keys = new Map<string, CandidateKey>()
+  const kept = sampleSqlInternals.kept(plan, atom)
+  if (kept !== null) {
+    if (input.dimension === 'system') {
+      // `system` candidates carry only the key (no agentName/model metadata), so a single
+      // streaming DISTINCT replaces the two-step `newestSlicePerGroup` MAX+probe query.
+      const found = await rows(db, sql`${plan.ctes} SELECT DISTINCT x.grp AS grp FROM ${kept} x`)
+      for (const row of found) {
+        const key = text(row.grp)
+        if (!keys.has(key)) keys.set(key, { key })
+      }
+    } else {
+      const found = await sampleSqlInternals.newestSlicePerGroup(plan, kept)
+      for (const row of found) {
+        const key = text(row.grp)
+        if (keys.has(key)) continue
+        keys.set(
+          key,
+          input.dimension === 'model'
+            ? {
+                key,
+                model: {
+                  runtimeKey: text(row.runtime),
+                  runtimeName: row.runtime_name === null ? null : text(row.runtime_name),
+                  protocol: text(row.protocol),
+                  model: text(row.model),
+                },
+              }
+            : {
+                key,
+                agentName:
+                  row.agent_name === null || row.agent_name === '' ? null : text(row.agent_name),
+              },
+        )
+      }
     }
   }
   if (input.dimension === 'system') {
     // System kinds of executions as well (`partKeysOf`).
-    const executions = sampleSqlInternals.kept(plan, 'execution')
+    const executions = present.has('execution') ? sampleSqlInternals.kept(plan, 'execution') : null
     if (executions !== null) {
-      const found = await rows(db, sql`${plan.ctes} SELECT DISTINCT x.grp AS grp FROM ${executions} x`)
-      for (const row of found) if (!keys.has(text(row.grp))) keys.set(text(row.grp), { key: text(row.grp) })
+      const found = await rows(
+        db,
+        sql`${plan.ctes} SELECT DISTINCT x.grp AS grp FROM ${executions} x`,
+      )
+      for (const row of found)
+        if (!keys.has(text(row.grp))) keys.set(text(row.grp), { key: text(row.grp) })
     }
   }
   return [...keys.values()]

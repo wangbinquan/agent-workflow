@@ -46,7 +46,9 @@ import { persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 // M-c: include activated nodeRunReadColumns/table-selection and task definition projection; inverse remains exact.
 // RFC-605: the continue / fail results no longer return the committed event reference (outside the probe; the event is
 // still appended in the same transaction).
-const ORIGINAL_SOURCE_HASH = 'f1b41e62cd32d419487570a8523ce4a76686cd1ebadd68eadd4af5533b0f50d9'
+// RFC-633: queues an after-commit statistics fact-change hint on workgroup participant writes (outside the probe; the
+// listActive FROM probe and transaction snapshot semantics remain unchanged).
+const ORIGINAL_SOURCE_HASH = 'da3074d4f06fa5bcd88ac573e8a9b3f7bd1085b28354f27b5e31b04048401932'
 const SOURCE_PATH = resolve(
   import.meta.dir,
   '../src/modules/task-execution/infrastructure/workgroupTaskRoomTaskParticipant.ts',

@@ -19,6 +19,7 @@ import {
   type ProcessOperationSubjectKind,
 } from '@agent-workflow/shared'
 import { ulid } from 'ulid'
+import type { ProcessFactChangeSink } from '@/platform/contracts/processFactChanges'
 import type { OperationStore } from './ports/operationStore'
 
 export interface OperationRecordInput {
@@ -42,8 +43,16 @@ export function createOperationRecorder(deps: {
   readonly store: OperationStore
   /** false while the database must not be written (startup, maintenance, shutdown). */
   readonly writable?: () => boolean
+  /** RFC-633 §2.3: notify the statistics projection when a human operation is recorded. */
+  readonly changes?: ProcessFactChangeSink
 }): OperationRecorder {
   const writable = deps.writable ?? (() => true)
+  const announce = (subjectKind: ProcessOperationSubjectKind, subjectId: string) => {
+    if (deps.changes === undefined) return
+    if (subjectKind === 'employee-case')
+      deps.changes.changed({ caseIds: [subjectId], urgency: 'live' })
+    else deps.changes.changed({ taskIds: [subjectId], urgency: 'live' })
+  }
   // Insertion-ordered: the oldest entry is the first key.
   const recent = new Map<string, { id: string; lastAt: number }>()
   const remember = (key: string, entry: { id: string; lastAt: number }) => {
@@ -63,6 +72,7 @@ export function createOperationRecorder(deps: {
       }
       if (input.mode === 'each') {
         await deps.store.insert({ ...key, id: ulid(), transport: input.transport, at: input.at })
+        announce(input.subjectKind, input.subjectId)
         return
       }
       const cacheKey = `${key.action}\u0000${key.subjectKind}\u0000${key.subjectId}\u0000${key.actorUserId}`
@@ -73,6 +83,7 @@ export function createOperationRecorder(deps: {
         if (input.at - latest.lastAt >= PROCESS_OPERATION_TOUCH_MS) {
           await deps.store.touch(latest.id, input.at)
           remember(cacheKey, { id: latest.id, lastAt: input.at })
+          announce(input.subjectKind, input.subjectId)
         } else {
           remember(cacheKey, latest)
         }
@@ -81,6 +92,7 @@ export function createOperationRecorder(deps: {
       const id = ulid()
       await deps.store.insert({ ...key, id, transport: input.transport, at: input.at })
       remember(cacheKey, { id, lastAt: input.at })
+      announce(input.subjectKind, input.subjectId)
     },
   }
 }

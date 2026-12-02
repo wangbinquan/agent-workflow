@@ -55,7 +55,7 @@ export interface ObservationQueries {
    * is answered with the statistic job that computes it (`ObservationSummaryDeferred`, HTTP 202).
    */
   summary(
-    actor: Actor,
+    actor: ObservationCaller,
     query: ObservationSummaryQuery,
   ): Promise<ObservationSummary | ObservationSummaryDeferred | null>
   units(actor: Actor, query: ObservationUnitsQuery): Promise<ObservationUnitPage | null>
@@ -71,7 +71,7 @@ export interface ObservationQueries {
     query: ObservationUnitCallsQuery,
   ): Promise<ObservationCallPage | ObservationRedirect | null>
   live(actor: Actor, query: ObservationLiveQuery): Promise<ObservationLive | null>
-  actual(actor: Actor, query: ObservationActualQuery): Promise<ObservationActual | null>
+  actual(actor: ObservationCaller, query: ObservationActualQuery): Promise<ObservationActual | null>
 }
 
 /** RFC-633 §9 — statistic jobs as the HTTP layer sees them. */
@@ -111,10 +111,18 @@ export function observationUnsupported(reason: ObservationUnsupported): Validati
   )
 }
 
-export function viewerOf(actor: Actor): ProcessViewer {
+export type ObservationReadPermission = 'tasks:read:all' | 'tasks:read:own'
+
+/** Structural read caller: satisfied by any `Actor` or a persisted statistic-job viewer. */
+export interface ObservationCaller {
+  readonly user: { readonly id: string }
+  readonly permissions: { has(permission: ObservationReadPermission): boolean }
+}
+
+export function viewerOf(actor: ObservationCaller): ProcessViewer {
   return { userId: actor.user.id, canReadAll: actor.permissions.has('tasks:read:all') }
 }
 
 /** false: the caller may read no task at all; every answer is then empty. */
-export const canReadTasks = (actor: Actor): boolean =>
+export const canReadTasks = (actor: ObservationCaller): boolean =>
   actor.permissions.has('tasks:read:all') || actor.permissions.has('tasks:read:own')

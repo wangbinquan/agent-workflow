@@ -7,7 +7,6 @@
 
 import { sql, type SQL } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { rawRows } from '@/platform/persistence/queryHelpers'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { EMPTY_QUANTILE, type QuantileAggregate } from '../../domain/process/measureAggregates'
 import type { StatisticsScope } from '../../application/statistics/ports'
@@ -24,7 +23,13 @@ import {
   type EmployeeQueries,
 } from '../../application/statistics/employeeQueriesPort'
 import { factColumn } from '../../application/statistics/workgroupQueriesPort'
-import { quantilesSql, scopeConditions, sliceWindowOf, windowConditions } from './sqlParts'
+import {
+  quantilesSql,
+  scopeConditions,
+  sliceWindowOf,
+  statsRows,
+  windowConditions,
+} from './sqlParts'
 
 const num = (value: unknown): number => {
   if (value === null || value === undefined) return 0
@@ -50,7 +55,7 @@ const at = (alias: string, property: Parameters<typeof factColumn>[0]): SQL =>
   sql.raw(`${alias}.${factColumn(property)}`)
 
 async function rowsOf(db: PersistenceDb, query: SQL): Promise<Record<string, unknown>[]> {
-  return (await Promise.resolve(rawRows(db, query))) as Record<string, unknown>[]
+  return await statsRows(db, query)
 }
 
 const ENDED = sql`u.status IN ('succeeded', 'failed', 'canceled')`
@@ -59,7 +64,7 @@ const ENDED = sql`u.status IN ('succeeded', 'failed', 'canceled')`
 function unitsCte(db: PersistenceDb, scope: StatisticsScope, by: 'none' | 'capability'): SQL {
   const t = tablesOf(db)
   const group = by === 'none' ? sql`''` : sql`(o.type || ':' || o.capability)`
-  return sql`u AS (
+  return sql`u AS MATERIALIZED (
     SELECT o.unit_id AS unit_id, ${group} AS g, o.status AS status, o.started_at AS started_at,
       o.ended_at AS ended_at, o.wait_ms AS wait_ms,
       ROW_NUMBER() OVER (ORDER BY o.started_at DESC, o.unit_id DESC) AS r
@@ -88,8 +93,8 @@ const EMPTY_SUMS: EmployeeCaseSums = {
 }
 
 export function createEmployeeQueries(db: PersistenceDb): EmployeeQueries {
-  const t = tablesOf(db)
-  const facts = t.observationUnitFacts
+  const tables = () => tablesOf(db)
+  const factsTable = () => tables().observationUnitFacts
   /** The case's own `de-round` row, joined to `u` as `c`. */
   const caseRow = (window: ReturnType<typeof sliceWindowOf>) =>
     sql`c.unit_id = u.unit_id AND c.kind = 'de-round' AND c.row_key = ${DE_CASE_ROW} AND ${windowConditions('c', window)}`
@@ -97,6 +102,7 @@ export function createEmployeeQueries(db: PersistenceDb): EmployeeQueries {
 
   return {
     async newestCase(scope) {
+      const t = tables()
       const [row] = await rowsOf(
         db,
         sql`SELECT o.unit_id AS unit_id, o.type_json AS type_json FROM ${t.observationUnits} o
@@ -109,6 +115,7 @@ export function createEmployeeQueries(db: PersistenceDb): EmployeeQueries {
     },
 
     async executedItems(scope) {
+      const facts = factsTable()
       const window = sliceWindowOf(scope)
       const found = await rowsOf(
         db,
@@ -127,6 +134,7 @@ export function createEmployeeQueries(db: PersistenceDb): EmployeeQueries {
     },
 
     async caseSums(scope, by) {
+      const facts = factsTable()
       const window = sliceWindowOf(scope)
       const ctes = sql`WITH ${unitsCte(db, scope, by)}`
       const bucket = (name: string) =>
@@ -197,6 +205,7 @@ export function createEmployeeQueries(db: PersistenceDb): EmployeeQueries {
     },
 
     async blockReasons(scope) {
+      const facts = factsTable()
       const window = sliceWindowOf(scope)
       const found = await rowsOf(
         db,
@@ -212,10 +221,12 @@ export function createEmployeeQueries(db: PersistenceDb): EmployeeQueries {
     },
 
     async blockedDurations(scope) {
+      const facts = factsTable()
       const window = sliceWindowOf(scope)
       const [row] = await rowsOf(
         db,
         sql`WITH ${unitsCte(db, scope, 'none')} ${quantilesSql(
+          db,
           sql`SELECT '' AS g, ${at('b', DE_BLOCK.waitMs)} AS v
             FROM ${facts} b JOIN u ON u.unit_id = b.unit_id
             WHERE b.kind = 'de-block' AND ${at('b', DE_BLOCK.row)} = ${DE_BLOCK_SPAN}
@@ -227,6 +238,7 @@ export function createEmployeeQueries(db: PersistenceDb): EmployeeQueries {
     },
 
     async approvals(scope) {
+      const facts = factsTable()
       const window = sliceWindowOf(scope)
       const ctes = sql`WITH ${unitsCte(db, scope, 'none')}`
       const settled = sql`a.kind = 'de-approval' AND ${at('a', DE_APPROVAL.settledAt)} IS NOT NULL AND ${windowConditions('a', window)}`
@@ -240,6 +252,7 @@ export function createEmployeeQueries(db: PersistenceDb): EmployeeQueries {
         rowsOf(
           db,
           sql`${ctes} ${quantilesSql(
+            db,
             sql`SELECT '' AS g, ${at('a', DE_APPROVAL.waitMs)} AS v
               FROM ${facts} a JOIN u ON u.unit_id = a.unit_id WHERE ${settled}`,
           )}`,
@@ -249,10 +262,12 @@ export function createEmployeeQueries(db: PersistenceDb): EmployeeQueries {
     },
 
     async roundDurations(scope) {
+      const facts = factsTable()
       const window = sliceWindowOf(scope)
       const found = await rowsOf(
         db,
         sql`WITH ${unitsCte(db, scope, 'none')} ${quantilesSql(
+          db,
           sql`SELECT ${at('r0', DE_ROUND.workItem)} AS g, ${at('r0', DE_ROUND.durationMs)} AS v
             FROM ${facts} r0 JOIN u ON u.unit_id = r0.unit_id
             WHERE r0.kind = 'de-round' AND ${at('r0', DE_ROUND.workItem)} IS NOT NULL
@@ -263,6 +278,7 @@ export function createEmployeeQueries(db: PersistenceDb): EmployeeQueries {
     },
 
     async roundsByItem(scope) {
+      const facts = factsTable()
       const window = sliceWindowOf(scope)
       const found = await rowsOf(
         db,
@@ -283,6 +299,7 @@ export function createEmployeeQueries(db: PersistenceDb): EmployeeQueries {
     },
 
     async cycle(scope) {
+      const facts = factsTable()
       const window = sliceWindowOf(scope)
       const ctes = sql`WITH ${unitsCte(db, scope, 'none')}`
       const boundary = at('c', DE_CASE.boundaryAt)
@@ -298,6 +315,7 @@ export function createEmployeeQueries(db: PersistenceDb): EmployeeQueries {
         rowsOf(
           db,
           sql`${ctes} ${quantilesSql(
+            db,
             sql`SELECT '' AS g, (CASE WHEN ${boundary} > u.started_at THEN ${boundary} - u.started_at ELSE 0 END) AS v
               ${mergedCases} AND ${boundary} IS NOT NULL`,
           )}`,
@@ -305,13 +323,14 @@ export function createEmployeeQueries(db: PersistenceDb): EmployeeQueries {
         rowsOf(
           db,
           sql`${ctes} ${quantilesSql(
+            db,
             sql`SELECT '' AS g, (CASE WHEN u.ended_at > ${boundary} THEN u.ended_at - ${boundary} ELSE 0 END) AS v
               ${mergedCases} AND ${boundary} IS NOT NULL`,
           )}`,
         ),
         rowsOf(
           db,
-          sql`${ctes} ${quantilesSql(sql`SELECT '' AS g, u.wait_ms AS v ${mergedCases}`)}`,
+          sql`${ctes} ${quantilesSql(db, sql`SELECT '' AS g, u.wait_ms AS v ${mergedCases}`)}`,
         ),
       ])
       return {

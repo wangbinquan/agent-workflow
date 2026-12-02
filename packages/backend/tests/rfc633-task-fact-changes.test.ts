@@ -87,7 +87,7 @@ describeEachProvider('RFC-633 task-execution fact changes', (harness) => {
         id,
         taskId: TASK_ID,
         nodeId: 'node-a',
-        status: 'running',
+        status: 'pending',
         cause: 'initial',
       })
     await harness.session.transaction(async (tx) => {

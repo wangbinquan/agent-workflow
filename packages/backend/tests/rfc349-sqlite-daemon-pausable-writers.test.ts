@@ -58,6 +58,10 @@ const PAUSABLE_WRITERS = [
  * `sqlite-source-mutated` 收场。
  */
 const INSTANCE_WRITERS = [
+  {
+    id: 'observation-statistics-readers',
+    factory: 'observationStatisticsReadersBindings.runtimeFactory',
+  },
   { id: 'observation-hint-merger', factory: 'observationHintMergerRuntimeFactory' },
   { id: 'observation-version-poller', factory: 'observationVersionPollerRuntimeFactory' },
 ] as const

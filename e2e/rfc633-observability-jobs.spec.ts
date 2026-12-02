@@ -72,7 +72,7 @@ test('a custom window is computed by a job: shared by the same request, followed
   expect(summary.totals.costNano).toBeGreaterThan(0)
   expect(summary.coverage.complete).toBe(true)
   expect(Object.keys(summary.breakdowns)).toEqual(
-    expect.arrayContaining(['type', 'stage', 'cause']),
+    expect.arrayContaining(['type', 'capability', 'cause']),
   )
   expect(done.result!.actual).not.toBeNull()
   // Whether units of the window changed since is said (the rule itself is locked by the backend

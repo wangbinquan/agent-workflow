@@ -169,14 +169,46 @@ them in SQL (design/RFC-633-observability-complete-live-statistics). What that m
 deployment:
 
 - **Database**: at about 100,000 tasks a week, use PostgreSQL. SQLite carries about 10,000 tasks a
-  week (proposal §6 budgets; the measured figures of plan T19 go below once taken).
-- **Volume**: on PostgreSQL a full year at 100,000 tasks a week takes about 25–30 GB of projection
-  rows (0.3–1 % of the raw facts); SQLite about a tenth of that at its scale. Backups grow by the
-  same amount. Units are kept 366 days after they ended (`observation-retention`).
+  week (proposal §6 budgets; T19 strict measurements below).
+- **Volume**: measured at full scale in `packages/backend/tests/rfc633-scale-and-load.test.ts`
+  (`AW_PERF_STRICT=1`, multi-kind facts covering `call-slice`, `model-slice`, `execution`,
+  `gate-round`, `unit-wait`, `stage-wait`, `invoked`, and `observation_unit_viewers`), a full year
+  of 5,200,000 projected units (~18.8M fact rows) on PostgreSQL 17 takes ~25.0–25.2 GiB
+  (`~5.0 KiB/unit`, matching the design's 25–30 GB estimate); 520,000 projected units (~1.88M fact
+  rows) on SQLite takes ~1.01–1.03 GiB (`~2.0 KiB/unit`). Backups grow by the same amount. Units
+  are kept 366 days after they ended (`observation-retention`).
+- **PostgreSQL sizing note**: at 5.2M projected units (~25 GiB), allocate realistic shared memory
+  and buffers (`--shm-size=2g`, `shared_buffers=4GB`, `work_mem=64MB`,
+  `effective_cache_size=12GB`, `max_wal_size=6GB`, `checkpoint_timeout=15min`); Docker's default
+  64 MiB `/dev/shm` can exhaust POSIX DSM under concurrent parallel queries.
 - **After an upgrade** the tables start empty; the history backfill fills them from the newest
   units back, while the page shows "历史统计建立中 x%" for windows it has not reached yet.
 - **Health**: `GET /health` reports `statistics` — the live delay, the background backlog, units
   whose statistics failed and the two consumers' dead letters.
+
+### T19 full-scale measurements (`AW_PERF_STRICT=1`, 2026-12-01, 10 CPUs · 32 GiB RAM)
+
+Measured with the multi-kind projection fixture (`call-slice`, `model-slice`, `execution`,
+`gate-round`, `unit-wait`, `stage-wait`, `invoked`), real T11 `page` & `jobs` SQLite read Workers,
+and real 4-hop live pipeline (`observation-hint-merger` 100 ms → `observation-projection` →
+`observation-version-poller` → view catch-up). PostgreSQL 17 ran in Docker with `--shm-size=2g`,
+`shared_buffers=4GB`, `work_mem=64MB`, `effective_cache_size=12GB`, `max_wal_size=6GB`,
+`checkpoint_timeout=15min`.
+
+| metric                                                      | SQLite (520,000 units, WAL + T11 read Workers) |                     PostgreSQL 17 (5,200,000 units) | proposal §6 budget |
+| ----------------------------------------------------------- | ---------------------------------------------: | --------------------------------------------------: | ------------------ |
+| fixed-period open across 35 s SWR bucket slide (6 views)    |                                       `5–6 ms` |                                            `1–2 ms` | `< 2,000 ms`       |
+| cold `all-7d` / `all-7d-compare`                            |                               `370` / `445 ms` |                                `2,779` / `3,079 ms` | SWR `< 2,000 ms`   |
+| cold `type-wf-7d` / `cap-wf0-30d`                           |                               `404` / `338 ms` |                                `3,187` / `3,158 ms` | SWR `< 2,000 ms`   |
+| cold `all-30d` / `all-90d`                                  |                           `1,316` / `3,877 ms` |                              `10,653` / `27,054 ms` | SWR on open        |
+| `live` / `units` by cost (30 d) / `invoked`                 |                     `26.0` / `17.0` / `1.4 ms` |                       `247.6` / `378.1` / `10.9 ms` | `live < 1,000 ms`  |
+| custom 365-day job via `observation.jobs` (all breakdowns)  |                          `34.1 s` (`0.57 min`) |                              `223.4 s` (`3.72 min`) | `< 5 min`          |
+| 4-hop live pipeline p95 (commit → view)                     |     `1.55 s` (`92` / `13` / `10` / `1,515 ms`) |         `9.52 s` (`98` / `186` / `11` / `9,326 ms`) | `< 10,000 ms`      |
+| write latency under 5-view live refresh (p95 / p99 vs base) |       `9.9→10.5 ms` (`1.06×`) / `10.4→15.1 ms` | `77.3→74.6 ms` (`0.96×`) / `88.0→84.4 ms` (`0.96×`) | `≤ 1.2×` (+5/10ms) |
+| write latency under active backfill (p95 / p99 vs base)     |                 `9.9→15.7 ms` / `10.4→19.4 ms` | `77.3→68.3 ms` (`0.88×`) / `88.0→79.4 ms` (`0.90×`) | `≤ 1.2×` (+5/10ms) |
+| event-loop max gap (active / backfill)                      |                          `24.0 ms` / `52.6 ms` |                                `7.2 ms` / `31.3 ms` | `≤ 100 ms`         |
+| backfill sample throughput & full extrapolation             |               `10,000` @ `53.6 u/s` (`2.69 h`) |                   `50,000` @ `358.1 u/s` (`4.03 h`) | `< 12 h` / `< 6 h` |
+| projection storage (WAL delta / dead tuples / autovacuum)   |                        `1,013.8 → 1,056.1 MiB` | `25.04 → 25.25 GiB` (`669.2 MiB` / `98,778` / `13`) | ~25–30 GB est.     |
 
 ## Re-running
 

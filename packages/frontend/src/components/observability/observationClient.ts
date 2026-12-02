@@ -358,13 +358,17 @@ export const observationRequests = {
  * without the parts a job does not take (it computes every breakdown and the first page of
  * everything at once).
  */
-export function observationJobBody(args: ObservationSummaryArgs): Record<string, unknown> {
+export function observationJobBody(
+  args: ObservationSummaryArgs,
+  options?: { readonly force?: boolean },
+): Record<string, unknown> {
   return {
     ...scopeQuery(args.position),
     ...onlyQuery(args.only),
     ...windowQuery(args.window),
     compare: args.compare,
     ...(args.compare === 'version' && args.split !== null ? { split: args.split } : {}),
+    ...(options?.force === true ? { force: true } : {}),
   }
 }
 
@@ -431,8 +435,11 @@ export const observationStatsApi = {
    * same scope, window and viewer already have when there is one, so leaving the page and coming
    * back finds the same progress or result by asking again.
    */
-  startJob: (args: ObservationSummaryArgs, signal?: AbortSignal) =>
-    api.post<ObservationJob>(`${BASE}/jobs`, observationJobBody(args), signal),
+  startJob: (
+    args: ObservationSummaryArgs,
+    signal?: AbortSignal,
+    options?: { readonly force?: boolean },
+  ) => api.post<ObservationJob>(`${BASE}/jobs`, observationJobBody(args, options), signal),
   job: (id: string, signal?: AbortSignal) =>
     api.get<ObservationJob>(jobPath(id), undefined, signal),
   /** Drops the caller's interest; the job stops only when nobody else watches it. */

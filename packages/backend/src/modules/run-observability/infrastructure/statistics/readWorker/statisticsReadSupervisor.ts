@@ -73,6 +73,8 @@ export interface StatisticsReadSupervisorOptions {
   readonly restartMaxMs?: number
   /** A Worker that served this long restarts from `restartBaseMs` again (default 30 s). */
   readonly stableMs?: number
+  /** Start paused without spawning a Worker until `resume()` (passive composition). */
+  readonly startPaused?: boolean
   readonly now?: () => number
   readonly setTimer?: (fn: () => void, ms: number) => unknown
   readonly clearTimer?: (handle: unknown) => void
@@ -145,7 +147,7 @@ export function startStatisticsReadSupervisor(
   let current: Generation | null = null
   /** Workers asked to end (paused, closed or replaced) that have not ended yet. */
   const retiring = new Set<Generation>()
-  let paused = false
+  let paused = options.startPaused ?? false
   let closed = false
   let attempt = 0
   let restartTimer: unknown = null
@@ -361,7 +363,7 @@ export function startStatisticsReadSupervisor(
     return Promise.all([...retiring].map((gen) => gen.ended)).then(() => undefined)
   }
 
-  spawn()
+  if (!paused) spawn()
 
   return Object.freeze({
     call(port: string, method: string, args: readonly unknown[]): Promise<unknown> {

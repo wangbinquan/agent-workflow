@@ -33,7 +33,11 @@ export interface StatisticsReadPorts {
   readonly listLive: ProjectedListQueries['live']
   readonly listScopes: ProjectedListQueries['scopes']
   readonly listActual: ProjectedListQueries['actual']
-  readonly listDefinitions: { readonly definitions: ProjectedListQueries['definitions'] }
+  readonly listDefinitions: {
+    readonly definitions: ProjectedListQueries['definitions']
+    readonly workgroupRosters: NonNullable<ProjectedListQueries['workgroupRosters']>
+    readonly employeeTypes: NonNullable<ProjectedListQueries['employeeTypes']>
+  }
   /** A workgroup's and a digital employee's own numbers (`KindStatistics`). */
   readonly workgroup: WorkgroupQueries
   readonly employee: EmployeeQueries
@@ -51,7 +55,11 @@ export function buildStatisticsReadPorts(db: PersistenceDb): StatisticsReadPorts
     listLive: lists.live,
     listScopes: lists.scopes,
     listActual: lists.actual,
-    listDefinitions: { definitions: (keys) => lists.definitions(keys) },
+    listDefinitions: {
+      definitions: (keys) => lists.definitions(keys),
+      workgroupRosters: (unitIds, variant) => lists.workgroupRosters!(unitIds, variant),
+      employeeTypes: (unitIds) => lists.employeeTypes!(unitIds),
+    },
     workgroup: createWorkgroupQueries(db),
     employee: createEmployeeQueries(db),
   }
@@ -66,5 +74,8 @@ export function listQueriesOf(ports: StatisticsReadPorts): ProjectedListQueries 
     scopes: ports.listScopes,
     actual: ports.listActual,
     definitions: (keys) => ports.listDefinitions.definitions(keys),
+    workgroupRosters: (unitIds, variant) =>
+      ports.listDefinitions.workgroupRosters(unitIds, variant),
+    employeeTypes: (unitIds) => ports.listDefinitions.employeeTypes(unitIds),
   }
 }

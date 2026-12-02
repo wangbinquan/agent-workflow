@@ -351,6 +351,9 @@ function control(mode: Mode, scenario: Scenario, options: { fail?: Stage; hold?:
       log('nodeRunLineageColumns', value, task, value === record)
       return { continuationSlotKey: 'lineage-key', lineageSlotPathJson: '[{"mint":"frame"}]' }
     },
+    taskFactsChangedAfterCommit() {
+      // RFC-633: queues an after-commit statistics hint; does not alter mint steps or events.
+    },
   }
   for (const operation of ['and', 'eq', 'inArray', 'isNull', 'lt', 'or']) {
     ports[operation] = (...args: unknown[]) => ({ operation, args })
