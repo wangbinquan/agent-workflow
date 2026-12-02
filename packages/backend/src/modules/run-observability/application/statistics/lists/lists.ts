@@ -6,6 +6,7 @@ import type { ScopeLoader } from '../../process/scopeLoader'
 import type { ProcessSources } from '../../process/sources'
 import { createProjectedActual } from './actual'
 import { createProjectedCalls } from './callTable'
+import { EVER_PHASE } from './listCommon'
 import { createDeliveryHandlers, createProjectedLive, type DeliveryHandlers } from './live'
 import type { ListCoverage, ProjectedListQueries } from './ports'
 import { createProjectedScopes } from './scopes'
@@ -19,7 +20,10 @@ export interface ProjectedListsDeps {
   readonly queries: ProjectedListQueries
   readonly coverage: ListCoverage
   /** Actual spend asks for the tasks it cannot place yet to be projected first. */
-  readonly markForProjection: (taskIds: readonly string[]) => Promise<void>
+  readonly markForProjection: (
+    taskIds: readonly string[],
+    when: 'backfilling' | 'live',
+  ) => Promise<void>
   readonly clock: () => number
   /** Stage names; by default from the definitions saved with the units, rosters and manifests. */
   readonly catalogues?: StageCatalogues
@@ -68,6 +72,7 @@ export function createProjectedLists(
       queries: deps.queries.actual,
       coverage: deps.coverage,
       markForProjection: deps.markForProjection,
+      seenEver: (scope) => deps.queries.units.seen(scope, EVER_PHASE),
       clock: deps.clock,
     }),
   }

@@ -49,9 +49,7 @@ export function dataNoteLines(
     )
   // RFC-633 §4 step 7: units whose statistics failed count with their last numbers, or not at all.
   if (coverage !== undefined && coverage.failedUnits > 0)
-    lines.push(
-      t('observation.notes.failedUnits', { count: count(coverage.failedUnits, language), noun }),
-    )
+    lines.push(t('observation.notes.failedUnits', { count: count(coverage.failedUnits, language) }))
   return lines
 }
 

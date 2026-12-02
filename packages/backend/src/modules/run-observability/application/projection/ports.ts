@@ -28,7 +28,12 @@ export interface ClaimedUnit {
   readonly unitKind: ProjectionUnitKind
   /** The mark sequence at the claim: clearing compares against it (design §4 step 4). */
   readonly claimedSeq: number
-  /** When this claim was taken: if dirty_seq moved before write, dirty_first_at resets to this (design §4 step 4). */
+  /**
+   * When this claim was taken. If dirty_seq moved before the write, dirty_first_at resets to it
+   * (design §4 step 4). And a write for a unit that was projected after this moment writes
+   * nothing: the lease ran out, someone else claimed the unit and has written what it read later
+   * (design §4 step 1). Absent: the write is not checked.
+   */
   readonly claimedAt?: number
   readonly reason: ProjectionMarkReason | null
   readonly rowState: ProjectionRowState
@@ -84,6 +89,11 @@ export interface ProjectionWriteResult {
 export interface ArchiveReadinessRow {
   readonly unitId: string
   readonly rowState: ProjectionRowState
+  /**
+   * A task that belongs to no unit: the case it serves as a host or tool task, as its lookup
+   * named it when it was projected (design §4 step 2); null for any other task.
+   */
+  readonly hostCaseId: string | null
   readonly current: boolean
   readonly failed: boolean
   readonly terminalAt: number | null
@@ -112,6 +122,8 @@ export interface ProjectionStore {
   }): Promise<readonly ClaimedUnit[]>
   existing(unitIds: readonly string[]): Promise<ReadonlyMap<string, ExistingProjection>>
   write(outcomes: readonly ProjectionOutcome[], now: number): Promise<ProjectionWriteResult>
+  /** Hand claimed units back at once (a slice that failed as a whole): their marks stay. */
+  unclaim(unitIds: readonly string[], owner: string): Promise<void>
   /**
    * Design §7.2 steps 1–4, inside the deletion transaction. Accepts caller-expanded `extraMarks`
    * (e.g. surviving ancestors and their holders) so tombstones, referencing units, and extra marks
@@ -169,8 +181,11 @@ export interface ProjectionStore {
     readonly now: number
     readonly limit: number
   }): Promise<number>
-  /** True while any live-priority mark (`transition`/`live`/`sweep`/`review`) still waits. */
-  hasPendingLiveMarks(): Promise<boolean>
+  /**
+   * True while a live-priority mark (`transition`/`live`/`sweep`/`review`) still waits; with
+   * `firstMarkedBy`, only marks that have been waiting since that moment or longer.
+   */
+  hasPendingLiveMarks(firstMarkedBy?: number): Promise<boolean>
   /** Definitions saved with projected units, by key. */
   definitions(
     keys: readonly Pick<ProjectedDefinitionRow, 'subjectKind' | 'subjectId' | 'revision'>[],

@@ -167,12 +167,18 @@ export type StageHintTotals = Pick<
   | 'failedRuns'
 >
 
+const byStageKey = (a: readonly [string, unknown], b: readonly [string, unknown]): number =>
+  a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0
+
 /** The stage facts the hint rules read, from raw stage totals. */
 export function stageHintFacts(
   totals: ReadonlyMap<string, StageHintTotals>,
   extra: (key: string) => Partial<HintFacts['stages'][number]> = () => ({}),
 ): HintFacts['stages'] {
-  return [...totals].map(([key, entry]) => {
+  // In key order: the hint rules name the worst stage, and of two equally bad ones the first
+  // (`hints.ts` `worst`). The order the totals were added up in depends on where they come from
+  // (units in memory, rows of a database), so it must not decide which stage a hint names.
+  return [...totals].sort(byStageKey).map(([key, entry]) => {
     const top = [...entry.failureCodes].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]
     const failures = sum([...entry.failureCodes.values()])
     return {

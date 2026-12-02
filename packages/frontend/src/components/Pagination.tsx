@@ -7,6 +7,11 @@ import { useTranslation } from 'react-i18next'
 
 import { NumberInput } from '@/components/Form'
 
+/** The number of pages of a paged list; one even when it is empty. */
+export function pageCountOf(page: { readonly total: number; readonly pageSize: number }): number {
+  return Math.max(1, Math.ceil(page.total / Math.max(1, page.pageSize)))
+}
+
 export function Pagination(props: {
   page: number
   pageCount: number
@@ -47,7 +52,9 @@ export function Pagination(props: {
         type="button"
         className="btn btn--sm"
         disabled={prevDisabled}
-        onClick={() => props.onPageChange(props.page - 1)}
+        // A list that shrank under a later page leaves that page past the end: "previous" goes
+        // to the last page there is, not one step back into nothing.
+        onClick={() => props.onPageChange(Math.min(props.page - 1, safePageCount))}
       >
         {t('common.pagination.prev')}
       </button>

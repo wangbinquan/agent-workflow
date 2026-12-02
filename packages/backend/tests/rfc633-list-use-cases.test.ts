@@ -36,6 +36,7 @@ import {
   causesOfGroup,
   createProjectedCalls,
 } from '@/modules/run-observability/application/statistics/lists/callTable'
+import { offsetOf } from '@/modules/run-observability/application/statistics/lists/listCommon'
 import {
   createProjectedLive,
   createDeliveryHandlers,
@@ -286,13 +287,19 @@ const seenOf = (units: readonly ListUnitRef[], name: string | null = null): List
       : { name, startedAt: units[0].startedAt, unitId: units[0].unitId },
 })
 
+/** The phase the lists ask for when a capability has no unit where they read (`EVER_PHASE`). */
+const EVER: ListPhase = { kind: 'window', window: { from: 0, to: Number.MAX_SAFE_INTEGER } }
+const ever = (phase: ListPhase): boolean =>
+  phase.kind === 'window' && phase.window.to === Number.MAX_SAFE_INTEGER
+
 // --- the unit list ----------------------------------------------------------------------------------
 
 function fakeUnitQueries(input: {
   readonly rows: readonly ListUnitRow[]
   readonly gates?: readonly ListGateRow[]
   readonly waits?: readonly ListWaitRow[]
-  readonly seen?: ListSeen
+  /** What the units of a phase are; one answer for every phase, or one by phase. */
+  readonly seen?: ListSeen | ((phase: ListPhase) => ListSeen)
 }) {
   const pages: UnitListQuery[] = []
   const seen: [ListScope, ListPhase][] = []
@@ -300,6 +307,7 @@ function fakeUnitQueries(input: {
   const queries: UnitListQueries = {
     async seen(scope, phase) {
       seen.push([scope, phase])
+      if (typeof input.seen === 'function') return input.seen(phase)
       return input.seen ?? seenOf(input.rows)
     },
     async newest() {
@@ -411,6 +419,40 @@ describe('RFC-633 the unit list over the projection', () => {
       window: { from: T0, to: T0 + 7 * DAY },
       status: 'failed',
     })
+  })
+
+  // Takeover review (2026-12-02), C-F5: these three lists read the units that have not ended —
+  // the very units "当前" reads — but only "当前" waited for them to be projected after an upgrade.
+  // The lists answered at once with the few units projected so far, as if that were all of them.
+  test('running, waiting and interrupted are refused until every unit that has not ended is projected; the other statuses are not', async () => {
+    const pending = coverageOf({ unfinishedProjected: false })
+    for (const status of ['running', 'waiting', 'interrupted'] as const) {
+      const fake = fakeUnitQueries({ rows: [] })
+      expect(
+        await rejection(
+          unitsOf({ queries: fake.queries, coverage: pending })(admin, unitsQuery({ status })),
+        ),
+      ).toEqual({
+        name: 'ConflictError',
+        code: OBSERVATION_NOT_COVERED_CODE,
+        status: 409,
+        details: { reason: 'unfinished', coverage: pending },
+      })
+      expect(fake.pages).toEqual([])
+    }
+    // A window is covered or not by the backfill alone.
+    const fake = fakeUnitQueries({ rows: [] })
+    const page = await unitsOf({ queries: fake.queries, coverage: pending })(
+      admin,
+      unitsQuery({ status: 'failed' }),
+    )
+    expect(page!.coverage).toEqual(pending)
+    // An account that may read nothing gets its empty list, not a refusal.
+    const empty = await unitsOf({ queries: fake.queries, coverage: pending })(
+      nobody,
+      unitsQuery({ status: 'running' }),
+    )
+    expect(empty!.total).toBe(0)
   })
 
   test('the request reaches the adapter: scope, viewer, folded search, sort and page', async () => {
@@ -667,6 +709,30 @@ describe('RFC-633 the unit list over the projection', () => {
     })(admin, unitsQuery({ type: 'workflow', capability: 'wf-x' }))
     expect(missing).toBeNull()
 
+    // Takeover review (2026-12-02, implementation gate): a capability whose units all lie outside
+    // the window — archived ones count, their tasks are gone — is known by the units it ever had.
+    // Its summary answered an empty summary while this list answered "not found" beside it.
+    const phases: ListPhase[] = []
+    const elsewhere = fakeUnitQueries({
+      rows: [],
+      seen: (phase) => {
+        phases.push(phase)
+        return ever(phase) ? seenOf(units, 'Team Old') : seenOf([])
+      },
+    })
+    const known = await unitsOf({ queries: elsewhere.queries })(
+      admin,
+      unitsQuery({ type: 'workgroup', capability: 'g-1' }),
+    )
+    expect(known!.scope.capability).toEqual({
+      type: 'workgroup',
+      id: 'g-1',
+      name: 'Team Old',
+      deleted: false,
+    })
+    expect(known!.total).toBe(0)
+    expect(phases).toEqual([{ kind: 'window', window: { from: T0, to: T0 + 7 * DAY } }, EVER])
+
     const platform = await unitsOf({ queries: fakeUnitQueries({ rows: [] }).queries })(
       admin,
       unitsQuery({ type: 'platform', capability: 'commit-push' }),
@@ -745,11 +811,14 @@ const callOf = (over: Partial<CallRow> & { id: string }): CallRow => ({
 function fakeCallQueries(input: {
   readonly rows: readonly ListCallRow[]
   readonly units?: readonly ListUnitRef[]
+  /** The units of a phase, by phase; by default those of `units`, whatever the phase. */
+  readonly seen?: (phase: ListPhase) => ListSeen
 }) {
   const pages: CallTableQuery[] = []
   const newest: [ListScope, ListPhase, number][] = []
   const queries: CallTableQueries = {
-    async seen() {
+    async seen(_scope, phase) {
+      if (input.seen !== undefined) return input.seen(phase)
       return seenOf(input.units ?? [unitRef({ unitId: 'U1' })])
     },
     async newest(scope, phase, limit) {
@@ -953,6 +1022,73 @@ describe('RFC-633 the call table over the projection', () => {
       capabilityName: 'Release flow',
       models: [{ model: 'sonnet', costNano: null }],
     })
+    // A unit that is not archived says nothing about it.
+    expect(page!.items[0]!.unit).not.toHaveProperty('archived')
+  })
+
+  // Takeover review (2026-12-02), C-F4: the unit list, the breakdowns and the alerts marked an
+  // archived unit; the call table did not, so the page drew its name as a link — into "找不到".
+  test('a call of an archived unit says the unit is archived', async () => {
+    const archived = unitRef({ unitId: 'U-old', archived: true })
+    const fake = fakeCallQueries({
+      rows: [
+        {
+          call: callOf({ id: 'c-old', nodeRunId: null }),
+          models: [],
+          place: { unit: archived, stageKey: null, cause: 'first' },
+        },
+      ],
+    })
+    const page = await callsOf({ queries: fake.queries })(admin, callsQuery())
+    expect(page!.items[0]!.unit).toEqual({
+      type: 'workflow',
+      id: 'U-old',
+      name: 'unit U-old',
+      archived: true,
+    })
+  })
+
+  // Takeover review (2026-12-02), C-F6: a page number large enough made the offset exceed what a
+  // number holds exactly; the database refused it, and the request answered 500.
+  test('a page number no list reaches reads an offset no row is at, and answers an empty page', async () => {
+    expect(offsetOf(1, 50)).toBe(0)
+    expect(offsetOf(3, 50)).toBe(100)
+    expect(offsetOf(0, 50)).toBe(0)
+    expect(offsetOf(Number.MAX_SAFE_INTEGER, 50)).toBe(Number.MAX_SAFE_INTEGER)
+    const fake = fakeCallQueries({ rows: [] })
+    const page = await callsOf({ queries: fake.queries })(
+      admin,
+      callsQuery({ page: Number.MAX_SAFE_INTEGER }),
+    )
+    expect(fake.pages[0]).toMatchObject({ offset: Number.MAX_SAFE_INTEGER, limit: 50 })
+    expect(page!.items).toEqual([])
+  })
+
+  // Takeover review (2026-12-02, implementation gate): as for the unit list.
+  test('a capability with no unit in the window is known by the units it ever had; one nothing knows is not found', async () => {
+    const old = unitRef({ unitId: 'g-old', type: 'workgroup', capability: 'g-1', subjectId: 'g-1' })
+    const elsewhere = fakeCallQueries({
+      rows: [],
+      seen: (phase) => (ever(phase) ? seenOf([old], 'Team Old') : seenOf([])),
+    })
+    const page = await callsOf({ queries: elsewhere.queries })(
+      admin,
+      callsQuery({ type: 'workgroup', capability: 'g-1' }),
+    )
+    expect(page!.scope.capability).toEqual({
+      type: 'workgroup',
+      id: 'g-1',
+      name: 'Team Old',
+      deleted: false,
+    })
+    expect(page!.items).toEqual([])
+    const unknown = fakeCallQueries({ rows: [], seen: () => seenOf([]) })
+    expect(
+      await callsOf({ queries: unknown.queries })(
+        admin,
+        callsQuery({ type: 'workgroup', capability: 'g-x' }),
+      ),
+    ).toBeNull()
   })
 
   test('cause helpers', () => {
@@ -1058,7 +1194,9 @@ describe('RFC-633 right now over the projection', () => {
     ).toMatchObject({
       code: 'observation-not-covered',
       status: 409,
-      details: { reason: 'backfill', coverage: pending },
+      // Takeover review F-F8: its own reason — "right now" has no time range the backfill could
+      // reach, and the page said "this time range is earlier than the history built so far".
+      details: { reason: 'unfinished', coverage: pending },
     })
   })
 
@@ -1477,15 +1615,17 @@ describe('RFC-633 actual spend over the projection', () => {
     readonly queries: ActualQueries
     readonly coverage?: ObservationCoverage
     readonly sources?: ProcessSources
-    readonly marked?: string[][]
+    readonly marked?: (readonly [readonly string[], string])[]
+    readonly seenEver?: (scope: ListScope) => Promise<ListSeen>
   }) =>
     createProjectedActual({
       sources: input.sources ?? sourcesOf(),
       queries: input.queries,
       coverage: coverageSource(input.coverage).coverage,
-      markForProjection: async (taskIds) => {
-        input.marked?.push([...taskIds])
+      markForProjection: async (taskIds, when) => {
+        input.marked?.push([[...taskIds], when])
       },
+      ...(input.seenEver === undefined ? {} : { seenEver: input.seenEver }),
       clock: () => NOW,
     })
 
@@ -1540,10 +1680,12 @@ describe('RFC-633 actual spend over the projection', () => {
     })
   })
 
-  test('calls the projection cannot place yet: their tasks are asked for, and the window is not covered', async () => {
-    const marked: string[][] = []
+  test('calls the projection cannot place yet, while the backfill runs: their tasks are asked for ahead of it, and the window is not covered', async () => {
+    const marked: (readonly [readonly string[], string])[] = []
     const actual = actualOf({
       queries: fakeActualQueries({ missingTaskIds: ['M1', 'P1'] }).queries,
+      // The backfill has reached the window, and is still going.
+      coverage: coverageOf({ complete: false, coveredFrom: T0 - DAY }),
       marked,
     })
     expect(await rejection(actual(admin, actualQuery()))).toMatchObject({
@@ -1551,7 +1693,7 @@ describe('RFC-633 actual spend over the projection', () => {
       code: OBSERVATION_NOT_COVERED_CODE,
       details: { reason: 'backfill' },
     })
-    expect(marked).toEqual([['M1', 'P1']])
+    expect(marked).toEqual([[['M1', 'P1'], 'backfilling']])
     const early = await rejection(
       actualOf({
         queries: fakeActualQueries().queries,
@@ -1562,6 +1704,34 @@ describe('RFC-633 actual spend over the projection', () => {
       code: OBSERVATION_NOT_COVERED_CODE,
       details: { reason: 'backfill' },
     })
+  })
+
+  // Takeover review (2026-12-02), C-F1 / E-F1: with the history complete, a call whose task is not
+  // projected yet is a unit a moment away from its first projection. Refusing the whole window for
+  // it (409, "历史统计建立中") blanked the actual-spend card whenever a task had just started, and
+  // failed every custom-period job that happened to run then.
+  test('calls the projection cannot place yet, once the history is complete: asked for as live work, and the rest is answered', async () => {
+    const marked: (readonly [readonly string[], string])[] = []
+    const actual = actualOf({
+      queries: fakeActualQueries({
+        missingTaskIds: ['M1'],
+        buckets: [
+          {
+            start: T0,
+            spend: {
+              ...NO_SPEND,
+              calls: 2,
+              costNano: 20,
+              tokens: { ...NO_SPEND.tokens, input: 2 },
+            },
+          },
+        ],
+      }).queries,
+      marked,
+    })
+    const answer = await actual(admin, actualQuery())
+    expect(answer!.totals.calls).toBe(2)
+    expect(marked).toEqual([[['M1'], 'live']])
   })
 
   test('the answer: buckets of the window with the totals their sum, earlier and detached parts, labels', async () => {
@@ -1650,6 +1820,41 @@ describe('RFC-633 actual spend over the projection', () => {
       queries: fakeActualQueries({ seen: { units: 0, newestFrozenName: null } }).queries,
     })(admin, actualQuery({ type: 'workflow', capability: 'wf-x' }))
     expect(missing).toBeNull()
+    // Takeover review (2026-12-02, implementation gate): no call in the window, its tasks
+    // archived (the facts know none) — but the projection holds units of it: found, as its
+    // summary and its other lists are.
+    const scopes: ListScope[] = []
+    const archived = await actualOf({
+      queries: fakeActualQueries({ seen: { units: 0, newestFrozenName: null } }).queries,
+      seenEver: async (scope) => {
+        scopes.push(scope)
+        return seenOf(
+          [unitRef({ unitId: 'g-old', type: 'workgroup', capability: 'g-1', subjectId: 'g-1' })],
+          'Team Old',
+        )
+      },
+    })(admin, actualQuery({ type: 'workgroup', capability: 'g-1' }))
+    expect(archived!.scope.capability).toEqual({
+      type: 'workgroup',
+      id: 'g-1',
+      name: 'Team Old',
+      deleted: false,
+    })
+    expect(scopes).toEqual([
+      {
+        types: ['workgroup'],
+        capability: 'g-1',
+        attribute: null,
+        viewer: { userId: 'u-admin', canReadAll: true },
+      },
+    ])
+    // Nothing it ever had either: still not found.
+    expect(
+      await actualOf({
+        queries: fakeActualQueries({ seen: { units: 0, newestFrozenName: null } }).queries,
+        seenEver: async () => seenOf([]),
+      })(admin, actualQuery({ type: 'workgroup', capability: 'g-x' })),
+    ).toBeNull()
     // Known to the facts only (older than the window): found, named by its newest task.
     const older = await actualOf({
       queries: fakeActualQueries({ seen: { units: 0, newestFrozenName: null } }).queries,

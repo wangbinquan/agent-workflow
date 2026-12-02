@@ -6,6 +6,7 @@
 // newest first; executions, call slices, gate rounds, wrappers, invoked tasks; each in assembly
 // order), so a catalogue completed with them keeps the same order (`completeStages`).
 
+import { PROCESS_UNATTRIBUTED_STAGE } from '@agent-workflow/shared'
 import { sql, type SQL } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -466,6 +467,10 @@ export interface StageReferences {
 const KIND_RANK: Readonly<Record<string, number>> = {
   execution: 0,
   'call-slice': 1,
+  // A call still running has no slice yet, only its place: a stage only such calls reach (system
+  // work after the task ended, a call of no node) is referenced all the same, as the in-memory
+  // engine's slices of running calls made it (design §2.2 #4, §8.1).
+  'call-place': 1,
   'gate-round': 2,
   wrapper: 3,
   invoked: 4,
@@ -510,7 +515,7 @@ export async function queryStageReferences(
       sql`SELECT f.k_stage AS stage, f.k_related AS related, f.kind AS kind, f.b_inherited AS inherited,
           MAX(f.started_at) AS max_started
         FROM ${fromClause}
-        WHERE f.kind IN ('execution', 'call-slice', 'gate-round', 'wrapper', 'invoked', 'run')
+        WHERE f.kind IN ('execution', 'call-slice', 'call-place', 'gate-round', 'wrapper', 'invoked', 'run')
           AND ${windowConditions('f', window)}
         GROUP BY f.k_stage, f.k_related, f.kind, f.b_inherited`,
     )
@@ -523,9 +528,13 @@ export async function queryStageReferences(
         const prev = stageMaxStarted.get(stage)
         if (prev === undefined || maxStarted > prev) stageMaxStarted.set(stage, maxStarted)
       }
-      // What ran: node runs, wrappers, own gates (and their related stages), invoked tasks.
+      // What ran: node runs, wrappers, own gates (and their related stages), and the call nodes of
+      // invoked tasks — not the placeholder stage of a task no call node started
+      // (`kinds/workflow.ts`: `if (descendant.callNodeId !== null) executed.add(...)`), which is
+      // no node of the definition and would be listed as a removed one.
       const inherited = row.inherited === true || row.inherited === 1
-      if (kind === 'run' || kind === 'wrapper' || kind === 'invoked') executed.add(stage)
+      if (kind === 'run' || kind === 'wrapper') executed.add(stage)
+      if (kind === 'invoked' && stage !== PROCESS_UNATTRIBUTED_STAGE) executed.add(stage)
       if (kind === 'gate-round' && !inherited) {
         executed.add(stage)
         if (row.related !== null && row.related !== undefined) executed.add(text(row.related))
@@ -556,7 +565,7 @@ export async function queryStageReferences(
         sql`SELECT f.k_stage AS stage, f.started_at AS started_at, f.unit_id AS unit_id,
             f.kind AS kind, f.seq AS seq
           FROM ${fromClause}
-          WHERE f.kind IN ('execution', 'call-slice', 'gate-round', 'wrapper', 'invoked')
+          WHERE f.kind IN ('execution', 'call-slice', 'call-place', 'gate-round', 'wrapper', 'invoked')
             AND ${windowConditions('f', window)}
             AND f.started_at IN (${joinSql(tsList, ', ')})`,
       )

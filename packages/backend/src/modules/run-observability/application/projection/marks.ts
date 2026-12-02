@@ -86,6 +86,34 @@ export function createMarkCommands(deps: {
  * every 100 ms the remembered ids are marked in one write. Runs on every serving instance (D9),
  * pauses during a database migration freeze with the job that drives it.
  */
+/**
+ * Design §6 — tasks a read could not place: they have calls in the window it was asked for, and
+ * nothing is projected of them yet.
+ *
+ * `backfilling`: the history backfill has not finished, so they may be tasks it has not reached.
+ * They are marked as background work that is claimed ahead of the backfill's own marks
+ * (`archive`), and do not count as live lag (§5.5) — a reader is waiting, the live part is not
+ * behind. `live`: the history is complete, so they are units about to be projected for the first
+ * time anyway; the mark goes the way of every other change, with what holds them.
+ */
+export function createReadMarks(deps: {
+  readonly changes: ProcessFactChangeSink
+  readonly store: Pick<ProjectionStore, 'mark'>
+  readonly clock: () => number
+}): (taskIds: readonly string[], when: 'backfilling' | 'live') => Promise<void> {
+  return async (taskIds, when) => {
+    if (taskIds.length === 0) return
+    if (when === 'live') {
+      deps.changes.changed({ taskIds, urgency: 'live' })
+      return
+    }
+    await deps.store.mark(
+      taskIds.map((unitId): UnitMark => ({ unitId, unitKind: 'task', reason: 'archive' })),
+      deps.clock(),
+    )
+  }
+}
+
 export function createHintMerger(deps: {
   readonly marks: MarkCommands
   /**

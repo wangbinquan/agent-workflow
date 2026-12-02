@@ -349,6 +349,205 @@ describeEachProvider('RFC-633 projection pipeline — the projector', (harness) 
     expect(waiting(bad)).toBe(true)
   })
 
+  // Takeover review (2026-12-02), A-F2. The loaders' failures were already one unit's own (above);
+  // everything after them was not: facts that could not be turned into rows, or rows the database
+  // refused, threw out of the whole slice. Nothing of it was written, no failure was counted, and
+  // the same slice was claimed and thrown again when its lease ran out — for good. A unit marked
+  // by the backfill stopped the backfill behind it.
+  test('facts that cannot be turned into rows fail their unit alone; the others are written', async () => {
+    const w = world(harness, {
+      tasks: [workflowTask('good-1'), workflowTask('bad'), workflowTask('good-2')],
+    })
+    const usage = [callOf({ tokenClasses: tokens(10) })]
+    w.planned.plans.set('good-1', { facts: taskFacts('good-1', { usage }) })
+    w.planned.plans.set('bad', {
+      facts: taskFacts('bad', { usage }),
+      sourceTaskOfRow: () => {
+        throw new Error('this row has no place')
+      },
+    })
+    w.planned.plans.set('good-2', { facts: taskFacts('good-2', { usage }) })
+    await w.store.mark(
+      ['good-1', 'bad', 'good-2'].map((unitId) => ({
+        unitId,
+        unitKind: 'task' as const,
+        reason: 'transition' as const,
+      })),
+      T0,
+    )
+    const run = await drain(w)
+    expect({ written: run.written, failed: run.failed }).toEqual({ written: 2, failed: 1 })
+    expect(await unitOfDb(harness.db, 'good-1')).toMatchObject({ rowState: 'projected', calls: 1 })
+    expect(await unitOfDb(harness.db, 'good-2')).toMatchObject({ rowState: 'projected', calls: 1 })
+    const bad = await unitOfDb(harness.db, 'bad')
+    expect(bad).toMatchObject({ rowState: 'placeholder', failures: 1, failureState: null })
+    expect(waiting(bad)).toBe(true)
+    // It is tried again (after its back-off), and written once its facts are right.
+    w.planned.plans.set('bad', { facts: taskFacts('bad', { usage }) })
+    w.clock.advance(60_000)
+    const again = await drain(w)
+    expect({ written: again.written, failed: again.failed }).toEqual({ written: 1, failed: 0 })
+    expect(await unitOfDb(harness.db, 'bad')).toMatchObject({
+      rowState: 'projected',
+      failures: 0,
+      calls: 1,
+    })
+  })
+
+  test('rows the database refuses fail their unit alone: the batch is written again unit by unit', async () => {
+    const w = world(harness, {
+      tasks: [workflowTask('good-1'), workflowTask('bad'), workflowTask('good-2')],
+    })
+    for (const id of ['good-1', 'bad', 'good-2'])
+      w.planned.plans.set(id, {
+        facts: taskFacts(id, { usage: [callOf({ tokenClasses: tokens(10) })] }),
+      })
+    // A store whose write refuses any batch that holds the rows of `bad`.
+    const recording = recordingStore(w.store)
+    const writes: string[][] = []
+    recording.replace('write', async (...args: unknown[]) => {
+      const [outcomes, now] = args as Parameters<typeof w.store.write>
+      writes.push(outcomes.map((outcome) => `${outcome.claimed.unitId}:${outcome.kind}`))
+      if (
+        outcomes.some((outcome) => outcome.kind === 'projected' && outcome.claimed.unitId === 'bad')
+      )
+        throw new Error('a row of bad cannot be written')
+      return await w.store.write(outcomes, now)
+    })
+    const projector = createProjector({
+      sources: w.sources,
+      store: recording.store,
+      assemblers: w.planned.assemblers,
+      clock: w.clock.now,
+    })
+    await w.store.mark(
+      ['good-1', 'bad', 'good-2'].map((unitId) => ({
+        unitId,
+        unitKind: 'task' as const,
+        reason: 'transition' as const,
+      })),
+      T0,
+    )
+    w.clock.advance(5_000)
+    const claim = () =>
+      w.store.claim({
+        owner: 'test-slice',
+        now: w.clock.now(),
+        leaseMs: 60_000,
+        throttleMs: 2_000,
+        live: 100,
+        background: 100,
+      })
+    const run = await projector.project(await claim())
+    expect({ written: run.written, failed: run.failed }).toEqual({ written: 2, failed: 1 })
+    expect(writes.map((batch) => batch.sort())).toEqual([
+      // The batch, refused as a whole…
+      ['bad:projected', 'good-1:projected', 'good-2:projected'],
+      // …then each unit by itself. One that cannot be written is tried twice — what refuses a
+      // write is often gone the next moment — before its failure is recorded.
+      ['bad:projected'],
+      ['bad:projected'],
+      ['bad:failed'],
+      ['good-1:projected'],
+      ['good-2:projected'],
+    ])
+    expect((await unitOfDb(harness.db, 'good-1')).rowState).toBe('projected')
+    expect((await unitOfDb(harness.db, 'good-2')).rowState).toBe('projected')
+    expect(await unitOfDb(harness.db, 'bad')).toMatchObject({
+      rowState: 'placeholder',
+      failures: 1,
+      failureState: null,
+    })
+
+    // A slice of that one unit: its failure is recorded just the same.
+    w.clock.advance(60_000)
+    const alone = await projector.project(await claim())
+    expect({ written: alone.written, failed: alone.failed }).toEqual({ written: 0, failed: 1 })
+    expect((await unitOfDb(harness.db, 'bad')).failures).toBe(2)
+  })
+
+  test('a database that takes no write at all fails the slice as a whole: no unit is blamed', async () => {
+    const w = world(harness, { tasks: [workflowTask('one'), workflowTask('two')] })
+    for (const id of ['one', 'two']) w.planned.plans.set(id, { facts: taskFacts(id) })
+    const recording = recordingStore(w.store)
+    recording.replace('write', async () => {
+      throw new Error('the database went away')
+    })
+    const projector = createProjector({
+      sources: w.sources,
+      store: recording.store,
+      assemblers: w.planned.assemblers,
+      clock: w.clock.now,
+    })
+    await w.store.mark(
+      ['one', 'two'].map((unitId) => ({
+        unitId,
+        unitKind: 'task' as const,
+        reason: 'transition' as const,
+      })),
+      T0,
+    )
+    w.clock.advance(5_000)
+    const claimed = await w.store.claim({
+      owner: 'test-slice',
+      now: w.clock.now(),
+      leaseMs: 60_000,
+      throttleMs: 2_000,
+      live: 100,
+      background: 100,
+    })
+    await expect(projector.project(claimed)).rejects.toThrow('the database went away')
+    for (const id of ['one', 'two'])
+      expect(await unitOfDb(harness.db, id)).toMatchObject({ failures: 0, failureState: null })
+  })
+
+  // Takeover review (2026-12-02), D-F2: the archive must know which case a host task serves
+  // before that case has a reference to it (`rfc633-task-archive-statistics`).
+  test('a host task’s row names the case it serves; a task of a retired kind names none', async () => {
+    const w = world(harness, {
+      hostTasks: [
+        {
+          roundId: 'round-1',
+          taskId: 'host',
+          caseId: 'case-1',
+          ownerUserId: 'alice',
+          startedAt: T0,
+          status: 'done',
+          finishedAt: T0 + HOUR,
+        },
+        {
+          roundId: 'round-2',
+          taskId: 'retired',
+          subjectKind: 'code-round',
+          ownerUserId: 'dave',
+          startedAt: T0 - HOUR,
+          status: 'failed',
+          finishedAt: T0,
+        },
+      ],
+    })
+    await w.store.mark(
+      [
+        { unitId: 'host', unitKind: 'task', reason: 'live' },
+        { unitId: 'retired', unitKind: 'task', reason: 'transition' },
+      ],
+      T0,
+    )
+    await drain(w)
+    expect(await unitOfDb(harness.db, 'host')).toMatchObject({
+      rowState: 'non-unit',
+      subjectId: 'case-1',
+      type: null,
+    })
+    expect(await unitOfDb(harness.db, 'retired')).toMatchObject({
+      rowState: 'non-unit',
+      subjectId: null,
+    })
+    const { rows } = await w.store.readiness(['host', 'retired'])
+    expect(rows.get('host')?.hostCaseId).toBe('case-1')
+    expect(rows.get('retired')?.hostCaseId).toBeNull()
+  })
+
   test('a unit’s calls are placed one by one, and its alerts kept', async () => {
     const w = world(harness, {
       tasks: [workflowTask('unit')],

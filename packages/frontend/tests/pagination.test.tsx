@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import i18n from '../src/i18n'
-import { Pagination } from '../src/components/Pagination'
+import { Pagination, pageCountOf } from '../src/components/Pagination'
 
 beforeEach(async () => {
   await i18n.changeLanguage('en-US')
@@ -110,5 +110,42 @@ describe('RFC-261 · Pagination', () => {
     fireEvent.click(btn('Go to page'))
     expect(calls).toEqual([])
     expect(input.value).toBe('12')
+  })
+})
+
+// RFC-633 takeover review (2026-12-02), F-F5 / F2-1. A list read live can shrink under the page
+// on screen (alerts get resolved, a filter narrows it, another time range holds fewer rows): the
+// page number stays, the page is empty. Each list had its own arithmetic for "how many pages"
+// (one of them answered 0), and "previous" stepped from page 7 to an equally empty page 6.
+describe('RFC-633 · Pagination: a page past the end', () => {
+  test('pageCountOf: whole pages, at least one, never a division by nothing', () => {
+    expect(pageCountOf({ total: 0, pageSize: 50 })).toBe(1)
+    expect(pageCountOf({ total: 1, pageSize: 50 })).toBe(1)
+    expect(pageCountOf({ total: 50, pageSize: 50 })).toBe(1)
+    expect(pageCountOf({ total: 51, pageSize: 50 })).toBe(2)
+    expect(pageCountOf({ total: 520_000, pageSize: 25 })).toBe(20_800)
+    expect(pageCountOf({ total: 10, pageSize: 0 })).toBe(10)
+  })
+
+  test('"previous" goes to the last page there is; "next" has nowhere to go', () => {
+    const calls: number[] = []
+    const { rerender } = render(
+      <Pagination page={7} pageCount={3} onPageChange={(page) => calls.push(page)} />,
+    )
+    expect(btn('Previous').disabled).toBe(false)
+    expect(btn('Next').disabled).toBe(true)
+    fireEvent.click(btn('Previous'))
+    expect(calls).toEqual([3])
+
+    // The list shrank to a single page: "previous" is still the way back.
+    rerender(<Pagination page={5} pageCount={1} onPageChange={(page) => calls.push(page)} />)
+    expect(btn('Previous').disabled).toBe(false)
+    fireEvent.click(btn('Previous'))
+    expect(calls).toEqual([3, 1])
+
+    // On a page that exists it steps back one, as before.
+    rerender(<Pagination page={3} pageCount={3} onPageChange={(page) => calls.push(page)} />)
+    fireEvent.click(btn('Previous'))
+    expect(calls).toEqual([3, 1, 2])
   })
 })

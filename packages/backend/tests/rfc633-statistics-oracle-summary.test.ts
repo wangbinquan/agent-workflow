@@ -379,6 +379,31 @@ async function summaryDifferences(env: Engines, item: SummaryCase): Promise<stri
     settle(env.oracle.summary(actor, query)),
     settle(env.projected.summary(actor, query)),
   ])
+  // RFC-633 §8.4 (takeover review 2026-12-02, F-F2): a later page of the resolved alerts is read
+  // by itself — the projection answers that page and nothing else (`resolvedAlertsOnly`), where
+  // it used to compute the whole summary again for fifty rows. The oracle still computes its
+  // whole summary; what the two must agree on is the page, and whose page it is.
+  if (query.resolvedPage > 1) {
+    const page = settledDifferences(expected, actual, (left, right) => {
+      if ('job' in left || 'job' in right) return ['an answer was deferred to a statistic job']
+      const oracle = left as ObservationSummary
+      const projected = right as ObservationSummary
+      const whose = (summary: ObservationSummary) => ({
+        scope: summary.scope,
+        viewerScope: summary.viewerScope,
+        from: summary.from,
+        to: summary.to,
+        resolvedAlerts: summary.resolvedAlerts,
+      })
+      const out = differences(whose(oracle), whose(projected))
+      if (projected.resolvedAlertsOnly !== true)
+        out.push('$.resolvedAlertsOnly: a later page is answered by itself')
+      if (projected.totals.units !== 0 || projected.trend.points.length > 0)
+        out.push('$: a later page of alerts carries no numbers of its own')
+      return out
+    })
+    return page.map((line) => `${item.label}: ${line}`)
+  }
   const found = settledDifferences(expected, actual, (left, right) => {
     if ('job' in left || 'job' in right) return ['an answer was deferred to a statistic job']
     const oracle = left as ObservationSummary

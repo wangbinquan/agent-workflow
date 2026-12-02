@@ -10,6 +10,7 @@
 // archive not — and `markArchivedInTx` runs inside the finalize transaction. Without the port the
 // archive selects and archives exactly as before.
 import { expect, test } from 'bun:test'
+import { eq, inArray, sql } from 'drizzle-orm'
 
 import { createDrizzleTaskArchiveMaintenanceCommand } from '@/modules/task-execution/composition/taskArchiveMaintenance'
 import type {
@@ -25,6 +26,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { describeEachProvider } from './helpers/eachProvider'
+import { eventually } from './helpers/eventually'
 import { o2Ports } from './helpers/o2Closure'
 import { readTaskFixtures, taskFixture, workflowFixture } from './helpers/model'
 
@@ -369,10 +371,26 @@ describeEachProvider('RFC-633 task archive statistics port', (harness) => {
     expect([...notReady].sort()).toEqual(['running-stale', 'tool-wf', 'unbackfilled-early-start'])
 
     const versionsBefore = await store.versions()
+    const versionsRow = async (handle: Pick<PersistenceDb, 'select'>) => {
+      const s = tablesOf(harness.db).observationProjectionState
+      const [row] = await handle.select({ value: s.valueJson }).from(s).where(eq(s.key, 'versions'))
+      return row?.value ?? null
+    }
+    const rowBefore = await versionsRow(harness.db)
+    let rowInsideArchive: string | null | undefined
     await harness.session.transaction(async (tx) => {
       await participant.markArchivedInTx(tx, ['ready-wf'])
+      // Takeover review A-F7: the archive transaction itself leaves the versions row alone — every
+      // projection slice moves that row, and holding it here made the two wait for each other.
+      rowInsideArchive = await versionsRow(tx as unknown as Pick<PersistenceDb, 'select'>)
     })
-    const versionsAfter = await store.versions()
+    expect(rowInsideArchive).toBe(rowBefore)
+    // They move right after the archive has committed, in a transaction of their own.
+    const versionsAfter = await eventually(
+      async () => await store.versions(),
+      (versions) => (versions.get('all') ?? 0) > (versionsBefore.get('all') ?? 0),
+      { what: 'the versions of the archived scopes moved' },
+    )
     expect(versionsAfter.get('all')).toBe((versionsBefore.get('all') ?? 0) + 1)
     expect(versionsAfter.get('type:workflow')).toBe((versionsBefore.get('type:workflow') ?? 0) + 1)
     expect(versionsAfter.get('capability:workflow:wf-1')).toBe(
@@ -486,5 +504,146 @@ describeEachProvider('RFC-633 task archive statistics port', (harness) => {
     expect(readiness.rows.has('internal-host-95d')).toBe(false)
     expect(readiness.invokedTasks.has('tool-wf-unprojected')).toBe(true)
     expect(readiness.invokedTasks.has('internal-host-95d')).toBe(false)
+  })
+
+  // Takeover review (2026-12-02), D-F2. A host task is projected as "a task of no unit" in the
+  // slice that marks its case; until the case's own projection has run there is no `host-ref` row
+  // naming the task, and the rule above took it for an ordinary finished task: archivable. The
+  // archive then deleted the only rows the case's calls could be read from. The task's row names
+  // its case, and the tree waits for that case.
+  test('a host task whose case has not been projected with it yet is not ready; the case is asked for', async () => {
+    const store = createProjectionStore(harness.db)
+    const participant = createArchiveParticipant({ store, clock: () => NOW })
+    const { observationUnits } = tablesOf(harness.db)
+    await store.setState(
+      PROJECTION_STATE_KEYS.backfill,
+      { complete: true, taskDone: true, caseDone: true, coveredFrom: NOW - 366 * DAY },
+      NOW,
+    )
+    const finishedAt = NOW - 95 * DAY
+    const host = async (unitId: string, caseId: string | null) =>
+      await insertOne(harness.db, observationUnits, {
+        unitId,
+        rowState: 'non-unit',
+        unitKind: 'task',
+        subjectId: caseId,
+        startedAt: finishedAt - DAY,
+        terminalAt: finishedAt,
+        dirtySeq: 1,
+        projectedSeq: 1,
+        lastProjectedAt: finishedAt + 1,
+        updatedAt: NOW,
+      })
+    const caseUnit = async (
+      unitId: string,
+      over: Partial<typeof observationUnits.$inferInsert> = {},
+    ) =>
+      await insertOne(harness.db, observationUnits, {
+        unitId,
+        rowState: 'projected',
+        unitKind: 'case',
+        type: 'digital-employee',
+        capability: 'emp-1',
+        status: 'active',
+        startedAt: finishedAt - 2 * DAY,
+        dirtySeq: 1,
+        projectedSeq: 1,
+        lastProjectedAt: finishedAt + 10,
+        updatedAt: NOW,
+        ...over,
+      })
+    // The case has no row at all yet.
+    await host('host-no-case-row', 'case-unseen')
+    // The case is waiting for its projection.
+    await host('host-case-waiting', 'case-waiting')
+    await caseUnit('case-waiting', {
+      rowState: 'placeholder',
+      dirtySeq: 2,
+      projectedSeq: 1,
+      dirtyReason: 'backfill',
+      dirtyFirstAt: NOW - DAY,
+    })
+    // The case was last projected before the task finished.
+    await host('host-case-behind', 'case-behind')
+    await caseUnit('case-behind', { lastProjectedAt: finishedAt - 10 })
+    // The case has been projected since the task finished: it holds the task's facts.
+    await host('host-case-current', 'case-current')
+    await caseUnit('case-current')
+    // The case is gone, or given up: nothing more will come of waiting.
+    await host('host-case-deleted', 'case-deleted')
+    await caseUnit('case-deleted', { rowState: 'tombstone', deletedAt: NOW - DAY })
+    await host('host-case-given-up', 'case-given-up')
+    await caseUnit('case-given-up', {
+      dirtySeq: 3,
+      projectedSeq: 2,
+      failures: 5,
+      failureState: 'failed',
+      failedAt: NOW - 2 * DAY,
+    })
+    // A task of a retired kind belongs to no case: ready as before.
+    await host('retired-kind', null)
+
+    const ids = [
+      'host-no-case-row',
+      'host-case-waiting',
+      'host-case-behind',
+      'host-case-current',
+      'host-case-deleted',
+      'host-case-given-up',
+      'retired-kind',
+    ]
+    const trees = ids.map((taskId) => ({
+      rootTaskId: taskId,
+      taskIds: [taskId],
+      lastFinishedAt: finishedAt,
+      tasks: [{ taskId, startedAt: finishedAt - DAY, finishedAt }],
+    }))
+    const waitingFor = ['host-case-behind', 'host-case-waiting', 'host-no-case-row']
+
+    // A preview only looks.
+    expect(
+      [...(await participant.notReadyRoots(harness.db, trees, { preview: true }))].sort(),
+    ).toEqual(waitingFor)
+    expect((await store.readiness(['host-no-case-row'])).rows.has('case-unseen')).toBe(false)
+
+    // A real round asks for the cases to be projected, behind live work.
+    expect(
+      [...(await participant.notReadyRoots(harness.db, trees, { preview: false }))].sort(),
+    ).toEqual(waitingFor)
+    const cases = (await store.readiness(ids)).rows
+    expect(cases.get('case-unseen')).toMatchObject({ rowState: 'placeholder', current: false })
+    expect(cases.get('case-behind')).toMatchObject({ rowState: 'projected', current: false })
+    const u = observationUnits
+    const reasons = Object.fromEntries(
+      (
+        await harness.db
+          .select({ unitId: u.unitId, reason: u.dirtyReason, kind: u.unitKind })
+          .from(u)
+      )
+        .filter((row) => row.unitId.startsWith('case-'))
+        .map((row) => [row.unitId, `${row.kind}:${row.reason ?? 'none'}`]),
+    )
+    expect(reasons).toMatchObject({
+      'case-unseen': 'case:archive',
+      // Already waiting for the backfill: the two reasons are equally urgent, it keeps its own.
+      'case-waiting': 'case:backfill',
+      'case-behind': 'case:archive',
+      'case-current': 'case:none',
+      'case-deleted': 'case:none',
+    })
+
+    // Once the case has been projected with the task, the tree is ready on the next round.
+    await harness.db
+      .update(u)
+      .set({
+        rowState: 'projected',
+        projectedSeq: sql`${u.dirtySeq}`,
+        dirtyReason: null,
+        lastProjectedAt: NOW,
+      })
+      .where(inArray(u.unitId, ['case-unseen', 'case-waiting', 'case-behind']))
+    expect([...(await participant.notReadyRoots(harness.db, trees, { preview: false }))]).toEqual(
+      [],
+    )
   })
 })

@@ -678,18 +678,25 @@ export function flattenUnit(input: FlattenInput): ProjectedUnit {
   }
 }
 
-/** A row for a task that belongs to no unit (design §4 step 2). */
+/**
+ * A row for a task that belongs to no unit (design §4 step 2). `caseId`: the digital-employee case
+ * the task serves as a host or tool task, kept in `subjectId` — the archive reads it to wait for
+ * that case's projection before the task's facts are taken away (design §7.3), also while the
+ * case has not written its `host-ref` row yet.
+ */
 export function nonUnitRow(input: {
   readonly taskId: string
   readonly ownerUserId: string | null
   readonly startedAt: number | null
   readonly terminalAt: number | null
+  readonly caseId?: string | null
 }): ProjectedUnitRow {
   return {
     ...EMPTY_UNIT_NUMBERS,
     unitId: input.taskId,
     rowState: 'non-unit',
     unitKind: 'task',
+    subjectId: input.caseId ?? null,
     ownerUserId: input.ownerUserId,
     startedAt: input.startedAt,
     terminalAt: input.terminalAt,

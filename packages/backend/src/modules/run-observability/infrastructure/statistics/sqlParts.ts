@@ -792,14 +792,12 @@ export function valuesTable(
     )
     return sql`(SELECT ${joinSql(nulls, ', ')} WHERE 1 = 0)`
   }
-  const selects = rows.map(
-    (row) =>
-      sql`SELECT ${joinSql(
-        row.map((value, index) => sql`${value} AS ${sql.raw(columns[index]!)}`),
-        ', ',
-      )}`,
-  )
-  return sql`(${joinSql(selects, ' UNION ALL ')})`
+  // One VALUES list, not a chain of UNION ALL: SQLite caps a compound SELECT at 500 terms (the
+  // stage map of a large workflow — every stage under each of its wrappers — passes it) but not
+  // the rows of a VALUES clause. Both engines name its columns `column1`, `column2`, ….
+  const tuples = rows.map((row) => sql`(${joinSql(row, ', ')})`)
+  const named = columns.map((column, index) => sql.raw(`v.column${index + 1} AS ${column}`))
+  return sql`(SELECT ${joinSql(named, ', ')} FROM (VALUES ${joinSql(tuples, ', ')}) v)`
 }
 
 /**

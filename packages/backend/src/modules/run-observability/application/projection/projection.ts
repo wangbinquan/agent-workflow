@@ -6,6 +6,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { ProcessSources } from '../process/sources'
 import type { CaseKindAssembler, TaskKindAssembler } from './assembly'
 import {
+  CHANGED_FRAME_INTERVAL_MS,
   PROJECTION_BUDGETS,
   PROJECTION_RETENTION_MS,
   PROJECTION_STATE_KEYS,
@@ -131,6 +132,25 @@ export function createArchiveParticipant(deps: {
             continue
           }
           if (row.failed) continue
+          // A host or tool task projected before its case: the case has no `host-ref` row of it
+          // yet, so nothing above recognised it. Its facts are the case's (design §7.3) — the
+          // tree waits until the case has been projected with them, or the case would lose them
+          // for good once the task is gone.
+          if (row.hostCaseId !== null) {
+            const caseRow = rows.get(row.hostCaseId)
+            const caseHasIt =
+              caseRow !== undefined &&
+              (caseRow.failed ||
+                caseRow.rowState === 'tombstone' ||
+                (caseRow.current &&
+                  caseRow.lastProjectedAt !== null &&
+                  caseRow.lastProjectedAt >= taskFinishedAt))
+            if (!caseHasIt) {
+              ready = false
+              queueMark(row.hostCaseId, 'case')
+              continue
+            }
+          }
           const current =
             row.current &&
             row.terminalAt !== null &&
@@ -163,7 +183,7 @@ export function createObservationProjection(
   /** For tests and the statistic jobs: run one flush of the hints. */
   readonly flushHints: () => Promise<void>
 } {
-  const frames = createFrameHub()
+  const frames = createFrameHub({ changedIntervalMs: CHANGED_FRAME_INTERVAL_MS })
   let wakeLoop = () => {}
   const marks = createMarkCommands({
     sources: deps.sources,

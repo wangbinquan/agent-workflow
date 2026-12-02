@@ -45,13 +45,33 @@ export function createOperationRecorder(deps: {
   readonly writable?: () => boolean
   /** RFC-633 §2.3: notify the statistics projection when a human operation is recorded. */
   readonly changes?: ProcessFactChangeSink
+  /**
+   * RFC-633 §2.3: the task a node run belongs to. An operation recorded against a node run (a
+   * review or a clarify form opened, a comment, a follow-up) changes the facts of that task; the
+   * node run's id is not a task's. Absent, or unknown: such an operation announces nothing.
+   */
+  readonly taskOfNodeRun?: (nodeRunId: string) => Promise<string | null>
 }): OperationRecorder {
   const writable = deps.writable ?? (() => true)
-  const announce = (subjectKind: ProcessOperationSubjectKind, subjectId: string) => {
+  const announce = async (
+    subjectKind: ProcessOperationSubjectKind,
+    subjectId: string,
+  ): Promise<void> => {
     if (deps.changes === undefined) return
-    if (subjectKind === 'employee-case')
+    if (subjectKind === 'employee-case') {
       deps.changes.changed({ caseIds: [subjectId], urgency: 'live' })
-    else deps.changes.changed({ taskIds: [subjectId], urgency: 'live' })
+      return
+    }
+    let taskId: string | null = subjectId
+    if (subjectKind === 'node-run') {
+      // Recording never gets in the way of the operation: a lookup that fails announces nothing
+      // (the sweep and the reviews read the task again).
+      taskId =
+        deps.taskOfNodeRun === undefined
+          ? null
+          : await deps.taskOfNodeRun(subjectId).catch(() => null)
+    }
+    if (taskId !== null) deps.changes.changed({ taskIds: [taskId], urgency: 'live' })
   }
   // Insertion-ordered: the oldest entry is the first key.
   const recent = new Map<string, { id: string; lastAt: number }>()
@@ -72,7 +92,7 @@ export function createOperationRecorder(deps: {
       }
       if (input.mode === 'each') {
         await deps.store.insert({ ...key, id: ulid(), transport: input.transport, at: input.at })
-        announce(input.subjectKind, input.subjectId)
+        await announce(input.subjectKind, input.subjectId)
         return
       }
       const cacheKey = `${key.action}\u0000${key.subjectKind}\u0000${key.subjectId}\u0000${key.actorUserId}`
@@ -83,7 +103,7 @@ export function createOperationRecorder(deps: {
         if (input.at - latest.lastAt >= PROCESS_OPERATION_TOUCH_MS) {
           await deps.store.touch(latest.id, input.at)
           remember(cacheKey, { id: latest.id, lastAt: input.at })
-          announce(input.subjectKind, input.subjectId)
+          await announce(input.subjectKind, input.subjectId)
         } else {
           remember(cacheKey, latest)
         }
@@ -92,7 +112,7 @@ export function createOperationRecorder(deps: {
       const id = ulid()
       await deps.store.insert({ ...key, id, transport: input.transport, at: input.at })
       remember(cacheKey, { id, lastAt: input.at })
-      announce(input.subjectKind, input.subjectId)
+      await announce(input.subjectKind, input.subjectId)
     },
   }
 }

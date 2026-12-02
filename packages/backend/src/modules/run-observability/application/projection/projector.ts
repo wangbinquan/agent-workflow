@@ -7,7 +7,8 @@
 //           → no task row any more: a tombstone
 //   case id → projected, judged by its own type revision; a tombstone when it is gone
 //
-// A unit that cannot be assembled fails alone: the batch is retried unit by unit.
+// A unit that cannot be assembled, flattened or written fails alone (design §4 step 7): the batch
+// is retried unit by unit, and only that unit's failures are counted.
 
 import type { ProcessGateKind } from '@agent-workflow/shared'
 import { sha256Hex } from '@/platform/contracts/hash'
@@ -468,8 +469,7 @@ export function createProjector(deps: ProjectorDeps) {
       const existing =
         archivedHostCases.length === 0 ? new Map() : await store.existing(archivedHostCases)
 
-      for (const assembly of assemblies) {
-        const unit = byId.get(assembly.unitId)!
+      const projectedOutcomeOf = (assembly: UnitAssembly, unit: ClaimedUnit): ProjectionOutcome => {
         const now = deps.clock()
         const numbers = unitNumbers(assembly.facts, now)
         const keep = new Set<string>()
@@ -533,7 +533,7 @@ export function createProjector(deps: ProjectorDeps) {
         }
         const ended = unitEnded(assembly.facts.unit)
         const final = ended && !(assembly.unitKind === 'case' && pending.has(assembly.unitId))
-        outcomes.push({
+        return {
           kind: 'projected',
           claimed: unit,
           projected,
@@ -541,7 +541,17 @@ export function createProjector(deps: ProjectorDeps) {
           final,
           fingerprint: sha256Hex(stableJson({ unit: projected.unit, facts: projected.facts })),
           keepSourceTasks: keep,
-        })
+        }
+      }
+      for (const assembly of assemblies) {
+        const unit = byId.get(assembly.unitId)!
+        try {
+          outcomes.push(projectedOutcomeOf(assembly, unit))
+        } catch (error) {
+          // Facts that cannot be flattened (two rows of one identity, …) are this unit's failure,
+          // not the slice's: the other units are written, this one counts toward its limit.
+          outcomes.push({ kind: 'failed', claimed: unit, error: String(error) })
+        }
         if (yieldBetween) await yieldMacrotask()
       }
       for (const lookup of nonUnits) {
@@ -555,9 +565,38 @@ export function createProjector(deps: ProjectorDeps) {
             terminalAt: ['done', 'failed', 'canceled', 'interrupted'].includes(lookup.status)
               ? lookup.finishedAt
               : null,
+            caseId: lookup.kind === 'employee-host' ? lookup.caseId : null,
           }),
           viewers: viewersOf(lookup.taskId, viewers.get(lookup.taskId)),
         })
+      }
+
+      const failedAlone = async (
+        outcome: ProjectionOutcome,
+        error: unknown,
+      ): Promise<ProjectionWriteResult> => {
+        // A failure that cannot even be recorded is the database's: the slice fails as a whole.
+        if (outcome.kind === 'failed') throw error
+        return await store.write(
+          [{ kind: 'failed', claimed: outcome.claimed, error: String(error) }],
+          deps.clock(),
+        )
+      }
+      /**
+       * One unit's write; when it cannot be written, its failure is recorded instead. Twice
+       * first: what makes one write fail is often gone the next moment (a lock, a connection),
+       * and that is not the unit's failure.
+       */
+      const writeAlone = async (outcome: ProjectionOutcome): Promise<ProjectionWriteResult> => {
+        let failure: unknown
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+          try {
+            return await store.write([outcome], deps.clock())
+          } catch (error) {
+            failure = error
+          }
+        }
+        return await failedAlone(outcome, failure)
       }
 
       if (yieldBetween && outcomes.length > 1) {
@@ -568,7 +607,7 @@ export function createProjector(deps: ProjectorDeps) {
         const writeDuty = options?.writeDuty ?? 1
         for (const outcome of outcomes) {
           const writeStart = performance.now()
-          const one = await store.write([outcome], deps.clock())
+          const one = await writeAlone(outcome)
           const writeMs = Math.max(0, performance.now() - writeStart)
           for (const scope of one.changedScopes) changedScopes.add(scope)
           written += one.written
@@ -590,8 +629,23 @@ export function createProjector(deps: ProjectorDeps) {
         return { changedScopes, written, failed: failedCount, marks, pacedMs }
       }
 
-      const result = await store.write(outcomes, deps.clock())
-      return { ...result, marks }
+      try {
+        const result = await store.write(outcomes, deps.clock())
+        return { ...result, marks }
+      } catch {
+        // The batch is one transaction: a unit whose rows cannot be written took the others with
+        // it. Each is written by itself, so only the one that fails counts a failure.
+        const changedScopes = new Set<string>()
+        let written = 0
+        let failedCount = 0
+        for (const outcome of outcomes) {
+          const one = await writeAlone(outcome)
+          for (const scope of one.changedScopes) changedScopes.add(scope)
+          written += one.written
+          failedCount += one.failed
+        }
+        return { changedScopes, written, failed: failedCount, marks }
+      }
     },
   }
 }

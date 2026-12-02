@@ -5,7 +5,13 @@
 // id batch rule. Tests of the projection built on these fakes can trust these answers.
 import { describe, expect, test } from 'bun:test'
 import { PROCESS_FACT_ID_BATCH } from '@/platform/contracts/processFacts'
-import { caseRow, employeeRound, fakeProcessSources, taskUnit } from './helpers/processMetricsFakes'
+import {
+  caseRow,
+  employeeRound,
+  fakeProcessSources,
+  nodeRun,
+  taskUnit,
+} from './helpers/processMetricsFakes'
 
 const HOUR = 3_600_000
 
@@ -168,6 +174,28 @@ describe('RFC-633 process fact fakes', () => {
     ).toEqual([{ taskId: 'f-kid', terminalAt: 30 }])
     expect(await tasks.runningTaskIds(0)).toEqual([])
     expect(await tasks.page({ before: null, notBefore: 0, limit: -1 })).toEqual([])
+
+    // Takeover review (2026-12-02): the reads added then, as the real adapters answer them.
+    expect(await tasks.runningTaskIds(10, 'a')).toEqual(['f-flow'])
+    expect(await tasks.runningTaskIds(10, 'f-flow')).toEqual([])
+    // Every task row counts, whatever its kind; a deleted one does not.
+    expect(await tasks.oldestStartedAt(0)).toBe(0)
+    expect(await tasks.oldestStartedAt(1)).toBe(HOUR)
+    expect(await tasks.oldestStartedAt(4 * HOUR + 1)).toBeNull()
+  })
+
+  test('the task of each node run', async () => {
+    const { tasks } = fakeProcessSources({
+      nodeRuns: [
+        nodeRun({ taskId: 'f-flow', nodeRunId: 'run-a', nodeId: 'design', seq: 1 }),
+        nodeRun({ taskId: 'f-kid', nodeRunId: 'run-b', nodeId: 'design', seq: 1 }),
+      ],
+    }).sources
+    expect(await tasks.tasksOfNodeRuns(['run-b', 'run-missing', 'run-a'])).toEqual([
+      { nodeRunId: 'run-a', taskId: 'f-flow' },
+      { nodeRunId: 'run-b', taskId: 'f-kid' },
+    ])
+    expect(await tasks.tasksOfNodeRuns([])).toEqual([])
   })
 
   test('case reads: by id, viewers, the page, the lists, the terminal window and the outbox', async () => {
@@ -202,6 +230,13 @@ describe('RFC-633 process fact fakes', () => {
     ).toEqual([{ caseId: 'case-4', terminalAt: 50 }])
     expect(await employees.outboxPending(['case-1', 'case-2'])).toEqual(new Set(['case-1']))
     expect(await employees.activeCaseIds(0)).toEqual([])
+
+    // Takeover review (2026-12-02): the reads added then.
+    expect(await employees.activeCaseIds(10, 'case-0')).toEqual(['case-1'])
+    expect(await employees.activeCaseIds(10, 'case-1')).toEqual([])
+    expect(await employees.oldestCaseCreatedAt(0)).toBe(HOUR)
+    expect(await employees.oldestCaseCreatedAt(2 * HOUR + 1)).toBe(3 * HOUR)
+    expect(await employees.oldestCaseCreatedAt(4 * HOUR + 1)).toBeNull()
   })
 
   test('the id batch rule', async () => {

@@ -18,6 +18,7 @@
 //     rules, the unplaced tasks, the ledger's filters;
 //   - design §2.2 #7: a workgroup row in both views ('raw' / 'folded') is read once.
 import { expect, test } from 'bun:test'
+import { eq } from 'drizzle-orm'
 import { PROCESS_CAUSE_GROUP_OF } from '@agent-workflow/shared'
 import type {
   ActualSpendQuery,
@@ -1195,6 +1196,48 @@ describeEachProvider('RFC-633 list queries over the projection', (harness) => {
     const missing = await actual.spend(spendQuery({}))
     expect(missing.missingTaskIds).toEqual(['M1', 'P1'])
     expect((await actual.spend(spendQuery({ missingLimit: 1 }))).missingTaskIds).toEqual(['M1'])
+  })
+
+  // Takeover review (2026-12-02), C-F1 / E-F1: a task whose statistics were given up before it was
+  // ever projected stays a placeholder for good. Counted as "not placed yet", its calls refused
+  // every actual-spend read of every window they fall in (409) and failed every custom-period job
+  // — permanently, because asking for the unit again only fails again. What it spent was spent:
+  // its calls are part of the total, in the part no unit holds.
+  test('actual spend: a task given up before it was ever projected is counted as detached, not waited for', async () => {
+    const db = harness.db
+    await seedSpendWorld(db)
+    const t = tablesOf(db)
+    for (const unitId of ['F1', 'P1'])
+      await seedUnit(db, { unitId, startedAt: T0, rowState: 'placeholder' })
+    await db
+      .update(t.observationUnits)
+      .set({ failures: 5, failureState: 'failed', failedAt: NOW })
+      .where(eq(t.observationUnits.unitId, 'F1'))
+    await seedCall(db, {
+      id: 'k12',
+      taskId: 'F1',
+      startedAt: T0 + 9 * HOUR,
+      input: 8,
+      costNano: 80,
+    })
+    const { actual } = createProjectedListQueries(db)
+
+    const all = await actual.spend(spendQuery({}))
+    expect(all.missingTaskIds).toEqual([])
+    // The two detached calls of the seeded world (4 + 5 tokens), and this one.
+    expect(all.detached).toEqual({ calls: 3, tokens: 9 + 8, costNano: 90 + 80 })
+    expect(bucketsOf(all)[T0]).toEqual({
+      calls: 8,
+      cost: 100 + 200 + 30 + 40 + 50 + 60 + 70 + 80,
+      input: 10 + 20 + 3 + 4 + 5 + 6 + 7 + 8,
+    })
+    // An account that reads only its own tasks sees none of it: the row has no viewers.
+    const alice = await actual.spend(spendQuery({ viewer: ALICE }))
+    expect(alice.detached).toEqual({ calls: 1, tokens: 4, costNano: 40 })
+
+    // One that is still being tried is still waited for.
+    await seedCall(db, { id: 'k13', taskId: 'P1', startedAt: T0 + 9 * HOUR, input: 1 })
+    expect((await actual.spend(spendQuery({}))).missingTaskIds).toEqual(['P1'])
   })
 
   // --- definitions --------------------------------------------------------------------------------

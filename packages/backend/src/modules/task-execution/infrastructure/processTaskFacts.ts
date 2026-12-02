@@ -960,8 +960,32 @@ export function createProcessTaskFacts(
       return rows.map((row) => ({ taskId: row.taskId, startedAt: Number(row.startedAt) }))
     },
 
-    async runningTaskIds(limit) {
-      return await taskIdsInStatus(['running'], null, limit)
+    async runningTaskIds(limit, after = null) {
+      return await taskIdsInStatus(['running'], after, limit)
+    },
+
+    async oldestStartedAt(notBefore) {
+      const { tasks } = tablesOf(db)
+      // `idx_tasks_list_started_id` leads with the start time: the first row of the range.
+      const [row] = await db
+        .select({ startedAt: tasks.startedAt })
+        .from(tasks)
+        .where(and(gte(tasks.startedAt, notBefore), isNull(tasks.deletedAt)))
+        .orderBy(asc(tasks.startedAt), asc(tasks.id))
+        .limit(1)
+      return row === undefined ? null : Number(row.startedAt)
+    },
+
+    async tasksOfNodeRuns(nodeRunIds) {
+      const ids = [...new Set(nodeRunIds)]
+      if (ids.length === 0) return []
+      const { nodeRuns } = tablesOf(db)
+      return await chunkedAll(ids, (chunk) =>
+        db
+          .select({ nodeRunId: nodeRuns.id, taskId: nodeRuns.taskId })
+          .from(nodeRuns)
+          .where(inArray(nodeRuns.id, chunk)),
+      )
     },
 
     async unfinishedTaskIds(after, limit) {

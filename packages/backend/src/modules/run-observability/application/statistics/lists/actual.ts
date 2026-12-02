@@ -49,14 +49,27 @@ import {
 import type { ProcessSources } from '../../process/sources'
 import { coveredWindow, observationNotCovered, scopeKeyOf } from '../coverage'
 import { LIST_UNIT_TYPES } from './listCommon'
-import type { ActualQueries, ListAttribute, ListCoverage } from './ports'
+import type { ActualQueries, ListAttribute, ListCoverage, ListScope, ListSeen } from './ports'
 
 export interface ProjectedActualDeps {
   readonly sources: Pick<ProcessSources, 'tasks' | 'employees' | 'workflowNames'>
   readonly queries: ActualQueries
   readonly coverage: ListCoverage
-  /** Ask the projection to place these tasks first (design §6: "置 backfill 标记并优先处理"). */
-  readonly markForProjection: (taskIds: readonly string[]) => Promise<void>
+  /**
+   * Ask the projection to place these tasks first (design §6: "置 backfill 标记并优先处理").
+   * `backfilling`: the history backfill has not finished — they are marked as background work
+   * ahead of the backfill's own marks, and do not count as live lag. Otherwise they are units
+   * about to be projected anyway, and the mark is a live one.
+   */
+  readonly markForProjection: (
+    taskIds: readonly string[],
+    when: 'backfilling' | 'live',
+  ) => Promise<void>
+  /**
+   * The units a capability ever had that the viewer may see (archived ones count): by them a
+   * capability with no call in the window is still a capability, as in the other lists.
+   */
+  readonly seenEver?: (scope: ListScope) => Promise<ListSeen>
   readonly clock: () => number
 }
 
@@ -276,19 +289,29 @@ export function createProjectedActual(
       missingLimit: ACTUAL_MISSING_LIMIT,
     })
     if (spend.missingTaskIds.length > 0) {
-      await deps.markForProjection(spend.missingTaskIds)
-      throw observationNotCovered(coverage, 'backfill')
+      // Design §6: calls whose task has no projected unit yet. While the history backfill runs
+      // they may be tasks it has not reached, so the window is not covered: the tasks are
+      // projected first and the read refuses. Once the backfill is complete they can only be
+      // units a moment away from their first projection — their calls count from then on (the
+      // page reads again when the scope's version moves), and the read answers with the rest.
+      await deps.markForProjection(spend.missingTaskIds, coverage.complete ? 'live' : 'backfilling')
+      if (!coverage.complete) throw observationNotCovered(coverage, 'backfill')
     }
 
     let capability: ObservationCapabilityRef | null = null
     if (unitType !== null && capabilityId !== null) {
       // A capability that never had a unit the viewer may see is not found (the route's 404).
-      capability = await capabilityRefOf(
-        viewer,
-        unitType,
-        capabilityId,
-        spend.seen ?? { units: 0, newestFrozenName: null },
-      )
+      let seen = spend.seen ?? { units: 0, newestFrozenName: null }
+      if (seen.units === 0 && deps.seenEver !== undefined) {
+        const ever = await deps.seenEver({
+          types: [unitType],
+          capability: capabilityId,
+          attribute: null,
+          viewer: { userId: viewer.userId, canReadAll: viewer.canReadAll },
+        })
+        seen = { units: ever.units, newestFrozenName: ever.newestNamed?.name ?? null }
+      }
+      capability = await capabilityRefOf(viewer, unitType, capabilityId, seen)
       if (capability === null) return null
     }
     return answer({

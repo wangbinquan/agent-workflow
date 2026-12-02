@@ -561,6 +561,73 @@ describeEachProvider('RFC-633 process task facts for the statistics projection',
         expect(await facts.unfinishedTaskIds(null, limit)).toEqual([])
         expect(await facts.interruptedTaskIds(null, limit)).toEqual([])
       }
+
+      // Takeover review (2026-12-02), A-F4: the 60-second sweep read the first 5,000 running
+      // tasks and nothing after them. Running tasks are paged like the other two lists.
+      expect(await facts.runningTaskIds(2, 's-review-kind')).toEqual(['s-running', 's-running-old'])
+      expect(await facts.runningTaskIds(100, 's-host-running')).toEqual([
+        's-review-kind',
+        's-running',
+        's-running-old',
+      ])
+      expect(await facts.runningTaskIds(100, 's-running-old')).toEqual([])
+      expect(await facts.runningTaskIds(100, null)).toHaveLength(4)
+    })
+
+    // Takeover review (2026-12-02), A-F6: what the history backfill has to cover, so its progress
+    // is the share of the history there is and not of the whole retention period.
+    test('the oldest start at or after a moment; a deleted task is not part of the history', async () => {
+      const db = harness.db
+      await seedBase(db)
+      const facts = factsOf(db)
+      expect(await facts.oldestStartedAt(T0 - 500 * DAY)).toBeNull()
+      await seedTask(db, 'o-new', { startedAt: T0 + 5 * HOUR })
+      await seedTask(db, 'o-mid', { startedAt: T0 + 2 * HOUR })
+      await seedTask(db, 'o-mid-twin', { startedAt: T0 + 2 * HOUR })
+      await seedTask(db, 'o-ancient', { startedAt: T0 - 400 * DAY })
+      await seedTask(db, 'o-deleted', { startedAt: T0 + HOUR, deletedAt: T0 + 3 * HOUR })
+      expect(await facts.oldestStartedAt(T0)).toBe(T0 + 2 * HOUR)
+      expect(await facts.oldestStartedAt(T0 + 2 * HOUR)).toBe(T0 + 2 * HOUR)
+      expect(await facts.oldestStartedAt(T0 + 2 * HOUR + 1)).toBe(T0 + 5 * HOUR)
+      expect(await facts.oldestStartedAt(T0 - 500 * DAY)).toBe(T0 - 400 * DAY)
+      expect(await facts.oldestStartedAt(T0 + 6 * HOUR)).toBeNull()
+    })
+
+    // Takeover review (2026-12-02), D-F1: a human operation recorded against a node run (opening
+    // a review, a comment, a clarify follow-up) told the statistics that "the task" with the node
+    // run's id had changed — a task that does not exist, left behind as a tombstone row, while the
+    // real task was never marked.
+    test('the task each node run belongs to; a node run that does not exist is absent', async () => {
+      const db = harness.db
+      await seedBase(db)
+      await seedTask(db, 'n-one')
+      await seedTask(db, 'n-two')
+      const run = (id: string, taskId: string) =>
+        nodeRunFixture(db, {
+          id,
+          taskId,
+          nodeId: 'design',
+          status: 'done',
+          startedAt: T0 + HOUR,
+          finishedAt: T0 + 2 * HOUR,
+        })
+      await run('n-run-a', 'n-one')
+      await run('n-run-b', 'n-one')
+      await run('n-run-c', 'n-two')
+      const facts = factsOf(db)
+      const byRun = (rows: readonly { nodeRunId: string; taskId: string }[]) =>
+        Object.fromEntries(rows.map((row) => [row.nodeRunId, row.taskId]))
+      expect(
+        byRun(await facts.tasksOfNodeRuns(['n-run-a', 'n-run-c', 'n-run-missing', 'n-run-a'])),
+      ).toEqual({ 'n-run-a': 'n-one', 'n-run-c': 'n-two' })
+      expect(await facts.tasksOfNodeRuns(['n-one'])).toEqual([])
+      expect(await facts.tasksOfNodeRuns([])).toEqual([])
+      // More ids than one statement binds.
+      const many = [
+        ...Array.from({ length: PROCESS_FACT_ID_BATCH + 5 }, (_, index) => `n-none-${index}`),
+        'n-run-b',
+      ]
+      expect(byRun(await facts.tasksOfNodeRuns(many))).toEqual({ 'n-run-b': 'n-one' })
     })
 
     test('terminalBetween: terminal statuses finished in [from, to), oldest first, strictly after the cursor', async () => {

@@ -76,6 +76,9 @@ interface ScopePosition {
   readonly capability: string | null
 }
 
+/** The position type of calls that belong to no unit (`ObservationType`). */
+const PLATFORM_TYPE = 'platform'
+
 /** `all`, `type:<type>` or `capability:<type>:<id>` (the id may hold colons); null otherwise. */
 export function observationScopePosition(scope: string): ScopePosition | null {
   if (scope === 'all') return { type: null, capability: null }
@@ -103,6 +106,8 @@ export function observationKeyScope(queryKey: readonly unknown[]): string | null
   const type = queryKey[OBSERVATION_STATS_QUERY.length + 1]
   const capability = queryKey[OBSERVATION_STATS_QUERY.length + 2]
   if (typeof type !== 'string') return 'all'
+  // Platform calls belong to no unit: the server answers them at the version of everything.
+  if (type === PLATFORM_TYPE) return 'all'
   return typeof capability === 'string' ? `capability:${type}:${capability}` : `type:${type}`
 }
 
@@ -124,14 +129,17 @@ export function observationChangedKeys(scopes: readonly string[]): QueryKey[] {
   }
   if (positions.size === 0)
     return OBSERVATION_CHANGED_FAMILIES.map((family) => [...OBSERVATION_STATS_QUERY, family])
-  return OBSERVATION_CHANGED_FAMILIES.flatMap((family) =>
-    [...positions.values()].map((position) => [
+  return OBSERVATION_CHANGED_FAMILIES.flatMap((family) => [
+    ...[...positions.values()].map((position) => [
       ...OBSERVATION_STATS_QUERY,
       family,
       position.type,
       position.capability,
     ]),
-  )
+    // A change of everything is a change of the platform calls too (their pages are keyed by the
+    // type `platform`, with or without one system kind): they move with the scope `all`.
+    [...OBSERVATION_STATS_QUERY, family, PLATFORM_TYPE],
+  ])
 }
 
 /** What a reconnect reconciles: every family. */

@@ -448,6 +448,135 @@ describeEachProvider('RFC-371 v2 observation store', (harness) => {
     ])
   })
 
+  // RFC-633 AC-8 (design/RFC-633-observability-complete-live-statistics/design.md §14 item 9;
+  // added by the takeover review of 2026-12-02, which found the rule had no test at all). The
+  // statistics are projected per unit and projected again on every later signal: if a projection
+  // priced calls itself, raising a price — or supplying one for a period that had none — would
+  // rewrite a year of history the next time each unit is touched. Cost is what the ledger froze
+  // when the call was accepted; the projection only adds it up.
+  test('RFC-633 AC-8: a price changed, or supplied for the past, leaves what was counted as it was; a call started afterwards counts at the new price', async () => {
+    const db = harness.db
+    await seedBase(db)
+    const now = { value: T0 }
+    const { calls, pricing, queries } = compose(db, now)
+    const rates = (input: string, output: string) => ({
+      input,
+      cacheRead: null,
+      cacheWrite: null,
+      output,
+    })
+    const million = (name: string, output = 1_000_000) => ({
+      state: 'complete' as const,
+      models: [model(name, 1_000_000, output)],
+    })
+    const first = await pricing.save(
+      'rt-1',
+      {
+        model: 'sonnet',
+        rates: rates('2', '8'),
+        effectiveFrom: 0,
+        note: '',
+        expectedLatestId: null,
+      },
+      'u-admin',
+    )
+    // One call at the first price, and one of a model nobody has priced yet.
+    now.value = T0 + HOUR
+    await calls.accept(call('ac8-early', { startedAt: T0 + HOUR + 1 }))
+    await calls.finish('ac8-early', {
+      status: 'done',
+      endedAt: T0 + HOUR + 2,
+      usage: million('sonnet'),
+    })
+    await calls.accept(call('ac8-unpriced', { startedAt: T0 + HOUR + 3 }))
+    await calls.finish('ac8-unpriced', {
+      status: 'done',
+      endedAt: T0 + HOUR + 4,
+      usage: million('haiku', 0),
+    })
+
+    const byModel = async () => {
+      await projectBase(db, now)
+      const summary = await queries.summary(admin, ObservationSummaryQuerySchema.parse(WINDOW))
+      if (summary === null || 'job' in summary) throw new Error('the summary was expected')
+      return {
+        total: summary.totals.costNano,
+        models: Object.fromEntries(
+          summary.breakdowns.model!.rows.map((row) => [
+            row.key,
+            {
+              calls: row.measures.calls,
+              costNano: row.measures.costNano,
+              unpriced: row.measures.unpricedCalls,
+            },
+          ]),
+        ),
+      }
+    }
+    const sonnet = observationModelKey('rt-1', 'sonnet')
+    const haiku = observationModelKey('rt-1', 'haiku')
+    now.value = T0 + 2 * HOUR
+    const before = await byModel()
+    expect(before).toEqual({
+      total: 10_000_000_000,
+      models: {
+        [sonnet]: { calls: 1, costNano: 10_000_000_000, unpriced: 0 },
+        [haiku]: { calls: 1, costNano: 0, unpriced: 1 },
+      },
+    })
+
+    // The price is doubled, and the unpriced model is given a price that reaches back to the start.
+    now.value = T0 + 3 * HOUR
+    await pricing.save(
+      'rt-1',
+      {
+        model: 'sonnet',
+        rates: rates('4', '16'),
+        effectiveFrom: 0,
+        note: 'raise',
+        expectedLatestId: first.id,
+      },
+      'u-admin',
+    )
+    await pricing.save(
+      'rt-1',
+      {
+        model: 'haiku',
+        rates: rates('1', '1'),
+        effectiveFrom: 0,
+        note: 'supplied later',
+        expectedLatestId: null,
+      },
+      'u-admin',
+    )
+    // Every unit is projected again, as any later signal does: what was counted is as it was.
+    expect(await byModel()).toEqual(before)
+
+    // Calls started after the change count at the prices in force then.
+    now.value = T0 + 3 * HOUR + 10
+    await calls.accept(call('ac8-late', { startedAt: T0 + 3 * HOUR + 10 }))
+    await calls.finish('ac8-late', {
+      status: 'done',
+      endedAt: T0 + 3 * HOUR + 11,
+      usage: million('sonnet'),
+    })
+    await calls.accept(call('ac8-late-haiku', { startedAt: T0 + 3 * HOUR + 12 }))
+    await calls.finish('ac8-late-haiku', {
+      status: 'done',
+      endedAt: T0 + 3 * HOUR + 13,
+      usage: million('haiku', 0),
+    })
+    // Read after they ended (a projection absorbs the calls that ended by its snapshot).
+    now.value = T0 + 4 * HOUR
+    expect(await byModel()).toEqual({
+      total: 10_000_000_000 + 20_000_000_000 + 1_000_000_000,
+      models: {
+        [sonnet]: { calls: 2, costNano: 10_000_000_000 + 20_000_000_000, unpriced: 0 },
+        [haiku]: { calls: 2, costNano: 1_000_000_000, unpriced: 1 },
+      },
+    })
+  })
+
   // Locks the 2026-10-14 verification finding: system agents configured through
   // a legacy `*Model` setting run without a runtime registration and stayed
   // unpriced forever. They now price on their protocol's built-in line.

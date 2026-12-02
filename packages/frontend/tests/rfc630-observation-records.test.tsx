@@ -367,6 +367,35 @@ describe('RFC-630 records: the unit table', () => {
     await waitFor(() => expect(lastUnits().searchParams.get('page')).toBe('2'))
   })
 
+  // RFC-633 takeover review (2026-12-02), F-F5: the page number lives in the address and stays
+  // there when the time range or a filter changes; page 9 of a list that now has three pages
+  // showed "没有…" and no page numbers — as if the list were empty, with no way back.
+  test('a page past the end still has its page numbers; an empty list has none', async () => {
+    unitAnswer = (url) => ({
+      ...unitPage([], { total: 60, page: Number(url.searchParams.get('page') ?? 1) }),
+      scope: echoOf(url),
+    })
+    const router = mountUnits('/observability?aspect=records&type=workflow&page=9')
+    const pages = await screen.findByTestId('observation-units-pages')
+    expect(screen.queryByTestId('observation-units-table')).toBeNull()
+    // It is said as what it is: the list is not empty, this page is past its end.
+    const units = screen.getByTestId('observation-units')
+    expect(units.textContent).toContain('第 9 页没有内容：这个筛选下共 60 个任务，往前翻。')
+    expect(units.textContent).not.toContain('这个筛选下没有任务')
+    // "Previous" lands on the last page there is.
+    fireEvent.click(within(pages).getByRole('button', { name: /上一页|Prev/ }))
+    await waitFor(() => expect(searchOf(router).page).toBe(3))
+    cleanup()
+
+    unitAnswer = (url) => ({ ...unitPage([], { total: 0 }), scope: echoOf(url) })
+    const asked = calls.length
+    mountUnits('/observability?aspect=records&type=workflow')
+    await waitFor(() => expect(calls.length).toBeGreaterThan(asked))
+    await waitFor(() => expect(screen.queryByTestId('loading-state')).toBeNull())
+    expect(screen.getByTestId('observation-units').textContent).toContain('这个筛选下没有任务')
+    expect(screen.queryByTestId('observation-units-pages')).toBeNull()
+  })
+
   test("the object's own status, the origin of a started run, and a row that opens the unit", async () => {
     unitAnswer = (url) => ({
       ...unitPage([
@@ -929,6 +958,59 @@ describe('RFC-630 records: the call table', () => {
     fireEvent.click(within(table).getAllByRole('link', { name: '实现登录' })[0]!)
     await waitFor(() => expect(searchOf(router).unit).toBe('task-1'))
     expect(searchOf(router).only).toBe('agent:agent-1')
+  })
+
+  // RFC-633 takeover review (2026-12-02), F-F5: as for the unit table.
+  test('a page past the end still has its page numbers; an empty list has none', async () => {
+    const onPage = vi.fn()
+    mountCalls({ page: { ...page, items: [], total: 120 }, pageNumber: 9, onPage })
+    const pages = await screen.findByTestId('observation-calls-pages')
+    expect(screen.queryByRole('table', { name: '调用' })).toBeNull()
+    expect(screen.getByTestId('observation-calls').textContent).toContain(
+      '第 9 页没有内容：共 120 次调用，往前翻。',
+    )
+    fireEvent.click(within(pages).getByRole('button', { name: /上一页|Prev/ }))
+    // 120 calls, 50 a page: the last page is the third.
+    expect(onPage).toHaveBeenCalledWith(3)
+    cleanup()
+
+    mountCalls({ page: { ...page, items: [], total: 0 } })
+    expect((await screen.findByTestId('observation-calls')).textContent).toContain('没有调用')
+    expect(screen.queryByTestId('observation-calls-pages')).toBeNull()
+  })
+
+  // RFC-633 takeover review (2026-12-02), C-F4 / F-F6: an archived unit keeps its calls in the
+  // list (its statistics still count, §7.3) — but its name was a link, and the link led to
+  // "找不到这个任务": its whole course is gone with the archive.
+  test('a call of an archived unit names it, marks it archived and leads nowhere', async () => {
+    const router = mountCalls({
+      page: callPage(
+        [
+          callRow({
+            id: 'call-old',
+            taskId: 'task-old',
+            unit: { type: 'workflow', id: 'task-old', name: '旧任务', archived: true },
+          }),
+          callRow(),
+        ],
+        { total: 2 },
+      ),
+    })
+    const table = await screen.findByRole('table', { name: '调用' })
+    const [archived, current] = within(table).getAllByRole('row').slice(1) as [
+      HTMLElement,
+      HTMLElement,
+    ]
+    expect(archived.textContent).toContain('旧任务')
+    expect(within(archived).queryByRole('link', { name: '旧任务' })).toBeNull()
+    expect(within(archived).getByTestId('observation-unit-archived').textContent).toBe('已归档')
+    // Clicking its row goes nowhere either.
+    fireEvent.click(archived.querySelector('td')!)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(searchOf(router).unit).toBeUndefined()
+    // The other row is as before.
+    expect(within(current).getByRole('link', { name: '实现登录' })).toBeTruthy()
+    expect(within(current).queryByTestId('observation-unit-archived')).toBeNull()
   })
 
   test("one unit's table: no unit column, its own calls only, never cut", async () => {

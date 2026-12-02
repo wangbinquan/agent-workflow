@@ -180,9 +180,40 @@ describe('RFC-633 live: which queries a change frame reaches', () => {
       expect(keys).toContain(JSON.stringify([...OBSERVATION_STATS_QUERY, family, null, null]))
     }
     expect(new Set(keys).size).toBe(keys.length)
-    expect(keys).toHaveLength(OBSERVATION_CHANGED_FAMILIES.length * 3)
+    // The three positions, and the platform calls (below).
+    expect(keys).toHaveLength(OBSERVATION_CHANGED_FAMILIES.length * 4)
     // A frame the page cannot read reaches every family.
     expect(observationChangedKeys(['something:else'])).toEqual(observationReconcileKeys())
+  })
+
+  // Takeover review (2026-12-02), F-F4: platform calls belong to no unit — the server moves the
+  // version of "everything" for them — but their pages are keyed by the type `platform`, which
+  // no scope of a frame names. A page on "平台调用" (or on one kind of them) never refreshed
+  // while it was open, whatever was recorded.
+  test('a change reaches the pages of platform calls, whose scope is everything', async () => {
+    const PLATFORM: ObservationPosition = { type: 'platform', capability: null, unit: null }
+    const COMMIT: ObservationPosition = { type: 'platform', capability: 'commit', unit: null }
+    expect(observationKeyScope(observationStatsKeys.summary(summaryArgs(PLATFORM)))).toBe('all')
+    expect(observationKeyScope(observationStatsKeys.summary(summaryArgs(COMMIT)))).toBe('all')
+
+    for (const scopes of [['all'], ['capability:workflow:wf-1']]) {
+      const keys = observationChangedKeys(scopes).map((key) => JSON.stringify(key))
+      for (const family of OBSERVATION_CHANGED_FAMILIES)
+        expect(keys, scopes[0]).toContain(
+          JSON.stringify([...OBSERVATION_STATS_QUERY, family, 'platform']),
+        )
+    }
+
+    const platform = observationStatsKeys.summary(summaryArgs(PLATFORM))
+    const commit = observationStatsKeys.summary(summaryArgs(COMMIT))
+    const other = observationStatsKeys.summary(summaryArgs({ ...WF, capability: 'wf-2' }))
+    for (const key of [platform, commit, other]) client.setQueryData(key, { kind: 'summary' })
+    for (const key of observationChangedKeys(['all']))
+      await client.invalidateQueries({ queryKey: key })
+    const invalid = (key: readonly unknown[]) => client.getQueryState(key)?.isInvalidated
+    expect([invalid(platform), invalid(commit)]).toEqual([true, true])
+    // A change of everything names no capability: another capability's page is not reached.
+    expect(invalid(other)).toBe(false)
   })
 
   test('by TanStack Query’s own matching: another capability is not reached', async () => {

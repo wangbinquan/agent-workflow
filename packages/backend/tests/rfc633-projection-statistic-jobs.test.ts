@@ -25,6 +25,18 @@
 //   - `defer`: only for an account that sees only some units, only above the unit count, never for
 //     a later page of resolved alerts;
 //   - the `observation.job` frames: one per change, with the watchers.
+//
+// Takeover review (2026-12-02), each found in the first implementation and locked here:
+//   - a person's request (`POST /jobs`) was computed again by itself once its result was stale and
+//     ten seconds old, so coming back to a custom period showed a progress bar from 0% instead of
+//     the result with "统计之后有新变化" — only the summary route's own refresh may start over;
+//   - that refresh keyed a fixed period by the two ends each request carries (`to` is "now"), so
+//     every refetch started another job and they piled up behind each other;
+//   - two requests arriving together both found nothing and both started a job;
+//   - the actual-spend step threw the finished summary away when a call's task was not projected
+//     yet, although the read had just asked for it to be;
+//   - `stop` waited for the jobs in progress — minutes, with the database freeze behind it;
+//   - a failure of the failure write itself was an unhandled rejection.
 import { afterEach, describe, expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 
@@ -42,15 +54,19 @@ import { observationUnsupported } from '@/modules/run-observability/application/
 import { requestOf } from '@/modules/run-observability/application/process/observationScope'
 import type { ObservationJob as BackgroundJob } from '@/modules/run-observability/application/projection/participants'
 import {
+  STATISTIC_JOB_ACTUAL_ATTEMPTS,
   STATISTIC_JOB_CONCURRENCY,
   STATISTIC_JOB_DEFER_UNITS,
   STATISTIC_JOB_REFRESH_MS,
   STATISTIC_JOB_RETENTION_MS,
+  STATISTIC_JOB_SLIDE_SHARE,
   createStatisticJobs,
   jobRequestOf,
+  openSpanOf,
   shareKeyOf,
   type StatisticJobQueries,
   type StatisticJobRecord,
+  type StatisticJobStore,
 } from '@/modules/run-observability/application/statistics/statisticJobs'
 import { createProjectionStore } from '@/modules/run-observability/infrastructure/projection/projectionStore'
 import { createStatisticJobQueries } from '@/modules/run-observability/infrastructure/statistics/jobQueries'
@@ -63,10 +79,12 @@ import { person } from './helpers/processMetricsFakes'
 import {
   DAY_MS,
   HOUR_MS,
+  MINUTE,
   SECOND,
   T0,
   deferred,
   handClock,
+  macrotask,
   seedUnitRow,
   seedViewerRow,
 } from './helpers/rfc633ProjectionFixtures'
@@ -95,6 +113,7 @@ function computations() {
   const holds = new Map<number, Promise<void>>()
   const summaryErrors = new Map<number, Error>()
   let actualError: Error | null = null
+  let actualFailures = Number.POSITIVE_INFINITY
   return {
     summaries,
     actuals,
@@ -107,8 +126,10 @@ function computations() {
     failSummary(from: number, error: Error) {
       summaryErrors.set(from, error)
     },
-    failActual(error: Error) {
+    /** Fail the actual spend with `error`: every time, or only the first `times` calls. */
+    failActual(error: Error, times = Number.POSITIVE_INFINITY) {
       actualError = error
+      actualFailures = times
     },
     async summary(actor: ObservationCaller, query: ObservationSummaryQuery) {
       summaries.push({ actor, query })
@@ -119,7 +140,10 @@ function computations() {
     },
     async actual(actor: ObservationCaller, query: ObservationActualQuery) {
       actuals.push({ actor, query })
-      if (actualError !== null) throw actualError
+      if (actualError !== null && actualFailures > 0) {
+        actualFailures -= 1
+        throw actualError
+      }
       return { kind: 'actual', from: query.from } as unknown as ObservationActual
     },
   }
@@ -132,6 +156,8 @@ function jobsOf(
     readonly clock?: ReturnType<typeof handClock>
     readonly queries?: StatisticJobQueries
     readonly computed?: ReturnType<typeof computations>
+    /** Wrap the store (a write that fails, …). */
+    readonly store?: (store: StatisticJobStore) => StatisticJobStore
   } = {},
 ) {
   const owner = over.owner ?? 'instance-a'
@@ -139,8 +165,9 @@ function jobsOf(
   const computed = over.computed ?? computations()
   const reported: unknown[] = []
   let next = 0
+  const realStore = createStatisticJobStore(harness.db)
   const jobs = createStatisticJobs({
-    store: createStatisticJobStore(harness.db),
+    store: over.store === undefined ? realStore : over.store(realStore),
     queries: over.queries ?? createStatisticJobQueries(harness.db),
     summary: (actor, query) => computed.summary(actor, query),
     actual: (actor, query) => computed.actual(actor, query),
@@ -148,6 +175,8 @@ function jobsOf(
     newId: () => `${owner}-job-${String(++next).padStart(3, '0')}`,
     owner,
     report: (error) => void reported.push(error),
+    // The actual-spend step's waits, short enough for a test.
+    actualWaitMs: 20,
   })
   const startRunner = () => {
     runners.push(jobs.runner)
@@ -482,16 +511,17 @@ describeEachProvider('RFC-633 statistic jobs — staleness and refresh', (harnes
     await projectedAgain('in-window', FINISHED + SECOND)
     expect((await world.jobs.get(ALICE, job.id))?.stale).toBe(true)
 
-    // Within the refresh interval the stale result is what everyone asking gets.
+    // The summary route's own refresh (`auto`): within the refresh interval the stale result is
+    // what everyone asking gets; after it the result is computed again by itself.
     world.clock.set(FINISHED + STATISTIC_JOB_REFRESH_MS - 1)
-    expect((await world.jobs.request(ALICE, WINDOW)).id).toBe(job.id)
+    expect((await world.jobs.request(ALICE, WINDOW, { auto: true })).id).toBe(job.id)
     world.clock.set(FINISHED + STATISTIC_JOB_REFRESH_MS)
-    const refreshed = await world.jobs.request(ALICE, WINDOW)
+    const refreshed = await world.jobs.request(ALICE, WINDOW, { auto: true })
     expect(refreshed.id).not.toBe(job.id)
     await world.until(ALICE, refreshed.id, 'done')
     // A result that still holds is reused however long after.
     world.clock.set(FINISHED + 10 * STATISTIC_JOB_REFRESH_MS)
-    expect((await world.jobs.request(ALICE, WINDOW)).id).toBe(refreshed.id)
+    expect((await world.jobs.request(ALICE, WINDOW, { auto: true })).id).toBe(refreshed.id)
   }, 60_000)
 
   test('a result expires after 24 hours; expired results and old ended jobs are dropped', async () => {
@@ -687,5 +717,270 @@ describeEachProvider('RFC-633 statistic jobs — frames for the watchers', (harn
       updatedAt: FINISHED + 2_000,
     })
     expect((await world.jobs.get(ADMIN, platformJob.id))?.stale).toBe(true)
+  }, 30_000)
+})
+
+describe('RFC-633 §8.10 / §9 — a fixed period refreshed by itself shares by span', () => {
+  test('a window that ends now is open; one that ended more than a minute ago is closed', () => {
+    const now = FINISHED
+    expect(openSpanOf({ from: now - 7 * DAY_MS, to: now }, now)).toBe((7 * DAY_MS) / 30_000)
+    expect(openSpanOf({ from: now - 7 * DAY_MS - 59_000, to: now - 59_000 }, now)).toBe(
+      (7 * DAY_MS) / 30_000,
+    )
+    expect(openSpanOf({ from: now - 7 * DAY_MS, to: now - 61_000 }, now)).toBeNull()
+    // The span is what the key holds: the two ends are not.
+    const a = { from: now - DAY_MS, to: now, tzOffset: 0, compare: 'off' } as const
+    const b = { ...a, from: a.from + 5_000, to: a.to + 5_000 }
+    expect(shareKeyOf(a, 'user:alice', 2_880)).toBe(shareKeyOf(b, 'user:alice', 2_880))
+    expect(shareKeyOf(a, 'user:alice')).not.toBe(shareKeyOf(b, 'user:alice'))
+    expect(shareKeyOf(a, 'user:alice', 2_880)).not.toBe(shareKeyOf(a, 'user:alice'))
+    expect(shareKeyOf(a, 'user:alice', 2_880)).not.toBe(shareKeyOf(a, 'user:bob', 2_880))
+  })
+})
+
+describeEachProvider('RFC-633 statistic jobs — reuse, open windows, admission', (harness) => {
+  const span = 7 * DAY_MS
+  const open = (at: number): ObservationJobRequest => ({
+    from: at - span,
+    to: at,
+    tzOffset: 0,
+    compare: 'off',
+  })
+  const projectedAt = async (unitId: string, at: number) => {
+    const u = tablesOf(harness.db).observationUnits
+    await harness.db.update(u).set({ lastProjectedAt: at }).where(eq(u.unitId, unitId))
+  }
+
+  test('a person’s request is handed the finished result as it is — it says it is stale — until it forces a new one', async () => {
+    await seedUnitRow(harness.db, {
+      unitId: 'in-window',
+      startedAt: T0 + DAY_MS,
+      lastProjectedAt: T0 + DAY_MS,
+    })
+    const world = jobsOf(harness)
+    const job = await world.jobs.request(ADMIN, WINDOW)
+    world.startRunner()
+    await world.until(ADMIN, job.id, 'done')
+    await projectedAt('in-window', FINISHED + SECOND)
+
+    // Hours later, by someone else: the same result, marked stale — not a new computation.
+    world.clock.set(FINISHED + 5 * HOUR_MS)
+    const again = await world.jobs.request(ADMIN_2, WINDOW)
+    expect(again).toMatchObject({ id: job.id, state: 'done', stale: true })
+    expect(again.result).not.toBeNull()
+    expect(world.computed.summaries).toHaveLength(1)
+    expect((await recordOf(harness, job.id)).watchers).toEqual(['admin-1', 'admin-2'])
+
+    // "重新统计" is the only thing that starts over.
+    const forced = await world.jobs.request(ADMIN_2, { ...WINDOW, force: true })
+    expect(forced.id).not.toBe(job.id)
+    await world.until(ADMIN_2, forced.id, 'done')
+    expect(world.computed.summaries).toHaveLength(2)
+  }, 60_000)
+
+  test('the summary route’s refresh of a fixed period: requests a moment apart are one job; it starts over only for a change in the window as it stands now, or a window that slid away', async () => {
+    const now = FINISHED
+    await seedUnitRow(harness.db, {
+      unitId: 'mine',
+      startedAt: now - DAY_MS,
+      lastProjectedAt: now - DAY_MS,
+    })
+    await seedViewerRow(harness.db, { unitId: 'mine', userId: 'alice' })
+    const world = jobsOf(harness, { clock: handClock(now) })
+    const auto = (at: number) => world.jobs.request(ALICE, open(at), { auto: true })
+
+    const first = await auto(now)
+    // Five seconds later the page reads again: the same view, the same job — not a second one.
+    world.clock.set(now + 5 * SECOND)
+    expect((await auto(now + 5 * SECOND)).id).toBe(first.id)
+    // A person's own request of that window is keyed by its two ends: another job.
+    const explicit = await world.jobs.request(ALICE, open(now))
+    expect(explicit.id).not.toBe(first.id)
+
+    world.startRunner()
+    await world.until(ALICE, first.id, 'done')
+    await world.until(ALICE, explicit.id, 'done')
+    const finished = now + 5 * SECOND
+    // The job computed the window it was first asked for.
+    expect((await recordOf(harness, first.id)).request).toEqual(open(now))
+
+    // Inside the refresh interval: the result, whatever happened.
+    await projectedAt('mine', finished + SECOND)
+    world.clock.set(finished + STATISTIC_JOB_REFRESH_MS - 1)
+    expect((await auto(world.clock.now())).id).toBe(first.id)
+    // After it, a unit of the window changed since: computed again.
+    world.clock.set(finished + STATISTIC_JOB_REFRESH_MS)
+    const second = await auto(world.clock.now())
+    expect(second.id).not.toBe(first.id)
+    await world.until(ALICE, second.id, 'done')
+    const secondFinished = world.clock.now()
+
+    // Nothing changed and the window slid a little: the same result, half an hour later too.
+    world.clock.set(secondFinished + 30 * MINUTE)
+    expect((await auto(world.clock.now())).id).toBe(second.id)
+    // A unit that started after the result was computed is in the window as it stands now.
+    await seedUnitRow(harness.db, {
+      unitId: 'newer',
+      startedAt: secondFinished + 10 * MINUTE,
+      lastProjectedAt: secondFinished + 10 * MINUTE,
+    })
+    await seedViewerRow(harness.db, { unitId: 'newer', userId: 'alice' })
+    const third = await auto(world.clock.now())
+    expect(third.id).not.toBe(second.id)
+    await world.until(ALICE, third.id, 'done')
+    const thirdFinished = world.clock.now()
+
+    // Nothing changes any more, but the window slides on: past its share of the span, the result
+    // is of another window and is computed again.
+    const slide = span * STATISTIC_JOB_SLIDE_SHARE
+    world.clock.set(thirdFinished + slide - SECOND)
+    expect((await auto(world.clock.now())).id).toBe(third.id)
+    world.clock.set(thirdFinished + slide + SECOND)
+    expect((await auto(world.clock.now())).id).not.toBe(third.id)
+  }, 60_000)
+
+  // The implementation gate of 2026-12-02: reuse asked only whether units of the window were
+  // projected after the job finished. A unit that started after the window the job computed —
+  // and was projected while the job waited or ran — is in the window asked for now, is not in
+  // the result, and was no "change since it finished": the result was handed back without it.
+  test('a result is not reused for a window that holds units started after the one it was computed for', async () => {
+    const now = FINISHED
+    await seedUnitRow(harness.db, {
+      unitId: 'mine',
+      startedAt: now - DAY_MS,
+      lastProjectedAt: now - DAY_MS,
+    })
+    await seedViewerRow(harness.db, { unitId: 'mine', userId: 'alice' })
+    const world = jobsOf(harness, { clock: handClock(now) })
+    const auto = (at: number) => world.jobs.request(ALICE, open(at), { auto: true })
+
+    // Asked for at `now`; it waits for its turn, and finishes three minutes later.
+    const job = await auto(now)
+    world.clock.set(now + 3 * MINUTE)
+    // Meanwhile a task starts, ends and is projected.
+    await seedUnitRow(harness.db, {
+      unitId: 'meanwhile',
+      startedAt: now + MINUTE,
+      lastProjectedAt: now + 2 * MINUTE,
+    })
+    await seedViewerRow(harness.db, { unitId: 'meanwhile', userId: 'alice' })
+    world.startRunner()
+    await world.until(ALICE, job.id, 'done')
+    expect((await recordOf(harness, job.id)).request).toEqual(open(now))
+
+    // Ten minutes after the first request the page reads again. Nothing was projected since the
+    // job finished, the window slid only a little — but it now holds a unit the result has not.
+    world.clock.set(now + 10 * MINUTE)
+    const again = await auto(now + 10 * MINUTE)
+    expect(again.id).not.toBe(job.id)
+    await world.until(ALICE, again.id, 'done')
+
+    // With nothing newer than its window, the same span is reused as before.
+    world.clock.set(now + 20 * MINUTE)
+    expect((await auto(now + 20 * MINUTE)).id).toBe(again.id)
+  }, 60_000)
+
+  test('two requests of one share key arriving together start one job', async () => {
+    const world = jobsOf(harness)
+    const [a, b, c] = await Promise.all([
+      world.jobs.request(ADMIN, WINDOW),
+      world.jobs.request(ADMIN_2, WINDOW),
+      world.jobs.request(ADMIN, WINDOW),
+    ])
+    expect(new Set([a.id, b.id, c.id]).size).toBe(1)
+    expect([...(await recordOf(harness, a.id)).watchers].sort()).toEqual(['admin-1', 'admin-2'])
+    const j = tablesOf(harness.db).observationStatisticJobs
+    expect(await harness.db.select({ id: j.jobId }).from(j)).toHaveLength(1)
+  }, 30_000)
+})
+
+describeEachProvider('RFC-633 statistic jobs — the runner under failure and stop', (harness) => {
+  const notCovered = () => new ConflictError(OBSERVATION_NOT_COVERED_CODE, 'still being built')
+
+  test('the actual spend waits for the tasks its read asked to be projected; the summary is not thrown away', async () => {
+    const world = jobsOf(harness)
+    world.computed.failActual(notCovered(), 2)
+    const job = await world.jobs.request(ADMIN, WINDOW)
+    world.startRunner()
+    await world.until(ADMIN, job.id, 'done')
+    expect(world.computed.summaries).toHaveLength(1)
+    expect(world.computed.actuals).toHaveLength(3)
+    expect((await world.jobs.get(ADMIN, job.id))?.result).toMatchObject({
+      summary: { kind: 'summary' },
+      actual: { kind: 'actual' },
+    })
+    expect(world.reported).toEqual([])
+  }, 30_000)
+
+  test('a window whose calls stay unplaced fails as not covered, after every attempt', async () => {
+    const world = jobsOf(harness)
+    world.computed.failActual(notCovered())
+    const job = await world.jobs.request(ADMIN, WINDOW)
+    world.startRunner()
+    await world.until(ADMIN, job.id, 'failed')
+    expect(world.computed.actuals).toHaveLength(STATISTIC_JOB_ACTUAL_ATTEMPTS)
+    expect((await world.jobs.get(ADMIN, job.id))?.error).toBe('not-covered')
+  }, 30_000)
+
+  test('stopping hands a job in progress back instead of waiting for it; the next start runs it again', async () => {
+    const world = jobsOf(harness)
+    const gate = world.computed.hold(T0)
+    const job = await world.jobs.request(ADMIN, WINDOW)
+    world.startRunner()
+    await world.until(ADMIN, job.id, 'running')
+    await eventually(
+      async () => world.computed.summaries.length,
+      (count) => count === 1,
+      { what: 'the summary started', timeoutMs: 15_000 },
+    )
+
+    const began = performance.now()
+    await world.jobs.runner.stop()
+    // The summary is still held: stop did not wait for it (a grace of two seconds, not minutes).
+    expect(performance.now() - began).toBeLessThan(6_000)
+    expect(await recordOf(harness, job.id)).toMatchObject({
+      state: 'pending',
+      claimedBy: null,
+      startedAt: null,
+      progress: { done: 0, step: null },
+    })
+
+    // The run that was handed back finishes its computation and writes nothing.
+    gate.resolve()
+    await macrotask()
+    await macrotask()
+    expect((await recordOf(harness, job.id)).state).toBe('pending')
+    expect(world.reported).toEqual([])
+
+    world.jobs.runner.start()
+    await world.until(ADMIN, job.id, 'done')
+    expect(world.computed.summaries).toHaveLength(2)
+  }, 60_000)
+
+  test('a failure that cannot be written is reported, the runner goes on, and the failure is written with a later round', async () => {
+    let refused = 0
+    const world = jobsOf(harness, {
+      store: (store) => ({
+        ...store,
+        async fail(jobId, owner, error, now) {
+          // The database is away for that one write.
+          if (jobId.endsWith('-001') && refused++ === 0)
+            throw new Error('the failure could not be written')
+          await store.fail(jobId, owner, error, now)
+        },
+      }),
+    })
+    world.computed.failSummary(T0, new Error('the summary broke'))
+    const broken = await world.jobs.request(ADMIN, WINDOW)
+    const fine = await world.jobs.request(ADMIN, { ...WINDOW, from: T0 + 1 })
+    world.startRunner()
+    await world.until(ADMIN, fine.id, 'done')
+    // Not left "running" — its watchers looking at a progress bar — until the next restart.
+    await world.until(ADMIN, broken.id, 'failed')
+    expect(await world.jobs.get(ADMIN, broken.id)).toMatchObject({ error: 'failed', result: null })
+    expect(world.reported.map((error) => (error as Error).message)).toEqual([
+      'the summary broke',
+      'the failure could not be written',
+    ])
   }, 30_000)
 })

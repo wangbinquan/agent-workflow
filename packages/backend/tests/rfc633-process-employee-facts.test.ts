@@ -319,6 +319,33 @@ describeEachProvider('RFC-633 digital-employee facts for the statistics projecti
       expect(await facts.unfinishedCaseIds(null, limit)).toEqual([])
       expect(await facts.caseTerminalBetween({ from, to, after: null, limit })).toEqual([])
     }
+
+    // Takeover review (2026-12-02), A-F4: the 60-second sweep read the first 5,000 active cases
+    // and nothing after them. Active cases are paged like the unfinished ones.
+    expect(await facts.activeCaseIds(100, 'k-active-1')).toEqual(['k-active-2'])
+    expect(await facts.activeCaseIds(100, 'k-active-2')).toEqual([])
+    expect(await facts.activeCaseIds(100, null)).toEqual(['k-active-1', 'k-active-2'])
+  })
+
+  // Takeover review (2026-12-02), A-F6: what the history backfill has to cover, so its progress is
+  // the share of the history there is and not of the whole retention period.
+  test('the oldest creation at or after a moment, whatever the state', async () => {
+    const db = harness.db
+    const facts = createProcessEmployeeFacts(db, NO_TYPES)
+    expect(await facts.oldestCaseCreatedAt(T0 - 500 * DAY)).toBeNull()
+    await seedCase(db, 'o-new', { createdAt: T0 + 5 * HOUR })
+    await seedCase(db, 'o-mid', {
+      createdAt: T0 + 2 * HOUR,
+      state: 'terminal',
+      terminalKind: 'completed',
+      terminalAt: T0 + 3 * HOUR,
+    })
+    await seedCase(db, 'o-ancient', { createdAt: T0 - 400 * DAY })
+    expect(await facts.oldestCaseCreatedAt(T0)).toBe(T0 + 2 * HOUR)
+    expect(await facts.oldestCaseCreatedAt(T0 + 2 * HOUR)).toBe(T0 + 2 * HOUR)
+    expect(await facts.oldestCaseCreatedAt(T0 + 2 * HOUR + 1)).toBe(T0 + 5 * HOUR)
+    expect(await facts.oldestCaseCreatedAt(T0 - 500 * DAY)).toBe(T0 - 400 * DAY)
+    expect(await facts.oldestCaseCreatedAt(T0 + 6 * HOUR)).toBeNull()
   })
 
   test('a case is pending while a lifecycle event waits in the outbox or is claimed, not once it is published or given up', async () => {

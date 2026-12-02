@@ -173,11 +173,15 @@ export function ObservationJobNotes(props: { view: ObservationJobView }): ReactE
           }
           data-testid="observation-job-rerunning"
         >
+          {/* The bar is named by what is in progress; what is on screen meanwhile is said beside it. */}
           <JobProgress
             job={job}
-            label={t('observation.job.rerunningLabel', { time: at })}
+            label={t('observation.job.rerunningLabel')}
             testid="observation-job-progress"
           />
+          <p className="muted observation-agg__note" data-testid="observation-job-rerunning-note">
+            {t('observation.job.rerunningNote', { time: at })}
+          </p>
         </Card>
       )
   }

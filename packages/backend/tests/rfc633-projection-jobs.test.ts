@@ -26,14 +26,29 @@
 //   - §10: `observation.changed` once per moved version, `observation.job` to the job's watchers
 //     only, `observation.lag` every 5 s when it changed, `observation.backfill` while it runs and
 //     once when complete; the hint merger every 100 ms.
-import { afterEach, expect, test } from 'bun:test'
+//
+// Takeover review (2026-12-02) — found in the first implementation, each locked below:
+//   - "every unfinished unit projected" waited for a moment with no live mark at all, which a busy
+//     installation never has: "当前" stayed closed after an upgrade. It is about the units that
+//     were waiting when the loop started;
+//   - a slice that failed as a whole kept its units claimed for the whole lease (two minutes);
+//   - the 60-second sweep read the first 5,000 running tasks only;
+//   - a failed unit was tried again "daily" by a check that ran daily: up to two days;
+//   - the backfill's progress was the share of the 366-day retention period, so an installation
+//     with a month of history showed 8% and then jumped to done;
+//   - `observation.changed` was sent as often as versions moved (design §10: once a second), and
+//     the instance that projects sent every version twice (its own frame, then its poller's);
+//   - an idle loop wrote the drain time every second.
+import { afterEach, describe, expect, test } from 'bun:test'
 import { sql } from 'drizzle-orm'
 
 import type { ObservationWsMessage } from '@agent-workflow/shared'
 import {
+  CHANGED_FRAME_INTERVAL_MS,
   PROJECTION_BUDGETS,
   PROJECTION_RETENTION_MS,
   PROJECTION_STATE_KEYS,
+  backfillProgressOf,
   coverageOf,
   createFrameHub,
   createProjectionJobs,
@@ -110,6 +125,10 @@ function jobsWorld(
     readonly flushHints?: () => Promise<void>
     readonly jobFrames?: Parameters<typeof createProjectionJobs>[0]['jobFrames']
     readonly at?: number
+    /** How often the idle loop writes the drain time; every idle slice unless a test says. */
+    readonly drainedWriteMs?: number
+    /** `observation.changed` at most this often; 0 (every frame at once) unless a test says. */
+    readonly changedIntervalMs?: number
   } = {},
 ) {
   const fake = fakeProcessSources(seed)
@@ -118,22 +137,22 @@ function jobsWorld(
     ...fake.sources,
     tasks: {
       ...fake.sources.tasks,
-      async runningTaskIds(limit: number) {
+      async runningTaskIds(limit: number, after: string | null = null) {
         counts.running++
-        return await fake.sources.tasks.runningTaskIds(limit)
+        return await fake.sources.tasks.runningTaskIds(limit, after)
       },
     },
     employees: {
       ...fake.sources.employees,
-      async activeCaseIds(limit: number) {
+      async activeCaseIds(limit: number, after: string | null = null) {
         counts.active++
-        return await fake.sources.employees.activeCaseIds(limit)
+        return await fake.sources.employees.activeCaseIds(limit, after)
       },
     },
   }
   const recording = recordingStore(createProjectionStore(harness.db))
   const clock = handClock(over.at ?? NOW)
-  const frames = createFrameHub()
+  const frames = createFrameHub({ changedIntervalMs: over.changedIntervalMs ?? 0 })
   const received: { frame: ObservationWsMessage; watchers: readonly string[] | undefined }[] = []
   frames.subscribe((frame, audience) => {
     received.push({ frame, watchers: audience.jobWatchers })
@@ -165,6 +184,7 @@ function jobsWorld(
     owner: 'instance-1',
     budget: over.budget ?? PROJECTION_BUDGETS['read-committed'],
     report: (error) => void reported.push(error),
+    drainedWriteMs: over.drainedWriteMs ?? 0,
     ...(over.jobFrames === undefined ? {} : { jobFrames: over.jobFrames }),
   })
   const [drain, backfill, retention] = jobs.executionJobs as readonly [
@@ -626,6 +646,397 @@ describeEachProvider('RFC-633 projection jobs — the drain loop', (harness) => 
   }, 30_000)
 })
 
+describeEachProvider('RFC-633 projection jobs — takeover review (2026-12-02)', (harness) => {
+  test('"every unfinished unit projected" is about the units waiting at the start: a mark that arrives later does not hold it back', async () => {
+    const gate = deferred()
+    let calls = 0
+    const { projector, slices } = recordingProjector(async () => {
+      if (calls++ === 0) await gate.promise
+      // Only what was unfinished at the start is projected; `late` stays waiting.
+      const u = tablesOf(harness.db).observationUnits
+      await harness.db
+        .update(u)
+        .set({ projectedSeq: sql`${u.dirtySeq}`, dirtyReason: null, dirtyFirstAt: null })
+        .where(sql`${u.unitId} = 'running'`)
+    })
+    const w = jobsWorld(harness, { tasks: [task('running', { status: 'running' })] }, { projector })
+    w.start(w.drain)
+    await eventually(
+      async () => slices.length,
+      (count) => count > 0,
+      { what: 'the first slice (the start marks are written)' },
+    )
+    // A unit changes a second after the start, and never gets projected in this test.
+    w.clock.advance(SECOND)
+    await w.store.mark([mark('late', 'live')], w.clock.now())
+    expect(await w.store.state(PROJECTION_STATE_KEYS.unfinishedProjected)).toBeNull()
+    gate.resolve()
+    await eventually(
+      async () => await w.store.state(PROJECTION_STATE_KEYS.unfinishedProjected),
+      (value) => value === true,
+      { what: 'the flag once the start marks are projected' },
+    )
+    expect(waiting(await unitOfDb(harness.db, 'late'))).toBe(true)
+    expect(w.reported).toEqual([])
+  }, 30_000)
+
+  // The implementation gate of the same day: handed back as a slice, a slice that one unit
+  // breaks is claimed and fails again every second for good, and on SQLite everything queued
+  // behind it waits. It is projected again unit by unit instead: the one that breaks the shared
+  // read fails alone, and counts toward its own limit.
+  test('a slice that fails as a whole is projected again unit by unit: the unit that breaks it fails alone, the others are written', async () => {
+    const real = createProjectionStore(harness.db)
+    const slices: string[][] = []
+    const projector = {
+      async project(claimed: readonly ClaimedUnit[]) {
+        slices.push(claimed.map((unit) => unit.unitId))
+        if (claimed.some((unit) => unit.unitId === 'bad')) throw new Error('the shared read failed')
+        await real.write(
+          claimed.map((unit) => ({ kind: 'skip' as const, claimed: unit })),
+          NOW,
+        )
+        return {
+          changedScopes: new Set<string>(),
+          written: claimed.length,
+          failed: 0,
+          marks: [],
+        }
+      },
+    } as Projector
+    const w = jobsWorld(harness, {}, { projector })
+    await w.store.mark(
+      [mark('bad', 'transition'), mark('good-1', 'transition'), mark('good-2', 'transition')],
+      NOW,
+    )
+    w.start(w.drain)
+    await eventually(
+      async () => (await unitOfDb(harness.db, 'bad')).failures,
+      (failures) => failures === 1,
+      { what: 'the failure of the unit that broke the slice' },
+    )
+    await w.nextIdle(true)
+    expect(slices).toEqual([['bad', 'good-1', 'good-2'], ['bad'], ['good-1'], ['good-2']])
+    expect(waiting(await unitOfDb(harness.db, 'good-1'))).toBe(false)
+    expect(waiting(await unitOfDb(harness.db, 'good-2'))).toBe(false)
+    // Counted, and not taken again before its back-off is over (the clock does not move).
+    const bad = await unitOfDb(harness.db, 'bad')
+    expect(bad).toMatchObject({ failures: 1, failureState: null, claimedBy: null })
+    expect(bad.claimedUntil).toBeGreaterThan(NOW)
+    expect(waiting(bad)).toBe(true)
+    // The slice's failure and the unit's own are both said.
+    expect(w.reported.map(String)).toEqual([
+      'Error: the shared read failed',
+      'Error: the shared read failed',
+    ])
+    expect(w.recording.count('unclaim')).toBe(0)
+  }, 30_000)
+
+  test('…and when even a unit’s failure cannot be written, the rest keeps its claims: nothing is hammered', async () => {
+    const calls: string[][] = []
+    const projector = {
+      async project(claimed: readonly ClaimedUnit[]) {
+        calls.push(claimed.map((unit) => unit.unitId))
+        throw new Error('the database went away')
+      },
+    } as Projector
+    const w = jobsWorld(harness, {}, { projector })
+    await w.store.mark([mark('u', 'transition'), mark('v', 'transition')], NOW)
+    w.recording.replace('write', async () => {
+      throw new Error('no write either')
+    })
+    w.start(w.drain)
+    await eventually(
+      async () => w.reported.length,
+      (count) => count >= 3,
+      { what: 'the slice, the first unit and its failure write reported' },
+    )
+    await w.nextIdle(true)
+    // The slice, then its first unit alone — and no further: the second unit was not tried.
+    expect(calls).toEqual([['u', 'v'], ['u']])
+    expect(w.reported.map(String)).toEqual([
+      'Error: the database went away',
+      'Error: the database went away',
+      'Error: no write either',
+    ])
+    // Both keep their claims for the lease: not taken again while the clock stands.
+    for (const id of ['u', 'v'])
+      expect(await unitOfDb(harness.db, id)).toMatchObject({ claimedBy: 'instance-1', failures: 0 })
+    expect(w.recording.count('unclaim')).toBe(0)
+  }, 30_000)
+
+  test('stopping in the middle of that hands the rest back instead of leaving it claimed', async () => {
+    const gate = deferred()
+    const calls: string[][] = []
+    const projector = {
+      async project(claimed: readonly ClaimedUnit[]) {
+        calls.push(claimed.map((unit) => unit.unitId))
+        if (claimed.length > 1) throw new Error('the shared read failed')
+        await gate.promise
+        return { changedScopes: new Set<string>(), written: 0, failed: 0, marks: [] }
+      },
+    } as Projector
+    const w = jobsWorld(harness, {}, { projector })
+    await w.store.mark(
+      [mark('a', 'transition'), mark('b', 'transition'), mark('c', 'transition')],
+      NOW,
+    )
+    w.start(w.drain)
+    await eventually(
+      async () => calls.length,
+      (count) => count === 2,
+      { what: 'the first unit alone, in progress' },
+    )
+    const stopping = w.drain.stop()
+    gate.resolve()
+    await stopping
+    expect(calls).toEqual([['a', 'b', 'c'], ['a']])
+    expect(w.recording.calls.find((call) => call.method === 'unclaim')?.args).toEqual([
+      ['b', 'c'],
+      'instance-1',
+    ])
+    for (const id of ['b', 'c'])
+      expect(await unitOfDb(harness.db, id)).toMatchObject({ claimedBy: null, claimedUntil: null })
+  }, 30_000)
+
+  test('the sweep reads every running task and active case, a page at a time', async () => {
+    const { projector } = recordingProjector()
+    const runningId = (index: number) => `run-${String(index).padStart(4, '0')}`
+    const activeId = (index: number) => `case-${String(index).padStart(4, '0')}`
+    const w = jobsWorld(
+      harness,
+      {
+        tasks: Array.from({ length: 501 }, (_, index) =>
+          task(runningId(index), { status: 'running' }),
+        ),
+        cases: Array.from({ length: 501 }, (_, index) => ({
+          row: caseRow({ caseId: activeId(index), state: 'active' }),
+        })),
+      },
+      { projector },
+    )
+    w.start(w.drain)
+    await w.nextIdle(false)
+    // 500 and then 1: two pages each.
+    expect(w.counts).toEqual({ running: 2, active: 2 })
+    // The start marks and the sweep both reached the last of them.
+    expect((await unitOfDb(harness.db, runningId(500))).dirtySeq).toBe(2)
+    expect((await unitOfDb(harness.db, activeId(500))).dirtySeq).toBe(2)
+    expect(w.reported).toEqual([])
+  }, 60_000)
+
+  test('failed units are looked at every hour and tried again once a day has passed', async () => {
+    const { projector } = recordingProjector()
+    const w = jobsWorld(harness, {}, { projector })
+    const retries = () =>
+      w.recording.calls
+        .filter((call) => call.method === 'retryFailed')
+        .map((call) => call.args[0] as { cutoff: number; now: number; limit: number })
+    w.start(w.drain)
+    await w.nextIdle(false)
+    expect(retries()).toEqual([{ cutoff: NOW - DAY_MS, now: NOW, limit: 1_000 }])
+    expect(await w.store.state(PROJECTION_STATE_KEYS.failedRetryRanAt)).toBe(NOW)
+
+    w.clock.advance(59 * MINUTE)
+    await w.nextIdle(true)
+    expect(retries()).toHaveLength(1)
+
+    w.clock.advance(MINUTE)
+    await w.nextIdle(true)
+    expect(retries()).toHaveLength(2)
+    expect(retries()[1]).toEqual({
+      cutoff: NOW + HOUR_MS - DAY_MS,
+      now: NOW + HOUR_MS,
+      limit: 1_000,
+    })
+    expect(await w.store.state(PROJECTION_STATE_KEYS.failedRetryRanAt)).toBe(NOW + HOUR_MS)
+  }, 30_000)
+
+  test('an idle loop writes the drain time at most every 15 seconds', async () => {
+    const { projector } = recordingProjector()
+    const w = jobsWorld(harness, {}, { projector, drainedWriteMs: 15_000 })
+    const writes = () =>
+      w.recording.calls.filter(
+        (call) => call.method === 'setState' && call.args[0] === PROJECTION_STATE_KEYS.drainedAt,
+      ).length
+    const idleSlice = async () => {
+      const before = w.recording.settled('claim')
+      w.drain.wake?.()
+      await eventually(
+        async () => w.recording.settled('claim'),
+        (count) => count > before,
+        { what: 'another slice' },
+      )
+    }
+    w.start(w.drain)
+    await w.nextIdle(false)
+    expect(writes()).toBe(1)
+    // Two more idle slices at the same moment (the second starts once the first is over).
+    await idleSlice()
+    await idleSlice()
+    expect(writes()).toBe(1)
+
+    w.clock.advance(14 * SECOND)
+    await idleSlice()
+    await idleSlice()
+    expect(writes()).toBe(1)
+
+    w.clock.advance(SECOND)
+    await w.nextIdle(true)
+    expect(writes()).toBe(2)
+    expect(await w.store.state(PROJECTION_STATE_KEYS.drainedAt)).toBe(NOW + 15 * SECOND)
+  }, 30_000)
+})
+
+describe('RFC-633 §6 — the backfill’s progress is of the history there is', () => {
+  test('the span covered, of the span from the start back to the oldest unit', () => {
+    const state = { startedAt: NOW, historyFrom: NOW - 30 * DAY_MS, coveredFrom: NOW }
+    expect(backfillProgressOf(state, NOW)).toEqual({ done: 0, total: 30 * DAY_MS })
+    expect(backfillProgressOf({ ...state, coveredFrom: NOW - 15 * DAY_MS }, NOW + HOUR_MS)).toEqual(
+      {
+        done: 15 * DAY_MS,
+        total: 30 * DAY_MS,
+      },
+    )
+    // The coverage may pass the oldest unit (one of the two cursors is done): never above the total.
+    expect(
+      backfillProgressOf({ ...state, coveredFrom: NOW - PROJECTION_RETENTION_MS }, NOW),
+    ).toEqual({ done: 30 * DAY_MS, total: 30 * DAY_MS })
+  })
+
+  test('complete is all of the retention period; a state written before the history was recorded keeps the old measure', () => {
+    expect(
+      backfillProgressOf(
+        { startedAt: NOW, historyFrom: NOW - DAY_MS, coveredFrom: NOW, complete: true },
+        NOW,
+      ),
+    ).toEqual({ done: PROJECTION_RETENTION_MS, total: PROJECTION_RETENTION_MS })
+    expect(backfillProgressOf({ coveredFrom: NOW - 10 * DAY_MS }, NOW)).toEqual({
+      done: 10 * DAY_MS,
+      total: PROJECTION_RETENTION_MS,
+    })
+  })
+
+  test('nothing to backfill: a total that can be divided by', () => {
+    expect(backfillProgressOf({ startedAt: NOW, historyFrom: NOW, coveredFrom: NOW }, NOW)).toEqual(
+      {
+        done: 0,
+        total: 1,
+      },
+    )
+  })
+})
+
+describe('RFC-633 §10 — `observation.changed` at most once a second from one instance', () => {
+  type Changed = Extract<ObservationWsMessage, { type: 'observation.changed' }>
+  const changed = (versions: Record<string, number>, at = NOW): Changed => {
+    const items = Object.entries(versions).map(([scope, version]) => ({ scope, version }))
+    return {
+      type: 'observation.changed',
+      changed: items as [(typeof items)[number], ...typeof items],
+      at,
+    }
+  }
+  const hubOf = (changedIntervalMs?: number) => {
+    const hub = createFrameHub(changedIntervalMs === undefined ? {} : { changedIntervalMs })
+    const frames: ObservationWsMessage[] = []
+    hub.subscribe((frame) => void frames.push(frame))
+    const versionsOf = () =>
+      frames
+        .filter((frame): frame is Changed => frame.type === 'observation.changed')
+        .map((frame) => Object.fromEntries(frame.changed.map((item) => [item.scope, item.version])))
+    return { hub, frames, versionsOf }
+  }
+
+  test('the production interval is one second', () => {
+    expect(CHANGED_FRAME_INTERVAL_MS).toBe(1_000)
+  })
+
+  test('a version is sent once, whoever reports it: the slice that moved it, then the poller', () => {
+    const { hub, versionsOf } = hubOf()
+    hub.emit(changed({ all: 1, 'type:workflow': 1 }))
+    // The poller reads the same versions a moment later, and one that moved meanwhile.
+    hub.emit(changed({ all: 1, 'type:workflow': 1 }))
+    hub.emit(changed({ all: 2, 'type:workflow': 1 }))
+    // An older version read late is never sent after a newer one.
+    hub.emit(changed({ all: 1 }))
+    expect(versionsOf()).toEqual([{ all: 1, 'type:workflow': 1 }, { all: 2 }])
+  })
+
+  test('the first frame at once; what moves within the interval merged into one frame after it', async () => {
+    const { hub, versionsOf } = hubOf(120)
+    hub.emit(changed({ all: 1 }, NOW))
+    expect(versionsOf()).toEqual([{ all: 1 }])
+    hub.emit(changed({ all: 2, 'type:workflow': 1 }, NOW + 10))
+    hub.emit(changed({ all: 3, 'type:agent': 1 }, NOW + 20))
+    expect(versionsOf()).toHaveLength(1)
+    await eventually(
+      async () => versionsOf(),
+      (frames) => frames.length === 2,
+      { what: 'the merged frame' },
+    )
+    // The newest version of each scope, once.
+    expect(versionsOf()[1]).toEqual({ all: 3, 'type:workflow': 1, 'type:agent': 1 })
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    expect(versionsOf()).toHaveLength(2)
+    // After a quiet interval the next frame is at once again.
+    hub.emit(changed({ all: 4 }, NOW + 500))
+    expect(versionsOf()).toHaveLength(3)
+  })
+
+  // The implementation gate of the same day: a version was counted as sent when it was emitted,
+  // whoever was there. While the instance's relay is detached (the instance is paused), what a
+  // slice reported was lost — and the poller's later frame of the same version dropped as "sent".
+  test('a version nobody was there to receive goes out when a listener is back, once', async () => {
+    const hub = createFrameHub()
+    hub.emit(changed({ all: 1, 'type:workflow': 1 }, NOW))
+    hub.emit(changed({ all: 2 }, NOW + 1))
+    const frames: ObservationWsMessage[] = []
+    const off = hub.subscribe((frame) => void frames.push(frame))
+    // Never from inside `subscribe`.
+    expect(frames).toEqual([])
+    await eventually(
+      async () => frames.length,
+      (count) => count === 1,
+      { what: 'what moved meanwhile' },
+    )
+    expect(frames[0]).toEqual(changed({ all: 2, 'type:workflow': 1 }, NOW + 1))
+    // The poller reads the same versions afterwards: already sent.
+    hub.emit(changed({ all: 2, 'type:workflow': 1 }, NOW + 2))
+    expect(frames).toHaveLength(1)
+
+    // Detached again while a frame is held back by the rate limit: it is kept, not lost.
+    const held = createFrameHub({ changedIntervalMs: 60 })
+    const seen: ObservationWsMessage[] = []
+    const first = held.subscribe((frame) => void seen.push(frame))
+    held.emit(changed({ all: 1 }, NOW))
+    held.emit(changed({ all: 2 }, NOW + 1))
+    first()
+    await new Promise((resolve) => setTimeout(resolve, 120))
+    expect(seen).toHaveLength(1)
+    held.subscribe((frame) => void seen.push(frame))
+    await eventually(
+      async () => seen.length,
+      (count) => count === 2,
+      { what: 'the held version, to the new listener' },
+    )
+    expect(seen[1]).toEqual(changed({ all: 2 }, NOW + 1))
+    off()
+  })
+
+  test('the other frames are never held', () => {
+    const { hub, frames } = hubOf(60_000)
+    hub.emit(changed({ all: 1 }))
+    hub.emit(changed({ all: 2 }))
+    hub.emit({ type: 'observation.lag', lagMs: 3_000 })
+    hub.emit({ type: 'observation.backfill', done: 1, total: 2, coveredFrom: NOW })
+    expect(frames.map((frame) => frame.type)).toEqual([
+      'observation.changed',
+      'observation.lag',
+      'observation.backfill',
+    ])
+  })
+})
+
 describeEachProvider('RFC-633 projection jobs — the history backfill', (harness) => {
   const PAGE = 500
   /** Units i = 0 (newest) … n − 1, a minute apart; case ids sort like ULIDs, newest highest. */
@@ -685,10 +1096,12 @@ describeEachProvider('RFC-633 projection jobs — the history backfill', (harnes
     expect(await reasonOf(harness.db, caseId(PAGE - 1))).toBe('backfill')
     expect((await unitOfDb(harness.db, caseId(0))).unitKind).toBe('case')
     expect(await unitState(harness.db, caseId(PAGE))).toBeNull()
+    // The progress is of the history there is (the oldest unit inside retention started
+    // `PAGE + 1` minutes ago), not of the whole retention period.
     expect(first.received.map((item) => item.frame)).toContainEqual({
       type: 'observation.backfill',
       done: 0,
-      total: PROJECTION_RETENTION_MS,
+      total: (PAGE + 1) * MINUTE,
       coveredFrom: NOW,
     })
 
@@ -719,6 +1132,11 @@ describeEachProvider('RFC-633 projection jobs — the history backfill', (harnes
     )
     // The coverage is the later of the two edges: the 500th task's start (cases allow a second of skew).
     expect((await stateOf(second))?.coveredFrom).toBe(startOf(PAGE - 1))
+    // All but the last minute of the history is covered.
+    expect((await coverageOf(second.store, NOW)).backfill).toEqual({
+      done: PAGE * MINUTE,
+      total: (PAGE + 1) * MINUTE,
+    })
     expect(await reasonOf(harness.db, taskId(PAGE))).toBe('backfill')
     expect(await reasonOf(harness.db, caseId(PAGE))).toBe('backfill')
     // The first page is not marked again.

@@ -10,6 +10,10 @@
 //
 // The version is read before the data: a result is stored under the version it started with, so
 // data newer than its version can never hide behind an older version.
+//
+// "The last result" stands in only for a view that is being watched. A view nobody has read for a
+// while (`maxStaleMs`) is computed before it is answered, like one never read: its last result
+// may be hours old and describe another window altogether.
 
 export interface CachedResult<T> {
   readonly value: T
@@ -48,13 +52,40 @@ export interface ResultCacheOptions {
   readonly maxHeavyConcurrent?: number
   /** Duration threshold (ms) above which a warm view is classified as heavy (default 4,000 ms). */
   readonly heavyThresholdMs?: number
+  /**
+   * A result older than this — or than four times the time the view takes, when that is longer —
+   * is not given while a newer one is computed: the caller waits for the new one. Omit to always
+   * give the last result.
+   */
+  readonly maxStaleMs?: number
   readonly report?: (error: unknown) => void
 }
+
+/** How a read asks for its view. */
+export interface ResultCacheReadOptions {
+  /** Classify the view as heavy (or not) whatever its last duration. */
+  readonly heavy?: boolean
+  /**
+   * The computation to run when the caller is not waiting for it (a refresh behind the last
+   * result), e.g. at a lower priority. The caller's own `compute` runs when it waits.
+   */
+  readonly background?: () => Promise<unknown>
+}
+
+/**
+ * A refresh that has waited this long for its turn goes ahead of everything that has waited less,
+ * whatever it is of: a window that only slid would otherwise wait behind the refreshes of changed
+ * versions for as long as busier views keep coming (design §5.5: views take turns).
+ */
+const REFRESH_PATIENCE_MS = 30_000
 
 interface PendingRefresh<T> {
   readonly version: number
   readonly bucket: number
+  /** The computation of a refresh nobody waits for. */
   readonly compute: () => Promise<T>
+  /** The same computation as the caller that asked for it would run it while waiting. */
+  readonly own: () => Promise<T>
 }
 
 interface Entry<T> {
@@ -66,6 +97,8 @@ interface Entry<T> {
   startedAt: number
   heavyOverride?: boolean
   inflight: Promise<T> | null
+  /** The computation in flight runs as a background one (`ResultCacheReadOptions.background`). */
+  inflightBackground: boolean
   pending: PendingRefresh<T> | null
   timer: ReturnType<typeof setTimeout> | null
   evicted: boolean
@@ -115,6 +148,7 @@ export function createResultCache<T>(options: ResultCacheOptions) {
   const maxFastConcurrent = options.maxFastConcurrent
   const maxHeavyConcurrent = options.maxHeavyConcurrent
   const heavyThresholdMs = options.heavyThresholdMs ?? 4_000
+  const maxStaleMs = options.maxStaleMs
   const entries = new Map<string, Entry<T>>()
   let activeComputes = 0
   let activeFast = 0
@@ -147,24 +181,23 @@ export function createResultCache<T>(options: ResultCacheOptions) {
     // Priority order:
     // 1. Respect `maxFastConcurrent` / `maxHeavyConcurrent` so fast views never convoy with each
     //    other and heavy views (30d/90d) never occupy the fast-view lane.
-    // 2. Version-advanced refreshes (live data changed) strictly ahead of pure clock-bucket slides.
-    // 3. Shortest-Job-First with gentle linear aging (`durationMs - 0.25 * waitedMs`) so fast
+    // 2. What has waited `REFRESH_PATIENCE_MS` or longer, the longest wait first.
+    // 3. Version-advanced refreshes (live data changed) ahead of pure clock-bucket slides.
+    // 4. Shortest-Job-First with gentle linear aging (`durationMs - 0.05 * waitedMs`) so fast
     //    views (7d) run ahead of heavy views (30d/90d) without starving heavy views.
     let bestIndex = -1
-    let bestVersionStale = false
+    let bestRank = -1
     let bestScore = Infinity
     for (let i = 0; i < refreshQueue.length; i += 1) {
       const item = refreshQueue[i]!
       if (!canAdmit(false, isHeavyEntry(item.entry))) continue
-      const versionStale = isVersionStale(item)
-      const score = item.entry.durationMs - 0.05 * Math.max(0, now - item.queuedAt)
-      if (
-        bestIndex === -1 ||
-        (versionStale && !bestVersionStale) ||
-        (versionStale === bestVersionStale && score < bestScore)
-      ) {
+      const waited = Math.max(0, now - item.queuedAt)
+      const overdue = waited >= REFRESH_PATIENCE_MS
+      const rank = overdue ? 2 : isVersionStale(item) ? 1 : 0
+      const score = overdue ? -waited : item.entry.durationMs - 0.05 * waited
+      if (bestIndex === -1 || rank > bestRank || (rank === bestRank && score < bestScore)) {
         bestIndex = i
-        bestVersionStale = versionStale
+        bestRank = rank
         bestScore = score
       }
     }
@@ -214,18 +247,24 @@ export function createResultCache<T>(options: ResultCacheOptions) {
   const isStale = (entry: Entry<T>, version: number, bucket: number): boolean =>
     version > entry.version || (version === entry.version && bucket > entry.bucket)
 
+  /** The last result is too old to stand in while a newer one is computed. */
+  const outlived = (entry: Entry<T>): boolean =>
+    maxStaleMs !== undefined &&
+    clock() - entry.computedAt > Math.max(maxStaleMs, 4 * entry.durationMs)
+
   const queuePending = (
     entry: Entry<T>,
     version: number,
     bucket: number,
     compute: () => Promise<T>,
+    own: () => Promise<T>,
   ): void => {
     if (
       entry.pending === null ||
       version > entry.pending.version ||
       (version === entry.pending.version && bucket > entry.pending.bucket)
     ) {
-      entry.pending = { version, bucket, compute }
+      entry.pending = { version, bucket, compute, own }
     }
   }
 
@@ -251,24 +290,33 @@ export function createResultCache<T>(options: ResultCacheOptions) {
         schedulePending(entry)
         return
       }
-      start(entry, next.version, next.bucket, next.compute).catch((error: unknown) =>
-        options.report?.(error),
+      start(entry, next.version, next.bucket, next.compute, next.own, false).catch(
+        (error: unknown) => options.report?.(error),
       )
     }, remaining)
     handle.unref?.()
     entry.timer = handle
   }
 
+  /**
+   * `compute` is what runs when nobody waits (a refresh behind the last result); `own` is the
+   * same computation as its caller runs it while waiting. A start somebody waits for (`awaited`,
+   * or a view never read) runs `own`, also for a newer request it adopts on the way.
+   */
   function start(
     entry: Entry<T>,
     initialVersion: number,
     initialBucket: number,
     initialCompute: () => Promise<T>,
+    initialOwn: () => Promise<T>,
+    awaited: boolean,
   ): Promise<T> {
     cancelTimer(entry)
     entry.pending = null
-    const cold = entry.value === undefined
+    // A caller waits for it: it takes its turn as a view never read does.
+    const cold = entry.value === undefined || awaited
     const heavy = !cold && isHeavyEntry(entry)
+    entry.inflightBackground = !cold && initialCompute !== initialOwn
     entry.startedAt = clock()
     const run = (async () => {
       if (!canAdmit(cold, heavy)) {
@@ -297,7 +345,7 @@ export function createResultCache<T>(options: ResultCacheOptions) {
         // so we never waste a reader turn computing a superseded version.
         let version = initialVersion
         let bucket = initialBucket
-        let compute = initialCompute
+        let compute = cold ? initialOwn : initialCompute
         if (
           entry.pending !== null &&
           (entry.pending.version > version ||
@@ -305,7 +353,7 @@ export function createResultCache<T>(options: ResultCacheOptions) {
         ) {
           version = entry.pending.version
           bucket = entry.pending.bucket
-          compute = entry.pending.compute
+          compute = cold ? entry.pending.own : entry.pending.compute
           entry.pending = null
         }
         const startedAt = clock()
@@ -321,6 +369,7 @@ export function createResultCache<T>(options: ResultCacheOptions) {
       } finally {
         releaseSlot(cold, heavy)
         entry.inflight = null
+        entry.inflightBackground = false
         if (entry.pending !== null) schedulePending(entry)
       }
     })()
@@ -339,8 +388,9 @@ export function createResultCache<T>(options: ResultCacheOptions) {
       version: number,
       compute: () => Promise<T>,
       bucket = 0,
-      readOptions?: { readonly heavy?: boolean },
+      readOptions?: ResultCacheReadOptions,
     ): Promise<CachedResult<T>> {
+      const behind = (readOptions?.background as (() => Promise<T>) | undefined) ?? compute
       let entry = entries.get(key)
       if (entry === undefined) {
         entry = {
@@ -352,6 +402,7 @@ export function createResultCache<T>(options: ResultCacheOptions) {
           startedAt: 0,
           ...(readOptions?.heavy === undefined ? {} : { heavyOverride: readOptions.heavy }),
           inflight: null,
+          inflightBackground: false,
           pending: null,
           timer: null,
           evicted: false,
@@ -362,20 +413,31 @@ export function createResultCache<T>(options: ResultCacheOptions) {
         touch(key, entry)
       }
       if (entry.value === undefined) {
-        const value = await (entry.inflight ?? start(entry, version, bucket, compute))
+        const value = await (entry.inflight ?? start(entry, version, bucket, behind, compute, true))
         return { value, version: entry.version, computedAt: entry.computedAt }
       }
       if (!isStale(entry, version, bucket))
         return { value: entry.value, version: entry.version, computedAt: entry.computedAt }
+      // Nobody has read this view for a while: its last result is not given. The caller waits for
+      // the computation in flight (a newer request is kept for after it), or for its own — but
+      // never behind a background computation, which runs when everything else lets it: then the
+      // last result is what there is, as for any view being refreshed.
+      if (outlived(entry) && !(entry.inflight !== null && entry.inflightBackground)) {
+        if (entry.inflight !== null) queuePending(entry, version, bucket, behind, compute)
+        const value = await (entry.inflight ?? start(entry, version, bucket, behind, compute, true))
+        return { value, version: entry.version, computedAt: entry.computedAt }
+      }
       if (entry.inflight !== null) {
-        queuePending(entry, version, bucket, compute)
+        queuePending(entry, version, bucket, behind, compute)
         return { value: entry.value, version: entry.version, computedAt: entry.computedAt }
       }
       const interval = Math.max(minIntervalMs, 2 * entry.durationMs)
       if (clock() - entry.startedAt >= interval) {
-        start(entry, version, bucket, compute).catch((error: unknown) => options.report?.(error))
+        start(entry, version, bucket, behind, compute, false).catch((error: unknown) =>
+          options.report?.(error),
+        )
       } else {
-        queuePending(entry, version, bucket, compute)
+        queuePending(entry, version, bucket, behind, compute)
         schedulePending(entry)
       }
       return { value: entry.value, version: entry.version, computedAt: entry.computedAt }

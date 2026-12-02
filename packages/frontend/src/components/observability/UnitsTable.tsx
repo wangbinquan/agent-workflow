@@ -32,13 +32,13 @@ import { FilterBar, FilterField } from '@/components/FilterBar'
 import { TextInput } from '@/components/Form'
 import { LoadingState } from '@/components/LoadingState'
 import { OwnerLabel } from '@/components/OwnerLabel'
-import { Pagination } from '@/components/Pagination'
+import { Pagination, pageCountOf } from '@/components/Pagination'
 import { Segmented } from '@/components/Segmented'
 import { SegmentedBar, SegmentedBarLegend } from '@/components/SegmentedBar'
 import { SortHeaderCell, type SortState } from '@/components/SortHeaderCell'
-import { StatusChip } from '@/components/StatusChip'
 import { TableViewport } from '@/components/TableViewport'
 import { shouldRowNavigate } from '@/lib/row-nav'
+import { ArchivedMark } from './ArchivedMark'
 import { CapabilityName } from './CapabilityName'
 import { ObservationQueryError } from './ObservationCoverage'
 import type { ObservationUnitsArgs } from './observationClient'
@@ -171,27 +171,6 @@ const cellClass = (column: UnitColumn): string | undefined =>
 
 const roundsOf = (row: ObservationUnitRow, kind: string) =>
   row.gateRounds.find((entry) => entry.kind === kind)?.rounds ?? 0
-
-/**
- * RFC-633 §7.3: the mark of an archived task or case beside its name. Only its statistics are
- * kept, so it is not a way into its whole course; the chip's title says why.
- */
-export function ArchivedMark(): ReactElement {
-  const { t } = useTranslation()
-  return (
-    <>
-      {' '}
-      <StatusChip
-        kind="neutral"
-        size="sm"
-        title={t('observation.records.units.archivedHint')}
-        data-testid="observation-unit-archived"
-      >
-        {t('observation.records.units.archived')}
-      </StatusChip>
-    </>
-  )
-}
 
 /** What the completion column says about one workgroup task. */
 export function completionText(row: ObservationUnitRow, t: Translate): string {
@@ -370,7 +349,35 @@ export function UnitsTable(props: {
       <LoadingState />
     )
   else if (rows.length === 0)
-    body = <EmptyState title={t('observation.records.units.empty', { noun })} />
+    body = (
+      <>
+        {/* A page past the end of a list that shrank (or of another range) is not an empty list:
+            it says so, and keeps the way back. */}
+        <EmptyState
+          title={
+            data.total > 0
+              ? t('observation.records.units.pastEnd', {
+                  page: count(data.page, i18n.language),
+                  count: count(data.total, i18n.language),
+                  noun,
+                })
+              : t('observation.records.units.empty', { noun })
+          }
+        />
+        {data.total > 0 ? (
+          <Pagination
+            page={data.page}
+            pageCount={pageCountOf(data)}
+            onPageChange={(page) =>
+              props.onSearch(
+                withFields(search, { page: page <= 1 ? undefined : page }, viewerScope),
+              )
+            }
+            data-testid="observation-units-pages"
+          />
+        ) : null}
+      </>
+    )
   else
     body = (
       <>
@@ -437,7 +444,7 @@ export function UnitsTable(props: {
         </TableViewport>
         <Pagination
           page={data.page}
-          pageCount={Math.ceil(data.total / Math.max(1, data.pageSize))}
+          pageCount={pageCountOf(data)}
           onPageChange={(page) =>
             props.onSearch(withFields(search, { page: page <= 1 ? undefined : page }, viewerScope))
           }

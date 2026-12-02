@@ -366,6 +366,7 @@ describeEachProvider(
       expect(rows.get('current')).toEqual({
         unitId: 'current',
         rowState: 'projected',
+        hostCaseId: null,
         current: true,
         failed: false,
         terminalAt: T0,
@@ -375,6 +376,69 @@ describeEachProvider(
       expect(rows.get('given-up')).toMatchObject({ current: false, failed: true })
       expect(rows.get('case-1')).toMatchObject({ current: true, terminalAt: null })
       expect(await unitState(db, 'never-projected')).toBeNull()
+    })
+
+    // Takeover review (2026-12-02), D-F2: a host task is projected (as a task of no unit) before
+    // its case has written the `host-ref` row that names it — until then nothing tied the two
+    // together, the task looked like any finished task, and archiving it took its calls out of
+    // the case for good. Its own row names the case, and the case's row is read with it.
+    test('a host task names its case itself, before the case has a reference to it', async () => {
+      const db = harness.db
+      const marker = { rowState: 'non-unit' as const, type: null, status: null }
+      await seedUnitRow(db, {
+        unitId: 'host-early',
+        ...marker,
+        subjectId: 'case-early',
+        terminalAt: T0,
+        lastProjectedAt: T0 + 1,
+      })
+      // A task of a retired kind belongs to no case.
+      await seedUnitRow(db, {
+        unitId: 'retired',
+        ...marker,
+        subjectId: null,
+        terminalAt: T0,
+        lastProjectedAt: T0 + 1,
+      })
+      // The case is waiting to be projected; it has no rows yet.
+      await seedUnitRow(db, {
+        unitId: 'case-early',
+        rowState: 'placeholder',
+        unitKind: 'case',
+        type: null,
+        subjectId: null,
+        status: null,
+        dirtySeq: 1,
+        projectedSeq: 0,
+      })
+      // Another host task whose case has no row at all.
+      await seedUnitRow(db, {
+        unitId: 'host-orphan',
+        ...marker,
+        subjectId: 'case-unknown',
+        terminalAt: T0,
+        lastProjectedAt: T0 + 1,
+      })
+
+      const { rows, hostOf } = await createProjectionStore(db).readiness([
+        'host-early',
+        'retired',
+        'host-orphan',
+      ])
+      expect([...hostOf]).toEqual([])
+      expect(rows.get('host-early')).toMatchObject({
+        rowState: 'non-unit',
+        hostCaseId: 'case-early',
+      })
+      expect(rows.get('retired')).toMatchObject({ rowState: 'non-unit', hostCaseId: null })
+      expect(rows.get('host-orphan')?.hostCaseId).toBe('case-unknown')
+      // The case named is read too; one that has no row is simply not there.
+      expect(rows.get('case-early')).toMatchObject({
+        rowState: 'placeholder',
+        hostCaseId: null,
+        current: false,
+      })
+      expect(rows.has('case-unknown')).toBe(false)
     })
   },
 )

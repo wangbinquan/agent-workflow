@@ -758,8 +758,20 @@ export function createProcessEmployeeFacts(
       return rows.map((row) => ({ caseId: row.caseId, createdAt: Number(row.createdAt) }))
     },
 
-    async activeCaseIds(limit) {
-      return await caseIdsInState(['active'], null, limit)
+    async activeCaseIds(limit, after = null) {
+      return await caseIdsInState(['active'], after, limit)
+    },
+
+    async oldestCaseCreatedAt(notBefore) {
+      const { employeeCases } = tablesOf(db)
+      // The first row of the range, not an aggregate: the column decodes itself on both engines.
+      const [row] = await db
+        .select({ createdAt: employeeCases.createdAt })
+        .from(employeeCases)
+        .where(gte(employeeCases.createdAt, notBefore))
+        .orderBy(asc(employeeCases.createdAt), asc(employeeCases.id))
+        .limit(1)
+      return row === undefined ? null : Number(row.createdAt)
     },
 
     async unfinishedCaseIds(after, limit) {

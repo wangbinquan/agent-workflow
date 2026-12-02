@@ -11,7 +11,11 @@
 
 import { and, eq, inArray, sql, type SQL } from 'drizzle-orm'
 import { insertInBatches } from '@/platform/persistence/batchInsert'
-import { databaseSessionFor, engineOf } from '@/platform/persistence/databaseTransaction'
+import {
+  databaseSessionFor,
+  engineOf,
+  queueAfterCommit,
+} from '@/platform/persistence/databaseTransaction'
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
 import { rawRows } from '@/platform/persistence/queryHelpers'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -45,6 +49,8 @@ import {
 const ID_BATCH = 500
 /** A failing unit is retried this many times before it is marked failed (design §4 step 7). */
 export const PROJECTION_FAILURE_LIMIT = 5
+/** A unit that failed waits this long, times its failures so far, before it is claimed again. */
+export const PROJECTION_FAILURE_BACKOFF_MS = 5_000
 const VERSIONS_KEY = 'versions'
 
 const chunk = <T>(items: readonly T[], size = ID_BATCH): T[][] => {
@@ -115,8 +121,15 @@ function readUnit(row: Record<string, unknown>): ProjectedUnitRow {
   }
 }
 
-export function createProjectionStore(db: PersistenceDb): ProjectionStore {
+export function createProjectionStore(
+  db: PersistenceDb,
+  options: {
+    /** Told of what fails after its transaction has committed (nobody is left to throw to). */
+    readonly report?: (error: unknown) => void
+  } = {},
+): ProjectionStore {
   const session = () => databaseSessionFor(db)
+  const report = options.report ?? (() => {})
 
   async function markWith(handle: PersistenceTx, marks: readonly UnitMark[], now: number) {
     if (marks.length === 0) return
@@ -651,27 +664,42 @@ export function createProjectionStore(db: PersistenceDb): ProjectionStore {
         for (const ids of chunk(allLockIds)) {
           await engine.lockAggregateRoot(tx, u, u.unitId, ids)
         }
-        const writableIds = sortIds(
+        const writable = new Set(
           outcomes
             .filter((outcome) => outcome.kind !== 'skip' && outcome.kind !== 'failed')
             .map((outcome) => outcome.claimed.unitId),
         )
         const live = new Set<string>()
         const archivedHostUnits = new Set<string>()
-        for (const ids of chunk(writableIds)) {
+        const projectedAtOf = new Map<string, number | null>()
+        for (const ids of chunk(allLockIds)) {
           const rows = await tx
             .select({
               unitId: u.unitId,
               deletedAt: u.deletedAt,
               archivedAt: u.archivedAt,
               hasArchivedHosts: u.hasArchivedHosts,
+              lastProjectedAt: u.lastProjectedAt,
             })
             .from(u)
             .where(inArray(u.unitId, ids))
           for (const row of rows) {
+            projectedAtOf.set(row.unitId, numOrNull(row.lastProjectedAt))
+            if (!writable.has(row.unitId)) continue
             if (row.deletedAt === null && row.archivedAt === null) live.add(row.unitId)
             if (row.hasArchivedHosts) archivedHostUnits.add(row.unitId)
           }
+        }
+        // Design §4 step 1 — one writer per unit at a time. A claim whose lease ran out may have
+        // been taken again while its slice was still working. What decides is whose read is newer:
+        // a unit projected after this slice claimed it holds what someone read later, so the slice
+        // writes nothing for it — not its rows, not its failure, not the mark. A slice that is
+        // only late (nobody has written since) still writes: a unit that takes longer than a lease
+        // to project would otherwise be claimed back and forth and never written at all.
+        const superseded = (claimed: ClaimedUnit): boolean => {
+          if (claimed.claimedAt === undefined) return false
+          const projectedAt = projectedAtOf.get(claimed.unitId) ?? null
+          return projectedAt !== null && projectedAt > claimed.claimedAt
         }
         const existing = await readExisting(tx, [...live])
         const batchFactInserts: Record<string, unknown>[] = []
@@ -680,6 +708,7 @@ export function createProjectionStore(db: PersistenceDb): ProjectionStore {
 
         for (const outcome of outcomes) {
           const id = outcome.claimed.unitId
+          if (superseded(outcome.claimed)) continue
           if (outcome.kind === 'failed') {
             const failures = outcome.claimed.failures + 1
             const gaveUp = failures >= PROJECTION_FAILURE_LIMIT
@@ -694,7 +723,13 @@ export function createProjectionStore(db: PersistenceDb): ProjectionStore {
                       finalAt: null,
                       ...clearMark(outcome.claimed, now),
                     }
-                  : { failures, claimedBy: null, claimedUntil: null, updatedAt: now },
+                  : {
+                      failures,
+                      // Not at once again: what made it fail may pass (a row its facts wait for).
+                      claimedBy: null,
+                      claimedUntil: now + PROJECTION_FAILURE_BACKOFF_MS * failures,
+                      updatedAt: now,
+                    },
               )
               .where(eq(u.unitId, id))
             failed++
@@ -1050,10 +1085,22 @@ export function createProjectionStore(db: PersistenceDb): ProjectionStore {
           .set({ hasArchivedHosts: true, updatedAt: now })
           .where(inArray(u.unitId, part))
       }
-      // Design §8.10: archiving advances the versions of every affected scope atomically inside the
-      // archive transaction (both daemon manual archive and maintenance worker archive) so open
-      // pages refresh `/live` and `/units` archived markers via `observation-version-poller`.
-      if (scopes.size > 0) await bumpVersionsInTx(tx, scopes, now)
+      // Design §8.10: archiving moves the versions of the scopes it touched, so open pages read
+      // the archived marks (`observation-version-poller`). It does so once the archive transaction
+      // has committed, in a transaction of its own: the versions row is the one every projection
+      // slice moves, and the archive runs serializable — holding (and re-reading) that row inside
+      // it would make the slices wait for the archive, and the archive replay for every slice.
+      if (scopes.size > 0)
+        queueAfterCommit(tx, () => {
+          // The archive itself is committed. Should this write fail (or the maintenance Worker
+          // that ran the archive end before it lands), open pages learn of the archive with the
+          // scope's next change or the next slide of their window (30 seconds) — the lists read
+          // it at once either way. The daemon's store reports the failure; the Worker's has
+          // nobody to report to.
+          void session()
+            .transaction((own) => bumpVersionsInTx(own, scopes, now))
+            .catch(report)
+        })
     },
 
     async readiness(taskIds) {
@@ -1069,6 +1116,7 @@ export function createProjectionStore(db: PersistenceDb): ProjectionStore {
             .select({
               unitId: u.unitId,
               rowState: u.rowState,
+              subjectId: u.subjectId,
               dirtySeq: u.dirtySeq,
               projectedSeq: u.projectedSeq,
               failureState: u.failureState,
@@ -1081,6 +1129,7 @@ export function createProjectionStore(db: PersistenceDb): ProjectionStore {
             rows.set(row.unitId, {
               unitId: row.unitId,
               rowState: row.rowState as ProjectionRowState,
+              hostCaseId: row.rowState === 'non-unit' ? (row.subjectId ?? null) : null,
               current: Number(row.dirtySeq) === Number(row.projectedSeq),
               failed: row.failureState === 'failed',
               terminalAt: numOrNull(row.terminalAt),
@@ -1104,7 +1153,12 @@ export function createProjectionStore(db: PersistenceDb): ProjectionStore {
         for (const row of refs) if (row.kRef !== null) hostOf.set(row.kRef, row.unitId)
         for (const row of invoked) if (row.kRef !== null) invokedTasks.add(row.kRef)
       }
-      await readRows([...new Set(hostOf.values())].filter((id) => !rows.has(id)))
+      // The cases host and tool tasks name themselves (a task projected before its case wrote
+      // its `host-ref` row is known by this alone, design §7.3).
+      const named = [...rows.values()].flatMap((row) =>
+        row.hostCaseId === null ? [] : [row.hostCaseId],
+      )
+      await readRows([...new Set([...hostOf.values(), ...named])].filter((id) => !rows.has(id)))
       return { rows, hostOf, invokedTasks }
     },
 
@@ -1161,8 +1215,10 @@ export function createProjectionStore(db: PersistenceDb): ProjectionStore {
       const [failed] = (await Promise.resolve(
         rawRows(
           db,
+          // Not the archived ones: their tasks are gone, nothing can compute them any more.
           sql`SELECT COUNT(*) AS units FROM ${t.observationUnits} o
-            WHERE o.final_at IS NULL AND o.row_state <> 'tombstone' AND o.failure_state = 'failed'`,
+            WHERE o.final_at IS NULL AND o.row_state <> 'tombstone' AND o.failure_state = 'failed'
+              AND o.archived_at IS NULL`,
         ),
       )) as Record<string, unknown>[]
       return {
@@ -1186,6 +1242,8 @@ export function createProjectionStore(db: PersistenceDb): ProjectionStore {
                 AND o.terminal_at < ${input.floor}
                 AND (o.status IS NULL OR o.status <> 'interrupted' OR o.archived_at IS NOT NULL))
               OR (o.row_state = 'tombstone' AND o.deleted_at IS NOT NULL AND o.deleted_at < ${input.floor})
+              OR (o.row_state = 'placeholder' AND o.failure_state = 'failed'
+                AND o.failed_at IS NOT NULL AND o.failed_at < ${input.floor})
             LIMIT ${input.limit}`,
         ),
       )
@@ -1264,18 +1322,32 @@ export function createProjectionStore(db: PersistenceDb): ProjectionStore {
       return ids.length
     },
 
-    async hasPendingLiveMarks() {
+    async hasPendingLiveMarks(firstMarkedBy) {
       const t = tablesOf(db)
       const rows = (await Promise.resolve(
         rawRows(
           db,
           sql`SELECT 1 AS x FROM ${t.observationUnits} o
             WHERE o.dirty_seq > o.projected_seq
-              AND o.dirty_reason IN ('transition', 'live', 'sweep', 'review')
+              AND o.dirty_reason IN ('transition', 'live', 'sweep', 'review')${
+                firstMarkedBy === undefined ? sql`` : sql` AND o.dirty_first_at <= ${firstMarkedBy}`
+              }
             LIMIT 1`,
         ),
       )) as Record<string, unknown>[]
       return rows.length > 0
+    },
+
+    async unclaim(unitIds, owner) {
+      if (unitIds.length === 0) return
+      const t = tablesOf(db)
+      const u = t.observationUnits
+      for (const ids of chunk(sortIds(unitIds))) {
+        await db
+          .update(u)
+          .set({ claimedBy: null, claimedUntil: null })
+          .where(and(inArray(u.unitId, ids), eq(u.claimedBy, owner)))
+      }
     },
 
     async definitions(keys) {

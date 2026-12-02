@@ -113,6 +113,10 @@ function placedCtes(db: object, query: ActualSpendQuery): SQL {
     },
     'pu',
   )
+  // `place_kind`: a call is its task's projected unit's (or, for a host or tool task, its case's);
+  // detached when the task belongs to no unit, is gone, or is a unit whose statistics could not be
+  // computed (design §4 step 7: what it spent was spent all the same, and asking for it again would
+  // only fail again and refuse the window for good); missing when nothing is projected of it yet.
   return sql`WITH cc AS (${callRowsOf(db, query)}),
     ct AS (
       SELECT cc.task_id AS task_id, cc.b AS b, SUM(cc.n) AS n, SUM(cc.failed) AS failed,
@@ -124,6 +128,7 @@ function placedCtes(db: object, query: ActualSpendQuery): SQL {
       SELECT ct.task_id AS task_id, ct.b AS b, ct.n AS n, ct.failed AS failed,
         ct.incomplete AS incomplete, ct.unpriced AS unpriced, ct.tin AS tin, ct.tcr AS tcr,
         ct.tcw AS tcw, ct.tout AS tout, ct.cost AS cost, po.row_state AS own_state,
+        po.failure_state AS own_failure,
         (CASE WHEN po.row_state = 'projected' THEN po.unit_id ELSE (
           SELECT MIN(hf.unit_id) FROM ${t.observationUnitFacts} hf
             JOIN ${t.observationUnits} hu ON hu.unit_id = hf.unit_id
@@ -140,6 +145,7 @@ function placedCtes(db: object, query: ActualSpendQuery): SQL {
         pu.subject_name_frozen AS u_name,
         (CASE WHEN pl.place_unit IS NOT NULL THEN 'unit'
               WHEN pl.own_state IN ('non-unit', 'tombstone') THEN 'detached'
+              WHEN pl.own_failure = 'failed' THEN 'detached'
               ELSE 'missing' END) AS place_kind,
         ${visible} AS visible,
         (CASE WHEN pu.unit_id IS NOT NULL AND ${inScope} THEN 1 ELSE 0 END) AS in_scope,

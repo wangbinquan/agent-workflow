@@ -30955,6 +30955,17 @@ button.status-chip {
   flex-direction: column;
   gap: var(--space-1);
 }
+/* RFC-633: the progress of building the statistics, in the action slot of an empty state. That
+   slot shrinks to its content, which would leave the bar only as wide as its label: the slot is
+   stretched, and the bar takes a readable width — never more than its card gives it. */
+.empty-state__action:has(> .observation-coverage__progress) {
+  align-self: stretch;
+}
+.observation-coverage__progress {
+  width: min(320px, 100%);
+  margin-inline: auto;
+  text-align: start;
+}
 :where(.observation-agg__subhead) {
   margin: 0;
 }

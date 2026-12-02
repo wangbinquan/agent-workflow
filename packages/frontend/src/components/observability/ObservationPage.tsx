@@ -40,6 +40,7 @@ import { LoadingState } from '@/components/LoadingState'
 import { NoticeBanner } from '@/components/NoticeBanner'
 import { PageHeader } from '@/components/PageHeader'
 import { TabBar, tabDomIds } from '@/components/TabBar'
+import { useLastResolvedPermissions } from '@/hooks/useActor'
 import { AggregateView, RecordsView } from './AggregateView'
 import type { ObservationScopesArgs } from './observationClient'
 import { ObservationQueryError } from './ObservationCoverage'
@@ -110,8 +111,16 @@ export function ObservationPage(props: {
   const scopes = useObservationScopes(scopesArgs)
 
   // What this viewer may be offered: a viewer of their own tasks has no owner filter or handler
-  // breakdown, so the address is validated again once the server has said so.
-  const viewerScope = scopes.data?.viewerScope ?? unitDetail?.viewerScope ?? 'all'
+  // breakdown, so the address is validated again once the server has said so. A window the
+  // statistics do not cover yet is refused before the server says it (RFC-633 §6): then what the
+  // account was last known to be allowed stands in, so the page is not laid out for a viewer of
+  // everything. Only a resolved answer does — while it is unknown the address is left as it is.
+  const authority = useLastResolvedPermissions()
+  const ownOnly = authority.resolved && !authority.permissions.has('tasks:read:all')
+  const viewerScope =
+    scopes.data?.viewerScope ??
+    unitDetail?.viewerScope ??
+    (scopes.query.isError && ownOnly ? 'own' : 'all')
   const validated = viewerScope === 'own' ? validateObservationSearch(raw, 'own') : raw
   const adjusted = !sameObservationSearch(validated, raw)
   const search = adjusted ? validated : raw

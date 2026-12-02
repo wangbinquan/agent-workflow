@@ -1081,6 +1081,7 @@ export const observationZh = {
       },
       total: '共 {{count}} 个',
       empty: '这个筛选下没有{{noun}}',
+      pastEnd: '第 {{page}} 页没有内容：这个筛选下共 {{count}} 个{{noun}}，往前翻。',
       openHint: '点一行看它的全过程',
       open: '查看 {{name}}',
       liveList: '运行中、等人处理、已中断列出的是还没结束的，不受时间范围影响。',
@@ -1122,6 +1123,7 @@ export const observationZh = {
       ownOnly: '只列它自己的调用；子任务的调用在子任务的范围里。',
       pageTotal: '合计只含这一页的 {{count}} 次调用。',
       empty: '没有调用',
+      pastEnd: '第 {{page}} 页没有内容：共 {{count}} 次调用，往前翻。',
       unattributedModel: '未归属模型',
       status: {
         running: '运行中',
@@ -1293,7 +1295,7 @@ export const observationZh = {
     withoutRuntime: '有 {{count}} 个{{noun}}没有运行时长记录，不进时间拆分。',
     withoutCause: '有 {{count}} 次执行没有记录原因，按首次执行计。',
     failedUnits:
-      '有 {{count}} 个{{noun}}的统计没能算出：算过的按上次算出的数字计入，从未算出的没有计入。',
+      '整个系统里有 {{count}} 个任务或交办的统计没能算出（不限于这里的范围与时间段）：算过的按上次算出的数字计入，从未算出的没有计入。',
   },
   // RFC-633 — how fresh the numbers on screen are (the line beside the time row).
   freshness: {
@@ -1311,6 +1313,10 @@ export const observationZh = {
     notCovered:
       '历史统计已补算到 {{time}}，这段时间更早；补算到之前不显示数字，不拿不完整的数字充数。',
     progressLabel: '历史统计的补算进度',
+    unfinishedTitle: '还没结束的任务与交办正在补算',
+    unfinished:
+      '升级后先补算还没结束的任务与交办，通常很快完成；补算完之前这里不显示，不拿不完整的列表充数。',
+    unfinishedProgressLabel: '还没结束的任务与交办的补算',
     outsideTitle: '这段时间早于统计保留期',
     outside: '每个任务与交办的统计数字保留到它结束后 366 天，这段时间的数字已经清理。',
   },
@@ -1326,7 +1332,8 @@ export const observationZh = {
     failedTitle: '统计没有完成',
     stale: '统计之后，这段时间里又有了新变化。',
     rerunning: '正在重新统计',
-    rerunningLabel: '下面是 {{time}} 的统计结果，新的结果算完后替换',
+    rerunningLabel: '正在重新统计这段时间',
+    rerunningNote: '下面是 {{time}} 的统计结果，新的结果算完后替换。',
     rerunFailed: '重新统计没有完成（{{reason}}），下面仍是 {{time}} 的统计结果。',
     rerunCanceled: '已取消重新统计，下面是 {{time}} 的统计结果。',
     step: {
@@ -2513,6 +2520,8 @@ export const observationEn: ObservationMessages = {
       },
       total: '{{count}} in all',
       empty: 'No {{noun}} match this filter',
+      pastEnd:
+        'Page {{page}} is past the end: {{count}} {{noun}} match this filter. Go back a page.',
       openHint: 'Select a row to see its whole course',
       open: 'View {{name}}',
       liveList:
@@ -2556,6 +2565,7 @@ export const observationEn: ObservationMessages = {
       ownOnly: 'Only its own calls are listed; the calls of child tasks are in their own scope.',
       pageTotal: 'The totals cover the {{count}} calls on this page.',
       empty: 'No calls',
+      pastEnd: 'Page {{page}} is past the end: there are {{count}} calls. Go back a page.',
       unattributedModel: 'Unattributed model',
       status: {
         running: 'Running',
@@ -2737,7 +2747,7 @@ export const observationEn: ObservationMessages = {
       '{{count}} {{noun}} have no running-time record and are left out of the time split.',
     withoutCause: '{{count}} executions have no recorded cause and count as first executions.',
     failedUnits:
-      'The statistics of {{count}} {{noun}} could not be computed: those computed before count with their last numbers, the others are not counted.',
+      'Across the whole system (not only this scope and time range) the statistics of {{count}} tasks or assignments could not be computed: those computed before count with their last numbers, the others are not counted.',
   },
   freshness: {
     live: 'Live · updated {{time}}',
@@ -2755,6 +2765,10 @@ export const observationEn: ObservationMessages = {
     notCovered:
       'The statistics history reaches back to {{time}}, and this time range is earlier; it shows no numbers until it is reached, rather than incomplete ones.',
     progressLabel: 'Progress of building the statistics history',
+    unfinishedTitle: 'Tasks and assignments that have not ended are being counted',
+    unfinished:
+      'After the upgrade the tasks and assignments that have not ended are counted first, usually in moments; until then nothing is listed here, rather than an incomplete list.',
+    unfinishedProgressLabel: 'Counting the tasks and assignments that have not ended',
     outsideTitle: 'This time range is older than the statistics are kept',
     outside:
       'The statistics of each task and assignment are kept until 366 days after it ended; those of this time range have been removed.',
@@ -2770,8 +2784,9 @@ export const observationEn: ObservationMessages = {
     failedTitle: 'The statistics did not finish',
     stale: 'There have been changes in this period since these statistics were computed.',
     rerunning: 'Computing again',
-    rerunningLabel:
-      'Below are the statistics computed {{time}}; the new ones replace them when done',
+    rerunningLabel: 'Counting this period again',
+    rerunningNote:
+      'Below are the statistics computed {{time}}; the new ones replace them when done.',
     rerunFailed:
       'Computing again did not finish ({{reason}}); below are still the statistics computed {{time}}.',
     rerunCanceled: 'Computing again was canceled; below are the statistics computed {{time}}.',

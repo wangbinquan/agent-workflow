@@ -108,6 +108,30 @@ export async function seenNamesOf(
   return [seen.find((entry) => entry.newestNamed !== null)?.newestNamed?.name ?? null]
 }
 
-/** A page of `pageSize` rows starting at the one-based `page`. */
+/** The whole of time, as a list phase: the units a capability ever had. */
+export const EVER_PHASE: ListPhase = {
+  kind: 'window',
+  window: { from: 0, to: Number.MAX_SAFE_INTEGER },
+}
+
+/**
+ * The units a capability is known by: those the read is about, or — when it has none there —
+ * those it ever had. A capability whose units all lie outside the window is still a capability
+ * (archived units count: their tasks are gone and the projection is their only record, design
+ * §7.3): its list is empty, not "not found" — as its summary is.
+ */
+export async function seenOfCapability(
+  seen: (phase: ListPhase) => Promise<ListSeen>,
+  phase: ListPhase,
+): Promise<ListSeen> {
+  const found = await seen(phase)
+  return found.units > 0 ? found : await seen(EVER_PHASE)
+}
+
+/**
+ * A page of `pageSize` rows starting at the one-based `page`. A page number far past the end (the
+ * query accepts any integer) is an offset past the end, never one the engines cannot take: such a
+ * page is empty, not an error.
+ */
 export const offsetOf = (page: number, pageSize: number): number =>
-  Math.max(0, (Math.trunc(page) - 1) * pageSize)
+  Math.min(Number.MAX_SAFE_INTEGER, Math.max(0, (Math.trunc(page) - 1) * pageSize))

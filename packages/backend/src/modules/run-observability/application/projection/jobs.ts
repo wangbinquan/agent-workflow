@@ -19,8 +19,8 @@ import type { ProcessSources } from '../process/sources'
 import type { ProjectionMarkReason } from '../../domain/projection/vocabulary'
 import type { ObservationFrameSource, ObservationJob } from './participants'
 import type { MarkCommands } from './marks'
-import type { ProjectionStore, UnitMark } from './ports'
-import type { Projector } from './projector'
+import type { ClaimedUnit, ProjectionStore, UnitMark } from './ports'
+import type { ProjectionRun, Projector } from './projector'
 
 export const PROJECTION_RETENTION_MS = 366 * 86_400_000
 const SWEEP_MS = DAEMON_CADENCE.observationProjectionSweep
@@ -29,6 +29,13 @@ const REVIEW_AGES_MS = [3_600_000, 86_400_000] as const
 const LEASE_MS = 120_000
 const THROTTLE_MS = 2_000
 const MAX_BATCH = 200
+/** Ids read at a time by the sweep and the start marks. */
+const MARK_PAGE = 500
+/** How often the "nothing left to project" moment is written while the loop idles. */
+const DRAINED_WRITE_MS = 15_000
+/** How often failed units are looked at; one is tried again a day after it failed (design §4 step 7). */
+const FAILED_RETRY_CHECK_MS = 3_600_000
+const FAILED_RETRY_AFTER_MS = 86_400_000
 
 export const PROJECTION_STATE_KEYS = {
   drainedAt: 'drained-at',
@@ -82,24 +89,91 @@ export const PROJECTION_BUDGETS = {
 
 type Listener = Parameters<ObservationFrameSource['subscribe']>[0]
 
-/** The frames of `/ws/observation`, fanned out to the registry's subscribers. */
-export function createFrameHub(): ObservationFrameSource & {
+/** Design §10: `observation.changed` goes out at most this often from one instance. */
+export const CHANGED_FRAME_INTERVAL_MS = 1_000
+
+/**
+ * The frames of `/ws/observation`, fanned out to the registry's subscribers.
+ *
+ * `observation.changed` carries only versions this instance has not sent yet — the instance that
+ * projects sends what moved at once, and its poller reads the same versions a moment later — and
+ * goes out at most once every `changedIntervalMs` (design §10: "每秒最多一帧"): the first at once,
+ * what moves meanwhile merged into one frame when the interval is over. 0 (the default, for
+ * tests that read frames as they are emitted) sends every frame of new versions right away.
+ *
+ * A version counts as sent once somebody was there to receive it. While nobody listens (the
+ * instance's relay is detached while the instance is paused) what moves is kept, and goes out
+ * when a listener is back — it is not lost with the frame that could not be delivered.
+ */
+export function createFrameHub(
+  options: { readonly changedIntervalMs?: number } = {},
+): ObservationFrameSource & {
   emit(frame: ObservationWsMessage, audience?: { readonly jobWatchers?: readonly string[] }): void
 } {
   const listeners = new Set<Listener>()
+  const interval = Math.max(0, options.changedIntervalMs ?? 0)
+  const deliver = (
+    frame: ObservationWsMessage,
+    audience: { readonly jobWatchers?: readonly string[] } = {},
+  ) => {
+    for (const listener of listeners) {
+      try {
+        listener(frame, audience)
+      } catch {
+        // A listener's failure is its own.
+      }
+    }
+  }
+  const sent = new Map<string, number>()
+  const waiting = new Map<string, number>()
+  let waitingAt = 0
+  let lastChangedAt = -Infinity
+  let timer: ReturnType<typeof setTimeout> | null = null
+  const flush = () => {
+    timer = null
+    // Nobody to tell: what moved waits for the next listener.
+    if (waiting.size === 0 || listeners.size === 0) return
+    const changed = [...waiting].map(([scope, version]) => ({ scope, version }))
+    for (const [scope, version] of waiting) sent.set(scope, version)
+    waiting.clear()
+    lastChangedAt = performance.now()
+    deliver({
+      type: 'observation.changed',
+      changed: changed as [(typeof changed)[number], ...typeof changed],
+      at: waitingAt,
+    })
+  }
+  const schedule = (now: boolean) => {
+    if (timer !== null || waiting.size === 0 || listeners.size === 0) return
+    const wait = interval - (performance.now() - lastChangedAt)
+    if (wait <= 0 && now) flush()
+    else {
+      timer = setTimeout(flush, Math.max(0, wait))
+      timer.unref?.()
+    }
+  }
   return {
     subscribe(listener) {
       listeners.add(listener)
+      // What moved while nobody listened goes to whoever listens now — once `subscribe` has
+      // returned, never from inside it.
+      schedule(false)
       return () => listeners.delete(listener)
     },
     emit(frame, audience = {}) {
-      for (const listener of listeners) {
-        try {
-          listener(frame, audience)
-        } catch {
-          // A listener's failure is its own.
-        }
+      if (frame.type !== 'observation.changed') {
+        deliver(frame, audience)
+        return
       }
+      let moved = false
+      for (const { scope, version } of frame.changed) {
+        if ((sent.get(scope) ?? -1) >= version || (waiting.get(scope) ?? -1) >= version) continue
+        waiting.set(scope, version)
+        moved = true
+      }
+      if (!moved) return
+      waitingAt = frame.at
+      schedule(true)
     },
   }
 }
@@ -210,6 +284,8 @@ export interface ProjectionJobsDeps {
   ) => Promise<
     readonly { readonly frame: ObservationWsMessage; readonly watchers: readonly string[] }[]
   >
+  /** How often an idle loop writes the drain time (`DRAINED_WRITE_MS`); 0 writes it every slice. */
+  readonly drainedWriteMs?: number
 }
 
 /** How often the poller reads the backfill's progress and the lag. */
@@ -290,11 +366,21 @@ export function createProjectionJobs(deps: ProjectionJobsDeps) {
   async function periodicMarks(now: number): Promise<void> {
     if (now - lastSweep >= SWEEP_MS) {
       lastSweep = now
-      const [running, active] = await Promise.all([
-        sources.tasks.runningTaskIds(5_000),
-        sources.employees.activeCaseIds(5_000),
-      ])
-      await markReason({ taskIds: running, caseIds: active }, 'sweep')
+      // Every running task and every active case (design §5.3), a page at a time.
+      for (let after: string | null = null; ; ) {
+        const page = await sources.tasks.runningTaskIds(MARK_PAGE, after)
+        if (page.length === 0) break
+        await markReason({ taskIds: page }, 'sweep')
+        after = page[page.length - 1]!
+        if (page.length < MARK_PAGE) break
+      }
+      for (let after: string | null = null; ; ) {
+        const page = await sources.employees.activeCaseIds(MARK_PAGE, after)
+        if (page.length === 0) break
+        await markReason({ caseIds: page }, 'sweep')
+        after = page[page.length - 1]!
+        if (page.length < MARK_PAGE) break
+      }
     }
     // Ended an hour ago, a day ago: re-read once more, minute by minute with full pagination
     // (design §5.4). Advance `reviewedTo` in memory only after `setState` persists cleanly.
@@ -335,12 +421,17 @@ export function createProjectionJobs(deps: ProjectionJobsDeps) {
       await store.setState(PROJECTION_STATE_KEYS.reviewedTo, to, now)
       reviewedTo = to
     }
-    // Design §4 step 7: retry units in `failure_state = 'failed'` once a day.
+    // Design §4 step 7: a unit in `failure_state = 'failed'` is tried again a day after it failed.
+    // Looked at every hour, so "a day" is a day and not up to two.
     failedRetryRanAt ??= (await store.state<number>(PROJECTION_STATE_KEYS.failedRetryRanAt)) ?? 0
-    if (now - failedRetryRanAt >= 86_400_000) {
+    if (now - failedRetryRanAt >= FAILED_RETRY_CHECK_MS) {
       let retried = 0
       for (;;) {
-        const count = await store.retryFailed({ cutoff: now - 86_400_000, now, limit: 1_000 })
+        const count = await store.retryFailed({
+          cutoff: now - FAILED_RETRY_AFTER_MS,
+          now,
+          limit: 1_000,
+        })
         retried += count
         if (count < 1_000) break
       }
@@ -358,7 +449,11 @@ export function createProjectionJobs(deps: ProjectionJobsDeps) {
   const yieldBetweenUnits = deps.budget.yieldBetweenUnits === true
   let batch = Math.min(20, maxBatch)
   let markAtStartDone = false
+  /** When the start marks were all written: what was marked by then is "unfinished at start". */
+  let startMarkedAt = 0
   let unfinishedProjected = false
+  let drainedWrittenAt = -Infinity
+  const drainedWriteMs = Math.max(0, deps.drainedWriteMs ?? DRAINED_WRITE_MS)
   let projectingWorkers = 0
   /** The reasons of the live part (design §5.2 份额): what the startup marks of unfinished units are. */
   const LIVE_PART: ReadonlySet<ProjectionMarkReason> = new Set([
@@ -368,15 +463,73 @@ export function createProjectionJobs(deps: ProjectionJobsDeps) {
     'review',
   ])
 
+  /**
+   * Design §5.4 / §6 — "未结束单元已全部投影": every unit that was waiting when the start marks
+   * were written (the unfinished and interrupted ones, and what was already waiting) has been
+   * projected since. Marks that arrive later do not hold the flag back: under steady load some
+   * unit is always waiting, and "当前" must not stay closed for it. Asked after every slice of the
+   * lead loop until it holds (one probe of the waiting-marks index); never cleared.
+   */
   const maybeMarkUnfinishedProjected = async (at: number): Promise<void> => {
-    if (!markAtStartDone || unfinishedProjected || projectingWorkers > 0) return
-    if (await store.hasPendingLiveMarks()) return
+    if (!markAtStartDone || unfinishedProjected) return
+    if (await store.hasPendingLiveMarks(startMarkedAt)) return
     unfinishedProjected =
       (await store.state<boolean>(PROJECTION_STATE_KEYS.unfinishedProjected)) === true
     if (!unfinishedProjected) {
       await store.setState(PROJECTION_STATE_KEYS.unfinishedProjected, true, at)
       unfinishedProjected = true
     }
+  }
+
+  /**
+   * A slice that failed as a whole — a read all its units share threw — is projected again unit
+   * by unit, so that the unit which breaks the read fails alone and counts toward its own limit
+   * (design §4 step 7) while the others are written. Left as a slice it would be claimed and fail
+   * again for good, with every unit queued behind it waiting.
+   *
+   * When not even a unit's failure can be written the database is away: that throws, and what is
+   * left of the slice keeps its claims for the lease — nothing is hammered meanwhile.
+   */
+  const projectEach = async (
+    claimed: readonly ClaimedUnit[],
+    options: Parameters<Projector['project']>[1],
+  ): Promise<ProjectionRun> => {
+    const changedScopes = new Set<string>()
+    const marks: UnitMark[] = []
+    let written = 0
+    let failed = 0
+    let pacedMs = 0
+    for (let index = 0; index < claimed.length; index += 1) {
+      const unit = claimed[index]!
+      if (!running) {
+        // Stopping: the rest is handed back, not left to wait out its lease.
+        await store
+          .unclaim(
+            claimed.slice(index).map((left) => left.unitId),
+            deps.owner,
+          )
+          .catch(deps.report)
+        break
+      }
+      let one: ProjectionRun
+      try {
+        one = await deps.projector.project([unit], options)
+      } catch (error) {
+        deps.report(error)
+        const recorded = await store.write(
+          [{ kind: 'failed', claimed: unit, error: String(error) }],
+          clock(),
+        )
+        failed += recorded.failed
+        continue
+      }
+      for (const scope of one.changedScopes) changedScopes.add(scope)
+      marks.push(...(one.marks as UnitMark[]))
+      written += one.written
+      failed += one.failed
+      pacedMs += one.pacedMs ?? 0
+    }
+    return { changedScopes, written, failed, marks, pacedMs }
   }
 
   const drainWorker = async (workerIndex: number): Promise<void> => {
@@ -400,12 +553,15 @@ export function createProjectionJobs(deps: ProjectionJobsDeps) {
           background,
         })
         if (claimed.length === 0) {
-          // Design §5.4 / §6: only set `unfinishedProjected` once `markAtStart` succeeded, no
-          // worker is mid-project, and no live/sweep/review mark remains (even if throttled).
           if (lead) {
             await maybeMarkUnfinishedProjected(started)
-            if (projectingWorkers === 0)
+            // "Nothing was left to project at this moment" (the start marks read it, §5.4). An
+            // idle loop does not write it every second: a start a few seconds wider only marks a
+            // few units again.
+            if (projectingWorkers === 0 && started - drainedWrittenAt >= drainedWriteMs) {
               await store.setState(PROJECTION_STATE_KEYS.drainedAt, started, started)
+              drainedWrittenAt = started
+            }
           }
           await latch.wait(DAEMON_CADENCE.observationProjectionIdle)
           continue
@@ -413,10 +569,15 @@ export function createProjectionJobs(deps: ProjectionJobsDeps) {
         let pacedMs = 0
         projectingWorkers += 1
         try {
-          const result = await deps.projector.project(claimed, {
-            yieldBetweenUnits,
-            writeDuty: deps.budget.writeDuty,
-          })
+          const options = { yieldBetweenUnits, writeDuty: deps.budget.writeDuty }
+          let result: ProjectionRun
+          try {
+            result = await deps.projector.project(claimed, options)
+          } catch (error) {
+            // The slice failed as a whole: nothing of it was written. Unit by unit, then.
+            deps.report(error)
+            result = await projectEach(claimed, options)
+          }
           pacedMs = result.pacedMs ?? 0
           if (result.marks.length > 0) await store.mark(result.marks as UnitMark[], clock())
           if (result.changedScopes.size > 0) {
@@ -434,9 +595,7 @@ export function createProjectionJobs(deps: ProjectionJobsDeps) {
           if (!lead && projectingWorkers === 0) latch.wake()
         }
         const hasLiveUnits = claimed.some((unit) => LIVE_PART.has(unit.reason ?? 'live'))
-        if (lead && !hasLiveUnits) {
-          await maybeMarkUnfinishedProjected(started)
-        }
+        if (lead) await maybeMarkUnfinishedProjected(clock())
         // Size the next slice to the budget, by the actual work time a unit took (excluding
         // inter-unit pacing already slept inside `project`).
         const totalSpent = Math.max(1, clock() - started)
@@ -470,6 +629,8 @@ export function createProjectionJobs(deps: ProjectionJobsDeps) {
         while (running && !markAtStartDone) {
           try {
             await markAtStart(clock())
+            startMarkedAt = clock()
+            drainedWrittenAt = -Infinity
             markAtStartDone = true
           } catch (error) {
             deps.report(error)
@@ -511,6 +672,12 @@ export function createProjectionJobs(deps: ProjectionJobsDeps) {
     readonly coveredFrom: number
     /** True only after the final page's marks have all finished projecting (design §6). */
     readonly complete?: boolean
+    /**
+     * When the oldest unit the backfill has to reach started (never before the retention floor):
+     * the progress is the share of [historyFrom, startedAt] covered so far. An installation with
+     * a month of history is at half-way after two weeks of it, not at four percent of a year.
+     */
+    readonly historyFrom?: number
   }
   const backfill = intervalJob(
     'observation-backfill',
@@ -518,9 +685,16 @@ export function createProjectionJobs(deps: ProjectionJobsDeps) {
     async () => {
       const now = clock()
       const floor = now - PROJECTION_RETENTION_MS
-      const state =
-        (await store.state<BackfillState>(PROJECTION_STATE_KEYS.backfill)) ??
-        ({
+      const stored = await store.state<BackfillState>(PROJECTION_STATE_KEYS.backfill)
+      if (stored?.complete === true) return
+      let state: BackfillState
+      if (stored !== null) state = stored
+      else {
+        const [oldestTask, oldestCase] = await Promise.all([
+          sources.tasks.oldestStartedAt(floor),
+          sources.employees.oldestCaseCreatedAt(floor),
+        ])
+        state = {
           startedAt: now,
           task: null,
           taskDone: false,
@@ -529,8 +703,9 @@ export function createProjectionJobs(deps: ProjectionJobsDeps) {
           caseDone: false,
           coveredFrom: now,
           complete: false,
-        } satisfies BackfillState)
-      if (state.complete === true) return
+          historyFrom: Math.min(now, oldestTask ?? now, oldestCase ?? now),
+        }
+      }
       const backlog = await store.backlog(now)
       if ((backlog.byReason.get('backfill') ?? 0) > 0) return
       // Everything marked so far is projected: if both cursors already reached the end, finalize!
@@ -599,8 +774,7 @@ export function createProjectionJobs(deps: ProjectionJobsDeps) {
       await store.setState(PROJECTION_STATE_KEYS.backfill, next, now)
       deps.frames.emit({
         type: 'observation.backfill',
-        done: Math.min(PROJECTION_RETENTION_MS, Math.max(0, now - next.coveredFrom)),
-        total: PROJECTION_RETENTION_MS,
+        ...backfillProgressOf(next, now),
         coveredFrom: next.coveredFrom,
       })
       projection.wake?.()
@@ -709,6 +883,32 @@ export function createProjectionJobs(deps: ProjectionJobsDeps) {
   }
 }
 
+/**
+ * Design §6 — how far the history backfill has come: the span covered so far, of the span from
+ * where it started back to the oldest unit it has to reach (`historyFrom`; the whole retention
+ * period for a state written before that was recorded). Complete: all of the retention period.
+ */
+export function backfillProgressOf(
+  state: {
+    readonly coveredFrom: number
+    readonly startedAt?: number
+    readonly historyFrom?: number
+    readonly complete?: boolean
+  },
+  now: number,
+): { readonly done: number; readonly total: number } {
+  if (state.complete === true || state.historyFrom === undefined || state.startedAt === undefined)
+    return {
+      done:
+        state.complete === true
+          ? PROJECTION_RETENTION_MS
+          : Math.min(PROJECTION_RETENTION_MS, Math.max(0, now - state.coveredFrom)),
+      total: PROJECTION_RETENTION_MS,
+    }
+  const total = Math.max(1, state.startedAt - state.historyFrom)
+  return { done: Math.min(total, Math.max(0, state.startedAt - state.coveredFrom)), total }
+}
+
 /** For the statistic jobs and the queries: how far the history backfill has come. */
 export async function coverageOf(
   store: ProjectionStore,
@@ -727,6 +927,8 @@ export async function coverageOf(
       readonly taskDone: boolean
       readonly caseDone: boolean
       readonly complete?: boolean
+      readonly startedAt?: number
+      readonly historyFrom?: number
     }>(PROJECTION_STATE_KEYS.backfill),
     store.backlog(now),
     store.state<boolean>(PROJECTION_STATE_KEYS.unfinishedProjected),
@@ -743,13 +945,10 @@ export async function coverageOf(
   return {
     coveredFrom,
     complete,
-    backfill: {
-      done:
-        coveredFrom === null
-          ? 0
-          : Math.min(PROJECTION_RETENTION_MS, Math.max(0, now - coveredFrom)),
-      total: PROJECTION_RETENTION_MS,
-    },
+    backfill:
+      state === null || coveredFrom === null
+        ? { done: 0, total: PROJECTION_RETENTION_MS }
+        : backfillProgressOf({ ...state, coveredFrom, complete }, now),
     lagMs: backlog.lagMs !== null && backlog.lagMs > 0 ? backlog.lagMs : null,
     failedUnits: backlog.failedUnits,
     unfinishedProjected: unfinished === true,

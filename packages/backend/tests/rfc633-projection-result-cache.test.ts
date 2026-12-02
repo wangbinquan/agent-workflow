@@ -871,3 +871,318 @@ describe('RFC-633 §6 / §7.1 — what a response may cover', () => {
     cache.clear()
   })
 })
+
+// Takeover review (2026-12-02) — found in the first implementation:
+//   - M3 / B1-F5: the last result of a view stood in for the next one however old it was. A view
+//     opened again after hours answered with the numbers — and the time range — of the last time
+//     someone looked, until the page's next refetch;
+//   - E-F4: a refresh that only slides the window waited behind every refresh of a changed
+//     version, so a quiet view never moved while busier views kept the lane;
+//   - B1-F5: a refresh nobody waits for ran at the priority of the request that happened to
+//     trigger it.
+describe('RFC-633 §8.10 — the last result stands in only for a view that is watched', () => {
+  const MAX_STALE = 120_000
+
+  test('a result older than `maxStaleMs` is not given: the caller waits for the new one', async () => {
+    const clock = handClock(T0)
+    const cache = createResultCache<string>({ clock: clock.now, maxStaleMs: MAX_STALE })
+    await cache.read('view', 1, async () => 'first', 1)
+
+    // A minute later the window has slid on: the last result at once, a new one behind it.
+    clock.advance(60_000)
+    const gate = deferred<string>()
+    expect((await cache.read('view', 1, () => gate.promise, 3)).value).toBe('first')
+    gate.resolve('second')
+    await macrotask()
+
+    // Nobody reads the view for three minutes: what it last showed is not an answer any more.
+    clock.advance(180_000)
+    let computed = 0
+    const third = await cache.read(
+      'view',
+      1,
+      async () => {
+        computed++
+        return 'third'
+      },
+      9,
+    )
+    expect(third).toEqual({ value: 'third', version: 1, computedAt: T0 + 240_000 })
+    expect(computed).toBe(1)
+
+    // The very same view (version and window unchanged) is what it is, however old.
+    clock.advance(10 * 60_000)
+    expect((await cache.read('view', 1, async () => 'never', 9)).value).toBe('third')
+    cache.clear()
+  })
+
+  test('a computation already in flight is waited for, not started twice', async () => {
+    const clock = handClock(T0)
+    const cache = createResultCache<string>({ clock: clock.now, maxStaleMs: MAX_STALE })
+    await cache.read('view', 1, async () => 'first', 1)
+    clock.advance(10 * 60_000)
+    const gate = deferred<string>()
+    const started: string[] = []
+    const one = cache.read(
+      'view',
+      1,
+      async () => {
+        started.push('one')
+        return await gate.promise
+      },
+      20,
+    )
+    const two = cache.read(
+      'view',
+      1,
+      async () => {
+        started.push('two')
+        return 'two'
+      },
+      21,
+    )
+    await macrotask()
+    expect(started).toEqual(['one'])
+    gate.resolve('fresh')
+    expect((await one).value).toBe('fresh')
+    expect((await two).value).toBe('fresh')
+    cache.clear()
+  })
+
+  test('a slow view keeps its last result for four times the time it takes', async () => {
+    const clock = handClock(T0)
+    const cache = createResultCache<string>({ clock: clock.now, maxStaleMs: MAX_STALE })
+    // A view that takes a minute.
+    await cache.read(
+      'slow',
+      1,
+      async () => {
+        clock.advance(60_000)
+        return 'first'
+      },
+      1,
+    )
+    // 200 seconds after it was computed: past `maxStaleMs`, inside four times its minute.
+    clock.set(T0 + 200_000)
+    const gate = deferred<string>()
+    expect((await cache.read('slow', 1, () => gate.promise, 7)).value).toBe('first')
+    // 250 seconds: too old now — the caller waits for the refresh that is running.
+    clock.set(T0 + 250_000)
+    const waited = cache.read('slow', 1, async () => 'never', 8)
+    let settled = false
+    void waited.then(() => {
+      settled = true
+    })
+    await macrotask()
+    expect(settled).toBe(false)
+    gate.resolve('second')
+    expect((await waited).value).toBe('second')
+    cache.clear()
+  })
+
+  test('without `maxStaleMs` the last result is always given', async () => {
+    const clock = handClock(T0)
+    const cache = createResultCache<string>({ clock: clock.now })
+    await cache.read('view', 1, async () => 'first', 1)
+    clock.advance(10 * DAY_MS)
+    const gate = deferred<string>()
+    expect((await cache.read('view', 2, () => gate.promise, 99)).value).toBe('first')
+    gate.resolve('second')
+    await macrotask()
+    cache.clear()
+  })
+
+  test('the refresh nobody waits for runs `background`; a caller that waits runs its own', async () => {
+    const clock = handClock(T0)
+    const cache = createResultCache<string>({ clock: clock.now, maxStaleMs: MAX_STALE })
+    const ran: string[] = []
+    const own = (name: string) => async () => {
+      ran.push(`own:${name}`)
+      return name
+    }
+    const background = (name: string) => async () => {
+      ran.push(`background:${name}`)
+      return name
+    }
+    // Never read: the caller waits.
+    expect((await cache.read('v', 1, own('a'), 1, { background: background('a') })).value).toBe('a')
+    // The last result stands in: the refresh is nobody's.
+    clock.advance(10_000)
+    expect((await cache.read('v', 2, own('b'), 1, { background: background('b') })).value).toBe('a')
+    await macrotask()
+    // Too old to stand in: the caller waits again.
+    clock.advance(10 * 60_000)
+    expect((await cache.read('v', 3, own('c'), 1, { background: background('c') })).value).toBe('c')
+    expect(ran).toEqual(['own:a', 'background:b', 'own:c'])
+    cache.clear()
+  })
+})
+
+describe('RFC-633 §5.5 — views take turns', () => {
+  const warm = async (
+    cache: ReturnType<typeof createResultCache<string>>,
+    clock: ReturnType<typeof handClock>,
+    key: string,
+    durationMs: number,
+  ) =>
+    await cache.read(
+      key,
+      1,
+      async () => {
+        clock.advance(durationMs)
+        return `${key}-1`
+      },
+      1,
+    )
+
+  /**
+   * One lane. `hold` takes it; a refresh that only slides its window queues, then — after
+   * `waitBeforeLive` — a refresh of a changed version. The order they run in once the lane is free.
+   */
+  async function order(
+    waitBeforeLive: number,
+    durations: { readonly slide: number; readonly live: number } = { slide: 1_000, live: 1_000 },
+  ): Promise<string[]> {
+    const clock = handClock(T0)
+    const cache = createResultCache<string>({
+      clock: clock.now,
+      minIntervalMs: 1_000,
+      maxFastConcurrent: 1,
+    })
+    await warm(cache, clock, 'hold', 1_000)
+    await warm(cache, clock, 'slide', durations.slide)
+    await warm(cache, clock, 'live', durations.live)
+    clock.advance(20_000)
+    const started: string[] = []
+    const gate = deferred<string>()
+    // `hold` takes the lane.
+    await cache.read(
+      'hold',
+      2,
+      async () => {
+        started.push('hold')
+        return await gate.promise
+      },
+      1,
+    )
+    // A refresh that only slides the window queues first…
+    await cache.read(
+      'slide',
+      1,
+      async () => {
+        started.push('slide')
+        return 'slide-2'
+      },
+      2,
+    )
+    clock.advance(waitBeforeLive)
+    // …and a refresh of a changed version after it.
+    await cache.read(
+      'live',
+      2,
+      async () => {
+        started.push('live')
+        return 'live-2'
+      },
+      1,
+    )
+    gate.resolve('hold-2')
+    await macrotask()
+    await macrotask()
+    await macrotask()
+    cache.clear()
+    return started
+  }
+
+  test('a changed version goes ahead of a window that only slid', async () => {
+    expect(await order(0)).toEqual(['hold', 'live', 'slide'])
+    expect(await order(29_000)).toEqual(['hold', 'live', 'slide'])
+  })
+
+  test('…but not for good: what has waited 30 seconds takes the next turn', async () => {
+    expect(await order(30_000)).toEqual(['hold', 'slide', 'live'])
+  })
+
+  // The implementation gate of 2026-12-02: once overdue, the slide only joined the changed
+  // versions and was still ordered among them by how fast each view is — a slow view kept losing
+  // to quick ones for a minute or two more. Overdue is overdue, however slow the view.
+  test('however slow the view that waited is, and however quick the one that came later', async () => {
+    const durations = { slide: 3_500, live: 200 }
+    expect(await order(29_000, durations)).toEqual(['hold', 'live', 'slide'])
+    expect(await order(30_000, durations)).toEqual(['hold', 'slide', 'live'])
+  })
+})
+
+// The implementation gate of 2026-12-02: a reader that has to wait must not wait behind a
+// computation that runs "when everything else lets it" (the hints' refresh runs at the lowest
+// priority of the page). With the last result too old to stand in, such a reader would hang for as
+// long as the page is busy — where it used to get the last hints at once.
+describe('RFC-633 §8.10 — a reader never waits behind a background computation', () => {
+  const MAX_STALE = 120_000
+  function world(options: { readonly maxConcurrent?: number } = {}) {
+    const clock = handClock(T0)
+    const cache = createResultCache<string>({
+      clock: clock.now,
+      maxStaleMs: MAX_STALE,
+      ...(options.maxConcurrent === undefined ? {} : { maxConcurrent: options.maxConcurrent }),
+    })
+    const ran: string[] = []
+    const own = (name: string) => async () => {
+      ran.push(`own:${name}`)
+      return name
+    }
+    return { clock, cache, ran, own }
+  }
+
+  test('too old to stand in, but its refresh is a background one in flight: the last result, at once', async () => {
+    const { clock, cache, ran, own } = world()
+    await cache.read('hints', 1, own('a'), 1)
+    // A refresh behind the last result starts, at background priority — and does not get its turn.
+    clock.advance(10_000)
+    const starved = deferred<string>()
+    const background = async () => {
+      ran.push('background:b')
+      return await starved.promise
+    }
+    expect((await cache.read('hints', 2, own('b'), 1, { background })).value).toBe('a')
+    // Ten minutes on, the page is still busy: the reader is answered, not parked.
+    clock.advance(10 * 60_000)
+    const answered = await cache.read('hints', 3, own('c'), 1, {
+      background: async () => {
+        ran.push('background:c')
+        return 'c'
+      },
+    })
+    expect(answered.value).toBe('a')
+    expect(ran).toEqual(['own:a', 'background:b'])
+    // When the refresh gets its turn at last, its result is there for the next reader.
+    starved.resolve('b')
+    await macrotask()
+    expect((await cache.read('hints', 2, own('never'), 1)).value).toBe('b')
+    cache.clear()
+  })
+
+  test('a start somebody waits for runs the newest request as its caller would, not as a background one', async () => {
+    const { clock, cache, ran, own } = world({ maxConcurrent: 1 })
+    await cache.read('view', 1, own('a'), 1, { background: own('never') })
+    // Another view holds the only turn.
+    const hold = deferred<string>()
+    const other = cache.read('other', 1, () => hold.promise)
+    clock.advance(10 * 60_000)
+    const background = (name: string) => async () => {
+      ran.push(`background:${name}`)
+      return name
+    }
+    // Too old to stand in: both readers wait; the second asks for a newer version meanwhile.
+    const first = cache.read('view', 2, own('b'), 1, { background: background('b') })
+    const second = cache.read('view', 3, own('c'), 1, { background: background('c') })
+    await macrotask()
+    expect(ran).toEqual(['own:a'])
+    hold.resolve('x')
+    await other
+    expect((await first).value).toBe('c')
+    expect((await second).value).toBe('c')
+    expect(ran).toEqual(['own:a', 'own:c'])
+    cache.clear()
+  })
+})

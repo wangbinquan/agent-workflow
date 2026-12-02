@@ -13,20 +13,15 @@ import { Card } from '@/components/Card'
 import { EmptyState } from '@/components/EmptyState'
 import { LoadingState } from '@/components/LoadingState'
 import { OwnerLabel } from '@/components/OwnerLabel'
-import { Pagination } from '@/components/Pagination'
+import { Pagination, pageCountOf } from '@/components/Pagination'
 import { TableViewport } from '@/components/TableViewport'
 import { shouldRowNavigate } from '@/lib/row-nav'
 import { CapabilityName } from './CapabilityName'
 import { ObservationQueryError } from './ObservationCoverage'
-import { duration } from './observationFormat'
+import { count, duration } from './observationFormat'
 import { pageLink, positionSearch, unitPosition } from './observationLinks'
 import { gateName, onlyName } from './observationNames'
 import type { ObservationSearch } from './observationSearch'
-
-/** The number of pages of a paged list; one even when it is empty. */
-export function pageCountOf(page: { readonly total: number; readonly pageSize: number }): number {
-  return Math.max(1, Math.ceil(page.total / Math.max(1, page.pageSize)))
-}
 
 export function WaitingList(props: {
   /** Undefined while it loads (or after an error). */
@@ -62,7 +57,7 @@ export function WaitingList(props: {
     body = (
       <div className="stack--sm">
         <p className="muted observation-agg__note" data-testid="observation-waiting-count">
-          {t('observation.live.waitingCount', { count: live.waiting.total })}
+          {t('observation.live.waitingCount', { count: count(live.waiting.total, i18n.language) })}
         </p>
         <TableViewport label={title} minWidth="lg">
           <table className="data-table data-table--compact" aria-label={title}>
@@ -139,7 +134,9 @@ export function WaitingList(props: {
             </tbody>
           </table>
         </TableViewport>
-        {pages > 1 && props.onPage !== undefined ? (
+        {/* One page needs no page numbers — unless the page on screen is past the end of a list
+            that shrank: then they are the way back. */}
+        {(pages > 1 || live.waiting.page > 1) && props.onPage !== undefined ? (
           <Pagination
             page={live.waiting.page}
             pageCount={pages}

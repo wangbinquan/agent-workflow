@@ -15,7 +15,12 @@ import { PROJECTION_RETENTION_MS } from '../projection/jobs'
 /** The earliest start a window may have now: older units may already have been cleaned up. */
 export const retentionFloorOf = (now: number): number => now - PROJECTION_RETENTION_MS
 
-export type NotCoveredReason = 'retention' | 'backfill'
+/**
+ * `retention`: the window lies before what is kept. `backfill`: the history backfill has not
+ * reached its start. `unfinished`: the read has no window — it lists the units that have not
+ * ended — and not all of those are projected yet (design §5.4, §6).
+ */
+export type NotCoveredReason = 'retention' | 'backfill' | 'unfinished'
 
 /** The error a read throws for a window the projection does not cover (yet). */
 export function observationNotCovered(
@@ -26,7 +31,9 @@ export function observationNotCovered(
     OBSERVATION_NOT_COVERED_CODE,
     reason === 'retention'
       ? 'The window lies before the statistics retention period'
-      : 'The statistics of this window are still being built',
+      : reason === 'unfinished'
+        ? 'The statistics of the units that have not ended are still being built'
+        : 'The statistics of this window are still being built',
     { reason, coverage },
   )
 }

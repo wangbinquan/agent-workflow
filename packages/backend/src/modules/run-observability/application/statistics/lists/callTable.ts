@@ -44,7 +44,14 @@ import {
 import type { ScopeLoader } from '../../process/scopeLoader'
 import { chunked, type ProcessSources } from '../../process/sources'
 import { coveredWindow, scopeKeyOf } from '../coverage'
-import { listScopeOf, offsetOf, seenNamesOf, unitNamesOf, windowPhase } from './listCommon'
+import {
+  listScopeOf,
+  offsetOf,
+  seenNamesOf,
+  seenOfCapability,
+  unitNamesOf,
+  windowPhase,
+} from './listCommon'
 import type {
   CallTableQueries,
   ListCallPart,
@@ -233,7 +240,12 @@ export function createProjectedCalls(
       const { unit, stageKey } = row.place
       const attempt = row.call.nodeRunId === null ? undefined : attempts.get(row.call.nodeRunId)
       return callRowOf(row.call, row.models, {
-        unit: { type: unit.type, id: unit.unitId, name: unit.name },
+        unit: {
+          type: unit.type,
+          id: unit.unitId,
+          name: unit.name,
+          ...(unit.archived ? { archived: true } : {}),
+        },
         capabilityName: names.nameOf(unit),
         stageKey,
         stageLabel: stageKey === null ? null : (catalogue.label(unit, stageKey) ?? stageKey),
@@ -320,7 +332,10 @@ export function createProjectedCalls(
     let stageCatalogue: StageCatalogue = EMPTY_CATALOGUE
     if (target.type !== null && position.capability !== null) {
       const unfiltered = { ...scope, attribute: null }
-      const seen = await queries.seen(unfiltered, windowPhase(window))
+      const seen = await seenOfCapability(
+        (asked) => queries.seen(unfiltered, asked),
+        windowPhase(window),
+      )
       capability = await deps.loader.capabilityRef(
         viewer,
         target.type,

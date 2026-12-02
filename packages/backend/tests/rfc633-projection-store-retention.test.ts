@@ -131,6 +131,69 @@ describeEachProvider('RFC-633 projection store — retention', (harness) => {
     expect(await viewersOfDb(harness.db, 'old-marker')).toEqual([])
   })
 
+  // Takeover review (2026-12-02), A-F5: a unit that was never projected and was given up has no
+  // terminal moment, so nothing ever removed its row — and it was counted as "统计没能算出" on
+  // every page for good. It goes a retention period after it was given up.
+  test('a unit given up before it was ever projected goes a retention period after it failed', async () => {
+    const givenUp = {
+      rowState: 'placeholder' as const,
+      type: null,
+      subjectId: null,
+      status: null,
+      failures: 5,
+      failureState: 'failed' as const,
+    }
+    await seedUnitRow(harness.db, { unitId: 'old-given-up', ...givenUp, failedAt: FLOOR - 1 })
+    await seedViewerRow(harness.db, { unitId: 'old-given-up', userId: 'alice' })
+    await seedUnitRow(harness.db, { unitId: 'recent-given-up', ...givenUp, failedAt: FLOOR + 1 })
+    // Still being tried: not given up, however long it has waited.
+    await seedUnitRow(harness.db, {
+      unitId: 'still-trying',
+      rowState: 'placeholder',
+      type: null,
+      subjectId: null,
+      status: null,
+      failures: 3,
+      dirtySeq: 1,
+      dirtyFirstAt: FLOOR - DAY_MS,
+    })
+    const store = createProjectionStore(harness.db)
+    expect((await store.backlog(NOW)).failedUnits).toBe(2)
+    expect(await purge()).toBe(1)
+    expect(await present(['old-given-up', 'recent-given-up', 'still-trying'])).toEqual([
+      'recent-given-up',
+      'still-trying',
+    ])
+    expect(await viewersOfDb(harness.db, 'old-given-up')).toEqual([])
+    expect((await store.backlog(NOW)).failedUnits).toBe(1)
+  })
+
+  // Takeover review (2026-12-02), A-F5: an archived unit's task is gone — nothing can compute it
+  // again, the daily retry leaves it alone, and counting it as failing would never end.
+  test('a unit given up and then archived is not counted as failing, nor tried again', async () => {
+    await seedUnitRow(harness.db, {
+      unitId: 'failed-archived',
+      failures: 5,
+      failureState: 'failed',
+      failedAt: NOW - 3 * DAY_MS,
+      terminalAt: NOW - 10 * DAY_MS,
+      archivedAt: NOW - DAY_MS,
+    })
+    await seedUnitRow(harness.db, {
+      unitId: 'failed',
+      failures: 5,
+      failureState: 'failed',
+      failedAt: NOW - 3 * DAY_MS,
+      terminalAt: NOW - 10 * DAY_MS,
+    })
+    const store = createProjectionStore(harness.db)
+    expect((await store.backlog(NOW)).failedUnits).toBe(1)
+    expect(await store.retryFailed({ cutoff: NOW - DAY_MS, now: NOW, limit: 100 })).toBe(1)
+    expect((await unitState(harness.db, 'failed'))?.dirtyReason).toBe('review')
+    expect((await unitState(harness.db, 'failed-archived'))?.dirtyReason ?? null).toBeNull()
+    expect((await store.backlog(NOW)).failedUnits).toBe(0)
+  })
+
   test('at most `limit` units go in one call; the next call goes on', async () => {
     for (const id of ['old-1', 'old-2', 'old-3'])
       await seedUnitRow(harness.db, { unitId: id, terminalAt: FLOOR - DAY_MS })

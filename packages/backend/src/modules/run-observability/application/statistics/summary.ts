@@ -149,6 +149,7 @@ export interface ProjectedSummaryDeps {
       version: number,
       compute: () => Promise<CachedHints>,
       bucket?: number,
+      options?: { readonly background?: () => Promise<CachedHints> },
     ): Promise<{ readonly value: CachedHints }>
   }
   /** The version of a scope (`scopeKeyOf`), for the hint cache. */
@@ -256,9 +257,18 @@ export function createProjectedSummary(deps: ProjectedSummaryDeps) {
     bucket = 0,
     gate?: (task: () => Promise<CachedHints>) => Promise<CachedHints>,
   ): Promise<CachedHints> {
-    const run = gate === undefined ? compute : () => gate(compute)
-    if (deps.hintCache === undefined || deps.versionOf === undefined) return await run()
-    return (await deps.hintCache.read(key, await deps.versionOf(scopeKey), run, bucket)).value
+    // Hints the summary waits for (never computed, or too old to stand in) run with the summary's
+    // own priority; only a refresh behind the last hints yields to every other statement (`gate`).
+    if (deps.hintCache === undefined || deps.versionOf === undefined) return await compute()
+    return (
+      await deps.hintCache.read(
+        key,
+        await deps.versionOf(scopeKey),
+        compute,
+        bucket,
+        gate === undefined ? undefined : { background: () => gate(compute) },
+      )
+    ).value
   }
 
   /** A capability's own hints through the cache (`KindInput.hintsCached`). */
@@ -844,7 +854,7 @@ export function createProjectedSummary(deps: ProjectedSummaryDeps) {
     const pageSize = OBSERVATION_LIVE_PAGE_SIZE
     if (!request.readable) return { items: [], total: 0, page, pageSize }
     const found = await queries.resolvedAlerts(scope, {
-      offset: (page - 1) * pageSize,
+      offset: Math.min(Number.MAX_SAFE_INTEGER, Math.max(0, (page - 1) * pageSize)),
       limit: pageSize,
     })
     const refs = await capabilityRefs(found.items.map((item) => ({ newest: item.unit })))
@@ -1052,15 +1062,61 @@ export function createProjectedSummary(deps: ProjectedSummaryDeps) {
       if (request.readable) {
         const units = await queries.newestUnits(unfiltered, 5)
         newest = units[0] ?? null
+        // A capability whose units all lie outside the window is still a capability: its summary
+        // is empty, not "not found". Archived units count (design §7.3) — their tasks are gone and
+        // the projection is their only record, so the projection is asked before the owners' facts.
+        const known =
+          units.length > 0
+            ? units
+            : await queries.newestUnits({ ...unfiltered, from: 0, to: Number.MAX_SAFE_INTEGER }, 5)
         const seenNames =
           type === 'digital-employee'
-            ? newest === null
+            ? known[0] === undefined
               ? []
-              : [(await sources.employees.casesByIds([newest.unitId]))[0]?.employeeName ?? null]
-            : units.map((unit) => (type === 'workflow' ? null : unit.subjectNameFrozen))
+              : [(await sources.employees.casesByIds([known[0].unitId]))[0]?.employeeName ?? null]
+            : known.map((unit) => (type === 'workflow' ? null : unit.subjectNameFrozen))
         capability = await loader.capabilityRef(viewer, type, position.capability, seenNames)
       } else capability = bareCapabilityOf(position)
       if (capability === null) return null
+    }
+
+    // RFC-633 §8.4 — a later page of the resolved alerts is read by itself: the page on screen
+    // already holds the summary its first page came with, so nothing else is computed again.
+    if (query.resolvedPage > 1) {
+      const thinSpec = specOfParts(part === null ? [] : [part], [])
+      return {
+        asOf,
+        scope: echoOf(request, capability, null, null),
+        viewerScope: request.viewerScope,
+        identities: [],
+        coverage,
+        from: query.from,
+        to: query.to,
+        note: {
+          units: 0,
+          unitsWithoutUsage: 0,
+          unitsWithoutRuntime: 0,
+          runsWithoutCause: 0,
+          usageLowerBound: false,
+          unpriced: false,
+        },
+        grain: observationGrain(position, only),
+        runsAre: thinSpec.runsAre,
+        notApplicable: {},
+        totals: measuresOfAggregates(EMPTY_AGGREGATES, thinSpec),
+        baseline: null,
+        compare: { mode: query.compare, split, baselineUnits: 0 },
+        trend: { bucket, points: [] },
+        breakdowns: {},
+        candidates: {},
+        gates: NO_GATES,
+        capability: null,
+        invoked: null,
+        hints: [],
+        resolvedAlerts: await resolvedAlertsOf(request, current, query.resolvedPage),
+        revisions: [],
+        resolvedAlertsOnly: true,
+      }
     }
 
     const withPlatform = request.readable && platformInScope(request)
@@ -1863,6 +1919,14 @@ function labelFromCandidates(
 }
 
 /**
+ * A page that is open reads its view at least every 30 seconds (the window slides): a last result
+ * older than this is of a page that was closed, and is not given in place of a new one.
+ */
+export const SUMMARY_MAX_STALE_MS = 2 * 60_000
+/** Hints are refreshed at most once a minute while read; older than this they are computed first. */
+export const HINTS_MAX_STALE_MS = 5 * 60_000
+
+/**
  * Design §8.10: each view of an account that reads every task is computed once at a time and served
  * from its last result while its scope's version has not moved. Accounts that see only some units
  * read small scopes directly and large ones through a job.
@@ -1881,6 +1945,7 @@ export function createCachedSummary(deps: {
 }): ObservationQueries['summary'] & { readonly clear: () => void } {
   const cache = createResultCache<Awaited<ReturnType<ObservationQueries['summary']>>>({
     clock: deps.clock,
+    maxStaleMs: SUMMARY_MAX_STALE_MS,
     ...(deps.monotonicClock === undefined ? {} : { monotonicClock: deps.monotonicClock }),
     report: deps.report,
     ...(deps.maxConcurrent === undefined ? {} : { maxConcurrent: deps.maxConcurrent }),
@@ -1894,6 +1959,8 @@ export function createCachedSummary(deps: {
   const fn: ObservationQueries['summary'] = async (actor, query) => {
     const reading = requestOf(actor, query)
     if (!reading.viewer.canReadAll) return await deps.compute(actor, query)
+    // A later page of resolved alerts is one cheap read (`resolvedAlertsOnly`): not a view to keep.
+    if (query.resolvedPage > 1) return await deps.compute(actor, query)
     const version = await deps.versionOf(scopeKeyOf(reading.position))
     const { from: _from, to: _to, ...view } = query
     const windowParts = windowCachePartsOf(query, deps.clock())

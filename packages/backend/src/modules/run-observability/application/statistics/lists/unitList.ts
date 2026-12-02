@@ -43,13 +43,14 @@ import {
 } from '../../process/observationScope'
 import type { ScopeLoader } from '../../process/scopeLoader'
 import type { ProcessSources } from '../../process/sources'
-import { coveredWindow, scopeKeyOf } from '../coverage'
+import { coveredWindow, observationNotCovered, scopeKeyOf } from '../coverage'
 import {
   capabilityRefOfUnit,
   listScopeOf,
   newestFirst,
   offsetOf,
   seenNamesOf,
+  seenOfCapability,
   unitNamesOf,
   variantOf,
   type UnitNames,
@@ -302,6 +303,11 @@ export function createProjectedUnits(
     const covered = windowed
       ? coveredWindow({ from: query.from, to: query.to }, coverage, asOf)
       : null
+    // Design §6: the unfinished units have no window to cover, but right after an upgrade not all
+    // of them are projected yet. Until they are, such a list would silently hold only some of
+    // them — it is refused like "right now" (`live.ts`), which reads the same units.
+    if (!windowed && request.readable && !coverage.unfinishedProjected)
+      throw observationNotCovered(coverage, 'unfinished')
     if (!request.readable)
       return await answer({ capability: bareCapabilityOf(position), ...nothing })
 
@@ -317,7 +323,10 @@ export function createProjectedUnits(
           : phase.kind === 'open'
             ? { kind: 'open' }
             : phase
-      const seen = await queries.seen({ ...scope, attribute: null }, seenPhase)
+      const seen = await seenOfCapability(
+        (asked) => queries.seen({ ...scope, attribute: null }, asked),
+        seenPhase,
+      )
       capability = await deps.loader.capabilityRef(
         viewer,
         target.type,

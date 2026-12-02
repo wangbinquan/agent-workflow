@@ -336,8 +336,10 @@ export interface ActualSpendResult {
   readonly earlier: { readonly units: number; readonly tokens: number; readonly costNano: number }
   readonly detached: { readonly calls: number; readonly tokens: number; readonly costNano: number }
   /**
-   * Tasks with a call in the window that maps to no projected, non-unit or tombstone row yet
-   * (design §6): the window is not covered until they are projected.
+   * Tasks with a call in the window that maps to no projected, non-unit or tombstone row yet, and
+   * whose statistics were not given up (design §6). Their calls are in no part of the answer:
+   * while the history backfill runs the window is not covered until they are projected; after it
+   * they are units about to be projected for the first time, and count from then on.
    */
   readonly missingTaskIds: readonly string[]
   readonly seen: { readonly units: number; readonly newestFrozenName: string | null } | null

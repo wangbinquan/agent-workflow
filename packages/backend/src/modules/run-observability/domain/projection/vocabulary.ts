@@ -20,7 +20,10 @@ export type ProjectionUnitKind = (typeof PROJECTION_UNIT_KINDS)[number]
 
 /**
  * Why a unit waits for projection, most urgent first (design §5.1). Only `transition` and `live`
- * count toward the "统计延迟" notice (design §5.5); the others are background work.
+ * count toward the "统计延迟" notice (design §5.5); the others are background work. `archive` is
+ * the background work a reader is waiting for — a tree the archive wants to take (§7.3), a task
+ * whose calls the actual spend cannot place while the history backfill runs (§6) — and is claimed
+ * before the backfill's own marks.
  */
 export const PROJECTION_MARK_REASONS = [
   'transition',

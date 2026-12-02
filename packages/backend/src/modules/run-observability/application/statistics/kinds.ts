@@ -301,19 +301,19 @@ export const workflowStatistics: KindStatistics = {
     const loops = catalog.loops
     const note = await queries.note(scope)
     const origins = await queries.attributeCounts(input.unfiltered, 'origin')
-    const mindmapCategories =
-      definition !== null
-        ? Object.fromEntries(
-            [...catalog.mindmapCategories].map(([stage, categories]) => [stage, [...categories]]),
-          )
-        : undefined
+    // The categories of the newest definition (design §2.2 #3). A definition that cannot be read
+    // has none — the coverage is then unknown, as in the summary's own gates — rather than each
+    // unit's coverage against its own version.
+    const mindmapCategories = Object.fromEntries(
+      [...catalog.mindmapCategories].map(([stage, categories]) => [stage, [...categories]]),
+    )
     const gates = await queries.gateDetails({
       scope,
       parts: [],
       asOf,
       people: input.people,
       units: note.units,
-      ...(mindmapCategories === undefined ? {} : { mindmapCategories }),
+      mindmapCategories,
     })
     if (input.capability.type === 'agent') {
       const hints = await cachedHints(input, async () => {

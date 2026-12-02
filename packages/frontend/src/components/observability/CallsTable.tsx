@@ -17,9 +17,10 @@ import {
 } from '@agent-workflow/shared'
 import { EmptyState } from '@/components/EmptyState'
 import { LoadingState } from '@/components/LoadingState'
-import { Pagination } from '@/components/Pagination'
+import { Pagination, pageCountOf } from '@/components/Pagination'
 import { TableViewport } from '@/components/TableViewport'
 import { shouldRowNavigate } from '@/lib/row-nav'
+import { ArchivedMark } from './ArchivedMark'
 import { OBSERVATION_TOKEN_CLASSES } from './aspectSpec'
 import { ObservationQueryError } from './ObservationCoverage'
 import {
@@ -97,7 +98,26 @@ export function CallsTable(props: {
   if (page.items.length === 0)
     return (
       <div className="stack--sm" data-testid="observation-calls">
-        <EmptyState title={t('observation.records.calls.empty')} />
+        {/* A page past the end of a list that shrank (or of another range) is not an empty list:
+            it says so, and keeps the way back. */}
+        <EmptyState
+          title={
+            page.total > 0
+              ? t('observation.records.calls.pastEnd', {
+                  page: count(props.pageNumber, language),
+                  count: count(page.total, language),
+                })
+              : t('observation.records.calls.empty')
+          }
+        />
+        {page.total > 0 ? (
+          <Pagination
+            page={props.pageNumber}
+            pageCount={pageCountOf(page)}
+            onPageChange={props.onPage}
+            data-testid="observation-calls-pages"
+          />
+        ) : null}
         {props.showUnit ? null : (
           <p className="muted observation-agg__note">{t('observation.records.calls.ownOnly')}</p>
         )}
@@ -153,8 +173,12 @@ export function CallsTable(props: {
           </thead>
           <tbody>
             {page.items.map((call) => {
+              // RFC-633 §7.3: an archived unit's whole course is gone — its name is not a link.
+              const archived = call.unit?.archived === true
               const link =
-                props.showUnit && call.unit !== null ? (props.unitLink?.(call.unit) ?? null) : null
+                props.showUnit && call.unit !== null && !archived
+                  ? (props.unitLink?.(call.unit) ?? null)
+                  : null
               return (
                 <tr
                   key={call.id}
@@ -182,6 +206,7 @@ export function CallsTable(props: {
                           {call.unit.name}
                         </Link>
                       )}
+                      {archived ? <ArchivedMark /> : null}
                       {call.capabilityName === null ? null : (
                         <span className="observation-agg__sub">{call.capabilityName}</span>
                       )}
@@ -250,7 +275,7 @@ export function CallsTable(props: {
       </TableViewport>
       <Pagination
         page={props.pageNumber}
-        pageCount={Math.ceil(page.total / Math.max(1, page.pageSize))}
+        pageCount={pageCountOf(page)}
         onPageChange={props.onPage}
         data-testid="observation-calls-pages"
       />

@@ -449,7 +449,10 @@ export const ObservationSummaryQuerySchema = z
       .transform((value) => value.split(',').filter((item) => item !== ''))
       .pipe(z.array(z.enum(OBSERVATION_DIMENSIONS)))
       .optional(),
-    /** RFC-633: the page of resolved alerts. */
+    /**
+     * RFC-633: the page of resolved alerts. A page after the first is answered with that page
+     * alone (`resolvedAlertsOnly`): the rest of the summary is not computed again.
+     */
     resolvedPage: z.coerce.number().int().min(1).max(Number.MAX_SAFE_INTEGER).default(1),
   })
   .refine(validWindow, { message: 'invalid-window' })
@@ -945,6 +948,8 @@ export interface ObservationUnitRef {
   readonly type: ObservationUnitType
   readonly id: string
   readonly name: string
+  /** RFC-633 §7.3: the unit was archived — only its statistics are kept; it cannot be opened. */
+  readonly archived?: boolean
 }
 
 export interface ObservationCapabilityRef {
@@ -1236,6 +1241,13 @@ export interface ObservationSummary extends ObservationEnvelope {
   readonly resolvedAlerts: ObservationAlertPage
   /** Revisions seen in the window, newest first, for the "split at revision" control. */
   readonly revisions: readonly { readonly revision: number; readonly units: number }[]
+  /**
+   * RFC-633 §8.4: present on a page of the resolved alerts after the first (`resolvedPage > 1`).
+   * Such a response carries that page of alerts and nothing else: its totals, trend, breakdowns,
+   * gates and hints are empty — they are read with the first page, and are not computed again
+   * for every page of the list.
+   */
+  readonly resolvedAlertsOnly?: true
 }
 
 // --- responses: units ---------------------------------------------------------------

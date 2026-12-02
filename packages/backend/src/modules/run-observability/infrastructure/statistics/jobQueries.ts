@@ -29,7 +29,11 @@ async function unitsChangedInScope(
         (SELECT COUNT(*) FROM (SELECT 1 AS x FROM ${t.observationUnits} d
           WHERE d.row_state = 'tombstone' AND d.deleted_at > ${since}
             AND d.started_at >= ${scope.from} AND d.started_at < ${scope.to}
-            AND ${inList(sql`d.type`, scope.types)} LIMIT 1) b) AS deleted`,
+            AND ${inList(sql`d.type`, scope.types)}${
+              // A tombstone keeps the type and the capability its unit was projected with: a unit of
+              // another capability that was deleted does not make this capability's result stale.
+              scope.capability === null ? sql`` : sql` AND d.capability = ${scope.capability}`
+            } LIMIT 1) b) AS deleted`,
   )
   return Number(row?.changed ?? 0) > 0 || Number(row?.deleted ?? 0) > 0
 }

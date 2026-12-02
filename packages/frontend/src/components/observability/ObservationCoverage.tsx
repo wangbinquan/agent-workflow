@@ -35,6 +35,26 @@ export function ObservationNotCoveredState(props: {
   const live = useObservationLiveState()
   const percent = observationBackfillPercent(props.notCovered, live.backfill)
   const coveredFrom = live.backfill?.coveredFrom ?? props.notCovered.coveredFrom
+  // "Right now" has no time range to wait for: the units that have not ended are projected first
+  // after an upgrade, in moments — how far the history has got says nothing about them.
+  if (props.notCovered.unfinished)
+    return (
+      <EmptyState
+        size={props.size}
+        title={t('observation.coverage.unfinishedTitle')}
+        description={t('observation.coverage.unfinished')}
+        action={
+          <div className="observation-coverage__progress">
+            <ProgressBar
+              label={t('observation.coverage.unfinishedProgressLabel')}
+              percent={null}
+              showPercent={false}
+            />
+          </div>
+        }
+        data-testid={props['data-testid'] ?? 'observation-not-covered'}
+      />
+    )
   return (
     <EmptyState
       size={props.size}
@@ -45,11 +65,13 @@ export function ObservationNotCoveredState(props: {
           : t('observation.coverage.notCovered', { time: dateTime(coveredFrom, i18n.language) })
       }
       action={
-        <ProgressBar
-          label={t('observation.coverage.progressLabel')}
-          percent={percent}
-          showPercent={false}
-        />
+        <div className="observation-coverage__progress">
+          <ProgressBar
+            label={t('observation.coverage.progressLabel')}
+            percent={percent}
+            showPercent={false}
+          />
+        </div>
       }
       data-testid={props['data-testid'] ?? 'observation-not-covered'}
     />

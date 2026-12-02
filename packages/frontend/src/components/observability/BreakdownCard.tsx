@@ -80,7 +80,7 @@ import {
   type ObservationSearch,
 } from './observationSearch'
 import { capabilityTypeColumns, stageTypeColumns } from './typeColumns'
-import { ArchivedMark } from './UnitsTable'
+import { ArchivedMark } from './ArchivedMark'
 
 const ratio = (part: number, whole: number): number | null => (whole > 0 ? part / whole : null)
 

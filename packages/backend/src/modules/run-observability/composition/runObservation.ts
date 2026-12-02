@@ -54,6 +54,7 @@ import type {
   ObservationProjectionParticipants,
 } from '../application/projection/participants'
 import { coverageOf } from '../application/projection/jobs'
+import { createReadMarks } from '../application/projection/marks'
 import {
   createArchiveParticipant,
   createObservationProjection,
@@ -68,6 +69,7 @@ import { createResultCache } from '../application/statistics/resultCache'
 import {
   createCachedSummary,
   createProjectedSummary,
+  HINTS_MAX_STALE_MS,
   type CachedHints,
 } from '../application/statistics/summary'
 import { createStatisticJobs, type StatisticJobs } from '../application/statistics/statisticJobs'
@@ -187,11 +189,14 @@ export function composeOperationRecorder(input: {
   readonly db: PersistenceDb
   readonly writable?: () => boolean
   readonly changes?: ProcessFactChangeSink
+  /** RFC-633 §2.3: the task of a node run an operation was recorded against. */
+  readonly taskOfNodeRun?: (nodeRunId: string) => Promise<string | null>
 }): OperationRecorder {
   return createOperationRecorder({
     store: createOperationPersistence(input.db),
     writable: input.writable,
     ...(input.changes === undefined ? {} : { changes: input.changes }),
+    ...(input.taskOfNodeRun === undefined ? {} : { taskOfNodeRun: input.taskOfNodeRun }),
   })
 }
 
@@ -229,7 +234,7 @@ export function composeRunObservation(input: RunObservationInput): RunObservatio
 
   // RFC-633: the statistics projection's store, and where its statistics are read (D6): the page's
   // reads and the statistic jobs' reads apart, off the main thread on SQLite.
-  const projectionStore = createProjectionStore(input.db)
+  const projectionStore = createProjectionStore(input.db, { report })
   const readers = createStatisticsReaders({
     db: input.db,
     sqliteFile: input.statisticsDatabase ?? null,
@@ -274,6 +279,7 @@ export function composeRunObservation(input: RunObservationInput): RunObservatio
     monotonicClock: () => performance.now(),
     report,
     minIntervalMs: 60_000,
+    maxStaleMs: HINTS_MAX_STALE_MS,
     maxEntries: 500,
     maxConcurrent: 1,
   })
@@ -296,9 +302,12 @@ export function composeRunObservation(input: RunObservationInput): RunObservatio
       loader,
       queries: listQueriesOf(ports),
       coverage,
-      markForProjection: async (taskIds) => {
-        projection.factChanges.changed({ taskIds, urgency: 'live' })
-      },
+      markForProjection: createReadMarks({
+        // The projection is composed after the lists: its sink is read when a mark is made.
+        changes: { changed: (change) => projection.factChanges.changed(change) },
+        store: projectionStore,
+        clock,
+      }),
       clock,
     })
   const lists = listsOf(readers.page)
@@ -380,6 +389,8 @@ export function composeRunObservation(input: RunObservationInput): RunObservatio
     db: input.db,
     writable: input.writable,
     changes: projection.factChanges,
+    taskOfNodeRun: async (nodeRunId) =>
+      (await sources.tasks.tasksOfNodeRuns([nodeRunId]))[0]?.taskId ?? null,
   })
   return {
     calls,

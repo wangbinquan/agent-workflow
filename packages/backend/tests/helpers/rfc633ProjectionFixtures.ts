@@ -236,6 +236,7 @@ export interface UnitSeed {
   readonly deletedAt?: number | null
   readonly failures?: number
   readonly failureState?: 'failed' | null
+  readonly failedAt?: number | null
   readonly typeJson?: string | null
 }
 
@@ -267,6 +268,7 @@ export async function seedUnitRow(db: PersistenceDb, seed: UnitSeed): Promise<vo
     deletedAt: seed.deletedAt ?? null,
     failures: seed.failures ?? 0,
     failureState: seed.failureState ?? null,
+    failedAt: seed.failedAt ?? null,
     typeJson: seed.typeJson ?? null,
     updatedAt: T0,
   })

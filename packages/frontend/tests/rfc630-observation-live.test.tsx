@@ -318,6 +318,30 @@ describe('RFC-630 right now: who is being waited for', () => {
     await screen.findByRole('table', { name: '现在在等谁' })
     expect(screen.queryByTestId('observation-waiting-pages')).toBeNull()
   })
+
+  // RFC-633 takeover review (2026-12-02), F-F5: the list is read live, so it can shrink under
+  // the page on screen. Page 3 of what is now one page showed an empty table and no page numbers
+  // — no way back but editing the address.
+  test('a page past the end of a list that shrank keeps its page numbers: the way back', async () => {
+    const onPage = vi.fn()
+    mountList(
+      { ...waiting('all'), waiting: waitingPage([], { total: 12, page: 3, pageSize: 50 }) },
+      onPage,
+    )
+    await screen.findByRole('table', { name: '现在在等谁' })
+    const pages = screen.getByTestId('observation-waiting-pages')
+    fireEvent.click(within(pages).getByRole('button', { name: /上一页|Prev/ }))
+    expect(onPage).toHaveBeenCalledWith(1)
+  })
+
+  // F2-2: a count is written the way every other number of the page is.
+  test('the total is written with digit grouping', async () => {
+    mountList({ ...waiting('all'), waiting: waitingPage(rows, { total: 12_345, pageSize: 50 }) })
+    await screen.findByRole('table', { name: '现在在等谁' })
+    expect(screen.getByTestId('observation-waiting-count').textContent).toBe(
+      '共 12,345 轮在等人处理',
+    )
+  })
 })
 
 describe('RFC-630 right now: the alerts card', () => {
@@ -450,6 +474,42 @@ describe('RFC-630 right now: the alerts card', () => {
     const card = await screen.findByTestId('observation-alerts')
     const section = within(card).getByRole('region', { name: /已解决的告警/ })
     expect(within(section).getByTestId('loading-state')).toBeTruthy()
+  })
+
+  // RFC-633 takeover review (2026-12-02), F-F5 / F2-2: alerts get resolved while the page is
+  // open — the open ones shrink under the page on screen, and so can the resolved ones of
+  // another time range.
+  test('a page past the end keeps its page numbers, for the open and the resolved alerts; totals are grouped', async () => {
+    const onOpenPage = vi.fn()
+    const onResolvedPage = vi.fn()
+    mountCard(
+      now({
+        counts: { running: 0, waiting: 0, interrupted: 0, openAlerts: 4_321 },
+        alerts: alertPage([], { total: 20, page: 4, pageSize: 50 }),
+      }),
+      undefined,
+      {
+        resolvedPage: alertPage([], { total: 7, page: 2, pageSize: 50 }),
+        onOpenPage,
+        onResolvedPage,
+      },
+    )
+    await screen.findByTestId('observation-alerts')
+    expect(screen.getByTestId('observation-alerts-count').textContent).toBe(
+      '共 4,321 条未解决，最近的在前',
+    )
+    fireEvent.click(
+      within(screen.getByTestId('observation-alerts-open-pages')).getByRole('button', {
+        name: /上一页|Prev/,
+      }),
+    )
+    expect(onOpenPage).toHaveBeenCalledWith(1)
+    fireEvent.click(
+      within(screen.getByTestId('observation-alerts-resolved-pages')).getByRole('button', {
+        name: /上一页|Prev/,
+      }),
+    )
+    expect(onResolvedPage).toHaveBeenCalledWith(1)
   })
 
   test("an alert row leads to that unit's stability aspect", async () => {

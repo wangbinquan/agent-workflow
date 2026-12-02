@@ -33,6 +33,7 @@ import { platformInScope, requestOf, type ObservationRequest } from '../process/
 import { OBSERVATION_UNSUPPORTED_CODE, type ObservationCaller } from '../process/observationApi'
 import { coveredWindow, scopeKeyOf } from './coverage'
 import type { StatisticsScope } from './ports'
+import { OPEN_END_MS, WINDOW_ALIGN_MS } from './resultCache'
 import { statisticsScopesOf } from './scope'
 
 /** Design §9: a finished result is kept this long. */
@@ -52,6 +53,23 @@ export const STATISTIC_JOB_DEFER_UNITS = 20_000
  * refetches of viewers who see only some units merge into one job per share key.
  */
 export const STATISTIC_JOB_REFRESH_MS = 10_000
+/**
+ * A fixed period refreshed automatically shares its jobs by span (design §8.10: its end is open).
+ * A result is taken again once its window start lags the request's by more than this share of the
+ * span (and never less than a minute): the newest units always count (`changedSince` reads the
+ * request's own window), only the oldest edge may trail by that much.
+ */
+export const STATISTIC_JOB_SLIDE_SHARE = 1 / 200
+const STATISTIC_JOB_SLIDE_MIN_MS = 60_000
+/**
+ * Design §6: calls of the window whose task is not projected yet are projected first (the read
+ * marks them); the actual-spend step waits for them this many times, this long each, before the
+ * job fails as not covered.
+ */
+export const STATISTIC_JOB_ACTUAL_ATTEMPTS = 10
+export const STATISTIC_JOB_ACTUAL_WAIT_MS = 3_000
+/** How long `stop` waits for the jobs it handed back to notice (design §12: pausable). */
+const STATISTIC_JOB_STOP_GRACE_MS = 2_000
 /** How often the runner looks for work when nothing woke it. */
 const RUNNER_IDLE_MS = DAEMON_CADENCE.observationStatisticJobsIdle
 /** How often expired results are dropped. */
@@ -92,6 +110,11 @@ export interface StatisticJobStore {
   /** The newest job of a share key that is pending or running, or done and not expired. */
   shared(shareKey: string, now: number): Promise<StatisticJobRecord | null>
   insert(record: StatisticJobRecord): Promise<void>
+  /**
+   * Inserts the job unless one of its share key is pending or running — two requests that arrive
+   * together start one job. Returns that other job, or null once this one is inserted.
+   */
+  insertUnlessActive(record: StatisticJobRecord, now: number): Promise<StatisticJobRecord | null>
   get(jobId: string): Promise<StatisticJobRecord | null>
   /** Adds (`on`) or removes a watcher; the watchers afterwards, null when the job is gone. */
   watch(jobId: string, userId: string, on: boolean): Promise<readonly string[] | null>
@@ -120,6 +143,11 @@ export interface StatisticJobStore {
     expiresAt: number,
   ): Promise<boolean>
   fail(jobId: string, owner: string, error: string, now: number): Promise<void>
+  /**
+   * Running jobs of `owner` back to pending, their progress reset: a runner that stops hands its
+   * jobs back, and the next start runs them again. The number handed back.
+   */
+  release(jobIds: readonly string[], owner: string): Promise<number>
   /**
    * Design §9, "重启时把运行中的标为失败": only the instance that holds execution authority runs
    * jobs, so when its runner starts, every job still running was left by a runner that is gone.
@@ -176,25 +204,55 @@ export interface StatisticJobsDeps {
   /** This instance, for claims. */
   readonly owner: string
   readonly report: (error: unknown) => void
+  /** How long the actual-spend step waits between its attempts (`STATISTIC_JOB_ACTUAL_WAIT_MS`). */
+  readonly actualWaitMs?: number
 }
 
 const viewerKeyOf = (viewer: { readonly userId: string; readonly canReadAll: boolean }) =>
   viewer.canReadAll ? 'all' : `user:${viewer.userId}`
 
-/** Everything a job's numbers depend on: the request and what its viewer may see. */
-export function shareKeyOf(request: ObservationJobRequest, viewerKey: string): string {
+/**
+ * Everything a job's numbers depend on: the request and what its viewer may see. `openSpan`: the
+ * request is a fixed period refreshed automatically — its end is "now", so a moment later it is
+ * the same view (design §8.10); its jobs share by the span instead of the two ends.
+ */
+export function shareKeyOf(
+  request: ObservationJobRequest,
+  viewerKey: string,
+  openSpan: number | null = null,
+): string {
   return stableJson({
     type: request.type ?? null,
     capability: request.capability ?? null,
     onlyKind: request.onlyKind ?? null,
     only: request.only ?? null,
-    from: request.from,
-    to: request.to,
+    ...(openSpan === null ? { from: request.from, to: request.to } : { openSpan }),
     tzOffset: request.tzOffset,
     compare: request.compare,
     split: request.compare === 'version' ? (request.split ?? null) : null,
     viewer: viewerKey,
   })
+}
+
+/** The span of a window that ends now, in steps of the cache's alignment; null for a closed one. */
+export function openSpanOf(
+  window: { readonly from: number; readonly to: number },
+  now: number,
+): number | null {
+  if (window.to < now - OPEN_END_MS) return null
+  return Math.max(1, Math.round((window.to - window.from) / WINDOW_ALIGN_MS))
+}
+
+/** How a request is taken (design §9). */
+export interface StatisticJobRequestOptions {
+  /**
+   * The summary route's own request, for an account that sees only some units (design §9 "自动
+   * 刷新"): a result whose units changed is computed again by itself, at most every
+   * `STATISTIC_JOB_REFRESH_MS` (and never sooner than twice the time it took), and a fixed
+   * period's jobs share by span. A person's request (`POST /jobs`) is handed the finished result
+   * as it is — it says `stale` — until the person asks to `force` a new one.
+   */
+  readonly auto?: boolean
 }
 
 /** The request of a job that computes the same summary (every breakdown, the first page of alerts). */
@@ -235,13 +293,13 @@ function callerOfViewer(viewer: StatisticJobViewer): ObservationCaller {
 
 const isUnsupported = (error: unknown) =>
   error instanceof DomainError && error.code === OBSERVATION_UNSUPPORTED_CODE
+const isNotCovered = (error: unknown) =>
+  error instanceof DomainError && error.code === OBSERVATION_NOT_COVERED_CODE
 
 /** Why a job failed, as the key the page translates (`job.error.*`). */
 export const STATISTIC_JOB_ERRORS = ['restarted', 'expired', 'not-covered', 'failed'] as const
 function jobErrorOf(error: unknown): (typeof STATISTIC_JOB_ERRORS)[number] {
-  if (error instanceof DomainError && error.code === OBSERVATION_NOT_COVERED_CODE)
-    return 'not-covered'
-  return 'failed'
+  return isNotCovered(error) ? 'not-covered' : 'failed'
 }
 
 const RUNNING_STATES: ReadonlySet<ObservationJobState> = new Set(['pending', 'running'])
@@ -257,22 +315,43 @@ const SUMMARY_STEP_INDEX: Readonly<Record<StatisticJobSummaryStep, number>> = {
 export function createStatisticJobs(deps: StatisticJobsDeps) {
   const { store, clock } = deps
 
+  /**
+   * Design §9 "落后": units of the window were projected again (or deleted) since the job
+   * finished. `window`: read the change over this window instead of the job's own — a fixed
+   * period's job is asked about the window as it stands now.
+   */
+  async function changedSinceFinished(
+    record: StatisticJobRecord,
+    window: { readonly from: number; readonly to: number } = record.request,
+  ): Promise<boolean> {
+    if (record.state !== 'done' || record.finishedAt === null) return false
+    return await changedIn(record, window, record.finishedAt, true)
+  }
+
+  /** Whether anything of the job's scope in `window` was projected, deleted or recorded after `since`. */
+  async function changedIn(
+    record: StatisticJobRecord,
+    window: { readonly from: number; readonly to: number },
+    since: number,
+    withPrevious: boolean,
+  ): Promise<boolean> {
+    const asked = { ...record.request, from: window.from, to: window.to }
+    const request = requestOf(callerOfViewer(record.viewer), summaryQueryOf(asked))
+    const { filtered } = statisticsScopesOf(request, asked)
+    const span = Math.max(1, asked.to - asked.from)
+    const previousWindow =
+      withPrevious && asked.compare === 'period'
+        ? { from: asked.from - span, to: asked.from }
+        : null
+    return await deps.queries.changedSince(filtered, since, {
+      includePlatform:
+        request.readable && (request.position.type === 'platform' || platformInScope(request)),
+      previousWindow,
+    })
+  }
+
   async function publicOf(record: StatisticJobRecord): Promise<ObservationJob> {
-    let stale = false
-    if (record.state === 'done' && record.finishedAt !== null) {
-      const request = requestOf(callerOfViewer(record.viewer), summaryQueryOf(record.request))
-      const { filtered } = statisticsScopesOf(request, record.request)
-      const span = Math.max(1, record.request.to - record.request.from)
-      const previousWindow =
-        record.request.compare === 'period'
-          ? { from: record.request.from - span, to: record.request.from }
-          : null
-      stale = await deps.queries.changedSince(filtered, record.finishedAt, {
-        includePlatform:
-          request.readable && (request.position.type === 'platform' || platformInScope(request)),
-        previousWindow,
-      })
-    }
+    const stale = await changedSinceFinished(record)
     return {
       id: record.jobId,
       state: record.state,
@@ -295,10 +374,40 @@ export function createStatisticJobs(deps: StatisticJobsDeps) {
     return record.viewerKey === viewerKeyOf(request.viewer) ? record : null
   }
 
+  /**
+   * An automatic refresh takes a finished result again when it is not older than its refresh
+   * interval, or when nothing of the window asked for now changed since and the window has not
+   * slid far from the one it was computed for.
+   */
+  async function reusableByItself(
+    existing: StatisticJobRecord,
+    asked: { readonly from: number; readonly to: number },
+    openSpan: number | null,
+    now: number,
+  ): Promise<boolean> {
+    const finishedAt = existing.finishedAt ?? now
+    const took = Math.max(0, finishedAt - (existing.startedAt ?? finishedAt))
+    if (now - finishedAt < Math.max(STATISTIC_JOB_REFRESH_MS, 2 * took)) return true
+    if (openSpan === null) return !(await changedSinceFinished(existing))
+    const span = Math.max(1, asked.to - asked.from)
+    const slide = asked.from - existing.request.from
+    if (slide > Math.max(STATISTIC_JOB_SLIDE_MIN_MS, span * STATISTIC_JOB_SLIDE_SHARE)) return false
+    // What started after the window the result was computed for is not in it, whenever it was
+    // projected: a unit that started and was projected while the job waited or ran is no "change
+    // since the job finished", and would be missing from the numbers handed back.
+    if (
+      asked.to > existing.request.to &&
+      (await changedIn(existing, { from: existing.request.to, to: asked.to }, 0, false))
+    )
+      return false
+    return !(await changedSinceFinished(existing, asked))
+  }
+
   /** Design §9 — join the job of the same share key, or start one. */
   async function request(
     actor: ObservationCaller,
     body: ObservationJobRequest,
+    options: StatisticJobRequestOptions = {},
   ): Promise<ObservationJob> {
     const now = clock()
     const { force, ...storedBody } = body
@@ -310,19 +419,24 @@ export function createStatisticJobs(deps: StatisticJobsDeps) {
       coveredWindow({ from: storedBody.from, to: storedBody.to }, coverage, now)
     }
     const viewerKey = viewerKeyOf(reading.viewer)
-    const shareKey = shareKeyOf(storedBody, viewerKey)
+    const auto = options.auto === true
+    const openSpan = auto ? openSpanOf(storedBody, now) : null
+    const shareKey = shareKeyOf(storedBody, viewerKey, openSpan)
+    const join = async (job: StatisticJobRecord): Promise<ObservationJob> => {
+      await store.watch(job.jobId, reading.viewer.userId, true)
+      return await publicOf((await store.get(job.jobId)) ?? job)
+    }
     const existing = await store.shared(shareKey, now)
     if (existing !== null) {
+      // Design §9: a job in progress is joined; a finished, unexpired result is handed back as it
+      // is (it says whether it is stale) until the person forces a new one. Only the summary
+      // route's own refresh starts over by itself.
       const reusable =
         RUNNING_STATES.has(existing.state) ||
         (existing.state === 'done' &&
           force !== true &&
-          (now - (existing.finishedAt ?? now) < STATISTIC_JOB_REFRESH_MS ||
-            !(await publicOf(existing)).stale))
-      if (reusable) {
-        await store.watch(existing.jobId, reading.viewer.userId, true)
-        return await publicOf((await store.get(existing.jobId)) ?? existing)
-      }
+          (!auto || (await reusableByItself(existing, storedBody, openSpan, now))))
+      if (reusable) return await join(existing)
     }
     const record: StatisticJobRecord = {
       jobId: deps.newId(),
@@ -346,7 +460,9 @@ export function createStatisticJobs(deps: StatisticJobsDeps) {
       expiresAt: null,
       error: null,
     }
-    await store.insert(record)
+    // Two requests of one share key that arrive together start one job.
+    const raced = await store.insertUnlessActive(record, now)
+    if (raced !== null) return await join(raced)
     runner.wake?.()
     return await publicOf(record)
   }
@@ -381,20 +497,52 @@ export function createStatisticJobs(deps: StatisticJobsDeps) {
     if (query.resolvedPage > 1) return null
     const { filtered } = statisticsScopesOf(reading, query)
     if ((await deps.queries.count(filtered)) <= STATISTIC_JOB_DEFER_UNITS) return null
-    return { job: await request(actor, jobRequestOf(query)) }
+    return { job: await request(actor, jobRequestOf(query), { auto: true }) }
   }
 
-  async function run(record: StatisticJobRecord): Promise<void> {
+  // --- the runner (execution authority) ----------------------------------------------------
+  let running = false
+  /** Counts the starts: a job of an earlier start never writes after a later one began. */
+  let generation = 0
+  let loop: Promise<void> | null = null
+  let wakeUp: (() => void) | null = null
+  const active = new Map<string, Promise<void>>()
+  /** Waits of running jobs (`waitWhileRunning`), ended early when the runner stops. */
+  const waits = new Set<() => void>()
+  /**
+   * Jobs that failed while their failure could not be written (the database was away for that
+   * moment): written with the runner's next rounds, so the job does not stay "running" — its
+   * watchers looking at a progress bar — until the next restart.
+   */
+  const unwritten = new Map<string, (typeof STATISTIC_JOB_ERRORS)[number]>()
+  let purgedAt = 0
+
+  /** Resolves after `ms`, or as soon as the runner stops. */
+  const waitWhileRunning = (ms: number) =>
+    new Promise<void>((resolve) => {
+      const done = () => {
+        clearTimeout(timer)
+        waits.delete(done)
+        resolve()
+      }
+      const timer = setTimeout(done, ms)
+      waits.add(done)
+    })
+
+  async function run(record: StatisticJobRecord, mine: number): Promise<void> {
     const caller = callerOfViewer(record.viewer)
+    // The runner stopped (or started again since): the job was handed back, nothing is written.
+    const ours = () => running && generation === mine
     const step = async (done: number, name: string) => {
-      const ours = await store.progress(
+      if (!ours()) throw new JobLeft()
+      const held = await store.progress(
         record.jobId,
         deps.owner,
         { done, total: STATISTIC_JOB_TOTAL_STEPS, step: name },
         clock(),
         STATISTIC_JOB_LEASE_MS,
       )
-      if (!ours) throw new JobLeft()
+      if (!held) throw new JobLeft()
     }
     try {
       await step(0, 'units')
@@ -404,11 +552,19 @@ export function createStatisticJobs(deps: StatisticJobsDeps) {
       if (summary === null || 'job' in summary) throw new Error('summary-unavailable')
       await step(5, 'actual')
       let actual: ObservationActual | null = null
-      try {
-        actual = await deps.actual(caller, actualQueryOf(record.request))
-      } catch (error) {
-        // A scope that has no actual spend (one unit, a stage, a cause) has none in the job either.
-        if (!isUnsupported(error)) throw error
+      for (let attempt = 1; ; attempt += 1) {
+        try {
+          actual = await deps.actual(caller, actualQueryOf(record.request))
+          break
+        } catch (error) {
+          // A scope that has no actual spend (one unit, a stage, a cause) has none in the job either.
+          if (isUnsupported(error)) break
+          // Calls of tasks not projected yet (design §6): the read marked them to be projected
+          // first, so the step waits for them instead of dropping the summary already computed.
+          if (!isNotCovered(error) || attempt >= STATISTIC_JOB_ACTUAL_ATTEMPTS) throw error
+          await waitWhileRunning(deps.actualWaitMs ?? STATISTIC_JOB_ACTUAL_WAIT_MS)
+          await step(5, 'actual')
+        }
       }
       await step(6, 'finishing')
       const now = clock()
@@ -421,17 +577,26 @@ export function createStatisticJobs(deps: StatisticJobsDeps) {
       )
     } catch (error) {
       if (error instanceof JobLeft) return
+      // What fails while the runner stops (its readers are paused with it) is not the job's
+      // failure: the job was handed back and runs again.
+      if (!ours()) return
       deps.report(error)
-      await store.fail(record.jobId, deps.owner, jobErrorOf(error), clock())
+      try {
+        await store.fail(record.jobId, deps.owner, jobErrorOf(error), clock())
+      } catch (failure) {
+        deps.report(failure)
+        unwritten.set(record.jobId, jobErrorOf(error))
+      }
     }
   }
 
-  // --- the runner (execution authority) ----------------------------------------------------
-  let running = false
-  let loop: Promise<void> | null = null
-  let wakeUp: (() => void) | null = null
-  const active = new Set<Promise<void>>()
-  let purgedAt = 0
+  /** Write the failures that could not be written when they happened. */
+  async function writeUnwritten(): Promise<void> {
+    for (const [jobId, error] of [...unwritten]) {
+      await store.fail(jobId, deps.owner, error, clock())
+      unwritten.delete(jobId)
+    }
+  }
 
   const sleep = (ms: number) =>
     new Promise<void>((resolve) => {
@@ -451,6 +616,8 @@ export function createStatisticJobs(deps: StatisticJobsDeps) {
     start() {
       if (running) return
       running = true
+      generation += 1
+      const mine = generation
       loop = (async () => {
         try {
           await store.failAbandoned(clock())
@@ -464,6 +631,7 @@ export function createStatisticJobs(deps: StatisticJobsDeps) {
               purgedAt = now
               await store.purge(now)
             }
+            if (unwritten.size > 0) await writeUnwritten()
             const room = STATISTIC_JOB_CONCURRENCY - active.size
             if (room > 0) {
               for (const record of await store.claim(
@@ -472,11 +640,14 @@ export function createStatisticJobs(deps: StatisticJobsDeps) {
                 STATISTIC_JOB_LEASE_MS,
                 room,
               )) {
-                const work = run(record).finally(() => {
-                  active.delete(work)
-                  wakeUp?.()
-                })
-                active.add(work)
+                // `run` reports its own failures; nothing it rejects with may go unhandled.
+                const work = run(record, mine)
+                  .catch(deps.report)
+                  .finally(() => {
+                    if (active.get(record.jobId) === work) active.delete(record.jobId)
+                    wakeUp?.()
+                  })
+                active.set(record.jobId, work)
               }
             }
           } catch (error) {
@@ -490,9 +661,26 @@ export function createStatisticJobs(deps: StatisticJobsDeps) {
     async stop() {
       running = false
       wakeUp?.()
+      for (const done of [...waits]) done()
       await loop
       loop = null
-      await Promise.allSettled([...active])
+      if (active.size === 0) return
+      // Design §12 — pausable: a job in progress is handed back (pending) and runs again with the
+      // next start, instead of making a database freeze or a shutdown wait for a computation that
+      // may take minutes. The jobs notice at their next step and write nothing more.
+      try {
+        await store.release([...active.keys()], deps.owner)
+      } catch (error) {
+        deps.report(error)
+      }
+      let grace: ReturnType<typeof setTimeout> | undefined
+      await Promise.race([
+        Promise.allSettled([...active.values()]),
+        new Promise<void>((resolve) => {
+          grace = setTimeout(resolve, STATISTIC_JOB_STOP_GRACE_MS)
+        }),
+      ])
+      clearTimeout(grace)
     },
     wake() {
       wakeUp?.()

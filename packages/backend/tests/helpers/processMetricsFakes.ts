@@ -739,8 +739,20 @@ export function fakeProcessSources(seed: Partial<FakeProcessData> = {}): {
           .slice(0, room(query.limit))
           .map((task) => ({ taskId: task.taskId, startedAt: task.startedAt }))
       },
-      async runningTaskIds(limit) {
-        return taskIdsWhere((status) => status === 'running', null, limit)
+      async runningTaskIds(limit, after = null) {
+        return taskIdsWhere((status) => status === 'running', after, limit)
+      },
+      async oldestStartedAt(notBefore) {
+        const starts = listedTasks()
+          .map((task) => task.startedAt)
+          .filter((at) => at >= notBefore)
+        return starts.length === 0 ? null : Math.min(...starts)
+      },
+      async tasksOfNodeRuns(nodeRunIds) {
+        const ids = new Set(nodeRunIds)
+        return data.nodeRuns
+          .filter((run) => ids.has(run.nodeRunId))
+          .map((run) => ({ nodeRunId: run.nodeRunId, taskId: run.taskId }))
       },
       async unfinishedTaskIds(after, limit) {
         return taskIdsWhere((status) => OPEN_TASK_STATUSES.includes(status), after, limit)
@@ -957,8 +969,12 @@ export function fakeProcessSources(seed: Partial<FakeProcessData> = {}): {
           .sort((left, right) => byId(right.caseId, left.caseId))
           .slice(0, room(query.limit))
       },
-      async activeCaseIds(limit) {
-        return caseIdsWhere((row) => row.state === 'active', null, limit)
+      async activeCaseIds(limit, after = null) {
+        return caseIdsWhere((row) => row.state === 'active', after, limit)
+      },
+      async oldestCaseCreatedAt(notBefore) {
+        const created = data.cases.map((item) => item.row.createdAt).filter((at) => at >= notBefore)
+        return created.length === 0 ? null : Math.min(...created)
       },
       async unfinishedCaseIds(after, limit) {
         return caseIdsWhere((row) => row.state !== 'terminal', after, limit)

@@ -209,6 +209,11 @@ export interface ObservationNotCovered {
   readonly coveredFrom: number | null
   readonly done: number
   readonly total: number
+  /**
+   * The read has no time range ("right now", a list of unfinished units): what is not ready is
+   * the statistics of the units that have not ended, not an earlier range.
+   */
+  readonly unfinished: boolean
 }
 
 const finiteOrNull = (value: unknown): number | null =>
@@ -234,6 +239,7 @@ export function observationNotCoveredOf(error: unknown): ObservationNotCovered |
     coveredFrom: finiteOrNull(details.coveredFrom),
     done: finiteOrNull(backfill ? details.backfill?.done : details.done) ?? 0,
     total: finiteOrNull(backfill ? details.backfill?.total : details.total) ?? 0,
+    unfinished: (raw as { reason?: unknown }).reason === 'unfinished',
   }
 }
 

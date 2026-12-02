@@ -318,8 +318,20 @@ export interface ProcessTaskFacts {
     readonly notBefore: number
     readonly limit: number
   }): Promise<readonly { readonly taskId: string; readonly startedAt: number }[]>
-  /** Tasks in status `running` (design §5.3), at most `limit`. */
-  runningTaskIds(limit: number): Promise<readonly string[]>
+  /** Tasks in status `running` (design §5.3), by id after `after`, at most `limit`. */
+  runningTaskIds(limit: number, after?: string | null): Promise<readonly string[]>
+  /**
+   * RFC-633 §6 — when the oldest task that started at or after `notBefore` started; null when
+   * there is none. What the history backfill has to cover, so its progress can be told.
+   */
+  oldestStartedAt(notBefore: number): Promise<number | null>
+  /**
+   * RFC-633 §2.3 — the task each node run belongs to (a human operation recorded against a node
+   * run changes the facts of its task); node runs that do not exist are absent.
+   */
+  tasksOfNodeRuns(
+    nodeRunIds: readonly string[],
+  ): Promise<readonly { readonly nodeRunId: string; readonly taskId: string }[]>
   /** Tasks not in a terminal status (`interrupted` is terminal), any age, by id after `after`. */
   unfinishedTaskIds(after: string | null, limit: number): Promise<readonly string[]>
   /** Tasks in status `interrupted`, any age, by id after `after` (they are in "当前" until archived). */
@@ -683,8 +695,10 @@ export interface ProcessEmployeeFacts {
     readonly notBefore: number
     readonly limit: number
   }): Promise<readonly { readonly caseId: string; readonly createdAt: number }[]>
-  /** Cases in state `active` (design §5.3), at most `limit`. */
-  activeCaseIds(limit: number): Promise<readonly string[]>
+  /** Cases in state `active` (design §5.3), by id after `after`, at most `limit`. */
+  activeCaseIds(limit: number, after?: string | null): Promise<readonly string[]>
+  /** RFC-633 §6 — when the oldest case created at or after `notBefore` was created; null when none. */
+  oldestCaseCreatedAt(notBefore: number): Promise<number | null>
   /** Cases not terminal, any age, by id after `after`. */
   unfinishedCaseIds(after: string | null, limit: number): Promise<readonly string[]>
   /** Cases whose `terminal_at` is in [from, to), oldest first. */

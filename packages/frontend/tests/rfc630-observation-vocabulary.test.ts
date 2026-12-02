@@ -161,6 +161,9 @@ describe('RFC-630 vocabulary: every value the page renders has a name', () => {
       'coverage.building',
       'coverage.notCovered',
       'coverage.notStarted',
+      'coverage.unfinishedTitle',
+      'coverage.unfinished',
+      'coverage.unfinishedProgressLabel',
       'coverage.outside',
       'compare.unavailable.retention',
       'compare.unavailable.not-covered',
@@ -168,6 +171,10 @@ describe('RFC-630 vocabulary: every value the page renders has a name', () => {
       'job.cancel',
       'job.rerun',
       'job.stale',
+      'job.rerunningLabel',
+      'job.rerunningNote',
+      'records.units.pastEnd',
+      'records.calls.pastEnd',
       'job.step.other',
       'job.error.other',
       'records.units.archived',
@@ -178,6 +185,12 @@ describe('RFC-630 vocabulary: every value the page renders has a name', () => {
     expect(t('observation.coverage.building', { percent: 37 })).toBe('历史统计建立中 37%')
     expect(t('observation.freshness.computed', { time: '10:00' })).toBe('统计于 10:00')
     expect(t('observation.job.stale')).toContain('统计之后')
+    // Takeover review (2026-12-02): a progress bar is named by what is in progress (F2-3); the
+    // refusal of a read without a time range does not talk about a time range (F-F8); the count
+    // of failed statistics says it is of the whole installation (F-F7).
+    expect(t('observation.job.rerunningLabel')).toBe('正在重新统计这段时间')
+    expect(t('observation.coverage.unfinished')).not.toContain('这段时间')
+    expect(t('observation.notes.failedUnits', { count: '2' })).toContain('整个系统里有 2 个')
   })
 })
 

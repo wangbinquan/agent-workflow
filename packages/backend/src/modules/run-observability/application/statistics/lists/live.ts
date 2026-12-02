@@ -120,7 +120,7 @@ export function createProjectedLive(
     const alertsPage = query.alertsPage
     const coverage = await deps.coverage(asOf, scopeKeyOf(position))
     // Design §6: until every unit that has not ended was projected, "right now" would miss some.
-    if (!coverage.unfinishedProjected) throw observationNotCovered(coverage, 'backfill')
+    if (!coverage.unfinishedProjected) throw observationNotCovered(coverage, 'unfinished')
 
     const zeros = async (capability: ObservationCapabilityRef | null): Promise<ObservationLive> => {
       const identities = await identitiesOf(sources, request, [

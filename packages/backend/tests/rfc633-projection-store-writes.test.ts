@@ -29,6 +29,7 @@ import type {
 } from '@/modules/run-observability/domain/projection/rows'
 import { unitNumbers } from '@/modules/run-observability/domain/process/unitSummary'
 import {
+  PROJECTION_FAILURE_BACKOFF_MS,
   PROJECTION_FAILURE_LIMIT,
   createProjectionStore,
 } from '@/modules/run-observability/infrastructure/projection/projectionStore'
@@ -321,21 +322,27 @@ describeEachProvider('RFC-633 projection store — writing a projection', (harne
 
     await store.mark([mark('u', 'transition')], T0 + 10)
     let at = T0 + 100
+    let wait = 100
     for (let failures = 1; failures < PROJECTION_FAILURE_LIMIT; failures++) {
-      const claimed = await claimOne(harness, 'u', (at += 100))
+      const claimed = await claimOne(harness, 'u', (at += wait))
       expect(claimed.failures).toBe(failures - 1)
       const result = await store.write([{ kind: 'failed', claimed, error: 'assembly failed' }], at)
       expect(result.failed).toBe(1)
       const state = await unitOfDb(harness.db, 'u')
+      // Takeover review A-F5: not at once again — the five tries were used up within a second,
+      // before whatever made the unit fail could pass. It waits five seconds per failure so far.
+      const backoff = PROJECTION_FAILURE_BACKOFF_MS * failures
       expect(state).toMatchObject({
         failures,
         failureState: null,
         claimedBy: null,
-        claimedUntil: null,
+        claimedUntil: at + backoff,
       })
       expect(waiting(state)).toBe(true)
+      expect(await store.claim(claimInput(at + backoff))).toEqual([])
+      wait = backoff + 1
     }
-    const last = await claimOne(harness, 'u', (at += 100))
+    const last = await claimOne(harness, 'u', (at += wait))
     await store.write([{ kind: 'failed', claimed: last, error: 'assembly failed' }], at)
     const givenUp = await unitOfDb(harness.db, 'u')
     expect(givenUp).toMatchObject({
@@ -846,29 +853,181 @@ describeEachProvider('RFC-633 projection store — design §7.3, a case’s host
 
     // 2. Failed unit daily retry (`retryFailed`) + tombstone clears failed state from backlog.
     await store.mark([mark('fail-u', 'live'), mark('del-fail-u', 'live')], T0 + 30)
+    // A minute apart: a unit that failed is not claimed again before its back-off is over.
+    let failedAt = T0 + 31
     for (let i = 0; i < PROJECTION_FAILURE_LIMIT; i += 1) {
-      const c = await store.claim({ ...claimInput(T0 + 31 + i), throttleMs: 0 })
+      failedAt = T0 + 31 + i * 60_000
+      const c = await store.claim({ ...claimInput(failedAt), throttleMs: 0 })
+      expect(c.map((claimed) => claimed.unitId).sort()).toEqual(['del-fail-u', 'fail-u'])
       await store.write(
         c.map((claimed) => ({ kind: 'failed' as const, claimed, error: 'boom' })),
-        T0 + 31 + i,
+        failedAt,
       )
     }
-    expect((await store.backlog(T0 + 100)).failedUnits).toBe(2)
+    expect((await store.backlog(failedAt + 100)).failedUnits).toBe(2)
     // Tombstone one failed unit → backlog drops to 1 immediately.
     await harness.session.transaction(async (tx) => {
-      await store.tombstoneInTx(tx, ['del-fail-u'], T0 + 101)
+      await store.tombstoneInTx(tx, ['del-fail-u'], failedAt + 101)
     })
-    expect((await store.backlog(T0 + 102)).failedUnits).toBe(1)
+    expect((await store.backlog(failedAt + 102)).failedUnits).toBe(1)
     // Before 24h cutoff, retryFailed does nothing; after cutoff, it re-marks `fail-u` dirty.
-    expect(await store.retryFailed({ cutoff: T0, now: T0 + 105, limit: 100 })).toBe(0)
+    expect(await store.retryFailed({ cutoff: T0, now: failedAt + 105, limit: 100 })).toBe(0)
     expect(
       await store.retryFailed({
-        cutoff: T0 + 100,
-        now: T0 + 86_400_100,
+        cutoff: failedAt,
+        now: failedAt + 86_400_000,
         limit: 100,
       }),
     ).toBe(1)
-    expect((await store.backlog(T0 + 86_400_100)).failedUnits).toBe(0)
+    expect((await store.backlog(failedAt + 86_400_000)).failedUnits).toBe(0)
     expect(await store.hasPendingLiveMarks()).toBe(true)
+  })
+})
+
+// Takeover review (2026-12-02), A-F3 / A-F2 / A-F1 — found in the first implementation:
+//   - a write did not check whether its read was still the newest: a slice whose lease had run out
+//     (a long assembly, a stalled connection) wrote over the newer projection of whoever had
+//     claimed the unit since, and could leave a row waiting with no reason — never claimed again;
+//   - a slice that failed as a whole had no way to hand its units back;
+//   - "every unfinished unit projected" could not tell the marks of the start from later ones.
+// The implementation gate of the same day added: the check must not be "is the claim still
+// mine" — a unit that takes longer than a lease to project would be claimed back and forth by
+// PostgreSQL's two workers and never written. It is "was the unit projected since I claimed it".
+describeEachProvider('RFC-633 projection store — one writer per unit at a time', (harness) => {
+  const numbersOf = async (unitId: string) => {
+    const unit = await unitOfDb(harness.db, unitId)
+    return { tokInput: unit.tokInput, projectedSeq: unit.projectedSeq, waiting: waiting(unit) }
+  }
+  const projectionWith = (input: number) =>
+    projectedOf(
+      factsOf({
+        unit: unitOf({ id: 'u', taskId: 'u' }),
+        usage: [callOf({ tokenClasses: tokens(input), costNano: input })],
+      }),
+      { viewers: VIEWERS },
+    )
+  const LEASE = 60_000
+
+  test('a claim taken again after its lease ran out: the late write of the first holder writes nothing', async () => {
+    const store = createProjectionStore(harness.db)
+    await store.mark([mark('u', 'transition')], T0)
+    const first = await claimOne(harness, 'u', T0 + 1)
+    expect(first.claimedAt).toBe(T0 + 1)
+    // The lease runs out while the first slice is still reading; another slice takes the unit
+    // and writes what it read later.
+    const second = await claimOne(harness, 'u', T0 + 2 + LEASE)
+    await store.write(
+      [projectedOutcome(second, projectionWith(200), { snapshotAt: T0 + 3 + LEASE })],
+      T0 + 4 + LEASE,
+    )
+    expect(await numbersOf('u')).toEqual({ tokInput: 200, projectedSeq: 1, waiting: false })
+
+    // The first slice finishes at last: the unit was projected since it claimed it.
+    const late = await store.write(
+      [projectedOutcome(first, projectionWith(100), { snapshotAt: T0 + 2 })],
+      T0 + 5 + LEASE,
+    )
+    expect({ written: late.written, failed: late.failed }).toEqual({ written: 0, failed: 0 })
+    expect([...late.changedScopes]).toEqual([])
+    const after = await unitOfDb(harness.db, 'u')
+    expect(after).toMatchObject({ tokInput: 200, projectedSeq: 1, lastProjectedAt: T0 + 3 + LEASE })
+    expect(waiting(after)).toBe(false)
+    // Nor does its failure count against the unit.
+    await store.write([{ kind: 'failed', claimed: first, error: 'too late' }], T0 + 6 + LEASE)
+    expect((await unitOfDb(harness.db, 'u')).failures).toBe(0)
+  })
+
+  test('a slice that is only late still writes; whoever read later then writes over it', async () => {
+    const store = createProjectionStore(harness.db)
+    await store.mark([mark('u', 'transition')], T0)
+    const first = await claimOne(harness, 'u', T0 + 1)
+    // The unit takes longer than its lease: it is claimed again while the first slice works.
+    const second = await claimOne(harness, 'u', T0 + 2 + LEASE)
+    // Nobody has written since the first claim: what the first slice read is the newest there is.
+    const late = await store.write(
+      [projectedOutcome(first, projectionWith(100), { snapshotAt: T0 + 2 })],
+      T0 + 3 + LEASE,
+    )
+    expect(late.written).toBe(1)
+    expect(await numbersOf('u')).toEqual({ tokInput: 100, projectedSeq: 1, waiting: false })
+    // The second slice read later: its write replaces the first.
+    await store.write(
+      [projectedOutcome(second, projectionWith(200), { snapshotAt: T0 + 5 + LEASE })],
+      T0 + 6 + LEASE,
+    )
+    expect(await numbersOf('u')).toEqual({ tokInput: 200, projectedSeq: 1, waiting: false })
+    // Written the other way round the older read would be dropped (the test above): either way
+    // the unit ends with the newest read, and is never left unwritten.
+  })
+
+  test('a claim handed back is nobody’s: the unit is claimed again at once, by whoever comes', async () => {
+    const store = createProjectionStore(harness.db)
+    await store.mark([mark('u', 'transition'), mark('v', 'transition')], T0)
+    const claimed = await store.claim(claimInput(T0 + 1))
+    expect(claimed.map((unit) => unit.unitId).sort()).toEqual(['u', 'v'])
+    // Another instance's claims are not this one's to hand back.
+    await store.unclaim(['u', 'v'], 'another-instance')
+    expect(await store.claim(claimInput(T0 + 2))).toEqual([])
+    await store.unclaim(['u'], 'slice')
+    expect(await unitOfDb(harness.db, 'u')).toMatchObject({ claimedBy: null, claimedUntil: null })
+    expect((await unitOfDb(harness.db, 'v')).claimedBy).toBe('slice')
+    await store.unclaim([], 'slice')
+    // Within the lease it had: only a released claim lets the unit be taken.
+    const again = await store.claim(claimInput(T0 + 4))
+    expect(again.map((unit) => unit.unitId)).toEqual(['u'])
+    // It still waits as it did: handing back changes nothing else.
+    expect(await unitOfDb(harness.db, 'u')).toMatchObject({
+      rowState: 'placeholder',
+      dirtyReason: 'transition',
+      failures: 0,
+    })
+  })
+
+  test('a claim that does not say when it was taken (a caller that builds its own) is written as before', async () => {
+    const store = createProjectionStore(harness.db)
+    await store.mark([mark('u', 'transition')], T0)
+    const first = await claimOne(harness, 'u', T0 + 1)
+    const second = await claimOne(harness, 'u', T0 + 2 + LEASE)
+    await store.write(
+      [projectedOutcome(second, projectionWith(200), { snapshotAt: T0 + 3 + LEASE })],
+      T0 + 4 + LEASE,
+    )
+    const { claimedAt: _at, ...anonymous } = first
+    await store.write(
+      [projectedOutcome(anonymous, projectionWith(100), { snapshotAt: T0 + 2 })],
+      T0 + 5 + LEASE,
+    )
+    expect((await numbersOf('u')).tokInput).toBe(100)
+  })
+
+  test('the marks of the live part that were waiting by a moment, apart from those that came later', async () => {
+    const store = createProjectionStore(harness.db)
+    expect(await store.hasPendingLiveMarks()).toBe(false)
+    expect(await store.hasPendingLiveMarks(T0)).toBe(false)
+    // The background's marks are never part of it.
+    await store.mark([mark('old-history', 'backfill'), mark('to-archive', 'archive')], T0 - 10)
+    expect(await store.hasPendingLiveMarks()).toBe(false)
+
+    await store.mark([mark('later', 'live')], T0 + 1_000)
+    expect(await store.hasPendingLiveMarks()).toBe(true)
+    expect(await store.hasPendingLiveMarks(T0)).toBe(false)
+    expect(await store.hasPendingLiveMarks(T0 + 1_000)).toBe(true)
+
+    for (const reason of ['transition', 'sweep', 'review'] as const) {
+      await store.mark([mark(`at-start-${reason}`, reason)], T0 - 5)
+      expect(await store.hasPendingLiveMarks(T0)).toBe(true)
+      const claimed = (await store.claim({ ...claimInput(T0 + 2_000), throttleMs: 0 })).filter(
+        (unit) => unit.unitId === `at-start-${reason}`,
+      )
+      await store.write(
+        claimed.map((unit) => ({ kind: 'skip' as const, claimed: unit })),
+        T0 + 2_001,
+      )
+      expect(await store.hasPendingLiveMarks(T0)).toBe(false)
+    }
+    // A unit marked again while it waits keeps the moment it first waited from.
+    await store.mark([mark('later', 'transition')], T0 + 5_000)
+    expect(await store.hasPendingLiveMarks(T0 + 1_000)).toBe(true)
+    expect(await store.hasPendingLiveMarks(T0 + 999)).toBe(false)
   })
 })

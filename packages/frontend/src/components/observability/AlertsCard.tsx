@@ -19,17 +19,16 @@ import type {
 import { Card } from '@/components/Card'
 import { EmptyState } from '@/components/EmptyState'
 import { LoadingState } from '@/components/LoadingState'
-import { Pagination } from '@/components/Pagination'
+import { Pagination, pageCountOf } from '@/components/Pagination'
 import { StatusChip } from '@/components/StatusChip'
 import { TableViewport } from '@/components/TableViewport'
 import { labelForCode } from '@/i18n/errors'
 import { shouldRowNavigate } from '@/lib/row-nav'
 import { ObservationQueryError } from './ObservationCoverage'
-import { scopeWords, shortDateTime } from './observationFormat'
+import { count, scopeWords, shortDateTime } from './observationFormat'
 import { pageLink, positionSearch, unitPosition } from './observationLinks'
 import { observationPositionOf, type ObservationSearch } from './observationSearch'
-import { ArchivedMark } from './UnitsTable'
-import { pageCountOf } from './WaitingList'
+import { ArchivedMark } from './ArchivedMark'
 
 /** An alert rule by the task page's own name for it (`tasks.diagnose.rule.<rule>`). */
 export function AlertRuleName({ rule }: { rule: ObservationAlert['rule'] }) {
@@ -154,7 +153,7 @@ function AlertPageTable(props: {
         viewerScope={props.viewerScope}
         testid={props.testid}
       />
-      {pages > 1 && props.onPage !== undefined ? (
+      {(pages > 1 || props.page.page > 1) && props.onPage !== undefined ? (
         <Pagination
           page={props.page.page}
           pageCount={pages}
@@ -183,7 +182,7 @@ export function AlertsCard(props: {
   search: ObservationSearch
   viewerScope: ObservationViewerScope
 }): ReactElement {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { live, resolved } = props
   const openLabel = t('observation.alerts.open')
   const resolvedLabel = t('observation.alerts.resolved', {
@@ -206,7 +205,9 @@ export function AlertsCard(props: {
             ) : (
               <>
                 <p className="muted observation-agg__note" data-testid="observation-alerts-count">
-                  {t('observation.alerts.openCount', { count: live.counts.openAlerts })}
+                  {t('observation.alerts.openCount', {
+                    count: count(live.counts.openAlerts, i18n.language),
+                  })}
                 </p>
                 <AlertPageTable
                   label={openLabel}

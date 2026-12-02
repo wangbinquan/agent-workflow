@@ -57,6 +57,7 @@ import {
   unitPage,
   unitRow,
 } from './rfc630-observation-fixtures'
+import { fullAccessActorPayload } from './unexpectedNetwork'
 
 // The channel: open, quiet until the test sends a frame through the page's own listener.
 const channel = vi.hoisted(() => ({
@@ -81,6 +82,17 @@ vi.mock('@/components/observability/typeColumns', async (importOriginal) => ({
   stageTypeColumns: () => [],
   capabilityTypeColumns: () => [],
 }))
+
+/** What `/api/auth/me` answers: a full-access account, unless a test names its permissions. */
+let actorPermissions: readonly string[] | null = null
+const actorResponse = () =>
+  new Response(
+    JSON.stringify({
+      ...fullAccessActorPayload(),
+      ...(actorPermissions === null ? {} : { permissions: actorPermissions }),
+    }),
+    { status: 200, headers: { 'content-type': 'application/json' } },
+  )
 
 const BASE = '/api/observability'
 const SUMMARY = `${BASE}/summary`
@@ -169,6 +181,8 @@ function mount(initial: string) {
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (raw, init) => {
     const url = new URL(String(raw))
     const method = init?.method ?? 'GET'
+    // The account's own authority is read by the page (the viewer it is laid out for, RFC-633).
+    if (url.pathname === '/api/auth/me') return actorResponse()
     const call: Call = {
       method,
       url,
@@ -235,6 +249,7 @@ beforeEach(async () => {
   await i18n.changeLanguage('zh-CN')
   calls.length = 0
   handlers.clear()
+  actorPermissions = null
   channel.listener = null
   channel.state = { connected: true, connectionEpoch: 0 }
 })
@@ -418,6 +433,15 @@ describe('RFC-633 page: a custom period is a statistic job', () => {
     const rerunning = await screen.findByTestId('observation-job-rerunning')
     expect(within(rerunning).getByRole('progressbar')).toBeTruthy()
     expect(screen.getByTestId('observation-tiles')).toBeTruthy()
+    // Takeover review (2026-12-02), F2-3: the bar is named by what is in progress — it used to
+    // be named "下面是 … 的统计结果，新的结果算完后替换", which is not what a progress bar is of.
+    // What is on screen meanwhile is said beside it.
+    expect(
+      within(rerunning).getByRole('progressbar', { name: '正在重新统计这段时间' }),
+    ).toBeTruthy()
+    expect(within(rerunning).getByTestId('observation-job-rerunning-note').textContent).toMatch(
+      /^下面是 .+ 的统计结果，新的结果算完后替换。$/,
+    )
   })
 
   test('a failed job says why, with 重新统计', async () => {
@@ -499,6 +523,56 @@ describe('RFC-633 page: the history backfill and the retention', () => {
     expect(screen.getByTestId('observation-not-covered').textContent).toContain(
       '历史统计建立中 60%',
     )
+  })
+
+  // Takeover review (2026-12-02), F-F8: "当前" and the lists of unfinished units have no time
+  // range. Refused right after an upgrade, they said "历史统计已补算到 …，这段时间更早" — of a
+  // read that names no time at all — under a percentage that is of the history, not of them.
+  test('"right now" refused until the unfinished units are counted: its own words, no percentage of the history', async () => {
+    serve()
+    on('GET', `${BASE}/live`, () => ({
+      status: 409,
+      body: {
+        ok: false,
+        code: 'observation-not-covered',
+        message: 'not counted yet',
+        details: {
+          reason: 'unfinished',
+          coverage: { coveredFrom: Date.now() - 3 * DAY, backfill: { done: 37, total: 100 } },
+        },
+      },
+    }))
+    mount('/observability?range=7d')
+    // Every place that reads "right now" says the same; the first is the strip.
+    const empty = (await screen.findAllByTestId('observation-not-covered'))[0]!
+    expect(empty.textContent).toContain('还没结束的任务与交办正在补算')
+    expect(empty.textContent).toContain('通常很快完成')
+    expect(empty.textContent).not.toContain('历史统计建立中')
+    expect(empty.textContent).not.toContain('这段时间更早')
+    // How long it takes is not known: the bar says it is in progress, not how far.
+    const bar = within(empty).getByRole('progressbar', { name: '还没结束的任务与交办的补算' })
+    expect(bar.hasAttribute('value')).toBe(false)
+  })
+
+  // Takeover review (2026-12-02), C-F7: whom the page is laid out for is said by the server's
+  // first answer — and a window not covered yet is refused before it says so. The page then took
+  // every account for one that reads all tasks, and offered a viewer of their own tasks the owner
+  // filter (which the server refuses) until the backfill got there.
+  test('refused before the server said whom the page is for: an account that reads only its own tasks is not offered the owner filter', async () => {
+    const refusal = () => notCovered(37, Date.now() - 3 * DAY)
+    serve({ summary: refusal })
+    on('GET', `${BASE}/scopes`, refusal)
+    actorPermissions = ['tasks:read:own']
+    const own = mount('/observability?range=7d&only=owner:u-1')
+    await waitFor(() => expect(searchOf(own).only).toBeUndefined())
+    cleanup()
+
+    // An account that reads every task keeps its filter: nothing was wrong with it.
+    actorPermissions = null
+    const all = mount('/observability?range=7d&only=owner:u-1')
+    await screen.findAllByTestId('observation-not-covered')
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(searchOf(all).only).toBe('owner:u-1')
   })
 
   test('before the backfill started: said so, without a date', async () => {

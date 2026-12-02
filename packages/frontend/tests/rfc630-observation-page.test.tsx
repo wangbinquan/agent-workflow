@@ -88,6 +88,9 @@ import {
   YUAN,
 } from './rfc630-observation-fixtures'
 import { workflowDetail, workflowStage } from './rfc630-typed.fixtures'
+import { fullAccessActorResponse } from './unexpectedNetwork'
+
+const actorResponse = () => fullAccessActorResponse()
 
 // A quiet, open channel: no frame, and no reconnect to reconcile.
 vi.mock('@/hooks/useWebSocket', () => ({
@@ -242,6 +245,8 @@ function mount(
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (raw, init) => {
     const url = new URL(String(raw))
     const method = init?.method ?? 'GET'
+    // The account's own authority is read by the page (the viewer it is laid out for, RFC-633).
+    if (url.pathname === '/api/auth/me') return actorResponse()
     const call: Call = {
       method,
       url,
@@ -623,7 +628,11 @@ describe('RFC-630 page: states and notes', () => {
     expect(notes.textContent).not.toContain('超出上限')
     expect(notes.textContent).not.toContain('最近的 2,000 个')
     expect(notes.textContent).toContain('有 3 个任务与交办没有运行时长记录，不进时间拆分。')
-    expect(notes.textContent).toContain('有 2 个任务与交办的统计没能算出')
+    // Takeover review (2026-12-02), F-F7: the count is of the whole installation — the sentence
+    // used to read as if it were of the scope and time range on screen.
+    expect(notes.textContent).toContain(
+      '整个系统里有 2 个任务或交办的统计没能算出（不限于这里的范围与时间段）',
+    )
     expect(screen.getAllByTestId('observation-notes')).toHaveLength(1)
     // Once the viewer is known, the statistics on screen are asked for without the owner filter.
     expect(requestsTo(SUMMARY).at(-1)!.url.searchParams.get('onlyKind')).toBeNull()

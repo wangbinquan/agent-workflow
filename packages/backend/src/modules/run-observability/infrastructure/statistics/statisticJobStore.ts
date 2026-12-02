@@ -27,6 +27,9 @@ const parseJson = (value: unknown): unknown => {
 const numOrNull = (value: unknown): number | null =>
   value === null || value === undefined ? null : Number(value)
 
+/** The row of `observation_projection_state` a job's admission is serialized on. */
+const JOB_ADMISSION_KEY = 'statistic-job-admission'
+
 interface StoredRequest {
   readonly request: StatisticJobRecord['request']
   readonly viewer: StatisticJobRecord['viewer']
@@ -73,6 +76,30 @@ export function createStatisticJobStore(db: PersistenceDb): StatisticJobStore {
     return row === undefined ? null : recordOf(row as Record<string, unknown>)
   }
 
+  async function insertWith(handle: PersistenceDb | PersistenceTx, record: StatisticJobRecord) {
+    const j = table(handle)
+    await handle.insert(j).values({
+      jobId: record.jobId,
+      shareKey: record.shareKey,
+      viewerKey: record.viewerKey,
+      requestJson: stableJson({ request: record.request, viewer: record.viewer }),
+      state: record.state,
+      claimedBy: null,
+      claimedUntil: null,
+      progressDone: record.progress.done,
+      progressTotal: record.progress.total,
+      progressLabel: record.progress.step,
+      resultJson: null,
+      watchersJson: stableJson(record.watchers),
+      createdBy: record.createdBy,
+      createdAt: record.createdAt,
+      startedAt: null,
+      finishedAt: null,
+      expiresAt: null,
+      error: null,
+    })
+  }
+
   return {
     async shared(shareKey, now) {
       const j = table(db)
@@ -94,26 +121,30 @@ export function createStatisticJobStore(db: PersistenceDb): StatisticJobStore {
     },
 
     async insert(record) {
-      const j = table(db)
-      await db.insert(j).values({
-        jobId: record.jobId,
-        shareKey: record.shareKey,
-        viewerKey: record.viewerKey,
-        requestJson: stableJson({ request: record.request, viewer: record.viewer }),
-        state: record.state,
-        claimedBy: null,
-        claimedUntil: null,
-        progressDone: record.progress.done,
-        progressTotal: record.progress.total,
-        progressLabel: record.progress.step,
-        resultJson: null,
-        watchersJson: stableJson(record.watchers),
-        createdBy: record.createdBy,
-        createdAt: record.createdAt,
-        startedAt: null,
-        finishedAt: null,
-        expiresAt: null,
-        error: null,
+      await insertWith(db, record)
+    },
+
+    async insertUnlessActive(record, now) {
+      return await session().transaction(async (tx) => {
+        // One request of a share key at a time: two that arrive together must not both find
+        // nothing and both start a job (PostgreSQL: the sentinel row is locked FOR UPDATE; SQLite
+        // has one writer).
+        const s = tablesOf(tx).observationProjectionState
+        await tx
+          .insert(s)
+          .values({ key: JOB_ADMISSION_KEY, valueJson: 'null', updatedAt: now })
+          .onConflictDoNothing()
+        await engineOf(tx).lockAggregateRoot(tx, s, s.key, JOB_ADMISSION_KEY)
+        const j = table(tx)
+        const active = await tx
+          .select()
+          .from(j)
+          .where(and(eq(j.shareKey, record.shareKey), inArray(j.state, ['pending', 'running'])))
+          .orderBy(desc(j.createdAt), desc(j.jobId))
+          .limit(1)
+        if (active[0] !== undefined) return recordOf(active[0] as Record<string, unknown>)
+        await insertWith(tx, record)
+        return null
       })
     },
 
@@ -217,6 +248,24 @@ export function createStatisticJobStore(db: PersistenceDb): StatisticJobStore {
         .update(j)
         .set({ state: 'failed', error, finishedAt: now, claimedBy: null, claimedUntil: null })
         .where(and(eq(j.jobId, jobId), eq(j.claimedBy, owner), eq(j.state, 'running')))
+    },
+
+    async release(jobIds, owner) {
+      if (jobIds.length === 0) return 0
+      const j = table(db)
+      const rows = await db
+        .update(j)
+        .set({
+          state: 'pending',
+          claimedBy: null,
+          claimedUntil: null,
+          startedAt: null,
+          progressDone: 0,
+          progressLabel: null,
+        })
+        .where(and(inArray(j.jobId, [...jobIds]), eq(j.claimedBy, owner), eq(j.state, 'running')))
+        .returning({ jobId: j.jobId })
+      return rows.length
     },
 
     async failAbandoned(now) {
