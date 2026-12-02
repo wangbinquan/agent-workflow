@@ -1,5 +1,5 @@
 import { persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
-import { getTableColumns } from 'drizzle-orm'
+import { getTableColumns, sql } from 'drizzle-orm'
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
 import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
 // RFC-311 —— 数据库性能的**结构性**防护网。**RFC-359 W6-T27 起两个引擎各跑一遍。**
@@ -78,6 +78,7 @@ import { OverviewResponseSchema } from '@agent-workflow/shared'
 import { buildActor, type Actor } from '../src/auth/actor'
 import { eq } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import { rawRows } from '@/platform/persistence/queryHelpers'
 import {
   listMissionSummariesPage,
   listMissionTerminalOutcomeGroups,
@@ -473,6 +474,27 @@ async function recordPathRun(
   return recording.statements
 }
 
+/**
+ * PostgreSQL plans from table statistics, and what is measured here must be planned for the corpus
+ * that was just seeded — not for whatever the tables held when autovacuum last looked.
+ *
+ * Autovacuum visits a database once a minute. When its ANALYZE lands between `clearCorpus` and
+ * `seed`, it records the tables as empty, and every query on the rows inserted afterwards is
+ * planned for empty tables until the next visit. The filtered task catalog (G1) then takes 6–14
+ * seconds a run on 500 rows instead of about 13 ms, and the collapse detector below fires although
+ * no query changed: CI runs 46383978103 (nine samples of 5.7 s) and 46913454862 (four of 14 s,
+ * then 13–25 ms once the tables were analysed — the diagnostic's `last_autoanalyze` falls exactly
+ * between the two). Reproduced on 2026-12-02 with autovacuum off and one ANALYZE run at that
+ * moment: nine samples of 8.8–9.0 s.
+ *
+ * The detector is for a query that got structurally worse, so the statistics are made current
+ * after every seed. SQLite plans without them.
+ */
+async function refreshPlannerStatistics(harness: ProviderHarness): Promise<void> {
+  if (harness.capabilities.provider !== 'postgresql') return
+  await rawRows(harness.db, sql`ANALYZE`)
+}
+
 async function capture(
   harness: ProviderHarness,
   n: number,
@@ -480,6 +502,7 @@ async function capture(
 ): Promise<RecordedStatement[]> {
   await clearCorpus(harness.db)
   await seed(harness.db, n)
+  await refreshPlannerStatistics(harness)
   return recordPathRun(harness, path)
 }
 
@@ -827,6 +850,7 @@ describeEachProvider('RFC-311 性能防护 —— 每条受防护读路径的结
     const readOnlyPaths = GUARDED.filter((p) => (p.kind ?? 'list') !== 'sweep')
     await clearCorpus(harness.db)
     await seed(harness.db, SMALL)
+    await refreshPlannerStatistics(harness)
     const smallByName = new Map<string, RecordedStatement[]>()
     for (const path of readOnlyPaths) {
       smallByName.set(path.name, await recordPathRun(harness, path))
@@ -834,6 +858,7 @@ describeEachProvider('RFC-311 性能防护 —— 每条受防护读路径的结
 
     await clearCorpus(harness.db)
     await seed(harness.db, LARGE)
+    await refreshPlannerStatistics(harness)
     for (const path of readOnlyPaths) {
       const caseStartedAt = performance.now()
       const large = await recordPathRun(harness, path)
