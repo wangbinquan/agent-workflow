@@ -56,11 +56,10 @@ import { extractTarGz, tarGz } from '../src/platform/persistence/archive'
 import { restoreSqliteBackupForTest as restoreBackup } from './helpers/sqlitePostRestoreRecovery'
 
 // 预算而非性能门：本文件每条用例都在做真实 I/O —— seed → backup(tar+gzip) →
-// restore(解包 + swap + 迁移)，本机各 ~0.5s。bun 默认的 5s 上限对这种形状太紧：
-// CI 上四分片同跑时 `--no-safety-backup` 那条整整卡满 5008ms 而红
-//（run 33583792341，ubuntu shard 4/4），本机在负载下也复现过。这里给整份文件
-// 一个说得出理由的预算，而不是把「重跑就过了」当通过依据；真挂住的用例照样会红。
-setDefaultTimeout(30_000)
+// restore(解包 + swap + 迁移)，且通过 `acquireRestoreSlot`（上限 3）并发排队；
+// Bun 从用例进入 `test.concurrent` 即开始计时（含排队等待），3 核 macOS 并行分片下
+// 排在队尾的用例会跨过 30s，这里给整份文件 90s 覆盖排队与真实 I/O；真挂住的用例照样会红。
+setDefaultTimeout(90_000)
 
 const MIGRATIONS = resolve(import.meta.dir, '..', 'db', 'migrations')
 

@@ -9,13 +9,26 @@ import { join, resolve } from 'node:path'
 
 const DISPATCHER = resolve(import.meta.dir, '../src/runtime/dispatch.ts')
 
-async function observeFile(filePath: string): Promise<boolean> {
+async function observeFile(filePath: string, expectedContent?: string): Promise<boolean> {
   const deadline = Date.now() + 3_000
   while (Date.now() < deadline) {
-    if (existsSync(filePath)) return true
+    if (existsSync(filePath)) {
+      if (expectedContent === undefined) return true
+      try {
+        if (readFileSync(filePath, 'utf8') === expectedContent) return true
+      } catch {
+        // File may still be flushing between create and write under heavy CPU contention.
+      }
+    }
     await Bun.sleep(20)
   }
-  return existsSync(filePath)
+  if (!existsSync(filePath)) return false
+  if (expectedContent === undefined) return true
+  try {
+    return readFileSync(filePath, 'utf8') === expectedContent
+  } catch {
+    return false
+  }
 }
 
 function startRuntime(mode: 'cancel' | 'fail', readyEnabled: boolean) {
@@ -101,7 +114,7 @@ test('opt-in cancel readiness identifies the actual live target before any outpu
 test('cancel readiness is absent unless explicitly enabled', async () => {
   const runtime = startRuntime('cancel', false)
   try {
-    expect(await observeFile(runtime.promptPath)).toBe(true)
+    expect(await observeFile(runtime.promptPath, runtime.prompt)).toBe(true)
     expect(readFileSync(runtime.promptPath, 'utf8')).toBe(runtime.prompt)
     expect(runtime.hasExited()).toBe(false)
     expect(existsSync(runtime.readyPath)).toBe(false)
