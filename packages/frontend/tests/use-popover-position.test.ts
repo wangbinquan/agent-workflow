@@ -261,6 +261,46 @@ describe('usePopoverPosition — the popover stays inside the viewport sideways'
     expect(result.current?.top).toBe(896)
   })
 
+  test('an open popover is placed again when the window gets narrower or wider', () => {
+    viewportWidth(1280)
+    const triggerRef = createRef<HTMLElement>()
+    const trigger = fakeTrigger({ left: 300, right: 375, top: 109, bottom: 145, width: 75 })
+    triggerRef.current = trigger
+    const popoverRef = createRef<HTMLElement>()
+    popoverRef.current = fakeTrigger({ width: 207, height: 120 })
+
+    const { result } = renderHook(() => usePopoverPosition(triggerRef, true, popoverRef))
+    // Room to spare: under the trigger's left edge.
+    expect(result.current?.left).toBe(400)
+
+    // The window shrinks to 480px and the layout moves the trigger with it: the list that fitted
+    // from the left edge no longer does, so it ends at the trigger's right edge.
+    viewportWidth(480)
+    trigger.getBoundingClientRect = () =>
+      ({
+        left: 380,
+        right: 455,
+        top: 109,
+        bottom: 145,
+        width: 75,
+        height: 36,
+        x: 380,
+        y: 109,
+        toJSON: () => ({}),
+      }) as DOMRect
+    act(() => {
+      window.dispatchEvent(new Event('resize'))
+    })
+    expect(result.current?.left).toBe(455 - 207 + 100)
+
+    // Wide again: back under the left edge.
+    viewportWidth(1280)
+    act(() => {
+      window.dispatchEvent(new Event('resize'))
+    })
+    expect(result.current?.left).toBe(480)
+  })
+
   test('a closed popover is not measured on later renders', () => {
     const triggerRef = createRef<HTMLElement>()
     const trigger = fakeTrigger(onlyTrigger)
