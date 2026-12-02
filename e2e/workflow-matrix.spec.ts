@@ -43,9 +43,16 @@ function getPrefetched(key: string): PrefetchedRun {
   return entry.value
 }
 
+// A ceiling for one pre-run task, not its expected time. The seventeen runs go four at a time
+// inside the 300-second hook; the heaviest (loop around fan-out: up to three generations of five
+// shards and an aggregator) did not finish within the helper's 45 seconds on a Windows runner that
+// ran the whole shard 1.5 times slower than usual, twice in a row — a hook's work is repeated on
+// retry on the same runner (e2e-cross-os-nightly run 46901637514, shard 3/4, 2026-12-02).
+const PRE_RUN_TERMINAL_MS = 120_000
+
 async function runAndFetch(launch: () => Promise<TaskRow>): Promise<PrefetchedRun> {
   const task = await launch()
-  const final = await matrix.waitForTerminal(task.id)
+  const final = await matrix.waitForTerminal(task.id, PRE_RUN_TERMINAL_MS)
   const data = await matrix.nodeRuns(task.id)
   return { final, data }
 }

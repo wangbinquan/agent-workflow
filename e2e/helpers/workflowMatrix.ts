@@ -526,8 +526,10 @@ export function createWorkflowMatrixHarness(
       }
       await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS))
     }
+    // The status comes first: the row carries the whole workflow snapshot, and a CI log cuts the
+    // line long before the status that says where the task was.
     throw new Error(
-      `task ${taskId} did not reach expected state in ${timeoutMs}ms; last=${JSON.stringify(last)}`,
+      `task ${taskId} did not reach expected state in ${timeoutMs}ms; last status=${last.status}; last=${JSON.stringify(last)}`,
     )
   }
 
