@@ -8,6 +8,7 @@ import { join } from 'node:path'
 
 import { initGitRepo, repoRemoteUrl, runCommandResult } from '../command'
 import { startDaemon, type DaemonHandle } from '../harness'
+import { PREFETCH_TASK_WAIT_MS } from './workflowMatrix'
 
 export type Protocol = 'opencode' | 'claude-code'
 
@@ -228,7 +229,7 @@ export function createRuntimeScenarioMatrixHarness(protocol: Protocol) {
   async function waitForTask(
     taskId: string,
     predicate: (task: TaskRow) => boolean,
-    timeoutMs = 45_000,
+    timeoutMs = PREFETCH_TASK_WAIT_MS,
   ): Promise<TaskRow> {
     const deadline = Date.now() + timeoutMs
     let last: TaskRow = { id: taskId, status: 'pending' }
@@ -250,7 +251,9 @@ export function createRuntimeScenarioMatrixHarness(protocol: Protocol) {
       await new Promise((resolve) => setTimeout(resolve, 100))
     }
     throw new Error(
-      `task ${taskId} timed out; last=${JSON.stringify(last)}; lastReadError=${lastReadError ?? 'none'}; daemon=${JSON.stringify(daemon.diagnostics())}`,
+      // The status first: the row carries the whole workflow snapshot, and a CI log line is cut
+      // long before its end.
+      `task ${taskId} timed out after ${timeoutMs}ms; last status=${last.status}; lastReadError=${lastReadError ?? 'none'}; last=${JSON.stringify(last)}; daemon=${JSON.stringify(daemon.diagnostics())}`,
     )
   }
 
@@ -563,7 +566,7 @@ export function createRuntimeScenarioMatrixHarness(protocol: Protocol) {
   async function waitForTrace(
     taskId: string,
     count: number,
-    timeoutMs = 45_000,
+    timeoutMs = PREFETCH_TASK_WAIT_MS,
   ): Promise<ScenarioTrace[]> {
     const deadline = Date.now() + timeoutMs
     while (Date.now() < deadline) {

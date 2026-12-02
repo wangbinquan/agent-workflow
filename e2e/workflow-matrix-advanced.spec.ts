@@ -311,7 +311,7 @@ test.beforeAll(async () => {
       'loop-in-loop',
       async (): Promise<SimpleOutcome> => {
         const task = await matrix.launchOk('wrapper-loop-nested.yaml')
-        const final = await matrix.waitForTerminal(task.id, 90_000)
+        const final = await matrix.waitForTerminal(task.id)
         const data = await matrix.nodeRuns(task.id)
         return { final, data }
       },
@@ -320,7 +320,7 @@ test.beforeAll(async () => {
       'depth3',
       async (): Promise<SimpleOutcome> => {
         const task = await matrix.launchOk('wrapper-nested-depth3.yaml')
-        const final = await matrix.waitForTerminal(task.id, 90_000)
+        const final = await matrix.waitForTerminal(task.id)
         const data = await matrix.nodeRuns(task.id)
         return { final, data }
       },

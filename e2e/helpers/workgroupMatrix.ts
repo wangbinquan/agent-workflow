@@ -14,6 +14,7 @@ import {
   type ShowcaseWorkgroupKey,
 } from '../../examples/workgroups/showcase/seed'
 import { startDaemon, type DaemonHandle } from '../harness'
+import { PREFETCH_TASK_WAIT_MS } from './workflowMatrix'
 
 export type WorkgroupMatrixProtocol = 'opencode' | 'claude-code'
 
@@ -164,7 +165,7 @@ export function createWorkgroupMatrixHarness(
   async function waitForTask(
     taskId: string,
     predicate: (task: TaskRow) => boolean,
-    timeoutMs = 45_000,
+    timeoutMs = PREFETCH_TASK_WAIT_MS,
   ): Promise<TaskRow> {
     const deadline = Date.now() + timeoutMs
     let last: TaskRow = { id: taskId, status: 'pending' }
@@ -176,7 +177,9 @@ export function createWorkgroupMatrixHarness(
       }
       await new Promise((resolve) => setTimeout(resolve, 200))
     }
-    throw new Error(`task ${taskId} did not reach expected state; last=${JSON.stringify(last)}`)
+    throw new Error(
+      `task ${taskId} did not reach expected state in ${timeoutMs}ms; last status=${last.status}; last=${JSON.stringify(last)}`,
+    )
   }
 
   async function room(taskId: string): Promise<RoomRow> {
@@ -188,7 +191,7 @@ export function createWorkgroupMatrixHarness(
   async function waitForRoom(
     taskId: string,
     predicate: (value: RoomRow) => boolean,
-    timeoutMs = 45_000,
+    timeoutMs = PREFETCH_TASK_WAIT_MS,
   ): Promise<RoomRow> {
     const deadline = Date.now() + timeoutMs
     let last: RoomRow | null = null

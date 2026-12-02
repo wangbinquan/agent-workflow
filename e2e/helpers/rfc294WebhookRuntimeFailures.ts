@@ -10,6 +10,7 @@ import { querySqlite } from '../command'
 import { fixtureSqlParameter, readTaskFixturesSql } from '../fixtures/model'
 import { startDaemon, type DaemonHandle } from '../harness'
 import { liveSqlitePath } from '../storage'
+import { PREFETCH_TASK_WAIT_MS } from './workflowMatrix'
 
 export type Protocol = 'opencode' | 'claude-code'
 type Scenario = 'crash' | 'terminal' | 'timeout' | 'empty' | 'wrong-nonce'
@@ -111,7 +112,7 @@ const TIMEOUT_STUB_DELAY_MS = NODE_TIMEOUT_MS + 1_000
 const TIMEOUT_TERMINATION_DELAY_MS =
   process.platform === 'linux' ? 4_000 : process.platform === 'darwin' ? 6_000 : 14_000
 const TIMEOUT_TASK_TERMINAL_WAIT_MS = Math.max(
-  45_000,
+  PREFETCH_TASK_WAIT_MS,
   (NODE_RETRIES + 1) * (NODE_TIMEOUT_MS + TIMEOUT_TERMINATION_DELAY_MS) + TIMEOUT_STUB_DELAY_MS,
 )
 const SCENARIOS = ['crash', 'terminal', 'timeout', 'empty', 'wrong-nonce'] as const
@@ -164,7 +165,7 @@ export function createWebhookRuntimeFailureHarness(protocol: Protocol) {
     read: () => Promise<T>,
     predicate: (value: T) => boolean,
     label: string,
-    timeoutMs = 30_000,
+    timeoutMs = PREFETCH_TASK_WAIT_MS,
   ): Promise<T> {
     const deadline = Date.now() + timeoutMs
     let last: T | undefined
@@ -316,7 +317,7 @@ export function createWebhookRuntimeFailureHarness(protocol: Protocol) {
   async function waitForLaunchedLineage(
     fixture: Fixture,
     deliveryId: string,
-    terminalTimeoutMs = 45_000,
+    terminalTimeoutMs = PREFETCH_TASK_WAIT_MS,
   ): Promise<{ delivery: DeliveryRow; fire: FireRow; task: TaskRow }> {
     const durableDelivery = await waitFor(
       () => delivery(deliveryId),

@@ -320,6 +320,20 @@ export function sorted(values: readonly (string | null)[]): (string | null)[] {
   return [...values].sort()
 }
 
+/**
+ * The longest one prefetched task may take to reach the state its scenario waits for. A ceiling,
+ * not an expectation.
+ *
+ * The scenarios of a matrix run several at a time inside one `beforeAll` (`runWithConcurrency`),
+ * and on a slow runner the heaviest of them passed the 45 seconds these helpers used to allow:
+ * the workflow matrix on e2e-cross-os-nightly run 46901637514 and the runtime matrix on run
+ * 46978226995 (both Windows, shard 3/4, 2026-12-02; the task was still `running`). A hook's work
+ * is done again on a retry, on the same runner. In the first run the retry failed as well; in the
+ * second it passed, which made the test a flaky pass and kept the nightly's timings from being
+ * accepted. The matrix harnesses share this one figure.
+ */
+export const PREFETCH_TASK_WAIT_MS = 120_000
+
 /** Run async tasks with bounded concurrency, preserving input order and failing fast on errors. */
 export async function runWithConcurrency<T>(
   limit: number,
@@ -514,7 +528,7 @@ export function createWorkflowMatrixHarness(
   async function waitForTask(
     taskId: string,
     predicate: (task: TaskRow) => boolean,
-    timeoutMs = 45_000,
+    timeoutMs = PREFETCH_TASK_WAIT_MS,
   ): Promise<TaskRow> {
     const deadline = Date.now() + timeoutMs
     let last: TaskRow = { id: taskId, status: 'pending' }
@@ -533,7 +547,10 @@ export function createWorkflowMatrixHarness(
     )
   }
 
-  async function waitForTerminal(taskId: string, timeoutMs = 45_000): Promise<TaskRow> {
+  async function waitForTerminal(
+    taskId: string,
+    timeoutMs = PREFETCH_TASK_WAIT_MS,
+  ): Promise<TaskRow> {
     const terminal = new Set(['done', 'failed', 'canceled', 'interrupted', 'exhausted'])
     return waitForTask(taskId, (task) => terminal.has(task.status), timeoutMs)
   }
@@ -565,7 +582,7 @@ export function createWorkflowMatrixHarness(
 
   async function waitForRuntimeWorkerStarted(
     taskId: string,
-    timeoutMs = 45_000,
+    timeoutMs = PREFETCH_TASK_WAIT_MS,
   ): Promise<{ nodeRunId: string; targetPid: number }> {
     const deadline = Date.now() + timeoutMs
     let lastTaskStatus = 'pending'
