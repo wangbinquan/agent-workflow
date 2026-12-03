@@ -77,8 +77,9 @@ describe('RFC-635 memory-heavy files on a small runner — the split', () => {
     )
     expect(MEMORY_HEAVY_BACKEND_TEST_FILES).toContain(SECOND_HEAVY)
     // Listing a file only matters while it would otherwise run inside a shared process.
+    const sharedPool: readonly string[] = SHARED_BATCH_POOL_FILES
     for (const file of MEMORY_HEAVY_BACKEND_TEST_FILES) {
-      expect(SHARED_BATCH_POOL_FILES.includes(file), file).toBe(true)
+      expect(sharedPool.includes(file), file).toBe(true)
     }
     expect(7 * GIB).toBeLessThan(LOW_MEMORY_RUNNER_BYTES)
     expect(16 * GIB).toBeGreaterThan(LOW_MEMORY_RUNNER_BYTES)

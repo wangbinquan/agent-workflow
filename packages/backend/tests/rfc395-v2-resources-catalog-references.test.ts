@@ -11,8 +11,12 @@ import {
 } from '@/modules/resource-catalog/infrastructure/migration/lookups'
 import type { TaskFacts } from '@/platform/persistence/migration/conversion/lookups/keys'
 
-// Complete resource conversion and catalog references take about 5 s per CI-scaled case; allow 20 s.
-setDefaultTimeout(20000)
+// Complete resource conversion and catalog references took about 5 s per CI-scaled case when this
+// was written, and the limit was 20 s. Since the migration shards run three workers side by side
+// (RFC-632) the PostgreSQL case "all history task subjects…" takes 11.6, 17.8 and 20.9 s on hosted
+// Ubuntu (CI 47019763462, 47003816072, 47034279049; 7.2 s on SQLite), and the third run timed out
+// with nothing wrong in what the test checks. The limit bounds a hang, not a duration.
+setDefaultTimeout(60_000)
 
 const conversion = {
   rules: [workflowsRule, resourceGrantsRule],
