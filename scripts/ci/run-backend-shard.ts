@@ -455,7 +455,8 @@ export interface ShardExecutionUnit {
 }
 
 /**
- * Test files whose own process needs several GB of memory.
+ * Test files whose own process needs several GB of memory: every file that takes 2 GB or more
+ * when it runs alone.
  *
  * `rfc629-shared-program-guards` builds two complete TypeScript programs with their type checkers
  * (backend + shared, and frontend). Measured on 2026-12-02 (macOS arm64, Bun 1.4.3, peak memory
@@ -463,9 +464,19 @@ export interface ShardExecutionUnit {
  * that holds it 4.5 GB; the same unit without it 2.4 GB; an ordinary isolated unit of 147 files
  * 0.6 GB. Module state lives as long as a shared process does, so in that unit the programs are
  * kept until the last file ends.
+ *
+ * `rfc629-ci-optimization-invariants` parses the whole repository for its AST detectors and takes
+ * 3.4 GB. It was missing from this list at first, because only the unit that had failed was
+ * measured. The night after the timing baselines were refreshed it landed in another shard's
+ * shared unit and one of its tests ran 32.9 s against a limit of 30 (backend-macos-nightly
+ * 47027947903; 12.7 s in the green run 46969743725). On 2026-12-03 all 2,552 files of the five
+ * shared pools were then run alone: these two are the only ones at or above 2 GB (3,550 and
+ * 3,402 MB), the next is `rfc294-architecture-preflight` with 1,722 MB, and 16 more lie between
+ * 1.0 and 1.25 GB. How to repeat the measurement is in docs/dev-gotchas.md.
  */
 export const MEMORY_HEAVY_BACKEND_TEST_FILES: readonly string[] = Object.freeze([
   'packages/backend/tests/architecture/rfc629-shared-program-guards.test.ts',
+  'packages/backend/tests/architecture/rfc629-ci-optimization-invariants.test.ts',
 ])
 
 /**

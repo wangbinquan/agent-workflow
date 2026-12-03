@@ -10,10 +10,17 @@
 // 46918116011; seven timeouts in the second). Measured peak memory footprints: the type-checker
 // file alone 3.5 GB, the unit without it 2.4 GB, an ordinary isolated unit 0.6 GB.
 //
-// What is asserted: the split itself (`splitMemoryHeavyUnits`), that the runner applies it only
-// below `LOW_MEMORY_RUNNER_BYTES` and only with more than one worker, that the exclusive unit has
-// ended before any other unit starts while the rest still runs in parallel, that the listed files
-// exist, and how a child's peak memory is reported.
+// The list was one file short at first. `rfc629-ci-optimization-invariants` needs 3.4 GB alone and
+// was not on it, because only the unit that had failed was measured. One night later the refreshed
+// timing baselines put it into another shard's shared unit, and one of its tests ran 32.9 s against
+// a limit of 30 (backend-macos-nightly 47027947903). All 2,552 files of the five shared pools were
+// then measured alone: these two are the only ones at or above 2 GB.
+//
+// What is asserted: the split itself (`splitMemoryHeavyUnits`), also for two heavy files in one
+// unit; that the runner applies it only below `LOW_MEMORY_RUNNER_BYTES` and only with more than one
+// worker; that the exclusive unit has ended before any other unit starts while the rest still runs
+// in parallel; that the listed files exist, include both measured files and would otherwise share a
+// process; and how a child's peak memory is reported.
 import { describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -31,8 +38,12 @@ import {
 const REPO_ROOT = resolve(import.meta.dir, '../../..')
 const GIB = 1024 ** 3
 const HEAVY = MEMORY_HEAVY_BACKEND_TEST_FILES[0]!
-const SHARED_A = SHARED_BATCH_POOL_FILES.find((file) => file !== HEAVY)!
-const SHARED_B = SHARED_BATCH_POOL_FILES.find((file) => file !== HEAVY && file !== SHARED_A)!
+const SECOND_HEAVY = 'packages/backend/tests/architecture/rfc629-ci-optimization-invariants.test.ts'
+const ORDINARY = SHARED_BATCH_POOL_FILES.filter(
+  (file) => !MEMORY_HEAVY_BACKEND_TEST_FILES.includes(file),
+)
+const SHARED_A = ORDINARY[0]!
+const SHARED_B = ORDINARY[1]!
 const ISOLATED = [
   'packages/backend/tests/rfc635-fixture-isolated-a.test.ts',
   'packages/backend/tests/rfc635-fixture-isolated-b.test.ts',
@@ -59,6 +70,16 @@ describe('RFC-635 memory-heavy files on a small runner — the split', () => {
     expect(new Set(MEMORY_HEAVY_BACKEND_TEST_FILES).size).toBe(
       MEMORY_HEAVY_BACKEND_TEST_FILES.length,
     )
+    // Both files measured at 2 GB or more are listed, the second one being the file whose test
+    // timed out in backend-macos-nightly 47027947903 while it was missing here.
+    expect(MEMORY_HEAVY_BACKEND_TEST_FILES).toContain(
+      'packages/backend/tests/architecture/rfc629-shared-program-guards.test.ts',
+    )
+    expect(MEMORY_HEAVY_BACKEND_TEST_FILES).toContain(SECOND_HEAVY)
+    // Listing a file only matters while it would otherwise run inside a shared process.
+    for (const file of MEMORY_HEAVY_BACKEND_TEST_FILES) {
+      expect(SHARED_BATCH_POOL_FILES.includes(file), file).toBe(true)
+    }
     expect(7 * GIB).toBeLessThan(LOW_MEMORY_RUNNER_BYTES)
     expect(16 * GIB).toBeGreaterThan(LOW_MEMORY_RUNNER_BYTES)
   })
@@ -96,6 +117,26 @@ describe('RFC-635 memory-heavy files on a small runner — the split', () => {
     })
     // A unit that holds no heavy file is the very same object.
     expect(result[2]).toBe(isolated)
+  })
+
+  test('two heavy files in one unit each get an exclusive unit; the unit keeps the rest and loses both weights', () => {
+    expect(SECOND_HEAVY).not.toBe(HEAVY)
+    const shared = unit({
+      files: [SHARED_A, SECOND_HEAVY, SHARED_B, HEAVY],
+      weightMs: 100_000,
+      usesPg: false,
+    })
+    const result = splitMemoryHeavyUnits(
+      [shared],
+      { [HEAVY]: 40_000, [SECOND_HEAVY]: 25_000, [SHARED_A]: 20_000, [SHARED_B]: 15_000 },
+      'core',
+    )
+    // One at a time, in the order the unit lists them; never two heavy files in one process.
+    expect(result.map((u) => [u.label, u.files, u.exclusive ?? false, u.weightMs])).toEqual([
+      ['memory-heavy-1', [SECOND_HEAVY], true, 25_000],
+      ['memory-heavy-2', [HEAVY], true, 40_000],
+      ['shared-readonly', [SHARED_A, SHARED_B], false, 35_000],
+    ])
   })
 
   test('the file keeps the mode and environment flags of the unit it came from', () => {

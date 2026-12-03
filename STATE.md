@@ -1,3 +1,12 @@
+## 2026-12-03 macOS 后端夜间又红：“吃内存文件”清单漏了一个（RFC-635 验收的遗漏，本会话修复）
+
+- **现象**：定时触发的 `backend-macos-nightly` 47027947903（`7be9c951d`）5/6，第 6 片红在 `tests/architecture/rfc629-ci-optimization-invariants.test.ts` 的一条读全仓源码的用例：32.9 秒，超过 30 秒上限（前一天的绿跑 46969743725 里是 12.7 秒）。
+- **归因**：本会话的遗漏，不是偶发。RFC-635 验收时（`cbb791d4c`）让吃内存的文件在不足 12 GB 的机器上先单独跑，但清单只列了一个文件——当时只量了出事的那个单元。这个文件单独运行要 3.4 GB，不在清单里；
+  `7c556d64b` 刷新计时基线后分组变化，它换进一个与别的 worker 同时运行的共享单元，7 GB 的 macOS 机器换页。
+- **处置**：对五个共享池的全部 2,552 个文件逐个单独运行量峰值内存：2 GB 以上只有两个（`rfc629-shared-program-guards` 3,550 MB、`rfc629-ci-optimization-invariants` 3,402 MB），第三名 1,722 MB。
+  `MEMORY_HEAVY_BACKEND_TEST_FILES` 补为这两个；用例补“两个文件都在清单里且都属于共享池”“同一单元里的两个重文件各自单独跑”。普查的做法写进 `docs/dev-gotchas.md`。
+- **验证**：见本条末尾的运行记录（提交后补）。
+
 ## 2026-12-02 v0.20.0 已发布（tag `v0.20.0` → `7be9c951d`；公开于 2026-12-03T03:50:04Z）
 
 - **发布**：[GitHub Release](https://github.com/wangbinquan/agent-workflow/releases/tag/v0.20.0)，用户指示「发布v0.20.0版本」。发版工作流 run 47021348398（第 2 次尝试）成功，四个平台单二进制

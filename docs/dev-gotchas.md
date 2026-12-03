@@ -10215,3 +10215,22 @@ bash 不是把脚本读完再执行，而是执行到哪读到哪，按**字节�
 原文件末尾的偏移于是落进了另一个阶段的正文中间，阶段 A 结束后 bash 会接着执行那段正文的后半（删目录、起服务）。发现时阶段 A 还没结束，把文件改回原来的字节后它正常退出。
 
 做法：长时间运行的脚本要改就改副本（改 `x.next.sh`，等进程退出再换名）；或者把脚本主体包进函数、最后一行才调用，这样 bash 在开始执行前已经把整个文件读完。
+
+## “吃内存的测试文件”清单要靠全量普查，不能只量出事的那一个单元（2026-12-03，`backend-macos-nightly` 47027947903）
+
+- **现象**：RFC-635 验收时让 3.5 GB 的 `rfc629-shared-program-guards` 在小内存机器上先单独跑（`MEMORY_HEAVY_BACKEND_TEST_FILES`），macOS 后端夜间随即 6/6。
+  第二天夜里又红：第 6 片一个 103 个文件的共享单元里，`rfc629-ci-optimization-invariants` 的一条读全仓源码的用例跑了 32.9 秒，超过 30 秒上限（前一天的绿跑里是 12.7 秒）。
+- **原因**：这个文件单独运行就要 3.4 GB，却不在清单里。当初只量了出事的那个单元，把它里面最重的文件拿出来就收工了；这个文件当时排在另一片，侥幸通过。
+  计时基线一刷新（`7c556d64b`），分组变了，它换到一个与别的 worker 同时运行的共享单元里，7 GB 的机器开始换页。单元日志里的 `peak rss` 只有 2.5 GB——**内存不够时 RSS 会被压低，看不出真实需求**。
+- **处置**：对五个共享池的全部 2,552 个文件逐个单独运行并量峰值内存。结果：2 GB 以上只有这两个（3,550 与 3,402 MB），第三名 `rfc294-architecture-preflight` 1,722 MB，另有 16 个在 1.0～1.25 GB。清单补为两个文件。
+- **怎么重做这次普查**（改了共享池、或夜间又出现“读源码的用例在 macOS 上超时”时）：
+
+  ```bash
+  # 文件清单：scripts/ci/backend-shared-pool.ts 导出的五个 *_FILES 数组。逐个单独跑，六路并行约十几分钟。
+  cd packages/backend
+  AW_TEST_PROVIDERS=sqlite AGENT_WORKFLOW_HOME="$(mktemp -d)" /usr/bin/time -l bun test --isolate ../../<文件路径>
+  # macOS 看 “peak memory footprint”（字节）；Linux 用 /usr/bin/time -v，看 “Maximum resident set size”（KB）。
+  ```
+
+  量的时候每个文件要有自己的进程和自己的 `AGENT_WORKFLOW_HOME`；不设 `AW_TEST_PROVIDERS=sqlite` 时双引擎用例会多报一条“PostgreSQL 未配置”的失败，不影响读数。
+- **教训**：按清单规避的机制，清单的完整性就是机制本身。量一个单元只能回答“这个单元为什么慢”，回答不了“还有谁”。
