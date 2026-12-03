@@ -53,6 +53,13 @@ let harness: Rfc630Harness
 test.setTimeout(180_000)
 
 test.beforeAll(async () => {
+  // The harness starts a daemon, runs real tasks to their end and waits for the statistics to
+  // take them in; its own waits are 90 s for a task, 90 s for the review and 60 s for the
+  // statistics. A hook gets the configured 90 s unless it says otherwise (the 180 s above is for
+  // the tests), so on a slow runner it was cut before any of those waits could say what was slow:
+  // "beforeAll hook timeout of 90000ms exceeded" on e2e-cross-os-nightly run 47001613404 (macOS
+  // shard 4/4, 2026-12-03), where the same setup then took under 60 s on the retry.
+  test.setTimeout(300_000)
   harness = await startRfc630ObservabilityHarness({ includeHinted: true })
 })
 test.afterAll(async () => {
