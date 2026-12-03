@@ -1,3 +1,26 @@
+## 2026-12-02 v0.20.0 发版前复核：v0.19.2 的安装能否自动升级到当前 main（不走 RFC；发版门时限微调与文档）
+
+- **来由**：用户问「那现在发布0.20.0的话，0.19.2能确保自动迁移升级吗」。上一次发版（v0.19.3）正是在这一步出的事：生产（单二进制 + PostgreSQL）升级被拒，Release 已撤（见下文 RFC-398）。所以按将要发布的候选逐项核了一遍。
+- **结论**：能。当前 main（`837024735`）构建的二进制，在 CI 的真实旧版本矩阵与本机的真实数据上都把 v0.19.2 的安装自动升级到位（换二进制后一次 `start`；真实数据上跑的是同一个升级会话的 `migrate`，没有起服务）；发版流水线里升级门不过，release 不会公开。条件与界限见 `docs/release-upgrade-rollback.md` §2：升级不因旧数据而拒绝（转换不了的按固定规则处置并逐条列出），只有环境问题（磁盘空间、旧库结构被改过、`config.json` 读不出、PostgreSQL 角色不能建库）会在动任何东西之前拒绝并给出处理办法。
+- **发版门的前置检查**（本机，对将要推的 tag）：`registry.ts --check --candidate v0.20.0` 通过（80 个发布版、57 个 L1 构建）；`release-upgrade.ts preflight --tag v0.20.0` 通过（低于它的最高已公开版本是 v0.19.2，已登记且种子覆盖完整）。
+- **CI 的真实旧版本矩阵**：`release-upgrade-nightly` 46898881440（`c64f8d4cf`，第 3 次尝试 87/87；前两次是 macOS 校验作业没拿到 runner 被 GitHub 取消）。Linux 上 80 个发布版逐版验证；v0.19.2 用的是**已公开的 v0.19.2 产物**，SQLite、去 sidecar、PostgreSQL（旧版一键迁移后未 finalize，即 v0.19.2 上 PostgreSQL 部署的常态）、PostgreSQL 受限角色四种变体通过；macOS 与 Windows 上 SQLite 两种变体通过；L1 `start` 入口 63/63。每个变体断言：旧版造数并停止 → 候选直接 `start` 健康 → 升级前后的接口投影相等 → 迁移来的评审与反问能做完 → 新任务跑到完成 → 重启后仍在 → `doctor` 通过。`c64f8d4cf` 到 `837024735` 之间进入二进制的改动只有前端弹层定位（`usePopoverPosition.ts`、`styles.css`），后端与迁移代码没有变化。
+- **真实数据**（本机；`837024735` 的 `git archive` 导出树构建；参考数据同 RFC-626：有效数据 1.07 GB、60.9 万行、82.8 万个运行文件；1 分钟平均负载 8～15）：
+
+  | 源 | 退出码 | 全程 | 最大常驻内存 | 升级的处置 |
+  | --- | --- | --- | --- | --- |
+  | SQLite | 0 | 4 分 04 秒 | 3.6 GB | 5 处内容登记为缺失 |
+  | SQLite，37 个未结束的旧任务原样保留 | 0 | 4 分 09 秒 | 4.0 GB | 37 个任务结束、5 处内容登记为缺失 |
+  | PostgreSQL（v0.19.2 一键迁移、未 finalize；带全部运行文件） | 0 | 9 分 04 秒 | 4.3 GB | 5 处内容登记为缺失 |
+
+  - SQLite 两次的结果与 RFC-626 验收时的结果逐表对比：两边共有的 268 张表里 250 张（37 个任务那次 245 张）逐行相同；有差异的表与 11-28 那次对比是同一批——升级自己的记账表（每次运行有自己的编号）与升级时刻写入的内容（`created_at`、`finished_at`、`resolved_at`、`abandoned_at`，以及被升级结束的 25 次运行的留证内容）。另多出 RFC-633 的 6 张统计表（升级后是空表，服务启动后后台回填），结构版本 20。
+  - PostgreSQL 的结果与当天 SQLite 的结果按表比行数：252 张业务表里 250 张相同；另两张差的正是 11-27 为了让 v0.19.2 自己的一键迁移收下数据而从源里去掉的行（`user_permission_grants` 3 行、`committed_event_aggregate_heads` 417 行）。结果库 1375 MB，与 11-28 相同。
+  - PostgreSQL 的源库是当天重建的：容器的数据在 tmpfs 上，11-30 Docker 重启后清空；用已发布的 v0.19.2 二进制对 11-27 同一份 SQLite 源重做一键迁移（102 秒、608,211 行，停在 `accepting-writes`）。
+- **被 v0.19.3 碰过的家目录**（生产 10 月的经历；两个全新安装的 v0.19.2 家目录，v0.19.3 用留存产物并按登记的 SHA-256 校验）：v0.19.3 `start` 在 SQLite 家目录上以 `This is an epoch-1 installation…` 退出、在一键迁移到 PostgreSQL 未 finalize 的家目录上以 `Finish or roll back RFC-349 operation…` 退出，两次都只留下 `gitguard/` 与 `logs/daemon.log`；随后候选 `start`，SQLite 6 秒升级完、8 秒开始应答，PostgreSQL 39 秒升级完（自动 finalize、自动建目标库与 scratch 库）、42 秒开始应答，SIGTERM 退出码 0。全新安装的 v0.19.2 家目录上候选第二次 `start` 不再升级，1.6 秒应答。
+- **查出并处置的一处**：`release.yml` 的 `upgrade-gate` 自 RFC-398 落地后没有在 tag 上跑过（上一次 tag 推送是 10-31 的 v0.19.3，那时还没有这个作业）。它的 Linux 一格把门集合八个版本的五种变体放在一个作业里串行；按五次夜间的实测，这些场景合计 23.8～27.4 分钟，加上约 2.5 分钟固定开销是 26.5～30 分钟，而作业时限正是 30 分钟。时限改为 60 分钟（`release.yml`；依据与后续处理写在 RFC-398 design §7.8 的更正里）。`registry.ts --check --candidate` 与 `preflight --tag` 两条命令也只出现在这个作业里，本机（macOS）跑过，Linux／Windows runner 上没有跑过。
+- **没有验证到的**：①`upgrade-gate` 作业本身没有实跑证据，Linux 一格的耗时是估算；②Linux arm64 没有升级验证（门与夜间跑的是 x86_64 Linux、arm64 macOS、x86_64 Windows）；③真实数据只跑了升级本身（`migrate`，与 `start` 走同一个会话），没有在升级后的真实数据上起服务——那会续跑真实任务、连到真实的代码托管；起服务这一步由 CI 的造数场景和本机全新安装的家目录覆盖；④PostgreSQL 的真实数据源少上面那 3 + 417 行，有普通用户的 PostgreSQL 安装由 CI 的 PostgreSQL 变体覆盖（普通用户在 PostgreSQL 上线后创建）；⑤Windows 上没有真实数据。
+- **发版时**：推 `v0.20.0` tag 即可，升级门三格都过才会公开；公开后按 `docs/release-upgrade-rollback.md` §1 登记 v0.20.0（`registry.ts --write`、种子、映射预言、覆盖账本），否则下一次发版的前置检查会拒绝。
+- **文档**：`docs/release-upgrade-rollback.md`（发版门耗时、12-02 复测、内存预留由 4 GB 改为 5 GB）；`docs/dev-gotchas.md`（只在 tag 上跑的作业没有平时的实跑证据；别改正在执行的 bash 脚本）。
+
 ## 2026-12-02 下拉列表在窄处弹出时把整页横向撑开（缺陷修复，不走 RFC；`746b6d580`）
 
 - **现象**（用户实报）：运行观测页的「只看」下拉框一弹出，页面被横向撑开、滚走。

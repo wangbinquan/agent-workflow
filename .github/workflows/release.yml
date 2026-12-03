@@ -109,7 +109,13 @@ jobs:
   upgrade-gate:
     name: Upgrade gate ${{ matrix.os }}
     needs: build
-    timeout-minutes: 30
+    # 60, not the 30 that RFC-398 §7.8 budgeted. This job has not run on a tag yet (the last tag
+    # push predates it); its time is known from the nightly, which runs the same verifier on the
+    # same eight gate releases. There the Linux scenarios alone, one release per job, added up to
+    # 23.8–27.4 min in five runs (2026-11-29 – 12-02), and this job runs them in a single job on
+    # top of about 2.5 min of checkout, checks and downloads; Windows took 22.5 min as one job.
+    # A limit this job can reach while passing would leave the release a draft for no defect.
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
