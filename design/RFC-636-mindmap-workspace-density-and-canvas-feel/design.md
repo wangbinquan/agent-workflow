@@ -2,14 +2,16 @@
 
 > Draft（2026-12-03）。设计基线 `b3038b40181447d20478adf400fb1f92d3af7113`（含当次走查已提交的五处缺陷修复）。
 > 文中 `path:line` 均按该基线的已提交内容取，路径省略前缀 `packages/frontend/`。
+> 设计门（独立只读、只审功能）的意见已全部折入，处置对照见 §10。标「实测」的数字是在本机 dev 环境用浏览器量到的；标「原型」的是把拟议样式临时注入页面后量到的，仓库未改动。
 
 ## 1. 落位与边界
 
 | 内容 | 位置 | 约束 |
 | --- | --- | --- |
-| 页面行的重排（页头、工具栏、进度行、页脚） | `src/routes/clarify.detail.tsx`、`src/components/clarify/mindmap/MindmapWorkspace.tsx`、`mindmap.css` | 路由仍是答案、草稿与提交的唯一持有者；工作区只多两个只负责摆放的插槽 |
+| 页面行的重排（页头、工具栏、进度行、页脚） | `src/routes/clarify.detail.tsx`、`src/components/clarify/mindmap/MindmapWorkspace.tsx`、`mindmap.css` | 路由仍是答案、草稿与提交的唯一持有者；工作区只多几个只负责摆放的插槽 |
 | 面板压缩 | `MindmapQuestionPane.tsx`、`mindmap.css` | 只动摆放与样式；回车、数字键、跳过、追问的逻辑不动 |
-| 手势、跟随、过渡、相机规则 | `MindmapCanvas.tsx` 与纯函数 `src/lib/clarify/mindmap/geometry.ts`、新增 `src/lib/clarify/mindmap/motion.ts` | 规则写成纯函数，画布只做接线 |
+| 手势、跟随、过渡、相机规则 | `MindmapCanvas.tsx`、新增 `MindmapMap.tsx`，纯函数在 `src/lib/clarify/mindmap/geometry.ts` 与新增的 `src/lib/clarify/mindmap/motion.ts` | 规则写成纯函数，画布只做接线 |
+| 选中即展开上层 | `MindmapWorkspace.tsx`、`MindmapOutline.tsx`（`onSelect` 的签名） | — |
 | 选项点击规则 | `src/lib/clarify/mindmap/selection.ts`、`mindmap.css` | 仅脑图面板；`QuestionForm` 与普通问答不动 |
 | 复核弹窗 | `DecisionReviewDialog.tsx`、`mindmap.css` | 仍走公共 `Dialog`；`reviewMindmapDecisions` 不动 |
 
@@ -21,28 +23,30 @@ RFC-294 对齐：本 RFC 零后端改动，不涉及任何 bounded context、层
 
 ### 2.1 现状与目标
 
-脑图模式的页面是一个纵向弹性盒，高度锁到视口（`mindmap.css:2-9`）。1440×820 下各行实测：上内边距 24、页头 48（标题 28 加说明 20）、工具栏 40、进度行 24、工作区 534、页脚 62、下方空白 40，行间距各 12。
+脑图模式的页面是一个纵向弹性盒，高度锁到视口（`mindmap.css:2-9`）。1440×820 下各行实测：上内边距 24、页头 48（标题与说明两行）、工具栏 40、进度行 24、工作区 534、页脚 62、下方空白 40，行间距各 12。
 
 目标：
 
 ```
-页头（一行，28）
-工具栏（40）：[全景脑图|聚焦作答] [目录]  …  [突出待处理] [下一个待处理 →] [复核决定并提交]
-进度行（24）：计数 · 提示 · 临时入口  …  草稿已保存
+页头（一行）
+工具栏：[全景脑图|聚焦作答] [目录]  …  [突出待处理] [下一个待处理 →] [复核决定并提交]
+进度行：计数 · 提示 · 临时入口  …  草稿已保存
 工作区（其余全部）
 ```
 
-1440×820：视口 820 − 内容区上下内边距 48 − 页头 28 − 工具栏 40 − 进度行 24 − 三个行间距 36 = 644。1280×720 同理为 544。
+原型实测：工作区在 1440×820 下高 648，在 1280×720 下高 548（简体中文界面）。
 
 ### 2.2 做法
 
-- **页头一行。** 说明是 `PageHeader` 的子节点（`clarify.detail.tsx:980-1002`），与标题同在 `.page__heading` 里纵向排列。脑图模式下把 `.page--mindmap .page__heading` 改为横向、可换行、基线对齐。只加样式，`PageHeader` 不动；既有的页头压缩守卫（`tests/header-compaction.test.ts`）涉及的规则不动。
-- **两个插槽。** `MindmapWorkspace` 增加两个可选属性，只负责摆放、不解释内容：
-  - `actions?: ReactNode`：渲染在工具栏最右。路由在脑图模式下传入现在页脚里的复核按钮与「查看任务结果」链接（`clarify.detail.tsx:1240-1260`，`data-testid` 与逻辑原样）。按钮保持默认尺寸的 `.btn`（未封存时加 `.btn--primary`），与分段控件同高。
-  - `statusNote?: ReactNode`：渲染在进度行最右（`margin-left: auto`）。路由传入草稿状态（`clarify.detail.tsx:1227-1234`，`role="status"`、`data-testid="clarify-draft-indicator"`、`data-draft-status` 原样）。
-- **脑图模式不渲染页脚。** 页脚里还有一条提交错误（`clarify.detail.tsx:1303-1305`）；脑图模式只从复核弹窗提交，弹窗自己显示同一个错误（`clarify.detail.tsx:1381`），因此不需要另设位置。普通问答的页脚与其样式不动。
-- **高度。** `.page--mindmap` 的高度由 `calc(100dvh - 64px)` 改为 `calc(100dvh - 48px)`（48 是 `.content` 的上下内边距，`styles.css` 的 `.content`），`min-height` 由 660 改为 520（三行固定内容 128 加工作区最小高度 380，取整）。不超过 900 宽的规则（`mindmap.css:637-658`）里 `min-height` 由 650 改为 520，其中针对页脚的三条规则随页脚一起删除。
+- **页头一行。** 说明是 `PageHeader` 的子节点（`clarify.detail.tsx:980-1002`），与标题同在 `.page__heading` 里纵向排列。脑图模式下把 `.page--mindmap .page__heading` 改为横向、可换行、基线对齐。只加样式，`PageHeader` 不动；页头压缩守卫（`tests/header-compaction.test.ts`）涉及的规则不动。
+- **`actions` 插槽。** `MindmapWorkspace` 增加可选属性 `actions?: ReactNode`，渲染在工具栏最右，只负责摆放。路由在脑图模式下传入现在页脚里的复核按钮与「查看任务结果」链接（`clarify.detail.tsx:1240-1260`，`data-testid` 与逻辑原样）。按钮保持默认尺寸的 `.btn`（未封存时加 `.btn--primary`），与分段控件同在 40 像素的行内。
+- **`statusNote` 插槽。** 进度行本身是一个播报区（`role="status"`，`MindmapWorkspace.tsx:488`）。草稿状态自己也是播报区（`clarify.detail.tsx:1227-1234`），不能嵌进去，否则每次自动保存都会把整行重读一遍。做法：进度行外面套一层行容器 `.mindmap-workspace__statusbar`，里面是原进度行（可收缩）与 `statusNote`（靠右、不收缩）两个并列的子项。路由传入草稿状态（`role`、`data-testid="clarify-draft-indicator"`、`data-draft-status` 原样）。
+  - 轮次已封存或已全部处理时不传：进度行的提示语已经说明了这一点（`mindmap.submitted` / `mindmap.closed` / `mindmap.handled`），再放一句「本轮已封存」是重复。
+  - 为了不让这一行折成两行，进度行里的提示语（`.mindmap-workspace__progress-hint`）允许收缩、单行、省略号截断，`title` 给全文；计数、决定进度与临时入口不收缩。窄容器（不超过 650 宽）沿用现在的规则：提示语独占一行，草稿状态换到下一行。
+- **脑图模式不渲染页脚。** 页脚里还有一条提交错误（`clarify.detail.tsx:1303-1305`）；脑图模式只从复核弹窗提交，弹窗自己显示同一个错误（`clarify.detail.tsx:1381`），不需要另设位置。普通问答的页脚与其样式不动。只为脑图页脚服务的五条样式随之删除：`mindmap.css:21-26`、`:646-649`、`:650-653`、`:654-657`、`:794-796`。
+- **高度。** `.page--mindmap` 的高度由 `calc(100dvh - 64px)` 改为 `calc(100dvh - 48px)`（48 是 `.content` 的上下内边距），`min-height` 由 660 改为 520。不超过 900 宽的规则（`mindmap.css:637-641`）里 `min-height` 由 650 改为 520。
 - **窄容器（不超过 650 宽，手机三页签）。** 现在工具栏在「目录」「回答与确认」两个页签里整行隐藏（`mindmap.css:580-581`）。改为工具栏在三个页签里都在，只按内容取舍：视图切换与目录开关照旧隐藏；「突出待处理」「下一个待处理」包进 `.mindmap-workspace__map-tools`，只在「全景」页签显示；`actions` 插槽始终显示。于是三个页签里都点得到「复核决定并提交」。
+- **连带的变化（列入 proposal D5）。** 复核入口在键盘 Tab 顺序里从工作区之后移到工作区之前。工作区变高后，RFC-490 的「有余量」判据（舞台高不小于 560，`MindmapWorkspace.tsx:41-46`、`:225-231`）在 1440×820 一类窗口里对聚焦视图成立，依据与成熟度会出现在操作栏上；判据本身不改。
 
 ## 3. 面板
 
@@ -50,7 +54,7 @@ RFC-294 对齐：本 RFC 零后端改动，不涉及任何 bounded context、层
 
 `MindmapQuestionPane` 自上而下改为：
 
-1. 工具栏（一行）：返回脑图；分类路径（原面包屑，`MindmapQuestionPane.tsx:375-388`，仍是 `<nav aria-label>` 加按钮，放不下时省略号截断、`title` 给全文）；右侧「转到聚焦作答」（仅并排）与折叠子项。
+1. 工具栏：返回脑图；分类路径（原面包屑，`MindmapQuestionPane.tsx:375-388`，仍是 `<nav aria-label>` 加按钮）；右侧「转到聚焦作答」（仅并排）与折叠子项。路径里的每一级都可以收缩并以省略号截断（最小保留两个字宽），`title` 给全文；连这样也放不下时工具栏折行。
 2. 来源卡（不变）。
 3. 题号行：题号、状态、子题待处理数、生成中提示；行尾是处理节点（§3.2）。
 4. 标题。
@@ -65,20 +69,23 @@ RFC-294 对齐：本 RFC 零后端改动，不涉及任何 bounded context、层
 - `MindmapWorkspace` 与面板增加可选属性 `renderHandler?(question): ReactNode`，面板把它渲染在题号行行尾。
 - 路由在脑图模式下经 `renderHandler` 提供同一个 `<ClarifyQuestionHandler hideSingleChoice />`，并在 `renderQuestion` 里不再渲染它；普通问答的 `renderQuestion` 不变。
 - `ClarifyQuestionHandler` 不改。它在没有数据或只有一个候选节点时返回空（`src/components/clarify/ClarifyQuestionHandler.tsx:76`、`:91`），题号行此时没有行尾内容。
-- 样式：题号行里 `.clarify-handler` 去掉下边距、不伸展，下拉取内容宽度并设上限（长节点名省略）。
+- 样式：题号行里 `.clarify-handler` 去掉下边距、不伸展，下拉取内容宽度并设上限（长节点名由 `Select` 既有的截断处理）。下拉的高度（36）不改，题号行因此比没有下拉时高 19 像素。
 
 ### 3.3 窄面板
 
-`.mindmap-workspace__detail` 声明为尺寸容器（`container: mindmap-pane / inline-size`）。容器不宽于 560 像素时：
+面板不宽于 560 像素时进入紧凑形态。判定由工作区从量得的舞台宽度算出（并排时取 `sidePanelWidth`，否则取舞台宽度；与 `data-split` 同一次量取，`MindmapWorkspace.tsx:48`、`:222-240`），写成面板根元素上的 `data-compact="true"`，并作为属性传给面板。样式只认这个属性，不另用容器查询，因此组件用例可以直接断言。
 
-- 标题 18 像素、下边距 16（与现有手机规则 `mindmap.css:621-624` 相同的取值，该规则并入本容器查询）。
+紧凑形态下：
+
+- 标题 18 像素、下边距 16；题号行下边距由 12 改为 8；面板工具栏与操作栏的内边距 `8px 12px`。现有手机规则里相同用途的两条（`mindmap.css:617-624`）并入本规则后删除。
 - 选项卡片内边距由 `14px 16px` 改为 `10px 12px`，说明与推荐理由行高由 1.65 改为 1.5，卡片间距由 10 改为 8。
-- 面板工具栏与操作栏的内边距由 `12px 20px` 改为 `8px 12px`。
-- 不显示键盘提示（`.mindmap-question__keys`，`MindmapQuestionPane.tsx:762`）。它现在因放不下而换到第二行，使操作栏从 62 增到 107 像素。回车与数字键的行为不变。
+- 操作栏的按钮加 `.btn--sm`；不渲染键盘提示，改作主按钮的悬停提示（`title`）。回车与数字键的行为不变。
 
-并排面板宽 420～620（`mindmap.css:263`），1440 宽窗口下是 420，属于窄面板；聚焦视图与宽屏并排（面板宽于 560）保持现在的尺寸，键盘提示照常显示。
+为什么是按钮：操作栏在 420 宽的面板里高 107 像素，是因为三个默认尺寸的按钮共需 436 像素（实测 146、128、146 加间距），而可用宽度只有 379，第三个按钮换到了第二行；键盘提示（212 像素）只是跟着排在第二行。改用小号按钮后三个共需 352 像素，可用 395，排成一行，操作栏高 49（原型实测）。
 
-依据与成熟度放在操作栏还是选项下方，仍按 RFC-490 的判据（舞台高不小于 560 且面板宽不小于 460，`MindmapWorkspace.tsx:41-46`），判据不改。工作区变高之后，1440×820 的舞台高 644，高度一项成立；该窗口下并排面板宽 420，宽度一项不成立，所以仍在选项下方。
+英文界面的按钮文案更长：小号按钮共需 418 像素，420 宽的面板里仍会折成两行，面板工具栏同理（三个按钮共需 458）。面板宽于约 460 时为一行。验收数字以简体中文界面为准。
+
+并排面板宽 420～620（`mindmap.css:263`），1440 宽的窗口下是 420，属于紧凑形态；聚焦视图与宽屏并排（面板宽于 560）保持现在的尺寸，键盘提示照常显示。
 
 ## 4. 画布
 
@@ -90,7 +97,7 @@ RFC-294 对齐：本 RFC 零后端改动，不涉及任何 bounded context、层
 - 未达到阈值就松开，且按下处是节点、是主键、未按空格：选中该节点。
 - 空格键、中键、触摸的现有语义都是「总是平移」，已被新规则包含；空格键保留「按住时点击不选中」的作用。
 
-`MindmapPointerGesture` 的 `pan` 字段随之删除，`moveMindmapGesture` 在已判定为拖动时一律返回位移。
+`MindmapPointerGesture` 的 `pan` 字段随之删除，`moveMindmapGesture` 在已判定为拖动时一律返回位移。越过阈值之前的那一小段位移不补（现有行为），所以相机的位移比指针少至多 5 像素。
 
 光标：悬停在节点上是 `pointer`、在空白处是 `grab`；拖动期间一律 `grabbing`。现在悬停时写的是内联样式（`MindmapCanvas.tsx:457`），会压过拖动中的类名，拖动开始时清掉它。
 
@@ -99,25 +106,29 @@ RFC-294 对齐：本 RFC 零后端改动，不涉及任何 bounded context、层
 纯函数（`geometry.ts`，取代 `revealMindmapPoint`）：
 
 ```ts
-revealMindmapNode(camera, node, viewport, insets = MINDMAP_VIEW_INSETS): MindmapCamera
+revealMindmapNode(camera, node, viewport, insets): MindmapCamera
 ```
 
-- `node` 是卡片的世界坐标中心与宽高；`MINDMAP_VIEW_INSETS = { top: 44, right: 16, bottom: 64, left: 16 }`。上边让开帮助文字，下边让开缩放条，左右沿用 `MINDMAP_PANEL_MARGIN`（16）。
+- `node` 是卡片的世界坐标中心与宽高。
+- 留边 `insets`：上 32（帮助文字的下沿）、左右 16（即 `MINDMAP_PANEL_MARGIN`）、下 64（缩放条）；小地图正在显示时下边取 96（小地图占到距底边 88 像素处，`mindmap.css:515-526`）。上边取 32 而不是更大，是因为可读比例的初始相机把根节点的上沿放在 36.8 像素处（`geometry.ts:47`，根卡高 64）：留边若超过它，默认视图里的根节点就会被判成「没露全」。
 - 逐轴处理。卡片在该轴上比留边后的可视范围还大：对齐起始边（左、上）。否则起始边在范围外：移到起始边贴住；结束边在范围外：移到结束边贴住。
 - 两轴都不需要移动时返回传入的同一个对象（调用方据此判断「不用动」）；从不改变缩放。
 
-触发时机（都在画布内）：
+触发：工作区每次显式选中都把一个序号 `selectionRevision` 加一并传给画布（任何入口：画布点击、目录、面包屑、子题列表、「下一个待处理」、建议、复核的「定位」）。画布在 `selectedId` 或 `selectionRevision` 变化时跟随，因此再次选中同一个节点（例如只剩一道待处理时点「下一个待处理」）也会让它露出来。
 
 | 时机 | 做法 |
 | --- | --- |
-| `selectedId` 变化，且该节点在当前布局里有位置 | 对「将要停下的相机」（过渡进行中取其终点）求 `revealMindmapNode`，有位移就移过去（§4.3） |
-| `selectedId` 变化，但该节点还不在布局里（选中了被合并显示的分类，新布局未到） | 等新布局到达后再做同一件事 |
-| 面板打开（§4.4） | 在变窄后的可视区里求 |
-| 面板关闭（§4.4） | 在复原后的相机与全宽可视区里求 |
+| 选中变化或被再次选中，且该节点在当前布局里有位置 | 对「将要停下的相机」（过渡进行中取其终点）求 `revealMindmapNode`，有位移就移过去（§4.3） |
+| 同上，但该节点还不在布局里（选中了被合并显示的分类，新布局未到） | 等新布局到达后再做同一件事 |
+| 面板打开、关闭（§4.4） | 按 §4.4 |
 
-画布不可见时（聚焦视图、手机上的其他页签；外层元素没有布局盒）照常计算，按最近一次量到的可视区求值并一步到位。
+窗口尺寸变化与列数变化不触发跟随（沿用居中保持与锚点保持）。初始挂载不触发：首屏仍由 `readableMindmapCamera` 决定。
 
-工作区不再向画布发「定位请求」：`revealRequest` 与 `onRevealHandled` 两个属性删除（`MindmapWorkspace.tsx:308`、`:598`）。工作区的 `select` 改为总是展开被选中节点的各级上层（原来只在 `locate` 时展开，`MindmapWorkspace.tsx:302-307`），`locate` 选项随之删除（D10）。初始挂载不触发跟随：首屏仍由 `readableMindmapCamera` 决定。
+画布不可见时（聚焦视图、手机上的其他页签）：以尺寸回调报出的零尺寸为信号（现在这类回调被直接忽略，`MindmapCanvas.tsx:139`；改为记下「不可见」，尺寸仍不采用）。不可见期间照常按最近一次量到的可视区求值，一步到位；变为不可见的那一刻，进行中的过渡直接落到终点；从不可见恢复的那一次尺寸变化，相机也一步到位。
+
+工作区不再向画布发「定位请求」：`revealRequest` 与 `onRevealHandled` 两个属性删除（发出处 `MindmapWorkspace.tsx:308`，传入处 `:597-598`）。工作区里所有改变选中的路径改走同一个内部函数，它总是展开被选中节点的各级上层并递增 `selectionRevision`：既包括 `select`（原来只在 `locate` 时展开，`MindmapWorkspace.tsx:302-307`），也包括复核「定位」所走的 `focusRequest`（它现在直接写选中、不展开，`MindmapWorkspace.tsx:311-318`）。`locate` 选项随之删除，`MindmapOutline` 的 `onSelect(id, locate?, open?)`（`MindmapOutline.tsx:20`）改为 `onSelect(id, open?)`（D10）。
+
+为了让浏览器内的断言看得到被选中卡片的位置，画布外层元素增加只读属性 `data-selected-box`（被选中卡片在画布内的 `左,上,右,下`，取整；不在布局里时没有）。
 
 ### 4.3 过渡
 
@@ -125,25 +136,27 @@ revealMindmapNode(camera, node, viewport, insets = MINDMAP_VIEW_INSETS): Mindmap
 
 ```ts
 interpolateMindmapCamera(from, to, viewport, t): MindmapCamera
-animateMindmapCamera({ from, to, viewport, duration, now, requestFrame, cancelFrame, apply, done }): { target, cancel() }
+animateMindmapCamera({ from, to, viewport, duration, now, requestFrame, cancelFrame, apply, done }): { target, cancel(), finish() }
 ```
 
-- 插值：缩放按几何级数（`from.zoom × (to.zoom / from.zoom)^e`），可视区中心对应的世界坐标按线性；`e` 是三次缓出。纯平移时退化为直线，以画布中心为锚的缩放（按钮、键盘）中心不漂移。
+- 插值：缩放按几何级数（`from.zoom × (to.zoom / from.zoom)^e`），可视区中心对应的世界坐标按线性；`e` 是三次缓出。纯平移时退化为直线，以画布中心为锚的缩放中心不漂移。
 - 时长 200 毫秒（`MINDMAP_CAMERA_MOTION_MS`）。第一帧不重复写起点；到时间后写终点并结束。
 - 帧调度器若同步回调（测试里的替身、没有真实帧的环境），直接写终点并结束，不递归。
-- 以下情况不做过渡，一步写终点：系统开启「减少动态效果」（`matchMedia('(prefers-reduced-motion: reduce)')`）、画布不可见、起点与终点相同。
+- 以下情况不做过渡，一步写终点：系统开启「减少动态效果」（`matchMedia('(prefers-reduced-motion: reduce)')`；`matchMedia` 不存在时视为未开启）、画布不可见（§4.2）、起点与终点相同。
 
 画布里相机的写入分三类：
 
-| 类别 | 来源 | 过渡 | 记为「用户自己动过」 |
-| --- | --- | --- | --- |
-| 直接操纵 | 拖动、滚轮平移与缩放、捏合、方向键 | 无，立即取消进行中的过渡 | 是 |
-| 用户发起的跳转 | 缩放按钮、`+` `-` `0` 键、「适应全图」「可读比例」、点小地图 | 有 | 是 |
-| 界面发起的移动 | §4.2 的跟随、§4.4 的面板开合 | 有 | 否 |
+| 类别 | 来源 | 过渡 | 记为「用户自己动过」 | 以什么为起算 |
+| --- | --- | --- | --- | --- |
+| 直接操纵 | 拖动、滚轮平移与缩放、捏合、方向键 | 无；立即取消进行中的过渡 | 是 | 此刻画面上的相机 |
+| 用户发起的跳转 | 缩放按钮、`+` `-` `0` 键、「适应全图」「可读比例」、点小地图 | 有 | 是 | 将要停下的相机 |
+| 界面发起的移动 | §4.2 的跟随、§4.4 的面板开合 | 有 | 否 | 将要停下的相机 |
 
-新的移动到来时，取消进行中的过渡并从当前画面出发。布局变化（锚点保持，`MindmapCanvas.tsx:102-110`）与非面板原因的尺寸变化（`resizeMindmapCamera`）到来时，先把进行中的过渡直接落到终点，再按原规则处理。组件卸载时取消。
+后两类以「将要停下的相机」（过渡进行中取其终点）计算新终点，再从此刻的画面出发过渡过去。因此连点三次放大仍是 1.25 的三次方，按住 `+` 不会因为每次都从半途起算而变慢；过渡途中点小地图，用的是终点的缩放。
 
-过渡期间外层元素带 `data-moving="true"`，与 RFC-490 design §5.5 的四个只读属性同性质：只供浏览器内的断言等待相机停稳，不参与逻辑。
+布局变化（锚点保持，`MindmapCanvas.tsx:102-110`）与非面板原因的尺寸变化（`resizeMindmapCamera`）到来时，先把进行中的过渡直接落到终点，再按原规则处理。组件卸载时取消。
+
+过渡期间外层元素带 `data-moving="true"`。它与 `data-selected-box` 同 RFC-490 design §5.5 的四个只读属性性质相同：只供浏览器内的断言，不参与逻辑。
 
 ### 4.4 面板开合
 
@@ -151,30 +164,30 @@ animateMindmapCamera({ from, to, viewport, duration, now, requestFrame, cancelFr
 
 ```ts
 interface MindmapPanelSession { before: MindmapCamera; manual: boolean }
-panelResizeCamera({ camera, next, opening, node, session }): { camera, session }
+panelResizeCamera({ camera, next, opening, node, insets, session }): { camera, session }
 ```
 
-- 打开：记下此刻的相机为 `before`（过渡进行中取其终点），`manual` 为假；返回 `revealMindmapNode(camera, node, next)`。与 RFC-490 相比去掉了「卡片原本在可视区内才平移」的条件：打开一个节点的面板，就让它露出来。
-- 关闭：没有会话或 `manual` 为真，相机不变；否则返回 `revealMindmapNode(session.before, node, next)`，即回到打开时的位置，被选中的卡片在那里看不全才再移。
-- `located` 标记删除：跟随已经是每次选中都会做的事，关闭时统一按上一条处理。
+- 打开：记下此刻「将要停下的相机」为 `before`，`manual` 为假；返回 `revealMindmapNode(camera, node, next, insets)`。与 RFC-490 相比去掉了「卡片原本在可视区内才平移」的条件：打开一个节点的面板，就让它露出来。
+- 关闭：没有会话或 `manual` 为真，相机不变；否则返回 `revealMindmapNode(session.before, node, next, insets)`，即回到打开时的位置，被选中的卡片在那里没露全才再移。
+- `located` 标记与 `previous` 参数删除：跟随已经是每次选中都会做的事，关闭时统一按上一条处理。
 - 面板打开与关闭引起的相机变化都经 §4.3 过渡。
 
-面板占满舞台时画布为零宽、回调被忽略（不变）。
+同一次操作既改变选中又打开面板时（工具栏的「下一个待处理」），两条规则先后各执行一次，顺序不影响结果：先跟随则 `before` 是跟随的终点，面板规则再从它出发；先收到尺寸变化则 `before` 是原相机，随后的跟随发现卡片已露全。面板占满舞台时画布为零宽，按 §4.2 的「不可见」处理。
 
 ### 4.5 适应全图与小地图
 
-- `fitMindmap`（`geometry.ts:28-41`）增加留边：上、左、右各 48，下 72；缩放取留边后宽、高两个比值与 1 的最小值，图在留边后的矩形里居中。`readableMindmapCamera` 的规则不变（适应后的缩放不小于 0.8 用它，否则 0.85、根节点置顶居中）。最小缩放（适应缩放的四分之一）随之略变。
+- `fitMindmap`（`geometry.ts:28-39`）增加留边：上、左、右各 48，下 72；缩放取留边后宽、高两个比值与 1 的最小值，图在留边后的矩形里居中。`readableMindmapCamera`（`geometry.ts:42-48`）的规则不变，但它用的是 `fitMindmap` 的结果，所以首屏随之变化：放得下的小图位置略上移；高度刚好放得下的图，缩放略小，个别会从「适应」落到 0.85 的可读比例。最小缩放（适应缩放的四分之一）随之略变。
 - 小地图：
   - 新增纯函数 `mindmapFitsViewport(bounds, camera, viewport)`：布局包围盒的四边是否都在可视区内。为真时画布不渲染小地图。
-  - 容器查询：画布不宽于 680 时 `display: none`，取代现在的「上移 74」（`mindmap.css:554-558`）；不宽于 480 的那条规则（`mindmap.css:572-576`）因此多余，删除。
+  - 容器查询：画布不宽于 680 时 `display: none`，取代现在的「上移 74」（`mindmap.css:554-558`）；不宽于 480 的那条规则（`mindmap.css:572-576`）因此多余，删除。并排面板打开时画布宽度是舞台宽度减去面板，窗口窄于约 1900 时不超过 680，所以面板开着时通常没有小地图。
   - 点小地图平移改为带过渡（§4.3 的第二类）。
 
 ### 4.6 少做多余的工作
 
-- **相机状态下沉。** 相机现在是工作区的状态（`MindmapWorkspace.tsx:93`），每一帧拖动或过渡都让整个工作区（目录、面板、表单）重渲染。新增 `MindmapMap.tsx`：只持有相机状态并渲染 `MindmapCanvas`（后者仍是受控组件，属性不变）。工作区改用 `MindmapMap`，自己不再持有相机。既有用例对 `MindmapCanvas` 的模块替身继续有效（`MindmapMap` 从同一模块引入它）。
+- **相机状态下沉。** 相机现在是工作区的状态（`MindmapWorkspace.tsx:93`），每一帧拖动或过渡都让整个工作区（目录、面板、表单）重渲染。新增 `MindmapMap.tsx`：只持有相机状态并渲染 `MindmapCanvas`。工作区改用 `MindmapMap`，自己不再持有相机。`MindmapCanvas` 仍是受控组件（相机与回调两个属性不变）；既有用例对它的模块替身继续有效，因为 `MindmapMap` 从同一模块路径引入它。
 - **结构不变不重排。** 布局键现在含 `selected`（`MindmapWorkspace.tsx:134-141`），因为选中一个被合并显示的分类要把它拆出来；代价是每选中任何节点都重排一次。改为由画布实际要画的节点算出结构键：新增纯函数 `mindmapTopologyKey(nodes)`（`projection.ts`），对每个节点的 `id`、`parentId`、`order` 求摘要。回答、确认、选中普通题都不改变它；折叠、追问出新题、预设分类到达、选中被合并的分类会改变它。
-- **一个 Worker 用到底。** 现在每次重排都新建并销毁一个 Worker（`MindmapCanvas.tsx:83-132`）。改为画布存续期间复用同一个，按修订值匹配应答（现有判断 `MindmapCanvas.tsx:95` 保留）；出错时销毁，下次请求再建。
-- **缓冲区与配色。** 画布每帧都给 `canvas.width / height` 赋值（`MindmapCanvas.tsx:265-266`，会重新分配缓冲区）并读一遍计算样式取八个配色（`:268-283`）。改为尺寸或像素比变化时才赋值；配色按主题版本缓存。
+- **一个 Worker 用到底。** 现在每次重排都新建并销毁一个 Worker（`MindmapCanvas.tsx:83-132`），旧应答靠各次副作用自己的存活标记丢弃（`:95`）。改为画布存续期间复用同一个。复用后旧应答可能晚到，而现在随请求发出的修订值不含列数（`MindmapCanvas.tsx:73`、`:117-122`）：请求改为带上完整的布局键（含列数），只采用与当前布局键相同的应答。出错时销毁，下次请求再建。
+- **缓冲区与配色。** 画布每帧都给 `canvas.width / height` 赋值（`MindmapCanvas.tsx:265-266`，会重新分配缓冲区）并读一遍计算样式取配色（`:268-283`）。改为尺寸或像素比变化时才赋值；配色按主题版本缓存。
 
 这四项不改变任何可见行为。
 
@@ -182,30 +195,32 @@ panelResizeCamera({ camera, next, opening, node, session }): { camera, session }
 
 `optionClickIsReading`（`selection.ts:34-42`）去掉「目标在说明或推荐理由里就算阅读」这一条，只保留后一条：选区非空、且选区的起点或终点在这个选项里时，这次点击是一次文字选择的结束，不选中。于是：
 
-- 单击卡片任意位置（含说明、推荐理由）：选中。
-- 在文字上拖选：松开时选区非空，不选中；「针对这段追问」照常出现（`MindmapQuestionPane.tsx:138-168`）。
-- 双击选词：第一下是普通单击，选中该选项；第二下时选区已非空，不再切换（多选题因此不会被切回未选）。
-- 单选框、复选框本身始终生效（不变）。
+- 单击卡片任意位置（含说明、推荐理由）：与点圆圈、标题行完全相同。单选题选中该项；多选题切换该项。
+- 在文字上拖选：松开时选区非空，不选中；「针对这段追问」照常出现（`MindmapQuestionPane.tsx:138-168`）。跨两个选项或拖出卡片的选择落在卡片之外，同样不选中。
+- 双击、三击选词：第一下是普通单击；之后选区已非空，不再切换。
+- 单选框、复选框本身始终生效；「其他」一行没有说明文字，不受影响。
+
+「与点标题行完全相同」意味着点说明文字也会带来选中本来就有的连带效果，列入 proposal D4 请用户知悉：单选题改选会清掉已填的「其他」文本（`src/components/clarify/QuestionForm.tsx:171-180`）；任何真实回答都会撤销「不适用 / 暂不决定」，改动回答会让已确认的题回到待确认（`clarify.detail.tsx:466-475`）；多选题点已勾选的选项是取消勾选（`QuestionForm.tsx:194-209`）。
 
 样式：说明与推荐理由的 `cursor: text`（`mindmap.css:686-689`）删除，整张卡片是一个点击目标；`user-select: text` 保留。
 
 ## 6. 复核弹窗
 
-只动摆放（`DecisionReviewDialog.tsx:97-123`）：
+只动摆放（`DecisionReviewDialog.tsx:97-123`）。820 高的窗口里弹窗高 676、正文区高 541；首屏列表可见 175 像素，列表之前的固定内容占 225 像素（实测）。
 
-- 任务名 `<h3>` 去掉默认的上下外边距（现在它与弹窗的行间距叠加，标题下空出约 45 像素）。
+- 任务名 `<h3>` 与说明 `<p>` 去掉默认的上下外边距（它们与弹性行间距叠加）。
 - 计数与筛选放进同一个弹性行：计数在左、可换行；筛选的分段控件在右、取内容宽度，放不下时整体换到下一行。
-- 底部固定的提交区上下内边距由 12 改为 8。
+- 各块的行间距由 16 改为 12；底部固定的提交区上下内边距由 12 改为 8。
 
-内容、顺序、`data-testid`、筛选与分组逻辑不变。
+去掉两处外边距并收紧提交区后，原型实测首屏列表可见 244 像素；再并掉一行（约 37）并收紧行间距（约 16），预计约 295。内容、顺序、`data-testid`、筛选与分组逻辑不变。
 
 ## 7. 失败模式
 
-- 浏览器不支持容器查询的 `container` 简写：与现有的 `mindmap`、`mindmap-stage` 两个容器同一前提，不新增兼容面。
-- `matchMedia` 不存在：按「不减少动态效果」处理。
-- 过渡途中画布被隐藏或卸载：取消过渡；重新显示时相机停在最后写入的值，下一次选中照常跟随。
+- `matchMedia` 不存在：按「未开启减少动态效果」处理。
+- 过渡途中画布变为不可见：过渡直接落到终点（§4.2）。卸载：取消。
 - 布局 Worker 出错：沿用现有降级提示（`MindmapCanvas.tsx:375-384`），并销毁该 Worker；下一次结构变化时重建重试。
 - 拖动中指针捕获丢失：沿用现有的 `onLostPointerCapture` 清理。
+- 英文界面下 420 宽的面板里按钮折行：见 §3.3，不视为缺陷。
 
 ## 8. 测试策略
 
@@ -213,15 +228,16 @@ panelResizeCamera({ camera, next, opening, node, session }): { camera, session }
 
 | 层 | 必写用例 |
 | --- | --- |
-| 纯函数 | `revealMindmapNode`：四个方向各自的最小位移、两轴同时、已在留边内返回同一对象、比可视范围大时对齐起始边、不改缩放；`panelResizeCamera`：打开即露出（含原本不在可视区的节点）、关闭复原、关闭后看不全再移、手动移动后不复原、无节点；`fitMindmap`：留边后居中、底边不低于 `高度 − 72`、不放大超过 1；`mindmapFitsViewport`：四边各自越界；`interpolateMindmapCamera`：端点、纯平移为直线、中心锚定缩放不漂移；`animateMindmapCamera`：按帧推进到终点、取消后不再写、同步调度一步到位、零时长；`moveMindmapGesture`：阈值内不动、越过后一律平移；`mindmapTopologyKey`：状态与标题变化不变、选中普通题不变、折叠与新题与被合并分类的拆出会变；`optionClickIsReading`：说明上的普通点击为假、选区在本选项内为真、选区在别处为假、控件本身为假 |
-| 画布组件 | 在节点上拖动平移且不选中、原地点击选中；选中变化时的跟随（完整可见不动、部分可见最小位移、节点待新布局到达后再跟随）；面板开合四种情形按新规则；直接操纵打断过渡；过渡期间的 `data-moving`；「减少动态效果」一步到位；缩放按钮、键盘、适应全图、小地图经过渡到位；小地图的显示条件；Worker 只建一次、结构不变不发布局请求；不再有 `revealRequest` |
-| 工作区与面板 | 相机变化不重渲染目录与面板（渲染计数）；`actions`、`statusNote` 两个插槽的位置；窄容器三个页签里工具栏的取舍（样式文本）；面包屑在面板工具栏、可点可截断；`renderHandler` 的位置与缺省；窄面板的容器查询规则（样式文本）；选中即展开上层 |
-| 路由 | 脑图模式没有页脚、复核按钮与草稿状态经插槽出现且 `data-testid` 不变；已封存轮次的两个入口；处理节点经 `renderHandler` 而不在表单里重复；普通问答的页脚、处理节点位置与提交不变 |
+| 纯函数 | `revealMindmapNode`：四个方向各自的最小位移、两轴同时、已在留边内返回同一对象、比可视范围大时对齐起始边、不改缩放、默认可读视图里的根节点不需要移动、小地图显示时的下留边；`panelResizeCamera`：打开即露出（含原本不在可视区的节点）、关闭复原、关闭后没露全再移、手动移动后不复原、无节点；`fitMindmap`：留边后居中、图的下沿不低于 `高度 − 72`、不放大超过 1；`mindmapFitsViewport`：四边各自越界；`interpolateMindmapCamera`：端点、纯平移为直线、中心锚定缩放不漂移；`animateMindmapCamera`：按帧推进到终点、取消后不再写、`finish` 直接落到终点、同步调度一步到位、零时长；`moveMindmapGesture`：阈值内不动、越过后一律平移；`mindmapTopologyKey`：状态与标题变化不变、选中普通题不变、折叠与新题与被合并分类的拆出会变；`optionClickIsReading`：说明上的普通点击为假、选区在本选项内为真、选区在别处为假、控件本身为假 |
+| 画布组件 | 在节点上拖动平移且不选中、原地点击选中；选中变化时的跟随（露全不动、部分可见最小位移、节点待新布局到达后再跟随）；`selectionRevision` 变化而 `selectedId` 不变时仍跟随；同一轮里既改选中又打开面板，两种到达顺序结果相同；面板开合按 §4.4；直接操纵打断过渡；连续三次放大的终点是 1.25 的三次方；过渡期间的 `data-moving`；`data-selected-box`；「减少动态效果」一步到位；尺寸回调报零后一步到位、进行中的过渡落到终点；缩放按钮、键盘、适应全图、小地图经过渡到位；小地图的显示条件；Worker 只建一次、结构不变不发布局请求、列数变化后旧应答不被采用；不再有 `revealRequest` |
+| 工作区与面板 | 相机变化不重渲染目录与面板（渲染计数）；`actions` 在工具栏、`statusNote` 是进度行播报区的兄弟而不在其内；已封存轮次没有 `statusNote`；窄容器三个页签里工具栏的取舍（样式文本）；页头一行与页面高度、最小高度的规则（样式文本）；面包屑在面板工具栏、可点；`renderHandler` 的位置与缺省；`data-compact` 随宽度变化，紧凑形态下按钮带 `.btn--sm`、不渲染键盘提示、主按钮带悬停提示；选中即展开上层，`select` 与 `focusRequest` 两条路径各一条 |
+| 路由 | 脑图模式没有页脚、复核按钮与草稿状态经插槽出现且 `data-testid` 不变；已封存轮次的两个入口、没有草稿状态；处理节点经 `renderHandler` 而不在表单里重复；普通问答的页脚、处理节点位置与提交不变 |
+| 选项 | 单击说明文字选中；单选题点说明文字清掉已填的「其他」；点说明文字撤销跳过；点说明文字使已确认的题回到待确认；多选题点已勾选项的说明文字取消勾选；拖选不选中且追问入口出现；双击的第二下不再切换 |
 | 复核弹窗 | 计数与筛选同在一行容器里；既有的汇总、筛选、分组、只读用例不改而通过 |
-| 回归保持 | 改写：`tests/rfc372-mindmap-canvas.test.tsx` 里「选中不移动相机」「面板开着点别的卡片不平移」两处断言按 D2 改写，其余面板用例按 §4.4 调整；`src/features/clarify/__tests__/mindmap-interaction.test.ts` 的居中定位用例换成 `revealMindmapNode`，`pan: false` 的断言随字段删除；`tests/rfc490-mindmap-layout.test.ts` 的 `panelResizeCamera` 用例按新签名；`tests/mindmap-reader-fixes.test.tsx` 的「说明文字不选中」按 D4 改写；`tests/rfc372-mindmap-canvas.test.tsx` 锁定的 480 容器查询文本改为 680；`tests/rfc490-question-pane.test.tsx`、`tests/rfc490-workspace-panel.test.tsx`、`tests/rfc372-workspace-ux.test.tsx`、`tests/rfc490-clarify-route.test.tsx`、`tests/clarify-detail-route.test.tsx` 中依赖页脚、面包屑位置、处理节点位置的断言。普通问答相关用例不改 |
-| e2e | 更新 `e2e/rfc372-recorded-mindmap.spec.ts`（页脚包围盒的断言 `:379` 改为工具栏里的按钮；相机断言等 `data-moving` 消失后再读）、`e2e/rfc490-mindmap-guided-journey.spec.ts`（「点别的节点相机不变」`:323` 一类断言按 D2 改写）与其余脑图旅程里受影响的步骤。新增一条旅程（AC15）：在题卡上拖动平移、原地点击选中、从目录选中画面外的题后卡片完整可见、过渡中拖动接管、单击说明文字选中、拖选说明文字出现追问入口、已无页脚而能提交 |
+| 回归保持 | `tests/rfc372-mindmap-canvas.test.tsx`：「选中不移动相机」（`:577-585`）按 D2 改写为「露全不动」，并核对默认视图里的根节点；「面板开着点别的卡片不平移」（`:475-491`）改为跟随；「面板打开是唯一不重新居中的尺寸变化」（`:561-575`）按「打开即露出」改写；使用 `reveal` 属性的用例与替身（`:86`、`:95`、`:117`、`:513-545`）改用 `selectionRevision`；锁定的 480 容器查询文本改为 680；Worker 请求里的修订值改为完整布局键。`src/features/clarify/__tests__/mindmap-interaction.test.ts`：居中定位用例换成 `revealMindmapNode`，`pan: false` 的断言随字段删除。`tests/rfc490-mindmap-layout.test.ts`：`panelResizeCamera` 用例按新签名。`tests/mindmap-reader-fixes.test.tsx`：「说明文字不选中」按 D4 改写。`tests/rfc490-clarify-route.test.tsx`、`tests/clarify-detail-route.test.tsx` 及其余脑图组件用例中若有依赖页脚、面包屑位置、处理节点位置的断言，一并改写。普通问答相关用例不改 |
+| e2e | 改写：`e2e/rfc372-recorded-mindmap.spec.ts` 的键盘提示可见（`:271-273`，1440 宽的并排面板是紧凑形态，改为断言主按钮的悬停提示）、手机宽度下工具栏隐藏（`:377`，改为工具栏里只有复核入口）、页脚包围盒（`:379`，改为面板下沿不超出工作区）、「没有东西让画布移动」的注释与相机断言（`:256-258`、`:274-280`，按 D2 核对）；`e2e/rfc372-mindmap-journey.spec.ts:475-479` 与 `e2e/rfc372-mindmap.spec.ts:255-262`（按 `0` 之后读缩放标签：等 `data-moving` 消失后再读）。`e2e/rfc490-mindmap-guided-journey.spec.ts:308-341` 的相机断言预计仍成立，实跑核对。新增一条旅程（AC15）：在题卡上拖动平移、原地点击选中、从目录选中画面外的题后 `data-selected-box` 在留边内、再次选中同一题仍会露出、过渡中拖动接管、`reducedMotion: 'reduce'` 下一步到位、单击说明文字选中、拖选说明文字出现追问入口、已无页脚而能提交；并在 1440×820 与 1280×720 下量 AC01、AC03、AC10、AC11 的数字，在 390 宽下走一遍三个页签里的复核入口 |
 
-端到端用例在本机用「待提交内容的干净导出」构建的二进制实际运行一遍（`docs/dev-gotchas.md`）。集中验证之后，在本机 dev 环境的四个脑图轮上按 proposal §1 的三种窗口重量 AC01、AC03、AC06、AC10、AC11 的数字。
+端到端用例在本机用「待提交内容的干净导出」构建的二进制实际运行一遍（`docs/dev-gotchas.md`）。集中验证之后，在本机 dev 环境的四个脑图轮上按 proposal §1 的三种窗口重量一遍，记入验收记录。
 
 ## 9. 偏离与债
 
@@ -229,4 +245,30 @@ panelResizeCamera({ camera, next, opening, node, session }): { camera, session }
 
 - 窄舞台（不超过 760 宽）下面板仍占满舞台。让目录先让位是另一种取舍，需要用户决定后另行处理。
 - 相机仍经 React 状态逐帧传给画布；本 RFC 只把重渲染范围缩到画布自身。更大的图上若仍不够，再考虑让画布自己持有相机。
+- 英文界面下 420 宽的面板里，面板工具栏与操作栏仍会折成两行。
 - 换行连线的画法、分类卡的单行标题未动。
+
+## 10. 设计门意见处置
+
+设计门（独立只读、只审功能，2026-12-03）结论为需修改：一条 P1、十条 P2、七条 P3。逐条对照源码并在浏览器里量过之后全部采纳。
+
+| 意见 | 处置 |
+| --- | --- |
+| P1 操作栏在窄面板里是两行按钮，不是键盘提示换行；只去掉提示达不到一行 | §3.3 改正原因并给出实测宽度；紧凑形态下按钮改小号；AC03 注明以简体中文界面为准，英文界面的折行列入 §9 |
+| P2 再次选中已选中的节点不再让它露出 | §4.2：以 `selectionRevision` 触发，补用例 |
+| P2 D10 的做法没有覆盖复核「定位」 | §4.2：`focusRequest` 与 `select` 走同一个内部函数，各补一条用例 |
+| P2 上留边 44 与可读比例的初始相机矛盾，根节点会被判成没露全 | §4.2：上留边取 32，并写明依据；补用例 |
+| P2 有处理节点下拉时达不到 150 像素 | §3.2 写明题号行因此高 19 像素；AC03 改为含下拉不超过 160 |
+| P2 草稿状态放进进度行的三个问题（折行、播报区嵌套、封存轮次重复） | §2.2：做成播报区的兄弟、提示语可截断、封存轮次不显示 |
+| P2 不可见时「取消」与「一步到位」矛盾，信号未定义 | §4.2、§4.3、§7：以零尺寸回调为信号，变为不可见时落到终点 |
+| P2 过渡途中用户发起的跳转以什么为起算 | §4.3 增加「以什么为起算」一列；补连续缩放的用例 |
+| P2 留边没有避开小地图 | §4.2：小地图显示时下留边取 96 |
+| P2 D4 的连带效果没有列出 | §5 列出并各补一条用例；proposal D4 同步 |
+| P2 复核弹窗的三项改动凑不到 280 像素 | §6 增加两项并给出实测与预计；AC11 改为不小于 260 |
+| P3 未点名的受影响用例 | §8「回归保持」与「e2e」逐条补上行号 |
+| P3 行号与现状描述的出入 | 逐条改正（`fitMindmap` 的行号、定位属性的发出与传入位置、按钮与分段控件的高度、页头高度、五条页脚样式、`rfc490` 旅程相机断言的含义、proposal §1 的像素数） |
+| P3 未列入能力影响清单的可见变化 | proposal D5、D7、D8 补入：手机工具栏、Tab 顺序、聚焦视图里依据进操作栏、首屏随适应规则变化、面板开着时通常没有小地图 |
+| P3 验收措辞 | proposal AC01、AC05、AC06、AC07 改写；新增 `data-selected-box` 使 AC06 可观察 |
+| P3 缺少守卫 | §8 的 e2e 增加四个 AC 数字的实测、手机三页签、减少动态效果；组件层增加同轮次选中加开面板 |
+| P3 复用 Worker 后旧列数的应答可能被采用 | §4.6：请求带完整布局键 |
+| P3 其余文字问题 | 页脚样式五条、`MindmapOutline` 入 §1、紧凑规则与手机规则合并、面包屑截断规则与英文界面说明 |
