@@ -1,3 +1,27 @@
+## 2026-12-02 v0.20.0 已发布（tag `v0.20.0` → `7be9c951d`；公开于 2026-12-03T03:50:04Z）
+
+- **发布**：[GitHub Release](https://github.com/wangbinquan/agent-workflow/releases/tag/v0.20.0)，用户指示「发布v0.20.0版本」。发版工作流 run 47021348398（第 2 次尝试）成功，四个平台单二进制
+  （macOS arm64、Linux x86_64 / arm64、Windows x86_64）齐全。相对 v0.19.2 共 937 个提交；v0.19.3 已撤回，内容并入本版。
+- **发布说明**：按用户两条指示写——「在发布说明里明确写下数据库schema重构，会有迁移」（“升级前必读”放在最前：整库转换到新库、怎么升级、维护窗口、升级自行做的处置、拒绝条件、
+  SQLite 库文件换位置与 PostgreSQL 库名变化、回退）与「把重构工作展开介绍下」（“本版本的两项重构”：RFC-395 逐领域的“现在的结构 / 去掉的旧做法”，RFC-294 的目标结构与这一版完成的五件事）。
+  说明是在草稿阶段写入的，公开时即为最终内容；工作流结束后复核未被覆盖（现行工作流不再改说明，见 `docs/release-upgrade-rollback.md` §1 的实测注记；`CLAUDE.md` 的那条顺序规则写于旧工作流）。
+- **升级门的最终结果**（候选就是正式发布的二进制，摘要与 release 资产一致）：Linux 40 项里 30 过、10 项按规则跳过——v0.19.2 的 SQLite、去 sidecar、PostgreSQL（一键迁移未 finalize）、
+  PostgreSQL 受限角色四种变体全部通过，用的是已公开的 v0.19.2 产物；macOS 16/16、Windows 16/16（SQLite 两种变体 × 8 个版本）。
+- **发布后核对**：下载公开的 macOS 资产（SHA-256 与 GitHub 给出的一致），`version` 输出 `agent-workflow v0.20.0`；全新安装的 v0.19.2 家目录上 `start`，6 秒升级完、7.9 秒开始应答，再次 `start` 1.6 秒应答。
+- **经过（门跑了三次才过，前两次都不是升级本身的问题）**：
+  1. 第一次 tag 在 `5a8a3a471`（run 47018456203）：Linux（22.0 分钟）与 macOS 通过，Windows 一格 3 分钟处红在策略用例——一处工作目录取自文件 URL 的 `pathname`，在 Windows 上是 `/D:/…`，`git` 起不来。
+     这个用例与风格检查此前只在 Linux 上跑过。`7be9c951d` 修用例、加守卫，并让这两步只在门的 Linux 一格跑；主 CI 47019763462 一次通过（29 个作业）。tag 移到 `7be9c951d` 重新推，草稿与已写入的说明原样保留。
+  2. 第二次（run 47021348398 第 1 次尝试）：macOS、Windows 通过，Linux 一格在最后一个版本 v0.19.3 上以 `Asset download failed … release not found` 失败——存放 v0.19.3 留存产物的草稿 release
+     `upgrade-fixture-binaries` 在运行中途消失了：macOS 一格 02:48Z 还取得到，Windows 一格 03:03Z 取不到（改为按 tag 构建，仍通过）。仓库里的工作流与工具对它都只读，这段时间本会话没有执行任何修改 release 的命令，**原因没有查明**。
+     处置：从 v0.19.3 那次主 CI（run 41157876045，artifacts 保留到 2027-01-29）取回三个二进制，SHA-256 与 `releases.json` 登记值逐个相同，重建草稿并上传，`registry.ts --check` 通过；本机另存一份。
+  3. 只重跑失败的 Linux 一格（第 2 次尝试，28.7 分钟）通过，`publish` 随即执行。
+- **两处更正**（都是我当天早些时候写进文档的话）：①「发版门 Linux 一格估算 26.5～30 分钟」——三次实跑是 22.0、25.6、28.7 分钟，最慢一次离原 30 分钟时限 1.3 分钟，时限保持 60；
+  ②「每发布一个版本，门的集合多一个版本」是错的——集合固定 8 个（七个固定历史版本加最新登记版，新版本登记后替换上一个最新版），是从 README 的一句话推出来的，没有读 `registry.ts` 的选择规则。四处文档已改。
+- **文档**：`docs/release-upgrade-rollback.md` §1（门的实测耗时、夹具 release 的作用与恢复步骤、说明写入时机的实测）、RFC-398 design §7.8、`docs/dev-gotchas.md`、`release.yml` 的注释。
+- **待办：登记 v0.20.0**（`docs/release-upgrade-rollback.md` §1「每次公开后立即登记」）。`registry.ts --write` 已能生成 81 个发布版、58 个构建的登记表（v0.20.0：结构版本 20，新 build key
+  `sha256:dbdbde6f…`；门的集合里 v0.20.0 替换 v0.19.3），但种子覆盖账本对新构建还缺三样，所以登记表**尚未入库**：结构版本 20 的元数据冻结文件 `seeds/epoch2/metadata-0020.json`；
+  `observation_projection_state` 的业务种子；18 张迁移元数据表的豁免（`exemptions.json` 按确切 build 批准，须用户对新 build 批准）。登记入库之前，下一次发版的前置检查与 `registry.ts --check` 会拒绝。
+
 ## 2026-12-02 v0.20.0 发版前复核：v0.19.2 的安装能否自动升级到当前 main（不走 RFC；发版门时限微调与文档）
 
 - **来由**：用户问「那现在发布0.20.0的话，0.19.2能确保自动迁移升级吗」。上一次发版（v0.19.3）正是在这一步出的事：生产（单二进制 + PostgreSQL）升级被拒，Release 已撤（见下文 RFC-398）。所以按将要发布的候选逐项核了一遍。
@@ -16,7 +40,7 @@
   - PostgreSQL 的结果与当天 SQLite 的结果按表比行数：252 张业务表里 250 张相同；另两张差的正是 11-27 为了让 v0.19.2 自己的一键迁移收下数据而从源里去掉的行（`user_permission_grants` 3 行、`committed_event_aggregate_heads` 417 行）。结果库 1375 MB，与 11-28 相同。
   - PostgreSQL 的源库是当天重建的：容器的数据在 tmpfs 上，11-30 Docker 重启后清空；用已发布的 v0.19.2 二进制对 11-27 同一份 SQLite 源重做一键迁移（102 秒、608,211 行，停在 `accepting-writes`）。
 - **被 v0.19.3 碰过的家目录**（生产 10 月的经历；两个全新安装的 v0.19.2 家目录，v0.19.3 用留存产物并按登记的 SHA-256 校验）：v0.19.3 `start` 在 SQLite 家目录上以 `This is an epoch-1 installation…` 退出、在一键迁移到 PostgreSQL 未 finalize 的家目录上以 `Finish or roll back RFC-349 operation…` 退出，两次都只留下 `gitguard/` 与 `logs/daemon.log`；随后候选 `start`，SQLite 6 秒升级完、8 秒开始应答，PostgreSQL 39 秒升级完（自动 finalize、自动建目标库与 scratch 库）、42 秒开始应答，SIGTERM 退出码 0。全新安装的 v0.19.2 家目录上候选第二次 `start` 不再升级，1.6 秒应答。
-- **查出并处置的一处**：`release.yml` 的 `upgrade-gate` 自 RFC-398 落地后没有在 tag 上跑过（上一次 tag 推送是 10-31 的 v0.19.3，那时还没有这个作业）。它的 Linux 一格把门集合八个版本的五种变体放在一个作业里串行；按五次夜间的实测，这些场景合计 23.8～27.4 分钟，加上约 2.5 分钟固定开销是 26.5～30 分钟，而作业时限正是 30 分钟。时限改为 60 分钟（`release.yml`；依据与后续处理写在 RFC-398 design §7.8 的更正里）。`registry.ts --check --candidate` 与 `preflight --tag` 两条命令也只出现在这个作业里，本机（macOS）跑过，Linux／Windows runner 上没有跑过。
+- **查出并处置的一处**：`release.yml` 的 `upgrade-gate` 自 RFC-398 落地后没有在 tag 上跑过（上一次 tag 推送是 10-31 的 v0.19.3，那时还没有这个作业）。它的 Linux 一格把门集合八个版本的五种变体放在一个作业里串行；按五次夜间的实测，这些场景合计 23.8～27.4 分钟，加上约 2.5 分钟固定开销是 26.5～30 分钟，而作业时限正是 30 分钟。时限改为 60 分钟（`release.yml`；依据与后续处理写在 RFC-398 design §7.8 的更正里）。`registry.ts --check --candidate` 与 `preflight --tag` 两条命令也只出现在这个作业里，本机（macOS）跑过，Linux／Windows runner 上没有跑过。（发版当天的结果见上一条：三次实跑 22.0～28.7 分钟；这两条命令在三个系统上都通过；另有两处估算之外的失败。）
 - **没有验证到的**：①`upgrade-gate` 作业本身没有实跑证据，Linux 一格的耗时是估算；②Linux arm64 没有升级验证（门与夜间跑的是 x86_64 Linux、arm64 macOS、x86_64 Windows）；③真实数据只跑了升级本身（`migrate`，与 `start` 走同一个会话），没有在升级后的真实数据上起服务——那会续跑真实任务、连到真实的代码托管；起服务这一步由 CI 的造数场景和本机全新安装的家目录覆盖；④PostgreSQL 的真实数据源少上面那 3 + 417 行，有普通用户的 PostgreSQL 安装由 CI 的 PostgreSQL 变体覆盖（普通用户在 PostgreSQL 上线后创建）；⑤Windows 上没有真实数据。
 - **发版时**：推 `v0.20.0` tag 即可，升级门三格都过才会公开；公开后按 `docs/release-upgrade-rollback.md` §1 登记 v0.20.0（`registry.ts --write`、种子、映射预言、覆盖账本），否则下一次发版的前置检查会拒绝。
 - **文档**：`docs/release-upgrade-rollback.md`（发版门耗时、12-02 复测、内存预留由 4 GB 改为 5 GB）；`docs/dev-gotchas.md`（只在 tag 上跑的作业没有平时的实跑证据；别改正在执行的 bash 脚本）。

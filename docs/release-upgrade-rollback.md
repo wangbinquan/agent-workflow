@@ -42,9 +42,28 @@ epoch-1 → epoch-2 升级：停止旧版本、保留备份、换二进制后直
 4. `publish` 依赖全部 build 与 upgrade-gate 成功，才以 `--clobber` 上传四个正式资产并取消草稿。
    任一门失败，新 release 保持 draft；已公开版本重跑失败时其旧资产保持原样。
 
-`upgrade-gate` 的三格并行，Linux 一格最长：按夜间同一校验器在同一批版本上的实测估算约 27～30 分钟，Windows 约 23 分钟，
-macOS 约 13 分钟（2026-12-02；门的集合每发布一个版本多一个版本，这几个数会随之增长）。作业时限 60 分钟。
-偶发失败直接重跑失败的作业即可，候选产物仍是本次运行的 artifact；需要改工作流或代码才能过的失败，要把 tag 移到修好的提交上重新推。
+`upgrade-gate` 的三格并行。v0.20.0 发版时的实测（门的集合 8 个版本）：Linux 一格 22～29 分钟（三次实跑 22.0、25.6、28.7），Windows 约 23～27 分钟，
+macOS 8～13 分钟。门的集合固定是 8 个版本：七个固定的历史版本加最新登记的那一个，新版本登记后替换上一个最新版。作业时限 60 分钟。
+与操作系统无关的两步（策略用例、风格检查）只在 Linux 一格跑。
+偶发失败直接重跑失败的作业即可（`gh run rerun <run> --failed`），候选产物仍是本次运行的 artifact，通过后 `publish` 接着执行；
+需要改工作流或代码才能过的失败，要把 tag 移到修好的提交上重新推——草稿 release 与已经写进去的说明会原样保留。
+
+**发版门与夜间依赖一个不公开的草稿 release：`upgrade-fixture-binaries`（标题 “Upgrade fixture binaries (not a release)”）。** 里面是已撤回的 v0.19.3 的三个二进制
+（`agent-workflow-v0.19.3-linux-x86_64`、`-macos-arm64`、`-windows-x86_64.exe`）。**不要发布它，也不要删除它**：发版门各格第一步的登记校验按 GitHub 给出的摘要核对这三个资产，
+缺了就报 `upgrade-fixture-binaries/… missing`；夜间把它们当作旧版本和反证候选（v0.20.0 登记之前，发版门也用它们验证从 v0.19.3 升级）。它若在运行中途消失，
+用到它的 Linux 与 macOS 作业在 v0.19.3 上以 `Asset download failed … release not found` 失败（Windows 会改为按 tag 源码构建，仍能通过）。
+它在 v0.20.0 发版过程中消失过一次（2026-12-03，原因没有查明，仓库里的工作流与工具对它都只读）。恢复办法：
+
+```bash
+# 原始产物在 v0.19.3 那次主 CI（run 41157876045）的 artifacts 里，保留到 2027-01-29；之后只能用另存的副本。
+gh run download 41157876045 -n agent-workflow-ubuntu-latest -D dl/linux     # 里面是 agent-workflow-linux-x86_64
+gh run download 41157876045 -n agent-workflow-macos-latest -D dl/macos      # agent-workflow-macos-arm64
+gh run download 41157876045 -n agent-workflow-windows-latest -D dl/windows  # agent-workflow-windows-x86_64.exe
+# 按上面的资产名改名，逐个与 releases.json 里 v0.19.3 的 sha256 比对一致后：
+gh release create upgrade-fixture-binaries --draft --title "Upgrade fixture binaries (not a release)" --notes "…"
+gh release upload upgrade-fixture-binaries agent-workflow-v0.19.3-linux-x86_64 agent-workflow-v0.19.3-macos-arm64 agent-workflow-v0.19.3-windows-x86_64.exe
+bun scripts/release-upgrade/registry.ts --check   # 登记表按 GitHub 给出的摘要核对这三个资产
+```
 
 ```bash
 git tag v1.2.3 && git push origin v1.2.3
@@ -52,6 +71,10 @@ git tag v1.2.3 && git push origin v1.2.3
 
 ⚠️ 自定义中文 release note **要等 workflow 完全跑完再** edit 进去，否则
 `generate_release_notes` 会覆盖（`CLAUDE.md` §工作准则）。
+
+v0.20.0 发版时的实测（2026-12-03）：现行工作流只在 release 不存在时由 `create-release` 用 `--generate-notes` 建草稿，其后的 `build`、`upgrade-gate`、`publish`
+都不改标题与说明，tag 移到新提交后重新触发也原样保留。那一次的说明是在草稿阶段写入的（`gh release edit <tag> --draft --title … --notes-file …`，
+`--draft` 明确保持草稿），所以公开的那一刻、订阅者收到的通知里就是最终内容；工作流结束后复核过，没有被覆盖。无论哪种做法，工作流结束后都要再看一眼说明。
 
 **每次公开后立即登记该发布版**（完整本地 tags、`gh` 读取权限、Bun 1.4.3）：
 
