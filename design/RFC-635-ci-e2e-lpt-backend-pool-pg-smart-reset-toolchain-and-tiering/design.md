@@ -316,3 +316,19 @@
    - `packages/frontend/tests/e2e-visual-infrastructure.test.ts`
    - `docs/env-flags.md`（登记 `AW_E2E_LEASE_MS`、`AW_E2E_RETRY_BACKOFF_CAP_MS`、`AW_E2E_SQLITE_SYNC_OFF`，更新 `AW_TEST_FIXTURE_CACHE_DIR` 说明）
 3. **集中验证（严格遵守硬规则 1）**：先完成 Track A–E 全部实现与全部测试用例编写，再统一执行本地验证 → 独立只读功能实现门 → 推送托管全模式验收 → 刷新三份 timing 基线并落档 `acceptance.md`。
+
+## 6. 验收期修订（2026-12-02，托管验收之后）
+
+托管验收查出的问题与处置见 [acceptance.md](./acceptance.md) §4。其中改变了本设计的有下面几处，以此为准：
+
+1. **§4.5 第 1 条：`backend-macos-nightly` 用 `--workers=2`，不是 3；`timeout-minutes: 40`。** macOS 机器是 3 核、7 GB。3 个 worker 时，起真 daemon 和跑整条场景的用例抢不到 CPU（run `46838438935` 分片 5、6 的 30 秒超时）。
+2. **`scripts/ci/run-backend-shard.ts` 新增一条调度规则：内存大户在小内存机器上单独先跑。**
+   - `MEMORY_HEAVY_BACKEND_TEST_FILES`：自己的进程要几个 GB 的用例文件，目前只有 `architecture/rfc629-shared-program-guards.test.ts`（建两个带类型检查器的 TypeScript program，单独 3.5 GB）。
+   - 机器内存小于 `LOW_MEMORY_RUNNER_BYTES`（12 GiB）且 `--workers` 大于 1 时，`splitMemoryHeavyUnits` 把这些文件从所在的批里取出来，各自成为一个 `exclusive` 批；调度器先逐个跑完 `exclusive` 批，再启动 worker 池。文件沿用原批的隔离方式与环境变量。
+   - 16 GB 的 Ubuntu 机器上不触发，§2.1 / §2.6 描述的调度不变。
+   - 每个批的汇总行多一项 `peak rss`（子进程的内存峰值）。
+   - 这条规则是为 D5 补的：6 片多 worker 的布局让分片 2 的共享只读批（4.5 GB）与别的 worker 同时运行，7 GB 的机器换页，批内用例超时。
+3. **§4.4：`ci-timings.yml` 判断 `e2e-linux-only-ci` 时，被跳过的 macOS / Windows 作业按未展开的矩阵作业名识别。** 被作业级 `if` 跳过的矩阵作业在 jobs API 里只列一条，名字里是字面的 `${{ matrix.os }}`，不带操作系统名。
+4. **`packages/backend/tests/rfc213-restore.test.ts` 不再用 `test.concurrent`**（RFC-632 引入）。macOS 上 `bun test` 的并发用例里子进程的退出可能收不到，备份会卡到用例超时；确切触发条件没有查到，所以只去掉这份文件的并发。
+5. **§3 C2：`packages/frontend/tests/setup.ts` 在每个用例之后、每个文件前后复位 react-dom 的指针状态。** `dom-shared`（`isolate: false`）里同一 worker 的文件共用一份 react-dom，前一个用例留下的「鼠标按下」会让后面用例的 `onSelect` 不触发。
+6. **§1.4 A4：`e2e/workflow-matrix.spec.ts` 并发预跑的单任务等待上限是 120 秒**（助手默认 45 秒，慢的 Windows 机器上不够）。

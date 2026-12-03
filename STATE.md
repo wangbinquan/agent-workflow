@@ -1,4 +1,11 @@
-## 2026-11-29 RFC-635 CI 全链路二次深度提速——E2E LPT 与去录屏、后端应用批跑池与 PG 脏表重置、原生工具链及精准分层（In Progress；`design/RFC-635-ci-e2e-lpt-backend-pool-pg-smart-reset-toolchain-and-tiering/`）
+## 2026-12-02 下拉列表在窄处弹出时把整页横向撑开（缺陷修复，不走 RFC；`746b6d580`）
+
+- **现象**（用户实报）：运行观测页的「只看」下拉框一弹出，页面被横向撑开、滚走。
+- **原因**：传送到 `body` 的弹层用 `position: absolute` 从触发器左边缘起排；选项比触发器宽、触发器又靠右时，列表伸出视口，撑大了文档宽度。所有用 `usePopoverPosition` 的弹层都受影响。
+- **处置**：`usePopoverPosition` 在同一次提交内量出弹层宽度，放不下时向左收回、不超出视口；`.select__listbox` 与 `.user-picker__results` 的宽度改为不随位置变化（`width: max-content` 加上限）。控件的位置按用户的意思没有挪。
+- **测试**：`tests/use-popover-position.test.ts`（定位规则、窗口变宽变窄时重新摆放、样式里的宽度规则）；`e2e/rfc630-observability-aspects.spec.ts` 的「the "only" picker opens inside the viewport and the page does not move sideways」。`visual-regression-nightly` `46901530336` 通过。
+
+## 2026-11-29 RFC-635 CI 全链路二次深度提速——E2E LPT 与去录屏、后端应用批跑池与 PG 脏表重置、原生工具链及精准分层（Done；`c66acf604` / `bcb662220` / `217470fc7` / `c17cc6f46` / `66aaa1f6b` / `cbb791d4c` / `30d47d0e1` / `7c556d64b` / `dcf5ac8ca` / `11ff21019`；`design/RFC-635-ci-e2e-lpt-backend-pool-pg-smart-reset-toolchain-and-tiering/`）
 
 - **来由**：RFC-634 收口后，用户 2026-11-29 询问「你继续看下，还有没有下一步优化手段」，审阅基于 RFC-634 托管实测与全仓二次深度剖析给出的 Track A–D（17 项零质量妥协主线）与 Track E（原生 `oxlint-tsgolint`/`tsgo`、纯前端跳过跨 OS `os-core` E2E、`--only-shell` 与 `vmThreads`）后指令「全部推进直到完成实现并上库」。
 - **现状**：Track A–E 全部生产代码、脚本、14 份 workflow 与测试用例均已完成，本地集中验证通过（RFC-635 零错零警），独立只读功能实现门 Round 3 **PASS（0 P0 / 0 P1 / 0 P2）**；待同树并发 RFC-633 在制品就绪后上库并执行托管 CI / Nightly 验收与 timings 刷新。
@@ -10,7 +17,12 @@
   - **纯前端档跑完后计时刷新失败**（run 46914422530）：被 `if` 跳过的矩阵作业在 API 里只列一次，名字是没展开的 `${{ matrix.os }}`，`ci-timings.yml` 按操作系统名去数 macOS / Windows 作业，一个也数不到，于是走了 8 片的分支，报「Expected all 8 E2E timing artifacts」。识别改为同时认未展开的名字，用例换成托管 API 真实返回的作业名。
   - **Windows 全量端到端里工作流矩阵的预跑等待**：预跑改成并发之后，最重的场景在慢机器上超过助手默认的 45 秒（run 46901637514 分片 3/4，重试同样失败）。预跑的单任务上限放到 120 秒；等待失败的信息改为先给状态（原来整行被工作流快照占满，日志截断后看不到状态）。
   - 验收期间 macOS 机器紧张，多个作业因“没有分到机器”被取消（不是用例失败）；macOS 相关的工作流改为逐个触发。
-  - 进行中：各模式 CI 与全部夜间工作流的通过样本、三份计时基线刷新、`acceptance.md`。
+  - **完结（2026-12-02）**：计划列出的主 CI 各档位、`ci-timings` 各分支与全部夜间 / 平台工作流都有通过的托管样本，三份计时基线已刷新（`7c556d64b`），见 `acceptance.md`。
+    - 接手后还修了：矩阵类端到端规格并发预跑的等待上限（四个助手统一 120 秒，`30d47d0e1`）、Windows / macOS 上三条重试才过的端到端用例（`dcf5ac8ca`、`11ff21019`）、`system-mocks` 两条既有用例的时序依赖（`3c8b3833a`、`6d440b5dd`）。
+    - 实测（runner 分钟，RFC-634 → 现在）：`full` 139.80 → 112.38～132.80（三次，最后一次全绿的是 126.85），`standard` 62.72 → 56.10～59.12，纯前端 47.82 → 28.18，只改用例文件的定向档约 5，`backend-macos-nightly` 148.70 → 92.11。
+    - **没有达到提案估计的**：`lint` 作业、视觉回归、`backend-full-nightly`（132.62 → 126.73）、`e2e-cross-os-nightly`（62.93 → 66.88～72.38，变慢）。逐项见 `acceptance.md` §3.2。
+    - **没有刷新的**：端到端基线里夜间全量档的 macOS / Windows 条目。三次 `e2e-cross-os-nightly` 都通过，但各有 1～2 条用例重试才过，计时刷新按规则拒收。
+    - **没有查清的**（`acceptance.md` §6）：macOS 上 `bun test` 并发用例里子进程退出收不到的确切触发条件；计时基线档一次没有日志的 15 分钟超时；Windows 上运行时矩阵「超时」场景有一次 120 秒未结束；`rfc490` 脑图规格的一次偶发失败（与本 RFC 无关，未处置）。
 
 ## 2026-11-29 RFC-634 CI PostgreSQL 内存引擎调优、后端调度与冷启动治理、前端双层并发、E2E/视觉加速及精准分层（Done；`a192aa0a5` / `ab4dadfb5` / `9069b04a8` / `25c7970c9` / `c545e91c9` / `e7267c7cf` / `7e73c2583` / `bc37095c1`；`design/RFC-634-ci-pg-tmpfs-scheduler-vitest-e2e-and-tiering-acceleration/`）
 
@@ -22,7 +34,7 @@
   - `mode=standard` 纯 `e2e/**` B2 快通道（`c545e91c9` / `CI` run `46306024334` attempt 1 19/19 全绿）：端到端 **6m 23s**、累计 **39.65 runner-min**（较 RFC-632 standard **−39.4%**），1 片后端快通道 **2m 19s**、前端契约 **27s**、`lint` **1m 58s**，`ci-timings` `46306622062`（`e2e-only-ci`）通过；前端设施变更 `7e73c2583`（`CI` `46309900656` 20/20，2 片全量前端 **2m 18s / 2m 48s = 5.10m**，较 RFC-632 3 片 **−25.3%～−37.3%**）。
   - `backend-full-nightly`（`9069b04a8` / run `46301039856` attempt 1 20/20 全绿）：**7m 53s / 132.62 runner-min**（较 RFC-632 14m 43s / 155.80m **−46.4% 墙钟 / −14.9% 算力**；`ci-timings` `46301790510` `full-nightly`）；`e2e-cross-os-nightly`（`7e73c2583` / run `46310728435` attempt 1 13/13 全绿、**534 macOS + 528 Win 零重试**）：**9m 14s / 62.93 runner-min**（较 RFC-632 23m 29s / 74.73m **−60.7% 墙钟 / −15.8% 算力**；`ci-timings` `46311620667` `0/4/4` `status=updated`）；`visual-regression-nightly`（`46303824178` **2m 55s / 2.83m**，59/59 实测 102s，较 RFC-632 **−28%～−37%**）；`windows-platform`（`46303824187` **2m 28s / 3.95m**，较 RFC-632 8m 25s–10m 48s **−70.7%～−77.2%**）；`maintenance-soak-nightly`（`46297068451`）与 `integration-opencode`（`46297068382`）均通过。托管验证期暴露的 6 处问题均已修复复验并保留于 `acceptance.md` §4。`mode=docs-only` 随本收尾文档提交经 `docs-fast-gate`（精简安装 + 4-worker 并行）+ `ci-required` 与 `skip-docs-only` 复核。
 
-## 2026-11-29 RFC-633 运行观测全量统计——固定周期后台增量、实时显示，自定义周期全量现算（In Progress；`design/RFC-633-observability-complete-live-statistics/`）
+## 2026-11-29 RFC-633 运行观测全量统计——固定周期后台增量、实时显示，自定义周期全量现算（Done；`47283934d` / `73daf97ac` / `ab42d097f` / `3a44be2aa` / `1ca842b0a`；`design/RFC-633-observability-complete-live-statistics/`）
 
 - **来由**：用户 2026-11-29 看到明细下“搜索与排序覆盖的是统计到的最近 2000 个”，问“一周有10000个任务呢”，随后定方向「不应该有这个限制，针对固定周期的统计，应该后台增量计算，实现实时显示，针对自定义周期，也要统计全面，但是可以界面显示进度条来说明统计中」。三轮澄清的决定见 proposal §11（含一处更正：价格规则保持现状）。
 - **方案**：
@@ -48,7 +60,7 @@
 - **接手复核（2026-12-02）**：第一版（`47283934d` 及其后的修复提交）上库后换人接手，用户要求「接手 RFC-633 并推进到完结，可以回顾下之前的实现是否有问题」。
   - **做了什么**：九路只读检视加逐条读码核实；用实现前的提交 `221eeba5b` 与 HEAD 在同一份数据上经 HTTP 对照约 5,500 个请求；本机开发库升级回填验证；SQLite 52 万单元夹具上量冷算。
   - **结果**：约 40 处功能缺陷已修并各带回归用例（清单见 plan §4.4；设计原文的更正见 design §17）。典型的几处：升级后“当前”可能一直不可用、租约过期后旧数据盖掉新数据、从未投影成功的任务让实际消耗与自定义周期永久失败、宿主任务早于交办归档丢数据、只能看部分的账号在量大时任务越堆越多、已完成的自定义结果再打开要从头重算。
-  - **没有达到、待用户决定**：proposal §6 的速度目标在目标规模下没有全部达到——冷开（第一次打开、换范围、换“只看”）在 SQLite 近 90 天约 3.7～7.4 秒、PostgreSQL 近 7 天起 2.8～27 秒；第一版以结果缓存命中的 1～6 毫秒记为达标。design §16 规定这种情况的退路（预聚合）是新设计，须回设计门并由用户确认。另有两处未登记的口径差异待确认（proposal §5 末）。选项见 plan §4.4「待用户决定」。**在用户决定之前本 RFC 保持 In Progress。**
+  - **没有达到、待用户决定**：proposal §6 的速度目标在目标规模下没有全部达到——冷开（第一次打开、换范围、换“只看”）在 SQLite 近 90 天约 3.7～7.4 秒、PostgreSQL 近 7 天起 2.8～27 秒；第一版以结果缓存命中的 1～6 毫秒记为达标。design §16 规定这种情况的退路（预聚合）是新设计，须回设计门并由用户确认。另有两处未登记的口径差异待确认（proposal §5 末）。选项见 plan §4.4。**用户 2026-12-02 的决定**：「你审视看是不是所有类型CI都通过了，通过了就done，接受当前的性能规格」——proposal §6 与 AC-3 / AC-4 / AC-11 已按实测改写，预聚合不在本 RFC 内；两处口径差异用户没有单独表态，随收口按现状保留。
   - **托管 CI（`3a44be2aa`，run 46883743793）**：类型检查与 lint、静态检查、后端四个分片、真实 PostgreSQL、前端分片 1/2、三个系统的构建、三个系统的 Playwright 全部通过；视觉回归（run 46883743774）通过。红了一格：前端分片 2/2 的 4,050 个用例里 1 个失败——`tests/form.test.tsx` 的「TextArea preserves ref forwarding…」，`onSelect` 没有触发。**归因：不是这次提交的改动**。它、它测的组件、`vitest.config.ts` 都不在提交里；按该次运行的种子把排在它前面的 25 个 `dom-shared` 文件放进同一个 worker，本地复现，逐个重放定位到三个同样不在提交里的文件（`canvas-edge-inspector`、`rfc616-settings-process-insight`、`intent-list-inline`），各有一处没有配对的 `fireEvent.mouseDown`，在 `isolate: false` 的 `dom-shared` 项目（RFC-634 / RFC-635）里把 react-dom 的 `mouseDown` 标志带给下一个文件。按 CLAUDE.md 没有代改、没有重跑追绿；证据、机理与定位配方记在 `docs/dev-gotchas.md` 文末一节。**后继证据**：紧接着的纯文档提交 `0eddd9206`（父提交就是 `3a44be2aa`，差异只有 `STATE.md`、RFC-633 的 `plan.md`、`docs/dev-gotchas.md` 三个文档）触发的仍是完整档 CI（run 46886353254），全部通过，包括前端两个分片与 `CI required`。它证明这份代码在另一个随机种子下是绿的；那个用例的问题本身还在，以后任何一次推送都可能再撞上。
   - **满量严格模式**（`AW_PERF_STRICT=1`，不在任何工作流里，只能手工跑）：SQLite 一侧（52 万个单元）在本机跑了 6 遍——当前代码 4 遍、接手前的 `36edfe261`（导出到临时目录）2 遍，新旧交替。冷算、统计任务、回填吞吐接手前后没有差别；“变化到页面可见”接手后只在第一个样本上慢 0.3 秒，是用例拨过时钟后量到了“重新打开页面”，用例已加预热（`rfc633-scale-and-load.test.ts`），改后 p95 1.31 秒；“回填中事件循环最大卡顿 ≤ 100 毫秒”6 遍里 2 遍超限（325、428 毫秒，新旧各一遍，卡住的是一条不耗 CPU 的语句在等待），这条断言在本机不稳定。PostgreSQL 520 万一侧本机跑不动，没有重跑。对照表与逐项“达到 / 没达到”的清单在 plan §4.4。
   - **`1ca842b0a`（规模用例加预热）的 CI**（run 46896646921，按改动范围走的是只跑被改用例的一档）：通过；被改的 `rfc633-scale-and-load.test.ts` 在 SQLite 与 PostgreSQL 上各跑了一遍默认规模，都通过。main 在这个提交上是绿的。

@@ -24,6 +24,6 @@
 - [x] Track C（C1–C2）全部实现与测试就绪
 - [x] Track D & E（D1–D5、E1–E3）全部实现与测试就绪
 - [x] 集中验证通过且独立只读功能实现门 PASS（Round 3 PASS，0 P0 / 0 P1 / 0 P2）
-- [ ] 托管 `CI` 全模式（`full` / `standard` / 纯前端 / 定向单测 / `docs-only`）与 `ci-timings` 全分支一次或修复后全绿
-- [ ] 托管 `backend-full-nightly`、`e2e-cross-os-nightly`、`backend-macos-nightly`、`visual-regression-nightly`、`windows-platform`、`e2e-full-nightly`、`e2e-webkit-nightly` 全绿
-- [ ] 刷新三份 `.github/*-timings.json` 并落档 `acceptance.md`、`proposal.md`/`plan.md`/`design/plan.md`/`STATE.md` 更新为 `Done`
+- [x] 托管 `CI` 全模式（`full` / `standard` / 纯前端 / 定向单测 / 计时基线 / `docs-only`）与 `ci-timings` 全分支一次或修复后全绿（[acceptance.md](./acceptance.md) §1.1、§2）
+- [x] 托管 `backend-full-nightly`、`e2e-cross-os-nightly`、`backend-macos-nightly`、`visual-regression-nightly`、`windows-platform`、`e2e-full-nightly`、`e2e-webkit-nightly` 全绿（[acceptance.md](./acceptance.md) §1.2；其余夜间工作流同表）
+- [x] 刷新三份 `.github/*-timings.json` 并落档 `acceptance.md`、`proposal.md`/`plan.md`/`design/plan.md`/`STATE.md` 更新为 `Done`（2026-12-02，由接手者完成）
