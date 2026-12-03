@@ -18,9 +18,15 @@
 - **两处更正**（都是我当天早些时候写进文档的话）：①「发版门 Linux 一格估算 26.5～30 分钟」——三次实跑是 22.0、25.6、28.7 分钟，最慢一次离原 30 分钟时限 1.3 分钟，时限保持 60；
   ②「每发布一个版本，门的集合多一个版本」是错的——集合固定 8 个（七个固定历史版本加最新登记版，新版本登记后替换上一个最新版），是从 README 的一句话推出来的，没有读 `registry.ts` 的选择规则。四处文档已改。
 - **文档**：`docs/release-upgrade-rollback.md` §1（门的实测耗时、夹具 release 的作用与恢复步骤、说明写入时机的实测）、RFC-398 design §7.8、`docs/dev-gotchas.md`、`release.yml` 的注释。
-- **待办：登记 v0.20.0**（`docs/release-upgrade-rollback.md` §1「每次公开后立即登记」）。`registry.ts --write` 已能生成 81 个发布版、58 个构建的登记表（v0.20.0：结构版本 20，新 build key
-  `sha256:dbdbde6f…`；门的集合里 v0.20.0 替换 v0.19.3），但种子覆盖账本对新构建还缺三样，所以登记表**尚未入库**：结构版本 20 的元数据冻结文件 `seeds/epoch2/metadata-0020.json`；
-  `observation_projection_state` 的业务种子；18 张迁移元数据表的豁免（`exemptions.json` 按确切 build 批准，须用户对新 build 批准）。登记入库之前，下一次发版的前置检查与 `registry.ts --check` 会拒绝。
+- **待办：登记 v0.20.0**（`docs/release-upgrade-rollback.md` §1「每次公开后立即登记」）——**没有做完，登记表尚未入库**。手册上的三条命令对这个版本走不通，原因是工具而不是数据：
+  - `registry.ts --write` 本身没问题：81 个发布版、58 个构建；v0.20.0 是结构版本 20、新 build key `sha256:dbdbde6f…`；门的集合里 v0.20.0 替换 v0.19.3；夜间多一片 `linux-v0.20.0`，L1 多一个构建（SQLite 与 PostgreSQL）。
+  - 卡在种子账本与 L1 构建助手（`scripts/release-upgrade/lib/seed-epoch2.ts`、`lib/seed-ledger.ts`、`tests/helpers/releaseUpgrade/build.ts` 的 `installNative`）：它们只安装“这个发布版自己那一个结构历史文件”、只灌“同号那一个种子文件”。
+    这对结构版本 0 的 v0.19.3 成立（0000 是完整基线），对结构版本 20 的 v0.20.0 不成立——各历史文件的 `statements` 是相对上一版的一步（0020 只有 1 条语句），完整结构在 0000～0020 的累积里，种子也分在 `0000.json`～`0020.json` 21 个文件里。
+    直接跑的结果是只建出 23 张表、18 张元数据表为空。（上一版记录里写的「缺 `observation_projection_state` 的业务种子」不对：`0020.json` 里有它的 5 行，那一行报错是结构没建全的连带现象。）
+  - 要做的：①工具支持“结构版本 N 的新结构发布版”——基线加第 1～N 步，各步的种子依次灌入；②`seeds/epoch2/metadata-0020.json`（元数据声明自 0000 起没有变过，各版本目录的 `metaDigest` 相同；文件已备好）；
+    ③新构建的 L1 矩阵用例（SQLite、PostgreSQL 各一）与相应守卫（矩阵名册、豁免的数量与日期）；④18 张迁移元数据表的豁免须**用户按新 build 批准**（`exemptions.json` 只认确切 build，不能沿用 v0.19.3 那一批）；⑤重写 `coverage.json`。
+  - 已生成的登记表与 `metadata-0020.json` 存在仓库外（本机 `~/aw-rfc626-run/registration-v0.20.0/`），工作树是干净的。
+  - 影响：登记入库之前 `registry.ts --check` 失败，**下一次发版的门第一步会拒绝**；主 CI 与夜间用的是已入库的登记表，不受影响。
 
 ## 2026-12-02 v0.20.0 发版前复核：v0.19.2 的安装能否自动升级到当前 main（不走 RFC；发版门时限微调与文档）
 
