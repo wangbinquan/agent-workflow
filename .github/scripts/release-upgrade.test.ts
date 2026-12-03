@@ -1,6 +1,6 @@
 // RFC-398: these checks are also run by the workflows before real binary verification.
 import { expect, test } from 'bun:test'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parse } from 'yaml'
@@ -21,7 +21,7 @@ import {
   tagSourceArchive,
 } from '../../scripts/release-upgrade/lib/binaries'
 import { printedDatabaseStatements } from '../../scripts/release-upgrade/lib/postgresql'
-import { FIXTURES, readRegistry } from '../../scripts/release-upgrade/lib/io'
+import { FIXTURES, REPO_ROOT, readRegistry } from '../../scripts/release-upgrade/lib/io'
 import {
   l1StartFiles,
   l1StartChildEnv,
@@ -623,6 +623,11 @@ test('the profile PATCH sends gitName only to releases whose schema accepts it',
 
 // Old PostgreSQL releases may fail their own task writes after their one-click migration; the
 // scenario tolerates only the recorded exact message, and each one must exist in that release.
+//
+// The working directory is REPO_ROOT, a native path. Release run 47018456203 (the first v0.20.0
+// tag) failed its Windows gate here and nowhere else: the directory was the `pathname` of a file
+// URL built from this module's URL, which on Windows is `/D:/a/...`, so git could not be started
+// and every tag read as "not found". The file had only ever run on Linux and macOS.
 test('recorded old PostgreSQL task defects are exact messages from each release source', () => {
   const tags = Object.keys(OLD_POSTGRESQL_TASK_DEFECTS)
   expect(tags).toEqual(['v0.18.18', 'v0.18.19', 'v0.19.0', 'v0.19.1', 'v0.19.2', 'v0.19.3'])
@@ -630,13 +635,34 @@ test('recorded old PostgreSQL task defects are exact messages from each release 
     const grep = spawnSync(
       'git',
       ['grep', '-l', '-F', defect.signature, tag, '--', 'packages/backend/src'],
-      {
-        cwd: new URL('../..', import.meta.url).pathname,
-      },
+      { cwd: REPO_ROOT },
     )
+    // A git that could not be started is reported as such, not as a missing message.
+    expect({ tag, started: grep.error === undefined }).toEqual({ tag, started: true })
     expect({ tag, found: grep.status === 0 && grep.stdout.toString().trim().length > 0 }).toEqual({
       tag,
       found: true,
     })
   }
+})
+
+// The same mistake anywhere else in the release tooling would surface the same way: on the
+// Windows leg of a release, with nothing published. A file URL's `pathname` is not a path there.
+test('release tooling derives no filesystem path from a file URL pathname', () => {
+  const sources = (directory: string) =>
+    readdirSync(join(REPO_ROOT, directory))
+      .filter((name) => name.endsWith('.ts'))
+      .map((name) => `${directory}/${name}`)
+  const files = [
+    ...sources('.github/scripts').filter((file) => file.includes('release-upgrade')),
+    ...sources('scripts/release-upgrade'),
+    ...sources('scripts/release-upgrade/lib'),
+  ]
+  expect(files).toContain('.github/scripts/release-upgrade.test.ts')
+  expect(files).toContain('scripts/release-upgrade/verify.ts')
+  expect(files).toContain('scripts/release-upgrade/lib/io.ts')
+  const offenders = files.filter((file) =>
+    /import\.meta\.url\s*\)\s*\.pathname/.test(readFileSync(join(REPO_ROOT, file), 'utf8')),
+  )
+  expect(offenders).toEqual([])
 })

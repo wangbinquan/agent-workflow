@@ -153,10 +153,17 @@ jobs:
           set -euo pipefail
           bun scripts/release-upgrade/registry.ts --check --candidate "$GITHUB_REF_NAME"
           bun .github/scripts/release-upgrade.ts preflight --tag "$GITHUB_REF_NAME"
+      # The next two checks do not depend on the operating system, and Linux is where they run
+      # every day (the nightly's plan job; format and lint in the main CI). On the other two legs
+      # this job would be their only run anywhere, so a mistake that only shows there would be
+      # found on release day: the first v0.20.0 tag (run 47018456203) failed its Windows leg on a
+      # path written in the policy test, with the upgrade itself not yet started.
       - name: Check verifier policies
+        if: runner.os == 'Linux'
         shell: bash
         run: bun test ./.github/scripts/release-upgrade.test.ts
       - name: Check upgrade tooling style
+        if: runner.os == 'Linux'
         shell: bash
         run: |
           bunx prettier --check .github/workflows/release.yml .github/workflows/release-upgrade-nightly.yml .github/scripts/release-upgrade*.ts scripts/release-upgrade/verify.ts scripts/release-upgrade/scenario.ts scripts/release-upgrade/lib/{binaries,client,daemon,postgresql}.ts
