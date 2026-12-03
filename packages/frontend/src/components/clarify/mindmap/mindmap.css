@@ -375,6 +375,21 @@
   box-shadow: none;
   gap: var(--space-4);
 }
+/* The questionnaire marks its active card with a tint and inset rails (styles.css). Here
+   the form has no card of its own and its options sit flush with its edges, so that
+   chrome only showed through the gaps between them, as stray blue ticks. */
+.mindmap-workspace__detail .clarify-question:focus,
+.mindmap-workspace__detail .clarify-question:focus-within {
+  background: transparent;
+  box-shadow: none;
+}
+/* The form is where the digit keys work, so a keyboard user still sees that it has
+   them. The ring is drawn around the form: the reader's content padding leaves room. */
+.mindmap-workspace__detail .clarify-question:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+  border-radius: 10px;
+}
 .mindmap-workspace__detail .clarify-question__options {
   gap: 10px;
 }

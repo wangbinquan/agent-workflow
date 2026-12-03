@@ -1210,6 +1210,8 @@ export function ClarifyDetailPage() {
             followupRunning={followup.running?.target}
             followupFailure={followup.failure}
             categoryPaths={mindmapCategoryPaths}
+            // Only a first round reads its categories from the task's frozen workflow.
+            categoriesPending={roundIteration === 0 && taskQuery.isPending}
             taskInputs={mindmapTaskInputs}
             onChange={updateAnswer}
             onFollowup={startFollowup}

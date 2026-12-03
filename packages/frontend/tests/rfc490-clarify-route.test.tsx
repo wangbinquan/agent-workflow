@@ -251,6 +251,70 @@ describe('configured categories reach the workspace in the first round only', ()
     expect(screen.queryByText('No questions yet')).toBeNull()
   })
 
+  // 2026-12-03 hands-on review: the canvas took its first view (scale and position) from
+  // the map it had when the round answered, before the task — and with it the configured
+  // categories — had. The map then grew and the view stayed: 95.6% instead of the 85% the
+  // whole map opens at, depending on which request answered first.
+  /** Serves the round at once and the task only when the returned function is called. */
+  function serveHoldingTask(session: ClarifyRound) {
+    let release!: () => void
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    serve(session, { task: task({ categories }) })
+    const answer = vi.mocked(globalThis.fetch).getMockImplementation()!
+    vi.mocked(globalThis.fetch).mockImplementation(async (url, init) => {
+      const path = typeof url === 'string' ? url : url.toString()
+      if (path.includes(`/api/tasks/${session.taskId}`) && !path.includes('/questions')) await held
+      return answer(url, init)
+    })
+    return release
+  }
+
+  test('first round: the canvas is held until the task has answered with the categories', async () => {
+    const release = serveHoldingTask(round())
+    renderRoute()
+    // The round is on screen with its outline; only the map is waiting.
+    expect(await screen.findByRole('treeitem', { name: /Pick DB/ })).toBeTruthy()
+    expect(screen.getByTestId('mindmap-categories-loading')).toBeTruthy()
+    expect(screen.queryByRole('img', { name: 'Test map' })).toBeNull()
+    expect(screen.queryByRole('treeitem', { name: /^Reliability/ })).toBeNull()
+    release()
+    // The canvas arrives together with the gaps it was waiting for.
+    expect(await screen.findByRole('img', { name: 'Test map' })).toBeTruthy()
+    expect(screen.queryByTestId('mindmap-categories-loading')).toBeNull()
+    expect(within(row(/^Reliability/)).getByText('No questions yet')).toBeTruthy()
+  })
+
+  test('a later round has no configured categories to wait for', async () => {
+    const release = serveHoldingTask(round({ iteration: 1 }))
+    renderRoute()
+    expect(await screen.findByRole('treeitem', { name: /Pick DB/ })).toBeTruthy()
+    expect(screen.getByRole('img', { name: 'Test map' })).toBeTruthy()
+    expect(screen.queryByTestId('mindmap-categories-loading')).toBeNull()
+    release()
+    expect(await screen.findByTestId('clarify-detail-task-name')).toBeTruthy()
+    expect(screen.getByRole('img', { name: 'Test map' })).toBeTruthy()
+  })
+
+  test('a task that cannot be read does not hold the canvas back', async () => {
+    serve(round())
+    const answer = vi.mocked(globalThis.fetch).getMockImplementation()!
+    vi.mocked(globalThis.fetch).mockImplementation(async (url, init) => {
+      const path = typeof url === 'string' ? url : url.toString()
+      if (path.includes('/api/tasks/task_a') && !path.includes('/questions'))
+        return new Response(JSON.stringify({ code: 'not-found', message: 'gone' }), {
+          status: 404,
+          headers: { 'content-type': 'application/json' },
+        })
+      return answer(url, init)
+    })
+    renderRoute()
+    expect(await screen.findByRole('img', { name: 'Test map' })).toBeTruthy()
+    expect(screen.queryByTestId('mindmap-categories-loading')).toBeNull()
+    expect(row(/Pick DB/)).toBeTruthy()
+  })
+
   test('first round without configured categories is just the questions', async () => {
     serve(round(), { task: task() })
     const { qc } = renderRoute()

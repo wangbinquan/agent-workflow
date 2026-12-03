@@ -8,8 +8,10 @@ import {
   resizeMindmapCamera,
   revealMindmapPoint,
   screenToWorld,
+  wheelZoomFactor,
   worldToScreen,
   zoomMindmapAt,
+  MINDMAP_WHEEL_ZOOM_STEP,
 } from '@/lib/clarify/mindmap/geometry'
 import { indexMindmapLayout, layoutMindmap } from '@/lib/clarify/mindmap/layout'
 import { drawMindmap, hitMindmap } from '@/lib/clarify/mindmap/draw'
@@ -95,6 +97,37 @@ describe('RFC-372 canvas geometry', () => {
     const next = revealMindmapPoint(camera, { x: 10000, y: -2000 }, viewport)
     expect(next.zoom).toBe(camera.zoom)
     expect(worldToScreen({ x: 10000, y: -2000 }, next)).toEqual({ x: 400, y: 300 })
+  })
+  // Regression lock for the 2026-12-03 hands-on review: with Ctrl/⌘ held, one notch of a
+  // mouse wheel (deltaY 120) took the map from 85% to 222%, because the notch was fed to
+  // the same exponent as the small steps of a trackpad pinch.
+  it('limits one wheel event to a single zoom step and reads lines and pages as pixels', () => {
+    expect(MINDMAP_WHEEL_ZOOM_STEP).toBe(1.25)
+    // A mouse wheel notch, either way.
+    expect(wheelZoomFactor(-120, 0, 600)).toBeCloseTo(1.25, 10)
+    expect(wheelZoomFactor(120, 0, 600)).toBeCloseTo(0.8, 10)
+    expect(wheelZoomFactor(-100000, 0, 600)).toBeCloseTo(1.25, 10)
+    // A trackpad pinch arrives in small steps: they keep their rate.
+    expect(wheelZoomFactor(-4, 0, 600)).toBeCloseTo(Math.exp(0.032), 10)
+    expect(wheelZoomFactor(4, 0, 600)).toBeCloseTo(Math.exp(-0.032), 10)
+    expect(wheelZoomFactor(-20, 0, 600)).toBeCloseTo(Math.exp(0.16), 10)
+    // The same notch reported as 3 lines or as one page is the same step …
+    expect(wheelZoomFactor(-3, 1, 600)).toBeCloseTo(1.25, 10)
+    expect(wheelZoomFactor(1, 2, 600)).toBeCloseTo(0.8, 10)
+    // … and one line is 16 px, not one.
+    expect(wheelZoomFactor(1, 1, 600)).toBeCloseTo(Math.exp(-0.128), 10)
+    // Nothing to do, or nothing usable: the scale stays.
+    expect(wheelZoomFactor(0, 0, 600)).toBe(1)
+    expect(wheelZoomFactor(Number.NaN, 0, 600)).toBe(1)
+    expect(wheelZoomFactor(1, 2, Number.NaN)).toBe(1)
+    // Applied at the pointer, the notch moves 85% to 106%, where it used to give 222%.
+    const camera = { x: 417, y: 64, zoom: 0.85 }
+    const next = zoomMindmapAt(camera, { x: 400, y: 300 }, wheelZoomFactor(-120, 0, 600), 0.1)
+    expect(next.zoom).toBeCloseTo(1.0625, 10)
+    expect(screenToWorld({ x: 400, y: 300 }, next).x).toBeCloseTo(
+      screenToWorld({ x: 400, y: 300 }, camera).x,
+      6,
+    )
   })
   it('distinguishes click jitter from drag and never reverts a drag to a click', () => {
     const start = {

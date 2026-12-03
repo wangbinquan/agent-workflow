@@ -220,6 +220,41 @@ describe('RFC-372 canvas event behavior', () => {
     expect(selected).toHaveBeenCalledWith('child')
     expect(changed).not.toHaveBeenCalled()
   })
+  // Regression lock for the 2026-12-03 hands-on review (the pure rule is in
+  // mindmap-interaction.test.ts): the canvas feeds the wheel through that rule.
+  it('zooms one step per mouse wheel notch with Ctrl/⌘ and pans without it', async () => {
+    const surface = await canvas()
+    // happy-dom's WheelEvent carries the deltas but none of the mouse fields, so the
+    // modifier and the pointer position are put on the event by hand.
+    const wheel = (
+      deltas: { deltaX?: number; deltaY: number },
+      mouse: { ctrlKey?: boolean; metaKey?: boolean } = {},
+    ) => {
+      const event = new WheelEvent('wheel', { bubbles: true, cancelable: true, ...deltas })
+      for (const [name, value] of Object.entries({
+        ctrlKey: false,
+        metaKey: false,
+        clientX: 400,
+        clientY: 300,
+        ...mouse,
+      }))
+        Object.defineProperty(event, name, { value })
+      fireEvent(surface, event)
+      return event
+    }
+    const notch = wheel({ deltaY: -120 }, { ctrlKey: true })
+    // The canvas owns the wheel: the page behind it does not scroll or zoom.
+    expect(notch.defaultPrevented).toBe(true)
+    const zoomed = changed.mock.lastCall?.[0] as MindmapCamera
+    // From 80%: one step is 100%, where one notch used to give 209%.
+    expect(zoomed.zoom).toBeCloseTo(1, 10)
+    wheel({ deltaY: 120 }, { metaKey: true })
+    const back = changed.mock.lastCall?.[0] as MindmapCamera
+    expect(back.zoom).toBeCloseTo(0.8, 10)
+    // Without the modifier the wheel pans, as far as it says and no further.
+    wheel({ deltaX: 30, deltaY: 120 })
+    expect(changed.mock.lastCall?.[0]).toEqual({ x: back.x - 30, y: back.y - 120, zoom: back.zoom })
+  })
   it('does not turn a drag on a node into a selection', async () => {
     const surface = await canvas()
     fireEvent.pointerDown(surface, { pointerId: 1, button: 0, clientX: 60, clientY: 60 })

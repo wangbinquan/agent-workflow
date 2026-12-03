@@ -2,6 +2,7 @@ import { isClarifySkipStatus, type ClarifyDecision } from '@agent-workflow/share
 import type { MindmapNodeStatus, MindmapNodeSummary } from './projection'
 import { pendingMindmapDescendants } from './navigation'
 import { screenToWorld, worldToScreen, type MindmapCamera, type MindmapViewport } from './geometry'
+import { shortenMindmapText, wrapMindmapText } from './text'
 import {
   MINDMAP_CARD_WIDTH,
   MINDMAP_QUESTION_HEIGHT,
@@ -32,44 +33,15 @@ export interface MindmapDrawing {
 }
 type DecisionLabel = NonNullable<ClarifyDecision['status']> | 'unmarked'
 
-function shorten(ctx: CanvasRenderingContext2D, text: string, width: number): string {
-  if (ctx.measureText(text).width <= width) return text
-  const chars = Array.from(text)
-  let low = 0,
-    high = chars.length
-  while (low < high) {
-    const mid = Math.ceil((low + high) / 2)
-    if (ctx.measureText(chars.slice(0, mid).join('') + '…').width <= width) low = mid
-    else high = mid - 1
-  }
-  return chars.slice(0, low).join('') + '…'
-}
-/** Wrapping operates on code points; only the final preview line is abbreviated. */
-function previewLines(
+const shorten = (ctx: CanvasRenderingContext2D, text: string, width: number): string =>
+  shortenMindmapText((value) => ctx.measureText(value).width, text, width)
+/** Card text wraps by the rules in `text.ts`; only the last line is abbreviated. */
+const previewLines = (
   ctx: CanvasRenderingContext2D,
   text: string,
   width: number,
   count: number,
-): string[] {
-  const chars = Array.from(text.replace(/\s+/g, ' '))
-  const lines: string[] = []
-  let offset = 0
-  while (offset < chars.length && lines.length < count) {
-    if (lines.length === count - 1) {
-      lines.push(shorten(ctx, chars.slice(offset).join(''), width))
-      break
-    }
-    let end = offset + 1
-    while (
-      end < chars.length &&
-      ctx.measureText(chars.slice(offset, end + 1).join('')).width <= width
-    )
-      end++
-    lines.push(chars.slice(offset, end).join(''))
-    offset = end
-  }
-  return lines
-}
+): string[] => wrapMindmapText((value) => ctx.measureText(value).width, text, width, count)
 function mark(
   ctx: CanvasRenderingContext2D,
   status: MindmapNodeStatus,

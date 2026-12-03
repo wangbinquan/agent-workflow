@@ -41,6 +41,20 @@ describe('app-shell viewport locking (RFC-168 clipping regression)', () => {
     expect(sidebar).toContain('overflow-y: auto')
   })
 
+  // 2026-12-03: on a window shorter than the navigation (863 px at the time) every page
+  // could be scrolled by the difference, although the shell is locked to the viewport.
+  // The nav's screen-reader text for a badge ("12 pending") is absolutely positioned; with
+  // no positioned ancestor inside the sidebar its containing block was the page, and a
+  // scroll box only clips what it contains. Measured in a browser: the document was 863
+  // high in an 820 window, and 820 once the sidebar was positioned.
+  test('.sidebar is the containing block of what it scrolls, absolutely positioned text included', () => {
+    const sidebar = block('.sidebar')
+    expect(sidebar).toContain('overflow-y: auto')
+    expect(sidebar).toMatch(/position:\s*relative/)
+    // The text in question is still taken out of the flow the usual way.
+    expect(block('.sr-only')).toMatch(/position:\s*absolute/)
+  })
+
   test('.content keeps its internal scroll contract', () => {
     const content = block('.content')
     expect(content).toContain('overflow: auto')

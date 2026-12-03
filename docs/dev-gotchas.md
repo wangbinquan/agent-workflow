@@ -10234,3 +10234,24 @@ bash 不是把脚本读完再执行，而是执行到哪读到哪，按**字节�
 
   量的时候每个文件要有自己的进程和自己的 `AGENT_WORKFLOW_HOME`；不设 `AW_TEST_PROVIDERS=sqlite` 时双引擎用例会多报一条“PostgreSQL 未配置”的失败，不影响读数。
 - **教训**：按清单规避的机制，清单的完整性就是机制本身。量一个单元只能回答“这个单元为什么慢”，回答不了“还有谁”。
+
+## 前端：滚动容器只裁剪它“包含”的东西——`.sr-only` 一类绝对定位元素会逃出去把整页撑高（2026-12-03 实撞）
+
+- **症状**：窗口矮于侧栏导航的自然高度（当时 863 像素）时，每个页面的文档都能再滚动一段——820 高的窗口多出 43 像素，720 高多出 143 像素——尽管 `.app-shell` 锁了 `100dvh` 加 `overflow: hidden`，`.sidebar` 自己也有 `overflow-y: auto`。在脑图澄清这类整页贴合视口的页面上，表现为滚轮一动页头就被推走、底部露出一截空白。
+- **机理**：导航里记忆角标的读屏文字（`.sr-only`，“12 项待审批”）是 `position: absolute`。`.sidebar` 当时不是定位元素，这段文字的包含块于是一路上溯到页面；滚动容器只裁剪以它或它内部元素为包含块的后代，于是这个 1 像素的元素按文档坐标落在 y=862，把文档撑到 863。只有角标数大于 0、且那个导航项在窗口底边以下时才出现，所以平时看不到。
+- **修法**：`.sidebar { position: relative }`。
+- **判据**：往 `overflow: auto / hidden` 的容器里放 `.sr-only` 或别的绝对定位元素时，确认容器（或中间某一层）是定位元素。排查“整页多出一段滚动”：先比 `document.documentElement.scrollHeight` 与 `clientHeight`，再找 `getComputedStyle(el).position === 'absolute'` 且 `el.offsetParent === document.body` 的元素。
+- **回归锁**：`packages/frontend/tests/app-shell-layout.test.ts`（jsdom 不排版，锁的是样式文本）。
+
+## 前端：只算一次的初始状态，输入里不能有比组件晚到的查询（2026-12-03 实撞，脑图画布首屏）
+
+- **症状**：脑图澄清的画布首屏有时是 85%（设计值）、有时是 95.6%，同一份数据刷新几次结果不同。
+- **机理**：画布的首屏相机取自第一次布局，此后布局再变只做锚点保持、不重算。预设分类随任务详情到达，那是晚于澄清轮的第二个请求：它落在第一次布局之后时，首屏就按“还没带上空分类的半张图”定了缩放，图补全后相机不动。本机 5 次加载撞上 2 次；部署在远端时任务请求更慢，会更常见。
+- **复现**：Playwright 里 `page.route('**/api/tasks/*', …)` 把这个请求延迟 900 毫秒，再记录画布上 `data-world-width / data-camera` 的每次变化。
+- **修法**：数据没到齐之前不挂画布（`MindmapWorkspace` 的 `categoriesPending`），不是事后补算——补算会让用户看到图先按一种比例出现、再跳到另一种。
+- **判据**：凡是“第一次有值时算一次、之后不再跟着变”的状态（相机、默认选中、默认展开、滚动位置），列一下它的输入，看有没有哪一项来自比组件挂载更晚才返回的查询。
+
+## 前端测试：happy-dom 的 `WheelEvent` 没有鼠标字段（2026-12-03 实撞）
+
+- `fireEvent.wheel(el, { ctrlKey: true, clientX: 400, deltaY: -120 })` 在 happy-dom 下只带 `deltaX / deltaY / deltaMode`；`ctrlKey`、`metaKey`、`clientX / clientY` 读出来是 `undefined`，不报错。被测代码里 `event.ctrlKey` 的分支因此走不到，用例验到的是另一条分支（这次是“按住 Ctrl 滚轮缩放”的用例实际走了平移）。
+- 需要这些字段时自己 `new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY })`，再用 `Object.defineProperty` 补上，经 `fireEvent(el, event)` 发出。例子在 `packages/frontend/tests/rfc372-mindmap-canvas.test.tsx`。

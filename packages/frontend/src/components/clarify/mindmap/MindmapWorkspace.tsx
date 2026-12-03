@@ -14,6 +14,7 @@ import {
   type ClarifyQuestion,
   type ClarifySkipStatus,
 } from '@agent-workflow/shared'
+import { LoadingState } from '@/components/LoadingState'
 import { Segmented } from '@/components/Segmented'
 import {
   compressMindmapCategories,
@@ -63,6 +64,10 @@ interface Props {
   /** RFC-490: category paths configured on the frozen clarify node. A configured
    *  path nobody asked about yet still shows, so the gap is visible. */
   categoryPaths?: readonly (readonly string[])[]
+  /** The configured categories are still being loaded. The canvas waits for them, so
+   *  its first view is worked out once, for the whole map: a map that grew after the
+   *  first view was taken kept the scale chosen for its first, smaller half. */
+  categoriesPending?: boolean
   /** RFC-490: the task's launch inputs, readable from the root node. */
   taskInputs?: readonly { label: string; value: string }[]
   onChange(questionId: string, answer: ClarifyAnswer): void
@@ -572,7 +577,8 @@ export function MindmapWorkspace(props: Props) {
             data-split={split ? (side ? 'side' : 'full') : undefined}
           >
             <div className="mindmap-workspace__map" hidden={view !== 'panorama'}>
-              {stageFit && (
+              {props.categoriesPending && <LoadingState data-testid="mindmap-categories-loading" />}
+              {stageFit && !props.categoriesPending && (
                 <MindmapCanvas
                   rootId="root"
                   topologyRevision={topologyRevision}

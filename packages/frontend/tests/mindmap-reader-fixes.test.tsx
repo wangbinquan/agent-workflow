@@ -262,6 +262,79 @@ test('the root guidance form describes the whole round, not one category', () =>
   expect(within(pane()).queryByText(/every question and answer in this round/)).toBeNull()
 })
 
+// 2026-12-03 hands-on review. The canvas takes its first view (scale and position) from
+// the first layout it is given and keeps it afterwards. The categories configured on the
+// clarify node arrive with the task, after the round: when they came in late, the first
+// view was the one for the map without them (95.6% for a map that should open at 85%),
+// and which one a reader got depended on which request answered first.
+test('the canvas waits for the configured categories, so its first view is taken once from the whole map', () => {
+  const answers = Object.fromEntries(questions.map((q) => [q.id, empty(q.id)]))
+  const workspace = (pending: boolean, categoryPaths: string[][]) => (
+    <MindmapWorkspace
+      title="Report service"
+      questions={questions}
+      answers={answers}
+      locked={new Set()}
+      disabled={false}
+      roundStatus="awaiting_human"
+      followupPending={false}
+      categoryPaths={categoryPaths}
+      categoriesPending={pending}
+      onChange={() => {}}
+      onFollowup={async () => {}}
+      onCancelFollowup={async () => {}}
+      renderQuestion={() => null}
+    />
+  )
+  const view = render(workspace(true, []))
+  // No canvas yet, and the map area says why it is empty.
+  expect(screen.queryByRole('img', { name: 'Test map' })).toBeNull()
+  expect(screen.getByTestId('mindmap-categories-loading')).toBeTruthy()
+  // Nothing else is held back: the outline already lists what was asked.
+  expect(row(/Recovery target/)).toBeTruthy()
+  expect(screen.queryByRole('treeitem', { name: /^Operations/ })).toBeNull()
+  view.rerender(workspace(false, [['Reliability'], ['Operations']]))
+  expect(screen.getByRole('img', { name: 'Test map' })).toBeTruthy()
+  expect(screen.queryByTestId('mindmap-categories-loading')).toBeNull()
+  expect(within(row(/^Operations/)).getByText('No questions yet')).toBeTruthy()
+})
+
+test('a workspace that is told nothing about pending categories shows its canvas at once', () => {
+  render(<Harness />)
+  expect(screen.getByRole('img', { name: 'Test map' })).toBeTruthy()
+  expect(screen.queryByTestId('mindmap-categories-loading')).toBeNull()
+})
+
+// 2026-12-03 hands-on review: blue ticks between the option cards of the reader. The
+// questionnaire marks its active question with a tint, an inset rail and an inset halo
+// (styles.css). In the reader the form has no card and no padding, so its options covered
+// all of that except the gaps between them.
+test('the reader drops the questionnaire’s active-card chrome and keeps a keyboard focus ring', () => {
+  const mindmap = readFileSync(
+    join(__dirname, '../src/components/clarify/mindmap/mindmap.css'),
+    'utf8',
+  )
+  for (const state of [':focus', ':focus-within']) {
+    const body = rulesFor(mindmap, `.mindmap-workspace__detail .clarify-question${state}`).join(
+      '\n',
+    )
+    expect(body, state).toMatch(/box-shadow:\s*none/)
+    expect(body, state).toMatch(/background:\s*transparent/)
+  }
+  // The form still shows where the digit keys go, drawn around it rather than under it.
+  const ring = rulesFor(mindmap, '.mindmap-workspace__detail .clarify-question:focus-visible')
+  expect(ring.join('\n')).toMatch(/outline:\s*2px solid var\(--accent\)/)
+  expect(ring.join('\n')).toMatch(/outline-offset:\s*[1-9]\d*px/)
+  // The rule this one overrides still exists; without it the override proves nothing.
+  const global = readFileSync(join(__dirname, '../src/styles.css'), 'utf8')
+  const active = rulesFor(global, '.clarify-question:focus-within').join('\n')
+  expect(active).toMatch(/box-shadow:[^;]*inset 4px 0 0 0 var\(--accent\)/)
+  // The reader's form has no padding of its own: that is why the chrome had to go.
+  expect(rulesFor(mindmap, '.mindmap-workspace__detail .clarify-question').join('\n')).toMatch(
+    /padding:\s*0/,
+  )
+})
+
 const reviewProps = {
   open: true,
   title: 'Report service',

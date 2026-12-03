@@ -15,6 +15,7 @@ import {
 } from '@agent-workflow/shared'
 import { drawMindmap, hitMindmap, type MindmapPalette } from '../src/lib/clarify/mindmap/draw'
 import { worldToScreen, type MindmapCamera } from '../src/lib/clarify/mindmap/geometry'
+import { shortenMindmapText, wrapMindmapText } from '../src/lib/clarify/mindmap/text'
 import {
   MINDMAP_CARD_WIDTH,
   MINDMAP_GROUP_HEIGHT,
@@ -313,15 +314,118 @@ describe('RFC-490 question card (design §5.4)', () => {
     expect(first.map((item) => item.text)).toEqual([title.slice(0, room)])
     expect(second).toHaveLength(1)
     expect(second[0]!.text.endsWith('…')).toBe(true)
-    expect(title.startsWith(first[0]!.text + second[0]!.text.slice(0, -1))).toBe(true)
+    // The first line ends at a word, so the space after it belongs to neither line.
+    expect(title.startsWith(`${first[0]!.text} ${second[0]!.text.slice(0, -1)}`)).toBe(true)
+    expect(second[0]!.text.startsWith(' ')).toBe(false)
     expect(second[0]!.text.length).toBeLessThanOrEqual(room)
     // No third title line: the answer starts right below.
     expect(line('q:backups', 44 + 42)).toEqual([])
     const summary = [line('q:backups', 90), line('q:backups', 90 + 17)]
-    expect(summary[0]!.map((item) => item.text)).toEqual([answer.slice(0, room)])
+    // `room` characters end in the space after "measured": the line is written without it.
+    expect(answer.slice(0, room).endsWith(' ')).toBe(true)
+    expect(summary[0]!.map((item) => item.text)).toEqual([answer.slice(0, room).trimEnd()])
     expect(summary[1]).toHaveLength(1)
     expect(summary[1]![0]!.text.endsWith('…')).toBe(true)
     expect(line('q:backups', 90 + 34)).toEqual([])
+  })
+})
+
+// Regression lock for the 2026-12-03 hands-on review: card text was cut at whatever
+// character came next, so the canvas showed a closing bracket or a question mark alone on
+// the second line ("…在线上限（现稿" / "）") and split words in two. The canvas has no line
+// breaker of its own; `text.ts` spells out the rules running text follows.
+describe('card text line breaks (2026-12-03 review)', () => {
+  /** One code point is one `CHAR`, like the recording context above. */
+  const measure = (text: string) => Array.from(text).length * CHAR
+  const wrap = (text: string, room: number, lines: number) =>
+    wrapMindmapText(measure, text, room * CHAR, lines)
+
+  test('a closing mark never starts a line: the character before it comes down with it', () => {
+    // 15 characters fit; the 16th is the closing bracket.
+    expect(wrap('当前未结工单数÷在线上限（现稿）', 15, 2)).toEqual([
+      '当前未结工单数÷在线上限（现',
+      '稿）',
+    ])
+    expect(wrap('导出文件的快照边界如何界定？', 13, 2)).toEqual([
+      '导出文件的快照边界如何界',
+      '定？',
+    ])
+    // Latin punctuation follows the same rule, and takes its whole word along.
+    expect(wrap('Use PostgreSQL, or MySQL?', 14, 2)).toEqual(['Use', 'PostgreSQL, o…'])
+  })
+
+  test('an opening mark never ends a line: it goes down with what it opens', () => {
+    expect(wrap('请比较方案甲（成本低）与方案乙', 7, 3)).toEqual([
+      '请比较方案甲',
+      '（成本低）与方',
+      '案乙',
+    ])
+  })
+
+  test('a word or a number is not split unless it is longer than the line', () => {
+    expect(wrap('Which database should we use for the order status design?', 20, 3)).toEqual([
+      'Which database',
+      'should we use for',
+      'the order status de…',
+    ])
+    expect(wrap('Keep 90 days or 365 days of history', 13, 3)).toEqual([
+      'Keep 90 days',
+      'or 365 days',
+      'of history',
+    ])
+    // Nothing to break at: the word is cut where the line ends.
+    expect(wrap('Supercalifragilisticexpialidocious rocks', 10, 2)).toEqual([
+      'Supercalif',
+      'ragilisti…',
+    ])
+    // A word next to CJK text can be separated from it.
+    expect(wrap('使用PostgreSQL数据库存储', 12, 2)).toEqual(['使用PostgreSQL', '数据库存储'])
+  })
+
+  test('the space a line breaks at belongs to neither line', () => {
+    expect(wrap('alpha beta', 5, 2)).toEqual(['alpha', 'beta'])
+    expect(wrap('  alpha   beta  ', 5, 2)).toEqual(['alpha', 'beta'])
+    for (const line of wrap('one two three four five six seven', 9, 4)) {
+      expect(line).toBe(line.trim())
+    }
+  })
+
+  test('only the last line is abbreviated, and a character is never cut in half', () => {
+    expect(wrap('数据🚀库🚀存储', 3, 2)).toEqual(['数据🚀', '库🚀…'])
+    expect(wrap('数据🚀库🚀', 3, 2)).toEqual(['数据🚀', '库🚀'])
+    expect(wrap('abcdefghij', 4, 1)).toEqual(['abc…'])
+    expect(shortenMindmapText(measure, 'one two three', 8 * CHAR)).toBe('one two…')
+    expect(shortenMindmapText(measure, 'fits', 8 * CHAR)).toBe('fits')
+  })
+
+  test('no text, no lines; every line fits, whatever the width', () => {
+    expect(wrap('   ', 10, 2)).toEqual([])
+    expect(wrap('', 10, 2)).toEqual([])
+    // Narrower than one character: still one character per line, never an endless loop.
+    expect(wrap('甲乙丙', 0, 4)).toEqual(['甲', '乙', '丙'])
+    const text =
+      '为电商后台设计一个订单导出服务：运营可按条件导出最多 500 万行订单到文件（CSV 或 Excel），导出期间不能拖慢下单主链路。'
+    for (const room of [6, 9, 14, 23, 34]) {
+      const lines = wrap(text, room, 40)
+      for (const line of lines) expect(Array.from(line).length).toBeLessThanOrEqual(room)
+      // Nothing is lost or repeated: only the spaces at the breaks are gone.
+      expect(lines.join('').replace(/\s/g, '')).toBe(text.replace(/\s/g, ''))
+      for (const line of lines.slice(1)) expect(line).not.toMatch(/^[）】」，。：；？！、…,.;:?!)]/)
+      for (const line of lines.slice(0, -1)) expect(line).not.toMatch(/[（【「(]$/)
+    }
+  })
+
+  test('the card is painted with those lines', () => {
+    const room = Math.floor((MINDMAP_CARD_WIDTH - 2 * INSET) / CHAR)
+    // The question mark is the first character that does not fit on the first line.
+    const title = `${'甲'.repeat(room)}？乙乙`
+    const long = round.map((node) =>
+      node.id === 'q:backups' ? { ...node, title, answerSummary: '在线上限（现稿）' } : node,
+    )
+    const { line } = paint(long, READING)
+    expect(line('q:backups', 44).map((item) => item.text)).toEqual(['甲'.repeat(room - 1)])
+    expect(line('q:backups', 44 + 21).map((item) => item.text)).toEqual(['甲？乙乙'])
+    expect(line('q:backups', 90).map((item) => item.text)).toEqual(['在线上限（现稿）'])
   })
 })
 

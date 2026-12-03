@@ -57,6 +57,23 @@ export function zoomMindmapAt(
   const zoom = Math.min(MINDMAP_MAX_ZOOM, Math.max(minimum, camera.zoom * factor))
   return { zoom, x: anchor.x - world.x * zoom, y: anchor.y - world.y * zoom }
 }
+/** The most one wheel event may change the scale by, in either direction. */
+export const MINDMAP_WHEEL_ZOOM_STEP = 1.25
+const WHEEL_ZOOM_RATE = 0.008
+/**
+ * The zoom factor for one Ctrl/⌘ + wheel event. A trackpad pinch arrives as many small
+ * steps and keeps its rate. A mouse wheel reports a whole notch at once (about 100 px in
+ * one browser, 3 lines in another): unlimited, one notch more than doubled the scale in
+ * the first and barely moved it in the second. Lines and pages are turned into pixels,
+ * and a single event is limited to one button step.
+ */
+export function wheelZoomFactor(deltaY: number, deltaMode: number, pageSize: number): number {
+  if (!Number.isFinite(deltaY)) return 1
+  const pixels = deltaY * (deltaMode === 1 ? 16 : deltaMode === 2 ? pageSize : 1)
+  if (!Number.isFinite(pixels)) return 1
+  const limit = Math.log(MINDMAP_WHEEL_ZOOM_STEP) / WHEEL_ZOOM_RATE
+  return Math.exp(-Math.max(-limit, Math.min(limit, pixels)) * WHEEL_ZOOM_RATE)
+}
 export function revealMindmapPoint(
   camera: MindmapCamera,
   point: MindmapPoint,

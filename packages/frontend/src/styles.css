@@ -3393,6 +3393,11 @@ code {
    * the shared grid row. */
   min-height: 0;
   overflow-y: auto;
+  /* A scroll box only clips what it contains. Screen-reader text in the nav (a badge's
+   * "12 pending") is absolutely positioned; without a positioned ancestor in here its
+   * containing block was the page, so a badge below the fold made the whole document
+   * taller than the viewport and the page itself scrolled, on every route. */
+  position: relative;
 }
 
 .sidebar__brand {

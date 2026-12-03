@@ -12,6 +12,7 @@ import {
   resizeMindmapCamera,
   revealMindmapPoint,
   screenToWorld,
+  wheelZoomFactor,
   zoomMindmapAt,
   type MindmapCamera,
   type MindmapPanelSession,
@@ -232,7 +233,7 @@ export function MindmapCanvas(props: Props) {
           zoomMindmapAt(
             cameraRef.current,
             { x: event.clientX - rect.left, y: event.clientY - rect.top },
-            Math.exp(-event.deltaY * 0.008),
+            wheelZoomFactor(event.deltaY, event.deltaMode, rect.height),
             minimumZoom(),
           ),
         )
