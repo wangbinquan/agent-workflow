@@ -15,7 +15,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { createHash, randomBytes } from 'node:crypto'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { createServer, type Server } from 'node:http'
 import { connect } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -539,14 +539,28 @@ describe('process lifecycle', () => {
     expect(pidIsAlive(servicePid)).toBe(true)
     process.kill(parent.pid ?? 0, 'SIGKILL')
 
+    // The state `ps` reports, '' once the process is gone. A process that has exited but was not
+    // yet collected by whoever inherited it still answers signal 0 (`pidIsAlive`); `ps` shows it
+    // as `Z`. It holds no port any more, which is what this test is about.
+    const stateOf = (pid: number): string =>
+      (
+        spawnSync('ps', ['-o', 'stat=', '-p', String(pid)], { encoding: 'utf8' }).stdout ?? ''
+      ).trim()
+    const exited = (state: string): boolean => state === '' || state.startsWith('Z')
+
     const deadline = Date.now() + 20_000
-    let alive = true
-    while (Date.now() < deadline) {
+    let state = stateOf(servicePid)
+    while (!exited(state) && Date.now() < deadline) {
       await new Promise<void>((done) => setTimeout(done, 500))
-      alive = pidIsAlive(servicePid)
-      if (!alive) break
+      state = stateOf(servicePid)
     }
-    expect(alive).toBe(false)
+    // On CI run 47001781365 (2026-12-03, a loaded lint job) this failed with nothing to go by but
+    // "still alive after 20 s". The service's own output says whether its watchdog fired, and
+    // the state says whether it was running or only waiting to be collected.
+    expect(
+      exited(state),
+      `the orphaned service is still running after 20 s: state=${state}; output=${output}`,
+    ).toBe(true)
   }, 90_000)
 })
 
