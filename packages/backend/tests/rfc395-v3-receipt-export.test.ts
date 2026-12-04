@@ -114,7 +114,13 @@ function unit(id = 'unit-a', key = 'a'): UnitOutput {
     blocks: [],
   })
 }
-async function fixture(h: V3Harness, target: ConversionTargetConnection = h.target) {
+/**
+ * `target` wraps `h.target` for the cases that watch statements; it must read `h.target` when it
+ * runs. Installing the target from the PostgreSQL template can replace `h.target` (the first case of
+ * a process clones a fresh database and closes the previous connection; CI 47302160250), so the
+ * connection is taken after the install, never before it.
+ */
+async function fixture(h: V3Harness, target?: ConversionTargetConnection) {
   await h.source.install()
   await seedRequiredRows(h.source)
   const input = await h.input({ contentManifestDigest: valueDigest('content') })
@@ -126,7 +132,7 @@ async function fixture(h: V3Harness, target: ConversionTargetConnection = h.targ
     now: 123,
   })
   const meta = createMigrationMetaStore({
-    target,
+    target: target ?? h.target,
     registry: persistenceSchema,
     paging: SMALL_PAGES,
   })
@@ -298,7 +304,7 @@ async function expectedFiles(meta: MigrationMetaStore, runId: string) {
 describeV3Providers(
   'RFC-395 / RFC-637 paged write-once receipts',
   (h) => {
-    async function validated(target: ConversionTargetConnection = h.target, extra = 13) {
+    async function validated(target?: ConversionTargetConnection, extra = 13) {
       const f = await fixture(h, target)
       await f.sink.open(f.binding)
       const base = unit()
@@ -359,7 +365,7 @@ describeV3Providers(
         operationRoot: h.operationRoot,
       }
       const request = {
-        target,
+        target: target ?? h.target,
         meta: f.meta,
         runId: f.row.runId,
         destination: local,

@@ -1939,7 +1939,7 @@
       "corpusScanner": true,
       "file": "packages/backend/tests/release-upgrade-matrix-guards.test.ts",
       "id": "release-upgrade-matrix-guards",
-      "lines": 155,
+      "lines": 170,
       "mechanism": "source-text",
       "minCorpusFiles": 41,
       "negativeFixture": true,
@@ -4488,6 +4488,18 @@
       "mechanism": "ast",
       "minCorpusFiles": 11,
       "negativeFixture": true,
+      "runner": "bun"
+    },
+    {
+      "assertsAbsence": true,
+      "classified": true,
+      "corpusScanner": false,
+      "file": "packages/backend/tests/rfc637-receipt-export-guards.test.ts",
+      "id": "rfc637-receipt-export-guards",
+      "lines": 70,
+      "mechanism": "source-text",
+      "minCorpusFiles": null,
+      "negativeFixture": false,
       "runner": "bun"
     },
     {

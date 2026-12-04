@@ -10094,6 +10094,7 @@ I-b 之前 PostgreSQL 也走 sqlite-core 的 builder（sqlite-proxy），测试�
 - **PostgreSQL 别给分页的 `ORDER BY` 加 `COLLATE "C"`。** 库的排序规则不是 `C`（新库沿用旧库的排序设置，常见 `en_US.utf8`）时主键索引用不上，每一页都要把剩下的行排一遍。不写排序规则，分页条件与 `ORDER BY` 自然用同一种排序，逐页结果与一次 `ORDER BY` 完全一致（实测 40 万行，无重复、无遗漏）。
 - **页要按字节收，不只按行数。** 自动模式下一条行处置的明细可以是整行原文；页按行数取、看返回的字节决定下一页取多少，任何时刻持有的数据才有上界。
 - **改了读出顺序，要查谁把这个顺序写进了持久的摘要。** 激活回执里的三组记录曾按读出顺序比摘要，换顺序后，旧版本写下的回执在新版本下会对不上；这类比较改成按多重集合比较。
+- **V3 夹具的 `h.target` 会被换掉：装完目标库再取。** `installTargetFromTemplate` 在 PostgreSQL 且设了 `AW_TEST_FIXTURE_CACHE_DIR`（CI 设，本地默认不设）时，进程里第一条用例走「从集群模板克隆新库」：关掉旧连接，给 `h.target` 换一个新的。安装之前就把 `h.target` 存下来（典型写法是默认参数 `target = h.target`），这条用例就会用到已关的连接，报 `RFC-395 fixture connection is closed`；哪条用例先跑由随机种子决定，不设缓存目录则同一种子也复现不了（CI 47302160250）。本地复现带上 `AW_TEST_FIXTURE_CACHE_DIR=<空目录>`；包装 `h.target` 的观察连接要在每次调用时读 `h.target`。
 
 ## RFC-627：CI 分层验证、排队治理与纯文档提交（2026-11-27）
 
