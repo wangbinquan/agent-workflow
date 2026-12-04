@@ -1,6 +1,6 @@
 # RFC-637 技术设计
 
-> 状态：In Progress（设计门第一轮已处置，见 §9；用户 2026-12-03 的目标视为批准，见 proposal §7）。产品口径见 [proposal.md](./proposal.md)，任务分解见 [plan.md](./plan.md)。
+> 状态：实现完成，待 CI（设计门 §9、实现记录与实现门 §10；用户 2026-12-03 的目标视为批准，见 proposal §7）。产品口径见 [proposal.md](./proposal.md)，任务分解见 [plan.md](./plan.md)。
 > 行号以提交 `39ddbcbd3` 为准，路径相对 `packages/backend/src/`。文中「实测」是本机可复跑的测量（脚本与环境写在该处），其余都是我对着源码读过的。
 
 ## 1. 落位（RFC-294 对齐）
@@ -78,8 +78,9 @@ PostgreSQL 一侧逐页取出的 40 万行无重复、无遗漏，顺序与一�
   本 RFC 涉及的读取都在收尾之后，或在转换与收尾自己的事务里。
 - 存储建在事务连接上（`withConnection(tx)`）时，各页都在这个事务里执行，调用方必须在事务体返回前迭代完。现有的事务内调用方
   （`metaStore.ts:796` 的转换收尾、`conversionSink.ts:87-92` 的打开运行、`targetGeneration.ts:375` 的激活）都是在事务体里一次迭代完。
-- 两条规则写进 `scan` 的注释并由守卫锁定：不预读（取下一页只发生在调用方要下一行时）；不在 `target.transaction` 的事务体里消费建在目标连接上的流——
-  事务体持有串行队列直到返回（`connection.ts:22-27`、`:73-85`），下一页的语句会排在它后面，永远等不到。
+- 两条规则写进 `MigrationMetaStore.scan` 的接口注释：不预读（取下一页只发生在调用方要下一行时）；不在 `target.transaction` 的事务体里消费建在目标连接上的流——
+  事务体持有串行队列直到返回（`connection.ts:22-27`、`:73-85`），下一页的语句会排在它后面，永远等不到。没有自动守卫；现有调用方逐一核对过都遵守
+  （激活前核对、打开运行、转换收尾用的是事务连接上的存储；内容核对的循环体只读文件与旧库）。
 - 中途 `break` 时迭代器直接结束，服务端不留任何东西（不用游标）。
 
 ### 2.4 改为分页的读法
@@ -130,7 +131,7 @@ PostgreSQL 一侧逐页取出的 40 万行无重复、无遗漏，顺序与一�
 
 - 每行的写法与 v1 相同：`JSON.stringify(JSON.parse(canonicalSchemaJson(row)))`（键排序、无空白），每行后一个 `\n`；没有行时是空文件。
 - `receipt.json` 里各部分都是有界的：运行（含转换计划与校验报告）本来就是 `migration_runs` 的一行，表回执每张源表一条，identity 高水位每个序列一条。
-- 每页的行拼成一个缓冲再写；页的大小按 §2.1 自适应。
+- 行按约 1 MiB 字符一块交给文件（或工件端口）；读库的页大小按 §2.1 自适应。
 
 ### 3.2 清单与导出摘要
 
@@ -189,7 +190,8 @@ v2 不写 v1 的 `runs/<runId>/receipts/`：v1 的导出若写出了文件、却
   再取回到工作路径、重算一遍摘要，然后按 4 MiB 分块上传并登记分块清单（`metaJournal.ts:153-172`、`infrastructure/epochSwitch/fileJournal.ts:335-372`）。
   所以每个文件在作业临时盘上占两倍大小，多读两遍。返回的摘要必须等于导出自己算的摘要，否则 `v3-receipt-export-conflict`。
 - 重做时端口照样逐块上传；同名同摘要的去重由平台一侧决定，这里不假设。
-- 目标库与操作日志存清单，同本机部署。导出行的 `path` 为 `null`。
+- 目标库与操作日志存清单，同本机部署。导出行的 `path` 为 `null`。托管部署只存六个数据文件；`receipt.digest` 是本机目录里方便查看的副本，
+  导出摘要本身在库里的导出行与操作日志的清单旁边。
 - 没有工件端口时（只有用例这样装配）只算摘要、不存文件。
 
 **备选（proposal §5 第 5 条）**：托管部署不上传文件，只存清单；内容仍在新库的元数据表里，需要时可以按同样的顺序重新生成并用清单核对。
@@ -197,7 +199,8 @@ v2 不写 v1 的 `runs/<runId>/receipts/`：v1 的导出若写出了文件、却
 
 ### 3.5 已有导出
 
-导出开始时先读导出行（`meta.receiptExport(runId)`）。v1 文档与 v2 清单的区分：字节不超过 64 KiB 且按 v2 清单的结构解析成功的是 v2，其余是 v1。
+导出开始时先读导出行的摘要、路径与字节长度（`receiptExportHead`，不读字节）；只有不超过 64 KiB 的才读出字节、按 v2 清单的结构解析，解析成功的是 v2，其余都是 v1。
+v1 文档最大可达 1 GB，不为了判定格式或丢弃它而把它读进内存（实现门 P2-2）。
 
 | 已有导出行 | 运行状态 | 做法 |
 | --- | --- | --- |
@@ -242,7 +245,8 @@ v2 不写 v1 的 `runs/<runId>/receipts/`：v1 的导出若写出了文件、却
 | --- | --- |
 | `TargetGenerationHandle.exportReceipts`（`application/ports/epochSwitch.ts:308-311`） | 入参加 `artifacts?: EpochSwitchArtifactPort`、`progress?: MigrationProgressCallback`、`exportPublished: boolean`（日志里是否已有这次运行的 `receipt-export.json`） |
 | `MigrationMetaReadPort`（同文件 `:363-410`） | 签名不变；顺序注释按 §2.2 改写 |
-| `MigrationMetaStore`（`metaStore.ts:65-96`）与 `createMigrationMetaStore` | 接口加 `scan(table, where)`、`restrictionRows(runId)`；工厂加可选 `paging?: { firstRows, maxRows, lowBytes, highBytes }`（默认 32 / 1000 / 8 MiB / 32 MiB），`withConnection` 沿用 |
+| `MigrationMetaStore`（`metaStore.ts:65-96`）与 `createMigrationMetaStore` | 接口加 `scan(table, where)`、`restrictionRows(runId)`、`discardExport(runId)`（§3.5 第五行，只在 `validated` 时可用）、`receiptExportHead(runId)`（导出行的摘要、路径与字节长度，不读字节）；工厂加可选 `paging?: { firstRows, maxRows, lowBytes, highBytes }`（默认 32 / 1000 / 8 MiB / 32 MiB），`withConnection` 沿用 |
+| 持久化方言表（`platform/persistence/nativeDialect.ts`） | 加 `keyOrder`（§10.1 第 1 条） |
 | `MigrationReceiptBundle`（`platform/persistence/migration/run/types.ts:471-479`） | 改为 v2 的 `receipt.json` 形状（`version: 2`，去掉 `records` / `restrictions` / `units`） |
 | `MigrationReceiptFiles`（`receiptExport.ts:13-18`） | 由 v2 清单类型取代 |
 | `createTargetGenerationPort` 的 `receiptStorage` | 取值改名为 `'operation-root' \| 'artifact-port'` |
@@ -317,3 +321,47 @@ v2 不写 v1 的 `runs/<runId>/receipts/`：v1 的导出若写出了文件、却
 | 10 | P3 | 页只按行数限，一条处置可能带整行原文 | §2.1 页按字节自适应 |
 | 11 | P3 | 进度行是用户可见变化；排序设置不止 `LC_COLLATE`；读端口注释要改 | proposal §5 第 7 条；§2.2 |
 | 12 | P3 | 用例缺项 | §7 第 1～3、5～9 条补齐 |
+
+## 10. 实现记录（2026-12-04）
+
+### 10.1 与设计的出入
+
+1. **排序说明进了方言表**（§1 原写「`platform` 不改」）：清单里的 `order.collation` 要按库取，直接写 `provider === …` 会被 RFC-359 的品牌分叉守卫（`tests/architecture/rfc359-w5-t19-provider-branch.test.ts`）挡下。
+   改为在 `platform/persistence/nativeDialect.ts` 的方言表里加 `keyOrder`：SQLite 固定 `binary`，PostgreSQL 一条查询（区域列名随大版本不同，按行取 JSON：15～18 上 libc、ICU、`C`、内置四种区域实测）。导出只读这一项，不分叉。
+2. **丢弃旧格式导出是元数据存储的一个方法**：`discardExport(runId)`，只在运行仍是 `validated` 时可用，否则 `v3-receipt-export-frozen`（§3.5 第五行）。
+3. **新用例的分层**：`rfc637-meta-store-scan.test.ts` 用 V3 夹具、两种库都跑，列进 `scripts/ci/backend-shards.ts` 的迁移层（与 `rfc395-*` 同层，全量档在真 PostgreSQL 上跑）；其余三个新文件留在核心层。
+4. 进度行用既有阶段 `validation`，明细 `receipt export <文件>`。
+
+### 10.2 本机验证（集中验证，干净导出：`HEAD` 加本次改动的文件）
+
+| 项 | 结果 |
+| --- | --- |
+| 静态检查 | 后端 `typecheck`、改动文件 eslint（`--max-warnings 0`）、prettier 通过 |
+| 本 RFC 的新旧用例，SQLite | 8 个文件 52 条通过；RFC-637 的 25 条全部实际执行（无跳过） |
+| 同上，PostgreSQL 17.12（tmpfs 容器，库排序规则 `en_US.utf8`） | 5 个文件 44 条通过，全部在 `[postgresql]` 下执行 |
+| 变异检查（逐个撤掉修复，跑对应用例） | 7 处全部被抓到：激活证据改回按序比较、分页改回一次取完、旧格式导出一律沿用、取消对已存清单的预比、不清理临时文件、编排总说「未发布」、收尾不去重——各自让预期的用例变红 |
+| 升级链回归（`rfc395-*`、`rfc398-*`、`rfc626-*`、`rfc637-*`，SQLite） | 385 个文件，3,608 条通过、75 条跳过、0 失败 |
+| 规模：v0.20.0 的复现数据（38 万条约 6 KB 的行处置） | 导出 50.2 秒完成；`dispositions.ndjson` 2,479,768,890 字节（超过 2^31）；清单 1,121 字节；进程最大常驻 1.23 GB（v0.20.0 在同一数据上 25.6 秒失败、15.1 GB） |
+| 规模：同一数据的十分之一（3.8 万条） | 导出 7.4 秒，最大常驻 1.30 GB——十倍数据不增加内存 |
+| 独立核对 2.48 GB 的导出（Python 直接读 SQLite） | 各文件摘要、字节数、行数与清单一致；导出摘要等于清单字节的摘要；38 万行逐行等于库里同一主键顺序位置的那一行；行为紧凑 JSON |
+| 整条升级：现网副本，SQLite | 退出码 0，249 秒，最大常驻 3.38 GB（12-02 的 v0.20.0 候选：244 秒、3.6 GB）；导出 2,486 个单元、2,122 条记录、920 条历史限制、4,315 条行处置、3,611 条内容回执，操作日志里的清单 1,179 字节 |
+| 同上，37 个未结束任务原样保留 | 退出码 0，246 秒，3.81 GB（12-02：249 秒、4.0 GB）；37 个任务按设计结束 |
+| 同上，PostgreSQL（v0.19.2 一键迁移、未 finalize） | 退出码 0，597 秒，最大常驻 3.93 GB（12-02：544 秒、4.32 GB）；墙钟多出的部分来自同时在跑的 PostgreSQL 矩阵用例，CPU 时间 209.9 + 68.5 秒对 206.3 + 67.3 秒；清单记 `libc:en_US.utf8` |
+| 格式对照（同一个升级后的库） | 用 v0.20.0 的代码从同一个库重新生成 v1 导出，与 v2 的各文件按行比较：单元、记录、历史限制、行处置、内容回执、表回执、identity 高水位的行集合全部相同 |
+
+### 10.3 实现门处置（2026-12-04，独立只读 subagent，只审功能；结论：需修改）
+
+逐条对照源码复核后全部处置；没有发现读写结果错误的缺陷。
+
+| # | 级别 | 意见 | 处置 |
+| --- | --- | --- | --- |
+| 1 | P2 | 托管与人工流程走的是 `runner.ts` 的分段调用点（只有自动升级设 `direct`），它的三个入参没有用例；托管上传的接线也没有 | `rfc637-runner-export-wiring` 加人工流程两例（三个入参；`after-receipt-export` 中断后为「已发布」）；开关旅程（真实目标、`artifact-port`）在激活后核对：`db migration receipt <op> run` 给出 v2 清单，六个文件都能按清单摘要从操作工件库取回，且不在会话的登记工件里 |
+| 2 | P2 | 替换未发布的 v1 导出前，先 `SELECT *` 把最大可达 1 GB 的字节读出来（PostgreSQL 若以文本格式回传 `bytea`，超过约 512 MiB 根本读不出，运行会永远卡住） | 新增 `receiptExportHead`：先读摘要、路径与 `length(bytes)`，只有不超过 64 KiB 才读字节（§3.5）；用例：20 万字节的 v1 文档被替换，期间没有一条语句读该表的整行 |
+| 3 | P3 | `receipt.json` 没有开始 / 结束进度行 | 补上；用例核对每个文件的开始行与带行数的结束行 |
+| 4 | P3 | 托管不存 `receipt.digest`，与 §3.1、§3.4 不符 | §3.4 改写（导出摘要在库与清单里，托管不另存） |
+| 5 | P3 | 行按约 1 MiB 字符一块写，不是一页一个缓冲 | §3.1 改写 |
+| 6 | P3 | §2.3 说两条规则「由守卫锁定」，实际没有守卫 | §2.3 改写为接口注释加逐一核对 |
+| 7 | P3 | §5 缺 `discardExport` | §5 补 `discardExport`、`receiptExportHead` 与方言表的 `keyOrder` |
+| 8 | P3 | 校验失败时报告里内容漂移的列举顺序也随之改为主键顺序 | proposal §5 第 4 条补上 |
+| 9 | P3 | 守卫的正则匹配不到经 `target.trace()` 收集记录的旧写法 | 守卫改为要求两处都经 `collectActivationEvidence`，并以 `HEAD` 的旧代码确认新正则能匹配旧写法 |
+| 10 | P3 | 缺用例：同长不同字节与更长文件的冲突、导出自己的清单不符、托管带已提交清单时行变了、有文件无导出行的续做、无清单时截断文件的补全、装载拒绝跨页 | 逐条补上（`rfc395-v3-receipt-export`、`rfc637-meta-store-scan`）；「10 行与 1000 行清单长度」由 §10.2 的规模实测（3.8 万与 38 万行：1,119 与 1,121 字节）代替 |

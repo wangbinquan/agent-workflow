@@ -16,7 +16,7 @@ import type {
   UnitProgress,
 } from '@/platform/persistence/migration/run/types'
 import { TargetLoadError, type TargetLoader } from '@/platform/persistence/migration/target/loader'
-import { collectMigrationRows, type MigrationMetaStore } from './metaStore'
+import type { MigrationMetaStore } from './metaStore'
 import { readLoadRejections } from './loadRejections'
 
 export function assertMigrationUnitDigest(output: UnitOutput): void {
@@ -85,10 +85,11 @@ export function createTargetConversionSink(input: {
         const loadRejections = automatic
           ? await readLoadRejections(meta, input.run.runId)
           : new Map<string, readonly LoadRejectionDecision[]>()
+        // RFC-637: the units are read page by page; only their ids stay.
+        const committedUnitIds = new Set<string>()
+        for await (const unit of meta.units(input.run.runId)) committedUnitIds.add(unit.unitId)
         return {
-          committedUnitIds: new Set(
-            (await collectMigrationRows(meta.units(input.run.runId))).map((unit) => unit.unitId),
-          ),
+          committedUnitIds,
           ...(automatic ? { loadRejections } : {}),
         }
       })

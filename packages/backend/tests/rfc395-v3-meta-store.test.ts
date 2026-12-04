@@ -23,6 +23,7 @@ import {
 import { createTargetConversionSink } from '@/modules/system-operations/infrastructure/epochSwitch/conversionSink'
 import { createTaskRestrictionQuery } from '@/modules/system-operations/infrastructure/epochSwitch/historyRestrictions'
 import { createMigrationApproval } from '@/modules/system-operations/domain/epochSwitch/documents'
+import { metaTableName } from '@/platform/persistence/schema/history/meta'
 
 // Slowest case took 5.21 s on CI run 40433510287 including hooks; allow 20 s.
 setDefaultTimeout(20_000)
@@ -373,6 +374,44 @@ describeV3Providers(
         f.meta.update('migration_runs', { runId: f.row.runId }, { state: 'invented' }),
       ).rejects.toThrow('v3-meta-enum')
       expect(await collectMigrationRows(f.meta.units(f.row.runId))).toHaveLength(1)
+    })
+    // RFC-637 §2.5: finishing a run stores the summary's records that the run does not hold yet.
+    // It used to read every record of the run into memory to find out; it now reads them page by
+    // page and keeps only the digests the summary has. The outcome must not change.
+    test('finishing stores the summary records the run does not hold yet, in order, once', async () => {
+      const f = await fixture(h)
+      const paged = createMigrationMetaStore({
+        target: h.target,
+        registry: persistenceSchema,
+        paging: { firstRows: 1, maxRows: 1 },
+      })
+      await f.sink.open(f.binding)
+      const held = { kind: 'source-generation' as const, generationId: 'old', evidence: { n: 1 } }
+      const filler = Array.from({ length: 5 }, (_, n) => ({
+        kind: 'decision' as const,
+        code: 'fixture',
+        payload: { n },
+      }))
+      await f.sink.commitUnit(sealUnit({ ...unit(), records: [...filler, held] }))
+      const own = [
+        { kind: 'writer-drain' as const, payload: { writer: 'a' } },
+        { kind: 'writer-drain' as const, payload: { writer: 'b' } },
+      ]
+      await h.target.transaction((tx) =>
+        paged
+          .withConnection(tx)
+          .finishRun(f.row.runId, { ...f.summary, records: [own[0]!, held, own[1]!] }, 123),
+      )
+      const stored = await h.target.execute(
+        `SELECT unit_id, ordinal, record_json FROM ${metaTableName(h.targetProvider, 'migration_records')} WHERE run_id = '${f.row.runId}' AND unit_id = '' ORDER BY ordinal`,
+      )
+      expect(
+        stored.map((row) => [Number(row.ordinal), JSON.parse(String(row.record_json)) as unknown]),
+      ).toEqual([
+        [0, own[0]],
+        [1, own[1]],
+      ])
+      expect(await collectMigrationRows(paged.records(f.row.runId))).toHaveLength(8)
     })
   },
   { initialSourceVersion: 'head' },

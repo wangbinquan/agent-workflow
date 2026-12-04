@@ -21,7 +21,6 @@ import type {
   HistoryRestriction,
   JsonValue,
   MigrationKey,
-  MigrationRecord,
   OperatorDecision,
   RowDisposition,
   RuleRef,
@@ -468,14 +467,16 @@ export interface UnitProgress {
   readonly rowsWritten: number
   readonly replayed: boolean
 }
+/**
+ * RFC-637: `receipt.json` of a receipt export (`migration-receipt-export@2`). Only parts that do not
+ * grow with the rows of a run; units, records, restrictions, dispositions and artifacts are files of
+ * one row per line next to it.
+ */
 export interface MigrationReceiptBundle {
-  readonly version: 1
+  readonly version: 2
   readonly run: MigrationRun
   readonly tableReceipts: readonly TableReceipt[]
   readonly identityHighWater: readonly FoldedIdentityHighWater[]
-  readonly records: readonly MigrationRecord[]
-  readonly restrictions: readonly PersistedHistoryRestriction[]
-  readonly units: readonly MigrationUnit[]
 }
 export type MigrationArchive = ArchivePayload & {
   readonly ref: ArchiveRef

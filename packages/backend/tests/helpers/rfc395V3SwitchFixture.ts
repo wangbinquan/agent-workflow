@@ -96,6 +96,8 @@ export function makeSwitchFixture(existingRoot?: string) {
     run: null as MigrationRun | null,
     receiptBytes: null as Uint8Array | null,
     activationDigest: null as string | null,
+    /** RFC-637: what the run handed the receipt export each time. */
+    exportInputs: [] as Parameters<TargetGenerationHandle['exportReceipts']>[0][],
   }
   const faults = (point: EpochSwitchFaultPoint) => control.inject?.(point)
   const source = (): FrozenSourceHandle => {
@@ -279,7 +281,8 @@ export function makeSwitchFixture(existingRoot?: string) {
       }
       return report
     },
-    async exportReceipts() {
+    async exportReceipts(input) {
+      control.exportInputs.push(input)
       control.receiptBytes ??= Buffer.from(
         JSON.stringify({ runId: control.run!.runId, rows: control.rows }),
       )

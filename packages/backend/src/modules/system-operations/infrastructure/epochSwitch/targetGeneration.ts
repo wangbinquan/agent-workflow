@@ -50,8 +50,12 @@ import {
   assertActivationApproval,
 } from '../../domain/epochSwitch/documents'
 import { canonicalOperatorDecisions, type EpochSwitchFaults } from '../../domain/epochSwitch/model'
+import {
+  collectActivationEvidence,
+  sameActivationEvidence,
+} from '../../domain/epochSwitch/activationEvidence'
 import { EPOCH2_META_TABLES } from '../persistence/migrationMetaTables'
-import { createMigrationMetaStore, collectMigrationRows } from './metaStore'
+import { createMigrationMetaStore } from './metaStore'
 import { createTargetConversionSink } from './conversionSink'
 import { createMigrationTraceStore } from './traceStore'
 import { validateConversionRun, runReadOnlyProbes } from './validation'
@@ -69,7 +73,12 @@ export interface TargetGenerationOptions {
     ): Promise<ConversionTargetConnection>
     preflight: TargetGenerationPort['preflight']
   }
-  readonly receiptStorage?: 'files-and-meta' | 'meta-only'
+  /**
+   * RFC-637 §3.4: where the receipt export's files go. `operation-root` writes them under the
+   * local operation root; `artifact-port` (hosted, whose operation root is only the Job's scratch)
+   * streams them into the operation's artifact store.
+   */
+  readonly receiptStorage?: 'operation-root' | 'artifact-port'
 }
 /** Shared by the opened handle and by the retirement that does not open one (RFC-626). */
 async function retireUnwrittenGeneration(
@@ -108,7 +117,8 @@ async function finalizeDispositions(
   runId: string,
 ): Promise<readonly FinalizeDisposition[]> {
   const found: FinalizeDisposition[] = []
-  for (const row of await meta.select('migration_records', { runId, kind: 'decision' })) {
+  // RFC-637: read page by page; only finalize's own decisions are kept.
+  for await (const row of meta.scan('migration_records', { runId, kind: 'decision' })) {
     if (!String(row.unitId).startsWith(FINALIZE_REFERENCE_UNIT)) continue
     const payload = (row.recordJson as { payload: FinalizeDisposition }).payload
     found.push({
@@ -313,12 +323,17 @@ export function createTargetGenerationHandle(input: {
       const finalized = supplied ?? (await handle.finalize({ runId: request.runId }))
       return validateConversionRun({ ...request, target, meta, registry, finalized, now })
     },
-    exportReceipts: ({ runId, operationRoot }) =>
+    exportReceipts: ({ runId, operationRoot, artifacts, progress, exportPublished }) =>
       exportMigrationReceipts({
         target,
         meta,
         runId,
-        operationRoot: input.receiptStorage === 'meta-only' ? null : operationRoot,
+        destination:
+          input.receiptStorage === 'artifact-port'
+            ? { kind: 'artifact-port', artifacts }
+            : { kind: 'operation-root', operationRoot },
+        published: exportPublished,
+        progress,
       }),
     async prepareActivation(receipt, previousPointer) {
       const checked = parseActivationReceipt(JSON.stringify(receipt))
@@ -372,26 +387,13 @@ export function createTargetGenerationHandle(input: {
             (previousPointer === null ? null : bytesDigest(previousPointer))
         )
           throw new Error('v3-activation-binding-mismatch')
-        const records = await collectMigrationRows(store.records(p.runId))
+        // RFC-637 §2.5: the records are read page by page and compared as multisets — a receipt
+        // written by v0.20.0 lists them in another order than this release reads them.
+        const evidence = await collectActivationEvidence(store.records(p.runId))
         if (
-          valueDigest(p.lineage) !==
-            valueDigest(
-              records.filter(
-                (record) => record.kind === 'source-generation' || record.kind === 'source-journal',
-              ),
-            ) ||
-          valueDigest(p.writerDrain) !==
-            valueDigest(
-              records
-                .filter((record) => record.kind === 'writer-drain')
-                .map((record) => record.payload),
-            ) ||
-          valueDigest(p.familyCutoverSource) !==
-            valueDigest(
-              records
-                .filter((record) => record.kind === 'family-cutover-source')
-                .map((record) => record.payload),
-            ) ||
+          !sameActivationEvidence(p.lineage, evidence.lineage) ||
+          !sameActivationEvidence(p.writerDrain, evidence.writerDrain) ||
+          !sameActivationEvidence(p.familyCutoverSource, evidence.familyCutoverSource) ||
           valueDigest(p.identityHighWater) !== valueDigest(await store.identityHighWater(p.runId))
         )
           throw new Error('v3-activation-evidence-mismatch')

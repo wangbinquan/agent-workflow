@@ -308,6 +308,17 @@ export interface TargetGenerationHandle {
   exportReceipts(input: {
     readonly runId: string
     readonly operationRoot: string
+    /**
+     * RFC-637 §3.4: the operation's artifact store, unregistered (its files are not materialised
+     * when a session opens). A deployment without a lasting operation root keeps the files there.
+     */
+    readonly artifacts?: EpochSwitchArtifactPort
+    readonly progress?: MigrationProgressCallback
+    /**
+     * RFC-637 §3.5: whether the journal already holds this run's `receipt-export.json`. An export of
+     * an earlier format that nothing outside the target holds yet is replaced by the current one.
+     */
+    readonly exportPublished: boolean
   }): Promise<ReceiptExport>
   /** Append-only by (runId, sequence); equal record is a no-op, conflicts fail. Phase 2 supplies it. */
   recordApproval?(approval: MigrationApproval): Promise<void>
@@ -360,7 +371,12 @@ export interface MigrationSourceKey {
   readonly sourcePhase: SourcePhase
   readonly sourceKey: EncodedKey
 }
-/** Range/group ordering is compared in code with staging key order, never database collation. */
+/**
+ * Range/group ordering is compared in code with staging key order, never database collation.
+ * RFC-637: `units`, `records`, `dispositions` and `artifacts` are read page by page in the order of
+ * their table's primary key as the target database orders it (bytes on SQLite, the database's
+ * collation on PostgreSQL); the order carries no meaning beyond being the same on every read.
+ */
 export interface MigrationMetaReadPort {
   migrationRun(runId: string): Promise<MigrationRun | null>
   /** Ordered by sequence. Missing capability is not evidence of approval. */

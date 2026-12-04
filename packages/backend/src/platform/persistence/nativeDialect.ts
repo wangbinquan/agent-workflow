@@ -20,6 +20,12 @@ interface PersistenceDialect {
   readonly suspendForeignKeys: readonly string[]
   readonly integrityCheck: { readonly sql: string; readonly result: string } | null
   readonly identityStorage: 'sequence-table' | 'native-sequence'
+  /**
+   * RFC-637 §3.2: how the engine orders a text key that a query sorts without naming a collation,
+   * as a receipt export records it. Fixed for an engine that always compares bytes; otherwise a
+   * query on the database that returns one row with a `collation` column.
+   */
+  readonly keyOrder: { readonly fixed: string } | { readonly query: string }
   tableName(table: string): string
   bigInteger(value: string | number | bigint): string | bigint
   real(value: number): string | number
@@ -45,6 +51,7 @@ const dialects: Readonly<Record<DatabaseProvider, PersistenceDialect>> = {
     suspendForeignKeys: ['PRAGMA foreign_keys = OFF'],
     integrityCheck: { sql: 'PRAGMA integrity_check', result: 'integrity_check' },
     identityStorage: 'sequence-table',
+    keyOrder: { fixed: 'binary' },
     sourceLocationKind: 'sqlite-file',
     targetLocationKind: 'sqlite-file',
     switchBackupKind: 'sqlite-vacuum',
@@ -72,6 +79,12 @@ const dialects: Readonly<Record<DatabaseProvider, PersistenceDialect>> = {
     suspendForeignKeys: [],
     integrityCheck: null,
     identityStorage: 'native-sequence',
+    // The locale columns differ by major version (`datlocale` from 17, `daticulocale` before), so
+    // they are read from the row as JSON rather than named.
+    keyOrder: {
+      query:
+        "SELECT CASE to_jsonb(d) ->> 'datlocprovider' WHEN 'c' THEN 'libc:' || datcollate WHEN 'i' THEN 'icu:' || coalesce(to_jsonb(d) ->> 'datlocale', to_jsonb(d) ->> 'daticulocale') WHEN 'b' THEN 'builtin:' || coalesce(to_jsonb(d) ->> 'datlocale', datcollate) ELSE coalesce(to_jsonb(d) ->> 'datlocprovider', 'unknown') || ':' || datcollate END AS collation FROM pg_database d WHERE datname = current_database()",
+    },
     sourceLocationKind: 'postgresql-database',
     targetLocationKind: 'postgresql-target',
     switchBackupKind: 'postgresql-logical',

@@ -366,7 +366,7 @@ export async function composeHostedEpochSwitch(
       registry: persistenceSchema,
       head: options.head,
       catalogCache: cache,
-      receiptStorage: 'meta-only',
+      receiptStorage: 'artifact-port',
       postgresql: {
         async open(location) {
           return openTarget(location.profileRef)

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { readFileSync, writeFileSync, rmSync, cpSync, mkdirSync } from 'node:fs'
+import { readFileSync, writeFileSync, rmSync, cpSync, mkdirSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { describeV3Providers, describeV3CrossProvider, type V3Harness } from './rfc395V3Harness'
 import { frozenValues } from './rfc395V2/contentFixtures'
@@ -18,6 +18,11 @@ import { writeDatabaseGenerationAtomic } from '@/platform/persistence/generation
 import { seedRequiredRows } from './rfc395V2/integrationFixtures'
 import { persistenceSchema } from '@/bootstrap/persistenceSchema'
 import { composeBootUpgradeEnvironment } from '@/bootstrap/conversionRules'
+import {
+  parseReceiptExportManifest,
+  RECEIPT_EXPORT_DIRECTORY,
+  RECEIPT_EXPORT_FORMAT,
+} from '@/modules/system-operations/infrastructure/epochSwitch/receiptExport'
 import { epochConversionInput, composeEpochTrace } from '@/bootstrap/epochMigration'
 import { canonicalValue } from '@/platform/persistence/migration/conversion/migrationKey'
 import { assertMigrationHistory, readExpectedMigrationChain } from '@/db/schemaAdmission'
@@ -229,7 +234,7 @@ function providerJourney(h: V3Harness, selected: string) {
               head: h.head,
               catalogCache: h.catalogCache,
               now: () => 123,
-              receiptStorage: 'meta-only',
+              receiptStorage: 'artifact-port',
               faults: i.faults,
             })
             return target
@@ -321,6 +326,29 @@ function providerJourney(h: V3Harness, selected: string) {
           approve: plan.plan.approvalDigest,
         })
         expect(result.phase).toBe('activated')
+        // RFC-637 §3.4 (implementation gate P2-1): this target keeps its receipt files in the
+        // operation's artifact store, as a hosted deployment does. The staged run streamed each file
+        // there; the journal and `db migration receipt <op> run` hold only the manifest, and the
+        // files are not registered for materialisation when a session opens.
+        const exportManifest = parseReceiptExportManifest(
+          Buffer.from((await app.receipt({ operationId: f.operationId, kind: 'run' })).json),
+        )!
+        expect(exportManifest.format).toBe(RECEIPT_EXPORT_FORMAT)
+        const exported = (await f.deps.journal.read(f.operationId))!
+        const exportStore = f.deps.journal.artifacts!(f.operationId)
+        for (const [name, entry] of Object.entries(exportManifest.files)) {
+          // `get` refuses missing or mismatched bytes.
+          const stored = await exportStore.get(
+            `runs/${exported.payload.run!.runId}/${RECEIPT_EXPORT_DIRECTORY}/${name}`,
+            entry.digest,
+          )
+          expect(statSync(stored).size).toBe(entry.bytes)
+        }
+        expect(
+          (exported.payload.artifacts ?? []).filter((item) =>
+            item.name.includes(RECEIPT_EXPORT_DIRECTORY),
+          ),
+        ).toEqual([])
         if (h.sourceProvider === 'postgresql') {
           expect(resolvedStages).toContain('discovered')
           expect(resolvedStages).toContain('planned')

@@ -45,7 +45,7 @@
 | Row disposition | 同键可推导的转换以 chunk 回执证明（源表 / 版本、键范围、行数、源摘要、各目标表计数与摘要、规则版本）；派生 ID、合并、删除占位、history-only、归档、阻塞、冲突决议逐行记录（源表 + 结构化迁移键 → 目标表 / ID 集合或 archive ref、规则版本、决议） |
 | Artifact receipt | 原引用 → 目标内容 ID / backend；原始 bytes hash / size、发布状态、外部文件缺失说明 |
 
-迁移元数据存放在目标库（SQLite 目标文件内 `aw_meta_*` 表，PG `agent_workflow_meta` schema），chunk 行与其回执同事务提交；`validated` 时导出一份只写一次的回执文件到操作根。推导质量写在目标行或 `execution_legacy_evidence`，不在处置表重复。`db migration trace` 按源键给出处置。「同键可推导」指目标主键等于源主键或其纯函数，且目标列值是源行（加已声明、带版本的查找集合）的纯函数；这类 chunk 内每行处置为 `converted`。迁移元数据随目标库保留至批准的保留期结束，之后可压缩为表级回执与已导出文件。
+迁移元数据存放在目标库（SQLite 目标文件内 `aw_meta_*` 表，PG `agent_workflow_meta` schema），chunk 行与其回执同事务提交；`validated` 时导出一份只写一次的回执文件到操作根（RFC-637 起按表逐行流式写出、库与操作日志只存清单，见 `design/RFC-637-streaming-receipt-export/`）。推导质量写在目标行或 `execution_legacy_evidence`，不在处置表重复。`db migration trace` 按源键给出处置。「同键可推导」指目标主键等于源主键或其纯函数，且目标列值是源行（加已声明、带版本的查找集合）的纯函数；这类 chunk 内每行处置为 `converted`。迁移元数据随目标库保留至批准的保留期结束，之后可压缩为表级回执与已导出文件。
 
 迁移键使用现有 primary / migration key，复合键用版本化结构编码，不用易冲突的分隔符拼接。目标 ID 尽量保持源 ID；新增 child ID 用确定性映射且将结果写回 receipt。重启复用同一 plan / source watermark / target generation，逐 chunk 幂等；任一变化必须开新 run，不能沿用旧完成标记。
 

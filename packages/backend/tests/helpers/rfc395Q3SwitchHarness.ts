@@ -114,7 +114,7 @@ export async function q3SwitchFixture(h: V3Harness, restore = false) {
       head: h.head,
       catalogCache: h.catalogCache,
       now: () => f.control.clock,
-      receiptStorage: 'meta-only',
+      receiptStorage: 'artifact-port',
       faults: f.deps.faults,
     })
   f.deps.target = {

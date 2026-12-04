@@ -45,6 +45,7 @@ import { assertApproved, newEpochRun, phaseIndex } from '../../domain/epochSwitc
 import { buildEpochPlan } from '../../domain/epochSwitch/planDocument'
 import { CONVERSION_MATERIAL_CHANGED, type PlanPin } from '../../domain/epochSwitch/planPin'
 import { mergePlanResolutions } from '../../domain/epochSwitch/resolutions'
+import { collectActivationEvidence } from '../../domain/epochSwitch/activationEvidence'
 import {
   readEpochPlan,
   runArtifact,
@@ -644,6 +645,9 @@ async function convertDirectly(
   const exported = await target.exportReceipts({
     runId,
     operationRoot: deps.journal.operationRoot(p.operationId),
+    artifacts: deps.journal.artifacts?.(p.operationId),
+    progress: deps.progress,
+    exportPublished: await receiptExportPublished(session),
   })
   const exportData = await target.trace().receiptExport(runId)
   if (!exportData?.bytes)
@@ -706,6 +710,20 @@ async function convertDirectly(
   return 'validated'
 }
 
+/**
+ * RFC-637 §3.5: whether the journal already holds this run's receipt export. Until it does, nothing
+ * outside the new database binds the export's digest, so an export of an earlier format can still
+ * be replaced.
+ */
+async function receiptExportPublished(session: EpochSwitchSession): Promise<boolean> {
+  return (
+    (await session.deps.journal.readArtifact(
+      session.journal.payload.operationId,
+      runArtifact(session.journal, 'receipt-export.json'),
+    )) !== null
+  )
+}
+
 export function activationPointer(receipt: ActivationReceipt): GenerationPointerV2Payload {
   const p = receipt.payload
   const previous = previousPointerIdentity(p.previousPointer.bytesBase64)
@@ -764,8 +782,8 @@ async function prepareActivation(
       category: 'validation-failed',
     })
   assertValidation(run.validation)
-  const records = []
-  for await (const record of target.trace().records(run.runId)) records.push(record)
+  // RFC-637 §2.5: the records are read page by page; only the three kinds the receipt carries stay.
+  const evidence = await collectActivationEvidence(target.trace().records(run.runId))
   const receipt = createActivationReceipt({
     version: 1,
     operationId: p.operationId,
@@ -785,11 +803,9 @@ async function prepareActivation(
     receiptExportDigest: run.receiptExportDigest,
     backup,
     contentManifestDigest: p.frozen!.contentManifestDigest,
-    writerDrain: records.filter((r) => r.kind === 'writer-drain').map((r) => r.payload),
-    familyCutoverSource: records
-      .filter((r) => r.kind === 'family-cutover-source')
-      .map((r) => r.payload),
-    lineage: records.filter((r) => r.kind === 'source-generation' || r.kind === 'source-journal'),
+    writerDrain: evidence.writerDrain,
+    familyCutoverSource: evidence.familyCutoverSource,
+    lineage: evidence.lineage,
     identityHighWater: await target.trace().identityHighWater(run.runId),
     historyRestrictionsDigest: run.validation.historyRestrictionsDigest,
     operatorDecisions: plan.payload.operatorDecisions,
@@ -1231,6 +1247,9 @@ export async function runEpochSwitch(
       const exported = await target.exportReceipts({
         runId: p.run!.runId,
         operationRoot: deps.journal.operationRoot(p.operationId),
+        artifacts: deps.journal.artifacts?.(p.operationId),
+        progress: deps.progress,
+        exportPublished: await receiptExportPublished(session),
       })
       const exportData = await target.trace().receiptExport(p.run!.runId)
       if (!exportData?.bytes)

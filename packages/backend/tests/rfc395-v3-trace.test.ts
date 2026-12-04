@@ -493,6 +493,49 @@ describeV3Providers(
         (await trace({ operationId: h.operationId, table: 'legacy_composite', key: keys })).proof,
       ).toBe('not-found')
     })
+    // RFC-637 §2.5: dispositions are read page by page in key order; for one source row that is the
+    // order of their ordinals, which is the unit's own order. The first one decides the class shown.
+    test("a row with two dispositions lists them in the unit's order and is classed by the first", async () => {
+      const f = await fixture(h)
+      await f.sink.open(f.binding)
+      const base = unit()
+      const sourceKey = base.receipt.sources[0]!.firstKey!
+      const disposition = {
+        sourceTable: 'maintenance_state',
+        sourceKey,
+        sourcePhase: 'current' as const,
+        targets: [{ table: 'maintenance_state', key: sourceKey }],
+        archive: null,
+        rule: base.receipt.rule,
+      }
+      await f.sink.commitUnit(
+        sealUnit({
+          ...base,
+          dispositions: [
+            {
+              ...disposition,
+              class: 'preserved',
+              kind: 'merged',
+              decision: { code: 'merge', detail: null },
+            },
+            {
+              ...disposition,
+              class: 'converted',
+              kind: 'derived-id',
+              decision: { code: 'derive', detail: null },
+            },
+          ],
+        }),
+      )
+      const result = await createMigrationTraceQuery({ meta: f.meta })({
+        operationId: h.operationId,
+        table: 'maintenance_state',
+        key: [canonicalValue('a')],
+      })
+      expect(result.proof).toBe('row-disposition')
+      expect(result.dispositions.map((row) => row.kind)).toEqual(['merged', 'derived-id'])
+      expect(result.class).toBe('preserved')
+    })
     test('overlapping groups require retained-source membership, and replay is explicit', async () => {
       const f = await fixture(h)
       await f.sink.open(f.binding)

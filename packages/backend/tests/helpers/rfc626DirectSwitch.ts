@@ -153,6 +153,8 @@ export function directSwitchFixture(options: { readonly direct?: boolean } = {})
     openRun: [] as Parameters<TargetGenerationHandle['openRun']>[],
     finalize: [] as Parameters<TargetGenerationHandle['finalize']>[0][],
     validate: [] as Parameters<TargetGenerationHandle['validate']>[0][],
+    /** RFC-637: what the run handed the receipt export each time. */
+    exportReceipts: [] as Parameters<TargetGenerationHandle['exportReceipts']>[0][],
     created: [] as string[],
     opened: [] as { generationId: string; admitted: boolean }[],
     retire: [] as string[],
@@ -287,6 +289,11 @@ export function directSwitchFixture(options: { readonly direct?: boolean } = {})
     calls.validate++
     seen.validate.push(input)
     return validate(input)
+  }
+  const exportReceipts = handle.exportReceipts.bind(handle)
+  handle.exportReceipts = (input) => {
+    seen.exportReceipts.push(input)
+    return exportReceipts(input)
   }
   const openRun = handle.openRun.bind(handle)
   handle.openRun = (row, runOptions) => {

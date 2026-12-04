@@ -212,6 +212,7 @@ describeV3Providers(
       const exported = await handle.exportReceipts({
         runId: f.row.runId,
         operationRoot: h.operationRoot,
+        exportPublished: false,
       })
       await h.target.transaction((tx) =>
         f.meta.withConnection(tx).insert('generations', {
@@ -251,6 +252,18 @@ describeV3Providers(
         previousApprovalDigest: firstApproval.digest,
       })
       const exportBytes = (await f.meta.receiptExport(f.row.runId))!.bytes
+      const records = await collectMigrationRows(f.meta.records(f.row.runId))
+      const writerDrain = records
+        .filter((row) => row.kind === 'writer-drain')
+        .map((row) => row.payload)
+      const familyCutoverSource = records
+        .filter((row) => row.kind === 'family-cutover-source')
+        .map((row) => row.payload)
+      const lineage = records.filter(
+        (row) => row.kind === 'source-generation' || row.kind === 'source-journal',
+      )
+      // Reversing must change the order for the case below to mean anything.
+      expect(lineage.length).toBeGreaterThan(1)
       await handle.recordApproval!(firstApproval)
       await handle.recordApproval!(latestApproval)
       await handle.recordApproval!(firstApproval)
@@ -304,15 +317,12 @@ describeV3Providers(
           createdAt: 123,
         },
         contentManifestDigest: f.plan.contentManifestDigest,
-        writerDrain: (await collectMigrationRows(f.meta.records(f.row.runId)))
-          .filter((row) => row.kind === 'writer-drain')
-          .map((row) => row.payload),
-        familyCutoverSource: (await collectMigrationRows(f.meta.records(f.row.runId)))
-          .filter((row) => row.kind === 'family-cutover-source')
-          .map((row) => row.payload),
-        lineage: (await collectMigrationRows(f.meta.records(f.row.runId))).filter(
-          (row) => row.kind === 'source-generation' || row.kind === 'source-journal',
-        ),
+        // RFC-637 §2.5: the evidence in the opposite order to the one the records are read in.
+        // A receipt written by v0.20.0 lists them in another order than this release reads them,
+        // and the activation compares them as multisets.
+        writerDrain: [...writerDrain].reverse(),
+        familyCutoverSource: [...familyCutoverSource].reverse(),
+        lineage: [...lineage].reverse(),
         identityHighWater: await f.meta.identityHighWater(f.row.runId),
         historyRestrictionsDigest: result.historyRestrictionsDigest,
         operatorDecisions: [...f.input.operatorDecisions!].reverse(),
@@ -336,6 +346,19 @@ describeV3Providers(
           null,
         ),
       ).rejects.toThrow('v3-activation-approval-mismatch')
+      // RFC-637: a multiset, not a set or a sequence — one record fewer is a different receipt.
+      await expect(
+        handle.prepareActivation(
+          createActivationReceipt({ ...receipt.payload, lineage: lineage.slice(1) }),
+          null,
+        ),
+      ).rejects.toThrow('v3-activation-evidence-mismatch')
+      await expect(
+        handle.prepareActivation(
+          createActivationReceipt({ ...receipt.payload, lineage: [...lineage, lineage[0]!] }),
+          null,
+        ),
+      ).rejects.toThrow('v3-activation-evidence-mismatch')
       const port = createTargetGenerationPort({
         appHome: h.appHome,
         registry: persistenceSchema,
@@ -567,7 +590,11 @@ describeV3Providers(
           }),
         ).toBe(false)
         await expect(
-          handle.exportReceipts({ runId: f.row.runId, operationRoot: h.operationRoot }),
+          handle.exportReceipts({
+            runId: f.row.runId,
+            operationRoot: h.operationRoot,
+            exportPublished: false,
+          }),
         ).rejects.toThrow('v3-receipt-export-before-validation')
         await h.target.transaction((tx) =>
           f.loader.insert(tx, [{ table: 'committed_event_family_cutovers', rows: [seed] }]),
@@ -691,7 +718,11 @@ describeV3Providers(
           catalogCache: h.catalogCache,
         })
         await expect(
-          handle.exportReceipts({ runId: f.row.runId, operationRoot: h.operationRoot }),
+          handle.exportReceipts({
+            runId: f.row.runId,
+            operationRoot: h.operationRoot,
+            exportPublished: false,
+          }),
         ).rejects.toThrow('v3-receipt-export-before-validation')
       })
   },

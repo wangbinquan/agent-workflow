@@ -83,6 +83,8 @@ export const MIGRATION_TIER_PATTERNS: readonly RegExp[] = Object.freeze([
   /^packages\/backend\/tests\/rfc398-/,
   /^packages\/backend\/tests\/rfc395-/,
   /^packages\/backend\/tests\/rfc626-/,
+  // RFC-637: the paged reads of the per-row receipt tables, on both engines (V3 harness).
+  /^packages\/backend\/tests\/rfc637-meta-store-scan\.test\.ts$/,
   /^packages\/backend\/tests\/rfc625-source-manifest-native\.test\.ts$/,
   /^packages\/backend\/tests\/rfc349-postgresql-logical-target-finalization\.test\.ts$/,
   /^packages\/backend\/tests\/rfc349-database-migration-coordinator\.integration\.test\.ts$/,

@@ -10084,6 +10084,17 @@ I-b 之前 PostgreSQL 也走 sqlite-core 的 builder（sqlite-proxy），测试�
 - **Windows 上别在 8.3 短名目录里构建 Bun 项目。** GitHub windows-latest 的 `os.tmpdir()` 是 `C:\Users\RUNNER~1\…`（见上文 `realpathSync.native` 一条）。RFC-398 在这样的目录里解包 v0.1.0 / v0.10.0 / v0.16.3 的 tag 源码并 `bun install --frozen-lockfile`（Bun 1.3.13），一律报 lockfile had changes；同样的归档换到 `realpathSync.native` 展开后的长路径下，6 次构建全部通过（夜间 41363751171 → 41367335740，只改了这一个变量）。另外，`bun build --compile --outfile=x` 在 Windows 上写出的是 `x.exe`：编译后再按 `x` 去 stat 或运行的构建脚本会在编译成功之后失败（本仓 v0.16.x 及以前的 `scripts/build-binary.ts`）。
 - **把 `services/` 的文件迁进模块，等于把它放进模块内部守卫的扫描范围。** RFC-409 把 `services/dispatchFrontier.ts` 的函数原样迁入 task-execution 的 `domain/` 后，两条此前扫不到它的锁当场报红：RFC-339 的「wrapper 成员只由 scope 索引读 `nodeIds`」（`innerNodeIdsOf` 直接读 `.nodeIds`），以及 RFC-294 preflight 的 public 合同扫描（经 `public/queries` 重导出的函数返回可变 `Set`）。原样搬迁不等于守卫不变：迁入前先在 `tests/architecture/` 与 `rfc294-architecture-preflight.test.ts` 里查目标模块、目标层的规则；模块已有读取口（如 `directNodeIdsOf`）就委托给它；public 面要求只读类型时，导出一个返回 `ReadonlySet` 的包装函数，不要直接重导出 domain 函数。
 
+## RFC-637：随行数增长的表要分页读，不要拼出与行数成正比的单个值（2026-12-03 实撞，v0.20.0 自动升级失败）
+
+- **单个字符串有上限，与内存多少无关。** Bun（JavaScriptCore）一个字符串最长 2^31−1 个字符，超过即 `RangeError: Out of memory`。
+  v0.20.0 的迁移回执导出把一次运行的全部逐行回执读进内存、把几个文件的全文嵌进一个 JSON 再序列化，大库上必然失败（本机复现：38 万条约 6 KB 的行处置，25.6 秒后失败，峰值 15.1 GB）。
+  同类的上限还有 PostgreSQL 单个字段 1 GB、托管平台每次回调 32 MiB 的 base64。凡是随业务行数增长的数据，就不要把它做成一个字符串、一个缓冲、一个库值或一个日志工件：逐行写文件、边写边算摘要，库里只存清单。
+- **声明成 `AsyncIterable` 不等于是流。** 元数据存储的读法当时是 `for (const row of await select(...)) yield …`：先一次读完整张表，再在 JS 里排序。查一个读法是不是真的流，看它每次往库里发的语句取多少行。
+- **按键分页的条件只能写在「等值前缀之后」的主键列上。** 主键 `(run_id, a, b)`、按运行读：写 `run_id = ? AND (a, b) > (?, ?)`。把整组主键写进行值比较、另写 `run_id = ?`，SQLite 只按 `run_id` 定位、逐行过滤，每页都从头扫，整体平方级。改完用 `EXPLAIN QUERY PLAN` 确认计划里出现 `(run_id=? AND (a,b)>(?,?))`。
+- **PostgreSQL 别给分页的 `ORDER BY` 加 `COLLATE "C"`。** 库的排序规则不是 `C`（新库沿用旧库的排序设置，常见 `en_US.utf8`）时主键索引用不上，每一页都要把剩下的行排一遍。不写排序规则，分页条件与 `ORDER BY` 自然用同一种排序，逐页结果与一次 `ORDER BY` 完全一致（实测 40 万行，无重复、无遗漏）。
+- **页要按字节收，不只按行数。** 自动模式下一条行处置的明细可以是整行原文；页按行数取、看返回的字节决定下一页取多少，任何时刻持有的数据才有上界。
+- **改了读出顺序，要查谁把这个顺序写进了持久的摘要。** 激活回执里的三组记录曾按读出顺序比摘要，换顺序后，旧版本写下的回执在新版本下会对不上；这类比较改成按多重集合比较。
+
 ## RFC-627：CI 分层验证、排队治理与纯文档提交（2026-11-27）
 
 - **多轮文档/设计修订先在本地攒批，收敛后再一次性推送。** 免费公开仓只有 20 个并发 Actions runner 槽；虽然 RFC-627 已将主 CI 收口为工作流级单并发组（去掉 `queue: max`，最多 1 个运行中 + 1 个最新待跑）并为严格 Markdown 纯文档走 `docs-only` 快速通道，每改一轮文档仍立即 `git push` 仍会频繁触发 `detect-changes` + `docs-fast-gate` 甚至打断排队节奏。设计门多轮修订在本地 `main` 逐轮提交，收敛（过设计门请批或收口）后再 `git fetch origin main && git merge origin/main && git push origin main` 一次推上。

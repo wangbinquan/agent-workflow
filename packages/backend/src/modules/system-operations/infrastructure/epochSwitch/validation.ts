@@ -5,7 +5,11 @@ import {
   canonicalValue,
   encodeMigrationKey,
 } from '@/platform/persistence/migration/conversion/migrationKey'
-import type { ConversionBlock, JsonValue } from '@/platform/persistence/migration/conversion/types'
+import type {
+  ConversionBlock,
+  JsonValue,
+  RowDisposition,
+} from '@/platform/persistence/migration/conversion/types'
 import type { SourcePreflight } from '@/platform/persistence/migration/sourceTypes'
 import type {
   ConversionTargetConnection,
@@ -197,9 +201,10 @@ export async function validateConversionRun(input: {
     error: contentError,
   })
   const restrictions = await meta.restrictions({ runId })
-  const historyDispositions = (await collectMigrationRows(meta.dispositions({ runId }))).filter(
-    (row) => row.history,
-  )
+  // RFC-637: the dispositions are read page by page; only those with a history restriction stay.
+  const historyDispositions: RowDisposition[] = []
+  for await (const row of meta.dispositions({ runId }))
+    if (row.history) historyDispositions.push(row)
   const restrictionDigest = historyRestrictionsDigest(restrictions)
   const restrictionsMatch =
     restrictions.length === historyDispositions.length &&
