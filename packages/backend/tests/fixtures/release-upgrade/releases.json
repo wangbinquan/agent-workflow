@@ -48983,9 +48983,97 @@
         }
       },
       "l2": {
-        "gate": true,
+        "gate": false,
         "nightly": true,
         "shard": "linux-v0.20.0"
+      }
+    },
+    {
+      "tag": "v0.20.1",
+      "commit": "d5b21c245bd66697a642e4b39b56921353cac88c",
+      "bunVersion": "1.4.3",
+      "epoch1": null,
+      "epoch2": {
+        "history": "0020_rfc633_observation_projection_state",
+        "version": 20,
+        "contractDigest": "sha256:6bc72afcfff44b22c98ff17369ea9c25adc787373783ba75ab82867ec3b4901b",
+        "sqlitePlanDigest": "sha256:d279b4de356d7dbb967f3165e8180509305d3ad12afabfd1e2b8c6a341f5d56b",
+        "postgresqlPlanDigest": "sha256:e8245e201b7c82460cbf7e4271a1db3d159ec9e6444ba78caa84e33bc27670b1"
+      },
+      "releasedSql": [],
+      "buildKey": "sha256:dbdbde6fdd6d69bb829f32f1794bb32e82cfc6b5e290f334a296eb3cb164fc02",
+      "binaries": {
+        "linux-x86_64": {
+          "kind": "release-asset",
+          "release": "v0.20.1",
+          "asset": "agent-workflow-linux-x86_64",
+          "sha256": "bf460bee56fa6c0e7160e83b84cdd03d0f796131a07523d84a5733e12c5336dd",
+          "digestSource": "github-metadata",
+          "evidenceLevel": 1
+        },
+        "linux-arm64": {
+          "kind": "release-asset",
+          "release": "v0.20.1",
+          "asset": "agent-workflow-linux-arm64",
+          "sha256": "89be2810d1257f76e6254005c4621e4324dfa1a37c510af3925af3d02ba3f0c2",
+          "digestSource": "github-metadata",
+          "evidenceLevel": 1
+        },
+        "macos-arm64": {
+          "kind": "release-asset",
+          "release": "v0.20.1",
+          "asset": "agent-workflow-macos-arm64",
+          "sha256": "3f942c3d6a7d442ae97a45fdd4dbab48641c939211512ef613c81f083e969609",
+          "digestSource": "github-metadata",
+          "evidenceLevel": 1
+        },
+        "windows-x86_64": {
+          "kind": "release-asset",
+          "release": "v0.20.1",
+          "asset": "agent-workflow-windows-x86_64.exe",
+          "sha256": "c6c26f3d45a6e9523df69c1daddca6c7b44f311333489ddbe9d70a3104ff1088",
+          "digestSource": "github-metadata",
+          "evidenceLevel": 1
+        }
+      },
+      "binaryAbsence": null,
+      "fallback": {
+        "kind": "tag-build",
+        "evidenceLevel": 4,
+        "bunVersion": "1.4.3"
+      },
+      "runtime": {
+        "probeVersion": "1.18.3",
+        "minimum": null,
+        "maximumExclusive": null,
+        "source": "packages/backend/src/modules/runtime-management/infrastructure/drivers/opencode/util.ts",
+        "sourceSha256": "bd85858a3ff38e26de86936cfe42177913b289a8ba02b3461349b09747d8c397",
+        "capabilities": {
+          "auth": "bootstrap",
+          "profile": true,
+          "profileGitName": true,
+          "mcps": true,
+          "schedules": true,
+          "scheduleEnvelope": true,
+          "workgroups": true,
+          "memories": true,
+          "clarify": true,
+          "nonce": true,
+          "promptNonce": true,
+          "agentId": true,
+          "skillId": true,
+          "workgroupId": true,
+          "repoUrl": true,
+          "workflowSchema": 7,
+          "permission": true,
+          "readonly": false,
+          "businessWorkflow": true
+        }
+      },
+      "l2": {
+        "gate": true,
+        "nightly": true,
+        "shard": "linux-v0.20.1"
       }
     }
   ],
@@ -49593,7 +49681,8 @@
       "buildKey": "sha256:dbdbde6fdd6d69bb829f32f1794bb32e82cfc6b5e290f334a296eb3cb164fc02",
       "representative": "v0.20.0",
       "tags": [
-        "v0.20.0"
+        "v0.20.0",
+        "v0.20.1"
       ],
       "providers": [
         "sqlite",
@@ -50086,6 +50175,12 @@
       "id": "linux-v0.20.0",
       "tags": [
         "v0.20.0"
+      ]
+    },
+    {
+      "id": "linux-v0.20.1",
+      "tags": [
+        "v0.20.1"
       ]
     }
   ]

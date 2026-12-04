@@ -220,3 +220,7 @@ Exactly **108** entries use `source: "rule-declaration"`, all `sourcePhase: "pre
 ## 2026-12-04 addendum: v0.20.0 registered
 
 `seed-ledger check --write-coverage` after registering v0.20.0: **58 distinct builds / 81 releases, zero failing builds, 36 user-approved exemptions**. v0.20.0 is the first native release past history point 0000 (it is at point 20): its build installs the compiled head of point 20 and inserts the seeds of points 0000–0020 in order, since every edge after 0000 only creates tables and each point's seed covers the tables that point introduced. It covers 257 of 275 tables; the other 18 are the empty migration-metadata tables, approved by the user for this exact build on 2026-12-04 (`exemptions.json`). The v0.19.3 build entry is unchanged.
+
+## 2026-12-04 addendum: v0.20.1 registered
+
+`seed-ledger check --write-coverage` after registering v0.20.1: **58 distinct builds / 82 releases, zero failing builds, 36 user-approved exemptions**. v0.20.1 changes no schema after v0.20.0, so it shares the v0.20.0 build (`sha256:dbdbde6f…`): that coverage entry only gains the tag, and no seed or exemption changes.

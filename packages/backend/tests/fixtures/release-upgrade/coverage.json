@@ -44069,7 +44069,8 @@
     {
       "buildKey": "sha256:dbdbde6fdd6d69bb829f32f1794bb32e82cfc6b5e290f334a296eb3cb164fc02",
       "tags": [
-        "v0.20.0"
+        "v0.20.0",
+        "v0.20.1"
       ],
       "epoch": 2,
       "tables": [
