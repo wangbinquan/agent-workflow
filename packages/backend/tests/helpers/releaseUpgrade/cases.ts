@@ -441,4 +441,18 @@ export const matrixCases = [
     tags: ['v0.19.3'],
     provider: 'postgresql',
   },
+  {
+    id: '57-v0_20_0-sqlite',
+    representative: 'v0.20.0',
+    buildKey: 'sha256:dbdbde6fdd6d69bb829f32f1794bb32e82cfc6b5e290f334a296eb3cb164fc02',
+    tags: ['v0.20.0'],
+    provider: 'sqlite',
+  },
+  {
+    id: '57-v0_20_0-postgresql',
+    representative: 'v0.20.0',
+    buildKey: 'sha256:dbdbde6fdd6d69bb829f32f1794bb32e82cfc6b5e290f334a296eb3cb164fc02',
+    tags: ['v0.20.0'],
+    provider: 'postgresql',
+  },
 ] as const

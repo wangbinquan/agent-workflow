@@ -114,11 +114,26 @@ test('only approved exemptions and approved L2 exclusions are authority', () => 
   const exemptions = readApprovedExemptions(),
     approvals = readL2Approvals(),
     registry = readRegistry()
-  equal(exemptions.length, 18, 'approved native metadata exemptions')
+  // The user approves the 18 empty migration-metadata tables per exact native build: v0.19.3 on
+  // 2026-10-31, v0.20.0 on 2026-12-04 (registering it for the v0.20.1 release gate).
+  const approvedOn: Record<string, string> = {
+    'sha256:2b14ddbad88413869775142c9a0d8eefd48c4d0c19639086e2badaf5dae8ac28': '2026-10-31',
+    'sha256:dbdbde6fdd6d69bb829f32f1794bb32e82cfc6b5e290f334a296eb3cb164fc02': '2026-12-04',
+  }
+  equal(
+    exemptions.length,
+    18 * Object.keys(approvedOn).length,
+    'approved native metadata exemptions',
+  )
+  for (const build of Object.keys(approvedOn)) {
+    const tables = exemptions.filter((e) => e.build === build).map((e) => e.table)
+    equal(tables.length, 18, `approved native metadata exemptions of ${build}`)
+    equal(new Set(tables).size, 18, `distinct exempt tables of ${build}`)
+  }
   for (const e of exemptions)
     equal(
-      [e.status, e.approvedBy, e.approvedAt],
-      ['approved', 'user', '2026-10-31'],
+      [e.status, e.approvedBy, e.approvedAt, e.buildKeys],
+      ['approved', 'user', approvedOn[String(e.build)], [e.build]],
       'exemption approval',
     )
   equal(approvals.length, 14, 'approved official runtime exclusions')

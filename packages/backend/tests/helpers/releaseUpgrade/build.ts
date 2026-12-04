@@ -56,6 +56,7 @@ import {
   sqliteValue,
 } from '../../../../../scripts/release-upgrade/lib/seed-ledger'
 import type { ReleaseEntry } from '../../../../../scripts/release-upgrade/lib/model'
+import { epoch2HistoryNames } from '../../../../../scripts/release-upgrade/lib/seed-epoch2'
 import type { SeedFile } from '../../../../../scripts/release-upgrade/lib/seed-model'
 import { migrationExpectations } from './effects'
 import { equal, invariant, q, sqliteSnapshot, pgSnapshot, type Snapshot, type Row } from './data'
@@ -90,13 +91,11 @@ export function releaseSeeds(release: ReleaseEntry, seeds = SEEDS): SeedFile[] {
       readSeed(join(seeds, 'epoch1', `${r.tag}.json`), 1, r.tag),
     )
   invariant(release.epoch2, 'release has no epoch')
-  return [
-    readSeed(
-      join(seeds, 'epoch2', `${String(release.epoch2.version).padStart(4, '0')}.json`),
-      2,
-      release.epoch2.history,
-    ),
-  ]
+  // A release at history point N holds the rows of every point up to N: each point's seed covers
+  // only the tables that point introduced (2026-12-04, registering v0.20.0 at point 20).
+  return epoch2HistoryNames(release.epoch2.version).map((name) =>
+    readSeed(join(seeds, 'epoch2', `${name.slice(0, 4)}.json`), 2, name),
+  )
 }
 export function assertBuildCoverage(release: ReleaseEntry, snapshot: Snapshot): void {
   const exemptions = readApprovedExemptions()

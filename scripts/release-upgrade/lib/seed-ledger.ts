@@ -12,7 +12,7 @@ import type {
   RecordedSeedDataset,
   SeedFile,
 } from './seed-model'
-import { installEpoch2Fixture } from './seed-epoch2'
+import { epoch2HistoryNames, installEpoch2Fixture } from './seed-epoch2'
 
 export const SEEDS = join(FIXTURES, 'seeds')
 /** The generated coverage report and the historical draft are never approval authorities. */
@@ -289,14 +289,18 @@ export function buildSeedDatabase(
       if (canonical(actual) !== canonical(expected)) throw new Error('Receipt sequence mismatch')
     } else if (release.epoch2) {
       installEpoch2Schema(db, release, seeds)
+      const point = String(release.epoch2.version).padStart(4, '0')
       for (const table of [
         '__drizzle_migrations',
         'aw_meta_generations',
         'aw_meta_first_write',
         'aw_meta_schema_history',
       ])
-        remember(table, 'epoch2/metadata-0000.json#native-installation-receipts')
-      seedAt(2, release.epoch2.history, String(release.epoch2.version).padStart(4, '0'))
+        remember(table, `epoch2/metadata-${point}.json#native-installation-receipts`)
+      // Each history point's seed adds the rows of the tables that point introduced; a release at
+      // point N holds all of them (every edge after 0000 only creates tables).
+      for (const name of epoch2HistoryNames(release.epoch2.version))
+        seedAt(2, name, name.slice(0, 4))
     } else throw new Error(`Release has neither epoch: ${release.tag}`)
     phase = 'integrity'
     const foreignKeys = db.query('PRAGMA foreign_key_check').all()

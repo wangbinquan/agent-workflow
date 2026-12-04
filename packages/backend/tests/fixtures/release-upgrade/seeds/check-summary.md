@@ -216,3 +216,7 @@ Exactly **108** entries use `source: "rule-declaration"`, all `sourcePhase: "pre
 - User review/approval of the 18 exact-build metadata exemptions in [exemptions-draft.md](../exemptions-draft.md). No business or epoch-1 table exemption is proposed.
 - Later L1 matrix work must consume the independent oracle and API projections, supply the installed-role v2 pointer and bind hosted `objectId` bodies in its content adapter.
 - Converter S1–S3, current HTTP A1, native E1/E2, restart/doctor, PostgreSQL and real-provider acceptance were not executed by this job. This SQL preparation result must not be represented as those acceptance results.
+
+## 2026-12-04 addendum: v0.20.0 registered
+
+`seed-ledger check --write-coverage` after registering v0.20.0: **58 distinct builds / 81 releases, zero failing builds, 36 user-approved exemptions**. v0.20.0 is the first native release past history point 0000 (it is at point 20): its build installs the compiled head of point 20 and inserts the seeds of points 0000–0020 in order, since every edge after 0000 only creates tables and each point's seed covers the tables that point introduced. It covers 257 of 275 tables; the other 18 are the empty migration-metadata tables, approved by the user for this exact build on 2026-12-04 (`exemptions.json`). The v0.19.3 build entry is unchanged.

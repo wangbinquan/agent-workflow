@@ -22,6 +22,11 @@ their first publication.
 - `epoch2/0000.json`: native v0.19.3 history-0000 data, covering all 232 business
   tables. `metadata-0000.json` freezes the 21 metadata declarations separately
   from the business plan. Its source catalog bytes are hash-checked.
+- `epoch2/NNNN.json` (0001 onward): rows for the tables that history point
+  introduced. A native release at point N holds the seeds of 0000 through N,
+  inserted in that order after its compiled head; every edge after 0000 only
+  creates tables. `metadata-NNNN.json` exists for each registered point (0000
+  for v0.19.3, 0020 for v0.20.0).
 - `../mapping-oracle.json`: independent RFC-395 dispositions, keys and value
   projections. It covers 222 current business tables, 108 retired physical tables
   at `pre-upgrade`, and 20 provider metadata/phase entries. The RFC's correction

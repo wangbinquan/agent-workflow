@@ -1,3 +1,15 @@
+## 2026-12-04 登记 v0.20.0（v0.20.1 发版门的前置；不走 RFC：测试 / 发布工具与夹具）
+
+- **来由**：v0.20.1 的发版门第一步要求低于它的最高已公开版本（v0.20.0）已登记、有种子覆盖。v0.20.0 发布后没有登记（见下文 12-03 的待办），本机 `registry.ts --check --candidate v0.20.1` 报登记表漂移、发版预检报 `v0.20.0: highest preceding published release is not registered`。
+- **工具**：v0.20.0 是第一个越过结构历史 0000 的原生发布版（在 0020）。种子账本与 L1 构建原先只装这个版本自己那一步的语句、只灌同号的种子文件，只建出 23 张表。
+  改为：夹具执行该版本的编译后 head（与原生全新安装相同；0000 的 head 与原先执行的语句逐条相同，0020 的 head 等于基线加第 1～20 步），种子按 0000～N 依次灌入（第 1～20 步都只建新表，每一点的种子只覆盖它新建的表）。
+  涉及 `scripts/release-upgrade/lib/seed-epoch2.ts`（`epoch2HistoryNames`）、`lib/seed-ledger.ts`、`tests/helpers/releaseUpgrade/build.ts` 的 `releaseSeeds`。
+- **登记**：`registry.ts --write`（81 个发布版、58 个 L1 构建，与 12-02 备好的那份逐字节相同）；`seeds/epoch2/metadata-0020.json`；矩阵用例 `57-v0_20_0-{sqlite,postgresql}`；
+  18 张迁移元数据表的空表豁免——**用户 2026-12-04 为 v0.20.0 的构建 `sha256:dbdbde6f…` 批准**（与 v0.19.3 那批同表同理由）；守卫改为每个原生构建各 18 项、各自的批准日期；
+  `seed-ledger.ts check --write-coverage`：58 个构建全过，v0.20.0 覆盖 257 / 275 张表、其余 18 张为已批准豁免，v0.19.3 的条目不变。
+- **本机验证**：`registry.ts --check --candidate v0.20.1` 与 `release-upgrade.ts preflight --tag v0.20.1` 通过（「v0.20.0; registered with seed coverage」）；矩阵守卫、登记、种子账本、发版脚本用例通过；
+  `57-v0_20_0` 与 `56-v0_19_3` 两种库的矩阵用例都通过；类型检查、eslint、prettier 通过。
+
 ## 2026-12-04 RFC-637 迁移回执分页流式导出（实现完成，待 CI；`design/RFC-637-streaming-receipt-export/`）
 
 - **来由**：用户「v0.20.0 epoch-1-epoch-2 自动升级在 receipt 导出阶段OOM （必现，无法完成升级）」，并指出「单个巨json串，超出V8单字符串8GB上限」「原因是全量物化」。
@@ -116,7 +128,7 @@
 - **两处更正**（都是我当天早些时候写进文档的话）：①「发版门 Linux 一格估算 26.5～30 分钟」——三次实跑是 22.0、25.6、28.7 分钟，最慢一次离原 30 分钟时限 1.3 分钟，时限保持 60；
   ②「每发布一个版本，门的集合多一个版本」是错的——集合固定 8 个（七个固定历史版本加最新登记版，新版本登记后替换上一个最新版），是从 README 的一句话推出来的，没有读 `registry.ts` 的选择规则。四处文档已改。
 - **文档**：`docs/release-upgrade-rollback.md` §1（门的实测耗时、夹具 release 的作用与恢复步骤、说明写入时机的实测）、RFC-398 design §7.8、`docs/dev-gotchas.md`、`release.yml` 的注释。
-- **待办：登记 v0.20.0**（`docs/release-upgrade-rollback.md` §1「每次公开后立即登记」）——**没有做完，登记表尚未入库**。手册上的三条命令对这个版本走不通，原因是工具而不是数据：
+- **待办：登记 v0.20.0**（`docs/release-upgrade-rollback.md` §1「每次公开后立即登记」）——**2026-12-04 已完成**（本文件顶部「登记 v0.20.0」一条）；下面是当时没做完的原因。手册上的三条命令对这个版本走不通，原因是工具而不是数据：
   - `registry.ts --write` 本身没问题：81 个发布版、58 个构建；v0.20.0 是结构版本 20、新 build key `sha256:dbdbde6f…`；门的集合里 v0.20.0 替换 v0.19.3；夜间多一片 `linux-v0.20.0`，L1 多一个构建（SQLite 与 PostgreSQL）。
   - 卡在种子账本与 L1 构建助手（`scripts/release-upgrade/lib/seed-epoch2.ts`、`lib/seed-ledger.ts`、`tests/helpers/releaseUpgrade/build.ts` 的 `installNative`）：它们只安装“这个发布版自己那一个结构历史文件”、只灌“同号那一个种子文件”。
     这对结构版本 0 的 v0.19.3 成立（0000 是完整基线），对结构版本 20 的 v0.20.0 不成立——各历史文件的 `statements` 是相对上一版的一步（0020 只有 1 条语句），完整结构在 0000～0020 的累积里，种子也分在 `0000.json`～`0020.json` 21 个文件里。
