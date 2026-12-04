@@ -8,6 +8,7 @@
 // PostgreSQL 侧的同一组断言由真库 lane 承担（W5-T21），本文件只跑 SQLite——
 // 因为需要被证明「从不可能变为可能」的正是 SQLite 这一侧。
 
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { rawExec, rawRows } from '@/platform/persistence/queryHelpers'
 import { describe, expect, test } from 'bun:test'
 import { sql } from 'drizzle-orm'
@@ -15,7 +16,11 @@ import { sql } from 'drizzle-orm'
 import { createInMemoryDb, type DbClient } from '@/db/client'
 import { CrossContextTransactionError } from '@/db/transactionScope'
 import { dbTxSync } from '@/db/txSync'
-import { createSqliteDatabaseSession } from '@/platform/persistence/databaseTransaction'
+import {
+  createSqliteDatabaseSession,
+  databaseTransactionIsActive,
+  queueAfterCommit,
+} from '@/platform/persistence/databaseTransaction'
 import { acquireWriterLease, WriterLeaseTimeoutError } from '@/platform/persistence/writerLease'
 import { resetLoggerForTest, setLoggerStdoutWriterForTest } from '@/platform/logging/logger'
 
@@ -455,4 +460,141 @@ describe('RFC-359 W4-B1 —— 写事务的跨进程写锁重试（整笔重跑�
     })
     expect(values(db)).toEqual(['after-giving-up'])
   })
+})
+
+// 2026-12-04 maintenance-soak-nightly 47340322433 回归防护：
+// 原实现每笔并发 SQLite 写事务在持有 writerLease 期间各自 `await setImmediate`，100 并发下
+// 20 个写者排队叠加成 N 轮完整事件循环延迟（PUT /api/tasks/:id/members max 1100.6ms >= 1000ms，
+// 尽管事件循环最大间隔仅 192.6ms、最慢 SQL 仅 116.2ms）。同客户端短事务改为共享一次干净宏任务
+// 批量排空（有界预算），同时保留旁观者隔离、外部 writerLease 互斥、caller ALS 与 after-commit 语义。
+describe('SQLite 写事务批量排空（maintenance-soak-nightly 47340322433 回归防护）', () => {
+  test('多笔并发短事务共享干净宏任务排空：顺序执行、不按笔数线性累加事件循环轮次、旁观者仍先跑完', async () => {
+    const db = scratchDb()
+    const session = createSqliteDatabaseSession(db)
+    let wakeBystander!: () => void
+    const bystanderGate = new Promise<void>((resolve) => {
+      wakeBystander = resolve
+    })
+    const bystander = bystanderGate.then(() =>
+      dbTxSync(db, (tx) => {
+        rawExec(tx, sql.raw("insert into rfc359_scratch(v) values ('bystander-before-batch')"))
+        return 1
+      }),
+    )
+
+    let immediateTicks = 0
+    let done = false
+    const tick = (): void => {
+      if (done) return
+      immediateTicks += 1
+      setImmediate(tick)
+    }
+    setImmediate(tick)
+
+    wakeBystander()
+    const count = 20
+    const results = await Promise.all(
+      Array.from({ length: count }, (_, idx) =>
+        session.transaction(async (tx) => {
+          await tx.select({ n: sql<number>`count(*)` }).from(sql.raw('rfc359_scratch'))
+          insert(db, `batch-${idx}`)
+          return idx
+        }),
+      ),
+    )
+    done = true
+    await expect(bystander).resolves.toBe(1)
+    expect(results).toEqual(Array.from({ length: count }, (_, idx) => idx))
+    expect(values(db)).toEqual([
+      'bystander-before-batch',
+      ...Array.from({ length: count }, (_, idx) => `batch-${idx}`),
+    ])
+    // 20 笔短事务（<8ms）必须在远少于 20 轮的事件循环内完成（旧实现至少 20 轮）。
+    expect(immediateTicks).toBeLessThan(6)
+  })
+
+  test('批内保留调用方 AsyncLocalStorage、after-commit 顺序、外部 writerLease 阻塞与异常隔离', async () => {
+    const db = scratchDb()
+    const session = createSqliteDatabaseSession(db)
+    const als = new AsyncLocalStorage<string>()
+    const observed: string[] = []
+
+    // 外部直接持有 writerLease 时，批量排空必须等待释放后才进入。
+    const releaseExternal = await acquireWriterLease(db)
+    let firstEntered = false
+    const first = als.run('ctx-1', () =>
+      session.transaction(async (tx) => {
+        firstEntered = true
+        observed.push(`body-1:${als.getStore()}`)
+        insert(db, 'K1')
+        queueAfterCommit(tx, () => {
+          observed.push(`after-1:${als.getStore()}:active=${databaseTransactionIsActive(tx)}`)
+        })
+        return 'r1'
+      }),
+    )
+    const failing = als.run('ctx-2', () =>
+      session.transaction(async (tx) => {
+        insert(db, 'K2-rolled-back')
+        queueAfterCommit(tx, () => {
+          observed.push('after-2-must-not-run')
+        })
+        throw new Error('tx-2-boom')
+      }),
+    )
+    const third = als.run('ctx-3', () =>
+      session.transaction(async (tx) => {
+        observed.push(`body-3:${als.getStore()}`)
+        insert(db, 'K3')
+        queueAfterCommit(tx, () => {
+          observed.push(`after-3:${als.getStore()}:active=${databaseTransactionIsActive(tx)}`)
+        })
+        return 'r3'
+      }),
+    )
+
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    expect(firstEntered).toBe(false)
+    const settled = Promise.allSettled([first, failing, third])
+    releaseExternal()
+
+    const [r1, r2, r3] = await settled
+    expect(r1).toEqual({ status: 'fulfilled', value: 'r1' })
+    expect(r2.status).toBe('rejected')
+    expect((r2 as PromiseRejectedResult).reason).toBeInstanceOf(Error)
+    expect(((r2 as PromiseRejectedResult).reason as Error).message).toBe('tx-2-boom')
+    expect(r3).toEqual({ status: 'fulfilled', value: 'r3' })
+    expect(values(db)).toEqual(['K1', 'K3'])
+    expect(observed).toEqual([
+      'body-1:ctx-1',
+      'body-3:ctx-3',
+      'after-1:ctx-1:active=false',
+      'after-3:ctx-3:active=false',
+    ])
+  })
+
+  test('后一笔事务体违规 await 依赖前一笔调用方的信号时不死锁', async () => {
+    const db = scratchDb()
+    const session = createSqliteDatabaseSession(db)
+    let releaseSecond!: () => void
+    const secondCanFinish = new Promise<void>((resolve) => {
+      releaseSecond = resolve
+    })
+    const first = session
+      .transaction(async () => {
+        insert(db, 'L1')
+        return 'first-done'
+      })
+      .then((value) => {
+        releaseSecond()
+        return value
+      })
+    const second = session.transaction(async () => {
+      await secondCanFinish
+      insert(db, 'L2')
+      return 'second-done'
+    })
+    await expect(Promise.all([first, second])).resolves.toEqual(['first-done', 'second-done'])
+    expect(values(db)).toEqual(['L1', 'L2'])
+  }, 5_000)
 })

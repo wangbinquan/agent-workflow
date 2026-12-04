@@ -131,6 +131,8 @@ describe('WorkflowCanvas camera integration backstop', () => {
     expect(src).toContain("workflowId ?? '__local-editor__'")
     expect(src).toContain('authoritativeLoadEpoch ?? 0')
     expect(src).toContain('initialCameraOwnerRef.current === owner')
+    expect(src).toContain('data-camera-ready={')
+    expect(src).toContain('readyInitialCameraOwner === expectedInitialCameraOwner')
     expect(src).toContain('fitView={!editableEditor}')
     expect(route).toContain('const confirmed = await controller.confirmLoadRemote()')
     expect(route).toContain('if (confirmed) setAuthoritativeLoadEpoch')

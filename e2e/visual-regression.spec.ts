@@ -646,6 +646,10 @@ async function openEditorScene(
   await page.goto(`${d.baseUrl}/workflows/${workflowId}`)
   await expect(page.locator('.workflow-canvas')).toBeVisible()
   await expect(page.locator('.react-flow__node')).toHaveCount(expectedNodes)
+  // Wait until WorkflowCanvas's initial camera fit/focus completes so an immediate node click
+  // (e.g. the 390px full-screen inspector scene, visual-regression-nightly 47254487000) cannot
+  // race the initial viewport jump between pointerdown and pointerup.
+  await expect(page.locator('.workflow-canvas')).toHaveAttribute('data-camera-ready', 'true')
   if ((page.viewportSize()?.width ?? 1280) > 720) {
     await waitForStableAuthenticatedShell(page)
   }

@@ -505,7 +505,10 @@ export default defineConfig({
       sequencer: WeightedShardSequencer,
     },
     experimental: {
-      fsModuleCache: true,
+      // Vitest's experimental fsModuleCache races NTFS rename() across worker threads on Windows
+      // (`EPERM: operation not permitted, rename ...\.experimental-vitest-cache\.tmp-... -> ...`;
+      // observed in e2e-cross-os-nightly run 47273739729). Keep it enabled on POSIX runners.
+      fsModuleCache: process.platform !== 'win32',
     },
     // RFC-254: the windows-latest frontend job runs the SAME OS-agnostic
     // happy-dom tests on a runner that is ~2-4x slower than ubuntu/macos. A

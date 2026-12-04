@@ -404,6 +404,9 @@ test.describe('RFC-054 W2-3 — workflow editor inspector, catalog & lifecycle',
   test('editor rails and modal handoffs have no critical/serious axe violations', async ({
     page,
   }) => {
+    // Runs 10 full axe audits across 4 concurrent pages plus dark-mode reload; on hosted macOS
+    // WebKit this regularly takes 38–60s+ and crossed the default 60s limit in 47070354579.
+    test.setTimeout(180_000)
     const daemon = suite.getDaemon()
     const workflowId = suite.getWorkflowId()
     const context = page.context()

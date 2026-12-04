@@ -46,6 +46,14 @@ async function primeAuth(page: Page, d: DaemonHandle): Promise<void> {
  * two consecutive frames.
  */
 export async function waitForCameraSettled(page: Page): Promise<void> {
+  // Wait for WorkflowCanvas's initial camera fit/focus to complete before sampling viewport
+  // stability; otherwise a slow WebKit ResizeObserver can leave the pre-fit `translate(0,0)`
+  // transform unchanged across two poll ticks and let the next click race the camera jump
+  // (observed on macOS WebKit shard 4/4 in e2e-webkit-nightly 47341762108).
+  const canvas = page.locator('.workflow-canvas')
+  if ((await canvas.getAttribute('data-camera-ready')) !== null) {
+    await expect(canvas).toHaveAttribute('data-camera-ready', 'true')
+  }
   const viewport = page.locator('.react-flow__viewport')
   let previous: string | null = null
   await expect

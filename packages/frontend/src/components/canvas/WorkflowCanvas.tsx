@@ -883,10 +883,14 @@ function CanvasInner({
   }, [cancelPendingSelectionFocus, rf])
 
   const initialCameraOwnerRef = useRef<string | null>(null)
+  const expectedInitialCameraOwner = editableEditor
+    ? JSON.stringify([workflowId ?? '__local-editor__', authoritativeLoadEpoch ?? 0])
+    : null
+  const [readyInitialCameraOwner, setReadyInitialCameraOwner] = useState<string | null>(null)
   const applyInitialEditorCamera = useCallback((): boolean => {
     if (!editableEditor || !nodesInitialized) return false
-    const owner = JSON.stringify([workflowId ?? '__local-editor__', authoritativeLoadEpoch ?? 0])
-    if (initialCameraOwnerRef.current === owner) return false
+    const owner = expectedInitialCameraOwner
+    if (owner === null || initialCameraOwnerRef.current === owner) return false
     const element = wrapperRef.current
     if (element === null) return false
     const rect = element.getBoundingClientRect()
@@ -894,6 +898,7 @@ function CanvasInner({
     const liveNodes = nodesRef.current
     if (liveNodes.length === 0) {
       initialCameraOwnerRef.current = owner
+      setReadyInitialCameraOwner(owner)
       return true
     }
     const liveNodeIds = new Set(liveNodes.map((node) => node.id))
@@ -913,26 +918,38 @@ function CanvasInner({
     })
     initialCameraOwnerRef.current = owner
     setCameraMode(plan.mode)
+    const markReady = () => {
+      if (initialCameraOwnerRef.current === owner) setReadyInitialCameraOwner(owner)
+    }
     if (plan.kind === 'fit-all') {
-      void rf.fitView({
-        padding: 0.18,
-        minZoom: READABLE_MIN_ZOOM,
-        maxZoom: plan.maxZoom,
-        duration: 0,
-      })
+      void Promise.resolve(
+        rf.fitView({
+          padding: 0.18,
+          minZoom: READABLE_MIN_ZOOM,
+          maxZoom: plan.maxZoom,
+          duration: 0,
+        }),
+      ).finally(markReady)
     } else if (plan.kind === 'focus-node') {
       const point = nodeCameraPoint(plan.nodeId)
-      if (point !== null) void rf.setCenter(point.x, point.y, { zoom: plan.zoom, duration: 0 })
+      if (point !== null) {
+        void Promise.resolve(
+          rf.setCenter(point.x, point.y, { zoom: plan.zoom, duration: 0 }),
+        ).finally(markReady)
+      } else {
+        markReady()
+      }
+    } else {
+      markReady()
     }
     return true
   }, [
-    authoritativeLoadEpoch,
     definition,
     editableEditor,
+    expectedInitialCameraOwner,
     nodeCameraPoint,
     nodesInitialized,
     rf,
-    workflowId,
   ])
 
   const handleAutoLayout = useCallback(
@@ -2923,6 +2940,13 @@ function CanvasInner({
       className="workflow-canvas"
       data-surface={surface}
       data-camera-mode={editableEditor ? cameraMode : undefined}
+      data-camera-ready={
+        editableEditor
+          ? readyInitialCameraOwner === expectedInitialCameraOwner
+            ? 'true'
+            : 'false'
+          : undefined
+      }
       data-zoom-band={editableEditor ? zoomBand : undefined}
       role="region"
       aria-label={t('canvas.accessibleName')}

@@ -1007,10 +1007,18 @@ describe('RFC-635 Track C — WeightedShardSequencer LPT balance & deterministic
     expect(deterministicShuffle(seq, 777)).toEqual(deterministicShuffle(seq, 777))
 
     // Verify vitest.config.ts & weightedShardSequencer.ts wiring.
+    // 2026-12-04 e2e-cross-os-nightly 47273739729 regression lock: Vitest's experimental
+    // fsModuleCache races NTFS rename() across threads on Windows (EPERM), so it stays enabled
+    // on POSIX runners (`process.platform !== 'win32'`) and disabled on Windows.
     const vitestCfg = readFileSync(resolve(REPO_ROOT, 'packages/frontend/vitest.config.ts'), 'utf8')
     expect(vitestCfg).toContain('WeightedShardSequencer')
-    expect(vitestCfg).toContain('fsModuleCache: true')
+    expect(vitestCfg).toContain("fsModuleCache: process.platform !== 'win32'")
     expect(vitestCfg).toContain("pool: 'vmThreads'")
+    const crossOsNightly = readFileSync(
+      resolve(REPO_ROOT, '.github/workflows/e2e-cross-os-nightly.yml'),
+      'utf8',
+    )
+    expect(crossOsNightly).not.toContain('.experimental-vitest-cache')
   })
 })
 

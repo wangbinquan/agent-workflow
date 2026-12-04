@@ -586,6 +586,9 @@ test('nightly verify can read the retained draft assets and publishes nothing', 
   )
   expect(nightly.permissions).toEqual({ contents: 'read', actions: 'read' })
   expect(nightly.jobs.verify.permissions).toEqual({ contents: 'write', actions: 'read' })
+  // 2026-12-03 nightly 47073868276 cancelled a passing `Verify windows-latest` at 30m 13s; keep
+  // nightly verify aligned with release.yml's 60-minute ceiling (`dfabe146d`).
+  expect(nightly.jobs.verify['timeout-minutes']).toBeGreaterThanOrEqual(60)
   for (const [name, job] of Object.entries(
     nightly.jobs as Record<string, { permissions?: unknown }>,
   ))

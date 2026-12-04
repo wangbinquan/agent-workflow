@@ -472,13 +472,15 @@ export function createGraphDevelopmentSuite(slug: string): GraphDevelopmentSuite
           identity = await api(`/api/employee-cases/${caseId}/design`)
           return identity?.id
         },
-        { timeout: 60_000 },
+        { timeout: 120_000 },
       )
       .toBeTruthy()
     const base = `/api/development-designs/${encodeURIComponent(identity!.id)}`
     const workspace = () => api<GraphDevelopmentWorkspace>(base)
+    // Match the 600s journey headroom on slower hosted WebKit/Windows runners (47070354579 hit
+    // 90s while waiting for the initial clarify gate to materialize).
     await expect
-      .poll(async () => (await workspace()).host.editableClarify, { timeout: 90_000 })
+      .poll(async () => (await workspace()).host.editableClarify, { timeout: 180_000 })
       .toBeTruthy()
     // The design is already committed even though the original human gate is waiting.
     await expect
@@ -528,7 +530,7 @@ export function createGraphDevelopmentSuite(slug: string): GraphDevelopmentSuite
       })
     }
     await expect
-      .poll(async () => (await workspace()).host.executionRef, { timeout: 90_000 })
+      .poll(async () => (await workspace()).host.executionRef, { timeout: 180_000 })
       .toBeNull()
     const human = (await workspace()).document.sources.find((source) => source.kind === 'clarify')!
     expect(human.originalAnswer).toContain('owner and date are undecided')

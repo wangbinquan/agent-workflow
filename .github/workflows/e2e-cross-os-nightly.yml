@@ -357,15 +357,6 @@ jobs:
         shell: bash
         run: bun install --frozen-lockfile
 
-      - name: Cache Vitest module transform cache
-        uses: actions/cache@v6
-        with:
-          path: |
-            node_modules/.experimental-vitest-cache
-            packages/frontend/node_modules/.experimental-vitest-cache
-          key: vitest-fs-cache-v1-${{ runner.os }}-bun-1.4.3-${{ hashFiles('bun.lock', 'packages/frontend/vitest.config.ts', 'packages/frontend/tsconfig.json', 'tsconfig.base.json') }}-${{ github.sha }}
-          restore-keys: vitest-fs-cache-v1-${{ runner.os }}-bun-1.4.3-${{ hashFiles('bun.lock', 'packages/frontend/vitest.config.ts', 'packages/frontend/tsconfig.json', 'tsconfig.base.json') }}-
-
       - name: Test (frontend, vitest shard)
         shell: bash
         run: bun run --filter @agent-workflow/frontend test -- --shard=${{ matrix.shard }}/2
