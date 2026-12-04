@@ -6,6 +6,9 @@
 - **处置**：呈用户决定（升级 / 写明理由后接受 / 先不动），用户选「升级到 3.5.1」。`packages/frontend/package.json` 的 `dompurify` 由 `^3.4.17` 改为 `^3.5.1`；`bun.lock` 只变这一项（3.4.17 → 3.5.1）。
 - **本机验证**：`bun run audit:gate` 通过（没有未被接受的 high / critical 公告）；前端类型检查与全量 915 个文件 8,386 条通过，其中 PlantUML、Mermaid、评审文档与 Markdown 相关的 22 个文件 367 条；依赖与 lockfile 相关的后端守卫 10 个文件 183 条、全仓格式检查、`depcheck` 通过；
   干净导出里构建二进制后跑渲染图表与读设置的 e2e，12 条通过：`review.spec.ts`（评审文档里的 Mermaid 与 PlantUML）、`rfc396-graph-development-diagrams`、`rfc319-settings-config-sections`（含 PlantUML 渲染设置与后端代理）、RFC-636 的新旅程（另 50 条视觉回归场景按规格自身条件在 macOS 上跳过，由托管的 Linux 运行覆盖）。
+- **CI**（`e54df286e`）：主 CI 47254487101 全部通过（全量档：`Static checks` 的依赖审计一步转绿，后端各分片与真实 PostgreSQL、前端两片、三个系统的构建与 e2e、汇总作业 `CI required`），主干恢复全绿。
+  同一提交的 `visual-regression-nightly` 47254487000 第 1 次尝试红了一条（58 条通过）：工作流编辑器 390 宽的全屏检查器场景里，点击节点后检查器没有出现，失败在截图之前。
+  失败时的页面快照里没有节点被选中、没有错误提示；这个场景不渲染 Markdown 或图表，与 dompurify 无关；同一构建本机把它跑 8 遍全过；只重跑这一个作业的第 2 次尝试通过。判断为既有场景的偶发，不以重跑通过冒充通过，证据与待办记在 `docs/audit-backlog.md`。
 - 审计门另有两条提示（忽略清单里的 GHSA-w7jw-789q-3m8p、GHSA-395f-4hp3-45gv 已匹配不到公告，可以删除），不影响门禁结果，本次没有动。
 
 ## 2026-12-03 RFC-636 脑图澄清工作区的留白压缩与画布手感（Done；`63c98feba`、`a7af648a6`）
