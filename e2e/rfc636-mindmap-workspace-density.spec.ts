@@ -90,14 +90,21 @@ async function boxOf(page: Page, attribute: 'data-selected-box' | 'data-map-box'
 const selectedBox = (page: Page) => boxOf(page, 'data-selected-box')
 /** Where the whole map is on the canvas. */
 const mapBoxOf = (page: Page) => boxOf(page, 'data-map-box')
-async function expectInView(page: Page): Promise<void> {
-  const box = await selectedBox(page)
-  const canvas = (await surfaceOf(page).boundingBox())!
-  // The attribute is rounded to whole pixels.
-  expect(box.left).toBeGreaterThanOrEqual(INSETS.left - 1)
-  expect(box.top).toBeGreaterThanOrEqual(INSETS.top - 1)
-  expect(box.right).toBeLessThanOrEqual(canvas.width - INSETS.right + 1)
-  expect(box.bottom).toBeLessThanOrEqual(canvas.height - INSETS.bottom + 1)
+/**
+ * The selected card ends up wholly in view. Retried, not read once: when a pick opens the
+ * panel, the canvas waits for its new size before it moves, so for a frame after the pick
+ * nothing is moving yet and the card is still where it was.
+ */
+async function expectInView(page: Page, top: number = INSETS.top): Promise<void> {
+  await expect(async () => {
+    const box = await selectedBox(page)
+    const canvas = (await surfaceOf(page).boundingBox())!
+    // The attribute is rounded to whole pixels.
+    expect(box.left).toBeGreaterThanOrEqual(INSETS.left - 1)
+    expect(box.top).toBeGreaterThanOrEqual(top - 1)
+    expect(box.right).toBeLessThanOrEqual(canvas.width - INSETS.right + 1)
+    expect(box.bottom).toBeLessThanOrEqual(canvas.height - INSETS.bottom + 1)
+  }).toPass({ timeout: 10_000 })
 }
 /** Pans with the keyboard, the reader's own move: 60 px a press. */
 async function pan(
@@ -476,14 +483,22 @@ test('the workspace has the height, the panel shows a question, and the canvas f
   await dialog.locator('.dialog__footer .btn').first().click()
   await expect(dialog).toHaveCount(0)
 
-  // ---- A narrow canvas (a 1366 px window with the panel open): the help text takes two
-  // lines there, and a card brought in from above stops under it, not under its first line.
+  // ---- A narrow canvas (a 1366 px window with the panel open): a card brought in from
+  // above stops under the help text, however many lines that takes.
   await page.setViewportSize({ width: 1366, height: 768 })
   await rowOf(page, second!.id).click()
   await expect(page.locator('.mindmap-workspace__panes')).toHaveAttribute('data-split', 'side')
   await expectInView(page)
   const narrowCanvas = (await surface.boundingBox())!
-  const helpBox = (await page.locator('.mindmap-canvas__help').boundingBox())!
+  // Whether the text needs a second line at this width is up to the platform's fonts: it
+  // does on macOS and Windows and does not on the Linux runner (the first CI run of this
+  // spec failed on exactly that assumption). The rule is about where the text ends, so
+  // it gets too little room for one line on any platform.
+  const help = page.locator('.mindmap-canvas__help')
+  await help.evaluate((text) => {
+    ;(text as HTMLElement).style.maxWidth = '180px'
+  })
+  const helpBox = (await help.boundingBox())!
   const helpEnd = Math.round(helpBox.y + helpBox.height - narrowCanvas.y)
   expect(helpEnd).toBeGreaterThan(INSETS.top + 8)
   // The reader moves the map up by a screenful: the card leaves through the top edge,
@@ -491,9 +506,12 @@ test('the workspace has the height, the panel shows a question, and the canvas f
   await pan(page, 'ArrowDown', Math.ceil(narrowCanvas.height / 60) + 1)
   expect((await selectedBox(page)).bottom).toBeLessThan(0)
   await rowOf(page, second!.id).click()
-  const underHelp = await selectedBox(page)
-  expect(underHelp.top).toBeGreaterThanOrEqual(helpEnd - 1)
-  expect(underHelp.top).toBeLessThanOrEqual(helpEnd + 1)
+  await expectInView(page, helpEnd)
+  // Brought in from above by the smallest move: it stops right under the text.
+  expect((await selectedBox(page)).top).toBeLessThanOrEqual(helpEnd + 1)
+  await help.evaluate((text) => {
+    ;(text as HTMLElement).style.maxWidth = ''
+  })
 
   // ---- AC02: on a phone every tab keeps the review entry, and there is still no footer.
   await page.setViewportSize({ width: 390, height: 844 })
