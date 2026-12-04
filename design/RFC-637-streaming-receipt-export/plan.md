@@ -1,20 +1,21 @@
 # RFC-637 实施计划
 
-> 状态：Draft。需求见 [proposal.md](./proposal.md)，设计见 [design.md](./design.md)。
+> 状态：In Progress（用户 2026-12-03 的目标视为批准，proposal §7）。需求见 [proposal.md](./proposal.md)，设计见 [design.md](./design.md)。
 > 按仓库硬规则：批准后先完成全部实现与全部测试用例，再集中验证；不边写边测。
 
 ## 任务
 
 | # | 内容 | 依赖 | 主要位置 |
 | --- | --- | --- | --- |
-| RFC-637-T1 | 分页读取：元数据存储的 `scan`（等值前缀 + 其余主键列的行值比较、按主键排序、页大小可注入）；`units` / `records` / `dispositions` / `artifacts` 改用它；新增 `restrictionRows`；读端口注释写明顺序 | — | `modules/system-operations/infrastructure/epochSwitch/metaStore.ts`、`application/ports/epochSwitch.ts` |
-| RFC-637-T2 | 调用方：转换收尾去重只留汇总记录的摘要；打开运行只留单元 id；校验的历史限制比对改为逐页读、集合查找；激活回执生成与激活前核对逐页读、三组记录按多重集合比较；收尾处置与装载拒绝改用 `scan` | T1 | `metaStore.ts`、`conversionSink.ts`、`validation.ts`、`targetGeneration.ts`、`loadRejections.ts`、`application/epochSwitch/runner.ts` |
-| RFC-637-T3 | 导出 v2（本机部署）：六个文件逐页写出、边写边算摘要；清单与导出摘要；写一次与残缺修补的流式比较；新目录 `receipt-export/`；已有导出的四种情形；类型 `MigrationReceiptBundle` 改为 v2、清单类型取代 `MigrationReceiptFiles` | T1 | `infrastructure/epochSwitch/receiptExport.ts`、`platform/persistence/migration/run/types.ts` |
-| RFC-637-T4 | 托管上传与编排：`exportReceipts` 入参加 `artifacts` 与 `progress`；托管部署经工件端口逐文件上传并核对摘要；两处调用点传参；导出进度行 | T3 | `targetGeneration.ts`、`runner.ts`、`application/ports/epochSwitch.ts` |
+| RFC-637-T1 | 分页读取：元数据存储的 `scan`（等值前缀 + 其余主键列的行值比较、按主键排序、每页行数按字节自适应、分页参数可注入）；`units` / `records` / `dispositions` / `artifacts` 改用它；新增 `restrictionRows`；接口与读端口注释写明顺序与两条使用规则 | — | `modules/system-operations/infrastructure/epochSwitch/metaStore.ts`、`application/ports/epochSwitch.ts` |
+| RFC-637-T2 | 调用方：转换收尾去重只留汇总记录的摘要；打开运行只留单元 id；校验逐页读行处置只留有历史的（比对不改）；激活证据的收集与多重集合比较（`domain/epochSwitch`，生成与核对共用）；收尾处置与装载拒绝改用 `scan` | T1 | `metaStore.ts`、`conversionSink.ts`、`validation.ts`、`targetGeneration.ts`、`loadRejections.ts`、`application/epochSwitch/runner.ts`、`domain/epochSwitch/` |
+| RFC-637-T3 | 导出 v2（本机部署）：六个文件逐页写出、边写边算摘要；清单（含 `order`）与导出摘要；写一次、先比清单、残缺修补的流式比较；新目录 `receipt-export-v2/` 与开始时清理 `*.tmp`；已有导出的五种情形（含未进日志的 v1 换成 v2）；类型 `MigrationReceiptBundle` 改为 v2、清单类型取代 `MigrationReceiptFiles` | T1 | `infrastructure/epochSwitch/receiptExport.ts`、`metaStore.ts`、`platform/persistence/migration/run/types.ts` |
+| RFC-637-T4 | 托管上传与编排：`exportReceipts` 入参加 `artifacts`、`progress`、`exportPublished`；`receiptStorage` 改名；托管部署经未登记的工件端口逐文件上传并核对摘要；两处调用点传参；导出进度行 | T3 | `targetGeneration.ts`、`runner.ts`、`application/ports/epochSwitch.ts`、`bootstrap/epochMigrationHosted.ts` |
 | RFC-637-T5 | 用例：design §7 第 1～9 条 | T1～T4 | `packages/backend/tests/` |
 | RFC-637-T6 | 文档：`docs/dev-gotchas.md` 一条；RFC-395 `migration.md:48` 旁加修订指针 | T1～T4 | `docs/dev-gotchas.md`、`design/RFC-395-database-target-schema-rebuild/migration.md` |
 | RFC-637-T7 | 集中验证（见下节） | T1～T6 | — |
 | RFC-637-T8 | 实现门（独立只读、只审功能），处置意见；提交、推送、跟踪 CI；`STATE.md` 与 RFC 索引收口 | T7 | — |
+| RFC-637-T9 | 发布 v0.20.1：按 `docs/release-upgrade-rollback.md` 与 `CLAUDE.md` §发版——发版前 `registry.ts --check --candidate v0.20.1`、确认升级夹具草稿发布在；推 tag；工作流完全跑完后写中文发布说明；发布后 `registry.ts --write` 登记并入库 | T8 且 CI 全绿 | `scripts/release-upgrade/`、GitHub Releases |
 
 提交方式：只在 `main` 上，按路径提交；单个 RFC，不拆。T1～T6 全部完成后才进入 T7。
 
@@ -49,3 +50,4 @@
 - [ ] design §7 第 1～9 条的用例全部写完并通过
 - [ ] 实现门意见全部处置
 - [ ] `STATE.md`、`design/plan.md` 索引更新
+- [ ] v0.20.1 发布并登记
