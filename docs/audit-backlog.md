@@ -5826,7 +5826,7 @@ graph@2 的 `verify-change` 要求实现依据里的每条义务在**交付前**
 - 待办：先核实机制（ubuntu 视口下大纲头与画布在点击坐标处重叠，还是布局未稳定就点击），再决定修测试（点击前等布局稳定、改点画布可见
   区内的坐标）还是修布局。
 
-## 视觉回归：工作流编辑器 390 宽的全屏检查器场景，点击节点后检查器没有出现（2026-12-04 首见，CI 偶发，未处置）
+## 视觉回归：工作流编辑器 390 宽的全屏检查器场景，点击节点后检查器没有出现（2026-12-04 首见，CI 偶发，已修复于 `58b506b05` / `28a1cf41a`）
 
 - 现象：`visual-regression-nightly` run 47254487000（`e54df286e`，把 dompurify 升到 3.5.1 的依赖提交），作业 144778216384 `Playwright visual regression (ubuntu)`，58 条通过、1 条失败（这条腿 `--retries=0`）：
   `e2e/visual-regression.spec.ts:2386`「RFC-199 editor 390 full-screen inspector (light)」停在 2399 行，`getByTestId('workflow-editor-inspector-surface')` 15 秒内没有出现。失败发生在截图之前，不是像素差异。
@@ -5835,7 +5835,8 @@ graph@2 的 `verify-change` 要求实现依据里的每条义务在**交付前**
 - 归因：依据指向与该提交无关。该提交只改了 dompurify 的版本（前端唯一的直接用法是评审文档里的 PlantUML 图，这个场景不渲染任何 Markdown 或图表）；同一构建在本机把这个场景与它前一个场景各跑 8 遍全部通过；
   这条腿此前连续 13 次通过（含同一天的 `63c98feba`、`b3038b401`）；只重跑这一个作业的第 2 次尝试（作业 144784981327）通过，同一提交两次结果不同。
   按「flaky 不能掩盖红 case」不以重跑通过作为通过依据，如实记录；归属不明（记录它的会话没有改过工作流编辑器）。
-- 待办：先核实机制——390 宽下点击节点时画布是否还在做视口过渡或布局，点击被当成了拖动，还是选中随后被一次同步清掉——再决定改用例（点击前等视口稳定，先断言节点被选中再等检查器）还是改产品。
+- 处置（2026-12-04，`58b506b05` + `28a1cf41a`）：根因确认为与 WebKit `e2e/workflow-editor.spec.ts:137`（`47341762108`）同源的初始相机竞态——`openEditorScene` 未等待 `applyInitialEditorCamera()` 完成即点击节点，且 `waitForCameraSettled` 原先只轮询 `.react-flow__viewport` 样式在两次 120ms 采样间不变（在初始适配尚未执行前也会误判静止），导致点击在 pointerdown/pointerup 间与初始视口跳转竞态而未选中。
+  已在 `packages/frontend/src/components/canvas/WorkflowCanvas.tsx` 暴露 `data-camera-ready`（含 0 节点空画布路径），由 `waitForCameraSettled` 与 `openEditorScene` 显式等待 `data-camera-ready="true"`，并补充 `packages/frontend/tests/workflow-canvas-camera.test.ts` 回归单测。`28a1cf41a` 上 `visual-regression-nightly`（`47361757667`）59/59 场景全绿、主 `CI`（`47361757830`）三平台 8 个 Playwright E2E 分片全绿。
 
 ## system-mock 网关的控制请求在本机并发负载下被对端重置：`rfc310-digital-employee-system-mock-e2e`（2026-11-11 首见，本机，未处置）
 
