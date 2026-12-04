@@ -6,10 +6,12 @@ import {
   type SelectionBox,
 } from '@/lib/clarify/mindmap/selection'
 import {
+  Fragment,
   useEffect,
   useLayoutEffect,
   useRef,
   useState,
+  type CSSProperties,
   type KeyboardEvent,
   type MutableRefObject,
   type ReactNode,
@@ -53,6 +55,9 @@ interface Props {
   locked: boolean
   /** Shown beside the panorama canvas (not the full focused view). */
   side: boolean
+  /** RFC-636: the panel is narrow (at most 560 px). Its bars use small buttons so they
+   *  stay on one row, and the keyboard hint becomes the primary button's tooltip. */
+  compact?: boolean
   /** The panel is tall enough to keep the reason for an answer (or the note on a skip)
    *  beside the confirm button. A short panel leaves it under the options instead, so
    *  the options keep their room. */
@@ -95,6 +100,8 @@ interface Props {
   /** A question's follow-up form can be put away; a category's is always there. */
   onFollowupClose(): void
   renderQuestion(question: ClarifyQuestion, index: number): ReactNode
+  /** RFC-636: who handles the question; sits at the end of its number row. */
+  renderHandler?(question: ClarifyQuestion): ReactNode
 }
 
 export function MindmapQuestionPane(props: Props) {
@@ -223,6 +230,12 @@ export function MindmapQuestionPane(props: Props) {
     ? (props.suggestions ?? [])
     : (props.suggestions ?? []).slice(0, SUGGESTION_LIMIT)
   const questionNumber = (id: string) => props.questions.findIndex((item) => item.id === id) + 1
+  const handler = question ? props.renderHandler?.(question) : null
+  const crumbs = path.filter((node) => node.kind === 'group')
+  const compact = props.compact === true
+  // In a narrow panel three full-size buttons do not fit one row; small ones do.
+  const barButton = compact ? 'btn btn--sm' : 'btn'
+  const keysHint = compact ? t('mindmap.keyboardHint') : undefined
   const closeFollowup = () => {
     props.onFollowupClose()
     answerForm()?.focus({ preventScroll: true })
@@ -331,24 +344,58 @@ export function MindmapQuestionPane(props: Props) {
   return (
     <>
       <div className="mindmap-question__toolbar">
-        <button type="button" className="btn btn--sm btn--ghost" onClick={props.onReturn}>
-          ← {t('mindmap.backToMap')}
-        </button>
-        {props.side && (
-          <button type="button" className="btn btn--sm btn--ghost" onClick={props.onFocusWorkspace}>
-            {t('mindmap.openFocus')}
+        <div className="mindmap-question__toolbar-start">
+          <button type="button" className="btn btn--sm btn--ghost" onClick={props.onReturn}>
+            ← {t('mindmap.backToMap')}
           </button>
-        )}
-        {props.children.length > 0 && (
-          <button
-            type="button"
-            className="btn btn--sm btn--ghost"
-            aria-expanded={!props.collapsed}
-            onClick={props.onToggle}
+          {/* RFC-636: where the node is filed, on the same row as the way back. A long
+              path gives way crumb by crumb; the full name is in the tooltip. */}
+          <nav
+            className="mindmap-workspace__breadcrumbs"
+            aria-label={t('mindmap.path')}
+            // How many crumbs the row has to keep room for (mindmap.css).
+            style={{ '--mindmap-crumbs': crumbs.length } as CSSProperties}
           >
-            {t(props.collapsed ? 'mindmap.expand' : 'mindmap.collapse')}
-          </button>
-        )}
+            {crumbs.map((node, index) => (
+              <Fragment key={node.id}>
+                {index > 0 && (
+                  <span className="mindmap-workspace__crumb-separator" aria-hidden="true">
+                    ›
+                  </span>
+                )}
+                <button
+                  className="btn btn--sm btn--ghost"
+                  type="button"
+                  title={node.title}
+                  onClick={() => props.onSelect(node.id)}
+                >
+                  {node.title}
+                </button>
+              </Fragment>
+            ))}
+          </nav>
+        </div>
+        <div className="mindmap-question__toolbar-end">
+          {props.side && (
+            <button
+              type="button"
+              className="btn btn--sm btn--ghost"
+              onClick={props.onFocusWorkspace}
+            >
+              {t('mindmap.openFocus')}
+            </button>
+          )}
+          {props.children.length > 0 && (
+            <button
+              type="button"
+              className="btn btn--sm btn--ghost"
+              aria-expanded={!props.collapsed}
+              onClick={props.onToggle}
+            >
+              {t(props.collapsed ? 'mindmap.expand' : 'mindmap.collapse')}
+            </button>
+          )}
+        </div>
       </div>
       <div
         className="mindmap-question__reading"
@@ -372,20 +419,6 @@ export function MindmapQuestionPane(props: Props) {
         }}
       >
         <div className="mindmap-question__content">
-          <nav className="mindmap-workspace__breadcrumbs" aria-label={t('mindmap.path')}>
-            {path
-              .filter((node) => node.kind === 'group')
-              .map((node) => (
-                <button
-                  key={node.id}
-                  className="btn btn--sm btn--ghost"
-                  type="button"
-                  onClick={() => props.onSelect(node.id)}
-                >
-                  {node.title}
-                </button>
-              ))}
-          </nav>
           {question && (props.parentQuestion || fromDirection) && (
             <aside className="mindmap-origin" aria-label={t('mindmap.origin.label')}>
               {props.parentQuestion ? (
@@ -467,6 +500,7 @@ export function MindmapQuestionPane(props: Props) {
               </span>
             )}
             {props.pendingHere && <span role="status">{t('mindmap.generating')}</span>}
+            {question && handler && <span className="mindmap-question__handler">{handler}</span>}
           </div>
           <h2 className="mindmap-question__title" ref={heading} tabIndex={-1}>
             {props.node.title}
@@ -733,8 +767,9 @@ export function MindmapQuestionPane(props: Props) {
                 {!confirmed && props.othersPending && (
                   <button
                     type="button"
-                    className="btn btn--primary"
+                    className={`${barButton} btn--primary`}
                     disabled={!valid}
+                    title={keysHint}
                     onClick={advance}
                   >
                     {t('mindmap.confirmNext')} →
@@ -742,8 +777,11 @@ export function MindmapQuestionPane(props: Props) {
                 )}
                 <button
                   type="button"
-                  className={!confirmed && props.othersPending ? 'btn' : 'btn btn--primary'}
+                  className={
+                    !confirmed && props.othersPending ? barButton : `${barButton} btn--primary`
+                  }
                   disabled={!valid || confirmed}
+                  title={!confirmed && props.othersPending ? undefined : keysHint}
                   onClick={confirmAnswer}
                 >
                   {t(confirmed ? 'mindmap.confirmed' : 'mindmap.confirm')}
@@ -752,13 +790,15 @@ export function MindmapQuestionPane(props: Props) {
             )}
             <button
               type="button"
-              className="btn btn--ghost"
+              className={`${barButton} btn--ghost`}
               disabled={!props.canAdvance}
               onClick={props.onAdvance}
             >
               {t('mindmap.nextPending')} →
             </button>
-            {editable && (
+            {/* A narrow panel has no room for it beside the buttons: there it is the
+                primary button's tooltip. The keys work either way. */}
+            {editable && !compact && (
               <span className="mindmap-question__keys muted">{t('mindmap.keyboardHint')}</span>
             )}
           </div>

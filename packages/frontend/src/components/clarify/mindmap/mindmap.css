@@ -3,26 +3,30 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  height: calc(100dvh - 64px);
-  min-height: 660px;
+  /* RFC-636: the page fills the content box exactly (its padding is 24 above and below)
+     and has no footer, so everything under the two bars is the workspace. */
+  height: calc(100dvh - 48px);
+  min-height: 520px;
   min-width: 0;
+}
+/* RFC-636: one row. Who asked, and in which round, follows the title and wraps under it
+   only when the row is too short for both. */
+.page--mindmap .page__heading {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-4);
 }
 .page.page--mindmap > .page__header {
   margin-bottom: 0;
 }
 .page--mindmap .page__hint {
-  margin: var(--space-1) 0 0;
+  margin: 0;
 }
 .page--mindmap .clarify-questions {
   flex: 1;
   min-height: 0;
   margin: 0;
-}
-.page--mindmap .clarify-detail__footer {
-  flex-shrink: 0;
-  padding: var(--space-3) 0;
-  margin: 0;
-  background: var(--bg);
 }
 .mindmap-workspace {
   display: flex;
@@ -35,6 +39,8 @@
 }
 .mindmap-workspace__toolbar,
 .mindmap-workspace__toolbar-actions,
+.mindmap-workspace__map-tools,
+.mindmap-workspace__page-actions,
 .mindmap-workspace__progress,
 .mindmap-counts {
   display: flex;
@@ -45,12 +51,41 @@
 .mindmap-workspace__toolbar-actions {
   margin-left: auto;
 }
-.mindmap-workspace__progress {
-  font-size: var(--font-sm);
-  min-height: 24px;
+/* The page's own actions end the row wherever it is: on a phone the map's tools are
+   hidden on two of the three tabs, and the review entry stays at the right end there. */
+.mindmap-workspace__page-actions {
+  margin-left: auto;
 }
-.mindmap-workspace__progress-hint {
+/* RFC-636: the progress and, at the end of the row, the page's own status (the draft).
+   Two announcements side by side: neither is inside the other. */
+.mindmap-workspace__statusbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+  min-height: 24px;
+  font-size: var(--font-sm);
+}
+/* One line while it fits. The hint gives way first, down to a stub that can still be
+   read (its full wording is in the tooltip); past that the row wraps, as it always did,
+   instead of running into the draft status beside it. */
+.mindmap-workspace__progress {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.mindmap-workspace__progress > .mindmap-workspace__progress-hint {
+  flex: 1 1 12em;
+  max-width: max-content;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--muted);
+}
+.mindmap-workspace__status-note {
+  flex-shrink: 0;
+  margin-left: auto;
+  white-space: nowrap;
 }
 .mindmap-workspace__body {
   flex: 1;
@@ -268,14 +303,12 @@
 .mindmap-workspace__panes[data-split='full'] > .mindmap-workspace__map {
   display: none;
 }
-/* The minimap rules below follow the canvas's own width, which the panel narrows. */
 .mindmap-workspace__map {
   width: 100%;
   height: 100%;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  container: mindmap-stage / inline-size;
 }
 .mindmap-workspace__detail {
   display: flex;
@@ -303,6 +336,25 @@
   border-bottom: 1px solid var(--border);
   justify-content: space-between;
 }
+/* RFC-636: the way back and where the node is filed share the row with the panel's own
+   actions. The path gives way first, down to its floor (below); when the row cannot
+   hold the way back, that floor and the actions, it wraps and the actions take the
+   next row. The start group is never narrower than what it has to show: a group that
+   could shrink further put the way back on top of the actions. */
+.mindmap-question__toolbar-start,
+.mindmap-question__toolbar-end {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.mindmap-question__toolbar-start {
+  flex: 1 1 0;
+  min-width: min-content;
+}
+.mindmap-question__toolbar-end {
+  flex-shrink: 0;
+  margin-left: auto;
+}
 .mindmap-question__actions {
   border-top: 1px solid var(--border);
   background: var(--panel);
@@ -319,19 +371,51 @@
 .mindmap-question__content {
   max-width: 860px;
   margin-inline: auto;
-  padding: 24px clamp(16px, 4%, 36px);
+  padding: 16px clamp(16px, 4%, 36px) 24px;
 }
+/* The path takes what the row has left and asks for nothing by its content (width 0):
+   what it does ask for is its floor, every crumb two characters wide with the
+   separators between them. The count comes from the panel; the floor stops at four
+   crumbs, which is what a 420 px panel can give the path on a row of its own. A deeper
+   path loses its outermost levels there first (the row is clipped at its start), never
+   the category the node is in. */
 .mindmap-workspace__breadcrumbs {
+  --mindmap-crumb-floor: calc(2em + 22px);
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  margin-bottom: var(--space-3);
+  flex: 1 1 0;
+  justify-content: flex-end;
+  align-items: center;
+  width: 0;
+  min-width: calc(min(var(--mindmap-crumbs, 0), 4) * (var(--mindmap-crumb-floor) + 1em) - 1em);
+  overflow: hidden;
+  font-size: 13px;
 }
+/* Every crumb can shrink to two characters' width (22 px of that floor is the small
+   button's own padding and border). A block box, so the ellipsis applies; the line
+   height stands in for the centring the flex button had. */
 .mindmap-workspace__breadcrumbs .btn {
-  max-width: 100%;
-  white-space: normal;
-  overflow-wrap: anywhere;
+  display: block;
+  flex: 0 1 auto;
+  min-width: var(--mindmap-crumb-floor);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 22px;
   text-align: start;
+}
+/* With room to spare the path starts at the left; only an overflow is cut at its start. */
+.mindmap-workspace__breadcrumbs .btn:last-child {
+  margin-right: auto;
+}
+/* The path clips its row, so a ring drawn outside a crumb would be cut on every side:
+   the crumbs take the inset ring that the tab strips use for the same reason. */
+.mindmap-workspace__breadcrumbs .btn:focus-visible {
+  outline-offset: var(--focus-ring-offset-inset);
+}
+.mindmap-workspace__crumb-separator {
+  flex: 0 0 1em;
+  color: var(--muted);
+  text-align: center;
 }
 .mindmap-question__ancestry {
   color: var(--muted);
@@ -360,6 +444,22 @@
   font-size: var(--font-sm);
   color: var(--muted);
   font-variant-numeric: tabular-nums;
+}
+/* RFC-636: who handles the question, at the end of its number row. */
+.mindmap-question__handler {
+  min-width: 0;
+  margin-left: auto;
+}
+.mindmap-question__handler:empty {
+  display: none;
+}
+.mindmap-workspace__detail .mindmap-question__handler .clarify-handler {
+  margin: 0;
+}
+.mindmap-workspace__detail .mindmap-question__handler .clarify-handler > .select {
+  flex: 0 1 auto;
+  width: auto;
+  max-width: 220px;
 }
 .mindmap-question__title {
   font-size: 20px;
@@ -401,6 +501,33 @@
 .mindmap-workspace__detail .clarify-option__description,
 .mindmap-workspace__detail .clarify-option__reason {
   line-height: 1.65;
+}
+/* RFC-636: a panel no wider than 560 px (the usual width beside the canvas, and a
+   phone). The workspace measures the stage and sets the attribute; the styles follow
+   the attribute only, like `data-split`. */
+.mindmap-workspace__detail[data-compact='true'] .mindmap-question__toolbar,
+.mindmap-workspace__detail[data-compact='true'] .mindmap-question__actions {
+  padding: 8px 12px;
+}
+.mindmap-workspace__detail[data-compact='true'] .mindmap-question__content {
+  padding: 16px;
+}
+.mindmap-workspace__detail[data-compact='true'] .mindmap-question__eyebrow {
+  margin-bottom: var(--space-2);
+}
+.mindmap-workspace__detail[data-compact='true'] .mindmap-question__title {
+  font-size: 18px;
+  margin-bottom: 16px;
+}
+.mindmap-workspace__detail[data-compact='true'] .clarify-question__options {
+  gap: 8px;
+}
+.mindmap-workspace__detail[data-compact='true'] .clarify-option {
+  padding: 10px 12px;
+}
+.mindmap-workspace__detail[data-compact='true'] .clarify-option__description,
+.mindmap-workspace__detail[data-compact='true'] .clarify-option__reason {
+  line-height: 1.5;
 }
 .mindmap-question__followup {
   border-top: 1px solid var(--border);
@@ -551,11 +678,6 @@
   left: 16px;
   right: 16px;
 }
-@container mindmap-stage (max-width: 680px) {
-  .mindmap-canvas__minimap {
-    bottom: 74px;
-  }
-}
 /* Touch devices get touch instructions; the hidden variant is not announced. */
 .mindmap-canvas__help-touch {
   display: none;
@@ -568,17 +690,13 @@
     display: inline;
   }
 }
-/* A narrow canvas keeps its nodes visible; fit/zoom and touch pan still navigate. */
-@container mindmap-stage (max-width: 480px) {
-  .mindmap-canvas__minimap {
-    display: none;
-  }
-}
 @container mindmap (max-width: 650px) {
+  /* RFC-636: the toolbar stays on every tab, with what applies there. The map's own
+     tools show on the map's tab; the page's review and submit entry shows on all three. */
   .mindmap-workspace__toolbar > .segmented,
   .mindmap-workspace .mindmap-workspace__toolbar .mindmap-workspace__outline-control,
-  .mindmap-workspace--detail .mindmap-workspace__toolbar,
-  .mindmap-workspace--outline .mindmap-workspace__toolbar {
+  .mindmap-workspace--detail .mindmap-workspace__map-tools,
+  .mindmap-workspace--outline .mindmap-workspace__map-tools {
     display: none;
   }
   .mindmap-workspace__toolbar-actions {
@@ -614,46 +732,30 @@
     display: flex;
     border: 0;
   }
-  .mindmap-question__toolbar,
-  .mindmap-question__actions {
-    padding: 10px 12px;
-  }
-  .mindmap-question__title {
-    font-size: 18px;
-    margin-bottom: 16px;
-  }
-  .mindmap-question__content {
-    padding: 16px;
-  }
-  .mindmap-workspace__breadcrumbs,
-  .mindmap-question__ancestry,
-  .mindmap-question__eyebrow {
+  .mindmap-question__ancestry {
     margin-bottom: var(--space-2);
   }
-  .mindmap-workspace__progress-hint {
-    width: 100%;
+  /* A phone has no room for one line: the hint takes its own, the status the next. */
+  .mindmap-workspace__statusbar {
+    flex-wrap: wrap;
+  }
+  .mindmap-workspace__progress > .mindmap-workspace__progress-hint {
+    flex: 0 0 100%;
+    max-width: none;
+    white-space: normal;
   }
 }
 @media (max-width: 900px) {
+  /* What the shell leaves: its top bar is 53 px high there (52 and a 1 px border) and
+     the content box has 12 px of padding above and below. One pixel less (76) left the
+     content area with one pixel to scroll. */
   .page--mindmap {
-    height: calc(100dvh - 76px - env(safe-area-inset-top));
-    min-height: 650px;
+    height: calc(100dvh - 77px - env(safe-area-inset-top));
+    min-height: 520px;
     gap: var(--space-2);
   }
   .page--mindmap .mindmap-workspace__body {
     min-height: 300px;
-  }
-  .page--mindmap .clarify-detail__footer {
-    padding-block: var(--space-2);
-    gap: var(--space-2);
-  }
-  .page--mindmap .clarify-detail__submit-group {
-    width: 100%;
-    margin: 0;
-  }
-  .page--mindmap .clarify-detail__submit-group .btn {
-    flex: 1;
-    white-space: normal;
   }
 }
 
@@ -676,16 +778,11 @@
 .mindmap-question__prompts {
   margin-top: var(--space-4);
 }
-/* RFC-378 §3.3: option wording can be quoted, so it must be selectable here. The
-   questionnaire keeps the whole row as one click target (styles.css). */
+/* RFC-378 §3.3: option wording can be quoted, so it must be selectable here. RFC-636:
+   the whole card is still one click target, as in the questionnaire (styles.css); only
+   the click that ends a selection of its words does not choose (selection.ts). */
 .mindmap-workspace__detail .clarify-option {
   user-select: text;
-}
-/* Reading text: selecting or clicking it never chooses the option (the radio,
-   the title row and the card padding do). */
-.mindmap-workspace__detail .clarify-option__description,
-.mindmap-workspace__detail .clarify-option__reason {
-  cursor: text;
 }
 /* Sits in the reader's scrolling content, right under the selected words. */
 .mindmap-question__selection {
@@ -790,9 +887,6 @@
   }
   .mindmap-review-dialog .btn {
     white-space: normal;
-  }
-  .page--mindmap .clarify-detail__footer > .btn {
-    width: 100%;
   }
 }
 
@@ -957,6 +1051,26 @@
   gap: var(--space-2) var(--space-3);
   font-size: var(--font-sm);
 }
+/* RFC-636: what stands above the list is kept short, so the list starts higher: no
+   heading margins on top of the row gaps, and the counts share a row with the filter. */
+.mindmap-review {
+  gap: var(--space-3);
+}
+.mindmap-review > h3,
+.mindmap-review > p {
+  margin: 0;
+}
+.mindmap-review__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+}
+.mindmap-review__bar > .segmented {
+  flex-shrink: 0;
+}
 .mindmap-review__group {
   display: flex;
   flex-direction: column;
@@ -985,7 +1099,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  padding-block: var(--space-3);
+  padding-block: var(--space-2);
   border-top: 1px solid var(--border);
   background: var(--panel);
 }

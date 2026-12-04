@@ -4,21 +4,28 @@ import type { MindmapNodeSummary } from '@/lib/clarify/mindmap/projection'
 import { NoticeBanner } from '@/components/NoticeBanner'
 import { LoadingState } from '@/components/LoadingState'
 import {
+  MINDMAP_MINIMAP_MIN_WIDTH,
   fitMindmap,
+  mindmapFitsViewport,
+  mindmapScreenBox,
+  mindmapViewInsets,
   readableMindmapCamera,
   moveMindmapGesture,
   panelResizeCamera,
   preserveMindmapAnchor,
   resizeMindmapCamera,
-  revealMindmapPoint,
+  revealMindmapNode,
   screenToWorld,
   wheelZoomFactor,
   zoomMindmapAt,
+  type MindmapBounds,
   type MindmapCamera,
+  type MindmapInsets,
   type MindmapPanelSession,
   type MindmapPointerGesture,
   type MindmapViewport,
 } from '@/lib/clarify/mindmap/geometry'
+import { animateMindmapCamera, type MindmapMotion } from '@/lib/clarify/mindmap/motion'
 import { indexMindmapLayout, type MindmapLayout } from '@/lib/clarify/mindmap/layout'
 import {
   drawMindmap,
@@ -32,25 +39,32 @@ interface Props {
   topologyRevision: string | number
   nodes: readonly MindmapNodeSummary[]
   selectedId: string | null
+  /** RFC-636: goes up every time a node is picked, the same one again included. The
+   *  canvas brings the selected card into view when this or `selectedId` changes. */
+  selectionRevision?: number
   camera: MindmapCamera | null
   onCameraChange: (camera: MindmapCamera) => void
   onSelect: (id: string) => void
   onFocusView: () => void
   highlightPending: boolean
-  /** Only explicit search/navigation requests reveal a node; ordinary selection never pans. */
-  revealRequest: { id: string; sequence: number } | null
-  onRevealHandled: () => void
   /** RFC-490: cards per row at the readable scale; a change lays the map out again. */
   columns: number
   /** RFC-490: the question panel is open beside the canvas (design §4.2). */
   panelOpen?: boolean
 }
 
+const sameCamera = (a: MindmapCamera, b: MindmapCamera) =>
+  a.x === b.x && a.y === b.y && a.zoom === b.zoom
+const reducedMotion = () =>
+  typeof window.matchMedia === 'function' &&
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
 export function MindmapCanvas(props: Props) {
   const { t } = useTranslation()
   const surface = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const minimap = useRef<HTMLCanvasElement>(null)
+  const help = useRef<HTMLParagraphElement>(null)
   const latest = useRef(props)
   latest.current = props
   const [layout, setLayout] = useState<MindmapLayout | null>(null)
@@ -68,9 +82,19 @@ export function MindmapCanvas(props: Props) {
   layoutRef.current = layout
   const panelAtResize = useRef(props.panelOpen === true)
   const panelSession = useRef<MindmapPanelSession | null>(null)
+  /** The move the interface is making, if any (RFC-636 design §4.3). */
+  const motion = useRef<MindmapMotion | null>(null)
+  /** The canvas last reported no size: the focused view, another tab on a phone. */
+  const hidden = useRef(false)
+  const followed = useRef({ id: props.selectedId, revision: props.selectionRevision ?? 0 })
+  const worker = useRef<Worker | null>(null)
+  const palette = useRef<{ version: number; value: MindmapPalette } | null>(null)
   const [dragging, setDragging] = useState(false)
+  const [moving, setMoving] = useState(false)
   const [themeVersion, setThemeVersion] = useState(0)
+  // What the layout depends on. A reply is taken only for the key the canvas now has.
   const topologyKey = `${props.rootId}:${props.topologyRevision}:${props.columns}`
+  const requested = useRef(topologyKey)
   const nodes = useMemo(() => new Map(props.nodes.map((node) => [node.id, node])), [props.nodes])
   const positions = useMemo(
     () => new Map(layout?.nodes.map((node) => [node.id, node]) ?? []),
@@ -80,52 +104,143 @@ export function MindmapCanvas(props: Props) {
   positionsRef.current = positions
   const spatial = useMemo(() => (layout ? indexMindmapLayout(layout) : null), [layout])
 
+  /** The minimap is there when there is somewhere to go and room to show it. */
+  const minimapShown = (camera: MindmapCamera | null, size: MindmapViewport) =>
+    !!layoutRef.current &&
+    !!camera &&
+    size.width > MINDMAP_MINIMAP_MIN_WIDTH &&
+    !mindmapFitsViewport(layoutRef.current.bounds, camera, size)
+  /** Room kept clear along the edges of the canvas as it is now. The help text takes a
+   *  second line on a narrow canvas: the top inset follows where it really ends. */
+  const insetsFor = (camera: MindmapCamera | null, size: MindmapViewport): MindmapInsets => {
+    const base = mindmapViewInsets(minimapShown(camera, size))
+    const text = help.current
+    const lowerEdge = text ? Math.ceil(text.offsetTop + text.offsetHeight) : 0
+    return lowerEdge > base.top ? { ...base, top: lowerEdge } : base
+  }
+  /** Where the map is, or is heading while the interface is moving it. */
+  const settled = () => motion.current?.target ?? cameraRef.current
+  const write = (value: MindmapCamera) => {
+    cameraRef.current = value
+    latest.current.onCameraChange(value)
+  }
+  const stopMotion = (atTarget: boolean) => {
+    const current = motion.current
+    if (!current) return
+    motion.current = null
+    if (atTarget) current.finish()
+    else current.cancel()
+  }
+  /** Takes the map to `target`, over a moment when the way there can be seen. */
+  const travel = (target: MindmapCamera) => {
+    stopMotion(false)
+    const from = cameraRef.current
+    if (!from || hidden.current || reducedMotion()) {
+      if (!from || !sameCamera(from, target)) write(target)
+      return
+    }
+    if (sameCamera(from, target)) return
+    // A scheduler without real frames ends the move before this call returns: `started`
+    // is not assigned yet when `done` runs then.
+    let ended = false
+    let started: MindmapMotion | null = null
+    started = animateMindmapCamera({
+      from,
+      to: target,
+      viewport: viewportRef.current,
+      now: () => performance.now(),
+      requestFrame: (callback) => requestAnimationFrame(callback),
+      cancelFrame: (handle) => cancelAnimationFrame(handle),
+      apply: write,
+      done: () => {
+        ended = true
+        if (started && motion.current === started) motion.current = null
+        setMoving(false)
+      },
+    })
+    if (ended) return
+    motion.current = started
+    setMoving(true)
+  }
+  /** Direct manipulation: a drag, the wheel, a pinch, the arrow keys. */
+  const setCamera = (value: MindmapCamera) => {
+    stopMotion(false)
+    if (panelSession.current) panelSession.current.manual = true
+    write(value)
+  }
+  /** A jump the reader asked for: a zoom step, fit, the minimap. It builds on where the
+   *  map is heading, so three quick zoom steps are three steps. */
+  const jump = (to: (base: MindmapCamera) => MindmapCamera) => {
+    const base = settled()
+    if (!base) return
+    if (panelSession.current) panelSession.current.manual = true
+    travel(to(base))
+  }
+
+  useEffect(
+    () => () => {
+      motion.current?.cancel()
+      motion.current = null
+      worker.current?.terminate()
+      worker.current = null
+    },
+    [],
+  )
   useEffect(() => {
-    let worker: Worker | undefined
-    let alive = true
     setLayoutError(false)
+    requested.current = topologyKey
     try {
-      worker = new Worker(
-        new URL('../../../lib/clarify/mindmap/layout.worker.ts', import.meta.url),
-        { type: 'module' },
-      )
-      worker.onmessage = (
-        event: MessageEvent<{ revision: string | number; layout?: MindmapLayout; error?: string }>,
-      ) => {
-        if (!alive || event.data.revision !== latest.current.topologyRevision) return
-        if (!event.data.layout || event.data.error) {
+      if (!worker.current) {
+        const created = new Worker(
+          new URL('../../../lib/clarify/mindmap/layout.worker.ts', import.meta.url),
+          { type: 'module' },
+        )
+        created.onmessage = (
+          event: MessageEvent<{
+            revision: string | number
+            layout?: MindmapLayout
+            error?: string
+          }>,
+        ) => {
+          // One worker serves every request, so an answer to an earlier one can still
+          // arrive: only the answer for the current topology and column count counts.
+          if (worker.current !== created || event.data.revision !== requested.current) return
+          if (!event.data.layout || event.data.error) {
+            setLayoutError(true)
+            return
+          }
+          const next = event.data.layout
+          const id = latest.current.selectedId
+          const previous = layoutRef.current
+          // A map that changes shape first ends the move it was making.
+          stopMotion(true)
+          if (cameraRef.current && previous) {
+            write(
+              preserveMindmapAnchor(
+                cameraRef.current,
+                previous.nodes.find((node) => node.id === id),
+                next.nodes.find((node) => node.id === id),
+              ),
+            )
+          }
+          setLayout(next)
+        }
+        created.onerror = () => {
+          if (worker.current !== created) return
+          created.terminate()
+          worker.current = null
           setLayoutError(true)
-          return
         }
-        const next = event.data.layout
-        const id = latest.current.selectedId
-        const previous = layoutRef.current
-        if (cameraRef.current && previous) {
-          latest.current.onCameraChange(
-            preserveMindmapAnchor(
-              cameraRef.current,
-              previous.nodes.find((node) => node.id === id),
-              next.nodes.find((node) => node.id === id),
-            ),
-          )
-        }
-        setLayout(next)
+        worker.current = created
       }
-      worker.onerror = () => {
-        if (alive) setLayoutError(true)
-      }
-      worker.postMessage({
-        revision: props.topologyRevision,
+      worker.current.postMessage({
+        revision: topologyKey,
         rootId: props.rootId,
         nodes: props.nodes.map(({ id, parentId, order, kind }) => ({ id, parentId, order, kind })),
         columns: props.columns,
       })
     } catch {
       setLayoutError(true)
-    }
-    return () => {
-      alive = false
-      worker?.terminate()
     }
     // Content/status changes must not run layout or reset the viewport.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -136,32 +251,45 @@ export function MindmapCanvas(props: Props) {
     if (!element) return
     const observer = new ResizeObserver((entries) => {
       const rect = entries[0]?.contentRect
-      if (!rect || !rect.width || !rect.height) return
+      if (!rect || !rect.width || !rect.height) {
+        // Not on screen. The last size stands, and a move nobody can watch ends.
+        if (!hidden.current) {
+          hidden.current = true
+          stopMotion(true)
+        }
+        return
+      }
       const next = { width: rect.width, height: rect.height }
       const previous = viewportRef.current
-      const camera = cameraRef.current
+      const shown = hidden.current
+      hidden.current = false
       const panel = latest.current.panelOpen === true
+      const camera = settled()
       if (camera && previous.width) {
         if (panel !== panelAtResize.current && next.width !== previous.width) {
-          // The panel took (or gave back) room on the right; the map keeps its place.
+          // The panel took (or gave back) room on the right.
           const id = latest.current.selectedId
           const result = panelResizeCamera({
             camera,
-            previous,
             next,
             opening: panel,
             node: id ? positionsRef.current.get(id) : undefined,
+            insets: insetsFor(camera, next),
             session: panelSession.current,
           })
           panelSession.current = result.session
-          if (result.camera !== camera) {
-            cameraRef.current = result.camera
-            latest.current.onCameraChange(result.camera)
-          }
-        } else latest.current.onCameraChange(resizeMindmapCamera(camera, previous, next))
+          if (shown) {
+            // Coming back into view is not a move to watch.
+            stopMotion(false)
+            if (!cameraRef.current || !sameCamera(cameraRef.current, result.camera))
+              write(result.camera)
+          } else travel(result.camera)
+        } else if (next.width !== previous.width || next.height !== previous.height) {
+          stopMotion(true)
+          write(resizeMindmapCamera(cameraRef.current!, previous, next))
+        }
       }
       panelAtResize.current = panel
-      // An explicit reveal in the same turn must already see the new width.
       viewportRef.current = next
       setViewport(next)
     })
@@ -179,46 +307,49 @@ export function MindmapCanvas(props: Props) {
       theme.disconnect()
       media.removeEventListener('change', update)
     }
+    // The observer reads everything it needs through refs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   useEffect(() => {
     if (layout && viewport.width && !cameraRef.current)
-      latest.current.onCameraChange(readableMindmapCamera(layout.bounds, viewport))
+      write(readableMindmapCamera(layout.bounds, viewport))
   }, [layout, viewport])
+  // RFC-636: a picked card that is not wholly in view is brought into view by the
+  // smallest move. A card the new layout has yet to place is followed once it is placed.
+  const cameraKnown = props.camera !== null
   useEffect(() => {
-    const request = props.revealRequest
-    const position = request ? positions.get(request.id) : undefined
-    if (position && cameraRef.current) {
-      // Kept in the ref at once: a panel that opens in the same turn resizes the canvas
-      // before the next render, and its camera rule must start from this position.
-      cameraRef.current = revealMindmapPoint(cameraRef.current, position, viewportRef.current)
-      if (panelSession.current) panelSession.current.located = true
-      latest.current.onCameraChange(cameraRef.current)
-      latest.current.onRevealHandled()
-    }
-  }, [props.revealRequest, positions])
+    const id = props.selectedId
+    const revision = props.selectionRevision ?? 0
+    if (followed.current.id === id && followed.current.revision === revision) return
+    const node = id ? positions.get(id) : undefined
+    const camera = settled()
+    const size = viewportRef.current
+    if (id && (!node || !camera || !size.width)) return
+    // The panel is opening or closing in this same turn and has yet to resize the canvas.
+    // The card is brought into view in the canvas as it will be: the resize does that
+    // (opening always shows the selected card), and this runs again once it has, so the
+    // result does not depend on which of the two is noticed first.
+    if (!hidden.current && (props.panelOpen === true) !== panelAtResize.current) return
+    followed.current = { id, revision }
+    if (!node || !camera) return
+    const target = revealMindmapNode(camera, node, size, insetsFor(camera, size))
+    if (target !== camera) travel(target)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.selectedId, props.selectionRevision, positions, viewport, cameraKnown])
 
-  /** Every move the reader makes themselves: pan, zoom, fit, the minimap, the keys. */
-  const setCamera = (value: MindmapCamera) => {
-    cameraRef.current = value
-    if (panelSession.current) panelSession.current.manual = true
-    latest.current.onCameraChange(value)
-  }
   const minimumZoom = () =>
     layoutRef.current ? fitMindmap(layoutRef.current.bounds, viewportRef.current).zoom / 4 : 0.01
-  const zoom = (factor: number) => {
-    const current = cameraRef.current
-    if (current)
-      setCamera(
-        zoomMindmapAt(
-          current,
-          { x: viewport.width / 2, y: viewport.height / 2 },
-          factor,
-          minimumZoom(),
-        ),
-      )
-  }
+  const zoom = (factor: number) =>
+    jump((base) =>
+      zoomMindmapAt(
+        base,
+        { x: viewportRef.current.width / 2, y: viewportRef.current.height / 2 },
+        factor,
+        minimumZoom(),
+      ),
+    )
   const fit = () => {
-    if (layout) setCamera(fitMindmap(layout.bounds, viewport))
+    if (layout) jump(() => fitMindmap(layout.bounds, viewportRef.current))
   }
 
   useEffect(() => {
@@ -250,8 +381,10 @@ export function MindmapCanvas(props: Props) {
     element.addEventListener('wheel', wheel, { passive: false })
     return () => element.removeEventListener('wheel', wheel)
     // Camera and viewport are read through refs to avoid listener churn while dragging.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  const showMinimap = minimapShown(props.camera, viewport)
   useEffect(() => {
     if (!layout || !spatial || !props.camera || !canvas.current || !viewport.width) return
     const frame = requestAnimationFrame(() => {
@@ -262,25 +395,34 @@ export function MindmapCanvas(props: Props) {
         return
       }
       const dpr = window.devicePixelRatio || 1
-      element.width = Math.round(viewport.width * dpr)
-      element.height = Math.round(viewport.height * dpr)
+      // Assigning a size reallocates the backing store: only when the size changed.
+      const width = Math.round(viewport.width * dpr)
+      const height = Math.round(viewport.height * dpr)
+      if (element.width !== width) element.width = width
+      if (element.height !== height) element.height = height
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-      const style = getComputedStyle(surface.current!)
-      const token = (name: string, fallback: string) =>
-        style.getPropertyValue(name).trim() || fallback
-      const palette: MindmapPalette = {
-        background: token('--bg', '#fafbfc'),
-        surface: token('--panel', '#fff'),
-        text: token('--text', '#172033'),
-        muted: token('--muted', '#64748b'),
-        border: token('--border', '#dce2ea'),
-        accent: token('--accent', '#3b82f6'),
-        status: {
-          done: token('--success', '#21875e'),
-          needs_detail: token('--warn-fg', '#bb7b10'),
-          needs_confirmation: token('--accent', '#3b82f6'),
-        },
+      if (palette.current?.version !== themeVersion) {
+        const style = getComputedStyle(surface.current!)
+        const token = (name: string, fallback: string) =>
+          style.getPropertyValue(name).trim() || fallback
+        palette.current = {
+          version: themeVersion,
+          value: {
+            background: token('--bg', '#fafbfc'),
+            surface: token('--panel', '#fff'),
+            text: token('--text', '#172033'),
+            muted: token('--muted', '#64748b'),
+            border: token('--border', '#dce2ea'),
+            accent: token('--accent', '#3b82f6'),
+            status: {
+              done: token('--success', '#21875e'),
+              needs_detail: token('--warn-fg', '#bb7b10'),
+              needs_confirmation: token('--accent', '#3b82f6'),
+            },
+          },
+        }
       }
+      const colors = palette.current.value
       hits.current = drawMindmap({
         ctx,
         viewport,
@@ -291,7 +433,7 @@ export function MindmapCanvas(props: Props) {
         nodes,
         selectedId: props.selectedId,
         highlightPending: props.highlightPending,
-        palette,
+        palette: colors,
         labels: {
           status: {
             done: t('mindmap.status.done'),
@@ -314,8 +456,11 @@ export function MindmapCanvas(props: Props) {
       if (!mini) return
       const miniCtx = mini.getContext('2d')
       if (!miniCtx) return
-      mini.width = 150 * dpr
-      mini.height = 92 * dpr
+      // Whole pixels: a fractional ratio would never compare equal to what was assigned.
+      const miniWidth = Math.round(150 * dpr)
+      const miniHeight = Math.round(92 * dpr)
+      if (mini.width !== miniWidth) mini.width = miniWidth
+      if (mini.height !== miniHeight) mini.height = miniHeight
       miniCtx.setTransform(dpr, 0, 0, dpr, 0, 0)
       miniCtx.clearRect(0, 0, 150, 92)
       const { left, right, top, bottom } = layout.bounds
@@ -325,12 +470,12 @@ export function MindmapCanvas(props: Props) {
       for (const point of layout.nodes) {
         const summary = nodes.get(point.id)
         miniCtx.fillStyle = summary?.empty
-          ? palette.muted
-          : palette.status[summary?.status ?? 'needs_detail']
+          ? colors.muted
+          : colors.status[summary?.status ?? 'needs_detail']
         miniCtx.fillRect(x + point.x * scale, y + point.y * scale, 2, 2)
       }
       const a = screenToWorld({ x: 0, y: 0 }, props.camera!)
-      miniCtx.strokeStyle = palette.accent
+      miniCtx.strokeStyle = colors.accent
       miniCtx.lineWidth = 1.5
       miniCtx.strokeRect(
         x + a.x * scale,
@@ -350,6 +495,7 @@ export function MindmapCanvas(props: Props) {
     props.selectedId,
     props.highlightPending,
     themeVersion,
+    showMinimap,
     t,
   ])
 
@@ -358,8 +504,16 @@ export function MindmapCanvas(props: Props) {
     return { x: event.clientX - rect.left, y: event.clientY - rect.top }
   }
   const rounded = (value: number, digits: number) => Math.round(value * digits) / digits
+  const selectedPosition = props.selectedId ? positions.get(props.selectedId) : undefined
+  const selectedBox =
+    selectedPosition && props.camera ? mindmapScreenBox(selectedPosition, props.camera) : null
+  /** "left,top,right,bottom" on the canvas, in whole pixels. */
+  const boxText = (box: MindmapBounds) =>
+    [box.left, box.top, box.right, box.bottom].map(Math.round).join(',')
   return (
-    // The data attributes are read-only observations for in-browser checks (design §5.5).
+    // The data attributes are read-only observations for in-browser checks (RFC-490
+    // design §5.5; RFC-636 adds where the whole map and the selected card are on the
+    // canvas, and whether the map is moving).
     <div
       className="mindmap-canvas"
       ref={surface}
@@ -371,6 +525,18 @@ export function MindmapCanvas(props: Props) {
           ? `${rounded(props.camera.x, 10)},${rounded(props.camera.y, 10)},${rounded(props.camera.zoom, 1000)}`
           : undefined
       }
+      data-map-box={
+        layout && props.camera
+          ? boxText({
+              left: layout.bounds.left * props.camera.zoom + props.camera.x,
+              top: layout.bounds.top * props.camera.zoom + props.camera.y,
+              right: layout.bounds.right * props.camera.zoom + props.camera.x,
+              bottom: layout.bounds.bottom * props.camera.zoom + props.camera.y,
+            })
+          : undefined
+      }
+      data-selected-box={selectedBox ? boxText(selectedBox) : undefined}
+      data-moving={moving ? 'true' : undefined}
     >
       {layoutError && (
         <div className="mindmap-canvas__notice">
@@ -434,13 +600,11 @@ export function MindmapCanvas(props: Props) {
           event.currentTarget.setPointerCapture(event.pointerId)
           const point = pointOf(event)
           pointers.current.set(event.pointerId, point)
-          const nodeId = hitMindmap(hits.current, point.x, point.y)
           gesture.current = {
             pointerId: event.pointerId,
             origin: point,
             last: point,
-            nodeId,
-            pan: event.button === 1 || space.current || !nodeId || event.pointerType === 'touch',
+            nodeId: hitMindmap(hits.current, point.x, point.y),
             dragged: pointers.current.size > 1,
           }
         }}
@@ -491,7 +655,11 @@ export function MindmapCanvas(props: Props) {
           if (!gesture.current || gesture.current.pointerId !== event.pointerId) return
           const next = moveMindmapGesture(gesture.current, point)
           gesture.current = next.gesture
-          if (next.gesture.dragged) setDragging(true)
+          if (next.gesture.dragged) {
+            // The hover cursor is an inline style; the drag cursor comes from the class.
+            event.currentTarget.style.cursor = ''
+            setDragging(true)
+          }
           if (next.delta.x || next.delta.y)
             setCamera({
               ...cameraRef.current,
@@ -517,7 +685,6 @@ export function MindmapCanvas(props: Props) {
                 origin: remaining[1],
                 last: remaining[1],
                 nodeId: null,
-                pan: true,
                 dragged: true,
               }
             : null
@@ -563,40 +730,45 @@ export function MindmapCanvas(props: Props) {
           type="button"
           className="btn btn--sm"
           onClick={() => {
-            if (layout) setCamera(readableMindmapCamera(layout.bounds, viewport))
+            if (layout) jump(() => readableMindmapCamera(layout.bounds, viewportRef.current))
           }}
         >
           {t('mindmap.readable')}
         </button>
       </div>
-      <button
-        type="button"
-        className="mindmap-canvas__minimap"
-        aria-label={t('mindmap.minimap')}
-        onClick={(event) => {
-          if (!layout || !cameraRef.current) return
-          const rect = event.currentTarget.getBoundingClientRect()
-          const { left, right, top, bottom } = layout.bounds
-          const scale = Math.min(134 / (right - left), 76 / (bottom - top))
-          const x =
-            event.detail === 0
-              ? (left + right) / 2
-              : (((event.clientX - rect.left) * 150) / rect.width - 75) / scale + (left + right) / 2
-          const y =
-            event.detail === 0
-              ? (top + bottom) / 2
-              : (((event.clientY - rect.top) * 92) / rect.height - 46) / scale + (top + bottom) / 2
-          setCamera({
-            ...cameraRef.current,
-            x: viewport.width / 2 - x * cameraRef.current.zoom,
-            y: viewport.height / 2 - y * cameraRef.current.zoom,
-          })
-        }}
-      >
-        <canvas ref={minimap} aria-hidden="true" />
-      </button>
+      {/* RFC-636: only when part of the map is out of view and the canvas has the room. */}
+      {showMinimap && (
+        <button
+          type="button"
+          className="mindmap-canvas__minimap"
+          aria-label={t('mindmap.minimap')}
+          onClick={(event) => {
+            if (!layout) return
+            const rect = event.currentTarget.getBoundingClientRect()
+            const { left, right, top, bottom } = layout.bounds
+            const scale = Math.min(134 / (right - left), 76 / (bottom - top))
+            const x =
+              event.detail === 0
+                ? (left + right) / 2
+                : (((event.clientX - rect.left) * 150) / rect.width - 75) / scale +
+                  (left + right) / 2
+            const y =
+              event.detail === 0
+                ? (top + bottom) / 2
+                : (((event.clientY - rect.top) * 92) / rect.height - 46) / scale +
+                  (top + bottom) / 2
+            jump((base) => ({
+              ...base,
+              x: viewportRef.current.width / 2 - x * base.zoom,
+              y: viewportRef.current.height / 2 - y * base.zoom,
+            }))
+          }}
+        >
+          <canvas ref={minimap} aria-hidden="true" />
+        </button>
+      )}
       {/* One variant is shown per input type; a hidden variant is not announced. */}
-      <p id="mindmap-canvas-help" className="mindmap-canvas__help">
+      <p id="mindmap-canvas-help" className="mindmap-canvas__help" ref={help}>
         <span className="mindmap-canvas__help-pointer">{t('mindmap.canvasHelp')}</span>
         <span className="mindmap-canvas__help-touch">{t('mindmap.canvasHelpTouch')}</span>
       </p>

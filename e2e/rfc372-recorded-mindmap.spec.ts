@@ -254,7 +254,8 @@ test('recorded real-model task: preset directions, deep hierarchy, rich reading,
     .toBe(true)
   const mapBounds = (await surface.boundingBox())!
   // RFC-490 (C1, C11): a node picked in the panorama opens in a panel beside the canvas.
-  // Picked from its outline row, nothing asks the map to move to it.
+  // RFC-636 (D2): the canvas brings a picked card into view by the smallest move. This
+  // one stays in view beside the panel, so the map is where it was once the panel closes.
   await page.getByRole('treeitem').filter({ hasText: firstTitle }).click()
   // One heading, complete long option text, and the canvas still there to the left.
   await expect(detail(page).getByRole('heading', { name: firstTitle })).toHaveCount(1)
@@ -267,10 +268,17 @@ test('recorded real-model task: preset directions, deep hierarchy, rich reading,
   expect(mapBeside.width).toBeLessThan(mapBounds.width)
   expect(mapBeside.x + mapBeside.width).toBeLessThanOrEqual(panelBeside.x + 1)
   await readingFits(page)
-  // The panel names its own keys.
+  // The panel names its own keys. RFC-636 (D6): beside the canvas at this width the panel
+  // is narrow (420 px), so the hint is the main button's tooltip, not a line of its own.
+  expect(panelBeside.width).toBeLessThanOrEqual(560)
+  await expect(detail(page)).toHaveAttribute('data-compact', 'true')
+  await expect(detail(page).getByRole('button', { name: /Confirm and next/ })).toHaveAttribute(
+    'title',
+    'Digits pick an option · Enter confirms and moves on',
+  )
   await expect(
     detail(page).getByText('Digits pick an option · Enter confirms and moves on'),
-  ).toBeVisible()
+  ).toHaveCount(0)
   // Putting the panel away gives the canvas its size and its camera back.
   await detail(page)
     .getByRole('button', { name: /Back to mindmap/ })
@@ -360,7 +368,7 @@ test('recorded real-model task: preset directions, deep hierarchy, rich reading,
       expect(Math.abs(panelBox.width - stage.width)).toBeLessThanOrEqual(1)
     }
     // It is no layer over the page: it claims no modality, and a control outside it
-    // (the footer's review button) is still the pointer's target while it is open.
+    // (the toolbar's review button) is still the pointer's target while it is open.
     expect(await panel.getAttribute('aria-modal')).toBeNull()
     await page.getByTestId('mindmap-review-open').click({ trial: true })
     await page.screenshot({
@@ -371,15 +379,19 @@ test('recorded real-model task: preset directions, deep hierarchy, rich reading,
     await expect(detail(page).getByRole('heading', { name: firstTitle })).toHaveCount(1)
     await readingFits(page)
     if (width <= 390) {
-      // Mobile reading must get the viewport, without a redundant desktop
-      // toolbar or a second page scroll hiding the answer/submit actions.
+      // Mobile reading must get the viewport, without the desktop's view switch and
+      // map tools or a second page scroll hiding the answer/submit actions. RFC-636:
+      // there is no footer; the toolbar stays on this tab with the review entry alone.
       await expect(page.locator('.mindmap-workspace__outline-control')).toBeHidden()
-      await expect(page.locator('.mindmap-workspace__toolbar')).toBeHidden()
+      await expect(page.locator('.mindmap-workspace__map-tools')).toBeHidden()
+      await expect(page.locator('.clarify-detail__footer')).toHaveCount(0)
+      const review = page.getByTestId('mindmap-review-open')
+      await expect(review).toBeVisible()
       const pane = await detail(page).boundingBox()
-      const footer = await page.locator('.clarify-detail__footer').boundingBox()
+      const entry = await review.boundingBox()
       expect(pane!.height).toBeGreaterThanOrEqual(300)
-      expect(pane!.y + pane!.height).toBeLessThanOrEqual(footer!.y + 1)
-      expect(footer!.y + footer!.height).toBeLessThanOrEqual(844)
+      expect(entry!.y + entry!.height).toBeLessThanOrEqual(pane!.y + 1)
+      expect(pane!.y + pane!.height).toBeLessThanOrEqual(844)
     }
     await page.screenshot({
       path: testInfo.outputPath(`recorded-reader-${width}.png`),

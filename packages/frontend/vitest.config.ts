@@ -445,6 +445,7 @@ const domIsolatedFiles = [
   'tests/rfc630-unit-view.test.tsx',
   'tests/rfc633-observation-live.test.tsx',
   'tests/rfc633-observation-page.test.tsx',
+  'tests/rfc636-workspace-density.test.tsx',
   'tests/schedule-dialog.test.tsx',
   'tests/scheduled-detail-edit-config.test.tsx',
   'tests/scheduled-detail-style.test.tsx',

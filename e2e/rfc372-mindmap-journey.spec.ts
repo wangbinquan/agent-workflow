@@ -473,6 +473,9 @@ test('predefined directions → self and cross mindmaps → deep answers → fin
   await canvas.focus()
   await page.keyboard.press('ArrowRight')
   await page.keyboard.press('0')
+  // RFC-636: "fit" travels there over a moment. The scale to compare with is the one
+  // it arrives at, so wait until the canvas no longer says it is moving.
+  await expect(page.locator('.mindmap-canvas')).not.toHaveAttribute('data-moving', 'true')
   await expect(page.getByLabel('Zoom level')).toHaveText(/^\d+(?:\.\d+)?%$/)
   const zoom = await page.getByLabel('Zoom level').textContent()
   await canvas.dblclick({ position: { x: 30, y: 80 } })

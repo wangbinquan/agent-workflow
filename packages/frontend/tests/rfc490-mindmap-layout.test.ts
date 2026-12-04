@@ -17,7 +17,9 @@ import {
   type MindmapTopologyNode,
 } from '../src/lib/clarify/mindmap/layout'
 import {
+  MINDMAP_MINIMAP_INSET,
   MINDMAP_PANEL_MARGIN,
+  mindmapViewInsets,
   panelResizeCamera,
   type MindmapCamera,
 } from '../src/lib/clarify/mindmap/geometry'
@@ -221,16 +223,21 @@ describe('RFC-490 wrapped layout', () => {
   })
 })
 
-describe('RFC-490 panel camera (design §4.2)', () => {
+// RFC-636 (design §4.4) replaced the rule these cases first locked for RFC-490 (design
+// §4.2). Opening the panel for a node now always brings its card into view, wherever the
+// map was. Closing puts the map back where it was when the panel opened and moves on
+// from there only as far as the selected card needs; the "located" flag is gone because
+// every pick is followed by the canvas anyway.
+describe('RFC-636 panel camera (design §4.4; first locked by RFC-490)', () => {
   const camera: MindmapCamera = { x: 400, y: 60, zoom: 0.85 }
   const wide = { width: 830, height: 600 }
   const narrow = { width: 410, height: 600 }
-  // World centre and size of a card; its screen box is x * 0.85 + 400 +- 100.
-  const card = (x: number) => ({ x, y: 200, width: MINDMAP_CARD_WIDTH, height: 136 })
+  // World centre and size of a card. Its screen box is x * 0.85 + 400 +- 100.3 across and
+  // 172.2..287.8 down, well inside the top and bottom insets.
+  const card = (x: number, y = 200) => ({ x, y, width: MINDMAP_CARD_WIDTH, height: 136 })
   const open = (x: number | undefined, from = camera) =>
     panelResizeCamera({
       camera: from,
-      previous: wide,
       next: narrow,
       opening: true,
       node: x === undefined ? undefined : card(x),
@@ -243,46 +250,53 @@ describe('RFC-490 panel camera (design §4.2)', () => {
   ) =>
     panelResizeCamera({
       camera: current,
-      previous: narrow,
       next: wide,
       opening: false,
       node: x === undefined ? undefined : card(x),
       session,
     })
+  const edges = (x: number, at: MindmapCamera) => ({
+    left: (x - MINDMAP_CARD_WIDTH / 2) * at.zoom + at.x,
+    right: (x + MINDMAP_CARD_WIDTH / 2) * at.zoom + at.x,
+  })
 
-  test('opening leaves the camera alone while the picked card still fits', () => {
-    // Screen box 129.7..330.3: inside the 410 wide canvas with its margin.
+  test('opening leaves the camera alone while the picked card is wholly in view', () => {
+    // Screen box 129.7..330.3: inside the 410 wide canvas with its margins.
     const result = open(-200)
     expect(result.camera).toBe(camera)
     // What closing will need: where the map was, and that nobody has moved it yet.
-    expect(result.session).toEqual({ before: camera, manual: false, located: false })
-    // No selected card, nothing to keep in view.
-    expect(open(undefined).camera).toBe(camera)
+    expect(result.session).toEqual({ before: camera, manual: false })
+    // No selected card, nothing to bring into view.
+    expect(open(undefined)).toEqual({ camera, session: { before: camera, manual: false } })
   })
 
-  test('opening pans just far enough when the panel would push the picked card out', () => {
+  test('opening moves just far enough when the panel would cover the picked card', () => {
     // Screen box 384.7..585.3 in the wide canvas: the narrow one ends at 410.
     const result = open(100)
-    const right = (100 + MINDMAP_CARD_WIDTH / 2) * 0.85 + result.camera.x
-    expect(right).toBeCloseTo(narrow.width - MINDMAP_PANEL_MARGIN, 6)
+    expect(edges(100, result.camera).right).toBeCloseTo(narrow.width - MINDMAP_PANEL_MARGIN, 6)
     expect(result.camera.zoom).toBe(camera.zoom)
     expect(result.camera.y).toBe(camera.y)
-    // The place to return to is the one before the pan.
+    // The place to return to is the one before the move.
     expect(result.session?.before).toBe(camera)
   })
 
-  test('a card wider than the room keeps its left edge instead of trading it away', () => {
+  test('a card wider than the room shows its left edge', () => {
     const zoomed: MindmapCamera = { x: 40, y: 0, zoom: 2.5 }
-    // 590 px wide on screen, left edge at 45: only the 29 px to the margin can be given.
+    // 590 px wide on screen in a 410 px canvas: the left edge goes to the margin.
     const result = open(120, zoomed)
-    const left = (120 - MINDMAP_CARD_WIDTH / 2) * 2.5 + result.camera.x
-    expect(left).toBeCloseTo(MINDMAP_PANEL_MARGIN, 6)
+    expect(edges(120, result.camera).left).toBeCloseTo(MINDMAP_PANEL_MARGIN, 6)
+    expect(result.camera.zoom).toBe(2.5)
   })
 
-  test('a card that was out of view before is not chased', () => {
-    // Entirely right of the wide canvas: selecting it never panned, and still does not.
-    expect(open(700).camera).toBe(camera)
-    expect(open(-900).camera).toBe(camera)
+  test('a card that was out of view is brought into view too', () => {
+    // RFC-490 left such a card where it was. Opening a node's panel now shows the node.
+    const right = open(700)
+    expect(edges(700, right.camera).right).toBeCloseTo(narrow.width - MINDMAP_PANEL_MARGIN, 6)
+    const left = open(-900)
+    expect(edges(-900, left.camera).left).toBeCloseTo(MINDMAP_PANEL_MARGIN, 6)
+    // Either way the view to come back to is the one from before.
+    expect(right.session?.before).toBe(camera)
+    expect(left.session?.before).toBe(camera)
   })
 
   test('closing puts the map back exactly where it was when the panel opened', () => {
@@ -297,6 +311,8 @@ describe('RFC-490 panel camera (design §4.2)', () => {
     expect(close(still.camera, still.session, -200).camera).toBe(camera)
     // No panel had been opened at this size (a hidden canvas reports nothing).
     expect(close(camera, null)).toEqual({ camera, session: null })
+    // No selected card: the earlier view as it was.
+    expect(close(opened.camera, opened.session, undefined).camera).toBe(camera)
   })
 
   test('a position the reader chose while the panel was open is kept', () => {
@@ -308,19 +324,44 @@ describe('RFC-490 panel camera (design §4.2)', () => {
     })
   })
 
-  test('nodes located meanwhile do not leave the map off to one side', () => {
+  test('closing moves on from the earlier view only as far as the selected card needs', () => {
     const opened = open(-200)
-    // "Confirm and next" centred another card in the narrow canvas: the camera moved,
-    // but not by the reader's hand.
-    const centred: MindmapCamera = { ...camera, x: narrow.width / 2 - 100 * 0.85 }
-    const located = { ...opened.session!, located: true }
-    // That card is in view at full width from where the map was: back to exactly there.
-    expect(close(centred, located, 100).camera).toBe(camera)
-    // A card that is out of view from there is located again, at full width.
-    const far = close(centred, located, 1400).camera
-    expect(far.x).toBeCloseTo(wide.width / 2 - 1400 * 0.85, 6)
+    // Other cards were picked while the panel was open and the canvas followed them:
+    // the camera moved, but not by the reader's hand.
+    const followed: MindmapCamera = { ...camera, x: narrow.width / 2 - 100 * 0.85 }
+    // The selected card is in view at full width from where the map was: exactly there.
+    expect(close(followed, opened.session, 100).camera).toBe(camera)
+    // One that is out of view from there is brought in by the smallest move, not centred.
+    const far = close(followed, opened.session, 1400).camera
+    expect(edges(1400, far).right).toBeCloseTo(wide.width - MINDMAP_PANEL_MARGIN, 6)
+    expect(far.y).toBe(camera.y)
     expect(far.zoom).toBe(camera.zoom)
-    // Without a locate nothing is revealed on close: selecting never pans.
-    expect(close(centred, opened.session, 1400).camera).toBe(camera)
+  })
+
+  test('the insets it is given decide what counts as in view', () => {
+    // Bottom edge at 60 + (470 + 68) * 0.85 = 517.3: clear of the zoom controls (the
+    // view ends at 536 for them), but inside the band the minimap takes (it ends at 504).
+    const low = card(-200, 470)
+    const plain = panelResizeCamera({
+      camera,
+      next: narrow,
+      opening: true,
+      node: low,
+      session: null,
+    })
+    expect(plain.camera).toBe(camera)
+    const beside = panelResizeCamera({
+      camera,
+      next: narrow,
+      opening: true,
+      node: low,
+      insets: mindmapViewInsets(true),
+      session: null,
+    })
+    expect(beside.camera.x).toBe(camera.x)
+    expect(60 + (470 + 68) * 0.85 + (beside.camera.y - camera.y)).toBeCloseTo(
+      narrow.height - MINDMAP_MINIMAP_INSET,
+      6,
+    )
   })
 })

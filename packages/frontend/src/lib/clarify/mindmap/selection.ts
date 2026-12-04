@@ -26,16 +26,15 @@ export function placeSelectionControl(
   }
 }
 
-/** In the mindmap reader an option's description and recommendation reason are
- *  reading text: they can be selected and quoted, so a click on them (including
- *  the first click of a double or triple click) never chooses the option. The
- *  radio / checkbox, the option's title row and the card padding still choose it,
- *  unless that click is the end of a text selection inside the same option. */
+/** RFC-636: in the mindmap reader an option's wording can be selected and quoted, and the
+ *  whole card is still one click target, exactly like its title row. The one click that
+ *  does not choose is the click that ends a text selection inside that option: dragging
+ *  across the words selects them. (A double click selects a word with its second click;
+ *  its first is an ordinary click.) The radio / checkbox itself always chooses. */
 export function optionClickIsReading(target: EventTarget | null): boolean {
   if (!(target instanceof Element) || target instanceof HTMLInputElement) return false
   const option = target.closest('.clarify-option')
   if (!option) return false
-  if (target.closest('.clarify-option__description, .clarify-option__reason')) return true
   const selection = document.getSelection()
   if (!selection || selection.isCollapsed || !selection.toString().trim()) return false
   return option.contains(selection.anchorNode) || option.contains(selection.focusNode)

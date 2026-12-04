@@ -444,7 +444,8 @@ describe('a mindmap round with nothing left to submit links to the task', () => 
     expect(link.tagName).toBe('A')
     expect(link.textContent).toBe('View task result')
     expect(link.getAttribute('href')).toBe('/tasks/task_a')
-    // Same footer, after the summary.
+    // In the same place, after the summary (RFC-636: the end of the toolbar, where the
+    // footer's entries moved).
     expect(link.parentElement).toBe(summary.parentElement)
     expect(summary.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     fireEvent.click(link)
@@ -548,5 +549,198 @@ describe('per-question chrome is trimmed in mindmap mode only', () => {
     fireEvent.click(row(/Pick DB/))
     const handler = await within(pane()).findByTestId('clarify-handler-q1')
     expect(within(handler).getAllByRole('combobox').length).toBeGreaterThan(0)
+  })
+})
+
+// RFC-636 (design §2.2, §3.2, §5): what the route contributes to the denser page. The
+// mindmap page has no footer: its review / submit entry and its draft status are handed
+// to the workspace, which places them. The handler picker moves out of the answer form
+// onto the question's number row. The ordinary questionnaire keeps all three where they
+// were.
+describe('RFC-636: the mindmap page has no footer and its entries are in the workspace', () => {
+  const following = (first: Element, second: Element) =>
+    Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING)
+
+  test('the review entry ends the toolbar; the draft status stands beside the progress row', async () => {
+    serve(round(), { questions: [asker] })
+    const { qc } = renderRoute()
+    const open = await ready()
+    await sideDataLoaded(qc)
+    expect(document.querySelector('.clarify-detail__footer')).toBeNull()
+    const toolbar = document.querySelector('.mindmap-workspace__toolbar')!
+    expect(toolbar.contains(open)).toBe(true)
+    expect(open.className).toBe('btn btn--primary')
+    // After the map's own tools, which a phone shows on the map's tab only.
+    const tools = toolbar.querySelector('.mindmap-workspace__map-tools')!
+    expect(tools.contains(open)).toBe(false)
+    expect(following(tools, open)).toBe(true)
+    // The draft status is announced on its own: beside the progress, never inside it.
+    const indicator = screen.getByTestId('clarify-draft-indicator')
+    const bar = document.querySelector('.mindmap-workspace__statusbar')!
+    const progress = bar.querySelector('.mindmap-workspace__progress')!
+    expect(bar.contains(indicator)).toBe(true)
+    expect(progress.contains(indicator)).toBe(false)
+    expect(progress.getAttribute('role')).toBe('status')
+    expect(indicator.getAttribute('role')).toBe('status')
+    expect(following(progress, indicator)).toBe(true)
+    await waitFor(() => expect(indicator.dataset.draftStatus).toBe('saved'))
+  })
+
+  test('a sealed round keeps both entries in the toolbar and shows no draft status', async () => {
+    serve(
+      round({
+        status: 'answered',
+        answeredAt: 1_700_000_100_000,
+        answers: [
+          {
+            questionId: 'q1',
+            selectedOptionIndices: [0],
+            selectedOptionLabels: ['Postgres'],
+            customText: '',
+          },
+        ],
+      }),
+    )
+    renderRoute()
+    const summary = await ready()
+    const toolbar = document.querySelector('.mindmap-workspace__toolbar')!
+    expect(toolbar.contains(summary)).toBe(true)
+    expect(toolbar.contains(screen.getByTestId('clarify-view-task'))).toBe(true)
+    expect(summary.className).toBe('btn')
+    expect(document.querySelector('.clarify-detail__footer')).toBeNull()
+    // The progress row already says the round is over; "sealed" is not said twice.
+    expect(screen.queryByTestId('clarify-draft-indicator')).toBeNull()
+    expect(document.querySelector('.mindmap-workspace__progress')!.textContent).toContain(
+      'This round was submitted',
+    )
+  })
+
+  test('an open round whose questions were all handled elsewhere shows no draft status either', async () => {
+    serve(round(), { questions: [{ ...asker, sealed: true, phase: 'done' }] })
+    renderRoute()
+    await screen.findByTestId('clarify-view-task')
+    expect(screen.queryByTestId('clarify-draft-indicator')).toBeNull()
+    expect(document.querySelector('.clarify-detail__footer')).toBeNull()
+  })
+
+  test('the handler picker sits on the question’s number row and is not repeated in the form', async () => {
+    serve(round(), { task: task({ agents: ['designer', 'reviewer'] }), questions: [asker] })
+    renderRoute()
+    await ready()
+    fireEvent.click(row(/Pick DB/))
+    const handler = await within(pane()).findByTestId('clarify-handler-q1')
+    expect(handler.closest('.mindmap-question__eyebrow')).not.toBeNull()
+    expect(handler.closest('.mindmap-question__form')).toBeNull()
+    expect(screen.getAllByTestId('clarify-handler-q1')).toHaveLength(1)
+    // After the question's number and status.
+    const number = pane().querySelector('.mindmap-question__number')!
+    expect(following(number, handler)).toBe(true)
+  })
+
+  test('the ordinary questionnaire keeps its footer, its draft status and its handler row', async () => {
+    serve(round({ questions: [question('q1', 'Pick DB')] }), { questions: [asker] })
+    renderRoute()
+    const handler = await screen.findByTestId('clarify-handler-q1')
+    const footer = document.querySelector('.clarify-detail__footer')!
+    expect(footer).not.toBeNull()
+    expect(footer.contains(screen.getByTestId('clarify-draft-indicator'))).toBe(true)
+    expect(footer.contains(screen.getByTestId('clarify-submit-group'))).toBe(true)
+    expect(screen.getByTestId('clarify-submit-continue').className).toBe('btn btn--primary')
+    expect(document.querySelector('.mindmap-workspace__statusbar')).toBeNull()
+    // The handler is still the first thing in the question's own block.
+    const wrapper = handler.closest('.clarify-question-wrapper')!
+    expect(wrapper.firstElementChild).toBe(handler)
+  })
+
+  // The footer also carried the error of a failed submission, which stayed in view after
+  // the review dialog was closed. Without a footer it is among the page's other notices.
+  test('a failed submission is reported in the review dialog and stays on the page after it is closed', async () => {
+    vi.spyOn(api, 'put').mockResolvedValue(undefined as never)
+    vi.spyOn(api, 'post').mockRejectedValue(new Error('The daemon refused the answers'))
+    serve(round(), { questions: [asker] })
+    renderRoute()
+    const open = await ready()
+    expect(screen.queryByTestId('clarify-submit-error')).toBeNull()
+    fireEvent.click(row(/Pick DB/))
+    fireEvent.click(within(pane()).getByLabelText(/Postgres/))
+    fireEvent.click(within(pane()).getByRole('button', { name: 'Confirm this answer' }))
+    await waitFor(() =>
+      expect(screen.getByTestId('clarify-draft-indicator').dataset.draftStatus).toBe('saved'),
+    )
+    fireEvent.click(open)
+    const submit = await screen.findByTestId('mindmap-review-submit')
+    await waitFor(() => expect(submit.hasAttribute('disabled')).toBe(false))
+    fireEvent.click(submit)
+    const dialog = screen.getByTestId('mindmap-review')
+    await within(dialog).findByText(/The daemon refused the answers/)
+    // Closing the dialog does not take the failure with it.
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Back to answers' }))
+    await waitFor(() => expect(screen.queryByTestId('mindmap-review')).toBeNull())
+    expect(screen.getByTestId('clarify-submit-error').textContent).toContain(
+      'The daemon refused the answers',
+    )
+    // It is one of the page's notices, above the workspace: still no footer.
+    expect(
+      following(
+        screen.getByTestId('clarify-submit-error'),
+        document.querySelector('.mindmap-workspace')!,
+      ),
+    ).toBe(true)
+    expect(document.querySelector('.clarify-detail__footer')).toBeNull()
+  })
+
+  test('the ordinary questionnaire reports a failed submission in its footer, as before', async () => {
+    vi.spyOn(api, 'post').mockRejectedValue(new Error('The daemon refused the answers'))
+    serve(round({ questions: [question('q1', 'Pick DB')] }), { questions: [asker] })
+    renderRoute()
+    fireEvent.click(await screen.findByLabelText(/Postgres/))
+    const stop = screen.getByTestId('clarify-submit-stop')
+    await waitFor(() => expect(stop.hasAttribute('disabled')).toBe(false))
+    fireEvent.click(stop)
+    const confirm = await screen.findByTestId('clarify-stop-confirm')
+    fireEvent.click(confirm)
+    const footer = document.querySelector('.clarify-detail__footer')!
+    await within(footer as HTMLElement).findByText(/The daemon refused the answers/)
+    expect(screen.queryByTestId('clarify-submit-error')).toBeNull()
+  })
+
+  // Proposal D4: a click on an option's description is a click on the option. What follows
+  // from an answer changing is the route's doing, whichever part of the card was clicked.
+  test('a click on a description un-confirms a confirmed answer and revokes a skip', async () => {
+    vi.spyOn(api, 'put').mockResolvedValue(undefined as never)
+    const described: Question = {
+      ...question('q1', 'Pick DB', ['Performance']),
+      options: [
+        { ...option('Postgres'), description: 'Relational, operated by the team.' },
+        { ...option('MySQL'), description: 'Already licensed.' },
+      ],
+    }
+    serve(round({ questions: [described] }), { questions: [asker] })
+    renderRoute()
+    await ready()
+    fireEvent.click(row(/Pick DB/))
+    const checked = (label: RegExp) =>
+      (within(pane()).getByLabelText(label) as HTMLInputElement).checked
+    fireEvent.click(within(pane()).getByLabelText(/Postgres/))
+    fireEvent.click(within(pane()).getByRole('button', { name: 'Confirm this answer' }))
+    expect(within(pane()).getByRole('button', { name: 'Confirmed' }).hasAttribute('disabled')).toBe(
+      true,
+    )
+    // The other option's description: the answer changes, so it is to be confirmed again.
+    fireEvent.click(within(pane()).getByText('Already licensed.'))
+    expect(checked(/MySQL/)).toBe(true)
+    expect(checked(/Postgres/)).toBe(false)
+    expect(
+      within(pane()).getByRole('button', { name: 'Confirm this answer' }).hasAttribute('disabled'),
+    ).toBe(false)
+    // A skip is revoked the same way.
+    fireEvent.click(within(pane()).getByRole('button', { name: 'Not applicable' }))
+    expect(within(pane()).getByText('Marked: Not applicable')).toBeTruthy()
+    fireEvent.click(within(pane()).getByText('Relational, operated by the team.'))
+    expect(within(pane()).queryByText(/^Marked:/)).toBeNull()
+    expect(checked(/Postgres/)).toBe(true)
+    await waitFor(() =>
+      expect(screen.getByTestId('clarify-draft-indicator').dataset.draftStatus).toBe('saved'),
+    )
   })
 })

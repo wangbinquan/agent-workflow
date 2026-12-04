@@ -256,6 +256,8 @@ test('one workspace: classify, follow up, refresh, confirm and submit through th
   const zoom = page.getByLabel('Zoom level')
   // The worker layout must have fitted the graph before capturing a baseline.
   // A placeholder captured here would misattribute initialization to dblclick.
+  // RFC-636: "fit" travels there over a moment; the baseline is where it arrives.
+  await expect(page.locator('.mindmap-canvas')).not.toHaveAttribute('data-moving', 'true')
   await expect(zoom).toHaveText(/^\d+(?:\.\d+)?%$/)
   const oldZoom = await zoom.textContent()
   await surface.dblclick({ position: { x: 50, y: 90 } })

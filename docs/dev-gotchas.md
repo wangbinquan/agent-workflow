@@ -154,6 +154,10 @@ context 值级 DAG 与 `platform` 不 import `modules` 已由结构门锁死（`
   e2e 二进制也从这里构建（与「e2e 用共享工作树的构建验绿，等于没验」同一道理）。
 - 导出目录里**没有 `.git`**：依赖 git 的用例在那里必红，与改动无关，要回仓库里单独跑——`rfc064-source-grep-guards`（`git grep`）、
   `rfc321` 的发布账本（要可达历史）。别把这两类红算到候选头上，也别因此改用例。
+- 回仓库里跑这些守卫时，候选里**新增的未追踪文件**对 `git ls-files` 型守卫仍不可见。给测试进程带上同一个私有 index 即可
+  （`GIT_INDEX_FILE=<临时 index> bun test --isolate <守卫文件…>`）：守卫列出的就是「HEAD + 本次路径」，共享 index 一个字节不动
+  （2026-12-03，RFC-636：新增的 e2e 规格与前端用例文件就是这样过的分片与分区守卫）。只对扫描仓库树的守卫这样跑——会自己
+  `git init` 临时仓库的用例带着这个变量会写坏那份私有 index。
 - 提交前逐个 `cmp` 工作树与导出里的本次路径，确认验过的就是要提交的；`STATE.md`、`docs/*.md` 这类别人也有未提交改动的共享文件，
   用「HEAD 的内容 + 自己的改动行」另备一份提交（同样经私有 index），工作树里那份照常就地改，别人的行不进提交也不丢。
   **源码文件同理**（RFC-617 实撞，2026-11-26）：验证之后，并行 RFC 往本次路径里的 `employeeTypePackage.ts` 加了引用它尚未提交文件的导出；
@@ -10255,3 +10259,52 @@ bash 不是把脚本读完再执行，而是执行到哪读到哪，按**字节�
 
 - `fireEvent.wheel(el, { ctrlKey: true, clientX: 400, deltaY: -120 })` 在 happy-dom 下只带 `deltaX / deltaY / deltaMode`；`ctrlKey`、`metaKey`、`clientX / clientY` 读出来是 `undefined`，不报错。被测代码里 `event.ctrlKey` 的分支因此走不到，用例验到的是另一条分支（这次是“按住 Ctrl 滚轮缩放”的用例实际走了平移）。
 - 需要这些字段时自己 `new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY })`，再用 `Object.defineProperty` 补上，经 `fireEvent(el, event)` 发出。例子在 `packages/frontend/tests/rfc372-mindmap-canvas.test.tsx`。
+
+## 前端：一次就全绿的新用例，要把实现逐处改坏再跑一遍（2026-12-03，RFC-636）
+
+- **实情**：RFC-636 的实现与用例写完后第一次运行，相关的 56 个文件 574 条用例全绿。随后把实现逐处改坏（56 处，每次一处），有 5 处改坏之后用例照样绿：
+  - 断言的前提从没建立：用例断言“拖动开始后悬停光标被清掉”（`style.cursor` 为空），但这条用例里指针从没悬停过，那个值本来就是空的；
+  - 两条键值断言只靠节点的先后顺序区分，把“父节点”“同级次序”从键里拿掉也不红；
+  - 缩放按等比变化这条约定没有任何断言钉住；
+  - 一行代码拿掉之后没有任何可观察的差别（平移的插值与画布尺寸无关）：这是多余的代码，删掉而不是补用例。
+- **做法**：把 `packages/frontend` 的 `src`、`tests` 与配置拷到仓外，`node_modules` 用符号链接指回原处；在副本里每次改一处、只跑对应的用例文件、看它是否变红，跑完从原树恢复那个文件。**不要在共享工作树里改坏**：别的会话此刻构建、跑测试看到的就是那份改坏的代码。
+- **判据**：断言“某个状态被清除 / 不存在”之前，在同一条用例里先断言它曾经存在；给键、摘要、缓存键写用例时，直接手工构造“只差这一个字段”的两份输入。
+
+## 前端：回调可能在被调函数返回之前就被调用时，别在回调里读“接返回值的那个 `const`”（2026-12-03 实撞）
+
+- **症状**：`const started = animate({ done: () => { if (ref.current === started) … } })`。`animate` 在同步路径上（起止相同、时长为 0、或帧调度器当场回调）先调了 `done`，这时 `started` 还没完成初始化，抛 `ReferenceError: Cannot access 'started' before initialization`。
+- **为什么平时看不到**：类型检查与 lint 都不报；真实浏览器里 `requestAnimationFrame` 是异步的，走不到同步路径。单测把 `requestAnimationFrame` 换成“立刻回调”的替身时才撞上，而且报错的位置在副作用里，读起来像是 React 的问题。
+- **修法**：先 `let started: T | null = null`，再赋值；回调里判空。
+
+## 前端 lint：`react-hooks/exhaustive-deps` 认“只捕获 ref 的函数”稳定，不认“调用了这种函数的函数”（2026-12-03 实撞）
+
+- **症状**：组件里 `write()` 只读写 ref，`setCamera()` 调用 `write()` 和另一个同类函数。副作用里用 `write()` 不需要列依赖，用 `setCamera()` 就报缺依赖。把一个副作用里的调用从前者换成后者，原来那条 `eslint-disable-next-line` 变成 “Unused eslint-disable directive”，另一个没加指令的副作用开始报缺依赖；两条都是警告，都让 `--max-warnings=0` 失败。
+- **判据**：调整组件内辅助函数之间的调用关系之后，对整个文件重跑一遍 eslint；指令跟着依赖关系走，不跟着“这个副作用以前需要指令”走。
+
+## e2e：界面语言跟守护进程的配置走，`aw-language` 只是浏览器端的初值（2026-12-03 实撞）
+
+- 只在 `addInitScript` 里写 `localStorage['aw-language'] = 'zh-CN'`，页面仍是英文，按中文按钮名找元素会一直等到超时。要中文界面：先 `PUT /api/config { "language": "zh-CN" }`，进页面后断言 `html[lang="zh-CN"]`。先例：`e2e/rfc250-interaction-integrity.spec.ts` 的 `setDaemonLanguage`。
+- 验收数字若以某种语言的界面为准（按钮文案宽度不同，英文下窄面板里的按钮会折行），规格里要显式切到那种语言。
+
+## e2e：断言过渡动画，别写成“等两帧再读一次”（2026-12-03 实撞）
+
+- **症状**：在页面里点击之后等一两帧，读画布上的 `data-moving` / `data-camera`。同一份代码、同一个二进制，一轮通过，下一轮读到的还是点击前的值。副作用里触发的状态更新被 React 排进哪个任务并不保证赶在下一帧之前；机器忙的时候更晚。
+- **做法**：在页面里用 `MutationObserver` 记下整段过渡期间这两个属性的全部取值（图到过几个不同的位置、是否标记过“正在移动”），等过渡时长的几倍之后再取结果。例子：`e2e/rfc636-mindmap-workspace-density.spec.ts` 的 `pickAndWatch`。
+- **“被打断之后没有继续走”要用结果状态证明**：打断时把图往反方向推一小段，结束后断言目标卡片仍在可视区外。“隔一会儿两次读数相等”证明不了——过渡走完之后两次读数也相等。
+- 读缩放、相机之前先等 `data-moving` 消失（`expect(map).not.toHaveAttribute('data-moving', 'true')`）；「适应全图」、缩放按钮、面板开合现在都带过渡。
+
+## 前端：窄窗口（不超过 900 宽）下外壳顶栏高 53 而不是 52（2026-12-03 实撞）
+
+- `.mobile-topbar` 的 `min-height` 是 52，另有 1 像素下边线；内容区上下内边距各 12。整页贴合视口的页面，高度要按 `100dvh − 77px − env(safe-area-inset-top)` 写。脑图澄清页原来按 76 写，内容区因此一直多出 1 像素的纵向滚动。
+- **量法**：应用在 `.content` 里滚动，量 `[data-testid="app-shell-main"]` 的 `scrollHeight − clientHeight`；`document.documentElement` 上量出来永远是 0。
+- **回归锁**：`packages/frontend/tests/rfc636-workspace-density.test.tsx` 同时读这两处样式文本（jsdom 不排版）；`e2e/rfc636-mindmap-workspace-density.spec.ts` 在 390 宽下实际量一次。
+
+## 前端：改版面的验收只在一种语言、一两种窗口、空闲状态下量是不够的（2026-12-03，RFC-636 实现门）
+
+- **实情**：RFC-636 的单测全绿、变异检查全红、中文界面的 e2e 在 1440×820 与 1280×720 下把验收数字都量过了。独立检视把组件的真实结构放进浏览器里换着条件量，仍然找出四处真实排版问题，全部不在已有验证的视野里：
+  - **英文文案更长**：同一排按钮，英文约是中文的 1.6 倍宽。面板工具栏在英文下放不下，而它的起始组写了 `min-width: 0`，于是不折行、直接压在右边的按钮上；
+  - **拥挤状态**：进度行平时只有三段文字，追问生成中会多出两三个临时入口；为了“只占一行”禁止它折行之后，这些入口压到了行尾的草稿状态上；
+  - **窄的那一档**：1366 宽的窗口开着面板时画布只有 358 宽，画布左上角的帮助文字折成两行，按“一行”定的留边就不够了；
+  - **裁剪盒里的焦点环**：给一行加 `overflow: hidden` 做省略号截断，按钮外侧 4 像素的焦点环被切掉（本仓的定式是改用内描的环，见 `styles.css` 里 RFC-206 的说明）。
+- **做法**：验收版面改动时，在真实页面上至少各换一次——语言（没法切换时，用脚本把按钮文案改成另一种语言的原文再量）、内容最多的状态（往容器里塞进该状态下会出现的元素）、最窄的并排宽度、键盘焦点。量“有没有压住”用包围盒相交，不要只看元素是否可见或可点：Playwright 点的是元素中心，被压住三分之一照样点得中。
+- **判据**：写了 `flex-wrap: nowrap`、`min-width: 0`、`overflow: hidden` 这三样里的任何一样来“保证只占一行”，就要回答“放不下的时候它去哪”。

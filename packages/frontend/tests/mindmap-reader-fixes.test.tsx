@@ -20,7 +20,11 @@ import { ClarifyQuestionSchema, type ClarifyAnswer } from '@agent-workflow/share
 import { MindmapWorkspace } from '../src/components/clarify/mindmap/MindmapWorkspace'
 import { DecisionReviewDialog } from '../src/components/clarify/mindmap/DecisionReviewDialog'
 import { QuestionForm } from '../src/components/clarify/QuestionForm'
-import { SELECTION_CONTROL, placeSelectionControl } from '../src/lib/clarify/mindmap/selection'
+import {
+  SELECTION_CONTROL,
+  optionClickIsReading,
+  placeSelectionControl,
+} from '../src/lib/clarify/mindmap/selection'
 
 vi.mock('../src/components/clarify/mindmap/MindmapCanvas', () => ({
   MindmapCanvas: (props: { onSelect(id: string): void }) => (
@@ -160,31 +164,155 @@ test('selecting a recommendation reason offers the passage control next to it an
   expect(screen.queryByRole('button', { name: 'Ask about this passage' })).toBeNull()
 })
 
-test('option reading text never chooses; the title row chooses unless it ends a selection', () => {
+// RFC-636 D4 replaced what this case locked on 2026-11-12 ("option reading text never
+// chooses"): the whole card is one click target again, exactly like its title row. The
+// user chose this on 2026-12-03 knowing its consequences, which the cases below spell
+// out. What is kept from 2026-11-12: the words can be selected and quoted, and the click
+// that ends such a selection does not answer.
+test('a click anywhere on an option card chooses it, exactly like its title row', () => {
   render(<Harness />)
   focused()
   fireEvent.click(row(/Recovery target/))
-  const radio = () => screen.getByLabelText(/Nightly backup only/) as HTMLInputElement
-  // Description and recommendation reason are quotable text. A click there — also the
-  // first click of a double or triple click — must not answer (dispatchEvent returns
-  // false when the default action was prevented).
+  const streaming = () => screen.getByLabelText(/Streaming replica with PITR/) as HTMLInputElement
+  const nightly = () => screen.getByLabelText(/Nightly backup only/) as HTMLInputElement
+  // The description: the click is not held back (dispatchEvent returns true when the
+  // default action went ahead) and the option is chosen.
+  expect(fireEvent.click(screen.getByText('Cheapest; a day of data may be lost.'))).toBe(true)
+  expect(nightly().checked).toBe(true)
+  // The recommendation reason of another option: the same.
+  expect(fireEvent.click(screen.getByText(/Fits a single-region internal service/))).toBe(true)
+  expect(streaming().checked).toBe(true)
+  expect(nightly().checked).toBe(false)
+  // The title row and the control itself, as before.
+  expect(fireEvent.click(screen.getByText('Nightly backup only'))).toBe(true)
+  expect(nightly().checked).toBe(true)
+  fireEvent.click(streaming())
+  expect(streaming().checked).toBe(true)
+})
+
+test('the click that ends a selection of an option’s words does not answer, and the words can be quoted', () => {
+  render(<Harness />)
+  focused()
+  fireEvent.click(row(/Recovery target/))
+  const nightly = () => screen.getByLabelText(/Nightly backup only/) as HTMLInputElement
   const description = screen.getByText('Cheapest; a day of data may be lost.')
-  expect(fireEvent.click(description)).toBe(false)
-  expect(fireEvent.click(screen.getByText(/Fits a single-region internal service/))).toBe(false)
-  expect(radio().checked).toBe(false)
-  // The title row is the click target: an ordinary click passes through …
-  const title = screen.getByText('Nightly backup only')
-  expect(fireEvent.click(title)).toBe(true)
-  // … but the click that ends a text selection inside that option does not.
-  selectText(title)
-  expect(fireEvent.click(title)).toBe(false)
-  // A selection elsewhere does not block choosing another option.
-  selectText(screen.getByRole('heading', { name: 'Recovery target' }))
-  expect(fireEvent.click(title)).toBe(true)
-  // The control itself always answers.
+  // Dragging across the words selects them; the click that ends the drag lands on them.
   selectText(description)
-  fireEvent.click(radio())
-  expect(radio().checked).toBe(true)
+  expect(fireEvent.click(description)).toBe(false)
+  expect(nightly().checked).toBe(false)
+  expect(within(pane()).getByRole('button', { name: 'Ask about this passage' })).toBeTruthy()
+  // So does a click on the title row of that option while its words are selected …
+  expect(fireEvent.click(screen.getByText('Nightly backup only'))).toBe(false)
+  expect(nightly().checked).toBe(false)
+  // … but a selection elsewhere holds nothing back,
+  selectText(screen.getByRole('heading', { name: 'Recovery target' }))
+  expect(fireEvent.click(description)).toBe(true)
+  expect(nightly().checked).toBe(true)
+  // and the control itself always answers.
+  const streaming = screen.getByLabelText(/Streaming replica with PITR/) as HTMLInputElement
+  selectText(screen.getByText('Recovers within fifteen minutes but needs a standby.'))
+  fireEvent.click(streaming)
+  expect(streaming.checked).toBe(true)
+})
+
+test('a double click on a word: its first click answers, its second does not answer again', () => {
+  // The browser selects the word with the second click, so the second click finds a
+  // selection in that option. On a multi-choice question this is what keeps the option
+  // from being switched on and off again.
+  const multi = ClarifyQuestionSchema.parse({
+    id: 'm0',
+    title: 'Which checks',
+    kind: 'multi',
+    options: [
+      { label: 'Latency', description: 'Percentiles per endpoint.' },
+      { label: 'Errors', description: 'Rate and top causes.' },
+    ],
+    mindmap: { categoryPath: ['Reliability'] },
+  })
+  function Multi() {
+    const [answer, setAnswer] = useState<ClarifyAnswer>({
+      ...empty('m0'),
+      selectedOptionIndices: [1],
+      selectedOptionLabels: ['Errors'],
+    })
+    return (
+      <MindmapWorkspace
+        title="Report service"
+        questions={[multi]}
+        answers={{ m0: answer }}
+        locked={new Set()}
+        disabled={false}
+        roundStatus="awaiting_human"
+        followupPending={false}
+        onChange={(_id, value) => setAnswer(value)}
+        onFollowup={async () => {}}
+        onCancelFollowup={async () => {}}
+        renderQuestion={(question, index) => (
+          <QuestionForm
+            key={question.id}
+            question={question}
+            index={index + 1}
+            value={answer}
+            onChange={setAnswer}
+            hideHeading
+          />
+        )}
+      />
+    )
+  }
+  render(<Multi />)
+  focused()
+  fireEvent.click(row(/Which checks/))
+  const latency = () => screen.getByLabelText(/Latency/) as HTMLInputElement
+  const errors = () => screen.getByLabelText(/Errors/) as HTMLInputElement
+  const words = screen.getByText('Percentiles per endpoint.')
+  fireEvent.click(words)
+  expect(latency().checked).toBe(true)
+  selectText(words)
+  expect(fireEvent.click(words)).toBe(false)
+  expect(latency().checked).toBe(true)
+  document.getSelection()!.removeAllRanges()
+  fireEvent(document, new Event('selectionchange'))
+  // A plain click on the words of an option that is already ticked unticks it, as a
+  // click on its title would.
+  fireEvent.click(screen.getByText('Rate and top causes.'))
+  expect(errors().checked).toBe(false)
+  expect(latency().checked).toBe(true)
+})
+
+test('choosing by the description replaces a typed "Other", as choosing by the title does', () => {
+  render(<Harness />)
+  focused()
+  fireEvent.click(row(/Recovery target/))
+  fireEvent.click(within(pane()).getByTestId('clarify-custom-radio'))
+  const other = () => within(pane()).getByTestId('clarify-custom-textarea') as HTMLTextAreaElement
+  fireEvent.change(other(), { target: { value: 'A warm standby in another zone' } })
+  expect(other().value).toBe('A warm standby in another zone')
+  fireEvent.click(screen.getByText('Cheapest; a day of data may be lost.'))
+  expect((screen.getByLabelText(/Nightly backup only/) as HTMLInputElement).checked).toBe(true)
+  expect(other().value).toBe('')
+})
+
+// The pure rule behind the cases above.
+test('optionClickIsReading: only the end of a selection inside that option is reading', () => {
+  render(<Harness />)
+  focused()
+  fireEvent.click(row(/Recovery target/))
+  const description = screen.getByText('Cheapest; a day of data may be lost.')
+  const title = screen.getByText('Nightly backup only')
+  const elsewhere = screen.getByText('Recovers within fifteen minutes but needs a standby.')
+  const control = screen.getByLabelText(/Nightly backup only/)
+  expect(optionClickIsReading(description)).toBe(false)
+  expect(optionClickIsReading(title)).toBe(false)
+  selectText(description)
+  expect(optionClickIsReading(description)).toBe(true)
+  expect(optionClickIsReading(title)).toBe(true)
+  // Another option's card, and the control of this one, are not held back.
+  expect(optionClickIsReading(elsewhere)).toBe(false)
+  expect(optionClickIsReading(control)).toBe(false)
+  // Outside any option there is nothing to hold back.
+  expect(optionClickIsReading(screen.getByRole('heading', { name: 'Recovery target' }))).toBe(false)
+  expect(optionClickIsReading(null)).toBe(false)
 })
 
 test('digit hotkeys keep working when focus rests on an option after a mouse pick, never in text', () => {

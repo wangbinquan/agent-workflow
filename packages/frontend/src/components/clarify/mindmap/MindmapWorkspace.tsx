@@ -6,7 +6,6 @@ import {
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
-  clarifyQuestionSetKey,
   clarifyFollowupContext,
   clarifySkipStatus,
   type ClarifyFollowupTarget,
@@ -19,6 +18,7 @@ import { Segmented } from '@/components/Segmented'
 import {
   compressMindmapCategories,
   mindmapTargetNodeId,
+  mindmapTopologyKey,
   projectClarifyMindmap,
   visibleMindmapNodes,
 } from '@/lib/clarify/mindmap/projection'
@@ -30,8 +30,7 @@ import {
   skipClarifyAnswer,
 } from '@/lib/clarify/mindmap/skip'
 import { suggestMindmapSteps, type MindmapSuggestion } from '@/lib/clarify/mindmap/suggestions'
-import type { MindmapCamera } from '@/lib/clarify/mindmap/geometry'
-import { MindmapCanvas } from './MindmapCanvas'
+import { MindmapMap } from './MindmapMap'
 import { MindmapCounts } from './MindmapStatus'
 import { MindmapOutline } from './MindmapOutline'
 import { MindmapQuestionPane } from './MindmapQuestionPane'
@@ -44,6 +43,8 @@ export const MINDMAP_SPLIT_MIN = 760
  *  small laptop, the narrow side panel) leaves that room to the options. */
 export const MINDMAP_ROOMY_MIN = 560
 export const MINDMAP_ROOMY_WIDTH = 460
+/** RFC-636: a panel no wider than this is laid out compactly (design §3.3). */
+export const MINDMAP_COMPACT_WIDTH = 560
 /** How wide the panel is beside the canvas: mindmap.css, `[data-split='side']`. */
 const sidePanelWidth = (stageWidth: number) => Math.min(620, Math.max(420, stageWidth * 0.46))
 
@@ -70,10 +71,18 @@ interface Props {
   categoriesPending?: boolean
   /** RFC-490: the task's launch inputs, readable from the root node. */
   taskInputs?: readonly { label: string; value: string }[]
+  /** RFC-636: page-level actions, placed at the end of the toolbar: the round's review
+   *  and submit entry. The workspace only places them. */
+  actions?: ReactNode
+  /** RFC-636: a page-level status, placed at the end of the progress row: the draft
+   *  status. It is announced on its own, so it sits beside the progress, not inside. */
+  statusNote?: ReactNode
   onChange(questionId: string, answer: ClarifyAnswer): void
   onFollowup(target: ClarifyFollowupTarget, instruction: string): Promise<void>
   onCancelFollowup(): Promise<void>
   renderQuestion(question: ClarifyQuestion, index: number): ReactNode
+  /** RFC-636: who handles a question, shown on its number row when there is a choice. */
+  renderHandler?(question: ClarifyQuestion): ReactNode
 }
 const NO_PATHS: readonly (readonly string[])[] = []
 
@@ -90,7 +99,8 @@ export function MindmapWorkspace(props: Props) {
   const [outlineOpen, setOutlineOpen] = useState(true)
   const [panelOpen, setPanelOpen] = useState(false)
   const [selected, setSelected] = useState('root')
-  const [camera, setCamera] = useState<MindmapCamera | null>(null)
+  // RFC-636: counts every pick, the same node again included; the canvas follows it.
+  const [selectionRevision, setSelectionRevision] = useState(0)
   // Measured from the stage, never the canvas: the panel must not change either value.
   const [stageFit, setStageFit] = useState<{
     columns: number
@@ -98,6 +108,9 @@ export function MindmapWorkspace(props: Props) {
     /** The panel has the room when it takes the whole stage / when it shares it. */
     roomy: boolean
     sideRoomy: boolean
+    /** The panel is narrow when it takes the whole stage / when it shares it. */
+    compact: boolean
+    sideCompact: boolean
   } | null>(null)
   // In-session only: what a question held before it was skipped, for "answer instead".
   const beforeSkip = useRef(new Map<string, ClarifyAnswer>())
@@ -113,7 +126,6 @@ export function MindmapWorkspace(props: Props) {
   const [added, setAdded] = useState<string[]>([])
   const [focusSequence, setFocusSequence] = useState(0)
   const seen = useRef(new Set(props.questions.map((question) => question.id)))
-  const [reveal, setReveal] = useState<{ id: string; sequence: number } | null>(null)
   const categoryPaths = props.categoryPaths ?? NO_PATHS
   const nodes = useMemo(
     () =>
@@ -131,14 +143,9 @@ export function MindmapWorkspace(props: Props) {
     () => compressMindmapCategories(visibleMindmapNodes(nodes, collapsed), new Set([selected])),
     [nodes, collapsed, selected],
   )
-  const topologyRevision = useMemo(
-    () =>
-      clarifyQuestionSetKey(props.questions) +
-      JSON.stringify(categoryPaths) +
-      JSON.stringify([...collapsed]) +
-      selected,
-    [props.questions, categoryPaths, collapsed, selected],
-  )
+  // RFC-636: what the canvas lays out, not what is selected: picking a question changes
+  // nothing here, picking a category that was merged into another card does.
+  const topologyRevision = useMemo(() => mindmapTopologyKey(visible), [visible])
   const suggestions = useMemo(
     () =>
       props.disabled
@@ -193,6 +200,8 @@ export function MindmapWorkspace(props: Props) {
   const split = view === 'panorama' && panelOpen
   // Beside the canvas when the stage has the room; otherwise the panel takes its place.
   const side = split && (stageFit?.wide ?? true)
+  // RFC-636: a narrow panel is laid out compactly (design §3.3).
+  const compact = (side ? stageFit?.sideCompact : stageFit?.compact) ?? false
   const target: ClarifyFollowupTarget =
     selectedQuestion?.id ??
     [...ancestors, selectedNode]
@@ -228,12 +237,16 @@ export function MindmapWorkspace(props: Props) {
         wide: width > MINDMAP_SPLIT_MIN,
         roomy: tall && width >= MINDMAP_ROOMY_WIDTH,
         sideRoomy: tall && sidePanelWidth(width) >= MINDMAP_ROOMY_WIDTH,
+        compact: width <= MINDMAP_COMPACT_WIDTH,
+        sideCompact: sidePanelWidth(width) <= MINDMAP_COMPACT_WIDTH,
       }
       setStageFit((previous) =>
         previous?.columns === next.columns &&
         previous.wide === next.wide &&
         previous.roomy === next.roomy &&
-        previous.sideRoomy === next.sideRoomy
+        previous.sideRoomy === next.sideRoomy &&
+        previous.compact === next.compact &&
+        previous.sideCompact === next.sideCompact
           ? previous
           : next,
       )
@@ -248,6 +261,8 @@ export function MindmapWorkspace(props: Props) {
           wide: true,
           roomy: true,
           sideRoomy: true,
+          compact: false,
+          sideCompact: false,
         },
     )
     if (typeof ResizeObserver === 'undefined') return
@@ -279,14 +294,25 @@ export function MindmapWorkspace(props: Props) {
     }
   })
 
+  /** RFC-636: every pick goes through here, whatever asked for it. A picked node is on
+   *  the map (the branches above it are unfolded) and the canvas brings it into view;
+   *  picking the same node again does so again. */
+  const pick = (id: string) => {
+    setSelected(id)
+    setSelectionRevision((value) => value + 1)
+    const folded = mindmapAncestorPath(id, navigation.byId).filter((node) => collapsed.has(node.id))
+    if (folded.length)
+      setCollapsed((previous) => {
+        const next = new Set(previous)
+        for (const node of folded) next.delete(node.id)
+        return next
+      })
+  }
   /** `focus` hands the keyboard to the panel (a canvas pick, "next pending", moving on
    *  from inside the panel). The outline keeps it, so its arrow keys go on working. */
-  const select = (
-    id: string,
-    options: { locate?: boolean; open?: boolean; focus?: boolean } = {},
-  ) => {
-    const { locate = false, open = true, focus = false } = options
-    setSelected(id)
+  const select = (id: string, options: { open?: boolean; focus?: boolean } = {}) => {
+    const { open = true, focus = false } = options
+    pick(id)
     if (open) {
       const active = document.activeElement
       if (
@@ -299,27 +325,21 @@ export function MindmapWorkspace(props: Props) {
       setMobile('detail')
       if (focus) setFocusSequence((value) => value + 1)
     }
-    if (locate) {
-      setCollapsed((previous) => {
-        const next = new Set(previous)
-        for (const ancestor of mindmapAncestorPath(id, navigation.byId)) next.delete(ancestor.id)
-        return next
-      })
-      setReveal({ id, sequence: Date.now() })
-    }
   }
   useEffect(() => {
     if (!props.focusRequest) return
-    setSelected(`q:${props.focusRequest.questionId}`)
+    pick(`q:${props.focusRequest.questionId}`)
     setView('focus')
     setMobile('detail')
     setPanelOpen(false)
     setFocusSequence((value) => value + 1)
+    // Only a new request locates; what it reads is current when it arrives.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.focusRequest])
   const nextPending = () => {
     const index = pendingQuestions.findIndex((node) => node.id === selected)
     const next = pendingQuestions[(index + 1) % pendingQuestions.length]
-    if (next) select(next.id, { locate: true, focus: true })
+    if (next) select(next.id, { focus: true })
   }
   const toggle = (id: string) =>
     setCollapsed((previous) => {
@@ -342,7 +362,7 @@ export function MindmapWorkspace(props: Props) {
     setFollowupOpen((previous) => new Set(previous).add(id))
   }
   const applySuggestion = (suggestion: MindmapSuggestion) => {
-    const go = (id: string) => select(id, { locate: true, focus: true })
+    const go = (id: string) => select(id, { focus: true })
     if (suggestion.kind === 'empty-category') go(mindmapTargetNodeId(suggestion.path))
     else if (suggestion.kind === 'recommendation-unexamined') {
       openFollowup(`q:${suggestion.questionId}`, t('mindmap.prompts.evidenceText'))
@@ -423,8 +443,14 @@ export function MindmapWorkspace(props: Props) {
       ref={workspace}
       tabIndex={-1}
       onPointerDownCapture={(event) => {
-        // Whatever the user last pressed outside the pane is where focus returns to.
-        if (event.target instanceof Element && !detail.current?.contains(event.target))
+        // Whatever the user last pressed outside the pane is where focus returns to. The
+        // page's own actions (the review entry) open something of their own and are not
+        // where a panel was opened from.
+        if (
+          event.target instanceof Element &&
+          !detail.current?.contains(event.target) &&
+          !event.target.closest('.mindmap-workspace__page-actions')
+        )
           trigger.current =
             event.target.closest<HTMLElement>('[data-node-id], canvas, button') ?? workspace.current
       }}
@@ -465,80 +491,95 @@ export function MindmapWorkspace(props: Props) {
           {t(outlineOpen ? 'mindmap.hideOutline' : 'mindmap.showOutline')}
         </button>
         <div className="mindmap-workspace__toolbar-actions">
-          <button
-            className="btn btn--sm"
-            type="button"
-            aria-pressed={highlight}
-            onClick={() => setHighlight(!highlight)}
-          >
-            {t('mindmap.highlight')}
-          </button>
-          {!(paneVisible && selectedQuestion) && (
+          {/* What belongs to the map; on a phone only its own tab shows them. */}
+          <div className="mindmap-workspace__map-tools">
             <button
               className="btn btn--sm"
               type="button"
-              onClick={nextPending}
-              disabled={!pendingQuestions.length}
+              aria-pressed={highlight}
+              onClick={() => setHighlight(!highlight)}
             >
-              {t('mindmap.nextPending')} →
+              {t('mindmap.highlight')}
             </button>
+            {!(paneVisible && selectedQuestion) && (
+              <button
+                className="btn btn--sm"
+                type="button"
+                onClick={nextPending}
+                disabled={!pendingQuestions.length}
+              >
+                {t('mindmap.nextPending')} →
+              </button>
+            )}
+          </div>
+          {props.actions !== undefined && props.actions !== null && (
+            <div className="mindmap-workspace__page-actions">{props.actions}</div>
           )}
         </div>
       </div>
-      <div className="mindmap-workspace__progress" role="status">
-        <MindmapCounts counts={nodes[0]!.counts} />
-        <span className="mindmap-workspace__progress-hint">{t(progressKey)}</span>
-        <span>
-          {t('mindmap.decision.progress', {
-            provisional: decisionCount('provisional'),
-            unmarked: answered.filter((q) => !props.answers[q.id]?.decision?.status).length,
-          })}
-          {skipped.na + skipped.deferred > 0 && <> · {t('mindmap.decision.skipped', skipped)}</>}
-        </span>
-        {pending && generating && (
-          <button
-            className="btn btn--sm btn--ghost"
-            type="button"
-            onClick={() => select(generating, { focus: true })}
-          >
-            {t('mindmap.viewGenerating')}
-          </button>
-        )}
-        {pending && (
-          <button className="btn btn--sm btn--ghost" type="button" onClick={cancelFollowup}>
-            {t('mindmap.cancelFollowup')}
-          </button>
-        )}
-        {!pending && added.length > 0 && (
-          <button
-            className="btn btn--sm btn--ghost"
-            type="button"
-            onClick={() => {
-              select(`q:${added[0]!}`, { locate: true, focus: true })
-              setAdded([])
-            }}
-          >
-            {t('mindmap.addedQuestions', { count: added.length })}
-          </button>
-        )}
-        {!pending && failed && failed !== selectedNode.id && (
-          <button
-            className="btn btn--sm btn--ghost"
-            type="button"
-            onClick={() => select(failed, { focus: true })}
-          >
-            {t('mindmap.viewFailed')}
-          </button>
-        )}
-        {!pending && nodes[0]!.status === 'done' && suggestions.length > 0 && (
-          <button
-            className="btn btn--sm btn--ghost"
-            type="button"
-            data-testid="mindmap-suggestions-open"
-            onClick={() => select('root', { focus: true })}
-          >
-            {t('mindmap.suggestions.count', { count: suggestions.length })}
-          </button>
+      {/* The progress is announced as a whole; the page's own status (the draft) is
+          announced separately, so it is a sibling of that region, never inside it. */}
+      <div className="mindmap-workspace__statusbar">
+        <div className="mindmap-workspace__progress" role="status">
+          <MindmapCounts counts={nodes[0]!.counts} />
+          <span className="mindmap-workspace__progress-hint" title={t(progressKey)}>
+            {t(progressKey)}
+          </span>
+          <span>
+            {t('mindmap.decision.progress', {
+              provisional: decisionCount('provisional'),
+              unmarked: answered.filter((q) => !props.answers[q.id]?.decision?.status).length,
+            })}
+            {skipped.na + skipped.deferred > 0 && <> · {t('mindmap.decision.skipped', skipped)}</>}
+          </span>
+          {pending && generating && (
+            <button
+              className="btn btn--sm btn--ghost"
+              type="button"
+              onClick={() => select(generating, { focus: true })}
+            >
+              {t('mindmap.viewGenerating')}
+            </button>
+          )}
+          {pending && (
+            <button className="btn btn--sm btn--ghost" type="button" onClick={cancelFollowup}>
+              {t('mindmap.cancelFollowup')}
+            </button>
+          )}
+          {!pending && added.length > 0 && (
+            <button
+              className="btn btn--sm btn--ghost"
+              type="button"
+              onClick={() => {
+                select(`q:${added[0]!}`, { focus: true })
+                setAdded([])
+              }}
+            >
+              {t('mindmap.addedQuestions', { count: added.length })}
+            </button>
+          )}
+          {!pending && failed && failed !== selectedNode.id && (
+            <button
+              className="btn btn--sm btn--ghost"
+              type="button"
+              onClick={() => select(failed, { focus: true })}
+            >
+              {t('mindmap.viewFailed')}
+            </button>
+          )}
+          {!pending && nodes[0]!.status === 'done' && suggestions.length > 0 && (
+            <button
+              className="btn btn--sm btn--ghost"
+              type="button"
+              data-testid="mindmap-suggestions-open"
+              onClick={() => select('root', { focus: true })}
+            >
+              {t('mindmap.suggestions.count', { count: suggestions.length })}
+            </button>
+          )}
+        </div>
+        {props.statusNote !== undefined && props.statusNote !== null && (
+          <div className="mindmap-workspace__status-note">{props.statusNote}</div>
         )}
       </div>
       <Segmented
@@ -568,7 +609,7 @@ export function MindmapWorkspace(props: Props) {
           collapsed={collapsed}
           search={search}
           onSearch={setSearch}
-          onSelect={(id, locate, open) => select(id, { locate, open })}
+          onSelect={(id, open) => select(id, { open })}
           onToggle={toggle}
         />
         <div ref={stage} className={`mindmap-workspace__stage mindmap-workspace__stage--${view}`}>
@@ -579,23 +620,20 @@ export function MindmapWorkspace(props: Props) {
             <div className="mindmap-workspace__map" hidden={view !== 'panorama'}>
               {props.categoriesPending && <LoadingState data-testid="mindmap-categories-loading" />}
               {stageFit && !props.categoriesPending && (
-                <MindmapCanvas
+                <MindmapMap
                   rootId="root"
                   topologyRevision={topologyRevision}
                   columns={stageFit.columns}
                   panelOpen={side}
                   nodes={visible}
                   selectedId={selectedNode.id}
-                  camera={camera}
-                  onCameraChange={setCamera}
+                  selectionRevision={selectionRevision}
                   onSelect={(id) => select(id, { focus: true })}
                   onFocusView={() => {
                     setView('focus')
                     setMobile('detail')
                   }}
                   highlightPending={highlight}
-                  revealRequest={reveal}
-                  onRevealHandled={() => setReveal(null)}
                 />
               )}
             </div>
@@ -604,6 +642,7 @@ export function MindmapWorkspace(props: Props) {
                 ref={detail}
                 className="mindmap-workspace__detail"
                 aria-label={t('mindmap.detail')}
+                data-compact={compact ? 'true' : undefined}
               >
                 <MindmapQuestionPane
                   node={selectedNode}
@@ -618,6 +657,7 @@ export function MindmapWorkspace(props: Props) {
                   disabled={props.disabled}
                   locked={locked}
                   side={side}
+                  compact={compact}
                   decisionInBar={(side ? stageFit?.sideRoomy : stageFit?.roomy) ?? true}
                   focusTargetRef={paneFocus}
                   suggestions={selectedNode.id === 'root' ? suggestions : undefined}
@@ -679,6 +719,7 @@ export function MindmapWorkspace(props: Props) {
                     void startFollowup()
                   }}
                   renderQuestion={props.renderQuestion}
+                  renderHandler={props.renderHandler}
                 />
               </section>
             )}

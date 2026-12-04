@@ -871,13 +871,15 @@ export function ClarifyDetailPage() {
       >
         {/* RFC-120 D12: per-question handler echo + picker. Self-filters to
                   designer-domain questions (renders null otherwise) and reads the
-                  same override SoT the board edits. */}
-        <ClarifyQuestionHandler
-          taskId={s.taskId}
-          questionId={q.id}
-          originNodeRunId={s.intermediaryNodeRunId}
-          hideSingleChoice={mindmapMode}
-        />
+                  same override SoT the board edits. RFC-636: the mindmap shows it on
+                  the question's number row instead (renderHandler below). */}
+        {!mindmapMode && (
+          <ClarifyQuestionHandler
+            taskId={s.taskId}
+            questionId={q.id}
+            originNodeRunId={s.intermediaryNodeRunId}
+          />
+        )}
         {/* RFC-128 P4 (T10): coordination notice for an already-handled question. */}
         {locked && (
           <p className="muted" data-testid={`clarify-locked-note-${q.id}`}>
@@ -930,6 +932,56 @@ export function ClarifyDetailPage() {
     )
   }
 
+  // RFC-636: in the mindmap the handler sits on the question's number row. With a single
+  // candidate node there is nothing to choose and nothing is shown (RFC-490).
+  const renderHandler = (q: ClarifyQuestion) => (
+    <ClarifyQuestionHandler
+      taskId={s.taskId}
+      questionId={q.id}
+      originNodeRunId={s.intermediaryNodeRunId}
+      hideSingleChoice
+    />
+  )
+  // RFC-636: the mindmap page has no footer. Its two footer items are handed to the
+  // workspace, which places them: the review / submit entry at the end of the toolbar,
+  // the draft status at the end of the progress row.
+  // A sealed or fully handled round has nothing to submit: the same dialog is then only
+  // its decision summary, and says so.
+  const mindmapActions = (
+    <>
+      <button
+        ref={submitContinueRef}
+        type="button"
+        className={readonly || allLocked ? 'btn' : 'btn btn--primary'}
+        disabled={submitMut.isPending || !draftLoaded}
+        onClick={() => setReviewOpen(true)}
+        data-testid="mindmap-review-open"
+      >
+        {t(readonly || allLocked ? 'mindmap.review.openReadonly' : 'mindmap.review.open')}
+      </button>
+      {/* RFC-490: where the answers went. The result lives on the task page. */}
+      {(readonly || allLocked) && (
+        <Link
+          to="/tasks/$id"
+          params={{ id: s.taskId }}
+          className="btn"
+          data-testid="clarify-view-task"
+        >
+          {t('mindmap.review.viewResult')}
+        </Link>
+      )}
+    </>
+  )
+  const draftIndicator = (
+    <span
+      className="muted"
+      role="status"
+      data-draft-status={draftStatus.kind}
+      data-testid="clarify-draft-indicator"
+    >
+      {draftStatusLabel}
+    </span>
+  )
   // RFC-058: ClarifyRound unified — intermediary == clarify / clarify-cross
   // node, asking == source agent / questioner, iteration == round counter.
   const nodeId = s.intermediaryNodeId
@@ -1029,6 +1081,12 @@ export function ClarifyDetailPage() {
             }}
             testid="clarify-draft-local-error"
           />
+        )}
+
+        {/* RFC-636: the mindmap page has no footer, which is where a failed submission
+            stayed in view once the review dialog was closed. It stays in view here. */}
+        {mindmapMode && submitMut.error !== null && submitMut.error !== undefined && (
+          <ErrorBanner error={submitMut.error} testid="clarify-submit-error" />
         )}
 
         {draftStatus.kind === 'local-only' && (
@@ -1213,53 +1271,25 @@ export function ClarifyDetailPage() {
             // Only a first round reads its categories from the task's frozen workflow.
             categoriesPending={roundIteration === 0 && taskQuery.isPending}
             taskInputs={mindmapTaskInputs}
+            actions={mindmapActions}
+            // The progress row already says a sealed or fully handled round is over.
+            statusNote={readonly || allLocked ? undefined : draftIndicator}
             onChange={updateAnswer}
             onFollowup={startFollowup}
             onCancelFollowup={cancelFollowup}
             renderQuestion={renderQuestion}
+            renderHandler={renderHandler}
           />
         ) : (
           s.questions.map(renderQuestion)
         )}
       </section>
 
-      <footer className="clarify-detail__footer">
-        <span
-          className="muted"
-          role="status"
-          data-draft-status={draftStatus.kind}
-          data-testid="clarify-draft-indicator"
-        >
-          {draftStatusLabel}
-        </span>
-        {/* RFC-162: scope-distribution submit hint removed (scope deleted). */}
-        {mindmapMode ? (
-          // A sealed or fully handled round has nothing to submit: the same
-          // dialog is then only its decision summary, and says so.
-          <>
-            <button
-              ref={submitContinueRef}
-              type="button"
-              className={readonly || allLocked ? 'btn' : 'btn btn--primary'}
-              disabled={submitMut.isPending || !draftLoaded}
-              onClick={() => setReviewOpen(true)}
-              data-testid="mindmap-review-open"
-            >
-              {t(readonly || allLocked ? 'mindmap.review.openReadonly' : 'mindmap.review.open')}
-            </button>
-            {/* RFC-490: where the answers went. The result lives on the task page. */}
-            {(readonly || allLocked) && (
-              <Link
-                to="/tasks/$id"
-                params={{ id: s.taskId }}
-                className="btn"
-                data-testid="clarify-view-task"
-              >
-                {t('mindmap.review.viewResult')}
-              </Link>
-            )}
-          </>
-        ) : (
+      {/* RFC-636: the mindmap has no footer; its entries are in the workspace toolbar. */}
+      {!mindmapMode && (
+        <footer className="clarify-detail__footer">
+          {draftIndicator}
+          {/* RFC-162: scope-distribution submit hint removed (scope deleted). */}
           <div className="clarify-detail__submit-group" data-testid="clarify-submit-group">
             <button
               ref={submitContinueRef}
@@ -1299,11 +1329,11 @@ export function ClarifyDetailPage() {
               {t('clarify.detail.submitStop')}
             </button>
           </div>
-        )}
-        {submitMut.error !== null && submitMut.error !== undefined && (
-          <ErrorBanner error={submitMut.error} />
-        )}
-      </footer>
+          {submitMut.error !== null && submitMut.error !== undefined && (
+            <ErrorBanner error={submitMut.error} />
+          )}
+        </footer>
+      )}
 
       {!readonly && (
         <UnsavedChangesGuard

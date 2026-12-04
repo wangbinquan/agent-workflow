@@ -119,6 +119,8 @@ async function cameraOf(map: Locator): Promise<{ x: number; y: number; zoom: num
 }
 /** The camera once late layout has stopped moving it: the same value on two reads. */
 async function settledCamera(map: Locator): Promise<string> {
+  // RFC-636: a move the interface is making (a fit, a zoom step, the panel) is over first.
+  await expect(map).not.toHaveAttribute('data-moving', 'true')
   let seen = ''
   await expect
     .poll(async () => {
@@ -304,6 +306,21 @@ test('first-round mindmap: reasons in the side panel, two skips, an empty catego
   expect(mapBeside.width).toBeLessThan(mapBefore.width)
   expect(mapBeside.x + mapBeside.width).toBeLessThanOrEqual(panelBox.x + 1)
   expect(panelBox.width).toBeGreaterThanOrEqual(420)
+  // RFC-636 (implementation gate): with English labels the way back and the panel's own
+  // two actions do not fit one row of this panel. The toolbar wraps; before, the way back
+  // lay over "Open in focused answers" and a click on its right third landed there.
+  const wayBack = (await panel.getByRole('button', { name: /Back to mindmap/ }).boundingBox())!
+  for (const name of ['Open in focused answers', 'Collapse children']) {
+    const action = (await panel.getByRole('button', { name, exact: true }).boundingBox())!
+    const apart =
+      wayBack.x + wayBack.width <= action.x ||
+      action.x + action.width <= wayBack.x ||
+      wayBack.y + wayBack.height <= action.y ||
+      action.y + action.height <= wayBack.y
+    expect(apart, `"Back to mindmap" and "${name}" overlap`).toBe(true)
+    expect(action.x + action.width).toBeLessThanOrEqual(panelBox.x + panelBox.width)
+  }
+  expect(wayBack.x).toBeGreaterThanOrEqual(panelBox.x)
   // The picked card is still inside the narrower canvas, at the same zoom.
   await expect
     .poll(async () => {

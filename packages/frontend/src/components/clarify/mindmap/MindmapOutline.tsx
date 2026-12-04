@@ -17,7 +17,8 @@ interface Props {
   collapsed: ReadonlySet<string>
   search: string
   onSearch(value: string): void
-  onSelect(id: string, locate?: boolean, open?: boolean): void
+  /** `open` false keeps the panel as it is: arrow keys browse without opening it. */
+  onSelect(id: string, open?: boolean): void
   onToggle(id: string): void
 }
 
@@ -62,7 +63,7 @@ export function MindmapOutline(props: Props) {
           .find((node) => visibleIds.has(node.id))?.id ?? rows[0]?.node.id)
   const keyboardSelect = (id: string) => {
     setFocusOverride(null)
-    props.onSelect(id, true, false)
+    props.onSelect(id, false)
     // The virtual row can mount after navigation. Its own ref restores focus.
     focusTarget.current = id
   }
@@ -152,7 +153,7 @@ export function MindmapOutline(props: Props) {
               onClick={(event) => {
                 event.currentTarget.focus({ preventScroll: true })
                 setFocusOverride(null)
-                props.onSelect(node.id, !!query)
+                props.onSelect(node.id)
               }}
               onKeyDown={(event) => {
                 const move = (id: string | undefined) => {
@@ -174,7 +175,7 @@ export function MindmapOutline(props: Props) {
                   else if (parent?.id !== 'root') move(parent?.id)
                 } else if (event.key === 'Enter' || event.key === ' ') {
                   event.preventDefault()
-                  props.onSelect(node.id, !!query)
+                  props.onSelect(node.id)
                 }
               }}
             >

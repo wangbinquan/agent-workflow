@@ -222,3 +222,24 @@ export function compressMindmapCategories(
   }
   return result
 }
+
+/**
+ * RFC-636: a key for what the canvas has to lay out: which nodes there are, what each
+ * hangs from, and in which order. Answers, confirmations and titles do not change it, and
+ * neither does selecting a question; folding a branch, a new follow-up, or a category
+ * that is split out of a merged card does. Two hashes and the count keep a collision
+ * out of reach for maps of any size the layout accepts.
+ */
+export function mindmapTopologyKey(nodes: readonly MindmapNodeSummary[]): string {
+  let a = 0x811c9dc5
+  let b = 5381
+  for (const node of nodes) {
+    const part = `${node.id}>${node.parentId ?? ''}#${node.order}|`
+    for (let index = 0; index < part.length; index++) {
+      const code = part.charCodeAt(index)
+      a = Math.imul(a ^ code, 0x01000193)
+      b = (Math.imul(b, 33) + code) | 0
+    }
+  }
+  return `${nodes.length}.${(a >>> 0).toString(36)}.${(b >>> 0).toString(36)}`
+}

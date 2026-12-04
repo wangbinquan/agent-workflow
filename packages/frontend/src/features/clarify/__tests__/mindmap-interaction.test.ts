@@ -2,17 +2,29 @@ import { projectClarifyMindmap } from '@/lib/clarify/mindmap/projection'
 import { describe, expect, it } from 'vitest'
 import {
   fitMindmap,
+  mindmapFitsViewport,
+  mindmapScreenBox,
+  mindmapViewInsets,
   readableMindmapCamera,
   moveMindmapGesture,
   preserveMindmapAnchor,
   resizeMindmapCamera,
-  revealMindmapPoint,
+  revealMindmapNode,
   screenToWorld,
   wheelZoomFactor,
   worldToScreen,
   zoomMindmapAt,
+  MINDMAP_FIT_MARGINS,
+  MINDMAP_MINIMAP_INSET,
+  MINDMAP_VIEW_INSETS,
   MINDMAP_WHEEL_ZOOM_STEP,
+  type MindmapCamera,
 } from '@/lib/clarify/mindmap/geometry'
+import {
+  MINDMAP_CAMERA_MOTION_MS,
+  animateMindmapCamera,
+  interpolateMindmapCamera,
+} from '@/lib/clarify/mindmap/motion'
 import { indexMindmapLayout, layoutMindmap } from '@/lib/clarify/mindmap/layout'
 import { drawMindmap, hitMindmap } from '@/lib/clarify/mindmap/draw'
 import type { MindmapNodeSummary } from '@/lib/clarify/mindmap/projection'
@@ -90,13 +102,302 @@ describe('RFC-372 canvas geometry', () => {
       expect(worldToScreen(world, next).y).toBeCloseTo(pointer.y)
     }
   })
-  it('reveals offscreen search results by panning only and leaves visible results alone', () => {
-    const camera = { x: 300, y: 200, zoom: 0.7 },
-      viewport = { width: 800, height: 600 }
-    expect(revealMindmapPoint(camera, { x: 0, y: 0 }, viewport)).toBe(camera)
-    const next = revealMindmapPoint(camera, { x: 10000, y: -2000 }, viewport)
-    expect(next.zoom).toBe(camera.zoom)
-    expect(worldToScreen({ x: 10000, y: -2000 }, next)).toEqual({ x: 400, y: 300 })
+  // RFC-636 (design §4.2) replaced RFC-372's "centre what was located": a picked card is
+  // brought into view by the smallest move, and one that is wholly in view is left alone.
+  describe('RFC-636 bringing a card into view', () => {
+    const viewport = { width: 800, height: 600 }
+    const camera: MindmapCamera = { x: 400, y: 300, zoom: 1 }
+    const insets = MINDMAP_VIEW_INSETS
+    /** A 200 x 100 card whose screen box starts at (left, top) under `camera`. */
+    const cardAt = (left: number, top: number) => ({
+      x: left + 100 - camera.x,
+      y: top + 50 - camera.y,
+      width: 200,
+      height: 100,
+    })
+    const box = (card: ReturnType<typeof cardAt>, at: MindmapCamera) => mindmapScreenBox(card, at)
+
+    it('leaves the camera alone, and returns it as it is, when the card is wholly in view', () => {
+      expect(insets).toEqual({ top: 32, right: 16, bottom: 64, left: 16 })
+      for (const [left, top] of [
+        [300, 250],
+        // Flush with each inset.
+        [insets.left, insets.top],
+        [viewport.width - insets.right - 200, viewport.height - insets.bottom - 100],
+      ] as const)
+        expect(revealMindmapNode(camera, cardAt(left, top), viewport)).toBe(camera)
+    })
+
+    it('moves one axis by exactly what the card is short of, in each direction', () => {
+      // Cut by the left edge: 40 px outside the inset.
+      const left = cardAt(insets.left - 40, 250)
+      expect(revealMindmapNode(camera, left, viewport)).toEqual({ ...camera, x: camera.x + 40 })
+      // Under the right inset by 70.
+      const right = cardAt(viewport.width - insets.right - 200 + 70, 250)
+      expect(revealMindmapNode(camera, right, viewport)).toEqual({ ...camera, x: camera.x - 70 })
+      // Above the top inset by 25.
+      const top = cardAt(300, insets.top - 25)
+      expect(revealMindmapNode(camera, top, viewport)).toEqual({ ...camera, y: camera.y + 25 })
+      // Below the bottom inset by 90.
+      const bottom = cardAt(300, viewport.height - insets.bottom - 100 + 90)
+      expect(revealMindmapNode(camera, bottom, viewport)).toEqual({ ...camera, y: camera.y - 90 })
+    })
+
+    it('moves both axes at once for a card far away, and lands it against the insets', () => {
+      const far = { x: 10000, y: -2000, width: 200, height: 100 }
+      const next = revealMindmapNode(camera, far, viewport)
+      expect(next.zoom).toBe(camera.zoom)
+      const shown = box(far, next)
+      // Not centred: the card comes in just as far as it has to.
+      expect(shown.right).toBeCloseTo(viewport.width - insets.right, 6)
+      expect(shown.top).toBeCloseTo(insets.top, 6)
+    })
+
+    it('shows the start of a card that is larger than the room', () => {
+      const close: MindmapCamera = { x: 0, y: 0, zoom: 2.5 }
+      const big = { x: 300, y: 200, width: 400, height: 300 }
+      const shown = box(big, revealMindmapNode(close, big, viewport))
+      expect(shown.right - shown.left).toBeGreaterThan(viewport.width - insets.left - insets.right)
+      expect(shown.left).toBeCloseTo(insets.left, 6)
+      expect(shown.top).toBeCloseTo(insets.top, 6)
+    })
+
+    it('does not count rounding as a card that is cut off', () => {
+      const flush = cardAt(viewport.width - insets.right - 200 + 0.3, 250)
+      expect(revealMindmapNode(camera, flush, viewport)).toBe(camera)
+    })
+
+    it('the default view shows the whole root card: picking it moves nothing', () => {
+      // A map too tall to fit opens at the readable scale with the root at the top. Its
+      // card is 236 x 64 at the world origin; the top inset must not reach it.
+      const tall = { left: -400, top: -32, right: 400, bottom: 3000 }
+      const view = readableMindmapCamera(tall, viewport)
+      expect(view).toEqual({ zoom: 0.85, x: 400, y: 64 })
+      const root = { x: 0, y: 0, width: 236, height: 64 }
+      expect(mindmapScreenBox(root, view).top).toBeGreaterThanOrEqual(insets.top)
+      expect(revealMindmapNode(view, root, viewport)).toBe(view)
+    })
+
+    it('keeps a card out from under the minimap while the minimap is showing', () => {
+      expect(mindmapViewInsets(false)).toBe(MINDMAP_VIEW_INSETS)
+      const beside = mindmapViewInsets(true)
+      expect(beside).toEqual({ ...MINDMAP_VIEW_INSETS, bottom: MINDMAP_MINIMAP_INSET })
+      // The minimap is 76 high, 12 above the edge: its band ends 88 px up.
+      expect(MINDMAP_MINIMAP_INSET).toBeGreaterThanOrEqual(88)
+      // Clear of the controls, inside that band.
+      const low = cardAt(300, viewport.height - 80 - 100)
+      expect(revealMindmapNode(camera, low, viewport)).toBe(camera)
+      const moved = revealMindmapNode(camera, low, viewport, beside)
+      expect(box(low, moved).bottom).toBeCloseTo(viewport.height - MINDMAP_MINIMAP_INSET, 6)
+    })
+  })
+
+  describe('RFC-636 "fit" and the minimap', () => {
+    it('fits the map into what the margins leave, centred there, never enlarged', () => {
+      expect(MINDMAP_FIT_MARGINS).toEqual({ top: 48, right: 48, bottom: 72, left: 48 })
+      const viewport = { width: 1000, height: 700 }
+      // Taller than the room: the height decides.
+      const tall = { left: -300, top: -32, right: 300, bottom: 1128 }
+      const fit = fitMindmap(tall, viewport)
+      expect(fit.zoom).toBeCloseTo((700 - 48 - 72) / 1160, 10)
+      expect(tall.top * fit.zoom + fit.y).toBeCloseTo(48, 6)
+      // The zoom controls keep their place under the map.
+      expect(tall.bottom * fit.zoom + fit.y).toBeCloseTo(700 - 72, 6)
+      expect(((tall.left + tall.right) / 2) * fit.zoom + fit.x).toBeCloseTo(500, 6)
+      // Wider than the room: the width decides, and the map is centred between the margins.
+      const wideMap = { left: -900, top: -32, right: 900, bottom: 200 }
+      const across = fitMindmap(wideMap, viewport)
+      expect(across.zoom).toBeCloseTo((1000 - 96) / 1800, 10)
+      expect(wideMap.left * across.zoom + across.x).toBeCloseTo(48, 6)
+      expect(((wideMap.top + wideMap.bottom) / 2) * across.zoom + across.y).toBeCloseTo(
+        48 + (700 - 120) / 2,
+        6,
+      )
+      // Small: shown at its own size.
+      const small = { left: -100, top: -32, right: 100, bottom: 100 }
+      expect(fitMindmap(small, viewport).zoom).toBe(1)
+    })
+
+    it('knows when the whole map is on the canvas, edge by edge', () => {
+      const viewport = { width: 800, height: 600 }
+      const bounds = { left: -200, top: -50, right: 200, bottom: 250 }
+      const inside: MindmapCamera = { x: 400, y: 100, zoom: 1 }
+      expect(mindmapFitsViewport(bounds, inside, viewport)).toBe(true)
+      expect(mindmapFitsViewport(bounds, { ...inside, x: 150 }, viewport)).toBe(false)
+      expect(mindmapFitsViewport(bounds, { ...inside, x: 650 }, viewport)).toBe(false)
+      expect(mindmapFitsViewport(bounds, { ...inside, y: 20 }, viewport)).toBe(false)
+      expect(mindmapFitsViewport(bounds, { ...inside, y: 400 }, viewport)).toBe(false)
+      expect(mindmapFitsViewport(bounds, { ...inside, zoom: 2.5 }, viewport)).toBe(false)
+      // "Fit" by definition shows all of it.
+      const big = { left: -3000, top: -32, right: 3000, bottom: 4000 }
+      expect(mindmapFitsViewport(big, fitMindmap(big, viewport), viewport)).toBe(true)
+      expect(mindmapFitsViewport(big, readableMindmapCamera(big, viewport), viewport)).toBe(false)
+    })
+  })
+
+  describe('RFC-636 moves the interface makes (design §4.3)', () => {
+    const viewport = { width: 800, height: 600 }
+    const from: MindmapCamera = { x: 400, y: 300, zoom: 1 }
+
+    it('interpolates a pan in a straight line and ends exactly at the target', () => {
+      const to: MindmapCamera = { x: 100, y: 500, zoom: 1 }
+      expect(interpolateMindmapCamera(from, to, viewport, 0)).toBe(from)
+      expect(interpolateMindmapCamera(from, to, viewport, 1)).toBe(to)
+      expect(interpolateMindmapCamera(from, to, viewport, 2)).toBe(to)
+      let previous = from.x
+      for (const t of [0.1, 0.25, 0.5, 0.75, 0.9]) {
+        const at = interpolateMindmapCamera(from, to, viewport, t)
+        expect(at.zoom).toBe(1)
+        // On the line between the two views …
+        expect((at.x - from.x) / (to.x - from.x)).toBeCloseTo((at.y - from.y) / (to.y - from.y), 9)
+        // … always forwards, faster at first (ease-out).
+        expect(at.x).toBeLessThan(previous)
+        previous = at.x
+      }
+      const half = interpolateMindmapCamera(from, to, viewport, 0.5)
+      expect((half.x - from.x) / (to.x - from.x)).toBeGreaterThan(0.5)
+    })
+
+    it('keeps the centre of the canvas in place for a zoom about the centre', () => {
+      const to = zoomMindmapAt(from, { x: 400, y: 300 }, 1.25 ** 3, 0.1)
+      const centre = screenToWorld({ x: 400, y: 300 }, from)
+      for (const t of [0.2, 0.5, 0.8]) {
+        const at = interpolateMindmapCamera(from, to, viewport, t)
+        expect(at.zoom).toBeGreaterThan(from.zoom)
+        expect(at.zoom).toBeLessThan(to.zoom)
+        expect(worldToScreen(centre, at).x).toBeCloseTo(400, 6)
+        expect(worldToScreen(centre, at).y).toBeCloseTo(300, 6)
+      }
+      // The scale changes by equal ratios, so zooming in and zooming out look alike:
+      // half of the (eased) way from 50% to 200% is 100%, not their average of 125%.
+      const halfway = 1 - Math.cbrt(0.5)
+      const wide: MindmapCamera = { x: 400, y: 300, zoom: 0.5 }
+      const close: MindmapCamera = { x: 400, y: 300, zoom: 2 }
+      expect(interpolateMindmapCamera(wide, close, viewport, halfway).zoom).toBeCloseTo(1, 9)
+      expect(interpolateMindmapCamera(close, wide, viewport, halfway).zoom).toBeCloseTo(1, 9)
+    })
+
+    /** A clock and a frame queue the test steps by hand. */
+    function stage() {
+      let time = 0
+      let next = 1
+      const frames = new Map<number, () => void>()
+      const written: MindmapCamera[] = []
+      let done = 0
+      return {
+        written,
+        get done() {
+          return done
+        },
+        get waiting() {
+          return frames.size
+        },
+        advance(ms: number) {
+          time += ms
+          const due = [...frames.values()]
+          frames.clear()
+          for (const frame of due) frame()
+        },
+        input: (to: MindmapCamera, duration?: number) => ({
+          from,
+          to,
+          viewport,
+          ...(duration === undefined ? {} : { duration }),
+          now: () => time,
+          requestFrame: (callback: () => void) => {
+            frames.set(next, callback)
+            return next++
+          },
+          cancelFrame: (handle: number) => void frames.delete(handle),
+          apply: (camera: MindmapCamera) => void written.push(camera),
+          done: () => void done++,
+        }),
+      }
+    }
+    const to: MindmapCamera = { x: 100, y: 300, zoom: 1 }
+
+    it('steps frame by frame, writes the target last and reports the end once', () => {
+      expect(MINDMAP_CAMERA_MOTION_MS).toBe(200)
+      const s = stage()
+      const motion = animateMindmapCamera(s.input(to))
+      expect(motion.target).toBe(to)
+      // The first frame does not repeat where the map already is.
+      expect(s.written).toEqual([])
+      s.advance(50)
+      s.advance(50)
+      s.advance(50)
+      expect(s.written).toHaveLength(3)
+      expect(s.written.map((camera) => camera.x)).toEqual(
+        [...s.written.map((camera) => camera.x)].sort((a, b) => b - a),
+      )
+      expect(s.done).toBe(0)
+      s.advance(50)
+      expect(s.written.at(-1)).toBe(to)
+      expect(s.done).toBe(1)
+      expect(s.waiting).toBe(0)
+      // Nothing more after the end, whatever is asked.
+      motion.finish()
+      motion.cancel()
+      s.advance(50)
+      expect(s.written).toHaveLength(4)
+      expect(s.done).toBe(1)
+    })
+
+    it('stops where it is when cancelled and jumps to the target when finished', () => {
+      const cancelled = stage()
+      const first = animateMindmapCamera(cancelled.input(to))
+      cancelled.advance(50)
+      first.cancel()
+      expect(cancelled.written).toHaveLength(1)
+      expect(cancelled.written[0]).not.toBe(to)
+      expect(cancelled.done).toBe(1)
+      expect(cancelled.waiting).toBe(0)
+      cancelled.advance(500)
+      expect(cancelled.written).toHaveLength(1)
+
+      const finished = stage()
+      const second = animateMindmapCamera(finished.input(to))
+      finished.advance(50)
+      second.finish()
+      expect(finished.written.at(-1)).toBe(to)
+      expect(finished.done).toBe(1)
+      expect(finished.waiting).toBe(0)
+    })
+
+    it('goes straight to the target without frames to step through, or without a duration', () => {
+      // A scheduler that calls back at once: a test double, an environment without frames.
+      const written: MindmapCamera[] = []
+      let done = 0
+      animateMindmapCamera({
+        from,
+        to,
+        viewport,
+        now: () => 0,
+        requestFrame: (callback) => {
+          callback()
+          return 1
+        },
+        cancelFrame: () => {},
+        apply: (camera) => void written.push(camera),
+        done: () => void done++,
+      })
+      expect(written).toEqual([to])
+      expect(done).toBe(1)
+
+      const instant = stage()
+      animateMindmapCamera(instant.input(to, 0))
+      expect(instant.written).toEqual([to])
+      expect(instant.done).toBe(1)
+      expect(instant.waiting).toBe(0)
+    })
+
+    it('has nothing to write when the map is already there', () => {
+      const s = stage()
+      animateMindmapCamera(s.input({ ...from }))
+      expect(s.written).toEqual([])
+      expect(s.done).toBe(1)
+      expect(s.waiting).toBe(0)
+    })
   })
   // Regression lock for the 2026-12-03 hands-on review: with Ctrl/⌘ held, one notch of a
   // mouse wheel (deltaY 120) took the map from 85% to 222%, because the notch was fed to
@@ -135,7 +436,6 @@ describe('RFC-372 canvas geometry', () => {
       origin: { x: 10, y: 10 },
       last: { x: 10, y: 10 },
       nodeId: null,
-      pan: true,
       dragged: false,
     }
     const jitter = moveMindmapGesture(start, { x: 12, y: 12 })
@@ -145,9 +445,17 @@ describe('RFC-372 canvas geometry', () => {
     expect(dragged.gesture.dragged).toBe(true)
     expect(dragged.delta).toEqual({ x: 30, y: 28 })
     expect(moveMindmapGesture(dragged.gesture, { x: 10, y: 10 }).gesture.dragged).toBe(true)
-    expect(
-      moveMindmapGesture({ ...start, nodeId: 'node', pan: false }, { x: 40, y: 40 }).delta,
-    ).toEqual({ x: 0, y: 0 })
+    // RFC-636: a press on a card pans like a press anywhere else once it has moved past
+    // the threshold; before that it moves nothing (and is still a click on that card).
+    const onCard = { ...start, nodeId: 'node' }
+    expect(moveMindmapGesture(onCard, { x: 13, y: 13 })).toEqual({
+      gesture: { ...onCard, last: { x: 13, y: 13 }, dragged: false },
+      delta: { x: 0, y: 0 },
+    })
+    expect(moveMindmapGesture(onCard, { x: 40, y: 40 })).toEqual({
+      gesture: { ...onCard, last: { x: 40, y: 40 }, dragged: true },
+      delta: { x: 30, y: 30 },
+    })
   })
   it('preserves the visible world center on resize and the selected anchor on structural updates', () => {
     const camera = { x: 20, y: 30, zoom: 0.6 }

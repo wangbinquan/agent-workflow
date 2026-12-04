@@ -99,28 +99,31 @@ export function DecisionReviewDialog(props: {
         <p className="muted">
           {t(readonly ? 'mindmap.review.readonlyHint' : 'mindmap.review.hint')}
         </p>
-        <div className="mindmap-review__summary" data-testid="mindmap-review-summary">
-          <span>{t('mindmap.review.summary.total', { count: summary.total })}</span>
-          {counts
-            .filter(([, count]) => count > 0)
-            .map(([key, count]) => (
-              <span key={key} data-review-count={key}>
-                {t(`mindmap.review.summary.${key}`, { count })}
-              </span>
-            ))}
+        {/* RFC-636: the counts and the filter share a row, so the list starts higher. */}
+        <div className="mindmap-review__bar">
+          <div className="mindmap-review__summary" data-testid="mindmap-review-summary">
+            <span>{t('mindmap.review.summary.total', { count: summary.total })}</span>
+            {counts
+              .filter(([, count]) => count > 0)
+              .map(([key, count]) => (
+                <span key={key} data-review-count={key}>
+                  {t(`mindmap.review.summary.${key}`, { count })}
+                </span>
+              ))}
+          </div>
+          <Segmented
+            value={filter}
+            onChange={setFilter}
+            ariaLabel={t('mindmap.review.filter')}
+            options={[
+              { value: 'all', label: t('mindmap.review.filterAll') },
+              {
+                value: 'attention',
+                label: t('mindmap.review.filterAttention', { count: summary.attention }),
+              },
+            ]}
+          />
         </div>
-        <Segmented
-          value={filter}
-          onChange={setFilter}
-          ariaLabel={t('mindmap.review.filter')}
-          options={[
-            { value: 'all', label: t('mindmap.review.filterAll') },
-            {
-              value: 'attention',
-              label: t('mindmap.review.filterAttention', { count: summary.attention }),
-            },
-          ]}
-        />
         {!readonly && props.followupFailed && (
           <p role="status" className="mindmap-decision__unknown">
             {t('mindmap.review.failedFollowup')}

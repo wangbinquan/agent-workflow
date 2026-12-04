@@ -302,6 +302,32 @@ test('the submit choice lives in one area after the list, which the stylesheet p
   expect(rule).toMatch(/background:\s*var\(--panel\)/)
 })
 
+// RFC-636 (design §6): on an 820 px high window the first screen of this dialog showed
+// 175 px of its list. The counts and the filter now share one row, above the first group.
+test('the counts and the filter share one row, before the first group', () => {
+  render(<DecisionReviewDialog {...base} />)
+  const bar = document.querySelector<HTMLElement>('.mindmap-review__bar')!
+  expect(bar).not.toBeNull()
+  const summary = screen.getByTestId('mindmap-review-summary')
+  expect(summary.parentElement).toBe(bar)
+  expect(filter().parentElement).toBe(bar)
+  // Counts first, the filter after them; nothing else is on that row.
+  expect(Array.from(bar.children)).toEqual([summary, filter()])
+  // The row comes after the dialog's own heading and hint, and before any entry.
+  const body = bar.closest('.mindmap-review')!
+  expect(
+    Array.from(body.children)
+      .slice(0, 3)
+      .map((child) => child.tagName),
+  ).toEqual(['H3', 'P', 'DIV'])
+  expect(body.children[2]).toBe(bar)
+  const first = screen.getAllByRole('article')[0]!
+  expect(bar.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  // The filter still filters from there.
+  fireEvent.click(within(filter()).getByRole('radio', { name: 'Needs attention (2)' }))
+  expect(titles()).toHaveLength(2)
+})
+
 test('a sealed round keeps the summary, the filter and the groups but has nothing to submit', () => {
   const onEdit = vi.fn()
   const onClose = vi.fn()
