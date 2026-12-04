@@ -14,6 +14,8 @@
 
 /** 每个客户端一条等待链。键是客户端对象本身，所以测试里的每个内存库互不影响。 */
 const chains = new WeakMap<object, Promise<void>>()
+/** 每个客户端当前活跃（持有 + 排队）的租约数，用于判断是否发生了实际等待。 */
+const activeCounts = new WeakMap<object, number>()
 
 /** 等待写者租约超过上限。**故障信号**：正常事务是毫秒级的，等到这里说明有人没释放。 */
 export class WriterLeaseTimeoutError extends Error {
@@ -30,32 +32,47 @@ export class WriterLeaseTimeoutError extends Error {
  */
 export const WRITER_LEASE_TIMEOUT_MS = 30_000
 
+export interface AcquiredWriterLease {
+  readonly release: () => void
+  /** 入队时是否已有其他持有者或等待者；true 时醒来位于释放方宏任务中。 */
+  readonly contended: boolean
+}
+
 /**
- * 取得写者租约。返回的 release **幂等**——重复调用只有第一次生效，避免 finally 里重复释放
- * 把链条提前放行。
+ * 取得写者租约并回报是否发生排队等待。返回的 release **幂等**——重复调用只有第一次生效，
+ * 避免 finally 里重复释放把链条提前放行。
  *
  * 超时的处置是**放行并抛错**，不是「继续等」：等待者已经在链上挂了自己的 `held`，若抛错时不
  * 释放它，它后面的每一个等待者都会永久停住——把一处故障放大成全进程停摆。放行意味着极端情况下
  * 可能与那个卡住的持有者并发，但走到这一步系统已经坏了，可诊断优先于形式上的互斥。
  */
-export async function acquireWriterLease(
+export async function acquireWriterLeaseWithStatus(
   client: object,
   timeoutMs: number = WRITER_LEASE_TIMEOUT_MS,
-): Promise<() => void> {
+): Promise<AcquiredWriterLease> {
+  const active = activeCounts.get(client) ?? 0
+  const contended = active > 0
+  activeCounts.set(client, active + 1)
+
   let release!: () => void
   const held = new Promise<void>((resolve) => {
     release = resolve
   })
   const previous = chains.get(client) ?? Promise.resolve()
   // 链上挂的是「本持有者释放」这个 promise：下一个等待者要等到它 resolve。
-  chains.set(
-    client,
-    previous.then(() => held),
-  )
+  const tail = previous.then(() => held)
+  chains.set(client, tail)
   let released = false
   const releaseOnce = (): void => {
     if (released) return
     released = true
+    const next = (activeCounts.get(client) ?? 1) - 1
+    if (next <= 0) {
+      activeCounts.delete(client)
+      if (chains.get(client) === tail) chains.delete(client)
+    } else {
+      activeCounts.set(client, next)
+    }
     release()
   }
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -70,10 +87,19 @@ export async function acquireWriterLease(
   } finally {
     if (timer !== undefined) clearTimeout(timer)
   }
-  return releaseOnce
+  return { release: releaseOnce, contended }
+}
+
+/** 取得写者租约（兼容旧调用方，直接返回幂等 release）。 */
+export async function acquireWriterLease(
+  client: object,
+  timeoutMs: number = WRITER_LEASE_TIMEOUT_MS,
+): Promise<() => void> {
+  const { release } = await acquireWriterLeaseWithStatus(client, timeoutMs)
+  return release
 }
 
 /** 诊断用：该客户端上当前是否有人排队（含持有者）。 */
 export function hasPendingWriterLease(client: object): boolean {
-  return chains.has(client)
+  return (activeCounts.get(client) ?? 0) > 0
 }

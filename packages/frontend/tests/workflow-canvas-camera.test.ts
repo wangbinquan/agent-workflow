@@ -133,6 +133,7 @@ describe('WorkflowCanvas camera integration backstop', () => {
     expect(src).toContain('initialCameraOwnerRef.current === owner')
     expect(src).toContain('data-camera-ready={')
     expect(src).toContain('readyInitialCameraOwner === expectedInitialCameraOwner')
+    expect(src).toContain('definition.nodes.length > 0 && !nodesInitialized')
     expect(src).toContain('fitView={!editableEditor}')
     expect(route).toContain('const confirmed = await controller.confirmLoadRemote()')
     expect(route).toContain('if (confirmed) setAuthoritativeLoadEpoch')

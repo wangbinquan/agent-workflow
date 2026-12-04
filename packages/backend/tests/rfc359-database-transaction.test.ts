@@ -567,10 +567,36 @@ describe('SQLite 写事务批量排空（maintenance-soak-nightly 47340322433 �
     expect(values(db)).toEqual(['K1', 'K3'])
     expect(observed).toEqual([
       'body-1:ctx-1',
-      'body-3:ctx-3',
       'after-1:ctx-1:active=false',
+      'body-3:ctx-3',
       'after-3:ctx-3:active=false',
     ])
+  })
+
+  test('前笔调用方的提交后微任务续体在后笔开始前已跑完（防止 workgroupTurns 误认领刚铸 run）', async () => {
+    const db = scratchDb()
+    const session = createSqliteDatabaseSession(db)
+    let registeredInMemory = false
+    let secondSawRegistered = false
+
+    const first = session
+      .transaction(async () => {
+        insert(db, 'M1')
+      })
+      .then(async () => {
+        // 模拟 commit → retryingWriteTransaction → driveWakeItem 多跳 await 后的内存登记
+        await Promise.resolve()
+        await Promise.resolve()
+        registeredInMemory = true
+      })
+
+    const second = session.snapshotRead(async () => {
+      const rows = values(db)
+      if (rows.includes('M1')) secondSawRegistered = registeredInMemory
+    })
+
+    await Promise.all([first, second])
+    expect(secondSawRegistered).toBe(true)
   })
 
   test('后一笔事务体违规 await 依赖前一笔调用方的信号时不死锁', async () => {

@@ -59,7 +59,7 @@ import type { PostgresqlDatabaseClient } from '@/platform/persistence/postgresql
 import type { EngineCapabilities } from './capabilities'
 import { unhandledDatabaseProvider } from './databaseProviders'
 import type { DatabaseProvider } from './schemaContract'
-import { acquireWriterLease } from './writerLease'
+import { acquireWriterLeaseWithStatus } from './writerLease'
 
 const log = createLogger('db-tx')
 
@@ -262,38 +262,22 @@ function withFrame<T>(
  * 用 `retrySqliteWrite` 包住整个 `dbTxSync` 的语义，合一后不能丢。
  */
 const SQLITE_TRANSACTION_MAX_ATTEMPTS = 3
-/**
- * 同客户端写事务批量排空预算（ms）。多个并发写事务共享一次 `setImmediate` 干净宏任务，
- * 避免高并发下 N 笔排队写入逐笔持租约让渡整轮事件循环（2026-12-04 maintenance-soak-nightly
- * 47340322433 实测：单笔 SQLite 写 <1ms、事件循环最大间隔 192.6ms，但逐笔让渡把 20 写者排队
- * 推到 1100.6ms）。超过预算时释放租约并让出下一轮事件循环，防事件循环饥饿并保持租约公平。
- */
-const SQLITE_TRANSACTION_BATCH_BUDGET_MS = 8
-
-interface QueuedSqliteTransaction {
-  readonly body: (tx: PersistenceTx) => Promise<unknown>
-  readonly runInCallerContext: <T>(fn: () => T) => T
-  readonly resolve: (value: unknown) => void
-  readonly reject: (reason: unknown) => void
-}
-
-interface CompletedSqliteTransaction {
-  readonly entry: QueuedSqliteTransaction
-  readonly ok: boolean
-  readonly value: unknown
-  readonly error: unknown
-  readonly lockHeldMs: number
-  readonly committed: AfterCommitRun[] | null
-}
 
 export function createSqliteDatabaseSession(db: DbClient): DatabaseSession {
   const client: object = databaseHandleContext(db).identity
-  const pending: QueuedSqliteTransaction[] = []
-  let draining = false
-
-  const executeQueued = async (
-    entry: QueuedSqliteTransaction,
-  ): Promise<CompletedSqliteTransaction> => {
+  const transaction = async <T>(body: (tx: PersistenceTx) => Promise<T>): Promise<T> => {
+    const reused = reuseFrame(client)
+    if (reused !== undefined) return await body(reused)
+    // 旁观者隔离（头注释）：先让出调用方当前宏任务，再取写者租约。
+    // 同一轮事件循环里并发进入的 N 笔短写事务各自排进同一 Check 阶段的 sibling `setImmediate`：
+    // Bun 在每个 immediate 回调结束后排空整条微任务链（COMMIT → release → afterCommit →
+    // 调用方续体），因此第 2..N 笔醒来时租约已空闲（contended=false），无需再额外让渡一轮
+    // I/O poll（修复 2026-12-04 maintenance-soak-nightly 47340322433 的逐笔排队放大），
+    // 同时保持每笔事务独享干净宏任务、前笔调用方续体在后笔开始前已完全跑完。
+    // 若取租约时确实发生等待（外部直接持有 writerLease 或前笔跨 tick），醒来位于释放方宏任务，
+    // 再让出一次保证隔离。
+    await yieldEventLoopTask()
+    const { release, contended } = await acquireWriterLeaseWithStatus(client)
     const tx: PersistenceTx = db
     // 计时从 BEGIN 起：租约、让出与重试退避的等待都不占写锁，RFC-311 的事务时长守卫看的是持锁时间。
     let startedAt = performance.now()
@@ -301,7 +285,8 @@ export function createSqliteDatabaseSession(db: DbClient): DatabaseSession {
     // RFC-633 D8：只有 COMMIT 成功的那一次尝试的队列会被执行；回滚或被重放的尝试连同帧一起丢掉。
     const outcome: { committed: AfterCommitRun[] | null } = { committed: null }
     try {
-      const value = await retrySqliteWrite(
+      if (contended) await yieldEventLoopTask()
+      return await retrySqliteWrite(
         async () => {
           startedAt = performance.now()
           const afterCommit: AfterCommitRun[] = []
@@ -309,11 +294,9 @@ export function createSqliteDatabaseSession(db: DbClient): DatabaseSession {
             db.run(sql.raw('BEGIN IMMEDIATE'))
             const yieldWatch = watchEventLoopYield()
             try {
-              let result: unknown
+              let result: T
               try {
-                result = await entry.runInCallerContext(() =>
-                  withFrame(client, tx, afterCommit, async () => await entry.body(tx)),
-                )
+                result = await withFrame(client, tx, afterCommit, async () => await body(tx))
               } catch (error) {
                 // ROLLBACK 自身失败意味着连接状态不可知——不吞，让它盖过原错误往上抛，
                 // 由调用方按「连接不可用」处置。静默继续会把后续语句留在一个开着的事务里。
@@ -336,108 +319,13 @@ export function createSqliteDatabaseSession(db: DbClient): DatabaseSession {
             log.warn('sqlite transaction retried after writer contention', { ...info }),
         },
       )
-      return {
-        entry,
-        ok: true,
-        value,
-        error: undefined,
-        lockHeldMs,
-        committed: outcome.committed,
-      }
-    } catch (error) {
-      return {
-        entry,
-        ok: false,
-        value: undefined,
-        error,
-        lockHeldMs,
-        committed: null,
-      }
-    }
-  }
-
-  const scheduleDrain = (): void => {
-    if (draining) return
-    draining = true
-    void drainLoop().catch((error) => {
-      log.error('sqlite transaction drain loop failed unexpectedly', {
-        error: error instanceof Error ? error.message : String(error),
-      })
-    })
-  }
-
-  const drainLoop = async (): Promise<void> => {
-    try {
-      while (pending.length > 0) {
-        let release: (() => void) | undefined
-        try {
-          release = await acquireWriterLease(client)
-        } catch (error) {
-          const failed = pending.shift()
-          failed?.reject(error)
-          continue
-        }
-        const completed: CompletedSqliteTransaction[] = []
-        let flushTimer: ReturnType<typeof setImmediate> | null = null
-        const flushCompleted = (): void => {
-          if (flushTimer !== null) {
-            clearImmediate(flushTimer)
-            flushTimer = null
-          }
-          if (completed.length === 0) return
-          const batch = completed.splice(0, completed.length)
-          for (const item of batch) {
-            // 与 dbTxSync 同一个观测点（RFC-311 的事务时长守卫读它），迁过来的事务不能从指标里消失。
-            observeDbTransaction(db, item.lockHeldMs)
-            // RFC-633 D8：提交之后、租约释放之后、在调用方的 async 上下文里（帧已不在）执行。
-            if (item.committed !== null) {
-              item.entry.runInCallerContext(() => runAfterCommit(item.committed!))
-            }
-            if (item.ok) item.entry.resolve(item.value)
-            else item.entry.reject(item.error)
-          }
-        }
-        try {
-          // 旁观者隔离（头注释）：本批让出一次，把原宏任务里唤醒的同步写者排空后，在干净的任务里
-          // 依次执行多笔短事务；批内各笔的 resolve 与 afterCommit 统一延迟到租约释放后发出，
-          // 既消除每笔一次事件循环的排队放大，又阻止上一笔调用方续体插进下一笔的微任务链。
-          await yieldEventLoopTask()
-          const batchStartedAt = performance.now()
-          while (pending.length > 0) {
-            // 若批内已有已提交事务且下一笔体违规 await 计时器/外部信号，在下一轮事件循环先放行
-            // 前面已提交的调用方，避免后笔等待前笔调用方触发信号而死锁。
-            if (completed.length > 0 && flushTimer === null) {
-              flushTimer = setImmediate(flushCompleted)
-            }
-            const entry = pending.shift()!
-            const outcome = await executeQueued(entry)
-            completed.push(outcome)
-            if (performance.now() - batchStartedAt >= SQLITE_TRANSACTION_BATCH_BUDGET_MS) break
-          }
-        } finally {
-          release()
-          flushCompleted()
-        }
-      }
     } finally {
-      draining = false
-      if (pending.length > 0) scheduleDrain()
+      release()
+      // 与 dbTxSync 同一个观测点（RFC-311 的事务时长守卫读它），迁过来的事务不能从指标里消失。
+      observeDbTransaction(db, lockHeldMs)
+      // RFC-633 D8：提交之后、租约释放之后、在调用方的 async 上下文里（帧已不在）执行。
+      if (outcome.committed !== null) runAfterCommit(outcome.committed)
     }
-  }
-
-  const transaction = async <T>(body: (tx: PersistenceTx) => Promise<T>): Promise<T> => {
-    const reused = reuseFrame(client)
-    if (reused !== undefined) return await body(reused)
-    const runInCallerContext = AsyncLocalStorage.snapshot()
-    return await new Promise<T>((resolve, reject) => {
-      pending.push({
-        body,
-        runInCallerContext,
-        resolve: resolve as (value: unknown) => void,
-        reject,
-      })
-      scheduleDrain()
-    })
   }
   // BEGIN IMMEDIATE 下整个库独占，已是最强隔离；serializable 与 transaction 是同一条路。
   // （写成同一个局部函数而不是 `this.transaction(...)` 自调：S-10 / RFC-317 T37 守卫按词法扫

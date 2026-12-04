@@ -888,19 +888,20 @@ function CanvasInner({
     : null
   const [readyInitialCameraOwner, setReadyInitialCameraOwner] = useState<string | null>(null)
   const applyInitialEditorCamera = useCallback((): boolean => {
-    if (!editableEditor || !nodesInitialized) return false
+    if (!editableEditor || (definition.nodes.length > 0 && !nodesInitialized)) return false
     const owner = expectedInitialCameraOwner
     if (owner === null || initialCameraOwnerRef.current === owner) return false
     const element = wrapperRef.current
     if (element === null) return false
     const rect = element.getBoundingClientRect()
     if (rect.width <= 0 || rect.height <= 0) return false
-    const liveNodes = nodesRef.current
-    if (liveNodes.length === 0) {
+    if (definition.nodes.length === 0) {
       initialCameraOwnerRef.current = owner
       setReadyInitialCameraOwner(owner)
       return true
     }
+    const liveNodes = nodesRef.current
+    if (liveNodes.length === 0) return false
     const liveNodeIds = new Set(liveNodes.map((node) => node.id))
     if (definition.nodes.some((node) => !liveNodeIds.has(node.id))) return false
     // WebKit can publish `useNodesInitialized() === true` one React turn before the
@@ -1078,12 +1079,12 @@ function CanvasInner({
   // never arms this, so user pan/zoom is never clobbered.
   const refitRef = useRef<CanvasRefitState>(INITIAL_CANVAS_REFIT)
   useEffect(() => {
-    if (!editableEditor || !nodesInitialized) return
+    if (!editableEditor || (definition.nodes.length > 0 && !nodesInitialized)) return
     const raf = window.requestAnimationFrame(() => {
       applyInitialEditorCamera()
     })
     return () => window.cancelAnimationFrame(raf)
-  }, [applyInitialEditorCamera, editableEditor, nodes, nodesInitialized])
+  }, [applyInitialEditorCamera, definition.nodes.length, editableEditor, nodes, nodesInitialized])
 
   useEffect(() => {
     const el = wrapperRef.current
