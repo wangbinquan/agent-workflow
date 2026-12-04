@@ -1,3 +1,11 @@
+## 2026-12-04 发布 v0.20.1（RFC-637 的修复版）并登记
+
+- **发布**：tag `v0.20.1` → `d5b21c245`（v0.20.0 之后 18 个提交：RFC-637，RFC-636 与脑图澄清的五处缺陷修复，dompurify 3.5.1，其余为测试、CI 与文档）。主 CI 47304928146 全量档全绿后打 tag；发版前 `registry.ts --check --candidate v0.20.1` 与发版预检通过、升级夹具草稿发布在。
+  发版工作流 47306795610 全部通过：构建各 1～2 分钟；升级门 8 个版本（v0.1.0、v0.10.0、v0.16.3、v0.18.10、v0.18.18、v0.18.19、v0.19.2、v0.20.0），前七个由候选自动从 epoch 1 转换、经新的回执导出——Linux 31 项（29.2 分钟）、macOS 16 项（13.7 分钟）、Windows 16 项（24.7 分钟）全部通过；10:00:51 UTC 公开，四个资产。
+- **说明**：工作流完全结束后写入标题「Agent Workflow v0.20.1」与中文说明（升级失败的修复、已在 v0.20.0 上失败的安装怎么办、脑图澄清页面的改进与修复、其他变化）。下载的 macOS 资产 SHA-256 与 GitHub 给出的摘要一致，`version` 输出 `agent-workflow v0.20.1`。
+- **登记**：`registry.ts --write`：82 个发布版、58 个 L1 构建；v0.20.0 之后没有结构变化，v0.20.1 与 v0.20.0 同一构建，门的集合里最新登记的版本换成 v0.20.1，夜间加分片 `linux-v0.20.1`；`seed-ledger.ts check --write-coverage` 0 个失败构建，种子与豁免不变；矩阵用例 `57-v0_20_0-*` 的 tag 加上 v0.20.1。本机：`registry.ts --check` 通过，登记、覆盖与矩阵守卫等 12 个文件 106 条与发版脚本 24 条通过。
+- **升级门耗时**补进 `docs/release-upgrade-rollback.md`：这次 Linux 29.2 分钟，略超 v0.20.0 的三次（22.0～28.7），作业时限 60 分钟。
+
 ## 2026-12-04 登记 v0.20.0（v0.20.1 发版门的前置；不走 RFC：测试 / 发布工具与夹具）
 
 - **来由**：v0.20.1 的发版门第一步要求低于它的最高已公开版本（v0.20.0）已登记、有种子覆盖。v0.20.0 发布后没有登记（见下文 12-03 的待办），本机 `registry.ts --check --candidate v0.20.1` 报登记表漂移、发版预检报 `v0.20.0: highest preceding published release is not registered`。
@@ -10,7 +18,7 @@
 - **本机验证**：`registry.ts --check --candidate v0.20.1` 与 `release-upgrade.ts preflight --tag v0.20.1` 通过（「v0.20.0; registered with seed coverage」）；矩阵守卫、登记、种子账本、发版脚本用例通过；
   `57-v0_20_0` 与 `56-v0_19_3` 两种库的矩阵用例都通过；类型检查、eslint、prettier 通过。
 
-## 2026-12-04 RFC-637 迁移回执分页流式导出（实现完成，待 CI；`design/RFC-637-streaming-receipt-export/`）
+## 2026-12-04 RFC-637 迁移回执分页流式导出（Done；`fb565de42`、`d5b21c245`，随 v0.20.1 发布；`design/RFC-637-streaming-receipt-export/`）
 
 - **来由**：用户「v0.20.0 epoch-1-epoch-2 自动升级在 receipt 导出阶段OOM （必现，无法完成升级）」，并指出「单个巨json串，超出V8单字符串8GB上限」「原因是全量物化」。
 - **根因**（读源码确认，见 proposal §1.2）：`receiptExport.ts` 把五张逐行回执表这次运行的全部行读进内存，`receipt.json` 与三份 NDJSON 各成一个字符串，
@@ -30,6 +38,8 @@
   v0.20.0 失败的那份合成数据（2.48 GB 行处置）导出 50.2 秒、最大常驻 1.23 GB（v0.20.0：25.6 秒后 `RangeError`、15.1 GB），十分之一规模 1.30 GB；独立脚本逐行核对 38 万行；
   现网副本自动升级 SQLite 249 秒 / 3.38 GB、37 个未结束任务 246 秒 / 3.81 GB、PostgreSQL 597 秒 / 3.93 GB，均退出码 0；同一升级后的库上 v1 与 v2 导出的行集合完全相同。
 - **实现门**（独立只读、只审功能）：需修改，两条 P2（分段调用点与托管上传没有用例；替换 v1 导出前把整行字节读进内存）、八条 P3，全部处置（design §10.3）。
+- **CI**：主 CI 47302160250（`62451e485`，含 `fb565de42`）红两格，都由 `fb565de42` 引起：后端第 2/4 片的 RFC-317 守卫账本没有登记新守卫文件 `rfc637-receipt-export-guards.test.ts`（`release-upgrade-matrix-guards.test.ts` 的行数也随 `62451e485` 变了）；迁移第 4/8 片 `rfc395-v3-receipt-export` 的第一条 PostgreSQL 用例报 `RFC-395 fixture connection is closed`——CI 设了 `AW_TEST_FIXTURE_CACHE_DIR`，进程里第一条用例安装目标库时从集群模板克隆新库并替换 `h.target`，而改写后的测试辅助函数在安装之前就把 `h.target` 存成了默认参数。`d5b21c245` 修复两者（本机设缓存目录复现了旧文件的失败；新文件在 CI 的种子下冷、热缓存各 26 条全过，另三个种子 PostgreSQL 各 13 条全过），主 CI 47304928146 全量档全绿。
+- **发布**：v0.20.1（tag 在 `d5b21c245`）2026-12-04 10:00 UTC 公开；发版工作流 47306795610 全部通过（升级门 8 个版本，三个系统共 63 项）；发布后已登记，见本文件顶部一节与 design §10.4。
 
 ## 2026-12-03 依赖审计门转红：dompurify 升到 3.5.1（不走 RFC：依赖升级；用户决定）
 

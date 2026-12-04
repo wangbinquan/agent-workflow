@@ -1,6 +1,6 @@
 # RFC-637 实施计划
 
-> 状态：T1～T7 完成、T8 的实现门已处置（design §10），待提交后的 CI；T9（发布 v0.20.1）在其后。用户 2026-12-03 的目标视为批准（proposal §7）。需求见 [proposal.md](./proposal.md)，设计见 [design.md](./design.md)。
+> 状态：Done（2026-12-04）：T1～T9 完成；CI、发布与登记见 design §10.4。用户 2026-12-03 的目标视为批准（proposal §7）。需求见 [proposal.md](./proposal.md)，设计见 [design.md](./design.md)。
 > 按仓库硬规则：批准后先完成全部实现与全部测试用例，再集中验证；不边写边测。
 
 ## 任务
@@ -46,8 +46,8 @@
 
 ## 验收清单
 
-- [x] proposal §6 第 1～6 条（本机，design §10.2）；第 7 条待 CI
+- [x] proposal §6 第 1～6 条（本机，design §10.2）；第 7 条：主 CI 47304928146（`d5b21c245`）全绿（design §10.4）
 - [x] design §7 的用例写完并通过（「10 行与 1000 行清单长度」由规模实测代替，design §10.3 第 10 条）
 - [x] 实现门意见全部处置（design §10.3）
-- [ ] `STATE.md`、`design/plan.md` 索引更新
-- [ ] v0.20.1 发布并登记
+- [x] `STATE.md`、`design/plan.md` 索引更新
+- [x] v0.20.1 发布并登记（design §10.4）
