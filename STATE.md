@@ -1,3 +1,10 @@
+## 2026-12-05 RFC-652 技能启动复核改为挂在会话数据库句柄上的实例（Draft；`design/RFC-652-skill-boot-availability-instance/`）
+
+- **来由**：RFC-294 S14 第十五步（plan S14 第 8 项的最后一条：`skill-boot-reverify` 一族的两条待迁单例）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
+- **范围**（design §0）：`SkillBootAvailability` 实例（先清空再启用、已复核标记、可用 / 可注入判定）由 bootstrap 在会话建好之后、组装模块之前构造并挂在
+  会话数据库句柄上，15 个 resource-catalog 文件经句柄取；没挂的句柄不设闸、启用报错；保持“恢复标记被随后的清空抹掉”的现状。
+- **预期计数**：待迁单例 2 → 0（S14 第 8 项完成），其余不升；`docs/audit-backlog.md:4352-4366` 的复现通过后销账。
+- **接手须知**：设计门进行中；其后 S14 退出门复核。
 ## 2026-12-05 RFC-650 WebSocket 协议机制迁入 platform，频道表归 runtime-management（In Progress：实现与用例已写完，设计门与实现门已过，待 CI；`design/RFC-650-websocket-into-platform/`）
 
 - **来由**：RFC-294 S14 第十四步（plan S14 第 3 项的后一半；前一半是 RFC-649）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
