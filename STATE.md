@@ -1,3 +1,13 @@
+## 2026-12-04 RFC-639 identity-access 的认证一族归位（Draft：三件套已写、设计门进行中；`design/RFC-639-identity-access-authentication-family/`）
+
+- **来由**：RFC-294 S14 第二步。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
+- **范围**：
+  - `auth/` 除 `actor.ts`、`tokenRedaction.ts` 外的 18 个文件按内容分层迁入 identity-access；
+  - `routes/auth.ts`、`users.ts`、`oidc.ts`、`oidc-auth.ts`、`oidcResponse.ts` 迁入 identity-access 的 `inbound/http`；
+  - OIDC provider 服务拆成 application 的增删改查与 infrastructure 的探测；
+  - 路由读配置改为自己的窄端口（不新增到 system-operations 的边）。
+- **预期计数**：legacy 横向文件 40 → 17、public 类型偏差 9 → 8、RFC-395 横向目录表归属账本 11 → 2。
+
 ## 2026-12-04 依赖审计门转红：cross-spawn 升到 7.1.1（不走 RFC：依赖升级；用户决定）
 
 - **来由**：RFC-638 的提交 `765cc9303` 上主 CI 的 Static checks 红在 `bun run audit:gate`：上游当天发布的公告 GHSA-w3gc-668g-rf8f（cross-spawn，high，
@@ -6,7 +16,7 @@
 - **处置**：`overrides` 的 cross-spawn 7.1.0 → 7.1.1，`bun.lock` 只改这一项的两行。`bun run audit:gate` 通过；`audit-gate`、`depcheck-gate`、
   `deps-mcp-sdk-present` 与 MCP 探测相关的 8 个用例文件（含 stdio 集成）共 117 条通过。
 
-## 2026-12-04 RFC-638 source-control 的仓库凭据一族归位（In Progress：实现与用例已写完、集中验证中；`design/RFC-638-source-control-credential-family/`）
+## 2026-12-04 RFC-638 source-control 的仓库凭据一族归位（Done；`765cc9303`；`design/RFC-638-source-control-credential-family/`）
 
 - **来由**：RFC-294 S14 第一步（review-2026-12-04 F22 / R14、proposal D18）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
 - **范围**：
@@ -29,6 +39,15 @@
   - legacy 横向文件 42 → 40、`services/` 业务实现 1 → 0、public 类型偏差 11 → 9、越 DAG offered 边 2 → 1、RFC-395 表归属账本 116 → 114；
   - 其余计数不变；
   - `architecture/counts.json` 四项收紧。
+- **集中验证**：
+  - tsc、eslint、prettier 无告警；工作树架构报告与预期逐项一致；
+  - 本机 SQLite 全量（高负载下 39 分钟）的红格分两类：一类是集中验证开始后才修好的锁；另一类是 4 个重文件的 5 秒超时，单独跑全过
+    （`rfc396-mr-bridge` 37/37、`rfc167-dynamic-workflow-engine` 29/29）；
+  - 改动后的 224 个受影响用例文件（含 `tests/architecture/` 整目录）复跑：除上述两个重文件在四路并行下超时外全过。
+- **CI**：
+  - exact SHA 主 CI run 47467836424：27 个 job 成功（含四个后端分片与真实 PostgreSQL），红在 Static checks 的 `audit:gate`；
+  - 红因是上游 2026-12-04 19:52Z 发布的 cross-spawn 公告 GHSA-w3gc-668g-rf8f，不是本提交引入；用户选择升级，单独提交 `e879d97a9`；
+  - 包含本提交的后继 `e879d97a9` 的 run 47469042401 全绿（30 成功、3 跳过）。RFC-638 Done。
 - **接手须知**：架构报告把 legacy 目录里的读者算作 public 的消费方，把 legacy 文件迁进 owner 模块前先查它在模块外独自读的 public 符号
   （`docs/dev-gotchas.md` 已补 RFC-638 一例与“内存里换文本再跑报告”的做法）。
 

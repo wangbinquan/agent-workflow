@@ -215,6 +215,7 @@
 | W4-E8 | [RFC-597](../RFC-597-development-automation-required-providers/proposal.md)、[RFC-601](../RFC-601-employee-compositions-required-providers/proposal.md)、[RFC-603](../RFC-603-reconciler-ports-required/proposal.md)、[RFC-607](../RFC-607-requirement-materializer-stated-inputs/proposal.md)、[RFC-614](../RFC-614-launch-upload-admission-required/proposal.md) | development-automation 的可选袋拆为必填的 provider 与按用例的必填端口；需求物化器与 launch 的上传准入必填 | 各自的边界用例（指定模块：development-automation；必填由编译期挡住，另有源码锁） |
 | S12 余项 | [RFC-598](../RFC-598-development-automation-stated-composition-inputs/proposal.md)、[RFC-599](../RFC-599-employee-compositions-stated-effects/proposal.md)、[RFC-600](../RFC-600-development-automation-infrastructure-stated-effects/proposal.md)、[RFC-613](../RFC-613-task-run-binding-required/proposal.md) | 装配入参全部显式；员工装配的效果选择与 provider 必填；infrastructure 不替调用方造本机效果；provider 运行期的驱动绑定必填 | 各自的边界用例（指定模块）；全模块：RFC-521 门 |
 | S10 余项 | [RFC-608](../RFC-608-repository-facts-scan-selection/proposal.md)、[RFC-612](../RFC-612-source-control-composition-implementations/proposal.md)、[RFC-622](../RFC-622-source-control-binders-into-application/proposal.md) | development-automation 与 source-control 组合层里余下的选择与实现归 infrastructure / application | 各自的边界用例（指定模块）；全模块：RFC-515 门与按模块的 `composition-control-flow-*` 上限 |
+| S14 第一步 | [RFC-638](../RFC-638-source-control-credential-family/proposal.md) | `services/repoCredentials.ts` 按层迁入 source-control（`services/` 清空）；development-automation 与 integration 改经各自端口取 source-control 的缓存仓库读取；账户推送凭据路由进 source-control 的 inbound；source-control 的 `public/operations.ts` 与 integration 的 `public/types.ts` 删除；system-operations 用自己的备份准备端口 | `rfc638-source-control-credential-family-boundary`（指定文件与模块：分层、跨 context 读取、装配、限流器构造位置、日志服务名与两个读取实现的行为，带负对照与语料下限 2,500，已登记 guard-manifest）；全仓：RFC-624 共用扫描 `RFC638_RULE`、`legacy-horizontal-files`、`legacy-service-implementations`、`public-surface-deviations`、`off-dag-offered-file-context-pairs` 与 RFC-395 表归属账本 |
 
 2026-12-04 对账补登最后 13 行（[review-2026-12-04](./review-2026-12-04.md) F20）：RFC-476～478、544、546 与 RFC-571 起的后继此前只记在各自三件套与 `STATE.md`，按族补齐；此后每个后继收口时追加一行（§0 第 11 条）。
 
@@ -780,6 +781,12 @@ PostgreSQL 事务的 owner-native 合同迁入 resource-catalog 的 application 
 （proposal D14），是否另立波次留给用户决定（review-2026-11-09 §9）。2026-12-04 按用户授权裁定另立 S15（proposal D19）。
 
 ### S14 认证 / 凭据 / 能力一族归位（2026-12-04 新增）
+
+> 后继：第一步 [RFC-638](../RFC-638-source-control-credential-family/proposal.md)（Done，2026-12-04，`765cc9303`）：source-control 的仓库凭据一族——
+> `services/repoCredentials.ts` 按层迁入 source-control、`services/` 清空；两处跨 context 的 `cached_repos` 读取与解封改经消费方端口；账户推送凭据路由进
+> source-control 的 inbound；source-control 的 `public/operations.ts` 与 integration 的 `public/types.ts` 删除；system-operations 的越 DAG 边销账。
+> legacy 横向文件 42 → 40、`services/` 业务实现 1 → 0、public 类型偏差 11 → 9、越 DAG offered 边 2 → 1、表归属账本 116 → 114。
+> 下一步：[RFC-639](../RFC-639-identity-access-authentication-family/proposal.md)（identity-access 的认证一族）。
 
 > 来由：[review-2026-12-04](./review-2026-12-04.md) F22、R14；proposal D18。承接 S9 余项、S12 第 4 项的 `pending`、W5 的
 > `services/repoCredentials.ts` 与 W9-D 的代码部分。
