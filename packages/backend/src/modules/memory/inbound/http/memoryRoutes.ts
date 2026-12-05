@@ -26,7 +26,7 @@ import {
 } from '@agent-workflow/shared'
 import type { Memory, MemorySummary } from '@agent-workflow/shared'
 import type { Hono } from 'hono'
-import { registerRoute } from '@/routes/registry'
+import { registerRoute } from '@/platform/http/routeRegistry'
 import { hasResourceAclBypass } from '@/modules/resource-catalog/public/types'
 import { isMemoryHiddenCandidate, narrowCandidateRows } from '../../domain/candidateVisibility'
 import type { MemoryScopeRef } from '@/modules/memory/public/types'
@@ -41,7 +41,6 @@ import type {
   DirectCommandContextFactory,
 } from '@/modules/identity-access/public/participants'
 import type { MemoryCatalogOperations } from '@/modules/memory/public/operations'
-import { directRequestAuthority } from '@/routes/operationAuthority'
 
 interface MemoryRouteIdentityAccess {
   readonly contexts: DirectCommandContextFactory
@@ -55,7 +54,7 @@ function memoryScopeAuthority(
   const actor = actorOf(c)
   return Object.freeze({
     actor,
-    authority: directRequestAuthority(identityAccess.directAuthority, actor),
+    authority: identityAccess.directAuthority.authorityForLegacyProjection(actor),
   })
 }
 
@@ -404,7 +403,7 @@ export function mountMemoryRoutes(
       }
       const actor = actorOf(c)
       const context = identityAccess.contexts.fromAuthority(
-        directRequestAuthority(identityAccess.directAuthority, actor),
+        identityAccess.directAuthority.authorityForLegacyProjection(actor),
         'http',
       )
       const result = await catalog.commands.move(context, id, parsed.data)

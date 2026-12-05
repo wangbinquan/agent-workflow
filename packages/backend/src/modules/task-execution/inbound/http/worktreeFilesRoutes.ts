@@ -25,7 +25,7 @@ import type {
   BoundedWorkspaceContent,
   WorkspaceReadRequest,
 } from '@/modules/source-control/public/types'
-import { registerRoute } from '@/routes/registry'
+import { registerRoute } from '@/platform/http/routeRegistry'
 import { NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 
 const MIME_BY_EXT: Record<string, string> = {

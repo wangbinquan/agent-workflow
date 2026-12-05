@@ -12,7 +12,7 @@ import { authCommand } from '@/cli/auth'
 import { createAuthRuntimeFor } from '@/modules/identity-access/composition'
 import { describeEachProvider } from './helpers/eachProvider'
 import { mountOidcRoutes } from '@/modules/identity-access/inbound/http/oidcProviderRoutes'
-import { resetRouteMetaRegistry } from '@/routes/registry'
+import { resetRouteMetaRegistry } from '@/platform/http/routeRegistry'
 
 function source(relativePath: string): string {
   return readFileSync(resolve(import.meta.dir, '..', relativePath), 'utf8')

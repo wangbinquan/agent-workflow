@@ -22,7 +22,7 @@ import type {
   IntegrationTriggerValidationRuntime,
   ScheduledTaskOperations,
 } from '@/modules/integration/application/scheduledTasks'
-import { lookupRouteMeta } from '@/routes/registry'
+import { lookupRouteMeta } from '@/platform/http/routeRegistry'
 import { DAEMON_CADENCE } from '@/platform/background/daemonCadence'
 import { assertWorkflowLaunchInputs } from '@/modules/resource-catalog/domain/workflowLaunchInputs'
 import { SCHEDULED_TASK_CHANNEL, scheduledTaskBroadcaster } from '@/ws/broadcaster'

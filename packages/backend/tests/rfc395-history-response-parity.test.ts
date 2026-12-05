@@ -6,7 +6,7 @@ import { Hono, type Context } from 'hono'
 import { buildActor } from '@/auth/actor'
 import { errorHandler } from '@/platform/errors/domainErrors'
 import { mountCodeRoutes } from '@/modules/code-capability/composition/routes'
-import { resetRouteMetaRegistry } from '@/routes/registry'
+import { resetRouteMetaRegistry } from '@/platform/http/routeRegistry'
 import {
   composeCodeHistoryQueries,
   type CodeHistoryQueries,

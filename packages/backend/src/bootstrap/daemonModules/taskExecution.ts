@@ -18,7 +18,6 @@ import {
   composeSourceControlTaskPorts,
   createFileTaskOperationConfiguration,
 } from '@/modules/task-execution/composition'
-import { directOperationAuthority } from '@/routes/operationAuthority'
 // RFC-382: one passive task-execution graph and one live configuration source per session.
 import { type Actor } from '@/auth/actor'
 import type { SecretBox } from '@/platform/contracts/secretBox'
@@ -490,8 +489,7 @@ export function composeDaemonTaskExecutionModules<P extends DatabaseProvider>(
     agents: Object.freeze({
       async get(id: string, errorCode = 'digital-employee-catalog-authority-not-admitted') {
         return input.resources.agentCatalog.queries.get(
-          directOperationAuthority(
-            core.identityAccess.directAuthority,
+          core.identityAccess.directAuthority.authenticatedAuthorityForLegacyProjection(
             await core.daemonActor(errorCode),
           ),
           { id },
@@ -501,8 +499,7 @@ export function composeDaemonTaskExecutionModules<P extends DatabaseProvider>(
     workflows: Object.freeze({
       async get(id: string) {
         return input.resources.workflowCatalog.queries.get(
-          directOperationAuthority(
-            core.identityAccess.directAuthority,
+          core.identityAccess.directAuthority.authenticatedAuthorityForLegacyProjection(
             await core.daemonActor('digital-employee-catalog-authority-not-admitted'),
           ),
           { id },

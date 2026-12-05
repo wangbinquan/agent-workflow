@@ -41,8 +41,8 @@ import type {
   RenameAgentCatalogInput,
   UpdateAgentCatalogInput,
 } from '../../application/agents/operationContracts'
-import { registerRoute } from '@/routes/registry'
-import { registerOperationRoute } from '@/routes/operationRoute'
+import { registerRoute } from '@/platform/http/routeRegistry'
+import { registerOperationRoute } from '@/platform/http/operationRoute'
 import { captureDeleteSnapshot } from '@/platform/http/deleteSnapshot'
 import { SKILL_MERGER_AGENT_ID } from '@/modules/resource-catalog/public/types'
 import { DomainError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'

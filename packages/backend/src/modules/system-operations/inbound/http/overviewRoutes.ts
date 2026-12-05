@@ -5,10 +5,9 @@
 import type { Hono } from 'hono'
 
 import { actorOf } from '@/auth/actor'
-import { registerRoute } from '@/routes/registry'
+import { registerRoute } from '@/platform/http/routeRegistry'
 import type { DirectAuthorityBinding } from '@/modules/identity-access/public/participants'
 import type { SystemOverviewQuery } from '../../application/overview'
-import { directRequestAuthority } from '@/routes/operationAuthority'
 
 export interface OverviewRouteAuthorization {
   readonly directAuthority: DirectAuthorityBinding
@@ -37,7 +36,7 @@ export function mountOverviewRoutes(
       return c.json(
         await query.execute({
           actor,
-          authority: directRequestAuthority(authorization.directAuthority, actor),
+          authority: authorization.directAuthority.authorityForLegacyProjection(actor),
         }),
       )
     },

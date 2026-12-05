@@ -44,7 +44,7 @@ import {
 } from '@agent-workflow/shared'
 import { assertExecutionAvailable } from '@/platform/http/executionAvailability'
 import { createLogger } from '@/platform/logging/logger'
-import { tryActorOf } from '@/auth/actor'
+import { tryRequestPrincipalOf } from './requestPrincipal'
 import {
   registerHttpOperationProjection,
   resetOperationRouteProjections,
@@ -268,7 +268,7 @@ export function routeMetaGate(meta: RouteMeta): MiddlewareHandler {
     // here would turn every public route into a 401 and make logging in
     // impossible. Use the optional lookup and let the declaration decide:
     // no points declared ⇒ no identity needed.
-    const actor = tryActorOf(c)
+    const actor = tryRequestPrincipalOf(c)
     if (actor === null) {
       if (meta.permissions.length === 0) {
         await next()
@@ -322,9 +322,9 @@ export function routeMetaGate(meta: RouteMeta): MiddlewareHandler {
  * makes the forward self-check meaningful rather than aspirational.
  *
  * (Deliberately no literal `app.<verb>('/path'…)` example anywhere in this file:
- * `tests/api-contract-coverage.test.ts` discovers routes by regex over
- * `src/routes/*.ts` and its `stripLineComments` does not strip block comments,
- * so an example in a doc comment is discovered as a real endpoint.)
+ * until RFC-640 it lived in `src/routes/`, where `tests/api-contract-coverage.test.ts`
+ * discovers routes by regex and its `stripLineComments` does not strip block
+ * comments, so an example in a doc comment was discovered as a real endpoint.)
  */
 export function registerRoute<P extends string>(
   app: Hono,
@@ -397,7 +397,7 @@ function observed(
     if (sink === undefined) return admit(c, next)
     await admit(c, next)
     if (c.error !== undefined || c.res.status >= 400) return
-    const actor = tryActorOf(c)
+    const actor = tryRequestPrincipalOf(c)
     // The daemon's own calls are not a person's.
     if (actor === null || actor.source === 'daemon') return
     const subjectId = c.req.param(observation.subject.param)

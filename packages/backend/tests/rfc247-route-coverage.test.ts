@@ -26,7 +26,7 @@ import {
   resetRouteMetaRegistry,
   routeMetaCoverage,
   RouteMetaError,
-} from '@/routes/registry'
+} from '@/platform/http/routeRegistry'
 
 const OK = () => new Response('ok')
 

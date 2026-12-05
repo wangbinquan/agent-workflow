@@ -8,8 +8,7 @@ import type {
   DirectQueryContextFactory,
 } from '@/modules/identity-access/public/participants'
 import type { DatabaseMigrationOperationDescriptors } from '../../application/operationDescriptors'
-import { registerOperationRoute } from '@/routes/operationRoute'
-import { directRequestAuthority } from '@/routes/operationAuthority'
+import { registerOperationRoute } from '@/platform/http/operationRoute'
 import { safeJsonOrEmpty } from '@/platform/http/requestParsing'
 import type { DatabaseMigrationArtifactView } from '@/modules/system-operations/public/types'
 
@@ -20,14 +19,14 @@ interface DatabaseMigrationRouteIdentityAccess {
 
 function commandContext(identity: DatabaseMigrationRouteIdentityAccess, actor: Actor) {
   return identity.contexts.fromAuthority(
-    directRequestAuthority(identity.directAuthority, actor),
+    identity.directAuthority.authorityForLegacyProjection(actor),
     'http',
   )
 }
 
 function queryContext(identity: DatabaseMigrationRouteIdentityAccess, actor: Actor) {
   return identity.contexts.queryFromAuthority(
-    directRequestAuthority(identity.directAuthority, actor),
+    identity.directAuthority.authorityForLegacyProjection(actor),
     'http',
   )
 }

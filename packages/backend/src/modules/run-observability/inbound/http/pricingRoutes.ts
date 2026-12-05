@@ -5,7 +5,7 @@
 import type { Hono } from 'hono'
 import { SaveObservationPriceSchema } from '@agent-workflow/shared'
 import { actorOf } from '@/auth/actor'
-import { registerRoute } from '@/routes/registry'
+import { registerRoute } from '@/platform/http/routeRegistry'
 import { DomainError, ValidationError } from '@/platform/errors/domainErrors'
 import { ObservationPriceError, type ObservationPricing } from '../../application/pricing'
 

@@ -5,9 +5,9 @@
 // PostgreSQL 守护进程根曾给单代理 / 工作组启动的资源面注入这样一份实现——
 //
 //     loadVisible: (actor) => workgroupCatalog.queries.get(
-//       directOperationAuthority(identityAccess.directAuthority, actor), { id })
+//       identityAccess.directAuthority.authenticatedAuthorityForLegacyProjection(actor), { id })
 //
-// `directOperationAuthority` 按**对象同一性**反查（`operationContext.ts` 的
+// 这一组合（RFC-640 前是 `directOperationAuthority`）按**对象同一性**反查（`operationContext.ts` 的
 // `directAuthorityForProjection`：`authorityByProjection.get(projection)`），只认凭据边缘
 // `mintDirectAuthority` 铸出来的那一个投影。而**定时 / webhook / 子任务 / 任务执行**四条入口
 // 拿到的都是 `delegatedRequests.forXxx(...)` 铸的**委派** actor——投影表里根本没有它，
@@ -28,7 +28,6 @@ import { composeResourceCatalogFor } from '@/modules/resource-catalog/compositio
 import { composeDatabaseAgentResourceIntegrity } from '@/modules/resource-catalog/composition/agentResourceIntegrity'
 import { composeAgentLaunchResourceOperations } from '@/modules/resource-catalog/composition/agentLaunchResources'
 import { composeWorkgroupLaunchResourceOperations } from '@/modules/resource-catalog/composition/workgroupLaunchResources'
-import { directOperationAuthority } from '@/routes/operationAuthority'
 import { admitDaemonIdentity } from '@/modules/identity-access/composition/authentication'
 import { createUser } from './helpers/userFixture'
 import { createAgent, createWorkgroup } from './helpers/model/resourceWrites'
@@ -160,9 +159,9 @@ describeEachProvider('RFC-359 AC-1 —— 启动资源面接受委派 actor', (h
   // 它们可能只是在测「读库能读到自己的行」。
   test('曾经的生产写法（先投影成 direct authority）对同一个委派 actor 当场抛', async () => {
     const [, actor] = (await delegatedActors())[0]!
-    expect(() => directOperationAuthority(identityAccess.directAuthority, actor)).toThrow(
-      'foreign-legacy-actor-projection',
-    )
+    expect(() =>
+      identityAccess.directAuthority.authenticatedAuthorityForLegacyProjection(actor),
+    ).toThrow('foreign-legacy-actor-projection')
   })
 
   // 反向：直连（凭据边缘铸出来的）actor 仍然能被投影——上一条不是「这个函数永远抛」。
@@ -171,6 +170,8 @@ describeEachProvider('RFC-359 AC-1 —— 启动资源面接受委派 actor', (h
   test('直连 actor 仍可被投影成 direct authority（上一条不是同义反复）', async () => {
     const identity = await admitDaemonIdentity(identityAccess)
     expect(identity, 'daemon 直连身份没被准入，夹具本身坏了').not.toBeNull()
-    expect(directOperationAuthority(identityAccess.directAuthority, identity!.actor)).toBeDefined()
+    expect(
+      identityAccess.directAuthority.authenticatedAuthorityForLegacyProjection(identity!.actor),
+    ).toBeDefined()
   })
 })

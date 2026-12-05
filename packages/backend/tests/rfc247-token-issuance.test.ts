@@ -14,7 +14,11 @@ import { describe, expect, test } from 'bun:test'
 import { Hono, type MiddlewareHandler } from 'hono'
 import { buildActor, type Actor } from '@/auth/actor'
 import { errorHandler, ForbiddenError, ValidationError } from '@/platform/errors/domainErrors'
-import { registerRoute, resetRouteMetaRegistry, type RouteMeta } from '@/routes/registry'
+import {
+  registerRoute,
+  resetRouteMetaRegistry,
+  type RouteMeta,
+} from '@/platform/http/routeRegistry'
 import { assertMatrixGrantable, PatMatrixError } from './helpers/auth/patStore'
 
 describe('RFC-247 AC-7 — an over-reaching matrix is refused, not narrowed', () => {

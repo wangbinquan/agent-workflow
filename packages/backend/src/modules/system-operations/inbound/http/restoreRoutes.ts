@@ -20,8 +20,7 @@ import type {
 } from '@/modules/identity-access/public/participants'
 import type { SystemOperationDescriptors } from '../../application/operationDescriptors'
 import type { RestoreArtifactRef } from '@/modules/system-operations/public/types'
-import { directRequestAuthority } from '@/routes/operationAuthority'
-import { registerOperationRoute } from '@/routes/operationRoute'
+import { registerOperationRoute } from '@/platform/http/operationRoute'
 
 interface RestoreRouteSystemOperations {
   readonly operations: Pick<
@@ -102,14 +101,14 @@ export function mountRestoreRoutes(
 
 function commandContext(factory: SystemOperationContextFactory, actor: Actor) {
   return factory.contexts.fromAuthority(
-    directRequestAuthority(factory.directAuthority, actor),
+    factory.directAuthority.authorityForLegacyProjection(actor),
     'http',
   )
 }
 
 function queryContext(factory: SystemOperationContextFactory, actor: Actor) {
   return factory.contexts.queryFromAuthority(
-    directRequestAuthority(factory.directAuthority, actor),
+    factory.directAuthority.authorityForLegacyProjection(actor),
     'http',
   )
 }

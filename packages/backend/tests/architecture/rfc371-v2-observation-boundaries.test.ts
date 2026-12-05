@@ -88,7 +88,8 @@ describe('RFC-371 v2 observation boundaries', () => {
       '@/platform/persistence/schema/dsl',
       '@/platform/persistence/schema/drizzle',
       '@/platform/persistence/databaseTransaction',
-      '@/routes/registry',
+      // RFC-640: the route registry moved into platform/http.
+      '@/platform/http/routeRegistry',
       '@/platform/errors/domainErrors',
       // RFC-616: process metrics read the owning contexts' facts through the
       // neutral contract those contexts implement; bootstrap binds them.

@@ -17,7 +17,7 @@ import {
 } from '@agent-workflow/shared'
 import type { Hono } from 'hono'
 import type { CachedRepositoryOperations } from '../../application/ports/cachedRepositoryOperations'
-import { registerRoute } from '@/routes/registry'
+import { registerRoute } from '@/platform/http/routeRegistry'
 import { actorOf } from '@/auth/actor'
 import { assertTokenDeleteConfirm, readDeleteBody } from '@/platform/http/deleteConfirm'
 import { captureDeleteSnapshot } from '@/platform/http/deleteSnapshot'

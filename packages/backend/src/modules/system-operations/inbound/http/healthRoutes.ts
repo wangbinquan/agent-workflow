@@ -3,7 +3,7 @@
 
 import type { Hono } from 'hono'
 import type { DatabaseConfig } from '@agent-workflow/shared'
-import { registerRoute } from '@/routes/registry'
+import { registerRoute } from '@/platform/http/routeRegistry'
 import { recoveryCountersSnapshot } from '@/platform/health/recoveryCounters'
 
 /**

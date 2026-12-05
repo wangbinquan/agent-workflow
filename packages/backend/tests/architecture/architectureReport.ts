@@ -2761,7 +2761,10 @@ export function mutableSingletons(units: readonly SourceUnit[]): DefinitionSite[
   for (const unit of units) {
     if (
       bootstrapFile(unit.path) ||
-      /\/(?:routes\/registry|platform\/operations\/catalog)\.ts$/.test(unit.path)
+      // RFC-640: the route registry moved into platform/http; the old path stays so the report still runs on old revisions.
+      /\/(?:routes\/registry|platform\/http\/routeRegistry|platform\/operations\/catalog)\.ts$/.test(
+        unit.path,
+      )
     )
       continue
     const state = new Set<string>(),

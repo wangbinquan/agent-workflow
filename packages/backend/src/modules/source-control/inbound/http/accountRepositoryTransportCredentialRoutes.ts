@@ -28,7 +28,7 @@ import {
   RepositoryTransportCredentialError,
   type OwnRepositoryCredentialSubject,
 } from '../../domain/repositoryTransportCredential'
-import { registerRoute } from '@/routes/registry'
+import { registerRoute } from '@/platform/http/routeRegistry'
 import {
   ConflictError,
   DomainError,

@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { createInMemoryDb } from '../src/db/client'
 import { ALL_TOOLS } from '../src/mcp/tools'
-import { allRouteMeta, resetRouteMetaRegistry } from '../src/routes/registry'
+import { allRouteMeta, resetRouteMetaRegistry } from '../src/platform/http/routeRegistry'
 import {
   composeDatabaseMigrationModule,
   createFileDatabaseConfiguration,
@@ -467,7 +467,6 @@ describe('RFC-305 identity-access architecture', () => {
       'packages/backend/src/modules/task-execution/infrastructure/taskRouteOperations.ts -> @/modules/identity-access/public/queries',
       'packages/backend/src/modules/task-execution/infrastructure/taskRouteWorkspaceParticipant.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/task-execution/public/commands.ts -> @/modules/identity-access/public/participants',
-      'packages/backend/src/routes/operationAuthority.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/server.ts -> @/modules/identity-access/composition',
       'packages/backend/src/server.ts -> @/modules/identity-access/composition/authentication',
       'packages/backend/src/server.ts -> @/modules/identity-access/composition/routes',
@@ -599,9 +598,10 @@ describe('RFC-305 permission catalog architecture', () => {
 
     for (const route of allRouteMeta()) expect(route).not.toHaveProperty('identity')
     for (const tool of ALL_TOOLS) expect(tool).not.toHaveProperty('identity')
-    expect(readFileSync(resolve(BACKEND_SRC, 'routes', 'registry.ts'), 'utf8')).not.toContain(
-      'actor.user.role',
-    )
+    // RFC-640: the route registry moved into platform/http.
+    expect(
+      readFileSync(resolve(BACKEND_SRC, 'platform', 'http', 'routeRegistry.ts'), 'utf8'),
+    ).not.toContain('actor.user.role')
     expect(readFileSync(resolve(BACKEND_SRC, 'mcp', 'tools.ts'), 'utf8')).not.toContain(
       'actor.user.role ===',
     )

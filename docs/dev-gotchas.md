@@ -3419,7 +3419,7 @@ digest 变了就抛 `postgresql-schema-drift`（`postgresqlMigrator.ts:97`），
 
 `AuthorityClaimRegistry` 把「授权句柄 ↔ actor 投影」记在 **WeakMap** 里，只有 `mintDirectAuthority`
 会往里写（`modules/identity-access/application/operationContext.ts`）。于是
-`authorityForLegacyProjection(actor)`（`routes/operationAuthority.ts` 的 `directOperationAuthority` /
+`authorityForLegacyProjection(actor)`（`routes/operationAuthority.ts` 的 `directOperationAuthority`，RFC-640 起是 identity-access 绑定上的 `authenticatedAuthorityForLegacyProjection` /
 `directRequestAuthority` 都走它）认的不是 actor 的**内容**，而是**那一个对象**：`buildActor({…})` 拼出
 来的投影哪怕字段与真身逐一相等、账号也确实活着，照样抛 `foreign-legacy-actor-projection`。daemon
 自用身份要 `admitDaemonIdentity`，替属主跑存量工作要 `admitDurableWorkOwner`，两个都在
@@ -4059,7 +4059,7 @@ bun test --isolate --randomize --seed="$BUN_TEST_SEED" --shard=N/M …
 **`--isolate` 让每个测试文件在自己的上下文里跑**。不带它，bun 把多个文件放进**同一个进程并发**
 执行，于是本仓所有**进程级全局态**都会互相踩：
 
-- `routes/registry.ts` 的路由元注册表——`rfc305-architecture-lock` 在 `beforeEach`/`afterEach`
+- `routes/registry.ts`（RFC-640 起 `platform/http/routeRegistry.ts`）的路由元注册表——`rfc305-architecture-lock` 在 `beforeEach`/`afterEach`
   里 `resetRouteMetaRegistry()`，会把并发跑着的 `rfc190-overview-route` 刚 `createApp` 建好的
   注册表清空，后者当场 `declared operation has no mounted binding`；
 - `db/providerSchema.ts` 的 `activeProvider`——`createPostgresqlDatabaseClient()`

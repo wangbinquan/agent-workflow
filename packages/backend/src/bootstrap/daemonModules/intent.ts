@@ -32,7 +32,6 @@ import { composeIntentQueuedResumption } from '@/modules/intent/composition/queu
 import { composeIntentResourceCatalogBinding } from '@/modules/intent/composition/resourceCatalog'
 import type { IntentSessionRouteDependencies } from '@/modules/intent/composition/routes'
 import type { ApplicationConfigurationQueries } from '@/modules/system-operations/public/queries'
-import { directOperationAuthority } from '@/routes/operationAuthority'
 import type { Logger } from '@/platform/logging/logger'
 import type { DaemonDigitalEmployeeModules } from './digitalEmployee'
 import type { DaemonObservationModules } from './observation'
@@ -77,7 +76,8 @@ export interface DaemonIntentInput {
 
 export function composeDaemonIntentModules(input: DaemonIntentInput) {
   const { db, appHome, configuration, core, ownerAdmission, resources, observation } = input
-  const authorityFor = (actor: Actor) => directOperationAuthority(core.directAuthority, actor)
+  const authorityFor = (actor: Actor) =>
+    core.directAuthority.authenticatedAuthorityForLegacyProjection(actor)
   const resourceCatalogFor = composeIntentResourceCatalogBinding({
     resourceCatalog: resources.resourceCatalog,
     identityAccess: core,

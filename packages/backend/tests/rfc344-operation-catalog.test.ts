@@ -40,14 +40,13 @@ import {
   registerRoute,
   registerRouteMiddleware,
   resetRouteMetaRegistry,
-} from '../src/routes/registry'
-import { registerOperationRoute } from '../src/routes/operationRoute'
+} from '../src/platform/http/routeRegistry'
+import { registerOperationRoute } from '../src/platform/http/operationRoute'
 import {
   AuthorityClaimRegistry,
   DirectAuthorityRuntime,
   DirectOperationContextFactory,
 } from '../src/modules/identity-access/application/operationContext'
-import { directMcpOperationAuthority } from '../src/routes/operationAuthority'
 import { admitTestDirectAuthority } from './helpers/identityAccessAuthority'
 import { composeDevelopmentActivityOperations } from '../src/modules/development-automation/composition/activityOperations'
 
@@ -608,7 +607,9 @@ describe('RFC-344 direct bound handler invocation', () => {
     const operation = lookupDeclaredHttpOperation('POST', '/api/rfc344-bound/:id')
     expect(operation).toBeDefined()
     const { directAuthority, identity } = await trustedDirectFixture()
-    const authority = directMcpOperationAuthority(directAuthority, identity.actor as Actor)
+    const authority = directAuthority.authenticatedAuthorityForLegacyProjection(
+      identity.actor as Actor,
+    )
     const result = await createBoundOperationInvoker(app, authority)(operation!.id, {
       params: { id: 'a/b' },
       query: { q: 'value' },
@@ -772,7 +773,8 @@ describe('RFC-344 single inbound root source locks', () => {
 
   test('API docs read only the operation projections', () => {
     const docs = readFileSync(join(ROOT, 'src/platform/operations/apiDocs.ts'), 'utf8')
-    expect(docs).not.toContain("from '@/routes/registry'")
+    // RFC-640: the route registry moved into platform/http, next to the docs; any spelling of the import counts.
+    expect(docs).not.toMatch(/from '[^']*routeRegistry'/)
     expect(docs).not.toContain("from '@/mcp/tools'")
     expect(docs).toContain("from '@/platform/operations/catalog'")
   })
@@ -786,14 +788,21 @@ describe('RFC-344 single inbound root source locks', () => {
       expect(readFileSync(join(ROOT, relative), 'utf8')).not.toContain("from '@/auth/actor'")
     }
 
-    const authority = readFileSync(join(ROOT, 'src/routes/operationAuthority.ts'), 'utf8')
+    // RFC-640: the authority helpers left routes/; the composed operation authority is a method of identity-access's
+    // DirectAuthorityBinding, implemented next to the projection lookup, and the MCP door calls it.
+    const authority = readFileSync(
+      join(ROOT, 'src/modules/identity-access/application/operationContext.ts'),
+      'utf8',
+    )
     expect(authority).not.toContain('authorityFromAuthenticatedPrincipal')
     expect(authority).toContain('authorityForLegacyProjection')
-    expect(authority).toContain('directMcpOperationAuthority')
+    expect(authority).toContain(
+      'return this.legacyProjectionForAuthority(this.authorityForLegacyProjection(projection))',
+    )
 
     const server = readFileSync(join(ROOT, 'src/server.ts'), 'utf8')
     expect(server).toContain(
-      'directMcpOperationAuthority(deps.core.identityAccess.directAuthority, actor)',
+      'deps.core.identityAccess.directAuthority.authenticatedAuthorityForLegacyProjection(',
     )
     const http = readFileSync(join(ROOT, 'src/bootstrap/daemonHttpComposition.ts'), 'utf8')
     expect(http).toContain('appHome: input.appHome')

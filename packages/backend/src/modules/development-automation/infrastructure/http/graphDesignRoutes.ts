@@ -9,7 +9,7 @@ import {
   GraphLimitationReviewRequestSchema,
 } from '@agent-workflow/shared'
 import { actorOf, type Actor } from '@/auth/actor'
-import { registerRoute } from '@/routes/registry'
+import { registerRoute } from '@/platform/http/routeRegistry'
 import { NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import type { GraphDevelopment } from '../../composition/graphDevelopment'
 

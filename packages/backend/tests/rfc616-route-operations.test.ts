@@ -21,7 +21,7 @@ import {
   RouteMetaError,
   type RouteObservation,
   type RouteOperationRecord,
-} from '@/routes/registry'
+} from '@/platform/http/routeRegistry'
 
 const admin = buildActor({
   user: { id: 'u-alice', username: 'alice', displayName: 'Alice', role: 'admin', status: 'active' },

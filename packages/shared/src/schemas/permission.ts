@@ -1,5 +1,5 @@
 // RFC-036 — permission catalog. Routes declare the points they need in their
-// `registerRoute` metadata (backend routes/registry.ts) and the framework
+// `registerRoute` metadata (backend platform/http/routeRegistry.ts) and the framework
 // derives the gate from that declaration; roles are mapped to permission sets
 // via ROLE_PERMISSIONS. To add a new role (auditor / viewer / team_lead etc.)
 // we only add a new key to ROLE_PERMISSIONS — business code does not key off

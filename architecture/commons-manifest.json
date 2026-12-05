@@ -132,7 +132,7 @@
       "claimAudit": "Claims to be THE route gate ('there is exactly one route gate to reason about', registry.ts:24-25). Holds for authorization: all 57 route files register through registerRoute, routes-to-points drift is caught by assertRouteMetaCoverage (server.ts:408), and route-gate-single-source.test.ts:39-104 bans the 7 retired helpers by name. Does NOT hold for coverage completeness: routeMetaCoverage drops every method='ALL' mount (registry.ts:298) and every EXEMPT_MOUNTS path (registry.ts:299,318-331), and neither hole is test-frozen.",
       "core": true,
       "files": [
-        "packages/backend/src/routes/registry.ts"
+        "packages/backend/src/platform/http/routeRegistry.ts"
       ],
       "guards": [],
       "id": "routemeta-declarative-gate-startup-two-way-self-chec",

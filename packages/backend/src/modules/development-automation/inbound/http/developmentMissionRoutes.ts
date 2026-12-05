@@ -8,8 +8,7 @@ import {
   createDevelopmentMissionDescriptors,
   type DevelopmentMissionOperations,
 } from '../../application/missionOperations'
-import { decodeOrInvalid, registerOperationRoute } from '@/routes/operationRoute'
-import { directOperationAuthority } from '@/routes/operationAuthority'
+import { decodeOrInvalid, registerOperationRoute } from '@/platform/http/operationRoute'
 import { DomainError } from '@/platform/errors/domainErrors'
 import { safeJsonOrEmpty, safeJsonOrThrowInvalid } from '@/platform/http/requestParsing'
 
@@ -20,7 +19,7 @@ export function mountDevelopmentMissionRoutes(
 ): void {
   const descriptor = createDevelopmentMissionDescriptors(operations)
   const context = (c: Parameters<typeof actorOf>[0]) =>
-    directOperationAuthority(contexts, actorOf(c))
+    contexts.authenticatedAuthorityForLegacyProjection(actorOf(c))
 
   registerOperationRoute(app, {
     descriptor: descriptor.launch,

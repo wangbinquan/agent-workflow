@@ -46,7 +46,7 @@ import { mountObservabilityRoutes } from '@/modules/run-observability/inbound/ht
 import { mountPricingRoutes } from '@/modules/run-observability/inbound/http/pricingRoutes'
 import { errorHandler, ValidationError } from '@/platform/errors/domainErrors'
 import { allOperationRoutes } from '@/platform/operations/catalog'
-import { lookupRouteMeta } from '@/routes/registry'
+import { lookupRouteMeta } from '@/platform/http/routeRegistry'
 import { person } from './helpers/processMetricsFakes'
 
 const DAY = 86_400_000

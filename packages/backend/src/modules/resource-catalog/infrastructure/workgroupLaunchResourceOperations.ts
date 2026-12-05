@@ -18,8 +18,8 @@ import type { WorkgroupRouteLaunchResources } from '../application/adapters/task
  * 走资源目录的实现。这里把读库那半收成唯一实现，两个根都用它。
  *
  * **为什么必须是这一半留下**（不是风格选择，是一处实撞的功能缺陷）：
- * PG 根注入的那份是 `workgroupCatalog.queries.get(directOperationAuthority(…, actor), …)`，
- * 而 `directOperationAuthority` 只认**凭据边缘铸出来的**那一个 actor 投影
+ * PG 根注入的那份是 `workgroupCatalog.queries.get(directAuthority.authenticatedAuthorityForLegacyProjection(actor), …)`，
+ * 而这一组合（RFC-640 前是 `directOperationAuthority`）只认**凭据边缘铸出来的**那一个 actor 投影
  * （`operationContext.ts` 的 `directAuthorityForProjection`，认不出就抛
  * `foreign-legacy-actor-projection`）。定时 / webhook / 子任务这些非直连入口拿到的是
  * **委派** actor（`delegatedRequests.forSchedule` 等），投影表里根本没有它——

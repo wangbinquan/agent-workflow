@@ -679,7 +679,7 @@ const MUTABLE_SINGLETON_FILES = new Set<string>([
     .filter((entry) => !PURE_SINGLETON_CATEGORIES.has(entry.category))
     .map((entry) => entry.file),
   ...SINGLETON_EXCEPTIONS.pending.map((entry) => entry.file),
-  'packages/backend/src/routes/registry.ts',
+  'packages/backend/src/platform/http/routeRegistry.ts',
   'packages/backend/src/platform/operations/catalog.ts',
   'packages/backend/src/ws/broadcaster.ts',
   'packages/backend/src/modules/identity-access/infrastructure/oidc/endpoints.ts',
@@ -1919,8 +1919,8 @@ describe('RFC-631 shared batch purity & frontend-contract invariants — negativ
           ? 'packages/backend/src/bootstrap/persistenceSchema.ts'
           : spec === './helpers/badHelper'
             ? 'packages/backend/tests/helpers/badHelper.ts'
-            : spec === '@/routes/registry'
-              ? 'packages/backend/src/routes/registry.ts'
+            : spec === '@/platform/http/routeRegistry'
+              ? 'packages/backend/src/platform/http/routeRegistry.ts'
               : null
 
     for (const [label, code, expectedFragment] of cases) {
@@ -1972,9 +1972,9 @@ describe('RFC-631 shared batch purity & frontend-contract invariants — negativ
       ],
       [
         'packages/backend/tests/helpers/badHelper.ts',
-        `import '@/routes/registry'\nexport function touchEnv() { process.env.LEAK = '1' }`,
+        `import '@/platform/http/routeRegistry'\nexport function touchEnv() { process.env.LEAK = '1' }`,
       ],
-      ['packages/backend/src/routes/registry.ts', `export const reg = new Map()`],
+      ['packages/backend/src/platform/http/routeRegistry.ts', `export const reg = new Map()`],
     ])
     const transitive = collectTransitiveSharedBatchPurity(
       'packages/backend/tests/transitive.test.ts',
@@ -1984,7 +1984,7 @@ describe('RFC-631 shared batch purity & frontend-contract invariants — negativ
     expect(transitive.violations.some((v) => v.includes('process-env-write'))).toBe(true)
     expect(
       transitive.violations.some((v) =>
-        v.includes('mutable-singleton:packages/backend/src/routes/registry.ts'),
+        v.includes('mutable-singleton:packages/backend/src/platform/http/routeRegistry.ts'),
       ),
     ).toBe(true)
   })
@@ -4033,7 +4033,7 @@ describe('RFC-634 SQLite in-memory batch pool, Vitest 4-project isolation, snaps
 })
 
 const SQLITE_APP_RESETTABLE_OR_SAFE_SINGLETONS = new Set([
-  'packages/backend/src/routes/registry.ts',
+  'packages/backend/src/platform/http/routeRegistry.ts',
   'packages/backend/src/platform/operations/catalog.ts',
   'packages/backend/src/ws/broadcaster.ts',
   'packages/backend/src/ws/connections.ts',

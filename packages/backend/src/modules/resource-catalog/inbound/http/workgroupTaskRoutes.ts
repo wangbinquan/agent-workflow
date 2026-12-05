@@ -20,7 +20,7 @@ import type { WorkgroupTaskRoomCommands } from '../../application/workgroups/tas
 import type { WorkgroupTaskRoomModule } from '../../application/workgroups/taskRoomContracts'
 import type { WorkgroupOperationContext } from '@/modules/resource-catalog/public/participants'
 import type { WorkgroupTaskRoomQueries } from '../../application/workgroups/taskRoomContracts'
-import { registerRoute } from '@/routes/registry'
+import { registerRoute } from '@/platform/http/routeRegistry'
 import { safeJsonOrEmpty } from '@/platform/http/requestParsing'
 import { jsonDocumentResponse } from '@/platform/http/jsonDocument'
 

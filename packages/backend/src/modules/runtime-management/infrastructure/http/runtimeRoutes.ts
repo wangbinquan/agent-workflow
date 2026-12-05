@@ -1,6 +1,6 @@
 // RFC-360: model discovery belongs to Runtime Management.
 import type { Hono } from 'hono'
-import { registerRoute } from '@/routes/registry'
+import { registerRoute } from '@/platform/http/routeRegistry'
 import { parseBoolQuery } from '@/platform/http/requestParsing'
 import type { RuntimeModelQueries } from '@/modules/runtime-management/public/queries'
 

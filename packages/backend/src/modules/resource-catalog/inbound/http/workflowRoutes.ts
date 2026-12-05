@@ -33,8 +33,8 @@ import type {
   UpdateWorkflowCatalogInput,
   UpdateWorkflowCatalogReceipt,
 } from '../../application/workflows/operationContracts'
-import { registerRoute } from '@/routes/registry'
-import { registerOperationRoute } from '@/routes/operationRoute'
+import { registerRoute } from '@/platform/http/routeRegistry'
+import { registerOperationRoute } from '@/platform/http/operationRoute'
 import { captureDeleteSnapshot } from '@/platform/http/deleteSnapshot'
 import {
   serializeWorkflowFor,

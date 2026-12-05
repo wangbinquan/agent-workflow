@@ -10,7 +10,7 @@ import { actorOf, type Actor } from '@/auth/actor'
 import type { WorkgroupOperationContext } from '@/modules/resource-catalog/public/participants'
 import type { WorkgroupQueries } from '@/modules/resource-catalog/public/queries'
 import type { WorkgroupCatalogDetail } from '@/modules/resource-catalog/public/types'
-import { registerRoute } from '@/routes/registry'
+import { registerRoute } from '@/platform/http/routeRegistry'
 // RFC-243 T2: workgroup launches go through the unified executor facade — this
 // route must not call startWorkgroupTask directly (source-text lock).
 import { NotFoundError, ValidationError } from '@/platform/errors/domainErrors'

@@ -28,7 +28,7 @@ import type {
 import { engineOf } from '@/platform/persistence/databaseTransaction'
 import type { ProcessFactChangeSink } from '@/platform/contracts/processFactChanges'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { attachRouteOperationSink } from '@/routes/registry'
+import { attachRouteOperationSink } from '@/platform/http/routeRegistry'
 import type { CallObservationLifecycle, CallObservations } from '../application/callObservations'
 import { createObservationPricing, type ObservationPricing } from '../application/pricing'
 import type { RuntimeDirectoryPort } from '../application/ports/runtimeDirectory'

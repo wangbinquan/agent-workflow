@@ -90,7 +90,7 @@ export class UnauthorizedError extends DomainError {
 }
 
 /**
- * RFC-036 — raised by the route-metadata gate (routes/registry.ts
+ * RFC-036 — raised by the route-metadata gate (platform/http/routeRegistry.ts
  * `routeMetaGate`) / canViewTask when the resolved actor lacks the required
  * permission point or identity. `code` differentiates the specific
  * failure (e.g. 'forbidden' / 'not-reviewer'; RFC-285 B1 retired the REST

@@ -37,8 +37,8 @@ import type {
   UpdateMcpCatalogInput,
 } from '@/modules/resource-catalog/public/types'
 import type { McpProbeOperations } from '../../application/mcps/ports'
-import { registerRoute } from '@/routes/registry'
-import { registerOperationRoute } from '@/routes/operationRoute'
+import { registerRoute } from '@/platform/http/routeRegistry'
+import { registerOperationRoute } from '@/platform/http/operationRoute'
 import { captureDeleteSnapshot } from '@/platform/http/deleteSnapshot'
 import { assertDeleteConfirm, readDeleteBody } from '@/platform/http/deleteConfirm'
 import { serializeMcpFor } from '@/auth/tokenRedaction'

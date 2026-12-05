@@ -9,8 +9,7 @@ import type {
   DirectQueryContextFactory,
 } from '@/modules/identity-access/public/participants'
 import type { SystemOperationDescriptors } from '../../application/operationDescriptors'
-import { registerOperationRoute } from '@/routes/operationRoute'
-import { directRequestAuthority } from '@/routes/operationAuthority'
+import { registerOperationRoute } from '@/platform/http/operationRoute'
 import { safeJsonOrThrowInvalid } from '@/platform/http/requestParsing'
 import { ValidationError } from '@/platform/errors/domainErrors'
 import { z } from 'zod'
@@ -59,7 +58,7 @@ export function mountBackupRoutes(
       : () => ({ includeWorktrees: false }),
     context: (c) =>
       identityAccess.contexts.fromAuthority(
-        directRequestAuthority(identityAccess.directAuthority, actorOf(c)),
+        identityAccess.directAuthority.authorityForLegacyProjection(actorOf(c)),
         'http',
       ),
     encode: (c, output) => c.json(output),
@@ -73,7 +72,7 @@ export function mountBackupRoutes(
       decode: () => ({}),
       context: (c) =>
         identityAccess.contexts.queryFromAuthority(
-          directRequestAuthority(identityAccess.directAuthority, actorOf(c)),
+          identityAccess.directAuthority.authorityForLegacyProjection(actorOf(c)),
           'http',
         ),
       encode: (c, output) => c.json(output),
@@ -87,7 +86,7 @@ export function mountBackupRoutes(
       decode: (c) => ({ backupId: c.req.param('backupId') }),
       context: (c) =>
         identityAccess.contexts.queryFromAuthority(
-          directRequestAuthority(identityAccess.directAuthority, actorOf(c)),
+          identityAccess.directAuthority.authorityForLegacyProjection(actorOf(c)),
           'http',
         ),
       encode: (c, output) => c.json(output),

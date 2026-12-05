@@ -19,7 +19,7 @@ import type { AuthRuntime } from '../../application/authRuntime'
 import { hashAuthToken } from '../../domain/authToken'
 import { assertMatrixGrantable, PatMatrixError } from '../../domain/patPolicy'
 import { isMcpSurfaceEnabled } from '@/platform/configuration/mcpSurface'
-import { registerRoute } from '@/routes/registry'
+import { registerRoute } from '@/platform/http/routeRegistry'
 import {
   ConflictError,
   ForbiddenError,
@@ -35,7 +35,6 @@ import type { GetUserProfile } from '../../application/queries/getUserProfile'
 // REST 入口、query 面退役；RFC-472 起这个唯一的 Bearer 读点在 identity-access 的 domain（RFC-639 起路由在模块内，直接取）。
 import { parseLocalBearerHeader } from '../../domain/localBearerCredential'
 import { UserAccessError } from '../../domain/userAccessError'
-import { directRequestAuthority } from '@/routes/operationAuthority'
 
 /**
  * RFC-639 — the configuration read the login routes make (the MCP surface switch here, the OIDC redirect base in
@@ -266,7 +265,7 @@ export function mountAuthRoutes(
       }
       const actor = actorOf(c)
       const context = identityAccess.contexts.fromAuthority(
-        directRequestAuthority(identityAccess.directAuthority, actor),
+        identityAccess.directAuthority.authorityForLegacyProjection(actor),
         'http',
       )
       const profile = await accessCall(() =>

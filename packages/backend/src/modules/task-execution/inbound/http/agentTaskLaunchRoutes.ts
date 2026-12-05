@@ -11,7 +11,7 @@ import { actorOf, type Actor } from '@/auth/actor'
 import type { AgentOperationContext } from '@/modules/resource-catalog/public/participants'
 import type { AgentQueries } from '@/modules/resource-catalog/public/queries'
 import type { AgentCatalogResource } from '@/modules/resource-catalog/public/types'
-import { registerRoute } from '@/routes/registry'
+import { registerRoute } from '@/platform/http/routeRegistry'
 // RFC-243 T2: agent launches go through the unified executor facade — this
 // route must not call startAgentTask directly (source-text lock).
 import { parseMultipartLaunch } from '@/platform/http/multipartLaunch'

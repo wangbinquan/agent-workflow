@@ -2,7 +2,7 @@ import type { DatabaseRuntimeTelemetry, MaintenanceStatus } from '@agent-workflo
 import type { Hono } from 'hono'
 
 import type { ApplicationConfigurationQueries } from '@/modules/system-operations/public/queries'
-import { registerRoute } from '@/routes/registry'
+import { registerRoute } from '@/platform/http/routeRegistry'
 
 export interface MaintenanceRouteDependencies {
   readonly configuration: ApplicationConfigurationQueries

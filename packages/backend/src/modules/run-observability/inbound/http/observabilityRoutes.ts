@@ -31,7 +31,7 @@ import {
 } from '@agent-workflow/shared'
 import { actorOf } from '@/auth/actor'
 import { ConflictError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
-import { registerRoute } from '@/routes/registry'
+import { registerRoute } from '@/platform/http/routeRegistry'
 import {
   OBSERVATION_HOST_TASK_CODE,
   OBSERVATION_NOT_FOUND_CODE,

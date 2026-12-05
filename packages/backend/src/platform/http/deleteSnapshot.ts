@@ -11,12 +11,12 @@
 
 import type { Context } from 'hono'
 
-import type { Actor } from '@/auth/actor'
+import type { RequestPrincipal } from './requestPrincipal'
 
 const pendingSnapshots = new WeakMap<object, unknown>()
 
 /** Call from a delete route AFTER loading the row and BEFORE removing it. */
-export function captureDeleteSnapshot(c: Context, actor: Actor, row: unknown): void {
+export function captureDeleteSnapshot(c: Context, actor: RequestPrincipal, row: unknown): void {
   if (actor.source !== 'pat') return
   pendingSnapshots.set(c, row)
 }

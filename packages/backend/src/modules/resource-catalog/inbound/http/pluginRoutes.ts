@@ -24,7 +24,7 @@ import type {
   UpgradePluginCatalogInput,
   UpgradePluginCatalogReceipt,
 } from '../../application/plugins/operationContracts'
-import { registerOperationRoute } from '@/routes/operationRoute'
+import { registerOperationRoute } from '@/platform/http/operationRoute'
 import { captureDeleteSnapshot } from '@/platform/http/deleteSnapshot'
 import { serializePluginFor } from '@/auth/tokenRedaction'
 import { assertDeleteConfirm, readDeleteBody } from '@/platform/http/deleteConfirm'

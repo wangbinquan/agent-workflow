@@ -34,7 +34,6 @@ import {
   describeEachProviderHttpApplication,
   type ProviderHttpApplicationScope,
 } from './helpers/providerHttpApplicationScope'
-import { directMcpOperationAuthority } from '../src/routes/operationAuthority'
 import { admitTestDirectAuthority } from './helpers/identityAccessAuthority'
 import { createRouteOperationDispatcher as createDispatcher } from './helpers/routeOperationDispatcher'
 import {
@@ -294,10 +293,10 @@ describeEachProviderHttpApplication(
         patId: actor.patId,
       })
       expect(identity).not.toBeNull()
-      const dispatchActor = directMcpOperationAuthority(
-        identityAccess.directAuthority,
-        identity!.actor as Actor,
-      )
+      const dispatchActor =
+        identityAccess.directAuthority.authenticatedAuthorityForLegacyProjection(
+          identity!.actor as Actor,
+        )
       expect(dispatchActor.purpose).toBe('mcp_only')
       expect(Object.isFrozen(dispatchActor)).toBe(true)
       expect(dispatchActor.source).toBe('pat')

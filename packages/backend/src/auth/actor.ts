@@ -1,6 +1,6 @@
 // RFC-036 — Actor type + helpers. Resolved by the HTTP authentication
 // middleware (identity-access `inbound/http/authentication.ts` over the selected
-// credential adapter) and stored on the Hono context via `c.set('actor', actor)`.
+// credential adapter) and stored on the Hono context under REQUEST_PRINCIPAL_KEY (`platform/http/requestPrincipal.ts`).
 // Services / route handlers call actorOf(c) to access the current identity.
 
 import type { Context } from 'hono'
@@ -12,6 +12,7 @@ import {
   type Role,
 } from '@agent-workflow/shared'
 import { UnauthorizedError } from '@/platform/errors/domainErrors'
+import { REQUEST_PRINCIPAL_KEY } from '@/platform/http/requestPrincipal'
 
 export interface ActorUser {
   id: string
@@ -92,12 +93,12 @@ export function restoreActorSnapshot(
 }
 
 export function actorOf(c: Context): Actor {
-  const actor = c.get('actor') as Actor | undefined
+  const actor = c.get(REQUEST_PRINCIPAL_KEY) as Actor | undefined
   if (!actor) throw new UnauthorizedError('no actor on context')
   return actor
 }
 
 /** Optional variant — handlers that may be called outside an auth scope (none yet, but exposed for tests). */
 export function tryActorOf(c: Context): Actor | null {
-  return (c.get('actor') as Actor | undefined) ?? null
+  return (c.get(REQUEST_PRINCIPAL_KEY) as Actor | undefined) ?? null
 }

@@ -18,7 +18,7 @@ import type { FusedIntoSkillMemory } from '@/modules/memory/public/types'
 import type { MemoryScopeAuthority } from '@/modules/memory/public/queries'
 import type { SkillOperationContext } from '@/modules/resource-catalog/public/participants'
 import type { SkillQueries, SkillVersionQueries } from '@/modules/resource-catalog/public/queries'
-import { registerRoute } from '@/routes/registry'
+import { registerRoute } from '@/platform/http/routeRegistry'
 import { NotFoundError } from '@/platform/errors/domainErrors'
 
 export interface SkillProvenanceRouteDependencies {

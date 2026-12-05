@@ -7,7 +7,7 @@
 // error with its status, rendered by the shared error handler, so CrewStation
 // retries it and eventually dead-letters it.
 import type { Hono } from 'hono'
-import { registerRoute } from '@/routes/registry'
+import { registerRoute } from '@/platform/http/routeRegistry'
 import type { CrewStationEventIngressCommands } from '../../application/crewStationEventIngress'
 import {
   CrewStationEventError,

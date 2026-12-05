@@ -3,7 +3,7 @@
 // WHY THIS TEST EXISTS
 //
 // RFC-247 T4 把粗粒度权限门从三处散落收敛成 `registerRoute` 声明 + 启动期双向
-// 自检（routes/registry.ts），并删掉了 server.ts 里手挂的 path-prefix 中间件。
+// 自检（RFC-640 起在 platform/http/routeRegistry.ts），并删掉了 server.ts 里手挂的 path-prefix 中间件。
 // 但它**只删了调用方**：`backend/src/auth/permissions.ts` 那 202 行实现（7 个
 // 导出）原封不动留了下来，全仓零生产引用，唯一 import 是它自己的逐行测试
 // `rfc247-verb-for-route.test.ts` —— 一个「只测试无人调用的函数、却看起来像
@@ -96,7 +96,7 @@ describe('route gate — single source of truth', () => {
       throw new Error(
         `A retired route-gate helper reappeared in executable code at ${offenders.length} site(s):\n${msg}\n` +
           `Route gating goes through registerRoute's RouteMeta declaration only ` +
-          `(routes/registry.ts). A second gate mechanism cannot be kept in agreement ` +
+          `(platform/http/routeRegistry.ts). A second gate mechanism cannot be kept in agreement ` +
           `with the first — that is exactly what RFC-247 T4 removed.`,
       )
     }

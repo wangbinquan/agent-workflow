@@ -15,13 +15,12 @@ import type { ExecutionStatus } from '@agent-workflow/shared'
 import { Hono } from 'hono'
 import { actorOf, tryActorOf } from '@/auth/actor'
 import { takeDeleteSnapshot } from '@/platform/http/deleteSnapshot'
-import { assertRouteMetaCoverage, registerRoute } from '@/routes/registry'
+import { assertRouteMetaCoverage, registerRoute } from '@/platform/http/routeRegistry'
 import type { IntegrationTriggerResourceQueries } from '@/modules/integration/composition/scheduledTasks'
 import { getEmbeddedFrontendResponse, IS_EMBEDDED } from '@/embed'
 import { mountMcpTransport } from '@/mcp/server'
 import { assertOperationCatalogClosed, registerOperationAlias } from '@/platform/operations/catalog'
 import { createBoundOperationInvoker } from '@/platform/operations/boundOperationInvoker'
-import { directMcpOperationAuthority } from '@/routes/operationAuthority'
 // RFC-576 / RFC-583: the system-operations HTTP bindings moved from routes/ into the module's inbound layer.
 import {
   mountBackupRoutes,
@@ -835,7 +834,9 @@ export function createComposedApp(deps: ComposedAppDeps): Hono {
         operationInvokerFor: (actor) =>
           createBoundOperationInvoker(
             app,
-            directMcpOperationAuthority(deps.core.identityAccess.directAuthority, actor),
+            deps.core.identityAccess.directAuthority.authenticatedAuthorityForLegacyProjection(
+              actor,
+            ),
           ),
       })
 

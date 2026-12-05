@@ -22,7 +22,7 @@ import {
 import type { Hono } from 'hono'
 import { actorOf } from '@/auth/actor'
 import type { RepositoryGroups } from '../../application/ports/repositoryGroups'
-import { registerRoute } from '@/routes/registry'
+import { registerRoute } from '@/platform/http/routeRegistry'
 import { assertTokenDeleteConfirm, readDeleteBody } from '@/platform/http/deleteConfirm'
 import { ValidationError } from '@/platform/errors/domainErrors'
 import { parseBoolQuery } from '@/platform/http/requestParsing'

@@ -7,7 +7,7 @@
 import type { Hono } from 'hono'
 
 import { actorOf } from '@/auth/actor'
-import { registerRoute } from '@/routes/registry'
+import { registerRoute } from '@/platform/http/routeRegistry'
 import {
   createWebhookTrigger,
   deleteWebhookTrigger,
@@ -22,7 +22,6 @@ import { safeJsonOrThrowInvalid } from '@/platform/http/requestParsing'
 import type { DirectAuthorityBinding } from '@/modules/identity-access/public/participants'
 import type { TaskExecutionResourceBinding } from '@/modules/task-execution/public/commands'
 import type { IntegrationTriggerResourceQueries } from '../../application/ports/scheduledTaskPersistence'
-import { directRequestAuthority } from '@/routes/operationAuthority'
 
 interface WebhookTriggerRouteIdentityAccess {
   readonly directAuthority: DirectAuthorityBinding
@@ -40,7 +39,7 @@ export function mountWebhookTriggerRoutes(
     const actor = actorOf(c)
     return Object.freeze({
       actor,
-      authority: directRequestAuthority(identityAccess.directAuthority, actor),
+      authority: identityAccess.directAuthority.authorityForLegacyProjection(actor),
       resources: identityAccess.integrationTriggerResources,
       taskExecutionResources: identityAccess.taskExecutionResources,
     })

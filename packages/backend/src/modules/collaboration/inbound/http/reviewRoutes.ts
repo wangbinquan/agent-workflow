@@ -28,7 +28,7 @@ import type {
 } from '@agent-workflow/shared'
 import type { Context, Hono } from 'hono'
 import { actorOf, type Actor } from '@/auth/actor'
-import { registerRoute } from '@/routes/registry'
+import { registerRoute } from '@/platform/http/routeRegistry'
 import { verifiedBodyLimit } from '@/platform/http/verifiedBodyLimit'
 import type { ReviewAccessDecision } from '../../domain/reviewAccess'
 import type { CollaborationRouteOperations } from '../../application/ports/collaborationRouteOperations'

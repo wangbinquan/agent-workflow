@@ -185,6 +185,8 @@ describe('RFC-376 corrected report inventories', () => {
       unit('bootstrap/state.ts', text),
       unit('bootstrap/maintenanceWorker.ts', text),
       unit('routes/registry.ts', text),
+      // RFC-640: the route registry's new home is excluded the same way.
+      unit('platform/http/routeRegistry.ts', text),
       unit('platform/operations/catalog.ts', text),
     ])
     expect(entries).toHaveLength(4)

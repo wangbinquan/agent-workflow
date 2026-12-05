@@ -19,7 +19,7 @@
 // 看见红色才会去修 secret），500 只给真内部错误。
 import type { Hono } from 'hono'
 
-import { registerRoute } from '@/routes/registry'
+import { registerRoute } from '@/platform/http/routeRegistry'
 import type {
   CodeHostWebhookBody,
   CodeHostWebhookReceiver,

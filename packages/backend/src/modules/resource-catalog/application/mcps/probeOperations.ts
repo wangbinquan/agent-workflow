@@ -3,7 +3,7 @@
 //
 // RFC-448: moved from routes/mcps.ts unchanged, statement for statement; the
 // route now only parses HTTP. The caller passes the authority it derived for
-// the request (`directOperationAuthority(directAuthority, actor)` — the same
+// the request (`directAuthority.authenticatedAuthorityForLegacyProjection(actor)` — the same
 // value every time for the same actor; visibility is evaluated at query time),
 // so the post-probe re-check uses that same authority.
 import type { McpProbe } from '@agent-workflow/shared'

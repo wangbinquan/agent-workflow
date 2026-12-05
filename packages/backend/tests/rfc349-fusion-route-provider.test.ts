@@ -20,7 +20,8 @@ describe('RFC-349 fusion route provider composition', () => {
 
     expect(source).toContain('const scopeAuthority: MemoryScopeAuthority')
     expect(source).toContain('actor,')
-    expect(source).toContain('authority: directRequestAuthority(deps.directAuthority, actor)')
+    // RFC-640: the request authority is the injected binding's own method.
+    expect(source).toContain('authority: deps.directAuthority.authorityForLegacyProjection(actor)')
     expect(source).not.toContain('resourceScopeAuthorization')
     expect(source).not.toMatch(/\bauthorization:\s*/)
   })

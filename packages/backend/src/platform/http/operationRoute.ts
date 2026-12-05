@@ -13,7 +13,7 @@ import type {
   TokenAccess,
 } from '@/platform/operations/contracts'
 import { invokeOperation } from '@/platform/operations/invoke'
-import { registerRoute } from '@/routes/registry'
+import { registerRoute } from './routeRegistry'
 import { ValidationError } from '@/platform/errors/domainErrors'
 
 /** Decodes that destructure the body keep the operation codec's typed failure. */

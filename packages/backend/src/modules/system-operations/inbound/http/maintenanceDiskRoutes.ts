@@ -7,7 +7,7 @@
 import type { Hono } from 'hono'
 
 import type { MaintenanceDiskOperations } from '@/modules/system-operations/public/operations'
-import { registerRoute } from '@/routes/registry'
+import { registerRoute } from '@/platform/http/routeRegistry'
 
 export function mountMaintenanceDiskRoutes(app: Hono, operations: MaintenanceDiskOperations): void {
   registerRoute(

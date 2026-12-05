@@ -314,9 +314,12 @@ describe('RFC-347 exact production source locks', () => {
     expect(callPaths('.fromDaemon(')).toEqual([
       'src/modules/identity-access/infrastructure/local/localCredentialAdmission.ts',
     ])
-    const authorityAdapter = source('src/routes/operationAuthority.ts')
+    // RFC-640: the operation authority adapter is the binding method implemented in identity-access.
+    const authorityAdapter = source('src/modules/identity-access/application/operationContext.ts')
     expect(authorityAdapter).not.toContain('authorityFromAuthenticatedPrincipal')
-    expect(authorityAdapter).toContain('authorityForLegacyProjection')
+    expect(authorityAdapter).toContain(
+      'return this.legacyProjectionForAuthority(this.authorityForLegacyProjection(projection))',
+    )
   })
 
   test('delegated arms and compatibility projection debt match the exact owner ledger', () => {

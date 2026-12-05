@@ -192,7 +192,7 @@ export function mountMcpTransport(app: Hono, deps: McpTransportDeps): void {
   // Deliberately NOT registerRoute: `/api/mcp` is a transport, not a REST
   // endpoint with a permission point. Its authorization happens per TOOL, from
   // the same declarations `tools/list` filters on. The exemption is recorded in
-  // `EXEMPT_MOUNTS` (routes/registry.ts) so the coverage self-check treats it as
+  // `EXEMPT_MOUNTS` (platform/http/routeRegistry.ts) so the coverage self-check treats it as
   // a decision rather than an oversight.
   //
   // `app.all` rather than `app.post`: in stateless mode the transport answers

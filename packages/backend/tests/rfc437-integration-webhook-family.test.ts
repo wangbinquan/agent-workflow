@@ -41,7 +41,7 @@ import {
 } from '@/modules/integration/composition/webhookIngress'
 import { mountWebhookDeliveryRoutes } from '@/modules/integration/inbound/http/webhookDeliveryRoutes'
 import { mountWebhookIngressRoutes } from '@/modules/integration/inbound/http/webhookIngressRoutes'
-import { lookupRouteMeta } from '@/routes/registry'
+import { lookupRouteMeta } from '@/platform/http/routeRegistry'
 import { errorHandler } from '@/platform/errors/domainErrors'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createSession } from './helpers/auth/sessionStore'
@@ -132,7 +132,9 @@ describe('RFC-437 —— Webhook 家族的位置与依赖', () => {
           /^@\/modules\/(?:task-execution|identity-access)\/public\/[a-z]+$/.test(specifier) ||
           // RFC-574 / RFC-575 moved the two transport helpers the bindings use (request parsing, the domain error family)
           // from util/ into platform; the allowance names them instead of the whole util/ directory.
-          /^@\/(?:auth\/actor|routes\/registry|routes\/operationAuthority|platform\/http\/requestParsing|platform\/errors\/domainErrors)$/.test(
+          // RFC-640: the route registry moved into platform/http; the authority helper is gone (the bindings call the injected
+          // identity-access binding's methods).
+          /^@\/(?:auth\/actor|platform\/http\/routeRegistry|platform\/http\/requestParsing|platform\/errors\/domainErrors)$/.test(
             specifier,
           ) ||
           /^(?:hono|zod|@agent-workflow\/shared)$/.test(specifier)

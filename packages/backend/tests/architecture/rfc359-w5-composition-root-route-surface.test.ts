@@ -17,7 +17,7 @@
 
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 
-import { allRouteMeta, resetRouteMetaRegistry } from '@/routes/registry'
+import { allRouteMeta, resetRouteMetaRegistry } from '@/platform/http/routeRegistry'
 import type { WebhookDispatcher } from '@/modules/integration/application/ports/webhookDispatcher'
 
 import type { TestProvider } from '../helpers/eachProvider'

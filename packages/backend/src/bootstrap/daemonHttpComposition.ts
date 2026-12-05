@@ -59,7 +59,6 @@ import type {
 import { type Actor } from '@/auth/actor'
 import type { SecretBox } from '@/platform/contracts/secretBox'
 import type { BuildScheduleLaunch } from '@/modules/integration/composition/scheduledTasks'
-import { directOperationAuthority, directRequestAuthority } from '@/routes/operationAuthority'
 import { type ConfigConcurrencyHotApplyCommand } from '@/modules/system-operations/public/commands'
 import type { CommandContext } from '@/modules/identity-access/public/participants'
 import {
@@ -253,7 +252,7 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
   const intentRoutes = intent.routes
   const resourcePackageBinding = composeResourcePackageBinding(input)
   const authorityFor = (actor: Actor) =>
-    directOperationAuthority(identityAccess.directAuthority, actor)
+    identityAccess.directAuthority.authenticatedAuthorityForLegacyProjection(actor)
   const oidcIdentities = composeOidcIdentityOperations({
     db: input.db,
     identityAccess,
@@ -667,7 +666,7 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
       commandContextFor: resourcePackageBinding.commandContextFor,
       queryContextFor(actor: Actor) {
         return identityAccess.contexts.queryFromAuthority(
-          directRequestAuthority(identityAccess.directAuthority, actor),
+          identityAccess.directAuthority.authorityForLegacyProjection(actor),
           'http',
         )
       },
@@ -746,10 +745,10 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
         skills: skillCatalog.queries,
         versions: skillCatalog.versionQueries,
         authorityFor: (actor: Actor) =>
-          directOperationAuthority(identityAccess.directAuthority, actor),
+          identityAccess.directAuthority.authenticatedAuthorityForLegacyProjection(actor),
         memoryAuthorityFor: (actor: Actor) => ({
           actor,
-          authority: directRequestAuthority(identityAccess.directAuthority, actor),
+          authority: identityAccess.directAuthority.authorityForLegacyProjection(actor),
         }),
         listFusedInto: (skillId: string) => memoryCatalog.queries.listFusedInto(skillId),
         filterVisibleMemories: (
@@ -871,7 +870,7 @@ function composeResourcePackageBinding<P extends DatabaseProvider>(
     catalog: packages.catalog,
     commandContextFor(actor: Actor): CommandContext {
       const context = identityAccess.contexts.fromAuthority(
-        directRequestAuthority(identityAccess.directAuthority, actor),
+        identityAccess.directAuthority.authorityForLegacyProjection(actor),
         'http',
       )
       packages.registerAuthority(context.authority, actor)

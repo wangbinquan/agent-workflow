@@ -11,7 +11,7 @@
 // readout). Requires token auth (mounted under /api/* in server.ts).
 
 import type { Hono } from 'hono'
-import { registerRoute } from '@/routes/registry'
+import { registerRoute } from '@/platform/http/routeRegistry'
 import type { DaemonRuntimeQueries } from '@/modules/system-operations/public/queries'
 import { readExecutionStatus } from '@/platform/http/executionAvailability'
 

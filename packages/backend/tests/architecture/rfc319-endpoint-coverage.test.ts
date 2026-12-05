@@ -19,7 +19,7 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-import { EXEMPT_MOUNTS, allRouteMeta } from '@/routes/registry'
+import { EXEMPT_MOUNTS, allRouteMeta } from '@/platform/http/routeRegistry'
 
 import { buildContractHarness } from '../contracts/harness'
 import { buildHitReport, parseLedger, readJournalDir } from './routeHitLedger'

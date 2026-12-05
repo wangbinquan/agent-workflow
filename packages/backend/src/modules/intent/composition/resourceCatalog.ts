@@ -6,7 +6,6 @@ import type {
   QueryContext,
 } from '@/modules/identity-access/public/participants'
 import type { ResourceCatalogQuery } from '@/modules/resource-catalog/public/queries'
-import { directOperationAuthority, directRequestAuthority } from '@/routes/operationAuthority'
 import {
   composeIntentResourceCatalogFor,
   createIntentCatalogActorBinding,
@@ -32,13 +31,14 @@ export function composeIntentResourceCatalogBinding(input: {
     query: input.resourceCatalog.createQuery({ resolveActor: actors.resolveActor }),
     contextFor(actor) {
       const context = identityAccess.contexts.queryFromAuthority(
-        directRequestAuthority(identityAccess.directAuthority, actor),
+        identityAccess.directAuthority.authorityForLegacyProjection(actor),
         'http',
       )
       actors.bind(context, actor)
       return context
     },
-    authorityFor: (actor) => directOperationAuthority(identityAccess.directAuthority, actor),
+    authorityFor: (actor) =>
+      identityAccess.directAuthority.authenticatedAuthorityForLegacyProjection(actor),
     catalogs: input.catalogs,
   })
 }

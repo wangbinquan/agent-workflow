@@ -1,6 +1,6 @@
 // RFC-370: configuration HTTP transport delegates to the storage-neutral owner.
 import type { Hono } from 'hono'
-import { registerRoute } from '@/routes/registry'
+import { registerRoute } from '@/platform/http/routeRegistry'
 import type { ApplicationConfigurationCommands } from '../../application/applicationConfiguration'
 
 export interface ConfigRouteDependencies {

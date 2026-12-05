@@ -590,9 +590,14 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
     expect(wsRegistry).toContain('channelAccessOf(ctx).canViewStoredMemory(')
     expect(wsRegistry).toContain('authority: ws.data.authority')
     expect(realtimeAccess).toContain('policy.memoryVisibility.canViewMemory(')
-    expect(memoryRoute).toContain('directRequestAuthority(identityAccess.directAuthority, actor)')
-    expect(overviewRoute).toContain('directRequestAuthority(authorization.directAuthority, actor)')
-    expect(fusionRoute).toContain('directRequestAuthority(deps.directAuthority, actor)')
+    // RFC-640: the request authority is the injected binding's own method (no helper imported as a value).
+    expect(memoryRoute).toContain(
+      'identityAccess.directAuthority.authorityForLegacyProjection(actor)',
+    )
+    expect(overviewRoute).toContain(
+      'authorization.directAuthority.authorityForLegacyProjection(actor)',
+    )
+    expect(fusionRoute).toContain('deps.directAuthority.authorityForLegacyProjection(actor)')
     expect(fusionRoute).toContain('readonly operations: FusionOperations')
     expect(fusionRoute).not.toMatch(/\bDbClient\b|PostgresqlDatabaseClient/)
 
@@ -707,7 +712,7 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
 
     expect(route).toContain('export interface IntentSessionRouteDependencies')
     expect(route).not.toContain('AppDeps')
-    expect(route).toContain('directRequestAuthority(deps.directAuthority, actor)')
+    expect(route).toContain('deps.directAuthority.authorityForLegacyProjection(actor)')
     expect(route).toContain('const receipt = await deps.intentApply.apply({')
     // RFC-359 AC-12：原判据写的是 `'createIntentApplyResourceSession(\n'`——它锁的其实是
     // **prettier 的折行**，不是契约。标识符去掉 `Postgresql` 前缀后短了 10 个字符，整行放得下
@@ -832,7 +837,7 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
     )
 
     for (const route of [scheduledRoute, webhookRoute]) {
-      expect(route).toContain('directRequestAuthority(')
+      expect(route).toContain('.directAuthority.authorityForLegacyProjection(')
       expect(route).toContain('integrationTriggerResources')
     }
     expect(composition).toContain('digitalEmployees,')

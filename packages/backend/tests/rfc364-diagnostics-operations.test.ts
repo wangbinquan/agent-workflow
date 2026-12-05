@@ -51,6 +51,9 @@ function fixture() {
     directAuthority: {
       authorityForLegacyProjection: (actor) => registry.directAuthorityForProjection(actor),
       legacyProjectionForAuthority: (authority) => registry.directClaim(authority).actor,
+      // RFC-640: the composed operation authority moved onto the binding (same two steps).
+      authenticatedAuthorityForLegacyProjection: (actor) =>
+        registry.directClaim(registry.directAuthorityForProjection(actor)).actor,
     },
     loadVisibleMcp: async (caller, id) => {
       expect(caller).toBe(identity.actor)

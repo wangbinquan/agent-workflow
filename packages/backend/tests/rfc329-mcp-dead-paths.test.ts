@@ -14,7 +14,7 @@ import { resolve } from 'node:path'
 import { Hono } from 'hono'
 import { ALL_TOOLS, describeResource, type McpToolContext } from '@/mcp/tools'
 import { MCP_OPERATIONS } from '@/mcp/operationBindings'
-import { allRouteMeta, resetRouteMetaRegistry } from '@/routes/registry'
+import { allRouteMeta, resetRouteMetaRegistry } from '@/platform/http/routeRegistry'
 import { mountCachedRepoRoutes } from '@/modules/source-control/inbound/http/cachedRepoRoutes'
 import { ConflictError } from '@/platform/errors/domainErrors'
 import {

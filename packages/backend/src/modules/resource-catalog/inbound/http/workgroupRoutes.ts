@@ -34,8 +34,8 @@ import type {
   UpdateWorkgroupCatalogInput,
   UpdateWorkgroupCatalogReceipt,
 } from '../../application/workgroups/operationContracts'
-import { registerRoute } from '@/routes/registry'
-import { registerOperationRoute } from '@/routes/operationRoute'
+import { registerRoute } from '@/platform/http/routeRegistry'
+import { registerOperationRoute } from '@/platform/http/operationRoute'
 import { captureDeleteSnapshot } from '@/platform/http/deleteSnapshot'
 import { NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import { safeJsonOrEmpty } from '@/platform/http/requestParsing'

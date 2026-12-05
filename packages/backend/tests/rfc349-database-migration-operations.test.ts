@@ -11,7 +11,7 @@ import { createDatabaseMigrationApplication } from '@/modules/system-operations/
 import type { DatabaseMigrationCoordinatorPort } from '@/modules/system-operations/application/ports/databaseMigrationCoordinator'
 import type { DatabaseMigrationStatusView } from '@/modules/system-operations/public/types'
 import { mountDatabaseMigrationRoutes } from '@/modules/system-operations/inbound/http/databaseMigrationRoutes'
-import { allRouteMeta, resetRouteMetaRegistry } from '@/routes/registry'
+import { allRouteMeta, resetRouteMetaRegistry } from '@/platform/http/routeRegistry'
 import { createDatabaseMigrationOperationDescriptors } from '@/modules/system-operations/application/operationDescriptors'
 
 const target = {

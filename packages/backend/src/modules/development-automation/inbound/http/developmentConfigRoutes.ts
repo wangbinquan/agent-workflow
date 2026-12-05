@@ -18,8 +18,7 @@ import {
   developmentConfigReviseInputSchema,
   developmentEmployeePlaybookInputSchema,
 } from '../../application/configOperations'
-import { decodeOrInvalid, registerOperationRoute } from '@/routes/operationRoute'
-import { directOperationAuthority } from '@/routes/operationAuthority'
+import { decodeOrInvalid, registerOperationRoute } from '@/platform/http/operationRoute'
 import { NotFoundError } from '@/platform/errors/domainErrors'
 import { safeJsonOrEmpty } from '@/platform/http/requestParsing'
 
@@ -86,7 +85,7 @@ function mountConfigResource(
 ): void {
   const descriptors = createDevelopmentConfigResourceDescriptors(operations)
   const context = (c: Parameters<typeof actorOf>[0]) =>
-    directOperationAuthority(contexts, actorOf(c))
+    contexts.authenticatedAuthorityForLegacyProjection(actorOf(c))
   registerOperationRoute(app, {
     descriptor: descriptors.list,
     method: 'GET',
@@ -171,7 +170,7 @@ export function mountDevelopmentConfigRoutes(
   }
   const descriptors = createDevelopmentConfigSupplementalDescriptors(operations)
   const context = (c: Parameters<typeof actorOf>[0]) =>
-    directOperationAuthority(contexts, actorOf(c))
+    contexts.authenticatedAuthorityForLegacyProjection(actorOf(c))
   registerOperationRoute(app, {
     descriptor: descriptors.readEmployeePlaybook,
     method: 'GET',

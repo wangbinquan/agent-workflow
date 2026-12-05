@@ -19,7 +19,7 @@ import {
   type FrontendRoute,
 } from './frontendRouteCoverage'
 import { readJournalDir, buildHitReport } from './routeHitLedger'
-import { allRouteMeta } from '@/routes/registry'
+import { allRouteMeta } from '@/platform/http/routeRegistry'
 import { buildContractHarness } from '../contracts/harness'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..', '..')

@@ -14,7 +14,7 @@
 // convention (invalid-json et al.); the front-end keys on the `code`.
 
 import type { Context } from 'hono'
-import type { ActorSource } from '@/auth/actor'
+import type { RequestPrincipalSource } from './requestPrincipal'
 import { ValidationError } from '@/platform/errors/domainErrors'
 
 /**
@@ -90,7 +90,7 @@ export function assertTokenDeleteConfirm(
   body: unknown,
   expectedName: string,
   resourceType: string,
-  source: ActorSource,
+  source: RequestPrincipalSource,
 ): void {
   if (source !== 'pat') return
   assertDeleteConfirm(body, expectedName, resourceType)

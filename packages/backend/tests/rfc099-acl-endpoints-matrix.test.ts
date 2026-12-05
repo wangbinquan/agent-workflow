@@ -44,7 +44,7 @@ import { ulid } from 'ulid'
 import { createSession } from './helpers/auth/sessionStore'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { ACL_RESOURCE_TYPES } from '@agent-workflow/shared'
-import { allRouteMeta } from '../src/routes/registry'
+import { allRouteMeta } from '../src/platform/http/routeRegistry'
 import {
   WORKFLOWS_CHANNEL,
   WORKGROUPS_CHANNEL,

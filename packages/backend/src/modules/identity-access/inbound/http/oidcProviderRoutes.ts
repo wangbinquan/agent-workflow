@@ -9,7 +9,7 @@ import {
 } from '@agent-workflow/shared'
 import type { AuthRuntime } from '../../application/authRuntime'
 import { redactedProvider, type OidcProvidersService } from '../../application/oidcProviders'
-import { registerRoute } from '@/routes/registry'
+import { registerRoute } from '@/platform/http/routeRegistry'
 import { NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import { parseBoolQuery } from '@/platform/http/requestParsing'
 import { safeJsonOrEmpty } from '@/platform/http/requestParsing'

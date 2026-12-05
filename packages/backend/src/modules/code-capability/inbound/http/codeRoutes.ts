@@ -29,7 +29,7 @@ import type { TemplateUpstreamOperations } from '../../application/templateUpstr
 import { CODE_CAPABILITIES, parseCodeCapabilityId } from '../../domain/stageContract'
 import { lookupStageContract } from '../../domain/capabilityRegistry'
 import { projectStageGraph } from '../../domain/stageGraph'
-import { registerRoute } from '@/routes/registry'
+import { registerRoute } from '@/platform/http/routeRegistry'
 import { ValidationError } from '@/platform/errors/domainErrors'
 import type {
   CodeMatrixQuery,

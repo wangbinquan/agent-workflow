@@ -41,7 +41,6 @@ import type {
 } from '../src/modules/intent/application/ports/intentPersistence'
 import { composeResourceCatalogFor } from '../src/modules/resource-catalog/composition/providerResourceCatalog'
 import { composeIntentContextResourceAuthorizationFactory } from '../src/modules/resource-catalog/composition/intentContextAuthorization'
-import { directOperationAuthority, directRequestAuthority } from '../src/routes/operationAuthority'
 import { resumeQueuedIntentWorkingSetsForTest as resumeQueuedIntentWorkingSets } from './helpers/intentResourceCatalogBinding'
 import {
   composeIntentResourceCatalogFor,
@@ -99,13 +98,14 @@ function productionShapedResourceCatalogFor(): IntentResourceCatalogFor {
     }),
     contextFor(candidate) {
       const context = registry.contexts.queryFromAuthority(
-        directRequestAuthority(registry.directAuthority, candidate),
+        registry.directAuthority.authorityForLegacyProjection(candidate),
         'http',
       )
       actorsByContext.set(context, candidate)
       return context
     },
-    authorityFor: (candidate) => directOperationAuthority(registry.directAuthority, candidate),
+    authorityFor: (candidate) =>
+      registry.directAuthority.authenticatedAuthorityForLegacyProjection(candidate),
     catalogs: {
       agents: { get: unusedDetail },
       skills: {

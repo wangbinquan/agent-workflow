@@ -30,7 +30,7 @@ import type {
 } from '@/modules/resource-catalog/public/types'
 import type { PackageResourceKind } from '../../domain/resourceKinds'
 import { invokeOperation } from '@/platform/operations/invoke'
-import { registerOperationRoute } from '@/routes/operationRoute'
+import { registerOperationRoute } from '@/platform/http/operationRoute'
 import { ValidationError } from '@/platform/errors/domainErrors'
 import { z } from 'zod'
 import { utf16MaxLength } from '@agent-workflow/shared'

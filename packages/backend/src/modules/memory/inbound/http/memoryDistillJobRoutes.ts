@@ -9,7 +9,7 @@
 
 import { DistillJobStatusSchema } from '@agent-workflow/shared'
 import type { Hono } from 'hono'
-import { registerRoute } from '@/routes/registry'
+import { registerRoute } from '@/platform/http/routeRegistry'
 import type { MemoryDistillCommands } from '@/modules/memory/public/commands'
 import { ConflictError, ValidationError } from '@/platform/errors/domainErrors'
 import type { MemoryDistillQueries } from '../../application/memoryOperationContracts'

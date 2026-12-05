@@ -8,7 +8,7 @@
 
 import { Context, type Handler, type Hono, type MiddlewareHandler } from 'hono'
 import type { BlankEnv } from 'hono/types'
-import type { Actor } from '@/auth/actor'
+import { REQUEST_PRINCIPAL_KEY, type RequestPrincipal } from '@/platform/http/requestPrincipal'
 import type {
   HttpMethod,
   HttpOperationInput,
@@ -196,7 +196,7 @@ async function decodeResult(context: Context): Promise<OperationResult> {
  * The caller supplies a stable operation id only; method/path never cross the
  * MCP boundary and Hono routing is not entered.
  */
-export function createBoundOperationInvoker(app: Hono, actor: Actor): OperationInvoker {
+export function createBoundOperationInvoker(app: Hono, actor: RequestPrincipal): OperationInvoker {
   const operations = BY_APP.get(app)
   if (operations === undefined) {
     throw new BoundOperationInvocationError('operation handler table is not mounted')
@@ -208,7 +208,7 @@ export function createBoundOperationInvoker(app: Hono, actor: Actor): OperationI
     }
     const materialized = materializeRequest(binding, input)
     const context = new Context(materialized.request, { env: {}, path: materialized.path })
-    context.set('actor', actor)
+    context.set(REQUEST_PRINCIPAL_KEY, actor)
     context.set('operationTransport', 'mcp')
     const request = context.req as typeof context.req & {
       param(name?: string): string | Readonly<Record<string, string>> | undefined

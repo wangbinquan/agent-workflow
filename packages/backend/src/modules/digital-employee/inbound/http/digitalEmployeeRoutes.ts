@@ -7,7 +7,7 @@ import type { Hono } from 'hono'
 import { z } from 'zod'
 
 import { actorOf, type Actor } from '@/auth/actor'
-import { registerRoute } from '@/routes/registry'
+import { registerRoute } from '@/platform/http/routeRegistry'
 import type { DigitalEmployeeModule } from '../../application/ports/digitalEmployeeModule'
 import {
   // RFC-359 W57：`loadVisibleCase` / `requireCaseOperator` 此前在本文件里各有一份**逐字相同**的

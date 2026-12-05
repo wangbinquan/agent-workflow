@@ -17,7 +17,7 @@
 
 import type { Hono } from 'hono'
 import type { RepositoryMirrors } from '../../application/ports/repositoryMirrors'
-import { registerRoute } from '@/routes/registry'
+import { registerRoute } from '@/platform/http/routeRegistry'
 import { ValidationError } from '@/platform/errors/domainErrors'
 
 export function mountRepoRoutes(app: Hono, mirrors: RepositoryMirrors): void {

@@ -16,7 +16,7 @@ import {
   decideProvisioning,
   type IdTokenClaims,
 } from '../../domain/oidcProvisioning'
-import { registerRoute } from '@/routes/registry'
+import { registerRoute } from '@/platform/http/routeRegistry'
 import { DomainError } from '@/platform/errors/domainErrors'
 import { BadRequestErrorOrFriendlyHtml, friendly } from './oidcResponse'
 import { safeJsonOrEmpty } from '@/platform/http/requestParsing'

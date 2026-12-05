@@ -25,7 +25,7 @@ import {
   resetRouteMetaRegistry,
   RouteMetaError,
   type RouteMeta,
-} from '@/routes/registry'
+} from '@/platform/http/routeRegistry'
 
 function appWithActor(actor: Actor): Hono {
   const app = new Hono()

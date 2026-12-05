@@ -19,7 +19,7 @@ import { FusionStatusSchema, LaunchFusionSchema, RejectFusionSchema } from '@age
 import type { Hono } from 'hono'
 import { actorOf, type Actor } from '@/auth/actor'
 import type { DirectTaskInitiator } from '@/modules/task-execution/public/types'
-import { registerRoute } from '@/routes/registry'
+import { registerRoute } from '@/platform/http/routeRegistry'
 // RFC-353 T12：inbound 是本 context 自己的投递适配器，直接取 `application/`。
 // **不经自己的 `public/`**——那一层是给别的 context 用的，只被自家 inbound 消费的
 // 符号按 RFC-294 design §3.3「无 consumer 不公开」就不该出现在 public 面上。
@@ -42,7 +42,6 @@ import { safeJsonOrEmpty } from '@/platform/http/requestParsing'
 import type { DirectAuthorityBinding } from '@/modules/identity-access/public/participants'
 import type { MemoryScopeAuthority } from '@/modules/memory/public/queries'
 
-import { directRequestAuthority } from '@/routes/operationAuthority'
 import type { FusionOperations } from '../application/ports/fusionOperations'
 
 export interface FusionRouteDependencies {
@@ -85,7 +84,7 @@ export function mountFusionRoutes(app: Hono, deps: FusionRouteDependencies): voi
       const actor = actorOf(c)
       const scopeAuthority: MemoryScopeAuthority = Object.freeze({
         actor,
-        authority: directRequestAuthority(deps.directAuthority, actor),
+        authority: deps.directAuthority.authorityForLegacyProjection(actor),
       })
       const fusion = await createFusion(
         parsed.data,

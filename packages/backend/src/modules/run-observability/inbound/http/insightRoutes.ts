@@ -14,7 +14,7 @@ import {
 } from '@agent-workflow/shared'
 import { actorOf } from '@/auth/actor'
 import { ValidationError } from '@/platform/errors/domainErrors'
-import { registerRoute } from '@/routes/registry'
+import { registerRoute } from '@/platform/http/routeRegistry'
 import type { InsightAnalyses } from '../../application/process/insightAnalyses'
 
 export interface InsightRouteDependencies {

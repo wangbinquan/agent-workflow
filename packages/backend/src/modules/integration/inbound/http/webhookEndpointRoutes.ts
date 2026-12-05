@@ -6,7 +6,7 @@
 import type { Hono } from 'hono'
 
 import { actorOf } from '@/auth/actor'
-import { registerRoute } from '@/routes/registry'
+import { registerRoute } from '@/platform/http/routeRegistry'
 import {
   createWebhookEndpoint,
   deleteWebhookEndpoint,

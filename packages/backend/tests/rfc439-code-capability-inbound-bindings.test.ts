@@ -12,7 +12,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 
 import { CODE_CAPABILITIES } from '@/modules/code-capability/domain/stageContract'
-import { lookupRouteMeta } from '@/routes/registry'
+import { lookupRouteMeta } from '@/platform/http/routeRegistry'
 import { importEdges, inboundBoundaryEdges, sourceUnit } from './architecture/census'
 import {
   describeEachProviderHttpApplication,
@@ -30,7 +30,8 @@ const TRANSPORT_ALLOWLIST = new Set([
   'hono',
   '@agent-workflow/shared',
   '@/auth/actor',
-  '@/routes/registry',
+  // RFC-640: the route registry moved into platform/http.
+  '@/platform/http/routeRegistry',
   '@/routes/resourceAcl',
   '@/platform/errors/domainErrors',
   '@/platform/http/requestParsing',
@@ -110,7 +111,7 @@ describe('RFC-439 —— B / D 退出门与方向', () => {
     for (const path of BINDINGS) {
       const found = specifiers(path, readFileSync(join(MODULE, path), 'utf8'))
       // 非空对照：两个绑定都经 registerRoute 登记路由，提取不到它就说明判据失效。
-      expect(found, path).toContain('@/routes/registry')
+      expect(found, path).toContain('@/platform/http/routeRegistry')
       for (const specifier of found) {
         if (specifier.startsWith('.')) {
           // 相对路径必须留在本模块内，且不碰适配层。

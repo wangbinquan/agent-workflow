@@ -1,12 +1,17 @@
-## 2026-12-04 RFC-640 HTTP 操作机制归 platform/http（Draft：三件套已写、设计门进行中；`design/RFC-640-http-operation-machinery-into-platform/`）
+## 2026-12-04 RFC-640 HTTP 操作机制归 platform/http（In Progress：实现与用例已写完，设计门与实现门已过，待 CI；`design/RFC-640-http-operation-machinery-into-platform/`）
 
 - **来由**：RFC-294 S14 第三步。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
 - **范围**：
-  - `routes/registry.ts`、`routes/operationRoute.ts` 迁入 `platform/http`；
-  - 新增 `platform/contracts/requestPrincipal.ts` 与 `platform/http/requestPrincipal.ts`，`platform/` 不再取 legacy `auth/`；
-  - `routes/operationAuthority.ts` 的三个函数归 identity-access 的 `public/participants`（platform 不得取模块）。
-- **预期计数**：legacy 横向文件 17 → 14。
-
+  - `routes/registry.ts`、`routes/operationRoute.ts` 迁入 `platform/http`（`routeRegistry.ts`、`operationRoute.ts`）；
+  - 新增 `platform/http/requestPrincipal.ts`：platform 读的请求主体四项、上下文键常量与取用函数；`platform/` 不再取 legacy `auth/`；
+  - `routes/operationAuthority.ts` 删除：请求授权直接调已注入绑定的 `authorityForLegacyProjection`，操作授权是 `DirectAuthorityBinding`
+    新增的方法（以值转出会让 5 个 context 多出越 DAG 的值边，设计门 B1）。
+- **计数**（工作树实测）：legacy 横向文件 17 → 14；其余计数不变；`counts.json` 收紧。
+- **两道门**：设计门 1 阻断 6 应修 5 小项、实现门 1 应修 4 小项，全部采纳（design §7、§8）。
+- **集中验证**：
+  - 623 个选出的用例文件四路并行：查出 `rfc440` 的依赖白名单（已修）；`rfc632` 一例负载失败，单独 11/11；
+  - `route-error-code-coverage` 在临时 index 上 4/4。
+- **接手须知**：`resourceAcl`、`auth/actor`、`auth/tokenRedaction` 是 S14 下一步；`RequestPrincipal` 届时按 `actorOf` 的去向扩充。
 ## 2026-12-04 RFC-639 identity-access 的认证一族归位（Done；`1a8b35b86`；`design/RFC-639-identity-access-authentication-family/`）
 
 - **来由**：RFC-294 S14 第二步。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。

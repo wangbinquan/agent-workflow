@@ -250,6 +250,12 @@ export class DirectAuthorityRuntime implements DirectAuthorityAdmission, DirectA
   legacyProjectionForAuthority(authority: DirectRequestAuthority): DirectAuthenticatedAuthority {
     return this.registry.directClaim(authority).actor
   }
+
+  authenticatedAuthorityForLegacyProjection(
+    projection: AuthenticatedAuthoritySnapshot,
+  ): DirectAuthenticatedAuthority {
+    return this.legacyProjectionForAuthority(this.authorityForLegacyProjection(projection))
+  }
 }
 
 export class DirectOperationContextFactory

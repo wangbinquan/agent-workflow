@@ -1,7 +1,7 @@
 // RFC-360: HTTP decoding and response mapping; runtime management owns every use case.
 import type { Hono } from 'hono'
 import { z } from 'zod'
-import { registerRoute } from '@/routes/registry'
+import { registerRoute } from '@/platform/http/routeRegistry'
 import { actorOf } from '@/auth/actor'
 import { ValidationError } from '@/platform/errors/domainErrors'
 import type { RuntimeKind } from '@/modules/runtime-management/public/types'

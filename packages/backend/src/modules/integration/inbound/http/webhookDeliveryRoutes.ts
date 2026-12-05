@@ -12,7 +12,7 @@ import { z } from 'zod'
 import { CodeHostEventTypeSchema, WEBHOOK_DELIVERY_STATUSES } from '@agent-workflow/shared'
 
 import { actorOf } from '@/auth/actor'
-import { registerRoute } from '@/routes/registry'
+import { registerRoute } from '@/platform/http/routeRegistry'
 import { ConflictError, NotFoundError } from '@/platform/errors/domainErrors'
 import type { WebhookDeliveryRuntime } from '../../application/ports/webhookDeliveryRuntime'
 import type { WebhookDeliveryReplay } from '../../application/replayWebhookDelivery'

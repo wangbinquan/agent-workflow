@@ -16,7 +16,7 @@ import { z } from 'zod'
 import { SETTINGS_NUMERIC_BOUNDS, type Config } from '@agent-workflow/shared'
 
 import { actorOf } from '@/auth/actor'
-import { registerRoute } from '@/routes/registry'
+import { registerRoute } from '@/platform/http/routeRegistry'
 import type { TaskArchiveMaintenanceCommand } from '../../application/ports/taskArchiveMaintenanceCommand'
 import { ValidationError } from '@/platform/errors/domainErrors'
 import { safeJsonOrEmpty } from '@/platform/http/requestParsing'

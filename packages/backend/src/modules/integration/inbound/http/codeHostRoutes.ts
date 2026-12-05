@@ -16,7 +16,7 @@ import {
 } from '@agent-workflow/shared'
 import { actorOf } from '@/auth/actor'
 import type { CodeHostConnectionAdministration } from '../../application/ports/codeHostConnections'
-import { registerRoute } from '@/routes/registry'
+import { registerRoute } from '@/platform/http/routeRegistry'
 import { NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import { safeJsonOrEmpty, safeJsonOrThrowInvalid } from '@/platform/http/requestParsing'
 

@@ -19,7 +19,7 @@
 // 豁免糊住。这里只钉住 finding 真正指认的那一件事。
 
 import { describe, expect, test } from 'bun:test'
-import { allRouteMeta } from '@/routes/registry'
+import { allRouteMeta } from '@/platform/http/routeRegistry'
 import { buildContractHarness } from '../contracts/harness'
 
 /** 通用（类型无关）的 Digital Employee OS 路由前缀。 */

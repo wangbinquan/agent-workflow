@@ -16,7 +16,11 @@ import { describe, expect, test, beforeEach } from 'bun:test'
 import { Hono, type MiddlewareHandler } from 'hono'
 import { buildActor, type Actor } from '@/auth/actor'
 import { errorHandler } from '@/platform/errors/domainErrors'
-import { registerRoute, resetRouteMetaRegistry, type RouteMeta } from '@/routes/registry'
+import {
+  registerRoute,
+  resetRouteMetaRegistry,
+  type RouteMeta,
+} from '@/platform/http/routeRegistry'
 
 const OK = () => new Response('ok')
 

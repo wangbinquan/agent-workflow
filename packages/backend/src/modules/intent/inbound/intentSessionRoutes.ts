@@ -37,7 +37,7 @@ import {
 import { z } from 'zod'
 import { utf16MaxLength } from '@agent-workflow/shared'
 import { actorOf, type Actor } from '@/auth/actor'
-import { registerRoute } from '@/routes/registry'
+import { registerRoute } from '@/platform/http/routeRegistry'
 import type { Config } from '@agent-workflow/shared'
 import { NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import type { IntentSessionEventPublisher } from '@/modules/intent/ports/intentSessionEvents'
@@ -86,7 +86,6 @@ import {
   submitIntentWorkingSetChange,
 } from '@/modules/intent/application/workingSet'
 import type { DirectAuthorityBinding } from '@/modules/identity-access/public/participants'
-import { directRequestAuthority } from '@/routes/operationAuthority'
 
 const IntentListCursorSchema = z
   .object({ updatedAt: z.number().int().min(0), id: z.string().min(1).check(utf16MaxLength(128)) })
@@ -752,7 +751,7 @@ export function mountIntentSessionRoutes(app: Hono, deps: IntentSessionRouteDepe
         })
       }
       const actor = actorOf(c)
-      const authority = directRequestAuthority(deps.directAuthority, actor)
+      const authority = deps.directAuthority.authorityForLegacyProjection(actor)
       const receipt = await deps.intentApply.apply({
         actor,
         authority,

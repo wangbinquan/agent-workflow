@@ -19,7 +19,7 @@ import {
 } from '@agent-workflow/shared'
 import type { Hono } from 'hono'
 import { actorOf } from '@/auth/actor'
-import { registerRoute, registerRouteMiddleware } from '@/routes/registry'
+import { registerRoute, registerRouteMiddleware } from '@/platform/http/routeRegistry'
 import { captureDeleteSnapshot } from '@/platform/http/deleteSnapshot'
 import { assertDeleteConfirm, readDeleteBody } from '@/platform/http/deleteConfirm'
 import {

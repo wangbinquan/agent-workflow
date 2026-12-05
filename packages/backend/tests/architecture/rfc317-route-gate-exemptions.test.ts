@@ -17,7 +17,7 @@
 //   · `EXEMPT_MOUNTS` 导出并在这里**冻结**：涨它变成一次有署名的编辑。
 
 import { describe, expect, test } from 'bun:test'
-import { EXEMPT_MOUNTS, allRouteMeta } from '@/routes/registry'
+import { EXEMPT_MOUNTS, allRouteMeta } from '@/platform/http/routeRegistry'
 import { buildContractHarness } from '../contracts/harness'
 
 describe('RFC-317 T53 —— 路由门豁免被冻结', () => {

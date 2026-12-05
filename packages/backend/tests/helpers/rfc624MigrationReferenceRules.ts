@@ -877,6 +877,19 @@ export const RFC639_RULE: MigrationReferenceRule = {
   oldPrefixes: ['auth/application/', 'auth/infrastructure/', 'auth/oidc/'],
 }
 
+export const RFC640_OLD = [
+  'routes/registry',
+  'routes/operationRoute',
+  'routes/operationAuthority',
+] as const
+
+export const RFC640_RULE: MigrationReferenceRule = {
+  id: 'RFC-640',
+  sourceFile: 'packages/backend/tests/rfc640-http-operation-machinery-boundary.test.ts',
+  title: '没有文件再经任何写法取旧的路由登记表、操作路由或授权辅助文件',
+  oldPaths: RFC640_OLD,
+}
+
 export const MIGRATION_REFERENCE_RULES: readonly MigrationReferenceRule[] = [
   RFC571_RULE,
   RFC572_RULE,
@@ -910,6 +923,7 @@ export const MIGRATION_REFERENCE_RULES: readonly MigrationReferenceRule[] = [
   RFC622_RULE,
   RFC638_RULE,
   RFC639_RULE,
+  RFC640_RULE,
 ] as const
 
 export const RFC575_UTIL_REMAINDER: string[] = [

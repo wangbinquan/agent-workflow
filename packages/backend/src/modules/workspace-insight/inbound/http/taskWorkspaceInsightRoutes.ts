@@ -10,7 +10,7 @@
 import type { Hono } from 'hono'
 import { structuralScopeSchema, type Config } from '@agent-workflow/shared'
 import { actorOf, type Actor } from '@/auth/actor'
-import { registerRoute } from '@/routes/registry'
+import { registerRoute } from '@/platform/http/routeRegistry'
 import { NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import { safeJsonOrEmpty } from '@/platform/http/requestParsing'
 import type { TaskRouteOperations } from '@/modules/task-execution/public/commands'

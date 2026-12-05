@@ -3,7 +3,7 @@ import { z } from 'zod'
 
 import type { ExecutionContractParticipant } from '@/modules/execution-contract/public/types'
 import { parseExecutionContractRef } from '../../domain/model'
-import { registerRoute } from '@/routes/registry'
+import { registerRoute } from '@/platform/http/routeRegistry'
 import { ValidationError } from '@/platform/errors/domainErrors'
 
 const agentCandidateRequestSchema = z

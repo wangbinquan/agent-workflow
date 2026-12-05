@@ -70,7 +70,6 @@ import {
 import { mountClarifyRoutes } from '@/modules/collaboration/inbound/http/clarifyRoutes'
 import { mountWellKnownRoutes } from '@/modules/system-operations/inbound/http/docsRoutes'
 import { mountHealthRoutes } from '@/modules/system-operations/inbound/http/healthRoutes'
-import { directOperationAuthority } from '@/routes/operationAuthority'
 import { mountOverviewRoutes } from '@/modules/system-operations/inbound/http/overviewRoutes'
 import { mountReviewRoutes } from '@/modules/collaboration/inbound/http/reviewRoutes'
 import { mountTaskCatalogRoutes } from '@/modules/task-catalog/inbound/http/taskCatalogRoutes'
@@ -272,7 +271,8 @@ export async function createProductionPerformanceApplication(
       )
       mountWorkgroupTaskRoutes(app, {
         module: workgroupTaskRoom,
-        authorityFor: (actor) => directOperationAuthority(identityAccess.directAuthority, actor),
+        authorityFor: (actor) =>
+          identityAccess.directAuthority.authenticatedAuthorityForLegacyProjection(actor),
       })
       mountTaskCatalogRoutes(app, taskCatalog)
       mountReviewRoutes(app, collaboration, appHome)

@@ -184,6 +184,14 @@ export interface DirectQueryContextFactory {
 export interface DirectAuthorityBinding {
   authorityForLegacyProjection(projection: AuthenticatedAuthoritySnapshot): DirectRequestAuthority
   legacyProjectionForAuthority(authority: DirectRequestAuthority): DirectAuthenticatedAuthority
+  /**
+   * RFC-640: authentication already registered this exact compatibility projection at the credential edge; resolve the
+   * original handle / projection pair by object identity (the former `routes/operationAuthority.ts` helper, which no
+   * context may import as a value).
+   */
+  authenticatedAuthorityForLegacyProjection(
+    projection: AuthenticatedAuthoritySnapshot,
+  ): DirectAuthenticatedAuthority
 }
 
 /** Credential/inherited adapters receive current account facts, never a token secret or Actor. */

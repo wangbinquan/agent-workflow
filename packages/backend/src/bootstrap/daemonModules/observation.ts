@@ -10,7 +10,6 @@ import { composeSystemAgentObservations } from '@/modules/task-execution/composi
 import { createRuntimeSessionLeaseOperations } from '@/modules/task-execution/composition/taskExecutionPersistence'
 import { type LocalMcpDiagnosticRunFixture } from '@/modules/task-execution/composition/localMcpDiagnosticRunner'
 import { composeLocalMcpDiagnosticRunnerSelection } from '../runFamilyProviders'
-import { directOperationAuthority } from '@/routes/operationAuthority'
 import { mcpOperationCoordinator } from '@/modules/resource-catalog/composition'
 import type { McpProbeEnvironment } from '@/modules/resource-catalog/composition/mcpProbeOperations'
 import type { DeploymentSelections } from '../deploymentProfile'
@@ -110,9 +109,12 @@ export function composeDaemonObservationModules(input: DaemonObservationInput) {
       const actor = await input.daemonActor('mcp-runtime-test-authority-not-admitted')
       return input
         .mcpCatalog()
-        .queries.get(directOperationAuthority(identityAccess.directAuthority, actor), {
-          id: mcpId,
-        })
+        .queries.get(
+          identityAccess.directAuthority.authenticatedAuthorityForLegacyProjection(actor),
+          {
+            id: mcpId,
+          },
+        )
     },
     loadRuntime: (name) => runtimeRegistry.getRuntime(name),
     configuration: input.configuration,

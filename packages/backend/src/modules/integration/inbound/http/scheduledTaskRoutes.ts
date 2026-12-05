@@ -19,7 +19,7 @@ import type { ScheduledTask } from '@agent-workflow/shared'
 import type { Hono } from 'hono'
 
 import { actorOf, type Actor } from '@/auth/actor'
-import { registerRoute } from '@/routes/registry'
+import { registerRoute } from '@/platform/http/routeRegistry'
 import { captureDeleteSnapshot } from '@/platform/http/deleteSnapshot'
 import { assertTokenDeleteConfirm, readDeleteBody } from '@/platform/http/deleteConfirm'
 import {
@@ -39,7 +39,6 @@ import { canEditAccess, canGovernAccess } from '@/modules/resource-catalog/publi
 import { ForbiddenError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import { safeJsonOrThrowInvalid } from '@/platform/http/requestParsing'
 import type { DirectAuthorityBinding } from '@/modules/identity-access/public/participants'
-import { directRequestAuthority } from '@/routes/operationAuthority'
 import type { BuildScheduleLaunch } from '../../application/ports/scheduledLaunch'
 
 /**
@@ -127,7 +126,7 @@ export function mountScheduledTaskRoutes(
     const actor = actorOf(c)
     return Object.freeze({
       actor,
-      authority: directRequestAuthority(deps.identityAccess.directAuthority, actor),
+      authority: deps.identityAccess.directAuthority.authorityForLegacyProjection(actor),
       resources: deps.scheduledTaskRuntime.integrationTriggerResources,
       taskExecutionResources: deps.identityAccess.taskExecutionResources,
     })

@@ -18,7 +18,7 @@
 
 import type { Hono } from 'hono'
 import type { ApplicationConfigurationQueries } from '@/modules/system-operations/public/queries'
-import { registerRoute } from '@/routes/registry'
+import { registerRoute } from '@/platform/http/routeRegistry'
 import { PLANTUML_SOURCE_MAX, hostOf, renderPlantuml } from '@/platform/http/plantuml'
 import { DomainError } from '@/platform/errors/domainErrors'
 

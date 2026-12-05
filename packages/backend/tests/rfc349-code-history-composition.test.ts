@@ -20,7 +20,7 @@ import type {
   SqlRows,
 } from '@/platform/persistence/postgresqlRuntime'
 import { mountCodeRoutes } from '@/modules/code-capability/composition/routes'
-import { resetRouteMetaRegistry } from '@/routes/registry'
+import { resetRouteMetaRegistry } from '@/platform/http/routeRegistry'
 import { errorHandler } from '@/platform/errors/domainErrors'
 import { persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 

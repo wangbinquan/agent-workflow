@@ -37,7 +37,7 @@ import {
   mountCapabilityTemplateRoutes,
   type CapabilityTemplateRouteDeps,
 } from '../src/modules/code-capability/composition/routes'
-import { resetRouteMetaRegistry } from '../src/routes/registry'
+import { resetRouteMetaRegistry } from '../src/platform/http/routeRegistry'
 import {
   canViewResource,
   filterVisibleRows,

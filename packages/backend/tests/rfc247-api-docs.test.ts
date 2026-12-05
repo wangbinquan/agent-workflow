@@ -16,7 +16,7 @@ import { createSession } from './helpers/auth/sessionStore'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
 import type { ProviderHttpApplicationScope } from './helpers/providerHttpApplicationScope'
-import { registerRoute, resetRouteMetaRegistry } from '../src/routes/registry'
+import { registerRoute, resetRouteMetaRegistry } from '../src/platform/http/routeRegistry'
 import { buildApiDocs, clientSnippets, wellKnownMcp } from '../src/platform/operations/apiDocs'
 import { createUser } from './helpers/userFixture'
 

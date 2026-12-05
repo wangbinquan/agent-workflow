@@ -6,7 +6,7 @@ import { z } from 'zod'
 
 import { actorOf } from '@/auth/actor'
 import type { EventCenterModule } from '../../application/ports/eventCenterModule'
-import { registerRoute } from '@/routes/registry'
+import { registerRoute } from '@/platform/http/routeRegistry'
 import { ConflictError, ForbiddenError } from '@/platform/errors/domainErrors'
 import { safeJsonOrEmpty } from '@/platform/http/requestParsing'
 import { jsonDocumentResponse } from '@/platform/http/jsonDocument'

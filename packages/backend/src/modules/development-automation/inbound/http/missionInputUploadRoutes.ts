@@ -11,7 +11,7 @@ import { join } from 'node:path'
 import type { Hono } from 'hono'
 
 import { actorOf } from '@/auth/actor'
-import { registerRoute } from '@/routes/registry'
+import { registerRoute } from '@/platform/http/routeRegistry'
 import type { MissionInputUploadOperations } from '../../application/missionInputUploadOperations'
 import { ValidationError } from '@/platform/errors/domainErrors'
 

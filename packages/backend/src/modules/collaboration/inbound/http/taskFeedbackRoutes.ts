@@ -10,7 +10,7 @@
 
 import { TaskFeedbackCreateSchema } from '@agent-workflow/shared'
 import type { Context, Hono } from 'hono'
-import { registerRoute } from '@/routes/registry'
+import { registerRoute } from '@/platform/http/routeRegistry'
 import { actorOf } from '@/auth/actor'
 import type { CollaborationCommandContext } from '@/modules/collaboration/public/types'
 import {

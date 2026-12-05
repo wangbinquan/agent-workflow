@@ -23,7 +23,8 @@ const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..', '..')
 const SRC = 'packages/backend/src/'
 const MODULE = SRC + 'modules/run-observability/'
 const CONTRACT = SRC + 'platform/contracts/processFacts.ts'
-const REGISTRY = SRC + 'routes/registry.ts'
+// RFC-640: the route registry moved into platform/http.
+const REGISTRY = SRC + 'platform/http/routeRegistry.ts'
 
 const OWN_TABLES = new Set([
   'observationCalls',

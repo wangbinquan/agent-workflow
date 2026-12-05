@@ -11,8 +11,7 @@ import type { Hono } from 'hono'
 
 import { actorOf, type Actor } from '@/auth/actor'
 import type { DirectAuthorityBinding } from '@/modules/identity-access/public/participants'
-import { directOperationAuthority } from '@/routes/operationAuthority'
-import { registerOperationRoute } from '@/routes/operationRoute'
+import { registerOperationRoute } from '@/platform/http/operationRoute'
 import {
   createDevelopmentActivityOperation,
   type DevelopmentActivityOperations,
@@ -42,7 +41,7 @@ export function mountDevelopmentCaseRoutes(app: Hono, routes: DevelopmentCaseRou
     executionGroup: 'digital-employee',
     tokenAccess: 'never',
     decode: () => ({}),
-    context: (c) => directOperationAuthority(routes.activity.contexts, actorOf(c)),
+    context: (c) => routes.activity.contexts.authenticatedAuthorityForLegacyProjection(actorOf(c)),
     encode: (c, output) => c.json(output),
   })
 }

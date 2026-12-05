@@ -16,7 +16,7 @@ import { bootImplementation, bootDeclaration } from './helpers/daemonProgramSour
 // 数字员工执行走 `composeDigitalEmployeeExecution` 的 `startDeps` 依赖链。
 //
 // 判据：①正式 admit 出来的 daemon 身份，能同时穿过两种生产接线（`authorityFor` 用的
-// `directOperationAuthority`、`resourceAuthorityFor` 用的 `authorityForLegacyProjection`），
+// `authenticatedAuthorityForLegacyProjection`（RFC-640 前是 `directOperationAuthority`）、`resourceAuthorityFor` 用的 `authorityForLegacyProjection`），
 // 且账号事实与那个常量当年声称的完全一致（`__system__` / admin / daemon）；②当年那个手捏
 // 常量**确实**会被同一个注册表拒掉——把「为什么不能手捏」钉进测试而不是靠注释；③daemon
 // 组合根不许再退回手捏。
@@ -37,7 +37,6 @@ import {
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
-import { directOperationAuthority, directRequestAuthority } from '../src/routes/operationAuthority'
 
 const DAEMON_SOURCE = resolve(import.meta.dir, '..', 'src', 'bootstrap', 'daemonApplication.ts')
 
@@ -73,10 +72,12 @@ describeEachProvider('RFC-349 — PostgreSQL daemon 的系统身份', (harness) 
 
     const actor = actorOfDirectAuthority(identity!)
     // `authorityFor` 那一路（validationContext / loadExistingAgentIds / agents.get / workflows.get）
-    expect(() => directOperationAuthority(identityAccess.directAuthority, actor)).not.toThrow()
+    expect(() =>
+      identityAccess.directAuthority.authenticatedAuthorityForLegacyProjection(actor),
+    ).not.toThrow()
     // `resourceAuthorityFor` 那一路（数字员工 launch）
     expect(() => identityAccess.directAuthority.authorityForLegacyProjection(actor)).not.toThrow()
-    expect(() => directRequestAuthority(identityAccess.directAuthority, actor)).not.toThrow()
+    expect(() => identityAccess.directAuthority.authorityForLegacyProjection(actor)).not.toThrow()
 
     // 换掉常量不能顺手换掉身份：这些正是四条消费路径读的账号事实。
     expect(actor.user.id).toBe(SYSTEM_USER_ID)
@@ -88,7 +89,7 @@ describeEachProvider('RFC-349 — PostgreSQL daemon 的系统身份', (harness) 
   test('手捏的系统投影正是注册表要拒的那种', async () => {
     const handBuilt = handBuiltSystemActor()
     expect(
-      () => directOperationAuthority(identityAccess.directAuthority, handBuilt),
+      () => identityAccess.directAuthority.authenticatedAuthorityForLegacyProjection(handBuilt),
       '手捏投影居然被接受了 ⇒ 上面那条「必须正式 admit」的判据失去意义',
     ).toThrow('foreign-legacy-actor-projection')
     expect(() => identityAccess.directAuthority.authorityForLegacyProjection(handBuilt)).toThrow(

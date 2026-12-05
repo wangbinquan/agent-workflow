@@ -18,7 +18,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { ENDPOINTS, type HttpMethod } from './contracts/registry'
 import { CALL_WILDCARD, callIsRegistered, compilePatterns } from './architecture/routeMatch'
-import { EXEMPT_MOUNTS } from '../src/routes/registry'
+import { EXEMPT_MOUNTS } from '../src/platform/http/routeRegistry'
 
 const ROUTES_DIR = resolve(import.meta.dir, '..', 'src', 'routes')
 const MODULES_DIR = resolve(import.meta.dir, '..', 'src', 'modules')
@@ -174,10 +174,6 @@ function discoverRoutes(): DiscoveredRoute[] {
 function discoverNonLiteralMounts(): string[] {
   const out: string[] = []
   for (const f of listRouteFiles()) {
-    // RFC-344: this is the generic adapter itself. Its non-literal
-    // `registerRoute(... binding.path ...)` is reconstructed from the literal
-    // registerOperationRoute call sites above, so it is not an uncovered mount.
-    if (basename(f) === 'operationRoute.ts') continue
     const src = stripLineComments(readFileSync(f, 'utf-8'))
     const re = /\bapp\.(get|post|put|delete|patch)\s*\(\s*([^'"\s)])/g
     let m: RegExpExecArray | null
@@ -348,7 +344,7 @@ describe('API contract registry coverage', () => {
       return 'GET'
     }
     // RFC-319 B74 —— `EXEMPT_MOUNTS` 里的路径**按构造**进不了这份注册表：它们是
-    // 「有意不作为 API 端点」的挂载（`src/routes/registry.ts` 的名单），没有声明、
+    // 「有意不作为 API 端点」的挂载（`src/platform/http/routeRegistry.ts` 的名单），没有声明、
     // 也就没有合同条目。于是 e2e 里一旦出现它们的 URL，这条守卫必然误报——而误报的
     // 修法只有两种：往注册表里塞一条与那份名单直接矛盾的假条目，或者把 spec 里的
     // 字面量拆开躲过正则。两种都是拿判据换绿。

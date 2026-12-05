@@ -10,8 +10,8 @@ import {
 import type { TokenAuditView } from './authRoutes'
 import { actorOf, type Actor } from '@/auth/actor'
 import type { AuthRuntime } from '../../application/authRuntime'
-import { registerRoute } from '@/routes/registry'
-import { registerOperationRoute } from '@/routes/operationRoute'
+import { registerRoute } from '@/platform/http/routeRegistry'
+import { registerOperationRoute } from '@/platform/http/operationRoute'
 import {
   ConflictError,
   ForbiddenError,
@@ -26,7 +26,6 @@ import type {
 } from '../../public/participants'
 import type { IdentityUserOperations } from '../../public/operations'
 import { UserAccessError } from '../../domain/userAccessError'
-import { directRequestAuthority } from '@/routes/operationAuthority'
 
 interface UserRouteIdentityAccess {
   readonly contexts: DirectCommandContextFactory & DirectQueryContextFactory
@@ -229,14 +228,14 @@ export function mountUserRoutes(
 
 function queryContext(factory: UserRouteIdentityAccess, actor: Actor) {
   return factory.contexts.queryFromAuthority(
-    directRequestAuthority(factory.directAuthority, actor),
+    factory.directAuthority.authorityForLegacyProjection(actor),
     'http',
   )
 }
 
 function commandContext(factory: UserRouteIdentityAccess, actor: Actor) {
   return factory.contexts.fromAuthority(
-    directRequestAuthority(factory.directAuthority, actor),
+    factory.directAuthority.authorityForLegacyProjection(actor),
     'http',
   )
 }

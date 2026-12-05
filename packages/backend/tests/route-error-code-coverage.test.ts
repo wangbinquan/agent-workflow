@@ -80,6 +80,9 @@ const routeFiles = [
   // 而真正的危害是反过来的——搬走之后这些分支就再也不受本守卫约束了。
   // 缩小语料 = 静默丢掉压力，正是本文件开头那段注释在防的事。
   ...trackedFiles('packages/backend/src/modules/*/inbound/*.ts'),
+  // RFC-640：路由登记表与操作路由搬进 platform/http；闸门抛的 `token-forbidden-route` 与 `token-mcp-only` 只在登记表里，语料跟着走。
+  ...trackedFiles('packages/backend/src/platform/http/routeRegistry.ts'),
+  ...trackedFiles('packages/backend/src/platform/http/operationRoute.ts'),
   // RFC-396: the graph HTTP adapter moved from inbound/http to its owner's
   // infrastructure/http layer. Keep its existing route error coverage intact.
   ...trackedFiles(

@@ -20,7 +20,7 @@
 // 变成**只减不增**的账本——今天谁都说不出「我们有多少端点没有契约」。
 
 import { describe, expect, test } from 'bun:test'
-import { allRouteMeta } from '@/routes/registry'
+import { allRouteMeta } from '@/platform/http/routeRegistry'
 import { buildContractHarness } from '../contracts/harness'
 import { ENDPOINTS } from '../contracts/registry'
 
