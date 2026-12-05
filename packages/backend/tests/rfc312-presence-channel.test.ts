@@ -19,7 +19,7 @@ import { createInMemoryDb } from '../src/db/client'
 import { checkUpgradeGate, WS_CHANNELS, type WsConnectionData } from '../src/ws/registry'
 import { composeIdentityAccess } from '../src/modules/identity-access/composition'
 import { admitWsIdentity } from './helpers/identityAccessWs'
-import { STUB_REALTIME_RUNTIME } from './helpers/realtimeRuntime'
+import { STUB_REALTIME_RUNTIME, stubRealtimeCredential } from './helpers/realtimeRuntime'
 
 /**
  * 必须真的把用户行写进库：`sendJson` 会先过 RFC-305 的出站 fence
@@ -55,7 +55,7 @@ function fakeWs(identity: Awaited<ReturnType<typeof admitWsIdentity>>): {
     identityAccess: identity.identityAccess,
     channels: STUB_REALTIME_RUNTIME.channels,
     credentials: STUB_REALTIME_RUNTIME.credentials,
-    credential: { kind: 'session', hash: 'h', expiresAt: null },
+    credential: stubRealtimeCredential({ kind: 'session', hash: 'h', expiresAt: null }),
     closing: false,
     revalidating: false,
     upgradeEpoch: 0,
@@ -142,7 +142,7 @@ describe('rfc312 /ws/presence channel', () => {
     const identityAccess = composeIdentityAccess(db)
     const { getUserPresence } = identityAccess
     const { ws, sent } = fakeWs(await admitWsIdentity(identityAccess, 'bot', 'pat'))
-    ws.data.credential = { kind: 'pat', hash: 'h', expiresAt: null }
+    ws.data.credential = stubRealtimeCredential({ kind: 'pat', hash: 'h', expiresAt: null })
 
     await WS_CHANNELS.presence.onOpenExtra?.(
       ws,

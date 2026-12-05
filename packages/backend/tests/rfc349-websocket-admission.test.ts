@@ -8,7 +8,11 @@ import { liveConnectionCount, resetConnectionsForTest } from '../src/ws/connecti
 import { buildWebSocketAdapter, WS_CLOSE_PROVIDER_TRANSITION } from '../src/ws/server'
 import type { WsConnectionData } from '../src/ws/registry'
 import { stubIdentityAccessWsBinding } from './helpers/identityAccessWs'
-import { STUB_REALTIME_CHANNELS, STUB_REALTIME_CREDENTIALS } from './helpers/realtimeRuntime'
+import {
+  STUB_REALTIME_CHANNELS,
+  STUB_REALTIME_CREDENTIALS,
+  stubRealtimeCredential,
+} from './helpers/realtimeRuntime'
 
 const ACTOR = buildActor({
   user: {
@@ -31,7 +35,7 @@ const REALTIME: RealtimeRuntime = Object.freeze({
       return {
         actor: ACTOR,
         authority: AUTHORITY,
-        credential: Object.freeze({ kind: 'session' as const, hash: 'hash', expiresAt: null }),
+        credential: stubRealtimeCredential({ kind: 'session', hash: 'hash', expiresAt: null }),
       }
     },
     async reresolve() {

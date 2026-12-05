@@ -6,10 +6,10 @@
 //   - system-operations 执行权端口的 `unavailableGroups` 从 `Partial<Record<…>>` 改成键集闭合的映射类型（RFC-606 规则三），
 //     `onLost` 返回的取消函数从匿名函数类型改成具名可调用接口 `ExecutionAuthorityUnsubscribe`（RFC-402 `TaskExecutionPermitRelease`
 //     的写法；运行期仍是函数）。
-// 余下三条（WebSocket 凭据句柄、两处事务句柄）归 RFC-647。
+// 余下三条（WebSocket 凭据句柄、两处事务句柄）归 RFC-647；RFC-647 收了凭据句柄，两处事务句柄归 RFC-648。
 //
 // 锁四件事：
-// ① 全仓 public 面的偏差恰好是余下三条（与 preflight 的 `PUBLIC_SURFACE_DEBT` 同一语料）；五条已收的不再出现。
+// ① 全仓 public 面的偏差恰好是余下两条（与 preflight 的 `PUBLIC_SURFACE_DEBT` 同一语料）；五条已收的不再出现。
 // ② 每处的新形状（语法树判定）。
 // ③ 检测器对每种形状两边都认得：旧形状记债、新形状不记。
 // ④ 负对照：③ 本身就是伪造源码上的正反判定。
@@ -68,14 +68,13 @@ const SETTLED = [
   'modules/system-operations/application/ports/executionAuthority.ts#ExecutionAuthorityPort: forbidden type Partial',
   'modules/system-operations/application/ports/executionAuthority.ts#ExecutionAuthorityPort: unsafe/open type FunctionType',
 ]
-const REMAINING_FOR_RFC647 = [
-  'modules/identity-access/public/participants.ts#WebSocketCredential: unsafe/open type ObjectKeyword',
+const REMAINING_FOR_RFC648 = [
   'modules/resource-catalog/application/intent/artifactOwners.ts#IntentSkillArtifactOwner: forbidden type import @/platform/persistence/persistenceDb#PersistenceTx',
   'modules/source-control/infrastructure/repositoryScopeAuthorization.ts#repositoryScopeExistenceReads: forbidden type import @/platform/persistence/persistenceDb#PersistenceTx',
 ]
 
 describe('RFC-646 ① —— 全仓 public 面', () => {
-  test('偏差恰好是留给 RFC-647 的三条，五条已收的不再出现', () => {
+  test('偏差恰好是留给 RFC-648 的两条，五条已收的不再出现', () => {
     // Each root is floored on its own, so moving one of them away fails here instead of shrinking the scan.
     const modules = unitsUnder(join(SRC, 'modules'))
     const shared = unitsUnder(resolve(REPO_ROOT, 'packages', 'shared', 'src'))
@@ -86,7 +85,7 @@ describe('RFC-646 ① —— 全仓 public 面', () => {
     const corpus = [...modules, ...shared, ...platform]
     const found = publicSurfaceViolations(corpus)
     expect(found.filter((line) => SETTLED.includes(line))).toEqual([])
-    expect([...found].sort()).toEqual([...REMAINING_FOR_RFC647].sort())
+    expect([...found].sort()).toEqual([...REMAINING_FOR_RFC648].sort())
   }, 120_000)
 })
 

@@ -8,6 +8,7 @@
 // bootstrap token cannot replace the platform identity.
 import { ForbiddenError, UnauthorizedError } from '@/platform/errors/domainErrors'
 import { createInFlightCoalescer } from '@/platform/contracts/inFlight'
+import { mintOpaqueIdentity } from '@/platform/contracts/opaqueIdentity'
 import { PAT_TOKEN_PREFIX } from '@agent-workflow/shared'
 import type { AuthRuntime } from '../../application/authRuntime'
 import type { AdmittedPatCredential } from '../../public/participants'
@@ -17,6 +18,7 @@ import type {
   DirectAuthorityIdentity,
   HttpAuthenticationParticipant,
   WebSocketAuthenticationParticipant,
+  WebSocketCredential,
 } from '../../public/participants'
 import type { ExternalIdentityProvisioning } from '../externalIdentityProvisioning'
 import type { DirectAuthorityAdmissionRuntime } from '../local/localCredentialAdmission'
@@ -30,6 +32,10 @@ interface CrewStationWebSocketCredential {
   readonly kind: 'crewstation'
   readonly userId: string
 }
+
+type CrewStationCredentialData =
+  | CrewStationWebSocketCredential
+  | { readonly kind: 'crewstation-rejected' }
 
 export interface CrewStationCredentialAdapters {
   readonly http: HttpAuthenticationParticipant
@@ -120,14 +126,18 @@ export function createCrewStationCredentialAdapters(input: {
     },
   } satisfies HttpAuthenticationParticipant)
 
+  // RFC-647: the data of every handle this adapter issued, keyed by the handle's identity.
+  const issued = new WeakMap<WebSocketCredential, CrewStationCredentialData>()
+  const issue = (data: CrewStationCredentialData): WebSocketCredential => {
+    const credential = mintOpaqueIdentity<'websocket-credential'>()
+    issued.set(credential, data)
+    return credential
+  }
   const webSocket = Object.freeze({
     async resolveUpgrade(request) {
       const admission = await admit(request.header(CREWSTATION_IDENTITY_HEADER))
       if (admission.kind === 'admitted') {
-        const credential: CrewStationWebSocketCredential = {
-          kind: 'crewstation',
-          userId: admission.userId,
-        }
+        const credential = issue({ kind: 'crewstation', userId: admission.userId })
         return {
           actor: admission.identity.actor,
           authority: admission.identity.authority,
@@ -137,7 +147,7 @@ export function createCrewStationCredentialAdapters(input: {
       return {
         actor: null,
         authority: null,
-        credential: Object.freeze({ kind: 'crewstation-rejected' }),
+        credential: issue({ kind: 'crewstation-rejected' }),
         rejection:
           admission.kind === 'disabled'
             ? {
@@ -155,13 +165,13 @@ export function createCrewStationCredentialAdapters(input: {
     // The upgrade token only authenticates the connection; afterwards the
     // account's current state decides, exactly like a session-backed socket.
     async reresolve(credential) {
-      const hosted = credential as Partial<CrewStationWebSocketCredential>
-      if (hosted.kind !== 'crewstation' || hosted.userId === undefined) return null
+      const hosted = issued.get(credential)
+      if (hosted?.kind !== 'crewstation') return null
       return await admitUser(hosted.userId)
     },
     revalidationKey(credential) {
-      const hosted = credential as Partial<CrewStationWebSocketCredential>
-      return `crewstation\u0000${hosted.userId ?? ''}`
+      const hosted = issued.get(credential)
+      return `crewstation\u0000${hosted?.kind === 'crewstation' ? hosted.userId : ''}`
     },
     expiresAt: () => null,
   } satisfies WebSocketAuthenticationParticipant)

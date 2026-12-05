@@ -3,8 +3,8 @@
 // 修复前：`tryUpgrade` 先 `resolveActor(db, token)`，再 `buildWsCredential(db, token)`，
 // 两者各跑一遍 `lookupActiveSession` ⇒ 越过活动写入合流窗口的升级会有
 // **5 读 + 2 次 `UPDATE user_sessions.last_used_at`**。
-// `ws/server.ts` 那行注释自己就写着 "Computed from the same token resolveActor just consumed"，
-// 只是没把结果传下来。合并后是 3 读 1 写，且**对所有 WS 连接生效**，不只 presence。
+// `ws/server.ts` 那行注释当时自己就写着 "Computed from the same token resolveActor just consumed"（RFC-647 起改写为
+// 签发方的不透明句柄），只是没把结果传下来。合并后是 3 读 1 写，且**对所有 WS 连接生效**，不只 presence。
 //
 // 断言口径必须写成「**越过活动写入合流窗口后，成功 session 的 tryUpgrade 认证段**」：
 // RFC-338 允许窗口内的热请求零写入；失败凭据会提前返回，

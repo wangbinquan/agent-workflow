@@ -3,7 +3,7 @@ import { composeRealtimeTaskFacts } from '@/modules/task-execution/composition'
 import { nodeRunFixture, taskFixture, workflowFixture } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { STUB_REALTIME_CREDENTIALS } from './helpers/realtimeRuntime'
+import { STUB_REALTIME_CREDENTIALS, stubRealtimeCredential } from './helpers/realtimeRuntime'
 // RFC-349 — WebSocket transport consumes one closed realtime contract; the
 // realtime query mechanics stay behind that contract's single adapter.
 //
@@ -102,7 +102,11 @@ describe('RFC-349 WebSocket provider boundary', () => {
         return {
           actor,
           authority,
-          credential: { kind: 'session', hash: 'session-hash', expiresAt: null },
+          credential: stubRealtimeCredential({
+            kind: 'session',
+            hash: 'session-hash',
+            expiresAt: null,
+          }),
         }
       },
       async reresolve() {
@@ -225,7 +229,11 @@ describe('RFC-349 WebSocket provider boundary', () => {
           channels,
           credentials,
           identityAccess,
-          credential: { kind: 'session', hash: 'shared-hash', expiresAt: null },
+          credential: stubRealtimeCredential({
+            kind: 'session',
+            hash: 'shared-hash',
+            expiresAt: null,
+          }),
           closing: false,
           revalidating: false,
           upgradeEpoch: 0,

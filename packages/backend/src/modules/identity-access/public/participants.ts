@@ -1,4 +1,5 @@
 import type { PatPurpose, Permission, Role } from '@agent-workflow/shared'
+import type { OpaqueIdentity } from '@/platform/contracts/opaqueIdentity'
 import type { ResolvedAuthoritySubject } from './types'
 
 export type DirectTransport = 'http' | 'mcp' | 'cli'
@@ -141,7 +142,7 @@ export interface HttpAuthenticationParticipant {
 }
 
 /** An adapter-owned in-memory reference; transports never inspect its shape. */
-export type WebSocketCredential = object
+export type WebSocketCredential = OpaqueIdentity<'websocket-credential'>
 
 /** Identity mechanism selected once by bootstrap, shared by upgrade, open and
  * active revalidation. Frame expiry and coalescing remain synchronous. */

@@ -23,7 +23,6 @@ import {
   WS_CHANNELS,
   installPresence,
   type WsConnectionData,
-  type WsCredential,
   type IdentityAccessWsBinding,
 } from '../src/ws/registry'
 import { buildWebSocketAdapter } from '../src/ws/server'
@@ -35,7 +34,6 @@ import {
 } from '../src/ws/connections'
 import { createUser } from './helpers/userFixture'
 import { createSession } from './helpers/auth/sessionStore'
-import { describeCredential } from '@/modules/identity-access/composition/authentication'
 
 import { createLogger } from '../src/platform/logging/logger'
 import { composeIdentityAccess } from '../src/modules/identity-access/composition'
@@ -47,7 +45,11 @@ import {
 } from './helpers/identityAccessWs'
 
 import type { DirectRequestAuthority } from '../src/modules/identity-access/public/participants'
-import { composeTestSqliteRealtimeRuntime, STUB_REALTIME_RUNTIME } from './helpers/realtimeRuntime'
+import {
+  composeTestSqliteRealtimeRuntime,
+  STUB_REALTIME_RUNTIME,
+  stubRealtimeCredential,
+} from './helpers/realtimeRuntime'
 
 function seedUser(db: ReturnType<typeof createInMemoryDb>, id: string, role = 'admin'): void {
   db.$client
@@ -85,7 +87,7 @@ function fakeWs(
     ...identity,
     channels: STUB_REALTIME_RUNTIME.channels,
     credentials: STUB_REALTIME_RUNTIME.credentials,
-    credential: { kind: 'session', hash: 'h', expiresAt: null },
+    credential: stubRealtimeCredential({ kind: 'session', hash: 'h', expiresAt: null }),
     closing: false,
     revalidating: false,
     upgradeEpoch: 0,
@@ -266,13 +268,15 @@ describe('RFC-312 实现门 —— 撤权拒绝链必须有行为锁', () => {
       .all(user.id) as Array<{ permission: string }>
     expect(granted.map((g) => g.permission)).toContain('users:presence')
     const { token } = await createSession({ db, userId: user.id })
-    const fp = describeCredential(token)
-    const credential: WsCredential =
-      fp.kind === 'daemon' ? { kind: 'daemon' } : { ...fp, expiresAt: null }
 
     const identityAccess = composeIdentityAccess(db)
     const identity = await admitWsIdentity(identityAccess, user.id)
     const realtime = composeTestSqliteRealtimeRuntime({ db, identityAccess })
+    // RFC-647: the credential is a handle the same local adapter issued at upgrade.
+    const { credential } = await realtime.credentials.resolveUpgrade({
+      url: `http://localhost/ws/presence?token=${encodeURIComponent(token)}`,
+      header: () => null,
+    })
     const closes: Array<{ code: number; reason: string }> = []
     const data: WsConnectionData = {
       channel: { kind: 'presence' },

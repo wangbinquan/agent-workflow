@@ -51,7 +51,11 @@ import {
 } from '../src/ws/registry'
 import { stubIdentityAccessWsBinding, TEST_DIRECT_AUTHORITY } from './helpers/identityAccessWs'
 import { composeIdentityAccess } from '../src/modules/identity-access/composition'
-import { composeTestSqliteRealtimeRuntime, STUB_REALTIME_RUNTIME } from './helpers/realtimeRuntime'
+import {
+  composeTestSqliteRealtimeRuntime,
+  STUB_REALTIME_RUNTIME,
+  stubRealtimeCredential,
+} from './helpers/realtimeRuntime'
 
 // RFC-222: build a REALISTIC actor (permissions resolved from the role
 // baseline) — the memory-distill-jobs gate is now a double-check (identity AND
@@ -81,9 +85,9 @@ function makeFakeWs(
     identityAccess,
     channels: STUB_REALTIME_RUNTIME.channels,
     credentials: STUB_REALTIME_RUNTIME.credentials,
-    // RFC-212 — the registry never reads these; they exist so the fixture stays
-    // structurally identical to a real connection.
-    credential: { kind: 'daemon' },
+    // RFC-212 / RFC-647 — a stub-issued handle: the frame path hands it back to the stub's `expiresAt`, which throws on a
+    // handle it did not issue, so the fixture carries one the stub minted.
+    credential: stubRealtimeCredential({ kind: 'daemon' }),
     closing: false,
     revalidating: false,
     upgradeEpoch: 0,

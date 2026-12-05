@@ -185,7 +185,7 @@ export interface WsConnectionData {
   credentials: RealtimeCredentialAccess
   /** Narrow bootstrap binding; registry never composes identity-access from DB. */
   identityAccess: IdentityAccessWsBinding
-  /** RFC-212 — credential fingerprint used by the revalidation pass. */
+  /** RFC-212 / RFC-647 — the adapter's opaque handle, handed back for revalidation, frame expiry and re-resolve. */
   credential: WsCredential
   /**
    * RFC-312 —— presence 的**单次释放句柄**。

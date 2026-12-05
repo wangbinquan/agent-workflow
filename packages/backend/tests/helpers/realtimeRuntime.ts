@@ -21,6 +21,7 @@ import type {
 import { composeResourceCatalogFor } from '../../src/modules/resource-catalog/composition/providerResourceCatalog'
 import { redactEventPayload } from '../../src/modules/task-execution/domain/tokenReadRedaction'
 import { memoryCatalogOf } from './memoryCatalog'
+import { mintOpaqueIdentity } from '@/platform/contracts/opaqueIdentity'
 
 export const STUB_REALTIME_CHANNELS: RealtimeChannelAccess = Object.freeze({
   canViewTask: async () => false,
@@ -31,15 +32,28 @@ export const STUB_REALTIME_CHANNELS: RealtimeChannelAccess = Object.freeze({
   repoImportOwnerUserId: () => null,
 })
 
-const STUB_DAEMON_CREDENTIAL: RealtimeCredential = Object.freeze({ kind: 'daemon' })
+// RFC-647: the stub issues its own handles, like the local adapter it stands in for.
+const stubCredentials = new WeakMap<RealtimeCredential, WsCredentialWithExpiry>()
+/** A handle the stub reads back as `data` (a fixture's credential for STUB_REALTIME_CREDENTIALS). */
+export function stubRealtimeCredential(data: WsCredentialWithExpiry): RealtimeCredential {
+  const credential = mintOpaqueIdentity<'websocket-credential'>()
+  stubCredentials.set(credential, data)
+  return credential
+}
+function stubCredentialData(credential: RealtimeCredential): WsCredentialWithExpiry {
+  const data = stubCredentials.get(credential)
+  if (data === undefined) throw new Error('stub-realtime-credential-not-issued')
+  return data
+}
+const STUB_DAEMON_CREDENTIAL: RealtimeCredential = stubRealtimeCredential({ kind: 'daemon' })
 
 export const STUB_REALTIME_CREDENTIALS: RealtimeCredentialAccess = Object.freeze({
   revalidationKey(credential: RealtimeCredential) {
-    const local = credential as WsCredentialWithExpiry
+    const local = stubCredentialData(credential)
     return local.kind === 'daemon' ? 'daemon' : `${local.kind}\u0000${local.hash}`
   },
   expiresAt(credential: RealtimeCredential) {
-    const local = credential as WsCredentialWithExpiry
+    const local = stubCredentialData(credential)
     return local.kind === 'daemon' ? null : local.expiresAt
   },
   resolveUpgrade: async () => ({

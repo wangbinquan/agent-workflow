@@ -380,8 +380,9 @@ const PUBLIC_SURFACE_DEBT: readonly string[] = [
   // RFC-646: five entries settled by RFC-604～606's rules — identity-access's two request inputs take `header` as a method
   // signature, resource-catalog's hosted skill publish / discard resolve to `void`, and system-operations' execution
   // authority port spells its optional groups as a closed mapped type and names the unsubscribe it returns (RFC-402's
-  // callable-interface form). The three below (the WebSocket credential handle and two transaction handles) are RFC-647's.
-  'modules/identity-access/public/participants.ts#WebSocketCredential: unsafe/open type ObjectKeyword',
+  // callable-interface form).
+  // RFC-647: the WebSocket credential is a branded platform handle (OpaqueIdentity, a designated contract type) the two
+  // issuing adapters key their own data by — one entry settled. The two below (transaction handles) are RFC-648's.
   // RFC-552: the fusion persistence port left knowledge-evolution's public with the maintenance functions (no other module
   // read it); its `Partial` patch is no longer a public deviation.
   'modules/resource-catalog/application/intent/artifactOwners.ts#IntentSkillArtifactOwner: forbidden type import @/platform/persistence/persistenceDb#PersistenceTx',

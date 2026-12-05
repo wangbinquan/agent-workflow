@@ -21,7 +21,6 @@ import { resolve } from 'node:path'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { createLogger } from '../src/platform/logging/logger'
 import { createSession, revokeSession } from './helpers/auth/sessionStore'
-import { describeCredential } from '@/modules/identity-access/composition/authentication'
 import { createInMemoryDb, type DbClient } from '../src/db/client'
 import { createUser, disableUser, patchUser } from './helpers/userFixture'
 
@@ -132,13 +131,13 @@ async function seedUser(
   const identityAccessRuntime = createIdentityAccessRuntime({ db })
   const identity = await admitWsIdentity(identityAccessRuntime, user.id)
   const actor = identity.actor
-  identityByActor.set(actor, {
-    ...identity,
-    realtime: composeTestSqliteRealtimeRuntime({ db, identityAccess: identityAccessRuntime }),
+  const realtime = composeTestSqliteRealtimeRuntime({ db, identityAccess: identityAccessRuntime })
+  identityByActor.set(actor, { ...identity, realtime })
+  // RFC-647: the credential is a handle the same local adapter issued at upgrade.
+  const { credential } = await realtime.credentials.resolveUpgrade({
+    url: `http://localhost/ws/workflows?token=${encodeURIComponent(token)}`,
+    header: () => null,
   })
-  const fp = describeCredential(token)
-  const credential: WsCredential =
-    fp.kind === 'daemon' ? { kind: 'daemon' } : { ...fp, expiresAt: null }
   return { id: user.id, actor, credential, token }
 }
 

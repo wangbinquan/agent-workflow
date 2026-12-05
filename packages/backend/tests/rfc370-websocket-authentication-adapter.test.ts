@@ -17,6 +17,7 @@ import type { WsConnectionData } from '@/ws/registry'
 import { triggerRevalidationAndWait } from '@/ws/revalidationHook'
 import { PRESENCE_CHANNEL, presenceBroadcaster } from '@/ws/broadcaster'
 import { createLogger } from '@/platform/logging/logger'
+import { mintOpaqueIdentity } from '@/platform/contracts/opaqueIdentity'
 import { describeEachProvider } from './helpers/eachProvider'
 import { composeTestProviderRealtimeRuntime } from './helpers/realtimeRuntime'
 
@@ -38,7 +39,7 @@ describeEachProvider('RFC-370 selected WebSocket identity adapter', (harness) =>
     const identityAccess = createIdentityAccessRuntime({ db: harness.db })
     const identity = await admitDurableWorkOwner(identityAccess, 'ws-adapter-user')
     if (identity === null) throw new Error('fixture identity missing')
-    const reference = Object.freeze({ subject: 'fixture-subject', revision: 'fixture-1' })
+    const reference = mintOpaqueIdentity<'websocket-credential'>()
     let expiresAt: number | null = null
     let resolutions = 0
     let release!: () => void

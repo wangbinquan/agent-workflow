@@ -264,7 +264,7 @@ export function buildWebSocketAdapter(deps: WebSocketAdapterDeps): WebSocketAdap
       // RFC-312 T0 —— 一次解析同时拿到 actor 与凭据指纹。此前这里解析一遍、下面
       // `buildWsCredential` 对同一个 token 再解析一遍，于是每次升级查 5 次、**写两次**
       // `last_used_at`（rolling renewal 被执行了两遍）。合并后 3 读 1 写，对所有 WS 连接生效。
-      let credential: RealtimeCredential = {}
+      let credential: RealtimeCredential | null = null
       try {
         const resolved = await deps.realtime.credentials.resolveUpgrade({
           url: req.url,
@@ -285,7 +285,7 @@ export function buildWebSocketAdapter(deps: WebSocketAdapterDeps): WebSocketAdap
           err: err instanceof Error ? err.message : String(err),
         })
       }
-      if (actor === null || authority === null) {
+      if (actor === null || authority === null || credential === null) {
         return wsError('auth-required', 'invalid or missing token', 401)
       }
       // RFC-247 D2 / §3.5 — the token gates for WebSocket.
@@ -338,10 +338,9 @@ export function buildWebSocketAdapter(deps: WebSocketAdapterDeps): WebSocketAdap
         identityAccess,
         channels: deps.realtime.channels,
         credentials: deps.realtime.credentials,
-        // RFC-212 — fingerprint (never the raw token) so a live socket can be
-        // re-checked when a credential is revoked; also carries the credential's
-        // expiry for the zero-DB frame-path expiry check. Computed from the same
-        // token resolveActor just consumed.
+        // RFC-212 / RFC-647 — the opaque handle the selected adapter issued for this upgrade (never the raw token). The
+        // adapter keys the fingerprint and expiry by it, so a live socket can be re-checked when a credential is revoked
+        // and the frame path can check expiry without the database; only the issuing adapter reads it.
         credential,
         closing: false,
         revalidating: false,
