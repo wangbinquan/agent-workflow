@@ -1,3 +1,10 @@
+## 2026-12-04 RFC-641 资源 ACL 端点挂载归 resource-catalog（Draft：三件套已写、设计门进行中；`design/RFC-641-resource-acl-endpoints-into-resource-catalog/`）
+
+- **来由**：RFC-294 S14 第四步。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
+- **范围**：`routes/resourceAcl.ts` 迁入 resource-catalog 的 `inbound/http`，`routes/` 清空；code-capability 改为注入 ACL 路由绑定；
+  按目录读 `routes/` 的用例改为容忍目录不存在。
+- **预期计数**：legacy 横向文件 14 → 13。
+
 ## 2026-12-04 RFC-640 HTTP 操作机制归 platform/http（Done；`5ba25cdec`；`design/RFC-640-http-operation-machinery-into-platform/`）
 
 - **来由**：RFC-294 S14 第三步。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
