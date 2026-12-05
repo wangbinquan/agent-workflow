@@ -680,7 +680,8 @@ v1 后续的产品 / 技术变更以 RFC 形式落档在 `design/RFC-NNN-{slug}/
 | [RFC-647](./RFC-647-websocket-credential-opaque-handle/proposal.md) | WebSocket 凭据改为不透明句柄（RFC-294 S14 第十步）：`WebSocketCredential` 改为 platform 的 `OpaqueIdentity`，local 与 crewstation 两个签发方以 WeakMap 键自己的凭据数据，不再按形状强转；public 面偏差 3 → 2。无用户可见变化。 | Done |
 | [RFC-648](./RFC-648-public-transaction-handles-provider-bound/proposal.md) | public 面余下两处事务句柄由提供方绑定（RFC-294 S14 第十一步）：resource-catalog 的技能工件合同按事务类型泛型（实现与装配处绑定 `PersistenceTx`）；source-control 的 scope 授权 participant 改由自己的 composition 构造、bootstrap 经 memory 的目录绑定交入，public 撤回读取器、工厂与读取器类型；public 面偏差 2 → 0。无用户可见变化。 | Done |
 | [RFC-649](./RFC-649-websocket-connections-instance/proposal.md) | WebSocket 连接登记与重新校验改为组合根实例（RFC-294 S14 第十二步）：`ws/` 的 6 条待迁单例改为 bootstrap 构造的连接实例（连接集、撤销代数、关闭顺序、重扫与撤销端口）与连接数据上的生命周期槽；写点经注入拿端口，resource-catalog 与 collaboration 以自有端口宣告 ACL / 成员变更；待迁单例 9 → 3。无用户可见变化。 | Done |
-| [RFC-651](./RFC-651-legacy-test-database-explicit-seam/proposal.md) | 旧测试库的 daemon 令牌放行改为显式测试入参（RFC-294 S14 第十三步）：撤掉 `db/client.ts` 按句柄身份查的模块级登记表，`createAuthRuntimeFor` 收可选的 `legacyDaemonTestAccess`（缺省为假），bootstrap 只经测试接缝转交；待迁单例 3 → 2。RFC-650（`ws/` 迁入 platform）编号已预留。无用户可见变化。 | In Progress（实现与用例已写完，待 CI） |
+| [RFC-650](./RFC-650-websocket-into-platform/proposal.md) | WebSocket 协议机制迁入 platform，频道表归 runtime-management（RFC-294 S14 第十四步）：`ws/` 五个文件迁入 `platform/websocket/`，以 platform 自有合同定型；频道策略表迁入 runtime-management 的 infrastructure，频道声明带令牌准入与行级旁路权限字段；授权围栏的判定迁入 identity-access；`legacy-horizontal-files` 5 → 0。无用户可见变化。 | Draft |
+| [RFC-651](./RFC-651-legacy-test-database-explicit-seam/proposal.md) | 旧测试库的 daemon 令牌放行改为显式测试入参（RFC-294 S14 第十三步）：撤掉 `db/client.ts` 按句柄身份查的模块级登记表，`createAuthRuntimeFor` 收可选的 `legacyDaemonTestAccess`（缺省为假），bootstrap 只经测试接缝转交；待迁单例 3 → 2。RFC-650（`ws/` 迁入 platform）编号已预留。无用户可见变化。 | Done |
 
 > RFC-310 OS 历史实施快照（2026-08-21，PR-19 阶段；**不再作为当前状态入口**）：
 > 目标产品已收敛为可程序化扩展的“数字员工操作系统”。proposal/design §0A 新增通用 `digital-employee`、`event-center`
