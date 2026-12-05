@@ -1,3 +1,10 @@
+## 2026-12-05 RFC-646 public 面偏差清零（Draft：三件套已写、设计门待跑；`design/RFC-646-public-surface-deviations-closed/`）
+
+- **来由**：RFC-294 S14 第九步（plan S14 第 6 项）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
+- **范围**（design §0）：`public-surface-deviations` 的 8 条按 RFC-604～606 的规则收口——identity-access 两处函数型成员改方法签名、
+  `WebSocketCredential` 改 `OpaqueIdentity`（两个签发方改 WeakMap）；`PersistenceTx` 列为 platform 指定合同类型（两条）；resource-catalog
+  两个返回值收成 `Promise<void>`；system-operations 执行权端口改闭合映射类型与具名可调用接口。
+
 ## 2026-12-05 RFC-645 来源终止能力的铸造改经 integration 自有端口（Done；`a0b6b6dea`；`design/RFC-645-source-termination-mint-port/`）
 
 - **来由**：RFC-294 S14 第八步（plan S14 第 7 项）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。

@@ -1,0 +1,52 @@
+# RFC-646 public 面偏差清零（RFC-294 S14 第九步）
+
+- **状态**：Draft（2026-12-05）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，
+  取舍由本会话裁定（design §0），可推翻；设计门与实现门由本会话派生的只读 subagent 执行，只审功能。
+- **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) plan §3 S14 第 6 项；接
+  [RFC-645](../RFC-645-source-termination-mint-port/proposal.md)（S14 第八步）。
+
+## 1. 背景
+
+架构报告的 `public-surface-deviations` 还剩 8 条：从模块 public 能走到的类型里，有开放类型（函数类型、`object`、`unknown`、`Partial`）或
+platform 的非指定类型。RFC-604～606 定了收口规则：
+
+- platform 的指定合同类型不算债（`Logger`、`OpaqueIdentity`、`JsonValue` / `JsonObject`）；
+- 输入里的函数型成员改成方法签名；
+- 键集闭合的映射类型是有限对象类型。
+
+| #   | 位置                                                             | 偏差                                                    |
+| --- | ---------------------------------------------------------------- | ------------------------------------------------------- |
+| 1   | identity-access `HttpAuthenticationParticipant`                  | 请求入参的 `header` 是函数型成员                        |
+| 2   | identity-access `WebSocketAuthenticationParticipant`             | 同上                                                    |
+| 3   | identity-access `WebSocketCredential`                            | `object`                                                |
+| 4   | resource-catalog `IntentSkillArtifactOwner`（经 public 转出）    | `commitInTransaction` 收 platform 的 `PersistenceTx`    |
+| 5   | resource-catalog `HostedIntentResourceArtifacts`                 | `publishSkill` / `discardSkill` 返回 `Promise<unknown>` |
+| 6   | source-control `repositoryScopeExistenceReads`（经 public 转出） | 实例化为 `RepositoryScopeExistenceReads<PersistenceTx>` |
+| 7   | system-operations `ExecutionAuthorityPort`（经 public 转出）     | `unavailableGroups` 用 `Partial`                        |
+| 8   | 同上                                                             | `onLost` 返回匿名函数类型                               |
+
+## 2. 目标
+
+- **G1**：8 条全部收口，`public-surface-deviations` 8 → 0，达成 RFC-294 plan S14 的这一条退出门。
+- **G2**：按 RFC-604～606 的既有规则收口，只在必要处加一条同类规则（design §0）。
+- **G3**：行为逐字不变：认证、WebSocket 重新校验、技能发布 / 丢弃、执行权监听的结局都不变。
+
+## 3. 非目标
+
+- 认证、凭据与执行权的任何判定改动；
+- 任何安全加固（CLAUDE.md 2026-08-26 硬规则）。
+
+## 4. 能力影响清单
+
+无能力收缩。
+
+## 5. 用户可见变化
+
+无。
+
+## 6. 验收标准
+
+- **AC-1**：`public-surface-deviations` 为 0；preflight 的 `PUBLIC_SURFACE_DEBT` 清空（自检照 RFC-645 的写法兜底）。
+- **AC-2**：不新增 context 之间的值边；各 public 不新增名字（新增的闭合类型放在声明处的模块内部）；其余各门不升，`counts.json` 收紧。
+- **AC-3**：既有用例照常通过；新增 RFC-646 边界用例并登记。
+- **AC-4**：推送后 exact SHA 的 GitHub Actions 全绿；环境性红格逐格归因、如实记录。
