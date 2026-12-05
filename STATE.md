@@ -1,3 +1,11 @@
+## 2026-12-05 RFC-648 public 面余下两处事务句柄由提供方绑定（Draft；`design/RFC-648-public-transaction-handles-provider-bound/`）
+
+- **来由**：RFC-294 S14 第十一步（plan S14 第 6 项的最后两条）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
+- **范围**（design §0）：resource-catalog 的 `IntentSkillPublication` / `IntentSkillArtifactOwner` / `HostedIntentResourceArtifacts` 按事务类型泛型，
+  实现与装配处绑定 `PersistenceTx`；source-control 新增 `composition/repositoryScopeAuthorization.ts` 构造 scope 授权 participant，bootstrap 经
+  memory 的 `MemoryCatalogBinding` 交入，memory 不再自己铸；source-control 的 public 撤回读取器、工厂与读取器类型。
+- **预期计数**：`public-surface-deviations` 2 → 0（S14 第 6 项完成，D15 的类型污染清单为空），其余不升。
+- **接手须知**：设计门未跑；其后 `ws/`（5 个文件、6 条待迁单例）与其余 3 条待迁单例。
 ## 2026-12-05 RFC-647 WebSocket 凭据改为不透明句柄（Done；`fea851918`；`design/RFC-647-websocket-credential-opaque-handle/`）
 
 - **来由**：RFC-294 S14 第十步（plan S14 第 6 项，RFC-646 设计门拆出的一条）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
