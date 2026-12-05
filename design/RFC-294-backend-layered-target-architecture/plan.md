@@ -223,6 +223,7 @@
 | S14 第六步 | [RFC-643](../RFC-643-token-read-redaction-by-owner/proposal.md) | `auth/tokenRedaction.ts` 按归属拆开：共用规则（遮蔽标记、MCP 记录遮蔽、通道轴、工作流定义读镜头）进 `@agent-workflow/shared`，出口序列化进 resource-catalog 与 task-execution 的 domain（WebSocket 重放经模块根取同一个事件脱敏），`mcp/server.ts` 直接用 platform 的字符串脱敏，identity-access 撤回三个临时 public 值；`auth/` 清空 | `rfc643-token-read-redaction-boundary`（旧路径、每个名字一处声明、接线、对旧实现逐出口对拍，带负对照，已登记 guard-manifest）、shared 的 `token-read-redaction`；全仓：RFC-624 共用扫描 `RFC643_RULE`（旧前缀 `auth/`）、`legacy-horizontal-files`、rfc247 的零调用与接线断言、rfc305 的 identity-access 面与读者清单、rfc448 对齐 RFC-581 ② |
 | S14 第七步 | [RFC-644](../RFC-644-mcp-surface-into-platform/proposal.md) | legacy `mcp/` 的 6 个文件原样迁入 `platform/mcp/`：请求主体换成 platform 的 `McpPrincipal`（传输按主体类型泛型），配置换成本目录的读端口；按路径认 `mcp/` 的传输守卫同时认 `platform/mcp/`；工具表与绑定改由 bootstrap 随 OperationCatalog 装配留作余项（RFC-644 design §5） | `rfc644-mcp-surface-into-platform-boundary`（旧目录、依赖面、两个新声明、装配、经真实传输的四种结局与同一主体，带负对照，已登记 guard-manifest）；全仓：RFC-624 共用扫描 `RFC644_RULE`（旧前缀 `mcp/`）、`legacy-horizontal-files`、`transport-to-db` 与 dependency-cruiser `no-transport-to-db` 的射程、rfc305 的 identity-access 与 role 读者清单 |
 | S14 第八步 | [RFC-645](../RFC-645-source-termination-mint-port/proposal.md) | integration 在自己的端口声明来源终止能力的铸造函数类型（取 task-execution 的 public 类型），不再以类型取 task-execution 的内部文件；跨 context 内部文件对 2 → 0（第 7 项） | `rfc645-source-termination-mint-port-boundary`（integration 对 task-execution 只取 public、别名一处声明、与铸造函数严格类型相等，带负对照，已登记 guard-manifest）；全仓：`cross-context-internal-file-pairs`、rfc376 与 rfc294-preflight 的两份清单（清空后自检仍双向成立） |
+| S14 第九步 | [RFC-646](../RFC-646-public-surface-deviations-closed/proposal.md) | public 面偏差收五条（按 RFC-604～606 的规则与 RFC-402 的具名可调用接口写法：两处函数型成员改方法签名、两个返回值收成 `Promise<void>`、执行权端口改闭合映射类型与具名可调用接口），8 → 3；余下三条（WebSocket 凭据句柄、两处事务句柄）按设计门拆给 RFC-647 | `rfc646-public-surface-deviations-closed-boundary`（全仓偏差恰为余下三条、五处新形状、检测器对每种形状两边都认得，已登记 guard-manifest）；全仓：`public-surface-deviations`、preflight 的 `PUBLIC_SURFACE_DEBT` |
 
 2026-12-04 对账补登最后 13 行（[review-2026-12-04](./review-2026-12-04.md) F20）：RFC-476～478、544、546 与 RFC-571 起的后继此前只记在各自三件套与 `STATE.md`，按族补齐；此后每个后继收口时追加一行（§0 第 11 条）。
 
@@ -812,7 +813,9 @@ PostgreSQL 事务的 owner-native 合同迁入 resource-catalog 的 application 
 > 工具表与绑定改由 bootstrap 随 OperationCatalog 装配留作余项（与第 4 项的偏离见 RFC-644 design §5）。legacy 横向文件 11 → 5。
 > 第八步 [RFC-645](../RFC-645-source-termination-mint-port/proposal.md)（Done，2026-12-05，`a0b6b6dea`）：第 7 项——integration 经自己的端口为
 > 来源终止的铸造函数定型，跨 context 内部文件对 2 → 0。
-> 下一步：`ws/`（5 个文件、6 条待迁单例）、第 6 项（public 面偏差 8 条）、第 8 项（其余 3 条待迁单例）与退出门。
+> 第九步 [RFC-646](../RFC-646-public-surface-deviations-closed/proposal.md)（Done，2026-12-05，`5f7022f80`）：第 6 项的五条，public 面偏差 8 → 3；
+> 余下的 WebSocket 凭据句柄与两处事务句柄需要各自的设计（不能把 `PersistenceTx` 列为指定合同类型，那与 RFC-604 的禁令本意相反），归 RFC-647。
+> 下一步：RFC-647（第 6 项余下三条），其后 `ws/`（5 个文件、6 条待迁单例）、第 8 项（其余 3 条待迁单例）与退出门。
 
 > 来由：[review-2026-12-04](./review-2026-12-04.md) F22、R14；proposal D18。承接 S9 余项、S12 第 4 项的 `pending`、W5 的
 > `services/repoCredentials.ts` 与 W9-D 的代码部分。

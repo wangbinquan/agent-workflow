@@ -1,6 +1,6 @@
 # RFC-646 public 面偏差收口五条（RFC-294 S14 第九步）
 
-- **状态**：In Progress（2026-12-05：设计门后拆分，本 RFC 收五条；实现与用例已写完，设计门与实现门已过，待 CI）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，
+- **状态**：Done（2026-12-05，`5f7022f80`）。exact SHA 的主 CI run 47518771125：首次 27 成功、3 跳过、2 失败——迁移分片 2/8 中 RFC-395 V2 full-assembly restart binding [postgresql] 超时（36.3 s，上限 35 s），CI required 随之失败；只重跑失败分片仍超时（35.9 s）。归因为环境：此前四次跑迁移分片时该用例 PostgreSQL 21～28 s、SQLite 9～35 s，本次 SQLite 也慢一倍（20～23 s）；本机在 RFC-642 与本 RFC 两份代码上交替对拍，PostgreSQL 10.2 / 10.5 s 对 10.8 / 10.4 s、SQLite 3.8 / 3.7 s 对 3.8 / 3.8 s，无差别；本 RFC 只改类型。该用例不是本会话引入的，按规则不代改，证据留存。设计门后拆分，本 RFC 收五条，余下三条归 RFC-647。
   取舍由本会话裁定（design §0），可推翻；设计门与实现门由本会话派生的只读 subagent 执行，只审功能。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) plan §3 S14 第 6 项；接
   [RFC-645](../RFC-645-source-termination-mint-port/proposal.md)（S14 第八步）。

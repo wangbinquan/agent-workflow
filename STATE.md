@@ -1,4 +1,4 @@
-## 2026-12-05 RFC-646 public 面偏差收口五条（In Progress：实现与用例已写完，设计门与实现门已过，待 CI；`design/RFC-646-public-surface-deviations-closed/`）
+## 2026-12-05 RFC-646 public 面偏差收口五条（Done；`5f7022f80`；`design/RFC-646-public-surface-deviations-closed/`）
 
 - **来由**：RFC-294 S14 第九步（plan S14 第 6 项）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
 - **范围**（design §0，设计门后拆分）：
@@ -10,7 +10,11 @@
 - **两道门**：设计门 1 阻断（#3）、1 应修（#4、#6），都以拆给 RFC-647 处理，3 小项采纳；实现门无阻断、1 应修（#8 写明是有意偏离
   RFC-604 裁定二）与 3 小项，全部采纳（design §7、§8）。
 - **集中验证**：选出的 181 个后端用例文件（含 `tests/architecture/` 整目录）1,795 例全过。
+- **CI**：exact SHA 主 CI run 47518771125：首次 27 成功、3 跳过、2 失败——迁移分片 2/8 中 RFC-395 V2 full-assembly restart binding [postgresql] 超时（36.3 s，上限 35 s），CI required 随之失败；只重跑失败分片仍超时（35.9 s）。归因为环境：此前四次跑迁移分片时该用例 PostgreSQL 21～28 s、SQLite 9～35 s，本次 SQLite 也慢一倍（20～23 s）；本机在 RFC-642 与本 RFC 两份代码上交替对拍，PostgreSQL 10.2 / 10.5 s 对 10.8 / 10.4 s、SQLite 3.8 / 3.7 s 对 3.8 / 3.8 s，无差别；本 RFC 只改类型。该用例不是本会话引入的，按规则不代改，证据留存。RFC-646 Done。
 - **接手须知**：下一步 RFC-647（public 面余下三条），其后 `ws/`（5 个文件、6 条待迁单例）与其余 3 条待迁单例。
+- **待 owner 处理的 CI 红格**：`packages/backend/tests/rfc395-v2-integration-restart.test.ts` 的 `[postgresql]` 用例在 CI 上一向 21～28 s，
+  贴着 35 s 上限；本次迁移分片两次超时（36.3 s、35.9 s）。本机对拍新旧代码无差别，不是本会话引入，按规则未改（放宽超时或拆分用例由其 owner
+  决定）。迁移分片只在改动触及相关路径时运行，下次运行前仍可能红。
 ## 2026-12-05 RFC-645 来源终止能力的铸造改经 integration 自有端口（Done；`a0b6b6dea`；`design/RFC-645-source-termination-mint-port/`）
 
 - **来由**：RFC-294 S14 第八步（plan S14 第 7 项）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。

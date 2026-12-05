@@ -676,7 +676,7 @@ v1 后续的产品 / 技术变更以 RFC 形式落档在 `design/RFC-NNN-{slug}/
 | [RFC-643](./RFC-643-token-read-redaction-by-owner/proposal.md) | 令牌读面脱敏按归属拆出 legacy `auth/tokenRedaction.ts`（RFC-294 S14 第六步）：共用规则（遮蔽标记、MCP 记录遮蔽、通道轴、工作流定义读镜头）进 shared；出口序列化归 resource-catalog 与 task-execution 的 domain；identity-access 收回三个临时 public 值；`auth/` 清空。无用户可见变化。 | Done |
 | [RFC-644](./RFC-644-mcp-surface-into-platform/proposal.md) | MCP 面归 platform（RFC-294 S14 第七步）：legacy `mcp/` 的 6 个文件迁入 `platform/mcp/`，请求主体换成 platform 的 `McpPrincipal`（传输按主体类型泛型），配置换成本目录的读端口；legacy 横向文件只剩 `ws/`。无用户可见变化。 | Done |
 | [RFC-645](./RFC-645-source-termination-mint-port/proposal.md) | 来源终止能力的铸造改经 integration 自有端口（RFC-294 S14 第八步）：integration 在自己的端口声明铸造函数的类型（取 task-execution 的 public 类型），不再以类型取 task-execution 的内部文件；跨 context 内部文件对 2 → 0。无用户可见变化。 | Done |
-| [RFC-646](./RFC-646-public-surface-deviations-closed/proposal.md) | public 面偏差收口五条（RFC-294 S14 第九步）：两处函数型成员改方法签名、两个返回值收成 `Promise<void>`、执行权端口改闭合映射类型与具名可调用接口；8 → 3，余下的 WebSocket 凭据句柄与两处事务句柄按设计门拆给 RFC-647。无用户可见变化。 | In Progress（实现与用例已写完，待 CI） |
+| [RFC-646](./RFC-646-public-surface-deviations-closed/proposal.md) | public 面偏差收口五条（RFC-294 S14 第九步）：两处函数型成员改方法签名、两个返回值收成 `Promise<void>`、执行权端口改闭合映射类型与具名可调用接口；8 → 3，余下的 WebSocket 凭据句柄与两处事务句柄按设计门拆给 RFC-647。无用户可见变化。 | Done |
 
 > RFC-310 OS 历史实施快照（2026-08-21，PR-19 阶段；**不再作为当前状态入口**）：
 > 目标产品已收敛为可程序化扩展的“数字员工操作系统”。proposal/design §0A 新增通用 `digital-employee`、`event-center`
