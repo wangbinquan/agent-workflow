@@ -2637,6 +2637,8 @@ repository path in workflows and scripts still exists」两条会直接点名残
 `resolve(…, 'services', 'execution', 'taskMechanicsState.ts')`（文件名不含 scheduler，也不在按主题挑的验证集里），
 CI 上一格 ENOENT、一格正是这条策略用例；RFC-413 落地前本地跑这条就当场点出了还没改的 rfc287-t9 与 Windows workflow 路径。
 
+**改写 CI 共享批池里用例的 import 时，要保持传递纯（RFC-643 设计门查出，2026-12-05）**：`scripts/ci/backend-shared-pool.ts` 的 `SHARED_BATCH_POOL_FILES` 里的用例在同一进程批跑，`rfc629-ci-optimization-invariants` 的 RFC-631 纯度检查要求它们的 import 传递闭包不碰 `db/client`（`bun:sqlite`、`chmodSync`）。迁移时让这类用例从纯的叶子文件取函数（shared、模块的 domain），不要取模块根（composition 会把装配连同数据库一起拉进来）。动手前先查要改的用例在不在池里。
+
 **退役一个被广泛 import 的类型或函数时，几类锁按名字或原文认它（RFC-642，2026-12-05）**：
 - 名字型启发式按名字认：`rfc294Gates.ts` 的 `SENSITIVE_TYPE` 认 `…Actor`，换成 `…Snapshot` 会让能力伪造检查静默失效。RFC-642 因此让各 context 的端口别名保留 `Actor` 这个名字。
 - 先查同名的私有声明：development-automation 早有四个 `type Actor = DirectAuthenticatedAuthority`（意思不同），“只有某处声明这个名字”的新判据要把它们逐个钉死。

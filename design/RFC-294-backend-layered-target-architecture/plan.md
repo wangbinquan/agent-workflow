@@ -220,6 +220,7 @@
 | S14 第三步 | [RFC-640](../RFC-640-http-operation-machinery-into-platform/proposal.md) | `routes/registry.ts`、`routes/operationRoute.ts` 迁入 `platform/http`；新增 `platform/http/requestPrincipal.ts`（platform 读的请求主体四项、上下文键常量），`platform/` 不再取 legacy `auth/`；`routes/operationAuthority.ts` 删除，操作授权改为 identity-access `DirectAuthorityBinding` 的方法（以值转出会越 DAG） | `rfc640-http-operation-machinery-boundary`（旧路径、platform 中立、上下文键单一字面量、授权方法、合成路由上的闸门五种结局与操作记录，带负对照，上下文键扫描覆盖整棵 src，语料下限 2,500，已登记 guard-manifest）；全仓：RFC-624 共用扫描 `RFC640_RULE`、`legacy-horizontal-files`、`context-value-pairs-off-dag`、RFC-634 SQLite 内存池纯度、错误码覆盖语料 |
 | S14 第四步 | [RFC-641](../RFC-641-resource-acl-endpoints-into-resource-catalog/proposal.md) | `routes/resourceAcl.ts` 迁入 resource-catalog 的 `inbound/http`，`src/routes/` 不复存在；code-capability 从依赖取挂载函数（调用原样）；按目录读 `routes/` 的用例容忍目录不在；顺带修 RFC-639 漏改的发布注册表认证能力探测 | `rfc641-resource-acl-endpoints-boundary`（旧路径与规则前缀、归位、具名装配、经真实能力模版路由的端点结局，带负对照，已登记 guard-manifest）；全仓：RFC-624 共用扫描 `RFC641_RULE`（旧前缀 `routes/`）、`legacy-horizontal-files`、`api-contract-coverage` 与 ACL 写门守卫的调用原文识别、`rfc578` 发布注册表 HTTP 面兜底 |
 | S14 第五步 | [RFC-642](../RFC-642-legacy-actor-retirement/proposal.md) | 退役 `auth/actor.ts`：17 个使用方 context 各在 `application/ports/actor.ts` 声明一次 `Actor = AuthenticatedAuthoritySnapshot`（identity-access public，以类型取），bootstrap bundle 经 providerCore、legacy 文件直接以类型取；`actorOf` / `tryActorOf` 换成 `platform/http` 的泛型取用函数；memory 的组合抽成 application 纯函数，用例夹具进 `tests/helpers/auth/actor.ts` | `rfc642-legacy-actor-retirement-boundary`（旧路径、每 context 一处声明与四个钉死的私有授权别名、取用行为、铸造等价，带负对照，已登记 guard-manifest）；全仓：RFC-624 共用扫描 `RFC642_RULE`、`legacy-horizontal-files`、rfc400 的公开面泄漏判据（改认各 context 的 ports）、rfc305 复核与 role 读者清单、rfc247 的生产投影用例 |
+| S14 第六步 | [RFC-643](../RFC-643-token-read-redaction-by-owner/proposal.md) | `auth/tokenRedaction.ts` 按归属拆开：共用规则（遮蔽标记、MCP 记录遮蔽、通道轴、工作流定义读镜头）进 `@agent-workflow/shared`，出口序列化进 resource-catalog 与 task-execution 的 domain（WebSocket 重放经模块根取同一个事件脱敏），`mcp/server.ts` 直接用 platform 的字符串脱敏，identity-access 撤回三个临时 public 值；`auth/` 清空 | `rfc643-token-read-redaction-boundary`（旧路径、每个名字一处声明、接线、对旧实现逐出口对拍，带负对照，已登记 guard-manifest）、shared 的 `token-read-redaction`；全仓：RFC-624 共用扫描 `RFC643_RULE`（旧前缀 `auth/`）、`legacy-horizontal-files`、rfc247 的零调用与接线断言、rfc305 的 identity-access 面与读者清单、rfc448 对齐 RFC-581 ② |
 
 2026-12-04 对账补登最后 13 行（[review-2026-12-04](./review-2026-12-04.md) F20）：RFC-476～478、544、546 与 RFC-571 起的后继此前只记在各自三件套与 `STATE.md`，按族补齐；此后每个后继收口时追加一行（§0 第 11 条）。
 
@@ -802,7 +803,10 @@ PostgreSQL 事务的 owner-native 合同迁入 resource-catalog 的 application 
 > 第五步 [RFC-642](../RFC-642-legacy-actor-retirement/proposal.md)（Done，2026-12-05，`9e1891434`）：`auth/actor.ts` 退役。类型由各 context 的
 > `application/ports/actor.ts` 声明消费（identity-access public 快照，以类型取），取用函数归 `platform/http`（泛型），铸造不再共享；
 > 与第 1 项“`auth/` 归 identity-access”的偏离见 RFC-642 design §5。legacy 横向文件 13 → 12。
-> 下一步：`auth/tokenRedaction`（牵涉 identity-access 的三个脱敏值），其后 `ws/`、`mcp/`。
+> 第六步 [RFC-643](../RFC-643-token-read-redaction-by-owner/proposal.md)（Done，2026-12-05，`d5274c2d5`）：令牌读面脱敏按归属拆开——共用规则进
+> shared，出口序列化进 resource-catalog 与 task-execution 的 domain，identity-access 撤回三个临时 public 值；`auth/` 清空（偏离第 1 项的理由见
+> RFC-643 design §5）。legacy 横向文件 12 → 11。
+> 下一步：`ws/`（5 个文件）、`mcp/`（6 个文件）。
 
 > 来由：[review-2026-12-04](./review-2026-12-04.md) F22、R14；proposal D18。承接 S9 余项、S12 第 4 项的 `pending`、W5 的
 > `services/repoCredentials.ts` 与 W9-D 的代码部分。
