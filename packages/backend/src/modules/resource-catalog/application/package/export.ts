@@ -12,7 +12,7 @@
 
 import { stringify as stringifyYaml } from 'yaml'
 import type { BundleResourceType } from '@agent-workflow/shared'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from '../ports/actor'
 import { isVisibleRow } from '../../domain/resourceAccess'
 import { encodeZip, type ZipFile } from '@/platform/content/zip'
 import { ConflictError, ValidationError } from '@/platform/errors/domainErrors'

@@ -19,7 +19,6 @@ import {
   createFileTaskOperationConfiguration,
 } from '@/modules/task-execution/composition'
 // RFC-382: one passive task-execution graph and one live configuration source per session.
-import { type Actor } from '@/auth/actor'
 import type { SecretBox } from '@/platform/contracts/secretBox'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { DatabaseProvider } from '@/platform/persistence/databaseProviders'
@@ -88,7 +87,7 @@ import {
   type TaskExecutionProviderRuntimeDependencies,
 } from '@/modules/task-execution/composition/providerRuntime'
 import type { TaskExecutionBinding } from '@/modules/task-execution/composition/taskExecutionBinding'
-import type { DaemonProviderCore } from './providerCore'
+import type { DaemonProviderCore, Actor } from './providerCore'
 import type { DaemonObservationModules } from './observation'
 import type { DaemonResourceCatalogModules } from './resourceCatalog'
 import type { DaemonRepositoryCredentials } from './repositoryCredentials'

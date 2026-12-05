@@ -1,6 +1,6 @@
 // RFC-501 (RFC-294 S10 step 8): the webhook launch admission and trigger save validation, moved here unchanged from
 // composition/webhookAdmission.ts; the two factories are now named create… (the composition file is gone).
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './ports/actor'
 import type { WebhookConfigurationQuery } from './ports/webhookConfiguration'
 import type { FrozenIntegrationTriggerResourceSnapshot } from '@/modules/resource-catalog/public/types'
 import { assertTriggerPreflight } from '@/modules/resource-catalog/public/queries'

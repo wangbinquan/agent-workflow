@@ -1,5 +1,5 @@
 // RFC-384: bind the session's resource queries and actor contexts in one place.
-import type { Actor } from '@/auth/actor'
+import type { Actor } from '../application/ports/actor'
 import type {
   DirectAuthorityBinding,
   DirectQueryContextFactory,

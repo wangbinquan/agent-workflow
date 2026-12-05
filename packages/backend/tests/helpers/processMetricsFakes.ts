@@ -22,7 +22,7 @@ import {
   type TaskStatus,
   type WorkflowDefinition,
 } from '@agent-workflow/shared'
-import { buildActor, type Actor } from '@/auth/actor'
+import { buildActor, type Actor } from './auth/actor'
 import type {
   CallAggregate,
   CallBucketOptions,

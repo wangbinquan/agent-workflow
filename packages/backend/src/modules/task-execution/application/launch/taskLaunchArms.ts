@@ -11,7 +11,7 @@ import {
   type Task,
   type WorkflowDefinition,
 } from '@agent-workflow/shared'
-import { type Actor } from '@/auth/actor'
+import type { Actor } from '../ports/actor'
 import {
   AGENT_HOST_INPUT_KEY,
   buildAgentHostSnapshot,

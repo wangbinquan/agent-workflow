@@ -20,7 +20,7 @@ import { testDriveFactory } from './helpers/taskDriveCoordinatorFactory'
 import { afterEach, expect, test } from 'bun:test'
 import { WorkflowDefinitionSchema, initialDwState, type StartTask } from '@agent-workflow/shared'
 
-import { buildActor } from '@/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { eq } from 'drizzle-orm'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createWorkspacePreparationJournal } from '@/modules/task-execution/infrastructure/workspacePreparationJournal'

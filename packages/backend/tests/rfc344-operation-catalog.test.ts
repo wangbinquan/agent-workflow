@@ -7,7 +7,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { z } from 'zod'
 import { Hono } from 'hono'
 import type { Permission } from '@agent-workflow/shared'
-import type { Actor } from '../src/auth/actor'
+import type { Actor } from './helpers/auth/actor'
 import { createBoundOperationInvoker } from '../src/platform/operations/boundOperationInvoker'
 import { ALL_TOOLS } from '../src/mcp/tools'
 import { MCP_TOOL_BINDINGS } from '../src/mcp/operationBindings'
@@ -785,7 +785,9 @@ describe('RFC-344 single inbound root source locks', () => {
       'src/modules/development-automation/application/configOperations.ts',
       'src/modules/development-automation/application/missionOperations.ts',
     ]) {
-      expect(readFileSync(join(ROOT, relative), 'utf8')).not.toContain("from '@/auth/actor'")
+      // RFC-642: the request actor is the context's own port alias now (the legacy `@/auth/actor` is gone); the
+      // pilots still receive only the trusted authority, never the actor.
+      expect(readFileSync(join(ROOT, relative), 'utf8')).not.toMatch(/from '[^']*ports\/actor'/)
     }
 
     // RFC-640: the authority helpers left routes/; the composed operation authority is a method of identity-access's

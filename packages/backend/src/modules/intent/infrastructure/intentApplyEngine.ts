@@ -29,7 +29,7 @@ import { and, eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import { ZodError } from 'zod'
 
-import type { Actor } from '@/auth/actor'
+import type { Actor } from '../application/ports/actor'
 import type {
   IntentApplyInput,
   IntentApplyOperations,

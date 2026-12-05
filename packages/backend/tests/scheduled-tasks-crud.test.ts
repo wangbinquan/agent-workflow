@@ -10,7 +10,7 @@ import { beforeEach, expect, test } from 'bun:test'
 import type { StartTask } from '@agent-workflow/shared'
 import { eq } from 'drizzle-orm'
 
-import { buildActor, type Actor } from '../src/auth/actor'
+import { buildActor, type Actor } from './helpers/auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import {

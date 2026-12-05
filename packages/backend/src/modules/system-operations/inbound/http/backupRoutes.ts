@@ -2,7 +2,8 @@
 // The Settings page "Export backup" button calls this.
 
 import type { Hono } from 'hono'
-import { actorOf } from '@/auth/actor'
+import type { Actor } from '../../application/ports/actor'
+import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import type {
   DirectAuthorityBinding,
   DirectCommandContextFactory,
@@ -58,7 +59,7 @@ export function mountBackupRoutes(
       : () => ({ includeWorktrees: false }),
     context: (c) =>
       identityAccess.contexts.fromAuthority(
-        identityAccess.directAuthority.authorityForLegacyProjection(actorOf(c)),
+        identityAccess.directAuthority.authorityForLegacyProjection(requestPrincipalOf<Actor>(c)),
         'http',
       ),
     encode: (c, output) => c.json(output),
@@ -72,7 +73,7 @@ export function mountBackupRoutes(
       decode: () => ({}),
       context: (c) =>
         identityAccess.contexts.queryFromAuthority(
-          identityAccess.directAuthority.authorityForLegacyProjection(actorOf(c)),
+          identityAccess.directAuthority.authorityForLegacyProjection(requestPrincipalOf<Actor>(c)),
           'http',
         ),
       encode: (c, output) => c.json(output),
@@ -86,7 +87,7 @@ export function mountBackupRoutes(
       decode: (c) => ({ backupId: c.req.param('backupId') }),
       context: (c) =>
         identityAccess.contexts.queryFromAuthority(
-          identityAccess.directAuthority.authorityForLegacyProjection(actorOf(c)),
+          identityAccess.directAuthority.authorityForLegacyProjection(requestPrincipalOf<Actor>(c)),
           'http',
         ),
       encode: (c, output) => c.json(output),

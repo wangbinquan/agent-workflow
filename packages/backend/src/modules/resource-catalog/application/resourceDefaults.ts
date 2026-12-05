@@ -1,5 +1,5 @@
 import type { TaskActorRole } from '@agent-workflow/shared'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './ports/actor'
 import { ValidationError } from '@/platform/errors/domainErrors'
 import { hasResourceAclBypass } from '../domain/resourceAccess'
 

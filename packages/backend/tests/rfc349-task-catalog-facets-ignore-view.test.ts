@@ -26,7 +26,7 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 import { TASK_LIST_VIEWS, type TaskOperationsFacets, type TaskStatus } from '@agent-workflow/shared'
 import { expect, test } from 'bun:test'
 
-import { buildActor, type Actor } from '@/auth/actor'
+import { buildActor, type Actor } from './helpers/auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/providerOperations'

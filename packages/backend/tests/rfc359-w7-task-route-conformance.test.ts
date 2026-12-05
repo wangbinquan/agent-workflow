@@ -47,7 +47,7 @@ import { join } from 'node:path'
 import { eq } from 'drizzle-orm'
 import { monotonicFactory } from 'ulid'
 
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './helpers/auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createRootTaskLaunchPorts } from '@/modules/task-execution/composition/taskRouteLaunch'
 import { createTaskRouteOperations } from '@/modules/task-execution/infrastructure/taskRouteOperations'

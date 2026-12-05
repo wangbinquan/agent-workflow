@@ -44,7 +44,7 @@ import {
 } from '@/platform/errors/domainErrors'
 import { assertInitialResourceOwner } from '@/modules/resource-catalog/application/resourceDefaults'
 import { discloseRefs } from '@/modules/resource-catalog/composition/resourceAcl'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from '../../application/ports/actor'
 import { skillFilesAbs } from '@/modules/resource-catalog/infrastructure/legacy/skillIdentityPaths'
 import { findAgentsUsingManagedSkill } from '@/modules/resource-catalog/infrastructure/legacy/skillReferenceGuard'
 import { createAgentSkillReferenceLookup } from '../referenceLookup'

@@ -14,7 +14,7 @@ import { expect, test, beforeEach } from 'bun:test'
 import { UpdateResourceAclBodySchema } from '@agent-workflow/shared'
 import { ulid } from 'ulid'
 import { eq } from 'drizzle-orm'
-import { buildActor, type Actor } from '../src/auth/actor'
+import { buildActor, type Actor } from './helpers/auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import {

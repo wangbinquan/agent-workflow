@@ -12,7 +12,7 @@ import {
 import { describe, expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
-import { buildActor } from '../src/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import {
   getWorkgroupById,
   workgroupDraftSnapshotOf,

@@ -359,7 +359,7 @@ describe('RFC-453 —— 路由与新入口', () => {
       'utf8',
     )
     expect(route).toMatch(
-      /const narrativeCfg = await deps\.configuration\.read\(\)\n\s*await changeNarrativeAccess\.requireMember\(actorOf\(c\), task\.id\)\n\s*const state = await workspaceInsight\.triggerChangeNarrative\(task, \{/,
+      /const narrativeCfg = await deps\.configuration\.read\(\)\n\s*await changeNarrativeAccess\.requireMember\(requestPrincipalOf<Actor>\(c\), task\.id\)\n\s*const state = await workspaceInsight\.triggerChangeNarrative\(task, \{/,
     )
     expect(route).not.toContain('@/services/')
   })

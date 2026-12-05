@@ -1,5 +1,5 @@
 // RFC-423: moved verbatim from composition/taskRecoverySelection.ts — the recovery consumer selection contracts.
-import type { Actor } from '@/auth/actor'
+import type { Actor } from '../application/ports/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { DirectAuthorityAdmission } from '@/modules/identity-access/public/participants'
 

@@ -10,7 +10,7 @@ import type { WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
 import { serializeCodeHostSensitiveProjectionV1 } from '@agent-workflow/shared'
 import { validateWorkflowDefinition } from '@/modules/resource-catalog/domain/workflowValidator'
 import { assertCodeHostAuthorAllowed } from '@/modules/resource-catalog/domain/codeHostAuthorGate'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './helpers/auth/actor'
 
 function codesFor(nodes: WorkflowNode[], edges: WorkflowDefinition['edges'] = []): string[] {
   const definition: WorkflowDefinition = { $schema_version: 4, inputs: [], nodes, edges }

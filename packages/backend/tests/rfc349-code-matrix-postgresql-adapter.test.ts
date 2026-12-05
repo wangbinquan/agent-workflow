@@ -6,7 +6,7 @@ import { withNativeTransactions } from './helpers/nativeTransactions'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { Hono, type MiddlewareHandler } from 'hono'
 
-import { buildActor } from '@/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { createCodeMatrixQuery } from '@/modules/code-capability/application/codeMatrixQuery'
 import { composeCodeHistoryQueries } from '@/modules/code-capability/composition/historyQueries'
 import { createCapabilityMatrixRead } from '@/modules/code-capability/infrastructure/capabilityMatrixRead'

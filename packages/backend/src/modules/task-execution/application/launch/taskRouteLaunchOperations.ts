@@ -1,7 +1,7 @@
 // RFC-486 (RFC-294 W4-E1 remainder): the route-facing launch operations (agent / workgroup), over the two launch arms.
 
 import { resolveTaskUploadLimits } from '../launchConfiguration'
-import { type Actor } from '@/auth/actor'
+import type { Actor } from '../ports/actor'
 import { NotFoundError } from '@/platform/errors/domainErrors'
 import type { TaskExecutionResourceAuthority } from '../ports/taskExecutionResourceSnapshots'
 import { DEFAULT_UPLOAD_LIMITS } from '../../domain/uploads'

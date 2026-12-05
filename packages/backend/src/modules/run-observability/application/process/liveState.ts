@@ -24,7 +24,7 @@ import {
   type ObservationLiveQuery,
   type ObservationWaitingRow,
 } from '@agent-workflow/shared'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from '../ports/actor'
 import type {
   ProcessEmployeeCaseRow,
   ProcessTaskUnitKind,

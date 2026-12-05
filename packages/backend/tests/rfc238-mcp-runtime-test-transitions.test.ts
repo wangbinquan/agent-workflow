@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { eq } from 'drizzle-orm'
 import { SYSTEM_USER_ID } from '@agent-workflow/shared'
-import { buildActor } from '../src/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { createInMemoryDb, type DbClient } from '../src/db/client'
 import { mcpAclRuntimeTestLifecycle } from '../src/modules/resource-catalog/composition/mcpOperations'
 import { composeResourceCatalogFor } from '../src/modules/resource-catalog/composition/providerResourceCatalog'

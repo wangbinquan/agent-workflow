@@ -4,7 +4,7 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 
 import { agentFixture } from './helpers/model'
 
-import { buildActor } from '../src/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import type { Hono } from 'hono'

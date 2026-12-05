@@ -1,5 +1,4 @@
 // RFC-384: one Intent graph per session, with independent worker and HTTP families.
-import type { Actor } from '@/auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
   composeIntentApplyArtifactLifecycle,
@@ -35,7 +34,7 @@ import type { ApplicationConfigurationQueries } from '@/modules/system-operation
 import type { Logger } from '@/platform/logging/logger'
 import type { DaemonDigitalEmployeeModules } from './digitalEmployee'
 import type { DaemonObservationModules } from './observation'
-import type { DaemonProviderCore } from './providerCore'
+import type { DaemonProviderCore, Actor } from './providerCore'
 import type { DaemonResourceCatalogModules } from './resourceCatalog'
 import { createAgentExecutionQueries } from '@/modules/resource-catalog/composition'
 

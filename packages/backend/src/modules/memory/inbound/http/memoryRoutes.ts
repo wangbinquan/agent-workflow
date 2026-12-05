@@ -25,7 +25,7 @@ import {
   normalizeTagList,
 } from '@agent-workflow/shared'
 import type { Memory, MemorySummary } from '@agent-workflow/shared'
-import type { Hono } from 'hono'
+import type { Hono, Context } from 'hono'
 import { registerRoute } from '@/platform/http/routeRegistry'
 import { hasResourceAclBypass } from '@/modules/resource-catalog/public/types'
 import { isMemoryHiddenCandidate, narrowCandidateRows } from '../../domain/candidateVisibility'
@@ -33,7 +33,8 @@ import type { MemoryScopeRef } from '@/modules/memory/public/types'
 import type { MemoryScopeAuthority } from '@/modules/memory/public/queries'
 import { captureDeleteSnapshot } from '@/platform/http/deleteSnapshot'
 import { assertTokenDeleteConfirm, readDeleteBody } from '@/platform/http/deleteConfirm'
-import { actorOf } from '@/auth/actor'
+import type { Actor } from '../../application/ports/actor'
+import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import { ForbiddenError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import { parseBoolQuery } from '@/platform/http/requestParsing'
 import type {
@@ -48,10 +49,10 @@ interface MemoryRouteIdentityAccess {
 }
 
 function memoryScopeAuthority(
-  c: Parameters<typeof actorOf>[0],
+  c: Context,
   identityAccess: MemoryRouteIdentityAccess,
 ): MemoryScopeAuthority {
-  const actor = actorOf(c)
+  const actor = requestPrincipalOf<Actor>(c)
   return Object.freeze({
     actor,
     authority: identityAccess.directAuthority.authorityForLegacyProjection(actor),
@@ -84,7 +85,7 @@ function toMemorySummary(memory: Memory): MemorySummary {
 async function loadManagedMemory(
   catalog: MemoryCatalogOperations,
   identityAccess: MemoryRouteIdentityAccess,
-  c: Parameters<typeof actorOf>[0],
+  c: Context,
   id: string,
 ) {
   const found = await catalog.queries.getById(id)
@@ -172,7 +173,7 @@ export function mountMemoryRoutes(
         throw new ValidationError('invalid-filter', `invalid include: ${includeRaw}`)
       }
       // RFC-099 (D12): agent/workflow-scoped rows only for viewers of that resource.
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const scopeAuthority = memoryScopeAuthority(c, identityAccess)
       // RFC-285 B7（Q4 拍板，E12）：candidate 状态是**未经人审的蒸馏产物**（含
       // body）——读面收紧为仅持有 `resource-acl:bypass` 的操作者，与 distill 详情门
@@ -270,7 +271,7 @@ export function mountMemoryRoutes(
       // 缺省 approved：与注入链路（modules/memory/application/injection 只取 approved）一致——
       // 一个外部代理问「有哪些标签」，想要的是能被注入的事实，不是未审的候选。
       const status = parsed.data.status ?? 'approved'
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const scopeAuthority = memoryScopeAuthority(c, identityAccess)
       const rows = await catalog.queries.list({ ...parsed.data, status })
       const visible = await catalog.queries.filterVisible(scopeAuthority, rows)
@@ -310,7 +311,7 @@ export function mountMemoryRoutes(
       // RFC-285 B7（Q4）：candidate 行对无 ACL bypass 权限者与不存在同形 404。
       if (
         isMemoryHiddenCandidate(found.memory, {
-          includeCandidates: hasResourceAclBypass(actorOf(c)),
+          includeCandidates: hasResourceAclBypass(requestPrincipalOf<Actor>(c)),
         })
       ) {
         throw new NotFoundError('memory-not-found', `memory ${id} not found`)
@@ -379,7 +380,7 @@ export function mountMemoryRoutes(
         throw new ValidationError('invalid-body', 'invalid patch request', parsed.error.format())
       }
       await loadManagedMemory(catalog, identityAccess, c, id)
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const result = await catalog.commands.patch(id, parsed.data, actor.user.id)
       return c.json({ memory: result.memory, changedFields: result.changedFields })
     },
@@ -401,7 +402,7 @@ export function mountMemoryRoutes(
       if (!parsed.success) {
         throw new ValidationError('invalid-body', 'invalid move request', parsed.error.format())
       }
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const context = identityAccess.contexts.fromAuthority(
         identityAccess.directAuthority.authorityForLegacyProjection(actor),
         'http',
@@ -428,7 +429,7 @@ export function mountMemoryRoutes(
         throw new ValidationError('invalid-body', 'invalid promote action', parsed.error.format())
       }
       await loadManagedMemory(catalog, identityAccess, c, id)
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const memory = await catalog.commands.promote(id, parsed.data, actor.user.id)
       return c.json({ memory })
     },
@@ -493,9 +494,9 @@ export function mountMemoryRoutes(
         await readDeleteBody(c),
         memory.memory.title,
         'memory',
-        actorOf(c).source,
+        requestPrincipalOf<Actor>(c).source,
       )
-      captureDeleteSnapshot(c, actorOf(c), memory.memory)
+      captureDeleteSnapshot(c, requestPrincipalOf<Actor>(c), memory.memory)
       await catalog.commands.delete(id)
       return c.json({ ok: true })
     },

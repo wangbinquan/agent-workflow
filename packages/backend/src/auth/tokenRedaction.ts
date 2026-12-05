@@ -31,7 +31,7 @@ import {
   type PrivilegedNodeLens,
 } from '@agent-workflow/shared'
 import type { Task } from '@agent-workflow/shared'
-import type { Actor, ActorSource } from './actor'
+import type { AuthenticatedAuthoritySnapshot as Actor } from '@/modules/identity-access/public/participants'
 import { REDACTED, redactMcpRecord, redactRepoUrl } from '@/modules/identity-access/public/types'
 import { redactSensitiveString } from '@/platform/logging/redact'
 
@@ -49,7 +49,7 @@ export { REDACTED, redactMcpRecord, redactRepoUrl }
  * here. Definition reads therefore go through `WorkflowReadLens` below, which
  * carries this channel axis AND a permission axis, applied together.
  */
-export function shouldRedactFor(source: ActorSource): boolean {
+export function shouldRedactFor(source: Actor['source']): boolean {
   return source === 'pat'
 }
 
@@ -60,14 +60,14 @@ export function shouldRedactFor(source: ActorSource): boolean {
  * module stays decoupled from auth internals, and a test can state the exact
  * lens it means in one literal instead of assembling a plausible actor.
  *
- * Changing the serializers below from `ActorSource` to this type is a
+ * Changing the serializers below from `Actor['source']` to this type is a
  * DELIBERATE compile-time break at every call site — the same argument the
  * required-`definition` constraint already makes further down: "I forgot this
  * outlet also returns a definition" has to be a compile error, because a
  * redaction that covers seven of eight outlets is not a redaction.
  */
 export interface WorkflowReadLens {
-  source: ActorSource
+  source: Actor['source']
   privileged: PrivilegedNodeLens
 }
 
@@ -102,7 +102,7 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
  * and routes call it instead of choosing for themselves — a per-route decision
  * is how five of six call sites end up redacting and the sixth does not.
  */
-export function serializeMcpFor<T>(record: T, source: ActorSource): T {
+export function serializeMcpFor<T>(record: T, source: Actor['source']): T {
   return shouldRedactFor(source) ? redactMcpRecord(record) : record
 }
 
@@ -201,7 +201,7 @@ export function serializeTaskFor<T extends Task>(task: T, lens: WorkflowReadLens
  * tokens". So `GET /api/plugins` handed any token — including an empty-matrix
  * read-only one — the git credential of every plugin its owner can see.
  */
-export function serializePluginFor<T>(record: T, source: ActorSource): T {
+export function serializePluginFor<T>(record: T, source: Actor['source']): T {
   if (!shouldRedactFor(source) || !isPlainObject(record)) return record
   const spec = record.spec
   if (typeof spec !== 'string') return record
@@ -217,7 +217,7 @@ export function serializePluginFor<T>(record: T, source: ActorSource): T {
  * and a redaction that only covers one door is a redaction the caller routes
  * around without trying.
  */
-export function redactEventPayload(payload: unknown, source: ActorSource): unknown {
+export function redactEventPayload(payload: unknown, source: Actor['source']): unknown {
   if (!shouldRedactFor(source)) return payload
   if (typeof payload === 'string') return redactSensitiveString(payload)
   // Structured payloads are re-serialized so the same string rules apply to

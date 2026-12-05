@@ -17,7 +17,7 @@
 import type { PackagePreview as SharedPackagePreviewWire } from '@agent-workflow/shared'
 import { z } from 'zod'
 import type { SecretBox } from '@/platform/contracts/secretBox'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from '../ports/actor'
 import { canonicalJson, type BundleOp, type BundleResourceType } from '@agent-workflow/shared'
 import { isVisibleRow } from '../../domain/resourceAccess'
 import { ValidationError } from '@/platform/errors/domainErrors'

@@ -1,7 +1,7 @@
 // RFC-293 — one dispatcher for HTTP-triggered turns and queued boot recovery.
 
 import type { IntentSystemAgentRunFamily as SystemAgentRunFamily } from './ports/intentSystemAgent'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './ports/actor'
 import type {
   IntentDumpAuxiliaryQueries,
   IntentTurnRuntimeResolver,

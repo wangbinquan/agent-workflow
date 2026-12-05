@@ -8,7 +8,7 @@ import { deleteAgent } from './helpers/resourceCatalogDeletion'
 // silently land in the DB.
 
 import { describeEachProvider } from './helpers/eachProvider'
-import { buildActor } from '../src/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { beforeEach, expect, test } from 'bun:test'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { ConflictError } from '../src/platform/errors/domainErrors'

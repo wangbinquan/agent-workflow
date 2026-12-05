@@ -244,7 +244,7 @@ describe('RFC-103 T2 源码层接线断言（防再漂）', () => {
       const nextRoute = routesSrc.indexOf('\n  registerRoute(', start)
       const block = routesSrc.slice(start, nextRoute < 0 ? routesSrc.length : nextRoute)
       expect(block, `${path} must retain its authenticated actor`).toContain(
-        'const actor = actorOf(c)',
+        'const actor = requestPrincipalOf<Actor>(c)',
       )
       expect(block, `${path} must pass the authenticated actor to its closed operation`).toContain(
         'actor,',

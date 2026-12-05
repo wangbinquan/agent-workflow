@@ -33,7 +33,7 @@ import {
   migrateWorkflowDefinitionToLatest,
   WorkflowDefinitionSchema,
 } from '@agent-workflow/shared'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from '../ports/actor'
 import { isVisibleRow } from '../../domain/resourceAccess'
 import { ValidationError } from '@/platform/errors/domainErrors'
 import { resourcePackageDocumentOf } from './packageDocument'

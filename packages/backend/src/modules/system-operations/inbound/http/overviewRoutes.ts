@@ -4,7 +4,8 @@
 // permission granularity is expressed as nulls by services/overview.ts.
 import type { Hono } from 'hono'
 
-import { actorOf } from '@/auth/actor'
+import type { Actor } from '../../application/ports/actor'
+import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import { registerRoute } from '@/platform/http/routeRegistry'
 import type { DirectAuthorityBinding } from '@/modules/identity-access/public/participants'
 import type { SystemOverviewQuery } from '../../application/overview'
@@ -32,7 +33,7 @@ export function mountOverviewRoutes(
       summary: 'Home page aggregate counters',
     },
     async (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       return c.json(
         await query.execute({
           actor,

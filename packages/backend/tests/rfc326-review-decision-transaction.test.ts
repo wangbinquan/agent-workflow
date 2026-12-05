@@ -62,7 +62,7 @@ import { join } from 'node:path'
 import { asc, eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import type { WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
-import { buildActor, type Actor } from '../src/auth/actor'
+import { buildActor, type Actor } from './helpers/auth/actor'
 import { createInMemoryDb, type DbClient } from '../src/db/client'
 import {
   submitReviewDecision,

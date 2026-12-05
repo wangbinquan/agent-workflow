@@ -11,7 +11,7 @@ import {
   type UpdatePlugin,
 } from '@agent-workflow/shared'
 import type { z } from 'zod'
-import { buildActor, type Actor } from '../../src/auth/actor'
+import { buildActor, type Actor } from './auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { AuthorityClaimRegistry } from '../../src/modules/identity-access/application/operationContext'
 import type {

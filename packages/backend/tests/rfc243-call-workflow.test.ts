@@ -43,7 +43,7 @@ import {
 } from './helpers/taskExecutionTestTopology'
 import type { TaskContinuationDependencies } from './helpers/taskContinuationDependencies'
 import { freezeCallClosure } from './helpers/legacyCallClosure'
-import { buildActor } from '../src/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 
 const closureActor = buildActor({
   user: { id: 'u-closure', username: 'closure', displayName: 'c', role: 'admin', status: 'active' },
@@ -932,7 +932,7 @@ describe('RFC-243 §3.1 — freezeCallClosure', () => {
       code: 'workflow-call-ref-missing',
     })
     const { createAgent, createWorkgroup } = await import('./helpers/model/resourceWrites')
-    const { buildActor } = await import('../src/auth/actor')
+    const { buildActor } = await import('./helpers/auth/actor')
     const actor = buildActor({
       user: { id: 'u-z', username: 'z', displayName: 'z', role: 'admin', status: 'active' },
       source: 'daemon',

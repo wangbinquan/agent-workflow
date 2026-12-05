@@ -10,7 +10,7 @@ import { ulid } from 'ulid'
 import { z } from 'zod'
 
 import type { SecretBox } from '@/platform/contracts/secretBox'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from '../application/ports/actor'
 import type { PostgresqlResourcePackageMutationSessionFactory } from './aggregateAdapters/postgresqlResourcePackageMutationParticipants'
 import type {
   ResourcePackageImportDecision,

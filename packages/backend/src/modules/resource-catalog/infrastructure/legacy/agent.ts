@@ -10,7 +10,7 @@ import { eq, inArray, type SQL } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { filterVisibleRows } from '../../composition/resourceAcl'
 
-import type { Actor } from '@/auth/actor'
+import type { Actor } from '../../application/ports/actor'
 
 import {
   agentFromStoredJsonRow,

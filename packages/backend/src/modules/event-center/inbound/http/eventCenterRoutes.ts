@@ -4,7 +4,8 @@
 import type { Hono } from 'hono'
 import { z } from 'zod'
 
-import { actorOf } from '@/auth/actor'
+import type { Actor } from '../../application/ports/actor'
+import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import type { EventCenterModule } from '../../application/ports/eventCenterModule'
 import { registerRoute } from '@/platform/http/routeRegistry'
 import { ConflictError, ForbiddenError } from '@/platform/errors/domainErrors'
@@ -314,7 +315,7 @@ export function mountEventCenterRoutes(app: Hono, module: EventCenterModule): vo
       summary: 'Create a source-neutral event response rule',
     },
     async (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       return c.json(
         await module.responseRules.commands.create(await safeJsonOrEmpty(c.req.raw), {
           userId: actor.user.id,
@@ -335,7 +336,7 @@ export function mountEventCenterRoutes(app: Hono, module: EventCenterModule): vo
       summary: 'Update a source-neutral event response rule',
     },
     async (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       return c.json(
         await module.responseRules.commands.update(
           c.req.param('id'),
@@ -359,7 +360,7 @@ export function mountEventCenterRoutes(app: Hono, module: EventCenterModule): vo
       summary: 'Delete a source-neutral event response rule',
     },
     async (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       await module.responseRules.commands.remove(c.req.param('id'), {
         userId: actor.user.id,
         canOverrideOwner: actor.permissions.has('event-automation-rules:override-owner'),
@@ -402,7 +403,7 @@ export function mountEventCenterRoutes(app: Hono, module: EventCenterModule): vo
       summary: 'Create one custom polling event source draft',
     },
     async (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       if (!actor.permissions.has('scripts:author')) {
         throw new ForbiddenError(
           'scripts-author-required',
@@ -425,7 +426,7 @@ export function mountEventCenterRoutes(app: Hono, module: EventCenterModule): vo
       summary: 'Read one editable custom event source draft and its program',
     },
     async (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       if (!actor.permissions.has('scripts:author')) {
         throw new ForbiddenError(
           'scripts-author-required',
@@ -445,7 +446,7 @@ export function mountEventCenterRoutes(app: Hono, module: EventCenterModule): vo
       summary: 'Update one stable custom event source draft',
     },
     async (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       if (!actor.permissions.has('scripts:author')) {
         throw new ForbiddenError(
           'scripts-author-required',
@@ -471,7 +472,7 @@ export function mountEventCenterRoutes(app: Hono, module: EventCenterModule): vo
       summary: 'Execute the real fixture for one custom event source draft',
     },
     async (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       if (!actor.permissions.has('scripts:author')) {
         throw new ForbiddenError(
           'scripts-author-required',
@@ -492,7 +493,7 @@ export function mountEventCenterRoutes(app: Hono, module: EventCenterModule): vo
       summary: 'Validate and publish one immutable custom event source revision',
     },
     async (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       if (!actor.permissions.has('scripts:author')) {
         throw new ForbiddenError(
           'scripts-author-required',

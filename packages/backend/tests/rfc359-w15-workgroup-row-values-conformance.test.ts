@@ -18,7 +18,7 @@ import {
   PackagePreviewSchema,
   type WorkgroupDraftSnapshot,
 } from '@agent-workflow/shared'
-import { buildActor } from '@/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createPostgresqlCapabilityTemplatePackageMutationOwner } from '@/modules/code-capability/composition/capabilityTemplateOperations'

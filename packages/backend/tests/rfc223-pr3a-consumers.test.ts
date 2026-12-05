@@ -16,7 +16,7 @@ import { ulid } from 'ulid'
 import { QUARANTINED_SNAPSHOT_AGENT_ID } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
-import { buildActor } from '../src/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 // RFC-395 II-a: exercise the surviving production builders and constant leaf.
 import { buildWorkgroupRuntimeConfig } from '@/modules/task-execution/domain/workgroupRuntimeConfig'
 import {

@@ -10,7 +10,7 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 import type { AclResourceType } from '@agent-workflow/shared'
 import { and, eq } from 'drizzle-orm'
 
-import type { Actor } from '@/auth/actor'
+import type { Actor } from '../../application/ports/actor'
 import type { DigitalEmployeeIntegrationTriggerParticipant } from '@/modules/digital-employee/public/participants'
 import type { PersistenceTx } from '@/platform/persistence/persistenceDb'
 import { NotFoundError, ValidationError } from '@/platform/errors/domainErrors'

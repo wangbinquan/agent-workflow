@@ -19,7 +19,7 @@ import { resolve } from 'node:path'
 import type { Hono } from 'hono'
 import type { ProviderHttpApplication } from './helpers/providerHttpApplication'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { buildActor } from '../src/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { createPat } from './helpers/auth/patStore'
 import { createSession } from './helpers/auth/sessionStore'
 import {

@@ -1,7 +1,8 @@
 import { isTaskSourceId } from '@agent-workflow/shared'
 import type { Hono } from 'hono'
 
-import { actorOf } from '@/auth/actor'
+import type { Actor } from '../../application/ports/actor'
+import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import type { TaskCatalogQueries } from '../../application/ports/taskCatalogQueries'
 import { registerRoute } from '@/platform/http/routeRegistry'
 import { ValidationError } from '@/platform/errors/domainErrors'
@@ -21,7 +22,10 @@ export function mountTaskCatalogRoutes(
       tokenAccess: 'allow',
       summary: 'List registered task sources and their creation and list capabilities',
     },
-    (c) => jsonDocumentResponse(JSON.stringify(module.queries.listSources(actorOf(c)))),
+    (c) =>
+      jsonDocumentResponse(
+        JSON.stringify(module.queries.listSources(requestPrincipalOf<Actor>(c))),
+      ),
   )
 
   registerRoute(
@@ -52,7 +56,7 @@ export function mountTaskCatalogRoutes(
           ...(c.req.query('cursor') === undefined ? {} : { cursor: c.req.query('cursor')! }),
           ...(c.req.query('limit') === undefined ? {} : { limit: c.req.query('limit')! }),
         },
-        actorOf(c),
+        requestPrincipalOf<Actor>(c),
       )
       return jsonDocumentResponse(JSON.stringify(page))
     },

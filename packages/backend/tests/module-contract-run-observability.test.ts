@@ -18,7 +18,7 @@
 import { expect, test } from 'bun:test'
 import { Hono } from 'hono'
 import { ObservationSummaryQuerySchema, type ObservationSummary } from '@agent-workflow/shared'
-import { buildActor } from '@/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { composeRunObservation } from '@/modules/run-observability/composition/runObservation'
 import type {
   CallObservationStart,

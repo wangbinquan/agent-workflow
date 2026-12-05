@@ -4,7 +4,7 @@ import { queryRows } from '@/platform/persistence/queryHelpers'
 import { type WorkflowDefinition } from '@agent-workflow/shared'
 import { expect, test } from 'bun:test'
 import { ulid } from 'ulid'
-import { buildActor, type Actor } from '../src/auth/actor'
+import { buildActor, type Actor } from './helpers/auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
   getWorkflow,

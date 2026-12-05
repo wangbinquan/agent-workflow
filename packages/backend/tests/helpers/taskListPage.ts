@@ -5,7 +5,7 @@
 // 另一个 context 的 provider 是 RFC-328 精确判红的跨 context 桥。测试不在那份守卫的语料里，
 // 这里就地组装即可，于是 29 个既有调用点一行都不用改。
 
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/providerOperations'
 import {

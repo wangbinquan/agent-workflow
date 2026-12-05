@@ -25,7 +25,7 @@ import {
   type ObservationSummaryQuery,
   type WorkflowDefinition,
 } from '@agent-workflow/shared'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './helpers/auth/actor'
 import { createScopeLoader } from '@/modules/run-observability/application/process/scopeLoader'
 import { workflowStatistics } from '@/modules/run-observability/application/statistics/kinds'
 import {

@@ -19,7 +19,7 @@ import { join } from 'node:path'
 
 import { ulid } from 'ulid'
 import { canonicalIntentJson, parseIntentChangeset } from '@agent-workflow/shared'
-import { buildActor } from '@/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { composeIdentityAccess } from '@/modules/identity-access/composition'
 import type { IntentApplyInput } from '@/modules/intent/application/ports/intentApplyOperations'
 import type { IntentArtifactContentPort } from '@/modules/intent/application/ports/intentArtifactContent'

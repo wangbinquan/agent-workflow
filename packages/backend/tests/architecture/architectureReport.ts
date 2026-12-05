@@ -204,7 +204,6 @@ const LEGACY_BACKEND_FILE_OWNERS: Readonly<Record<string, TargetOwner>> = {
   'packages/backend/src/bootstrap/maintenanceWorkerGraph.ts': 'bootstrap',
   'packages/backend/src/bootstrap/maintenanceWorkerEntries.ts': 'bootstrap',
   'packages/backend/src/bootstrap/workspaceTaskImage.ts': 'bootstrap',
-  'packages/backend/src/auth/actor.ts': 'identity-access',
   'packages/backend/src/auth/application/authPersistence.ts': 'identity-access',
   'packages/backend/src/auth/application/authRuntime.ts': 'identity-access',
   'packages/backend/src/auth/application/patPolicy.ts': 'identity-access',

@@ -9,7 +9,7 @@ import { expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 
-import { buildActor, type Actor } from '@/auth/actor'
+import { buildActor, type Actor } from './helpers/auth/actor'
 import type { DirectAuthenticatedAuthority } from '@/modules/identity-access/public/participants'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {

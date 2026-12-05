@@ -21,7 +21,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ulid } from 'ulid'
-import { buildActor } from '../src/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { createInMemoryDb } from '../src/db/client'
 import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'

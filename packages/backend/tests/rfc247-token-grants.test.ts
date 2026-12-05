@@ -1,5 +1,5 @@
-// RFC-247 — locks how a PAT's capability set is derived (`auth/actor.ts`
-// buildActor → shared resolveTokenPermissions).
+// RFC-247 — locks how a PAT's capability set is derived (`buildActor` → shared resolveTokenPermissions; RFC-642
+// retired `auth/actor.ts`, the builder lives on verbatim in tests/helpers/auth/actor.ts).
 //
 // The regression this exists to prevent is docs/audit-backlog.md:61: before
 // RFC-247, `buildActor` only narrowed when `patScopes.length > 0`, so a
@@ -15,7 +15,8 @@
 
 import { describe, expect, test } from 'bun:test'
 import { READ_POINTS, ROLE_PERMISSIONS, type Permission, type Role } from '@agent-workflow/shared'
-import { buildActor } from '@/auth/actor'
+import { buildActor } from './helpers/auth/actor'
+import { projectDirectLegacyActor } from '@/modules/identity-access/application/legacyActorProjection'
 
 function user(role: Role) {
   return {
@@ -30,6 +31,35 @@ function user(role: Role) {
 function patPerms(role: Role, patScopes: Permission[]): Set<Permission> {
   return new Set(buildActor({ user: user(role), source: 'pat', patScopes }).permissions)
 }
+
+// RFC-642: the shared builder left production with `auth/actor.ts` (the cases here run its verbatim fixture copy).
+// Every request's principal is projected by identity-access, so the derivation is also held on that production path.
+describe('RFC-247 / RFC-642 — identity-access projects the same token set as the builder', () => {
+  const scopeSets: Permission[][] = [[], ['workflows:create'], ['agents:delete'], ['memory:update']]
+  for (const role of ['user', 'manager', 'admin'] as const) {
+    test(`${role}: projectDirectLegacyActor narrows a PAT exactly like the builder`, () => {
+      for (const patScopes of scopeSets) {
+        const projected = projectDirectLegacyActor(
+          {
+            userId: 'u1',
+            username: 'u1',
+            displayName: 'U1',
+            role,
+            status: 'active',
+            additionalPermissions: [],
+            accessRevision: 0,
+          },
+          { source: 'pat', patScopes },
+        )
+        expect([patScopes, [...projected.permissions].sort()]).toEqual([
+          patScopes,
+          [...patPerms(role, patScopes)].sort(),
+        ])
+        expect(projected.purpose).toBe('mcp_only')
+      }
+    })
+  }
+})
 
 describe('RFC-247 — an empty matrix yields a read-only token', () => {
   for (const role of ['user', 'manager', 'admin'] as const) {

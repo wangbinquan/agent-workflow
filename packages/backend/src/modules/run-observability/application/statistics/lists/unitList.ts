@@ -28,7 +28,7 @@ import {
   type ProcessGateKind,
   type ProcessOrigin,
 } from '@agent-workflow/shared'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from '../../ports/actor'
 import { splitUnitTime } from '../../../domain/process/timeline'
 import { NO_ROW_EXTRAS, type ProcessUnitRowExtras } from '../../../domain/process/unitSummary'
 import { observationUnsupported } from '../../process/observationApi'

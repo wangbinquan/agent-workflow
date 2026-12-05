@@ -18,7 +18,7 @@ import {
   type ObservationUnitRow,
   type ObservationUnitsQuery,
 } from '@agent-workflow/shared'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from '../ports/actor'
 import { stageLabels } from '../../domain/process/stages'
 import type { ProcessUnitNumbers } from '../../domain/process/unitSummary'
 import { observationUnitRowOf } from '../../domain/process/unitView'

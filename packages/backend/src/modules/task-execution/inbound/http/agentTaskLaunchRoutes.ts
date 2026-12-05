@@ -7,7 +7,8 @@
 
 import { rejectRetiredStartTaskKeys, StartAgentTaskSchema } from '@agent-workflow/shared'
 import type { Hono } from 'hono'
-import { actorOf, type Actor } from '@/auth/actor'
+import type { Actor } from '../../application/ports/actor'
+import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import type { AgentOperationContext } from '@/modules/resource-catalog/public/participants'
 import type { AgentQueries } from '@/modules/resource-catalog/public/queries'
 import type { AgentCatalogResource } from '@/modules/resource-catalog/public/types'
@@ -73,7 +74,7 @@ export function mountAgentTaskLaunchRoutes(
       summary: 'Launch a task from an agent',
     },
     async (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const existing = await loadVisibleAgent(actor, c.req.param('id'))
       // RFC-218: path<ext> input ports bind files via multipart — same parser
       // family as POST /api/tasks (platform/http/multipartLaunch). JSON stays the

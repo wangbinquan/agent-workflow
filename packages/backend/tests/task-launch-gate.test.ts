@@ -10,7 +10,7 @@ import { beforeEach, expect, test } from 'bun:test'
 
 import type { CreateWorkflow } from '@agent-workflow/shared'
 
-import { buildActor, type Actor } from '../src/auth/actor'
+import { buildActor, type Actor } from './helpers/auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { assertWorkflowLaunchable } from './helpers/workflowLaunchGate'

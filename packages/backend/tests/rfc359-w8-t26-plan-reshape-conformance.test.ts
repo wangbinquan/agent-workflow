@@ -46,7 +46,7 @@ import { expect, test } from 'bun:test'
 import { sql, type SQL } from 'drizzle-orm'
 import { taskFixture, taskRepoFixture, workflowFixture } from './helpers/model'
 
-import { buildActor, type Actor } from '@/auth/actor'
+import { buildActor, type Actor } from './helpers/auth/actor'
 import { DrizzleRepositoryWorkspaceStore } from '@/modules/source-control/infrastructure/repositoryWorkspaceStore'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'

@@ -56,11 +56,13 @@ import type {
   ExecutionStatus,
   MaintenanceStatus,
 } from '@agent-workflow/shared'
-import { type Actor } from '@/auth/actor'
 import type { SecretBox } from '@/platform/contracts/secretBox'
 import type { BuildScheduleLaunch } from '@/modules/integration/composition/scheduledTasks'
 import { type ConfigConcurrencyHotApplyCommand } from '@/modules/system-operations/public/commands'
-import type { CommandContext } from '@/modules/identity-access/public/participants'
+import type {
+  CommandContext,
+  AuthenticatedAuthoritySnapshot as Actor,
+} from '@/modules/identity-access/public/participants'
 import {
   composeWorkgroupTaskRoom,
   createWorkgroupTaskRoomActiveUsers,

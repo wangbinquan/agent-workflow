@@ -18,7 +18,8 @@ import {
 import type { Hono } from 'hono'
 import type { CachedRepositoryOperations } from '../../application/ports/cachedRepositoryOperations'
 import { registerRoute } from '@/platform/http/routeRegistry'
-import { actorOf } from '@/auth/actor'
+import type { Actor } from '../../application/ports/actor'
+import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import { assertTokenDeleteConfirm, readDeleteBody } from '@/platform/http/deleteConfirm'
 import { captureDeleteSnapshot } from '@/platform/http/deleteSnapshot'
 import { NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
@@ -101,7 +102,7 @@ export function mountCachedRepoRoutes(app: Hono, operations: CachedRepositoryOpe
       // `resource_read` hands back, so that is what gets echoed. The row is
       // looked up first so a stale id answers 404 rather than a confirm error —
       // the same ordering the other seven delete routes use.
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       if (actor.source === 'pat') {
         const existing = (await operations.list()).find((r) => r.id === id)
         if (!existing) throw new NotFoundError('cached-repo-not-found', 'cached repo not found')
@@ -145,7 +146,7 @@ export function mountCachedRepoRoutes(app: Hono, operations: CachedRepositoryOpe
       }
       // RFC-285 B6②：发起者归属（WS 升级门判定依据）。
       const snapshot = await operations.startBatchImport(parsed.data, {
-        userId: actorOf(c).user.id,
+        userId: requestPrincipalOf<Actor>(c).user.id,
       })
       return c.json(snapshot, 201)
     },

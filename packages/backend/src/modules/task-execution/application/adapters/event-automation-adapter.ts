@@ -1,4 +1,4 @@
-import type { Actor } from '@/auth/actor'
+import type { Actor } from '../ports/actor'
 import type {
   EventAutomationDelegatedContext,
   EventAutomationOriginBindingPort,

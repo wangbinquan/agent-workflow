@@ -68,7 +68,7 @@ import {
 } from '../src/modules/task-execution/domain/dynamicWorkflowOrchestrator'
 import { abortAllActiveTasks } from './helpers/taskDriverRegistry'
 import { getTask } from './helpers/taskDetailRead'
-import { buildActor } from '../src/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import type { DirectAuthenticatedAuthority } from '../src/modules/identity-access/public/participants'
 import { createFileWorkspacePresenceQueries } from '../src/modules/source-control/composition'
 import { composeWorktreeResumePreflight } from '../src/modules/task-execution/public/participants'

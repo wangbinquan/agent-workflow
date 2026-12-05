@@ -12,7 +12,9 @@ const PREFIX = 'packages/backend/src/'
 const COL = PREFIX + 'modules/collaboration/'
 const TE = PREFIX + 'modules/task-execution/'
 const BRIDGE = PREFIX + 'services/humanGateComposition.ts'
-const ACTOR = PREFIX + 'auth/actor.ts'
+// RFC-642: the legacy `auth/actor.ts` retired; each context declares the actor once in its own actor port. A public
+// surface that reaches that declaration leaks the full actor exactly as reaching the old file did.
+const ACTOR_PORT = /^packages\/backend\/src\/modules\/[^/]+\/application\/ports\/actor\.ts$/
 const UNITS = backendUnits(ROOT)
 
 function boundaryViolations(units: readonly SourceUnit[]) {
@@ -136,7 +138,7 @@ function publicSignatureViolations(units: readonly SourceUnit[]) {
       }),
   }
   // Narrow program roots to all module `public/` entrypoints; `resolveModuleNames`
-  // still pulls in every transitive dependency (aliases, re-exports, `auth/actor.ts`,
+  // still pulls in every transitive dependency (aliases, re-exports, the contexts' actor ports,
   // `shared`, and owner factories) without type-checking ~1,600 unreachable internal files.
   const publicRoots = [...files.keys()].filter((path) =>
     /^packages\/backend\/src\/modules\/[^/]+\/public\//.test(path),
@@ -182,11 +184,11 @@ function publicSignatureViolations(units: readonly SourceUnit[]) {
       return
     visitedDeclarations.add(node)
     if (
-      node.getSourceFile().fileName === ACTOR &&
+      ACTOR_PORT.test(node.getSourceFile().fileName) &&
       (ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node)) &&
       ['Actor', 'ActorSource'].includes(node.name.text)
     ) {
-      actorLeaks.add(`${root} -> ${ACTOR}#${node.name.text}`)
+      actorLeaks.add(`${root} -> ${node.getSourceFile().fileName}#${node.name.text}`)
       return
     }
     if (ts.isTypeAliasDeclaration(node)) {
@@ -384,12 +386,12 @@ test('Actor hidden by aliases, namespace imports and named/star re-exports is de
     ]) {
       const result = publicSignatureViolations([
         fixture(
-          'auth/actor.ts',
+          'modules/probe/application/ports/actor.ts',
           'export interface Actor { source: ActorSource }; export type ActorSource = "session"',
         ),
         fixture(
           'modules/probe/application/hidden.ts',
-          'export type { Actor as Renamed, ActorSource as Source } from "@/auth/actor"',
+          'export type { Actor as Renamed, ActorSource as Source } from "./ports/actor"',
         ),
         fixture('modules/probe/application/barrel.ts', 'export * from "./hidden"'),
         fixture(
@@ -403,13 +405,50 @@ test('Actor hidden by aliases, namespace imports and named/star re-exports is de
   }
 }, 30_000)
 
+test('RFC-642: a public signature through the real port alias shape leaks; the snapshot named directly does not', () => {
+  const snapshot = fixture(
+    'modules/identity-access/public/participants.ts',
+    'export interface AuthenticatedAuthoritySnapshot { readonly source: "session" }',
+  )
+  const port = fixture(
+    'modules/probe/application/ports/actor.ts',
+    [
+      "import type { AuthenticatedAuthoritySnapshot } from '@/modules/identity-access/public/participants'",
+      'export type Actor = AuthenticatedAuthoritySnapshot',
+      "export type ActorSource = Actor['source']",
+    ].join('\n'),
+  )
+  const throughPort = publicSignatureViolations([
+    snapshot,
+    port,
+    fixture(
+      'modules/probe/public/types.ts',
+      "import type { Actor } from '../application/ports/actor'; export interface Input { actor: Actor }",
+    ),
+  ])
+  expect(throughPort.actorLeaks.length).toBeGreaterThan(0)
+  const direct = publicSignatureViolations([
+    snapshot,
+    port,
+    fixture(
+      'modules/probe/public/types.ts',
+      "import type { AuthenticatedAuthoritySnapshot } from '@/modules/identity-access/public/participants'; export interface Input { actor: AuthenticatedAuthoritySnapshot }",
+    ),
+  ])
+  expect(direct.publicExports).toBeGreaterThan(0)
+  expect(direct.actorLeaks).toEqual([])
+})
+
 test('private implementation annotations do not taint a closed public signature; safe aliases remain safe', () => {
   const result = publicSignatureViolations([
-    fixture('auth/actor.ts', 'export interface Actor { userId: string }'),
+    fixture(
+      'modules/probe/application/ports/actor.ts',
+      'export interface Actor { userId: string }',
+    ),
     fixture(
       'modules/probe/application/impl.ts',
       `
-      import type { Actor } from '@/auth/actor'
+      import type { Actor } from './ports/actor'
       export interface Closed { userId: string }
       export function invoke(input: Closed): Closed { const local: Actor = input; return local }
     `,

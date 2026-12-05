@@ -20,7 +20,7 @@ import {
   webhookTriggerContextOf,
   type CodeHostEvent,
 } from '@agent-workflow/shared'
-import { buildActor } from '../src/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { createInMemoryDb } from '../src/db/client'
 import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'

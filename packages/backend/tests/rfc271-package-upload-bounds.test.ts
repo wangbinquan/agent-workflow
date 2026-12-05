@@ -7,7 +7,7 @@
 import { describe, expect, test } from 'bun:test'
 import { Hono, type MiddlewareHandler } from 'hono'
 import { Zip, ZipPassThrough, zipSync, type Zippable } from 'fflate'
-import { buildActor } from '../src/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import type { ResourcePackageOwnedResourceLookupPort } from '../src/modules/resource-catalog/application/package/ports'
 import { composeResourcePackageOperations } from '../src/modules/resource-catalog/composition/resourcePackageOperations'
 import type { ResourcePackageExecutionAdapter } from '../src/modules/resource-catalog/composition/resourcePackageExecution'

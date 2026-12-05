@@ -179,7 +179,9 @@ describe('RFC-447 —— 位置与引用', () => {
     // RFC-578: the route lives in this module's inbound layer and reads the port directly (it used public/types before).
     const targets = targetsOf(`${SC}/inbound/http/repoGroupRoutes.ts`)
     expect(targets.filter((target) => target.startsWith('services/'))).toEqual([])
+    // RFC-642: the request actor type is this module's own actor port now (the legacy `@/auth/actor` retired).
     expect(targets.filter((target) => target.startsWith(`${SC}/`))).toEqual([
+      `${SC}/application/ports/actor`,
       `${SC}/application/ports/repositoryGroups`,
     ])
     expect(targets.filter((target) => target.startsWith('modules/system-operations/'))).toEqual([])

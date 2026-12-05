@@ -2,7 +2,7 @@
 // (actionExecutionEnvironment.ts, digitalEmployeeExecution.ts): each maps an application port's narrow launch request
 // (subject, builtin geometry, internal facts) onto the kernel request and borrows the caller's workspace.
 import { WorkflowDefinitionSchema, type TaskStartOptions } from '@agent-workflow/shared'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from '../application/ports/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { ActionHostTaskLaunch } from '../application/ports/actionExecution'
 import type { DigitalEmployeeHostLaunch } from '../application/ports/digitalEmployeeExecution'

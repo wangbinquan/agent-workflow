@@ -4,7 +4,6 @@ import { timingSafeEqual } from 'node:crypto'
 import { PAT_TOKEN_PREFIX, SESSION_TOKEN_PREFIX, type Permission } from '@agent-workflow/shared'
 import type { AuthRuntime } from '../../application/authRuntime'
 import { hashAuthToken } from '../../domain/authToken'
-import type { Actor } from '@/auth/actor'
 import type {
   AdmittedDaemonCredential,
   AdmittedPatCredential,
@@ -12,6 +11,7 @@ import type {
   DirectAuthorityAdmission,
   DirectAuthorityIdentity,
   DirectRequestAuthority,
+  AuthenticatedAuthoritySnapshot,
 } from '../../public/participants'
 
 export type DirectAuthorityAdmissionRuntime = Readonly<{
@@ -68,7 +68,7 @@ export type WsCredentialWithExpiry =
  *   · 凭据在 token 无效时也会返回（hash 是纯函数，expiry 为 null），调用方按 actor === null 判 401。
  */
 export interface ResolvedUpgradeIdentity {
-  readonly actor: Actor | null
+  readonly actor: AuthenticatedAuthoritySnapshot | null
   readonly authority: DirectRequestAuthority | null
   readonly credential: WsCredentialWithExpiry
 }
@@ -221,7 +221,9 @@ export function admitDurableWorkOwner(
 }
 
 /** The registered Identity Access projection already satisfies Actor's shape. */
-export function actorOfDirectAuthority(identity: DirectAuthorityIdentity): Actor {
+export function actorOfDirectAuthority(
+  identity: DirectAuthorityIdentity,
+): AuthenticatedAuthoritySnapshot {
   return identity.actor
 }
 
@@ -231,7 +233,7 @@ export async function resolveActor(
   daemonTokenBuf: Buffer,
   identityAccess: DirectAuthorityAdmissionRuntime,
   now: number = Date.now(),
-): Promise<Actor | null> {
+): Promise<AuthenticatedAuthoritySnapshot | null> {
   const identity = await resolveIdentity(auth, raw, daemonTokenBuf, identityAccess, now)
   return identity === null ? null : actorOfDirectAuthority(identity)
 }
@@ -284,7 +286,7 @@ export async function reresolveActor(
   credential: WsCredentialFingerprint,
   identityAccess: DirectAuthorityAdmissionRuntime,
   now: number = Date.now(),
-): Promise<Actor | null> {
+): Promise<AuthenticatedAuthoritySnapshot | null> {
   const identity = await reresolveIdentity(auth, credential, identityAccess, now)
   return identity?.actor ?? null
 }

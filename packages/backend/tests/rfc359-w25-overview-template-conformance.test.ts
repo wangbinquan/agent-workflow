@@ -9,7 +9,7 @@ import { SQLiteDialect } from 'drizzle-orm/sqlite-core'
 import { PreparedQuery as BunPreparedQuery } from 'drizzle-orm/bun-sqlite/session'
 import { BunSQLPreparedQuery, type BunSQLSession } from 'drizzle-orm/bun-sql/session'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { buildActor } from '@/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { createTaskOverviewQuery } from '@/modules/task-execution/infrastructure/taskOverviewQuery'
 import { createPostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
 import {

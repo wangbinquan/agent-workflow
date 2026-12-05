@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { buildActor, type Actor } from '@/auth/actor'
+import { buildActor, type Actor } from './helpers/auth/actor'
 import {
   createWebhookDispatchExecutionRuntime,
   createWebhookDispatchOrchestrationRuntime,

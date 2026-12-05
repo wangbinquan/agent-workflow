@@ -28,7 +28,7 @@ import {
   ObservationUnitsQuerySchema,
   observationModelKey,
 } from '@agent-workflow/shared'
-import { buildActor, type Actor } from '@/auth/actor'
+import { buildActor, type Actor } from './helpers/auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { composeRunObservation } from '@/modules/run-observability/composition/runObservation'
 import { createProcessTaskFacts } from '@/modules/task-execution/composition/processFacts'

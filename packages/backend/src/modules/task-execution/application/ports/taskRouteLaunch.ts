@@ -8,7 +8,7 @@ import {
   type Workgroup,
 } from '@agent-workflow/shared'
 import type { TaskWorkspaceLaunchLane } from './workspaceLaunch'
-import { type Actor } from '@/auth/actor'
+import type { Actor } from './actor'
 import type { AgentLaunchResourceIntegrityParticipant } from '@/modules/resource-catalog/public/participants'
 import type { WorkspaceCleanupReport } from './preparedWorkspace'
 import type { TaskExecutionResourceAuthority } from './taskExecutionResourceSnapshots'

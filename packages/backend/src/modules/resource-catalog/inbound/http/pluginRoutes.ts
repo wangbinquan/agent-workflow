@@ -8,7 +8,8 @@ import {
   UpdatePluginRequestSchema,
 } from '@agent-workflow/shared'
 import type { Hono } from 'hono'
-import { actorOf, type Actor } from '@/auth/actor'
+import type { Actor } from '../../application/ports/actor'
+import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import type { PluginOperationDescriptors } from '../../application/plugins/operationContracts'
 import type { PluginOperationContext } from '@/modules/resource-catalog/public/participants'
 import type { PluginQueries } from '@/modules/resource-catalog/public/queries'
@@ -54,9 +55,9 @@ export function mountPluginRoutes(app: Hono, module: PluginRouteDependencies): v
     path: '/api/plugins',
     tokenAccess: 'allow',
     decode: () => ({}),
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, visible) => {
-      const listActor = actorOf(c)
+      const listActor = requestPrincipalOf<Actor>(c)
       return c.json(visible.map((plugin) => serializePluginFor(plugin, listActor.source)))
     },
   })
@@ -67,9 +68,9 @@ export function mountPluginRoutes(app: Hono, module: PluginRouteDependencies): v
     path: '/api/plugins/:id',
     tokenAccess: 'allow',
     decode: (c) => ({ id: c.req.param('id') }),
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, plugin) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       if (plugin === null)
         throw new NotFoundError('plugin-not-found', `plugin '${c.req.param('id')}' not found`)
       return c.json(serializePluginFor(plugin, actor.source))
@@ -90,8 +91,9 @@ export function mountPluginRoutes(app: Hono, module: PluginRouteDependencies): v
       }
       return parsed.data satisfies CreatePluginCatalogInput
     },
-    context: (c) => module.authorityFor(actorOf(c)),
-    encode: (c, created) => c.json(serializePluginFor(created, actorOf(c).source), 201),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
+    encode: (c, created) =>
+      c.json(serializePluginFor(created, requestPrincipalOf<Actor>(c).source), 201),
     mapError: (error) => {
       throw wrapInstallErrors(error)
     },
@@ -109,12 +111,13 @@ export function mountPluginRoutes(app: Hono, module: PluginRouteDependencies): v
           issues: parsed.error.issues,
         })
       }
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const initial = await loadVisiblePlugin(actor, c.req.param('id'))
       return { id: initial.id, update: parsed.data } satisfies UpdatePluginCatalogInput
     },
-    context: (c) => module.authorityFor(actorOf(c)),
-    encode: (c, updated) => c.json(serializePluginFor(updated, actorOf(c).source)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
+    encode: (c, updated) =>
+      c.json(serializePluginFor(updated, requestPrincipalOf<Actor>(c).source)),
     mapError: (error) => {
       throw wrapInstallErrors(error)
     },
@@ -126,7 +129,7 @@ export function mountPluginRoutes(app: Hono, module: PluginRouteDependencies): v
     path: '/api/plugins/:id',
     tokenAccess: 'allow',
     decode: async (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const initial = await loadVisiblePlugin(actor, c.req.param('id'))
       const deleteBody = await readDeleteBody(c)
       assertDeleteConfirm(deleteBody, initial.name, 'plugin')
@@ -141,9 +144,9 @@ export function mountPluginRoutes(app: Hono, module: PluginRouteDependencies): v
         deletion: parsed.data,
       } satisfies DeletePluginCatalogInput
     },
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, receipt: DeletePluginCatalogReceipt) => {
-      captureDeleteSnapshot(c, actorOf(c), receipt.deleted)
+      captureDeleteSnapshot(c, requestPrincipalOf<Actor>(c), receipt.deleted)
       return c.body(null, 204)
     },
   })
@@ -160,15 +163,16 @@ export function mountPluginRoutes(app: Hono, module: PluginRouteDependencies): v
           issues: parsed.error.issues,
         })
       }
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const initial = await loadVisiblePlugin(actor, c.req.param('id'))
       return {
         id: initial.id,
         rename: parsed.data,
       } satisfies RenamePluginCatalogInput
     },
-    context: (c) => module.authorityFor(actorOf(c)),
-    encode: (c, renamed) => c.json(serializePluginFor(renamed, actorOf(c).source)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
+    encode: (c, renamed) =>
+      c.json(serializePluginFor(renamed, requestPrincipalOf<Actor>(c).source)),
   })
 
   registerOperationRoute(app, {
@@ -183,14 +187,14 @@ export function mountPluginRoutes(app: Hono, module: PluginRouteDependencies): v
           issues: parsed.error.issues,
         })
       }
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const initial = await loadVisiblePlugin(actor, c.req.param('id'))
       return {
         id: initial.id,
         operation: parsed.data,
       } satisfies CheckPluginUpdateCatalogInput
     },
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, receipt: CheckPluginUpdateCatalogReceipt) => c.json(receipt),
     mapError: (error) => {
       throw wrapInstallErrors(error)
@@ -209,11 +213,11 @@ export function mountPluginRoutes(app: Hono, module: PluginRouteDependencies): v
           issues: parsed.error.issues,
         })
       }
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const initial = await loadVisiblePlugin(actor, c.req.param('id'))
       return { id: initial.id, operation: parsed.data } satisfies UpgradePluginCatalogInput
     },
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, receipt: UpgradePluginCatalogReceipt) => c.json(receipt),
     mapError: (error) => {
       throw wrapInstallErrors(error)
@@ -226,7 +230,7 @@ export function mountPluginRoutes(app: Hono, module: PluginRouteDependencies): v
     path: '/api/plugins/:id/acl',
     tokenAccess: 'allow',
     decode: (c) => ({ id: c.req.param('id') }),
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, acl) => c.json(acl),
   })
 
@@ -242,7 +246,7 @@ export function mountPluginRoutes(app: Hono, module: PluginRouteDependencies): v
         body: JSON.stringify(await safeJsonOrEmpty(c.req.raw)) ?? '{}',
       },
     }),
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, acl) => c.json(acl),
   })
 }

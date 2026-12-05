@@ -12,7 +12,8 @@
 // instance (every user's tasks/resources), which is not a member-level power.
 
 import type { Hono } from 'hono'
-import { actorOf, type Actor } from '@/auth/actor'
+import type { Actor } from '../../application/ports/actor'
+import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import type {
   DirectAuthorityBinding,
   DirectCommandContextFactory,
@@ -48,7 +49,7 @@ export function mountRestoreRoutes(
     path: '/api/restore/pending',
     tokenAccess: 'allow',
     decode: () => ({}),
-    context: (c) => queryContext(identityAccess, actorOf(c)),
+    context: (c) => queryContext(identityAccess, requestPrincipalOf<Actor>(c)),
     encode: (c, output) => c.json(output),
   })
 
@@ -58,7 +59,7 @@ export function mountRestoreRoutes(
     path: '/api/restore/pending',
     tokenAccess: 'allow',
     decode: () => ({}),
-    context: (c) => commandContext(identityAccess, actorOf(c)),
+    context: (c) => commandContext(identityAccess, requestPrincipalOf<Actor>(c)),
     encode: (c, output) => c.json(output),
   })
 
@@ -87,7 +88,7 @@ export function mountRestoreRoutes(
         skipIntegrityCheck: false,
       }
     },
-    context: (c) => commandContext(identityAccess, actorOf(c)),
+    context: (c) => commandContext(identityAccess, requestPrincipalOf<Actor>(c)),
     encode: (c, output) =>
       c.json({
         status: 'staged' as const,

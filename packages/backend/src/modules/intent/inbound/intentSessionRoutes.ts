@@ -36,7 +36,8 @@ import {
 } from '@agent-workflow/shared'
 import { z } from 'zod'
 import { utf16MaxLength } from '@agent-workflow/shared'
-import { actorOf, type Actor } from '@/auth/actor'
+import type { Actor } from '../application/ports/actor'
+import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import { registerRoute } from '@/platform/http/routeRegistry'
 import type { Config } from '@agent-workflow/shared'
 import { NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
@@ -187,7 +188,7 @@ export function mountIntentSessionRoutes(app: Hono, deps: IntentSessionRouteDepe
           issues: parsed.error.issues,
         })
       }
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const config = await loadIntentTurnConfigSnapshot()
       const { session, reservation } = await createIntentSessionAndReserveTurn(
         deps.intentPersistence,
@@ -216,7 +217,7 @@ export function mountIntentSessionRoutes(app: Hono, deps: IntentSessionRouteDepe
       summary: 'List intent sessions',
     },
     async (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const statusRaw = c.req.query('status')
       const status = statusRaw === 'active' || statusRaw === 'archived' ? statusRaw : undefined
       const all = c.req.query('all') === '1'
@@ -264,7 +265,7 @@ export function mountIntentSessionRoutes(app: Hono, deps: IntentSessionRouteDepe
       summary: 'Get one intent session',
     },
     async (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       return c.json(
         await projectIntentSessionDetail(
           deps.intentPersistence,
@@ -286,7 +287,7 @@ export function mountIntentSessionRoutes(app: Hono, deps: IntentSessionRouteDepe
       summary: 'Intent turn session view',
     },
     async (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const session = await getIntentSessionForActor(
         deps.intentPersistence,
         actor,
@@ -316,7 +317,7 @@ export function mountIntentSessionRoutes(app: Hono, deps: IntentSessionRouteDepe
           issues: parsed.error.issues,
         })
       }
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const sessionId = c.req.param('id')
       const config = await loadIntentTurnConfigSnapshot()
       const { turnId, reservation } = await insertUserTurnAndReserve(
@@ -350,7 +351,7 @@ export function mountIntentSessionRoutes(app: Hono, deps: IntentSessionRouteDepe
           issues: parsed.error.issues,
         })
       }
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const sessionId = c.req.param('id')
       const config = await loadIntentTurnConfigSnapshot()
       const { turnId, reservation } = await insertUserTurnAndReserve(
@@ -384,7 +385,7 @@ export function mountIntentSessionRoutes(app: Hono, deps: IntentSessionRouteDepe
           issues: parsed.error.issues,
         })
       }
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const sessionId = c.req.param('id')
       const config = await loadIntentTurnConfigSnapshot()
       const generated = await reserveIntentIteration(
@@ -420,7 +421,7 @@ export function mountIntentSessionRoutes(app: Hono, deps: IntentSessionRouteDepe
           issues: parsed.error.issues,
         })
       }
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const sessionId = c.req.param('id')
       const config = await loadIntentTurnConfigSnapshot()
       const generated = await reserveIntentCurrentAction(
@@ -457,7 +458,7 @@ export function mountIntentSessionRoutes(app: Hono, deps: IntentSessionRouteDepe
           issues: parsed.error.issues,
         })
       }
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const sessionId = c.req.param('id')
       const receipt = await decideIntentMountSuggestions(
         deps.intentPersistence,
@@ -489,7 +490,7 @@ export function mountIntentSessionRoutes(app: Hono, deps: IntentSessionRouteDepe
           issues: parsed.error.issues,
         })
       }
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const result = await addIntentMount(
         deps.intentPersistence,
         intentResourceVisibility(deps.resourceCatalogFor(actor)),
@@ -512,7 +513,7 @@ export function mountIntentSessionRoutes(app: Hono, deps: IntentSessionRouteDepe
       summary: 'Unmount a resource',
     },
     async (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const result = await removeIntentMount(
         deps.intentPersistence,
         actor,
@@ -542,7 +543,7 @@ export function mountIntentSessionRoutes(app: Hono, deps: IntentSessionRouteDepe
           issues: parsed.error.issues,
         })
       }
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const sessionId = c.req.param('id')
       const config = await loadIntentTurnConfigSnapshot()
       const visibility = intentResourceVisibility(deps.resourceCatalogFor(actor))
@@ -589,7 +590,7 @@ export function mountIntentSessionRoutes(app: Hono, deps: IntentSessionRouteDepe
       summary: 'Dismiss a queued or failed Intent working-context update',
     },
     async (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const sessionId = c.req.param('id')
       const result = await cancelIntentWorkingSetChange(
         deps.intentPersistence,
@@ -612,7 +613,7 @@ export function mountIntentSessionRoutes(app: Hono, deps: IntentSessionRouteDepe
       summary: 'Retry a failed Intent working-context update',
     },
     async (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const sessionId = c.req.param('id')
       const config = await loadIntentTurnConfigSnapshot()
       const result = await retryIntentWorkingSetChange(
@@ -641,7 +642,7 @@ export function mountIntentSessionRoutes(app: Hono, deps: IntentSessionRouteDepe
       summary: 'Rebase an intent session',
     },
     async (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const result = await rebaseIntentSession(deps.intentPersistence, actor, c.req.param('id'))
       emitSessionUpdated(c.req.param('id'), actor.user.id)
       return c.json(result)
@@ -658,7 +659,7 @@ export function mountIntentSessionRoutes(app: Hono, deps: IntentSessionRouteDepe
       summary: 'Retry an intent turn',
     },
     async (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const session = await getIntentSessionForActor(
         deps.intentPersistence,
         actor,
@@ -703,7 +704,7 @@ export function mountIntentSessionRoutes(app: Hono, deps: IntentSessionRouteDepe
       summary: 'Cancel the in-flight intent turn',
     },
     async (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const session = await getIntentSessionForActor(
         deps.intentPersistence,
         actor,
@@ -750,7 +751,7 @@ export function mountIntentSessionRoutes(app: Hono, deps: IntentSessionRouteDepe
           issues: parsed.error.issues,
         })
       }
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const authority = deps.directAuthority.authorityForLegacyProjection(actor)
       const receipt = await deps.intentApply.apply({
         actor,
@@ -783,7 +784,7 @@ export function mountIntentSessionRoutes(app: Hono, deps: IntentSessionRouteDepe
       summary: 'Archive an intent session',
     },
     async (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       await setIntentSessionStatus(deps.intentPersistence, actor, c.req.param('id'), 'archived')
       emitSessionUpdated(c.req.param('id'), actor.user.id)
       return c.json({ ok: true })
@@ -800,7 +801,7 @@ export function mountIntentSessionRoutes(app: Hono, deps: IntentSessionRouteDepe
       summary: 'Reopen an intent session',
     },
     async (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       await setIntentSessionStatus(deps.intentPersistence, actor, c.req.param('id'), 'active')
       emitSessionUpdated(c.req.param('id'), actor.user.id)
       return c.json({ ok: true })
@@ -829,7 +830,7 @@ export function mountIntentSessionRoutes(app: Hono, deps: IntentSessionRouteDepe
           issues: parsed.error.issues,
         })
       }
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const rows = await listIntentProvenanceForActor(
         deps.intentPersistence,
         intentResourceVisibility(deps.resourceCatalogFor(actor)),

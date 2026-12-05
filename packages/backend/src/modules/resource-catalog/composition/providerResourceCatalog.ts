@@ -1,4 +1,4 @@
-import type { Actor } from '@/auth/actor'
+import type { Actor } from '../application/ports/actor'
 import type { QueryContext } from '@/modules/identity-access/public/participants'
 import {
   createResourceAclApplication,

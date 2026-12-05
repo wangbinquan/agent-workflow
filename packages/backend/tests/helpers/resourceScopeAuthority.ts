@@ -1,4 +1,4 @@
-import type { Actor } from '../../src/auth/actor'
+import type { Actor } from './auth/actor'
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
 import { composeIdentityAccess } from '../../src/modules/identity-access/composition'
 import type { MemoryResourceScopeAccessParticipant } from '../../src/modules/memory/application/ports/resourceScopeAccess'

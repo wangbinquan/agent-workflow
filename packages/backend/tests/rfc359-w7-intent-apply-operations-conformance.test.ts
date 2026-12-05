@@ -54,7 +54,7 @@ import {
   parseIntentChangeset,
 } from '@agent-workflow/shared'
 
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './helpers/auth/actor'
 import type {
   IntentApplyInput,
   IntentApplyReceipt,

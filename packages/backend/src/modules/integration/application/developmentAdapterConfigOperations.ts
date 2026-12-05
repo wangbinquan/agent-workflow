@@ -6,7 +6,7 @@
 // 资源同一个 access bag），显式授权事实经目录的 grant 读端口取；store 是中立的 Promise 端口。
 
 import type { ResourceAccess, ResourceGrantLevel } from '@agent-workflow/shared'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './ports/actor'
 import { ForbiddenError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import {
   archiveDevelopmentAdapter,

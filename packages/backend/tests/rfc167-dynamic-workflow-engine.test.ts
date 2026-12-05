@@ -58,7 +58,7 @@ import {
   type DwState,
   type WorkgroupRuntimeConfig,
 } from '@agent-workflow/shared'
-import { buildActor } from '../src/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { createSession } from './helpers/auth/sessionStore'
 import { createInMemoryDb, type DbClient } from '../src/db/client'
 import { seedTestDefaultOpencodeRuntime } from './helpers/executionRuntimeFixture'

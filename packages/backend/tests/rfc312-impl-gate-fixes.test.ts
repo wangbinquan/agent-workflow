@@ -17,7 +17,7 @@ import { resolve } from 'node:path'
 import { readFileSync } from 'node:fs'
 import type { ServerWebSocket } from 'bun'
 
-import { buildActor, type Actor } from '../src/auth/actor'
+import { buildActor, type Actor } from './helpers/auth/actor'
 import { createInMemoryDb } from '../src/db/client'
 import {
   WS_CHANNELS,

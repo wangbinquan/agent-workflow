@@ -11,7 +11,7 @@ import { Hono, type MiddlewareHandler } from 'hono'
 
 import { eq } from 'drizzle-orm'
 
-import { buildActor } from '../src/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { createPat } from './helpers/auth/patStore'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { createSession } from './helpers/auth/sessionStore'

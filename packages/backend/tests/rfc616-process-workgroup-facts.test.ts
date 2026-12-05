@@ -20,7 +20,7 @@ import {
   processCauseOf,
   uniqueAgentMembersOf,
 } from '@agent-workflow/shared'
-import { buildActor } from '@/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import type { DirectAuthenticatedAuthority } from '@/modules/identity-access/public/participants'
 import type {
   WorkgroupTurnHostRequest,

@@ -309,13 +309,11 @@ function optionalProperty(
 }
 
 describe('RFC-639 ① —— 旧文件不在', () => {
-  test('18 个 auth/ 文件、五个路由与 identity-access 的 public/commands.ts 不在；auth/ 下只剩两个文件', () => {
+  test('18 个 auth/ 文件、五个路由与 identity-access 的 public/commands.ts 不在；auth/ 下只剩 tokenRedaction.ts', () => {
     for (const target of [...OLD_AUTH_FILES, ...OLD_ROUTES, IA + 'public/commands'])
       expect([target, existsSync(join(SRC, `${target}.ts`))]).toEqual([target, false])
-    expect(walk(join(SRC, 'auth')).map(srcRelative).sort()).toEqual([
-      'auth/actor.ts',
-      'auth/tokenRedaction.ts',
-    ])
+    // RFC-642 retired the other file this RFC left behind, `auth/actor.ts`.
+    expect(walk(join(SRC, 'auth')).map(srcRelative).sort()).toEqual(['auth/tokenRedaction.ts'])
   })
 
   test('共用扫描的规则覆盖这些旧位置：单文件按路径，三个旧目录按前缀', () => {
@@ -417,7 +415,7 @@ describe('RFC-639 ③ —— public 的收与放', () => {
     ])
   })
 
-  test('三个脱敏值经 public/types 交给 legacy 的 auth/tokenRedaction.ts；mcp/server.ts 不取 identity-access', () => {
+  test('三个脱敏值经 public/types 交给 legacy 的 auth/tokenRedaction.ts；mcp/server.ts 不取 identity-access 的审计类型', () => {
     const offered = exportedNames(IA + 'public/types.ts', read(IA + 'public/types.ts'))
     for (const name of ['REDACTED', 'redactMcpRecord', 'redactRepoUrl'])
       expect([name, offered.includes(name)]).toEqual([name, true])
@@ -425,11 +423,16 @@ describe('RFC-639 ③ —— public 的收与放', () => {
       "import { REDACTED, redactMcpRecord, redactRepoUrl } from '@/modules/identity-access/public/types'",
     )
     const mcp = read('mcp/server.ts')
+    // RFC-642: the legacy `@/auth/actor` retired, so the MCP door takes the request actor type from identity-access's
+    // public participants — that one name, type-only. The audit port stays declared here (design §0 item 5, B2).
     expect(
       specifiers('mcp/server.ts', mcp).filter((specifier) =>
         (targetOf('mcp/server.ts', specifier) ?? '').startsWith(IA),
       ),
-    ).toEqual([])
+    ).toEqual(['@/modules/identity-access/public/participants'])
+    expect(mcp).toContain(
+      "import type { AuthenticatedAuthoritySnapshot as Actor } from '@/modules/identity-access/public/participants'\n",
+    )
     expect(interfaceDeclarations('mcp/server.ts', mcp, 'McpTokenCallAudit')).toBe(1)
   })
 })

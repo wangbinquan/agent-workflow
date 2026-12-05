@@ -10,7 +10,7 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
-import { buildActor } from '@/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import type {
   SkillDeletionContentPlan,
   SkillDeletionContentStore,

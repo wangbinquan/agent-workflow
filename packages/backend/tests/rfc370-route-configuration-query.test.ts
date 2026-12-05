@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { Hono, type MiddlewareHandler } from 'hono'
 import { DEFAULT_CONFIG, type Config, type MaintenanceStatus } from '@agent-workflow/shared'
-import { buildActor } from '@/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { mountMaintenanceRoutes } from '@/modules/system-operations/inbound/http/maintenanceRoutes'
 import { mountPlantumlRoutes } from '@/modules/system-operations/inbound/http/plantumlRoutes'
 import { mountTaskArchiveRoutes } from '@/modules/task-execution/inbound/http/taskArchiveRoutes'

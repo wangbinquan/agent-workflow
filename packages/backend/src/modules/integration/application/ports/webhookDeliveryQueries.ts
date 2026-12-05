@@ -1,6 +1,6 @@
 import type { CodeHostEventType, WebhookDeliveryStatus } from '@agent-workflow/shared'
 
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './actor'
 
 export interface WebhookDeliveryRecord {
   readonly id: string

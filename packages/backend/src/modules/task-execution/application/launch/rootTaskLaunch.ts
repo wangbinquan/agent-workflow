@@ -14,7 +14,7 @@ import { ulid } from 'ulid'
 import { launchTask } from './launchTask'
 import type { TaskLaunchConfigurationQueries } from '../ports/taskLaunchConfiguration'
 import { definitionAnchorId } from '../../domain/taskSubject'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from '../ports/actor'
 import {
   assertTriggerPreflight,
   triggerSourceFromContext,

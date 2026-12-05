@@ -5,7 +5,7 @@ import { expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 
-import { buildActor } from '../src/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { describeEachProvider } from './helpers/eachProvider'
 import { assertWebhookTriggerSaveable } from '../src/modules/integration/application/webhookAdmission'
 import { createUser } from './helpers/userFixture'

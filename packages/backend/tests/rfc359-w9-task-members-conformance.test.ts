@@ -28,7 +28,7 @@ import { monotonicFactory } from 'ulid'
 import { readTaskFixtures, taskFixture, workflowFixture } from './helpers/model'
 
 import { SYSTEM_USER_ID } from '@agent-workflow/shared'
-import { type Actor, buildActor } from '@/auth/actor'
+import { type Actor, buildActor } from './helpers/auth/actor'
 
 import {
   getTaskMembers,

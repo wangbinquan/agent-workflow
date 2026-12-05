@@ -29,7 +29,7 @@ import {
   classifyMissingEnvelope,
   type IntentQuestion,
 } from '@agent-workflow/shared'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './ports/actor'
 import { createLogger, type Logger } from '@/platform/logging/logger'
 import { Semaphore } from '@/platform/contracts/semaphore'
 import { generateEnvelopeNonce } from '@/platform/contracts/envelopeNonce'

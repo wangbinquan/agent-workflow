@@ -8,7 +8,7 @@ import {
   ResetPasswordBodySchema,
 } from '@agent-workflow/shared'
 import type { TokenAuditView } from './authRoutes'
-import { actorOf, type Actor } from '@/auth/actor'
+import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import type { AuthRuntime } from '../../application/authRuntime'
 import { registerRoute } from '@/platform/http/routeRegistry'
 import { registerOperationRoute } from '@/platform/http/operationRoute'
@@ -23,6 +23,7 @@ import type {
   DirectAuthorityBinding,
   DirectCommandContextFactory,
   DirectQueryContextFactory,
+  AuthenticatedAuthoritySnapshot,
 } from '../../public/participants'
 import type { IdentityUserOperations } from '../../public/operations'
 import { UserAccessError } from '../../domain/userAccessError'
@@ -62,7 +63,8 @@ export function mountUserRoutes(
         status,
       }
     },
-    context: (c) => queryContext(identityAccess, actorOf(c)),
+    context: (c) =>
+      queryContext(identityAccess, requestPrincipalOf<AuthenticatedAuthoritySnapshot>(c)),
     encode: (c, output) => c.json(output),
     mapError: mapUserAccessError,
   })
@@ -83,7 +85,8 @@ export function mountUserRoutes(
         : []
       return { ids }
     },
-    context: (c) => queryContext(identityAccess, actorOf(c)),
+    context: (c) =>
+      queryContext(identityAccess, requestPrincipalOf<AuthenticatedAuthoritySnapshot>(c)),
     encode: (c, output) => c.json(output),
     mapError: mapUserAccessError,
   })
@@ -128,7 +131,8 @@ export function mountUserRoutes(
     path: '/api/users',
     tokenAccess: 'allow',
     decode: () => ({}),
-    context: (c) => queryContext(identityAccess, actorOf(c)),
+    context: (c) =>
+      queryContext(identityAccess, requestPrincipalOf<AuthenticatedAuthoritySnapshot>(c)),
     encode: (c, output) => c.json(output),
     mapError: mapUserAccessError,
   })
@@ -139,7 +143,8 @@ export function mountUserRoutes(
     path: '/api/users/:id',
     tokenAccess: 'allow',
     decode: (c) => ({ userId: c.req.param('id') }),
-    context: (c) => queryContext(identityAccess, actorOf(c)),
+    context: (c) =>
+      queryContext(identityAccess, requestPrincipalOf<AuthenticatedAuthoritySnapshot>(c)),
     encode: (c, output) => {
       if (output === null) {
         throw new NotFoundError('user-not-found', `user '${c.req.param('id')}' not found`)
@@ -167,7 +172,8 @@ export function mountUserRoutes(
       }
       return parsed.data
     },
-    context: (c) => commandContext(identityAccess, actorOf(c)),
+    context: (c) =>
+      commandContext(identityAccess, requestPrincipalOf<AuthenticatedAuthoritySnapshot>(c)),
     encode: (c, output) => c.json(output, 201),
     mapError: mapUserAccessError,
   })
@@ -190,7 +196,8 @@ export function mountUserRoutes(
       }
       return { targetUserId: c.req.param('id'), ...parsed.data }
     },
-    context: (c) => commandContext(identityAccess, actorOf(c)),
+    context: (c) =>
+      commandContext(identityAccess, requestPrincipalOf<AuthenticatedAuthoritySnapshot>(c)),
     encode: (c, output) => c.json(output),
     mapError: mapUserAccessError,
   })
@@ -201,7 +208,8 @@ export function mountUserRoutes(
     path: '/api/users/:id',
     tokenAccess: 'allow',
     decode: (c) => ({ targetUserId: c.req.param('id') }),
-    context: (c) => commandContext(identityAccess, actorOf(c)),
+    context: (c) =>
+      commandContext(identityAccess, requestPrincipalOf<AuthenticatedAuthoritySnapshot>(c)),
     encode: (c, output) => c.json(output),
     mapError: mapUserAccessError,
   })
@@ -220,20 +228,21 @@ export function mountUserRoutes(
       }
       return { targetUserId: c.req.param('id'), ...parsed.data }
     },
-    context: (c) => commandContext(identityAccess, actorOf(c)),
+    context: (c) =>
+      commandContext(identityAccess, requestPrincipalOf<AuthenticatedAuthoritySnapshot>(c)),
     encode: (c, output) => c.json(output),
     mapError: mapUserAccessError,
   })
 }
 
-function queryContext(factory: UserRouteIdentityAccess, actor: Actor) {
+function queryContext(factory: UserRouteIdentityAccess, actor: AuthenticatedAuthoritySnapshot) {
   return factory.contexts.queryFromAuthority(
     factory.directAuthority.authorityForLegacyProjection(actor),
     'http',
   )
 }
 
-function commandContext(factory: UserRouteIdentityAccess, actor: Actor) {
+function commandContext(factory: UserRouteIdentityAccess, actor: AuthenticatedAuthoritySnapshot) {
   return factory.contexts.fromAuthority(
     factory.directAuthority.authorityForLegacyProjection(actor),
     'http',

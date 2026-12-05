@@ -15,7 +15,7 @@ import { join, relative, resolve } from 'node:path'
 
 import type { Context } from 'hono'
 
-import { buildActor, type ActorSource } from '@/auth/actor'
+import { buildActor, type ActorSource } from './helpers/auth/actor'
 import { captureDeleteSnapshot, takeDeleteSnapshot } from '@/platform/http/deleteSnapshot'
 import { importEdges, sourceUnit } from './architecture/census'
 

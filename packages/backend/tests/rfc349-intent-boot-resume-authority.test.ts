@@ -21,7 +21,7 @@ import { resolve } from 'node:path'
 import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import { DEFAULT_CONFIG } from '@agent-workflow/shared'
-import { buildActor, type Actor } from '../src/auth/actor'
+import { buildActor, type Actor } from './helpers/auth/actor'
 import {
   admitDurableWorkOwner,
   composeDurableWorkOwnerAdmission,

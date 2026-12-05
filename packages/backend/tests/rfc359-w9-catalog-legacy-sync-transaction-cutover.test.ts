@@ -52,7 +52,7 @@ import { beforeEach, describe, expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './helpers/auth/actor'
 import type { DbClient } from '@/db/client'
 
 import {

@@ -29,7 +29,8 @@ import {
   ObservationUnitsQuerySchema,
   type ObservationUnitParams,
 } from '@agent-workflow/shared'
-import { actorOf } from '@/auth/actor'
+import type { Actor } from '../../application/ports/actor'
+import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import { ConflictError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import { registerRoute } from '@/platform/http/routeRegistry'
 import {
@@ -99,7 +100,10 @@ export function mountObservabilityRoutes(app: Hono, deps: ObservabilityRouteDepe
     },
     async (c) =>
       c.json(
-        await deps.queries.scopes(actorOf(c), parse(ObservationScopesQuerySchema, c.req.query())),
+        await deps.queries.scopes(
+          requestPrincipalOf<Actor>(c),
+          parse(ObservationScopesQuerySchema, c.req.query()),
+        ),
       ),
   )
   registerRoute(
@@ -112,7 +116,10 @@ export function mountObservabilityRoutes(app: Hono, deps: ObservabilityRouteDepe
     },
     async (c) => {
       const result = found(
-        await deps.queries.summary(actorOf(c), parse(ObservationSummaryQuerySchema, c.req.query())),
+        await deps.queries.summary(
+          requestPrincipalOf<Actor>(c),
+          parse(ObservationSummaryQuerySchema, c.req.query()),
+        ),
       )
       // RFC-633 §8.1: computed in the background; the page follows the job.
       return 'job' in result ? c.json(result, 202) : c.json(result)
@@ -128,7 +135,10 @@ export function mountObservabilityRoutes(app: Hono, deps: ObservabilityRouteDepe
     },
     async (c) =>
       c.json(
-        await deps.jobs.request(actorOf(c), parse(ObservationJobRequestSchema, await bodyOf(c))),
+        await deps.jobs.request(
+          requestPrincipalOf<Actor>(c),
+          parse(ObservationJobRequestSchema, await bodyOf(c)),
+        ),
         202,
       ),
   )
@@ -142,7 +152,12 @@ export function mountObservabilityRoutes(app: Hono, deps: ObservabilityRouteDepe
     },
     async (c) =>
       c.json(
-        found(await deps.jobs.get(actorOf(c), parse(ObservationJobParamsSchema, c.req.param()).id)),
+        found(
+          await deps.jobs.get(
+            requestPrincipalOf<Actor>(c),
+            parse(ObservationJobParamsSchema, c.req.param()).id,
+          ),
+        ),
       ),
   )
   registerRoute(
@@ -156,7 +171,10 @@ export function mountObservabilityRoutes(app: Hono, deps: ObservabilityRouteDepe
     async (c) =>
       c.json(
         found(
-          await deps.jobs.cancel(actorOf(c), parse(ObservationJobParamsSchema, c.req.param()).id),
+          await deps.jobs.cancel(
+            requestPrincipalOf<Actor>(c),
+            parse(ObservationJobParamsSchema, c.req.param()).id,
+          ),
         ),
       ),
   )
@@ -171,7 +189,10 @@ export function mountObservabilityRoutes(app: Hono, deps: ObservabilityRouteDepe
     async (c) =>
       c.json(
         found(
-          await deps.queries.units(actorOf(c), parse(ObservationUnitsQuerySchema, c.req.query())),
+          await deps.queries.units(
+            requestPrincipalOf<Actor>(c),
+            parse(ObservationUnitsQuerySchema, c.req.query()),
+          ),
         ),
       ),
   )
@@ -186,7 +207,10 @@ export function mountObservabilityRoutes(app: Hono, deps: ObservabilityRouteDepe
     async (c) =>
       c.json(
         found(
-          await deps.queries.calls(actorOf(c), parse(ObservationCallsQuerySchema, c.req.query())),
+          await deps.queries.calls(
+            requestPrincipalOf<Actor>(c),
+            parse(ObservationCallsQuerySchema, c.req.query()),
+          ),
         ),
       ),
   )
@@ -202,7 +226,7 @@ export function mountObservabilityRoutes(app: Hono, deps: ObservabilityRouteDepe
       c.json(
         opened(
           await deps.queries.unit(
-            actorOf(c),
+            requestPrincipalOf<Actor>(c),
             unitOf(c),
             parse(ObservationUnitQuerySchema, c.req.query()),
           ),
@@ -221,7 +245,7 @@ export function mountObservabilityRoutes(app: Hono, deps: ObservabilityRouteDepe
       c.json(
         opened(
           await deps.queries.unitCalls(
-            actorOf(c),
+            requestPrincipalOf<Actor>(c),
             unitOf(c),
             parse(ObservationUnitCallsQuerySchema, c.req.query()),
           ),
@@ -240,7 +264,10 @@ export function mountObservabilityRoutes(app: Hono, deps: ObservabilityRouteDepe
     async (c) =>
       c.json(
         found(
-          await deps.queries.live(actorOf(c), parse(ObservationLiveQuerySchema, c.req.query())),
+          await deps.queries.live(
+            requestPrincipalOf<Actor>(c),
+            parse(ObservationLiveQuerySchema, c.req.query()),
+          ),
         ),
       ),
   )
@@ -255,7 +282,10 @@ export function mountObservabilityRoutes(app: Hono, deps: ObservabilityRouteDepe
     async (c) =>
       c.json(
         found(
-          await deps.queries.actual(actorOf(c), parse(ObservationActualQuerySchema, c.req.query())),
+          await deps.queries.actual(
+            requestPrincipalOf<Actor>(c),
+            parse(ObservationActualQuerySchema, c.req.query()),
+          ),
         ),
       ),
   )

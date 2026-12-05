@@ -6,7 +6,7 @@ import { createEpoch2PostgresqlMetadata } from './helpers/epoch2PostgresqlMetada
 
 import { withNativeTransactions } from './helpers/nativeTransactions'
 import { describe, expect, test } from 'bun:test'
-import { buildActor } from '@/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { createTemplateUpstreamOperations } from '@/modules/code-capability/application/templateUpstreamStatus'
 import type { TemplateUpstreamRecord } from '@/modules/code-capability/application/ports/templateUpstreamPersistence'
 import { createTemplateUpstreamPersistence } from '@/modules/code-capability/infrastructure/templateUpstreamPersistence'

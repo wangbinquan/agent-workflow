@@ -10,7 +10,7 @@ import type { HumanGateTaskLockPort } from '../composition/required-ports'
 //
 // 保留动态 import：命令端口在 bootstrap 装配，业务实现仍在调用时才载入。
 
-import type { Actor } from '@/auth/actor'
+import type { Actor } from '../application/ports/actor'
 import type { DbClient } from '@/db/client'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { CollaborationCommandContext } from '@/modules/collaboration/public/types'

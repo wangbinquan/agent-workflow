@@ -1,5 +1,5 @@
 import type { Agent, WorkflowDefinition, WorkflowDetail } from '@agent-workflow/shared'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './actor'
 
 export interface AgentLaunchValidationIssue {
   /** RFC-470: the stable rule code (resource-catalog's issues always carry it); the sync preview reports it. */

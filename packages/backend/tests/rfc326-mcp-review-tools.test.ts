@@ -42,7 +42,7 @@ import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import { z } from 'zod'
 import { SubmitReviewDecisionSchema, type Permission } from '@agent-workflow/shared'
-import { buildActor, type Actor } from '../src/auth/actor'
+import { buildActor, type Actor } from './helpers/auth/actor'
 import { createPat } from './helpers/auth/patStore'
 import {
   ALL_TOOLS,
@@ -834,7 +834,7 @@ describe('RFC-326 P16 — the decision route binds the acting user into the coll
     const end = src.indexOf('return c.json({', start)
     expect(start).toBeGreaterThan(0)
     expect(end).toBeGreaterThan(start)
-    expect(src.slice(start, end)).toContain('const actor = actorOf(c)')
+    expect(src.slice(start, end)).toContain('const actor = requestPrincipalOf<Actor>(c)')
     expect(src.slice(start, end)).toContain('requireReviewOperations(operations).submitDecision({')
     expect(src.slice(start, end)).toContain('actor,')
     expect(src.slice(start, end)).toContain('authorRole: role,')

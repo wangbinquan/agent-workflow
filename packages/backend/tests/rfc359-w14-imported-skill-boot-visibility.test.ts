@@ -27,7 +27,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ulid } from 'ulid'
 
-import { buildActor, type Actor } from '@/auth/actor'
+import { buildActor, type Actor } from './helpers/auth/actor'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { createManagedSkillWithFiles } from '@/modules/resource-catalog/infrastructure/legacy/skill'
 import { getSkillById, listSkills } from '@/modules/resource-catalog/infrastructure/legacy/skill'

@@ -36,7 +36,7 @@ import {
   type IntentResourceType,
 } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import type { Actor } from '../src/auth/actor'
+import type { Actor } from './helpers/auth/actor'
 import {
   buildIntentDumpForTest as buildIntentDump,
   createIntentSessionForTest as createIntentSession,

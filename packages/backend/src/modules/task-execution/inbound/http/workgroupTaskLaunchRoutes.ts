@@ -6,7 +6,8 @@
 
 import { rejectRetiredStartTaskKeys, StartWorkgroupTaskSchema } from '@agent-workflow/shared'
 import type { Hono } from 'hono'
-import { actorOf, type Actor } from '@/auth/actor'
+import type { Actor } from '../../application/ports/actor'
+import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import type { WorkgroupOperationContext } from '@/modules/resource-catalog/public/participants'
 import type { WorkgroupQueries } from '@/modules/resource-catalog/public/queries'
 import type { WorkgroupCatalogDetail } from '@/modules/resource-catalog/public/types'
@@ -56,7 +57,7 @@ export function mountWorkgroupTaskLaunchRoutes(
       summary: 'Launch a workgroup task',
     },
     async (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const existing = await loadVisibleWorkgroup(actor, c.req.param('id'))
       const body = await safeJsonOrEmpty(c.req.raw)
       // RFC-165 实现门 P2 修复：即便本 schema 从未声明退役键，非 strict parse

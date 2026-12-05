@@ -10,7 +10,7 @@ import {
 } from '@agent-workflow/shared'
 import { ulid } from 'ulid'
 
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './ports/actor'
 import { canWriteFramework } from '../domain/templateLayers'
 import {
   ConflictError,

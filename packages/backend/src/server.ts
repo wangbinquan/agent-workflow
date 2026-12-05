@@ -4,6 +4,7 @@ import type {
   DirectAuthorityAdmission,
   DirectAuthorityBinding,
   HttpAuthenticationParticipant,
+  AuthenticatedAuthoritySnapshot as Actor,
 } from '@/modules/identity-access/public/participants'
 import type { DatabaseProvider } from '@/platform/persistence/databaseProviders'
 import { composeHttpAuthenticationMiddleware } from '@/modules/identity-access/composition/authentication'
@@ -13,7 +14,7 @@ import { attachExecutionAvailability } from '@/platform/http/executionAvailabili
 import type { ExecutionAuthorityPort } from '@/modules/system-operations/public/participants'
 import type { ExecutionStatus } from '@agent-workflow/shared'
 import { Hono } from 'hono'
-import { actorOf, tryActorOf } from '@/auth/actor'
+import { requestPrincipalOf, tryRequestPrincipalOf } from '@/platform/http/requestPrincipal'
 import { takeDeleteSnapshot } from '@/platform/http/deleteSnapshot'
 import { assertRouteMetaCoverage, registerRoute } from '@/platform/http/routeRegistry'
 import type { IntegrationTriggerResourceQueries } from '@/modules/integration/composition/scheduledTasks'
@@ -749,7 +750,7 @@ export function createHttpRequestApp(deps: HttpRequestAppDeps): Hono {
   app.use('/api/*', composeHttpAuthenticationMiddleware(deps.authentication))
   app.use('/api/*', async (c, next) => {
     await next()
-    const actor = tryActorOf(c)
+    const actor = tryRequestPrincipalOf<Actor>(c)
     if (actor === null || actor.source !== 'pat' || c.req.path === '/api/mcp') return
     // RFC-349 T10: the migration-control path stays reachable while the source
     // is frozen, so this projection would be the request path's other writer.
@@ -776,7 +777,7 @@ export function createHttpRequestApp(deps: HttpRequestAppDeps): Hono {
       summary: 'Resolved actor identity for the current credential',
     },
     (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       return c.json({
         ok: true,
         pid: process.pid,

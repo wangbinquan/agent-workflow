@@ -4,7 +4,7 @@
 // intent 只声明自己要什么：「这个会话的属主 → 它的 Actor，或 null」；identity-access 的
 // `composeDurableWorkOwnerAdmission` 按结构满足，由 bootstrap 装配。本模块不认识凭据与权威登记表。
 
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './actor'
 
 export interface IntentOwnerAdmissionPort {
   /**

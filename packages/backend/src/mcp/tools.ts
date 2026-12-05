@@ -45,7 +45,7 @@ import {
   type SubmitReviewDecisionSchema,
   type WorkflowInput,
 } from '@agent-workflow/shared'
-import type { Actor } from '@/auth/actor'
+import type { AuthenticatedAuthoritySnapshot as Actor } from '@/modules/identity-access/public/participants'
 import {
   bindingForTool,
   type McpHttpOperation,

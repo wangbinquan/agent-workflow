@@ -4,7 +4,7 @@ import type {
   ResourceAcl,
   UpdateResourceAclBody,
 } from '@agent-workflow/shared'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from '../application/ports/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { DbTxSync } from '@/db/txSync'
 import { assertNotBuiltin } from '../domain/systemResources'

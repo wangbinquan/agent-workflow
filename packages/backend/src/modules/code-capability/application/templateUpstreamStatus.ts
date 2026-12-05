@@ -4,7 +4,7 @@
 // owns the provider transaction and executes load -> decide -> persist without
 // exposing a raw transaction or table to the use case.
 
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './ports/actor'
 import type {
   TemplateUpstreamMergePatch,
   TemplateUpstreamPersistence,

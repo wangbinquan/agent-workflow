@@ -25,7 +25,7 @@ import {
   type SkillZipError,
   type SkillZipOverwriteCandidate,
 } from '@agent-workflow/shared'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from '../../application/ports/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
   createManagedSkillWithFiles,

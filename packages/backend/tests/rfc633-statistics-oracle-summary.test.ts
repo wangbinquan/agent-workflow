@@ -44,7 +44,7 @@ import {
   type ObservationType,
   type ObservationViewerScope,
 } from '@agent-workflow/shared'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './helpers/auth/actor'
 import { PLATFORM_ROW_KEY } from '@/modules/run-observability/domain/process/breakdown'
 import { describeEachProvider } from './helpers/eachProvider'
 import { person } from './helpers/processMetricsFakes'

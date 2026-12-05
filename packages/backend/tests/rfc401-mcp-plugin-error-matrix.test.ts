@@ -15,7 +15,7 @@ import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import type { ResourceBundle } from '@agent-workflow/shared'
 
-import { buildActor } from '@/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { composeIdentityAccess } from '@/modules/identity-access/composition'
 import { composeIntentApplyOperations } from '@/modules/intent/composition/apply'

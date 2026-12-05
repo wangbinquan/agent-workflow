@@ -9,7 +9,7 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 import { first } from '@/platform/persistence/queryHelpers'
 import { and, eq } from 'drizzle-orm'
 
-import type { Actor } from '@/auth/actor'
+import type { Actor } from '../application/ports/actor'
 import type { PersistenceTx } from '@/platform/persistence/persistenceDb'
 import {
   canViewAccess,

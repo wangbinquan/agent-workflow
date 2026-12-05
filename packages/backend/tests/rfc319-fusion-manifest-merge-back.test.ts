@@ -38,7 +38,7 @@ import {
   PLATFORM_FUSION_MANIFEST,
   resolveEffectiveAccountPermissions,
 } from '@agent-workflow/shared'
-import type { Actor } from '../src/auth/actor'
+import type { Actor } from './helpers/auth/actor'
 import { createInMemoryDb, type DbClient } from '../src/db/client'
 import {
   createFusion as createFusionWithAuthority,

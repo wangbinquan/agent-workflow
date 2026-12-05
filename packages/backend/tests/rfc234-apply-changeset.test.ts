@@ -34,7 +34,7 @@ import {
   parseIntentChangeset,
 } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import type { Actor } from '../src/auth/actor'
+import type { Actor } from './helpers/auth/actor'
 import { createIntentSessionForTest as createIntentSession } from './helpers/intentResourceCatalogBinding'
 import type { IntentContextManifest } from '@/modules/intent/application/manifest'
 import { intentApplyResourceBinding } from './helpers/intentApplyResourceBinding'

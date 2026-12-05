@@ -37,7 +37,8 @@ describe('RFC-349 Resource Catalog T4 resource-scope access participant', () => 
       'utf8',
     )
     // 端口归 memory（`application/ports/resourceScopeAccess.ts`）；resource-catalog 的 public 面不引 Actor、不点名事务句柄。
-    expect(publicParticipants).not.toContain("from '@/auth/actor'")
+    // RFC-642: the actor is each context's `application/ports/actor` alias now; the public face takes neither form.
+    expect(publicParticipants).not.toMatch(/from '[^']*(?:auth|ports)\/actor'/)
     expect(publicParticipants).not.toContain('ResourceScopeAccessParticipant<')
     expect(publicParticipants).not.toContain('PostgresqlResourceScopeTransaction')
     expect(publicParticipants).not.toContain('PostgresqlDatabaseClient')

@@ -31,7 +31,8 @@
 
 import type { Hono } from 'hono'
 import { type ResourceAcl, type UpdateResourceAclBody } from '@agent-workflow/shared'
-import { actorOf, type Actor } from '@/auth/actor'
+import type { Actor } from '../../application/ports/actor'
+import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import type { CapabilityTemplateOperations } from '../../application/capabilityTemplateOperations'
 import { registerRoute } from '@/platform/http/routeRegistry'
 import type { TemplateUpstreamOperations } from '../../application/templateUpstreamStatus'
@@ -114,7 +115,7 @@ export function mountCapabilityTemplateRoutes(app: Hono, deps: CapabilityTemplat
       summary: 'List capability templates visible to the caller (scripts redacted)',
     },
     async (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       return c.json(await templates.list(actor))
     },
   )
@@ -129,7 +130,7 @@ export function mountCapabilityTemplateRoutes(app: Hono, deps: CapabilityTemplat
       summary: 'Get one capability template (scripts redacted without scripts:author)',
     },
     async (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       return c.json(await templates.get(actor, c.req.param('id')))
     },
   )
@@ -147,7 +148,7 @@ export function mountCapabilityTemplateRoutes(app: Hono, deps: CapabilityTemplat
       summary: 'Create a capability template',
     },
     async (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       return c.json(await templates.create(actor, await safeJsonOrEmpty(c.req.raw)), 201)
     },
   )
@@ -162,7 +163,7 @@ export function mountCapabilityTemplateRoutes(app: Hono, deps: CapabilityTemplat
       summary: 'Replace a capability template',
     },
     async (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       return c.json(
         await templates.update(actor, c.req.param('id'), await safeJsonOrEmpty(c.req.raw)),
       )
@@ -179,7 +180,7 @@ export function mountCapabilityTemplateRoutes(app: Hono, deps: CapabilityTemplat
       summary: 'Copy a capability template into a private draft of your own',
     },
     async (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       return c.json(
         await templates.copy(actor, c.req.param('id'), await safeJsonOrEmpty(c.req.raw)),
         201,
@@ -197,7 +198,7 @@ export function mountCapabilityTemplateRoutes(app: Hono, deps: CapabilityTemplat
       summary: 'Delete a capability template',
     },
     async (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       await templates.delete(actor, c.req.param('id'))
       return c.body(null, 204)
     },
@@ -219,7 +220,7 @@ export function mountCapabilityTemplateRoutes(app: Hono, deps: CapabilityTemplat
       summary: 'Where this template stands relative to the one it was copied from',
     },
     async (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const id = c.req.param('id')
       await templates.requireVisible(actor, id)
       const report = await templateUpstream.read(id)
@@ -243,7 +244,7 @@ export function mountCapabilityTemplateRoutes(app: Hono, deps: CapabilityTemplat
       summary: 'Take every upstream change this copy has not overridden',
     },
     async (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const id = c.req.param('id')
       await templates.requireEditable(actor, id)
       // The `scripts:author` check lives in the command, not here: the merge

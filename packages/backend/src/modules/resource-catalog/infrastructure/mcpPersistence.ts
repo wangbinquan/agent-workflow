@@ -9,7 +9,7 @@ import {
 } from '@agent-workflow/shared'
 import { and, eq, isNull } from 'drizzle-orm'
 import { ulid } from 'ulid'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from '../application/ports/actor'
 import type { DbClient } from '@/db/client'
 import type { PersistenceTx } from '@/platform/persistence/persistenceDb'
 import {

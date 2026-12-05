@@ -20,7 +20,7 @@ import { describe, expect, test } from 'bun:test'
 
 import type { ServerWebSocket } from 'bun'
 import type { ObservationWsMessage } from '@agent-workflow/shared'
-import { buildActor, type Actor } from '../src/auth/actor'
+import { buildActor, type Actor } from './helpers/auth/actor'
 import { createInMemoryDb } from '../src/db/client'
 import {
   AUTHORITY_CHANNEL,

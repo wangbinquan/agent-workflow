@@ -14,7 +14,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { Hono, type Context } from 'hono'
 
-import { buildActor } from '@/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import type { EventCenterModule } from '@/modules/event-center/composition'
 import type { AcceptedVerifiedDelivery } from '@/modules/integration/application/acceptVerifiedWebhookDelivery'
 import type { VerifiedWebhookDeliveryInput } from '@/modules/integration/application/acceptVerifiedWebhookDelivery'
@@ -133,8 +133,9 @@ describe('RFC-437 —— Webhook 家族的位置与依赖', () => {
           // RFC-574 / RFC-575 moved the two transport helpers the bindings use (request parsing, the domain error family)
           // from util/ into platform; the allowance names them instead of the whole util/ directory.
           // RFC-640: the route registry moved into platform/http; the authority helper is gone (the bindings call the injected
-          // identity-access binding's methods).
-          /^@\/(?:auth\/actor|platform\/http\/routeRegistry|platform\/http\/requestParsing|platform\/errors\/domainErrors)$/.test(
+          // identity-access binding's methods). RFC-642: the request principal accessor replaced `@/auth/actor` (the actor
+          // type is this module's `application/ports/actor`, a relative import above).
+          /^@\/(?:platform\/http\/requestPrincipal|platform\/http\/routeRegistry|platform\/http\/requestParsing|platform\/errors\/domainErrors)$/.test(
             specifier,
           ) ||
           /^(?:hono|zod|@agent-workflow\/shared)$/.test(specifier)

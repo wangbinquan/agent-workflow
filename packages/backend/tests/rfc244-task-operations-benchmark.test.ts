@@ -25,7 +25,7 @@ import { taskRepositoryNodePaths } from '@/platform/taskRepository'
 import { count, getTableColumns, type Table } from 'drizzle-orm'
 import { describe, expect, test } from 'bun:test'
 
-import { buildActor } from '../src/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import type { RecordedStatement } from './helpers/statementRecorder'

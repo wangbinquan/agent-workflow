@@ -39,7 +39,7 @@ import type {
   WsCredential,
   IdentityAccessWsBinding,
 } from '../src/ws/registry'
-import type { Actor } from '../src/auth/actor'
+import type { Actor } from './helpers/auth/actor'
 import { triggerAuthorityRevalidation } from '../src/ws/revalidationHook'
 import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import {

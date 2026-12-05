@@ -1,10 +1,13 @@
-import type { Actor } from '@/auth/actor'
 import type {
   EventAutomationDelegatedContext,
   EventAutomationDelegatedContextFactory,
   EventAutomationPortId,
 } from '@/modules/event-center/composition/required-ports'
-import type { DelegatedRequestAuthorityFactory, RequestAuthority } from '../../public/participants'
+import type {
+  DelegatedRequestAuthorityFactory,
+  RequestAuthority,
+  AuthenticatedAuthoritySnapshot,
+} from '../../public/participants'
 
 /** IA-owned mint/resolve pair; EC sees only the factory half. */
 export function createEventAutomationDelegatedContextBinding(
@@ -13,9 +16,12 @@ export function createEventAutomationDelegatedContextBinding(
   factory: EventAutomationDelegatedContextFactory
   resolve(
     context: EventAutomationDelegatedContext<EventAutomationPortId>,
-  ): Readonly<{ actor: Actor; authority: RequestAuthority }>
+  ): Readonly<{ actor: AuthenticatedAuthoritySnapshot; authority: RequestAuthority }>
 }> {
-  const admissions = new WeakMap<object, Readonly<{ actor: Actor; authority: RequestAuthority }>>()
+  const admissions = new WeakMap<
+    object,
+    Readonly<{ actor: AuthenticatedAuthoritySnapshot; authority: RequestAuthority }>
+  >()
   const factory: EventAutomationDelegatedContextFactory = Object.freeze({
     async create<TPort extends EventAutomationPortId>(input: {
       readonly ownerUserId: string
@@ -31,7 +37,7 @@ export function createEventAutomationDelegatedContextBinding(
       }) as EventAutomationDelegatedContext<TPort>
       admissions.set(
         context,
-        Object.freeze({ actor: admitted.actor as Actor, authority: admitted.authority }),
+        Object.freeze({ actor: admitted.actor, authority: admitted.authority }),
       )
       return context
     },

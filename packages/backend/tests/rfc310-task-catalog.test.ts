@@ -9,7 +9,7 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './helpers/auth/actor'
 import { TaskCatalogQueryService } from '@/modules/task-catalog/application/taskCatalogQueryService'
 import type {
   TaskCatalogSource,

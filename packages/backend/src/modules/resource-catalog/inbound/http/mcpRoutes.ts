@@ -24,7 +24,8 @@ import {
   UpdateMcpRequestSchema,
 } from '@agent-workflow/shared'
 import type { Hono } from 'hono'
-import { actorOf, type Actor } from '@/auth/actor'
+import type { Actor } from '../../application/ports/actor'
+import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import type { McpOperationDescriptors } from '@/modules/resource-catalog/public/operations'
 import type { McpOperationContext } from '@/modules/resource-catalog/public/participants'
 import type { McpQueries } from '@/modules/resource-catalog/public/queries'
@@ -77,9 +78,9 @@ export function mountMcpRoutes(app: Hono, module: McpRouteDependencies): void {
     path: '/api/mcps',
     tokenAccess: 'allow',
     decode: () => ({}),
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, visible) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       return c.json(visible.map((mcp) => serializeMcpFor(mcp, actor.source)))
     },
   })
@@ -95,7 +96,8 @@ export function mountMcpRoutes(app: Hono, module: McpRouteDependencies): void {
       tokenAccess: 'allow',
       summary: 'Stored probe results for all MCP servers',
     },
-    async (c) => c.json(await module.probes.list(module.authorityFor(actorOf(c)))),
+    async (c) =>
+      c.json(await module.probes.list(module.authorityFor(requestPrincipalOf<Actor>(c)))),
   )
 
   registerOperationRoute(app, {
@@ -104,9 +106,9 @@ export function mountMcpRoutes(app: Hono, module: McpRouteDependencies): void {
     path: '/api/mcps/:id',
     tokenAccess: 'allow',
     decode: (c) => ({ id: c.req.param('id') }),
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, mcp) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       if (mcp === null) throw new NotFoundError('mcp-not-found', 'mcp not found')
       return c.json(serializeMcpFor(mcp, actor.source))
     },
@@ -124,7 +126,7 @@ export function mountMcpRoutes(app: Hono, module: McpRouteDependencies): void {
       summary: 'Current runtime-test session',
     },
     async (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const mcpId = c.req.param('id')
       const session = await runtimeTests.queries.latest(module.runtimeTestQueryContextFor(actor), {
         mcpId,
@@ -150,7 +152,7 @@ export function mountMcpRoutes(app: Hono, module: McpRouteDependencies): void {
           issues: parsed.error.issues,
         })
       }
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const receipt = await runtimeTests.commands.start(
         module.runtimeTestCommandContextFor(actor),
         {
@@ -172,7 +174,7 @@ export function mountMcpRoutes(app: Hono, module: McpRouteDependencies): void {
       summary: 'Get a runtime-test session',
     },
     async (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const mcpId = c.req.param('id')
       return c.json(
         await runtimeTests.queries.session(module.runtimeTestQueryContextFor(actor), {
@@ -200,7 +202,7 @@ export function mountMcpRoutes(app: Hono, module: McpRouteDependencies): void {
           issues: parsed.error.issues,
         })
       }
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const receipt = await runtimeTests.commands.submitTurn(
         module.runtimeTestCommandContextFor(actor),
         {
@@ -229,7 +231,7 @@ export function mountMcpRoutes(app: Hono, module: McpRouteDependencies): void {
           issues: parsed.error.issues,
         })
       }
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const mcpId = c.req.param('id')
       return c.json(
         await runtimeTests.commands.cancel(module.runtimeTestCommandContextFor(actor), {
@@ -257,7 +259,7 @@ export function mountMcpRoutes(app: Hono, module: McpRouteDependencies): void {
           issues: parsed.error.issues,
         })
       }
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const mcpId = c.req.param('id')
       return c.json(
         await runtimeTests.commands.end(module.runtimeTestCommandContextFor(actor), {
@@ -278,7 +280,7 @@ export function mountMcpRoutes(app: Hono, module: McpRouteDependencies): void {
       summary: 'Runtime-test session transcript',
     },
     async (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const mcpId = c.req.param('id')
       return c.json(
         await runtimeTests.queries.transcript(module.runtimeTestQueryContextFor(actor), {
@@ -304,9 +306,9 @@ export function mountMcpRoutes(app: Hono, module: McpRouteDependencies): void {
       }
       return parsed.data satisfies CreateMcpCatalogInput
     },
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, created) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       return c.json(serializeMcpFor(created, actor.source), 201)
     },
   })
@@ -330,9 +332,9 @@ export function mountMcpRoutes(app: Hono, module: McpRouteDependencies): void {
         update: parsed.data,
       } satisfies UpdateMcpCatalogInput
     },
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, updated) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       return c.json(serializeMcpFor(updated, actor.source))
     },
   })
@@ -344,7 +346,7 @@ export function mountMcpRoutes(app: Hono, module: McpRouteDependencies): void {
     tokenAccess: 'allow',
     decode: async (c) => {
       const id = c.req.param('id')
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const resolved = await loadVisibleMcp(actor, id)
       const deleteBody = await readDeleteBody(c)
       assertDeleteConfirm(deleteBody, resolved.name, 'mcp')
@@ -359,9 +361,9 @@ export function mountMcpRoutes(app: Hono, module: McpRouteDependencies): void {
         deletion: parsed.data,
       } satisfies DeleteMcpCatalogInput
     },
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, receipt: DeleteMcpCatalogReceipt) => {
-      captureDeleteSnapshot(c, actorOf(c), receipt.deleted)
+      captureDeleteSnapshot(c, requestPrincipalOf<Actor>(c), receipt.deleted)
       return c.body(null, 204)
     },
   })
@@ -385,9 +387,9 @@ export function mountMcpRoutes(app: Hono, module: McpRouteDependencies): void {
         rename: parsed.data,
       } satisfies RenameMcpCatalogInput
     },
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, renamed) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       return c.json(serializeMcpFor(renamed, actor.source))
     },
   })
@@ -403,7 +405,12 @@ export function mountMcpRoutes(app: Hono, module: McpRouteDependencies): void {
       summary: 'Read the stored probe result',
     },
     async (c) =>
-      c.json(await module.probes.read(module.authorityFor(actorOf(c)), c.req.param('id'))),
+      c.json(
+        await module.probes.read(
+          module.authorityFor(requestPrincipalOf<Actor>(c)),
+          c.req.param('id'),
+        ),
+      ),
   )
 
   registerRoute(
@@ -427,7 +434,7 @@ export function mountMcpRoutes(app: Hono, module: McpRouteDependencies): void {
       }
       return c.json(
         await module.probes.probe(
-          module.authorityFor(actorOf(c)),
+          module.authorityFor(requestPrincipalOf<Actor>(c)),
           id,
           parsed.data.expectedConfigHash,
         ),
@@ -441,7 +448,7 @@ export function mountMcpRoutes(app: Hono, module: McpRouteDependencies): void {
     path: '/api/mcps/:id/acl',
     tokenAccess: 'allow',
     decode: (c) => ({ id: c.req.param('id') }),
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, acl) => c.json(acl),
   })
 
@@ -457,7 +464,7 @@ export function mountMcpRoutes(app: Hono, module: McpRouteDependencies): void {
         body: JSON.stringify(await safeJsonOrEmpty(c.req.raw)) ?? '{}',
       },
     }),
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, acl) => c.json(acl),
   })
 }

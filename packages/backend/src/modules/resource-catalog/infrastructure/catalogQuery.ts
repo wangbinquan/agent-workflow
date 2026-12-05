@@ -5,7 +5,7 @@ import { workflowCatalogPredicate } from './workflowCatalogPredicate'
 import { engineOf } from '@/platform/persistence/databaseTransaction'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { and, asc, eq, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from '../application/ports/actor'
 import type { QueryContext } from '@/modules/identity-access/public/participants'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type {

@@ -21,7 +21,8 @@
 
 import type { Hono } from 'hono'
 import type { ApplicationConfigurationQueries } from '@/modules/system-operations/public/queries'
-import { actorOf } from '@/auth/actor'
+import type { Actor } from '../../application/ports/actor'
+import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import { publicOriginOf } from '@/platform/http/publicOrigin'
 import { registerRoute } from '@/platform/http/routeRegistry'
 import { buildApiDocs, clientSnippets, wellKnownMcp } from '@/platform/operations/apiDocs'
@@ -44,7 +45,7 @@ export function mountDocsRoutes(app: Hono, deps: DocumentationRouteDependencies)
       summary: 'Generated REST + MCP documentation for the current effective permissions',
     },
     async (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       return c.json({
         ...buildApiDocs(actor.user.role, actor.permissions),
         snippets: clientSnippets(await publicOriginOf(c, deps.configuration)),

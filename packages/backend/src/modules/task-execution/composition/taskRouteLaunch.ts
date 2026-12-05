@@ -1,7 +1,7 @@
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createTaskAutomationWorkStartProvider as bindTaskAutomationWorkStartProvider } from '../application/adapters/event-automation-adapter'
 import { findTaskAutomationReceipt } from '../infrastructure/taskAutomationReceipts'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from '../application/ports/actor'
 import type { WorkspaceUploadContentFactory } from '@/modules/source-control/public/types'
 import type { RootTaskLaunchDependencies } from '../application/launch/rootTaskLaunch'
 import type { TaskRouteLaunchDependencies } from '../application/launch/taskRouteLaunchOperations'

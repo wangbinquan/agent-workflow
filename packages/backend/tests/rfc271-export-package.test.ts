@@ -31,7 +31,7 @@ import {
   type ResourceBundle,
   type WorkflowDefinition,
 } from '@agent-workflow/shared'
-import type { Actor } from '../src/auth/actor'
+import type { Actor } from './helpers/auth/actor'
 import { decodeZip } from '../src/modules/resource-catalog/domain/zipArchive'
 import { applyPackageSecretInputs } from '../src/modules/resource-catalog/application/package/secretInputs'
 import { exportResourcePackage } from './helpers/resourcePackageProvider'

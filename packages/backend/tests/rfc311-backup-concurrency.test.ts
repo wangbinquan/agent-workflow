@@ -22,7 +22,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { buildActor, type Actor } from '../src/auth/actor'
+import { buildActor, type Actor } from './helpers/auth/actor'
 import { openDb } from '../src/db/client'
 import { vacuumIntoOffThread } from '../src/platform/persistence/sqlite/systemProviderBackup'
 import { runWalCheckpointTick } from '../src/platform/background/providerBackupScheduler'

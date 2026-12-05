@@ -454,9 +454,8 @@ const CAPABILITY_COMPATIBILITY_DEBT: string[] = [
   'modules/collaboration/infrastructure/workgroupTaskRoomClarifyParticipant.ts: casts/rewraps WorkgroupTaskRoomClarifyParticipantInTx outside owner factory',
   // RFC-579: settled — the review / clarify / question-dispatch command contracts that carried ReviewActor through
   // collaboration's public/types left with the routes (now collaboration's inbound layer).
-  // RFC-365：IA 的 event-automation delegated-context adapter 按既有 `delegatedRequests`
-  // 形态重包 `Actor`（与 `forSchedule` / `forWebhook` 同族），命中这条历史启发式。
-  'modules/identity-access/application/adapters/event-automation-adapter.ts: casts/rewraps Actor outside owner factory',
+  // RFC-642: settled — the event-automation delegated-context adapter (RFC-365) no longer casts: the admitted projection
+  // is identity-access's own AuthenticatedAuthoritySnapshot, so the stored actor is assigned as is.
   'modules/task-execution/application/sourceTerminationCapability.ts#mintSourceTerminationEffectCapability: factory is outside capability owner',
   'modules/task-execution/application/sourceTerminationCapability.ts: casts/rewraps SourceTerminationEffectCapability outside owner factory',
   // RFC-395 II-a A2/A3/A7: existing caller-owned writes moved into these exact InTx ports.

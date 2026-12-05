@@ -9,7 +9,7 @@ import { composeSourceControlTaskPorts } from '@/modules/task-execution/composit
 // 断言把这条分叉钉住了。W57 删掉 `buildOverview`，这里也就只剩一条路。
 import type { OverviewResponse } from '@agent-workflow/shared'
 
-import type { Actor } from '../../src/auth/actor'
+import type { Actor } from './auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
   composeIdentityAccess,

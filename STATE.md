@@ -1,12 +1,18 @@
-## 2026-12-04 RFC-642 退役 legacy `auth/actor.ts`（Draft：三件套已写、设计门待跑；`design/RFC-642-legacy-actor-retirement/`）
+## 2026-12-05 RFC-642 退役 legacy `auth/actor.ts`（In Progress：实现与用例已写完，设计门与实现门已过，待 CI；`design/RFC-642-legacy-actor-retirement/`）
 
 - **来由**：RFC-294 S14 第五步。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
 - **范围**（design §0）：
-  - `Actor` 类型换成 identity-access 已有的 public `AuthenticatedAuthoritySnapshot`（以类型取，所有 context 都可以）；
-  - `actorOf` / `tryActorOf` 换成 `platform/http/requestPrincipal.ts` 的泛型取用函数（以值跨界只能在 platform）；
-  - `buildActor` 不再在生产代码里共享：memory 改为私有组合（表访问旧债留给 S17），用例改用 `tests/helpers/auth/actor.ts`。
-- **规模**：生产侧约 186 个文件、用例约 335 个文件，都在语法树上机械改写。预期 legacy 横向文件 13 → 12。
-
+  - 17 个使用方 context 各在 `application/ports/actor.ts` 声明一次 `Actor = AuthenticatedAuthoritySnapshot`（identity-access public，
+    以类型取），本 context 其余文件（含绑定）从这里取；identity-access 用原名；bootstrap 的四个 bundle 经 providerCore 取，
+    其余 legacy / bootstrap 文件直接以类型取 public；
+  - `actorOf` / `tryActorOf` 换成 `platform/http/requestPrincipal.ts` 的泛型 `requestPrincipalOf<Actor>(c)` /
+    `tryRequestPrincipalOf`（373 + 1 处，55 个文件）；
+  - memory 的组合抽成 application 的纯函数 `actorFromAccount`，用例夹具在 `tests/helpers/auth/actor.ts`，`restoreActorSnapshot` 删除。
+- **计数**（工作树实测）：legacy 横向文件 13 → 12，其余各门不变；`counts.json` 收紧。
+- **两道门**：
+  - 设计门 1 阻断：直接取 identity-access 会让约 20 条“绑定只取本模块”的锁全红，改为每个 context 一个 ports 别名；
+  - 实现门 4 阻断：都在新用例与两条锁里，已修（design §7、§8）。
+- **接手须知**：S14 下一步是 `auth/tokenRedaction.ts`（牵涉 identity-access 的三个脱敏值），其后 `ws/`、`mcp/`。
 ## 2026-12-04 RFC-641 资源 ACL 端点挂载归 resource-catalog（Done；`23ab4852c`；`design/RFC-641-resource-acl-endpoints-into-resource-catalog/`）
 
 - **来由**：RFC-294 S14 第四步。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。

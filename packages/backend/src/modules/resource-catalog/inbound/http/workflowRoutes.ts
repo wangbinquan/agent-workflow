@@ -18,7 +18,8 @@ import type {
   WorkflowRevision,
 } from '@agent-workflow/shared'
 import type { Hono } from 'hono'
-import { actorOf, type Actor } from '@/auth/actor'
+import type { Actor } from '../../application/ports/actor'
+import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import type { WorkflowOperationDescriptors } from '../../application/workflows/operationContracts'
 import type { WorkflowOperationContext } from '@/modules/resource-catalog/public/participants'
 import type {
@@ -80,13 +81,13 @@ export function mountWorkflowRoutes(
     path: '/api/workflows',
     tokenAccess: 'allow',
     decode: () => ({}),
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, rows) => {
       // Hide the built-in aw-skill-fusion workflow (RFC-101): infrastructure the
       // daemon references by name, not a user list row. Discriminator = reserved
       // name AND __system__ owner — workflows.name is non-unique, so a user-owned
       // workflow named aw-skill-fusion must stay visible. See systemResources.ts.
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       // RFC-311 (proposal C2): the list carried every workflow's FULL definition
       // JSON — the transport bulk of this endpoint — while the list UI only
       // renders a node count. Detail keeps the definition.
@@ -116,9 +117,9 @@ export function mountWorkflowRoutes(
     path: '/api/workflows/:id',
     tokenAccess: 'allow',
     decode: (c) => ({ id: c.req.param('id') }),
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, workflow) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       if (workflow === null) {
         throw new NotFoundError('workflow-not-found', `workflow '${c.req.param('id')}' not found`)
       }
@@ -135,9 +136,9 @@ export function mountWorkflowRoutes(
       ({
         submission: { kind: 'json-body', body: await c.req.raw.text().catch(() => '') },
       }) satisfies CreateWorkflowCatalogInput,
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, created) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       return c.json(serializeWorkflowFor(created, workflowReadLensFor(actor)), 201)
     },
   })
@@ -156,9 +157,9 @@ export function mountWorkflowRoutes(
       }
       return { id: c.req.param('id'), copy: parsed.data } satisfies CopyWorkflowCatalogInput
     },
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, copied) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       // Copy is the one write a PAT can perform on a script-bearing workflow
       // (verbatim provenance skips the scripts:author gate, D21) — its response
       // must not hand back the env plaintext the read path hides.
@@ -176,9 +177,9 @@ export function mountWorkflowRoutes(
         id: c.req.param('id'),
         submission: { kind: 'json-body', body: await c.req.raw.text().catch(() => '') },
       }) satisfies UpdateWorkflowCatalogInput,
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, receipt: UpdateWorkflowCatalogReceipt) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       // A save answers with a RECEIPT, whose `snapshot` carries the definition
       // just written — the record projection would not reach it.
       return c.json(serializeWorkflowReceiptFor(receipt, workflowReadLensFor(actor)))
@@ -195,9 +196,9 @@ export function mountWorkflowRoutes(
         id: c.req.param('id'),
         submission: { kind: 'json-body', body: await c.req.raw.text().catch(() => '') },
       }) satisfies DeleteWorkflowCatalogInput,
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, receipt: DeleteWorkflowCatalogReceipt) => {
-      captureDeleteSnapshot(c, actorOf(c), receipt.deleted)
+      captureDeleteSnapshot(c, requestPrincipalOf<Actor>(c), receipt.deleted)
       return c.body(null, 204)
     },
   })
@@ -215,7 +216,7 @@ export function mountWorkflowRoutes(
       // ACL, revision guard and validation all consume this one immutable detail.
       // In particular, do not replace this with validateWorkflowById after the
       // guard: that would re-read latest and admit a check-vN/validate-vN+1 race.
-      const workflow = await loadVisibleWorkflow(actorOf(c), c.req.param('id'))
+      const workflow = await loadVisibleWorkflow(requestPrincipalOf<Actor>(c), c.req.param('id'))
       const parsed = WorkflowValidationRequestSchema.safeParse(await safeJsonOrEmpty(c.req.raw))
       if (!parsed.success) {
         throw new ValidationError(
@@ -231,7 +232,7 @@ export function mountWorkflowRoutes(
       )
       await deps.workflowExactOperationHook?.({ operation: 'validate', revision })
       const result = await module.validationQueries.validateStored(
-        module.authorityFor(actorOf(c)),
+        module.authorityFor(requestPrincipalOf<Actor>(c)),
         { workflow },
       )
       return c.json({
@@ -255,7 +256,7 @@ export function mountWorkflowRoutes(
       // Capture the stored reference baseline once. This endpoint validates only
       // in-memory bytes: it never creates a temporary workflow row and never
       // writes the captured workflow.
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const workflow = await loadVisibleWorkflow(actor, c.req.param('id'))
       const parsed = WorkflowDraftValidationRequestSchema.safeParse(
         await safeJsonOrEmpty(c.req.raw),
@@ -295,7 +296,7 @@ export function mountWorkflowRoutes(
     path: '/api/workflows/:id/acl',
     tokenAccess: 'allow',
     decode: (c) => ({ id: c.req.param('id') }),
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, acl) => c.json(acl),
   })
 
@@ -311,7 +312,7 @@ export function mountWorkflowRoutes(
         body: JSON.stringify(await safeJsonOrEmpty(c.req.raw)) ?? '{}',
       },
     }),
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, acl) => c.json(acl),
   })
 }

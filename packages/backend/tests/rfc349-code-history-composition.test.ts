@@ -10,7 +10,7 @@ import { Hono, type MiddlewareHandler } from 'hono'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-import { buildActor } from '@/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { composeCodeHistoryQueries } from '@/modules/code-capability/composition/historyQueries'
 import { createPostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
 import type {

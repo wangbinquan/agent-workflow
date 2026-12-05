@@ -8,7 +8,7 @@ import {
 import { describe, expect, test } from 'bun:test'
 import { Hono, type Context } from 'hono'
 
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './helpers/auth/actor'
 import { composeTaskCatalog, mountTaskCatalogRoutes } from '@/modules/task-catalog/composition'
 import type {
   TaskCatalogSource,

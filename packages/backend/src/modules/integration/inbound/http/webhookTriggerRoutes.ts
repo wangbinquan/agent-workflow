@@ -4,9 +4,10 @@
 // 抽取。方法级权限门在 registerRoute，行级
 // owner∨`event-automation-rules:override-owner` 门在服务层。
 // RFC-437：自 routes/webhookTriggers.ts 归入 integration 的 inbound/http。
-import type { Hono } from 'hono'
+import type { Hono, Context } from 'hono'
 
-import { actorOf } from '@/auth/actor'
+import type { Actor } from '../../application/ports/actor'
+import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import { registerRoute } from '@/platform/http/routeRegistry'
 import {
   createWebhookTrigger,
@@ -35,8 +36,8 @@ export function mountWebhookTriggerRoutes(
   identityAccess: WebhookTriggerRouteIdentityAccess,
 ): void {
   const svcDeps = deps.webhookTriggerService
-  const resourceAuthority = (c: Parameters<typeof actorOf>[0]) => {
-    const actor = actorOf(c)
+  const resourceAuthority = (c: Context) => {
+    const actor = requestPrincipalOf<Actor>(c)
     return Object.freeze({
       actor,
       authority: identityAccess.directAuthority.authorityForLegacyProjection(actor),
@@ -70,7 +71,7 @@ export function mountWebhookTriggerRoutes(
       c.json(
         await createWebhookTrigger(
           svcDeps,
-          actorOf(c),
+          requestPrincipalOf<Actor>(c),
           resourceAuthority(c),
           await safeJsonOrThrowInvalid(c.req.raw),
         ),
@@ -103,7 +104,7 @@ export function mountWebhookTriggerRoutes(
       c.json(
         await updateWebhookTrigger(
           svcDeps,
-          actorOf(c),
+          requestPrincipalOf<Actor>(c),
           resourceAuthority(c),
           c.req.param('id'),
           await safeJsonOrThrowInvalid(c.req.raw),
@@ -121,7 +122,7 @@ export function mountWebhookTriggerRoutes(
       summary: 'Delete a webhook trigger (fires/streams cascade)',
     },
     async (c) => {
-      await deleteWebhookTrigger(svcDeps, actorOf(c), c.req.param('id'))
+      await deleteWebhookTrigger(svcDeps, requestPrincipalOf<Actor>(c), c.req.param('id'))
       return c.json({ ok: true })
     },
   )
@@ -153,7 +154,7 @@ export function mountWebhookTriggerRoutes(
     async (c) => {
       await resetWebhookTriggerStream(
         svcDeps,
-        actorOf(c),
+        requestPrincipalOf<Actor>(c),
         c.req.param('id'),
         await safeJsonOrThrowInvalid(c.req.raw),
       )

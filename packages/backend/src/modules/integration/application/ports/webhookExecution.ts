@@ -1,4 +1,4 @@
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './actor'
 import type { WorkStartTarget } from '../../public/participants'
 import type { ProtectedMrLaunchGuard } from './mrTerminalControl'
 

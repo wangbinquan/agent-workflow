@@ -34,7 +34,7 @@ import {
 } from './helpers/model'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { buildActor, type Actor } from '../src/auth/actor'
+import { buildActor, type Actor } from './helpers/auth/actor'
 import {
   canUseFilteredFastPath,
   hasUnrootedTasks,

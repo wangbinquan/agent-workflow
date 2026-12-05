@@ -18,7 +18,7 @@ import { expect, test } from 'bun:test'
 import { and, type SQL } from 'drizzle-orm'
 import { taskFixture, workflowFixture } from './helpers/model'
 
-import { buildActor, type Actor } from '@/auth/actor'
+import { buildActor, type Actor } from './helpers/auth/actor'
 import {
   defaultTaskListRowRef,
   taskListOwnershipScopeCondition,

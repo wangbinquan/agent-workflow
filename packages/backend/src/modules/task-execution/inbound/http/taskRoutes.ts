@@ -18,7 +18,8 @@ import {
   TaskStatusSchema,
 } from '@agent-workflow/shared'
 import type { Hono } from 'hono'
-import { actorOf } from '@/auth/actor'
+import type { Actor } from '../../application/ports/actor'
+import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import { registerRoute, registerRouteMiddleware } from '@/platform/http/routeRegistry'
 import { captureDeleteSnapshot } from '@/platform/http/deleteSnapshot'
 import { assertDeleteConfirm, readDeleteBody } from '@/platform/http/deleteConfirm'
@@ -102,7 +103,7 @@ export function mountTaskRoutes(app: Hono, deps: TaskRouteDependencies): void {
       summary: 'List tasks (legacy shape)',
     },
     async (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const includeOwner = parseBoolQuery(c, 'include_owner', { default: false })
       // The legacy homepage feed shares the same generic catalog boundary as
       // the task-catalog route: durable internal executions stay out of public
@@ -182,11 +183,11 @@ export function mountTaskRoutes(app: Hono, deps: TaskRouteDependencies): void {
       await next()
       return
     }
-    await operations.assertVisible(actorOf(c), c.req.param('id'))
+    await operations.assertVisible(requestPrincipalOf<Actor>(c), c.req.param('id'))
     await next()
   })
   registerRouteMiddleware(app, '/api/tasks/:id/*', async (c, next) => {
-    await operations.assertVisible(actorOf(c), c.req.param('id'))
+    await operations.assertVisible(requestPrincipalOf<Actor>(c), c.req.param('id'))
     await next()
   })
 
@@ -200,7 +201,7 @@ export function mountTaskRoutes(app: Hono, deps: TaskRouteDependencies): void {
       summary: 'Page direct child task identities and statuses',
     },
     async (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       return c.json(
         await deps.children.list(
           { userId: actor.user.id, canReadAllTasks: actor.permissions.has('tasks:read:all') },
@@ -229,7 +230,7 @@ export function mountTaskRoutes(app: Hono, deps: TaskRouteDependencies): void {
       if (task === null) {
         throw new NotFoundError('task-not-found', `task '${id}' not found`)
       }
-      return c.json(serializeTaskFor(task, workflowReadLensFor(actorOf(c))))
+      return c.json(serializeTaskFor(task, workflowReadLensFor(requestPrincipalOf<Actor>(c))))
     },
   )
 
@@ -246,7 +247,7 @@ export function mountTaskRoutes(app: Hono, deps: TaskRouteDependencies): void {
       summary: 'List review-node reviewer assignments',
     },
     async (c) => {
-      return c.json(await operations.getReviewers(actorOf(c), c.req.param('id')))
+      return c.json(await operations.getReviewers(requestPrincipalOf<Actor>(c), c.req.param('id')))
     },
   )
 
@@ -270,7 +271,13 @@ export function mountTaskRoutes(app: Hono, deps: TaskRouteDependencies): void {
           { issues: parsed.error.issues },
         )
       }
-      return c.json(await operations.replaceReviewers(actorOf(c), c.req.param('id'), parsed.data))
+      return c.json(
+        await operations.replaceReviewers(
+          requestPrincipalOf<Actor>(c),
+          c.req.param('id'),
+          parsed.data,
+        ),
+      )
     },
   )
 
@@ -290,8 +297,11 @@ export function mountTaskRoutes(app: Hono, deps: TaskRouteDependencies): void {
       // JSON-encoded StartTask; files[<inputKey>][] fields are the binary
       // contents bound to `kind: 'upload'` inputs.
       if (ct.toLowerCase().startsWith('multipart/form-data')) {
-        const task = await operations.launchMultipart(c.req.raw, actorOf(c))
-        return c.json(serializeTaskFor(task, workflowReadLensFor(actorOf(c))), 201)
+        const task = await operations.launchMultipart(c.req.raw, requestPrincipalOf<Actor>(c))
+        return c.json(
+          serializeTaskFor(task, workflowReadLensFor(requestPrincipalOf<Actor>(c))),
+          201,
+        )
       }
 
       const bodyJson = await safeJsonOrEmpty(c.req.raw)
@@ -331,7 +341,7 @@ export function mountTaskRoutes(app: Hono, deps: TaskRouteDependencies): void {
         {
           const src = (bodyJson as { sourceTaskId?: unknown }).sourceTaskId
           if (typeof src === 'string' && src.length > 0) {
-            await operations.assertReplayVisible(actorOf(c), src)
+            await operations.assertReplayVisible(requestPrincipalOf<Actor>(c), src)
           }
         }
       }
@@ -341,9 +351,9 @@ export function mountTaskRoutes(app: Hono, deps: TaskRouteDependencies): void {
           issues: parsed.error.issues,
         })
       }
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const task = await operations.launchWorkflow(actor, parsed.data)
-      return c.json(serializeTaskFor(task, workflowReadLensFor(actorOf(c))), 201)
+      return c.json(serializeTaskFor(task, workflowReadLensFor(requestPrincipalOf<Actor>(c))), 201)
     },
   )
 
@@ -361,7 +371,7 @@ export function mountTaskRoutes(app: Hono, deps: TaskRouteDependencies): void {
     },
     async (c) => {
       const taskId = c.req.param('id')
-      return c.json(await operations.getMembers(actorOf(c), taskId))
+      return c.json(await operations.getMembers(requestPrincipalOf<Actor>(c), taskId))
     },
   )
 
@@ -382,7 +392,9 @@ export function mountTaskRoutes(app: Hono, deps: TaskRouteDependencies): void {
           issues: parsed.error.issues,
         })
       }
-      return c.json(await operations.replaceMembers(actorOf(c), taskId, parsed.data))
+      return c.json(
+        await operations.replaceMembers(requestPrincipalOf<Actor>(c), taskId, parsed.data),
+      )
     },
   )
 
@@ -398,9 +410,9 @@ export function mountTaskRoutes(app: Hono, deps: TaskRouteDependencies): void {
     },
     async (c) => {
       // RFC-324 —— 观察者看得见任务，但推动任务是成员的事。
-      await operations.requireOperator(actorOf(c), c.req.param('id'))
+      await operations.requireOperator(requestPrincipalOf<Actor>(c), c.req.param('id'))
       const task = await operations.cancel(c.req.param('id'))
-      return c.json(serializeTaskFor(task, workflowReadLensFor(actorOf(c))))
+      return c.json(serializeTaskFor(task, workflowReadLensFor(requestPrincipalOf<Actor>(c))))
     },
   )
 
@@ -423,7 +435,7 @@ export function mountTaskRoutes(app: Hono, deps: TaskRouteDependencies): void {
       // RFC-222 (D5): type-to-confirm against the task's name (N-5 order — after
       // existence/authz, before the deleteTask business gates).
       assertDeleteConfirm(await readDeleteBody(c), task.name, 'task')
-      captureDeleteSnapshot(c, actorOf(c), { name: task.name })
+      captureDeleteSnapshot(c, requestPrincipalOf<Actor>(c), { name: task.name })
       const result = await operations.delete(id)
       return c.json(result)
     },
@@ -508,7 +520,7 @@ export function mountTaskRoutes(app: Hono, deps: TaskRouteDependencies): void {
     },
     async (c) => {
       // RFC-324 —— 观察者看得见任务，但推动任务是成员的事。
-      await operations.requireOperator(actorOf(c), c.req.param('id'))
+      await operations.requireOperator(requestPrincipalOf<Actor>(c), c.req.param('id'))
       await diagnostics.clearRecoverySuspension(c.req.param('id'))
       return c.json({ ok: true })
     },
@@ -533,7 +545,7 @@ export function mountTaskRoutes(app: Hono, deps: TaskRouteDependencies): void {
     },
     async (c) => {
       // RFC-324 —— 观察者看得见任务，但推动任务是成员的事。
-      await operations.requireOperator(actorOf(c), c.req.param('id'))
+      await operations.requireOperator(requestPrincipalOf<Actor>(c), c.req.param('id'))
       return c.json(await diagnostics.diagnose(c.req.param('id'), LIFECYCLE_ALERT_NOTICES))
     },
   )
@@ -551,9 +563,9 @@ export function mountTaskRoutes(app: Hono, deps: TaskRouteDependencies): void {
     },
     async (c) => {
       // RFC-324 —— 观察者看得见任务，但推动任务是成员的事。
-      await operations.requireOperator(actorOf(c), c.req.param('id'))
-      await operations.assertManualExecutionAllowed(actorOf(c), c.req.param('id'))
-      const actor = actorOf(c)
+      await operations.requireOperator(requestPrincipalOf<Actor>(c), c.req.param('id'))
+      await operations.assertManualExecutionAllowed(requestPrincipalOf<Actor>(c), c.req.param('id'))
+      const actor = requestPrincipalOf<Actor>(c)
       const task = await operations.resume({ actor, taskId: c.req.param('id') })
       return c.json(serializeTaskFor(task, workflowReadLensFor(actor)))
     },
@@ -574,7 +586,7 @@ export function mountTaskRoutes(app: Hono, deps: TaskRouteDependencies): void {
     },
     async (c) => {
       const id = c.req.param('id')
-      return c.json(await operations.workflowSyncPreview(actorOf(c), id))
+      return c.json(await operations.workflowSyncPreview(requestPrincipalOf<Actor>(c), id))
     },
   )
 
@@ -598,7 +610,7 @@ export function mountTaskRoutes(app: Hono, deps: TaskRouteDependencies): void {
     },
     async (c) => {
       const id = c.req.param('id')
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const body = SyncWorkflowBodySchema.safeParse(await c.req.json().catch(() => ({})))
       if (!body.success) {
         throw new ValidationError('invalid-body', 'expectedVersion (number) required', {
@@ -625,7 +637,7 @@ export function mountTaskRoutes(app: Hono, deps: TaskRouteDependencies): void {
       summary: 'Repair options for an alert',
     },
     async (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const result = await operations.repairOptions({
         actor,
         taskId: c.req.param('id'),
@@ -647,7 +659,7 @@ export function mountTaskRoutes(app: Hono, deps: TaskRouteDependencies): void {
     },
     async (c) => {
       // RFC-324 —— 观察者看得见任务，但推动任务是成员的事。
-      await operations.requireOperator(actorOf(c), c.req.param('id'))
+      await operations.requireOperator(requestPrincipalOf<Actor>(c), c.req.param('id'))
       const bodyJson = (await c.req.json().catch(() => ({}))) as unknown
       const parsed = RepairRequestSchema.safeParse(bodyJson)
       if (!parsed.success) {
@@ -657,7 +669,7 @@ export function mountTaskRoutes(app: Hono, deps: TaskRouteDependencies): void {
           parsed.error.issues,
         )
       }
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const result = await operations.applyRepair({
         actor,
         taskId: c.req.param('id'),
@@ -683,9 +695,9 @@ export function mountTaskRoutes(app: Hono, deps: TaskRouteDependencies): void {
     },
     async (c) => {
       // RFC-324 —— 观察者看得见任务，但推动任务是成员的事。
-      await operations.requireOperator(actorOf(c), c.req.param('id'))
-      await operations.assertManualExecutionAllowed(actorOf(c), c.req.param('id'))
-      const actor = actorOf(c)
+      await operations.requireOperator(requestPrincipalOf<Actor>(c), c.req.param('id'))
+      await operations.assertManualExecutionAllowed(requestPrincipalOf<Actor>(c), c.req.param('id'))
+      const actor = requestPrincipalOf<Actor>(c)
       // flag-audit W0：统一布尔解析（此前 `!== 'false'` 双重否定——任何拼错值静默当
       // true）。产品语义保留默认级联。
       const cascade = parseBoolQuery(c, 'cascade', { default: true })
@@ -715,7 +727,7 @@ export function mountTaskRoutes(app: Hono, deps: TaskRouteDependencies): void {
       // the token channel: a node that echoed a key is one `get_task` away from
       // that key landing in a model's context. A human owner reading their own
       // run's output keeps it verbatim — that is what they are debugging with.
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       return c.text(shouldRedactFor(actor.source) ? redactStdout(text) : text)
     },
   )
@@ -750,7 +762,7 @@ export function mountTaskRoutes(app: Hono, deps: TaskRouteDependencies): void {
       // RFC-247 AC-39 family — these rows are the same bytes the stdout route
       // already redacts, reached through a different door. A redaction that
       // covers one door is one the caller routes around without trying.
-      const eventsActor = actorOf(c)
+      const eventsActor = requestPrincipalOf<Actor>(c)
       const events = await operations.events(c.req.param('id'), c.req.param('nodeRunId'), opts)
       return c.json({
         ...events,

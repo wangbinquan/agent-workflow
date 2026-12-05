@@ -1,7 +1,6 @@
 import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
 import { composeRealtimeTaskFacts } from '@/modules/task-execution/composition'
 import { composeRealtimeResourceAcl } from '@/modules/resource-catalog/composition'
-import type { Actor } from '@/auth/actor'
 import type { SecretBox } from '@/platform/contracts/secretBox'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
@@ -18,7 +17,10 @@ import {
   admitDaemonIdentity,
   type CredentialAdapterSelection,
 } from '@/modules/identity-access/composition/authentication'
-import { type HttpAuthenticationParticipant } from '@/modules/identity-access/public/participants'
+import {
+  type AuthenticatedAuthoritySnapshot as Actor,
+  type HttpAuthenticationParticipant,
+} from '@/modules/identity-access/public/participants'
 import { composeRuntimeProfileParticipants } from '@/modules/resource-catalog/composition/runtimeProfileParticipants'
 import {
   composeRealtimeRuntimeFor,
@@ -45,6 +47,10 @@ import { type MaintenanceDiskOperations } from '@/modules/system-operations/publ
 import { createTaskStatusCounts } from '@/modules/task-execution/composition'
 import type { TaskStatusCountQueries } from '@/modules/task-execution/public/types'
 import { type DatabaseProvider } from '@/platform/persistence/databaseProviders'
+
+/** RFC-642: the request actor (identity-access's public authority snapshot) for the other bundles, which RFC-380 keeps
+ *  off identity-access — they take it from here. */
+export type { Actor }
 
 /** Bootstrap event sink shared by both database-provider compositions. */
 export interface DaemonIdentityAccessEventSink {

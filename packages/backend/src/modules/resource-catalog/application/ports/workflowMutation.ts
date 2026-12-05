@@ -7,7 +7,7 @@
 // 复制的命名、内建目录的布局规划。
 
 import type { Workflow, WorkflowDefinition, WorkflowDraftSnapshot } from '@agent-workflow/shared'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './actor'
 
 /**
  * 写入者：当前用户（作者门与引用可见性按其权限判定），或系统内建写入（系统用户所有、public、builtin，作者门放行、不做

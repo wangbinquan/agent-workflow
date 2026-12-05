@@ -15,7 +15,7 @@ import {
   type CreateWorkflow,
 } from '@agent-workflow/shared'
 import { eq } from 'drizzle-orm'
-import { buildActor, type Actor } from '../src/auth/actor'
+import { buildActor, type Actor } from './helpers/auth/actor'
 import { createInMemoryDb, type DbClient } from '../src/db/client'
 import { getAgentResourceStatus } from '../src/modules/resource-catalog/application/agents/agentResourceIntegrity'
 import { createMcpFixture } from './helpers/mcpServiceBinding'

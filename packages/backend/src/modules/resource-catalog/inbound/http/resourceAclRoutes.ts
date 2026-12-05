@@ -13,7 +13,8 @@ import {
   type UpdateResourceAclBody,
 } from '@agent-workflow/shared'
 import type { Hono } from 'hono'
-import { actorOf, type Actor } from '@/auth/actor'
+import type { Actor } from '../../application/ports/actor'
+import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import { registerRoute } from '@/platform/http/routeRegistry'
 import { assertNotBuiltin } from '../../domain/systemResources'
 import { NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
@@ -149,7 +150,7 @@ export function mountAclEndpoints<Row extends AclEndpointRow>(
     },
     async (c) => {
       const key = c.req.param(cfg.param) ?? ''
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const row = await cfg.load(key)
       if (row === null || !(await cfg.canView(actor, row))) {
         throw new NotFoundError(notFoundCode, `${cfg.type} not found`)
@@ -173,7 +174,7 @@ export function mountAclEndpoints<Row extends AclEndpointRow>(
     },
     async (c) => {
       const key = c.req.param(cfg.param) ?? ''
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const row = await cfg.load(key)
       if (row === null || !(await cfg.canView(actor, row))) {
         throw new NotFoundError(notFoundCode, `${cfg.type} not found`)

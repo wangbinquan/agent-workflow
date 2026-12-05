@@ -25,7 +25,7 @@ import {
   type ObservationUnitParams,
   type ObservationUnitQuery,
 } from '@agent-workflow/shared'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from '../ports/actor'
 import { breakdownOf } from '../../domain/process/breakdown'
 import { capabilityGroupKey, capabilityRefOf } from '../../domain/process/model'
 import { partMeasuresOf, restrictToPart, specOfParts } from '../../domain/process/parts'

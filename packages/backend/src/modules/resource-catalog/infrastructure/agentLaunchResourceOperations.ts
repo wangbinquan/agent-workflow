@@ -4,7 +4,7 @@
 // and the assembly root hands it over. The shapes below are the port's, written here so resource-catalog does not
 // import task-execution; `tests/rfc470-workflow-facades-retirement.test.ts` locks them equal at compile time.
 import type { Agent, WorkflowDefinition, WorkflowDetail } from '@agent-workflow/shared'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from '../application/ports/actor'
 import { getAgentById } from './legacy/agent'
 import { getWorkflow } from './legacy/workflow'
 import { loadWorkflowValidationContext } from './legacy/workflow.validator'

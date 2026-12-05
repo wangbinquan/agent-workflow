@@ -20,7 +20,7 @@ import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-import { buildActor } from '@/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createRealtimeChannelAccess } from '@/modules/runtime-management/application/realtimeChannelAccess'
 import { DrizzleRealtimeStore } from '@/modules/runtime-management/infrastructure/realtimeStore'

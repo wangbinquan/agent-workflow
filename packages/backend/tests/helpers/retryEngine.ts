@@ -19,7 +19,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { buildActor, type Actor } from '@/auth/actor'
+import { buildActor, type Actor } from './auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { composeRepositoryPreparation } from '@/modules/source-control/composition/repositoryPreparation'
 import { createTaskExecutionPersistence } from '@/modules/task-execution/composition/taskExecutionPersistence'

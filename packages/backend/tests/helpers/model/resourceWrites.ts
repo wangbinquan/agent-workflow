@@ -30,7 +30,7 @@ import { CreateAgentSchema, CreateWorkflowSchema } from '@agent-workflow/shared'
 import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 
-import { buildActor, type Actor } from '@/auth/actor'
+import { buildActor, type Actor } from '../auth/actor'
 import { AuthorityClaimRegistry } from '@/modules/identity-access/application/operationContext'
 import { composeDatabaseAgentCatalog } from '@/modules/resource-catalog/composition/agentOperations'
 import { composeAgentImportQueries } from '@/modules/resource-catalog/composition/agentImportQueries'

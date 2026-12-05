@@ -1,6 +1,6 @@
 import { ulid } from 'ulid'
 
-import type { Actor } from '@/auth/actor'
+import type { Actor } from '../application/ports/actor'
 import type { SecretBox } from '@/platform/contracts/secretBox'
 import type { CommandContext } from '@/modules/identity-access/public/participants'
 import type { ResourceRequestContext } from '../public/participants'

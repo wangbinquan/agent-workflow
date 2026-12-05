@@ -14,7 +14,7 @@ import { join } from 'node:path'
 import { CreateAgentSchema, CreateWorkgroupSchema } from '@agent-workflow/shared'
 import { ulid } from 'ulid'
 
-import { buildActor } from '@/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { DirectAuthenticatedAuthority } from '@/modules/identity-access/public/participants'
 import { workgroupRepositoryDependencies } from '@/modules/resource-catalog/composition/workgroupOperations'

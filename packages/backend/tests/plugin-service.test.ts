@@ -9,7 +9,7 @@
 // so tests stay hermetic and offline.
 
 import { agentFixture, readAgentFixtures } from './helpers/model'
-import { buildActor } from '../src/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { existsSync } from 'node:fs'
 import { mkdtemp, rm, utimes } from 'node:fs/promises'

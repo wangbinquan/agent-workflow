@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { CreateAgentSchema } from '@agent-workflow/shared'
-import { buildActor } from '@/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { AuthorityClaimRegistry } from '@/modules/identity-access/application/operationContext'
 import { composeSkillMemoryFusionParticipantFactory } from '@/modules/memory/composition'
 import { createAsyncSkillRestoreMembership } from '@/modules/knowledge-evolution/public/participants'

@@ -1,23 +1,23 @@
 # RFC-642 退役 legacy `auth/actor.ts`（RFC-294 S14 第五步）
 
-- **状态**：Draft（2026-12-04）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，
-  取舍由本会话裁定（design §0），可推翻；设计门与实现门由本会话派生的只读 subagent 执行，只审功能。
+- **状态**：In Progress（2026-12-05：实现与用例已写完，设计门与实现门已过，待 CI）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：
+  按授权记为已批准，取舍由本会话裁定（design §0），可推翻；设计门与实现门由本会话派生的只读 subagent 执行，只审功能。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) plan §3 S14；接
   [RFC-641](../RFC-641-resource-acl-endpoints-into-resource-catalog/proposal.md)（S14 第四步）。
 
 ## 1. 背景
 
-`auth/actor.ts`（103 行）是仓里被取用最多的 legacy 文件：生产侧 186 个文件、用例 335 个。它有三样东西：
+`auth/actor.ts`（103 行）是仓里被取用最多的 legacy 文件：生产侧 181 个文件、用例 329 个。它有三样东西：
 
 - **类型** `Actor` / `ActorUser` / `ActorSource`：
-  - 152 个生产文件取它，分布是 application 72、inbound 51、infrastructure 31、composition 11、bootstrap 6、domain 2、`ws/` 2、`mcp/` 2，
-    以及 `server.ts` 与 `cli/` 各 1；
+  - 153 个生产文件以类型取它，按层是 application 72、inbound 51、infrastructure 31、composition 11、bootstrap 6、domain 2、
+    `ws/` 2、`mcp/` 2，以及 `cli/` 1；
   - 形状与 identity-access public 的 `AuthenticatedAuthoritySnapshot` 逐字段相同，只差 `readonly`。
-- **取用函数** `actorOf` / `tryActorOf`：从 Hono 上下文取认证中间件放进去的主体。55 个文件以值调用，绝大多数是各模块的入站绑定。
+- **取用函数** `actorOf` / `tryActorOf`：从 Hono 上下文取认证中间件放进去的主体。56 个文件、373 处调用，绝大多数是各模块的入站绑定。
 - **铸造函数** `buildActor`（按角色与 PAT 授权矩阵算出权限点）与 `restoreActorSnapshot`：
   - 生产侧只有 memory 的 `infrastructure/memoryCatalogOperations.ts` 用 `buildActor`，它自己读 identity-access 的表再铸一个 actor，
     属于 S17 的跨 context 表访问旧债；
-  - 用例大量用它们造夹具。
+  - 用例大量用 `buildActor` 造夹具；`restoreActorSnapshot` 全仓零调用。
 
 RFC-294 对它的去向说得很清楚：
 
@@ -32,16 +32,17 @@ DAG 上：
 
 ## 2. 目标
 
-- **G1 类型**：退役 legacy `Actor` / `ActorUser` / `ActorSource`。
-  - 取用方一律以类型取 identity-access public 的 `AuthenticatedAuthoritySnapshot`；
-  - 来源类型取它的 `source` 成员。
+- **G1 类型**：退役 legacy 的 `Actor` / `ActorUser` / `ActorSource` 声明。
+  - 每个使用方 context 在自己的 `application/ports/actor.ts` 声明一次 `Actor = AuthenticatedAuthoritySnapshot`（identity-access
+    public，以类型取），本 context 其余文件从这里取；
+  - identity-access 用原名；bootstrap 与 legacy 目录直接以类型取 public（四个 bundle 经 providerCore）。
 - **G2 取用**：`actorOf` / `tryActorOf` 退役。
   - `platform/http/requestPrincipal.ts` 的取用函数改为泛型：`requestPrincipalOf<P>(c)`（不在则 401）、`tryRequestPrincipalOf<P>(c)`；
-  - 入站绑定写明它要的主体类型；读法与旧函数相同：同一个键、同样的强转。
+  - 入站绑定写成 `requestPrincipalOf<Actor>(c)`；读法与旧函数相同：同一个键、同样的强转。
 - **G3 铸造**：
   - `buildActor` / `restoreActorSnapshot` 不再在生产代码里共享；
-  - memory 那一处改为本模块私有的同一组合（用 shared 的权限策略函数），表访问旧债留给 S17；
-  - 用例改用用例助手造夹具。
+  - memory 那一处的组合抽成本模块 application 的纯函数，infrastructure 只做重读；表访问旧债留给 S17；
+  - 用例改用用例助手造夹具；`restoreActorSnapshot` 删除。
 - **G4**：`auth/actor.ts` 删除；行为逐字不变：权限点集合、PAT 用途、401 / 403 的结局都不变。
 
 ## 3. 非目标
@@ -64,7 +65,8 @@ DAG 上：
 - **AC-2**：
   - 不新增 context 之间的值边；
   - `platform/` 不取任何模块；
-  - identity-access 的 public 不新增类型名。
+  - identity-access 的 public 不新增类型名；
+  - 绑定只取本模块、bundle 只经 providerCore 取 identity-access 的既有锁，判据不放宽。
 - **AC-3**：
   - `legacy-horizontal-files` 13 → 12；
   - 其余各门不升，没有 R1、R2 边；

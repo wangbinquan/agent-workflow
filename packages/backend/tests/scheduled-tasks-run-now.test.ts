@@ -13,7 +13,7 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 import { beforeEach, expect, test } from 'bun:test'
 import type { Hono } from 'hono'
 
-import { buildActor, type Actor } from '../src/auth/actor'
+import { buildActor, type Actor } from './helpers/auth/actor'
 import { createSession } from './helpers/auth/sessionStore'
 import { ulid } from 'ulid'
 import { describeEachProvider } from './helpers/eachProvider'

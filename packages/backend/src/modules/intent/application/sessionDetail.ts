@@ -21,7 +21,7 @@ import {
   type IntentTurnDto,
 } from '@agent-workflow/shared'
 import { z } from 'zod'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './ports/actor'
 import type { IntentPersistence } from '@/modules/intent/application/ports/intentPersistence'
 import { intentDraftLifecycleOf } from '../domain/draftLifecycle'
 import { intentMountSuggestionsOf } from '../domain/mountSuggestions'

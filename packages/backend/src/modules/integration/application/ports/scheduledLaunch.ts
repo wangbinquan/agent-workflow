@@ -2,7 +2,7 @@
 // 由 bootstrap 连接；两边的类型结构同形，task-execution 的 public 面因此不必携带 legacy `Actor` 与函数类型。
 import type { ScheduledLaunchKind } from '@agent-workflow/shared'
 
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './actor'
 import type { ResourceRequestContext } from '@/modules/resource-catalog/public/participants'
 import type { TaskExecutionResourceBinding } from '@/modules/task-execution/public/commands'
 

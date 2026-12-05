@@ -312,6 +312,9 @@ describe('RFC-305 identity-access architecture', () => {
 
   test('module composition and public contracts have only the reviewed consumers', () => {
     expect(identityAccessImportsOutsideOwner()).toEqual([
+      // RFC-642: the legacy `auth/actor.ts` retired; legacy files take the request actor type from identity-access's
+      // public participants, and each context declares it once in its own `application/ports/actor.ts`.
+      'packages/backend/src/auth/tokenRedaction.ts -> @/modules/identity-access/public/participants',
       // RFC-639: the token snapshot redaction rules moved into identity-access's domain; the legacy redaction file reads them.
       'packages/backend/src/auth/tokenRedaction.ts -> @/modules/identity-access/public/types',
       // RFC-427: the CLI user / package command assembly moved here from main.ts.
@@ -353,19 +356,27 @@ describe('RFC-305 identity-access architecture', () => {
       'packages/backend/src/cli/package.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/cli/user.ts -> @/modules/identity-access/public/operations',
       'packages/backend/src/cli/user.ts -> @/modules/identity-access/public/participants',
+      'packages/backend/src/mcp/server.ts -> @/modules/identity-access/public/participants',
+      'packages/backend/src/mcp/tools.ts -> @/modules/identity-access/public/participants',
+      'packages/backend/src/modules/code-capability/application/ports/actor.ts -> @/modules/identity-access/public/participants',
+      'packages/backend/src/modules/collaboration/application/ports/actor.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/development-automation/application/activityOperations.ts -> @/modules/identity-access/public/participants',
       // RFC-497: the development configuration use case moved from composition/configOperations.ts.
       'packages/backend/src/modules/development-automation/application/configOperationHandlers.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/development-automation/application/configOperations.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/development-automation/application/missionOperations.ts -> @/modules/identity-access/public/participants',
+      'packages/backend/src/modules/development-automation/application/ports/actor.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/development-automation/inbound/http/developmentConfigRoutes.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/development-automation/inbound/http/developmentMissionRoutes.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/development-automation/inbound/http/employeeCaseRoutes.ts -> @/modules/identity-access/public/participants',
       // RFC-517: Intent's platform inventory participant moved from the module root to application.
       'packages/backend/src/modules/digital-employee/application/platformInventoryParticipant.ts -> @/modules/identity-access/public/participants',
+      'packages/backend/src/modules/digital-employee/application/ports/actor.ts -> @/modules/identity-access/public/participants',
       // RFC-561: the inventory types (and their authority import) moved from public/participants into the module's ports.
       'packages/backend/src/modules/digital-employee/application/ports/platformInventory.ts -> @/modules/identity-access/public/participants',
+      'packages/backend/src/modules/event-center/application/ports/actor.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/event-center/composition/required-ports.ts -> @/modules/identity-access/public/participants',
+      'packages/backend/src/modules/integration/application/ports/actor.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/integration/application/ports/scheduledTaskPersistence.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/integration/application/scheduledTasks.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/integration/application/webhookDispatch.ts -> @/modules/identity-access/public/participants',
@@ -373,6 +384,7 @@ describe('RFC-305 identity-access architecture', () => {
       'packages/backend/src/modules/integration/inbound/http/webhookTriggerRoutes.ts -> @/modules/identity-access/public/participants',
       // RFC-503: the platform inventory participant moved from composition/platformInventory.ts.
       'packages/backend/src/modules/intent/application/platformInventoryParticipant.ts -> @/modules/identity-access/public/participants',
+      'packages/backend/src/modules/intent/application/ports/actor.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/intent/application/ports/intentApplyOperations.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/intent/application/ports/intentPersistence.ts -> @/modules/identity-access/public/participants',
       // RFC-561: Intent's platform inventory names its two cross-context sources with its own ports.
@@ -380,9 +392,11 @@ describe('RFC-305 identity-access architecture', () => {
       'packages/backend/src/modules/intent/application/resourceCatalog.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/intent/composition/resourceCatalog.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/intent/inbound/intentSessionRoutes.ts -> @/modules/identity-access/public/participants',
+      'packages/backend/src/modules/knowledge-evolution/application/ports/actor.ts -> @/modules/identity-access/public/participants',
       // RFC-552: the fusion persistence port (and the authority snapshot it takes) left knowledge-evolution's public.
       'packages/backend/src/modules/knowledge-evolution/application/ports/fusionPersistence.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/knowledge-evolution/inbound/fusionRoutes.ts -> @/modules/identity-access/public/participants',
+      'packages/backend/src/modules/memory/application/ports/actor.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/memory/application/ports/resourceScopeAccess.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/memory/composition.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/memory/inbound/http/memoryRoutes.ts -> @/modules/identity-access/public/participants',
@@ -398,6 +412,7 @@ describe('RFC-305 identity-access architecture', () => {
       // RFC-504: the resource-package staging and the intent-context authority resolver moved out of composition.
       'packages/backend/src/modules/resource-catalog/application/package/stagedExecution.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/resource-catalog/application/participants/intentContextResourceAuthorization.ts -> @/modules/identity-access/public/participants',
+      'packages/backend/src/modules/resource-catalog/application/ports/actor.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/resource-catalog/application/resourceCatalogQuery.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/resource-catalog/composition/catalogOperationDescriptors.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/resource-catalog/composition/providerResourceCatalog.ts -> @/modules/identity-access/public/participants',
@@ -414,11 +429,14 @@ describe('RFC-305 identity-access architecture', () => {
       'packages/backend/src/modules/resource-catalog/public/operations.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/resource-catalog/public/participants.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/resource-catalog/public/queries.ts -> @/modules/identity-access/public/participants',
+      'packages/backend/src/modules/run-observability/application/ports/actor.ts -> @/modules/identity-access/public/participants',
+      'packages/backend/src/modules/runtime-management/application/ports/actor.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/runtime-management/application/ports/realtimeCompositionPolicy.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/runtime-management/application/realtimeChannelAccess.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/runtime-management/composition.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/runtime-management/public/participants.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/runtime-management/public/participants.ts -> @/modules/identity-access/public/participants',
+      'packages/backend/src/modules/source-control/application/ports/actor.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/source-control/application/repositoryLaunchSnapshot.ts -> @/modules/identity-access/public/participants',
       // RFC-638: the account push-credential binding moved from `routes/` into source-control's inbound layer.
       'packages/backend/src/modules/source-control/inbound/http/accountRepositoryTransportCredentialRoutes.ts -> @/modules/identity-access/public/participants',
@@ -427,6 +445,7 @@ describe('RFC-305 identity-access architecture', () => {
       // RFC-550: the descriptor factories and the command / query ports left system-operations' public (no other module
       // read them) and took their CommandContext / QueryContext imports along; the descriptor contracts stay public.
       'packages/backend/src/modules/system-operations/application/operationDescriptors.ts -> @/modules/identity-access/public/participants',
+      'packages/backend/src/modules/system-operations/application/ports/actor.ts -> @/modules/identity-access/public/participants',
       // RFC-561: the system overview names its five sources with its own ports.
       'packages/backend/src/modules/system-operations/application/ports/systemOverviewSources.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/system-operations/application/systemOperationPorts.ts -> @/modules/identity-access/public/participants',
@@ -437,8 +456,10 @@ describe('RFC-305 identity-access architecture', () => {
       'packages/backend/src/modules/system-operations/public/commands.ts -> @/modules/identity-access/public/participants',
       // RFC-576: `public/operations` no longer declares the descriptor contracts, so it no longer names identity-access.
       'packages/backend/src/modules/system-operations/public/queries.ts -> @/modules/identity-access/public/participants',
+      'packages/backend/src/modules/task-catalog/application/ports/actor.ts -> @/modules/identity-access/public/participants',
       // RFC-420: the call node's delegated owner actor resolves through the public delegated factory type.
       'packages/backend/src/modules/task-execution/application/childCallInheritance.ts -> @/modules/identity-access/public/participants',
+      'packages/backend/src/modules/task-execution/application/ports/actor.ts -> @/modules/identity-access/public/participants',
       // RFC-589: the agent / workgroup launch contracts (and their authority import) moved here from public/commands.
       'packages/backend/src/modules/task-execution/application/ports/subjectTaskLaunch.ts -> @/modules/identity-access/public/participants',
       // RFC-370 §9.2 V4: recovery requests act as the requesting platform user's AW account.
@@ -467,6 +488,7 @@ describe('RFC-305 identity-access architecture', () => {
       'packages/backend/src/modules/task-execution/infrastructure/taskRouteOperations.ts -> @/modules/identity-access/public/queries',
       'packages/backend/src/modules/task-execution/infrastructure/taskRouteWorkspaceParticipant.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/task-execution/public/commands.ts -> @/modules/identity-access/public/participants',
+      'packages/backend/src/modules/workspace-insight/application/ports/actor.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/server.ts -> @/modules/identity-access/composition',
       'packages/backend/src/server.ts -> @/modules/identity-access/composition/authentication',
       'packages/backend/src/server.ts -> @/modules/identity-access/composition/routes',
@@ -683,11 +705,13 @@ describe('RFC-305 permission catalog architecture', () => {
     // and the access editor. Adding another read requires an explicit architecture
     // review; authorization consumers should read Actor.permissions instead.
     expect(filesReadingAccountRole(BACKEND_SRC)).toEqual([
-      'packages/backend/src/auth/actor.ts',
       'packages/backend/src/mcp/tools.ts',
       // The identity-access writer copies the initial preset into its audit
       // record; it never branches authorization behavior on the role.
       'packages/backend/src/modules/identity-access/infrastructure/userAccessPersistence.ts',
+      // RFC-642: `auth/actor.ts` retired; the preset resolution the shared buildActor did for memory's
+      // re-read actor moved into memory's own pure rule.
+      'packages/backend/src/modules/memory/application/actorFromAccount.ts',
       // RFC-583: the documentation binding moved into system-operations' inbound layer (the same read).
       'packages/backend/src/modules/system-operations/inbound/http/docsRoutes.ts',
       'packages/backend/src/server.ts',

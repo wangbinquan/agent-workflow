@@ -18,7 +18,7 @@ import { describeEachProvider } from './helpers/eachProvider'
 // 旧端点只返回三个数字，根本没有行可比——那句话无法证伪。聚合等式才是能红的判据。
 
 import { describe, expect, test } from 'bun:test'
-import { buildActor, type Actor } from '../src/auth/actor'
+import { buildActor, type Actor } from './helpers/auth/actor'
 import type { WorkgroupOperationContext } from '../src/modules/resource-catalog/public/participants'
 import { composeTestWorkgroupTaskRoom, roomDocument } from './helpers/workgroupTaskRoom'
 

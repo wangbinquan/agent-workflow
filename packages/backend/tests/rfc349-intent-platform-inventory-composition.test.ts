@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './helpers/auth/actor'
 import type {
   DevelopmentConfigIdentityView,
   DevelopmentConfigResourceKind,

@@ -8,7 +8,7 @@
 // 它在**两个引擎上都真跑过**（`rfc359-w5-kernel-launch-provider-parity`，plan §5hh），
 // 而 `startTask` 那条按定义只服务 SQLite。
 
-import type { Actor } from '@/auth/actor'
+import type { Actor } from '../application/ports/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { RootTaskLaunchKernel } from '../application/launch/rootTaskLaunch'
 import type { WorkflowExecutionQueriesFactory } from '../infrastructure/executionResourceReads'

@@ -3,7 +3,7 @@
 // binding (`composition/childCallNodeExecution.ts`); the binding passes the identity-access delegated factory and the
 // parent's execution state.
 import type { Permission, TriggerContext } from '@agent-workflow/shared'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './ports/actor'
 import type { DelegatedRequestAuthorityFactory } from '@/modules/identity-access/public/participants'
 import {
   pickInheritableRunConfig,

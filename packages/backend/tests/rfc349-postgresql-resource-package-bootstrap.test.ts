@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { BundleOpSchema } from '@agent-workflow/shared'
 
-import { buildActor } from '../src/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { createSkillMutationParticipant } from '../src/modules/resource-catalog/infrastructure/skillMutationParticipant'
 import { AuthorityClaimRegistry } from '../src/modules/identity-access/application/operationContext'
 import {

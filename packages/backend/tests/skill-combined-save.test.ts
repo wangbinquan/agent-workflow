@@ -4,7 +4,7 @@
 // a malformed token → 400. This is the OCC that stops a paused editor from
 // silently overwriting a concurrent change / a delete-recreate ABA.
 
-import { buildActor } from '../src/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { expect, test, beforeEach, afterEach } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'

@@ -27,7 +27,7 @@ import { afterEach, beforeEach, expect, test } from 'bun:test'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
-import type { Actor } from '../src/auth/actor'
+import type { Actor } from './helpers/auth/actor'
 import { composeIntentApplyOperations } from '../src/modules/intent/composition/apply'
 import { createIntentSession as createSession } from '../src/modules/intent/application/session'
 import { intentResourceVisibility } from '../src/modules/intent/application/resourceCatalog'

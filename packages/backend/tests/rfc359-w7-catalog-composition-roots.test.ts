@@ -19,7 +19,7 @@ import { join } from 'node:path'
 import type { WorkflowDefinition } from '@agent-workflow/shared'
 import { ulid } from 'ulid'
 
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './helpers/auth/actor'
 import { createAuthRuntimeFor } from '@/modules/identity-access/composition'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {

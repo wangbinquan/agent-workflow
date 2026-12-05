@@ -1,4 +1,4 @@
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './actor'
 import type { TaskActorRole } from '@agent-workflow/shared'
 
 export interface CollaborationTaskRolePolicy {

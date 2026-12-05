@@ -46,7 +46,7 @@ import {
 import { listClarifyRoundSummaries } from '../src/modules/collaboration/infrastructure/clarifyRounds'
 import { scheduledRowsReferencingWorkflow } from '../src/modules/resource-catalog/infrastructure/legacy/workflow'
 import { ConflictError } from '../src/platform/errors/domainErrors'
-import { buildActor } from '../src/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 
 type TaskStatusCol = TaskFixtureSpec['status']

@@ -101,7 +101,7 @@ import {
 } from './taskRepositorySurface'
 import { taskWorkgroupConfigFromRow, taskWorkgroupLaunchSelection } from './taskWorkgroupConfig'
 
-import type { Actor } from '@/auth/actor'
+import type { Actor } from '../application/ports/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { AgentLaunchResourceOperations } from '../application/ports/agentLaunchResourceOperations'
 import type { TaskExecutionResourceAuthority } from '../application/ports/taskExecutionResourceSnapshots'

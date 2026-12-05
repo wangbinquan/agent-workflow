@@ -1,6 +1,6 @@
 import type { OwnerIdentity, ResourceGrantLevel, UserPublic } from '@agent-workflow/shared'
 
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './actor'
 import type { AuthenticatedAuthoritySnapshot } from '@/modules/identity-access/public/participants'
 import type { ResourceRequestContext } from '@/modules/resource-catalog/public/participants'
 import type { TaskExecutionResourceBinding } from '@/modules/task-execution/public/commands'

@@ -38,7 +38,7 @@ import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import { WORKFLOW_SCHEMA_VERSION } from '@agent-workflow/shared'
 
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './helpers/auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { composeIdentityAccess } from '@/modules/identity-access/composition'
 import { composeIntentApplyOperations } from '@/modules/intent/composition/apply'

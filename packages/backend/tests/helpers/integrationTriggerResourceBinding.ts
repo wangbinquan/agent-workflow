@@ -1,5 +1,5 @@
 import { createDigitalEmployeeIntegrationTriggerParticipantIn } from '@/modules/digital-employee/composition'
-import type { Actor } from '../../src/auth/actor'
+import type { Actor } from './auth/actor'
 // RFC-359 AC-6：`db` 放宽到 `PersistenceDb`，装配也换成中立那一份
 // （`composeResourceCatalogFor` / `composeScheduledTaskRuntimeFor`——`composeSqlite*` 本来就只是
 // 它们的装配别名，函数体逐字相同）。定时任务这一族的三个测试文件全卡在这个夹具上。

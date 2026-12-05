@@ -1,7 +1,7 @@
 // RFC-523 — intent apply composed the way the composition used to when a caller gave nothing but `db` + `appHome`: the standalone
 // artifact owners and content, the legacy skill artifact binding, a fresh MCP transaction lifecycle and the ACL identity read port
 // over the database. The composition now takes the resource binding and the artifact lifecycle from its caller; tests take them here.
-import type { Actor } from '../../src/auth/actor'
+import type { Actor } from './auth/actor'
 import { join } from 'node:path'
 import {
   composeIntentApplyArtifactLifecycle,

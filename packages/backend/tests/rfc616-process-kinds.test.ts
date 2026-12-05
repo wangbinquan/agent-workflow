@@ -36,7 +36,7 @@ import {
   type ProcessWorkgroupSummary,
   type WorkflowDefinition,
 } from '@agent-workflow/shared'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './helpers/auth/actor'
 import type { ActualSpend } from '@/modules/run-observability/application/process/actualSpend'
 import { createObservationQueries } from '@/modules/run-observability/application/process/observationQueries'
 import { createProcessTexts } from '@/modules/run-observability/application/process/processTexts'

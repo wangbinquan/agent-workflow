@@ -7,7 +7,7 @@ import type { WorkgroupsWsMessage } from '@agent-workflow/shared'
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
-import { buildActor, type Actor } from '../src/auth/actor'
+import { buildActor, type Actor } from './helpers/auth/actor'
 import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import { workgroupDraftSnapshotOf } from '../src/modules/resource-catalog/infrastructure/legacy/workgroups'
 import {

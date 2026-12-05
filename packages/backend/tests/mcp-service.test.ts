@@ -5,7 +5,7 @@
 // conflict; rename leaves id-based references untouched.
 
 import { agentFixture, readAgentFixtures } from './helpers/model'
-import { buildActor } from '../src/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { beforeEach, expect, test } from 'bun:test'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'

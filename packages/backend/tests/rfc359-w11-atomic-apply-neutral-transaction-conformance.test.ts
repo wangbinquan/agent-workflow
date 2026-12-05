@@ -38,7 +38,7 @@ import {
   parseIntentChangeset,
 } from '@agent-workflow/shared'
 
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './helpers/auth/actor'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import type { IntentApplyInput } from '@/modules/intent/application/ports/intentApplyOperations'
 import { createIntentApplyEngine } from '@/modules/intent/infrastructure/intentApplyEngine'

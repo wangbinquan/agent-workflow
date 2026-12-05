@@ -367,7 +367,8 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
 
     const source = files.map((name) => readFileSync(resolve(publicDir, name), 'utf8')).join('\n')
     for (const forbiddenImport of [
-      "from '@/auth/actor'",
+      // RFC-642: the legacy `@/auth/actor` is gone; the context's actor port is just as internal.
+      "application/ports/actor'",
       "from '@/db/",
       "from '@/services/",
       "from 'drizzle-orm'",
@@ -827,7 +828,8 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
     expect(webhookDispatch).toContain('deps.identityAccess.delegatedRequests.forWebhook({')
     expect(webhookDispatch).not.toContain('resolveEventTargetAuthority')
     expect(eventAutomationContext).toContain('delegatedRequests.forEventAutomation(input)')
-    expect(webhookDispatch).not.toContain('buildActor({')
+    // RFC-642: the shared buildActor retired; memory's actorFromAccount is the one composition left.
+    expect(webhookDispatch).not.toMatch(/\b(?:buildActor|actorFromAccount)\(/)
     expect(triggerValidation).toContain("kind: 'webhook-workflow'")
     expect(triggerValidation).toContain("kind: 'webhook-digital-employee'")
     expect(scheduledPersistence).toContain("from '@/modules/resource-catalog/public/types'")

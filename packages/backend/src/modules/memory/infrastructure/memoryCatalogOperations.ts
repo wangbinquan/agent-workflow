@@ -25,7 +25,8 @@ import {
   normalizeStoredAdditionalPermissions,
 } from '@agent-workflow/shared'
 
-import { buildActor, type Actor, type ActorSource } from '@/auth/actor'
+import type { Actor, ActorSource } from '../application/ports/actor'
+import { actorFromAccount } from '../application/actorFromAccount'
 import type { ResourceAccess } from '@agent-workflow/shared'
 import { listMemoryPage, type MemoryPageRow } from '../application/listPage'
 import type { MemoryPageAnchor } from '../domain/listPagination'
@@ -221,13 +222,10 @@ async function currentActor(
     role: account.role,
     additionalPermissions: grants.map((row) => row.permission),
   }).additionalPermissions
-  const source = actorSourceOf(principal.source)
-  return buildActor({
+  return actorFromAccount({
     user: account,
-    source,
+    source: actorSourceOf(principal.source),
     additionalPermissions,
-    ...(source === 'pat' ? { patScopes: ['memory:update' as const] } : {}),
-    authorityRevision: account.accessRevision,
   })
 }
 

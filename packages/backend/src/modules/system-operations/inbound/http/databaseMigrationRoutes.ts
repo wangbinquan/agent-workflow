@@ -1,7 +1,8 @@
 // RFC-349 — HTTP adapter over the database-migration operation descriptors.
 
 import type { Hono } from 'hono'
-import { actorOf, type Actor } from '@/auth/actor'
+import type { Actor } from '../../application/ports/actor'
+import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import type {
   DirectAuthorityBinding,
   DirectCommandContextFactory,
@@ -54,7 +55,7 @@ export function mountDatabaseMigrationRoutes(
     path: '/api/database',
     tokenAccess: 'allow',
     decode: () => ({}),
-    context: (c) => queryContext(identity, actorOf(c)),
+    context: (c) => queryContext(identity, requestPrincipalOf<Actor>(c)),
     encode: (c, output) => c.json(output),
   })
   registerOperationRoute(app, {
@@ -63,7 +64,7 @@ export function mountDatabaseMigrationRoutes(
     path: '/api/database/migrations/preflight',
     tokenAccess: 'allow',
     decode: (c) => safeJsonOrEmpty(c.req.raw),
-    context: (c) => commandContext(identity, actorOf(c)),
+    context: (c) => commandContext(identity, requestPrincipalOf<Actor>(c)),
     encode: (c, output) => c.json(output),
   })
   registerOperationRoute(app, {
@@ -72,7 +73,7 @@ export function mountDatabaseMigrationRoutes(
     path: '/api/database/migrations',
     tokenAccess: 'allow',
     decode: () => ({}),
-    context: (c) => queryContext(identity, actorOf(c)),
+    context: (c) => queryContext(identity, requestPrincipalOf<Actor>(c)),
     encode: (c, output) => c.json(output),
   })
   registerOperationRoute(app, {
@@ -81,7 +82,7 @@ export function mountDatabaseMigrationRoutes(
     path: '/api/database/migrations',
     tokenAccess: 'allow',
     decode: (c) => safeJsonOrEmpty(c.req.raw),
-    context: (c) => commandContext(identity, actorOf(c)),
+    context: (c) => commandContext(identity, requestPrincipalOf<Actor>(c)),
     encode: (c, output) => c.json(output, 202),
   })
   registerOperationRoute(app, {
@@ -90,7 +91,7 @@ export function mountDatabaseMigrationRoutes(
     path: '/api/database/migrations/:id',
     tokenAccess: 'allow',
     decode: (c) => ({ operationId: c.req.param('id') }),
-    context: (c) => queryContext(identity, actorOf(c)),
+    context: (c) => queryContext(identity, requestPrincipalOf<Actor>(c)),
     encode: (c, output) => c.json(output),
   })
   registerOperationRoute(app, {
@@ -99,7 +100,7 @@ export function mountDatabaseMigrationRoutes(
     path: '/api/database/migrations/:id/artifacts/:kind',
     tokenAccess: 'allow',
     decode: (c) => ({ operationId: c.req.param('id'), kind: c.req.param('kind') }),
-    context: (c) => queryContext(identity, actorOf(c)),
+    context: (c) => queryContext(identity, requestPrincipalOf<Actor>(c)),
     encode: (_c, output) => artifactResponse(output),
   })
   registerOperationRoute(app, {
@@ -108,7 +109,7 @@ export function mountDatabaseMigrationRoutes(
     path: '/api/database/migrations/:id/legacy/:table',
     tokenAccess: 'allow',
     decode: (c) => ({ operationId: c.req.param('id'), table: c.req.param('table') }),
-    context: (c) => queryContext(identity, actorOf(c)),
+    context: (c) => queryContext(identity, requestPrincipalOf<Actor>(c)),
     encode: (c, output) => c.json(output),
   })
   registerOperationRoute(app, {
@@ -121,7 +122,7 @@ export function mountDatabaseMigrationRoutes(
       table: c.req.param('table'),
       chunkIndex: Number(c.req.param('chunk')),
     }),
-    context: (c) => queryContext(identity, actorOf(c)),
+    context: (c) => queryContext(identity, requestPrincipalOf<Actor>(c)),
     encode: (_c, output) => artifactResponse(output),
   })
   registerOperationRoute(app, {
@@ -130,7 +131,7 @@ export function mountDatabaseMigrationRoutes(
     path: '/api/database/migrations/:id/resume',
     tokenAccess: 'allow',
     decode: (c) => ({ operationId: c.req.param('id') }),
-    context: (c) => commandContext(identity, actorOf(c)),
+    context: (c) => commandContext(identity, requestPrincipalOf<Actor>(c)),
     encode: (c, output) => c.json(output),
   })
   registerOperationRoute(app, {
@@ -139,7 +140,7 @@ export function mountDatabaseMigrationRoutes(
     path: '/api/database/migrations/:id/cancel',
     tokenAccess: 'allow',
     decode: (c) => ({ operationId: c.req.param('id') }),
-    context: (c) => commandContext(identity, actorOf(c)),
+    context: (c) => commandContext(identity, requestPrincipalOf<Actor>(c)),
     encode: (c, output) => c.json(output),
   })
   registerOperationRoute(app, {
@@ -148,7 +149,7 @@ export function mountDatabaseMigrationRoutes(
     path: '/api/database/migrations/:id/rollback',
     tokenAccess: 'allow',
     decode: (c) => ({ operationId: c.req.param('id') }),
-    context: (c) => commandContext(identity, actorOf(c)),
+    context: (c) => commandContext(identity, requestPrincipalOf<Actor>(c)),
     encode: (c, output) => c.json(output),
   })
   registerOperationRoute(app, {
@@ -157,7 +158,7 @@ export function mountDatabaseMigrationRoutes(
     path: '/api/database/migrations/:id/finalize',
     tokenAccess: 'allow',
     decode: (c) => ({ operationId: c.req.param('id') }),
-    context: (c) => commandContext(identity, actorOf(c)),
+    context: (c) => commandContext(identity, requestPrincipalOf<Actor>(c)),
     encode: (c, output) => c.json(output),
   })
 }

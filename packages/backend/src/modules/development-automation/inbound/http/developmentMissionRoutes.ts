@@ -1,8 +1,9 @@
 // RFC-310/RFC-344 — HTTP bindings for DevelopmentMission operation descriptors.
 
-import type { Hono } from 'hono'
+import type { Hono, Context } from 'hono'
 import { z } from 'zod'
-import { actorOf } from '@/auth/actor'
+import type { Actor } from '../../application/ports/actor'
+import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import type { DirectAuthorityBinding } from '@/modules/identity-access/public/participants'
 import {
   createDevelopmentMissionDescriptors,
@@ -18,8 +19,8 @@ export function mountDevelopmentMissionRoutes(
   contexts: DirectAuthorityBinding,
 ): void {
   const descriptor = createDevelopmentMissionDescriptors(operations)
-  const context = (c: Parameters<typeof actorOf>[0]) =>
-    contexts.authenticatedAuthorityForLegacyProjection(actorOf(c))
+  const context = (c: Context) =>
+    contexts.authenticatedAuthorityForLegacyProjection(requestPrincipalOf<Actor>(c))
 
   registerOperationRoute(app, {
     descriptor: descriptor.launch,

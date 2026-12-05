@@ -11,7 +11,7 @@ import { composeSubjectTaskReferencePort } from '@/modules/task-execution/compos
 // dependency as `acl-missing-refs`.
 import { beforeEach, expect, test } from 'bun:test'
 import { CreateAgentSchema, type CreateAgent, SYSTEM_USER_ID } from '@agent-workflow/shared'
-import { buildActor } from '@/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import type { DirectAuthenticatedAuthority } from '@/modules/identity-access/public/participants'
 import type { VersionedIntentResourceChangesetPlan } from '@/modules/resource-catalog/public/types'
 import type { ResourceRequestContext } from '@/modules/resource-catalog/public/participants'

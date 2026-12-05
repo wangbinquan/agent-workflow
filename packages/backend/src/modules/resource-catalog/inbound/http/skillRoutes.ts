@@ -19,7 +19,8 @@
 import { SKILL_ZIP_LIMITS, SkillZipDecisionMapSchema } from '@agent-workflow/shared'
 import { Buffer } from 'node:buffer'
 import type { Hono } from 'hono'
-import { actorOf, type Actor } from '@/auth/actor'
+import type { Actor } from '../../application/ports/actor'
+import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import type {
   SkillFileCommands,
   SkillVersionCommands,
@@ -74,7 +75,7 @@ export function mountSkillRoutes(app: Hono, module: SkillRouteDependencies): voi
     path: '/api/skills',
     tokenAccess: 'allow',
     decode: () => ({}),
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, output) => c.json(output),
   })
 
@@ -90,7 +91,7 @@ export function mountSkillRoutes(app: Hono, module: SkillRouteDependencies): voi
           body: await c.req.raw.text().catch(() => ''),
         },
       }) satisfies CreateSkillCatalogInput,
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, created) => c.json(created, 201),
   })
 
@@ -107,9 +108,12 @@ export function mountSkillRoutes(app: Hono, module: SkillRouteDependencies): voi
     },
     async (c) => {
       const buffer = await readZipFileFromMultipart(c.req.raw)
-      const response = await module.zipImport.parse(module.authorityFor(actorOf(c)), {
-        archive: skillZipArchive(buffer),
-      })
+      const response = await module.zipImport.parse(
+        module.authorityFor(requestPrincipalOf<Actor>(c)),
+        {
+          archive: skillZipArchive(buffer),
+        },
+      )
       return c.json(response)
     },
   )
@@ -156,10 +160,13 @@ export function mountSkillRoutes(app: Hono, module: SkillRouteDependencies): voi
           issues: decisionsParsed.error.issues,
         })
       }
-      const result = await module.zipImport.commit(module.authorityFor(actorOf(c)), {
-        archive: skillZipArchive(buffer),
-        decisions: decisionsParsed.data,
-      })
+      const result = await module.zipImport.commit(
+        module.authorityFor(requestPrincipalOf<Actor>(c)),
+        {
+          archive: skillZipArchive(buffer),
+          decisions: decisionsParsed.data,
+        },
+      )
       return c.json(result)
     },
   )
@@ -170,7 +177,7 @@ export function mountSkillRoutes(app: Hono, module: SkillRouteDependencies): voi
     path: '/api/skills/:id',
     tokenAccess: 'allow',
     decode: (c) => ({ id: c.req.param('id') }),
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, skill) => {
       if (skill === null) throw new NotFoundError('skill-not-found', 'skill not found')
       return c.json(skill)
@@ -191,7 +198,7 @@ export function mountSkillRoutes(app: Hono, module: SkillRouteDependencies): voi
       summary: 'Replace a skill',
     },
     async (c) => {
-      await loadVisibleSkill(actorOf(c), c.req.param('id'))
+      await loadVisibleSkill(requestPrincipalOf<Actor>(c), c.req.param('id'))
       throw new GoneError(
         'skill-endpoint-gone',
         'PUT /api/skills/:id is retired; use POST /api/skills/:id/save (combined-save with precondition token)',
@@ -212,9 +219,9 @@ export function mountSkillRoutes(app: Hono, module: SkillRouteDependencies): voi
           body: await c.req.raw.text().catch(() => ''),
         },
       }) satisfies DeleteSkillCatalogInput,
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, receipt: DeleteSkillCatalogReceipt) => {
-      captureDeleteSnapshot(c, actorOf(c), receipt.deleted)
+      captureDeleteSnapshot(c, requestPrincipalOf<Actor>(c), receipt.deleted)
       return c.body(null, 204)
     },
   })
@@ -226,7 +233,7 @@ export function mountSkillRoutes(app: Hono, module: SkillRouteDependencies): voi
     path: '/api/skills/:id/content',
     tokenAccess: 'allow',
     decode: (c) => ({ id: c.req.param('id') }),
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, content) => c.json(content),
   })
 
@@ -240,7 +247,7 @@ export function mountSkillRoutes(app: Hono, module: SkillRouteDependencies): voi
       summary: 'Replace SKILL.md',
     },
     async (c) => {
-      await loadVisibleSkill(actorOf(c), c.req.param('id'))
+      await loadVisibleSkill(requestPrincipalOf<Actor>(c), c.req.param('id'))
       throw new GoneError(
         'skill-endpoint-gone',
         'PUT /api/skills/:id/content is retired; use POST /api/skills/:id/save (combined-save with precondition token)',
@@ -263,7 +270,7 @@ export function mountSkillRoutes(app: Hono, module: SkillRouteDependencies): voi
           body: await c.req.raw.text().catch(() => ''),
         },
       }) satisfies SaveSkillCatalogInput,
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, saved) => c.json(saved),
   })
 
@@ -274,7 +281,7 @@ export function mountSkillRoutes(app: Hono, module: SkillRouteDependencies): voi
     path: '/api/skills/:id/files',
     tokenAccess: 'allow',
     decode: (c) => ({ id: c.req.param('id') }),
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, files) => c.json(files),
   })
 
@@ -287,7 +294,7 @@ export function mountSkillRoutes(app: Hono, module: SkillRouteDependencies): voi
       id: c.req.param('id'),
       path: c.req.query('path') ?? '',
     }),
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, file) => c.json(file),
   })
 
@@ -304,7 +311,7 @@ export function mountSkillRoutes(app: Hono, module: SkillRouteDependencies): voi
         body: await c.req.raw.text().catch(() => ''),
       },
     }),
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, receipt) => c.json(receipt),
   })
 
@@ -322,9 +329,9 @@ export function mountSkillRoutes(app: Hono, module: SkillRouteDependencies): voi
         body: await c.req.raw.text().catch(() => ''),
       },
     }),
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, receipt) => {
-      captureDeleteSnapshot(c, actorOf(c), receipt.deleted)
+      captureDeleteSnapshot(c, requestPrincipalOf<Actor>(c), receipt.deleted)
       return c.json({ token: receipt.token })
     },
   })
@@ -336,7 +343,7 @@ export function mountSkillRoutes(app: Hono, module: SkillRouteDependencies): voi
     path: '/api/skills/:id/versions',
     tokenAccess: 'allow',
     decode: (c) => ({ id: c.req.param('id') }),
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, versions) => c.json(versions),
   })
 
@@ -350,7 +357,7 @@ export function mountSkillRoutes(app: Hono, module: SkillRouteDependencies): voi
       from: c.req.query('from') ?? '',
       to: c.req.query('to') ?? '',
     }),
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, diff) => c.json(diff),
   })
 
@@ -363,7 +370,7 @@ export function mountSkillRoutes(app: Hono, module: SkillRouteDependencies): voi
       id: c.req.param('id'),
       version: c.req.param('v'),
     }),
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, content) => c.json(content),
   })
 
@@ -380,7 +387,7 @@ export function mountSkillRoutes(app: Hono, module: SkillRouteDependencies): voi
         body: await c.req.raw.text().catch(() => ''),
       },
     }),
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, receipt) => c.json(receipt),
   })
 
@@ -391,7 +398,7 @@ export function mountSkillRoutes(app: Hono, module: SkillRouteDependencies): voi
     path: '/api/skills/:id/acl',
     tokenAccess: 'allow',
     decode: (c) => ({ id: c.req.param('id') }),
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, acl) => c.json(acl),
   })
 
@@ -407,7 +414,7 @@ export function mountSkillRoutes(app: Hono, module: SkillRouteDependencies): voi
         body: JSON.stringify(await safeJsonOrEmpty(c.req.raw)) ?? '{}',
       },
     }),
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, acl) => c.json(acl),
   })
 }

@@ -1,7 +1,7 @@
 // RFC-503 (RFC-294 S10 step 10): Intent's platform inventory participant, moved here unchanged from
 // composition/platformInventory.ts; the factory is now createIntentPlatformInventoryParticipant (the composition file is gone;
 // bootstrap takes it via intent's composition.ts).
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './ports/actor'
 import type { DirectAuthenticatedAuthority } from '@/modules/identity-access/public/participants'
 import type {
   IntentPlatformInventoryParticipant,

@@ -3,7 +3,7 @@
 // final approval still rechecks ACL in the write transaction.
 
 import type { AclResourceType, FileNode } from '@agent-workflow/shared'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './ports/actor'
 import type {
   DirectAuthenticatedAuthority,
   QueryContext,

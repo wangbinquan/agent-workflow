@@ -50,11 +50,11 @@ import type {
   WorkflowsWsMessage,
   WsControlMessage,
 } from '@agent-workflow/shared'
-import type { Actor } from '@/auth/actor'
 import type {
   AuthorityFenceRecord,
   DirectRequestAuthority,
   PresenceLease,
+  AuthenticatedAuthoritySnapshot as Actor,
 } from '@/modules/identity-access/public/participants'
 import type {
   RealtimeChannelAccess,

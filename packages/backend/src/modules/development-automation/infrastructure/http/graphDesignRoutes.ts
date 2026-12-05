@@ -8,7 +8,8 @@ import {
   GraphPresentationSchema,
   GraphLimitationReviewRequestSchema,
 } from '@agent-workflow/shared'
-import { actorOf, type Actor } from '@/auth/actor'
+import type { Actor } from '../../application/ports/actor'
+import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import { registerRoute } from '@/platform/http/routeRegistry'
 import { NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import type { GraphDevelopment } from '../../composition/graphDevelopment'
@@ -31,7 +32,7 @@ export function mountGraphDesignRoutes(
   async function authorize(context: Context, edit: boolean) {
     const identity = await graph.queries.identity(id.parse(context.req.param('id')))
     if (!identity) throw new NotFoundError('graph-design-not-found', '设计不存在')
-    await access.authorize(actorOf(context), identity.caseId, edit)
+    await access.authorize(requestPrincipalOf<Actor>(context), identity.caseId, edit)
     return identity.id
   }
   registerRoute(
@@ -72,7 +73,7 @@ export function mountGraphDesignRoutes(
       summary: 'Read the shared design identity of an employee Case',
     },
     async (context) => {
-      await access.authorize(actorOf(context), context.req.param('caseId'), false)
+      await access.authorize(requestPrincipalOf<Actor>(context), context.req.param('caseId'), false)
       return context.json(await graph.queries.byCase(context.req.param('caseId')))
     },
   )
@@ -348,7 +349,7 @@ export function mountGraphDesignRoutes(
           await authorize(context, true),
           context.req.param('proposalId'),
           await body(context, GraphLimitationReviewRequestSchema),
-          actorOf(context).user.id,
+          requestPrincipalOf<Actor>(context).user.id,
         ),
       ),
   )
@@ -476,7 +477,7 @@ export function mountGraphDesignRoutes(
               })
               .strict(),
           ),
-          actorOf(context).user.id,
+          requestPrincipalOf<Actor>(context).user.id,
         ),
       ),
   )

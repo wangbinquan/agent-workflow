@@ -6,7 +6,7 @@ import { expect, test } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-import { buildActor } from '@/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
 
 function source(relativePath: string): string {

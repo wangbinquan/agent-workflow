@@ -1,6 +1,6 @@
 // The original RFC-311 cold nine-sample gate remains separate and unchanged.
 import { expect, test } from 'bun:test'
-import { buildActor } from '@/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { describeEachProvider, resolveTestProviders } from './helpers/eachProvider'

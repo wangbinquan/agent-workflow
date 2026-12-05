@@ -16,9 +16,10 @@ import {
   UpdateScheduledTaskSchema,
 } from '@agent-workflow/shared'
 import type { ScheduledTask } from '@agent-workflow/shared'
-import type { Hono } from 'hono'
+import type { Hono, Context } from 'hono'
 
-import { actorOf, type Actor } from '@/auth/actor'
+import type { Actor } from '../../application/ports/actor'
+import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import { registerRoute } from '@/platform/http/routeRegistry'
 import { captureDeleteSnapshot } from '@/platform/http/deleteSnapshot'
 import { assertTokenDeleteConfirm, readDeleteBody } from '@/platform/http/deleteConfirm'
@@ -122,8 +123,8 @@ export function mountScheduledTaskRoutes(
     readonly getDefaultRuntime: () => string | null | Promise<string | null>
   },
 ): void {
-  const resourceAuthority = (c: Parameters<typeof actorOf>[0]) => {
-    const actor = actorOf(c)
+  const resourceAuthority = (c: Context) => {
+    const actor = requestPrincipalOf<Actor>(c)
     return Object.freeze({
       actor,
       authority: deps.identityAccess.directAuthority.authorityForLegacyProjection(actor),
@@ -141,7 +142,12 @@ export function mountScheduledTaskRoutes(
       summary: 'List scheduled tasks visible to the caller',
     },
     async (c) => {
-      return c.json(await listScheduledTaskItems(deps.scheduledTaskRuntime.operations, actorOf(c)))
+      return c.json(
+        await listScheduledTaskItems(
+          deps.scheduledTaskRuntime.operations,
+          requestPrincipalOf<Actor>(c),
+        ),
+      )
     },
   )
 
@@ -156,7 +162,11 @@ export function mountScheduledTaskRoutes(
     },
     async (c) => {
       return c.json(
-        await loadVisible(deps.scheduledTaskRuntime.operations, actorOf(c), c.req.param('id')),
+        await loadVisible(
+          deps.scheduledTaskRuntime.operations,
+          requestPrincipalOf<Actor>(c),
+          c.req.param('id'),
+        ),
       )
     },
   )
@@ -173,7 +183,7 @@ export function mountScheduledTaskRoutes(
     async (c) => {
       // RFC-165 (N1-r3): creating a schedule arms future launches — same
       // delegation as launching, so the same tasks:launch permission.
-      requireLaunchPermission(actorOf(c))
+      requireLaunchPermission(requestPrincipalOf<Actor>(c))
       const rawBody = await safeJsonOrThrowInvalid(c.req.raw)
       // RFC-165 (F1): reject retired path-mode keys inside the stored payload
       // BEFORE parsing (non-strict zod would silently strip them and persist a
@@ -199,7 +209,7 @@ export function mountScheduledTaskRoutes(
         })
       }
       const created = await createScheduledTask(deps.scheduledTaskRuntime.operations, parsed.data, {
-        actor: actorOf(c),
+        actor: requestPrincipalOf<Actor>(c),
         resourceAuthority: resourceAuthority(c),
         defaultRuntime: await deps.getDefaultRuntime(),
       })
@@ -225,7 +235,7 @@ export function mountScheduledTaskRoutes(
       summary: 'Replace a scheduled task (arming edits additionally need tasks:execute)',
     },
     async (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const existing = await loadVisible(
         deps.scheduledTaskRuntime.operations,
         actor,
@@ -286,7 +296,7 @@ export function mountScheduledTaskRoutes(
       summary: 'Delete a scheduled task',
     },
     async (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const existing = await loadVisible(
         deps.scheduledTaskRuntime.operations,
         actor,
@@ -322,8 +332,8 @@ export function mountScheduledTaskRoutes(
     },
     async (c) => {
       // RFC-165 (N1-r3): run-now IS a launch.
-      requireLaunchPermission(actorOf(c))
-      const actor = actorOf(c)
+      requireLaunchPermission(requestPrincipalOf<Actor>(c))
+      const actor = requestPrincipalOf<Actor>(c)
       const existing = await loadVisible(
         deps.scheduledTaskRuntime.operations,
         actor,
@@ -356,7 +366,7 @@ export function mountScheduledTaskRoutes(
       summary: 'Read the grant list of one scheduled task',
     },
     async (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const existing = await loadVisible(
         deps.scheduledTaskRuntime.operations,
         actor,
@@ -377,7 +387,7 @@ export function mountScheduledTaskRoutes(
       summary: 'Replace the grant list of one scheduled task',
     },
     async (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const existing = await loadVisible(
         deps.scheduledTaskRuntime.operations,
         actor,

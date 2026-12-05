@@ -1,6 +1,6 @@
 // RFC-036 — user_pats store. Raw PAT token: `aws_pat_<32-hex>`. Same hash-only
 // design as user_sessions but with optional scopes (PAT narrows the actor's
-// effective account permissions; never widens them — see auth/actor.ts).
+// effective account permissions; never widens them — see tests/helpers/auth/actor.ts, RFC-642).
 
 // RFC-359 AC-6：`db` 的类型放宽成 `PersistenceDb`。
 // 这些夹具只用 drizzle 的中立面（select / insert / update，全部 await），没有任何 bun:sqlite

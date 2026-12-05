@@ -8,7 +8,7 @@
 // a crash pre-db-committed restores the root from trash (delete never committed);
 // post-db-committed drops the trash (row already gone).
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { buildActor } from '../src/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { databaseSessionFor } from '../src/platform/persistence/databaseTransaction'
 import { expect, test, beforeEach, afterEach } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs'

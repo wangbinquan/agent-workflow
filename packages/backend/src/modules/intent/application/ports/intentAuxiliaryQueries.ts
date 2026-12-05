@@ -1,7 +1,7 @@
 import type { RuntimeConfigDirProfile } from '@agent-workflow/shared'
 import type { IntentSystemRuntimeReference } from './intentSystemAgent'
 
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './actor'
 import type { PlatformOnlyResourceType } from '../../domain/teaching/platformMap'
 
 export interface IntentResolvedRuntime {

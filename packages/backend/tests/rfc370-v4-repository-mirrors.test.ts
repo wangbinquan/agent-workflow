@@ -26,7 +26,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { RepoRefsResponse } from '@agent-workflow/shared'
 import { Hono, type Context } from 'hono'
-import { buildActor } from '../src/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { mountRepoRoutes } from '../src/modules/source-control/inbound/http/repoRoutes'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import {

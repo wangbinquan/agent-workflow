@@ -9,7 +9,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { Hono } from 'hono'
 import { READ_POINTS, type Permission, SYSTEM_USER_ID } from '@agent-workflow/shared'
-import { actorOf } from '../src/auth/actor'
+import { actorOf } from './helpers/auth/actor'
 import { createPat } from './helpers/auth/patStore'
 import {
   composeHttpAuthenticationMiddleware,

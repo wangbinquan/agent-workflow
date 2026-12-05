@@ -25,7 +25,7 @@ import {
   type ObservationType,
   type ObservationUnitType,
 } from '@agent-workflow/shared'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from '../ports/actor'
 import type { ActualSpend } from './actualSpend'
 import { createCallTables } from './callRows'
 import { createLiveState } from './liveState'

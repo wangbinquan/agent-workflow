@@ -61,7 +61,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { buildActor, type Actor } from '@/auth/actor'
+import { buildActor, type Actor } from './helpers/auth/actor'
 import { createInMemoryDb } from '@/db/client'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {

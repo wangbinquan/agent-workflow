@@ -7,7 +7,7 @@ import {
   SYSTEM_USER_ID,
 } from '@agent-workflow/shared'
 import type { GetResourceAclCatalogInput, UpdateResourceAclCatalogInput } from '../public/types'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './ports/actor'
 import {
   ConflictError,
   ForbiddenError,

@@ -17,7 +17,7 @@ import {
   WORKFLOW_SCHEMA_VERSION,
   type ObservationTokens,
 } from '@agent-workflow/shared'
-import { buildActor, type Actor } from '@/auth/actor'
+import { buildActor, type Actor } from './auth/actor'
 import { createProcessGateFacts } from '@/modules/collaboration/composition/processFacts'
 import { createProcessEmployeeFacts } from '@/modules/digital-employee/composition/processFacts'
 import { createProcessSubjectEvents } from '@/modules/event-center/composition/processFacts'

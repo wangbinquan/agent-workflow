@@ -7,7 +7,7 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import { CreateAgentSchema, DEFAULT_CONFIG } from '@agent-workflow/shared'
-import { buildActor, type Actor } from '../src/auth/actor'
+import { buildActor, type Actor } from './helpers/auth/actor'
 import { resumeQueuedIntentWorkingSetsForTest as resumeQueuedIntentWorkingSets } from './helpers/intentResourceCatalogBinding'
 import {
   reserveExactIntentRetry,

@@ -20,7 +20,7 @@ import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { buildActor, type Actor } from '@/auth/actor'
+import { buildActor, type Actor } from './helpers/auth/actor'
 import type { LifecycleAlertRow } from '@/modules/task-execution/application/lifecycleAlerts/lifecycleInvariants'
 import type {
   TaskLifecycleAlertNotices,

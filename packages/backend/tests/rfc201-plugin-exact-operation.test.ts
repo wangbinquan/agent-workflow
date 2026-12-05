@@ -361,7 +361,7 @@ describe('production coordinator callsite ratchet', () => {
     expect(route).toContain('descriptor: operations.checkUpdate')
     expect(route).toContain('descriptor: operations.upgrade')
     expect(route).toContain('queries.get(module.authorityFor(actor), { id })')
-    expect(route).toContain('context: (c) => module.authorityFor(actorOf(c))')
+    expect(route).toContain('context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c))')
     expect(route).not.toContain('DbClient')
     expect(existsSync(retiredFacade)).toBe(false)
   })

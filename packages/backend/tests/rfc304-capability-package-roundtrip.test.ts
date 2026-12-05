@@ -32,7 +32,7 @@ import { opSlug, resourceTypeOfOp } from '../src/modules/resource-catalog/domain
 import { translateDecisions } from '../src/modules/resource-catalog/application/package/commit'
 import { parseResourcePackage } from '../src/modules/resource-catalog/application/package/parse'
 import { randomBytes } from 'node:crypto'
-import { buildActor } from '../src/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { removeTempDirSync } from './fixtures/tempDir'
 import { commitResourcePackageForTest } from './helpers/resourcePackageApply'

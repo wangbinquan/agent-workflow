@@ -1,6 +1,6 @@
 import type { Hono } from 'hono'
 
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './auth/actor'
 import { type IdentityAccessRuntime } from '@/modules/identity-access/composition'
 import { allOperationRoutes } from '@/platform/operations/catalog'
 import type { OperationResult } from '@/platform/operations/contracts'

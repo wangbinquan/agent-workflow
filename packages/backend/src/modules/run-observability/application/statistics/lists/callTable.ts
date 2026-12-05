@@ -26,7 +26,7 @@ import {
   type ObservationUnitRef,
   type ProcessCauseGroup,
 } from '@agent-workflow/shared'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from '../../ports/actor'
 import type { ProcessStage } from '../../../domain/process/model'
 import type { ProcessPart } from '../../../domain/process/parts'
 import type { CallModelRow, CallRow } from '../../ports/callStore'

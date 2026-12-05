@@ -707,7 +707,9 @@ describe('RFC-104 — source-level guard anchors (regression: do not delete the 
     )
     expect(snapshotAdapter).toContain("    assertNotBuiltin('workflow', row)\n")
     expect(tasksSrc).toContain('operations.launchWorkflow(actor, parsed.data)')
-    expect(tasksSrc).toContain('operations.launchMultipart(c.req.raw, actorOf(c))')
+    expect(tasksSrc).toContain(
+      'operations.launchMultipart(c.req.raw, requestPrincipalOf<Actor>(c))',
+    )
     // RFC-359 AC-1（plan §5hn 批次二 ⑥⑦）改锚：`services/multipartTaskStart.ts` 整份删除。
     // 它那道 `assertWorkflowSnapshotLaunchable`（= 带候选的启动期静态校验）现在由**共用的
     // 启动编排**做——multipart 路由把冻结快照 / 版本围栏 / 静态校验 / 启动输入契约整串

@@ -18,7 +18,7 @@ import type { Server } from 'bun'
 import { afterEach } from 'bun:test'
 import { resetBroadcastersForTests } from '../../src/ws/broadcaster'
 import { buildWebSocketAdapter } from '../../src/ws/server'
-import type { ActorSource } from '../../src/auth/actor'
+import type { ActorSource } from './auth/actor'
 import { composeTestProviderRealtimeRuntime } from './realtimeRuntime'
 import {
   describeEachProviderHttpApplication,

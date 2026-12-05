@@ -21,14 +21,14 @@ import {
   type WorkflowDefinition,
 } from '@agent-workflow/shared'
 import { ForbiddenError } from '@/platform/errors/domainErrors'
-import type { Actor } from '@/auth/actor'
+import type { ResourceAclActorProjection } from './resourceAccess'
 
 /**
  * Who is writing, and whether the write is a user's authored content or the
  * platform moving bytes it already holds.
  */
 export type ScriptAuthorPrincipal =
-  | { kind: 'actor'; actor: Actor }
+  | { kind: 'actor'; actor: ResourceAclActorProjection }
   /**
    * A platform-internal write of content that already passed the gate: the
    * RFC-231 copy path duplicates one stored revision verbatim, so it introduces

@@ -5,7 +5,7 @@
 // the worker maintenance's protected task set (set for one phase, cleared after it even when the phase fails); and the
 // preparation GC phase routing.
 import { expect, test } from 'bun:test'
-import { buildActor } from '@/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { createTaskExecutionTriggerParticipant } from '@/modules/task-execution/infrastructure/taskExecutionTrigger'
 import { createHostedRecoverySelection } from '@/modules/task-execution/infrastructure/crewstation/hostedRecoverySelection'
 import { createHostedWorkspaceOwnerQueries } from '@/modules/source-control/infrastructure/crewstation/workspaceOwnership'

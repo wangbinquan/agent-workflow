@@ -7,7 +7,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { Hono, type MiddlewareHandler } from 'hono'
 
-import { buildActor } from '@/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { authCommand } from '@/cli/auth'
 import { createAuthRuntimeFor } from '@/modules/identity-access/composition'
 import { describeEachProvider } from './helpers/eachProvider'

@@ -15,7 +15,8 @@ import type { Hono } from 'hono'
 import { z } from 'zod'
 import { SETTINGS_NUMERIC_BOUNDS, type Config } from '@agent-workflow/shared'
 
-import { actorOf } from '@/auth/actor'
+import type { Actor } from '../../application/ports/actor'
+import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import { registerRoute } from '@/platform/http/routeRegistry'
 import type { TaskArchiveMaintenanceCommand } from '../../application/ports/taskArchiveMaintenanceCommand'
 import { ValidationError } from '@/platform/errors/domainErrors'
@@ -89,7 +90,7 @@ export function mountTaskArchiveRoutes(app: Hono, deps: TaskArchiveRouteDependen
         })
       }
 
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const result = await deps.taskArchiveMaintenance.runManual(
         {
           retentionDays,

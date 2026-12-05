@@ -75,7 +75,7 @@ import { join, relative, resolve } from 'node:path'
 import ts from 'typescript'
 
 import { OverviewResponseSchema } from '@agent-workflow/shared'
-import { buildActor, type Actor } from '../src/auth/actor'
+import { buildActor, type Actor } from './helpers/auth/actor'
 import { eq } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { rawRows } from '@/platform/persistence/queryHelpers'

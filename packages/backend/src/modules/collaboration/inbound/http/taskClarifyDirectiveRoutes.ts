@@ -14,7 +14,8 @@
 import type { Hono } from 'hono'
 import { z } from 'zod'
 import { ClarifyDirectiveSchema } from '@agent-workflow/shared'
-import { actorOf, type Actor } from '@/auth/actor'
+import type { Actor } from '../../application/ports/actor'
+import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import { registerRoute } from '@/platform/http/routeRegistry'
 import type { TaskClarifyDirectiveRouteOperations } from '@/modules/task-execution/public/types'
 import { isAskingNodeInSnapshot } from '../../domain/clarifyAskingNode'
@@ -62,7 +63,7 @@ export function mountTaskClarifyDirectiveRoutes(
     },
     async (c) => {
       const taskId = c.req.param('id')
-      await loadVisibleTask(operations, taskId, actorOf(c))
+      await loadVisibleTask(operations, taskId, requestPrincipalOf<Actor>(c))
       const directives = await operations.list(taskId)
       return c.json(Object.fromEntries(directives.map((entry) => [entry.nodeId, entry.directive])))
     },
@@ -80,7 +81,7 @@ export function mountTaskClarifyDirectiveRoutes(
     async (c) => {
       const taskId = c.req.param('id')
       const nodeId = c.req.param('nodeId') ?? ''
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const access = await loadVisibleTask(operations, taskId, actor)
       // Member gate (403 if not owner/collaborator/admin). The role snapshot is
       // not persisted on the directive row — the toggle is a runtime control, not

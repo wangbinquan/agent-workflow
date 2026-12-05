@@ -20,7 +20,8 @@ import {
   type TaskActorRole,
 } from '@agent-workflow/shared'
 import type { Hono } from 'hono'
-import { actorOf, type Actor } from '@/auth/actor'
+import type { Actor } from '../../application/ports/actor'
+import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import { registerRoute } from '@/platform/http/routeRegistry'
 import { assertExecutionAvailable } from '@/platform/http/executionAvailability'
 import type { CollaborationRouteOperations } from '../../application/ports/collaborationRouteOperations'
@@ -134,7 +135,7 @@ export function mountClarifyRoutes(app: Hono, operations: CollaborationRouteOper
     },
     async (c) => {
       const nodeRunId = c.req.param('nodeRunId')
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const role = await ensureClarifyMember(operations, nodeRunId, actor)
       const parsed = ClarifyFollowupSchema.safeParse(await c.req.json().catch(() => null))
       if (!parsed.success)
@@ -168,7 +169,7 @@ export function mountClarifyRoutes(app: Hono, operations: CollaborationRouteOper
     },
     async (c) => {
       const nodeRunId = c.req.param('nodeRunId')
-      await ensureClarifyMember(operations, nodeRunId, actorOf(c))
+      await ensureClarifyMember(operations, nodeRunId, requestPrincipalOf<Actor>(c))
       await operations.clarify.followup?.cancel(nodeRunId, c.req.param('requestId'))
       return c.json({ ok: true })
     },
@@ -206,7 +207,9 @@ export function mountClarifyRoutes(app: Hono, operations: CollaborationRouteOper
       if (q.data.taskId !== undefined) filter.taskId = q.data.taskId
       if (q.data.limit !== undefined) filter.limit = q.data.limit
       const summaries = await requireClarifyOperations(operations).list(filter)
-      return c.json(await filterRoundsByTaskVisibility(operations, actorOf(c), summaries))
+      return c.json(
+        await filterRoundsByTaskVisibility(operations, requestPrincipalOf<Actor>(c), summaries),
+      )
     },
   )
 
@@ -226,7 +229,9 @@ export function mountClarifyRoutes(app: Hono, operations: CollaborationRouteOper
       // clarify_rounds row (questions/answers JSON included) plus two full
       // tasks-table scans in its helpers, on a 15s × per-tab poll.
       return c.json({
-        count: await requireClarifyOperations(operations).countPending(actorOf(c)),
+        count: await requireClarifyOperations(operations).countPending(
+          requestPrincipalOf<Actor>(c),
+        ),
       })
     },
   )
@@ -247,7 +252,7 @@ export function mountClarifyRoutes(app: Hono, operations: CollaborationRouteOper
     },
     async (c) => {
       const nodeRunId = c.req.param('nodeRunId')
-      await ensureClarifyVisible(operations, nodeRunId, actorOf(c))
+      await ensureClarifyVisible(operations, nodeRunId, requestPrincipalOf<Actor>(c))
       // RFC-058 T14: single ClarifyRound shape; `kind` discriminator
       // distinguishes self vs cross. The keying by intermediary node_run id
       // works for both because dual-write already mints the matching
@@ -284,7 +289,7 @@ export function mountClarifyRoutes(app: Hono, operations: CollaborationRouteOper
         }
       }
       // RFC-099 (D5/D7): any task member (or admin); capture the role snapshot.
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const role = await ensureClarifyMember(operations, nodeRunId, actor)
 
       // RFC-128 P2 (Codex P2-1) — `questionIds` (a subset cap) is ONLY meaningful for the
@@ -418,7 +423,7 @@ export function mountClarifyRoutes(app: Hono, operations: CollaborationRouteOper
           issues: parsed.error.issues,
         })
       }
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const role = await ensureClarifyMember(operations, nodeRunId, actor)
       const result = await requireClarifyOperations(operations).saveDraft({
         intermediaryNodeRunId: nodeRunId,

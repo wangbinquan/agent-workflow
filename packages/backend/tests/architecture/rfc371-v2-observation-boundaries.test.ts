@@ -80,7 +80,8 @@ describe('RFC-371 v2 observation boundaries', () => {
   test('run observation depends on other contexts only through their public contracts', () => {
     const allowed = new Set([
       '@agent-workflow/shared',
-      '@/auth/actor',
+      // RFC-642: the request principal accessor replaced the legacy `@/auth/actor`.
+      '@/platform/http/requestPrincipal',
       '@/platform/persistence/persistenceDb',
       '@/platform/persistence/sessionTables',
       '@/platform/persistence/queryHelpers',
@@ -95,7 +96,9 @@ describe('RFC-371 v2 observation boundaries', () => {
       // neutral contract those contexts implement; bootstrap binds them.
       '@/platform/contracts/processFacts',
       // RFC-630 removed the RFC-371 v2 task-facts port, and with it the one import of
-      // identity-access's public authority snapshot.
+      // identity-access's public authority snapshot. RFC-642 brought one back, on purpose and in one
+      // place: the context's actor port (`application/ports/actor.ts`) aliases that snapshot, type only.
+      '@/modules/identity-access/public/participants',
       '@/modules/runtime-management/public/queries',
       // RFC-633: the "facts changed" exit the owners' writes reach the statistics through, the
       // projection's bulk writes and schema expressions, its fingerprint hash, and the statistics

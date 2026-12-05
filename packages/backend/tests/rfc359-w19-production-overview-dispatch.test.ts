@@ -5,7 +5,7 @@
 
 import { describe, expect, test } from 'bun:test'
 import { BunSQLDatabase } from 'drizzle-orm/bun-sql'
-import { buildActor } from '@/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { composeIdentityAccess } from '@/modules/identity-access/composition'
 import { createTaskOverviewQuery } from '@/modules/task-execution/composition/taskOverview'
 import { createPostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'

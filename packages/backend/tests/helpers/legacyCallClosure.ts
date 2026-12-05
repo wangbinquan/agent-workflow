@@ -21,7 +21,7 @@ import { callEdgeKey, type FrozenCallClosure } from '@/modules/resource-catalog/
 import type { FrozenWorkflowRef, FrozenWorkgroupRef } from '@/modules/resource-catalog/public/types'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { asc, inArray } from 'drizzle-orm'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { isVisibleRow } from '@/modules/resource-catalog/domain/resourceAccess'
 import { listGrantedResourceIds } from '@/modules/resource-catalog/infrastructure/sqliteResourceGrantRepository'

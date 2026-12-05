@@ -900,6 +900,15 @@ export const RFC641_RULE: MigrationReferenceRule = {
   oldPrefixes: ['routes/'],
 }
 
+export const RFC642_OLD = ['auth/actor'] as const
+
+export const RFC642_RULE: MigrationReferenceRule = {
+  id: 'RFC-642',
+  sourceFile: 'packages/backend/tests/rfc642-legacy-actor-retirement-boundary.test.ts',
+  title: '没有文件再经任何写法取旧的 actor 文件',
+  oldPaths: RFC642_OLD,
+}
+
 export const MIGRATION_REFERENCE_RULES: readonly MigrationReferenceRule[] = [
   RFC571_RULE,
   RFC572_RULE,
@@ -935,6 +944,7 @@ export const MIGRATION_REFERENCE_RULES: readonly MigrationReferenceRule[] = [
   RFC639_RULE,
   RFC640_RULE,
   RFC641_RULE,
+  RFC642_RULE,
 ] as const
 
 export const RFC575_UTIL_REMAINDER: string[] = [

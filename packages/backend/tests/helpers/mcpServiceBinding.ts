@@ -1,7 +1,7 @@
 // RFC-028 / RFC-345 — test-only MCP catalog composition.
 
 import type { CreateMcp, Mcp, RenameMcp, UpdateMcp } from '@agent-workflow/shared'
-import { buildActor, type Actor } from '../../src/auth/actor'
+import { buildActor, type Actor } from './auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { AuthorityClaimRegistry } from '../../src/modules/identity-access/application/operationContext'
 import type {

@@ -1,7 +1,7 @@
 // RFC-557 (RFC-294 S9 step 12): moved verbatim from task-execution `infrastructure/`. Resource Catalog implements Task
 // Execution's workgroup launch resource port (the type comes through the designated task-execution adapter), next to the
 // agent twin (`agentLaunchResourceOperations.ts`, RFC-470); the assembly root hands the result to Task Execution.
-import type { Actor } from '@/auth/actor'
+import type { Actor } from '../application/ports/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { canViewResource } from '../composition/resourceAcl'
 import { createAgentExecutionQueries } from './executionResourceQueries'

@@ -8,7 +8,6 @@
 // 导出支持 `--id`：同一个 owner 可以有两个同名工作流（`workflows.name` 非唯一），
 // `--type --name` 在那种情况下选不中确定的一行。
 
-import type { Actor } from '@/auth/actor'
 import { writeFileSync, readFileSync } from 'node:fs'
 import {
   PackageImportReceiptSchema,
@@ -17,7 +16,11 @@ import {
   type PackagePreview,
   type UserPublic,
 } from '@agent-workflow/shared'
-import type { CommandContext, QueryContext } from '@/modules/identity-access/public/participants'
+import type {
+  CommandContext,
+  QueryContext,
+  AuthenticatedAuthoritySnapshot as Actor,
+} from '@/modules/identity-access/public/participants'
 import type { ResourcePackageCatalogModule } from '@/modules/resource-catalog/public/operations'
 import type {
   ApplyResourcePackage,

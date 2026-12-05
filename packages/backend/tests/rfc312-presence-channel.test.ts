@@ -14,7 +14,7 @@ import { describe, expect, test } from 'bun:test'
 
 import type { ServerWebSocket } from 'bun'
 
-import { buildActor, type Actor } from '../src/auth/actor'
+import { buildActor, type Actor } from './helpers/auth/actor'
 import { createInMemoryDb } from '../src/db/client'
 import { checkUpgradeGate, WS_CHANNELS, type WsConnectionData } from '../src/ws/registry'
 import { composeIdentityAccess } from '../src/modules/identity-access/composition'

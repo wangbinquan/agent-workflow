@@ -14,7 +14,8 @@
 
 import type { Context, Hono } from 'hono'
 import { TaskQuestionPhaseSchema, type TaskActorRole } from '@agent-workflow/shared'
-import { actorOf, type Actor } from '@/auth/actor'
+import type { Actor } from '../../application/ports/actor'
+import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import { registerRoute } from '@/platform/http/routeRegistry'
 import type { CollaborationRouteOperations } from '../../application/ports/collaborationRouteOperations'
 import { ForbiddenError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
@@ -55,7 +56,7 @@ async function gateMemberEntry(
 ): Promise<{ entryId: string; role: TaskActorRole; actor: Actor }> {
   const taskId = c.req.param('id') ?? ''
   const entryId = c.req.param('entryId') ?? ''
-  const actor = actorOf(c)
+  const actor = requestPrincipalOf<Actor>(c)
   const access = await loadVisibleTask(operations, taskId, actor)
   const role = requireActorRole(access)
   const entryTaskId = await operations.access.questionTaskId(entryId)
@@ -77,7 +78,7 @@ export function mountTaskQuestionRoutes(app: Hono, operations: CollaborationRout
     },
     async (c) => {
       const taskId = c.req.param('id')
-      await loadVisibleTask(operations, taskId, actorOf(c))
+      await loadVisibleTask(operations, taskId, requestPrincipalOf<Actor>(c))
       const sourceNodeId = c.req.query('sourceNodeId') || undefined
       // RFC-247 T3: validate rather than cast. The old `as TaskQuestionPhase`
       // let `?phase=bogus` through to the service, where it silently matched
@@ -121,7 +122,7 @@ export function mountTaskQuestionRoutes(app: Hono, operations: CollaborationRout
     },
     async (c) => {
       const taskId = c.req.param('id')
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const access = await loadVisibleTask(operations, taskId, actor)
       const role = requireActorRole(access)
       const body = (await c.req.json().catch(() => ({}))) as {
@@ -240,7 +241,7 @@ export function mountTaskQuestionRoutes(app: Hono, operations: CollaborationRout
     },
     async (c) => {
       const taskId = c.req.param('id')
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const access = await loadVisibleTask(operations, taskId, actor)
       const role = requireActorRole(access)
       // RFC-132 PR-D' 步骤1 (T8 flag 停读): 统一模型下所有任务都是 deferred-dispatch——

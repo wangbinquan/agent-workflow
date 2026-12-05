@@ -67,7 +67,7 @@ import {
   type ObservationUnitRow,
   type ProcessWorkflowSummary,
 } from '@agent-workflow/shared'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './helpers/auth/actor'
 import {
   OBSERVATION_HOST_TASK_CODE,
   OBSERVATION_NOT_FOUND_CODE,

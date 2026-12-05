@@ -12,7 +12,8 @@ import {
   ProcessSubjectKindSchema,
   type ProcessSubjectKind,
 } from '@agent-workflow/shared'
-import { actorOf } from '@/auth/actor'
+import type { Actor } from '../../application/ports/actor'
+import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import { ValidationError } from '@/platform/errors/domainErrors'
 import { registerRoute } from '@/platform/http/routeRegistry'
 import type { InsightAnalyses } from '../../application/process/insightAnalyses'
@@ -51,7 +52,7 @@ export function mountInsightRoutes(app: Hono, deps: InsightRouteDependencies): v
     async (c) =>
       c.json(
         await deps.insights.view(
-          actorOf(c),
+          requestPrincipalOf<Actor>(c),
           kindOf(c),
           subjectOf(c),
           parse(ProcessInsightQuerySchema, c.req.query()),
@@ -69,7 +70,7 @@ export function mountInsightRoutes(app: Hono, deps: InsightRouteDependencies): v
     async (c) =>
       c.json(
         await deps.insights.request(
-          actorOf(c),
+          requestPrincipalOf<Actor>(c),
           kindOf(c),
           subjectOf(c),
           parse(ProcessInsightQuerySchema, await c.req.json().catch(() => null)),

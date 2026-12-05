@@ -14,7 +14,8 @@
 
 import type { Hono } from 'hono'
 import { extname } from 'node:path'
-import { actorOf } from '@/auth/actor'
+import type { Actor } from '../../application/ports/actor'
+import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import type { TaskExecutionReadModels } from '@/modules/task-execution/public/types'
 import { registerRoute } from '@/platform/http/routeRegistry'
 import type { PortArtifactReader } from '@/modules/task-execution/public/queries'
@@ -62,7 +63,7 @@ export function mountPortArtifactRoutes(
       // （Codex 实现门 P2）。
       const portName = c.req.param('portName')
 
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const lookup = await deps.taskExecutionReadModels.portArtifacts.find({
         actor: {
           userId: actor.user.id,

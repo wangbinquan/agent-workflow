@@ -3,7 +3,7 @@
 // other response fields retain parity with the independent frozen epoch-1 query.
 import { setDefaultTimeout, afterEach, beforeEach, expect, test } from 'bun:test'
 import { Hono, type Context } from 'hono'
-import { buildActor } from '@/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { errorHandler } from '@/platform/errors/domainErrors'
 import { mountCodeRoutes } from '@/modules/code-capability/composition/routes'
 import { resetRouteMetaRegistry } from '@/platform/http/routeRegistry'

@@ -19,7 +19,8 @@ import {
   UpdateWorkgroupSchema,
 } from '@agent-workflow/shared'
 import type { Hono } from 'hono'
-import { actorOf, type Actor } from '@/auth/actor'
+import type { Actor } from '../../application/ports/actor'
+import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import type { WorkgroupOperationDescriptors } from '../../application/workgroups/operationContracts'
 import type { WorkgroupOperationContext } from '@/modules/resource-catalog/public/participants'
 import type { WorkgroupQueries } from '@/modules/resource-catalog/public/queries'
@@ -67,7 +68,7 @@ export function mountWorkgroupRoutes(app: Hono, module: WorkgroupRouteDependenci
     path: '/api/workgroups',
     tokenAccess: 'allow',
     decode: () => ({}),
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, list) => c.json(list),
   })
 
@@ -77,7 +78,7 @@ export function mountWorkgroupRoutes(app: Hono, module: WorkgroupRouteDependenci
     path: '/api/workgroups/:id',
     tokenAccess: 'allow',
     decode: (c) => ({ id: c.req.param('id') }),
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, group) => {
       if (group === null) throw new NotFoundError('workgroup-not-found', 'workgroup not found')
       return c.json(group)
@@ -97,12 +98,12 @@ export function mountWorkgroupRoutes(app: Hono, module: WorkgroupRouteDependenci
       summary: 'Advisory referenced-resource status for a workgroup',
     },
     async (c) => {
-      const group = await loadVisibleWorkgroup(actorOf(c), c.req.param('id'))
+      const group = await loadVisibleWorkgroup(requestPrincipalOf<Actor>(c), c.req.param('id'))
       const memberAgentIds = group.members.flatMap((member) =>
         member.memberType === 'agent' && member.agentId ? [member.agentId] : [],
       )
       const result = await module.resourceIntegrityQueries.closureStatus(
-        module.authorityFor(actorOf(c)),
+        module.authorityFor(requestPrincipalOf<Actor>(c)),
         { rootAgentIds: memberAgentIds },
       )
       return c.json(result)
@@ -124,7 +125,7 @@ export function mountWorkgroupRoutes(app: Hono, module: WorkgroupRouteDependenci
       }
       return parsed.data satisfies CreateWorkgroupCatalogInput
     },
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, created) => c.json(created, 201),
   })
 
@@ -142,7 +143,7 @@ export function mountWorkgroupRoutes(app: Hono, module: WorkgroupRouteDependenci
       }
       return { id: c.req.param('id'), copy: parsed.data } satisfies CopyWorkgroupCatalogInput
     },
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, copied) => c.json(copied, 201),
   })
 
@@ -162,7 +163,7 @@ export function mountWorkgroupRoutes(app: Hono, module: WorkgroupRouteDependenci
       }
       return { id, update: parsed.data } satisfies UpdateWorkgroupCatalogInput
     },
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, updated: UpdateWorkgroupCatalogReceipt) => c.json(updated),
   })
 
@@ -179,9 +180,9 @@ export function mountWorkgroupRoutes(app: Hono, module: WorkgroupRouteDependenci
           body: await c.req.raw.text().catch(() => ''),
         },
       }) satisfies DeleteWorkgroupCatalogInput,
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, receipt: DeleteWorkgroupCatalogReceipt) => {
-      captureDeleteSnapshot(c, actorOf(c), receipt.deleted)
+      captureDeleteSnapshot(c, requestPrincipalOf<Actor>(c), receipt.deleted)
       return c.body(null, 204)
     },
   })
@@ -202,7 +203,7 @@ export function mountWorkgroupRoutes(app: Hono, module: WorkgroupRouteDependenci
       }
       return { id, rename: parsed.data } satisfies RenameWorkgroupCatalogInput
     },
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, renamed) => c.json(renamed),
   })
 
@@ -213,7 +214,7 @@ export function mountWorkgroupRoutes(app: Hono, module: WorkgroupRouteDependenci
     path: '/api/workgroups/:id/acl',
     tokenAccess: 'allow',
     decode: (c) => ({ id: c.req.param('id') }),
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, acl) => c.json(acl),
   })
 
@@ -229,7 +230,7 @@ export function mountWorkgroupRoutes(app: Hono, module: WorkgroupRouteDependenci
         body: JSON.stringify(await safeJsonOrEmpty(c.req.raw)) ?? '{}',
       },
     }),
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, acl) => c.json(acl),
   })
 }

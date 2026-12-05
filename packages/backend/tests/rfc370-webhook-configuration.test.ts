@@ -4,7 +4,7 @@
 // fallbacks while using real endpoint persistence on both database providers.
 import { expect, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
-import { buildActor } from '@/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { composeWebhookEndpointServiceDependencies } from '@/modules/integration/composition/webhookEndpoints'
 import { createWebhookTriggerValidation } from '@/modules/integration/application/webhookAdmission'

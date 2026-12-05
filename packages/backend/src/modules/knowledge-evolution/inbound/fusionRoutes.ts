@@ -17,7 +17,8 @@
 
 import { FusionStatusSchema, LaunchFusionSchema, RejectFusionSchema } from '@agent-workflow/shared'
 import type { Hono } from 'hono'
-import { actorOf, type Actor } from '@/auth/actor'
+import type { Actor } from '../application/ports/actor'
+import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import type { DirectTaskInitiator } from '@/modules/task-execution/public/types'
 import { registerRoute } from '@/platform/http/routeRegistry'
 // RFC-353 T12：inbound 是本 context 自己的投递适配器，直接取 `application/`。
@@ -57,7 +58,7 @@ export interface FusionRouteDependencies {
 export function mountFusionRoutes(app: Hono, deps: FusionRouteDependencies): void {
   /** 把请求上的操作者解成 application 认识的 viewer；这里不做任何可见性判断。 */
   function viewerOf(c: Parameters<Parameters<typeof registerRoute>[2]>[0]): FusionViewer {
-    const actor = actorOf(c)
+    const actor = requestPrincipalOf<Actor>(c)
     return { userId: actor.user.id, aclBypass: hasResourceAclBypass(actor) }
   }
 
@@ -81,7 +82,7 @@ export function mountFusionRoutes(app: Hono, deps: FusionRouteDependencies): voi
           issues: parsed.error.issues,
         })
       }
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const scopeAuthority: MemoryScopeAuthority = Object.freeze({
         actor,
         authority: deps.directAuthority.authorityForLegacyProjection(actor),
@@ -173,7 +174,9 @@ export function mountFusionRoutes(app: Hono, deps: FusionRouteDependencies): voi
       summary: 'Approve a fusion (bumps the skill version and fuses memory)',
     },
     async (c) => {
-      return c.json(await approveFusion(await fusionDeps(), c.req.param('id'), actorOf(c)))
+      return c.json(
+        await approveFusion(await fusionDeps(), c.req.param('id'), requestPrincipalOf<Actor>(c)),
+      )
     },
   )
 
@@ -193,7 +196,7 @@ export function mountFusionRoutes(app: Hono, deps: FusionRouteDependencies): voi
           issues: parsed.error.issues,
         })
       }
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       return c.json(
         await rejectFusion(
           await fusionDeps(),
@@ -216,7 +219,9 @@ export function mountFusionRoutes(app: Hono, deps: FusionRouteDependencies): voi
       summary: 'Cancel a fusion',
     },
     async (c) => {
-      return c.json(await cancelFusion(await fusionDeps(), c.req.param('id'), actorOf(c)))
+      return c.json(
+        await cancelFusion(await fusionDeps(), c.req.param('id'), requestPrincipalOf<Actor>(c)),
+      )
     },
   )
 }

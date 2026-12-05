@@ -1,6 +1,6 @@
 import { composeSubjectTaskReferencePort } from '@/modules/task-execution/composition'
 import type { AclResourceType, UpdateResourceAclBody } from '@agent-workflow/shared'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './providerCore'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
   composeCapabilityTemplateOperations,

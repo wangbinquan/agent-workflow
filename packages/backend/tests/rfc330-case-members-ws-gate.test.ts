@@ -6,7 +6,7 @@
 
 import { expect, test } from 'bun:test'
 
-import { buildActor, type Actor } from '../src/auth/actor'
+import { buildActor, type Actor } from './helpers/auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { WS_CHANNELS } from '../src/ws/registry'

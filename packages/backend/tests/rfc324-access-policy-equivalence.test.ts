@@ -13,7 +13,7 @@
 // 允许改变一件事——`canEditAccess`，可见性与治理判定必须原样不动，这也在下面锁住。
 
 import { describe, expect, test } from 'bun:test'
-import { buildActor, type Actor } from '../src/auth/actor'
+import { buildActor, type Actor } from './helpers/auth/actor'
 import type { Permission, ResourceGrantLevel, ResourceVisibility } from '@agent-workflow/shared'
 import {
   canEditAccess,

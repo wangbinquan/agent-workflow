@@ -32,7 +32,7 @@ import {
 import { describe, expect, test } from 'bun:test'
 import { getTask } from './helpers/taskDetailRead'
 import { ulid } from 'ulid'
-import { buildActor } from '../src/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
   getWorkflow,

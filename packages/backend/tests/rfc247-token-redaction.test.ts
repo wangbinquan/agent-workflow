@@ -17,7 +17,7 @@ import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { PRIVILEGED_LENS_TRANSPARENT, redactGitUrl } from '@agent-workflow/shared'
-import type { ActorSource } from '@/auth/actor'
+import type { ActorSource } from './helpers/auth/actor'
 import {
   REDACTED,
   redactErrorText,

@@ -36,7 +36,7 @@ import {
 } from '@agent-workflow/shared'
 import { ulid } from 'ulid'
 
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './ports/actor'
 import type { DelegatedRequestAuthorityFactory } from '@/modules/identity-access/public/participants'
 import { ForbiddenError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import type { TaskExecutionResourceBinding } from '@/modules/task-execution/public/commands'

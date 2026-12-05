@@ -1,6 +1,6 @@
 // RFC-520 — the resource-package authority registry (RFC-294 S12): an authority resolves to the actor its context was issued for;
 // one that was never registered is foreign and is refused. Each assembly owns its own registry.
-import type { Actor } from '@/auth/actor'
+import type { Actor } from '../ports/actor'
 import type { ResourceRequestContext } from '../../public/participants'
 import type { ResourceCurrentAuthorityResolver } from './resourceAuthorization'
 

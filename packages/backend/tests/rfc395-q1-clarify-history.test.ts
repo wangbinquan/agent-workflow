@@ -36,7 +36,7 @@ import {
   createTaskNodeRunClarifyNav,
 } from '@/modules/collaboration/infrastructure/taskCollaborationReads'
 import { createCollaborationTaskAccessPort } from '@/modules/collaboration/infrastructure/collaborationTaskAccess'
-import { buildActor } from '@/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { ClarifyRoundSchema } from '@agent-workflow/shared'
 
 // Slowest case took 3.38 s on CI run 40433510287 including hooks; allow 20 s.

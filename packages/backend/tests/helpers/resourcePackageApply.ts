@@ -9,7 +9,7 @@
 // （`services/resourcePackage/executionAdapter.ts` 的 `resourcePackageReceiptDocument`）。
 // 这里做同一次翻译，让用例看到的就是用户看到的那一份。
 
-import type { Actor } from '../../src/auth/actor'
+import type { Actor } from './auth/actor'
 import type { SecretBox } from '@/platform/contracts/secretBox'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createPostgresqlCapabilityTemplatePackageMutationOwner } from '../../src/modules/code-capability/composition/capabilityTemplateOperations'

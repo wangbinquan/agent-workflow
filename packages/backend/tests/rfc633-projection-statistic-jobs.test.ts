@@ -48,7 +48,7 @@ import {
   type ObservationSummary,
   type ObservationSummaryQuery,
 } from '@agent-workflow/shared'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './helpers/auth/actor'
 import type { ObservationCaller } from '@/modules/run-observability/application/process/observationApi'
 import { observationUnsupported } from '@/modules/run-observability/application/process/observationApi'
 import { requestOf } from '@/modules/run-observability/application/process/observationScope'

@@ -15,7 +15,8 @@
 
 import type { WorkgroupRuntimeConfig } from '@agent-workflow/shared'
 import type { Hono } from 'hono'
-import { actorOf, type Actor } from '@/auth/actor'
+import type { Actor } from '../../application/ports/actor'
+import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import type { WorkgroupTaskRoomCommands } from '../../application/workgroups/taskRoomContracts'
 import type { WorkgroupTaskRoomModule } from '../../application/workgroups/taskRoomContracts'
 import type { WorkgroupOperationContext } from '@/modules/resource-catalog/public/participants'
@@ -89,7 +90,7 @@ export function mountWorkgroupTaskRoutes(
     },
     async (c) =>
       jsonDocumentResponse(
-        (await queries.pendingCount(dependencies.authorityFor(actorOf(c)))).body,
+        (await queries.pendingCount(dependencies.authorityFor(requestPrincipalOf<Actor>(c)))).body,
       ),
   )
 
@@ -112,7 +113,9 @@ export function mountWorkgroupTaskRoutes(
       summary: 'List workgroup tasks awaiting input',
     },
     async (c) =>
-      jsonDocumentResponse((await queries.pending(dependencies.authorityFor(actorOf(c)))).body),
+      jsonDocumentResponse(
+        (await queries.pending(dependencies.authorityFor(requestPrincipalOf<Actor>(c)))).body,
+      ),
   )
 
   registerRoute(
@@ -127,7 +130,7 @@ export function mountWorkgroupTaskRoutes(
     async (c) =>
       jsonDocumentResponse(
         (
-          await queries.room(dependencies.authorityFor(actorOf(c)), {
+          await queries.room(dependencies.authorityFor(requestPrincipalOf<Actor>(c)), {
             taskId: c.req.param('taskId'),
           })
         ).body,
@@ -151,10 +154,13 @@ export function mountWorkgroupTaskRoutes(
     },
     async (c) =>
       c.json(
-        await commands.confirmDynamicWorkflow(dependencies.authorityFor(actorOf(c)), {
-          taskId: c.req.param('taskId'),
-          submission: await submission(c.req.raw),
-        }),
+        await commands.confirmDynamicWorkflow(
+          dependencies.authorityFor(requestPrincipalOf<Actor>(c)),
+          {
+            taskId: c.req.param('taskId'),
+            submission: await submission(c.req.raw),
+          },
+        ),
       ),
   )
 
@@ -169,10 +175,13 @@ export function mountWorkgroupTaskRoutes(
     },
     async (c) =>
       c.json(
-        await commands.saveDynamicWorkflow(dependencies.authorityFor(actorOf(c)), {
-          taskId: c.req.param('taskId'),
-          submission: await submission(c.req.raw),
-        }),
+        await commands.saveDynamicWorkflow(
+          dependencies.authorityFor(requestPrincipalOf<Actor>(c)),
+          {
+            taskId: c.req.param('taskId'),
+            submission: await submission(c.req.raw),
+          },
+        ),
         201,
       ),
   )
@@ -194,7 +203,7 @@ export function mountWorkgroupTaskRoutes(
     },
     async (c) =>
       c.json(
-        await commands.postMessage(dependencies.authorityFor(actorOf(c)), {
+        await commands.postMessage(dependencies.authorityFor(requestPrincipalOf<Actor>(c)), {
           taskId: c.req.param('taskId'),
           submission: await submission(c.req.raw),
         }),
@@ -218,7 +227,7 @@ export function mountWorkgroupTaskRoutes(
     },
     async (c) =>
       c.json(
-        await commands.deliverAssignment(dependencies.authorityFor(actorOf(c)), {
+        await commands.deliverAssignment(dependencies.authorityFor(requestPrincipalOf<Actor>(c)), {
           taskId: c.req.param('taskId'),
           assignmentId: c.req.param('id'),
           submission: await submission(c.req.raw),
@@ -244,7 +253,7 @@ export function mountWorkgroupTaskRoutes(
     },
     async (c) =>
       c.json(
-        await commands.confirmGate(dependencies.authorityFor(actorOf(c)), {
+        await commands.confirmGate(dependencies.authorityFor(requestPrincipalOf<Actor>(c)), {
           taskId: c.req.param('taskId'),
           submission: await submission(c.req.raw),
         }),
@@ -267,7 +276,7 @@ export function mountWorkgroupTaskRoutes(
     },
     async (c) =>
       c.json(
-        await commands.updateConfig(dependencies.authorityFor(actorOf(c)), {
+        await commands.updateConfig(dependencies.authorityFor(requestPrincipalOf<Actor>(c)), {
           taskId: c.req.param('taskId'),
           submission: await submission(c.req.raw),
         }),
@@ -289,7 +298,7 @@ export function mountWorkgroupTaskRoutes(
       summary: 'Cancel an assignment',
     },
     async (c) => {
-      await commands.cancelAssignment(dependencies.authorityFor(actorOf(c)), {
+      await commands.cancelAssignment(dependencies.authorityFor(requestPrincipalOf<Actor>(c)), {
         taskId: c.req.param('taskId'),
         assignmentId: c.req.param('id'),
       })

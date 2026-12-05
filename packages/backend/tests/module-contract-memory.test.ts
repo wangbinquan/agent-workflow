@@ -2,7 +2,7 @@
 // These cases drive the composed catalog to prove bounded sparse-filter scans and
 // failure atomicity, rather than inferring either from the pagination helper alone.
 import { expect, test } from 'bun:test'
-import { buildActor } from '@/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { composeIdentityAccess } from '@/modules/identity-access/composition'
 import { composeMemoryCatalogOperations } from '@/modules/memory/composition'
 import { insertOne } from '@/platform/persistence/singleInsert'

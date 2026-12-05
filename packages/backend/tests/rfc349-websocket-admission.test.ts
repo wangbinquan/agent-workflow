@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import type { ServerWebSocket } from 'bun'
 
-import { buildActor } from '../src/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import type { DirectRequestAuthority } from '../src/modules/identity-access/public/participants'
 import type { RealtimeRuntime } from '../src/modules/runtime-management/public/participants'
 import { liveConnectionCount, resetConnectionsForTest } from '../src/ws/connections'

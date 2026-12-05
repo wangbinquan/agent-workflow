@@ -6,7 +6,7 @@
 // nothing is reserved, deferred indefinitely or replayed from a stale claim.
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { expect, test } from 'bun:test'
-import { buildActor, type Actor } from '@/auth/actor'
+import { buildActor, type Actor } from './helpers/auth/actor'
 import {
   CrewStationApiError,
   type CrewStationPlatformApi,

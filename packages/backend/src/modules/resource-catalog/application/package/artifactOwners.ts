@@ -1,6 +1,6 @@
 import type { AtomicApplySkillRecovery } from '@/platform/contracts/atomicApply'
 import type { PluginSourceKind } from '@agent-workflow/shared'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from '../ports/actor'
 import type { PackageResourceKind } from '../../domain/resourceKinds'
 import type { ResourceRequestContext } from '../../public/participants'
 import type { ResourcePackageHumanMemberMapping, ResourcePackageSecretInput } from './ports'

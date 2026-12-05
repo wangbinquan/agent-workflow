@@ -33,7 +33,7 @@ import {
   type ProcessHint,
   type ProcessStageKind,
 } from '@agent-workflow/shared'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from '../ports/actor'
 import { breakdownOf, type BreakdownContext } from '../../domain/process/breakdown'
 import { trendPointsOf } from '../../domain/process/buckets'
 import { previousWindow } from '../../domain/process/compare'

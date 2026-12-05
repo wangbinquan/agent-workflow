@@ -23,7 +23,7 @@ import {
   type CodeHostEvent,
 } from '@agent-workflow/shared'
 import { readNodeRunPrompt } from '@/modules/task-execution/composition/nodeRunPrompts'
-import { buildActor } from '../src/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { createSecretBox } from '@/platform/crypto/secretBox'
 import { createInMemoryDb, type DbClient } from '../src/db/client'
 import { createCodeHostConnectionsService } from '../src/modules/integration/infrastructure/codeHost/connections'

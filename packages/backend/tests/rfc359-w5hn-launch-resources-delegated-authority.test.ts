@@ -20,7 +20,7 @@
 // 同一个 `Actor`，所以只能由行为判据来守——`describeEachProvider`，两个引擎一起。
 import { beforeEach, expect, test } from 'bun:test'
 
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './helpers/auth/actor'
 import { describeEachProvider } from './helpers/eachProvider'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'

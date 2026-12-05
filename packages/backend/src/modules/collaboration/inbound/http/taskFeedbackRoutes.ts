@@ -11,7 +11,8 @@
 import { TaskFeedbackCreateSchema } from '@agent-workflow/shared'
 import type { Context, Hono } from 'hono'
 import { registerRoute } from '@/platform/http/routeRegistry'
-import { actorOf } from '@/auth/actor'
+import type { Actor } from '../../application/ports/actor'
+import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import type { CollaborationCommandContext } from '@/modules/collaboration/public/types'
 import {
   canViewTaskFeedback,
@@ -63,7 +64,7 @@ export function mountTaskFeedbackRoutes(
       if (!parsed.success) {
         throw new ValidationError('invalid-body', 'invalid feedback body', parsed.error.format())
       }
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const result = await createTaskFeedback(
         deps.collaborationContext,
         {
@@ -88,7 +89,7 @@ async function assertVisible(
   // 之下，「不可见」被中间件先拦（带引号文案）、「缺失」才落到本函数——此处
   // 若用无引号旧文案，两形态字节不同，探测面复活。
   const visible = await canViewTaskFeedback(deps.collaborationContext, {
-    actor: actorOf(c),
+    actor: requestPrincipalOf<Actor>(c),
     taskId,
   })
   if (!visible) throw new NotFoundError('task-not-found', `task '${taskId}' not found`)

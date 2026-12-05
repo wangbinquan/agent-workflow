@@ -7,7 +7,7 @@
 //    bootstrap 只经它取、恰好调用一次（带负对照）。
 // ③ 全部生产文件、用例与 e2e 不从旧位置取任何东西：命名 import、type-only、默认与副作用 import、re-export、命名空间成员与动态 import
 //    都认，带负对照。
-// ④ 新文件的依赖面是闭集：只取 shared、`@/platform/errors/domainErrors`、`@/auth/actor`、resource-catalog 的 `public` 与本模块 domain / application；
+// ④ 新文件的依赖面是闭集：只取 shared、`@/platform/errors/domainErrors`、resource-catalog 的 `public` 与本模块 domain / application（RFC-642 起 actor 也取本模块端口）；
 //    不取 infrastructure、composition、IO 包，不用进程全局（带负对照）。
 //
 // 覆盖范围（C12）：① ③ 读全部生产文件（语料下限 3,000）、全部用例（语料下限 2,500）与仓库根的 e2e，先按名字或路径文本筛、再逐个解析
@@ -234,7 +234,7 @@ const SURFACE = (file: string, specifier: string): boolean => {
   if (
     [
       '@/platform/errors/domainErrors',
-      '@/auth/actor',
+      // RFC-642: `@/auth/actor` retired; the actor is this module's own `application/ports/actor` (inside the surface).
       '@/modules/resource-catalog/public/types',
       '@/modules/resource-catalog/public/queries',
     ].includes(specifier)
@@ -431,7 +431,7 @@ describe('RFC-501 ③ 没有文件从旧位置取任何东西', () => {
 describe('RFC-501 ④ 新文件的依赖面是闭集、不用进程全局', () => {
   const admissionPath = sourceOf(ADMISSION)
 
-  test('只取 shared、@/platform/errors/domainErrors、@/auth/actor、resource-catalog 的 public 与本模块 domain / application', () => {
+  test('只取 shared、@/platform/errors/domainErrors、resource-catalog 的 public 与本模块 domain / application', () => {
     expect(purityFindings(admissionPath, text(admissionPath), SURFACE)).toEqual([])
   })
 
@@ -440,7 +440,7 @@ describe('RFC-501 ④ 新文件的依赖面是闭集、不用进程全局', () =
     const source = [
       `import { webhookPayloadTemplateSchemaFor } from '@agent-workflow/shared'`,
       `import { ValidationError } from '@/platform/errors/domainErrors'`,
-      `import type { Actor } from '@/auth/actor'`,
+      `import type { Actor } from './ports/actor'`,
       `import { assertTriggerPreflight } from '@/modules/resource-catalog/public/queries'`,
       `import { renderWebhookLaunch } from './webhookDispatch'`,
       `import { staticTriggerIssues } from '../domain/webhookTriggerValidation'`,

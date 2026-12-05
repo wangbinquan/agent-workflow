@@ -1,4 +1,4 @@
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './actor'
 import type { FrozenWorkgroupRef } from '@/modules/resource-catalog/public/types'
 import type { MaterializedSpace } from './preparedWorkspace'
 import type { StartTask } from '@agent-workflow/shared'

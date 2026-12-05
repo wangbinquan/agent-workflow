@@ -31,7 +31,7 @@ import {
   TERMINAL_TASK_STATUSES,
   SYSTEM_USER_ID,
 } from '@agent-workflow/shared'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './ports/actor'
 import type { DirectTaskInitiator } from '@/modules/task-execution/public/types'
 import type { MemoryScopeAuthority } from '@/modules/memory/public/queries'
 import type { FusionTreeFile } from '../domain/fusionTree'

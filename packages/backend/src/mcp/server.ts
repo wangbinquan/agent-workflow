@@ -22,8 +22,8 @@ import { z } from 'zod'
 import { withInputJsonSchema } from '@/platform/operations/zodJsonSchema'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js'
-import type { Actor } from '@/auth/actor'
-import { actorOf } from '@/auth/actor'
+import type { AuthenticatedAuthoritySnapshot as Actor } from '@/modules/identity-access/public/participants'
+import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import { bindingForTool } from '@/mcp/operationBindings'
 import { createBoundMcpOperationHandles } from '@/mcp/operationClient'
 import { McpCallError, toolsFor, type McpToolContext } from '@/mcp/tools'
@@ -200,7 +200,7 @@ export function mountMcpTransport(app: Hono, deps: McpTransportDeps): void {
   // Mounting POST alone would turn those into a 404 — "no such endpoint" —
   // which tells a client to look elsewhere for a server that is right here.
   const handler: MiddlewareHandler = async (c) => {
-    const actor = actorOf(c)
+    const actor = requestPrincipalOf<Actor>(c)
     // D10 — one switch closes both the MCP endpoint and token minting.
     if (!isMcpSurfaceEnabled(await deps.configuration.read())) {
       throw new ForbiddenError('mcp-surface-disabled', 'the MCP surface is disabled')

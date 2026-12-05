@@ -14,7 +14,8 @@ import {
   UpsertCodeHostConnectionSchema,
   type CodeHostProvider,
 } from '@agent-workflow/shared'
-import { actorOf } from '@/auth/actor'
+import type { Actor } from '../../application/ports/actor'
+import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import type { CodeHostConnectionAdministration } from '../../application/ports/codeHostConnections'
 import { registerRoute } from '@/platform/http/routeRegistry'
 import { NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
@@ -87,7 +88,7 @@ export function mountCodeHostRoutes(
                 confirmCredentialRevocationDigest: parsed.data.confirmCredentialRevocationDigest,
               }
             : {}),
-          actorUserId: actorOf(c).user.id,
+          actorUserId: requestPrincipalOf<Actor>(c).user.id,
         }),
       )
     },

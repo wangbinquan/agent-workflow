@@ -353,8 +353,12 @@ describe('RFC-347 exact production source locks', () => {
     // agents·workflows 读与 resourceAuthorityFor）在真库上必抛
     // `foreign-legacy-actor-projection`，现改为 `admitDaemonIdentity` 正式 admit。
     // 判据与复现见 `rfc349-postgresql-daemon-system-identity.test.ts`。
-    expect(callPaths('buildActor(')).toEqual([
-      'src/auth/actor.ts',
+    // RFC-642: the shared builder retired with `auth/actor.ts`; memory's re-read composes its actor through its own
+    // pure rule, the one production composition left outside identity-access. The substring scan also sees the
+    // defining file, as it saw `auth/actor.ts` before.
+    expect(callPaths('buildActor(')).toEqual([])
+    expect(callPaths('actorFromAccount(')).toEqual([
+      'src/modules/memory/application/actorFromAccount.ts',
       'src/modules/memory/infrastructure/memoryCatalogOperations.ts',
     ])
   })

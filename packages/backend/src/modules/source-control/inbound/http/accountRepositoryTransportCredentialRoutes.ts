@@ -3,14 +3,14 @@
 // RFC-638 (RFC-294 S14 step 1): moved verbatim from `routes/accountRepositoryTransportCredentials.ts` into source-control's
 // inbound HTTP bindings — the credential service it calls is source-control's (RFC-321). The identity probe is now a port
 // this binding declares (`RepositoryCredentialIdentityProbe`); bootstrap hands integration's probe over, which satisfies it
-// structurally, so the binding no longer reads integration's types. `actorOf` / `registerRoute` stay on the legacy paths
-// until a later S14 step moves them.
+// structurally, so the binding no longer reads integration's types. The route registry (RFC-640) and the request principal
+// accessor (RFC-642) have since moved into platform/http; the actor type is this module's own port.
 //
 // The plaintext token exists only in the PUT seal command or one-shot POST
 // identity probe. Validation failures deliberately return a generic error
 // without serializing Zod issues or request data.
 
-import type { Hono } from 'hono'
+import type { Hono, Context } from 'hono'
 import {
   CodeHostProviderSchema,
   PutOwnCodeHostPushCredentialRequestSchema,
@@ -22,7 +22,8 @@ import {
   type PutOwnCodeHostPushCredentialRequest,
   type TestOwnCodeHostPushCredentialRequest,
 } from '@agent-workflow/shared'
-import { actorOf } from '@/auth/actor'
+import type { Actor } from '../../application/ports/actor'
+import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import type { CurrentSubjectAccessResolver } from '@/modules/identity-access/public/participants'
 import {
   RepositoryTransportCredentialError,
@@ -132,10 +133,10 @@ async function credentialCall<T>(operation: () => Promise<T>): Promise<T> {
 }
 
 async function currentSessionSubject(
-  c: Parameters<typeof actorOf>[0],
+  c: Context,
   currentSubjects: AccountRepositoryTransportCredentialRouteDeps['currentSubjects'],
 ): Promise<OwnRepositoryCredentialSubject> {
-  const actor = actorOf(c)
+  const actor = requestPrincipalOf<Actor>(c)
   if (actor.source !== 'session') {
     throw new ForbiddenError(
       'session-required',

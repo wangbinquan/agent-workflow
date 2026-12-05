@@ -9,7 +9,7 @@ import {
   parseIntentChangeset,
 } from '@agent-workflow/shared'
 
-import type { Actor } from '../src/auth/actor'
+import type { Actor } from './helpers/auth/actor'
 import {
   platformOnlyResourceTypes,
   type PlatformOnlyResourceType,

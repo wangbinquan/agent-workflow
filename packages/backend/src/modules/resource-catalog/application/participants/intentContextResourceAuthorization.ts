@@ -1,4 +1,4 @@
-import type { Actor } from '@/auth/actor'
+import type { Actor } from '../ports/actor'
 import type { DirectAuthenticatedAuthority } from '@/modules/identity-access/public/participants'
 import type { ResourceGrantLevel } from '@agent-workflow/shared'
 import {

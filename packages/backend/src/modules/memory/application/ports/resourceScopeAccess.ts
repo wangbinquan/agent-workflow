@@ -1,4 +1,4 @@
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './actor'
 import type { RequestAuthority } from '@/modules/identity-access/public/participants'
 import type {
   ResourceMemoryScopeRef,

@@ -1,7 +1,7 @@
 import { readWorkflowFixtures } from './model'
 import { createWorkflowValidationPort } from '@/modules/resource-catalog/infrastructure/workflowValidation'
 import type { IntentWorkflowGraphValidationPort } from '@/modules/intent/application/ports/intentWorkflowGraphValidation'
-import type { Actor } from '../../src/auth/actor'
+import type { Actor } from './auth/actor'
 // RFC-359 AC-6：整份夹具的 `db` 放宽到中立客户端——它转手给的那些工厂
 // （`createWorkflowValidationPort` / 资源目录 / intent 装配）形参本来就是中立的。
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'

@@ -16,7 +16,8 @@ import {
   PackagePreviewSchema,
   SKILL_ZIP_LIMITS,
 } from '@agent-workflow/shared'
-import { actorOf, type Actor } from '@/auth/actor'
+import type { Actor } from '../../application/ports/actor'
+import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import type { CommandContext, QueryContext } from '@/modules/identity-access/public/participants'
 import type {
   ResourcePackageCatalogModule,
@@ -228,7 +229,7 @@ function exportInput(
   deps: ResourcePackageRouteDeps,
   c: Context,
 ): ExportResourcePackage {
-  const actor = actorOf(c)
+  const actor = requestPrincipalOf<Actor>(c)
   return deps.catalog.transport.stageExport(actor, {
     root: { kind: type, id: c.req.param('id') ?? '' },
     exportedAt: Date.now(),
@@ -258,7 +259,7 @@ export function registerResourcePackageRoutes(app: Hono, deps: ResourcePackageRo
     path: '/api/agents/:id/export-package',
     tokenAccess: 'allow',
     decode: (c) => exportInput('agent', deps, c),
-    context: (c) => deps.commandContextFor(actorOf(c)),
+    context: (c) => deps.commandContextFor(requestPrincipalOf<Actor>(c)),
     encode: (_c, receipt) => exportResponse(deps, receipt),
   })
   registerOperationRoute(app, {
@@ -267,7 +268,7 @@ export function registerResourcePackageRoutes(app: Hono, deps: ResourcePackageRo
     path: '/api/skills/:id/export-package',
     tokenAccess: 'allow',
     decode: (c) => exportInput('skill', deps, c),
-    context: (c) => deps.commandContextFor(actorOf(c)),
+    context: (c) => deps.commandContextFor(requestPrincipalOf<Actor>(c)),
     encode: (_c, receipt) => exportResponse(deps, receipt),
   })
   registerOperationRoute(app, {
@@ -276,7 +277,7 @@ export function registerResourcePackageRoutes(app: Hono, deps: ResourcePackageRo
     path: '/api/mcps/:id/export-package',
     tokenAccess: 'allow',
     decode: (c) => exportInput('mcp', deps, c),
-    context: (c) => deps.commandContextFor(actorOf(c)),
+    context: (c) => deps.commandContextFor(requestPrincipalOf<Actor>(c)),
     encode: (_c, receipt) => exportResponse(deps, receipt),
   })
   registerOperationRoute(app, {
@@ -285,7 +286,7 @@ export function registerResourcePackageRoutes(app: Hono, deps: ResourcePackageRo
     path: '/api/plugins/:id/export-package',
     tokenAccess: 'allow',
     decode: (c) => exportInput('plugin', deps, c),
-    context: (c) => deps.commandContextFor(actorOf(c)),
+    context: (c) => deps.commandContextFor(requestPrincipalOf<Actor>(c)),
     encode: (_c, receipt) => exportResponse(deps, receipt),
   })
   registerOperationRoute(app, {
@@ -294,7 +295,7 @@ export function registerResourcePackageRoutes(app: Hono, deps: ResourcePackageRo
     path: '/api/workflows/:id/export-package',
     tokenAccess: 'allow',
     decode: (c) => exportInput('workflow', deps, c),
-    context: (c) => deps.commandContextFor(actorOf(c)),
+    context: (c) => deps.commandContextFor(requestPrincipalOf<Actor>(c)),
     encode: (_c, receipt) => exportResponse(deps, receipt),
   })
   registerOperationRoute(app, {
@@ -303,7 +304,7 @@ export function registerResourcePackageRoutes(app: Hono, deps: ResourcePackageRo
     path: '/api/workgroups/:id/export-package',
     tokenAccess: 'allow',
     decode: (c) => exportInput('workgroup', deps, c),
-    context: (c) => deps.commandContextFor(actorOf(c)),
+    context: (c) => deps.commandContextFor(requestPrincipalOf<Actor>(c)),
     encode: (_c, receipt) => exportResponse(deps, receipt),
   })
   // RFC-304 T17a → RFC-309 — one packaged template type. The descriptor owns
@@ -315,7 +316,7 @@ export function registerResourcePackageRoutes(app: Hono, deps: ResourcePackageRo
     path: '/api/capability-templates/:id/export-package',
     tokenAccess: 'allow',
     decode: (c) => exportInput('capability_template', deps, c),
-    context: (c) => deps.commandContextFor(actorOf(c)),
+    context: (c) => deps.commandContextFor(requestPrincipalOf<Actor>(c)),
     encode: (_c, receipt) => exportResponse(deps, receipt),
   })
 
@@ -325,12 +326,13 @@ export function registerResourcePackageRoutes(app: Hono, deps: ResourcePackageRo
     path: '/api/resource-packages/preview',
     tokenAccess: 'allow',
     middleware: resourcePackageBodyLimit,
-    decode: async (c) => deps.catalog.transport.stageInspect(actorOf(c), await readUpload(c)),
-    context: (c) => deps.commandContextFor(actorOf(c)),
+    decode: async (c) =>
+      deps.catalog.transport.stageInspect(requestPrincipalOf<Actor>(c), await readUpload(c)),
+    context: (c) => deps.commandContextFor(requestPrincipalOf<Actor>(c)),
     encode: async (c, inspected) => {
       const preview = await invokeOperation(
         deps.catalog.operations.getPreview,
-        deps.queryContextFor(actorOf(c)),
+        deps.queryContextFor(requestPrincipalOf<Actor>(c)),
         { previewId: inspected.previewId },
       )
       return c.json(PackagePreviewSchema.parse(JSON.parse(preview.document)))
@@ -388,7 +390,7 @@ export function registerResourcePackageRoutes(app: Hono, deps: ResourcePackageRo
           issues: parsedSecretInputs.error.issues,
         })
       }
-      return deps.catalog.transport.stageApply(actorOf(c), {
+      return deps.catalog.transport.stageApply(requestPrincipalOf<Actor>(c), {
         bytes: new Uint8Array(await file.arrayBuffer()),
         previewToken,
         decisions,
@@ -396,11 +398,11 @@ export function registerResourcePackageRoutes(app: Hono, deps: ResourcePackageRo
         secretInputs: parsedSecretInputs.data,
       })
     },
-    context: (c) => deps.commandContextFor(actorOf(c)),
+    context: (c) => deps.commandContextFor(requestPrincipalOf<Actor>(c)),
     encode: async (c, applied) => {
       const receipt = await invokeOperation(
         deps.catalog.operations.getReceipt,
-        deps.queryContextFor(actorOf(c)),
+        deps.queryContextFor(requestPrincipalOf<Actor>(c)),
         { receiptId: applied.receiptId },
       )
       return c.json(PackageImportReceiptSchema.parse(JSON.parse(receipt.document)))

@@ -39,7 +39,7 @@ import {
   taskWorkspaceRootMatchesSql,
 } from '@/modules/task-execution/infrastructure/taskRepositorySql'
 import { composeRepositoryWorkspaceStore } from '@/modules/source-control/infrastructure/repositoryWorkspaceStore'
-import { buildActor } from '@/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { describeEachProvider } from './helpers/eachProvider'
 import { readStoredTaskRepoFixtures, patchStoredTaskRepoDirectory } from './helpers/model/taskRepo'
 import {

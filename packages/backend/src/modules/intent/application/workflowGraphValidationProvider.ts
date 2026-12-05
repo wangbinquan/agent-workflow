@@ -3,7 +3,7 @@
 // RFC-503（RFC-294 S10 第十步）：实现从 composition/graphValidation.ts 原样迁来，工厂改名为 createIntentWorkflowGraphValidation。这里是
 // **唯一**知道「图校验由谁提供」的地方：application 的其余代码只见端口，domain 连端口都不见。
 
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './ports/actor'
 import type {
   WorkflowQueries,
   WorkflowValidationQueries,

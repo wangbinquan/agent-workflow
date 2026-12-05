@@ -4,7 +4,7 @@
 
 import { describe, expect, test } from 'bun:test'
 
-import { buildActor } from '../src/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { composeDaemonRealtimePolicy } from '../src/bootstrap/daemonRealtimePolicy'
 import type { DirectRequestAuthority } from '../src/modules/identity-access/public/participants'
 import type { RealtimeCompositionPolicy } from '../src/modules/runtime-management/composition'

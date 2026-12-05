@@ -2,7 +2,8 @@
 import type { Hono } from 'hono'
 import { z } from 'zod'
 import { registerRoute } from '@/platform/http/routeRegistry'
-import { actorOf } from '@/auth/actor'
+import type { Actor } from '../../application/ports/actor'
+import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import { ValidationError } from '@/platform/errors/domainErrors'
 import type { RuntimeKind } from '@/modules/runtime-management/public/types'
 import type {
@@ -135,7 +136,10 @@ export function mountRuntimesRoutes(app: Hono, deps: RuntimesRouteDependencies):
     },
     async (c) => {
       const body = parseBody(CreateBody, await c.req.json().catch(() => ({})))
-      return c.json(await deps.profiles.create({ ...body, createdBy: actorOf(c).user.id }), 201)
+      return c.json(
+        await deps.profiles.create({ ...body, createdBy: requestPrincipalOf<Actor>(c).user.id }),
+        201,
+      )
     },
   )
   registerRoute(

@@ -25,7 +25,7 @@ import {
   webhookTriggerTerminalPolicyIssue,
   type WebhookTrigger,
 } from '@agent-workflow/shared'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './ports/actor'
 import { migrateTriggerRowTemplateToV2, parseTriggerRow } from './webhookDispatch'
 import {
   ConflictError,

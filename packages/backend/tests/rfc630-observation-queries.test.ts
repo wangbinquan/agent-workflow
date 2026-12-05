@@ -38,7 +38,7 @@ import {
   type ObservationMeasures,
   type ObservationSummary,
 } from '@agent-workflow/shared'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './helpers/auth/actor'
 import type { ActualSpend } from '@/modules/run-observability/application/process/actualSpend'
 import type { ObservationQueries } from '@/modules/run-observability/application/process/observationApi'
 import { createObservationQueries } from '@/modules/run-observability/application/process/observationQueries'

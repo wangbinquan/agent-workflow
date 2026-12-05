@@ -209,7 +209,8 @@ describe('RFC-285 B3 — 三臂接线源码锁', () => {
     const scheduled = src('modules/integration/application/scheduledTasks.ts')
     expect(scheduled).toContain('identityAccess.delegatedRequests.forSchedule({')
     expect(scheduled).not.toContain('buildInheritedActor(')
-    expect(scheduled.includes('buildActor(')).toBe(false) // 手写 rebuild 已收编
+    // 手写 rebuild 已收编（RFC-642：共享的 buildActor 退役，memory 的 actorFromAccount 是仅存的组合，一并拦）
+    expect(/\b(?:buildActor|actorFromAccount)\(/.test(scheduled)).toBe(false)
     expect(scheduled).toContain("'owner-inactive'")
   })
 })

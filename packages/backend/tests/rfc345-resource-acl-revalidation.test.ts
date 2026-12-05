@@ -13,7 +13,7 @@
 
 import { readAgentFixtures } from './helpers/model'
 import { afterEach, beforeEach, expect, test } from 'bun:test'
-import { buildActor, type Actor } from '../src/auth/actor'
+import { buildActor, type Actor } from './helpers/auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { composeResourceCatalogFor } from '@/modules/resource-catalog/composition/providerResourceCatalog'

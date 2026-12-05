@@ -7,7 +7,7 @@ import { expect, test } from 'bun:test'
 import { Hono, type MiddlewareHandler } from 'hono'
 import { eq } from 'drizzle-orm'
 import { DEFAULT_CONFIG, type Config } from '@agent-workflow/shared'
-import { buildActor } from '@/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
 import { composeDurableWorkOwnerAdmission } from '@/modules/identity-access/composition/authentication'
 import {

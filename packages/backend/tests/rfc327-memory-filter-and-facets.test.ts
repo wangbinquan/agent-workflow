@@ -17,7 +17,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 import type { Hono } from 'hono'
 import { type Permission } from '@agent-workflow/shared'
-import { buildActor, type Actor } from '../src/auth/actor'
+import { buildActor, type Actor } from './helpers/auth/actor'
 import { createSession } from './helpers/auth/sessionStore'
 import { ALL_TOOLS, describeResource } from '../src/mcp/tools'
 import {

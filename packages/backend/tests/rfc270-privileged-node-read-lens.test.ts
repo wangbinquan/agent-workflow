@@ -22,7 +22,7 @@ import {
   type WorkflowDefinition,
   type WorkflowNode,
 } from '@agent-workflow/shared'
-import { buildActor, type Actor } from '@/auth/actor'
+import { buildActor, type Actor } from './helpers/auth/actor'
 import {
   REDACTED,
   serializeTaskFor,
@@ -235,7 +235,7 @@ describe('RFC-270 · 接线：每个定义出口都过镜头', () => {
     // 旧的单轴形参一个都不许残留 —— 它现在编译不过，这条是给「有人把签名改回去」
     // 留的可读信号。
     expect(routes).not.toContain('actor.source)')
-    expect(routes).not.toContain('actorOf(c).source)')
+    expect(routes).not.toContain('requestPrincipalOf<Actor>(c).source)')
     const lensCalls = routes.match(/workflowReadLensFor\(/g) ?? []
     expect(lensCalls.length).toBe(calls.length)
   })
@@ -243,7 +243,9 @@ describe('RFC-270 · 接线：每个定义出口都过镜头', () => {
   test('任务路由（RFC-588 起在 task-execution 的 inbound/http/taskRoutes.ts）的每次 serializeTaskFor 都传 workflowReadLensFor', () => {
     const routes = src('modules/task-execution/inbound/http/taskRoutes.ts')
     const calls =
-      routes.match(/serializeTaskFor\(\w+, workflowReadLensFor\((?:actorOf\(c\)|actor)\)\)/g) ?? []
+      routes.match(
+        /serializeTaskFor\(\w+, workflowReadLensFor\((?:requestPrincipalOf<Actor>\(c\)|actor)\)\)/g,
+      ) ?? []
     // get + create(multipart) + create + cancel + resume + retry + sync
     expect(calls.length).toBe(7)
     // 没有任何一处 serializeTaskFor 走别的形参形态（漏一个出口 = 没做遮蔽）。

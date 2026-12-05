@@ -43,7 +43,7 @@ import {
   resetSkillBootVerifyForTest,
   runBootSnapshotReverify,
 } from '../src/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
-import { buildActor, type Actor } from '../src/auth/actor'
+import { buildActor, type Actor } from './helpers/auth/actor'
 import type { SkillZipDecisionMap } from '@agent-workflow/shared'
 
 function actor(id: string, role: 'admin' | 'user' = 'user'): Actor {

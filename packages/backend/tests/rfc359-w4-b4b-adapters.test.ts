@@ -11,7 +11,7 @@ import { resolve } from 'node:path'
 import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 
-import { buildActor, type Actor } from '@/auth/actor'
+import { buildActor, type Actor } from './helpers/auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createCodeHostEventResponseDirectory } from '@/modules/integration/infrastructure/codeHostEventResponseDirectory'
 import {

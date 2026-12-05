@@ -16,7 +16,7 @@ import type {
   SkillVersionCommitHooks,
 } from '@/modules/resource-catalog/public/participants'
 import type { FusionStatus } from '@agent-workflow/shared'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from '../application/ports/actor'
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 

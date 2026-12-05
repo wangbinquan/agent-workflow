@@ -141,7 +141,7 @@ import {
   type ReviewRoundSummary,
 } from '@agent-workflow/shared'
 
-import type { Actor } from '@/auth/actor'
+import type { Actor } from '../application/ports/actor'
 import type { HumanGateBadgeViewer } from '../application/ports/humanGateBadgeReadModel'
 
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'

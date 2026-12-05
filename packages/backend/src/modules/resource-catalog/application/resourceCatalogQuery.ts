@@ -1,4 +1,4 @@
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './ports/actor'
 import type { QueryContext } from '@/modules/identity-access/public/participants'
 import { ValidationError } from '@/platform/errors/domainErrors'
 import type { CatalogResourceRef } from '../domain/resourceRef'

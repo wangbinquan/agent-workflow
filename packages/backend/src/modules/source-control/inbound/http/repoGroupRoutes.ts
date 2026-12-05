@@ -20,7 +20,8 @@ import {
   UpdateRepoGroupSchema,
 } from '@agent-workflow/shared'
 import type { Hono } from 'hono'
-import { actorOf } from '@/auth/actor'
+import type { Actor } from '../../application/ports/actor'
+import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import type { RepositoryGroups } from '../../application/ports/repositoryGroups'
 import { registerRoute } from '@/platform/http/routeRegistry'
 import { assertTokenDeleteConfirm, readDeleteBody } from '@/platform/http/deleteConfirm'
@@ -72,7 +73,7 @@ export function mountRepoGroupRoutes(app: Hono, groups: RepositoryGroups): void 
           issues: parsed.error.issues,
         })
       }
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const group = await groups.create(parsed.data, actor.user.id)
       return c.json(group, 201)
     },
@@ -170,7 +171,7 @@ export function mountRepoGroupRoutes(app: Hono, groups: RepositoryGroups): void 
     async (c) => {
       const id = c.req.param('id')
       const force = parseBoolQuery(c, 'force', { default: false })
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       if (actor.source === 'pat') {
         // RFC-247 T20 同款：令牌删除必须具名回显要删的东西。先查再确认，
         // 这样过期 id 回 404 而不是确认失败（与其它八条删除路由同序）。

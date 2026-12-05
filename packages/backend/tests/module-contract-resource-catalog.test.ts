@@ -3,7 +3,7 @@
 import { expect, test } from 'bun:test'
 import { TASK_DEFINITION_HOSTS } from '@agent-workflow/shared'
 import { eq } from 'drizzle-orm'
-import { buildActor } from '@/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { composeIdentityAccess } from '@/modules/identity-access/composition'
 import { composeResourceCatalogFor } from '@/modules/resource-catalog/composition/providerResourceCatalog'
 import { decodeSkillToken } from '@/modules/resource-catalog/application/skills/skillToken'

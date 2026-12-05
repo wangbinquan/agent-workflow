@@ -3,7 +3,7 @@ import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBin
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { composeAgentLaunchResourceOperations } from '@/modules/resource-catalog/composition/agentLaunchResources'
 // RFC-395 II-a A2: preserve all three definition CAS operations, config projections and exact room bytes on both providers.
-import { buildActor } from '@/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { createClarifyAnswerQueries } from '@/modules/collaboration/composition'
 import { isTaskClarifySuppressed } from '@/modules/collaboration/infrastructure/collaborationWorkgroupClarify'
 import { extractAgentIdsFromWorkgroupConfig } from '@/modules/memory/application/distill/schedule'

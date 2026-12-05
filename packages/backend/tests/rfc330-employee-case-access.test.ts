@@ -30,7 +30,7 @@ import {
   describeEachProviderHttpApplication,
   type ProviderHttpApplicationScope,
 } from './helpers/providerHttpApplicationScope'
-import { buildActor } from '../src/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 // RFC-436：判据从 `services/employeeCaseMembers` 归入 digital-employee 的案例访问。
 import { canOperateCase, canViewCase } from '../src/modules/digital-employee/application/caseAccess'
 import { createUser } from './helpers/userFixture'

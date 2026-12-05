@@ -25,7 +25,7 @@ import { createTaskExecutionContext } from '@/modules/task-execution/application
 import { DrizzleTaskEngineApplicationPersistence } from '@/modules/task-execution/infrastructure/taskEngineApplicationPersistence'
 import { createTaskExecutionResourceBinding } from '@/modules/task-execution/infrastructure/taskExecutionResourceSnapshots'
 import { createPostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './helpers/auth/actor'
 import type {
   ResourceRequestContext,
   TaskExecutionResourceSnapshotInTx,

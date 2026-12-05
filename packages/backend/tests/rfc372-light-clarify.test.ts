@@ -11,7 +11,7 @@ import {
 import { expect, test } from 'bun:test'
 import { randomUUID } from 'node:crypto'
 import { Hono, type Context } from 'hono'
-import { buildActor } from '@/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { errorHandler } from '@/platform/errors/domainErrors'
 import { mountClarifyRoutes } from '@/modules/collaboration/inbound/http/clarifyRoutes'
 import type { CollaborationRouteOperations } from '@/modules/collaboration/application/ports/collaborationRouteOperations'

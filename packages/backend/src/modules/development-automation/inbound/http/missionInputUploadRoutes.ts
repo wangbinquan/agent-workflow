@@ -10,7 +10,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Hono } from 'hono'
 
-import { actorOf } from '@/auth/actor'
+import type { Actor } from '../../application/ports/actor'
+import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import { registerRoute } from '@/platform/http/routeRegistry'
 import type { MissionInputUploadOperations } from '../../application/missionInputUploadOperations'
 import { ValidationError } from '@/platform/errors/domainErrors'
@@ -31,7 +32,7 @@ export function mountMissionInputUploadRoutes(
       summary: 'Upload one temporary input file for a future mission launch',
     },
     async (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const originalName = (c.req.header('x-upload-name') ?? 'upload.bin').slice(0, 255)
       const idempotencyKey = c.req.header('x-upload-idempotency-key') ?? null
       const declared = Number(c.req.header('content-length') ?? '0')
@@ -83,7 +84,7 @@ export function mountMissionInputUploadRoutes(
     async (c) => {
       await operations.delete({
         uploadRef: c.req.param('uploadRef'),
-        actorUserId: actorOf(c).user.id,
+        actorUserId: requestPrincipalOf<Actor>(c).user.id,
       })
       return c.json({ ok: true })
     },

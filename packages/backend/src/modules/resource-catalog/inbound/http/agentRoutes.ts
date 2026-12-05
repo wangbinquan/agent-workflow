@@ -18,7 +18,8 @@ import {
 } from '@agent-workflow/shared'
 import { z } from 'zod'
 import type { Hono } from 'hono'
-import { actorOf, type Actor } from '@/auth/actor'
+import type { Actor } from '../../application/ports/actor'
+import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import type { AgentOperationDescriptors } from '../../application/agents/operationContracts'
 import type { AgentOperationContext } from '@/modules/resource-catalog/public/participants'
 import type { AgentQueries } from '@/modules/resource-catalog/public/queries'
@@ -123,7 +124,7 @@ export function mountAgentRoutes(app: Hono, module: AgentRouteDependencies): voi
     path: '/api/agents',
     tokenAccess: 'allow',
     decode: () => ({}),
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, output) => c.json(output),
   })
 
@@ -140,7 +141,7 @@ export function mountAgentRoutes(app: Hono, module: AgentRouteDependencies): voi
       c.json(
         await filterVisibleAgentRows(
           queries,
-          module.authorityFor(actorOf(c)),
+          module.authorityFor(requestPrincipalOf<Actor>(c)),
           await module.listDigitalEmployeeTemplates(),
         ),
       ),
@@ -162,7 +163,7 @@ export function mountAgentRoutes(app: Hono, module: AgentRouteDependencies): voi
           issues: parsed.error.issues,
         })
       }
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       return c.json(await importQueries.resolve(module.authorityFor(actor), parsed.data))
     },
   )
@@ -179,7 +180,7 @@ export function mountAgentRoutes(app: Hono, module: AgentRouteDependencies): voi
       summary: 'Built-in skill-merger agent definition',
     },
     async (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const agent = await queries.get(module.authorityFor(actor), { id: SKILL_MERGER_AGENT_ID })
       if (
         agent === null ||
@@ -199,7 +200,7 @@ export function mountAgentRoutes(app: Hono, module: AgentRouteDependencies): voi
     path: '/api/agents/:id',
     tokenAccess: 'allow',
     decode: (c) => ({ id: c.req.param('id') }),
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, agent) => {
       if (agent === null) throw new NotFoundError('agent-not-found', 'agent not found')
       return c.json(agent)
@@ -220,7 +221,7 @@ export function mountAgentRoutes(app: Hono, module: AgentRouteDependencies): voi
       summary: 'Referenced-resource status for an agent',
     },
     async (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const agent = await loadVisibleAgent(actor, c.req.param('id'))
       return c.json(
         await resourceIntegrityQueries.status(module.authorityFor(actor), { root: agent }),
@@ -243,7 +244,7 @@ export function mountAgentRoutes(app: Hono, module: AgentRouteDependencies): voi
       }
       return parsed.data satisfies CreateAgentCatalogInput
     },
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, created) => c.json(created, 201),
   })
 
@@ -268,7 +269,7 @@ export function mountAgentRoutes(app: Hono, module: AgentRouteDependencies): voi
         },
       } satisfies UpdateAgentCatalogInput
     },
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, updated) => c.json(updated),
   })
 
@@ -285,9 +286,9 @@ export function mountAgentRoutes(app: Hono, module: AgentRouteDependencies): voi
           body: await c.req.raw.text().catch(() => ''),
         },
       }) satisfies DeleteAgentCatalogInput,
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, receipt: DeleteAgentCatalogReceipt) => {
-      captureDeleteSnapshot(c, actorOf(c), receipt.deleted)
+      captureDeleteSnapshot(c, requestPrincipalOf<Actor>(c), receipt.deleted)
       return c.body(null, 204)
     },
   })
@@ -311,7 +312,7 @@ export function mountAgentRoutes(app: Hono, module: AgentRouteDependencies): voi
         rename: parsed.data,
       } satisfies RenameAgentCatalogInput
     },
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, renamed) => c.json(renamed),
   })
 
@@ -329,7 +330,7 @@ export function mountAgentRoutes(app: Hono, module: AgentRouteDependencies): voi
       summary: 'Resolved dependency closure of an agent',
     },
     async (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const root = await loadVisibleAgent(actor, c.req.param('id'))
       const closure = await dependencyQueries.closure(module.authorityFor(actor), {
         root,
@@ -387,7 +388,7 @@ export function mountAgentRoutes(app: Hono, module: AgentRouteDependencies): voi
       summary: 'Preview a closure (pure, no side effect)',
     },
     async (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const body = await safeJsonOrEmpty(c.req.raw)
       const parsed = ClosurePreviewBodySchema.safeParse(body)
       if (!parsed.success) {
@@ -485,7 +486,7 @@ export function mountAgentRoutes(app: Hono, module: AgentRouteDependencies): voi
     path: '/api/agents/:id/acl',
     tokenAccess: 'allow',
     decode: (c) => ({ id: c.req.param('id') }) satisfies GetResourceAclCatalogInput,
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, acl) => c.json(acl),
   })
 
@@ -502,7 +503,7 @@ export function mountAgentRoutes(app: Hono, module: AgentRouteDependencies): voi
           body: JSON.stringify(await safeJsonOrEmpty(c.req.raw)) ?? '{}',
         },
       }) satisfies UpdateResourceAclCatalogInput,
-    context: (c) => module.authorityFor(actorOf(c)),
+    context: (c) => module.authorityFor(requestPrincipalOf<Actor>(c)),
     encode: (c, acl) => c.json(acl),
   })
 }

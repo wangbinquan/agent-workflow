@@ -17,7 +17,7 @@ import {
   clarifyFollowupContext,
   type ClarifyFollowup,
 } from '@agent-workflow/shared'
-import { buildActor } from '@/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { mountClarifyRoutes } from '@/modules/collaboration/inbound/http/clarifyRoutes'
 import { createClarifyRound } from '@/modules/collaboration/infrastructure/clarify/service'
 import { errorHandler } from '@/platform/errors/domainErrors'

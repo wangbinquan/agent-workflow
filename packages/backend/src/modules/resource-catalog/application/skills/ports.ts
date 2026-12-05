@@ -8,7 +8,7 @@ import type {
   SkillZipDecisionMap,
   WriteSkillFile,
 } from '@agent-workflow/shared'
-import type { ActorSource } from '@/auth/actor'
+import type { ActorSource } from '../ports/actor'
 import type { SkillOperationContext } from '../../public/participants'
 import type {
   SkillCatalogContent,

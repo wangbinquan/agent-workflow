@@ -89,9 +89,20 @@ export interface AuthenticatedAuthoritySnapshot {
     readonly status: 'active' | 'disabled' | 'invited'
   }>
   readonly source: Extract<PrincipalSource, 'session' | 'pat' | 'daemon'>
+  /** Already-resolved effective account permissions, narrowed by the token's matrix for `source: 'pat'`. */
   readonly permissions: ReadonlySet<Permission>
+  /**
+   * RFC-247 D2 — present only for `source: 'pat'`. Kept on the principal rather than re-read per request so the
+   * purpose gate is a field comparison instead of another database round trip on every call.
+   */
   readonly purpose?: PatPurpose
+  /**
+   * RFC-247 D16 — which token this is, for the call audit. Present only for `source: 'pat'`. The audit is keyed on
+   * the token rather than the user: two of someone's tokens doing different things is precisely the distinction an
+   * operator is trying to make when they open the log.
+   */
   readonly patId?: string
+  /** RFC-305 OCC/revalidation fence for role + per-account grants. */
   readonly authorityRevision?: number
 }
 

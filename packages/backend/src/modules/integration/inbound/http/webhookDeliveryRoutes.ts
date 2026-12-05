@@ -11,7 +11,8 @@ import { z } from 'zod'
 
 import { CodeHostEventTypeSchema, WEBHOOK_DELIVERY_STATUSES } from '@agent-workflow/shared'
 
-import { actorOf } from '@/auth/actor'
+import type { Actor } from '../../application/ports/actor'
+import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import { registerRoute } from '@/platform/http/routeRegistry'
 import { ConflictError, NotFoundError } from '@/platform/errors/domainErrors'
 import type { WebhookDeliveryRuntime } from '../../application/ports/webhookDeliveryRuntime'
@@ -99,7 +100,10 @@ export function mountWebhookDeliveryRoutes(
       const row = await runtime.queries.get(c.req.param('id'))
       if (!row) throw new NotFoundError('webhook-delivery-not-found', 'delivery not found')
       const effectDeliveryId = row.replayedFromDeliveryId ?? row.id
-      const terminalControl = await runtime.queries.terminalControl(effectDeliveryId, actorOf(c))
+      const terminalControl = await runtime.queries.terminalControl(
+        effectDeliveryId,
+        requestPrincipalOf<Actor>(c),
+      )
       return c.json({
         ...row,
         terminalControl,

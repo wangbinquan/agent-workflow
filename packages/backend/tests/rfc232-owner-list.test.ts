@@ -9,7 +9,7 @@ import { taskListItemsProjection } from '../src/modules/task-execution/infrastru
 import { composeOwnerIdentityQueries } from '@/modules/identity-access/composition/providerOperations'
 
 import { SYSTEM_USER_ID } from '@agent-workflow/shared'
-import { buildActor } from '../src/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { describeEachProvider } from './helpers/eachProvider'
 import {
   listScheduledTaskItems,

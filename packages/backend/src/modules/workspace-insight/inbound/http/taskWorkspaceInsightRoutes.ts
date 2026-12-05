@@ -9,7 +9,8 @@
 
 import type { Hono } from 'hono'
 import { structuralScopeSchema, type Config } from '@agent-workflow/shared'
-import { actorOf, type Actor } from '@/auth/actor'
+import type { Actor } from '../../application/ports/actor'
+import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import { registerRoute } from '@/platform/http/routeRegistry'
 import { NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import { safeJsonOrEmpty } from '@/platform/http/requestParsing'
@@ -137,7 +138,7 @@ export function mountTaskWorkspaceInsightRoutes(
     },
     async (c) => {
       // RFC-324 —— 观察者看得见任务，但推动任务是成员的事。
-      await operations.requireOperator(actorOf(c), c.req.param('id'))
+      await operations.requireOperator(requestPrincipalOf<Actor>(c), c.req.param('id'))
       const body = (await safeJsonOrEmpty(c.req.raw)) as { scope?: string } | null
       const scope = body?.scope ?? 'task'
       if (scope !== 'task') {
@@ -149,7 +150,7 @@ export function mountTaskWorkspaceInsightRoutes(
         throw new NotFoundError('task-not-found', `task '${id}' not found`)
       }
       const narrativeCfg = await deps.configuration.read()
-      await changeNarrativeAccess.requireMember(actorOf(c), task.id)
+      await changeNarrativeAccess.requireMember(requestPrincipalOf<Actor>(c), task.id)
       const state = await workspaceInsight.triggerChangeNarrative(task, {
         runtimeName: narrativeCfg.changeNarrativeRuntime ?? null,
         defaultRuntime: narrativeCfg.defaultRuntime ?? null,

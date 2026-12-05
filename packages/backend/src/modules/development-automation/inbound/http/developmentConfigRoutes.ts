@@ -4,8 +4,9 @@
 // only URL/body projection, transport status and the generic ACL transport.
 
 import type { AclResourceType } from '@agent-workflow/shared'
-import type { Hono } from 'hono'
-import { actorOf } from '@/auth/actor'
+import type { Hono, Context } from 'hono'
+import type { Actor } from '../../application/ports/actor'
+import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import type { DirectAuthorityBinding } from '@/modules/identity-access/public/participants'
 import type {
   DevelopmentConfigOperations,
@@ -84,8 +85,8 @@ function mountConfigResource(
   contexts: DirectAuthorityBinding,
 ): void {
   const descriptors = createDevelopmentConfigResourceDescriptors(operations)
-  const context = (c: Parameters<typeof actorOf>[0]) =>
-    contexts.authenticatedAuthorityForLegacyProjection(actorOf(c))
+  const context = (c: Context) =>
+    contexts.authenticatedAuthorityForLegacyProjection(requestPrincipalOf<Actor>(c))
   registerOperationRoute(app, {
     descriptor: descriptors.list,
     method: 'GET',
@@ -169,8 +170,8 @@ export function mountDevelopmentConfigRoutes(
     mountConfigResource(app, aclRoutes, binding, operations.resources[binding.kind], contexts)
   }
   const descriptors = createDevelopmentConfigSupplementalDescriptors(operations)
-  const context = (c: Parameters<typeof actorOf>[0]) =>
-    contexts.authenticatedAuthorityForLegacyProjection(actorOf(c))
+  const context = (c: Context) =>
+    contexts.authenticatedAuthorityForLegacyProjection(requestPrincipalOf<Actor>(c))
   registerOperationRoute(app, {
     descriptor: descriptors.readEmployeePlaybook,
     method: 'GET',

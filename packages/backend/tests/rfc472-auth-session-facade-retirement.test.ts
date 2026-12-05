@@ -14,7 +14,7 @@ import { beforeEach, describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import ts from 'typescript'
-import { buildActor } from '@/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
 import {
   admitDurableWorkOwner,

@@ -4,7 +4,7 @@ import {
   WorkflowDefinitionSchema,
   planCanonicalWorkflowLayout,
 } from '@agent-workflow/shared'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from '../application/ports/actor'
 import { ConflictError } from '@/platform/errors/domainErrors'
 
 export { QUARANTINED_FUSION_SKILL_ID }

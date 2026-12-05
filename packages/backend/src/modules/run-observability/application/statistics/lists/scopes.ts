@@ -16,7 +16,7 @@ import {
   type ObservationScopesQuery,
   type ObservationType,
 } from '@agent-workflow/shared'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from '../../ports/actor'
 import { requestOf } from '../../process/observationScope'
 import { tasklessScopeOf } from '../../process/scopeLoader'
 import { chunked, workflowNamesOf, type ProcessSources } from '../../process/sources'

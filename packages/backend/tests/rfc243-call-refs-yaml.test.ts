@@ -24,7 +24,7 @@ import { resolve } from 'node:path'
 import type { WorkflowDefinition } from '@agent-workflow/shared'
 import { workflowDefinitionToNameSelectors } from '@agent-workflow/shared'
 import { ulid } from 'ulid'
-import { buildActor, type Actor } from '../src/auth/actor'
+import { buildActor, type Actor } from './helpers/auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 

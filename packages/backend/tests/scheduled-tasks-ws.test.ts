@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 
 import type { ScheduledTaskWsMessage } from '@agent-workflow/shared'
-import { buildActor, type Actor } from '../src/auth/actor'
+import { buildActor, type Actor } from './helpers/auth/actor'
 import { describeEachProvider } from './helpers/eachProvider'
 import {
   resetBroadcastersForTests,

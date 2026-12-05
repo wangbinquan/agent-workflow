@@ -1,5 +1,5 @@
 import type { BundleResourceType, ResourceVisibility } from '@agent-workflow/shared'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from '../ports/actor'
 import type { CommandContext } from '@/modules/identity-access/public/participants'
 import type { PackageResourceKind } from '../../domain/resourceKinds'
 

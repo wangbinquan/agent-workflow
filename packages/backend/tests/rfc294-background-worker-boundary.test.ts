@@ -17,7 +17,7 @@ import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import type { StartTask } from '@agent-workflow/shared'
 
-import { buildActor } from '@/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { MrLaunchGuardCoordinator } from '@/modules/integration/application/mrLaunchGuard'
 import { MrTerminalControlWorker } from '@/modules/integration/application/mrTerminalControlWorker'

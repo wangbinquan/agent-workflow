@@ -8,7 +8,7 @@ import {
   type Task,
 } from '@agent-workflow/shared'
 import { resolveTaskUploadLimits } from '../launchConfiguration'
-import { type Actor } from '@/auth/actor'
+import type { Actor } from '../ports/actor'
 import { assertWorkflowLaunchInputs } from '@/modules/resource-catalog/public/queries'
 import { ConflictError, ValidationError } from '@/platform/errors/domainErrors'
 import type { TaskExecutionResourceAuthority } from '../ports/taskExecutionResourceSnapshots'

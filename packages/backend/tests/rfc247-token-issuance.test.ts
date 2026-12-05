@@ -12,7 +12,7 @@
 
 import { describe, expect, test } from 'bun:test'
 import { Hono, type MiddlewareHandler } from 'hono'
-import { buildActor, type Actor } from '@/auth/actor'
+import { buildActor, type Actor } from './helpers/auth/actor'
 import { errorHandler, ForbiddenError, ValidationError } from '@/platform/errors/domainErrors'
 import {
   registerRoute,

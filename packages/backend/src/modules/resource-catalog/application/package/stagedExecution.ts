@@ -2,7 +2,7 @@
 // packageable check and the export bytes taken once), moved here unchanged from composition/resourcePackageOperations.ts as
 // createResourcePackageStagedExecution; the id source is passed in (composition supplies ulid by default and hands the same
 // function to the application's id factory).
-import type { Actor } from '@/auth/actor'
+import type { Actor } from '../ports/actor'
 import type { CommandContext } from '@/modules/identity-access/public/participants'
 import { sha256Hex } from '@/platform/contracts/hash'
 import type {

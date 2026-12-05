@@ -23,7 +23,7 @@ import {
   parseIntentChangeset,
 } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import type { Actor } from '../src/auth/actor'
+import type { Actor } from './helpers/auth/actor'
 import { createRuntime, setRuntimeEnabled } from './helpers/runtimeRegistryApplication'
 import { RUNTIME_INVENTORY_RULE } from '@/modules/intent/application/dumpBuilder'
 import { emptySystemAgentOutputEvidence } from '@/modules/task-execution/application/systemAgentRun'

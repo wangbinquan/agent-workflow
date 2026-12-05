@@ -29,7 +29,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 import { SYSTEM_USER_ID } from '@agent-workflow/shared'
-import { buildActor, type Actor } from '../src/auth/actor'
+import { buildActor, type Actor } from './helpers/auth/actor'
 import {
   actorOfDirectAuthority,
   admitDaemonIdentity,
@@ -115,8 +115,11 @@ describeEachProvider('RFC-349 — PostgreSQL daemon 的系统身份', (harness) 
       'src/bootstrap/daemonModules/observation.ts',
       'src/bootstrap/daemonModules/providerCore.ts',
     ] as const
+    // RFC-642: the shared buildActor retired with `auth/actor.ts`; memory's actorFromAccount is the one actor
+    // composition left in production, so a root that hand-built an actor would have to call one of the two.
+    const handBuilds = /\b(?:buildActor|actorFromAccount)\(/
     const offenders = roots.filter((root) =>
-      readFileSync(resolve(import.meta.dir, '..', root), 'utf8').includes('buildActor('),
+      handBuilds.test(readFileSync(resolve(import.meta.dir, '..', root), 'utf8')),
     )
     expect(
       offenders,
@@ -145,7 +148,7 @@ describeEachProvider('RFC-349 — PostgreSQL daemon 的系统身份', (harness) 
       ),
     ).toContain('await admitDaemonIdentity(identityAccess)')
     expect(
-      source.includes('buildActor('),
+      /\b(?:buildActor|actorFromAccount)\(/.test(source),
       'daemon 组合根又手捏 actor 了 ⇒ 注册表不认它，交给 authorityFor / resourceAuthorityFor 必炸',
     ).toBe(false)
   })

@@ -1,6 +1,6 @@
 import type { Config } from '@agent-workflow/shared'
 
-import type { Actor } from '@/auth/actor'
+import type { Actor } from '../application/ports/actor'
 import { validateAgentLaunchShape } from '@/modules/task-execution/public/queries'
 import {
   assertTriggerPreflight,

@@ -27,7 +27,8 @@ import type {
   TaskActorRole,
 } from '@agent-workflow/shared'
 import type { Context, Hono } from 'hono'
-import { actorOf, type Actor } from '@/auth/actor'
+import type { Actor } from '../../application/ports/actor'
+import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import { registerRoute } from '@/platform/http/routeRegistry'
 import { verifiedBodyLimit } from '@/platform/http/verifiedBodyLimit'
 import type { ReviewAccessDecision } from '../../domain/reviewAccess'
@@ -184,7 +185,7 @@ export function mountReviewRoutes(
       // starved by unrelated global candidates.
       const out = await requireReviewOperations(operations).list({ ...q.data, unbounded: true })
       const visible = await operations.access.filterReviewSummaries({
-        actor: actorOf(c),
+        actor: requestPrincipalOf<Actor>(c),
         rows: out,
       })
       return c.json(visible.slice(0, q.data.limit))
@@ -205,7 +206,7 @@ export function mountReviewRoutes(
       // reviews. RFC-311's indexed count(*) shape remains intact, so the 15s
       // poll still avoids materializing doc_versions + three tables.
       return c.json({
-        count: await requireReviewOperations(operations).countPending(actorOf(c)),
+        count: await requireReviewOperations(operations).countPending(requestPrincipalOf<Actor>(c)),
       })
     },
   )
@@ -226,7 +227,7 @@ export function mountReviewRoutes(
     },
     async (c) => {
       const nodeRunId = c.req.param('nodeRunId')
-      const access = await ensureReviewVisible(operations, nodeRunId, actorOf(c))
+      const access = await ensureReviewVisible(operations, nodeRunId, requestPrincipalOf<Actor>(c))
       const detail = await requireReviewOperations(operations).detail({
         appHome,
         nodeRunId,
@@ -250,7 +251,7 @@ export function mountReviewRoutes(
     },
     async (c) => {
       const nodeRunId = c.req.param('nodeRunId')
-      await ensureReviewVisible(operations, nodeRunId, actorOf(c))
+      await ensureReviewVisible(operations, nodeRunId, requestPrincipalOf<Actor>(c))
       const versions = await requireReviewOperations(operations).listVersions(nodeRunId)
       if (versions.length === 0) {
         throw new NotFoundError(
@@ -273,7 +274,7 @@ export function mountReviewRoutes(
     },
     async (c) => {
       const nodeRunId = c.req.param('nodeRunId')
-      await ensureReviewVisible(operations, nodeRunId, actorOf(c))
+      await ensureReviewVisible(operations, nodeRunId, requestPrincipalOf<Actor>(c))
       const versionId = c.req.param('versionId')
       // RFC-013: returns body + comments for read-only historical view. The
       // helper validates the version belongs to `nodeRunId` so a caller can't
@@ -303,7 +304,7 @@ export function mountReviewRoutes(
     },
     async (c) => {
       const nodeRunId = c.req.param('nodeRunId')
-      await ensureReviewVisible(operations, nodeRunId, actorOf(c))
+      await ensureReviewVisible(operations, nodeRunId, requestPrincipalOf<Actor>(c))
       return c.json(
         await requireReviewOperations(operations).listRounds({
           appHome,
@@ -335,7 +336,7 @@ export function mountReviewRoutes(
       }
       // RFC-099 (D5/D7): any task member (or admin) may decide; record the
       // user id + role snapshot on the decision row.
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const role = await ensureReviewMember(operations, nodeRunId, actor)
       const result = await requireReviewOperations(operations).submitDecision({
         actor,
@@ -389,7 +390,7 @@ export function mountReviewRoutes(
           issues: parsed.error.issues,
         })
       }
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       await ensureReviewMember(operations, nodeRunId, actor)
       const result = await requireReviewOperations(operations).setSelection({
         nodeRunId,
@@ -426,7 +427,7 @@ export function mountReviewRoutes(
       }
       // RFC-099/RFC-340: record who commented and the relationship snapshot
       // (task role or node-scoped reviewer) used for this opinion.
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const { authorRole } = await requireReviewCommenter(operations, nodeRunId, actor)
       const comment = await requireReviewOperations(operations).addComment({
         appHome,
@@ -460,7 +461,7 @@ export function mountReviewRoutes(
           issues: parsed.error.issues,
         })
       }
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       // RFC-285 B6①：写门返回的角色快照连同 actor id 一起下传作者校验。
       const { access, authorRole } = await requireReviewCommenter(operations, nodeRunId, actor)
       const updated = await requireReviewOperations(operations).updateComment({
@@ -489,7 +490,7 @@ export function mountReviewRoutes(
     async (c) => {
       const nodeRunId = c.req.param('nodeRunId')
       const commentId = c.req.param('commentId')
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       const { access, authorRole } = await requireReviewCommenter(operations, nodeRunId, actor)
       if (!access.capabilities.canDeleteOwnComments && !access.capabilities.canManageAnyComments) {
         throw new ForbiddenError(

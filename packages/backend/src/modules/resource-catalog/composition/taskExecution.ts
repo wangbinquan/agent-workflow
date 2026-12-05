@@ -1,6 +1,6 @@
 // RFC-345 T4a — bootstrap binding for task-execution resource snapshots.
 
-import type { Actor } from '@/auth/actor'
+import type { Actor } from '../application/ports/actor'
 import type { PersistenceTx } from '@/platform/persistence/persistenceDb'
 import { createTaskExecutionResourceSnapshotInTx } from '../application/participants/taskExecutionResourceSnapshot'
 import {

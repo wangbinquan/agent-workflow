@@ -3,7 +3,7 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 // still executes four real statements and remains visible to a late recorder.
 // The original owner below is a frozen data/SQL oracle (70258c078f12ee35...),
 // with its opaque input branch copied verbatim and no new branch semantics.
-import { buildActor } from '@/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { createTaskOverviewQuery } from '@/modules/task-execution/infrastructure/taskOverviewQuery'
 import type { TaskOverviewQuery } from '@/modules/task-execution/application/ports/taskOverviewQuery'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'

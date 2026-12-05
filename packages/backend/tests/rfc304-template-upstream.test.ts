@@ -19,7 +19,7 @@ import { describeEachProvider } from './helpers/eachProvider'
 
 import { describe, expect, test } from 'bun:test'
 
-import type { Actor } from '../src/auth/actor'
+import type { Actor } from './helpers/auth/actor'
 import { createCapabilityTemplatePersistence } from '../src/modules/code-capability/infrastructure/capabilityTemplatePersistence'
 import { readUpstreamReport } from '../src/modules/code-capability/application/templateUpstreamStatus'
 import { createTemplateUpstreamPersistence } from '../src/modules/code-capability/infrastructure/templateUpstreamPersistence'

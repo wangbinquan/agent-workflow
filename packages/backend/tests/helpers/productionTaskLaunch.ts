@@ -21,7 +21,7 @@ import {
   SYSTEM_USER_ID,
 } from '@agent-workflow/shared'
 import { eq } from 'drizzle-orm'
-import { buildActor, type Actor } from '@/auth/actor'
+import { buildActor, type Actor } from './auth/actor'
 import {
   createIdentityAccessRuntime,
   composeIdentityAccess,

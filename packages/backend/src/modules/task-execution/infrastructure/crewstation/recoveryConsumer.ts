@@ -9,7 +9,7 @@
 // execution policy) → the platform operation under `recovery:<requestId>` →
 // wait for the platform result → AW's ordinary resume command → done. Every
 // path ends in a terminal journal state; nothing is reserved or deferred.
-import type { Actor } from '@/auth/actor'
+import type { Actor } from '../../application/ports/actor'
 import type { CrewStationBusinessExecution } from '@/platform/crewstation/businessExecution'
 import { isCrewStationApiError } from '@/platform/crewstation/platformApi'
 import type {

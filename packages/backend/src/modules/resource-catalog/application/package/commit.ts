@@ -18,7 +18,7 @@
 // 现在的执行者与判据在 `modules/resource-catalog/infrastructure/resourcePackageAtomicApply.ts` 与
 // `tests/rfc359-w14-unified-apply-journal-replay.test.ts`。
 
-import type { Actor } from '@/auth/actor'
+import type { Actor } from '../ports/actor'
 import {
   BundleSchema,
   type BundleOp,

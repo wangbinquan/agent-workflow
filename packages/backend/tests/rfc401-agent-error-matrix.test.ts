@@ -21,7 +21,7 @@ import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import { CreateAgentSchema, type ResourceBundle } from '@agent-workflow/shared'
 
-import { buildActor } from '@/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { composeIdentityAccess } from '@/modules/identity-access/composition'
 import type { DirectAuthenticatedAuthority } from '@/modules/identity-access/public/participants'

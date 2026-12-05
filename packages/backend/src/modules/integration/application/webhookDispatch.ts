@@ -12,7 +12,7 @@
 // 任务后各自启动 —— 双任务存活且 fires 链出孤儿。
 import { ulid } from 'ulid'
 
-import { type Actor } from '@/auth/actor'
+import type { Actor } from './ports/actor'
 import type {
   DelegatedRequestAuthorityFactory,
   RequestAuthority,

@@ -24,7 +24,7 @@ import {
   PROCESS_NO_SUBJECT,
   observationModelKey,
 } from '@agent-workflow/shared'
-import { buildActor, type Actor } from '@/auth/actor'
+import { buildActor, type Actor } from './helpers/auth/actor'
 import type { InsightAnalyses } from '@/modules/run-observability/application/process/insightAnalyses'
 import {
   OBSERVATION_HOST_TASK_CODE,

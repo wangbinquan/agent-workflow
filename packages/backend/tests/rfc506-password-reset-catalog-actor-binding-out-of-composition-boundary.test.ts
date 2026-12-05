@@ -20,7 +20,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import ts from 'typescript'
 
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './helpers/auth/actor'
 import { createResetUserPassword } from '@/modules/identity-access/application/commands/resetUserPassword'
 import type { QueryContext } from '@/modules/identity-access/public/participants'
 import { createIntentCatalogActorBinding } from '@/modules/intent/application/resourceCatalog'
@@ -83,7 +83,8 @@ const RESET_SURFACE = (_file: string, specifier: string): boolean =>
 /** `application/resourceCatalog.ts`'s imports before RFC-506 (the new function adds none). */
 const CATALOG_IMPORTS = [
   'import @agent-workflow/shared: AclResourceType, FileNode',
-  'import auth/actor: Actor',
+  // RFC-642: the legacy `auth/actor` import became this module's own actor port, in the same place.
+  `import ${IN}/application/ports/actor: Actor`,
   `import ${IA}/public/participants: DirectAuthenticatedAuthority, QueryContext`,
   'import modules/resource-catalog/public/queries: AgentQueries, McpQueries, PluginQueries, ResourceCatalogQuery, SkillFileQueries, SkillQueries, WorkflowQueries, WorkgroupQueries',
   'import modules/resource-catalog/public/types: AgentCatalogResource, GetAgentCatalogInput, GetMcpCatalogInput, GetPluginCatalogInput, GetSkillContentCatalogInput, GetWorkflowCatalogInput, GetWorkgroupCatalogInput, ListSkillFilesCatalogInput, McpCatalogResource, PluginCatalogResource, ReadSkillFileCatalogInput, ResourceCatalogCursor, ResourceSummary, SkillCatalogContent, WorkflowCatalogDetail, WorkgroupCatalogDetail',

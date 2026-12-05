@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './helpers/auth/actor'
 import type { MemoryScopeRef } from '@/modules/memory/public/types'
 import type { MemoryScopeAuthority } from '@/modules/memory/public/queries'
 import { composeSystemOverviewQuery } from '@/modules/system-operations/application/overview'

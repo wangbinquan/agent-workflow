@@ -8,7 +8,7 @@ import { expect, test } from 'bun:test'
 import type { CodeHostEvent } from '@agent-workflow/shared'
 
 import { describeEachProvider } from './helpers/eachProvider'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './helpers/auth/actor'
 import type {
   ScheduledTaskCreateRecord,
   ScheduledTaskPersistencePort,

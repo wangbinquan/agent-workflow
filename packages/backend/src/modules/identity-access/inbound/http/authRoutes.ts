@@ -13,7 +13,7 @@ import {
   type Config,
   type UserIdentity,
 } from '@agent-workflow/shared'
-import { actorOf } from '@/auth/actor'
+import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import { hashPassword, verifyPassword, verifyPasswordDummy } from '../../infrastructure/passwords'
 import type { AuthRuntime } from '../../application/authRuntime'
 import { hashAuthToken } from '../../domain/authToken'
@@ -29,7 +29,11 @@ import {
 } from '@/platform/errors/domainErrors'
 import { safeJsonOrEmpty } from '@/platform/http/requestParsing'
 import type { UpdateOwnProfile } from '../../application/commands/updateOwnProfile'
-import type { DirectAuthorityBinding, DirectCommandContextFactory } from '../../public/participants'
+import type {
+  DirectAuthorityBinding,
+  DirectCommandContextFactory,
+  AuthenticatedAuthoritySnapshot,
+} from '../../public/participants'
 import type { GetUserProfile } from '../../application/queries/getUserProfile'
 // RFC-285 B4：本文件原有一份同名 extractRawToken 私有副本（第二读点，含 ?token= query 支持），已收编进共享的
 // REST 入口、query 面退役；RFC-472 起这个唯一的 Bearer 读点在 identity-access 的 domain（RFC-639 起路由在模块内，直接取）。
@@ -145,7 +149,7 @@ export function mountAuthRoutes(
       summary: 'Whether the first administrator still needs creating',
     },
     async (c) => {
-      if (actorOf(c).source !== 'daemon') {
+      if (requestPrincipalOf<AuthenticatedAuthoritySnapshot>(c).source !== 'daemon') {
         throw new ForbiddenError('bootstrap-daemon-required', 'daemon bootstrap token required')
       }
       return c.json({ required: await auth.isBootstrapRequired() })
@@ -163,7 +167,7 @@ export function mountAuthRoutes(
       summary: 'Create the first administrator',
     },
     async (c) => {
-      if (actorOf(c).source !== 'daemon') {
+      if (requestPrincipalOf<AuthenticatedAuthoritySnapshot>(c).source !== 'daemon') {
         throw new ForbiddenError('bootstrap-daemon-required', 'daemon bootstrap token required')
       }
       const parsed = CreateBootstrapAdminBodySchema.safeParse(await safeJsonOrEmpty(c.req.raw))
@@ -231,7 +235,7 @@ export function mountAuthRoutes(
       summary: 'Current actor, sessions, PATs and identities',
     },
     async (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<AuthenticatedAuthoritySnapshot>(c)
       const identities = await bindings.listIdentitiesForUser(actor.user.id)
       const pats = await auth.listPatsForUser(actor.user.id)
       const profile = await identityAccess.getUserProfile.execute(actor.user.id)
@@ -263,7 +267,7 @@ export function mountAuthRoutes(
           issues: parsed.error.issues,
         })
       }
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<AuthenticatedAuthoritySnapshot>(c)
       const context = identityAccess.contexts.fromAuthority(
         identityAccess.directAuthority.authorityForLegacyProjection(actor),
         'http',
@@ -285,7 +289,7 @@ export function mountAuthRoutes(
       summary: 'Change the local password',
     },
     async (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<AuthenticatedAuthoritySnapshot>(c)
       if (await auth.isOidcManagedUser(actor.user.id)) {
         throw new ForbiddenError(
           'oidc-password-managed',
@@ -344,7 +348,7 @@ export function mountAuthRoutes(
       summary: 'List own sessions',
     },
     async (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<AuthenticatedAuthoritySnapshot>(c)
       return c.json(await auth.listActiveSessionsForUser(actor.user.id))
     },
   )
@@ -359,7 +363,7 @@ export function mountAuthRoutes(
       summary: 'Revoke one of own sessions',
     },
     async (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<AuthenticatedAuthoritySnapshot>(c)
       const ownerUserId = await auth.findSessionOwner(c.req.param('id'))
       // Unknown id and someone-else's id答 the SAME 403 — answering 404 for the
       // former turned this endpoint into an existence oracle: a logged-in user
@@ -386,7 +390,7 @@ export function mountAuthRoutes(
       summary: 'List own personal access tokens',
     },
     async (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<AuthenticatedAuthoritySnapshot>(c)
       return c.json(await auth.listPatsForUser(actor.user.id))
     },
   )
@@ -406,7 +410,7 @@ export function mountAuthRoutes(
       // catalog only had `资源:write`, so any token that could edit could also
       // delete, and an empty scope list silently meant "everything the owner
       // has". RFC-247 fixed both, which is what makes issuing safe again.
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<AuthenticatedAuthoritySnapshot>(c)
       if (!isMcpSurfaceEnabled(await deps.configuration.read())) {
         throw new ForbiddenError(
           'token-issuance-disabled',
@@ -461,7 +465,7 @@ export function mountAuthRoutes(
       summary: 'Recent calls made with your own tokens',
     },
     async (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<AuthenticatedAuthoritySnapshot>(c)
       return c.json(await bindings.listTokenAuditForUser(actor.user.id))
     },
   )
@@ -476,7 +480,7 @@ export function mountAuthRoutes(
       summary: 'Revoke one of own personal access tokens',
     },
     async (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<AuthenticatedAuthoritySnapshot>(c)
       const id = c.req.param('id')
       if ((await auth.findPatOwner(id)) !== actor.user.id) {
         throw new ForbiddenError('forbidden', 'PAT does not belong to current user')
@@ -496,7 +500,7 @@ export function mountAuthRoutes(
       summary: 'List own linked OIDC identities',
     },
     async (c) => {
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<AuthenticatedAuthoritySnapshot>(c)
       return c.json(await bindings.listIdentitiesForUser(actor.user.id))
     },
   )

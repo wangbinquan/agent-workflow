@@ -30,7 +30,7 @@ import {
   type ObservationOnlyKind,
   type ObservationType,
 } from '@agent-workflow/shared'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './helpers/auth/actor'
 import { describeEachProvider } from './helpers/eachProvider'
 import { person } from './helpers/processMetricsFakes'
 import {

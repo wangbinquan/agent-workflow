@@ -37,7 +37,7 @@ import type {
   ObservationUnitRedirect,
   ObservationUnitsQuery,
 } from '@agent-workflow/shared'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from '../ports/actor'
 import { ValidationError } from '@/platform/errors/domainErrors'
 import type { ProcessViewer } from '@/platform/contracts/processFacts'
 

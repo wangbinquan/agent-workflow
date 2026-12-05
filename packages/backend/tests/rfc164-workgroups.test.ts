@@ -17,7 +17,7 @@ import { deleteWorkgroup } from './helpers/resourceCatalogDeletion'
 
 import { agentFixture } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { buildActor } from '../src/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { beforeEach, describe, expect, test } from 'bun:test'
 import type { Hono } from 'hono'
 import { ulid } from 'ulid'

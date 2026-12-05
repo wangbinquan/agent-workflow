@@ -1,5 +1,5 @@
 import type { AclResourceType, ResourceAccess, ResourceGrantLevel } from '@agent-workflow/shared'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './ports/actor'
 import { ForbiddenError, NotFoundError } from '@/platform/errors/domainErrors'
 import {
   canEditAccess,

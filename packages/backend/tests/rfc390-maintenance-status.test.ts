@@ -3,7 +3,7 @@
 import { expect, test } from 'bun:test'
 import { Hono, type MiddlewareHandler } from 'hono'
 import { join } from 'node:path'
-import { buildActor } from '@/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { composeApplicationConfigurationBinding } from '@/modules/system-operations/composition/applicationConfiguration'
 import { mountMaintenanceRoutes } from '@/modules/system-operations/inbound/http/maintenanceRoutes'
 import { createUser } from './helpers/userFixture'

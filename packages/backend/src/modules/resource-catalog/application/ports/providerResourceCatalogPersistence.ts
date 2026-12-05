@@ -4,7 +4,7 @@ import type {
   ResourceVisibility,
   UserPublic,
 } from '@agent-workflow/shared'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './actor'
 import type { AclRow } from '../../domain/resourceAccess'
 import type { CatalogSelectorKind } from '../../domain/resourceKinds'
 import type { CatalogResourceRef } from '../../domain/resourceRef'

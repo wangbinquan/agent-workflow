@@ -1,7 +1,7 @@
 // RFC-364: a real shared coordinator must linearize catalog writes and all seven diagnostics calls.
 import { describe, expect, test } from 'bun:test'
 import type { Mcp } from '@agent-workflow/shared'
-import { buildActor } from '@/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import {
   AuthorityClaimRegistry,
   DirectOperationContextFactory,

@@ -12,7 +12,7 @@ import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import type { MemoryWsMessage } from '@agent-workflow/shared'
 
-import { buildActor, type Actor } from '@/auth/actor'
+import { buildActor, type Actor } from './helpers/auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type {
   AuthenticatedPrincipal,

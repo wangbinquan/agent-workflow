@@ -22,7 +22,7 @@ import { join } from 'node:path'
 import { readTaskFixtures, workflowFixture } from './helpers/model'
 
 import type { TriggerContext } from '@agent-workflow/shared'
-import { buildActor, type Actor } from '../src/auth/actor'
+import { buildActor, type Actor } from './helpers/auth/actor'
 import { createInMemoryDb, type DbClient } from '../src/db/client'
 import type { ExecutionInvoker } from '../src/modules/task-execution/public/commands'
 import { launchTestTask, type TestTaskLaunchOptions } from './helpers/productionTaskLaunch'

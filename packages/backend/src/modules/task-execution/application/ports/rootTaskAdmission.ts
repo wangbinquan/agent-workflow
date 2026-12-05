@@ -13,7 +13,7 @@ import {
   type WorkgroupRuntimeConfig,
 } from '@agent-workflow/shared'
 import { type TaskSubject } from '../../domain/taskSubject'
-import { type Actor } from '@/auth/actor'
+import type { Actor } from './actor'
 import type { TaskExecutionIntentSource } from '../../domain/executionIntent'
 import { type TaskLaunchProvenance } from '../../domain/taskLaunchOrigin'
 

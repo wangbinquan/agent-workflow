@@ -1160,7 +1160,7 @@ describe('RFC-287 G7 —— 定时触发与手动启动同一套语义', () => {
     const { composeDeferredRepositoryPreparation } =
       await import('@/modules/task-execution/composition/deferredRepositoryPreparation')
     const { createTestTaskDriveCoordinator } = await import('./helpers/legacyTaskDrive')
-    const { buildActor } = await import('../src/auth/actor')
+    const { buildActor } = await import('./helpers/auth/actor')
 
     const db2 = createInMemoryDb()
     const s = await seed(db2)

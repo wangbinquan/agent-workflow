@@ -4,7 +4,7 @@
 // 数字员工参与者；Resource Catalog 把每一次 ACL 与内容读绑定到这一个句柄与这一对已准入的 authority。
 // SQLite 侧此前经 dbTxSync 的同步绑定（`inTransaction(tx: DbTxSync, pair)`）随之退役。
 
-import type { Actor } from '@/auth/actor'
+import type { Actor } from '../application/ports/actor'
 import type { DigitalEmployeeIntegrationTriggerParticipant } from '@/modules/digital-employee/public/participants'
 import type { PersistenceTx } from '@/platform/persistence/persistenceDb'
 import {

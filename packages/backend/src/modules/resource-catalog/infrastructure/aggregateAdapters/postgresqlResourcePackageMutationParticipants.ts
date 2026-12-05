@@ -26,7 +26,7 @@ export type {
 import { decodeBundleIdentityRef, type ResourceVisibility } from '@agent-workflow/shared'
 import { and, eq, inArray } from 'drizzle-orm'
 import { ulid } from 'ulid'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from '../../application/ports/actor'
 import { ConflictError, ValidationError } from '@/platform/errors/domainErrors'
 import type {
   ResourcePackageHumanMemberMapping,

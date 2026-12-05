@@ -5,7 +5,7 @@
 // 由 composition 装配；本模块不认识 provider、不认识 legacy 校验器文件。
 
 import type { WorkflowDefinition, WorkflowValidationIssue } from '@agent-workflow/shared'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './actor'
 import type { WorkflowValidationCandidateOverlays } from '@/modules/resource-catalog/public/types'
 
 export interface IntentWorkflowGraphValidationPort {

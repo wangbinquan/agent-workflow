@@ -29,7 +29,7 @@
 import { describe, expect, test } from 'bun:test'
 import { Hono, type MiddlewareHandler } from 'hono'
 import { SYSTEM_DOMAIN_POINTS, type Permission } from '@agent-workflow/shared'
-import { buildActor } from '@/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { errorHandler } from '@/platform/errors/domainErrors'
 import { lookupRouteMeta, routeMetaGate, type RouteMeta } from '@/platform/http/routeRegistry'
 import { mountFusionRoutes } from '@/modules/knowledge-evolution/inbound/fusionRoutes'

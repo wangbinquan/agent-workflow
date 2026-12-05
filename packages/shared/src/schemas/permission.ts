@@ -1264,8 +1264,9 @@ export const MANAGER_PRESET_MISSING_PERMISSIONS: ReadonlyArray<Permission> = Obj
 )
 
 // -----------------------------------------------------------------------------
-// RFC-247 — token grant resolution. THE formula; auth/actor.ts calls this and
-// does not reimplement any part of it.
+// RFC-247 — token grant resolution. THE formula; identity-access's principal
+// projections (and, since RFC-642 retired auth/actor.ts, memory's actorFromAccount)
+// call this and do not reimplement any part of it.
 // -----------------------------------------------------------------------------
 
 export interface ResolveTokenPermissionsInput {

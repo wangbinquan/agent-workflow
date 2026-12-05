@@ -62,7 +62,7 @@ import {
   type ActualScope,
   type ActualUnit,
 } from '@/modules/run-observability/domain/process/actualSpend'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './helpers/auth/actor'
 import {
   PROCESS_FACT_ID_BATCH,
   type ProcessEmployeeCaseRow,

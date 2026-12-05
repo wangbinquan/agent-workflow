@@ -11,7 +11,7 @@ import { join } from 'node:path'
 import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 
-import { buildActor } from '@/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { createAuthRuntimeFor, createTokenCallAudit } from '@/modules/identity-access/composition'
 import { mapBootstrapConstraint } from '@/modules/identity-access/infrastructure/authPersistence'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'

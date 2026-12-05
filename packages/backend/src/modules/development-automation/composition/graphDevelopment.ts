@@ -42,7 +42,7 @@ import {
 } from '../application/graph-development/employeeType'
 import { mountGraphDesignRoutes } from '../infrastructure/http/graphDesignRoutes'
 import type { Hono } from 'hono'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from '../application/ports/actor'
 import { createEmployeeWorkspacePersistence } from '../infrastructure/employeeWorkspacePersistence'
 import { createEmployeePlatformWorkItemPersistence } from '../infrastructure/employeePlatformWorkItemPersistence'
 import { createDevelopmentEmployeeCaseWorkspaceDetailReader } from './digitalEmployeeWorkspace'

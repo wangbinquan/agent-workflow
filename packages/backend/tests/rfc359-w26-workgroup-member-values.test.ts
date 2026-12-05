@@ -26,7 +26,7 @@ import {
   type IntentOp,
   type WorkgroupDraftMember,
 } from '@agent-workflow/shared'
-import { buildActor } from '@/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { composeIdentityAccess } from '@/modules/identity-access/composition'
 import type { IntentApplyInput } from '@/modules/intent/application/ports/intentApplyOperations'
 import type { IntentManifestEntry } from '@/modules/intent/application/manifest'

@@ -5,7 +5,7 @@
 // routes go through the task-execution launch participant and the scheduled-task scheduler validates an already
 // authorized Resource Catalog snapshot (`assertWorkflowSnapshotLaunchable`, still in `services/taskLaunchGate.ts`) — so
 // it lives with the tests that pin the gate.
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { canViewResource } from '@/modules/resource-catalog/composition/resourceAcl'
 import { assertNotBuiltin } from '@/modules/resource-catalog/public/types'

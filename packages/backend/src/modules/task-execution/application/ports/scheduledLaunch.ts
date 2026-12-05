@@ -3,7 +3,7 @@
 // （public 面不携带 legacy `Actor` 与函数类型），task-execution 也不认识定时任务的类型。
 import type { ScheduledLaunchKind } from '@agent-workflow/shared'
 
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './actor'
 import type { ResourceRequestContext } from '@/modules/resource-catalog/public/participants'
 import type { TaskExecutionResourceBinding } from './taskExecutionResourceSnapshots'
 

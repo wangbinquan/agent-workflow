@@ -5,7 +5,7 @@
 // error 进 INTENT.md、触发一轮图修复、在确认页提示，但不阻断提交。
 
 import type { IntentChangeset, WorkflowValidationIssue } from '@agent-workflow/shared'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './ports/actor'
 import { createLogger } from '@/platform/logging/logger'
 import {
   buildIntentGraphCandidates,

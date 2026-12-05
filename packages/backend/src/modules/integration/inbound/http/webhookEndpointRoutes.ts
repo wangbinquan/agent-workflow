@@ -5,7 +5,8 @@
 // RFC-437：自 routes/webhookEndpoints.ts 归入 integration 的 inbound/http。
 import type { Hono } from 'hono'
 
-import { actorOf } from '@/auth/actor'
+import type { Actor } from '../../application/ports/actor'
+import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import { registerRoute } from '@/platform/http/routeRegistry'
 import {
   createWebhookEndpoint,
@@ -36,7 +37,7 @@ export function mountWebhookEndpointRoutes(
       tokenAccess: 'allow',
       summary: 'List webhook ingress endpoints (RFC-257/260)',
     },
-    async (c) => c.json(await listWebhookEndpoints(svcDeps, actorOf(c))),
+    async (c) => c.json(await listWebhookEndpoints(svcDeps, requestPrincipalOf<Actor>(c))),
   )
 
   registerRoute(
@@ -50,7 +51,11 @@ export function mountWebhookEndpointRoutes(
     },
     async (c) =>
       c.json(
-        await createWebhookEndpoint(svcDeps, actorOf(c), await safeJsonOrThrowInvalid(c.req.raw)),
+        await createWebhookEndpoint(
+          svcDeps,
+          requestPrincipalOf<Actor>(c),
+          await safeJsonOrThrowInvalid(c.req.raw),
+        ),
         201,
       ),
   )
@@ -64,7 +69,8 @@ export function mountWebhookEndpointRoutes(
       tokenAccess: 'allow',
       summary: 'Get one webhook ingress endpoint',
     },
-    async (c) => c.json(await getWebhookEndpoint(svcDeps, actorOf(c), c.req.param('id'))),
+    async (c) =>
+      c.json(await getWebhookEndpoint(svcDeps, requestPrincipalOf<Actor>(c), c.req.param('id'))),
   )
 
   registerRoute(
@@ -80,7 +86,7 @@ export function mountWebhookEndpointRoutes(
       c.json(
         await updateWebhookEndpoint(
           svcDeps,
-          actorOf(c),
+          requestPrincipalOf<Actor>(c),
           c.req.param('id'),
           await safeJsonOrThrowInvalid(c.req.raw),
         ),
@@ -111,7 +117,10 @@ export function mountWebhookEndpointRoutes(
       tokenAccess: 'never',
       summary: 'Rotate the verification secret (returns the new secret ONCE)',
     },
-    async (c) => c.json(await rotateWebhookEndpointSecret(svcDeps, actorOf(c), c.req.param('id'))),
+    async (c) =>
+      c.json(
+        await rotateWebhookEndpointSecret(svcDeps, requestPrincipalOf<Actor>(c), c.req.param('id')),
+      ),
   )
 
   registerRoute(
@@ -124,6 +133,12 @@ export function mountWebhookEndpointRoutes(
       summary: 'Rotate the URL token (GitLab must be re-pointed at the new URL)',
     },
     async (c) =>
-      c.json(await rotateWebhookEndpointUrlToken(svcDeps, actorOf(c), c.req.param('id'))),
+      c.json(
+        await rotateWebhookEndpointUrlToken(
+          svcDeps,
+          requestPrincipalOf<Actor>(c),
+          c.req.param('id'),
+        ),
+      ),
   )
 }

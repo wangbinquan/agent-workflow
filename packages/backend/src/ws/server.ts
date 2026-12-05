@@ -26,8 +26,10 @@
 
 import type { ServerWebSocket } from 'bun'
 import { type WsControlMessage, WsClientControlMessageSchema } from '@agent-workflow/shared'
-import type { Actor } from '@/auth/actor'
-import type { DirectRequestAuthority } from '@/modules/identity-access/public/participants'
+import type {
+  DirectRequestAuthority,
+  AuthenticatedAuthoritySnapshot as Actor,
+} from '@/modules/identity-access/public/participants'
 import type {
   RealtimeCredential,
   RealtimeIdentityAccess,

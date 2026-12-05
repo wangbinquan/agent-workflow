@@ -44,7 +44,7 @@ import {
   collectWorkgroupCallRefs,
   extractWorkflowAgentRefs,
 } from '@agent-workflow/shared'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './ports/actor'
 import { NotFoundError } from '@/platform/errors/domainErrors'
 import { pickCallTarget } from '@agent-workflow/shared'
 import { platformOnlyResourceTypes } from '@/modules/intent/domain/teaching/platformMap'

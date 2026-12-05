@@ -52,7 +52,7 @@ import type {
   IntentPersistence,
 } from '../src/modules/intent/application/ports/intentPersistence'
 import { ulid } from 'ulid'
-import type { Actor } from '../src/auth/actor'
+import type { Actor } from './helpers/auth/actor'
 import { createAgent } from './helpers/model/resourceWrites'
 import { applyIntentChangeset } from './helpers/intentApply'
 import { createAgentExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'

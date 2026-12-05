@@ -1,5 +1,5 @@
 import type { ResourceGrantLevel, ResourceVisibility } from '@agent-workflow/shared'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from '../ports/actor'
 import { resolveAccessFrom, resourceAclAudienceAuthority } from '../../domain/resourceAccess'
 import type { ResourceRequestContext } from '../../public/participants'
 import type { ResourceMemoryScopeRef, ResourceScopeAccess } from '../../public/types'

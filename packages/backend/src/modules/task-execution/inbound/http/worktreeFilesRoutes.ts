@@ -16,7 +16,8 @@
 import { isTaskWorkspaceUnbound } from '@agent-workflow/shared'
 import { extname, isAbsolute, resolve, sep } from 'node:path'
 import type { Hono } from 'hono'
-import { actorOf, type Actor } from '@/auth/actor'
+import type { Actor } from '../../application/ports/actor'
+import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import type {
   TaskWorktreeLocator,
   TaskWorktreeLocation,
@@ -78,7 +79,7 @@ export function mountWorktreeFilesRoutes(app: Hono, deps: WorktreeFilesRouteDeps
       // /api/tasks/:id/* visibility middleware, so it must run its own gate — an
       // RFC-005-era single-user route that never got the multi-user check.
       // RFC-285 B1：不可见与不存在同形 404（字节同上面的 missing 分支）。
-      const actor = actorOf(c)
+      const actor = requestPrincipalOf<Actor>(c)
       if (!(await deps.canViewTask(actor, task))) {
         throw new NotFoundError('task-not-found', `task '${taskId}' not found`)
       }

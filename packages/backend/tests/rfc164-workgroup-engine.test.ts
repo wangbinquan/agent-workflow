@@ -47,7 +47,7 @@ import {
   WorkgroupSchema,
   type WorkgroupRuntimeConfig,
 } from '@agent-workflow/shared'
-import { buildActor, type Actor } from '../src/auth/actor'
+import { buildActor, type Actor } from './helpers/auth/actor'
 import { TASK_CHANNEL, taskBroadcaster } from '../src/ws/broadcaster'
 
 import { createSession } from './helpers/auth/sessionStore'

@@ -19,7 +19,7 @@ import {
   type ObservationActual,
   type ObservationSpend,
 } from '@agent-workflow/shared'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './helpers/auth/actor'
 import type { CallScope, CallStore } from '@/modules/run-observability/application/ports/callStore'
 import { createActualSpend } from '@/modules/run-observability/application/process/actualSpend'
 import { spendOfBuckets } from '@/modules/run-observability/domain/process/actualSpend'

@@ -1,4 +1,4 @@
-import type { Actor } from '@/auth/actor'
+import type { Actor } from '../application/ports/actor'
 import {
   inspectDigitalEmployeeHumanReviewSnapshot,
   readDigitalEmployeeExecutionMetadata,

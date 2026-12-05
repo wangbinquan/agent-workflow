@@ -3,7 +3,7 @@ import { deleteAgent } from './helpers/resourceCatalogDeletion'
 // In-memory SQLite via createInMemoryDb — no daemon spawn needed.
 
 import { patchAgentFixture, workflowFixture } from './helpers/model'
-import { buildActor } from '../src/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { beforeEach, expect, test } from 'bun:test'
 import type { Hono } from 'hono'
 import { ulid } from 'ulid'

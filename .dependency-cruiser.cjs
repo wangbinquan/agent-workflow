@@ -142,7 +142,7 @@ module.exports = {
       name: 'no-auth-to-services',
       severity: 'error',
       comment:
-        'auth/ sits below services (60 service files import auth/actor). ' +
+        'auth/ sat below services (service files imported auth/actor; services/ and auth/actor.ts are both gone, RFC-642). ' +
         'auth importing services closes the loop one edge at a time; policy ' +
         'logic that is authentication-domain belongs IN auth/.',
       from: { path: '^packages/backend/src/auth/' },

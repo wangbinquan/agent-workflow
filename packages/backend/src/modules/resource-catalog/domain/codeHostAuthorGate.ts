@@ -19,10 +19,10 @@ import {
   type WorkflowDefinition,
 } from '@agent-workflow/shared'
 import { ForbiddenError } from '@/platform/errors/domainErrors'
-import type { Actor } from '@/auth/actor'
+import type { ResourceAclActorProjection } from './resourceAccess'
 
 export type CodeHostAuthorPrincipal =
-  | { kind: 'actor'; actor: Actor }
+  | { kind: 'actor'; actor: ResourceAclActorProjection }
   /** RFC-231 copy path: duplicates one stored revision verbatim (see RFC-253 D21). */
   | { kind: 'verbatim-copy' }
   | { kind: 'system'; reason: string }

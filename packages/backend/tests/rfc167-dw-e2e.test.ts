@@ -35,7 +35,7 @@ import {
   initialDwState,
   WorkflowDefinitionSchema,
 } from '@agent-workflow/shared'
-import { buildActor } from '../src/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { createInMemoryDb, type DbClient } from '../src/db/client'
 import { seedTestDefaultOpencodeRuntime } from './helpers/executionRuntimeFixture'
 import { createResumeEngine } from './helpers/resumeEngine'

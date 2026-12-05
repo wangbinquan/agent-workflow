@@ -23,7 +23,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 
-import { buildActor } from '../src/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { createSession } from './helpers/auth/sessionStore'
 import { projectVisibleRowsWithAccess } from '../src/modules/resource-catalog/composition/resourceAcl'
 import {

@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'bun:test'
 import { Hono, type Context } from 'hono'
 import { TaskChildrenPageSchema, type TaskChildrenPage } from '@agent-workflow/shared'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from './helpers/auth/actor'
 import { createTaskChildrenQuery } from '@/modules/task-execution/application/taskChildren'
 import { createTaskChildrenRead } from '@/modules/task-execution/infrastructure/taskChildrenRead'
 import {

@@ -28,7 +28,8 @@ const BINDINGS = ['inbound/http/codeRoutes.ts', 'inbound/http/capabilityTemplate
 const TRANSPORT_ALLOWLIST = new Set([
   'hono',
   '@agent-workflow/shared',
-  '@/auth/actor',
+  // RFC-642: the request principal accessor replaced the legacy `@/auth/actor` (the actor type is this module's port).
+  '@/platform/http/requestPrincipal',
   // RFC-640: the route registry moved into platform/http.
   '@/platform/http/routeRegistry',
   '@/platform/errors/domainErrors',

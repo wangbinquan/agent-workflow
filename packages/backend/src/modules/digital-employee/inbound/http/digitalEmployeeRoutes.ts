@@ -3,10 +3,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { CaseMembers, ResourceAccess, UpdateMembersBody } from '@agent-workflow/shared'
 import { UpdateMembersBodySchema } from '@agent-workflow/shared'
-import type { Hono } from 'hono'
+import type { Hono, Context } from 'hono'
 import { z } from 'zod'
 
-import { actorOf, type Actor } from '@/auth/actor'
+import type { Actor } from '../../application/ports/actor'
+import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import { registerRoute } from '@/platform/http/routeRegistry'
 import type { DigitalEmployeeModule } from '../../application/ports/digitalEmployeeModule'
 import {
@@ -40,11 +41,11 @@ function parseEmployeeTypeRef(value: string): {
   return { typeId: value.slice(0, at), revision }
 }
 
-function actorId(c: Parameters<typeof actorOf>[0]): string | null {
-  return actorOf(c).user.id
+function actorId(c: Context): string | null {
+  return requestPrincipalOf<Actor>(c).user.id
 }
 
-function actorForToolAuthoring(c: Parameters<typeof actorOf>[0], body: unknown) {
+function actorForToolAuthoring(c: Context, body: unknown) {
   const parsed = z
     .object({ implementation: z.object({ kind: z.string() }).passthrough() })
     .passthrough()
@@ -55,7 +56,7 @@ function actorForToolAuthoring(c: Parameters<typeof actorOf>[0], body: unknown) 
     })
   }
   const toolKind = parsed.data.implementation.kind
-  const actor = actorOf(c)
+  const actor = requestPrincipalOf<Actor>(c)
   if (toolKind === 'program' && !actor.permissions.has('scripts:author')) {
     throw new ForbiddenError(
       'scripts-author-required',
@@ -149,8 +150,8 @@ export function mountDigitalEmployeeRoutes(
   module: DigitalEmployeeModule,
 ): void {
   const maxUploadBytes = 32 * 1024 * 1024
-  const adapterVisibilitySubject = (c: Parameters<typeof actorOf>[0]) =>
-    persistence.adapterVisibilitySubject(actorOf(c))
+  const adapterVisibilitySubject = (c: Context) =>
+    persistence.adapterVisibilitySubject(requestPrincipalOf<Actor>(c))
 
   // RFC-317 T8 / findings.md ACL-02 —— 员工定义是第 13 类 ACL 资源。
   //
@@ -162,14 +163,18 @@ export function mountDigitalEmployeeRoutes(
   const visibleEmployees = async <
     T extends { id: string; ownerUserId: string | null; visibility: 'private' | 'public' },
   >(
-    c: Parameters<typeof actorOf>[0],
+    c: Context,
     rows: readonly T[],
   ): Promise<Array<T & { access: ResourceAccess }>> =>
-    persistence.projectVisibleRowsWithAccess(actorOf(c), 'employee_definition', rows)
+    persistence.projectVisibleRowsWithAccess(
+      requestPrincipalOf<Actor>(c),
+      'employee_definition',
+      rows,
+    )
 
   /** 详情/写路径共用：不可见 ⇒ 404 与不存在同形（RFC-248 H9 反枚举）。 */
   const loadVisibleEmployee = async (
-    c: Parameters<typeof actorOf>[0],
+    c: Context,
     id: string,
   ): Promise<{
     id: string
@@ -181,7 +186,11 @@ export function mountDigitalEmployeeRoutes(
     if (row === null) {
       throw new NotFoundError('employee-definition-not-found', 'digital employee not found')
     }
-    const [visible] = await persistence.filterVisibleRows(actorOf(c), 'employee_definition', [row])
+    const [visible] = await persistence.filterVisibleRows(
+      requestPrincipalOf<Actor>(c),
+      'employee_definition',
+      [row],
+    )
     if (visible === undefined) {
       throw new NotFoundError('employee-definition-not-found', 'digital employee not found')
     }
@@ -195,11 +204,15 @@ export function mountDigitalEmployeeRoutes(
    * 所以这条路由整体归内容写。返回当前行与判定，供调用方做改名围栏。
    */
   const requireEditableEmployee = async (
-    c: Parameters<typeof actorOf>[0],
+    c: Context,
     id: string,
   ): Promise<{ name: string; access: ResourceAccess }> => {
     const row = await loadVisibleEmployee(c, id)
-    const access = await persistence.requireResourceEdit(actorOf(c), 'employee_definition', row)
+    const access = await persistence.requireResourceEdit(
+      requestPrincipalOf<Actor>(c),
+      'employee_definition',
+      row,
+    )
     return { name: row.name, access }
   }
 
@@ -207,65 +220,70 @@ export function mountDigitalEmployeeRoutes(
   // 同样只在 transport 层做一次。平台目录工具没有 DB 行：投影为 builtin / public，
   // 可见但任何写都 403 `builtin-readonly`（D9）。
   type ToolAclRow = NonNullable<Awaited<ReturnType<DigitalEmployeeModule['queries']['getToolAcl']>>>
-  const loadVisibleTool = async (
-    c: Parameters<typeof actorOf>[0],
-    toolId: string,
-  ): Promise<ToolAclRow> => {
+  const loadVisibleTool = async (c: Context, toolId: string): Promise<ToolAclRow> => {
     const row = await module.queries.getToolAcl(toolId)
     if (row === null) {
       throw new NotFoundError('employee-tool-not-found', 'tool registration not found')
     }
     if (row.builtin) return row
-    const [visible] = await persistence.filterVisibleRows(actorOf(c), 'employee_tool', [row])
+    const [visible] = await persistence.filterVisibleRows(
+      requestPrincipalOf<Actor>(c),
+      'employee_tool',
+      [row],
+    )
     if (visible === undefined) {
       throw new NotFoundError('employee-tool-not-found', 'tool registration not found')
     }
     return visible
   }
   const requireEditableTool = async (
-    c: Parameters<typeof actorOf>[0],
+    c: Context,
     toolId: string,
   ): Promise<{ row: ToolAclRow; access: ResourceAccess }> => {
     const row = await loadVisibleTool(c, toolId)
     assertEmployeeToolWritable(row)
-    const access = await persistence.requireResourceEdit(actorOf(c), 'employee_tool', row)
+    const access = await persistence.requireResourceEdit(
+      requestPrincipalOf<Actor>(c),
+      'employee_tool',
+      row,
+    )
     return { row, access }
   }
-  const requireGovernableTool = async (
-    c: Parameters<typeof actorOf>[0],
-    toolId: string,
-  ): Promise<ToolAclRow> => {
+  const requireGovernableTool = async (c: Context, toolId: string): Promise<ToolAclRow> => {
     const row = await loadVisibleTool(c, toolId)
     assertEmployeeToolWritable(row)
-    await persistence.requireResourceGovern(actorOf(c), 'employee_tool', row)
+    await persistence.requireResourceGovern(requestPrincipalOf<Actor>(c), 'employee_tool', row)
     return row
   }
 
   type JobTemplateAclRow = NonNullable<
     Awaited<ReturnType<DigitalEmployeeModule['queries']['getJobTemplateAcl']>>
   >
-  const loadVisibleJobTemplate = async (
-    c: Parameters<typeof actorOf>[0],
-    id: string,
-  ): Promise<JobTemplateAclRow> => {
+  const loadVisibleJobTemplate = async (c: Context, id: string): Promise<JobTemplateAclRow> => {
     const row = await module.queries.getJobTemplateAcl(id)
     if (row === null) {
       throw new NotFoundError('employee-job-template-not-found', 'job template not found')
     }
-    const [visible] = await persistence.filterVisibleRows(actorOf(c), 'employee_job_template', [
-      row,
-    ])
+    const [visible] = await persistence.filterVisibleRows(
+      requestPrincipalOf<Actor>(c),
+      'employee_job_template',
+      [row],
+    )
     if (visible === undefined) {
       throw new NotFoundError('employee-job-template-not-found', 'job template not found')
     }
     return visible
   }
   const requireEditableJobTemplate = async (
-    c: Parameters<typeof actorOf>[0],
+    c: Context,
     id: string,
   ): Promise<{ row: JobTemplateAclRow; access: ResourceAccess }> => {
     const row = await loadVisibleJobTemplate(c, id)
-    const access = await persistence.requireResourceEdit(actorOf(c), 'employee_job_template', row)
+    const access = await persistence.requireResourceEdit(
+      requestPrincipalOf<Actor>(c),
+      'employee_job_template',
+      row,
+    )
     return { row, access }
   }
   // 只取改名围栏要比对的那一个字符串字段；用 zod 而不是 `as` 转型（routes-no-cast 守卫）。
@@ -374,7 +392,7 @@ export function mountDigitalEmployeeRoutes(
       },
       async (c) => {
         // RFC-330 D19 —— 可见 = 发起人 ∪ 成员 ∪ tasks:read:all ∪ bypass；否则 404 同形。
-        const row = await loadVisibleCase(runtime, actorOf(c), c.req.param('id'))
+        const row = await loadVisibleCase(runtime, requestPrincipalOf<Actor>(c), c.req.param('id'))
         return jsonDocumentResponse((await runtime.queries.getCase(row.id)).projectionJson)
       },
     )
@@ -390,7 +408,7 @@ export function mountDigitalEmployeeRoutes(
         summary: 'List employee case members',
       },
       async (c) => {
-        const actor = actorOf(c)
+        const actor = requestPrincipalOf<Actor>(c)
         const row = await loadVisibleCase(runtime, actor, c.req.param('id'))
         return c.json(await persistence.getCaseMembers(actor, runtime, row))
       },
@@ -409,7 +427,7 @@ export function mountDigitalEmployeeRoutes(
         summary: 'Replace employee case members or transfer its owner',
       },
       async (c) => {
-        const actor = actorOf(c)
+        const actor = requestPrincipalOf<Actor>(c)
         const parsed = UpdateMembersBodySchema.safeParse(await safeJsonOrEmpty(c.req.raw))
         if (!parsed.success) {
           throw new ValidationError('members-invalid', 'invalid members payload', {
@@ -479,7 +497,11 @@ export function mountDigitalEmployeeRoutes(
           )
         }
         const body = parsed.data
-        const row = await requireCaseOperator(runtime, actorOf(c), c.req.param('id'))
+        const row = await requireCaseOperator(
+          runtime,
+          requestPrincipalOf<Actor>(c),
+          c.req.param('id'),
+        )
         return c.json({
           previewToken: await runtime.commands.previewPolicyUpgrade(
             row.id,
@@ -512,7 +534,7 @@ export function mountDigitalEmployeeRoutes(
         const body = parsed.data
         await requireCaseOperator(
           runtime,
-          actorOf(c),
+          requestPrincipalOf<Actor>(c),
           runtime.queries.peekPolicyUpgradeCaseId(body.previewToken),
         )
         const document = await runtime.commands.applyPolicyUpgrade(body.previewToken)
@@ -536,7 +558,11 @@ export function mountDigitalEmployeeRoutes(
         summary: 'Resume a blocked employee case after its blocker was resolved',
       },
       async (c) => {
-        const row = await requireCaseOperator(runtime, actorOf(c), c.req.param('id'))
+        const row = await requireCaseOperator(
+          runtime,
+          requestPrincipalOf<Actor>(c),
+          c.req.param('id'),
+        )
         const document = await runtime.commands.resume(row.id)
         return jsonDocumentResponse(document.projectionJson)
       },
@@ -565,7 +591,11 @@ export function mountDigitalEmployeeRoutes(
           throw new ValidationError('employee-terminal-kind-invalid', 'invalid terminal kind')
         }
         const body = parsed.data
-        const row = await requireCaseOperator(runtime, actorOf(c), c.req.param('id'))
+        const row = await requireCaseOperator(
+          runtime,
+          requestPrincipalOf<Actor>(c),
+          c.req.param('id'),
+        )
         const document = await runtime.commands.terminate(row.id, body.terminalKind)
         return jsonDocumentResponse(document.projectionJson)
       },
@@ -618,7 +648,7 @@ export function mountDigitalEmployeeRoutes(
         .filter((tool) => tool.origin === 'platform')
         .map((tool) => ({ ...tool, access: 'read' as const }))
       const custom = await persistence.projectVisibleRowsWithAccess(
-        actorOf(c),
+        requestPrincipalOf<Actor>(c),
         'employee_tool',
         items.filter((tool) => tool.origin !== 'platform'),
       )
@@ -760,7 +790,7 @@ export function mountDigitalEmployeeRoutes(
     async (c) =>
       c.json({
         items: await persistence.projectVisibleRowsWithAccess(
-          actorOf(c),
+          requestPrincipalOf<Actor>(c),
           'employee_job_template',
           await module.queries.listJobTemplates(parseEmployeeTypeRef(c.req.param('typeRef'))),
         ),

@@ -18,7 +18,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { IdentityAccessRuntime } from '@/modules/identity-access/composition'
 import { describe, expect, test } from 'bun:test'
 import { type Permission, type WorkflowInput } from '@agent-workflow/shared'
-import { buildActor, type Actor } from '../src/auth/actor'
+import { buildActor, type Actor } from './helpers/auth/actor'
 import {} from '@/modules/collaboration/composition/decisionCommands'
 import { composeIdentityAccess } from '../src/modules/identity-access/composition'
 import {

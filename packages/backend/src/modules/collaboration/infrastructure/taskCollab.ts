@@ -18,7 +18,7 @@ import type {
   UserPublic,
 } from '@agent-workflow/shared'
 import { and, eq, inArray } from 'drizzle-orm'
-import type { Actor } from '@/auth/actor'
+import type { Actor } from '../application/ports/actor'
 import { SYSTEM_USER_ID } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'

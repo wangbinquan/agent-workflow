@@ -29,7 +29,7 @@ import { tablesOf, type PersistenceTables } from '@/platform/persistence/session
 import { expect, test } from 'bun:test'
 import { ulid } from 'ulid'
 
-import { buildActor } from '@/auth/actor'
+import { buildActor } from './helpers/auth/actor'
 import { createResourceCatalogOverviewCountPort } from '@/modules/resource-catalog/infrastructure/resourceCatalogOverview'
 import type { CatalogSelectorKind } from '@/modules/resource-catalog/domain/resourceKinds'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
