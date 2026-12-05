@@ -230,6 +230,7 @@
 | S14 第十三步 | [RFC-651](../RFC-651-legacy-test-database-explicit-seam/proposal.md) | 旧测试库的 daemon 令牌放行改为显式测试入参：撤掉 `db/client.ts` 按句柄身份查的模块级登记表与 identity-access 的转接文件，`createAuthRuntimeFor` 收可选的 `legacyDaemonTestAccess`（缺省为假），bootstrap 只经测试接缝转交，测试夹具按 'ready' / 'required' 显式传值；待迁单例 3 → 2 | `rfc651-legacy-test-database-explicit-seam-boundary`（登记表与名字不再出现、双引擎夹具上开关的三种结局、生产写开关恰四处、负对照，已登记 guard-manifest）；全仓：`module-singleton-exceptions.json`、rfc546、RFC-629 规则删除、rfc392 接缝表 |
 | S14 第十四步 | [RFC-650](../RFC-650-websocket-into-platform/proposal.md) | WebSocket 协议机制迁入 `platform/websocket/`（按主体 / 权柄泛型、platform 自有合同定型，连接实例非泛型），频道策略表迁入 runtime-management 的 infrastructure（频道声明带 `tokenAccess` 与 `shortCircuitPermission`），授权围栏的判定迁入 identity-access；撤回 identity-access 的两个与 runtime-management 的三个 public 名字；`legacy-horizontal-files` 5 → 0（第 3 项完成） | `rfc650-websocket-into-platform-boundary`（`ws/` 不在、platform 不取模块且无权限字面量与按频道名分支、表的落位与构造、令牌准入与行级旁路、围栏三种结果与抛错、撤回的名字、负对照，已登记 guard-manifest）；全仓：R2 前缀、`transport-to-db`、dependency-cruiser、RFC-624 迁移规则（`ws/`）、commons 账本、约 110 个改路径与 30 个改实质的用例 |
 | S14 第十五步 | [RFC-652](../RFC-652-skill-boot-availability-instance/proposal.md) | 技能启动复核改为挂在会话数据库句柄上的实例：`SkillBootAvailability`（闸门一步先清空再启用，后台复核只启用不清空）由 bootstrap 在会话建好之后构造并挂上，消费方每次调用时按句柄取，没挂的句柄不设闸；换 provider 时候选会话不再清空源会话的集合；待迁单例 2 → 0（第 8 项完成） | `rfc652-skill-boot-availability-instance-boundary`（`skillBootVerify.ts` 没有模块级状态、构造与挂载只在 bootstrap 一处且先于组装、双引擎上两句柄互不相扰 / 未挂缺省 / 事务继承 / 先构造后挂、负对照，已登记 guard-manifest）；全仓：`module-singleton-exceptions.json` 的 `pending` 清空、rfc546 族清单为空、RFC-629 清单、P0 突变核心 |
+| S16 | [RFC-653](../RFC-653-transaction-effect-gate/proposal.md) | 事务内外发事件的精确门：类型检查器把事务回调里的调用解析到声明，按模块与符号认 WebSocket 广播、已提交事件发布、事实信号、进程、网络、写文件与 git；事务入口 = 原语登记表 + 转交包装的工作表不动点；普通调用逐层跟进、端口承载其绑定实现经普通函数可达的一切但不穿第二个端口；闭合豁免（日志、只在测试环境变量下生效的检查点）；例外清单精确且为空；删去架构报告的启发式 | `rfc653-transaction-effects`（例外清单钉空、伪造项自检、17 条正对照与 10 条负对照、按匹配行的下限，已登记 guard-manifest）；全仓：`rfc629-shared-program-guards`（实测 601 个事务回调、0 条发现）、RFC-294 design §14 与 §3 规则 6 |
 
 2026-12-04 对账补登最后 13 行（[review-2026-12-04](./review-2026-12-04.md) F20）：RFC-476～478、544、546 与 RFC-571 起的后继此前只记在各自三件套与 `STATE.md`，按族补齐；此后每个后继收口时追加一行（§0 第 11 条）。
 
@@ -891,6 +892,9 @@ PostgreSQL 事务的 owner-native 合同迁入 resource-catalog 的 application 
 ### S16 事务内外发事件的精确门（2026-12-04 新增）
 
 > 来由：[review-2026-12-04](./review-2026-12-04.md) R16。
+
+> 后继：[RFC-653](../RFC-653-transaction-effect-gate/proposal.md)（Done，2026-12-05，`3df026497`）：门落地，全仓 601 个事务回调实测 0 条发现，例外清单为空；
+> design §14 该行与 §3 规则 6 改指本门。S16 完成。
 
 - **目标**：给 design §14“事务内外发事件 = 0”与 §3 常驻规则 6 一条按调用目标判定的门。
 - **范围**：

@@ -1,4 +1,12 @@
-## 2026-12-05 RFC-653 事务内外发事件的精确门（In Progress：实现与用例已写完，设计门与实现门已过，待 CI；`design/RFC-653-transaction-effect-gate/`）
+## 2026-12-05 RFC-654 task-execution 与 collaboration 互读表改经既有端口（Draft；`design/RFC-654-te-collab-table-access-batch1/`）
+
+- **来由**：RFC-294 S17 第一批（S17 调研：模块账本 114 条 / 68 个文件 + 用例内 10 条 + 横向 2 条，按 owner 族约 12 批）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
+- **范围**（design §0）：task-execution ↔ collaboration 的 12 条（`nodeRunEvents`、`taskExecutionIntents`、`taskCollaborators`、`taskFeedback`、`docVersions`、
+  `taskQuestions`、`collaborationGateOperations`）改经 owner 的既有端口（RFC-476 删除参与者、恢复人工门事实端口、澄清导航 / 成员端口、`appendTextEvent`），
+  必要时在既有端口上加窄方法；用例文件里的 `LEGACY_OWNERSHIP_DEBT` 10 条并入 JSON 账本。
+- **预期计数**：模块账本 114 → 102，其余不升。
+- **接手须知**：设计门未跑；S17 分批表见 RFC-654 design（其余约 11 批），其后 S15。
+## 2026-12-05 RFC-653 事务内外发事件的精确门（Done；`3df026497`；`design/RFC-653-transaction-effect-gate/`）
 
 - **来由**：RFC-294 S16（review-2026-12-04 R16）。S14 已完成。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
 - **范围**（design §0）：判据 `tests/architecture/transactionEffects.ts`（类型检查器按声明解析调用；事务入口 = 原语登记表 + 转交包装不动点；副作用按模块与符号；
@@ -9,6 +17,8 @@
   在临时副本里改写后复测仍为 0（design §7）；rfc629 文件约 +13 秒、峰值约 6 GB（已在内存重型清单里单独跑；macOS 夜间 7 GB 记为风险）。
 - **集中验证**：tsgo、eslint、prettier 无告警；`tests/architecture/` 整目录与 rfc635、test-suite-policy 等 161 个用例文件 1,638 例全过。
 - **实现门**：无阻断；3 应修（变量解构、突变缺口的对照与按实测抬高的下限、次序与释放）与小项全部采纳（design §8），19 种突变各让对照变红。
+- **CI**：exact SHA 主 CI run 47577411920 全绿（30 成功、3 跳过）。RFC-653 Done；S16 完成。
+- **CI 内存观察**：含 rfc629 文件的共享单元峰值 RSS 8,934 MB（16 GB runner 上不独占，余量足够）；若出现内存相关不稳，上调 `LOW_MEMORY_RUNNER_BYTES` 让重型文件独占。
 - **接手须知**：其后 S17（跨 context 表访问清偿；分批计划已调研，第一批 RFC-654 已起草）与 S15（存量用例归位）。
 ## 2026-12-05 RFC-652 技能启动复核改为挂在会话数据库句柄上的实例（Done；`ef7da6016`；`design/RFC-652-skill-boot-availability-instance/`）
 

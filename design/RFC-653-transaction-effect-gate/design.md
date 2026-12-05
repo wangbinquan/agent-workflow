@@ -121,3 +121,6 @@ RFC-294 design 两行），实测全仓 601 个事务回调、162 个入口声�
 - **实现门核实为正确的**：各类内存探针（解构参数、`implements` 端口、`this.method`、导入的具名回调、闭包转交、两级转交、`satisfies` 端口等）与负探针
   （辅助函数里的 `queueAfterCommit`、`Hono.fetch`、局部 `WebSocket` 类）都按设计；Windows 风格路径、`.bun` 安装布局与根顺序不影响输出；报告启发式删得
   干净；manifest 与 RFC-294 文档一致。
+- **CI 实测**（exact SHA `3df026497` 的主 CI run 47577411920）：RFC-653 一例在 Linux 上 57 秒；含 rfc629 文件的共享单元（259 个文件、310 秒）峰值 RSS
+  8,934 MB——16 GB 的 Ubuntu runner 按设计不让内存重型文件独占（`LOW_MEMORY_RUNNER_BYTES` 为 12 GB），其余单元 0.4～2.2 GB，余量足够。记为观察项：若出现
+  与内存相关的不稳，再把阈值上调，让 16 GB runner 也先独占跑重型文件。
