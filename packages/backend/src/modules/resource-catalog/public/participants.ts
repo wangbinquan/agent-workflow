@@ -58,8 +58,8 @@ export interface HostedIntentResourceArtifacts {
   pluginExists(reference: string): Promise<boolean>
   discardPlugin(reference: string): Promise<void>
   stageSkillReference(identity: HostedSkillStageIdentity): string
-  publishSkill(identity: HostedSkillStageIdentity): Promise<unknown>
-  discardSkill(identity: HostedSkillStageIdentity): Promise<unknown>
+  publishSkill(identity: HostedSkillStageIdentity): Promise<void>
+  discardSkill(identity: HostedSkillStageIdentity): Promise<void>
 }
 
 /** Opaque request context minted by identity-access; never an Actor-shaped bag. */

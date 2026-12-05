@@ -1,6 +1,6 @@
-# RFC-646 public 面偏差清零（RFC-294 S14 第九步）
+# RFC-646 public 面偏差收口五条（RFC-294 S14 第九步）
 
-- **状态**：Draft（2026-12-05）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，
+- **状态**：In Progress（2026-12-05：设计门后拆分，本 RFC 收五条；实现与用例已写完，设计门与实现门已过，待 CI）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，
   取舍由本会话裁定（design §0），可推翻；设计门与实现门由本会话派生的只读 subagent 执行，只审功能。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) plan §3 S14 第 6 项；接
   [RFC-645](../RFC-645-source-termination-mint-port/proposal.md)（S14 第八步）。
@@ -27,9 +27,10 @@ platform 的非指定类型。RFC-604～606 定了收口规则：
 
 ## 2. 目标
 
-- **G1**：8 条全部收口，`public-surface-deviations` 8 → 0，达成 RFC-294 plan S14 的这一条退出门。
-- **G2**：按 RFC-604～606 的既有规则收口，只在必要处加一条同类规则（design §0）。
-- **G3**：行为逐字不变：认证、WebSocket 重新校验、技能发布 / 丢弃、执行权监听的结局都不变。
+- **G1**：#1、#2、#5、#7、#8 五条收口，`public-surface-deviations` 8 → 3。余下 #3（WebSocket 凭据句柄）与 #4、#6（事务句柄）归 RFC-647：
+  设计门查明它们需要各自的设计（design §7），本步不做。
+- **G2**：只用 RFC-604～606 的既有规则与 RFC-402 的既有写法，不改门禁规则。
+- **G3**：只改类型，运行期逐字不变。
 
 ## 3. 非目标
 
@@ -46,7 +47,7 @@ platform 的非指定类型。RFC-604～606 定了收口规则：
 
 ## 6. 验收标准
 
-- **AC-1**：`public-surface-deviations` 为 0；preflight 的 `PUBLIC_SURFACE_DEBT` 清空（自检照 RFC-645 的写法兜底）。
+- **AC-1**：`public-surface-deviations` 为 3，恰好是留给 RFC-647 的三条；preflight 的 `PUBLIC_SURFACE_DEBT` 去掉五条并留销账说明。
 - **AC-2**：不新增 context 之间的值边；各 public 不新增名字（新增的闭合类型放在声明处的模块内部）；其余各门不升，`counts.json` 收紧。
 - **AC-3**：既有用例照常通过；新增 RFC-646 边界用例并登记。
 - **AC-4**：推送后 exact SHA 的 GitHub Actions 全绿；环境性红格逐格归因、如实记录。

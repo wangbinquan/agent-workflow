@@ -133,7 +133,7 @@ export interface HttpAuthenticationParticipant {
   authenticate(request: {
     readonly method: string
     readonly path: string
-    readonly header: (name: string) => string | null
+    header(name: string): string | null
   }): Promise<
     | { readonly kind: 'public' }
     | { readonly kind: 'authenticated'; readonly identity: DirectAuthorityIdentity }
@@ -147,7 +147,7 @@ export type WebSocketCredential = object
  * active revalidation. Frame expiry and coalescing remain synchronous. */
 export interface WebSocketAuthenticationParticipant {
   resolveUpgrade(
-    request: { readonly url: string; readonly header: (name: string) => string | null },
+    request: { readonly url: string; header(name: string): string | null },
     now?: number,
   ): Promise<{
     readonly actor: AuthenticatedAuthoritySnapshot | null

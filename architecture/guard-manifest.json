@@ -2443,7 +2443,7 @@
       "corpusScanner": true,
       "file": "packages/backend/tests/rfc294-architecture-preflight.test.ts",
       "id": "rfc294-architecture-preflight",
-      "lines": 526,
+      "lines": 525,
       "mechanism": "ast",
       "minCorpusFiles": 120,
       "negativeFixture": true,
@@ -4595,6 +4595,18 @@
       "lines": 196,
       "mechanism": "ast",
       "minCorpusFiles": 121,
+      "negativeFixture": true,
+      "runner": "bun"
+    },
+    {
+      "assertsAbsence": true,
+      "classified": true,
+      "corpusScanner": true,
+      "file": "packages/backend/tests/rfc646-public-surface-deviations-closed-boundary.test.ts",
+      "id": "rfc646-public-surface-deviations-closed-boundary",
+      "lines": 193,
+      "mechanism": "ast",
+      "minCorpusFiles": 2501,
       "negativeFixture": true,
       "runner": "bun"
     },

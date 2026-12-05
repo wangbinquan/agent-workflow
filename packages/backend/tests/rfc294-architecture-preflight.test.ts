@@ -377,8 +377,10 @@ const PUBLIC_SURFACE_DEBT: readonly string[] = [
   // policy and the skill version commit hooks are method interfaces, the requirement file view extends the download handle,
   // and the plugin-disabled issue code has a named literal type; five entries settled.
   // RFC-639: the OIDC provider repository (RFC-552) left public/operations with the provider service — one entry settled.
-  'modules/identity-access/public/participants.ts#HttpAuthenticationParticipant: unsafe/open type FunctionType',
-  'modules/identity-access/public/participants.ts#WebSocketAuthenticationParticipant: unsafe/open type FunctionType',
+  // RFC-646: five entries settled by RFC-604～606's rules — identity-access's two request inputs take `header` as a method
+  // signature, resource-catalog's hosted skill publish / discard resolve to `void`, and system-operations' execution
+  // authority port spells its optional groups as a closed mapped type and names the unsubscribe it returns (RFC-402's
+  // callable-interface form). The three below (the WebSocket credential handle and two transaction handles) are RFC-647's.
   'modules/identity-access/public/participants.ts#WebSocketCredential: unsafe/open type ObjectKeyword',
   // RFC-552: the fusion persistence port left knowledge-evolution's public with the maintenance functions (no other module
   // read it); its `Partial` patch is no longer a public deviation.
@@ -388,7 +390,6 @@ const PUBLIC_SURFACE_DEBT: readonly string[] = [
   // RFC-567: the SQL fragment `workflowNameExpression` left the public — bootstrap takes it from resource-catalog's
   // composition and hands it to Task Execution's task read models; three entries settled (the last of the four SQL
   // fragments the S9 exit gate names).
-  'modules/resource-catalog/public/participants.ts#HostedIntentResourceArtifacts: unsafe/open type UnknownKeyword',
   // RFC-563: the material intent's logger was first reached from Resource Catalog's material references (they named the
   // intent type); those are declared with Resource Catalog's own shapes now, so the same deviation is recorded at the
   // intent owner's own public root.
@@ -410,8 +411,6 @@ const PUBLIC_SURFACE_DEBT: readonly string[] = [
   // RFC-552: visible once the operations exemption narrowed — the repository workspace store and its credential sealing
   // mutation re-exported for the legacy `services/repoCredentials.ts`. RFC-638: that service moved into source-control and
   // the `public/operations` entry was deleted, so neither type is on a public surface any more; two entries settled.
-  'modules/system-operations/application/ports/executionAuthority.ts#ExecutionAuthorityPort: forbidden type Partial',
-  'modules/system-operations/application/ports/executionAuthority.ts#ExecutionAuthorityPort: unsafe/open type FunctionType',
   // RFC-610: the automatic-upgrade receipt is the JSON the record port published (the platform JsonObject, a designated
   // contract type); the session record payloads stay opaque (RFC-398 §2.7). Settled.
   // RFC-562: the hosted object publication journal is the content owner's contract (platform/content) and the restore

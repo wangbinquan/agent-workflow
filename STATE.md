@@ -1,10 +1,16 @@
-## 2026-12-05 RFC-646 public 面偏差清零（Draft：三件套已写、设计门待跑；`design/RFC-646-public-surface-deviations-closed/`）
+## 2026-12-05 RFC-646 public 面偏差收口五条（In Progress：实现与用例已写完，设计门与实现门已过，待 CI；`design/RFC-646-public-surface-deviations-closed/`）
 
 - **来由**：RFC-294 S14 第九步（plan S14 第 6 项）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
-- **范围**（design §0）：`public-surface-deviations` 的 8 条按 RFC-604～606 的规则收口——identity-access 两处函数型成员改方法签名、
-  `WebSocketCredential` 改 `OpaqueIdentity`（两个签发方改 WeakMap）；`PersistenceTx` 列为 platform 指定合同类型（两条）；resource-catalog
-  两个返回值收成 `Promise<void>`；system-operations 执行权端口改闭合映射类型与具名可调用接口。
-
+- **范围**（design §0，设计门后拆分）：
+  - 只改类型的五条：identity-access 两处 `header` 改方法签名；resource-catalog 托管技能发布 / 丢弃返回 `Promise<void>`；
+    system-operations 执行权端口改闭合映射类型与具名可调用接口（RFC-402 的写法）；
+  - 余下三条归 RFC-647：WebSocket 凭据改不透明句柄（要动签发方、`ws/server.ts` 占位与 8 个按形状造凭据的用例）；两处事务句柄
+    （不能把 `PersistenceTx` 列为指定合同类型——与 RFC-604 的禁令本意相反，需结构收口）。
+- **计数**（工作树实测）：`public-surface-deviations` 8 → 3，其余各门不变；`counts.json` 收紧。
+- **两道门**：设计门 1 阻断（#3）、1 应修（#4、#6），都以拆给 RFC-647 处理，3 小项采纳；实现门无阻断、1 应修（#8 写明是有意偏离
+  RFC-604 裁定二）与 3 小项，全部采纳（design §7、§8）。
+- **集中验证**：选出的 181 个后端用例文件（含 `tests/architecture/` 整目录）1,795 例全过。
+- **接手须知**：下一步 RFC-647（public 面余下三条），其后 `ws/`（5 个文件、6 条待迁单例）与其余 3 条待迁单例。
 ## 2026-12-05 RFC-645 来源终止能力的铸造改经 integration 自有端口（Done；`a0b6b6dea`；`design/RFC-645-source-termination-mint-port/`）
 
 - **来由**：RFC-294 S14 第八步（plan S14 第 7 项）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。

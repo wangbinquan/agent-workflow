@@ -17,12 +17,21 @@ export type ExecutionAuthorityState =
   | { readonly kind: 'active'; readonly fence: ExecutionFence }
   | { readonly kind: 'frozen'; readonly reason: string | null }
 
+/**
+ * RFC-646 — stops the listener `onLost` registered. It is a function at runtime; the port names it rather than
+ * returning an anonymous function type (RFC-402's `TaskExecutionPermitRelease` is the same form).
+ */
+export interface ExecutionAuthorityUnsubscribe {
+  (): void
+}
+
 export interface ExecutionAuthorityPort {
-  readonly unavailableGroups?: Partial<Record<ExecutionGroup, string>>
+  // RFC-646: a closed key set (RFC-606 rule three) — the read-only spelling of `Partial<Record<ExecutionGroup, string>>`.
+  readonly unavailableGroups?: { readonly [G in ExecutionGroup]?: string }
   current(): ExecutionAuthorityState
   /** Resolves with the fence the first time this instance becomes active. */
   whenActive(): Promise<ExecutionFence>
   /** Called once if an active instance stops being active. Returns an unsubscribe. */
-  onLost(listener: (state: ExecutionAuthorityState) => void): () => void
+  onLost(listener: (state: ExecutionAuthorityState) => void): ExecutionAuthorityUnsubscribe
   close(): Promise<void>
 }
