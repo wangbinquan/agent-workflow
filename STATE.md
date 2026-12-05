@@ -1,3 +1,12 @@
+## 2026-12-04 RFC-640 HTTP 操作机制归 platform/http（Draft：三件套已写、设计门进行中；`design/RFC-640-http-operation-machinery-into-platform/`）
+
+- **来由**：RFC-294 S14 第三步。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
+- **范围**：
+  - `routes/registry.ts`、`routes/operationRoute.ts` 迁入 `platform/http`；
+  - 新增 `platform/contracts/requestPrincipal.ts` 与 `platform/http/requestPrincipal.ts`，`platform/` 不再取 legacy `auth/`；
+  - `routes/operationAuthority.ts` 的三个函数归 identity-access 的 `public/participants`（platform 不得取模块）。
+- **预期计数**：legacy 横向文件 17 → 14。
+
 ## 2026-12-04 RFC-639 identity-access 的认证一族归位（Done；`1a8b35b86`；`design/RFC-639-identity-access-authentication-family/`）
 
 - **来由**：RFC-294 S14 第二步。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
