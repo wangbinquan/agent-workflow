@@ -13,11 +13,16 @@
 >
 > **2026-11-09 独立对账**：按用户要求独立调研并修订总纲，证据见 [review-2026-11-09](./review-2026-11-09.md)。结构阶段（S1～S8）完成；
 > 新增实质阶段后继 S9～S13（§3）、阶段划分（§1.3）、W9-D 余项的成批方式（§4.7）与三条纪律（§0 第 8～10 条）；§5、§6、§8 相应更新。
+>
+> **2026-12-04 独立对账**：距上一次对账 25 天、超过期限 11 天，其间关闭 141 个后继；按用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」
+> 由没有实施被抽查后继的会话执行，证据见 [review-2026-12-04](./review-2026-12-04.md)。S10、S11、S13 保持关闭；S9、S12 以“余项转 S14”关闭；
+> W4-E9、E10 核销；新增后继 S14（认证 / 凭据 / 能力一族）、S15（存量用例归位）、S16（事务内外发事件的精确门）、S17（跨 context 表访问清偿）；W9-C 的退出门写成结构规则；
+> §1.2 补登 53 个后继；§0 第 10 条修订、新增第 11 条；§1.1、§1.3、§4、§5、§6、§8 相应更新。
 
-- 目标架构状态：Approved（D1～D8 沿用；D9 修订、D10～D13 新增；2026-11-09 新增 D14～D17，见 proposal §9）。本文刷新不授权任何未立项的后继。
-- 迁移状态：In Progress（长期推进）。P0、W2、W3、W4-A/C/E0/E2/E3/E4a/E4b/E6/E7 已关闭；后继 S1（RFC-374）、S2a（RFC-379）、S2b（RFC-380～392）、S2c（RFC-393 / 394 与余项 RFC-425～433）、S3（RFC-375）、S4（RFC-376）、S8（RFC-377）已关闭（S2 于 2026-11-03 Done）；RFC-395 承接 S1b、S5 两步、S7 状态机合一与 W7 身份模型；W7 余项 2026-10-31 核销；S5 由 RFC-399 / RFC-400 两步完成（2026-10-31 Done）；S6 由 RFC-402～424 完成（2026-11-02 Done）；S7 由 RFC-401 完成（2026-11-02 Done）。其余见 §1.1（2026-10-30 对账）与 §1.3（2026-11-09 对账）。
-- 规划单位：已关闭波次（保留结论）+ 立即整改后继 S1～S8（已全部关闭）+ 实质阶段后继 S9～S13（2026-11-09 新增）+ 余下波次
-  （W4 余项、W5、W9-C/D/E，W8 可选）。
+- 目标架构状态：Approved（D1～D8 沿用；D9 修订、D10～D13 新增；2026-11-09 新增 D14～D17；2026-12-04 修订 D17、新增 D18～D20，见 proposal §9）。本文刷新不授权任何未立项的后继。
+- 迁移状态：In Progress（长期推进）。P0、W2、W3、W4-A/C/E0/E2/E3/E4a/E4b/E6/E7 已关闭；后继 S1（RFC-374）、S2a（RFC-379）、S2b（RFC-380～392）、S2c（RFC-393 / 394 与余项 RFC-425～433）、S3（RFC-375）、S4（RFC-376）、S8（RFC-377）已关闭（S2 于 2026-11-03 Done）；RFC-395 承接 S1b、S5 两步、S7 状态机合一与 W7 身份模型；W7 余项 2026-10-31 核销；S5 由 RFC-399 / RFC-400 两步完成（2026-10-31 Done）；S6 由 RFC-402～424 完成（2026-11-02 Done）；S7 由 RFC-401 完成（2026-11-02 Done）。实质阶段：S11（2026-11-10，RFC-479 / 484 等）、S13（2026-11-13，RFC-493）、S10（2026-11-19，RFC-515～519 等）关闭；S9、S12 于 2026-12-04 对账时以“余项转 S14”关闭（S9 的一条越 DAG offered 边转 W5）。其余见 §1.1 与 §1.3（2026-12-04 对账）。
+- 规划单位：已关闭波次（保留结论）+ 立即整改后继 S1～S8（已全部关闭）+ 实质阶段后继 S9～S13（2026-11-09 新增，已全部关闭）
+  + S14～S17（2026-12-04 新增）+ 余下波次（W4-E5 / E8、W5、W9-C/D/E，W8 可选）。
 
 ## 0. 批准边界与实施纪律
 
@@ -33,8 +38,11 @@
    与 design §14 的不变量报告，不以文件数或 `R1` 条数为主口径。
 9. （2026-11-09）后继以结构锁证明退出门时，在其 plan 与本文的记录里写明锁覆盖的是全仓还是指定模块；收口时把所触及的减速带
    上限收紧到实测值（proposal C12、C13）。
-10. （2026-11-09）距上一次 dated review 满 14 天或其后已关闭 20 个后继（以先到者为准），做一次独立对账（design §13.5），由没有
-    实施被抽查后继的会话执行。任何会话开工新的后继前先看这两个条件，到期则在当前会话向用户说明。下一次不晚于 2026-11-23。
+10. （2026-11-09；2026-12-04 修订）距上一次 dated review 满 14 天或其后已关闭 20 个后继（以先到者为准），做一次独立对账（design §13.5）。
+    任何会话开工新的后继前先看这两个条件；到期时由没有实施被抽查后继的会话自行执行，不等用户指派。实施者本人不能执行时，可以派生
+    只读 subagent：它在独立上下文里拿到源码与问题，不拿作者的结论；主会话逐条复核其结论后落档（proposal D17 修订）。下一次不晚于
+    2026-12-18。
+11. （2026-12-04）后继收口时在 §1.2 追加一行，写明锁与覆盖范围；只写在后继自己的三件套与 `STATE.md` 不算（review-2026-12-04 F20）。
 
 ## 1. 当前基线与量化口径
 
@@ -58,12 +66,12 @@
 | W1      | 行为基线保持                                                    | RFC-287 的 assembly 与 G4～G7 行为；assembly 物理归位随 S6 完成（RFC-402，2026-11-02 S6 Done）                                                                                                                                                                                                                          |
 | W2      | Done（协调器、三路引擎注册、14 类节点注册、WrapperRuntime）     | 引擎与执行器层已由 S6 成为真实层，composition 只剩装配（RFC-402～424，2026-11-02 S6 Done）                                                                                                                                                                                                                              |
 | W3      | Done（RFC-341）                                                 | 无                                                                                                                                                                                                                                                                                                                      |
-| W4      | A/B/C/D/E0/E1/E2/E3/E4a/E4b/E6/E7 Done；E5/E9/E10 部分；E8 开放 | 见 §4.1；B/D 的原计数已归零，退出门改为入站适配器不再深引 legacy 与模块内部。2026-10-30：`routes/` 仍有 29 个文件 import `services/`、11 个深引模块内部（与 10-16 相同）；E9 的 Event observer 已进生命周期程序。2026-11-03（RFC-434～438 后）：23 个 import `services/`、2 个深引模块内部；2026-11-04（RFC-439 后）：23 个 import `services/`、0 个深引模块内部；2026-11-04（RFC-440 后）：18 个 import `services/`；RFC-441 后 15 个，`mcp/` 清零；RFC-442～444 后 9 个；RFC-445、RFC-446 后 6 个；RFC-447 后 5 个；RFC-448 后 4 个；RFC-450 后 2 个；RFC-451 后 1 个；RFC-452 后仍 1 个（`tasks` 余 workspace-insight 7 处）；RFC-453 后 0 个——B / D 退出门达成（`routes/`、`mcp/`、`ws/` 都不 import `services/`、不深引模块内部）；2026-11-12 RFC-486（`b69dfabe8`）：W4-E1 余下的 `infrastructure/taskRouteLaunchOperations.ts` 按内容分层归 application，E1 关闭（`services/task.ts` 已由 RFC-478 退役） |
-| W5      | 部分纵切                                                        | RFC-308/310/321/363 已落 source-control 纵切；`util/git` 环族与 7 条 KNOWN（RFC-370 `166e918bd` 改变环形状时已删一条）由 S8（[RFC-377](../RFC-377-util-git-leaf/proposal.md)）处理；repo / cache / worktree owner 余项见 §4.3。2026-10-30：指向 source-control 的跨 context 内部文件对 5 个，`util/git.ts` 仍在 `util/` |
+| W4      | A/B/C/D/E0/E1/E2/E3/E4a/E4b/E6/E7 Done；E9/E10 Done（2026-12-04 核销）；E5 未开工；E8 部分 | 见 §4.1；B/D 的原计数已归零，退出门改为入站适配器不再深引 legacy 与模块内部。2026-10-30：`routes/` 仍有 29 个文件 import `services/`、11 个深引模块内部（与 10-16 相同）；E9 的 Event observer 已进生命周期程序。2026-11-03（RFC-434～438 后）：23 个 import `services/`、2 个深引模块内部；2026-11-04（RFC-439 后）：23 个 import `services/`、0 个深引模块内部；2026-11-04（RFC-440 后）：18 个 import `services/`；RFC-441 后 15 个，`mcp/` 清零；RFC-442～444 后 9 个；RFC-445、RFC-446 后 6 个；RFC-447 后 5 个；RFC-448 后 4 个；RFC-450 后 2 个；RFC-451 后 1 个；RFC-452 后仍 1 个（`tasks` 余 workspace-insight 7 处）；RFC-453 后 0 个——B / D 退出门达成（`routes/`、`mcp/`、`ws/` 都不 import `services/`、不深引模块内部）；2026-11-12 RFC-486（`b69dfabe8`）：W4-E1 余下的 `infrastructure/taskRouteLaunchOperations.ts` 按内容分层归 application，E1 关闭（`services/task.ts` 已由 RFC-478 退役）；2026-11-25～26 E8 的端口必填收完（RFC-597～614 中的 W4-E8 各步），兼容岛的物理并入开放；**2026-12-04 对账**：E9、E10 按源码核销（[review-2026-12-04](./review-2026-12-04.md) §4），余 E5（未开工）与 E8 的物理并入 |
+| W5      | 部分纵切                                                        | RFC-308/310/321/363 已落 source-control 纵切；`util/git` 环族与 7 条 KNOWN（RFC-370 `166e918bd` 改变环形状时已删一条）由 S8（[RFC-377](../RFC-377-util-git-leaf/proposal.md)）处理；repo / cache / worktree owner 余项见 §4.3。2026-10-30：指向 source-control 的跨 context 内部文件对 5 个，`util/git.ts` 仍在 `util/`；2026-11-25 RFC-585、586、591～593：节点隔离一族、合并冲突解决与 `util/git` 整份归 source-control，`util/git` 收口；**2026-12-04 对账**：`services/repoCredentials.ts` 转 S14，余下“绝对路径不穿 public 合同”与 opaque 引用（§4.3） |
 | W6      | Done（2026-11-02，S7）                                         | RFC-395 T10 合成唯一状态机 `platform/atomic-apply`；RFC-401 合一资源写入栈（六类资源各一个写入参与者）、三入口错误收敛、持久 claim / lease，技能 / fusion / restore 接入，旧技能 operation 生命周期删除 |
 | W7      | Done（2026-10-31 核销）                                         | S1：每任务单调 `seq`（RFC-374，S1b 并入 RFC-395 D4）；身份轴由 RFC-395 交付，逐条核对见 [w7-closure-2026-10-31](./w7-closure-2026-10-31.md)                                                                                                                                                                             |
 | W8      | 可选、延后                                                      | 仅 W7 后新号 RFC 获批才进入                                                                                                                                                                                                                                                                                             |
-| W9      | A/B 由 S2 关闭（2026-11-03 S2 Done）；C/E 开放；D 部分          | S2 承接 W9-A/B（唯一模块工厂图与生命周期程序）；W9-C/E/D 见 §4.6；2026-11-05 RFC-454（W9-D 第一步）：`services/` 的一跳转出 36 → 6、`services/` 153 → 123；2026-11-06 RFC-455（W9-D 第二步）：资源包一族 16 个文件归 resource-catalog、`services/` 123 → 107；2026-11-06 RFC-456（W9-D 第三步）：单一 owner 的 14 个文件按层归位、`services/` 107 → 93；2026-11-06 RFC-457（W9-D 第四步）：平台机制 9 个文件归 `platform`、`services/` 93 → 84；2026-11-06 RFC-458（W9-D 第五步）：信封解析器归 shared、`services/` 84 → 82；2026-11-06 RFC-459（W9-D 第六步）：owner 作用域名与代理启动保留归 resource-catalog、`services/` 82 → 79；2026-11-06 RFC-460（W9-D 第七步）：调用目标选择与运行期引用解析归 shared 的 `ref/`、信封 nonce 归 `platform/contracts`、`services/` 79 → 77；2026-11-06 RFC-461（W9-D 第八步）：application 层的 WS 推送改经端口、`R2` 17 → 11；2026-11-07 RFC-462（W9-D 第九步）：运行时观测词汇归 runtime-management、`R2` 11 → 7；2026-11-07 RFC-463（W9-D 第十步）：启动核验与清单观测的判定归 shared、空运行参数归 runtime-management、`R2` 7 → 3、`services/` 77 → 75；2026-11-07 RFC-464（W9-D 第十一步）：无实时捕获按缺席处理、intent 自持轮次事件 sink 合同、`R2` 3 → 1；2026-11-07 RFC-465（W9-D 第十二步）：会话捕获的持久化端口与请求合同归 runtime-management、`R2` 1 → 0、`R1` 99 → 96；2026-11-07 RFC-466（W9-D 第十三步）：退役 resourceAcl 与 workgroups 兼容 facade、`R1` 96 → 86、`services/` 75 → 73；2026-11-07 RFC-467（W9-D 第十四步）：注入预言一族迁入用例树、`R1` 86 → 79、`services/` 73 → 68、不可达生产文件 24 → 18；2026-11-07 RFC-468（W9-D 第十五步）：拆分 nodeRunMint、`R1` 79 → 71、`services/` 68 → 67、跨 context 内部文件对 47 → 46；2026-11-07 RFC-469（W9-D 第十六步）：退役三个薄转出、`R1` 71 → 66、`services/` 67 → 64；2026-11-08 RFC-470（W9-D 第十七步）：退役最后两个薄转出与 taskLaunchGate、`R1` 66 → 64、`services/` 64 → 61、跨 context 内部文件对 46 → 43；2026-11-08 RFC-471（W9-D 第十八步）：开发交付的代码托管桥归 integration、`R1` 64 → 57、`services/` 61 → 60；2026-11-08 RFC-472（W9-D 第十九步）：退役 identity-access 的兼容转出 `auth/session`、`R1` 57 → 53；2026-11-08 RFC-473（W9-D 第二十步）：执行结果投影与资源会话归 task-execution、`R1` 53 → 49、`services/` 60 → 57；2026-11-08 RFC-474（W9-D 第二十一步）：入口适配器经 bootstrap 装配、`R1` 49 → 38；2026-11-09 RFC-475（W9-D 第二十二步）：自动提交推送按 owner 拆开（git 发布归 source-control、提交行记账归 task-execution）、`R1` 38 → 34、`services/` 57 → 55；2026-11-10 §4.7 的 task-execution 一族关闭（RFC-477、RFC-478，第二十四、二十五步；其间 RFC-476 第二十三步）：`R1` 34 → 18、`services/` 55 → 47；2026-11-13 §4.7 的运行时驱动一族关闭（RFC-487～RFC-489、RFC-491、RFC-492，运行时驱动一族第一至五步）：`R1` 18 → 0、`services/` 47 → 6                     |
+| W9      | A/B 由 S2 关闭（2026-11-03 S2 Done）；C/E 开放；D 部分          | S2 承接 W9-A/B（唯一模块工厂图与生命周期程序）；W9-C/E/D 见 §4.6；2026-11-05 RFC-454（W9-D 第一步）：`services/` 的一跳转出 36 → 6、`services/` 153 → 123；2026-11-06 RFC-455（W9-D 第二步）：资源包一族 16 个文件归 resource-catalog、`services/` 123 → 107；2026-11-06 RFC-456（W9-D 第三步）：单一 owner 的 14 个文件按层归位、`services/` 107 → 93；2026-11-06 RFC-457（W9-D 第四步）：平台机制 9 个文件归 `platform`、`services/` 93 → 84；2026-11-06 RFC-458（W9-D 第五步）：信封解析器归 shared、`services/` 84 → 82；2026-11-06 RFC-459（W9-D 第六步）：owner 作用域名与代理启动保留归 resource-catalog、`services/` 82 → 79；2026-11-06 RFC-460（W9-D 第七步）：调用目标选择与运行期引用解析归 shared 的 `ref/`、信封 nonce 归 `platform/contracts`、`services/` 79 → 77；2026-11-06 RFC-461（W9-D 第八步）：application 层的 WS 推送改经端口、`R2` 17 → 11；2026-11-07 RFC-462（W9-D 第九步）：运行时观测词汇归 runtime-management、`R2` 11 → 7；2026-11-07 RFC-463（W9-D 第十步）：启动核验与清单观测的判定归 shared、空运行参数归 runtime-management、`R2` 7 → 3、`services/` 77 → 75；2026-11-07 RFC-464（W9-D 第十一步）：无实时捕获按缺席处理、intent 自持轮次事件 sink 合同、`R2` 3 → 1；2026-11-07 RFC-465（W9-D 第十二步）：会话捕获的持久化端口与请求合同归 runtime-management、`R2` 1 → 0、`R1` 99 → 96；2026-11-07 RFC-466（W9-D 第十三步）：退役 resourceAcl 与 workgroups 兼容 facade、`R1` 96 → 86、`services/` 75 → 73；2026-11-07 RFC-467（W9-D 第十四步）：注入预言一族迁入用例树、`R1` 86 → 79、`services/` 73 → 68、不可达生产文件 24 → 18；2026-11-07 RFC-468（W9-D 第十五步）：拆分 nodeRunMint、`R1` 79 → 71、`services/` 68 → 67、跨 context 内部文件对 47 → 46；2026-11-07 RFC-469（W9-D 第十六步）：退役三个薄转出、`R1` 71 → 66、`services/` 67 → 64；2026-11-08 RFC-470（W9-D 第十七步）：退役最后两个薄转出与 taskLaunchGate、`R1` 66 → 64、`services/` 64 → 61、跨 context 内部文件对 46 → 43；2026-11-08 RFC-471（W9-D 第十八步）：开发交付的代码托管桥归 integration、`R1` 64 → 57、`services/` 61 → 60；2026-11-08 RFC-472（W9-D 第十九步）：退役 identity-access 的兼容转出 `auth/session`、`R1` 57 → 53；2026-11-08 RFC-473（W9-D 第二十步）：执行结果投影与资源会话归 task-execution、`R1` 53 → 49、`services/` 60 → 57；2026-11-08 RFC-474（W9-D 第二十一步）：入口适配器经 bootstrap 装配、`R1` 49 → 38；2026-11-09 RFC-475（W9-D 第二十二步）：自动提交推送按 owner 拆开（git 发布归 source-control、提交行记账归 task-execution）、`R1` 38 → 34、`services/` 57 → 55；2026-11-10 §4.7 的 task-execution 一族关闭（RFC-477、RFC-478，第二十四、二十五步；其间 RFC-476 第二十三步）：`R1` 34 → 18、`services/` 55 → 47；2026-11-13 §4.7 的运行时驱动一族关闭（RFC-487～RFC-489、RFC-491、RFC-492，运行时驱动一族第一至五步）：`R1` 18 → 0、`services/` 47 → 6；2026-11-24～26 `util/` 清空（RFC-571～575、617、619）、`routes/` 十二批归模块 inbound（RFC-576～583、587～590）、`auth/` 两步（RFC-620、621）；**2026-12-04 对账**：`services/` 余 1、legacy 横向文件 42 个，全部属认证一族、转 S14；W9-C、W9-E 未开工（W9-C 退出门见 §4.6） |
 
 ### 1.2 已关闭后继索引
 
@@ -194,6 +202,21 @@
 | S12 第二十六步 | [RFC-547](../RFC-547-workspace-insight-daemon-state/proposal.md) | workspace-insight 的守护进程级状态归组合根构造的实例：删去 SCIP 索引缓存的模块级单例与重置、变更叙述的模块级在途表与重置，深度索引端口的组合构造一份缓存交给深度 diff 与代码智能，workspace-insight 的组合构造一份叙述状态交给读取与触发两个用例（3 条） | `rfc547-workspace-insight-daemon-state-boundary`（两个文件没有模块级状态、删去的名字不在；同一组合共用一份缓存、两次组合各有各的；两份叙述状态互不影响；带负对照） |
 | S12 第二十七步 | [RFC-548](../RFC-548-source-control-daemon-state/proposal.md) | source-control 的守护进程级状态归实例：仓库批量导入的批次表与跨批次信号量改为 daemon 应用的组合构造的一份实例，交给 HTTP 操作、实时策略的发起者查询与会话的回收计时器；缓存仓库的切面代次与在途页读取合并改为挂在数据库句柄上下文上的按库状态（句柄上下文多一格按键的模块状态，4 条） | `rfc548-source-control-daemon-state-boundary`（三个文件没有模块级状态、删去的名字不在、批量导入只在 daemon 应用的组合里构造；两份批量导入各算各的；按库状态在库与事务上同一份；同一个库上的存储共用代次与在途合并、另一个库互不影响；带负对照） |
 | S12 第二十八步 | [RFC-549](../RFC-549-schema-history-runtime-explicit/proposal.md) | schema 历史运行时由组合根显式交给 platform：删去 platform 的 schema 历史登记（`binding` 与 `registerSchemaHistoryRuntime`），live 绑定带上二进制的历史，迁移、恢复、备份、逻辑复制、启动准入与 Worker 由调用方显式交入；e2e 的“下一个版本启动”改用 bootstrap 的替换口（2 条） | `rfc549-schema-history-runtime-explicit-boundary`（`runtime.ts` 没有模块级状态、删去的名字不在、替换口只在 bootstrap 定义且生产代码不调用；准入按交入的历史、绑定带二进制的历史、替换口换来换去、句柄的 live 绑定带历史、Worker 初始化必带元数据表；带负对照） |
+| W9-D task-execution 一族收尾 | [RFC-476](../RFC-476-task-delete-and-review-mutation-queue-owners/proposal.md)、[RFC-477](../RFC-477-rollback-limits-launch-preflight-owners/proposal.md)、[RFC-478](../RFC-478-task-service-retirement/proposal.md) | 任务删除与评审变更队列、节点回滚 / 资源限额 / agent 启动快照 / 触发预检、`services/task.ts` 按内容分层，归 task-execution 与 resource-catalog | `rfc476`、`rfc477`、`rfc478` 的归位用例（指定文件：旧路径零引用含 Markdown 链接、census `R1` 不含、按内容分层的导出清单，带负对照）；全仓由 `legacy-service-implementations` 精确清单兜底 |
+| W9-D §4.7 其余一族 | [RFC-544](../RFC-544-demo-seed-and-agent-templates-out-of-services/proposal.md)、[RFC-594](../RFC-594-code-round-contract-into-task-execution/proposal.md) | 演示种子迁 bootstrap，数字员工代理模板迁 development-automation 的 domain / application；code-round 的合同叶迁 task-execution 的 domain | `rfc544`、`rfc594` 的边界用例（指定文件，带负对照）；全仓：`legacy-service-implementations` |
+| S12 第 4 项 | [RFC-546](../RFC-546-module-singleton-process-exceptions/proposal.md)（RFC-543 撤回） | 模块级可变单例的进程级例外清单与 design §14 口径修订：28 条登记为例外、9 条待迁 | `rfc546-module-singleton-exceptions`（全仓：报告判据的结果必须等于 exceptions + pending，双向） |
+| W9-D `util/` → platform | [RFC-571](../RFC-571-util-primitives-into-platform-1/proposal.md)、[RFC-572](../RFC-572-util-process-family-into-platform/proposal.md)、[RFC-573](../RFC-573-util-small-files-placement/proposal.md)、[RFC-574](../RFC-574-util-paths-and-http-into-platform/proposal.md)、[RFC-575](../RFC-575-util-errors-hash-log-into-platform/proposal.md)、[RFC-617](../RFC-617-util-primitives-into-platform/proposal.md)、[RFC-619](../RFC-619-util-emptied/proposal.md) | `util/` 的通用原语、进程 / 执行一族、小文件、`paths` / `http`、`errors` / `hash` / `log`、脱敏等六个原语、git 凭据租约与单二进制助手入口归 platform；`util/` 删空 | 各自的边界用例（指定文件：旧路径不存在且没有说明符再解析到它们、新位置只取登记过的依赖、导出名不变，带负对照）；全仓：`legacy-horizontal-files` 精确清单 |
+| W9-D `routes/` → 模块 inbound | [RFC-576](../RFC-576-system-operations-routes-into-inbound/proposal.md)、[RFC-577](../RFC-577-single-route-families-into-inbound/proposal.md)、[RFC-578](../RFC-578-memory-source-control-routes-into-inbound/proposal.md)、[RFC-579](../RFC-579-collaboration-development-automation-routes-into-inbound/proposal.md)、[RFC-580](../RFC-580-resource-catalog-workflow-workgroup-routes-into-inbound/proposal.md)、[RFC-581](../RFC-581-resource-catalog-mcp-skill-plugin-routes-into-inbound/proposal.md)、[RFC-582](../RFC-582-task-execution-port-artifact-worktree-file-routes-into-inbound/proposal.md)、[RFC-583](../RFC-583-system-operations-config-docs-plantuml-routes-and-http-helpers/proposal.md)、[RFC-587](../RFC-587-health-archive-feedback-routes-into-owner-modules/proposal.md)、[RFC-588](../RFC-588-task-routes-split-by-owner/proposal.md)、[RFC-589](../RFC-589-agent-workgroup-routes-split-by-owner/proposal.md)、[RFC-590](../RFC-590-task-catalog-route-into-inbound/proposal.md) | 十二批路由归各 owner 的 `inbound/http`，只被路由用的 public 转出撤回 | 各批的边界用例（指定路由：旧路径不存在、绑定只取本模块与登记过的他模块 public、不取 `@/db` 与 `services/`，带负对照）；全仓：`legacy-horizontal-files`、`unconsumed-public-symbols-*` |
+| W9-D `auth/` 中性原语 | [RFC-620](../RFC-620-secret-box-into-platform/proposal.md)、[RFC-621](../RFC-621-system-identity-and-token-file/proposal.md) | 静态加密盒拆成合同与实现归 platform；`SYSTEM_USER_ID` 归 shared、守护进程令牌文件归 `platform/crypto` | `rfc620`、`rfc621` 的边界用例（指定文件）；全仓：`legacy-horizontal-files` |
+| S11 余项 | [RFC-584](../RFC-584-rfc370-closure-unreachable-production-files/proposal.md)、[RFC-618](../RFC-618-unreachable-production-files-out-of-production-tree/proposal.md) | 不可达生产文件出生产树（RFC-370 收口后的兼容入口、只供用例的数据与投影） | `rfc584`、`rfc618` 的边界用例（指定文件）；全仓：`unreachable-production-files` 精确清单 |
+| W5 余项 | [RFC-585](../RFC-585-node-isolation-family-into-source-control/proposal.md)、[RFC-586](../RFC-586-merge-conflict-resolution-into-source-control/proposal.md)、[RFC-591](../RFC-591-git-process-runner-into-platform/proposal.md)、[RFC-592](../RFC-592-git-queries-and-collaboration-rollback-port/proposal.md)、[RFC-593](../RFC-593-util-git-into-source-control/proposal.md) | 节点隔离一族、合并冲突解决的纯逻辑、git 进程运行器与两个只读查询、`util/git` 的仓库语义，归 source-control 与 platform | 各自的边界用例（指定文件，含 DAG 方向断言）；全仓：depcheck `no-circular`、`context-value-pairs-off-dag` |
+| S9 余项 | [RFC-595](../RFC-595-intent-resource-catalog-internals-out/proposal.md)、[RFC-604](../RFC-604-public-contract-behaviour-types/proposal.md)、[RFC-605](../RFC-605-opaque-identity-handles/proposal.md)、[RFC-606](../RFC-606-runtime-contract-json-and-closed-mapped-types/proposal.md)、[RFC-609](../RFC-609-capability-template-owner-designated-adapter/proposal.md)、[RFC-610](../RFC-610-auto-upgrade-receipt-json/proposal.md) | intent 不取 resource-catalog 内部；public 合同的行为类型检测规则；不透明身份句柄；runtime-management 的 JSON 与封闭映射类型；能力模板的 PostgreSQL 归属方经指定 adapter；自动升级回执取发布时的 JSON | 各自的边界用例（指定模块）；全仓：`public-surface-deviations`、`cross-context-internal-file-pairs` 精确清单（RFC-604、606 改检测规则，规则本身带负对照） |
+| §14 部署分支 | [RFC-596](../RFC-596-event-channel-neutral-name/proposal.md) | 事件收件箱通道在 integration 业务层改用中立名字，部署模式分支 1 → 0 | `rfc596` 的边界用例（指定文件）；全仓：`deployment-mode-branch-sites` 精确清单 |
+| W4-E8 | [RFC-597](../RFC-597-development-automation-required-providers/proposal.md)、[RFC-601](../RFC-601-employee-compositions-required-providers/proposal.md)、[RFC-603](../RFC-603-reconciler-ports-required/proposal.md)、[RFC-607](../RFC-607-requirement-materializer-stated-inputs/proposal.md)、[RFC-614](../RFC-614-launch-upload-admission-required/proposal.md) | development-automation 的可选袋拆为必填的 provider 与按用例的必填端口；需求物化器与 launch 的上传准入必填 | 各自的边界用例（指定模块：development-automation；必填由编译期挡住，另有源码锁） |
+| S12 余项 | [RFC-598](../RFC-598-development-automation-stated-composition-inputs/proposal.md)、[RFC-599](../RFC-599-employee-compositions-stated-effects/proposal.md)、[RFC-600](../RFC-600-development-automation-infrastructure-stated-effects/proposal.md)、[RFC-613](../RFC-613-task-run-binding-required/proposal.md) | 装配入参全部显式；员工装配的效果选择与 provider 必填；infrastructure 不替调用方造本机效果；provider 运行期的驱动绑定必填 | 各自的边界用例（指定模块）；全模块：RFC-521 门 |
+| S10 余项 | [RFC-608](../RFC-608-repository-facts-scan-selection/proposal.md)、[RFC-612](../RFC-612-source-control-composition-implementations/proposal.md)、[RFC-622](../RFC-622-source-control-binders-into-application/proposal.md) | development-automation 与 source-control 组合层里余下的选择与实现归 infrastructure / application | 各自的边界用例（指定模块）；全模块：RFC-515 门与按模块的 `composition-control-flow-*` 上限 |
+
+2026-12-04 对账补登最后 13 行（[review-2026-12-04](./review-2026-12-04.md) F20）：RFC-476～478、544、546 与 RFC-571 起的后继此前只记在各自三件套与 `STATE.md`，按族补齐；此后每个后继收口时追加一行（§0 第 11 条）。
 
 「结构锁 / 覆盖范围」列（2026-11-10，RFC-479 / S11）：G1～G14 指 RFC-376 的硬结构门（`tests/architecture/rfc376-structural-guards.test.ts`，G2 context 值级 DAG、G3 / G4 public 边界、G6 application 直接 effect、G7 模块分层、G9 部署分支、G14 入口可达）；「全 src」= `packages/backend/src` 的全部源文件，括号里是用例断言的语料下限；「指定 N 个文件」= 只读点名的文件；负对照指合成 fixture 或对真实文件的变异；「未登记 guard-manifest」的锁不受 RFC-317 的语料下限与负对照普查约束。逐行依据是各锁的源码与 `architecture/guard-manifest.json`。
 
@@ -206,10 +229,12 @@
 | 阶段     | 内容                                                                                                                         | 状态            | 进度口径                                                                   |
 | -------- | ---------------------------------------------------------------------------------------------------------------------------- | --------------- | -------------------------------------------------------------------------- |
 | 结构阶段 | 依赖方向、装配根、执行链、NodeRun 身份、apply 生命周期（P0、W2、W3、S1～S8）                                                 | 2026-11-03 完成 | 各后继的结构规则退出门                                                     |
-| 实质阶段 | public 合同、`composition/` 全模块只装配、治理补洞、装配余项、纯逻辑归位（S9～S13），以及 W4 / W5 / W9-C / W9-D / W9-E 余项 | 进行中          | design §14 的不变量与各后继退出门；搬迁计数只是 W9-D 的退出门之一          |
+| 实质阶段 | public 合同、`composition/` 全模块只装配、治理补洞、装配余项、纯逻辑归位（S9～S13，已关闭）；认证 / 凭据 / 能力一族、存量用例归位、事务内外发事件的门、跨 context 表访问清偿（S14～S17，2026-12-04 新增）；W4-E5 / E8、W5、W9-C / W9-D / W9-E 余项 | 进行中          | design §14 的不变量与各后继退出门；搬迁计数只是 W9-D 的退出门之一          |
 
 design §14 的当前值：原有 17 条判据中 9 条达标、3 条接近、4 条未达、1 条没有可靠度量；2026-11-09 新增的 5 条均未达
-（review §3 的两张表）。结构阶段“完成”指上表所列后继各自的退出门成立，不等于相关的全仓判据都已成立，读者留意三处：
+（review §3 的两张表）。**2026-12-04**（[review-2026-12-04](./review-2026-12-04.md) §3）：22 条中 16 条达标、5 条未达、1 条仍无可靠度量（另新增“跨 context 表访问”一行，当前 116 + 11 条，未达）；
+未达的 5 条（跨 context 内部 import、模块级可变单例、`services/` 业务实现、public 类型污染、`public/operations` 的导出）全部属 S14，
+无度量的一条（事务内外发事件）由 S16 给出精确门；新增的一行（跨 context 表访问）由 S17 清偿。结构阶段“完成”指上表所列后继各自的退出门成立，不等于相关的全仓判据都已成立，读者留意三处：
 
 - S6 的退出门本就限定 task-execution；design §14 的全仓判据“composition 内实现 = 0”由 S10 承接。
 - S2 的“装配层无隐式缺省”在 profile 合同层成立；模块 composition 的本地适配器回退由 S12 承接。
@@ -491,6 +516,11 @@ Facade 只许 re-export 或参数形状适配；不得含 DB 查询、状态、�
 
 ### S9 public 合同收敛
 
+> **2026-12-04 关闭（余项转 S14）**：未消费 public 符号 322 → 0；四个 SQL 条件片段撤出 public；`public/operations` 的整体豁免收窄为逐条入账的清单
+> （RFC-552）。余下 11 条类型偏差、2 个跨 context 内部文件对、identity-access 与 source-control 两个 `public/operations` 里带后继的旧债，
+> 以及备份前凭据封存的那条越 DAG offered 边，都属认证 / 凭据 / 能力一族，转 S14；另一条越 DAG offered 边（工作区回收的认领类型）
+> 转 W5（[review-2026-12-04](./review-2026-12-04.md) §2、§4、R14）。
+
 > 后继：task-execution ↔ collaboration 第一步 [RFC-480](../RFC-480-te-collaboration-public-unconsumed-sweep/proposal.md)（Done，2026-11-10，`bb7da0e8d` + `489526d4a`）：两个模块的未消费 public 符号清零（181 + 24 → 0；减速带按 context 分项，两项上限 0，其他 context 合计 91）、task-execution `public/operations` 退役（有该入口的模块 8 → 7）、public 类型偏差 88 → 77。第二步 [RFC-481](../RFC-481-te-owned-human-gate-ports/proposal.md)（Done，2026-11-11，`fdc78adf8`）：人工门的三组端口类型改由 task-execution 声明并从 `public/types` 交出，task-execution → collaboration 的 8 条越 DAG 类型边清零（越 DAG 的 offered 文件对 55 → 47），两个帧函数的开放类型与 collaboration 删除工厂的持久化句柄销账（public 类型偏差 77 → 74）。第三步 [RFC-482](../RFC-482-te-participant-bindings-small-families/proposal.md)（Done，2026-11-11，`42b52316d`）：三个事务参与者、clarify 指令持久化、任务主题查询与 run selection 读取改经 RFC-400 的装配期绑定，task-execution 的 public 撤出六个符号（run selection 的读取收成闭合接口 `TaskRunSelectionReads`，空操作 `reselectRunInTx` 删除），引擎直接读自己的 clarify 指令表（public 类型偏差 74 → 68）。第四步 [RFC-485](../RFC-485-te-row-query-bindings/proposal.md)（Done，2026-11-11，`9699ad3fd`）：`createNodeRunQueries`、`createTaskGateQueries`、`createNodeOutputQueries` 三个行形状查询工厂撤出 task-execution 的 public——collaboration 经同一份装配期绑定取工厂，memory 的装配输入收 bootstrap 在根 db 上建好的两个只读端口，开门参与者的 node-run 读取由 task-execution 按事务交入，task-execution 只交出闭合读取接口 `TaskNodeRunReads`、`TaskNodeOutputReads`（public 类型偏差 68 → 65）。第五步 [RFC-483](../RFC-483-human-gate-badge-read-model/proposal.md)（Done，2026-11-11，`8f7463f57`）：`nodeRunStatusCondition`、`taskGateOpenCondition`、`taskGateVisibleCondition` 撤出 task-execution 的 public，评审与澄清徽标的联合投影归 collaboration 的徽标读模型，谓词经同一份装配期绑定交入，查看者判定与两个徽标用例迁入 application（public 类型偏差 65 → 57）。task-execution ↔ collaboration 这一对至此收口：collaboration 消费的 task-execution 类型污染与两个模块的未消费 public 符号都为 0，两者之间没有越 DAG 的 offered 文件对与跨 context 内部文件对，三个片段不再从任何 `public/*` 导出；剩下的 11 条 public 类型偏差都在 task-execution 的 public、由其他 context 消费，随各自的 context 对处理；S9 与 S13 在 `review.ts` 上的串行约束随之解除。第六步 [RFC-550](../RFC-550-public-unconsumed-sweep-ten-contexts/proposal.md)（Done，2026-11-23，`bb34878c7`）：另外十个 context 的未消费 public 符号清零（71 个连同三轮连锁共 118 个名字撤出，三个撤空的 public 文件删除），未消费合计 88 → 17、public 类型偏差 54 → 53；余 identity-access 9、source-control 8 由第七步处理。第七步 [RFC-551](../RFC-551-public-unconsumed-sweep-identity-source-control/proposal.md)（Done，2026-11-23，`08d67376d`，补正 `7f9ef1a5d`）：identity-access 与 source-control 清零（判据先修：类的构造参数属性；31 个名字撤出），全仓未消费 public 符号 17 → 0、全部减速带上限为 0，S9 第 3 项完成。第八步 [RFC-552](../RFC-552-public-operations-exemption-narrowing/proposal.md)（Done，2026-11-23，`f9c709afa`）：检测器不再整体豁免 `public/operations`（S9 第 1 项的检测器部分完成），只放行操作合同类型与描述工厂；knowledge-evolution 的运维函数改由 composition 交出、连锁撤出 14 个类型；显形的七条旧债入账（四个 development-automation 句柄合同的开放载荷、OIDC provider 仓储、source-control 仓储存储两条），public 类型偏差 53 → 59。第九步 [RFC-553](../RFC-553-knowledge-evolution-task-initiator-port/proposal.md)（Done，2026-11-23，`f21441af5`）：第 5 项清偿 knowledge-evolution → task-execution 的两条跨 context 内部文件对（17 → 15），模块分层违规随之清零。余项 [RFC-554](../RFC-554-small-structural-gates/proposal.md)（Done，2026-11-23，`a74820d0b`）：`export-star-barrels` 清零，`application-direct-effect-files` 只剩 RFC-375 保留清单上的 intent 维护清理。第十步 [RFC-555](../RFC-555-mission-continuation-required-port/proposal.md)（Done，2026-11-23，`2263968b9`）：Mission 续接经 required-ports 与指定 adapter，跨 context 内部文件对 15 → 14。第十一步 [RFC-556](../RFC-556-provider-ports-through-designated-adapters/proposal.md)（Done，2026-11-23，`e11512bb1`）：四个 provider 实现经指定 adapter，14 → 10。第十二步 [RFC-557](../RFC-557-task-execution-launch-and-deletion-wiring/proposal.md)（Done，2026-11-23，`014a79f85`）：10 → 7，`rfc328` provider-bridge 债务清空。第十三步 [RFC-558](../RFC-558-webhook-ingress-event-center-port/proposal.md)（Done，2026-11-23，`aee8de63c`）：7 → 6。第十四步 [RFC-559](../RFC-559-memory-consumer-owned-ports/proposal.md)（Done，2026-11-23，`83b179ac0`）：DAG 外 offered 边 44 → 35。第十五步 [RFC-560](../RFC-560-fusion-engine-task-port/proposal.md)（Done，2026-11-23，`c640d1132`）：35 → 33，knowledge-evolution 的 public 收窄 7 个符号。第十六步 [RFC-561](../RFC-561-aggregate-read-source-ports/proposal.md)（Done，2026-11-24，`7e5b37e36`）：33 → 26，五个来源 context 的 public 收窄 8 个符号。第十七步 [RFC-562](../RFC-562-hosted-publication-journal-platform/proposal.md)（Done，2026-11-24，`b3850ff9a`）：26 → 11，托管对象发布日志归 platform/content，表归属债 120 → 117，public 类型偏差 59 → 56，目标 DAG 多一条虚线 required 边。第十八步 [RFC-563](../RFC-563-content-reference-own-shapes/proposal.md)（Done，2026-11-24，`b2a26ea9b`）：11 → 7，source-control 与 resource-catalog 不再按名字取 runtime-management 的材料类型。第十九步 [RFC-564](../RFC-564-system-agent-run-vocabulary/proposal.md)（Done，2026-11-24，`4f1dcae66`）：7 → 4，系统代理运行的词汇只由目标 DAG 上的消费方按 runtime-management 的名字取。第二十步 [RFC-565](../RFC-565-bound-owner-reads/proposal.md)（Done，2026-11-24，`ff3442970`）：public 类型偏差 56 → 45，task-execution 与 source-control 的裸句柄读改由 bootstrap 在根句柄上建好交入。第二十一步 [RFC-566](../RFC-566-development-purpose-selection-bootstrap/proposal.md)（Done，2026-11-24，`948d2353c`）：DAG 外 offered 边 4 → 2，development-automation 不再按名字取 integration 的 public。第二十二步 [RFC-567](../RFC-567-workflow-name-fragment-binding/proposal.md)（Done，2026-11-24，`f8dc493ec`）：public 类型偏差 45 → 42，S9 退出门点名的四个 SQL 片段都不从任何 `public/*` 导出。第二十三步 [RFC-568](../RFC-568-execution-resource-query-bindings/proposal.md)（Done，2026-11-24，`0a1069435`）：42 → 40，三个 owner 收裸句柄的查询工厂都不在 public 上。第二十四步 [RFC-569](../RFC-569-public-callback-members-closed/proposal.md)（Done，2026-11-24，`412767ff0`）：40 → 35，四处回调成员与一处裸 typeof 收成闭合形状。第二十五步 [RFC-570](../RFC-570-run-selection-projection-owner-and-typed-completeness-checks/proposal.md)（Done，2026-11-24，`26c56a6ee`）：35 → 32，运行选择投影归 owner、两个完整性检查收具名类型；余下 32 条的分类见上面的余项对账。
 
 - **目标**：让“跨模块只走 public”在内容上成立（proposal D15，review R10 / F12 / F19）。先做 task-execution ↔ collaboration：
@@ -649,6 +679,9 @@ PostgreSQL 事务的 owner-native 合同迁入 resource-catalog 的 application 
 
 ### S12 装配余项
 
+> **2026-12-04 关闭（第 4 项余项转 S14）**：第 1、2、3、6 项的退出门按源码核实成立（[review-2026-12-04](./review-2026-12-04.md) §4），第 5 项按架构报告实测成立（7 处直接 `setInterval` 全在 `platform/background/`）；
+> 第 4 项 28 条登记为进程级例外，`pending` 余 9 条（WebSocket 登记 6、技能启动复核 2、旧测试库夹具 1），随认证一族转 S14。
+
 > 后继：第 2 项 [RFC-520](../RFC-520-shared-resource-package-runtime/proposal.md)（Done，2026-11-20，`b01de1179`）：CLI 包命令根与 daemon 的资源包绑定改调 resource-catalog 的 `composeResourcePackageRuntime`，生产代码里四个资源包工厂只在这个模块工厂里各被调用一次，授权登记归 application。按 bootstrap 全文复核，第 2 项记载的这一处就是全部（身份访问运行时、用户操作、MCP 事务生命周期与诊断早已共用模块工厂）：第 2 项与退出门里对应的一条关闭。其余各项另立后继。
 >
 > 后继：第 1 项第一步 [RFC-521](../RFC-521-composition-adapter-fallback-gate/proposal.md)（Done，2026-11-20，`bf0eb6971`，补正 `9afd1539d`）：全模块门 `rfc521-composition-adapter-fallbacks` 立起，plan 要求后继 design 列明的那份清单落在门里——组合层的回落构造 114 处，31 处中性默认带类别，83 处适配器回落按模块指定后继、总数只减不增（plan 的按名字基线 50 / 14 / 1 漏掉不以 create / compose 起名的与守卫返回、条件回落的写法）。
@@ -743,8 +776,95 @@ PostgreSQL 事务的 owner-native 合同迁入 resource-catalog 的 application 
 - **前置 / 冲突**：与 S9 共享 `collaboration/infrastructure/review.ts`，串行；其余逐文件避让在制改动。**能力影响**：无；纯函数
   搬迁，以现有用例对拍。
 
-存量模块的其余用例（collaboration 的评审 / 提问、task-execution 的路由操作等）不设整体归位的波次：随 S9 与功能 RFC 归位
-（proposal D14）。是否另立波次整体归位由用户决定（review §9）。
+存量模块的其余用例（collaboration 的评审 / 提问、task-execution 的路由操作等）原先不设整体归位的波次，随 S9 与功能 RFC 归位
+（proposal D14），是否另立波次留给用户决定（review-2026-11-09 §9）。2026-12-04 按用户授权裁定另立 S15（proposal D19）。
+
+### S14 认证 / 凭据 / 能力一族归位（2026-12-04 新增）
+
+> 来由：[review-2026-12-04](./review-2026-12-04.md) F22、R14；proposal D18。承接 S9 余项、S12 第 4 项的 `pending`、W5 的
+> `services/repoCredentials.ts` 与 W9-D 的代码部分。
+
+- **目标**：让 design §14 未达的 5 条成立，legacy 横向目录清零。
+- **范围**：精确清单以 HEAD `50fe71edd` 的架构报告为准，后继 design 逐项定落点。
+  1. `auth/` 的 20 个文件归 identity-access，按内容分层：用例与规则进 application / domain，持久化与外部 effect 进 infrastructure。
+     OIDC 一族同样处理。
+  2. `routes/` 余下 10 个按 owner 归位：
+     - `auth`、`oidc`、`oidc-auth`、`oidcResponse`、`users` 归 identity-access 的 `inbound/http`；
+     - `resourceAcl` 归 resource-catalog；
+     - `accountRepositoryTransportCredentials` 归凭据的 owner；
+     - `operationAuthority`、`operationRoute`、`registry` 是 HTTP 操作机制，归 `platform/http`，认证判定经 identity-access 的 public
+       合同注入。
+  3. `ws/` 的 5 个文件：连接、登记与广播的协议机制归 platform，凭据过期与重新校验的判定经 identity-access 的端口；6 条待迁单例改为
+     组合根构造的实例。
+  4. `mcp/` 的 6 个文件：MCP 协议与服务端机制归 platform，工具绑定随 OperationCatalog 由 bootstrap 装配。
+  5. `services/repoCredentials.ts` 归 source-control。source-control 与 identity-access 的 `public/operations` 里带后继的旧债撤出或改为
+     端口：仓储存储与记录类型、OIDC provider 仓储与实现类。
+  6. public 类型偏差 11 条按 RFC-604～606 的规则收口。
+  7. integration → task-execution 的来源终止能力（2 个内部文件对）改经 public 或 required 端口。越 DAG offered 边中，
+     system-operations → source-control（备份前的凭据封存参与者）在本后继清偿；source-control → task-execution（工作区回收的认领类型）
+     归 W5。确属合同的，修订 design §3.1 的目标 DAG 并写明理由。
+  8. 其余待迁单例 3 条（技能启动复核 2、旧测试库夹具 1）改为组合根构造。
+- **退出门**：全部可由架构报告判定，覆盖全仓。
+  - `legacy-horizontal-files`、`legacy-service-implementations`、`public-surface-deviations`、`cross-context-internal-file-pairs` 都为 0；
+  - `off-dag-offered-file-context-pairs` 只剩归 W5 的一条，或与修订后的 DAG 一致；
+  - `architecture/module-singleton-exceptions.json` 的 `pending` 为空；
+  - RFC-552 的 `public/operations` 入口清单里没有“带后继的旧债”；
+  - 各项上限随收口收紧到实测。
+- **约束**：
+  - 按功能迁移。行为以现有的登录、OIDC、PAT、WebSocket 重新校验、MCP 与 e2e 用例对拍；REST / MCP / WS 的请求与响应不变。
+  - 不加任何加固层；门检视只审功能（CLAUDE.md 2026-08-26 硬规则）。
+  - 按 owner 族成批，一个 RFC 可以含多步。
+- **前置 / 冲突**：`routes/` 的错误映射与 W9-C 相交，S14 先做；与其他后继的文件面基本不交。**能力影响**：无。
+
+### S15 存量用例归位（2026-12-04 新增）
+
+> 来由：[review-2026-12-04](./review-2026-12-04.md) F25、D19；回应 review-2026-11-09 §9 第 1 问；proposal D19。
+
+- **目标**：collaboration 与 task-execution 里整段停在 infrastructure 的用例迁到 application，规则进 domain，infrastructure 只留端口实现
+  （design §2“infrastructure 的含义”、§3 常驻规则 10）。
+- **范围**：后继 design 给出精确清单，持久化写入协议（CAS、转移表、同事务事件）留在 infrastructure。清单至少包括：
+  - collaboration：`infrastructure/review.ts`、`taskQuestionDispatch.ts`、`taskQuestions.ts`、`clarify/autoDispatch.ts`、
+    `clarify/service.ts`、`taskCollab.ts`；
+  - task-execution：`infrastructure/taskRouteOperations.ts`、`taskRouteRepairOperations.ts`。
+- **退出门**：清单内的用例入口迁出，原位置不留转出（同 S13：清单即退出门）。“规则拒绝所在层”的分布只在 dated review 里跟踪。
+- **前置 / 冲突**：在 S14 与 W9-C 之后；与 collaboration、task-execution 的其他在制改动逐文件避让；规模与 S6 相当，按 owner 族成批。
+- **能力影响**：无。以现有评审、提问、澄清与任务路由的用例和 e2e 对拍。
+
+### S16 事务内外发事件的精确门（2026-12-04 新增）
+
+> 来由：[review-2026-12-04](./review-2026-12-04.md) R16。
+
+- **目标**：给 design §14“事务内外发事件 = 0”与 §3 常驻规则 6 一条按调用目标判定的门。
+- **范围**：
+  - 在事务回调（`dbTx` / `dbTxSync` / `transaction` 等）的词法范围内，识别对 WebSocket 广播、已提交事件发布与外部 effect（进程、
+    网络、文件）的调用；
+  - 按调用目标的 import 来源判定，不按词命中；
+  - 存量以精确例外清单登记并写明后继，带负对照；
+  - 架构报告里的启发式 `transactionExternalEffects` 改用同一判据，或删除。
+- **退出门**：门落地，例外清单只减不增；design §14 该行的当前值改为门的实测。
+
+### S17 跨 context 表访问清偿（2026-12-04 新增）
+
+> 来由：[review-2026-12-04](./review-2026-12-04.md) F26、R19。
+
+- **目标**：design §14“跨 context 表访问 = 0”成立（§12：跨 context 不读他域的表，联合投影由读模型 adapter 明确拥有）。
+- **范围**：RFC-317 / RFC-395 两份精确账本里的条目，以 `tests/architecture/rfc317-table-ownership.test.ts` 为门：
+  - 模块账本 `tests/fixtures/rfc395-module-table-ownership-debt.json`（2026-12-04：116 条 / 70 个文件）；
+  - 横向目录账本 `tests/fixtures/rfc395-horizontal-table-ownership-debt.json`（11 条）。
+- **做法**：按表的 owner 族成批。
+  - 改为 owner 提供的业务查询或 tx-bound participant，由消费方的端口经 bootstrap 交入；
+  - 确属联合投影的，改为读模型 adapter 并按 design §12 登记。
+- **分工**：
+  - 横向目录里 `auth/` 的 9 条随 S14 迁入 identity-access 自然消失；
+  - S14、S15 各自清偿所触及的条目；
+  - 其余由本后继认领。
+- **退出门**：两份账本为空，或只剩登记过的读模型 adapter；门不放宽。
+- **前置 / 冲突**：
+  - identity-access 的表在 S14 之后；
+  - collaboration / task-execution 的表与 S15 协同，逐文件避让；
+  - 账本文件与 `architecture/counts.json` 同批只允许一个后继改。
+- **能力影响**：无。以现有用例对拍，查询结果、事务边界与错误码不变。
+- **前置 / 冲突**：只改测试、报告与文档，可与任何后继并行。**能力影响**：无。
 
 ## 4. 余下波次与退出门
 
@@ -844,6 +964,7 @@ PostgreSQL 事务的 owner-native 合同迁入 resource-catalog 的 application 
   `services/structuralDiff/`、`services/codeIntel/`、`services/changeNarrative.ts` 抽成 `modules/workspace-insight`；余项是 design §3 的目标
   合同——幂等的叙述生成与取消（现为进程内单飞）、只消费 task / source-control / runtime 的不可变快照 participant；生产切换与
   source-control 快照一起完成。
+  2026-12-04 对账：未开工，叙述生成仍是按任务的进程内去重（`modules/workspace-insight/application/changeNarrative.ts:62-66`、`:345-374`）。
 - **E8 development-automation**（2026-11-04 入站绑定部分由 [RFC-439](../RFC-439-code-capability-inbound-bindings/proposal.md)
   Done，`ce164ed44`：两个 HTTP 绑定归入兼容岛自己的 `inbound/http`；整体吸收仍开放）：把 26 成员可选袋拆为按用例、非可选的 required 端口与 exact provider adapter；
   `services/developmentDeliveryDeps.ts` 迁为 integration 的 provider adapter；mission / config / activity 路由只调 public；
@@ -877,10 +998,16 @@ PostgreSQL 事务的 owner-native 合同迁入 resource-catalog 的 application 
 - **E9 digital-employee / event-center / execution-contract**（2026-11-03 路由部分由 [RFC-436](../RFC-436-module-inbound-http-bindings/proposal.md)
   Done，`3cb987341`：两个 HTTP 绑定归入各自模块 `inbound/http`，句柄合同留在 `application/ports`；XC 兼容 seam 仍开放）：在 RFC-361/365/368 已落切片之上，完成路由到 public command / query、
   Event observer 进入生命周期程序、XC 对 legacy agent / workflow / scriptRun 的兼容 seam 退役。
+  **2026-12-04 核销**（[review-2026-12-04](./review-2026-12-04.md) §4，直读）：XC 只经 consumer 自有的两个 required 端口取资源投影与夹具执行
+  （`modules/execution-contract/composition/required-ports.ts`），模块里没有 legacy seam；DE / EC / XC 的路由都在各自模块的 `inbound/http`；
+  Event observer 早已在生命周期程序里。
 - **E10 task-catalog**（2026-11-03 public 合同部分由 [RFC-435](../RFC-435-task-catalog-typed-queries/proposal.md) Done，`b3a1daa98`：
   `TaskCatalogQueries` 在 `application/ports`、经 `public/queries` 导出，返回类型化文档与页，接自有的 `TaskCatalogViewer`；深引路由 7 → 6）：
   public 查询接 typed query、返回 typed page，不接 full Actor、不返回 JSON 字符串；来源经
   `TaskCatalogSource` 注入。
+  **2026-12-04 核销**（review-2026-12-04 §4，直读）：查询收 `TaskCatalogViewer`、返回类型化的文档与页，来源经
+  `modules/task-catalog/composition/required-ports.ts:30` 的 `TaskCatalogSource` 注入，JSON 序列化只在 HTTP 绑定里；RFC-590 之后
+  模块没有 public 面，唯一的消费者是本模块的入站绑定。
 
 每个子波的退出门：该 context 的入站适配器与 consumer 不再深引 legacy / 内部；该 context 的 public 合同无投机符号；
 全局结构门不回退。
@@ -910,6 +1037,13 @@ development-automation 的 candidate / delivery / conflict adapter 改用 opaque
 内部 import = 0，绝对路径不穿 public 合同。
 2026-10-30：指向 source-control 的跨 context 内部文件对 5 个（均为 task-execution → `source-control/composition*`），
 `util/git.ts` 仍在 `util/`。
+2026-12-04 对账（[review-2026-12-04](./review-2026-12-04.md) §2、F25）：
+- 指向 source-control 的跨 context 内部文件对为 0（实测）；
+- `util/git` 已整份归 source-control（RFC-591～593）；`services/repoCredentials.ts` 转 S14；
+- 余下“绝对路径不穿 public 合同”：`modules/source-control/public/participants.ts:110-114` 与 `public/types.ts:94,273-305` 仍以
+  `repoPath` / `worktreePath` / `workspacePath` 交出绝对路径；`WorkspaceRef` 还不是一个类型，只在两处注释里出现；
+- prune 的 claim 与 final stamp 的归属，本轮未核；`modules/source-control/application/ports/workspaceMaintenance.ts` 仍取 task-execution 的
+  终态维护认领类型（越 DAG offered 边，归本波：认领与终态戳归 task，source-control 只收回收指令、回执幂等）。
 
 ### 4.4 W8（可选）
 
@@ -938,6 +1072,17 @@ provenance 按 RFC-395 design §5.1 不建列；先后判据只用 `seq`（RFC-3
 - **W9-A / W9-B**：由 S2 承接；S2 于 2026-11-03 Done（退出门核对见 §3 S2）。
 - **W9-C 错误、OperationContext 与审计**：domain / application 错误去 HTTP status、唯一 adapter 映射；operation / correlation /
   causation id 贯穿 task / node / event；logger / metrics / audit 端口。
+  **退出门（2026-12-04 写成结构规则，[review-2026-12-04](./review-2026-12-04.md) R15）**：
+  - `platform/errors` 不 import `hono`；`DomainError` 一族不带 HTTP 状态码；
+  - HTTP 状态由入站适配器按错误码映射，映射表只有一份；
+  - REST 与 MCP 对外的错误 JSON 与状态码逐个对拍不变；
+  - identity-access 已有的 `CommandContext` / `QueryContext`（operationId / correlationId / causationId，RFC-347）由入站适配器创建、经 command
+    传入，写进 task / node 的事件与日志；
+  - 以上各条有会红的变异用例。
+
+  现状（实测）：`DomainError` 带 Hono 的 `ContentfulStatusCode`（`platform/errors/domainErrors.ts:8-10,22-27`）；`new DomainError(` 163 处，
+  全部传了状态码参数（155 处字面量，8 处经变量或条件）；`CommandContext` / `QueryContext` 只在 resource-catalog、identity-access、
+  system-operations 等少数模块使用，task-execution 只有一处取 `IdempotentCommandContext`，task / node 的事件与日志没有接上。
 - **W9-E 物理恢复 generation**（独立 RFC）：按 provider 能力分别实现 checkpoint / stage / replace / verify，补齐两种 provider 的
   恢复与失败矩阵；托管 profile 的恢复路径由 RFC-370 承接的部分与之对齐。
 - **W9-D facade 清仓**：所有 facade 的生产与测试 consumer 归零后删除；`services/` 只剩到期删除的一跳 facade；更新 code map 与
@@ -1127,7 +1272,7 @@ provenance 按 RFC-395 design §5.1 不建列；先后判据只用 `seq`（RFC-3
 迁入时按内容分层落位（proposal C10）：用例编排与规则判定进 application / domain，持久化与外部 effect 进 infrastructure；不再把
 用例文件原样停放到 infrastructure，确需原样迁入的在该 RFC 的 design 里列明理由并呈用户确认。RFC-476（第二十三步）
 按原方式收口（2026-11-09 Done，`9184e1e5a`；收口前对 C10～C13 的对账见其 design §7）。此后逐步记录写进各后继自己的三件套与 `STATE.md`；本文 §1.1 的 W9 行与 §4.6 只在一族关闭时记一行，不再逐步
-追加。
+追加。2026-12-04 起（§0 第 11 条）：每个后继收口时仍在 §1.2 追加一行，写明锁与覆盖范围。
 
 ## 5. 依赖顺序
 
@@ -1162,6 +1307,20 @@ flowchart TB
   S11 --> S9
   S9 -. "共享 review.ts，串行" .- S13
   S10 -. "共享模块 composition 文件，串行" .- S12
+  S14["S14 认证 / 凭据 / 能力一族"]
+  S15["S15 存量用例归位"]
+  S16["S16 事务内外发事件的门"]
+  S17["S17 跨 context 表访问清偿"]
+  S9 --> S14
+  S12 --> S14
+  S14 --> W9C
+  S14 --> W9D
+  W9C --> S15
+  S14 --> S15
+  S15 --> W9D
+  S16 -. "可与任何后继并行" .- W9D
+  S14 --> S17
+  S17 --> W9D
 ```
 
 S3、S4、S8 互不依赖，可与其他后继并行，但各自避让正在被改动的文件。S1 与 S2 都受 RFC-370 在制品的文件面约束（§6）。
@@ -1170,6 +1329,11 @@ S3、S4、S8 互不依赖，可与其他后继并行，但各自避让正在被�
 推进，不受这些边约束。S9～S13 之间与对外的顺序约束：S11 先提供未消费符号的计数（或由 S9 的第一个 RFC 自带）；W4-E1 与 S9
 共享 `task-execution/public/operations.ts`，串行；S9 与 S13 共享 `collaboration/infrastructure/review.ts`，串行；S10 与 S12
 共享模块 composition 文件，串行；S12 的导入期单例一项在 W4-E1 之后。其余可并行。
+
+2026-12-04 补充（[review-2026-12-04](./review-2026-12-04.md) §8）：
+- 顺序：S14 →（S16 并行）→ W9-C → W5 余项、W4-E5、W4-E8 → S15 与 S17 → W9-E → W9-D 收口。
+- S14 先于 W9-C，因为 `routes/` 的错误映射在 S14 之后才稳定；S15 排在两者之后，迁动的代码直接用上新的错误合同。
+- W9-E 动备份 / 恢复的数据路径，避开发版窗口。
 
 ## 6. 并发与冲突矩阵
 
@@ -1187,6 +1351,10 @@ S3、S4、S8 互不依赖，可与其他后继并行，但各自避让正在被�
 | `modules/collaboration/infrastructure/review.ts`                                                     | S9 ↔ S13                                       | 同批只允许一个                                 |
 | 各模块 `composition/`（development-automation、source-control、integration 等）                      | S10 ↔ S12；S10 内部逐模块串行                  | 与 RFC-370 余项的 `taskImage*` 文件逐个避让    |
 | `architecture/counts.json`                                                                           | S11 与同批改数的后继                           | 多个后继下降同一计数时会改同一行，以较小值为准 |
+| `auth/`、`routes/`、`ws/`、`mcp/` 与 `services/repoCredentials.ts`（2026-12-04）                       | S14 内部逐族串行；S14 → W9-C                   | 入站适配器的错误映射在 S14 之后才交给 W9-C     |
+| `platform/errors/*` 与全部入站适配器的错误映射（2026-12-04）                                         | W9-C 独占                                      | 横跨约 160 个构造点，单批串行                  |
+| collaboration 与 task-execution 的 infrastructure 用例文件（2026-12-04）                             | S15 内部逐文件串行；在 S14、W9-C 之后          | 与这两个模块的功能 RFC 逐文件避让              |
+| `tests/fixtures/rfc395-*-table-ownership-debt.json`（2026-12-04）                                    | S14、S15、S17 与同批减条目的后继               | 精确账本只减不增，同一文件同批只允许一个后继改 |
 
 发现同文件并发在制改动时停止该切片，在当前会话说明，不 stash / reset / checkout 他人改动，也不向其他 session 发消息。
 
@@ -1211,8 +1379,9 @@ S3、S4、S8 互不依赖，可与其他后继并行，但各自避让正在被�
 - [x] 所有 P0 后继 Done；RFC-287 Done；RFC-288/289 保持 CLOSED；W2、W3 Done；
 - [x] S1～S8 Done（2026-11-03：全部 Done——S6 由 RFC-402～424 落地，退出门核对见 §3 S6；S7 由 RFC-401 落地；S2 由 S2a / S2b / S2c 落地，
       S2c 余项为 RFC-425～433，退出门核对见 §3 S2）；
-- [ ] S9～S13 Done（2026-11-09 新增，见 §3）；
-- [ ] W4 余项、W5 余项、W7 余项（2026-10-31 核销）、W9-C/E/D Done；W8 仅在新能力 RFC 获批时要求；
+- [x] S9～S13 Done（2026-11-09 新增，见 §3；S11（11-10）、S13（11-13）、S10（11-19）关闭，S9、S12 于 2026-12-04 对账时以“余项转 S14”关闭）；
+- [ ] S14～S17 Done（2026-12-04 新增，见 §3）；
+- [ ] W4 余项（E5、E8；E9、E10 于 2026-12-04 核销）、W5 余项、W7 余项（2026-10-31 核销）、W9-C/E/D Done；W8 仅在新能力 RFC 获批时要求；
 - [ ] design §14 的终局判据全部成立（含 2026-11-09 新增的 5 条）；
 - [ ] 在途 task、历史行、API / MCP / WS 兼容与完整 E2E 有证据；
 - [ ] `STATE.md`、RFC 索引、code map 与终态源码一致。
