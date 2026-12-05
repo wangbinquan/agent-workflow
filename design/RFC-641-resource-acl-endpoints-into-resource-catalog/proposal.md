@@ -1,6 +1,6 @@
 # RFC-641 资源 ACL 端点挂载归 resource-catalog（RFC-294 S14 第四步）
 
-- **状态**：In Progress（2026-12-04：实现与用例已写完，设计门与实现门已过，待 CI）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，
+- **状态**：Done（2026-12-04，`23ab4852c`）。exact SHA 的主 CI run 47490737553 全绿（30 成功、3 跳过）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，
   取舍由本会话裁定（design §0），可推翻；设计门与实现门由本会话派生的只读 subagent 执行，只审功能。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) plan §3 S14；接
   [RFC-640](../RFC-640-http-operation-machinery-into-platform/proposal.md)（S14 第三步）。

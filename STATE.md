@@ -1,4 +1,4 @@
-## 2026-12-04 RFC-641 资源 ACL 端点挂载归 resource-catalog（In Progress：实现与用例已写完，设计门与实现门已过，待 CI；`design/RFC-641-resource-acl-endpoints-into-resource-catalog/`）
+## 2026-12-04 RFC-641 资源 ACL 端点挂载归 resource-catalog（Done；`23ab4852c`；`design/RFC-641-resource-acl-endpoints-into-resource-catalog/`）
 
 - **来由**：RFC-294 S14 第四步。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
 - **范围**：
@@ -9,6 +9,7 @@
 - **计数**（工作树实测）：legacy 横向文件 14 → 13；`counts.json` 收紧。
 - **两道门**：设计门 1 阻断 5 应修、实现门 5 应修，全部采纳（design §7、§8）。
 - **集中验证**：621 个选出的用例文件四路并行；查出 `rfc504` 的具名清单（已修）；`rfc167` 负载超时，单独全过。
+- **CI**：exact SHA 主 CI run 47490737553 全绿（30 成功、3 跳过）。RFC-641 Done。
 - **接手须知**：S14 下一步是 `auth/actor.ts`、`auth/tokenRedaction.ts`（`Actor` 类型与 `actorOf` 的去向要分开定：应用层要能以类型取，
   入站绑定要能以值调用）。
 ## 2026-12-04 RFC-640 HTTP 操作机制归 platform/http（Done；`5ba25cdec`；`design/RFC-640-http-operation-machinery-into-platform/`）

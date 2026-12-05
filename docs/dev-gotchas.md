@@ -2637,6 +2637,12 @@ repository path in workflows and scripts still exists」两条会直接点名残
 `resolve(…, 'services', 'execution', 'taskMechanicsState.ts')`（文件名不含 scheduler，也不在按主题挑的验证集里），
 CI 上一格 ENOENT、一格正是这条策略用例；RFC-413 落地前本地跑这条就当场点出了还没改的 rfc287-t9 与 Windows workflow 路径。
 
+**搬路由文件后，发布注册表的能力探测按模板路径读旧文件（RFC-641 查出 RFC-639 的遗漏，2026-12-04）**：`scripts/release-upgrade/registry.ts` 用
+`packages/backend/src/routes/${name}.ts` 这种模板路径读路由文件判断版本能力，按旧路径字面量 grep 搜不到；它按每个 tag 的源码读，旧 tag 里旧路径都在，
+`test-suite-policy` 的字面路径检查也看不出。RFC-639 把认证路由迁走后，`auth` / `profile` 两项会把下一个版本记成 token、无 profile。搬路由时按
+端点（`'/api/auth/login'` 这类）再搜一遍 `scripts/release-upgrade/`，给探测加上经 HTTP 面的兜底（`registers(...)`），并在
+`rfc578-release-registry-http-surface` 的清单里补端点。
+
 **用脚本批量改写 import 时，字符串里的 import 也会被改（RFC-639，2026-12-04）**：按正则改说明符会连带改掉测试里**放在字符串或模板字面量里**的
 import 语句。这些语句有的是喂给判据的伪造源码（`rfc506` 的负对照），有的是源码锁期望的原文（`auth-session` 的 Bearer 读点锁）。前者被改后
 负对照的期望不再成立，后者被拆成两行后连语法都坏了。改写后先查 diff 里带引号的 import（`git diff -U0 tests | grep -E "^[-+].*['\"\`]import .* from "`），
