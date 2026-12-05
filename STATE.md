@@ -1,4 +1,4 @@
-## 2026-12-04 RFC-639 identity-access 的认证一族归位（In Progress：实现与用例已写完，设计门与实现门已过，待 CI；`design/RFC-639-identity-access-authentication-family/`）
+## 2026-12-04 RFC-639 identity-access 的认证一族归位（Done；`1a8b35b86`；`design/RFC-639-identity-access-authentication-family/`）
 
 - **来由**：RFC-294 S14 第二步。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
 - **范围**：
@@ -17,6 +17,11 @@
   - RFC-629 S-10：取 `db/client` 的文件被当作 SQLite 文件，读取单独成文件；
   - RFC-317 T25 开放 Record 账本销一条；
   - RFC-440 的锁改指。
+- **集中验证**：
+  - tsc、eslint、oxlint、prettier 无告警；工作树架构报告与预期逐项一致；
+  - 修正后的定向复跑（636 个文件，四路并行）：只有 `rfc167` 一例在并行负载下超时，单独跑 29/29 全过；
+  - `route-error-code-coverage` 在临时 index 上暂存本次改动后 4/4 通过。
+- **CI**：exact SHA 主 CI run 47478586484 全绿（30 成功、3 跳过）。RFC-639 Done。
 - **接手须知**：
   - 本机全量跑在实现门修正之前、期间又改了文件，那一轮的结果只用来找问题，证据取修正后的定向复跑与 CI；
   - `route-error-code-coverage` 读 `git ls-files`，未提交时会报旧路径 ENOENT。

@@ -1,6 +1,6 @@
 # RFC-639 identity-access 的认证一族归位（RFC-294 S14 第二步）
 
-- **状态**：In Progress（2026-12-04：实现与用例已写完，设计门与实现门已过，待 CI）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，
+- **状态**：Done（2026-12-04，`1a8b35b86`）。exact SHA 的主 CI run 47478586484 全绿（30 成功、3 跳过）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，
   取舍由本会话裁定（design §0），可推翻；设计门与实现门由本会话派生的只读 subagent 执行，只审功能。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) plan §3 S14（认证 / 凭据 / 能力一族归位）；
   接 [RFC-638](../RFC-638-source-control-credential-family/proposal.md)（S14 第一步）。

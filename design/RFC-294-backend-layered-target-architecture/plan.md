@@ -216,6 +216,7 @@
 | S12 余项 | [RFC-598](../RFC-598-development-automation-stated-composition-inputs/proposal.md)、[RFC-599](../RFC-599-employee-compositions-stated-effects/proposal.md)、[RFC-600](../RFC-600-development-automation-infrastructure-stated-effects/proposal.md)、[RFC-613](../RFC-613-task-run-binding-required/proposal.md) | 装配入参全部显式；员工装配的效果选择与 provider 必填；infrastructure 不替调用方造本机效果；provider 运行期的驱动绑定必填 | 各自的边界用例（指定模块）；全模块：RFC-521 门 |
 | S10 余项 | [RFC-608](../RFC-608-repository-facts-scan-selection/proposal.md)、[RFC-612](../RFC-612-source-control-composition-implementations/proposal.md)、[RFC-622](../RFC-622-source-control-binders-into-application/proposal.md) | development-automation 与 source-control 组合层里余下的选择与实现归 infrastructure / application | 各自的边界用例（指定模块）；全模块：RFC-515 门与按模块的 `composition-control-flow-*` 上限 |
 | S14 第一步 | [RFC-638](../RFC-638-source-control-credential-family/proposal.md) | `services/repoCredentials.ts` 按层迁入 source-control（`services/` 清空）；development-automation 与 integration 改经各自端口取 source-control 的缓存仓库读取；账户推送凭据路由进 source-control 的 inbound；source-control 的 `public/operations.ts` 与 integration 的 `public/types.ts` 删除；system-operations 用自己的备份准备端口 | `rfc638-source-control-credential-family-boundary`（指定文件与模块：分层、跨 context 读取、装配、限流器构造位置、日志服务名与两个读取实现的行为，带负对照与语料下限 2,500，已登记 guard-manifest）；全仓：RFC-624 共用扫描 `RFC638_RULE`、`legacy-horizontal-files`、`legacy-service-implementations`、`public-surface-deviations`、`off-dag-offered-file-context-pairs` 与 RFC-395 表归属账本 |
+| S14 第二步 | [RFC-639](../RFC-639-identity-access-authentication-family/proposal.md) | `auth/` 除 `actor.ts`、`tokenRedaction.ts` 外的 18 个文件离开 legacy（17 个按层迁入 identity-access，数据库句柄兼容入参删除）；五个认证 / 用户 / OIDC 路由与失败页进 identity-access 的 `inbound/http`，读配置改为自声明窄端口；OIDC provider 服务拆分（探测进 infrastructure，经端口注入）；凭据吊销回调必填、模块根不取 `ws/`，挂载与探测经只有转出的 `composition/routes.ts`；public 收口（OIDC 仓储旧债与四个只剩路由在读的符号撤回，`public/commands.ts` 删除）；`cli/` 与 `mcp/server.ts` 改用结构类型 | `rfc639-identity-access-authentication-family-boundary`（指定文件与模块：旧路径、分层、public 收放、拆分与装配，具名判定逐个带负对照；配置端口扫描覆盖整棵 src，语料下限 2,500，已登记 guard-manifest）；全仓：RFC-624 共用扫描 `RFC639_RULE`、`legacy-horizontal-files`、`public-surface-deviations`、RFC-395 横向目录表归属账本、RFC-317 T25 开放 Record 账本、RFC-634 SQLite 内存池纯度、RFC-347 组合根取用方 |
 
 2026-12-04 对账补登最后 13 行（[review-2026-12-04](./review-2026-12-04.md) F20）：RFC-476～478、544、546 与 RFC-571 起的后继此前只记在各自三件套与 `STATE.md`，按族补齐；此后每个后继收口时追加一行（§0 第 11 条）。
 
@@ -786,7 +787,11 @@ PostgreSQL 事务的 owner-native 合同迁入 resource-catalog 的 application 
 > `services/repoCredentials.ts` 按层迁入 source-control、`services/` 清空；两处跨 context 的 `cached_repos` 读取与解封改经消费方端口；账户推送凭据路由进
 > source-control 的 inbound；source-control 的 `public/operations.ts` 与 integration 的 `public/types.ts` 删除；system-operations 的越 DAG 边销账。
 > legacy 横向文件 42 → 40、`services/` 业务实现 1 → 0、public 类型偏差 11 → 9、越 DAG offered 边 2 → 1、表归属账本 116 → 114。
-> 下一步：[RFC-639](../RFC-639-identity-access-authentication-family/proposal.md)（identity-access 的认证一族）。
+> 第二步 [RFC-639](../RFC-639-identity-access-authentication-family/proposal.md)（Done，2026-12-04，`1a8b35b86`）：identity-access 的认证一族——
+> `auth/` 只剩 `actor.ts`、`tokenRedaction.ts`；五个认证 / 用户 / OIDC 路由进 identity-access 的 inbound；凭据准入只收认证运行时；
+> 模块根不取 `ws/`、路由与 OIDC 适配（经 `composition/routes.ts`）；identity-access 的 RFC-552 旧债清偿、`public/commands.ts` 删除。
+> legacy 横向文件 40 → 17、public 类型偏差 9 → 8、横向目录表归属账本 11 → 2。
+> 下一步：`auth/actor`、`auth/tokenRedaction` 与 HTTP 操作机制（`routes/registry`、`operationRoute`、`operationAuthority` 归 `platform/http`，`resourceAcl` 归 resource-catalog），其后 `ws/`、`mcp/`。
 
 > 来由：[review-2026-12-04](./review-2026-12-04.md) F22、R14；proposal D18。承接 S9 余项、S12 第 4 项的 `pending`、W5 的
 > `services/repoCredentials.ts` 与 W9-D 的代码部分。
