@@ -1,3 +1,10 @@
+## 2026-12-05 RFC-644 MCP 面归 platform（Draft：三件套已写、设计门待跑；`design/RFC-644-mcp-surface-into-platform/`）
+
+- **来由**：RFC-294 S14 第七步（plan S14 第 4 项）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
+- **范围**（design §0）：legacy `mcp/` 的 6 个文件迁入 `platform/mcp/`，文件名与行为不变；请求主体换成 platform 的 `McpPrincipal`
+  （`RequestPrincipal` 加账户角色，传输按主体类型泛型），配置换成本目录声明的读端口；legacy `server.ts` 从新位置取挂载函数。
+- **规模**：生产侧 7 个文件；用例约 38 个文件提到 `mcp/`。预期 legacy 横向文件 11 → 5（只剩 `ws/`）。
+
 ## 2026-12-05 RFC-643 令牌读面脱敏按归属拆出 legacy `auth/tokenRedaction.ts`（Done；`d5274c2d5`；`design/RFC-643-token-read-redaction-by-owner/`）
 
 - **来由**：RFC-294 S14 第六步。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
