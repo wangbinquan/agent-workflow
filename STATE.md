@@ -1,4 +1,4 @@
-## 2026-12-05 RFC-652 技能启动复核改为挂在会话数据库句柄上的实例（In Progress：实现与用例已写完，设计门与实现门已过，待 CI；`design/RFC-652-skill-boot-availability-instance/`）
+## 2026-12-05 RFC-652 技能启动复核改为挂在会话数据库句柄上的实例（Done；`ef7da6016`；`design/RFC-652-skill-boot-availability-instance/`）
 
 - **来由**：RFC-294 S14 第十五步（plan S14 第 8 项的最后一条：`skill-boot-reverify` 一族的两条待迁单例）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
 - **范围**（design §0）：`SkillBootAvailability` 实例（先清空再启用、已复核标记、可用 / 可注入判定）由 bootstrap 在会话建好之后、组装模块之前构造并挂在
@@ -10,6 +10,7 @@
   1 例为 rfc167 既有时序余量（单跑三次皆过，同 RFC-649 的归因）。
 - **实现门**：无阻断；3 应修（守卫补“先构造后挂”与复核不清空的回归锁——突变验证为红、守卫 ① 加强）与小项全部采纳（design §8）。
 - **实现门修改后复验**：走测试应用的 220 个用例文件与改过的守卫 2,127 例过，1 例仍为 rfc167 既有时序余量（该文件单跑两次 29 例全过）。
+- **CI**：exact SHA 主 CI run 47565230765 全绿（30 成功、3 跳过）。RFC-652 Done；S14 退出门全部成立。
 - **接手须知**：其后 S14 退出门复核（只差本 RFC 清空 `pending`）。
 ## 2026-12-05 RFC-650 WebSocket 协议机制迁入 platform，频道表归 runtime-management（Done；`137b46918`；`design/RFC-650-websocket-into-platform/`）
 

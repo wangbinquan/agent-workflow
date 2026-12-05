@@ -1,6 +1,6 @@
 # RFC-652 技能启动复核改为挂在会话数据库句柄上的实例（RFC-294 S14 第十五步）
 
-- **状态**：In Progress（2026-12-05：实现与用例已写完，设计门与实现门已过，待 CI）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，
+- **状态**：Done（2026-12-05，`ef7da6016`）。exact SHA 的主 CI run 47565230765 全绿（30 成功、3 跳过）。
   取舍由本会话裁定（design §0），可推翻；设计门与实现门由本会话派生的只读 subagent 执行，只审功能。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) plan §3 S14 第 8 项的最后一条（第一条是
   [RFC-651](../RFC-651-legacy-test-database-explicit-seam/proposal.md)）。
