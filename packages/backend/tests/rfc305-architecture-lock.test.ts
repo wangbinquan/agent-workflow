@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os'
 
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { createInMemoryDb } from '../src/db/client'
-import { ALL_TOOLS } from '../src/mcp/tools'
+import { ALL_TOOLS } from '../src/platform/mcp/tools'
 import { allRouteMeta, resetRouteMetaRegistry } from '../src/platform/http/routeRegistry'
 import {
   composeDatabaseMigrationModule,
@@ -350,10 +350,8 @@ describe('RFC-305 identity-access architecture', () => {
       'packages/backend/src/cli/package.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/cli/user.ts -> @/modules/identity-access/public/operations',
       'packages/backend/src/cli/user.ts -> @/modules/identity-access/public/participants',
-      // RFC-642: the legacy `auth/actor.ts` retired; legacy files take the request actor type from identity-access's
-      // public participants, and each context declares it once in its own `application/ports/actor.ts`.
-      'packages/backend/src/mcp/server.ts -> @/modules/identity-access/public/participants',
-      'packages/backend/src/mcp/tools.ts -> @/modules/identity-access/public/participants',
+      // RFC-642: each context declares the request actor type once in its own `application/ports/actor.ts`.
+      // RFC-644: the MCP surface moved into platform/mcp and reads platform's own principal, so its two rows left.
       'packages/backend/src/modules/code-capability/application/ports/actor.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/collaboration/application/ports/actor.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/development-automation/application/activityOperations.ts -> @/modules/identity-access/public/participants',
@@ -620,7 +618,8 @@ describe('RFC-305 permission catalog architecture', () => {
     expect(
       readFileSync(resolve(BACKEND_SRC, 'platform', 'http', 'routeRegistry.ts'), 'utf8'),
     ).not.toContain('actor.user.role')
-    expect(readFileSync(resolve(BACKEND_SRC, 'mcp', 'tools.ts'), 'utf8')).not.toContain(
+    // RFC-644: the MCP tool table moved into platform/mcp.
+    expect(readFileSync(resolve(BACKEND_SRC, 'platform', 'mcp', 'tools.ts'), 'utf8')).not.toContain(
       'actor.user.role ===',
     )
   })
@@ -701,7 +700,6 @@ describe('RFC-305 permission catalog architecture', () => {
     // and the access editor. Adding another read requires an explicit architecture
     // review; authorization consumers should read Actor.permissions instead.
     expect(filesReadingAccountRole(BACKEND_SRC)).toEqual([
-      'packages/backend/src/mcp/tools.ts',
       // The identity-access writer copies the initial preset into its audit
       // record; it never branches authorization behavior on the role.
       'packages/backend/src/modules/identity-access/infrastructure/userAccessPersistence.ts',
@@ -710,6 +708,8 @@ describe('RFC-305 permission catalog architecture', () => {
       'packages/backend/src/modules/memory/application/actorFromAccount.ts',
       // RFC-583: the documentation binding moved into system-operations' inbound layer (the same read).
       'packages/backend/src/modules/system-operations/inbound/http/docsRoutes.ts',
+      // RFC-644: the MCP tool table (describe_capabilities shows the role) moved into platform/mcp.
+      'packages/backend/src/platform/mcp/tools.ts',
       'packages/backend/src/server.ts',
     ])
     expect(filesReadingAccountRole(FRONTEND_SRC)).toEqual([

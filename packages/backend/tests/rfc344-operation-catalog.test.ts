@@ -9,8 +9,8 @@ import { Hono } from 'hono'
 import type { Permission } from '@agent-workflow/shared'
 import type { Actor } from './helpers/auth/actor'
 import { createBoundOperationInvoker } from '../src/platform/operations/boundOperationInvoker'
-import { ALL_TOOLS } from '../src/mcp/tools'
-import { MCP_TOOL_BINDINGS } from '../src/mcp/operationBindings'
+import { ALL_TOOLS } from '../src/platform/mcp/tools'
+import { MCP_TOOL_BINDINGS } from '../src/platform/mcp/operationBindings'
 import {
   captureOperationCatalogForTests,
   operationDependencies,
@@ -740,7 +740,7 @@ describe('RFC-344 single inbound root source locks', () => {
     expect(existsSync(join(ROOT, 'src/mcp/dispatch.ts'))).toBe(false)
     expect(existsSync(join(ROOT, 'src/platform/operations/httpOperationInvoker.ts'))).toBe(false)
 
-    const server = readFileSync(join(ROOT, 'src/mcp/server.ts'), 'utf8')
+    const server = readFileSync(join(ROOT, 'src/platform/mcp/server.ts'), 'utf8')
     expect(server).not.toContain("from '@/server'")
     expect(server).not.toContain('mountApiRoutes')
     expect(server).not.toContain('createApp(')
@@ -765,7 +765,7 @@ describe('RFC-344 single inbound root source locks', () => {
   })
 
   test('tool handlers cannot select HTTP methods or URL templates', () => {
-    const tools = readFileSync(join(ROOT, 'src/mcp/tools.ts'), 'utf8')
+    const tools = readFileSync(join(ROOT, 'src/platform/mcp/tools.ts'), 'utf8')
     expect(tools).not.toContain('ctx.dispatch')
     expect(tools).not.toMatch(/path:\s*['"]\/api\//)
     expect(tools).not.toMatch(/method:\s*['"](?:GET|POST|PUT|PATCH|DELETE)['"]/)
@@ -775,7 +775,8 @@ describe('RFC-344 single inbound root source locks', () => {
     const docs = readFileSync(join(ROOT, 'src/platform/operations/apiDocs.ts'), 'utf8')
     // RFC-640: the route registry moved into platform/http, next to the docs; any spelling of the import counts.
     expect(docs).not.toMatch(/from '[^']*routeRegistry'/)
-    expect(docs).not.toContain("from '@/mcp/tools'")
+    // RFC-644: any spelling of the MCP tool table (it sits next door in platform/ now, so `../mcp/tools` would also reach it).
+    expect(docs).not.toMatch(/from '[^']*mcp\/tools'/)
     expect(docs).toContain("from '@/platform/operations/catalog'")
   })
 

@@ -39,7 +39,7 @@ const OWNERS = new Map([
 ])
 /** Import targets the moved application files may not reach. */
 const FORBIDDEN_TARGET =
-  /^packages\/backend\/src\/(?:services|routes|ws|mcp)\/|\/modules\/[^/]+\/(?:composition|infrastructure)(?:\/|\.|$)/
+  /^packages\/backend\/src\/(?:services|routes|ws|mcp|platform\/mcp)\/|\/modules\/[^/]+\/(?:composition|infrastructure)(?:\/|\.|$)/
 const UNITS = backendUnits(ROOT)
 
 const scans = new WeakMap<SourceUnit, ReadonlyMap<string, number>>()

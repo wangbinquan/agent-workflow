@@ -36,7 +36,7 @@
 //     fire-and-forget，所以它必须自己保证永不 reject」，并记着 2026-09-12 同一类事故
 //     （CI ubuntu shard 6/8）。
 //   · `platform/background/maintenanceWorkerRuntime.ts` 的 `processQueue`：`try { … } catch { … } finally { … }`。
-//   · `mcp/server.ts` / `server.ts` 的 `tokenCallAudit.record`：`insertAudit` 在 try 里，
+//   · `mcp/server.ts`（RFC-644 起在 `platform/mcp/`）/ `server.ts` 的 `tokenCallAudit.record`：`insertAudit` 在 try 里，
 //     `writeDeleteSnapshot` 自身整体 try/catch，连兜底的 `markSnapshotFailed` 也包了。
 //
 // 其余尚未逐条核实。**退役一条的机械判据只有一个**——在调用点链上补 `.catch`（或双参 `.then`），

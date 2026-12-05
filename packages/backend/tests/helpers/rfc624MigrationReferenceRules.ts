@@ -919,6 +919,23 @@ export const RFC643_RULE: MigrationReferenceRule = {
   oldPrefixes: ['auth/'],
 }
 
+export const RFC644_OLD = [
+  'mcp/operationBindings',
+  'mcp/operationClient',
+  'mcp/resourceSchemas',
+  'mcp/server',
+  'mcp/tools',
+  'mcp/watch',
+] as const
+
+export const RFC644_RULE: MigrationReferenceRule = {
+  id: 'RFC-644',
+  sourceFile: 'packages/backend/tests/rfc644-mcp-surface-into-platform-boundary.test.ts',
+  title: '没有文件再经任何写法取旧的 MCP 面，清空的 mcp/ 里也不再出现任何文件',
+  oldPaths: RFC644_OLD,
+  oldPrefixes: ['mcp/'],
+}
+
 export const MIGRATION_REFERENCE_RULES: readonly MigrationReferenceRule[] = [
   RFC571_RULE,
   RFC572_RULE,
@@ -956,6 +973,7 @@ export const MIGRATION_REFERENCE_RULES: readonly MigrationReferenceRule[] = [
   RFC641_RULE,
   RFC642_RULE,
   RFC643_RULE,
+  RFC644_RULE,
 ] as const
 
 export const RFC575_UTIL_REMAINDER: string[] = [

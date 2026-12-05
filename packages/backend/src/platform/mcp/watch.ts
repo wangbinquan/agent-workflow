@@ -17,7 +17,7 @@
 //     the latest snapshot lets the model decide whether to wait again; an error
 //     would tell it something went wrong when nothing did.
 
-import type { McpToolContext } from '@/mcp/tools'
+import type { McpToolContext } from '@/platform/mcp/tools'
 
 /** Hard cap on one watch call. */
 export const WATCH_MAX_MS = 240_000

@@ -1061,7 +1061,10 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
       resolve(sourceRoot, 'modules/resource-catalog/composition/catalogOperationDescriptors.ts'),
       'utf8',
     )
-    const mcpBindings = readFileSync(resolve(sourceRoot, 'mcp/operationBindings.ts'), 'utf8')
+    const mcpBindings = readFileSync(
+      resolve(sourceRoot, 'platform/mcp/operationBindings.ts'),
+      'utf8',
+    )
     const routeDispatcher = readFileSync(
       resolve(import.meta.dir, 'helpers/routeOperationDispatcher.ts'),
       'utf8',
@@ -1166,7 +1169,10 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
       resolve(sourceRoot, 'modules/resource-catalog/composition/catalogOperationDescriptors.ts'),
       'utf8',
     )
-    const mcpBindings = readFileSync(resolve(sourceRoot, 'mcp/operationBindings.ts'), 'utf8')
+    const mcpBindings = readFileSync(
+      resolve(sourceRoot, 'platform/mcp/operationBindings.ts'),
+      'utf8',
+    )
 
     expect(route).not.toContain("from '@/services/plugin'")
     expect(route).not.toContain("from '@/services/pluginInstaller'")
@@ -1273,7 +1279,10 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
       resolve(sourceRoot, 'modules/resource-catalog/public/types.ts'),
       'utf8',
     )
-    const mcpBindings = readFileSync(resolve(sourceRoot, 'mcp/operationBindings.ts'), 'utf8')
+    const mcpBindings = readFileSync(
+      resolve(sourceRoot, 'platform/mcp/operationBindings.ts'),
+      'utf8',
+    )
 
     expect(route).not.toContain("from '@/services/workgroups'")
     expect(route).toContain('WorkgroupOperationDescriptors')
@@ -1392,7 +1401,10 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
       resolve(sourceRoot, 'modules/resource-catalog/public/types.ts'),
       'utf8',
     )
-    const mcpBindings = readFileSync(resolve(sourceRoot, 'mcp/operationBindings.ts'), 'utf8')
+    const mcpBindings = readFileSync(
+      resolve(sourceRoot, 'platform/mcp/operationBindings.ts'),
+      'utf8',
+    )
 
     expect(route).not.toContain("from '@/services/agent'")
     expect(route).toContain('AgentOperationDescriptors')
@@ -1550,7 +1562,10 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
       resolve(sourceRoot, 'modules/resource-catalog/public/types.ts'),
       'utf8',
     )
-    const mcpBindings = readFileSync(resolve(sourceRoot, 'mcp/operationBindings.ts'), 'utf8')
+    const mcpBindings = readFileSync(
+      resolve(sourceRoot, 'platform/mcp/operationBindings.ts'),
+      'utf8',
+    )
 
     expect(route).not.toContain("from '@/services/skill'")
     expect(route).not.toContain("from '@/services/skillVersion'")
@@ -1686,7 +1701,10 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
       resolve(sourceRoot, 'modules/resource-catalog/public/types.ts'),
       'utf8',
     )
-    const mcpBindings = readFileSync(resolve(sourceRoot, 'mcp/operationBindings.ts'), 'utf8')
+    const mcpBindings = readFileSync(
+      resolve(sourceRoot, 'platform/mcp/operationBindings.ts'),
+      'utf8',
+    )
 
     expect(route).not.toContain("from '@/services/workflow'")
     expect(route).not.toContain("from '@/services/workflow.validator'")
@@ -2074,7 +2092,7 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
       'utf8',
     )
     const packageCli = readFileSync(resolve(sourceRoot, 'cli/package.ts'), 'utf8')
-    const bindings = readFileSync(resolve(sourceRoot, 'mcp/operationBindings.ts'), 'utf8')
+    const bindings = readFileSync(resolve(sourceRoot, 'platform/mcp/operationBindings.ts'), 'utf8')
     const aclApplication = readFileSync(
       resolve(sourceRoot, 'modules/resource-catalog/application/resourceAcl.ts'),
       'utf8',

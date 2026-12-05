@@ -48,7 +48,7 @@
       "claimAudit": "Genuinely holds. This is the approved registry pattern, and it has a real drift lock: rfc247-mcp-server.test.ts:317-352 asserts every MATRIX_RESOURCES entry except 'tasks' has tools and that any extra kind's permission domain exists in the matrix. Per-kind quirks (confirmQuery/forceQuery) are declarative table fields, not buried ifs.",
       "core": false,
       "files": [
-        "packages/backend/src/mcp/tools.ts"
+        "packages/backend/src/platform/mcp/tools.ts"
       ],
       "guards": [],
       "id": "mcp-tool-surface",

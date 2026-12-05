@@ -2,7 +2,7 @@
 import { expect, test } from 'bun:test'
 import { z } from 'zod'
 import { GraphLimitationReviewRequestSchema } from '@agent-workflow/shared'
-import { ALL_TOOLS, type McpToolContext } from '@/mcp/tools'
+import { ALL_TOOLS, type McpToolContext } from '@/platform/mcp/tools'
 import {
   recordingOperationHandles,
   forwardingOperationHandles,

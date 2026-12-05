@@ -458,7 +458,7 @@ describe('RFC-339 WrapperRuntime cutover', () => {
     expect(bundle).toContain('schedulerDriver: input.testSeams?.schedulerDriver,')
     expect(cli).toContain('taskExecution: taskExecutionModules')
 
-    const mcpServer = read('packages/backend/src/mcp/server.ts')
+    const mcpServer = read('packages/backend/src/platform/mcp/server.ts')
     expect(existsSync(resolve(ROOT, 'packages/backend/src/mcp/dispatch.ts'))).toBe(false)
     expect(mcpServer).toContain('export interface McpTransportDeps')
     expect(mcpServer).not.toContain("from '@/server'")

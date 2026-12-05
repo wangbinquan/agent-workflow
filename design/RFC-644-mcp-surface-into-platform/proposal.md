@@ -1,6 +1,6 @@
 # RFC-644 MCP 面归 platform（RFC-294 S14 第七步）
 
-- **状态**：Draft（2026-12-05）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，
+- **状态**：In Progress（2026-12-05：实现与用例已写完，设计门与实现门已过，待 CI）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，
   取舍由本会话裁定（design §0），可推翻；设计门与实现门由本会话派生的只读 subagent 执行，只审功能。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) plan §3 S14 第 4 项；接
   [RFC-643](../RFC-643-token-read-redaction-by-owner/proposal.md)（S14 第六步）。
@@ -30,7 +30,8 @@ bootstrap 装配。
 - **G1**：6 个文件迁入 `platform/mcp/`，文件名与行为不变；`mcp/` 不复存在。
 - **G2 不取模块**：
   - 请求主体换成 platform 自己的 `McpPrincipal`，即 `RequestPrincipal` 加上账户角色。传输按主体类型泛型，由装配方给出具体类型；
-  - 配置查询换成本目录声明的读端口。
+  - 配置查询换成本目录声明的读端口；
+  - 按路径认 `mcp/` 的传输守卫同时认 `platform/mcp/`，覆盖不因搬家而丢。
 - **G3**：装配方式不变：legacy `server.ts` 从新位置取 `mountMcpTransport`，交入的依赖不变。
 
 ## 3. 非目标

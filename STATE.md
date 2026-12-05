@@ -1,9 +1,17 @@
-## 2026-12-05 RFC-644 MCP 面归 platform（Draft：三件套已写、设计门待跑；`design/RFC-644-mcp-surface-into-platform/`）
+## 2026-12-05 RFC-644 MCP 面归 platform（In Progress：实现与用例已写完，设计门与实现门已过，待 CI；`design/RFC-644-mcp-surface-into-platform/`）
 
 - **来由**：RFC-294 S14 第七步（plan S14 第 4 项）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
-- **范围**（design §0）：legacy `mcp/` 的 6 个文件迁入 `platform/mcp/`，文件名与行为不变；请求主体换成 platform 的 `McpPrincipal`
-  （`RequestPrincipal` 加账户角色，传输按主体类型泛型），配置换成本目录声明的读端口；legacy `server.ts` 从新位置取挂载函数。
-- **规模**：生产侧 7 个文件；用例约 38 个文件提到 `mcp/`。预期 legacy 横向文件 11 → 5（只剩 `ws/`）。
+- **范围**（design §0）：
+  - legacy `mcp/` 的 6 个文件迁入 `platform/mcp/`，文件名与行为不变；
+  - 请求主体换成 platform 的 `McpPrincipal`（`RequestPrincipal` 加账户角色），传输按主体类型泛型（审计记录写成泛型接口，装配处推断）；
+  - 配置换成本目录的读端口（值或 promise）；
+  - 按路径认 `mcp/` 的传输守卫同时认 `platform/mcp/`。
+- **偏离**：工具表与绑定仍是 platform 内加载即登记的静态表，改由 bootstrap 随 OperationCatalog 装配留作余项（design §5）。
+- **计数**（工作树实测）：legacy 横向文件 11 → 5（只剩 `ws/`），其余各门不变；`counts.json` 收紧。
+- **两道门**：设计门 2 阻断（两个类型合同编译不过，按已验证的写法改）、3 应修、3 小项；实现门无阻断、2 应修（R2 与 apiDocs 断言补认
+  新路径），全部采纳（design §7、§8）。
+- **集中验证**：选出的 207 个后端用例文件 2,226 例；查出的两处按段拼的路径已改，复跑全过。
+- **接手须知**：S14 剩 `ws/`（5 个文件、6 条待迁单例）与 plan S14 的其余收口项。
 
 ## 2026-12-05 RFC-643 令牌读面脱敏按归属拆出 legacy `auth/tokenRedaction.ts`（Done；`d5274c2d5`；`design/RFC-643-token-read-redaction-by-owner/`）
 

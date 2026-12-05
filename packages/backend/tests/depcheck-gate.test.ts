@@ -489,6 +489,12 @@ describe('RFC-376 G1 dependency rule paths', () => {
       'packages/backend/src/mcp/probe.ts',
       'packages/backend/src/db/schema.ts',
     ],
+    // RFC-644: the MCP transport's new home stays inside the rule.
+    [
+      'no-transport-to-db',
+      'packages/backend/src/platform/mcp/probe.ts',
+      'packages/backend/src/db/schema.ts',
+    ],
     [
       'no-util-to-upper',
       'packages/backend/src/util/probe.ts',

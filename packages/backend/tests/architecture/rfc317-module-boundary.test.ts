@@ -350,6 +350,8 @@ describe('RFC-317 T26 —— R2 正反 fixture', () => {
       '@/routes/tasks',
       '@/ws/hub',
       '@/mcp/server',
+      // RFC-644: the MCP transport's new home is fenced the same way.
+      '@/platform/mcp/server',
     ]) {
       const unit = fixtureUnit(
         'packages/backend/src/modules/task-execution/application/probe.ts',

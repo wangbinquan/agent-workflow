@@ -5,7 +5,7 @@
 //     identity-access 的 domain）、通道轴、工作流定义读镜头与按镜头遮蔽定义；
 //   - 出口序列化归数据的 owner：resource-catalog 的 domain（MCP、插件、工作流与保存回执），task-execution 的 domain（任务快照、
 //     节点事件、stdout）；WebSocket 重放经 task-execution 模块根取同一个事件脱敏；
-//   - `mcp/server.ts` 直接调 platform 的 `redactSensitiveString`；identity-access 撤回为旧文件转出的三个 public 值。
+//   - `mcp/server.ts`（RFC-644 起在 `platform/mcp/`）直接调 platform 的 `redactSensitiveString`；identity-access 撤回为旧文件转出的三个 public 值。
 //
 // 锁五件事：
 // ① 旧文件与 `auth/` 不在；全仓“没有说明符再解析到它、也没有文件落进 `auth/`”的扫描登记在
@@ -284,8 +284,9 @@ describe('RFC-643 ③ —— 接线', () => {
   })
 
   test('MCP 的错误文本经 platform 的字符串脱敏离开', () => {
-    const server = read('mcp/server.ts')
-    expect(importSourceOf('mcp/server.ts', server, 'redactSensitiveString')).toBe(
+    // RFC-644: the MCP surface moved into platform/mcp.
+    const server = read('platform/mcp/server.ts')
+    expect(importSourceOf('platform/mcp/server.ts', server, 'redactSensitiveString')).toBe(
       'platform/logging/redact',
     )
     expect(server).toContain("content: [{ type: 'text', text: redactSensitiveString(text) }]")

@@ -15,8 +15,13 @@
 //     timeout behaviour — the heartbeat is the only thing that disappears
 
 import { describe, expect, test } from 'bun:test'
-import type { McpToolContext } from '../src/mcp/tools'
-import { watchTask, WATCH_HEARTBEAT_MS, WATCH_MAX_MS, type WatchDeps } from '../src/mcp/watch'
+import type { McpToolContext } from '../src/platform/mcp/tools'
+import {
+  watchTask,
+  WATCH_HEARTBEAT_MS,
+  WATCH_MAX_MS,
+  type WatchDeps,
+} from '../src/platform/mcp/watch'
 import {
   forwardingOperationHandles,
   recordingOperationHandles,

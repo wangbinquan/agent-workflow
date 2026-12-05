@@ -9,8 +9,11 @@ import type {
   OperationInvoker,
   OperationResult,
 } from '@/platform/operations/contracts'
-import { bindingForTool } from '@/mcp/operationBindings'
-import { createBoundMcpOperationHandles, type McpOperationHandles } from '@/mcp/operationClient'
+import { bindingForTool } from '@/platform/mcp/operationBindings'
+import {
+  createBoundMcpOperationHandles,
+  type McpOperationHandles,
+} from '@/platform/mcp/operationClient'
 import type { Actor } from './auth/actor'
 
 export interface RecordedOperationCall {

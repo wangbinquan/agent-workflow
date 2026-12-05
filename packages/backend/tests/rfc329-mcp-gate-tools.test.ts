@@ -15,7 +15,7 @@ import {
   ClarifyRoundSchema,
   clarifyQuestionSetKey,
 } from '@agent-workflow/shared'
-import { ALL_TOOLS, type McpToolContext } from '@/mcp/tools'
+import { ALL_TOOLS, type McpToolContext } from '@/platform/mcp/tools'
 import {
   forwardingOperationHandles,
   recordingOperationHandles,

@@ -38,9 +38,9 @@ import { freshestPriorRunWithOutput } from '@/modules/task-execution/application
 import { DrizzleNodeExecutionPersistence } from '@/modules/task-execution/infrastructure/nodeExecutionPersistence'
 import { resolveSchedulerRunRow } from '@/modules/task-execution/application/resolveSchedulerRunRow'
 import { taskNodeRunsProjection } from '@/modules/task-execution/infrastructure/taskRouteOperations'
-import { ALL_TOOLS } from '@/mcp/tools'
-import { createBoundMcpOperationHandles } from '@/mcp/operationClient'
-import { MCP_TOOL_BINDINGS } from '@/mcp/operationBindings'
+import { ALL_TOOLS } from '@/platform/mcp/tools'
+import { createBoundMcpOperationHandles } from '@/platform/mcp/operationClient'
+import { MCP_TOOL_BINDINGS } from '@/platform/mcp/operationBindings'
 import {
   composeDatabaseDigitalEmployeeExecutionPorts,
   composeDigitalEmployeeExecutionCore,

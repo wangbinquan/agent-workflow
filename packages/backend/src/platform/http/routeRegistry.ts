@@ -486,7 +486,7 @@ export function routeMetaCoverage(
     // hand-maintained list that silently grows into a hole.
     //
     // ⚠️ RFC-317 T53（findings TP-02）—— 但**「method 是 ALL」不等于「不是端点」**。
-    // `mcp/server.ts` 的 `app.all('/api/mcp', handler)` 就是一个真正处理请求的端点，
+    // `platform/mcp/server.ts`（RFC-644 前在 `mcp/`）的 `app.all('/api/mcp', handler)` 就是一个真正处理请求的端点，
     // 作者当时也知道，所以又把它塞进了 EXEMPT_MOUNTS 兜一道。换句话说：任何未来的
     // `app.all('/api/x', handler)` 都会**无声地绕过声明检查**，`assertRouteMetaCoverage`
     // 不会拒绝启动——而这条自检存在的全部意义就是「未声明的路由会 UNGATED 运行」。

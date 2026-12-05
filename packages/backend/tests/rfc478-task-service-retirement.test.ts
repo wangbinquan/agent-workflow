@@ -357,7 +357,7 @@ describe('RFC-478 —— 按内容分层', () => {
       specifiersIn(text).filter(
         (s) =>
           /(?:^|\/)infrastructure(?:\/|$)/.test(s) ||
-          /^@\/(?:services|routes|ws|mcp|db)\//.test(s) ||
+          /^@\/(?:services|routes|ws|mcp|platform\/mcp|db)\//.test(s) ||
           s === 'drizzle-orm',
       )
     for (const path of [

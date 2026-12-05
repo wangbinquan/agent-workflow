@@ -55,7 +55,7 @@
 //   packages/frontend/src/lib/settings-drafts.ts:38-118           分区最小写入白名单
 //   packages/frontend/src/routes/settings.tsx:709-786             RecoveryTab 的三开关 + 四阈值
 //   packages/backend/src/platform/configuration/mcpSurface.ts:1-20              一个开关关两件事的决定
-//   packages/backend/src/mcp/server.ts:175-181                    /api/mcp 的 mcp-surface-disabled
+//   packages/backend/src/platform/mcp/server.ts:220-223           /api/mcp 的 mcp-surface-disabled
 //   packages/backend/src/routes/auth.ts:407-414                   POST /api/auth/pats 的 token-issuance-disabled
 //   packages/backend/src/routes/registry.ts:179-190               mcp_only 令牌的 REST 用途门（本文件用 general 令牌绕开它）
 //   packages/frontend/src/routes/settings.tsx:2050-2085           RenderingTab 的连通性测试四分支

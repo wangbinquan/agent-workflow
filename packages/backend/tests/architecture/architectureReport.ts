@@ -258,12 +258,6 @@ const LEGACY_BACKEND_FILE_OWNERS: Readonly<Record<string, TargetOwner>> = {
   'packages/backend/src/embed.generated.ts': 'platform',
   'packages/backend/src/embed.ts': 'platform',
   'packages/backend/src/main.ts': 'bootstrap',
-  'packages/backend/src/mcp/operationBindings.ts': 'platform',
-  'packages/backend/src/mcp/operationClient.ts': 'platform',
-  'packages/backend/src/mcp/resourceSchemas.ts': 'platform',
-  'packages/backend/src/mcp/server.ts': 'platform',
-  'packages/backend/src/mcp/tools.ts': 'platform',
-  'packages/backend/src/mcp/watch.ts': 'platform',
   'packages/backend/src/routes/accountRepositoryTransportCredentials.ts': 'source-control',
   'packages/backend/src/routes/auth.ts': 'identity-access',
   'packages/backend/src/routes/oidc-auth.ts': 'identity-access',
@@ -3023,7 +3017,8 @@ export function reportGateSets(
     ).map((members) => members.join('|')),
     'repo-value-scc': stronglyConnected(pairs).map((members) => members.join('|')),
     'route-to-db': dbPairs(/^packages\/backend\/src\/routes\//),
-    'transport-to-db': dbPairs(/^packages\/backend\/src\/(?:ws|mcp)\//),
+    // RFC-644: the MCP transport lives in platform/mcp now; the rule follows it.
+    'transport-to-db': dbPairs(/^packages\/backend\/src\/(?:ws|mcp|platform\/mcp)\//),
     'node-runs-insert-sites': buildNodeRunInsertSites(corpus.backend).map((entry) => entry.id),
     'legacy-service-implementations': services
       .filter((unit) => !thin.includes(unit))

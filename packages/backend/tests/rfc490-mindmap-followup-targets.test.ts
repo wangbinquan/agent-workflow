@@ -38,7 +38,7 @@ import { createClarifyFollowupStore } from '@/modules/collaboration/infrastructu
 import { createClarifyFollowupOperations } from '@/modules/collaboration/application/clarifyFollowup'
 import { clarifyFollowupActivity } from '@/modules/collaboration/infrastructure/clarifyFollowupActivity'
 import type { ClarifyFollowupGenerator } from '@/modules/collaboration/application/ports/clarifyFollowup'
-import { ALL_TOOLS } from '@/mcp/tools'
+import { ALL_TOOLS } from '@/platform/mcp/tools'
 import { toInputJsonSchema } from '@/platform/operations/zodJsonSchema'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 

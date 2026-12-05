@@ -3,7 +3,7 @@
 // Uses only existing production reset exports — zero new production singletons or exports.
 // Also preloads canonical MCP HTTP operation declarations before any route-only test can
 // trigger fallback `legacy-http.*` route bindings in the shared process.
-import '@/mcp/operationBindings'
+import '@/platform/mcp/operationBindings'
 
 import { clearEndpointCaches } from '@/modules/identity-access/infrastructure/oidc/endpoints'
 import { clearPendingFlows } from '@/modules/identity-access/infrastructure/oidc/flow'

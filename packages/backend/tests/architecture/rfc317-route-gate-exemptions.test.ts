@@ -4,7 +4,7 @@
 // 意义是「未声明的路由会 UNGATED 运行」。它有两个洞：
 //
 //  ① **一刀切放行 `method === 'ALL'`**，理由写着「中间件不是端点」。但
-//     `mcp/server.ts` 的 `app.all('/api/mcp', handler)` 就是一个真正处理请求的端点
+//     `mcp/server.ts`（RFC-644 起在 `platform/mcp/`）的 `app.all('/api/mcp', handler)` 就是一个真正处理请求的端点
 //     ——作者当时也知道，所以又把它塞进 `EXEMPT_MOUNTS` 兜了一道。也就是说：任何未来的
 //     `app.all('/api/x', handler)` 或 `app.use('/api/x', gate)` 都会**无声地**绕过声明检查。
 //  ② **`EXEMPT_MOUNTS` 是模块私有 Set、零测试引用**。它每涨一条都是一个洞，

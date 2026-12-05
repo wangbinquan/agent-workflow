@@ -108,11 +108,11 @@ module.exports = {
       name: 'no-transport-to-db',
       severity: 'error',
       comment:
-        'ws/ and mcp/ are transports, exactly like routes/. Reaching into @/db/ ' +
+        'ws/ and the MCP transport (platform/mcp/ since RFC-644) are transports, exactly like routes/. Reaching into @/db/ ' +
         'from a transport bypasses the service/module layer (ACL, OCC, audit) and ' +
         'is invisible to every import-based architecture guard once it degrades ' +
         'into a raw SQL string. Existing debt is ledgered in scripts/depcheck.ts.',
-      from: { path: '^packages/backend/src/(ws|mcp)/' },
+      from: { path: '^packages/backend/src/(ws|mcp|platform/mcp)/' },
       to: { path: '^packages/backend/src/db/', dependencyTypesNot: ['type-only'] },
     },
     {

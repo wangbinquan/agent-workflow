@@ -1,4 +1,3 @@
-import type { ApplicationConfigurationQueries } from '@/modules/system-operations/public/queries'
 // RFC-247 §4.1 — the MCP endpoint.
 //
 // `POST /api/mcp`, stateless Streamable HTTP. Every request carries its own
@@ -22,11 +21,16 @@ import { z } from 'zod'
 import { withInputJsonSchema } from '@/platform/operations/zodJsonSchema'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js'
-import type { AuthenticatedAuthoritySnapshot as Actor } from '@/modules/identity-access/public/participants'
+import type { Config } from '@agent-workflow/shared'
 import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
-import { bindingForTool } from '@/mcp/operationBindings'
-import { createBoundMcpOperationHandles } from '@/mcp/operationClient'
-import { McpCallError, toolsFor, type McpToolContext } from '@/mcp/tools'
+import { bindingForTool } from '@/platform/mcp/operationBindings'
+import { createBoundMcpOperationHandles } from '@/platform/mcp/operationClient'
+import {
+  McpCallError,
+  toolsFor,
+  type McpPrincipal,
+  type McpToolContext,
+} from '@/platform/mcp/tools'
 import type { OperationInvoker } from '@/platform/operations/contracts'
 import { isMcpSurfaceEnabled } from '@/platform/configuration/mcpSurface'
 import { redactSensitiveString } from '@/platform/logging/redact'
@@ -48,18 +52,27 @@ export interface McpToolCallAuditRecord {
   readonly deletedSnapshot?: unknown
 }
 
+/** RFC-644 — the record the audit port receives: one tool call plus who made it, on the MCP channel. */
+export interface McpTokenCallRecord<P extends McpPrincipal> extends McpToolCallAuditRecord {
+  readonly actor: P
+  readonly channel: 'mcp'
+}
+
 /**
  * RFC-639 — the one audit call this binding makes. Bootstrap hands in identity-access's token call audit, which
  * satisfies it structurally, so the binding takes no identity-access type.
  */
-export interface McpTokenCallAudit {
-  record(
-    record: McpToolCallAuditRecord & { readonly actor: Actor; readonly channel: 'mcp' },
-  ): Promise<unknown>
+export interface McpTokenCallAudit<P extends McpPrincipal = McpPrincipal> {
+  record(record: McpTokenCallRecord<P>): Promise<unknown>
+}
+
+/** RFC-644 — the one configuration fact the transport reads; system-operations' configuration queries satisfy it. */
+export interface McpSurfaceSettings {
+  read(): Pick<Config, 'mcpSurfaceEnabled'> | Promise<Pick<Config, 'mcpSurfaceEnabled'>>
 }
 
 export function buildMcpServer(
-  actor: Actor,
+  actor: McpPrincipal,
   operationInvoker: OperationInvoker,
   audit?: (record: McpToolCallAuditRecord) => void,
 ): McpServer {
@@ -182,13 +195,16 @@ function toolError(err: unknown): {
   return { isError: true, content: [{ type: 'text', text: redactSensitiveString(text) }] }
 }
 
-export interface McpTransportDeps {
-  readonly tokenCallAudit: McpTokenCallAudit
-  readonly configuration: ApplicationConfigurationQueries
-  readonly operationInvokerFor: (actor: Actor) => OperationInvoker
+export interface McpTransportDeps<P extends McpPrincipal> {
+  readonly tokenCallAudit: McpTokenCallAudit<P>
+  readonly configuration: McpSurfaceSettings
+  readonly operationInvokerFor: (actor: P) => OperationInvoker
 }
 
-export function mountMcpTransport(app: Hono, deps: McpTransportDeps): void {
+export function mountMcpTransport<P extends McpPrincipal>(
+  app: Hono,
+  deps: McpTransportDeps<P>,
+): void {
   // Deliberately NOT registerRoute: `/api/mcp` is a transport, not a REST
   // endpoint with a permission point. Its authorization happens per TOOL, from
   // the same declarations `tools/list` filters on. The exemption is recorded in
@@ -200,7 +216,7 @@ export function mountMcpTransport(app: Hono, deps: McpTransportDeps): void {
   // Mounting POST alone would turn those into a 404 — "no such endpoint" —
   // which tells a client to look elsewhere for a server that is right here.
   const handler: MiddlewareHandler = async (c) => {
-    const actor = requestPrincipalOf<Actor>(c)
+    const actor = requestPrincipalOf<P>(c)
     // D10 — one switch closes both the MCP endpoint and token minting.
     if (!isMcpSurfaceEnabled(await deps.configuration.read())) {
       throw new ForbiddenError('mcp-surface-disabled', 'the MCP surface is disabled')

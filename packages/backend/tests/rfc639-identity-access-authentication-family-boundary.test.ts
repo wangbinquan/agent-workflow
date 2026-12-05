@@ -21,8 +21,8 @@
 //    - infrastructure 不取 composition；`cli/` 不取任何模块的 composition。
 // ③ public 的收与放：
 //    - 撤回的八个名字不在任何 identity-access public 文件里；`public/operations.ts` 只剩用户操作的句柄合同；
-//    - 三个脱敏值当时由 legacy `auth/tokenRedaction.ts` 读（RFC-643 拆分它后撤回）；`mcp/server.ts` 自己声明审计端口，不取
-//      identity-access 的审计类型。
+//    - 三个脱敏值当时由 legacy `auth/tokenRedaction.ts` 读（RFC-643 拆分它后撤回）；`mcp/server.ts`（RFC-644 起在 `platform/mcp/`）
+//      自己声明审计端口，不取 identity-access 的审计类型。
 // ④ 拆分与装配：
 //    - provider 服务不再抓取，探测在 infrastructure，方法体逐字；探测与 OIDC 登录路由取同一个端点模块（缓存只有一份）；
 //    - 测试夹具旧口令通道的标记按交入的数据库对象读；凭据吊销回调必填（模块不带 WS 缺省）；两组认证路由收同一个配置对象；
@@ -242,7 +242,7 @@ function applicationOffender(path: string, specifier: string): boolean {
   if (target === null) return specifier === 'hono' || specifier.startsWith('drizzle-orm')
   return (
     /^modules\/identity-access\/(?:infrastructure|composition|inbound)(?:\/|$)/.test(target) ||
-    /^(?:auth|db|routes|ws|mcp|services)\//.test(target)
+    /^(?:auth|db|routes|ws|mcp|platform\/mcp|services)\//.test(target)
   )
 }
 
@@ -417,24 +417,21 @@ describe('RFC-639 ③ —— public 的收与放', () => {
     ])
   })
 
-  test('三个脱敏值已从 public/types 撤回（RFC-643）；mcp/server.ts 不取 identity-access 的审计类型', () => {
+  test('三个脱敏值已从 public/types 撤回（RFC-643）；MCP 传输不取 identity-access（RFC-644 起在 platform/mcp/）', () => {
     // RFC-639 offered them to the legacy auth/tokenRedaction.ts until it moved; RFC-643 split that file by owner and the
     // MCP record mask lives in @agent-workflow/shared, so the offer is withdrawn as RFC-639 design §5 planned.
     const offered = exportedNames(IA + 'public/types.ts', read(IA + 'public/types.ts'))
     for (const name of ['REDACTED', 'redactMcpRecord', 'redactRepoUrl'])
       expect([name, offered.includes(name)]).toEqual([name, false])
-    const mcp = read('mcp/server.ts')
-    // RFC-642: the legacy `@/auth/actor` retired, so the MCP door takes the request actor type from identity-access's
-    // public participants — that one name, type-only. The audit port stays declared here (design §0 item 5, B2).
+    // RFC-644: the MCP surface moved into platform/mcp and reads platform's own principal, so it takes nothing from
+    // identity-access (no module at all); the audit port stays declared there (design §0 item 5, B2).
+    const mcp = read('platform/mcp/server.ts')
     expect(
-      specifiers('mcp/server.ts', mcp).filter((specifier) =>
-        (targetOf('mcp/server.ts', specifier) ?? '').startsWith(IA),
+      specifiers('platform/mcp/server.ts', mcp).filter((specifier) =>
+        (targetOf('platform/mcp/server.ts', specifier) ?? '').startsWith('modules/'),
       ),
-    ).toEqual(['@/modules/identity-access/public/participants'])
-    expect(mcp).toContain(
-      "import type { AuthenticatedAuthoritySnapshot as Actor } from '@/modules/identity-access/public/participants'\n",
-    )
-    expect(interfaceDeclarations('mcp/server.ts', mcp, 'McpTokenCallAudit')).toBe(1)
+    ).toEqual([])
+    expect(interfaceDeclarations('platform/mcp/server.ts', mcp, 'McpTokenCallAudit')).toBe(1)
   })
 })
 

@@ -76,7 +76,8 @@ function isBusinessOrTransport(unit: SourceUnit): boolean {
   // are exempt from the transport rule.
   if (/\/src\/auth\/infrastructure\//.test(unit.path)) return false
   if (/\/src\/auth\/composition\.ts$/.test(unit.path)) return false
-  return /\/src\/(?:auth|mcp|routes|services|ws)\//.test(unit.path)
+  // RFC-644: the MCP transport moved into platform/mcp; it stays a transport for this rule.
+  return /\/src\/(?:auth|mcp|platform\/mcp|routes|services|ws)\//.test(unit.path)
 }
 
 function isDatabaseMechanism(specifier: string): boolean {

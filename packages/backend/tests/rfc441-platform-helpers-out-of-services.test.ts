@@ -5,7 +5,7 @@
 //    `operations` / `http` / `configuration`；零调用的 `tokenAuditRetentionDays` 不再导出。
 // ② 引用：源码里没有任何文件 import 三个旧路径（census 的 AST 提取；别名与相对路径都认，带负对照）。
 // ③ 方向：三个新文件不 import 模块与 legacy 目标前缀（services/、routes/、ws/、mcp/）；`auth`、`docs`、`plantuml`
-//    三个路由与 `mcp/`、`ws/` 下的文件不 import `services/`，入站适配器里只剩 `routes/` 还有 legacy 依赖。
+//    三个路由与 `mcp/`（RFC-644 起在 `platform/mcp/`）、`ws/` 下的文件不 import `services/`，入站适配器里只剩 `routes/` 还有 legacy 依赖。
 // ④ 开关的缺省与判定不变：未设置为开，显式 `false` 为关。
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
@@ -27,6 +27,9 @@ const MOVED = [
 ] as const
 
 function walk(dir: string): string[] {
+  // A missing directory has no files (legacy directories disappear as RFC-294 S14 empties them; a clean checkout keeps
+  // no empty directories).
+  if (!existsSync(dir)) return []
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name)
     return statSync(path).isDirectory() ? walk(path) : /\.[cm]?tsx?$/.test(name) ? [path] : []
@@ -105,7 +108,7 @@ describe('RFC-441 —— 引用与方向', () => {
     }
   })
 
-  test('auth、docs、plantuml 三个路由与 mcp/、ws/ 下的文件不 import services/', () => {
+  test('auth、docs、plantuml 三个路由与 platform/mcp/（RFC-644 前在 mcp/）、ws/ 下的文件不 import services/', () => {
     const files = [
       // RFC-639: the auth routes moved into identity-access's inbound/http.
       join(SRC, 'modules', 'identity-access', 'inbound', 'http', 'authRoutes.ts'),
@@ -113,7 +116,8 @@ describe('RFC-441 —— 引用与方向', () => {
       ...['docsRoutes', 'plantumlRoutes'].map((name) =>
         join(SRC, 'modules', 'system-operations', 'inbound', 'http', `${name}.ts`),
       ),
-      ...walk(join(SRC, 'mcp')),
+      // RFC-644: the MCP surface moved from mcp/ into platform/mcp; the scan follows it.
+      ...walk(join(SRC, 'platform', 'mcp')),
       ...walk(join(SRC, 'ws')),
     ]
     expect(files.length).toBeGreaterThan(8)

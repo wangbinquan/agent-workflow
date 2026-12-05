@@ -5,7 +5,7 @@
 // approve 收口；网页端按**源文偏移**把三条意见各自高亮在标题 / 行内代码 / 代码块里。
 //
 // 判据取自源码单一事实源：
-//   packages/backend/src/mcp/tools.ts GATE_TOOLS —— 七个评审工具 + submit_review 的批
+//   packages/backend/src/platform/mcp/tools.ts GATE_TOOLS —— 七个评审工具 + submit_review 的批
 //   packages/backend/src/modules/collaboration/domain/reviewAnchor.ts —— 引文解析
 //   packages/frontend/src/components/prose/rehypeWrapAnchors.ts —— mode:'source-offset'
 //   packages/system-mocks/src/runtime/mode-review-doc.ts —— 固定的设计文档 REVIEW_DOC_BODY

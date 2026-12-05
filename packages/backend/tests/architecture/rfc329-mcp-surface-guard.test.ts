@@ -37,7 +37,7 @@ import { join } from 'node:path'
 import { READ_POINTS, type Permission } from '@agent-workflow/shared'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { createInMemoryDb } from '@/db/client'
-import { ALL_TOOLS, MCP_RESOURCE_KINDS, type McpToolContext } from '@/mcp/tools'
+import { ALL_TOOLS, MCP_RESOURCE_KINDS, type McpToolContext } from '@/platform/mcp/tools'
 import { allRouteMeta } from '@/platform/http/routeRegistry'
 import { recordingOperationHandles } from '../helpers/mcpOperationRecording'
 import {

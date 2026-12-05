@@ -19,7 +19,7 @@ import { takeDeleteSnapshot } from '@/platform/http/deleteSnapshot'
 import { assertRouteMetaCoverage, registerRoute } from '@/platform/http/routeRegistry'
 import type { IntegrationTriggerResourceQueries } from '@/modules/integration/composition/scheduledTasks'
 import { getEmbeddedFrontendResponse, IS_EMBEDDED } from '@/embed'
-import { mountMcpTransport } from '@/mcp/server'
+import { mountMcpTransport } from '@/platform/mcp/server'
 import { assertOperationCatalogClosed, registerOperationAlias } from '@/platform/operations/catalog'
 import { createBoundOperationInvoker } from '@/platform/operations/boundOperationInvoker'
 // RFC-576 / RFC-583: the system-operations HTTP bindings moved from routes/ into the module's inbound layer.

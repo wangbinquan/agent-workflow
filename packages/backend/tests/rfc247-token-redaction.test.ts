@@ -202,7 +202,8 @@ describe('RFC-247 — every redactor has an outlet', () => {
   test('MCP tool errors leave through the string redactor (AC-39, RFC-643)', () => {
     // The one place a failed tool call's text is turned into the MCP error
     // result; the retired `redactErrorText` wrapper used to be the anchor.
-    expect(read('mcp/server.ts')).toContain('text: redactSensitiveString(text) }')
+    // RFC-644: the MCP surface moved into platform/mcp.
+    expect(read('platform/mcp/server.ts')).toContain('text: redactSensitiveString(text) }')
   })
 
   test('redactRepoUrl reaches every task row projection (AC-38)', () => {

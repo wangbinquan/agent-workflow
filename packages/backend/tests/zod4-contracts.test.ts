@@ -10,8 +10,12 @@ import { ResourceDisplayNameSchema } from '@agent-workflow/shared'
 import { errorHandler } from '../src/platform/errors/domainErrors'
 import { parseOr422 } from '../src/modules/development-automation/application/commands/commandInput'
 import { parseEmployeeInput } from '../src/modules/digital-employee/application/inputValidation'
-import { bodySchemasFor, KINDS_WITH_BODY_SCHEMAS, querySchemaFor } from '../src/mcp/resourceSchemas'
-import { ALL_TOOLS } from '../src/mcp/tools'
+import {
+  bodySchemasFor,
+  KINDS_WITH_BODY_SCHEMAS,
+  querySchemaFor,
+} from '../src/platform/mcp/resourceSchemas'
+import { ALL_TOOLS } from '../src/platform/mcp/tools'
 import { toInputJsonSchema, withInputJsonSchema } from '../src/platform/operations/zodJsonSchema'
 import { graphOutputInstructions } from '../src/modules/development-automation/application/graph-development/builtinResources'
 import { GraphAssistOutputSchema } from '../src/modules/development-automation/application/graph-development/viewPlanning'

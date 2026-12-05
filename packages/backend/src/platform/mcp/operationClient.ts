@@ -1,6 +1,10 @@
 // RFC-344 — binding-scoped typed handles exposed to MCP tool adapters.
 
-import { bindingAllows, MCP_OPERATIONS, type McpHttpOperation } from '@/mcp/operationBindings'
+import {
+  bindingAllows,
+  MCP_OPERATIONS,
+  type McpHttpOperation,
+} from '@/platform/mcp/operationBindings'
 import type {
   HttpOperationInput,
   McpOperationBinding,

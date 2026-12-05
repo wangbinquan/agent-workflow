@@ -51,7 +51,7 @@ import {
   toolsFor,
   type McpToolContext,
   type McpToolDef,
-} from '../src/mcp/tools'
+} from '../src/platform/mcp/tools'
 import {
   describeEachProviderHttpApplication,
   type ProviderHttpApplicationScope,

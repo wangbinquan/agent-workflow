@@ -154,7 +154,15 @@ export const BOOTSTRAP_FILES = [
 export const FENCED_MODULE_LAYERS = ['application', 'domain', 'engine', 'public'] as const
 
 /** R2 的禁止目标前缀（值级与类型级一并禁——类型也会泄漏内部形状）。 */
-export const LEGACY_TARGET_PREFIXES = ['@/services/', '@/routes/', '@/ws/', '@/mcp/'] as const
+// RFC-644: the MCP transport moved from mcp/ into platform/mcp; it is still an inbound transport the module business
+// layers must not reach, so R2 keeps fencing it at its new path.
+export const LEGACY_TARGET_PREFIXES = [
+  '@/services/',
+  '@/routes/',
+  '@/ws/',
+  '@/mcp/',
+  '@/platform/mcp/',
+] as const
 
 /** R2 的禁止裸包（transport / ORM 不得出现在业务层）。 */
 export const LEGACY_TARGET_PACKAGES = ['drizzle-orm', 'hono'] as const

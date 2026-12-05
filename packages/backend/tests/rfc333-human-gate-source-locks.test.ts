@@ -62,7 +62,7 @@ function countNamedCalls(relativePath: string, name: string, source?: string): n
 }
 
 function toolBlock(name: string): string {
-  const source = read('packages/backend/src/mcp/tools.ts')
+  const source = read('packages/backend/src/platform/mcp/tools.ts')
   const marker = `name: '${name}'`
   const start = source.indexOf(marker)
   if (start < 0) throw new Error(`MCP tool ${name} not found`)

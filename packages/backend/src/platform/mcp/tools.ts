@@ -45,21 +45,30 @@ import {
   type SubmitReviewDecisionSchema,
   type WorkflowInput,
 } from '@agent-workflow/shared'
-import type { AuthenticatedAuthoritySnapshot as Actor } from '@/modules/identity-access/public/participants'
+import type { RequestPrincipal } from '@/platform/http/requestPrincipal'
 import {
   bindingForTool,
   type McpHttpOperation,
   MCP_OPERATIONS,
   MCP_TOOL_BINDINGS,
   RESOURCE_OPERATIONS,
-} from '@/mcp/operationBindings'
-import { bodySchemasFor, querySchemaFor, type ResourceBodySchemas } from '@/mcp/resourceSchemas'
+} from '@/platform/mcp/operationBindings'
+import {
+  bodySchemasFor,
+  querySchemaFor,
+  type ResourceBodySchemas,
+} from '@/platform/mcp/resourceSchemas'
 import { registerMcpOperationProjection } from '@/platform/operations/catalog'
 import type { OperationResult } from '@/platform/operations/contracts'
-import type { McpOperationHandles } from '@/mcp/operationClient'
+import type { McpOperationHandles } from '@/platform/mcp/operationClient'
+
+/** RFC-644 — the principal the MCP surface reads: the platform request principal plus the account role (display only). */
+export interface McpPrincipal extends RequestPrincipal {
+  readonly user: RequestPrincipal['user'] & { readonly role: Role }
+}
 
 export interface McpToolContext {
-  readonly actor: Actor
+  readonly actor: McpPrincipal
   readonly operations: McpOperationHandles
   /** Progress heartbeat; a no-op when the client sent no progressToken. */
   readonly progress: (message: string) => Promise<void>
@@ -310,7 +319,7 @@ const TASK_TOOLS: ReadonlyArray<McpToolDef> = [
     permissions: [],
     inputSchema: { id: taskId },
     handler: async (args, ctx) => {
-      const { watchTask } = await import('@/mcp/watch')
+      const { watchTask } = await import('@/platform/mcp/watch')
       return watchTask(String(args.id), ctx)
     },
   },
@@ -1848,7 +1857,7 @@ const INTROSPECTION_TOOLS: ReadonlyArray<McpToolDef> = [
   },
 ]
 
-export function describeCapabilities(actor: Actor): {
+export function describeCapabilities(actor: McpPrincipal): {
   role: Role
   granted: Permission[]
   toolsAvailable: string[]
@@ -1907,7 +1916,7 @@ registerMcpOperationProjection(
  * spending a turn to learn it was never allowed is worse than never having been
  * offered it.
  */
-export function toolsFor(actor: Actor): ReadonlyArray<McpToolDef> {
+export function toolsFor(actor: McpPrincipal): ReadonlyArray<McpToolDef> {
   return ALL_TOOLS.filter((tool) =>
     tool.permissions.every((permission) => actor.permissions.has(permission)),
   )

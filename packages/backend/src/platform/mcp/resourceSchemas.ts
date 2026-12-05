@@ -42,7 +42,7 @@ import {
   UpdateWorkflowSchema,
   UpdateWorkgroupSchema,
 } from '@agent-workflow/shared'
-import type { McpResourceKind } from '@/mcp/tools'
+import type { McpResourceKind } from '@/platform/mcp/tools'
 
 interface KindSchemas {
   readonly create?: ZodType
