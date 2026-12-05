@@ -1,4 +1,4 @@
-## 2026-12-05 RFC-644 MCP 面归 platform（In Progress：实现与用例已写完，设计门与实现门已过，待 CI；`design/RFC-644-mcp-surface-into-platform/`）
+## 2026-12-05 RFC-644 MCP 面归 platform（Done；`372e5840a`；`design/RFC-644-mcp-surface-into-platform/`）
 
 - **来由**：RFC-294 S14 第七步（plan S14 第 4 项）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
 - **范围**（design §0）：
@@ -11,6 +11,7 @@
 - **两道门**：设计门 2 阻断（两个类型合同编译不过，按已验证的写法改）、3 应修、3 小项；实现门无阻断、2 应修（R2 与 apiDocs 断言补认
   新路径），全部采纳（design §7、§8）。
 - **集中验证**：选出的 207 个后端用例文件 2,226 例；查出的两处按段拼的路径已改，复跑全过。
+- **CI**：exact SHA 主 CI run 47511384279 全绿（21 成功、4 跳过）。RFC-644 Done。
 - **接手须知**：S14 剩 `ws/`（5 个文件、6 条待迁单例）与 plan S14 的其余收口项。
 
 ## 2026-12-05 RFC-643 令牌读面脱敏按归属拆出 legacy `auth/tokenRedaction.ts`（Done；`d5274c2d5`；`design/RFC-643-token-read-redaction-by-owner/`）

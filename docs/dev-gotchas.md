@@ -2637,6 +2637,11 @@ repository path in workflows and scripts still exists」两条会直接点名残
 `resolve(…, 'services', 'execution', 'taskMechanicsState.ts')`（文件名不含 scheduler，也不在按主题挑的验证集里），
 CI 上一格 ENOENT、一格正是这条策略用例；RFC-413 落地前本地跑这条就当场点出了还没改的 rfc287-t9 与 Windows workflow 路径。
 
+**搬目录时，按路径段拼出的读取与按路径认的规则都要另搜（RFC-644，2026-12-05）**：
+- 文本搜 `mcp/tools` 搜不到 `resolve(SRC, 'mcp', 'tools.ts')` 这类按段拼的路径（rfc305 漏过一处）。还要按段再搜一遍 `'mcp', '`。
+- 按路径认传输层的规则（`.dependency-cruiser.cjs` 的 `no-transport-to-db`、架构报告的 `transport-to-db`、rfc349 的 `isBusinessOrTransport`、rfc420 / rfc421 的禁止目标）在目录搬走后不会红，只会静默不再覆盖它。要把新路径加进这些规则的射程。
+- 原目录清空后，按目录 walk 再断言文件数下限的用例会落到下限以下。让它改扫新目录，不要只给 walk 加容错。
+
 **改写 CI 共享批池里用例的 import 时，要保持传递纯（RFC-643 设计门查出，2026-12-05）**：`scripts/ci/backend-shared-pool.ts` 的 `SHARED_BATCH_POOL_FILES` 里的用例在同一进程批跑，`rfc629-ci-optimization-invariants` 的 RFC-631 纯度检查要求它们的 import 传递闭包不碰 `db/client`（`bun:sqlite`、`chmodSync`）。迁移时让这类用例从纯的叶子文件取函数（shared、模块的 domain），不要取模块根（composition 会把装配连同数据库一起拉进来）。动手前先查要改的用例在不在池里。
 
 **退役一个被广泛 import 的类型或函数时，几类锁按名字或原文认它（RFC-642，2026-12-05）**：
