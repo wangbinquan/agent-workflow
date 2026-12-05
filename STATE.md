@@ -1,4 +1,4 @@
-## 2026-12-05 RFC-651 旧测试库的 daemon 令牌放行改为显式测试入参（Draft；`design/RFC-651-legacy-test-database-explicit-seam/`）
+## 2026-12-05 RFC-651 旧测试库的 daemon 令牌放行改为显式测试入参（In Progress：实现与用例已写完，设计门与实现门已过，待 CI；`design/RFC-651-legacy-test-database-explicit-seam/`）
 
 - **来由**：RFC-294 S14 第十三步（plan S14 第 8 项的第一条：`db/client.ts` 的 `registerLegacyDaemonTestFixture`）。RFC-650（`ws/` 迁入 platform）的编号已预留，
   其设计调研进行中。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
@@ -6,7 +6,10 @@
   `legacyDaemonTestAccess`（缺省为假），bootstrap 只经 `DaemonApplicationTestSeams` 与 provider core 转交，CLI 不传；测试夹具按 'ready' / 'required'
   显式传值。
 - **预期计数**：待迁单例 3 → 2，其余不升。
-- **接手须知**：设计门未跑；其后 RFC-650（`ws/` 迁入 `platform/websocket/`）与 S14 第 8 项的最后一条（技能启动复核改为挂在会话数据库句柄上的实例）。
+- **设计门**：方法可行，无阻断；5 应修（rfc392 接缝表、两个自组装认证运行时的用例、守卫改双引擎夹具、RFC-629 规则删除、助手转交绑定的值）与小项
+  全部采纳；无结局差异的偏差逐条记录（design §7）；实现门无阻断，1 应修（§7 一条理由订正）与小项全部采纳（design §8）。
+- **集中验证**：tsgo、eslint、oxlint、prettier 无告警；选出的 768 个后端用例文件（含 `tests/architecture/` 整目录）6,053 例全过。
+- **接手须知**：其后 RFC-650（`ws/` 迁入 `platform/websocket/`）与 S14 第 8 项的最后一条（技能启动复核改为挂在会话数据库句柄上的实例）。
 ## 2026-12-05 RFC-649 WebSocket 连接登记与重新校验改为组合根实例（Done；`292bd3740`；`design/RFC-649-websocket-connections-instance/`）
 
 - **来由**：RFC-294 S14 第十二步（plan S14 第 3 项的前一半：6 条待迁单例改为组合根构造的实例；`ws/` 迁入 platform 归 RFC-650）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。

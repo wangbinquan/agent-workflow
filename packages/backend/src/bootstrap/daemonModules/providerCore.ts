@@ -89,6 +89,8 @@ export interface DaemonProviderCoreCommonInput {
   readonly now?: () => number
   /** RFC-370 v2 §3.6 / RFC-431 — the deployment's credential mechanism (standalone: local sessions). */
   readonly credentials: CredentialAdapterSelection
+  /** RFC-651: test seam only (see `CreateAuthRuntimeInput`); production omits it. */
+  readonly legacyDaemonTestAccess?: boolean
 }
 
 /**
@@ -171,6 +173,7 @@ export function composeDaemonProviderCore<P extends DatabaseProvider>(
     db: input.db,
     onCredentialRevoked: input.onCredentialRevoked,
     sourceWriteWindow,
+    legacyDaemonTestAccess: input.legacyDaemonTestAccess,
   })
   const identityAccess = createIdentityAccessRuntime({
     db: input.db,

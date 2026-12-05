@@ -64,6 +64,8 @@ function graph(
     appHome,
     secretBox,
     daemonToken: 'bundle-token',
+    // RFC-651: the HTTP case below presents the daemon token on the fixture's administered database.
+    legacyDaemonTestAccess: binding.legacyDaemonTestAccess,
     credentials: standalone.credentials,
     adapters,
     realtimePolicy: {

@@ -51,7 +51,12 @@ describeEachProvider('RFC-647 ② 两个签发方的结局不变', (harness) => 
       password: 'longEnoughPassword',
     })
     const { token, session } = await createSession({ db, userId: user.id })
-    const auth = createAuthRuntimeFor({ db, onCredentialRevoked: () => {} })
+    // RFC-651: the daemon-token case runs on the harness's administered ('ready') database.
+    const auth = createAuthRuntimeFor({
+      db,
+      onCredentialRevoked: () => {},
+      legacyDaemonTestAccess: true,
+    })
     const adapter = composeLocalWebSocketAuthentication({
       auth,
       daemonToken: DAEMON,

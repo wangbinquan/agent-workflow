@@ -11,7 +11,6 @@ import {
   persistenceSchema,
   getSchemaContract,
 } from '@/bootstrap/persistenceSchema'
-import { allowsLegacyDaemonTestAccess } from '@/db/client'
 import { EPOCH2_META_TABLES } from '@/modules/system-operations/infrastructure/persistence/migrationMetaTables'
 import { databaseSessionFor, engineOf } from '@/platform/persistence/databaseTransaction'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -126,12 +125,10 @@ for (const provider of resolveTestProviders(process.env)) {
     })
 
     test('uses install-only seed values and preserves the bootstrap-required option', async () => {
-      expect(allowsLegacyDaemonTestAccess(fixture.db)).toBe(true)
       const { authLoginPolicy } = tablesOf(fixture.db)
       expect((await fixture.db.select().from(authLoginPolicy))[0]!.bootstrapCompletedAt).toBe(0)
       const fresh = await createTestDb({ ...options(), bootstrap: 'required' })
       try {
-        expect(allowsLegacyDaemonTestAccess(fresh.db)).toBe(false)
         const expected = compileInstallSeeds(persistenceSchema, {
           path: 'test-baseline',
           installedAt: NOW,

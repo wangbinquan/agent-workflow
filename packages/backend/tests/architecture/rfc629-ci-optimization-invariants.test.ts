@@ -2208,22 +2208,6 @@ export function analyzeSqliteMigrationBatchPurity(
             violations.add('fs-write-import:history-artifacts-writer')
           }
         }
-        if (
-          resolved === 'packages/backend/src/db/client.ts' &&
-          relPath !== 'packages/backend/tests/migration-freeze.ts'
-        ) {
-          if (
-            !clause?.namedBindings ||
-            !ts.isNamedImports(clause.namedBindings) ||
-            clause.namedBindings.elements.some(
-              (el) =>
-                !el.isTypeOnly &&
-                (el.propertyName ?? el.name).text === 'registerLegacyDaemonTestFixture',
-            )
-          ) {
-            violations.add('mutable-singleton:db-client-fixture-mutator')
-          }
-        }
         recordSpec(spec)
       }
     } else if (
@@ -2280,22 +2264,6 @@ export function analyzeSqliteMigrationBatchPurity(
             )
           ) {
             violations.add('fs-write-import:history-artifacts-writer')
-          }
-        }
-        if (
-          resolved === 'packages/backend/src/db/client.ts' &&
-          relPath !== 'packages/backend/tests/migration-freeze.ts'
-        ) {
-          if (
-            !node.exportClause ||
-            !ts.isNamedExports(node.exportClause) ||
-            node.exportClause.elements.some(
-              (el) =>
-                !el.isTypeOnly &&
-                (el.propertyName ?? el.name).text === 'registerLegacyDaemonTestFixture',
-            )
-          ) {
-            violations.add('mutable-singleton:db-client-fixture-mutator')
           }
         }
         recordSpec(spec)
@@ -2641,11 +2609,6 @@ describe('RFC-632 SQLite migration batch pool, persistenceHead purity & frontend
         `import { substitutePersistenceSchemaHistory } from '@/bootstrap/persistenceSchema'\nvoid substitutePersistenceSchemaHistory`,
         'mutable-singleton:persistenceSchema-mutator',
       ],
-      [
-        'direct registerLegacyDaemonTestFixture import',
-        `import { registerLegacyDaemonTestFixture } from '@/db/client'\nvoid registerLegacyDaemonTestFixture`,
-        'mutable-singleton:db-client-fixture-mutator',
-      ],
     ]
     for (const [label, code, expectedFragment] of forgedMigrationCases) {
       const result = analyzeSqliteMigrationBatchPurity(
@@ -2806,19 +2769,6 @@ export function analyzeSqliteInMemoryBatchPurity(
             violations.add('mutable-singleton:persistenceSchema-mutator')
           }
         }
-        if (!isAuditedSupport && resolved === 'packages/backend/src/db/client.ts') {
-          if (
-            !clause?.namedBindings ||
-            !ts.isNamedImports(clause.namedBindings) ||
-            clause.namedBindings.elements.some(
-              (el) =>
-                !el.isTypeOnly &&
-                (el.propertyName ?? el.name).text === 'registerLegacyDaemonTestFixture',
-            )
-          ) {
-            violations.add('mutable-singleton:db-client-fixture-mutator')
-          }
-        }
         if (
           isTestSide &&
           !isAuditedSupport &&
@@ -2885,19 +2835,6 @@ export function analyzeSqliteInMemoryBatchPurity(
             )
           ) {
             violations.add('mutable-singleton:persistenceSchema-mutator')
-          }
-        }
-        if (!isAuditedSupport && resolved === 'packages/backend/src/db/client.ts') {
-          if (
-            !node.exportClause ||
-            !ts.isNamedExports(node.exportClause) ||
-            node.exportClause.elements.some(
-              (el) =>
-                !el.isTypeOnly &&
-                (el.propertyName ?? el.name).text === 'registerLegacyDaemonTestFixture',
-            )
-          ) {
-            violations.add('mutable-singleton:db-client-fixture-mutator')
           }
         }
         recordSpec(spec)
@@ -4045,7 +3982,7 @@ const SQLITE_APP_RESETTABLE_OR_SAFE_SINGLETONS = new Set([
   'packages/backend/src/platform/persistence/archive.ts',
   'packages/backend/src/platform/workspace/local/gitVersion.ts',
   'packages/backend/src/platform/execution/local/win32Acl.ts',
-  'packages/backend/src/db/client.ts',
+  // RFC-651: `db/client.ts` no longer holds the legacy test database registry, so it has no singleton to classify.
   'packages/backend/src/modules/collaboration/infrastructure/clarifyFollowupActivity.ts',
   'packages/backend/src/modules/resource-catalog/application/agents/agentLaunchReservation.ts',
   'packages/backend/src/modules/resource-catalog/infrastructure/legacy/skillBootVerify.ts',
@@ -4081,7 +4018,6 @@ const SQLITE_APP_BANNED_TEST_SYMBOLS = new Set([
   'configureLogger',
   'setLoggerStdoutWriterForTest',
   'substitutePersistenceSchemaHistory',
-  'registerLegacyDaemonTestFixture',
 ])
 
 export function analyzeSqliteAppBatchPurity(

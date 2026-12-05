@@ -443,28 +443,10 @@ export function openDb(opts: OpenDbOptions): DbClient {
   }
 }
 
-const legacyDaemonTestDbs = new WeakSet<object>()
-
-/**
- * Compatibility seam for the pre-RFC-221 test suite, whose authenticated
- * route harnesses use the daemon token as a compact admin fixture. Production
- * `openDb()` clients are never registered here; bootstrap-focused tests opt
- * into `{ bootstrap: 'required' }` and exercise the real retirement rules.
- */
-export function allowsLegacyDaemonTestAccess(db: object): boolean {
-  return legacyDaemonTestDbs.has(db)
-}
-
-/** Register the exact database object created by a test fixture. */
-export function registerLegacyDaemonTestFixture(db: object): void {
-  legacyDaemonTestDbs.add(db)
-}
-
 export interface CreateInMemoryDbOptions {
   /**
-   * RFC-221: historical tests model an already-administered installation and
-   * therefore keep daemon-token fixture access. Bootstrap-specific tests opt
-   * into the real fresh-install state explicitly.
+   * RFC-221: historical tests model an already-administered installation ('ready', the default: the first
+   * administrator is marked complete); bootstrap-specific tests opt into the fresh-install state ('required').
    */
   bootstrap?: 'ready' | 'required'
 }
@@ -473,9 +455,7 @@ export interface CreateInMemoryDbOptions {
 export function createInMemoryDb(opts: CreateInMemoryDbOptions = {}): DbClient {
   const sqlite = createSqliteBaseline(opts)
   guardSqliteGenerationWrites(sqlite)
-  const db = bindSqliteClient(sqlite)
-  if (opts.bootstrap !== 'required') registerLegacyDaemonTestFixture(db)
-  return db
+  return bindSqliteClient(sqlite)
 }
 
 /** Bind an already installed SQLite image with the same native semantics as openDb. */

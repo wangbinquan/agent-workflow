@@ -12,7 +12,7 @@ import {
 import { digestSchemaContract } from '@/platform/persistence/schema/canonical'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { openDb, bindSqliteClient, registerLegacyDaemonTestFixture } from '@/db/client'
+import { openDb, bindSqliteClient } from '@/db/client'
 import { EPOCH2_META_TABLES } from '@/modules/system-operations/infrastructure/persistence/migrationMetaTables'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import type { PostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
@@ -179,7 +179,6 @@ async function createSqliteTestDatabase(
     },
   })
   let closed = false
-  if (options.bootstrap !== 'required') registerLegacyDaemonTestFixture(db)
   const session = databaseSessionFor(db)
   return {
     db,
@@ -245,7 +244,6 @@ export async function createPostgresqlTestDatabase(
   }
   await install()
   const db = createPostgresqlDatabaseClient(runtime, { liveSchema: persistenceSchemaBinding })
-  if (options.bootstrap !== 'required') registerLegacyDaemonTestFixture(db)
   const session = databaseSessionFor(db)
   return {
     db,

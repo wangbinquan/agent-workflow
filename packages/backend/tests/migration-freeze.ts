@@ -42,7 +42,7 @@ import type {
   PostgresqlPool,
   PostgresqlTransactionConnection,
 } from '@/platform/persistence/postgresqlRuntime'
-import { guardForeignStatements, registerLegacyDaemonTestFixture } from '@/db/client'
+import { guardForeignStatements } from '@/db/client'
 import { sha256Hex } from '@/platform/contracts/hash'
 import { rawRows, type RawRowCodecs } from '@/platform/persistence/queryHelpers'
 
@@ -255,13 +255,13 @@ export function createFrozenEpoch1Db(
   const database = Database.deserialize(snapshot)
   database.exec('PRAGMA foreign_keys = ON')
   const db = bindFrozenSqliteHandle(database)
-  if (options.bootstrap !== 'required') {
-    if (db.$client.query("SELECT 1 FROM sqlite_schema WHERE name = 'auth_login_policy'").get())
-      db.$client.exec(
-        "UPDATE auth_login_policy SET bootstrap_completed_at = coalesce(bootstrap_completed_at, 0) WHERE id = 'global'",
-      )
-    registerLegacyDaemonTestFixture(db)
-  }
+  if (
+    options.bootstrap !== 'required' &&
+    db.$client.query("SELECT 1 FROM sqlite_schema WHERE name = 'auth_login_policy'").get()
+  )
+    db.$client.exec(
+      "UPDATE auth_login_policy SET bootstrap_completed_at = coalesce(bootstrap_completed_at, 0) WHERE id = 'global'",
+    )
   return db
 }
 

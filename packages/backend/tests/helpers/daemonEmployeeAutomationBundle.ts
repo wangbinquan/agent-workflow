@@ -55,6 +55,8 @@ export function employeeAutomationFixture(harness: ProviderDatabaseHarness, appH
     appHome,
     secretBox,
     daemonToken: 'rfc383',
+    // RFC-651: the fixture's daemon-token access, as the HTTP helper forwards it.
+    legacyDaemonTestAccess: binding.legacyDaemonTestAccess,
     credentials: standalone.credentials,
     adapters,
     realtimePolicy: {

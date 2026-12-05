@@ -303,6 +303,7 @@ export async function createProviderHttpApplicationFromBinding(
       webhookTerminalControl,
       systemOperations,
       workflowExactOperationHook,
+      legacyDaemonTestAccess,
       contentStore,
       skillContent,
       reviewArtifacts,
@@ -371,6 +372,10 @@ export async function createProviderHttpApplicationFromBinding(
         webhookTerminalControl,
         systemOperations,
         workflowRuntime: { workflowExactOperationHook },
+        // RFC-651: a case's own value, else the fixture binding's, else a 'ready' fixture's.
+        // RFC-651: case value, then the binding's (the harness derives it from `options.bootstrap`), then 'ready': a
+        // hand-built binding without it is over `createInMemoryDb()`; one over a 'required' database must pass false.
+        legacyDaemonTestAccess: legacyDaemonTestAccess ?? binding.legacyDaemonTestAccess ?? true,
       },
     })
     registerProviderFixtureCleanup(binding.db, dispose)

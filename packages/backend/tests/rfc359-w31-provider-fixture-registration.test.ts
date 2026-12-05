@@ -1,15 +1,21 @@
+// RFC-359 W31 / RFC-651 — the provider fixtures state their pre-RFC-221 daemon-token access on the application binding.
+//
+// Why this exists: until RFC-651 `createInMemoryDb`, `createTestDb` and the provider harness registered the exact fixture
+// object in a module-level WeakSet of `db/client.ts`, and the auth runtime looked its handle up there. RFC-651 retired
+// that registry: the harness binding carries `legacyDaemonTestAccess` (from `options.bootstrap`, on both engines), the
+// HTTP helper forwards it through the daemon application's test seam. This file pins those three statements and
+// rejects forged variants (wrong predicate, a literal, the property dropped, the wrong object bound).
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import ts from 'typescript'
 
-import * as fixtureRegistry from '@/db/client'
-
-// Only fixture object identities and the actual registration statements run here.
-// Database constructors, application composition and HTTP requests are not invoked.
 const backendRoot = resolve(import.meta.dir, '..')
-const clientText = readFileSync(resolve(backendRoot, 'src/db/client.ts'), 'utf8')
 const harnessText = readFileSync(resolve(backendRoot, 'tests/helpers/eachProvider.ts'), 'utf8')
+const httpText = readFileSync(
+  resolve(backendRoot, 'tests/helpers/providerHttpApplication.ts'),
+  'utf8',
+)
 const parse = (text: string) =>
   ts.createSourceFile('fixture.ts', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
 const compact = (node: ts.Node, source: ts.SourceFile) => node.getText(source).replace(/\s+/g, '')
@@ -36,272 +42,181 @@ function collect<T extends ts.Node>(
   return found
 }
 
-function registrationBranch(
-  statement: ts.Statement | undefined,
+/** `{ name: text }` of every property assignment in the binding literal (shorthand as `name: name`). */
+function properties(
+  literal: ts.ObjectLiteralExpression,
   source: ts.SourceFile,
-  options: 'opts' | 'options',
-  object: 'db' | 'client',
-): ts.IfStatement {
-  if (
-    statement === undefined ||
-    !ts.isIfStatement(statement) ||
-    statement.elseStatement !== undefined ||
-    compact(statement.expression, source) !== `${options}.bootstrap!=='required'` ||
-    compact(statement.thenStatement, source) !== `registerLegacyDaemonTestFixture(${object})`
-  ) {
-    throw new Error('fixture registration must retain the original option and object')
+): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const property of literal.properties) {
+    if (ts.isPropertyAssignment(property))
+      out[property.name.getText(source)] = compact(property.initializer, source)
+    else if (ts.isShorthandPropertyAssignment(property))
+      out[property.name.text] = property.name.text
+    else out[`<${ts.SyntaxKind[property.kind]}>`] = compact(property, source)
   }
-  return statement
+  return out
 }
 
-function sqliteRegistration(text: string): string {
+/** The frozen binding literal a declaration builds, by its anchor (`state.applicationBinding =` / `applicationBinding:`). */
+function bindingLiteral(text: string, owner: string, anchor: 'assignment' | 'property') {
   const source = parse(text)
-  const owner = declaration(source, 'createInMemoryDb')
-  const statements = owner.body!.statements
-  const statement = registrationBranch(statements.at(-2), source, 'opts', 'db')
-  if (compact(statements.at(-1)!, source) !== 'returndb') {
-    throw new Error('SQLite fixture must return the registered final object')
-  }
-  return statement.getText(source)
+  const literals = collect(declaration(source, owner), ts.isCallExpression)
+    .filter((call) => compact(call.expression, source) === 'Object.freeze')
+    .filter((call) => {
+      const parent = call.parent
+      return anchor === 'assignment'
+        ? ts.isBinaryExpression(parent) &&
+            compact(parent.left, source) === 'state.applicationBinding'
+        : ts.isPropertyAssignment(parent) && parent.name.getText(source) === 'applicationBinding'
+    })
+  if (literals.length !== 1 || !ts.isObjectLiteralExpression(literals[0]!.arguments[0]!))
+    throw new Error(`expected one binding literal in ${owner}`)
+  return properties(literals[0]!.arguments[0] as ts.ObjectLiteralExpression, source)
 }
 
-function isAwaitedSnapshotReset(statement: ts.Statement, source: ts.SourceFile): boolean {
-  if (!ts.isExpressionStatement(statement) || !ts.isAwaitExpression(statement.expression)) {
-    return false
-  }
-  const step = statement.expression.expression
+const ACCESS = "options.bootstrap!=='required'"
+
+function sqliteBinding(text: string): Record<string, string> {
+  const binding = bindingLiteral(text, 'registerSqlite', 'assignment')
   if (
-    !ts.isCallExpression(step) ||
-    compact(step.expression, source) !== 'runProviderHarnessLifecycleStep' ||
-    step.arguments.length !== 3 ||
-    compact(step.arguments[0]!, source) !== 'phase' ||
-    !ts.isStringLiteral(step.arguments[1]!) ||
-    step.arguments[1]!.text !== 'fixture.reset'
-  ) {
-    return false
-  }
-  const operation = step.arguments[2]!
-  return (
-    ts.isArrowFunction(operation) &&
-    operation.parameters.length === 0 &&
-    operation.modifiers === undefined &&
-    compact(operation.body, source) === 'resetToSnapshot(raw,snapshot,options)'
+    binding.legacyDaemonTestAccess !== ACCESS ||
+    binding.db !== 'db' ||
+    binding.provider !== "'sqlite'"
   )
+    throw new Error('SQLite binding must state the fixture access of its own database')
+  return binding
 }
 
-function postgresqlRegistration(text: string): string {
+function postgresqlBinding(text: string): Record<string, string> {
+  const binding = bindingLiteral(text, 'createPostgresqlHarnessDatabase', 'property')
+  if (binding.legacyDaemonTestAccess !== ACCESS || binding.db !== 'client')
+    throw new Error('PostgreSQL binding must state the fixture access of its own client')
+  return binding
+}
+
+function httpForwarding(text: string): string {
   const source = parse(text)
-  const owner = declaration(source, 'registerPostgresql')
-  const hooks = collect(owner, ts.isCallExpression).filter(
-    (node) => node.expression.getText(source) === 'beforeEach',
+  const owner = declaration(source, 'createProviderHttpApplicationFromBinding')
+  const seams = collect(owner, ts.isPropertyAssignment).filter(
+    (property) => property.name.getText(source) === 'legacyDaemonTestAccess',
   )
-  if (hooks.length !== 1) throw new Error('expected one PostgreSQL fixture reset hook')
-  const loops = collect(hooks[0]!, ts.isForOfStatement)
-  const loop = loops[0]?.statement
-  if (loops.length !== 1 || loop === undefined || !ts.isBlock(loop)) {
-    throw new Error('expected one per-database reset loop')
-  }
-  const statements = loop.statements
-  const resetIndex = statements.findIndex((statement) => isAwaitedSnapshotReset(statement, source))
-  if (resetIndex < 0) throw new Error('missing awaited original snapshot reset')
   if (
-    compact(statements[resetIndex + 1]!, source) !==
+    seams.length !== 1 ||
+    !ts.isObjectLiteralExpression(seams[0]!.parent) ||
+    !ts.isPropertyAssignment(seams[0]!.parent.parent) ||
+    seams[0]!.parent.parent.name.getText(source) !== 'testSeams'
+  )
+    throw new Error('the HTTP helper must forward the access through testSeams once')
+  const value = compact(seams[0]!.initializer, source)
+  if (value !== 'legacyDaemonTestAccess??binding.legacyDaemonTestAccess??true')
+    throw new Error(`unexpected forwarding: ${value}`)
+  return value
+}
+
+/**
+ * The PostgreSQL per-test reset loop (W31, kept by RFC-651): the database is reset (awaited), then its generation write
+ * cache, and the state binds that database's own application binding — the binding is how the fixture access reaches a
+ * PostgreSQL case. Returns the loop's statements in compact form, or throws.
+ */
+function postgresqlResetLoop(text: string): string[] {
+  const source = parse(text)
+  const loops = collect(source, ts.isForOfStatement).filter(
+    (loop) => compact(loop.expression, source) === 'databases.entries()',
+  )
+  const body = loops.map((loop) => loop.statement).find((statement) => ts.isBlock(statement))
+  if (body === undefined || !ts.isBlock(body))
+    throw new Error('expected the per-database reset loop')
+  const statements = body.statements.map((statement) => compact(statement, source))
+  const reset = statements.findIndex(
+    (statement) =>
+      statement.startsWith('awaitrunProviderHarnessLifecycleStep(phase,') &&
+      statement.includes("'fixture.reset'"),
+  )
+  if (reset < 0) throw new Error('missing the awaited fixture reset')
+  if (
+    statements[reset + 1] !==
     'resetPostgresqlGenerationWriteCache(database.applicationBinding.runtime)'
   )
-    throw new Error(
-      'fixture generation cache must reset after the database and before registration',
+    throw new Error('the generation write cache must reset right after the database')
+  if (!statements.includes('state.applicationBinding=database.applicationBinding'))
+    throw new Error('the state must bind the application binding of its own database')
+  return statements
+}
+
+describe('RFC-651 — provider fixture bindings carry the daemon-token fixture access', () => {
+  test('PostgreSQL: reset, then the generation write cache; the state binds its own database binding', () => {
+    expect(postgresqlResetLoop(harnessText).length).toBeGreaterThan(3)
+    const forged = harnessText.replace(
+      'state.applicationBinding = database.applicationBinding',
+      'state.applicationBinding = databases[0]!.applicationBinding',
     )
-  const registration = registrationBranch(statements[resetIndex + 2], source, 'options', 'client')
-  if (
-    compact(statements[0]!, source) !== 'const{client,raw,snapshot,sinks}=database' ||
-    !statements.some((statement) => compact(statement, source) === 'state.db=client') ||
-    !statements.some(
-      (statement) =>
-        compact(statement, source) === 'state.applicationBinding=database.applicationBinding',
-    )
-  ) {
-    throw new Error('PostgreSQL fixture must bind its original final client')
-  }
-  return source.text.slice(statements[resetIndex]!.getStart(source), registration.end)
-}
-
-function runSqliteRegistration(db: object, opts: { bootstrap?: 'ready' | 'required' }) {
-  const run = new Function(
-    'db',
-    'opts',
-    'registerLegacyDaemonTestFixture',
-    sqliteRegistration(clientText),
-  )
-  run(db, opts, fixtureRegistry.registerLegacyDaemonTestFixture)
-}
-
-function runPostgresqlRegistration(
-  client: object,
-  options: { bootstrap?: 'required' },
-  reset: (raw: object, snapshot: object, options: { bootstrap?: 'required' }) => Promise<void>,
-  raw: object,
-  snapshot: object,
-) {
-  const source = parse(harnessText)
-  const step = declaration(source, 'runProviderHarnessLifecycleStep')
-  const stepJavaScript = ts.transpileModule(step.getText(source), {
-    compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext },
-  }).outputText
-  const run = new Function(
-    'client',
-    'options',
-    'resetToSnapshot',
-    'raw',
-    'snapshot',
-    'registerLegacyDaemonTestFixture',
-    'phase',
-    'database',
-    'resetPostgresqlGenerationWriteCache',
-    `${stepJavaScript}\nreturn (async () => { ${postgresqlRegistration(harnessText)} })()`,
-  )
-  return run(
-    client,
-    options,
-    reset,
-    raw,
-    snapshot,
-    fixtureRegistry.registerLegacyDaemonTestFixture,
-    undefined,
-    { applicationBinding: { runtime: {} } },
-    () => {},
-  )
-}
-
-describe('RFC-359 W31: provider fixture registration identity', () => {
-  test('registration affects only the supplied object and is idempotent', () => {
-    const db = Object.freeze({})
-    const other = {}
-    expect(fixtureRegistry.allowsLegacyDaemonTestAccess(db)).toBe(false)
-    expect(typeof fixtureRegistry.registerLegacyDaemonTestFixture).toBe('function')
-    expect(fixtureRegistry.registerLegacyDaemonTestFixture(db)).toBeUndefined()
-    fixtureRegistry.registerLegacyDaemonTestFixture(db)
-    expect(fixtureRegistry.allowsLegacyDaemonTestAccess(db)).toBe(true)
-    expect(fixtureRegistry.allowsLegacyDaemonTestAccess(other)).toBe(false)
-    expect(fixtureRegistry.allowsLegacyDaemonTestAccess({ ...db })).toBe(false)
-    expect(fixtureRegistry.allowsLegacyDaemonTestAccess(new Proxy(db, {}))).toBe(false)
+    expect(forged).not.toBe(harnessText)
+    expect(() => postgresqlResetLoop(forged)).toThrow()
   })
 
-  test('the original SQLite registration branch retains all bootstrap option identities', () => {
-    for (const bootstrap of [undefined, 'ready', 'required'] as const) {
-      const db = {}
-      runSqliteRegistration(db, bootstrap === undefined ? {} : { bootstrap })
-      expect(fixtureRegistry.allowsLegacyDaemonTestAccess(db)).toBe(bootstrap !== 'required')
+  test('SQLite and PostgreSQL bindings derive it from options.bootstrap for their own database', () => {
+    expect(sqliteBinding(harnessText).legacyDaemonTestAccess).toBe(ACCESS)
+    expect(postgresqlBinding(harnessText).legacyDaemonTestAccess).toBe(ACCESS)
+    // The harness no longer registers anything; the binding is the only carrier.
+    expect(harnessText).not.toContain('registerLegacyDaemonTestFixture')
+  })
+
+  test('the HTTP helper forwards case value, then binding value, then the ready default', () => {
+    expect(httpForwarding(httpText)).toBe(
+      'legacyDaemonTestAccess??binding.legacyDaemonTestAccess??true',
+    )
+  })
+
+  test('negative controls: forged harness and helper variants are rejected', () => {
+    const forgedHarness = [
+      harnessText.replace(
+        "      db,\n      legacyDaemonTestAccess: options.bootstrap !== 'required',\n",
+        "      db,\n      legacyDaemonTestAccess: options.bootstrap === 'required',\n",
+      ),
+      harnessText.replace(
+        "      db,\n      legacyDaemonTestAccess: options.bootstrap !== 'required',\n",
+        '      db,\n      legacyDaemonTestAccess: true,\n',
+      ),
+      harnessText.replace(
+        "      db,\n      legacyDaemonTestAccess: options.bootstrap !== 'required',\n",
+        '      db,\n',
+      ),
+    ]
+    for (const candidate of forgedHarness) {
+      expect(candidate === harnessText).toBe(false)
+      expect(() => sqliteBinding(candidate)).toThrow()
     }
-  })
-
-  test('the actual PostgreSQL reset prefix registers the same final client only after success', async () => {
-    const client = {}
-    const raw = {}
-    const snapshot = {}
-    const options = {}
-    let finish: (() => void) | undefined
-    const pending = new Promise<void>((resolve) => {
-      finish = resolve
-    })
-    let resets = 0
-    const completion = runPostgresqlRegistration(
-      client,
-      options,
-      async (seenRaw, seenSnapshot, seenOptions) => {
-        resets += 1
-        expect(seenRaw).toBe(raw)
-        expect(seenSnapshot).toBe(snapshot)
-        expect(seenOptions).toBe(options)
-        await pending
-      },
-      raw,
-      snapshot,
-    )
-    expect(resets).toBe(1)
-    expect(fixtureRegistry.allowsLegacyDaemonTestAccess(client)).toBe(false)
-    if (finish === undefined) throw new Error('fixture reset resolver was not initialized')
-    finish()
-    await completion
-    expect(fixtureRegistry.allowsLegacyDaemonTestAccess(client)).toBe(true)
-    expect(fixtureRegistry.allowsLegacyDaemonTestAccess(raw)).toBe(false)
-    expect(fixtureRegistry.allowsLegacyDaemonTestAccess(snapshot)).toBe(false)
-  })
-
-  test('required bootstrap and rejected reset do not register the PostgreSQL fixture', async () => {
-    const required = {}
-    await runPostgresqlRegistration(required, { bootstrap: 'required' }, async () => {}, {}, {})
-    expect(fixtureRegistry.allowsLegacyDaemonTestAccess(required)).toBe(false)
-    const failed = {}
-    const error = new Error('fixture-reset-failed')
-    await expect(
-      runPostgresqlRegistration(failed, {}, () => Promise.reject(error), {}, {}),
-    ).rejects.toBe(error)
-    expect(fixtureRegistry.allowsLegacyDaemonTestAccess(failed)).toBe(false)
-  })
-
-  test('the shared consumer retains the original input and the redundant PostgreSQL wrapper is retired', () => {
-    // RFC-639: the assembly moved into identity-access's composition root, which must not import `db/`; the root hands
-    // `input.db` to the infrastructure reader, which hands that same object to the fixture registry.
-    const source = parse(
-      readFileSync(resolve(backendRoot, 'src/modules/identity-access/composition.ts'), 'utf8'),
-    )
-    const shared = declaration(source, 'createAuthRuntimeFor')
-    const reads = collect(shared, ts.isCallExpression).filter(
-      (node) => node.expression.getText(source) === 'legacyDaemonTestAccessFor',
-    )
-    expect(reads.map((call) => call.arguments.map((argument) => argument.getText(source)))).toEqual(
-      [['input.db']],
-    )
-    expect(source.text).not.toContain('createPostgresqlAuthRuntime')
-    const infrastructure = parse(
-      readFileSync(
-        resolve(
-          backendRoot,
-          'src/modules/identity-access/infrastructure/legacyDaemonTestAccess.ts',
-        ),
-        'utf8',
+    const forgedPostgresql = [
+      harnessText.replace(
+        "        databaseConfig,\n        legacyDaemonTestAccess: options.bootstrap !== 'required',\n",
+        '        databaseConfig,\n        legacyDaemonTestAccess: true,\n',
       ),
-    )
-    const reader = declaration(infrastructure, 'legacyDaemonTestAccessFor')
-    const registry = collect(reader, ts.isCallExpression).filter(
-      (node) => node.expression.getText(infrastructure) === 'allowsLegacyDaemonTestAccess',
-    )
-    expect(
-      registry.map((call) => call.arguments.map((argument) => argument.getText(infrastructure))),
-    ).toEqual([['db']])
-  })
-
-  test('source controls reject wrong object, changed option and registration before reset', () => {
-    const span = postgresqlRegistration(harnessText)
-    expect(span).toContain("await runProviderHarnessLifecycleStep(phase, 'fixture.reset',")
+      harnessText.replace(
+        "        databaseConfig,\n        legacyDaemonTestAccess: options.bootstrap !== 'required',\n",
+        '        databaseConfig,\n',
+      ),
+      harnessText.replace(
+        '        db: client,\n        runtime: applicationRuntime,',
+        '        db: raw,\n        runtime: applicationRuntime,',
+      ),
+    ]
+    for (const candidate of forgedPostgresql) {
+      expect(candidate === harnessText).toBe(false)
+      expect(() => postgresqlBinding(candidate)).toThrow()
+    }
     for (const candidate of [
-      harnessText.replace(
-        'registerLegacyDaemonTestFixture(client)',
-        'registerLegacyDaemonTestFixture(database)',
+      httpText.replace(
+        'legacyDaemonTestAccess: legacyDaemonTestAccess ?? binding.legacyDaemonTestAccess ?? true,',
+        'legacyDaemonTestAccess: true,',
       ),
-      harnessText.replace(
-        "if (options.bootstrap !== 'required') registerLegacyDaemonTestFixture(client)",
-        'registerLegacyDaemonTestFixture(client)',
-      ),
-      harnessText.replace(
-        "if (options.bootstrap !== 'required') registerLegacyDaemonTestFixture(client)",
-        "if (options.bootstrap === 'required') registerLegacyDaemonTestFixture(client)",
-      ),
-      harnessText.replace(span, span.split('\n').reverse().join('\n')),
-      harnessText.replace(
-        span,
-        span.replace('await runProviderHarnessLifecycleStep', 'runProviderHarnessLifecycleStep'),
-      ),
-      harnessText.replace(
-        span,
-        span.replace(
-          'resetToSnapshot(raw, snapshot, options)',
-          '{ resetToSnapshot(raw, snapshot, options) }',
-        ),
+      httpText.replace(
+        'legacyDaemonTestAccess: legacyDaemonTestAccess ?? binding.legacyDaemonTestAccess ?? true,',
+        '',
       ),
     ]) {
-      expect(candidate === harnessText).toBe(false)
-      expect(() => postgresqlRegistration(candidate)).toThrow()
+      expect(candidate === httpText).toBe(false)
+      expect(() => httpForwarding(candidate)).toThrow()
     }
   })
 })

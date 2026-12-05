@@ -5,8 +5,8 @@
 // `architecture/module-singleton-exceptions.json` 的两份清单：
 // - exceptions：进程级事实（主机探测、一次初始化、不变数据的备忘、唯一名计数、只告警一次、进程唯一的输出端、只能按身份记的表、动态作用域的
 //   缓存），作为例外保留，design §14 不计它们；
-// - pending：凭据 / 访问相邻的服务状态（WebSocket 的三处登记、遗留测试库标记、技能启动复核），随延后的 ws/ 与 legacy 一族迁进组合根构造的
-//   实例，只减不增。
+// - pending：凭据 / 访问相邻的服务状态，随延后的一族迁进组合根构造的实例，只减不增。RFC-649 收了 WebSocket 的登记一族、RFC-651 收了
+//   遗留测试库标记，余下技能启动复核。
 // 锁四件事：
 // ① 判据在真实语料上的结果 = 两份清单之和，两份互不重叠：清单外的新单例红，清单里的条目在源码里消失也红（提示把它删掉）。语料下限 3,000。
 // ② 每条有判据给的种类、例外的类别或待迁的一族，以及理由。
@@ -32,11 +32,11 @@ const CATEGORIES = new Set([
   'identity-keyed',
   'dynamic-scope-cache',
 ])
-const FAMILIES = new Set(['legacy-test-database', 'skill-boot-reverify'])
+const FAMILIES = new Set(['skill-boot-reverify'])
 const KINDS = new Set(['top-level-let', 'exported-state-mutator'])
 /** The list sizes when RFC-546 landed. Lower them as entries go; raising either needs an RFC. */
 const MAX_EXCEPTIONS = 28
-const MAX_PENDING = 3
+const MAX_PENDING = 2
 const CORPUS_TIMEOUT = 60_000
 
 interface LedgerEntry {

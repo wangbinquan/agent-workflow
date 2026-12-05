@@ -85,7 +85,11 @@ export function composeTestSqliteRealtimeRuntime(input: {
     resources: composeRealtimeResourceAcl(input.db),
     db: input.db,
     credentials: composeLocalWebSocketAuthentication({
-      auth: createAuthRuntimeFor({ db: input.db, onCredentialRevoked: () => {} }),
+      auth: createAuthRuntimeFor({
+        db: input.db,
+        onCredentialRevoked: () => {},
+        legacyDaemonTestAccess: true,
+      }),
       identityAccess: input.identityAccess,
       daemonToken: input.daemonToken ?? '',
     }),
@@ -147,7 +151,12 @@ export function composeTestProviderRealtimeRuntime(input: {
       resources: composeRealtimeResourceAcl(binding.db),
       db: binding.db,
       credentials: composeLocalWebSocketAuthentication({
-        auth: createAuthRuntimeFor({ db: binding.db, onCredentialRevoked: () => {} }),
+        auth: createAuthRuntimeFor({
+          db: binding.db,
+          onCredentialRevoked: () => {},
+          // RFC-651: a hand-built binding without the flag is over `createInMemoryDb()` ('ready'); pass false for 'required'.
+          legacyDaemonTestAccess: binding.legacyDaemonTestAccess ?? true,
+        }),
         identityAccess: input.identityAccess,
         daemonToken: input.daemonToken ?? '',
       }),
@@ -159,7 +168,11 @@ export function composeTestProviderRealtimeRuntime(input: {
     resources: composeRealtimeResourceAcl(binding.db),
     db: binding.db,
     credentials: composeLocalWebSocketAuthentication({
-      auth: createAuthRuntimeFor({ db: binding.db, onCredentialRevoked: () => {} }),
+      auth: createAuthRuntimeFor({
+        db: binding.db,
+        onCredentialRevoked: () => {},
+        legacyDaemonTestAccess: binding.legacyDaemonTestAccess ?? true,
+      }),
       identityAccess: input.identityAccess,
       daemonToken: input.daemonToken ?? '',
     }),

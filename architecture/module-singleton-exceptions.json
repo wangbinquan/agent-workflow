@@ -200,13 +200,6 @@
   ],
   "pending": [
     {
-      "file": "packages/backend/src/db/client.ts",
-      "symbol": "registerLegacyDaemonTestFixture",
-      "kind": "exported-state-mutator",
-      "family": "legacy-test-database",
-      "reason": "Marks the legacy daemon test database; retires with the legacy database client."
-    },
-    {
       "file": "packages/backend/src/modules/resource-catalog/infrastructure/legacy/skillBootVerify.ts",
       "symbol": "bootReverifyActivated",
       "kind": "top-level-let",

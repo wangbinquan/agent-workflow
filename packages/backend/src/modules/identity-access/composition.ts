@@ -14,7 +14,6 @@ import {
 } from './application/tokenCallAudit'
 import { createOidcProvidersService, type OidcProvidersService } from './application/oidcProviders'
 import { createAuthPersistence } from './infrastructure/authPersistence'
-import { legacyDaemonTestAccessFor } from './infrastructure/legacyDaemonTestAccess'
 import { createTokenCallAuditPersistence } from './infrastructure/tokenCallAuditPersistence'
 import { DrizzleOidcProviderRepository } from './infrastructure/oidcProviderRepository'
 import type { OidcProviderProbe } from './application/ports/oidcProviderProbe'
@@ -288,6 +287,11 @@ export interface CreateAuthRuntimeInput {
   readonly onCredentialRevoked: NonNullable<AuthRuntimeOptions['onCredentialRevoked']>
   /** RFC-349 T10: omitted everywhere except daemon bootstrap (always writable). */
   readonly sourceWriteWindow?: DatabaseSourceWriteWindow
+  /**
+   * RFC-651: test fixtures only. True keeps the pre-RFC-221 daemon-token fixture access on an administered database;
+   * omitted (false) everywhere in production.
+   */
+  readonly legacyDaemonTestAccess?: boolean
 }
 
 export function createAuthRuntimeFor(input: CreateAuthRuntimeInput): AuthRuntime {
@@ -295,7 +299,7 @@ export function createAuthRuntimeFor(input: CreateAuthRuntimeInput): AuthRuntime
     provider: databaseSessionFor(input.db).engine.provider,
     persistence: createAuthPersistence(input.db),
     options: {
-      allowLegacyDaemonTestAccess: legacyDaemonTestAccessFor(input.db),
+      allowLegacyDaemonTestAccess: input.legacyDaemonTestAccess === true,
       onCredentialRevoked: input.onCredentialRevoked,
       ...(input.sourceWriteWindow === undefined
         ? {}

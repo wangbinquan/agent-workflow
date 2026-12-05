@@ -15,5 +15,8 @@ export function createTestAuthRuntime(
   return createAuthRuntimeFor({
     ...input,
     onCredentialRevoked: input.onCredentialRevoked ?? (() => undefined),
+    // RFC-651: these cases run on 'ready' fixtures; a 'required' case passes false.
+    // RFC-651: the default is the 'ready' fixture's (`createInMemoryDb()`); a 'required' database must pass false.
+    legacyDaemonTestAccess: input.legacyDaemonTestAccess ?? true,
   })
 }

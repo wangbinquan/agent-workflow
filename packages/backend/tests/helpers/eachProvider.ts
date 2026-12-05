@@ -22,7 +22,7 @@ import { randomUUID } from 'node:crypto'
 import { getTableName, type Table } from 'drizzle-orm'
 
 import { persistenceHead } from '@/bootstrap/persistenceHead'
-import { type DbClient, registerLegacyDaemonTestFixture } from '@/db/client'
+import type { DbClient } from '@/db/client'
 import type { DatabaseConfig } from '@agent-workflow/shared'
 import { EPOCH2_META_TABLES } from '@/modules/system-operations/infrastructure/persistence/migrationMetaTables'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -205,14 +205,19 @@ export function resolvePostgresqlTestUrlEnv(
   return POSTGRESQL_URL_ENVS.find((name) => (env[name] ?? '').length > 0)
 }
 
-/** Application composition receives the actual selected mechanism, never a cast of the ORM client. */
+/**
+ * Application composition receives the actual selected mechanism, never a cast of the ORM client.
+ * RFC-651: `legacyDaemonTestAccess` states the fixture's pre-RFC-221 daemon-token access ('ready' fixtures true,
+ * 'required' false); a hand-built binding that omits it gets the HTTP helper's default.
+ */
 export type ProviderApplicationBinding =
-  | Readonly<{ provider: 'sqlite'; db: DbClient }>
+  | Readonly<{ provider: 'sqlite'; db: DbClient; legacyDaemonTestAccess?: boolean }>
   | Readonly<{
       provider: 'postgresql'
       db: PostgresqlDatabaseClient
       runtime: InstrumentedPostgresqlDatabaseRuntime
       databaseConfig: Extract<DatabaseConfig, { provider: 'postgresql' }>
+      legacyDaemonTestAccess?: boolean
     }>
 
 export interface ProviderDatabaseHarness {
@@ -605,7 +610,11 @@ function registerSqlite(
       else db.$client.close()
     }
     state.db = db
-    state.applicationBinding = Object.freeze({ provider: 'sqlite', db })
+    state.applicationBinding = Object.freeze({
+      provider: 'sqlite',
+      db,
+      legacyDaemonTestAccess: options.bootstrap !== 'required',
+    })
     state.session = fixture?.session ?? databaseSessionFor(db)
     state.record = () => recordSqliteStatements(db.$client)
     state.explain = async (statement) => sqliteExplain(db, statement)
@@ -1828,7 +1837,7 @@ async function createPostgresqlHarnessDatabase(
     let snapshot: PostgresqlSchemaSnapshot
     if (clonedFromTemplate !== undefined && options.sqliteMigrationsFolder === undefined) {
       // RFC-629: DB was cloned from `aw_tpl_<id>` with GENERATION_ID and epoch-2 seeds intact.
-      // Never call registerLegacyDaemonTestFixture here; beforeEach gates it on options.bootstrap.
+      // RFC-651: the binding below carries the fixture's daemon-token access from options.bootstrap.
       client = createPostgresqlDatabaseClient(applicationRuntime, {
         liveSchema: persistenceSchemaBinding,
       })
@@ -1901,6 +1910,7 @@ async function createPostgresqlHarnessDatabase(
         db: client,
         runtime: applicationRuntime,
         databaseConfig,
+        legacyDaemonTestAccess: options.bootstrap !== 'required',
       }),
       client,
       raw: query,
@@ -2314,7 +2324,6 @@ function registerPostgresql(
               resetToSnapshot(raw, snapshot, options),
             )
             resetPostgresqlGenerationWriteCache(database.applicationBinding.runtime)
-            if (options.bootstrap !== 'required') registerLegacyDaemonTestFixture(client)
             const state = states[index]!
             const query = raw
             state.db = client
@@ -2330,7 +2339,6 @@ function registerPostgresql(
               if (pristineState !== undefined) pristineState.isPristineFromTemplate = false
               await resetToSnapshot(query, snapshot, options)
               resetPostgresqlGenerationWriteCache(database.applicationBinding.runtime)
-              if (options.bootstrap !== 'required') registerLegacyDaemonTestFixture(client)
             }
           }
         } catch (error) {

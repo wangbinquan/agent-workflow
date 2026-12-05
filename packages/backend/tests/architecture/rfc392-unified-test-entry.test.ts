@@ -35,6 +35,8 @@ const SEAMS = [
   'codeHostFetch',
   'webhookTerminalControl',
   'systemOperations',
+  // RFC-651: the fixture database's pre-RFC-221 daemon-token access, forwarded to the auth runtime.
+  'legacyDaemonTestAccess',
 ].sort()
 function walk(node: ts.Node, visit: (node: ts.Node) => void) {
   visit(node)

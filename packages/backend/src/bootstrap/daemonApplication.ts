@@ -234,6 +234,8 @@ export interface DaemonApplicationTestSeams<P extends DatabaseProvider = Databas
   readonly codeHostFetch?: (url: string, init?: RequestInit) => Promise<Response>
   readonly webhookTerminalControl?: ReturnType<typeof composeMrTerminalControl>
   readonly systemOperations?: SelectedDaemonProviderCore<P>['systemOperations']
+  /** RFC-651: the fixture database's pre-RFC-221 daemon-token access (see `CreateAuthRuntimeInput`). */
+  readonly legacyDaemonTestAccess?: boolean
 }
 
 export type DaemonApplicationPhase =
@@ -401,6 +403,7 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
   const selectedCore = composeDaemonProviderCore({
     daemonToken: input.token,
     db: input.db,
+    legacyDaemonTestAccess: input.testSeams?.legacyDaemonTestAccess,
     credentials: input.credentials,
     sourceWriteWindow: input.sourceWriteWindow,
     adapters: adapter.core(input),

@@ -25,7 +25,8 @@
 //      自己声明审计端口，不取 identity-access 的审计类型。
 // ④ 拆分与装配：
 //    - provider 服务不再抓取，探测在 infrastructure，方法体逐字；探测与 OIDC 登录路由取同一个端点模块（缓存只有一份）；
-//    - 测试夹具旧口令通道的标记按交入的数据库对象读；凭据吊销回调必填（模块不带 WS 缺省）；两组认证路由收同一个配置对象；
+//    - 测试夹具旧口令通道的开关是组装认证运行时的显式入参（RFC-651 起，原先按交入的数据库对象读）；凭据吊销回调必填（模块不带 WS
+//      缺省）；两组认证路由收同一个配置对象；
 //    - 五个凭据准入函数的第一个参数是认证运行时；口令哈希注入用户 CLI。
 // ⑤ 负对照：本文件的每个判据（含具名的路径判定）都认得出伪造的违例，安全的兄弟路径不算。
 //
@@ -466,20 +467,18 @@ describe('RFC-639 ④ —— 拆分与装配', () => {
       expect([path, endpointsTargets(path, read(path))]).toEqual([path, shared])
   })
 
-  test('组合根把 input.db 原样交给 legacyDaemonTestAccessFor，后者把它交给夹具登记表', () => {
+  test('测试夹具旧口令通道的开关是可选的显式入参（RFC-651），组合根不按数据库句柄读它', () => {
     const root = IA + 'composition.ts'
     expect(
-      callArguments(root, read(root), 'createAuthRuntimeFor', 'legacyDaemonTestAccessFor'),
-    ).toEqual([['input.db']])
-    const infra = IA + 'infrastructure/legacyDaemonTestAccess.ts'
+      optionalProperty(root, read(root), 'CreateAuthRuntimeInput', 'legacyDaemonTestAccess'),
+    ).toBe(true)
     expect(
-      callArguments(
-        infra,
-        read(infra),
-        'legacyDaemonTestAccessFor',
-        'allowsLegacyDaemonTestAccess',
-      ),
-    ).toEqual([['db']])
+      callArguments(root, read(root), 'createAuthRuntimeFor', 'legacyDaemonTestAccessFor'),
+    ).toEqual([])
+    expect(read(root)).toContain(
+      'allowLegacyDaemonTestAccess: input.legacyDaemonTestAccess === true,',
+    )
+    expect(existsSync(join(SRC, IA + 'infrastructure/legacyDaemonTestAccess.ts'))).toBe(false)
   })
 
   test('凭据吊销回调必填：模块不带 WS 缺省，两个生产调用方都交了', () => {
