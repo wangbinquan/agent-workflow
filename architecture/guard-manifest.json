@@ -1771,7 +1771,7 @@
       "corpusScanner": true,
       "file": "packages/backend/tests/architecture/rfc629-shared-program-guards.test.ts",
       "id": "rfc629-shared-program-guards",
-      "lines": 287,
+      "lines": 362,
       "mechanism": "ast",
       "minCorpusFiles": 3000,
       "negativeFixture": true,
@@ -1798,6 +1798,18 @@
       "lines": 414,
       "mechanism": "ast",
       "minCorpusFiles": 2000,
+      "negativeFixture": true,
+      "runner": "bun"
+    },
+    {
+      "assertsAbsence": true,
+      "classified": true,
+      "corpusScanner": false,
+      "file": "packages/backend/tests/architecture/rfc653-transaction-effects.test.ts",
+      "id": "rfc653-transaction-effects",
+      "lines": 723,
+      "mechanism": "ast",
+      "minCorpusFiles": null,
       "negativeFixture": true,
       "runner": "bun"
     },

@@ -2442,10 +2442,6 @@ export function buildNodeRunInsertSites(backend: readonly SourceUnit[]): NodeRun
   return out.sort((left, right) => left.id.localeCompare(right.id))
 }
 
-const EXTERNAL_EFFECT =
-  /\b(?:fetch|spawn|runGit|push|publish|send|upload|download|writeFile|rename|unlink|rm|mkdir|copyFile|webhook|provider)\b/i
-const TRANSACTION_CALL = /^(?:dbTx|dbTxSync|runInTransaction|transaction|withTransaction)$/
-
 function enclosingTopLevelSymbol(unit: SourceUnit, node: ts.Node): NamedNode | null {
   const containing = topLevelNamedNodes(unit)
     .filter(
@@ -2459,65 +2455,6 @@ function enclosingTopLevelSymbol(unit: SourceUnit, node: ts.Node): NamedNode | n
         (right.node.end - right.node.getStart(unit.source)),
     )
   return containing[0] ?? null
-}
-
-interface TransactionExternalEffect {
-  readonly id: string
-  readonly file: string
-  readonly symbol: string
-  readonly line: number
-  readonly transactionCallee: string
-  readonly ownerEntryId: string
-  readonly targetContext: TargetOwner
-  readonly effectTokens: readonly string[]
-  readonly status: 'clear' | 'co-located-risk'
-  readonly finalCriterion: 'commit-intent-then-effect' | 'no-external-effect-observed'
-}
-
-function buildTransactionEffects(backend: readonly SourceUnit[]): TransactionExternalEffect[] {
-  const out: TransactionExternalEffect[] = []
-  for (const unit of backend) {
-    const stableSite = siteRecorder(unit.path)
-    const visit = (node: ts.Node): void => {
-      if (ts.isCallExpression(node)) {
-        const callee = ts.isIdentifier(node.expression)
-          ? node.expression.text
-          : ts.isPropertyAccessExpression(node.expression)
-            ? node.expression.name.text
-            : null
-        if (callee !== null && TRANSACTION_CALL.test(callee)) {
-          const text = node.getText(unit.source)
-          const effectTokens = [...text.matchAll(new RegExp(EXTERNAL_EFFECT.source, 'gi'))]
-            .map((match) => match[0]!.toLowerCase())
-            .filter((value, index, values) => values.indexOf(value) === index)
-            .sort()
-          const line = unit.source.getLineAndCharacterOfPosition(node.getStart()).line + 1
-          const owner = enclosingTopLevelSymbol(unit, node)
-          const symbol = owner?.name ?? '$file'
-          out.push({
-            id: stableSite(node, callee),
-            file: unit.path,
-            symbol,
-            line,
-            transactionCallee: callee,
-            ownerEntryId: ownerEntryId(unit.path, symbol),
-            targetContext: targetContextFor(unit.path),
-            effectTokens,
-            status: effectTokens.length === 0 ? 'clear' : 'co-located-risk',
-            finalCriterion:
-              effectTokens.length === 0
-                ? 'no-external-effect-observed'
-                : 'commit-intent-then-effect',
-          })
-        }
-      }
-      ts.forEachChild(node, visit)
-    }
-    visit(unit.source)
-  }
-  return [...new Map(out.map((entry) => [entry.id, entry])).values()].sort((left, right) =>
-    left.id.localeCompare(right.id),
-  )
 }
 
 interface FacadeEntry {
@@ -3100,7 +3037,6 @@ export function buildArchitectureReport(source: ArchitectureSource) {
     mutationEntrypoints: buildMutationEntries(corpus.backend),
     taskExecutionAuthority: buildTaskExecutionAuthorityEntries(corpus.backend),
     taskExecutionControlGateways: buildTaskExecutionControlGateways(corpus.backend),
-    transactionExternalEffects: buildTransactionEffects(corpus.backend),
     taskOwnedEffects: buildTaskOwnedEffectEntries(corpus.backend),
     codeHostRecoveryBindings: buildCodeHostRecoveryBindingManifest(source.units),
     backgroundJobs: backgroundDefinitions(corpus.backend),

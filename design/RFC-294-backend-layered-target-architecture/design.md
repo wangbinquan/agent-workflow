@@ -127,7 +127,8 @@ packages/backend/src/
    consumer-owned required SPI 只能由 bootstrap 与指定 adapter import `composition/required-ports`；
 5. bootstrap 之外不得有生产态的模块级可变单例 setter（`set*` / `register*Provider` / `bind*` 侧表 / reset hook）；
    路由与操作描述的注册不属于此类；
-6. 事务回调内禁 `publish/broadcast/send`；
+6. 事务回调内不广播 WebSocket、不发布已提交事件、不发事实信号、不起进程、不访问网络、不写文件、不跑 git（门：RFC-653 的
+   `tests/architecture/transactionEffects.ts`，全仓扫描在 `rfc629-shared-program-guards`，例外清单为空）；
 7. `platform/**` 禁 import `modules/**`；
 8. `composition/**`（除 `composition.ts` 与 `required-ports.ts`）只允许构造与注入；
 9. 既有 `no-routes-to-db`、`no-transport-to-db`、`no-services-to-routes`、`no-util-to-upper`、`no-auth-to-services`、
@@ -739,7 +740,7 @@ S9 实施，落地前现状仍是只进报告）。新增例外须在后继 RFC 
 | `node_runs INSERT` 站点                                              | 1                                               |
 | AtomicApply lifecycle / 资源写入栈                                   | 1 / 1                                           |
 | task ownership authority                                             | 1（持久 epoch / lease）                         |
-| 事务内外发事件                                                       | 0                                               |
+| 事务内外发事件                                                       | 0（RFC-653 的门实测 0，例外清单为空）           |
 | 跨 context 表访问（2026-12-04 增，§12；门为 RFC-317 / 395 的表归属账本，清偿见 plan S17） | 0（联合投影由读模型 adapter 明确拥有并登记）     |
 | services/ 下的业务实现                                               | 0（只允许到期删除的一跳 facade）                |
 | public 类型污染清单（2026-11-09 增）                                 | 空                                              |

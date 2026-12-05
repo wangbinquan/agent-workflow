@@ -896,10 +896,11 @@ PostgreSQL 事务的 owner-native 合同迁入 resource-catalog 的 application 
 - **范围**：
   - 在事务回调（`dbTx` / `dbTxSync` / `transaction` 等）的词法范围内，识别对 WebSocket 广播、已提交事件发布与外部 effect（进程、
     网络、文件）的调用；
-  - 按调用目标的 import 来源判定，不按词命中；
+  - 按调用目标判定（RFC-653：用类型检查器把调用解析到声明，按声明所在模块与符号认），不按词命中；
   - 存量以精确例外清单登记并写明后继，带负对照；
   - 架构报告里的启发式 `transactionExternalEffects` 改用同一判据，或删除。
 - **退出门**：门落地，例外清单只减不增；design §14 该行的当前值改为门的实测。
+- **前置 / 冲突**：只改测试、报告与文档，可与任何后继并行。**能力影响**：无。
 
 ### S17 跨 context 表访问清偿（2026-12-04 新增）
 
@@ -922,7 +923,6 @@ PostgreSQL 事务的 owner-native 合同迁入 resource-catalog 的 application 
   - collaboration / task-execution 的表与 S15 协同，逐文件避让；
   - 账本文件与 `architecture/counts.json` 同批只允许一个后继改。
 - **能力影响**：无。以现有用例对拍，查询结果、事务边界与错误码不变。
-- **前置 / 冲突**：只改测试、报告与文档，可与任何后继并行。**能力影响**：无。
 
 ## 4. 余下波次与退出门
 

@@ -10,13 +10,23 @@
 //   2. One dedicated `frontend` ts.Program (packages/frontend/tsconfig.json) serving:
 //      - RFC-374 NodeRun mint order guard (frontend, full R1-R4 with real TypeChecker)
 //   3. RFC-395 D4 mint order boundary reuses the already-parsed SourceFiles from both programs.
+//   4. RFC-653 (RFC-294 S16) transaction-callback effects reuse the backend + shared program and
+//      its checker (`transactionEffects.ts`; fixtures in `rfc653-transaction-effects.test.ts`).
 //
 // Each original guard file retains its isolated negative fixtures, unit tests and behavior proofs.
-import { beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import ts from 'typescript'
 import { sourceUnit } from './census'
+import { exactAllowlist } from './rfc294Gates'
+import {
+  EFFECT_TARGET_ROWS,
+  TRANSACTION_EFFECT_ALLOWANCES,
+  TRANSACTION_EFFECT_EXCEPTIONS,
+  scanTransactionEffects,
+  transactionEffectKey,
+} from './transactionEffects'
 import {
   BARE_TRANSACTION_DEBT,
   EXPECTED_ASYNC_TX_SITES,
@@ -68,12 +78,20 @@ function readCompilerOptions(pkgRoot: string): ts.CompilerOptions {
   if (config.error !== undefined) {
     throw new Error(ts.flattenDiagnosticMessageText(config.error.messageText, '\n'))
   }
-  return ts.parseJsonConfigFileContent(config.config, ts.sys, pkgRoot).options
+  // The config path makes `types: ["bun"]` resolve from the package, whatever the working directory.
+  return ts.parseJsonConfigFileContent(config.config, ts.sys, pkgRoot, undefined, configPath)
+    .options
 }
 
 const BACKEND_FILES = walkSources(BACKEND_SRC, /\.ts$/)
 const SHARED_FILES = walkSources(SHARED_SRC, /\.[cm]?tsx?$/)
 const FRONTEND_FILES = walkSources(FRONTEND_SRC, /\.[cm]?tsx?$/)
+
+// RFC-653 live-scan floors (measured 2026-12-05).
+const SCOPES_FLOOR = 601
+const ENTRY_DECLARATIONS_FLOOR = 162
+const FORWARDERS_FLOOR = 67
+const UNRESOLVED_CALLBACKS_CEILING = 25
 
 interface LoadedBackendProgram {
   readonly backendSharedProgram: ts.Program
@@ -257,6 +275,47 @@ describe('RFC-629 shared TypeScript program guards', () => {
     const matched = new Set(hits.map((hit) => hit.slice(hit.indexOf(':') + 1)))
     expect([...MINT_ORDER_EXCEPTIONS.keys()].filter((key) => !matched.has(key))).toEqual([])
   }, 30_000)
+
+  // Last on purpose: the scan resolves nearly every call of the backend program and grows the
+  // checker's heap by about 3 GB; RFC-374 and RFC-395 D4 should not run on that heap. (CI passes
+  // `--randomize`, so this order only holds for unrandomized runs; `afterAll` below releases the
+  // programs in either case.)
+  test('RFC-653: no transaction callback reaches an external effect before commit (exact ledger)', () => {
+    const { backendSharedProgram, backendChecker } = requireBackendLoaded()
+    const scan = scanTransactionEffects(backendSharedProgram, backendChecker, {
+      sourceRoot: BACKEND_SRC,
+    })
+    // Floors at the measured values (2026-12-05): a smaller corpus or a weaker entry derivation
+    // turns this red; unresolved callback arguments may only shrink.
+    expect(scan.scopes.length).toBeGreaterThanOrEqual(SCOPES_FLOOR)
+    expect(scan.entryDeclarations).toBeGreaterThanOrEqual(ENTRY_DECLARATIONS_FLOOR)
+    expect(scan.forwarders.length).toBeGreaterThanOrEqual(FORWARDERS_FLOOR)
+    expect(scan.unresolvedCallbacks.length).toBeLessThanOrEqual(UNRESOLVED_CALLBACKS_CEILING)
+    // Every matcher row the backend calls still resolves (declaration paths in bun-types /
+    // @types/node and the platform modules have not drifted), and no allowance is stale.
+    for (const row of EFFECT_TARGET_ROWS.filter((item) => item.live))
+      expect(scan.resolvedTargets[row.id], row.id).toBeGreaterThanOrEqual(1)
+    for (const allowance of TRANSACTION_EFFECT_ALLOWANCES)
+      expect(scan.allowanceHits[allowance.path], allowance.path).toBeGreaterThanOrEqual(1)
+    const observed = scan.findings.map(transactionEffectKey)
+    const { unregistered, stale } = exactAllowlist(
+      observed,
+      TRANSACTION_EFFECT_EXCEPTIONS.map(transactionEffectKey),
+    )
+    expect({
+      unregistered: unregistered.map((key) => {
+        const finding = scan.findings[observed.indexOf(key)]!
+        return `${key} at ${finding.file}:${finding.line} via ${finding.chain.join(' -> ')}`
+      }),
+      stale,
+    }).toEqual({ unregistered: [], stale: [] })
+  }, 180_000)
+
+  // The shared CI unit runs other files in this process afterwards: release both programs.
+  afterAll(() => {
+    loadedBackend = undefined
+    loadedFrontend = undefined
+  })
 })
 
 describe('RFC-629 shared program guard negative fixtures', () => {

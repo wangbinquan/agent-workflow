@@ -463,7 +463,10 @@ export interface ShardExecutionUnit {
  * footprint from `/usr/bin/time -l`): this file alone 3.5 GB; the 206-file shared read-only unit
  * that holds it 4.5 GB; the same unit without it 2.4 GB; an ordinary isolated unit of 147 files
  * 0.6 GB. Module state lives as long as a shared process does, so in that unit the programs are
- * kept until the last file ends.
+ * kept until the last file ends. RFC-653 added the transaction-effect scan, which resolves the
+ * target of nearly every call on the backend program: measured on 2026-12-05 the same way, the
+ * file alone takes 6.1 to 6.2 GB and 22.5 to 23.2 s (3.1 to 3.2 GB and 9.5 s without the scan), so
+ * on the 7 GB macOS runner it needs this exclusive unit more than before.
  *
  * `rfc629-ci-optimization-invariants` parses the whole repository for its AST detectors and takes
  * 3.4 GB. It was missing from this list at first, because only the unit that had failed was
