@@ -84,7 +84,7 @@ import type { SecretBox } from '@/platform/contracts/secretBox'
 import type { DbClient } from '@/db/client'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 
-import type { RepositoryBackupPreparationParticipant } from '@/modules/source-control/public/participants'
+import type { RepositoryBackupPreparation } from './application/ports/repositoryBackupPreparation'
 import type { PostgresqlDatabaseRuntime } from '@/platform/persistence/postgresqlRuntime'
 import {
   type ResolvedDatabaseProviderRuntime,
@@ -204,7 +204,7 @@ export interface PostgresqlSystemOperationsModule extends SystemOperationsModule
 }
 
 function bindRepositoryBackupPreparation(
-  participant: RepositoryBackupPreparationParticipant,
+  participant: RepositoryBackupPreparation,
 ): () => Promise<void> {
   return async () => {
     await participant.prepare({ blockOnCredentialedPath: true })
@@ -218,7 +218,7 @@ export function composeSystemOperations(deps: {
   readonly db: DbClient
   readonly secretBox: SecretBox | undefined
   /** Bootstrap-bound Source Control backup preparation participant. */
-  readonly repositoryBackupPreparation: RepositoryBackupPreparationParticipant
+  readonly repositoryBackupPreparation: RepositoryBackupPreparation
   readonly appHome?: string
   readonly dbPath?: string
   readonly lockPath?: string
@@ -275,7 +275,7 @@ export function composePostgresqlSystemOperations(deps: {
   /** RFC-432: the deployment's backup coordinator factory; other callers get the local coordinator. */
   readonly backup?: PostgresqlBackupCoordinatorFactory
   readonly databaseConfig: Extract<DatabaseConfig, { provider: 'postgresql' }>
-  readonly repositoryBackupPreparation: RepositoryBackupPreparationParticipant
+  readonly repositoryBackupPreparation: RepositoryBackupPreparation
   readonly appHome?: string
   readonly lockPath?: string
   readonly contract: LogicalSchemaContract
@@ -361,10 +361,8 @@ interface LocalSystemOperationsComposeInput {
   readonly appHome: string
   readonly contract: LogicalSchemaContract
   readonly schemaHistory: SchemaHistoryRuntime
-  readonly repositoryBackupPreparationFactory: (
-    db: PersistenceDb,
-  ) => RepositoryBackupPreparationParticipant
-  readonly repositoryBackupPreparation?: RepositoryBackupPreparationParticipant | undefined
+  readonly repositoryBackupPreparationFactory: (db: PersistenceDb) => RepositoryBackupPreparation
+  readonly repositoryBackupPreparation?: RepositoryBackupPreparation | undefined
 }
 
 interface ComposedLocalSystemOperations {
@@ -420,13 +418,13 @@ function composeSqliteLocalSystemOperations({
   })
   const resolveRestoreMigrations = async (): Promise<string> => ''
   let database: DbClient | null = null
-  let composedBackupPreparation: RepositoryBackupPreparationParticipant | null = null
+  let composedBackupPreparation: RepositoryBackupPreparation | null = null
   const sqliteRuntime = requireDatabaseProviderRuntime(provider, 'sqlite')
   const resolveDatabase = async (): Promise<DbClient> =>
     (database ??= sqliteRuntime.openClient({
       migrationsFolder: '',
     }))
-  const resolveBackupPreparation = async (): Promise<RepositoryBackupPreparationParticipant> => {
+  const resolveBackupPreparation = async (): Promise<RepositoryBackupPreparation> => {
     if (composedBackupPreparation !== null) return composedBackupPreparation
     composedBackupPreparation = repositoryBackupPreparationFactory(await resolveDatabase())
     return composedBackupPreparation
@@ -434,7 +432,7 @@ function composeSqliteLocalSystemOperations({
   const repositoryBackupPreparation =
     injectedBackupPreparation ??
     Object.freeze({
-      async prepare(input: Parameters<RepositoryBackupPreparationParticipant['prepare']>[0]) {
+      async prepare(input: Parameters<RepositoryBackupPreparation['prepare']>[0]) {
         return (await resolveBackupPreparation()).prepare(input)
       },
     })
@@ -469,13 +467,11 @@ const LOCAL_SYSTEM_OPERATIONS_COMPOSERS = {
 >
 
 export function composeLocalSystemOperations(deps: {
-  readonly repositoryBackupPreparationFactory: (
-    db: PersistenceDb,
-  ) => RepositoryBackupPreparationParticipant
+  readonly repositoryBackupPreparationFactory: (db: PersistenceDb) => RepositoryBackupPreparation
   readonly contract: LogicalSchemaContract
   /** RFC-549: the binary's schema history, from bootstrap. */
   readonly schemaHistory: SchemaHistoryRuntime
-  readonly repositoryBackupPreparation?: RepositoryBackupPreparationParticipant
+  readonly repositoryBackupPreparation?: RepositoryBackupPreparation
   /** RFC-524: the caller reads it (the command roots read the local config file). */
   readonly databaseConfig: DatabaseConfig
   /** RFC-524: the provider runtime the caller resolved. */

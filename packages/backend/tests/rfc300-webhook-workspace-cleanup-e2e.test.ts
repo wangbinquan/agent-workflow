@@ -26,6 +26,7 @@ import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { createInMemoryDb } from '../src/db/client'
 import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import { composeWebhookDispatchCore } from '../src/modules/integration/composition/webhookDispatch'
+import { createWebhookCachedRepositoryLookup } from '../src/modules/source-control/composition'
 import { composeMrTerminalControl } from '../src/modules/integration/composition/webhookTerminalControl'
 import { createWebhookDispatchOrchestrationRuntime } from '../src/modules/integration/infrastructure/webhookDispatchRuntime'
 import { composeTaskSourceTermination } from '../src/modules/task-execution/composition/sourceTermination'
@@ -280,7 +281,7 @@ test('real Webhook remote/scratch done/canceled delete while failed/interrupted 
   const dispatcher = createWebhookDispatcher({
     ...composeWebhookDispatchCore(
       db,
-      box,
+      createWebhookCachedRepositoryLookup({ db, secretBox: box }),
       scheduledTaskRuntime(db).operations,
       createTaskTriggerQueries(db),
     ),
@@ -570,7 +571,7 @@ test('RFC-303 real GitLab close stops the task driver and prunes its remote work
   const dispatcher = createWebhookDispatcher({
     ...composeWebhookDispatchCore(
       db,
-      box,
+      createWebhookCachedRepositoryLookup({ db, secretBox: box }),
       scheduledTaskRuntime(db).operations,
       createTaskTriggerQueries(db),
     ),

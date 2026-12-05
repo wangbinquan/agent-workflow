@@ -40,7 +40,7 @@ import {
 } from '@agent-workflow/shared'
 import { ulid } from 'ulid'
 import type { SecretBox } from '@/platform/contracts/secretBox'
-import type { RepositoryWorkspaceStore } from '@/modules/source-control/public/operations'
+import type { RepositoryWorkspaceStore } from '../../ports/repositoryWorkspaceStore'
 import type { RepositoryRegistration } from '../../application/ports/repositoryMirrors'
 import { REPO_IMPORT_CHANNEL, repoImportsBroadcaster } from '@/ws/broadcaster'
 import { DomainError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'

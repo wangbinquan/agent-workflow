@@ -232,7 +232,9 @@ describe('RFC-551 —— 未消费符号撤出两个 context 的 public', () => 
       [SC + 'public/participants.ts', 'bindRepositoryGitWorkspace', true],
       // RFC-565: `existingRepositoryIds` left the public (it took a database handle); the control names a value still there.
       [SC + 'public/queries.ts', 'selectRepositoryWorkspaceReadQueries', true],
-      [SC + 'public/types.ts', 'RepositoryTransportCredentialError', true],
+      // RFC-638: RepositoryTransportCredentialError moved into the domain with the account route; the control names a
+      // value public/types still offers.
+      [SC + 'public/types.ts', 'IsoWorkspaceBlockedError', true],
     ]
     const withNames = CONTEXTS.flatMap((context) =>
       ENTRIES.filter((entry) => (FIXTURE.withdrawn[context]?.[entry] ?? []).length > 0).map(

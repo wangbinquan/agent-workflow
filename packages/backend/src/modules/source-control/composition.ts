@@ -1,4 +1,4 @@
-import type { RepositoryBackupPreparationParticipant } from './public/participants'
+import type { RepositoryBackupPreparationParticipant } from './application/repositoryCredentialSealing'
 import type { RepositoryPublicationTransport } from './public/types'
 import { ensurePlatformWorkspaceDirectory } from './infrastructure/platformWorkspaceDirectory'
 import type { PlatformWorkspaceKind } from '@agent-workflow/shared'
@@ -22,9 +22,15 @@ import {
   type EmployeeCaseWorkspaceEffectsFactory,
 } from './application/ports/employeeCaseWorkspaceOperations'
 import type { RepositoryWorkspaceStore } from './ports/repositoryWorkspaceStore'
-import { ensureCredentialsSealed } from '@/services/repoCredentials'
+import { ensureCredentialsSealed } from './application/repositoryCredentialSealing'
 
 export { createRepositoryPublicationTransport } from './infrastructure/repositoryPublicationTransport'
+// RFC-638: the two cached-repository reads other contexts declare as their own ports (development automation's repository
+// remotes, integration's webhook repository lookup); bootstrap hands these implementations over.
+export {
+  createDevelopmentRepositoryRemotes,
+  createWebhookCachedRepositoryLookup,
+} from './infrastructure/cachedRepositoryCredentialReads'
 // RFC-451：本地镜像缓存家族（批量导入的清理与归属、后台子模块保鲜、开发工作区仓库准备），供装配根取用。
 export {
   batchOwnerUserId,
@@ -343,3 +349,4 @@ export { createHostedWorkspaceOwnerQueries } from './infrastructure/crewstation/
 export { mountRepoRoutes } from './inbound/http/repoRoutes'
 export { mountRepoGroupRoutes } from './inbound/http/repoGroupRoutes'
 export { mountCachedRepoRoutes } from './inbound/http/cachedRepoRoutes'
+export { mountAccountRepositoryTransportCredentialRoutes } from './inbound/http/accountRepositoryTransportCredentialRoutes'

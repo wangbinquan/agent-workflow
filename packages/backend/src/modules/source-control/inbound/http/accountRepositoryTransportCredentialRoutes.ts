@@ -1,5 +1,11 @@
 // RFC-321 — session-only self-service code-host push credentials.
 //
+// RFC-638 (RFC-294 S14 step 1): moved verbatim from `routes/accountRepositoryTransportCredentials.ts` into source-control's
+// inbound HTTP bindings — the credential service it calls is source-control's (RFC-321). The identity probe is now a port
+// this binding declares (`RepositoryCredentialIdentityProbe`); bootstrap hands integration's probe over, which satisfies it
+// structurally, so the binding no longer reads integration's types. `actorOf` / `registerRoute` stay on the legacy paths
+// until a later S14 step moves them.
+//
 // The plaintext token exists only in the PUT seal command or one-shot POST
 // identity probe. Validation failures deliberately return a generic error
 // without serializing Zod issues or request data.
@@ -10,6 +16,7 @@ import {
   PutOwnCodeHostPushCredentialRequestSchema,
   TestOwnCodeHostPushCredentialRequestSchema,
   type CodeHostProvider,
+  type CodeHostTestResult,
   type OwnCodeHostPushCredentialList,
   type OwnCodeHostPushCredentialSummary,
   type PutOwnCodeHostPushCredentialRequest,
@@ -17,11 +24,10 @@ import {
 } from '@agent-workflow/shared'
 import { actorOf } from '@/auth/actor'
 import type { CurrentSubjectAccessResolver } from '@/modules/identity-access/public/participants'
-import type { CodeHostConnectionProbe } from '@/modules/integration/public/types'
 import {
   RepositoryTransportCredentialError,
   type OwnRepositoryCredentialSubject,
-} from '@/modules/source-control/public/types'
+} from '../../domain/repositoryTransportCredential'
 import { registerRoute } from '@/routes/registry'
 import {
   ConflictError,
@@ -71,13 +77,23 @@ interface AccountRepositoryTransportCredentials {
   ): Promise<AccountPersonalCredentialResolution>
 }
 
+/** The code-host identity probe this binding needs; integration's probe satisfies it structurally (bootstrap binds it). */
+export interface RepositoryCredentialIdentityProbe {
+  probe(credential: {
+    readonly provider: CodeHostProvider
+    readonly baseUrl: string
+    readonly token: string
+    readonly rejectUnauthorized: boolean
+  }): Promise<CodeHostTestResult>
+}
+
 export interface AccountRepositoryTransportCredentialRouteDeps {
   readonly credentials: AccountRepositoryTransportCredentials
   /** identity-access owns this port; re-declaring its shape here only hid the
    *  fact that the route already depends on it. */
   readonly currentSubjects: CurrentSubjectAccessResolver
-  /** RFC-450: integration's identity probe; the outbound fetch is bound by assembly. */
-  readonly connectionProbe: CodeHostConnectionProbe
+  /** RFC-450: integration's identity probe; the outbound fetch is bound by assembly. RFC-638: typed by this binding's port. */
+  readonly connectionProbe: RepositoryCredentialIdentityProbe
 }
 
 class AccountCredentialOperationLimiter {

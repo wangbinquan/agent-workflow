@@ -10,6 +10,7 @@ import { composeSelectedPipelineEvidenceRunnerFor } from '@/modules/integration/
 import { composeDevelopmentCodeHostDelivery } from '@/modules/integration/composition/codeHostEffects'
 import {
   composeRepositoryTransportCredentials,
+  createDevelopmentRepositoryRemotes,
   type RepositoryTransportCredentialRepository,
   type RepositoryWorkspaceOperations,
   type RepositoryWorkspaceStore,
@@ -59,9 +60,10 @@ export function composeDaemonRepositoryCredentials(input: {
     appHome: input.appHome,
     endpointDiscovery: repositoryEndpointDiscovery,
   })
+  // RFC-638: the repository remotes are read by source-control (owner of `cached_repos` and its sealing) and handed over.
   const developmentDeliveryProvider = createDevelopmentDeliveryProvider({
     db: input.db,
-    secretBox: input.secretBox,
+    repositories: createDevelopmentRepositoryRemotes({ db: input.db, secretBox: input.secretBox }),
     pipeline: composeSelectedPipelineEvidenceRunnerFor(
       input.db,
       input.developmentPurposeRoot.pipeline,

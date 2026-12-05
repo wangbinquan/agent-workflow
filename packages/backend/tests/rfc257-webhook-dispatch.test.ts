@@ -20,6 +20,7 @@ import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { createUser } from './helpers/userFixture'
 import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import { composeWebhookDispatchCore } from '../src/modules/integration/composition/webhookDispatch'
+import { createWebhookCachedRepositoryLookup } from '../src/modules/source-control/composition'
 import {
   integrationTriggerWebhookAuthorityDependencies,
   scheduledTaskRuntime,
@@ -120,7 +121,7 @@ async function harness(): Promise<Harness> {
   const deps: WebhookDispatchDeps = {
     ...composeWebhookDispatchCore(
       db,
-      box,
+      createWebhookCachedRepositoryLookup({ db, secretBox: box }),
       scheduledTaskRuntime(db).operations,
       createTaskTriggerQueries(db),
     ),

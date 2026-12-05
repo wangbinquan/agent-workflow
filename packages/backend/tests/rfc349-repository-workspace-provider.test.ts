@@ -84,7 +84,9 @@ function postgresqlFixture(): {
 describe('RFC-349 repository workspace provider boundary', () => {
   test('production consumers contain no database mechanism and PostgreSQL has a native adapter', () => {
     const production = [
-      'services/repoCredentials.ts',
+      // RFC-638: `services/repoCredentials.ts` split by layer into source-control.
+      'modules/source-control/application/repositoryCredentialSealing.ts',
+      'modules/source-control/infrastructure/repositoryUrlSealing.ts',
       'modules/source-control/infrastructure/local/repositoryBatchImport.ts',
       'modules/source-control/infrastructure/local/repositoryMirrorCache.ts',
       'modules/source-control/application/repositoryGroups.ts',

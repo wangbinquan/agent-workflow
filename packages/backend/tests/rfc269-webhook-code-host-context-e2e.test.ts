@@ -40,6 +40,7 @@ import type { ResourceRequestContext } from '../src/modules/resource-catalog/pub
 import { composeRuntimeRegistryOperations } from './helpers/runtimeRegistryComposition'
 import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import { composeWebhookDispatchCore } from '../src/modules/integration/composition/webhookDispatch'
+import { createWebhookCachedRepositoryLookup } from '../src/modules/source-control/composition'
 import { createWebhookDispatchOrchestrationRuntime } from '../src/modules/integration/infrastructure/webhookDispatchRuntime'
 import {
   integrationTriggerWebhookAuthorityDependencies,
@@ -261,7 +262,7 @@ test('webhook trigger vars are visible to the first code-host scheduler read', a
     const dispatcher = createWebhookDispatcher({
       ...composeWebhookDispatchCore(
         db,
-        box,
+        createWebhookCachedRepositoryLookup({ db, secretBox: box }),
         scheduledTaskRuntime(db).operations,
         createTaskTriggerQueries(db),
       ),
@@ -471,7 +472,7 @@ test('RFC-292 Intent-generated workflow reaches webhook agent prompt without roo
     const dispatcher = createWebhookDispatcher({
       ...composeWebhookDispatchCore(
         db,
-        box,
+        createWebhookCachedRepositoryLookup({ db, secretBox: box }),
         scheduledTaskRuntime(db).operations,
         createTaskTriggerQueries(db),
       ),

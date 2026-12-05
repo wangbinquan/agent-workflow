@@ -1,4 +1,3 @@
-import type { SecretBox } from '@/platform/contracts/secretBox'
 import type { TaskTriggerQueries } from '@/modules/task-execution/public/queries'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { WebhookDispatchDeps } from '../application/webhookDispatch'
@@ -9,7 +8,8 @@ import { createWebhookDeliveryPersistence } from '../infrastructure/webhookDeliv
 import { createWebhookDispatchPersistence } from '../infrastructure/webhookDispatchPersistence'
 import { createWebhookTriggerAdministration } from '../infrastructure/webhookTriggerAdministration'
 import { createWebhookLaunchAdmission } from '../application/webhookAdmission'
-import { createWebhookRepositoryResolver } from '../infrastructure/webhookRepositoryResolver'
+import { createWebhookRepositoryResolver } from '../application/webhookRepositoryResolution'
+import type { WebhookCachedRepositoryLookup } from '../application/ports/webhookCachedRepositoryLookup'
 
 // RFC-437：分发器与其合同随 Webhook 家族归入本模块，bootstrap 经此取用。
 export { createWebhookDispatcher, type WebhookDispatchDeps } from '../application/webhookDispatch'
@@ -74,7 +74,7 @@ export function composeWebhookTriggerServiceDependenciesFor(
 }
 
 // RFC-359 AC-6：形参放宽到中立客户端——它转交的四件（dispatch/delivery 持久化、仓库解析、
-// 启动准入）形参都已中立，其中仓库解析这一对本轮刚合一（见 `webhookRepositoryResolver.ts`）。
+// 启动准入）形参都已中立，其中仓库解析这一对本轮刚合一（RFC-638 起在 `application/webhookRepositoryResolution.ts`，读取经 source-control 交入的端口）。
 //
 // RFC-359 AC-1（plan §5gs）：连带把 `composeSqlite` 前缀也去掉了。上面那句注释说的是**形参**放宽，
 // 而名字一直没跟上——它**没有 PostgreSQL 孪生**，从来就是这件事的唯一实现，前缀纯属历史。
@@ -83,7 +83,7 @@ export function composeWebhookTriggerServiceDependenciesFor(
 // 一个没有孪生的中立函数顶着这个前缀，会让那些判据把它数成「还有一份 SQLite 专属实现」。
 export function composeWebhookDispatchCore(
   db: PersistenceDb,
-  secretBox: SecretBox,
+  repositoryLookup: WebhookCachedRepositoryLookup,
   scheduledTasks: ScheduledTaskOperations,
   taskTriggers: WebhookDispatchTaskTriggers,
 ): Pick<
@@ -93,7 +93,7 @@ export function composeWebhookDispatchCore(
   return {
     persistence: createWebhookDispatchPersistence(db, taskTriggers),
     deliveryPersistence: createWebhookDeliveryPersistence(db),
-    resolveRepo: createWebhookRepositoryResolver(db, secretBox),
+    resolveRepo: createWebhookRepositoryResolver(repositoryLookup),
     admitLaunch: createWebhookLaunchAdmission(scheduledTasks),
   }
 }

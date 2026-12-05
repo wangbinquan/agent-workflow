@@ -19,7 +19,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { ulid } from 'ulid'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
-import { unsealRepoUrl } from '../src/services/repoCredentials'
+import { unsealRepoUrl } from '../src/modules/source-control/infrastructure/repositoryUrlSealing'
 import { repositoryUrlEnvironment } from '@/modules/source-control/composition/conversion'
 import type { BootUpgradeCaptureInput } from '@/platform/persistence/migration/freeze/bootUpgradeEnvironment'
 import type { SecretBox } from '@/platform/contracts/secretBox'
@@ -346,7 +346,9 @@ describe('RFC-279 source ratchet', () => {
       // RFC-284 T27 改锚：正体迁 clarify/queue.ts（旧路径只剩 facade，留旧条目会让本扫描空转）。
       'modules/collaboration/infrastructure/clarify/queue.ts',
       'modules/source-control/infrastructure/local/repositoryMirrorCache.ts',
-      'services/repoCredentials.ts',
+      // RFC-638: `services/repoCredentials.ts` split by layer into source-control.
+      'modules/source-control/application/repositoryCredentialSealing.ts',
+      'modules/source-control/infrastructure/repositoryUrlSealing.ts',
       'modules/source-control/application/repositoryGroups.ts',
       'modules/resource-catalog/infrastructure/legacy/skillOperations.ts',
       'modules/resource-catalog/infrastructure/migration/skillBootRules.ts',

@@ -12,7 +12,7 @@
 
 import { isFileSchemeUrl, type Config } from '@agent-workflow/shared'
 import type { SecretBox } from '@/platform/contracts/secretBox'
-import type { RepositoryWorkspaceStore } from '@/modules/source-control/public/operations'
+import type { RepositoryWorkspaceStore } from '../../ports/repositoryWorkspaceStore'
 import { refreshCachedRepo } from './repositoryMirrorCache'
 import { createLogger } from '@/platform/logging/logger'
 import { createManagedPeriodicJob } from '@/platform/background/managedPeriodicJob'

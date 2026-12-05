@@ -20,7 +20,7 @@ import { readDaemonGraphSource } from './helpers/daemonGraphSource'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'bun:test'
-import { unsealRepoUrl } from '../src/services/repoCredentials'
+import { unsealRepoUrl } from '../src/modules/source-control/infrastructure/repositoryUrlSealing'
 
 const SRC = join(import.meta.dir, '..', 'src')
 const read = (rel: string): string =>

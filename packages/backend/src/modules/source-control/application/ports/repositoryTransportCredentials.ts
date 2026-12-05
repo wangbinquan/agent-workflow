@@ -1,5 +1,5 @@
 // RFC-551 (RFC-294 S9): the own-credential command and query ports and the credential selection participant this module's transport credentials implement. They sat on `public/` without any other module consuming them.
-import type { OwnRepositoryCredentialSubject } from '../../public/types'
+import type { OwnRepositoryCredentialSubject } from '../../domain/repositoryTransportCredential'
 import type {
   CodeHostProvider,
   OwnCodeHostPushCredentialList,

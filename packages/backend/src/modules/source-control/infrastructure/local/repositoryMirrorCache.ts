@@ -36,7 +36,7 @@ import type { SecretBox } from '@/platform/contracts/secretBox'
 import type {
   CachedRepositoryRecord,
   RepositoryWorkspaceStore,
-} from '@/modules/source-control/public/operations'
+} from '../../ports/repositoryWorkspaceStore'
 import {
   ConflictError,
   DomainError,
@@ -70,7 +70,7 @@ import {
   forgetVolatileRepoUrl,
   rememberVolatileRepoUrl,
   unsealRepoUrl,
-} from '@/services/repoCredentials'
+} from '../repositoryUrlSealing'
 import { sha1Hex } from '@/platform/contracts/hash'
 import { raceWithFallback } from '@/platform/execution/local/process'
 

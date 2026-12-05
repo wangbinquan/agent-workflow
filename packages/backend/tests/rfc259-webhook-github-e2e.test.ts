@@ -23,6 +23,7 @@ import {
 } from '../src/modules/integration/application/webhookDispatch'
 import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import { composeWebhookDispatchCore } from '../src/modules/integration/composition/webhookDispatch'
+import { createWebhookCachedRepositoryLookup } from '../src/modules/source-control/composition'
 import { composeWebhookIngressPersistenceFor } from '../src/modules/integration/composition/webhookIngress'
 import {
   integrationTriggerWebhookAuthorityDependencies,
@@ -97,7 +98,7 @@ async function seedFixture(providerHarness: ProviderHarness) {
   const dispatcher = createWebhookDispatcher({
     ...composeWebhookDispatchCore(
       db,
-      box,
+      createWebhookCachedRepositoryLookup({ db, secretBox: box }),
       scheduledTaskRuntime(db).operations,
       createTaskTriggerQueries(db),
     ),

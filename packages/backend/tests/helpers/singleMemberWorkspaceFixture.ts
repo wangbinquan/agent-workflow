@@ -18,7 +18,7 @@ import {
 import { composeRepositoryPreparation } from '@/modules/source-control/composition/repositoryPreparation'
 import { createRootTaskLaunchKernel } from '@/modules/task-execution/application/launch/rootTaskLaunch'
 import { createTaskRouteWorkspaceParticipant } from '@/modules/task-execution/infrastructure/taskRouteWorkspaceParticipant'
-import { rememberVolatileRepoUrl } from '@/services/repoCredentials'
+import { rememberVolatileRepoUrl } from '@/modules/source-control/infrastructure/repositoryUrlSealing'
 import { createRepoGroup } from '@/modules/source-control/application/repositoryGroups'
 import { runGit } from '@/platform/execution/local/gitProcess'
 import type { ProviderHarness } from './eachProvider'

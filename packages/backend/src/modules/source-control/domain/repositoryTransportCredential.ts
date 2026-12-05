@@ -1,7 +1,27 @@
 // RFC-321 — credential precedence is a pure domain decision. Only absence may
 // fall through; stale or unusable selected credentials are explicit failures.
 
-import type { CodeHostProvider } from '@agent-workflow/shared'
+import type { CodeHostProvider, RepositoryCredentialSubject } from '@agent-workflow/shared'
+
+// RFC-638: moved from `public/types.ts` (their only outside reader, the account push-credential route, moved into this
+// module's inbound layer). The subject a user manages, and the typed failure the credential service raises for it.
+export type OwnRepositoryCredentialSubject = Extract<
+  RepositoryCredentialSubject,
+  { readonly kind: 'user' }
+>
+
+export type RepositoryTransportCredentialErrorKind = 'validation' | 'conflict' | 'not-found'
+
+export class RepositoryTransportCredentialError extends Error {
+  constructor(
+    readonly kind: RepositoryTransportCredentialErrorKind,
+    readonly code: string,
+    message: string,
+  ) {
+    super(message)
+    this.name = 'RepositoryTransportCredentialError'
+  }
+}
 
 export interface RepositoryTransportBinding {
   readonly provider: CodeHostProvider

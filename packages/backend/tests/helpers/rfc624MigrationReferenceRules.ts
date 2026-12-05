@@ -839,6 +839,22 @@ export const RFC622_RULE: MigrationReferenceRule = {
   ],
 }
 
+export const RFC638_OLD = [
+  'services/repoCredentials',
+  'routes/accountRepositoryTransportCredentials',
+  'modules/source-control/public/operations',
+  'modules/integration/infrastructure/webhookRepositoryResolver',
+  'modules/integration/public/types',
+] as const
+
+export const RFC638_RULE: MigrationReferenceRule = {
+  id: 'RFC-638',
+  sourceFile: 'packages/backend/tests/rfc638-source-control-credential-family-boundary.test.ts',
+  title:
+    '没有文件再经任何写法取 services/repoCredentials、旧的账户推送凭据路由、source-control 的 public/operations、旧的 webhook 仓库认领或 integration 的 public/types',
+  oldPaths: RFC638_OLD,
+}
+
 export const MIGRATION_REFERENCE_RULES: readonly MigrationReferenceRule[] = [
   RFC571_RULE,
   RFC572_RULE,
@@ -870,6 +886,7 @@ export const MIGRATION_REFERENCE_RULES: readonly MigrationReferenceRule[] = [
   RFC620_RULE,
   RFC621_RULE,
   RFC622_RULE,
+  RFC638_RULE,
 ] as const
 
 export const RFC575_UTIL_REMAINDER: string[] = [

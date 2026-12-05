@@ -6,7 +6,7 @@ import {
   type WorkspaceHelper,
 } from '@/platform/crewstation/workspaceProtocol'
 import { randomUUID } from 'node:crypto'
-import { unsealRepoUrl } from '@/services/repoCredentials'
+import { unsealRepoUrl } from '../repositoryUrlSealing'
 import { composeRepositoryWorkspaceStore } from '../repositoryWorkspaceStore'
 import { hostedWorkspaceReference } from './workspaceReference'
 import { assertHostedRepositoryUrl } from './repositoryUrl'

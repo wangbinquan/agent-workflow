@@ -49,6 +49,7 @@ import { createMissionPersistence } from '../src/modules/development-automation/
 import type { MrEffectsPort } from '../src/modules/development-automation/application/ports/reconcilerPorts'
 import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import { composeWebhookDispatchCore } from '../src/modules/integration/composition/webhookDispatch'
+import { createWebhookCachedRepositoryLookup } from '../src/modules/source-control/composition'
 import {
   integrationTriggerWebhookAuthorityDependencies,
   scheduledTaskRuntime,
@@ -271,7 +272,7 @@ describeEachProviderHttpApplication(
         const dispatcher = createWebhookDispatcher({
           ...composeWebhookDispatchCore(
             db,
-            box,
+            createWebhookCachedRepositoryLookup({ db, secretBox: box }),
             scheduledTaskRuntime(db).operations,
             createTaskTriggerQueries(db),
           ),

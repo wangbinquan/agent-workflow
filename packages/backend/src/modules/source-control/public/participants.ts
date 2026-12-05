@@ -1,19 +1,5 @@
 import type { WorkspaceExcludeProfileReceipt } from './types'
 
-export interface RepositoryCredentialSealingReceipt {
-  readonly sealed: number
-  readonly linked: number
-  readonly scrubbed: number
-}
-
-/** Backup-facing credential gate. Persistence and SecretBox ownership remain
- * inside source-control composition; callers receive only the closed action. */
-export interface RepositoryBackupPreparationParticipant {
-  prepare(input?: {
-    readonly blockOnCredentialedPath?: boolean
-  }): Promise<RepositoryCredentialSealingReceipt>
-}
-
 /** A worktree-bound participant; absolute paths never cross this interface. */
 export interface WorkspaceExcludeParticipant {
   ensure(input?: { directChildMounts?: readonly string[] }): Promise<WorkspaceExcludeProfileReceipt>

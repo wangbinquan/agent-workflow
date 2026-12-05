@@ -78,6 +78,7 @@ import { createDevelopmentAdapterStore } from '@/modules/integration/infrastruct
 import type { DigitalEmployeeWorkStartPort } from '@/modules/integration/public/participants'
 import { codeHostEventCatalogJson } from '@/modules/integration/public/events'
 import { composeWebhookDispatchCore } from '@/modules/integration/composition/webhookDispatch'
+import { createWebhookCachedRepositoryLookup } from '@/modules/source-control/composition'
 import { composeWebhookIngressPersistenceFor } from '@/modules/integration/composition/webhookIngress'
 import { createWebhookDispatchExecutionRuntime } from '@/modules/integration/infrastructure/webhookDispatchRuntime'
 import {
@@ -366,7 +367,7 @@ async function runDigitalEmployeeSystemMockJourney(
   const webhookDispatcher = createWebhookDispatcher({
     ...composeWebhookDispatchCore(
       db,
-      webhookSecretBox,
+      createWebhookCachedRepositoryLookup({ db, secretBox: webhookSecretBox }),
       scheduledTaskRuntime(db).operations,
       createTaskTriggerQueries(db),
     ),

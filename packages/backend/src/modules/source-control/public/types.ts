@@ -42,23 +42,9 @@ export type CommitPreparedResult =
   | { ok: false; reason: 'no-changes' }
   | { ok: false; reason: 'failed'; error: string }
 
-export type OwnRepositoryCredentialSubject = Extract<
-  RepositoryCredentialSubject,
-  { readonly kind: 'user' }
->
-
-export type RepositoryTransportCredentialErrorKind = 'validation' | 'conflict' | 'not-found'
-
-export class RepositoryTransportCredentialError extends Error {
-  constructor(
-    readonly kind: RepositoryTransportCredentialErrorKind,
-    readonly code: string,
-    message: string,
-  ) {
-    super(message)
-    this.name = 'RepositoryTransportCredentialError'
-  }
-}
+// RFC-638: `OwnRepositoryCredentialSubject`, `RepositoryTransportCredentialErrorKind` and `RepositoryTransportCredentialError`
+// moved into `domain/repositoryTransportCredential.ts` — their only reader outside the module was the legacy account
+// push-credential route, which now lives in this module's inbound layer.
 
 export type RepositoryPublicationSubject = RepositoryCredentialSubject
 

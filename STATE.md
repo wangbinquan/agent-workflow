@@ -1,3 +1,29 @@
+## 2026-12-04 RFC-638 source-control 的仓库凭据一族归位（In Progress：实现与用例已写完、集中验证中；`design/RFC-638-source-control-credential-family/`）
+
+- **来由**：RFC-294 S14 第一步（review-2026-12-04 F22 / R14、proposal D18）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
+- **范围**：
+  - `services/repoCredentials.ts` 按内容分层迁入 source-control：封存闸门进 application，旧版托管值解码进 domain，解封与易失 URL 进 infrastructure；
+    `services/` 下不再有源文件。
+  - development-automation 的交付 provider 与 integration 的 webhook 仓库认领改经各自声明的端口（`DevelopmentRepositoryRemotes`、
+    `WebhookCachedRepositoryLookup`）取 source-control 的读取实现，不再读 `cached_repos`、不再解封；integration 的认领逻辑归 application。
+  - 账户推送凭据路由迁入 source-control 的 `inbound/http`，身份探测改为路由自己声明的端口。
+  - source-control 的 `public/operations.ts` 与 integration 的 `public/types.ts` 删除，三个凭据类型迁入 domain；system-operations 用自己的备份准备端口。
+- **设计门**（派生只读 subagent，只审功能）：
+  - 1 条阻断：路由迁入后它在模块外读过的 3 个 public 符号会落单，integration 的 `public/types.ts` 会成为不可达文件；
+  - 6 条应改与若干小项。
+  - 全部采纳（design §0 第 7 条）。
+- **实现门**（另一个只读 subagent）：
+  - 查出 8 个文件 12 条红；
+  - 限流器的源码锁可被绕过（改为 AST 判定）；
+  - 新守卫未登记进 `architecture/guard-manifest.json`，并缺语料下限与负 fixture；
+  - 已全部修复。
+- **计数**（工作树实测）：
+  - legacy 横向文件 42 → 40、`services/` 业务实现 1 → 0、public 类型偏差 11 → 9、越 DAG offered 边 2 → 1、RFC-395 表归属账本 116 → 114；
+  - 其余计数不变；
+  - `architecture/counts.json` 四项收紧。
+- **接手须知**：架构报告把 legacy 目录里的读者算作 public 的消费方，把 legacy 文件迁进 owner 模块前先查它在模块外独自读的 public 符号
+  （`docs/dev-gotchas.md` 已补 RFC-638 一例与“内存里换文本再跑报告”的做法）。
+
 ## 2026-12-04 RFC-294 第三次独立对账（不走 RFC：文档；`design/RFC-294-backend-layered-target-architecture/review-2026-12-04.md`）
 
 - **来由**：用户先问「审视下RFC294还有多少工作量，下一步应该做什么」，随后指示「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。

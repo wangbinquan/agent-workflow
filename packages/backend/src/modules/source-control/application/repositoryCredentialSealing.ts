@@ -1,3 +1,6 @@
+// RFC-638（RFC-294 S14 第一步）—— 启动与备份前的仓库凭据封存闸门（用例），原样取自 `services/repoCredentials.ts`。
+// 托管值的解码规则在 domain，读写经 `RepositoryWorkspaceStore` 端口；SecretBox 是平台合同。
+//
 // RFC-204 T7 — Git credential sealing for `cached_repos`.
 //
 // Private repos are onboarded by putting a token in the URL, so the original
@@ -24,115 +27,30 @@ import {
   redactGitUrl,
 } from '@agent-workflow/shared'
 import { DomainError } from '@/platform/errors/domainErrors'
-import { TextDecoder } from 'node:util'
 import type { SecretBox } from '@/platform/contracts/secretBox'
-import type {
-  RepositoryCredentialSealingMutation,
-  RepositoryWorkspaceStore,
-} from '@/modules/source-control/public/operations'
 import { createLogger } from '@/platform/logging/logger'
 import { redactSensitiveString } from '@/platform/logging/redact'
 import { sha1Hex } from '@/platform/contracts/hash'
+import { decodeLegacyUrlEscrow, isLegacyUrlEscrow } from '../domain/repositoryUrlEscrow'
+import type {
+  RepositoryCredentialSealingMutation,
+  RepositoryWorkspaceStore,
+} from '../ports/repositoryWorkspaceStore'
 
 const log = createLogger('repo-credentials')
 
-const LEGACY_URL_ESCROW_PREFIX = 'aw-legacy-url-hex-v1:'
-const utf8Fatal = new TextDecoder('utf-8', { fatal: true })
-const volatileRepoUrls = new WeakMap<object, Map<string, string>>()
-
-type VolatileRepositoryScope = object | Pick<RepositoryWorkspaceStore, 'runtimeIdentity'>
-
-function volatileScopeIdentity(scope: VolatileRepositoryScope): object {
-  return 'runtimeIdentity' in scope ? scope.runtimeIdentity : scope
+export interface RepositoryCredentialSealingReceipt {
+  readonly sealed: number
+  readonly linked: number
+  readonly scrubbed: number
 }
 
-/**
- * Key-less embeddings may keep using a just-created cache row in this process,
- * but the original URL must never be persisted. The WeakMap is deliberately
- * scoped to the DbClient identity: a reopen creates a new client and therefore
- * cannot recover this volatile capability.
- */
-export function rememberVolatileRepoUrl(
-  scope: VolatileRepositoryScope,
-  id: string,
-  url: string,
-): void {
-  const identity = volatileScopeIdentity(scope)
-  let byId = volatileRepoUrls.get(identity)
-  if (byId === undefined) {
-    byId = new Map()
-    volatileRepoUrls.set(identity, byId)
-  }
-  byId.set(id, url)
-}
-
-export function forgetVolatileRepoUrl(scope: VolatileRepositoryScope, id: string): void {
-  volatileRepoUrls.get(volatileScopeIdentity(scope))?.delete(id)
-}
-
-function decodeLegacyUrlEscrow(value: string): string {
-  const hex = value.slice(LEGACY_URL_ESCROW_PREFIX.length)
-  if (hex.length === 0 || hex.length % 2 !== 0 || !/^[0-9a-f]+$/i.test(hex)) {
-    throw new DomainError(
-      'cached-repo-legacy-url-escrow-invalid',
-      'cached repo legacy URL escrow is malformed; refusing to continue',
-      500,
-    )
-  }
-  try {
-    const plain = utf8Fatal.decode(Buffer.from(hex, 'hex'))
-    if (plain.length === 0) throw new Error('empty escrow')
-    return plain
-  } catch {
-    throw new DomainError(
-      'cached-repo-legacy-url-escrow-invalid',
-      'cached repo legacy URL escrow is malformed; refusing to continue',
-      500,
-    )
-  }
-}
-
-/** Seal a repo URL for storage. */
-export function sealRepoUrl(secretBox: SecretBox, url: string): string {
-  return secretBox.seal(url)
-}
-
-/**
- * Recover the usable (credentialed) URL for a cached repo row.
- *
- * Migration escrow is deliberately rejected here: only the first boot sealing
- * gate may decode it. Without ciphertext/key, callers may recover only the
- * current DbClient's deliberately volatile capability; otherwise returns null.
- */
-export function unsealRepoUrl(
-  row: { id?: string; urlEnc: string | null },
-  secretBox: SecretBox | undefined,
-  scope?: VolatileRepositoryScope,
-): string | null {
-  if (row.urlEnc !== null && row.urlEnc.length > 0) {
-    if (row.urlEnc.startsWith(LEGACY_URL_ESCROW_PREFIX)) {
-      log.warn('cached repo legacy URL escrow reached an ordinary read path')
-      return null
-    }
-    if (secretBox === undefined) {
-      // Sealed at rest but no key wired in — refuse rather than fall back to a
-      // blanked plaintext column and launch against the wrong thing.
-      log.warn('cached repo is sealed but no SecretBox is available')
-      return null
-    }
-    try {
-      return secretBox.unseal(row.urlEnc)
-    } catch {
-      // Key rotated/lost: the credential is unrecoverable. Same story as OIDC
-      // client_secret — the user re-enters it by re-launching the repo.
-      log.warn('failed to unseal cached repo url (wrong or lost secret.key?)')
-      return null
-    }
-  }
-  if (scope !== undefined && row.id !== undefined) {
-    return volatileRepoUrls.get(volatileScopeIdentity(scope))?.get(row.id) ?? null
-  }
-  return null
+/** Backup-facing credential gate. Persistence and SecretBox ownership remain
+ * inside source-control composition; callers receive only the closed action. */
+export interface RepositoryBackupPreparationParticipant {
+  prepare(input?: {
+    readonly blockOnCredentialedPath?: boolean
+  }): Promise<RepositoryCredentialSealingReceipt>
 }
 
 export interface SealResult {
@@ -197,7 +115,7 @@ export async function ensureCredentialsSealed(
   // display form from decryptable ciphertext. Ordinary readers never decode
   // the closed escrow prefix.
   const pending = snapshot.cachedRepos
-  const escrowPending = pending.some((row) => row.urlEnc?.startsWith(LEGACY_URL_ESCROW_PREFIX))
+  const escrowPending = pending.some((row) => isLegacyUrlEscrow(row.urlEnc ?? ''))
   if (escrowPending && secretBox === undefined) {
     throw new DomainError(
       'cached-repo-legacy-url-escrow-key-unavailable',
@@ -208,7 +126,7 @@ export async function ensureCredentialsSealed(
   if (secretBox !== undefined) {
     for (const row of pending) {
       if (row.urlEnc === null || row.urlEnc.length === 0) continue
-      const isEscrow = row.urlEnc.startsWith(LEGACY_URL_ESCROW_PREFIX)
+      const isEscrow = isLegacyUrlEscrow(row.urlEnc)
       if (!isEscrow && row.urlRedacted !== null) continue
       let plain: string
       if (isEscrow) {
@@ -224,7 +142,7 @@ export async function ensureCredentialsSealed(
       cachedRepoUpdates.push({
         id: row.id,
         patch: {
-          urlEnc: isEscrow ? sealRepoUrl(secretBox, plain) : row.urlEnc,
+          urlEnc: isEscrow ? secretBox.seal(plain) : row.urlEnc,
           urlRedacted: redactGitUrl(plain),
         },
       })

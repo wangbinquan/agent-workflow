@@ -99,6 +99,10 @@ function bindingLeaks(owner: string, path: string, text: string): string[] {
 
 /** Names a public file offers (`export { … } from`, `export type { … } from` and declarations). */
 function offeredNames(path: string): string[] {
+  // RFC-638: integration's `public/types.ts` was deleted once the account push-credential route stopped reading its probe
+  // type; that one entry offers nothing now. Any other missing path still throws, so a typo cannot pass silently.
+  if (path.endsWith(join('modules', 'integration', 'public', 'types.ts')) && !existsSync(path))
+    return []
   const source = ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest, true)
   const out: string[] = []
   for (const statement of source.statements)

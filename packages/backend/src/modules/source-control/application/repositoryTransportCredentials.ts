@@ -22,7 +22,7 @@ import type {
 import {
   RepositoryTransportCredentialError,
   type OwnRepositoryCredentialSubject,
-} from '../public/types'
+} from '../domain/repositoryTransportCredential'
 import { buildRepositoryTransportConnectionProjection } from './repositoryTransportConnectionProjection'
 import type {
   OwnRepositoryTransportCredentialCommands,

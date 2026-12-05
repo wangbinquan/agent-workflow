@@ -68,7 +68,8 @@ describe('RFC-450 —— 引用', () => {
     // RFC-577: the code-host binding moved into integration's inbound layer.
     const routes = [
       'modules/integration/inbound/http/codeHostRoutes.ts',
-      'routes/accountRepositoryTransportCredentials.ts',
+      // RFC-638: the account push-credential binding moved into source-control's inbound layer.
+      'modules/source-control/inbound/http/accountRepositoryTransportCredentialRoutes.ts',
     ].map((route) => join(SRC, route))
     expect(importsMatching(routes, (target) => target.startsWith('services/'))).toEqual([])
   })

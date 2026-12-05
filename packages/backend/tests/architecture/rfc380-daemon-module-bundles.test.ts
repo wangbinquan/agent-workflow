@@ -106,6 +106,9 @@ const FACTORIES = new Set([
   'createRepositoryEndpointDiscovery',
   'createRepositoryPublicationTransport',
   'createDevelopmentDeliveryProvider',
+  // RFC-638: source-control's two cached-repository reads are built inside the bundles, never by the root.
+  'createDevelopmentRepositoryRemotes',
+  'createWebhookCachedRepositoryLookup',
   // RFC-471: the code-host side of development delivery is a member of the repository credentials bundle.
   'composeDevelopmentCodeHostDelivery',
   'composeSelectedPipelineEvidenceRunnerFor',

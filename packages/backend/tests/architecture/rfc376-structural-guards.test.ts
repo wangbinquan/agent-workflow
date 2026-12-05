@@ -115,7 +115,8 @@ const KNOWN: Readonly<Record<string, readonly string[]>> = {
     // RFC-561: Intent's platform inventory names its two cross-context sources with its own ports; bootstrap binds them.
     'packages/backend/src/modules/source-control/application/ports/workspaceMaintenance.ts -> task-execution',
     // RFC-561: the system overview names its five sources with its own ports; bootstrap binds the owners' queries.
-    'packages/backend/src/modules/system-operations/composition.ts -> source-control',
+    // RFC-638: the backup preparation is typed by System Operations' own port (source-control's participant satisfies it
+    // structurally), so system-operations/composition.ts no longer reads source-control's public; that pair is settled.
     // RFC-560: task-execution implements the fusion engine task port through its knowledge-evolution adapter.
     // RFC-491：本机兼容运行的入参迁入 tests/helpers，它指向 memory 的一对销账。
   ],

@@ -55,7 +55,7 @@ import { join, resolve } from 'node:path'
 import { createInMemoryDb, type DbClient } from '../src/db/client'
 
 import { runGit } from '@/platform/execution/local/gitProcess'
-import { rememberVolatileRepoUrl } from '@/services/repoCredentials'
+import { rememberVolatileRepoUrl } from '@/modules/source-control/infrastructure/repositoryUrlSealing'
 import { ulid } from 'ulid'
 import { REPO_PREP_NODE_ID } from '@agent-workflow/shared'
 import { startGitHttpRemote } from './helpers/gitHttpRemote'

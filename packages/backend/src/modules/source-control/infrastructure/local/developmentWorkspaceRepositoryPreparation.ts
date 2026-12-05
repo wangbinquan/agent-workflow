@@ -3,8 +3,8 @@
 // services/developmentDeliveryDeps; a deployment selection, chosen by the deployment profile).
 
 import type { SecretBox } from '@/platform/contracts/secretBox'
-import type { RepositoryWorkspaceStore } from '@/modules/source-control/public/operations'
-import { unsealRepoUrl } from '@/services/repoCredentials'
+import type { RepositoryWorkspaceStore } from '../../ports/repositoryWorkspaceStore'
+import { unsealRepoUrl } from '../repositoryUrlSealing'
 import { DomainError, NotFoundError } from '@/platform/errors/domainErrors'
 import { resolveCachedRepo } from './repositoryMirrorCache'
 // RFC-531: the port both profiles implement lives in application/ports.

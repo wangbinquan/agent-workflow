@@ -47,6 +47,7 @@ import { executionStatusOf } from '@/modules/system-operations/composition'
 import { SYSTEM_OPERATION_ALIASES } from '@/modules/system-operations/public/operations'
 import { mountMemoryDistillJobRoutes, mountMemoryRoutes } from '@/modules/memory/composition'
 import {
+  mountAccountRepositoryTransportCredentialRoutes,
   mountCachedRepoRoutes,
   mountRepoGroupRoutes,
   mountRepoRoutes,
@@ -85,7 +86,6 @@ import {
 } from '@/modules/intent/composition/routes'
 import { mountTaskWorkspaceInsightRoutes } from '@/modules/workspace-insight/composition'
 import { mountTaskCatalogRoutes } from '@/modules/task-catalog/composition'
-import { mountAccountRepositoryTransportCredentialRoutes } from '@/routes/accountRepositoryTransportCredentials'
 import {
   mountCapabilityTemplateRoutes,
   mountCodeRoutes,

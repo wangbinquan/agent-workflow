@@ -35,16 +35,6 @@
     {
       "table": "cachedRepos",
       "owner": "source-control",
-      "file": "development-automation/infrastructure/developmentDeliveryProvider.ts",
-      "module": "development-automation",
-      "tableId": "cached_repos",
-      "kind": "other",
-      "why": "development-automation/infrastructure/developmentDeliveryProvider.ts 的交付过程的仓库工作区状态与回执仍使用 cached_repos；需要专用结果合同及事务/排序等价性用例，不能只把原始表行从 public 透出。",
-      "removeWhen": "RFC-395 T11 development-automation/developmentDeliveryProvider 端口任务：在 source-control 实现对应的 developmentDeliveryProvider query/participant 并迁移该联合操作。"
-    },
-    {
-      "table": "cachedRepos",
-      "owner": "source-control",
       "file": "development-automation/infrastructure/employeePlatformWorkItemPersistence.ts",
       "module": "development-automation",
       "tableId": "cached_repos",
@@ -81,16 +71,6 @@
       "kind": "other",
       "why": "development-automation/infrastructure/missionReadModels.ts 的mission 与仓库名称、路径的列表投影仍使用 cached_repos；需要专用结果合同及事务/排序等价性用例，不能只把原始表行从 public 透出。",
       "removeWhen": "RFC-395 T11 development-automation/missionReadModels 端口任务：在 source-control 实现对应的 missionReadModels query/participant 并迁移该联合操作。"
-    },
-    {
-      "table": "cachedRepos",
-      "owner": "source-control",
-      "file": "integration/infrastructure/webhookRepositoryResolver.ts",
-      "module": "integration",
-      "tableId": "cached_repos",
-      "kind": "other",
-      "why": "integration/infrastructure/webhookRepositoryResolver.ts 仍依赖 cached_repos；integration → source-control 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-395 T11 integration/webhookRepositoryResolver 边界任务：先由 RFC-294 设计门确认 source-control 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
     },
     {
       "table": "cachedRepos",

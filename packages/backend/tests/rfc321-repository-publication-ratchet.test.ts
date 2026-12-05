@@ -313,7 +313,9 @@ describe('RFC-321 repository publication architecture ratchet', () => {
   })
 
   test('personal credential routes are interactive-session-only and never accept PAT access', () => {
-    const route = read('packages/backend/src/routes/accountRepositoryTransportCredentials.ts')
+    const route = read(
+      'packages/backend/src/modules/source-control/inbound/http/accountRepositoryTransportCredentialRoutes.ts',
+    )
     expect(route.match(/tokenAccess: 'never'/g)?.length).toBe(4)
     expect(route).toContain("actor.source !== 'session'")
     expect(route).toContain('credentials.resolvePersonalForTest(subject, provider, parsed.data)')
@@ -494,7 +496,9 @@ describe('RFC-321 repository publication architecture ratchet', () => {
       selector: read(
         'packages/backend/src/modules/source-control/domain/repositoryTransportCredential.ts',
       ),
-      accountRoutes: read('packages/backend/src/routes/accountRepositoryTransportCredentials.ts'),
+      accountRoutes: read(
+        'packages/backend/src/modules/source-control/inbound/http/accountRepositoryTransportCredentialRoutes.ts',
+      ),
     }
     expect(repositoryPublicationSecurityInvariantViolations(production)).toEqual([])
 

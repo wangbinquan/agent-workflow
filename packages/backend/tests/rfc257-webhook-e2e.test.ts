@@ -26,6 +26,7 @@ import {
   createCodeHostWebhookRoutingDirectory,
 } from '../src/modules/integration/composition'
 import { composeWebhookDispatchCore } from '../src/modules/integration/composition/webhookDispatch'
+import { createWebhookCachedRepositoryLookup } from '../src/modules/source-control/composition'
 import { composeWebhookIngressPersistenceFor } from '../src/modules/integration/composition/webhookIngress'
 import { composeMrTerminalControlWithPorts } from '../src/modules/integration/composition/webhookTerminalControl'
 import {
@@ -139,7 +140,7 @@ async function seedFixture(providerHarness: ProviderHarness) {
   const dispatcher = createWebhookDispatcher({
     ...composeWebhookDispatchCore(
       db,
-      box,
+      createWebhookCachedRepositoryLookup({ db, secretBox: box }),
       scheduledTaskRuntime(db).operations,
       createTaskTriggerQueries(db),
     ),

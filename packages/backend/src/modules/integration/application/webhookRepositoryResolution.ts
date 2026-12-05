@@ -1,12 +1,10 @@
-import { tablesOf } from '@/platform/persistence/sessionTables'
-import { first } from '@/platform/persistence/queryHelpers'
-import { eq } from 'drizzle-orm'
+// RFC-638（RFC-294 S14 第一步）—— webhook 事件的仓库认领（用例），原样取自 `infrastructure/webhookRepositoryResolver.ts`。
+// 缓存仓库的读取与解封改经本模块的端口 `WebhookCachedRepositoryLookup`（source-control 的实现由 bootstrap 交入）；循环顺序
+//（先 HTTP 后 SSH）、canonical 核对、两条告警与自动登记规则不变。端口注入后这里不再做 IO，按 RFC-294 C10 归 application。
 
-import type { SecretBox } from '@/platform/contracts/secretBox'
-import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { unsealRepoUrl } from '@/services/repoCredentials'
-import type { WebhookEndpointRow } from '../application/ports/webhookDispatcher'
-import type { RepoResolution } from '../application/webhookDispatch'
+import type { WebhookCachedRepositoryLookup } from './ports/webhookCachedRepositoryLookup'
+import type { WebhookEndpointRow } from './ports/webhookDispatcher'
+import type { RepoResolution } from './webhookDispatch'
 import { sha1Hex } from '@/platform/contracts/hash'
 import { createLogger } from '@/platform/logging/logger'
 import {
@@ -18,14 +16,8 @@ import {
 
 const log = createLogger('webhook-repository-resolver')
 
-type CachedRepository = Readonly<{
-  id: string
-  urlEnc: string | null
-}>
-
 async function resolveWithLookup(
-  lookup: (urlHash: string) => Promise<CachedRepository | null>,
-  secretBox: SecretBox,
+  lookup: WebhookCachedRepositoryLookup,
   event: CodeHostEvent,
   endpoint: Pick<WebhookEndpointRow, 'preferredCloneProtocol'>,
   autoRegister: boolean,
@@ -34,9 +26,9 @@ async function resolveWithLookup(
     const parsed = parseGitUrl(url)
     if (parsed === null) continue
     const key = gitUrlCacheKeyWith(parsed, sha1Hex)
-    const row = await lookup(key.hash)
+    const row = await lookup.findByUrlHash(key.hash)
     if (row === null) continue
-    const plain = unsealRepoUrl(row, secretBox)
+    const plain = row.url
     if (plain !== null) {
       const rowParsed = parseGitUrl(plain)
       if (
@@ -79,28 +71,13 @@ async function resolveWithLookup(
  * 顶着一个 `Sqlite` 的名字，同文件孪生账本据此把它记成「还有一对没合」。
  * 现在改名成中立的 `createWebhookRepositoryResolver` 并删掉别名：**是改名不是新增**，
  * 导出符号数从 2 降到 1，`rfc294-*` 那两本账只降不升。
+ *
+ * RFC-638：读取与解封随表归 source-control，这里只剩认领规则；入参从 `(db, secretBox)` 改为本模块的查询端口。
  */
-export function createWebhookRepositoryResolver(db: PersistenceDb, secretBox: SecretBox) {
+export function createWebhookRepositoryResolver(lookup: WebhookCachedRepositoryLookup) {
   return async (
     event: CodeHostEvent,
     endpoint: Pick<WebhookEndpointRow, 'preferredCloneProtocol'>,
     autoRegister: boolean,
-  ): Promise<RepoResolution> =>
-    await resolveWithLookup(
-      async (urlHash) => {
-        const { cachedRepos } = tablesOf(db)
-        return (
-          (await first(
-            db
-              .select({ id: cachedRepos.id, urlEnc: cachedRepos.urlEnc })
-              .from(cachedRepos)
-              .where(eq(cachedRepos.urlHash, urlHash)),
-          )) ?? null
-        )
-      },
-      secretBox,
-      event,
-      endpoint,
-      autoRegister,
-    )
+  ): Promise<RepoResolution> => await resolveWithLookup(lookup, event, endpoint, autoRegister)
 }

@@ -19,7 +19,7 @@ import {
 } from '@agent-workflow/shared'
 import { selectDueRepos } from '@/modules/source-control/infrastructure/local/repositoryMirrorAutoRefresh'
 import { ulid } from 'ulid'
-import { rememberVolatileRepoUrl } from '@/services/repoCredentials'
+import { rememberVolatileRepoUrl } from '@/modules/source-control/infrastructure/repositoryUrlSealing'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { composeSqliteRepositoryWorkspaceStore } from '@/modules/source-control/composition'

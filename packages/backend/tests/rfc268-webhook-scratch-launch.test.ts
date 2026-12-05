@@ -25,6 +25,7 @@ import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { createInMemoryDb } from '../src/db/client'
 import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import { composeWebhookDispatchCore } from '../src/modules/integration/composition/webhookDispatch'
+import { createWebhookCachedRepositoryLookup } from '../src/modules/source-control/composition'
 import { createWebhookDispatchOrchestrationRuntime } from '../src/modules/integration/infrastructure/webhookDispatchRuntime'
 import { createWebhookDispatcher } from '../src/modules/integration/application/webhookDispatch'
 import { cancelViaEngine } from './helpers/cancelEngine'
@@ -212,7 +213,7 @@ test('RFC-268 · workflow / agent / workgroup webhook fires create real empty sc
     const dispatcher = createWebhookDispatcher({
       ...composeWebhookDispatchCore(
         db,
-        box,
+        createWebhookCachedRepositoryLookup({ db, secretBox: box }),
         scheduledTaskRuntime(db).operations,
         createTaskTriggerQueries(db),
       ),

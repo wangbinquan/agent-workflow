@@ -9,7 +9,7 @@ import type { SecretBox } from '@/platform/contracts/secretBox'
 
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { insertOne } from '@/platform/persistence/singleInsert'
-import { sealRepoUrl } from '@/services/repoCredentials'
+import { sealRepoUrl } from '@/modules/source-control/infrastructure/repositoryUrlSealing'
 import { createSession } from './helpers/auth/sessionStore'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
 import { buildPr3Fixture } from './helpers/rfc310Pr3Fixture'

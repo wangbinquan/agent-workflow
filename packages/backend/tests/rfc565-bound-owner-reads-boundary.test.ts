@@ -217,7 +217,8 @@ describe('RFC-565 —— 裸句柄的读撤出两个 owner 的 public', () => {
   test('public 文件不导出这些名字，装配根交出 bootstrap 要用的名字', () => {
     for (const owner of Object.keys(WITHDRAWN)) {
       const files = walk(join(MODULES, owner, 'public'))
-      expect(files.length).toBeGreaterThanOrEqual(5)
+      // RFC-638: source-control's `public/operations.ts` was deleted, so it has four public files.
+      expect(files.length).toBeGreaterThanOrEqual(4)
       const exported = files.flatMap((path) => exportedNames(path, readFileSync(path, 'utf8')))
       expect(exported.filter((name) => WITHDRAWN[owner]!.includes(name))).toEqual([])
       const composition = `modules/${owner}/composition.ts`

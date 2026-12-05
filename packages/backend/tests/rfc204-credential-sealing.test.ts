@@ -31,7 +31,8 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { gitUrlCacheKeyWith, parseGitUrl, redactGitUrl } from '@agent-workflow/shared'
 import { createHash } from 'node:crypto'
-import { ensureCredentialsSealed, unsealRepoUrl } from '../src/services/repoCredentials'
+import { ensureCredentialsSealed } from '../src/modules/source-control/application/repositoryCredentialSealing'
+import { unsealRepoUrl } from '../src/modules/source-control/infrastructure/repositoryUrlSealing'
 import { composeSqliteRepositoryWorkspaceStore } from '../src/modules/source-control/composition'
 
 /** The real cache key for a URL — the gate links task rows by exactly this. */

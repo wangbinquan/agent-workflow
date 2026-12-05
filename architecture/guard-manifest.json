@@ -4506,6 +4506,18 @@
       "assertsAbsence": true,
       "classified": true,
       "corpusScanner": true,
+      "file": "packages/backend/tests/rfc638-source-control-credential-family-boundary.test.ts",
+      "id": "rfc638-source-control-credential-family-boundary",
+      "lines": 538,
+      "mechanism": "ast",
+      "minCorpusFiles": 2500,
+      "negativeFixture": true,
+      "runner": "bun"
+    },
+    {
+      "assertsAbsence": true,
+      "classified": true,
+      "corpusScanner": true,
       "file": "packages/backend/tests/scheduler-audit-s13-freshest-fork-source-guards.test.ts",
       "id": "scheduler-audit-s13-freshest-fork-source-guards",
       "lines": 369,

@@ -7,7 +7,7 @@ import {
   ensureCachedRepoIdentity,
   rowToCached,
 } from '../infrastructure/local/repositoryMirrorCache'
-import { unsealRepoUrl } from '@/services/repoCredentials'
+import { unsealRepoUrl } from '../infrastructure/repositoryUrlSealing'
 import {
   createKnownPathRepositoryReads,
   getRepoFiles,

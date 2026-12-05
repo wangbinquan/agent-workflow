@@ -20,7 +20,11 @@ function typescriptFiles(path: string): string[] {
   })
 }
 
-const classicFacadeFiles = typescriptFiles('src/services').filter((file) => {
+// RFC-638: the last `services/` file moved into source-control and the directory is gone; the classic facades it once held
+// (RFC-345) were retired earlier (RFC-466 / RFC-470), so the scan below has nothing left to read.
+const classicFacadeFiles = (
+  existsSync(resolve(backendRoot, 'src/services')) ? typescriptFiles('src/services') : []
+).filter((file) => {
   const relative = file.slice(resolve(backendRoot, 'src/services').length + 1)
   return (
     /^skill[^/]*\.ts$/.test(relative) ||

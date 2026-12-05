@@ -32,6 +32,7 @@ import { composeWebhookDeliveryRuntimeFor } from '@/modules/integration/composit
 import { composeMrTerminalControl } from '@/modules/integration/composition/webhookTerminalControl'
 import { codeHostEventCatalogJson } from '@/modules/integration/public/events'
 import type { WorkspaceClaimFinalizationCommand } from '@/modules/source-control/public/commands'
+import { createWebhookCachedRepositoryLookup } from '@/modules/source-control/composition'
 import type { ApplicationConfigurationQueries } from '@/modules/system-operations/public/queries'
 import { createTaskTriggerQueries } from '@/modules/task-execution/composition'
 import { composeTaskSourceTermination } from '@/modules/task-execution/composition/sourceTermination'
@@ -122,9 +123,10 @@ export function composeDaemonIntegrationModules(input: {
   // RFC-565: Task Execution's trigger read, built once on the root db for the dispatch persistence and the delivery read
   // model (they used to build it from their own handle on every call).
   const taskTriggers = createTaskTriggerQueries(input.db)
+  // RFC-638: the webhook repository lookup reads source-control's `cached_repos` and unseals there; integration keeps the rules.
   const dispatchCore = composeWebhookDispatchCore(
     input.db,
-    input.secretBox,
+    createWebhookCachedRepositoryLookup({ db: input.db, secretBox: input.secretBox }),
     input.scheduledTaskRuntime.operations,
     taskTriggers,
   )

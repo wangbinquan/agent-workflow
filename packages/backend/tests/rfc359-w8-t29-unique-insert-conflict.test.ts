@@ -78,7 +78,7 @@ import { type LineageSlot, canonicalJson } from '@/modules/task-execution/domain
 import { DrizzleTaskExecutionIntentPersistence } from '@/modules/task-execution/infrastructure/taskExecutionIntentPersistence'
 import type { SkillOperationContext } from '@/modules/resource-catalog/public/participants'
 import { DrizzleRepositoryWorkspaceStore } from '@/modules/source-control/infrastructure/repositoryWorkspaceStore'
-import type { RepositoryGroupNodeRecord } from '@/modules/source-control/public/operations'
+import type { RepositoryGroupNodeRecord } from '@/modules/source-control/ports/repositoryWorkspaceStore'
 import { appendCommittedEvent } from '@/platform/events/committed/append'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { postgresqlUniqueViolationConstraint } from '../src/platform/persistence/capabilities'

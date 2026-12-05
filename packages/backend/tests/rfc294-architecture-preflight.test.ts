@@ -410,9 +410,8 @@ const PUBLIC_SURFACE_DEBT: readonly string[] = [
   // RFC-593: util/git.ts became source-control's own infrastructure, so the WorktreeCleanupProvenance import is no longer a
   // legacy type import; one entry settled.
   // RFC-552: visible once the operations exemption narrowed — the repository workspace store and its credential sealing
-  // mutation re-exported for the legacy `services/repoCredentials.ts`; successor: that service moves into source-control.
-  'modules/source-control/ports/repositoryWorkspaceStore.ts#RepositoryCredentialSealingMutation: forbidden type Partial',
-  'modules/source-control/ports/repositoryWorkspaceStore.ts#RepositoryWorkspaceStore: unsafe/open type ObjectKeyword',
+  // mutation re-exported for the legacy `services/repoCredentials.ts`. RFC-638: that service moved into source-control and
+  // the `public/operations` entry was deleted, so neither type is on a public surface any more; two entries settled.
   'modules/system-operations/application/ports/executionAuthority.ts#ExecutionAuthorityPort: forbidden type Partial',
   'modules/system-operations/application/ports/executionAuthority.ts#ExecutionAuthorityPort: unsafe/open type FunctionType',
   // RFC-610: the automatic-upgrade receipt is the JSON the record port published (the platform JsonObject, a designated

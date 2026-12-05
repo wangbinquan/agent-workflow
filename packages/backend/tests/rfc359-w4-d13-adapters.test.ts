@@ -20,7 +20,11 @@ import { createPlaybookSagaPersistence } from '@/modules/development-automation/
 import type { CodeHostConnectionsService } from '@/modules/integration/application/ports/codeHostConnections'
 import { codeHostRequests } from '@/modules/integration/composition'
 import { createDevelopmentCodeHostBinding } from '@/modules/integration/application/developmentCodeHostDelivery'
-import { rememberVolatileRepoUrl, sealRepoUrl } from '@/services/repoCredentials'
+import {
+  rememberVolatileRepoUrl,
+  sealRepoUrl,
+} from '@/modules/source-control/infrastructure/repositoryUrlSealing'
+import { createDevelopmentRepositoryRemotes } from '@/modules/source-control/composition'
 import { describeEachProvider } from './helpers/eachProvider'
 
 const T0 = 1_700_000_000_000
@@ -321,9 +325,10 @@ describeEachProvider('RFC-359 W4-D13 —— 数字员工平台工作项持久化
 describeEachProvider('RFC-359 W4-D13 —— 交付目录 / 旧 Mission 排空视图', (harness) => {
   test('仓库解析：未缓存 → null；无密文靠本进程 volatile URL；密文由 SecretBox 解封并带默认分支；MR 事实目标经 claim 连接', async () => {
     const box = createSecretBoxFromKey(Buffer.alloc(32, 7))
+    // RFC-638: the repository remotes are source-control's read, handed to the provider as development automation's port.
     const provider = createDevelopmentDeliveryProvider({
       db: harness.db,
-      secretBox: box,
+      repositories: createDevelopmentRepositoryRemotes({ db: harness.db, secretBox: box }),
       pipeline: {} as SelectedPipelineEvidenceExecution,
     })
     // RFC-471: the code-host binding moved to integration; it reads the repository remote through this provider.

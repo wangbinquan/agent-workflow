@@ -18,7 +18,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import type { ServerWebSocket } from 'bun'
 import { eq } from 'drizzle-orm'
 import { resolve } from 'node:path'
-import { readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { createLogger } from '../src/platform/logging/logger'
 import { createSession, revokeSession } from './helpers/auth/sessionStore'
 import { describeCredential } from '@/modules/identity-access/composition/authentication'
@@ -527,6 +527,8 @@ describe('RFC-212 T6 — write-surface ratchet', () => {
     const offenders: string[] = []
     for (const root of roots) {
       const dir = resolve(SRC, root)
+      // RFC-638: `src/services/` no longer holds any source and a clean checkout has no such directory.
+      if (!existsSync(dir)) continue
       for (const name of readdirSync(dir)) {
         if (!name.endsWith('.ts')) continue
         const text = readFileSync(resolve(dir, name), 'utf8')

@@ -6,7 +6,7 @@ import type { SecretBox } from '@/platform/contracts/secretBox'
 import { materializingSpaces } from '@/platform/workspace/materializingSpaces'
 import { resolveSubmoduleParams } from '@/modules/source-control/infrastructure/local/submoduleParams'
 import { listAvailableRefs, resolveCachedRepo } from './local/repositoryMirrorCache'
-import { unsealRepoUrl } from '@/services/repoCredentials'
+import { unsealRepoUrl } from './repositoryUrlSealing'
 import { resolveRepoGroupLayout } from '../application/repositoryGroups'
 import {
   ConflictError,

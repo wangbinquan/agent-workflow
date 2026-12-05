@@ -59,7 +59,9 @@ describe('RFC-349 source-control Promise contract', () => {
   })
 
   test('repository transport HTTP consumers await the provider-neutral contracts', () => {
-    const account = read('packages/backend/src/routes/accountRepositoryTransportCredentials.ts')
+    const account = read(
+      'packages/backend/src/modules/source-control/inbound/http/accountRepositoryTransportCredentialRoutes.ts',
+    )
     const connections = read(
       'packages/backend/src/modules/integration/infrastructure/codeHost/connections.ts',
     )

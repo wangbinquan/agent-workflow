@@ -331,7 +331,8 @@ describe('RFC-566 —— 流水线执行面用 development-automation 自己的�
 
   test('integration 的 public 不再交出流水线执行类型（正对照：适配绑定仍在）', () => {
     const files = walk(join(MODULES, PROVIDER, 'public'))
-    expect(files.length).toBeGreaterThanOrEqual(4)
+    // RFC-638: integration's `public/types.ts` was deleted (its probe types lost their only outside reader).
+    expect(files.length).toBeGreaterThanOrEqual(3)
     const exported = files.flatMap((path) => exportedNames(path, readFileSync(path, 'utf8')))
     expect(exported.filter((name) => name === 'SelectedPipelineEvidenceExecution')).toEqual([])
     for (const name of [

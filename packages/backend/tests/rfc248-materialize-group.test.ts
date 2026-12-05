@@ -37,7 +37,7 @@ import { startGitHttpRemote, remoteUrlFor } from './helpers/gitHttpRemote'
 import { ulid } from 'ulid'
 import { removeTempDirSync } from './fixtures/tempDir'
 import { createInMemoryDb, type DbClient } from '../src/db/client'
-import { rememberVolatileRepoUrl } from '../src/services/repoCredentials'
+import { rememberVolatileRepoUrl } from '../src/modules/source-control/infrastructure/repositoryUrlSealing'
 import {
   createRepoGroup,
   updateRepoGroup,

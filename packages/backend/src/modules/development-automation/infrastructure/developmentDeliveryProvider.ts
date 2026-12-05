@@ -5,14 +5,15 @@
 // `createDevelopmentCodeHostBinding`（RFC-502 起在 application），它经本 provider 的 `resolveRepository` 取远端；
 // 这里只答仓库远端、MR 事实目标与 pipeline 执行。接口定义从 `services/developmentDeliveryDeps.ts` 迁来。
 // RFC-566：pipeline 执行面用本模块的端口 `SelectedPipelineEvidenceRunnerPort`（integration 的实现由 bootstrap 交入、结构上满足）。
+// RFC-638：仓库远端经本模块的端口 `DevelopmentRepositoryRemotes` 取（source-control 的实现由 bootstrap 交入）；本文件不再读
+// `cached_repos`，也不再解封凭据 URL。
 
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { and, eq } from 'drizzle-orm'
 
-import type { SecretBox } from '@/platform/contracts/secretBox'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import type { DevelopmentRepositoryRemotes } from '../application/ports/developmentRepositoryRemotes'
 import type { SelectedPipelineEvidenceRunnerPort } from '../application/ports/reconcilerPorts'
-import { unsealRepoUrl } from '@/services/repoCredentials'
 
 export interface DevelopmentDeliveryProvider {
   resolveRepository(repositoryId: string): Promise<{
@@ -26,14 +27,7 @@ export interface DevelopmentDeliveryProvider {
   readonly pipeline: SelectedPipelineEvidenceRunnerPort
 }
 
-interface RepositoryRecord {
-  readonly id: string
-  readonly urlEnc: string | null
-  readonly defaultBranch: string | null
-}
-
 interface DevelopmentDeliveryDirectory {
-  repository(id: string): Promise<RepositoryRecord | null>
   mrFactTarget(input: {
     readonly missionId: string
     readonly mrClaimId: string
@@ -42,20 +36,11 @@ interface DevelopmentDeliveryDirectory {
 
 function providerFrom(input: {
   readonly directory: DevelopmentDeliveryDirectory
-  readonly secretBox?: SecretBox
+  readonly repositories: DevelopmentRepositoryRemotes
   readonly pipeline: SelectedPipelineEvidenceRunnerPort
-  readonly volatileRepositoryUrl?: (row: RepositoryRecord) => string | null
 }): DevelopmentDeliveryProvider {
-  const resolveUrl = (row: RepositoryRecord): string | null =>
-    unsealRepoUrl(row, input.secretBox) ?? input.volatileRepositoryUrl?.(row) ?? null
-
   const provider: DevelopmentDeliveryProvider = {
-    async resolveRepository(repositoryId: string) {
-      const row = await input.directory.repository(repositoryId)
-      if (row === null) return null
-      const remoteUrl = resolveUrl(row)
-      return remoteUrl === null ? null : { remoteUrl, defaultBranch: row.defaultBranch }
-    },
+    resolveRepository: (repositoryId: string) => input.repositories.resolve(repositoryId),
     readMrFactTarget: (target: { readonly missionId: string; readonly mrClaimId: string }) =>
       input.directory.mrFactTarget(target),
     pipeline: input.pipeline,
@@ -65,22 +50,6 @@ function providerFrom(input: {
 
 function directoryOf(db: PersistenceDb): DevelopmentDeliveryDirectory {
   return {
-    async repository(id) {
-      const { cachedRepos } = tablesOf(db)
-      return (
-        (
-          await db
-            .select({
-              id: cachedRepos.id,
-              urlEnc: cachedRepos.urlEnc,
-              defaultBranch: cachedRepos.defaultBranch,
-            })
-            .from(cachedRepos)
-            .where(eq(cachedRepos.id, id))
-            .limit(1)
-        )[0] ?? null
-      )
-    },
     async mrFactTarget(input) {
       const { developmentMissions, developmentMrClaims } = tablesOf(db)
       return (
@@ -108,13 +77,12 @@ function directoryOf(db: PersistenceDb): DevelopmentDeliveryDirectory {
 
 export function createDevelopmentDeliveryProvider(input: {
   readonly db: PersistenceDb
-  readonly secretBox?: SecretBox
+  readonly repositories: DevelopmentRepositoryRemotes
   readonly pipeline: SelectedPipelineEvidenceRunnerPort
 }): DevelopmentDeliveryProvider {
   return providerFrom({
     directory: directoryOf(input.db),
-    secretBox: input.secretBox,
+    repositories: input.repositories,
     pipeline: input.pipeline,
-    volatileRepositoryUrl: (row) => unsealRepoUrl(row, undefined, input.db),
   })
 }

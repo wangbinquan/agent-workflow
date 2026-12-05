@@ -296,12 +296,8 @@ export const OFF_DAG_OFFERED_EDGE_DEBT: readonly OfferedEdgeDebt[] = [
   },
   // RFC-561：system-operations 的总览聚合（`application/overview.ts`）取 integration / memory / resource-catalog / source-control /
   // task-execution public 的 5 条销账——五个来源改由它自己的端口声明（`application/ports/systemOverviewSources.ts`），bootstrap 绑定。
-  {
-    from: 'packages/backend/src/modules/system-operations/composition.ts',
-    to: 'source-control',
-    why: 'RFC-349 provider cutover 新增了 owner-closed public participant 消费，但该 bounded-context 对尚未进入 design §3.1 目标 DAG；先逐文件精确锁定，待 ownership/DAG 正式收敛后销账。',
-    removeAfterWave: 'W4-E（RFC-294 provider-neutral bounded-context convergence）',
-  },
+  // RFC-638：system-operations 的备份准备改由它自己的端口（`application/ports/repositoryBackupPreparation.ts`）定型，bootstrap 交入
+  // source-control 的参与者；`composition.ts` → source-control 这一对销账。
   // RFC-481：task-execution → collaboration 的 8 条（`PreparedHumanGateRef`、`CollaborationRuntimeMechanics`、
   // `TaskDagCollaborationOperations` 与转手的协作上下文）销账——三组端口改由 task-execution 声明、collaboration 实现。
   // RFC-491: `local/nativeTaskAgentRunOptions.ts` (contract tests only) moved to tests/helpers — its memory edge settled.

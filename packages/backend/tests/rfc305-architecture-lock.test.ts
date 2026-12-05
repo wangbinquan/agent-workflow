@@ -420,6 +420,8 @@ describe('RFC-305 identity-access architecture', () => {
       'packages/backend/src/modules/runtime-management/public/participants.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/runtime-management/public/participants.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/source-control/application/repositoryLaunchSnapshot.ts -> @/modules/identity-access/public/participants',
+      // RFC-638: the account push-credential binding moved from `routes/` into source-control's inbound layer.
+      'packages/backend/src/modules/source-control/inbound/http/accountRepositoryTransportCredentialRoutes.ts -> @/modules/identity-access/public/participants',
       // RFC-499: the preparation binding moved from composition/repositoryPreparation.ts into infrastructure.
       'packages/backend/src/modules/source-control/infrastructure/repositoryPreparationBridge.ts -> @/modules/identity-access/public/participants',
       // RFC-550: the descriptor factories and the command / query ports left system-operations' public (no other module
@@ -465,7 +467,6 @@ describe('RFC-305 identity-access architecture', () => {
       'packages/backend/src/modules/task-execution/infrastructure/taskRouteOperations.ts -> @/modules/identity-access/public/queries',
       'packages/backend/src/modules/task-execution/infrastructure/taskRouteWorkspaceParticipant.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/task-execution/public/commands.ts -> @/modules/identity-access/public/participants',
-      'packages/backend/src/routes/accountRepositoryTransportCredentials.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/routes/auth.ts -> @/modules/identity-access/public/commands',
       'packages/backend/src/routes/auth.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/routes/auth.ts -> @/modules/identity-access/public/queries',

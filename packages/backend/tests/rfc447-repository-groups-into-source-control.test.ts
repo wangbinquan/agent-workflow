@@ -17,7 +17,7 @@ import type {
   RepositoryGroupNodeRecord,
   RepositoryGroupRecord,
   RepositoryWorkspaceStore,
-} from '@/modules/source-control/public/operations'
+} from '@/modules/source-control/ports/repositoryWorkspaceStore'
 import type { RepositoryMirrors } from '@/modules/source-control/application/ports/repositoryMirrors'
 import { mountRepoGroupRoutes } from '@/modules/source-control/inbound/http/repoGroupRoutes'
 import { DomainError } from '@/platform/errors/domainErrors'

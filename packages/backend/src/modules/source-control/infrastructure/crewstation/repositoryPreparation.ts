@@ -1,7 +1,7 @@
 import type { RepositoryWorkspaceTaskPorts } from '../../composition/required-ports'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { SecretBox } from '@/platform/contracts/secretBox'
-import { unsealRepoUrl } from '@/services/repoCredentials'
+import { unsealRepoUrl } from '../repositoryUrlSealing'
 import type { WorkspaceHelper } from '@/platform/crewstation/workspaceProtocol'
 import type { RepositoryPreparationEffectFactory } from '../../application/ports/repositoryPreparationEffects'
 import type { ScratchWorkspaceEffects } from '../../application/ports/scratchWorkspaceEffects'

@@ -20,7 +20,7 @@ import { ulid } from 'ulid'
 import { createSecretBox } from '@/platform/crypto/secretBox'
 import { openDb, type DbClient } from '../src/db/client'
 import { checkSealedCredentials } from '../src/modules/system-operations/infrastructure/local/doctorDiagnostics'
-import { sealRepoUrl } from '../src/services/repoCredentials'
+import { sealRepoUrl } from '../src/modules/source-control/infrastructure/repositoryUrlSealing'
 
 const tmps: string[] = []
 function tmp(): string {

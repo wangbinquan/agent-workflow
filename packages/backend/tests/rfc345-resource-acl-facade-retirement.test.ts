@@ -190,6 +190,8 @@ const RETIRED_RESOURCE_ACL_SYMBOLS = [
 
 function sourceFiles(dir: string): string[] {
   const files: string[] = []
+  // RFC-638: `src/services/` no longer holds any source and a clean checkout has no such directory.
+  if (!existsSync(dir)) return files
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const absolute = join(dir, entry.name)
     if (entry.isDirectory()) files.push(...sourceFiles(absolute))

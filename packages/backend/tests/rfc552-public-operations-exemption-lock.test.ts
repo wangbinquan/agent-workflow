@@ -101,20 +101,8 @@ const LEDGER: Readonly<Record<string, ModuleLedger>> = {
       'handle contract': ['McpCatalogModule', 'ResourcePackageCatalogModule'],
     },
   },
-  'source-control': {
-    entries: {
-      debt: [
-        'CachedRepositoryRecord',
-        'RepositoryCredentialSealingMutation',
-        'RepositoryGroupNodeRecord',
-        'RepositoryGroupRecord',
-        'RepositoryGroupSnapshot',
-        'RepositoryWorkspaceStore',
-      ],
-    },
-    successor:
-      'the legacy services/repoCredentials.ts reads the repository workspace store; it moves into source-control (W9-D / W5)',
-  },
+  // RFC-638: source-control's public/operations entry was deleted — its debt existed only for the legacy
+  // services/repoCredentials.ts, which moved into the module; its own readers take the port file directly.
   'system-operations': {
     entries: {
       // RFC-576: the two descriptor contracts moved into `application/operationDescriptors.ts` with the HTTP bindings.

@@ -1,8 +1,8 @@
 // RFC-561 — 两个跨 context 的聚合读用自己的端口点名来源：系统总览与 Intent 平台清单（RFC-294 S9 第十六步）。
 //
 // 锁五件事：
-// ① system-operations 的生产文件取别的业务 context 的，只剩 identity-access 的 authority 类型入口与 `composition.ts` 取 source-control 的
-//    备份准备参与者（留给后续）；总览聚合不再取任何 context（判据带负对照）。
+// ① system-operations 的生产文件取别的业务 context 的，只剩 identity-access 的 authority 类型入口（RFC-638 起 `composition.ts` 的备份准备
+//    参与者也用本模块的端口）；总览聚合不再取任何 context（判据带负对照）。
 // ② intent 的生产文件不取 development-automation 与 digital-employee 的任何文件（同一判据）。
 // ③ 两份端口（system-operations 的 `systemOverviewSources.ts`、intent 的 `platformInventorySources.ts`）只取 shared、identity-access 的
 //    public 与本模块。
@@ -145,15 +145,14 @@ const digitalEmployeeSource = (
 ): IntentDigitalEmployeeInventoryQueries => participant
 
 describe('RFC-561 —— 两个聚合读不取来源 context', () => {
-  test('system-operations 取别的业务 context 的只剩 composition.ts 的备份准备参与者（authority 类型入口除外）', () => {
+  test('system-operations 不取别的业务 context（authority 类型入口除外；RFC-638 起备份准备也用本模块的端口）', () => {
     const files = walk(join(MODULES, 'system-operations'))
     expect(files.length).toBeGreaterThanOrEqual(150)
     const edges = contextEdges('system-operations', files)
     const authority = edges.filter((edge) => isAuthorityEdge(edge.split(' -> ')[1]!))
     expect(authority.length).toBeGreaterThan(0)
-    expect(edges.filter((edge) => !authority.includes(edge))).toEqual([
-      'composition.ts -> source-control/public/participants (type)',
-    ])
+    // RFC-638: the backup preparation is typed by System Operations' own port, so the last source-control edge is gone.
+    expect(edges.filter((edge) => !authority.includes(edge))).toEqual([])
   }, 60_000)
 
   test('intent 的全部源码不取 development-automation 与 digital-employee', () => {
