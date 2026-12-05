@@ -1548,6 +1548,41 @@ function declarationTypeNodes(declaration: ts.Declaration): ts.TypeNode[] {
   return []
 }
 
+/**
+ * RFC-648: the type-parameter constraints and defaults of a declaration and of its member signatures. A public contract that
+ * names a type there (`<Transaction = PersistenceTx>`, `<T extends PersistenceTx>`) carries it as much as a member type does,
+ * and the walk over `declarationTypeNodes` never reached them (RFC-648 design gate). Type parameters inside member types (a
+ * type literal's methods, function types) are already reached, because the walk descends into every child node.
+ */
+function typeParameterTypeNodes(declaration: ts.Declaration): ts.TypeNode[] {
+  const nodes: ts.TypeNode[] = []
+  const collect = (parameters: readonly ts.TypeParameterDeclaration[] | undefined): void => {
+    for (const parameter of parameters ?? []) {
+      if (parameter.constraint !== undefined) nodes.push(parameter.constraint)
+      if (parameter.default !== undefined) nodes.push(parameter.default)
+    }
+  }
+  if (
+    ts.isTypeAliasDeclaration(declaration) ||
+    ts.isInterfaceDeclaration(declaration) ||
+    ts.isFunctionDeclaration(declaration) ||
+    ts.isClassDeclaration(declaration)
+  )
+    collect(declaration.typeParameters)
+  if (ts.isInterfaceDeclaration(declaration) || ts.isClassDeclaration(declaration)) {
+    for (const member of declaration.members as readonly ts.Node[]) {
+      if (
+        ts.isMethodSignature(member) ||
+        ts.isCallSignatureDeclaration(member) ||
+        ts.isConstructSignatureDeclaration(member) ||
+        ts.isMethodDeclaration(member)
+      )
+        collect(member.typeParameters)
+    }
+  }
+  return nodes
+}
+
 export function publicSurfaceViolations(units: readonly SourceUnit[]): string[] {
   units = [...units].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
   const violations = new Set<string>()
@@ -1688,7 +1723,11 @@ export function publicSurfaceViolations(units: readonly SourceUnit[]): string[] 
       }
       ts.forEachChild(node, visitType)
     }
-    for (const typeNode of declarationTypeNodes(declaration)) visitType(typeNode)
+    for (const typeNode of [
+      ...declarationTypeNodes(declaration),
+      ...typeParameterTypeNodes(declaration),
+    ])
+      visitType(typeNode)
   }
 
   // RFC-344 operation entrypoints expose descriptor factories whose invoke functions are deliberately executable; their

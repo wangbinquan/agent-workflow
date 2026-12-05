@@ -23,7 +23,10 @@ import type {
 } from '@/modules/task-execution/application/ports/taskExecutionTopology'
 import type { FusionWorkspaceEffects } from '@/modules/source-control/public/participants'
 import { describeEachProvider } from './helpers/eachProvider'
-import { TEST_RESOURCE_SCOPE_AUTHORIZATION } from './helpers/resourceScopeAuthority'
+import {
+  TEST_REPOSITORY_SCOPE_AUTHORIZATION,
+  TEST_RESOURCE_SCOPE_AUTHORIZATION,
+} from './helpers/resourceScopeAuthority'
 // RFC-319 CFG-45 —— 设置页把默认运行时改到另一行之后，**新任务**必须按新那一行派发。
 //
 // 由来：`POST /api/tasks` 的启动走一台在 daemon boot 时建好、之后一直服务每一次请求的长驻
@@ -235,6 +238,7 @@ describeEachProvider('RFC-381 CFG-45 fusion live configuration', (harness) => {
             db: harness.db,
             contexts: composeIdentityAccess(harness.db).contexts,
             authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,
+            repositoryScopes: TEST_REPOSITORY_SCOPE_AUTHORIZATION,
           }),
         })
         for (const index of [1, 2]) {

@@ -2,7 +2,7 @@ import { skillStagingPath } from '@/platform/content/locations/skill'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { and, eq } from 'drizzle-orm'
 import { BundleSkillPayloadSchema, IntentSkillPayloadSchema } from '@agent-workflow/shared'
-import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import type { CrewStationMutationFence } from '@/platform/crewstation/mutationFence'
 import type {
@@ -160,7 +160,7 @@ export function createDatabaseSkillArtifactOwners(
   }
   const intentPlan = (
     identity: SkillStage,
-    payloadInput: Parameters<IntentSkillArtifactOwner['planCreate']>[0]['payload'],
+    payloadInput: Parameters<IntentSkillArtifactOwner<PersistenceTx>['planCreate']>[0]['payload'],
   ) => {
     assertStage(identity)
     const payload = IntentSkillPayloadSchema.parse(payloadInput)
@@ -190,7 +190,7 @@ export function createDatabaseSkillArtifactOwners(
         return {
           ...publication,
           async commitInTransaction(
-            tx: Parameters<IntentSkillPublication['commitInTransaction']>[0],
+            tx: Parameters<IntentSkillPublication<PersistenceTx>['commitInTransaction']>[0],
             versionIndex: number,
           ) {
             if (fence) await fence.assertHeld(tx, fence.current())
@@ -204,7 +204,7 @@ export function createDatabaseSkillArtifactOwners(
       complete: () => publish(identity),
     }
   }
-  const intent: IntentSkillArtifactOwner = {
+  const intent: IntentSkillArtifactOwner<PersistenceTx> = {
     planCreate: async (request) =>
       intentPlan(
         { skillId: request.skillId, operationId: request.operationId, version: 1 },

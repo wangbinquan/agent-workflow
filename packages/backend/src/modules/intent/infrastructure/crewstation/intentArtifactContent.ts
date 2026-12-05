@@ -6,8 +6,10 @@ import type {
   IntentSkillArtifact,
 } from '../../application/ports/intentArtifactContent'
 
-export function createHostedIntentArtifactContent(
-  resources: HostedIntentResourceArtifacts,
+// Generic over the transaction the selected deployment binds: this content port never reaches the skill owner's
+// in-transaction commit (RFC-648), so it does not name a persistence type.
+export function createHostedIntentArtifactContent<Transaction>(
+  resources: HostedIntentResourceArtifacts<Transaction>,
 ): IntentArtifactContentPort {
   const identity = (artifact: IntentSkillArtifact, version: number) => {
     const value = { skillId: artifact.skillId, operationId: artifact.operationId, version }

@@ -350,3 +350,5 @@ export { mountRepoRoutes } from './inbound/http/repoRoutes'
 export { mountRepoGroupRoutes } from './inbound/http/repoGroupRoutes'
 export { mountCachedRepoRoutes } from './inbound/http/cachedRepoRoutes'
 export { mountAccountRepositoryTransportCredentialRoutes } from './inbound/http/accountRepositoryTransportCredentialRoutes'
+// RFC-648: memory's catalog takes the repository scope authorization from bootstrap.
+export { composeRepositoryScopeAuthorization } from './composition/repositoryScopeAuthorization'

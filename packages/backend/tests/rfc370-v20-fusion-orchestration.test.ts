@@ -53,6 +53,7 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { createAtomicApplyRecovery } from '@/platform/atomic-apply/convergence'
 import { composeSkillApplyRecoveryScene } from '../src/modules/resource-catalog/composition/skillApplyMaintenance'
 import {
+  TEST_REPOSITORY_SCOPE_AUTHORIZATION,
   resourceScopeAuthority,
   TEST_RESOURCE_SCOPE_AUTHORIZATION,
 } from './helpers/resourceScopeAuthority'
@@ -179,6 +180,7 @@ describeEachProvider(
           db,
           contexts: composeIdentityAccess(db).contexts,
           authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,
+          repositoryScopes: TEST_REPOSITORY_SCOPE_AUTHORIZATION,
         }),
         tasks: engine.tasks,
       })

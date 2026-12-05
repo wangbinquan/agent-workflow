@@ -59,6 +59,7 @@ import { createTaskExecutionPersistence } from '../src/modules/task-execution/co
 import { createTaskExecutionTestTopology } from './helpers/taskExecutionTestTopology'
 import { runtimeRegistryPersistence } from './helpers/runtimeRegistryPersistence'
 import {
+  TEST_REPOSITORY_SCOPE_AUTHORIZATION,
   resourceScopeAuthority,
   TEST_RESOURCE_SCOPE_AUTHORIZATION,
 } from './helpers/resourceScopeAuthority'
@@ -140,6 +141,7 @@ async function build(): Promise<Harness> {
     db,
     contexts: composeIdentityAccess(db).contexts,
     authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,
+    repositoryScopes: TEST_REPOSITORY_SCOPE_AUTHORIZATION,
   })
   return {
     db,

@@ -31,13 +31,8 @@ export interface WorkspaceExcludeProfileFactory {
 // NotFound / Forbidden 组装——两边的既有错误码与文案因此逐字不变。
 // ---------------------------------------------------------------------------
 
-// RFC-352 T9 —— 唯一 owner 工厂与事实读取器经 public 暴露（RFC-359 W4-D4 起读取器只有一份，两个 provider 共用）。
-// memory 是 `memory → source-control` 这条 DAG offered 边上的合法消费者，但**必须经 public**：
-// T8 落地时它直接 import 了 `application/` 与 `infrastructure/`，那是跨 context 深入内部，
-// RFC-317 R2 当场入账。这里补齐 public 出口，把那 4 条边变回正常的 offered 消费。
-export { createRepositoryScopeAuthorizationInTx } from '../application/repositoryScopeAuthorization'
-export type { RepositoryScopeExistenceReads } from '../application/repositoryScopeAuthorization'
-export { repositoryScopeExistenceReads } from '../infrastructure/repositoryScopeAuthorization'
+// RFC-648: the owner factory and the existence reads left the public; source-control's composition builds the participant
+// (`composeRepositoryScopeAuthorization`) and bootstrap hands it to memory's catalog binding.
 // RFC-593: the two local git repository operations other modules call directly — the node-run snapshot rollback
 // (task-execution's node rollback; the assembly root binds it for collaboration's review gate) and the worktree change
 // check (task-execution's canonical delta). Task-execution's deferred preparation reaches the rest through its own

@@ -9,6 +9,7 @@ import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { describeEachProvider } from './helpers/eachProvider'
 import {
+  TEST_REPOSITORY_SCOPE_AUTHORIZATION,
   resourceScopeAuthority,
   TEST_RESOURCE_SCOPE_AUTHORIZATION,
 } from './helpers/resourceScopeAuthority'
@@ -19,6 +20,7 @@ describeEachProvider('module contract — memory catalog', (harness) => {
       db: harness.db,
       contexts: composeIdentityAccess(harness.db).contexts,
       authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,
+      repositoryScopes: TEST_REPOSITORY_SCOPE_AUTHORIZATION,
     })
   }
 
@@ -130,6 +132,7 @@ describeEachProvider('module contract — memory catalog', (harness) => {
       db: harness.db,
       contexts: composeIdentityAccess(harness.db).contexts,
       authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,
+      repositoryScopes: TEST_REPOSITORY_SCOPE_AUTHORIZATION,
       testHooks: {
         afterWriteInTransaction: async () => {
           throw failure

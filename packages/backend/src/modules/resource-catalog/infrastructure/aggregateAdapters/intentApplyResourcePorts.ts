@@ -36,7 +36,7 @@ import { withAgentSidecarsFrom } from '../../domain/agentSidecarBackfill'
 import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import type { DirectAuthenticatedAuthority } from '@/modules/identity-access/public/participants'
-import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
 import {
   ForbiddenError,
   NotFoundError,
@@ -87,7 +87,7 @@ export interface IntentApplyResourcePortFactoryDependencies {
   readonly mcpLifecycle: McpTransactionLifecycle
   readonly pluginArtifacts: PostgresqlIntentPluginArtifactLifecycle
   readonly skillContentKind?: 'local-file' | 'database-bytes'
-  readonly skillArtifacts: PostgresqlIntentSkillArtifactLifecycle
+  readonly skillArtifacts: PostgresqlIntentSkillArtifactLifecycle<PersistenceTx>
   readonly id?: () => string
   readonly now?: () => number
   readonly committed?: (event: PostgresqlIntentResourceCommitEvent) => Promise<void> | void
@@ -113,9 +113,9 @@ interface PreparedPlugin {
 }
 
 interface PreparedSkill {
-  readonly stage: StagedArtifactCapability<PostgresqlIntentSkillStageResult>
+  readonly stage: StagedArtifactCapability<PostgresqlIntentSkillStageResult<PersistenceTx>>
   staged:
-    | (PostgresqlIntentSkillStageResult & {
+    | (PostgresqlIntentSkillStageResult<PersistenceTx> & {
         readonly contentKind?: 'local-file' | 'database-bytes'
       })
     | null
@@ -481,7 +481,7 @@ async function artifactsForPluginUpdate(
 function createSkillPort(
   options: IntentApplyResourceSessionOptions,
   db: PersistenceDb,
-  artifacts: PostgresqlIntentSkillArtifactLifecycle,
+  artifacts: PostgresqlIntentSkillArtifactLifecycle<PersistenceTx>,
   nextId: () => string,
   now: () => number,
   contentKind?: 'local-file' | 'database-bytes',

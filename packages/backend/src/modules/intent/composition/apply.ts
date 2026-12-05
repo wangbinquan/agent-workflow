@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 
-import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
 import {
   createIntentApplyEngine,
   type IntentApplyArtifactLifecycle,
@@ -55,7 +55,7 @@ export interface IntentApplyCompositionDependencies {
 /** Select the complete write and recovery family together at the bootstrap root. */
 export interface IntentArtifactSelection {
   readonly pluginArtifacts: IntentPluginArtifactOwner
-  readonly skillArtifacts: IntentSkillArtifactOwner
+  readonly skillArtifacts: IntentSkillArtifactOwner<PersistenceTx>
   readonly artifactContent: IntentArtifactContentPort
 }
 
@@ -66,7 +66,7 @@ export interface IntentArtifactSelection {
  */
 export interface LocalIntentResourceArtifacts {
   readonly pluginArtifacts: IntentPluginArtifactOwner
-  readonly skillArtifacts: IntentSkillArtifactOwner
+  readonly skillArtifacts: IntentSkillArtifactOwner<PersistenceTx>
   readonly skillArtifactCompensation: PostgresqlSkillArtifactCompensation
 }
 

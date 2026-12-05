@@ -4,6 +4,7 @@
 // 可见性与管理权由中立 participant 在同一事务里回答；scope 迁移把两个 participant 与 OCC 收在一个事务里
 // （含测试缝下的回滚）；融合 participant 的选中 / 定序 / provenance 与仓库 scope 的存在性。
 
+import { composeRepositoryScopeAuthorization } from '@/modules/source-control/composition'
 import { agentFixture, readWorkflowFixtures, workflowFixture } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -27,10 +28,6 @@ import {
 } from '@/modules/memory/composition'
 import type { MemoryScopeAuthority } from '@/modules/memory/public/queries'
 import { composeResourceScopeAccessParticipant } from '@/modules/resource-catalog/composition/resourceScopeAuthorization'
-import {
-  createRepositoryScopeAuthorizationInTx,
-  repositoryScopeExistenceReads,
-} from '@/modules/source-control/public/participants'
 import { MEMORY_CHANNEL, memoryBroadcaster, resetBroadcastersForTests } from '@/ws/broadcaster'
 import { describeEachProvider } from './helpers/eachProvider'
 
@@ -174,6 +171,7 @@ describeEachProvider('RFC-359 W4-D4 —— memory 目录与 participants', (harn
       db: harness.db,
       contexts,
       authorization: composeResourceScopeAccessParticipant(),
+      repositoryScopes: composeRepositoryScopeAuthorization(),
       ...(testHooks === undefined ? {} : { testHooks }),
     })
     return { catalog, contextFor }
@@ -597,7 +595,7 @@ describeEachProvider('RFC-359 W4-D4 —— memory 目录与 participants', (harn
       createdAt: NOW,
     })
     await insertOne(db, repoGroups, { id: groupId, name: groupId, createdAt: NOW, updatedAt: NOW })
-    const repositories = createRepositoryScopeAuthorizationInTx(repositoryScopeExistenceReads)
+    const repositories = composeRepositoryScopeAuthorization()
     const facts = await harness.session.transaction(async (tx) => ({
       repo: await repositories.exists(tx, { kind: 'repo', id: repoId }),
       missingRepo: await repositories.exists(tx, { kind: 'repo', id: 'nope' }),

@@ -69,6 +69,7 @@ import { createFileFusionWorkspaceEffects } from '../src/modules/source-control/
 import { createTaskExecutionTestTopology } from './helpers/taskExecutionTestTopology'
 import { installTaskLifecycleAfterCommitTestPump } from './helpers/taskLifecycleCommittedEvents'
 import {
+  TEST_REPOSITORY_SCOPE_AUTHORIZATION,
   resourceScopeAuthority,
   TEST_RESOURCE_SCOPE_AUTHORIZATION,
 } from './helpers/resourceScopeAuthority'
@@ -204,6 +205,7 @@ async function build(): Promise<H> {
     db,
     contexts: composeIdentityAccess(db).contexts,
     authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,
+    repositoryScopes: TEST_REPOSITORY_SCOPE_AUTHORIZATION,
   })
   const binaryOverride = makeClarifyStub(tmp)
   const depsWith = (

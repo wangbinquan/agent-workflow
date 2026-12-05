@@ -28,7 +28,10 @@ import { loadInjectableMemories } from '../src/modules/memory/application/inject
 import { sqliteMemoryInjectionStore } from './helpers/memoryInjection'
 import { createUser } from './helpers/userFixture'
 import { MEMORY_CHANNEL, memoryBroadcaster, resetBroadcastersForTests } from '../src/ws/broadcaster'
-import { TEST_RESOURCE_SCOPE_AUTHORIZATION } from './helpers/resourceScopeAuthority'
+import {
+  TEST_REPOSITORY_SCOPE_AUTHORIZATION,
+  TEST_RESOURCE_SCOPE_AUTHORIZATION,
+} from './helpers/resourceScopeAuthority'
 
 const NOW = 1_789_747_212_066
 
@@ -46,6 +49,7 @@ function moveMemory(
     db,
     contexts,
     authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,
+    repositoryScopes: TEST_REPOSITORY_SCOPE_AUTHORIZATION,
     ...(hooks === undefined ? {} : { testHooks: hooks }),
   }).commands.move(context, id, input)
 }

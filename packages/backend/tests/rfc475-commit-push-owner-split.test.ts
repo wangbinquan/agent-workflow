@@ -358,8 +358,23 @@ describe('RFC-475 —— source-control 的发布合同', () => {
     const NEW = /WorkspaceChange|WorkspaceWrite|RepositoryPublicationLog|workspaceChangePublication/
     const findings = publicSurfaceViolations(units)
     expect(findings.filter((line) => NEW.test(line))).toEqual([])
-    // Positive control: the corpus does reach source-control's public roots (its known findings show up).
-    expect(findings.some((line) => line.startsWith('modules/source-control/'))).toBe(true)
+    // RFC-648: source-control's public surface has no deviation left, so the whole result is empty.
+    expect(findings).toEqual([])
+    // Positive control: the corpus does reach source-control's public roots — a fabricated open member appended to its
+    // real public/types.ts is reported under that root.
+    const scTypes = BACKEND_PREFIX + SC + 'public/types.ts'
+    const reached = units.map((unit) =>
+      unit.path === scTypes
+        ? sourceUnit(
+            unit.path,
+            unit.source.text + '\nexport interface ReachProbe { readonly x: unknown }\n',
+          )
+        : unit,
+    )
+    expect(units.some((unit) => unit.path === scTypes)).toBe(true)
+    expect(publicSurfaceViolations(reached)).toEqual([
+      'modules/source-control/public/types.ts#ReachProbe: unsafe/open type UnknownKeyword',
+    ])
     // Negative control: the same judgement reports a function-typed property and a platform persistence handle
     // (RFC-604: the platform logger itself is a designated contract interface, so it is no longer the probe).
     const probe = [

@@ -13,7 +13,10 @@ import { composeApplicationConfigurationBinding } from '@/modules/system-operati
 import { composeDevelopmentPurposeRoot } from '@/bootstrap/developmentPurposeRoot'
 import { standaloneSelections } from '@/bootstrap/standalone'
 import { taskExecutionResourceBinding } from './integrationTriggerResourceBinding'
-import { TEST_RESOURCE_SCOPE_AUTHORIZATION } from './resourceScopeAuthority'
+import {
+  TEST_REPOSITORY_SCOPE_AUTHORIZATION,
+  TEST_RESOURCE_SCOPE_AUTHORIZATION,
+} from './resourceScopeAuthority'
 import { createFileSkillContentBinding } from '@/modules/resource-catalog/composition/skillContentBinding'
 import { createTaskExecutionTestModule } from './taskExecutionModule'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
@@ -94,6 +97,7 @@ export function integrationBundleFixture(
       db,
       contexts: identityAccess.contexts,
       authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,
+      repositoryScopes: TEST_REPOSITORY_SCOPE_AUTHORIZATION,
     }),
     tasks: {
       launch: async () => {

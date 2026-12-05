@@ -1,3 +1,4 @@
+import { composeRepositoryScopeAuthorization } from '@/modules/source-control/composition'
 import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
 import { createNodeRunQueries, createNodeOutputQueries } from '@/modules/task-execution/composition'
 import {
@@ -105,6 +106,7 @@ describeEachProvider('RFC-359 W12 —— composition binding contracts', (harnes
       catalogBinding: {
         contexts: composeIdentityAccess(harness.db).contexts,
         authorization: composeResourceScopeAccessParticipant(),
+        repositoryScopes: composeRepositoryScopeAuthorization(),
       },
     }
     // Every entry must typecheck without a cast or a catalog-presence check.

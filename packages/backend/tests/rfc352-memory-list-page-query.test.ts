@@ -20,7 +20,10 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { composeIdentityAccess } from '../src/modules/identity-access/composition'
 import { composeMemoryCatalogOperations } from '../src/modules/memory/composition'
 import type { MemoryCatalogOperations } from '../src/modules/memory/public/operations'
-import { TEST_RESOURCE_SCOPE_AUTHORIZATION } from './helpers/resourceScopeAuthority'
+import {
+  TEST_REPOSITORY_SCOPE_AUTHORIZATION,
+  TEST_RESOURCE_SCOPE_AUTHORIZATION,
+} from './helpers/resourceScopeAuthority'
 
 function actorOfRole(role: 'admin' | 'user', id = `u_${role}`): Actor {
   return buildActor({
@@ -34,6 +37,7 @@ function catalogOf(db: PersistenceDb): MemoryCatalogOperations {
     db,
     contexts: composeIdentityAccess(db).contexts,
     authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,
+    repositoryScopes: TEST_REPOSITORY_SCOPE_AUTHORIZATION,
   })
 }
 

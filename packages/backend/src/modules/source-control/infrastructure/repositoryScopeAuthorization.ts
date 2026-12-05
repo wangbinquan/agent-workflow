@@ -27,5 +27,6 @@ const reads: RepositoryScopeExistenceReads<PersistenceTx> = {
 
 // 导出的是**事实读取器**，不是 capability——名字也不叫 `create*`：capability-forge 守卫按
 // 「返回敏感类型且名为 create/mint」判定 owner 工厂，而 owner 工厂必须唯一。
-// 装配方拿它去调 `createRepositoryScopeAuthorizationInTx` 铸能力。
+// source-control 的 composition（`composeRepositoryScopeAuthorization`，RFC-648）拿它去调 `createRepositoryScopeAuthorizationInTx`
+// 铸能力，bootstrap 再把能力交给 memory 的目录绑定；它不在 public 上。
 export const repositoryScopeExistenceReads: RepositoryScopeExistenceReads<PersistenceTx> = reads

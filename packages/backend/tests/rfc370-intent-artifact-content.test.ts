@@ -42,6 +42,7 @@ import type {
 import type { IntentArtifactStage } from '@/modules/resource-catalog/application/intent/artifactOwners'
 import { encodeSkillToken } from '@/modules/resource-catalog/application/skills/skillToken'
 import { createLogger } from '@/platform/logging/logger'
+import type { PersistenceTx } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import {
   composeStandaloneIntentApply,
@@ -211,7 +212,7 @@ describeEachProvider('RFC-370 selected Intent artifact content', (harness) => {
     compensate(): Promise<void>
     rollForward(): Promise<void>
     complete(): Promise<void>
-  }): { skill: IntentSkillArtifactOwner; plugin: IntentPluginArtifactOwner } {
+  }): { skill: IntentSkillArtifactOwner<PersistenceTx>; plugin: IntentPluginArtifactOwner } {
     function stage<TResult>(
       artifact: IntentApplyArtifact,
       result: TResult,

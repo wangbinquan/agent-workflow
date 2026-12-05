@@ -4604,7 +4604,7 @@
       "corpusScanner": true,
       "file": "packages/backend/tests/rfc646-public-surface-deviations-closed-boundary.test.ts",
       "id": "rfc646-public-surface-deviations-closed-boundary",
-      "lines": 192,
+      "lines": 188,
       "mechanism": "ast",
       "minCorpusFiles": 2501,
       "negativeFixture": true,
@@ -4619,6 +4619,18 @@
       "lines": 290,
       "mechanism": "ast",
       "minCorpusFiles": 5,
+      "negativeFixture": true,
+      "runner": "bun"
+    },
+    {
+      "assertsAbsence": true,
+      "classified": true,
+      "corpusScanner": true,
+      "file": "packages/backend/tests/rfc648-public-transaction-handles-provider-bound-boundary.test.ts",
+      "id": "rfc648-public-transaction-handles-provider-bound-boundary",
+      "lines": 415,
+      "mechanism": "ast",
+      "minCorpusFiles": 3001,
       "negativeFixture": true,
       "runner": "bun"
     },

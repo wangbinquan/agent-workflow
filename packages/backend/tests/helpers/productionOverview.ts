@@ -27,7 +27,10 @@ import { composeSystemOverviewQuery } from '../../src/modules/system-operations/
 import type { SystemOverviewQuery } from '../../src/modules/system-operations/application/overview'
 import { createTaskOverviewQuery } from '../../src/modules/task-execution/composition/taskOverview'
 import { assertNotBuiltin } from '../../src/modules/resource-catalog/domain/systemResources'
-import { TEST_RESOURCE_SCOPE_AUTHORIZATION } from './resourceScopeAuthority'
+import {
+  TEST_REPOSITORY_SCOPE_AUTHORIZATION,
+  TEST_RESOURCE_SCOPE_AUTHORIZATION,
+} from './resourceScopeAuthority'
 
 /** 概览是纯读端口；调度任务 runtime 的写能力在这条路径上永远不会被触到。 */
 function unusedCapability(): never {
@@ -62,6 +65,7 @@ export function createProductionOverviewQuery(
       db,
       contexts: identityAccess.contexts,
       authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,
+      repositoryScopes: TEST_REPOSITORY_SCOPE_AUTHORIZATION,
     }),
     tasks: createTaskOverviewQuery(db),
   })

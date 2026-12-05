@@ -22,7 +22,10 @@ import {
 } from '../src/modules/memory/composition'
 import { composeIdentityAccess } from '../src/modules/identity-access/composition'
 import { databaseSessionFor } from '../src/platform/persistence/databaseTransaction'
-import { TEST_RESOURCE_SCOPE_AUTHORIZATION } from './helpers/resourceScopeAuthority'
+import {
+  TEST_REPOSITORY_SCOPE_AUTHORIZATION,
+  TEST_RESOURCE_SCOPE_AUTHORIZATION,
+} from './helpers/resourceScopeAuthority'
 import { describeEachProvider } from './helpers/eachProvider'
 import {
   createManagedSkill,
@@ -203,6 +206,7 @@ describeEachProvider('RFC-101 memory fusion and skill restore', (harness) => {
           db: h.db,
           contexts: composeIdentityAccess(h.db).contexts,
           authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,
+          repositoryScopes: TEST_REPOSITORY_SCOPE_AUTHORIZATION,
         }).commands.patch(a, { title: 'new title' })
       } catch (err) {
         code = (err as { code?: string }).code

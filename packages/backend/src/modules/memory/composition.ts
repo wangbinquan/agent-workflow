@@ -46,6 +46,7 @@ import type { MemoryOperations } from './application/memoryOperationContracts'
 import type { MemoryInjectionQueries } from './application/memoryOperationContracts'
 import type { MemoryCatalogOperations } from './public/operations'
 import type { DirectCommandContextFactory } from '@/modules/identity-access/public/participants'
+import type { RepositoryScopeAuthorizationInTx } from '@/modules/source-control/public/participants'
 import type { EnqueueMemoryDistillJobInput } from './public/commands'
 import type { MemoryDistillWorkerOptions } from './application/memoryOperationContracts'
 import {
@@ -140,10 +141,14 @@ export function composeMemoryInjectionQueriesFor(
 }
 export {}
 
-/** 目录绑定：identity-access 的命令上下文工厂 + resource-catalog 的 scope 访问 participant（两个 provider 同一份）。 */
+/**
+ * 目录绑定：identity-access 的命令上下文工厂 + resource-catalog 的 scope 访问 participant + source-control 的仓库 / 仓库组 scope
+ * 授权 participant（RFC-648 起由 source-control 的 composition 构造、bootstrap 交入；两个 provider 同一份）。
+ */
 export interface MemoryCatalogBinding {
   readonly contexts: DirectCommandContextFactory
   readonly authorization: MemoryResourceScopeAccessParticipant<PersistenceTx>
+  readonly repositoryScopes: RepositoryScopeAuthorizationInTx<PersistenceTx>
   readonly testHooks?: MemoryCatalogTestHooks
 }
 

@@ -382,10 +382,11 @@ const PUBLIC_SURFACE_DEBT: readonly string[] = [
   // authority port spells its optional groups as a closed mapped type and names the unsubscribe it returns (RFC-402's
   // callable-interface form).
   // RFC-647: the WebSocket credential is a branded platform handle (OpaqueIdentity, a designated contract type) the two
-  // issuing adapters key their own data by — one entry settled. The two below (transaction handles) are RFC-648's.
+  // issuing adapters key their own data by — one entry settled.
+  // RFC-648: the last two (transaction handles) settled — resource-catalog's skill artifact contracts take the transaction
+  // type as a parameter, and source-control's composition builds the repository scope participant bootstrap hands to memory.
   // RFC-552: the fusion persistence port left knowledge-evolution's public with the maintenance functions (no other module
   // read it); its `Partial` patch is no longer a public deviation.
-  'modules/resource-catalog/application/intent/artifactOwners.ts#IntentSkillArtifactOwner: forbidden type import @/platform/persistence/persistenceDb#PersistenceTx',
   // RFC-568: the two execution resource query factories left the public — bootstrap hands them to Task Execution, Intent
   // and Knowledge Evolution as factory references; two entries settled.
   // RFC-567: the SQL fragment `workflowNameExpression` left the public — bootstrap takes it from resource-catalog's
@@ -406,7 +407,6 @@ const PUBLIC_SURFACE_DEBT: readonly string[] = [
   // RFC-565: `readHostedWorkspaceOwnerForBusinessTask`, `existingRepositoryIds` and the fragment `repositoryExistsExpression`
   // left the public — bootstrap takes them from source-control's composition and hands over reads bound to the root handle
   // (and the fragment to Task Execution's knowledge read); five entries settled.
-  'modules/source-control/infrastructure/repositoryScopeAuthorization.ts#repositoryScopeExistenceReads: forbidden type import @/platform/persistence/persistenceDb#PersistenceTx',
   // RFC-593: util/git.ts became source-control's own infrastructure, so the WorktreeCleanupProvenance import is no longer a
   // legacy type import; one entry settled.
   // RFC-552: visible once the operations exemption narrowed — the repository workspace store and its credential sealing

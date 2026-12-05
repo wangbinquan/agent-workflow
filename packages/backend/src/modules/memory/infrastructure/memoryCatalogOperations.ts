@@ -30,10 +30,6 @@ import { actorFromAccount } from '../application/actorFromAccount'
 import type { ResourceAccess } from '@agent-workflow/shared'
 import { listMemoryPage, type MemoryPageRow } from '../application/listPage'
 import type { MemoryPageAnchor } from '../domain/listPagination'
-import {
-  createRepositoryScopeAuthorizationInTx,
-  repositoryScopeExistenceReads,
-} from '@/modules/source-control/public/participants'
 import type {
   RepositoryScopeAuthorizationInTx,
   RepositoryScopeTarget,
@@ -316,6 +312,7 @@ export function composeMemoryCatalogOperations(input: {
   readonly db: PersistenceDb
   readonly contexts: DirectCommandContextFactory
   readonly authorization: MemoryResourceScopeAccessParticipant<MemoryTransaction>
+  readonly repositoryScopes: RepositoryScopeAuthorizationInTx<MemoryTransaction>
   readonly testHooks?: MemoryCatalogTestHooks
 }): MemoryCatalogOperations {
   const session = databaseSessionFor(input.db)
@@ -325,8 +322,8 @@ export function composeMemoryCatalogOperations(input: {
    * 取一条 scope 的授权事实。平台 scope 不查资源访问档（查了也用不上），
    * 与 SQLite 侧保持相同的查询次数。判定本身在 `domain/scopeAuthorization.ts`。
    */
-  // RFC-352 T4：source-control 的 repository/group scope 授权 participant，装配一次。
-  const repositoryScopes = createRepositoryScopeAuthorizationInTx(repositoryScopeExistenceReads)
+  // RFC-648: source-control's repository/group scope participant arrives through the catalog binding.
+  const repositoryScopes = input.repositoryScopes
 
   const readScopeAuthorizationFacts = async (
     authority: MemoryScopeAuthority,

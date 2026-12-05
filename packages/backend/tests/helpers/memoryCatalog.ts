@@ -11,7 +11,10 @@ import {
   type MemoryCatalogTestHooks,
 } from '../../src/modules/memory/composition'
 import type { MemoryCatalogOperations } from '../../src/modules/memory/public/operations'
-import { TEST_RESOURCE_SCOPE_AUTHORIZATION } from './resourceScopeAuthority'
+import {
+  TEST_REPOSITORY_SCOPE_AUTHORIZATION,
+  TEST_RESOURCE_SCOPE_AUTHORIZATION,
+} from './resourceScopeAuthority'
 
 export function memoryCatalogOf(
   // RFC-359：入参就是中立库。下面两个 composer 收的都是 `PersistenceDb`，
@@ -23,6 +26,7 @@ export function memoryCatalogOf(
     db,
     contexts: composeIdentityAccess(db).contexts,
     authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,
+    repositoryScopes: TEST_REPOSITORY_SCOPE_AUTHORIZATION,
     ...(testHooks === undefined ? {} : { testHooks }),
   })
 }

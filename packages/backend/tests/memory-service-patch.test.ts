@@ -21,7 +21,10 @@ import {
   type MemoryCatalogTestHooks,
 } from '../src/modules/memory/composition'
 import { composeIdentityAccess } from '../src/modules/identity-access/composition'
-import { TEST_RESOURCE_SCOPE_AUTHORIZATION } from './helpers/resourceScopeAuthority'
+import {
+  TEST_REPOSITORY_SCOPE_AUTHORIZATION,
+  TEST_RESOURCE_SCOPE_AUTHORIZATION,
+} from './helpers/resourceScopeAuthority'
 import { MEMORY_CHANNEL, memoryBroadcaster, resetBroadcastersForTests } from '../src/ws/broadcaster'
 import type { MemoryPatchRequest, MemoryWsMessage } from '@agent-workflow/shared'
 
@@ -30,6 +33,7 @@ function memoryCatalogOf(db: PersistenceDb, testHooks?: MemoryCatalogTestHooks) 
     db,
     contexts: composeIdentityAccess(db).contexts,
     authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,
+    repositoryScopes: TEST_REPOSITORY_SCOPE_AUTHORIZATION,
     ...(testHooks === undefined ? {} : { testHooks }),
   })
 }

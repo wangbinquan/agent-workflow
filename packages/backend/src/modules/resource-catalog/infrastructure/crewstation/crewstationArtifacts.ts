@@ -1,5 +1,6 @@
 // RFC-370 — the hosted Resource Catalog artifact store selection, shared by
 // HTTP, Intent and maintenance. Assembly only.
+import type { PersistenceTx } from '@/platform/persistence/persistenceDb'
 import type { HostedIntentResourceArtifacts } from '../../public/participants'
 import { createHostedPluginGenerations } from './pluginGenerations'
 import { createHostedPluginArtifactOwners } from './pluginArtifacts'
@@ -51,7 +52,7 @@ export function composeCrewStationResourceArtifacts(
       }
     },
   }
-  const intent: HostedIntentResourceArtifacts = {
+  const intent: HostedIntentResourceArtifacts<PersistenceTx> = {
     pluginArtifacts: plugins.intent,
     skillArtifacts: skills.intent,
     async pluginExists(reference) {

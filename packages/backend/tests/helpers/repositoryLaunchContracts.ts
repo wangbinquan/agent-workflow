@@ -11,8 +11,6 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { DatabaseSession } from '@/platform/persistence/databaseTransaction'
 import type { RequestAuthority } from '@/modules/identity-access/public/participants'
 import {
-  createRepositoryScopeAuthorizationInTx,
-  repositoryScopeExistenceReads,
   type RepositoryLaunchSnapshotInTx,
   type RepositoryPreparationEffectCapability,
   type RepositoryPreparationParticipant,
@@ -32,7 +30,10 @@ import type {
   TaskWorkspaceReadPort,
   WorkspaceReadCapability,
 } from '@/modules/task-execution/application/ports/workspaceLaunch'
-import { composeRepositoryWorkspaceStore } from '@/modules/source-control/composition'
+import {
+  composeRepositoryScopeAuthorization,
+  composeRepositoryWorkspaceStore,
+} from '@/modules/source-control/composition'
 import { ensureCachedRepoIdentity } from '@/modules/source-control/infrastructure/local/repositoryMirrorCache'
 import { listWorktreeDir, readWorktreeFile } from './workspaceDisplay'
 import {
@@ -53,7 +54,7 @@ export function repositoryLaunchContracts(input: {
   appHome: string
   authority: RequestAuthority
 }) {
-  const scope = createRepositoryScopeAuthorizationInTx(repositoryScopeExistenceReads)
+  const scope = composeRepositoryScopeAuthorization()
   const sealed = new Map<
     SealedPublicRepositorySourceRef,
     { cachedRepoId: string; requestedRef?: string }

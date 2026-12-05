@@ -1,3 +1,4 @@
+import { composeRepositoryScopeAuthorization } from '@/modules/source-control/composition'
 import { createDigitalEmployeeIntegrationTriggerParticipantIn } from '@/modules/digital-employee/composition'
 // RFC-359 W7 —— Resource Catalog / Identity Access / Auth / Memory / System Operations 的 provider
 // 组合根：**真的构造 + 真的驱动**（口径与 `rfc359-w7-integration-composition-roots.test.ts` 同）。
@@ -328,6 +329,7 @@ describeEachProvider('RFC-359 W7 —— Identity Access / Auth / Memory 组合�
       db: harness.db,
       contexts: composeIdentityAccess(harness.db).contexts,
       authorization: composeResourceScopeAccessParticipant(),
+      repositoryScopes: composeRepositoryScopeAuthorization(),
     })
     expect(await catalog.queries.list()).toEqual([])
     expect(await catalog.queries.getById(`mem_${ulid()}`)).toBeNull()

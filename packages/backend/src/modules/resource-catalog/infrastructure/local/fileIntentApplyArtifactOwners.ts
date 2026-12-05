@@ -1,4 +1,4 @@
-import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
 import { currentFileSkillReference, readFileSkillReference } from './fileSkillReferences'
 // RFC-355 T6（RFC-294 W4-E4a）—— 本文件自 `modules/intent/infrastructure/` 迁来。
 //
@@ -85,7 +85,7 @@ interface SkillStageState {
   readonly stagingDirectory: string
   readonly candidateDirectory: string
   readonly operationId: string
-  staged: IntentSkillPublication | null
+  staged: IntentSkillPublication<PersistenceTx> | null
   published: boolean
 }
 
@@ -121,7 +121,7 @@ function createSkillStage(input: {
   readonly version: number
   readonly payload: IntentSkillPayload
   readonly copyCurrent: boolean
-}): Awaited<ReturnType<IntentSkillArtifactOwner['planCreate']>> {
+}): Awaited<ReturnType<IntentSkillArtifactOwner<PersistenceTx>['planCreate']>> {
   const liveDirectory = skillFilesAbs(input.appHome, input.skillId)
   const versionDirectory = skillVersionAbs(input.appHome, input.skillId, input.version)
   const stagingDirectory = opStagedDir(liveDirectory, input.operationId)
@@ -176,7 +176,7 @@ function createSkillStage(input: {
         writeSkillTree(stagingDirectory, input.payload)
         copyRegularTree(stagingDirectory, candidateDirectory)
         const contentHash = hashRegularFileTree(candidateDirectory)
-        const result: IntentSkillPublication = Object.freeze({
+        const result: IntentSkillPublication<PersistenceTx> = Object.freeze({
           managedPath: skillFilesRel(input.skillId),
           filesPath: skillVersionRelPath(input.skillId, input.version),
           contentHash,
@@ -215,8 +215,8 @@ function createSkillStage(input: {
 export function createFileIntentSkillArtifactOwner(input: {
   readonly db: PersistenceDb
   readonly appHome: string
-}): IntentSkillArtifactOwner {
-  const lifecycle: IntentSkillArtifactOwner = {
+}): IntentSkillArtifactOwner<PersistenceTx> {
+  const lifecycle: IntentSkillArtifactOwner<PersistenceTx> = {
     async planCreate(request) {
       return createSkillStage({
         db: input.db,

@@ -6,6 +6,7 @@ import {
   createTaskKnowledgeQueries,
 } from '@/modules/task-execution/composition'
 import {
+  composeRepositoryScopeAuthorization,
   createRepositoryIdentityQueries,
   repositoryExistsExpression,
 } from '@/modules/source-control/composition'
@@ -59,6 +60,7 @@ export function composeDaemonMemoryModules(
     catalogBinding: {
       contexts: input.contexts,
       authorization: composeResourceScopeAccessParticipant(),
+      repositoryScopes: composeRepositoryScopeAuthorization(),
     },
   })
   const memoryCatalog = memoryOperations.catalog

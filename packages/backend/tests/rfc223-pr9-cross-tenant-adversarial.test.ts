@@ -74,6 +74,7 @@ import { runGit } from '../src/platform/execution/local/gitProcess'
 import { resetBroadcastersForTests } from '../src/ws/broadcaster'
 import { createTaskExecutionTestTopology } from './helpers/taskExecutionTestTopology'
 import {
+  TEST_REPOSITORY_SCOPE_AUTHORIZATION,
   resourceScopeAuthority,
   TEST_RESOURCE_SCOPE_AUTHORIZATION,
 } from './helpers/resourceScopeAuthority'
@@ -388,6 +389,7 @@ describe('RFC-223 PR-9 cross-tenant same-name adversarial suite', () => {
           db,
           contexts: composeIdentityAccess(db).contexts,
           authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,
+          repositoryScopes: TEST_REPOSITORY_SCOPE_AUTHORIZATION,
         }),
         tasks: composeTestFusionTasks({
           db,

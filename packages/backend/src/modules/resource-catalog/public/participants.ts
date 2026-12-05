@@ -52,9 +52,9 @@ export interface HostedSkillStageIdentity {
 }
 
 /** RFC-370: hosted Resource Catalog artifact owners consumed by Intent apply. */
-export interface HostedIntentResourceArtifacts {
+export interface HostedIntentResourceArtifacts<Transaction> {
   readonly pluginArtifacts: HostedIntentPluginArtifactOwner
-  readonly skillArtifacts: HostedIntentSkillArtifactOwner
+  readonly skillArtifacts: HostedIntentSkillArtifactOwner<Transaction>
   pluginExists(reference: string): Promise<boolean>
   discardPlugin(reference: string): Promise<void>
   stageSkillReference(identity: HostedSkillStageIdentity): string

@@ -28,7 +28,7 @@ import type {
   IntentSkillArtifactOwner,
   ResourceRequestContext,
 } from '../../src/modules/resource-catalog/public/participants'
-import type { PersistenceDb } from '../../src/platform/persistence/persistenceDb'
+import type { PersistenceDb, PersistenceTx } from '../../src/platform/persistence/persistenceDb'
 import type { Logger } from '../../src/platform/logging/logger'
 
 /** The artifact lifecycle the compositions used to build (plugins under `appHome/plugins` unless a test names the directory). */
@@ -63,7 +63,7 @@ export function composeStandaloneIntentApply(input: {
   readonly appHome: string
   readonly aclIdentities?: ResourceCatalogAclIdentityReadPort
   readonly pluginArtifacts?: IntentPluginArtifactOwner
-  readonly skillArtifacts?: IntentSkillArtifactOwner
+  readonly skillArtifacts?: IntentSkillArtifactOwner<PersistenceTx>
   readonly artifactContent?: IntentArtifactContentPort
   readonly legacySkillArtifacts?: LegacyIntentSkillArtifactCompat
 }) {
