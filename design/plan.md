@@ -673,6 +673,7 @@ v1 后续的产品 / 技术变更以 RFC 形式落档在 `design/RFC-NNN-{slug}/
 | [RFC-640](./RFC-640-http-operation-machinery-into-platform/proposal.md) | HTTP 操作机制归 platform/http（RFC-294 S14 第三步）：`routes/registry.ts`、`routes/operationRoute.ts` 迁入 `platform/http`；新增 platform 的请求主体中立合同，`platform/` 不再取 legacy `auth/`；`routes/operationAuthority.ts` 的三个授权函数归 identity-access 的 `public/participants`。无用户可见变化。 | Done |
 | [RFC-641](./RFC-641-resource-acl-endpoints-into-resource-catalog/proposal.md) | 资源 ACL 端点挂载归 resource-catalog（RFC-294 S14 第四步）：`routes/resourceAcl.ts` 迁入 resource-catalog 的 `inbound/http`，`routes/` 清空；code-capability 改为注入 ACL 路由绑定（与开发配置同一形状）；按目录读 `routes/` 的用例改为容忍目录不存在。无用户可见变化。 | Done |
 | [RFC-642](./RFC-642-legacy-actor-retirement/proposal.md) | 退役 legacy `auth/actor.ts`（RFC-294 S14 第五步）：`Actor` 类型换成 identity-access 已有的 public `AuthenticatedAuthoritySnapshot`；`actorOf` / `tryActorOf` 换成 `platform/http` 的泛型取用函数；`buildActor` 不再在生产代码里共享（memory 改为私有组合，用例改用助手）。无用户可见变化。 | Done |
+| [RFC-643](./RFC-643-token-read-redaction-by-owner/proposal.md) | 令牌读面脱敏按归属拆出 legacy `auth/tokenRedaction.ts`（RFC-294 S14 第六步）：共用规则（遮蔽标记、MCP 记录遮蔽、通道轴、工作流定义读镜头）进 shared；出口序列化归 resource-catalog 与 task-execution 的 domain；identity-access 收回三个临时 public 值；`auth/` 清空。无用户可见变化。 | Draft |
 
 > RFC-310 OS 历史实施快照（2026-08-21，PR-19 阶段；**不再作为当前状态入口**）：
 > 目标产品已收敛为可程序化扩展的“数字员工操作系统”。proposal/design §0A 新增通用 `digital-employee`、`event-center`

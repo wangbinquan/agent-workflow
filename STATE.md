@@ -1,3 +1,13 @@
+## 2026-12-05 RFC-643 令牌读面脱敏按归属拆出 legacy `auth/tokenRedaction.ts`（Draft：三件套已写、设计门待跑；`design/RFC-643-token-read-redaction-by-owner/`）
+
+- **来由**：RFC-294 S14 第六步。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
+- **范围**（design §0）：
+  - 共用规则进 `@agent-workflow/shared` 的 `tokenReadRedaction.ts`：遮蔽标记、MCP 记录遮蔽、通道轴、工作流定义读镜头；
+  - 出口序列化归 owner：resource-catalog 的 domain（MCP、插件、工作流与回执），task-execution 的 domain（任务、节点事件、stdout，
+    WebSocket 重放经模块根取同一个函数）；`mcp/server.ts` 直接用 platform 的字符串脱敏；
+  - identity-access 撤回 RFC-639 为它转出的三个 public 值。
+- **规模**：生产侧约 10 个文件、用例约 10 个文件。预期 legacy 横向文件 12 → 11，`auth/` 清空。
+
 ## 2026-12-05 RFC-642 退役 legacy `auth/actor.ts`（Done；`9e1891434`；`design/RFC-642-legacy-actor-retirement/`）
 
 - **来由**：RFC-294 S14 第五步。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
