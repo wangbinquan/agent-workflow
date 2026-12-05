@@ -1,4 +1,12 @@
-## 2026-12-05 RFC-648 public 面余下两处事务句柄由提供方绑定（In Progress：实现与用例已写完，设计门与实现门已过，待 CI；`design/RFC-648-public-transaction-handles-provider-bound/`）
+## 2026-12-05 RFC-649 WebSocket 连接登记与重新校验改为组合根实例（Draft；`design/RFC-649-websocket-connections-instance/`）
+
+- **来由**：RFC-294 S14 第十二步（plan S14 第 3 项的前一半：6 条待迁单例改为组合根构造的实例；`ws/` 迁入 platform 归 RFC-650）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
+- **范围**（design §0）：`createWebSocketConnections()` 实例持有连接集、撤销代数、关闭顺序、重扫与撤销端口（`revoked` / `revokedAndWait` /
+  `authorityChanged`）；registry 的过期处理改为连接数据上的生命周期槽；`buildWebSocketAdapter` 收实例；bootstrap 建实例并交端口，resource-catalog
+  与 collaboration 以自有端口（`ResourceAclChangeNotice`、`TaskMembershipRealtimeRevalidation`）宣告变更。
+- **预期计数**：待迁单例 9 → 3，其余不升。
+- **接手须知**：设计门进行中；其后 RFC-650（`ws/` 迁入 `platform/websocket/`）、S14 第 8 项（其余 3 条待迁单例）与退出门。
+## 2026-12-05 RFC-648 public 面余下两处事务句柄由提供方绑定（Done；`0a178e7d6`；`design/RFC-648-public-transaction-handles-provider-bound/`）
 
 - **来由**：RFC-294 S14 第十一步（plan S14 第 6 项的最后两条）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
 - **范围**（design §0）：resource-catalog 的 `IntentSkillPublication` / `IntentSkillArtifactOwner` / `HostedIntentResourceArtifacts` 按事务类型泛型，
@@ -9,6 +17,7 @@
 - **两道门**：设计门生产设计无阻断，3 应修（rfc475 正对照、用例清单补全到 19 个文件、检测器盲区）与小项；实现门无阻断，1 应修（守卫 ③
   逐分支喂检测器）与小项，全部采纳（design §7、§8）。
 - **集中验证**：选出的 514 个后端用例文件（含 `tests/architecture/` 整目录）4,589 例全过。
+- **CI**：exact SHA 主 CI run 47532022599 全绿（21 成功、4 跳过）。RFC-648 Done。
 - **接手须知**：其后 `ws/`（第 3 项：先在原位把 6 条待迁单例改为组合根实例，再整体迁入 `platform/websocket/`；调研结论随下一个 RFC 落档），
   再其后第 8 项（其余 3 条待迁单例）与退出门。
 ## 2026-12-05 RFC-647 WebSocket 凭据改为不透明句柄（Done；`fea851918`；`design/RFC-647-websocket-credential-opaque-handle/`）

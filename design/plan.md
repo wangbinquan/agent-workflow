@@ -678,7 +678,8 @@ v1 后续的产品 / 技术变更以 RFC 形式落档在 `design/RFC-NNN-{slug}/
 | [RFC-645](./RFC-645-source-termination-mint-port/proposal.md) | 来源终止能力的铸造改经 integration 自有端口（RFC-294 S14 第八步）：integration 在自己的端口声明铸造函数的类型（取 task-execution 的 public 类型），不再以类型取 task-execution 的内部文件；跨 context 内部文件对 2 → 0。无用户可见变化。 | Done |
 | [RFC-646](./RFC-646-public-surface-deviations-closed/proposal.md) | public 面偏差收口五条（RFC-294 S14 第九步）：两处函数型成员改方法签名、两个返回值收成 `Promise<void>`、执行权端口改闭合映射类型与具名可调用接口；8 → 3，余下的 WebSocket 凭据句柄与两处事务句柄按设计门拆给 RFC-647。无用户可见变化。 | Done |
 | [RFC-647](./RFC-647-websocket-credential-opaque-handle/proposal.md) | WebSocket 凭据改为不透明句柄（RFC-294 S14 第十步）：`WebSocketCredential` 改为 platform 的 `OpaqueIdentity`，local 与 crewstation 两个签发方以 WeakMap 键自己的凭据数据，不再按形状强转；public 面偏差 3 → 2。无用户可见变化。 | Done |
-| [RFC-648](./RFC-648-public-transaction-handles-provider-bound/proposal.md) | public 面余下两处事务句柄由提供方绑定（RFC-294 S14 第十一步）：resource-catalog 的技能工件合同按事务类型泛型（实现与装配处绑定 `PersistenceTx`）；source-control 的 scope 授权 participant 改由自己的 composition 构造、bootstrap 经 memory 的目录绑定交入，public 撤回读取器、工厂与读取器类型；public 面偏差 2 → 0。无用户可见变化。 | In Progress（实现与用例已写完，待 CI） |
+| [RFC-648](./RFC-648-public-transaction-handles-provider-bound/proposal.md) | public 面余下两处事务句柄由提供方绑定（RFC-294 S14 第十一步）：resource-catalog 的技能工件合同按事务类型泛型（实现与装配处绑定 `PersistenceTx`）；source-control 的 scope 授权 participant 改由自己的 composition 构造、bootstrap 经 memory 的目录绑定交入，public 撤回读取器、工厂与读取器类型；public 面偏差 2 → 0。无用户可见变化。 | Done |
+| [RFC-649](./RFC-649-websocket-connections-instance/proposal.md) | WebSocket 连接登记与重新校验改为组合根实例（RFC-294 S14 第十二步）：`ws/` 的 6 条待迁单例改为 bootstrap 构造的连接实例（连接集、撤销代数、关闭顺序、重扫与撤销端口）与连接数据上的生命周期槽；写点经注入拿端口，resource-catalog 与 collaboration 以自有端口宣告 ACL / 成员变更；待迁单例 9 → 3。无用户可见变化。 | Draft |
 
 > RFC-310 OS 历史实施快照（2026-08-21，PR-19 阶段；**不再作为当前状态入口**）：
 > 目标产品已收敛为可程序化扩展的“数字员工操作系统”。proposal/design §0A 新增通用 `digital-employee`、`event-center`
