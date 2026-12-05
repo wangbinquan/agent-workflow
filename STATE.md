@@ -1,3 +1,10 @@
+## 2026-12-05 RFC-647 WebSocket 凭据改为不透明句柄（Draft：三件套已写、设计门待跑；`design/RFC-647-websocket-credential-opaque-handle/`）
+
+- **来由**：RFC-294 S14 第十步（plan S14 第 6 项，RFC-646 设计门拆出的一条）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
+- **范围**（design §0）：`WebSocketCredential = OpaqueIdentity<'websocket-credential'>`；local 与 crewstation 两个签发方在工厂闭包里持
+  WeakMap，签发时铸句柄、挂原来那份数据，交还时按句柄查（查不到与原来强转空对象同一结局）；`ws/server.ts` 的占位改为可空；
+  按形状造凭据的用例改经签发方或用例助手。public 面偏差 3 → 2。
+
 ## 2026-12-05 RFC-646 public 面偏差收口五条（Done；`5f7022f80`；`design/RFC-646-public-surface-deviations-closed/`）
 
 - **来由**：RFC-294 S14 第九步（plan S14 第 6 项）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
