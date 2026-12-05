@@ -1,4 +1,4 @@
-## 2026-12-04 RFC-640 HTTP 操作机制归 platform/http（In Progress：实现与用例已写完，设计门与实现门已过，待 CI；`design/RFC-640-http-operation-machinery-into-platform/`）
+## 2026-12-04 RFC-640 HTTP 操作机制归 platform/http（Done；`5ba25cdec`；`design/RFC-640-http-operation-machinery-into-platform/`）
 
 - **来由**：RFC-294 S14 第三步。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
 - **范围**：
@@ -11,6 +11,7 @@
 - **集中验证**：
   - 623 个选出的用例文件四路并行：查出 `rfc440` 的依赖白名单（已修）；`rfc632` 一例负载失败，单独 11/11；
   - `route-error-code-coverage` 在临时 index 上 4/4。
+- **CI**：exact SHA 主 CI run 47484846569 全绿（30 成功、3 跳过）。RFC-640 Done。
 - **接手须知**：`resourceAcl`、`auth/actor`、`auth/tokenRedaction` 是 S14 下一步；`RequestPrincipal` 届时按 `actorOf` 的去向扩充。
 ## 2026-12-04 RFC-639 identity-access 的认证一族归位（Done；`1a8b35b86`；`design/RFC-639-identity-access-authentication-family/`）
 
