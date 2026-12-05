@@ -1,4 +1,4 @@
-## 2026-12-05 RFC-642 退役 legacy `auth/actor.ts`（In Progress：实现与用例已写完，设计门与实现门已过，待 CI；`design/RFC-642-legacy-actor-retirement/`）
+## 2026-12-05 RFC-642 退役 legacy `auth/actor.ts`（Done；`9e1891434`；`design/RFC-642-legacy-actor-retirement/`）
 
 - **来由**：RFC-294 S14 第五步。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
 - **范围**（design §0）：
@@ -12,6 +12,7 @@
 - **两道门**：
   - 设计门 1 阻断：直接取 identity-access 会让约 20 条“绑定只取本模块”的锁全红，改为每个 context 一个 ports 别名；
   - 实现门 4 阻断：都在新用例与两条锁里，已修（design §7、§8）。
+- **CI**：exact SHA 主 CI run 47500277353 全绿（30 成功、3 跳过）。RFC-642 Done。
 - **接手须知**：S14 下一步是 `auth/tokenRedaction.ts`（牵涉 identity-access 的三个脱敏值），其后 `ws/`、`mcp/`。
 ## 2026-12-04 RFC-641 资源 ACL 端点挂载归 resource-catalog（Done；`23ab4852c`；`design/RFC-641-resource-acl-endpoints-into-resource-catalog/`）
 

@@ -2637,6 +2637,13 @@ repository path in workflows and scripts still exists」两条会直接点名残
 `resolve(…, 'services', 'execution', 'taskMechanicsState.ts')`（文件名不含 scheduler，也不在按主题挑的验证集里），
 CI 上一格 ENOENT、一格正是这条策略用例；RFC-413 落地前本地跑这条就当场点出了还没改的 rfc287-t9 与 Windows workflow 路径。
 
+**退役一个被广泛 import 的类型或函数时，几类锁按名字或原文认它（RFC-642，2026-12-05）**：
+- 名字型启发式按名字认：`rfc294Gates.ts` 的 `SENSITIVE_TYPE` 认 `…Actor`，换成 `…Snapshot` 会让能力伪造检查静默失效。RFC-642 因此让各 context 的端口别名保留 `Actor` 这个名字。
+- 先查同名的私有声明：development-automation 早有四个 `type Actor = DirectAuthenticatedAuthority`（意思不同），“只有某处声明这个名字”的新判据要把它们逐个钉死。
+- 子串扫描（如 rfc347 的 `callPaths`）也会扫到定义文件，清单要连定义文件一起列。
+- codemod 改写的调用经 prettier 可能断行，按一行原文认调用的文本锁要先折叠空白，或改在语法树上判定。
+- 改名前先用全量用例在内存或临时副本里模拟一遍（设计门这样做，查出了约 20 条“绑定只取本模块”的锁）。
+
 **搬路由文件后，发布注册表的能力探测按模板路径读旧文件（RFC-641 查出 RFC-639 的遗漏，2026-12-04）**：`scripts/release-upgrade/registry.ts` 用
 `packages/backend/src/routes/${name}.ts` 这种模板路径读路由文件判断版本能力，按旧路径字面量 grep 搜不到；它按每个 tag 的源码读，旧 tag 里旧路径都在，
 `test-suite-policy` 的字面路径检查也看不出。RFC-639 把认证路由迁走后，`auth` / `profile` 两项会把下一个版本记成 token、无 profile。搬路由时按
