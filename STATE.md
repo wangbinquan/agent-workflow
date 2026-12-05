@@ -1,3 +1,11 @@
+## 2026-12-04 依赖审计门转红：cross-spawn 升到 7.1.1（不走 RFC：依赖升级；用户决定）
+
+- **来由**：RFC-638 的提交 `765cc9303` 上主 CI 的 Static checks 红在 `bun run audit:gate`：上游当天发布的公告 GHSA-w3gc-668g-rf8f（cross-spawn，high，
+  19:52Z 发布，修复版 7.1.1）。不是任何提交引入的：根 `package.json` 的 `overrides` 把 cross-spawn 钉在 7.1.0（`@modelcontextprotocol/sdk`、eslint 取用），
+  上一次完整 CI（`28a1cf41a`）的审计步骤为绿。按三选一询问，用户选“升级到 7.1.1”。
+- **处置**：`overrides` 的 cross-spawn 7.1.0 → 7.1.1，`bun.lock` 只改这一项的两行。`bun run audit:gate` 通过；`audit-gate`、`depcheck-gate`、
+  `deps-mcp-sdk-present` 与 MCP 探测相关的 8 个用例文件（含 stdio 集成）共 117 条通过。
+
 ## 2026-12-04 RFC-638 source-control 的仓库凭据一族归位（In Progress：实现与用例已写完、集中验证中；`design/RFC-638-source-control-credential-family/`）
 
 - **来由**：RFC-294 S14 第一步（review-2026-12-04 F22 / R14、proposal D18）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
