@@ -1,3 +1,12 @@
+## 2026-12-04 RFC-642 退役 legacy `auth/actor.ts`（Draft：三件套已写、设计门待跑；`design/RFC-642-legacy-actor-retirement/`）
+
+- **来由**：RFC-294 S14 第五步。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
+- **范围**（design §0）：
+  - `Actor` 类型换成 identity-access 已有的 public `AuthenticatedAuthoritySnapshot`（以类型取，所有 context 都可以）；
+  - `actorOf` / `tryActorOf` 换成 `platform/http/requestPrincipal.ts` 的泛型取用函数（以值跨界只能在 platform）；
+  - `buildActor` 不再在生产代码里共享：memory 改为私有组合（表访问旧债留给 S17），用例改用 `tests/helpers/auth/actor.ts`。
+- **规模**：生产侧约 186 个文件、用例约 335 个文件，都在语法树上机械改写。预期 legacy 横向文件 13 → 12。
+
 ## 2026-12-04 RFC-641 资源 ACL 端点挂载归 resource-catalog（Done；`23ab4852c`；`design/RFC-641-resource-acl-endpoints-into-resource-catalog/`）
 
 - **来由**：RFC-294 S14 第四步。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。

@@ -672,6 +672,7 @@ v1 后续的产品 / 技术变更以 RFC 形式落档在 `design/RFC-NNN-{slug}/
 | [RFC-639](./RFC-639-identity-access-authentication-family/proposal.md) | identity-access 的认证一族归位（RFC-294 S14 第二步）：`auth/` 除 `actor.ts`、`tokenRedaction.ts` 外的 18 个文件按内容分层迁入 identity-access（认证运行时、令牌审计、口令、OIDC 协议适配与 provider 管理），五个认证 / OIDC / 用户路由迁入 identity-access 的 `inbound/http`；路由读配置改为自己的窄端口；identity-access 的 `public/operations` 撤回 OIDC 仓储旧债。无用户可见变化。 | Done |
 | [RFC-640](./RFC-640-http-operation-machinery-into-platform/proposal.md) | HTTP 操作机制归 platform/http（RFC-294 S14 第三步）：`routes/registry.ts`、`routes/operationRoute.ts` 迁入 `platform/http`；新增 platform 的请求主体中立合同，`platform/` 不再取 legacy `auth/`；`routes/operationAuthority.ts` 的三个授权函数归 identity-access 的 `public/participants`。无用户可见变化。 | Done |
 | [RFC-641](./RFC-641-resource-acl-endpoints-into-resource-catalog/proposal.md) | 资源 ACL 端点挂载归 resource-catalog（RFC-294 S14 第四步）：`routes/resourceAcl.ts` 迁入 resource-catalog 的 `inbound/http`，`routes/` 清空；code-capability 改为注入 ACL 路由绑定（与开发配置同一形状）；按目录读 `routes/` 的用例改为容忍目录不存在。无用户可见变化。 | Done |
+| [RFC-642](./RFC-642-legacy-actor-retirement/proposal.md) | 退役 legacy `auth/actor.ts`（RFC-294 S14 第五步）：`Actor` 类型换成 identity-access 已有的 public `AuthenticatedAuthoritySnapshot`；`actorOf` / `tryActorOf` 换成 `platform/http` 的泛型取用函数；`buildActor` 不再在生产代码里共享（memory 改为私有组合，用例改用助手）。无用户可见变化。 | Draft |
 
 > RFC-310 OS 历史实施快照（2026-08-21，PR-19 阶段；**不再作为当前状态入口**）：
 > 目标产品已收敛为可程序化扩展的“数字员工操作系统”。proposal/design §0A 新增通用 `digital-employee`、`event-center`
