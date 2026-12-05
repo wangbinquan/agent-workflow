@@ -228,6 +228,7 @@
 | S14 第十一步 | [RFC-648](../RFC-648-public-transaction-handles-provider-bound/proposal.md) | public 面余下两处事务句柄由提供方绑定：resource-catalog 的技能工件合同按事务类型泛型（实现与装配处绑定 `PersistenceTx`）；source-control 的 scope 授权 participant 改由自己的 composition 构造、bootstrap 经 memory 的目录绑定交入，public 撤回读取器、工厂与读取器类型；public 面偏差 2 → 0（第 6 项完成） | `rfc648-public-transaction-handles-provider-bound-boundary`（声明、装配与双引擎行为对拍，检测器两边与负对照，已登记 guard-manifest）；全仓：`public-surface-deviations`、preflight 的 `PUBLIC_SURFACE_DEBT`（清空）、rfc646 用例（改锁为零） |
 | S14 第十二步 | [RFC-649](../RFC-649-websocket-connections-instance/proposal.md) | `ws/` 的 6 条待迁单例改为组合根实例：`createWebSocketConnections()` 持有连接集、撤销代数、关闭顺序、重扫与撤销端口，registry 的过期处理改为连接数据上的生命周期槽；写点经注入拿端口，resource-catalog 与 collaboration 以自有端口宣告 ACL / 成员变更，任务成员操作改由唯一使用方构造；待迁单例 9 → 3 | `rfc649-websocket-connections-instance-boundary`（`ws/` 单例判据为空、撤除名字限定范围扫描、只有唯一组合根以值取并只构造一次、两实例互不相扰与错误出口等行为、负对照，已登记 guard-manifest）；全仓：`module-singleton-exceptions.json`、rfc546、RFC-629 共享池清单、rfc380 按原因断言 |
 | S14 第十三步 | [RFC-651](../RFC-651-legacy-test-database-explicit-seam/proposal.md) | 旧测试库的 daemon 令牌放行改为显式测试入参：撤掉 `db/client.ts` 按句柄身份查的模块级登记表与 identity-access 的转接文件，`createAuthRuntimeFor` 收可选的 `legacyDaemonTestAccess`（缺省为假），bootstrap 只经测试接缝转交，测试夹具按 'ready' / 'required' 显式传值；待迁单例 3 → 2 | `rfc651-legacy-test-database-explicit-seam-boundary`（登记表与名字不再出现、双引擎夹具上开关的三种结局、生产写开关恰四处、负对照，已登记 guard-manifest）；全仓：`module-singleton-exceptions.json`、rfc546、RFC-629 规则删除、rfc392 接缝表 |
+| S14 第十四步 | [RFC-650](../RFC-650-websocket-into-platform/proposal.md) | WebSocket 协议机制迁入 `platform/websocket/`（按主体 / 权柄泛型、platform 自有合同定型，连接实例非泛型），频道策略表迁入 runtime-management 的 infrastructure（频道声明带 `tokenAccess` 与 `shortCircuitPermission`），授权围栏的判定迁入 identity-access；撤回 identity-access 的两个与 runtime-management 的三个 public 名字；`legacy-horizontal-files` 5 → 0（第 3 项完成） | `rfc650-websocket-into-platform-boundary`（`ws/` 不在、platform 不取模块且无权限字面量与按频道名分支、表的落位与构造、令牌准入与行级旁路、围栏三种结果与抛错、撤回的名字、负对照，已登记 guard-manifest）；全仓：R2 前缀、`transport-to-db`、dependency-cruiser、RFC-624 迁移规则（`ws/`）、commons 账本、约 110 个改路径与 30 个改实质的用例 |
 
 2026-12-04 对账补登最后 13 行（[review-2026-12-04](./review-2026-12-04.md) F20）：RFC-476～478、544、546 与 RFC-571 起的后继此前只记在各自三件套与 `STATE.md`，按族补齐；此后每个后继收口时追加一行（§0 第 11 条）。
 
@@ -827,7 +828,9 @@ PostgreSQL 事务的 owner-native 合同迁入 resource-catalog 的 application 
 > 改为组合根实例，写点经注入拿端口；待迁单例 9 → 3。
 > 第十三步 [RFC-651](../RFC-651-legacy-test-database-explicit-seam/proposal.md)（Done，2026-12-05，`af80a9bcd`）：第 8 项的第一条——旧测试库的
 > daemon 令牌放行改为显式测试入参；待迁单例 3 → 2。
-> 下一步：RFC-650（第 3 项的后一半：`ws/` 迁入 `platform/websocket/`），其后第 8 项的最后一条（技能启动复核）与退出门。
+> 第十四步 [RFC-650](../RFC-650-websocket-into-platform/proposal.md)（Done，2026-12-05，`137b46918`）：第 3 项的后一半——WebSocket 协议机制进
+> platform，频道策略回到 runtime-management，围栏判定回到 identity-access；legacy 横向文件 5 → 0。
+> 下一步：第 8 项的最后一条（RFC-652 技能启动复核），其后退出门。
 
 > 来由：[review-2026-12-04](./review-2026-12-04.md) F22、R14；proposal D18。承接 S9 余项、S12 第 4 项的 `pending`、W5 的
 > `services/repoCredentials.ts` 与 W9-D 的代码部分。
