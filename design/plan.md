@@ -683,6 +683,7 @@ v1 后续的产品 / 技术变更以 RFC 形式落档在 `design/RFC-NNN-{slug}/
 | [RFC-650](./RFC-650-websocket-into-platform/proposal.md) | WebSocket 协议机制迁入 platform，频道表归 runtime-management（RFC-294 S14 第十四步）：`ws/` 五个文件迁入 `platform/websocket/`，以 platform 自有合同定型；频道策略表迁入 runtime-management 的 infrastructure，频道声明带令牌准入与行级旁路权限字段；授权围栏的判定迁入 identity-access；`legacy-horizontal-files` 5 → 0。无用户可见变化。 | Done |
 | [RFC-651](./RFC-651-legacy-test-database-explicit-seam/proposal.md) | 旧测试库的 daemon 令牌放行改为显式测试入参（RFC-294 S14 第十三步）：撤掉 `db/client.ts` 按句柄身份查的模块级登记表，`createAuthRuntimeFor` 收可选的 `legacyDaemonTestAccess`（缺省为假），bootstrap 只经测试接缝转交；待迁单例 3 → 2。RFC-650（`ws/` 迁入 platform）编号已预留。无用户可见变化。 | Done |
 | [RFC-652](./RFC-652-skill-boot-availability-instance/proposal.md) | 技能启动复核改为挂在会话数据库句柄上的实例（RFC-294 S14 第十五步）：`skillBootVerify.ts` 的模块级集合与启用标记改为 bootstrap 为每个会话构造、挂在会话数据库句柄上的 `SkillBootAvailability`（RFC-548 按库状态、RFC-633 先例），消费方经句柄取，没挂的句柄不设闸；待迁单例 2 → 0（S14 第 8 项完成）。无用户可见变化。 | Done |
+| [RFC-653](./RFC-653-transaction-effect-gate/proposal.md) | 事务内外发事件的精确门（RFC-294 S16）：用类型检查器把事务回调里的每次调用解析到声明，按声明所在模块与符号认WebSocket 广播、已提交事件发布、事实信号、进程、网络、写文件与 git；事务入口由原语登记表加转交包装的不动点算出；例外清单精确且为空；删去架构报告的启发式。只改测试、报告与文档。 | Draft |
 
 > RFC-310 OS 历史实施快照（2026-08-21，PR-19 阶段；**不再作为当前状态入口**）：
 > 目标产品已收敛为可程序化扩展的“数字员工操作系统”。proposal/design §0A 新增通用 `digital-employee`、`event-center`
