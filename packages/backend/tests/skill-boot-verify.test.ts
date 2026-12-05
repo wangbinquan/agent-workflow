@@ -5,7 +5,7 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 import { first } from '@/platform/persistence/queryHelpers'
 import { bootDeclaration } from './helpers/daemonProgramSource'
 // RFC-170 §invariant④ / §10 (T-BOOT) — managed snapshot integrity reverify +
-// the isSkillAvailableThisBoot gate. A durable 'snapshot-authoritative' flag is
+// the boot availability gate (RFC-652: the session instance's `isAvailable`). A durable 'snapshot-authoritative' flag is
 // NOT enough (G6-4): a snapshot corrupted offline must be caught THIS boot and
 // quarantined, never signed/injected.
 
@@ -33,15 +33,11 @@ import {
 } from '../src/modules/resource-catalog/infrastructure/legacy/skill'
 import { getSkill } from './helpers/resourceLookup'
 import {
-  activateBootReverifyForTest,
-  activateBootReverify,
-  isSkillAvailableThisBoot,
-  isSkillBootVerified,
-  isSkillInjectableThisBoot,
-  markSkillBootVerified,
-  resetSkillBootVerifyForTest,
+  attachSkillBootAvailability,
+  createSkillBootAvailability,
   runBootSnapshotReverify,
   verifyManagedSnapshot,
+  type SkillBootAvailability,
 } from '../src/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
 
 import { hashDir } from '../src/modules/resource-catalog/infrastructure/legacy/skillHash'
@@ -64,12 +60,20 @@ describeEachProvider('RFC-170 T-BOOT — skillBootVerify', (harness) => {
   let db: PersistenceDb
   let appHome: string
   let fsOpts: SkillFsOptions
+  let availability: SkillBootAvailability
+  let detach: (() => void) | undefined
+  /** RFC-652: a new boot is a new instance attached to the database (the old reset cleared the set + deactivated). */
+  const boot = () => {
+    detach?.()
+    availability = createSkillBootAvailability()
+    detach = attachSkillBootAvailability(db, availability)
+  }
 
   beforeEach(async () => {
     appHome = mkdtempSync(join(tmpdir(), 'aw-boot-verify-'))
     fsOpts = { appHome }
     db = harness.db
-    resetSkillBootVerifyForTest()
+    boot()
     await createManagedSkill(db, fsOpts, {
       name: 'foo',
       description: 'd',
@@ -79,35 +83,36 @@ describeEachProvider('RFC-170 T-BOOT — skillBootVerify', (harness) => {
   })
   afterEach(() => {
     rmSync(appHome, { recursive: true, force: true })
-    resetSkillBootVerifyForTest()
+    detach?.()
+    detach = undefined
   })
 
   test('a freshly-created managed skill is snapshot-authoritative + boot-verified', async () => {
     const skill = await getSkill(db, 'foo')
     expect(await versionStateOf(db, skill!.id)).toBe('snapshot-authoritative') // set by commitSkillVersion
-    expect(isSkillBootVerified(skill!.id)).toBe(true) // marked after publish
+    expect(availability.isVerified(skill!.id)).toBe(true) // marked after publish
   })
 
   test('the gate is INACTIVE by default (returns available, no test breakage)', async () => {
     const skill = await getSkill(db, 'foo')
-    resetSkillBootVerifyForTest() // clear the set + deactivate
+    boot() // clear the set + deactivate
     // Even with an empty set, an inactive gate does not restrict.
-    expect(isSkillAvailableThisBoot({ id: skill!.id })).toBe(true)
+    expect(availability.isAvailable({ id: skill!.id })).toBe(true)
   })
 
   test('once ACTIVE, a managed skill needs authoritative + boot-verified', async () => {
     const skill = await getSkill(db, 'foo')
-    resetSkillBootVerifyForTest()
-    activateBootReverifyForTest() // gate ON, set empty
+    boot()
+    availability.activate() // gate ON, set empty
     const row = {
       id: skill!.id,
       versionState: 'snapshot-authoritative',
     }
-    expect(isSkillAvailableThisBoot(row)).toBe(false) // authoritative but NOT in set
+    expect(availability.isAvailable(row)).toBe(false) // authoritative but NOT in set
     expect(
       await verifyManagedSnapshot(db, fsOpts, { id: skill!.id, name: 'foo', contentVersion: 1 }),
     ).toBe('verified')
-    expect(isSkillAvailableThisBoot(row)).toBe(true) // now verified → available
+    expect(availability.isAvailable(row)).toBe(true) // now verified → available
   })
 
   test('verifyManagedSnapshot QUARANTINES a tampered snapshot (hash mismatch)', async () => {
@@ -118,7 +123,7 @@ describeEachProvider('RFC-170 T-BOOT — skillBootVerify', (harness) => {
       await verifyManagedSnapshot(db, fsOpts, { id: skill!.id, name: 'foo', contentVersion: 1 }),
     ).toBe('quarantined')
     expect(await versionStateOf(db, skill!.id)).toBe('quarantined')
-    expect(isSkillBootVerified(skill!.id)).toBe(false)
+    expect(availability.isVerified(skill!.id)).toBe(false)
   })
 
   test('runBootSnapshotReverify verifies the good + quarantines the tampered', async () => {
@@ -129,18 +134,18 @@ describeEachProvider('RFC-170 T-BOOT — skillBootVerify', (harness) => {
       frontmatterExtra: {},
     })
     const bar = await getSkill(db, 'bar')
-    resetSkillBootVerifyForTest()
+    boot()
     // Corrupt bar's snapshot; foo stays intact.
     writeFileSync(snapshotSkillMd(appHome, bar!.id, 1), '---\nname: bar\n---\nCORRUPT', 'utf-8')
     const r = await runBootSnapshotReverify(db, fsOpts)
     expect(r.verified).toBe(1)
     expect(r.quarantined).toBe(1)
     const foo = await getSkill(db, 'foo')
-    expect(isSkillBootVerified(foo!.id)).toBe(true)
+    expect(availability.isVerified(foo!.id)).toBe(true)
     // bar's row is quarantined (getSkill still returns it — it filters reservation,
     // not version_state; the gate is what hides it).
     expect(
-      isSkillAvailableThisBoot({
+      availability.isAvailable({
         id: foo!.id,
         versionState: 'snapshot-authoritative',
       }),
@@ -155,7 +160,7 @@ describeEachProvider('RFC-170 T-BOOT — skillBootVerify', (harness) => {
       frontmatterExtra: {},
     })
     const bar = await getSkill(db, 'bar')
-    resetSkillBootVerifyForTest()
+    boot()
     writeFileSync(snapshotSkillMd(appHome, bar!.id, 1), '---\nname: bar\n---\nCORRUPT', 'utf-8')
     await runBootSnapshotReverify(db, fsOpts) // foo → verified, bar → quarantined, gate ON
     // foo (verified) is visible; bar (quarantined) is hidden by the gate.
@@ -168,9 +173,9 @@ describeEachProvider('RFC-170 T-BOOT — skillBootVerify', (harness) => {
 
   test('production activation hides persisted skills until their per-skill verification', async () => {
     const skill = await getSkill(db, 'foo')
-    activateBootReverify()
+    availability.activate()
     expect(await getSkill(db, 'foo')).toBeNull()
-    expect(isSkillBootVerified(skill!.id)).toBe(false)
+    expect(availability.isVerified(skill!.id)).toBe(false)
 
     expect(await runBootSnapshotReverify(db, fsOpts)).toEqual({ verified: 1, quarantined: 0 })
     expect(await getSkill(db, 'foo')).not.toBeNull()
@@ -186,7 +191,7 @@ describeEachProvider('RFC-170 T-BOOT — skillBootVerify', (harness) => {
       { source: 'editor', authorUserId: '__system__' },
     )
     writeFileSync(snapshotSkillMd(appHome, skill!.id, 1), 'corrupt-old-v1')
-    activateBootReverify()
+    availability.activate()
 
     expect(await runBootSnapshotReverify(db, fsOpts)).toEqual({ verified: 0, quarantined: 1 })
     expect(await versionStateOf(db, skill!.id)).toBe('quarantined')
@@ -195,10 +200,10 @@ describeEachProvider('RFC-170 T-BOOT — skillBootVerify', (harness) => {
   test('live files must match the current committed snapshot', async () => {
     const skill = await getSkill(db, 'foo')
     writeFileSync(join(skillFilesAbs(appHome, skill!.id), 'SKILL.md'), 'live-only-tamper')
-    activateBootReverify()
+    availability.activate()
 
     expect(await runBootSnapshotReverify(db, fsOpts)).toEqual({ verified: 0, quarantined: 1 })
-    expect(isSkillBootVerified(skill!.id)).toBe(false)
+    expect(availability.isVerified(skill!.id)).toBe(false)
   })
 
   test('an extra symlink is quarantined even though the historical hash is unchanged', async () => {
@@ -209,7 +214,7 @@ describeEachProvider('RFC-170 T-BOOT — skillBootVerify', (harness) => {
     writeFileSync(external, 'secret')
     symlinkSync(external, join(snapshot, 'extra-link'))
     expect(hashDir(snapshot)).toBe(before) // legacy hash deliberately skips it
-    activateBootReverify()
+    availability.activate()
 
     expect(await runBootSnapshotReverify(db, fsOpts)).toEqual({ verified: 0, quarantined: 1 })
     expect(await versionStateOf(db, skill!.id)).toBe('quarantined')
@@ -227,16 +232,16 @@ describeEachProvider('RFC-170 T-BOOT — skillBootVerify', (harness) => {
     mkdirSync(external)
     rmSync(join(appHome, 'skills', bad!.id, 'versions'), { recursive: true, force: true })
     symlinkSync(external, join(appHome, 'skills', bad!.id, 'versions'), 'dir')
-    activateBootReverify()
+    availability.activate()
 
     expect(await runBootSnapshotReverify(db, fsOpts)).toEqual({ verified: 1, quarantined: 1 })
-    expect(isSkillBootVerified(bad!.id)).toBe(false)
-    expect(isSkillBootVerified(good.id)).toBe(true)
+    expect(availability.isVerified(bad!.id)).toBe(false)
+    expect(availability.isVerified(good.id)).toBe(true)
   })
 
   test('verification retries a fresh generation instead of quarantining a concurrent commit', async () => {
     const skill = await getSkill(db, 'foo')
-    activateBootReverify()
+    availability.activate()
     let bumped = false
     expect(
       await verifyManagedSnapshot(
@@ -265,7 +270,7 @@ describeEachProvider('RFC-170 T-BOOT — skillBootVerify', (harness) => {
       ),
     ).toEqual({ version: 2 })
     expect(await versionStateOf(db, skill!.id)).toBe('snapshot-authoritative')
-    expect(isSkillBootVerified(skill!.id)).toBe(true)
+    expect(availability.isVerified(skill!.id)).toBe(true)
   })
 
   for (const anomaly of ['gap', 'future'] as const) {
@@ -311,23 +316,23 @@ describeEachProvider('RFC-170 T-BOOT — skillBootVerify', (harness) => {
           contentHash: hashDir(v2),
         })
       }
-      activateBootReverify()
+      availability.activate()
       expect(await runBootSnapshotReverify(db, fsOpts)).toEqual({ verified: 0, quarantined: 1 })
     })
   }
 
   // RFC-170 T9 — the runtime injection predicate + resolver gate.
-  test('isSkillInjectableThisBoot: managed needs verified when active; external/inactive pass', async () => {
+  test('isInjectable: managed needs verified when active; external/inactive pass', async () => {
     const skill = await getSkill(db, 'foo')
     // Inactive → always injectable.
-    expect(isSkillInjectableThisBoot({ id: skill!.id, sourceKind: 'managed' })).toBe(true)
-    resetSkillBootVerifyForTest()
-    activateBootReverifyForTest()
-    expect(isSkillInjectableThisBoot({ id: skill!.id, sourceKind: 'managed' })).toBe(false) // unverified
-    markSkillBootVerified(skill!.id)
-    expect(isSkillInjectableThisBoot({ id: skill!.id, sourceKind: 'managed' })).toBe(true) // verified
+    expect(availability.isInjectable({ id: skill!.id, sourceKind: 'managed' })).toBe(true)
+    boot()
+    availability.activate()
+    expect(availability.isInjectable({ id: skill!.id, sourceKind: 'managed' })).toBe(false) // unverified
+    availability.markVerified(skill!.id)
+    expect(availability.isInjectable({ id: skill!.id, sourceKind: 'managed' })).toBe(true) // verified
     // Project (repo-local self-discovered) skills are not snapshot-gated here.
-    expect(isSkillInjectableThisBoot({ id: 'p', sourceKind: 'project' })).toBe(true)
+    expect(availability.isInjectable({ id: 'p', sourceKind: 'project' })).toBe(true)
   })
 
   // Initial-version adoption and post-conversion availability are exercised with
@@ -346,7 +351,7 @@ test('resolveInjection fails closed on a non-injectable managed skill (source lo
   )
   // The pre-spawn resolver still gates managed skills on the injection
   // predicate (fail-closed) …
-  expect(src).toMatch(/isSkillInjectableThisBoot\(\{ id: row\.id, sourceKind: 'managed' \}\)/)
+  expect(src).toMatch(/isInjectable\(\{ id: row\.id, sourceKind: 'managed' \}\)/)
   // … and refuses with the quarantine code carrying the row's name.
   expect(src).toMatch(/kind: 'failed'/)
   expect(src).toMatch(/SkillQuarantinedError\(row\.name\)/)

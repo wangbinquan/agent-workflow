@@ -46,7 +46,11 @@ import {
 import { recoverSkillOperations } from '../src/modules/resource-catalog/infrastructure/legacy/skillOpRecoveryDriver'
 import { SKILL_OP_RECOVERY_REGISTRY } from '../src/modules/resource-catalog/infrastructure/legacy/skillOpRegistry'
 import { ConflictError } from '../src/platform/errors/domainErrors'
-import { isSkillBootVerified } from '../src/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
+import {
+  attachSkillBootAvailability,
+  createSkillBootAvailability,
+  type SkillBootAvailability,
+} from '../src/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createAtomicApplyRecovery } from '@/platform/atomic-apply/convergence'
 import { skillApplyRecoveryContentFor } from '../src/modules/resource-catalog/infrastructure/skillApplyContent'
@@ -57,11 +61,16 @@ describeEachProvider('RFC-170 T7② — version-write op', (harness) => {
   let appHome: string
   let fsOpts: { appHome: string }
   let skillId: string
+  let availability: SkillBootAvailability
+  let detach: () => void
 
   beforeEach(async () => {
     appHome = mkdtempSync(join(tmpdir(), 'aw-vw-op-'))
     fsOpts = { appHome }
     db = harness.db
+    // RFC-652：本用例的实例（未启用，只记标记）挂在 harness 的库上，断言写入方的标记。
+    availability = createSkillBootAvailability()
+    detach = attachSkillBootAvailability(db, availability)
     const skill = await createManagedSkill(db, fsOpts, {
       name: 'foo',
       description: 'd',
@@ -70,7 +79,10 @@ describeEachProvider('RFC-170 T7② — version-write op', (harness) => {
     })
     skillId = skill.id
   })
-  afterEach(() => rmSync(appHome, { recursive: true, force: true }))
+  afterEach(() => {
+    detach()
+    rmSync(appHome, { recursive: true, force: true })
+  })
 
   const recoverJournals = () =>
     createAtomicApplyRecovery([
@@ -230,7 +242,7 @@ describeEachProvider('RFC-170 T7② — version-write op', (harness) => {
   })
 
   test('a vanished staged tree cannot no-op publish old live as the new authority', async () => {
-    expect(isSkillBootVerified(skillId)).toBe(true)
+    expect(availability.isVerified(skillId)).toBe(true)
     await expect(
       commitSkillVersion(
         db,
@@ -257,7 +269,7 @@ describeEachProvider('RFC-170 T7② — version-write op', (harness) => {
     ).rejects.toThrow(/no staged tree|live publish does not match committed content hash/)
     expect((await versionJournal())?.state).toBe('committed')
     expect(await locks()).toHaveLength(1)
-    expect(isSkillBootVerified(skillId)).toBe(false)
+    expect(availability.isVerified(skillId)).toBe(false)
     expect(readFileSync(join(skillFilesAbs(appHome, skillId), 'SKILL.md'), 'utf-8')).toContain(
       'body0',
     )
@@ -265,14 +277,14 @@ describeEachProvider('RFC-170 T7② — version-write op', (harness) => {
     // 恢复从已提交的版本快照重建暂存树再发布，不会把旧 live 当成新一代。
     expect(await recoverJournals()).toEqual({ failed: 0, rolledForward: 1 })
     expect(await locks()).toEqual([])
-    expect(isSkillBootVerified(skillId)).toBe(true)
+    expect(availability.isVerified(skillId)).toBe(true)
     expect(readFileSync(join(skillFilesAbs(appHome, skillId), 'SKILL.md'), 'utf-8')).toContain(
       'new-v2',
     )
   })
 
   test('a post-DB-commit fault keeps the lock and hides the old admission until recovery', async () => {
-    expect(isSkillBootVerified(skillId)).toBe(true)
+    expect(availability.isVerified(skillId)).toBe(true)
     await expect(
       commitSkillVersion(
         db,
@@ -293,7 +305,7 @@ describeEachProvider('RFC-170 T7② — version-write op', (harness) => {
     expect((await versionJournal())?.state).toBe('committed')
     const { skills } = tablesOf(db)
     expect(await locks()).toHaveLength(1)
-    expect(isSkillBootVerified(skillId)).toBe(false)
+    expect(availability.isVerified(skillId)).toBe(false)
     expect(
       await first(
         db.select({ version: skills.contentVersion }).from(skills).where(eq(skills.id, skillId)),
@@ -302,7 +314,7 @@ describeEachProvider('RFC-170 T7② — version-write op', (harness) => {
     // RFC-401 T5：不再等到重启——恢复（维护作业或启动步骤）前滚发布并释放锁。
     expect(await recoverJournals()).toEqual({ failed: 0, rolledForward: 1 })
     expect(await locks()).toEqual([])
-    expect(isSkillBootVerified(skillId)).toBe(true)
+    expect(availability.isVerified(skillId)).toBe(true)
     expect(readFileSync(join(skillFilesAbs(appHome, skillId), 'SKILL.md'), 'utf-8')).toContain(
       'new-v2',
     )

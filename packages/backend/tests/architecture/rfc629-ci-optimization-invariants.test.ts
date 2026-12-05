@@ -3985,7 +3985,7 @@ const SQLITE_APP_RESETTABLE_OR_SAFE_SINGLETONS = new Set([
   // RFC-651: `db/client.ts` no longer holds the legacy test database registry, so it has no singleton to classify.
   'packages/backend/src/modules/collaboration/infrastructure/clarifyFollowupActivity.ts',
   'packages/backend/src/modules/resource-catalog/application/agents/agentLaunchReservation.ts',
-  'packages/backend/src/modules/resource-catalog/infrastructure/legacy/skillBootVerify.ts',
+  // RFC-652: `legacy/skillBootVerify.ts` holds no module state any more (the instance rides on the session's database).
   'packages/backend/src/modules/resource-catalog/infrastructure/local/filePluginInstallation.ts',
   'packages/backend/src/modules/runtime-management/infrastructure/drivers/opencode/models.ts',
   'packages/backend/src/modules/runtime-management/infrastructure/drivers/opencode/versionRegistry.ts',

@@ -4351,6 +4351,10 @@ PostgreSQL 一支「platform-channel answers over HTTP > publish → wrong ref 4
 
 ## 全部 skill 套件同进程跑时，两条会红成 `skill-not-found`（2026-09-06 实撞，先于任何本次改动）
 
+✅ **已销账（2026-12-05，RFC-652 设计门复跑）：不再复现。** `tests/*skill*.test.ts` 的 71 个文件同一进程不带 `--isolate` 跑，RFC-652 改动前后都
+全过（只 SQLite：改动前后都是 597 例；SQLite + PostgreSQL：改动前 973 例、改动后 974 例，多出的一例是新增用例），第一条用例名已不存在。判为已被此前的改动消除，不归功于 RFC-652；RFC-652 同时去掉了
+嫌疑之一的模块级状态（`legacy/skillBootVerify.ts` 的集合与启用标记改为挂在会话数据库句柄上的实例）。下文保留原记载。
+
 把 `tests/*skill*.test.ts` 一次性交给同一个 bun 进程跑，稳定红两条：
 
 - `skill-versioning.test.ts > lazy backfill + reconcile > a legacy skill then edited keeps legacy content as v1, edit as v2`

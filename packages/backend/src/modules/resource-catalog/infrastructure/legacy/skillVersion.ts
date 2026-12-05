@@ -91,14 +91,15 @@ export function memoriesToUnfuseOnRestore(
 }
 
 // RFC-170: hashing primitives moved to the leaf `skillHash` module so
-// skillBootVerify can share them without a skillVersion↔skillBootVerify cycle.
+// skillBootVerify can share them without a skillVersion↔skillBootVerify cycle (RFC-652: skillVersion marks through the
+// session instance it looks up on its database handle).
 // Re-exported here for existing importers of `hashDir` from this module.
 export {
   hashDir,
   collectFiles,
   NUL,
 } from '@/modules/resource-catalog/infrastructure/legacy/skillHash'
-import { markSkillBootVerified } from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
+import { skillBootAvailabilityOf } from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
 
 import { skillApplyContentFor } from '../skillApplyContent'
 import { createSkillApplyScene } from '../skillAtomicApply'
@@ -301,7 +302,7 @@ export async function publishStagedSkillVersion(
     await session.transaction(async (tx) => await finishOperation(tx, opId))
   }
   // RFC-170 §invariant④: the snapshot we just published IS verified this boot.
-  markSkillBootVerified(staged.skillId)
+  skillBootAvailabilityOf(db).markVerified(staged.skillId)
 }
 
 /**

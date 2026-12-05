@@ -230,7 +230,7 @@ describe('RFC-595 —— intent 不再取 resource-catalog 的内部', () => {
     ).toEqual([['{appHome:input.appHome,db:input.db}']])
     expect(
       callArguments(`${RC_INTENT_APPLY}.ts`, rc, 'composePostgresqlSkillArtifactCompensation'),
-    ).toEqual([[]])
+    ).toEqual([['input.db']])
     const standalone = read(STANDALONE)
     expect(callArguments(`${STANDALONE}.ts`, standalone, 'composeLocalIntentArtifacts')).toEqual([
       [

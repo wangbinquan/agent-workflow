@@ -198,20 +198,5 @@
       "reason": "Process-unique sequence for temporary output files."
     }
   ],
-  "pending": [
-    {
-      "file": "packages/backend/src/modules/resource-catalog/infrastructure/legacy/skillBootVerify.ts",
-      "symbol": "bootReverifyActivated",
-      "kind": "top-level-let",
-      "family": "skill-boot-reverify",
-      "reason": "Daemon service state of the skill boot re-verification; belongs to an instance the composition root constructs."
-    },
-    {
-      "file": "packages/backend/src/modules/resource-catalog/infrastructure/legacy/skillBootVerify.ts",
-      "symbol": "resetSkillBootVerifyForTest",
-      "kind": "exported-state-mutator",
-      "family": "skill-boot-reverify",
-      "reason": "Test reset of the skill boot re-verification state above."
-    }
-  ]
+  "pending": []
 }

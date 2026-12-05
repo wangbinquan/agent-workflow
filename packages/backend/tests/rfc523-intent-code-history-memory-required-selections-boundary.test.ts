@@ -249,7 +249,7 @@ describe('RFC-523 ③ 显式构造用的是此前回落的同一组工厂', () =
     const source = text(DAEMON_INTENT)
     expect(callArguments(DAEMON_INTENT, source, 'composeIntentApplyArtifactLifecycle')).toEqual([
       [
-        '{db,appHome,content:input.adapters.intentArtifacts.artifactContent,legacySkillArtifacts:composeLegacyIntentSkillArtifactCompat(),skillContentLocations:createSkillContentLocationQuery(db)}',
+        '{db,appHome,content:input.adapters.intentArtifacts.artifactContent,legacySkillArtifacts:composeLegacyIntentSkillArtifactCompat(db),skillContentLocations:createSkillContentLocationQuery(db)}',
       ],
     ])
     expect(callArguments(DAEMON_INTENT, source, 'composeIntentApplyResourceBinding')).toEqual([
@@ -267,7 +267,7 @@ describe('RFC-523 ③ 显式构造用的是此前回落的同一组工厂', () =
     const lifecycle = callArguments(WORKER, source, 'composeIntentApplyArtifactLifecycle')
     expect(lifecycle).toEqual([
       [
-        '{db:client,appHome,pluginsDir:intentPluginsDir,content:effects.intentArtifactContent,legacySkillArtifacts:composeLegacyIntentSkillArtifactCompat(),skillContentLocations:createSkillContentLocationQuery(client)}',
+        '{db:client,appHome,pluginsDir:intentPluginsDir,content:effects.intentArtifactContent,legacySkillArtifacts:composeLegacyIntentSkillArtifactCompat(client),skillContentLocations:createSkillContentLocationQuery(client)}',
       ],
     ])
     const compact = source.replace(/\s+/g, '')
@@ -285,7 +285,7 @@ describe('RFC-523 ③ 显式构造用的是此前回落的同一组工厂', () =
       callArguments(STANDALONE_WORKER, standalone, 'composeLocalIntentArtifactContent'),
     ).toEqual([
       [
-        "{appHome,pluginsDir:join(appHome,'plugins'),skillArtifacts:composePostgresqlSkillArtifactCompensation()}",
+        "{appHome,pluginsDir:join(appHome,'plugins'),skillArtifacts:composePostgresqlSkillArtifactCompensation(db)}",
       ],
     ])
   })

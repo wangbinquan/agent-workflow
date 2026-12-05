@@ -17,7 +17,6 @@ import { composeSkillMemoryFusionParticipantFactory } from '@/modules/memory/com
 import { createAsyncSkillRestoreMembership } from '@/modules/knowledge-evolution/public/participants'
 import { composeClassicCatalogs } from '@/modules/resource-catalog/composition/classicCatalogs'
 import { composeResourceCatalogFor } from '@/modules/resource-catalog/composition/providerResourceCatalog'
-import { resetSkillBootVerifyForTest } from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
 import { createAgentPersistenceValues } from '@/modules/resource-catalog/infrastructure/agentPersistence'
 import type { AgentOperationContext } from '@/modules/resource-catalog/public/participants'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -30,7 +29,6 @@ import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
 const homes: string[] = []
 afterEach(() => {
   for (const home of homes.splice(0)) rmSync(home, { recursive: true, force: true })
-  resetSkillBootVerifyForTest()
 })
 
 describeEachProvider('RFC-359 W12 complete classic catalog composition', (harness) => {

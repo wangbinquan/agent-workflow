@@ -178,10 +178,12 @@ export function workflowBroadcastEvents(): NonNullable<
 
 /** managed skill 可用性判据只有一份；bootstrap 经这里取，不碰 infrastructure。 */
 export function composeSkillContentAvailability(input: {
+  /** RFC-652: the session database (its attached skill boot availability). */
+  readonly db: PersistenceDb
   /** RFC-525: the deployment's version presence (the daemon takes it from its content binding). */
   readonly versionPresence: SkillVersionPresenceQueries
 }): SkillContentAvailability {
-  return createSkillContentAvailability({ versionPresence: input.versionPresence })
+  return createSkillContentAvailability({ db: input.db, versionPresence: input.versionPresence })
 }
 
 /**

@@ -1,7 +1,7 @@
 // RFC-170 — leaf hashing primitives for skill file trees. Extracted from
 // skillVersion.ts so both skillVersion (version writes) and skillBootVerify (boot
 // integrity re-hash) can import them WITHOUT a module cycle (skillBootVerify must
-// not import skillVersion, which imports skillBootVerify for markSkillBootVerified).
+// not import skillVersion, which imports skillBootVerify for the session's availability marks — RFC-652).
 
 import { createHash } from 'node:crypto'
 import { existsSync, lstatSync, readFileSync, readlinkSync, readdirSync } from 'node:fs'

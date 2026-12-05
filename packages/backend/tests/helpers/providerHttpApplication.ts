@@ -1,4 +1,8 @@
 import { createFileSnapshotTracker } from '@/platform/persistence/fileSnapshots'
+import {
+  attachSkillBootAvailability,
+  skillBootAvailabilityOf,
+} from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
 import type { TaskExecutionPermitRegistry } from '@/modules/task-execution/application/ports/taskExecutionPermits'
 import type { ChildTaskBudgetRuntime } from '@/modules/task-execution/infrastructure/childBudget'
 import { registerProviderFixtureCleanup } from './providerFixtureCleanup'
@@ -221,6 +225,13 @@ export async function createProviderHttpApplicationFromBinding(
         await application?.dispose()
       } finally {
         application?.core.identityAccess.shutdown()
+        // RFC-652: the application attached its session's skill boot availability to `binding.db` (RFC-548 per-database
+        // state). The PostgreSQL harness reuses one client per file, so hand the handle back its ungated default — a gate
+        // this application activated must not reach the next case, and a case that forgot to attach must not pass on one
+        // engine only. Attaching the current instance and calling the detach at once restores the default. A case that
+        // wants its own instance attaches it after opening the application (opening replaces whatever was attached).
+        if (application !== undefined)
+          attachSkillBootAvailability(binding.db, skillBootAvailabilityOf(binding.db))()
         if (originalConfig === null) rmSync(configPath, { force: true })
         else writeFileSync(configPath, originalConfig)
         invalidateReadConfigCache(configPath)

@@ -32,7 +32,7 @@ import {
   getSkillById,
   readSkillMainText,
 } from '@/modules/resource-catalog/infrastructure/legacy/skill'
-import { isSkillAvailableThisBoot } from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
+import { skillBootAvailabilityOf } from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
 import {
   decodeSkillToken,
   encodeSkillToken,
@@ -125,8 +125,8 @@ async function loadTargetRowById(
   return rows[0] ?? null
 }
 
-function targetIsAvailable(row: SkillZipTargetRow): boolean {
-  return row.reservationState === 'ready' && isSkillAvailableThisBoot(row)
+function targetIsAvailable(db: PersistenceDb, row: SkillZipTargetRow): boolean {
+  return row.reservationState === 'ready' && skillBootAvailabilityOf(db).isAvailable(row)
 }
 
 function toOverwriteCandidate(row: SkillZipTargetRow): SkillZipOverwriteCandidate {
@@ -169,7 +169,7 @@ export async function parseSkillZipBuffer(
     const sameName = byName.get(c.name) ?? []
     const ownSlotOccupied = sameName.some((row) => row.ownerUserId === actor.user.id)
     const overwriteCandidates = sameName
-      .filter((row) => targetIsAvailable(row) && canEditRow(actor, row, writableSkillIds))
+      .filter((row) => targetIsAvailable(db, row) && canEditRow(actor, row, writableSkillIds))
       .sort((a, b) => {
         const ownerOrder = (a.ownerUserId ?? '').localeCompare(b.ownerUserId ?? '')
         return ownerOrder !== 0 ? ownerOrder : a.id.localeCompare(b.id)
@@ -300,7 +300,7 @@ export async function commitSkillZipBuffer(
         })
         continue
       }
-      if (!targetIsAvailable(target)) {
+      if (!targetIsAvailable(db, target)) {
         outcome.failed.push({
           name: candidate.name,
           code: 'resource-operation-stale',
@@ -341,7 +341,7 @@ export async function commitSkillZipBuffer(
       const ownRows = await listTargetRowsByName(db, [targetName])
       const occupied = ownRows.filter((row) => row.ownerUserId === aclOpts.actor.user.id)
       if (occupied.length > 0) {
-        const unavailable = occupied.every((row) => !targetIsAvailable(row))
+        const unavailable = occupied.every((row) => !targetIsAvailable(db, row))
         outcome.failed.push({
           name: candidate.name,
           code: 'skill-rename-conflict',

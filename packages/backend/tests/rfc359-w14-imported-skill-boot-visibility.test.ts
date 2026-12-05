@@ -2,7 +2,7 @@
 //
 // # 这条判据锁的是什么
 //
-// 技能有一道「本 boot 复核过吗」的门：`isSkillAvailableThisBoot`。生产启动时它被激活，
+// 技能有一道「本 boot 复核过吗」的门（RFC-652 起是会话实例的 `isAvailable`）。生产启动时它被激活，
 // 之后每一个读面（列表 / 详情 / 运行时注入）都只放行**这一 boot 验过**的技能。
 // 一个刚刚在本进程里把内容发布到位并逐字节校验过的快照，按定义就是验过的——
 // 发布方必须打上 `markSkillBootVerified`，否则行落库了、用户却看不见，直到下次重启。
@@ -32,9 +32,9 @@ import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { createManagedSkillWithFiles } from '@/modules/resource-catalog/infrastructure/legacy/skill'
 import { getSkillById, listSkills } from '@/modules/resource-catalog/infrastructure/legacy/skill'
 import {
-  activateBootReverifyForTest,
-  isSkillBootVerified,
-  resetSkillBootVerifyForTest,
+  attachSkillBootAvailability,
+  createSkillBootAvailability,
+  type SkillBootAvailability,
 } from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
 import { parseResourcePackage } from '@/modules/resource-catalog/application/package/parse'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -45,17 +45,21 @@ import { removeTempDirSync } from './fixtures/tempDir'
 const OWNER = 'w14-skill-visibility-owner'
 const roots: string[] = []
 
-beforeEach(() => {
-  // 门开着问，否则判据恒真。
-  activateBootReverifyForTest()
-})
-
 afterEach(() => {
-  resetSkillBootVerifyForTest()
   while (roots.length > 0) removeTempDirSync(roots.pop()!)
 })
 
 describeEachProvider('RFC-359 —— 导入的技能当场可见（启动复核门开着）', (harness) => {
+  let availability: SkillBootAvailability
+  let detach: () => void
+  beforeEach(() => {
+    // 门开着问，否则判据恒真。RFC-652：本用例自己的实例挂在 harness 的库上。
+    availability = createSkillBootAvailability()
+    detach = attachSkillBootAvailability(harness.db, availability)
+    availability.activate()
+  })
+  afterEach(() => detach())
+
   async function fixture(): Promise<{
     readonly db: typeof harness.db
     readonly actor: Actor
@@ -132,7 +136,7 @@ describeEachProvider('RFC-359 —— 导入的技能当场可见（启动复核�
     if (importedId === undefined) throw new Error('import receipt has no root')
 
     // 这是缺陷的直接判据：发布方必须把它记成「本 boot 验过」。
-    expect(isSkillBootVerified(importedId)).toBe(true)
+    expect(availability.isVerified(importedId)).toBe(true)
 
     // 用户可见面：两条读路径都必须当场看得见它。
     const listed = await listSkills(f.db)

@@ -16,7 +16,6 @@ import { eq } from 'drizzle-orm'
 import type { Skill } from '@agent-workflow/shared'
 
 import { createDatabaseAgentResourceInventoryReadPort } from '@/modules/resource-catalog/infrastructure/agentResourceInventory'
-import { resetSkillBootVerifyForTest } from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
 import {
   validateWorkflowDefinition,
   workflowValidationContextHashOf,
@@ -142,16 +141,11 @@ describeEachProvider('RFC-359 Skill codec real consumers', (harness) => {
   let appHome: string
 
   beforeEach(() => {
-    resetSkillBootVerifyForTest()
     appHome = mkdtempSync(join(tmpdir(), 'aw-skill-codec-'))
   })
 
   afterEach(() => {
-    try {
-      rmSync(appHome, { recursive: true, force: true })
-    } finally {
-      resetSkillBootVerifyForTest()
-    }
+    rmSync(appHome, { recursive: true, force: true })
   })
 
   async function insertRow(index: number, managedPath: string | null) {

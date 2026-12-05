@@ -1,9 +1,6 @@
 // RFC-345 T4b — bootstrap-owned binding for the current Intent lifecycle.
 
-import {
-  markSkillBootVerified,
-  unmarkSkillBootVerified,
-} from '../infrastructure/legacy/skillBootVerify'
+import { skillBootAvailabilityOf } from '../infrastructure/legacy/skillBootVerify'
 import {
   cleanupOpDirs,
   opCandidateDir,
@@ -81,7 +78,7 @@ export {
 // RFC-359 —— 此处此前是一对（`composeSqliteSkillArtifactCompensation` 走 legacy 的
 // `publishStagedSkillVersion` / `finishOperation`，PG 这份走 `swapInStaged` + 活体哈希核对）。
 // 两台 apply 引擎合一后只剩这一份。
-export function composePostgresqlSkillArtifactCompensation() {
+export function composePostgresqlSkillArtifactCompensation(db: PersistenceDb) {
   return Object.freeze({
     cleanupOpDirs,
     opCandidateDir,
@@ -90,7 +87,7 @@ export function composePostgresqlSkillArtifactCompensation() {
     hashRegularFileTree,
     skillFilesAbs,
     skillVersionAbs,
-    markSkillBootVerified,
+    markSkillBootVerified: (skillId: string) => skillBootAvailabilityOf(db).markVerified(skillId),
   })
 }
 
@@ -107,11 +104,12 @@ export function composePostgresqlSkillArtifactCompensation() {
  *
  * 退役条件：确认没有部署会从 RFC-359 合一之前的版本直升上来。
  */
-export function composeLegacyIntentSkillArtifactCompat() {
+export function composeLegacyIntentSkillArtifactCompat(db: PersistenceDb) {
   return Object.freeze({
     publishStagedSkillVersion,
     finishOperation,
-    unmarkSkillBootVerified,
+    unmarkSkillBootVerified: (skillId: string) =>
+      skillBootAvailabilityOf(db).unmarkVerified(skillId),
     loadSkillOperationState,
   })
 }
@@ -133,6 +131,6 @@ export function composeLocalIntentResourceArtifacts(input: {
       pluginsDir: join(input.appHome, 'plugins'),
     }),
     skillArtifacts: createFileIntentSkillArtifactOwner({ appHome: input.appHome, db: input.db }),
-    skillArtifactCompensation: composePostgresqlSkillArtifactCompensation(),
+    skillArtifactCompensation: composePostgresqlSkillArtifactCompensation(input.db),
   })
 }

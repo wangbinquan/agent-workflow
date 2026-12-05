@@ -49,11 +49,11 @@ export const standaloneMaintenanceWorkerEffects: StandaloneMaintenanceWorkerEffe
     intentScratch: ({ appHome }) => composeLocalIntentScratch({ appHome }),
     // RFC-595: the artifact content takes Resource Catalog's skill artifact compensation from here, not from inside
     // Intent's composition.
-    intentArtifactContent: ({ appHome }) =>
+    intentArtifactContent: ({ db, appHome }) =>
       composeLocalIntentArtifactContent({
         appHome,
         pluginsDir: join(appHome, 'plugins'),
-        skillArtifacts: composePostgresqlSkillArtifactCompensation(),
+        skillArtifacts: composePostgresqlSkillArtifactCompensation(db),
       }),
   },
 )

@@ -41,7 +41,7 @@ import {
   skillVersionCompositeDrifted,
   skillVersionCompositeFenceRequested,
 } from '../domain/skillVersionCommit'
-import { markSkillBootVerified, unmarkSkillBootVerified } from './legacy/skillBootVerify'
+import { skillBootAvailabilityOf } from './legacy/skillBootVerify'
 import { acquireOpLocks, releaseOpLocks } from './legacy/skillOperations'
 import {
   createSkillApplyJournal,
@@ -349,10 +349,10 @@ export function createSkillApplyScene(dependencies: SkillApplySceneDependencies)
           await content.versionContent.abort(prepared.publication)
         } else {
           // 数据库已指向 live 尚未发布的一代：先撤掉上一代的可用判定，发布并校验后再标记。
-          unmarkSkillBootVerified(request.skillId)
+          skillBootAvailabilityOf(db).unmarkVerified(request.skillId)
           request.faults?.afterCommit?.()
           await content.versionContent.publish(prepared.publication, prepared.contentHash)
-          markSkillBootVerified(request.skillId)
+          skillBootAvailabilityOf(db).markVerified(request.skillId)
         }
         if (request.candidateId !== undefined && content.treeContent !== undefined)
           await content.treeContent.discardCandidate({
@@ -430,7 +430,7 @@ export function createSkillApplyScene(dependencies: SkillApplySceneDependencies)
       async afterCommit({ prepared }) {
         request.faults?.afterCommit?.()
         await content.versionContent.publish(prepared.publication, prepared.contentHash)
-        markSkillBootVerified(skillId)
+        skillBootAvailabilityOf(db).markVerified(skillId)
         return true
       },
       compensate: (artifacts) => {
@@ -498,7 +498,7 @@ export function createSkillApplyScene(dependencies: SkillApplySceneDependencies)
         return { receipt: value, plan }
       },
       async afterCommit({ plan }) {
-        unmarkSkillBootVerified(request.skillId)
+        skillBootAvailabilityOf(db).unmarkVerified(request.skillId)
         await request.afterPhase?.('db-committed', request.skillId)
         request.faults?.afterCommit?.()
         await content.deletionContent.discard(plan)

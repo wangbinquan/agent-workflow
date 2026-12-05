@@ -85,7 +85,7 @@ import type {
   ResourcePackageApplyMaintenanceLog,
 } from '../application/resourcePackageMaintenance'
 
-import { markSkillBootVerified, unmarkSkillBootVerified } from './legacy/skillBootVerify'
+import { skillBootAvailabilityOf } from './legacy/skillBootVerify'
 import { resourcePackageSkillRecoveryDisposition } from '../domain/resourcePackageSkillRecovery'
 import { abandonOperation, finishOperation } from './legacy/skillOperations'
 
@@ -127,7 +127,7 @@ async function publishStagedVersion(
   })
   if (disposition === 'cleanup-deleted' || disposition === 'cleanup-superseded') {
     // live 树一个字节都不动，只清掉这次操作留下的 staged / backup / candidate。
-    // 两种 provider 的新旧格式都不补 `markSkillBootVerified`，启动复核仍由启动复核器负责。
+    // 两种 provider 的新旧格式都不补已复核标记（RFC-652 起是会话实例的 `markVerified`），启动复核仍由启动复核器负责。
     await withResourcePackageRecoveryEffects(factory, async (effects) => {
       await effects.cleanupOperation(filesDir, staged.publishId)
       await effects.removeDirectory(factory.candidate(versionDir, staged.publishId))
@@ -169,7 +169,7 @@ async function publishStagedVersion(
   const opId = staged.opId
   if (opId !== null)
     await databaseSessionFor(db).transaction(async (tx) => await finishOperation(tx, opId))
-  markSkillBootVerified(staged.skillId)
+  skillBootAvailabilityOf(db).markVerified(staged.skillId)
 }
 
 async function compensateArtifact(
@@ -284,7 +284,8 @@ async function rollForwardArtifacts(input: {
       failure ??= errorValue(error)
     }
   }
-  for (const artifact of pendingVersions) unmarkSkillBootVerified(artifact.staged.skillId)
+  for (const artifact of pendingVersions)
+    skillBootAvailabilityOf(input.db).unmarkVerified(artifact.staged.skillId)
   for (const artifact of pendingVersions) {
     try {
       await publishStagedVersion(input.db, input.appHome, artifact, input.effectsFactory)

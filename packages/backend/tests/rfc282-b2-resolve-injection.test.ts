@@ -20,7 +20,7 @@ import { contentRowColumns } from '@/platform/content/infrastructure/contentStor
 
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { beforeEach, describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { ulid } from 'ulid'
@@ -32,9 +32,9 @@ import { legacyInjectionAgentLookup } from './helpers/legacyInjectionAgentLookup
 import { buildCommitAgent } from '../src/modules/task-execution/domain/commitAgent'
 import { buildMergeAgent } from '../src/modules/source-control/domain/mergeConflictResolution'
 import {
-  activateBootReverifyForTest,
-  markSkillBootVerified,
-  resetSkillBootVerifyForTest,
+  attachSkillBootAvailability,
+  createSkillBootAvailability,
+  type SkillBootAvailability,
 } from '../src/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
 import { skillFilesRel } from '../src/modules/resource-catalog/infrastructure/legacy/skillIdentityPaths'
 import { createLogger } from '../src/platform/logging/logger'
@@ -68,11 +68,15 @@ describeEachProvider(
   'RFC-282 B2 — §7-7 skill gates are typed failures (node-level attribution)',
   (harness) => {
     let db: PersistenceDb
+    let availability: SkillBootAvailability
+    let detach: () => void
 
     beforeEach(() => {
       db = harness.db
-      resetSkillBootVerifyForTest()
+      availability = createSkillBootAvailability()
+      detach = attachSkillBootAvailability(db, availability)
     })
+    afterEach(() => detach())
 
     test('quarantined managed skill → {kind:failed, skill-quarantined} (was a THROW → task-level)', async () => {
       const skillId = ulid()
@@ -88,7 +92,7 @@ describeEachProvider(
       })
       // Boot-reverify active with an EMPTY verified set ⇒ this skill is
       // quarantined for the boot epoch (RFC-170 T9).
-      activateBootReverifyForTest()
+      availability.activate()
       const agent = mkAgent({ skills: [{ kind: 'managed', skillId }] })
       const result = await resolveInjection(db, agent, {
         appHome: '/tmp/aw',
@@ -114,8 +118,8 @@ describeEachProvider(
         createdAt: Date.now(),
         updatedAt: Date.now(),
       })
-      activateBootReverifyForTest()
-      markSkillBootVerified(skillId)
+      availability.activate()
+      availability.markVerified(skillId)
       const agent = mkAgent({ skills: [{ kind: 'managed', skillId }] })
       const result = await resolveInjection(db, agent, {
         appHome: '/tmp/aw',
@@ -139,7 +143,7 @@ describeEachProvider(
         createdAt: Date.now(),
         updatedAt: Date.now(),
       })
-      activateBootReverifyForTest()
+      availability.activate()
       const agent = mkAgent({ skills: [{ kind: 'managed', skillId }] })
       // A throw here would reject; typed failure resolves.
       await expect(

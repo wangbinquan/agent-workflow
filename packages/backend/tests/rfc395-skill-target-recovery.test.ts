@@ -34,12 +34,17 @@ import {
 } from '@/modules/resource-catalog/infrastructure/legacy/skillOperations'
 import { createSkillCatalogBootAdapter } from '@/modules/resource-catalog/infrastructure/skillCatalogBootAdapter'
 import { selectSkillContentDependencies } from '@/modules/resource-catalog/composition/skillContentBinding'
-import { resetSkillBootVerifyForTest } from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
+import {
+  attachSkillBootAvailability,
+  createSkillBootAvailability,
+} from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
 import { describeEachProvider } from './helpers/eachProvider'
 
 const roots: string[] = []
+/** RFC-652: the boot steps activate and fill the instance attached to the database they run on. */
+const detaches: Array<() => void> = []
 afterEach(() => {
-  resetSkillBootVerifyForTest()
+  for (const detach of detaches.splice(0)) detach()
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
 })
 
@@ -166,6 +171,7 @@ describeEachProvider('RFC-395 skill target recovery', (harness) => {
       expect(
         (await harness.db.select().from(skillOperationLocks)).map((lock) => lock.opId),
       ).toEqual([pending!.id])
+      detaches.push(attachSkillBootAvailability(harness.db, createSkillBootAvailability()))
       const boot = createSkillCatalogBootAdapter({ db: harness.db, ...options })
       expect(await boot.recoverOperations()).toMatchObject({ total: 0 })
       expect(await harness.db.select().from(skillOperationLocks)).toEqual([])
@@ -464,6 +470,7 @@ describeV2Providers(
             [...files].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)),
           )
           const options = selectSkillContentDependencies(content)
+          detaches.push(attachSkillBootAvailability(target.db, createSkillBootAvailability()))
           const boot = createSkillCatalogBootAdapter({ db: target.db, ...options })
           boot.activateAvailabilityGate()
           expect(await boot.reverifySnapshots()).toEqual({ verified: 1, quarantined: 0 })

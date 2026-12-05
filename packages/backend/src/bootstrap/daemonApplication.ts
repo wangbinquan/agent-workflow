@@ -75,6 +75,10 @@ import {
 import { composeDaemonRepositoryCredentials } from '@/bootstrap/daemonModules/repositoryCredentials'
 import { composeDaemonResourceCatalogModules } from '@/bootstrap/daemonModules/resourceCatalog'
 import {
+  attachSkillBootAvailability,
+  createSkillBootAvailability,
+} from '@/modules/resource-catalog/composition/skillBootAvailability'
+import {
   DAEMON_BOOT_STEPS,
   NotApplicable,
   type DaemonBootStepId,
@@ -321,6 +325,9 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
   const log = input.log
   // RFC-432: the session-scoped selections are built here, from this session's own database.
   const session = Object.freeze({ db: input.db, appHome: input.appHome })
+  // RFC-652: the session's skill boot availability rides on its own database (RFC-548), attached before any module is
+  // composed; the `skill-availability-gate` step activates it and the post-ready reverify fills it.
+  attachSkillBootAvailability(input.db, createSkillBootAvailability())
   const content = input.contentStore(session)
   // RFC-430: the provider is stateless (each check reads inside the caller's transaction); no deployment selects one.
   const historyRestrictions = createActiveHistoryRestrictionProvider()

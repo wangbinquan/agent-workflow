@@ -49,9 +49,10 @@ export function composeStandaloneIntentArtifacts(input: {
       composeLocalIntentArtifactContent({
         appHome: input.appHome,
         pluginsDir,
-        skillArtifacts: composePostgresqlSkillArtifactCompensation(),
+        skillArtifacts: composePostgresqlSkillArtifactCompensation(input.db),
       }),
-    legacySkillArtifacts: input.legacySkillArtifacts ?? composeLegacyIntentSkillArtifactCompat(),
+    legacySkillArtifacts:
+      input.legacySkillArtifacts ?? composeLegacyIntentSkillArtifactCompat(input.db),
     // RFC-595: the composition takes Resource Catalog's query from its caller, as bootstrap hands it over.
     skillContentLocations: createSkillContentLocationQuery(input.db),
   })

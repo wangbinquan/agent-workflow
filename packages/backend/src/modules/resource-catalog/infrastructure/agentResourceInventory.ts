@@ -13,7 +13,7 @@ import { loadAgentPersistenceRows } from './agentPersistence'
 import { mcpFromPersistenceRow } from './mcpPersistence'
 import { pluginFromPersistenceRow } from './pluginPersistence'
 import { skillFromPersistenceRow } from './skillPersistence'
-import { isSkillAvailableThisBoot } from './legacy/skillBootVerify'
+import { skillBootAvailabilityOf } from './legacy/skillBootVerify'
 
 export interface AgentResourceSkillInventoryEntry {
   readonly skill: Skill
@@ -121,17 +121,19 @@ export function createTransactionAgentResourceInventoryReadPort(input: {
 
 /**
  * 本次启动已复核的 managed skill 才可注入（RFC-170）。普通编辑的闭包校验与写入参与者用同一判据；RFC-401 A1 之前它是
- * composition 的私有常量。
+ * composition 的私有常量。RFC-652：判据取自 `handle` 所在数据库挂着的会话实例，每次判定时取。
  */
-export const bootVerifiedSkillAvailability: AgentResourceSkillAvailability = Object.freeze({
-  isAvailable(entry: AgentResourceSkillInventoryEntry): boolean {
-    return (
-      entry.reservationState === 'ready' &&
-      isSkillAvailableThisBoot({
-        id: entry.skill.id,
-        reservationState: entry.reservationState,
-        versionState: entry.versionState,
-      })
-    )
-  },
-})
+export function bootVerifiedSkillAvailabilityOf(handle: object): AgentResourceSkillAvailability {
+  return Object.freeze({
+    isAvailable(entry: AgentResourceSkillInventoryEntry): boolean {
+      return (
+        entry.reservationState === 'ready' &&
+        skillBootAvailabilityOf(handle).isAvailable({
+          id: entry.skill.id,
+          reservationState: entry.reservationState,
+          versionState: entry.versionState,
+        })
+      )
+    },
+  })
+}

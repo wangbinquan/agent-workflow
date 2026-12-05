@@ -23,9 +23,8 @@ import { ulid } from 'ulid'
 
 import { composeSkillCatalogBoot } from '@/modules/resource-catalog/composition/skillCatalogBoot'
 import {
-  isBootReverifyActive,
-  isSkillBootVerified,
-  resetSkillBootVerifyForTest,
+  attachSkillBootAvailability,
+  createSkillBootAvailability,
 } from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
 import {
   createManagedSkill,
@@ -94,16 +93,19 @@ describeEachProvider('RFC-359 T7d —— 技能启动屏障在两个引擎上各
   test('空目录上屏障 / 闸 / 对齐 / 回填 / reverify 全部可跑，闸激活后 boot reverify 生效', async () => {
     const tmp = mkdtempSync(join(tmpdir(), 'aw-rfc359-skill-boot-'))
     mkdirSync(join(tmp, 'skills'), { recursive: true })
+    const availability = createSkillBootAvailability()
+    const detach = attachSkillBootAvailability(harness.db, availability)
     try {
       // W4-D23c：不再按引擎分叉装配——同一个 `composeSkillCatalogBoot` 两个引擎各跑一遍。
       const boot = composeSkillCatalogBoot({ db: harness.db, appHome: tmp })
       const report = await boot.recoverOperations()
       expect(report).toMatchObject({ total: 0, rolledBack: 0, rolledForward: 0 })
       boot.activateAvailabilityGate()
-      expect(isBootReverifyActive()).toBe(true)
+      expect(availability.isActive()).toBe(true)
       await boot.reconcileLiveFiles()
       expect(await boot.reverifySnapshots()).toMatchObject({ verified: 0, quarantined: 0 })
     } finally {
+      detach()
       rmSync(tmp, { recursive: true, force: true })
     }
   })
@@ -112,7 +114,7 @@ describeEachProvider('RFC-359 T7d —— 技能启动屏障在两个引擎上各
     const appHome = mkdtempSync(join(tmpdir(), 'aw-rfc359-skill-boot-recovery-'))
     const { db, session } = harness
     const skillId = ulid()
-    resetSkillBootVerifyForTest()
+    const detach = attachSkillBootAvailability(db, createSkillBootAvailability())
     try {
       // The process died after the durable reserve intent and before file writes.
       const opId = await session.transaction(async (tx) => {
@@ -165,7 +167,7 @@ describeEachProvider('RFC-359 T7d —— 技能启动屏障在两个引擎上各
         readFileSync(join(appHome, 'skills', revived.id, 'files', 'SKILL.md'), 'utf8'),
       ).toContain('LIVE')
     } finally {
-      resetSkillBootVerifyForTest()
+      detach()
       rmSync(appHome, { recursive: true, force: true })
     }
   })
@@ -173,7 +175,7 @@ describeEachProvider('RFC-359 T7d —— 技能启动屏障在两个引擎上各
   test('P0-11 非空启动：原 boot 重验健康快照并恢复本次启动的目录可用状态', async () => {
     const appHome = mkdtempSync(join(tmpdir(), 'aw-rfc359-skill-boot-snapshot-'))
     const { db } = harness
-    resetSkillBootVerifyForTest()
+    let detach = attachSkillBootAvailability(db, createSkillBootAvailability())
     try {
       const skill = await createManagedSkill(
         db,
@@ -196,16 +198,18 @@ describeEachProvider('RFC-359 T7d —— 技能启动屏障在两个引擎上各
       const storedContent = readFileSync(snapshotPath, 'utf8')
       expect(readFileSync(livePath, 'utf8')).toBe(storedContent)
       // A new boot starts with no remembered verification of persisted rows.
-      resetSkillBootVerifyForTest()
+      detach()
+      const availability = createSkillBootAvailability()
+      detach = attachSkillBootAvailability(db, availability)
       const boot = composeSkillCatalogBoot({ db, appHome })
       await boot.recoverOperations()
       boot.activateAvailabilityGate()
-      expect(isBootReverifyActive()).toBe(true)
-      expect(isSkillBootVerified(skill.id)).toBe(false)
+      expect(availability.isActive()).toBe(true)
+      expect(availability.isVerified(skill.id)).toBe(false)
       expect((await listSkills(db)).map((row) => row.id)).toEqual([])
       await boot.reconcileLiveFiles()
       await boot.reverifySnapshots()
-      expect(isSkillBootVerified(skill.id)).toBe(true)
+      expect(availability.isVerified(skill.id)).toBe(true)
       expect((await listSkills(db)).map((row) => row.id)).toEqual([skill.id])
       expect(
         await db.select().from(skillVersions).where(eq(skillVersions.skillId, skill.id)),
@@ -213,7 +217,7 @@ describeEachProvider('RFC-359 T7d —— 技能启动屏障在两个引擎上各
       expect(readFileSync(snapshotPath, 'utf8')).toBe(storedContent)
       expect(readFileSync(livePath, 'utf8')).toBe(storedContent)
     } finally {
-      resetSkillBootVerifyForTest()
+      detach()
       rmSync(appHome, { recursive: true, force: true })
     }
   })

@@ -152,12 +152,11 @@ describe('RFC-467 —— 策略束只留外部策略', () => {
       EXTERNAL_POLICY,
     )
     expect(adapter).toContain("import { assertNotBuiltin } from '../../domain/systemResources'")
-    expect(adapter).toContain(
-      "import { isSkillInjectableThisBoot } from '../legacy/skillBootVerify'",
-    )
+    // RFC-652: the injection predicate is the session instance read from the transaction's database.
+    expect(adapter).toContain("import { skillBootAvailabilityOf } from '../legacy/skillBootVerify'")
     expect(adapter).toContain("    assertNotBuiltin('workflow', row)\n")
     expect(adapter).toContain(
-      "if (!isSkillInjectableThisBoot({ id: row.id, sourceKind: 'managed' })) {",
+      "if (!skillBootAvailabilityOf(tx).isInjectable({ id: row.id, sourceKind: 'managed' })) {",
     )
     // RFC-477: the plugin-disabled code is resource-catalog's own; the adapter reads its declaration site.
     expect(adapter).toContain(

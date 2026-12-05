@@ -24,7 +24,7 @@ import { contentRowColumns } from '@/platform/content/infrastructure/contentStor
 
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { afterAll, afterEach, expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -53,7 +53,6 @@ import {
   listSkillVersions,
   restoreSkillVersion,
 } from '@/modules/resource-catalog/infrastructure/legacy/skillVersion'
-import { resetSkillBootVerifyForTest } from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
 import { removeTempDirSync } from './fixtures/tempDir'
 import { describeEachProvider } from './helpers/eachProvider'
 
@@ -68,10 +67,6 @@ const ACTOR = {
 const dirs: string[] = []
 afterEach(() => {
   for (const d of dirs.splice(0)) removeTempDirSync(d)
-})
-// 「本次启动已验证」是进程级 Set，用完清干净不给同进程后跑的文件留状态。
-afterAll(() => {
-  resetSkillBootVerifyForTest()
 })
 
 function appHomeDir(): string {

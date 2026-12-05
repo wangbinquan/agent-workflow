@@ -7,7 +7,7 @@ import { skillRowPath } from './databaseSkillTrees'
 import { ValidationError } from '@/platform/errors/domainErrors'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { SkillCatalogBootAdapter } from '../application/skills/skillCatalogBootParticipant'
-import { activateBootReverify, runBootSnapshotReverify } from './legacy/skillBootVerify'
+import { runBootSnapshotReverify, skillBootAvailabilityOf } from './legacy/skillBootVerify'
 import { recoverSkillOperations } from './legacy/skillOpRecoveryDriver'
 import { SKILL_OP_RECOVERY_REGISTRY } from './legacy/skillOpRegistry'
 import type {
@@ -60,8 +60,9 @@ export function createSkillCatalogBootAdapter(input: {
       await assertNativeRecoveryAuthority(input.db, selected.identityInspector)
       // 兼容执行器：先排空 RFC-401 之前写下的旧 skill operation（及其锁）。
       const report = await recoverSkillOperations(input.db, selected, SKILL_OP_RECOVERY_REGISTRY)
-      // RFC-401 T5：再收敛 skill 写入场景的 journal。在主进程里做，前滚发布的技能在这一 boot 的可用判定里立即可见（维护
-      // Worker 的前滚只标记 Worker 自己的集合）；上一进程未过期的租约留给维护作业在过期后接管。
+      // RFC-401 T5：再收敛 skill 写入场景的 journal。在主进程里做；前滚发布时打的已复核标记会被紧接的可用性闸门一步清空
+      // （RFC-652 核实：它们并不立即可见，要等后台复核扫到；现状保留，不在此修），维护 Worker 的前滚不碰会话实例。
+      // 上一进程未过期的租约留给维护作业在过期后接管。
       // 与旧记录的排空一样转交装配选定的恢复存储（删除、新建、版本前滚）；其余按工件的内容种类取缺省。
       const defaults = skillApplyRecoveryContentFor(input.db, input.appHome)
       await createAtomicApplyRecovery([
@@ -83,7 +84,7 @@ export function createSkillCatalogBootAdapter(input: {
       ]).converge({ skill: [] })
       return Object.freeze(report)
     },
-    activateAvailabilityGate: () => activateBootReverify(),
+    activateAvailabilityGate: () => skillBootAvailabilityOf(input.db).activate(),
     reconcileLiveFiles: async () => await reconcileSkillLiveFiles(input.db, selected),
     reverifySnapshots: async () => Object.freeze(await runBootSnapshotReverify(input.db, selected)),
   })

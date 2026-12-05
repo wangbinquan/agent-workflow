@@ -25,7 +25,6 @@ import { composeSkillVersionCommitParticipantFactory } from '@/modules/resource-
 import { selectSkillContentDependencies } from '@/modules/resource-catalog/composition/skillContentBinding'
 import { createDatabaseSkillContent } from '@/modules/resource-catalog/infrastructure/databaseSkillContent'
 import { createManagedSkill } from '@/modules/resource-catalog/infrastructure/legacy/skill'
-import { resetSkillBootVerifyForTest } from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
 import { restoreSkillVersion } from '@/modules/resource-catalog/infrastructure/legacy/skillVersion'
 import { ConflictError } from '@/platform/errors/domainErrors'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -35,7 +34,6 @@ const enc = (text: string) => new TextEncoder().encode(text)
 const dec = (bytes: Uint8Array) => new TextDecoder().decode(bytes)
 const roots: string[] = []
 afterEach(() => {
-  resetSkillBootVerifyForTest()
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
 })
 

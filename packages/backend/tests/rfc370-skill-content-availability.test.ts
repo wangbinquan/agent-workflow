@@ -14,10 +14,8 @@ import { composeClassicCatalogs } from '@/modules/resource-catalog/composition/c
 import { composeResourceCatalogFor } from '@/modules/resource-catalog/composition/providerResourceCatalog'
 import { composeSkillContentAvailability } from '@/modules/resource-catalog/composition/workflowOperations'
 import {
-  activateBootReverifyForTest,
-  markSkillBootVerified,
-  resetSkillBootVerifyForTest,
-  unmarkSkillBootVerified,
+  attachSkillBootAvailability,
+  createSkillBootAvailability,
 } from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
 import { createFileSkillContentReader } from '@/modules/resource-catalog/infrastructure/local/fileSkillContentReader'
 import { createFileSkillCreationContentStore } from '@/modules/resource-catalog/infrastructure/local/fileSkillCreationContentStore'
@@ -49,8 +47,6 @@ async function reached(gate: ReturnType<typeof barrier>, pending: Promise<unknow
   ])
 }
 
-afterEach(resetSkillBootVerifyForTest)
-
 describeEachProvider('RFC-370 classic selected skill content', (harness) => {
   let directory: string
   let selectedHome: string
@@ -58,7 +54,6 @@ describeEachProvider('RFC-370 classic selected skill content', (harness) => {
   let authority: SkillOperationContext
 
   beforeEach(async () => {
-    resetSkillBootVerifyForTest()
     directory = mkdtempSync(join(tmpdir(), 'aw-classic-content-'))
     selectedHome = join(directory, 'selected')
     fallbackHome = join(directory, 'unused-fallback')
@@ -201,34 +196,43 @@ describeEachProvider('RFC-370 classic selected skill content', (harness) => {
   }
 })
 
-test('boot availability still rejects before storage and rechecks after an asynchronous fact', async () => {
-  resetSkillBootVerifyForTest()
-  activateBootReverifyForTest()
-  const skill = { id: 'boot-recheck', contentVersion: 3 } as Skill
-  const entered = barrier()
-  const ready = barrier()
-  let queries = 0
-  const availability = composeSkillContentAvailability({
-    versionPresence: standaloneSkillVersionPresence('unused', {
-      async exists() {
-        queries += 1
-        entered.release()
-        await ready.pending
-        return true
-      },
-    }),
+describeEachProvider('RFC-370 boot availability recheck', (harness) => {
+  test('boot availability still rejects before storage and rechecks after an asynchronous fact', async () => {
+    const db = harness.db
+    const boot = createSkillBootAvailability()
+    const detach = attachSkillBootAvailability(db, boot)
+    try {
+      boot.activate()
+      const skill = { id: 'boot-recheck', contentVersion: 3 } as Skill
+      const entered = barrier()
+      const ready = barrier()
+      let queries = 0
+      const availability = composeSkillContentAvailability({
+        db,
+        versionPresence: standaloneSkillVersionPresence('unused', {
+          async exists() {
+            queries += 1
+            entered.release()
+            await ready.pending
+            return true
+          },
+        }),
+      })
+      expect(await availability.isAvailable(skill)).toBe(false)
+      expect(queries).toBe(0)
+      boot.markVerified(skill.id)
+      const pending = availability.isAvailable(skill)
+      try {
+        await reached(entered, pending)
+        boot.unmarkVerified(skill.id)
+      } finally {
+        ready.release()
+        await pending
+      }
+      expect(await pending).toBe(false)
+      expect(queries).toBe(1)
+    } finally {
+      detach()
+    }
   })
-  expect(await availability.isAvailable(skill)).toBe(false)
-  expect(queries).toBe(0)
-  markSkillBootVerified(skill.id)
-  const pending = availability.isAvailable(skill)
-  try {
-    await reached(entered, pending)
-    unmarkSkillBootVerified(skill.id)
-  } finally {
-    ready.release()
-    await pending
-  }
-  expect(await pending).toBe(false)
-  expect(queries).toBe(1)
 })

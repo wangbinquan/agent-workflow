@@ -32,7 +32,7 @@ import {
   swapInStaged,
 } from '../legacy/skillFsPublish'
 import { hashRegularFileTree } from '../legacy/skillHash'
-import { markSkillBootVerified, unmarkSkillBootVerified } from '../legacy/skillBootVerify'
+import { skillBootAvailabilityOf } from '../legacy/skillBootVerify'
 import {
   skillFilesAbs,
   skillFilesRel,
@@ -171,7 +171,7 @@ function publishImmutableVersion(state: SkillPlanState): void {
   renameSync(state.candidateDirectory, state.versionDirectory)
 }
 
-function finalizeSkillPlan(state: SkillPlanState): void {
+function finalizeSkillPlan(db: PersistenceDb, state: SkillPlanState): void {
   if (state.finalized) return
   const publication = state.publication
   if (publication === undefined) throw new Error('resource-package-skill-publication-missing')
@@ -182,7 +182,7 @@ function finalizeSkillPlan(state: SkillPlanState): void {
   }
   cleanupOpDirs(state.liveDirectory, state.artifact.operationId)
   // RFC-170 §invariant④ —— 刚刚**在本进程里**把内容发布到位并逐字节校验过的快照，就是
-  // 「这一 boot 验过」的定义（`markSkillBootVerified` 的文档原话：a just-written /
+  // 「这一 boot 验过」的定义（RFC-652 起是会话实例的 `markVerified`；原 `markSkillBootVerified` 的文档原话：a just-written /
   // freshly-verified managed snapshot is available immediately）。不打这个标记，行虽然
   // 落库了，但每一个读面（列表 / 详情 / 运行时注入）都会把它当成「本 boot 未复核」而
   // 隐藏，直到下次重启——用户看到的是「导入成功了，但技能不见了」。
@@ -194,7 +194,7 @@ function finalizeSkillPlan(state: SkillPlanState): void {
   // 的 e2e 当场把它照出来。恢复路径上的同一标记早就在（`postgresqlResourcePackageMaintenance.ts`
   // 与 `sqliteResourcePackageMaintenance.ts` 的 roll-forward 各一处）。
   // 2026-10-22 RFC-395 II-a A6：旧 SQLite 格式恢复现迁至 resourcePackageLegacyRecovery.ts，两个 provider 共用。
-  markSkillBootVerified(state.artifact.skillId)
+  skillBootAvailabilityOf(db).markVerified(state.artifact.skillId)
   state.finalized = true
 }
 
@@ -308,7 +308,7 @@ export function createFileResourcePackageSkillArtifactOwner(input: {
       artifactVersion: state.version,
     })
     if (disposition === 'roll-forward-current') {
-      finalizeSkillPlan(state)
+      finalizeSkillPlan(input.db, state)
       return
     }
     cleanupOpDirs(state.liveDirectory, state.artifact.operationId)
@@ -368,7 +368,7 @@ export function createFileResourcePackageSkillArtifactOwner(input: {
       // 补偿把 live 目录换回了提交前的内容：这一 boot 的「已复核」判定必须跟着回退，
       // 否则一个内容已经被换掉的技能会继续被当成验过的（legacy 那条路径的同一条：
       // `legacyResourcePackageMutationParticipants.ts` 的补偿段）。
-      unmarkSkillBootVerified(request.artifact.skillId)
+      skillBootAvailabilityOf(input.db).unmarkVerified(request.artifact.skillId)
       plans.get(context)?.delete(request.artifact.operationId)
     },
     async rollForward(context, request) {

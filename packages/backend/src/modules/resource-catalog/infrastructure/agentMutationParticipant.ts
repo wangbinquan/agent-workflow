@@ -57,7 +57,7 @@ import {
 } from './agentPersistence'
 import { createAgentReferenceWriteParticipant } from './agentReferenceWrite'
 import {
-  bootVerifiedSkillAvailability,
+  bootVerifiedSkillAvailabilityOf,
   createTransactionAgentResourceInventoryReadPort,
   type AgentResourceSkillAvailability,
 } from './agentResourceInventory'
@@ -239,12 +239,12 @@ async function assertResourceClosure(
   batch: AgentMutationBatch | undefined,
 ): Promise<void> {
   const staged = batch?.stagedSkillIds
+  const bootVerified = bootVerifiedSkillAvailabilityOf(transaction)
   const skillAvailability: AgentResourceSkillAvailability =
     staged === undefined || staged.size === 0
-      ? bootVerifiedSkillAvailability
+      ? bootVerified
       : {
-          isAvailable: (entry) =>
-            staged.has(entry.skill.id) || bootVerifiedSkillAvailability.isAvailable(entry),
+          isAvailable: (entry) => staged.has(entry.skill.id) || bootVerified.isAvailable(entry),
         }
   await assertAgentResourceIntegrity(
     createTransactionAgentResourceInventoryReadPort({ transaction, skillAvailability }),

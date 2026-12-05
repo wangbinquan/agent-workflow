@@ -21,6 +21,10 @@ import { composeIdentityAccess } from '@/modules/identity-access/composition'
 import { createDatabaseSkillArtifactOwners } from '@/modules/resource-catalog/infrastructure/crewstation/skillArtifacts'
 import { createDatabaseSkillContent } from '@/modules/resource-catalog/infrastructure/databaseSkillContent'
 import { getSkillById } from '@/modules/resource-catalog/infrastructure/legacy/skill'
+import {
+  attachSkillBootAvailability,
+  createSkillBootAvailability,
+} from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
 
 import type { ResourcePackageArtifactContext } from '@/modules/resource-catalog/application/package/artifactOwners'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -304,6 +308,38 @@ describeEachProvider('RFC-370 durable skill artifacts', (harness) => {
         )!.bytes,
       ).toString(),
     ).toContain('version one')
+  })
+
+  // RFC-652: the hosted owners are built before the application attaches the session's skill boot availability
+  // (crewstation.ts builds them on the profile's client first). They must look the instance up on the handle when they
+  // publish, never capture it at construction — otherwise they would mark into the ungated default and a hosted
+  // publication would stay hidden until the next boot.
+  test('owners built before the session instance is attached still mark the published skill into it', async () => {
+    const { authority } = await identity()
+    const skillId = ulid(),
+      operationId = ulid()
+    const owner = createDatabaseSkillArtifactOwners(harness.db)
+    const availability = createSkillBootAvailability()
+    const detach = attachSkillBootAvailability(harness.db, availability)
+    try {
+      availability.activate()
+      const plan = await owner.intent.planCreate({
+        authority,
+        skillId,
+        operationId,
+        payload: { name: 'skill', description: '', bodyMd: 'hosted one', files: [] },
+      })
+      const publication = await plan.stage()
+      await databaseSessionFor(harness.db).transaction(async (tx) =>
+        publication.commitInTransaction(tx, 1),
+      )
+      await saveVersion(skillId, 1, publication)
+      expect(availability.isVerified(skillId)).toBe(false)
+      await owner.recovery.publish({ skillId, operationId, version: 1 })
+      expect(availability.isVerified(skillId)).toBe(true)
+    } finally {
+      detach()
+    }
   })
 
   test('package stage preserves binary bytes, verifies publication receipt and recovers without a process plan', async () => {

@@ -106,7 +106,7 @@ error: P0-11 recoverOperations must settle the crashed reservation
       at <anonymous> (/repo/packages/backend/tests/rfc359-t7d-postgresql-skill-catalog-boot.test.ts:108:63)`,
   ],
   'p0-11-reverify': [
-    `169 |       expect(isSkillBootVerified(skill.id)).toBe(true)
+    `169 |       expect(availability.isVerified(skill.id)).toBe(true)
 error: expect(received).toBe(expected)
 Expected: true
 Received: false

@@ -24,7 +24,6 @@ import { createFileSkillIdentityContentStore } from '@/modules/resource-catalog/
 import { createFileSkillIdentityInspector } from '@/modules/resource-catalog/infrastructure/local/fileSkillIdentityInspector'
 import { createFileSkillPackageContentReader } from '@/modules/resource-catalog/infrastructure/local/fileSkillPackageContentReader'
 import { createFileSkillTreeContentStore } from '@/modules/resource-catalog/infrastructure/local/fileSkillTreeContentStore'
-import { resetSkillBootVerifyForTest } from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
 
 function binding(rootReference: string): SkillContentBinding {
@@ -117,8 +116,6 @@ function barrier() {
   })
   return { pending, release }
 }
-
-afterEach(resetSkillBootVerifyForTest)
 
 describeEachProviderHttpApplication(
   'RFC-370 true skill content root binding',

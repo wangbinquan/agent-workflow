@@ -7,7 +7,6 @@ import '@/platform/mcp/operationBindings'
 
 import { clearEndpointCaches } from '@/modules/identity-access/infrastructure/oidc/endpoints'
 import { clearPendingFlows } from '@/modules/identity-access/infrastructure/oidc/flow'
-import { resetSkillBootVerifyForTest } from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
 import { resetNpmProbeCacheForTests } from '@/modules/resource-catalog/infrastructure/local/filePluginInstallation'
 import { clearOpencodeModelsCache } from '@/modules/runtime-management/infrastructure/drivers/opencode/models'
 import { resetOpencodeBinaryVersionsForTests } from '@/modules/runtime-management/infrastructure/drivers/opencode/versionRegistry'
@@ -27,7 +26,6 @@ export function resetBackendSharedPoolSingletons(): void {
   resetBroadcastersForTests()
   resetLoggerForTest()
   __resetRecoveryCountersForTest()
-  resetSkillBootVerifyForTest()
   resetOpencodeBinaryVersionsForTests()
   resetNpmProbeCacheForTests()
   resetKernel32CacheForTests()

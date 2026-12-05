@@ -68,9 +68,9 @@ export function composeIntentMaintenanceCommandsForDatabase(input: Input) {
               composeLocalIntentArtifactContent({
                 appHome: input.appHome,
                 pluginsDir,
-                skillArtifacts: composePostgresqlSkillArtifactCompensation(),
+                skillArtifacts: composePostgresqlSkillArtifactCompensation(input.db),
               }),
-            legacySkillArtifacts: composeLegacyIntentSkillArtifactCompat(),
+            legacySkillArtifacts: composeLegacyIntentSkillArtifactCompat(input.db),
             // RFC-595: Resource Catalog's query, handed over by the caller as bootstrap does.
             skillContentLocations: createSkillContentLocationQuery(input.db),
           }),

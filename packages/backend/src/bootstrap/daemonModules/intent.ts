@@ -109,7 +109,7 @@ export function composeDaemonIntentModules(input: DaemonIntentInput) {
     db,
     appHome,
     content: input.adapters.intentArtifacts.artifactContent,
-    legacySkillArtifacts: composeLegacyIntentSkillArtifactCompat(),
+    legacySkillArtifacts: composeLegacyIntentSkillArtifactCompat(db),
     skillContentLocations: createSkillContentLocationQuery(db),
   })
   const applyOperations = composeIntentApplyOperations({

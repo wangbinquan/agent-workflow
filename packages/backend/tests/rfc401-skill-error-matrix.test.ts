@@ -40,7 +40,10 @@ import { encodeZip } from '@/platform/content/zip'
 import { removeTempDirSync } from './fixtures/tempDir'
 import { describeEachProvider } from './helpers/eachProvider'
 import { composeSkillCatalogBoot } from '@/modules/resource-catalog/composition/skillCatalogBoot'
-import { resetSkillBootVerifyForTest } from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
+import {
+  attachSkillBootAvailability,
+  createSkillBootAvailability,
+} from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
 import { commitResourcePackageForTest } from './helpers/resourcePackageApply'
 import { buildPackagePreview } from './helpers/resourcePackageProvider'
 import { composeStandaloneIntentApply } from './helpers/intentApply'
@@ -71,7 +74,6 @@ async function failureOf(run: () => Promise<unknown>): Promise<Projection> {
 }
 
 afterEach(() => {
-  resetSkillBootVerifyForTest()
   while (roots.length > 0) removeTempDirSync(roots.pop()!)
 })
 
@@ -359,8 +361,14 @@ builtins: []
     expect(readFileSync(join(appHome, 'skills', row!.id, 'files', 'SKILL.md'), 'utf8')).toContain(
       'imported body',
     )
+    // RFC-652: the reverify fills the instance attached to the database it runs on.
+    const detach = attachSkillBootAvailability(db, createSkillBootAvailability())
     const boot = composeSkillCatalogBoot({ db, appHome })
-    expect(await boot.reverifySnapshots()).toMatchObject({ quarantined: 0 })
+    try {
+      expect(await boot.reverifySnapshots()).toMatchObject({ quarantined: 0 })
+    } finally {
+      detach()
+    }
     expect((await skillRow(row!.id))?.versionState).toBe('snapshot-authoritative')
   })
 

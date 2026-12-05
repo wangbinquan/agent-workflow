@@ -7,7 +7,7 @@ import { createSkillCatalogBootAdapter } from '@/modules/resource-catalog/infras
 // no skill file written to the local disk.
 import { skillTextView } from '@/modules/resource-catalog/application/skills/textView'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { afterEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -24,7 +24,6 @@ import {
   hashDir,
   hashRegularFileTree,
 } from '@/modules/resource-catalog/infrastructure/legacy/skillHash'
-import { resetSkillBootVerifyForTest } from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
 import { describeEachProvider } from './helpers/eachProvider'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
 
@@ -32,8 +31,6 @@ const enc = (text: string) => new TextEncoder().encode(text)
 const SKILL = '01J0SKDB000000000000000000'
 const PUBLICATION = '01J0PB00000000000000000001'
 const OPERATION = '01J0QP00000000000000000001'
-
-afterEach(resetSkillBootVerifyForTest)
 
 test('the database tree hash equals the canonical file-tree hash', () => {
   const dir = mkdtempSync(join(tmpdir(), 'aw-rfc370-m0-hash-'))

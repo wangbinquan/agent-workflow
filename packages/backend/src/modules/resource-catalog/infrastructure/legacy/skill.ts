@@ -30,7 +30,7 @@ import {
   commitSkillVersion,
   type SkillVersionFsOptions,
 } from '@/modules/resource-catalog/infrastructure/legacy/skillVersion'
-import { isSkillAvailableThisBoot } from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
+import { skillBootAvailabilityOf } from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
 import { skillFromPersistenceRow } from '@/modules/resource-catalog/infrastructure/skillPersistence'
 import { tokenToVersionFence } from '@/modules/resource-catalog/infrastructure/legacy/skillToken'
 import { parseFrontmatter } from '@/platform/content/frontmatter'
@@ -110,7 +110,8 @@ export async function listSkills(db: PersistenceDb): Promise<Skill[]> {
   // RFC-170 §invariant④ (G8-2): also hide anything not available THIS boot — a
   // managed skill whose snapshot hasn't (yet) re-verified, or a quarantined one.
   // Inactive before the boot reverify runs (tests / pre-HTTP), so no filtering then.
-  return rows.filter((r) => isSkillAvailableThisBoot(r)).map(rowToSkill)
+  const availability = skillBootAvailabilityOf(db)
+  return rows.filter((r) => availability.isAvailable(r)).map(rowToSkill)
 }
 
 export async function getSkillById(db: PersistenceDb, skillId: string): Promise<Skill | null> {
@@ -121,7 +122,7 @@ export async function getSkillById(db: PersistenceDb, skillId: string): Promise<
     .where(and(eq(skills.id, skillId), eq(skills.reservationState, 'ready')))
     .limit(1)
   const row = rows[0]
-  if (!row || !isSkillAvailableThisBoot(row)) return null
+  if (!row || !skillBootAvailabilityOf(db).isAvailable(row)) return null
   return rowToSkill(row)
 }
 

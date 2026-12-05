@@ -172,7 +172,9 @@ describe('RFC-525 ① 选项的形状', () => {
         'versionPresence',
       ),
     ).toBe(false)
+    // RFC-652: the session database carries the skill boot availability the predicate reads.
     expect([...members(WORKFLOWS, text(WORKFLOWS), 'composeSkillContentAvailability')]).toEqual([
+      ['db', false],
       ['versionPresence', false],
     ])
     expect(signatures(COMMIT, text(COMMIT), 'composeSkillVersionCommitParticipantFactory')).toEqual(

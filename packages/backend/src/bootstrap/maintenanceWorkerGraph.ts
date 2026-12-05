@@ -360,7 +360,7 @@ export const composeMaintenanceWorkerGraph = async (
         appHome,
         pluginsDir: intentPluginsDir,
         content: effects.intentArtifactContent,
-        legacySkillArtifacts: composeLegacyIntentSkillArtifactCompat(),
+        legacySkillArtifacts: composeLegacyIntentSkillArtifactCompat(client),
         skillContentLocations: createSkillContentLocationQuery(client),
       }),
       log: createLogger('intentMaintenance'),

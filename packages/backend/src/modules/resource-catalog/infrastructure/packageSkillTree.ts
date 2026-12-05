@@ -29,8 +29,8 @@
 //      与②同一条理由：导出要么忠实，要么失败。**这是 SQLite 部署上的行为变更**——技能目录里
 //      带符号链接的导出此前成功（少文件）、此后 422。
 //
-// 另有一条随①一起被带上来的：`getSkillById` 还带 `isSkillAvailableThisBoot` 这道启动复核门
-// （`legacy/skillBootVerify.ts:89-96`），PostgreSQL 那份此前没有。启动复核激活后，未通过复核的
+// 另有一条随①一起被带上来的：`getSkillById` 还带启动复核门（RFC-652 起是会话实例的 `isAvailable`，
+// `legacy/skillBootVerify.ts`），PostgreSQL 那份此前没有。启动复核激活后，未通过复核的
 // 技能在两个引擎上都以 `package-invalid` 收场，与平台的快照权威模型一致。
 
 import { parseSkillMarkdown } from '@agent-workflow/shared'

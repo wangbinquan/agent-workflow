@@ -11,17 +11,19 @@ import { skillRowPath } from '../databaseSkillTrees'
 //
 // So: before opening HTTP the boot barrier ACTIVATES an empty availability set;
 // after HTTP opens, a background pass re-hashes every managed
-// snapshot against its recorded `content_hash`. Passing skills enter the in-memory
-// `bootVerifiedSet` (boot-epoch scoped, NOT persisted, managed only); failing ones
+// snapshot against its recorded `content_hash`. Passing skills enter the session instance's verified set (RFC-652:
+// one `SkillBootAvailability` per session, attached to its database handle; boot-epoch scoped, NOT persisted,
+// managed only); failing ones
 // are CAS'd to `version_state='quarantined'` (fail-closed). Quarantined rows stay
 // in the boot rescan, so a later-restored snapshot (backup/re-sync) that matches
 // the recorded hash again exits quarantine on the next boot. Every gate
-// (detail/list/runtime/token-writer/scheduler) shares `isSkillAvailableThisBoot`.
+// (detail/list/runtime/token-writer/scheduler) shares the instance's `isAvailable`.
 //
-// The gate stays inactive in unit-only service use until explicitly activated.
-// Production activates it before any consumer/HTTP can observe persisted rows.
+// A handle with no instance attached is ungated (maintenance worker, CLI, unit tests); production attaches one per
+// session before any module is composed and activates it before any consumer/HTTP can observe persisted rows.
 
 import { tablesOf } from '@/platform/persistence/sessionTables'
+import { databaseStateKey, databaseStateOf } from '@/platform/persistence/sessionTables'
 import { and, eq, inArray } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
@@ -31,40 +33,6 @@ import { createLogger } from '@/platform/logging/logger'
 
 const log = createLogger('skill-boot-verify')
 
-/** Managed skillIds whose CURRENT snapshot passed integrity re-hash THIS boot. */
-const bootVerifiedSet = new Set<string>()
-/** The gate only restricts once the boot reverify has run (production boot). */
-let bootReverifyActivated = false
-
-/** A just-written / freshly-verified managed snapshot is available immediately. */
-export function markSkillBootVerified(skillId: string): void {
-  bootVerifiedSet.add(skillId)
-}
-/** A committed generation is hidden until its exact live publish is proven. */
-export function unmarkSkillBootVerified(skillId: string): void {
-  bootVerifiedSet.delete(skillId)
-}
-export function isSkillBootVerified(skillId: string): boolean {
-  return bootVerifiedSet.has(skillId)
-}
-export function isBootReverifyActive(): boolean {
-  return bootReverifyActivated
-}
-/** Production boot boundary: hide every persisted skill until this boot verifies it. */
-export function activateBootReverify(): void {
-  bootVerifiedSet.clear()
-  bootReverifyActivated = true
-}
-/** Test-only: reset the in-memory boot-epoch state between tests. */
-export function resetSkillBootVerifyForTest(): void {
-  bootVerifiedSet.clear()
-  bootReverifyActivated = false
-}
-/** Test-only: turn the gate ON to exercise availability filtering. */
-export function activateBootReverifyForTest(): void {
-  bootReverifyActivated = true
-}
-
 /** The minimal row shape the availability predicate needs. */
 export interface SkillAvailabilityRow {
   id: string
@@ -73,37 +41,119 @@ export interface SkillAvailabilityRow {
 }
 
 /**
- * RFC-170 §invariant④ (G8-2) — the ONE availability predicate shared by every
- * skill entry point. Returns true (no gating) until the boot reverify activates
- * it. Once active (RFC-178: skills are managed-only): reservation 'ready' +
- * version_state 'snapshot-authoritative' + this boot's `bootVerifiedSet` (content
- * re-hash passed) — a durable authoritative flag alone is NOT enough (G6-4).
+ * RFC-652: one daemon session's skill boot availability (RFC-170 §invariant④). Bootstrap constructs it per session
+ * and attaches it to the session's database; consumers read it from the handle they work on.
  */
-export function isSkillAvailableThisBoot(skill: SkillAvailabilityRow): boolean {
-  if (!bootReverifyActivated) return true
-  return (
-    (skill.reservationState ?? 'ready') === 'ready' &&
-    skill.versionState === 'snapshot-authoritative' &&
-    bootVerifiedSet.has(skill.id)
-  )
+export interface SkillBootAvailability {
+  /** Production boot boundary: hide every persisted skill until this boot verifies it (clears, then activates). */
+  activate(): void
+  isActive(): boolean
+  /** A just-written / freshly-verified managed snapshot is available immediately. */
+  markVerified(skillId: string): void
+  /** A committed generation is hidden until its exact live publish is proven. */
+  unmarkVerified(skillId: string): void
+  isVerified(skillId: string): boolean
+  /**
+   * The ONE availability predicate shared by every skill entry point. True (no gating) until activated. Once active
+   * (RFC-178: skills are managed-only): reservation 'ready' + version_state 'snapshot-authoritative' + verified this
+   * boot (content re-hash passed) — a durable authoritative flag alone is NOT enough (G6-4).
+   */
+  isAvailable(row: SkillAvailabilityRow): boolean
+  /**
+   * The RUNTIME injection variant, keyed only on (id, sourceKind): a managed skill must be verified this boot to be
+   * staged into a spawn; a `project` skill is not a platform snapshot and is not gated. True until activated.
+   */
+  isInjectable(skill: { readonly id: string; readonly sourceKind: 'managed' | 'project' }): boolean
 }
 
+/** Marks that a reverify pass re-activates the gate without clearing (the boot step already cleared it). */
+const keepVerified = Symbol('skill-boot-availability-keep-verified')
+interface ReactivatableSkillBootAvailability extends SkillBootAvailability {
+  readonly [keepVerified]: () => void
+}
+
+export function createSkillBootAvailability(): SkillBootAvailability {
+  /** Managed skillIds whose CURRENT snapshot passed integrity re-hash THIS boot. */
+  const verified = new Set<string>()
+  /** The gate only restricts once activated (production boot). */
+  let active = false
+  const availability: ReactivatableSkillBootAvailability = {
+    activate() {
+      verified.clear()
+      active = true
+    },
+    [keepVerified]() {
+      active = true
+    },
+    isActive: () => active,
+    markVerified(skillId) {
+      verified.add(skillId)
+    },
+    unmarkVerified(skillId) {
+      verified.delete(skillId)
+    },
+    isVerified: (skillId) => verified.has(skillId),
+    isAvailable(row) {
+      if (!active) return true
+      return (
+        (row.reservationState ?? 'ready') === 'ready' &&
+        row.versionState === 'snapshot-authoritative' &&
+        verified.has(row.id)
+      )
+    },
+    isInjectable(skill) {
+      if (!active) return true
+      if (skill.sourceKind === 'managed') return verified.has(skill.id)
+      return true
+    },
+  }
+  return Object.freeze(availability)
+}
+
+/** A handle no session attached an instance to (maintenance worker, CLI, tests): never gated, marks ignored. */
+const UNGATED: SkillBootAvailability = Object.freeze({
+  activate() {
+    throw new Error('skill-boot-availability-unattached')
+  },
+  isActive: () => false,
+  markVerified: () => undefined,
+  unmarkVerified: () => undefined,
+  isVerified: () => false,
+  isAvailable: () => true,
+  isInjectable: () => true,
+})
+
+interface SkillBootAvailabilityState {
+  availability: SkillBootAvailability
+}
+const skillBootAvailabilityState = databaseStateKey<SkillBootAvailabilityState>(() => ({
+  availability: UNGATED,
+}))
+
 /**
- * RFC-170 T9 (§invariant④) — the RUNTIME injection variant of the predicate,
- * keyed only on (id, sourceKind) so the leaf resolver / stageSkills can call it
- * without the full row. A managed skill must be boot-verified THIS boot to be
- * staged into a spawn (else fail-closed — never inject unverified/quarantined
- * content). A `project` (repo-local self-discovered) skill is not a platform
- * snapshot, so it is not gated. Inactive (returns true) until the boot reverify
- * runs.
+ * Attach the session's instance to its own database (RFC-548 per-database state). Returns the detach, which restores
+ * the ungated default only while this exact instance is still the attached one.
  */
-export function isSkillInjectableThisBoot(skill: {
-  id: string
-  sourceKind: 'managed' | 'project'
-}): boolean {
-  if (!bootReverifyActivated) return true
-  if (skill.sourceKind === 'managed') return bootVerifiedSet.has(skill.id)
-  return true
+export function attachSkillBootAvailability(
+  db: object,
+  availability: SkillBootAvailability,
+): () => void {
+  const state = databaseStateOf(db, skillBootAvailabilityState)
+  state.availability = availability
+  return () => {
+    if (state.availability === availability) state.availability = UNGATED
+  }
+}
+
+/** The instance attached to `handle`'s database (its transactions share it); the ungated default when none is. */
+export function skillBootAvailabilityOf(handle: object): SkillBootAvailability {
+  return databaseStateOf(handle, skillBootAvailabilityState).availability
+}
+
+function reactivate(availability: SkillBootAvailability): void {
+  const reactivatable = availability as Partial<ReactivatableSkillBootAvailability>
+  if (reactivatable[keepVerified] === undefined) availability.activate()
+  else reactivatable[keepVerified]()
 }
 
 interface ReverifySkill {
@@ -116,6 +166,8 @@ type VerifyOutcome = 'verified' | 'quarantined' | 'superseded'
 
 interface BootVerifyOptions {
   appHome: string
+  /** The session's instance; defaults to the one attached to the database handle. */
+  availability?: SkillBootAvailability
   snapshotInspector?: SkillSnapshotInspector
   /** Test-only race seam, after filesystem inspection and before generation CAS. */
   __beforeFinalizeForTest?: (event: {
@@ -136,6 +188,7 @@ export async function verifyManagedSnapshot(
   opts: BootVerifyOptions,
   skill: ReverifySkill,
 ): Promise<VerifyOutcome> {
+  const availability = opts.availability ?? skillBootAvailabilityOf(db)
   let inspected = skill
   // A concurrent legitimate commit may advance contentVersion while the old
   // generation is being inspected. Retry from the fresh row; never quarantine
@@ -176,7 +229,7 @@ export async function verifyManagedSnapshot(
         return true
       })
       if (finalized) {
-        bootVerifiedSet.add(inspected.id)
+        availability.markVerified(inspected.id)
         return 'verified'
       }
     } else {
@@ -208,7 +261,7 @@ export async function verifyManagedSnapshot(
         return true
       })
       if (quarantined) {
-        bootVerifiedSet.delete(inspected.id)
+        availability.unmarkVerified(inspected.id)
         log.warn('managed skill snapshot quarantined this boot', {
           skillId: inspected.id,
           name: inspected.name,
@@ -302,7 +355,7 @@ async function inspectManagedSnapshot(
  * RFC-170 §invariant④ — the post-HTTP background reverify. ACTIVATES the gate,
  * then re-verifies every managed snapshot (`snapshot-authoritative` recheck +
  * `snapshot-unverified` first-adoption deep verify + `quarantined` recovery
- * probe). Passing skills join `bootVerifiedSet`; a passing non-authoritative
+ * probe). Passing skills join the session instance's verified set; a passing non-authoritative
  * state is promoted to `snapshot-authoritative`. Rescanning quarantined rows
  * is what makes quarantine RECOVERABLE: a skill whose snapshot was
  * corrupted/lost and later restored (backup, re-sync) passes the same
@@ -316,7 +369,7 @@ async function inspectManagedSnapshot(
  * reserve op whose row never reached 'ready' but whose v1 snapshot happens to
  * hash clean. A snapshot match proves content integrity only, not that the
  * create/reservation invariants hold, and `resolveSkills` gates injection on
- * `bootVerifiedSet` alone — so lifting such a row's quarantine could stage a
+ * the verified set alone — so lifting such a row's quarantine could stage a
  * never-published skill into a spawn. Those rows stay fail-closed.
  * No global barrier — a large legit tree is just "available later", never
  * quarantined for size.
@@ -325,7 +378,8 @@ export async function runBootSnapshotReverify(
   db: PersistenceDb,
   opts: BootVerifyOptions,
 ): Promise<{ verified: number; quarantined: number }> {
-  bootReverifyActivated = true
+  const availability = opts.availability ?? skillBootAvailabilityOf(db)
+  reactivate(availability)
   const { skills } = tablesOf(db)
   const rows = (await db
     .select({
@@ -353,7 +407,7 @@ export async function runBootSnapshotReverify(
       quarantined++ // op-recovery fail-closed on a never-published row — not ours to lift
       continue
     }
-    const outcome = await verifyManagedSnapshot(db, opts, r)
+    const outcome = await verifyManagedSnapshot(db, { ...opts, availability }, r)
     if (outcome === 'verified') {
       verified++
       if (r.versionState === 'quarantined') {

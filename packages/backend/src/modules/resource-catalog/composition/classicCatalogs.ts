@@ -62,7 +62,10 @@ export interface ClassicCatalogCompositionDependencies extends Omit<
 export function composeClassicCatalogs(
   input: ClassicCatalogCompositionDependencies,
 ): ClassicCatalogBundle {
-  const skillContent = composeSkillContentAvailability({ versionPresence: input.versionPresence })
+  const skillContent = composeSkillContentAvailability({
+    db: input.db,
+    versionPresence: input.versionPresence,
+  })
   const agentResourceInventory = composeDatabaseAgentResourceInventorySource({
     db: input.db,
     authorization: input.resourceCatalog.authorization,

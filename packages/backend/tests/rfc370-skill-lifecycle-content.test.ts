@@ -16,10 +16,10 @@ import { composeSkillCatalogBoot } from '@/modules/resource-catalog/composition/
 import { createManagedSkill } from '@/modules/resource-catalog/infrastructure/legacy/skill'
 import { reconcileSkillLiveFiles } from '@/modules/resource-catalog/infrastructure/legacy/skillVersion'
 import {
-  activateBootReverify,
-  isSkillBootVerified,
-  resetSkillBootVerifyForTest,
+  attachSkillBootAvailability,
+  createSkillBootAvailability,
   runBootSnapshotReverify,
+  type SkillBootAvailability,
 } from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
 import { createFileSkillLifecycleContentStore } from '@/modules/resource-catalog/infrastructure/local/fileSkillLifecycleContentStore'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -52,14 +52,17 @@ function inertStore(): SkillLifecycleContentStore {
 describeEachProvider('RFC-370 skill lifecycle content', (harness) => {
   let directory: string
   let appHome: string
+  let availability: SkillBootAvailability
+  let detach: () => void
   beforeEach(() => {
     directory = mkdtempSync(join(tmpdir(), 'aw-skill-lifecycle-'))
     appHome = join(directory, 'absent-home')
-    resetSkillBootVerifyForTest()
+    availability = createSkillBootAvailability()
+    detach = attachSkillBootAvailability(harness.db, availability)
   })
   afterEach(() => {
     rmSync(directory, { recursive: true, force: true })
-    resetSkillBootVerifyForTest()
+    detach()
   })
   // Frozen capture/adoption failures and empty-husk disposition are converter cases in rfc370-skill-identity-content.test.ts.
 
@@ -105,7 +108,7 @@ describeEachProvider('RFC-370 skill lifecycle content', (harness) => {
     const pending = boot.reconcileLiveFiles()
     try {
       await reached(restoreEntered, pending)
-      expect(isSkillBootVerified(created.id)).toBe(false)
+      expect(availability.isVerified(created.id)).toBe(false)
     } finally {
       restoreReady.release()
     }
@@ -113,12 +116,12 @@ describeEachProvider('RFC-370 skill lifecycle content', (harness) => {
     const verifying = boot.reverifySnapshots()
     try {
       await reached(inspectEntered, verifying)
-      expect(isSkillBootVerified(created.id)).toBe(false)
+      expect(availability.isVerified(created.id)).toBe(false)
     } finally {
       inspectReady.release()
     }
     expect(await verifying).toEqual({ verified: 1, quarantined: 0 })
-    expect(isSkillBootVerified(created.id)).toBe(true)
+    expect(availability.isVerified(created.id)).toBe(true)
     expect(calls[0]).toEqual({ id: created.id, version: 1 })
     expect(calls[1]).toMatchObject({
       skillId: created.id,
@@ -145,7 +148,7 @@ describeEachProvider('RFC-370 skill lifecycle content', (harness) => {
         frontmatterExtra: {},
       },
     )
-    activateBootReverify()
+    availability.activate()
     const fail: SkillSnapshotInspector = {
       async inspect() {
         throw new Error('snapshot unavailable')
@@ -154,7 +157,7 @@ describeEachProvider('RFC-370 skill lifecycle content', (harness) => {
     expect(await runBootSnapshotReverify(harness.db, { appHome, snapshotInspector: fail })).toEqual(
       { verified: 0, quarantined: 1 },
     )
-    expect(isSkillBootVerified(created.id)).toBe(false)
+    expect(availability.isVerified(created.id)).toBe(false)
     const ok: SkillSnapshotInspector = {
       async inspect() {
         return { ok: true }

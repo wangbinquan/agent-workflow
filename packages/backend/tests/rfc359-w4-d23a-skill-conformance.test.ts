@@ -9,26 +9,22 @@
 // 通过同一个 `SkillCatalogModule` 端口在两个引擎上各跑一遍，用实测差异代替纸面对账。这份文件是
 // D23 的判据基线：它现在锁住的每一条，合一之后都必须继续成立。
 
-import { afterAll, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import { ulid } from 'ulid'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { SkillOperationContext } from '@/modules/resource-catalog/public/participants'
-import { resetSkillBootVerifyForTest } from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
 import { composeTestSkillCatalog } from './helpers/skillCatalog'
 import { describeEachProvider } from './helpers/eachProvider'
 
 const OWNER = 'user-d23a'
 
-// 技能的「本次启动已验证」集合是**进程级**的（`legacy/skillBootVerify.ts` 的模块级 Set），
-// 本文件建的技能会落进去。跑完清干净，免得给同进程里后跑的文件留状态。
+// RFC-652：技能的「本次启动已验证」集合挂在会话数据库句柄上，本文件不挂实例，不再有进程级状态要清。
 //
-// （顺带记一笔：把全部 skill 套件放进同一个 bun 进程跑时，`skill-versioning` 的「legacy 技能
+// （旧记一笔：把全部 skill 套件放进同一个 bun 进程跑时，`skill-versioning` 的「legacy 技能
 // 编辑后 v1/v2」与 RFC-170 的 rollforward 两条会红成 `skill-not-found`。这**不是**本文件引入的
-// ——去掉本文件照红，加上也照红；CI 分片把它们分开才没暴露。已记进 docs/audit-backlog.md。）
-afterAll(() => {
-  resetSkillBootVerifyForTest()
-})
+// ——去掉本文件照红，加上也照红；CI 分片把它们分开才没暴露。已记进 docs/audit-backlog.md；2026-12-05 RFC-652 设计门
+// 复跑，改动前后都不再复现，该条已销账。）
 
 function authorityOf(userId: string, role: 'admin' | 'user' = 'admin'): SkillOperationContext {
   return {

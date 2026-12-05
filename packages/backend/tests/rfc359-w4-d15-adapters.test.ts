@@ -315,21 +315,24 @@ describeEachProvider('RFC-359 W4-D15 —— Workflow 仓库', (harness) => {
   })
 })
 
-test('managed skill 可用性判据：权威版本目录缺失即不可用，目录到位即可用', async () => {
-  const appHome = mkdtempSync(join(tmpdir(), 'aw-skill-availability-'))
-  try {
-    const availability = composeSkillContentAvailability({
-      versionPresence: standaloneSkillVersionPresence(appHome),
-    })
-    const skill = { id: `skill-${ulid()}`, contentVersion: 3 } as Parameters<
-      typeof availability.isAvailable
-    >[0]
-    expect(await availability.isAvailable(skill)).toBe(false)
-    mkdirSync(skillVersionAbs(appHome, skill.id, skill.contentVersion), { recursive: true })
-    expect(await availability.isAvailable(skill)).toBe(true)
-  } finally {
-    rmSync(appHome, { recursive: true, force: true })
-  }
+describeEachProvider('RFC-359 W4-D15 —— managed skill 可用性', (harness) => {
+  test('managed skill 可用性判据：权威版本目录缺失即不可用，目录到位即可用', async () => {
+    const appHome = mkdtempSync(join(tmpdir(), 'aw-skill-availability-'))
+    try {
+      const availability = composeSkillContentAvailability({
+        db: harness.db,
+        versionPresence: standaloneSkillVersionPresence(appHome),
+      })
+      const skill = { id: `skill-${ulid()}`, contentVersion: 3 } as Parameters<
+        typeof availability.isAvailable
+      >[0]
+      expect(await availability.isAvailable(skill)).toBe(false)
+      mkdirSync(skillVersionAbs(appHome, skill.id, skill.contentVersion), { recursive: true })
+      expect(await availability.isAvailable(skill)).toBe(true)
+    } finally {
+      rmSync(appHome, { recursive: true, force: true })
+    }
+  })
 })
 
 test('源码锁：Workflow 聚合没有 provider 命名的仓库 / 语义 / 校验孪生，bootstrap 只经 composition 装配', () => {

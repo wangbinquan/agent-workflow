@@ -16,7 +16,7 @@ import type {
   ResourcePackageApplyJournalSnapshot,
 } from '../application/resourcePackageMaintenance'
 
-import { markSkillBootVerified } from './legacy/skillBootVerify'
+import { skillBootAvailabilityOf } from './legacy/skillBootVerify'
 import {
   decodeResourcePackageArtifacts,
   decodeResourcePackageReceipt,
@@ -191,7 +191,7 @@ async function rollForwardSkillArtifact(input: {
     }
     await effects.cleanupOperation(liveDirectory, input.artifact.operationId)
   })
-  markSkillBootVerified(input.artifact.skillId)
+  skillBootAvailabilityOf(input.db).markVerified(input.artifact.skillId)
 }
 
 async function compensateSkillArtifact(input: {

@@ -17,7 +17,7 @@ import type {
 import { renderResourcePackageSkillMarkdown } from '../resourcePackageSkillDocument'
 import { preserveSkillMarkdownBytes } from '../skillMarkdown'
 import { skillFilesRel, skillVersionRelPath } from '../legacy/skillIdentityPaths'
-import { markSkillBootVerified } from '../legacy/skillBootVerify'
+import { skillBootAvailabilityOf } from '../legacy/skillBootVerify'
 import { resourcePackageSkillRecoveryDisposition } from '../../domain/resourcePackageSkillRecovery'
 import {
   LIVE_TREE,
@@ -152,7 +152,7 @@ export function createDatabaseSkillArtifactOwners(
       await deleteTree(tx, identity.skillId, stagingTree(identity.operationId))
       return skill.contentVersion === identity.version
     })
-    if (current) markSkillBootVerified(identity.skillId)
+    if (current) skillBootAvailabilityOf(db).markVerified(identity.skillId)
   }
   const discard = async (identity: SkillStage) => {
     assertStage(identity)

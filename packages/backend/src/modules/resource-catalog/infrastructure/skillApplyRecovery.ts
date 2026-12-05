@@ -16,7 +16,7 @@ import type { Logger } from '@/platform/logging/logger'
 import type { SkillContentKind } from '../application/ports/skillMutation'
 import type { SkillVersionRecoveryContentStore } from '../application/skills/versionRecoveryContentStore'
 import { resourcePackageSkillRecoveryDisposition } from '../domain/resourcePackageSkillRecovery'
-import { markSkillBootVerified } from './legacy/skillBootVerify'
+import { skillBootAvailabilityOf } from './legacy/skillBootVerify'
 import { releaseOpLocks } from './legacy/skillOperations'
 import {
   compensateSkillArtifacts,
@@ -106,7 +106,7 @@ async function rollForwardArtifact(
     versionReference: artifact.versionJournalRef,
   })
   await content.versionRecovery.rollForward(plan, row.contentHash)
-  markSkillBootVerified(artifact.skillId)
+  skillBootAvailabilityOf(db).markVerified(artifact.skillId)
 }
 
 export function createSkillApplyRecoveryScene(

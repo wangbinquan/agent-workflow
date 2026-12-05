@@ -27,8 +27,8 @@ import {
   withResourcePackageRecoveryEffects,
 } from '@/modules/resource-catalog/infrastructure/recoveryContentEffects'
 import {
-  isSkillBootVerified,
-  unmarkSkillBootVerified,
+  attachSkillBootAvailability,
+  createSkillBootAvailability,
 } from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
 import { describeEachProvider } from './helpers/eachProvider'
 import { composeStandaloneResourcePackageApplyMaintenance } from './helpers/resourceCatalog'
@@ -360,7 +360,8 @@ describeEachProvider('RFC-370 logical resource package recovery', (harness) => {
           state.existing.add(reference)
           state.hashes.set(reference, CONTENT_HASH)
         }
-        unmarkSkillBootVerified(id)
+        const availability = createSkillBootAvailability()
+        const detach = attachSkillBootAvailability(harness.db, availability)
         try {
           if (currentVersion !== null) {
             const { skills, skillVersions } = tablesOf(harness.db)
@@ -453,7 +454,7 @@ describeEachProvider('RFC-370 logical resource package recovery', (harness) => {
           })
           if (currentVersion === 2) {
             await entered.promise
-            expect(isSkillBootVerified(id)).toBe(false)
+            expect(availability.isVerified(id)).toBe(false)
             expect(state.calls.includes('closed')).toBe(false)
             closing.release()
           }
@@ -462,7 +463,7 @@ describeEachProvider('RFC-370 logical resource package recovery', (harness) => {
           // 不变跳过，仍按缺失代际报错留痕。
           const rejected = legacy && currentVersion === 1
           expect(result).toEqual({ failed: 0, rolledForward: rejected ? 0 : 1 })
-          expect(isSkillBootVerified(id)).toBe(currentVersion === 2)
+          expect(availability.isVerified(id)).toBe(currentVersion === 2)
           expect(state.calls.filter((call) => call.startsWith('swap:'))).toEqual(
             currentVersion === 2 ? [`swap:${live}:${publishId}`] : [],
           )
@@ -483,7 +484,7 @@ describeEachProvider('RFC-370 logical resource package recovery', (harness) => {
           ).toBe('committed')
         } finally {
           closing.release()
-          unmarkSkillBootVerified(id)
+          detach()
         }
       }, 20_000)
     }

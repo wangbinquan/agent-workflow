@@ -6,7 +6,7 @@
 // bare skills row (schema-default versionState='legacy-unbackfilled', no v1
 // snapshot, never boot-verified) — the gated getSkill re-read hid the row and
 // the importer threw. Unit tests stayed green because the gate is inactive
-// until runBootSnapshotReverify/activateBootReverifyForTest runs, so EVERY
+// until it is activated (RFC-652: the session instance attached to the database handle), so EVERY
 // test here activates the gate first. Also locks the fallout fixes:
 //   - the failure path used to leave a husk row (no files) squatting the name
 //     forever → B's frozen conversion archives proved empty husks before activation;
@@ -38,10 +38,10 @@ import {
 import { getSkill } from './helpers/resourceLookup'
 
 import {
-  activateBootReverifyForTest,
-  isSkillBootVerified,
-  resetSkillBootVerifyForTest,
+  attachSkillBootAvailability,
+  createSkillBootAvailability,
   runBootSnapshotReverify,
+  type SkillBootAvailability,
 } from '../src/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
 import { buildActor, type Actor } from './helpers/auth/actor'
 import type { SkillZipDecisionMap } from '@agent-workflow/shared'
@@ -95,14 +95,23 @@ async function mustRow(db: PersistenceDb, name: string) {
 
 describeEachProvider('zip import create under the ACTIVE boot availability gate', (harness) => {
   let h: H
+  let availability: SkillBootAvailability
+  let detach: (() => void) | undefined
+  /** RFC-652: a new boot is a new instance attached to the database. */
+  const boot = () => {
+    detach?.()
+    availability = createSkillBootAvailability()
+    detach = attachSkillBootAvailability(harness.db, availability)
+  }
   beforeEach(() => {
     h = build(harness.db)
-    resetSkillBootVerifyForTest()
-    activateBootReverifyForTest()
+    boot()
+    availability.activate()
   })
   afterEach(() => {
     h.cleanup()
-    resetSkillBootVerifyForTest()
+    detach?.()
+    detach = undefined
   })
 
   test('create succeeds, is immediately visible, and has an authoritative v1 snapshot', async () => {
@@ -126,7 +135,7 @@ describeEachProvider('zip import create under the ACTIVE boot availability gate'
     const row = await mustRow(h.db, 'pack-a')
     expect(row.versionState).toBe('snapshot-authoritative')
     expect(row.reservationState).toBe('ready')
-    expect(isSkillBootVerified(row.id)).toBe(true)
+    expect(availability.isVerified(row.id)).toBe(true)
     const { skillVersions } = tablesOf(h.db)
     const versions = await h.db
       .select()
@@ -161,7 +170,7 @@ describeEachProvider('zip import create under the ACTIVE boot availability gate'
     // A real skill that the gate currently hides (e.g. not yet re-verified this
     // boot). The pre-fix code path saw "name free", failed on the UNIQUE
     // constraint, then rm'd the occupier's live files in its catch cleanup.
-    resetSkillBootVerifyForTest() // gate off so create works
+    boot() // gate off so create works
     await createManagedSkill(
       h.db,
       h.fsOpts,
@@ -173,8 +182,7 @@ describeEachProvider('zip import create under the ACTIVE boot availability gate'
       },
       { ownerUserId: ALICE.user.id },
     )
-    resetSkillBootVerifyForTest()
-    activateBootReverifyForTest() // gate on, bootVerifiedSet empty → hidden
+    availability.activate() // gate on, verified set empty → hidden
     expect(await getSkill(h.db, 'occupied')).toBeNull()
 
     const buf = buildZip({ 'occupied/SKILL.md': skillMd('occupied') })
@@ -203,13 +211,22 @@ describeEachProvider('zip import create under the ACTIVE boot availability gate'
 
 describeEachProvider('quarantine recovery via boot rescan', (harness) => {
   let h: H
+  let availability: SkillBootAvailability
+  let detach: (() => void) | undefined
+  /** RFC-652: a new boot is a new instance attached to the database. */
+  const boot = () => {
+    detach?.()
+    availability = createSkillBootAvailability()
+    detach = attachSkillBootAvailability(harness.db, availability)
+  }
   beforeEach(() => {
     h = build(harness.db)
-    resetSkillBootVerifyForTest()
+    boot()
   })
   afterEach(() => {
     h.cleanup()
-    resetSkillBootVerifyForTest()
+    detach?.()
+    detach = undefined
   })
 
   test('a quarantined skill whose snapshot matches content_hash again is restored at boot', async () => {
@@ -223,7 +240,7 @@ describeEachProvider('quarantine recovery via boot rescan', (harness) => {
     const { skills } = tablesOf(h.db)
     // Simulate an earlier boot having quarantined it (snapshot intact on disk).
     await h.db.update(skills).set({ versionState: 'quarantined' }).where(eq(skills.id, id))
-    resetSkillBootVerifyForTest()
+    boot()
 
     await runBootSnapshotReverify(h.db, { appHome: h.fsOpts.appHome })
     expect((await mustRow(h.db, 'quar')).versionState).toBe('snapshot-authoritative')
@@ -248,12 +265,12 @@ describeEachProvider('quarantine recovery via boot rescan', (harness) => {
       .update(skills)
       .set({ versionState: 'quarantined', reservationState: 'reserving' })
       .where(eq(skills.id, id))
-    resetSkillBootVerifyForTest()
+    boot()
 
     await runBootSnapshotReverify(h.db, { appHome: h.fsOpts.appHome })
     const row = await mustRow(h.db, 'frozen')
     expect(row.versionState).toBe('quarantined')
-    expect(isSkillBootVerified(id)).toBe(false) // never enters the injectable set
+    expect(availability.isVerified(id)).toBe(false) // never enters the injectable set
     expect(await getSkill(h.db, 'frozen')).toBeNull()
   })
 
@@ -272,7 +289,7 @@ describeEachProvider('quarantine recovery via boot rescan', (harness) => {
       'tampered',
       'utf-8',
     )
-    resetSkillBootVerifyForTest()
+    boot()
 
     await runBootSnapshotReverify(h.db, { appHome: h.fsOpts.appHome })
     expect((await mustRow(h.db, 'rot')).versionState).toBe('quarantined')

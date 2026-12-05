@@ -410,7 +410,7 @@ export const PHASES: readonly Phase[] = [
       {
         test: skillBootReverify,
         diagnostics: [
-          /expect\(isSkillBootVerified\(skill\.id\)\)\.toBe\(true\)/,
+          /expect\(availability\.isVerified\(skill\.id\)\)\.toBe\(true\)/,
           /error: expect\(received\)\.toBe\(expected\)/,
           /Expected: true\s+Received: false/,
           /rfc359-t7d-postgresql-skill-catalog-boot\.test\.ts:\d+:\d+/,

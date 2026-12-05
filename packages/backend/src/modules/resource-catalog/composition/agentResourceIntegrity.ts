@@ -1,7 +1,7 @@
 import type { AclResourceType } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
-  bootVerifiedSkillAvailability,
+  bootVerifiedSkillAvailabilityOf,
   createDatabaseAgentResourceInventoryReadPort,
 } from '../infrastructure/agentResourceInventory'
 import type {
@@ -63,7 +63,7 @@ export function composeDatabaseAgentResourceInventorySource(input: {
   return composeAgentResourceInventorySource({
     inventory: createDatabaseAgentResourceInventoryReadPort({
       db: input.db,
-      skillAvailability: bootVerifiedSkillAvailability,
+      skillAvailability: bootVerifiedSkillAvailabilityOf(input.db),
     }),
     authorization: input.authorization,
   })

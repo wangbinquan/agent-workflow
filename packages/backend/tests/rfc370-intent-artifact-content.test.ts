@@ -660,7 +660,7 @@ describeEachProvider('RFC-370 selected Intent artifact content', (harness) => {
           publications.push(value)
         },
       }),
-      legacySkillArtifacts: composeLegacyIntentSkillArtifactCompat(),
+      legacySkillArtifacts: composeLegacyIntentSkillArtifactCompat(harness.db),
       // RFC-595: Resource Catalog's query, handed over by the caller as bootstrap does.
       skillContentLocations: createSkillContentLocationQuery(harness.db),
     })
@@ -724,7 +724,7 @@ describeEachProvider('RFC-370 selected Intent artifact content', (harness) => {
           throw new Error('deleted skill cannot publish')
         },
       }),
-      legacySkillArtifacts: composeLegacyIntentSkillArtifactCompat(),
+      legacySkillArtifacts: composeLegacyIntentSkillArtifactCompat(harness.db),
       // RFC-595: Resource Catalog's query, handed over by the caller as bootstrap does.
       skillContentLocations: createSkillContentLocationQuery(harness.db),
     })

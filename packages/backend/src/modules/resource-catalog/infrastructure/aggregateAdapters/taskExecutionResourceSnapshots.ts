@@ -41,7 +41,7 @@ import { workgroupFromRows } from '../workgroupRepository'
 import { agentSnapshot, workflowSnapshot, workgroupSnapshot } from './resourceSnapshotProjection'
 import { canViewResourceForTx } from '../resourceAclTransaction'
 import { assertNotBuiltin } from '../../domain/systemResources'
-import { isSkillInjectableThisBoot } from '../legacy/skillBootVerify'
+import { skillBootAvailabilityOf } from '../legacy/skillBootVerify'
 import type { TaskExecutionResourceSnapshotPorts } from '../../application/participants/taskExecutionResourceSnapshot'
 import type { ResourceRequestContext } from '../../public/participants'
 import type {
@@ -72,7 +72,8 @@ type ManagedInjectionNameConflict = Readonly<{
 
 /**
  * The policy this adapter takes from outside Resource Catalog (RFC-467: its own `assertNotBuiltin` and
- * `isSkillInjectableThisBoot` are imported directly; the never-read `skillFilesRel` is gone).
+ * the session's skill boot availability — RFC-652: `isInjectable`, looked up on the database handle — are used directly; the
+ * never-read `skillFilesRel` is gone).
  */
 export interface TaskExecutionResourceDependencies {
   readonly findManagedInjectionNameConflict: (input: {
@@ -321,7 +322,7 @@ export function createTaskExecutionResourceSnapshotPorts(
           `agent '${root.name}' references a missing managed Skill`,
         )
       }
-      if (!isSkillInjectableThisBoot({ id: row.id, sourceKind: 'managed' })) {
+      if (!skillBootAvailabilityOf(tx).isInjectable({ id: row.id, sourceKind: 'managed' })) {
         return requestFailure(
           new SkillQuarantinedError(row.name).code,
           `agent '${root.name}' references quarantined Skill '${row.name}'`,

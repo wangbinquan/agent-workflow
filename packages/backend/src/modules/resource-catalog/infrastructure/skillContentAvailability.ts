@@ -6,17 +6,19 @@ import type {
   SkillContentAvailability,
   SkillVersionPresenceQueries,
 } from '../application/skills/contentAvailability'
-import { isSkillAvailableThisBoot } from './legacy/skillBootVerify'
+import { skillBootAvailabilityOf } from './legacy/skillBootVerify'
 
 export type { SkillContentAvailability } from '../application/skills/contentAvailability'
 
 export function createSkillContentAvailability(input: {
+  /** RFC-652: the session database whose attached instance decides "verified this boot". */
+  readonly db: object
   readonly versionPresence: SkillVersionPresenceQueries
 }): SkillContentAvailability {
   return Object.freeze({
     async isAvailable(skill: Skill) {
       const availableThisBoot = () =>
-        isSkillAvailableThisBoot({
+        skillBootAvailabilityOf(input.db).isAvailable({
           id: skill.id,
           reservationState: 'ready',
           versionState: 'snapshot-authoritative',

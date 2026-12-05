@@ -46,7 +46,7 @@ import {
   formatManagedInjectionNameConflict,
   type ManagedInjectionIdentity,
 } from '@/modules/runtime-management/infrastructure/drivers/injectionIdentity'
-import { isSkillInjectableThisBoot } from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
+import { skillBootAvailabilityOf } from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
 import { PLUGIN_DISABLED_ERROR_CODE } from '@/modules/resource-catalog/domain/disabledResourcePolicy'
 import { mcpFromPersistenceRow } from '@/modules/resource-catalog/infrastructure/mcpPersistence'
 import { pluginFromPersistenceRow } from '@/modules/resource-catalog/infrastructure/pluginPersistence'
@@ -304,7 +304,7 @@ async function resolveSkills(
     // RFC-170 T9 (§invariant④): fail-closed if this managed skill did not verify
     // this boot (snapshot unverified/quarantined) — never stage corrupt/missing
     // content into a spawn. Inactive before the boot reverify (tests/pre-HTTP).
-    if (!isSkillInjectableThisBoot({ id: row.id, sourceKind: 'managed' })) {
+    if (!skillBootAvailabilityOf(db).isInjectable({ id: row.id, sourceKind: 'managed' })) {
       return {
         kind: 'failed',
         summarySuffix: `references quarantined Skill '${row.name}'`,
