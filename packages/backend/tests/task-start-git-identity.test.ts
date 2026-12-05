@@ -18,7 +18,7 @@ import { eq } from 'drizzle-orm'
 
 import { createInMemoryDb, type DbClient } from '../src/db/client'
 import { abortAllActiveTasks, isTaskActive } from './helpers/taskDriverRegistry'
-import { UserAccessError } from '@/modules/identity-access/public/types'
+import { UserAccessError } from '@/modules/identity-access/domain/userAccessError'
 import { nonInteractiveGitEnv } from '../src/platform/execution/local/gitProcess'
 import { seedTestDefaultOpencodeRuntime } from './helpers/executionRuntimeFixture'
 import { createTaskExecutionTestTopology } from './helpers/taskExecutionTestTopology'

@@ -20,11 +20,11 @@ import {
   syncPreferredSnapshot as syncPreferredSnapshotService,
 } from './helpers/userIdentities'
 import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
-import { applyEmailTrust } from '../src/auth/oidc/provisioning'
+import { applyEmailTrust } from '../src/modules/identity-access/domain/oidcProvisioning'
 import { DomainError } from '../src/platform/errors/domainErrors'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
-import { createOidcProvidersService } from '../src/auth/oidc/providers'
 import { randomBytes } from 'node:crypto'
+import { createTestOidcProviders } from './helpers/auth/oidcProviders'
 
 function identityAccessFixture(db: DbClient) {
   return createIdentityAccessRuntime({ db })
@@ -56,7 +56,7 @@ async function syncPreferredSnapshot(
 }
 
 async function makeProvider(db: DbClient, subjectClaim: string | null = null) {
-  const svc = createOidcProvidersService({ db, secretBox: createSecretBoxFromKey(randomBytes(32)) })
+  const svc = createTestOidcProviders({ db, secretBox: createSecretBoxFromKey(randomBytes(32)) })
   return svc.create({
     slug: 'idp',
     displayName: 'IdP',

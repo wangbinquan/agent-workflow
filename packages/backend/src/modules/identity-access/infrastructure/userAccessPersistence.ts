@@ -52,7 +52,8 @@ import type {
   UserAccessTransactionReadSet,
   UserAccessTransactionRunner,
 } from '../application/ports/userAccessTransaction'
-import { UserAccessError, type ManagedUserStatus } from '../public/types'
+import { UserAccessError } from '../domain/userAccessError'
+import type { ManagedUserStatus } from '../public/types'
 import { storeUserAccessRecord } from './userAccessRecordIndex'
 
 type SynchronousDecision<T> = T extends PromiseLike<unknown> ? never : T

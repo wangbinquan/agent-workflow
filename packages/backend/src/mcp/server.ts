@@ -24,7 +24,6 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js'
 import type { Actor } from '@/auth/actor'
 import { actorOf } from '@/auth/actor'
-import type { TokenCallAuditParticipant, TokenCallRecord } from '@/auth/application/tokenCallAudit'
 import { bindingForTool } from '@/mcp/operationBindings'
 import { createBoundMcpOperationHandles } from '@/mcp/operationClient'
 import { McpCallError, toolsFor, type McpToolContext } from '@/mcp/tools'
@@ -36,10 +35,33 @@ import { ForbiddenError, UnauthorizedError } from '@/platform/errors/domainError
 /** Advertised to clients on initialize. */
 const SERVER_INFO = { name: 'agent-workflow', version: '1' } as const
 
+/** RFC-639 — what one MCP tool call records; the token call audit adds the PAT and the time. */
+export interface McpToolCallAuditRecord {
+  /** MCP only — which tool was invoked. */
+  readonly toolName?: string
+  readonly method?: string
+  readonly path?: string
+  readonly resourceKind?: string
+  readonly resourceId?: string
+  readonly statusCode: number
+  /** For deletes: the row as it was, before it went away. */
+  readonly deletedSnapshot?: unknown
+}
+
+/**
+ * RFC-639 — the one audit call this binding makes. Bootstrap hands in identity-access's token call audit, which
+ * satisfies it structurally, so the binding takes no identity-access type.
+ */
+export interface McpTokenCallAudit {
+  record(
+    record: McpToolCallAuditRecord & { readonly actor: Actor; readonly channel: 'mcp' },
+  ): Promise<unknown>
+}
+
 export function buildMcpServer(
   actor: Actor,
   operationInvoker: OperationInvoker,
-  audit?: (record: Omit<TokenCallRecord, 'actor' | 'channel'>) => void,
+  audit?: (record: McpToolCallAuditRecord) => void,
 ): McpServer {
   const server = new McpServer(SERVER_INFO)
 
@@ -161,7 +183,7 @@ function toolError(err: unknown): {
 }
 
 export interface McpTransportDeps {
-  readonly tokenCallAudit: Pick<TokenCallAuditParticipant, 'record'>
+  readonly tokenCallAudit: McpTokenCallAudit
   readonly configuration: ApplicationConfigurationQueries
   readonly operationInvokerFor: (actor: Actor) => OperationInvoker
 }

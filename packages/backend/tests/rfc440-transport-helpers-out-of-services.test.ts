@@ -60,9 +60,10 @@ describe('RFC-440 —— 位置', () => {
     ]) {
       expect(existsSync(join(SRC, path)), path).toBe(true)
     }
-    expect(readFileSync(join(SRC, 'auth', 'composition.ts'), 'utf8')).not.toContain(
-      'legacyTokenCallAudit',
-    )
+    // RFC-639: the auth assembly moved into identity-access's composition root.
+    expect(
+      readFileSync(join(SRC, 'modules', 'identity-access', 'composition.ts'), 'utf8'),
+    ).not.toContain('legacyTokenCallAudit')
   })
 })
 
@@ -100,11 +101,18 @@ describe('RFC-440 —— 引用与方向', () => {
     }
   })
 
-  test('token 读视图留在 identity-access：不 import services/、routes/ 与模块', () => {
+  test('token 读视图留在 identity-access：不 import services/、routes/，模块只取 identity-access 的 public', () => {
     const found = specifiersOf(join(SRC, 'auth', 'tokenRedaction.ts'))
-    expect(found).toContain('./application/tokenSnapshotRedaction')
+    // RFC-639: the snapshot redaction rules moved into identity-access's domain; the legacy read view takes them from the
+    // module's public types until it moves in with the HTTP route machinery (RFC-294 S14).
+    expect(found).toContain('@/modules/identity-access/public/types')
     expect(
-      found.filter((specifier) => /^@\/(?:services|routes|modules)\//.test(specifier)),
+      found.filter(
+        (specifier) =>
+          /^@\/(?:services|routes)\//.test(specifier) ||
+          (/^@\/modules\//.test(specifier) &&
+            !specifier.startsWith('@/modules/identity-access/public/')),
+      ),
     ).toEqual([])
   })
 

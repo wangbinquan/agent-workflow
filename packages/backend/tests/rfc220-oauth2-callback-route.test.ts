@@ -25,10 +25,10 @@ import {
   describeEachProviderHttpApplication,
   type ProviderHttpApplicationScope,
 } from './helpers/providerHttpApplicationScope'
-import { createOidcProvidersService } from '../src/auth/oidc/providers'
-import { clearEndpointCaches } from '../src/auth/oidc/endpoints'
-import { clearPendingFlows } from '../src/auth/oidc/flow'
+import { clearEndpointCaches } from '../src/modules/identity-access/infrastructure/oidc/endpoints'
+import { clearPendingFlows } from '../src/modules/identity-access/infrastructure/oidc/flow'
 import { setOidcDefaultRole } from './helpers/auth/loginPolicy'
+import { createTestOidcProviders } from './helpers/auth/oidcProviders'
 // Nothing listens here — discovery probes fail with an instant connection
 // refusal, keeping the suite offline and fast.
 const DEAD_ISSUER = 'http://127.0.0.1:1'
@@ -99,7 +99,7 @@ async function buildHarness(
   // 必须用**应用实际装进去的那个盒子**：provider 的 client secret 是加密列，另起一个新钥匙的
   // 盒子写进去，回调链上应用那侧解出来就是乱码（迁移当天两个引擎一起红）。
   const { app, secretBox } = await scope.open()
-  const svc = createOidcProvidersService({ db, secretBox })
+  const svc = createTestOidcProviders({ db, secretBox })
   const provider = await svc.create({
     slug: 'pure',
     displayName: 'Pure OAuth IdP',
@@ -266,7 +266,7 @@ describeEachProviderHttpApplication(
       // recheck closes. No identities exist yet, so the PATCH-side lock allows
       // the change; only the write-time gate can catch this interleaving.
       idpState.onUserinfo = async () => {
-        const svc = createOidcProvidersService({ db: h.db, secretBox: h.secretBox })
+        const svc = createTestOidcProviders({ db: h.db, secretBox: h.secretBox })
         await svc.patch(h.providerId, { subjectClaim: null })
       }
       const res = await h.app.request(`/api/auth/oidc/pure/callback?code=abc&state=${state}`)

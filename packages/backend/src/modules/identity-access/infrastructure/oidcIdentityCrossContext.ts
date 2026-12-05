@@ -36,7 +36,8 @@ import type {
   UserPermissionGrantRecord,
 } from '../application/ports/userAccessRepository'
 import type { UserAccessTransaction } from '../application/ports/userAccessTransaction'
-import { UserAccessError, type ManagedUserStatus } from '../public/types'
+import { UserAccessError } from '../domain/userAccessError'
+import type { ManagedUserStatus } from '../public/types'
 import {
   mapUserAccessError,
   persistUserAccessOperations,

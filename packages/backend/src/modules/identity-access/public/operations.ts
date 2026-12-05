@@ -19,9 +19,6 @@ import type {
 } from '../application/userOperationDescriptors'
 import type { CommandContext, QueryContext } from './participants'
 
-export type { OidcProviderRepository } from '../application/ports/oidcProviderPersistence'
-export { DrizzleOidcProviderRepository } from '../infrastructure/oidcProviderRepository'
-
 export interface IdentityUserOperations {
   readonly listUsers: QueryOperationDescriptor<
     Record<never, never>,

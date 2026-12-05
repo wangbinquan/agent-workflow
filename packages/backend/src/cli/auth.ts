@@ -1,11 +1,20 @@
 // RFC-221 — local-only recovery for the username/password login policy.
 // Deliberately no command can reopen the retired daemon bootstrap token.
 
-import type { AuthRuntime } from '@/auth/application/authRuntime'
+import type { AuthLoginPolicy } from '@agent-workflow/shared'
+
+/**
+ * RFC-639 — the two login-policy calls this command makes. `main.ts` hands in identity-access's auth runtime, which
+ * satisfies it structurally (`cli/` imports no composition root).
+ */
+export interface PasswordLoginPolicyCommands {
+  getLoginPolicy(): Promise<AuthLoginPolicy>
+  setPasswordLoginEnabled(enabled: boolean): Promise<AuthLoginPolicy>
+}
 
 export async function authCommand(
   args: string[],
-  auth: AuthRuntime,
+  auth: PasswordLoginPolicyCommands,
 ): Promise<{ output: string; status: 'ok' | 'error' }> {
   const [area, action] = args
   if (area !== 'password-login' || (action !== 'status' && action !== 'enable')) {

@@ -7,9 +7,9 @@ import {
   PatchUserBodySchema,
   ResetPasswordBodySchema,
 } from '@agent-workflow/shared'
-import type { TokenAuditView } from '@/routes/auth'
+import type { TokenAuditView } from './authRoutes'
 import { actorOf, type Actor } from '@/auth/actor'
-import type { AuthRuntime } from '@/auth/application/authRuntime'
+import type { AuthRuntime } from '../../application/authRuntime'
 import { registerRoute } from '@/routes/registry'
 import { registerOperationRoute } from '@/routes/operationRoute'
 import {
@@ -23,9 +23,9 @@ import type {
   DirectAuthorityBinding,
   DirectCommandContextFactory,
   DirectQueryContextFactory,
-} from '@/modules/identity-access/public/participants'
-import type { IdentityUserOperations } from '@/modules/identity-access/public/operations'
-import { UserAccessError } from '@/modules/identity-access/public/types'
+} from '../../public/participants'
+import type { IdentityUserOperations } from '../../public/operations'
+import { UserAccessError } from '../../domain/userAccessError'
 import { directRequestAuthority } from '@/routes/operationAuthority'
 
 interface UserRouteIdentityAccess {

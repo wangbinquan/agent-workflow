@@ -2,6 +2,8 @@
 // RFC-359 W12 — the compatibility inputs retained in production now accept
 // either database client. Exercise their real queries and runtime delegation
 // through the same harness before retiring their misleading SQLite names.
+// RFC-639: the auth runtime's database-handle input (`compatibleAuthRuntimeOf`) was retired — production admission
+// always received the runtime — so its case left this file; the user fixture inputs below remain.
 
 import { workflowFixture } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
@@ -9,8 +11,6 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 import { expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 
-import { createAuthRuntimeFor } from '@/auth/composition'
-import { compatibleAuthRuntimeOf } from '@/auth/infrastructure/compatibleAuthRuntime'
 import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
 import * as userFixture from './helpers/userFixture'
 import type { SearchInput } from './helpers/userFixture'
@@ -18,18 +18,6 @@ import { ownerScopedNameCondition } from '@/modules/resource-catalog/infrastruct
 import { describeEachProvider } from './helpers/eachProvider'
 
 describeEachProvider('RFC-359 W12 — shared compatibility inputs', (harness) => {
-  test('database and bound-runtime inputs resolve the same persisted login policy', async () => {
-    const runtime = createAuthRuntimeFor({ db: harness.db })
-    const policy = await runtime.getLoginPolicy()
-
-    expect(compatibleAuthRuntimeOf(runtime)).toBe(runtime)
-    expect(compatibleAuthRuntimeOf({ auth: runtime })).toBe(runtime)
-    await expect(compatibleAuthRuntimeOf(harness.db).getLoginPolicy()).resolves.toEqual(policy)
-    await expect(compatibleAuthRuntimeOf({ db: harness.db }).getLoginPolicy()).resolves.toEqual(
-      policy,
-    )
-  })
-
   test('compatibility user creation and profile updates round-trip through the shared runtime', async () => {
     const baseline = await userFixture.countNonSystemUsers(harness.db)
     const created = await userFixture.createUser(harness.db, {

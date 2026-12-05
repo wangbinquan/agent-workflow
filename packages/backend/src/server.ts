@@ -5,9 +5,6 @@ import type {
   DirectAuthorityBinding,
   HttpAuthenticationParticipant,
 } from '@/modules/identity-access/public/participants'
-import type { AuthRuntime } from '@/auth/application/authRuntime'
-import type { TokenCallAuditParticipant } from '@/auth/application/tokenCallAudit'
-import type { DatabaseSourceWriteWindow } from '@/auth/application/authPersistence'
 import type { DatabaseProvider } from '@/platform/persistence/databaseProviders'
 import { composeHttpAuthenticationMiddleware } from '@/modules/identity-access/composition/authentication'
 import type { composeWebhookIngressTransport } from '@/modules/integration/composition/webhookIngress'
@@ -25,7 +22,6 @@ import { mountMcpTransport } from '@/mcp/server'
 import { assertOperationCatalogClosed, registerOperationAlias } from '@/platform/operations/catalog'
 import { createBoundOperationInvoker } from '@/platform/operations/boundOperationInvoker'
 import { directMcpOperationAuthority } from '@/routes/operationAuthority'
-import { mountAuthRoutes } from '@/routes/auth'
 // RFC-576 / RFC-583: the system-operations HTTP bindings moved from routes/ into the module's inbound layer.
 import {
   mountBackupRoutes,
@@ -41,7 +37,18 @@ import {
   mountRestoreRoutes,
   mountWellKnownRoutes,
 } from '@/modules/system-operations/composition/routes'
-import { type IdentityAccessRuntime } from '@/modules/identity-access/composition'
+import {
+  mountAuthRoutes,
+  mountOidcAuthRoutes,
+  mountOidcRoutes,
+  mountUserRoutes,
+} from '@/modules/identity-access/composition/routes'
+import {
+  type AuthRuntime,
+  type DatabaseSourceWriteWindow,
+  type IdentityAccessRuntime,
+  type TokenCallAuditParticipant,
+} from '@/modules/identity-access/composition'
 import type { TaskExecutionResourceBinding } from '@/modules/task-execution/public/commands'
 import { executionStatusOf } from '@/modules/system-operations/composition'
 import { SYSTEM_OPERATION_ALIASES } from '@/modules/system-operations/public/operations'
@@ -53,9 +60,6 @@ import {
   mountRepoRoutes,
   type RepositoryMirrors,
 } from '@/modules/source-control/composition'
-import { mountOidcRoutes } from '@/routes/oidc'
-import { mountOidcAuthRoutes } from '@/routes/oidc-auth'
-import { mountUserRoutes } from '@/routes/users'
 import {
   mountRuntimeRoutes,
   mountRuntimesRoutes,

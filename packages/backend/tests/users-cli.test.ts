@@ -14,7 +14,7 @@ async function createUserCommandFixture() {
   const [
     { SYSTEM_USER_ID },
     { runUserCommand },
-    { createAuthRuntimeFor },
+    { createAuthRuntimeFor, hashPassword },
     { openDb },
     { composeIdentityAccess },
     { composeIdentityUserOperations },
@@ -23,7 +23,7 @@ async function createUserCommandFixture() {
   ] = await Promise.all([
     import('@agent-workflow/shared'),
     import('../src/cli/userBootstrap'),
-    import('../src/auth/composition'),
+    import('../src/modules/identity-access/composition'),
     import('../src/db/client'),
     import('../src/modules/identity-access/composition'),
     import('../src/modules/identity-access/composition/userOperations'),
@@ -32,7 +32,8 @@ async function createUserCommandFixture() {
   ])
   const migrationsFolder = await resolveMigrationsFolder()
   const db = openDb({ path: Paths.db, migrationsFolder })
-  const auth = createAuthRuntimeFor({ db })
+  // RFC-639: the callback is required; the standalone CLI bootstrap passes a no-op (no live WS credential cache).
+  const auth = createAuthRuntimeFor({ db, onCredentialRevoked: () => undefined })
   const identityAccess = composeIdentityAccess(db)
   const operations = composeIdentityUserOperations({ auth, identityAccess })
   const principal = { userId: SYSTEM_USER_ID, source: 'cli' } as const
@@ -40,6 +41,7 @@ async function createUserCommandFixture() {
   return (args: string[]) =>
     runUserCommand(args, {
       auth,
+      hashPassword,
       identity: {
         operations,
         commandContext: () => identityAccess.contexts.fromAuthenticatedPrincipal(principal, 'cli'),

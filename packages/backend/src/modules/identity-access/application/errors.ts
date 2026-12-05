@@ -1,5 +1,5 @@
 import { AdditionalPermissionValidationError } from '@agent-workflow/shared'
-import { UserAccessError } from '../public/types'
+import { UserAccessError } from '../domain/userAccessError'
 
 export function mapPermissionValidationError(error: unknown): never {
   if (error instanceof AdditionalPermissionValidationError) {

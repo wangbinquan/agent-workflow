@@ -22,8 +22,8 @@ import { createExecutionContractProgramFixtureAdapter } from '@/modules/task-exe
 // Construction completes before callers time app.request and consume its response.
 import type { Hono } from 'hono'
 
-import { ALWAYS_WRITABLE_DATABASE_SOURCE } from '@/auth/application/authPersistence'
-import { createAuthRuntimeFor, createTokenCallAudit } from '@/auth/composition'
+import { ALWAYS_WRITABLE_DATABASE_SOURCE } from '@/modules/identity-access/application/ports/authPersistence'
+import { createTokenCallAudit } from '@/modules/identity-access/composition'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createDatabaseHealthIdentity } from '@/platform/persistence/databaseHealthIdentity'
 import { composeCollaborationRouteOperations } from '@/modules/collaboration/composition/collaborationRouteOperations'
@@ -84,6 +84,7 @@ import { composeMemoryInjectionQueriesFor } from '@/modules/memory/composition'
 import { taskKnowledgeQueriesFor } from './taskKnowledge'
 import { createRepositoryIdentityQueries } from '@/modules/source-control/infrastructure/repositoryIdentityQueries'
 import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { createTestAuthRuntime } from './auth/authRuntime'
 
 export interface ProductionPerformanceApplicationInput {
   readonly db: PersistenceDb
@@ -103,7 +104,7 @@ export async function createProductionPerformanceApplication(
   const { db, appHome, configPath } = input
   const session = databaseSessionFor(db)
   const sourceWriteWindow = ALWAYS_WRITABLE_DATABASE_SOURCE
-  const authRuntime = createAuthRuntimeFor({ db, sourceWriteWindow })
+  const authRuntime = createTestAuthRuntime({ db, sourceWriteWindow })
   const identityAccess = createIdentityAccessRuntime({ db })
   const core: AppHttpProviderCore = {
     provider: session.engine.provider,

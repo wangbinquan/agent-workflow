@@ -10,7 +10,11 @@
 import { describe, expect, test, beforeEach, afterEach, spyOn } from 'bun:test'
 import type { Hono } from 'hono'
 
-import { DUMMY_ARGON2ID_HASH, HASH_OPTS, verifyPasswordDummy } from '../src/auth/passwords'
+import {
+  DUMMY_ARGON2ID_HASH,
+  HASH_OPTS,
+  verifyPasswordDummy,
+} from '../src/modules/identity-access/infrastructure/passwords'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
   describeEachProviderHttpApplication,

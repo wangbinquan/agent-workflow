@@ -11,7 +11,8 @@ import {
   type UserAccessTransition,
 } from '../../domain/userAccessPolicy'
 import type { IdentityAccessEventSink } from '../ports/identityAccessEventSink'
-import { UserAccessError, type ManagedUserStatus } from '../../public/types'
+import { UserAccessError } from '../../domain/userAccessError'
+import type { ManagedUserStatus } from '../../public/types'
 import {
   admissionSubjectOf,
   admitUserAccessMutation,

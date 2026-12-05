@@ -25,7 +25,7 @@ import {
   hashPassword,
   resolvePasswordHashOpts,
   verifyPassword,
-} from '@/auth/passwords'
+} from '@/modules/identity-access/infrastructure/passwords'
 import {
   DAEMON_CADENCE,
   E2E_MIN_DIGITAL_EMPLOYEE_OS_CADENCE_MS,

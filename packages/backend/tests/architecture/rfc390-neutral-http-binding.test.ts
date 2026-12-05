@@ -19,7 +19,10 @@ const RETIRED = [
 ]
 const HTTP_OWNERS = [
   'composeOidcIdentityOperations',
-  'createOidcProvidersService',
+  // RFC-639: the OIDC provider administration is assembled by identity-access's root with the probe adapter the HTTP
+  // owner takes from composition/routes.ts.
+  'createOidcProvidersFor',
+  'createOidcProviderProbe',
   'composeIdentityUserOperations',
   'composeCodeHistoryQueries',
   'composeLegacyCodeReadProviders',

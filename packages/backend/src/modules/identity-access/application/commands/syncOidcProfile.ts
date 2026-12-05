@@ -1,4 +1,4 @@
-import { UserAccessError } from '../../public/types'
+import { UserAccessError } from '../../domain/userAccessError'
 import type { UserAccessTransaction } from '../ports/userAccessTransaction'
 import type { UserAccessTransactionRunner } from '../ports/userAccessTransaction'
 

@@ -1,4 +1,4 @@
-import type { AuthRuntime } from '@/auth/application/authRuntime'
+import type { AuthRuntime } from '../../application/authRuntime'
 import type { WebSocketAuthenticationParticipant } from '../../public/participants'
 import {
   resolveActorWithWsCredential,

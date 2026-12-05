@@ -5,8 +5,8 @@
 // trigger fallback `legacy-http.*` route bindings in the shared process.
 import '@/mcp/operationBindings'
 
-import { clearEndpointCaches } from '@/auth/oidc/endpoints'
-import { clearPendingFlows } from '@/auth/oidc/flow'
+import { clearEndpointCaches } from '@/modules/identity-access/infrastructure/oidc/endpoints'
+import { clearPendingFlows } from '@/modules/identity-access/infrastructure/oidc/flow'
 import { resetSkillBootVerifyForTest } from '@/modules/resource-catalog/infrastructure/legacy/skillBootVerify'
 import { resetNpmProbeCacheForTests } from '@/modules/resource-catalog/infrastructure/local/filePluginInstallation'
 import { clearOpencodeModelsCache } from '@/modules/runtime-management/infrastructure/drivers/opencode/models'

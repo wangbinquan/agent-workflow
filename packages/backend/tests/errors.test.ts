@@ -8,7 +8,7 @@ import {
   ValidationError,
   errorHandler,
 } from '../src/platform/errors/domainErrors'
-import { UserAccessError } from '../src/modules/identity-access/public/types'
+import { UserAccessError } from '../src/modules/identity-access/domain/userAccessError'
 
 function buildApp(handler: () => never): Hono {
   const app = new Hono()

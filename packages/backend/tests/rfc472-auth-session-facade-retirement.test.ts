@@ -9,7 +9,7 @@
 // ④ 装配根：应用根由 identity-access composition 组装属主重新准入、注入 intent 束（RFC-380：束内只有 provider core 取 identity-access），
 //    dispatch 与会话路由收同一个；守护进程准入直取 composition。
 // ⑤ 行为（两引擎）：在册用户 → 登记过的 actor（权威登记表认得它，手拼的投影不认）；停用与不存在的账号 → null；REST 唯一的 Bearer
-//    读点（identity-access `public/types` 转出、定义在 domain）的语法。
+//    读点（定义在 identity-access 的 domain；RFC-639 起登录路由在模块内直接取它，public 不再转出）的语法。
 import { beforeEach, describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
@@ -20,8 +20,7 @@ import {
   admitDurableWorkOwner,
   composeDurableWorkOwnerAdmission,
 } from '@/modules/identity-access/composition/authentication'
-import { parseLocalBearerHeader as domainParse } from '@/modules/identity-access/domain/localBearerCredential'
-import { parseLocalBearerHeader } from '@/modules/identity-access/public/types'
+import { parseLocalBearerHeader } from '@/modules/identity-access/domain/localBearerCredential'
 import type { IntentDispatchDeps } from '@/modules/intent/application/dispatcher'
 import type { IntentOwnerAdmissionPort } from '@/modules/intent/application/ports/intentOwnerAdmission'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -280,8 +279,11 @@ describe('RFC-472 —— 装配根', () => {
 })
 
 describe('RFC-472 —— REST 的 Bearer 读点', () => {
-  test('public 转出的就是 domain 里那一个函数', () => {
-    expect(parseLocalBearerHeader).toBe(domainParse)
+  test('RFC-639：public 不再转出它，读点只在 domain', () => {
+    expect(read('modules/identity-access/public/types.ts')).not.toContain('parseLocalBearerHeader')
+    expect(read('modules/identity-access/domain/localBearerCredential.ts')).toContain(
+      'export function parseLocalBearerHeader',
+    )
   })
 
   test('语法：Bearer（大小写不敏感）+ 一段非空白令牌，其余一律 null', () => {

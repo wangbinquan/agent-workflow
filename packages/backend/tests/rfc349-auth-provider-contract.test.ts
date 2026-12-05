@@ -6,20 +6,25 @@ import { expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-import { createAuthRuntimeFor } from '@/auth/composition'
+import { createAuthRuntimeFor } from '@/modules/identity-access/composition'
 import { describeEachProvider } from './helpers/eachProvider'
 
 describeEachProvider(
   'RFC-349 auth provider contract',
   (harness) => {
     test('application and HTTP auth seams contain no provider handle', () => {
+      // RFC-639: the auth family and its routes moved into identity-access (the PAT policy is domain now).
       const application = [
-        'src/auth/application/authPersistence.ts',
-        'src/auth/application/authRuntime.ts',
-        'src/auth/application/patPolicy.ts',
-        'src/auth/application/tokenCallAudit.ts',
+        'src/modules/identity-access/application/ports/authPersistence.ts',
+        'src/modules/identity-access/application/authRuntime.ts',
+        'src/modules/identity-access/domain/patPolicy.ts',
+        'src/modules/identity-access/application/tokenCallAudit.ts',
       ]
-      const routes = ['src/routes/auth.ts', 'src/routes/oidc-auth.ts', 'src/routes/users.ts']
+      const routes = [
+        'src/modules/identity-access/inbound/http/authRoutes.ts',
+        'src/modules/identity-access/inbound/http/oidcAuthRoutes.ts',
+        'src/modules/identity-access/inbound/http/userRoutes.ts',
+      ]
       for (const relativePath of application) {
         const source = readFileSync(resolve(import.meta.dir, '..', relativePath), 'utf8')
         expect(source).not.toContain('DbClient')

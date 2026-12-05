@@ -1073,7 +1073,7 @@
       "anchors": [
         ".dependency-cruiser.cjs:113-126",
         "scripts/depcheck.ts:69-293",
-        "packages/backend/src/auth/oidc/identity.ts:20"
+        "packages/backend/src/modules/identity-access/infrastructure/oidc/identity.ts:20"
       ],
       "findingId": "G-11",
       "kind": "stale-assertion",

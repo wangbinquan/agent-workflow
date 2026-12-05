@@ -1,9 +1,9 @@
 // RFC-344 — bootstrap composition for the identity-access operation cohort.
 
 import { ulid } from 'ulid'
-import type { AuthRuntime } from '@/auth/application/authRuntime'
+import type { AuthRuntime } from '../application/authRuntime'
 import { SYSTEM_USER_ID } from '@agent-workflow/shared'
-import { hashPassword } from '@/auth/passwords'
+import { hashPassword } from '../infrastructure/passwords'
 import type { IdentityAccessModule } from '@/modules/identity-access/composition'
 import { createResetUserPassword } from '@/modules/identity-access/application/commands/resetUserPassword'
 import { type IdentityUserOperations } from '@/modules/identity-access/public/operations'

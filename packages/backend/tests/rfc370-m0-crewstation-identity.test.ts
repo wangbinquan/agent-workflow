@@ -7,7 +7,7 @@
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { beforeAll, expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
-import { createAuthRuntimeFor, createTokenCallAudit } from '@/auth/composition'
+import { createTokenCallAudit } from '@/modules/identity-access/composition'
 import { Hono } from 'hono'
 import { DEFAULT_CONFIG, resolveTokenPermissions } from '@agent-workflow/shared'
 import { mountMcpTransport } from '@/mcp/server'
@@ -25,6 +25,7 @@ import {
 } from '@/modules/identity-access/infrastructure/crewstation/crewStationIdentityToken'
 import { externalIdentityUsername } from '@/modules/identity-access/infrastructure/externalIdentityProvisioning'
 import { describeEachProvider } from './helpers/eachProvider'
+import { createTestAuthRuntime } from './helpers/auth/authRuntime'
 
 const AUDIENCE = crewStationServiceAudience('agent-workflow', 'agent-workflow')
 const SUBJECT = 'user:0193a7c0-0000-7000-8000-000000000001'
@@ -100,7 +101,7 @@ describeEachProvider('RFC-370 M0 CrewStation credential adapters', (harness) => 
       keys,
     })({
       db: harness.db,
-      auth: createAuthRuntimeFor({ db: harness.db }),
+      auth: createTestAuthRuntime({ db: harness.db }),
       daemonToken: 'unused',
       identityAccess: createIdentityAccessRuntime({ db: harness.db }),
     })
@@ -116,7 +117,7 @@ describeEachProvider('RFC-370 M0 CrewStation credential adapters', (harness) => 
     const signed = await token({ subject: ADMIN })
     const admitted = await http.authenticate(request(signed))
     if (admitted.kind !== 'authenticated') throw new Error('fixture identity missing')
-    const auth = createAuthRuntimeFor({ db: harness.db })
+    const auth = createTestAuthRuntime({ db: harness.db })
     const own = await auth.createPat({
       userId: admitted.identity.actor.user.id,
       name: 'automation',
@@ -171,7 +172,7 @@ describeEachProvider('RFC-370 M0 CrewStation credential adapters', (harness) => 
     const signed = await token({ subject: ADMIN })
     const admitted = await http.authenticate(request(signed))
     if (admitted.kind !== 'authenticated') throw new Error('fixture identity missing')
-    const auth = createAuthRuntimeFor({ db: harness.db })
+    const auth = createTestAuthRuntime({ db: harness.db })
     const pat = await auth.createPat({
       userId: admitted.identity.actor.user.id,
       name: 'mcp',

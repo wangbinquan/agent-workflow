@@ -29,7 +29,7 @@ import {
   createWorkerWorkspaceMaintenanceCommand,
 } from '@/modules/task-execution/composition/workspacePreparationMaintenance'
 import { composeRepositoryPreparation } from '@/modules/source-control/composition/repositoryPreparation'
-import { createTokenCallAudit } from '@/auth/composition'
+import { createTokenCallAudit } from '@/modules/identity-access/composition'
 import { openDb } from '@/db/client'
 import { composeIntentApplyRecoveryScene } from '@/modules/intent/composition/applyMaintenance'
 import { composeIntentApplyArtifactLifecycle } from '@/modules/intent/composition/apply'

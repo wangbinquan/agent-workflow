@@ -3,15 +3,6 @@
   "scope": "Every backend source outside modules; exact file/table debt only, shrinking; global infrastructure is enumerated separately in rfc317-table-ownership.test.ts.",
   "entries": [
     {
-      "table": "authLoginPolicy",
-      "owner": "identity-access",
-      "file": "auth/infrastructure/authPersistence.ts",
-      "tableId": "auth_login_policy",
-      "kind": "other",
-      "why": "身份 adapter 由 auth 组合根及 identity-access 共用；本次禁止身份逻辑改动，不能把它误列为全库机制。",
-      "removeWhen": "RFC-395 T11 auth/authPersistence 边界任务：将身份持久化收回 identity-access，由 auth 装配闭合端口。"
-    },
-    {
       "table": "maintenanceRuns",
       "owner": "system-operations",
       "file": "platform/persistence/maintenanceRunStore.ts",
@@ -28,78 +19,6 @@
       "kind": "other",
       "why": "维护水位虽然可重建，表仍由 system-operations 拥有；平台归档和迁移调用者直接依赖此存储，不能按名字视为平台自有表。",
       "removeWhen": "RFC-395 T11 maintenanceState 边界任务：把维护水位存储绑定移入 system-operations，平台通过注入端口访问。"
-    },
-    {
-      "table": "oidcProviders",
-      "owner": "identity-access",
-      "file": "auth/infrastructure/authPersistence.ts",
-      "tableId": "oidc_providers",
-      "kind": "other",
-      "why": "身份 adapter 由 auth 组合根及 identity-access 共用；本次禁止身份逻辑改动，不能把它误列为全库机制。",
-      "removeWhen": "RFC-395 T11 auth/authPersistence 边界任务：将身份持久化收回 identity-access，由 auth 装配闭合端口。"
-    },
-    {
-      "table": "tokenAudit",
-      "owner": "identity-access",
-      "file": "auth/infrastructure/tokenCallAudit.ts",
-      "tableId": "token_audit",
-      "kind": "other",
-      "why": "令牌调用审计仍在 auth adapter；它只操作 identity-access 审计表，不是平台事件库，本次不修改该业务。",
-      "removeWhen": "RFC-395 T11 auth/tokenCallAudit 边界任务：由 identity-access 提供调用审计 participant，保留原事务和审计语义。"
-    },
-    {
-      "table": "tokenDeleteSnapshot",
-      "owner": "identity-access",
-      "file": "auth/infrastructure/tokenCallAudit.ts",
-      "tableId": "token_delete_snapshot",
-      "kind": "other",
-      "why": "令牌调用审计仍在 auth adapter；它只操作 identity-access 审计表，不是平台事件库，本次不修改该业务。",
-      "removeWhen": "RFC-395 T11 auth/tokenCallAudit 边界任务：由 identity-access 提供调用审计 participant，保留原事务和审计语义。"
-    },
-    {
-      "table": "userAccessAudit",
-      "owner": "identity-access",
-      "file": "auth/infrastructure/authPersistence.ts",
-      "tableId": "user_access_audit",
-      "kind": "other",
-      "why": "身份 adapter 由 auth 组合根及 identity-access 共用；本次禁止身份逻辑改动，不能把它误列为全库机制。",
-      "removeWhen": "RFC-395 T11 auth/authPersistence 边界任务：将身份持久化收回 identity-access，由 auth 装配闭合端口。"
-    },
-    {
-      "table": "userIdentities",
-      "owner": "identity-access",
-      "file": "auth/infrastructure/authPersistence.ts",
-      "tableId": "user_identities",
-      "kind": "other",
-      "why": "身份 adapter 由 auth 组合根及 identity-access 共用；本次禁止身份逻辑改动，不能把它误列为全库机制。",
-      "removeWhen": "RFC-395 T11 auth/authPersistence 边界任务：将身份持久化收回 identity-access，由 auth 装配闭合端口。"
-    },
-    {
-      "table": "userPats",
-      "owner": "identity-access",
-      "file": "auth/infrastructure/authPersistence.ts",
-      "tableId": "user_pats",
-      "kind": "other",
-      "why": "身份 adapter 由 auth 组合根及 identity-access 共用；本次禁止身份逻辑改动，不能把它误列为全库机制。",
-      "removeWhen": "RFC-395 T11 auth/authPersistence 边界任务：将身份持久化收回 identity-access，由 auth 装配闭合端口。"
-    },
-    {
-      "table": "userSessions",
-      "owner": "identity-access",
-      "file": "auth/infrastructure/authPersistence.ts",
-      "tableId": "user_sessions",
-      "kind": "other",
-      "why": "身份 adapter 由 auth 组合根及 identity-access 共用；本次禁止身份逻辑改动，不能把它误列为全库机制。",
-      "removeWhen": "RFC-395 T11 auth/authPersistence 边界任务：将身份持久化收回 identity-access，由 auth 装配闭合端口。"
-    },
-    {
-      "table": "users",
-      "owner": "identity-access",
-      "file": "auth/infrastructure/authPersistence.ts",
-      "tableId": "users",
-      "kind": "other",
-      "why": "身份 adapter 由 auth 组合根及 identity-access 共用；本次禁止身份逻辑改动，不能把它误列为全库机制。",
-      "removeWhen": "RFC-395 T11 auth/authPersistence 边界任务：将身份持久化收回 identity-access，由 auth 装配闭合端口。"
     }
   ]
 }

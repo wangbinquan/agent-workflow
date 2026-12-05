@@ -49,7 +49,10 @@ import {
   composeDaemonTaskExecutionModules,
   type DaemonTaskExecutionModules,
 } from '@/bootstrap/daemonModules/taskExecution'
-import { createEventAutomationDelegatedContextBinding } from '@/modules/identity-access/composition'
+import {
+  createEventAutomationDelegatedContextBinding,
+  type DatabaseSourceWriteWindow,
+} from '@/modules/identity-access/composition'
 import {
   composeDaemonScheduledTaskModules,
   type DaemonScheduledTaskModules,
@@ -97,7 +100,6 @@ import {
 } from '@/modules/task-execution/composition/bootRecovery'
 import { codeHostNodeRequests } from '@/modules/integration/composition'
 import type { Config } from '@agent-workflow/shared'
-import type { DatabaseSourceWriteWindow } from '@/auth/application/authPersistence'
 import type { SecretBox } from '@/platform/contracts/secretBox'
 import type { ProcessFactChangeSink } from '@/platform/contracts/processFactChanges'
 import type {

@@ -2637,6 +2637,12 @@ repository path in workflows and scripts still exists」两条会直接点名残
 `resolve(…, 'services', 'execution', 'taskMechanicsState.ts')`（文件名不含 scheduler，也不在按主题挑的验证集里），
 CI 上一格 ENOENT、一格正是这条策略用例；RFC-413 落地前本地跑这条就当场点出了还没改的 rfc287-t9 与 Windows workflow 路径。
 
+**用脚本批量改写 import 时，字符串里的 import 也会被改（RFC-639，2026-12-04）**：按正则改说明符会连带改掉测试里**放在字符串或模板字面量里**的
+import 语句。这些语句有的是喂给判据的伪造源码（`rfc506` 的负对照），有的是源码锁期望的原文（`auth-session` 的 Bearer 读点锁）。前者被改后
+负对照的期望不再成立，后者被拆成两行后连语法都坏了。改写后先查 diff 里带引号的 import（`git diff -U0 tests | grep -E "^[-+].*['\"\`]import .* from "`），
+逐条判断该改还是该还原；更好的做法是在语法树上取说明符改写（`ts.preProcessFile` 或 AST），字面量内容天然不碰。另：仓根 `docs/*.md` 不在
+`format:check` 的范围里，现存内容也不全是 prettier 形态，别对它们跑 `prettier --write`，会顺手改掉别人的行（本次改到 `dev-gotchas.md` 一处转义反引号）。
+
 ## 把文件搬进 `modules/` 会让它第一次进架构守卫的扫描面（RFC-355 T7 实撞，2026-09-04）
 
 搬家的另一半风险与上一条相反：不是断言找不到文件，而是**文件第一次被某个扫描器看见**。
@@ -6212,7 +6218,7 @@ verified`——而同一份代码首次运行完全正常。
 
 - **根因是两边各自合理的缓存对撞**：`OidcMock.create()` **每次启动新生成一对 RSA 密钥**，
   但公钥的 `kid` 是硬编码的 `system-mock-key-1`（`packages/system-mocks/src/oidc/server.ts`）；
-  daemon 侧 `getJwksInstance(jwksUri)`（`packages/backend/src/auth/oidc/endpoints.ts`）
+  daemon 侧 `getJwksInstance(jwksUri)`（`packages/backend/src/modules/identity-access/infrastructure/oidc/endpoints.ts`）
   **按 `jwks_uri` 缓存一个 jose `RemoteJWKSet`，生命周期与进程同长**。jose 只在
   「找不到匹配的 kid」时才回源刷新——现在 kid **找得到**，只是密钥换了，于是它拿旧公钥去验新
   签名，永远失败，且 `PATCH /api/oidc/providers/:id`（重存同一 issuer）**清不掉**这个缓存，

@@ -1,6 +1,6 @@
 import { openDb, type DbClient } from '../../src/db/client'
-import type { TokenAuditPruneCursorV1 } from '../../src/auth/application/tokenCallAudit'
-import { createTokenCallAudit } from '../../src/auth/composition'
+import type { TokenAuditPruneCursorV1 } from '../../src/modules/identity-access/application/tokenCallAudit'
+import { createTokenCallAudit } from '../../src/modules/identity-access/composition'
 
 declare const self: Worker
 

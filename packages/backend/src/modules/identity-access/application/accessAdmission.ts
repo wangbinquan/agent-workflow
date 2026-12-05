@@ -4,7 +4,8 @@ import {
   type Permission,
   type Role,
 } from '@agent-workflow/shared'
-import { UserAccessError, type ManagedUserStatus } from '../public/types'
+import { UserAccessError } from '../domain/userAccessError'
+import type { ManagedUserStatus } from '../public/types'
 
 export function admissionSubjectOf(
   actor: { readonly role: Role; readonly status: ManagedUserStatus } | null,

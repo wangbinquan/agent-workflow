@@ -28,6 +28,7 @@ import { createUser, patchUser } from './helpers/userFixture'
 import { createSession } from './helpers/auth/sessionStore'
 import { createPat } from './helpers/auth/patStore'
 import { resolveActor } from '@/modules/identity-access/composition/authentication'
+import { createTestAuthRuntime } from './helpers/auth/authRuntime'
 
 describe('RFC-305 identity-access integration', () => {
   let db: DbClient
@@ -249,15 +250,17 @@ describe('RFC-305 identity-access integration', () => {
       scopes: ['repos:update', 'scripts:author'],
     })
     const daemon = Buffer.from('daemon-not-used')
+    // RFC-639: admission takes an auth runtime; a fresh one per call, as the retired database-handle input built.
+    const auth = () => createTestAuthRuntime({ db })
 
-    const beforeSession = await resolveActor(db, session.token, daemon, identityAccess)
-    const beforePat = await resolveActor(db, pat.token, daemon, identityAccess)
+    const beforeSession = await resolveActor(auth(), session.token, daemon, identityAccess)
+    const beforePat = await resolveActor(auth(), pat.token, daemon, identityAccess)
     expect(beforeSession?.permissions.has('repos:update')).toBe(false)
     expect(beforePat?.permissions.has('repos:update')).toBe(false)
 
     await f.update(0, ['repos:update', 'scripts:author'])
-    const grantedSession = await resolveActor(db, session.token, daemon, identityAccess)
-    const grantedPat = await resolveActor(db, pat.token, daemon, identityAccess)
+    const grantedSession = await resolveActor(auth(), session.token, daemon, identityAccess)
+    const grantedPat = await resolveActor(auth(), pat.token, daemon, identityAccess)
     expect(grantedSession?.permissions.has('repos:update')).toBe(true)
     expect(grantedSession?.permissions.has('scripts:author')).toBe(true)
     expect(grantedPat?.permissions.has('repos:update')).toBe(true)
@@ -265,8 +268,8 @@ describe('RFC-305 identity-access integration', () => {
     expect(grantedSession?.authorityRevision).toBe(1)
 
     await f.update(1, [])
-    const revokedSession = await resolveActor(db, session.token, daemon, identityAccess)
-    const revokedPat = await resolveActor(db, pat.token, daemon, identityAccess)
+    const revokedSession = await resolveActor(auth(), session.token, daemon, identityAccess)
+    const revokedPat = await resolveActor(auth(), pat.token, daemon, identityAccess)
     expect(revokedSession?.permissions.has('repos:update')).toBe(false)
     expect(revokedPat?.permissions.has('repos:update')).toBe(false)
     expect(revokedSession?.authorityRevision).toBe(2)

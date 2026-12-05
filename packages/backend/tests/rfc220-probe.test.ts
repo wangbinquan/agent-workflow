@@ -14,8 +14,9 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { beforeEach, expect, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
-import { clearEndpointCaches } from '../src/auth/oidc/endpoints'
-import { createOidcProvidersService, type OidcProvidersService } from '../src/auth/oidc/providers'
+import { clearEndpointCaches } from '../src/modules/identity-access/infrastructure/oidc/endpoints'
+import { type OidcProvidersService } from '../src/modules/identity-access/application/oidcProviders'
+import { createTestOidcProviders } from './helpers/auth/oidcProviders'
 
 const ISSUER = 'https://idp.example.com'
 
@@ -27,7 +28,7 @@ interface Harness {
 function buildHarness(__db: PersistenceDb): Harness {
   const db = __db
   const secretBox = createSecretBoxFromKey(randomBytes(32))
-  return { db, svc: createOidcProvidersService({ db, secretBox }) }
+  return { db, svc: createTestOidcProviders({ db, secretBox }) }
 }
 
 const BASE = {

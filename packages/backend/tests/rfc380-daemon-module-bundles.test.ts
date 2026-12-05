@@ -3,7 +3,7 @@ import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { composeDevelopmentPurposeRoot } from '@/bootstrap/developmentPurposeRoot'
 import { createProviderHttpCompositionFixture } from './helpers/providerHttpComposition'
-import { ALWAYS_WRITABLE_DATABASE_SOURCE } from '@/auth/application/authPersistence'
+import { ALWAYS_WRITABLE_DATABASE_SOURCE } from '@/modules/identity-access/application/ports/authPersistence'
 import { expect, spyOn, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'

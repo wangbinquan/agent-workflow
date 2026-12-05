@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import type { SecretBox } from '@/platform/contracts/secretBox'
-import { ALWAYS_WRITABLE_DATABASE_SOURCE } from '@/auth/application/authPersistence'
+import { ALWAYS_WRITABLE_DATABASE_SOURCE } from '@/modules/identity-access/application/ports/authPersistence'
 import {
   composeDaemonApplication,
   type DaemonApplication,

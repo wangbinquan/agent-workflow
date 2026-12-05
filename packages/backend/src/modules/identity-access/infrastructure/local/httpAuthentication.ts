@@ -1,5 +1,5 @@
-import type { AuthRuntime } from '@/auth/application/authRuntime'
-import { hashAuthToken } from '@/auth/application/authRuntime'
+import type { AuthRuntime } from '../../application/authRuntime'
+import { hashAuthToken } from '../../domain/authToken'
 import { ForbiddenError, UnauthorizedError } from '@/platform/errors/domainErrors'
 import { createInFlightCoalescer } from '@/platform/contracts/inFlight'
 import type { DirectAuthorityIdentity } from '../../public/participants'

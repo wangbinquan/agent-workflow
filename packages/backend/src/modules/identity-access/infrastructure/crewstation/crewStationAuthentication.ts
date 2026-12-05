@@ -9,7 +9,7 @@
 import { ForbiddenError, UnauthorizedError } from '@/platform/errors/domainErrors'
 import { createInFlightCoalescer } from '@/platform/contracts/inFlight'
 import { PAT_TOKEN_PREFIX } from '@agent-workflow/shared'
-import type { AuthRuntime } from '@/auth/application/authRuntime'
+import type { AuthRuntime } from '../../application/authRuntime'
 import type { AdmittedPatCredential } from '../../public/participants'
 import { parseLocalBearerHeader } from '../../domain/localBearerCredential'
 import type {

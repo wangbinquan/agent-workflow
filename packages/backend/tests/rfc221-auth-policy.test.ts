@@ -13,7 +13,7 @@ import { drizzle } from 'drizzle-orm/bun-sqlite'
 import { migrate } from 'drizzle-orm/bun-sqlite/migrator'
 import { eq } from 'drizzle-orm'
 import { resolve } from 'node:path'
-import { hashPassword } from '../src/auth/passwords'
+import { hashPassword } from '../src/modules/identity-access/infrastructure/passwords'
 import { createInMemoryDb } from '../src/db/client'
 import {
   createPasswordLoginSession,
@@ -23,7 +23,7 @@ import {
   setPasswordLoginEnabled,
 } from './helpers/auth/loginPolicy'
 import { createUser } from './helpers/userFixture'
-import { createAuthRuntimeFor } from '../src/auth/composition'
+import { createAuthRuntimeFor } from '../src/modules/identity-access/composition'
 import { DomainError } from '../src/platform/errors/domainErrors'
 import { freezeAt } from './migration-freeze'
 

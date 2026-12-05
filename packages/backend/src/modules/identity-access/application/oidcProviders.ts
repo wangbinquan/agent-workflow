@@ -1,6 +1,8 @@
 // RFC-036 — OIDC providers service. CRUD with AES-256-GCM-wrapped client
 // secret at rest (via platform/crypto/secretBox), discovery probe for the /test endpoint,
 // and a redacted-for-output view that never leaks the secret.
+// RFC-639: the probe itself is an infrastructure adapter behind `OidcProviderProbe`
+// (infrastructure/oidc/providerProbe.ts); the composition root wires the repository and the probe.
 
 import { ulid } from 'ulid'
 import type {
@@ -11,44 +13,14 @@ import type {
 } from '@agent-workflow/shared'
 import { OidcProviderSchema } from '@agent-workflow/shared'
 import type { SecretBox } from '@/platform/contracts/secretBox'
-import { resolveEndpoints, type EndpointSource } from '@/auth/oidc/endpoints'
-import {
-  DrizzleOidcProviderRepository,
-  type OidcProviderRepository,
-} from '@/modules/identity-access/public/operations'
+import type { OidcProviderRepository } from './ports/oidcProviderPersistence'
+import type { OidcProviderProbe, ProbeResult } from './ports/oidcProviderProbe'
 import { ConflictError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
-import { timeoutSignal } from '@/platform/contracts/timeoutSignal'
 
-type OidcProviderDatabase = ConstructorParameters<typeof DrizzleOidcProviderRepository>[0]
 type OidcProviderPersistenceRecord = NonNullable<
   Awaited<ReturnType<OidcProviderRepository['findById']>>
 >
 type PatchOidcProviderRecord = Parameters<OidcProviderRepository['patch']>[0]['updates']
-
-// RFC-220 — admin diagnostic result for POST /:id/test (design §7). Always
-// carried on a 200: the per-field diagnosis is MOST valuable when the
-// configuration is broken, and a 4xx would strip the structured body in the
-// frontend error path.
-export interface ProbeResult {
-  /**
-   * loginReady under the runtime branch rules (§5): authorization + token
-   * plus an identity channel that can actually carry a callback —
-   * subjectClaim mode requires userinfo (jwks is not an identity channel
-   * there); otherwise a configured jwks_uri must probe reachable (an IdP
-   * that sends an id_token hard-fails on unreachable JWKS, userinfo cannot
-   * rescue it), and with no jwks_uri userinfo must be configured.
-   */
-  ok: boolean
-  discovery: { ok: boolean; error?: string }
-  issuer: string
-  endpoints: Record<
-    'authorizationEndpoint' | 'tokenEndpoint' | 'userinfoEndpoint' | 'jwksUri',
-    { url: string; source: EndpointSource } | null
-  >
-  /** Probed only when jwks participates (subjectClaim NOT configured). */
-  jwksReachable?: boolean
-  scopesSupported: string[]
-}
 
 export interface OidcProvidersService {
   list(): Promise<OidcProvider[]>
@@ -63,14 +35,12 @@ export interface OidcProvidersService {
   probe(provider: OidcProvider, fetcher?: typeof fetch): Promise<ProbeResult>
 }
 
-export function createOidcProvidersService(
-  deps:
-    | { readonly repository: OidcProviderRepository; readonly secretBox: SecretBox }
-    | { readonly db: OidcProviderDatabase; readonly secretBox: SecretBox },
-): OidcProvidersService {
-  const repository =
-    'repository' in deps ? deps.repository : new DrizzleOidcProviderRepository(deps.db)
-  const { secretBox } = deps
+export function createOidcProvidersService(deps: {
+  readonly repository: OidcProviderRepository
+  readonly secretBox: SecretBox
+  readonly prober: OidcProviderProbe
+}): OidcProvidersService {
+  const { repository, secretBox } = deps
 
   function materialize(row: OidcProviderPersistenceRecord): OidcProvider {
     return OidcProviderSchema.parse({
@@ -210,75 +180,8 @@ export function createOidcProvidersService(
       const result = await repository.remove({ id, force })
       if (!result.ok) throw providerWriteError(result.code, id, undefined, 'delete')
     },
-    async probe(provider, fetcher = globalThis.fetch) {
-      // forceFresh: an admin pressing "Test connection" wants the IdP's
-      // CURRENT state, not up to an hour of positive cache — and the fresh
-      // result backfills both caches through the resolver's own rules.
-      const eff = await resolveEndpoints(provider, { fetcher, forceFresh: true })
-      const endpointOf = (
-        url: string | null,
-        source: EndpointSource | 'none',
-      ): { url: string; source: EndpointSource } | null =>
-        url !== null && source !== 'none' ? { url, source } : null
-      const subjectMode = provider.subjectClaim !== null
-      const userinfoProfileMode =
-        provider.usernameClaim !== null ||
-        provider.gitNameClaim !== null ||
-        provider.emailClaim !== null
-      let jwksReachable: boolean | undefined
-      if (!subjectMode && eff.jwksUri !== null) {
-        // RFC-254: ref'd timeout — the platform timeout signal never fires on Windows
-        // Bun when the loop is otherwise idle (see platform/contracts/timeoutSignal.ts).
-        const deadline = timeoutSignal(10_000)
-        try {
-          const res = await fetcher(eff.jwksUri, {
-            method: 'GET',
-            signal: deadline.signal,
-          })
-          // A 200 with an HTML/empty/malformed body would still fail every
-          // id-token verification — "reachable" means "serves a JWKS", so the
-          // body must parse to a `{ keys: [...] }` document (impl-gate P2;
-          // the pre-RFC-220 probe consumed the body too).
-          if (!res.ok) {
-            jwksReachable = false
-          } else {
-            const jwksBody = (await res.json()) as { keys?: unknown }
-            jwksReachable =
-              typeof jwksBody === 'object' && jwksBody !== null && Array.isArray(jwksBody.keys)
-          }
-        } catch {
-          jwksReachable = false
-        } finally {
-          deadline.cancel()
-        }
-      }
-      const identityChannelReady = subjectMode
-        ? eff.userinfoEndpoint !== null
-        : userinfoProfileMode
-          ? eff.userinfoEndpoint !== null && (eff.jwksUri === null || jwksReachable === true)
-          : eff.jwksUri !== null
-            ? jwksReachable === true
-            : eff.userinfoEndpoint !== null
-      return {
-        ok:
-          eff.authorizationEndpoint !== null && eff.tokenEndpoint !== null && identityChannelReady,
-        discovery: {
-          ok: eff.discoveryOk,
-          ...(eff.discoveryError !== undefined ? { error: eff.discoveryError } : {}),
-        },
-        issuer: eff.issuer,
-        endpoints: {
-          authorizationEndpoint: endpointOf(
-            eff.authorizationEndpoint,
-            eff.sources.authorizationEndpoint,
-          ),
-          tokenEndpoint: endpointOf(eff.tokenEndpoint, eff.sources.tokenEndpoint),
-          userinfoEndpoint: endpointOf(eff.userinfoEndpoint, eff.sources.userinfoEndpoint),
-          jwksUri: endpointOf(eff.jwksUri, eff.sources.jwksUri),
-        },
-        ...(jwksReachable !== undefined ? { jwksReachable } : {}),
-        scopesSupported: eff.scopesSupported,
-      }
+    async probe(provider, fetcher) {
+      return await deps.prober.probe(provider, fetcher)
     },
   }
 }

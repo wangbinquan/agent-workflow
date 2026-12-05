@@ -16,7 +16,7 @@ import {
   getJwksInstance,
   loginViable,
   resolveEndpoints,
-} from '../src/auth/oidc/endpoints'
+} from '../src/modules/identity-access/infrastructure/oidc/endpoints'
 
 const ISSUER = 'https://idp.example.com'
 

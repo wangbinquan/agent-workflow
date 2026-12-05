@@ -1,6 +1,9 @@
 {
-  "_comment": "RFC-551 (RFC-294 S9 seventh step): the identity-access and source-control public entries exported at bb34878c7 and withdrawn (no other module consumed them). The public file withdrawn as a whole is listed under retired, not by name. Read by tests/rfc551-public-unconsumed-sweep-lock.test.ts.",
-  "retired": ["modules/identity-access/public/events.ts"],
+  "_comment": "RFC-551 (RFC-294 S9 seventh step): the identity-access and source-control public entries exported at bb34878c7 and withdrawn (no other module consumed them). The public file withdrawn as a whole is listed under retired, not by name. Read by tests/rfc551-public-unconsumed-sweep-lock.test.ts. RFC-639 later retired identity-access public/commands.ts as a whole (its last symbol left with the auth route); its names stay listed.",
+  "retired": [
+    "modules/identity-access/public/events.ts",
+    "modules/identity-access/public/commands.ts"
+  ],
   "withdrawn": {
     "identity-access": {
       "commands": [

@@ -1,4 +1,4 @@
-import { UserAccessError } from '../../public/types'
+import { UserAccessError } from '../../domain/userAccessError'
 import {
   admissionSubjectOf,
   admitUserDirectoryQuery,

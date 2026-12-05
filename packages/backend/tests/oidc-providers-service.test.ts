@@ -9,9 +9,10 @@ import { beforeEach, expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import { randomBytes } from 'node:crypto'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
-import { createOidcProvidersService, type OidcProvidersService } from '../src/auth/oidc/providers'
+import { type OidcProvidersService } from '../src/modules/identity-access/application/oidcProviders'
 import { createIdentity } from './helpers/userIdentities'
 import { DomainError } from '../src/platform/errors/domainErrors'
+import { createTestOidcProviders } from './helpers/auth/oidcProviders'
 
 async function expectCode(promise: Promise<unknown>, code: string): Promise<void> {
   try {
@@ -34,7 +35,7 @@ interface Harness {
 function buildHarness(__db: PersistenceDb): Harness {
   const db = __db
   const secretBox = createSecretBoxFromKey(randomBytes(32))
-  return { db, svc: createOidcProvidersService({ db, secretBox }) }
+  return { db, svc: createTestOidcProviders({ db, secretBox }) }
 }
 
 const SAMPLE = {

@@ -22,9 +22,12 @@ import {
   extractUserinfoClaims,
   readClaimField,
   resolveOidcProfileNames,
-} from '../src/auth/oidc/identity'
-import { OidcTokenError, type VerifyIdTokenInput } from '../src/auth/oidc/tokens'
-import type { EffectiveEndpoints } from '../src/auth/oidc/endpoints'
+} from '../src/modules/identity-access/infrastructure/oidc/identity'
+import {
+  OidcTokenError,
+  type VerifyIdTokenInput,
+} from '../src/modules/identity-access/infrastructure/oidc/tokens'
+import type { EffectiveEndpoints } from '../src/modules/identity-access/infrastructure/oidc/endpoints'
 
 const ISSUER = 'https://idp.example.com'
 const AUDIENCE = 'client-abc'

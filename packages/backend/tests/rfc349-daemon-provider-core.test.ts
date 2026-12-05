@@ -5,7 +5,7 @@
 
 import { withNativeTransactions } from './helpers/nativeTransactions'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
-import { ALWAYS_WRITABLE_DATABASE_SOURCE } from '@/auth/application/authPersistence'
+import { ALWAYS_WRITABLE_DATABASE_SOURCE } from '@/modules/identity-access/application/ports/authPersistence'
 import type { DatabaseConfig } from '@agent-workflow/shared'
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'

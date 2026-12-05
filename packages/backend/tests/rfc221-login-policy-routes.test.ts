@@ -7,8 +7,8 @@ import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { createSession } from './helpers/auth/sessionStore'
 
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
-import { createOidcProvidersService } from '../src/auth/oidc/providers'
 import { createUser } from './helpers/userFixture'
+import { createTestOidcProviders } from './helpers/auth/oidcProviders'
 
 const DAEMON_TOKEN = 'd'.repeat(64)
 
@@ -25,7 +25,7 @@ describeEachProviderHttpApplication(
     test('OIDC enables password-off and protects the last enabled provider', async () => {
       const db = scope.harness.db
       const secretBox = createSecretBoxFromKey(randomBytes(32))
-      const provider = await createOidcProvidersService({ db, secretBox }).create({
+      const provider = await createTestOidcProviders({ db, secretBox }).create({
         slug: 'corp',
         displayName: 'Corporate SSO',
         issuerUrl: 'https://idp.example.test',
@@ -93,7 +93,7 @@ describeEachProviderHttpApplication(
     test('disabled providers stay undiscoverable and cannot mint a login flow', async () => {
       const db = scope.harness.db
       const secretBox = createSecretBoxFromKey(randomBytes(32))
-      await createOidcProvidersService({ db, secretBox }).create({
+      await createTestOidcProviders({ db, secretBox }).create({
         slug: 'disabled-corp',
         displayName: 'Disabled Corporate SSO',
         issuerUrl: 'https://idp.example.test',
@@ -130,7 +130,7 @@ describeEachProviderHttpApplication(
     test('provider management rejects regular users and never returns the client secret', async () => {
       const db = scope.harness.db
       const secretBox = createSecretBoxFromKey(randomBytes(32))
-      const provider = await createOidcProvidersService({ db, secretBox }).create({
+      const provider = await createTestOidcProviders({ db, secretBox }).create({
         slug: 'redacted-corp',
         displayName: 'Redacted Corporate SSO',
         issuerUrl: 'https://idp.example.test',

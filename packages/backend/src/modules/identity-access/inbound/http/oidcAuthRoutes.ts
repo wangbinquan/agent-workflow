@@ -1,4 +1,3 @@
-import type { ApplicationConfigurationQueries } from '@/modules/system-operations/public/queries'
 // RFC-036 — public OIDC login flow:
 //   GET  /api/auth/oidc/providers              public list of enabled IdPs
 //   POST /api/auth/oidc/:slug/login/start      mints PKCE/state + redirect URL
@@ -7,16 +6,21 @@ import type { ApplicationConfigurationQueries } from '@/modules/system-operation
 import type { Context, Hono } from 'hono'
 import type { OidcProvider } from '@agent-workflow/shared'
 import { publicOriginOf } from '@/platform/http/publicOrigin'
-import { resolveEndpoints } from '@/auth/oidc/endpoints'
-import { acquireIdentityClaims, resolveOidcProfileNames } from '@/auth/oidc/identity'
-import { consumeFlow, startFlow } from '@/auth/oidc/flow'
-import { OidcTokenError, exchangeCodeForTokens } from '@/auth/oidc/tokens'
-import type { AuthRuntime } from '@/auth/application/authRuntime'
-import { applyEmailTrust, decideProvisioning, type IdTokenClaims } from '@/auth/oidc/provisioning'
+import { resolveEndpoints } from '../../infrastructure/oidc/endpoints'
+import { acquireIdentityClaims, resolveOidcProfileNames } from '../../infrastructure/oidc/identity'
+import { consumeFlow, startFlow } from '../../infrastructure/oidc/flow'
+import { OidcTokenError, exchangeCodeForTokens } from '../../infrastructure/oidc/tokens'
+import type { AuthRuntime } from '../../application/authRuntime'
+import {
+  applyEmailTrust,
+  decideProvisioning,
+  type IdTokenClaims,
+} from '../../domain/oidcProvisioning'
 import { registerRoute } from '@/routes/registry'
 import { DomainError } from '@/platform/errors/domainErrors'
-import { BadRequestErrorOrFriendlyHtml, friendly } from '@/routes/oidcResponse'
+import { BadRequestErrorOrFriendlyHtml, friendly } from './oidcResponse'
 import { safeJsonOrEmpty } from '@/platform/http/requestParsing'
+import type { AuthenticationConfigurationReads } from './authRoutes'
 
 export interface OidcIdentitySeed {
   readonly providerId: string
@@ -73,8 +77,7 @@ export interface OidcAuthRouteBindings {
   readonly auth: AuthRuntime
   /**
    * RFC-359 AC-1（plan §5gt）：**非空**。两个组合根都无条件构造它
-   * （`server.ts` 的 `createOidcProvidersService(...)` 与
-   * `postgresqlDaemonApplication.ts:683` 的同一句），所以此前的 `| null`
+   * （今天是 bootstrap 的 `createOidcProvidersFor(...)`，RFC-639），所以此前的 `| null`
    * 以及它撑起的两条 503（`oidc-not-configured`）在生产上一条都到不了。
    */
   readonly providers: {
@@ -87,7 +90,7 @@ export interface OidcAuthRouteBindings {
 
 export function mountOidcAuthRoutes(
   app: Hono,
-  deps: { readonly configuration: ApplicationConfigurationQueries },
+  deps: { readonly configuration: AuthenticationConfigurationReads },
   bindings: OidcAuthRouteBindings,
 ): void {
   const { auth, identities, providers } = bindings
@@ -374,7 +377,7 @@ function isDomainCode(err: unknown, code: string): boolean {
 async function resolveRedirectUri(
   c: Context,
   slug: string,
-  deps: { readonly configuration: ApplicationConfigurationQueries },
+  deps: { readonly configuration: AuthenticationConfigurationReads },
 ): Promise<string> {
   // RFC-036 — explicit publicBaseUrl in config.json takes precedence so dev
   // setups behind a proxy that doesn't forward X-Forwarded-* (e.g. vite)

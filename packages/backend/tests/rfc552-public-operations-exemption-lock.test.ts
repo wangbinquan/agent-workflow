@@ -75,13 +75,10 @@ interface ModuleLedger {
 /** design §3.2: every export of every `public/operations` entry, by class. */
 const LEDGER: Readonly<Record<string, ModuleLedger>> = {
   // RFC-579: development-automation's public/operations entry retired with its routes (everything in it was theirs).
+  // RFC-639: the debt cleared — the OIDC provider service moved into identity-access and takes the repository from its
+  // own application port.
   'identity-access': {
-    entries: {
-      'handle contract': ['IdentityUserOperations'],
-      debt: ['DrizzleOidcProviderRepository', 'OidcProviderRepository'],
-    },
-    successor:
-      'the legacy auth/oidc/providers.ts reads the OIDC provider repository; it moves into identity-access (W9-D)',
+    entries: { 'handle contract': ['IdentityUserOperations'] },
   },
   memory: {
     // RFC-587: MemoryOperations moved into memory's application with the cascade it carried (no outside consumer).

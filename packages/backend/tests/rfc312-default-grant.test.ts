@@ -16,11 +16,11 @@ import { randomBytes } from 'node:crypto'
 import { createInMemoryDb, type DbClient } from '../src/db/client'
 import { createUserWithIdentity } from './helpers/userIdentities'
 import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
-import { createOidcProvidersService } from '../src/auth/oidc/providers'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { initialGrantsForRole } from '../src/modules/identity-access/domain/initialGrants'
 import type { Role } from '@agent-workflow/shared'
 import { setOidcDefaultRole } from './helpers/auth/loginPolicy'
+import { createTestOidcProviders } from './helpers/auth/oidcProviders'
 
 function grantsOf(db: DbClient, userId: string): string[] {
   return (
@@ -55,7 +55,7 @@ describe('rfc312 默认授权覆盖 OIDC 自助建号', () => {
   })
 
   async function makeProvider() {
-    const svc = createOidcProvidersService({
+    const svc = createTestOidcProviders({
       db,
       secretBox: createSecretBoxFromKey(randomBytes(32)),
     })

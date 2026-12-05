@@ -3,7 +3,7 @@ import { selectedDatabaseConfiguration } from '@/platform/persistence/databasePr
 import type { DeploymentProfile } from './deploymentProfile'
 import { developmentListenPort, portIsFree, type DevelopmentOverlay } from './developmentReload'
 import { composeDaemonSession } from './daemonSession'
-import type { AuthRuntime } from '@/auth/application/authRuntime'
+import type { AuthRuntime } from '@/modules/identity-access/composition'
 import { composeTaskLaunchConfiguration } from '@/modules/task-execution/composition/launchConfiguration'
 
 import type { DatabaseProvider } from '@/platform/persistence/databaseProviders'

@@ -792,7 +792,8 @@ export const RFC618_RULE: MigrationReferenceRule = {
 export const RFC619_MOVED: readonly (readonly [string, string])[] = [
   ['util/gitCredentialLease', 'platform/execution/local/gitCredentialLease'],
   ['util/gitCredentialHelper', 'platform/execution/local/gitCredentialHelper'],
-  ['util/oidcResponse', 'routes/oidcResponse'],
+  // RFC-639: the failure page followed its one reader, the OIDC login route, into identity-access's inbound/http.
+  ['util/oidcResponse', 'modules/identity-access/inbound/http/oidcResponse'],
 ]
 
 export const RFC619_RULE: MigrationReferenceRule = {
@@ -855,6 +856,27 @@ export const RFC638_RULE: MigrationReferenceRule = {
   oldPaths: RFC638_OLD,
 }
 
+export const RFC639_OLD = [
+  'auth/composition',
+  'auth/passwords',
+  'routes/auth',
+  'routes/users',
+  'routes/oidc',
+  'routes/oidc-auth',
+  'routes/oidcResponse',
+  'modules/identity-access/public/commands',
+] as const
+
+export const RFC639_RULE: MigrationReferenceRule = {
+  id: 'RFC-639',
+  sourceFile:
+    'packages/backend/tests/rfc639-identity-access-authentication-family-boundary.test.ts',
+  title:
+    '没有文件再经任何写法取 auth/ 的应用、基础设施、OIDC、组合与口令文件，旧的五个认证路由或 identity-access 的 public/commands',
+  oldPaths: RFC639_OLD,
+  oldPrefixes: ['auth/application/', 'auth/infrastructure/', 'auth/oidc/'],
+}
+
 export const MIGRATION_REFERENCE_RULES: readonly MigrationReferenceRule[] = [
   RFC571_RULE,
   RFC572_RULE,
@@ -887,6 +909,7 @@ export const MIGRATION_REFERENCE_RULES: readonly MigrationReferenceRule[] = [
   RFC621_RULE,
   RFC622_RULE,
   RFC638_RULE,
+  RFC639_RULE,
 ] as const
 
 export const RFC575_UTIL_REMAINDER: string[] = [

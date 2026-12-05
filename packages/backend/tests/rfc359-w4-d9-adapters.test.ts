@@ -12,8 +12,8 @@ import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 
 import { buildActor } from '@/auth/actor'
-import { createAuthRuntimeFor, createTokenCallAudit } from '@/auth/composition'
-import { mapBootstrapConstraint } from '@/auth/infrastructure/authPersistence'
+import { createAuthRuntimeFor, createTokenCallAudit } from '@/modules/identity-access/composition'
+import { mapBootstrapConstraint } from '@/modules/identity-access/infrastructure/authPersistence'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 
@@ -431,7 +431,8 @@ describeEachProvider(
 )
 
 test('源码锁：认证持久化与 PAT 审计不再有 provider 专属文件', () => {
-  const infra = join(import.meta.dir, '..', 'src', 'auth', 'infrastructure')
+  // RFC-639: the auth persistence and the PAT audit persistence moved into identity-access's infrastructure.
+  const infra = join(import.meta.dir, '..', 'src', 'modules', 'identity-access', 'infrastructure')
   for (const retired of [
     'sqliteAuthPersistence.ts',
     'postgresqlAuthPersistence.ts',
@@ -440,7 +441,7 @@ test('源码锁：认证持久化与 PAT 审计不再有 provider 专属文件',
   ]) {
     expect(existsSync(join(infra, retired))).toBe(false)
   }
-  for (const neutral of ['authPersistence.ts', 'tokenCallAudit.ts']) {
+  for (const neutral of ['authPersistence.ts', 'tokenCallAuditPersistence.ts']) {
     const source = readFileSync(join(infra, neutral), 'utf8')
       .split('\n')
       .filter((line) => !line.trimStart().startsWith('//'))

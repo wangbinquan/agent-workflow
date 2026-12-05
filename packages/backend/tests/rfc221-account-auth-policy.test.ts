@@ -11,9 +11,9 @@ import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { createSession } from './helpers/auth/sessionStore'
 
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
-import { createOidcProvidersService } from '../src/auth/oidc/providers'
 import { createIdentity } from './helpers/userIdentities'
 import { createUser } from './helpers/userFixture'
+import { createTestOidcProviders } from './helpers/auth/oidcProviders'
 
 const DAEMON_TOKEN = 'c'.repeat(64)
 
@@ -30,7 +30,7 @@ describeEachProviderHttpApplication(
     test('change/reset/unlink deny and admin view marks the account', async () => {
       const db = scope.harness.db
       const secretBox = createSecretBoxFromKey(randomBytes(32))
-      const provider = await createOidcProvidersService({ db, secretBox }).create({
+      const provider = await createTestOidcProviders({ db, secretBox }).create({
         slug: 'corp',
         displayName: 'Corporate SSO',
         issuerUrl: 'https://idp.example.test',

@@ -36,7 +36,7 @@ import type {
   AuthUserRecord,
   BootstrapAdminRecord,
   LocalPasswordWrite,
-} from '../application/authPersistence'
+} from '../application/ports/authPersistence'
 
 const GLOBAL_POLICY_ID = 'global'
 

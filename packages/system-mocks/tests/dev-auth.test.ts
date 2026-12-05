@@ -5,7 +5,7 @@
 //     made every login fail after this process restarted, because the mock mints
 //     a new RSA key per start while keeping `kid=system-mock-key-1`, and the
 //     daemon caches one jose RemoteJWKSet per jwks_uri for its whole lifetime
-//     (backend auth/oidc/endpoints.ts). Same URL + same kid + new key = "id_token
+//     (backend identity-access infrastructure/oidc/endpoints.ts). Same URL + same kid + new key = "id_token
 //     signature could not be verified" until the daemon itself was restarted.
 //   * the production-isolation test asserts the user's hard constraint for this
 //     feature: it exists entirely in dev tooling, and no product source knows it

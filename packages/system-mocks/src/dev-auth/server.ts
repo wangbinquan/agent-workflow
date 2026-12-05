@@ -62,7 +62,7 @@ export async function startDevAuthServer(
   // Per-process issuer path. The mock mints a fresh RSA key on every start but
   // always labels it `kid=system-mock-key-1`, while the daemon keeps ONE jose
   // RemoteJWKSet per jwks_uri for its whole lifetime (backend
-  // auth/oidc/endpoints.ts getJwksInstance). Same URL + same kid + new key =
+  // identity-access infrastructure/oidc/endpoints.ts getJwksInstance). Same URL + same kid + new key =
   // jose finds the cached key, never refetches, and every id_token fails to
   // verify until the daemon itself restarts — which is exactly what a restart
   // of THIS process used to cause. A per-process path makes the jwks_uri (and

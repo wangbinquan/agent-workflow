@@ -20,7 +20,7 @@ import type { WorkflowDefinition } from '@agent-workflow/shared'
 import { ulid } from 'ulid'
 
 import type { Actor } from '@/auth/actor'
-import { createAuthRuntimeFor } from '@/auth/composition'
+import { createAuthRuntimeFor } from '@/modules/identity-access/composition'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
   createIdentityAccessRuntime,

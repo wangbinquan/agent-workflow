@@ -164,8 +164,10 @@ const MOVED: Readonly<Record<string, readonly string[]>> = {
 
 describe('RFC-551 —— 撤空的 identity-access public/events', () => {
   test('文件不在', () => {
-    expect(RETIRED).toEqual([IA + 'public/events'])
-    expect(existsSync(join(SRC, `${RETIRED[0]}.ts`))).toBe(false)
+    // RFC-639: public/commands.ts was retired as a whole later (its last symbol left with the auth route).
+    expect(RETIRED).toEqual([IA + 'public/events', IA + 'public/commands'])
+    for (const path of RETIRED)
+      expect([path, existsSync(join(SRC, `${path}.ts`))]).toEqual([path, false])
   })
 
   test('backend 的 src、用例与脚本、仓根脚本与 e2e 零 import 它', () => {
@@ -210,6 +212,11 @@ describe('RFC-551 —— 未消费符号撤出两个 context 的 public', () => 
         if (names.length === 0) continue
         listed += names.length
         const path = publicFile(context, entry)
+        // RFC-639: a public file retired as a whole exports nothing; its absence is the check.
+        if (RETIRED.includes(path.replace(/\.ts$/, ''))) {
+          expect([path, existsSync(join(SRC, path))]).toEqual([path, false])
+          continue
+        }
         const exported = exportedNames(path, read(path))
         const namespace = (await import(join(SRC, path))) as Record<string, unknown>
         for (const name of names) {
@@ -224,10 +231,11 @@ describe('RFC-551 —— 未消费符号撤出两个 context 的 public', () => 
 
   test('正对照：同一读法看得见每个仍在的 public 文件仍交出的符号', async () => {
     const kept: ReadonlyArray<readonly [string, string, boolean]> = [
-      [IA + 'public/commands.ts', 'UpdateOwnProfile', true],
-      [IA + 'public/operations.ts', 'DrizzleOidcProviderRepository', true],
-      [IA + 'public/queries.ts', 'GetUserProfile', true],
-      [IA + 'public/types.ts', 'UserAccessError', true],
+      // RFC-639: commands.ts is retired as a whole; the OIDC provider repository, GetUserProfile and UserAccessError left
+      // with the auth routes, so the controls name declarations each file still offers.
+      [IA + 'public/operations.ts', 'IdentityUserOperations', false],
+      [IA + 'public/queries.ts', 'OwnerIdentityQueries', false],
+      [IA + 'public/types.ts', 'redactRepoUrl', true],
       [SC + 'public/commands.ts', 'WorkspaceClaimFinalizationCommand', false],
       [SC + 'public/participants.ts', 'bindRepositoryGitWorkspace', true],
       // RFC-565: `existingRepositoryIds` left the public (it took a database handle); the control names a value still there.
@@ -240,7 +248,7 @@ describe('RFC-551 —— 未消费符号撤出两个 context 的 public', () => 
       ENTRIES.filter((entry) => (FIXTURE.withdrawn[context]?.[entry] ?? []).length > 0).map(
         (entry) => publicFile(context, entry),
       ),
-    )
+    ).filter((path) => !RETIRED.includes(path.replace(/\.ts$/, '')))
     // One control per public file the fixture names.
     expect(kept.map(([path]) => path).sort()).toEqual(withNames.sort())
     for (const [path, name, value] of kept) {

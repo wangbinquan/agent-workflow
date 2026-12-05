@@ -7,8 +7,8 @@ import {
   PatchOidcProviderBodySchema,
   UpdateAuthLoginPolicyBodySchema,
 } from '@agent-workflow/shared'
-import type { AuthRuntime } from '@/auth/application/authRuntime'
-import { redactedProvider, type OidcProvidersService } from '@/auth/oidc/providers'
+import type { AuthRuntime } from '../../application/authRuntime'
+import { redactedProvider, type OidcProvidersService } from '../../application/oidcProviders'
 import { registerRoute } from '@/routes/registry'
 import { NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import { parseBoolQuery } from '@/platform/http/requestParsing'

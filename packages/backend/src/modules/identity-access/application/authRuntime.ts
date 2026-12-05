@@ -12,9 +12,9 @@ import {
   type Permission,
   type UpdateAuthLoginPolicyBody,
 } from '@agent-workflow/shared'
-import { sha256Hex } from '@/platform/contracts/hash'
+import { hashAuthToken } from '../domain/authToken'
 import { DomainError, ForbiddenError } from '@/platform/errors/domainErrors'
-import { ALWAYS_WRITABLE_DATABASE_SOURCE } from './authPersistence'
+import { ALWAYS_WRITABLE_DATABASE_SOURCE } from './ports/authPersistence'
 import type {
   ActiveAuthPat,
   ActiveAuthSession,
@@ -25,7 +25,7 @@ import type {
   AuthSessionRecord,
   AuthUserRecord,
   LocalPasswordWrite,
-} from './authPersistence'
+} from './ports/authPersistence'
 
 export const SESSION_DEFAULT_TTL_MS = 7 * 24 * 60 * 60 * 1000
 export const AUTH_LAST_USED_WRITE_INTERVAL_MS = 1_000
@@ -156,10 +156,6 @@ function generateSessionToken(): string {
 
 function generatePatToken(): string {
   return `${PAT_TOKEN_PREFIX}${randomBytes(32).toString('hex')}`
-}
-
-export function hashAuthToken(raw: string): string {
-  return sha256Hex(raw)
 }
 
 function prepareSession(input: CreateSessionOptions): {

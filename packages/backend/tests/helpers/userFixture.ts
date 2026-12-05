@@ -4,9 +4,8 @@ import { type PersistenceTables } from '@/platform/persistence/sessionTables'
 import { ulid } from 'ulid'
 import type { CreateUserBody, PatchUserBody, UserPublic } from '@agent-workflow/shared'
 import { SYSTEM_USER_ID } from '@agent-workflow/shared'
-import type { AuthRuntime } from '@/auth/application/authRuntime'
-import { createAuthRuntimeFor } from '@/auth/composition'
-import { HASH_OPTS, hashPassword } from '@/auth/passwords'
+import type { AuthRuntime } from '@/modules/identity-access/application/authRuntime'
+import { HASH_OPTS, hashPassword } from '@/modules/identity-access/infrastructure/passwords'
 import { materializeTestFixtureBytes } from './testFixtureCache'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
@@ -15,13 +14,14 @@ import {
   AuthorityFenceCache,
   createUserAccessRepository,
 } from '@/modules/identity-access/infrastructure/userAccessPersistence'
-import { UserAccessError } from '@/modules/identity-access/public/types'
+import { UserAccessError } from '@/modules/identity-access/domain/userAccessError'
 import {
   ConflictError,
   ForbiddenError,
   NotFoundError,
   ValidationError,
 } from '@/platform/errors/domainErrors'
+import { createTestAuthRuntime } from './auth/authRuntime'
 
 export type UserRow = PersistenceTables['users']['$inferSelect']
 export interface CreateUserInput extends Omit<CreateUserBody, 'additionalPermissions'> {
@@ -158,7 +158,7 @@ export async function patchUser(
   patch: PatchUserBody,
   now: number = Date.now(),
   actorId?: string,
-  auth: AuthRuntime = createAuthRuntimeFor({ db }),
+  auth: AuthRuntime = createTestAuthRuntime({ db }),
 ): Promise<UserRow> {
   return withIdentity(db, async (runtime) => {
     const operator =
@@ -180,7 +180,7 @@ export async function disableUser(
   id: string,
   now: number = Date.now(),
   actorId?: string,
-  auth: AuthRuntime = createAuthRuntimeFor({ db }),
+  auth: AuthRuntime = createTestAuthRuntime({ db }),
 ): Promise<void> {
   await patchUser(db, id, { status: 'disabled' }, now, actorId, auth)
 }
@@ -197,7 +197,7 @@ export async function resetPassword(
   db: PersistenceDb,
   id: string,
   input: ResetPasswordInput,
-  auth: AuthRuntime = createAuthRuntimeFor({ db }),
+  auth: AuthRuntime = createTestAuthRuntime({ db }),
 ): Promise<void> {
   return withIdentity(db, async (runtime) => {
     const operator = (await runtime.localOperator.forUser(SYSTEM_USER_ID))!

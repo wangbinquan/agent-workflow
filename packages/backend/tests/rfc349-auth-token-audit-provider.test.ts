@@ -42,8 +42,11 @@ describeEachProviderHttpApplication(
       // the `services/tokenAudit` facade and the `legacyTokenCallAudit` bridge behind it were
       // deleted; the delete snapshot it also carried moved to platform/http/deleteSnapshot.ts.
       expect(existsSync(resolve(import.meta.dir, '..', 'src/services/tokenAudit.ts'))).toBe(false)
-      expect(source('src/auth/composition.ts')).not.toContain('legacyTokenCallAudit')
-      const application = source('src/auth/application/tokenCallAudit.ts')
+      // RFC-639: the auth assembly and the audit participant moved into identity-access.
+      expect(source('src/modules/identity-access/composition.ts')).not.toContain(
+        'legacyTokenCallAudit',
+      )
+      const application = source('src/modules/identity-access/application/tokenCallAudit.ts')
       const server = source('src/bootstrap/daemonHttpComposition.ts')
       expect(server).toContain('core.tokenCallAudit.listForUser(userId)')
       expect(server).toContain('core.tokenCallAudit.list()')
@@ -96,7 +99,7 @@ describeEachProviderHttpApplication(
     // RFC-359 W4-D9：PostgreSQL 的真实执行由 rfc359-w4-d9-adapters.test.ts 的双引擎用例覆盖（两个 provider 同一份实现）。
 
     test('maintenance invokes the selected AUTH participant without a DB fallback', () => {
-      const runner = source('src/auth/application/maintenanceJobs.ts')
+      const runner = source('src/modules/identity-access/application/tokenAuditMaintenanceJobs.ts')
       expect(source('src/bootstrap/maintenanceJobBindings.ts')).toContain(
         'createTokenAuditMaintenanceJobHandlers(commands.tokenAudit)',
       )

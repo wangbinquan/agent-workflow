@@ -34,8 +34,8 @@ import { expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 
-import { createAuthRuntimeFor } from '@/auth/composition'
-import { AUTH_LAST_USED_WRITE_INTERVAL_MS } from '@/auth/application/authRuntime'
+import { createAuthRuntimeFor } from '@/modules/identity-access/composition'
+import { AUTH_LAST_USED_WRITE_INTERVAL_MS } from '@/modules/identity-access/application/authRuntime'
 import { describeEachProvider } from './helpers/eachProvider'
 
 const NOW = 1_800_000_000_000

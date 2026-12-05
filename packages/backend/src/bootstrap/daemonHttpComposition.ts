@@ -70,7 +70,8 @@ import {
 import { type DatabaseMigrationModule } from '@/modules/system-operations/composition/databaseMigration'
 import { composeOidcIdentityOperations } from '@/modules/identity-access/composition/providerOperations'
 import { composeIdentityUserOperations } from '@/modules/identity-access/composition/userOperations'
-import { createOidcProvidersService } from '@/auth/oidc/providers'
+import { createOidcProvidersFor } from '@/modules/identity-access/composition'
+import { createOidcProviderProbe } from '@/modules/identity-access/composition/routes'
 import {
   composeTaskDiagnostics,
   composeTaskWorkspaceQueries,
@@ -257,9 +258,10 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
     db: input.db,
     identityAccess,
   })
-  const oidcProviders = createOidcProvidersService({
+  const oidcProviders = createOidcProvidersFor({
     db: input.db,
     secretBox: input.secretBox,
+    prober: createOidcProviderProbe(),
   })
   const identityUserOperations = composeIdentityUserOperations({
     identityAccess,

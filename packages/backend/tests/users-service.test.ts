@@ -17,7 +17,7 @@ import {
   searchUsersPublic,
 } from './helpers/userFixture'
 import { SYSTEM_USER_ID } from '@agent-workflow/shared'
-import { verifyPassword } from '../src/auth/passwords'
+import { verifyPassword } from '../src/modules/identity-access/infrastructure/passwords'
 
 describeEachProvider('users service', (harness) => {
   let db: PersistenceDb

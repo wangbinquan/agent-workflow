@@ -58,7 +58,7 @@ import {
 } from './helpers/providerHttpApplicationScope'
 import { createBoundOperationInvoker } from '../src/platform/operations/boundOperationInvoker'
 import type { OperationInvoker } from '../src/platform/operations/contracts'
-import { createTokenCallAudit } from '@/auth/composition'
+import { createTokenCallAudit } from '@/modules/identity-access/composition'
 import { eventually } from './helpers/eventually'
 import { createUser } from './helpers/userFixture'
 import {

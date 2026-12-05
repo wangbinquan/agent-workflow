@@ -1,6 +1,23 @@
 import { SYSTEM_USER_ID } from '@agent-workflow/shared'
 import { ulid } from 'ulid'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import type { SecretBox } from '@/platform/contracts/secretBox'
+import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
+import { createAuthRuntime, type AuthRuntime } from './application/authRuntime'
+import type {
+  AuthRuntimeOptions,
+  DatabaseSourceWriteWindow,
+} from './application/ports/authPersistence'
+import {
+  createTokenCallAuditParticipant,
+  type TokenCallAuditParticipant,
+} from './application/tokenCallAudit'
+import { createOidcProvidersService, type OidcProvidersService } from './application/oidcProviders'
+import { createAuthPersistence } from './infrastructure/authPersistence'
+import { legacyDaemonTestAccessFor } from './infrastructure/legacyDaemonTestAccess'
+import { createTokenCallAuditPersistence } from './infrastructure/tokenCallAuditPersistence'
+import { DrizzleOidcProviderRepository } from './infrastructure/oidcProviderRepository'
+import type { OidcProviderProbe } from './application/ports/oidcProviderProbe'
 import { TrackUserPresence } from './application/commands/trackUserPresence'
 import { RuntimePresenceConnections } from './application/runtimePresenceConnections'
 import { GetUserPresence } from './application/queries/getUserPresence'
@@ -257,3 +274,60 @@ function neutralPersistence(db: PersistenceDb): IdentityAccessPersistence {
 }
 
 export { schemaContribution } from './composition/schema'
+
+// RFC-359 W4-D9 —— 认证运行时与 PAT 审计的装配：两个 provider 同一份实现，入口收中立句柄。
+// RFC-639: moved here from the legacy `auth/composition.ts` (RFC-294 design §2: the module root is the assembly file).
+
+export interface CreateAuthRuntimeInput {
+  readonly db: PersistenceDb
+  /**
+   * Post-commit transport invalidation; never receives a DB handle. Required (RFC-639): the daemon
+   * bootstrap passes its WS revalidation hook (the live credential cache), the standalone CLI a no-op;
+   * this module takes no WS import, so there is no default here.
+   */
+  readonly onCredentialRevoked: NonNullable<AuthRuntimeOptions['onCredentialRevoked']>
+  /** RFC-349 T10: omitted everywhere except daemon bootstrap (always writable). */
+  readonly sourceWriteWindow?: DatabaseSourceWriteWindow
+}
+
+export function createAuthRuntimeFor(input: CreateAuthRuntimeInput): AuthRuntime {
+  return createAuthRuntime({
+    provider: databaseSessionFor(input.db).engine.provider,
+    persistence: createAuthPersistence(input.db),
+    options: {
+      allowLegacyDaemonTestAccess: legacyDaemonTestAccessFor(input.db),
+      onCredentialRevoked: input.onCredentialRevoked,
+      ...(input.sourceWriteWindow === undefined
+        ? {}
+        : { sourceWriteWindow: input.sourceWriteWindow }),
+    },
+  })
+}
+
+export function createTokenCallAudit(db: PersistenceDb): TokenCallAuditParticipant {
+  return createTokenCallAuditParticipant(createTokenCallAuditPersistence(db))
+}
+
+/**
+ * RFC-639: the OIDC provider administration with its persistence. The connectivity probe is handed in: only the HTTP
+ * assembly needs this service, and it takes the probe adapter from `composition/routes.ts`, so the module root (which
+ * the CLI, the maintenance worker and many tests import) never loads the OIDC adapters or their module-level caches.
+ */
+export function createOidcProvidersFor(input: {
+  readonly db: PersistenceDb
+  readonly secretBox: SecretBox
+  readonly prober: OidcProviderProbe
+}): OidcProvidersService {
+  return createOidcProvidersService({
+    repository: new DrizzleOidcProviderRepository(input.db),
+    secretBox: input.secretBox,
+    prober: input.prober,
+  })
+}
+
+export type { AuthRuntime } from './application/authRuntime'
+export type { DatabaseSourceWriteWindow } from './application/ports/authPersistence'
+export type { TokenCallAuditParticipant } from './application/tokenCallAudit'
+export { createTokenAuditMaintenanceJobHandlers } from './application/tokenAuditMaintenanceJobs'
+export { hashPassword } from './infrastructure/passwords'
+// RFC-639: the route mounts and the OIDC probe adapter are offered from `composition/routes.ts` (HTTP only).

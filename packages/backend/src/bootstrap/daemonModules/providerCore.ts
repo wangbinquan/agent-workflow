@@ -2,15 +2,16 @@ import { composeSourceControlTaskPorts } from '@/modules/task-execution/composit
 import { composeRealtimeTaskFacts } from '@/modules/task-execution/composition'
 import { composeRealtimeResourceAcl } from '@/modules/resource-catalog/composition'
 import type { Actor } from '@/auth/actor'
-import { type DatabaseSourceWriteWindow } from '@/auth/application/authPersistence'
-import { type AuthRuntime } from '@/auth/application/authRuntime'
-import { type TokenCallAuditParticipant } from '@/auth/application/tokenCallAudit'
-import { createAuthRuntimeFor, createTokenCallAudit } from '@/auth/composition'
 import type { SecretBox } from '@/platform/contracts/secretBox'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
+  createAuthRuntimeFor,
   createIdentityAccessRuntime,
+  createTokenCallAudit,
+  type AuthRuntime,
+  type DatabaseSourceWriteWindow,
   type IdentityAccessRuntime,
+  type TokenCallAuditParticipant,
 } from '@/modules/identity-access/composition'
 import {
   actorOfDirectAuthority,

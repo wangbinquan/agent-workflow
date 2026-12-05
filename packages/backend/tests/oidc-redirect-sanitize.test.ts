@@ -10,7 +10,10 @@
 // open-redirect re-opened.
 
 import { describe, expect, test } from 'bun:test'
-import { sanitizePostLoginRedirect, startFlow } from '../src/auth/oidc/flow'
+import {
+  sanitizePostLoginRedirect,
+  startFlow,
+} from '../src/modules/identity-access/infrastructure/oidc/flow'
 
 describe('sanitizePostLoginRedirect', () => {
   test('rejects absolute http(s) URLs → undefined', () => {

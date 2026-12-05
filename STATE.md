@@ -1,13 +1,25 @@
-## 2026-12-04 RFC-639 identity-access 的认证一族归位（Draft：三件套已写、设计门进行中；`design/RFC-639-identity-access-authentication-family/`）
+## 2026-12-04 RFC-639 identity-access 的认证一族归位（In Progress：实现与用例已写完，设计门与实现门已过，待 CI；`design/RFC-639-identity-access-authentication-family/`）
 
 - **来由**：RFC-294 S14 第二步。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
 - **范围**：
-  - `auth/` 除 `actor.ts`、`tokenRedaction.ts` 外的 18 个文件按内容分层迁入 identity-access；
-  - `routes/auth.ts`、`users.ts`、`oidc.ts`、`oidc-auth.ts`、`oidcResponse.ts` 迁入 identity-access 的 `inbound/http`；
-  - OIDC provider 服务拆成 application 的增删改查与 infrastructure 的探测；
-  - 路由读配置改为自己的窄端口（不新增到 system-operations 的边）。
-- **预期计数**：legacy 横向文件 40 → 17、public 类型偏差 9 → 8、RFC-395 横向目录表归属账本 11 → 2。
-
+  - `auth/` 除 `actor.ts`、`tokenRedaction.ts` 外的 18 个文件离开 legacy 目录：17 个按内容分层迁入 identity-access，
+    `compatibleAuthRuntime.ts` 删除（凭据准入只收认证运行时）；
+  - 五个认证 / 用户 / OIDC 路由与 OIDC 失败页迁入 identity-access 的 `inbound/http`，读配置改为自己声明的窄端口；
+  - OIDC provider 服务拆成 application 的增删改查、探测端口与 infrastructure 的探测实现；
+  - public 收口：撤回 OIDC 仓储旧债与四个只剩路由在读的符号（`public/commands.ts` 删除）；
+  - `cli/` 与 `mcp/server.ts` 改用自己声明的结构类型。
+- **模块根保持轻**（实现门 B3 / B4）：
+  - 凭据吊销回调改为必填，模块根不取 `ws/`；
+  - 挂载函数与 OIDC 探测适配器经只有转出的 `composition/routes.ts` 交给 bootstrap 的 HTTP 装配；
+  - 因此 CLI、维护 worker 与 SQLite 内存池里的用例取模块根时，不带进路由登记表与 OIDC 的模块级缓存。
+- **计数**（工作树实测）：legacy 横向文件 40 → 17、public 类型偏差 9 → 8、RFC-395 横向目录表归属账本 11 → 2；`counts.json` 两项收紧。
+- **两道门**：设计门 4 阻断 5 应修、实现门 4 阻断 2 应修，全部采纳（design §8、§9）。本机全量另查出三处遗漏，已修：
+  - RFC-629 S-10：取 `db/client` 的文件被当作 SQLite 文件，读取单独成文件；
+  - RFC-317 T25 开放 Record 账本销一条；
+  - RFC-440 的锁改指。
+- **接手须知**：
+  - 本机全量跑在实现门修正之前、期间又改了文件，那一轮的结果只用来找问题，证据取修正后的定向复跑与 CI；
+  - `route-error-code-coverage` 读 `git ls-files`，未提交时会报旧路径 ENOENT。
 ## 2026-12-04 依赖审计门转红：cross-spawn 升到 7.1.1（不走 RFC：依赖升级；用户决定）
 
 - **来由**：RFC-638 的提交 `765cc9303` 上主 CI 的 Static checks 红在 `bun run audit:gate`：上游当天发布的公告 GHSA-w3gc-668g-rf8f（cross-spawn，high，

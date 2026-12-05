@@ -23,11 +23,11 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { eq } from 'drizzle-orm'
 import ts from 'typescript'
-import { createAuthRuntimeFor } from '../src/auth/composition'
 import { createPat } from './helpers/auth/patStore'
 import { createSession } from './helpers/auth/sessionStore'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
+import { createTestAuthRuntime } from './helpers/auth/authRuntime'
 
 const backendRoot = resolve(import.meta.dir, '..')
 
@@ -74,7 +74,7 @@ describe('RFC-349 T10 — a frozen source sees no request-path writes', () => {
       const created = await createSession({ db, userId: 'u-frozen', now: 1_000 })
       const before = (await sessionRow(created.session.id))!.lastUsedAt
 
-      const frozen = createAuthRuntimeFor({ db, sourceWriteWindow: FROZEN })
+      const frozen = createTestAuthRuntime({ db, sourceWriteWindow: FROZEN })
       const resolvedWhileFrozen = await frozen.lookupActiveSession(created.token, 900_000)
       expect(
         resolvedWhileFrozen,
@@ -85,7 +85,7 @@ describe('RFC-349 T10 — a frozen source sees no request-path writes', () => {
         '冻结窗内写了 last_used_at ⇒ 源库被改，拷贝随后以 sqlite-source-mutated 收场',
       ).toBe(before)
 
-      const open = createAuthRuntimeFor({ db, sourceWriteWindow: OPEN })
+      const open = createTestAuthRuntime({ db, sourceWriteWindow: OPEN })
       await open.lookupActiveSession(created.token, 900_000)
       expect(
         (await sessionRow(created.session.id))!.lastUsedAt,
@@ -103,21 +103,21 @@ describe('RFC-349 T10 — a frozen source sees no request-path writes', () => {
       })
       const before = (await patRow(created.meta.id))!.lastUsedAt
 
-      const frozen = createAuthRuntimeFor({ db, sourceWriteWindow: FROZEN })
+      const frozen = createTestAuthRuntime({ db, sourceWriteWindow: FROZEN })
       expect(await frozen.lookupActivePat(created.token, 900_000)).not.toBeNull()
       expect(
         (await patRow(created.meta.id))!.lastUsedAt,
         'PAT 的 last_used_at 每次请求都写，冻结窗内一次就够把拷贝判红',
       ).toBe(before)
 
-      const open = createAuthRuntimeFor({ db, sourceWriteWindow: OPEN })
+      const open = createTestAuthRuntime({ db, sourceWriteWindow: OPEN })
       await open.lookupActivePat(created.token, 900_000)
       expect((await patRow(created.meta.id))!.lastUsedAt).toBe(900_000)
     })
 
     test('omitting the window keeps today’s behaviour: every composition without a migration writes', async () => {
       const created = await createSession({ db, userId: 'u-frozen', now: 1_000 })
-      const runtime = createAuthRuntimeFor({ db })
+      const runtime = createTestAuthRuntime({ db })
       await runtime.lookupActiveSession(created.token, 900_000)
       expect(
         (await sessionRow(created.session.id))!.lastUsedAt,

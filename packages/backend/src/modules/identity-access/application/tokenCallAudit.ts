@@ -1,15 +1,15 @@
 import { ulid } from 'ulid'
 
-import type { Actor } from '@/auth/actor'
+import type { AuthenticatedAuthoritySnapshot } from '../public/participants'
 import { createLogger } from '@/platform/logging/logger'
-import { redactMcpRecord, redactRepoUrl } from './tokenSnapshotRedaction'
+import { redactMcpRecord, redactRepoUrl } from '../domain/tokenSnapshotRedaction'
 
 const log = createLogger('token-audit')
 
 export type TokenAuditChannel = 'rest' | 'mcp'
 
 export interface TokenCallRecord {
-  readonly actor: Actor
+  readonly actor: AuthenticatedAuthoritySnapshot
   readonly channel: TokenAuditChannel
   /** MCP only — which tool was invoked. */
   readonly toolName?: string

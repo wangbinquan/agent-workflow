@@ -17,8 +17,10 @@
 import { createRemoteJWKSet } from 'jose'
 import type { OidcProvider } from '@agent-workflow/shared'
 import { fetchDiscoveryDocument, type OidcMetadata } from './discovery'
+// RFC-639: declared beside the probe port, whose ProbeResult names it (application cannot import infrastructure).
+import type { EndpointSource } from '../../application/ports/oidcProviderProbe'
 
-export type EndpointSource = 'discovery' | 'manual'
+export type { EndpointSource }
 
 export interface EffectiveEndpoints {
   authorizationEndpoint: string | null

@@ -376,9 +376,7 @@ const PUBLIC_SURFACE_DEBT: readonly string[] = [
   // RFC-569: five declarations closed — the repair notices reuse TaskLifecycleAlertNotices, the terminal workspace prune
   // policy and the skill version commit hooks are method interfaces, the requirement file view extends the download handle,
   // and the plugin-disabled issue code has a named literal type; five entries settled.
-  // RFC-552: visible once the operations exemption narrowed — the OIDC provider repository re-exported for the legacy
-  // `auth/oidc/providers.ts`; successor: that provider management moves into identity-access (W9-D).
-  'modules/identity-access/application/ports/oidcProviderPersistence.ts#OidcProviderRepository: forbidden type Partial',
+  // RFC-639: the OIDC provider repository (RFC-552) left public/operations with the provider service — one entry settled.
   'modules/identity-access/public/participants.ts#HttpAuthenticationParticipant: unsafe/open type FunctionType',
   'modules/identity-access/public/participants.ts#WebSocketAuthenticationParticipant: unsafe/open type FunctionType',
   'modules/identity-access/public/participants.ts#WebSocketCredential: unsafe/open type ObjectKeyword',

@@ -3,7 +3,7 @@
 // RFC-359 W4-D8 起两个 provider 共用同一份实现，这里只是 db 参数形态的旧门面。
 
 import { composeOidcIdentityOperations } from '@/modules/identity-access/composition/providerOperations'
-import { UserAccessError } from '@/modules/identity-access/public/types'
+import { UserAccessError } from '@/modules/identity-access/domain/userAccessError'
 import { ConflictError, NotFoundError } from '@/platform/errors/domainErrors'
 import { triggerRevalidation } from '@/ws/revalidationHook'
 import type { OidcIdentityProfileAccess } from '@/modules/identity-access/application/ports/oidcIdentityCrossContext'

@@ -23,12 +23,12 @@ import { CreateOidcProviderBodySchema } from '@agent-workflow/shared'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { createInMemoryDb, type DbClient } from '../src/db/client'
 import {
-  createOidcProvidersService,
   redactedProvider,
   type OidcProvidersService,
-} from '../src/auth/oidc/providers'
+} from '../src/modules/identity-access/application/oidcProviders'
 import { createIdentity } from './helpers/userIdentities'
 import { DomainError } from '../src/platform/errors/domainErrors'
+import { createTestOidcProviders } from './helpers/auth/oidcProviders'
 
 interface Harness {
   db: DbClient
@@ -38,7 +38,7 @@ interface Harness {
 function buildHarness(): Harness {
   const db = createInMemoryDb()
   const secretBox = createSecretBoxFromKey(randomBytes(32))
-  return { db, svc: createOidcProvidersService({ db, secretBox }) }
+  return { db, svc: createTestOidcProviders({ db, secretBox }) }
 }
 
 const BASE = {

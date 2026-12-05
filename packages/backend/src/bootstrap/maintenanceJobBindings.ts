@@ -1,6 +1,5 @@
 import type { AtomicApplyConvergenceReceipt } from '@/platform/contracts/atomicApply'
 
-import type { TokenCallAuditParticipant } from '@/auth/application/tokenCallAudit'
 import type { DevelopmentAutomationMaintenanceCommands } from '@/modules/development-automation/public/commands'
 import type { DigitalEmployeeMaintenanceCommands } from '@/modules/digital-employee/public/commands'
 import type { IntegrationMaintenanceCommands } from '@/modules/integration/public/commands'
@@ -22,7 +21,10 @@ import {
   runStuckTaskDetector,
 } from '@/modules/task-execution/composition'
 import { createSystemOperationsMaintenanceJobHandlers } from '@/modules/system-operations/composition'
-import { createTokenAuditMaintenanceJobHandlers } from '@/auth/application/maintenanceJobs'
+import {
+  createTokenAuditMaintenanceJobHandlers,
+  type TokenCallAuditParticipant,
+} from '@/modules/identity-access/composition'
 
 import { runPluginGenerationGc } from '@/modules/resource-catalog/composition/pluginGenerationGc'
 

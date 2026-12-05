@@ -32,7 +32,7 @@ import {
 } from '@agent-workflow/shared'
 import type { Task } from '@agent-workflow/shared'
 import type { Actor, ActorSource } from './actor'
-import { REDACTED, redactMcpRecord, redactRepoUrl } from './application/tokenSnapshotRedaction'
+import { REDACTED, redactMcpRecord, redactRepoUrl } from '@/modules/identity-access/public/types'
 import { redactSensitiveString } from '@/platform/logging/redact'
 
 export { REDACTED, redactMcpRecord, redactRepoUrl }

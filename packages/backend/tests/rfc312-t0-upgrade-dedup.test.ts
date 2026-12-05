@@ -22,7 +22,7 @@ import { createInMemoryDb, type DbClient } from '../src/db/client'
 import { createSession } from './helpers/auth/sessionStore'
 import { resolveActorWithWsCredential } from '@/modules/identity-access/composition/authentication'
 import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
-import { createAuthRuntimeFor } from '../src/auth/composition'
+import { createTestAuthRuntime } from './helpers/auth/authRuntime'
 
 function seedUser(db: DbClient, id: string): void {
   db.$client
@@ -59,7 +59,7 @@ describe('rfc312 T0 · WS 升级路径去重', () => {
     seedUser(db, 'u-1')
     const { token } = await createSession({ db, userId: 'u-1', now: 1_000 })
 
-    const auth = createAuthRuntimeFor({ db })
+    const auth = createTestAuthRuntime({ db })
     const lookupActiveSession = auth.lookupActiveSession.bind(auth)
     let lookups = 0
     const countedAuth = Object.freeze({
@@ -95,7 +95,7 @@ describe('rfc312 T0 · WS 升级路径去重', () => {
     const { token, session } = await createSession({ db, userId: 'u-2', now: 1_000 })
 
     await resolveActorWithWsCredential(
-      db,
+      createTestAuthRuntime({ db }),
       token,
       Buffer.from('daemon-token'),
       createIdentityAccessRuntime({ db }),
@@ -112,7 +112,7 @@ describe('rfc312 T0 · WS 升级路径去重', () => {
     const db = createInMemoryDb()
     const bogus = `aws_s_${randomBytes(32).toString('hex')}`
     const resolved = await resolveActorWithWsCredential(
-      db,
+      createTestAuthRuntime({ db }),
       bogus,
       Buffer.from('daemon-token'),
       createIdentityAccessRuntime({ db }),
@@ -126,7 +126,7 @@ describe('rfc312 T0 · WS 升级路径去重', () => {
     const db = createInMemoryDb()
     const counter = countSessionUpdates(db)
     const resolved = await resolveActorWithWsCredential(
-      db,
+      createTestAuthRuntime({ db }),
       'daemon-token',
       Buffer.from('daemon-token'),
       createIdentityAccessRuntime({ db }),

@@ -3,7 +3,7 @@
 // 为什么存在：`util/` 最后三个文件按 owner 归位，目录随之消失——
 // - git 凭据租约 `gitCredentialLease.ts` 与单二进制额外打包的凭据助手入口 `gitCredentialHelper.ts` 迁入 `platform/execution/local/`，与 git 运行器、
 //   加固参数和另一个额外入口 `managedProcessLauncherEntry.ts` 同目录：bootstrap、入口 `main.ts` 与 source-control 都用它，放进模块会让前两者深引模块内部；
-// - OIDC 回调失败页 `oidcResponse.ts` 迁到唯一读者 `routes/oidc-auth.ts` 旁边：放进 identity-access 会成为 legacy 层取模块内部的新边（RFC-317 R1 禁止），
+// - OIDC 回调失败页 `oidcResponse.ts` 迁到唯一读者 `routes/oidc-auth.ts` 旁边（RFC-639 起二者一同在 identity-access 的 inbound/http）：放进 identity-access 会成为 legacy 层取模块内部的新边（RFC-317 R1 禁止），
 //   它随 OIDC 路由一族整体迁入 identity-access。
 // 唯一的代码改动是租约在源码运行时找 `main.ts` 的相对路径（目录深了两层）。锁五件事：
 // ① `util/` 下没有任何源码文件（目录随之消失），三个文件在新位置。

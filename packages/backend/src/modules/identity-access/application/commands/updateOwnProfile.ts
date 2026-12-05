@@ -1,5 +1,5 @@
 import type { UserPrivateProfile } from '@agent-workflow/shared'
-import { UserAccessError } from '../../public/types'
+import { UserAccessError } from '../../domain/userAccessError'
 import { subjectRefOf, trustedContextMetadata, type CommandContext } from '../operationContext'
 import type { UserAccessTransactionRunner } from '../ports/userAccessTransaction'
 

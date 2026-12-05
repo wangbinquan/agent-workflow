@@ -1,5 +1,5 @@
 import type { GitCommitIdentity } from '@agent-workflow/shared'
-import { UserAccessError } from '../../public/types'
+import { UserAccessError } from '../../domain/userAccessError'
 import type { UserAccessReadRepository } from '../ports/userAccessRepository'
 
 /** RFC-320 — purpose-specific task admission query. */

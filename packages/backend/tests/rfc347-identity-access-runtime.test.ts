@@ -270,10 +270,16 @@ describe('RFC-347 exact production source locks', () => {
       'src/bootstrap/daemonApplication.ts',
       'src/bootstrap/daemonHttpComposition.ts',
       'src/bootstrap/daemonModules/providerCore.ts',
+      // RFC-639: the auth runtime, token call audit and their types moved into identity-access's composition root, so the
+      // daemon session input, the daemon start and the maintenance job and worker assembly take them from there.
+      'src/bootstrap/daemonSessionInput.ts',
+      'src/bootstrap/daemonStart.ts',
       // RFC-359 AC-1（plan §5hn 之后的盘点，第 3 刀）：`bootstrap/daemonStart.ts` 是 SQLite 的第三个
       // 组合根，列表行的 owner 身份投影在这里装配后注入任务路由——与另外两个根同形
       //（`server.ts` / `postgresqlDaemonApplication.ts` 早就在这张表上）。
       'src/bootstrap/deploymentProfile.ts',
+      'src/bootstrap/maintenanceJobBindings.ts',
+      'src/bootstrap/maintenanceWorkerGraph.ts',
       'src/bootstrap/persistenceSchema.ts',
       // RFC-431: the standalone profile states the local credential adapters as its selection.
       'src/bootstrap/standalone.ts',
@@ -351,7 +357,8 @@ describe('RFC-347 exact production source locks', () => {
   })
 
   test('bootstrap admin and local CLI remain distinct exact participants', () => {
-    const authRoutes = source('src/routes/auth.ts')
+    // RFC-639: the auth routes moved into identity-access's inbound/http.
+    const authRoutes = source('src/modules/identity-access/inbound/http/authRoutes.ts')
     expect(authRoutes).toContain('auth.completeBootstrap({')
     expect(authRoutes).not.toContain('identityAccess.initialUserAccess')
     expect(authRoutes).not.toMatch(/directAuthority\.(?:fromSession|fromPat|fromDaemon)\(/)

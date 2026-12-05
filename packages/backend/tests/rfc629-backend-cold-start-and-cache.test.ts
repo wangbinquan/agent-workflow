@@ -24,7 +24,7 @@ import {
   HASH_OPTS,
   verifyPassword,
   verifyPasswordDummy,
-} from '@/auth/passwords'
+} from '@/modules/identity-access/infrastructure/passwords'
 import { materializeTestFixtureBytes } from './helpers/testFixtureCache'
 import { fixturePasswordHash } from './helpers/userFixture'
 import { sourceUnit } from './architecture/census'

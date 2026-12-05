@@ -13,7 +13,6 @@ import { unhandledDatabaseProvider } from '@/platform/persistence/databaseProvid
 import { resolveDatabaseProviderRuntimeForRestore } from '@/platform/persistence/databaseProviderRuntime'
 import { SYSTEM_USER_ID } from '@agent-workflow/shared'
 import { createSecretBox } from '@/platform/crypto/secretBox'
-import { createAuthRuntimeFor } from '@/auth/composition'
 import { loadConfig } from '@/config'
 import {
   composeDoctorApplication,
@@ -27,7 +26,11 @@ import {
   prepareDatabaseProviderForBoot,
 } from '@/modules/system-operations/composition'
 import { composeLocalDatabaseMigrationOperations } from '@/modules/system-operations/composition/databaseMigration'
-import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
+import {
+  createAuthRuntimeFor,
+  createIdentityAccessRuntime,
+  hashPassword,
+} from '@/modules/identity-access/composition'
 import { composeIdentityUserOperations } from '@/modules/identity-access/composition/userOperations'
 import {
   composeResourcePackageRuntime,
@@ -72,6 +75,8 @@ export async function composeUserCommandBootstrap() {
   return {
     auth,
     identity,
+    // RFC-639: `cli/` never imports a composition root; the first-administrator bootstrap gets the hasher from here.
+    hashPassword,
     async shutdown() {
       identityAccess.shutdown()
       await provider.runtime.close()

@@ -2,11 +2,8 @@
 // retains authority admission; transports no longer select the local mechanism.
 import { timingSafeEqual } from 'node:crypto'
 import { PAT_TOKEN_PREFIX, SESSION_TOKEN_PREFIX, type Permission } from '@agent-workflow/shared'
-import { hashAuthToken, type AuthRuntime } from '@/auth/application/authRuntime'
-import {
-  compatibleAuthRuntimeOf,
-  type CompatibleAuthRuntimeInput,
-} from '@/auth/infrastructure/compatibleAuthRuntime'
+import type { AuthRuntime } from '../../application/authRuntime'
+import { hashAuthToken } from '../../domain/authToken'
 import type { Actor } from '@/auth/actor'
 import type {
   AdmittedDaemonCredential,
@@ -77,13 +74,12 @@ export interface ResolvedUpgradeIdentity {
 }
 
 export async function resolveActorWithWsCredential(
-  authOrDb: AuthRuntime | CompatibleAuthRuntimeInput,
+  auth: AuthRuntime,
   raw: string,
   daemonTokenBuf: Buffer,
   identityAccess: DirectAuthorityAdmissionRuntime,
   now: number = Date.now(),
 ): Promise<ResolvedUpgradeIdentity> {
-  const auth = authRuntimeOf(authOrDb)
   if (raw.startsWith(SESSION_TOKEN_PREFIX)) {
     const resolved = await auth.lookupActiveSession(raw, now)
     const credential = {
@@ -142,13 +138,12 @@ export async function resolveActorWithWsCredential(
 }
 
 export async function resolveIdentity(
-  authOrDb: AuthRuntime | CompatibleAuthRuntimeInput,
+  auth: AuthRuntime,
   raw: string,
   daemonTokenBuf: Buffer,
   identityAccess: DirectAuthorityAdmissionRuntime,
   now: number = Date.now(),
 ): Promise<DirectAuthorityIdentity | null> {
-  const auth = authRuntimeOf(authOrDb)
   if (raw.startsWith(SESSION_TOKEN_PREFIX)) {
     const resolved = await auth.lookupActiveSession(raw, now)
     if (!resolved) return null
@@ -231,13 +226,13 @@ export function actorOfDirectAuthority(identity: DirectAuthorityIdentity): Actor
 }
 
 export async function resolveActor(
-  authOrDb: AuthRuntime | CompatibleAuthRuntimeInput,
+  auth: AuthRuntime,
   raw: string,
   daemonTokenBuf: Buffer,
   identityAccess: DirectAuthorityAdmissionRuntime,
   now: number = Date.now(),
 ): Promise<Actor | null> {
-  const identity = await resolveIdentity(authOrDb, raw, daemonTokenBuf, identityAccess, now)
+  const identity = await resolveIdentity(auth, raw, daemonTokenBuf, identityAccess, now)
   return identity === null ? null : actorOfDirectAuthority(identity)
 }
 
@@ -251,12 +246,11 @@ export async function resolveActor(
  * still closes the socket.
  */
 export async function reresolveIdentity(
-  authOrDb: AuthRuntime | CompatibleAuthRuntimeInput,
+  auth: AuthRuntime,
   credential: WsCredentialFingerprint,
   identityAccess: DirectAuthorityAdmissionRuntime,
   now: number = Date.now(),
 ): Promise<DirectAuthorityIdentity | null> {
-  const auth = authRuntimeOf(authOrDb)
   if (credential.kind === 'session') {
     const resolved = await auth.lookupActiveSessionByHash(credential.hash, now, { touch: false })
     if (!resolved) return null
@@ -286,20 +280,16 @@ export async function reresolveIdentity(
 }
 
 export async function reresolveActor(
-  authOrDb: AuthRuntime | CompatibleAuthRuntimeInput,
+  auth: AuthRuntime,
   credential: WsCredentialFingerprint,
   identityAccess: DirectAuthorityAdmissionRuntime,
   now: number = Date.now(),
 ): Promise<Actor | null> {
-  const identity = await reresolveIdentity(authOrDb, credential, identityAccess, now)
+  const identity = await reresolveIdentity(auth, credential, identityAccess, now)
   return identity?.actor ?? null
 }
 
 function safeEqual(a: Buffer, b: Buffer): boolean {
   if (a.length !== b.length) return false
   return timingSafeEqual(a, b)
-}
-
-function authRuntimeOf(input: AuthRuntime | CompatibleAuthRuntimeInput): AuthRuntime {
-  return compatibleAuthRuntimeOf(input)
 }

@@ -26,14 +26,19 @@
 import { beforeEach, describe, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
 import { SignJWT, generateKeyPair, type CryptoKey } from 'jose'
-import { fetchDiscoveryDocument } from '../src/auth/oidc/discovery'
-import { clearPendingFlows, consumeFlow, startFlow, sweepExpiredFlows } from '../src/auth/oidc/flow'
+import { fetchDiscoveryDocument } from '../src/modules/identity-access/infrastructure/oidc/discovery'
+import {
+  clearPendingFlows,
+  consumeFlow,
+  startFlow,
+  sweepExpiredFlows,
+} from '../src/modules/identity-access/infrastructure/oidc/flow'
 import {
   OidcTokenError,
   exchangeCodeForTokens,
   verifyIdToken,
   type VerifyIdTokenInput,
-} from '../src/auth/oidc/tokens'
+} from '../src/modules/identity-access/infrastructure/oidc/tokens'
 
 const ISSUER = 'https://idp.example.com'
 const AUDIENCE = 'client-abc'

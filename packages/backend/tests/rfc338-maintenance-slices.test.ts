@@ -27,7 +27,7 @@ import {
   createDrizzleTaskArchiveMaintenanceCommand,
   createFileTaskArchiveContent,
 } from '@/modules/task-execution/composition/taskArchiveMaintenance'
-import { createTokenCallAudit } from '@/auth/composition'
+import { createTokenCallAudit } from '@/modules/identity-access/composition'
 import { createEventsArchiveMaintenanceCommand } from '@/platform/background/eventsArchiveMaintenance'
 import { runMaintenanceJob } from '@/platform/background/maintenanceJobRunner'
 import {

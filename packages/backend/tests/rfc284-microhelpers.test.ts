@@ -97,7 +97,7 @@ describe('RFC-284 T7 — 唯一性文本锁', () => {
         'modules/source-control/domain/taskCommitPolicy.ts',
         'modules/source-control/domain/workspaceExcludeProfile.ts',
         // raw digest（base64url(digest()) 非 hex idiom）：
-        'auth/oidc/flow.ts',
+        'modules/identity-access/infrastructure/oidc/flow.ts',
         // shared 无 node:crypto 的 16 行镜像桥（设计门确认保留）：
         'modules/resource-catalog/domain/mcpOperationRevision.ts',
         'modules/resource-catalog/domain/pluginOperationRevision.ts',

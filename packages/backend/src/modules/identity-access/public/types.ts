@@ -14,19 +14,8 @@ export interface ResolvedAuthoritySubject {
   readonly accessRevision: number
 }
 
-export type UserAccessErrorKind = 'forbidden' | 'validation' | 'conflict' | 'not-found'
-
-export class UserAccessError extends Error {
-  constructor(
-    readonly kind: UserAccessErrorKind,
-    readonly code: string,
-    message: string,
-    readonly details?: Readonly<Record<string, unknown>>,
-  ) {
-    super(message)
-    this.name = 'UserAccessError'
-  }
-}
-
-/** RFC-472 — the standalone `Authorization: Bearer <token>` syntax (RFC-285 B4: REST's one Bearer reader). */
-export { parseLocalBearerHeader } from '../domain/localBearerCredential'
+/**
+ * RFC-639 — the token-call snapshot redaction rules, for the legacy `auth/tokenRedaction.ts` until it moves into this
+ * module with the HTTP route machinery (RFC-294 S14).
+ */
+export { REDACTED, redactMcpRecord, redactRepoUrl } from '../domain/tokenSnapshotRedaction'

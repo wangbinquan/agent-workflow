@@ -1,7 +1,10 @@
 // RFC-036 — argon2id hash/verify via Bun.password wrapper.
 
 import { describe, expect, test } from 'bun:test'
-import { hashPassword, verifyPassword } from '../src/auth/passwords'
+import {
+  hashPassword,
+  verifyPassword,
+} from '../src/modules/identity-access/infrastructure/passwords'
 
 describe('hashPassword / verifyPassword', () => {
   test('round-trip succeeds for the same plaintext', async () => {

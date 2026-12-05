@@ -54,7 +54,8 @@ const FILE_LINE_ALLOWLIST = new Set<string>([
   // body schema. Manual `typeof` narrowing keeps these safe at runtime;
   // they're listed so new code doesn't follow the same pattern.
   // RFC-284 T5 改名同步：safeJson → safeJsonOrEmpty（拷贝收口，cast 本身原样待偿）。
-  'oidc-auth.ts:const body = (await safeJsonOrEmpty(c.req.raw)) as Record<string, unknown>',
+  // RFC-639: the OIDC login routes moved into identity-access's inbound/http (inbound keys are src paths).
+  'modules/identity-access/inbound/http/oidcAuthRoutes.ts:const body = (await safeJsonOrEmpty(c.req.raw)) as Record<string, unknown>',
   // (RFC-099: the tasks.ts assignments PATCH handler that carried the same
   // cast was removed along with the node-assignment mechanism.)
   // (RFC-218: the multipart FormData-entries cast moved out of routes/tasks.ts

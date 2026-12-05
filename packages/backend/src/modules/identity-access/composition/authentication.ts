@@ -21,7 +21,7 @@ export {
 } from '../infrastructure/local/localCredentialAdmission'
 export { createLocalWebSocketAuthentication as composeLocalWebSocketAuthentication } from '../infrastructure/local/webSocketAuthentication'
 
-import type { AuthRuntime } from '@/auth/application/authRuntime'
+import type { AuthRuntime } from '../application/authRuntime'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type {
   HttpAuthenticationParticipant,

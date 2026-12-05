@@ -240,15 +240,35 @@ describe('RFC-359 W31: provider fixture registration identity', () => {
   })
 
   test('the shared consumer retains the original input and the redundant PostgreSQL wrapper is retired', () => {
-    const source = parse(readFileSync(resolve(backendRoot, 'src/auth/composition.ts'), 'utf8'))
+    // RFC-639: the assembly moved into identity-access's composition root, which must not import `db/`; the root hands
+    // `input.db` to the infrastructure reader, which hands that same object to the fixture registry.
+    const source = parse(
+      readFileSync(resolve(backendRoot, 'src/modules/identity-access/composition.ts'), 'utf8'),
+    )
     const shared = declaration(source, 'createAuthRuntimeFor')
     const reads = collect(shared, ts.isCallExpression).filter(
-      (node) => node.expression.getText(source) === 'allowsLegacyDaemonTestAccess',
+      (node) => node.expression.getText(source) === 'legacyDaemonTestAccessFor',
     )
     expect(reads.map((call) => call.arguments.map((argument) => argument.getText(source)))).toEqual(
       [['input.db']],
     )
     expect(source.text).not.toContain('createPostgresqlAuthRuntime')
+    const infrastructure = parse(
+      readFileSync(
+        resolve(
+          backendRoot,
+          'src/modules/identity-access/infrastructure/legacyDaemonTestAccess.ts',
+        ),
+        'utf8',
+      ),
+    )
+    const reader = declaration(infrastructure, 'legacyDaemonTestAccessFor')
+    const registry = collect(reader, ts.isCallExpression).filter(
+      (node) => node.expression.getText(infrastructure) === 'allowsLegacyDaemonTestAccess',
+    )
+    expect(
+      registry.map((call) => call.arguments.map((argument) => argument.getText(infrastructure))),
+    ).toEqual([['db']])
   })
 
   test('source controls reject wrong object, changed option and registration before reset', () => {

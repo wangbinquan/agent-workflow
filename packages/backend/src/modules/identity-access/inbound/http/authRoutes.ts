@@ -1,4 +1,3 @@
-import type { ApplicationConfigurationQueries } from '@/modules/system-operations/public/queries'
 // RFC-036 — user-scoped auth endpoints (login / logout / me / change-password
 // / sessions / pats / identities). All but login require an active session
 // + the `account:self` permission (granted to both roles).
@@ -11,12 +10,14 @@ import {
   LoginBodySchema,
   SESSION_TOKEN_PREFIX,
   UpdateOwnProfileBodySchema,
+  type Config,
   type UserIdentity,
 } from '@agent-workflow/shared'
 import { actorOf } from '@/auth/actor'
-import { hashPassword, verifyPassword, verifyPasswordDummy } from '@/auth/passwords'
-import { hashAuthToken, type AuthRuntime } from '@/auth/application/authRuntime'
-import { assertMatrixGrantable, PatMatrixError } from '@/auth/application/patPolicy'
+import { hashPassword, verifyPassword, verifyPasswordDummy } from '../../infrastructure/passwords'
+import type { AuthRuntime } from '../../application/authRuntime'
+import { hashAuthToken } from '../../domain/authToken'
+import { assertMatrixGrantable, PatMatrixError } from '../../domain/patPolicy'
 import { isMcpSurfaceEnabled } from '@/platform/configuration/mcpSurface'
 import { registerRoute } from '@/routes/registry'
 import {
@@ -27,16 +28,23 @@ import {
   ValidationError,
 } from '@/platform/errors/domainErrors'
 import { safeJsonOrEmpty } from '@/platform/http/requestParsing'
-import type { UpdateOwnProfile } from '@/modules/identity-access/public/commands'
-import type {
-  DirectAuthorityBinding,
-  DirectCommandContextFactory,
-} from '@/modules/identity-access/public/participants'
-import type { GetUserProfile } from '@/modules/identity-access/public/queries'
+import type { UpdateOwnProfile } from '../../application/commands/updateOwnProfile'
+import type { DirectAuthorityBinding, DirectCommandContextFactory } from '../../public/participants'
+import type { GetUserProfile } from '../../application/queries/getUserProfile'
 // RFC-285 B4：本文件原有一份同名 extractRawToken 私有副本（第二读点，含 ?token= query 支持），已收编进共享的
-// REST 入口、query 面退役；RFC-472 起这个唯一的 Bearer 读点由 identity-access 的 public 提供。
-import { parseLocalBearerHeader, UserAccessError } from '@/modules/identity-access/public/types'
+// REST 入口、query 面退役；RFC-472 起这个唯一的 Bearer 读点在 identity-access 的 domain（RFC-639 起路由在模块内，直接取）。
+import { parseLocalBearerHeader } from '../../domain/localBearerCredential'
+import { UserAccessError } from '../../domain/userAccessError'
 import { directRequestAuthority } from '@/routes/operationAuthority'
+
+/**
+ * RFC-639 — the configuration read the login routes make (the MCP surface switch here, the OIDC redirect base in
+ * `oidcAuthRoutes.ts`). Bootstrap hands in system-operations' configuration queries, which satisfy it structurally;
+ * declared here so identity-access takes no edge to system-operations.
+ */
+export interface AuthenticationConfigurationReads {
+  read(): Config | Promise<Config>
+}
 
 interface AuthRouteIdentityAccess {
   readonly contexts: DirectCommandContextFactory
@@ -68,7 +76,7 @@ export interface TokenAuditView {
 
 export function mountAuthRoutes(
   app: Hono,
-  deps: { readonly configuration: ApplicationConfigurationQueries },
+  deps: { readonly configuration: AuthenticationConfigurationReads },
   identityAccess: AuthRouteIdentityAccess,
   bindings: AuthRouteBindings,
 ): void {

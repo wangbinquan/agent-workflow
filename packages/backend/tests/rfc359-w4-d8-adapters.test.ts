@@ -19,7 +19,7 @@ import {
   createUserAccessRepository,
   createUserAccessTransactionRunner,
 } from '@/modules/identity-access/infrastructure/userAccessPersistence'
-import { UserAccessError } from '@/modules/identity-access/public/types'
+import { UserAccessError } from '@/modules/identity-access/domain/userAccessError'
 import { DomainError } from '@/platform/errors/domainErrors'
 import { describeEachProvider } from './helpers/eachProvider'
 

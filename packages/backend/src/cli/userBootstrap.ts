@@ -1,8 +1,20 @@
 // RFC-344/RFC-347 — process-edge bootstrap adapter for the user CLI binding.
 
-import { hashPassword } from '@/auth/passwords'
-import type { AuthRuntime } from '@/auth/application/authRuntime'
 import { userCommand, type UserCommandDeps } from '@/cli/user'
+
+/**
+ * RFC-639 — the first-administrator calls this command makes. The bootstrap root hands in identity-access's auth
+ * runtime, which satisfies it structurally (`cli/` imports no composition root).
+ */
+export interface FirstAdministratorBootstrap {
+  isBootstrapRequired(): Promise<boolean>
+  completeBootstrap(input: {
+    readonly username: string
+    readonly displayName: string
+    readonly email?: string
+    readonly passwordHash: string
+  }): Promise<{ readonly id: string; readonly username: string }>
+}
 
 export type UserCommandIdentityHandle = Pick<
   UserCommandDeps,
@@ -10,8 +22,10 @@ export type UserCommandIdentityHandle = Pick<
 >
 
 export interface UserCommandBootstrapInput {
-  readonly auth: AuthRuntime
+  readonly auth: FirstAdministratorBootstrap
   readonly identity: UserCommandIdentityHandle
+  /** RFC-639: identity-access's password hasher, injected by the bootstrap root. */
+  readonly hashPassword: (plaintext: string) => Promise<string>
   readonly shutdown?: () => void | Promise<void>
 }
 
@@ -31,7 +45,7 @@ export async function runUserCommand(
             username: input.username,
             displayName: input.displayName,
             ...(input.email === undefined ? {} : { email: input.email }),
-            passwordHash: await hashPassword(input.password),
+            passwordHash: await bootstrap.hashPassword(input.password),
           })
         },
       },

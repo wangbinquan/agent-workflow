@@ -243,7 +243,8 @@ describe('RFC-305 identity-access architecture', () => {
     expect(
       sourceFiles(publicRoot).map((file) => relative(publicRoot, file).replaceAll('\\', '/')),
     ).toEqual([
-      'commands.ts',
+      // RFC-639: commands.ts held only UpdateOwnProfile, which only the auth route read; the route moved into the module
+      // and the file is gone.
       // RFC-551: events.ts held only the event sink port and its event, which no other module read; both moved into
       // `application/ports/identityAccessEventSink.ts` and the file is gone.
       'operations.ts',
@@ -251,34 +252,24 @@ describe('RFC-305 identity-access architecture', () => {
       'queries.ts',
       'types.ts',
     ])
-    // RFC-551: the command classes, their command / result types and the access snapshot had no reader outside the
-    // module; the composition root and the user operations take them from the application.
-    expect(exportedNames(resolve(publicRoot, 'commands.ts'))).toEqual([
-      'UpdateOwnProfile',
-      'UpdateOwnProfileCommand',
-    ])
     // RFC-551: the descriptor factory and its dependencies moved into `application/userOperationDescriptors.ts`; the
     // OIDC identity ports and the owner-identity batch size are no longer re-exported (no other module read them).
-    expect(exportedNames(resolve(publicRoot, 'operations.ts'))).toEqual([
-      'DrizzleOidcProviderRepository',
-      'IdentityUserOperations',
-      'OidcProviderRepository',
-    ])
+    // RFC-639: the OIDC provider repository (RFC-552 debt for the legacy provider service) left with that service.
+    expect(exportedNames(resolve(publicRoot, 'operations.ts'))).toEqual(['IdentityUserOperations'])
     // RFC-551: the access query, its input, the git commit identity query and `requireUserAccess` had no reader outside
     // the module.
     // RFC-552: the owner identity read port is a query; it moved here from operations.ts.
-    expect(exportedNames(resolve(publicRoot, 'queries.ts'))).toEqual([
-      'GetUserProfile',
-      'OwnerIdentityQueries',
-    ])
+    // RFC-639: GetUserProfile left with the auth route, its only outside reader.
+    expect(exportedNames(resolve(publicRoot, 'queries.ts'))).toEqual(['OwnerIdentityQueries'])
     // RFC-551: `AdminUserAccessView` moved into `application/view.ts`, the view the user operations project from.
+    // RFC-639: UserAccessError (now in the domain) and the Bearer reader left with the auth and user routes; the token
+    // snapshot redaction rules are offered to the legacy auth/tokenRedaction.ts until it moves in.
     expect(exportedNames(resolve(publicRoot, 'types.ts'))).toEqual([
       'ManagedUserStatus',
+      'REDACTED',
       'ResolvedAuthoritySubject',
-      'UserAccessError',
-      'UserAccessErrorKind',
-      // RFC-472: the standalone Bearer syntax, REST's one reader (routes/auth.ts); defined in the domain.
-      'parseLocalBearerHeader',
+      'redactMcpRecord',
+      'redactRepoUrl',
     ])
     expect(exportedNames(resolve(publicRoot, 'participants.ts'))).toEqual([
       'AdmittedDaemonCredential',
@@ -321,7 +312,8 @@ describe('RFC-305 identity-access architecture', () => {
 
   test('module composition and public contracts have only the reviewed consumers', () => {
     expect(identityAccessImportsOutsideOwner()).toEqual([
-      'packages/backend/src/auth/oidc/providers.ts -> @/modules/identity-access/public/operations',
+      // RFC-639: the token snapshot redaction rules moved into identity-access's domain; the legacy redaction file reads them.
+      'packages/backend/src/auth/tokenRedaction.ts -> @/modules/identity-access/public/types',
       // RFC-427: the CLI user / package command assembly moved here from main.ts.
       'packages/backend/src/bootstrap/commandBootstraps.ts -> @/modules/identity-access/composition',
       'packages/backend/src/bootstrap/commandBootstraps.ts -> @/modules/identity-access/composition/userOperations',
@@ -332,20 +324,28 @@ describe('RFC-305 identity-access architecture', () => {
       // RFC-472: the application root composes identity-access's owner admission for intent's port.
       'packages/backend/src/bootstrap/daemonApplication.ts -> @/modules/identity-access/composition/authentication',
       'packages/backend/src/bootstrap/daemonApplication.ts -> @/modules/identity-access/composition/ownerIdentityQueries',
+      // RFC-639: the auth runtime, token call audit, OIDC provider factory and auth route mounts moved into the root.
+      'packages/backend/src/bootstrap/daemonHttpComposition.ts -> @/modules/identity-access/composition',
       // RFC-616: process metrics name who started, reviewed and answered. The HTTP root composes the owner
       // lookup the task list uses and hands it to run-observability's identity port.
       'packages/backend/src/bootstrap/daemonHttpComposition.ts -> @/modules/identity-access/composition/ownerIdentityQueries',
       'packages/backend/src/bootstrap/daemonHttpComposition.ts -> @/modules/identity-access/composition/providerOperations',
+      // RFC-639: the route mounts and the OIDC probe adapter are offered from composition/routes.ts (HTTP only).
+      'packages/backend/src/bootstrap/daemonHttpComposition.ts -> @/modules/identity-access/composition/routes',
       'packages/backend/src/bootstrap/daemonHttpComposition.ts -> @/modules/identity-access/composition/userOperations',
       'packages/backend/src/bootstrap/daemonHttpComposition.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/bootstrap/daemonModules/providerCore.ts -> @/modules/identity-access/composition',
       'packages/backend/src/bootstrap/daemonModules/providerCore.ts -> @/modules/identity-access/composition/authentication',
       'packages/backend/src/bootstrap/daemonModules/providerCore.ts -> @/modules/identity-access/public/participants',
+      'packages/backend/src/bootstrap/daemonSessionInput.ts -> @/modules/identity-access/composition',
+      'packages/backend/src/bootstrap/daemonStart.ts -> @/modules/identity-access/composition',
       // RFC-359 AC-1（plan §5hn 之后的盘点，第 3 刀）：`bootstrap/daemonStart.ts` 是 SQLite 的**第三个
       // 组合根**（`server.ts` / `postgresqlDaemonApplication.ts` 早就在这张表上），列表行的
       // owner 身份投影在这里装配后注入任务路由——与另外两个根同形。
       // RFC-370 M0：启动参数携带部署选定的凭据适配器（类型），两个 provider 根按它装配。
       'packages/backend/src/bootstrap/deploymentProfile.ts -> @/modules/identity-access/composition/authentication',
+      'packages/backend/src/bootstrap/maintenanceJobBindings.ts -> @/modules/identity-access/composition',
+      'packages/backend/src/bootstrap/maintenanceWorkerGraph.ts -> @/modules/identity-access/composition',
       // RFC-395: the schema-only composition entry is imported and re-exported at the collection root.
       'packages/backend/src/bootstrap/persistenceSchema.ts -> @/modules/identity-access/composition/schema',
       // RFC-431: the standalone profile states the local credential adapters as its selection.
@@ -467,16 +467,10 @@ describe('RFC-305 identity-access architecture', () => {
       'packages/backend/src/modules/task-execution/infrastructure/taskRouteOperations.ts -> @/modules/identity-access/public/queries',
       'packages/backend/src/modules/task-execution/infrastructure/taskRouteWorkspaceParticipant.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/task-execution/public/commands.ts -> @/modules/identity-access/public/participants',
-      'packages/backend/src/routes/auth.ts -> @/modules/identity-access/public/commands',
-      'packages/backend/src/routes/auth.ts -> @/modules/identity-access/public/participants',
-      'packages/backend/src/routes/auth.ts -> @/modules/identity-access/public/queries',
-      'packages/backend/src/routes/auth.ts -> @/modules/identity-access/public/types',
       'packages/backend/src/routes/operationAuthority.ts -> @/modules/identity-access/public/participants',
-      'packages/backend/src/routes/users.ts -> @/modules/identity-access/public/operations',
-      'packages/backend/src/routes/users.ts -> @/modules/identity-access/public/participants',
-      'packages/backend/src/routes/users.ts -> @/modules/identity-access/public/types',
       'packages/backend/src/server.ts -> @/modules/identity-access/composition',
       'packages/backend/src/server.ts -> @/modules/identity-access/composition/authentication',
+      'packages/backend/src/server.ts -> @/modules/identity-access/composition/routes',
       'packages/backend/src/server.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/ws/connections.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/ws/registry.ts -> @/modules/identity-access/public/participants',
@@ -493,7 +487,8 @@ describe('RFC-305 identity-access architecture', () => {
     // RFC-359 W4-D8：identity-access 的持久化只剩一份中立实现，授权与审计不再有裸 SQL 写者——
     // 写点按 drizzle 表标识符扫。bootstrap 首管理员的用户与审计行由 auth 自己落（admin 没有默认附加授权）。
     expect(filesCallingTableMethod(BACKEND_SRC, 'insert', 'users')).toEqual([
-      'packages/backend/src/auth/infrastructure/authPersistence.ts',
+      // RFC-639: the auth persistence moved into identity-access's infrastructure.
+      'packages/backend/src/modules/identity-access/infrastructure/authPersistence.ts',
       'packages/backend/src/modules/identity-access/infrastructure/userAccessPersistence.ts',
     ])
     expect(
@@ -512,7 +507,7 @@ describe('RFC-305 identity-access architecture', () => {
       [],
     )
     expect(filesCallingTableMethod(BACKEND_SRC, 'insert', 'userAccessAudit')).toEqual([
-      'packages/backend/src/auth/infrastructure/authPersistence.ts',
+      'packages/backend/src/modules/identity-access/infrastructure/authPersistence.ts',
       'packages/backend/src/modules/identity-access/infrastructure/userAccessPersistence.ts',
     ])
     expect(

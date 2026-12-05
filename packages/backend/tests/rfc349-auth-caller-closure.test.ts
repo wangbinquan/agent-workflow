@@ -9,9 +9,9 @@ import { Hono, type MiddlewareHandler } from 'hono'
 
 import { buildActor } from '@/auth/actor'
 import { authCommand } from '@/cli/auth'
-import { createAuthRuntimeFor } from '@/auth/composition'
+import { createAuthRuntimeFor } from '@/modules/identity-access/composition'
 import { describeEachProvider } from './helpers/eachProvider'
-import { mountOidcRoutes } from '@/routes/oidc'
+import { mountOidcRoutes } from '@/modules/identity-access/inbound/http/oidcProviderRoutes'
 import { resetRouteMetaRegistry } from '@/routes/registry'
 
 function source(relativePath: string): string {
@@ -20,7 +20,8 @@ function source(relativePath: string): string {
 // 第一条只读源码文本，与引擎无关，留普通 describe。
 describe('RFC-349 auth caller closure（源码闭包）', () => {
   test('OIDC and CLI callers contain no provider handle or legacy auth store', () => {
-    const oidcRoute = source('src/routes/oidc.ts')
+    // RFC-639: the OIDC provider routes moved into identity-access's inbound/http.
+    const oidcRoute = source('src/modules/identity-access/inbound/http/oidcProviderRoutes.ts')
     const authCli = source('src/cli/auth.ts')
     const userBootstrap = source('src/cli/userBootstrap.ts')
     const userOperations = source('src/modules/identity-access/composition/userOperations.ts')

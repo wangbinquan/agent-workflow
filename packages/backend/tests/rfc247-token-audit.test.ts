@@ -26,8 +26,8 @@ import {
   describeEachProviderHttpApplication,
   type ProviderHttpApplicationScope,
 } from './helpers/providerHttpApplicationScope'
-import { createTokenCallAudit } from '../src/auth/composition'
-import { redactSnapshot } from '../src/auth/application/tokenCallAudit'
+import { createTokenCallAudit } from '../src/modules/identity-access/composition'
+import { redactSnapshot } from '../src/modules/identity-access/application/tokenCallAudit'
 import { memoryCatalogOf } from './helpers/memoryCatalog'
 import { createUser } from './helpers/userFixture'
 
@@ -478,7 +478,11 @@ describeEachProviderHttpApplication(
       // is what stops the next refactor from quietly reintroducing the full-table
       // read that the impl-gate flagged.
       const src = await Bun.file(
-        resolve(import.meta.dir, '..', 'src/auth/infrastructure/tokenCallAudit.ts'),
+        resolve(
+          import.meta.dir,
+          '..',
+          'src/modules/identity-access/infrastructure/tokenCallAuditPersistence.ts',
+        ),
       ).text()
       const listings = src.slice(src.indexOf('async listForUser'))
       expect(listings).not.toContain('.sort(')

@@ -426,10 +426,8 @@ const OPEN_RECORD_SITES: readonly OpenRecordSite[] = [
     site: 'modules/event-center/public/types.ts: Record<string, string>',
     why: 'triggerParameters —— 用户在触发器上自定义的参数袋，键集合按定义就是开放的。',
   },
-  {
-    site: 'modules/identity-access/public/types.ts: Record<string, unknown>',
-    why: '错误 details 包，随错误类型而变，闭合它等于把每种错误的字段集写进公共类型。',
-  },
+  // RFC-639：`identity-access/public/types.ts` 的那处（UserAccessError 的错误 details 包）随这个类挪进模块自己的
+  // `domain/userAccessError.ts`（认证与用户路由迁入模块后，模块外零 import），不再是 public 面，销账。
   {
     site: 'modules/integration/public/participants.ts: Record<string, string>',
     why: 'WorkStartTarget 的 digital-employee 分支 intake.target —— 外部系统（ISSUE / MR 等）带来的标识键值对，键由对端决定，无法在本仓闭合。',

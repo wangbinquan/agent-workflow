@@ -3,8 +3,8 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 import { expect, test } from 'bun:test'
 import { Hono } from 'hono'
 import { actorOf } from '@/auth/actor'
-import { createAuthRuntimeFor, createTokenCallAudit } from '@/auth/composition'
-import { ALWAYS_WRITABLE_DATABASE_SOURCE } from '@/auth/application/authPersistence'
+import { createTokenCallAudit } from '@/modules/identity-access/composition'
+import { ALWAYS_WRITABLE_DATABASE_SOURCE } from '@/modules/identity-access/application/ports/authPersistence'
 import { createHttpRequestApp } from '@/server'
 import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
 import {
@@ -16,6 +16,7 @@ import type { HttpAuthenticationParticipant } from '@/modules/identity-access/pu
 import { UnauthorizedError, errorHandler } from '@/platform/errors/domainErrors'
 import { createSession } from './helpers/auth/sessionStore'
 import { describeEachProvider } from './helpers/eachProvider'
+import { createTestAuthRuntime } from './helpers/auth/authRuntime'
 
 // RFC-370: the shared HTTP middleware must consume its chosen adapter. Keep
 // the local credential flow's coalescing and public-login behavior while an
@@ -45,7 +46,7 @@ describeEachProvider('RFC-370 HTTP authentication adapter', (harness) => {
       schemaVersion: 1,
     })
     const identityAccess = createIdentityAccessRuntime({ db: harness.db })
-    const auth = createAuthRuntimeFor({ db: harness.db })
+    const auth = createTestAuthRuntime({ db: harness.db })
     const { token } = await createSession({
       db: harness.db,
       userId: 'http-adapter-user',
