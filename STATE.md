@@ -9,12 +9,24 @@
   2. **Windows Vitest NTFS `rename()` `EPERM` 竞态（定时红单 `47273739729`）**：`packages/frontend/vitest.config.ts` 按 `process.platform !== 'win32'` 在 Windows 禁用 `experimental.fsModuleCache`，移除 `.github/workflows/e2e-cross-os-nightly.yml` 失效的 Windows `.experimental-vitest-cache` 缓存步骤并更新 RFC-635 守卫。
   3. **升级门夜间 30 分钟超时取消（定时红单 `47073868276`）**：`.github/workflows/release-upgrade-nightly.yml` 的 `verify` 作业 `timeout-minutes` 由 `30` 改为 `60`（与 `release.yml` 对齐），补充 `.github/scripts/release-upgrade.test.ts` 回归守卫。
   4. **工作流编辑器初始相机竞态与 WebKit 预算不足（`47070354579`、`47341762108`、`47254487000`）**：`packages/frontend/src/components/canvas/WorkflowCanvas.tsx` 在初始相机适应/聚焦完成后暴露 `data-camera-ready`（`28a1cf41a` 修正 0 节点空画布因 `useNodesInitialized()` 恒为 `false` 导致卡在 `"false"` 的边界），`e2e/helpers/workflowEditor.ts` 的 `waitForCameraSettled` 与 `e2e/visual-regression.spec.ts` 的 `openEditorScene` 显式等待 `data-camera-ready="true"`；`e2e/workflow-editor-inspector.spec.ts` 的 4 页 10 次 axe 测试超时增至 `180s`，`e2e/helpers/rfc396GraphDevelopment.ts` 轮询超时对齐 600s 旅程余量。同步关闭 `docs/audit-backlog.md` 中 390px 视觉回归点击竞态条目。
-- **修复后 CI 验证（`28a1cf41a`）**：
-  - 主 `CI`（`47361757830`）：32/32 作业全绿（后端 4 片、真实 PG、迁移 8 片、前端 2 片、Ubuntu/Windows/macOS E2E 全绿、`CI required` 通过；`CI timing refresh` `47365699524` 通过）。
-  - `visual-regression-nightly`（`47361757667`）：59/59 场景全绿（含 390px 空画布与全屏检查器）。
-  - `maintenance-soak-nightly`（`47361851627`）：全绿；维护期前台写 `p50 / p95 / max` 为 `73.6 / 143.3 / 225.5 ms`（对比修复前红单 `47340322433` 的 `382.4 / 806.7 / 1100.6 ms` 以及同速 VM 修复前基线 `47276156945` 的 `121.5 / 274.2 / 472.1 ms`，维护期写 max 下降 52%、写/读比由 `2.07x–3.47x` 降至 `1.23x`）。
-  - `e2e-cross-os-nightly`（`47366483140`）：Windows 前端 Vitest 2 片、Windows 构建、Windows 全量 E2E 4 片、Gitleaks 全历史扫描全绿；`integration-opencode`（`47373956476`）全绿。
-  - **外部基础设施阻塞（如实记录）**：自 2026-12-04 15:35Z 起 GitHub Actions 托管 `macos-latest`（arm64）算力池持续容量拥堵（平台注解 `Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times` / `The job was not acquired by Runner of type hosted even after multiple attempts`，`steps=0` 排队 15 分钟即被平台取消），连续影响 `e2e-cross-os-nightly`（`47366483140` macOS 腿）、`e2e-webkit-nightly`（`47368494507` #1/#2 macOS 腿，Ubuntu 构建已通过）及 `Release upgrade nightly`（`47372431623` `Candidate macos-latest`，Ubuntu/Windows Candidate 均通过）。此为外部托管算力故障、非代码缺陷，待 GitHub macOS 算力恢复后由后续定时/重跑补齐 `e2e-webkit-nightly` 与 `e2e-cross-os-nightly` macOS 腿实测。
+- **修复后全量 CI 验证（`28a1cf41a` / `7e17c614e`，同一份代码树；主 CI 与全部 14/14 条定时工作流均已实测全绿）**：
+  - 主 `CI`（`47361757830` @ `28a1cf41a`）：32/32 作业全绿（后端 4 片、真实 PG、迁移 8 片、前端 2 片、Ubuntu/Windows/macOS E2E 全绿、`CI required` 通过；`CI timing refresh` `47365699524` 通过）。
+  - 全部 14/14 定时工作流修复后全绿：
+    1. `maintenance-soak-nightly`（`47361851627` @ `28a1cf41a`）：维护期前台写 `p50 / p95 / max` 为 `73.6 / 143.3 / 225.5 ms`（对比红单 `47340322433` 的 `382.4 / 806.7 / 1100.6 ms` 以及同速 VM 修复前基线 `47276156945` 的 `121.5 / 274.2 / 472.1 ms`，维护期写 max 下降 52%、写/读比由 `2.07x–3.47x` 降至 `1.23x`）。
+    2. `visual-regression-nightly`（`47361757667` @ `28a1cf41a`、`47388635654` @ `7e17c614e`）：59/59 场景全绿（含 390px 空画布与全屏检查器）。
+    3. `integration-opencode`（`47373956476` @ `28a1cf41a`）：全绿。
+    4. `git-protocols-e2e`（`47377445678` @ `7e17c614e`）：全绿。
+    5. `evidence-soak-nightly`（`47385166228` @ `7e17c614e`）：全绿。
+    6. `Design links nightly`（`47404829647` @ `7e17c614e`）：全绿。
+    7. `backend-full-nightly`（`47439659913` @ `7e17c614e`）：全绿（`CI timing refresh` `47441047973` 通过）。
+    8. `windows-platform`（`47439736478` @ `7e17c614e`）：全绿。
+    9. `postgresql-evidence`（`47439701438` @ `7e17c614e`）：全绿。
+    10. `e2e-full-nightly`（`47439680651` @ `7e17c614e`）：全绿。
+    11. `e2e-webkit-nightly`（`47439760517` @ `7e17c614e`）：10/10 全绿，4 个 `macos-latest` 分片 0 flaky（此前 `workflow-editor.spec.ts:137`、`workflow-editor-inspector` 与 `rfc396` 均首试通过；Ubuntu 分片有 2 例与本次改动无关的偶发重试，重试均通过）。
+    12. `e2e-cross-os-nightly`（`47444384710` @ `7e17c614e`）：13/13 全绿（13m52s，Windows Vitest 2 片与 Windows E2E 4 片 0 flaky，`CI timing refresh` `47446331800` 通过）。
+    13. `Release upgrade nightly`（`47446639190` @ `7e17c614e`）：87/87 全绿（28m52s，Linux/macOS/Windows 全通过）。
+    14. `backend-macos-nightly`（`47449526535` @ `7e17c614e`）：6/6 全绿。
+  - 注：UTC 15:35Z–16:24Z 期间 GitHub Actions 托管 `macos-latest`（arm64）算力池曾短暂容量拥堵，导致早先一轮 `e2e-cross-os-nightly`（`47366483140`）、`e2e-webkit-nightly`（`47368494507`）与 `Release upgrade nightly`（`47372431623`）的 macOS 腿在 `steps=0` 排队 15 分钟被取消；算力恢复后上述第 11–14 项重跑已全部实测转绿。
 
 ## 2026-12-04 发布 v0.20.1（RFC-637 的修复版）并登记
 
