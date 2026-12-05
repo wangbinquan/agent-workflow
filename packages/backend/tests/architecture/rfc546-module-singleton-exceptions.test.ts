@@ -32,11 +32,11 @@ const CATEGORIES = new Set([
   'identity-keyed',
   'dynamic-scope-cache',
 ])
-const FAMILIES = new Set(['legacy-test-database', 'skill-boot-reverify', 'websocket-registry'])
+const FAMILIES = new Set(['legacy-test-database', 'skill-boot-reverify'])
 const KINDS = new Set(['top-level-let', 'exported-state-mutator'])
 /** The list sizes when RFC-546 landed. Lower them as entries go; raising either needs an RFC. */
 const MAX_EXCEPTIONS = 28
-const MAX_PENDING = 9
+const MAX_PENDING = 3
 const CORPUS_TIMEOUT = 60_000
 
 interface LedgerEntry {
@@ -145,7 +145,7 @@ describe('RFC-546 —— 负对照（伪造的源码与清单）', () => {
           { ...counter, category: 'unique-counter', reason: 'r' },
           { ...gone, category: 'unique-counter', reason: 'r' },
         ],
-        pending: [{ ...reset, family: 'websocket-registry', reason: 'r' }],
+        pending: [{ ...reset, family: 'skill-boot-reverify', reason: 'r' }],
       }),
     ).toEqual([`stale entry:${keyOf(gone)}`])
     expect(

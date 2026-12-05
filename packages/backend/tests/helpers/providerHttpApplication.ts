@@ -98,7 +98,7 @@ export type ProviderHttpApplicationInput = Pick<DaemonApplicationInput, 'token' 
 
 export interface ProviderHttpApplication extends Pick<
   DaemonApplication,
-  'app' | 'core' | 'modules' | 'runtime' | 'operations' | 'lifecycleSteps'
+  'app' | 'core' | 'modules' | 'runtime' | 'operations' | 'lifecycleSteps' | 'webSocket'
 > {
   readonly appHome: string
   readonly secretBox: SecretBox
@@ -377,6 +377,8 @@ export async function createProviderHttpApplicationFromBinding(
     const { core, runtime } = application
     return Object.freeze({
       app: application.app,
+      // RFC-649: the application's WebSocket adapter (its connection instance is what write points revalidate).
+      webSocket: application.webSocket,
       appHome,
       secretBox,
       core,

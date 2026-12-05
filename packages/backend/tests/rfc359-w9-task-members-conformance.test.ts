@@ -39,6 +39,7 @@ import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { eq } from 'drizzle-orm'
 import { describeEachProvider } from './helpers/eachProvider'
+import { QUIET_MEMBERSHIP_REALTIME } from './helpers/webSocketRevalidation'
 
 const ulid = monotonicFactory()
 
@@ -252,6 +253,7 @@ describeEachProvider('RFC-359 W9 —— 任务成员面（成员制的用户可�
       db,
       taskExecutionParticipants,
       composeCollaborationTaskRolePolicy(),
+      QUIET_MEMBERSHIP_REALTIME,
       actorOf(OWNER),
       task,
       {
@@ -276,6 +278,7 @@ describeEachProvider('RFC-359 W9 —— 任务成员面（成员制的用户可�
       db,
       taskExecutionParticipants,
       composeCollaborationTaskRolePolicy(),
+      QUIET_MEMBERSHIP_REALTIME,
       actorOf(OWNER),
       task,
       {
@@ -299,6 +302,7 @@ describeEachProvider('RFC-359 W9 —— 任务成员面（成员制的用户可�
       db,
       taskExecutionParticipants,
       composeCollaborationTaskRolePolicy(),
+      QUIET_MEMBERSHIP_REALTIME,
       actorOf(OWNER),
       task,
       {
@@ -320,6 +324,7 @@ describeEachProvider('RFC-359 W9 —— 任务成员面（成员制的用户可�
       db,
       taskExecutionParticipants,
       composeCollaborationTaskRolePolicy(),
+      QUIET_MEMBERSHIP_REALTIME,
       actorOf(OWNER),
       task,
       {
@@ -341,6 +346,7 @@ describeEachProvider('RFC-359 W9 —— 任务成员面（成员制的用户可�
       db,
       taskExecutionParticipants,
       composeCollaborationTaskRolePolicy(),
+      QUIET_MEMBERSHIP_REALTIME,
       actorOf(OWNER, { admin: true }),
       task,
       { ownerUserId: OWNER },
@@ -356,6 +362,7 @@ describeEachProvider('RFC-359 W9 —— 任务成员面（成员制的用户可�
       db,
       taskExecutionParticipants,
       composeCollaborationTaskRolePolicy(),
+      QUIET_MEMBERSHIP_REALTIME,
       actorOf(OWNER),
       task,
       {
@@ -384,6 +391,7 @@ describeEachProvider('RFC-359 W9 —— 任务成员面（成员制的用户可�
         db,
         taskExecutionParticipants,
         composeCollaborationTaskRolePolicy(),
+        QUIET_MEMBERSHIP_REALTIME,
         actorOf(OWNER),
         task,
         {
@@ -396,6 +404,7 @@ describeEachProvider('RFC-359 W9 —— 任务成员面（成员制的用户可�
       db,
       taskExecutionParticipants,
       composeCollaborationTaskRolePolicy(),
+      QUIET_MEMBERSHIP_REALTIME,
       actorOf(OWNER),
       task,
       {
@@ -422,6 +431,7 @@ describeEachProvider('RFC-359 W9 —— 任务成员面（成员制的用户可�
         db,
         taskExecutionParticipants,
         composeCollaborationTaskRolePolicy(),
+        QUIET_MEMBERSHIP_REALTIME,
         actorOf(STRANGER),
         { id: task.id, ownerUserId: STRANGER },
         {
@@ -443,6 +453,7 @@ describeEachProvider('RFC-359 W9 —— 任务成员面（成员制的用户可�
       db,
       taskExecutionParticipants,
       composeCollaborationTaskRolePolicy(),
+      QUIET_MEMBERSHIP_REALTIME,
       actorOf(OWNER),
       { id: task.id, ownerUserId: STRANGER },
       {
@@ -468,6 +479,7 @@ describeEachProvider('RFC-359 W9 —— 任务成员面（成员制的用户可�
         db,
         taskExecutionParticipants,
         composeCollaborationTaskRolePolicy(),
+        QUIET_MEMBERSHIP_REALTIME,
         actorOf(OWNER),
         task,
         {
@@ -493,6 +505,7 @@ describeEachProvider('RFC-359 W9 —— 任务成员面（成员制的用户可�
         db,
         taskExecutionParticipants,
         composeCollaborationTaskRolePolicy(),
+        QUIET_MEMBERSHIP_REALTIME,
         actorOf(COLLAB),
         task,
         {
@@ -509,6 +522,7 @@ describeEachProvider('RFC-359 W9 —— 任务成员面（成员制的用户可�
       db,
       taskExecutionParticipants,
       composeCollaborationTaskRolePolicy(),
+      QUIET_MEMBERSHIP_REALTIME,
       actorOf(STRANGER, { admin: true }),
       task,
       { members: [] },
@@ -529,6 +543,7 @@ describeEachProvider('RFC-359 W9 —— 任务成员面（成员制的用户可�
         db,
         taskExecutionParticipants,
         composeCollaborationTaskRolePolicy(),
+        QUIET_MEMBERSHIP_REALTIME,
         actorOf(OWNER),
         task,
         {
@@ -556,6 +571,7 @@ describeEachProvider('RFC-359 W9 —— 任务成员面（成员制的用户可�
           db,
           taskExecutionParticipants,
           composeCollaborationTaskRolePolicy(),
+          QUIET_MEMBERSHIP_REALTIME,
           actorOf(OWNER),
           task,
           {

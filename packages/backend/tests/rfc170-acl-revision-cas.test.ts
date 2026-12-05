@@ -23,6 +23,7 @@ import {
 } from '../src/modules/resource-catalog/composition/resourceAcl'
 import type { AclRow } from '../src/modules/resource-catalog/domain/resourceAccess'
 import { ConflictError, ValidationError } from '../src/platform/errors/domainErrors'
+import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
 
 function actorOfUser(id: string, role: 'admin' | 'user'): Actor {
   return buildActor({
@@ -82,43 +83,78 @@ describeEachProvider('RFC-170 §8 — ACL aclRevision CAS', (harness) => {
 
   test('GET starts at aclRevision 0; each successful PUT bumps it monotonically', async () => {
     expect((await getResourceAcl(db, owner, 'agent', agentRow)).aclRevision).toBe(0)
-    const a = await updateResourceAcl(db, owner, 'agent', agentRow, {
-      visibility: 'private',
-      expectedResourceId: agentRow.id,
-      expectedAclRevision: 0,
-    })
+    const a = await updateResourceAcl(
+      db,
+      owner,
+      'agent',
+      agentRow,
+      {
+        visibility: 'private',
+        expectedResourceId: agentRow.id,
+        expectedAclRevision: 0,
+      },
+      { notice: QUIET_ACL_CHANGE_NOTICE },
+    )
     expect(a.aclRevision).toBe(1)
-    const b = await updateResourceAcl(db, owner, 'agent', agentRow, {
-      visibility: 'public',
-      expectedResourceId: agentRow.id,
-      expectedAclRevision: 1,
-    })
+    const b = await updateResourceAcl(
+      db,
+      owner,
+      'agent',
+      agentRow,
+      {
+        visibility: 'public',
+        expectedResourceId: agentRow.id,
+        expectedAclRevision: 1,
+      },
+      { notice: QUIET_ACL_CHANGE_NOTICE },
+    )
     expect(b.aclRevision).toBe(2)
   })
 
   test('PUT with a MATCHING expectedAclRevision succeeds', async () => {
-    const res = await updateResourceAcl(db, owner, 'agent', agentRow, {
-      visibility: 'private',
-      expectedResourceId: agentRow.id,
-      expectedAclRevision: 0,
-    })
+    const res = await updateResourceAcl(
+      db,
+      owner,
+      'agent',
+      agentRow,
+      {
+        visibility: 'private',
+        expectedResourceId: agentRow.id,
+        expectedAclRevision: 0,
+      },
+      { notice: QUIET_ACL_CHANGE_NOTICE },
+    )
     expect(res.aclRevision).toBe(1)
   })
 
   test('PUT with a STALE expectedAclRevision → 409 ConflictError (no write applied)', async () => {
     // Advance to revision 1.
-    await updateResourceAcl(db, owner, 'agent', agentRow, {
-      visibility: 'private',
-      expectedResourceId: agentRow.id,
-      expectedAclRevision: 0,
-    })
-    // A request that still believes it is at revision 0 must be rejected.
-    await expect(
-      updateResourceAcl(db, owner, 'agent', agentRow, {
-        grants: [{ userId: OTHER, level: 'read' as const }],
+    await updateResourceAcl(
+      db,
+      owner,
+      'agent',
+      agentRow,
+      {
+        visibility: 'private',
         expectedResourceId: agentRow.id,
         expectedAclRevision: 0,
-      }),
+      },
+      { notice: QUIET_ACL_CHANGE_NOTICE },
+    )
+    // A request that still believes it is at revision 0 must be rejected.
+    await expect(
+      updateResourceAcl(
+        db,
+        owner,
+        'agent',
+        agentRow,
+        {
+          grants: [{ userId: OTHER, level: 'read' as const }],
+          expectedResourceId: agentRow.id,
+          expectedAclRevision: 0,
+        },
+        { notice: QUIET_ACL_CHANGE_NOTICE },
+      ),
     ).rejects.toBeInstanceOf(ConflictError)
     // The stale write did NOT apply — no grant to OTHER.
     const acl = await getResourceAcl(db, owner, 'agent', agentRow)
@@ -131,19 +167,33 @@ describeEachProvider('RFC-170 §8 — ACL aclRevision CAS', (harness) => {
     const seen = await getResourceAcl(db, owner, 'agent', agentRow)
     expect(seen.aclRevision).toBe(0)
     // Admin transfers ownership to OTHER (revision → 1).
-    await updateResourceAcl(db, admin, 'agent', agentRow, {
-      ownerUserId: OTHER,
-      expectedResourceId: agentRow.id,
-      expectedAclRevision: 0,
-    })
+    await updateResourceAcl(
+      db,
+      admin,
+      'agent',
+      agentRow,
+      {
+        ownerUserId: OTHER,
+        expectedResourceId: agentRow.id,
+        expectedAclRevision: 0,
+      },
+      { notice: QUIET_ACL_CHANGE_NOTICE },
+    )
     // The paused original request tries to keep OWNER as owner using its stale
     // revision — must 409, NOT silently re-take ownership.
     await expect(
-      updateResourceAcl(db, owner, 'agent', agentRow, {
-        ownerUserId: OWNER,
-        expectedResourceId: agentRow.id,
-        expectedAclRevision: seen.aclRevision,
-      }),
+      updateResourceAcl(
+        db,
+        owner,
+        'agent',
+        agentRow,
+        {
+          ownerUserId: OWNER,
+          expectedResourceId: agentRow.id,
+          expectedAclRevision: seen.aclRevision,
+        },
+        { notice: QUIET_ACL_CHANGE_NOTICE },
+      ),
     ).rejects.toBeInstanceOf(ConflictError)
     const after = await getResourceAcl(db, admin, 'agent', {
       id: agentRow.id,
@@ -155,11 +205,18 @@ describeEachProvider('RFC-170 §8 — ACL aclRevision CAS', (harness) => {
 
   test('wrong expectedResourceId → 409', async () => {
     await expect(
-      updateResourceAcl(db, owner, 'agent', agentRow, {
-        visibility: 'private',
-        expectedResourceId: 'some-other-id',
-        expectedAclRevision: 0,
-      }),
+      updateResourceAcl(
+        db,
+        owner,
+        'agent',
+        agentRow,
+        {
+          visibility: 'private',
+          expectedResourceId: 'some-other-id',
+          expectedAclRevision: 0,
+        },
+        { notice: QUIET_ACL_CHANGE_NOTICE },
+      ),
     ).rejects.toBeInstanceOf(ConflictError)
   })
 
@@ -172,11 +229,18 @@ describeEachProvider('RFC-170 §8 — ACL aclRevision CAS', (harness) => {
     // Disable OTHER, then try to grant to them.
     await db.update(users).set({ status: 'disabled' }).where(eq(users.id, OTHER))
     await expect(
-      updateResourceAcl(db, owner, 'agent', agentRow, {
-        grants: [{ userId: OTHER, level: 'read' as const }],
-        expectedResourceId: agentRow.id,
-        expectedAclRevision: 0,
-      }),
+      updateResourceAcl(
+        db,
+        owner,
+        'agent',
+        agentRow,
+        {
+          grants: [{ userId: OTHER, level: 'read' as const }],
+          expectedResourceId: agentRow.id,
+          expectedAclRevision: 0,
+        },
+        { notice: QUIET_ACL_CHANGE_NOTICE },
+      ),
     ).rejects.toBeInstanceOf(ValidationError)
   })
 })

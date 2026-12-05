@@ -33,6 +33,7 @@ import { buildWebSocketAdapter } from '../src/ws/server'
 import { WS_CHANNEL_KINDS } from '../src/ws/registry'
 import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import { composeTestProviderRealtimeRuntime } from './helpers/realtimeRuntime'
+import { createWebSocketConnections } from '@/ws/connections'
 
 type AnyServer = Server<unknown>
 
@@ -99,6 +100,7 @@ async function buildHarness(harness: ProviderDatabaseHarness): Promise<Harness> 
 
   const identityAccess = createIdentityAccessRuntime({ db })
   const ws = buildWebSocketAdapter({
+    connections: createWebSocketConnections(),
     realtime: composeTestProviderRealtimeRuntime({
       daemonToken: DAEMON_TOKEN,
       binding: harness.applicationBinding,

@@ -31,6 +31,7 @@ import {
   resolveThreeWay,
   type UpstreamLink,
 } from '../src/modules/code-capability/domain/templateUpstream'
+import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
 
 const link: UpstreamLink = { upstreamId: 'fw-1', upstreamVersion: 100, baseDigest: 'd0' }
 
@@ -277,7 +278,7 @@ describeEachProvider('RFC-304 T64 — copying records the origin', (harness) => 
         expectedAclRevision: source.aclRevision,
         visibility: 'public',
       },
-      { updatedAt: 3000 },
+      { notice: QUIET_ACL_CHANGE_NOTICE, updatedAt: 3000 },
     )
     const upstream = await storedTemplate(db, source.id)
     expect(upstream.visibility).toBe('public')

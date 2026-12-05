@@ -20,6 +20,7 @@ import {
 import { createFileSkillContentBinding } from '@/modules/resource-catalog/composition/skillContentBinding'
 import { createTaskExecutionTestModule } from './taskExecutionModule'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
+import { QUIET_REVALIDATION } from './webSocketRevalidation'
 
 type IntegrationInput = Parameters<typeof composeDaemonIntegrationModules>[0]
 export function integrationBundleFixture(
@@ -44,6 +45,7 @@ export function integrationBundleFixture(
 
   const standalone = standaloneSelections({ appHome })
   const scheduledTaskModules = composeDaemonScheduledTaskModules({
+    revalidation: QUIET_REVALIDATION,
     db,
     assertAgentIntegrity: async () => {},
   })

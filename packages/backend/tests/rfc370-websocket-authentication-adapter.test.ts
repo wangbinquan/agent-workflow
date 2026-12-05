@@ -2,26 +2,19 @@
 // WebSocket lifetime, including upgrade/open revalidation and synchronous expiry.
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { afterEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import type { ServerWebSocket } from 'bun'
 import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
 import { admitDurableWorkOwner } from '@/modules/identity-access/composition/authentication'
 import type { WebSocketAuthenticationParticipant } from '@/modules/identity-access/public/participants'
 import { buildWebSocketAdapter } from '@/ws/server'
-import {
-  revalidateAllConnections,
-  resetConnectionsForTest,
-  WS_CLOSE_AUTH_REVOKED,
-} from '@/ws/connections'
+import { createWebSocketConnections, WS_CLOSE_AUTH_REVOKED } from '@/ws/connections'
 import type { WsConnectionData } from '@/ws/registry'
-import { triggerRevalidationAndWait } from '@/ws/revalidationHook'
 import { PRESENCE_CHANNEL, presenceBroadcaster } from '@/ws/broadcaster'
 import { createLogger } from '@/platform/logging/logger'
 import { mintOpaqueIdentity } from '@/platform/contracts/opaqueIdentity'
 import { describeEachProvider } from './helpers/eachProvider'
 import { composeTestProviderRealtimeRuntime } from './helpers/realtimeRuntime'
-
-afterEach(resetConnectionsForTest)
 
 describeEachProvider('RFC-370 selected WebSocket identity adapter', (harness) => {
   test('uses alternate credentials for upgrade, open, coalesced refresh and frame expiry', async () => {
@@ -74,12 +67,14 @@ describeEachProvider('RFC-370 selected WebSocket identity adapter', (harness) =>
       neutralDb: harness.db,
       identityAccess,
     })
+    const log = createLogger('rfc370-ws-fixture')
+    const connections = createWebSocketConnections({ log })
     const adapter = buildWebSocketAdapter({
       realtime: { ...realtime, credentials },
       identityAccess,
+      connections,
     })
     const sockets: ServerWebSocket<WsConnectionData>[] = []
-    const log = createLogger('rfc370-ws-fixture')
     const request = () =>
       new Request('http://localhost/ws/presence', {
         headers: { 'X-Fixture-Identity': 'fixture-subject' },
@@ -122,13 +117,13 @@ describeEachProvider('RFC-370 selected WebSocket identity adapter', (harness) =>
       const first = await firstPending
       // Advance the existing epoch between upgrade and open. Open must use
       // this same adapter, before subscribing or registering presence.
-      await triggerRevalidationAndWait('task-members-changed')
+      await connections.revalidation.revokedAndWait('task-members-changed')
       await adapter.handlers.open(first.socket)
       expect(resolutions).toBe(1)
       expect(first.sent.some((frame) => JSON.parse(frame).type === 'presence.snapshot')).toBe(true)
       const second = await upgrade()
       await adapter.handlers.open(second.socket)
-      expect(await revalidateAllConnections({ log }, 'task-members-changed')).toMatchObject({
+      expect(await connections.revalidateAll('task-members-changed')).toMatchObject({
         scanned: 2,
         refreshed: 2,
         closedAuth: 0,

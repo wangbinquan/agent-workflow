@@ -36,6 +36,7 @@ import { ResourceOperationCoordinator } from '../../src/modules/resource-catalog
 import { NotFoundError } from '../../src/platform/errors/domainErrors'
 import { monotonicNow } from '../../src/platform/contracts/monotonicNow'
 import type { PluginCatalogModule } from '@/modules/resource-catalog/application/catalogModules'
+import { QUIET_ACL_CHANGE_NOTICE } from './webSocketRevalidation'
 
 type CreatePluginInput = z.input<typeof CreatePluginSchema>
 
@@ -129,6 +130,7 @@ export function composePluginServiceBindingForTest(
       localInstaller().checkForUpdate(pluginId, spec, currentCachedPath),
   })
   const acl = composeResourceAclOperationApplication<PluginOperationContext, Plugin>({
+    aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
     db,
     type: 'plugin',
     load: (id) => repository.get(id),

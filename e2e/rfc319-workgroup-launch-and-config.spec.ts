@@ -766,9 +766,9 @@ test('RFC-319 WG-09: 工作组详情页的实时同步：另一个标签页改�
     // ---- workgroup.acl.updated -------------------------------------------
     //
     // **刻意不在这里断言**，理由是实测出来的产品行为，不是遗漏：
-    // ACL 写在提交后调 `triggerRevalidation(db, 'resource-acl-changed')`
-    // （services/resourceAcl.ts:944），它**同步**地把每一条活连接标成
-    // `revalidating`（ws/connections.ts:283-288）；紧接着 ACL 路由的
+    // ACL 写在提交后经注入的通知端口触发撤销原因 `resource-acl-changed`（RFC-649）
+    // （`packages/backend/src/modules/resource-catalog/composition/resourceAcl.ts`），连接实例**同步**地把每一条活连接标成
+    // `revalidating`（`ws/connections.ts` 的撤销端口）；紧接着 ACL 路由的
     // `afterUpdate` 才广播 `workgroup.acl.updated`（routes/workgroups.ts:337-341），
     // 而广播路径对 `revalidating` 的连接是**直接丢帧**（ws/registry.ts:1090），
     // `workgroups` 通道又没有实现 `resync` 钩子去补发。于是这一帧在同一次 ACL 写

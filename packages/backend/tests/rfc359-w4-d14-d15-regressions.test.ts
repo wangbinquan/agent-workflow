@@ -28,7 +28,7 @@ import {
   acquireAgentLaunch,
   releaseAgentLaunch,
 } from '@/modules/resource-catalog/application/agents/agentLaunchReservation'
-import { registerRevalidationTrigger } from '@/ws/revalidationHook'
+import { recordingAclChangeNotice } from './helpers/webSocketRevalidation'
 import { describeEachProvider } from './helpers/eachProvider'
 
 const T0 = 1_700_000_000_000
@@ -136,6 +136,9 @@ describeEachProvider('RFC-359 W4 —— D14 / D15 回归', (harness) => {
         definition: { $schema_version: 2, nodes: [], edges: [] },
       }).definition,
     })
+    // RFC-649: the provider path announces through the notice it is handed (bootstrap binds it to the WebSocket
+    // revalidation with reason `resource-acl-changed`).
+    const notice = recordingAclChangeNotice()
     const acl = composeProviderResourceAclOperationApplication<
       DirectAuthenticatedAuthority,
       'workflow',
@@ -145,13 +148,10 @@ describeEachProvider('RFC-359 W4 —— D14 / D15 回归', (harness) => {
       acl: catalog.acl,
       type: 'workflow',
       load: (id) => repository.getAclIdentity(id),
+      aclChangeNotice: notice,
     })
     const current = await acl.queries.get(owner, { id: created.id })
-    const reasons: string[] = []
-    registerRevalidationTrigger(async (reason) => {
-      reasons.push(reason)
-    })
-    try {
+    {
       const updated = await acl.commands.update(owner, {
         id: created.id,
         submission: {
@@ -164,9 +164,7 @@ describeEachProvider('RFC-359 W4 —— D14 / D15 回归', (harness) => {
         },
       })
       expect(updated.grants.map((grant) => grant.user.id)).toEqual([viewer.id])
-      expect(reasons).toEqual(['resource-acl-changed'])
-    } finally {
-      registerRevalidationTrigger(async () => {})
+      expect(notice.count()).toBe(1)
     }
   })
   // ③ 2026-09-19 补：D14 把删除前的引用闸也合成了**弱的那一半**——四条各自不同的拒绝退化成

@@ -14,6 +14,8 @@ import {
 import type { ContentStore } from '@/platform/content/contentStore'
 import type { HistoryRestrictionPort } from '@/platform/contracts/historyRestriction'
 import { composeCrossContextClosure } from '../crossContextClosure'
+import { composeTaskMembershipOperations } from '@/modules/collaboration/composition'
+import type { TaskMembershipRealtimeRevalidation } from '@/modules/collaboration/composition/required-ports'
 import {
   composeSourceControlTaskPorts,
   createFileTaskOperationConfiguration,
@@ -115,6 +117,8 @@ export interface DaemonTaskExecutionInput<P extends DatabaseProvider = DatabaseP
   readonly content: ContentStore
   /** RFC-534: the session's terminal workspace prune policy (bootstrap composes integration's webhook policy once). */
   readonly terminalWorkspacePrune: TerminalWorkspacePrunePolicy
+  /** RFC-649: the application's WebSocket revalidation after a committed task membership change. */
+  readonly taskMembershipRealtime: TaskMembershipRealtimeRevalidation
   readonly historyRestrictions: HistoryRestrictionPort
   readonly db: PersistenceDb
   readonly appHome: string
@@ -460,7 +464,12 @@ export function composeDaemonTaskExecutionModules<P extends DatabaseProvider>(
         ),
       ),
       reviewers: composeTaskReviewersPort(collaboration),
-      taskMembership: closure.taskMembership,
+      taskMembership: composeTaskMembershipOperations(
+        db,
+        closure.taskRolePolicy,
+        closure.taskExecutionParticipants,
+        input.taskMembershipRealtime,
+      ),
       // RFC-476: the deletion's collaboration half (audience snapshot, feedback rows), per transaction.
       taskDeletionCollaboration: createTaskDeletionCollaborationParticipantInTx,
       // RFC-633 §7.2: the deletion's run statistics half (tombstones, references, marks), in the same transaction.

@@ -25,6 +25,7 @@ import {
   standaloneSkillCatalogContent,
   standaloneSkillVersionPresence,
 } from './helpers/resourceCatalog'
+import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
 
 const homes: string[] = []
 afterEach(() => {
@@ -54,6 +55,7 @@ describeEachProvider('RFC-359 W12 complete classic catalog composition', (harnes
       { ...actor, userId: owner },
     )
     const catalog = composeClassicCatalogs({
+      aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
       ...standaloneSkillCatalogContent({ appHome: home }),
       versionPresence: standaloneSkillVersionPresence(home),
       taskReferences: composeSubjectTaskReferencePort,
@@ -160,6 +162,7 @@ describeEachProvider('RFC-359 W12 complete classic catalog composition', (harnes
     const resourceCatalog = composeResourceCatalogFor({ db: harness.db })
     const compose = (appHome: string) =>
       composeClassicCatalogs({
+        aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
         ...standaloneSkillCatalogContent({ appHome: appHome }),
         versionPresence: standaloneSkillVersionPresence(appHome),
         taskReferences: composeSubjectTaskReferencePort,

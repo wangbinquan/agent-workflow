@@ -20,7 +20,6 @@ import {
   type Permission,
 } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { triggerRevalidation } from '@/ws/revalidationHook'
 import { sha256Hex } from '@/platform/contracts/hash'
 
 export interface CreatePatInput {
@@ -158,8 +157,8 @@ export async function revokePat(
 ): Promise<void> {
   const { userPats } = tablesOf(db)
   await db.update(userPats).set({ revokedAt: now }).where(eq(userPats.id, patId))
-  // RFC-212 — close any live WS the revoked PAT opened.
-  triggerRevalidation('pat-revoked')
+  // RFC-649: this legacy test store has no WebSocket instance; the production revocation reaches the application's
+  // connections through the auth runtime's `onCredentialRevoked`.
 }
 
 /**

@@ -41,6 +41,7 @@ import { resetNpmProbeCacheForTests } from '../src/modules/resource-catalog/infr
 import { ResourceOperationCoordinator } from '../src/modules/resource-catalog/infrastructure/resourceOperationCoordinator'
 import { ConflictError, NotFoundError } from '../src/platform/errors/domainErrors'
 import type { PluginCatalogModule } from '@/modules/resource-catalog/application/catalogModules'
+import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
 
 const FAKE_NPM = resolve(import.meta.dir, 'fixtures', 'fake-npm.ts')
 
@@ -114,6 +115,7 @@ describeEachProvider('Plugin catalog behavior', (harness) => {
 
   function composeTestPluginCatalog(db: PersistenceDb): PluginCatalogModule {
     return composePluginCatalog({
+      aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
       db,
       resourceCatalog: composeResourceCatalogFor({ db }),
       coordinator: new ResourceOperationCoordinator(),

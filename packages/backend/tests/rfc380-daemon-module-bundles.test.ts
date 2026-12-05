@@ -30,6 +30,7 @@ import { createFileSkillContentBinding } from '@/modules/resource-catalog/compos
 import { createLocalPluginInstaller } from '@/modules/resource-catalog/composition/pluginOperations'
 import { createMcpProbeEnvironment } from '@/modules/resource-catalog/composition/mcpProbeOperations'
 import { defaultDistillPolicy } from './helpers/memoryDistill'
+import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
 
 function graph(
   binding: ProviderApplicationBinding,
@@ -102,6 +103,7 @@ function graph(
     },
   })
   const resourceCatalogModules: DaemonResourceCatalogModules = composeDaemonResourceCatalogModules({
+    aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
     db,
     // RFC-525: the standalone deployment's binding and installer (what the standalone daemon passes).
     skillContent: createFileSkillContentBinding(db, appHome),

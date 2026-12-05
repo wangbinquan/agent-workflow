@@ -16,6 +16,7 @@ import {
 } from '../src/modules/resource-catalog/composition/resourceAcl'
 import type { AclRow } from '../src/modules/resource-catalog/domain/resourceAccess'
 import { ConflictError, ForbiddenError, NotFoundError } from '../src/platform/errors/domainErrors'
+import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
 
 // RFC-304 — the two capability template layers carry owner+name unique indexes
 // exactly like the five above, so a transfer into an occupied name bucket must
@@ -122,11 +123,18 @@ describeEachProvider('RFC-223 owner transfer and fresh-ACL fences', (harness) =>
       await seedResource(db, type, `${type}-target`, 'shared-name', 'owner-b')
 
       await expect(
-        updateResourceAcl(db, admin, type, source, {
-          ownerUserId: 'owner-b',
-          expectedResourceId: source.id,
-          expectedAclRevision: 0,
-        }),
+        updateResourceAcl(
+          db,
+          admin,
+          type,
+          source,
+          {
+            ownerUserId: 'owner-b',
+            expectedResourceId: source.id,
+            expectedAclRevision: 0,
+          },
+          { notice: QUIET_ACL_CHANGE_NOTICE },
+        ),
       ).rejects.toMatchObject({
         code: 'resource-name-conflict',
         status: 409,
@@ -163,29 +171,50 @@ describeEachProvider('RFC-223 owner transfer and fresh-ACL fences', (harness) =>
     const source = await seedResource(db, 'workflow', 'workflow-source', 'shared-name', 'owner-a')
     await seedResource(db, 'workflow', 'workflow-target', 'shared-name', 'owner-b')
 
-    const result = await updateResourceAcl(db, admin, 'workflow', source, {
-      ownerUserId: 'owner-b',
-      expectedResourceId: source.id,
-      expectedAclRevision: 0,
-    })
+    const result = await updateResourceAcl(
+      db,
+      admin,
+      'workflow',
+      source,
+      {
+        ownerUserId: 'owner-b',
+        expectedResourceId: source.id,
+        expectedAclRevision: 0,
+      },
+      { notice: QUIET_ACL_CHANGE_NOTICE },
+    )
     expect(result.ownerUserId).toBe('owner-b')
     expect(result.aclRevision).toBe(1)
   })
 
   test('authorization is repeated from the transaction snapshot after ownership changes', async () => {
     const source = await seedResource(db, 'agent', 'agent-source', 'agent', 'owner-a')
-    await updateResourceAcl(db, admin, 'agent', source, {
-      ownerUserId: 'owner-b',
-      expectedResourceId: source.id,
-      expectedAclRevision: 0,
-    })
+    await updateResourceAcl(
+      db,
+      admin,
+      'agent',
+      source,
+      {
+        ownerUserId: 'owner-b',
+        expectedResourceId: source.id,
+        expectedAclRevision: 0,
+      },
+      { notice: QUIET_ACL_CHANGE_NOTICE },
+    )
 
     await expect(
-      updateResourceAcl(db, ownerA, 'agent', source, {
-        visibility: 'private',
-        expectedResourceId: source.id,
-        expectedAclRevision: 1,
-      }),
+      updateResourceAcl(
+        db,
+        ownerA,
+        'agent',
+        source,
+        {
+          visibility: 'private',
+          expectedResourceId: source.id,
+          expectedAclRevision: 1,
+        },
+        { notice: QUIET_ACL_CHANGE_NOTICE },
+      ),
     ).rejects.toBeInstanceOf(ForbiddenError)
     expect(
       (
@@ -202,12 +231,19 @@ describeEachProvider('RFC-223 owner transfer and fresh-ACL fences', (harness) =>
 
   test('a caller who lost visibility gets 404 before any stale-revision oracle', async () => {
     const source = await seedResource(db, 'agent', 'agent-hidden', 'agent-hidden', 'owner-a')
-    await updateResourceAcl(db, admin, 'agent', source, {
-      ownerUserId: 'owner-b',
-      visibility: 'private',
-      expectedResourceId: source.id,
-      expectedAclRevision: 0,
-    })
+    await updateResourceAcl(
+      db,
+      admin,
+      'agent',
+      source,
+      {
+        ownerUserId: 'owner-b',
+        visibility: 'private',
+        expectedResourceId: source.id,
+        expectedAclRevision: 0,
+      },
+      { notice: QUIET_ACL_CHANGE_NOTICE },
+    )
     await updateResourceAcl(
       db,
       admin,
@@ -218,30 +254,52 @@ describeEachProvider('RFC-223 owner transfer and fresh-ACL fences', (harness) =>
         expectedResourceId: source.id,
         expectedAclRevision: 1,
       },
+      { notice: QUIET_ACL_CHANGE_NOTICE },
     )
 
     await expect(
-      updateResourceAcl(db, ownerA, 'agent', source, {
-        visibility: 'public',
-        expectedResourceId: source.id,
-        expectedAclRevision: 0,
-      }),
+      updateResourceAcl(
+        db,
+        ownerA,
+        'agent',
+        source,
+        {
+          visibility: 'public',
+          expectedResourceId: source.id,
+          expectedAclRevision: 0,
+        },
+        { notice: QUIET_ACL_CHANGE_NOTICE },
+      ),
     ).rejects.toBeInstanceOf(NotFoundError)
   })
 
   test('two writes from one revision have exactly one winner', async () => {
     const source = await seedResource(db, 'agent', 'agent-cas', 'agent-cas', 'owner-a')
-    await updateResourceAcl(db, ownerA, 'agent', source, {
-      visibility: 'private',
-      expectedResourceId: source.id,
-      expectedAclRevision: 0,
-    })
-    await expect(
-      updateResourceAcl(db, ownerA, 'agent', source, {
-        visibility: 'public',
+    await updateResourceAcl(
+      db,
+      ownerA,
+      'agent',
+      source,
+      {
+        visibility: 'private',
         expectedResourceId: source.id,
         expectedAclRevision: 0,
-      }),
+      },
+      { notice: QUIET_ACL_CHANGE_NOTICE },
+    )
+    await expect(
+      updateResourceAcl(
+        db,
+        ownerA,
+        'agent',
+        source,
+        {
+          visibility: 'public',
+          expectedResourceId: source.id,
+          expectedAclRevision: 0,
+        },
+        { notice: QUIET_ACL_CHANGE_NOTICE },
+      ),
     ).rejects.toBeInstanceOf(ConflictError)
   })
 })
@@ -296,6 +354,7 @@ describeEachProvider('RFC-330 —— 分区化的 owner-name 唯一转移预检'
     const source = await seedTemplate('job-src', 'owner-a', 2, 'Reviewer')
     await seedTemplate('job-other-revision', 'owner-b', 1, 'Reviewer')
     const moved = await composeForeignResourceAclFor({
+      aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
       db,
       identity: identityPersistence,
     }).updateResourceAcl(admin, 'employee_job_template', source, {
@@ -307,16 +366,15 @@ describeEachProvider('RFC-330 —— 分区化的 owner-name 唯一转移预检'
 
     const second = await seedTemplate('job-src-2', 'owner-a', 2, 'Reviewer')
     await expect(
-      composeForeignResourceAclFor({ db, identity: identityPersistence }).updateResourceAcl(
-        admin,
-        'employee_job_template',
-        second,
-        {
-          ownerUserId: 'owner-b',
-          expectedResourceId: second.id,
-          expectedAclRevision: 0,
-        },
-      ),
+      composeForeignResourceAclFor({
+        aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
+        db,
+        identity: identityPersistence,
+      }).updateResourceAcl(admin, 'employee_job_template', second, {
+        ownerUserId: 'owner-b',
+        expectedResourceId: second.id,
+        expectedAclRevision: 0,
+      }),
     ).rejects.toMatchObject({ code: 'resource-name-conflict', status: 409 })
     const { employeeJobTemplates } = tablesOf(db)
     expect(
@@ -353,16 +411,15 @@ describeEachProvider('RFC-330 —— 分区化的 owner-name 唯一转移预检'
     const source = await seedDefinition('emp-src', 'owner-a')
     await seedDefinition('emp-target', 'owner-b')
     await expect(
-      composeForeignResourceAclFor({ db, identity: identityPersistence }).updateResourceAcl(
-        admin,
-        'employee_definition',
-        source,
-        {
-          ownerUserId: 'owner-b',
-          expectedResourceId: source.id,
-          expectedAclRevision: 0,
-        },
-      ),
+      composeForeignResourceAclFor({
+        aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
+        db,
+        identity: identityPersistence,
+      }).updateResourceAcl(admin, 'employee_definition', source, {
+        ownerUserId: 'owner-b',
+        expectedResourceId: source.id,
+        expectedAclRevision: 0,
+      }),
     ).rejects.toMatchObject({ code: 'resource-name-conflict', status: 409 })
   })
 })

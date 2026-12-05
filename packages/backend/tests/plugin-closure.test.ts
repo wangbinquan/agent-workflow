@@ -28,6 +28,7 @@ import {
   installPlugin,
   resetNpmProbeCacheForTests,
 } from '../src/modules/resource-catalog/infrastructure/local/filePluginInstallation'
+import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
 
 const FAKE_NPM = resolve(import.meta.dir, 'fixtures', 'fake-npm.ts')
 
@@ -108,6 +109,7 @@ describeEachProvider('loadPluginsByIds', (harness) => {
     binding = {
       authority,
       catalog: composePluginCatalog({
+        aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
         db,
         resourceCatalog: composeResourceCatalogFor({ db }),
         coordinator: new ResourceOperationCoordinator(),

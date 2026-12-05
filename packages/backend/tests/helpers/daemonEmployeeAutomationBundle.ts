@@ -24,6 +24,7 @@ import { composeLocalSystemAgentRunFamilySelection } from '@/bootstrap/runFamily
 import { taskBundleInput } from './daemonTaskExecutionBundle'
 import type { ProviderDatabaseHarness } from './eachProvider'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
+import { QUIET_REVALIDATION } from './webSocketRevalidation'
 
 export function employeeAutomationFixture(harness: ProviderDatabaseHarness, appHome: string) {
   const binding = harness.applicationBinding,
@@ -85,6 +86,7 @@ export function employeeAutomationFixture(harness: ProviderDatabaseHarness, appH
     developmentWorkspaceRepositoryPreparation: standalone.developmentWorkspaceRepositoryPreparation,
   })
   const scheduled = composeDaemonScheduledTaskModules({
+    revalidation: QUIET_REVALIDATION,
     db,
     assertAgentIntegrity: (ids) =>
       tasks.resourceCatalog.agentResourceIntegrity.launch.assertUsable({ rootAgentIds: ids }),

@@ -12,6 +12,7 @@ import type {
 import { createMcpAclIdentityParticipant } from '../application/participants/mcpAclIdentity'
 import { createMcpRepository, type McpTransactionLifecycle } from '../infrastructure/mcpRepository'
 import { composeProviderResourceAclOperationApplication } from './resourceAcl'
+import type { ResourceAclChangeNotice } from '../application/ports/resourceAclChangeNotice'
 import type { ProviderResourceCatalogComposition } from './providerResourceCatalog'
 import { createMcpOperationDescriptors } from './catalogOperationDescriptors'
 import type { McpCatalogModule } from '../public/operations'
@@ -37,6 +38,8 @@ export interface McpCatalogCompositionDependencies extends Omit<
   readonly db: PersistenceDb
   readonly lifecycle: McpTransactionLifecycle
   readonly resourceCatalog: Pick<ProviderResourceCatalogComposition, 'authorization' | 'acl'>
+  /** RFC-649: announced after every committed ACL write. */
+  readonly aclChangeNotice: ResourceAclChangeNotice
 }
 
 export function composeMcpCatalogFromAdapters(
@@ -95,6 +98,7 @@ export function composeMcpCatalog(input: McpCatalogCompositionDependencies): Mcp
     ...input.resourceCatalog,
     type: 'mcp',
     load: (id) => repository.get(id),
+    aclChangeNotice: input.aclChangeNotice,
     linearizer: {
       runExclusive: (resourceId, task) => input.coordinator.runExclusive(resourceId, task),
       loadById: (resourceId) => repository.get(resourceId),

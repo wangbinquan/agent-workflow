@@ -52,10 +52,7 @@ import {
 import { composeDevelopmentActivityOperations } from '@/modules/development-automation/composition/activityOperations'
 import { type DigitalEmployeeWorkStartPort } from '@/modules/integration/public/participants'
 import { type ProviderResourceCatalogComposition } from '@/modules/resource-catalog/composition/providerResourceCatalog'
-import {
-  resourceAclAudienceAuthority,
-  type updateResourceAcl,
-} from '@/modules/resource-catalog/composition/resourceAcl'
+import { resourceAclAudienceAuthority } from '@/modules/resource-catalog/composition/resourceAcl'
 import { planMembersReplacement } from '@/modules/collaboration/composition'
 import { tasksListBroadcaster, TASKS_LIST_CHANNEL } from '@/ws/broadcaster'
 import { ValidationError, ForbiddenError } from '@/platform/errors/domainErrors'
@@ -524,7 +521,7 @@ export function composeDigitalEmployeeRoutePersistence(input: {
         readonly visibility?: 'private' | 'public'
       },
       body: UpdateResourceAclBody,
-      options?: Parameters<typeof updateResourceAcl>[5],
+      options?: { readonly updatedAt?: number },
     ): Promise<ResourceAcl>
   }
 }): DigitalEmployeeRoutePersistence {

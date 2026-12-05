@@ -219,48 +219,6 @@
       "kind": "exported-state-mutator",
       "family": "skill-boot-reverify",
       "reason": "Test reset of the skill boot re-verification state above."
-    },
-    {
-      "file": "packages/backend/src/ws/connections.ts",
-      "symbol": "resetConnectionsForTest",
-      "kind": "exported-state-mutator",
-      "family": "websocket-registry",
-      "reason": "Test reset of the WebSocket connection registry."
-    },
-    {
-      "file": "packages/backend/src/ws/connections.ts",
-      "symbol": "revalidationEpoch",
-      "kind": "top-level-let",
-      "family": "websocket-registry",
-      "reason": "WebSocket connection revalidation epoch; daemon service state that moves with the ws/ family."
-    },
-    {
-      "file": "packages/backend/src/ws/registry.ts",
-      "symbol": "onExpiredCredential",
-      "kind": "top-level-let",
-      "family": "websocket-registry",
-      "reason": "Handler the WebSocket registry calls for an expired credential; moves with the ws/ family."
-    },
-    {
-      "file": "packages/backend/src/ws/registry.ts",
-      "symbol": "setExpiredCredentialHandler",
-      "kind": "exported-state-mutator",
-      "family": "websocket-registry",
-      "reason": "Installs the expired-credential handler above."
-    },
-    {
-      "file": "packages/backend/src/ws/revalidationHook.ts",
-      "symbol": "impl",
-      "kind": "top-level-let",
-      "family": "websocket-registry",
-      "reason": "The registered WebSocket revalidation trigger; moves with the ws/ family."
-    },
-    {
-      "file": "packages/backend/src/ws/revalidationHook.ts",
-      "symbol": "registerRevalidationTrigger",
-      "kind": "exported-state-mutator",
-      "family": "websocket-registry",
-      "reason": "Installs the revalidation trigger above."
     }
   ]
 }

@@ -31,7 +31,6 @@ import { taskExecutionResourceDependencies } from '../../src/bootstrap/taskExecu
 import { composeScheduledTaskRuntimeFor } from '../../src/modules/integration/composition/scheduledTasks'
 import { assertWorkflowSnapshotLaunchable } from '../../src/modules/resource-catalog/composition/agentLaunchResources'
 import { assertAgentResourceIntegrity } from '../../src/modules/resource-catalog/application/agents/agentResourceIntegrity'
-import { triggerRevalidation } from '../../src/ws/revalidationHook'
 
 export function integrationTriggerResourceBinding() {
   return composeIntegrationTriggerSnapshots(
@@ -65,7 +64,8 @@ export function scheduledTaskRuntime(db: PersistenceDb) {
       assertAgentIntegrity: (agentIds) =>
         assertAgentResourceIntegrity(agentResourceInventory, agentIds),
     },
-    resourceAclChanged: () => triggerRevalidation('resource-acl-changed'),
+    // RFC-649: no WebSocket instance in these cases.
+    resourceAclChanged: () => {},
   })
 }
 

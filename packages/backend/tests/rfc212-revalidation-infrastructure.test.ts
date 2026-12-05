@@ -11,7 +11,7 @@
 // fan-out). See design/RFC-212-ws-authorization-revalidation/design.md §1.
 
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { afterEach, describe, expect, test } from 'bun:test'
+import { beforeEach, describe, expect, test } from 'bun:test'
 import type { ServerWebSocket } from 'bun'
 import { eq } from 'drizzle-orm'
 import { resolve } from 'node:path'
@@ -22,48 +22,42 @@ import { createPat, lookupActivePatByHash } from './helpers/auth/patStore'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createUser } from './helpers/userFixture'
-import {
-  currentRevalidationEpoch,
-  liveConnectionCount,
-  liveConnections,
-  resetConnectionsForTest,
-  trackConnection,
-  untrackConnection,
-} from '../src/ws/connections'
-import { triggerRevalidation } from '../src/ws/revalidationHook'
+import { createWebSocketConnections, type WebSocketConnections } from '../src/ws/connections'
 import { WS_CHANNELS, type WsChannelKind, type WsConnectionData } from '../src/ws/registry'
 
 function fakeWs(): ServerWebSocket<WsConnectionData> {
   return { data: {} } as unknown as ServerWebSocket<WsConnectionData>
 }
 
-afterEach(() => {
-  resetConnectionsForTest()
+// RFC-649: one connection instance per case (the daemon builds one per application), so no reset is needed.
+let connections: WebSocketConnections = createWebSocketConnections()
+beforeEach(() => {
+  connections = createWebSocketConnections()
 })
 
 describe('RFC-212 T1 — live connection set', () => {
   test('tracks and untracks, and untracking twice is a no-op', () => {
     const a = fakeWs()
     const b = fakeWs()
-    expect(liveConnectionCount()).toBe(0)
-    trackConnection(a)
-    trackConnection(b)
-    expect(liveConnectionCount()).toBe(2)
-    untrackConnection(a)
-    untrackConnection(a)
-    expect(liveConnectionCount()).toBe(1)
-    expect(liveConnections()).toEqual([b])
+    expect(connections.count()).toBe(0)
+    connections.track(a)
+    connections.track(b)
+    expect(connections.count()).toBe(2)
+    connections.untrack(a)
+    connections.untrack(a)
+    expect(connections.count()).toBe(1)
+    expect(connections.live()).toEqual([b])
   })
 
   test('liveConnections returns a COPY so the rescan can close while iterating', () => {
     // The rescan closes sockets, and handleClose untracks from under it. If this
     // returned the live Set the iteration would be mutated mid-flight.
     const a = fakeWs()
-    trackConnection(a)
-    const snapshot = liveConnections()
-    untrackConnection(a)
+    connections.track(a)
+    const snapshot = connections.live()
+    connections.untrack(a)
     expect(snapshot).toEqual([a])
-    expect(liveConnectionCount()).toBe(0)
+    expect(connections.count()).toBe(0)
   })
 
   test('both hooks are wired into the ws server (and nowhere channel-specific)', () => {
@@ -88,11 +82,11 @@ describe('RFC-212 T1 — live connection set', () => {
     expect(openBody).toContain('admission.acceptConnection(ws)')
     const acceptStart = src.indexOf('acceptConnection(ws) {')
     expect(acceptStart).toBeGreaterThan(-1)
-    expect(src.slice(acceptStart, acceptStart + 500)).toContain('trackConnection(ws)')
+    expect(src.slice(acceptStart, acceptStart + 500)).toContain('connections.track(ws)')
     expect(closeBody).toContain('admission.releaseConnection(ws)')
-    expect(closeBody).toContain('untrackConnection(ws)')
+    expect(closeBody).toContain('connections.untrack(ws)')
     // …and that the two are not the same slice (guards the regex above).
-    expect(openBody.includes('untrackConnection(ws)')).toBe(false)
+    expect(openBody.includes('connections.untrack(ws)')).toBe(false)
   })
 })
 
@@ -316,21 +310,21 @@ describe('RFC-212 T4 — every channel declares its revalidation strategy (AC-5)
 
 describe('RFC-212 impl-gate finding 2 — upgrade-race epoch', () => {
   test('a revocation trigger bumps the epoch (so an in-flight upgrade detects the race)', () => {
-    const before = currentRevalidationEpoch()
-    triggerRevalidation('user-patched')
-    expect(currentRevalidationEpoch()).toBe(before + 1)
-    triggerRevalidation('session-revoked')
-    expect(currentRevalidationEpoch()).toBe(before + 2)
+    const before = connections.epoch()
+    connections.revalidation.revoked('user-patched')
+    expect(connections.epoch()).toBe(before + 1)
+    connections.revalidation.revoked('session-revoked')
+    expect(connections.epoch()).toBe(before + 2)
   })
 
   test('server.ts captures the epoch pre-resolve + re-resolves on mismatch before subscribing', () => {
     const src = readFileSync(resolve(import.meta.dir, '..', 'src', 'ws', 'server.ts'), 'utf8')
     // captured BEFORE resolveActor, stored on data, compared after track.
-    expect(src).toContain('const upgradeEpoch = currentRevalidationEpoch()')
+    expect(src).toContain('const upgradeEpoch = connections.epoch()')
     expect(src).toContain('upgradeEpoch,')
-    expect(src).toContain('currentRevalidationEpoch() !== ws.data.upgradeEpoch')
+    expect(src).toContain('connections.epoch() !== ws.data.upgradeEpoch')
     // the re-resolve/close happens BEFORE the subscribe (no frame under a stale actor).
-    const cmpIdx = src.indexOf('currentRevalidationEpoch() !== ws.data.upgradeEpoch')
+    const cmpIdx = src.indexOf('connections.epoch() !== ws.data.upgradeEpoch')
     const subIdx = src.indexOf('await openWsChannel(ws, ch, ws.data.channels)')
     expect(cmpIdx).toBeGreaterThan(0)
     expect(subIdx).toBeGreaterThan(cmpIdx)

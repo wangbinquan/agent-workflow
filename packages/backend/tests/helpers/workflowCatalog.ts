@@ -8,9 +8,11 @@ import { composeResourceCatalogFor } from '@/modules/resource-catalog/compositio
 import { composeDatabaseWorkflowCatalog } from '@/modules/resource-catalog/composition/workflowOperations'
 import type { WorkflowOperationContext } from '@/modules/resource-catalog/public/participants'
 import type { WorkflowCatalogModule } from '@/modules/resource-catalog/application/catalogModules'
+import { QUIET_ACL_CHANGE_NOTICE } from './webSocketRevalidation'
 
 export function workflowCatalogFor(db: PersistenceDb): WorkflowCatalogModule {
   return composeDatabaseWorkflowCatalog({
+    aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
     taskReferences: composeSubjectTaskReferencePort,
     db,
     resourceCatalog: composeResourceCatalogFor({ db }),

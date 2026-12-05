@@ -79,6 +79,7 @@ export function composeClassicCatalogs(
     resourceCatalog: input.resourceCatalog,
     importQueries: composeAgentImportQueries(input.db),
     resourceIntegrityQueries: agentResourceIntegrity.queries,
+    aclChangeNotice: input.aclChangeNotice,
   })
   const skill = composeSkillCatalog({
     db: input.db,
@@ -90,12 +91,14 @@ export function composeClassicCatalogs(
     deletionContent: input.deletionContent,
     versionContent: input.versionContent,
     creationContent: input.creationContent,
+    aclChangeNotice: input.aclChangeNotice,
   })
   const workflow = composeDatabaseWorkflowCatalog({
     taskReferences: input.taskReferences,
     db: input.db,
     resourceCatalog: input.resourceCatalog,
     skillContent,
+    aclChangeNotice: input.aclChangeNotice,
   })
   return Object.freeze({ agent, skill, workflow, agentResourceIntegrity, skillContent })
 }

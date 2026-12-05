@@ -168,8 +168,19 @@ export type WsOutboundMessage = AnyChannelMessage | WsControlMessage
 /** Adapter-owned reference; the transport never interprets local token kinds. */
 export type WsCredential = RealtimeCredential
 
+/**
+ * RFC-649 — the connection lifecycle the frame path calls for an expired credential or a failed authority fence.
+ * server.ts fills it with the application's `WebSocketConnections` instance, which owns the close sequence, so
+ * registry.ts never imports connections.ts (single-binary builds are sensitive to module cycles).
+ */
+export interface WsConnectionLifecycle {
+  expireCredential(ws: ServerWebSocket<WsConnectionData>): void
+}
+
 export interface WsConnectionData {
   channel: AnyChannelParams
+  /** RFC-649 — the owning connection instance's lifecycle (expiry close). */
+  readonly lifecycle: WsConnectionLifecycle
   /**
    * Resolved actor. RFC-212 makes this MUTABLE: the revalidation pass replaces
    * it wholesale so that `aclBypassShortCircuit` and permission-set gates
@@ -1085,20 +1096,6 @@ export async function checkUpgradeGate(
  * Channels without a frameGate forward every frame (their gate, if any, ran
  * at upgrade time).
  */
-/**
- * RFC-212 — hook invoked when the frame path finds an expired credential.
- * Registered by connections.ts (which owns the close sequence) so registry.ts
- * never imports connections.ts — that back-edge would create a module cycle,
- * which the single-binary build is sensitive to (see memory
- * reference_binary_build_module_cycle).
- */
-let onExpiredCredential: ((ws: ServerWebSocket<WsConnectionData>) => void) | undefined
-export function setExpiredCredentialHandler(
-  fn: (ws: ServerWebSocket<WsConnectionData>) => void,
-): void {
-  onExpiredCredential = fn
-}
-
 export function gatedSubscribe(
   ws: ServerWebSocket<WsConnectionData>,
   spec: WsChannelRegistry[WsChannelKind],
@@ -1122,10 +1119,10 @@ export function gatedSubscribe(
     // RFC-212 T7 — natural expiry has no write hook to fire a revocation, so a
     // silently-expired credential would otherwise keep this socket alive past
     // its TTL. Purely local `now > expiresAt` comparison — zero DB, so AC-6 is
-    // untouched. onExpiredCredential closes it out-of-band on the next tick.
+    // untouched. The connection lifecycle closes it out-of-band on the next tick.
     const expiresAt = ws.data.credentials.expiresAt(ws.data.credential)
     if (expiresAt !== null && Date.now() > expiresAt) {
-      onExpiredCredential?.(ws)
+      ws.data.lifecycle.expireCredential(ws)
       return
     }
     // Row-level bypass fast path. `resource-acl:bypass` is an ordinary effective
@@ -1234,11 +1231,11 @@ function authorityRevisionCurrent(ws: ServerWebSocket<WsConnectionData>): boolea
     log.warn('authority revision fence failed', {
       error: error instanceof Error ? error.message : String(error),
     })
-    onExpiredCredential?.(ws)
+    ws.data.lifecycle.expireCredential(ws)
     return false
   }
   if (fence === null || fence.status !== 'active') {
-    onExpiredCredential?.(ws)
+    ws.data.lifecycle.expireCredential(ws)
     return false
   }
   if (fence.accessRevision === (ws.data.actor.authorityRevision ?? 0)) return true

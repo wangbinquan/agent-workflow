@@ -44,14 +44,10 @@ import {
   type WsConnectionData,
   type WsChannelKind,
 } from './registry'
-import { triggerAuthorityRevalidation } from './revalidationHook'
 import {
-  closeConnection,
-  currentRevalidationEpoch,
-  trackConnection,
-  untrackConnection,
   WS_CLOSE_AUTH_REVOKED,
   WS_CLOSE_NOT_VISIBLE,
+  type WebSocketConnections,
 } from './connections'
 
 const log = createLogger('ws.server')
@@ -90,7 +86,9 @@ interface WebSocketAdmissionController {
 
 export const WS_CLOSE_PROVIDER_TRANSITION = 1012
 
-function createWebSocketAdmissionController(): WebSocketAdmissionController {
+function createWebSocketAdmissionController(
+  connections: WebSocketConnections,
+): WebSocketAdmissionController {
   let accepting = true
   let nextLeaseId = 0
   const upgradeLeases = new Set<number>()
@@ -127,7 +125,7 @@ function createWebSocketAdmissionController(): WebSocketAdmissionController {
       accepting = false
       for (const ws of [...admittedConnections]) {
         admittedConnections.delete(ws)
-        closeConnection(ws, WS_CLOSE_PROVIDER_TRANSITION, 'provider-transition')
+        connections.close(ws, WS_CLOSE_PROVIDER_TRANSITION, 'provider-transition')
       }
       if (drained()) return
       await new Promise<void>((resolve) => drainWaiters.add(resolve))
@@ -156,11 +154,11 @@ function createWebSocketAdmissionController(): WebSocketAdmissionController {
       pendingByData.delete(ws.data)
       if (!accepting) {
         lease?.settle()
-        closeConnection(ws, WS_CLOSE_PROVIDER_TRANSITION, 'provider-transition')
+        connections.close(ws, WS_CLOSE_PROVIDER_TRANSITION, 'provider-transition')
         return false
       }
       admittedConnections.add(ws)
-      trackConnection(ws)
+      connections.track(ws)
       lease?.settle()
       return true
     },
@@ -178,11 +176,15 @@ export interface WebSocketAdapterDeps {
   realtime: RealtimeRuntime
   /** One bootstrap-owned identity-access runtime shared with HTTP and MCP. */
   identityAccess: RealtimeIdentityAccess
+  /** RFC-649 — the application's connection instance (live set, epoch, close sequence, revalidation). */
+  readonly connections: WebSocketConnections
 }
 
 export interface WebSocketAdapter {
   /** Provider lifecycle fence bound directly into DaemonProviderRuntimeSession. */
   admission: WebSocketAdmissionHandle
+  /** RFC-649 — the connection instance this adapter tracks into (read-only view for whole-application cases). */
+  readonly connections: WebSocketConnections
 
   /**
    * Try to upgrade a WebSocket request. Returns true if handled (caller
@@ -208,14 +210,15 @@ export interface WebSocketAdapter {
 type BunUpgradeFn = (req: Request, opts: { data: ConnectionData }) => boolean
 
 export function buildWebSocketAdapter(deps: WebSocketAdapterDeps): WebSocketAdapter {
-  const admission = createWebSocketAdmissionController()
+  const connections = deps.connections
+  const admission = createWebSocketAdmissionController(connections)
   const identityAccess: IdentityAccessWsBinding = Object.freeze({
     directAuthority: deps.identityAccess.directAuthority,
     authorityFence: deps.identityAccess.authorityFence,
     presenceConnections: deps.identityAccess.presenceConnections,
     presenceQuery: deps.identityAccess.presenceQuery,
     requestAuthorityRevalidation(userId: string, revision: number) {
-      triggerAuthorityRevalidation(userId, revision, (error) => {
+      connections.revalidation.authorityChanged(userId, revision, (error) => {
         log.warn('targeted authority revalidation failed', {
           userId,
           revision,
@@ -258,7 +261,7 @@ export function buildWebSocketAdapter(deps: WebSocketAdapterDeps): WebSocketAdap
       // RFC-212 impl-gate finding 2: capture the revocation epoch BEFORE resolving
       // the actor, so a revocation that commits during this upgrade (any of the
       // awaits below) is detectable at open time.
-      const upgradeEpoch = currentRevalidationEpoch()
+      const upgradeEpoch = connections.epoch()
       let actor: Actor | null = null
       let authority: DirectRequestAuthority | null = null
       // RFC-312 T0 —— 一次解析同时拿到 actor 与凭据指纹。此前这里解析一遍、下面
@@ -333,6 +336,7 @@ export function buildWebSocketAdapter(deps: WebSocketAdapterDeps): WebSocketAdap
       }
       const data: ConnectionData = {
         channel,
+        lifecycle: connections,
         actor,
         authority,
         identityAccess,
@@ -387,12 +391,12 @@ export function buildWebSocketAdapter(deps: WebSocketAdapterDeps): WebSocketAdap
     // re-resolve it once against the post-revocation DB before it can receive any
     // frame — close it if the credential was revoked, refresh the actor otherwise
     // (an access change). The subscribe below then runs under the fresh actor.
-    if (currentRevalidationEpoch() !== ws.data.upgradeEpoch) {
+    if (connections.epoch() !== ws.data.upgradeEpoch) {
       const fresh = await ws.data.credentials
         .reresolve(ws.data.credential, Date.now())
         .catch(() => null)
       if (fresh === null) {
-        closeConnection(ws, WS_CLOSE_AUTH_REVOKED, 'auth-revoked-mid-upgrade')
+        connections.close(ws, WS_CLOSE_AUTH_REVOKED, 'auth-revoked-mid-upgrade')
         return
       }
       ws.data.actor = fresh.actor
@@ -401,7 +405,7 @@ export function buildWebSocketAdapter(deps: WebSocketAdapterDeps): WebSocketAdap
       // 必须用新 actor 重跑本通道的完整升级门，否则"已失权但恰好卡在升级中"的连接会漏网。
       const verdict = await checkUpgradeGate(ws.data.channels, ws.data.actor, ch)
       if (verdict !== true) {
-        closeConnection(ws, WS_CLOSE_NOT_VISIBLE, verdict.code)
+        connections.close(ws, WS_CLOSE_NOT_VISIBLE, verdict.code)
         return
       }
     }
@@ -421,7 +425,7 @@ export function buildWebSocketAdapter(deps: WebSocketAdapterDeps): WebSocketAdap
     // 于是那段守卫写了却从不生效。
     ws.data.closing = true
     admission.releaseConnection(ws)
-    untrackConnection(ws)
+    connections.untrack(ws)
     try {
       ws.data.unsubscribe()
     } catch (err) {
@@ -451,6 +455,7 @@ export function buildWebSocketAdapter(deps: WebSocketAdapterDeps): WebSocketAdap
 
   return {
     admission: admission.handle,
+    connections,
     tryUpgrade,
     handlers: {
       open: handleOpen,

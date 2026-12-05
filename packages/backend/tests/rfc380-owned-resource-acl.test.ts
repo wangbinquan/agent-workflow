@@ -2,13 +2,17 @@
 // RFC-380: every owned-type ACL PUT emits the same post-commit revalidation on both providers.
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { afterEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import { ulid } from 'ulid'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createUser } from './helpers/userFixture'
-import { registerRevalidationTrigger, type RevocationReason } from '@/ws/revalidationHook'
 import { createSession } from './helpers/auth/sessionStore'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
+import type { ServerWebSocket } from 'bun'
+import type { WsConnectionData } from '@/ws/registry'
+import { buildActor } from './helpers/auth/actor'
+import { stubIdentityAccessWsBinding, TEST_DIRECT_AUTHORITY } from './helpers/identityAccessWs'
+import { STUB_REALTIME_RUNTIME, stubRealtimeCredential } from './helpers/realtimeRuntime'
 const now = 1700000000000
 const RESOURCE_NAME = 'rfc380-acl-notification'
 const resources = [
@@ -117,12 +121,9 @@ describeEachProviderHttpApplication(
   'RFC-380 owned ACL notifications',
   { token: 'rfc380-token', tempPrefix: 'rfc380-acl-', opencodeVersion: null, dbVersion: 0 },
   (scope) => {
-    afterEach(() => {
-      registerRevalidationTrigger(async () => {})
-    })
     for (const resource of resources)
       test(`${resource.type} PUT revalidates only after a successful commit`, async () => {
-        const { app } = await scope.open()
+        const { app, webSocket } = await scope.open()
         const db = scope.harness.db
         const user = await createUser(db, {
           username: 'rfc380_owner',
@@ -132,10 +133,47 @@ describeEachProviderHttpApplication(
         })
         const { token } = await createSession({ db, userId: user.id })
         const row = await resource.seed(db, user.id)
-        const reasons: RevocationReason[] = []
-        registerRevalidationTrigger(async (reason) => {
-          reasons.push(reason)
+        // RFC-649: every revocation bumps the application's connection epoch exactly once, and the application binds
+        // the ACL notice to the reason that tells live pages to drop their ACL verdicts (`resource-acl.changed`).
+        const revocations = (() => {
+          const start = webSocket.connections.epoch()
+          return () => webSocket.connections.epoch() - start
+        })()
+        const viewer = buildActor({
+          user: {
+            id: 'rfc380-viewer',
+            username: 'v',
+            displayName: 'v',
+            role: 'user',
+            status: 'active',
+          },
+          source: 'session',
         })
+        const frames: string[] = []
+        const live = {
+          data: {
+            lifecycle: webSocket.connections,
+            channel: { kind: 'workflows' },
+            actor: viewer,
+            authority: TEST_DIRECT_AUTHORITY,
+            identityAccess: stubIdentityAccessWsBinding(0),
+            channels: STUB_REALTIME_RUNTIME.channels,
+            credentials: {
+              ...STUB_REALTIME_RUNTIME.credentials,
+              revalidationKey: () => 'viewer',
+              reresolve: async () => ({ actor: viewer, authority: TEST_DIRECT_AUTHORITY }),
+            },
+            credential: stubRealtimeCredential({ kind: 'session', hash: 'v', expiresAt: null }),
+            closing: false,
+            revalidating: false,
+            upgradeEpoch: webSocket.connections.epoch(),
+            unsubscribe: () => {},
+            visibilityCache: new Map(),
+          },
+          send: (payload: string) => frames.push(payload),
+          close: () => {},
+        } as unknown as ServerWebSocket<WsConnectionData>
+        webSocket.connections.track(live)
         const request = () =>
           app.request(`${resource.base}/${row.id}/acl`, {
             method: 'PUT',
@@ -149,14 +187,16 @@ describeEachProviderHttpApplication(
           })
         const response = await request()
         expect(response.status, await response.text()).toBe(200)
-        expect(reasons.filter((reason) => reason === 'resource-acl-changed')).toHaveLength(1)
+        expect(revocations()).toBe(1)
+        for (let spin = 0; spin < 50 && frames.length === 0; spin++) await Bun.sleep(1)
+        expect(frames.map((frame) => JSON.parse(frame).type)).toEqual(['resource-acl.changed'])
+        webSocket.connections.untrack(live)
         const committed = await app.request(`${resource.base}/${row.id}/acl`, {
           headers: { Authorization: `Bearer ${token}` },
         })
         expect(await committed.json()).toMatchObject({ visibility: 'public', aclRevision: 1 })
-        reasons.length = 0
         expect((await request()).status).toBe(409)
-        expect(reasons).toEqual([])
+        expect(revocations()).toBe(1)
       })
   },
 )

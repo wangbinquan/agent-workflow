@@ -4036,9 +4036,6 @@ const SQLITE_APP_RESETTABLE_OR_SAFE_SINGLETONS = new Set([
   'packages/backend/src/platform/http/routeRegistry.ts',
   'packages/backend/src/platform/operations/catalog.ts',
   'packages/backend/src/ws/broadcaster.ts',
-  'packages/backend/src/ws/connections.ts',
-  'packages/backend/src/ws/registry.ts',
-  'packages/backend/src/ws/revalidationHook.ts',
   'packages/backend/src/modules/identity-access/infrastructure/oidc/endpoints.ts',
   'packages/backend/src/modules/identity-access/infrastructure/oidc/flow.ts',
   'packages/backend/src/platform/health/recoveryCounters.ts',
@@ -4085,8 +4082,6 @@ const SQLITE_APP_BANNED_TEST_SYMBOLS = new Set([
   'setLoggerStdoutWriterForTest',
   'substitutePersistenceSchemaHistory',
   'registerLegacyDaemonTestFixture',
-  'setExpiredCredentialHandler',
-  'registerRevalidationTrigger',
 ])
 
 export function analyzeSqliteAppBatchPurity(

@@ -12,7 +12,7 @@
 // 判据：通知归 composition 所有（谁调用都发），且调用方自己的 `afterCommit` 不被吞掉。
 
 import { readAgentFixtures } from './helpers/model'
-import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { beforeEach, expect, test } from 'bun:test'
 import { buildActor, type Actor } from './helpers/auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -22,7 +22,7 @@ import {
   updateResourceAcl,
 } from '../src/modules/resource-catalog/composition/resourceAcl'
 import { createUser } from './helpers/userFixture'
-import { registerRevalidationTrigger, type RevocationReason } from '../src/ws/revalidationHook'
+import { recordingAclChangeNotice } from './helpers/webSocketRevalidation'
 import { createAgent } from './helpers/model/resourceWrites'
 
 const AGENT_FIELDS = {
@@ -42,14 +42,13 @@ describeEachProvider('RFC-345 resource ACL revalidation', (harness) => {
   let db: PersistenceDb
   let admin: Actor
   let bobId: string
-  let reasons: RevocationReason[]
+  let notice: ReturnType<typeof recordingAclChangeNotice>
 
   beforeEach(async () => {
     db = harness.db
-    reasons = []
-    registerRevalidationTrigger(async (reason) => {
-      reasons.push(reason)
-    })
+    // RFC-649: the composition announces through the notice it is handed (bootstrap binds it to the WebSocket
+    // revalidation with reason `resource-acl-changed`).
+    notice = recordingAclChangeNotice()
     const owner = await createUser(db, {
       username: 'acl_owner',
       email: 'acl-owner@example.test',
@@ -77,11 +76,6 @@ describeEachProvider('RFC-345 resource ACL revalidation', (harness) => {
     })
   })
 
-  afterEach(() => {
-    // The WS server never booted in this process; leave the hook dormant again.
-    registerRevalidationTrigger(async () => {})
-  })
-
   test('the composition notifies live sockets on every ACL write, whoever calls it', async () => {
     const agent = await createAgent(
       db,
@@ -91,15 +85,20 @@ describeEachProvider('RFC-345 resource ACL revalidation', (harness) => {
       },
     )
     const row = (await readAgentFixtures(db, { id: agent.id }, { limit: 1 }))[0]!
-    await updateResourceAcl(db, admin, 'agent', row, {
-      visibility: 'private',
-      grants: [{ userId: bobId, level: 'read' }],
-      expectedResourceId: agent.id,
-      expectedAclRevision: row.aclRevision,
-    })
-    expect(reasons, 'ACL 写入没有唤醒在线连接 ⇒ 被改档位的人要一直等到自己刷新页面').toContain(
-      'resource-acl-changed',
+    await updateResourceAcl(
+      db,
+      admin,
+      'agent',
+      row,
+      {
+        visibility: 'private',
+        grants: [{ userId: bobId, level: 'read' }],
+        expectedResourceId: agent.id,
+        expectedAclRevision: row.aclRevision,
+      },
+      { notice },
     )
+    expect(notice.count(), 'ACL 写入没有唤醒在线连接 ⇒ 被改档位的人要一直等到自己刷新页面').toBe(1)
   })
 
   test("a caller's own post-commit effect is still run, not replaced by the notification", async () => {
@@ -123,10 +122,10 @@ describeEachProvider('RFC-345 resource ACL revalidation', (harness) => {
         expectedResourceId: agent.id,
         expectedAclRevision: row.aclRevision,
       },
-      { afterCommit: () => void (ownEffect += 1) },
+      { afterCommit: () => void (ownEffect += 1), notice },
     )
     expect(ownEffect).toBe(1)
-    expect(reasons).toContain('resource-acl-changed')
+    expect(notice.count()).toBe(1)
   })
   test('RFC-380 owned writer preserves the caller post-commit effect', async () => {
     const agent = await createAgent(
@@ -138,7 +137,10 @@ describeEachProvider('RFC-345 resource ACL revalidation', (harness) => {
     )
     const row = (await readAgentFixtures(db, { id: agent.id }, { limit: 1 }))[0]!
     let ownEffect = 0
-    await composeOwnedResourceAclEndpoints(composeResourceCatalogFor({ db })).updateResourceAcl(
+    await composeOwnedResourceAclEndpoints(
+      composeResourceCatalogFor({ db }),
+      notice,
+    ).updateResourceAcl(
       admin,
       'agent',
       row,
@@ -151,6 +153,6 @@ describeEachProvider('RFC-345 resource ACL revalidation', (harness) => {
       { afterCommit: () => void (ownEffect += 1) },
     )
     expect(ownEffect).toBe(1)
-    expect(reasons).toContain('resource-acl-changed')
+    expect(notice.count()).toBe(1)
   })
 })

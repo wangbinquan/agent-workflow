@@ -3,6 +3,7 @@ import type { Workflow, WorkflowDefinition, WorkflowValidationResult } from '@ag
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { WORKFLOWS_CHANNEL, workflowsBroadcaster } from '@/ws/broadcaster'
 import { composeProviderResourceAclOperationApplication } from './resourceAcl'
+import type { ResourceAclChangeNotice } from '../application/ports/resourceAclChangeNotice'
 import type { ProviderResourceCatalogComposition } from './providerResourceCatalog'
 import { assertNotBuiltin, excludeBuiltinWorkflows } from '../domain/systemResources'
 import { createWorkflowApplication } from '../application/workflows/workflowApplication'
@@ -51,6 +52,8 @@ export interface WorkflowCatalogCompositionDependencies {
   readonly persistence: WorkflowPersistenceSemantics
   readonly skillContent: SkillContentAvailability
   readonly resourceCatalog: Pick<ProviderResourceCatalogComposition, 'authorization' | 'acl'>
+  /** RFC-649: announced after every committed ACL write. */
+  readonly aclChangeNotice: ResourceAclChangeNotice
 }
 
 export function composeWorkflowCatalogFromAdapters(
@@ -104,6 +107,7 @@ export function composeWorkflowCatalog(
     ...input.resourceCatalog,
     type: 'workflow',
     load: (id) => repository.getAclIdentity(id),
+    aclChangeNotice: input.aclChangeNotice,
     afterUpdated: (workflowId) => {
       workflowsBroadcaster.broadcast(WORKFLOWS_CHANNEL, {
         type: 'workflow.acl.updated',
@@ -189,6 +193,7 @@ export function composeDatabaseWorkflowCatalog(input: {
   readonly db: PersistenceDb
   readonly resourceCatalog: Pick<ProviderResourceCatalogComposition, 'authorization' | 'acl'>
   readonly skillContent: SkillContentAvailability
+  readonly aclChangeNotice: ResourceAclChangeNotice
 }): WorkflowCatalogModule {
   return composeWorkflowCatalog({
     db: input.db,
@@ -199,6 +204,7 @@ export function composeDatabaseWorkflowCatalog(input: {
     }),
     skillContent: input.skillContent,
     resourceCatalog: input.resourceCatalog,
+    aclChangeNotice: input.aclChangeNotice,
   })
 }
 

@@ -15,6 +15,7 @@ import type { PluginOperationContext } from '../public/participants'
 import { createPluginRepository } from '../infrastructure/pluginRepository'
 import { createLocalPluginInstaller } from '../infrastructure/local/localPluginInstaller'
 import { composeProviderResourceAclOperationApplication } from './resourceAcl'
+import type { ResourceAclChangeNotice } from '../application/ports/resourceAclChangeNotice'
 import type { ProviderResourceCatalogComposition } from './providerResourceCatalog'
 import { createPluginOperationDescriptors } from './catalogOperationDescriptors'
 import type { PluginCatalogModule } from '../application/catalogModules'
@@ -47,6 +48,8 @@ export interface PluginCatalogCompositionDependencies extends Omit<
 > {
   readonly db: PersistenceDb
   readonly resourceCatalog: Pick<ProviderResourceCatalogComposition, 'authorization' | 'acl'>
+  /** RFC-649: announced after every committed ACL write. */
+  readonly aclChangeNotice: ResourceAclChangeNotice
 }
 
 export function composePluginCatalogFromAdapters(
@@ -104,6 +107,7 @@ export function composePluginCatalog(
     ...input.resourceCatalog,
     type: 'plugin',
     load: (id) => repository.get(id),
+    aclChangeNotice: input.aclChangeNotice,
     linearizer: {
       runExclusive: (resourceId, task) => input.coordinator.runExclusive(resourceId, task),
       loadById: (resourceId) => repository.get(resourceId),

@@ -35,7 +35,7 @@ import type {
   PresenceLease,
 } from '@/modules/identity-access/public/participants'
 import { createLogger } from '@/platform/logging/logger'
-import { revalidateAllConnections, trackConnection } from '@/ws/connections'
+import { createWebSocketConnections } from '@/ws/connections'
 import type { WsConnectionData } from '@/ws/registry'
 import { buildWebSocketAdapter } from '@/ws/server'
 
@@ -140,6 +140,7 @@ describe('RFC-349 WebSocket provider boundary', () => {
     const adapter = buildWebSocketAdapter({
       realtime: { channels, credentials },
       identityAccess,
+      connections: createWebSocketConnections(),
     })
     let data: WsConnectionData | undefined
     const upgraded = await adapter.tryUpgrade(
@@ -245,12 +246,16 @@ describe('RFC-349 WebSocket provider boundary', () => {
         },
         close() {},
       }) as unknown as ServerWebSocket<WsConnectionData>
-    trackConnection(connection())
-    trackConnection(connection())
+    const connections = createWebSocketConnections({ log: createLogger('rfc349-ws-test') })
+    connections.track(connection())
+    connections.track(connection())
 
-    await expect(
-      revalidateAllConnections({ log: createLogger('rfc349-ws-test') }, 'task-members-changed'),
-    ).resolves.toEqual({ scanned: 2, closedAuth: 0, closedGate: 0, refreshed: 2 })
+    await expect(connections.revalidateAll('task-members-changed')).resolves.toEqual({
+      scanned: 2,
+      closedAuth: 0,
+      closedGate: 0,
+      refreshed: 2,
+    })
     expect(resolutions).toBe(1)
   })
 

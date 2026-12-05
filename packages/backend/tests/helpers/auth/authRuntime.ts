@@ -1,12 +1,12 @@
 // RFC-639 — identity-access's composition root takes no WS import, so `createAuthRuntimeFor` requires the credential
-// revocation callback (the daemon bootstrap passes its WS revalidation hook, the standalone CLI a no-op). Tests that relied
-// on the old default build their runtime here, with that same default.
+// revocation callback (the daemon bootstrap passes its application's WS revalidation, the standalone CLI a no-op).
+// RFC-649: there is no process-wide revalidation left; a runtime built here has no live socket to revalidate, so the
+// default is the CLI's no-op. A case that drives sockets passes its own instance's `revalidation.revoked`.
 import {
   createAuthRuntimeFor,
   type AuthRuntime,
   type CreateAuthRuntimeInput,
 } from '@/modules/identity-access/composition'
-import { triggerRevalidation } from '@/ws/revalidationHook'
 
 export function createTestAuthRuntime(
   input: Omit<CreateAuthRuntimeInput, 'onCredentialRevoked'> &
@@ -14,6 +14,6 @@ export function createTestAuthRuntime(
 ): AuthRuntime {
   return createAuthRuntimeFor({
     ...input,
-    onCredentialRevoked: input.onCredentialRevoked ?? ((reason) => triggerRevalidation(reason)),
+    onCredentialRevoked: input.onCredentialRevoked ?? (() => undefined),
   })
 }

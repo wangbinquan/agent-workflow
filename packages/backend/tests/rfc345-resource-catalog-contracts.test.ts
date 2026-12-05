@@ -2157,7 +2157,8 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
     expect(update).toBeGreaterThan(builtinGuard)
     expect(afterUpdated).toBeGreaterThan(update)
     expect(aclApplication).toContain('deps.linearizer.runExclusive')
-    expect(aclComposition).toContain("triggerRevalidation('resource-acl-changed')")
+    // RFC-649: the composition announces through the notice it is handed; bootstrap binds the reason.
+    expect(aclComposition).toContain('input.aclChangeNotice.aclChanged()')
     expect(aclComposition).toContain('assertNotBuiltin(input.type, row)')
 
     for (const retired of ['Agent', 'Skill', 'Plugin', 'Workflow', 'Workgroup']) {

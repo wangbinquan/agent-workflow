@@ -30,6 +30,7 @@ import { buildWebSocketAdapter } from '../src/ws/server'
 import { resetBroadcastersForTests } from '../src/ws/broadcaster'
 import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import { composeTestProviderRealtimeRuntime } from './helpers/realtimeRuntime'
+import { createWebSocketConnections } from '@/ws/connections'
 
 const DAEMON_TOKEN = 'd'.repeat(64)
 
@@ -46,6 +47,7 @@ async function buildHarness(harness: ProviderDatabaseHarness): Promise<Harness> 
   const db = harness.db
   const identityAccess = createIdentityAccessRuntime({ db })
   const ws = buildWebSocketAdapter({
+    connections: createWebSocketConnections(),
     realtime: composeTestProviderRealtimeRuntime({
       daemonToken: DAEMON_TOKEN,
       binding: harness.applicationBinding,

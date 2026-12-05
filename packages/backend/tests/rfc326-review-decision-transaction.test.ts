@@ -77,12 +77,12 @@ import {
 import { DomainError } from '../src/platform/errors/domainErrors'
 import { runGit } from '../src/platform/execution/local/gitProcess'
 import { TASK_CHANNEL, taskBroadcaster } from '../src/ws/broadcaster'
-import { registerRevalidationTrigger } from '../src/ws/revalidationHook'
 import { recordStatements } from './helpers/statementRecorder'
 import {
   installCommittedEventDeliveryHarness,
   type CommittedEventDeliveryTestHarness,
 } from './helpers/committedEventHarness'
+import { QUIET_MEMBERSHIP_REALTIME } from './helpers/webSocketRevalidation'
 
 const NOW = 1_700_000_000_000
 const BODY =
@@ -676,7 +676,6 @@ describe('RFC-326 AC-20 — membership changes and rollback-bearing decisions', 
   let ev: ReturnType<typeof taskEvents>
   afterEach(() => {
     ev?.stop()
-    registerRevalidationTrigger(async () => {})
     f?.cleanup()
   })
 
@@ -689,6 +688,7 @@ describe('RFC-326 AC-20 — membership changes and rollback-bearing decisions', 
       f.db,
       taskExecutionParticipants,
       composeCollaborationTaskRolePolicy(),
+      QUIET_MEMBERSHIP_REALTIME,
       actorFor(f.owner),
       { id: f.taskId, ownerUserId: f.owner },
       { members: [] },
@@ -717,6 +717,7 @@ describe('RFC-326 AC-20 — membership changes and rollback-bearing decisions', 
       f.db,
       taskExecutionParticipants,
       composeCollaborationTaskRolePolicy(),
+      QUIET_MEMBERSHIP_REALTIME,
       actorFor(f.owner),
       { id: f.taskId, ownerUserId: f.owner },
       { members: [] },
@@ -771,6 +772,7 @@ describe('RFC-326 AC-20 — membership changes and rollback-bearing decisions', 
       f.db,
       taskExecutionParticipants,
       composeCollaborationTaskRolePolicy(),
+      QUIET_MEMBERSHIP_REALTIME,
       actorFor(f.owner),
       staleRow,
       {
@@ -781,6 +783,7 @@ describe('RFC-326 AC-20 — membership changes and rollback-bearing decisions', 
       f.db,
       taskExecutionParticipants,
       composeCollaborationTaskRolePolicy(),
+      QUIET_MEMBERSHIP_REALTIME,
       actorFor(f.owner),
       staleRow,
       {
@@ -806,22 +809,26 @@ describe('RFC-326 AC-20 — membership changes and rollback-bearing decisions', 
 
   test('updateTaskMembers: the WS revalidation runs after the task lock is released', async () => {
     f = await buildFixture()
-    const seen: Array<{ reason: string; lockHeld: boolean }> = []
-    registerRevalidationTrigger(async (reason) => {
-      if (reason === undefined) throw new Error('expected targeted task-members revalidation')
-      seen.push({ reason, lockHeld: __hasTaskReviewMutationQueueForTesting(f.taskId) })
-    })
+    const seen: Array<{ lockHeld: boolean }> = []
+    // RFC-649: collaboration announces through the port it is handed; bootstrap binds it to the awaited
+    // WebSocket revalidation with reason `task-members-changed`.
+    const realtime = {
+      async membersChanged() {
+        seen.push({ lockHeld: __hasTaskReviewMutationQueueForTesting(f.taskId) })
+      },
+    }
     await updateTaskMembers(
       f.db,
       taskExecutionParticipants,
       composeCollaborationTaskRolePolicy(),
+      realtime,
       actorFor(f.owner),
       { id: f.taskId, ownerUserId: f.owner },
       {
         members: [{ userId: f.member, role: 'observer' }],
       },
     )
-    expect(seen).toEqual([{ reason: 'task-members-changed', lockHeld: false }])
+    expect(seen).toEqual([{ lockHeld: false }])
     expect(await hasActingMembership(f.db, f.taskId, f.member)).toBe(false)
   })
 })
@@ -951,7 +958,6 @@ describe('RFC-326 AC-17 (multi-document) — one transaction, and the second arc
 describe('RFC-326 AC-20 (impl gate) — the role written at the commit point is the fresh one', () => {
   let f: Fixture
   afterEach(() => {
-    registerRevalidationTrigger(async () => {})
     f?.cleanup()
   })
 
@@ -963,6 +969,7 @@ describe('RFC-326 AC-20 (impl gate) — the role written at the commit point is 
       f.db,
       taskExecutionParticipants,
       composeCollaborationTaskRolePolicy(),
+      QUIET_MEMBERSHIP_REALTIME,
       actorFor(f.owner),
       { id: f.taskId, ownerUserId: f.owner },
       { ownerUserId: f.extraUser },
@@ -1006,15 +1013,18 @@ describe('RFC-326 AC-20 (impl gate) — the role written at the commit point is 
       release = resolve
     })
     let calls = 0
-    registerRevalidationTrigger(async () => {
-      calls += 1
-      if (calls === 1) await gate // the first request blocks OUTSIDE the lock
-    })
+    const realtime = {
+      async membersChanged() {
+        calls += 1
+        if (calls === 1) await gate // the first request blocks OUTSIDE the lock
+      },
+    }
     // A → extraUser (owner); A stays as a collaborator.
     const first = updateTaskMembers(
       f.db,
       taskExecutionParticipants,
       composeCollaborationTaskRolePolicy(),
+      realtime,
       actorFor(f.owner),
       { id: f.taskId, ownerUserId: f.owner },
       { ownerUserId: f.extraUser },
@@ -1026,6 +1036,7 @@ describe('RFC-326 AC-20 (impl gate) — the role written at the commit point is 
       f.db,
       taskExecutionParticipants,
       composeCollaborationTaskRolePolicy(),
+      realtime,
       actorFor(f.extraUser),
       { id: f.taskId, ownerUserId: f.extraUser },
       {

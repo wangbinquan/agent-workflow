@@ -2,6 +2,7 @@ import type { SubjectTaskReferencePort } from './required-ports'
 import type { Agent } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { composeProviderResourceAclOperationApplication } from './resourceAcl'
+import type { ResourceAclChangeNotice } from '../application/ports/resourceAclChangeNotice'
 import type { ProviderResourceCatalogComposition } from './providerResourceCatalog'
 import { assertNotBuiltin, excludeBuiltinAgents } from '../domain/systemResources'
 import { createAgentApplication } from '../application/agents/agentApplication'
@@ -39,6 +40,8 @@ export interface AgentCatalogCompositionDependencies {
   readonly resourceCatalog: Pick<ProviderResourceCatalogComposition, 'authorization' | 'acl'>
   readonly importQueries: AgentImportQueries
   readonly resourceIntegrityQueries: AgentResourceIntegrityQueries
+  /** RFC-649: announced after every committed ACL write. */
+  readonly aclChangeNotice: ResourceAclChangeNotice
 }
 
 export function composeAgentCatalogFromAdapters(
@@ -93,6 +96,7 @@ export function composeAgentCatalog(
       ...input.resourceCatalog,
       type: 'agent',
       load: (id) => repository.get(id),
+      aclChangeNotice: input.aclChangeNotice,
     },
   )
   return composeAgentCatalogFromAdapters({
@@ -116,6 +120,7 @@ export function composeDatabaseAgentCatalog(input: {
   readonly runtimeProfiles: AgentRuntimeProfileLookup
   readonly importQueries: AgentImportQueries
   readonly resourceIntegrityQueries: AgentResourceIntegrityQueries
+  readonly aclChangeNotice: ResourceAclChangeNotice
 }): AgentCatalogModule {
   return composeAgentCatalog({
     db: input.db,
@@ -128,5 +133,6 @@ export function composeDatabaseAgentCatalog(input: {
     resourceCatalog: input.resourceCatalog,
     importQueries: input.importQueries,
     resourceIntegrityQueries: input.resourceIntegrityQueries,
+    aclChangeNotice: input.aclChangeNotice,
   })
 }

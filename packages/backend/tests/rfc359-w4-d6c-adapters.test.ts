@@ -25,6 +25,7 @@ import {
 } from '@/modules/digital-employee/domain/model'
 import { composeForeignResourceAclFor } from '@/modules/resource-catalog/composition/resourceAcl'
 import { describeEachProvider } from './helpers/eachProvider'
+import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
 
 const NOW = 1_700_000_000_000
 
@@ -526,6 +527,7 @@ describeEachProvider(
       const ownerB = await seedUser(db)
       const reader = await seedUser(db)
       const definitions = composeForeignResourceAclFor({
+        aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
         db,
         identity: store.resourceAclIdentities.employeeDefinition,
       })
@@ -604,6 +606,7 @@ describeEachProvider(
 
       // 岗位模版：目标 owner 只在另一个类型版本下有同名 → 转移成功；同分区撞名 → 409。
       const templates = composeForeignResourceAclFor({
+        aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
         db,
         identity: store.resourceAclIdentities.employeeJobTemplate,
       })
@@ -648,6 +651,7 @@ describeEachProvider(
 
       // 工具没有 owner+name 唯一索引：换 owner 不做撞名判定。
       const tools = composeForeignResourceAclFor({
+        aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
         db,
         identity: store.resourceAclIdentities.employeeTool,
       })

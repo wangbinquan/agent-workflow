@@ -22,6 +22,7 @@ import type { McpCatalogResource } from '../../src/modules/resource-catalog/publ
 import { ResourceOperationCoordinator } from '../../src/modules/resource-catalog/infrastructure/resourceOperationCoordinator'
 import type { McpClosureQuery } from './mcpClosure'
 import { monotonicNow } from '../../src/platform/contracts/monotonicNow'
+import { QUIET_ACL_CHANGE_NOTICE } from './webSocketRevalidation'
 
 export interface McpCatalogTestBinding {
   readonly catalog: McpCatalogModule
@@ -195,6 +196,7 @@ export function composeMcpServiceBindingForTest(
   })
   const clock = Object.freeze({ next: async (mcp: Mcp) => monotonicNow(mcp.updatedAt) })
   const acl = composeProviderResourceAclOperationApplication<McpOperationContext, 'mcp', Mcp>({
+    aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
     ...resourceCatalog,
     type: 'mcp',
     load: (id) => repository.get(id),

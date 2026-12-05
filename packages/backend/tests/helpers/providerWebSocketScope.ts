@@ -88,6 +88,9 @@ export function describeEachProviderWebSocketApplication(
             : { redactTaskEventPayload: overrides.redactTaskEventPayload }),
         })
         const ws = buildWebSocketAdapter({
+          // RFC-649: the application's own connection instance, so its write points (ACL, members, credential
+          // revocations over HTTP) revalidate the sockets this listener accepts — same reason as identityAccess.
+          connections: opened.webSocket.connections,
           realtime,
           identityAccess: opened.identityAccess,
         })

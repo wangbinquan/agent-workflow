@@ -58,6 +58,7 @@ import { createFileSkillContentBinding } from '@/modules/resource-catalog/compos
 import { createLocalPluginInstaller } from '@/modules/resource-catalog/composition/pluginOperations'
 import { taskKnowledgeQueriesFor } from './taskKnowledge'
 import { createRepositoryIdentityQueries } from '@/modules/source-control/infrastructure/repositoryIdentityQueries'
+import { QUIET_ACL_CHANGE_NOTICE, QUIET_MEMBERSHIP_REALTIME } from './webSocketRevalidation'
 
 function unused<T>(name: string): T {
   return new Proxy(
@@ -91,6 +92,7 @@ export function taskBundleInput(
   const identityAccess = createIdentityAccessRuntime({ db })
   const runtimeRegistry = composeRuntimeRegistryOperations(db)
   const resourceCatalog = composeDaemonResourceCatalogModules({
+    aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
     db,
     // RFC-525: the standalone deployment's binding and installer (what the standalone daemon passes).
     skillContent: createFileSkillContentBinding(db, appHome),
@@ -119,6 +121,7 @@ export function taskBundleInput(
   const distill = createSqliteMemoryDistillEnqueuer(db, distillPolicy)
   const distillRequests: Parameters<typeof distill.enqueue>[0][] = []
   const input: DaemonTaskExecutionInput = {
+    taskMembershipRealtime: QUIET_MEMBERSHIP_REALTIME,
     ...epoch2RuntimeTestPorts(db),
     db,
     terminalWorkspacePrune: neverPruneTerminalWorkspaces,

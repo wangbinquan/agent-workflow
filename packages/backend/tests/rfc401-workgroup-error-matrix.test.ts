@@ -40,6 +40,7 @@ import { agentFixture } from './helpers/model'
 import { commitResourcePackageForTest } from './helpers/resourcePackageApply'
 import { buildPackagePreview } from './helpers/resourcePackageProvider'
 import { composeStandaloneIntentApply } from './helpers/intentApply'
+import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
 
 const OWNER = 'rfc401-a3b-owner'
 const OTHER = 'rfc401-a3b-other'
@@ -173,6 +174,7 @@ describeEachProvider('RFC-401 A3b workgroup error matrix', (harness) => {
   }
   const catalog = () =>
     composeWorkgroupCatalog({
+      aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
       db,
       taskReferences: composeSubjectTaskReferencePort,
       resourceCatalog: composeResourceCatalogFor({ db }),

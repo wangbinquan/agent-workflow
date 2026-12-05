@@ -12,7 +12,7 @@
 //   P2-1 `authority.changed` 同样忽略返回 0 ⇒ 失权通知静默丢失。
 //   P2-2 建号时系统默认 grant 与操作者显式勾选合并归因 ⇒ 审计谎报"管理员显式授予"。
 
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import { resolve } from 'node:path'
 import { readFileSync } from 'node:fs'
 import type { ServerWebSocket } from 'bun'
@@ -26,12 +26,7 @@ import {
   type IdentityAccessWsBinding,
 } from '../src/ws/registry'
 import { buildWebSocketAdapter } from '../src/ws/server'
-import {
-  WS_CLOSE_NOT_VISIBLE,
-  resetConnectionsForTest,
-  revalidateAllConnections,
-  trackConnection,
-} from '../src/ws/connections'
+import { WS_CLOSE_NOT_VISIBLE } from '../src/ws/connections'
 import { createUser } from './helpers/userFixture'
 import { createSession } from './helpers/auth/sessionStore'
 
@@ -50,6 +45,7 @@ import {
   STUB_REALTIME_RUNTIME,
   stubRealtimeCredential,
 } from './helpers/realtimeRuntime'
+import { createWebSocketConnections } from '@/ws/connections'
 
 function seedUser(db: ReturnType<typeof createInMemoryDb>, id: string, role = 'admin'): void {
   db.$client
@@ -82,6 +78,7 @@ function fakeWs(
 ): { ws: ServerWebSocket<WsConnectionData>; sent: unknown[] } {
   const sent: unknown[] = []
   const data: WsConnectionData = {
+    lifecycle: createWebSocketConnections(),
     channel: { kind: 'presence' },
     actor,
     ...identity,
@@ -117,7 +114,11 @@ describe('RFC-312 实现门 —— presence 计数不得因关闭时序泄漏', 
     const identityAccess = composeIdentityAccess(db)
     const { getUserPresence } = identityAccess
     const realtime = composeTestSqliteRealtimeRuntime({ db, identityAccess })
-    const adapter = buildWebSocketAdapter({ realtime, identityAccess })
+    const adapter = buildWebSocketAdapter({
+      connections: createWebSocketConnections(),
+      realtime,
+      identityAccess,
+    })
     const identity = await admitWsIdentity(identityAccess, 'ghost')
     const { ws } = fakeWs(identity.actor, undefined, identity)
 
@@ -245,10 +246,6 @@ describe('RFC-312 实现门 —— 单调时钟必须真的接的是单调源', 
 })
 
 describe('RFC-312 实现门 —— 撤权拒绝链必须有行为锁', () => {
-  afterEach(() => {
-    resetConnectionsForTest()
-  })
-
   // P2-9。原有用例只断言 spec 上 `rerunUpgradeGate === true`，那是**声明**不是行为：
   // 若有人给 presence 加一条"跳过复核"的捷径，那条断言照样绿。这里真的跑一遍
   // 「已有订阅 → 删除 grant → 复核 → 4403」，并带正向对照（有权限时不关）。
@@ -278,7 +275,9 @@ describe('RFC-312 实现门 —— 撤权拒绝链必须有行为锁', () => {
       header: () => null,
     })
     const closes: Array<{ code: number; reason: string }> = []
+    const connections = createWebSocketConnections({ log })
     const data: WsConnectionData = {
+      lifecycle: connections,
       channel: { kind: 'presence' },
       actor: identity.actor,
       authority: identity.authority,
@@ -297,10 +296,10 @@ describe('RFC-312 实现门 —— 撤权拒绝链必须有行为锁', () => {
       send: (p: string) => p.length,
       close: (code: number, reason: string) => closes.push({ code, reason }),
     } as unknown as ServerWebSocket<WsConnectionData>
-    trackConnection(ws)
+    connections.track(ws)
 
     // 正向对照：持有该权限时，复核**不得**关掉它。
-    const before = await revalidateAllConnections({ log }, 'user-patched')
+    const before = await connections.revalidateAll('user-patched')
     expect(closes).toEqual([])
     expect(before.closedGate).toBe(0)
 
@@ -308,7 +307,7 @@ describe('RFC-312 实现门 —— 撤权拒绝链必须有行为锁', () => {
     db.$client
       .query(`DELETE FROM user_permission_grants WHERE user_id = ? AND permission = ?`)
       .run(user.id, 'users:presence')
-    const after = await revalidateAllConnections({ log }, 'user-patched')
+    const after = await connections.revalidateAll('user-patched')
     expect(after.closedGate).toBe(1)
     expect(closes).toEqual([{ code: WS_CLOSE_NOT_VISIBLE, reason: 'permission-required' }])
   })

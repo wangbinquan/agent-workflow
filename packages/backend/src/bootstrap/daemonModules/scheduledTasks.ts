@@ -4,7 +4,7 @@ import { composeScheduledTaskRuntimeFor } from '@/modules/integration/compositio
 import { composeIntegrationTriggerSnapshots } from '@/modules/resource-catalog/composition/integrationTrigger'
 import { assertNotBuiltin } from '@/modules/resource-catalog/public/types'
 import { assertWorkflowSnapshotLaunchable } from '@/modules/resource-catalog/composition/agentLaunchResources'
-import { triggerRevalidation } from '@/ws/revalidationHook'
+import type { WebSocketRevalidation } from '@/ws/revalidationHook'
 
 /** RFC-381: save and dispatch admission use the same candidate-aware launch gate. */
 export function composeDaemonScheduledTaskModules(input: {
@@ -12,6 +12,8 @@ export function composeDaemonScheduledTaskModules(input: {
   readonly assertAgentIntegrity: Parameters<
     typeof composeScheduledTaskRuntimeFor
   >[0]['validation']['assertAgentIntegrity']
+  /** RFC-649: the application's WebSocket revalidation (a schedule ACL write wakes live sockets). */
+  readonly revalidation: Pick<WebSocketRevalidation, 'revoked'>
 }) {
   const resourceSnapshots = composeIntegrationTriggerSnapshots(
     { assertNotBuiltin },
@@ -26,7 +28,7 @@ export function composeDaemonScheduledTaskModules(input: {
       ) => assertWorkflowSnapshotLaunchable(input.db, workflow),
       assertAgentIntegrity: input.assertAgentIntegrity,
     }),
-    resourceAclChanged: () => triggerRevalidation('resource-acl-changed'),
+    resourceAclChanged: () => input.revalidation.revoked('resource-acl-changed'),
   })
   return Object.freeze({ resourceSnapshots, scheduledTaskRuntime })
 }

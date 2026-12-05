@@ -28,6 +28,7 @@ import type { SkillZipImportParticipant } from '../application/skills/operationC
 import type { SkillLifecycleContentStore } from '../application/skills/lifecycleContentStore'
 import type { SkillDeletionContentStore } from '../application/skills/deletionContentStore'
 import type { SkillCatalogModule } from '../application/catalogModules'
+import type { ResourceAclChangeNotice } from '../application/ports/resourceAclChangeNotice'
 
 export interface SkillCatalogCompositionDependencies {
   readonly db: PersistenceDb
@@ -45,6 +46,8 @@ export interface SkillCatalogCompositionDependencies {
    * resource-catalog 不能自己去取。
    */
   readonly restoreMembership: SkillRestoreMembershipPort
+  /** RFC-649: announced after every committed ACL write. */
+  readonly aclChangeNotice: ResourceAclChangeNotice
 }
 
 type SkillAclOperationApplication = Parameters<typeof createSkillOperationDescriptors>[6]
@@ -130,6 +133,7 @@ export function composeSkillCatalog(
     db: input.db,
     type: 'skill',
     load: (id) => repository.get(id),
+    aclChangeNotice: input.aclChangeNotice,
   })
   return composeSkillCatalogFromAdapters({
     repository,

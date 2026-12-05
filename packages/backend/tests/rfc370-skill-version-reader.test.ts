@@ -32,6 +32,7 @@ import { sha256Hex } from '@/platform/contracts/hash'
 import { describeEachProvider } from './helpers/eachProvider'
 import { admitTestDirectAuthority } from './helpers/identityAccessAuthority'
 import { standaloneSkillCatalogContent } from './helpers/resourceCatalog'
+import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
 
 function barrier() {
   let release!: () => void
@@ -114,6 +115,7 @@ describeEachProvider('RFC-370 skill version reader', (harness) => {
       },
     }
     const catalog = composeSkillCatalog({
+      aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
       ...standaloneSkillCatalogContent({ appHome: unused, versionReader: reader }),
       db: harness.db,
       appHome: unused,
@@ -168,6 +170,7 @@ describeEachProvider('RFC-370 skill version reader', (harness) => {
       },
     }
     const catalog = composeSkillCatalog({
+      aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
       ...standaloneSkillCatalogContent({
         appHome: join(appHome, 'absent-home'),
         versionReader: reader,

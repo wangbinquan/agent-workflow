@@ -42,6 +42,7 @@ import {
   getMcpByIdForTest as getMcpById,
   type McpCatalogTestBinding as McpServiceBinding,
 } from './helpers/mcpServiceBinding'
+import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
 
 const tempDirs: string[] = []
 
@@ -58,6 +59,7 @@ const actor = buildActor({
 
 function mcpBinding(db: PersistenceDb): McpServiceBinding {
   const catalog = composeMcpCatalog({
+    aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
     db,
     coordinator: new ResourceOperationCoordinator(),
     nextMutationTimestamp: async (mcp) => mcp.updatedAt + 1,

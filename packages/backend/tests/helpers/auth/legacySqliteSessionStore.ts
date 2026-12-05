@@ -16,7 +16,6 @@ import { ulid } from 'ulid'
 import { SESSION_TOKEN_PREFIX } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
-import { triggerRevalidation } from '@/ws/revalidationHook'
 import { sha256Hex } from '@/platform/contracts/hash'
 
 /** 7 days by default — matches design.md §R4. */
@@ -192,8 +191,7 @@ export async function revokeSession(
 ): Promise<void> {
   const { userSessions } = tablesOf(db)
   await db.update(userSessions).set({ revokedAt: now }).where(eq(userSessions.id, sessionId))
-  // RFC-212 — close any live WS the revoked session opened. After the write.
-  triggerRevalidation('session-revoked')
+  // RFC-649: this legacy test store has no WebSocket instance (see legacySqlitePatStore.revokePat).
 }
 
 export async function revokeAllSessionsForUser(
@@ -206,9 +204,7 @@ export async function revokeAllSessionsForUser(
     .update(userSessions)
     .set({ revokedAt: now })
     .where(and(eq(userSessions.userId, userId), isNull(userSessions.revokedAt)))
-  // RFC-212 — the bulk path (change-password / "log out other sessions") does
-  // NOT go through revokeSession, so it needs its own trigger.
-  triggerRevalidation('sessions-revoked-bulk')
+  // RFC-649: no WebSocket instance here (see revokeSession).
 }
 
 export async function sweepExpiredSessions(

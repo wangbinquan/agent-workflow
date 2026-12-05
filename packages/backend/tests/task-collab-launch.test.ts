@@ -29,7 +29,7 @@ import {
   tasksListBroadcaster,
   type TasksListBroadcastContext,
 } from '../src/ws/broadcaster'
-import { registerRevalidationTrigger } from '../src/ws/revalidationHook'
+import { QUIET_MEMBERSHIP_REALTIME } from './helpers/webSocketRevalidation'
 
 function actorFor(id: string, role: 'admin' | 'user'): Actor {
   return buildActor({
@@ -209,6 +209,7 @@ describeEachProvider('taskCollab — RFC-099 membership model', (harness) => {
         db,
         taskExecutionParticipants,
         composeCollaborationTaskRolePolicy(),
+        QUIET_MEMBERSHIP_REALTIME,
         actorFor(carol, 'user'),
         task,
         {
@@ -221,6 +222,7 @@ describeEachProvider('taskCollab — RFC-099 membership model', (harness) => {
       db,
       taskExecutionParticipants,
       composeCollaborationTaskRolePolicy(),
+      QUIET_MEMBERSHIP_REALTIME,
       actorFor(bob, 'user'),
       task,
       {
@@ -269,6 +271,7 @@ describeEachProvider('taskCollab — RFC-099 membership model', (harness) => {
       db,
       taskExecutionParticipants,
       composeCollaborationTaskRolePolicy(),
+      QUIET_MEMBERSHIP_REALTIME,
       actorFor(admin, 'admin'),
       task,
       {
@@ -298,12 +301,15 @@ describeEachProvider('taskCollab — RFC-099 membership model', (harness) => {
       markRevalidationStarted = resolve
     })
     const order: string[] = []
-    registerRevalidationTrigger(async () => {
-      order.push('revalidation-start')
-      markRevalidationStarted()
-      await revalidation
-      order.push('revalidation-finished')
-    })
+    // RFC-649: collaboration awaits the port it is handed before the audience broadcast.
+    const realtime = {
+      async membersChanged() {
+        order.push('revalidation-start')
+        markRevalidationStarted()
+        await revalidation
+        order.push('revalidation-finished')
+      },
+    }
     let context: TasksListBroadcastContext | undefined
     const unsubscribe = tasksListBroadcaster.subscribe(
       TASKS_LIST_CHANNEL,
@@ -318,6 +324,7 @@ describeEachProvider('taskCollab — RFC-099 membership model', (harness) => {
         db,
         taskExecutionParticipants,
         composeCollaborationTaskRolePolicy(),
+        realtime,
         actorFor(bob, 'user'),
         { id: 'task-audience', ownerUserId: bob },
         { ownerUserId: dave, members: [] },
@@ -335,7 +342,6 @@ describeEachProvider('taskCollab — RFC-099 membership model', (harness) => {
       }
     } finally {
       unsubscribe()
-      registerRevalidationTrigger(async () => {})
     }
   })
 
@@ -355,6 +361,7 @@ describeEachProvider('taskCollab — RFC-099 membership model', (harness) => {
         db,
         taskExecutionParticipants,
         composeCollaborationTaskRolePolicy(),
+        QUIET_MEMBERSHIP_REALTIME,
         actorFor(bob, 'user'),
         task,
         {
@@ -367,6 +374,7 @@ describeEachProvider('taskCollab — RFC-099 membership model', (harness) => {
         db,
         taskExecutionParticipants,
         composeCollaborationTaskRolePolicy(),
+        QUIET_MEMBERSHIP_REALTIME,
         actorFor(bob, 'user'),
         task,
         {

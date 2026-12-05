@@ -56,6 +56,7 @@ import {
   STUB_REALTIME_RUNTIME,
   stubRealtimeCredential,
 } from './helpers/realtimeRuntime'
+import { createWebSocketConnections } from '@/ws/connections'
 
 // RFC-222: build a REALISTIC actor (permissions resolved from the role
 // baseline) — the memory-distill-jobs gate is now a double-check (identity AND
@@ -79,6 +80,7 @@ function makeFakeWs(
 } {
   const sent: unknown[] = []
   const data: WsConnectionData = {
+    lifecycle: createWebSocketConnections(),
     channel: { kind: 'tasks-list' },
     actor,
     authority: TEST_DIRECT_AUTHORITY,

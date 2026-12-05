@@ -7,6 +7,7 @@ import type { WsConnectionData } from '@/ws/registry'
 import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
 import { describeEachProvider } from './helpers/eachProvider'
 import { composeTestProviderRealtimeRuntime } from './helpers/realtimeRuntime'
+import { createWebSocketConnections } from '@/ws/connections'
 
 // RFC-359 AC-6：这条不需要 server、也不需要应用——它直接调 `adapter.handlers.message`。
 // 所以用 `describeEachProvider` 就够，实时运行时按 provider 判别式分派。
@@ -15,6 +16,7 @@ describeEachProvider('RFC-338 WebSocket responsiveness control frame', (harness)
     const db = harness.db
     const identityAccess = createIdentityAccessRuntime({ db })
     const adapter = buildWebSocketAdapter({
+      connections: createWebSocketConnections(),
       realtime: composeTestProviderRealtimeRuntime({
         daemonToken: 'd'.repeat(64),
         binding: harness.applicationBinding,

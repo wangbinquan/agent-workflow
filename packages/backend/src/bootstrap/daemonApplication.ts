@@ -160,8 +160,7 @@ import {
   type ProviderAppCompositionInput,
 } from '@/server'
 import { buildWebSocketAdapter } from '@/ws/server'
-import { triggerAuthorityRevalidation } from '@/ws/revalidationHook'
-import { triggerRevalidation } from '@/ws/revalidationHook'
+import { createWebSocketConnections } from '@/ws/connections'
 import { PRESENCE_CHANNEL, presenceBroadcaster } from '@/ws/broadcaster'
 import { composeDaemonRealtimePolicy } from '@/bootstrap/daemonRealtimePolicy'
 import type {
@@ -396,6 +395,9 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
     repoImportOwnerUserId: (batchId) => batchOwnerUserId(repositoryBatchImports, batchId),
     redactTaskEventPayload: redactEventPayload,
   })
+  // RFC-649: the application's one WebSocket connection set; every write point below and the adapter share it.
+  const webSocketConnections = createWebSocketConnections()
+  const realtimeRevalidation = webSocketConnections.revalidation
   const selectedCore = composeDaemonProviderCore({
     daemonToken: input.token,
     db: input.db,
@@ -405,10 +407,10 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
     appHome: input.appHome,
     secretBox: input.secretBox,
     realtimePolicy,
-    onCredentialRevoked: triggerRevalidation,
+    onCredentialRevoked: (reason) => realtimeRevalidation.revoked(reason),
     identityEvents: {
       authorityRevisionChanged({ userId, revision, onFailure }) {
-        triggerAuthorityRevalidation(userId, revision, onFailure)
+        realtimeRevalidation.authorityChanged(userId, revision, onFailure)
       },
     },
     presenceProjection: {
@@ -477,6 +479,7 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
       reconcileDurableIntents: () => mcpRuntimeTests.reconcileDurableIntents(),
     },
     mcpProbe,
+    aclChangeNotice: { aclChanged: () => realtimeRevalidation.revoked('resource-acl-changed') },
   })
   const {
     resourceCatalog,
@@ -535,6 +538,9 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
     content,
     historyRestrictions: nodeRunHistoryRestrictions,
     terminalWorkspacePrune,
+    taskMembershipRealtime: {
+      membersChanged: () => realtimeRevalidation.revokedAndWait('task-members-changed'),
+    },
     appHome: input.appHome,
     configPath: input.configPath,
     secretBox: input.secretBox,
@@ -618,6 +624,7 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
     db: input.db,
     assertAgentIntegrity: (agentIds) =>
       agentResourceIntegrity.launch.assertUsable({ rootAgentIds: agentIds }),
+    revalidation: realtimeRevalidation,
   })
   const { scheduledTaskRuntime } = scheduledTaskModules
   const integrationIdentityAccess = Object.freeze({
@@ -1005,6 +1012,7 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
   const webSocket = buildWebSocketAdapter({
     realtime: core.realtime,
     identityAccess: core.identityAccess,
+    connections: webSocketConnections,
   })
   const runtime: DaemonApplicationRuntime<P> = Object.freeze({
     taskExecution: taskExecutionProvider,

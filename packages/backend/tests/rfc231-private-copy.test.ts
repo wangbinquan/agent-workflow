@@ -55,6 +55,7 @@ import {
   copyWorkgroup,
   createWorkgroup,
 } from './helpers/model/resourceWrites'
+import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
 
 const BACKEND_SRC = resolve(import.meta.dir, '..', 'src')
 const FAKE_NPM = resolve(import.meta.dir, 'fixtures', 'fake-npm.ts')
@@ -112,6 +113,7 @@ async function grant(
 
 function mcpBinding(db: PersistenceDb, principal: Actor): McpServiceBinding {
   const catalog = composeMcpCatalog({
+    aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
     db,
     coordinator: new ResourceOperationCoordinator(),
     nextMutationTimestamp: async (mcp) => mcp.updatedAt + 1,

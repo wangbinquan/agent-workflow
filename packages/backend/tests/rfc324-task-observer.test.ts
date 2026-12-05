@@ -35,6 +35,7 @@ import {
   updateTaskMembers,
 } from '@/modules/collaboration/infrastructure/taskCollab'
 import { ForbiddenError } from '../src/platform/errors/domainErrors'
+import { QUIET_MEMBERSHIP_REALTIME } from './helpers/webSocketRevalidation'
 
 const NOW = 1_700_000_000_000
 
@@ -204,6 +205,7 @@ describeEachProvider('RFC-324 —— 任务观察者档', (harness) => {
       db,
       taskExecutionParticipants,
       composeCollaborationTaskRolePolicy(),
+      QUIET_MEMBERSHIP_REALTIME,
       actorFor(owner),
       row(),
       {
@@ -227,6 +229,7 @@ describeEachProvider('RFC-324 —— 任务观察者档', (harness) => {
       db,
       taskExecutionParticipants,
       composeCollaborationTaskRolePolicy(),
+      QUIET_MEMBERSHIP_REALTIME,
       actorFor(owner),
       row(),
       {
@@ -248,6 +251,7 @@ describeEachProvider('RFC-324 —— 任务观察者档', (harness) => {
       db,
       taskExecutionParticipants,
       composeCollaborationTaskRolePolicy(),
+      QUIET_MEMBERSHIP_REALTIME,
       actorFor(owner),
       row(),
       {

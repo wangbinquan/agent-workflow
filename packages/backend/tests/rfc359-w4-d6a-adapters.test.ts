@@ -22,6 +22,7 @@ import { createDevelopmentAdapterStore } from '@/modules/integration/infrastruct
 import { composeForeignResourceAclFor } from '@/modules/resource-catalog/composition/resourceAcl'
 import { composeResourceCatalogFor } from '@/modules/resource-catalog/composition/providerResourceCatalog'
 import { describeEachProvider } from './helpers/eachProvider'
+import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
 
 const NOW = 1_700_000_000_000
 
@@ -278,7 +279,11 @@ describeEachProvider('RFC-359 W4-D6a —— development adapter 链与 foreign-o
       { userId: nextOwner, actorHasScriptsAuthor: true },
       { name: 'shared', content: content(), now: NOW },
     )
-    const acl = composeForeignResourceAclFor({ db, identity: store.resourceAclIdentity })
+    const acl = composeForeignResourceAclFor({
+      aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
+      db,
+      identity: store.resourceAclIdentity,
+    })
     const ownerActor = actorOf(owner)
     const row = { id: created.id, ownerUserId: owner, visibility: 'private' as const }
 

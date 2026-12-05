@@ -11,7 +11,7 @@ import {
   composeTaskClarifyDirectiveRouteOperations,
 } from '@/modules/collaboration/composition'
 import { epoch2RuntimeTestPorts } from './epoch2RuntimePorts'
-import { o2Ports, withO2Closure } from './o2Closure'
+import { o2Ports, withO2Closure, o2TaskMembership } from './o2Closure'
 import { withLocalRepositoryPreparation } from './sourceControlTaskPorts'
 // RFC-395 II-pre：GC 改接生产 workspaceMaintenance，断言其回执及实际目录 / 行状态。
 
@@ -448,7 +448,7 @@ export async function createEachProviderTaskExecution(
             unusedCapability('collaboration route'),
             unusedCapability('clarify directive store'),
           ),
-          taskMembership: o2Ports(db).taskMembership,
+          taskMembership: o2TaskMembership(db),
           taskDeletionCollaboration: createTaskDeletionCollaborationParticipantInTx,
           memorySnapshots: composeTaskMemorySnapshotPort(),
           multipart: unusedCapability('multipart upload'),
@@ -643,7 +643,7 @@ export async function createEachProviderTaskExecution(
           unusedCapability('collaboration route'),
           unusedCapability('clarify directive store'),
         ),
-        taskMembership: o2Ports(db).taskMembership,
+        taskMembership: o2TaskMembership(db),
         taskDeletionCollaboration: createTaskDeletionCollaborationParticipantInTx,
         memorySnapshots: composeTaskMemorySnapshotPort(),
         users: unusedCapability('task user directory'),

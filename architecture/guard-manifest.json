@@ -1759,7 +1759,7 @@
       "corpusScanner": true,
       "file": "packages/backend/tests/architecture/rfc629-ci-optimization-invariants.test.ts",
       "id": "rfc629-ci-optimization-invariants",
-      "lines": 551,
+      "lines": 4764,
       "mechanism": "ast",
       "minCorpusFiles": 500,
       "negativeFixture": true,
@@ -4631,6 +4631,18 @@
       "lines": 415,
       "mechanism": "ast",
       "minCorpusFiles": 3001,
+      "negativeFixture": true,
+      "runner": "bun"
+    },
+    {
+      "assertsAbsence": true,
+      "classified": true,
+      "corpusScanner": true,
+      "file": "packages/backend/tests/rfc649-websocket-connections-instance-boundary.test.ts",
+      "id": "rfc649-websocket-connections-instance-boundary",
+      "lines": 563,
+      "mechanism": "ast",
+      "minCorpusFiles": 3000,
       "negativeFixture": true,
       "runner": "bun"
     },

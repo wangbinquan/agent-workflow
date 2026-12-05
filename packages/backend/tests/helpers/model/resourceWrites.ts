@@ -59,6 +59,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import { workflowCatalogFor } from '../workflowCatalog'
+import { QUIET_ACL_CHANGE_NOTICE } from '../webSocketRevalidation'
 
 /** 旧函数里 owner 为空的行在这里的 owner。 */
 export const FIXTURE_OWNER = 'fixture-owner'
@@ -113,6 +114,7 @@ function runtimeProfiles(db: PersistenceDb): AgentRuntimeProfileLookup {
 function agentCatalogFor(db: PersistenceDb) {
   const resourceCatalog = composeResourceCatalogFor({ db })
   return composeDatabaseAgentCatalog({
+    aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
     taskReferences: composeSubjectTaskReferencePort,
     db,
     resourceCatalog,
@@ -155,6 +157,7 @@ function workflowRepositoryFor(db: PersistenceDb, id?: string) {
 
 function workgroupCatalogFor(db: PersistenceDb) {
   return composeWorkgroupCatalog({
+    aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
     db,
     resourceCatalog: composeResourceCatalogFor({ db }),
     taskReferences: composeSubjectTaskReferencePort,

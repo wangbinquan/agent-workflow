@@ -86,6 +86,7 @@ export function composeTaskCollaborationReads(
 }
 
 import type { CollaborationTaskRolePolicy } from './application/ports/collaborationTaskRolePolicy'
+import type { TaskMembershipRealtimeRevalidation } from './application/ports/taskMembershipRealtime'
 import { composeTaskMembershipOperationsPort } from './application/adapters/task-execution-adapter'
 import {
   canViewTask,
@@ -99,13 +100,15 @@ export function composeTaskMembershipOperations(
   db: PersistenceDb,
   policy: CollaborationTaskRolePolicy,
   taskExecutionParticipants: TaskExecutionParticipantBindings,
+  /** RFC-649: awaited after a committed membership change, before the audience broadcast. */
+  realtime: TaskMembershipRealtimeRevalidation,
 ) {
   return composeTaskMembershipOperationsPort({
     canViewTask: (actor, task) => canViewTask(db, actor, task),
     getTaskMembers: (actor, task) => getTaskMembers(db, policy, actor, task),
     requireTaskOperator: (actor, task) => requireTaskOperator(db, policy, actor, task),
     updateTaskMembers: (actor, task, body) =>
-      updateTaskMembers(db, taskExecutionParticipants, policy, actor, task, body),
+      updateTaskMembers(db, taskExecutionParticipants, policy, realtime, actor, task, body),
     assertCanReplaySourceTask: (actor, sourceTaskId) =>
       assertCanReplaySourceTask(db, taskExecutionParticipants, actor, sourceTaskId),
   })

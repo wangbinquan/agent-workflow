@@ -31,6 +31,7 @@ import {
   createMcpForTest as createMcp,
   type McpCatalogTestBinding as McpServiceBinding,
 } from './helpers/mcpServiceBinding'
+import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
 
 const VICTIM = 'u-victim'
 const ATTACKER = 'u-attacker'
@@ -48,6 +49,7 @@ function authorityFor(userId: string): McpOperationContext {
 
 function composeTestMcpCatalog(db: PersistenceDb): McpCatalogModule {
   return composeMcpCatalog({
+    aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
     db,
     coordinator: new ResourceOperationCoordinator(),
     nextMutationTimestamp: async (mcp) => mcp.updatedAt + 1,

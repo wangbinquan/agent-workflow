@@ -24,7 +24,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { NotFoundError } from '@/platform/errors/domainErrors'
 import { ForbiddenError, ValidationError } from '@/platform/errors/domainErrors'
-import { triggerRevalidationAndWait } from '@/ws/revalidationHook'
+import type { TaskMembershipRealtimeRevalidation } from '../application/ports/taskMembershipRealtime'
 import { TASKS_LIST_CHANNEL, tasksListBroadcaster } from '@/ws/broadcaster'
 import { withTaskReviewMutationLock } from './reviewMutationLock'
 import { collaborationFactsChangedAfterCommit } from './collaborationFactChanges'
@@ -310,6 +310,7 @@ export async function updateTaskMembers(
   db: PersistenceDb,
   taskExecutionParticipants: TaskExecutionParticipantBindings,
   policy: CollaborationTaskRolePolicy,
+  realtime: TaskMembershipRealtimeRevalidation,
   actor: Actor,
   task: TaskRowForVisibility,
   body: {
@@ -356,7 +357,7 @@ export async function updateTaskMembers(
   // RFC-212 — AFTER the transaction commits: a member just lost access, so any
   // WS they have open on this task must be re-checked. Triggering inside/before
   // the tx would let the rescan read the pre-change membership and never close.
-  await triggerRevalidationAndWait('task-members-changed')
+  await realtime.membersChanged()
 
   const visibleUserIds = new Set<string>()
   if (prevOwner !== null) visibleUserIds.add(prevOwner)

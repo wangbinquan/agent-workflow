@@ -31,6 +31,7 @@ import {
   type McpCatalogTestBinding as McpServiceBinding,
 } from './helpers/mcpServiceBinding'
 import { createAgent } from './helpers/model/resourceWrites'
+import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
 
 function actorOfUser(id: string, role: 'admin' | 'user'): Actor {
   return buildActor({
@@ -54,6 +55,7 @@ async function seedUser(db: PersistenceDb, id: string, role: 'admin' | 'user'): 
 
 function mcpBinding(db: PersistenceDb, actor: Actor): McpServiceBinding {
   const catalog = composeMcpCatalog({
+    aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
     db,
     coordinator: new ResourceOperationCoordinator(),
     nextMutationTimestamp: async (mcp) => mcp.updatedAt + 1,

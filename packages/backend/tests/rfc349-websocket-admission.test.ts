@@ -1,10 +1,10 @@
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import type { ServerWebSocket } from 'bun'
 
 import { buildActor } from './helpers/auth/actor'
 import type { DirectRequestAuthority } from '../src/modules/identity-access/public/participants'
 import type { RealtimeRuntime } from '../src/modules/runtime-management/public/participants'
-import { liveConnectionCount, resetConnectionsForTest } from '../src/ws/connections'
+import { createWebSocketConnections } from '../src/ws/connections'
 import { buildWebSocketAdapter, WS_CLOSE_PROVIDER_TRANSITION } from '../src/ws/server'
 import type { WsConnectionData } from '../src/ws/registry'
 import { stubIdentityAccessWsBinding } from './helpers/identityAccessWs'
@@ -48,6 +48,7 @@ function createAdapter() {
   return buildWebSocketAdapter({
     realtime: REALTIME,
     identityAccess: stubIdentityAccessWsBinding(),
+    connections: createWebSocketConnections(),
   })
 }
 
@@ -77,8 +78,6 @@ async function acceptUpgrade(adapter: ReturnType<typeof createAdapter>) {
   } as unknown as ServerWebSocket<WsConnectionData>
   return { socket, closes }
 }
-
-afterEach(() => resetConnectionsForTest())
 
 describe('RFC-349 provider-session WebSocket admission', () => {
   test('closed admission rejects new upgrades without invoking Bun upgrade', async () => {
@@ -110,11 +109,11 @@ describe('RFC-349 provider-session WebSocket admission', () => {
     const adapter = createAdapter()
     const { socket, closes } = await acceptUpgrade(adapter)
     await adapter.handlers.open(socket)
-    expect(liveConnectionCount()).toBe(1)
+    expect(adapter.connections.count()).toBe(1)
 
     await adapter.admission.close()
 
-    expect(liveConnectionCount()).toBe(0)
+    expect(adapter.connections.count()).toBe(0)
     expect(closes).toEqual([{ code: WS_CLOSE_PROVIDER_TRANSITION, reason: 'provider-transition' }])
   })
 
@@ -132,7 +131,7 @@ describe('RFC-349 provider-session WebSocket admission', () => {
     await drain
 
     expect(drained).toBe(true)
-    expect(liveConnectionCount()).toBe(0)
+    expect(adapter.connections.count()).toBe(0)
     expect(closes).toEqual([{ code: WS_CLOSE_PROVIDER_TRANSITION, reason: 'provider-transition' }])
   })
 
@@ -143,8 +142,8 @@ describe('RFC-349 provider-session WebSocket admission', () => {
 
     const { socket } = await acceptUpgrade(adapter)
     await adapter.handlers.open(socket)
-    expect(liveConnectionCount()).toBe(1)
+    expect(adapter.connections.count()).toBe(1)
     adapter.handlers.close(socket)
-    expect(liveConnectionCount()).toBe(0)
+    expect(adapter.connections.count()).toBe(0)
   })
 })

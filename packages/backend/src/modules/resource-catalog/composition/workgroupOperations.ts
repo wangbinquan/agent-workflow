@@ -25,6 +25,7 @@ import {
   resolveAccessInTransaction,
 } from '../infrastructure/referenceUsability'
 import { composeProviderResourceAclOperationApplication } from './resourceAcl'
+import type { ResourceAclChangeNotice } from '../application/ports/resourceAclChangeNotice'
 import type { ProviderResourceCatalogComposition } from './providerResourceCatalog'
 import { canViewAccess } from '../domain/resourceAccess'
 import { createWorkgroupOperationDescriptors } from './catalogOperationDescriptors'
@@ -54,6 +55,8 @@ export interface WorkgroupCatalogCompositionDependencies extends Omit<
   readonly db: PersistenceDb
   readonly resourceCatalog: Pick<ProviderResourceCatalogComposition, 'authorization' | 'acl'>
   readonly taskReferences: SubjectTaskReferencePort
+  /** RFC-649: announced after every committed ACL write. */
+  readonly aclChangeNotice: ResourceAclChangeNotice
 }
 
 export function createWorkgroupEvents(): WorkgroupEventsPort {
@@ -182,6 +185,7 @@ export function composeWorkgroupCatalog(
     ...input.resourceCatalog,
     type: 'workgroup',
     load: (id) => repository.get(id),
+    aclChangeNotice: input.aclChangeNotice,
     afterUpdated: (workgroupId) => {
       workgroupsBroadcaster.broadcast(WORKGROUPS_CHANNEL, {
         type: 'workgroup.acl.updated',

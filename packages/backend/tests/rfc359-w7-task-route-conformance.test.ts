@@ -6,7 +6,7 @@ import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 import { legacyContentRef } from '@/platform/content/contentRef'
 import { contentRowColumns } from '@/platform/content/infrastructure/contentStore'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { withO2Closure, o2Ports } from './helpers/o2Closure'
+import { withO2Closure, o2Ports, o2TaskMembership } from './helpers/o2Closure'
 // RFC-359 —— `TaskRouteOperations` / `TaskRouteLaunchOperations` 两对适配器的双引擎对拍。
 //
 // # 现状：`TaskRouteOperations` 这一对**已合一**（AC-1 第 13 刀）
@@ -201,7 +201,7 @@ function operations(harness: ProviderHarness): TaskRouteOperations {
   return createTaskRouteOperations(
     withO2Closure({
       executionPermits: testExecutionPermits,
-      taskMembership: o2Ports(db).taskMembership,
+      taskMembership: o2TaskMembership(db),
       taskDeletionCollaboration: createTaskDeletionCollaborationParticipantInTx,
       memorySnapshots: composeTaskMemorySnapshotPort(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,

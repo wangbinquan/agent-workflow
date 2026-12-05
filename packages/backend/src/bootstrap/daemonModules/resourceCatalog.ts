@@ -64,7 +64,10 @@ export function composeDaemonResourceCatalogModules(input: {
   readonly mcpRuntime: Parameters<typeof composeMcpCatalog>[0]['runtime']
   /** RFC-538: the application's MCP probe environment; MCP writes read its clock (one timeline with the probes). */
   readonly mcpProbe: McpProbeEnvironment
+  /** RFC-649: the application's WebSocket revalidation, bound as resource-catalog's ACL change notice. */
+  readonly aclChangeNotice: Parameters<typeof composeOwnedResourceAclEndpoints>[1]
 }) {
+  const aclChangeNotice = input.aclChangeNotice
   const db = input.db
   const resourceCatalog = composeResourceCatalogFor({
     db,
@@ -81,6 +84,7 @@ export function composeDaemonResourceCatalogModules(input: {
       composeSkillMemoryFusionParticipantFactory(),
     ),
     resourceCatalog,
+    aclChangeNotice,
   })
   const skillCatalogBoot: SkillCatalogBootParticipant = composeSkillCatalogBoot({
     db,
@@ -107,6 +111,7 @@ export function composeDaemonResourceCatalogModules(input: {
       ])
     },
     runtime: input.mcpRuntime,
+    aclChangeNotice,
   })
   const agentCatalog = classicCatalogs.agent
   const skillCatalog = classicCatalogs.skill
@@ -115,12 +120,14 @@ export function composeDaemonResourceCatalogModules(input: {
     resourceCatalog,
     coordinator: pluginOperationCoordinator,
     installer: input.pluginInstaller,
+    aclChangeNotice,
   })
   const workflowCatalog = classicCatalogs.workflow
   const workgroupCatalog = composeWorkgroupCatalog({
     db,
     resourceCatalog,
     taskReferences: composeSubjectTaskReferencePort,
+    aclChangeNotice,
   })
   const capabilityTemplateAccess: Parameters<
     typeof composeCapabilityTemplateOperations
@@ -169,7 +176,7 @@ export function composeDaemonResourceCatalogModules(input: {
     developmentAdapter: developmentAdapterConfigOperations,
     access: developmentConfigAccess,
   })
-  const ownedAcl = composeOwnedResourceAclEndpoints(resourceCatalog)
+  const ownedAcl = composeOwnedResourceAclEndpoints(resourceCatalog, aclChangeNotice)
   const capabilityTemplatePersistence = createCapabilityTemplatePersistence(db)
   const capabilityTemplateAcl = Object.freeze({
     load: (id: string) => capabilityTemplatePersistence.load(id),
@@ -185,20 +192,24 @@ export function composeDaemonResourceCatalogModules(input: {
   const developmentAdapterAcl = composeForeignResourceAclFor({
     db,
     identity: developmentAdapterConfigOperations.resourceAclIdentity,
+    aclChangeNotice,
   })
   const digitalEmployeeAclIdentityProviders = createDigitalEmployeeResourceCatalogAclProviders(db)
   const digitalEmployeeAcl = Object.freeze({
     employee_definition: composeForeignResourceAclFor({
       db,
       identity: digitalEmployeeAclIdentityProviders.employeeDefinition,
+      aclChangeNotice,
     }),
     employee_tool: composeForeignResourceAclFor({
       db,
       identity: digitalEmployeeAclIdentityProviders.employeeTool,
+      aclChangeNotice,
     }),
     employee_job_template: composeForeignResourceAclFor({
       db,
       identity: digitalEmployeeAclIdentityProviders.employeeJobTemplate,
+      aclChangeNotice,
     }),
   })
   const developmentAclRoutes = Object.freeze({

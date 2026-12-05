@@ -8,7 +8,7 @@ import type { Actor } from '../application/ports/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { DbTxSync } from '@/db/txSync'
 import { assertNotBuiltin } from '../domain/systemResources'
-import { triggerRevalidation } from '@/ws/revalidationHook'
+import type { ResourceAclChangeNotice } from '../application/ports/resourceAclChangeNotice'
 import {
   createResourceAclApplication,
   createResourceAclOperationApplication,
@@ -186,6 +186,8 @@ export function getResourceAcl(
 export interface ResourceAclWriteEffects {
   readonly afterCommit?: (db: PersistenceDb) => void
   readonly updatedAt?: number
+  /** RFC-649: every committed ACL write announces itself here (bootstrap binds it to the WebSocket revalidation). */
+  readonly notice: ResourceAclChangeNotice
 }
 
 /**
@@ -203,7 +205,7 @@ export function updateResourceAcl(
   type: AclResourceType,
   row: AclRow,
   body: UpdateResourceAclBody,
-  options: ResourceAclWriteEffects = {},
+  options: ResourceAclWriteEffects,
 ): Promise<ResourceAcl> {
   return applicationsFor(db).acl.updateResourceAcl(actor, type, row, body, {
     updatedAt: options.updatedAt,
@@ -215,7 +217,7 @@ export function updateResourceAcl(
       // cut over to call this composition directly they silently stopped
       // notifying: a downgraded or upgraded viewer kept the old controls until
       // they happened to reload, which they have no reason to do.
-      triggerRevalidation('resource-acl-changed')
+      options.notice.aclChanged()
     },
   })
 }
@@ -226,6 +228,7 @@ export interface ResourceAclOperationCompositionDependencies<Row extends AclRow>
   load(id: string): Promise<Row | null>
   readonly linearizer?: ResourceAclOperationLinearizer<Row>
   afterUpdated?(resourceId: string): void | Promise<void>
+  readonly aclChangeNotice: ResourceAclChangeNotice
 }
 
 export interface ProviderResourceAclOperationCompositionDependencies<
@@ -238,6 +241,7 @@ export interface ProviderResourceAclOperationCompositionDependencies<
   load(id: string): Promise<Row | null>
   readonly linearizer?: ResourceAclOperationLinearizer<Row>
   afterUpdated?(resourceId: string): void | Promise<void>
+  readonly aclChangeNotice: ResourceAclChangeNotice
 }
 
 /**
@@ -262,7 +266,7 @@ export function composeProviderResourceAclOperationApplication<
         // 每一次 ACL 写入都从这里唤醒实时订阅（与 SQLite 旧路径 / foreign 路径同一处）：被升档、降档的观众不刷新
         // 页面也要拿到新的控件。provider 路径此前漏了这一发，D15 把 Workflow 装配切过来后 rfc324 e2e 立刻变红。
         afterCommit: async () => {
-          triggerRevalidation('resource-acl-changed')
+          input.aclChangeNotice.aclChanged()
         },
       }),
     linearizer: input.linearizer,
@@ -283,6 +287,7 @@ export function composeResourceAclOperationApplication<Context extends Actor, Ro
     update: (authority, row, body, updatedAt): Promise<ResourceAcl> =>
       updateResourceAcl(input.db, authority, input.type, row, body, {
         updatedAt,
+        notice: input.aclChangeNotice,
       }),
     linearizer: input.linearizer,
     afterUpdated: input.afterUpdated,
@@ -297,6 +302,7 @@ export function composeResourceAclOperationApplication<Context extends Actor, Ro
 export function composeForeignResourceAclFor(input: {
   readonly db: PersistenceDb
   readonly identity: ResourceAclIdentityPersistence
+  readonly aclChangeNotice: ResourceAclChangeNotice
 }) {
   const authorization = createResourceAuthorizationApplication(
     createResourceGrantReadPort(input.db),
@@ -323,16 +329,19 @@ export function composeForeignResourceAclFor(input: {
       acl.updateResourceAcl(actor, type, row, body, {
         ...(options.updatedAt === undefined ? {} : { updatedAt: options.updatedAt }),
         afterCommit: async () => {
-          triggerRevalidation('resource-acl-changed')
+          input.aclChangeNotice.aclChanged()
         },
       }),
   })
 }
 
 /** RFC-380: notification belongs to a committed owned-resource ACL write. */
-export function composeOwnedResourceAclEndpoints(resourceCatalog: {
-  readonly acl: ResourceAclApplication
-}): ResourceAclApplication {
+export function composeOwnedResourceAclEndpoints(
+  resourceCatalog: {
+    readonly acl: ResourceAclApplication
+  },
+  aclChangeNotice: ResourceAclChangeNotice,
+): ResourceAclApplication {
   return Object.freeze({
     ...resourceCatalog.acl,
     updateResourceAcl(actor, type, row, body, options = {}) {
@@ -340,7 +349,7 @@ export function composeOwnedResourceAclEndpoints(resourceCatalog: {
         ...options,
         afterCommit: async (changed) => {
           await options.afterCommit?.(changed)
-          triggerRevalidation('resource-acl-changed')
+          aclChangeNotice.aclChanged()
         },
       })
     },

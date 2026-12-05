@@ -20,6 +20,7 @@ import { checkUpgradeGate, WS_CHANNELS, type WsConnectionData } from '../src/ws/
 import { composeIdentityAccess } from '../src/modules/identity-access/composition'
 import { admitWsIdentity } from './helpers/identityAccessWs'
 import { STUB_REALTIME_RUNTIME, stubRealtimeCredential } from './helpers/realtimeRuntime'
+import { createWebSocketConnections } from '@/ws/connections'
 
 /**
  * 必须真的把用户行写进库：`sendJson` 会先过 RFC-305 的出站 fence
@@ -49,6 +50,7 @@ function fakeWs(identity: Awaited<ReturnType<typeof admitWsIdentity>>): {
 } {
   const sent: unknown[] = []
   const data: WsConnectionData = {
+    lifecycle: createWebSocketConnections(),
     channel: { kind: 'presence' },
     actor: identity.actor,
     authority: identity.authority,

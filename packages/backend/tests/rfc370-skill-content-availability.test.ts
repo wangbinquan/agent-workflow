@@ -30,6 +30,7 @@ import type { SkillOperationContext } from '@/modules/resource-catalog/public/pa
 import { describeEachProvider } from './helpers/eachProvider'
 import { admitTestDirectAuthority } from './helpers/identityAccessAuthority'
 import { standaloneSkillVersionPresence } from './helpers/resourceCatalog'
+import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
 
 function barrier() {
   let release!: () => void
@@ -83,6 +84,7 @@ describeEachProvider('RFC-370 classic selected skill content', (harness) => {
 
   function compose(versionPresence?: SkillVersionPresenceQueries) {
     return composeClassicCatalogs({
+      aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
       taskReferences: composeSubjectTaskReferencePort,
       db: harness.db,
       appHome: fallbackHome,

@@ -11,6 +11,8 @@ import {
 } from '@/modules/task-execution/composition/portArtifacts'
 import { Paths } from '@/platform/configuration/installationPaths'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
+import { QUIET_MEMBERSHIP_REALTIME } from './webSocketRevalidation'
+import { composeTaskMembershipOperations } from '@/modules/collaboration/composition'
 
 export const o2Ports = (db: PersistenceDb) =>
   composeCrossContextClosure(
@@ -19,6 +21,19 @@ export const o2Ports = (db: PersistenceDb) =>
     createFileWorkspacePresenceQueries(),
     neverPruneTerminalWorkspaces,
   )
+
+/** RFC-649: task membership as the daemon composes it (no WebSocket here, so the membership revalidation is quiet). */
+export function o2TaskMembership(
+  db: PersistenceDb,
+  ports: ReturnType<typeof o2Ports> = o2Ports(db),
+) {
+  return composeTaskMembershipOperations(
+    db,
+    ports.taskRolePolicy,
+    ports.taskExecutionParticipants,
+    QUIET_MEMBERSHIP_REALTIME,
+  )
+}
 
 export function withO2Closure<T extends { readonly db: PersistenceDb }>(input: T) {
   const ports = o2Ports(input.db)
@@ -30,7 +45,7 @@ export function withO2Closure<T extends { readonly db: PersistenceDb }>(input: T
     executionPermits: testExecutionPermits,
     taskRolePolicy: ports.taskRolePolicy,
     humanGateOpen: ports.humanGateOpen,
-    taskMembership: ports.taskMembership,
+    taskMembership: o2TaskMembership(input.db, ports),
     memorySnapshots: composeTaskMemorySnapshotPort(),
     taskLock: ports.taskLock,
     taskExecutionParticipants: ports.taskExecutionParticipants,

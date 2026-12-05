@@ -35,6 +35,7 @@ import { mcpOperationConfigHashOf } from '@/modules/resource-catalog/domain/mcpO
 import { describeEachProvider } from './helpers/eachProvider'
 import { createDatabaseHostedExecutionControl } from '@/modules/system-operations/infrastructure/hostedExecutionControl'
 import { composeLocalMcpDiagnosticRunnerSelection } from '@/bootstrap/runFamilyProviders'
+import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
 
 const actor = buildActor({
   user: {
@@ -251,6 +252,7 @@ async function fixture(db: PersistenceDb, protocol: McpDiagnosticRuntime['protoc
     visibility: 'private',
   })
   const catalog = composeMcpCatalog({
+    aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
     db,
     coordinator: new ResourceOperationCoordinator(),
     nextMutationTimestamp: async (mcp) => mcp.updatedAt + 1,

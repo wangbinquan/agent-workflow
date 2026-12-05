@@ -27,6 +27,7 @@ import { createFileSkillContentReader } from '@/modules/resource-catalog/infrast
 import { describeEachProvider } from './helpers/eachProvider'
 import { admitTestDirectAuthority } from './helpers/identityAccessAuthority'
 import { standaloneSkillCatalogContent } from './helpers/resourceCatalog'
+import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
 
 function barrier() {
   let release!: () => void
@@ -93,6 +94,7 @@ describeEachProvider('RFC-370 skill content reader', (harness) => {
       },
     }
     const catalog = composeSkillCatalog({
+      aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
       ...standaloneSkillCatalogContent({ appHome: join(appHome, 'unused-home'), content }),
       db: harness.db,
       // Deliberately contains no local content. Reads must use the selected adapter.

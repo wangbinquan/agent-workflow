@@ -6,7 +6,7 @@ import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 import { nodeRunFixtureColumns } from './helpers/model/nodeRun'
 import { taskReadColumns } from '@/modules/task-execution/infrastructure/taskRepositorySql'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { withO2Closure, o2Ports } from './helpers/o2Closure'
+import { withO2Closure, o2Ports, o2TaskMembership } from './helpers/o2Closure'
 // RFC-359 W8 —— `TaskRouteOperations` 两对适配器上**PostgreSQL 侧更弱**的能力缺口。
 //
 // W7 的对拍（`rfc359-w7-task-route-conformance.test.ts`）只驱动到各方法的**前置门**为止，
@@ -249,7 +249,7 @@ function operations(harness: ProviderHarness, calls: ChildCalls): TaskRouteOpera
   return createTaskRouteOperations(
     withO2Closure({
       executionPermits: testExecutionPermits,
-      taskMembership: o2Ports(db).taskMembership,
+      taskMembership: o2TaskMembership(db),
       taskDeletionCollaboration: createTaskDeletionCollaborationParticipantInTx,
       memorySnapshots: composeTaskMemorySnapshotPort(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,

@@ -26,7 +26,6 @@ import {
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
   composeTaskCollaborationReads,
-  composeTaskMembershipOperations,
   composeHumanGateOpenParticipantFactory,
 } from '@/modules/collaboration/composition'
 import {
@@ -58,7 +57,8 @@ export function composeCrossContextClosure(
     taskRolePolicy,
     taskExecutionParticipants,
     humanGateOpen: composeHumanGateOpenParticipantFactory(),
-    taskMembership: composeTaskMembershipOperations(db, taskRolePolicy, taskExecutionParticipants),
+    // RFC-649: task membership is composed by its only consumer (the daemon's task routes), with the session's realtime
+    // revalidation; the maintenance worker shares this closure and never changes membership.
     collaborationReads: composeTaskCollaborationReads(db, taskExecutionParticipants),
     upstreamAgents: composeReviewUpstreamAgents(db),
     taskLock: composeHumanGateTaskLockPort,

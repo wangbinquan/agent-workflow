@@ -1,11 +1,16 @@
-## 2026-12-05 RFC-649 WebSocket 连接登记与重新校验改为组合根实例（Draft；`design/RFC-649-websocket-connections-instance/`）
+## 2026-12-05 RFC-649 WebSocket 连接登记与重新校验改为组合根实例（In Progress：实现与用例已写完，设计门与实现门已过，待 CI；`design/RFC-649-websocket-connections-instance/`）
 
 - **来由**：RFC-294 S14 第十二步（plan S14 第 3 项的前一半：6 条待迁单例改为组合根构造的实例；`ws/` 迁入 platform 归 RFC-650）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
 - **范围**（design §0）：`createWebSocketConnections()` 实例持有连接集、撤销代数、关闭顺序、重扫与撤销端口（`revoked` / `revokedAndWait` /
   `authorityChanged`）；registry 的过期处理改为连接数据上的生命周期槽；`buildWebSocketAdapter` 收实例；bootstrap 建实例并交端口，resource-catalog
   与 collaboration 以自有端口（`ResourceAclChangeNotice`、`TaskMembershipRealtimeRevalidation`）宣告变更。
 - **预期计数**：待迁单例 9 → 3，其余不升。
-- **接手须知**：设计门进行中；其后 RFC-650（`ws/` 迁入 `platform/websocket/`）、S14 第 8 项（其余 3 条待迁单例）与退出门。
+- **设计门**：无阻断；5 应修（守卫 ② 放行唯一组合根、rfc380 按原因断言、任务成员操作改由唯一使用方构造、漏掉的站点与改动面）与小项全部采纳（design §7）；实现门无阻断，1 应修（成员变更与 ACL 通知的中间一跳无人测，守卫 ② 钉死）与小项全部采纳（design §8）。
+- **集中验证**：tsgo、eslint、oxlint、prettier 无告警；工作树架构报告各门计数不变（可变单例 37 → 31，待迁 9 → 3）；选出的 813 个后端用例文件
+  7,521 例过、1 例红：`rfc167-dynamic-workflow-engine` 的 approve 一例在四路并行负载下超过它自设的 5 秒结算期限（节点重试拉起不存在的运行时
+  8 次，无负载时约 2.5 秒；用例注释写的“No spawn”已过时）。新旧代码各单跑三次结局与耗时一致（都过、都是 8 次重试），本改动不碰这条路径，
+  判为该用例既有的时序余量问题，未改该用例，留给 owner。
+- **接手须知**：其后 RFC-650（`ws/` 迁入 `platform/websocket/`）、S14 第 8 项（其余 3 条待迁单例：先 legacy 测试库标记改为显式测试入参，再技能启动复核改为挂在会话数据库句柄上的实例）与退出门。
 ## 2026-12-05 RFC-648 public 面余下两处事务句柄由提供方绑定（Done；`0a178e7d6`；`design/RFC-648-public-transaction-handles-provider-bound/`）
 
 - **来由**：RFC-294 S14 第十一步（plan S14 第 6 项的最后两条）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。

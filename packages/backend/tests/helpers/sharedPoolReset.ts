@@ -17,7 +17,6 @@ import { __resetRecoveryCountersForTest } from '@/platform/health/recoveryCounte
 import { resetLoggerForTest } from '@/platform/logging/logger'
 import { resetTarProbeForTests } from '@/platform/persistence/archive'
 import { resetBroadcastersForTests } from '@/ws/broadcaster'
-import { resetConnectionsForTest } from '@/ws/connections'
 
 /** Reset all audited process-global mutable singletons between tests in shared app pool runs. */
 export function resetBackendSharedPoolSingletons(): void {
@@ -26,7 +25,6 @@ export function resetBackendSharedPoolSingletons(): void {
   clearOpencodeModelsCache()
   clearTaskDriverLifecycleForTesting()
   resetBroadcastersForTests()
-  resetConnectionsForTest()
   resetLoggerForTest()
   __resetRecoveryCountersForTest()
   resetSkillBootVerifyForTest()
