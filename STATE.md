@@ -1,4 +1,4 @@
-## 2026-12-05 RFC-649 WebSocket 连接登记与重新校验改为组合根实例（In Progress：实现与用例已写完，设计门与实现门已过，待 CI；`design/RFC-649-websocket-connections-instance/`）
+## 2026-12-05 RFC-649 WebSocket 连接登记与重新校验改为组合根实例（Done；`292bd3740`；`design/RFC-649-websocket-connections-instance/`）
 
 - **来由**：RFC-294 S14 第十二步（plan S14 第 3 项的前一半：6 条待迁单例改为组合根构造的实例；`ws/` 迁入 platform 归 RFC-650）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
 - **范围**（design §0）：`createWebSocketConnections()` 实例持有连接集、撤销代数、关闭顺序、重扫与撤销端口（`revoked` / `revokedAndWait` /
@@ -10,6 +10,7 @@
   7,521 例过、1 例红：`rfc167-dynamic-workflow-engine` 的 approve 一例在四路并行负载下超过它自设的 5 秒结算期限（节点重试拉起不存在的运行时
   8 次，无负载时约 2.5 秒；用例注释写的“No spawn”已过时）。新旧代码各单跑三次结局与耗时一致（都过、都是 8 次重试），本改动不碰这条路径，
   判为该用例既有的时序余量问题，未改该用例，留给 owner。
+- **CI**：exact SHA 主 CI run 47539300479 全绿（21 成功、4 跳过）。RFC-649 Done。
 - **接手须知**：其后 RFC-650（`ws/` 迁入 `platform/websocket/`）、S14 第 8 项（其余 3 条待迁单例：先 legacy 测试库标记改为显式测试入参，再技能启动复核改为挂在会话数据库句柄上的实例）与退出门。
 ## 2026-12-05 RFC-648 public 面余下两处事务句柄由提供方绑定（Done；`0a178e7d6`；`design/RFC-648-public-transaction-handles-provider-bound/`）
 
