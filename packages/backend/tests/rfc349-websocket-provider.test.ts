@@ -24,27 +24,27 @@ import { buildActor } from './helpers/auth/actor'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createRealtimeChannelAccess } from '@/modules/runtime-management/application/realtimeChannelAccess'
 import { DrizzleRealtimeStore } from '@/modules/runtime-management/infrastructure/realtimeStore'
-import type {
-  RealtimeChannelAccess,
-  RealtimeCredentialAccess,
-  RealtimeIdentityAccess,
-} from '@/modules/runtime-management/public/participants'
+import type { RealtimeChannelAccess } from '@/modules/runtime-management/public/participants'
+import type { WebSocketAuthenticationParticipant as RealtimeCredentialAccess } from '@/modules/identity-access/public/participants'
+import type { RealtimePresence } from '@/modules/runtime-management/composition'
+import { createAuthorityFence } from '@/modules/identity-access/application/authorityFence'
+import { testChannelTable, testSpecOf } from './helpers/realtimeWebSocketChannels'
 import type {
   DirectAuthenticatedAuthority,
   DirectRequestAuthority,
   PresenceLease,
 } from '@/modules/identity-access/public/participants'
 import { createLogger } from '@/platform/logging/logger'
-import { createWebSocketConnections } from '@/ws/connections'
-import type { WsConnectionData } from '@/ws/registry'
-import { buildWebSocketAdapter } from '@/ws/server'
+import { createWebSocketConnections } from '@/platform/websocket/connections'
+import type { WsConnectionData } from '@/platform/websocket/registry'
+import { buildWebSocketAdapter } from '@/platform/websocket/server'
 
 // RFC-359 AC-6：`sqlRows` / `postgresqlFixture`（回放罐头行的假池）随本波删除——
 // 唯一的消费者是那条断言 SQL 文本的 store 用例，它已经合进双引擎、跑真库了。
 
 describe('RFC-349 WebSocket provider boundary', () => {
   test('transport and realtime contracts have no database-provider imports', () => {
-    const wsDir = resolve(import.meta.dir, '../src/ws')
+    const wsDir = resolve(import.meta.dir, '../src/platform/websocket')
     const realtimeDir = resolve(import.meta.dir, '../src/modules/runtime-management')
     const files = [
       ...readdirSync(wsDir)
@@ -52,6 +52,7 @@ describe('RFC-349 WebSocket provider boundary', () => {
         .map((name) => resolve(wsDir, name)),
       resolve(realtimeDir, 'public/participants.ts'),
       resolve(realtimeDir, 'application/realtimeChannelAccess.ts'),
+      resolve(realtimeDir, 'infrastructure/realtimeWebSocketChannels.ts'),
       resolve(realtimeDir, '../identity-access/infrastructure/local/webSocketAuthentication.ts'),
       resolve(realtimeDir, 'application/ports/realtimeStore.ts'),
     ]
@@ -69,7 +70,7 @@ describe('RFC-349 WebSocket provider boundary', () => {
     expect(composition).toContain('composeRealtimeRuntimeFor')
     expect(composition).not.toMatch(/as\s+(?:unknown\s+as\s+)?DbClient|createInMemoryDb|deasync/)
 
-    const hook = readFileSync(resolve(wsDir, 'revalidationHook.ts'), 'utf8')
+    const hook = readFileSync(resolve(wsDir, 'revalidation.ts'), 'utf8')
     expect(hook).not.toContain('legacySource')
   })
 
@@ -115,16 +116,8 @@ describe('RFC-349 WebSocket provider boundary', () => {
     } satisfies RealtimeCredentialAccess)
     let presenceOpened = 0
     let presenceReleased = 0
-    const identityAccess = Object.freeze({
-      directAuthority: {
-        fromSession: async () => null,
-        fromPat: async () => null,
-        fromDaemon: async () => null,
-      },
-      authorityFence: {
-        readAuthorityFence: () => ({ status: 'active', accessRevision: 7 }),
-      },
-      presenceConnections: {
+    const presence = Object.freeze({
+      connections: {
         open(inputAuthority) {
           expect(inputAuthority).toBe(authority)
           presenceOpened += 1
@@ -135,11 +128,16 @@ describe('RFC-349 WebSocket provider boundary', () => {
           }) as PresenceLease
         },
       },
-      presenceQuery: { snapshot: () => ['realtime-admin'] },
-    } satisfies RealtimeIdentityAccess)
+      query: { snapshot: () => ['realtime-admin'] },
+    } satisfies RealtimePresence)
+    const accountFence = createAuthorityFence({
+      readAuthorityFence: () => ({ status: 'active', accessRevision: 7 }),
+    })
+    const table = testChannelTable(channels, presence)
     const adapter = buildWebSocketAdapter({
-      realtime: { channels, credentials },
-      identityAccess,
+      credentials,
+      channels: table,
+      accountFence,
       connections: createWebSocketConnections(),
     })
     let data: WsConnectionData | undefined
@@ -156,7 +154,8 @@ describe('RFC-349 WebSocket provider boundary', () => {
     )
     expect(upgraded).toBeTrue()
     expect(resolvedTokens).toEqual(['opaque-session-token'])
-    expect(data?.channels).toBe(channels)
+    expect(data?.spec).toBe(table.presence as unknown as NonNullable<typeof data>['spec'])
+    expect(data?.accountFence).toBe(accountFence)
     expect(data?.credentials).toBe(credentials)
 
     const sent: unknown[] = []
@@ -208,28 +207,19 @@ describe('RFC-349 WebSocket provider boundary', () => {
         return { actor, authority }
       },
     } satisfies RealtimeCredentialAccess)
-    const identityAccess = {
-      directAuthority: {
-        fromSession: async () => null,
-        fromPat: async () => null,
-        fromDaemon: async () => null,
-      },
-      authorityFence: {
-        readAuthorityFence: () => ({ status: 'active' as const, accessRevision: 0 }),
-      },
-      presenceConnections: { open: () => null },
-      presenceQuery: { snapshot: () => [] },
-      requestAuthorityRevalidation() {},
-    }
+    const accountFence = createAuthorityFence({
+      readAuthorityFence: () => ({ status: 'active' as const, accessRevision: 0 }),
+    })
+    const spec = testSpecOf('tasks-list', channels)
     const connection = (): ServerWebSocket<WsConnectionData> =>
       ({
         data: {
           channel: { kind: 'tasks-list' },
+          spec,
           actor,
           authority,
-          channels,
           credentials,
-          identityAccess,
+          accountFence,
           credential: stubRealtimeCredential({
             kind: 'session',
             hash: 'shared-hash',

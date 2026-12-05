@@ -28,7 +28,7 @@ import {
   resetBroadcastersForTests,
   TASKS_LIST_CHANNEL,
   tasksListBroadcaster,
-} from '../src/ws/broadcaster'
+} from '../src/platform/websocket/broadcaster'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
 

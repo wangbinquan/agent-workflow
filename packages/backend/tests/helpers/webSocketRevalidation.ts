@@ -3,7 +3,7 @@
 // recording one where the case asserts that the write point announced itself.
 import type { ResourceAclChangeNotice } from '@/modules/resource-catalog/application/ports/resourceAclChangeNotice'
 import type { TaskMembershipRealtimeRevalidation } from '@/modules/collaboration/application/ports/taskMembershipRealtime'
-import type { WebSocketRevalidation } from '@/ws/revalidationHook'
+import type { WebSocketRevalidation } from '@/platform/websocket/revalidation'
 
 /** No live connection can exist in the case: every announcement is a no-op. */
 export const QUIET_REVALIDATION: WebSocketRevalidation = Object.freeze({

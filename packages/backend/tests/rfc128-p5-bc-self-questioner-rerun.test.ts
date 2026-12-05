@@ -49,7 +49,7 @@ import { createClarifyRound } from '../src/modules/collaboration/infrastructure/
 import { autoDispatchClarifyRound } from '@/modules/collaboration/infrastructure/clarify/autoDispatch'
 import { sealRoundQuestions } from '@/modules/collaboration/infrastructure/clarify/seal'
 import { ConflictError } from '../src/platform/errors/domainErrors'
-import { resetBroadcastersForTests } from '../src/ws/broadcaster'
+import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import type { ClarifyQuestion, WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
 
 const ulid = monotonicFactory()

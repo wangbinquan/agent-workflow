@@ -28,12 +28,12 @@ import { createSession } from './helpers/auth/sessionStore'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider, type ProviderDatabaseHarness } from './helpers/eachProvider'
 import { createUser } from './helpers/userFixture'
-import { resetBroadcastersForTests } from '../src/ws/broadcaster'
-import { buildWebSocketAdapter } from '../src/ws/server'
-import { WS_CHANNEL_KINDS } from '../src/ws/registry'
+import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
+import { buildWebSocketAdapter } from '../src/platform/websocket/server'
+import { testChannelTable, WS_CHANNEL_KINDS } from './helpers/realtimeWebSocketChannels'
 import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import { composeTestProviderRealtimeRuntime } from './helpers/realtimeRuntime'
-import { createWebSocketConnections } from '@/ws/connections'
+import { createWebSocketConnections } from '@/platform/websocket/connections'
 
 type AnyServer = Server<unknown>
 
@@ -99,15 +99,20 @@ async function buildHarness(harness: ProviderDatabaseHarness): Promise<Harness> 
   })
 
   const identityAccess = createIdentityAccessRuntime({ db })
+  const realtime = composeTestProviderRealtimeRuntime({
+    daemonToken: DAEMON_TOKEN,
+    binding: harness.applicationBinding,
+    neutralDb: db,
+    identityAccess,
+  })
   const ws = buildWebSocketAdapter({
     connections: createWebSocketConnections(),
-    realtime: composeTestProviderRealtimeRuntime({
-      daemonToken: DAEMON_TOKEN,
-      binding: harness.applicationBinding,
-      neutralDb: db,
-      identityAccess,
+    credentials: realtime.credentials,
+    channels: testChannelTable(realtime.channels, {
+      connections: identityAccess.presenceConnections,
+      query: identityAccess.presenceQuery,
     }),
-    identityAccess,
+    accountFence: identityAccess.accountFence,
   })
   const server = Bun.serve({
     port: 0,
@@ -208,7 +213,10 @@ describeEachProvider(
 )
 
 describe('RFC-152 — server.ts ratchet: zero per-channel branches (whitelist = none)', () => {
-  const src = readFileSync(resolve(import.meta.dir, '..', 'src', 'ws', 'server.ts'), 'utf8')
+  const src = readFileSync(
+    resolve(import.meta.dir, '..', 'src', 'platform', 'websocket', 'server.ts'),
+    'utf8',
+  )
 
   test('no `case/kind===` per-channel dispatch for any registry kind', () => {
     for (const kind of WS_CHANNEL_KINDS) {

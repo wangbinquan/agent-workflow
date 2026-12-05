@@ -50,7 +50,7 @@ import {
   WORKGROUPS_CHANNEL,
   workflowsBroadcaster,
   workgroupsBroadcaster,
-} from '../src/ws/broadcaster'
+} from '../src/platform/websocket/broadcaster'
 import {
   describeEachProviderHttpApplication,
   type ProviderHttpApplicationScope,

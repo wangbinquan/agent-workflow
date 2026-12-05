@@ -29,19 +29,20 @@ import {
   WS_CLOSE_AUTH_REVOKED,
   WS_CLOSE_NOT_VISIBLE,
   type WebSocketConnections,
-} from '../src/ws/connections'
+} from '../src/platform/websocket/connections'
 import type {
   AnyChannelParams,
   WsConnectionData,
   WsCredential,
-  IdentityAccessWsBinding,
-} from '../src/ws/registry'
+} from '../src/platform/websocket/registry'
+import { testSpecOf } from './helpers/realtimeWebSocketChannels'
 import type { Actor } from './helpers/auth/actor'
 import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import {
   admitWsIdentity,
-  stubIdentityAccessWsBinding,
+  stubIdentityAccessWs,
   TEST_DIRECT_AUTHORITY,
+  type IdentityAccessWsFixture,
 } from './helpers/identityAccessWs'
 
 import type { DirectRequestAuthority } from '../src/modules/identity-access/public/participants'
@@ -52,8 +53,10 @@ const log = createLogger('test')
 // RFC-649: one connection instance per case (the daemon builds one per application), so no reset is needed.
 let connections: WebSocketConnections = createWebSocketConnections({ log })
 
+type TestConnectionData = WsConnectionData<Actor, DirectRequestAuthority>
+
 interface FakeWs {
-  ws: ServerWebSocket<WsConnectionData>
+  ws: ServerWebSocket<TestConnectionData>
   closes: Array<{ code: number; reason: string }>
   sent: unknown[]
   events: string[]
@@ -63,7 +66,7 @@ const identityByActor = new WeakMap<
   Actor,
   {
     readonly authority: DirectRequestAuthority
-    readonly identityAccess: IdentityAccessWsBinding
+    readonly identityAccess: IdentityAccessWsFixture
     readonly realtime: RealtimeRuntime
   }
 >()
@@ -80,18 +83,19 @@ function fakeConn(
   const storedIdentity = identityByActor.get(actor)
   const identity = storedIdentity ?? {
     authority: TEST_DIRECT_AUTHORITY,
-    identityAccess: stubIdentityAccessWsBinding(actor.authorityRevision ?? 0),
+    identityAccess: stubIdentityAccessWs(actor.authorityRevision ?? 0),
   }
   const selectedRealtime = realtime ?? storedIdentity?.realtime
   if (selectedRealtime === undefined) {
     throw new Error('realtime-runtime-not-composed-for-test-connection')
   }
-  const data: WsConnectionData = {
+  const data: TestConnectionData = {
     channel,
+    spec: testSpecOf(channel.kind, selectedRealtime.channels, identity.identityAccess.presence),
     lifecycle: connections,
     actor,
-    ...identity,
-    channels: selectedRealtime.channels,
+    authority: identity.authority,
+    accountFence: identity.identityAccess.accountFence,
     credentials: selectedRealtime.credentials,
     credential,
     closing: false,
@@ -112,7 +116,7 @@ function fakeConn(
       closes.push({ code, reason })
       events.push(`close:${code}`)
     },
-  } as unknown as ServerWebSocket<WsConnectionData>
+  } as unknown as ServerWebSocket<TestConnectionData>
   return { ws, closes, sent, events }
 }
 

@@ -45,7 +45,7 @@ import {
   describeEachProviderHttpApplication,
   type ProviderHttpApplicationScope,
 } from './helpers/providerHttpApplicationScope'
-import { resetBroadcastersForTests } from '../src/ws/broadcaster'
+import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import type { Agent, Workflow } from '@agent-workflow/shared'
 import { TEST_SQLITE_FUSION_PARTICIPANTS } from './helpers/fusionParticipants'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'

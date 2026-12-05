@@ -15,8 +15,8 @@ import {
   WORKGROUPS_CHANNEL,
   workgroupsBroadcaster,
   type WorkgroupDeletedAudienceContext,
-} from '../src/ws/broadcaster'
-import { WS_CHANNELS } from '../src/ws/registry'
+} from '../src/platform/websocket/broadcaster'
+import { testChannelTable } from './helpers/realtimeWebSocketChannels'
 import { describeEachProvider } from './helpers/eachProvider'
 import { composeTestProviderRealtimeRuntime } from './helpers/realtimeRuntime'
 import { createWorkgroup, saveWorkgroup } from './helpers/model/resourceWrites'
@@ -148,13 +148,14 @@ describeEachProvider('RFC-225 workgroup WS frame gate', (harness) => {
       addedBy: 'alice',
       addedAt: Date.now(),
     })
-    const gate = WS_CHANNELS.workgroups.frameGate!
     const identityAccess = createIdentityAccessRuntime({ db })
     const channels = composeTestProviderRealtimeRuntime({
       binding: harness.applicationBinding,
       neutralDb: db,
       identityAccess,
     }).channels
+    // RFC-650: the gate closes over the table's channel access.
+    const gate = testChannelTable(channels).workgroups.frameGate!
     const frame: WorkgroupsWsMessage = {
       type: 'workgroup.updated',
       workgroupId,
@@ -163,10 +164,9 @@ describeEachProvider('RFC-225 workgroup WS frame gate', (harness) => {
       snapshotHash: '0'.repeat(64),
       updatedAt: 123,
     }
+    // RFC-650: a frame gate reads only the actor and its cache; the table closes over `channels`.
     const ctx = (id: string) => ({
-      db,
       actor: actor(id),
-      channels,
       cache: new Map<string, boolean>(),
     })
     expect(await gate(ctx('alice'), frame)).toBe(true)
@@ -217,11 +217,10 @@ describeEachProvider('RFC-225 workgroup WS frame gate', (harness) => {
       clientMutationId: ulid(),
       deletedVersion: 1,
     }
-    const gate = WS_CHANNELS.workgroups.frameGate!
+    const gate = testChannelTable(channels).workgroups.frameGate!
+    // RFC-650: a frame gate reads only the actor and its cache; the table closes over `channels`.
     const ctx = (id: string) => ({
-      db,
       actor: actor(id),
-      channels,
       cache: new Map<string, boolean>(),
     })
     expect(await gate(ctx('alice'), frame, context)).toBe(true)

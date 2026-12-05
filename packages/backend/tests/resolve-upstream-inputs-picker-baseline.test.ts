@@ -24,7 +24,7 @@ import type { WorkflowDefinition, WorkflowEdge } from '@agent-workflow/shared'
 import { resolveUpstreamInputs } from '@/modules/task-execution/application/nodeInputs'
 import { DrizzleNodeExecutionPersistence } from '../src/modules/task-execution/infrastructure/nodeExecutionPersistence'
 import { createLogger } from '../src/platform/logging/logger'
-import { resetBroadcastersForTests } from '../src/ws/broadcaster'
+import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 
 const log = createLogger('test-picker-baseline')
 

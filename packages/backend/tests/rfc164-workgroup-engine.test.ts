@@ -48,7 +48,7 @@ import {
   type WorkgroupRuntimeConfig,
 } from '@agent-workflow/shared'
 import { buildActor, type Actor } from './helpers/auth/actor'
-import { TASK_CHANNEL, taskBroadcaster } from '../src/ws/broadcaster'
+import { TASK_CHANNEL, taskBroadcaster } from '../src/platform/websocket/broadcaster'
 
 import { createSession } from './helpers/auth/sessionStore'
 import type { Hono } from 'hono'

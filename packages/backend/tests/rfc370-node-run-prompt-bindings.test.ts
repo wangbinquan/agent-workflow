@@ -45,7 +45,10 @@ import { taskNodeRunsProjection } from '@/modules/task-execution/infrastructure/
 import { DrizzleMemoryDistillWorkStore } from '@/modules/memory/infrastructure/memoryDistillWorkStore'
 import { composeMemoryOperationsFor } from '@/modules/memory/composition'
 import type { NodeRunPromptReader } from '@/modules/task-execution/public/queries'
-import { MEMORY_DISTILL_JOB_CHANNEL, memoryDistillJobBroadcaster } from '@/ws/broadcaster'
+import {
+  MEMORY_DISTILL_JOB_CHANNEL,
+  memoryDistillJobBroadcaster,
+} from '@/platform/websocket/broadcaster'
 import {
   loadSourceEvents,
   rowToDistillJob,

@@ -4,10 +4,14 @@ import type { ServerWebSocket } from 'bun'
 import { buildActor } from './helpers/auth/actor'
 import type { DirectRequestAuthority } from '../src/modules/identity-access/public/participants'
 import type { RealtimeRuntime } from '../src/modules/runtime-management/public/participants'
-import { createWebSocketConnections } from '../src/ws/connections'
-import { buildWebSocketAdapter, WS_CLOSE_PROVIDER_TRANSITION } from '../src/ws/server'
-import type { WsConnectionData } from '../src/ws/registry'
-import { stubIdentityAccessWsBinding } from './helpers/identityAccessWs'
+import { createWebSocketConnections } from '../src/platform/websocket/connections'
+import {
+  buildWebSocketAdapter,
+  WS_CLOSE_PROVIDER_TRANSITION,
+} from '../src/platform/websocket/server'
+import type { WsConnectionData } from '../src/platform/websocket/registry'
+import { stubIdentityAccessWs } from './helpers/identityAccessWs'
+import { testChannelTable } from './helpers/realtimeWebSocketChannels'
 import {
   STUB_REALTIME_CHANNELS,
   STUB_REALTIME_CREDENTIALS,
@@ -46,8 +50,9 @@ const REALTIME: RealtimeRuntime = Object.freeze({
 
 function createAdapter() {
   return buildWebSocketAdapter({
-    realtime: REALTIME,
-    identityAccess: stubIdentityAccessWsBinding(),
+    credentials: REALTIME.credentials,
+    channels: testChannelTable(REALTIME.channels),
+    accountFence: stubIdentityAccessWs().accountFence,
     connections: createWebSocketConnections(),
   })
 }
@@ -145,5 +150,74 @@ describe('RFC-349 provider-session WebSocket admission', () => {
     expect(adapter.connections.count()).toBe(1)
     adapter.handlers.close(socket)
     expect(adapter.connections.count()).toBe(0)
+  })
+})
+
+// RFC-650 — token admission is the channel declaration's `tokenAccess` (no per-channel Set in the server). The refusal
+// branches had no end-to-end case; these drive the real adapter with a PAT actor.
+describe('RFC-650 token admission on the adapter', () => {
+  function patAdapter(purpose: 'general' | 'mcp_only') {
+    const actor = buildActor({
+      user: {
+        id: 'ws-token-user',
+        username: 'ws-token-user',
+        displayName: 'WS Token User',
+        role: 'admin',
+        status: 'active',
+      },
+      source: 'pat',
+      patPurpose: purpose,
+    })
+    const credentials = Object.freeze({
+      ...STUB_REALTIME_CREDENTIALS,
+      async resolveUpgrade() {
+        return {
+          actor,
+          authority: AUTHORITY,
+          credential: stubRealtimeCredential({ kind: 'pat', hash: 'hash', expiresAt: null }),
+        }
+      },
+    })
+    return buildWebSocketAdapter({
+      credentials,
+      channels: testChannelTable(REALTIME.channels),
+      accountFence: stubIdentityAccessWs().accountFence,
+      connections: createWebSocketConnections(),
+    })
+  }
+
+  async function upgrade(adapter: ReturnType<typeof patAdapter>, path: string) {
+    let upgraded = false
+    const result = await adapter.tryUpgrade(
+      new Request(`http://localhost${path}?token=pat-token`),
+      {
+        upgrade() {
+          upgraded = true
+          return true
+        },
+      },
+    )
+    return { result, upgraded }
+  }
+
+  test('a general token cannot open a channel that declares no token access (presence)', async () => {
+    const { result, upgraded } = await upgrade(patAdapter('general'), '/ws/presence')
+    expect(upgraded).toBe(false)
+    expect((result as Response).status).toBe(403)
+    expect(((await (result as Response).json()) as { code: string }).code).toBe(
+      'token-forbidden-channel',
+    )
+  })
+
+  test('a general token passes the token checks on a channel that declares token access (tasks)', async () => {
+    const { result, upgraded } = await upgrade(patAdapter('general'), '/ws/tasks')
+    expect([result, upgraded]).toEqual([true, true])
+  })
+
+  test('an MCP-only token cannot open any WebSocket', async () => {
+    const { result, upgraded } = await upgrade(patAdapter('mcp_only'), '/ws/tasks')
+    expect(upgraded).toBe(false)
+    expect((result as Response).status).toBe(403)
+    expect(((await (result as Response).json()) as { code: string }).code).toBe('token-mcp-only')
   })
 })

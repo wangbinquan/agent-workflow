@@ -32,7 +32,11 @@ import {
   reassignTaskQuestion,
 } from '../src/modules/collaboration/infrastructure/taskQuestions'
 import { dispatchTaskQuestions } from '../src/modules/collaboration/infrastructure/taskQuestionDispatch'
-import { resetBroadcastersForTests, TASK_CHANNEL, taskBroadcaster } from '../src/ws/broadcaster'
+import {
+  resetBroadcastersForTests,
+  TASK_CHANNEL,
+  taskBroadcaster,
+} from '../src/platform/websocket/broadcaster'
 import type {
   ClarifyAnswer,
   ClarifyQuestion,

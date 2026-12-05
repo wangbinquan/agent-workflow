@@ -373,7 +373,7 @@ describe('rfc284 批C T10 §2.4 — 快照式可见性全矩阵（迁移快照�
   })
 
   test('迁移结构锁：registry 两处受众判定与 mcpRuntimeTestTransitions 均已委托；status 检查留调用方', () => {
-    const registry = SRC('ws/registry.ts')
+    const registry = SRC('modules/runtime-management/infrastructure/realtimeWebSocketChannels.ts')
     expect(registry.split('visibleToAudienceSnapshot(').length - 1).toBeGreaterThanOrEqual(3)
     // RFC-359 W4-D16：services/mcpRuntimeTestTransitions.ts 门面已退役（零生产消费）。
     // W4-D23c：ACL 失效那一支的 SQLite 同步孪生（legacy 里的 `transitionMcpAclRuntimeTestsInTx`）

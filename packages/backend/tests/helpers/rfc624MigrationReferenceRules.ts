@@ -936,6 +936,22 @@ export const RFC644_RULE: MigrationReferenceRule = {
   oldPrefixes: ['mcp/'],
 }
 
+export const RFC650_OLD = [
+  'ws/broadcaster',
+  'ws/connections',
+  'ws/registry',
+  'ws/revalidationHook',
+  'ws/server',
+] as const
+
+export const RFC650_RULE: MigrationReferenceRule = {
+  id: 'RFC-650',
+  sourceFile: 'packages/backend/tests/rfc650-websocket-into-platform-boundary.test.ts',
+  title: '没有文件再经任何写法取旧的 WebSocket 文件，清空的 ws/ 里也不再出现任何文件',
+  oldPaths: RFC650_OLD,
+  oldPrefixes: ['ws/'],
+}
+
 export const MIGRATION_REFERENCE_RULES: readonly MigrationReferenceRule[] = [
   RFC571_RULE,
   RFC572_RULE,
@@ -974,6 +990,7 @@ export const MIGRATION_REFERENCE_RULES: readonly MigrationReferenceRule[] = [
   RFC642_RULE,
   RFC643_RULE,
   RFC644_RULE,
+  RFC650_RULE,
 ] as const
 
 export const RFC575_UTIL_REMAINDER: string[] = [

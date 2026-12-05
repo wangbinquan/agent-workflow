@@ -35,6 +35,7 @@ import {
   LocalOperatorContextFactory,
 } from './application/operationContext'
 import { GetUserAccess } from './application/queries/getUserAccess'
+import { createAuthorityFence, type AuthorityFence } from './application/authorityFence'
 import { GetUserGitCommitIdentity } from './application/queries/getUserGitCommitIdentity'
 import { GetUserProfile } from './application/queries/getUserProfile'
 import { UpdateOwnProfile } from './application/commands/updateOwnProfile'
@@ -94,7 +95,8 @@ export interface IdentityAccessRuntime {
   readonly userDirectory: PublicUserDirectory
   readonly syncOidcProfile: SyncOidcProfile
   readonly resolveAuthority: ResolveAuthority
-  readonly authorityFence: UserAccessFenceReader
+  /** RFC-650 — the outbound authority fence's verdict; bootstrap hands it to the WebSocket adapter. */
+  readonly accountFence: AuthorityFence
   readonly diagnostics: IdentityAccessDiagnostics
   readonly presenceConnections: PresenceConnectionTracker
   readonly presenceQuery: PresenceQuery
@@ -238,7 +240,7 @@ function buildIdentityAccessRuntime(
     presenceConnections,
     presenceQuery: Object.freeze({ snapshot: () => getUserPresence.snapshot() }),
     resolveAuthority,
-    authorityFence: repository,
+    accountFence: createAuthorityFence(repository),
     diagnostics: observability,
     shutdown() {
       presenceConnections.shutdown()

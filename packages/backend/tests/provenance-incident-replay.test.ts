@@ -30,7 +30,7 @@ let fixtureRunSequence = 0
 
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
 import { isNodeRunFresh } from '../src/modules/task-execution/application/runProvenance'
-import { resetBroadcastersForTests } from '../src/ws/broadcaster'
+import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 
 type Row = ReturnType<typeof projectNodeRunReadFacts>
 

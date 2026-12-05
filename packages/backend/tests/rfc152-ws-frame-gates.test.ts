@@ -34,7 +34,7 @@ import {
   resetBroadcastersForTests,
   WORKFLOWS_CHANNEL,
   workflowsBroadcaster,
-} from '../src/ws/broadcaster'
+} from '../src/platform/websocket/broadcaster'
 
 const DAEMON_TOKEN = 'a'.repeat(64)
 

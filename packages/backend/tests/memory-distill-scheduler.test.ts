@@ -55,7 +55,7 @@ import {
   recoverRunning,
   retryFailedJob,
 } from '../src/modules/memory/application/distill/schedule'
-import { resetBroadcastersForTests } from '../src/ws/broadcaster'
+import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 
 import { emptySystemAgentOutputEvidence } from '@/modules/task-execution/application/systemAgentRun'
 import type {

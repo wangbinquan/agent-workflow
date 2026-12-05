@@ -55,7 +55,7 @@ import {
   dispatchReviewNode,
   pickFreshestReviewRun,
 } from '@/modules/collaboration/infrastructure/review'
-import { resetBroadcastersForTests } from '../src/ws/broadcaster'
+import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 
 const REVIEW_SOURCE_PATH = resolve(
   import.meta.dir,

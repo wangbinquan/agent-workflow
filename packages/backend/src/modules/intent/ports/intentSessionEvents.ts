@@ -1,6 +1,6 @@
 // RFC-355 T4b（RFC-294 W4-E4a）—— intent 对外播报会话动静的窄端口。
 //
-// intent 的编排与投递适配器此前直接 `import { intentSessionsBroadcaster } from '@/ws/broadcaster'`
+// intent 的编排与投递适配器此前直接 `import { intentSessionsBroadcaster } from '@/ws/broadcaster'`（RFC-650 起在 `platform/websocket/`）
 // ——一个 bounded context 直接抓住传输层的具体实现。危害不是抽象洁癖：`@/ws/` 是全局单例，
 // 于是「这一轮播了什么」没有任何**可注入、可断言**的面（本仓至今没有一条测试观测过 intent
 // 的广播），而 intent 也因此永远绑死在「进程内 WS 单例」这一种投递上。

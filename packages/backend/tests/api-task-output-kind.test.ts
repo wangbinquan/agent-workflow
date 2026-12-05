@@ -26,7 +26,7 @@ import { synthesizeCodeRoundSnapshot } from './helpers/codeRoundHistory'
 import { getExecutionOutcome } from '@/modules/task-execution/infrastructure/executionOutcome'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { resetBroadcastersForTests } from '../src/ws/broadcaster'
+import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 
 import { describeEachProvider } from './helpers/eachProvider'
 import { Paths } from '@/platform/configuration/installationPaths'

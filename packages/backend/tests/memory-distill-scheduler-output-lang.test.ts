@@ -28,7 +28,7 @@ import {
   type MemoryDistillPolicySource,
 } from '../src/modules/memory/application/distill/schedule'
 import { DEFAULT_DISTILL_POLICY, type Language } from '@agent-workflow/shared'
-import { resetBroadcastersForTests } from '../src/ws/broadcaster'
+import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import { DrizzleMemoryDistillWorkStore } from '../src/modules/memory/infrastructure/memoryDistillWorkStore'
 import { createClarifyAnswerQueries } from '@/modules/collaboration/composition'
 import { taskKnowledgeQueriesFor } from './helpers/taskKnowledge'

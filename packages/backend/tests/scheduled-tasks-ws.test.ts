@@ -11,8 +11,8 @@ import {
   resetBroadcastersForTests,
   SCHEDULED_TASK_CHANNEL,
   scheduledTaskBroadcaster,
-} from '../src/ws/broadcaster'
-import { WS_CHANNELS } from '../src/ws/registry'
+} from '../src/platform/websocket/broadcaster'
+import { WS_CHANNELS } from './helpers/realtimeWebSocketChannels'
 
 function actor(id: string, role: 'admin' | 'user' = 'user'): Actor {
   return buildActor({
@@ -21,15 +21,14 @@ function actor(id: string, role: 'admin' | 'user' = 'user'): Actor {
   })
 }
 
-describeEachProvider('RFC-159 — scheduled-tasks WS frame gate', (harness) => {
+describeEachProvider('RFC-159 — scheduled-tasks WS frame gate', (_harness) => {
   beforeEach(() => resetBroadcastersForTests())
   afterEach(() => resetBroadcastersForTests())
 
   const spec = WS_CHANNELS['scheduled-tasks']
   const gate = spec.frameGate!
-  // `harness.db` 是**惰性** getter（beforeEach 之后才有库）：在 describe 体里读就是注册期读取，
-  // 会抛 `ProviderHarness 只能在 test 体内读取`。`ctx()` 只在用例里被调用，所以把读取推迟到它里面。
-  const ctx = (a: Actor) => ({ db: harness.db, actor: a, cache: new Map<string, boolean>() })
+  // RFC-650: a frame gate reads only the actor and its cache (no database handle).
+  const ctx = (a: Actor) => ({ actor: a, cache: new Map<string, boolean>() })
   const msg: ScheduledTaskWsMessage = { type: 'scheduled.fired', id: 's1', ownerUserId: 'bob' }
 
   test('owner receives, stranger drops, admin receives', async () => {

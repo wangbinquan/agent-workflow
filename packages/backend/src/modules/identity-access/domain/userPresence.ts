@@ -32,7 +32,7 @@ export function connectionOpened(entry: PresenceEntry | undefined): PresenceEntr
  * 关闭一条连接。归零时进入宽限期。
  *
  * 对 connections === 0 的 entry 是**幂等 no-op**：连接的释放路径今天就会被调用两次
- * （`ws/connections.ts` 的 closeConnection 同步 untrack + Bun close 回调里的 handleClose），
+ * （`platform/websocket/connections.ts` 连接实例的 close 同步撤出 + Bun close 回调里的 handleClose），
  * 调用侧用单次释放句柄保证只扣一次，这里再兜一层，绝不把计数扣成负数。
  */
 export function connectionClosed(

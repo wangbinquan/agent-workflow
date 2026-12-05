@@ -23,7 +23,11 @@ import {
 import { createSession } from './helpers/auth/sessionStore'
 import { createUser } from './helpers/userFixture'
 import { createClarifyRound } from '../src/modules/collaboration/infrastructure/clarify/service'
-import { resetBroadcastersForTests, TASK_CHANNEL, taskBroadcaster } from '../src/ws/broadcaster'
+import {
+  resetBroadcastersForTests,
+  TASK_CHANNEL,
+  taskBroadcaster,
+} from '../src/platform/websocket/broadcaster'
 import { installCommittedEventProjectionHarness } from './helpers/committedEventHarness'
 
 const DAEMON_TOKEN = 'a'.repeat(64)

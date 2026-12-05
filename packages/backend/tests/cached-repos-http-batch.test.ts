@@ -10,7 +10,7 @@ import {
   describeEachProviderHttpApplication,
   type ProviderHttpApplicationScope,
 } from './helpers/providerHttpApplicationScope'
-import { resetBroadcastersForTests } from '../src/ws/broadcaster'
+import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import {
   createProviderHttpApplication,

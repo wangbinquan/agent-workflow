@@ -68,7 +68,7 @@ import {
   type SubmitReviewDecisionArgs,
 } from '@/modules/collaboration/infrastructure/review'
 import { DomainError } from '../src/platform/errors/domainErrors'
-import { TASK_CHANNEL, taskBroadcaster } from '../src/ws/broadcaster'
+import { TASK_CHANNEL, taskBroadcaster } from '../src/platform/websocket/broadcaster'
 import { installCommittedEventProjectionHarness } from './helpers/committedEventHarness'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'

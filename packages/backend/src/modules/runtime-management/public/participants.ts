@@ -13,19 +13,12 @@ import type {
 
 import type {
   AuthenticatedAuthoritySnapshot,
-  DirectAuthorityAdmission,
   WebSocketAuthenticationParticipant,
   DirectRequestAuthority,
-  PresenceConnectionTracker,
-  PresenceQuery,
-  UserAccessFenceReader,
 } from '@/modules/identity-access/public/participants'
 
-// Compatibility names; credential shape and admission are owned by Identity Access.
-export type {
-  WebSocketCredential as RealtimeCredential,
-  WebSocketAuthenticationParticipant as RealtimeCredentialAccess,
-} from '@/modules/identity-access/public/participants'
+// RFC-650: the two compatibility names (`RealtimeCredential`, `RealtimeCredentialAccess`) are withdrawn — no production file
+// read them after the WebSocket machinery moved into platform; the credential shape and admission are Identity Access's.
 
 /** All provider-backed channel decisions are closed behind this async participant. */
 export interface RealtimeChannelAccess {
@@ -57,14 +50,6 @@ export interface RealtimeChannelAccess {
 export interface RealtimeRuntime {
   readonly credentials: WebSocketAuthenticationParticipant
   readonly channels: RealtimeChannelAccess
-}
-
-/** Identity-access stays the sole owner of account fences and presence leases. */
-export interface RealtimeIdentityAccess {
-  readonly directAuthority: DirectAuthorityAdmission
-  readonly authorityFence: UserAccessFenceReader
-  readonly presenceConnections: PresenceConnectionTracker
-  readonly presenceQuery: PresenceQuery
 }
 
 /** Task owns minting and lifetime; composition binds it to one live NodeRun transaction. */

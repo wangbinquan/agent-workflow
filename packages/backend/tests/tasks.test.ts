@@ -22,7 +22,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
 import type { ProviderHttpApplicationScope } from './helpers/providerHttpApplicationScope'
 import { runGit } from '../src/platform/execution/local/gitProcess'
-import { TASKS_LIST_CHANNEL, tasksListBroadcaster } from '../src/ws/broadcaster'
+import { TASKS_LIST_CHANNEL, tasksListBroadcaster } from '../src/platform/websocket/broadcaster'
 import { remoteUrlFor, startGitHttpRemote } from './helpers/gitHttpRemote'
 import { installTaskLifecycleAfterCommitTestPump } from './helpers/taskLifecycleCommittedEvents'
 

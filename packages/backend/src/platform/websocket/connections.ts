@@ -23,21 +23,15 @@
 
 import type { ServerWebSocket } from 'bun'
 import type { WsControlMessage } from '@agent-workflow/shared'
-import type { DirectAuthorityIdentity } from '@/modules/identity-access/public/participants'
-import type { RealtimeCredentialAccess } from '@/modules/runtime-management/public/participants'
 import { createLogger, type Logger } from '@/platform/logging/logger'
 import {
   checkUpgradeGate,
-  releasePresence,
-  erasedSpecOf,
+  releaseLease,
   type WsConnectionData,
   type WsConnectionLifecycle,
 } from './registry'
-import type {
-  RevalidationTarget,
-  RevocationReason,
-  WebSocketRevalidation,
-} from './revalidationHook'
+import type { WebSocketCredentials, WebSocketIdentity, WebSocketPrincipal } from './ports'
+import type { RevalidationTarget, RevocationReason, WebSocketRevalidation } from './revalidation'
 
 /** Private WebSocket close codes (4000-4999) the frontend maps to user copy. */
 export const WS_CLOSE_AUTH_REVOKED = 4401
@@ -57,15 +51,18 @@ export interface RevalidateStats {
  * application. The composition root builds it once (`createWebSocketConnections`), hands it to
  * `buildWebSocketAdapter`, and hands its `revalidation` port to the write points.
  */
-export interface WebSocketConnections extends WsConnectionLifecycle {
+export interface WebSocketConnections<
+  P extends WebSocketPrincipal = WebSocketPrincipal,
+  A = unknown,
+> extends WsConnectionLifecycle<P, A> {
   /** Called from `handleOpen`, before the channel subscribes. */
-  track(ws: ServerWebSocket<WsConnectionData>): void
+  track(ws: ServerWebSocket<WsConnectionData<P, A>>): void
   /** Called from `handleClose`. Idempotent — a double close must not throw. */
-  untrack(ws: ServerWebSocket<WsConnectionData>): void
+  untrack(ws: ServerWebSocket<WsConnectionData<P, A>>): void
   /** Close a connection, dropping in-flight frames synchronously first. */
-  close(ws: ServerWebSocket<WsConnectionData>, code: number, reason: string): void
+  close(ws: ServerWebSocket<WsConnectionData<P, A>>, code: number, reason: string): void
   /** Snapshot of the live set. A COPY: the rescan closes sockets while iterating. */
-  live(): ServerWebSocket<WsConnectionData>[]
+  live(): ServerWebSocket<WsConnectionData<P, A>>[]
   count(): number
   /** RFC-212 impl-gate finding 2 — bumped on every revocation. */
   epoch(): number
@@ -77,11 +74,13 @@ export interface WebSocketConnections extends WsConnectionLifecycle {
   readonly revalidation: WebSocketRevalidation
 }
 
-export function createWebSocketConnections(
-  input: { readonly log?: Logger } = {},
-): WebSocketConnections {
+export function createWebSocketConnections<
+  P extends WebSocketPrincipal = WebSocketPrincipal,
+  A = unknown,
+>(input: { readonly log?: Logger } = {}): WebSocketConnections<P, A> {
   const log = input.log ?? createLogger('ws.revalidate')
-  const live = new Set<ServerWebSocket<WsConnectionData>>()
+  type Ws = ServerWebSocket<WsConnectionData<P, A>>
+  const live = new Set<Ws>()
 
   // RFC-212 impl-gate finding 2 (Codex 2026-07-22): a monotonic counter bumped on
   // every revocation. A connection captures it at the START of its upgrade (before
@@ -90,22 +89,18 @@ export function createWebSocketConnections(
   // stale actor and NOT seen by that rescan's live snapshot — must be re-checked.
   let revalidationEpoch = 0
 
-  const track = (ws: ServerWebSocket<WsConnectionData>): void => {
+  const track = (ws: Ws): void => {
     live.add(ws)
   }
 
-  const untrack = (ws: ServerWebSocket<WsConnectionData>): void => {
+  const untrack = (ws: Ws): void => {
     live.delete(ws)
-    releasePresence(ws)
+    releaseLease(ws)
   }
 
-  const liveConnections = (): ServerWebSocket<WsConnectionData>[] => [...live]
+  const liveConnections = (): Ws[] => [...live]
 
-  const closeConnection = (
-    ws: ServerWebSocket<WsConnectionData>,
-    code: number,
-    reason: string,
-  ): void => {
+  const closeConnection = (ws: Ws, code: number, reason: string): void => {
     // Order matters. `broadcaster.broadcast` is a synchronous for-of and Bun's
     // close callback (which untracks) is async, so a frame arriving between
     // ws.close() and that callback would still be delivered. Set `closing` and
@@ -126,7 +121,7 @@ export function createWebSocketConnections(
     }
   }
 
-  const sendAuthorityChanged = (ws: ServerWebSocket<WsConnectionData>, revision: number): void => {
+  const sendAuthorityChanged = (ws: Ws, revision: number): void => {
     const frame: WsControlMessage = { type: 'authority.changed', revision }
     try {
       // RFC-312 实现门 P2 —— Bun 用**返回 0 表示这一帧被丢弃**（背压 / 已关闭）。此前只
@@ -149,7 +144,7 @@ export function createWebSocketConnections(
    * 一次交互——把连接关掉（进而触发重连风暴）是比问题本身更大的代价。客户端在重连
    * 后本来就会重新拉取，所以这里吞掉即可。
    */
-  const sendResourceAclChanged = (ws: ServerWebSocket<WsConnectionData>): void => {
+  const sendResourceAclChanged = (ws: Ws): void => {
     const frame: WsControlMessage = { type: 'resource-acl.changed' }
     try {
       ws.send(JSON.stringify(frame))
@@ -181,8 +176,8 @@ export function createWebSocketConnections(
     // Resolve that credential once while still running every socket's cache
     // clear, upgrade gate, notification and close decision below.
     const identityByRuntime = new Map<
-      RealtimeCredentialAccess,
-      Map<string, Promise<DirectAuthorityIdentity | null>>
+      WebSocketCredentials<P, A>,
+      Map<string, Promise<WebSocketIdentity<P, A> | null>>
     >()
     // Snapshot: closeConnection mutates `live` while we iterate.
     for (const ws of liveConnections()) {
@@ -221,7 +216,7 @@ export function createWebSocketConnections(
       ws.data.authority = freshIdentity.authority
       stats.refreshed += 1
       // ④ cache clear — a no-op for channels that declare cache.kind === 'none'.
-      const spec = erasedSpecOf(ws.data.channel.kind)
+      const spec = ws.data.spec
       if (spec.revalidation.cache.kind === 'prefixes') {
         ws.data.visibilityCache.clear()
       }
@@ -244,7 +239,7 @@ export function createWebSocketConnections(
       if (spec.revalidation.rerunUpgradeGate === true) {
         let verdict
         try {
-          verdict = await checkUpgradeGate(ws.data.channels, ws.data.actor, ws.data.channel)
+          verdict = await checkUpgradeGate(ws.data.spec, ws.data.actor, ws.data.channel)
         } catch (err) {
           log.warn('ws-revalidate-gate-threw', {
             reason,
@@ -266,7 +261,7 @@ export function createWebSocketConnections(
         // RFC-312 实现门 P1 —— 冻结期间到达的帧是被**丢弃**的，不是排队。累积式增量流
         // （presence）因此会永久停在旧状态。让通道自己声明如何重同步（数据而非分支）；
         // 没有累积状态的通道不实现该钩子，行为逐字不变。
-        erasedSpecOf(ws.data.channel.kind).resync?.(ws)
+        ws.data.spec.resync?.(ws)
       }
     }
     if (stats.closedAuth > 0 || stats.closedGate > 0) {
@@ -344,8 +339,19 @@ export function createWebSocketConnections(
     revalidation,
     // RFC-212 T7 — the frame path (registry.ts) detects an expired credential but delegates the close here, where
     // the close sequence lives (`WsConnectionData.lifecycle`).
-    expireCredential(ws: ServerWebSocket<WsConnectionData>): void {
+    expireCredential(ws: Ws): void {
       closeConnection(ws, WS_CLOSE_AUTH_REVOKED, 'auth-expired')
+    },
+    // RFC-650 (was the adapter's `IdentityAccessWsBinding.requestAuthorityRevalidation`) — the outbound fence saw a
+    // stale authority revision; refresh that account's sockets.
+    requestAuthorityRevalidation(userId: string, revision: number): void {
+      revalidation.authorityChanged(userId, revision, (error) => {
+        log.warn('targeted authority revalidation failed', {
+          userId,
+          revision,
+          error: error instanceof Error ? error.message : String(error),
+        })
+      })
     },
   })
 }

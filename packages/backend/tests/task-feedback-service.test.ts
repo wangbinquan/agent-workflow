@@ -12,7 +12,7 @@ import { TaskFeedbackService } from '../src/modules/collaboration/application/ta
 import { DrizzleTaskFeedbackStore } from '../src/modules/collaboration/infrastructure/taskFeedbackStore'
 import type { ReviewActor } from '../src/modules/collaboration/public/types'
 import type { MemoryDistillEnqueuer } from '../src/modules/memory/public/participants'
-import { resetBroadcastersForTests } from '../src/ws/broadcaster'
+import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import { describeEachProvider } from './helpers/eachProvider'
 
 const ACTOR: ReviewActor = {

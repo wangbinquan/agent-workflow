@@ -26,7 +26,7 @@ import {
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { getClarifyRoundDetail } from '../src/modules/collaboration/infrastructure/clarifyRounds'
-import { resetBroadcastersForTests } from '../src/ws/broadcaster'
+import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import { Paths } from '@/platform/configuration/installationPaths'
 import {
   composeNodeRunPromptOperations,

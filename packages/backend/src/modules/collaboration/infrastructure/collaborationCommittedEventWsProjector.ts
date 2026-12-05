@@ -37,7 +37,7 @@ import { and, asc, desc, eq, gte, isNotNull } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { engineOf } from '@/platform/persistence/databaseTransaction'
 import type { CommittedEventConsumerDefinition } from '@/platform/events/committed/types'
-import { TASK_CHANNEL, taskBroadcaster } from '@/ws/broadcaster'
+import { TASK_CHANNEL, taskBroadcaster } from '@/platform/websocket/broadcaster'
 import {
   COLLABORATION_COMMITTED_EVENT_TYPES,
   decodeCollaborationCommittedEvent,

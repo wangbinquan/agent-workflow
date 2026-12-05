@@ -1,7 +1,7 @@
 // RFC-355 T4b（RFC-294 W4-E4a）—— intent 播报会话动静的窄端口。
 //
 // 为什么这条测试存在：迁位前 `dispatcher.ts` 与 `routes/intentSessions.ts` 各自
-// `import { intentSessionsBroadcaster } from '@/ws/broadcaster'`，直接抓住传输层的全局单例。
+// `import { intentSessionsBroadcaster } from '@/ws/broadcaster'`（RFC-650 起在 `platform/websocket/`），直接抓住传输层的全局单例。
 // 后果不只是分层：**全仓至今没有一条测试观测过 intent 的广播**——单例没有可注入的面，
 // 想断言「这一轮播了什么」就得起一整个 WS 服务。
 //
@@ -17,7 +17,10 @@
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
-import { INTENT_SESSIONS_CHANNEL, intentSessionsBroadcaster } from '../src/ws/broadcaster'
+import {
+  INTENT_SESSIONS_CHANNEL,
+  intentSessionsBroadcaster,
+} from '../src/platform/websocket/broadcaster'
 import { createIntentSessionWsPublisher } from '../src/modules/intent/infrastructure/intentSessionWsProjector'
 import type { IntentSessionEvent } from '../src/modules/intent/ports/intentSessionEvents'
 
@@ -67,7 +70,7 @@ describe('RFC-355 T4b —— 会话事件投影', () => {
  * 去掉行注释与块注释后的源码。
  *
  * 不剥注释会把「解释历史的那句话」也算成依赖：`ports/intentSessionEvents.ts` 的注释里
- * 写着当初 `import { intentSessionsBroadcaster } from '@/ws/broadcaster'` 的形态，
+ * 写着当初 `import { intentSessionsBroadcaster } from '@/ws/broadcaster'` 的形态（RFC-650 起在 `platform/websocket/`），
  * 而那正是这条守卫要防的字符串。守卫读注释 = 谁把原因写清楚谁先红。
  */
 function withoutComments(source: string): string {
@@ -96,7 +99,10 @@ describe('RFC-355 T4b —— intent 下只有投影一个文件认识传输层',
   test('触碰 @/ws/ 的文件与清单**逐条相等**（多一个、少一个都红）', () => {
     const touching = intentSources().filter((relativePath) => {
       const source = withoutComments(readFileSync(resolve(SRC, relativePath), 'utf8'))
-      return /@\/ws\//.test(source) || source.includes('intentSessionsBroadcaster')
+      return (
+        /@\/(?:ws|platform\/websocket)\//.test(source) ||
+        source.includes('intentSessionsBroadcaster')
+      )
     })
     expect(
       touching,
@@ -110,6 +116,6 @@ describe('RFC-355 T4b —— intent 下只有投影一个文件认识传输层',
       resolve(SRC, 'infrastructure', 'intentSessionWsProjector.ts'),
       'utf8',
     )
-    expect(projector).toContain("from '@/ws/broadcaster'")
+    expect(projector).toContain("from '@/platform/websocket/broadcaster'")
   })
 })

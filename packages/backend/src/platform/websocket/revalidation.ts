@@ -1,7 +1,7 @@
 // RFC-212 T6 / RFC-649 — what a credential/authorization write point tells the WebSocket connections.
 //
 // RFC-649: the registered trigger and its three free functions are retired. The composition root builds one
-// `createWebSocketConnections()` instance per daemon application (ws/connections.ts) and hands its
+// `createWebSocketConnections()` instance per daemon application (`platform/websocket/connections.ts`) and hands its
 // `revalidation` port (below) to the write points. This module still imports nothing, so a write point can name
 // the port and the reasons without loading the connection set (single-binary builds are sensitive to module cycles).
 

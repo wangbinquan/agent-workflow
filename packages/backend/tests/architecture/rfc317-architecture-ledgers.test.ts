@@ -194,8 +194,17 @@ describe('RFC-317 — 精确债务账本（architecture/commons-debt.json）', (
       resolve(REPO_ROOT, 'design/RFC-395-database-target-schema-rebuild/plan.md'),
       'utf8',
     )
+    // RFC-650 closed TP-14 (the WebSocket lease and token admission became channel data).
+    const websocketMove = readFileSync(
+      resolve(REPO_ROOT, 'design/RFC-650-websocket-into-platform/plan.md'),
+      'utf8',
+    )
     const knownByRfc = new Map([
       ['RFC-317', known],
+      [
+        'RFC-650',
+        new Set([...websocketMove.matchAll(/\bT(\d{1,3})\b/g)].map((match) => `T${match[1]!}`)),
+      ],
       [
         'RFC-395',
         new Set([...databaseRebuild.matchAll(/\b(?:T\d{1,3}|II-pre)\b/g)].map((match) => match[0])),
@@ -206,6 +215,7 @@ describe('RFC-317 — 精确债务账本（architecture/commons-debt.json）', (
       ],
     ])
     expect(knownByRfc.get('RFC-392')!.size).toBe(8)
+    expect(knownByRfc.get('RFC-650')!.has('T1')).toBe(true)
     expect(knownByRfc.get('RFC-395')!.has('II-pre')).toBe(true)
     const bad: string[] = []
     for (const finding of debt.registeredFindings) {

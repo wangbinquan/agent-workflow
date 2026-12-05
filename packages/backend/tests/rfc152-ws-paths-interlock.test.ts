@@ -9,9 +9,10 @@
 
 import { describe, expect, test } from 'bun:test'
 import { WS_PATHS } from '@agent-workflow/shared'
-import { parseWsChannel, WS_CHANNELS, type WsChannelKind } from '../src/ws/registry'
+import { parseWsChannel, type WsChannelKind } from '../src/platform/websocket/registry'
+import { WS_CHANNELS } from './helpers/realtimeWebSocketChannels'
 
-const parse = (path: string) => parseWsChannel(new URL(path, 'http://daemon.test'))
+const parse = (path: string) => parseWsChannel(WS_CHANNELS, new URL(path, 'http://daemon.test'))
 
 describe('RFC-152 — WS_PATHS ↔ registry pathRe interlock', () => {
   test('WS_PATHS key set is exactly the registered channels (bijection lock)', () => {

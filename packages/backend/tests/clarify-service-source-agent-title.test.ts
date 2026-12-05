@@ -17,7 +17,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { afterAll, beforeEach, expect, test } from 'bun:test'
 import { insertLegacySelfClarify } from './clarify-fixtures'
 import { listClarifyRoundSummaries } from '../src/modules/collaboration/infrastructure/clarifyRounds'
-import { resetBroadcastersForTests } from '../src/ws/broadcaster'
+import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import type { WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
 
 function buildDef(agentNode: WorkflowNode): WorkflowDefinition {

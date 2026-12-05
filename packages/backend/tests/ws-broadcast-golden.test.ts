@@ -39,7 +39,7 @@ import {
   TASKS_LIST_CHANNEL,
   taskBroadcaster,
   tasksListBroadcaster,
-} from '../src/ws/broadcaster'
+} from '../src/platform/websocket/broadcaster'
 
 import type { TaskStatus, TaskWsMessage, TasksListWsMessage } from '@agent-workflow/shared'
 import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'

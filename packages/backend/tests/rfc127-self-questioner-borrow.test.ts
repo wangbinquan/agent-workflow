@@ -37,7 +37,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { resolveBorrowForNode } from '../src/modules/collaboration/infrastructure/taskQuestionDispatch'
 import { borrowDuplicateExecutionRejection } from '../src/modules/task-execution/application/agentNodeErrors'
 import { ConflictError } from '../src/platform/errors/domainErrors'
-import { resetBroadcastersForTests } from '../src/ws/broadcaster'
+import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import type { ClarifyQuestion, WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
 import { describeEachProvider } from './helpers/eachProvider'
 

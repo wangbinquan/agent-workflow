@@ -43,7 +43,11 @@ const ulid = monotonicFactory() // RFC-074 PR-C: monotonic ids for synchronous t
 import { runNode } from './helpers/runner'
 import { createTaskExecutionPersistence } from '../src/modules/task-execution/composition/taskExecutionPersistence'
 import type { TaskExecutionPersistence } from '../src/modules/task-execution/application/ports/taskExecutionPersistence'
-import { TASK_CHANNEL, resetBroadcastersForTests, taskBroadcaster } from '../src/ws/broadcaster'
+import {
+  TASK_CHANNEL,
+  resetBroadcastersForTests,
+  taskBroadcaster,
+} from '../src/platform/websocket/broadcaster'
 import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence' // RFC-074 PR-C: monotonic ids for synchronous test seeding (pure-id freshness)
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 

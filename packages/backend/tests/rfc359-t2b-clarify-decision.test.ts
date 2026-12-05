@@ -23,7 +23,7 @@ import type { ClarifyDecisionCommandPort } from '@/modules/collaboration/applica
 import type { EnqueueMemoryDistillJobInput } from '@/modules/memory/public/commands'
 import type { MemoryDistillEnqueuer } from '@/modules/memory/public/participants'
 import { ConflictError } from '@/platform/errors/domainErrors'
-import { resetBroadcastersForTests } from '@/ws/broadcaster'
+import { resetBroadcastersForTests } from '@/platform/websocket/broadcaster'
 import { describeEachProvider } from './helpers/eachProvider'
 import {
   DESIGNER,

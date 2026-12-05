@@ -16,11 +16,12 @@ import type { ServerWebSocket } from 'bun'
 
 import { buildActor, type Actor } from './helpers/auth/actor'
 import { createInMemoryDb } from '../src/db/client'
-import { checkUpgradeGate, WS_CHANNELS, type WsConnectionData } from '../src/ws/registry'
+import { checkUpgradeGate, type WsConnectionData } from '../src/platform/websocket/registry'
+import { testChannelTable, testSpecOf, WS_CHANNELS } from './helpers/realtimeWebSocketChannels'
 import { composeIdentityAccess } from '../src/modules/identity-access/composition'
 import { admitWsIdentity } from './helpers/identityAccessWs'
 import { STUB_REALTIME_RUNTIME, stubRealtimeCredential } from './helpers/realtimeRuntime'
-import { createWebSocketConnections } from '@/ws/connections'
+import { createWebSocketConnections } from '@/platform/websocket/connections'
 
 /**
  * 必须真的把用户行写进库：`sendJson` 会先过 RFC-305 的出站 fence
@@ -44,18 +45,23 @@ function actorWith(role: 'admin' | 'user', id = 'u-1'): Actor {
   })
 }
 
+// RFC-650: presence comes from the table's closure (built over the identity's presence), not from connection data.
+function presenceTable(identity: Awaited<ReturnType<typeof admitWsIdentity>>) {
+  return testChannelTable(STUB_REALTIME_RUNTIME.channels, identity.identityAccess.presence)
+}
+
 function fakeWs(identity: Awaited<ReturnType<typeof admitWsIdentity>>): {
-  ws: ServerWebSocket<WsConnectionData>
+  ws: ServerWebSocket<WsConnectionData<Actor, typeof identity.authority>>
   sent: unknown[]
 } {
   const sent: unknown[] = []
-  const data: WsConnectionData = {
+  const data: WsConnectionData<Actor, typeof identity.authority> = {
     lifecycle: createWebSocketConnections(),
     channel: { kind: 'presence' },
+    spec: testSpecOf('presence', STUB_REALTIME_RUNTIME.channels, identity.identityAccess.presence),
     actor: identity.actor,
     authority: identity.authority,
-    identityAccess: identity.identityAccess,
-    channels: STUB_REALTIME_RUNTIME.channels,
+    accountFence: identity.identityAccess.accountFence,
     credentials: STUB_REALTIME_RUNTIME.credentials,
     credential: stubRealtimeCredential({ kind: 'session', hash: 'h', expiresAt: null }),
     closing: false,
@@ -71,7 +77,7 @@ function fakeWs(identity: Awaited<ReturnType<typeof admitWsIdentity>>): {
         sent.push(JSON.parse(payload))
         return payload.length
       },
-    } as unknown as ServerWebSocket<WsConnectionData>,
+    } as unknown as ServerWebSocket<WsConnectionData<Actor, typeof identity.authority>>,
     sent,
   }
 }
@@ -79,7 +85,7 @@ function fakeWs(identity: Awaited<ReturnType<typeof admitWsIdentity>>): {
 describe('rfc312 /ws/presence channel', () => {
   test('无 users:presence ⇒ 升级被拒，错误码是 permission-required', async () => {
     // 普通 user 的静态 preset 不含该点（它走显式 grant），所以裸 user 应被拒
-    const verdict = await checkUpgradeGate(STUB_REALTIME_RUNTIME.channels, actorWith('user'), {
+    const verdict = await checkUpgradeGate(testSpecOf('presence'), actorWith('user'), {
       kind: 'presence',
     })
     expect(verdict).not.toBe(true)
@@ -88,7 +94,7 @@ describe('rfc312 /ws/presence channel', () => {
 
   test('admin 由动态全量 baseline 自动持有 ⇒ 升级通过', async () => {
     expect(
-      await checkUpgradeGate(STUB_REALTIME_RUNTIME.channels, actorWith('admin'), {
+      await checkUpgradeGate(testSpecOf('presence'), actorWith('admin'), {
         kind: 'presence',
       }),
     ).toBe(true)
@@ -101,12 +107,9 @@ describe('rfc312 /ws/presence channel', () => {
     const { trackUserPresence } = identityAccess
     trackUserPresence.opened('someone-else')
 
-    const { ws, sent } = fakeWs(await admitWsIdentity(identityAccess, 'viewer'))
-    await WS_CHANNELS.presence.onOpenExtra?.(
-      ws,
-      { kind: 'presence' },
-      STUB_REALTIME_RUNTIME.channels,
-    )
+    const identity = await admitWsIdentity(identityAccess, 'viewer')
+    const { ws, sent } = fakeWs(identity)
+    await presenceTable(identity).presence.onOpenExtra?.(ws, { kind: 'presence' })
 
     expect(sent).toHaveLength(1)
     const frame = sent[0] as { type: string; online: string[] }
@@ -121,19 +124,16 @@ describe('rfc312 /ws/presence channel', () => {
     seedUser(db, 'me')
     const identityAccess = composeIdentityAccess(db)
     const { getUserPresence } = identityAccess
-    const { ws } = fakeWs(await admitWsIdentity(identityAccess, 'me'))
+    const identity = await admitWsIdentity(identityAccess, 'me')
+    const { ws } = fakeWs(identity)
 
     expect(getUserPresence.stateOf('me')).toBe('offline')
-    await WS_CHANNELS.presence.onOpenExtra?.(
-      ws,
-      { kind: 'presence' },
-      STUB_REALTIME_RUNTIME.channels,
-    )
+    await presenceTable(identity).presence.onOpenExtra?.(ws, { kind: 'presence' })
     expect(getUserPresence.stateOf('me')).toBe('online')
 
     // 释放句柄已装上，且只应生效一次
-    expect(typeof ws.data.presenceLease?.release).toBe('function')
-    ws.data.presenceLease?.release()
+    expect(typeof ws.data.lease?.release).toBe('function')
+    ws.data.lease?.release()
     // 宽限期内仍是 online——这是"刷新不闪烁"的语义，不是 bug
     expect(getUserPresence.stateOf('me')).toBe('online')
   })
@@ -143,16 +143,13 @@ describe('rfc312 /ws/presence channel', () => {
     seedUser(db, 'bot')
     const identityAccess = composeIdentityAccess(db)
     const { getUserPresence } = identityAccess
-    const { ws, sent } = fakeWs(await admitWsIdentity(identityAccess, 'bot', 'pat'))
+    const identity = await admitWsIdentity(identityAccess, 'bot', 'pat')
+    const { ws, sent } = fakeWs(identity)
     ws.data.credential = stubRealtimeCredential({ kind: 'pat', hash: 'h', expiresAt: null })
 
-    await WS_CHANNELS.presence.onOpenExtra?.(
-      ws,
-      { kind: 'presence' },
-      STUB_REALTIME_RUNTIME.channels,
-    )
+    await presenceTable(identity).presence.onOpenExtra?.(ws, { kind: 'presence' })
     expect(getUserPresence.stateOf('bot')).toBe('offline')
-    expect(ws.data.presenceLease).toBeUndefined()
+    expect(ws.data.lease).toBeUndefined()
     // 但快照照发——它有权限看别人
     expect(sent).toHaveLength(1)
   })

@@ -20,22 +20,24 @@ import {
   createWebSocketConnections,
   WS_CLOSE_AUTH_REVOKED,
   type WebSocketConnections,
-} from '@/ws/connections'
+} from '@/platform/websocket/connections'
 import {
   gatedSubscribe,
-  WS_CHANNELS,
   type AnyChannelParams,
   type WsConnectionData,
-} from '@/ws/registry'
-import { TASKS_LIST_CHANNEL, tasksListBroadcaster } from '@/ws/broadcaster'
+} from '@/platform/websocket/registry'
+import { testSpecOf } from './helpers/realtimeWebSocketChannels'
+import { createAuthorityFence } from '@/modules/identity-access/application/authorityFence'
+import { TASKS_LIST_CHANNEL, tasksListBroadcaster } from '@/platform/websocket/broadcaster'
 import { buildActor } from './helpers/auth/actor'
-import { stubIdentityAccessWsBinding, TEST_DIRECT_AUTHORITY } from './helpers/identityAccessWs'
+import { stubIdentityAccessWs, TEST_DIRECT_AUTHORITY } from './helpers/identityAccessWs'
 import { STUB_REALTIME_RUNTIME, stubRealtimeCredential } from './helpers/realtimeRuntime'
 
 const REPO = resolve(import.meta.dir, '../../..')
 const SRC = 'packages/backend/src/'
-const WS = `${SRC}ws/`
-const HOOK = `${WS}revalidationHook`
+// RFC-650: the WebSocket transport moved from ws/ into platform/websocket/; the guard follows it.
+const WS = `${SRC}platform/websocket/`
+const HOOK = `${WS}revalidation`
 const CONNECTIONS = `${WS}connections`
 const ROOT = `${SRC}bootstrap/daemonApplication.ts`
 const CORPUS_TIMEOUT = 60_000
@@ -309,19 +311,21 @@ function fake(
     revalidationKey: () => `key:${options.userId ?? 'u-649'}`,
     reresolve: options.reresolve ?? (async () => ({ actor, authority: TEST_DIRECT_AUTHORITY })),
   })
+  const channel = options.channel ?? { kind: 'tasks-list' }
   const data: WsConnectionData = {
     lifecycle: connections,
-    channel: options.channel ?? { kind: 'tasks-list' },
+    channel,
+    spec: testSpecOf(channel.kind),
     actor,
     authority: TEST_DIRECT_AUTHORITY,
-    identityAccess:
+    accountFence:
       options.fence === undefined
-        ? stubIdentityAccessWsBinding(0)
-        : ({
-            ...stubIdentityAccessWsBinding(0),
-            authorityFence: { readAuthorityFence: options.fence },
-          } as WsConnectionData['identityAccess']),
-    channels: STUB_REALTIME_RUNTIME.channels,
+        ? stubIdentityAccessWs(0).accountFence
+        : createAuthorityFence({
+            readAuthorityFence: options.fence as Parameters<
+              typeof createAuthorityFence
+            >[0]['readAuthorityFence'],
+          }),
     credentials: credentials as WsConnectionData['credentials'],
     credential: stubRealtimeCredential({ kind: 'session', hash: 'h', expiresAt: null }),
     closing: false,
@@ -405,12 +409,7 @@ describe('RFC-649 ③ 行为', () => {
     const conn = fake(owner, { expiresAt: Date.now() - 1 })
     owner.track(conn.ws)
     other.track(conn.ws)
-    gatedSubscribe(
-      conn.ws,
-      WS_CHANNELS['tasks-list'],
-      { kind: 'tasks-list' },
-      STUB_REALTIME_RUNTIME.channels,
-    )
+    gatedSubscribe(conn.ws, testSpecOf('tasks-list'), { kind: 'tasks-list' })
     tasksListBroadcaster.broadcast(TASKS_LIST_CHANNEL, {
       type: 'task.members.changed',
       taskId: 't',
@@ -428,12 +427,7 @@ describe('RFC-649 ③ 行为', () => {
       const conn = fake(owner, { fence })
       owner.track(conn.ws)
       other.track(conn.ws)
-      gatedSubscribe(
-        conn.ws,
-        WS_CHANNELS['tasks-list'],
-        { kind: 'tasks-list' },
-        STUB_REALTIME_RUNTIME.channels,
-      )
+      gatedSubscribe(conn.ws, testSpecOf('tasks-list'), { kind: 'tasks-list' })
       tasksListBroadcaster.broadcast(TASKS_LIST_CHANNEL, {
         type: 'task.members.changed',
         taskId: 't',
@@ -478,7 +472,7 @@ describe('RFC-649 ④ 负对照：判据认得出伪造的违例', () => {
   const unit = (path: string, text: string) => sourceUnit(`${SRC}${path}`, text)
   const root = unit(
     'bootstrap/daemonApplication.ts',
-    "import { createWebSocketConnections } from '@/ws/connections'\nconst c = createWebSocketConnections()\n",
+    "import { createWebSocketConnections } from '@/platform/websocket/connections'\nconst c = createWebSocketConnections()\n",
   )
 
   test('干净语料：类型导入与唯一组合根构造不算', () => {
@@ -487,11 +481,11 @@ describe('RFC-649 ④ 负对照：判据认得出伪造的违例', () => {
         root,
         unit(
           'bootstrap/daemonModules/x.ts',
-          "import type { WebSocketRevalidation } from '@/ws/revalidationHook'\n",
+          "import type { WebSocketRevalidation } from '@/platform/websocket/revalidation'\n",
         ),
         unit(
           'modules/integration/application/y.ts',
-          "import { type WebSocketConnections } from '../../../ws/connections'\n",
+          "import { type WebSocketConnections } from '../../../platform/websocket/connections'\n",
         ),
       ]),
     ).toEqual([])
@@ -503,19 +497,25 @@ describe('RFC-649 ④ 负对照：判据认得出伪造的违例', () => {
         root,
         unit(
           'bootstrap/a.ts',
-          "import { createWebSocketConnections } from '@/ws/connections'\ncreateWebSocketConnections()\n",
+          "import { createWebSocketConnections } from '@/platform/websocket/connections'\ncreateWebSocketConnections()\n",
         ),
-        unit('modules/integration/b.ts', "import '@/ws/revalidationHook'\n"),
-        unit('modules/integration/c.ts', "const m = await import('../../ws/connections')\n"),
+        unit('modules/integration/b.ts', "import '@/platform/websocket/revalidation'\n"),
+        unit(
+          'modules/integration/c.ts',
+          "const m = await import('../../platform/websocket/connections')\n",
+        ),
         unit(
           'modules/integration/d.ts',
-          "export { WS_CLOSE_AUTH_REVOKED } from '@/ws/connections'\n",
+          "export { WS_CLOSE_AUTH_REVOKED } from '@/platform/websocket/connections'\n",
         ),
         unit(
           'modules/collaboration/e.ts',
-          "import type { WebSocketRevalidation } from '@/ws/revalidationHook'\n",
+          "import type { WebSocketRevalidation } from '@/platform/websocket/revalidation'\n",
         ),
-        unit('modules/resource-catalog/f.ts', "import * as hook from '@/ws/revalidationHook'\n"),
+        unit(
+          'modules/resource-catalog/f.ts',
+          "import * as hook from '@/platform/websocket/revalidation'\n",
+        ),
       ]),
     ).toEqual([
       'constructions:2',
@@ -535,28 +535,31 @@ describe('RFC-649 ④ 负对照：判据认得出伪造的违例', () => {
     expect(
       removedNames([
         unit(
-          'ws/connections.ts',
+          'platform/websocket/connections.ts',
           'export let revalidationEpoch = 0\nexport function trackConnection() {}\nfunction factory() { const closeConnection = 1 }\n',
         ),
         unit(
-          'ws/revalidationHook.ts',
+          'platform/websocket/revalidation.ts',
           'function impl() {}\nexport { impl as triggerRevalidation }\n',
         ),
         unit(
           'modules/x.ts',
-          "import { liveConnections } from '@/ws/connections'\n// triggerRevalidation('x')\nconst note = 'closeConnection'\n",
+          "import { liveConnections } from '@/platform/websocket/connections'\n// triggerRevalidation('x')\nconst note = 'closeConnection'\n",
         ),
         unit('platform/y.ts', 'export function closeConnection() {}\n'),
       ]),
     ).toEqual([
       `${SRC}modules/x.ts:import liveConnections`,
-      `${SRC}ws/connections.ts:export revalidationEpoch`,
-      `${SRC}ws/connections.ts:export trackConnection`,
-      `${SRC}ws/revalidationHook.ts:export triggerRevalidation`,
+      `${WS}connections.ts:export revalidationEpoch`,
+      `${WS}connections.ts:export trackConnection`,
+      `${WS}revalidation.ts:export triggerRevalidation`,
     ])
     expect(
       mutableSingletons([
-        unit('ws/registry.ts', 'let handler\nexport function setHandler(fn) { handler = fn }\n'),
+        unit(
+          'platform/websocket/registry.ts',
+          'let handler\nexport function setHandler(fn) { handler = fn }\n',
+        ),
       ]).map((site) => `${site.symbol}:${site.kind}`),
     ).toEqual(['handler:top-level-let', 'setHandler:exported-state-mutator'])
   })

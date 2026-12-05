@@ -42,7 +42,7 @@ import {
   loadSourceEvents,
   rowToDistillJob,
 } from '../src/modules/memory/application/distill/memoryDistiller'
-import { resetBroadcastersForTests } from '../src/ws/broadcaster'
+import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import { DatabaseCommittedReviewArtifactReader } from '../src/modules/collaboration/infrastructure/committedReviewArtifactReader'
 import { DrizzleMemoryDistillWorkStore } from '../src/modules/memory/infrastructure/memoryDistillWorkStore'
 import { appHome } from '../src/platform/configuration/installationPaths'

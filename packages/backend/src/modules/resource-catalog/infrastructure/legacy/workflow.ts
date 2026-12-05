@@ -20,7 +20,7 @@ import { eq } from 'drizzle-orm'
 import type { DbClient } from '@/db/client'
 
 import { scheduledRowsReferencing } from '../../domain/scheduledTaskRefs'
-import { WORKFLOWS_CHANNEL, workflowsBroadcaster } from '@/ws/broadcaster'
+import { WORKFLOWS_CHANNEL, workflowsBroadcaster } from '@/platform/websocket/broadcaster'
 import {
   WORKFLOW_NAME_INVALID_MESSAGE,
   assertCanonicalWorkflowAgentIds,

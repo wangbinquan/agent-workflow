@@ -28,7 +28,11 @@ import {
 } from '@/modules/memory/composition'
 import type { MemoryScopeAuthority } from '@/modules/memory/public/queries'
 import { composeResourceScopeAccessParticipant } from '@/modules/resource-catalog/composition/resourceScopeAuthorization'
-import { MEMORY_CHANNEL, memoryBroadcaster, resetBroadcastersForTests } from '@/ws/broadcaster'
+import {
+  MEMORY_CHANNEL,
+  memoryBroadcaster,
+  resetBroadcastersForTests,
+} from '@/platform/websocket/broadcaster'
 import { describeEachProvider } from './helpers/eachProvider'
 
 const NOW = 1_700_000_000_000

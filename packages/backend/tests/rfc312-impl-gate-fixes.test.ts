@@ -19,14 +19,10 @@ import type { ServerWebSocket } from 'bun'
 
 import { buildActor, type Actor } from './helpers/auth/actor'
 import { createInMemoryDb } from '../src/db/client'
-import {
-  WS_CHANNELS,
-  installPresence,
-  type WsConnectionData,
-  type IdentityAccessWsBinding,
-} from '../src/ws/registry'
-import { buildWebSocketAdapter } from '../src/ws/server'
-import { WS_CLOSE_NOT_VISIBLE } from '../src/ws/connections'
+import { installLease, type WsConnectionData } from '../src/platform/websocket/registry'
+import { testChannelTable, testSpecOf, WS_CHANNELS } from './helpers/realtimeWebSocketChannels'
+import { buildWebSocketAdapter } from '../src/platform/websocket/server'
+import { WS_CLOSE_NOT_VISIBLE } from '../src/platform/websocket/connections'
 import { createUser } from './helpers/userFixture'
 import { createSession } from './helpers/auth/sessionStore'
 
@@ -35,8 +31,9 @@ import { composeIdentityAccess } from '../src/modules/identity-access/compositio
 import { PerformanceMonotonicClock } from '../src/modules/identity-access/infrastructure/inMemoryPresence'
 import {
   admitWsIdentity,
-  stubIdentityAccessWsBinding,
+  stubIdentityAccessWs,
   TEST_DIRECT_AUTHORITY,
+  type IdentityAccessWsFixture,
 } from './helpers/identityAccessWs'
 
 import type { DirectRequestAuthority } from '../src/modules/identity-access/public/participants'
@@ -45,7 +42,7 @@ import {
   STUB_REALTIME_RUNTIME,
   stubRealtimeCredential,
 } from './helpers/realtimeRuntime'
-import { createWebSocketConnections } from '@/ws/connections'
+import { createWebSocketConnections } from '@/platform/websocket/connections'
 
 function seedUser(db: ReturnType<typeof createInMemoryDb>, id: string, role = 'admin'): void {
   db.$client
@@ -70,19 +67,20 @@ function fakeWs(
   sendReturns: (payload: string) => number = (p) => p.length,
   identity: {
     readonly authority: DirectRequestAuthority
-    readonly identityAccess: IdentityAccessWsBinding
+    readonly identityAccess: IdentityAccessWsFixture
   } = {
     authority: TEST_DIRECT_AUTHORITY,
-    identityAccess: stubIdentityAccessWsBinding(actor.authorityRevision ?? 0),
+    identityAccess: stubIdentityAccessWs(actor.authorityRevision ?? 0),
   },
-): { ws: ServerWebSocket<WsConnectionData>; sent: unknown[] } {
+): { ws: ServerWebSocket<WsConnectionData<Actor, DirectRequestAuthority>>; sent: unknown[] } {
   const sent: unknown[] = []
-  const data: WsConnectionData = {
+  const data: WsConnectionData<Actor, DirectRequestAuthority> = {
     lifecycle: createWebSocketConnections(),
     channel: { kind: 'presence' },
+    spec: testSpecOf('presence', STUB_REALTIME_RUNTIME.channels, identity.identityAccess.presence),
     actor,
-    ...identity,
-    channels: STUB_REALTIME_RUNTIME.channels,
+    authority: identity.authority,
+    accountFence: identity.identityAccess.accountFence,
     credentials: STUB_REALTIME_RUNTIME.credentials,
     credential: stubRealtimeCredential({ kind: 'session', hash: 'h', expiresAt: null }),
     closing: false,
@@ -99,9 +97,17 @@ function fakeWs(
         if (n !== 0) sent.push(JSON.parse(payload))
         return n
       },
-    } as unknown as ServerWebSocket<WsConnectionData>,
+    } as unknown as ServerWebSocket<WsConnectionData<Actor, DirectRequestAuthority>>,
     sent,
   }
+}
+
+/** RFC-650: the presence channel's lease install, as its table declaration performs it. */
+function installPresence(
+  ws: ServerWebSocket<WsConnectionData<Actor, DirectRequestAuthority>>,
+  identity: { readonly identityAccess: IdentityAccessWsFixture },
+): void {
+  installLease(ws, () => identity.identityAccess.presence.connections.open(ws.data.authority))
 }
 
 describe('RFC-312 实现门 —— presence 计数不得因关闭时序泄漏', () => {
@@ -116,8 +122,12 @@ describe('RFC-312 实现门 —— presence 计数不得因关闭时序泄漏', 
     const realtime = composeTestSqliteRealtimeRuntime({ db, identityAccess })
     const adapter = buildWebSocketAdapter({
       connections: createWebSocketConnections(),
-      realtime,
-      identityAccess,
+      credentials: realtime.credentials,
+      channels: testChannelTable(realtime.channels, {
+        connections: identityAccess.presenceConnections,
+        query: identityAccess.presenceQuery,
+      }),
+      accountFence: identityAccess.accountFence,
     })
     const identity = await admitWsIdentity(identityAccess, 'ghost')
     const { ws } = fakeWs(identity.actor, undefined, identity)
@@ -127,7 +137,7 @@ describe('RFC-312 实现门 —— presence 计数不得因关闭时序泄漏', 
     expect(ws.data.closing).toBe(true)
 
     // await 回来了，才轮到登记——此时必须是空操作，否则永远等不到第二次 close 回调。
-    installPresence(ws)
+    installPresence(ws, identity)
     expect(getUserPresence.stateOf('ghost')).toBe('offline')
     expect(getUserPresence.snapshot()).not.toContain('ghost')
   })
@@ -139,7 +149,7 @@ describe('RFC-312 实现门 —— presence 计数不得因关闭时序泄漏', 
     const { getUserPresence } = identityAccess
     const identity = await admitWsIdentity(identityAccess, 'alive')
     const { ws } = fakeWs(identity.actor, undefined, identity)
-    installPresence(ws)
+    installPresence(ws, identity)
     expect(getUserPresence.stateOf('alive')).toBe('online')
   })
 })
@@ -279,10 +289,10 @@ describe('RFC-312 实现门 —— 撤权拒绝链必须有行为锁', () => {
     const data: WsConnectionData = {
       lifecycle: connections,
       channel: { kind: 'presence' },
+      spec: testSpecOf('presence', realtime.channels, identity.identityAccess.presence),
       actor: identity.actor,
       authority: identity.authority,
-      identityAccess: identity.identityAccess,
-      channels: realtime.channels,
+      accountFence: identity.identityAccess.accountFence,
       credentials: realtime.credentials,
       credential,
       closing: false,

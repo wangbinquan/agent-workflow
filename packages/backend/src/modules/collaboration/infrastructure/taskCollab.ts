@@ -25,7 +25,7 @@ import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { NotFoundError } from '@/platform/errors/domainErrors'
 import { ForbiddenError, ValidationError } from '@/platform/errors/domainErrors'
 import type { TaskMembershipRealtimeRevalidation } from '../application/ports/taskMembershipRealtime'
-import { TASKS_LIST_CHANNEL, tasksListBroadcaster } from '@/ws/broadcaster'
+import { TASKS_LIST_CHANNEL, tasksListBroadcaster } from '@/platform/websocket/broadcaster'
 import { withTaskReviewMutationLock } from './reviewMutationLock'
 import { collaborationFactsChangedAfterCommit } from './collaborationFactChanges'
 

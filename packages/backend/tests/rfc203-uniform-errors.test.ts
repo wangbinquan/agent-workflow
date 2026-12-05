@@ -159,7 +159,7 @@ describe('RFC-203 T6 — uniform error bodies (source locks)', () => {
   })
 
   test('ws upgrade rejections use the flat uniform body', () => {
-    const src = read('src/ws/server.ts')
+    const src = read('src/platform/websocket/server.ts')
     expect(src).toContain('ok: false')
     expect(src).not.toContain('JSON.stringify({ error: {')
     expect(src).not.toContain("new Response('upgrade-failed'")

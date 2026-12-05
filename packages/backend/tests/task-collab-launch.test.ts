@@ -28,7 +28,7 @@ import {
   TASKS_LIST_CHANNEL,
   tasksListBroadcaster,
   type TasksListBroadcastContext,
-} from '../src/ws/broadcaster'
+} from '../src/platform/websocket/broadcaster'
 import { QUIET_MEMBERSHIP_REALTIME } from './helpers/webSocketRevalidation'
 
 function actorFor(id: string, role: 'admin' | 'user'): Actor {

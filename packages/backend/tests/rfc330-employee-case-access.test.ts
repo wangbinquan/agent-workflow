@@ -38,7 +38,7 @@ import {
   TASKS_LIST_CHANNEL,
   tasksListBroadcaster,
   type TasksListBroadcastContext,
-} from '../src/ws/broadcaster'
+} from '../src/platform/websocket/broadcaster'
 
 const DAEMON_TOKEN = 'a'.repeat(64)
 const NOW = 1_700_000_000_000

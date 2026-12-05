@@ -46,7 +46,7 @@ import {
   resetBroadcastersForTests,
   WORKFLOWS_CHANNEL,
   workflowsBroadcaster,
-} from '../src/ws/broadcaster'
+} from '../src/platform/websocket/broadcaster'
 import {
   createWorkflow,
   updateWorkflow,

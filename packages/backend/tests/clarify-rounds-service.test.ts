@@ -25,7 +25,7 @@ import {
   listClarifyRounds,
 } from '../src/modules/collaboration/infrastructure/clarifyRounds'
 import { NotFoundError } from '../src/platform/errors/domainErrors'
-import { resetBroadcastersForTests } from '../src/ws/broadcaster'
+import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import type { WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
 
 async function seedTask(

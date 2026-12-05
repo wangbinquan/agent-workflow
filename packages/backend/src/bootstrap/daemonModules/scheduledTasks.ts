@@ -4,7 +4,7 @@ import { composeScheduledTaskRuntimeFor } from '@/modules/integration/compositio
 import { composeIntegrationTriggerSnapshots } from '@/modules/resource-catalog/composition/integrationTrigger'
 import { assertNotBuiltin } from '@/modules/resource-catalog/public/types'
 import { assertWorkflowSnapshotLaunchable } from '@/modules/resource-catalog/composition/agentLaunchResources'
-import type { WebSocketRevalidation } from '@/ws/revalidationHook'
+import type { WebSocketRevalidation } from '@/platform/websocket/revalidation'
 
 /** RFC-381: save and dispatch admission use the same candidate-aware launch gate. */
 export function composeDaemonScheduledTaskModules(input: {

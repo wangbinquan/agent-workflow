@@ -9,7 +9,7 @@ import type {
   DaemonProviderRuntimePayload,
   DaemonProviderRuntimeSession,
 } from './daemonProviderRuntimeSession'
-import type { WebSocketAdapter } from '@/ws/server'
+import type { WebSocketAdapter } from '@/platform/websocket/server'
 
 export type DaemonProviderUpgradeServer = Parameters<WebSocketAdapter['tryUpgrade']>[1]
 export type DaemonProviderListenerWebSocket = Parameters<WebSocketAdapter['handlers']['open']>[0]

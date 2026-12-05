@@ -58,7 +58,7 @@ import { DatabaseHumanGateTaskLifecyclePersistence } from '@/modules/task-execut
 import { DrizzleTaskExecutionIntentPersistence } from '@/modules/task-execution/infrastructure/taskExecutionIntentPersistence'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { createClarifyRound } from '../src/modules/collaboration/infrastructure/clarify/service'
-import { resetBroadcastersForTests } from '../src/ws/broadcaster'
+import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { createTaskExecutionTestModule } from './helpers/taskExecutionModule'

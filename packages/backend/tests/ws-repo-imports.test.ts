@@ -10,7 +10,7 @@ import {
   describeEachProviderWebSocketApplication,
   type ProviderWebSocketScope,
 } from './helpers/providerWebSocketScope'
-import { REPO_IMPORT_CHANNEL, repoImportsBroadcaster } from '../src/ws/broadcaster'
+import { REPO_IMPORT_CHANNEL, repoImportsBroadcaster } from '../src/platform/websocket/broadcaster'
 import {
   batchOwnerUserId,
   createRepositoryBatchImports,

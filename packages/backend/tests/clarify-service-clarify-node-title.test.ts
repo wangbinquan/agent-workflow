@@ -20,7 +20,7 @@ import {
   getClarifyRoundDetail,
   listClarifyRoundSummaries,
 } from '../src/modules/collaboration/infrastructure/clarifyRounds'
-import { resetBroadcastersForTests } from '../src/ws/broadcaster'
+import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import type { WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
 
 function buildDef(clarifyNode: WorkflowNode): WorkflowDefinition {

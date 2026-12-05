@@ -1,7 +1,7 @@
 import type { SubjectTaskReferencePort } from './required-ports'
 import type { Workflow, WorkflowDefinition, WorkflowValidationResult } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { WORKFLOWS_CHANNEL, workflowsBroadcaster } from '@/ws/broadcaster'
+import { WORKFLOWS_CHANNEL, workflowsBroadcaster } from '@/platform/websocket/broadcaster'
 import { composeProviderResourceAclOperationApplication } from './resourceAcl'
 import type { ResourceAclChangeNotice } from '../application/ports/resourceAclChangeNotice'
 import type { ProviderResourceCatalogComposition } from './providerResourceCatalog'

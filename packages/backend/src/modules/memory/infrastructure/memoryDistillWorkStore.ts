@@ -20,7 +20,7 @@ import {
   MEMORY_DISTILL_JOB_CHANNEL,
   memoryBroadcaster,
   memoryDistillJobBroadcaster,
-} from '@/ws/broadcaster'
+} from '@/platform/websocket/broadcaster'
 import type { SystemAgentEventSinkV1 } from '../application/ports/distillWorkStore'
 import { createMemoryDistillSessionEventSink } from './memoryDistillSessionEventSink'
 import { listMemoryDistillJobs } from './memoryDistillReadStore'

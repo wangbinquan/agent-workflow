@@ -29,7 +29,7 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { autoDispatchClarifyRound } from '@/modules/collaboration/infrastructure/clarify/autoDispatch'
 import { sealRoundQuestions } from '@/modules/collaboration/infrastructure/clarify/seal'
 import { listTaskQuestions } from '../src/modules/collaboration/infrastructure/taskQuestions'
-import { resetBroadcastersForTests } from '../src/ws/broadcaster'
+import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import type {
   ClarifyAnswer,
   ClarifyQuestion,

@@ -447,6 +447,7 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
       'utf8',
     )
     expect(application).not.toContain("from '@/ws/")
+    expect(application).not.toContain("from '@/platform/websocket/")
 
     const applicationInfrastructureImports = sources
       .filter(({ path }) => path.includes('/modules/resource-catalog/application/'))
@@ -557,7 +558,12 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
       resolve(sourceRoot, 'modules/knowledge-evolution/inbound/fusionRoutes.ts'),
       'utf8',
     )
-    const wsRegistry = readFileSync(resolve(sourceRoot, 'ws/registry.ts'), 'utf8')
+    // RFC-650: the gates live in runtime-management's channel table; the frame ctx in the platform registry.
+    const wsRegistry = readFileSync(
+      resolve(sourceRoot, 'modules/runtime-management/infrastructure/realtimeWebSocketChannels.ts'),
+      'utf8',
+    )
+    const wsMachinery = readFileSync(resolve(sourceRoot, 'platform/websocket/registry.ts'), 'utf8')
     const realtimeAccess = readFileSync(
       resolve(sourceRoot, 'modules/runtime-management/application/realtimeChannelAccess.ts'),
       'utf8',
@@ -587,9 +593,9 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
     expect(composition).toContain('createResourceScopeAccessParticipant(resourceScopeAccessReads)')
     expect(wsRegistry).not.toContain('modules/resource-catalog/composition/resourceAcl')
     expect(wsRegistry).toContain('channels: RealtimeChannelAccess')
-    expect(wsRegistry).toContain('channelAccessOf(ctx).canViewMemory(')
-    expect(wsRegistry).toContain('channelAccessOf(ctx).canViewStoredMemory(')
-    expect(wsRegistry).toContain('authority: ws.data.authority')
+    expect(wsRegistry).toContain('channels.canViewMemory(')
+    expect(wsRegistry).toContain('channels.canViewStoredMemory(')
+    expect(wsMachinery).toContain('authority: ws.data.authority')
     expect(realtimeAccess).toContain('policy.memoryVisibility.canViewMemory(')
     // RFC-640: the request authority is the injected binding's own method (no helper imported as a value).
     expect(memoryRoute).toContain(

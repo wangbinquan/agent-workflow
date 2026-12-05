@@ -4,7 +4,7 @@ import {
   TASKS_LIST_CHANNEL,
   taskBroadcaster,
   tasksListBroadcaster,
-} from '@/ws/broadcaster'
+} from '@/platform/websocket/broadcaster'
 import {
   decodeTaskLifecycleCommittedEvent,
   TASK_LIFECYCLE_COMMITTED_EVENT_TYPES,

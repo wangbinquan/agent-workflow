@@ -17,7 +17,11 @@ import {
   TEST_REPOSITORY_SCOPE_AUTHORIZATION,
   TEST_RESOURCE_SCOPE_AUTHORIZATION,
 } from './helpers/resourceScopeAuthority'
-import { MEMORY_CHANNEL, memoryBroadcaster, resetBroadcastersForTests } from '../src/ws/broadcaster'
+import {
+  MEMORY_CHANNEL,
+  memoryBroadcaster,
+  resetBroadcastersForTests,
+} from '../src/platform/websocket/broadcaster'
 import type { MemoryWsMessage } from '@agent-workflow/shared'
 
 function memoryCatalogOf(db: PersistenceDb, testHooks?: MemoryCatalogTestHooks) {

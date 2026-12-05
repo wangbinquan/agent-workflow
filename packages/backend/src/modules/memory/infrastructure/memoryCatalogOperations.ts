@@ -60,7 +60,7 @@ import {
   ValidationError,
   staleConflictError,
 } from '@/platform/errors/domainErrors'
-import { MEMORY_CHANNEL, memoryBroadcaster } from '@/ws/broadcaster'
+import { MEMORY_CHANNEL, memoryBroadcaster } from '@/platform/websocket/broadcaster'
 import type { MemoryResourceScopeAccessParticipant } from '../application/ports/resourceScopeAccess'
 import type { MemoryCatalogCommands } from '../../memory/public/commands'
 import type { MemoryCatalogOperations } from '../../memory/public/operations'

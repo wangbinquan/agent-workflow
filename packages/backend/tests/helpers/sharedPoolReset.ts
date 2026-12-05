@@ -16,7 +16,7 @@ import { resetKernel32CacheForTests } from '@/platform/execution/local/windowsJo
 import { __resetRecoveryCountersForTest } from '@/platform/health/recoveryCounters'
 import { resetLoggerForTest } from '@/platform/logging/logger'
 import { resetTarProbeForTests } from '@/platform/persistence/archive'
-import { resetBroadcastersForTests } from '@/ws/broadcaster'
+import { resetBroadcastersForTests } from '@/platform/websocket/broadcaster'
 
 /** Reset all audited process-global mutable singletons between tests in shared app pool runs. */
 export function resetBackendSharedPoolSingletons(): void {

@@ -659,7 +659,9 @@ export function moduleLayerViolations(corpus: GateCorpus): ModuleLayerViolation[
       layer === 'domain' &&
       (FS_PROCESS.test(edge.specifier) ||
         /^(?:hono|drizzle-orm|bun:sqlite)(?:\/|$)/.test(edge.specifier) ||
-        /^packages\/backend\/src\/(?:db|ws|routes|server)(?:\/|\.|$)/.test(edge.target))
+        /^packages\/backend\/src\/(?:db|ws|platform\/websocket|routes|server)(?:\/|\.|$)/.test(
+          edge.target,
+        ))
     )
       push('domain-adapter-import')
     if (

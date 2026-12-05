@@ -8,7 +8,7 @@ import { nodeRunFixture, taskFixture, workflowFixture } from './helpers/model'
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { Hono } from 'hono'
 import { ulid } from 'ulid'
-import { resetBroadcastersForTests } from '../src/ws/broadcaster'
+import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import type {
   RuntimeInventoryResponse,
   WorkflowDefinition,

@@ -32,7 +32,7 @@ import { ulid } from 'ulid'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { insertInBatches } from '../src/platform/persistence/batchInsert'
 import { getReviewDetail, listReviewSummaries } from '@/modules/collaboration/infrastructure/review'
-import { resetBroadcastersForTests } from '../src/ws/broadcaster'
+import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import { describeEachProvider } from './helpers/eachProvider'
 
 // Seeding all 600 unrelated reviews with required run identities take about 6 s per CI-scaled case; allow 20 s.

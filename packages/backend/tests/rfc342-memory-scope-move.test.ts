@@ -27,7 +27,11 @@ import { memoryCatalogOf } from './helpers/memoryCatalog'
 import { loadInjectableMemories } from '../src/modules/memory/application/injection/injectMemory'
 import { sqliteMemoryInjectionStore } from './helpers/memoryInjection'
 import { createUser } from './helpers/userFixture'
-import { MEMORY_CHANNEL, memoryBroadcaster, resetBroadcastersForTests } from '../src/ws/broadcaster'
+import {
+  MEMORY_CHANNEL,
+  memoryBroadcaster,
+  resetBroadcastersForTests,
+} from '../src/platform/websocket/broadcaster'
 import {
   TEST_REPOSITORY_SCOPE_AUTHORIZATION,
   TEST_RESOURCE_SCOPE_AUTHORIZATION,

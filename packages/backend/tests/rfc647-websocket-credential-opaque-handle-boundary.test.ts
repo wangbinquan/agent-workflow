@@ -2,9 +2,10 @@
 //
 // 为什么存在：identity-access 的 `WebSocketCredential` 原是 `object`，两个签发方把自己的数据写在对象里、交还时按形状强转读回。
 // 现在它是 platform 的 `OpaqueIdentity<'websocket-credential'>`：签发方铸句柄、以句柄身份在工厂闭包的 WeakMap 里键自己的数据。锁三件事：
-// ① 声明（语法树）；② 两个签发方的结局与原强转读法逐项相同，含查不到句柄；③ `ws/` 全部文件只携带凭据、不读它的字段（带负对照）。
+// ① 声明（语法树）；② 两个签发方的结局与原强转读法逐项相同，含查不到句柄；③ WebSocket 层（RFC-650 起 `platform/websocket/`）与
+// runtime-management 的频道表只携带凭据、不读它的字段（带负对照）。
 //
-// 覆盖范围（C12）：① 读具名文件；② 跑真实适配器；③ 扫 `packages/backend/src/ws` 全部源文件。
+// 覆盖范围（C12）：① 读具名文件；② 跑真实适配器；③ 扫 `packages/backend/src/platform/websocket` 全部源文件与频道表文件。
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -248,11 +249,16 @@ function credentialFieldReads(path: string, text: string): string[] {
 }
 
 describe('RFC-647 ③ WebSocket 层只携带凭据', () => {
-  test('ws/ 全部文件不读凭据字段', () => {
-    const files = readdirSync(join(SRC, 'ws'), { recursive: true, withFileTypes: true })
+  test('platform/websocket/ 全部文件不读凭据字段（RFC-650 前在 ws/）', () => {
+    const files = readdirSync(join(SRC, 'platform', 'websocket'), {
+      recursive: true,
+      withFileTypes: true,
+    })
       .filter((entry) => entry.isFile() && entry.name.endsWith('.ts'))
       .map((entry) => join(entry.parentPath, entry.name))
     expect(files.length).toBeGreaterThanOrEqual(5)
+    // RFC-650: the channel policy that left ws/registry.ts handles the same connection data in runtime-management.
+    files.push(join(SRC, 'modules/runtime-management/infrastructure/realtimeWebSocketChannels.ts'))
     // Witness: the transport does carry the credential (stored on the socket, handed back for revalidation and frame
     // expiry), so renaming the field cannot empty this scan unnoticed.
     const carried = files.flatMap((file) =>

@@ -287,7 +287,12 @@ describe('RFC-347 exact production source locks', () => {
       'src/server.ts',
     ])
     expect(source('src/modules/identity-access/composition.ts')).not.toContain('/ws/')
-    for (const file of productionSources.filter(({ path }) => path.startsWith('src/ws/'))) {
+    expect(source('src/modules/identity-access/composition.ts')).not.toContain('/websocket/')
+    const transport = productionSources.filter(({ path }) =>
+      path.startsWith('src/platform/websocket/'),
+    )
+    expect(transport.length).toBeGreaterThanOrEqual(6)
+    for (const file of transport) {
       expect(file.source).not.toContain('identity-access/composition')
       expect(file.source).not.toContain('composeIdentityAccess(')
     }

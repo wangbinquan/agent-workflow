@@ -16,7 +16,7 @@ import { and, eq, inArray } from 'drizzle-orm'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
-import { TASK_CHANNEL, taskBroadcaster } from '@/ws/broadcaster'
+import { TASK_CHANNEL, taskBroadcaster } from '@/platform/websocket/broadcaster'
 import type {
   CollaborationAutonomousDismissalInput,
   CollaborationAutonomousDismissalResult,

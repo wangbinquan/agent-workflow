@@ -40,10 +40,12 @@ describe('RFC-317 T41 · TP-03 —— identity-access 的同步授权围栏读',
       role: 'user',
       password: 'longEnoughPassword',
     })
-    const fence = composeIdentityAccess(db).authorityFence
+    // RFC-650: the runtime offers the judgement, not the record.
+    const fence = composeIdentityAccess(db).accountFence
 
-    expect(fence.readAuthorityFence(user.id)).toEqual({ status: 'active', accessRevision: 0 })
-    expect(fence.readAuthorityFence('nobody')).toBeNull()
+    expect(fence.verdict({ user: { id: user.id } })).toBe('current')
+    expect(fence.verdict({ user: { id: user.id }, authorityRevision: 3 })).toEqual({ stale: 0 })
+    expect(fence.verdict({ user: { id: 'nobody' } })).toBe('closed')
   })
 
   test('账号被停用 / 授权版本前进后，围栏立刻看得见（这正是它存在的理由）', async () => {
@@ -54,18 +56,18 @@ describe('RFC-317 T41 · TP-03 —— identity-access 的同步授权围栏读',
       role: 'user',
       password: 'longEnoughPassword',
     })
-    const fence = composeIdentityAccess(db).authorityFence
+    const fence = composeIdentityAccess(db).accountFence
 
     const { users } = tablesOf(db)
     // 直接写库而不是走命令：这里要锁的是「围栏读到的是**已提交的**行」，
     // 与是哪条命令写的无关——WS 发帧路径正是在通知丢失时靠它兜底的。
     queryWrite(db.update(users).set({ status: 'disabled', accessRevision: 7 }))
-    expect(fence.readAuthorityFence(user.id)).toEqual({ status: 'disabled', accessRevision: 7 })
+    expect(fence.verdict({ user: { id: user.id }, authorityRevision: 7 })).toBe('closed')
   })
 
   test('**同步**返回，不是 Promise —— 异步化会让判定落到帧发出之后', () => {
     const db = createInMemoryDb()
-    const result = composeIdentityAccess(db).authorityFence.readAuthorityFence('anyone')
+    const result = composeIdentityAccess(db).accountFence.verdict({ user: { id: 'anyone' } })
     expect(result instanceof Promise).toBe(false)
   })
 })

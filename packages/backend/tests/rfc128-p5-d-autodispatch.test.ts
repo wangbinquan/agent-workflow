@@ -70,7 +70,11 @@ import {
 } from '../src/modules/collaboration/infrastructure/taskQuestions'
 import { getNodeClarifyDirectiveRow } from './helpers/clarifyDirectives'
 import { ConflictError } from '../src/platform/errors/domainErrors'
-import { resetBroadcastersForTests, taskBroadcaster, TASK_CHANNEL } from '../src/ws/broadcaster'
+import {
+  resetBroadcastersForTests,
+  taskBroadcaster,
+  TASK_CHANNEL,
+} from '../src/platform/websocket/broadcaster'
 import type { ClarifyQuestion, WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
 import { installCommittedEventProjectionHarness } from './helpers/committedEventHarness'
 import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'

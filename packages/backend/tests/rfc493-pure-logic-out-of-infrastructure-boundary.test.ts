@@ -310,7 +310,7 @@ describe('RFC-493 ④ 新文件是纯的', () => {
         ) {
           const specifier = node.moduleSpecifier.text
           if (
-            /(?:^|\/)infrastructure(?:\/|$)|^(?:node:)?(?:fs|fs\/promises|child_process|path|process)$|^(?:drizzle-orm|hono|bun:sqlite)(?:\/|$)|^@\/(?:db|ws|routes|server|platform\/persistence)(?:\/|$)/.test(
+            /(?:^|\/)infrastructure(?:\/|$)|^(?:node:)?(?:fs|fs\/promises|child_process|path|process)$|^(?:drizzle-orm|hono|bun:sqlite)(?:\/|$)|^@\/(?:db|ws|platform\/websocket|routes|server|platform\/persistence)(?:\/|$)/.test(
               specifier,
             )
           )

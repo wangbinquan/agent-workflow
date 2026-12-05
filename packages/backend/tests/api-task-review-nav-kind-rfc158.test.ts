@@ -25,7 +25,7 @@ import { ulid } from 'ulid'
 import { SYSTEM_DECIDER } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
-import { resetBroadcastersForTests } from '../src/ws/broadcaster'
+import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import { Paths } from '@/platform/configuration/installationPaths'
 import {
   composeNodeRunPromptOperations,

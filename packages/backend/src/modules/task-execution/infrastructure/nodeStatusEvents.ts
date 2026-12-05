@@ -1,4 +1,4 @@
-import { TASK_CHANNEL, taskBroadcaster } from '@/ws/broadcaster'
+import { TASK_CHANNEL, taskBroadcaster } from '@/platform/websocket/broadcaster'
 
 export type NodeStatus =
   | 'pending'

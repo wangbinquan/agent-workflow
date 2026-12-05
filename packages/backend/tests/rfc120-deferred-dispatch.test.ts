@@ -76,7 +76,7 @@ import { autoDispatchClarifyRound } from '@/modules/collaboration/infrastructure
 import { deriveFrontier } from './helpers/frontierSelection'
 import { runLifecycleInvariants } from '../src/modules/task-execution/application/lifecycleAlerts/lifecycleInvariants'
 import { runStuckTaskDetector } from '../src/modules/task-execution/application/lifecycleAlerts/stuckTaskDetector'
-import { resetBroadcastersForTests } from '../src/ws/broadcaster'
+import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import type {
   ClarifyQuestion,
   NodeKind,

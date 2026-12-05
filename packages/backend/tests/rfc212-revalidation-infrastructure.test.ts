@@ -22,8 +22,12 @@ import { createPat, lookupActivePatByHash } from './helpers/auth/patStore'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createUser } from './helpers/userFixture'
-import { createWebSocketConnections, type WebSocketConnections } from '../src/ws/connections'
-import { WS_CHANNELS, type WsChannelKind, type WsConnectionData } from '../src/ws/registry'
+import {
+  createWebSocketConnections,
+  type WebSocketConnections,
+} from '../src/platform/websocket/connections'
+import type { WsChannelKind, WsConnectionData } from '../src/platform/websocket/registry'
+import { WS_CHANNELS } from './helpers/realtimeWebSocketChannels'
 
 function fakeWs(): ServerWebSocket<WsConnectionData> {
   return { data: {} } as unknown as ServerWebSocket<WsConnectionData>
@@ -69,7 +73,10 @@ describe('RFC-212 T1 — live connection set', () => {
     // form of guard (see design/test-guard-audit-2026-07-21 逃逸机制⑤), so it is
     // scoped tightly: each hook's body is sliced up to the NEXT function
     // declaration, so a call sitting elsewhere in the file cannot satisfy it.
-    const src = readFileSync(resolve(import.meta.dir, '..', 'src', 'ws', 'server.ts'), 'utf8')
+    const src = readFileSync(
+      resolve(import.meta.dir, '..', 'src', 'platform', 'websocket', 'server.ts'),
+      'utf8',
+    )
     const bodyOf = (decl: string): string => {
       const start = src.indexOf(decl)
       expect(`${decl} found`).toBe(start >= 0 ? `${decl} found` : `${decl} MISSING`)
@@ -134,9 +141,12 @@ describeEachProvider('RFC-212 T2 — credential fingerprint, never the raw token
     // so one `log.debug('…', { data: ws.data })` while debugging would write a
     // long-lived credential into the rotated daemon log. Keep the shape hostile
     // to that mistake.
-    const src = readFileSync(resolve(import.meta.dir, '..', 'src', 'ws', 'registry.ts'), 'utf8')
+    const src = readFileSync(
+      resolve(import.meta.dir, '..', 'src', 'platform', 'websocket', 'registry.ts'),
+      'utf8',
+    )
     const block = src.slice(
-      src.indexOf('export interface WsConnectionData {'),
+      src.indexOf('export interface WsConnectionData<'),
       src.indexOf('/** Upgrade-time refusal'),
     )
     expect(/^\s*token\s*:/m.test(block)).toBe(false)
@@ -284,7 +294,18 @@ describe('RFC-212 T4 — every channel declares its revalidation strategy (AC-5)
     // scheduled-tasks had "a cache that never expires" — they have no cache at
     // all. Cross-check the declaration against the source rather than trusting
     // prose a second time.
-    const src = readFileSync(resolve(import.meta.dir, '..', 'src', 'ws', 'registry.ts'), 'utf8')
+    const src = readFileSync(
+      resolve(
+        import.meta.dir,
+        '..',
+        'src',
+        'modules',
+        'runtime-management',
+        'infrastructure',
+        'realtimeWebSocketChannels.ts',
+      ),
+      'utf8',
+    )
     const cachingChannels = kinds.filter(
       (k) => WS_CHANNELS[k].revalidation.cache.kind === 'prefixes',
     )
@@ -318,14 +339,17 @@ describe('RFC-212 impl-gate finding 2 — upgrade-race epoch', () => {
   })
 
   test('server.ts captures the epoch pre-resolve + re-resolves on mismatch before subscribing', () => {
-    const src = readFileSync(resolve(import.meta.dir, '..', 'src', 'ws', 'server.ts'), 'utf8')
+    const src = readFileSync(
+      resolve(import.meta.dir, '..', 'src', 'platform', 'websocket', 'server.ts'),
+      'utf8',
+    )
     // captured BEFORE resolveActor, stored on data, compared after track.
     expect(src).toContain('const upgradeEpoch = connections.epoch()')
     expect(src).toContain('upgradeEpoch,')
     expect(src).toContain('connections.epoch() !== ws.data.upgradeEpoch')
     // the re-resolve/close happens BEFORE the subscribe (no frame under a stale actor).
     const cmpIdx = src.indexOf('connections.epoch() !== ws.data.upgradeEpoch')
-    const subIdx = src.indexOf('await openWsChannel(ws, ch, ws.data.channels)')
+    const subIdx = src.indexOf('await openWsChannel(ws, ch)')
     expect(cmpIdx).toBeGreaterThan(0)
     expect(subIdx).toBeGreaterThan(cmpIdx)
   })

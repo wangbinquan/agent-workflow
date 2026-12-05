@@ -40,7 +40,7 @@ import { runTaskWithRealTestTopology as runTask } from './helpers/taskExecutionT
 import { sealRoundQuestions } from '@/modules/collaboration/infrastructure/clarify/seal'
 import { dispatchTaskQuestions } from '../src/modules/collaboration/infrastructure/taskQuestionDispatch'
 import { submitReviewDecision } from '@/modules/collaboration/infrastructure/review'
-import { resetBroadcastersForTests } from '../src/ws/broadcaster'
+import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import { runGit } from '../src/platform/execution/local/gitProcess'
 import { reenterScheduler } from './reenter-scheduler'
 import type { WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'

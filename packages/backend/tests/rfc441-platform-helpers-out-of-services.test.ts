@@ -118,7 +118,8 @@ describe('RFC-441 —— 引用与方向', () => {
       ),
       // RFC-644: the MCP surface moved from mcp/ into platform/mcp; the scan follows it.
       ...walk(join(SRC, 'platform', 'mcp')),
-      ...walk(join(SRC, 'ws')),
+      // RFC-650: the WebSocket transport moved from ws/ into platform/websocket.
+      ...walk(join(SRC, 'platform', 'websocket')),
     ]
     expect(files.length).toBeGreaterThan(8)
     const offenders = files.flatMap((path) =>

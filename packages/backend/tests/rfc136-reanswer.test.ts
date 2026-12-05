@@ -33,7 +33,7 @@ import {
   stageTaskQuestion,
 } from '../src/modules/collaboration/infrastructure/taskQuestions'
 import { buildClarifyQueueContext } from '@/modules/collaboration/infrastructure/clarify/queue'
-import { resetBroadcastersForTests } from '../src/ws/broadcaster'
+import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import type {
   ClarifyAnswer,
   ClarifyQuestion,

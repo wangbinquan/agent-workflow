@@ -340,11 +340,6 @@ const LEGACY_BACKEND_FILE_OWNERS: Readonly<Record<string, TargetOwner>> = {
   'packages/backend/src/services/terminalSweep.ts': 'task-execution',
   'packages/backend/src/services/workgroup/state.ts': 'resource-catalog',
   'packages/backend/src/platform/contracts/semaphore.ts': 'platform',
-  'packages/backend/src/ws/broadcaster.ts': 'platform',
-  'packages/backend/src/ws/connections.ts': 'platform',
-  'packages/backend/src/ws/registry.ts': 'platform',
-  'packages/backend/src/ws/revalidationHook.ts': 'platform',
-  'packages/backend/src/ws/server.ts': 'platform',
 }
 
 /** 登记表的键，供守卫核对「表里每一行都指向真实存在的文件」（没有幽灵条目）。 */
@@ -3017,8 +3012,10 @@ export function reportGateSets(
     ).map((members) => members.join('|')),
     'repo-value-scc': stronglyConnected(pairs).map((members) => members.join('|')),
     'route-to-db': dbPairs(/^packages\/backend\/src\/routes\//),
-    // RFC-644: the MCP transport lives in platform/mcp now; the rule follows it.
-    'transport-to-db': dbPairs(/^packages\/backend\/src\/(?:ws|mcp|platform\/mcp)\//),
+    // RFC-644: the MCP transport lives in platform/mcp now; the rule follows it. RFC-650: so does the WebSocket one.
+    'transport-to-db': dbPairs(
+      /^packages\/backend\/src\/(?:ws|mcp|platform\/mcp|platform\/websocket)\//,
+    ),
     'node-runs-insert-sites': buildNodeRunInsertSites(corpus.backend).map((entry) => entry.id),
     'legacy-service-implementations': services
       .filter((unit) => !thin.includes(unit))

@@ -1,4 +1,4 @@
-## 2026-12-05 RFC-650 WebSocket 协议机制迁入 platform，频道表归 runtime-management（Draft；`design/RFC-650-websocket-into-platform/`）
+## 2026-12-05 RFC-650 WebSocket 协议机制迁入 platform，频道表归 runtime-management（In Progress：实现与用例已写完，设计门与实现门已过，待 CI；`design/RFC-650-websocket-into-platform/`）
 
 - **来由**：RFC-294 S14 第十四步（plan S14 第 3 项的后一半；前一半是 RFC-649）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
 - **范围**（design §0）：`ws/` 五个文件迁入 `platform/websocket/`（`revalidationHook.ts` 改名 `revalidation.ts`，新增 `ports.ts`），按主体 / 权柄泛型、
@@ -6,7 +6,12 @@
   `shortCircuitPermission`；授权围栏的判定迁入 identity-access；撤回 identity-access 的 `UserAccessFenceReader` / `AuthorityFenceRecord` 与
   runtime-management 的 `RealtimeIdentityAccess`。频道策略按 owner 模块细分、广播器改为组合根实例另立后继（偏离见 design §5）。
 - **预期计数**：`legacy-horizontal-files` 5 → 0，其余不升。
-- **接手须知**：设计门进行中；其后 S14 第 8 项的最后一条（技能启动复核改为挂在会话数据库句柄上的实例）与退出门。
+- **设计门**：无阻断；6 应修（连接实例非泛型、用例改动面、围栏取代与 try/catch、commons 账本、守卫语料登记、平台仍列业务频道词汇的偏离）与小项
+  采纳（撤回 runtime-management 两个兼容名等），两条小项不采纳并写明理由（design §7）。
+- **集中验证**：498 个用例文件 5,437 例，2 例因本改动红（rfc305 消费者清单、频道表工厂被当成能力 owner 工厂——改名 `build*`）已修并复验，
+  1 例为 rfc167 既有时序余量（同 RFC-649 的归因）；详见 design §8。
+- **实现门**：无阻断；3 应修（rfc438 空转、rfc647 扫描补频道表、令牌准入补三例）与小项采纳，一条小项不采纳并写明理由（design §8）。
+- **接手须知**：其后 S14 第 8 项的最后一条（技能启动复核改为挂在会话数据库句柄上的实例）与退出门。
 ## 2026-12-05 RFC-651 旧测试库的 daemon 令牌放行改为显式测试入参（Done；`af80a9bcd`；`design/RFC-651-legacy-test-database-explicit-seam/`）
 
 - **来由**：RFC-294 S14 第十三步（plan S14 第 8 项的第一条：`db/client.ts` 的 `registerLegacyDaemonTestFixture`）。RFC-650（`ws/` 迁入 platform）的编号已预留，

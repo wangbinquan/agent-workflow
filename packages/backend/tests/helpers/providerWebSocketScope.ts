@@ -16,10 +16,11 @@
 
 import type { Server } from 'bun'
 import { afterEach } from 'bun:test'
-import { resetBroadcastersForTests } from '../../src/ws/broadcaster'
-import { buildWebSocketAdapter } from '../../src/ws/server'
+import { resetBroadcastersForTests } from '../../src/platform/websocket/broadcaster'
+import { buildWebSocketAdapter } from '../../src/platform/websocket/server'
 import type { ActorSource } from './auth/actor'
 import { composeTestProviderRealtimeRuntime } from './realtimeRuntime'
+import { testChannelTable } from './realtimeWebSocketChannels'
 import {
   describeEachProviderHttpApplication,
   type OpenedProviderHttpApplication,
@@ -91,8 +92,12 @@ export function describeEachProviderWebSocketApplication(
           // RFC-649: the application's own connection instance, so its write points (ACL, members, credential
           // revocations over HTTP) revalidate the sockets this listener accepts — same reason as identityAccess.
           connections: opened.webSocket.connections,
-          realtime,
-          identityAccess: opened.identityAccess,
+          credentials: realtime.credentials,
+          channels: testChannelTable(realtime.channels, {
+            connections: opened.identityAccess.presenceConnections,
+            query: opened.identityAccess.presenceQuery,
+          }),
+          accountFence: opened.identityAccess.accountFence,
         })
         const listener = Bun.serve({
           port: 0,

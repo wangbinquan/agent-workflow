@@ -115,7 +115,7 @@ const dismissOpenClarifyParksForAutonomous = (
     taskId,
     mode,
   })
-import { TASK_CHANNEL, taskBroadcaster } from '../src/ws/broadcaster'
+import { TASK_CHANNEL, taskBroadcaster } from '../src/platform/websocket/broadcaster'
 import { createWorkgroup, saveWorkgroup } from './helpers/model/resourceWrites'
 import {
   composePortArtifactOperations,

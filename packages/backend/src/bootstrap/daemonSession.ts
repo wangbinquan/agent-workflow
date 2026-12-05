@@ -40,10 +40,10 @@ import {
   OBSERVATION_CHANNEL,
   tasksListBroadcaster,
   TASKS_LIST_CHANNEL,
-} from '@/ws/broadcaster'
+} from '@/platform/websocket/broadcaster'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { Paths } from '@/platform/configuration/installationPaths'
-import type { buildWebSocketAdapter } from '@/ws/server'
+import type { buildWebSocketAdapter } from '@/platform/websocket/server'
 import {
   DAEMON_CADENCE,
   effectiveDigitalEmployeeOsCadenceMs,

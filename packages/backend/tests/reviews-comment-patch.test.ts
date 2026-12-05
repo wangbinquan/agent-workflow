@@ -41,7 +41,7 @@ import {
   updateReviewCommentText,
 } from '@/modules/collaboration/infrastructure/review'
 import { ConflictError, NotFoundError } from '../src/platform/errors/domainErrors'
-import { TASK_CHANNEL, taskBroadcaster } from '../src/ws/broadcaster'
+import { TASK_CHANNEL, taskBroadcaster } from '../src/platform/websocket/broadcaster'
 import { installCommittedEventProjectionHarness } from './helpers/committedEventHarness'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'

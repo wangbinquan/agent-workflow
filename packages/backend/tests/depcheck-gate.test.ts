@@ -495,6 +495,12 @@ describe('RFC-376 G1 dependency rule paths', () => {
       'packages/backend/src/platform/mcp/probe.ts',
       'packages/backend/src/db/schema.ts',
     ],
+    // RFC-650: so does the WebSocket transport's.
+    [
+      'no-transport-to-db',
+      'packages/backend/src/platform/websocket/probe.ts',
+      'packages/backend/src/db/schema.ts',
+    ],
     [
       'no-util-to-upper',
       'packages/backend/src/util/probe.ts',

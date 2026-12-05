@@ -347,7 +347,10 @@ describe('RFC-247 impl-gate — redaction covers every door onto node output', (
       resolve(SRC, 'modules/task-execution/inbound/http/taskRoutes.ts'),
       'utf8',
     )
-    const wsRegistry = readFileSync(resolve(SRC, 'ws/registry.ts'), 'utf8')
+    const wsRegistry = readFileSync(
+      resolve(SRC, 'modules/runtime-management/infrastructure/realtimeWebSocketChannels.ts'),
+      'utf8',
+    )
     const realtimeChannelAccess = readFileSync(
       resolve(SRC, 'modules/runtime-management/application/realtimeChannelAccess.ts'),
       'utf8',

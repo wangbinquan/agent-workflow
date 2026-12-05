@@ -106,7 +106,7 @@ import {
   resetBroadcastersForTests,
   taskBroadcaster,
   tasksListBroadcaster,
-} from '@/ws/broadcaster'
+} from '@/platform/websocket/broadcaster'
 import { runGit } from '@/platform/execution/local/gitProcess'
 import { createLogger } from '@/platform/logging/logger'
 import type { TaskStatus, WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'

@@ -53,7 +53,11 @@ import { isDispatchable } from '../src/modules/task-execution/engine/scope/front
 import { isNodeRunFresh } from '../src/modules/task-execution/application/runProvenance'
 import { runTaskWithRealTestTopology as runTask } from './helpers/taskExecutionTestTopology'
 import { runGit } from '../src/platform/execution/local/gitProcess'
-import { resetBroadcastersForTests, TASK_CHANNEL, taskBroadcaster } from '../src/ws/broadcaster'
+import {
+  resetBroadcastersForTests,
+  TASK_CHANNEL,
+  taskBroadcaster,
+} from '../src/platform/websocket/broadcaster'
 import { canonicalizeWorkflowAgentIds } from './helpers/canonicalWorkflowFixture'
 
 // 同毫秒多行 id 排序确定化（先例：scheduler-clarify-dispatch.test.ts:33-40）。

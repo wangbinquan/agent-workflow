@@ -14,6 +14,7 @@
 // existing tests in ws.test.ts cover broadcast semantics. This file owns
 // the upgrade-time auth surface.
 
+import { testChannelTable } from './helpers/realtimeWebSocketChannels'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import type { Server } from 'bun'
@@ -26,11 +27,11 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider, type ProviderDatabaseHarness } from './helpers/eachProvider'
 import { createSession } from './helpers/auth/sessionStore'
 import { createPat } from './helpers/auth/patStore'
-import { buildWebSocketAdapter } from '../src/ws/server'
-import { resetBroadcastersForTests } from '../src/ws/broadcaster'
+import { buildWebSocketAdapter } from '../src/platform/websocket/server'
+import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import { composeTestProviderRealtimeRuntime } from './helpers/realtimeRuntime'
-import { createWebSocketConnections } from '@/ws/connections'
+import { createWebSocketConnections } from '@/platform/websocket/connections'
 
 const DAEMON_TOKEN = 'd'.repeat(64)
 
@@ -46,15 +47,20 @@ interface Harness {
 async function buildHarness(harness: ProviderDatabaseHarness): Promise<Harness> {
   const db = harness.db
   const identityAccess = createIdentityAccessRuntime({ db })
+  const realtime = composeTestProviderRealtimeRuntime({
+    daemonToken: DAEMON_TOKEN,
+    binding: harness.applicationBinding,
+    neutralDb: db,
+    identityAccess,
+  })
   const ws = buildWebSocketAdapter({
     connections: createWebSocketConnections(),
-    realtime: composeTestProviderRealtimeRuntime({
-      daemonToken: DAEMON_TOKEN,
-      binding: harness.applicationBinding,
-      neutralDb: db,
-      identityAccess,
+    credentials: realtime.credentials,
+    channels: testChannelTable(realtime.channels, {
+      connections: identityAccess.presenceConnections,
+      query: identityAccess.presenceQuery,
     }),
-    identityAccess,
+    accountFence: identityAccess.accountFence,
   })
   const server = Bun.serve({
     port: 0,

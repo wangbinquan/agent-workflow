@@ -1,5 +1,6 @@
 // RFC-395 II-pre：用户夹具改接生产 identity-access 运行时，保留原用例意图。
 // RFC-380: every owned-type ACL PUT emits the same post-commit revalidation on both providers.
+import { testSpecOf } from './helpers/realtimeWebSocketChannels'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { expect, test } from 'bun:test'
@@ -9,9 +10,9 @@ import { createUser } from './helpers/userFixture'
 import { createSession } from './helpers/auth/sessionStore'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
 import type { ServerWebSocket } from 'bun'
-import type { WsConnectionData } from '@/ws/registry'
+import type { WsConnectionData } from '@/platform/websocket/registry'
 import { buildActor } from './helpers/auth/actor'
-import { stubIdentityAccessWsBinding, TEST_DIRECT_AUTHORITY } from './helpers/identityAccessWs'
+import { stubIdentityAccessWs, TEST_DIRECT_AUTHORITY } from './helpers/identityAccessWs'
 import { STUB_REALTIME_RUNTIME, stubRealtimeCredential } from './helpers/realtimeRuntime'
 const now = 1700000000000
 const RESOURCE_NAME = 'rfc380-acl-notification'
@@ -156,8 +157,8 @@ describeEachProviderHttpApplication(
             channel: { kind: 'workflows' },
             actor: viewer,
             authority: TEST_DIRECT_AUTHORITY,
-            identityAccess: stubIdentityAccessWsBinding(0),
-            channels: STUB_REALTIME_RUNTIME.channels,
+            spec: testSpecOf('workflows'),
+            accountFence: stubIdentityAccessWs(0).accountFence,
             credentials: {
               ...STUB_REALTIME_RUNTIME.credentials,
               revalidationKey: () => 'viewer',

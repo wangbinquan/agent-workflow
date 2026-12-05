@@ -1,4 +1,4 @@
-import { TASK_CHANNEL, taskBroadcaster } from '@/ws/broadcaster'
+import { TASK_CHANNEL, taskBroadcaster } from '@/platform/websocket/broadcaster'
 import type { ClarifyFollowupEvents } from '../application/ports/clarifyFollowup'
 import type { CollaborationClarifyDraftEventPublisher } from '../application/ports/collaborationRouteOperations'
 

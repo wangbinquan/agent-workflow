@@ -243,7 +243,7 @@ function applicationOffender(path: string, specifier: string): boolean {
   if (target === null) return specifier === 'hono' || specifier.startsWith('drizzle-orm')
   return (
     /^modules\/identity-access\/(?:infrastructure|composition|inbound)(?:\/|$)/.test(target) ||
-    /^(?:auth|db|routes|ws|mcp|platform\/mcp|services)\//.test(target)
+    /^(?:auth|db|routes|ws|platform\/websocket|mcp|platform\/mcp|services)\//.test(target)
   )
 }
 
@@ -257,7 +257,7 @@ function intoOtherModule(path: string, specifier: string): boolean {
 function rootOffender(path: string, specifier: string): boolean {
   const target = targetOf(path, specifier) ?? ''
   return (
-    /^(?:db|ws)(?:\/|$)/.test(target) ||
+    /^(?:db|ws|platform\/websocket)(?:\/|$)/.test(target) ||
     /^modules\/identity-access\/(?:inbound|infrastructure\/oidc)(?:\/|$)/.test(target)
   )
 }
@@ -575,7 +575,7 @@ describe('RFC-639 ⑤ 负对照：本文件的判据认得出伪造的违例', (
       '../infrastructure/passwords',
       '../inbound/http/authRoutes',
       '@/db/client',
-      '@/ws/revalidationHook',
+      '@/platform/websocket/revalidation',
       '@/auth/actor',
       'hono',
       'drizzle-orm/sqlite-core',
@@ -607,7 +607,7 @@ describe('RFC-639 ⑤ 负对照：本文件的判据认得出伪造的违例', (
     const root = IA + 'composition.ts'
     const heavy = [
       '@/db/client',
-      '@/ws/revalidationHook',
+      '@/platform/websocket/revalidation',
       './inbound/http/authRoutes',
       './infrastructure/oidc/providerProbe',
     ]

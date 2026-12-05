@@ -112,7 +112,7 @@ import { createPostgresqlCapabilityTemplatePackageMutationOwner } from '@/module
 import type { ChildTaskBudgetRuntime } from '@/modules/task-execution/composition'
 import { SYSTEM_USER_ID } from '@agent-workflow/shared'
 import { listDigitalEmployeeAgentTemplates } from '@/modules/development-automation/public/participants'
-import { TASK_CHANNEL, taskBroadcaster } from '@/ws/broadcaster'
+import { TASK_CHANNEL, taskBroadcaster } from '@/platform/websocket/broadcaster'
 import { composeTaskCatalog } from '@/modules/task-catalog/composition'
 import type {
   IntegrationTriggerIdentityAccess,

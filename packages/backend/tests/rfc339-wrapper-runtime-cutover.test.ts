@@ -659,7 +659,7 @@ describe('RFC-339 WrapperRuntime cutover', () => {
     for (const path of paths) {
       const source = read(path)
       expect(source, path).not.toMatch(
-        /@\/services\/scheduler|@\/db\/schema|\b(?:DbClient|AppDeps|LegacyTaskMechanicsState)\b|from ['"]hono['"]|@\/ws\//,
+        /@\/services\/scheduler|@\/db\/schema|\b(?:DbClient|AppDeps|LegacyTaskMechanicsState)\b|from ['"]hono['"]|@\/ws\/|@\/platform\/websocket\//,
       )
     }
     expect(existsSync(resolve(ROOT, 'packages/backend/src/services/wrapperProgress.ts'))).toBe(

@@ -681,7 +681,7 @@ const MUTABLE_SINGLETON_FILES = new Set<string>([
   ...SINGLETON_EXCEPTIONS.pending.map((entry) => entry.file),
   'packages/backend/src/platform/http/routeRegistry.ts',
   'packages/backend/src/platform/operations/catalog.ts',
-  'packages/backend/src/ws/broadcaster.ts',
+  'packages/backend/src/platform/websocket/broadcaster.ts',
   'packages/backend/src/modules/identity-access/infrastructure/oidc/endpoints.ts',
   'packages/backend/src/modules/identity-access/infrastructure/oidc/flow.ts',
   'packages/backend/src/platform/health/recoveryCounters.ts',
@@ -3972,7 +3972,7 @@ describe('RFC-634 SQLite in-memory batch pool, Vitest 4-project isolation, snaps
 const SQLITE_APP_RESETTABLE_OR_SAFE_SINGLETONS = new Set([
   'packages/backend/src/platform/http/routeRegistry.ts',
   'packages/backend/src/platform/operations/catalog.ts',
-  'packages/backend/src/ws/broadcaster.ts',
+  'packages/backend/src/platform/websocket/broadcaster.ts',
   'packages/backend/src/modules/identity-access/infrastructure/oidc/endpoints.ts',
   'packages/backend/src/modules/identity-access/infrastructure/oidc/flow.ts',
   'packages/backend/src/platform/health/recoveryCounters.ts',

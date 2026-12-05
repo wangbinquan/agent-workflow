@@ -19,7 +19,7 @@ import { DEFAULT_CONFIG, type ObservationWsMessage } from '@agent-workflow/share
 import { DAEMON_SESSION_ADAPTERS } from '../src/bootstrap/daemonSessionAdapters'
 import { createStartStopDaemonRuntimeHandleFactory } from '../src/bootstrap/daemonProviderRuntimeHandles'
 import { observationJobById, relayObservationFrames } from '../src/bootstrap/daemonSession'
-import { OBSERVATION_CHANNEL, observationBroadcaster } from '../src/ws/broadcaster'
+import { OBSERVATION_CHANNEL, observationBroadcaster } from '../src/platform/websocket/broadcaster'
 
 describe('RFC-633 D6 statistics read worker database selection', () => {
   test('SQLite supplies read Worker database settings for a file DB and null for in-memory/omitted DB', () => {

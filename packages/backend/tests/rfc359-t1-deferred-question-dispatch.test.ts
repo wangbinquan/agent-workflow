@@ -13,7 +13,7 @@ import { eq, inArray } from 'drizzle-orm'
 
 import { createTaskDagCollaborationOperations } from '@/modules/collaboration/infrastructure/taskDagCollaborationOperations'
 import { dispatchTaskQuestions } from '@/modules/collaboration/infrastructure/taskQuestionDispatch'
-import { resetBroadcastersForTests } from '@/ws/broadcaster'
+import { resetBroadcastersForTests } from '@/platform/websocket/broadcaster'
 import { describeEachProvider } from './helpers/eachProvider'
 import {
   DESIGNER,

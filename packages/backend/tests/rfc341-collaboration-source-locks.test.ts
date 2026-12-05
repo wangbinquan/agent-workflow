@@ -22,7 +22,7 @@ describe('RFC-341 collaboration owner source locks', () => {
       'modules/collaboration/infrastructure/questionDispatchCommand.ts',
     ]) {
       const value = source(path)
-      expect(value).not.toContain('@/ws/broadcaster')
+      expect(value).not.toContain('@/platform/websocket/broadcaster')
       expect(value).not.toContain('wakeHumanGateContinuation')
       expect(value).not.toContain('composeHumanGateContinuationDriver')
     }
@@ -177,7 +177,7 @@ describe('RFC-341 collaboration owner source locks', () => {
       'modules/collaboration/infrastructure/taskQuestionDispatch.ts',
     ]) {
       const value = source(path)
-      expect(value).not.toContain("from '@/ws/broadcaster'")
+      expect(value).not.toContain("from '@/platform/websocket/broadcaster'")
       expect(value).not.toContain('taskBroadcaster.broadcast')
     }
   })

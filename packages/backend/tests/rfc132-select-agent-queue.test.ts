@@ -33,7 +33,7 @@ import {
   bindTriggerRun,
   selectAgentQueue,
 } from '@/modules/collaboration/infrastructure/clarify/queue'
-import { resetBroadcastersForTests } from '../src/ws/broadcaster'
+import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import type { ClarifyQuestion } from '@agent-workflow/shared'
 
 const ulid = monotonicFactory()

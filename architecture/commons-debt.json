@@ -768,9 +768,8 @@
     },
     {
       "anchors": [
-        "packages/backend/src/ws/server.ts:291-303",
-        "packages/backend/src/ws/server.ts:167-169",
-        "packages/backend/src/ws/registry.ts:746-767",
+        "packages/backend/src/platform/websocket/server.ts:299-306",
+        "packages/backend/src/modules/runtime-management/infrastructure/realtimeWebSocketChannels.ts:445-461",
         "packages/backend/tests/rfc152-ws-channel-registry.test.ts:181-184"
       ],
       "findingId": "TP-09",
@@ -831,8 +830,8 @@
     },
     {
       "anchors": [
-        "packages/backend/src/ws/registry.ts:493-517",
-        "packages/backend/src/ws/registry.ts:509-512",
+        "packages/backend/src/modules/runtime-management/infrastructure/realtimeWebSocketChannels.ts:204-212",
+        "packages/backend/src/modules/runtime-management/infrastructure/realtimeWebSocketChannels.ts:208-209",
         "packages/shared/src/schemas/ws.ts:246-252",
         "packages/backend/tests/routes-no-cast.test.ts:24-40"
       ],
@@ -840,22 +839,22 @@
       "kind": "escape-hatch",
       "removeWhen": "随该锚点所属域的下一个 RFC 顺带清理；清理后必须从本表删除（stale 条目会红）。",
       "title": "Double cast in a WS frame gate converts a compile-time union guarantee into a silent frame drop",
-      "why": "2026-08-23 审计判定为 P3：形态真实但不产生用户可见的错误结果、授权错误或数据丢失，RFC-317 只登记不修。"
+      "why": "2026-08-23 审计判定为 P3：形态真实但不产生用户可见的错误结果、授权错误或数据丢失，RFC-317 只登记不修。 RFC-650 把它随频道表原样迁入 runtime-management 的 infrastructure（锚点随之改指），未清理。"
     },
     {
       "anchors": [
-        "packages/backend/src/ws/registry.ts:208-217",
-        "packages/backend/src/ws/registry.ts:344-352",
-        "packages/backend/src/ws/registry.ts:355-385",
-        "packages/backend/src/ws/registry.ts:928-949",
-        "packages/backend/src/ws/connections.ts:79-81",
+        "packages/backend/src/platform/websocket/registry.ts:150-156",
+        "packages/backend/src/platform/websocket/registry.ts:258-270",
+        "packages/backend/src/platform/websocket/connections.ts:98",
+        "packages/backend/src/platform/websocket/server.ts:315",
         "packages/backend/tests/rfc152-ws-task-channel.test.ts:192-203"
       ],
       "findingId": "TP-14",
       "kind": "boundary-blur",
-      "removeWhen": "随该锚点所属域的下一个 RFC 顺带清理；清理后必须从本表删除（stale 条目会红）。",
+      "removeWhen": "已解决：findings.md 的 P3 集合两向钉死，故条目保留；下一个触及该域的 RFC 若确认无残留可连同 findings 一起归档。",
       "title": "One channel's concept is hard-wired into the channel-agnostic connection lifecycle, outside the ratchet's scope",
-      "why": "2026-08-23 审计判定为 P3：形态真实但不产生用户可见的错误结果、授权错误或数据丢失，RFC-317 只登记不修。"
+      "why": "2026-08-23 审计判定为 P3（RFC-317 只登记不修）。RFC-650 T1 收口：presence 的释放改为连接数据上与频道无关的单次租约槽（`platform/websocket/registry.ts` 的 `lease` / `releaseLease`，通用的撤出路径只释放租约），令牌准入改为频道声明的 `tokenAccess` 字段（server.ts 不再有按频道名的集合）。",
+      "resolvedIn": "RFC-650 T1"
     },
     {
       "anchors": [
@@ -1153,7 +1152,9 @@
       "why": "2026-08-23 审计判定为 P3：形态真实但不产生用户可见的错误结果、授权错误或数据丢失，RFC-317 只登记不修。"
     },
     {
-      "anchors": ["packages/backend/tests/rfc395-ii-pre-architecture-lock.test.ts"],
+      "anchors": [
+        "packages/backend/tests/rfc395-ii-pre-architecture-lock.test.ts"
+      ],
       "findingId": "CC-12",
       "kind": "duplicate-implementation",
       "removeWhen": "Resolved by RFC-395 II-pre; retain the audited finding ID and its deletion guard.",

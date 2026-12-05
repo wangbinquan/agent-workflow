@@ -36,7 +36,7 @@ import {
   TASKS_LIST_CHANNEL,
   resetBroadcastersForTests,
   tasksListBroadcaster,
-} from '../src/ws/broadcaster'
+} from '../src/platform/websocket/broadcaster'
 import { createUser } from './helpers/userFixture'
 import { attachTestTaskRuntime } from './helpers/taskRuntimeRegistry'
 import { clearTaskDriverLifecycleForTesting } from './helpers/taskDriverLifecycle'

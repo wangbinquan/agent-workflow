@@ -6,7 +6,7 @@ import {
   assertTriggerPreflight,
   assertWorkflowLaunchInputs,
 } from '@/modules/resource-catalog/public/queries'
-import { SCHEDULED_TASK_CHANNEL, scheduledTaskBroadcaster } from '@/ws/broadcaster'
+import { SCHEDULED_TASK_CHANNEL, scheduledTaskBroadcaster } from '@/platform/websocket/broadcaster'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { IntegrationTriggerSnapshotFactory } from '../application/ports/integrationTriggerSnapshots'
 import type {

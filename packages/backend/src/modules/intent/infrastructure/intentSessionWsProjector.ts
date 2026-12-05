@@ -8,7 +8,10 @@
 //
 // wire 面逐字不变：频道键与 payload 字段与迁位前完全相同，前端一行不用改。
 
-import { INTENT_SESSIONS_CHANNEL, intentSessionsBroadcaster } from '@/ws/broadcaster'
+import {
+  INTENT_SESSIONS_CHANNEL,
+  intentSessionsBroadcaster,
+} from '@/platform/websocket/broadcaster'
 import type { IntentSessionEvent, IntentSessionEventPublisher } from '../ports/intentSessionEvents'
 
 export function createIntentSessionWsPublisher(): IntentSessionEventPublisher {

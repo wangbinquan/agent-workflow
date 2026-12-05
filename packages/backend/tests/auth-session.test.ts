@@ -299,8 +299,8 @@ describeEachProvider('HTTP auth middleware — no token / malformed header', (ha
       ) ?? [],
     ).toHaveLength(0)
     expect(src('platform/crypto/tokenFile.ts')).not.toContain('export function tokenAuth')
-    expect(src('ws/server.ts')).toContain('deps.realtime.credentials.resolveUpgrade({')
-    expect(src('ws/server.ts')).not.toContain('extractUpgradeToken')
+    expect(src('platform/websocket/server.ts')).toContain('deps.credentials.resolveUpgrade({')
+    expect(src('platform/websocket/server.ts')).not.toContain('extractUpgradeToken')
     for (const route of routeFiles) {
       expect(src(route).includes('extractUpgradeToken')).toBe(false)
     }

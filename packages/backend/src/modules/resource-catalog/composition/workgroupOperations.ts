@@ -5,7 +5,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { nextResourceCopyName } from '../domain/resourceCopyName'
 import { scheduledRowsReferencing } from '../domain/scheduledTaskRefs'
 import { monotonicNow } from '@/platform/contracts/monotonicNow'
-import { WORKGROUPS_CHANNEL, workgroupsBroadcaster } from '@/ws/broadcaster'
+import { WORKGROUPS_CHANNEL, workgroupsBroadcaster } from '@/platform/websocket/broadcaster'
 import { assertNameUnchangedForEditor } from '../application/resourceAccess'
 import { createWorkgroupApplication } from '../application/workgroups/workgroupApplication'
 import type {

@@ -19,7 +19,7 @@ import {
   memoryBroadcaster,
   memoryDistillJobBroadcaster,
   taskBroadcaster,
-} from '@/ws/broadcaster'
+} from '@/platform/websocket/broadcaster'
 import { broadcastNodeStatus } from '@/modules/task-execution/infrastructure/nodeStatusEvents'
 import { bindNativeTaskAgentRunPurpose } from './helpers/nativeTaskAgentRun'
 import { selectLocalAgentMaterialDefinition } from '@/modules/runtime-management/composition/localAgentMaterial'
@@ -63,7 +63,10 @@ const AGENT_SESSION_EVENTS = join(
 describe('RFC-461 —— application 层不再直推 WS、不再经 services/ 转手类型', () => {
   test('三个推送文件不取 @/ws/broadcaster，三个类型文件不取 services/ 的运行时类型与会话 sink', () => {
     for (const path of [TASK_AGENT_RUN, DISTILLER, SCHEDULE])
-      expect([path, specifiersOf(path).includes('@/ws/broadcaster')]).toEqual([path, false])
+      expect([path, specifiersOf(path).includes('@/platform/websocket/broadcaster')]).toEqual([
+        path,
+        false,
+      ])
     for (const path of [DISTILLER, DISTILL_WORK_STORE, AGENT_SESSION_EVENTS])
       expect([
         path,
@@ -79,7 +82,12 @@ describe('RFC-461 —— application 层不再直推 WS、不再经 services/ �
   test('memory 的 application 层零取 @/services/ 与 @/ws/', () => {
     const offenders = walk(join(SRC, 'modules/memory/application')).flatMap((path) =>
       specifiersOf(path)
-        .filter((s) => s.startsWith('@/services/') || s.startsWith('@/ws/'))
+        .filter(
+          (s) =>
+            s.startsWith('@/services/') ||
+            s.startsWith('@/ws/') ||
+            s.startsWith('@/platform/websocket/'),
+        )
         .map((s) => `${slash(relative(SRC, path))} -> ${s}`),
     )
     expect(offenders).toEqual([])
@@ -88,10 +96,10 @@ describe('RFC-461 —— application 层不再直推 WS、不再经 services/ �
   test('负对照：判据认得出直取 broadcaster 与 services/ 的写法', () => {
     const probe = sourceUnit(
       'packages/backend/src/modules/memory/application/probe.ts',
-      "import { memoryBroadcaster } from '@/ws/broadcaster'\nimport type { X } from '@/services/sessionEventSink'\n",
+      "import { memoryBroadcaster } from '@/platform/websocket/broadcaster'\nimport type { X } from '@/services/sessionEventSink'\n",
     )
     expect(importEdges(probe).map((edge) => edge.specifier)).toEqual([
-      '@/ws/broadcaster',
+      '@/platform/websocket/broadcaster',
       '@/services/sessionEventSink',
     ])
   })

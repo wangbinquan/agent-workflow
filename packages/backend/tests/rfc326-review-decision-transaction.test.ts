@@ -76,7 +76,7 @@ import {
 } from '@/modules/collaboration/infrastructure/taskCollab'
 import { DomainError } from '../src/platform/errors/domainErrors'
 import { runGit } from '../src/platform/execution/local/gitProcess'
-import { TASK_CHANNEL, taskBroadcaster } from '../src/ws/broadcaster'
+import { TASK_CHANNEL, taskBroadcaster } from '../src/platform/websocket/broadcaster'
 import { recordStatements } from './helpers/statementRecorder'
 import {
   installCommittedEventDeliveryHarness,

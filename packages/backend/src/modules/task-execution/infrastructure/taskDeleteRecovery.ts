@@ -25,7 +25,7 @@ import type { TaskExecutionPermitRegistry } from '../application/ports/taskExecu
 import type { TaskDeletionObservationPort } from '../application/ports/taskStatisticsProjection'
 import { ConflictError } from '@/platform/errors/domainErrors'
 import { createLogger } from '@/platform/logging/logger'
-import { TASKS_LIST_CHANNEL, tasksListBroadcaster } from '@/ws/broadcaster'
+import { TASKS_LIST_CHANNEL, tasksListBroadcaster } from '@/platform/websocket/broadcaster'
 import type { TerminalMaintenanceStore } from '../application/ports/terminalMaintenanceStore'
 import { DrizzleTerminalMaintenancePersistence } from './terminalMaintenancePersistence'
 import type { TerminalMaintenanceClaim } from '../domain/ownership'

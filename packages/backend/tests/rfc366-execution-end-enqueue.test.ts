@@ -28,7 +28,7 @@ import {
 } from '../src/modules/memory/application/distill/schedule'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createSqliteMemoryDistillTestContext } from './helpers/memoryDistill'
-import { resetBroadcastersForTests } from '../src/ws/broadcaster'
+import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 
 const AGENT_A = ulid()
 const AGENT_B = ulid()

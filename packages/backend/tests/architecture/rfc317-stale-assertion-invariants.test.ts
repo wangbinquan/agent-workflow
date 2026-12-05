@@ -341,16 +341,19 @@ describe('RFC-317 T66 —— 过期断言不变量（散文与源码脱钩即红
   })
 
   test('⑤ 被安装了 upgradeGate 的 WS 通道，不得同时被描述成「完全没有门」', () => {
-    // 派生端：ws/registry.ts 里该通道是否真的挂了 upgradeGate。
+    // 派生端：频道表里该通道是否真的挂了 upgradeGate（RFC-650：频道表在 runtime-management 的
+    // infrastructure，机制在 platform/websocket/）。
     // findings TP-09：同一个文件 174 行说门已关、311 行说没有任何门。
-    const registry = CORPUS.find((u) => u.path === 'packages/backend/src/ws/registry.ts')
-    expect(registry, '派生端文件不存在：ws/registry.ts').toBeDefined()
+    const TABLE =
+      'packages/backend/src/modules/runtime-management/infrastructure/realtimeWebSocketChannels.ts'
+    const registry = CORPUS.find((u) => u.path === TABLE)
+    expect(registry, '派生端文件不存在：realtimeWebSocketChannels.ts').toBeDefined()
     const gated = /'repo-import'[\s\S]{0,4000}?upgradeGate/.test(registry!.text)
     if (!gated) return
 
     const offenders = CORPUS.filter(
       (unit) =>
-        unit.path.startsWith('packages/backend/src/ws/') &&
+        (unit.path.startsWith('packages/backend/src/platform/websocket/') || unit.path === TABLE) &&
         /no\s+gate\s+of\s+any\s+kind/i.test(commentText(unit)),
     ).map((unit) => unit.path)
     expect(

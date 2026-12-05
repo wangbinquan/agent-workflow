@@ -73,7 +73,7 @@ import {
   TASKS_LIST_CHANNEL,
   taskBroadcaster,
   tasksListBroadcaster,
-} from '../src/ws/broadcaster'
+} from '../src/platform/websocket/broadcaster'
 import { installTaskLifecycleAfterCommitTestPump } from './helpers/taskLifecycleCommittedEvents'
 import { drainCommittedEventDeliveriesForTests } from './helpers/committedEventHarness'
 import { describeEachProvider } from './helpers/eachProvider'

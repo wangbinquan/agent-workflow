@@ -33,7 +33,7 @@ import {
 } from './helpers/mcpOperationRecording'
 import { memoryCatalogOf } from './helpers/memoryCatalog'
 import { createUser } from './helpers/userFixture'
-import { resetBroadcastersForTests } from '../src/ws/broadcaster'
+import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 
 const DAEMON_TOKEN = 'a'.repeat(64)
 

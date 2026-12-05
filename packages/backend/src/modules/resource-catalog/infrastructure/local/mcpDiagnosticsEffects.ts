@@ -7,7 +7,10 @@ import {
 } from '@/platform/execution/local/process'
 import { ValidationError } from '@/platform/errors/domainErrors'
 import { startInterval } from '@/platform/background/intervalTimer'
-import { MCP_RUNTIME_TESTS_CHANNEL, mcpRuntimeTestsBroadcaster } from '@/ws/broadcaster'
+import {
+  MCP_RUNTIME_TESTS_CHANNEL,
+  mcpRuntimeTestsBroadcaster,
+} from '@/platform/websocket/broadcaster'
 import {
   AGENT_NAME,
   SYSTEM_PROMPT,

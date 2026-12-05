@@ -34,7 +34,7 @@ import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import type { TaskWsMessage, WorkgroupRuntimeConfig } from '@agent-workflow/shared'
 import { createSession } from './helpers/auth/sessionStore'
-import { TASK_CHANNEL, taskBroadcaster } from '../src/ws/broadcaster'
+import { TASK_CHANNEL, taskBroadcaster } from '../src/platform/websocket/broadcaster'
 import type { Hono } from 'hono'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {

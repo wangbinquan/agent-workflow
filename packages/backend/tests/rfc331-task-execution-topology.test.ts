@@ -334,7 +334,7 @@ describe('RFC-331 architecture cuts', () => {
       ),
     )
     const specifiers = importEdges(unit).map((edge) => edge.specifier)
-    expect(specifiers).toContain('@/ws/broadcaster')
+    expect(specifiers).toContain('@/platform/websocket/broadcaster')
     expect(specifiers.some((value) => /outbox|sqliteStore|event-center/i.test(value))).toBe(false)
   })
 })

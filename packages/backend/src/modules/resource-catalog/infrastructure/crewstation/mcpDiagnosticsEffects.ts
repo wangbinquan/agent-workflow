@@ -8,7 +8,10 @@ import type { WorkspaceHelper } from '@/platform/crewstation/workspaceProtocol'
 import { DEFAULT_CONFIG_DIR_PROFILE, verifyStartup } from '@agent-workflow/shared'
 import { mcpOperationConfigHashOf } from '../../domain/mcpOperationRevision'
 import { ValidationError } from '@/platform/errors/domainErrors'
-import { MCP_RUNTIME_TESTS_CHANNEL, mcpRuntimeTestsBroadcaster } from '@/ws/broadcaster'
+import {
+  MCP_RUNTIME_TESTS_CHANNEL,
+  mcpRuntimeTestsBroadcaster,
+} from '@/platform/websocket/broadcaster'
 import {
   AGENT_NAME,
   SYSTEM_PROMPT,

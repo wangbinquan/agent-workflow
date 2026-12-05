@@ -137,7 +137,7 @@ import { composeDemoResourceCatalogSeedParticipant } from '@/modules/resource-ca
 import { composeCodeCapabilityDemoSeedParticipant } from '@/modules/code-capability/composition/demoSeed'
 import { composeLocalInstallationSeedCompletion } from '@/modules/system-operations/composition/installationSeedCompletion'
 import type { createLogger } from '@/platform/logging/logger'
-import { TASKS_LIST_CHANNEL, tasksListBroadcaster } from '@/ws/broadcaster'
+import { TASKS_LIST_CHANNEL, tasksListBroadcaster } from '@/platform/websocket/broadcaster'
 import type { DatabaseMigrationModule } from '@/modules/system-operations/composition/databaseMigration'
 import { composeLocalMcpDiagnostics } from '@/modules/resource-catalog/composition/localMcpDiagnostics'
 import {
@@ -159,9 +159,10 @@ import {
   createComposedApp,
   type ProviderAppCompositionInput,
 } from '@/server'
-import { buildWebSocketAdapter } from '@/ws/server'
-import { createWebSocketConnections } from '@/ws/connections'
-import { PRESENCE_CHANNEL, presenceBroadcaster } from '@/ws/broadcaster'
+import { buildWebSocketAdapter } from '@/platform/websocket/server'
+import { createWebSocketConnections } from '@/platform/websocket/connections'
+import { buildRealtimeWebSocketChannels } from '@/modules/runtime-management/composition'
+import { PRESENCE_CHANNEL, presenceBroadcaster } from '@/platform/websocket/broadcaster'
 import { composeDaemonRealtimePolicy } from '@/bootstrap/daemonRealtimePolicy'
 import type {
   McpDiagnosticsRuntime,
@@ -1012,9 +1013,18 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
     await digitalEmployeeModules.initializeGraph()
   }
   const app = createComposedApp(composeProviderAppDeps(http.composition))
+  // RFC-650: the platform adapter takes the channel table runtime-management builds, identity-access's credential
+  // participant and account fence, and the application's connection instance.
   const webSocket = buildWebSocketAdapter({
-    realtime: core.realtime,
-    identityAccess: core.identityAccess,
+    credentials: core.realtime.credentials,
+    channels: buildRealtimeWebSocketChannels({
+      channels: core.realtime.channels,
+      presence: {
+        connections: core.identityAccess.presenceConnections,
+        query: core.identityAccess.presenceQuery,
+      },
+    }),
+    accountFence: core.identityAccess.accountFence,
     connections: webSocketConnections,
   })
   const runtime: DaemonApplicationRuntime<P> = Object.freeze({

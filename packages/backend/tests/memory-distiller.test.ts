@@ -35,7 +35,7 @@ import {
 import { rowToDistillJob } from '../src/modules/memory/application/distill/memoryDistiller'
 import { memoryCatalogOf } from './helpers/memoryCatalog'
 import { injectMemoryForRun } from '../src/modules/memory/application/injection/injectMemory'
-import { resetBroadcastersForTests } from '../src/ws/broadcaster'
+import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import { createSqliteMemoryDistillTestContext } from './helpers/memoryDistill'
 import { sqliteMemoryInjectionStore } from './helpers/memoryInjection'
 

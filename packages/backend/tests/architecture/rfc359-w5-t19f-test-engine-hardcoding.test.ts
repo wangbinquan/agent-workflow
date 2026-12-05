@@ -645,7 +645,9 @@ const SANCTIONED_SINGLE_ENGINE: readonly {
     // 前提下那份缓存**就是**围栏本身）。断言「直接改库之后同步读立刻看得见」按定义只在 SQLite
     // 上成立，拿双引擎 harness 跑它等于要求 PG 具备一个它按设计就没有的能力。
     id: 'sync-engine-capability',
-    holds: (_rel, code) => /(?<![A-Za-z0-9_.])readAuthorityFence\s*\(/.test(code),
+    // RFC-650: the runtime offers the fence's verdict (identity-access judges); same synchronous read underneath.
+    holds: (_rel, code) =>
+      /(?<![A-Za-z0-9_.])(?:readAuthorityFence|accountFence\s*\.\s*verdict)\s*\(/.test(code),
   },
   {
     /**

@@ -42,6 +42,14 @@ export function composeRealtimeRuntimeFor(input: {
 
 export { schemaContribution } from './composition/schema'
 
+// RFC-650: the WebSocket channel table; bootstrap builds it with the selected channel access and presence and hands it
+// to the platform adapter.
+export {
+  buildRealtimeWebSocketChannels,
+  type RealtimeWebSocketChannelTable,
+} from './infrastructure/realtimeWebSocketChannels'
+export type { RealtimePresence } from './application/ports/realtimePresence'
+
 // RFC-518: the CrewStation / task-image adapters live in infrastructure/crewstation; bootstrap takes them here.
 export { composeCrewStationSystemAgentContents } from './infrastructure/crewstation/crewstationSystemAgentMaterial'
 export { executeTaskImageSystemWorkspace } from './infrastructure/crewstation/taskImageMaterial'

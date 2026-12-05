@@ -11,7 +11,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import type { Hono } from 'hono'
 
-import { resetBroadcastersForTests } from '../src/ws/broadcaster'
+import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
 

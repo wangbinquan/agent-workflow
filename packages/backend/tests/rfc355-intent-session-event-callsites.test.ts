@@ -31,7 +31,10 @@ import { describeEachProviderHttpApplication } from './helpers/providerHttpAppli
 import { createUser } from './helpers/userFixture'
 import { seedBuiltinRuntimes, updateRuntime } from './helpers/runtimeRegistryApplication'
 import { runtimeRegistryPersistence } from './helpers/runtimeRegistryPersistence'
-import { INTENT_SESSIONS_CHANNEL, intentSessionsBroadcaster } from '../src/ws/broadcaster'
+import {
+  INTENT_SESSIONS_CHANNEL,
+  intentSessionsBroadcaster,
+} from '../src/platform/websocket/broadcaster'
 import { emptySystemAgentOutputEvidence } from '@/modules/task-execution/application/systemAgentRun'
 import type {
   SystemAgentRunOptions,

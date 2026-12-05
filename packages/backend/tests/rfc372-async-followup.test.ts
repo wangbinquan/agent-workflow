@@ -21,7 +21,7 @@ import { buildActor } from './helpers/auth/actor'
 import { mountClarifyRoutes } from '@/modules/collaboration/inbound/http/clarifyRoutes'
 import { createClarifyRound } from '@/modules/collaboration/infrastructure/clarify/service'
 import { errorHandler } from '@/platform/errors/domainErrors'
-import { TASK_CHANNEL, taskBroadcaster } from '@/ws/broadcaster'
+import { TASK_CHANNEL, taskBroadcaster } from '@/platform/websocket/broadcaster'
 import {
   CLARIFY_FOLLOWUP_FAILURE_TTL_MS,
   createClarifyFollowupOperations,

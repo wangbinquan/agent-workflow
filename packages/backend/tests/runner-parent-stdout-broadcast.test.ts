@@ -23,7 +23,11 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { ulid } from 'ulid'
 import { runNode } from './helpers/runner'
-import { TASK_CHANNEL, resetBroadcastersForTests, taskBroadcaster } from '../src/ws/broadcaster'
+import {
+  TASK_CHANNEL,
+  resetBroadcastersForTests,
+  taskBroadcaster,
+} from '../src/platform/websocket/broadcaster'
 
 const MOCK_OPENCODE = resolve(import.meta.dir, 'fixtures', 'mock-opencode.ts')
 

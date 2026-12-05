@@ -50,7 +50,7 @@ import {
   listNodeClarifyDirectives,
   setNodeClarifyDirective,
 } from './helpers/clarifyDirectives'
-import { resetBroadcastersForTests } from '../src/ws/broadcaster'
+import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 
 function makeQ(id = 'q1'): ClarifyQuestion {
   return {

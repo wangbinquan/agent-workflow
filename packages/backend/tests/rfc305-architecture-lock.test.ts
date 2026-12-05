@@ -275,10 +275,8 @@ describe('RFC-305 identity-access architecture', () => {
       'AdmittedSessionCredential',
       'AuthenticatedAuthoritySnapshot',
       'AuthenticatedPrincipal',
-      // RFC-317 T41（findings TP-03）—— 出站授权围栏的同步读契约。传输层（ws/）此前
-      // 自己拼 `users` 表的 SQL；这两个名字是把那条读收进 public 面的代价，
-      // 也是它现在唯一的合法入口。
-      'AuthorityFenceRecord',
+      // RFC-317 T41（findings TP-03）—— 出站授权围栏的同步读契约曾以两个 public 名字（`UserAccessFenceReader`、
+      // `AuthorityFenceRecord`）出现在这里；RFC-650 把判定收进 identity-access（`accountFence`），两个名字撤回。
       'CommandContext',
       'CurrentSubjectAccessResolver',
       'DelegatedAuthorityAdmission',
@@ -301,7 +299,6 @@ describe('RFC-305 identity-access architecture', () => {
       'PrincipalSource',
       'QueryContext',
       'RequestAuthority',
-      'UserAccessFenceReader',
       'ValidatedIdempotencyKey',
       'WebSocketAuthenticationParticipant',
       'WebSocketCredential',
@@ -426,10 +423,13 @@ describe('RFC-305 identity-access architecture', () => {
       'packages/backend/src/modules/run-observability/application/ports/actor.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/runtime-management/application/ports/actor.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/runtime-management/application/ports/realtimeCompositionPolicy.ts -> @/modules/identity-access/public/participants',
+      // RFC-650: the presence port the WebSocket channel table calls, and the table itself (the opaque authority type).
+      'packages/backend/src/modules/runtime-management/application/ports/realtimePresence.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/runtime-management/application/realtimeChannelAccess.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/runtime-management/composition.ts -> @/modules/identity-access/public/participants',
+      'packages/backend/src/modules/runtime-management/infrastructure/realtimeWebSocketChannels.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/runtime-management/public/participants.ts -> @/modules/identity-access/public/participants',
-      'packages/backend/src/modules/runtime-management/public/participants.ts -> @/modules/identity-access/public/participants',
+      // RFC-650: runtime-management withdrew its two compatibility re-exports; one (authority-type) import remains.
       'packages/backend/src/modules/source-control/application/ports/actor.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/source-control/application/repositoryLaunchSnapshot.ts -> @/modules/identity-access/public/participants',
       // RFC-638: the account push-credential binding moved from `routes/` into source-control's inbound layer.
@@ -487,9 +487,6 @@ describe('RFC-305 identity-access architecture', () => {
       'packages/backend/src/server.ts -> @/modules/identity-access/composition/authentication',
       'packages/backend/src/server.ts -> @/modules/identity-access/composition/routes',
       'packages/backend/src/server.ts -> @/modules/identity-access/public/participants',
-      'packages/backend/src/ws/connections.ts -> @/modules/identity-access/public/participants',
-      'packages/backend/src/ws/registry.ts -> @/modules/identity-access/public/participants',
-      'packages/backend/src/ws/server.ts -> @/modules/identity-access/public/participants',
     ])
     // RFC-359（plan §5hc）：给它一个显式超时，与本文件其余 6 条同 scan 面的用例一致。
     // 它扫整棵 `packages/backend/src` 并逐文件解析字符串字面量，耗时随仓库增长；
@@ -886,8 +883,19 @@ describe('RFC-305 reusable-authority fences', () => {
   })
 
   test('WS delivery is DB-revision fenced and refreshes the frontend actor cache', () => {
-    const registry = readFileSync(resolve(BACKEND_SRC, 'ws', 'registry.ts'), 'utf8')
-    const connections = readFileSync(resolve(BACKEND_SRC, 'ws', 'connections.ts'), 'utf8')
+    // RFC-650: the transport moved into platform/websocket; the judgement into identity-access.
+    const registry = readFileSync(
+      resolve(BACKEND_SRC, 'platform', 'websocket', 'registry.ts'),
+      'utf8',
+    )
+    const connections = readFileSync(
+      resolve(BACKEND_SRC, 'platform', 'websocket', 'connections.ts'),
+      'utf8',
+    )
+    const fenceJudgement = readFileSync(
+      resolve(BACKEND_SRC, 'modules', 'identity-access', 'application', 'authorityFence.ts'),
+      'utf8',
+    )
     const hook = readFileSync(resolve(FRONTEND_SRC, 'hooks', 'useWebSocket.ts'), 'utf8')
     const authorityHook = readFileSync(
       resolve(FRONTEND_SRC, 'hooks', 'useAuthoritySync.ts'),
@@ -919,7 +927,8 @@ describe('RFC-305 reusable-authority fences', () => {
       'SELECT status, access_revision FROM users WHERE id = ${id} LIMIT 1',
     )
     expect(fenceRepository).toContain('engine.readRowSync(')
-    expect(registry).toContain('authorityFence.readAuthorityFence(ws.data.actor.user.id)')
+    expect(registry).toContain('ws.data.accountFence.verdict(ws.data.actor)')
+    expect(fenceJudgement).toContain('reader.readAuthorityFence(principal.user.id)')
     expect(registry).toContain('if (!authorityRevisionCurrent(ws)) return')
     // 传输层不得再出现任何 raw client 用法（裸 SQL 会绕过上面那条端口判据）。
     // ⚠️ 必须先剥注释：上面那段解释自己就写着 `db.$client`，裸文本扫描会**撞上

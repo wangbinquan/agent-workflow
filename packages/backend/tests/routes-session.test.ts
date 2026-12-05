@@ -15,7 +15,7 @@ import {
   describeEachProviderHttpApplication,
   type ProviderHttpApplicationScope,
 } from './helpers/providerHttpApplicationScope'
-import { resetBroadcastersForTests } from '../src/ws/broadcaster'
+import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import type { SessionViewResponse, WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
 
 const TOKEN = 'a'.repeat(64)

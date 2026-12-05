@@ -45,7 +45,7 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { autoDispatchDeferredQuestions } from '@/modules/collaboration/infrastructure/clarify/autoDispatch'
 import { dispatchTaskQuestions } from '../src/modules/collaboration/infrastructure/taskQuestionDispatch'
 import { stageTaskQuestion } from '../src/modules/collaboration/infrastructure/taskQuestions'
-import { resetBroadcastersForTests } from '../src/ws/broadcaster'
+import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import type { ClarifyQuestion, WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
 
 const ulid = monotonicFactory()

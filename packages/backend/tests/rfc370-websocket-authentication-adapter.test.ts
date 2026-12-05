@@ -1,5 +1,6 @@
 // RFC-370: one deployment-selected identity adapter must cover the complete
 // WebSocket lifetime, including upgrade/open revalidation and synchronous expiry.
+import { testChannelTable } from './helpers/realtimeWebSocketChannels'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { expect, test } from 'bun:test'
@@ -7,10 +8,10 @@ import type { ServerWebSocket } from 'bun'
 import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
 import { admitDurableWorkOwner } from '@/modules/identity-access/composition/authentication'
 import type { WebSocketAuthenticationParticipant } from '@/modules/identity-access/public/participants'
-import { buildWebSocketAdapter } from '@/ws/server'
-import { createWebSocketConnections, WS_CLOSE_AUTH_REVOKED } from '@/ws/connections'
-import type { WsConnectionData } from '@/ws/registry'
-import { PRESENCE_CHANNEL, presenceBroadcaster } from '@/ws/broadcaster'
+import { buildWebSocketAdapter } from '@/platform/websocket/server'
+import { createWebSocketConnections, WS_CLOSE_AUTH_REVOKED } from '@/platform/websocket/connections'
+import type { WsConnectionData } from '@/platform/websocket/registry'
+import { PRESENCE_CHANNEL, presenceBroadcaster } from '@/platform/websocket/broadcaster'
 import { createLogger } from '@/platform/logging/logger'
 import { mintOpaqueIdentity } from '@/platform/contracts/opaqueIdentity'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -70,8 +71,12 @@ describeEachProvider('RFC-370 selected WebSocket identity adapter', (harness) =>
     const log = createLogger('rfc370-ws-fixture')
     const connections = createWebSocketConnections({ log })
     const adapter = buildWebSocketAdapter({
-      realtime: { ...realtime, credentials },
-      identityAccess,
+      credentials,
+      channels: testChannelTable(realtime.channels, {
+        connections: identityAccess.presenceConnections,
+        query: identityAccess.presenceQuery,
+      }),
+      accountFence: identityAccess.accountFence,
       connections,
     })
     const sockets: ServerWebSocket<WsConnectionData>[] = []

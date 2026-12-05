@@ -60,7 +60,11 @@ import {
   evaluateDesignerRerunReadiness,
 } from '../src/modules/collaboration/infrastructure/clarify/service'
 import { runLifecycleInvariants } from '../src/modules/task-execution/application/lifecycleAlerts/lifecycleInvariants'
-import { resetBroadcastersForTests, taskBroadcaster, TASK_CHANNEL } from '../src/ws/broadcaster'
+import {
+  resetBroadcastersForTests,
+  taskBroadcaster,
+  TASK_CHANNEL,
+} from '../src/platform/websocket/broadcaster'
 import type {
   ClarifyAnswer,
   ClarifyQuestion,

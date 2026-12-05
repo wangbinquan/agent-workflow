@@ -39,7 +39,11 @@ import {
   createClarifyRound,
   sealAnswersServerSide,
 } from '../src/modules/collaboration/infrastructure/clarify/service'
-import { resetBroadcastersForTests, taskBroadcaster, TASK_CHANNEL } from '../src/ws/broadcaster'
+import {
+  resetBroadcastersForTests,
+  taskBroadcaster,
+  TASK_CHANNEL,
+} from '../src/platform/websocket/broadcaster'
 import type {
   ClarifyAnswer,
   ClarifyQuestion,

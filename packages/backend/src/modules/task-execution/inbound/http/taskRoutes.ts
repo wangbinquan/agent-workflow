@@ -29,7 +29,7 @@ import { redactEventPayload, redactStdout, serializeTaskFor } from '../../domain
 import { parseBoolQuery } from '@/platform/http/requestParsing'
 import { SyncWorkflowBodySchema, UpdateTaskMembersBodySchema } from '@agent-workflow/shared'
 import type { TaskWorkspaceQueries } from '../../application/ports/taskWorkspaceQueries'
-import { tasksListBroadcaster, TASKS_LIST_CHANNEL } from '@/ws/broadcaster'
+import { tasksListBroadcaster, TASKS_LIST_CHANNEL } from '@/platform/websocket/broadcaster'
 import { NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import { safeJsonOrEmpty } from '@/platform/http/requestParsing'
 import type {

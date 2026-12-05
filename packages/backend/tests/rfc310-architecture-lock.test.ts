@@ -182,7 +182,8 @@ describe('rfc310 development-automation architecture lock', () => {
           continue
         }
         const touchesInfra = own('infrastructure')
-        const transport = /^(?:hono\b|@\/routes|@\/server|@\/ws|@\/mcp)/.test(s)
+        const transport =
+          /^(?:hono\b|@\/routes|@\/server|@\/ws|@\/platform\/websocket|@\/mcp)/.test(s)
         if (inside.startsWith('application/') && (touchesInfra || transport)) {
           flag('application must not touch infrastructure/transport')
         }

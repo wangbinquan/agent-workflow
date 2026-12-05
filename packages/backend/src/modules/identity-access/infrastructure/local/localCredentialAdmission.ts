@@ -59,7 +59,7 @@ export type WsCredentialWithExpiry =
  * 为什么要有这个函数：`tryUpgrade` 原本先 `resolveActor(db, token)` 再
  * `buildWsCredential(db, token)`，两者**对同一个 token 各跑一遍 lookup**——
  * session 因此每次升级查 4 次、**写两次 `last_used_at`**（rolling renewal 被执行了两遍）。
- * `ws/server.ts` 那行注释当时自己就写着 "Computed from the same token resolveActor just consumed"（RFC-647 起那里
+ * `ws/server.ts`（RFC-650 起 `platform/websocket/server.ts`）那行注释当时自己就写着 "Computed from the same token resolveActor just consumed"（RFC-647 起那里
  * 携带的是签发方的不透明句柄，注释已改写），只是没把结果传下来。合并后每次升级 **5 读 2 写 → 3 读 1 写**，对所有 WS 连接生效。
  *
  * 语义与拆开时逐字一致：

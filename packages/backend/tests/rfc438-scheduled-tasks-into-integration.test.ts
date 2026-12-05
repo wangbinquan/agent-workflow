@@ -25,7 +25,7 @@ import type {
 import { lookupRouteMeta } from '@/platform/http/routeRegistry'
 import { DAEMON_CADENCE } from '@/platform/background/daemonCadence'
 import { assertWorkflowLaunchInputs } from '@/modules/resource-catalog/domain/workflowLaunchInputs'
-import { SCHEDULED_TASK_CHANNEL, scheduledTaskBroadcaster } from '@/ws/broadcaster'
+import { SCHEDULED_TASK_CHANNEL, scheduledTaskBroadcaster } from '@/platform/websocket/broadcaster'
 import {
   describeEachProviderHttpApplication,
   type ProviderHttpApplicationScope,
@@ -99,7 +99,12 @@ describe('RFC-438 —— 位置与方向', () => {
         if (specifier.startsWith('@/services/')) {
           offenders.push(`${path} -> ${specifier}`)
         }
-        if (/^(?:@\/ws\/|@\/util\/git|node:fs|node:child_process)/.test(specifier)) {
+        // RFC-650: the WebSocket broadcasters moved to platform/websocket; the integration files still take neither.
+        if (
+          /^(?:@\/ws\/|@\/platform\/websocket\/|@\/util\/git|node:fs|node:child_process)/.test(
+            specifier,
+          )
+        ) {
           offenders.push(`${path} -> ${specifier}`)
         }
         const other = /^@\/modules\/([a-z-]+)\/(.+)$/.exec(specifier)

@@ -54,7 +54,7 @@ import { type DigitalEmployeeWorkStartPort } from '@/modules/integration/public/
 import { type ProviderResourceCatalogComposition } from '@/modules/resource-catalog/composition/providerResourceCatalog'
 import { resourceAclAudienceAuthority } from '@/modules/resource-catalog/composition/resourceAcl'
 import { planMembersReplacement } from '@/modules/collaboration/composition'
-import { tasksListBroadcaster, TASKS_LIST_CHANNEL } from '@/ws/broadcaster'
+import { tasksListBroadcaster, TASKS_LIST_CHANNEL } from '@/platform/websocket/broadcaster'
 import { ValidationError, ForbiddenError } from '@/platform/errors/domainErrors'
 import { SYSTEM_USER_ID } from '@agent-workflow/shared'
 import type { ResourceAcl, UpdateResourceAclBody } from '@agent-workflow/shared'

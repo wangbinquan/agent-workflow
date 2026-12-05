@@ -50,7 +50,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { chunkedAll } from '@/platform/persistence/sqlChunk'
 
 import { NotFoundError } from '@/platform/errors/domainErrors'
-import { TASK_CHANNEL, taskBroadcaster } from '@/ws/broadcaster'
+import { TASK_CHANNEL, taskBroadcaster } from '@/platform/websocket/broadcaster'
 import { readClarifyAnswerProjection } from './clarifyAnswerQueries'
 import { createClarifyAnswerWritePort } from './clarifyAnswerWrite'
 

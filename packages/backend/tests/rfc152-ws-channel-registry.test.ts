@@ -15,7 +15,6 @@
 //   5. the gatedSubscribe pipeline: hello first, ACL-bypass short-circuit is
 //      synchronous, gate=false / gate-throw ⇒ frame dropped.
 
-import { TOKEN_ALLOWED_WS_CHANNELS } from '../src/ws/server'
 import { describe, expect, test } from 'bun:test'
 
 import type { ServerWebSocket } from 'bun'
@@ -36,27 +35,38 @@ import {
   TASKS_LIST_CHANNEL,
   WORKGROUPS_CHANNEL,
   WORKFLOWS_CHANNEL,
-} from '../src/ws/broadcaster'
+} from '../src/platform/websocket/broadcaster'
 import {
-  WS_CHANNELS,
-  WS_CHANNEL_KINDS,
   checkUpgradeGate,
+  erasedSpecOf,
   gatedSubscribe,
-  observationFrameVisible,
-  parseWsChannel,
+  parseWsChannel as parseWsChannelOf,
   type AnyChannelParams,
-  type IdentityAccessWsBinding,
+  type ErasedChannelSpec,
   type WsChannelKind,
   type WsConnectionData,
-} from '../src/ws/registry'
-import { stubIdentityAccessWsBinding, TEST_DIRECT_AUTHORITY } from './helpers/identityAccessWs'
+} from '../src/platform/websocket/registry'
+import { observationFrameVisible } from '../src/modules/runtime-management/infrastructure/realtimeWebSocketChannels'
+import { createAuthorityFence } from '../src/modules/identity-access/application/authorityFence'
+import type { DirectRequestAuthority } from '../src/modules/identity-access/public/participants'
+import {
+  stubIdentityAccessWs,
+  TEST_DIRECT_AUTHORITY,
+  type IdentityAccessWsFixture,
+} from './helpers/identityAccessWs'
+import {
+  testChannelTable,
+  testSpecOf,
+  WS_CHANNELS,
+  WS_CHANNEL_KINDS,
+} from './helpers/realtimeWebSocketChannels'
 import { composeIdentityAccess } from '../src/modules/identity-access/composition'
 import {
   composeTestSqliteRealtimeRuntime,
   STUB_REALTIME_RUNTIME,
   stubRealtimeCredential,
 } from './helpers/realtimeRuntime'
-import { createWebSocketConnections } from '@/ws/connections'
+import { createWebSocketConnections } from '@/platform/websocket/connections'
 
 // RFC-222: build a REALISTIC actor (permissions resolved from the role
 // baseline) — the memory-distill-jobs gate is now a double-check (identity AND
@@ -71,21 +81,19 @@ function makeActor(role: 'admin' | 'user' | 'manager', id = 'u-test'): Actor {
 /** Minimal ServerWebSocket stand-in — gatedSubscribe only touches data+send. */
 function makeFakeWs(
   actor: Actor,
-  identityAccess: IdentityAccessWsBinding = stubIdentityAccessWsBinding(
-    actor.authorityRevision ?? 0,
-  ),
+  identityAccess: IdentityAccessWsFixture = stubIdentityAccessWs(actor.authorityRevision ?? 0),
 ): {
-  ws: ServerWebSocket<WsConnectionData>
+  ws: ServerWebSocket<WsConnectionData<Actor, DirectRequestAuthority>>
   sent: unknown[]
 } {
   const sent: unknown[] = []
-  const data: WsConnectionData = {
+  const data: WsConnectionData<Actor, DirectRequestAuthority> = {
     lifecycle: createWebSocketConnections(),
     channel: { kind: 'tasks-list' },
+    spec: testSpecOf('tasks-list'),
     actor,
     authority: TEST_DIRECT_AUTHORITY,
-    identityAccess,
-    channels: STUB_REALTIME_RUNTIME.channels,
+    accountFence: identityAccess.accountFence,
     credentials: STUB_REALTIME_RUNTIME.credentials,
     // RFC-212 / RFC-647 — a stub-issued handle: the frame path hands it back to the stub's `expiresAt`, which throws on a
     // handle it did not issue, so the fixture carries one the stub minted.
@@ -102,8 +110,13 @@ function makeFakeWs(
       sent.push(JSON.parse(payload))
       return payload.length
     },
-  } as unknown as ServerWebSocket<WsConnectionData>
+  } as unknown as ServerWebSocket<WsConnectionData<Actor, DirectRequestAuthority>>
   return { ws, sent }
+}
+
+/** RFC-650: the platform parser walks the table it is handed. */
+function parseWsChannel(url: URL): AnyChannelParams | null {
+  return parseWsChannelOf(WS_CHANNELS, url)
 }
 
 const ALL_KINDS: WsChannelKind[] = [
@@ -215,7 +228,7 @@ describe('RFC-152 — WS_CHANNELS exhaustion lock', () => {
     // statistic job's progress to the accounts watching that job.
     expect(WS_CHANNELS.observation.upgradeGate).toBeDefined()
     expect(WS_CHANNELS.observation.frameGate).toBeDefined()
-    expect(WS_CHANNELS.observation.aclBypassShortCircuit).not.toBe(true)
+    expect(WS_CHANNELS.observation.shortCircuitPermission).toBeUndefined()
     // No cross-contamination.
     expect(WS_CHANNELS.task.frameGate).toBeUndefined()
     expect(WS_CHANNELS['memory-distill-jobs'].frameGate).toBeUndefined()
@@ -226,17 +239,17 @@ describe('RFC-152 — WS_CHANNELS exhaustion lock', () => {
     expect(WS_CHANNELS.authority.upgradeGate).toBeUndefined()
     // ACL-bypass short-circuit exactly on workflows + workgroups + memories. tasks-list stays on
     // the async path (canViewTask short-circuits internally).
-    expect(WS_CHANNELS.workflows.aclBypassShortCircuit).toBe(true)
-    expect(WS_CHANNELS.workgroups.aclBypassShortCircuit).toBe(true)
-    expect(WS_CHANNELS.memories.aclBypassShortCircuit).toBe(true)
-    expect(WS_CHANNELS['tasks-list'].aclBypassShortCircuit).not.toBe(true)
-    expect(WS_CHANNELS.task.aclBypassShortCircuit).not.toBe(true)
-    expect(WS_CHANNELS['repo-import'].aclBypassShortCircuit).not.toBe(true)
-    expect(WS_CHANNELS['memory-distill-jobs'].aclBypassShortCircuit).not.toBe(true)
-    expect(WS_CHANNELS['scheduled-tasks'].aclBypassShortCircuit).not.toBe(true)
-    expect(WS_CHANNELS['intent-sessions'].aclBypassShortCircuit).not.toBe(true)
-    expect(WS_CHANNELS['mcp-runtime-tests'].aclBypassShortCircuit).not.toBe(true)
-    expect(WS_CHANNELS.authority.aclBypassShortCircuit).not.toBe(true)
+    expect(WS_CHANNELS.workflows.shortCircuitPermission).toBe('resource-acl:bypass')
+    expect(WS_CHANNELS.workgroups.shortCircuitPermission).toBe('resource-acl:bypass')
+    expect(WS_CHANNELS.memories.shortCircuitPermission).toBe('resource-acl:bypass')
+    expect(WS_CHANNELS['tasks-list'].shortCircuitPermission).toBeUndefined()
+    expect(WS_CHANNELS.task.shortCircuitPermission).toBeUndefined()
+    expect(WS_CHANNELS['repo-import'].shortCircuitPermission).toBeUndefined()
+    expect(WS_CHANNELS['memory-distill-jobs'].shortCircuitPermission).toBeUndefined()
+    expect(WS_CHANNELS['scheduled-tasks'].shortCircuitPermission).toBeUndefined()
+    expect(WS_CHANNELS['intent-sessions'].shortCircuitPermission).toBeUndefined()
+    expect(WS_CHANNELS['mcp-runtime-tests'].shortCircuitPermission).toBeUndefined()
+    expect(WS_CHANNELS.authority.shortCircuitPermission).toBeUndefined()
     // onOpenExtra: task 的 `?since` 重放；RFC-312 起 presence 也有一个——
     // 连接建立即点对点发一次全量在线快照（不是重放，但同属"open 时的额外一步"）。
     // 这条锁的意义是"谁有 open 钩子"必须显式登记，新增通道不得默默带上一个。
@@ -308,22 +321,28 @@ describe('RFC-152 — WS_CHANNELS exhaustion lock', () => {
 describe('RFC-152 — upgrade gates', () => {
   const db = createInMemoryDb()
   const identityAccess = composeIdentityAccess(db)
-  const channels = composeTestSqliteRealtimeRuntime({ db, identityAccess }).channels
+  const table = testChannelTable(composeTestSqliteRealtimeRuntime({ db, identityAccess }).channels)
+  // RFC-650: the gate closes over the table's channel access; the platform runs the connection's declaration.
+  const gateOf = (
+    actor: Actor,
+    params: AnyChannelParams,
+  ): ReturnType<typeof checkUpgradeGate<Actor, DirectRequestAuthority>> =>
+    checkUpgradeGate(erasedSpecOf(table, params.kind), actor, params)
 
   test('memory-distill-jobs checks effective capabilities, not the account role', async () => {
     const params: AnyChannelParams = { kind: 'memory-distill-jobs' }
-    const refusal = await checkUpgradeGate(channels, makeActor('user'), params)
+    const refusal = await gateOf(makeActor('user'), params)
     expect(refusal).toEqual({
       code: 'permission-required',
       message: 'memory-distill-jobs channel requires memory-distill-jobs:manage',
     })
-    expect(await checkUpgradeGate(channels, makeActor('admin'), params)).toBe(true)
+    expect(await gateOf(makeActor('admin'), params)).toBe(true)
     // The manager preset currently includes both required points.
-    expect(await checkUpgradeGate(channels, makeActor('manager'), params)).toBe(true)
+    expect(await gateOf(makeActor('manager'), params)).toBe(true)
   })
 
   test('task: missing task row refused with task-not-visible (fail closed)', async () => {
-    const refusal = await checkUpgradeGate(channels, makeActor('user'), {
+    const refusal = await gateOf(makeActor('user'), {
       kind: 'task',
       taskId: 'no-such-task',
     })
@@ -336,29 +355,29 @@ describe('RFC-152 — upgrade gates', () => {
   test('channels without upgrade gates pass through upgrade checks', async () => {
     const actor = makeActor('user')
     // RFC-285 B6②：repo-import 不再免门——缺行/非发起者同形拒绝（batch-not-found）。
-    expect(
-      await checkUpgradeGate(channels, actor, { kind: 'repo-import', batchId: 'b' }),
-    ).toMatchObject({ code: 'batch-not-found' })
-    expect(await checkUpgradeGate(channels, actor, { kind: 'tasks-list' })).toBe(true)
-    expect(await checkUpgradeGate(channels, actor, { kind: 'workflows' })).toBe(true)
-    expect(await checkUpgradeGate(channels, actor, { kind: 'workgroups' })).toBe(true)
-    expect(await checkUpgradeGate(channels, actor, { kind: 'memories' })).toBe(true)
-    expect(await checkUpgradeGate(channels, actor, { kind: 'scheduled-tasks' })).toBe(true)
-    expect(await checkUpgradeGate(channels, actor, { kind: 'intent-sessions' })).toBe(true)
-    expect(await checkUpgradeGate(channels, actor, { kind: 'mcp-runtime-tests' })).toBe(true)
-    expect(await checkUpgradeGate(channels, actor, { kind: 'authority' })).toBe(true)
+    expect(await gateOf(actor, { kind: 'repo-import', batchId: 'b' })).toMatchObject({
+      code: 'batch-not-found',
+    })
+    expect(await gateOf(actor, { kind: 'tasks-list' })).toBe(true)
+    expect(await gateOf(actor, { kind: 'workflows' })).toBe(true)
+    expect(await gateOf(actor, { kind: 'workgroups' })).toBe(true)
+    expect(await gateOf(actor, { kind: 'memories' })).toBe(true)
+    expect(await gateOf(actor, { kind: 'scheduled-tasks' })).toBe(true)
+    expect(await gateOf(actor, { kind: 'intent-sessions' })).toBe(true)
+    expect(await gateOf(actor, { kind: 'mcp-runtime-tests' })).toBe(true)
+    expect(await gateOf(actor, { kind: 'authority' })).toBe(true)
   })
 
   test('RFC-633: observation admits an account that may read tasks, and only one', async () => {
     const params: AnyChannelParams = { kind: 'observation' }
     const reader = makeActor('user')
     expect(reader.permissions.has('tasks:read')).toBe(true)
-    expect(await checkUpgradeGate(channels, reader, params)).toBe(true)
+    expect(await gateOf(reader, params)).toBe(true)
     const withoutTasksRead: Actor = {
       ...reader,
       permissions: new Set([...reader.permissions].filter((point) => point !== 'tasks:read')),
     }
-    expect(await checkUpgradeGate(channels, withoutTasksRead, params)).toEqual({
+    expect(await gateOf(withoutTasksRead, params)).toEqual({
       code: 'permission-required',
       message: 'observation channel requires tasks:read',
     })
@@ -371,7 +390,7 @@ describe('RFC-152 — gatedSubscribe pipeline (ACL-bypass shortcut → frameGate
   /** Build a scratch spec around a hand-rolled broadcaster so the pipeline
    *  can be driven without a real server. */
   function makeProbeSpec(opts: {
-    aclBypassShortCircuit?: boolean
+    shortCircuitPermission?: 'resource-acl:bypass'
     frameGate?: (ctx: unknown, msg: ProbeMsg) => Promise<boolean>
   }) {
     let listener: ((msg: ProbeMsg) => void) | null = null
@@ -390,11 +409,11 @@ describe('RFC-152 — gatedSubscribe pipeline (ACL-bypass shortcut → frameGate
         },
       },
       channelKeyOf: () => 'probe-key',
-      aclBypassShortCircuit: opts.aclBypassShortCircuit,
+      shortCircuitPermission: opts.shortCircuitPermission,
       frameGate: opts.frameGate,
     }
     return {
-      spec: spec as unknown as (typeof WS_CHANNELS)[WsChannelKind],
+      spec: spec as unknown as ErasedChannelSpec<Actor, DirectRequestAuthority>,
       fire: (msg: ProbeMsg) => listener?.(msg),
       wasUnsubscribed: () => unsubscribed,
     }
@@ -402,7 +421,7 @@ describe('RFC-152 — gatedSubscribe pipeline (ACL-bypass shortcut → frameGate
 
   const db = createInMemoryDb()
   const identityAccess = composeIdentityAccess(db)
-  const channels = composeTestSqliteRealtimeRuntime({ db, identityAccess }).channels
+  const table = testChannelTable(composeTestSqliteRealtimeRuntime({ db, identityAccess }).channels)
   db.$client.exec(`
     INSERT INTO users (
       id, username, email, display_name, password_hash, role, status,
@@ -418,17 +437,17 @@ describe('RFC-152 — gatedSubscribe pipeline (ACL-bypass shortcut → frameGate
 
   test('hello frame is sent first; since is echoed when params carry one', () => {
     const { ws, sent } = makeFakeWs(makeActor('user'))
-    gatedSubscribe(ws, WS_CHANNELS.task, { kind: 'task', taskId: 'T9', since: 42 }, channels)
+    gatedSubscribe(ws, erasedSpecOf(table, 'task'), { kind: 'task', taskId: 'T9', since: 42 })
     expect(sent[0]).toEqual({ type: 'hello', channel: 'tasks/T9', since: 42 })
     const { ws: ws2, sent: sent2 } = makeFakeWs(makeActor('user'))
-    gatedSubscribe(ws2, WS_CHANNELS.task, { kind: 'task', taskId: 'T9' }, channels)
+    gatedSubscribe(ws2, erasedSpecOf(table, 'task'), { kind: 'task', taskId: 'T9' })
     expect(sent2[0]).toEqual({ type: 'hello', channel: 'tasks/T9' })
   })
 
   test('no frameGate ⇒ every frame forwards; unsubscribe is wired onto ws.data', () => {
     const probe = makeProbeSpec({})
     const { ws, sent } = makeFakeWs(makeActor('user'))
-    gatedSubscribe(ws, probe.spec, { kind: 'tasks-list' }, channels)
+    gatedSubscribe(ws, probe.spec, { kind: 'tasks-list' })
     probe.fire({ type: 'x', n: 1 })
     expect(sent).toEqual([
       { type: 'hello', channel: 'probe' },
@@ -444,7 +463,7 @@ describe('RFC-152 — gatedSubscribe pipeline (ACL-bypass shortcut → frameGate
   test('revalidating=true synchronously drops frames; clearing it resumes delivery', () => {
     const probe = makeProbeSpec({})
     const { ws, sent } = makeFakeWs(makeActor('user'))
-    gatedSubscribe(ws, probe.spec, { kind: 'tasks-list' }, channels)
+    gatedSubscribe(ws, probe.spec, { kind: 'tasks-list' })
     expect(sent).toEqual([{ type: 'hello', channel: 'probe' }])
     // Freeze for an in-flight rescan → the frame is dropped (not queued).
     ws.data.revalidating = true
@@ -461,9 +480,9 @@ describe('RFC-152 — gatedSubscribe pipeline (ACL-bypass shortcut → frameGate
 
   test('RFC-305 DB revision fence drops a frame even when the change notification was lost', () => {
     const probe = makeProbeSpec({})
-    const dbBackedIdentityAccess: IdentityAccessWsBinding = {
-      ...stubIdentityAccessWsBinding(),
-      authorityFence: {
+    const dbBackedIdentityAccess: IdentityAccessWsFixture = {
+      ...stubIdentityAccessWs(),
+      accountFence: createAuthorityFence({
         readAuthorityFence(userId) {
           const row = db.$client
             .query('SELECT status, access_revision FROM users WHERE id = ? LIMIT 1')
@@ -473,10 +492,10 @@ describe('RFC-152 — gatedSubscribe pipeline (ACL-bypass shortcut → frameGate
             | undefined
           return row == null ? null : { status: row.status, accessRevision: row.access_revision }
         },
-      },
+      }),
     }
     const { ws, sent } = makeFakeWs(makeActor('user'), dbBackedIdentityAccess)
-    gatedSubscribe(ws, probe.spec, { kind: 'tasks-list' }, channels)
+    gatedSubscribe(ws, probe.spec, { kind: 'tasks-list' })
     db.$client.query("UPDATE users SET access_revision = 1 WHERE id = 'u-test'").run()
     probe.fire({ type: 'x', n: 1 })
     expect(sent).toEqual([{ type: 'hello', channel: 'probe' }])
@@ -493,7 +512,7 @@ describe('RFC-152 — gatedSubscribe pipeline (ACL-bypass shortcut → frameGate
         }),
     })
     const { ws, sent } = makeFakeWs(makeActor('user'))
-    gatedSubscribe(ws, probe.spec, { kind: 'tasks-list' }, channels)
+    gatedSubscribe(ws, probe.spec, { kind: 'tasks-list' })
     probe.fire({ type: 'x', n: 1 })
     db.$client.query("UPDATE users SET access_revision = 1 WHERE id = 'u-test'").run()
     ws.data.actor = buildActor({
@@ -516,14 +535,14 @@ describe('RFC-152 — gatedSubscribe pipeline (ACL-bypass shortcut → frameGate
   test('aclBypassShortCircuit sends synchronously for actors with ACL bypass', () => {
     let gateCalls = 0
     const probe = makeProbeSpec({
-      aclBypassShortCircuit: true,
+      shortCircuitPermission: 'resource-acl:bypass',
       frameGate: async () => {
         gateCalls += 1
         return false
       },
     })
     const { ws, sent } = makeFakeWs(makeActor('admin'))
-    gatedSubscribe(ws, probe.spec, { kind: 'tasks-list' }, channels)
+    gatedSubscribe(ws, probe.spec, { kind: 'tasks-list' })
     probe.fire({ type: 'x', n: 1 })
     // Synchronous — visible before any await.
     expect(sent).toEqual([
@@ -538,7 +557,7 @@ describe('RFC-152 — gatedSubscribe pipeline (ACL-bypass shortcut → frameGate
       frameGate: async (_ctx, msg) => msg.n % 2 === 0,
     })
     const { ws, sent } = makeFakeWs(makeActor('user'))
-    gatedSubscribe(ws, probe.spec, { kind: 'tasks-list' }, channels)
+    gatedSubscribe(ws, probe.spec, { kind: 'tasks-list' })
     probe.fire({ type: 'x', n: 1 })
     probe.fire({ type: 'x', n: 2 })
     await flush()
@@ -555,14 +574,14 @@ describe('RFC-152 — gatedSubscribe pipeline (ACL-bypass shortcut → frameGate
       },
     })
     const { ws, sent } = makeFakeWs(makeActor('user'))
-    gatedSubscribe(ws, probe.spec, { kind: 'tasks-list' }, channels)
+    gatedSubscribe(ws, probe.spec, { kind: 'tasks-list' })
     probe.fire({ type: 'x', n: 1 })
     await flush()
     expect(sent).toEqual([{ type: 'hello', channel: 'probe' }])
     // The subscription survives — the next passing frame still arrives.
     const probe2 = makeProbeSpec({ frameGate: async () => true })
     const { ws: ws2, sent: sent2 } = makeFakeWs(makeActor('user'))
-    gatedSubscribe(ws2, probe2.spec, { kind: 'tasks-list' }, channels)
+    gatedSubscribe(ws2, probe2.spec, { kind: 'tasks-list' })
     probe2.fire({ type: 'ok', n: 3 })
     await flush()
     expect(sent2).toEqual([
@@ -590,20 +609,20 @@ describe('RFC-152 — gatedSubscribe pipeline (ACL-bypass shortcut → frameGate
     for (const userId of visibleUserIds) {
       const cache = new Map([[taskId, false]])
       expect(
-        await gate({ db, actor: makeActor('user', userId), cache }, message, deliveryContext),
+        await gate({ actor: makeActor('user', userId), cache }, message, deliveryContext),
       ).toBe(true)
       expect(cache.has(taskId)).toBe(false)
     }
     expect(
       await gate(
-        { db, actor: makeActor('user', 'outsider'), cache: new Map([[taskId, true]]) },
+        { actor: makeActor('user', 'outsider'), cache: new Map([[taskId, true]]) },
         message,
         deliveryContext,
       ),
     ).toBe(false)
     expect(
       await gate(
-        { db, actor: makeActor('admin', 'admin'), cache: new Map() },
+        { actor: makeActor('admin', 'admin'), cache: new Map() },
         message,
         deliveryContext,
       ),
@@ -615,12 +634,9 @@ describe('RFC-152 — gatedSubscribe pipeline (ACL-bypass shortcut → frameGate
     const stranger = makeFakeWs(makeActor('user', 'stranger-1'))
     const admin = makeFakeWs(makeActor('admin', 'admin-1'))
     for (const target of [owner, stranger, admin]) {
-      gatedSubscribe(
-        target.ws,
-        WS_CHANNELS['mcp-runtime-tests'],
-        { kind: 'mcp-runtime-tests' },
-        channels,
-      )
+      gatedSubscribe(target.ws, erasedSpecOf(table, 'mcp-runtime-tests'), {
+        kind: 'mcp-runtime-tests',
+      })
     }
     const locator = {
       type: 'mcp-runtime-test.updated',
@@ -655,15 +671,15 @@ describe('RFC-152 — gatedSubscribe pipeline (ACL-bypass shortcut → frameGate
 // 现在它是穷尽 `Record<WsChannelKind, boolean>`（新增通道必须表态，漏填是编译错误），
 // 下面把「排除了哪几个」也钉成一份显式清单——注释曾说「排除两个」而实际排除四个。
 describe('RFC-317 T56 —— WS 通道的 token 可达性是一次显式决定', () => {
-  test('键集恰好等于全部通道（新增通道必须表态，漏填是编译错误）', () => {
-    expect(Object.keys(TOKEN_ALLOWED_WS_CHANNELS).sort()).toEqual([...ALL_KINDS].sort())
+  test('每个通道都声明 tokenAccess（新增通道必须表态，漏填是编译错误）', () => {
+    for (const kind of ALL_KINDS) expect(typeof WS_CHANNELS[kind].tokenAccess).toBe('boolean')
   })
 
   test('被排除的恰好是这四个（曾经的注释说「两个」）', () => {
-    const denied = ALL_KINDS.filter((kind) => !TOKEN_ALLOWED_WS_CHANNELS[kind]).sort()
+    const denied = ALL_KINDS.filter((kind) => !WS_CHANNELS[kind].tokenAccess).sort()
     expect(
       denied as string[],
-      'token 可达性变了——这是一次安全决定，改动必须同时更新 ws/server.ts 里逐条写明的理由',
+      'token 可达性变了——改动必须同时更新 realtimeWebSocketChannels.ts 里逐条写明的理由',
     ).toEqual(['authority', 'intent-sessions', 'presence', 'repo-import'].sort())
   })
 })
@@ -713,12 +729,7 @@ describe('RFC-633 — /ws/observation frame routing', () => {
     const watcher = makeFakeWs(makeActor('user', 'watcher-1'))
     const stranger = makeFakeWs(makeActor('user', 'stranger-1'))
     for (const target of [watcher, stranger]) {
-      gatedSubscribe(
-        target.ws,
-        WS_CHANNELS.observation,
-        { kind: 'observation' },
-        STUB_REALTIME_RUNTIME.channels,
-      )
+      gatedSubscribe(target.ws, erasedSpecOf(WS_CHANNELS, 'observation'), { kind: 'observation' })
     }
     observationBroadcaster.broadcast(OBSERVATION_CHANNEL, changed)
     observationBroadcaster.broadcast(OBSERVATION_CHANNEL, job, {

@@ -14,10 +14,13 @@ import {
 } from '../../src/modules/runtime-management/composition'
 import type {
   RealtimeChannelAccess,
-  RealtimeCredential,
-  RealtimeCredentialAccess,
   RealtimeRuntime,
 } from '../../src/modules/runtime-management/public/participants'
+// RFC-650: runtime-management withdrew its two compatibility names; the credential shapes are Identity Access's.
+import type {
+  WebSocketCredential as RealtimeCredential,
+  WebSocketAuthenticationParticipant as RealtimeCredentialAccess,
+} from '../../src/modules/identity-access/public/participants'
 import { composeResourceCatalogFor } from '../../src/modules/resource-catalog/composition/providerResourceCatalog'
 import { redactEventPayload } from '../../src/modules/task-execution/domain/tokenReadRedaction'
 import { memoryCatalogOf } from './memoryCatalog'
