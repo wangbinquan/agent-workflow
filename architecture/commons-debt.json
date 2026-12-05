@@ -394,8 +394,8 @@
         "packages/backend/src/services/resourceAcl.ts:127-142",
         "packages/backend/src/services/resourceAcl.ts:388-389",
         "packages/shared/src/schemas/resourceAcl.ts:1-8",
-        "packages/backend/src/routes/resourceAcl.ts:34-40",
-        "packages/backend/src/routes/resourceAcl.ts:73-87",
+        "packages/backend/src/modules/resource-catalog/inbound/http/resourceAclRoutes.ts:34-40",
+        "packages/backend/src/modules/resource-catalog/inbound/http/resourceAclRoutes.ts:73-87",
         "packages/backend/tests/contracts/registry.ts:867-888"
       ],
       "findingId": "ACL-14",

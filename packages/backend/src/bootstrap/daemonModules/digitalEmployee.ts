@@ -57,7 +57,6 @@ import {
   type updateResourceAcl,
 } from '@/modules/resource-catalog/composition/resourceAcl'
 import { planMembersReplacement } from '@/modules/collaboration/composition'
-import { mountAclEndpoints } from '@/routes/resourceAcl'
 import { tasksListBroadcaster, TASKS_LIST_CHANNEL } from '@/ws/broadcaster'
 import { ValidationError, ForbiddenError } from '@/platform/errors/domainErrors'
 import { SYSTEM_USER_ID } from '@agent-workflow/shared'
@@ -82,7 +81,10 @@ import {
   isGraphPlan,
 } from '@/modules/development-automation/composition/graphDevelopment'
 import { composeGraphBuiltinResources } from '@/modules/development-automation/composition/graphBuiltinResources'
-import { createBuiltinWorkflowCatalog } from '@/modules/resource-catalog/composition'
+import {
+  createBuiltinWorkflowCatalog,
+  mountAclEndpoints,
+} from '@/modules/resource-catalog/composition'
 import { createCommittedHumanInputQueries } from '@/modules/collaboration/composition'
 import {
   createEmployeeExecutionArtifactQueries,

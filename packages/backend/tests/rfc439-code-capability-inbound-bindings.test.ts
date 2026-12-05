@@ -9,7 +9,7 @@
 // ④ 生产应用里 `/api/code/*` 与 `/api/capability-templates*` 的路由元数据与响应不变。
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative, resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 
 import { CODE_CAPABILITIES } from '@/modules/code-capability/domain/stageContract'
 import { lookupRouteMeta } from '@/platform/http/routeRegistry'
@@ -19,7 +19,6 @@ import {
   type ProviderHttpApplicationScope,
 } from './helpers/providerHttpApplicationScope'
 
-const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = resolve(import.meta.dir, '..', 'src')
 const MODULE = join(SRC, 'modules', 'code-capability')
 
@@ -32,7 +31,6 @@ const TRANSPORT_ALLOWLIST = new Set([
   '@/auth/actor',
   // RFC-640: the route registry moved into platform/http.
   '@/platform/http/routeRegistry',
-  '@/routes/resourceAcl',
   '@/platform/errors/domainErrors',
   '@/platform/http/requestParsing',
 ])
@@ -84,15 +82,12 @@ describe('RFC-439 —— 位置', () => {
 })
 
 describe('RFC-439 —— B / D 退出门与方向', () => {
-  test('routes/ 下没有任何文件深引模块内部（与 R1 账本同一判据）', () => {
-    const units = walk(join(SRC, 'routes')).map((path) =>
-      sourceUnit(relative(REPO_ROOT, path).split('\\').join('/'), readFileSync(path, 'utf8')),
-    )
-    // RFC-579: W9-D moves the routes into their modules' inbound layers by design (29 left; RFC-589: 10); this floor only
-    // proves the scan is not empty. The bindings that moved are module files, which the R1 ledger covers.
-    expect(units.length).toBeGreaterThan(0)
-    const deep = inboundBoundaryEdges(units).map((edge) => `${edge.from} -> ${edge.specifier}`)
-    expect(deep).toEqual([])
+  test('routes/ 已清空（RFC-641）：没有文件能从那里深引模块内部，R1 由架构报告全仓判定', () => {
+    // RFC-579: W9-D moved the routes into their modules' inbound layers by design; RFC-641 moved the last one, so the
+    // directory is gone (git keeps no empty directory). The bindings that moved are module files, which the R1 ledger
+    // and the architecture report cover.
+    const routes = join(SRC, 'routes')
+    expect(existsSync(routes) ? walk(routes) : []).toEqual([])
   })
 
   test('负对照：同一判据认得出路由对模块内部的深引', () => {

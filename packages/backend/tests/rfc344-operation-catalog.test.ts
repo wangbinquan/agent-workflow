@@ -888,7 +888,8 @@ describe('RFC-344 single inbound root source locks', () => {
         'src/modules/digital-employee/inbound/http/digitalEmployeeRoutes.ts',
         'DigitalEmployeeRoutePersistence',
       ],
-      ['src/routes/resourceAcl.ts', 'AclEndpointConfig'],
+      // RFC-641: the ACL endpoint mount moved into resource-catalog's inbound layer.
+      ['src/modules/resource-catalog/inbound/http/resourceAclRoutes.ts', 'AclEndpointConfig'],
     ])
     for (const [relative, contract] of routeContracts) {
       const source = readFileSync(join(ROOT, relative), 'utf8')

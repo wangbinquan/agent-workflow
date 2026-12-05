@@ -4,17 +4,17 @@
 
 ## 1. 任务
 
-| 编号 | 任务                                                                                                                                                                 | 依赖   |
-| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
-| T1   | `routes/resourceAcl.ts` 迁入 resource-catalog 的 `inbound/http/resourceAclRoutes.ts`；模块根转出 `mountAclEndpoints`；删除旧文件与空的 `routes/`                     | —      |
-| T2   | code-capability：`capabilityTemplateAcl` 换成 `capabilityTemplateAclRoutes` 绑定，路由在原位置调用；bootstrap 实现绑定并沿 `daemonHttpComposition`、`server.ts` 接线 | T1     |
-| T3   | bootstrap 两处改取 resource-catalog 的组合根                                                                                                                         | T1     |
-| T4   | 按目录读 `routes/` 的用例与守卫改为容忍目录不存在，判据不放宽（design §2 清单）                                                                                      | T1     |
-| T5   | 用例：新增 RFC-641 边界用例；改既有用例的说明符、依赖形状与读源码的锁；登记 guard-manifest 与 RFC-624 规则                                                           | T1～T4 |
-| T6   | 账本与计数：`architecture/commons-debt.json` 锚点、`architecture/counts.json`                                                                                        | T1～T4 |
-| T7   | 集中验证：tsc、eslint、oxlint、prettier；工作树架构报告；按路径与符号 grep 选出的用例，加 `tests/architecture/` 整目录与 `test-suite-policy`                         | T1～T6 |
-| T8   | 实现门（派生只读 subagent，只审功能），修本人 findings                                                                                                               | T7     |
-| T9   | 提交推送，按 exact SHA 跟 CI；RFC-294 plan §1.2 追加一行、§3 S14 记进度；`STATE.md` 与 RFC 索引转 Done                                                               | T8     |
+| 编号 | 任务                                                                                                                                                                  | 依赖   |
+| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| T1   | `routes/resourceAcl.ts` 迁入 resource-catalog 的 `inbound/http/resourceAclRoutes.ts`；模块根转出 `mountAclEndpoints`；删除旧文件与空的 `routes/`                      | —      |
+| T2   | code-capability：路由依赖增加按调用形状声明的 `mountAclEndpoints` 端口，路由从依赖取、调用原样；bootstrap 在 `daemonHttpComposition` 交入 resource-catalog 的挂载函数 | T1     |
+| T3   | bootstrap 两处改取 resource-catalog 的组合根                                                                                                                          | T1     |
+| T4   | 按目录读 `routes/` 的用例与守卫改为容忍目录不存在，判据不放宽（design §2 清单）                                                                                       | T1     |
+| T5   | 用例：新增 RFC-641 边界用例；改既有用例的说明符、依赖形状与读源码的锁；登记 guard-manifest 与 RFC-624 规则                                                            | T1～T4 |
+| T6   | 账本与计数：`architecture/commons-debt.json` 锚点、`architecture/counts.json`                                                                                         | T1～T4 |
+| T7   | 集中验证：tsc、eslint、oxlint、prettier；工作树架构报告；按路径与符号 grep 选出的用例，加 `tests/architecture/` 整目录与 `test-suite-policy`                          | T1～T6 |
+| T8   | 实现门（派生只读 subagent，只审功能），修本人 findings                                                                                                                | T7     |
+| T9   | 提交推送，按 exact SHA 跟 CI；RFC-294 plan §1.2 追加一行、§3 S14 记进度；`STATE.md` 与 RFC 索引转 Done                                                                | T8     |
 
 ## 2. 验证清单
 

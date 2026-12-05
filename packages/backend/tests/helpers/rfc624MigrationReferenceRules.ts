@@ -890,6 +890,16 @@ export const RFC640_RULE: MigrationReferenceRule = {
   oldPaths: RFC640_OLD,
 }
 
+export const RFC641_OLD = ['routes/resourceAcl'] as const
+
+export const RFC641_RULE: MigrationReferenceRule = {
+  id: 'RFC-641',
+  sourceFile: 'packages/backend/tests/rfc641-resource-acl-endpoints-boundary.test.ts',
+  title: '没有文件再经任何写法取旧的 ACL 端点挂载，清空的 routes/ 里也不再出现任何文件',
+  oldPaths: RFC641_OLD,
+  oldPrefixes: ['routes/'],
+}
+
 export const MIGRATION_REFERENCE_RULES: readonly MigrationReferenceRule[] = [
   RFC571_RULE,
   RFC572_RULE,
@@ -924,6 +934,7 @@ export const MIGRATION_REFERENCE_RULES: readonly MigrationReferenceRule[] = [
   RFC638_RULE,
   RFC639_RULE,
   RFC640_RULE,
+  RFC641_RULE,
 ] as const
 
 export const RFC575_UTIL_REMAINDER: string[] = [

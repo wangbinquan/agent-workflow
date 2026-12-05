@@ -123,7 +123,8 @@ const PRODUCTION_CALLERS: Readonly<Record<string, string>> = {
   createWorkgroupTaskRoomDynamicWorkflow: 'bootstrap/daemonHttpComposition',
 }
 const BOOTSTRAP_TAKES: Readonly<Record<string, string>> = {
-  'bootstrap/daemonModules/digitalEmployee': `import ${MODULE_COMPOSITION}: createBuiltinWorkflowCatalog`,
+  // RFC-641: the same import also takes resource-catalog's ACL endpoint mount (moved out of routes/).
+  'bootstrap/daemonModules/digitalEmployee': `import ${MODULE_COMPOSITION}: createBuiltinWorkflowCatalog, mountAclEndpoints`,
   'bootstrap/daemonHttpComposition': `import ${COMP}/workgroupTaskRoom: composeWorkgroupTaskRoom, createWorkgroupTaskRoomActiveUsers, createWorkgroupTaskRoomDynamicWorkflow`,
 }
 /** Edges whose source is one of the RFC-504 locations (other pre-existing edges of the same file are not on this RFC's list). */

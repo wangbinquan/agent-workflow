@@ -7,7 +7,7 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 // prevent lifecycle code from gaining an origin UPDATE path.
 
 import { describe, expect, test } from 'bun:test'
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { relative, resolve } from 'node:path'
 import { schemaFixtureDb } from './helpers/schemaFixture'
 
@@ -19,6 +19,8 @@ const SHARED_TASK_SCHEMA = resolve(REPO_ROOT, 'packages', 'shared', 'src', 'sche
 
 function sourceFiles(root: string): string[] {
   const files: string[] = []
+  // RFC-641: routes/ is empty and git keeps no empty directory.
+  if (!existsSync(root)) return files
   const visit = (dir: string): void => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       const path = resolve(dir, entry.name)
@@ -188,7 +190,14 @@ describe('RFC-301 task launch-origin architecture ratchets', () => {
     // （`task-catalog-launch-origin-filter.test.ts`，两条变异各自致红），比数字符串靠谱。
     expect(sharedTaskSchema).not.toMatch(/\blaunchOrigin\b|\blaunch_origin\b/)
 
-    for (const file of sourceFiles(resolve(BACKEND_SRC, 'routes'))) {
+    // RFC-641: the HTTP bindings live in each module's inbound layer now; scan them as well as what is left in routes/.
+    const modules = resolve(BACKEND_SRC, 'modules')
+    const bindings = [
+      ...sourceFiles(resolve(BACKEND_SRC, 'routes')),
+      ...readdirSync(modules).flatMap((name) => sourceFiles(resolve(modules, name, 'inbound'))),
+    ]
+    expect(bindings.length).toBeGreaterThan(30)
+    for (const file of bindings) {
       const text = readFileSync(file, 'utf8')
       expect(text).not.toMatch(/\blaunchOrigin\b|\blaunch_origin\b/)
     }

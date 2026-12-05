@@ -92,13 +92,16 @@ function runtimeFor(source: TagSource): ReleaseEntry['runtime'] {
   const promptNonce = source
     .grepFiles('envelopeNonce', 'packages/backend/src')
     .some((file) => !/(?:^|\/)db\/schema\.ts$|[Mm]int[^/]*\.ts$/.test(file))
+  // RFC-639 moved the auth routes into identity-access's inbound layer; published layouts keep the routes/auth.ts read,
+  // newer ones fall back to the endpoints the HTTP surface registers (RFC-641 fix).
   const capabilities: ReleaseEntry['runtime']['capabilities'] = {
-    auth: auth.includes('/api/auth/bootstrap/admin')
-      ? 'bootstrap'
-      : auth.includes('/api/auth/login')
-        ? 'session'
-        : 'token',
-    profile: auth.includes('/api/auth/me/profile'),
+    auth:
+      auth.includes('/api/auth/bootstrap/admin') || registers('/api/auth/bootstrap/admin')
+        ? 'bootstrap'
+        : auth.includes('/api/auth/login') || registers('/api/auth/login')
+          ? 'session'
+          : 'token',
+    profile: auth.includes('/api/auth/me/profile') || registers('/api/auth/me/profile'),
     profileGitName: /\bgitName:/.test(shared('user')),
     mcps: source.has('packages/backend/src/routes/mcps.ts') || registers('/api/mcps'),
     schedules:

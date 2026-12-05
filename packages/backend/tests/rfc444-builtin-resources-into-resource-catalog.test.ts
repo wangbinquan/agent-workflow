@@ -115,7 +115,15 @@ describe('RFC-444 —— 引用与方向', () => {
     const found = specifiersOf(fusion)
     expect(found).toContain('@/modules/resource-catalog/public/types')
     expect(found.filter((specifier) => specifier.startsWith('@/services/'))).toEqual([])
-    const route = join(SRC, 'routes', 'resourceAcl.ts')
+    // RFC-641: the ACL endpoint mount moved into resource-catalog's inbound layer.
+    const route = join(
+      SRC,
+      'modules',
+      'resource-catalog',
+      'inbound',
+      'http',
+      'resourceAclRoutes.ts',
+    )
     expect(
       specifiersOf(route).filter((specifier) =>
         (targetOf(route, specifier) ?? '').startsWith('services/'),

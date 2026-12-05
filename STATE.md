@@ -1,10 +1,16 @@
-## 2026-12-04 RFC-641 资源 ACL 端点挂载归 resource-catalog（Draft：三件套已写、设计门进行中；`design/RFC-641-resource-acl-endpoints-into-resource-catalog/`）
+## 2026-12-04 RFC-641 资源 ACL 端点挂载归 resource-catalog（In Progress：实现与用例已写完，设计门与实现门已过，待 CI；`design/RFC-641-resource-acl-endpoints-into-resource-catalog/`）
 
 - **来由**：RFC-294 S14 第四步。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
-- **范围**：`routes/resourceAcl.ts` 迁入 resource-catalog 的 `inbound/http`，`routes/` 清空；code-capability 改为注入 ACL 路由绑定；
-  按目录读 `routes/` 的用例改为容忍目录不存在。
-- **预期计数**：legacy 横向文件 14 → 13。
-
+- **范围**：
+  - `routes/resourceAcl.ts` 迁入 resource-catalog 的 `inbound/http/resourceAclRoutes.ts`，由模块根转出；`src/routes/` 不复存在；
+  - code-capability 的能力模版路由从依赖取挂载函数（按调用形状声明的端口），调用原样，两道按调用原文认它的守卫判据不变；
+  - 按目录读 `routes/` 的用例改为容忍目录不在，只扫 `routes/` 的改扫各模块的 `inbound/`。
+- **顺带修 RFC-639 的遗漏**：发布注册表的 `auth` / `profile` 能力探测改为经 HTTP 面兜底（否则下一个版本会被记成 token、无 profile）。
+- **计数**（工作树实测）：legacy 横向文件 14 → 13；`counts.json` 收紧。
+- **两道门**：设计门 1 阻断 5 应修、实现门 5 应修，全部采纳（design §7、§8）。
+- **集中验证**：621 个选出的用例文件四路并行；查出 `rfc504` 的具名清单（已修）；`rfc167` 负载超时，单独全过。
+- **接手须知**：S14 下一步是 `auth/actor.ts`、`auth/tokenRedaction.ts`（`Actor` 类型与 `actorOf` 的去向要分开定：应用层要能以类型取，
+  入站绑定要能以值调用）。
 ## 2026-12-04 RFC-640 HTTP 操作机制归 platform/http（Done；`5ba25cdec`；`design/RFC-640-http-operation-machinery-into-platform/`）
 
 - **来由**：RFC-294 S14 第三步。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。

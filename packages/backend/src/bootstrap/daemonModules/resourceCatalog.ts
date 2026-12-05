@@ -39,10 +39,10 @@ import { selectSkillContentDependencies } from '@/modules/resource-catalog/compo
 import { composeWorkgroupCatalog } from '@/modules/resource-catalog/composition/workgroupOperations'
 import { type McpCatalogModule } from '@/modules/resource-catalog/public/operations'
 import { type SkillCatalogBootParticipant } from '@/modules/resource-catalog/public/participants'
-import { mountAclEndpoints } from '@/routes/resourceAcl'
 import {
   getProbeByMcpId,
   mcpOperationCoordinator,
+  mountAclEndpoints,
   type McpProbeEnvironment,
   pluginOperationCoordinator,
 } from '@/modules/resource-catalog/composition'

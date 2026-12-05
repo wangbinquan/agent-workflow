@@ -50,7 +50,7 @@ export const ACL_RESOURCE_TYPES = [
   // 完整的行级 ACL 列（owner_user_id / visibility / acl_revision + owner×name 唯一
   // 索引），却一直不在这张表里 ⇒ 三列完全惰性、全员可见全部员工定义。用户裁决
   // D2(a)：立为第 13 类，权限点复用既有的 digital-employees:* 前缀（见
-  // routes/resourceAcl.ts 的 ACL_PERMISSION_PREFIX）。
+  // resource-catalog inbound/http/resourceAclRoutes.ts 的 ACL_PERMISSION_PREFIX）。
   'employee_definition',
   // RFC-330 —— 数字员工 OS 的工具注册（第 14 类）与岗位模版（第 15 类）。两张表
   // 自 RFC-310 起只有一列 `owner_user_id` 做记录、不参与任何判定：持有

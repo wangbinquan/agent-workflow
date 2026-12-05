@@ -78,7 +78,8 @@ function listTsFilesRecursive(dir: string): string[] {
  * 缩小语料 = 静默丢掉守卫的压力，这正是本文件存在要防的那类事。
  */
 function listRouteFiles(): string[] {
-  const files = listTsFilesRecursive(ROUTES_DIR)
+  // RFC-641: routes/ is empty and git keeps no empty directory; the bindings live in the modules below.
+  const files = existsSync(ROUTES_DIR) ? listTsFilesRecursive(ROUTES_DIR) : []
   for (const entry of readdirSync(MODULES_DIR, { withFileTypes: true })) {
     if (!entry.isDirectory()) continue
     // RFC-360: owner HTTP adapters also live in infrastructure/http.
@@ -214,13 +215,13 @@ describe('API contract registry coverage', () => {
   const discovered = discoverRoutes()
   const registered = new Set(ENDPOINTS.map((e) => `${e.method} ${e.path}`))
 
-  test('discovers at least 100 endpoints across routes/*.ts', () => {
+  test('discovers at least 100 endpoints across the HTTP bindings (module inbound/; routes/ is empty since RFC-641)', () => {
     // Sanity: project currently has ~138; if this drops below 100 the route
     // scan is broken (likely RegExp change), not the routes themselves.
     expect(discovered.length).toBeGreaterThan(100)
   })
 
-  test('every src/routes/*.ts endpoint is registered in ENDPOINTS', () => {
+  test('every endpoint of the HTTP bindings is registered in ENDPOINTS', () => {
     const missing = discovered
       .filter((d) => !NON_ROUTES_EXCEPTIONS.has(`${d.method} ${d.path}`))
       .filter((d) => !registered.has(`${d.method} ${d.path}`))
@@ -298,7 +299,8 @@ describe('API contract registry coverage', () => {
     // spots for the SCANNER (their path is computed), but they are no longer
     // blind spots for AUTHORIZATION: mountAclEndpoints registers their metadata
     // itself, so the startup coverage check sees them.
-    const known = discoverNonLiteralMounts().filter((x) => x.startsWith('resourceAcl.ts:'))
+    // RFC-641: the mount moved into resource-catalog's inbound layer as resourceAclRoutes.ts.
+    const known = discoverNonLiteralMounts().filter((x) => x.startsWith('resourceAclRoutes.ts:'))
     expect(known.length).toBe(2)
     expect(discoverNonLiteralMounts().sort()).toEqual(known.sort())
   })

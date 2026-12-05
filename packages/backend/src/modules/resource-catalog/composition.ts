@@ -94,3 +94,5 @@ export { mountSkillRoutes } from './inbound/http/skillRoutes'
 // RFC-589: the agent and workgroup bindings (their launch endpoints are task-execution's bindings).
 export { mountAgentRoutes } from './inbound/http/agentRoutes'
 export { mountWorkgroupRoutes } from './inbound/http/workgroupRoutes'
+// RFC-641: the generic GET/PUT `{base}/:id/acl` endpoint mount joined this module's inbound layer (routes/ is empty).
+export { mountAclEndpoints } from './inbound/http/resourceAclRoutes'

@@ -15,12 +15,13 @@
 // 开始读这两个字段，任何 `settings:write` 调用方就立刻拿到一条未经校验的 argv / env 通道。
 //
 // 本文件两层：①行为——两条请求体通道各自 400 且**没有 spawn 发生**（用 spy smoke 证明，
-// 光看状态码分不出「拒绝了」与「跑完才拒绝」）；②源码棘轮——`src/routes` 下每一处
+// 光看状态码分不出「拒绝了」与「跑完才拒绝」）；②源码棘轮——HTTP 绑定（RFC-641 起是各模块的 inbound/ 与
+// infrastructure/http，`src/routes` 已清空）与运行时管理的应用文件里，每一处
 // `smokeRuntime(` 调用都必须在同一个函数体内先出现 `assertRuntimeSpawnCapabilities(`，
 // 否则将来新加的第四个 spawn 站点会重演同一个洞。
 
 import { describe, expect, test } from 'bun:test'
-import { readdirSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { readFileSync } from 'node:fs'
 import ts from 'typescript'
@@ -32,7 +33,8 @@ import { runtimeRegistryPersistence } from './helpers/runtimeRegistryPersistence
 import type { SmokeOptions, SmokeResult } from './helpers/nativeRuntimeSmoke'
 
 const DAEMON_TOKEN = 'a'.repeat(64)
-const ROUTES_DIR = resolve(import.meta.dir, '..', 'src', 'routes')
+const SRC_DIR = resolve(import.meta.dir, '..', 'src')
+const MODULES_DIR = resolve(SRC_DIR, 'modules')
 
 const CONFORMING: SmokeResult = {
   outcome: 'conforms',
@@ -152,14 +154,19 @@ describeEachProviderHttpApplication(
 // 只会把同一份 AST 扫描跑两遍，双引擎对它毫无信息量（pre-flight 的 PURE-DESCRIBE）。
 describe('RFC-317 T71 —— spawn 能力门的源码棘轮与 matcher 自证', () => {
   test('源码棘轮：route/application 下每一处 smokeRuntime( 的同一函数体内必须先有能力门', () => {
-    const routeFiles = readdirRecursive(ROUTES_DIR).filter((p) => p.endsWith('.ts'))
-    // RFC-590 补正：RFC-294 W9-D 按设计把绑定逐批迁出 routes/（只剩 9 个），这里只证明 routes/ 的枚举没断（非空）；
-    // 原来对“routes/ 加上下面那个应用文件”的总数要求 > 10，routes/ 缩到 9 个时就红了。
-    expect(routeFiles.length, 'src/routes 枚举断了，本条棘轮失去意义').toBeGreaterThan(0)
+    // RFC-641: routes/ is empty; the HTTP bindings live in each module's inbound layer (and, for a few owners,
+    // infrastructure/http). Enumerate those instead, so the ratchet keeps covering every route handler.
+    const routeFiles = readdirSync(MODULES_DIR).flatMap((name) =>
+      ['inbound', join('infrastructure', 'http')].flatMap((layer) => {
+        const dir = join(MODULES_DIR, name, layer)
+        return existsSync(dir) ? readdirRecursive(dir).filter((p) => p.endsWith('.ts')) : []
+      }),
+    )
+    expect(routeFiles.length, '入站绑定的枚举断了，本条棘轮失去意义').toBeGreaterThan(30)
     const files = [
       ...routeFiles,
       // RFC-360 relocates the unchanged three management use cases behind their HTTP adapters.
-      resolve(ROUTES_DIR, '../modules/runtime-management/application/runtimeManagement.ts'),
+      resolve(MODULES_DIR, 'runtime-management/application/runtimeManagement.ts'),
     ]
 
     const offenders: string[] = []

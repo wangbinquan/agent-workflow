@@ -263,7 +263,10 @@ describeEachProvider('HTTP auth middleware — no token / malformed header', (ha
     // Every Authorization read in an HTTP route file goes through that one reader; no route parses `Bearer` itself.
     const modulesDir = resolve(import.meta.dir, '..', 'src', 'modules')
     const routeFiles = [
-      ...readdirSync(resolve(import.meta.dir, '..', 'src', 'routes')).map((f) => join('routes', f)),
+      // RFC-641: routes/ is empty and git keeps no empty directory.
+      ...(existsSync(resolve(import.meta.dir, '..', 'src', 'routes'))
+        ? readdirSync(resolve(import.meta.dir, '..', 'src', 'routes')).map((f) => join('routes', f))
+        : []),
       ...readdirSync(modulesDir).flatMap((module) => {
         const http = join('modules', module, 'inbound', 'http')
         return existsSync(resolve(import.meta.dir, '..', 'src', http))

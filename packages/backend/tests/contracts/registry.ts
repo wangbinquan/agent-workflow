@@ -1214,7 +1214,7 @@ export const ENDPOINTS: EndpointSpec[] = [
   // RFC-213 impl-gate P1-5 — staged-restore visibility + cancel (admin-only).
   { method: 'GET', path: '/api/restore/pending' },
   { method: 'DELETE', path: '/api/restore/pending' },
-  // ---- RFC-099 resource ACL (mounted via mountAclEndpoints in resourceAcl.ts) ----
+  // ---- RFC-099 resource ACL (mounted via mountAclEndpoints in resource-catalog's resourceAclRoutes.ts) ----
   //
   // These twelve were absent for their entire life: `mountAclEndpoints` builds
   // the path at runtime (`${cfg.base}/:${cfg.param}/acl`), and the coverage

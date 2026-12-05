@@ -1,7 +1,7 @@
 // RFC-317 T29（ACL-04）—— 通用 ACL 端点挂载器必须**不认识**任何一类具体资源。
 //
-// `routes/resourceAcl.ts` 是 commons-manifest 里 `core: true` 的内核
-// （`resourceacl-ts`），13 类 ACL 资源的 `GET/PUT /:id/acl` 全部由它挂载。
+// 通用挂载器（RFC-641 起在 resource-catalog 的 `inbound/http/resourceAclRoutes.ts`）是 ACL 内核（commons-manifest 的 `resourceacl-ts`）
+// 的 HTTP 面，13 类 ACL 资源的 `GET/PUT /:id/acl` 全部由它挂载。
 // ACL-04 抓到的形态：它在写完之后按 `cfg.type === 'workflow'` / `'workgroup'` 分叉
 // 各发一条 WS 广播——而 `afterUpdate` 这个「每类资源自己决定写完还要做什么」的钩子
 // **当时就已经存在**，那两条分支纯属没走它。代价是第三类资源想发广播就只能回来
@@ -20,7 +20,8 @@ import { ACL_RESOURCE_TYPES } from '@agent-workflow/shared'
 import { mintedVocabulary, sourceUnit, type SourceUnit } from './census'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..', '..')
-const MOUNTER = 'packages/backend/src/routes/resourceAcl.ts'
+// RFC-641: the mount moved into resource-catalog's inbound layer.
+const MOUNTER = 'packages/backend/src/modules/resource-catalog/inbound/http/resourceAclRoutes.ts'
 
 const unitOf = (rel: string): SourceUnit =>
   sourceUnit(rel, readFileSync(resolve(REPO_ROOT, rel), 'utf8'))

@@ -104,6 +104,7 @@ import {
   createAgentExecutionQueries,
   createWorkflowExecutionQueries,
   mcpOperationCoordinator,
+  mountAclEndpoints,
 } from '@/modules/resource-catalog/composition'
 import { createPostgresqlCapabilityTemplatePackageMutationOwner } from '@/modules/code-capability/composition/capabilityTemplateOperations'
 import type { ChildTaskBudgetRuntime } from '@/modules/task-execution/composition'
@@ -721,6 +722,8 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
         codeHistoryQueries,
         capabilityTemplates: capabilityTemplateOperations,
         capabilityTemplateAcl,
+        // RFC-641: resource-catalog's generic ACL endpoint mount, handed to the code-capability binding.
+        mountAclEndpoints,
       }),
     })
 

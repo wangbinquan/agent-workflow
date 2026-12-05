@@ -176,7 +176,8 @@ function listInboundFiles(dir: string): string[] {
 }
 
 function listRouteFiles(): string[] {
-  const routes = readdirSync(ROUTES_DIR)
+  // RFC-641: routes/ is empty and git keeps no empty directory.
+  const routes = (existsSync(ROUTES_DIR) ? readdirSync(ROUTES_DIR) : [])
     .filter((f) => f.endsWith('.ts'))
     .map((f) => join(ROUTES_DIR, f))
   const inbound = readdirSync(MODULES_DIR, { withFileTypes: true })

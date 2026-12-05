@@ -2,8 +2,8 @@
 //
 // RFC-439: this binding moved from `routes/capabilityTemplates.ts` into the
 // module's own inbound/http layer; the application root mounts it through
-// `composition/routes`. The generic ACL endpoint template it delegates to is an
-// HTTP transport helper, like `registerRoute`.
+// `composition/routes`. The generic ACL endpoint template it delegates to is
+// resource-catalog's (RFC-641), handed in through `deps.mountAclEndpoints`.
 //
 // RFC-304 mounted two: `/api/capability-frameworks` (department: scripts and
 // hooks, system-domain writes) and `/api/capability-bindings` (group: agents,
@@ -34,7 +34,6 @@ import { type ResourceAcl, type UpdateResourceAclBody } from '@agent-workflow/sh
 import { actorOf, type Actor } from '@/auth/actor'
 import type { CapabilityTemplateOperations } from '../../application/capabilityTemplateOperations'
 import { registerRoute } from '@/platform/http/routeRegistry'
-import { mountAclEndpoints } from '@/routes/resourceAcl'
 import type { TemplateUpstreamOperations } from '../../application/templateUpstreamStatus'
 import { ForbiddenError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import { safeJsonOrEmpty } from '@/platform/http/requestParsing'
@@ -77,12 +76,33 @@ export interface CapabilityTemplateRouteDeps {
       updatedAt?: number,
     ) => Promise<ResourceAcl>
   }
+  /**
+   * RFC-641 — resource-catalog's generic ACL endpoint mount, by the call this binding makes. Bootstrap hands in the real
+   * one (resource-catalog's composition root), so this module takes no resource-catalog internals and no legacy file.
+   */
+  readonly mountAclEndpoints: CapabilityTemplateAclMount
 }
+
+type CapabilityTemplateAcl = CapabilityTemplateRouteDeps['capabilityTemplateAcl']
+
+export type CapabilityTemplateAclMount = (
+  app: Hono,
+  config: {
+    readonly type: 'capability_template'
+    readonly base: string
+    readonly param: 'id'
+    readonly load: CapabilityTemplateAcl['load']
+    readonly canView: CapabilityTemplateAcl['canView']
+    readonly read: CapabilityTemplateAcl['read']
+    readonly update: CapabilityTemplateAcl['update']
+  },
+) => void
 
 export function mountCapabilityTemplateRoutes(app: Hono, deps: CapabilityTemplateRouteDeps): void {
   const templateUpstream = deps.codeHistoryQueries.templateUpstream
   const templates = deps.capabilityTemplates
   const acl = deps.capabilityTemplateAcl
+  const { mountAclEndpoints } = deps
 
   registerRoute(
     app,

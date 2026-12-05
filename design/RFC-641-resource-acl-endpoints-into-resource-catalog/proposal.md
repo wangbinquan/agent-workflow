@@ -1,6 +1,6 @@
 # RFC-641 资源 ACL 端点挂载归 resource-catalog（RFC-294 S14 第四步）
 
-- **状态**：Draft（2026-12-04）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，
+- **状态**：In Progress（2026-12-04：实现与用例已写完，设计门与实现门已过，待 CI）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，
   取舍由本会话裁定（design §0），可推翻；设计门与实现门由本会话派生的只读 subagent 执行，只审功能。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) plan §3 S14；接
   [RFC-640](../RFC-640-http-operation-machinery-into-platform/proposal.md)（S14 第三步）。
@@ -25,10 +25,9 @@ review-2026-12-04 R14 裁定它归 resource-catalog。调用方有三处：
 
 - **G1**：`routes/resourceAcl.ts` 迁入 resource-catalog 的 `inbound/http/resourceAclRoutes.ts`，函数体逐字不变，旧位置不留转出；
   模块根 `composition.ts` 照本模块已有的做法转出 `mountAclEndpoints`。
-- **G2**：code-capability 不再直接挂载 ACL 端点，照 development-automation 已有的 `DevelopmentConfigAclRouteBinding` 改为注入：
-  - 路由依赖收一个 ACL 路由绑定，路由在原来的位置调用它，交出资源类型与基路径；
-  - bootstrap 用 resource-catalog 的挂载函数与它已组好的四个回调实现这个绑定；
-  - 路由的登记顺序不变。
+- **G2**：code-capability 不再取 legacy 目录里的挂载函数，改为注入：
+  - 路由依赖收一个按调用形状声明的挂载函数端口，bootstrap 交入 resource-catalog 的 `mountAclEndpoints`；
+  - 路由里那一处调用逐字不变，四个回调仍经原来的依赖交入，登记顺序不变。
 - **G3**：`routes/` 清空。仍按目录读路由文件的用例、守卫与助手要在没有这个目录时照常工作（git 不跟踪空目录），而且不能放宽判据。
 - **G4**：行为逐字不变：ACL 端点的路径、权限点、PAT 禁入、404 码、校验错误、内置只读、协调器与更新后钩子都不变。
 
@@ -57,7 +56,8 @@ review-2026-12-04 R14 裁定它归 resource-catalog。调用方有三处：
   - 其余各门不升，没有 R1、R2 边；
   - `architecture/counts.json` 收紧到实测。
 - **AC-4**：
-  - 既有 ACL、内置只读、能力模版与开发配置 ACL 的用例全部照常通过：它们只改 import 路径或依赖形状；
+  - 既有 ACL、内置只读、能力模版与开发配置 ACL 的用例全部照常通过：它们只改 import 路径、依赖形状或读源码的路径；
+    按调用原文认 ACL 挂载的两道守卫判据不变；
   - 按目录读 `routes/` 的用例在目录不存在时照常判定，语料下限不降；
   - 新增 RFC-641 边界用例并登记。
 - **AC-5**：推送后 exact SHA 的 GitHub Actions 全绿；环境性红格逐格归因、如实记录。

@@ -8,7 +8,7 @@
 // 多出越 DAG 的值边，所以组合出来的操作授权成了绑定上的方法。
 //
 // 锁五件事：
-// ① 三个旧文件不在，`routes/` 下只剩 `resourceAcl.ts`。全仓“没有说明符再解析到它们”的扫描登记在
+// ① 三个旧文件不在，`routes/` 下没有文件（RFC-641 把最后一个迁走）。全仓“没有说明符再解析到它们”的扫描登记在
 //    `architecture/rfc624-migration-reference-guard.test.ts`（规则 `RFC640_RULE`）。
 // ② platform 中立：
 //    - `platform/` 下没有说明符解析到 `auth/`、`routes/`、`ws/`、`mcp/` 或任何模块；
@@ -184,10 +184,10 @@ function retiredHelperUses(path: string, text: string): string[] {
 }
 
 describe('RFC-640 ① —— 旧文件不在', () => {
-  test('三个旧文件不在，routes/ 下只剩 resourceAcl.ts，共用扫描的规则覆盖它们', () => {
+  test('三个旧文件不在，routes/ 下没有文件（RFC-641 清空），共用扫描的规则覆盖它们', () => {
     for (const target of RFC640_OLD)
       expect([target, existsSync(join(SRC, `${target}.ts`))]).toEqual([target, false])
-    expect(walk(join(SRC, 'routes')).map(srcRelative).sort()).toEqual(['routes/resourceAcl.ts'])
+    expect(walk(join(SRC, 'routes')).map(srcRelative)).toEqual([])
     expect([...RFC640_OLD].sort()).toEqual([
       'routes/operationAuthority',
       'routes/operationRoute',

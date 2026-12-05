@@ -184,7 +184,8 @@ describe('RFC-345 provider-neutral classic compatibility cutover', () => {
       'modules/resource-catalog/inbound/http/workgroupRoutes.ts',
       'modules/task-execution/inbound/http/workgroupTaskLaunchRoutes.ts',
       'modules/resource-catalog/inbound/http/resourcePackageRoutes.ts',
-      'routes/resourceAcl.ts',
+      // RFC-641: the ACL endpoint mount moved into resource-catalog's inbound layer.
+      'modules/resource-catalog/inbound/http/resourceAclRoutes.ts',
     ]) {
       const route = source(path)
       expect(route, path).not.toMatch(/\bAppDeps\b|\bDbClient\b|\bdeps\.db\b/)

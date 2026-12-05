@@ -741,7 +741,11 @@ describe('RFC-104 — source-level guard anchors (regression: do not delete the 
     expect(tasksSrc).toContain('operations.retry({')
     // RFC-401 T6 (proposal G5): the test-only YAML import writer (and its builtin overwrite guard) is deleted;
     // no production route imports a workflow through it.
-    const acl = readFileSync(resolve(SRC, 'routes', 'resourceAcl.ts'), 'utf-8')
+    // RFC-641: the ACL endpoint mount moved into resource-catalog's inbound layer.
+    const acl = readFileSync(
+      resolve(SRC, 'modules', 'resource-catalog', 'inbound', 'http', 'resourceAclRoutes.ts'),
+      'utf-8',
+    )
     // RFC-201: the ACL mutation coordinator reloads inside its resource lock;
     // the builtin guard must inspect that fresh row, not the pre-lock snapshot.
     expect(acl).toContain('assertNotBuiltin(cfg.type, fresh)')

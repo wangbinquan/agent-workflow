@@ -38,7 +38,9 @@ const ROUTES_ROOT = resolve(REPO_ROOT, 'packages', 'backend', 'src', 'routes')
 const MODULES_ROOT = resolve(REPO_ROOT, 'packages', 'backend', 'src', 'modules')
 
 /** `mountAclEndpoints` 的**定义**所在处；它自然不需要 owner 判据。 */
-const ACL_MOUNTER_DEFINITION = 'packages/backend/src/routes/resourceAcl.ts'
+// RFC-641: the mount moved into resource-catalog's inbound layer.
+const ACL_MOUNTER_DEFINITION =
+  'packages/backend/src/modules/resource-catalog/inbound/http/resourceAclRoutes.ts'
 /** RFC-439：能力模板的 HTTP 绑定从 `routes/capabilityTemplates.ts` 搬进 code-capability 的 inbound 层。 */
 const CAPABILITY_TEMPLATE_ROUTE =
   'packages/backend/src/modules/code-capability/inbound/http/capabilityTemplateRoutes.ts'
@@ -65,7 +67,8 @@ function routeFiles(): string[] {
       else if (entry.isFile() && /\.[cm]?tsx?$/.test(entry.name)) out.push(path)
     }
   }
-  visit(ROUTES_ROOT)
+  // RFC-641: routes/ is empty and git keeps no empty directory.
+  if (existsSync(ROUTES_ROOT)) visit(ROUTES_ROOT)
   for (const entry of readdirSync(MODULES_ROOT, { withFileTypes: true })) {
     const inbound = resolve(MODULES_ROOT, entry.name, 'inbound')
     if (entry.isDirectory() && existsSync(inbound)) visit(inbound)

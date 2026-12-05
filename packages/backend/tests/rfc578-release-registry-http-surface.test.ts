@@ -5,8 +5,10 @@
 // 路由迁进各模块的 `inbound/`（RFC-438 的定时任务、RFC-578 的记忆……），只按路径判会把之后的新版本记成“没有这项能力”，
 // 发布门随之少验而不报错。探测改为：旧路径照旧认（已发布的版本读出来一样），旧路径不在时读 HTTP 面注册的端点。锁三件事：
 // ① 读法：只认 `routes/**` 与各模块 `inbound/**`，按带引号的完整端点匹配（负对照：别处提到、只是前缀相同的都不算）；
-// ② 现状：本仓库的 HTTP 面注册了六项探测要找的每一个端点；
-// ③ 接线：registry.ts 的六项探测都经这个读法兜底。
+// ② 现状：本仓库的 HTTP 面注册了探测要找的每一个端点；
+// ③ 接线：registry.ts 的各项探测都经这个读法兜底。
+// RFC-641 补正：RFC-639 把认证路由迁进 identity-access 的 inbound，`auth`（bootstrap / session / token）与 `profile` 两项探测
+// 仍只读 `routes/auth.ts`，下一个版本登记时会被记成 token、无 profile。三个认证端点并入兜底清单。
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
@@ -15,8 +17,11 @@ import { HTTP_SURFACE_FILE, httpSurfaceRegisters } from '../../../scripts/releas
 const REPO = resolve(import.meta.dir, '..', '..', '..')
 const BACKEND_SRC = join(REPO, 'packages', 'backend', 'src')
 
-/** The endpoints the six capability probes fall back to. */
+/** The endpoints the capability probes fall back to (RFC-641: the three auth endpoints joined). */
 const PROBED = [
+  '/api/auth/bootstrap/admin',
+  '/api/auth/login',
+  '/api/auth/me/profile',
   '/api/mcps',
   '/api/scheduled-tasks',
   '/api/workgroups',
@@ -81,14 +86,14 @@ describe('RFC-578 补正 —— HTTP 面的端点读法', () => {
 })
 
 describe('RFC-578 补正 —— 本仓库的 HTTP 面与 registry.ts 的接线', () => {
-  test('本仓库的 HTTP 面注册了六项探测要找的每一个端点', () => {
+  test('本仓库的 HTTP 面注册了探测要找的每一个端点', () => {
     const files = walk(BACKEND_SRC).map((path) => relative(REPO, path).split('\\').join('/'))
     expect(files.filter((file) => HTTP_SURFACE_FILE.test(file)).length).toBeGreaterThan(50)
     const registers = httpSurfaceRegisters(files, (path) => readFileSync(join(REPO, path), 'utf8'))
     for (const endpoint of PROBED) expect([endpoint, registers(endpoint)]).toEqual([endpoint, true])
   })
 
-  test('registry.ts 的六项能力探测都经这个读法兜底', () => {
+  test('registry.ts 的各项能力探测都经这个读法兜底', () => {
     const registry = readFileSync(join(REPO, 'scripts', 'release-upgrade', 'registry.ts'), 'utf8')
     expect(registry).toContain('httpSurfaceRegisters(')
     for (const endpoint of PROBED)

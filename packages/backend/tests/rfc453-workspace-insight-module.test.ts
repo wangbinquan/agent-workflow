@@ -126,8 +126,9 @@ describe('RFC-453 —— 引用', () => {
     expect(importsMatching(walk(SRC), isRemoved)).toEqual([])
   }, 60_000)
 
-  test('routes/ 下零个文件 import services/（W4 B / D 路由退出条件）', () => {
-    expect(importsMatching(walk(join(SRC, 'routes')), isLegacy)).toEqual([])
+  test('routes/ 已清空（RFC-641），没有文件能从那里 import services/（W4 B / D 路由退出条件）', () => {
+    // RFC-641 moved the last route out; git keeps no empty directory, so the directory itself is gone.
+    expect(existsSync(join(SRC, 'routes'))).toBe(false)
   })
 
   test('source-control 不 import workspace-insight（只有 workspace-insight → source-control 是给出的边）', () => {
