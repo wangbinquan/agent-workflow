@@ -1,5 +1,9 @@
 // RFC-550 (RFC-294 S9): the merge-request terminal control this module composes and drives, with its protected launch
 // guard. They sat on `public/participants` without any other module consuming them.
+import type {
+  SourceTerminationEffectCapability,
+  TaskSourceTerminationEffectInput,
+} from '@/modules/task-execution/public/participants'
 import type { TaskLaunchGuard } from '@/modules/task-execution/public/types'
 
 export interface MrTerminalControl {
@@ -38,3 +42,8 @@ export type ProtectedMrLaunchGuardInput = Readonly<{
 export interface ProtectedMrLaunchGuard extends TaskLaunchGuard {
   readonly id: string
 }
+
+// RFC-645: the mint the composition root hands over (task-execution's `mintSourceTerminationEffectCapability`).
+export type SourceTerminationCapabilityMint = (
+  claim: TaskSourceTerminationEffectInput,
+) => SourceTerminationEffectCapability

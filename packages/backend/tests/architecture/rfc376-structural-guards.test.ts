@@ -85,9 +85,7 @@ const KNOWN: Readonly<Record<string, readonly string[]>> = {
     // `PersistenceTx`; both code-capability -> resource-catalog pairs are settled.
     // RFC-555: the Mission continuation implements Integration's port in development-automation's designated
     // integration adapter, type-only through `composition/required-ports` (a required-implementation edge).
-    'packages/backend/src/modules/integration/application/mrTerminalControlWorker.ts -> packages/backend/src/modules/task-execution/application/sourceTerminationCapability.ts',
     // RFC-558: webhook ingress types the Event Center through its own narrow port (event-center public types only).
-    'packages/backend/src/modules/integration/composition/webhookTerminalControl.ts -> packages/backend/src/modules/task-execution/application/sourceTerminationCapability.ts',
     // RFC-595: Intent's compositions take Resource Catalog's pieces from bootstrap, and the apply engine drives the resource
     // session through Intent's own port; both intent -> resource-catalog pairs are settled.
     // RFC-553: knowledge-evolution takes the launch initiator type from task-execution's public/types and the projection
@@ -101,6 +99,8 @@ const KNOWN: Readonly<Record<string, readonly string[]>> = {
     // RFC-526：运行生命周期持久化的工作区存在性改为必填选择，不再取 source-control 组合层的本机实现，一对销账。
     // RFC-470：task-execution 的启动资源适配器迁入 resource-catalog（实现 task-execution 的端口、装配根注入），三对销账。
     // RFC-491：只供契约用例的本机兼容运行迁入 tests/helpers，它指向 source-control 的一对销账。
+    // RFC-645：integration 经自己的端口为来源终止的铸造函数定型（取 task-execution 的 public 类型），它指向 task-execution
+    // application 的两对销账，清单清零。
   ],
   'off-dag-offered-file-context-pairs': [
     // RFC-564: Resource Catalog's MCP diagnostics use their own request shapes and Memory's distill port reads the system

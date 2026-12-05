@@ -10,7 +10,7 @@ import type {
   MrTerminalEffectPersistencePort,
 } from './ports/mrTerminalControlPersistence'
 import type { TaskSourceTerminationParticipant } from '@/modules/task-execution/public/participants'
-import type { mintSourceTerminationEffectCapability } from '@/modules/task-execution/application/sourceTerminationCapability'
+import type { SourceTerminationCapabilityMint } from './ports/mrTerminalControl'
 import { createLogger } from '@/platform/logging/logger'
 import { startInterval, type IntervalTimer } from '@/platform/background/intervalTimer'
 
@@ -42,7 +42,7 @@ export class MrTerminalControlWorker {
     private readonly persistence: MrTerminalEffectPersistencePort,
     private readonly launchGuards: MrLaunchGuardCoordinator,
     private readonly participant: TaskSourceTerminationParticipant,
-    private readonly mintCapability: typeof mintSourceTerminationEffectCapability,
+    private readonly mintCapability: SourceTerminationCapabilityMint,
   ) {}
 
   start(): void {

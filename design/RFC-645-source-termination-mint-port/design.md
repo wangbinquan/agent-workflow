@@ -26,9 +26,13 @@
 
 ## 2. 读者与锁
 
-- `tests/architecture/rfc376-structural-guards.test.ts` 钉着这两条内部文件对，改为空；
+- 两份钉着这两条内部文件对的精确清单，都改为空并留销账说明：
+  - `tests/architecture/rfc376-structural-guards.test.ts`（清空时有 RFC-518 的伪造项兜底，判据双向仍成立）；
+  - `tests/rfc294-architecture-preflight.test.ts` 的 `CROSS_CONTEXT_INTERNAL_DEBT`（设计门 S1：它在 `tests/architecture/` 之外，自检要求
+    清单非空，照 rfc376 的写法加伪造项兜底，并钉住清单为空）；
 - `counts.json`：`cross-context-internal-file-pairs` 2 → 0；
-- 其余按名字与路径 grep（约 18 个用例提到这几个文件），实现时逐条核，列入 §8。
+- 其余约 18 个提到这几个文件的用例由设计门逐个跑过，不受影响：rfc486 与 rfc550 读端口文件的子集断言、终态控制 worker 的四个用例（传真实的
+  铸造函数）、rfc392 / rfc359 / rfc381 只把文件名当作装配图的成员名。
 
 ## 3. 行为对拍
 
@@ -40,7 +44,7 @@
 
 1. integration 的全部生产文件对 task-execution 只取 `public/`（语法树判定，含类型 import）；
 2. `SourceTerminationCapabilityMint` 在生产代码里声明一次，在 integration 的端口文件；两处读者从本模块端口取它；
-3. 编译期对拍：task-execution 的铸造函数能赋给这个别名（用例里一行赋值，tsgo 检查）；
+3. 等价：编译期严格类型相等（`Equals`，tsgo 检查，放宽或收窄都会失败）；运行期按别名铸造，原有核对通过、改动 `streamRevision` 不通过；
 4. 负对照：判据认得出伪造的 task-execution 内部 import。登记进 `architecture/guard-manifest.json`。
 
 ## 5. 偏离与余项
@@ -52,3 +56,30 @@
 
 - **本步承担**：跨 context 内部文件对清零。
 - **留下**：见 §5。
+
+## 7. 设计门记录
+
+派生只读 subagent（只审功能）在临时副本里按本设计改写，跑了 tsgo、架构报告、`tests/architecture/` 整目录与约 28 个相关用例。
+
+- **S1（应修）**：第二份精确清单 `rfc294-architecture-preflight.test.ts` 的 `CROSS_CONTEXT_INTERNAL_DEBT` 也钉着这两对，且它的自检要求清单
+  非空。采纳（§2）。
+- **N1、N2**：§2 的读者清单当场补全；等价改用严格的类型相等判定（新用例 ③）。
+- **核实为正确的**：
+  - 架构报告只有 `cross-context-internal-file-pairs` 2 → 0，两条仅类型的内部边换成两条 public 边，没有值边；
+  - 能力伪造启发式不受影响（别名不落进 `SENSITIVE_TYPE`，也不深入函数类型）；
+  - 别名与铸造函数严格等价（单一签名、同一组声明）；
+  - 落点合适（worker 在 application 层，取不到 composition；放进 task-execution 的 public 会多一个名字与一条函数类型的面偏差）。
+
+## 8. 实现门与集中验证记录
+
+- **集中验证**：tsgo、eslint、oxlint、prettier 无告警；工作树架构报告只有 `cross-context-internal-file-pairs` 2 → 0；选出的 202 个后端
+  用例文件（含 `tests/architecture/` 整目录）2,021 例全过。
+- **实现门**（派生只读 subagent，只审功能）无阻断、无应修，3 小项全部采纳：
+  - §4 第 3 条改为现在的严格相等判定；
+  - 新用例负对照补上 `export … from` 与动态 `import()` 两种写法；
+  - 依赖面判据对 `@/` 写法也做路径归一，`@/modules/integration/../task-execution/…` 不再漏过。
+- **实现门核实为正确的**：
+  - 三处改动都是 `import type`，运行期对象不变，组合根交入的仍是同一个铸造函数；
+  - 九种放宽或收窄的别名变体都会让严格相等判定失败；
+  - 两份清单清空后自检仍双向成立；
+  - 文档与代码一致。

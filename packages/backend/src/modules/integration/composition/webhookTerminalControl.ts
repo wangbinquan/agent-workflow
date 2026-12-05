@@ -12,9 +12,11 @@ import {
   createMrTerminalEffectPersistence,
 } from '../infrastructure/mrTerminalControlPersistence'
 import type { TaskSourceTerminationParticipant } from '@/modules/task-execution/public/participants'
-import type { mintSourceTerminationEffectCapability } from '@/modules/task-execution/application/sourceTerminationCapability'
 import { InMemoryWebhookLaunchSupervisor } from '../infrastructure/inMemoryWebhookLaunchSupervisor'
-import type { MrTerminalControl } from '../application/ports/mrTerminalControl'
+import type {
+  MrTerminalControl,
+  SourceTerminationCapabilityMint,
+} from '../application/ports/mrTerminalControl'
 
 export interface MrTerminalControlPersistence {
   readonly launchGuards: MrLaunchGuardPersistencePort
@@ -23,7 +25,7 @@ export interface MrTerminalControlPersistence {
 
 export interface MrTerminalControlTaskTermination {
   readonly participant: TaskSourceTerminationParticipant
-  readonly mintCapability: typeof mintSourceTerminationEffectCapability
+  readonly mintCapability: SourceTerminationCapabilityMint
 }
 
 /** Provider-neutral bootstrap seam; no database client escapes this boundary. */

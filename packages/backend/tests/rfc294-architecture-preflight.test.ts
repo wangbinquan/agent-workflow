@@ -334,9 +334,7 @@ const CROSS_CONTEXT_INTERNAL_DEBT: readonly string[] = [
   // required ports and the designated adapter, the transaction as the platform's `PersistenceTx`).
   // RFC-555: the Mission continuation implements Integration's port in development-automation's designated
   // integration adapter, type-only through `composition/required-ports` (a required-implementation edge).
-  'packages/backend/src/modules/integration/application/mrTerminalControlWorker.ts -> packages/backend/src/modules/task-execution/application/sourceTerminationCapability.ts',
   // RFC-558: webhook ingress types the Event Center through its own narrow port (event-center public types only).
-  'packages/backend/src/modules/integration/composition/webhookTerminalControl.ts -> packages/backend/src/modules/task-execution/application/sourceTerminationCapability.ts',
   // RFC-595: Intent's compositions take Resource Catalog's pieces from bootstrap and the apply engine drives the resource
   // session through Intent's own port; both intent -> resource-catalog pairs are settled.
   // RFC-553: both knowledge-evolution -> task-execution pairs are settled (the launch initiator type through public/types,
@@ -350,6 +348,8 @@ const CROSS_CONTEXT_INTERNAL_DEBT: readonly string[] = [
   // RFC-526: the lifecycle persistence's workspace presence is a required selection — its source-control pair settled.
   // RFC-470：task-execution 的启动资源适配器迁入 resource-catalog（实现 task-execution 的端口、装配根注入），三对销账。
   // RFC-491: the native compatibility run (contract tests only) moved to tests/helpers — its source-control pair settled.
+  // RFC-645: integration types the source-termination mint through its own port (task-execution's public types), so its
+  // two pairs into task-execution's application are settled — the list is empty.
 ]
 const PUBLIC_SURFACE_DEBT: readonly string[] = [
   // RFC-606: runtime-management's open types are JSON (the platform JsonValue / JsonObject, designated contract types) or
@@ -491,7 +491,11 @@ describe('RFC-294 W0-R current modules ratchet', () => {
     })
   }, 60_000)
   test('both allowlists reject missing and stale entries and retain successors', () => {
-    for (const debt of [CROSS_CONTEXT_INTERNAL_DEBT, PUBLIC_SURFACE_DEBT]) {
+    // RFC-645: the cross-context list reached zero; as RFC-518 did for rfc376, an empty list still proves both
+    // directions on a fabricated item.
+    expect(CROSS_CONTEXT_INTERNAL_DEBT).toEqual([])
+    for (const list of [CROSS_CONTEXT_INTERNAL_DEBT, PUBLIC_SURFACE_DEBT]) {
+      const debt = list.length > 0 ? list : ['fabricated: observed']
       expect(debt.length).toBeGreaterThan(0)
       expect(exactAllowlist(debt, debt.slice(1)).unregistered).toEqual([debt[0]!])
       expect(exactAllowlist(debt, [...debt, 'fabricated: stale']).stale).toEqual([
