@@ -212,16 +212,21 @@ describe('RFC-448 —— 位置与引用', () => {
 
   // RFC-581: the binding lives in resource-catalog's inbound layer now, so besides the module's public it may take the
   // module's own application layer; it still never reaches services/ or the module's infrastructure.
-  test('路由不 import services/，对 resource-catalog 只经 public 与本模块 application', () => {
+  // RFC-643: aligned with RFC-581 ② for this same file, which also admits the module's own domain — the MCP read outlet
+  // (`serializeMcpFor`) is a pure rule in resource-catalog's domain now.
+  test('路由不 import services/，对 resource-catalog 只经 public 与本模块 application / domain', () => {
     const targets = targetsOf('modules/resource-catalog/inbound/http/mcpRoutes.ts')
     expect(targets.filter((target) => target.startsWith('services/'))).toEqual([])
     const rc = targets.filter((target) => target.startsWith(`${RC}/`))
     expect(rc.length).toBeGreaterThan(0)
     for (const target of rc)
       expect(
-        target.startsWith(`${RC}/public/`) || target.startsWith(`${RC}/application/`),
+        target.startsWith(`${RC}/public/`) ||
+          target.startsWith(`${RC}/application/`) ||
+          target.startsWith(`${RC}/domain/`),
         target,
       ).toBe(true)
+    expect(rc).toContain(`${RC}/domain/tokenReadRedaction`)
     expect(rc).toContain(`${RC}/public/types`)
   })
 

@@ -1,4 +1,4 @@
-// RFC-624 & RFC-629: independent migration rules (thirty-five since RFC-642), one live five-root working-tree corpus.
+// RFC-624 & RFC-629: independent migration rules (thirty-six since RFC-643), one live five-root working-tree corpus.
 // Discovery remains here so the existing T13/T14 guards can trace its floor.
 import { beforeAll, describe, expect, test } from 'bun:test'
 import {
@@ -121,7 +121,7 @@ describe('RFC-624 migrated-path references', () => {
 })
 
 describe('RFC-624 scanner obligations', () => {
-  test('all thirty-five migration rules remain registered independently', () => {
+  test('all thirty-six migration rules remain registered independently', () => {
     expect(MIGRATION_REFERENCE_RULES.map((rule) => rule.id)).toEqual([
       'RFC-571',
       'RFC-572',
@@ -158,8 +158,9 @@ describe('RFC-624 scanner obligations', () => {
       'RFC-640',
       'RFC-641',
       'RFC-642',
+      'RFC-643',
     ])
-    expect(new Set(MIGRATION_REFERENCE_RULES.map((rule) => rule.sourceFile)).size).toBe(35)
+    expect(new Set(MIGRATION_REFERENCE_RULES.map((rule) => rule.sourceFile)).size).toBe(36)
   })
 
   test('an empty or missing working-tree corpus fails before zero-reference assertions', () => {

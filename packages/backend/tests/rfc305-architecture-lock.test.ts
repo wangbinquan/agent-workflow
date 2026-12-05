@@ -262,14 +262,12 @@ describe('RFC-305 identity-access architecture', () => {
     // RFC-639: GetUserProfile left with the auth route, its only outside reader.
     expect(exportedNames(resolve(publicRoot, 'queries.ts'))).toEqual(['OwnerIdentityQueries'])
     // RFC-551: `AdminUserAccessView` moved into `application/view.ts`, the view the user operations project from.
-    // RFC-639: UserAccessError (now in the domain) and the Bearer reader left with the auth and user routes; the token
-    // snapshot redaction rules are offered to the legacy auth/tokenRedaction.ts until it moves in.
+    // RFC-639: UserAccessError (now in the domain) and the Bearer reader left with the auth and user routes.
+    // RFC-643: the three token snapshot redaction values RFC-639 offered to the legacy auth/tokenRedaction.ts are
+    // withdrawn: that file is split by owner, the MCP record mask lives in @agent-workflow/shared.
     expect(exportedNames(resolve(publicRoot, 'types.ts'))).toEqual([
       'ManagedUserStatus',
-      'REDACTED',
       'ResolvedAuthoritySubject',
-      'redactMcpRecord',
-      'redactRepoUrl',
     ])
     expect(exportedNames(resolve(publicRoot, 'participants.ts'))).toEqual([
       'AdmittedDaemonCredential',
@@ -312,11 +310,7 @@ describe('RFC-305 identity-access architecture', () => {
 
   test('module composition and public contracts have only the reviewed consumers', () => {
     expect(identityAccessImportsOutsideOwner()).toEqual([
-      // RFC-642: the legacy `auth/actor.ts` retired; legacy files take the request actor type from identity-access's
-      // public participants, and each context declares it once in its own `application/ports/actor.ts`.
-      'packages/backend/src/auth/tokenRedaction.ts -> @/modules/identity-access/public/participants',
-      // RFC-639: the token snapshot redaction rules moved into identity-access's domain; the legacy redaction file reads them.
-      'packages/backend/src/auth/tokenRedaction.ts -> @/modules/identity-access/public/types',
+      // RFC-643: the legacy auth/ directory is gone; auth/tokenRedaction.ts was split by owner and read nothing here.
       // RFC-427: the CLI user / package command assembly moved here from main.ts.
       'packages/backend/src/bootstrap/commandBootstraps.ts -> @/modules/identity-access/composition',
       'packages/backend/src/bootstrap/commandBootstraps.ts -> @/modules/identity-access/composition/userOperations',
@@ -356,6 +350,8 @@ describe('RFC-305 identity-access architecture', () => {
       'packages/backend/src/cli/package.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/cli/user.ts -> @/modules/identity-access/public/operations',
       'packages/backend/src/cli/user.ts -> @/modules/identity-access/public/participants',
+      // RFC-642: the legacy `auth/actor.ts` retired; legacy files take the request actor type from identity-access's
+      // public participants, and each context declares it once in its own `application/ports/actor.ts`.
       'packages/backend/src/mcp/server.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/mcp/tools.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/code-capability/application/ports/actor.ts -> @/modules/identity-access/public/participants',

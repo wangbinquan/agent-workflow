@@ -142,9 +142,10 @@ module.exports = {
       name: 'no-auth-to-services',
       severity: 'error',
       comment:
-        'auth/ sat below services (service files imported auth/actor; services/ and auth/actor.ts are both gone, RFC-642). ' +
+        'auth/ sat below services (service files imported auth/actor); services/ and auth/ are both gone (RFC-642, RFC-643), ' +
+        'the rule stays as a tombstone. ' +
         'auth importing services closes the loop one edge at a time; policy ' +
-        'logic that is authentication-domain belongs IN auth/.',
+        'logic that is authentication-domain belongs in identity-access.',
       from: { path: '^packages/backend/src/auth/' },
       to: { path: '^packages/backend/src/services/', dependencyTypesNot: ['type-only'] },
     },

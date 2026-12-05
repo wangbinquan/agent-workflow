@@ -13,9 +13,3 @@ export interface ResolvedAuthoritySubject {
   readonly additionalPermissions: ReadonlyArray<Permission>
   readonly accessRevision: number
 }
-
-/**
- * RFC-639 — the token-call snapshot redaction rules, for the legacy `auth/tokenRedaction.ts` until it moves into this
- * module with the HTTP route machinery (RFC-294 S14).
- */
-export { REDACTED, redactMcpRecord, redactRepoUrl } from '../domain/tokenSnapshotRedaction'

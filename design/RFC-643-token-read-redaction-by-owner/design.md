@@ -28,7 +28,12 @@
      `serializeWorkflowReceiptFor`；
    - task-execution `domain/tokenReadRedaction.ts`：`serializeTaskFor`、`redactEventPayload`、`redactStdout`；
    - 都是纯函数，只取 shared 与 platform 的 `redactSensitiveString`；
-   - 绑定以相对路径取本模块 domain，“绑定只取本模块”的锁照常成立。不放 inbound：那批锁不认 inbound 内的相对 import（RFC-642 同理）。
+   - 绑定以相对路径取本模块 domain，“绑定只取本模块”的锁照常成立。不放 inbound：那批锁不认 inbound 内的相对 import（RFC-642 同理）；
+   - 例外一处：rfc448 对 `mcpRoutes.ts` 只认本模块的 public 与 application，比 RFC-581 ② 对同一文件的判据（application / domain /
+     public）窄。按 RFC-581 对齐，收本模块 domain（设计门 B1）；
+   - domain 取 `@/platform/logging/redact` 是 domain → platform/logging 的第一条边。RFC-294 design §3 的矩阵只列 shared 与本模块 domain，
+     但门禁只禁 fs / 进程 / hono / drizzle / db / ws / routes / server（`rfc294Gates.ts:659-664`），domain → platform 的 import 已有约 100 条（约 72 个 domain 文件）。
+     这里取的是纯字符串函数，不涉 IO（设计门 N2）。
 5. **一份数据一处规则**：节点事件同时走 REST（任务路由）与 WebSocket 重放（bootstrap 交给 WS 层）。两边取 task-execution 的
    同一个 `redactEventPayload`：bootstrap 经 task-execution 模块根转出取，与 RFC-641 转出挂载函数同形。
 6. **`mcp/server.ts`**：`redactErrorText` 就是 `redactSensitiveString`，改为直接调用 platform 的函数（legacy 取 platform，不算 R1）。
@@ -62,15 +67,25 @@
   - `mcp/server.ts`；
   - identity-access 的 `tokenCallAudit.ts`、`public/types.ts`、`domain/tokenSnapshotRedaction.ts`。
 - **用例**：
-  - 只改 import：`rfc247-token-redaction`、`rfc270-privileged-node-read-lens`、`rfc270-privileged-node-rehydrate`、
-    `rfc305-script-grant-http`、`helpers/realtimeRuntime.ts`；
-  - 锁：
-    - rfc639 ①（`auth/` 不在）与 ③（三个值撤回）；
-    - rfc305 的 identity-access 读者清单少两行；
-    - rfc440 读本文件的那条；
+  - 改 import：`rfc247-token-redaction`、`rfc270-privileged-node-read-lens`、`rfc270-privileged-node-rehydrate`、`rfc305-script-grant-http`、
+    `helpers/realtimeRuntime.ts`。`rfc270-privileged-node-read-lens` 在 CI 的共享批池里、`rfc270-privileged-node-rehydrate` 在 SQLite 应用批池里
+    （`scripts/ci/backend-shared-pool.ts`）；改写后的用例只取 shared、两个 domain 文件、platform 的字符串脱敏与 identity-access 的 domain，
+    不取模块根（设计门 S3）；
+  - rfc247 另改三处：
+    - 读旧文件的 MCP 出口断言改读 resource-catalog 的 domain；
+    - “没有零调用的脱敏函数”改为对三个新家逐个核（2 / 4 / 3 个）；
+    - 错误文本用例改测 `redactSensitiveString`，并新增 `mcp/server.ts` 错误文本经它离开的接线断言（设计门 S2）；
+  - 锁与账本（设计门 S1）：
+    - rfc639 ①（`auth/` 不在）与 ③（三个值撤回）及文件头；
+    - rfc305 的 identity-access `public/types` 导出清单（少三个）与读者清单（少两行）；
+    - rfc440 两条（位置与读视图的依赖面）；
+    - rfc443 的 `walk` 容忍 `auth/` 不在；
+    - rfc551 正对照改用 `ResolvedAuthoritySubject`；
+    - rfc448 对齐 RFC-581 ②；
     - `architectureReport.ts` 的归属表；
     - RFC-624 规则清单（36 条）；
-  - 实现时再按名字与路径 grep 补全，逐条列入 §8。
+    - `counts.json`；
+  - `docs/audit-backlog.md` 里提到旧 `services/tokenRedaction.ts` 的是历史记录，不改。
 - **注释**：shared 的 `privilegedNodeRedaction.ts`、`intentSecretSlots.ts`，前台 `ScriptEdit.tsx`、`CodeHostCallEdit.tsx`，
   platform 的 `deleteConfirm.ts`，e2e 的 `rfc319` 说明，改指新位置。
 
@@ -89,10 +104,12 @@
    - 每个出口函数恰好在 §1 写的文件里声明一次；
    - shared 的新文件经包入口转出；
    - identity-access 的 `public/types` 不再转出三个值，生产代码里没有第二处声明 `REDACTED` 或 `redactMcpRecord`。
-3. **单一规则**：
-   - 任务路由与 bootstrap 交给 WebSocket 的事件脱敏是同一个函数对象（经 task-execution 模块根）；
-   - 生产代码里只有 task-execution 的 domain 声明 `redactEventPayload`。
-4. **行为对拍**：每个出口对三种来源、两种权限的结果，与用例内保存的旧实现逐一相等；未遮的输入原样返回同一引用（短路不变）。
+3. **接线**（设计门 N1：按来源边判定，不比函数对象——ESM 转出必然同一）：
+   - 三个 resource-catalog 绑定与任务绑定从本模块 domain 取出口函数；
+   - task-execution 模块根转出 domain 的 `redactEventPayload`，bootstrap 从模块根取并交给 WebSocket 重放（`redactTaskEventPayload:
+redactEventPayload`）；
+   - `mcp/server.ts` 的错误文本经 `redactSensitiveString` 离开（设计门 S2）。
+4. **行为对拍**：每个出口对三种来源、四种权限组合的结果，与用例内保存的旧实现逐一相等；未遮的输入原样返回同一引用（短路不变）。
 5. **负对照**：落位与单一规则的判据认得出伪造的第二处声明。登记进 `architecture/guard-manifest.json`，带语料下限。
 
 既有用例与账本见 §2；`counts.json` 收紧。
@@ -115,3 +132,38 @@
   - 令牌读面的每条规则有唯一的 owner；
   - identity-access 的 public 收回三个临时值。
 - **留下**：`ws/`（5 个文件）、`mcp/`（6 个文件）。
+
+## 7. 设计门记录
+
+派生只读 subagent（只审功能）在两份临时副本（原样 / 按本设计逐字改写）上跑了 tsgo（backend、shared、frontend）、架构报告、
+约 290 个用例文件与 2,451 个 shared 用例，并对旧实现与拆分后的实现做了 253 组对拍。
+
+- **B1（阻断）**：rfc448 对 `mcpRoutes.ts` 只认 public 与 application，与“domain 放出口”冲突。采纳：对齐 RFC-581 ②（§0 第 4 条）。
+- **S1**：锁清单不全（rfc247 不止改 import、rfc305 的导出清单、rfc443 的 `walk`、rfc551 的正对照、rfc440 两条）。采纳，列入 §2。
+- **S2**：`mcp/server.ts` 的错误文本出口失去唯一的接线锁。采纳：rfc247 与新用例各加一条接线断言。
+- **S3**：rfc247、rfc270 在 CI 共享批池里，改写后的 import 不能取模块根。采纳（§2）；新用例按来源边判定接线，也不取模块根。
+- **N1～N3**：
+  - 接线按来源边判定；
+  - 写明 domain → platform/logging 的边；
+  - 若干过期文字（`.dependency-cruiser.cjs` 的规则说明、rfc326、rfc639 文件头、rfc624 标题）。
+- **核实为正确的**：
+  - 层与 DAG 可行，模块根转出不违反组合规则，shared 没有导出清单类的锁；
+  - tsgo 三个包 0 错；
+  - 架构报告只有 legacy 横向文件 12 → 11；
+  - 253 组对拍逐一相同（含同一引用短路）；
+  - 镜头常量的身份不影响结果；
+  - `redactErrorText` 原本只是转调。
+
+## 8. 实现门与集中验证记录
+
+- **集中验证**：
+  - tsgo（backend、shared、frontend）、eslint、oxlint、prettier 无告警；工作树架构报告只有 `legacy-horizontal-files` 12 → 11；
+  - 按路径与符号选出的 752 个后端用例文件（含 `tests/architecture/` 整目录）四路并行：7,341 例只有 rfc167-dynamic-workflow-engine 一例
+    负载超时，单独跑 29 例全过；shared 全部 2,455 例通过。
+- **实现门**（派生只读 subagent，只审功能）无阻断，1 应修与若干小项，全部采纳：
+  - resource-catalog 出口文件里一句注释仍名 `redactDefinitionShaped`，改指 `redactWorkflowDefinitionFor`；
+  - shared 新文件里随镜头搬来的一段注释仍说“下面的序列化函数”，改指两个 domain 文件；
+  - `.dependency-cruiser.cjs` 的规则说明末句改指 identity-access；
+  - 新用例文件头的覆盖说明（顶层声明、七个具名文件）；
+  - 本设计的权限组合数、批池归属与 domain → platform 的边数。
+  - 实现门另以 HEAD 的旧文件对拍工作树 1,132 组，逐一相同。

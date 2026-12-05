@@ -11,6 +11,7 @@ import {
 import {
   composeSourceControlTaskPorts,
   createTaskTriggerQueries,
+  redactEventPayload,
 } from '@/modules/task-execution/composition'
 // RFC-391 — one passive application graph for daemon and unstarted phases.
 import type { DeploymentKind, DeploymentSessionSelections } from './deploymentProfile'
@@ -153,7 +154,6 @@ import {
   createRepositoryBatchImports,
   type RepositoryBatchImports,
 } from '@/modules/source-control/composition'
-import { redactEventPayload } from '@/auth/tokenRedaction'
 import {
   composeProviderAppDeps,
   createComposedApp,

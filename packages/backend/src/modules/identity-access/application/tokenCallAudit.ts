@@ -2,7 +2,8 @@ import { ulid } from 'ulid'
 
 import type { AuthenticatedAuthoritySnapshot } from '../public/participants'
 import { createLogger } from '@/platform/logging/logger'
-import { redactMcpRecord, redactRepoUrl } from '../domain/tokenSnapshotRedaction'
+import { redactMcpRecord } from '@agent-workflow/shared'
+import { redactRepoUrl } from '../domain/tokenSnapshotRedaction'
 
 const log = createLogger('token-audit')
 

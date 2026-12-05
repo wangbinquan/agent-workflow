@@ -131,6 +131,7 @@ export * from './demoContent' // RFC-307 — platform-seeded sample content
 export * from './schemas/capabilityTemplate' // RFC-304 T57
 export * from './workflowNodeAncestry' // RFC-269（RFC-253 抽取）
 export * from './privilegedNodeRedaction' // RFC-270
+export * from './tokenReadRedaction' // RFC-643 (RFC-247 D9 rules)
 // RFC-271 决策 29 — 统一引用模型（归一化 AST + 六域 wire codec + 解析契约）。
 export * from './ref'
 // RFC-271 — ResourceBundle 表达层（payload / op / 闭合性 / 脱敏投影）。

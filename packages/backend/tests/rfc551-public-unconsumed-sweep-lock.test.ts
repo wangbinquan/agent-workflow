@@ -235,7 +235,8 @@ describe('RFC-551 —— 未消费符号撤出两个 context 的 public', () => 
       // with the auth routes, so the controls name declarations each file still offers.
       [IA + 'public/operations.ts', 'IdentityUserOperations', false],
       [IA + 'public/queries.ts', 'OwnerIdentityQueries', false],
-      [IA + 'public/types.ts', 'redactRepoUrl', true],
+      // RFC-643: the three redaction values RFC-639 offered here were withdrawn; the file offers only types now.
+      [IA + 'public/types.ts', 'ResolvedAuthoritySubject', false],
       [SC + 'public/commands.ts', 'WorkspaceClaimFinalizationCommand', false],
       [SC + 'public/participants.ts', 'bindRepositoryGitWorkspace', true],
       // RFC-565: `existingRepositoryIds` left the public (it took a database handle); the control names a value still there.

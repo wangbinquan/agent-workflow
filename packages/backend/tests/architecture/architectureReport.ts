@@ -210,7 +210,6 @@ const LEGACY_BACKEND_FILE_OWNERS: Readonly<Record<string, TargetOwner>> = {
   'packages/backend/src/auth/application/tokenCallAudit.ts': 'identity-access',
   'packages/backend/src/auth/application/tokenSnapshotRedaction.ts': 'identity-access',
   'packages/backend/src/auth/composition.ts': 'identity-access',
-  'packages/backend/src/auth/tokenRedaction.ts': 'identity-access',
   'packages/backend/src/auth/infrastructure/authPersistence.ts': 'identity-access',
   'packages/backend/src/auth/infrastructure/compatibleAuthRuntime.ts': 'identity-access',
   'packages/backend/src/auth/infrastructure/tokenCallAudit.ts': 'identity-access',

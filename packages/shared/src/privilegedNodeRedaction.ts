@@ -52,7 +52,7 @@ export function lensIsTransparent(lens: PrivilegedNodeLens): boolean {
  * `'scripts:author'` / `codeHostAuthorGate` 的 `'code-host-calls:author'`），所以
  * 「能写的一定能看」是构造保证的，不可能漂移出「看得见但存不了」或反过来的组合。
  *
- * 刻意不复用 `tokenRedaction` 的 `shouldRedactFor(source)`：那条轴问的是「这是不是令牌
+ * 刻意不复用 `tokenReadRedaction` 的 `shouldRedactFor(source)`：那条轴问的是「这是不是令牌
  * 通道」，本轴问的是「这个人有没有创作权」。两条轴正交且叠加——一个既是 PAT 又无
  * `scripts:author` 的调用方两条都吃。
  *

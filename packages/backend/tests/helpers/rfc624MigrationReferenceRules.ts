@@ -909,6 +909,16 @@ export const RFC642_RULE: MigrationReferenceRule = {
   oldPaths: RFC642_OLD,
 }
 
+export const RFC643_OLD = ['auth/tokenRedaction'] as const
+
+export const RFC643_RULE: MigrationReferenceRule = {
+  id: 'RFC-643',
+  sourceFile: 'packages/backend/tests/rfc643-token-read-redaction-boundary.test.ts',
+  title: '没有文件再经任何写法取旧的令牌读面脱敏文件，清空的 auth/ 里也不再出现任何文件',
+  oldPaths: RFC643_OLD,
+  oldPrefixes: ['auth/'],
+}
+
 export const MIGRATION_REFERENCE_RULES: readonly MigrationReferenceRule[] = [
   RFC571_RULE,
   RFC572_RULE,
@@ -945,6 +955,7 @@ export const MIGRATION_REFERENCE_RULES: readonly MigrationReferenceRule[] = [
   RFC640_RULE,
   RFC641_RULE,
   RFC642_RULE,
+  RFC643_RULE,
 ] as const
 
 export const RFC575_UTIL_REMAINDER: string[] = [

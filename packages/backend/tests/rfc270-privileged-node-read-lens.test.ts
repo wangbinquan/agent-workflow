@@ -23,13 +23,12 @@ import {
   type WorkflowNode,
 } from '@agent-workflow/shared'
 import { buildActor, type Actor } from './helpers/auth/actor'
+import { REDACTED, workflowReadLensFor } from '@agent-workflow/shared'
 import {
-  REDACTED,
-  serializeTaskFor,
   serializeWorkflowFor,
   serializeWorkflowReceiptFor,
-  workflowReadLensFor,
-} from '@/auth/tokenRedaction'
+} from '@/modules/resource-catalog/domain/tokenReadRedaction'
+import { serializeTaskFor } from '@/modules/task-execution/domain/tokenReadRedaction'
 
 const SCRIPT_BODY = 'import os\nprint(os.environ["AW_PORT_DIFF"])\n'
 

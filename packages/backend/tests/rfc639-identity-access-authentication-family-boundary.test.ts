@@ -9,7 +9,8 @@
 // - OIDC provider 服务的连通性探测拆进 infrastructure，经 application 的端口注入。
 //
 // 锁五件事：
-// ① 23 个旧文件与 `public/commands.ts` 不在，`auth/` 下只剩 `actor.ts`、`tokenRedaction.ts`。全仓“没有说明符再解析到它们”的扫描登记在
+// ① 23 个旧文件与 `public/commands.ts` 不在（`auth/` 下当时只剩 `actor.ts`、`tokenRedaction.ts`；RFC-642、RFC-643 起整个 `auth/` 都不在）。
+//    全仓“没有说明符再解析到它们”的扫描登记在
 //    `architecture/rfc624-migration-reference-guard.test.ts`（规则 `RFC639_RULE`，RFC-624 / RFC-629 的共用扫描）。
 // ② 新文件按层：
 //    - domain 的 import 逐条钉住；
@@ -20,7 +21,8 @@
 //    - infrastructure 不取 composition；`cli/` 不取任何模块的 composition。
 // ③ public 的收与放：
 //    - 撤回的八个名字不在任何 identity-access public 文件里；`public/operations.ts` 只剩用户操作的句柄合同；
-//    - 三个脱敏值由 legacy `auth/tokenRedaction.ts` 读；`mcp/server.ts` 自己声明审计端口，不取 identity-access。
+//    - 三个脱敏值当时由 legacy `auth/tokenRedaction.ts` 读（RFC-643 拆分它后撤回）；`mcp/server.ts` 自己声明审计端口，不取
+//      identity-access 的审计类型。
 // ④ 拆分与装配：
 //    - provider 服务不再抓取，探测在 infrastructure，方法体逐字；探测与 OIDC 登录路由取同一个端点模块（缓存只有一份）；
 //    - 测试夹具旧口令通道的标记按交入的数据库对象读；凭据吊销回调必填（模块不带 WS 缺省）；两组认证路由收同一个配置对象；
@@ -309,11 +311,11 @@ function optionalProperty(
 }
 
 describe('RFC-639 ① —— 旧文件不在', () => {
-  test('18 个 auth/ 文件、五个路由与 identity-access 的 public/commands.ts 不在；auth/ 下只剩 tokenRedaction.ts', () => {
+  test('18 个 auth/ 文件、五个路由与 identity-access 的 public/commands.ts 不在；auth/ 不在', () => {
     for (const target of [...OLD_AUTH_FILES, ...OLD_ROUTES, IA + 'public/commands'])
       expect([target, existsSync(join(SRC, `${target}.ts`))]).toEqual([target, false])
-    // RFC-642 retired the other file this RFC left behind, `auth/actor.ts`.
-    expect(walk(join(SRC, 'auth')).map(srcRelative).sort()).toEqual(['auth/tokenRedaction.ts'])
+    // RFC-642 and RFC-643 retired the two files this RFC left behind, `auth/actor.ts` and `auth/tokenRedaction.ts`.
+    expect(walk(join(SRC, 'auth')).map(srcRelative).sort()).toEqual([])
   })
 
   test('共用扫描的规则覆盖这些旧位置：单文件按路径，三个旧目录按前缀', () => {
@@ -415,13 +417,12 @@ describe('RFC-639 ③ —— public 的收与放', () => {
     ])
   })
 
-  test('三个脱敏值经 public/types 交给 legacy 的 auth/tokenRedaction.ts；mcp/server.ts 不取 identity-access 的审计类型', () => {
+  test('三个脱敏值已从 public/types 撤回（RFC-643）；mcp/server.ts 不取 identity-access 的审计类型', () => {
+    // RFC-639 offered them to the legacy auth/tokenRedaction.ts until it moved; RFC-643 split that file by owner and the
+    // MCP record mask lives in @agent-workflow/shared, so the offer is withdrawn as RFC-639 design §5 planned.
     const offered = exportedNames(IA + 'public/types.ts', read(IA + 'public/types.ts'))
     for (const name of ['REDACTED', 'redactMcpRecord', 'redactRepoUrl'])
-      expect([name, offered.includes(name)]).toEqual([name, true])
-    expect(read('auth/tokenRedaction.ts')).toContain(
-      "import { REDACTED, redactMcpRecord, redactRepoUrl } from '@/modules/identity-access/public/types'",
-    )
+      expect([name, offered.includes(name)]).toEqual([name, false])
     const mcp = read('mcp/server.ts')
     // RFC-642: the legacy `@/auth/actor` retired, so the MCP door takes the request actor type from identity-access's
     // public participants — that one name, type-only. The audit port stays declared here (design §0 item 5, B2).

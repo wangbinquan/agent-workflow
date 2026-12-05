@@ -19,7 +19,7 @@ import type {
   RealtimeRuntime,
 } from '../../src/modules/runtime-management/public/participants'
 import { composeResourceCatalogFor } from '../../src/modules/resource-catalog/composition/providerResourceCatalog'
-import { redactEventPayload } from '../../src/auth/tokenRedaction'
+import { redactEventPayload } from '../../src/modules/task-execution/domain/tokenReadRedaction'
 import { memoryCatalogOf } from './memoryCatalog'
 
 export const STUB_REALTIME_CHANNELS: RealtimeChannelAccess = Object.freeze({

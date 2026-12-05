@@ -21,6 +21,8 @@ const IA = join(SRC, 'modules', 'identity-access')
 const RETIRED = ['services/oidcProviders', 'services/oidc/provisioning']
 
 function walk(dir: string): string[] {
+  // RFC-643: the legacy auth/ directory is gone; a missing directory has no files (a clean checkout keeps no empty dirs).
+  if (!existsSync(dir)) return []
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name)
     return statSync(path).isDirectory() ? walk(path) : /\.[cm]?tsx?$/.test(name) ? [path] : []
@@ -112,7 +114,8 @@ describe('RFC-443 —— 引用与方向', () => {
 
   test('identity-access 与 auth/ 下没有任何对 services/ 的 import（含类型）', () => {
     const files = [...walk(IA), ...walk(join(SRC, 'auth'))]
-    // Corpus floor: identity-access had 85 source files and auth/ 2 when RFC-639 retargeted this scan.
+    // Corpus floor: identity-access had 85 source files and auth/ 2 when RFC-639 retargeted this scan (auth/ is gone
+    // since RFC-643; the floor is identity-access's own).
     expect(files.length).toBeGreaterThanOrEqual(80)
     const offenders = files.flatMap((path) =>
       specifiersOf(path)

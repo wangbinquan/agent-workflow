@@ -57,10 +57,15 @@ describe('RFC-440 —— 位置', () => {
     for (const path of [
       'platform/http/deleteConfirm.ts',
       'platform/http/deleteSnapshot.ts',
-      'auth/tokenRedaction.ts',
+      // RFC-643: the token read view left auth/ by owner — the shared rules into @agent-workflow/shared, the outlets into
+      // resource-catalog's and task-execution's domain.
+      '../../shared/src/tokenReadRedaction.ts',
+      'modules/resource-catalog/domain/tokenReadRedaction.ts',
+      'modules/task-execution/domain/tokenReadRedaction.ts',
     ]) {
       expect(existsSync(join(SRC, path)), path).toBe(true)
     }
+    expect(existsSync(join(SRC, 'auth', 'tokenRedaction.ts'))).toBe(false)
     // RFC-639: the auth assembly moved into identity-access's composition root.
     expect(
       readFileSync(join(SRC, 'modules', 'identity-access', 'composition.ts'), 'utf8'),
@@ -104,19 +109,18 @@ describe('RFC-440 —— 引用与方向', () => {
     }
   })
 
-  test('token 读视图留在 identity-access：不 import services/、routes/，模块只取 identity-access 的 public', () => {
-    const found = specifiersOf(join(SRC, 'auth', 'tokenRedaction.ts'))
-    // RFC-639: the snapshot redaction rules moved into identity-access's domain; the legacy read view takes them from the
-    // module's public types until it moves in with the HTTP route machinery (RFC-294 S14).
-    expect(found).toContain('@/modules/identity-access/public/types')
-    expect(
-      found.filter(
-        (specifier) =>
-          /^@\/(?:services|routes)\//.test(specifier) ||
-          (/^@\/modules\//.test(specifier) &&
-            !specifier.startsWith('@/modules/identity-access/public/')),
-      ),
-    ).toEqual([])
+  test('token 读视图按归属落在两个模块的 domain：只取 shared 与 platform 的字符串脱敏，不取任何模块或 legacy 目录', () => {
+    // RFC-639 moved the snapshot redaction rules into identity-access's domain and offered them to the legacy read
+    // view; RFC-643 split that view by owner, so each outlet file reads only the shared rules and the string redactor.
+    for (const path of [
+      'modules/resource-catalog/domain/tokenReadRedaction.ts',
+      'modules/task-execution/domain/tokenReadRedaction.ts',
+    ]) {
+      expect([path, specifiersOf(join(SRC, path)).sort()]).toEqual([
+        path,
+        ['@/platform/logging/redact', '@agent-workflow/shared'],
+      ])
+    }
   })
 
   test('skills、memories、workgroups、workflows、plugins 五个路由不再 import services/', () => {

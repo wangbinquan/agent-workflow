@@ -27,7 +27,7 @@ import type {
 } from '../../application/plugins/operationContracts'
 import { registerOperationRoute } from '@/platform/http/operationRoute'
 import { captureDeleteSnapshot } from '@/platform/http/deleteSnapshot'
-import { serializePluginFor } from '@/auth/tokenRedaction'
+import { serializePluginFor } from '../../domain/tokenReadRedaction'
 import { assertDeleteConfirm, readDeleteBody } from '@/platform/http/deleteConfirm'
 import { NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import { safeJsonOrEmpty } from '@/platform/http/requestParsing'

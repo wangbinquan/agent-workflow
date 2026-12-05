@@ -1,6 +1,6 @@
 # RFC-643 令牌读面脱敏按归属拆出 legacy `auth/tokenRedaction.ts`（RFC-294 S14 第六步）
 
-- **状态**：Draft（2026-12-05）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，
+- **状态**：In Progress（2026-12-05：实现与用例已写完，设计门与实现门已过，待 CI）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，
   取舍由本会话裁定（design §0），可推翻；设计门与实现门由本会话派生的只读 subagent 执行，只审功能。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) plan §3 S14；接
   [RFC-642](../RFC-642-legacy-actor-retirement/proposal.md)（S14 第五步）。
@@ -59,10 +59,11 @@
   - 不新增 context 之间的值边；
   - `platform/` 不取任何模块；
   - identity-access 的 public 少三个值，不新增名字；
-  - 绑定只取本模块的既有锁判据不放宽。
+  - 绑定只取本模块的既有锁判据不放宽；rfc448 对 `mcpRoutes.ts` 的判据与 RFC-581 ② 对同一文件的判据对齐（收本模块 domain）。
 - **AC-3**：
   - `legacy-horizontal-files` 12 → 11；
   - 其余各门不升，没有 R1、R2 边；
   - `counts.json` 收紧。
-- **AC-4**：既有脱敏用例（RFC-247、RFC-270、RFC-305 等）只改 import 照常通过；新增 RFC-643 边界用例并登记。
+- **AC-4**：既有脱敏用例（RFC-247、RFC-270、RFC-305 等）改 import 照常通过（RFC-247 另把读旧文件的两处改读新家）；新增 RFC-643
+  边界用例并登记。
 - **AC-5**：推送后 exact SHA 的 GitHub Actions 全绿；环境性红格逐格归因、如实记录。

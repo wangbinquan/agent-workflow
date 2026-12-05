@@ -20,18 +20,22 @@ import { PRIVILEGED_LENS_TRANSPARENT, redactGitUrl } from '@agent-workflow/share
 import type { ActorSource } from './helpers/auth/actor'
 import {
   REDACTED,
-  redactErrorText,
-  redactEventPayload,
   redactMcpRecord,
-  redactRepoUrl,
-  redactStdout,
-  serializePluginFor,
-  serializeTaskFor,
-  serializeWorkflowFor,
-  serializeWorkflowReceiptFor,
   shouldRedactFor,
   type WorkflowReadLens,
-} from '@/auth/tokenRedaction'
+} from '@agent-workflow/shared'
+import { redactSensitiveString } from '@/platform/logging/redact'
+import { redactRepoUrl } from '@/modules/identity-access/domain/tokenSnapshotRedaction'
+import {
+  serializePluginFor,
+  serializeWorkflowFor,
+  serializeWorkflowReceiptFor,
+} from '@/modules/resource-catalog/domain/tokenReadRedaction'
+import {
+  redactEventPayload,
+  redactStdout,
+  serializeTaskFor,
+} from '@/modules/task-execution/domain/tokenReadRedaction'
 
 /**
  * RFC-270 改判：三个定义 serializer 的第二参从 `ActorSource` 变成了双轴的
@@ -153,9 +157,11 @@ describe('RFC-247 AC-39 — free-form output is best-effort redacted', () => {
   test('error text is redacted — opencode puts it in the model context', () => {
     // mcp/catalog.ts concatenates a failed tool call's text content and throws
     // it, so an unredacted message does not merely get logged: it lands in the
-    // model's conversation and travels with it.
+    // model's conversation and travels with it. RFC-643: the MCP door calls the
+    // platform string redactor directly (the retired `redactErrorText` only
+    // forwarded to it); its wiring is locked below.
     const err = 'failed to reach https://u:ghp_abcdefghijklmno@host/repo.git'
-    expect(redactErrorText(err)).not.toContain('ghp_abcdefghijklmno')
+    expect(redactSensitiveString(err)).not.toContain('ghp_abcdefghijklmno')
   })
 })
 
@@ -187,7 +193,16 @@ describe('RFC-247 — every redactor has an outlet', () => {
     // Five serialization points; each must go through the single outlet.
     const uses = mcps.split('serializeMcpFor(').length - 1
     expect(uses).toBeGreaterThanOrEqual(5)
-    expect(read('auth/tokenRedaction.ts')).toContain('return shouldRedactFor(source)')
+    // RFC-643: the MCP outlet lives with resource-catalog's records.
+    expect(read('modules/resource-catalog/domain/tokenReadRedaction.ts')).toContain(
+      'return shouldRedactFor(source) ? redactMcpRecord(record) : record',
+    )
+  })
+
+  test('MCP tool errors leave through the string redactor (AC-39, RFC-643)', () => {
+    // The one place a failed tool call's text is turned into the MCP error
+    // result; the retired `redactErrorText` wrapper used to be the anchor.
+    expect(read('mcp/server.ts')).toContain('text: redactSensitiveString(text) }')
   })
 
   test('redactRepoUrl reaches every task row projection (AC-38)', () => {
@@ -224,22 +239,34 @@ describe('RFC-247 — every redactor has an outlet', () => {
     expect(read('platform/taskRepository.ts')).toContain('repoUrl: source.repoUrl')
   })
 
-  test('no redactor in tokenRedaction.ts is left with zero callers', () => {
+  test('no redactor is left with zero callers (RFC-643: rules in shared, outlets with their owners)', () => {
     // The generalized form of the two misses. Every exported redactor must be
-    // referenced somewhere OUTSIDE its own module.
-    const moduleSource = read('auth/tokenRedaction.ts')
-    // `<T>` sits between the name and `(` on the generic ones, so the pattern
-    // has to allow it — without that this test silently checks a subset, which
-    // is the same class of miss it exists to catch.
-    const exported = [
-      ...moduleSource.matchAll(/export function (redact\w+|serialize\w+)(?:<[^>]*>)?\(/g),
-    ].map((m) => m[1])
-    expect(exported.length).toBeGreaterThanOrEqual(5)
-
-    const callers = walkSrc(SRC).filter((f) => !f.endsWith(join('auth', 'tokenRedaction.ts')))
-    const haystack = callers.map((f) => readFileSync(f, 'utf8')).join('\n')
-    const unwired = exported.filter((name) => !haystack.includes(`${name}(`))
-    expect(unwired).toEqual([])
+    // referenced somewhere OUTSIDE its own module. RFC-643 split the legacy
+    // `auth/tokenRedaction.ts`: the shared rules, resource-catalog's outlets and
+    // task-execution's outlets each have a home, and each home is held exactly.
+    const homes = [
+      [resolve(SRC, '../../shared/src/tokenReadRedaction.ts'), 2],
+      [resolve(SRC, 'modules/resource-catalog/domain/tokenReadRedaction.ts'), 4],
+      [resolve(SRC, 'modules/task-execution/domain/tokenReadRedaction.ts'), 3],
+    ] as const
+    const files = walkSrc(SRC)
+    for (const [home, count] of homes) {
+      // `<T>` sits between the name and `(` on the generic ones, so the pattern
+      // has to allow it — without that this test silently checks a subset, which
+      // is the same class of miss it exists to catch.
+      const exported = [
+        ...readFileSync(home, 'utf8').matchAll(
+          /export function (redact\w+|serialize\w+)(?:<[^>]*>)?\(/g,
+        ),
+      ].map((m) => m[1])
+      expect([home, exported.length]).toEqual([home, count])
+      const haystack = files
+        .filter((f) => f !== home)
+        .map((f) => readFileSync(f, 'utf8'))
+        .join('\n')
+      const unwired = exported.filter((name) => !haystack.includes(`${name}(`))
+      expect([home, unwired]).toEqual([home, []])
+    }
   })
 })
 

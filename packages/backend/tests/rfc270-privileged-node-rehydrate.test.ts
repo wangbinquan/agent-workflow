@@ -21,7 +21,8 @@ import {
   getWorkflow,
   workflowDraftSnapshotOf,
 } from '@/modules/resource-catalog/infrastructure/legacy/workflow'
-import { REDACTED, serializeWorkflowFor, workflowReadLensFor } from '@/auth/tokenRedaction'
+import { REDACTED, workflowReadLensFor } from '@agent-workflow/shared'
+import { serializeWorkflowFor } from '@/modules/resource-catalog/domain/tokenReadRedaction'
 import { DomainError } from '@/platform/errors/domainErrors'
 import {
   createWorkflow,

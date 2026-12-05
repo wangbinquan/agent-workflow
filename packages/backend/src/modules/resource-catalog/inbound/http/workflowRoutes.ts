@@ -11,6 +11,7 @@ import {
   CopyWorkflowRequestSchema,
   WorkflowDraftValidationRequestSchema,
   WorkflowValidationRequestSchema,
+  workflowReadLensFor,
 } from '@agent-workflow/shared'
 import type {
   WorkflowDetail,
@@ -37,11 +38,7 @@ import type {
 import { registerRoute } from '@/platform/http/routeRegistry'
 import { registerOperationRoute } from '@/platform/http/operationRoute'
 import { captureDeleteSnapshot } from '@/platform/http/deleteSnapshot'
-import {
-  serializeWorkflowFor,
-  serializeWorkflowReceiptFor,
-  workflowReadLensFor,
-} from '@/auth/tokenRedaction'
+import { serializeWorkflowFor, serializeWorkflowReceiptFor } from '../../domain/tokenReadRedaction'
 import { ConflictError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import { safeJsonOrEmpty } from '@/platform/http/requestParsing'
 

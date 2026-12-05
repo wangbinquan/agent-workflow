@@ -16,6 +16,8 @@ import {
   rejectRetiredStartTaskKeys,
   StartTaskSchema,
   TaskStatusSchema,
+  shouldRedactFor,
+  workflowReadLensFor,
 } from '@agent-workflow/shared'
 import type { Hono } from 'hono'
 import type { Actor } from '../../application/ports/actor'
@@ -23,13 +25,7 @@ import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
 import { registerRoute, registerRouteMiddleware } from '@/platform/http/routeRegistry'
 import { captureDeleteSnapshot } from '@/platform/http/deleteSnapshot'
 import { assertDeleteConfirm, readDeleteBody } from '@/platform/http/deleteConfirm'
-import {
-  redactEventPayload,
-  redactStdout,
-  serializeTaskFor,
-  workflowReadLensFor,
-  shouldRedactFor,
-} from '@/auth/tokenRedaction'
+import { redactEventPayload, redactStdout, serializeTaskFor } from '../../domain/tokenReadRedaction'
 import { parseBoolQuery } from '@/platform/http/requestParsing'
 import { SyncWorkflowBodySchema, UpdateTaskMembersBodySchema } from '@agent-workflow/shared'
 import type { TaskWorkspaceQueries } from '../../application/ports/taskWorkspaceQueries'

@@ -7,13 +7,12 @@ import { expect, test } from 'bun:test'
 
 import type { Hono } from 'hono'
 import { ulid } from 'ulid'
-import { grantableAdditionalPermissions, ROLE_PERMISSIONS } from '@agent-workflow/shared'
+import { grantableAdditionalPermissions, REDACTED, ROLE_PERMISSIONS } from '@agent-workflow/shared'
 
 import { createSession } from './helpers/auth/sessionStore'
 import { composeIdentityAccess } from '../src/modules/identity-access/composition'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
 import { createUser } from './helpers/userFixture'
-import { REDACTED } from '../src/auth/tokenRedaction'
 
 const DAEMON_TOKEN = 'd'.repeat(64)
 const SCRIPT_BODY = 'echo current-authority'

@@ -566,7 +566,7 @@ describeEachProviderHttpApplication(
     })
 
     // 实现门 P1#9：上面两条走的是 handler,绕过了 MCP 的 `toolError` 包装与 D9
-    // `redactErrorText`。真正到模型手里的是**脱敏之后**的那段文本——它才是「模型
+    // 错误文本脱敏（RFC-643 起直接调 `redactSensitiveString`，原 `redactErrorText` 只是转调）。真正到模型手里的是**脱敏之后**的那段文本——它才是「模型
     // 能照着改」这条验收标准的被测面。redactor 若哪天把 occurrence / sectionPath /
     // offsetStart 一起抹掉,或者反过来把内部 details 泄出去,只有这条会红。
     test('over a real tools/call: ambiguous / not-found keep their actionable keys after redaction', async () => {

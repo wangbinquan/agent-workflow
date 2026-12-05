@@ -29,7 +29,7 @@ import { createBoundMcpOperationHandles } from '@/mcp/operationClient'
 import { McpCallError, toolsFor, type McpToolContext } from '@/mcp/tools'
 import type { OperationInvoker } from '@/platform/operations/contracts'
 import { isMcpSurfaceEnabled } from '@/platform/configuration/mcpSurface'
-import { redactErrorText } from '@/auth/tokenRedaction'
+import { redactSensitiveString } from '@/platform/logging/redact'
 import { ForbiddenError, UnauthorizedError } from '@/platform/errors/domainErrors'
 
 /** Advertised to clients on initialize. */
@@ -179,7 +179,7 @@ function toolError(err: unknown): {
   } else {
     text = String(err)
   }
-  return { isError: true, content: [{ type: 'text', text: redactErrorText(text) }] }
+  return { isError: true, content: [{ type: 'text', text: redactSensitiveString(text) }] }
 }
 
 export interface McpTransportDeps {
