@@ -1,3 +1,9 @@
+## 2026-12-05 RFC-645 来源终止能力的铸造改经 integration 自有端口（Draft：三件套已写、设计门待跑；`design/RFC-645-source-termination-mint-port/`）
+
+- **来由**：RFC-294 S14 第八步（plan S14 第 7 项）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
+- **范围**：integration 在 `application/ports/mrTerminalControl.ts` 声明 `SourceTerminationCapabilityMint`（入参与返回值取 task-execution 的
+  public 类型），`mrTerminalControlWorker.ts` 与 `composition/webhookTerminalControl.ts` 改用它；`cross-context-internal-file-pairs` 2 → 0。
+
 ## 2026-12-05 RFC-644 MCP 面归 platform（Done；`372e5840a`；`design/RFC-644-mcp-surface-into-platform/`）
 
 - **来由**：RFC-294 S14 第七步（plan S14 第 4 项）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
