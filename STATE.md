@@ -1,4 +1,12 @@
-## 2026-12-05 RFC-655 code-capability 读代码托管与仓库事实改经 owner 端口（In Progress：设计门、集中验证与实现门已过，待 CI；`design/RFC-655-code-capability-table-access-batch2/`）
+## 2026-12-05 RFC-656 四张表的归属订正（Draft；`design/RFC-656-table-owner-corrections/`）
+
+- **来由**：RFC-294 S17 第三批（分批表见 RFC-654 design 附录 A）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
+- **范围**（design §0）：`resource_grants` → resource-catalog、`user_repository_transport_credentials` → source-control、`lifecycle_alerts` 与 `lifecycle_repair_audit`
+  → task-execution（RFC-294 design §4 / §7.1；订正 RFC-395 `table-mapping.md` 的四行推定，记为偏离）。表结构与数据不变；新 epoch-2 history 版本 0021 只含
+  owner 元数据边（附 RFC-398 种子与映射预言）；system-operations 的告警读改由 task-execution 实现，bootstrap 拼 `ProcessAlertFacts`。
+- **预期计数**：模块 JSON 账本 108 → 87（21 条；另 3 条读 `resource_grants` 的条目 owner 字段订正），其余不升。
+- **接手须知**：设计门未跑。
+## 2026-12-05 RFC-655 code-capability 读代码托管与仓库事实改经 owner 端口（Done；`2806608a4`；`design/RFC-655-code-capability-table-access-batch2/`）
 
 - **来由**：RFC-294 S17 第二批（分批表见 RFC-654 design 附录 A）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
 - **范围**（design §0）：code-capability 的能力矩阵与仓库端点解析读 integration 的 `webhookEndpoints` / `codeHostConnections` / `webhookTriggers` 与 source-control 的
@@ -7,6 +15,7 @@
 - **设计门**：无阻断；4 应修（随改用例清单、记录放第四个参数、装配函数登记 `BOOTSTRAP_FILES`、守卫播种被过滤的行并端到端）与 4 小项全部采纳（design §7）。
 - **集中验证**：tsgo、eslint、oxlint、prettier 无告警；选出的 189 个用例文件 1,767 例（1,763 过、4 跳过）；架构报告各门集合不变。
 - **实现门**：无阻断、无应修；两个引擎上与 HEAD 原文件对拍 11 种场景 22 例逐条相同，PostgreSQL 上改动用例 234 例全过；daemon 接线锁改为锚定整条初始化语句（design §9）。
+- **CI**：exact SHA 主 CI run 47595899822 全绿（29 成功、3 跳过）。RFC-655 Done；S17 第二批完成。
 - **接手须知**：其后 S17 第三批（owner 订正，需新的 epoch-2 schema history 版本）。
 ## 2026-12-05 RFC-654 task-execution 与 collaboration 互读表改经 owner 端口（Done；`afceae804`；`design/RFC-654-te-collab-table-access-batch1/`）
 
