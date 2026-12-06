@@ -1,4 +1,12 @@
-## 2026-12-05 RFC-657 蒸馏来源、成员探查与已提交事件读改经 owner（In Progress：设计门、集中验证与实现门已过，待 CI；`design/RFC-657-distill-membership-event-reads-batch4/`）
+## 2026-12-05 RFC-658 启动时的成员种子与活跃用户校验改经 owner（Draft；`design/RFC-658-launch-members-active-users-batch5/`）
+
+- **来由**：RFC-294 S17 第五批（分批表见 RFC-654 design 附录 A）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
+- **范围**（design §0）：task-execution 的根任务准入、子任务启动、融合引擎任务与恢复判定读 identity-access 的 `users`（4 条，活跃用户校验）；三个启动路径与工作组任务房参与者
+  在启动事务里插 collaboration 的 `taskCollaborators`（4 条，成员种子）；恢复判定读成员（1 条）。改为 identity-access 的活跃用户读（事务内调用用事务内形状）、collaboration 的
+  事务内成员种子参与者（同 RFC-476 的删除参与者）与 RFC-654 的成员端口。
+- **预期计数**：模块 JSON 账本 80 → 71，其余不升。
+- **接手须知**：设计门未跑。
+## 2026-12-05 RFC-657 蒸馏来源、成员探查与已提交事件读改经 owner（Done；`cc1c1a886`；`design/RFC-657-distill-membership-event-reads-batch4/`）
 
 - **来由**：RFC-294 S17 第四批（分批表见 RFC-654 design 附录 A）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
 - **范围**（design §0）：memory 两份蒸馏存储读 collaboration 的 `docVersions` / `reviewComments` / `taskFeedback`（5 条）、integration 投递查询读 `taskCollaborators`
@@ -7,6 +15,7 @@
 - **设计门**：无阻断；4 应修（平台读的模块外许可、成员探查放在不拉可变单例的文件、两个既有守卫随改、新接线由新守卫覆盖）与小项全部采纳（design §6）。
 - **集中验证**：tsgo、eslint、oxlint、prettier 无新告警；431 个用例文件 SQLite 4,039 例（4,035 过、4 跳过）；架构报告各门集合不变。
 - **实现门**：通过，无阻断、无应修；PostgreSQL 17 上 42 个文件 444 例全过，51 种突变 50 种变红（补“成员探查空输入不发语句”后全红，design §8）。
+- **CI**：exact SHA 主 CI run 47616933534 第 1 次两格红、与本次改动无关（后端分片 3/4 的 rfc258-file-symbols 多仓用例在 cpSync 复制活动仓库时撞上 git 后台维护刚删掉的 .git/objects/maintenance.lock，ENOENT；迁移分片 2/8 的 RFC-395 V2 restart [postgresql] 超时 36.4 s，上限 35 s，此前三次 14.8～27.0 s），归因见 STATE；只重跑失败作业的第 2 次全绿（该两例 12.5 s、133 ms）。RFC-657 Done；S17 第四批完成。
 - **接手须知**：其后 S17 第五批（启动时的成员种子与活跃用户校验，9 条）。
 ## 2026-12-05 RFC-656 四张表的归属订正（Done；`8ca05b27d`；`design/RFC-656-table-owner-corrections/`）
 
@@ -163,6 +172,11 @@
 - **待 owner 处理的 CI 红格**：`packages/backend/tests/rfc395-v2-integration-restart.test.ts` 的 `[postgresql]` 用例在 CI 上一向 21～28 s，
   贴着 35 s 上限；本次迁移分片两次超时（36.3 s、35.9 s）。本机对拍新旧代码无差别，不是本会话引入，按规则未改（放宽超时或拆分用例由其 owner
   决定）。迁移分片只在改动触及相关路径时运行，下次运行前仍可能红。
+  2026-12-05 RFC-657（`cc1c1a886`，run 47616933534）第 1 次又超时一次（36.4 s；此前三次 14.8 / 14.8～27.0 s），只重跑失败作业的第 2 次 12.5 s 通过。
+- **待 owner 处理的 CI 红格（新）**：`packages/backend/tests/rfc258-file-symbols.test.ts:211` 用 `cpSync` 复制一个活动的 git 仓库，git 的后台维护（auto maintenance）在复制中途
+  删掉 `.git/objects/maintenance.lock`，复制报 ENOENT（RFC-657 的 run 47616933534 第 1 次，后端分片 3/4；第 2 次 133 ms 通过）。与被测代码无关；修法可在夹具仓库里
+  关掉自动维护（`maintenance.auto false` / `gc.auto 0`）或复制时跳过锁文件——不是本会话引入，按规则未改，由其 owner 决定。
+
 ## 2026-12-05 RFC-645 来源终止能力的铸造改经 integration 自有端口（Done；`a0b6b6dea`；`design/RFC-645-source-termination-mint-port/`）
 
 - **来由**：RFC-294 S14 第八步（plan S14 第 7 项）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
