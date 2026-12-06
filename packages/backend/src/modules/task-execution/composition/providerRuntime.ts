@@ -2,6 +2,7 @@ import type { HistoryRestrictionPort } from '@/platform/contracts/historyRestric
 import type {
   TaskArchiveCollaborationSectionsPort,
   TaskNodeRunClarifyNavPort,
+  TaskRecoveryEventRowsFactory,
 } from './required-ports'
 import type { TaskDriveCoordinatorFactory } from '../application/drive/taskDriveCoordinatorFactory'
 import type { TaskDriverLifecyclePort } from '../application/drive/taskDriveCoordinator'
@@ -210,6 +211,8 @@ export interface TaskExecutionProviderRuntimeDependencies {
   readonly coordinatorFactory: TaskDriveCoordinatorFactory
   readonly schedulerDriver?: SchedulerDriverPort
   readonly archiveCollaboration: TaskArchiveCollaborationSectionsPort
+  /** RFC-665: system operations' recovery event rows, archived with the task section (required). */
+  readonly archiveRecoveryEvents: TaskRecoveryEventRowsFactory
   readonly clarifyNav: TaskNodeRunClarifyNavPort
   /** RFC-526: the deployment's archive content binding (required; the daemon always gives it). */
   readonly archive: TaskArchiveContentBinding
@@ -430,6 +433,7 @@ export function composeTaskExecutionProviderRuntime(
     archive: createDrizzleTaskArchiveMaintenanceCommand(
       db,
       dependencies.archiveCollaboration,
+      dependencies.archiveRecoveryEvents,
       dependencies.archive,
       dependencies.archiveObservation,
     ),
@@ -478,7 +482,8 @@ export function composeTaskExecutionProviderRuntime(
 export function createTaskArchiveMaintenanceCommand(
   db: PersistenceDb,
   collaboration: TaskArchiveCollaborationSectionsPort,
+  recoveryEvents: TaskRecoveryEventRowsFactory,
   archive: TaskArchiveContentBinding,
 ): TaskArchiveMaintenanceCommand {
-  return createDrizzleTaskArchiveMaintenanceCommand(db, collaboration, archive)
+  return createDrizzleTaskArchiveMaintenanceCommand(db, collaboration, recoveryEvents, archive)
 }

@@ -197,6 +197,7 @@ describeEachProvider('RFC-311 T19 — task archive', (harness) => {
         await createDrizzleTaskArchiveMaintenanceCommand(
           db,
           o2Ports(db).collaborationReads.archive,
+          o2Ports(db).recoveryEvents,
           { content: createFileTaskArchiveContent() },
         ).runSweep({ enabled: false, retentionDays: 90 }, { ...dirs, now: NOW })
       ).archived,
@@ -206,6 +207,7 @@ describeEachProvider('RFC-311 T19 — task archive', (harness) => {
         await createDrizzleTaskArchiveMaintenanceCommand(
           db,
           o2Ports(db).collaborationReads.archive,
+          o2Ports(db).recoveryEvents,
           { content: createFileTaskArchiveContent() },
         ).runSweep({ enabled: true, retentionDays: 0 }, { ...dirs, now: NOW })
       ).archived,
@@ -240,6 +242,7 @@ describeEachProvider('RFC-311 T19 — task archive', (harness) => {
     const trees = await createDrizzleTaskArchiveMaintenanceCommand(
       db,
       o2Ports(db).collaborationReads.archive,
+      o2Ports(db).recoveryEvents,
       { content: createFileTaskArchiveContent() },
     ).preview({
       retentionDays: 90,
@@ -293,6 +296,7 @@ describeEachProvider('RFC-311 T19 — task archive', (harness) => {
     const archived = await createDrizzleTaskArchiveMaintenanceCommand(
       db,
       o2Ports(db).collaborationReads.archive,
+      o2Ports(db).recoveryEvents,
       { content: createFileTaskArchiveContent() },
     ).runSweep({ enabled: true, retentionDays: 90 }, { ...dirs, now: NOW })
     expect(archived.archived).toHaveLength(1)
@@ -408,6 +412,7 @@ describeEachProvider('RFC-311 T19 — task archive', (harness) => {
     const recovered = await createDrizzleTaskArchiveMaintenanceCommand(
       db,
       o2Ports(db).collaborationReads.archive,
+      o2Ports(db).recoveryEvents,
       { content: createFileTaskArchiveContent() },
     ).recover(dirs)
     expect(recovered.promoted).toEqual(['gone'])
@@ -429,6 +434,7 @@ describeEachProvider('RFC-311 T19 — task archive', (harness) => {
     const result = await createDrizzleTaskArchiveMaintenanceCommand(
       db,
       o2Ports(db).collaborationReads.archive,
+      o2Ports(db).recoveryEvents,
       { content: createFileTaskArchiveContent() },
     ).runSweep({ enabled: true, retentionDays: 90, maxTreesPerSweep: 2 }, { ...dirs, now: NOW })
     expect(result.archived).toHaveLength(2)
@@ -616,15 +622,25 @@ describeEachProvider('ordinary sweep audit persistence', (harness) => {
     await seedBase(db)
     // 还在保留期内 ⇒ 这一拍什么都没归档 ⇒ 不该留下噪音审计行。
     await addTask(db, { id: 'fresh', status: 'done', finishedAt: NOW - 1 * DAY })
-    await createDrizzleTaskArchiveMaintenanceCommand(db, o2Ports(db).collaborationReads.archive, {
-      content: createFileTaskArchiveContent(),
-    }).runSweep({ enabled: true, retentionDays: 90 }, { ...dirs, now: NOW })
+    await createDrizzleTaskArchiveMaintenanceCommand(
+      db,
+      o2Ports(db).collaborationReads.archive,
+      o2Ports(db).recoveryEvents,
+      {
+        content: createFileTaskArchiveContent(),
+      },
+    ).runSweep({ enabled: true, retentionDays: 90 }, { ...dirs, now: NOW })
     expect(await auditRows(db)).toHaveLength(0)
 
     await addTask(db, { id: 'old', status: 'done', finishedAt: NOW - 300 * DAY })
-    await createDrizzleTaskArchiveMaintenanceCommand(db, o2Ports(db).collaborationReads.archive, {
-      content: createFileTaskArchiveContent(),
-    }).runSweep({ enabled: true, retentionDays: 90 }, { ...dirs, now: NOW })
+    await createDrizzleTaskArchiveMaintenanceCommand(
+      db,
+      o2Ports(db).collaborationReads.archive,
+      o2Ports(db).recoveryEvents,
+      {
+        content: createFileTaskArchiveContent(),
+      },
+    ).runSweep({ enabled: true, retentionDays: 90 }, { ...dirs, now: NOW })
     const audit = await auditRows(db)
     expect(audit).toHaveLength(1)
     expect(audit[0]!.source).toBe('sweep')

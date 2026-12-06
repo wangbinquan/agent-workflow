@@ -56,6 +56,7 @@ describeEachProvider('RFC-108 T11 — circuit-breaker / quarantine', (harness) =
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
       collaborationReads: o2Ports(db).collaborationReads,
       activeUsers: o2Ports(db).memberAdmission.activeUsers,
+      recoveryEvents: o2Ports(db).recoveryEvents,
     }).recoveryAdministration
     const cfg = { maxPerWindow: 3, windowMs: 60 * 60 * 1000 }
 
@@ -92,6 +93,7 @@ describeEachProvider('RFC-108 T11 — circuit-breaker / quarantine', (harness) =
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
       collaborationReads: o2Ports(db).collaborationReads,
       activeUsers: o2Ports(db).memberAdmission.activeUsers,
+      recoveryEvents: o2Ports(db).recoveryEvents,
     }).recoveryAdministration
     const cfg = { maxPerWindow: 3, windowMs: 1000 }
     await recordAutoRecoveryAttempt(operations, taskId, cfg, 0)

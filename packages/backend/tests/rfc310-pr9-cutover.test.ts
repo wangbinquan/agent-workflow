@@ -57,6 +57,7 @@ import {
 import { createUser } from './helpers/userFixture'
 import { createWebhookDispatcher } from '../src/modules/integration/application/webhookDispatch'
 import { createTaskTriggerQueries } from '@/modules/task-execution/infrastructure/taskTriggerQueries'
+import { createMaintenanceStateStore } from '@/modules/system-operations/composition/maintenanceState'
 
 const NOW = 1_755_500_000_000
 const ROUNDS_TOKEN = 'b'.repeat(64)
@@ -65,7 +66,7 @@ const CUTOVER_TOKEN = 'c'.repeat(64)
 function freshDeps(db: PersistenceDb) {
   let seq = 0
   return {
-    cutoverStore: createCutoverStore(db),
+    cutoverStore: createCutoverStore(createMaintenanceStateStore(db)),
     now: () => NOW,
     mintId: () => `01CUTOVER${String(seq++).padStart(17, '0')}`,
   }

@@ -23,6 +23,7 @@ import {
   readPersistedMigrationRun,
 } from '@/modules/development-automation/infrastructure/migrationAssets'
 import { describeEachProvider } from './helpers/eachProvider'
+import { createMaintenanceStateStore } from '@/modules/system-operations/composition/maintenanceState'
 
 async function codeOf(fn: () => Promise<unknown>): Promise<string | undefined> {
   try {
@@ -526,7 +527,12 @@ describeEachProvider('RFC-359 W4-D6b —— development-automation 配置族', (
     let tick = now0 + 100
     const now = () => tick++
     const report = analyzeLegacyAssets(await collectLegacyAssets(db), now())
-    const first = await materializeMigrationCandidates(db, report, { now })
+    const first = await materializeMigrationCandidates(
+      db,
+      createMaintenanceStateStore(db),
+      report,
+      { now },
+    )
     expect(first.created.map((row) => `${row.resource}:${row.proposedName}`).sort()).toEqual([
       `action-template:m-fix-${suffix}`,
       `automation-policy:m-mon-${suffix}`,
@@ -555,12 +561,17 @@ describeEachProvider('RFC-359 W4-D6b —— development-automation 配置族', (
       ownerUserId: 'user-b',
       visibility: 'private',
     })
-    const persisted = await readPersistedMigrationRun(db)
+    const persisted = await readPersistedMigrationRun(createMaintenanceStateStore(db))
     expect(persisted?.created).toHaveLength(2)
     expect(persisted?.report.summary.total).toBe(report.summary.total)
 
     // 幂等：重跑全部 skipped（name-exists），不重复建行。
-    const second = await materializeMigrationCandidates(db, report, { now })
+    const second = await materializeMigrationCandidates(
+      db,
+      createMaintenanceStateStore(db),
+      report,
+      { now },
+    )
     expect(second.created).toEqual([])
     expect(
       second.skipped

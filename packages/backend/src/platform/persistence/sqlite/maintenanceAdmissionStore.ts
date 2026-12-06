@@ -10,8 +10,10 @@
 // 这一层开 SQLite 连接是它的本职。`cli/start.ts` 只 import 这个工厂。
 
 import { openDb } from '@/db/client'
-import { createMaintenanceRunStore } from '../maintenanceRunStore'
-import type { MaintenanceRunStore } from '@/platform/background/maintenanceRunStorePort'
+import type {
+  MaintenanceRunStore,
+  MaintenanceRunStoreFactory,
+} from '@/platform/background/maintenanceRunStorePort'
 
 /**
  * 每日档会在同一个墙上时刻放行全部重任务。把每条 INSERT 的等待压到极小，争用的 12 任务周期
@@ -38,8 +40,14 @@ export interface SqliteMaintenanceAdmissionInput {
  *
  * `journalMode: 'preserve'` —— 这是条**次级**连接，日志模式由主连接建立一次，
  * 它不得在前台写入者活跃时重新发起一次 journal 迁移。
+ *
+ * RFC-665：run store 归 system-operations（`maintenance_runs` 的 owner），由 bootstrap 以 `createStore` 交入（必填），
+ * 平台不 import 模块。
  */
-export function openSqliteMaintenanceAdmissionStore(input: SqliteMaintenanceAdmissionInput): {
+export function openSqliteMaintenanceAdmissionStore(
+  input: SqliteMaintenanceAdmissionInput,
+  createStore: MaintenanceRunStoreFactory,
+): {
   readonly store: MaintenanceRunStore
   readonly close: () => void
 } {
@@ -56,7 +64,7 @@ export function openSqliteMaintenanceAdmissionStore(input: SqliteMaintenanceAdmi
     slowQueryMs: 0,
   })
   return {
-    store: createMaintenanceRunStore(admissionDb),
+    store: createStore(admissionDb),
     close: () => (admissionDb as unknown as { $client?: { close(): void } }).$client?.close(),
   }
 }

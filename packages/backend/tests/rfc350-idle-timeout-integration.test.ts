@@ -42,6 +42,7 @@ import {
 import { cancelViaEngine } from './helpers/cancelEngine'
 import { describeEachProvider } from './helpers/eachProvider'
 import { installTaskLifecycleAfterCommitTestPump } from './helpers/taskLifecycleCommittedEvents'
+import { createRecoveryEventRows } from '@/modules/system-operations/composition/recoveryEventRows'
 
 const HOUR = 3_600_000
 const DAY = 86_400_000
@@ -128,7 +129,11 @@ const killed: string[] = []
 
 function operations() {
   return composeTaskIdleTimeoutOperations({
-    persistence: createTaskIdleTimeoutPersistence(db, composeTaskRecoveryHumanGateFacts(db)),
+    persistence: createTaskIdleTimeoutPersistence(
+      db,
+      composeTaskRecoveryHumanGateFacts(db),
+      createRecoveryEventRows,
+    ),
     cancelTask: async (taskId: string) => {
       await cancelViaEngine(db, taskId)
     },
@@ -251,6 +256,7 @@ describeEachProvider('RFC-350 端到端', (provider) => {
         await createDrizzleTaskArchiveMaintenanceCommand(
           db,
           o2Ports(db).collaborationReads.archive,
+          o2Ports(db).recoveryEvents,
           { content: createFileTaskArchiveContent() },
         ).runSweep({ enabled: true, retentionDays: 90 }, { ...dirs, now: finishedAt + 10 * DAY })
       ).archived,
@@ -261,6 +267,7 @@ describeEachProvider('RFC-350 端到端', (provider) => {
     const archived = await createDrizzleTaskArchiveMaintenanceCommand(
       db,
       o2Ports(db).collaborationReads.archive,
+      o2Ports(db).recoveryEvents,
       { content: createFileTaskArchiveContent() },
     ).runSweep({ enabled: true, retentionDays: 90 }, { ...dirs, now: finishedAt + 91 * DAY })
     expect(archived.archived.map((tree) => tree.rootTaskId)).toEqual(['root'])
@@ -277,6 +284,7 @@ describeEachProvider('RFC-350 端到端', (provider) => {
     const archived = await createDrizzleTaskArchiveMaintenanceCommand(
       db,
       o2Ports(db).collaborationReads.archive,
+      o2Ports(db).recoveryEvents,
       { content: createFileTaskArchiveContent() },
     ).runSweep({ enabled: false, retentionDays: 90 }, { ...dirs, now: NOW + 999 * DAY })
     expect(archived.archived).toHaveLength(0)

@@ -371,6 +371,7 @@ describeEachProvider('RFC-482 —— 持久化包的指令读取', (harness) => 
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
       collaborationReads: o2Ports(db).collaborationReads,
       activeUsers: o2Ports(db).memberAdmission.activeUsers,
+      recoveryEvents: o2Ports(db).recoveryEvents,
     })
     expect(await bundle.clarifyDirectives.get(taskId, 'asker')).toBeUndefined()
     await createTaskClarifyDirectivePersistence(db).set(taskId, 'asker', 'stop', 'u1', null, 1)

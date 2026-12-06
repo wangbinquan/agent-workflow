@@ -195,6 +195,7 @@ describeEachProvider('RFC-359 W4-B1 批 2a —— 人工门 continuation 的 eff
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
       collaborationReads: o2Ports(db).collaborationReads,
       activeUsers: o2Ports(db).memberAdmission.activeUsers,
+      recoveryEvents: o2Ports(db).recoveryEvents,
     })
     const gate = new DrizzleGateContinuationEffectPersistence(db, persistence.effects)
     const intentId = `intent_${ulid()}`

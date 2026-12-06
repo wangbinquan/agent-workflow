@@ -30,10 +30,8 @@ import {
 import { createTokenCallAudit } from '@/modules/identity-access/composition'
 import { createEventsArchiveMaintenanceCommand } from '@/platform/background/eventsArchiveMaintenance'
 import { runMaintenanceJob } from '@/platform/background/maintenanceJobRunner'
-import {
-  createTaskNodeEventArchiveStore,
-  neverPruneTerminalWorkspaces,
-} from '@/modules/task-execution/composition'
+import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
+import { composeEventsArchiveStore } from '@/bootstrap/eventsArchiveStore'
 import { runRetentionSweepSlice } from '@/platform/persistence/sqlite/systemMaintenanceRetention'
 import { gcDeliveriesSlice } from '@/modules/integration/application/webhookDeliveryStore'
 import { MIGRATIONS } from './migration-freeze'
@@ -81,16 +79,18 @@ const unusedOwnerCommands = (db: DbClient, appHome = '/provider-owned/applicatio
     historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
     collaborationReads: o2Ports(db).collaborationReads,
     activeUsers: o2Ports(db).memberAdmission.activeUsers,
+    recoveryEvents: o2Ports(db).recoveryEvents,
   }).recoveryAdministration,
   taskArchive: createDrizzleTaskArchiveMaintenanceCommand(
     db,
     o2Ports(db).collaborationReads.archive,
+    o2Ports(db).recoveryEvents,
     { content: createFileTaskArchiveContent() },
   ),
   tokenAudit: createTokenCallAudit(db),
   system: {
     eventsArchive: createEventsArchiveMaintenanceCommand({
-      store: createTaskNodeEventArchiveStore(db),
+      store: composeEventsArchiveStore(db),
       logsDir: join(appHome, 'logs'),
     }),
     retention: {

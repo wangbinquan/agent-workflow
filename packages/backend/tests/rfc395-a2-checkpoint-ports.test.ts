@@ -154,6 +154,7 @@ describeEachProvider('RFC-395 II-a A2 checkpoint list ports', (harness) => {
             historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
             collaborationReads: o2Ports(harness.db).collaborationReads,
             activeUsers: o2Ports(harness.db).memberAdmission.activeUsers,
+            recoveryEvents: o2Ports(harness.db).recoveryEvents,
           }),
         }),
         emptyTreeRun,

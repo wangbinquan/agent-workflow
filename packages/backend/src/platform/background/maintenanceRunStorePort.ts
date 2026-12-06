@@ -1,4 +1,5 @@
 import type { MaintenanceJobClass, MaintenanceJobKey } from '@agent-workflow/shared'
+import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 
 export type MaintenanceRunState = 'pending' | 'running' | 'deferred' | 'succeeded' | 'failed'
 
@@ -47,8 +48,8 @@ export interface ClaimedMaintenanceRun {
 }
 
 /** Closed scheduler/Worker persistence participant. One implementation
- * (`platform/persistence/maintenanceRunStore.ts`) serves both providers; this
- * port is the contract the scheduler and the maintenance Worker own. */
+ * (system operations' `infrastructure/maintenanceRunStore.ts`, the owner of `maintenance_runs` since RFC-665) serves both
+ * providers; this port is the contract the scheduler and the maintenance Worker own. */
 export interface MaintenanceRunStore {
   enqueue(input: EnqueueMaintenanceRunInput): Promise<{
     readonly row: MaintenanceRunRecord
@@ -93,3 +94,9 @@ export interface MaintenanceRunStore {
     readonly backlog: readonly MaintenanceRunRecord[]
   }>
 }
+
+/**
+ * RFC-665: the run store on a connection the platform opened itself (the SQLite admission connection). Bootstrap hands
+ * system operations' `createMaintenanceRunStore`; the platform imports no module.
+ */
+export type MaintenanceRunStoreFactory = (db: PersistenceDb) => MaintenanceRunStore

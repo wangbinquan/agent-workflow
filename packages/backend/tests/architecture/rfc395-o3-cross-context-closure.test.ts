@@ -69,8 +69,9 @@ test('platform archive and retention retain only neutral ports and machinery', (
     'nonTerminalTaskExists(db, webhookTriggerFires.taskId)',
   )
   expect(
+    // RFC-665: both adapters take bootstrap's join of task execution's events and system operations' watermarks.
     read('bootstrap/maintenanceWorkerGraph.ts').match(
-      /eventsArchiveStore: createTaskNodeEventArchiveStore\(db\)/g,
+      /eventsArchiveStore: composeEventsArchiveStore\(db\)/g,
     ),
   ).toHaveLength(2)
 })

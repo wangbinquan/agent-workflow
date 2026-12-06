@@ -122,6 +122,7 @@ describeEachProvider('RFC-350 —— interrupted 树进入归档面', (harness) 
     const result = await createDrizzleTaskArchiveMaintenanceCommand(
       db,
       o2Ports(db).collaborationReads.archive,
+      o2Ports(db).recoveryEvents,
       { content: createFileTaskArchiveContent() },
     ).runSweep({ enabled: true, retentionDays: 90 }, { ...dirs, now: NOW })
     expect(result.archived.map((tree) => tree.rootTaskId)).toEqual(['orphaned'])
@@ -138,6 +139,7 @@ describeEachProvider('RFC-350 —— interrupted 树进入归档面', (harness) 
     const result = await createDrizzleTaskArchiveMaintenanceCommand(
       db,
       o2Ports(db).collaborationReads.archive,
+      o2Ports(db).recoveryEvents,
       { content: createFileTaskArchiveContent() },
     ).runSweep({ enabled: true, retentionDays: 90 }, { ...dirs, now: NOW })
     expect(result.archived).toHaveLength(0)
@@ -177,6 +179,7 @@ describeEachProvider('RFC-350 —— interrupted 树进入归档面', (harness) 
     const result = await createDrizzleTaskArchiveMaintenanceCommand(
       db,
       o2Ports(db).collaborationReads.archive,
+      o2Ports(db).recoveryEvents,
       { content: createFileTaskArchiveContent() },
     ).runSweep({ enabled: true, retentionDays: 90 }, { ...dirs, now: NOW })
     expect(result.archived.map((tree) => tree.rootTaskId)).toEqual(['c-root'])
@@ -192,6 +195,7 @@ describeEachProvider('RFC-350 —— interrupted 树进入归档面', (harness) 
     const result = await createDrizzleTaskArchiveMaintenanceCommand(
       db,
       o2Ports(db).collaborationReads.archive,
+      o2Ports(db).recoveryEvents,
       { content: createFileTaskArchiveContent() },
     ).runSweep({ enabled: false, retentionDays: 90 }, { ...dirs, now: NOW })
     expect(result.archived).toHaveLength(0)

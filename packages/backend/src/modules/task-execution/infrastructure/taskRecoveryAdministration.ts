@@ -6,6 +6,7 @@ import { DrizzleNodeRunLifecyclePersistence } from './nodeRunLifecyclePersistenc
 import { createRuntimeSessionLeaseOperations as createRuntimeSessionLeaseOperationsInternal } from './runtimeSessionLeaseOperations'
 import { terminalizeTaskExecutionIntentsInTx } from './taskExecutionIntentTerminalPersistence'
 import { createTaskRecoveryOperations, type TaskRecoveryReadPorts } from './taskRecoveryOperations'
+import type { TaskRecoveryEventRowsFactory } from '../application/ports/taskRecoveryEvents'
 import type { DrizzleTaskRuntimeLifecyclePersistence } from './taskRuntimeLifecyclePersistence'
 
 /**
@@ -30,6 +31,8 @@ export function createTaskRecoveryAdministration(
   taskLifecycle: Pick<DrizzleTaskRuntimeLifecyclePersistence, 'trySet' | 'trySetWithGuard'>,
   /** RFC-658: collaboration's human-gate facts and member rows, and identity-access's account status read (required). */
   reads: TaskRecoveryReadPorts,
+  /** RFC-665: system operations' recovery event rows (required). */
+  recoveryEvents: TaskRecoveryEventRowsFactory,
 ) {
   const nodeLifecycle = new DrizzleNodeRunLifecyclePersistence(db)
   const runtimeLeaseOperations = createRuntimeSessionLeaseOperationsInternal(db)
@@ -90,6 +93,7 @@ export function createTaskRecoveryAdministration(
         })
       },
     },
+    recoveryEvents,
     reads,
   )
 }

@@ -414,6 +414,7 @@ describeEachProvider('RFC-328 归属与持久执行（双引擎）', (harness) =
         historyRestrictions: epoch2RuntimeTestPorts(database).historyRestrictions,
         collaborationReads: o2Ports(database).collaborationReads,
         activeUsers: o2Ports(database).memberAdmission.activeUsers,
+        recoveryEvents: o2Ports(database).recoveryEvents,
         db: database,
         intentId: intent.intentId,
         token: claim.token,
@@ -1582,6 +1583,7 @@ describeEachProvider('RFC-328 归属与持久执行（双引擎）', (harness) =
         const sweep = await createDrizzleTaskArchiveMaintenanceCommand(
           database,
           o2Ports(database).collaborationReads.archive,
+          o2Ports(database).recoveryEvents,
           { content: createFileTaskArchiveContent() },
         ).runSweep({ enabled: true, retentionDays: 1 }, { ...dirs, now: Date.now() })
         expect(sweep.archived).toHaveLength(1)

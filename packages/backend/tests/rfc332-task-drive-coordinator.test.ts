@@ -67,6 +67,7 @@ function applicationFixture(input?: {
             historyRestrictions: epoch2RuntimeTestPorts(schemaFixtureDb()).historyRestrictions,
             collaborationReads: o2Ports(schemaFixtureDb()).collaborationReads,
             activeUsers: o2Ports(schemaFixtureDb()).memberAdmission.activeUsers,
+            recoveryEvents: o2Ports(schemaFixtureDb()).recoveryEvents,
             intentId: request.intentId,
             token,
             db: schemaFixtureDb(),

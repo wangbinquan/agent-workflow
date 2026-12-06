@@ -36,7 +36,7 @@ const original: Sources = {
     readBackend(`src/modules/${owner}/application/maintenanceJobs.ts`),
   ),
   eventArchive: readBackend('src/platform/background/eventsArchiveMaintenance.ts'),
-  store: readBackend('src/platform/persistence/maintenanceRunStore.ts'),
+  store: readBackend('src/modules/system-operations/infrastructure/maintenanceRunStore.ts'),
   migration: readFileSync(
     resolve(BACKEND, 'db', 'migrations', '0216_rfc338_maintenance_runs.sql'),
     'utf-8',

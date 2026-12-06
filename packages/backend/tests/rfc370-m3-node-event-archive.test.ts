@@ -21,6 +21,7 @@ import {
 } from '@/modules/task-execution/infrastructure/taskRouteOperations'
 import { archiveEventsWithStore } from '@/platform/persistence/sqlite/systemEventsArchive'
 import { createTaskNodeEventArchiveStore } from '@/modules/task-execution/composition'
+import { composeEventsArchiveStore } from '@/bootstrap/eventsArchiveStore'
 import { objectFixture } from './helpers/rfc370Objects'
 import { describeEachProvider } from './helpers/eachProvider'
 
@@ -195,7 +196,7 @@ describeEachProvider('RFC-370 hosted node event archive', (harness) => {
     const f = await setup(),
       archive = f.reopen()
     const result = await archiveEventsWithStore(
-      createTaskNodeEventArchiveStore(f.db),
+      composeEventsArchiveStore(f.db),
       {
         eventsArchiveThresholds: { perNodeRunRows: 2, globalRows: 100 },
       },

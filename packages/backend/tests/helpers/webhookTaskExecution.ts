@@ -78,6 +78,7 @@ export function createSqliteWebhookTaskExecutionParticipant(input: {
     historyRestrictions: epoch2RuntimeTestPorts(input.db).historyRestrictions,
     collaborationReads: o2Ports(input.db).collaborationReads,
     activeUsers: o2Ports(input.db).memberAdmission.activeUsers,
+    recoveryEvents: o2Ports(input.db).recoveryEvents,
   })
   const launchRuntime = resolveLaunchRuntimeConfig(input.configPath)
   const launchRuntimeKnobs = Object.freeze({

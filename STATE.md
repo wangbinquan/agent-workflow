@@ -7,10 +7,15 @@
   读模型登记在第 12 批前设计；顺序改为 RFC-660 之后先做 W9-C；§1.2 加对账分隔行、按其计数；W9-D 补终态；环境性红格登记 `docs/audit-backlog.md`、归属请用户指定。
 - **下一次对账**：不晚于 2026-12-20，或 §1.2 分隔行之后关闭满 20 个后继。
 
-## 2026-12-06 RFC-665 S17 第九批（Draft；`design/RFC-665-recovery-events-maintenance-stores-batch9/`）
+## 2026-12-06 RFC-665 S17 第九批（In Progress：集中验证与实现门已过，待 exact SHA 的 CI；`design/RFC-665-recovery-events-maintenance-stores-batch9/`）
 
 - **范围**：system-operations 的 `recoveryEvents`（task-execution 3 条）、`maintenanceState`（development-automation 2 条、横向 1 条）、`maintenanceRuns`（横向 1 条）；与 W9-E 协调
-  （不改备份 / 恢复流程）。设计门进行中。
+  （不改备份 / 恢复流程）。
+- **设计门**（design §5）：文档一处阻断——`platform/persistence/maintenanceState.ts` 唯一的生产调用方是 task-execution 的事件归档 store，没有平台迁移调用方；按模拟定稿：
+  `recoveryEvents` 经 system-operations 的 `createRecoveryEventRows`（按持有的句柄绑定，归档读在快照事务上）；两份横向 store 原样迁入 system-operations，事件归档 store 拆两半由
+  `bootstrap/eventsArchiveStore.ts` 拼合，平台只加工厂类型；不改 owner（R22）。应修八条全部采纳。
+- **集中验证**（design §6）：后端全量 3,322 个文件 27,961 例过、1 例为 `rfc363-workspace-content` 的负载性超时（纯文件系统、与本 RFC 无关，单跑全过）；静态检查与 depcheck 通过。
+- **实现门**（design §7）：通过，无阻断、无应修；两条小项已改（归档快照断言改为同一句柄对象、删掉无人使用的端口类型）。
 
 ## 2026-12-06 RFC-664 S17 第八批（Done；`1dcb32b3`；`design/RFC-664-employee-workspace-repo-location-batch8/`）
 - **CI**：exact SHA 主 CI run 47690436621 全绿（第 1 次尝试，29 个作业通过、3 个按范围跳过）。RFC-664 Done；S17 第八批完成。

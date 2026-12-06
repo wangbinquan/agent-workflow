@@ -40,3 +40,10 @@ export interface EventsArchiveStore {
     readonly throughId: number
   }): Promise<void>
 }
+
+/**
+ * RFC-665: the node-event half of the store, which task-execution provides; the watermark half (`readState` /
+ * `writeState`) is system-operations' maintenance state. Bootstrap joins the two on one handle
+ * (`bootstrap/eventsArchiveStore.ts`).
+ */
+export type EventsArchiveNodeEvents = Omit<EventsArchiveStore, 'readState' | 'writeState'>

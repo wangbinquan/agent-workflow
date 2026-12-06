@@ -2,7 +2,7 @@ import { MAINTENANCE_WORKER_ENTRY } from '@/bootstrap/maintenanceWorkerEntries'
 import { openDb } from '@/db/client'
 import type { MaintenanceWorkerEvent } from '@/platform/background/maintenanceProtocol'
 import { startMaintenanceWorkerSupervisor } from '@/platform/background/maintenanceWorkerSupervisor'
-import { createMaintenanceRunStore } from '@/platform/persistence/maintenanceRunStore'
+import { createMaintenanceRunStore } from '@/modules/system-operations/infrastructure/maintenanceRunStore'
 
 const input = JSON.parse(process.argv[2]!) as {
   appHome: string

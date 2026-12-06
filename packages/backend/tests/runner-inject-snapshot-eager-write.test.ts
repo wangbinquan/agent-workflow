@@ -365,6 +365,7 @@ describeEachProvider(
         historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
         collaborationReads: o2Ports(h.db).collaborationReads,
         activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
+        recoveryEvents: o2Ports(h.db).recoveryEvents,
       })
       let eagerWriteIntercepted = false
       const patch: TaskExecutionPersistence['nodeExecution']['patch'] = async (request) => {

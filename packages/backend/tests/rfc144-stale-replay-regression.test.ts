@@ -484,6 +484,7 @@ describe('RFC-144 wrapper 同行复活的 iso 基（实现门 P2 第二半）', 
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
           collaborationReads: o2Ports(h.db).collaborationReads,
           activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
+          recoveryEvents: o2Ports(h.db).recoveryEvents,
         }),
       },
       log: createLogger('rfc144-test'),
@@ -539,6 +540,7 @@ describe('RFC-144 wrapper 同行复活的 iso 基（实现门 P2 第二半）', 
       historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
       collaborationReads: o2Ports(h.db).collaborationReads,
       activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
+      recoveryEvents: o2Ports(h.db).recoveryEvents,
     }).mergeStates
     await mergeStates.transition({ nodeRunId: runId, event: { kind: 'mark-pending-merge' } })
     await mergeStates.transition({ nodeRunId: runId, event: { kind: 'mark-merged' } })
@@ -641,6 +643,7 @@ describe('RFC-144 wrapper 同行复活的 iso 基（实现门 P2 第二半）', 
       historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
       collaborationReads: o2Ports(h.db).collaborationReads,
       activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
+      recoveryEvents: o2Ports(h.db).recoveryEvents,
     }).mergeStates
     await mergeStates.transition({ nodeRunId: runId, event: { kind: 'mark-pending-merge' } })
     await mergeStates.transition({ nodeRunId: runId, event: { kind: 'park-conflict-human' } })

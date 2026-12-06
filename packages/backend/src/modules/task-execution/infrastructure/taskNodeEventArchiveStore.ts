@@ -1,18 +1,18 @@
 // RFC-359 AC1: one database store for the shared node-event archive mechanism.
 // The driver may return raw aggregate numbers as strings. Convert at this
 // persistence edge; the archive cursor and JSONL always contain numbers.
+//
+// RFC-665 (RFC-294 S17 batch 9): this is task execution's half of the store — its events and runs. The archive's
+// watermarks (`readState` / `writeState`) live in system operations' maintenance state; bootstrap joins the halves
+// (`bootstrap/eventsArchiveStore.ts`).
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { rawRows } from '@/platform/persistence/queryHelpers'
 import { and, asc, count, eq, gt, inArray, lte, sql } from 'drizzle-orm'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import {
-  readMaintenanceValue,
-  writeMaintenanceValue,
-} from '@/platform/persistence/maintenanceState'
 import type {
+  EventsArchiveNodeEvents,
   EventsArchiveRow,
-  EventsArchiveStore,
 } from '@/platform/background/eventsArchiveStorePort'
 
 function numberValue(value: unknown): number {
@@ -38,10 +38,8 @@ function eventRow(row: {
   }
 }
 
-export function createTaskNodeEventArchiveStore(db: PersistenceDb): EventsArchiveStore {
-  const store: EventsArchiveStore = {
-    readState: (key) => readMaintenanceValue(db, key),
-    writeState: (key, value, now) => writeMaintenanceValue(db, key, value, now),
+export function createTaskNodeEventArchiveStore(db: PersistenceDb): EventsArchiveNodeEvents {
+  const store: EventsArchiveNodeEvents = {
     async averageRecentPayloadBytes(limit) {
       const { nodeRunEvents } = tablesOf(db)
       const rows = await rawRows<{ avg: unknown }>(

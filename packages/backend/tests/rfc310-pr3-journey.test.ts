@@ -82,6 +82,7 @@ import {
   composeStandaloneDevelopmentAutomationSelections,
   unusedDevelopmentProviders,
 } from './helpers/developmentAutomation'
+import { createMaintenanceStateStore } from '@/modules/system-operations/composition/maintenanceState'
 
 setDefaultTimeout(120_000)
 
@@ -326,6 +327,7 @@ async function seedFixture(scope: ProviderHttpApplicationScope): Promise<void> {
     repositoryBaselines: createFileRepositoryBaselineEffectsFactory(),
     db,
     repositories: createRepositoryIdentityQueries(db),
+    maintenanceState: createMaintenanceStateStore(db),
     automation,
     admissionLookup: fx.lookup,
     mrEffects: opened.modules.repository.developmentCodeHost.mrEffects,

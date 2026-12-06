@@ -1,24 +1,5 @@
 {
   "stage": "RFC-395 II-a A7 part 2",
   "scope": "Every backend source outside modules; exact file/table debt only, shrinking; global infrastructure is enumerated separately in rfc317-table-ownership.test.ts.",
-  "entries": [
-    {
-      "table": "maintenanceRuns",
-      "owner": "system-operations",
-      "file": "platform/persistence/maintenanceRunStore.ts",
-      "tableId": "maintenance_runs",
-      "kind": "other",
-      "why": "维护运行记录属于 system-operations；平台 worker 与适配器共用该 store，直接迁入模块会新增平台反向边。",
-      "removeWhen": "RFC-294 S17 第 9 批（维护状态存储）：维护运行记录的读写改经 system-operations 的 owner 端口，移除此站点。"
-    },
-    {
-      "table": "maintenanceState",
-      "owner": "system-operations",
-      "file": "platform/persistence/maintenanceState.ts",
-      "tableId": "maintenance_state",
-      "kind": "other",
-      "why": "维护水位虽然可重建，表仍由 system-operations 拥有；平台归档和迁移调用者直接依赖此存储，不能按名字视为平台自有表。",
-      "removeWhen": "RFC-294 S17 第 9 批（维护状态存储）：维护水位的读写改经 system-operations 的 owner 端口，移除此站点。"
-    }
-  ]
+  "entries": []
 }

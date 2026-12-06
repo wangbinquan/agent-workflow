@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { openDb, type DbClient } from '../packages/backend/src/db/client'
 import type { PostgresqlDatabaseClient } from '../packages/backend/src/platform/persistence/postgresqlDatabaseClient'
-import { createTaskNodeEventArchiveStore } from '../packages/backend/src/modules/task-execution/composition'
+import { composeEventsArchiveStore } from '../packages/backend/src/bootstrap/eventsArchiveStore'
 import { archiveEventsWithStore } from '../packages/backend/src/platform/persistence/sqlite/systemEventsArchive'
 import { createProductionPerformanceApplication } from '../packages/backend/tests/helpers/productionPerformanceApplication'
 import { PERF_CORPUS_ENTRY } from './perf-corpus'
@@ -89,7 +89,7 @@ export async function measurePerformanceArchive(
   logDir: string,
 ) {
   const started = performance.now()
-  const store = createTaskNodeEventArchiveStore(db)
+  const store = composeEventsArchiveStore(db)
   const result = await archiveEventsWithStore(
     store,
     {

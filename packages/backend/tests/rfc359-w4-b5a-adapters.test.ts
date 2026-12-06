@@ -31,6 +31,7 @@ import { createEmployeeCaseWorkspaceRows } from '@/modules/digital-employee/infr
 import { createRepositoryIdentityQueries } from '@/modules/source-control/infrastructure/repositoryIdentityQueries'
 import { ConflictError } from '@/platform/errors/domainErrors'
 import { describeEachProvider } from './helpers/eachProvider'
+import { createMaintenanceStateStore } from '@/modules/system-operations/composition/maintenanceState'
 
 const NOW = 1_700_000_000_000
 
@@ -344,7 +345,7 @@ describeEachProvider(
 
     test('cutover 状态与 retired link closure / 数字员工工作区持久化', async () => {
       const db = harness.db
-      const cutover = createCutoverStore(db)
+      const cutover = createCutoverStore(createMaintenanceStateStore(db))
       expect(await cutover.readState()).toEqual(INITIAL_CUTOVER_STATE)
       await cutover.writeState(
         { phase: 'frozen', frozenAt: NOW, flippedAt: null, generation: null },

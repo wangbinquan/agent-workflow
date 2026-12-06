@@ -574,6 +574,7 @@ describeEachProvider('RFC-370 wrapper handoff durable generation', (harness) => 
           historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
           collaborationReads: o2Ports(harness.db).collaborationReads,
           activeUsers: o2Ports(harness.db).memberAdmission.activeUsers,
+          recoveryEvents: o2Ports(harness.db).recoveryEvents,
         }),
       },
     } as unknown as TaskMechanicsState

@@ -244,6 +244,7 @@ describe('RFC-319 —— 融合结果清单穿越隔离边界', () => {
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
           collaborationReads: o2Ports(h.db).collaborationReads,
           activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
+          recoveryEvents: o2Ports(h.db).recoveryEvents,
         }).artifactPaths,
         taskId!,
       ),

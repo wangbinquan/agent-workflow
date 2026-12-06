@@ -76,6 +76,7 @@ import {
   composeStandaloneDevelopmentAutomationSelections,
   unusedDevelopmentProviders,
 } from './helpers/developmentAutomation'
+import { createMaintenanceStateStore } from '@/modules/system-operations/composition/maintenanceState'
 
 setDefaultTimeout(300_000)
 
@@ -664,7 +665,7 @@ describeEachProvider('rfc310 T109 — full mission journey on the system mock', 
     const adopted = await adoptActiveMr(
       {
         store: fx.deps().store,
-        cutoverStore: createCutoverStore(fx.db),
+        cutoverStore: createCutoverStore(createMaintenanceStateStore(fx.db)),
         ports: { mrEffects },
         now: () => Date.now(),
         mintId: () => ulid(),

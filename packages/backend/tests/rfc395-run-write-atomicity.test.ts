@@ -157,6 +157,7 @@ describeEachProvider('RFC-395 NodeRun multi-table atomicity', (h) => {
         historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
         collaborationReads: o2Ports(h.db).collaborationReads,
         activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
+        recoveryEvents: o2Ports(h.db).recoveryEvents,
       }),
     })
   }

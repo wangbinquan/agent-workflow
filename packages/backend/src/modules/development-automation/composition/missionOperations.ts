@@ -12,6 +12,7 @@ import {
 import type { DevelopmentAutomationModule } from '../composition'
 import { createRepositoryBaselineResolverFromLocations } from '../infrastructure/gitBaselineReader'
 import type { DevelopmentRepositoryReads } from '../application/ports/repositoryLocationRead'
+import type { DevelopmentMaintenanceState } from '../application/ports/maintenanceState'
 import { createDevelopmentMigrationPersistence } from '../infrastructure/migrationAssets'
 import { createMissionReadModelQueries } from '../infrastructure/missionReadModels'
 import { createFactSnapshotReader } from '../infrastructure/reconcilerReaders'
@@ -32,6 +33,11 @@ export interface DevelopmentMissionOperationCompositionOptions extends Omit<
    * the root handle (required) — the upload admission's baseline locates the checkout, the MR view reads the redacted URL.
    */
   readonly repositories: DevelopmentRepositoryReads
+  /**
+   * RFC-665 (RFC-294 S17 batch 9): system operations' maintenance state (the owner of `maintenance_state`), bound by
+   * bootstrap on the root handle (required) — the cutover phase and the persisted migration report.
+   */
+  readonly maintenanceState: DevelopmentMaintenanceState
 }
 
 /** Selected-provider writer state projected to the one admission fact this owner needs. */
@@ -55,8 +61,8 @@ export function composeDevelopmentMissionOperations(
     missions: createMissionPersistence(deps.db),
     repositories: deps.repositories,
     readModels: createMissionReadModelQueries(deps.db, deps.repositories),
-    cutover: createCutoverStore(deps.db),
-    migration: createDevelopmentMigrationPersistence(deps.db),
+    cutover: createCutoverStore(deps.maintenanceState),
+    migration: createDevelopmentMigrationPersistence(deps.db, deps.maintenanceState),
   }
   return createDevelopmentMissionOperations(
     {

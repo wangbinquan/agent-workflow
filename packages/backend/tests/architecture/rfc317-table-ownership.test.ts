@@ -74,6 +74,7 @@ const TABLE_IDS = Object.fromEntries(
 // RFC-661 (RFC-294 S19; review-2026-12-06 F30): the snapshot is the current ledger's hash set (RFC-395 II-a opened it with
 // 199; RFC-654 to RFC-660 cleared 150 without tightening it, so a cleared key could come back with its ledger entry alone).
 // It equals the ledger (`snapshotDelta`): every clearance deletes the entry and its hash here in the same change.
+// RFC-665 (S17 batch 9) deleted five (recovery events in task execution, maintenance state in development automation).
 const INITIAL_DEBT = new Set([
   '195f8a41dbf3375db9a71406fb9db3ef18b3f746b45c4ed416047dd980da0433',
   '1e559430882501d057b27c70e83a467ab5552e433462fbd9771333e4130ae895',
@@ -83,7 +84,6 @@ const INITIAL_DEBT = new Set([
   '395510e6741be17ad69e838279597fd17bbc2543ea77b10a336f71974804e73c',
   '4116f6c58a92e923da4720889e784b5ab114f55c9ea4731cc19e7f75e7911209',
   '474c13763714b0381dc229c5cb7687a51e20741c4e68f0a7f4dfa70b8cf25ac2',
-  '4af84d802c793adac1773c8755166d9f8634e6db3ca6aaeb6e4548e13c91fba4',
   '4d6febf7debd5999c73c524022673a940a38bd29bb0b48a93f6073ac337a4a03',
   '5b7d792bec736e437320e64364cfd1ada6c395997223f18275cfb0f1eda3a455',
   '5c51a5e6464fddbc3b62e7af363d15982f7402ad1eca84fbd0f1ace31fe34149',
@@ -91,7 +91,6 @@ const INITIAL_DEBT = new Set([
   '677e05add4870b7a1fba63a6d9338fb65b86f206cf066770fb7abd6a5a89611f',
   '75e3e3d0c749122f9977f7e9a81796c98193b9c5902a935064834093459cc757',
   '76bb4356a35582826d6bd4a645e0e4d0c9fa2cde5e5b931f2ce0738cd3b2f4de',
-  '7b6cd9a5fe37284336e3b44c8243161782c5c69e94d53f0ac75a1da2f4189ea2',
   '7f5140f92ff3327dc19cd4196bd7b0efc1affdb857adbea61fc4d34547101093',
   '8206f0bf258498b0fd7df77814195dd95f3617c70ef01c5a8b550de40e7b0dff',
   '861211bee43c741b765bacd37c6b59a5314a3b0947f4648a9e37c670fdae1509',
@@ -104,14 +103,11 @@ const INITIAL_DEBT = new Set([
   'bf41f7a9a776e686c7703ac6eeb97fb24acce5519b4d5ce9afba4639ff5bda6e',
   'c40ae2bccaad58e55aee067459b14c7f63b630234f5b44f7a6f77f318e4f0d34',
   'c59a162894f1aeadb836b7205173801b5d5e7e00f496a5eae9cde5fdcdf4c044',
-  'cbb9ff9d9a1ffcb09d1cee2568477da52171257310190a966704ef02ec8449b9',
-  'da4091e3f04db511921b3ca4275ea2f90b91dd4bb02e2d0130a26efea6445485',
   'deef841c20d25117d738049538631476b1cb6b8409c79570a3055286c0650908',
   'e3f7740fb19a736594820e12a8adaa4e2c7af34e7ee9ad711327237b04f86794',
   'e636ce570cf83a7fac5adc362c5bf2f45782d4ab0f2bb387a8f0c27a0953cc4f',
   'e8d27090ec23c033b29dda003b0a52fc82c297a0266e88fb4b1258e924426886',
   'ec13c17ea88dd2202b02b5d42383daac22a87d9c6fccc1b7b61a173bfd87ed38',
-  'f2b5f51ac7aed9f94923c1a46d77d24b8d8773f23b04693abadd8d20c0b66ded',
   'fd20a34c324bfdc9dbc8b2b157ea70e8bdbe730ca14215402d92b949177c3f45',
 ])
 
@@ -138,12 +134,11 @@ const snapshotKeys = (entries: readonly OwnershipDebt[]): string[] =>
 
 /**
  * RFC-661 (RFC-294 S19; review-2026-12-06 F31): the successors still open for the two ledgers (RFC-654 design appendix A
- * batches 9–12, W4-E8, S15 and the S17 exit gate; RFC-664 closed batch 8). Each entry's `removeWhen` starts with exactly one of them; each is named
+ * batches 10–12, W4-E8, S15 and the S17 exit gate; RFC-664 closed batch 8, RFC-665 batch 9). Each entry's `removeWhen` starts with exactly one of them; each is named
  * by at least one entry, so the change that clears a successor's last entry deletes it here, and a closed successor
  * (`RFC-395 T11`, an S17 batch already done) can no longer be named.
  */
 const OPEN_SUCCESSORS = [
-  'RFC-294 S17 第 9 批',
   'RFC-294 S17 第 10 批',
   'RFC-294 S17 第 11 批',
   'RFC-294 S17 第 12 批',
@@ -252,7 +247,7 @@ describe('RFC-395 II-a A7 / RFC-317 T41 · R5 —— 一张表只属于一个 bo
   })
 
   test('RFC-661: every removeWhen names one open successor, and every open successor still has debt', () => {
-    const entries = [...OWNERSHIP_DEBT, ...horizontalDebt.entries].map((debt) => ({
+    const entries = [...OWNERSHIP_DEBT, ...HORIZONTAL_DEBT].map((debt) => ({
       key: key(debt),
       removeWhen: debt.removeWhen,
     }))
@@ -285,17 +280,22 @@ describe('RFC-395 II-a A7 / RFC-317 T41 · R5 —— 一张表只属于一个 bo
       successorProblems([{ key: 'probe', removeWhen }], OPEN_SUCCESSORS).unknown
     expect(probe('RFC-395 T11 resource-catalog/resourceVisibility 边界任务')).toEqual(['probe'])
     expect(probe('RFC-294 S17 第 7 批（integration 与 memory 的参与者）')).toEqual(['probe'])
-    // RFC-664 cleared batch 8's last entry and closed it.
+    // RFC-664 cleared batch 8's last entry and closed it; RFC-665 batch 9's.
     expect(probe('RFC-294 S17 第 8 批（数字员工工作区）')).toEqual(['probe'])
+    expect(
+      probe(
+        'RFC-294 S17 第 9 批（恢复事件日志）：恢复事件的读写改经 system-operations 的 owner 端口',
+      ),
+    ).toEqual(['probe'])
     expect(probe('RFC-294 S17 第 1 批')).toEqual(['probe'])
     expect(probe('RFC-294 S17 第 100 批')).toEqual(['probe'])
     expect(probe('RFC-294 S17 第 10 批（单条跨越）')).toEqual([])
     expect(
       successorProblems(
         [{ key: 'probe', removeWhen: 'RFC-294 S15（存量用例归位）' }],
-        ['RFC-294 S15', 'RFC-294 S17 第 9 批'],
+        ['RFC-294 S15', 'RFC-294 S17 第 10 批'],
       ).unused,
-    ).toEqual(['RFC-294 S17 第 9 批'])
+    ).toEqual(['RFC-294 S17 第 10 批'])
   })
 
   test('账本里没有重复条目（同一 (表,文件) 记两次会让「只减不增」失效）', () => {
@@ -514,11 +514,15 @@ const GLOBAL_INFRASTRUCTURE: Readonly<
   },
 }
 // RFC-661: the current horizontal ledger's hash set (RFC-395 II-a opened it with 30), kept equal to the ledger.
-const INITIAL_HORIZONTAL_DEBT = new Set([
-  '3a8c11b03a6c144bec14c452f8edf1ca1062a5b54c08eedaa536edf14989eb5d',
-  'ca825243ba4a6919ce5e75d0eb1c1280abd29221f0c2b9e7471dcbb92bb18980',
-])
-const horizontalDebtKeys = horizontalDebt.entries.map(key)
+// RFC-665 (S17 batch 9) cleared the last two (the maintenance run store and maintenance state moved into system
+// operations): the ledger and its snapshot are empty, and the scan below still reports any new horizontal reference.
+const INITIAL_HORIZONTAL_DEBT = new Set<string>([])
+interface HorizontalDebt extends OwnershipDebt {
+  readonly tableId: string
+}
+/** Typed: an empty JSON array would infer `never[]`. */
+const HORIZONTAL_DEBT: readonly HorizontalDebt[] = horizontalDebt.entries
+const horizontalDebtKeys = HORIZONTAL_DEBT.map(key)
 const globalInfrastructureKeys = Object.entries(GLOBAL_INFRASTRUCTURE).flatMap(([file, entry]) =>
   entry.tables.map((table) => key({ table, file })),
 )
@@ -545,12 +549,18 @@ describe('RFC-395 II-a A7 part 2 横向全表引用闭合', () => {
   })
   test('横向账本只减不增，归属与 registry 一致，每条债都有明确退出任务', () => {
     // RFC-661: the snapshot is exactly the ledger; the successor vocabulary is checked with the module ledger above.
-    expect(horizontalDebt.entries.length).toBe(INITIAL_HORIZONTAL_DEBT.size)
+    expect(HORIZONTAL_DEBT.length).toBe(INITIAL_HORIZONTAL_DEBT.size)
     expect(snapshotDelta(horizontalDebtKeys, INITIAL_HORIZONTAL_DEBT)).toEqual({
       unsnapshotted: [],
       stale: [],
     })
-    for (const entry of horizontalDebt.entries) {
+    // RFC-665: a cleared horizontal key put back together with its ledger entry is not in the (empty) snapshot.
+    const cleared = 'maintenanceRuns|platform/persistence/maintenanceRunStore.ts'
+    expect(snapshotDelta([...horizontalDebtKeys, cleared], INITIAL_HORIZONTAL_DEBT)).toEqual({
+      unsnapshotted: [cleared],
+      stale: [],
+    })
+    for (const entry of HORIZONTAL_DEBT) {
       expect(TABLE_OWNERS[entry.table]).toBe(entry.owner)
       expect(String(TABLE_IDS[entry.table])).toBe(entry.tableId)
       expect(entry.why.length).toBeGreaterThan(20)
@@ -596,19 +606,27 @@ describe('RFC-395 II-a A7 part 2 横向全表引用闭合', () => {
     expect(horizontalDelta([...units, clone]).unexpected.length).toBeGreaterThan(0)
   })
   test('陈旧或重复例外均报红，移走债务不能用新路径顶替', () => {
-    const debt = horizontalDebt.entries[0]!
+    // RFC-665: the horizontal ledger is empty, so the allowed key the probe drops is a global-infrastructure one.
+    const allowedKey = key({
+      table: 'recoveryEvents',
+      file: 'platform/persistence/sqlite/systemProviderRestore.ts',
+    })
     const actual = horizontalTableReferences(units, persistenceSchema.tables).map(key)
     const allowed = [...globalInfrastructureKeys, ...horizontalDebtKeys]
+    expect(actual).toContain(allowedKey)
     expect(
       ownershipReferenceDelta(
-        actual.filter((item) => item !== key(debt)),
+        actual.filter((item) => item !== allowedKey),
         allowed,
       ).stale,
-    ).toEqual([key(debt)])
-    expect(ownershipReferenceDelta(actual, [...allowed, key(debt)]).duplicates).toEqual([key(debt)])
+    ).toEqual([allowedKey])
+    expect(ownershipReferenceDelta(actual, [...allowed, allowedKey]).duplicates).toEqual([
+      allowedKey,
+    ])
+    // A cleared debt moved to a new path is not in the snapshot either.
     expect(
       INITIAL_HORIZONTAL_DEBT.has(
-        ownershipKeyHash(key({ ...debt, file: 'services/replacement.ts' })),
+        ownershipKeyHash(key({ table: 'maintenanceState', file: 'services/replacement.ts' })),
       ),
     ).toBe(false)
   })

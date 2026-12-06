@@ -257,9 +257,9 @@ describe('RFC-526 ① 选项的形状', () => {
     ).toEqual([['input']])
     expect(
       signatures(ARCHIVE, text(ARCHIVE), 'createDrizzleTaskArchiveMaintenanceCommand'),
-    ).toEqual([['db', 'collaboration', 'input', 'observation?']])
+    ).toEqual([['db', 'collaboration', 'recoveryEvents', 'input', 'observation?']])
     expect(
-      parameterTypes(ARCHIVE, text(ARCHIVE), 'createDrizzleTaskArchiveMaintenanceCommand', 2),
+      parameterTypes(ARCHIVE, text(ARCHIVE), 'createDrizzleTaskArchiveMaintenanceCommand', 3),
     ).toEqual([
       "{readonlycontent:TaskArchiveContentPortreadonlylocations?:TaskArchiveContentBinding['locations']}",
     ])
@@ -425,6 +425,7 @@ describe('RFC-526 ③ 装配处的显式构造', () => {
       [
         'client',
         'closure.collaborationReads.archive',
+        'closure.recoveryEvents',
         'effects.taskArchive',
         'createObservationArchiveParticipant(client)',
       ],

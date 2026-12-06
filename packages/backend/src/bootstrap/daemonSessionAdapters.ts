@@ -22,7 +22,7 @@ import type { DaemonApplicationInput } from './daemonApplication'
 import { DAEMON_GENERATION } from '@/platform/execution/daemonGeneration'
 import { fileSnapshotTrackerOf } from '@/platform/persistence/sessionTables'
 import { openSqliteMaintenanceAdmissionStore } from '@/platform/persistence/sqlite/maintenanceAdmissionStore'
-import { createMaintenanceRunStore } from '@/platform/persistence/maintenanceRunStore'
+import { createMaintenanceRunStore } from '@/modules/system-operations/composition/maintenanceRunStore'
 import type { createMaintenanceService } from '@/platform/background/maintenanceService'
 import type { startMaintenanceWorkerSupervisor } from '@/platform/background/maintenanceWorkerSupervisor'
 import type { StatisticsReadWorkerDatabase } from '@/modules/run-observability/composition/runObservation'
@@ -91,14 +91,18 @@ export const DAEMON_SESSION_ADAPTERS: {
       provider: 'sqlite',
       // RFC-539: the checkpoint skips while a whole-file snapshot of the session's own database is in flight.
       fileSnapshotInFlight: fileSnapshotTrackerOf(db).inFlight,
+      // RFC-665: the run store is system operations' (the owner of `maintenance_runs`); the platform opens the connection.
       openAdmissionStore: (current) =>
-        openSqliteMaintenanceAdmissionStore({
-          dbPath,
-          migrationsFolder,
-          synchronous: current.sqliteSynchronous,
-          pageCacheMib: current.sqlitePageCacheMib,
-          mmapMib: current.sqliteMmapMib,
-        }),
+        openSqliteMaintenanceAdmissionStore(
+          {
+            dbPath,
+            migrationsFolder,
+            synchronous: current.sqliteSynchronous,
+            pageCacheMib: current.sqlitePageCacheMib,
+            mmapMib: current.sqliteMmapMib,
+          },
+          createMaintenanceRunStore,
+        ),
       databaseInit: (current) => ({
         dbPath,
         migrationsFolder,

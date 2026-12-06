@@ -20,6 +20,7 @@ import { createNodeRunMintParticipantInTx } from '@/modules/task-execution/infra
 import { setNodeRunStatusTx } from '@/modules/task-execution/infrastructure/nodeRunLifecycleTransition'
 import { createHumanGatePersistenceParticipantInTx } from '@/modules/task-execution/infrastructure/humanGatePersistenceParticipant'
 import { createTaskRecoveryOperations } from '@/modules/task-execution/infrastructure/taskRecoveryOperations'
+import { createRecoveryEventRows } from '@/modules/system-operations/composition/recoveryEventRows'
 import { taskAggregateWrite } from '@/modules/task-execution/infrastructure/taskDefinitionWriteParticipant'
 import { encodeLineageSlotPath } from '@/modules/task-execution/domain/executionIntent'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -165,7 +166,11 @@ describeEachProvider('RFC-633 task-execution fact changes', (harness) => {
   test('the lifecycle alert writer announces opened and resolved alerts', async () => {
     await seedTask(harness.db)
     const sink = attach(harness.db)
-    const operations = createTaskRecoveryOperations(harness.db, {} as never)
+    const operations = createTaskRecoveryOperations(
+      harness.db,
+      {} as never,
+      createRecoveryEventRows,
+    )
     await operations.reconcileStuckAlerts({
       taskIds: [TASK_ID],
       ownedRules: ['S1'],

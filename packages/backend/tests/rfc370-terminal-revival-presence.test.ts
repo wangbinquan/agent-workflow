@@ -152,6 +152,7 @@ describeEachProvider('RFC-370 terminal revival selected presence', (harness) => 
         historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
         collaborationReads: o2Ports(harness.db).collaborationReads,
         activeUsers: o2Ports(harness.db).memberAdmission.activeUsers,
+        recoveryEvents: o2Ports(harness.db).recoveryEvents,
         ...{
           workspacePresence: presence,
         },

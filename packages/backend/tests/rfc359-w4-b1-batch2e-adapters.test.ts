@@ -111,7 +111,7 @@ function operationsFor(db: PersistenceDb): {
 } {
   const { mutations, calls } = recordingMutations()
   return {
-    operations: createTaskRecoveryOperations(db, mutations, {
+    operations: createTaskRecoveryOperations(db, mutations, o2Ports(db).recoveryEvents, {
       ...o2Ports(db).collaborationReads,
       activeUsers: o2Ports(db).memberAdmission.activeUsers,
     }),

@@ -112,6 +112,7 @@ async function seedClaimedOwner(
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
       collaborationReads: o2Ports(db).collaborationReads,
       activeUsers: o2Ports(db).memberAdmission.activeUsers,
+      recoveryEvents: o2Ports(db).recoveryEvents,
     }),
   })
   return { token, context }
@@ -239,6 +240,7 @@ describeEachProvider('RFC-359 W4-B1 批 2d —— 人工门 continuation pre-dri
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
         collaborationReads: o2Ports(db).collaborationReads,
         activeUsers: o2Ports(db).memberAdmission.activeUsers,
+        recoveryEvents: o2Ports(db).recoveryEvents,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
       }),
       ...composeGateContinuationSupport({
@@ -266,6 +268,7 @@ describeEachProvider('RFC-359 W4-B1 批 2d —— 人工门 continuation pre-dri
           historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
           collaborationReads: o2Ports(db).collaborationReads,
           activeUsers: o2Ports(db).memberAdmission.activeUsers,
+          recoveryEvents: o2Ports(db).recoveryEvents,
         }),
       }),
       signal: new AbortController().signal,

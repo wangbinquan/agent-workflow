@@ -207,6 +207,7 @@ describeEachProvider('RFC-349 child execution launch commit boundary', (harness)
         historyRestrictions: epoch2RuntimeTestPorts(fixture.db).historyRestrictions,
         collaborationReads: o2Ports(fixture.db).collaborationReads,
         activeUsers: o2Ports(fixture.db).memberAdmission.activeUsers,
+        recoveryEvents: o2Ports(fixture.db).recoveryEvents,
       })
       const executionModule = createProviderTaskExecutionModule({
         daemonGeneration: 'daemon-child-test',
@@ -442,6 +443,7 @@ describeEachProvider('RFC-349 child execution launch commit boundary', (harness)
       historyRestrictions: epoch2RuntimeTestPorts(fixture.db).historyRestrictions,
       collaborationReads: o2Ports(fixture.db).collaborationReads,
       activeUsers: o2Ports(fixture.db).memberAdmission.activeUsers,
+      recoveryEvents: o2Ports(fixture.db).recoveryEvents,
     })
     const executionModule = createProviderTaskExecutionModule({
       daemonGeneration: 'daemon-child-refusal-test',

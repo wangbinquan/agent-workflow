@@ -144,6 +144,7 @@ import { Paths } from '@/platform/configuration/installationPaths'
 import { composeDemoResourceCatalogSeedParticipant } from '@/modules/resource-catalog/composition/demoResourceCatalogSeed'
 import { composeCodeCapabilityDemoSeedParticipant } from '@/modules/code-capability/composition/demoSeed'
 import { composeLocalInstallationSeedCompletion } from '@/modules/system-operations/composition/installationSeedCompletion'
+import { createRecoveryEventRows } from '@/modules/system-operations/composition/recoveryEventRows'
 import type { createLogger } from '@/platform/logging/logger'
 import { TASKS_LIST_CHANNEL, tasksListBroadcaster } from '@/platform/websocket/broadcaster'
 import type { DatabaseMigrationModule } from '@/modules/system-operations/composition/databaseMigration'
@@ -750,9 +751,11 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
   })
   const taskIdleTimeoutOperations = composeTaskIdleTimeoutOperations({
     // RFC-654: committed gate decisions (human activity) are collaboration's facts.
+    // RFC-665: the reap audit lands in system operations' recovery events.
     persistence: createTaskIdleTimeoutPersistence(
       input.db,
       composeTaskRecoveryHumanGateFacts(input.db),
+      createRecoveryEventRows,
     ),
     cancelTask: (taskId, reason) =>
       taskExecutionProvider.cancellation.cancel({

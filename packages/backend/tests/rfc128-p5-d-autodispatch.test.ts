@@ -326,6 +326,7 @@ describeEachProvider('RFC-333 clarify decision transaction', (harness) => {
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
         collaborationReads: o2Ports(db).collaborationReads,
         activeUsers: o2Ports(db).memberAdmission.activeUsers,
+        recoveryEvents: o2Ports(db).recoveryEvents,
         intentId: intent.id,
         token: claimed.token,
         db,
@@ -340,6 +341,7 @@ describeEachProvider('RFC-333 clarify decision transaction', (harness) => {
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
         collaborationReads: o2Ports(db).collaborationReads,
         activeUsers: o2Ports(db).memberAdmission.activeUsers,
+        recoveryEvents: o2Ports(db).recoveryEvents,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
       }),
       ...composeGateContinuationSupport({
@@ -416,6 +418,7 @@ describeEachProvider('RFC-333 clarify decision transaction', (harness) => {
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
         collaborationReads: o2Ports(db).collaborationReads,
         activeUsers: o2Ports(db).memberAdmission.activeUsers,
+        recoveryEvents: o2Ports(db).recoveryEvents,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
       }),
       ...composeGateContinuationSupport({
@@ -437,6 +440,7 @@ describeEachProvider('RFC-333 clarify decision transaction', (harness) => {
           historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
           collaborationReads: o2Ports(db).collaborationReads,
           activeUsers: o2Ports(db).memberAdmission.activeUsers,
+          recoveryEvents: o2Ports(db).recoveryEvents,
           intentId: intent.id,
           token: claimed.token,
           db,

@@ -18,7 +18,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { archiveEvents } from './helpers/taskEventArchive'
 import { readArchivedEvents } from '../src/platform/background/eventsArchiveReader'
-import { readMaintenanceNumber } from '@/platform/persistence/maintenanceState'
+import { readMaintenanceNumber } from '@/modules/system-operations/infrastructure/maintenanceState'
 import { asc, count, max } from 'drizzle-orm'
 
 type Db = PersistenceDb

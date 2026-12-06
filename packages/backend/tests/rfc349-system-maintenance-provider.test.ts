@@ -1,6 +1,6 @@
 import { createEpoch2PostgresqlMetadata } from './helpers/epoch2PostgresqlMetadata'
 import { composeRetentionSweepPhases } from '@/bootstrap/retentionSweepPhases'
-import { createTaskNodeEventArchiveStore } from '@/modules/task-execution/composition'
+import { composeEventsArchiveStore } from '@/bootstrap/eventsArchiveStore'
 // RFC-349 T5/T6 — maintenance admission/lease transitions are Promise ports
 // and PostgreSQL writes share the live-generation transaction fence.
 // RFC-395 BF-D27: AF-D1 fences mutations and caches the first-write marker after commit.
@@ -9,7 +9,7 @@ import { withNativeTransactions } from './helpers/nativeTransactions'
 import { MAINTENANCE_WORKER_ENTRY } from '@/bootstrap/maintenanceWorkerEntries'
 import { describe, expect, test } from 'bun:test'
 
-import { createMaintenanceRunStore } from '@/platform/persistence/maintenanceRunStore'
+import { createMaintenanceRunStore } from '@/modules/system-operations/infrastructure/maintenanceRunStore'
 import { runRetentionSweepSlice } from '@/platform/persistence/sqlite/systemMaintenanceRetention'
 import { createEventsArchiveMaintenanceCommand } from '@/platform/background/eventsArchiveMaintenance'
 import { createTaskStatusCounts } from '@/modules/task-execution/composition'
@@ -433,7 +433,7 @@ describe('RFC-349 PostgreSQL maintenance persistence', () => {
       providerPool: () => pool,
       async close() {},
     }
-    const store = createTaskNodeEventArchiveStore(
+    const store = composeEventsArchiveStore(
       createPostgresqlDatabaseClient(runtime, { liveSchema: persistenceSchemaBinding }),
     )
 

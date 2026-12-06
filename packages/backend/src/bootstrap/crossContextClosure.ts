@@ -30,6 +30,7 @@ import {
   createTaskMembershipSeedParticipantInTx,
 } from '@/modules/collaboration/composition'
 import { createActiveUserReads } from '@/modules/identity-access/composition/activeUserReads'
+import { createRecoveryEventRows } from '@/modules/system-operations/composition/recoveryEventRows'
 import {
   composeReviewUpstreamAgents,
   composeCollaborationTaskRolePolicy,
@@ -70,6 +71,9 @@ export function composeCrossContextClosure(
     }),
     upstreamAgents: composeReviewUpstreamAgents(db),
     taskLock: composeHumanGateTaskLockPort,
+    // RFC-665: system operations' recovery event rows, as a factory reference (task execution binds the handle it holds —
+    // its root handle for the audit and the history, the archive's snapshot); both roots' persistence and archive take it.
+    recoveryEvents: createRecoveryEventRows,
   }
 }
 

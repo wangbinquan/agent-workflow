@@ -123,26 +123,6 @@
       "removeWhen": "RFC-294 S15（存量用例归位）：taskRouteOperations.ts 迁入 application 时改经 collaboration 的端口，删除此站点。"
     },
     {
-      "table": "maintenanceState",
-      "owner": "system-operations",
-      "file": "development-automation/infrastructure/cutoverStore.ts",
-      "module": "development-automation",
-      "tableId": "maintenance_state",
-      "kind": "other",
-      "why": "development-automation/infrastructure/cutoverStore.ts 仍依赖 maintenance_state；development-automation → system-operations 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-294 S17 第 9 批（维护状态存储）：维护水位的读写改经 system-operations 的 owner 端口，移除此站点。"
-    },
-    {
-      "table": "maintenanceState",
-      "owner": "system-operations",
-      "file": "development-automation/infrastructure/migrationAssets.ts",
-      "module": "development-automation",
-      "tableId": "maintenance_state",
-      "kind": "other",
-      "why": "development-automation/infrastructure/migrationAssets.ts 仍依赖 maintenance_state；development-automation → system-operations 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-294 S17 第 9 批（维护状态存储）：维护水位的读写改经 system-operations 的 owner 端口，移除此站点。"
-    },
-    {
       "table": "mcpRuntimeTestSessions",
       "owner": "resource-catalog",
       "file": "identity-access/infrastructure/userAccessPersistence.ts",
@@ -171,36 +151,6 @@
       "kind": "other",
       "why": "intent/infrastructure/intentApplyArtifactLifecycle.ts 的应用 journal 中插件与技能版本的事务清理仍使用 plugins；需要专用结果合同及事务/排序等价性用例，不能只把原始表行从 public 透出。",
       "removeWhen": "RFC-294 S17 第 10 批（单条跨越）：改经 resource-catalog 的 public 查询或 tx-bound participant 后删除此站点。"
-    },
-    {
-      "table": "recoveryEvents",
-      "owner": "system-operations",
-      "file": "task-execution/infrastructure/taskArchiveContentCoordinator.ts",
-      "module": "task-execution",
-      "tableId": "recovery_events",
-      "kind": "other",
-      "why": "task-execution/infrastructure/taskArchiveContentCoordinator.ts 仍依赖 recovery_events；task-execution → system-operations 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-294 S17 第 9 批（恢复事件日志）：恢复事件的读写改经 system-operations 的 owner 端口（与 W9-E 协调），移除此站点。"
-    },
-    {
-      "table": "recoveryEvents",
-      "owner": "system-operations",
-      "file": "task-execution/infrastructure/taskIdleTimeoutPersistence.ts",
-      "module": "task-execution",
-      "tableId": "recovery_events",
-      "kind": "other",
-      "why": "task-execution/infrastructure/taskIdleTimeoutPersistence.ts 仍依赖 recovery_events；task-execution → system-operations 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-294 S17 第 9 批（恢复事件日志）：恢复事件的读写改经 system-operations 的 owner 端口（与 W9-E 协调），移除此站点。"
-    },
-    {
-      "table": "recoveryEvents",
-      "owner": "system-operations",
-      "file": "task-execution/infrastructure/taskRecoveryOperations.ts",
-      "module": "task-execution",
-      "tableId": "recovery_events",
-      "kind": "other",
-      "why": "task-execution/infrastructure/taskRecoveryOperations.ts 仍依赖 recovery_events；task-execution → system-operations 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-294 S17 第 9 批（恢复事件日志）：恢复事件的读写改经 system-operations 的 owner 端口（与 W9-E 协调），移除此站点。"
     },
     {
       "table": "resourceGrants",

@@ -16,7 +16,7 @@ import {
   startMaintenanceWorkerSupervisor,
   type MaintenanceWorkerSupervisor,
 } from '@/platform/background/maintenanceWorkerSupervisor'
-import { createMaintenanceRunStore } from '@/platform/persistence/maintenanceRunStore'
+import { createMaintenanceRunStore } from '@/modules/system-operations/infrastructure/maintenanceRunStore'
 import { describeEachProvider } from './helpers/eachProvider'
 import { openProviderMaintenanceWorkerDatabase } from './helpers/providerMaintenanceWorker'
 import { MIGRATIONS } from './migration-freeze'

@@ -232,6 +232,8 @@ export function composeDaemonTaskExecutionModules<P extends DatabaseProvider>(
     activeUsers: closure.memberAdmission.activeUsers,
     workspacePresence: observation.workspacePresence,
     terminalWorkspacePrune: input.terminalWorkspacePrune,
+    // RFC-665: system operations' recovery event rows (the recovery audit and its history).
+    recoveryEvents: closure.recoveryEvents,
   })
   // RFC-533: the session's child-task budget, next to its permit registry: the child-call nodes get it through the run
   // options; the session's lifecycle consumer and the settings hot apply call the same one.
@@ -375,6 +377,7 @@ export function composeDaemonTaskExecutionModules<P extends DatabaseProvider>(
     createWorkflowExecutionQueries,
     historyRestrictions: input.historyRestrictions,
     archiveCollaboration: closure.collaborationReads.archive,
+    archiveRecoveryEvents: closure.recoveryEvents,
     clarifyNav: closure.collaborationReads.clarifyNav,
     persistence,
     execution: input.adapters.execution(persistence),

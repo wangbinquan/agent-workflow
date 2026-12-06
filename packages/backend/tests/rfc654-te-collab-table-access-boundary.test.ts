@@ -26,6 +26,7 @@ import {
 } from '@/modules/collaboration/composition'
 import { createTaskExecutionPersistence } from '@/modules/task-execution/composition/taskExecutionPersistence'
 import { createActiveUserReads } from '@/modules/identity-access/composition/activeUserReads'
+import { createRecoveryEventRows } from '@/modules/system-operations/composition/recoveryEventRows'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
@@ -188,7 +189,8 @@ describe('RFC-654 — the twelve task-execution ↔ collaboration crossings stay
     )
     // #12: the daemon's idle-timeout reaper reads committed decisions through collaboration's facts.
     expect(read('packages/backend/src/bootstrap/daemonApplication.ts')).toMatch(
-      /createTaskIdleTimeoutPersistence\(\s*input\.db,\s*composeTaskRecoveryHumanGateFacts\(input\.db\),\s*\)/,
+      // RFC-665: system operations' recovery event rows (the reap audit) follow as the third argument.
+      /createTaskIdleTimeoutPersistence\(\s*input\.db,\s*composeTaskRecoveryHumanGateFacts\(input\.db\),\s*createRecoveryEventRows,\s*\)/,
     )
     // #8: collaboration finds the review gate in its own documents and asks task-execution only for the owner.
     const review = read(`${SRC}collaboration/application/reviewNodeReviewers.ts`)
@@ -581,6 +583,7 @@ describeEachProvider(
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         collaborationReads: composeTaskCollaborationReads(db, taskExecutionParticipants),
         activeUsers: createActiveUserReads,
+        recoveryEvents: createRecoveryEventRows,
       })
       const composedDrive = await composed.drive.load(taskA)
       expect(byUser(composedDrive?.collaborators ?? [])).toEqual(byUser(await rowsOracle(taskA)))

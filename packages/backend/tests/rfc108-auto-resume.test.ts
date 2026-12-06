@@ -84,6 +84,7 @@ describeEachProvider('RFC-108 T18 — boot auto-resume', (harness) => {
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
       collaborationReads: o2Ports(db).collaborationReads,
       activeUsers: o2Ports(db).memberAdmission.activeUsers,
+      recoveryEvents: o2Ports(db).recoveryEvents,
     }).recoveryAdministration
     const resumedCalls: string[] = []
     const res = await autoResumeInterruptedTasks({
@@ -121,6 +122,7 @@ describeEachProvider('RFC-108 T18 — boot auto-resume', (harness) => {
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
       collaborationReads: o2Ports(db).collaborationReads,
       activeUsers: o2Ports(db).memberAdmission.activeUsers,
+      recoveryEvents: o2Ports(db).recoveryEvents,
     }).recoveryAdministration
     const res = await autoResumeInterruptedTasks({
       operations,
@@ -144,6 +146,7 @@ describeEachProvider('RFC-108 T18 — boot auto-resume', (harness) => {
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
       collaborationReads: o2Ports(db).collaborationReads,
       activeUsers: o2Ports(db).memberAdmission.activeUsers,
+      recoveryEvents: o2Ports(db).recoveryEvents,
     }).recoveryAdministration
     // Trip the breaker for `a` (4 attempts > maxPerWindow 3 → suspended).
     for (let i = 0; i < 4; i++) {
@@ -177,6 +180,7 @@ describeEachProvider('RFC-108 T18 — boot auto-resume', (harness) => {
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
       collaborationReads: o2Ports(db).collaborationReads,
       activeUsers: o2Ports(db).memberAdmission.activeUsers,
+      recoveryEvents: o2Ports(db).recoveryEvents,
     }).recoveryAdministration
     const res = await autoResumeInterruptedTasks({
       operations,

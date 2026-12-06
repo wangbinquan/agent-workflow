@@ -16,7 +16,7 @@ import {
   type MaintenanceWorkerRejectionEvent,
 } from '@/platform/background/maintenanceWorkerErrorBoundary'
 import { startMaintenanceWorkerSupervisor } from '@/platform/background/maintenanceWorkerSupervisor'
-import { createMaintenanceRunStore } from '@/platform/persistence/maintenanceRunStore'
+import { createMaintenanceRunStore } from '@/modules/system-operations/infrastructure/maintenanceRunStore'
 import { MIGRATIONS } from './migration-freeze'
 
 const roots: string[] = []

@@ -30,6 +30,7 @@ import {
 } from './helpers/developmentAutomation'
 import { evidenceArtifactsWith } from './helpers/evidenceSelections'
 import { EvidenceStore } from '@/modules/development-automation/infrastructure/local/fileEvidenceStore'
+import { createMaintenanceStateStore } from '@/modules/system-operations/composition/maintenanceState'
 
 const roots: string[] = []
 const identityRuntimes: ReturnType<typeof createIdentityAccessRuntime>[] = []
@@ -207,6 +208,7 @@ describeEachProvider('RFC-370 selected Mission evidence contents', (harness) => 
       repositoryBaselines: createFileRepositoryBaselineEffectsFactory(),
       db: harness.db,
       repositories: createRepositoryIdentityQueries(harness.db),
+      maintenanceState: createMaintenanceStateStore(harness.db),
       automation,
       admissionLookup: fx.lookup,
       mrEffects,

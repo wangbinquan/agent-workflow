@@ -192,6 +192,7 @@ async function seedOwnedSiblingAskers(db: PersistenceDb, taskId: string) {
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
       collaborationReads: o2Ports(db).collaborationReads,
       activeUsers: o2Ports(db).memberAdmission.activeUsers,
+      recoveryEvents: o2Ports(db).recoveryEvents,
       intentId: intent.intentId,
       token: claimed.token,
       db,

@@ -36,6 +36,7 @@ import type { DaemonIntegrationModules } from './integration'
 
 import type { DeploymentSelections } from '../deploymentProfile'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/composition'
+import { createMaintenanceStateStore } from '@/modules/system-operations/composition/maintenanceState'
 export interface DaemonDevelopmentAutomationInput {
   readonly db: PersistenceDb
   readonly appHome: string
@@ -163,6 +164,8 @@ export function composeDaemonDevelopmentAutomationModules(input: DaemonDevelopme
     repositoryClaimKeys: repository.developmentCodeHost.claimKeys,
     admissionLookup,
     repositories,
+    // RFC-665: system operations' maintenance state on the root handle (the cutover phase, the migration report).
+    maintenanceState: createMaintenanceStateStore(db),
     automation,
     legacyAdmissionsEnabled: createLegacyMissionAdmissionsEnabledQuery(writerCutover),
   })

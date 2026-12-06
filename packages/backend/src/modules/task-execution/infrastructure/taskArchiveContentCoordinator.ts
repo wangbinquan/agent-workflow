@@ -14,6 +14,7 @@ import {
 } from '@/platform/content/infrastructure/contentStore'
 import { lockTaskAggregateRoots } from './taskDefinitionWriteParticipant'
 import type { TaskArchiveCollaborationSectionsPort } from '../application/ports/taskArchiveSections'
+import type { TaskRecoveryEventRowsFactory } from '../application/ports/taskRecoveryEvents'
 import type { TaskArchiveTaskSection } from '@/platform/contracts/taskArchive'
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
 import type {
@@ -99,6 +100,11 @@ const MAX_TREE_DEPTH = 64
 const TERMINAL = TERMINAL_TASK_STATUSES
 
 type ArchiveReader = PersistenceDb | PersistenceTx
+/** The section readers one archive uses: task execution's own (system operations' recovery events in it) and collaboration's. */
+interface ArchiveSectionReaders {
+  readonly task: TaskArchiveTaskSectionReader
+  readonly collaboration: TaskArchiveCollaborationSectionsPort
+}
 type ArchiveOptions = TaskArchiveMaintenanceOptions & {
   readonly source?: 'sweep' | 'manual'
   /** RFC-633 §7.3: the run statistics projection's half of the archive (absent: none). */
@@ -246,8 +252,12 @@ async function writeJsonl(
  * lineage 表是软引用，必须按每一种可能的 task / effect 锚各查一遍（RFC-328 D12）。
  *
  * 键序进 manifest 的 `rows`，`rows` 又进 digest —— **不要重排**。
+ *
+ * RFC-665：`recovery_events` 归 system-operations，这一段经端口在同一个快照事务上读（语句原样搬过去，分块不变）。
  */
-export function createTaskArchiveTaskSectionReader(): TaskArchiveTaskSectionReader {
+export function createTaskArchiveTaskSectionReader(
+  recoveryEvents: TaskRecoveryEventRowsFactory,
+): TaskArchiveTaskSectionReader {
   return {
     async load(db, taskIds): Promise<TaskArchiveTaskSection> {
       const byTask = <T>(load: (ids: string[]) => Promise<T[]>) => chunkedAll(taskIds, load)
@@ -323,10 +333,9 @@ export function createTaskArchiveTaskSectionReader(): TaskArchiveTaskSectionRead
               .from(lifecycleAlerts)
               .where(inArray(lifecycleAlerts.taskId, ids))
           }),
-          recovery_events: await byTask(async (ids) => {
-            const { recoveryEvents } = tablesOf(db)
-            return await db.select().from(recoveryEvents).where(inArray(recoveryEvents.taskId, ids))
-          }),
+          recovery_events: await byTask(async (ids) => [
+            ...(await recoveryEvents(db).listForTasks(ids)),
+          ]),
           workgroup_task_state: await byTask(async (ids) => {
             const { workgroupTaskState } = tablesOf(db)
             return await db
@@ -530,12 +539,12 @@ export function createTaskArchiveNodeRunSectionReader(): TaskArchiveNodeRunSecti
 
 async function loadArchiveRows(
   db: PersistenceDb,
-  collaboration: TaskArchiveCollaborationSectionsPort,
+  readers: ArchiveSectionReaders,
   taskIds: readonly string[],
 ): Promise<Readonly<Record<string, readonly unknown[]>>> {
-  const task = await createTaskArchiveTaskSectionReader().load(db, taskIds)
+  const task = await readers.task.load(db, taskIds)
   const runs = await createTaskArchiveNodeRunSectionReader().load(db, taskIds)
-  const collaborationSection = await collaboration.load(db, taskIds)
+  const collaborationSection = await readers.collaboration.load(db, taskIds)
   const sections = { task, nodeRuns: runs, collaboration: collaborationSection }
   const rows: Record<string, readonly unknown[]> = {}
   for (const section of ['task', 'nodeRuns', 'collaboration'] as const) {
@@ -602,7 +611,7 @@ async function finalizeDatabase(
  */
 async function archiveClaimed(
   db: PersistenceDb,
-  collaboration: TaskArchiveCollaborationSectionsPort,
+  readers: ArchiveSectionReaders,
   maintenance: TerminalMaintenanceStore,
   rootTaskId: string,
   taskIds: readonly string[],
@@ -621,7 +630,7 @@ async function archiveClaimed(
   await content.createDirectory(content.resolve(tmpDir, 'db'))
 
   const { rows, claimRow, memberRows } = await databaseSessionFor(db).snapshotRead(async (tx) => {
-    const rows = await loadArchiveRows(tx, collaboration, taskIds)
+    const rows = await loadArchiveRows(tx, readers, taskIds)
     const { taskExecutionMaintenanceClaims: claims, taskExecutionMaintenanceMembers: members } =
       tablesOf(tx)
     const [claimRow] = await tx
@@ -690,7 +699,7 @@ async function archiveClaimed(
   const ioClaim = await maintenance.transition({ claim: initialClaim, to: 'io-complete', now })
   const finalized = await finalizeDatabase(
     db,
-    collaboration,
+    readers.collaboration,
     rootTaskId,
     taskIds,
     ioClaim,
@@ -715,7 +724,7 @@ async function archiveClaimed(
  */
 async function archiveTree(
   db: PersistenceDb,
-  collaboration: TaskArchiveCollaborationSectionsPort,
+  readers: ArchiveSectionReaders,
   maintenance: TerminalMaintenanceStore,
   rootTaskId: string,
   options: ArchiveOptions,
@@ -738,7 +747,7 @@ async function archiveTree(
   })
   return await archiveClaimed(
     db,
-    collaboration,
+    readers,
     maintenance,
     rootTaskId,
     taskIds,
@@ -778,7 +787,7 @@ function parseArchiveCleanupPlan(value: string): ArchiveCleanupPlanV2 | null {
  */
 async function recoverClaimedArchives(
   db: PersistenceDb,
-  collaboration: TaskArchiveCollaborationSectionsPort,
+  readers: ArchiveSectionReaders,
   maintenance: TerminalMaintenanceStore,
   options: ArchiveOptions,
   content: TaskArchiveContentPort,
@@ -830,7 +839,7 @@ async function recoverClaimedArchives(
       if (!rootExists) continue
       await archiveClaimed(
         db,
-        collaboration,
+        readers,
         maintenance,
         item.rootTaskId,
         members,
@@ -861,7 +870,7 @@ async function recoverClaimedArchives(
       claim = rootExists
         ? await finalizeDatabase(
             db,
-            collaboration,
+            readers.collaboration,
             item.rootTaskId,
             members,
             claim,
@@ -914,7 +923,7 @@ async function writeArchiveAudit(
 
 async function archiveCandidates(
   db: PersistenceDb,
-  collaboration: TaskArchiveCollaborationSectionsPort,
+  readers: ArchiveSectionReaders,
   maintenance: TerminalMaintenanceStore,
   candidates: readonly TreeCandidate[],
   options: ArchiveOptions,
@@ -925,7 +934,7 @@ async function archiveCandidates(
   for (const candidate of candidates) {
     try {
       archived.push(
-        await archiveTree(db, collaboration, maintenance, candidate.rootTaskId, options, content),
+        await archiveTree(db, readers, maintenance, candidate.rootTaskId, options, content),
       )
     } catch (error) {
       // 落盘失败（磁盘满 / 权限）⇒ 库内不删，留待下一轮；不阻塞其它树。
@@ -948,10 +957,16 @@ async function archiveCandidates(
 export function createTaskArchiveContentCoordinator(
   db: PersistenceDb,
   collaboration: TaskArchiveCollaborationSectionsPort,
+  /** RFC-665: system operations' recovery event rows (the task section's `recovery_events`), required. */
+  recoveryEvents: TaskRecoveryEventRowsFactory,
   content: TaskArchiveContentPort,
   observation?: TaskArchiveObservationPort,
 ): TaskArchiveMaintenanceCommand {
   const maintenance: TerminalMaintenanceStore = new DrizzleTerminalMaintenancePersistence(db)
+  const readers: ArchiveSectionReaders = Object.freeze({
+    task: createTaskArchiveTaskSectionReader(recoveryEvents),
+    collaboration,
+  })
   const readiness = (preview: boolean): ArchiveReadiness | undefined =>
     observation === undefined ? undefined : { observation, preview }
   const withObservation = observation === undefined ? {} : { observation }
@@ -964,7 +979,7 @@ export function createTaskArchiveContentCoordinator(
       if (!config.enabled || config.retentionDays <= 0) return { archived: [], skipped: 0 }
       const now = options.now ?? Date.now()
       const effective = { ...options, now, source: 'sweep' as const, ...withObservation }
-      await recoverClaimedArchives(db, collaboration, maintenance, effective, content)
+      await recoverClaimedArchives(db, readers, maintenance, effective, content)
       const candidates = await findArchivableTrees(
         db,
         now - config.retentionDays * 86_400_000,
@@ -973,7 +988,7 @@ export function createTaskArchiveContentCoordinator(
       )
       const { archived, skipped } = await archiveCandidates(
         db,
-        collaboration,
+        readers,
         maintenance,
         candidates,
         effective,
@@ -1023,7 +1038,7 @@ export function createTaskArchiveContentCoordinator(
     ): Promise<TaskArchiveSweepReceipt> {
       const now = input.now ?? options.now ?? Date.now()
       const effective = { ...options, now, source: 'manual' as const, ...withObservation }
-      await recoverClaimedArchives(db, collaboration, maintenance, effective, content)
+      await recoverClaimedArchives(db, readers, maintenance, effective, content)
       const candidates = await findArchivableTrees(
         db,
         now - input.retentionDays * 86_400_000,
@@ -1032,7 +1047,7 @@ export function createTaskArchiveContentCoordinator(
       )
       const { archived, skipped } = await archiveCandidates(
         db,
-        collaboration,
+        readers,
         maintenance,
         candidates,
         effective,
@@ -1052,7 +1067,7 @@ export function createTaskArchiveContentCoordinator(
     async recover(options: TaskArchiveMaintenanceOptions): Promise<TaskArchiveRecoveryReceipt> {
       const claims = await recoverClaimedArchives(
         db,
-        collaboration,
+        readers,
         maintenance,
         { ...options, ...withObservation },
         content,

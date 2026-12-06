@@ -115,8 +115,12 @@ describe('RFC-338 maintenance architecture', () => {
     expect(readBackend('src/platform/persistence/sqlite/maintenanceAdmissionStore.ts')).toContain(
       "journalMode: 'preserve'",
     )
-    expect(readBackend('src/bootstrap/daemonSessionAdapters.ts')).toContain(
-      'openSqliteMaintenanceAdmissionStore({',
+    // RFC-665: bootstrap also hands the platform system operations' run store factory (the store's owner).
+    expect(readBackend('src/bootstrap/daemonSessionAdapters.ts').replace(/\s+/g, '')).toContain(
+      'openSqliteMaintenanceAdmissionStore({dbPath,',
+    )
+    expect(readBackend('src/bootstrap/daemonSessionAdapters.ts').replace(/\s+/g, '')).toContain(
+      '},createMaintenanceRunStore,)',
     )
     expect(service).toContain('recoverTurnIds: bootIntentTurnIds')
     expect(service).not.toContain('recoverTurns: true')

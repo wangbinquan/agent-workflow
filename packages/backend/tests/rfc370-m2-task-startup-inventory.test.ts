@@ -238,6 +238,7 @@ describeEachProvider('RFC-370 Task startup inventory stream', (harness) => {
               historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
               collaborationReads: o2Ports(db).collaborationReads,
               activeUsers: o2Ports(db).memberAdmission.activeUsers,
+              recoveryEvents: o2Ports(db).recoveryEvents,
             }),
             observationInvocations: composeRunObservationCalls(db),
             memoryInjectionQueries: sqliteMemoryInjectionQueries(db),

@@ -1,5 +1,9 @@
 // RFC-338 / RFC-359 W8 —— 维护 run 的耐久准入 + 租约存储：**一份实现，两个 provider 共用**。
 //
+// RFC-665（RFC-294 S17 第 9 批）：从 `platform/persistence/maintenanceRunStore.ts` 原样迁入 owner（system-operations 拥有
+// `maintenance_runs`）。平台的调度与 Worker 只认平台声明的 `MaintenanceRunStore` 端口；构造点都在 bootstrap
+// （`maintenanceWorkerGraph.ts`、`daemonSessionAdapters.ts`），SQLite 准入连接经 `MaintenanceRunStoreFactory` 收这个工厂。
+//
 // # 语义（RFC-338 起不变）
 //
 // 认领之后的每一次状态迁移都带**精确的租约 token** 作围栏：一个崩掉 / 被顶替的 Worker 迟到的

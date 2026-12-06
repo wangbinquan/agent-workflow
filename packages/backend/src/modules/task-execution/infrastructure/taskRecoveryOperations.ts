@@ -10,6 +10,7 @@ import type {
   TaskRecoveryHumanGateFactsPort,
 } from '../composition/required-ports'
 import type { TaskActiveUserReadsFactory } from '../application/ports/taskMemberAdmission'
+import type { TaskRecoveryEventRowsFactory } from '../application/ports/taskRecoveryEvents'
 import { taskReadColumns } from './taskRepositorySql'
 // RFC-359 W4-B1 批 2e —— 任务恢复读 / 写：一份实现，两个 provider 共用。
 //
@@ -543,6 +544,8 @@ export type TaskRecoveryReadPorts = Readonly<
 export function createTaskRecoveryOperations(
   db: PersistenceDb,
   mutations: TaskRecoveryMutationOperations,
+  /** RFC-665: system operations' recovery event rows (required), bound here to this handle. */
+  recoveryEvents: TaskRecoveryEventRowsFactory,
   reads?: TaskRecoveryReadPorts,
 ): TaskRecoveryOperations {
   const requireReads = (): TaskRecoveryReadPorts => {
@@ -552,8 +555,7 @@ export function createTaskRecoveryOperations(
   }
   const operations: TaskRecoveryOperations = {
     async recordEvent(input: RecordTaskRecoveryEventInput): Promise<void> {
-      const { recoveryEvents } = tablesOf(db)
-      await insertOne(db, recoveryEvents, input)
+      await recoveryEvents(db).append(input)
       if (input.taskId !== null) taskFactsChangedAfterCommit(db, [input.taskId], 'transition')
     },
 
@@ -561,15 +563,7 @@ export function createTaskRecoveryOperations(
       taskId: string,
       limit: number,
     ): Promise<readonly TaskRecoveryEventRecord[]> {
-      const { recoveryEvents } = tablesOf(db)
-      return queryRows(
-        db
-          .select()
-          .from(recoveryEvents)
-          .where(eq(recoveryEvents.taskId, taskId))
-          .orderBy(desc(recoveryEvents.createdAt))
-          .limit(limit),
-      )
+      return await recoveryEvents(db).listForTask(taskId, limit)
     },
 
     async isAutoRecoverySuspended(taskId: string): Promise<boolean> {

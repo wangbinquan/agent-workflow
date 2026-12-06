@@ -22,7 +22,6 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 
 import { first } from '@/platform/persistence/queryHelpers'
 
-import { insertOne } from '@/platform/persistence/singleInsert'
 import { taskFactsChangedAfterCommit } from './taskFactChanges'
 import { and, desc, eq, inArray, isNull } from 'drizzle-orm'
 import { ulid } from 'ulid'
@@ -48,6 +47,7 @@ import type {
 } from '../application/ports/taskIdleTimeoutPersistence'
 import type { TaskActivityRecord } from '../domain/idleTimeoutPolicy'
 import type { TaskRecoveryHumanGateFactsPort } from '../composition/required-ports'
+import type { TaskRecoveryEventRowsFactory } from '../application/ports/taskRecoveryEvents'
 
 const log = createLogger('task-idle-timeout-persistence')
 
@@ -84,6 +84,8 @@ export function createTaskIdleTimeoutPersistence(
   db: TaskIdleTimeoutDb,
   /** RFC-654: committed gate decisions are collaboration's; they count as human activity. */
   humanGates: Pick<TaskRecoveryHumanGateFactsPort, 'committedDecisionTimes'>,
+  /** RFC-665: system operations' recovery event rows (the reap audit), required. */
+  recoveryEvents: TaskRecoveryEventRowsFactory,
 ): TaskIdleTimeoutPersistence {
   return Object.freeze({
     async listIdleCandidateRoots(limit: number): Promise<readonly string[]> {
@@ -234,8 +236,7 @@ export function createTaskIdleTimeoutPersistence(
     async recordReapAudit(input: IdleTimeoutAuditRecord): Promise<void> {
       bumpRecoveryCounter('idle-timeout-reap')
       try {
-        const { recoveryEvents } = tablesOf(db)
-        await insertOne(db, recoveryEvents, {
+        await recoveryEvents(db).append({
           id: ulid(),
           taskId: input.taskId,
           nodeRunId: null,

@@ -25,7 +25,7 @@ import {
   maintenanceJobSpec,
 } from '../packages/backend/src/platform/background/maintenanceCatalog'
 import { openDb } from '../packages/backend/src/db/client'
-import { createMaintenanceRunStore } from '../packages/backend/src/platform/persistence/maintenanceRunStore'
+import { createMaintenanceRunStore } from '../packages/backend/src/modules/system-operations/infrastructure/maintenanceRunStore'
 import {
   MaintenanceStatusSchema,
   type MaintenanceJobKey,

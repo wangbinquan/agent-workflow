@@ -1,4 +1,5 @@
 import type { TaskArchiveCollaborationSectionsPort } from '../application/ports/taskArchiveSections'
+import type { TaskRecoveryEventRowsFactory } from '../application/ports/taskRecoveryEvents'
 // RFC-370: select archive content at composition; both providers share the original coordinator.
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { TaskArchiveContentPort } from '../application/ports/taskArchiveContent'
@@ -47,6 +48,8 @@ export interface TaskArchiveContentBinding {
 export function createDrizzleTaskArchiveMaintenanceCommand(
   db: PersistenceDb,
   collaboration: TaskArchiveCollaborationSectionsPort,
+  /** RFC-665: system operations' recovery event rows, archived with the task section (required). */
+  recoveryEvents: TaskRecoveryEventRowsFactory,
   /** RFC-526: the deployment's archive binding (required; standalone: `{ content: createFileTaskArchiveContent() }`). */
   input: {
     readonly content: TaskArchiveContentPort
@@ -58,7 +61,13 @@ export function createDrizzleTaskArchiveMaintenanceCommand(
    */
   observation?: TaskArchiveObservationPort,
 ): TaskArchiveMaintenanceCommand {
-  const command = createTaskArchiveContentCoordinator(db, collaboration, input.content, observation)
+  const command = createTaskArchiveContentCoordinator(
+    db,
+    collaboration,
+    recoveryEvents,
+    input.content,
+    observation,
+  )
   if (input.locations === undefined) return command
   // Freeze the selected roots once. Request timestamps and archive policy remain caller-owned.
   const locations = Object.freeze({

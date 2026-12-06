@@ -9,7 +9,7 @@ import { MAINTENANCE_CATALOG_DIGEST } from '@/platform/background/maintenanceCat
 import { MAINTENANCE_PROTOCOL_VERSION } from '@/platform/background/maintenanceProtocol'
 import type { MaintenanceWorkerEffectsSelections } from '@/bootstrap/maintenanceWorkerEffects'
 import type { MaintenanceWorkerGraphFactory } from '@/platform/background/maintenanceWorkerRuntime'
-import { createMaintenanceRunStore } from '@/platform/persistence/maintenanceRunStore'
+import { createMaintenanceRunStore } from '@/modules/system-operations/infrastructure/maintenanceRunStore'
 import { describeEachProvider, type ProviderDatabaseHarness } from './helpers/eachProvider'
 import { openProviderMaintenanceWorkerDatabase } from './helpers/providerMaintenanceWorker'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'

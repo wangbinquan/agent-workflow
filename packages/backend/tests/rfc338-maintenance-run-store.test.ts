@@ -7,7 +7,7 @@
 
 import { expect, test } from 'bun:test'
 
-import { createMaintenanceRunStore } from '@/platform/persistence/maintenanceRunStore'
+import { createMaintenanceRunStore } from '@/modules/system-operations/infrastructure/maintenanceRunStore'
 import { describeEachProvider } from './helpers/eachProvider'
 
 describeEachProvider('RFC-338 durable maintenance run store', (harness) => {

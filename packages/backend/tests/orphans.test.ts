@@ -102,6 +102,7 @@ describeEachProvider('reapOrphanRuns', (harness) => {
         historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
         collaborationReads: o2Ports(h.db).collaborationReads,
         activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
+        recoveryEvents: o2Ports(h.db).recoveryEvents,
       }).recoveryAdministration,
     )
     expect(r).toEqual({ tasks: 0, runs: 0 })
@@ -117,6 +118,7 @@ describeEachProvider('reapOrphanRuns', (harness) => {
         historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
         collaborationReads: o2Ports(h.db).collaborationReads,
         activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
+        recoveryEvents: o2Ports(h.db).recoveryEvents,
       }).recoveryAdministration,
     )
     expect(r).toEqual({ tasks: 1, runs: 1 })
@@ -139,6 +141,7 @@ describeEachProvider('reapOrphanRuns', (harness) => {
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
           collaborationReads: o2Ports(h.db).collaborationReads,
           activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
+          recoveryEvents: o2Ports(h.db).recoveryEvents,
         }).recoveryAdministration,
         {
           killStaleRunProcessTree: async () => 'kill-failed',
@@ -176,6 +179,7 @@ describeEachProvider('reapOrphanRuns', (harness) => {
         historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
         collaborationReads: o2Ports(h.db).collaborationReads,
         activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
+        recoveryEvents: o2Ports(h.db).recoveryEvents,
       }).recoveryAdministration,
       {
         killStaleRunProcessTree: async (row) => {
@@ -223,6 +227,7 @@ describeEachProvider('reapOrphanRuns', (harness) => {
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
           collaborationReads: o2Ports(h.db).collaborationReads,
           activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
+          recoveryEvents: o2Ports(h.db).recoveryEvents,
         }).recoveryAdministration,
         {
           killStaleRunProcessTree: async () => 'kill-failed',
@@ -259,6 +264,7 @@ describeEachProvider('reapOrphanRuns', (harness) => {
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
           collaborationReads: o2Ports(h.db).collaborationReads,
           activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
+          recoveryEvents: o2Ports(h.db).recoveryEvents,
         }).recoveryAdministration,
         {
           killStaleRunProcessTree: async () => 'no-pid',

@@ -207,6 +207,7 @@ describeEachProvider('RFC-359 W7 —— 数字员工动作执行器组合根', (
       historyRestrictions: epoch2RuntimeTestPorts(asSqlite(harness.db)).historyRestrictions,
       collaborationReads: o2Ports(asSqlite(harness.db)).collaborationReads,
       activeUsers: o2Ports(asSqlite(harness.db)).memberAdmission.activeUsers,
+      recoveryEvents: o2Ports(asSqlite(harness.db)).recoveryEvents,
     })
     // 启动内核在本用例里永远不会被调用（只驱动读路径）；调用它是缺陷，所以直接抛。
     const launch = {

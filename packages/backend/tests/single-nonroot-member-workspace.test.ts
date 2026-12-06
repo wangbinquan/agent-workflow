@@ -295,6 +295,7 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
             historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
             collaborationReads: o2Ports(harness.db).collaborationReads,
             activeUsers: o2Ports(harness.db).memberAdmission.activeUsers,
+            recoveryEvents: o2Ports(harness.db).recoveryEvents,
           }),
         })
         const runId = ulid()
@@ -655,6 +656,7 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
             historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
             collaborationReads: o2Ports(harness.db).collaborationReads,
             activeUsers: o2Ports(harness.db).memberAdmission.activeUsers,
+            recoveryEvents: o2Ports(harness.db).recoveryEvents,
           }),
           log,
           workspacePresence: { exists: async (path: string) => existsSync(path) },

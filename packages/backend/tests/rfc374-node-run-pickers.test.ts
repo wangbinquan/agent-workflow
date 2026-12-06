@@ -490,6 +490,7 @@ describeEachProvider('RFC-374 selected persistence consumers', (harness) => {
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
         collaborationReads: o2Ports(db).collaborationReads,
         activeUsers: o2Ports(db).memberAdmission.activeUsers,
+        recoveryEvents: o2Ports(db).recoveryEvents,
       })
     const result = await resolveSchedulerRunRow({
       lifecycle: persistence.nodeRuns,
@@ -533,6 +534,7 @@ describeEachProvider('RFC-374 selected persistence consumers', (harness) => {
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
         collaborationReads: o2Ports(db).collaborationReads,
         activeUsers: o2Ports(db).memberAdmission.activeUsers,
+        recoveryEvents: o2Ports(db).recoveryEvents,
       }).recoveryAdministration,
       scope: { taskId },
     })

@@ -254,8 +254,9 @@ describe('RFC-658 — the owners are bound into every consumer', () => {
       /input\.collaboration\.inTransaction\(transaction\),\n\s*input\.seedMembers\(transaction\),\n/,
     )
     const persistence = read(`${MODULES}task-execution/composition/taskExecutionPersistence.ts`)
+    // RFC-665: system operations' recovery event rows follow the record as the fourth argument.
     expect(persistence).toMatch(
-      /createTaskRecoveryAdministration\(db, runtimeLifecycle, \{\n\s*recovery: dependencies\.collaborationReads\.recovery,\n\s*members: dependencies\.collaborationReads\.members,\n\s*activeUsers: dependencies\.activeUsers,\n\s*\}\)/,
+      /createTaskRecoveryAdministration\(\s*db,\s*runtimeLifecycle,\s*\{\n\s*recovery: dependencies\.collaborationReads\.recovery,\n\s*members: dependencies\.collaborationReads\.members,\n\s*activeUsers: dependencies\.activeUsers,\n\s*\},\s*dependencies\.recoveryEvents,\s*\)/,
     )
   })
 
@@ -567,6 +568,7 @@ describeEachProvider('RFC-658 — the owner ports do what the removed statements
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
       collaborationReads: ports.collaborationReads,
       activeUsers: ports.memberAdmission.activeUsers,
+      recoveryEvents: ports.recoveryEvents,
     })
     const snapshots = await persistence.recoveryAdministration.loadStuckTaskSnapshots(
       cases.map((entry) => entry.taskId),

@@ -125,6 +125,7 @@ async function seedClaimedTask(db: PersistenceDb, runStatus: 'pending' | 'done')
     historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
     collaborationReads: o2Ports(db).collaborationReads,
     activeUsers: o2Ports(db).memberAdmission.activeUsers,
+    recoveryEvents: o2Ports(db).recoveryEvents,
   })
   const module = createProviderTaskExecutionModule({
     daemonGeneration: `gen-${ulid()}`,

@@ -176,6 +176,7 @@ describeEachProvider(
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
           collaborationReads: o2Ports(h.db).collaborationReads,
           activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
+          recoveryEvents: o2Ports(h.db).recoveryEvents,
         }).recoveryAdministration,
         scope: { taskId: h.taskId },
       })
@@ -198,6 +199,7 @@ describeEachProvider(
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
           collaborationReads: o2Ports(h.db).collaborationReads,
           activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
+          recoveryEvents: o2Ports(h.db).recoveryEvents,
         }).recoveryAdministration,
         scope: { taskId: h.taskId },
       })
@@ -233,6 +235,7 @@ describeEachProvider(
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
           collaborationReads: o2Ports(h.db).collaborationReads,
           activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
+          recoveryEvents: o2Ports(h.db).recoveryEvents,
         }).recoveryAdministration,
         scope: { taskId: h.taskId },
         now: () => t0,
@@ -254,6 +257,7 @@ describeEachProvider(
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
           collaborationReads: o2Ports(h.db).collaborationReads,
           activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
+          recoveryEvents: o2Ports(h.db).recoveryEvents,
         }).recoveryAdministration,
         scope: { taskId: h.taskId },
         now: () => t0 + 23 * HOUR_MS,
@@ -274,6 +278,7 @@ describeEachProvider(
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
           collaborationReads: o2Ports(h.db).collaborationReads,
           activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
+          recoveryEvents: o2Ports(h.db).recoveryEvents,
         }).recoveryAdministration,
         scope: { taskId: h.taskId },
         now: () => t0 + 25 * HOUR_MS,
@@ -295,6 +300,7 @@ describeEachProvider(
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
           collaborationReads: o2Ports(h.db).collaborationReads,
           activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
+          recoveryEvents: o2Ports(h.db).recoveryEvents,
         }).recoveryAdministration,
         scope: { taskId: h.taskId },
         now: () => t0 + 48 * HOUR_MS,
@@ -321,6 +327,7 @@ describeEachProvider(
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
           collaborationReads: o2Ports(h.db).collaborationReads,
           activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
+          recoveryEvents: o2Ports(h.db).recoveryEvents,
         }).recoveryAdministration,
         scope: { taskId: h.taskId },
       })
@@ -338,6 +345,7 @@ describeEachProvider(
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
           collaborationReads: o2Ports(h.db).collaborationReads,
           activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
+          recoveryEvents: o2Ports(h.db).recoveryEvents,
         }).recoveryAdministration,
         scope: { taskId: h.taskId },
       })
@@ -376,6 +384,7 @@ describeEachProvider(
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
           collaborationReads: o2Ports(h.db).collaborationReads,
           activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
+          recoveryEvents: o2Ports(h.db).recoveryEvents,
         }).recoveryAdministration,
         scope: { taskId: h.taskId },
       })
@@ -398,6 +407,7 @@ describeEachProvider(
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
           collaborationReads: o2Ports(h.db).collaborationReads,
           activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
+          recoveryEvents: o2Ports(h.db).recoveryEvents,
         }).recoveryAdministration,
         scope: { taskId: h.taskId },
       })
@@ -417,6 +427,7 @@ describeEachProvider(
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
           collaborationReads: o2Ports(h.db).collaborationReads,
           activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
+          recoveryEvents: o2Ports(h.db).recoveryEvents,
         }).recoveryAdministration,
         scope: { taskId: h.taskId },
       })
@@ -435,6 +446,7 @@ describeEachProvider(
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
           collaborationReads: o2Ports(h.db).collaborationReads,
           activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
+          recoveryEvents: o2Ports(h.db).recoveryEvents,
         }).recoveryAdministration,
         scope: { taskId: h.taskId },
       })
@@ -447,6 +459,7 @@ describeEachProvider(
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
           collaborationReads: o2Ports(h.db).collaborationReads,
           activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
+          recoveryEvents: o2Ports(h.db).recoveryEvents,
         }).recoveryAdministration,
         scope: { taskId: h.taskId },
       })

@@ -188,6 +188,7 @@ describeEachProvider(
       createTaskArchiveMaintenanceCommand(
         harness.db,
         o2Ports(harness.db).collaborationReads.archive,
+        o2Ports(harness.db).recoveryEvents,
         { content: createFileTaskArchiveContent() },
       )
 

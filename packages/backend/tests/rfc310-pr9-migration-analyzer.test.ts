@@ -30,6 +30,7 @@ import {
   MIGRATION_REPORT_KEY,
   readPersistedMigrationRun,
 } from '../src/modules/development-automation/infrastructure/migrationAssets'
+import { createMaintenanceStateStore } from '@/modules/system-operations/composition/maintenanceState'
 
 function legacyRow(overrides: Partial<LegacyTemplateRow> & { id: string }): LegacyTemplateRow {
   return {
@@ -367,7 +368,12 @@ describeEachProvider('rfc310 pr9 migration materialize (T95)', (harness) => {
     const now = () => tick++
 
     const report = analyzeLegacyAssets(await collectLegacyAssets(db), now())
-    const first = await materializeMigrationCandidates(db, report, { now })
+    const first = await materializeMigrationCandidates(
+      db,
+      createMaintenanceStateStore(db),
+      report,
+      { now },
+    )
 
     // t-fix → action-template；t-mon → automation-policy；t-blocked → 无产物。
     expect(first.created.map((c) => `${c.resource}:${c.proposedName}`).sort()).toEqual([
@@ -399,7 +405,7 @@ describeEachProvider('rfc310 pr9 migration materialize (T95)', (harness) => {
     ).toBe(3)
 
     // 报告 + 结果持久化到 maintenance_state（cutover preflight 的对账物料）。
-    const persisted = await readPersistedMigrationRun(db)
+    const persisted = await readPersistedMigrationRun(createMaintenanceStateStore(db))
     expect(persisted).not.toBeNull()
     expect(persisted!.created).toHaveLength(2)
     expect(persisted!.report.summary.total).toBe(report.summary.total)
@@ -409,7 +415,12 @@ describeEachProvider('rfc310 pr9 migration materialize (T95)', (harness) => {
     expect(kv.value).toContain('m-fix')
 
     // 幂等：重跑全部 skipped（name-exists），不重复建行。
-    const second = await materializeMigrationCandidates(db, report, { now })
+    const second = await materializeMigrationCandidates(
+      db,
+      createMaintenanceStateStore(db),
+      report,
+      { now },
+    )
     expect(second.created).toEqual([])
     expect(
       second.skipped
@@ -474,7 +485,12 @@ describeEachProvider('rfc310 pr9 migration materialize (T95)', (harness) => {
     let tick = 1_700_000_100_000
     const now = () => tick++
     const report = analyzeLegacyAssets(await collectLegacyAssets(db), now())
-    const result = await materializeMigrationCandidates(db, report, { now })
+    const result = await materializeMigrationCandidates(
+      db,
+      createMaintenanceStateStore(db),
+      report,
+      { now },
+    )
 
     const employeeRow = (
       await db

@@ -300,6 +300,7 @@ describeEachProvider('RFC-359 W7 —— 任务归档出库迁离 dbTxSync', (har
     const sweep = await createDrizzleTaskArchiveMaintenanceCommand(
       legacy(db),
       o2Ports(legacy(db)).collaborationReads.archive,
+      o2Ports(legacy(db)).recoveryEvents,
       { content: createFileTaskArchiveContent() },
     ).runManual(
       { retentionDays: 1, maxTrees: 1, actorUserId: null },
@@ -358,6 +359,7 @@ describeEachProvider('RFC-359 W7 —— 任务归档出库迁离 dbTxSync', (har
     const recovered = await createDrizzleTaskArchiveMaintenanceCommand(
       legacy(db),
       o2Ports(legacy(db)).collaborationReads.archive,
+      o2Ports(legacy(db)).recoveryEvents,
       { content: createFileTaskArchiveContent() },
     ).recover({
       archiveDir,

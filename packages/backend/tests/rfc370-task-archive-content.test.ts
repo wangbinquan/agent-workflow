@@ -199,9 +199,14 @@ async function taskExists(db: PersistenceDb) {
 }
 
 function runSweep(db: PersistenceDb, content: TaskArchiveContentPort) {
-  return createDrizzleTaskArchiveMaintenanceCommand(db, o2Ports(db).collaborationReads.archive, {
-    content,
-  }).runSweep({ enabled: true, retentionDays: 1, maxTreesPerSweep: 10 }, OPTIONS)
+  return createDrizzleTaskArchiveMaintenanceCommand(
+    db,
+    o2Ports(db).collaborationReads.archive,
+    o2Ports(db).recoveryEvents,
+    {
+      content,
+    },
+  ).runSweep({ enabled: true, retentionDays: 1, maxTreesPerSweep: 10 }, OPTIONS)
 }
 
 describeEachProvider('RFC-370 selected archive content', (harness) => {
@@ -209,21 +214,38 @@ describeEachProvider('RFC-370 selected archive content', (harness) => {
     await seedTask(harness.db)
     const store = memoryContent()
     const reader = o2Ports(harness.db).collaborationReads.archive
+    const recoveryEvents = o2Ports(harness.db).recoveryEvents
     let snapshots = 0
+    // RFC-665: system operations' recovery events are read through the port on the same snapshot transaction.
+    let recoverySnapshots = 0
+    let snapshotTx: unknown = null
+    let recoveryHandle: unknown = null
     const command = createDrizzleTaskArchiveMaintenanceCommand(
       harness.db,
       {
         async load(tx, taskIds) {
           expect(databaseTransactionIsActive(tx)).toBe(true)
+          snapshotTx = tx
           snapshots++
           return reader.load(tx, taskIds)
         },
         deleteFeedback: (tx, taskIds) => reader.deleteFeedback(tx, taskIds),
       },
+      (handle) => {
+        expect(databaseTransactionIsActive(handle)).toBe(true)
+        recoveryHandle = handle
+        recoverySnapshots++
+        return recoveryEvents(handle)
+      },
       { content: store.content },
     )
     await command.runSweep({ enabled: true, retentionDays: 1, maxTreesPerSweep: 10 }, OPTIONS)
     expect(snapshots).toBe(1)
+    expect(recoverySnapshots).toBe(1)
+    // RFC-665 implementation gate: the recovery read is bound to the snapshot's own transaction, not the root handle
+    // (`databaseTransactionIsActive` is true for both inside the callback). PostgreSQL tells them apart; on SQLite the
+    // transaction handle is the database object itself.
+    expect(recoveryHandle).toBe(snapshotTx)
     const view = await readTaskArchive(
       createTaskArchiveTextSource({
         directory: FINAL,
@@ -340,6 +362,7 @@ describeEachProvider('RFC-370 selected archive content', (harness) => {
     const command = createDrizzleTaskArchiveMaintenanceCommand(
       db,
       o2Ports(db).collaborationReads.archive,
+      o2Ports(db).recoveryEvents,
       { content: store.content },
     )
     await command.runSweep({ enabled: true, retentionDays: 1, maxTreesPerSweep: 10 }, OPTIONS)
@@ -365,6 +388,7 @@ describeEachProvider('RFC-370 selected archive content', (harness) => {
     const command = createDrizzleTaskArchiveMaintenanceCommand(
       db,
       o2Ports(db).collaborationReads.archive,
+      o2Ports(db).recoveryEvents,
       { content: store.content },
     )
     const first = await command.runSweep(
@@ -410,6 +434,7 @@ describeEachProvider('RFC-370 selected archive content', (harness) => {
     const command = createDrizzleTaskArchiveMaintenanceCommand(
       db,
       o2Ports(db).collaborationReads.archive,
+      o2Ports(db).recoveryEvents,
       { content: store.content },
     )
     expect(
@@ -490,6 +515,7 @@ describeEachProvider('RFC-370 selected archive content', (harness) => {
       const pending = createDrizzleTaskArchiveMaintenanceCommand(
         db,
         o2Ports(db).collaborationReads.archive,
+        o2Ports(db).recoveryEvents,
         {
           content: store.content,
         },
@@ -528,6 +554,7 @@ describeEachProvider('RFC-370 bound archive command roots', (harness) => {
     const command = createTaskArchiveMaintenanceCommand(
       harness.db,
       o2Ports(harness.db).collaborationReads.archive,
+      o2Ports(harness.db).recoveryEvents,
       {
         content: store.content,
         locations,
@@ -574,6 +601,7 @@ describeEachProvider('RFC-370 bound archive command roots', (harness) => {
     const command = createTaskArchiveMaintenanceCommand(
       harness.db,
       o2Ports(harness.db).collaborationReads.archive,
+      o2Ports(harness.db).recoveryEvents,
       {
         content: store.content,
         locations: OPTIONS,
@@ -609,6 +637,7 @@ describeEachProvider('RFC-370 bound archive command roots', (harness) => {
     const command = createTaskArchiveMaintenanceCommand(
       harness.db,
       o2Ports(harness.db).collaborationReads.archive,
+      o2Ports(harness.db).recoveryEvents,
       {
         content: store.content,
         locations: OPTIONS,
@@ -647,6 +676,7 @@ describeEachProvider('RFC-370 bound archive command roots', (harness) => {
     const command = createTaskArchiveMaintenanceCommand(
       harness.db,
       o2Ports(harness.db).collaborationReads.archive,
+      o2Ports(harness.db).recoveryEvents,
       {
         content: store.content,
         locations: OPTIONS,

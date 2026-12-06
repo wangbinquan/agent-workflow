@@ -138,6 +138,7 @@ describeEachProvider('RFC-053 PR-E — S4 (pending too long)', (harness) => {
         historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
         collaborationReads: o2Ports(h.db).collaborationReads,
         activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
+        recoveryEvents: o2Ports(h.db).recoveryEvents,
       }).recoveryAdministration,
       now: () => T0,
     })
@@ -159,6 +160,7 @@ describeEachProvider('RFC-053 PR-E — S4 (pending too long)', (harness) => {
         historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
         collaborationReads: o2Ports(h.db).collaborationReads,
         activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
+        recoveryEvents: o2Ports(h.db).recoveryEvents,
       }).recoveryAdministration,
       now: () => T0,
     })
@@ -200,6 +202,7 @@ describeEachProvider('RFC-053 PR-E — S4 (pending too long)', (harness) => {
         historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
         collaborationReads: o2Ports(h.db).collaborationReads,
         activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
+        recoveryEvents: o2Ports(h.db).recoveryEvents,
       }).recoveryAdministration,
       now: () => T0,
     })
@@ -217,6 +220,7 @@ describeEachProvider('RFC-053 PR-E — S4 (pending too long)', (harness) => {
         historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
         collaborationReads: o2Ports(h.db).collaborationReads,
         activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
+        recoveryEvents: o2Ports(h.db).recoveryEvents,
       }).recoveryAdministration,
       now: () => T0,
     })
@@ -245,6 +249,7 @@ describeEachProvider('RFC-053 PR-E — S1 (awaiting_review without pending dv)',
         historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
         collaborationReads: o2Ports(h.db).collaborationReads,
         activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
+        recoveryEvents: o2Ports(h.db).recoveryEvents,
       }).recoveryAdministration,
       now: () => T0,
     })
@@ -275,6 +280,7 @@ describeEachProvider('RFC-053 PR-E — S1 (awaiting_review without pending dv)',
         historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
         collaborationReads: o2Ports(h.db).collaborationReads,
         activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
+        recoveryEvents: o2Ports(h.db).recoveryEvents,
       }).recoveryAdministration,
       now: () => T0,
     })
@@ -293,6 +299,7 @@ describeEachProvider('RFC-053 PR-E — S1 (awaiting_review without pending dv)',
         historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
         collaborationReads: o2Ports(h.db).collaborationReads,
         activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
+        recoveryEvents: o2Ports(h.db).recoveryEvents,
       }).recoveryAdministration,
       now: () => T0,
     })
@@ -316,6 +323,7 @@ describeEachProvider(
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
           collaborationReads: o2Ports(h.db).collaborationReads,
           activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
+          recoveryEvents: o2Ports(h.db).recoveryEvents,
         }).recoveryAdministration,
         now: () => T0,
       })
@@ -359,6 +367,7 @@ describeEachProvider(
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
           collaborationReads: o2Ports(h.db).collaborationReads,
           activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
+          recoveryEvents: o2Ports(h.db).recoveryEvents,
         }).recoveryAdministration,
         now: () => T0,
       })
@@ -403,6 +412,7 @@ describeEachProvider(
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
           collaborationReads: o2Ports(h.db).collaborationReads,
           activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
+          recoveryEvents: o2Ports(h.db).recoveryEvents,
         }).recoveryAdministration,
         now: () => T0,
       })
@@ -450,6 +460,7 @@ describeEachProvider(
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
           collaborationReads: o2Ports(h.db).collaborationReads,
           activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
+          recoveryEvents: o2Ports(h.db).recoveryEvents,
         }).recoveryAdministration,
         now: () => T0,
       })
@@ -474,6 +485,7 @@ describeEachProvider('RFC-053 PR-E — S3 (running but all node_runs terminal)',
         historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
         collaborationReads: o2Ports(h.db).collaborationReads,
         activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
+        recoveryEvents: o2Ports(h.db).recoveryEvents,
       }).recoveryAdministration,
       now: () => T0,
     })
@@ -494,6 +506,7 @@ describeEachProvider('RFC-053 PR-E — S3 (running but all node_runs terminal)',
         historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
         collaborationReads: o2Ports(h.db).collaborationReads,
         activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
+        recoveryEvents: o2Ports(h.db).recoveryEvents,
       }).recoveryAdministration,
       now: () => T0,
     })
@@ -515,6 +528,7 @@ describeEachProvider('RFC-053 PR-E — S3 (running but all node_runs terminal)',
         historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
         collaborationReads: o2Ports(h.db).collaborationReads,
         activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
+        recoveryEvents: o2Ports(h.db).recoveryEvents,
       }).recoveryAdministration,
       now: () => T0,
     })
@@ -540,6 +554,7 @@ describeEachProvider('RFC-098 WP-8 — S5 (running, active runs, events stalled)
         historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
         collaborationReads: o2Ports(h.db).collaborationReads,
         activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
+        recoveryEvents: o2Ports(h.db).recoveryEvents,
       }).recoveryAdministration,
       now: () => T0,
     })
@@ -565,6 +580,7 @@ describeEachProvider('RFC-098 WP-8 — S5 (running, active runs, events stalled)
         historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
         collaborationReads: o2Ports(h.db).collaborationReads,
         activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
+        recoveryEvents: o2Ports(h.db).recoveryEvents,
       }).recoveryAdministration,
       now: () => T0,
     })
@@ -589,6 +605,7 @@ describeEachProvider('RFC-098 WP-8 — S5 (running, active runs, events stalled)
         historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
         collaborationReads: o2Ports(h.db).collaborationReads,
         activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
+        recoveryEvents: o2Ports(h.db).recoveryEvents,
       }).recoveryAdministration,
       now: () => T0,
     })
@@ -609,6 +626,7 @@ describeEachProvider('RFC-098 WP-8 — S5 (running, active runs, events stalled)
         historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
         collaborationReads: o2Ports(h.db).collaborationReads,
         activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
+        recoveryEvents: o2Ports(h.db).recoveryEvents,
       }).recoveryAdministration,
       now: () => T0,
     })
@@ -637,6 +655,7 @@ describeEachProvider('RFC-053 PR-E — reconcile + WS onAlert', (harness) => {
         historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
         collaborationReads: o2Ports(h.db).collaborationReads,
         activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
+        recoveryEvents: o2Ports(h.db).recoveryEvents,
       }).recoveryAdministration,
       now: () => T0,
     })
@@ -649,6 +668,7 @@ describeEachProvider('RFC-053 PR-E — reconcile + WS onAlert', (harness) => {
         historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
         collaborationReads: o2Ports(h.db).collaborationReads,
         activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
+        recoveryEvents: o2Ports(h.db).recoveryEvents,
       }).recoveryAdministration,
       now: () => T0 + MIN_MS,
     })
@@ -671,6 +691,7 @@ describeEachProvider('RFC-053 PR-E — reconcile + WS onAlert', (harness) => {
         historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
         collaborationReads: o2Ports(h.db).collaborationReads,
         activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
+        recoveryEvents: o2Ports(h.db).recoveryEvents,
       }).recoveryAdministration,
       now: () => T0,
     })
@@ -686,6 +707,7 @@ describeEachProvider('RFC-053 PR-E — reconcile + WS onAlert', (harness) => {
         historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
         collaborationReads: o2Ports(h.db).collaborationReads,
         activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
+        recoveryEvents: o2Ports(h.db).recoveryEvents,
       }).recoveryAdministration,
       now: () => T0 + MIN_MS,
     })
@@ -704,6 +726,7 @@ describeEachProvider('RFC-053 PR-E — reconcile + WS onAlert', (harness) => {
         historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
         collaborationReads: o2Ports(h.db).collaborationReads,
         activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
+        recoveryEvents: o2Ports(h.db).recoveryEvents,
       }).recoveryAdministration,
       now: () => T0,
       onAlert: (row, transition) => calls.push({ rule: row.rule, transition }),
@@ -733,6 +756,7 @@ describeEachProvider('RFC-053 PR-E — reconcile + WS onAlert', (harness) => {
         historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
         collaborationReads: o2Ports(h.db).collaborationReads,
         activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
+        recoveryEvents: o2Ports(h.db).recoveryEvents,
       }).recoveryAdministration,
       now: () => T0,
     })

@@ -52,6 +52,8 @@ export function withO2Closure<T extends { readonly db: PersistenceDb }>(input: T
     upstreamAgents: ports.upstreamAgents,
     clarifyNav: ports.collaborationReads.clarifyNav,
     archiveCollaboration: ports.collaborationReads.archive,
+    // RFC-665: system operations' recovery event rows (the archive's task section), as the closure hands them over.
+    archiveRecoveryEvents: ports.recoveryEvents,
     portArtifactReader: composePortArtifactOperations(createFilePortArtifactContent(appHome)),
     ...input,
   }

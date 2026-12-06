@@ -44,6 +44,7 @@ import {
   type TaskSubject,
 } from '@/modules/task-execution/domain/taskSubject'
 import { createTaskArchiveTaskSectionReader } from '@/modules/task-execution/infrastructure/taskArchiveContentCoordinator'
+import { createRecoveryEventRows } from '@/modules/system-operations/composition/recoveryEventRows'
 import { DatabaseTaskSubjectQueries } from '@/modules/task-execution/infrastructure/taskSubjectQueries'
 
 const subjects: readonly TaskSubject[] = [
@@ -81,7 +82,7 @@ describeEachProvider('RFC-395 T five target subjects and task cascade', (harness
       expect(projected?.workflowId).toBe(definitionAnchorId(subject))
       expect(projected?.origin).toBe(input.definition.definitionOrigin)
       const section = await harness.session.snapshotRead((tx) =>
-        createTaskArchiveTaskSectionReader().load(tx, [subject.kind]),
+        createTaskArchiveTaskSectionReader(createRecoveryEventRows).load(tx, [subject.kind]),
       )
       expect(section.rows.task_definitions).toEqual([definition!])
       expect(section.rows.task_launch_contexts[0]?.executionLineageId).toBe(subject.kind)

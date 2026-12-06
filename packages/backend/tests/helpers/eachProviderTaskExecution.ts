@@ -263,6 +263,7 @@ export async function createEachProviderTaskExecution(
     historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
     collaborationReads: o2Ports(db).collaborationReads,
     activeUsers: o2Ports(db).memberAdmission.activeUsers,
+    recoveryEvents: o2Ports(db).recoveryEvents,
     ...{ workspacePresence },
   })
   const dynamicWorkflow = createTestDynamicWorkflowOperations(db)
@@ -363,6 +364,7 @@ export async function createEachProviderTaskExecution(
         // RFC-567: Resource Catalog's workflow name fragment, as bootstrap hands it over.
         workflowName: workflowNameExpression,
         archiveCollaboration: o2Ports(sqlite).collaborationReads.archive,
+        archiveRecoveryEvents: o2Ports(sqlite).recoveryEvents,
         // RFC-526: the archive binding is required — the local archive content the provider runtime used to build.
         archive: { content: createFileTaskArchiveContent() },
         // RFC-527: hosted task recovery is a nullable capability; this harness is standalone.
@@ -566,6 +568,7 @@ export async function createEachProviderTaskExecution(
       collaborationRepair: composeCollaborationRepairPorts(db, taskExecutionParticipants),
       workflowName: workflowNameExpression,
       archiveCollaboration: o2Ports(postgresql).collaborationReads.archive,
+      archiveRecoveryEvents: o2Ports(postgresql).recoveryEvents,
       // RFC-526: the archive binding is required — the local archive content the provider runtime used to build.
       archive: { content: createFileTaskArchiveContent() },
       // RFC-527: hosted task recovery is a nullable capability; this harness is standalone.

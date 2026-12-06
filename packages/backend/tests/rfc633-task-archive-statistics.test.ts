@@ -151,6 +151,7 @@ describeEachProvider('RFC-633 task archive statistics port', (harness) => {
     createDrizzleTaskArchiveMaintenanceCommand(
       harness.db,
       o2Ports(harness.db).collaborationReads.archive,
+      o2Ports(harness.db).recoveryEvents,
       { content: memoryContent() },
       observation,
     )

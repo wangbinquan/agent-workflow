@@ -30,7 +30,7 @@ import type {
   StoredCommittedEvent,
 } from '@/platform/events/committed/types'
 import { createPostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
-import { createMaintenanceRunStore } from '@/platform/persistence/maintenanceRunStore'
+import { createMaintenanceRunStore } from '@/modules/system-operations/infrastructure/maintenanceRunStore'
 import type {
   PostgresqlDatabaseRuntime,
   PostgresqlPool,

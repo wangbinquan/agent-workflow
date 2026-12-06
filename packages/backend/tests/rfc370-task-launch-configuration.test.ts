@@ -427,6 +427,7 @@ describeEachProvider('RFC-370 launch configuration adapters', (harness) => {
                   historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
                   collaborationReads: o2Ports(harness.db).collaborationReads,
                   activeUsers: o2Ports(harness.db).memberAdmission.activeUsers,
+                  recoveryEvents: o2Ports(harness.db).recoveryEvents,
                   db: harness.db,
                   intentId: request.intentId,
                   token: createOwnershipToken({
@@ -536,6 +537,7 @@ describeEachProvider('RFC-370 launch configuration adapters', (harness) => {
                 historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
                 collaborationReads: o2Ports(harness.db).collaborationReads,
                 activeUsers: o2Ports(harness.db).memberAdmission.activeUsers,
+                recoveryEvents: o2Ports(harness.db).recoveryEvents,
                 db: harness.db,
                 intentId: request.intentId,
                 token: createOwnershipToken({

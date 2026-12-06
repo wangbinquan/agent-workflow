@@ -332,6 +332,7 @@ describeEachProvider('RFC-370 task deletion complete selected effects', (harness
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
       collaborationReads: o2Ports(db).collaborationReads,
       activeUsers: o2Ports(db).memberAdmission.activeUsers,
+      recoveryEvents: o2Ports(db).recoveryEvents,
     }).terminalMaintenance.listRecoverable({
       operation: 'delete',
     })
@@ -384,6 +385,7 @@ describeEachProvider('RFC-370 task deletion complete selected effects', (harness
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
         collaborationReads: o2Ports(db).collaborationReads,
         activeUsers: o2Ports(db).memberAdmission.activeUsers,
+        recoveryEvents: o2Ports(db).recoveryEvents,
       }),
       members = await persistence.terminalMaintenance.snapshotTree(taskId)
     const claim = await persistence.terminalMaintenance.claim({
@@ -449,6 +451,7 @@ describeEachProvider('RFC-370 task deletion complete selected effects', (harness
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
         collaborationReads: o2Ports(db).collaborationReads,
         activeUsers: o2Ports(db).memberAdmission.activeUsers,
+        recoveryEvents: o2Ports(db).recoveryEvents,
       }),
       item = (await persistence.terminalMaintenance.listRecoverable({ operation: 'delete' })).find(
         (x) => x.rootTaskId === taskId,

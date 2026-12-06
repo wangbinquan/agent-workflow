@@ -52,6 +52,7 @@ import { DrizzleWrapperRunPersistence } from '@/modules/task-execution/infrastru
 import { describeEachProvider } from './helpers/eachProvider'
 import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
+import { createRecoveryEventRows } from '@/modules/system-operations/composition/recoveryEventRows'
 
 const SNAPSHOT = '{"$schema_version":2,"inputs":[],"nodes":[],"edges":[]}'
 
@@ -118,6 +119,7 @@ async function seedClaimedOwner(
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
       collaborationReads: o2Ports(db).collaborationReads,
       activeUsers: o2Ports(db).memberAdmission.activeUsers,
+      recoveryEvents: o2Ports(db).recoveryEvents,
     }),
   })
   return { token, context }
@@ -372,7 +374,11 @@ describeEachProvider('RFC-359 W4-B1 批 2c —— 不活跃超时持久化', (ha
     const db = harness.db
     expect(createSqliteTaskIdleTimeoutPersistence).toBe(createTaskIdleTimeoutPersistence)
     expect(createPostgresqlTaskIdleTimeoutPersistence).toBe(createTaskIdleTimeoutPersistence)
-    const persistence = createTaskIdleTimeoutPersistence(db, composeTaskRecoveryHumanGateFacts(db))
+    const persistence = createTaskIdleTimeoutPersistence(
+      db,
+      composeTaskRecoveryHumanGateFacts(db),
+      createRecoveryEventRows,
+    )
     expect(await persistence.listIdleCandidateRoots(10)).toEqual([])
   })
 })

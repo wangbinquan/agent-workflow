@@ -109,6 +109,7 @@ function repairEngineFor(
     historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
     collaborationReads: o2Ports(harness.db).collaborationReads,
     activeUsers: o2Ports(harness.db).memberAdmission.activeUsers,
+    recoveryEvents: o2Ports(harness.db).recoveryEvents,
   })
   if (options.beforeTransition !== undefined) {
     const trySet = persistence.runtimeLifecycle.trySet.bind(persistence.runtimeLifecycle)

@@ -1,6 +1,8 @@
 // RFC-359 AC1 / RFC-395 II-b O3: the Task store and its composition entry retain
 // numeric rows, state watermarks and inclusive/exclusive deletion boundaries.
 // The original events-archive suite separately exercises all four DB/FS faults.
+// RFC-665: the watermarks are system operations' maintenance state; the store the archive receives is bootstrap's join
+// of the two halves (`composeEventsArchiveStore`), and task execution's half no longer carries them.
 import { nodeRunFixture, taskFixture, workflowFixture } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { expect, test } from 'bun:test'
@@ -9,6 +11,7 @@ import { eq } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createTaskNodeEventArchiveStore } from '@/modules/task-execution/composition'
 import { createTaskNodeEventArchiveStore as ownerStore } from '@/modules/task-execution/infrastructure/taskNodeEventArchiveStore'
+import { composeEventsArchiveStore } from '@/bootstrap/eventsArchiveStore'
 import { describeEachProvider } from './helpers/eachProvider'
 
 const NOW = 1_788_001_734_000
@@ -67,7 +70,10 @@ describeEachProvider('RFC-359 events archive store preserves original owner beha
   test('empty tables retain nulls, numeric zeroes and durable state upsert semantics', async () => {
     const store = originalConstructor(h.db)
     expect(Object.isFrozen(store)).toBe(true)
-    expect(await store.readState('archive-fixture')).toBeNull()
+    expect('readState' in store || 'writeState' in store).toBe(false)
+    const joined = composeEventsArchiveStore(h.db)
+    expect(Object.isFrozen(joined)).toBe(true)
+    expect(await joined.readState('archive-fixture')).toBeNull()
     expect(await store.averageRecentPayloadBytes(10)).toBeNull()
     expect(await store.maxEventId()).toBe(0)
     expect(await store.countAllEvents()).toBe(0)
@@ -79,9 +85,9 @@ describeEachProvider('RFC-359 events archive store preserves original owner beha
     expect(await store.findTaskIdForNodeRun('missing')).toBeNull()
     expect(await store.listOldestEvents('missing', 2)).toEqual([])
 
-    await store.writeState('archive-fixture', '7', NOW)
-    await store.writeState('archive-fixture', '{"throughId":9}', NOW + 1)
-    expect(await store.readState('archive-fixture')).toBe('{"throughId":9}')
+    await joined.writeState('archive-fixture', '7', NOW)
+    await joined.writeState('archive-fixture', '{"throughId":9}', NOW + 1)
+    expect(await joined.readState('archive-fixture')).toBe('{"throughId":9}')
     const { maintenanceState } = tablesOf(h.db)
     expect(
       await h.db.select().from(maintenanceState).where(eq(maintenanceState.key, 'archive-fixture')),

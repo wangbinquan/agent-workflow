@@ -456,6 +456,7 @@ describeEachProvider('RFC-370 selected task caller and repository budget closure
       historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
       collaborationReads: o2Ports(harness.db).collaborationReads,
       activeUsers: o2Ports(harness.db).memberAdmission.activeUsers,
+      recoveryEvents: o2Ports(harness.db).recoveryEvents,
     })
     await submitTaskContinuation(persistence.intents, {
       taskId,

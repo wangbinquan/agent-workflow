@@ -131,6 +131,7 @@ async function seed(db: PersistenceDb, taskId = 't', lineage = 'lineage') {
     historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
     collaborationReads: o2Ports(db).collaborationReads,
     activeUsers: o2Ports(db).memberAdmission.activeUsers,
+    recoveryEvents: o2Ports(db).recoveryEvents,
   })
   const context = createTaskExecutionContext({ token, intentId, persistence })
   return { taskId, runId, lineage, token, intentId, context, slotPathJson }

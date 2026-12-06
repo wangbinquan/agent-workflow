@@ -87,6 +87,7 @@ test('both provider aggregates use the selected binding with their original data
     expect(archive[0]!.arguments.map((item) => compact(item, provider))).toEqual([
       'db',
       'dependencies.archiveCollaboration',
+      'dependencies.archiveRecoveryEvents',
       'dependencies.archive',
       'dependencies.archiveObservation',
     ])
@@ -97,6 +98,7 @@ test('both provider aggregates use the selected binding with their original data
   expect(archive[0]!.arguments.map((item) => compact(item, provider))).toEqual([
     'db',
     'collaboration',
+    'recoveryEvents',
     'archive',
   ])
 })

@@ -38,6 +38,11 @@ import type { ClarifyRoundStatus } from '@agent-workflow/shared'
 import type { TaskArchiveCollaborationSectionsPort } from '../application/ports/taskArchiveSections'
 
 export type { TaskArchiveCollaborationSectionsPort }
+/** RFC-665: system operations' recovery event rows — bootstrap binds `createRecoveryEventRows`. */
+export type {
+  TaskRecoveryEventRows,
+  TaskRecoveryEventRowsFactory,
+} from '../application/ports/taskRecoveryEvents'
 
 /**
  * Human-gate facts (clarify rounds, questions, review documents, gate operations) that task-execution's recovery and

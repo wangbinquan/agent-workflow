@@ -290,6 +290,7 @@ describeEachProvider('RFC-395 W1 owner fence and aggregate lock order', (harness
         historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
         collaborationReads: o2Ports(harness.db).collaborationReads,
         activeUsers: o2Ports(harness.db).memberAdmission.activeUsers,
+        recoveryEvents: o2Ports(harness.db).recoveryEvents,
       }),
     })
     const merge = new DrizzleMergeStateLifecyclePersistence(harness.db)

@@ -110,6 +110,7 @@ describeEachProvider('RFC-359 W3-T15-B —— 归档恢复（archive.recover）'
       const recovered = await createTaskArchiveMaintenanceCommand(
         db,
         o2Ports(db).collaborationReads.archive,
+        o2Ports(db).recoveryEvents,
         { content: createFileTaskArchiveContent() },
       ).recover(dirs)
       expect(recovered.promoted).toEqual([gone])
@@ -136,6 +137,7 @@ describeEachProvider('RFC-359 W3-T15-B —— 归档恢复（archive.recover）'
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
         collaborationReads: o2Ports(db).collaborationReads,
         activeUsers: o2Ports(db).memberAdmission.activeUsers,
+        recoveryEvents: o2Ports(db).recoveryEvents,
       }).terminalMaintenance
       const members = await maintenance.snapshotTree(taskId)
       let claim = await maintenance.claim({
@@ -158,6 +160,7 @@ describeEachProvider('RFC-359 W3-T15-B —— 归档恢复（archive.recover）'
       const recovered = await createTaskArchiveMaintenanceCommand(
         db,
         o2Ports(db).collaborationReads.archive,
+        o2Ports(db).recoveryEvents,
         { content: createFileTaskArchiveContent() },
       ).recover(dirs)
       expect(recovered.promoted).toEqual([taskId])
@@ -192,6 +195,7 @@ describeEachProvider(
             historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
             collaborationReads: o2Ports(db).collaborationReads,
             activeUsers: o2Ports(db).memberAdmission.activeUsers,
+            recoveryEvents: o2Ports(db).recoveryEvents,
           }).terminalMaintenance,
           isMaterializingTask: () => false,
           invalidateWorkspacePath() {},

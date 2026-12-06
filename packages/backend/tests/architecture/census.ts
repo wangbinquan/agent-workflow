@@ -95,6 +95,8 @@ export const BOOTSTRAP_FILES = [
   'packages/backend/src/bootstrap/repositoryWorkspacePorts.ts',
   // RFC-664: development automation's employee stores (digital employee's rows, source control's repository read).
   'packages/backend/src/bootstrap/developmentEmployeeStores.ts',
+  // RFC-665: the node-event archive's store, joined from task execution's events and system operations' maintenance state.
+  'packages/backend/src/bootstrap/eventsArchiveStore.ts',
   'packages/backend/src/bootstrap/resourceLimits.ts',
   'packages/backend/src/bootstrap/retentionSweepPhases.ts',
   'packages/backend/src/bootstrap/persistenceSchema.ts',

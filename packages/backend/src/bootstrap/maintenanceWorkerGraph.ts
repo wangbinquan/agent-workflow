@@ -56,9 +56,9 @@ import { composeWebhookDeliveryPersistenceFor } from '@/modules/integration/comp
 import { composeIntegrationMaintenanceCommands } from '@/modules/integration/composition/maintenance'
 import { composeWorkspaceMaintenanceCommand } from '@/modules/source-control/composition/workspaceMaintenance'
 import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
-import { createMaintenanceRunStore } from '@/platform/persistence/maintenanceRunStore'
+import { createMaintenanceRunStore } from '@/modules/system-operations/composition/maintenanceRunStore'
 import { createMaintenanceExecutionFence } from '@/modules/task-execution/composition/maintenanceExecutionFence'
-import { createTaskNodeEventArchiveStore } from '@/modules/task-execution/composition'
+import { composeEventsArchiveStore } from './eventsArchiveStore'
 import { composeRetentionSweepPhases } from './retentionSweepPhases'
 import { checkpointSqliteWal } from '@/platform/persistence/sqlite/systemMaintenanceOperations'
 import { createPostgresqlDatabaseOperationalAdapter } from '@/platform/persistence/databaseOperationalAdapter'
@@ -186,7 +186,7 @@ const MAINTENANCE_WORKER_ADAPTERS = {
       effects,
       close,
       contentMaintenance: composeWorkerContentMaintenance(db, appHome, effects),
-      eventsArchiveStore: createTaskNodeEventArchiveStore(db),
+      eventsArchiveStore: composeEventsArchiveStore(db),
       storage: Object.freeze({
         async run() {
           return (await operational.runStorageMaintenance()).counters
@@ -240,7 +240,7 @@ const MAINTENANCE_WORKER_ADAPTERS = {
       effects,
       close,
       contentMaintenance: composeWorkerContentMaintenance(db, appHome, effects),
-      eventsArchiveStore: createTaskNodeEventArchiveStore(db),
+      eventsArchiveStore: composeEventsArchiveStore(db),
       storage: Object.freeze({
         async run() {
           checkpointSqliteWal(db)
@@ -290,11 +290,14 @@ export const composeMaintenanceWorkerGraph = async (
     // RFC-534: the worker is a separate realm the daemon's prune policy never reached, and its recovery only writes
     // `interrupted` — the named never-prune policy, as before.
     terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+    // RFC-665: system operations' recovery event rows (the recovery audit and its history).
+    recoveryEvents: closure.recoveryEvents,
   })
   const taskRecoveryOperations = taskExecution.recoveryAdministration
   const taskArchiveMaintenanceCommand = createDrizzleTaskArchiveMaintenanceCommand(
     client,
     closure.collaborationReads.archive,
+    closure.recoveryEvents,
     effects.taskArchive,
     // RFC-633 §7.3 / D5: the sweep runs here, so the statistics projection's archive half does too — it reads and
     // writes only run observation's own rows (no fact ports), on the Worker's own client.

@@ -37,7 +37,7 @@ import {
   createMaintenanceService,
   type MaintenanceServiceOptions,
 } from '@/platform/background/maintenanceService'
-import { createMaintenanceRunStore } from '@/platform/persistence/maintenanceRunStore'
+import { createMaintenanceRunStore } from '@/modules/system-operations/infrastructure/maintenanceRunStore'
 import { emptySystemAgentOutputEvidence } from '@/modules/task-execution/application/systemAgentRun'
 import type {
   SystemAgentRunOptions,

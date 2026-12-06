@@ -341,6 +341,7 @@ describeEachProvider('RFC-359 W7 —— development-automation / source-control 
             historyRestrictions: epoch2RuntimeTestPorts(asSqlite(harness.db)).historyRestrictions,
             collaborationReads: o2Ports(asSqlite(harness.db)).collaborationReads,
             activeUsers: o2Ports(asSqlite(harness.db)).memberAdmission.activeUsers,
+            recoveryEvents: o2Ports(asSqlite(harness.db)).recoveryEvents,
           }).terminalMaintenance,
           isMaterializingTask: () => false,
           invalidateWorkspacePath() {},

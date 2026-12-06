@@ -243,6 +243,7 @@ describeEachProvider('RFC-381 daemon integration bundles', (harness) => {
       historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
       collaborationReads: o2Ports(harness.db).collaborationReads,
       activeUsers: o2Ports(harness.db).memberAdmission.activeUsers,
+      recoveryEvents: o2Ports(harness.db).recoveryEvents,
     })
     const executionModule =
       harness.applicationBinding.provider === 'sqlite'
@@ -321,6 +322,7 @@ describeEachProvider('RFC-381 daemon integration bundles', (harness) => {
       historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
       collaborationReads: o2Ports(harness.db).collaborationReads,
       activeUsers: o2Ports(harness.db).memberAdmission.activeUsers,
+      recoveryEvents: o2Ports(harness.db).recoveryEvents,
     })
     let fail = true
     const filesystem: WorkspaceMaintenanceFilesystem = {

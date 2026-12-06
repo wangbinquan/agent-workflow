@@ -23,6 +23,9 @@
 // 对 legacy 'public' 行做一次 migration-only 直写恢复——这不是新建路径放宽，
 // 是既有资源的 ACL 事实随迁移保留（§13.2「id、owner、visibility、ACL、
 // upstream provenance 尽可能保留」）。
+//
+// RFC-665（RFC-294 S17 第 9 批）：maintenance_state 归 system-operations；报告的读写经 `DevelopmentMaintenanceState`
+// 端口（bootstrap 交入 system-operations 的 store），语句不变。
 
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
 import { and, eq, isNull } from 'drizzle-orm'
@@ -30,6 +33,7 @@ import { ulid } from 'ulid'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createActionTemplate } from '../application/commands/actionTemplateCommands'
+import type { DevelopmentMaintenanceState } from '../application/ports/maintenanceState'
 import {
   analyzeLegacyAssets,
   type AnalyzeLegacyInput,
@@ -149,6 +153,7 @@ async function restoreVisibility(
 
 export async function materializeMigrationCandidates(
   db: PersistenceDb,
+  state: DevelopmentMaintenanceState,
   report: MigrationReport,
   opts: { readonly now?: () => number } = {},
 ): Promise<MaterializeMigrationResult> {
@@ -221,32 +226,18 @@ export async function materializeMigrationCandidates(
 
   const materializedAt = now()
   const value = JSON.stringify({ report, materializedAt, created, skipped })
-  const { maintenanceState } = tablesOf(db)
-  await db
-    .insert(maintenanceState)
-    .values({ key: MIGRATION_REPORT_KEY, value, updatedAt: materializedAt })
-    .onConflictDoUpdate({
-      target: maintenanceState.key,
-      set: { value, updatedAt: materializedAt },
-    })
+  await state.writeState(MIGRATION_REPORT_KEY, value, materializedAt)
 
   return { created, skipped }
 }
 
 export async function readPersistedMigrationRun(
-  db: PersistenceDb,
+  state: DevelopmentMaintenanceState,
 ): Promise<PersistedMigrationRun | null> {
-  const { maintenanceState } = tablesOf(db)
-  const row = (
-    await db
-      .select({ value: maintenanceState.value })
-      .from(maintenanceState)
-      .where(eq(maintenanceState.key, MIGRATION_REPORT_KEY))
-      .limit(1)
-  )[0]
-  if (row === undefined) return null
+  const value = await state.readState(MIGRATION_REPORT_KEY)
+  if (value === null) return null
   try {
-    return JSON.parse(row.value) as PersistedMigrationRun
+    return JSON.parse(value) as PersistedMigrationRun
   } catch {
     return null
   }
@@ -254,12 +245,14 @@ export async function readPersistedMigrationRun(
 
 export function createDevelopmentMigrationPersistence(
   db: PersistenceDb,
+  /** RFC-665: system operations' maintenance state (the persisted report), required. */
+  state: DevelopmentMaintenanceState,
   options: { readonly now?: () => number } = {},
 ): DevelopmentMigrationPersistence {
   const now = options.now ?? (() => Date.now())
   return {
     analyze: (generatedAt) => runMigrationAnalysis(db, generatedAt),
-    materialize: (report) => materializeMigrationCandidates(db, report, { now }),
-    readPersisted: () => readPersistedMigrationRun(db),
+    materialize: (report) => materializeMigrationCandidates(db, state, report, { now }),
+    readPersisted: () => readPersistedMigrationRun(state),
   }
 }

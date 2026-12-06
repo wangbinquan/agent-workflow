@@ -21,7 +21,7 @@ import { and, eq } from 'drizzle-orm'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { MaintenanceRunStore } from '@/platform/background/maintenanceRunStorePort'
-import { createMaintenanceRunStore } from '@/platform/persistence/maintenanceRunStore'
+import { createMaintenanceRunStore } from '@/modules/system-operations/infrastructure/maintenanceRunStore'
 import { describeEachProvider } from './helpers/eachProvider'
 
 // 合一之后两个引擎装配的是**同一个工厂**。合一之前这里按 `$provider` 分派到两个旧实现，

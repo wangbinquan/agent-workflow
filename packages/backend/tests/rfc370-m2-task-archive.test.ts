@@ -143,6 +143,7 @@ describeEachProvider('RFC-370 durable task archive', (harness) => {
     const command = createDrizzleTaskArchiveMaintenanceCommand(
       f.db,
       o2Ports(f.db).collaborationReads.archive,
+      o2Ports(f.db).recoveryEvents,
       binding,
     )
     const result = await command.runSweep(
@@ -183,6 +184,7 @@ describeEachProvider('RFC-370 durable task archive', (harness) => {
     const command = createDrizzleTaskArchiveMaintenanceCommand(
       f.db,
       o2Ports(f.db).collaborationReads.archive,
+      o2Ports(f.db).recoveryEvents,
       {
         ...first,
         content: {
@@ -207,6 +209,7 @@ describeEachProvider('RFC-370 durable task archive', (harness) => {
     const recovery = createDrizzleTaskArchiveMaintenanceCommand(
       f.db,
       o2Ports(f.db).collaborationReads.archive,
+      o2Ports(f.db).recoveryEvents,
       second,
     )
     await recovery.recover({ ...second.locations!, now: 101 * 86400_000 })
