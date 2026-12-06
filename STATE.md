@@ -1,4 +1,11 @@
-## 2026-12-05 RFC-656 四张表的归属订正（In Progress：设计门、集中验证与实现门已过，待 CI；`design/RFC-656-table-owner-corrections/`）
+## 2026-12-05 RFC-657 蒸馏来源、成员探查与已提交事件读改经 owner（Draft；`design/RFC-657-distill-membership-event-reads-batch4/`）
+
+- **来由**：RFC-294 S17 第四批（分批表见 RFC-654 design 附录 A）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
+- **范围**（design §0）：memory 两份蒸馏存储读 collaboration 的 `docVersions` / `reviewComments` / `taskFeedback`（5 条）、integration 投递查询读 `taskCollaborators`
+  （1 条）、collaboration 投影读平台 `committedEvents`（1 条），改由 collaboration 的 public 查询（同 `ClarifyAnswerQueries` 的做法）、成员批量探查与平台的已提交事件读接口提供。
+- **预期计数**：模块 JSON 账本 87 → 80，其余不升。
+- **接手须知**：设计门未跑。
+## 2026-12-05 RFC-656 四张表的归属订正（Done；`8ca05b27d`；`design/RFC-656-table-owner-corrections/`）
 
 - **来由**：RFC-294 S17 第三批（分批表见 RFC-654 design 附录 A）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
 - **范围**（design §0）：`resource_grants` → resource-catalog、`user_repository_transport_credentials` → source-control、`lifecycle_alerts` 与 `lifecycle_repair_audit`
@@ -12,6 +19,7 @@
 - **实现门**：无阻断；PostgreSQL 17 上 788 例、18 上 127 例无本次引起的失败，`schema-history --check` 在 15～18 的真库上通过；PostgreSQL 上旧二进制对升级后的库也拒绝
   （`catalog-artifact-missing`，既有行为）——design §3 订正；补“告警计数失败仍走 Doctor 回退”用例（design §10）。
 - **观察项（不在本 RFC）**：预检接受 PostgreSQL 15，但应用查询用到 `pg_input_is_valid`（16 起才有）——PostgreSQL 15 上升级矩阵分片与 o3-owner-facts 4 例失败，HEAD 同样如此。
+- **CI**：exact SHA 主 CI run 47610495816 全绿（29 成功、3 跳过）。RFC-656 Done；S17 第三批完成。
 - **接手须知**：其后 S17 第四批（memory / integration / collaboration 的蒸馏、成员与已提交事件读，7 条）。
 ## 2026-12-05 RFC-655 code-capability 读代码托管与仓库事实改经 owner 端口（Done；`2806608a4`；`design/RFC-655-code-capability-table-access-batch2/`）
 
