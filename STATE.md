@@ -18,7 +18,8 @@
   一张表给出，处理器迁到 `platform/http/errorResponse.ts`；跨版本的格式（CrewStation 助手线上、持久化的仓库准备回执、500 details）保留数字状态、在边界换算；
   `declaredErrorCode` 按类别查表、逐个等于 HEAD；预言按“码 → {状态: 构造点数}”从 HEAD 冻结。设计门两处阻断（持久化回执、结构化读者）已按其修订（design §5）；
   集中验证（design §6）查出三处并修：RFC-661 × RFC-662 的交互（处理器取 `drizzle-orm` → 经 `platform/persistence/queryErrorCause.ts` 拆包）、RFC-575 钉住的依赖、
-  一个变量式的运行时断言。实现门（design §7）通过、一条应修已改（外来带状态的错误保持 HEAD 的声明判定）。W9-C 的 `CommandContext` 一半另立。
+  一个变量式的运行时断言。实现门（design §7）通过、一条应修已改（外来带状态的错误保持 HEAD 的声明判定）。`7c0637ebe` 的 CI 红一格（design §8）：
+  `rfc370-task-resume-presence` 以多行条件表达式期望 `status`，已改为类别并单跑通过；待修复提交的 CI。W9-C 的 `CommandContext` 一半另立。
 
 ## 2026-12-06 RFC-660 引用检查、定时任务载荷与授权读改经 owner（Done；`7e61b562f`；`design/RFC-660-reference-checks-batch7/`）
 

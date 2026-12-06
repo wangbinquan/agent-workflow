@@ -132,3 +132,11 @@
 - **另**：伪造的 `UserAccessError` 若 kind 是对象的内建键（`toString`、`constructor` 等），HEAD 会因 `kind in USER_ACCESS_STATUS` 命中继承键而答 HTTP 200 带错误 body，候选答 500
   `internal-error`——类型化的类走不到这里，属顺带修正，不另立项。
 - **复验**：守卫 17 例、操作目录与托管控制面等 3 个文件 54 例过；tsgo 0 错。
+
+## 8. CI 记录
+
+- **exact SHA `7c0637ebe`（run 47665244981）红一格，为本 RFC 引起**：`Backend tests (shard 1/4)` 里 `tests/rfc370-task-resume-presence.test.ts` 7 例——它对恢复路径抛出的
+  `DomainError` 以多行条件表达式期望 `status: present ? 409 : 410`，typecheck 看不到，设计门与本会话的文本检索（字面量、简写、变量）都漏了这种写法；它只经辅助函数触达改动的代码，
+  本地选集也没选到。三处改为类别（409 → `conflict`、410 → `gone`），单跑 8 例过。其余三个后端分片、迁移分片与 PostgreSQL 门全绿，所以这是全量里唯一的漏网。
+- **教训**：改的是一个被广泛读取的运行时形状（错误对象的字段）时，本地按 import 与路径的选集不够，应在推送前跑全量后端用例。
+- **修复提交**的 exact SHA 与 run 见 STATE。

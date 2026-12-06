@@ -139,7 +139,7 @@ describeEachProvider('RFC-370 ordinary task resume selected workspace presence',
         else
           expect(error).toMatchObject({
             code: result === 'present' ? 'task-source-terminal-closed' : 'task-worktree-missing',
-            status: result === 'present' ? 409 : 410,
+            category: result === 'present' ? 'conflict' : 'gone',
           })
         await assertUnadmitted(harness.db, fixture.taskId)
       } finally {
@@ -190,7 +190,7 @@ describeEachProvider('RFC-370 ordinary task resume selected workspace presence',
         release.release()
         expect(await outcome).toMatchObject({
           code: present ? 'task-source-terminal-closed' : 'task-worktree-missing',
-          status: present ? 409 : 410,
+          category: present ? 'conflict' : 'gone',
         })
         expect(calls).toEqual([fixture.workspace, ...fixture.refs.slice(0, present ? 2 : 3)])
         await assertUnadmitted(harness.db, fixture.taskId)
@@ -249,7 +249,7 @@ describeEachProvider('RFC-370 ordinary task resume selected workspace presence',
               : phase === 'pruning'
                 ? 'workspace-pruning'
                 : 'task-worktree-missing',
-          status: phase === 'pruned' ? 410 : 409,
+          category: phase === 'pruned' ? 'gone' : 'conflict',
         })
         await assertUnadmitted(harness.db, fixture.taskId)
         expect(
