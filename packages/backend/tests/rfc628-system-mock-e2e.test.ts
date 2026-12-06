@@ -72,6 +72,7 @@ import {
 } from './helpers/developmentAutomation'
 import { createFileAutomationWorkspaceEffectsFactory } from '@/modules/development-automation/infrastructure/local/fileAutomationWorkspaceEffects'
 import { createFileRepositoryBaselineEffectsFactory } from '@/modules/development-automation/infrastructure/local/fileRepositoryBaselineEffects'
+import { composeDevelopmentEmployeeStores } from '@/bootstrap/developmentEmployeeStores'
 
 setDefaultTimeout(180_000)
 
@@ -152,7 +153,7 @@ describeEachProvider(
       const workspace = composeDevelopmentEmployeeWorkspace({
         graphDelivery: graphDeliveryWithoutDesign(),
         automationWorkspaceEffects: createFileAutomationWorkspaceEffectsFactory(),
-        db,
+        stores: composeDevelopmentEmployeeStores(db, undefined),
         appHome,
         reactionRounds: createEmployeeReactionRoundQueries(db),
         inputArtifacts,
@@ -282,7 +283,7 @@ describeEachProvider(
         repositoryBaselines: createFileRepositoryBaselineEffectsFactory(),
         evidenceArtifacts: composeStandalonePlatformWorkItemEvidence({ appHome }),
         reactionRounds: createEmployeeReactionRoundQueries(db),
-        db,
+        stores: composeDevelopmentEmployeeStores(db, undefined),
         appHome,
         conflictMerge: bindConflictMergeParticipant({
           effects: createFileConflictMergeWorkspaceEffects(),

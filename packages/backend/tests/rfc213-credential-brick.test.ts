@@ -21,6 +21,10 @@ import { createSecretBox } from '@/platform/crypto/secretBox'
 import { openDb, type DbClient } from '../src/db/client'
 import { checkSealedCredentials } from '../src/modules/system-operations/infrastructure/local/doctorDiagnostics'
 import { sealRepoUrl } from '../src/modules/source-control/infrastructure/repositoryUrlSealing'
+import { listSealedRepositoryUrls } from '../src/modules/source-control/composition/sealedRepositoryUrls'
+
+// RFC-664: the doctor reads the sealed URLs through source control's read (bootstrap binds the same function).
+const repositories = { listSealedUrls: listSealedRepositoryUrls }
 
 const tmps: string[] = []
 function tmp(): string {
@@ -71,42 +75,42 @@ function seed(appHome: string): void {
 }
 
 describe('RFC-213 AC-12 sealed-credential decryptability', () => {
-  test('correct key → ok (all decryptable)', () => {
+  test('correct key → ok (all decryptable)', async () => {
     const appHome = tmp()
     seed(appHome)
-    const r = checkSealedCredentials()
+    const r = await checkSealedCredentials(repositories)
     expect(r.ok).toBe(true)
     expect(r.message).toContain('decryptable')
   })
 
-  test('missing secret.key → FAILS loudly', () => {
+  test('missing secret.key → FAILS loudly', async () => {
     const appHome = tmp()
     seed(appHome)
     unlinkSync(join(appHome, 'secret.key'))
-    const r = checkSealedCredentials()
+    const r = await checkSealedCredentials(repositories)
     expect(r.ok).toBe(false)
     expect(r.message).toContain('MISSING')
   })
 
-  test('mismatched secret.key (cross-machine) → FAILS with re-enter guidance', () => {
+  test('mismatched secret.key (cross-machine) → FAILS with re-enter guidance', async () => {
     const appHome = tmp()
     seed(appHome)
     // Simulate restoring onto a different machine: replace secret.key with a NEW one.
     unlinkSync(join(appHome, 'secret.key'))
     createSecretBox(join(appHome, 'secret.key')) // generates a fresh, different key
-    const r = checkSealedCredentials()
+    const r = await checkSealedCredentials(repositories)
     expect(r.ok).toBe(false)
     expect(r.message).toContain('cannot be decrypted')
   })
 
-  test('no sealed credentials → ok', () => {
+  test('no sealed credentials → ok', async () => {
     const appHome = tmp()
     process.env.AGENT_WORKFLOW_HOME = appHome
     const db = openDb({ path: join(appHome, 'db.sqlite') })
     const s = (db as unknown as { $client: Database }).$client
     s.exec('PRAGMA wal_checkpoint(TRUNCATE);') // fold migrations into the base (immutable read)
     s.close()
-    const r = checkSealedCredentials()
+    const r = await checkSealedCredentials(repositories)
     expect(r.ok).toBe(true)
     expect(r.message).toContain('no sealed')
   })

@@ -29,6 +29,7 @@
 // 原来放在 beforeAll 里的整套 fixture 因此改成 `seedFixture` 按用例重铺；只有
 // requirement provider mock 与只读的 baseline git 仓仍是整文件一份。
 
+import { createRepositoryIdentityQueries } from '@/modules/source-control/infrastructure/repositoryIdentityQueries'
 import { admitTestDirectAuthority } from './helpers/identityAccessAuthority'
 import { composeDevelopmentMissionOperations } from '@/modules/development-automation/composition/missionOperations'
 import { createFileRepositoryBaselineEffectsFactory } from '@/modules/development-automation/infrastructure/local/fileRepositoryBaselineEffects'
@@ -324,6 +325,7 @@ async function seedFixture(scope: ProviderHttpApplicationScope): Promise<void> {
   historicalMissionOperations = composeDevelopmentMissionOperations({
     repositoryBaselines: createFileRepositoryBaselineEffectsFactory(),
     db,
+    repositories: createRepositoryIdentityQueries(db),
     automation,
     admissionLookup: fx.lookup,
     mrEffects: opened.modules.repository.developmentCodeHost.mrEffects,

@@ -29,6 +29,7 @@ import {
   WorkspaceReferenceCodec,
 } from './helpers/rfc370ConflictWorkspaceEffects'
 import { graphDeliveryWithoutDesign } from './helpers/developmentAutomation'
+import { composeDevelopmentEmployeeStores } from '@/bootstrap/developmentEmployeeStores'
 
 function calls(source: ts.SourceFile, expression: string) {
   const result: ts.CallExpression[] = []
@@ -349,7 +350,7 @@ describeEachProvider(
         const compose = () =>
           composeDevelopmentEmployeeWorkspace({
             graphDelivery: graphDeliveryWithoutDesign(),
-            db,
+            stores: composeDevelopmentEmployeeStores(db, undefined),
             appHome: codec.reference(home),
             automationWorkspaceEffects: contents,
             reactionRounds: createEmployeeReactionRoundQueries(db),

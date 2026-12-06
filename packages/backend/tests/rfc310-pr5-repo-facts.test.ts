@@ -15,7 +15,8 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { createRepositoryFactsCollector } from '../src/modules/development-automation/infrastructure/repositoryFactsCollector'
+import { createRepositoryFactsCollectorFromLocations } from '../src/modules/development-automation/infrastructure/repositoryFactsCollector'
+import { createRepositoryIdentityQueries } from '../src/modules/source-control/infrastructure/repositoryIdentityQueries'
 import { runMissionReconcile } from '../src/modules/development-automation/application/missionReconciler'
 import { buildPr3Fixture } from './helpers/rfc310Pr3Fixture'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -70,7 +71,9 @@ describeEachProvider('rfc310 pr5 T53 — repository facts collector', (harness) 
       lastFetchedAt: Date.now(),
       createdAt: Date.now(),
     })
-    const collector = createRepositoryFactsCollector(fx.db)
+    const collector = createRepositoryFactsCollectorFromLocations(
+      createRepositoryIdentityQueries(fx.db),
+    )
     const out = await collector.collect({ missionId: 'm-1', repositoryId: 'repo-1' })
 
     expect(out.factsRef).toBe(`repo:${headSha}`)
@@ -113,7 +116,9 @@ describeEachProvider('rfc310 pr5 T53 — repository facts collector', (harness) 
       lastFetchedAt: Date.now(),
       createdAt: Date.now(),
     })
-    const collector = createRepositoryFactsCollector(fx.db)
+    const collector = createRepositoryFactsCollectorFromLocations(
+      createRepositoryIdentityQueries(fx.db),
+    )
     const before = await collector.collect({ missionId: 'm-1', repositoryId: 'repo-1' })
 
     writeFileSync(join(workRepo, 'core/src/New.kt'), 'class New\n')
@@ -133,7 +138,9 @@ describeEachProvider('rfc310 pr5 T53 — repository facts collector', (harness) 
 
   test('uncached repository is a loud error, never empty facts', async () => {
     const fx = await buildPr3Fixture({ db: harness.db })
-    const collector = createRepositoryFactsCollector(fx.db)
+    const collector = createRepositoryFactsCollectorFromLocations(
+      createRepositoryIdentityQueries(fx.db),
+    )
     await expect(
       collector.collect({ missionId: 'm-1', repositoryId: 'repo-none' }),
     ).rejects.toThrow(/not cached/)
@@ -151,7 +158,9 @@ describeEachProvider('rfc310 pr5 T53 — repository facts collector', (harness) 
     })
     const launches: string[] = []
     const deps = fx.deps({
-      repositoryFacts: createRepositoryFactsCollector(fx.db),
+      repositoryFacts: createRepositoryFactsCollectorFromLocations(
+        createRepositoryIdentityQueries(fx.db),
+      ),
       ...fakeAgentActionPorts({ db: fx.db, launches }),
     })
     const missionId = await fx.launchDirect('t53-e2e-1')

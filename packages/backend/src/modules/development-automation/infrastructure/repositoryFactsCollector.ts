@@ -1,6 +1,6 @@
 // RFC-310 PR-5 T53 —— RepositoryFactsCollectorPort 的生产实现。
 //
-// repositoryId → cached_repos.localPath（gitBaselineReader 同款定位）→ 真仓库
+// repositoryId → 本地缓存 checkout（RFC-664：source-control 的仓库位置读，经 RepositoryLocationRead 交入）→ 真仓库
 // 启发式探测：languages（扩展名）/ buildSystems（构建文件）/ moduleIds
 // （maven <modules> 或含构建文件的顶层子目录，根含构建文件记 'root'）。
 // cells 的 sourceRevision = exact HEAD sha：HEAD 前进后 re-collect 产生新
@@ -16,13 +16,11 @@
 // 实现执行——单机在进程内，托管在开发卷内（`repository-facts-scan`）；cells 投影
 // 只在这里一份。
 
-import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { FactCell } from '../domain/factCell'
 import type { FactCellValue } from '../domain/facts'
 import type { AutomationWorkspaceEffectsFactory } from '../application/ports/automationWorkspaceEffects'
 import type { RepositoryFactsCollectorPort } from '../application/ports/reconcilerPorts'
 import type { RepositoryLocationRead } from '../application/ports/repositoryLocationRead'
-import { createRepositoryLocationRead } from './gitBaselineReader'
 import { scanRepositoryFacts, type RepositoryFactsScan } from './repositoryFactsScan'
 
 /** Scans the repository at its stored location (a local path or a volume reference). */
@@ -82,12 +80,4 @@ export function createRepositoryFactsCollectorFromLocations(
       return { cells, factsRef: `repo:${headSha}` }
     },
   }
-}
-
-/** 一份实现，两个 provider 共用（RFC-359 W4-D12）；托管装配交入卷内扫描。 */
-export function createRepositoryFactsCollector(
-  db: PersistenceDb,
-  scan?: RepositoryFactsScanner,
-): RepositoryFactsCollectorPort {
-  return createRepositoryFactsCollectorFromLocations(createRepositoryLocationRead(db), scan)
 }

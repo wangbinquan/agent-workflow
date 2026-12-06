@@ -1,4 +1,5 @@
 import { expect, spyOn, test } from 'bun:test'
+import { composeDevelopmentEmployeeStores } from '@/bootstrap/developmentEmployeeStores'
 import { canonicalJson, type GraphEvidenceBinding } from '@agent-workflow/shared'
 import { composeGraphDevelopment } from '@/modules/development-automation/composition/graphDevelopment'
 import { bookingDesign, graphFixture } from './helpers/graphDesign'
@@ -86,6 +87,7 @@ describeEachProvider('RFC-396 current workspace evidence projection', (harness) 
     type Input = Parameters<typeof composeGraphDevelopment>[0]
     const graph = composeGraphDevelopment({
       db: harness.db,
+      stores: composeDevelopmentEmployeeStores(harness.db, undefined),
       appHome: '/tmp/rfc396-current-evidence',
       cases: f.cases,
       artifacts: {} as Input['artifacts'],

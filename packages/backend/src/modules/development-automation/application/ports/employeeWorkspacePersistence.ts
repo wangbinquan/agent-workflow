@@ -42,3 +42,9 @@ export interface EmployeeWorkspacePersistence {
     >
   }): Promise<void>
 }
+
+/**
+ * RFC-664 (RFC-294 S17 batch 8): the rows behind `EmployeeWorkspacePersistence`. Digital employee owns the case workspace
+ * and round workspace state tables and implements this; the repository's local path comes from source control.
+ */
+export type EmployeeCaseWorkspaceRows = Omit<EmployeeWorkspacePersistence, 'repositoryLocalPath'>

@@ -23,56 +23,6 @@
       "removeWhen": "RFC-294 S17 第 11 批（ACL 名册）：development-automation 的 ACL 资源类型移出 resource-catalog 的名册（或门认出名册的取用方）后删除此站点。"
     },
     {
-      "table": "cachedRepos",
-      "owner": "source-control",
-      "file": "development-automation/infrastructure/employeePlatformWorkItemPersistence.ts",
-      "module": "development-automation",
-      "tableId": "cached_repos",
-      "kind": "other",
-      "why": "development-automation/infrastructure/employeePlatformWorkItemPersistence.ts 的发布工作项与员工工作区、候选、审批的联合投影仍使用 cached_repos；需要专用结果合同及事务/排序等价性用例，不能只把原始表行从 public 透出。",
-      "removeWhen": "RFC-294 S17 第 8 批（source-control 位置查询）：仓库缓存位置改经 source-control 的 public 查询，development-automation 不再读 cached_repos，移除此站点。"
-    },
-    {
-      "table": "cachedRepos",
-      "owner": "source-control",
-      "file": "development-automation/infrastructure/employeeWorkspacePersistence.ts",
-      "module": "development-automation",
-      "tableId": "cached_repos",
-      "kind": "other",
-      "why": "development-automation/infrastructure/employeeWorkspacePersistence.ts 的员工工作区与仓库拓扑的联合读写仍使用 cached_repos；需要专用结果合同及事务/排序等价性用例，不能只把原始表行从 public 透出。",
-      "removeWhen": "RFC-294 S17 第 8 批（source-control 位置查询）：仓库缓存位置改经 source-control 的 public 查询，development-automation 不再读 cached_repos，移除此站点。"
-    },
-    {
-      "table": "cachedRepos",
-      "owner": "source-control",
-      "file": "development-automation/infrastructure/gitBaselineReader.ts",
-      "module": "development-automation",
-      "tableId": "cached_repos",
-      "kind": "other",
-      "why": "development-automation/infrastructure/gitBaselineReader.ts 的工作区 baseline 与仓库路径的解析仍使用 cached_repos；需要专用结果合同及事务/排序等价性用例，不能只把原始表行从 public 透出。",
-      "removeWhen": "RFC-294 S17 第 8 批（source-control 位置查询）：仓库缓存位置改经 source-control 的 public 查询，development-automation 不再读 cached_repos，移除此站点。"
-    },
-    {
-      "table": "cachedRepos",
-      "owner": "source-control",
-      "file": "development-automation/infrastructure/missionReadModels.ts",
-      "module": "development-automation",
-      "tableId": "cached_repos",
-      "kind": "other",
-      "why": "development-automation/infrastructure/missionReadModels.ts 的mission 与仓库名称、路径的列表投影仍使用 cached_repos；需要专用结果合同及事务/排序等价性用例，不能只把原始表行从 public 透出。",
-      "removeWhen": "RFC-294 S17 第 8 批（source-control 位置查询）：仓库缓存位置改经 source-control 的 public 查询，development-automation 不再读 cached_repos，移除此站点。"
-    },
-    {
-      "table": "cachedRepos",
-      "owner": "source-control",
-      "file": "system-operations/infrastructure/local/doctorDiagnostics.ts",
-      "module": "system-operations",
-      "tableId": "cached_repos",
-      "kind": "other",
-      "why": "system-operations/infrastructure/local/doctorDiagnostics.ts 仍依赖 cached_repos；system-operations → source-control 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-294 S17 第 8 批（doctor）：doctor 的仓库缓存检查改经 source-control 的 public 查询，移除此站点。"
-    },
-    {
       "table": "capabilityTemplates",
       "owner": "code-capability",
       "file": "resource-catalog/infrastructure/aggregateAdapters/postgresqlResourcePackageMutationParticipants.ts",
@@ -171,66 +121,6 @@
       "kind": "other",
       "why": "task-execution/infrastructure/taskRouteOperations.ts 仍依赖 doc_versions；task-execution → collaboration 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
       "removeWhen": "RFC-294 S15（存量用例归位）：taskRouteOperations.ts 迁入 application 时改经 collaboration 的端口，删除此站点。"
-    },
-    {
-      "table": "employeeApprovalSagas",
-      "owner": "digital-employee",
-      "file": "development-automation/infrastructure/employeePlatformWorkItemPersistence.ts",
-      "module": "development-automation",
-      "tableId": "employee_approval_sagas",
-      "kind": "other",
-      "why": "Development Automation 的工作项 persistence 仍读取 Digital Employee 拥有的审批 saga；这是 provider adapter 的精确跨表存量。",
-      "removeWhen": "RFC-294 S17 第 8 批（数字员工工作区）由 Digital Employee 暴露审批查询，Development Automation 不再引用 foreign table。"
-    },
-    {
-      "table": "employeeCaseWorkspaces",
-      "owner": "digital-employee",
-      "file": "development-automation/infrastructure/employeePlatformWorkItemPersistence.ts",
-      "module": "development-automation",
-      "tableId": "employee_case_workspaces",
-      "kind": "other",
-      "why": "Development Automation 的 workspace persistence（RFC-359 已合一为单文件）仍共享 Digital Employee workspace 表；所有站点均为精确 infrastructure 存量。",
-      "removeWhen": "RFC-294 S17 第 8 批（数字员工工作区）落地 Digital Employee owner-owned workspace 端口，外域只消费 closed operations。"
-    },
-    {
-      "table": "employeeCaseWorkspaces",
-      "owner": "digital-employee",
-      "file": "development-automation/infrastructure/employeeWorkspacePersistence.ts",
-      "module": "development-automation",
-      "tableId": "employee_case_workspaces",
-      "kind": "other",
-      "why": "Development Automation 的 workspace persistence（RFC-359 已合一为单文件）仍共享 Digital Employee workspace 表；所有站点均为精确 infrastructure 存量。",
-      "removeWhen": "RFC-294 S17 第 8 批（数字员工工作区）落地 Digital Employee owner-owned workspace 端口，外域只消费 closed operations。"
-    },
-    {
-      "table": "employeeChangeCandidates",
-      "owner": "digital-employee",
-      "file": "development-automation/infrastructure/employeePlatformWorkItemPersistence.ts",
-      "module": "development-automation",
-      "tableId": "employee_change_candidates",
-      "kind": "other",
-      "why": "Development Automation 的平台工作项 persistence 仍读取 Digital Employee 变更候选表以生成发布工作项。",
-      "removeWhen": "RFC-294 S17 第 8 批（数字员工工作区）由 Digital Employee 提供变更候选投影，删除 foreign table import。"
-    },
-    {
-      "table": "employeeRoundWorkspaceStates",
-      "owner": "digital-employee",
-      "file": "development-automation/infrastructure/employeePlatformWorkItemPersistence.ts",
-      "module": "development-automation",
-      "tableId": "employee_round_workspace_states",
-      "kind": "other",
-      "why": "Development Automation 的 workspace persistence（RFC-359 已合一为单文件）仍共享 Digital Employee round workspace 状态表；所有站点均被逐文件钉住。",
-      "removeWhen": "RFC-294 S17 第 8 批（数字员工工作区）将 round workspace persistence 收回 Digital Employee owner port，删除跨 context 表访问。"
-    },
-    {
-      "table": "employeeRoundWorkspaceStates",
-      "owner": "digital-employee",
-      "file": "development-automation/infrastructure/employeeWorkspacePersistence.ts",
-      "module": "development-automation",
-      "tableId": "employee_round_workspace_states",
-      "kind": "other",
-      "why": "Development Automation 的 workspace persistence（RFC-359 已合一为单文件）仍共享 Digital Employee round workspace 状态表；所有站点均被逐文件钉住。",
-      "removeWhen": "RFC-294 S17 第 8 批（数字员工工作区）将 round workspace persistence 收回 Digital Employee owner port，删除跨 context 表访问。"
     },
     {
       "table": "maintenanceState",

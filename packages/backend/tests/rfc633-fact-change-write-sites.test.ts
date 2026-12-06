@@ -8,7 +8,7 @@
 //     is announced once the outbox entry was published (`runOneOutbox`), and once an exhausted
 //     entry settled its round or blocked / ended the case;
 //   - a case's rounds, metering receipts, members and owner (`runtimeStore.ts`) and its approval
-//     sagas (`employeePlatformWorkItemPersistence.ts`);
+//     sagas (`employeePlatformWorkItemRows.ts`; RFC-664 moved them to digital employee, the table's owner);
 //   - the workgroup room's messages, assignments, gates and configuration (`workgroupTaskRoomCommands.ts`).
 // The outbox path is driven for real against fakes; the stores and the room, whose fixtures need
 // whole cases and rooms, are locked at the source: each write method announces its unit.
@@ -182,8 +182,9 @@ describe('RFC-633 event-less write methods announce their unit (source)', () => 
   })
 
   test('the approval sagas: submission and observation', () => {
+    // RFC-664: the approval saga statements moved to digital employee (the owner of `employee_approval_sagas`).
     const bodies = methodBodies(
-      'modules/development-automation/infrastructure/employeePlatformWorkItemPersistence.ts',
+      'modules/digital-employee/infrastructure/employeePlatformWorkItemRows.ts',
     )
     for (const method of ['recordApprovalSubmission', 'recordApprovalObservation'])
       expect(bodies.get(method)!, `${method} must announce its case`).toContain('approvalsChanged(')

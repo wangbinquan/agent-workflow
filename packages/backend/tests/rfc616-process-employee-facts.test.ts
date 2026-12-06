@@ -18,6 +18,7 @@
 // The fixture types are derived from a registered descriptor only because a descriptor has to be a valid one;
 // nothing here depends on what that type does.
 
+import { composeDevelopmentEmployeeStores } from '@/bootstrap/developmentEmployeeStores'
 import type { Permission } from '@agent-workflow/shared'
 import { expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
@@ -859,7 +860,9 @@ describeEachProvider('RFC-616 digital-employee process facts', (harness) => {
     })
     // The writer of these rows, with the values it writes: adapter receipts carry an ISO-8601 instant with an
     // offset, observations are stamped with `toISOString()`.
-    const sagas = createEmployeePlatformWorkItemPersistence(db)
+    const sagas = createEmployeePlatformWorkItemPersistence(
+      composeDevelopmentEmployeeStores(db, undefined),
+    )
     const prepare = async (key: string, createdAt: number, caseId = 'case-approvals') => {
       await sagas.prepareApprovalSaga({
         id: `approval:${key}`,

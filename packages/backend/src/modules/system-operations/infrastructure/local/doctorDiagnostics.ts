@@ -1,7 +1,10 @@
 import { databaseProviderName } from '@/platform/persistence/databaseProviderRuntime'
 import { openSqliteForRead } from '@/platform/persistence/sqlite/openForRead'
 import { currentSqlitePath } from '@/platform/persistence/databaseProviderRuntime'
-import type { DoctorTaskLifecyclePort } from '../../composition/required-ports'
+import type {
+  DoctorRepositoryCredentialsPort,
+  DoctorTaskLifecyclePort,
+} from '../../composition/required-ports'
 import {
   evaluateLifecycleHealth,
   evaluateGitCheck,
@@ -67,13 +70,14 @@ export async function checkPostgresqlLifecycleHealth(
 
 export async function checkPostgresqlSealedCredentials(
   runtime: PostgresqlDatabaseRuntime,
+  repositories: DoctorRepositoryCredentialsPort,
 ): Promise<CheckResult> {
   try {
-    const rows = await runtime
-      .providerPool()
-      .unsafe(
-        'SELECT url_enc AS "urlEnc" FROM agent_workflow.cached_repos WHERE url_enc IS NOT NULL AND url_enc != \'\'',
-      )
+    // RFC-664: source control (the owner of `cached_repos`) lists the sealed URLs on the provider pool.
+    const rows = await repositories.listSealedUrls({
+      provider: 'postgresql',
+      pool: runtime.providerPool(),
+    })
     if (rows.length === 0) {
       return { name: 'repo credentials', ok: true, message: 'no sealed credentials' }
     }
@@ -88,7 +92,7 @@ export async function checkPostgresqlSealedCredentials(
     let bricked = 0
     for (const row of rows) {
       try {
-        box.unseal(String(row.urlEnc ?? ''))
+        box.unseal(row)
       } catch {
         bricked += 1
       }
@@ -129,18 +133,20 @@ const ENGINE_HEALTH_CHECKS = {
   sqlite: async (
     _resolved: ResolvedDatabaseProviderRuntime,
     tasks: DoctorTaskLifecyclePort,
+    repositories: DoctorRepositoryCredentialsPort,
   ): Promise<readonly CheckResult[]> => [
     await checkLifecycleHealth(tasks),
-    checkSealedCredentials(),
+    await checkSealedCredentials(repositories),
   ],
   postgresql: async (
     resolved: ResolvedDatabaseProviderRuntime,
     tasks: DoctorTaskLifecyclePort,
+    repositories: DoctorRepositoryCredentialsPort,
   ): Promise<readonly CheckResult[]> => {
     const runtime = requireDatabaseProviderRuntime(resolved, 'postgresql').runtime
     return [
       await checkPostgresqlLifecycleHealth(runtime, tasks),
-      await checkPostgresqlSealedCredentials(runtime),
+      await checkPostgresqlSealedCredentials(runtime, repositories),
     ]
   },
 } satisfies Record<
@@ -148,6 +154,7 @@ const ENGINE_HEALTH_CHECKS = {
   (
     resolved: ResolvedDatabaseProviderRuntime,
     tasks: DoctorTaskLifecyclePort,
+    repositories: DoctorRepositoryCredentialsPort,
   ) => Promise<readonly CheckResult[]>
 >
 
@@ -155,6 +162,7 @@ export async function checkConfiguredDatabase(
   contract: LogicalSchemaContract,
   liveSchema: RuntimeSchemaBinding,
   tasks: DoctorTaskLifecyclePort,
+  repositories: DoctorRepositoryCredentialsPort,
   configuration?: ApplicationConfigurationQueries,
 ): Promise<CheckResult[]> {
   let config: Config
@@ -195,7 +203,7 @@ export async function checkConfiguredDatabase(
         message: absentLocalStore,
       },
       await checkLifecycleHealth(tasks),
-      checkSealedCredentials(),
+      await checkSealedCredentials(repositories),
     ]
   }
 
@@ -241,7 +249,7 @@ export async function checkConfiguredDatabase(
       ...(receipt
         ? [{ name: 'automatic upgrade', ok: true, message: JSON.stringify(receipt) }]
         : []),
-      ...(await ENGINE_HEALTH_CHECKS[resolved.provider](resolved, tasks)),
+      ...(await ENGINE_HEALTH_CHECKS[resolved.provider](resolved, tasks, repositories)),
     ]
   } finally {
     await resolved.close()
@@ -255,18 +263,17 @@ export async function checkConfiguredDatabase(
  * to re-launch those repos and re-enter credentials, rather than hit silent
  * clone failures. The WAL-aware reader also supports a stopped daemon without sidecars.
  */
-export function checkSealedCredentials(): CheckResult {
+export async function checkSealedCredentials(
+  repositories: DoctorRepositoryCredentialsPort,
+): Promise<CheckResult> {
   if (!existsSync(diagnosticSqlitePath())) {
     return { name: 'repo credentials', ok: true, message: '(no database yet)' }
   }
   let db: Database | null = null
   try {
     db = openSqliteForRead(diagnosticSqlitePath())
-    const rows = db
-      .query(
-        "SELECT url_enc AS urlEnc FROM cached_repos WHERE url_enc IS NOT NULL AND url_enc != ''",
-      )
-      .all() as { urlEnc: string }[]
+    // RFC-664: source control (the owner of `cached_repos`) lists the sealed URLs on this read-only handle.
+    const rows = await repositories.listSealedUrls({ provider: 'sqlite', db })
     if (rows.length === 0) {
       return { name: 'repo credentials', ok: true, message: 'no sealed credentials' }
     }
@@ -281,7 +288,7 @@ export function checkSealedCredentials(): CheckResult {
     let bricked = 0
     for (const r of rows) {
       try {
-        box.unseal(r.urlEnc)
+        box.unseal(r)
       } catch {
         bricked++
       }
@@ -541,6 +548,8 @@ function checkMigrations(): CheckResult {
 
 export function createLocalDoctorDiagnostics(input: {
   readonly tasks: DoctorTaskLifecyclePort
+  /** RFC-664: bootstrap binds source control's sealed repository URL read. */
+  readonly repositories: DoctorRepositoryCredentialsPort
   readonly contract: LogicalSchemaContract
   readonly liveSchema: RuntimeSchemaBinding
   /** RFC-487: bootstrap binds runtime-management's default-binary probe. */
@@ -579,7 +588,13 @@ export function createLocalDoctorDiagnostics(input: {
       return checkMigrations()
     },
     database() {
-      return checkConfiguredDatabase(input.contract, input.liveSchema, input.tasks, configuration)
+      return checkConfiguredDatabase(
+        input.contract,
+        input.liveSchema,
+        input.tasks,
+        input.repositories,
+        configuration,
+      )
     },
     backups() {
       return checkBackups()
@@ -592,10 +607,18 @@ export function createLocalDoctorDiagnosticsFactory(
   liveSchema: RuntimeSchemaBinding,
   tasks: DoctorTaskLifecyclePort,
   runtimeBinary: DoctorRuntimeBinaryProbe,
+  repositories: DoctorRepositoryCredentialsPort,
 ): DoctorDiagnosticsFactory {
   return {
     create(input) {
-      return createLocalDoctorDiagnostics({ ...input, contract, liveSchema, tasks, runtimeBinary })
+      return createLocalDoctorDiagnostics({
+        ...input,
+        contract,
+        liveSchema,
+        tasks,
+        repositories,
+        runtimeBinary,
+      })
     },
   }
 }

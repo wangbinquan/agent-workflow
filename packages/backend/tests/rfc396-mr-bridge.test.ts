@@ -4,6 +4,7 @@
 // without leaking it into a new implementation round or changing a saved replay.
 // Run the real repository check through Bun explicitly so every assertion also
 // runs on native Windows; this suite does not require POSIX shebang/chmod semantics.
+import { composeDevelopmentEmployeeStores } from '@/bootstrap/developmentEmployeeStores'
 import { afterEach, expect, test } from 'bun:test'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -1445,8 +1446,12 @@ function registerMrBridgeSuite(
         createdAt: 2,
         updatedAt: 2,
       })
-      const workspacePersistence = createEmployeeWorkspacePersistence(harness.db)
-      const platformPersistence = createEmployeePlatformWorkItemPersistence(harness.db)
+      const stores = composeDevelopmentEmployeeStores(harness.db, undefined)
+      const workspacePersistence = createEmployeeWorkspacePersistence(
+        stores.caseWorkspaces,
+        stores.repositories,
+      )
+      const platformPersistence = createEmployeePlatformWorkItemPersistence(stores)
       let interrupt = true,
         restores = 0
       const compose = () =>

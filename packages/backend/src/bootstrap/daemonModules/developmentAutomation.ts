@@ -14,6 +14,7 @@ import {
   bindChangeCandidateParticipant,
   bindCandidateDeliveryParticipant,
   bindConflictMergeParticipant,
+  createRepositoryIdentityQueries,
 } from '@/modules/source-control/composition'
 import {
   composeDevelopmentDeliveryDeps,
@@ -70,6 +71,9 @@ export function composeDaemonDevelopmentAutomationModules(input: DaemonDevelopme
     writerCutover,
   } = input
   const admissionLookup = composeDevelopmentAdmissionLookup(db)
+  // RFC-664: source control's repository read (local checkout, redacted URL) on the root handle — the automation's action
+  // baseline and repository facts, the mission operations' upload baseline and MR view.
+  const repositories = createRepositoryIdentityQueries(db)
   // RFC-527: the deployment's selections (standalone: the local effects).
   const candidateEffects = input.repositoryCandidateEffects
   const conflictMergeEffects = input.conflictMergeWorkspaceEffects
@@ -105,6 +109,7 @@ export function composeDaemonDevelopmentAutomationModules(input: DaemonDevelopme
     evidenceDocumentCommands: developmentPurposeRoot.requirement.documentCommands,
     requirementStaging: developmentPurposeRoot.requirement.staging,
     admissionLookup,
+    repositories,
     requirementSource: composeSelectedRequirementSourceRunnerFor(
       db,
       developmentPurposeRoot.requirement,
@@ -157,6 +162,7 @@ export function composeDaemonDevelopmentAutomationModules(input: DaemonDevelopme
     mrEffects: repository.developmentCodeHost.mrEffects,
     repositoryClaimKeys: repository.developmentCodeHost.claimKeys,
     admissionLookup,
+    repositories,
     automation,
     legacyAdmissionsEnabled: createLegacyMissionAdmissionsEnabledQuery(writerCutover),
   })

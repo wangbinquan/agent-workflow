@@ -82,10 +82,7 @@ export type { AttemptContextStorePort }
 // reader — this root no longer names Integration's adapter bindings or its pipeline execution type. The selection's
 // pipeline staging is this module's, handed to bootstrap as a type.
 export type { PipelineStagingFactories } from './application/ports/evidenceStaging'
-import {
-  createActionBaselineResolver,
-  createRepositoryLocationRead,
-} from './infrastructure/gitBaselineReader'
+import { createActionBaselineResolver } from './infrastructure/gitBaselineReader'
 import {
   createSelectedRequirementMaterializer,
   type RequirementSourceRunnerDep,
@@ -112,7 +109,7 @@ import {
   createVerificationProfilePersistence,
 } from './infrastructure/configResourceStore'
 import {
-  createRepositoryFactsCollector,
+  createRepositoryFactsCollectorFromLocations,
   repositoryFactsScanFor,
 } from './infrastructure/repositoryFactsCollector'
 import { recordUploadPublicationReceipt } from './infrastructure/uploadPublicationReceipt'
@@ -231,6 +228,11 @@ export interface DevelopmentAutomationCompositionOptions extends DevelopmentAuto
   readonly requirementStaging: EvidenceStagingFactory
   /** Bootstrap-selected admission configuration provider (RFC-524: required). */
   readonly admissionLookup: AdmissionLookup
+  /**
+   * RFC-664 (RFC-294 S17 batch 8): where a repository's local checkout is — source control's repository read (the owner of
+   * `cached_repos`), bound by bootstrap on the root handle (required). The action baseline and the repository facts read it.
+   */
+  readonly repositories: RepositoryLocationRead
 }
 
 interface DevelopmentAutomationPersistenceBundle {
@@ -432,7 +434,7 @@ function composeDevelopmentAutomationFromPersistence(
 export function composeDevelopmentAutomation(
   deps: DevelopmentAutomationCompositionOptions & { readonly db: PersistenceDb },
 ): DevelopmentAutomationModule {
-  const repositories = createRepositoryLocationRead(deps.db)
+  const repositories = deps.repositories
   return composeDevelopmentAutomationFromPersistence(deps, {
     store: createMissionPersistence(deps.db),
     admissionLookup: deps.admissionLookup,
@@ -445,8 +447,8 @@ export function composeDevelopmentAutomation(
     playbookSaga: createPlaybookSagaPersistence(deps.db),
     repositoryLocations: repositories,
     // RFC-370 §10 V18 (a): a volume selection scans where the repository lives.
-    repositoryFacts: createRepositoryFactsCollector(
-      deps.db,
+    repositoryFacts: createRepositoryFactsCollectorFromLocations(
+      repositories,
       repositoryFactsScanFor(deps.automationWorkspaceEffects),
     ),
     uploadPublication: {

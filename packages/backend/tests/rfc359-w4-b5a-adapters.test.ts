@@ -27,6 +27,8 @@ import { createRoundAttemptsRead } from '@/modules/code-capability/infrastructur
 import { INITIAL_CUTOVER_STATE } from '@/modules/development-automation/domain/cutover'
 import { createCutoverStore } from '@/modules/development-automation/infrastructure/cutoverStore'
 import { createEmployeeWorkspacePersistence } from '@/modules/development-automation/infrastructure/employeeWorkspacePersistence'
+import { createEmployeeCaseWorkspaceRows } from '@/modules/digital-employee/infrastructure/employeeCaseWorkspaceRows'
+import { createRepositoryIdentityQueries } from '@/modules/source-control/infrastructure/repositoryIdentityQueries'
 import { ConflictError } from '@/platform/errors/domainErrors'
 import { describeEachProvider } from './helpers/eachProvider'
 
@@ -372,7 +374,11 @@ describeEachProvider(
       })
       expect('insertLegacyLink' in cutover).toBe(false)
 
-      const workspaces = createEmployeeWorkspacePersistence(db)
+      // RFC-664: digital employee's rows and source control's repository read, bound as bootstrap binds them.
+      const workspaces = createEmployeeWorkspacePersistence(
+        createEmployeeCaseWorkspaceRows(db),
+        createRepositoryIdentityQueries(db),
+      )
       await insertOne(db, employeeCases, {
         id: 'case-b5a',
         name: 'case',

@@ -66,6 +66,7 @@ import {
   checkDbIntegrity,
   checkSealedCredentials,
 } from '@/modules/system-operations/infrastructure/local/doctorDiagnostics'
+import { listSealedRepositoryUrls } from '@/modules/source-control/composition/sealedRepositoryUrls'
 import { tarGz } from '@/platform/persistence/archive'
 
 const generationId = 'dbg_rfc398_wal_fixture'
@@ -422,7 +423,12 @@ test('doctorDiagnostics credentials, integrity and lifecycle readers use the pub
   const f = fixture('epoch2')
   publish(f.home)
   process.env.AGENT_WORKFLOW_HOME = f.home
-  expect(checkSealedCredentials()).toMatchObject({ ok: true, message: 'no sealed credentials' })
+  // RFC-664: source control's sealed repository URL read, as bootstrap binds it for the doctor.
+  const repositories = { listSealedUrls: listSealedRepositoryUrls }
+  expect(await checkSealedCredentials(repositories)).toMatchObject({
+    ok: true,
+    message: 'no sealed credentials',
+  })
   expect(checkDbIntegrity()).toMatchObject({ ok: true, message: 'quick_check ok' })
   let lifecycleRead = false
   const checks = await checkConfiguredDatabase(
@@ -444,6 +450,7 @@ test('doctorDiagnostics credentials, integrity and lifecycle readers use the pub
         }
       },
     },
+    repositories,
   )
   expect(lifecycleRead).toBe(true)
   expect(checks.map((check) => check.name)).toEqual([

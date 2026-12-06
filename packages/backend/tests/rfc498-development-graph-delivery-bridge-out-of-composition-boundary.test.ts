@@ -44,8 +44,9 @@ const ASSEMBLY_FIELDS = [
   'factory: input.workspace.factory',
   'sourceControl: input.workspace.sourceControl',
   'candidates: input.candidates',
-  'workspacePersistence: createEmployeeWorkspacePersistence(input.db)',
-  'platformPersistence: createEmployeePlatformWorkItemPersistence(input.db,input.processFactChanges,)',
+  // RFC-664: digital employee's rows and source control's repository location arrive bound from bootstrap.
+  'workspacePersistence: createEmployeeWorkspacePersistence(input.stores.caseWorkspaces,input.stores.repositories,)',
+  'platformPersistence: createEmployeePlatformWorkItemPersistence(input.stores)',
   'store',
   'commands',
   'execution',

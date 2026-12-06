@@ -25,6 +25,7 @@
         "bootstrap/daemonModules/scheduledTasks.ts -> composition",
         "bootstrap/daemonSession.ts -> composition",
         "bootstrap/deploymentProfile.ts -> composition",
+        "bootstrap/developmentEmployeeStores.ts -> composition",
         "bootstrap/maintenanceJobBindings.ts -> composition",
         "bootstrap/maintenanceJobBindings.ts -> public/commands",
         "bootstrap/maintenanceWorkerGraph.ts -> composition",

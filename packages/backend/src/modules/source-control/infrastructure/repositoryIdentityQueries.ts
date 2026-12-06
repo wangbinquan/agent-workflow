@@ -50,5 +50,21 @@ export function createRepositoryIdentityQueries(db: PersistenceDb) {
         .limit(1)
       return repo?.urlRedacted ?? null
     },
+    /**
+     * RFC-664 (RFC-294 S17 batch 8): a repository's local checkout path — null when the repository is missing. Moved
+     * verbatim from development-automation's repository location read (its baseline resolution, repository facts and the
+     * employee workspaces locate the checkout with it).
+     */
+    async localPath(repositoryId: string): Promise<string | null> {
+      const { cachedRepos } = tablesOf(db)
+      const row = (
+        await db
+          .select({ localPath: cachedRepos.localPath })
+          .from(cachedRepos)
+          .where(eq(cachedRepos.id, repositoryId))
+          .limit(1)
+      )[0]
+      return row?.localPath ?? null
+    },
   })
 }

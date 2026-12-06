@@ -67,6 +67,7 @@ import {
 } from './helpers/developmentAutomation'
 import { createFileAutomationWorkspaceEffectsFactory } from '@/modules/development-automation/infrastructure/local/fileAutomationWorkspaceEffects'
 import { createFileRepositoryBaselineEffectsFactory } from '@/modules/development-automation/infrastructure/local/fileRepositoryBaselineEffects'
+import { composeDevelopmentEmployeeStores } from '@/bootstrap/developmentEmployeeStores'
 
 setDefaultTimeout(180_000)
 
@@ -160,7 +161,7 @@ describeEachProvider('RFC-310 Digital Employee 冲突收口 System Mock E2E（�
         const workspace = composeDevelopmentEmployeeWorkspace({
           graphDelivery: graphDeliveryWithoutDesign(),
           automationWorkspaceEffects: createFileAutomationWorkspaceEffectsFactory(),
-          db,
+          stores: composeDevelopmentEmployeeStores(db, undefined),
           appHome,
           reactionRounds: createEmployeeReactionRoundQueries(db),
           inputArtifacts,
@@ -222,7 +223,7 @@ describeEachProvider('RFC-310 Digital Employee 冲突收口 System Mock E2E（�
           automationWorkspaceEffects: createFileAutomationWorkspaceEffectsFactory(),
           repositoryBaselines: createFileRepositoryBaselineEffectsFactory(),
           evidenceArtifacts: composeStandalonePlatformWorkItemEvidence({ appHome: appHome }),
-          db,
+          stores: composeDevelopmentEmployeeStores(db, undefined),
           appHome,
           reactionRounds: createEmployeeReactionRoundQueries(db),
           sourceControl,

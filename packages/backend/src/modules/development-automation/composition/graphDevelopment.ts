@@ -1,6 +1,5 @@
 import { canonicalJson } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import type { ProcessFactChangeSink } from '@/platform/contracts/processFactChanges'
 import type {
   EmployeeCaseDetailProjectionParticipant,
   EmployeeCaseDetailProjectionInputV1,
@@ -45,6 +44,7 @@ import type { Hono } from 'hono'
 import type { Actor } from '../application/ports/actor'
 import { createEmployeeWorkspacePersistence } from '../infrastructure/employeeWorkspacePersistence'
 import { createEmployeePlatformWorkItemPersistence } from '../infrastructure/employeePlatformWorkItemPersistence'
+import type { DevelopmentEmployeeStorePorts } from '../application/ports/employeePlatformWorkItemPersistence'
 import { createDevelopmentEmployeeCaseWorkspaceDetailReader } from './digitalEmployeeWorkspace'
 import { projectDevelopmentEmployeeCaseDetail } from './employeeCaseDetailProjection'
 
@@ -86,8 +86,11 @@ export function composeGraphDevelopment(input: {
     }): Promise<{ invocationRef: string; outputJson: string }>
   }
   changed?: (caseId: string) => void
-  /** RFC-633 §2.3 / D7: told when a case's approval saga was submitted or observed. */
-  processFactChanges?: ProcessFactChangeSink
+  /**
+   * RFC-664 (RFC-294 S17 batch 8): digital employee's rows (bootstrap gives them the "facts changed" sink the approval
+   * writes tell, RFC-633 §2.3 / D7) and source control's repository location, bound by bootstrap (required).
+   */
+  stores: DevelopmentEmployeeStorePorts
 }) {
   const store = createGraphDesignStore(input.db),
     artifacts = createGraphDesignArtifacts(input.artifacts)
@@ -153,11 +156,11 @@ export function composeGraphDevelopment(input: {
     factory: input.workspace.factory,
     sourceControl: input.workspace.sourceControl,
     candidates: input.candidates,
-    workspacePersistence: createEmployeeWorkspacePersistence(input.db),
-    platformPersistence: createEmployeePlatformWorkItemPersistence(
-      input.db,
-      input.processFactChanges,
+    workspacePersistence: createEmployeeWorkspacePersistence(
+      input.stores.caseWorkspaces,
+      input.stores.repositories,
     ),
+    platformPersistence: createEmployeePlatformWorkItemPersistence(input.stores),
     store,
     commands,
     execution,
@@ -195,9 +198,9 @@ export function composeGraphDevelopment(input: {
       const work = context ? GraphEmployeeContextSchema.parse(JSON.parse(context.stateJson)) : null
       const deliveryDetail = projectDevelopmentEmployeeCaseDetail({
         snapshot: value,
-        workspace: await createDevelopmentEmployeeCaseWorkspaceDetailReader(input.db).getByCaseId(
-          value.case.id,
-        ),
+        workspace: await createDevelopmentEmployeeCaseWorkspaceDetailReader(
+          input.stores,
+        ).getByCaseId(value.case.id),
       })
       return canonicalJson({
         schemaVersion: 1,

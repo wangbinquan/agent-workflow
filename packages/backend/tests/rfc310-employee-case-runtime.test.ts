@@ -1,3 +1,4 @@
+import { composeDevelopmentEmployeeStores } from '@/bootstrap/developmentEmployeeStores'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { first } from '@/platform/persistence/queryHelpers'
@@ -779,7 +780,9 @@ describe('RFC-310 stateful employee Case runtime', () => {
           codecs: [developmentEmployeeRuntimeCodec],
           detailProjectionParticipants: [
             composeDevelopmentEmployeeCaseDetailProjection(
-              createDevelopmentEmployeeCaseWorkspaceDetailReader(db),
+              createDevelopmentEmployeeCaseWorkspaceDetailReader(
+                composeDevelopmentEmployeeStores(db, undefined),
+              ),
             ),
           ],
           platformWorkItems: {

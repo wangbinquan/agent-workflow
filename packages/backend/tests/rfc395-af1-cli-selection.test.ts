@@ -7,6 +7,7 @@ import { migrationReportCommand } from '@/cli/migrationReport'
 // RFC-474: the report's analysis is injected; take the dependencies `main.ts` hands the command.
 import { composeMigrationReportCommandDependencies } from '@/bootstrap/commandBootstraps'
 import { checkConfiguredDatabase } from '@/modules/system-operations/infrastructure/local/doctorDiagnostics'
+import { listSealedRepositoryUrls } from '@/modules/source-control/composition/sealedRepositoryUrls'
 import { prepareEpoch2DatabaseProviderRuntime } from '@/platform/persistence/databaseProviderRuntime'
 import { createFileDatabasePreOpenRecovery } from '@/modules/system-operations/infrastructure/local/fileDatabasePreOpenRecovery'
 import { stagePendingRestore } from '@/modules/system-operations/infrastructure/local/filePendingRestore'
@@ -43,6 +44,8 @@ const tasks = {
     }
   },
 }
+// RFC-664: source control's sealed repository URL read, as bootstrap binds it for the doctor.
+const repositories = { listSealedUrls: listSealedRepositoryUrls }
 test('AF-D10 report refuses and doctor accepts an uninstalled home without creating db.sqlite', () =>
   withHome(async (root) => {
     await expect(
@@ -50,7 +53,12 @@ test('AF-D10 report refuses and doctor accepts an uninstalled home without creat
     ).rejects.toThrow('requires an installed database generation')
     expect(
       (
-        await checkConfiguredDatabase(getLogicalSchemaContract(), persistenceSchemaBinding, tasks)
+        await checkConfiguredDatabase(
+          getLogicalSchemaContract(),
+          persistenceSchemaBinding,
+          tasks,
+          repositories,
+        )
       )[0],
     ).toMatchObject({
       ok: true,
@@ -84,6 +92,7 @@ test('AF-D10 report and doctor follow the SQLite pointer even when configuration
       getLogicalSchemaContract(),
       persistenceSchemaBinding,
       tasks,
+      repositories,
     )
     expect(report[0]!.message).toContain('sqlite generation')
     expect(existsSync(join(root, 'db.sqlite'))).toBeFalse()

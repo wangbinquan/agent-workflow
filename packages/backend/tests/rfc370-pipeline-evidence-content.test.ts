@@ -1,5 +1,6 @@
 // RFC-370 A2: selected evidence content drives the actual Mission read faces.
 // Bounded range policy remains in the application; file IO has its own adapter.
+import { createRepositoryIdentityQueries } from '@/modules/source-control/infrastructure/repositoryIdentityQueries'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { createLocalVerificationCommandEffectsFactory } from '@/modules/development-automation/composition/localVerificationCommands'
@@ -205,6 +206,7 @@ describeEachProvider('RFC-370 selected Mission evidence contents', (harness) => 
     const operations = composeDevelopmentMissionOperations({
       repositoryBaselines: createFileRepositoryBaselineEffectsFactory(),
       db: harness.db,
+      repositories: createRepositoryIdentityQueries(harness.db),
       automation,
       admissionLookup: fx.lookup,
       mrEffects,

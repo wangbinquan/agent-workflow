@@ -1,4 +1,5 @@
 import { composeSystemOperationsTaskPorts } from '@/modules/task-execution/composition'
+import { listSealedRepositoryUrls } from '@/modules/source-control/composition/sealedRepositoryUrls'
 // RFC-359 AC-10 —— `checkConfiguredDatabase` 的第一份判据。
 //
 // # 为什么这个文件此刻才出现
@@ -64,6 +65,7 @@ describe('RFC-359 AC-10 —— doctor 的数据库检查', () => {
       getLogicalSchemaContract(),
       persistenceSchemaBinding,
       composeSystemOperationsTaskPorts(),
+      { listSealedUrls: listSealedRepositoryUrls },
     )
     expect(checks).toHaveLength(1)
     expect(checks[0]?.name).toBe('database provider')
@@ -77,6 +79,7 @@ describe('RFC-359 AC-10 —— doctor 的数据库检查', () => {
       getLogicalSchemaContract(),
       persistenceSchemaBinding,
       composeSystemOperationsTaskPorts(),
+      { listSealedUrls: listSealedRepositoryUrls },
     )
     expect(existsSync(join(process.env.AGENT_WORKFLOW_HOME!, 'database-generation.json'))).toBe(
       false,
@@ -111,6 +114,7 @@ describe('RFC-359 AC-10 —— doctor 的数据库检查', () => {
       getLogicalSchemaContract(),
       persistenceSchemaBinding,
       composeSystemOperationsTaskPorts(),
+      { listSealedUrls: listSealedRepositoryUrls },
     )
     // 关键断言：**没有**那句 SQLite 专属的回话。改动前这里拿到的就是它。
     expect(checks.map((check) => check.message)).not.toContain('SQLite (no database yet)')

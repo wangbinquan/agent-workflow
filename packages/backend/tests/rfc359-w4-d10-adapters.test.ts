@@ -4,6 +4,7 @@
 // fire / early / ordinal 不清零、writable action 单活），并把 launch 事务（上传认领 + plan）、快照 + 决策原子操作与
 // 读模型（分页 / facets / counts / 详情 / MR 投影 / effect 台账 / 决策 trace）也钉在两个引擎上。
 
+import { createRepositoryIdentityQueries } from '@/modules/source-control/infrastructure/repositoryIdentityQueries'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { expect, test } from 'bun:test'
@@ -612,7 +613,10 @@ describeEachProvider('RFC-359 W4-D10 —— Mission 持久化', (harness) => {
 
   test('读模型：分页按 (createdAt, id) 逆序 keyset、facets 算全集、counts 算过滤集；详情 / MR 投影 / effect 台账 / 决策 trace', async () => {
     const store = createMissionPersistence(harness.db)
-    const queries = createMissionReadModelQueries(harness.db)
+    const queries = createMissionReadModelQueries(
+      harness.db,
+      createRepositoryIdentityQueries(harness.db),
+    )
     const employeeId = `emp-${ulid()}`
     const ids: string[] = []
     for (let index = 0; index < 5; index += 1) {

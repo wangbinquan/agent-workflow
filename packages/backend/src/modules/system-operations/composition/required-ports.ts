@@ -15,6 +15,15 @@ export interface DoctorTaskLifecyclePort {
   }>
 }
 
+/**
+ * RFC-664 (RFC-294 S17 batch 8): the sealed repository URLs (RFC-213 AC-12) on the native handle the doctor opened.
+ * Source control owns `cached_repos` and implements this; bootstrap binds it (system-operations → source-control is not an
+ * offered edge, and the two contexts import nothing of each other). Whether each one still decrypts stays with the doctor.
+ */
+export interface DoctorRepositoryCredentialsPort {
+  listSealedUrls(source: DoctorDatabaseSource): Promise<readonly string[]>
+}
+
 // RFC-562: each owner normalizes only its own rows after a hosted restore; task-execution implements this through
 // its system-operations adapter.
 export type { HostedRestoreNormalizationParticipant } from '../application/ports/hostedRestoreNormalization'

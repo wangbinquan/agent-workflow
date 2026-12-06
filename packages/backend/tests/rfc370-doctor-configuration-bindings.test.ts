@@ -1,4 +1,5 @@
 import { composeSystemOperationsTaskPorts } from '@/modules/task-execution/composition'
+import { listSealedRepositoryUrls } from '@/modules/source-control/composition/sealedRepositoryUrls'
 // Only the configuration entry points are exercised; other doctor checks are unchanged.
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
@@ -114,6 +115,7 @@ describe('RFC-370 doctor configuration selection', () => {
       getLogicalSchemaContract(),
       persistenceSchemaBinding,
       composeSystemOperationsTaskPorts(),
+      { listSealedUrls: listSealedRepositoryUrls },
       selected,
     ).then((result) => {
       finished = true
@@ -155,6 +157,7 @@ describe('RFC-370 doctor configuration selection', () => {
         getLogicalSchemaContract(),
         persistenceSchemaBinding,
         composeSystemOperationsTaskPorts(),
+        { listSealedUrls: listSealedRepositoryUrls },
         selected,
       ),
     ).toEqual([
@@ -185,6 +188,7 @@ describe('RFC-370 doctor configuration selection', () => {
           getLogicalSchemaContract(),
           persistenceSchemaBinding,
           composeSystemOperationsTaskPorts(),
+          { listSealedUrls: listSealedRepositoryUrls },
           selected,
         ),
       ).toEqual([
@@ -255,7 +259,8 @@ describe('RFC-370 doctor configuration selection', () => {
       'configuration.read()',
       'checkConfig(configuration,selected===undefined)',
       // RFC-545: the live schema rides next to the contract.
-      'checkConfiguredDatabase(input.contract,input.liveSchema,input.tasks,configuration)',
+      // RFC-664: source control's sealed repository URL read rides next to the task counts.
+      'checkConfiguredDatabase(input.contract,input.liveSchema,input.tasks,input.repositories,configuration,)',
     ]) {
       expect(calls.filter((node) => compact(node) === expected)).toHaveLength(1)
     }

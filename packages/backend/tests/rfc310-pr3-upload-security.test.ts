@@ -42,7 +42,8 @@ import {
   previewDirectInput,
   type LaunchDeps,
 } from '../src/modules/development-automation/application/commands/launchMission'
-import { createRepositoryBaselineResolver } from '../src/modules/development-automation/infrastructure/gitBaselineReader'
+import { createRepositoryBaselineResolverFromLocations } from '../src/modules/development-automation/infrastructure/gitBaselineReader'
+import { createRepositoryIdentityQueries } from '../src/modules/source-control/infrastructure/repositoryIdentityQueries'
 import { createMissionPersistence } from '../src/modules/development-automation/infrastructure/missionStore'
 import { createMissionInputUploadPersistence } from '../src/modules/development-automation/infrastructure/missionInputUploadPersistence'
 import { createUploadSessionPersistence } from '../src/modules/development-automation/infrastructure/uploadSessionStore'
@@ -357,8 +358,9 @@ function previewDeps(db: PersistenceDb): {
       now: () => Date.now(),
       uploadAdmission: {
         uploads: createMissionInputUploadPersistence(db),
-        resolveBaseline: createRepositoryBaselineResolver(
-          db,
+        // RFC-664: the checkout location is source control's repository read (bootstrap binds the same one).
+        resolveBaseline: createRepositoryBaselineResolverFromLocations(
+          createRepositoryIdentityQueries(db),
           createFileRepositoryBaselineEffectsFactory(),
         ),
       },

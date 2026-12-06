@@ -1,14 +1,12 @@
-import { tablesOf } from '@/platform/persistence/sessionTables'
 import type {
   RepositoryBaselineEffects,
   RepositoryBaselineEffectsFactory,
 } from '../application/ports/repositoryBaselineEffects'
 // RFC-310 / RFC-370: baseline selection and reader lifetime stay with this owner.
 // The complete binary Git reader and stream hash live in the DA local adapter.
+// RFC-664 (RFC-294 S17 batch 8): the repository's local checkout comes from source control (the owner of `cached_repos`)
+// through `RepositoryLocationRead`, bound by bootstrap; this file no longer reads the table.
 
-import { eq } from 'drizzle-orm'
-
-import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { BaselineFileReader, BaselineStat } from '../application/uploadPlan'
 import type { UploadBaselineContext } from '../application/commands/launchMission'
 import type { RepositoryLocationRead } from '../application/ports/repositoryLocationRead'
@@ -104,38 +102,6 @@ export function createRepositoryBaselineResolverFromLocations(
       }
     })
   }
-}
-
-/** repositoryId → cached_repos.localPath：一份实现，两个 provider 共用（RFC-359 W4-D12）。 */
-export function createRepositoryLocationRead(db: PersistenceDb): RepositoryLocationRead {
-  return {
-    async localPath(repositoryId) {
-      const { cachedRepos } = tablesOf(db)
-      const row = (
-        await db
-          .select({ localPath: cachedRepos.localPath })
-          .from(cachedRepos)
-          .where(eq(cachedRepos.id, repositoryId))
-          .limit(1)
-      )[0]
-      return row?.localPath ?? null
-    },
-  }
-}
-
-/** 直接吃数据库句柄的便捷工厂（focused 调用方 / 测试用）。 */
-export function resolveActionBaseline(
-  db: PersistenceDb,
-  factory: RepositoryBaselineEffectsFactory,
-) {
-  return createActionBaselineResolver(createRepositoryLocationRead(db), factory)
-}
-
-export function createRepositoryBaselineResolver(
-  db: PersistenceDb,
-  factory: RepositoryBaselineEffectsFactory,
-) {
-  return createRepositoryBaselineResolverFromLocations(createRepositoryLocationRead(db), factory)
 }
 
 export function createGitBaselineReader(

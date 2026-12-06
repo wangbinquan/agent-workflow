@@ -120,6 +120,7 @@ import {
 import { createTaskTriggerQueries } from '@/modules/task-execution/infrastructure/taskTriggerQueries'
 import { createFileAutomationWorkspaceEffectsFactory } from '@/modules/development-automation/infrastructure/local/fileAutomationWorkspaceEffects'
 import { createFileRepositoryBaselineEffectsFactory } from '@/modules/development-automation/infrastructure/local/fileRepositoryBaselineEffects'
+import { composeDevelopmentEmployeeStores } from '@/bootstrap/developmentEmployeeStores'
 
 setDefaultTimeout(180_000)
 
@@ -317,7 +318,7 @@ async function runDigitalEmployeeSystemMockJourney(
   const workspace = composeDevelopmentEmployeeWorkspace({
     graphDelivery: graphDeliveryWithoutDesign(),
     automationWorkspaceEffects: createFileAutomationWorkspaceEffectsFactory(),
-    db,
+    stores: composeDevelopmentEmployeeStores(db, undefined),
     appHome,
     reactionRounds: createEmployeeReactionRoundQueries(db),
     inputArtifacts,
@@ -824,7 +825,7 @@ async function runDigitalEmployeeSystemMockJourney(
     repositoryBaselines: createFileRepositoryBaselineEffectsFactory(),
     evidenceArtifacts: composeStandalonePlatformWorkItemEvidence({ appHome: appHome }),
     reactionRounds: createEmployeeReactionRoundQueries(db),
-    db,
+    stores: composeDevelopmentEmployeeStores(db, undefined),
     appHome,
     approvalGateway,
     pipelineEvidence,

@@ -1,4 +1,8 @@
-import type { EmployeeCaseWorkspaceRow } from './employeeWorkspacePersistence'
+import type {
+  EmployeeCaseWorkspaceRow,
+  EmployeeCaseWorkspaceRows,
+} from './employeeWorkspacePersistence'
+import type { RepositoryLocationRead } from './repositoryLocationRead'
 
 export type EmployeeApprovalSagaStatus =
   | 'prepared'
@@ -99,4 +103,24 @@ export interface EmployeePlatformWorkItemPersistence {
     readonly updatedAt: number
   }): Promise<void>
   latestRoundValidation(roundId: string): Promise<string | null>
+}
+
+/**
+ * RFC-664 (RFC-294 S17 batch 8): the rows behind `EmployeePlatformWorkItemPersistence`. Digital employee owns the approval
+ * saga, change candidate, case workspace and round workspace state tables and implements this; the current workspace is
+ * its case workspace row plus the repository's local path from source control.
+ */
+export type EmployeePlatformWorkItemRows = Omit<
+  EmployeePlatformWorkItemPersistence,
+  'currentWorkspace'
+>
+
+/**
+ * RFC-664: what the digital employee workspace, platform work item and graph delivery compositions take from bootstrap —
+ * digital employee's rows and source control's repository location, each bound on the root handle.
+ */
+export interface DevelopmentEmployeeStorePorts {
+  readonly caseWorkspaces: EmployeeCaseWorkspaceRows
+  readonly platformWorkItems: EmployeePlatformWorkItemRows
+  readonly repositories: RepositoryLocationRead
 }

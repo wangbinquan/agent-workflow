@@ -23,6 +23,12 @@ import type {
 export { createProgramArtifactStore } from './infrastructure/programArtifactStore'
 // RFC-616: case, round and type facts offered to process metrics through the platform contract.
 export { createProcessEmployeeFacts } from './composition/processFacts'
+// RFC-664 (RFC-294 S17 batch 8): the case workspace, round workspace state, approval saga and change candidate rows on this
+// context's own tables; bootstrap binds them to development automation's persistence ports
+// (`bootstrap/developmentEmployeeStores.ts`). Exported here, not from a composition sub-file: the RFC-310 OS architecture
+// manifest admits only this root and `public/*` as entries into digital employee.
+export { createEmployeeCaseWorkspaceRows } from './infrastructure/employeeCaseWorkspaceRows'
+export { createEmployeePlatformWorkItemRows } from './infrastructure/employeePlatformWorkItemRows'
 import { createReactionRoundQueries } from './infrastructure/reactionRoundQueries'
 import type { EmployeeReactionRoundQueryPort } from './public/types'
 import { createEmployeeInputUploadPersistence } from './infrastructure/inputUploadStore'

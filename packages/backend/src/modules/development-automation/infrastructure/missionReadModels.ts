@@ -17,6 +17,7 @@ import {
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { MissionReadModelQueries } from '../application/ports/missionReadModelQueries'
+import type { DevelopmentRepositoryReads } from '../application/ports/repositoryLocationRead'
 
 export interface MissionSummaryView {
   id: string
@@ -353,13 +354,16 @@ export interface MissionMergeRequestView {
  *
  * 路由层不得直接读库（depcheck `no-routes-to-db`），因此 claim 与仓库地址这两次点查
  * 连同 href 拼装一并落在读模型里；路由只消费结果。无 claim ⇒ `null`（尚未建 MR）。
+ * RFC-664（RFC-294 S17 第 8 批）：仓库地址那次点查由 source-control（`cached_repos` 的 owner）的脱敏 URL 读来答，
+ * 经 bootstrap 交入；语句与次序不变（先 claim，有 claim 才读地址）。
  */
 export async function getMissionMergeRequestView(
   db: PersistenceDb,
+  repositories: Pick<DevelopmentRepositoryReads, 'redactedUrl'>,
   missionId: string,
   repositoryId: string,
 ): Promise<MissionMergeRequestView | null> {
-  const { developmentMrClaims, cachedRepos } = tablesOf(db)
+  const { developmentMrClaims } = tablesOf(db)
   const claim = (
     await db
       .select()
@@ -368,18 +372,12 @@ export async function getMissionMergeRequestView(
       .limit(1)
   )[0]
   if (claim === undefined) return null
-  const repository = (
-    await db
-      .select({ urlRedacted: cachedRepos.urlRedacted })
-      .from(cachedRepos)
-      .where(eq(cachedRepos.id, repositoryId))
-      .limit(1)
-  )[0]
+  const repositoryUrl = await repositories.redactedUrl(repositoryId)
   return {
     iid: claim.mrIid,
     state: claim.state,
     href: mergeRequestHref({
-      repositoryUrl: repository?.urlRedacted ?? null,
+      repositoryUrl,
       endpointRef: claim.codeHostEndpointRef,
       mrIid: claim.mrIid,
     }),
@@ -430,14 +428,17 @@ export async function getDecisionTrace(db: PersistenceDb, missionId: string): Pr
   }))
 }
 
-export function createMissionReadModelQueries(db: PersistenceDb): MissionReadModelQueries {
+export function createMissionReadModelQueries(
+  db: PersistenceDb,
+  repositories: Pick<DevelopmentRepositoryReads, 'redactedUrl'>,
+): MissionReadModelQueries {
   return {
     list: () => listMissionSummaries(db),
     listPage: (input) => listMissionSummariesPage(db, input),
     terminalOutcomeGroups: () => listMissionTerminalOutcomeGroups(db),
     detail: (missionId) => getMissionDetail(db, missionId),
     mergeRequest: (missionId, repositoryId) =>
-      getMissionMergeRequestView(db, missionId, repositoryId),
+      getMissionMergeRequestView(db, repositories, missionId, repositoryId),
     effects: (missionId) => listMissionEffects(db, missionId),
     decisionTrace: (missionId) => getDecisionTrace(db, missionId),
   }

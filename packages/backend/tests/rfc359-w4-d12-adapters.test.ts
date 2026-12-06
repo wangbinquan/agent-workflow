@@ -14,7 +14,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { MissionRow } from '@/modules/development-automation/application/ports/missionStore'
 import type { RequirementBundleRefRecord } from '@/modules/development-automation/application/ports/requirementBundleRefStore'
 import { defaultAutomationPolicyContent } from '@/modules/development-automation/domain/automationPolicy'
-import { createRepositoryLocationRead } from '@/modules/development-automation/infrastructure/gitBaselineReader'
+import { createRepositoryIdentityQueries } from '@/modules/source-control/infrastructure/repositoryIdentityQueries'
 import { createMissionPersistence } from '@/modules/development-automation/infrastructure/missionStore'
 import { createRequirementBundleRefPersistence } from '@/modules/development-automation/infrastructure/requirementBundleRefPersistence'
 import {
@@ -259,7 +259,8 @@ describeEachProvider('RFC-359 W4-D12 —— bundle 指针 / 仓库位置 / 保�
       lastFetchedAt: T0,
       createdAt: T0,
     })
-    const read = createRepositoryLocationRead(harness.db)
+    // RFC-664: development automation's repository location read is source control's (the owner of `cached_repos`).
+    const read = createRepositoryIdentityQueries(harness.db)
     expect(await read.localPath(id)).toBe(`/tmp/aw-repos/${id}`)
     expect(await read.localPath('missing')).toBeNull()
   })
@@ -384,19 +385,22 @@ test('源码锁：development-automation 不再有 provider 命名的持久化 /
     'infrastructure/uploadPlacementPersistence.ts',
     'infrastructure/uploadPublicationReceipt.ts',
     'infrastructure/requirementBundleRefPersistence.ts',
-    'infrastructure/gitBaselineReader.ts',
-    'infrastructure/repositoryFactsCollector.ts',
     'infrastructure/retentionSweeper.ts',
     'composition.ts',
     'composition/missionOperations.ts',
   ]
-  for (const file of neutral) {
+  // RFC-664: the repository location is source control's read (bound by bootstrap); these two take it and no handle.
+  const handleFree = [
+    'infrastructure/gitBaselineReader.ts',
+    'infrastructure/repositoryFactsCollector.ts',
+  ]
+  for (const file of [...neutral, ...handleFree]) {
     const source = readFileSync(join(root, file), 'utf8')
       .split('\n')
       .filter((line) => !line.trimStart().startsWith('//'))
       .join('\n')
     expect(source, file).not.toMatch(/PostgresqlDatabaseClient|\bDbClient\b|dbTxSync/)
-    expect(source, file).toContain('PersistenceDb')
+    expect([file, source.includes('PersistenceDb')]).toEqual([file, neutral.includes(file)])
   }
   const composition = readFileSync(join(root, 'composition.ts'), 'utf8')
   for (const retired of [

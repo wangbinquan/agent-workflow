@@ -14,8 +14,7 @@ import { selectedAutomationWorkspaceEffects } from '../infrastructure/automation
 import { createEmployeePlatformWorkItemPersistence } from '../infrastructure/employeePlatformWorkItemPersistence'
 import { createGitBaselineReader } from '../infrastructure/gitBaselineReader'
 import { businessTreeSnapshot, businessTreeSnapshotDigest } from '../application/workspaceValidator'
-import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import type { ProcessFactChangeSink } from '@/platform/contracts/processFactChanges'
+import type { DevelopmentEmployeeStorePorts } from '../application/ports/employeePlatformWorkItemPersistence'
 
 export interface DevelopmentEmployeePlatformWorkItemsCompositionInput extends Omit<
   DevelopmentEmployeePlatformWorkItemsInput,
@@ -69,17 +68,19 @@ type DevelopmentEmployeePlatformWorkItemsBootstrapInput = Omit<
   'persistence'
 >
 
-/** 一份装配，两个 provider 共用（RFC-359 W4-D13）。 */
+/**
+ * 一份装配，两个 provider 共用（RFC-359 W4-D13）。RFC-664 (RFC-294 S17 batch 8): the persistence joins digital employee's
+ * rows (bootstrap gives them the "facts changed" sink the approval writes tell, RFC-633 §2.3 / D7) and source control's
+ * repository location, all bound by bootstrap (required).
+ */
 export function composeDevelopmentEmployeePlatformWorkItems(
   input: DevelopmentEmployeePlatformWorkItemsBootstrapInput & {
-    readonly db: PersistenceDb
-    /** RFC-633 §2.3 / D7: told when a case's approval saga was submitted or observed. */
-    readonly processFactChanges?: ProcessFactChangeSink
+    readonly stores: DevelopmentEmployeeStorePorts
   },
 ): ReturnType<typeof composeDevelopmentEmployeePlatformWorkItemsFromPersistence> {
-  const { db, processFactChanges, ...composition } = input
+  const { stores, ...composition } = input
   return composeDevelopmentEmployeePlatformWorkItemsFromPersistence({
     ...composition,
-    persistence: createEmployeePlatformWorkItemPersistence(db, processFactChanges),
+    persistence: createEmployeePlatformWorkItemPersistence(stores),
   })
 }

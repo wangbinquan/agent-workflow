@@ -562,9 +562,8 @@ export interface DevelopmentEmployeeCaseWorkspaceDetailReader {
 }
 
 /**
- * Type-owned read projection for the Case detail presenter. Keeping the table
- * read beside the existing workspace owner avoids teaching a second
- * development-automation file the Digital Employee persistence layout.
+ * Type-owned read projection for the Case detail presenter, over the workspace port. The rows themselves are read by
+ * digital-employee, which owns the tables (RFC-664 moved that persistence out of development-automation).
  */
 export function createEmployeeCaseWorkspaceDetailReader(
   persistence: Pick<EmployeeWorkspacePersistence, 'workspace'>,

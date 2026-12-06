@@ -10,10 +10,8 @@ import {
   type DevelopmentMissionOperationsInput,
 } from '../application/missionOperationHandlers'
 import type { DevelopmentAutomationModule } from '../composition'
-import {
-  createRepositoryBaselineResolverFromLocations,
-  createRepositoryLocationRead,
-} from '../infrastructure/gitBaselineReader'
+import { createRepositoryBaselineResolverFromLocations } from '../infrastructure/gitBaselineReader'
+import type { DevelopmentRepositoryReads } from '../application/ports/repositoryLocationRead'
 import { createDevelopmentMigrationPersistence } from '../infrastructure/migrationAssets'
 import { createMissionReadModelQueries } from '../infrastructure/missionReadModels'
 import { createFactSnapshotReader } from '../infrastructure/reconcilerReaders'
@@ -29,6 +27,11 @@ export interface DevelopmentMissionOperationCompositionOptions extends Omit<
   readonly repositoryBaselines: RepositoryBaselineEffectsFactory
   /** Bootstrap-owned daemon participant shared by REST, MCP and recovery. */
   readonly automation: DevelopmentAutomationModule
+  /**
+   * RFC-664 (RFC-294 S17 batch 8): source control's repository read (the owner of `cached_repos`), bound by bootstrap on
+   * the root handle (required) — the upload admission's baseline locates the checkout, the MR view reads the redacted URL.
+   */
+  readonly repositories: DevelopmentRepositoryReads
 }
 
 /** Selected-provider writer state projected to the one admission fact this owner needs. */
@@ -50,8 +53,8 @@ export function composeDevelopmentMissionOperations(
     uploads: createMissionInputUploadPersistence(deps.db),
     snapshots: createFactSnapshotReader(deps.db),
     missions: createMissionPersistence(deps.db),
-    repositories: createRepositoryLocationRead(deps.db),
-    readModels: createMissionReadModelQueries(deps.db),
+    repositories: deps.repositories,
+    readModels: createMissionReadModelQueries(deps.db, deps.repositories),
     cutover: createCutoverStore(deps.db),
     migration: createDevelopmentMigrationPersistence(deps.db),
   }

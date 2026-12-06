@@ -25,6 +25,7 @@ import {
 } from './helpers/developmentAutomation'
 import { createFileAutomationWorkspaceEffectsFactory } from '@/modules/development-automation/infrastructure/local/fileAutomationWorkspaceEffects'
 import { createFileRepositoryBaselineEffectsFactory } from '@/modules/development-automation/infrastructure/local/fileRepositoryBaselineEffects'
+import { composeDevelopmentEmployeeStores } from '@/bootstrap/developmentEmployeeStores'
 
 const roots: string[] = []
 let db: PersistenceDb
@@ -170,7 +171,7 @@ function harness(input: {
     // that builds two fixtures shares it, which is sound here because the
     // collect-pipeline work item reads no rows — its state lives in the staged
     // sink and the on-disk evidence store, both per-fixture temp dirs.
-    db,
+    stores: composeDevelopmentEmployeeStores(db, undefined),
     appHome,
     evidenceArtifacts: composeStandalonePlatformWorkItemEvidence({ appHome }),
     pipelineEvidence,

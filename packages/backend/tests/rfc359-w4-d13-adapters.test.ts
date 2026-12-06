@@ -2,6 +2,7 @@
 // （审批 saga / change candidate / case workspace）、交付面的仓库 / MR 事实目录、Mission claims / links / approval 状态。
 // 同一段断言在两个引擎上各跑一遍；源码锁钉住「不再有 provider 命名的孪生」。
 
+import { composeDevelopmentEmployeeStores } from '@/bootstrap/developmentEmployeeStores'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { expect, test } from 'bun:test'
@@ -132,7 +133,9 @@ async function seedCaseAndRound(db: PersistenceDb): Promise<{ caseId: string; ro
 
 describeEachProvider('RFC-359 W4-D13 —— 数字员工平台工作项持久化', (harness) => {
   test('workspace：按 case 读并带仓库本地路径；仓库行缺失 / workspace 缺失都回 null；head 更新', async () => {
-    const persistence = createEmployeePlatformWorkItemPersistence(harness.db)
+    const persistence = createEmployeePlatformWorkItemPersistence(
+      composeDevelopmentEmployeeStores(harness.db, undefined),
+    )
     const { caseId } = await seedCaseAndRound(harness.db)
     const { caseId: orphan } = await seedCaseAndRound(harness.db)
     const repoId = await seedRepo(harness.db)
@@ -173,7 +176,9 @@ describeEachProvider('RFC-359 W4-D13 —— 数字员工平台工作项持久化
   })
 
   test('审批 saga：按 idempotencyKey 幂等准备（重放不覆盖）；提交 → pending；观测落状态与证据', async () => {
-    const persistence = createEmployeePlatformWorkItemPersistence(harness.db)
+    const persistence = createEmployeePlatformWorkItemPersistence(
+      composeDevelopmentEmployeeStores(harness.db, undefined),
+    )
     const { caseId, roundId } = await seedCaseAndRound(harness.db)
     const input = {
       id: `saga-${caseId}`,
@@ -239,7 +244,9 @@ describeEachProvider('RFC-359 W4-D13 —— 数字员工平台工作项持久化
   })
 
   test('change candidate：insert 幂等；commit → committed；publish 一笔事务同时改 candidate 与 workspace；轮次校验取最高 attempt', async () => {
-    const persistence = createEmployeePlatformWorkItemPersistence(harness.db)
+    const persistence = createEmployeePlatformWorkItemPersistence(
+      composeDevelopmentEmployeeStores(harness.db, undefined),
+    )
     const { caseId, roundId } = await seedCaseAndRound(harness.db)
     const repoId = await seedRepo(harness.db)
     const { employeeCaseWorkspaces, employeeRoundWorkspaceStates } = tablesOf(harness.db)
@@ -495,19 +502,23 @@ describeEachProvider('RFC-359 W4-D13 —— 交付目录 / 旧 Mission 排空视
 })
 
 test('源码锁：development-automation 的持久化与装配不再有 provider 命名的孪生', () => {
-  const root = join(import.meta.dir, '..', 'src', 'modules', 'development-automation')
-  for (const file of [
-    'infrastructure/employeePlatformWorkItemPersistence.ts',
-    'infrastructure/developmentDeliveryProvider.ts',
-    'composition/digitalEmployeeWorkspace.ts',
-    'composition/digitalEmployeePlatformWorkItems.ts',
-  ]) {
-    const source = readFileSync(join(root, file), 'utf8')
+  const modules = join(import.meta.dir, '..', 'src', 'modules')
+  // RFC-664: the work item rows moved to digital employee (the tables' owner) and keep the neutral handle there; the
+  // development automation adapter and the two employee compositions take bound stores and no handle at all.
+  for (const [file, handle] of [
+    ['digital-employee/infrastructure/employeePlatformWorkItemRows.ts', true],
+    ['digital-employee/infrastructure/employeeCaseWorkspaceRows.ts', true],
+    ['development-automation/infrastructure/developmentDeliveryProvider.ts', true],
+    ['development-automation/infrastructure/employeePlatformWorkItemPersistence.ts', false],
+    ['development-automation/composition/digitalEmployeeWorkspace.ts', false],
+    ['development-automation/composition/digitalEmployeePlatformWorkItems.ts', false],
+  ] as const) {
+    const source = readFileSync(join(modules, file), 'utf8')
       .split('\n')
       .filter((line) => !line.trimStart().startsWith('//'))
       .join('\n')
     expect(source, file).not.toMatch(/PostgresqlDatabaseClient|\bDbClient\b|dbTxSync/)
-    expect(source, file).toContain('PersistenceDb')
+    expect([file, source.includes('PersistenceDb')]).toEqual([file, handle])
     expect(source, file).not.toMatch(/\b(?:create|compose)(?:Sqlite|Postgresql)[A-Za-z]+\(/)
   }
 })

@@ -15,6 +15,7 @@ import {
   graphDeliveryWithoutDesign,
   unusedEmployeePlatformProviders,
 } from './helpers/developmentAutomation'
+import { composeDevelopmentEmployeeStores } from '@/bootstrap/developmentEmployeeStores'
 
 const headSha = 'a'.repeat(40),
   targetSha = 'b'.repeat(40)
@@ -51,7 +52,7 @@ describeEachProvider('RFC-370 selected employee pipeline materialization', (harn
       graphDelivery: graphDeliveryWithoutDesign(),
       automationWorkspaceEffects: createFileAutomationWorkspaceEffectsFactory(),
       repositoryBaselines: createFileRepositoryBaselineEffectsFactory(),
-      db: harness.db,
+      stores: composeDevelopmentEmployeeStores(harness.db, undefined),
       appHome,
       evidenceArtifacts: evidence,
       reactionRounds: { frozenPlan: unused, lastSettledRound: unused },

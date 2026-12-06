@@ -12,13 +12,16 @@ import {
 } from '../application/employeeWorkspace'
 import { selectedAutomationWorkspaceEffects } from '../infrastructure/automationWorkspaceEffects'
 import { createEmployeeWorkspacePersistence } from '../infrastructure/employeeWorkspacePersistence'
-import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import type { DevelopmentEmployeeStorePorts } from '../application/ports/employeePlatformWorkItemPersistence'
 
-/** 一份读侧，两个 provider 共用（RFC-359 W4-D13）。 */
+/**
+ * 一份读侧，两个 provider 共用（RFC-359 W4-D13）。RFC-664: the case workspace row is digital employee's (bootstrap binds
+ * its rows on the root handle).
+ */
 export function createDevelopmentEmployeeCaseWorkspaceDetailReader(
-  db: PersistenceDb,
+  stores: Pick<DevelopmentEmployeeStorePorts, 'caseWorkspaces'>,
 ): DevelopmentEmployeeCaseWorkspaceDetailReader {
-  return createEmployeeCaseWorkspaceDetailReader(createEmployeeWorkspacePersistence(db))
+  return createEmployeeCaseWorkspaceDetailReader(stores.caseWorkspaces)
 }
 
 export interface DevelopmentEmployeeWorkspaceCompositionInput extends Omit<
@@ -51,13 +54,18 @@ type DevelopmentEmployeeWorkspaceBootstrapInput = Omit<
   'persistence'
 >
 
-/** 一份装配，两个 provider 共用（RFC-359 W4-D13）。 */
+/**
+ * 一份装配，两个 provider 共用（RFC-359 W4-D13）。RFC-664 (RFC-294 S17 batch 8): the persistence joins digital employee's
+ * case workspace rows and source control's repository location, both bound by bootstrap (required).
+ */
 export function composeDevelopmentEmployeeWorkspace(
-  input: DevelopmentEmployeeWorkspaceBootstrapInput & { readonly db: PersistenceDb },
+  input: DevelopmentEmployeeWorkspaceBootstrapInput & {
+    readonly stores: Pick<DevelopmentEmployeeStorePorts, 'caseWorkspaces' | 'repositories'>
+  },
 ): DevelopmentEmployeeWorkspaceParticipant {
-  const { db, ...composition } = input
+  const { stores, ...composition } = input
   return composeDevelopmentEmployeeWorkspaceFromPersistence({
     ...composition,
-    persistence: createEmployeeWorkspacePersistence(db),
+    persistence: createEmployeeWorkspacePersistence(stores.caseWorkspaces, stores.repositories),
   })
 }

@@ -27,7 +27,7 @@
 // （与其余 13 张 employee* 表同批建、同一个 store 写），却**只**被
 // development-automation 引用过。按引用推断会得出「它归 development-automation」，
 // 于是「另一个 context 独占了你的表」这种最坏情况反而一条都不报。
-// 所以归属必须是**声明**出来的，编译后的 registry 就是那份声明。
+// 所以归属必须是**声明**出来的，编译后的 registry 就是那份声明。（这段写的是当时的语料：RFC-664 已把这些读写迁回 digital-employee。）
 
 import moduleDebt from '../fixtures/rfc395-module-table-ownership-debt.json'
 import horizontalDebt from '../fixtures/rfc395-horizontal-table-ownership-debt.json'
@@ -75,21 +75,16 @@ const TABLE_IDS = Object.fromEntries(
 // 199; RFC-654 to RFC-660 cleared 150 without tightening it, so a cleared key could come back with its ledger entry alone).
 // It equals the ledger (`snapshotDelta`): every clearance deletes the entry and its hash here in the same change.
 const INITIAL_DEBT = new Set([
-  '03193297914fe72afa5d866d3f1693cc480b2551799ff22741b154738af09826',
-  '16ceb61b37f8528635fc8e232fe19556da6b7bb585accb18dce65b9df9de65a6',
   '195f8a41dbf3375db9a71406fb9db3ef18b3f746b45c4ed416047dd980da0433',
   '1e559430882501d057b27c70e83a467ab5552e433462fbd9771333e4130ae895',
   '20f86fd7306be6323937fd123e9c8cd4c5f14e9ee713cd0c5f155d4b10c58b09',
   '21bc8c9ee65556e580cdad394c5911b4a849548dde4db4e2e0cacfa14165d6b0',
   '36e86b3c39a89ab6ef81b9d76511918b50947fbc06d4e7a8efb744a606afc385',
   '395510e6741be17ad69e838279597fd17bbc2543ea77b10a336f71974804e73c',
-  '40d356ae44d5310115edf9b8aadd2ee8815bf274418e642801d1e8bd13180b05',
   '4116f6c58a92e923da4720889e784b5ab114f55c9ea4731cc19e7f75e7911209',
   '474c13763714b0381dc229c5cb7687a51e20741c4e68f0a7f4dfa70b8cf25ac2',
   '4af84d802c793adac1773c8755166d9f8634e6db3ca6aaeb6e4548e13c91fba4',
   '4d6febf7debd5999c73c524022673a940a38bd29bb0b48a93f6073ac337a4a03',
-  '55fb2ee04838411ad8d260b1c76a9f57575b364b0e7472593ee20a12739d11cb',
-  '5816e76414ae8a058353dacf879a623b768297d7e87386211205f3d82ae460e3',
   '5b7d792bec736e437320e64364cfd1ada6c395997223f18275cfb0f1eda3a455',
   '5c51a5e6464fddbc3b62e7af363d15982f7402ad1eca84fbd0f1ace31fe34149',
   '62713e0d7e312d6c55e8a16e785684882bff1d1755ac3ca915f3b27a48269b7b',
@@ -97,15 +92,11 @@ const INITIAL_DEBT = new Set([
   '75e3e3d0c749122f9977f7e9a81796c98193b9c5902a935064834093459cc757',
   '76bb4356a35582826d6bd4a645e0e4d0c9fa2cde5e5b931f2ce0738cd3b2f4de',
   '7b6cd9a5fe37284336e3b44c8243161782c5c69e94d53f0ac75a1da2f4189ea2',
-  '7d094bc52de5ba336be31e6eba6e534ba195b426a32418bc326bf59e6d415120',
   '7f5140f92ff3327dc19cd4196bd7b0efc1affdb857adbea61fc4d34547101093',
-  '81409cc15632e05da977c0e3c5db09cffb79c00e922fcc00ab8c17c800a915cc',
   '8206f0bf258498b0fd7df77814195dd95f3617c70ef01c5a8b550de40e7b0dff',
   '861211bee43c741b765bacd37c6b59a5314a3b0947f4648a9e37c670fdae1509',
   '9361ea7a2c5f17b2d139a7afc65b50d4d6fb20d1826c54054996c2b4798baa21',
-  '9423b3d99a51b641c19947c0b5e7d26438182150958989f473aeb8965c3dfd79',
   '9b6c2421b6a1409e97b020d4ad9887d784b11a26211c53008d8c0b288614ba5c',
-  'a55233045753a4f11d26d940666377098111985d2f9211fae66c529a2fcf0db0',
   'a5f9dca3d15afb43681effda3ec2ba3dcfea4b47169d6d3467be416966781df7',
   'a8b394c4d2d0948fef147ebc4f46625dcad7cf1d8a6b6413ad2a17bc3f1180c6',
   'af6b9d07f31b57597e025a2043e916e957e8566dd84009195dd66d0554e95117',
@@ -113,11 +104,9 @@ const INITIAL_DEBT = new Set([
   'bf41f7a9a776e686c7703ac6eeb97fb24acce5519b4d5ce9afba4639ff5bda6e',
   'c40ae2bccaad58e55aee067459b14c7f63b630234f5b44f7a6f77f318e4f0d34',
   'c59a162894f1aeadb836b7205173801b5d5e7e00f496a5eae9cde5fdcdf4c044',
-  'c7b9a305245d8dc2b5f5fc661f6735ae08837c36830b17596b25ea4fd18650fd',
   'cbb9ff9d9a1ffcb09d1cee2568477da52171257310190a966704ef02ec8449b9',
   'da4091e3f04db511921b3ca4275ea2f90b91dd4bb02e2d0130a26efea6445485',
   'deef841c20d25117d738049538631476b1cb6b8409c79570a3055286c0650908',
-  'e16187a1d3d7bf082135fdf139b2602359df70b1102eea21d2c0b1f2cb28402d',
   'e3f7740fb19a736594820e12a8adaa4e2c7af34e7ee9ad711327237b04f86794',
   'e636ce570cf83a7fac5adc362c5bf2f45782d4ab0f2bb387a8f0c27a0953cc4f',
   'e8d27090ec23c033b29dda003b0a52fc82c297a0266e88fb4b1258e924426886',
@@ -149,12 +138,11 @@ const snapshotKeys = (entries: readonly OwnershipDebt[]): string[] =>
 
 /**
  * RFC-661 (RFC-294 S19; review-2026-12-06 F31): the successors still open for the two ledgers (RFC-654 design appendix A
- * batches 8–12, W4-E8, S15 and the S17 exit gate). Each entry's `removeWhen` starts with exactly one of them; each is named
+ * batches 9–12, W4-E8, S15 and the S17 exit gate; RFC-664 closed batch 8). Each entry's `removeWhen` starts with exactly one of them; each is named
  * by at least one entry, so the change that clears a successor's last entry deletes it here, and a closed successor
  * (`RFC-395 T11`, an S17 batch already done) can no longer be named.
  */
 const OPEN_SUCCESSORS = [
-  'RFC-294 S17 第 8 批',
   'RFC-294 S17 第 9 批',
   'RFC-294 S17 第 10 批',
   'RFC-294 S17 第 11 批',
@@ -297,6 +285,8 @@ describe('RFC-395 II-a A7 / RFC-317 T41 · R5 —— 一张表只属于一个 bo
       successorProblems([{ key: 'probe', removeWhen }], OPEN_SUCCESSORS).unknown
     expect(probe('RFC-395 T11 resource-catalog/resourceVisibility 边界任务')).toEqual(['probe'])
     expect(probe('RFC-294 S17 第 7 批（integration 与 memory 的参与者）')).toEqual(['probe'])
+    // RFC-664 cleared batch 8's last entry and closed it.
+    expect(probe('RFC-294 S17 第 8 批（数字员工工作区）')).toEqual(['probe'])
     expect(probe('RFC-294 S17 第 1 批')).toEqual(['probe'])
     expect(probe('RFC-294 S17 第 100 批')).toEqual(['probe'])
     expect(probe('RFC-294 S17 第 10 批（单条跨越）')).toEqual([])

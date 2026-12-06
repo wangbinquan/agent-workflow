@@ -27,6 +27,7 @@ import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/
 import { createLocalDoctorDiagnosticsFactory } from '@/modules/system-operations/composition/localDoctorDiagnostics'
 import type { DoctorRuntimeBinaryProbe } from '@/modules/system-operations/application/ports/doctorDiagnostics'
 import { composeSystemOperationsTaskPorts } from '@/modules/task-execution/composition'
+import { listSealedRepositoryUrls } from '@/modules/source-control/composition/sealedRepositoryUrls'
 import { distillRuntimeProfile } from '@/modules/memory/application/distill/distillRuntimeProfile'
 import { describeEachProvider } from './helpers/eachProvider'
 import { runtimeManagementDistillRuntimes } from './helpers/memoryDistill'
@@ -435,6 +436,7 @@ describeEachProvider('RFC-487 ⑤ 经绑定的解析与探测', (harness) => {
       persistenceSchemaBinding,
       composeSystemOperationsTaskPorts(),
       runtimeBinary,
+      { listSealedUrls: listSealedRepositoryUrls },
     ).create({})
     expect(await diagnostics.probeRuntime('/opt/rfc487/opencode')).toBe(result)
     expect(calls).toEqual([['opencode', { opencodePath: '/opt/rfc487/opencode' }]])

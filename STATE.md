@@ -7,10 +7,15 @@
   读模型登记在第 12 批前设计；顺序改为 RFC-660 之后先做 W9-C；§1.2 加对账分隔行、按其计数；W9-D 补终态；环境性红格登记 `docs/audit-backlog.md`、归属请用户指定。
 - **下一次对账**：不晚于 2026-12-20，或 §1.2 分隔行之后关闭满 20 个后继。
 
-## 2026-12-06 RFC-664 S17 第八批（Draft；`design/RFC-664-employee-workspace-repo-location-batch8/`）
+## 2026-12-06 RFC-664 S17 第八批（In Progress：集中验证与实现门已过，待 exact SHA 的 CI；`design/RFC-664-employee-workspace-repo-location-batch8/`）
 
 - **范围**：source-control 的 `cachedRepos`（development-automation 4 条、system-operations doctor 1 条）与 digital-employee 的工作区 / 审批 / 候选表（development-automation 6 条），
-  共 11 条；按 review-2026-12-06 R22 先判能否把代码迁回 owner。设计门进行中。
+  共 11 条。
+- **设计门**（design §5）：文档一处阻断——四处 `cached_repos` 都是按主键的点查、没有联表；两份持久化实质上属于 digital-employee。按 R22 把语句原样迁入 digital-employee、
+  development-automation 保留不读表的适配；仓库路径与地址经 source-control 的读；doctor 经 system-operations 的端口；新装配 `bootstrap/developmentEmployeeStores.ts`。
+  应修六条全部采纳；事实变更 sink 改为必填可为 `undefined`。账本 49 → 38，“S17 第 8 批”出开放后继词表。
+- **集中验证**（design §6）：后端全量 3,321 个文件 27,951 例过、1 例为 rfc167 既有时序余量；静态检查与 depcheck 通过。
+- **实现门**（design §7）：通过；应修一条（事务内审批写只在提交后通知、回滚不通知的用例）已加并以突变确认会红；另补守护进程交 sink 的锚定锁。
 
 ## 2026-12-06 RFC-663 任务命令带上操作上下文（Done；`3416b803`；`design/RFC-663-task-command-operation-context/`）
 

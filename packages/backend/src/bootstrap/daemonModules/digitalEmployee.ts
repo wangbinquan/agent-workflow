@@ -96,6 +96,7 @@ import {
 } from '@/modules/development-automation/composition/graphDeliveryLifecycle'
 
 import type { DeploymentSelections } from '../deploymentProfile'
+import { composeDevelopmentEmployeeStores } from '../developmentEmployeeStores'
 
 type EmployeeOptions = Parameters<typeof composeDigitalEmployee>[0]
 export interface DaemonDigitalEmployeeInput {
@@ -239,6 +240,9 @@ export function composeDaemonDigitalEmployeeModules(input: DaemonDigitalEmployee
   const writerCutover = composeDigitalEmployeeWriterCutoverFor(db, input.writerInstallation)
   const employeeInputArtifacts = input.adapters.employeeInputArtifacts
   const reactionRounds = createEmployeeReactionRoundQueries(db)
+  // RFC-664: digital employee's case workspace and work item rows (the approval writes tell the session's sink) and source
+  // control's repository location, on the root handle — the graph, the workspace, the work items and the detail reader.
+  const employeeStores = composeDevelopmentEmployeeStores(db, input.processFactChanges)
   // RFC-527: the deployment's selections (standalone: the local effects).
   const conflictMerge = bindConflictMergeParticipant({
     effects: input.conflictMergeWorkspaceEffects,
@@ -298,6 +302,7 @@ export function composeDaemonDigitalEmployeeModules(input: DaemonDigitalEmployee
     content: input.repositoryRevisionContent,
     verification: input.verificationCommands,
     assist: composeDesignAssistGeneration(input.graphAssist),
+    stores: employeeStores,
     changed: (caseId) => {
       void Promise.all([
         module.runtime.queries.getCaseAcl(caseId),
@@ -316,11 +321,10 @@ export function composeDaemonDigitalEmployeeModules(input: DaemonDigitalEmployee
           log.warn('graph design refresh unavailable', { caseId, error: String(error) }),
         )
     },
-    ...factChanges,
   })
   const employeeWorkspace = composeDevelopmentEmployeeWorkspace({
     automationWorkspaceEffects: input.workspaceEffects.automationWorkspaceEffects,
-    db,
+    stores: employeeStores,
     appHome,
     reactionRounds,
     inputArtifacts: employeeInputArtifacts,
@@ -353,7 +357,7 @@ export function composeDaemonDigitalEmployeeModules(input: DaemonDigitalEmployee
     automationWorkspaceEffects: input.workspaceEffects.automationWorkspaceEffects,
     repositoryBaselines: input.repositoryBaselines,
     evidenceArtifacts: input.evidenceArtifacts,
-    db,
+    stores: employeeStores,
     appHome,
     reactionRounds,
     approvalGateway: integration.developmentApprovalGateway,
@@ -369,10 +373,9 @@ export function composeDaemonDigitalEmployeeModules(input: DaemonDigitalEmployee
       ...candidates,
       ...sourceControl,
     },
-    ...factChanges,
   })
   const caseDetailProjection = composeDevelopmentEmployeeCaseDetailProjection(
-    createDevelopmentEmployeeCaseWorkspaceDetailReader(db),
+    createDevelopmentEmployeeCaseWorkspaceDetailReader(employeeStores),
   )
   const module = composeDigitalEmployee({
     db,

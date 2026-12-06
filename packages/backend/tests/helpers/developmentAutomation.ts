@@ -34,6 +34,8 @@ import { recordUploadPublicationReceipt } from '@/modules/development-automation
 import type { DevelopmentAutomationProviders } from '@/modules/development-automation/composition'
 import type { DevelopmentEmployeeWorkspaceCompositionInput } from '@/modules/development-automation/composition/digitalEmployeeWorkspace'
 import type { DevelopmentEmployeePlatformWorkItemsCompositionInput } from '@/modules/development-automation/composition/digitalEmployeePlatformWorkItems'
+import type { DevelopmentRepositoryReads } from '@/modules/development-automation/application/ports/repositoryLocationRead'
+import { createRepositoryIdentityQueries } from '@/modules/source-control/infrastructure/repositoryIdentityQueries'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 
 export interface StandaloneDevelopmentAutomationSelections {
@@ -44,6 +46,8 @@ export interface StandaloneDevelopmentAutomationSelections {
   readonly actionWorkspaceEffects: ActionWorkspaceEffects
   readonly automationWorkspaceEffects: AutomationWorkspaceEffectsFactory
   readonly repositoryBaselines: RepositoryBaselineEffectsFactory
+  /** RFC-664: source control's repository read on the test database, as bootstrap binds it for the daemon. */
+  readonly repositories: DevelopmentRepositoryReads
 }
 
 /**
@@ -73,6 +77,7 @@ export function composeStandaloneDevelopmentAutomationSelections(input: {
     actionWorkspaceEffects,
     automationWorkspaceEffects: input.automationWorkspaceEffects ?? actionWorkspaceEffects.contents,
     repositoryBaselines: input.repositoryBaselines ?? createFileRepositoryBaselineEffectsFactory(),
+    repositories: createRepositoryIdentityQueries(input.db),
   }
   if (input.requirementStaging !== undefined)
     return {

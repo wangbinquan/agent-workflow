@@ -30,6 +30,7 @@ import { resolveCachedRepo } from '@/modules/source-control/infrastructure/local
 import { DomainError } from '@/platform/errors/domainErrors'
 import { createFileAutomationWorkspaceEffectsFactory } from '@/modules/development-automation/infrastructure/local/fileAutomationWorkspaceEffects'
 import { graphDeliveryWithoutDesign } from './helpers/developmentAutomation'
+import { composeDevelopmentEmployeeStores } from '@/bootstrap/developmentEmployeeStores'
 
 const root = mkdtempSync(join(tmpdir(), 'rfc310-workspace-freshness-'))
 
@@ -233,7 +234,7 @@ describeEachProvider('RFC-310 Digital Employee workspace repository freshness', 
     const workspaceInput = {
       graphDelivery: graphDeliveryWithoutDesign(),
       automationWorkspaceEffects: createFileAutomationWorkspaceEffectsFactory(),
-      db,
+      stores: composeDevelopmentEmployeeStores(db, undefined),
       appHome,
       reactionRounds: createEmployeeReactionRoundQueries(db),
       inputArtifacts: {

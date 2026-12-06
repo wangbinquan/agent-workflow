@@ -1,4 +1,5 @@
 import { composeSystemOperationsTaskPorts } from '@/modules/task-execution/composition'
+import { listSealedRepositoryUrls } from '@/modules/source-control/composition/sealedRepositoryUrls'
 // RFC-349 — provider-aware doctor checks PostgreSQL-owned operational rows and
 // never opens or describes the retained SQLite generation as live state.
 
@@ -78,7 +79,11 @@ describe('RFC-349 PostgreSQL doctor projections', () => {
       expect(sql).not.toMatch(/PRAGMA|sqlite/i)
       return []
     })
-    expect(await checkPostgresqlSealedCredentials(runtime)).toEqual({
+    expect(
+      await checkPostgresqlSealedCredentials(runtime, {
+        listSealedUrls: listSealedRepositoryUrls,
+      }),
+    ).toEqual({
       name: 'repo credentials',
       ok: true,
       message: 'no sealed credentials',

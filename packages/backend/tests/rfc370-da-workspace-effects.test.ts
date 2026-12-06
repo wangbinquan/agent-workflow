@@ -32,6 +32,7 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { buildPr3Fixture, PR3_JAVA_CELLS } from './helpers/rfc310Pr3Fixture'
 import { fakeAgentActionPorts } from './helpers/rfc310AgentPorts'
 import { graphDeliveryWithoutDesign } from './helpers/developmentAutomation'
+import { composeDevelopmentEmployeeStores } from '@/bootstrap/developmentEmployeeStores'
 
 function gate() {
   let release!: () => void
@@ -601,7 +602,7 @@ describeEachProvider('RFC-370 actual DA selected workspace ordering', (harness) 
       let checkpoints = 0
       const participant = composeDevelopmentEmployeeWorkspace({
         graphDelivery: graphDeliveryWithoutDesign(),
-        db,
+        stores: composeDevelopmentEmployeeStores(db, undefined),
         appHome: 'logical:home',
         automationWorkspaceEffects: tree,
         reactionRounds: createEmployeeReactionRoundQueries(db),
