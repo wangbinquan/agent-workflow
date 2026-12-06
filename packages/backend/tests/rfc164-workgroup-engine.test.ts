@@ -35,7 +35,7 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { beforeEach, describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import {
   type TaskWsMessage,
@@ -349,6 +349,23 @@ describeEachProviderHttpApplication(
           workflowName: TASK_DEFINITION_HOSTS.workgroup.name,
           workgroupId: group.id,
         })
+        // RFC-663: the workgroup route creates the command's operation context; the created event carries it.
+        const { committedEvents } = tablesOf(db)
+        const [createdEvent] = await db
+          .select({
+            correlationRef: committedEvents.correlationRef,
+            causationRef: committedEvents.causationRef,
+          })
+          .from(committedEvents)
+          .where(
+            and(
+              eq(committedEvents.aggregateId, (body as { id: string }).id),
+              eq(committedEvents.eventType, 'task.created.v1'),
+            ),
+          )
+          .limit(1)
+        expect(createdEvent?.causationRef).toMatch(/^[0-9A-HJKMNP-TV-Z]{26}$/)
+        expect(createdEvent?.correlationRef).toBe(createdEvent!.causationRef)
         expect(await readWorkflowFixtures(db, { id: TASK_DEFINITION_HOSTS.workgroup.id })).toEqual(
           [],
         )

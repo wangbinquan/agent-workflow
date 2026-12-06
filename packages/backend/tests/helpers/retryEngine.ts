@@ -1,3 +1,4 @@
+import { testTaskCommandContext } from './taskCommandContext'
 import { taskExecutionParticipants } from './taskExecutionParticipantBindings'
 import { composeRepositoryPreparationLookup } from '@/modules/source-control/composition'
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
@@ -259,6 +260,7 @@ export function createRetryEngine(
           taskId: input.taskId,
           nodeRunId: input.nodeRunId,
           cascade: input.cascade ?? true,
+          context: testTaskCommandContext(),
         },
       )
     },
@@ -316,5 +318,11 @@ async function retryRepositoryPreparation(
     },
     isTaskActive: isTaskDriverActive,
     awaitTaskSettled: awaitTaskDriverReleasedSettled,
-  }).retry(taskId, deps.actorUserId === undefined ? undefined : { actorUserId: deps.actorUserId })
+  }).retry(
+    taskId,
+    deps.actorUserId === undefined
+      ? undefined
+      : // RFC-663: an actor's retry comes from the node-retry route, which always carries a command context.
+        { actorUserId: deps.actorUserId, context: testTaskCommandContext() },
+  )
 }

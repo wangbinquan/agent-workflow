@@ -364,7 +364,9 @@ symbol / field 不公开；“无 commands / events”是合法且更好的 publ
   event-only 委托上下文；人工 resume / retry / cancel 使用当前请求者；已运行任务的内部续跑使用 ownership epoch +
   窄 capability；outbox consumer 与 apply converger 使用各自 family 的窄 capability。这些语义是现有行为基线，改变它们属于
   独立能力 RFC。
-- `operationId` 标识一次 application 调用，`correlationId / causationId` 贯穿 request → task → node → event。
+- `operationId` 标识一次 application 调用，`correlationId / causationId` 贯穿 request → task → node → event。约定（RFC-663）：一条由命令引起的已提交事件 `correlationRef` = 上下文的
+  correlationId、`causationRef` = 命令的 operationId，`operationRef` 是生产方的分组 / 幂等键；命令自己的记录行（如 `memory_scope_move_events`）以 operationId 为 id、以上下文的
+  causationId 为 causation。collaboration 的 `human-gate-node-run:<id>` 与工作组任务房的 `correlationRef = eventGroupId` 是这条约定之前的业务关联键，留作后继收敛。
 
 ### 4.2 Command / Query / Operation
 
@@ -643,7 +645,7 @@ RFC-370 v2 的原则（同一业务路径、端口按语义、崩溃即退出的
   key reader；迁移保持原热生效时机。
 - **后台**：见 §10.3。
 - **观测与审计**：`operationId / correlationId / causationId / taskId / nodeRunId` 贯穿结构化日志、指标与审计；HTTP requestId 只在
-  入站适配器映射；机器恢复不读日志文案。
+  入站适配器映射；机器恢复不读日志文案。已提交事件的三个引用按 §4.1 的约定填（RFC-663 起任务入站命令遵守）。
 - **测试边界**：模块可有 `testing/` 工厂与 fake，但不从 public 导出、不进入生产装配；跨模块集成测试只走双方 public 合同或
   工厂图的测试装配。
 - **持久化 schema**：每个模块的 infrastructure 拥有自己的 table / mapper；跨 context 不 import 对方 table 做 join，需要联合

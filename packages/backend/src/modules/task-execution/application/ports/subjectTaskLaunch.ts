@@ -3,6 +3,7 @@
 // consumes them.
 import type { AuthenticatedAuthoritySnapshot } from '@/modules/identity-access/public/participants'
 import type { StartAgentTask, StartWorkgroupTask, Task } from '@agent-workflow/shared'
+import type { TaskCommandContext } from './taskCommandContext'
 
 export interface TaskRouteUploadLimits {
   readonly perFile: number
@@ -31,6 +32,7 @@ export interface AgentRouteTaskLaunchOperations {
         limits: TaskRouteUploadLimits
       }>
     }>,
+    context: TaskCommandContext,
   ): Promise<Task>
 }
 
@@ -40,5 +42,6 @@ export interface WorkgroupRouteTaskLaunchOperations {
   launch(
     actor: AuthenticatedAuthoritySnapshot,
     input: Readonly<{ workgroupId: string; payload: StartWorkgroupTask }>,
+    context: TaskCommandContext,
   ): Promise<Task>
 }

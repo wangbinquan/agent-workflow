@@ -8,7 +8,8 @@
 import { rejectRetiredStartTaskKeys, StartAgentTaskSchema } from '@agent-workflow/shared'
 import type { Hono } from 'hono'
 import type { Actor } from '../../application/ports/actor'
-import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
+import type { TaskCommandContextFactory } from '../../application/ports/taskCommandContext'
+import { requestPrincipalOf, requestTransportOf } from '@/platform/http/requestPrincipal'
 import type { AgentOperationContext } from '@/modules/resource-catalog/public/participants'
 import type { AgentQueries } from '@/modules/resource-catalog/public/queries'
 import type { AgentCatalogResource } from '@/modules/resource-catalog/public/types'
@@ -33,6 +34,8 @@ export interface AgentTaskLaunchRouteDependencies {
    * launch dependencies.
    */
   readonly taskLaunch: AgentRouteTaskLaunchOperations
+  /** RFC-663: identity-access's direct context factory (the same one the task routes take). */
+  readonly commandContexts: TaskCommandContextFactory
 }
 
 export function mountAgentTaskLaunchRoutes(
@@ -124,11 +127,15 @@ export function mountAgentTaskLaunchRoutes(
           issues: parsed.error.issues,
         })
       }
-      const task = await module.taskLaunch.launch(actor, {
-        agentId: existing.id,
-        payload: parsed.data,
-        ...(uploads === undefined ? {} : { uploads }),
-      })
+      const task = await module.taskLaunch.launch(
+        actor,
+        {
+          agentId: existing.id,
+          payload: parsed.data,
+          ...(uploads === undefined ? {} : { uploads }),
+        },
+        module.commandContexts.forRequest(actor, requestTransportOf(c)),
+      )
       return c.json(task, 201)
     },
   )

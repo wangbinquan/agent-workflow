@@ -39,3 +39,8 @@ export function tryRequestPrincipalOf<P extends RequestPrincipal = RequestPrinci
 ): P | null {
   return (c.get(REQUEST_PRINCIPAL_KEY) as P | undefined) ?? null
 }
+
+/** RFC-663: the transport a request arrived on — the bound MCP invoker marks its requests; everything else is HTTP. */
+export function requestTransportOf(c: Context): 'http' | 'mcp' {
+  return c.get('operationTransport') === 'mcp' ? 'mcp' : 'http'
+}

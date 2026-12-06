@@ -706,9 +706,10 @@ describe('RFC-104 — source-level guard anchors (regression: do not delete the 
       "import { assertNotBuiltin } from '../../domain/systemResources'",
     )
     expect(snapshotAdapter).toContain("    assertNotBuiltin('workflow', row)\n")
-    expect(tasksSrc).toContain('operations.launchWorkflow(actor, parsed.data)')
+    // RFC-663: both launch verbs also take the command's operation context.
+    expect(tasksSrc).toContain('operations.launchWorkflow(actor, parsed.data, commandContextOf(c))')
     expect(tasksSrc).toContain(
-      'operations.launchMultipart(c.req.raw, requestPrincipalOf<Actor>(c))',
+      'operations.launchMultipart(\n          c.req.raw,\n          requestPrincipalOf<Actor>(c),\n          commandContextOf(c),\n        )',
     )
     // RFC-359 AC-1（plan §5hn 批次二 ⑥⑦）改锚：`services/multipartTaskStart.ts` 整份删除。
     // 它那道 `assertWorkflowSnapshotLaunchable`（= 带候选的启动期静态校验）现在由**共用的
@@ -739,7 +740,9 @@ describe('RFC-104 — source-level guard anchors (regression: do not delete the 
       'export async function assertManualExecutionAllowedProjection(',
     )
     expect(sharedMultipart).toContain("assertNotBuiltin('workflow', candidate)")
-    expect(tasksSrc).toContain('operations.resume({ actor, taskId:')
+    expect(tasksSrc).toContain(
+      "operations.resume({\n        actor,\n        taskId: c.req.param('id'),",
+    )
     expect(tasksSrc).toContain('operations.retry({')
     // RFC-401 T6 (proposal G5): the test-only YAML import writer (and its builtin overwrite guard) is deleted;
     // no production route imports a workflow through it.

@@ -32,6 +32,7 @@ import type {
 import { createNodeRunQueries } from './nodeRunQueries'
 import { assertTaskOwnerlessTx } from './ownedTaskExecution'
 import { submitTaskContinuation } from './taskContinuationAdmission'
+import { taskCommandEventIdentity } from '../application/taskCommandContext'
 import { appendTaskLifecycleTransitionCommittedEvent } from './taskLifecycleCommittedEvents'
 import { withSerializableTaskExecution } from './taskLifecycleTransaction'
 
@@ -236,7 +237,8 @@ async function admitRetry(
 ): Promise<string> {
   const now = dependencies.now?.() ?? Date.now()
   const nextId = dependencies.id ?? ulid
-  const operationRef = `repo-prep-retry:${snapshot.task.id}:${nextId()}`
+  // RFC-663: an actor's retry is named after its command's operation id; the boot auto-recovery path mints one.
+  const operationRef = `repo-prep-retry:${snapshot.task.id}:${authorization?.context.operation.operationId ?? nextId()}`
   const intentId = nextId()
   const committed = await withSerializableTaskExecution(dependencies.db, async (tx) => {
     await assertTaskOwnerlessTx(tx, snapshot.task.id)
@@ -298,7 +300,12 @@ async function admitRetry(
       status: 'pending',
       errorSummary: null,
       occurredAt: now,
-      identity: { operationRef, eventGroupId: operationRef, eventGroupOrdinal: 0 },
+      identity: {
+        operationRef,
+        eventGroupId: operationRef,
+        eventGroupOrdinal: 0,
+        ...taskCommandEventIdentity(authorization?.context),
+      },
     })
     return { intentId, events: event === null ? [] : [event] }
   })

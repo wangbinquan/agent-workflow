@@ -17,6 +17,7 @@ import type { ExecutionInvoker } from '../../public/commands'
 import type { TaskRouteMultipartFilePart } from '../ports/subjectTaskLaunch'
 
 import type { TaskLaunchGuard } from '../ports/taskLaunchGuard'
+import type { TaskCommandContext } from '../ports/taskCommandContext'
 import { createRootTaskLaunchKernel } from './rootTaskLaunch'
 import {
   createAgentRouteLaunch,
@@ -68,6 +69,8 @@ export interface TaskExecutionLaunchParticipant {
        * 这一格留给知道自己不是 multipart 的那条 JSON 路由。
        */
       deferRepoPreparation?: boolean
+      /** RFC-663: the inbound command's context (direct route launches only); the created event carries its ids. */
+      context?: TaskCommandContext
     }>,
   ): Promise<Task>
 }
@@ -175,6 +178,7 @@ export function createTaskExecutionLaunchParticipant(
             actor: input.actor,
             resourceAuthority: input.resources,
             invoker: input.invoker,
+            ...(input.context === undefined ? {} : { context: input.context }),
             ...(input.guard === undefined ? {} : { guard: input.guard }),
             ...(deferRepoPreparation ? { deferRepoPreparation: true } : {}),
             ...(input.uploads === undefined
@@ -222,6 +226,8 @@ export function createTaskExecutionLaunchParticipant(
             resources: input.resources,
             ...(input.guard === undefined ? {} : { guard: input.guard }),
             ...(deferRepoPreparation ? { deferRepoPreparation: true } : {}),
+            // RFC-663: the participant forwards a caller's context for every target, as the workflow arm does.
+            ...(input.context === undefined ? {} : { context: input.context }),
           })
         }
         case 'workgroup': {
@@ -239,6 +245,8 @@ export function createTaskExecutionLaunchParticipant(
             resources: input.resources,
             ...(input.guard === undefined ? {} : { guard: input.guard }),
             ...(deferRepoPreparation ? { deferRepoPreparation: true } : {}),
+            // RFC-663: the participant forwards a caller's context for every target, as the workflow arm does.
+            ...(input.context === undefined ? {} : { context: input.context }),
           })
         }
         default: {

@@ -1,3 +1,4 @@
+import { testTaskCommandContext } from './helpers/taskCommandContext'
 import type { OracleRunRow } from '@/modules/task-execution/infrastructure/migration/oracle/rows'
 import { nodeRunFixtureColumns } from './helpers/model/nodeRun'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -202,6 +203,7 @@ async function syncVia(
     actor: execution.actor,
     taskId: taskId ?? fixture.taskId,
     expectedVersion,
+    context: testTaskCommandContext(),
   })
 }
 

@@ -1,4 +1,5 @@
 // AF-D15/D16/D17: regressions must traverse composeDaemonApplication, not isolated consumers.
+import { testTaskCommandContext } from './helpers/taskCommandContext'
 import { expect, test } from 'bun:test'
 import { eq, sql } from 'drizzle-orm'
 import { mkdir, writeFile } from 'node:fs/promises'
@@ -210,12 +211,17 @@ describeEachProvider('RFC-395 AF-2 composed daemon wiring', (h) => {
         const before = await readTaskFixtures(h.db, { id: taskId })
         const call =
           action === 'resume'
-            ? app.runtime.taskExecution.routes.tasks.resume({ actor, taskId })
+            ? app.runtime.taskExecution.routes.tasks.resume({
+                actor,
+                taskId,
+                context: testTaskCommandContext(),
+              })
             : app.runtime.taskExecution.routes.tasks.retry({
                 actor,
                 taskId,
                 nodeRunId: runId,
                 cascade: false,
+                context: testTaskCommandContext(),
               })
         await expect(call).rejects.toMatchObject({ code: 'history-only' })
         expect(await readTaskFixtures(h.db, { id: taskId })).toEqual(before)
@@ -245,13 +251,18 @@ describeEachProvider('RFC-395 AF-2 composed daemon wiring', (h) => {
         if (action === 'retry')
           await nodeRunFixture(h.db, { id: runId, taskId, nodeId: 'worker', status: 'failed' })
         if (action === 'resume')
-          await app.runtime.taskExecution.routes.tasks.resume({ actor, taskId })
+          await app.runtime.taskExecution.routes.tasks.resume({
+            actor,
+            taskId,
+            context: testTaskCommandContext(),
+          })
         else
           await app.runtime.taskExecution.routes.tasks.retry({
             actor,
             taskId,
             nodeRunId: runId,
             cascade: false,
+            context: testTaskCommandContext(),
           })
         await s.delivered
         await app.runtime.taskExecution.executionModule.runtimeRegistry.awaitReleasedSettled(taskId)

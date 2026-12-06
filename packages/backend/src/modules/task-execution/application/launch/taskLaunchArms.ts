@@ -1,5 +1,6 @@
 // RFC-486 (RFC-294 W4-E1 remainder): the single-agent and workgroup launch arms, both ending in the root launch kernel.
 
+import type { TaskCommandContext } from '../ports/taskCommandContext'
 import {
   TaskStartOptionsSchema,
   WorkflowDefinitionSchema,
@@ -108,6 +109,8 @@ export interface TaskLaunchArms {
       guard?: TaskLaunchGuard
       /** RFC-287 G7：定时 / webhook 触发与手动启动同一套语义，直启路由不开。 */
       deferRepoPreparation?: boolean
+      /** RFC-663: the inbound command's context (direct route launches only). */
+      context?: TaskCommandContext
     }>,
   ): Promise<Task>
   launchWorkgroup(
@@ -119,6 +122,8 @@ export interface TaskLaunchArms {
       guard?: TaskLaunchGuard
       /** RFC-287 G7：同上。 */
       deferRepoPreparation?: boolean
+      /** RFC-663: the inbound command's context (direct route launches only). */
+      context?: TaskCommandContext
     }>,
   ): Promise<Task>
 }
@@ -226,6 +231,7 @@ export function createAgentRouteLaunch(
         invoker: input.invoker,
         ...(input.guard === undefined ? {} : { guard: input.guard }),
         ...(input.deferRepoPreparation === true ? { deferRepoPreparation: true } : {}),
+        ...(input.context === undefined ? {} : { context: input.context }),
         task: parsed.data,
         subject: {
           subject: { kind: 'agent', sourceId: recheck.id, sourceName: recheck.name },
@@ -360,6 +366,7 @@ export function createWorkgroupRouteLaunch(
       invoker: input.invoker,
       ...(input.guard === undefined ? {} : { guard: input.guard }),
       ...(input.deferRepoPreparation === true ? { deferRepoPreparation: true } : {}),
+      ...(input.context === undefined ? {} : { context: input.context }),
       task: parsed.data,
       subject: {
         subject: { kind: 'workgroup', sourceId: group.id },

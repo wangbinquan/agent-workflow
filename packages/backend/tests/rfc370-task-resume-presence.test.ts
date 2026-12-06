@@ -1,6 +1,7 @@
 // RFC-370: ordinary routes use the selected SC presence facts before admission.
 // These real-provider cases stop at the existing source fence after a positive
 // receipt; they do not claim to execute the TaskEngine or a remote workspace.
+import { testTaskCommandContext } from './helpers/taskCommandContext'
 import {
   nodeRunFixture,
   patchTaskFixture,
@@ -118,7 +119,11 @@ describeEachProvider('RFC-370 ordinary task resume selected workspace presence',
       )
       let settled = false
       const outcome = execution.provider.routes.tasks
-        .resume({ actor: execution.actor, taskId: fixture.taskId })
+        .resume({
+          actor: execution.actor,
+          taskId: fixture.taskId,
+          context: testTaskCommandContext(),
+        })
         .then(
           () => {
             settled = true
@@ -178,7 +183,11 @@ describeEachProvider('RFC-370 ordinary task resume selected workspace presence',
         },
       )
       const outcome = execution.provider.routes.tasks
-        .resume({ actor: execution.actor, taskId: fixture.taskId })
+        .resume({
+          actor: execution.actor,
+          taskId: fixture.taskId,
+          context: testTaskCommandContext(),
+        })
         .then(
           () => undefined,
           (error: unknown) => error,
@@ -241,6 +250,7 @@ describeEachProvider('RFC-370 ordinary task resume selected workspace presence',
           execution.provider.routes.tasks.resume({
             actor: execution.actor,
             taskId: fixture.taskId,
+            context: testTaskCommandContext(),
           }),
         ).rejects.toMatchObject({
           code:

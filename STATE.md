@@ -7,13 +7,18 @@
   读模型登记在第 12 批前设计；顺序改为 RFC-660 之后先做 W9-C；§1.2 加对账分隔行、按其计数；W9-D 补终态；环境性红格登记 `docs/audit-backlog.md`、归属请用户指定。
 - **下一次对账**：不晚于 2026-12-20，或 §1.2 分隔行之后关闭满 20 个后继。
 
-## 2026-12-06 RFC-663 任务命令带上操作上下文（Draft；`design/RFC-663-task-command-operation-context/`）
+## 2026-12-06 RFC-663 任务命令带上操作上下文（In Progress：集中验证与实现门已过，待 exact SHA 的 CI；`design/RFC-663-task-command-operation-context/`）
 
 - **来由**：RFC-294 W9-C 退出门第四条（第一步 RFC-662 已完成前三条）。调研（只读 subagent）：task-execution 没有任何入站命令创建 `CommandContext`；`committed_events` 早有
   `correlation_ref` / `causation_ref` 可空列、解码器已接受，同步写入的事件填上不需改表；memory 的仓库组作用域移动是完整先例。
 - **范围**（design §0）：五个任务命令在路由处创建上下文并带入命令；它们写的任务 / 节点事件 `correlationRef` = correlationId、`causationRef` = operationId，`operationRef` 与事件组保持默认
   （避免级联取消的唯一键相撞）；节点重试的 operationRef 用请求的 operationId；每个命令一条结构化日志。驱动在命令返回后写的事件不在范围内（需持久关联列，另议）。
-- **接手须知**：设计门进行中。其前 RFC-662 已 Done（`87dc4fc49`）；W9-C 由本 RFC 收第四条的同步部分。
+- **设计门**（design §5）：无阻断；应修九条全部采纳——取消 / 恢复必填可空（数字员工、托管恢复显式传 `null`）、MCP 只到四个命令、日志另存传输且失败也写、节点重试的仓库准备分支
+  带上下文、命令里失败路径的写记为余项、约定落在 RFC-294 design §4.1 与 §12、改动面列全、三个不同 id 的单元用例、agent / workgroup 启动纳入；另恢复的意图取 operationId。
+- **集中验证**（design §6）：后端全量 3,320 个文件 27,934 例过、2 例由本次引起已修（rfc103 源码锁、路由新错误码的组合用例）；静态检查与 depcheck 通过。
+- **实现门**（design §7）：通过，一条应修已改（重试取消子任务带重试身份的用例）；小项全部采纳（仓库准备分支运行时用例、守护进程级失败日志、`undefined` 不写、agent / workgroup 分支转交、
+  统一服务名）；30 种突变抓到 29 种，余下一种即那条应修。
+- **接手须知**：集中验证跑后端全量（RFC-662 的教训）。其前 RFC-662 已 Done（`87dc4fc49`）；W9-C 由本 RFC 收第四条的同步部分。
 
 ## 2026-12-06 RFC-661 / RFC-662 立 Draft（`design/RFC-661-governance-gaps-round2/`、`design/RFC-662-transport-neutral-error-categories/`）
 

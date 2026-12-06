@@ -266,7 +266,8 @@ export function composeDaemonDigitalEmployeeModules(input: DaemonDigitalEmployee
     readCase: (caseId) => module.runtime.queries.getCase(caseId),
     owner: (caseId) => module.runtime.queries.getCaseAcl(caseId),
     launchWork: (request) => module.runtime.commands.launchWork(request),
-    cancelTask: (taskId) => taskExecution.routes.tasks.cancel(taskId),
+    // RFC-663: a daemon-internal cancel, not an inbound request — no operation context.
+    cancelTask: (taskId) => taskExecution.routes.tasks.cancel(taskId, null),
     events: integration.eventCenter.participant,
     humanInputs,
     artifacts: graphDevelopmentRequestArtifacts(graphArtifacts),

@@ -36,6 +36,7 @@ import type {
 } from '@/modules/identity-access/public/participants'
 
 import { parkPreparedHumanGate as parkPreparedHumanGateInternal } from '../composition/humanGate'
+import type { TaskCommandContext } from '../application/ports/taskCommandContext'
 import type { SourceTerminationSnapshot } from './types'
 import type { TaskSubject } from '../domain/taskSubject'
 
@@ -259,19 +260,31 @@ export interface TaskRouteOperations {
     body: ReplaceReviewNodeReviewersBody,
   ): Promise<ReviewNodeReviewerConfig>
 
-  launchWorkflow(actor: AuthenticatedAuthoritySnapshot, task: StartTask): Promise<Task>
-  launchMultipart(request: Request, actor: AuthenticatedAuthoritySnapshot): Promise<Task>
-  cancel(taskId: string): Promise<Task>
+  // RFC-663: the five task commands carry the operation context their inbound adapter created. `cancel` and `resume`
+  // also serve daemon-internal callers (digital employees, hosted recovery), which pass `null`: no inbound request.
+  launchWorkflow(
+    actor: AuthenticatedAuthoritySnapshot,
+    task: StartTask,
+    context: TaskCommandContext,
+  ): Promise<Task>
+  launchMultipart(
+    request: Request,
+    actor: AuthenticatedAuthoritySnapshot,
+    context: TaskCommandContext,
+  ): Promise<Task>
+  cancel(taskId: string, context: TaskCommandContext | null): Promise<Task>
   delete(taskId: string): Promise<TaskRouteDeleteResult>
   resume(input: {
     readonly actor: AuthenticatedAuthoritySnapshot
     readonly taskId: string
+    readonly context: TaskCommandContext | null
   }): Promise<Task>
   retry(input: {
     readonly actor: AuthenticatedAuthoritySnapshot
     readonly taskId: string
     readonly nodeRunId: string
     readonly cascade: boolean
+    readonly context: TaskCommandContext
   }): Promise<Task>
 
   nodeRuns(taskId: string): Promise<
@@ -296,6 +309,7 @@ export interface TaskRouteOperations {
     readonly actor: AuthenticatedAuthoritySnapshot
     readonly taskId: string
     readonly expectedVersion: number
+    readonly context: TaskCommandContext
   }): Promise<Task>
 
   repairOptions(input: {

@@ -138,6 +138,12 @@ import {
 } from './taskListPage/authorization'
 import { DrizzleTaskRollbackQueries } from './taskRollbackQueries'
 import type { TaskExecutionLaunchParticipant } from '../application/launch/taskExecutionLaunchParticipant'
+import type { TaskCommandContext } from '../application/ports/taskCommandContext'
+import {
+  loggedTaskCommand,
+  taskCommandEventIdentity,
+  taskCommandLog,
+} from '../application/taskCommandContext'
 
 import { readArchivedEvents } from '@/platform/background/eventsArchiveReader'
 import {
@@ -893,6 +899,7 @@ export async function launchMultipartTask(
   dependencies: TaskRouteMultipartLaunchDependencies,
   request: Request,
   actor: Actor,
+  context: TaskCommandContext,
 ): Promise<Task> {
   const parsedMultipart = await parseMultipartLaunch(request)
   const payload = parsedMultipart.payloadJson
@@ -949,6 +956,7 @@ export async function launchMultipartTask(
     invoker: { type: 'user', launchKind: 'direct-multipart' },
     resources: dependencies.resourceAuthorityFor(actor),
     uploads: { parts: parsedMultipart.parts },
+    context,
   })
 }
 
@@ -1830,7 +1838,12 @@ export interface TaskWorkflowSyncDependencies {
   readonly validateHostWorkflow: AgentLaunchResourceOperations['validateHostWorkflow']
   readonly canViewWorkflow: AgentLaunchResourceOperations['canViewWorkflow']
   readonly readWorkflow: AgentLaunchResourceOperations['readWorkflow']
-  readonly resumeTaskAs: (actor: Actor, taskId: string) => Promise<void>
+  /** RFC-663: the sync's context reaches the resume admission it hands over to. */
+  readonly resumeTaskAs: (
+    actor: Actor,
+    taskId: string,
+    context?: TaskCommandContext | null,
+  ) => Promise<void>
   readonly now?: () => number
   readonly id?: () => string
 }
@@ -1964,6 +1977,7 @@ export async function syncWorkflow(
         `task '${input.taskId}' changed during workflow sync`,
       )
     }
+    const identity = taskCommandEventIdentity(input.context)
     return await appendTaskLifecycleTransitionCommittedEvent(tx, {
       taskId: input.taskId,
       lifecycleRevision: revision,
@@ -1971,6 +1985,7 @@ export async function syncWorkflow(
       status: 'interrupted',
       errorSummary: row.errorSummary,
       occurredAt: now,
+      ...(identity === undefined ? {} : { identity }),
       // RFC-359 W8：这是两段式准入的**内部交棒**，不是任务真的中断了——第二段
       // `children.resume` 的 `admitResume` 马上把它 CAS 回 pending。不打这个标记，
       // 三个只看「状态值是不是终态」的消费者会在 PG 上把「同步进行中」谎报成
@@ -1988,7 +2003,7 @@ export async function syncWorkflow(
     allowedFrom: ['interrupted'],
     reason: 'syncTaskWorkflow',
   })
-  await dependencies.resumeTaskAs(input.actor, input.taskId)
+  await dependencies.resumeTaskAs(input.actor, input.taskId, input.context)
   const updated = await loadTask(dependencies, input.taskId)
   if (updated === null)
     throw new NotFoundError('task-not-found', `task '${input.taskId}' not found`)
@@ -2109,9 +2124,18 @@ export interface TaskRetryDependencies {
   readonly persistence: TaskExecutionPersistence
   readonly activity: ActiveTaskExecutionParticipant
   readonly repositoryPreparationRetry: RepositoryPreparationRetryCommand
-  readonly resumeTaskAs: (actor: Actor, taskId: string) => Promise<void>
+  /** RFC-663: the retry's context reaches the resume admission it hands over to. */
+  readonly resumeTaskAs: (
+    actor: Actor,
+    taskId: string,
+    context?: TaskCommandContext | null,
+  ) => Promise<void>
   /** 终态子任务是幂等空操作——实现方按各自的参与者处理，抛 `task-not-cancelable` 即可。 */
-  readonly cancelChildTaskForCascade: (childTaskId: string, parentTaskId: string) => Promise<void>
+  readonly cancelChildTaskForCascade: (
+    childTaskId: string,
+    parentTaskId: string,
+    context?: TaskCommandContext | null,
+  ) => Promise<void>
   readonly now?: () => number
   readonly id?: () => string
 }
@@ -2230,6 +2254,7 @@ export async function retryNodeProjection(
     // ——而用户刚刚用的**就是**那条命令，于是卡在仓库准备的任务从界面上永远重试不了（e2e TASK-27）。
     await dependencies.repositoryPreparationRetry.retry(input.taskId, {
       actorUserId: input.actor.user.id,
+      context: input.context,
     })
     const prepared = await loadTask(dependencies, input.taskId)
     if (prepared === null) {
@@ -2285,7 +2310,9 @@ export async function retryNodeProjection(
     ),
   ]
   const now = dependencies.now?.() ?? Date.now()
-  const operationRef = `task-retry:${input.taskId}:${dependencies.id?.() ?? ulid()}`
+  // RFC-663: the request's operation id names the retry — the generation row and the event group point back at it.
+  const operationRef = `task-retry:${input.taskId}:${input.context.operation.operationId}`
+  const identity = taskCommandEventIdentity(input.context)
   // RFC-359 AC-1（第 9 刀）：准入 CAS / 取消旧世代子任务 / 铸占位行是**三段**，顺序承重。
   //
   // 合并前 PostgreSQL 这条路把「准入 + 铸行」放在同一笔事务里、取消排在其后，于是
@@ -2339,7 +2366,7 @@ export async function retryNodeProjection(
       status: 'interrupted',
       errorSummary: task.errorSummary,
       occurredAt: now,
-      identity: { operationRef, eventGroupId: operationRef, eventGroupOrdinal: 0 },
+      identity: { operationRef, eventGroupId: operationRef, eventGroupOrdinal: 0, ...identity },
       // RFC-359 W8：同上——重试的第一段只是把任务推到一个**可 resume 的终态**交给
       // `children.resume`，任务并没有结束。`pending` 不能当这个中转态（不在
       // `RESUMABLE_TASK_STATUSES` 里，会被 `assertResumeAdmission` 当场拒掉），所以
@@ -2351,7 +2378,7 @@ export async function retryNodeProjection(
   await publishCommittedEventsAfterCommit(dependencies.db, admitted)
   for (const childTaskId of childTaskIds) {
     try {
-      await dependencies.cancelChildTaskForCascade(childTaskId, input.taskId)
+      await dependencies.cancelChildTaskForCascade(childTaskId, input.taskId, input.context)
     } catch (error) {
       // RFC-359 AC-1（第 9 刀）：**已经收场的子任务是幂等空操作，不是失败**。
       // 参与者对终态子任务抛 `task-not-cancelable`（`childTaskLifecycleParticipant`
@@ -2481,12 +2508,13 @@ export async function retryNodeProjection(
               eventGroupId: operationRef,
               eventGroupOrdinal: 1,
               correlationRef: null,
+              ...identity,
             },
           })
     return [nodeStatuses].filter((ref) => ref !== null)
   })
   await publishCommittedEventsAfterCommit(dependencies.db, minted)
-  await dependencies.resumeTaskAs(input.actor, input.taskId)
+  await dependencies.resumeTaskAs(input.actor, input.taskId, input.context)
   const updated = await loadTask(dependencies, input.taskId)
   if (updated === null)
     throw new NotFoundError('task-not-found', `task '${input.taskId}' not found`)
@@ -2513,21 +2541,39 @@ export function createTaskRouteOperations(
   const workspaceReads = selectRepositoryWorkspaceReadQueries(dependencies.workspaceReads)
   const nodeRunPrompts = dependencies.nodeRunPrompts
   requireNodeRunPromptOperations(nodeRunPrompts)
-  const resumeTaskAs = async (actor: Actor, taskId: string): Promise<void> => {
+  const resumeTaskAs = async (
+    actor: Actor,
+    taskId: string,
+    context?: TaskCommandContext | null,
+  ): Promise<void> => {
     await dependencies.children.resume(
-      { taskId, runtime: await dependencies.resumeRuntimeFor(actor, taskId) },
+      {
+        taskId,
+        runtime: await dependencies.resumeRuntimeFor(actor, taskId),
+        ...(context === null || context === undefined ? {} : { context }),
+      },
       dependencies.topology,
     )
   }
   const cancelChildTaskForCascade = async (
     childTaskId: string,
     parentTaskId: string,
+    context?: TaskCommandContext | null,
   ): Promise<void> => {
     await dependencies.children.cancel({
       taskId: childTaskId,
       cause: { kind: 'parent-cascade', parentTaskId },
+      ...(context === null || context === undefined ? {} : { context }),
     })
   }
+  // RFC-663: each task command writes one log line with its context's ids (`loggedTaskCommand`).
+  const logged = <T>(
+    command: string,
+    context: TaskCommandContext | null,
+    taskId: string | null,
+    run: () => Promise<T>,
+    taskIdOf?: (result: T) => string,
+  ): Promise<T> => loggedTaskCommand(taskCommandLog, command, context, taskId, run, taskIdOf)
   const repairs = createTaskRouteRepairOperations({
     workspaceReads,
     db: dependencies.db,
@@ -2577,40 +2623,65 @@ export function createTaskRouteOperations(
       ),
     getReviewers: (actor, taskId) => dependencies.reviewers.get(actor, taskId),
     replaceReviewers: (actor, taskId, body) => dependencies.reviewers.replace(actor, taskId, body),
-    async launchWorkflow(actor, task) {
+    async launchWorkflow(actor, task, context) {
       // 参与者自己做冻结快照（`loadAuthorized` 里含 `assertNotBuiltin`）、版本围栏、带候选的
       // 静态校验与 payload 解析，终端是根启动内核。
       // RFC-287 G7：JSON body 启动延后仓库准备——这一格只有路由自己知道（隔壁 multipart
       // 必须保持预物化，上传物要写进真工作树），所以判据不能放在内核里按 invoker 猜。
-      return await dependencies.launches.launch({
-        actor,
-        target: { kind: 'workflow', refId: task.workflowId, payload: task },
-        invoker: { type: 'user', launchKind: 'direct-json' },
-        resources: dependencies.resourceAuthorityFor(actor),
-        deferRepoPreparation: true,
-      })
+      return logged(
+        'task.launch',
+        context,
+        null,
+        () =>
+          dependencies.launches.launch({
+            actor,
+            target: { kind: 'workflow', refId: task.workflowId, payload: task },
+            invoker: { type: 'user', launchKind: 'direct-json' },
+            resources: dependencies.resourceAuthorityFor(actor),
+            deferRepoPreparation: true,
+            context,
+          }),
+        (launched) => launched.id,
+      )
     },
-    launchMultipart: (request, actor) =>
-      launchMultipartTask(
-        {
-          db: dependencies.db,
-          launches: dependencies.launches,
-          resourceAuthorityFor: dependencies.resourceAuthorityFor,
-        },
-        request,
-        actor,
-      ),
+    async launchMultipart(request, actor, context) {
+      return logged(
+        'task.launch',
+        context,
+        null,
+        () =>
+          launchMultipartTask(
+            {
+              db: dependencies.db,
+              launches: dependencies.launches,
+              resourceAuthorityFor: dependencies.resourceAuthorityFor,
+            },
+            request,
+            actor,
+            context,
+          ),
+        (launched) => launched.id,
+      )
+    },
     // 取消 / 复活：共用实现返回 void，路由契约要的是任务行，所以都要重读一遍。
     // RFC-530 correction: the one cancel-then-read use case (RFC-514), now that the digital-employee ports' `tasks`
     // default that also called it is gone — the daemon's digital employees cancel through this route.
-    cancel: (taskId) =>
-      cancelAndReadTask(
-        {
-          cancel: (id) => dependencies.children.cancel({ taskId: id, cause: { kind: 'user' } }),
-          read: (id) => loadTask(dependencies, id),
-        },
-        taskId,
-      ),
+    async cancel(taskId, context) {
+      return logged('task.cancel', context, taskId, () =>
+        cancelAndReadTask(
+          {
+            cancel: (id) =>
+              dependencies.children.cancel({
+                taskId: id,
+                cause: { kind: 'user' },
+                ...(context === null ? {} : { context }),
+              }),
+            read: (id) => loadTask(dependencies, id),
+          },
+          taskId,
+        ),
+      )
+    },
     delete: (taskId) =>
       deleteTask(dependencies.db, taskId, {
         executionPermits: dependencies.executionPermits,
@@ -2621,28 +2692,33 @@ export function createTaskRouteOperations(
           ? {}
           : { observation: dependencies.taskDeletionObservation }),
       }),
-    async resume({ actor, taskId }) {
-      await resumeTaskAs(actor, taskId)
-      const task = await loadTask(dependencies, taskId)
-      if (task === null) throw new NotFoundError('task-not-found', `task '${taskId}' not found`)
-      return task
+    async resume({ actor, taskId, context }) {
+      return logged('task.resume', context, taskId, async () => {
+        await resumeTaskAs(actor, taskId, context)
+        const task = await loadTask(dependencies, taskId)
+        if (task === null) throw new NotFoundError('task-not-found', `task '${taskId}' not found`)
+        return task
+      })
     },
-    retry: (input) =>
-      retryNodeProjection(
-        {
-          db: dependencies.db,
-          createWorkflowExecutionQueries: dependencies.createWorkflowExecutionQueries,
-          persistence: dependencies.persistence,
-          activity: dependencies.activity,
-          repositoryPreparationRetry: dependencies.repositoryPreparationRetry,
-          historyRestrictions: dependencies.historyRestrictions,
-          resumeTaskAs,
-          cancelChildTaskForCascade,
-          ...(dependencies.now === undefined ? {} : { now: dependencies.now }),
-          ...(dependencies.id === undefined ? {} : { id: dependencies.id }),
-        },
-        input,
-      ),
+    async retry(input) {
+      return logged('task.retry-node', input.context, input.taskId, () =>
+        retryNodeProjection(
+          {
+            db: dependencies.db,
+            createWorkflowExecutionQueries: dependencies.createWorkflowExecutionQueries,
+            persistence: dependencies.persistence,
+            activity: dependencies.activity,
+            repositoryPreparationRetry: dependencies.repositoryPreparationRetry,
+            historyRestrictions: dependencies.historyRestrictions,
+            resumeTaskAs,
+            cancelChildTaskForCascade,
+            ...(dependencies.now === undefined ? {} : { now: dependencies.now }),
+            ...(dependencies.id === undefined ? {} : { id: dependencies.id }),
+          },
+          input,
+        ),
+      )
+    },
     nodeRuns: (taskId) =>
       taskNodeRunsProjection(
         {
@@ -2700,23 +2776,26 @@ export function createTaskRouteOperations(
         actor,
         taskId,
       ),
-    syncWorkflow: (input) =>
-      syncWorkflow(
-        {
-          db: dependencies.db,
-          createWorkflowExecutionQueries: dependencies.createWorkflowExecutionQueries,
-          persistence: dependencies.persistence,
-          activity: dependencies.activity,
-          resourceAuthorityFor: dependencies.resourceAuthorityFor,
-          validateHostWorkflow: dependencies.validateHostWorkflow,
-          canViewWorkflow: dependencies.canViewWorkflow,
-          readWorkflow: dependencies.readWorkflow,
-          resumeTaskAs,
-          ...(dependencies.now === undefined ? {} : { now: dependencies.now }),
-          ...(dependencies.id === undefined ? {} : { id: dependencies.id }),
-        },
-        input,
-      ),
+    async syncWorkflow(input) {
+      return logged('task.sync-workflow', input.context, input.taskId, () =>
+        syncWorkflow(
+          {
+            db: dependencies.db,
+            createWorkflowExecutionQueries: dependencies.createWorkflowExecutionQueries,
+            persistence: dependencies.persistence,
+            activity: dependencies.activity,
+            resourceAuthorityFor: dependencies.resourceAuthorityFor,
+            validateHostWorkflow: dependencies.validateHostWorkflow,
+            canViewWorkflow: dependencies.canViewWorkflow,
+            readWorkflow: dependencies.readWorkflow,
+            resumeTaskAs,
+            ...(dependencies.now === undefined ? {} : { now: dependencies.now }),
+            ...(dependencies.id === undefined ? {} : { id: dependencies.id }),
+          },
+          input,
+        ),
+      )
+    },
     repairOptions: (input) => repairs.repairOptions(input),
     applyRepair: (input) => repairs.applyRepair(input),
   }

@@ -1,3 +1,4 @@
+import type { TaskCommandContext } from './taskCommandContext'
 import type { TaskRecoveryBreakerConfig } from './taskRecoveryOperations'
 
 /**
@@ -15,6 +16,11 @@ import type { TaskRecoveryBreakerConfig } from './taskRecoveryOperations'
  */
 export interface RepositoryPreparationRetryAuthorization {
   readonly actorUserId: string
+  /**
+   * RFC-663: the node-retry command's operation context (an actor-initiated retry of `__repo_prep__`): the retry
+   * generation's `operation_ref` ends in its operation id and the retry's lifecycle event carries its ids.
+   */
+  readonly context: TaskCommandContext
 }
 
 export interface RepositoryPreparationRetryCommand {

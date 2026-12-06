@@ -77,6 +77,10 @@ function http(children: TaskRouteDependencies['children']) {
       { get: () => unexpected },
     ) as TaskRouteDependencies['workspaceQueries'],
     diagnostics: new Proxy({}, { get: () => unexpected }) as TaskRouteDependencies['diagnostics'],
+    commandContexts: new Proxy(
+      {},
+      { get: () => unexpected },
+    ) as TaskRouteDependencies['commandContexts'],
   })
   return app
 }
@@ -307,6 +311,10 @@ describe('RFC-602 child cursor and failure semantics', () => {
       ) as TaskRouteDependencies['workspaceQueries'],
       operations: new Proxy({}, { get: unexpected }) as TaskRouteDependencies['operations'],
       diagnostics: new Proxy({}, { get: unexpected }) as TaskRouteDependencies['diagnostics'],
+      commandContexts: new Proxy(
+        {},
+        { get: unexpected },
+      ) as TaskRouteDependencies['commandContexts'],
     }
     let thrown: unknown
     try {

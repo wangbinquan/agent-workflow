@@ -294,10 +294,24 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
     taskExecutionParticipants,
     taskExecutionProvider.taskRolePolicy,
   )
+  // RFC-663: the task launch / command routes create each command's operation context from the request's admitted
+  // authority (one factory for the task, agent-launch and workgroup-launch bindings).
+  const taskCommandContexts = Object.freeze({
+    forRequest(actor: Actor, transport: 'http' | 'mcp') {
+      return Object.freeze({
+        operation: identityAccess.contexts.fromAuthority(
+          identityAccess.directAuthority.authorityForLegacyProjection(actor),
+          transport,
+        ),
+        transport,
+      })
+    },
+  })
   const taskRoutes = Object.freeze({
     configuration,
     operations: taskExecutionProvider.routes.tasks,
     children: taskExecutionProvider.routes.children,
+    commandContexts: taskCommandContexts,
     workspaceQueries: composeTaskWorkspaceQueries({
       load: taskExecutionProvider.routes.tasks.get,
       contentScope: (workspaceRef) =>
@@ -613,6 +627,7 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
       listDigitalEmployeeTemplates: () =>
         listDigitalEmployeeAgentTemplates(digitalEmployeeAgentTemplates),
       taskLaunch: taskExecutionProvider.routeLaunch.agent,
+      commandContexts: taskCommandContexts,
     }),
     mcps: Object.freeze({
       queries: mcpCatalog.queries,
@@ -665,6 +680,7 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
       resourceIntegrityQueries: agentResourceIntegrity.queries,
       authorityFor,
       taskLaunch: taskExecutionProvider.routeLaunch.workgroup,
+      commandContexts: taskCommandContexts,
     }),
     resourcePackages: Object.freeze({
       catalog: resourcePackageBinding.catalog,

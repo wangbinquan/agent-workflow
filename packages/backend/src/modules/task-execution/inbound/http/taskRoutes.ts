@@ -19,9 +19,13 @@ import {
   shouldRedactFor,
   workflowReadLensFor,
 } from '@agent-workflow/shared'
-import type { Hono } from 'hono'
+import type { Context, Hono } from 'hono'
 import type { Actor } from '../../application/ports/actor'
-import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
+import type {
+  TaskCommandContext,
+  TaskCommandContextFactory,
+} from '../../application/ports/taskCommandContext'
+import { requestPrincipalOf, requestTransportOf } from '@/platform/http/requestPrincipal'
 import { registerRoute, registerRouteMiddleware } from '@/platform/http/routeRegistry'
 import { captureDeleteSnapshot } from '@/platform/http/deleteSnapshot'
 import { assertDeleteConfirm, readDeleteBody } from '@/platform/http/deleteConfirm'
@@ -73,6 +77,8 @@ export interface TaskRouteDependencies {
   readonly operations: TaskRouteOperations
   /** RFC-452: alerts, recovery audit, diagnose and the node-run session / inventory / startup reads. */
   readonly diagnostics: TaskDiagnostics
+  /** RFC-663: identity-access's direct context factory, bound by bootstrap; one context per command request. */
+  readonly commandContexts: TaskCommandContextFactory
   // RFC-588: the structural diff, change narrative, file content / symbols, code intel and call targets moved to
   // workspace-insight's binding (`mountTaskWorkspaceInsightRoutes`), mounted right after this one.
 }
@@ -88,7 +94,11 @@ export function mountTaskRoutes(app: Hono, deps: TaskRouteDependencies): void {
     throw new Error('task-diagnostics-not-composed')
   }
   if (deps.children === undefined) throw new Error('task-children-query-not-composed')
-  const { operations, diagnostics } = deps
+  if (deps.commandContexts === undefined) throw new Error('task-command-contexts-not-composed')
+  const { operations, diagnostics, commandContexts } = deps
+  // RFC-663: the inbound adapter creates the command's operation context; the bound MCP invoker marks its requests.
+  const commandContextOf = (c: Context): TaskCommandContext =>
+    commandContexts.forRequest(requestPrincipalOf<Actor>(c), requestTransportOf(c))
   registerRoute(
     app,
     {
@@ -293,7 +303,11 @@ export function mountTaskRoutes(app: Hono, deps: TaskRouteDependencies): void {
       // JSON-encoded StartTask; files[<inputKey>][] fields are the binary
       // contents bound to `kind: 'upload'` inputs.
       if (ct.toLowerCase().startsWith('multipart/form-data')) {
-        const task = await operations.launchMultipart(c.req.raw, requestPrincipalOf<Actor>(c))
+        const task = await operations.launchMultipart(
+          c.req.raw,
+          requestPrincipalOf<Actor>(c),
+          commandContextOf(c),
+        )
         return c.json(
           serializeTaskFor(task, workflowReadLensFor(requestPrincipalOf<Actor>(c))),
           201,
@@ -348,7 +362,7 @@ export function mountTaskRoutes(app: Hono, deps: TaskRouteDependencies): void {
         })
       }
       const actor = requestPrincipalOf<Actor>(c)
-      const task = await operations.launchWorkflow(actor, parsed.data)
+      const task = await operations.launchWorkflow(actor, parsed.data, commandContextOf(c))
       return c.json(serializeTaskFor(task, workflowReadLensFor(requestPrincipalOf<Actor>(c))), 201)
     },
   )
@@ -407,7 +421,7 @@ export function mountTaskRoutes(app: Hono, deps: TaskRouteDependencies): void {
     async (c) => {
       // RFC-324 —— 观察者看得见任务，但推动任务是成员的事。
       await operations.requireOperator(requestPrincipalOf<Actor>(c), c.req.param('id'))
-      const task = await operations.cancel(c.req.param('id'))
+      const task = await operations.cancel(c.req.param('id'), commandContextOf(c))
       return c.json(serializeTaskFor(task, workflowReadLensFor(requestPrincipalOf<Actor>(c))))
     },
   )
@@ -562,7 +576,11 @@ export function mountTaskRoutes(app: Hono, deps: TaskRouteDependencies): void {
       await operations.requireOperator(requestPrincipalOf<Actor>(c), c.req.param('id'))
       await operations.assertManualExecutionAllowed(requestPrincipalOf<Actor>(c), c.req.param('id'))
       const actor = requestPrincipalOf<Actor>(c)
-      const task = await operations.resume({ actor, taskId: c.req.param('id') })
+      const task = await operations.resume({
+        actor,
+        taskId: c.req.param('id'),
+        context: commandContextOf(c),
+      })
       return c.json(serializeTaskFor(task, workflowReadLensFor(actor)))
     },
   )
@@ -617,6 +635,7 @@ export function mountTaskRoutes(app: Hono, deps: TaskRouteDependencies): void {
         actor,
         taskId: id,
         expectedVersion: body.data.expectedVersion,
+        context: commandContextOf(c),
       })
       return c.json(serializeTaskFor(updated, workflowReadLensFor(actor)))
     },
@@ -702,6 +721,7 @@ export function mountTaskRoutes(app: Hono, deps: TaskRouteDependencies): void {
         taskId: c.req.param('id'),
         nodeRunId: c.req.param('nodeRunId'),
         cascade,
+        context: commandContextOf(c),
       })
       return c.json(serializeTaskFor(task, workflowReadLensFor(actor)))
     },

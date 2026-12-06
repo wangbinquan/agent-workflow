@@ -1,3 +1,4 @@
+import { testTaskCommandContext } from './helpers/taskCommandContext'
 import { testExecutionPermits } from './helpers/executionPermits'
 import { composeTaskMemorySnapshotPort } from '@/modules/memory/composition'
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
@@ -631,7 +632,13 @@ describeEachProvider('RFC-359 W8 —— TaskRouteOperations 能力抬齐', (harn
     const runId = await seedRun(db, taskId, { nodeId: WRITER })
 
     const failed = await code(
-      ops().retry({ actor: actorOf(OWNER), taskId, nodeRunId: runId, cascade: true }),
+      ops().retry({
+        context: testTaskCommandContext(),
+        actor: actorOf(OWNER),
+        taskId,
+        nodeRunId: runId,
+        cascade: true,
+      }),
     )
 
     // RFC-292：损坏的冻结 trigger context 是权威拒绝理由（`assertFrozenTaskTriggerPreflight`）。
@@ -648,7 +655,13 @@ describeEachProvider('RFC-359 W8 —— TaskRouteOperations 能力抬齐', (harn
     const runId = await seedRun(db, taskId, { nodeId: WRITER })
 
     const failed = await code(
-      ops().retry({ actor: actorOf(OWNER), taskId, nodeRunId: runId, cascade: true }),
+      ops().retry({
+        context: testTaskCommandContext(),
+        actor: actorOf(OWNER),
+        taskId,
+        nodeRunId: runId,
+        cascade: true,
+      }),
     )
 
     expect(failed).toBe('task-source-terminal-closed')
@@ -668,7 +681,13 @@ describeEachProvider('RFC-359 W8 —— TaskRouteOperations 能力抬齐', (harn
     })
 
     const failed = await code(
-      ops().retry({ actor: actorOf(OWNER), taskId, nodeRunId: runId, cascade: true }),
+      ops().retry({
+        context: testTaskCommandContext(),
+        actor: actorOf(OWNER),
+        taskId,
+        nodeRunId: runId,
+        cascade: true,
+      }),
     )
 
     // RFC-098 WP-9：承诺要恢复的基线已经永久消失，重试必须失败关闭，而不是在上一次
@@ -707,6 +726,7 @@ describeEachProvider('RFC-359 W8 —— TaskRouteOperations 能力抬齐', (harn
     )
 
     await ops().syncWorkflow({
+      context: testTaskCommandContext(),
       actor: actorOf(OWNER),
       taskId,
       expectedVersion: 2,
@@ -784,6 +804,7 @@ describeEachProvider('RFC-359 W8 —— TaskRouteOperations 能力抬齐', (harn
 
     // 用户点的是**第一代**里的 A，级联到 B。
     await ops().retry({
+      context: testTaskCommandContext(),
       actor: actorOf(OWNER),
       taskId,
       nodeRunId: targetRun,
@@ -821,6 +842,7 @@ describeEachProvider('RFC-359 W8 —— TaskRouteOperations 能力抬齐', (harn
     })
 
     await ops().retry({
+      context: testTaskCommandContext(),
       actor: actorOf(OWNER),
       taskId,
       nodeRunId: runId,
@@ -862,6 +884,7 @@ describeEachProvider('RFC-359 W8 —— TaskRouteOperations 能力抬齐', (harn
 
     const outcome = await code(
       ops().retry({
+        context: testTaskCommandContext(),
         actor: actorOf(OWNER),
         taskId,
         nodeRunId: runId,
@@ -896,6 +919,7 @@ describeEachProvider('RFC-359 W8 —— TaskRouteOperations 能力抬齐', (harn
 
     const outcome = await code(
       ops().retry({
+        context: testTaskCommandContext(),
         actor: actorOf(OWNER),
         taskId,
         nodeRunId: runId,
@@ -986,6 +1010,7 @@ describeEachProvider('RFC-359 W8 —— TaskRouteOperations 能力抬齐', (harn
     const fixture = await seedAwaitedChild(db, {})
     try {
       await ops().retry({
+        context: testTaskCommandContext(),
         actor: actorOf(OWNER),
         taskId: fixture.childId,
         nodeRunId: fixture.runId,
@@ -1022,6 +1047,7 @@ describeEachProvider('RFC-359 W8 —— TaskRouteOperations 能力抬齐', (harn
     try {
       const outcome = await code(
         ops().retry({
+          context: testTaskCommandContext(),
           actor: actorOf(OWNER),
           taskId: fixture.childId,
           nodeRunId: fixture.runId,

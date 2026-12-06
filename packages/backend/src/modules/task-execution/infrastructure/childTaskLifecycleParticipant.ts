@@ -78,6 +78,8 @@ import { terminalizeTaskExecutionIntentsInTx } from './taskExecutionIntentTermin
 import { appendTaskLifecycleTransitionCommittedEvent } from './taskLifecycleCommittedEvents'
 import { withSerializableTaskExecution } from './taskLifecycleTransaction'
 import { DrizzleTaskRollbackQueries } from './taskRollbackQueries'
+import type { TaskCommandContext } from '../application/ports/taskCommandContext'
+import { taskCommandEventIdentity } from '../application/taskCommandContext'
 
 const NODE_CANCELABLE_STATUSES = allowedFromStatusesForEvent({ kind: 'mark-canceled' })
 
@@ -407,8 +409,12 @@ async function admitResume(
   task: ResumeTask,
   actorUserId: string | undefined,
   command?: DurableTaskResumeCommand,
+  context?: TaskCommandContext,
 ): Promise<PreparedTaskResume> {
-  const intentId = command?.intentId ?? ulid()
+  // RFC-663: a resume a task command caused takes the command's operation id as its intent, so the resume generation's
+  // `operation_ref` links the node runs it re-executes to the request (one context per command call). A durable
+  // command keeps its own intent; an internal resume (no context) mints one.
+  const intentId = command?.intentId ?? context?.operation.operationId ?? ulid()
   const now = Date.now()
   const result = await withSerializableTaskExecution(dependencies.db, async (tx) => {
     await assertTaskHistoryExecutableInTx(tx, dependencies.historyRestrictions, 'resume', task.id)
@@ -466,6 +472,7 @@ async function admitResume(
     if (submitted.intentId !== intentId)
       throw new ConflictError('resume-command-conflict', 'another continuation won admission')
     await command?.admitted(tx, intentId)
+    const identity = taskCommandEventIdentity(context)
     const eventRef = await appendTaskLifecycleTransitionCommittedEvent(tx, {
       taskId: task.id,
       lifecycleRevision: row.lifecycleEventRevision,
@@ -473,6 +480,7 @@ async function admitResume(
       status: 'pending',
       errorSummary: null,
       occurredAt: now,
+      ...(identity === undefined ? {} : { identity }),
     })
     return {
       prepared: { taskId: task.id, intentId, state: submitted.state },
@@ -692,6 +700,8 @@ export async function cancelTaskProjection(
     | Readonly<{ readonly kind: 'parent-cascade'; readonly parentTaskId: string }>
     | ResourceReapStopCause,
   options: TaskCancelOptions = {},
+  /** RFC-663: the inbound command's context; this task's event and every cascaded child's carry its ids. */
+  context?: TaskCommandContext,
 ): Promise<void> {
   // RFC-359 AC-1（第 11 刀第 1 步照出的真分叉）：**取消与评审写入共用任务级 FIFO**。
   //
@@ -910,7 +920,9 @@ export async function cancelTaskProjection(
             and(eq(tasks.parentTaskId, taskId), inArray(tasks.status, CANCELABLE_TASK_STATUSES)),
           )
       ).map((child) => child.id)
+      const identity = taskCommandEventIdentity(context)
       const eventRef = await appendTaskLifecycleTransitionCommittedEvent(tx, {
+        ...(identity === undefined ? {} : { identity }),
         taskId,
         lifecycleRevision: nextRevision,
         previousStatus: task.status as TaskStatus,
@@ -965,6 +977,7 @@ export async function cancelTaskProjection(
         childId,
         { kind: 'parent-cascade', parentTaskId: taskId },
         options,
+        context,
       )
     } catch (error) {
       if (
@@ -997,6 +1010,8 @@ export function createChildTaskLifecycleParticipant(
         },
         input.taskId,
         input.cause,
+        {},
+        input.context,
       )
     },
     async resume(
@@ -1099,7 +1114,7 @@ export async function prepareResumeTaskProjection(
     }
     throw error
   }
-  return admitResume(dependencies, task, input.runtime.actorUserId, command)
+  return admitResume(dependencies, task, input.runtime.actorUserId, command, input.context)
 }
 
 export async function drivePreparedTaskResume(

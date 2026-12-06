@@ -21,6 +21,7 @@ import type { SourceTerminationSnapshot } from '../../domain/sourceTermination'
 import type { CommittedEventRef } from '@/platform/events/committed/types'
 import type { TaskLaunchGuard } from './taskLaunchGuard'
 import type { TaskRoutePreparedWorkspace } from './taskRouteLaunch'
+import type { TaskCommandContext } from './taskCommandContext'
 
 export interface RootLaunchMetadata {
   readonly provenance: TaskLaunchProvenance
@@ -68,6 +69,8 @@ export interface RootTaskAdmissionRequest {
   readonly actor: Actor
   readonly task: TaskStartOptions
   readonly subject: RootTaskLaunchSubject
+  /** RFC-663: the inbound command's context; the created event carries its ids. */
+  readonly context?: TaskCommandContext
   readonly internal?: Readonly<{
     readonly catalogVisibility?: TaskCatalogVisibility
     readonly digitalEmployeeLaunch?: Readonly<{

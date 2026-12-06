@@ -1,6 +1,7 @@
 // RFC-530 — the cancellation composer only tests used. The daemon cancels through its task routes; the digital-employee
 // execution ports' `tasks` default that called this was always overridden by the daemon and is gone. Body as it was in
 // composition/taskCancellation.ts, over the tests' execution module (the process-level instance it read is gone).
+import type { TaskCommandContext } from '@/modules/task-execution/application/ports/taskCommandContext'
 import { o2Ports } from './o2Closure'
 import type { HumanGateOpenParticipantFactory } from '@/modules/task-execution/application/ports/humanGateOpenFactory'
 import type { HistoryRestrictionPort } from '@/platform/contracts/historyRestriction'
@@ -66,7 +67,8 @@ export function composeDigitalEmployeeTestTasks(
   return Object.freeze({
     tasks: {
       get: (taskId: string) => getTask(db, taskId),
-      cancel: (taskId: string) =>
+      // RFC-663: the route operation's shape; a daemon-internal cancel carries no context.
+      cancel: (taskId: string, _context: TaskCommandContext | null) =>
         cancelAndReadTask(
           {
             cancel: (id) =>

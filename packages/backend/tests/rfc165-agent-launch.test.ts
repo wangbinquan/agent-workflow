@@ -54,7 +54,7 @@ import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 
 import { OPTION_DEFINITIONS } from '../src/modules/task-execution/infrastructure/taskRouteRepairOperations'
@@ -720,9 +720,31 @@ describe('RFC-165 — HTTP surface: launch + lifecycle guards (A6/A9)', () => {
       body: launchBody,
     })
     expect(ok.status, await ok.clone().text()).toBe(201)
-    const created = (await ok.json()) as { sourceAgentName: string | null; workflowId: string }
+    const created = (await ok.json()) as {
+      id: string
+      sourceAgentName: string | null
+      workflowId: string
+    }
     expect(created.sourceAgentName).toBe('solo')
     expect(created.workflowId).toBe(TASK_DEFINITION_HOSTS.agent.id)
+    // RFC-663: the agent route creates the command's operation context; the launch kernel stamps the created event
+    // with it (a direct context: the request is its own correlation, and the cause).
+    const { committedEvents } = tablesOf(db)
+    const [createdEvent] = await db
+      .select({
+        correlationRef: committedEvents.correlationRef,
+        causationRef: committedEvents.causationRef,
+      })
+      .from(committedEvents)
+      .where(
+        and(
+          eq(committedEvents.aggregateId, created.id),
+          eq(committedEvents.eventType, 'task.created.v1'),
+        ),
+      )
+      .limit(1)
+    expect(createdEvent?.causationRef).toMatch(/^[0-9A-HJKMNP-TV-Z]{26}$/)
+    expect(createdEvent?.correlationRef).toBe(createdEvent!.causationRef)
     const retiredNameRoute = await req('/api/agents/solo/tasks', launchPat, {
       method: 'POST',
       body: launchBody,

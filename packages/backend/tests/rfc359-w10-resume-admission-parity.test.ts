@@ -1,3 +1,4 @@
+import { testTaskCommandContext } from './helpers/taskCommandContext'
 import { taskReadColumns } from '@/modules/task-execution/infrastructure/taskRepositorySql'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 // RFC-359 AC-1（第 9 刀第 2 步）—— **`resume` 的准入面，两个引擎给同一个答案吗**。
@@ -251,7 +252,11 @@ async function resumeOutcome(
   const target = taskId ?? fixture.taskId
   let code = 'no-throw'
   try {
-    await execution.provider.routes.tasks.resume({ actor: execution.actor, taskId: target })
+    await execution.provider.routes.tasks.resume({
+      actor: execution.actor,
+      taskId: target,
+      context: testTaskCommandContext(),
+    })
   } catch (error) {
     code = codeOf(error)
   }

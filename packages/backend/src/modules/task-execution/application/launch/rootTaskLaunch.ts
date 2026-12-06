@@ -43,6 +43,7 @@ import type {
   RootTaskLaunchSubject,
 } from '../ports/rootTaskAdmission'
 import type { TaskLaunchGuard } from '../ports/taskLaunchGuard'
+import type { TaskCommandContext } from '../ports/taskCommandContext'
 import type { TaskLaunchUploads } from '../ports/taskLaunchUploads'
 import type {
   TaskRoutePreparedWorkspace,
@@ -157,6 +158,8 @@ export interface RootTaskLaunchRequest {
   readonly actor: Actor
   readonly resourceAuthority: TaskExecutionResourceAuthority
   readonly invoker: ExecutionInvoker
+  /** RFC-663: the inbound command's context; only a direct route launch has one. */
+  readonly context?: TaskCommandContext
   readonly guard?: TaskLaunchGuard
   readonly task: TaskStartOptions
   readonly subject: RootTaskLaunchSubject
@@ -350,6 +353,7 @@ function createRootLaunch(
         actor: input.actor,
         task: input.task,
         subject: input.subject,
+        ...(input.context === undefined ? {} : { context: input.context }),
         ...(input.internal === undefined ? {} : { internal: input.internal }),
         ...(guard === undefined ? {} : { guard }),
         taskId,

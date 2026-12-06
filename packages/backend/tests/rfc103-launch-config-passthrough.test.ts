@@ -204,7 +204,10 @@ describe('RFC-103 T2 源码层接线断言（防再漂）', () => {
     // 装出来的子任务生命周期参与者（`children.resume`），而那条端口的启动配置由组合根用与
     // `resume` 动词**同一句** `buildStartTaskDeps` 绑成（后者内部
     // `resolveLaunchRuntimeConfig(configPath)`，由上面 `depsSrc` 那条锁着）。
-    expect(routeOperations).toContain('retry: (input) =>\n      retryNodeProjection(')
+    // RFC-663: the retry verb runs the shared projection inside its command log line (`loggedTaskCommand`).
+    expect(routeOperations).toMatch(
+      /async retry\(input\) \{\s*return logged\('task\.retry-node', input\.context, input\.taskId, \(\) =>\s*retryNodeProjection\(/,
+    )
     expect(routeOperations).toContain('resumeTaskAs,')
     expect(routeOperations).toContain('await dependencies.children.resume(')
     // RFC-370 permits a selected asynchronous reader; the original runtime is

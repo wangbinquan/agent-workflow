@@ -1,3 +1,4 @@
+import { testTaskCommandContext } from './helpers/taskCommandContext'
 import { createEpoch2PostgresqlMetadata } from './helpers/epoch2PostgresqlMetadata'
 import { withLocalRepositoryPreparation } from './helpers/sourceControlTaskPorts'
 // RFC-349 — direct Agent/Workgroup launch keeps the existing route contract
@@ -584,16 +585,20 @@ describe('RFC-349 PostgreSQL task route launch operations', () => {
   test('launches a Workgroup with human membership and frozen runtime state', async () => {
     const testHarness = await harness({ activeUserIds: [actor.user.id, 'human-1'] })
 
-    const task = await testHarness.operations.workgroup.launch(actor, {
-      workgroupId: workgroup.id,
-      payload: {
-        name: 'Workgroup task',
-        goal: 'Ship the release',
-        scratch: true,
-        expectedWorkgroupId: workgroup.id,
-        expectedWorkgroupVersion: workgroup.version,
+    const task = await testHarness.operations.workgroup.launch(
+      actor,
+      {
+        workgroupId: workgroup.id,
+        payload: {
+          name: 'Workgroup task',
+          goal: 'Ship the release',
+          scratch: true,
+          expectedWorkgroupId: workgroup.id,
+          expectedWorkgroupVersion: workgroup.version,
+        },
       },
-    })
+      testTaskCommandContext(),
+    )
 
     expect(task).toMatchObject({
       id: 'task-agent',
@@ -627,16 +632,20 @@ describe('RFC-349 PostgreSQL task route launch operations', () => {
   test('refuses a Workgroup launch whose human member is not active, before the member insert', async () => {
     const testHarness = await harness({ activeUserIds: [actor.user.id] })
     await expect(
-      testHarness.operations.workgroup.launch(actor, {
-        workgroupId: workgroup.id,
-        payload: {
-          name: 'Workgroup task',
-          goal: 'Ship the release',
-          scratch: true,
-          expectedWorkgroupId: workgroup.id,
-          expectedWorkgroupVersion: workgroup.version,
+      testHarness.operations.workgroup.launch(
+        actor,
+        {
+          workgroupId: workgroup.id,
+          payload: {
+            name: 'Workgroup task',
+            goal: 'Ship the release',
+            scratch: true,
+            expectedWorkgroupId: workgroup.id,
+            expectedWorkgroupVersion: workgroup.version,
+          },
         },
-      }),
+        testTaskCommandContext(),
+      ),
     ).rejects.toMatchObject({
       code: 'invalid-collaborator',
       message: "referenced user 'human-1' is not active",
@@ -1038,26 +1047,30 @@ describeEachProvider('RFC-363 Agent upload journal', (provider) => {
       perCount: expect.any(Number),
     })
 
-    const task = await testHarness.operations.agent.launch(actor, {
-      agentId: agent.id,
-      payload: {
-        name: 'Agent task',
-        inputs: {},
-        allowClarify: true,
-        scratch: true,
+    const task = await testHarness.operations.agent.launch(
+      actor,
+      {
+        agentId: agent.id,
+        payload: {
+          name: 'Agent task',
+          inputs: {},
+          allowClarify: true,
+          scratch: true,
+        },
+        uploads: {
+          parts: [
+            {
+              inputKey: 'artifact',
+              filename: 'note.txt',
+              declaredMime: 'text/plain',
+              blob: new Blob(['hello'], { type: 'text/plain' }),
+            },
+          ],
+          limits: { perFile: 1_024, perRequest: 2_048, perCount: 2 },
+        },
       },
-      uploads: {
-        parts: [
-          {
-            inputKey: 'artifact',
-            filename: 'note.txt',
-            declaredMime: 'text/plain',
-            blob: new Blob(['hello'], { type: 'text/plain' }),
-          },
-        ],
-        limits: { perFile: 1_024, perRequest: 2_048, perCount: 2 },
-      },
-    })
+      testTaskCommandContext(),
+    )
 
     expect(task).toMatchObject({
       id: 'task-agent',

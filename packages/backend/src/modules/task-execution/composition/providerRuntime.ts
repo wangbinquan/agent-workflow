@@ -405,7 +405,8 @@ export function composeTaskExecutionProviderRuntime(
           db,
           assertManualExecutionAllowed: taskRoutes.assertManualExecutionAllowed,
           async resumeTaskAs(actor, taskId) {
-            await taskRoutes.resume({ actor, taskId })
+            // RFC-663: a recovery consumer's resume is not an inbound request; it carries no context.
+            await taskRoutes.resume({ actor, taskId, context: null })
           },
         })
   const background = composeTaskExecutionProviderBackground({

@@ -2503,7 +2503,7 @@
       "corpusScanner": true,
       "file": "packages/backend/tests/rfc305-architecture-lock.test.ts",
       "id": "rfc305-architecture-lock",
-      "lines": 1008,
+      "lines": 1009,
       "mechanism": "ast",
       "minCorpusFiles": 900,
       "negativeFixture": true,
@@ -4787,6 +4787,18 @@
       "lines": 628,
       "mechanism": "ast",
       "minCorpusFiles": 3500,
+      "negativeFixture": true,
+      "runner": "bun"
+    },
+    {
+      "assertsAbsence": true,
+      "classified": true,
+      "corpusScanner": false,
+      "file": "packages/backend/tests/rfc663-task-command-operation-context-boundary.test.ts",
+      "id": "rfc663-task-command-operation-context-boundary",
+      "lines": 949,
+      "mechanism": "behaviour",
+      "minCorpusFiles": null,
       "negativeFixture": true,
       "runner": "bun"
     },

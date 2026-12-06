@@ -1,3 +1,4 @@
+import { testTaskCommandContext } from './helpers/taskCommandContext'
 import { testExecutionPermits } from './helpers/executionPermits'
 import { composeTaskMemorySnapshotPort } from '@/modules/memory/composition'
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
@@ -802,6 +803,7 @@ describeEachProvider('rfc359-w7 task route · A 段公共契约', (harness) => {
     expect(
       await code(
         ops.syncWorkflow({
+          context: testTaskCommandContext(),
           actor: actorOf(OWNER),
           taskId,
           expectedVersion: 1,
@@ -829,6 +831,7 @@ describeEachProvider('rfc359-w7 task route · A 段公共契约', (harness) => {
     expect(
       await code(
         ops.retry({
+          context: testTaskCommandContext(),
           actor: actorOf(OWNER),
           taskId: childTaskId,
           nodeRunId: childRunId,
@@ -896,6 +899,7 @@ describeEachProvider('rfc359-w7 task route · A 段公共契约', (harness) => {
     expect(
       await code(
         ops.syncWorkflow({
+          context: testTaskCommandContext(),
           actor: actorOf(OWNER),
           taskId,
           expectedVersion: 1,
@@ -908,6 +912,7 @@ describeEachProvider('rfc359-w7 task route · A 段公共契约', (harness) => {
     expect(
       await code(
         ops.syncWorkflow({
+          context: testTaskCommandContext(),
           actor: actorOf(OWNER),
           taskId,
           expectedVersion: 1,
@@ -1041,6 +1046,7 @@ describeEachProvider('rfc359-w7 task route · B 段实测分叉', (harness) => {
     expect(
       await code(
         ops.syncWorkflow({
+          context: testTaskCommandContext(),
           actor: actorOf(OWNER),
           taskId,
           expectedVersion: 1,
@@ -1069,7 +1075,15 @@ describeEachProvider('rfc359-w7 task route · B 段实测分叉', (harness) => {
       retryIndex: 1,
     })
     expect(
-      await code(ops.retry({ actor: actorOf(OWNER), taskId, nodeRunId: stale, cascade: false })),
+      await code(
+        ops.retry({
+          context: testTaskCommandContext(),
+          actor: actorOf(OWNER),
+          taskId,
+          nodeRunId: stale,
+          cascade: false,
+        }),
+      ),
       '两个引擎都必须拒——合并前 PG 会照跑，等于对一个已准备好的任务重做准备',
     ).toBe('repo-prep-superseded')
   })

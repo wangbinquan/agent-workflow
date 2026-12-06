@@ -1,3 +1,4 @@
+import { testTaskCommandContext } from './helpers/taskCommandContext'
 import { createNodeRunQueries, createNodeOutputQueries } from '@/modules/task-execution/composition'
 import { o2Ports } from './helpers/o2Closure'
 import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
@@ -301,14 +302,24 @@ describeEachProvider('RFC-395 II-a A2 definition writer and workgroup read port'
       }
       if (conflict) {
         await expect(
-          syncWorkflow(dependencies, { actor, taskId, expectedVersion: 2 }),
+          syncWorkflow(dependencies, {
+            actor,
+            taskId,
+            expectedVersion: 2,
+            context: testTaskCommandContext(),
+          }),
         ).rejects.toMatchObject({ code: 'task-not-syncable', category: 'conflict' })
         expect((await readTaskFixtures(harness.db, { id: taskId }))[0]?.workflowSnapshot).toBe(
           JSON.stringify(definition),
         )
         expect(resumed).toBe(false)
       } else {
-        await syncWorkflow(dependencies, { actor, taskId, expectedVersion: 2 })
+        await syncWorkflow(dependencies, {
+          actor,
+          taskId,
+          expectedVersion: 2,
+          context: testTaskCommandContext(),
+        })
         expect((await readTaskFixtures(harness.db, { id: taskId }))[0]?.workflowVersion).toBe(2)
         expect(resumed).toBe(true)
       }

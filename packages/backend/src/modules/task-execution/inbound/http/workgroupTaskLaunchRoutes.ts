@@ -7,7 +7,8 @@
 import { rejectRetiredStartTaskKeys, StartWorkgroupTaskSchema } from '@agent-workflow/shared'
 import type { Hono } from 'hono'
 import type { Actor } from '../../application/ports/actor'
-import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
+import type { TaskCommandContextFactory } from '../../application/ports/taskCommandContext'
+import { requestPrincipalOf, requestTransportOf } from '@/platform/http/requestPrincipal'
 import type { WorkgroupOperationContext } from '@/modules/resource-catalog/public/participants'
 import type { WorkgroupQueries } from '@/modules/resource-catalog/public/queries'
 import type { WorkgroupCatalogDetail } from '@/modules/resource-catalog/public/types'
@@ -24,6 +25,8 @@ export interface WorkgroupTaskLaunchRouteDependencies {
   readonly authorityFor: (actor: Actor) => WorkgroupOperationContext
   /** Required TaskExecution launch seam; no provider client crosses the route. */
   readonly taskLaunch: WorkgroupRouteTaskLaunchOperations
+  /** RFC-663: identity-access's direct context factory (the same one the task routes take). */
+  readonly commandContexts: TaskCommandContextFactory
 }
 
 export function mountWorkgroupTaskLaunchRoutes(
@@ -90,10 +93,11 @@ export function mountWorkgroupTaskLaunchRoutes(
           issues: parsed.error.issues,
         })
       }
-      const task = await module.taskLaunch.launch(actor, {
-        workgroupId: existing.id,
-        payload: parsed.data,
-      })
+      const task = await module.taskLaunch.launch(
+        actor,
+        { workgroupId: existing.id, payload: parsed.data },
+        module.commandContexts.forRequest(actor, requestTransportOf(c)),
+      )
       return c.json(task, 201)
     },
   )

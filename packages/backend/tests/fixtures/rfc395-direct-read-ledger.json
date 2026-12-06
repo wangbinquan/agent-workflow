@@ -102,6 +102,7 @@
     "rfc395-w2fix-nb-regressions.test.ts": "target-model-contract",
     "rfc395-workflow-index-target.test.ts": "target-model-contract",
     "rfc397-owner-fenced-writes-read-committed.test.ts": "target-model-contract",
+    "rfc663-task-command-operation-context-boundary.test.ts": "target-model-contract",
     "single-nonroot-member-workspace.test.ts": "target-model-contract",
     "wg-readonly-claim-and-pause-reason.test.ts": "target-runtime-state"
   },

@@ -646,7 +646,8 @@ export function createDigitalEmployeeExecutionCore(
     async cancel(executionRef: string) {
       const task = await ports.tasks.get(executionRef)
       if (task === null || isTerminalTaskStatus(task.status)) return
-      await ports.tasks.cancel(executionRef)
+      // RFC-663: a daemon-internal cancel, not an inbound request — no operation context.
+      await ports.tasks.cancel(executionRef, null)
     },
   }
 

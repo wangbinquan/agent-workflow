@@ -3,6 +3,7 @@ import type {
   SchedulerRuntimeTopology,
   TaskDriveRequest,
 } from './taskExecutionTopology'
+import type { TaskCommandContext } from './taskCommandContext'
 
 /** Provider-selected engine participant captured by bootstrap. */
 export interface TaskExecutionDriveParticipant {
@@ -21,9 +22,16 @@ export interface ChildTaskLifecycleParticipant {
           readonly summary: string
           readonly message: string
         }>
+    /** RFC-663: the inbound command's context; its events (cascaded children included) carry its ids. */
+    readonly context?: TaskCommandContext
   }): Promise<void>
   resume(
-    input: { readonly taskId: string; readonly runtime: ChildResumeRuntime },
+    input: {
+      readonly taskId: string
+      readonly runtime: ChildResumeRuntime
+      /** RFC-663: the inbound command's context; the admission event carries its ids. */
+      readonly context?: TaskCommandContext
+    },
     topology: SchedulerRuntimeTopology,
   ): Promise<void>
 }

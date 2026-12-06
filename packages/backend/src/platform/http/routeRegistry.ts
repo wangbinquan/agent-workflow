@@ -44,7 +44,7 @@ import {
 } from '@agent-workflow/shared'
 import { assertExecutionAvailable } from '@/platform/http/executionAvailability'
 import { createLogger } from '@/platform/logging/logger'
-import { tryRequestPrincipalOf } from './requestPrincipal'
+import { requestTransportOf, tryRequestPrincipalOf } from './requestPrincipal'
 import {
   registerHttpOperationProjection,
   resetOperationRouteProjections,
@@ -292,11 +292,7 @@ export function routeMetaGate(meta: RouteMeta): MiddlewareHandler {
     // the answer stays stable if the same matrix is later reissued as
     // `general`. A bound MCP invocation reuses the route-owned handler chain,
     // so its explicit transport marker bypasses only this REST-purpose check.
-    if (
-      actor.source === 'pat' &&
-      actor.purpose === 'mcp_only' &&
-      c.get('operationTransport') !== 'mcp'
-    ) {
+    if (actor.source === 'pat' && actor.purpose === 'mcp_only' && requestTransportOf(c) !== 'mcp') {
       throw new ForbiddenError(
         'token-mcp-only',
         'this token was issued for MCP use only and cannot call the REST API',
@@ -409,7 +405,7 @@ function observed(
         subjectId,
         mode: observation.mode,
         actorUserId: actor.user.id,
-        transport: c.get('operationTransport') === 'mcp' ? 'mcp' : 'http',
+        transport: requestTransportOf(c),
         at: Date.now(),
       })
     } catch (error) {

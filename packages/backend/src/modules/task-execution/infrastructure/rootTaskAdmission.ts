@@ -23,6 +23,7 @@ import { publishCommittedEventsAfterCommit } from '@/platform/events/committed/r
 import { ValidationError } from '@/platform/errors/domainErrors'
 import { sha256Hex } from '../domain/digest'
 import { appendTaskCreatedCommittedEvent } from './taskLifecycleCommittedEvents'
+import { taskCommandEventIdentity } from '../application/taskCommandContext'
 import {
   withSerializableTaskExecution,
   type TaskExecutionTransaction,
@@ -334,11 +335,13 @@ export function createRootTaskAdmission(
             })
             .where(eq(workgroupTaskState.taskId, taskId))
         }
+        const identity = taskCommandEventIdentity(input.context)
         return await appendTaskCreatedCommittedEvent(tx, {
           taskId,
           status: failed ? 'failed' : 'pending',
           errorSummary,
           occurredAt: startedAt,
+          ...(identity === undefined ? {} : { identity }),
         })
       })
       return { eventRef, projection }

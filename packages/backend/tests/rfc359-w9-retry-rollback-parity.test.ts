@@ -1,3 +1,4 @@
+import { testTaskCommandContext } from './helpers/taskCommandContext'
 import { taskReadColumns } from '@/modules/task-execution/infrastructure/taskRepositorySql'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 // RFC-359 AC-1（第 9 刀第 1 步）—— **retry 的回滚基线判据，两个引擎给同一个答案吗**。
@@ -245,6 +246,7 @@ describeEachProvider('RFC-359 W9 —— retry 撞上已丢的 pre_snapshot', (ha
     let code = 'no-throw'
     try {
       await execution.provider.routes.tasks.retry({
+        context: testTaskCommandContext(),
         actor: execution.actor,
         taskId: fixture.taskId,
         nodeRunId: fixture.nodeRunId,
@@ -294,6 +296,7 @@ describeEachProvider('RFC-359 W9 —— retry 的级联与尝试铸造', (harnes
     })
     const execution = await executionFor(harness, fixture)
     await execution.provider.routes.tasks.retry({
+      context: testTaskCommandContext(),
       actor: execution.actor,
       taskId: fixture.taskId,
       nodeRunId: fixture.nodeRunId,
@@ -340,6 +343,7 @@ describeEachProvider('RFC-359 W9 —— retry 的不级联 / 帧继承 / 任务�
     })
     const execution = await executionFor(harness, fixture)
     await execution.provider.routes.tasks.retry({
+      context: testTaskCommandContext(),
       actor: execution.actor,
       taskId: fixture.taskId,
       nodeRunId: fixture.nodeRunId,
@@ -365,6 +369,7 @@ describeEachProvider('RFC-359 W9 —— retry 的不级联 / 帧继承 / 任务�
     })
     const execution = await executionFor(harness, fixture)
     await execution.provider.routes.tasks.retry({
+      context: testTaskCommandContext(),
       actor: execution.actor,
       taskId: fixture.taskId,
       nodeRunId: fixture.nodeRunId,
@@ -404,6 +409,7 @@ describeEachProvider('RFC-359 W9 —— retry 的不级联 / 帧继承 / 任务�
     const { tasks } = tablesOf(harness.db)
     const execution = await executionFor(harness, fixture)
     await execution.provider.routes.tasks.retry({
+      context: testTaskCommandContext(),
       actor: execution.actor,
       taskId: fixture.taskId,
       nodeRunId: fixture.nodeRunId,
@@ -465,6 +471,7 @@ describeEachProvider('RFC-359 W9 —— retry 的 nodeRunId 归属门早于 CAS'
     let code = 'no-throw'
     try {
       await execution.provider.routes.tasks.retry({
+        context: testTaskCommandContext(),
         actor: execution.actor,
         taskId: fixture.taskId,
         nodeRunId: 'no_such_node_run',
@@ -513,6 +520,7 @@ describeEachProvider('RFC-359 W9 —— retry 的 nodeRunId 归属门早于 CAS'
     let code = 'no-throw'
     try {
       await execution.provider.routes.tasks.retry({
+        context: testTaskCommandContext(),
         actor: execution.actor,
         taskId: fixture.taskId,
         // 别人任务里的行——归属门必须在 CAS 之前把它挡住。
@@ -604,6 +612,7 @@ describeEachProvider('RFC-359 W9 —— retry 级联的 kind 矩阵', (harness) 
       fixtures.push(fixture)
       const execution = await executionFor(harness, fixture)
       await execution.provider.routes.tasks.retry({
+        context: testTaskCommandContext(),
         actor: execution.actor,
         taskId: fixture.taskId,
         nodeRunId: fixture.nodeRunId,
@@ -654,6 +663,7 @@ describeEachProvider('RFC-359 W9 —— 被点的 wrapper 自己的取消行是�
       fixtures.push(fixture)
       const execution = await executionFor(harness, fixture)
       await execution.provider.routes.tasks.retry({
+        context: testTaskCommandContext(),
         actor: execution.actor,
         taskId: fixture.taskId,
         nodeRunId: fixture.nodeRunId,
@@ -718,6 +728,7 @@ describeEachProvider('RFC-359 W9 —— 级联取消撞上已终态的子任务'
     let code = 'no-throw'
     try {
       await execution.provider.routes.tasks.retry({
+        context: testTaskCommandContext(),
         actor: execution.actor,
         taskId: parent.taskId,
         nodeRunId: parent.nodeRunId,
@@ -769,6 +780,7 @@ describeEachProvider('RFC-359 W9 —— 仓库准备行的三道重试门', (har
     const execution = await executionFor(harness, fixture)
     try {
       await execution.provider.routes.tasks.retry({
+        context: testTaskCommandContext(),
         actor: execution.actor,
         taskId: fixture.taskId,
         nodeRunId,

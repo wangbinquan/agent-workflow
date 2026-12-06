@@ -465,6 +465,7 @@ describe('RFC-305 identity-access architecture', () => {
       'packages/backend/src/modules/task-execution/application/ports/subjectTaskLaunch.ts -> @/modules/identity-access/public/participants',
       // RFC-370 §9.2 V4: recovery requests act as the requesting platform user's AW account.
       'packages/backend/src/modules/task-execution/application/ports/taskClarifyDirectiveRoutes.ts -> @/modules/identity-access/public/participants',
+      'packages/backend/src/modules/task-execution/application/ports/taskCommandContext.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/task-execution/application/ports/taskExecutionResourceSnapshots.ts -> @/modules/identity-access/public/participants',
       // RFC-561: the task overview query type (and its authority import) moved here from public/queries.
       'packages/backend/src/modules/task-execution/application/ports/taskOverviewQuery.ts -> @/modules/identity-access/public/participants',

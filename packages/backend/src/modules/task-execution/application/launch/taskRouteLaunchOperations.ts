@@ -11,6 +11,8 @@ import type {
 } from '../ports/subjectTaskLaunch'
 
 import type { TaskAuthorizationQueries } from '../ports/taskAuthorization'
+import type { TaskCommandContext } from '../ports/taskCommandContext'
+import { loggedTaskCommand, taskCommandLog } from '../taskCommandContext'
 import type { TaskExecutionLaunchParticipantDependencies } from './taskExecutionLaunchParticipant'
 import {
   createAgentRouteLaunch,
@@ -61,27 +63,45 @@ export function createTaskRouteLaunchOperations(
           ? dependencies.fileUploadLimits()
           : resolveTaskUploadLimits(dependencies.launchConfiguration, DEFAULT_UPLOAD_LIMITS),
       assertReplayVisible,
-      async launch(actor: Actor, command: AgentLaunchCommand) {
-        return await arms.launchAgent({
-          actor,
-          command,
-          invoker: {
-            type: 'user',
-            launchKind: command.uploads === undefined ? 'direct-json' : 'direct-multipart',
-          },
-          resources: dependencies.resourceAuthorityFor(actor),
-        })
+      async launch(actor: Actor, command: AgentLaunchCommand, context: TaskCommandContext) {
+        return await loggedTaskCommand(
+          taskCommandLog,
+          'task.launch-agent',
+          context,
+          null,
+          () =>
+            arms.launchAgent({
+              actor,
+              command,
+              invoker: {
+                type: 'user',
+                launchKind: command.uploads === undefined ? 'direct-json' : 'direct-multipart',
+              },
+              resources: dependencies.resourceAuthorityFor(actor),
+              context,
+            }),
+          (task) => task.id,
+        )
       },
     }),
     workgroup: Object.freeze({
       assertReplayVisible,
-      async launch(actor: Actor, command: WorkgroupLaunchCommand) {
-        return await arms.launchWorkgroup({
-          actor,
-          command,
-          invoker: { type: 'user', launchKind: 'direct-json' },
-          resources: dependencies.resourceAuthorityFor(actor),
-        })
+      async launch(actor: Actor, command: WorkgroupLaunchCommand, context: TaskCommandContext) {
+        return await loggedTaskCommand(
+          taskCommandLog,
+          'task.launch-workgroup',
+          context,
+          null,
+          () =>
+            arms.launchWorkgroup({
+              actor,
+              command,
+              invoker: { type: 'user', launchKind: 'direct-json' },
+              resources: dependencies.resourceAuthorityFor(actor),
+              context,
+            }),
+          (task) => task.id,
+        )
       },
     }),
   })
