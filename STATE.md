@@ -1,4 +1,11 @@
-## 2026-12-06 RFC-659 其他模块读账户表改经 identity-access（In Progress：设计门、集中验证与实现门已过，待 CI；`design/RFC-659-account-directory-reads-batch6/`）
+## 2026-12-06 RFC-660 引用检查、定时任务载荷与授权读改经 owner（Draft；`design/RFC-660-reference-checks-batch7/`）
+
+- **来由**：RFC-294 S17 第七批（分批表见 RFC-654 design 附录 A）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
+- **范围**（design §0）：resource-catalog 与 source-control 读写 integration 的 `scheduledTasks`（5 条：引用检查与启动载荷改写）、source-control 读 memory 的 `memories`
+  （2 条：仓库组作用域的引用）与 integration 的 `codeHostConnections`（1 条），integration 读 resource-catalog 的 `resourceGrants`（2 条）。改由 owner 的事务内参与者与读提供。
+- **预期计数**：模块 JSON 账本 59 → 49，其余不升。
+- **接手须知**：设计门未跑。
+## 2026-12-06 RFC-659 其他模块读账户表改经 identity-access（Done；`483867979`；`design/RFC-659-account-directory-reads-batch6/`）
 
 - **来由**：RFC-294 S17 第六批（分批表见 RFC-654 design 附录 A）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
 - **范围**（design §0）：collaboration、integration、memory 与 resource-catalog 的 10 个文件直接读 identity-access 的 `users` / `userPermissionGrants`（12 个键、17 条语句：按 id 取用户、
@@ -8,6 +15,7 @@
 - **设计门**：无阻断；6 应修（站点与语句逐条列清、联表拆开、删一条后继、避开 RFC-653 转交上限、经 provider core 装配、守卫补五种替身）与 3 小项采纳（design §6）。
 - **集中验证**：tsgo、eslint、prettier 无新告警；583 个用例文件 SQLite 5,070 例，1 败由本次删除引起（守卫锁着已删函数，已改并复验）、1 败为 rfc167 既有时序余量；架构报告各门集合不变。
 - **实现门**：无阻断；PostgreSQL 17 上 2,423 例 2,418 过（5 例负载下的应用生命周期超时，单跑全过）；补评审人排序与包读活跃过滤的用例（design §8）。
+- **CI**：exact SHA 主 CI run 47640565982 第 1 次一格红、与本次改动无关（迁移分片 5/8 的 rfc395-v2-integration-research [postgresql] 超时 27.2 s，上限 25 s，此前三次 11.6～17.7 s；本机 PostgreSQL 17 上新旧代码交替整文件 24.2 / 26.8 s 对 26.1 / 24.8 s，无差别），只重跑失败作业的第 2 次全绿。RFC-659 Done；S17 第六批完成。
 - **接手须知**：其后 S17 第七批（integration / memory 的表被 resource-catalog 与 source-control 引用检查，10 条）。
 ## 2026-12-05 RFC-658 启动时的成员种子与活跃用户校验改经 owner（Done；`a3bb78bde`；`design/RFC-658-launch-members-active-users-batch5/`）
 
@@ -200,6 +208,9 @@
   `maintenance.auto=false`、`gc.auto=0`），归属不明，未改。
 - **待 owner 处理的 CI 红格（新）**：`packages/system-mocks/tests/dev-auth.test.ts:563`“an orphaned service exits instead of holding the port forever”在 RFC-658 的
   run 47625640524 上 20 s 后孤儿服务仍在（state=Sl），与本次改动无关（该文件最后改于 RFC-639），未改。
+- **待 owner 处理的 CI 红格（新）**：`packages/backend/tests/rfc395-v2-integration-research.test.ts` 的 `[postgresql]`“21 awaiting_human + 8 awaiting_review + 60 interrupted”
+  用例在 CI 上 11.6～17.7 s、上限 25 s；RFC-659 的 run 47640565982 第 1 次 27.2 s 超时（随后的“canceling statement due to user request”是超时收尾）。本机 PostgreSQL 17 上
+  RFC-659 前后代码交替整文件 24.2 / 26.8 s 对 26.1 / 24.8 s，无差别；不是本会话引入，按规则未改。
 
 ## 2026-12-05 RFC-645 来源终止能力的铸造改经 integration 自有端口（Done；`a0b6b6dea`；`design/RFC-645-source-termination-mint-port/`）
 

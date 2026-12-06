@@ -1,6 +1,6 @@
 # RFC-659 其他模块读账户表改经 identity-access（RFC-294 S17 第六批）
 
-- **状态**：In Progress（2026-12-06：设计门已过、按其修订；实现与用例已写完，集中验证与实现门已过，待 CI）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，
+- **状态**：Done（2026-12-06，`483867979`）。exact SHA 的主 CI run 47640565982 第 1 次一格红、与本次改动无关（迁移分片 5/8 的 rfc395-v2-integration-research [postgresql] 超时 27.2 s，上限 25 s，此前三次 11.6～17.7 s；本机 PostgreSQL 17 上新旧代码交替整文件 24.2 / 26.8 s 对 26.1 / 24.8 s，无差别），只重跑失败作业的第 2 次全绿。
   取舍由本会话裁定（design §0），可推翻；设计门与实现门由本会话派生的只读 subagent 执行，只审功能。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) plan §3 S17；分批见
   [RFC-654 design 附录 A](../RFC-654-te-collab-table-access-batch1/design.md)（第 6 批）。
