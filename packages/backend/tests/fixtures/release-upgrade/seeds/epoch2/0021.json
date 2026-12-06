@@ -1,0 +1,29 @@
+{
+  "formatVersion": 1,
+  "epoch": 2,
+  "after": "0021_rfc656_resource_grants_owner",
+  "provenance": {
+    "kind": "curated",
+    "sources": [
+      "design/RFC-656-table-owner-corrections/design.md"
+    ],
+    "note": "RFC-656 owner-metadata edge: resource_grants moves from identity-access to resource-catalog. The edge changes no table, column, index, constraint or row, so this history point adds no rows; the rows of resource_grants come from the seed of the point that introduced it (0000) and are unchanged. The upgrade expectation lists the resource_grants rows of the native seeds (0000) unchanged: the edge rewrites no row."
+  },
+  "rows": [],
+  "historyExpectations": [
+    {
+      "table": "resource_grants",
+      "rows": [
+        {
+          "resource_type": "workflow",
+          "resource_id": "01K398000045B34F16DB605A06",
+          "user_id": "01K39800007DFB4CF67742CB06",
+          "added_by": "01K39800007DFB4CF67742CB06",
+          "added_at": 1778459500000,
+          "level": "read"
+        }
+      ]
+    }
+  ],
+  "content": []
+}

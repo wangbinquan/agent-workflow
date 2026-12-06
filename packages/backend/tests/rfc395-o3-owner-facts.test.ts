@@ -194,6 +194,7 @@ describeEachProvider('RFC-395 II-b O3 owner facts', (harness) => {
       awaitingReview: 1,
       awaitingHuman: 1,
       quarantined: 1,
+      openAlerts: 0,
     })
     expect(await createTaskStatusCounts(db).countRunningTasks()).toBe(1)
   })

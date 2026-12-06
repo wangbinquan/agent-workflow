@@ -434,7 +434,14 @@ test('doctorDiagnostics credentials, integrity and lifecycle readers use the pub
         if (source.provider !== 'sqlite') throw new Error('expected SQLite')
         expect(source.db.query('SELECT count(*) AS n FROM tasks').get()).toEqual({ n: 0 })
         lifecycleRead = true
-        return { interrupted: 0, failed: 0, awaitingReview: 0, awaitingHuman: 0, quarantined: 0 }
+        return {
+          interrupted: 0,
+          failed: 0,
+          awaitingReview: 0,
+          awaitingHuman: 0,
+          quarantined: 0,
+          openAlerts: 0,
+        }
       },
     },
   )

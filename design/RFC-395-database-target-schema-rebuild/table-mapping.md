@@ -139,8 +139,8 @@
 | `intent_turns` | intent / KEEP；17 | intent | 保留 | `intent_turns`；会话、轮次、草稿、来源与变更具有不同生命周期；不合成可变 JSON 大行。 |
 | `intent_working_set_changes` | intent / KEEP；14 | intent | 保留 | `intent_working_set_changes`；会话、轮次、草稿、来源与变更具有不同生命周期；不合成可变 JSON 大行。 |
 | `legacy_code_work_item_links` | integration / DEFER；6 | code-capability/history | 历史化 | `versioned code-history archive + ID index`；历史读者保留；未完工作阻塞预检并逐项转换/收敛；不因 DEFER 直接丢弃。 |
-| `lifecycle_alerts` | system-operations / KEEP；7 | system-operations | 保留 | `lifecycle_alerts`；应用配置、部署执行控制、备份、维护与修复证据分开；备份增加目标合同与内容清单关联。 |
-| `lifecycle_repair_audit` | system-operations / KEEP；12 | system-operations | 保留 | `lifecycle_repair_audit`；应用配置、部署执行控制、备份、维护与修复证据分开；备份增加目标合同与内容清单关联。 |
+| `lifecycle_alerts` | system-operations / KEEP；7 | task-execution (RFC-656 订正，原 system-operations) | 保留 | `lifecycle_alerts`；应用配置、部署执行控制、备份、维护与修复证据分开；备份增加目标合同与内容清单关联。 |
+| `lifecycle_repair_audit` | system-operations / KEEP；12 | task-execution (RFC-656 订正，原 system-operations) | 保留 | `lifecycle_repair_audit`；应用配置、部署执行控制、备份、维护与修复证据分开；备份增加目标合同与内容清单关联。 |
 | `maintenance_runs` | system-operations / KEEP；22 | system-operations | 保留 | `maintenance_runs`；应用配置、部署执行控制、备份、维护与修复证据分开；备份增加目标合同与内容清单关联。 |
 | `maintenance_state` | system-operations / KEEP；3 | system-operations | 保留 | `maintenance_state`；应用配置、部署执行控制、备份、维护与修复证据分开；备份增加目标合同与内容清单关联。 |
 | `mcp_probes` | resource-catalog / KEEP；20 | resource-catalog | 保留 | `mcp_probes`；配置、探测、playground 会话/事件/租约、安装代保持各自生命周期；只统一 codec 与内容引用。 |
@@ -175,7 +175,7 @@
 | `repository_employee_assignments` | digital-employee / KEEP；13 | development-automation | 保留 | `repository_employee_assignments`；旧开发员工配置的仓库 assignment；依据实际持久化 owner，不能只按 employee 前缀归 OS。 |
 | `repository_transport_connections` | source-control / KEEP；12 | source-control | 保留 | `repository_transport_connections`；来源、冻结快照、缓存、分组、准备和托管命令各自保留；preparation 可早于 Task。 |
 | `resource_bundle_applies` | resource-catalog / KEEP；10 | resource-catalog | 共用机制 | `resource_bundle_applies`；保留 scope/key 幂等域和 journal；复用唯一 AtomicApply 状态机。 |
-| `resource_grants` | identity-access / KEEP；6 | identity-access | 保留 | `resource_grants`；身份、配置、session、grant、凭据与审计生命周期不合并；仅迁移显式类型/约束，原功能不扩改。 |
+| `resource_grants` | identity-access / KEEP；6 | resource-catalog (RFC-656 订正，原 identity-access) | 保留 | `resource_grants`；身份、配置、session、grant、凭据与审计生命周期不合并；仅迁移显式类型/约束，原功能不扩改。 |
 | `review_comments` | collaboration / KEEP；14 | collaboration | 内容引用 | `review_comments`；保留人工门/评论的独立关系与状态；正文或制品地址统一为内容引用。 |
 | `review_node_reviewers` | collaboration / KEEP；5 | collaboration | 保留 | `review_node_reviewers`；人工门操作、审核人、协作者、反馈、问题分发保留不同语义；task_questions 不与答案合表。 |
 | `runtime_session_leases` | task-execution / KEEP；9 | task-execution | 保留 | `runtime_session_leases`；保留各自准入/准备/归档/恢复/租约事实，改指新 Task/run/workspace 身份；admission owner 校正。 |
@@ -212,7 +212,7 @@
 | `user_identities` | identity-access / KEEP；8 | identity-access | 保留 | `user_identities`；身份、配置、session、grant、凭据与审计生命周期不合并；仅迁移显式类型/约束，原功能不扩改。 |
 | `user_pats` | identity-access / KEEP；10 | identity-access | 保留 | `user_pats`；身份、配置、session、grant、凭据与审计生命周期不合并；仅迁移显式类型/约束，原功能不扩改。 |
 | `user_permission_grants` | identity-access / KEEP；4 | identity-access | 保留 | `user_permission_grants`；身份、配置、session、grant、凭据与审计生命周期不合并；仅迁移显式类型/约束，原功能不扩改。 |
-| `user_repository_transport_credentials` | identity-access / KEEP；9 | identity-access | 保留 | `user_repository_transport_credentials`；身份、配置、session、grant、凭据与审计生命周期不合并；仅迁移显式类型/约束，原功能不扩改。 |
+| `user_repository_transport_credentials` | identity-access / KEEP；9 | source-control (RFC-656 订正，原 identity-access) | 保留 | `user_repository_transport_credentials`；身份、配置、session、grant、凭据与审计生命周期不合并；仅迁移显式类型/约束，原功能不扩改。 |
 | `user_sessions` | identity-access / KEEP；8 | identity-access | 保留 | `user_sessions`；身份、配置、session、grant、凭据与审计生命周期不合并；仅迁移显式类型/约束，原功能不扩改。 |
 | `users` | identity-access / KEEP；15 | identity-access | 保留 | `users`；身份、配置、session、grant、凭据与审计生命周期不合并；仅迁移显式类型/约束，原功能不扩改。 |
 | `verification_profile_revisions` | resource-catalog / KEEP；6 | development-automation | 保留 | `verification_profile_revisions`；配置身份与不可变 revision 成对保留；不因旧名称与 OS 定义合并。 |

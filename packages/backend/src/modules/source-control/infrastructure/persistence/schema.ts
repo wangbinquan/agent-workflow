@@ -393,6 +393,87 @@ const repoGroupNodesDefinition = owner.table({
 
 export const repoGroupNodes = materializeDrizzle(repoGroupNodesDefinition).table
 
+const userRepositoryTransportCredentialsDefinition = owner.table({
+  id: 'user_repository_transport_credentials',
+  schemaSymbol: 'userRepositoryTransportCredentials',
+  columns: {
+    userId: c.id('user_id'),
+    provider: c.enum('provider', ['gitlab', 'github']),
+    connectionGeneration: c.text('connection_generation'),
+    endpointBindingDigest: c.id('endpoint_binding_digest'),
+    tokenEnc: c.text('token_enc'),
+    tokenHint: c.text('token_hint'),
+    credentialRevision: c.int('credential_revision'),
+    createdAt: c.epochMs('created_at'),
+    updatedAt: c.epochMs('updated_at'),
+  },
+  primaryKey: ['user_id', 'provider'],
+  foreignKeys: [
+    foreignKey(
+      'user_repository_transport_credentials_user_id_users_id_fk',
+      ['user_id'],
+      'users',
+      ['id'],
+      { onDelete: 'cascade' },
+    ),
+    foreignKey(
+      'user_repository_transport_credentials_connection_fk',
+      ['provider', 'connection_generation'],
+      'repository_transport_connections',
+      ['provider', 'connection_generation'],
+      { onDelete: 'cascade', onUpdate: 'cascade' },
+    ),
+  ],
+  checks: [
+    {
+      name: 'user_repository_transport_credentials_provider_enum',
+      expression: raw(
+        '"user_repository_transport_credentials"."provider" IN (\'gitlab\', \'github\')',
+        "\"provider\" IN ('gitlab', 'github')",
+      ),
+    },
+    {
+      name: 'user_repository_transport_credentials_connection_generation_length',
+      expression: raw(
+        'length("user_repository_transport_credentials"."connection_generation") BETWEEN 1 AND 128',
+        'length("connection_generation") BETWEEN 1 AND 128',
+      ),
+    },
+    {
+      name: 'user_repository_transport_credentials_endpoint_binding_digest_length',
+      expression: raw(
+        'length("user_repository_transport_credentials"."endpoint_binding_digest") = 64 AND "user_repository_transport_credentials"."endpoint_binding_digest" NOT GLOB \'*[^0-9a-f]*\'',
+        'length("endpoint_binding_digest") = 64 AND "endpoint_binding_digest" !~ \'[^0-9a-f]\'',
+      ),
+    },
+    {
+      name: 'user_repository_transport_credentials_token_hint_length',
+      expression: raw(
+        'length("user_repository_transport_credentials"."token_hint") = 4',
+        'length("token_hint") = 4',
+      ),
+    },
+    {
+      name: 'user_repository_transport_credentials_credential_revision_positive',
+      expression: raw(
+        '"user_repository_transport_credentials"."credential_revision" > 0',
+        '"credential_revision" > 0',
+      ),
+    },
+  ],
+  indexes: [
+    index('idx_user_repository_transport_credentials_provider_generation', [
+      'provider',
+      'connection_generation',
+    ]),
+  ],
+  retention: retention.business,
+})
+
+export const userRepositoryTransportCredentials = materializeDrizzle(
+  userRepositoryTransportCredentialsDefinition,
+).table
+
 export const schemaContribution = {
   owner: 'source-control',
   version: 2,
@@ -409,5 +490,6 @@ export const schemaContribution = {
     scRepositorySnapshotsDefinition,
     scRepositorySourcesDefinition,
     repoGroupNodesDefinition,
+    userRepositoryTransportCredentialsDefinition,
   ],
 } as const

@@ -116,7 +116,16 @@ function edgeStatements(
 ): string[] {
   if (edge.kind === 'data-transform') return [...edge[provider]]
   if (edge.kind === 'owner-metadata') {
-    if (!sameSchemaValue(previousHead, head))
+    // RFC-656: the table's statements follow it to its new owner's place in the head. Its own statements, and
+    // the order of every other table's statements, must not change.
+    const own = (statements: readonly HistoryStatement[]) =>
+      statements.filter((s) => belongs(s, edge.tableId))
+    const others = (statements: readonly HistoryStatement[]) =>
+      statements.filter((s) => !belongs(s, edge.tableId))
+    if (
+      !sameSchemaValue(own(previousHead), own(head)) ||
+      !sameSchemaValue(others(previousHead), others(head))
+    )
       throw new SchemaHistoryError('owner-ddl', 'metadata edge changes physical DDL')
     return []
   }

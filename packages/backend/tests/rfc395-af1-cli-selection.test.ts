@@ -33,7 +33,14 @@ async function withHome(body: (root: string) => Promise<void>) {
 }
 const tasks = {
   async countLifecycleStates() {
-    return { interrupted: 0, failed: 0, awaitingReview: 0, awaitingHuman: 0, quarantined: 0 }
+    return {
+      interrupted: 0,
+      failed: 0,
+      awaitingReview: 0,
+      awaitingHuman: 0,
+      quarantined: 0,
+      openAlerts: 0,
+    }
   },
 }
 test('AF-D10 report refuses and doctor accepts an uninstalled home without creating db.sqlite', () =>

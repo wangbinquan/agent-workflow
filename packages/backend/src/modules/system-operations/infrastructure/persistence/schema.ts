@@ -4,7 +4,6 @@ import {
   defineContribution,
   retention,
   raw,
-  foreignKey,
   index,
 } from '@/platform/persistence/schema/dsl'
 import { materializeDrizzle } from '@/platform/persistence/schema/drizzle'
@@ -126,58 +125,6 @@ const hostedExecutionControlDefinition = owner.table({
 })
 
 export const hostedExecutionControl = materializeDrizzle(hostedExecutionControlDefinition).table
-
-const lifecycleAlertsDefinition = owner.table({
-  id: 'lifecycle_alerts',
-  schemaSymbol: 'lifecycleAlerts',
-  columns: {
-    id: c.id('id', { primary: true }),
-    taskId: c.id('task_id'),
-    rule: c.text('rule'),
-    severity: c.text('severity'),
-    detail: c.text('detail'),
-    detectedAt: c.epochMs('detected_at'),
-    resolvedAt: c.epochMs('resolved_at', { nullable: true }),
-  },
-  foreignKeys: [
-    foreignKey('lifecycle_alerts_task_id_tasks_id_fk', ['task_id'], 'tasks', ['id'], {
-      onDelete: 'cascade',
-    }),
-  ],
-  indexes: [
-    index('idx_lifecycle_alerts_task', ['task_id', 'detected_at']),
-    index('idx_lifecycle_alerts_open', ['resolved_at', 'severity']),
-  ],
-  retention: retention.business,
-})
-
-export const lifecycleAlerts = materializeDrizzle(lifecycleAlertsDefinition).table
-
-const lifecycleRepairAuditDefinition = owner.table({
-  id: 'lifecycle_repair_audit',
-  schemaSymbol: 'lifecycleRepairAudit',
-  columns: {
-    id: c.id('id', { primary: true }),
-    taskId: c.id('task_id'),
-    alertId: c.id('alert_id', { nullable: true }),
-    alertRule: c.text('alert_rule'),
-    alertDetailJson: c.jsonText('alert_detail_json'),
-    optionId: c.id('option_id'),
-    actorUserId: c.id('actor_user_id', { nullable: true }),
-    beforeSnapshotJson: c.jsonText('before_snapshot_json'),
-    afterSnapshotJson: c.jsonText('after_snapshot_json'),
-    outcome: c.text('outcome'),
-    outcomeMessage: c.text('outcome_message', { nullable: true }),
-    appliedAt: c.epochMs('applied_at'),
-  },
-  indexes: [
-    index('idx_lifecycle_repair_audit_task', ['task_id', 'applied_at']),
-    index('idx_lifecycle_repair_audit_rule', ['alert_rule', 'applied_at']),
-  ],
-  retention: retention.operational,
-})
-
-export const lifecycleRepairAudit = materializeDrizzle(lifecycleRepairAuditDefinition).table
 
 const maintenanceRunsDefinition = owner.table({
   id: 'maintenance_runs',
@@ -330,8 +277,6 @@ export const schemaContribution = {
     applicationConfigurationDefinition,
     hostedDatabaseBackupsDefinition,
     hostedExecutionControlDefinition,
-    lifecycleAlertsDefinition,
-    lifecycleRepairAuditDefinition,
     maintenanceRunsDefinition,
     maintenanceStateDefinition,
     recoveryEventsDefinition,

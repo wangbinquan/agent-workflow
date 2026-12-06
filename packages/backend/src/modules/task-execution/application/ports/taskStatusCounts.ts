@@ -13,5 +13,6 @@ export interface TaskLifecycleCounts {
     readonly awaitingReview: number
     readonly awaitingHuman: number
     readonly quarantined: number
+    readonly openAlerts: number
   }>
 }

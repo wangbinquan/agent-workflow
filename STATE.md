@@ -1,11 +1,18 @@
-## 2026-12-05 RFC-656 四张表的归属订正（Draft；`design/RFC-656-table-owner-corrections/`）
+## 2026-12-05 RFC-656 四张表的归属订正（In Progress：设计门、集中验证与实现门已过，待 CI；`design/RFC-656-table-owner-corrections/`）
 
 - **来由**：RFC-294 S17 第三批（分批表见 RFC-654 design 附录 A）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
 - **范围**（design §0）：`resource_grants` → resource-catalog、`user_repository_transport_credentials` → source-control、`lifecycle_alerts` 与 `lifecycle_repair_audit`
-  → task-execution（RFC-294 design §4 / §7.1；订正 RFC-395 `table-mapping.md` 的四行推定，记为偏离）。表结构与数据不变；新 epoch-2 history 版本 0021 只含
-  owner 元数据边（附 RFC-398 种子与映射预言）；system-operations 的告警读改由 task-execution 实现，bootstrap 拼 `ProcessAlertFacts`。
+  → task-execution（RFC-294 design §4 / §7.1；订正 RFC-395 `table-mapping.md` 的四行推定，记为偏离）。表结构与数据不变；四个 epoch-2 history 版本 0021～0024
+  （一表一个，只含 owner 元数据边，附 RFC-398 种子）；编译器对 owner 边的判据放宽、PostgreSQL 逻辑恢复的行桥折 owner 边；system-operations 的告警读与 Doctor
+  告警计数改由 task-execution 实现。
 - **预期计数**：模块 JSON 账本 108 → 87（21 条；另 3 条读 `resource_grants` 的条目 owner 字段订正），其余不升。
-- **接手须知**：设计门未跑。
+- **设计门**：3 阻断（一个版本放不下四条 owner 边且定义搬家会换语句位置；PostgreSQL 逻辑恢复遇 owner 边断桥；Doctor 还有一处读告警）与 8 应修全部采纳，design 按其改写。
+- **代价与约束**：生成物约 27 MB，二进制内嵌 history 133 → 160 MB；推送后撤销只能向前（再出 owner 元数据版本改回）；下一次发布要登记 tag、`metadata-0024.json` 与元数据豁免审批。
+- **集中验证**：tsgo、`schema-history --check`、eslint、prettier 无告警；729 个用例文件（含 history / 迁移 / 升级 / 恢复一族与三个升级矩阵分片）SQLite 5,747 例 0 败；架构报告各门集合不变。
+- **实现门**：无阻断；PostgreSQL 17 上 788 例、18 上 127 例无本次引起的失败，`schema-history --check` 在 15～18 的真库上通过；PostgreSQL 上旧二进制对升级后的库也拒绝
+  （`catalog-artifact-missing`，既有行为）——design §3 订正；补“告警计数失败仍走 Doctor 回退”用例（design §10）。
+- **观察项（不在本 RFC）**：预检接受 PostgreSQL 15，但应用查询用到 `pg_input_is_valid`（16 起才有）——PostgreSQL 15 上升级矩阵分片与 o3-owner-facts 4 例失败，HEAD 同样如此。
+- **接手须知**：其后 S17 第四批（memory / integration / collaboration 的蒸馏、成员与已提交事件读，7 条）。
 ## 2026-12-05 RFC-655 code-capability 读代码托管与仓库事实改经 owner 端口（Done；`2806608a4`；`design/RFC-655-code-capability-table-access-batch2/`）
 
 - **来由**：RFC-294 S17 第二批（分批表见 RFC-654 design 附录 A）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。

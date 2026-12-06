@@ -113,7 +113,12 @@ function destinationViolations(
     [
       ...roster.filter((row) => row.definition === 'target').flatMap((row) => row.sources),
       ...frozenEpoch1Registry.tables
-        .filter((table) => canonicalSchemaJson(target.get(table.id)) !== canonicalSchemaJson(table))
+        // RFC-656: an owner correction is metadata; the definition is otherwise reused by value.
+        .filter(
+          (table) =>
+            canonicalSchemaJson({ ...target.get(table.id), owner: null }) !==
+            canonicalSchemaJson({ ...table, owner: null }),
+        )
         .map((table) => table.id),
     ].filter((name) => source.has(name)),
   )

@@ -26,4 +26,5 @@ export {
   skills,
   skillVersions,
   skillContentEntries,
+  resourceGrants,
 } from '../infrastructure/persistence/schema'

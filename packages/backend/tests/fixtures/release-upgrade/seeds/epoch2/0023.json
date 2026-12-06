@@ -1,0 +1,30 @@
+{
+  "formatVersion": 1,
+  "epoch": 2,
+  "after": "0023_rfc656_lifecycle_alerts_owner",
+  "provenance": {
+    "kind": "curated",
+    "sources": [
+      "design/RFC-656-table-owner-corrections/design.md"
+    ],
+    "note": "RFC-656 owner-metadata edge: lifecycle_alerts moves from system-operations to task-execution. The edge changes no table, column, index, constraint or row, so this history point adds no rows; the rows of lifecycle_alerts come from the seed of the point that introduced it (0000) and are unchanged. The upgrade expectation lists the lifecycle_alerts rows of the native seeds (0000) unchanged: the edge rewrites no row."
+  },
+  "rows": [],
+  "historyExpectations": [
+    {
+      "table": "lifecycle_alerts",
+      "rows": [
+        {
+          "id": "01K39800008D7ED84D75C867F0",
+          "task_id": "01K3980000085154084C742759",
+          "rule": "node-running-task-terminal",
+          "severity": "warning",
+          "detail": "{\"nodeRunId\":\"01K3980000D3D6DE02630EDFDE\"}",
+          "detected_at": 1778459560000,
+          "resolved_at": 1778459560001
+        }
+      ]
+    }
+  ],
+  "content": []
+}

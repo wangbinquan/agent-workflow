@@ -41,7 +41,7 @@ const OWN_TABLES = new Set([
   'observationProjectionState',
 ])
 
-/** The six fact implementations and the contract each one implements. */
+/** The seven fact implementations and the contract each one implements. */
 const FACT_IMPLEMENTATIONS: Readonly<Record<string, readonly string[]>> = {
   [SRC + 'modules/task-execution/infrastructure/processTaskFacts.ts']: ['ProcessTaskFacts'],
   [SRC + 'modules/task-execution/infrastructure/processWorkgroupFacts.ts']: [
@@ -52,7 +52,11 @@ const FACT_IMPLEMENTATIONS: Readonly<Record<string, readonly string[]>> = {
     'ProcessEmployeeFacts',
   ],
   [SRC + 'modules/event-center/infrastructure/processSubjectEvents.ts']: ['ProcessSubjectEvents'],
-  [SRC + 'modules/system-operations/infrastructure/processAlertFacts.ts']: ['ProcessAlertFacts'],
+  // RFC-656: the alert contract has two owners — task execution's lifecycle alerts, system operations' recovery events.
+  [SRC + 'modules/task-execution/infrastructure/processAlertFacts.ts']: ['ProcessAlertFacts'],
+  [SRC + 'modules/system-operations/infrastructure/processRecoveryEventFacts.ts']: [
+    'ProcessAlertFacts',
+  ],
 }
 
 /** Names destructured from `tablesOf(…)` anywhere in the unit. */

@@ -45,6 +45,12 @@ export function createTaskLifecycleCounts(): TaskLifecycleCounts {
               .query('SELECT count(*) AS n FROM tasks WHERE auto_recovery_suspended = 1')
               .get() as { n: number }
           ).n,
+          // RFC-656: moved from Doctor with the table's owner.
+          openAlerts: (
+            source.db
+              .query('SELECT count(*) AS n FROM lifecycle_alerts WHERE resolved_at IS NULL')
+              .get() as { n: number }
+          ).n,
         }
       }
       if (source.provider !== 'postgresql') return unhandledDatabaseProvider(source)
@@ -58,12 +64,17 @@ export function createTaskLifecycleCounts(): TaskLifecycleCounts {
           'FROM agent_workflow.tasks',
       )
       const row = rows[0] ?? {}
+      // RFC-656: moved from Doctor with the table's owner.
+      const alerts = await source.pool.unsafe(
+        'SELECT count(*) AS open_alerts FROM agent_workflow.lifecycle_alerts WHERE resolved_at IS NULL',
+      )
       return {
         interrupted: safeDoctorCount(row.interrupted),
         failed: safeDoctorCount(row.failed),
         awaitingReview: safeDoctorCount(row.awaiting_review),
         awaitingHuman: safeDoctorCount(row.awaiting_human),
         quarantined: safeDoctorCount(row.quarantined),
+        openAlerts: safeDoctorCount(alerts[0]?.open_alerts),
       }
     },
   }

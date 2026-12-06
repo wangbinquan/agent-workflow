@@ -10,4 +10,5 @@ export {
   scRepositorySnapshots,
   scRepositorySources,
   repoGroupNodes,
+  userRepositoryTransportCredentials,
 } from '../infrastructure/persistence/schema'

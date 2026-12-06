@@ -10,6 +10,8 @@ export interface DoctorTaskLifecyclePort {
     readonly awaitingReview: number
     readonly awaitingHuman: number
     readonly quarantined: number
+    /** RFC-656: unresolved lifecycle alerts, counted by task execution (the owner of `lifecycle_alerts`). */
+    readonly openAlerts: number
   }>
 }
 

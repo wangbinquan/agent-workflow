@@ -44,30 +44,18 @@ import { platformSpawnOptionsForHost } from '@/platform/execution/local/platform
 import { doctorEpochUpgrade } from './doctorEpochUpgrade'
 import { readAutoUpgradeSessions } from './autoUpgradeState'
 
-function safeDoctorCount(value: unknown): number {
-  const count = Number(value)
-  return Number.isSafeInteger(count) && count >= 0 ? count : 0
-}
-
 export async function checkPostgresqlLifecycleHealth(
   runtime: PostgresqlDatabaseRuntime,
   tasks: DoctorTaskLifecyclePort,
 ): Promise<CheckResult> {
   try {
-    const counts = await tasks.countLifecycleStates({
-      provider: 'postgresql',
-      pool: runtime.providerPool(),
-    })
-    const rows = await runtime
-      .providerPool()
-      .unsafe(
-        'SELECT count(*) AS open_alerts FROM agent_workflow.lifecycle_alerts WHERE resolved_at IS NULL',
-      )
-    const row = rows[0] ?? {}
-    return evaluateLifecycleHealth({
-      ...counts,
-      openAlerts: safeDoctorCount(row.open_alerts),
-    })
+    // RFC-656: task execution counts the tasks and its unresolved lifecycle alerts.
+    return evaluateLifecycleHealth(
+      await tasks.countLifecycleStates({
+        provider: 'postgresql',
+        pool: runtime.providerPool(),
+      }),
+    )
   } catch (error) {
     return {
       name: 'lifecycle',
@@ -374,14 +362,11 @@ async function checkLifecycleHealth(tasks: DoctorTaskLifecyclePort): Promise<Che
   let dbh: Database | null = null
   try {
     dbh = openSqliteForRead(diagnosticSqlitePath())
-    const counts: LifecycleHealthCounts = {
-      ...(await tasks.countLifecycleStates({ provider: 'sqlite', db: dbh })),
-      openAlerts: (
-        dbh.query('SELECT count(*) AS n FROM lifecycle_alerts WHERE resolved_at IS NULL').get() as {
-          n: number
-        }
-      ).n,
-    }
+    // RFC-656: task execution counts the tasks and its unresolved lifecycle alerts.
+    const counts: LifecycleHealthCounts = await tasks.countLifecycleStates({
+      provider: 'sqlite',
+      db: dbh,
+    })
     return evaluateLifecycleHealth(counts)
   } catch (err) {
     // DB locked / pre-migration / missing column — informational, never fatal.

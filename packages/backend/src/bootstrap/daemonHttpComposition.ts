@@ -32,7 +32,7 @@ import {
   type StatisticsReadWorkerDatabase,
 } from '@/modules/run-observability/composition/runObservation'
 import type { RuntimeProfileConfigurationCommands } from '@/modules/runtime-management/public/commands'
-import { createProcessAlertFacts } from '@/modules/system-operations/composition/processAlertFacts'
+import { composeProcessAlertFacts } from './processAlertFacts'
 import {
   createProcessTaskFacts,
   createProcessWorkgroupFacts,
@@ -516,9 +516,9 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
     memories: memoryCatalog,
     tasks: taskExecutionProvider.overview,
   })
-  // RFC-616 / RFC-630: run observation reads each owning context's facts through the platform contract (system
-  // operations offers the lifecycle alerts); account names and workflow names are read live, and the text-theme
-  // analysis runs on the same system-agent family as narratives.
+  // RFC-616 / RFC-630: run observation reads each owning context's facts through the platform contract (RFC-656:
+  // task execution offers the lifecycle alerts, system operations the recovery events); account names and workflow
+  // names are read live, and the text-theme analysis runs on the same system-agent family as narratives.
   const processOwners = composeOwnerIdentityQueries(input.db)
   const processWorkflows = createWorkflowExecutionQueries(input.db)
   const observationLog = createLogger('run-observation')
@@ -530,7 +530,7 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
     gates: createProcessGateFacts(input.db, taskExecutionParticipants),
     employees: digitalEmployeeModules.processFacts,
     events: integrationModules.processSubjectEvents,
-    alerts: createProcessAlertFacts(input.db),
+    alerts: composeProcessAlertFacts(input.db),
     identities: {
       identities: async (userIds) => [
         ...(await processOwners.loadOwnerIdentities(userIds)).values(),

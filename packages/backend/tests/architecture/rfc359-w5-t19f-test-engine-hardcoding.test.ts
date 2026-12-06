@@ -379,6 +379,7 @@ export const TEST_ENGINE_HARDCODING_DEBT: readonly string[] = [
   // and sentinel-rewritten release-upgrade SQLite files; the B2 smart-reset parity test in the same
   // file uses describeEachProvider.
   'rfc635-ci-e2e-lpt-backend-pool-pg-smart-reset-toolchain-and-tiering.test.ts: 3', // real-file-database
+  'rfc656-table-owner-corrections-boundary.test.ts: 1', // migration-chain
   'runner-subagent-live-capture.test.ts: 6', // real-file-database
   'scheduler-audit-gap1-limits-resume-startedat.test.ts: 1', // sqlite-execution-engine
   'scheduler-audit-gap4-loop-exit-out-of-scope-port.test.ts: 1', // sqlite-execution-engine

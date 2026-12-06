@@ -4,7 +4,8 @@
 // skill_apply_journal）。epoch-2 history 没有 epoch-1 的 upgrade steps，而行桥此前只折叠 steps，于是任何跨版本的桥
 // 都报 "historical row, codec, key or disposition changed"：迁移状态探测与恢复源解析在升级后失败，PostgreSQL
 // 逻辑恢复也拒收升级前的备份。现在行桥按每个版本记录的 edge 折叠：add-index 行不变；add-table（仅 additive 桥）
-// 新增一张空的 KEEP 表；其余 edge 都终止桥。每一步都与下一版本自身的合同比对，不凭 edge 标签放行。
+// 新增一张空的 KEEP 表；owner-metadata（RFC-656）行不变、只取下一版本的 owner 与表序；其余 edge 都终止桥。每一步都与下一版本自身的合同比对，
+// 不凭 edge 标签放行。
 
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { beforeAll, describe, expect, test } from 'bun:test'
@@ -62,14 +63,23 @@ function withVersion(
 }
 
 describe('RFC-401 epoch-2 history row bridge', () => {
-  test('each incremental version records its reviewed edge; today they all add whole tables', () => {
+  test('each incremental version records its reviewed edge; today they add whole tables or correct an owner', () => {
     expect(history.versions[0]!.schemaEdge).toBeNull()
-    // The additive bridge below folds only add-table / add-index. A later version with another
-    // edge kind fails this line on purpose: restoring older backups and resuming migrations across
-    // that edge needs its own row bridge, decided by the RFC that adds the edge.
-    expect(history.versions.slice(1).map((version) => version.schemaEdge?.kind)).toEqual(
-      history.versions.slice(1).map(() => 'add-table'),
-    )
+    // The additive bridge below folds only add-table / add-index / owner-metadata. A later version
+    // with another edge kind fails this line on purpose: restoring older backups and resuming
+    // migrations across that edge needs its own row bridge, decided by the RFC that adds the edge.
+    // RFC-656 added the owner-metadata fold with its four owner corrections (0021–0024).
+    expect(
+      history.versions
+        .slice(1)
+        .map((version) => version.schemaEdge)
+        .filter((edge) => edge?.kind !== 'add-table'),
+    ).toEqual([
+      { kind: 'owner-metadata', tableId: 'resource_grants' },
+      { kind: 'owner-metadata', tableId: 'user_repository_transport_credentials' },
+      { kind: 'owner-metadata', tableId: 'lifecycle_alerts' },
+      { kind: 'owner-metadata', tableId: 'lifecycle_repair_audit' },
+    ])
     expect(history.versions.length).toBeGreaterThan(1)
   })
 
@@ -113,7 +123,6 @@ describe('RFC-401 epoch-2 history row bridge', () => {
       { kind: 'add-column', tableId, column: 'probe' },
       { kind: 'replace-check', tableId, name: 'probe' },
       { kind: 'add-fk', tableId, name: 'probe' },
-      { kind: 'owner-metadata', tableId },
       { kind: 'seed-delta', tableId, upsert: [], remove: [] },
       {
         kind: 'data-transform',
@@ -159,6 +168,56 @@ describe('RFC-401 epoch-2 history row bridge', () => {
         between(absentTable.versions[0]!, absentTable.versions[1]!),
       ),
     ).toThrow(ROW_CHANGED)
+  })
+
+  test('RFC-656: an owner correction bridges with the next owner and place, and nothing else may change', () => {
+    const root = history.versions[0]!
+    const moved = root.contract.tables.find((table) => table.id === 'lifecycle_alerts')!
+    const corrected: PostgresqlMigrationVersion = {
+      ...root,
+      contract: {
+        ...root.contract,
+        tables: [
+          ...root.contract.tables.filter((table) => table.id !== 'lifecycle_alerts'),
+          {
+            ...moved,
+            ownerContext: 'task-execution',
+            retention: { ...moved.retention, owner: 'task-execution' },
+          },
+        ],
+        digest: `sha256:${'f'.repeat(64)}`,
+      },
+      schemaEdge: { kind: 'owner-metadata', tableId: 'lifecycle_alerts' },
+    }
+    const synthetic = historyOf([root, corrected])
+    expect(resolvePostgresqlAdditiveRowBridge(synthetic, between(root, corrected)).source).toBe(
+      root.contract,
+    )
+    expect(resolvePostgresqlIndexOnlyRowBridge(synthetic, between(root, corrected)).target).toBe(
+      corrected.contract,
+    )
+    // The same owner, a second table's owner, or a row change under the owner label all end the bridge.
+    for (const contract of [
+      withTable(corrected.contract, 'lifecycle_alerts', (table) => ({
+        ...table,
+        ownerContext: moved.ownerContext,
+        retention: { ...table.retention, owner: moved.ownerContext },
+      })),
+      withTable(corrected.contract, 'tasks', (table) => ({
+        ...table,
+        ownerContext: 'system-operations',
+        retention: { ...table.retention, owner: 'system-operations' },
+      })),
+      withTable(corrected.contract, 'lifecycle_alerts', (table) => ({
+        ...table,
+        rationale: `${table.rationale} changed`,
+      })),
+    ]) {
+      const changed = { ...corrected, contract }
+      expect(() =>
+        resolvePostgresqlAdditiveRowBridge(historyOf([root, changed]), between(root, changed)),
+      ).toThrow(ROW_CHANGED)
+    }
   })
 
   test('an index-only edge bridges in both modes while every row stays the same', () => {

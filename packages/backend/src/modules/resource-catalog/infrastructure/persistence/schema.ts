@@ -1389,6 +1389,55 @@ const skillContentEntriesDefinition = owner.table({
 
 export const skillContentEntries = materializeDrizzle(skillContentEntriesDefinition).table
 
+const resourceGrantsDefinition = owner.table({
+  id: 'resource_grants',
+  schemaSymbol: 'resourceGrants',
+  columns: {
+    resourceType: c.enum('resource_type', [
+      'agent',
+      'skill',
+      'mcp',
+      'plugin',
+      'workflow',
+      'workgroup',
+      'capability_template',
+      'action_template',
+      'verification_profile',
+      'digital_employee',
+      'automation_policy',
+      'development_adapter',
+      'employee_definition',
+      'employee_tool',
+      'employee_job_template',
+      'scheduled_task',
+    ]),
+    resourceId: c.id('resource_id'),
+    userId: c.id('user_id'),
+    addedBy: c.text('added_by'),
+    addedAt: c.epochMs('added_at'),
+    level: c.enum('level', ['read', 'write'], { default: 'read' }),
+  },
+  primaryKey: ['resource_type', 'resource_id', 'user_id'],
+  foreignKeys: [
+    foreignKey('resource_grants_user_id_users_id_fk', ['user_id'], 'users', ['id'], {
+      onDelete: 'cascade',
+    }),
+  ],
+  checks: [
+    {
+      name: 'resource_grants_level_enum',
+      expression: raw(
+        '"resource_grants"."level" IN (\'read\', \'write\')',
+        "\"level\" IN ('read', 'write')",
+      ),
+    },
+  ],
+  indexes: [index('idx_resource_grants_user', ['user_id'])],
+  retention: retention.business,
+})
+
+export const resourceGrants = materializeDrizzle(resourceGrantsDefinition).table
+
 export const schemaContribution = {
   owner: 'resource-catalog',
   version: 2,
@@ -1418,5 +1467,6 @@ export const schemaContribution = {
     skillsDefinition,
     skillVersionsDefinition,
     skillContentEntriesDefinition,
+    resourceGrantsDefinition,
   ],
 } as const

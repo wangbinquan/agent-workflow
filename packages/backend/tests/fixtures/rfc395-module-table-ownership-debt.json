@@ -273,66 +273,6 @@
       "removeWhen": "RFC-294 S17 第 8 批（数字员工工作区）将 round workspace persistence 收回 Digital Employee owner port，删除跨 context 表访问。"
     },
     {
-      "table": "lifecycleAlerts",
-      "owner": "system-operations",
-      "file": "task-execution/infrastructure/taskArchiveContentCoordinator.ts",
-      "module": "task-execution",
-      "tableId": "lifecycle_alerts",
-      "kind": "other",
-      "why": "task-execution/infrastructure/taskArchiveContentCoordinator.ts 仍依赖 lifecycle_alerts；task-execution → system-operations 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-395 T11 task-execution/taskArchiveContentCoordinator 边界任务：先由 RFC-294 设计门确认 system-operations 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
-    },
-    {
-      "table": "lifecycleAlerts",
-      "owner": "system-operations",
-      "file": "task-execution/infrastructure/taskListPage/query.ts",
-      "module": "task-execution",
-      "tableId": "lifecycle_alerts",
-      "kind": "other",
-      "why": "task-execution/infrastructure/taskListPage/query.ts 仍依赖 lifecycle_alerts；task-execution → system-operations 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-395 T11 task-execution/query 边界任务：先由 RFC-294 设计门确认 system-operations 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
-    },
-    {
-      "table": "lifecycleAlerts",
-      "owner": "system-operations",
-      "file": "task-execution/infrastructure/taskRecoveryOperations.ts",
-      "module": "task-execution",
-      "tableId": "lifecycle_alerts",
-      "kind": "other",
-      "why": "task-execution/infrastructure/taskRecoveryOperations.ts 仍依赖 lifecycle_alerts；task-execution → system-operations 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-395 T11 task-execution/taskRecoveryOperations 边界任务：先由 RFC-294 设计门确认 system-operations 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
-    },
-    {
-      "table": "lifecycleAlerts",
-      "owner": "system-operations",
-      "file": "task-execution/infrastructure/taskRouteOperations.ts",
-      "module": "task-execution",
-      "tableId": "lifecycle_alerts",
-      "kind": "other",
-      "why": "task-execution/infrastructure/taskRouteOperations.ts 仍依赖 lifecycle_alerts；task-execution → system-operations 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-395 T11 task-execution/taskRouteOperations 边界任务：先由 RFC-294 设计门确认 system-operations 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
-    },
-    {
-      "table": "lifecycleAlerts",
-      "owner": "system-operations",
-      "file": "task-execution/infrastructure/taskRouteRepairOperations.ts",
-      "module": "task-execution",
-      "tableId": "lifecycle_alerts",
-      "kind": "other",
-      "why": "task-execution/infrastructure/taskRouteRepairOperations.ts 仍依赖 lifecycle_alerts；task-execution → system-operations 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-395 T11 task-execution/taskRouteRepairOperations 边界任务：先由 RFC-294 设计门确认 system-operations 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
-    },
-    {
-      "table": "lifecycleRepairAudit",
-      "owner": "system-operations",
-      "file": "task-execution/infrastructure/taskRouteRepairOperations.ts",
-      "module": "task-execution",
-      "tableId": "lifecycle_repair_audit",
-      "kind": "other",
-      "why": "task-execution/infrastructure/taskRouteRepairOperations.ts 仍依赖 lifecycle_repair_audit；task-execution → system-operations 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-395 T11 task-execution/taskRouteRepairOperations 边界任务：先由 RFC-294 设计门确认 system-operations 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
-    },
-    {
       "table": "maintenanceState",
       "owner": "system-operations",
       "file": "development-automation/infrastructure/cutoverStore.ts",
@@ -434,173 +374,33 @@
     },
     {
       "table": "resourceGrants",
-      "owner": "identity-access",
+      "owner": "resource-catalog",
       "file": "integration/infrastructure/developmentToolConnectionStore.ts",
       "module": "integration",
       "tableId": "resource_grants",
       "kind": "other",
-      "why": "integration/infrastructure/developmentToolConnectionStore.ts 仍依赖 resource_grants；integration → identity-access 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-395 T11 integration/developmentToolConnectionStore 边界任务：先由 RFC-294 设计门确认 identity-access 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
+      "why": "integration/infrastructure/developmentToolConnectionStore.ts 仍直接读 resource_grants；RFC-656 把该表 owner 订正为 resource-catalog（integration → resource-catalog 是 offered 边），尚无 resource-catalog 的授权查询端口覆盖此读。",
+      "removeWhen": "RFC-294 S17 第 7 批（integration 与 memory 的参与者）（RFC-654 design 附录 A）：经 resource-catalog 的 public 授权查询改写此站点后删除。"
     },
     {
       "table": "resourceGrants",
-      "owner": "identity-access",
+      "owner": "resource-catalog",
       "file": "integration/infrastructure/scheduledTaskPersistence.ts",
       "module": "integration",
       "tableId": "resource_grants",
       "kind": "other",
-      "why": "integration/infrastructure/scheduledTaskPersistence.ts 仍依赖 resource_grants；integration → identity-access 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-395 T11 integration/scheduledTaskPersistence 边界任务：先由 RFC-294 设计门确认 identity-access 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
+      "why": "integration/infrastructure/scheduledTaskPersistence.ts 仍直接读 resource_grants；RFC-656 把该表 owner 订正为 resource-catalog（integration → resource-catalog 是 offered 边），尚无 resource-catalog 的授权查询端口覆盖此读。",
+      "removeWhen": "RFC-294 S17 第 7 批（integration 与 memory 的参与者）（RFC-654 design 附录 A）：经 resource-catalog 的 public 授权查询改写此站点后删除。"
     },
     {
       "table": "resourceGrants",
-      "owner": "identity-access",
+      "owner": "resource-catalog",
       "file": "knowledge-evolution/infrastructure/fusionRepository.ts",
       "module": "knowledge-evolution",
       "tableId": "resource_grants",
       "kind": "other",
-      "why": "knowledge-evolution/infrastructure/fusionRepository.ts 仍依赖 resource_grants；knowledge-evolution → identity-access 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-395 T11 knowledge-evolution/fusionRepository 边界任务：先由 RFC-294 设计门确认 identity-access 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
-    },
-    {
-      "table": "resourceGrants",
-      "owner": "identity-access",
-      "file": "resource-catalog/infrastructure/aclReadRepository.ts",
-      "module": "resource-catalog",
-      "tableId": "resource_grants",
-      "kind": "other",
-      "why": "resource-catalog/infrastructure/aclReadRepository.ts 仍依赖 resource_grants；resource-catalog → identity-access 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-395 T11 resource-catalog/aclReadRepository 边界任务：先由 RFC-294 设计门确认 identity-access 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
-    },
-    {
-      "table": "resourceGrants",
-      "owner": "identity-access",
-      "file": "resource-catalog/infrastructure/agentImportQueries.ts",
-      "module": "resource-catalog",
-      "tableId": "resource_grants",
-      "kind": "other",
-      "why": "resource-catalog/infrastructure/agentImportQueries.ts 仍依赖 resource_grants；resource-catalog → identity-access 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-395 T11 resource-catalog/agentImportQueries 边界任务：先由 RFC-294 设计门确认 identity-access 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
-    },
-    {
-      "table": "resourceGrants",
-      "owner": "identity-access",
-      "file": "resource-catalog/infrastructure/aggregateAdapters/integrationTriggerResourceSnapshots.ts",
-      "module": "resource-catalog",
-      "tableId": "resource_grants",
-      "kind": "other",
-      "why": "resource-catalog/infrastructure/aggregateAdapters/integrationTriggerResourceSnapshots.ts 仍依赖 resource_grants；resource-catalog → identity-access 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-395 T11 resource-catalog/integrationTriggerResourceSnapshots 边界任务：先由 RFC-294 设计门确认 identity-access 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
-    },
-    {
-      "table": "resourceGrants",
-      "owner": "identity-access",
-      "file": "resource-catalog/infrastructure/aggregateAdapters/postgresqlResourcePackageMutationParticipants.ts",
-      "module": "resource-catalog",
-      "tableId": "resource_grants",
-      "kind": "other",
-      "why": "resource-catalog/infrastructure/aggregateAdapters/postgresqlResourcePackageMutationParticipants.ts 仍依赖 resource_grants；resource-catalog → identity-access 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-395 T11 resource-catalog/postgresqlResourcePackageMutationParticipants 边界任务：先由 RFC-294 设计门确认 identity-access 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
-    },
-    {
-      "table": "resourceGrants",
-      "owner": "identity-access",
-      "file": "resource-catalog/infrastructure/aggregateAdapters/resourceScopeAuthorization.ts",
-      "module": "resource-catalog",
-      "tableId": "resource_grants",
-      "kind": "other",
-      "why": "resource-catalog/infrastructure/aggregateAdapters/resourceScopeAuthorization.ts 仍依赖 resource_grants；resource-catalog → identity-access 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-395 T11 resource-catalog/resourceScopeAuthorization 边界任务：先由 RFC-294 设计门确认 identity-access 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
-    },
-    {
-      "table": "resourceGrants",
-      "owner": "identity-access",
-      "file": "resource-catalog/infrastructure/intentContextResourceAuthorization.ts",
-      "module": "resource-catalog",
-      "tableId": "resource_grants",
-      "kind": "other",
-      "why": "resource-catalog/infrastructure/intentContextResourceAuthorization.ts 仍依赖 resource_grants；resource-catalog → identity-access 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-395 T11 resource-catalog/intentContextResourceAuthorization 边界任务：先由 RFC-294 设计门确认 identity-access 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
-    },
-    {
-      "table": "resourceGrants",
-      "owner": "identity-access",
-      "file": "resource-catalog/infrastructure/legacy/resourceRefs.ts",
-      "module": "resource-catalog",
-      "tableId": "resource_grants",
-      "kind": "other",
-      "why": "resource-catalog/infrastructure/legacy/resourceRefs.ts 仍依赖 resource_grants；resource-catalog → identity-access 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-395 T11 resource-catalog/resourceRefs 边界任务：先由 RFC-294 设计门确认 identity-access 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
-    },
-    {
-      "table": "resourceGrants",
-      "owner": "identity-access",
-      "file": "resource-catalog/infrastructure/referenceUsability.ts",
-      "module": "resource-catalog",
-      "tableId": "resource_grants",
-      "kind": "other",
-      "why": "resource-catalog/infrastructure/referenceUsability.ts 仍依赖 resource_grants；resource-catalog → identity-access 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-395 T11 resource-catalog/referenceUsability 边界任务：先由 RFC-294 设计门确认 identity-access 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
-    },
-    {
-      "table": "resourceGrants",
-      "owner": "identity-access",
-      "file": "resource-catalog/infrastructure/resourceAclRepository.ts",
-      "module": "resource-catalog",
-      "tableId": "resource_grants",
-      "kind": "other",
-      "why": "resource-catalog/infrastructure/resourceAclRepository.ts 仍依赖 resource_grants；resource-catalog → identity-access 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-395 T11 resource-catalog/resourceAclRepository 边界任务：先由 RFC-294 设计门确认 identity-access 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
-    },
-    {
-      "table": "resourceGrants",
-      "owner": "identity-access",
-      "file": "resource-catalog/infrastructure/resourceAclTransaction.ts",
-      "module": "resource-catalog",
-      "tableId": "resource_grants",
-      "kind": "other",
-      "why": "resource-catalog/infrastructure/resourceAclTransaction.ts 仍依赖 resource_grants；resource-catalog → identity-access 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-395 T11 resource-catalog/resourceAclTransaction 边界任务：先由 RFC-294 设计门确认 identity-access 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
-    },
-    {
-      "table": "resourceGrants",
-      "owner": "identity-access",
-      "file": "resource-catalog/infrastructure/resourceVisibility.ts",
-      "module": "resource-catalog",
-      "tableId": "resource_grants",
-      "kind": "other",
-      "why": "resource-catalog/infrastructure/resourceVisibility.ts 仍依赖 resource_grants；resource-catalog → identity-access 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-395 T11 resource-catalog/resourceVisibility 边界任务：先由 RFC-294 设计门确认 identity-access 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
-    },
-    {
-      "table": "resourceGrants",
-      "owner": "identity-access",
-      "file": "resource-catalog/infrastructure/sqliteResourceGrantRepository.ts",
-      "module": "resource-catalog",
-      "tableId": "resource_grants",
-      "kind": "other",
-      "why": "resource-catalog/infrastructure/sqliteResourceGrantRepository.ts 仍依赖 resource_grants；resource-catalog → identity-access 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-395 T11 resource-catalog/sqliteResourceGrantRepository 边界任务：先由 RFC-294 设计门确认 identity-access 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
-    },
-    {
-      "table": "resourceGrants",
-      "owner": "identity-access",
-      "file": "resource-catalog/infrastructure/workflowRepository.ts",
-      "module": "resource-catalog",
-      "tableId": "resource_grants",
-      "kind": "other",
-      "why": "resource-catalog/infrastructure/workflowRepository.ts 仍依赖 resource_grants；resource-catalog → identity-access 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-395 T11 resource-catalog/workflowRepository 边界任务：先由 RFC-294 设计门确认 identity-access 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
-    },
-    {
-      "table": "resourceGrants",
-      "owner": "identity-access",
-      "file": "resource-catalog/infrastructure/workgroupTaskRoom.ts",
-      "module": "resource-catalog",
-      "tableId": "resource_grants",
-      "kind": "other",
-      "why": "resource-catalog/infrastructure/workgroupTaskRoom.ts 仍依赖 resource_grants；resource-catalog → identity-access 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-395 T11 resource-catalog/workgroupTaskRoom 边界任务：先由 RFC-294 设计门确认 identity-access 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
+      "why": "knowledge-evolution/infrastructure/fusionRepository.ts 仍直接读 resource_grants；RFC-656 把该表 owner 订正为 resource-catalog（knowledge-evolution → resource-catalog 是 offered 边），尚无 resource-catalog 的授权查询端口覆盖此读。",
+      "removeWhen": "RFC-294 S17 第 10 批（单条跨越）（RFC-654 design 附录 A）：经 resource-catalog 的 public 授权查询改写此站点后删除。"
     },
     {
       "table": "reviewComments",
@@ -811,16 +611,6 @@
       "kind": "other",
       "why": "resource-catalog/infrastructure/mcpRuntimeTestTransitions.ts 仍依赖 user_permission_grants；resource-catalog → identity-access 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
       "removeWhen": "RFC-395 T11 resource-catalog/mcpRuntimeTestTransitions 边界任务：先由 RFC-294 设计门确认 identity-access 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
-    },
-    {
-      "table": "userRepositoryTransportCredentials",
-      "owner": "identity-access",
-      "file": "source-control/infrastructure/repositoryTransportCredentialRepository.ts",
-      "module": "source-control",
-      "tableId": "user_repository_transport_credentials",
-      "kind": "other",
-      "why": "source-control/infrastructure/repositoryTransportCredentialRepository.ts 仍依赖 user_repository_transport_credentials；source-control → identity-access 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-395 T11 source-control/repositoryTransportCredentialRepository 边界任务：先由 RFC-294 设计门确认 identity-access 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
     },
     {
       "table": "users",

@@ -318,9 +318,22 @@ describe('RFC-395 II-b R1 target contract', () => {
       for (const column of Object.values(compiled.columns))
         if (column.unique && column.nullable) expect(column.uniqueNulls).toBe('distinct')
     }
+    // RFC-656 corrected four owners after the epoch-1 freeze (history 0021–0024, owner-metadata edges); the
+    // definitions are otherwise reused by value.
+    const ownerCorrections: Readonly<Record<string, string>> = {
+      resource_grants: 'identity-access',
+      user_repository_transport_credentials: 'identity-access',
+      lifecycle_alerts: 'system-operations',
+      lifecycle_repair_audit: 'system-operations',
+    }
     for (const row of roster) {
       expect(byId.get(row.table)?.owner).toBe(row.owner)
-      if (row.definition === 'reused') expect(byId.get(row.table)).toEqual(source.get(row.table))
+      if (row.definition === 'reused') {
+        expect(source.get(row.table)?.owner, row.table).toBe(
+          ownerCorrections[row.table] ?? row.owner,
+        )
+        expect(byId.get(row.table)).toEqual({ ...source.get(row.table)!, owner: row.owner })
+      }
     }
     const mapping = readFileSync(
       resolve(

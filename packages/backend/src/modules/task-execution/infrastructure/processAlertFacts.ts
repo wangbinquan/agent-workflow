@@ -1,8 +1,9 @@
-// RFC-630 §3.2 — lifecycle alerts and recovery events offered to run observation through the platform contract
-// (`platform/contracts/processFacts.ts`). System operations owns both tables; run observation never reads them.
+// RFC-630 §3.2 / RFC-656 — the lifecycle alerts offered to run observation through the platform contract
+// (`platform/contracts/processFacts.ts`). Task execution owns `lifecycle_alerts` (RFC-656 corrected the owner from
+// system operations, which keeps the recovery events); run observation never reads the table.
 //
 // No viewer is taken: the rows carry task ids, and the reader keeps the ones it may show through the task facts'
-// lineage. Nothing here classifies: rule, severity and kind stay raw.
+// lineage. Nothing here classifies: rule and severity stay raw.
 
 import { asc, count, desc, inArray, isNull } from 'drizzle-orm'
 
@@ -10,7 +11,6 @@ import {
   PROCESS_FACT_ID_BATCH,
   type ProcessAlertFacts,
   type ProcessAlertRow,
-  type ProcessRecoveryEventRow,
 } from '@/platform/contracts/processFacts'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -52,7 +52,10 @@ function alertRow(row: {
   }
 }
 
-export function createProcessAlertFacts(db: PersistenceDb): ProcessAlertFacts {
+/** The alert half of `ProcessAlertFacts`; bootstrap adds system operations' recovery events. */
+export function createProcessLifecycleAlertFacts(
+  db: PersistenceDb,
+): Pick<ProcessAlertFacts, 'alerts' | 'openAlerts'> {
   return {
     async alerts(taskIds) {
       const ids = bounded(taskIds)
@@ -89,42 +92,6 @@ export function createProcessAlertFacts(db: PersistenceDb): ProcessAlertFacts {
         .orderBy(desc(lifecycleAlerts.detectedAt), desc(lifecycleAlerts.id))
         .limit(take)
       return { rows: rows.map(alertRow), total }
-    },
-
-    async recoveryEvents(taskIds) {
-      const ids = bounded(taskIds)
-      if (ids.length === 0) return []
-      const { recoveryEvents } = tablesOf(db)
-      // `idx_recovery_events_task` (task_id, created_at).
-      const rows = await db
-        .select({
-          id: recoveryEvents.id,
-          taskId: recoveryEvents.taskId,
-          nodeRunId: recoveryEvents.nodeRunId,
-          kind: recoveryEvents.kind,
-          actor: recoveryEvents.actor,
-          reason: recoveryEvents.reason,
-          createdAt: recoveryEvents.createdAt,
-        })
-        .from(recoveryEvents)
-        .where(inArray(recoveryEvents.taskId, ids))
-        .orderBy(asc(recoveryEvents.taskId), asc(recoveryEvents.createdAt), asc(recoveryEvents.id))
-      // The id filter leaves no row without a task; the check only narrows the type.
-      return rows.flatMap((row): ProcessRecoveryEventRow[] =>
-        row.taskId === null
-          ? []
-          : [
-              {
-                id: row.id,
-                taskId: row.taskId,
-                nodeRunId: row.nodeRunId,
-                kind: row.kind,
-                actor: row.actor,
-                reason: row.reason,
-                at: Number(row.createdAt),
-              },
-            ],
-      )
     },
   }
 }

@@ -885,13 +885,13 @@
   },
   {
     "table": "lifecycle_alerts",
-    "owner": "system-operations",
+    "owner": "task-execution",
     "sources": ["lifecycle_alerts"],
     "definition": "reused"
   },
   {
     "table": "lifecycle_repair_audit",
-    "owner": "system-operations",
+    "owner": "task-execution",
     "sources": ["lifecycle_repair_audit"],
     "definition": "reused"
   },
@@ -1185,7 +1185,7 @@
   },
   {
     "table": "resource_grants",
-    "owner": "identity-access",
+    "owner": "resource-catalog",
     "sources": ["resource_grants"],
     "definition": "reused"
   },
@@ -1439,7 +1439,7 @@
   },
   {
     "table": "user_repository_transport_credentials",
-    "owner": "identity-access",
+    "owner": "source-control",
     "sources": ["user_repository_transport_credentials"],
     "definition": "reused"
   },

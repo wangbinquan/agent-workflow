@@ -2184,8 +2184,8 @@ function resolvePostgresqlRowBridgeInScope(
 
 /**
  * RFC-401: epoch-2 history has no epoch-1 upgrade steps; each version records exactly one reviewed edge
- * (`schema/history/edgeDiff.ts`). Rows cross an index-only edge unchanged, and the additive bridge also
- * folds a whole new KEEP table, which a historical source supplies no rows for. Every other edge kind
+ * (`schema/history/edgeDiff.ts`). Rows cross an index-only edge and an owner correction (RFC-656) unchanged, and the
+ * additive bridge also folds a whole new KEEP table, which a historical source supplies no rows for. Every other edge kind
  * rewrites, drops or re-validates rows, so it ends the bridge. Each fold is checked against the next
  * version's own contract rather than trusting the edge label.
  */
@@ -2199,6 +2199,39 @@ function foldEpoch2RowEdge(
   const next = version.contract
   let folded: LogicalSchemaPayload | null = null
   if (edge?.kind === 'add-index') folded = contract
+  if (edge?.kind === 'owner-metadata') {
+    // RFC-656: an owner correction moves no row. The table keeps its rows, codecs, keys and disposition and takes
+    // the next version's owner and its place among the tables (its definition moved to the owner's contribution).
+    const source = contract.tables.find((table) => table.id === edge.tableId)
+    const target = next.tables.find((table) => table.id === edge.tableId)
+    requireSequence(
+      source !== undefined &&
+        target !== undefined &&
+        source.ownerContext !== target.ownerContext &&
+        source.retention.owner === source.ownerContext,
+      'historical row, codec, key or disposition changed',
+    )
+    const byId = new Map(
+      contract.tables.map((table) => [
+        table.id,
+        table.id === edge.tableId
+          ? {
+              ...table,
+              ownerContext: target.ownerContext,
+              retention: { ...table.retention, owner: target.ownerContext },
+            }
+          : table,
+      ]),
+    )
+    requireSequence(
+      byId.size === next.tables.length && next.tables.every((table) => byId.has(table.id)),
+      'historical row, codec, key or disposition changed',
+    )
+    folded = {
+      ...contractPayload(contract),
+      tables: next.tables.map((table) => byId.get(table.id)!),
+    }
+  }
   if (edge?.kind === 'add-table' && allowNewTables) {
     const position = next.tables.findIndex((table) => table.id === edge.tableId)
     requireSequence(position >= 0, 'historical row, codec, key or disposition changed')

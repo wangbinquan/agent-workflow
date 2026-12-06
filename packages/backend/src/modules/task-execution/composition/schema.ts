@@ -44,4 +44,6 @@ export {
   hostedNodeEventArchives,
   hostedTaskArchiveEntries,
   hostedTaskArchiveEntryParts,
+  lifecycleAlerts,
+  lifecycleRepairAudit,
 } from '../infrastructure/persistence/schema'

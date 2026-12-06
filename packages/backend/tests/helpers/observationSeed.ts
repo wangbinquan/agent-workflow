@@ -5,7 +5,8 @@
 //     (`bootstrap/daemonHttpComposition.ts`): `composeRunObservation` over the owners' real fact
 //     factories — task-execution's task and workgroup facts, collaboration's gate facts (with the
 //     node-run reads the bootstrap hands them), digital-employee's case facts, event-center's
-//     subject events, system-operations' lifecycle alerts — and the live account and workflow
+//     subject events, the alert facts bootstrap joins (task-execution's lifecycle alerts and
+//     system-operations' recovery events, RFC-656) — and the live account and workflow
 //     name directories. Only the text-theme runner (never called by a read) and the runtime
 //     directory (read by price lines only) are stubs;
 //   - row builders and seeders that write the real tables the way their writers leave them:
@@ -27,7 +28,7 @@ import {
   composeRunObservation,
   type RunObservation,
 } from '@/modules/run-observability/composition/runObservation'
-import { createProcessAlertFacts } from '@/modules/system-operations/composition/processAlertFacts'
+import { composeProcessAlertFacts } from '@/bootstrap/processAlertFacts'
 import {
   createProcessTaskFacts,
   createProcessWorkgroupFacts,
@@ -81,7 +82,7 @@ export function observationFactsOf(db: PersistenceDb, clock: () => number) {
     gates: createProcessGateFacts(db, taskExecutionParticipants),
     employees: createProcessEmployeeFacts(db, NO_EMPLOYEE_TYPES),
     events: createProcessSubjectEvents(db),
-    alerts: createProcessAlertFacts(db),
+    alerts: composeProcessAlertFacts(db),
     identities: {
       identities: async (userIds: readonly string[]) => [
         ...(await owners.loadOwnerIdentities(userIds)).values(),

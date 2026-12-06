@@ -4893,7 +4893,16 @@ git show HEAD:architecture/ledger-baselines.json | grep -c '"allowGrowth"'   # �
 
 epoch-2 给已有表加列时，在 owner contribution 中追加可空列或字面量默认值，再用 `bun run scripts/schema-history.ts --append add-column <slug> --postgresql-url-env <变量名>` 生成不可变 history。追加之后，还要对预检承认的每个 PostgreSQL 大版本（`SUPPORTED_POSTGRESQL_MAJORS`，目前 15～18）各跑一次 `bun run scripts/schema-history.ts --catalog --postgresql-url-env <变量名>`，生成该版本的 catalog（每个版本起一个 tmpfs 的 `postgres:<major>` 容器即可；`postgres:18` 镜像的数据目录改成了 `/var/lib/postgresql`，tmpfs 要挂在这一层而不是 `/var/lib/postgresql/data`，否则容器启动即退出、生成器只报 `ERR_POSTGRES_CONNECTION_REFUSED`，2026-11-02 实撞）。漏掉任何一个版本，`packages/backend/tests/rfc395-a3-embedded-history.test.ts` 会变红；否则那个版本的目标库会在数据搬完后才被拒（2026-10-29 实撞：只生成了 17，Ubuntu 24.04 自带的 16 在最后一步失败）。边编译器拒绝歧义变更、PostgreSQL 列重排及不满足严格 expand-only 条件的旧 binary 准入。冻结 epoch-1 迁移测试使用 frozen 表集；历史迁移不可改写。
 
-新 history 版本的 edge 也决定**跨版本行桥**：较旧的 epoch-2 PostgreSQL 备份恢复进 head、升级后读 provider move 状态 / 解析恢复源，都经平台行桥（`platform/persistence/postgresqlMigrationSequence.ts` 的 `foldEpoch2RowEdge`）从旧版本折叠到 head。它目前只折叠 `add-table`（新增表恢复为空）与 `add-index`；`add-column` 等其余 edge 会让这些路径以 `historical row, codec, key or disposition changed` 失败。引入新 edge 种类的 RFC 要在同一提交里扩展折叠（恢复循环按源列重编码、目标列须追加在末尾），并改 `packages/backend/tests/rfc401-epoch2-history-bridge.test.ts` 里「当前 history 只含 add-table」的断言——那条断言就是为此而红（RFC-401 §10.4，2026-11-02：0001 / 0002 是头两个增量版本，此前 root 即 head，这些路径从未跨过版本）。
+新 history 版本的 edge 也决定**跨版本行桥**：较旧的 epoch-2 PostgreSQL 备份恢复进 head、升级后读 provider move 状态 / 解析恢复源，都经平台行桥（`platform/persistence/postgresqlMigrationSequence.ts` 的 `foldEpoch2RowEdge`）从旧版本折叠到 head。它目前折叠 `add-table`（新增表恢复为空）、`add-index` 与 `owner-metadata`（RFC-656：行不变，只取下一版本的 owner 与表序）；`add-column` 等其余 edge 会让这些路径以 `historical row, codec, key or disposition changed` 失败。引入新 edge 种类的 RFC 要在同一提交里扩展折叠（恢复循环按源列重编码、目标列须追加在末尾），并改 `packages/backend/tests/rfc401-epoch2-history-bridge.test.ts` 里期望的边序列与“终止桥”的边种类清单——它们就是为此而红（RFC-401 §10.4，2026-11-02：0001 / 0002 是头两个增量版本，此前 root 即 head，这些路径从未跨过版本）。
+
+## 改表的 owner 也要出 epoch-2 schema history 版本，而且一表一个（RFC-656，2026-12-05）
+
+- epoch-2 的 history 合同记录每张表的 owner，改 owner 就是一个新版本（`owner-metadata` 边，物理语句为空），按 RFC-398 配种子（`rows: []`、`content: []`、
+  `historyExpectations` 取该表在 0000 种子里的行），映射预言按表、与 owner 无关，不用改。
+- `deriveSchemaEdge` 每个版本只认一张变化的表；已发布的二进制接纳升级库时会逐个重新推导新版本的边，所以多表 owner 变化必须拆成多个版本，不能合成一条边。
+- 注册表按模块贡献顺序列表：把定义搬到新 owner 的模块，这张表的语句会在 head 里换位置。编译器对 owner 边只要求“这张表自己的语句不变、其余语句次序不变”。
+- PostgreSQL 逻辑恢复的行桥（`foldEpoch2RowEdge`）要能折过 owner 边，否则升级后旧备份全被拒；新增别的边种类时同理，要自带行桥规则（RFC-401 桥用例锁着）。
+- 每个版本约 6.7 MB 生成物（四个 PostgreSQL 大版本的目录各一份），全部内嵌进二进制；推送后撤销只能向前（再出版本改回去），不能 `git revert`。
 
 ## 迁移（Drizzle + bun:sqlite）
 

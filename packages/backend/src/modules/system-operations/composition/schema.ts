@@ -4,8 +4,6 @@ export {
   applicationConfiguration,
   hostedDatabaseBackups,
   hostedExecutionControl,
-  lifecycleAlerts,
-  lifecycleRepairAudit,
   maintenanceRuns,
   maintenanceState,
   recoveryEvents,

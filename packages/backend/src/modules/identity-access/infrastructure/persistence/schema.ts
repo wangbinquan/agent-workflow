@@ -100,55 +100,6 @@ const oidcProvidersDefinition = owner.table({
 
 export const oidcProviders = materializeDrizzle(oidcProvidersDefinition).table
 
-const resourceGrantsDefinition = owner.table({
-  id: 'resource_grants',
-  schemaSymbol: 'resourceGrants',
-  columns: {
-    resourceType: c.enum('resource_type', [
-      'agent',
-      'skill',
-      'mcp',
-      'plugin',
-      'workflow',
-      'workgroup',
-      'capability_template',
-      'action_template',
-      'verification_profile',
-      'digital_employee',
-      'automation_policy',
-      'development_adapter',
-      'employee_definition',
-      'employee_tool',
-      'employee_job_template',
-      'scheduled_task',
-    ]),
-    resourceId: c.id('resource_id'),
-    userId: c.id('user_id'),
-    addedBy: c.text('added_by'),
-    addedAt: c.epochMs('added_at'),
-    level: c.enum('level', ['read', 'write'], { default: 'read' }),
-  },
-  primaryKey: ['resource_type', 'resource_id', 'user_id'],
-  foreignKeys: [
-    foreignKey('resource_grants_user_id_users_id_fk', ['user_id'], 'users', ['id'], {
-      onDelete: 'cascade',
-    }),
-  ],
-  checks: [
-    {
-      name: 'resource_grants_level_enum',
-      expression: raw(
-        '"resource_grants"."level" IN (\'read\', \'write\')',
-        "\"level\" IN ('read', 'write')",
-      ),
-    },
-  ],
-  indexes: [index('idx_resource_grants_user', ['user_id'])],
-  retention: retention.business,
-})
-
-export const resourceGrants = materializeDrizzle(resourceGrantsDefinition).table
-
 const tokenAuditDefinition = owner.table({
   id: 'token_audit',
   schemaSymbol: 'tokenAudit',
@@ -277,87 +228,6 @@ const userPermissionGrantsDefinition = owner.table({
 })
 
 export const userPermissionGrants = materializeDrizzle(userPermissionGrantsDefinition).table
-
-const userRepositoryTransportCredentialsDefinition = owner.table({
-  id: 'user_repository_transport_credentials',
-  schemaSymbol: 'userRepositoryTransportCredentials',
-  columns: {
-    userId: c.id('user_id'),
-    provider: c.enum('provider', ['gitlab', 'github']),
-    connectionGeneration: c.text('connection_generation'),
-    endpointBindingDigest: c.id('endpoint_binding_digest'),
-    tokenEnc: c.text('token_enc'),
-    tokenHint: c.text('token_hint'),
-    credentialRevision: c.int('credential_revision'),
-    createdAt: c.epochMs('created_at'),
-    updatedAt: c.epochMs('updated_at'),
-  },
-  primaryKey: ['user_id', 'provider'],
-  foreignKeys: [
-    foreignKey(
-      'user_repository_transport_credentials_user_id_users_id_fk',
-      ['user_id'],
-      'users',
-      ['id'],
-      { onDelete: 'cascade' },
-    ),
-    foreignKey(
-      'user_repository_transport_credentials_connection_fk',
-      ['provider', 'connection_generation'],
-      'repository_transport_connections',
-      ['provider', 'connection_generation'],
-      { onDelete: 'cascade', onUpdate: 'cascade' },
-    ),
-  ],
-  checks: [
-    {
-      name: 'user_repository_transport_credentials_provider_enum',
-      expression: raw(
-        '"user_repository_transport_credentials"."provider" IN (\'gitlab\', \'github\')',
-        "\"provider\" IN ('gitlab', 'github')",
-      ),
-    },
-    {
-      name: 'user_repository_transport_credentials_connection_generation_length',
-      expression: raw(
-        'length("user_repository_transport_credentials"."connection_generation") BETWEEN 1 AND 128',
-        'length("connection_generation") BETWEEN 1 AND 128',
-      ),
-    },
-    {
-      name: 'user_repository_transport_credentials_endpoint_binding_digest_length',
-      expression: raw(
-        'length("user_repository_transport_credentials"."endpoint_binding_digest") = 64 AND "user_repository_transport_credentials"."endpoint_binding_digest" NOT GLOB \'*[^0-9a-f]*\'',
-        'length("endpoint_binding_digest") = 64 AND "endpoint_binding_digest" !~ \'[^0-9a-f]\'',
-      ),
-    },
-    {
-      name: 'user_repository_transport_credentials_token_hint_length',
-      expression: raw(
-        'length("user_repository_transport_credentials"."token_hint") = 4',
-        'length("token_hint") = 4',
-      ),
-    },
-    {
-      name: 'user_repository_transport_credentials_credential_revision_positive',
-      expression: raw(
-        '"user_repository_transport_credentials"."credential_revision" > 0',
-        '"credential_revision" > 0',
-      ),
-    },
-  ],
-  indexes: [
-    index('idx_user_repository_transport_credentials_provider_generation', [
-      'provider',
-      'connection_generation',
-    ]),
-  ],
-  retention: retention.business,
-})
-
-export const userRepositoryTransportCredentials = materializeDrizzle(
-  userRepositoryTransportCredentialsDefinition,
-).table
 
 const userSessionsDefinition = owner.table({
   id: 'user_sessions',
@@ -540,13 +410,11 @@ export const schemaContribution = {
     authLoginPolicyDefinition,
     externalIdentitiesDefinition,
     oidcProvidersDefinition,
-    resourceGrantsDefinition,
     tokenAuditDefinition,
     tokenDeleteSnapshotDefinition,
     userIdentitiesDefinition,
     userPatsDefinition,
     userPermissionGrantsDefinition,
-    userRepositoryTransportCredentialsDefinition,
     userSessionsDefinition,
     usersDefinition,
     userAccessAuditDefinition,

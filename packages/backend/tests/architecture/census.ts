@@ -85,6 +85,8 @@ export const BOOTSTRAP_FILES = [
   'packages/backend/src/bootstrap/persistenceBaseline.ts',
   'packages/backend/src/bootstrap/contentRuntime.ts',
   'packages/backend/src/bootstrap/historyRestrictions.ts',
+  // RFC-656: run observation's alert facts joined from task execution (alerts) and system operations (recovery).
+  'packages/backend/src/bootstrap/processAlertFacts.ts',
   // RFC-395 II-b O: exact owner-adapter assembly roots, not legacy consumers.
   'packages/backend/src/bootstrap/crossContextClosure.ts',
   'packages/backend/src/bootstrap/doctorDiagnostics.ts',

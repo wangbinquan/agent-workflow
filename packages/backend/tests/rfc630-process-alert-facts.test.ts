@@ -1,5 +1,6 @@
 // RFC-630 design §3.2 / §13.1 "事实" (design/RFC-630-observability-scope-aspect-navigation/design.md):
-// the lifecycle alert and recovery event facts system operations offers to run observation, on both providers.
+// the lifecycle alert facts task execution offers and the recovery event facts system operations offers to run
+// observation (RFC-656: joined by bootstrap), on both providers.
 //
 // What this file locks:
 //   · alerts(taskIds): open and resolved alerts of exactly those tasks, oldest first per task;
@@ -8,7 +9,7 @@
 //   · recoveryEvents(taskIds): the recovery actions taken on those tasks, oldest first per task, with the raw kind;
 //   · no viewer is taken (run observation filters by task lineage), and every id list holds at most 500 ids.
 import { describe, expect, test } from 'bun:test'
-import { createProcessAlertFacts } from '@/modules/system-operations/composition/processAlertFacts'
+import { composeProcessAlertFacts } from '@/bootstrap/processAlertFacts'
 import { PROCESS_FACT_ID_BATCH } from '@/platform/contracts/processFacts'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -107,7 +108,7 @@ describeEachProvider('RFC-630 process alert facts', (harness) => {
         detectedAt: T0,
       })
 
-      const facts = createProcessAlertFacts(db)
+      const facts = composeProcessAlertFacts(db)
       expect(await facts.alerts(['t-a', 't-b', 't-missing'])).toEqual([
         {
           id: 'al-a-early',
@@ -157,7 +158,7 @@ describeEachProvider('RFC-630 process alert facts', (harness) => {
         resolvedAt: T0 + 10 * MINUTE,
       })
 
-      const facts = createProcessAlertFacts(db)
+      const facts = composeProcessAlertFacts(db)
       const all = await facts.openAlerts(50)
       expect(all.total).toBe(5)
       expect(all.rows.map((row) => row.id)).toEqual([
@@ -205,7 +206,7 @@ describeEachProvider('RFC-630 process alert facts', (harness) => {
         detectedAt: T0,
         resolvedAt: T0 + MINUTE,
       })
-      expect(await createProcessAlertFacts(db).openAlerts(50)).toEqual({ rows: [], total: 0 })
+      expect(await composeProcessAlertFacts(db).openAlerts(50)).toEqual({ rows: [], total: 0 })
     })
   })
 
@@ -238,7 +239,7 @@ describeEachProvider('RFC-630 process alert facts', (harness) => {
       await seedRecovery(db, { id: 'rec-none', taskId: null, kind: 'shutdown-flip', at: T0 })
       await seedRecovery(db, { id: 'rec-other', taskId: 't-other', kind: 'auto-repair', at: T0 })
 
-      const facts = createProcessAlertFacts(db)
+      const facts = composeProcessAlertFacts(db)
       expect(await facts.recoveryEvents(['t-a', 't-b'])).toEqual([
         {
           id: 'rec-a-1',
@@ -279,7 +280,7 @@ describeEachProvider('RFC-630 process alert facts', (harness) => {
       await seedAlert(db, { id: 'al-a', taskId: 't-a', rule: 'r1', detectedAt: T0 })
       await seedRecovery(db, { id: 'rec-a', taskId: 't-a', kind: 'auto-resume', at: T0 })
 
-      const facts = createProcessAlertFacts(db)
+      const facts = composeProcessAlertFacts(db)
       const tooMany = Array.from({ length: PROCESS_FACT_ID_BATCH + 1 }, (_, index) => `id-${index}`)
       const readers: Record<string, (ids: readonly string[]) => Promise<readonly unknown[]>> = {
         alerts: (ids) => facts.alerts(ids),
