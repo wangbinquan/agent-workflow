@@ -42,7 +42,7 @@ import {
 import { mountWebhookDeliveryRoutes } from '@/modules/integration/inbound/http/webhookDeliveryRoutes'
 import { mountWebhookIngressRoutes } from '@/modules/integration/inbound/http/webhookIngressRoutes'
 import { lookupRouteMeta } from '@/platform/http/routeRegistry'
-import { errorHandler } from '@/platform/errors/domainErrors'
+import { errorHandler } from '@/platform/http/errorResponse'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createSession } from './helpers/auth/sessionStore'
 import {

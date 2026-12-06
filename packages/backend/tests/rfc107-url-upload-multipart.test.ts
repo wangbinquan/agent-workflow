@@ -74,6 +74,7 @@ import {
   updateWorkflow,
   type WorkflowWritePrincipal,
 } from './helpers/model/resourceWrites'
+import { httpStatusOf } from '@/platform/http/errorStatus'
 
 const openTestApplication = registerProviderHttpApplicationLifetime()
 
@@ -497,7 +498,7 @@ describe('RFC-107 — URL launch + multipart upload', () => {
 
     const decorated = attachWorkspaceCleanupToMultipartError(original, cleanup)
     expect(decorated.code).toBe(original.code)
-    expect(decorated.status).toBe(original.status)
+    expect(httpStatusOf(decorated)).toBe(httpStatusOf(original))
     expect(decorated.message).toBe(original.message)
     expect(decorated.details).toEqual({
       inputKey: 'refs',

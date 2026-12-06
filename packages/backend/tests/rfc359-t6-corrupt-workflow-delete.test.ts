@@ -93,7 +93,7 @@ describeEachProvider('RFC-359 T6 —— 定义损坏的工作流可删（P0-6）
     const catalog = workflowCatalogFor(db)
     await expect(
       catalog.operations.delete.invoke(workflowAuthorityFor(OWNER), { id, ...deletion(name, 7) }),
-    ).rejects.toMatchObject({ status: 409 })
+    ).rejects.toMatchObject({ category: 'conflict' })
     expect(await workflowExists(db, id)).toBe(true)
   })
 

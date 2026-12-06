@@ -37,7 +37,11 @@ export type CrewStationEventRoute =
       readonly frozenSource: string
       readonly sourceRevision: number
     }
-  | { readonly kind: 'unroutable'; readonly status: 400 | 422; readonly code: string }
+  | {
+      readonly kind: 'unroutable'
+      readonly category: 'invalid-request' | 'validation'
+      readonly code: string
+    }
 
 /** One verified platform delivery, as the ingress records it. */
 export interface CrewStationInboundDelivery {
@@ -59,7 +63,11 @@ export type CrewStationRecordOutcome =
   /** The delivery or event identity was seen before with other content (counted for audit). */
   | { readonly kind: 'conflict' }
   /** A first sighting the configuration cannot route; nothing was recorded. */
-  | { readonly kind: 'unroutable'; readonly status: 400 | 422; readonly code: string }
+  | {
+      readonly kind: 'unroutable'
+      readonly category: 'invalid-request' | 'validation'
+      readonly code: string
+    }
 
 /** A frozen target due for admission, read inside the admission transaction. */
 export interface CrewStationPendingTarget {

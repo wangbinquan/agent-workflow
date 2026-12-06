@@ -146,7 +146,7 @@ export function mountClarifyRoutes(app: Hono, operations: CollaborationRouteOper
         throw new DomainError(
           'clarify-followup-unavailable',
           'Follow-up generation is not configured.',
-          503,
+          'unavailable',
         )
       // RFC-372 O8: accepted requests generate in the background (202); the
       // round detail reports their progress. A replayed request is already done.

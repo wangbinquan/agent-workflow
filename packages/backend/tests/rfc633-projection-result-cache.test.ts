@@ -278,7 +278,7 @@ describe('RFC-633 §6 / §7.1 — what a response may cover', () => {
     expect(error).toBeInstanceOf(ConflictError)
     expect(error).toMatchObject({
       code: OBSERVATION_NOT_COVERED_CODE,
-      status: 409,
+      category: 'conflict',
       details: { reason: 'retention', coverage: coverage(FLOOR) },
     })
   })

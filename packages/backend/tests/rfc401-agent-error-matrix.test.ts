@@ -44,6 +44,8 @@ import { commitResourcePackageForTest } from './helpers/resourcePackageApply'
 import { buildPackagePreview } from './helpers/resourcePackageProvider'
 import { composeStandaloneIntentApply } from './helpers/intentApply'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { HTTP_STATUS_BY_CATEGORY } from '@/platform/http/errorStatus'
+import type { AppErrorCategory } from '@/platform/errors/errorCategory'
 
 const OWNER = 'rfc401-owner'
 const OTHER = 'rfc401-other'
@@ -80,14 +82,17 @@ interface Projection {
 function project(error: unknown): Projection {
   const value = error as {
     code?: unknown
-    status?: unknown
+    category?: unknown
     message?: unknown
     details?: unknown
   }
   const details = value.details as { issues?: { rootAgentId?: unknown }[] } | undefined
   return {
     code: value.code,
-    status: value.status,
+    status:
+      value.category === undefined
+        ? undefined
+        : HTTP_STATUS_BY_CATEGORY[value.category as AppErrorCategory],
     message: value.message,
     details:
       details?.issues === undefined

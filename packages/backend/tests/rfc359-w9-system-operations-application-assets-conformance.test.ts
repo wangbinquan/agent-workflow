@@ -75,6 +75,7 @@ import { createTaskStatusCounts } from '@/modules/task-execution/composition'
 import { extractTarGz } from '@/platform/persistence/archive'
 import { DomainError } from '@/platform/errors/domainErrors'
 import { describeEachProvider } from './helpers/eachProvider'
+import { httpStatusOf } from '@/platform/http/errorStatus'
 
 const roots: string[] = []
 
@@ -222,7 +223,7 @@ describeEachProvider('RFC-359 W9 System Operations application-asset reads', (ha
     expect(thrown).toBeInstanceOf(DomainError)
     const domain = thrown as DomainError
     expect(domain.code).toBe('workflow-definition-corrupt')
-    expect(domain.status).toBe(422)
+    expect(httpStatusOf(domain)).toBe(422)
     expect(domain.details).toMatchObject({ workflowId: expect.any(String) })
     // 失败即失败:坏的那份绝不落一个半截 YAML。
     expect(existsSync(join(destination, '01ARZ3NDEKTSV4RRFFQ69G5FC1.yaml'))).toBe(false)

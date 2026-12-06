@@ -1,0 +1,628 @@
+// RFC-662 (RFC-294 W9-C, first step) — DomainError carries a transport-neutral
+// category; the HTTP status comes only from `platform/http/errorStatus.ts` (the table and its
+// two lookups) and is rendered by `platform/http/errorResponse.ts` (the Hono handler).
+//
+// Why this file exists: before RFC-662 `DomainError` took Hono's ContentfulStatusCode
+// (so domain / application depended on Hono through platform/errors, invisible to the
+// direct-import layer gates), and HTTP statuses lived in two tables (the DomainError
+// constructors and the UserAccessError kind table in the handler). This file locks:
+//   AC-1  platform/errors imports no `hono`; DomainError has no `status` member;
+//   AC-2  one category → HTTP status table in src/, and an exact set of its readers;
+//   AC-3  the census of every DomainError construction, mapped through the table, equals
+//         the oracle frozen from HEAD 45a816527's literal statuses (per code, per status,
+//         per site count) — the oracle is never derived from the new table;
+//   AC-4  the CrewStation helper wire keeps `status` and round-trips every category, the
+//         persisted repository-preparation receipt keeps `status` (rows of either release stay
+//         readable), and the handler / operation pipeline answer exactly as before. (The
+//         statistics worker's event carries the category: `rfc633-statistics-read-worker.test.ts`.)
+// Every structural rule runs its detector on a synthetic negative control first.
+
+import { describe, expect, test } from 'bun:test'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join, relative } from 'node:path'
+import ts from 'typescript'
+import { Hono } from 'hono'
+import { DrizzleQueryError } from 'drizzle-orm'
+import {
+  ConflictError,
+  DomainError,
+  ForbiddenError,
+  GoneError,
+  NotFoundError,
+  UnauthorizedError,
+  ValidationError,
+} from '@/platform/errors/domainErrors'
+import { APP_ERROR_CATEGORIES, type AppErrorCategory } from '@/platform/errors/errorCategory'
+import { errorHandler } from '@/platform/http/errorResponse'
+import {
+  categoryOfHttpStatus,
+  HTTP_STATUS_BY_CATEGORY,
+  httpStatusOf,
+} from '@/platform/http/errorStatus'
+import {
+  parseWorkspaceHelperOutcome,
+  workspaceHelperFailureOf,
+  workspaceHelperValue,
+} from '@/platform/crewstation/workspaceProtocol'
+import { invokeOperation, OperationContractViolation } from '@/platform/operations/invoke'
+import {
+  decodeWorkspacePreparationReceipt,
+  encodeWorkspacePreparationReceipt,
+} from '@/modules/source-control/infrastructure/workspaceMaterializer'
+import { defineQueryOperation } from '@/platform/operations/definitions'
+import { UserAccessError } from '@/modules/identity-access/domain/userAccessError'
+import { IllegalNodeRunTransition } from '@agent-workflow/shared'
+import { z } from 'zod'
+import {
+  censusOfSources,
+  censusOfTree,
+  oracleOf,
+  type CensusCounts,
+  type CensusOracle,
+} from './architecture/errorCategoryCensus'
+import oracle from './fixtures/rfc662-error-code-status-oracle.json'
+
+const SRC = join(import.meta.dir, '../src')
+const TABLE_FILE = 'platform/http/errorStatus.ts'
+const HANDLER_FILE = 'platform/http/errorResponse.ts'
+
+function sourcesUnder(root: string): Map<string, string> {
+  const out = new Map<string, string>()
+  const visit = (dir: string): void => {
+    for (const name of readdirSync(dir)) {
+      const path = join(dir, name)
+      if (statSync(path).isDirectory()) visit(path)
+      else if (path.endsWith('.ts') && !path.endsWith('.d.ts'))
+        out.set(relative(root, path), readFileSync(path, 'utf8'))
+    }
+  }
+  visit(root)
+  return out
+}
+const SOURCES = sourcesUnder(SRC)
+
+// --- AC-1 -------------------------------------------------------------------------------------------
+
+function honoImports(sources: ReadonlyMap<string, string>, prefix: string): string[] {
+  const hits: string[] = []
+  for (const [path, text] of sources) {
+    if (!path.startsWith(prefix)) continue
+    const sf = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
+    const visit = (node: ts.Node): void => {
+      const specifier =
+        (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier
+          ? (node.moduleSpecifier as ts.StringLiteral).text
+          : ts.isCallExpression(node) &&
+              node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+              node.arguments[0] &&
+              ts.isStringLiteral(node.arguments[0])
+            ? node.arguments[0].text
+            : ts.isImportTypeNode(node) &&
+                ts.isLiteralTypeNode(node.argument) &&
+                ts.isStringLiteral(node.argument.literal)
+              ? node.argument.literal.text
+              : null
+      if (specifier !== null && (specifier === 'hono' || specifier.startsWith('hono/')))
+        hits.push(`${path}: ${specifier}`)
+      ts.forEachChild(node, visit)
+    }
+    visit(sf)
+  }
+  return hits
+}
+
+function domainErrorStatusMembers(text: string): string[] {
+  const sf = ts.createSourceFile('domainErrors.ts', text, ts.ScriptTarget.Latest, true)
+  const hits: string[] = []
+  for (const statement of sf.statements) {
+    if (!ts.isClassDeclaration(statement) || statement.name?.text !== 'DomainError') continue
+    for (const member of statement.members) {
+      if (ts.isConstructorDeclaration(member)) {
+        for (const param of member.parameters)
+          if (param.name.getText(sf) === 'status') hits.push('constructor parameter status')
+      } else if (member.name?.getText(sf) === 'status') hits.push('member status')
+    }
+  }
+  return hits
+}
+
+test('corpus: every backend source file is scanned (an empty walk would pass every rule)', () => {
+  expect(SOURCES.size).toBeGreaterThanOrEqual(3500)
+})
+
+describe('AC-1: platform/errors is free of Hono and DomainError of HTTP statuses', () => {
+  test('negative controls: the detectors see an import of hono and a status member', () => {
+    const synthetic = new Map([
+      [
+        'platform/errors/x.ts',
+        "import type { ContentfulStatusCode } from 'hono/utils/http-status'",
+      ],
+      ['platform/errors/y.ts', "type S = import('hono').Context"],
+      ['platform/http/z.ts', "import type { ErrorHandler } from 'hono'"],
+    ])
+    expect(honoImports(synthetic, 'platform/errors/')).toEqual([
+      'platform/errors/x.ts: hono/utils/http-status',
+      'platform/errors/y.ts: hono',
+    ])
+    expect(
+      domainErrorStatusMembers(
+        'export class DomainError extends Error { constructor(readonly code: string, readonly status: number) { super(code) } }',
+      ),
+    ).toEqual(['constructor parameter status'])
+    expect(
+      domainErrorStatusMembers('export class DomainError extends Error { status = 400 }'),
+    ).toEqual(['member status'])
+  })
+
+  test('no file under platform/errors imports hono', () => {
+    // domainErrors, publicError and the category vocabulary (errorCategory).
+    expect([...SOURCES.keys()].filter((path) => path.startsWith('platform/errors/')).length).toBe(3)
+    expect(honoImports(SOURCES, 'platform/errors/')).toEqual([])
+  })
+
+  test('DomainError declares no status and carries its category at run time', () => {
+    expect(domainErrorStatusMembers(SOURCES.get('platform/errors/domainErrors.ts')!)).toEqual([])
+    const error = new DomainError('x', 'm', 'conflict')
+    expect(error).not.toHaveProperty('status')
+    expect(error.category).toBe('conflict')
+    // Compile-time half (tsgo): `status` is not a key of DomainError.
+    const noStatus: 'status' extends keyof DomainError ? never : true = true
+    expect(noStatus).toBe(true)
+  })
+})
+
+// --- AC-2 -------------------------------------------------------------------------------------------
+
+const CATEGORY_NAMES: ReadonlySet<string> = new Set(APP_ERROR_CATEGORIES)
+const isStatusLiteral = (node: ts.Node | undefined): boolean =>
+  node !== undefined &&
+  ts.isNumericLiteral(node) &&
+  Number(node.text) >= 100 &&
+  Number(node.text) <= 599
+
+/** Tables keyed by categories (or identity-access kinds) whose values are HTTP statuses. */
+function statusTables(sources: ReadonlyMap<string, string>): string[] {
+  const hits: string[] = []
+  for (const [path, text] of sources) {
+    if (!/\b[1-5]\d\d\b/.test(text)) continue
+    const sf = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)
+    const at = (node: ts.Node) =>
+      `${path}:${sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1}`
+    const visit = (node: ts.Node): void => {
+      if (ts.isObjectLiteralExpression(node)) {
+        const keyed = node.properties.filter(
+          (p): p is ts.PropertyAssignment =>
+            ts.isPropertyAssignment(p) &&
+            CATEGORY_NAMES.has(p.name.getText(sf).replace(/['"]/g, '')),
+        )
+        if (keyed.length >= 2 && keyed.every((p) => isStatusLiteral(p.initializer)))
+          hits.push(`${at(node)} object`)
+      }
+      if (
+        ts.isSwitchStatement(node) &&
+        /(?:^|\.)(?:category|kind)$/.test(node.expression.getText(sf))
+      ) {
+        const returnsStatus = node.caseBlock.clauses.some(
+          (clause) =>
+            ts.isCaseClause(clause) &&
+            ts.isStringLiteral(clause.expression) &&
+            CATEGORY_NAMES.has(clause.expression.text) &&
+            clause.statements.some(
+              (statement) =>
+                ts.isReturnStatement(statement) && isStatusLiteral(statement.expression),
+            ),
+        )
+        if (returnsStatus) hits.push(`${at(node)} switch`)
+      }
+      if (
+        ts.isConditionalExpression(node) &&
+        /(?:^|\.)(?:category|kind)\s*[!=]==/.test(node.condition.getText(sf)) &&
+        (isStatusLiteral(node.whenTrue) || isStatusLiteral(node.whenFalse))
+      )
+        hits.push(`${at(node)} conditional`)
+      ts.forEachChild(node, visit)
+    }
+    visit(sf)
+  }
+  return hits
+}
+
+/** Files that import the table / its two lookups (`errorStatus`) or the handler (`errorResponse`). */
+const TABLE_READERS: ReadonlySet<string> = new Set([
+  // the inbound adapters: REST mount and the in-process MCP / operation chain take the handler
+  'server.ts -> errorResponse',
+  'platform/operations/boundOperationInvoker.ts -> errorResponse',
+  'platform/http/errorResponse.ts -> errorStatus',
+  // formats that carry an HTTP status across a process or release boundary
+  'platform/crewstation/workspaceProtocol.ts -> errorStatus',
+  'modules/source-control/infrastructure/local/fileRepositoryPreparationEffects.ts -> errorStatus',
+  'modules/source-control/infrastructure/repositoryPreparationBridge.ts -> errorStatus',
+  // the 500 detail that embeds the attach error's established status
+  'modules/source-control/infrastructure/local/gitRepository.ts -> errorStatus',
+])
+
+function tableReaders(sources: ReadonlyMap<string, string>): string[] {
+  const out: string[] = []
+  for (const [path, text] of sources) {
+    if (path === TABLE_FILE) continue
+    for (const match of text.matchAll(
+      /from ['"](?:@\/platform\/http\/|(?:\.\.?\/)+(?:platform\/)?http\/|\.\/)(errorStatus|errorResponse)['"]/g,
+    ))
+      if (path.startsWith('platform/http/') || !match[0].includes("'./"))
+        out.push(`${path} -> ${match[1]}`)
+  }
+  return out.sort()
+}
+
+describe('AC-2: one category → HTTP status table', () => {
+  test('negative controls: an object, a switch and a conditional status table are seen', () => {
+    const synthetic = new Map([
+      ['modules/a/infrastructure/x.ts', "const S = { conflict: 409, 'not-found': 404 }"],
+      [
+        'modules/b/inbound/y.ts',
+        "function s(e: { kind: string }) { switch (e.kind) { case 'forbidden': return 403 } return 500 }",
+      ],
+      ['platform/z.ts', "const s = (e: { category: string }) => e.category === 'gone' ? 410 : 400"],
+      ['platform/ok.ts', "const fine = { conflict: 'conflict', 'not-found': 'not-found' }"],
+    ])
+    expect(statusTables(synthetic)).toEqual([
+      'modules/a/infrastructure/x.ts:1 object',
+      'modules/b/inbound/y.ts:1 switch',
+      'platform/z.ts:1 conditional',
+    ])
+    expect(
+      tableReaders(
+        new Map([
+          [
+            'modules/c/application/u.ts',
+            "import { httpStatusOf } from '@/platform/http/errorStatus'",
+          ],
+          [
+            'modules/d/inbound/v.ts',
+            "import { errorHandler } from '@/platform/http/errorResponse'",
+          ],
+        ]),
+      ),
+    ).toEqual([
+      'modules/c/application/u.ts -> errorStatus',
+      'modules/d/inbound/v.ts -> errorResponse',
+    ])
+  })
+
+  test('the only table is HTTP_STATUS_BY_CATEGORY, and it covers every category', () => {
+    expect(statusTables(SOURCES).map((hit) => hit.replace(/:\d+ /, ' '))).toEqual([
+      `${TABLE_FILE} object`,
+    ])
+    expect(Object.keys(HTTP_STATUS_BY_CATEGORY).sort()).toEqual([...APP_ERROR_CATEGORIES].sort())
+    expect(SOURCES.has(HANDLER_FILE)).toBe(true)
+  })
+
+  test('the table, its lookups and the handler have an exact set of readers', () => {
+    expect(tableReaders(SOURCES)).toEqual([...TABLE_READERS].sort())
+  })
+
+  test('the table keeps every established status (pinned literally, not derived)', () => {
+    expect(HTTP_STATUS_BY_CATEGORY).toEqual({
+      'invalid-request': 400,
+      unauthenticated: 401,
+      forbidden: 403,
+      'not-found': 404,
+      conflict: 409,
+      stale: 409,
+      gone: 410,
+      'payload-too-large': 413,
+      'unsupported-media-type': 415,
+      'range-not-satisfiable': 416,
+      validation: 422,
+      'rate-limited': 429,
+      internal: 500,
+      'upstream-failed': 502,
+      unavailable: 503,
+      'upstream-timeout': 504,
+    })
+  })
+})
+
+// --- AC-3 -------------------------------------------------------------------------------------------
+
+interface Drift {
+  readonly key: string
+  readonly expected: CensusCounts | undefined
+  readonly actual: CensusCounts | undefined
+}
+
+function driftOf(frozen: CensusOracle, now: CensusOracle): Drift[] {
+  const out: Drift[] = []
+  const same = (a: CensusCounts | undefined, b: CensusCounts | undefined) =>
+    JSON.stringify(a) === JSON.stringify(b)
+  for (const [key, expected] of Object.entries(frozen.codes))
+    if (!same(expected, now.codes[key])) out.push({ key, expected, actual: now.codes[key] })
+  for (const [key, expected] of Object.entries(frozen.dynamicCodes))
+    if (!same(expected, now.dynamicCodes[key]))
+      out.push({ key: `dynamic ${key}`, expected, actual: now.dynamicCodes[key] })
+  if (!same(frozen.passThrough, now.passThrough))
+    out.push({ key: 'pass-through', expected: frozen.passThrough, actual: now.passThrough })
+  return out
+}
+
+const toStatus = (value: string | number) => {
+  if (typeof value !== 'string' || !CATEGORY_NAMES.has(value))
+    throw new Error(`census: '${String(value)}' is not a category`)
+  return HTTP_STATUS_BY_CATEGORY[value as AppErrorCategory]
+}
+
+describe('AC-3: every DomainError keeps its HEAD status per code (oracle frozen from HEAD 45a816527)', () => {
+  const frozen = oracle as unknown as CensusOracle
+
+  test('negative control: one changed category at a single-status code and at a multi-status code is red', () => {
+    const swap = (path: string, from: string, to: string) => {
+      const sources = new Map(SOURCES)
+      const text = sources.get(path)!
+      expect(text.includes(from)).toBe(true)
+      sources.set(path, text.replace(from, to))
+      return driftOf(frozen, oracleOf(censusOfSources(sources, 'category'), toStatus)).map(
+        (d) => d.key,
+      )
+    }
+    expect(
+      swap(
+        'platform/crewstation/workspaceProtocol.ts',
+        "      'payload-too-large',",
+        "      'invalid-request',",
+      ),
+    ).toEqual(['hosted-command-input-too-large'])
+    // task-not-found is 404 × 56 and 409 × 2: one more 409 site changes the counts, not the set.
+    const sources = new Map(SOURCES)
+    const path = [...sources.keys()].find((p) =>
+      /new NotFoundError\(\s*'task-not-found'/.test(sources.get(p)!),
+    )!
+    sources.set(
+      path,
+      sources
+        .get(path)!
+        .replace(/new NotFoundError\(\s*'task-not-found'/, "new ConflictError('task-not-found'"),
+    )
+    expect(
+      driftOf(frozen, oracleOf(censusOfSources(sources, 'category'), toStatus)).map((d) => d.key),
+    ).toEqual(['task-not-found'])
+  })
+
+  test('the census maps every code to the frozen statuses', () => {
+    const census = censusOfTree(SRC, 'category')
+    // A site whose category is not a literal must be one of the frozen forwarding sites.
+    expect(driftOf(frozen, oracleOf(census, toStatus))).toEqual([])
+    expect(Object.keys(frozen.codes).length).toBe(1140)
+  })
+})
+
+// --- AC-4 -------------------------------------------------------------------------------------------
+
+describe('AC-4: cross-boundary formats and the rendered wire are unchanged', () => {
+  test('the CrewStation helper wire keeps status; every category round-trips to its status', () => {
+    for (const category of APP_ERROR_CATEGORIES) {
+      const failure = workspaceHelperFailureOf(new DomainError('c', 'm', category, { d: 1 }))
+      expect(failure).toEqual({
+        code: 'c',
+        message: 'm',
+        status: HTTP_STATUS_BY_CATEGORY[category],
+        details: { d: 1 },
+      })
+      const wire = parseWorkspaceHelperOutcome(JSON.stringify({ ok: false, error: failure }))
+      let thrown: unknown
+      try {
+        workspaceHelperValue(wire)
+      } catch (error) {
+        thrown = error
+      }
+      expect(thrown).toBeInstanceOf(DomainError)
+      expect(httpStatusOf(thrown as DomainError)).toBe(HTTP_STATUS_BY_CATEGORY[category])
+    }
+  })
+
+  test('the persisted preparation receipt keeps status: a HEAD-written failure row decodes to its category', () => {
+    const headRow = JSON.stringify({
+      version: 1,
+      error: {
+        code: 'cached-repo-has-references',
+        message: 'm',
+        status: 409,
+        details: { count: 1 },
+      },
+    })
+    const stored = encodeWorkspacePreparationReceipt(headRow)
+    expect(JSON.parse(stored).error.status).toBe(409)
+    const decoded = decodeWorkspacePreparationReceipt('task-1', stored)
+    expect(categoryOfHttpStatus(decoded.error!.status)).toBe('conflict')
+    // A row without the status field (a category-only format) is not this format.
+    expect(() =>
+      encodeWorkspacePreparationReceipt(
+        JSON.stringify({ version: 1, error: { code: 'c', message: 'm', category: 'conflict' } }),
+      ),
+    ).toThrow()
+  })
+
+  test('a helper status outside the table falls back by class (the declared difference)', () => {
+    expect(categoryOfHttpStatus(409)).toBe('conflict')
+    expect(categoryOfHttpStatus(412)).toBe('invalid-request')
+    expect(categoryOfHttpStatus(418)).toBe('invalid-request')
+    expect(categoryOfHttpStatus(507)).toBe('internal')
+    for (const status of new Set(Object.values(HTTP_STATUS_BY_CATEGORY)))
+      expect(HTTP_STATUS_BY_CATEGORY[categoryOfHttpStatus(status)]).toBe(status)
+  })
+
+  const render = async (error: unknown) => {
+    const app = new Hono()
+    app.get('/', () => {
+      throw error
+    })
+    app.onError(errorHandler)
+    const response = await app.request('/')
+    return { status: response.status, body: (await response.json()) as unknown }
+  }
+
+  test('errorHandler answers HEAD status and body for DomainError, subclasses, wrapped, account and lifecycle errors', async () => {
+    const cases: Array<[unknown, number, unknown]> = [
+      [
+        new DomainError('d', 'm', 'invalid-request', { x: 1 }),
+        400,
+        { ok: false, code: 'd', message: 'm', details: { x: 1 } },
+      ],
+      [
+        new UnauthorizedError(),
+        401,
+        { ok: false, code: 'unauthorized', message: 'missing or invalid token' },
+      ],
+      [new ForbiddenError(), 403, { ok: false, code: 'forbidden', message: 'forbidden' }],
+      [new NotFoundError('n', 'm'), 404, { ok: false, code: 'n', message: 'm' }],
+      [new ConflictError('c', 'm'), 409, { ok: false, code: 'c', message: 'm' }],
+      [new GoneError('g', 'm'), 410, { ok: false, code: 'g', message: 'm' }],
+      [new ValidationError('v', 'm'), 422, { ok: false, code: 'v', message: 'm' }],
+      [
+        new DrizzleQueryError('select 1', [], new ConflictError('w', 'm')),
+        409,
+        { ok: false, code: 'w', message: 'm' },
+      ],
+      // Two builder callbacks deep (implementation gate): unwrapped by platform/persistence/queryErrorCause.ts.
+      [
+        new DrizzleQueryError(
+          'select 2',
+          [],
+          new DrizzleQueryError('select 1', [], new UserAccessError('not-found', 'u2', 'm')),
+        ),
+        404,
+        { ok: false, code: 'u2', message: 'm' },
+      ],
+      [
+        new DrizzleQueryError('select 1', [], new Error('driver failed')),
+        500,
+        { ok: false, code: 'internal-error', message: 'internal server error' },
+      ],
+      [
+        new IllegalNodeRunTransition('done', 'mark-running'),
+        422,
+        {
+          ok: false,
+          code: 'illegal-node-run-transition',
+          message: "illegal node_run transition: from='done' via event='mark-running'",
+        },
+      ],
+      [
+        new UserAccessError('validation', 'u', 'm', { f: 1 }),
+        422,
+        { ok: false, code: 'u', message: 'm', details: { f: 1 } },
+      ],
+      [new UserAccessError('conflict', 'u', 'm'), 409, { ok: false, code: 'u', message: 'm' }],
+      [new UserAccessError('forbidden', 'u', 'm'), 403, { ok: false, code: 'u', message: 'm' }],
+      [new UserAccessError('not-found', 'u', 'm'), 404, { ok: false, code: 'u', message: 'm' }],
+      [
+        Object.assign(new Error('x'), { name: 'UserAccessError', kind: 'internal', code: 'c' }),
+        500,
+        { ok: false, code: 'internal-error', message: 'internal server error' },
+      ],
+      [
+        new Error('boom'),
+        500,
+        { ok: false, code: 'internal-error', message: 'internal server error' },
+      ],
+    ]
+    for (const [error, status, body] of cases) expect(await render(error)).toEqual({ status, body })
+  })
+
+  test('the operation pipeline admits a domain error by the public code its HEAD status gave', async () => {
+    const HEAD_CODE: Readonly<Record<AppErrorCategory, string>> = {
+      forbidden: 'forbidden',
+      'not-found': 'not-found',
+      conflict: 'conflict',
+      stale: 'conflict',
+      gone: 'conflict',
+      validation: 'validation-failed',
+      unavailable: 'unavailable',
+      'invalid-request': 'internal-error',
+      unauthenticated: 'internal-error',
+      'payload-too-large': 'internal-error',
+      'unsupported-media-type': 'internal-error',
+      'range-not-satisfiable': 'internal-error',
+      'rate-limited': 'internal-error',
+      internal: 'internal-error',
+      'upstream-failed': 'internal-error',
+      'upstream-timeout': 'internal-error',
+    }
+    for (const category of APP_ERROR_CATEGORIES) {
+      for (const declared of [
+        'forbidden',
+        'not-found',
+        'conflict',
+        'validation-failed',
+        'unavailable',
+        'internal-error',
+      ] as const) {
+        const thrown = new DomainError('probe', 'm', category)
+        const operation = defineQueryOperation({
+          id: 'rfc662.probe.v1',
+          summary: 'probe',
+          permissions: [],
+          publicReason: 'test-only fixture',
+          publicErrors: [declared],
+          inputSchema: z.object({}).strict(),
+          outputSchema: z.object({}).strict(),
+          invoke: () => {
+            throw thrown
+          },
+        })
+        const outcome = await invokeOperation(operation, {}, {}).catch((error: unknown) => error)
+        if (HEAD_CODE[category] === declared) expect(outcome).toBe(thrown)
+        else expect(outcome).toBeInstanceOf(OperationContractViolation)
+      }
+    }
+  })
+  // Implementation gate: before RFC-662 any thrown object with a numeric `status` was classified by it. A foreign error
+  // carrying a remote call's status (an outbound client error) still is; only DomainError moved to categories.
+  test('a foreign error with an HTTP status keeps its pre-RFC-662 classification', async () => {
+    const HEAD_FOREIGN: Readonly<Record<number, string>> = {
+      403: 'forbidden',
+      404: 'not-found',
+      409: 'conflict',
+      410: 'conflict',
+      412: 'resource-operation-stale',
+      422: 'validation-failed',
+      503: 'unavailable',
+      400: 'internal-error',
+      500: 'internal-error',
+    }
+    for (const [status, code] of Object.entries(HEAD_FOREIGN)) {
+      for (const declared of [code, 'internal-error'] as const) {
+        const thrown = Object.assign(new Error('remote refused'), { status: Number(status) })
+        const operation = defineQueryOperation({
+          id: 'rfc662.foreign.v1',
+          summary: 'probe',
+          permissions: [],
+          publicReason: 'test-only fixture',
+          publicErrors: [declared as 'internal-error'],
+          inputSchema: z.object({}).strict(),
+          outputSchema: z.object({}).strict(),
+          invoke: () => {
+            throw thrown
+          },
+        })
+        const outcome = await invokeOperation(operation, {}, {}).catch((error: unknown) => error)
+        expect([status, declared, outcome === thrown]).toEqual([
+          status,
+          declared,
+          declared === code,
+        ])
+      }
+    }
+  })
+})
+
+describe('readers of a `category` that is not the DomainError one', () => {
+  // RFC-662 design §0.5: `describeFailure` in the automatic database upgrade reads RFC-626's migration failure
+  // category. Before DomainError carried a `category`, a DomainError reaching it printed only its text; it still must.
+  test('the auto-upgrade failure text keeps DomainError categories out', () => {
+    const text = readFileSync(
+      join(SRC, 'modules/system-operations/application/epochSwitch/autoUpgrade.ts'),
+      'utf8',
+    )
+    expect(text).toMatch(/value instanceof DomainError\s*\?\s*undefined\s*:/)
+  })
+})

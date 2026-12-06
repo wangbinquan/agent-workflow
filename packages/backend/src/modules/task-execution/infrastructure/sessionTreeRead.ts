@@ -83,7 +83,7 @@ export async function getSessionTree(
     throw new DomainError(
       'node-kind-not-supported',
       `node '${run.nodeId}' (kind=${nodeKind}) does not produce an opencode session`,
-      410,
+      'gone',
     )
   }
 

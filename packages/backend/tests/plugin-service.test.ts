@@ -221,7 +221,7 @@ describeEachProvider('Plugin catalog behavior', (harness) => {
       const rejected = results.find(
         (result): result is PromiseRejectedResult => result.status === 'rejected',
       )
-      expect(rejected?.reason).toMatchObject({ code: 'plugin-name-in-use', status: 409 })
+      expect(rejected?.reason).toMatchObject({ code: 'plugin-name-in-use', category: 'conflict' })
     })
 
     test('install failure leaves no DB row', async () => {

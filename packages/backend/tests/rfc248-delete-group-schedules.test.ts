@@ -28,6 +28,7 @@ import {
   composeSqliteRepositoryWorkspaceStore,
   type RepositoryWorkspaceStore,
 } from '../src/modules/source-control/composition'
+import { httpStatusOf } from '@/platform/http/errorStatus'
 
 let db: PersistenceDb
 let store: RepositoryWorkspaceStore
@@ -91,7 +92,7 @@ describeEachProvider('RFC-248 #10 —— 删组 × 定时任务', (harness) => {
       caught = e as RepoGroupHasReferencesError
     }
     expect(caught).toBeInstanceOf(RepoGroupHasReferencesError)
-    expect(caught!.status).toBe(409)
+    expect(httpStatusOf(caught!)).toBe(409)
     expect(caught!.referencingSchedules).toEqual([{ id: sid, name: '每天审计' }])
     const { repoGroups } = tablesOf(db)
     // 组还在——拒绝必须是原子的，不能删一半。

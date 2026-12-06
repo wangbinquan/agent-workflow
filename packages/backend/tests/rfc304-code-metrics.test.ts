@@ -35,7 +35,7 @@ import { composeCodeCapabilityCodeHostPorts } from '@/bootstrap/codeCapabilityCo
 import { createCodeMetricsRead } from '../src/modules/code-capability/infrastructure/codeMetricsRead'
 import { mountCodeRoutes } from '../src/modules/code-capability/composition/routes'
 import { resetRouteMetaRegistry } from '../src/platform/http/routeRegistry'
-import { errorHandler } from '../src/platform/errors/domainErrors'
+import { errorHandler } from '../src/platform/http/errorResponse'
 
 const NOW = 1_700_000_000_000
 

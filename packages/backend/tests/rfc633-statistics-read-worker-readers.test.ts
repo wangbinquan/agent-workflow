@@ -167,7 +167,7 @@ describeEachProvider('RFC-633 statistics readers', (harness) => {
     ])
     for (const error of paused) {
       expect(isStatisticsUnavailable(error)).toBe(true)
-      expect(error).toMatchObject({ status: 503 })
+      expect(error).toMatchObject({ category: 'unavailable' })
     }
     readers.resume()
     expect(readers.state()).toEqual({ page: 'ready', jobs: 'ready' })

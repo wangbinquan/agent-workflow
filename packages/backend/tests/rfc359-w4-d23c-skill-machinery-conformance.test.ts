@@ -136,7 +136,7 @@ describeEachProvider('RFC-359 W4-D23c —— 技能崩溃安全机器在两个�
     await seed(harness.db, appHome, 'dup-name')
     // SQLite 看 errno、PostgreSQL 看 SQLSTATE；分类错了这里会是 500 而不是 409。
     await expect(seed(harness.db, appHome, 'dup-name')).rejects.toMatchObject({
-      status: 409,
+      category: 'conflict',
       code: 'skill-name-in-use',
     })
     const { skillOperationLocks } = tablesOf(harness.db),

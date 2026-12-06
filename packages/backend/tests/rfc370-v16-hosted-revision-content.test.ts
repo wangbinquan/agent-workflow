@@ -94,7 +94,7 @@ describe('RFC-370 §10 V16 hosted revision content', () => {
     expect(await content.presence()).toBe('absent')
     await expect(content.changes({ from: 'base' })).rejects.toMatchObject({
       code: 'task-worktree-missing',
-      status: 410,
+      category: 'gone',
     })
     expect(await content.readWorktree({ path: 'a.ts', maxBytes: 100 })).toEqual({ kind: 'absent' })
     expect(calls).toEqual([])
@@ -190,7 +190,7 @@ describe('RFC-370 §10 V16 hosted revision content', () => {
     })
     await expect(content.presence()).rejects.toMatchObject({
       code: 'workspace-predates-code-review',
-      status: 410,
+      category: 'gone',
     })
     await expect(
       content.readRevision({ rev: 'base', paths: ['a.ts', 'b.ts'], maxBytes: 100 }),

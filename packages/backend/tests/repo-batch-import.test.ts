@@ -155,7 +155,7 @@ describeEachProvider('startBatchImport (RFC-033-T2)', (harness) => {
     const h = makeHarness(harness.db)
     const resolver = stubResolver(h, (url) => {
       if (url === 'https://h/b.git') {
-        throw new DomainError('repo-clone-failed', `git clone failed: ${url}`, 400)
+        throw new DomainError('repo-clone-failed', `git clone failed: ${url}`, 'invalid-request')
       }
       return undefined
     })

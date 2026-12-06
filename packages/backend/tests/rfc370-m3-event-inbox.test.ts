@@ -48,7 +48,7 @@ import {
 import { createWebhookDeliveryPersistence } from '@/modules/integration/infrastructure/webhookDeliveryPersistence'
 import { createWebhookDeliveryQueries } from '@/modules/integration/infrastructure/webhookDeliveryQueries'
 import { codeHostEventCatalogJson } from '@/modules/integration/public/events'
-import { errorHandler } from '@/platform/errors/domainErrors'
+import { errorHandler } from '@/platform/http/errorResponse'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createTaskTriggerQueries } from '@/modules/task-execution/infrastructure/taskTriggerQueries'
 import { createTaskMembershipProbe } from '@/modules/collaboration/infrastructure/taskMembershipProbe'
@@ -392,7 +392,10 @@ test('the envelope tolerates new CrewStation fields and still validates every fi
   const refusal = (value: unknown, headers = headersOf(delivery)) =>
     caught(() => inboundCrewStationDelivery(value, headers, [source]))
   const { traceId: _traceId, ...withoutTrace } = delivery
-  expect(refusal(withoutTrace)).toMatchObject({ status: 400, code: 'invalid-event-delivery' })
+  expect(refusal(withoutTrace)).toMatchObject({
+    category: 'invalid-request',
+    code: 'invalid-event-delivery',
+  })
   expect(refusal({ ...delivery, payload: [1, 2] })).toMatchObject({
     code: 'invalid-event-delivery',
   })
@@ -400,7 +403,7 @@ test('the envelope tolerates new CrewStation fields and still validates every fi
     code: 'invalid-event-delivery',
   })
   expect(refusal(delivery, { ...headersOf(delivery), attempt: '2' })).toMatchObject({
-    status: 400,
+    category: 'invalid-request',
     code: 'event-header-envelope-conflict',
   })
   expect(refusal(delivery)).toBeUndefined()
@@ -433,7 +436,7 @@ test('routing freezes sorted targets with their channels, or names why it cannot
   })
   expect(routeCrewStationEvent(delivery, [])).toEqual({
     kind: 'unroutable',
-    status: 422,
+    category: 'validation',
     code: 'unknown-producer-or-event-binding',
   })
   expect(routeCrewStationEvent({ ...delivery, eventType: 'gitlab.push' }, [source])).toMatchObject({
@@ -448,7 +451,11 @@ test('routing freezes sorted targets with their channels, or names why it cannot
       },
       [source],
     ),
-  ).toEqual({ kind: 'unroutable', status: 400, code: 'event-payload-family-conflict' })
+  ).toEqual({
+    kind: 'unroutable',
+    category: 'invalid-request',
+    code: 'event-payload-family-conflict',
+  })
 })
 
 describeEachProvider('RFC-370 permanent CS inbox', (harness) => {
@@ -658,11 +665,11 @@ describeEachProvider('RFC-370 permanent CS inbox', (harness) => {
     await f.receive(f.delivery)
     const changed = { ...f.delivery, payload: { ...f.delivery.payload, changed: true } }
     await expect(f.receive(changed)).rejects.toMatchObject({
-      status: 409,
+      category: 'conflict',
       code: 'event-identity-content-conflict',
     })
     await expect(f.receive({ ...changed, deliveryId: Bun.randomUUIDv7() })).rejects.toMatchObject({
-      status: 409,
+      category: 'conflict',
     })
     const { csEventInbox, csEventRoutes, csEventTargets, webhookDeliveries } = tablesOf(harness.db)
     expect((await harness.db.select().from(csEventInbox))[0]?.conflicts).toBe(1)
@@ -674,7 +681,7 @@ describeEachProvider('RFC-370 permanent CS inbox', (harness) => {
   test('an unroutable first sighting stores nothing; a frozen event stays accepted after its source leaves the configuration', async () => {
     const f = await setup()
     await expect(f.receive(f.delivery, [])).rejects.toMatchObject({
-      status: 422,
+      category: 'validation',
       code: 'unknown-producer-or-event-binding',
     })
     const { csEventInbox, csEventRoutes, csEventTargets } = tablesOf(harness.db)

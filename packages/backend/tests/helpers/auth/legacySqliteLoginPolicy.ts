@@ -39,7 +39,7 @@ function missingPolicy(): never {
   throw new DomainError(
     'auth-login-policy-missing',
     'authentication policy singleton is missing',
-    500,
+    'internal',
   )
 }
 

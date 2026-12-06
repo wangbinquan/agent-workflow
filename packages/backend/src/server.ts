@@ -130,7 +130,7 @@ import {
   mountWorkgroupTaskLaunchRoutes,
   mountWorktreeFilesRoutes,
 } from '@/modules/task-execution/composition'
-import { errorHandler } from '@/platform/errors/domainErrors'
+import { errorHandler } from '@/platform/http/errorResponse'
 import { createLogger } from '@/platform/logging/logger'
 
 export type IntegrationTriggerIdentityAccess = IdentityAccessRuntime & {

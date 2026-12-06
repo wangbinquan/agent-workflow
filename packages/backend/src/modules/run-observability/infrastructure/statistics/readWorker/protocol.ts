@@ -4,14 +4,15 @@
 //   Worker answers `ready` once its connection is open and its ports are built.
 // - `call` names a port and a method of the ports `buildStatisticsReadPorts` builds and carries the
 //   method's arguments; the Worker answers each call by its id, one call at a time, with `result`
-//   (the method's value) or `error` (a code, a name and a message, and the HTTP status of a domain
-//   error). An `error` without an id is the Worker's own failure: the supervisor replaces it.
+//   (the method's value) or `error` (a code, a name and a message, and the category of a domain
+//   error, RFC-662). An `error` without an id is the Worker's own failure: the supervisor replaces it.
 // - `close` closes the connection; the Worker answers `closed` and ends.
 //
 // Only the envelope is validated here. Arguments and results are the ports' structured-cloneable
 // data and stay as they are.
 
 import { z } from 'zod'
+import { APP_ERROR_CATEGORIES } from '@/platform/errors/errorCategory'
 
 export const STATISTICS_READ_PROTOCOL_VERSION = 1 as const
 
@@ -64,8 +65,8 @@ export const StatisticsReadEventSchema = z.discriminatedUnion('type', [
       code: z.string().min(1).max(128),
       name: z.string().min(1).max(128),
       message: z.string().max(2_000),
-      /** The HTTP status of a domain error; null for any other error. */
-      status: z.number().int().min(100).max(599).nullable(),
+      /** The category of a domain error; null for any other error. */
+      category: z.enum(APP_ERROR_CATEGORIES).nullable(),
       /** A domain error's details, when they could be cloned. */
       details: z.unknown().optional(),
     })

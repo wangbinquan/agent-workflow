@@ -252,10 +252,11 @@ export const RFC575_MOVED: ReadonlyArray<
       'UnauthorizedError',
       'ValidationError',
       'diagnosticTextOf',
-      'errorHandler',
       'staleConflictError',
     ],
-    ['../logging/logger', 'drizzle-orm', 'hono', 'hono/utils/http-status'],
+    // RFC-662: the Hono handler left for platform/http/errorResponse.ts; the error family names only its category,
+    // from the vocabulary's own file (`platform/errors/errorCategory.ts`).
+    ['./errorCategory'],
   ],
   [
     'util/hash',

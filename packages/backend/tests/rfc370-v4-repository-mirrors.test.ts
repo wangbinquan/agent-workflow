@@ -47,7 +47,8 @@ import {
   startBatchImport,
 } from '../src/modules/source-control/infrastructure/local/repositoryBatchImport'
 import { createRepoGroup } from '../src/modules/source-control/application/repositoryGroups'
-import { DomainError, errorHandler } from '../src/platform/errors/domainErrors'
+import { DomainError } from '../src/platform/errors/domainErrors'
+import { errorHandler } from '../src/platform/http/errorResponse'
 import { runGit } from '../src/platform/execution/local/gitProcess'
 import { describeEachProvider } from './helpers/eachProvider'
 
@@ -127,7 +128,7 @@ describe('RFC-370 V17 repository remote command', () => {
       (caught: unknown) => caught,
     )
     expect(error).toBeInstanceOf(DomainError)
-    expect(error).toMatchObject({ code: 'repo-remote-unreadable', status: 502 })
+    expect(error).toMatchObject({ code: 'repo-remote-unreadable', category: 'upstream-failed' })
   })
 
   test('the command refuses a credential-bearing URL without echoing it', async () => {
@@ -135,7 +136,10 @@ describe('RFC-370 V17 repository remote command', () => {
       { method: 'refs', url: 'https://alice:s3cr3t-token@example.test/acme/app.git' },
       root,
     ).catch((caught: unknown) => caught)
-    expect(error).toMatchObject({ code: 'repo-url-requires-platform-credentials', status: 400 })
+    expect(error).toMatchObject({
+      code: 'repo-url-requires-platform-credentials',
+      category: 'invalid-request',
+    })
     expect(
       JSON.stringify({ message: (error as Error).message, ...(error as object) }),
     ).not.toContain('s3cr3t-token')
@@ -169,7 +173,11 @@ function fakeRemote(calls: string[][]): RepositoryRemoteEffects {
     verify: async (url) => {
       calls.push(['verify', url])
       if (url.includes('unreachable'))
-        throw new DomainError('repo-remote-unreadable', 'the remote could not be read', 502)
+        throw new DomainError(
+          'repo-remote-unreadable',
+          'the remote could not be read',
+          'upstream-failed',
+        )
       return { defaultBranch: 'trunk' }
     },
   }
@@ -246,7 +254,7 @@ describeEachProvider('RFC-370 V17 hosted repository mirrors', (harness) => {
     expect(await store.listCachedRepos()).toEqual([])
     await expect(mirrors.refs('nope')).rejects.toMatchObject({
       code: 'cached-repo-not-found',
-      status: 404,
+      category: 'not-found',
     })
   })
 

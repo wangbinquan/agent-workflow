@@ -21,8 +21,10 @@ import {
 } from '@/modules/source-control/infrastructure/local/repositoryIntrospection'
 import type { RepositoryMirrors } from '@/modules/source-control/application/ports/repositoryMirrors'
 import { mountRepoRoutes } from '@/modules/source-control/inbound/http/repoRoutes'
-import { DomainError, errorHandler } from '@/platform/errors/domainErrors'
+import { DomainError } from '@/platform/errors/domainErrors'
+import { errorHandler } from '@/platform/http/errorResponse'
 import { importEdges, sourceUnit } from './architecture/census'
+import { httpStatusOf } from '@/platform/http/errorStatus'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = resolve(import.meta.dir, '..', 'src')
@@ -148,7 +150,7 @@ describe('RFC-446 —— ?path= 读取（createKnownPathRepositoryReads）', () 
       return [MIRROR]
     })
     const refused = await rejectionOf(() => reads.refs(ELSEWHERE))
-    expect([refused.code, refused.status, refused.message]).toEqual([
+    expect([refused.code, httpStatusOf(refused), refused.message]).toEqual([
       'repo-path-unknown',
       422,
       'path is not a known cached repository',

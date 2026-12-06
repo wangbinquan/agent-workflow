@@ -660,7 +660,7 @@ describeEachProvider('RFC-633 statistic jobs — frames for the watchers', (harn
     })
     await expect(uncoveredJobs.request(ADMIN, WINDOW)).rejects.toMatchObject({
       code: OBSERVATION_NOT_COVERED_CODE,
-      status: 409,
+      category: 'conflict',
     })
 
     // 2. Explicit `force: true` starts a new job immediately even within the 10s refresh window.

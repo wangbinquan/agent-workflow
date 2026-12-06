@@ -1,0 +1,3581 @@
+{
+  "note": "RFC-662: frozen from HEAD 45a816527 by tests/architecture/errorCategoryCensus.ts in status mode; never regenerated from HTTP_STATUS_BY_CATEGORY.",
+  "source": "45a816527",
+  "codes": {
+    "account-disabled": {
+      "403": 1
+    },
+    "account-subject-unavailable": {
+      "403": 1
+    },
+    "acl-invalid": {
+      "422": 3
+    },
+    "acl-missing-refs": {
+      "422": 7
+    },
+    "acl-resource-mismatch": {
+      "409": 2
+    },
+    "acl-revision-conflict": {
+      "409": 3
+    },
+    "acl-user-invalid": {
+      "422": 2
+    },
+    "action-template-archived": {
+      "422": 1
+    },
+    "action-template-capability-invalid": {
+      "422": 1
+    },
+    "action-template-capability-required": {
+      "422": 1
+    },
+    "action-template-draft-invalid": {
+      "422": 1
+    },
+    "action-template-draft-not-json": {
+      "422": 1
+    },
+    "action-template-name-conflict": {
+      "409": 1
+    },
+    "action-template-name-empty": {
+      "422": 1
+    },
+    "action-template-not-found": {
+      "404": 1,
+      "422": 1
+    },
+    "action-template-publish-blocked": {
+      "422": 1
+    },
+    "adapter-technical-details-forbidden": {
+      "403": 1
+    },
+    "agent-delete-invalid": {
+      "422": 1
+    },
+    "agent-dependency-cycle": {
+      "400": 1,
+      "422": 1
+    },
+    "agent-dependency-not-found": {
+      "400": 3,
+      "422": 1
+    },
+    "agent-dependency-self": {
+      "400": 1,
+      "422": 1
+    },
+    "agent-dependency-still-referenced": {
+      "409": 1
+    },
+    "agent-id-mismatch": {
+      "409": 2
+    },
+    "agent-import-invalid": {
+      "422": 1
+    },
+    "agent-in-use": {
+      "409": 1
+    },
+    "agent-invalid": {
+      "422": 3
+    },
+    "agent-launch-invalid": {
+      "422": 10
+    },
+    "agent-launching": {
+      "409": 1
+    },
+    "agent-name-in-use": {
+      "409": 3
+    },
+    "agent-not-found": {
+      "404": 13
+    },
+    "agent-rename-invalid": {
+      "422": 2
+    },
+    "agent-resources-invalid": {
+      "422": 1
+    },
+    "agent-scheduled-referenced": {
+      "409": 1
+    },
+    "agent-tasks-active": {
+      "409": 1
+    },
+    "alert-already-resolved": {
+      "409": 1
+    },
+    "alert-not-found": {
+      "404": 1
+    },
+    "alert-not-on-task": {
+      "404": 1
+    },
+    "anchor-empty-selection": {
+      "422": 1
+    },
+    "anchor-selection-not-found": {
+      "422": 1
+    },
+    "assignment-empty": {
+      "422": 1
+    },
+    "assignment-not-found": {
+      "404": 1
+    },
+    "assignment-ref-missing": {
+      "422": 2
+    },
+    "assignment-scope-invalid": {
+      "422": 2
+    },
+    "assignment-scope-taken": {
+      "409": 1
+    },
+    "assignments-removed": {
+      "422": 2
+    },
+    "auth-login-policy-missing": {
+      "500": 1
+    },
+    "automation-policy-publish-blocked": {
+      "422": 1
+    },
+    "backup-archive-unavailable": {
+      "409": 2
+    },
+    "backup-credentialed-path": {
+      "409": 2
+    },
+    "backup-in-progress": {
+      "409": 1
+    },
+    "backup-invalid": {
+      "422": 1
+    },
+    "backup-not-found": {
+      "404": 1
+    },
+    "backup-not-ready": {
+      "409": 2
+    },
+    "backup-restore-source-protected": {
+      "409": 1
+    },
+    "baseline-reader-not-wired": {
+      "422": 1
+    },
+    "batch-empty": {
+      "400": 1
+    },
+    "batch-not-found": {
+      "404": 2
+    },
+    "batch-request-invalid": {
+      "422": 1
+    },
+    "batch-too-large": {
+      "400": 1
+    },
+    "bootstrap-admin-invalid": {
+      "422": 1
+    },
+    "bootstrap-admin-required": {
+      "403": 3,
+      "409": 1
+    },
+    "bootstrap-already-complete": {
+      "409": 1
+    },
+    "bootstrap-daemon-required": {
+      "403": 2
+    },
+    "branch-port-not-declared": {
+      "422": 1
+    },
+    "builtin-agent-id-collision": {
+      "409": 4
+    },
+    "builtin-readonly": {
+      "403": 4
+    },
+    "builtin-workflow-definition-invalid": {
+      "409": 5
+    },
+    "builtin-workflow-id-collision": {
+      "409": 1
+    },
+    "bundle-apply-failed-replay": {
+      "409": 1
+    },
+    "bundle-apply-unsettled": {
+      "409": 3
+    },
+    "bundle-builtin-missing": {
+      "422": 5
+    },
+    "bundle-overwrite-not-owned": {
+      "422": 1
+    },
+    "bundle-ref-invalid": {
+      "422": 1
+    },
+    "bundle-target-invalid": {
+      "422": 1
+    },
+    "cached-repo-credential-unavailable": {
+      "409": 2
+    },
+    "cached-repo-default-branch-unavailable": {
+      "409": 1
+    },
+    "cached-repo-has-references": {
+      "409": 1
+    },
+    "cached-repo-id-required": {
+      "422": 1
+    },
+    "cached-repo-identity-mismatch": {
+      "409": 1
+    },
+    "cached-repo-identity-race": {
+      "409": 1
+    },
+    "cached-repo-legacy-url-escrow-invalid": {
+      "500": 2
+    },
+    "cached-repo-legacy-url-escrow-key-unavailable": {
+      "500": 1
+    },
+    "cached-repo-not-found": {
+      "404": 7
+    },
+    "call-row-finalized": {
+      "409": 2
+    },
+    "call-target-method-required": {
+      "422": 1
+    },
+    "call-target-repo-unresolved": {
+      "404": 1
+    },
+    "cancel-transition-starved": {
+      "409": 1
+    },
+    "capability-template-builtin": {
+      "422": 1
+    },
+    "capability-template-invalid": {
+      "422": 2
+    },
+    "capability-template-name-taken": {
+      "409": 3
+    },
+    "capability-template-no-upstream": {
+      "422": 1
+    },
+    "capability-template-not-found": {
+      "404": 2,
+      "422": 1
+    },
+    "capability-template-scripts-forbidden": {
+      "403": 2
+    },
+    "capability-template-upstream-gone": {
+      "422": 1
+    },
+    "change-password-invalid": {
+      "422": 1
+    },
+    "child-collaborator-owner-missing": {
+      "409": 1
+    },
+    "child-materialized-space-invalid": {
+      "422": 1
+    },
+    "clarify-already-answered": {
+      "409": 1
+    },
+    "clarify-answer-malformed": {
+      "422": 1
+    },
+    "clarify-answers-invalid": {
+      "422": 1
+    },
+    "clarify-answers-not-array": {
+      "422": 1
+    },
+    "clarify-confirmation-required": {
+      "409": 1
+    },
+    "clarify-convergence-conflict": {
+      "409": 2
+    },
+    "clarify-convergence-stale": {
+      "409": 3
+    },
+    "clarify-decision-conflict": {
+      "409": 2
+    },
+    "clarify-decision-stale": {
+      "409": 1
+    },
+    "clarify-directive-invalid": {
+      "422": 1
+    },
+    "clarify-draft-invalid": {
+      "422": 1
+    },
+    "clarify-followup-busy": {
+      "409": 3
+    },
+    "clarify-followup-canceled": {
+      "409": 2
+    },
+    "clarify-followup-closed": {
+      "409": 3
+    },
+    "clarify-followup-context-too-large": {
+      "422": 1
+    },
+    "clarify-followup-invalid": {
+      "409": 1,
+      "422": 2
+    },
+    "clarify-followup-mode": {
+      "409": 1
+    },
+    "clarify-followup-request-conflict": {
+      "409": 2
+    },
+    "clarify-followup-stale": {
+      "409": 2
+    },
+    "clarify-followup-unavailable": {
+      "503": 1
+    },
+    "clarify-iteration-mismatch": {
+      "409": 1
+    },
+    "clarify-list-query-invalid": {
+      "422": 1
+    },
+    "clarify-node-run-not-parkable": {
+      "422": 1
+    },
+    "clarify-question-already-sealed": {
+      "409": 1
+    },
+    "clarify-question-ambiguous": {
+      "409": 1
+    },
+    "clarify-question-ids-requires-defer": {
+      "422": 1
+    },
+    "clarify-question-not-found": {
+      "404": 3
+    },
+    "clarify-question-set-changed": {
+      "409": 2
+    },
+    "clarify-questions-malformed": {
+      "422": 1
+    },
+    "clarify-quick-finalize-incomplete": {
+      "409": 1
+    },
+    "clarify-resubmit-requires-defer": {
+      "422": 1
+    },
+    "clarify-round-not-awaiting": {
+      "409": 1
+    },
+    "clarify-round-not-found": {
+      "404": 8
+    },
+    "clarify-round-terminal": {
+      "409": 2
+    },
+    "clarify-seal-empty": {
+      "422": 1
+    },
+    "clarify-session-not-found": {
+      "404": 1
+    },
+    "clarify-task-not-found": {
+      "422": 1
+    },
+    "code-delivery-filter-required": {
+      "422": 1
+    },
+    "code-host-author-forbidden": {
+      "403": 1
+    },
+    "code-host-base-url-invalid": {
+      "422": 1
+    },
+    "code-host-connection-invalid": {
+      "422": 2
+    },
+    "code-host-not-configured": {
+      "404": 1,
+      "422": 1
+    },
+    "code-host-provider-unknown": {
+      "404": 2
+    },
+    "code-host-push-credential-invalid": {
+      "422": 2
+    },
+    "code-host-push-credential-rate-limited": {
+      "429": 1
+    },
+    "code-host-push-credential-stale": {
+      "409": 8
+    },
+    "code-host-repository-url-prefix-invalid": {
+      "422": 1
+    },
+    "code-host-repository-url-prefixes-unsupported": {
+      "422": 1
+    },
+    "code-host-tls-option-unsupported": {
+      "422": 1
+    },
+    "code-host-token-required": {
+      "422": 1
+    },
+    "code-host-transport-mapping-invalid": {
+      "422": 2
+    },
+    "code-host-transport-rebind-confirmation-required": {
+      "409": 2
+    },
+    "code-intel-missing-params": {
+      "422": 1
+    },
+    "code-limit-invalid": {
+      "422": 2
+    },
+    "code-rounds-invalid": {
+      "422": 1
+    },
+    "code-window-invalid": {
+      "422": 1
+    },
+    "commit-tree-failed": {
+      "500": 1
+    },
+    "committed-event-retry-conflict": {
+      "409": 1
+    },
+    "concurrent-merge-state-transition": {
+      "409": 3
+    },
+    "concurrent-node-run-transition": {
+      "409": 2
+    },
+    "concurrent-task-transition": {
+      "409": 7
+    },
+    "config-invalid": {
+      "422": 2
+    },
+    "confirm-required": {
+      "422": 2
+    },
+    "custom-event-source-draft-changed": {
+      "409": 1
+    },
+    "custom-event-source-fixture-failed": {
+      "422": 1
+    },
+    "custom-event-source-not-found": {
+      "404": 3
+    },
+    "custom-event-source-retired": {
+      "409": 3
+    },
+    "cutover-adopt-rejected": {
+      "409": 1
+    },
+    "cutover-phase-invalid": {
+      "409": 1
+    },
+    "cutover-repo-binding-missing": {
+      "422": 1
+    },
+    "cutover-rollback-after-flip": {
+      "409": 1
+    },
+    "delete-confirm-mismatch": {
+      "422": 6
+    },
+    "delete-confirm-required": {
+      "422": 6
+    },
+    "development-adapter-content-invalid": {
+      "422": 1
+    },
+    "development-adapter-contract-violation": {
+      "422": 1
+    },
+    "development-adapter-name-taken": {
+      "409": 2
+    },
+    "development-adapter-not-found": {
+      "422": 3
+    },
+    "development-adapter-purpose-immutable": {
+      "422": 1
+    },
+    "development-adapter-purpose-required": {
+      "422": 1
+    },
+    "development-effect-illegal-transition": {
+      "422": 1
+    },
+    "development-effect-not-found": {
+      "422": 1
+    },
+    "digital-employee-publish-blocked": {
+      "422": 1
+    },
+    "distill-job-not-failed": {
+      "409": 1
+    },
+    "distill-job-not-found": {
+      "404": 2
+    },
+    "distill-job-not-pending": {
+      "409": 1
+    },
+    "doc-version-body-missing": {
+      "404": 1
+    },
+    "doc-version-not-found": {
+      "404": 4
+    },
+    "dw-generated-def-invalid": {
+      "409": 1
+    },
+    "dw-generated-def-stale": {
+      "409": 1
+    },
+    "dw-no-generated-workflow": {
+      "409": 1
+    },
+    "email-taken": {
+      "409": 2
+    },
+    "employee-adapter-binding-invalid": {
+      "422": 1
+    },
+    "employee-adapter-binding-unavailable": {
+      "422": 1
+    },
+    "employee-adapter-bindings-incomplete": {
+      "422": 1
+    },
+    "employee-adapter-bindings-invalid": {
+      "422": 1
+    },
+    "employee-adapter-purpose-mismatch": {
+      "422": 1
+    },
+    "employee-adapter-revision-archived": {
+      "422": 1
+    },
+    "employee-adapter-revision-not-visible": {
+      "422": 1
+    },
+    "employee-adapter-revision-unavailable": {
+      "422": 1
+    },
+    "employee-attention-contract-invalid": {
+      "422": 1
+    },
+    "employee-attention-not-found": {
+      "404": 1
+    },
+    "employee-case-cursor-invalid": {
+      "422": 1
+    },
+    "employee-case-metering-invalid": {
+      "409": 1,
+      "422": 1
+    },
+    "employee-case-metering-overflow": {
+      "409": 1
+    },
+    "employee-case-not-blocked": {
+      "409": 1
+    },
+    "employee-case-not-found": {
+      "404": 9
+    },
+    "employee-case-observer-read-only": {
+      "403": 1
+    },
+    "employee-case-state-invalid": {
+      "422": 1
+    },
+    "employee-case-subject-conflict": {
+      "409": 1
+    },
+    "employee-case-terminal": {
+      "409": 1
+    },
+    "employee-channel-child-conflict": {
+      "409": 1
+    },
+    "employee-channel-not-found": {
+      "404": 1
+    },
+    "employee-channel-result-missing": {
+      "422": 1
+    },
+    "employee-channel-result-unmatched": {
+      "422": 1
+    },
+    "employee-collaboration-ancestry-invalid": {
+      "422": 2
+    },
+    "employee-collaboration-binding-duplicate": {
+      "422": 1
+    },
+    "employee-collaboration-binding-invalid": {
+      "422": 1
+    },
+    "employee-collaboration-binding-unavailable": {
+      "422": 1
+    },
+    "employee-collaboration-contract-invalid": {
+      "422": 1
+    },
+    "employee-collaboration-contract-unavailable": {
+      "422": 1
+    },
+    "employee-collaboration-group-incomplete": {
+      "422": 1
+    },
+    "employee-collaboration-join-inconsistent": {
+      "422": 1
+    },
+    "employee-collaboration-member-unmatched": {
+      "422": 2
+    },
+    "employee-collaboration-plan-invalid": {
+      "422": 1
+    },
+    "employee-collaboration-quorum-invalid": {
+      "422": 1
+    },
+    "employee-collaboration-result-event-unavailable": {
+      "422": 1
+    },
+    "employee-collaboration-scope-unavailable": {
+      "422": 1
+    },
+    "employee-collaboration-target-duplicate": {
+      "422": 1
+    },
+    "employee-collaboration-target-unavailable": {
+      "422": 2
+    },
+    "employee-context-contract-invalid": {
+      "422": 1
+    },
+    "employee-context-create-conflict": {
+      "409": 2
+    },
+    "employee-context-patch-duplicate": {
+      "422": 2
+    },
+    "employee-context-revision-conflict": {
+      "409": 2
+    },
+    "employee-context-type-mismatch": {
+      "422": 1
+    },
+    "employee-continuation-capability-disabled": {
+      "422": 1
+    },
+    "employee-continuation-invalid": {
+      "422": 1
+    },
+    "employee-continuation-state-invalid": {
+      "422": 1
+    },
+    "employee-definition-not-found": {
+      "404": 8
+    },
+    "employee-definition-unavailable": {
+      "422": 3
+    },
+    "employee-effect-outside-closure": {
+      "422": 1
+    },
+    "employee-execution-policy-not-found": {
+      "404": 1
+    },
+    "employee-external-context-conflict": {
+      "409": 1
+    },
+    "employee-initial-case-contract-invalid": {
+      "422": 1
+    },
+    "employee-intake-advanced-option-unknown": {
+      "422": 1
+    },
+    "employee-intake-collaborator-actor-required": {
+      "422": 1
+    },
+    "employee-intake-contract-unavailable": {
+      "422": 1
+    },
+    "employee-intake-kind-incompatible": {
+      "422": 1
+    },
+    "employee-intake-kind-unsupported": {
+      "422": 1
+    },
+    "employee-intake-option-incompatible": {
+      "422": 1
+    },
+    "employee-intake-option-unknown": {
+      "422": 1
+    },
+    "employee-intake-target-incompatible": {
+      "422": 1
+    },
+    "employee-intake-working-branch-invalid": {
+      "422": 1
+    },
+    "employee-invocation-idempotency-conflict": {
+      "409": 1
+    },
+    "employee-invocation-not-found": {
+      "404": 1
+    },
+    "employee-invoked-case-contract-invalid": {
+      "422": 1
+    },
+    "employee-job-template-adapter-bindings-incomplete": {
+      "422": 2
+    },
+    "employee-job-template-bindings-incomplete": {
+      "422": 2
+    },
+    "employee-job-template-invalid": {
+      "422": 3
+    },
+    "employee-job-template-not-found": {
+      "404": 5
+    },
+    "employee-ordered-dispatch-collaboration-missing": {
+      "422": 1
+    },
+    "employee-ordered-dispatch-definition-mismatch": {
+      "422": 1
+    },
+    "employee-ordered-dispatch-destination-invalid": {
+      "422": 2
+    },
+    "employee-ordered-dispatch-duplicate": {
+      "422": 1
+    },
+    "employee-ordered-dispatch-invalid": {
+      "422": 1
+    },
+    "employee-ordered-dispatch-missing": {
+      "422": 1
+    },
+    "employee-ordered-dispatch-tool-incompatible": {
+      "422": 1
+    },
+    "employee-ordered-dispatch-tool-invalid": {
+      "422": 3
+    },
+    "employee-ordered-dispatch-tool-missing": {
+      "422": 1
+    },
+    "employee-output-envelope-identity-mismatch": {
+      "422": 1
+    },
+    "employee-platform-tool-readonly": {
+      "409": 1
+    },
+    "employee-policy-preview-invalid": {
+      "422": 7
+    },
+    "employee-policy-preview-stale": {
+      "409": 2
+    },
+    "employee-policy-upgrade-not-safe": {
+      "409": 1
+    },
+    "employee-program-artifact-unavailable": {
+      "409": 1
+    },
+    "employee-reaction-access-mismatch": {
+      "409": 1
+    },
+    "employee-reaction-admission-hash-mismatch": {
+      "409": 1
+    },
+    "employee-reaction-admission-mismatch": {
+      "409": 1
+    },
+    "employee-reaction-claim-not-advancing": {
+      "409": 1
+    },
+    "employee-reaction-claim-stale": {
+      "409": 1
+    },
+    "employee-reaction-dispatch-lost": {
+      "409": 2
+    },
+    "employee-reaction-lane-order-invalid": {
+      "422": 1
+    },
+    "employee-reaction-launch-identity-drift": {
+      "409": 1
+    },
+    "employee-reaction-retry-stale": {
+      "409": 1
+    },
+    "employee-reaction-round-not-found": {
+      "404": 1
+    },
+    "employee-reaction-round-stale": {
+      "409": 1
+    },
+    "employee-ref-malformed": {
+      "422": 2
+    },
+    "employee-runtime-codec-not-found": {
+      "404": 1
+    },
+    "employee-task-name-required": {
+      "422": 1
+    },
+    "employee-terminal-kind-invalid": {
+      "422": 2
+    },
+    "employee-tool-binding-invalid": {
+      "422": 4
+    },
+    "employee-tool-binding-unavailable": {
+      "422": 2
+    },
+    "employee-tool-bindings-incomplete": {
+      "422": 1
+    },
+    "employee-tool-contract-invalid": {
+      "422": 1
+    },
+    "employee-tool-dispatch-capability-required": {
+      "422": 1
+    },
+    "employee-tool-dispatch-classifier-invalid": {
+      "422": 1
+    },
+    "employee-tool-dispatch-routes-required": {
+      "422": 1
+    },
+    "employee-tool-dispatch-routes-unexpected": {
+      "422": 1
+    },
+    "employee-tool-not-found": {
+      "404": 4
+    },
+    "employee-tool-role-invalid": {
+      "422": 1
+    },
+    "employee-tool-slot-selection-invalid": {
+      "422": 1
+    },
+    "employee-type-not-found": {
+      "404": 3
+    },
+    "employee-type-ref-invalid": {
+      "422": 3
+    },
+    "employee-type-revision-drift": {
+      "409": 1
+    },
+    "employee-type-revision-not-executable": {
+      "409": 1
+    },
+    "employee-type-unavailable": {
+      "422": 2
+    },
+    "employee-upgrade-required": {
+      "422": 1
+    },
+    "employee-upload-artifact-missing": {
+      "422": 1
+    },
+    "employee-upload-claim-conflict": {
+      "409": 2
+    },
+    "employee-upload-duplicate": {
+      "409": 1
+    },
+    "employee-upload-empty": {
+      "422": 1
+    },
+    "employee-upload-not-claimable": {
+      "409": 1
+    },
+    "employee-upload-not-found": {
+      "404": 2
+    },
+    "employee-upload-too-large": {
+      "422": 2
+    },
+    "employee-work-contract-missing": {
+      "409": 1
+    },
+    "employee-work-item-does-not-accept-tools": {
+      "409": 1
+    },
+    "employee-work-item-not-found": {
+      "404": 2
+    },
+    "employee-work-scope-unavailable": {
+      "422": 1
+    },
+    "employee-work-start-invalid": {
+      "422": 1
+    },
+    "entry-ids-required": {
+      "422": 2
+    },
+    "event-automation-intent-conflict": {
+      "409": 1
+    },
+    "event-automation-receipt-conflict": {
+      "409": 1
+    },
+    "event-body-too-large": {
+      "413": 1
+    },
+    "event-delivery-lease-lost": {
+      "409": 2
+    },
+    "event-delivery-not-found": {
+      "404": 1
+    },
+    "event-header-envelope-conflict": {
+      "400": 1
+    },
+    "event-identity-content-conflict": {
+      "409": 1
+    },
+    "event-payload-family-conflict": {
+      "400": 1
+    },
+    "event-repository-instance-conflict": {
+      "400": 1
+    },
+    "event-response-contract-missing": {
+      "422": 1
+    },
+    "event-response-event-not-public": {
+      "422": 1
+    },
+    "event-response-owner-invalid": {
+      "422": 2
+    },
+    "event-response-rule-invalid": {
+      "422": 1
+    },
+    "event-response-rule-not-found": {
+      "404": 4
+    },
+    "event-response-template-ref-invalid": {
+      "422": 1
+    },
+    "event-response-trigger-context-missing": {
+      "422": 1
+    },
+    "event-routing-facts-invalid": {
+      "422": 1
+    },
+    "event-routing-subscription-duplicate": {
+      "422": 1
+    },
+    "event-routing-subscription-inactive": {
+      "422": 1
+    },
+    "event-routing-subscription-mismatch": {
+      "422": 1
+    },
+    "event-source-mismatch": {
+      "422": 1
+    },
+    "event-source-not-found": {
+      "404": 2
+    },
+    "event-source-not-observable": {
+      "422": 1
+    },
+    "event-source-retired": {
+      "409": 1
+    },
+    "event-subject-type-invalid": {
+      "422": 2
+    },
+    "event-subscription-not-found": {
+      "404": 1
+    },
+    "event-trigger-parameters-missing": {
+      "422": 1
+    },
+    "event-trigger-parameters-undeclared": {
+      "422": 1
+    },
+    "event-type-not-found": {
+      "404": 3
+    },
+    "events-limit-invalid": {
+      "422": 1
+    },
+    "events-since-invalid": {
+      "422": 1
+    },
+    "evidence-blob-missing": {
+      "404": 3
+    },
+    "evidence-not-collected": {
+      "404": 1
+    },
+    "execution-contract-duplicate": {
+      "409": 1
+    },
+    "execution-contract-not-found": {
+      "404": 1
+    },
+    "execution-contract-ref-invalid": {
+      "422": 1
+    },
+    "execution-contract-registration-ref-mismatch": {
+      "409": 1
+    },
+    "execution-invoker-unsupported": {
+      "422": 1
+    },
+    "execution-ref-mismatch": {
+      "422": 4
+    },
+    "execution-standby": {
+      "503": 9
+    },
+    "file-content-binary": {
+      "415": 2
+    },
+    "file-content-missing-path": {
+      "422": 1
+    },
+    "file-content-oversized": {
+      "413": 2
+    },
+    "file-content-path-escapes": {
+      "422": 1
+    },
+    "file-content-repo-not-found": {
+      "404": 1
+    },
+    "file-content-repo-required": {
+      "422": 1
+    },
+    "file-content-side-invalid": {
+      "422": 1
+    },
+    "file-symbols-missing-path": {
+      "422": 1
+    },
+    "file-symbols-not-found": {
+      "404": 2
+    },
+    "file-symbols-oversized": {
+      "413": 2
+    },
+    "file-symbols-path-escapes": {
+      "422": 1
+    },
+    "file-symbols-repo-not-found": {
+      "404": 1
+    },
+    "file-symbols-repo-required": {
+      "422": 1
+    },
+    "forbidden": {
+      "403": 15
+    },
+    "fusion-forbidden": {
+      "409": 4
+    },
+    "fusion-invalid": {
+      "422": 1
+    },
+    "fusion-memory-forbidden": {
+      "409": 1
+    },
+    "fusion-memory-not-approved": {
+      "409": 1
+    },
+    "fusion-not-applying": {
+      "409": 3
+    },
+    "fusion-not-awaiting": {
+      "409": 5
+    },
+    "fusion-not-found": {
+      "404": 4
+    },
+    "fusion-precondition-legacy": {
+      "409": 2
+    },
+    "fusion-precondition-stale": {
+      "409": 6
+    },
+    "fusion-proposal-invalid": {
+      "422": 2
+    },
+    "fusion-proposal-missing": {
+      "409": 1
+    },
+    "fusion-provenance-quarantined": {
+      "409": 1
+    },
+    "fusion-reject-invalid": {
+      "422": 1
+    },
+    "fusion-skill-forbidden": {
+      "409": 3
+    },
+    "fusion-skill-unversioned": {
+      "409": 1
+    },
+    "fusion-terminal": {
+      "409": 2
+    },
+    "fusion-workspace-path-invalid": {
+      "422": 2
+    },
+    "git-identity-snapshot-invalid": {
+      "409": 1
+    },
+    "git-ls-files-failed": {
+      "500": 1
+    },
+    "graph-action-anchor-missing": {
+      "422": 1
+    },
+    "graph-action-not-found": {
+      "404": 1
+    },
+    "graph-action-not-retryable": {
+      "409": 1
+    },
+    "graph-basis-content-missing": {
+      "404": 1
+    },
+    "graph-basis-invalid": {
+      "422": 1
+    },
+    "graph-basis-not-found": {
+      "404": 1
+    },
+    "graph-basis-stale": {
+      "409": 2
+    },
+    "graph-change-identity-invalid": {
+      "422": 1
+    },
+    "graph-change-source-removed": {
+      "422": 1
+    },
+    "graph-change-sources-immutable": {
+      "422": 1
+    },
+    "graph-clarification-round-open": {
+      "409": 1
+    },
+    "graph-clarification-source-missing": {
+      "422": 1
+    },
+    "graph-design-content-missing": {
+      "404": 1
+    },
+    "graph-design-invalid": {
+      "422": 1
+    },
+    "graph-design-not-found": {
+      "404": 2
+    },
+    "graph-design-revision-conflict": {
+      "409": 4
+    },
+    "graph-design-revision-not-found": {
+      "404": 1
+    },
+    "graph-evidence-content-missing": {
+      "404": 1
+    },
+    "graph-evidence-not-found": {
+      "404": 1
+    },
+    "graph-implementation-not-approved": {
+      "422": 1
+    },
+    "graph-limitation-review-candidate-mismatch": {
+      "409": 1
+    },
+    "graph-limitation-review-implementation-missing": {
+      "422": 1
+    },
+    "graph-limitation-review-implementation-not-latest": {
+      "409": 1
+    },
+    "graph-limitation-review-limitations-empty": {
+      "422": 1
+    },
+    "graph-limitation-review-proposal-invalid": {
+      "422": 1
+    },
+    "graph-proposal-already-decided": {
+      "409": 3
+    },
+    "graph-proposal-content-missing": {
+      "404": 2
+    },
+    "graph-proposal-not-found": {
+      "404": 3
+    },
+    "graph-request-invalid": {
+      "422": 2
+    },
+    "graph-request-reused-with-different-input": {
+      "409": 3
+    },
+    "graph-review-case-mismatch": {
+      "422": 1
+    },
+    "graph-review-evidence-conflict": {
+      "409": 1
+    },
+    "graph-review-host-busy": {
+      "409": 1
+    },
+    "graph-review-no-longer-valid": {
+      "409": 1
+    },
+    "graph-review-output-not-authoritative": {
+      "422": 1
+    },
+    "graph-review-receipt-mismatch": {
+      "422": 1
+    },
+    "graph-review-withdrawal-required": {
+      "409": 1
+    },
+    "graph-reviewed-basis-missing": {
+      "404": 1
+    },
+    "graph-source-not-authoritative": {
+      "422": 1
+    },
+    "graph-view-not-found": {
+      "404": 2
+    },
+    "hash-object-failed": {
+      "500": 2
+    },
+    "history-only": {
+      "409": 2
+    },
+    "hosted-backup-worktrees-unsupported": {
+      "422": 1
+    },
+    "hosted-capability-unavailable": {
+      "503": 1
+    },
+    "hosted-command-input-too-large": {
+      "413": 1
+    },
+    "hosted-database-write-unavailable": {
+      "503": 1
+    },
+    "hosted-task-image-unvalidated": {
+      "503": 1
+    },
+    "hosted-task-image-upgrade-failed": {
+      "502": 1
+    },
+    "hosted-task-image-upgrade-pending": {
+      "503": 1
+    },
+    "hosted-task-image-upgrade-timeout": {
+      "504": 2
+    },
+    "hosted-task-quota-exhausted": {
+      "429": 1
+    },
+    "hosted-workspace-provisioning-timeout": {
+      "504": 2
+    },
+    "hosted-workspace-unavailable": {
+      "503": 1
+    },
+    "human-gate-idempotency-conflict": {
+      "409": 3
+    },
+    "human-gate-operation-conflict": {
+      "409": 3
+    },
+    "human-gate-operation-stale": {
+      "409": 3
+    },
+    "identity-already-linked": {
+      "409": 2
+    },
+    "identity-not-found": {
+      "404": 1
+    },
+    "identity-unlink-disabled": {
+      "403": 1
+    },
+    "illegal-node-run-transition": {
+      "409": 2
+    },
+    "illegal-task-transition": {
+      "409": 5
+    },
+    "import-ref-ambiguous": {
+      "409": 1
+    },
+    "import-ref-selection-stale": {
+      "409": 1
+    },
+    "import-ref-unresolved": {
+      "422": 3
+    },
+    "intent-apply-failed-replay": {
+      "409": 1
+    },
+    "intent-apply-in-flight": {
+      "409": 1
+    },
+    "intent-apply-unsettled": {
+      "409": 3
+    },
+    "intent-approval-stale": {
+      "409": 3
+    },
+    "intent-baseline-stale": {
+      "409": 4
+    },
+    "intent-budget-exhausted": {
+      "409": 1
+    },
+    "intent-changeset-invalid": {
+      "422": 1
+    },
+    "intent-checkpoint-stale": {
+      "409": 1
+    },
+    "intent-context-stale": {
+      "409": 3
+    },
+    "intent-current-action-invalid": {
+      "409": 7
+    },
+    "intent-current-action-stale": {
+      "409": 4
+    },
+    "intent-draft-hash-mismatch": {
+      "409": 2
+    },
+    "intent-draft-invalid": {
+      "422": 1
+    },
+    "intent-draft-not-found": {
+      "404": 1
+    },
+    "intent-draft-superseded": {
+      "409": 3
+    },
+    "intent-foreign-modify-forbidden": {
+      "422": 1
+    },
+    "intent-invalid": {
+      "422": 18
+    },
+    "intent-iteration-stale": {
+      "409": 1
+    },
+    "intent-message-empty": {
+      "422": 1
+    },
+    "intent-mount-exists": {
+      "409": 1
+    },
+    "intent-mount-not-found": {
+      "404": 1,
+      "422": 1
+    },
+    "intent-mutation-conflict": {
+      "409": 2
+    },
+    "intent-op-canonical-invalid": {
+      "422": 1
+    },
+    "intent-ref-unknown": {
+      "422": 3
+    },
+    "intent-rename-unsupported": {
+      "422": 5
+    },
+    "intent-reservation-invalid": {
+      "409": 1
+    },
+    "intent-retry-stale": {
+      "409": 2
+    },
+    "intent-secret-required": {
+      "422": 1
+    },
+    "intent-secret-value-forbidden": {
+      "422": 1
+    },
+    "intent-session-archived": {
+      "409": 4
+    },
+    "intent-session-not-found": {
+      "404": 21
+    },
+    "intent-slot-unknown": {
+      "422": 1
+    },
+    "intent-slot-value-invalid": {
+      "422": 1
+    },
+    "intent-target-not-mounted": {
+      "422": 1
+    },
+    "intent-turn-in-flight": {
+      "409": 11
+    },
+    "intent-turn-not-found": {
+      "404": 3
+    },
+    "intent-turn-runtime-session-changed": {
+      "409": 1
+    },
+    "intent-turn-session-not-applicable": {
+      "410": 1
+    },
+    "intent-working-set-applying": {
+      "409": 1
+    },
+    "intent-working-set-contradiction": {
+      "422": 1
+    },
+    "intent-working-set-not-failed": {
+      "409": 1
+    },
+    "intent-working-set-not-found": {
+      "404": 2
+    },
+    "intent-working-set-pending": {
+      "409": 1
+    },
+    "intent-working-set-stale": {
+      "409": 2
+    },
+    "internal-source-conflict": {
+      "422": 1
+    },
+    "invalid_cursor": {
+      "422": 1
+    },
+    "invalid_query": {
+      "422": 1
+    },
+    "invalid-body": {
+      "422": 11
+    },
+    "invalid-bool-query": {
+      "422": 1
+    },
+    "invalid-collaborator": {
+      "422": 3
+    },
+    "invalid-event-delivery": {
+      "400": 1
+    },
+    "invalid-event-json": {
+      "400": 1
+    },
+    "invalid-event-source-token": {
+      "401": 1
+    },
+    "invalid-filter": {
+      "422": 13
+    },
+    "invalid-json": {
+      "422": 4
+    },
+    "invalid-price": {
+      "422": 1
+    },
+    "invalid-query": {
+      "422": 3
+    },
+    "iso-snapshot-failed": {
+      "500": 5
+    },
+    "iso-worktree-add-failed": {
+      "500": 1
+    },
+    "iso-worktree-reset-failed": {
+      "500": 1
+    },
+    "legacy-mission-admission-retired": {
+      "409": 1
+    },
+    "login-invalid": {
+      "422": 1
+    },
+    "login-policy-invalid": {
+      "422": 1
+    },
+    "manual-question-body-required": {
+      "422": 1
+    },
+    "manual-question-body-too-long": {
+      "422": 1
+    },
+    "manual-question-target-invalid": {
+      "422": 1
+    },
+    "manual-question-target-never-run": {
+      "422": 2
+    },
+    "manual-question-target-required": {
+      "422": 1
+    },
+    "manual-question-title-required": {
+      "422": 1
+    },
+    "manual-question-title-too-long": {
+      "422": 1
+    },
+    "manual-question-workgroup-member-target": {
+      "422": 1
+    },
+    "materialize-failed": {
+      "500": 10
+    },
+    "mcp-config-invalid": {
+      "422": 2
+    },
+    "mcp-delete-invalid": {
+      "422": 1
+    },
+    "mcp-disabled": {
+      "422": 3
+    },
+    "mcp-invalid": {
+      "422": 2
+    },
+    "mcp-name-in-use": {
+      "409": 3
+    },
+    "mcp-not-found": {
+      "404": 11,
+      "422": 1
+    },
+    "mcp-probe-invalid": {
+      "422": 1
+    },
+    "mcp-rename-invalid": {
+      "422": 1
+    },
+    "mcp-row-corrupt": {
+      "422": 1
+    },
+    "mcp-still-referenced": {
+      "409": 1
+    },
+    "mcp-surface-disabled": {
+      "403": 1
+    },
+    "mcp-test-cleanup-incomplete": {
+      "409": 2
+    },
+    "mcp-test-cleanup-quarantined": {
+      "409": 1
+    },
+    "mcp-test-idempotency-mismatch": {
+      "409": 4
+    },
+    "mcp-test-invalid": {
+      "422": 4
+    },
+    "mcp-test-message-empty": {
+      "422": 1
+    },
+    "mcp-test-message-too-large": {
+      "422": 1
+    },
+    "mcp-test-runtime-disabled": {
+      "422": 2
+    },
+    "mcp-test-runtime-not-found": {
+      "422": 2
+    },
+    "mcp-test-runtime-session-changed": {
+      "409": 4
+    },
+    "mcp-test-runtime-unsupported": {
+      "422": 5
+    },
+    "mcp-test-service-disposed": {
+      "409": 1
+    },
+    "mcp-test-service-stopping": {
+      "409": 1
+    },
+    "mcp-test-session-exists": {
+      "409": 1
+    },
+    "mcp-test-session-expired": {
+      "409": 1
+    },
+    "mcp-test-session-not-found": {
+      "404": 6
+    },
+    "mcp-test-session-not-ready": {
+      "409": 1
+    },
+    "mcp-test-session-stale": {
+      "409": 3
+    },
+    "mcp-test-session-version-stale": {
+      "409": 1
+    },
+    "mcp-test-turn-limit": {
+      "409": 1
+    },
+    "mcp-test-turn-not-current": {
+      "409": 1
+    },
+    "mcp-test-turn-not-found": {
+      "404": 4
+    },
+    "mcp-type-immutable": {
+      "422": 1
+    },
+    "members-invalid": {
+      "422": 2
+    },
+    "members-user-invalid": {
+      "422": 2
+    },
+    "memory-move-status-forbidden": {
+      "409": 1
+    },
+    "memory-not-candidate": {
+      "409": 1
+    },
+    "memory-not-found": {
+      "404": 11
+    },
+    "memory-scope-forbidden": {
+      "403": 3
+    },
+    "memory-scope-move-required": {
+      "422": 1
+    },
+    "memory-scope-target-not-found": {
+      "404": 2
+    },
+    "memory-terminal-status": {
+      "409": 1
+    },
+    "merge-tree-failed": {
+      "500": 2
+    },
+    "mission-cursor-invalid": {
+      "422": 1
+    },
+    "mission-effects-unsettled": {
+      "409": 1
+    },
+    "mission-employee-not-pinned": {
+      "409": 1
+    },
+    "mission-input-invalid": {
+      "422": 1
+    },
+    "mission-limit-invalid": {
+      "422": 1
+    },
+    "mission-not-found": {
+      "404": 12
+    },
+    "mission-occ-revision-conflict": {
+      "409": 2
+    },
+    "mission-raw-statuses-invalid": {
+      "422": 1
+    },
+    "mission-statuses-invalid": {
+      "422": 1
+    },
+    "mission-uploads-not-accepted": {
+      "422": 1
+    },
+    "mission-view-invalid": {
+      "422": 1
+    },
+    "mr-binding-unresolved": {
+      "409": 1
+    },
+    "mr-observe-unavailable": {
+      "409": 1
+    },
+    "mr-owned-by-another-mission": {
+      "409": 1
+    },
+    "narrative-not-found": {
+      "404": 1
+    },
+    "narrative-nothing-to-narrate": {
+      "409": 1
+    },
+    "narrative-scope-invalid": {
+      "422": 2
+    },
+    "no-change-gate-not-pending": {
+      "422": 1
+    },
+    "no-change-transition-refused": {
+      "409": 2
+    },
+    "no-change-uploads-pending": {
+      "422": 1
+    },
+    "node-kind-not-supported": {
+      "410": 2
+    },
+    "node-run-envelope-unavailable": {
+      "409": 1
+    },
+    "node-run-node-mismatch": {
+      "409": 1
+    },
+    "node-run-not-found": {
+      "404": 21
+    },
+    "node-run-task-mismatch": {
+      "409": 1
+    },
+    "not-asking-node": {
+      "422": 1
+    },
+    "not-found": {
+      "404": 5
+    },
+    "not-task-member": {
+      "403": 7
+    },
+    "npm-unavailable": {
+      "422": 2
+    },
+    "observation-not-found": {
+      "404": 1
+    },
+    "observation-statistics-unavailable": {
+      "503": 1
+    },
+    "observation-unit-is-host-task": {
+      "409": 1
+    },
+    "observation-unsupported": {
+      "422": 1
+    },
+    "observer-event-type-invalid": {
+      "422": 1
+    },
+    "observer-source-mismatch": {
+      "422": 1
+    },
+    "observer-subject-out-of-batch": {
+      "422": 1
+    },
+    "oidc-password-managed": {
+      "403": 2
+    },
+    "oidc-profile-names-missing": {
+      "409": 1
+    },
+    "oidc-provider-invalid": {
+      "422": 2
+    },
+    "oidc-provider-not-found": {
+      "404": 3
+    },
+    "old-password-mismatch": {
+      "403": 1
+    },
+    "old-password-required": {
+      "422": 1
+    },
+    "owner-inactive": {
+      "422": 1
+    },
+    "package-builtin-missing": {
+      "422": 1
+    },
+    "package-closure-changed": {
+      "409": 2
+    },
+    "package-decision-duplicate": {
+      "422": 1
+    },
+    "package-decision-invalid": {
+      "422": 2
+    },
+    "package-decision-missing": {
+      "422": 1
+    },
+    "package-decision-not-allowed": {
+      "422": 1
+    },
+    "package-decision-unconfirmed": {
+      "422": 5
+    },
+    "package-duplicate-resource-name": {
+      "422": 1
+    },
+    "package-export-ref-unavailable": {
+      "422": 4
+    },
+    "package-external-unresolved": {
+      "422": 1
+    },
+    "package-format-unsupported": {
+      "422": 1
+    },
+    "package-human-mapping-ambiguous": {
+      "422": 1
+    },
+    "package-human-mapping-duplicate": {
+      "422": 1
+    },
+    "package-human-mapping-invalid": {
+      "422": 1
+    },
+    "package-human-mapping-missing": {
+      "422": 2
+    },
+    "package-human-mapping-required": {
+      "422": 1
+    },
+    "package-human-mapping-unconfirmed": {
+      "422": 1
+    },
+    "package-invalid": {
+      "422": 42
+    },
+    "package-preview-expired": {
+      "409": 1
+    },
+    "package-preview-token-invalid": {
+      "422": 8
+    },
+    "package-privileged-node-forbidden": {
+      "422": 2
+    },
+    "package-resource-snapshot-invalid": {
+      "422": 2
+    },
+    "package-root-changed": {
+      "409": 4
+    },
+    "package-root-unresolved": {
+      "422": 3
+    },
+    "package-secret-input-invalid": {
+      "422": 6
+    },
+    "package-secret-input-unconfirmed": {
+      "422": 1
+    },
+    "package-secret-manifest-invalid": {
+      "422": 13
+    },
+    "package-secret-placeholder-remains": {
+      "422": 1
+    },
+    "package-selected-target-changed": {
+      "409": 1
+    },
+    "package-selected-target-gone": {
+      "409": 1
+    },
+    "package-unlisted-entry": {
+      "422": 1
+    },
+    "package-write-forbidden": {
+      "422": 1
+    },
+    "parent-node-run-not-found": {
+      "404": 1
+    },
+    "parent-task-not-found": {
+      "404": 1
+    },
+    "password-login-disabled": {
+      "403": 2
+    },
+    "password-login-requires-enabled-oidc": {
+      "409": 1
+    },
+    "pat-invalid": {
+      "422": 1
+    },
+    "pat-scope-ungrantable": {
+      "422": 1
+    },
+    "path-absolute": {
+      "422": 1
+    },
+    "path-backslash": {
+      "422": 1
+    },
+    "path-empty": {
+      "422": 1
+    },
+    "path-required": {
+      "422": 1
+    },
+    "path-traversal": {
+      "422": 3
+    },
+    "pipeline-evidence-file-not-found": {
+      "404": 1
+    },
+    "pipeline-manifest-invalid": {
+      "404": 3
+    },
+    "plantuml-source-required": {
+      "400": 1
+    },
+    "plantuml-source-too-large": {
+      "413": 2
+    },
+    "platform-workspace-path-unsafe": {
+      "409": 3
+    },
+    "platform-workspace-root-occupied": {
+      "422": 2
+    },
+    "plugin-delete-invalid": {
+      "422": 1
+    },
+    "plugin-disabled": {
+      "422": 1
+    },
+    "plugin-file-not-found": {
+      "422": 1
+    },
+    "plugin-install-failed": {
+      "422": 10
+    },
+    "plugin-install-timeout": {
+      "422": 1
+    },
+    "plugin-invalid": {
+      "422": 2
+    },
+    "plugin-name-in-use": {
+      "409": 2
+    },
+    "plugin-not-found": {
+      "404": 7
+    },
+    "plugin-operation-invalid": {
+      "422": 2
+    },
+    "plugin-operation-unsupported": {
+      "422": 1
+    },
+    "plugin-rename-invalid": {
+      "422": 1
+    },
+    "plugin-row-corrupt": {
+      "422": 1
+    },
+    "plugin-still-referenced": {
+      "409": 1
+    },
+    "policy-content-invalid": {
+      "422": 1
+    },
+    "port-artifact-bad-item": {
+      "422": 1
+    },
+    "port-artifact-missing": {
+      "404": 1
+    },
+    "port-not-found": {
+      "404": 1
+    },
+    "postgresql-restore-generation-mismatch": {
+      "409": 1
+    },
+    "postgresql-restore-operation-mismatch": {
+      "409": 1
+    },
+    "postgresql-restore-target-not-empty": {
+      "409": 1
+    },
+    "probe-not-found": {
+      "404": 1
+    },
+    "profile-invalid": {
+      "422": 1
+    },
+    "protected-launch-invoker-invalid": {
+      "422": 1
+    },
+    "protected-launch-snapshot-mismatch": {
+      "422": 1
+    },
+    "provider-config-changed": {
+      "409": 1
+    },
+    "question-dispatch-conflict": {
+      "409": 1
+    },
+    "question-set-not-pending": {
+      "422": 1
+    },
+    "range-invalid": {
+      "422": 1
+    },
+    "range-not-satisfiable": {
+      "416": 2
+    },
+    "repair-option-not-implemented": {
+      "422": 1
+    },
+    "repair-option-rule-mismatch": {
+      "422": 1
+    },
+    "repair-preflight-stale": {
+      "409": 6
+    },
+    "repo-cache-corrupt": {
+      "409": 1
+    },
+    "repo-cache-locked": {
+      "504": 1
+    },
+    "repo-cache-not-fetched-yet": {
+      "409": 1
+    },
+    "repo-clone-failed": {
+      "400": 1,
+      "500": 1
+    },
+    "repo-fetch-failed": {
+      "502": 2
+    },
+    "repo-file-source-unreachable": {
+      "400": 1
+    },
+    "repo-group-cycle": {
+      "422": 1
+    },
+    "repo-group-directory-occupied": {
+      "422": 3
+    },
+    "repo-group-empty": {
+      "422": 3
+    },
+    "repo-group-has-references": {
+      "409": 1
+    },
+    "repo-group-invalid": {
+      "422": 3
+    },
+    "repo-group-materialize-failed": {
+      "422": 1
+    },
+    "repo-group-member-not-found": {
+      "422": 2
+    },
+    "repo-group-members-retired": {
+      "422": 1
+    },
+    "repo-group-mount-occupied": {
+      "422": 1
+    },
+    "repo-group-name-conflict": {
+      "409": 3
+    },
+    "repo-group-not-found": {
+      "404": 9
+    },
+    "repo-group-ref-not-found": {
+      "422": 2
+    },
+    "repo-group-sparse-empty": {
+      "422": 1
+    },
+    "repo-group-url-import-unavailable": {
+      "422": 1
+    },
+    "repo-not-git": {
+      "422": 1
+    },
+    "repo-origin-not-sanitized": {
+      "500": 1
+    },
+    "repo-path-missing": {
+      "404": 1
+    },
+    "repo-path-unknown": {
+      "422": 1
+    },
+    "repo-path-unsupported": {
+      "422": 1
+    },
+    "repo-prep-already-complete": {
+      "409": 2
+    },
+    "repo-prep-not-retryable": {
+      "409": 2
+    },
+    "repo-prep-run-missing": {
+      "409": 1
+    },
+    "repo-prep-source-unavailable": {
+      "409": 2
+    },
+    "repo-prep-superseded": {
+      "409": 1
+    },
+    "repo-ref-not-found": {
+      "400": 5,
+      "422": 2
+    },
+    "repo-refresh-failed": {
+      "502": 1
+    },
+    "repo-remote-unreadable": {
+      "502": 1
+    },
+    "repo-url-file-scheme-unsupported": {
+      "400": 1,
+      "422": 1
+    },
+    "repo-url-invalid": {
+      "422": 3
+    },
+    "repo-url-requires-platform-credentials": {
+      "400": 1
+    },
+    "repo-url-unavailable": {
+      "409": 2
+    },
+    "repository-preparation-commits-missing": {
+      "409": 1
+    },
+    "repository-preparation-facts-immutable": {
+      "409": 1
+    },
+    "repository-preparation-not-found": {
+      "404": 3
+    },
+    "repository-preparation-receipt-missing": {
+      "409": 1
+    },
+    "repository-preparation-replay-mismatch": {
+      "409": 8
+    },
+    "repository-preparation-replay-unavailable": {
+      "409": 1
+    },
+    "repository-preparation-source-mismatch": {
+      "409": 2
+    },
+    "repository-preparation-transition-invalid": {
+      "409": 1
+    },
+    "repository-preparation-version-changed": {
+      "409": 3
+    },
+    "repository-snapshot-mismatch": {
+      "409": 1
+    },
+    "repository-snapshot-unavailable": {
+      "404": 1
+    },
+    "repository-source-request-mismatch": {
+      "409": 2
+    },
+    "repository-source-unavailable": {
+      "404": 1
+    },
+    "repository-version-changed": {
+      "409": 2
+    },
+    "requirement-file-not-found": {
+      "404": 1
+    },
+    "requirement-manifest-not-found": {
+      "404": 2
+    },
+    "requirement-source-not-offered": {
+      "422": 1
+    },
+    "reset-invalid": {
+      "422": 1
+    },
+    "resource-builtin-read-only": {
+      "422": 1
+    },
+    "resource-catalog-cursor-invalid": {
+      "422": 1
+    },
+    "resource-catalog-limit-invalid": {
+      "422": 1
+    },
+    "resource-govern-owner-only": {
+      "403": 6
+    },
+    "resource-name-conflict": {
+      "409": 2
+    },
+    "resource-not-found": {
+      "404": 13
+    },
+    "resource-operation-stale": {
+      "409": 1
+    },
+    "resource-operation-superseded": {
+      "409": 1
+    },
+    "resource-owner-mismatch": {
+      "422": 1
+    },
+    "resource-package-preview-not-found": {
+      "404": 1
+    },
+    "resource-package-receipt-not-found": {
+      "404": 1
+    },
+    "resource-package-skill-tree-invalid": {
+      "422": 6
+    },
+    "resource-read-only": {
+      "403": 3
+    },
+    "resource-rename-owner-only": {
+      "403": 1
+    },
+    "restore-already-pending": {
+      "409": 2
+    },
+    "resume-command-conflict": {
+      "409": 6
+    },
+    "retry-child-cancel-failed": {
+      "409": 1
+    },
+    "retry-request-invalid": {
+      "422": 1
+    },
+    "review-comment-delete-not-allowed": {
+      "403": 2
+    },
+    "review-comment-invalid": {
+      "422": 3
+    },
+    "review-comment-not-allowed": {
+      "403": 1
+    },
+    "review-comment-not-author": {
+      "403": 1
+    },
+    "review-comment-not-found": {
+      "404": 7
+    },
+    "review-decision-conflict": {
+      "409": 1
+    },
+    "review-decision-invalid": {
+      "422": 2
+    },
+    "review-doc-decided": {
+      "409": 2
+    },
+    "review-doc-version-missing": {
+      "409": 1
+    },
+    "review-doc-version-required": {
+      "422": 2
+    },
+    "review-iteration-mismatch": {
+      "409": 1
+    },
+    "review-list-query-invalid": {
+      "422": 1
+    },
+    "review-node-missing-from-snapshot": {
+      "422": 1
+    },
+    "review-not-awaiting": {
+      "409": 5
+    },
+    "review-not-found": {
+      "404": 8
+    },
+    "review-not-multi-doc": {
+      "409": 2
+    },
+    "review-refresh-stale": {
+      "409": 1
+    },
+    "review-reviewers-duplicate-node": {
+      "422": 1
+    },
+    "review-reviewers-duplicate-user": {
+      "422": 1
+    },
+    "review-reviewers-invalid": {
+      "422": 1
+    },
+    "review-reviewers-node-invalid": {
+      "422": 1
+    },
+    "review-reviewers-user-invalid": {
+      "422": 1
+    },
+    "review-selection-incomplete": {
+      "409": 1
+    },
+    "review-selection-invalid": {
+      "422": 1
+    },
+    "review-version-not-found": {
+      "404": 1
+    },
+    "review-versions-empty": {
+      "404": 1
+    },
+    "row-not-found": {
+      "404": 1
+    },
+    "row-not-retryable": {
+      "409": 1
+    },
+    "runtime-binary-invalid": {
+      "422": 1
+    },
+    "runtime-config-dir-env-invalid": {
+      "422": 1
+    },
+    "runtime-config-dir-env-reserved": {
+      "422": 1
+    },
+    "runtime-config-dir-name-invalid": {
+      "422": 1
+    },
+    "runtime-default-cannot-disable": {
+      "409": 1
+    },
+    "runtime-disabled": {
+      "422": 2
+    },
+    "runtime-exists": {
+      "409": 1
+    },
+    "runtime-extra-args-invalid": {
+      "422": 5
+    },
+    "runtime-extra-args-protocol": {
+      "422": 1
+    },
+    "runtime-extra-args-reserved": {
+      "422": 1
+    },
+    "runtime-in-use": {
+      "409": 1
+    },
+    "runtime-is-sandbox-unsupported": {
+      "422": 1
+    },
+    "runtime-last": {
+      "409": 1
+    },
+    "runtime-name-invalid": {
+      "422": 1
+    },
+    "runtime-not-found": {
+      "404": 4,
+      "422": 1
+    },
+    "runtime-probe-stale": {
+      "409": 1
+    },
+    "runtime-protocol-invalid": {
+      "422": 1
+    },
+    "runtime-temperature-invalid": {
+      "422": 1
+    },
+    "salvage-tree-failed": {
+      "500": 5
+    },
+    "schedule-kind-invalid": {
+      "422": 1
+    },
+    "schedule-payload-invalid": {
+      "422": 2
+    },
+    "schedule-spec-invalid": {
+      "422": 2
+    },
+    "scheduled-kind-immutable": {
+      "422": 2
+    },
+    "scheduled-task-invalid": {
+      "422": 4
+    },
+    "scheduled-task-needs-repair": {
+      "422": 3
+    },
+    "scheduled-task-not-found": {
+      "404": 9
+    },
+    "scheduled-task-row-corrupt": {
+      "422": 1
+    },
+    "scheduled-task-upload-required": {
+      "422": 1
+    },
+    "scratch-materialize-cleanup-incomplete": {
+      "500": 1
+    },
+    "script-author-forbidden": {
+      "403": 1
+    },
+    "scripts-author-required": {
+      "403": 7
+    },
+    "selection-revision-conflict": {
+      "409": 1
+    },
+    "session-required": {
+      "403": 1
+    },
+    "setting-managed-by-deployment": {
+      "409": 1
+    },
+    "skill-apply-failed": {
+      "409": 1
+    },
+    "skill-candidate-invalid": {
+      "422": 2
+    },
+    "skill-candidate-not-found": {
+      "404": 1
+    },
+    "skill-changed": {
+      "409": 1
+    },
+    "skill-content-invalid": {
+      "422": 1
+    },
+    "skill-delete-invalid": {
+      "422": 1
+    },
+    "skill-endpoint-gone": {
+      "410": 2
+    },
+    "skill-file-invalid": {
+      "422": 1
+    },
+    "skill-file-is-dir": {
+      "422": 3
+    },
+    "skill-file-not-found": {
+      "404": 3
+    },
+    "skill-file-path-invalid": {
+      "422": 1
+    },
+    "skill-identity-invalid": {
+      "422": 1
+    },
+    "skill-identity-path-invalid": {
+      "422": 2
+    },
+    "skill-identity-tree-invalid": {
+      "422": 2
+    },
+    "skill-in-use": {
+      "409": 2
+    },
+    "skill-invalid": {
+      "422": 1
+    },
+    "skill-md-missing": {
+      "404": 2
+    },
+    "skill-md-protected": {
+      "409": 1
+    },
+    "skill-migration-filesystem-boundary": {
+      "422": 3
+    },
+    "skill-migration-fingerprint-mismatch": {
+      "422": 2
+    },
+    "skill-migration-operation-authority-invalid": {
+      "422": 10
+    },
+    "skill-migration-operation-residue": {
+      "422": 2
+    },
+    "skill-migration-path-unreadable": {
+      "422": 2
+    },
+    "skill-migration-physical-ownership-collision": {
+      "422": 5
+    },
+    "skill-migration-postcondition-failed": {
+      "422": 4
+    },
+    "skill-migration-root-collision": {
+      "422": 2
+    },
+    "skill-migration-root-invalid": {
+      "422": 4
+    },
+    "skill-migration-root-missing": {
+      "422": 2
+    },
+    "skill-migration-unclaimed-legacy-residue": {
+      "422": 1
+    },
+    "skill-migration-untracked-canonical-root": {
+      "422": 1
+    },
+    "skill-name-in-use": {
+      "409": 1
+    },
+    "skill-not-found": {
+      "404": 20
+    },
+    "skill-operation-busy": {
+      "409": 4
+    },
+    "skill-operation-identity-mismatch": {
+      "422": 1
+    },
+    "skill-operation-inactive": {
+      "422": 1
+    },
+    "skill-operation-path-invalid": {
+      "422": 4
+    },
+    "skill-operation-payload-invalid": {
+      "422": 6
+    },
+    "skill-quarantined": {
+      "409": 1
+    },
+    "skill-restore-invalid": {
+      "422": 1
+    },
+    "skill-token-invalid": {
+      "422": 5
+    },
+    "skill-tree-main-invalid": {
+      "422": 1
+    },
+    "skill-tree-main-missing": {
+      "422": 1
+    },
+    "skill-version-invalid": {
+      "422": 2
+    },
+    "skill-version-not-found": {
+      "404": 1
+    },
+    "snapshot-missing": {
+      "500": 1
+    },
+    "source-task-not-replayable": {
+      "422": 4
+    },
+    "source-termination-capability-invalid": {
+      "409": 1
+    },
+    "start-task-path-retired": {
+      "422": 6
+    },
+    "start-task-source-required": {
+      "422": 2
+    },
+    "structural-diff-refs-failed": {
+      "500": 1
+    },
+    "structural-node-run-required": {
+      "422": 2
+    },
+    "structural-wrapper-not-git": {
+      "422": 1
+    },
+    "structural-wrapper-scope-multi-repo-unsupported": {
+      "422": 1
+    },
+    "supersede-scope-mismatch": {
+      "409": 1
+    },
+    "supersede-self": {
+      "422": 1
+    },
+    "supersede-target-not-approved": {
+      "409": 1
+    },
+    "supersede-target-not-found": {
+      "404": 1
+    },
+    "system-user-immutable": {
+      "422": 1
+    },
+    "target-node-required": {
+      "422": 1
+    },
+    "task-active": {
+      "409": 2
+    },
+    "task-archive-invalid": {
+      "422": 1
+    },
+    "task-archive-retention-unset": {
+      "422": 1
+    },
+    "task-cancel-raced": {
+      "409": 2
+    },
+    "task-children-cursor-invalid": {
+      "422": 2
+    },
+    "task-collaborator-invalid": {
+      "422": 1
+    },
+    "task-continuation-conflict": {
+      "409": 20
+    },
+    "task-continuation-stale": {
+      "409": 18
+    },
+    "task-execution-outcome-unknown": {
+      "409": 4
+    },
+    "task-execution-owner-conflict": {
+      "409": 2
+    },
+    "task-execution-recovery-required": {
+      "409": 11
+    },
+    "task-execution-resource-conflict": {
+      "409": 1
+    },
+    "task-execution-shutting-down": {
+      "503": 2
+    },
+    "task-execution-stale-owner": {
+      "409": 27
+    },
+    "task-filter-invalid": {
+      "422": 4
+    },
+    "task-git-identity-client-owned": {
+      "422": 6
+    },
+    "task-git-identity-incomplete": {
+      "409": 1
+    },
+    "task-has-active-children": {
+      "409": 1
+    },
+    "task-hierarchy-unsupported": {
+      "422": 1
+    },
+    "task-host-sync-unsupported": {
+      "422": 1
+    },
+    "task-id-filesystem-unsafe": {
+      "409": 1
+    },
+    "task-internal": {
+      "409": 1
+    },
+    "task-invalid": {
+      "422": 3
+    },
+    "task-launch-authority-mismatch": {
+      "422": 1
+    },
+    "task-launch-cleanup-incomplete": {
+      "500": 1
+    },
+    "task-launch-not-attached": {
+      "409": 1
+    },
+    "task-multipart-invalid": {
+      "422": 1
+    },
+    "task-multipart-payload-invalid": {
+      "422": 1
+    },
+    "task-multipart-payload-missing": {
+      "422": 1
+    },
+    "task-multipart-string-not-file": {
+      "422": 1
+    },
+    "task-multipart-unknown-field": {
+      "422": 1
+    },
+    "task-multipart-unknown-input": {
+      "422": 1
+    },
+    "task-no-base-commit": {
+      "409": 6
+    },
+    "task-not-cancelable": {
+      "409": 1
+    },
+    "task-not-found": {
+      "404": 56,
+      "409": 2
+    },
+    "task-not-resumable": {
+      "409": 3
+    },
+    "task-not-syncable": {
+      "409": 3
+    },
+    "task-not-terminal": {
+      "409": 2
+    },
+    "task-observer-read-only": {
+      "403": 1
+    },
+    "task-page-cursor-invalid": {
+      "422": 2
+    },
+    "task-page-filter-invalid": {
+      "422": 6
+    },
+    "task-parent-active": {
+      "409": 1
+    },
+    "task-question-already-dispatched": {
+      "409": 4
+    },
+    "task-question-borrow-ledger-conflict": {
+      "409": 1
+    },
+    "task-question-designer-not-ready": {
+      "409": 1
+    },
+    "task-question-home-multi-borrow": {
+      "409": 1
+    },
+    "task-question-node-dispatch-in-flight": {
+      "409": 2
+    },
+    "task-question-not-awaiting-confirm": {
+      "409": 1
+    },
+    "task-question-not-found": {
+      "404": 2
+    },
+    "task-question-not-sealed": {
+      "409": 2
+    },
+    "task-question-reassign-invalid": {
+      "422": 1
+    },
+    "task-question-round-missing": {
+      "409": 1
+    },
+    "task-question-round-multi-target": {
+      "409": 1
+    },
+    "task-question-snapshot-unparseable": {
+      "409": 1
+    },
+    "task-question-target-changed": {
+      "409": 1
+    },
+    "task-question-terminal": {
+      "409": 2
+    },
+    "task-question-unsafe-dispatch-target": {
+      "409": 2
+    },
+    "task-repo-prep-incomplete": {
+      "409": 2
+    },
+    "task-source-forbidden": {
+      "403": 1
+    },
+    "task-source-invalid": {
+      "422": 2
+    },
+    "task-source-terminal-closed": {
+      "409": 6
+    },
+    "task-source-terminal-merged": {
+      "409": 6
+    },
+    "task-still-running": {
+      "409": 6
+    },
+    "task-terminal": {
+      "409": 6
+    },
+    "task-terminal-maintenance-conflict": {
+      "409": 19
+    },
+    "task-upload-failed": {
+      "422": 1
+    },
+    "task-worktree-missing": {
+      "404": 1,
+      "410": 11
+    },
+    "task-worktree-not-ready": {
+      "404": 2
+    },
+    "token-forbidden-route": {
+      "403": 1
+    },
+    "token-issuance-disabled": {
+      "403": 1
+    },
+    "token-mcp-only": {
+      "403": 1
+    },
+    "tool-connection-moved-to-employee-binding": {
+      "422": 1
+    },
+    "trigger-context-invalid": {
+      "422": 1
+    },
+    "unauthorized": {
+      "401": 13
+    },
+    "unknown-event-type": {
+      "422": 1
+    },
+    "unknown-lifecycle-alert-rule": {
+      "422": 1
+    },
+    "unknown-repair-option": {
+      "422": 1
+    },
+    "upload-already-claimed": {
+      "409": 2
+    },
+    "upload-duplicate-filename": {
+      "422": 1
+    },
+    "upload-empty": {
+      "422": 1
+    },
+    "upload-file-too-large": {
+      "422": 1
+    },
+    "upload-input-invalid": {
+      "422": 1
+    },
+    "upload-max-count": {
+      "422": 1
+    },
+    "upload-mime-rejected": {
+      "422": 1
+    },
+    "upload-min-count": {
+      "422": 1
+    },
+    "upload-name-clash": {
+      "422": 1
+    },
+    "upload-not-claimable": {
+      "409": 2
+    },
+    "upload-not-found": {
+      "404": 3
+    },
+    "upload-path-escape": {
+      "422": 1
+    },
+    "upload-plan-blocked": {
+      "422": 1
+    },
+    "upload-plan-too-many-files": {
+      "422": 1
+    },
+    "upload-plan-total-bytes-exceeded": {
+      "422": 1
+    },
+    "upload-replay-changed": {
+      "422": 1
+    },
+    "upload-target-absolute": {
+      "422": 1
+    },
+    "upload-target-escape": {
+      "422": 1
+    },
+    "upload-target-invalid": {
+      "422": 1
+    },
+    "upload-target-is-dir": {
+      "422": 1
+    },
+    "upload-too-large": {
+      "422": 3
+    },
+    "upload-too-many-files": {
+      "422": 1
+    },
+    "upload-unknown-input": {
+      "422": 1
+    },
+    "user-invalid": {
+      "422": 1
+    },
+    "user-not-found": {
+      "404": 4
+    },
+    "username-reserved": {
+      "409": 1
+    },
+    "username-taken": {
+      "409": 2
+    },
+    "validation-failed": {
+      "422": 4
+    },
+    "verification-profile-archived": {
+      "422": 1
+    },
+    "verification-profile-draft-invalid": {
+      "422": 1
+    },
+    "verification-profile-draft-not-json": {
+      "422": 1
+    },
+    "verification-profile-name-conflict": {
+      "409": 1
+    },
+    "verification-profile-name-empty": {
+      "422": 1
+    },
+    "verification-profile-not-found": {
+      "404": 1,
+      "422": 1
+    },
+    "verification-profile-publish-blocked": {
+      "422": 1
+    },
+    "webhook-delivery-body-gone": {
+      "409": 1
+    },
+    "webhook-delivery-body-invalid": {
+      "422": 1
+    },
+    "webhook-delivery-in-flight": {
+      "409": 1
+    },
+    "webhook-delivery-not-found": {
+      "404": 2
+    },
+    "webhook-delivery-rejected-not-replayable": {
+      "409": 1
+    },
+    "webhook-delivery-replay-conflict": {
+      "409": 1
+    },
+    "webhook-delivery-replay-lineage-broken": {
+      "409": 1
+    },
+    "webhook-delivery-unsupported": {
+      "422": 1
+    },
+    "webhook-endpoint-has-triggers": {
+      "409": 1
+    },
+    "webhook-endpoint-invalid": {
+      "422": 2
+    },
+    "webhook-endpoint-not-found": {
+      "404": 5,
+      "409": 1,
+      "422": 1
+    },
+    "webhook-endpoint-token-mint-failed": {
+      "409": 1
+    },
+    "webhook-ingress-unavailable": {
+      "409": 1
+    },
+    "webhook-mr-launch-terminal": {
+      "409": 8
+    },
+    "webhook-provider-unknown": {
+      "409": 1
+    },
+    "webhook-retention-invalid": {
+      "422": 1
+    },
+    "webhook-stream-invalid": {
+      "422": 1
+    },
+    "webhook-terminal-replay-effect-missing": {
+      "409": 1
+    },
+    "webhook-terminal-replay-root-unprotected": {
+      "409": 1
+    },
+    "webhook-trigger-endpoint-immutable": {
+      "422": 1
+    },
+    "webhook-trigger-invalid": {
+      "422": 5
+    },
+    "webhook-trigger-kind-immutable": {
+      "422": 1
+    },
+    "webhook-trigger-kind-retired": {
+      "422": 1
+    },
+    "webhook-trigger-not-found": {
+      "404": 3
+    },
+    "webhook-trigger-update-conflict": {
+      "409": 1
+    },
+    "workflow-agent-id-required": {
+      "422": 1
+    },
+    "workflow-call-cycle": {
+      "422": 1
+    },
+    "workflow-call-ref-missing": {
+      "422": 3
+    },
+    "workflow-candidate-hash-mismatch": {
+      "422": 1
+    },
+    "workflow-copy-invalid": {
+      "422": 1
+    },
+    "workflow-definition-corrupt": {
+      "422": 4
+    },
+    "workflow-deleted": {
+      "404": 1
+    },
+    "workflow-draft-validation-invalid": {
+      "422": 1
+    },
+    "workflow-in-use": {
+      "409": 2
+    },
+    "workflow-inputs-invalid": {
+      "422": 1
+    },
+    "workflow-invalid": {
+      "422": 8
+    },
+    "workflow-name-invalid": {
+      "422": 1
+    },
+    "workflow-not-found": {
+      "404": 11,
+      "422": 1
+    },
+    "workflow-not-visible": {
+      "404": 1
+    },
+    "workflow-scheduled-referenced": {
+      "409": 1
+    },
+    "workflow-snapshot-corrupt": {
+      "422": 1
+    },
+    "workflow-sync-noop": {
+      "409": 1
+    },
+    "workflow-sync-preview-stale": {
+      "409": 2
+    },
+    "workflow-validation-invalid": {
+      "422": 1
+    },
+    "workflow-version-mismatch": {
+      "409": 1
+    },
+    "workgroup-assignment-not-cancelable": {
+      "409": 1
+    },
+    "workgroup-assignment-not-found": {
+      "404": 2
+    },
+    "workgroup-config-conflict": {
+      "409": 4
+    },
+    "workgroup-config-duplicate-member": {
+      "422": 1
+    },
+    "workgroup-config-empty": {
+      "422": 1
+    },
+    "workgroup-config-invalid": {
+      "422": 3
+    },
+    "workgroup-config-leader-immutable": {
+      "422": 1
+    },
+    "workgroup-config-no-agents": {
+      "422": 1
+    },
+    "workgroup-confirm-invalid": {
+      "422": 2
+    },
+    "workgroup-copy-invalid": {
+      "422": 1
+    },
+    "workgroup-copy-name-conflict": {
+      "409": 1
+    },
+    "workgroup-delivery-conflict": {
+      "409": 1
+    },
+    "workgroup-delivery-invalid": {
+      "422": 1
+    },
+    "workgroup-delivery-not-human": {
+      "422": 1
+    },
+    "workgroup-dw-gate-not-open": {
+      "409": 4
+    },
+    "workgroup-frozen-identity-mismatch": {
+      "422": 1
+    },
+    "workgroup-gate-not-open": {
+      "409": 3
+    },
+    "workgroup-id-mismatch": {
+      "409": 1
+    },
+    "workgroup-in-use": {
+      "409": 1
+    },
+    "workgroup-invalid": {
+      "422": 3
+    },
+    "workgroup-launch-invalid": {
+      "422": 2
+    },
+    "workgroup-leader-invalid": {
+      "422": 1
+    },
+    "workgroup-member-agent-invalid": {
+      "422": 1
+    },
+    "workgroup-member-running": {
+      "409": 1
+    },
+    "workgroup-member-shardless-dispatch": {
+      "422": 1
+    },
+    "workgroup-member-user-invalid": {
+      "422": 1
+    },
+    "workgroup-message-invalid": {
+      "422": 1
+    },
+    "workgroup-name-in-use": {
+      "409": 3
+    },
+    "workgroup-not-found": {
+      "404": 9
+    },
+    "workgroup-not-ready": {
+      "422": 4
+    },
+    "workgroup-rename-invalid": {
+      "422": 1
+    },
+    "workgroup-repair-unsupported": {
+      "422": 1
+    },
+    "workgroup-save-as-invalid": {
+      "422": 1
+    },
+    "workgroup-scheduled-referenced": {
+      "409": 1
+    },
+    "workgroup-task-not-found": {
+      "404": 1
+    },
+    "workgroup-task-terminal": {
+      "409": 2
+    },
+    "working-branch-attach-cleanup-incomplete": {
+      "500": 1
+    },
+    "working-branch-base-fetch-failed": {
+      "422": 3
+    },
+    "working-branch-base-merge-conflict": {
+      "422": 1
+    },
+    "working-branch-concurrent-update": {
+      "409": 2
+    },
+    "working-branch-in-use": {
+      "422": 2
+    },
+    "working-branch-invalid": {
+      "422": 1
+    },
+    "working-branch-prepare-cleanup-incomplete": {
+      "500": 2
+    },
+    "working-branch-prepare-read-failed": {
+      "500": 1
+    },
+    "working-branch-state-read-failed": {
+      "500": 1
+    },
+    "workspace-exclude-config-conflict": {
+      "409": 2
+    },
+    "workspace-exclude-config-failed": {
+      "500": 1
+    },
+    "workspace-exclude-inherited-invalid": {
+      "409": 1
+    },
+    "workspace-exclude-owner-mismatch": {
+      "409": 1
+    },
+    "workspace-exclude-path-unsafe": {
+      "500": 1
+    },
+    "workspace-exclude-profile-ineffective": {
+      "409": 1
+    },
+    "workspace-predates-code-review": {
+      "410": 1
+    },
+    "workspace-preparation-artifact-missing": {
+      "409": 1
+    },
+    "workspace-preparation-facts-immutable": {
+      "409": 1
+    },
+    "workspace-preparation-owner-changed": {
+      "409": 6
+    },
+    "workspace-preparation-request-mismatch": {
+      "409": 1
+    },
+    "workspace-preparation-task-missing": {
+      "409": 1
+    },
+    "workspace-preparation-transition-invalid": {
+      "409": 1
+    },
+    "workspace-preparation-version-changed": {
+      "409": 2
+    },
+    "workspace-pruned": {
+      "410": 5
+    },
+    "workspace-pruning": {
+      "409": 4
+    },
+    "workspace-read-bounds-invalid": {
+      "422": 1
+    },
+    "workspace-upload-request-mismatch": {
+      "409": 4
+    },
+    "worktree-abort-cleanup-incomplete": {
+      "500": 2
+    },
+    "worktree-add-failed": {
+      "500": 2
+    },
+    "worktree-apply-failed": {
+      "500": 1
+    },
+    "worktree-base-invalid": {
+      "422": 2
+    },
+    "worktree-branch-ref-read-failed": {
+      "500": 1
+    },
+    "worktree-clean-failed": {
+      "500": 1
+    },
+    "worktree-diff-failed": {
+      "500": 4
+    },
+    "worktree-dir-not-a-directory": {
+      "404": 1
+    },
+    "worktree-dir-not-found": {
+      "404": 1
+    },
+    "worktree-file-absolute-path": {
+      "422": 1
+    },
+    "worktree-file-escapes-worktree": {
+      "422": 1
+    },
+    "worktree-file-invalid-encoding": {
+      "422": 1
+    },
+    "worktree-file-missing-path": {
+      "422": 3
+    },
+    "worktree-file-not-a-file": {
+      "404": 1
+    },
+    "worktree-file-not-found": {
+      "404": 2
+    },
+    "worktree-file-symlink-escapes": {
+      "422": 1
+    },
+    "worktree-missing": {
+      "409": 1
+    },
+    "worktree-not-ready": {
+      "404": 1
+    },
+    "worktree-path-absolute": {
+      "422": 1
+    },
+    "worktree-path-backslash": {
+      "422": 1
+    },
+    "worktree-path-too-long": {
+      "422": 1
+    },
+    "worktree-path-traversal": {
+      "422": 1
+    },
+    "worktree-post-add-cleanup-incomplete": {
+      "500": 1
+    },
+    "worktree-remove-failed": {
+      "500": 1
+    },
+    "worktree-reset-failed": {
+      "500": 1
+    },
+    "worktree-sparse-failed": {
+      "500": 2
+    },
+    "wrapper-structure-changed-with-live-state": {
+      "409": 1
+    },
+    "zip-decisions-invalid": {
+      "422": 2
+    },
+    "zip-decisions-missing": {
+      "422": 1
+    },
+    "zip-decode-failed": {
+      "422": 8
+    },
+    "zip-file-missing": {
+      "422": 1
+    },
+    "zip-limit-exceeded": {
+      "422": 12
+    },
+    "zip-multipart-invalid": {
+      "422": 2
+    },
+    "zip-traversal": {
+      "422": 2
+    }
+  },
+  "dynamicCodes": {
+    "ConflictError|`${code}-draft-changed`": {
+      "409": 1
+    },
+    "ConflictError|`${code}-name-taken`": {
+      "409": 1
+    },
+    "ConflictError|`mission-command-${admissible.code}`": {
+      "409": 6
+    },
+    "ConflictError|`mission-occ-${bound.code}`": {
+      "409": 1
+    },
+    "ConflictError|`mission-occ-${fenced.code}`": {
+      "409": 2
+    },
+    "ConflictError|`mission-occ-${result.code}`": {
+      "409": 3
+    },
+    "ConflictError|`mission-occ-${resumed.code}`": {
+      "409": 1
+    },
+    "ConflictError|`mission-occ-${settled.code}`": {
+      "409": 2
+    },
+    "ConflictError|changeCode": {
+      "409": 1
+    },
+    "ConflictError|code": {
+      "409": 9
+    },
+    "ConflictError|error.code": {
+      "409": 4
+    },
+    "ConflictError|failure.code": {
+      "409": 1
+    },
+    "ConflictError|input.code": {
+      "409": 2
+    },
+    "ConflictError|issue.code": {
+      "409": 1
+    },
+    "ConflictError|OBSERVATION_NOT_COVERED_CODE": {
+      "409": 1
+    },
+    "ConflictError|resolved.code": {
+      "409": 1
+    },
+    "ConflictError|stashed.failure.code": {
+      "409": 1
+    },
+    "DomainError|error.code": {
+      "404": 1,
+      "409": 1
+    },
+    "DomainError|errorCode": {
+      "500": 1
+    },
+    "ForbiddenError|error.code": {
+      "403": 2
+    },
+    "NotFoundError|`${code}-not-found`": {
+      "404": 1
+    },
+    "NotFoundError|`${deps.type}-not-found`": {
+      "404": 1
+    },
+    "NotFoundError|`${kind}-not-found`": {
+      "404": 1
+    },
+    "NotFoundError|binding.notFoundCode": {
+      "404": 1
+    },
+    "NotFoundError|code": {
+      "404": 1
+    },
+    "NotFoundError|error.code": {
+      "404": 4
+    },
+    "NotFoundError|notFoundCode": {
+      "404": 4
+    },
+    "PortValidationError|errCode": {
+      "422": 1
+    },
+    "ValidationError|`runtime-${k}-invalid`": {
+      "422": 1
+    },
+    "ValidationError|code": {
+      "422": 7
+    },
+    "ValidationError|err.code": {
+      "422": 1
+    },
+    "ValidationError|error.code": {
+      "422": 9
+    },
+    "ValidationError|failure.code": {
+      "422": 2
+    },
+    "ValidationError|guard.code": {
+      "422": 1
+    },
+    "ValidationError|input.missingCode": {
+      "422": 1
+    },
+    "ValidationError|issue.code": {
+      "422": 4
+    },
+    "ValidationError|outcome.blockCode": {
+      "422": 1
+    },
+    "ValidationError|resolved.code": {
+      "422": 1
+    },
+    "ValidationError|stashed.failure.code": {
+      "422": 1
+    },
+    "ValidationError|userPayloadValidationCode(parsed.error.issues)": {
+      "422": 2
+    },
+    "ValidationError|WEBHOOK_TRIGGER_TERMINAL_POLICY_CONFLICT": {
+      "422": 3
+    }
+  },
+  "passThrough": {
+    "DomainError|code": 1,
+    "DomainError|error.code": 2,
+    "DomainError|event.code": 1,
+    "DomainError|outcome.code": 1,
+    "DomainError|primary.code": 1,
+    "DomainError|result.error.code": 1
+  }
+}

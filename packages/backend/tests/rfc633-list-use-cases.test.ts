@@ -126,14 +126,19 @@ function coverageSource(value: ObservationCoverage = coverageOf()) {
 async function rejection(promise: Promise<unknown>): Promise<{
   readonly name: string
   readonly code: string
-  readonly status: number
+  readonly category: string
   readonly details: unknown
 }> {
   try {
     await promise
   } catch (error) {
-    const domain = error as { name: string; code: string; status: number; details: unknown }
-    return { name: domain.name, code: domain.code, status: domain.status, details: domain.details }
+    const domain = error as { name: string; code: string; category: string; details: unknown }
+    return {
+      name: domain.name,
+      code: domain.code,
+      category: domain.category,
+      details: domain.details,
+    }
   }
   throw new Error('expected a rejection')
 }
@@ -357,7 +362,7 @@ describe('RFC-633 the unit list over the projection', () => {
     expect(error).toMatchObject({
       name: 'ValidationError',
       code: 'observation-unsupported',
-      status: 422,
+      category: 'validation',
     })
   })
 
@@ -370,7 +375,7 @@ describe('RFC-633 the unit list over the projection', () => {
     expect(notCovered).toEqual({
       name: 'ConflictError',
       code: OBSERVATION_NOT_COVERED_CODE,
-      status: 409,
+      category: 'conflict',
       details: { reason: 'backfill', coverage: late },
     })
     const retention = await rejection(
@@ -435,7 +440,7 @@ describe('RFC-633 the unit list over the projection', () => {
       ).toEqual({
         name: 'ConflictError',
         code: OBSERVATION_NOT_COVERED_CODE,
-        status: 409,
+        category: 'conflict',
         details: { reason: 'unfinished', coverage: pending },
       })
       expect(fake.pages).toEqual([])
@@ -1193,7 +1198,7 @@ describe('RFC-633 right now over the projection', () => {
       await rejection(liveOf({ queries: fake.queries, coverage: pending })(admin, liveQuery())),
     ).toMatchObject({
       code: 'observation-not-covered',
-      status: 409,
+      category: 'conflict',
       // Takeover review F-F8: its own reason — "right now" has no time range the backfill could
       // reach, and the page said "this time range is earlier than the history built so far".
       details: { reason: 'unfinished', coverage: pending },

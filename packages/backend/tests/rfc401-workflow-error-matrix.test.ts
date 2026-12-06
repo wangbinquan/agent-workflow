@@ -38,6 +38,8 @@ import { buildPackagePreview } from './helpers/resourcePackageProvider'
 import { workflowAuthorityFor, workflowCatalogFor } from './helpers/workflowCatalog'
 import { composeStandaloneIntentApply } from './helpers/intentApply'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { HTTP_STATUS_BY_CATEGORY } from '@/platform/http/errorStatus'
+import type { AppErrorCategory } from '@/platform/errors/errorCategory'
 
 const OWNER = 'rfc401-a3-owner'
 const OTHER = 'rfc401-a3-other'
@@ -62,13 +64,16 @@ async function failureOf(run: () => Promise<unknown>): Promise<Projection> {
   } catch (error) {
     const value = error as {
       code?: unknown
-      status?: unknown
+      category?: unknown
       message?: unknown
       details?: unknown
     }
     return {
       code: value.code,
-      status: value.status,
+      status:
+        value.category === undefined
+          ? undefined
+          : HTTP_STATUS_BY_CATEGORY[value.category as AppErrorCategory],
       message: value.message,
       details: value.details,
     }

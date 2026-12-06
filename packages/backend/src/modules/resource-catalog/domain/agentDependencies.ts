@@ -24,9 +24,14 @@ export async function assertAgentDependencyGraph(input: AgentDependencyGraphInpu
   const roots = input.roots ?? [...new Set(input.dependencies)]
   if (input.dependencies.includes(candidateId)) {
     if (semantics === 'application') {
-      throw new DomainError('agent-dependency-self', 'agent cannot depend on itself', 400, {
-        id: candidateId,
-      })
+      throw new DomainError(
+        'agent-dependency-self',
+        'agent cannot depend on itself',
+        'invalid-request',
+        {
+          id: candidateId,
+        },
+      )
     }
     throw new ValidationError('agent-dependency-self', 'agent cannot depend on itself')
   }
@@ -37,7 +42,7 @@ export async function assertAgentDependencyGraph(input: AgentDependencyGraphInpu
       throw new DomainError(
         'agent-dependency-not-found',
         `agent dependsOn references unknown agent(s): ${missing.join(', ')}`,
-        400,
+        'invalid-request',
         { notFound: missing },
       )
     }
@@ -53,16 +58,21 @@ export async function assertAgentDependencyGraph(input: AgentDependencyGraphInpu
         throw new DomainError(
           'agent-dependency-cycle',
           `agent dependsOn forms a cycle: ${cyclePath.join(' → ')}`,
-          400,
+          'invalid-request',
           { cyclePath },
         )
       }
       if (visited.has(entry.id)) continue
       const dependencies = await load(entry.id)
       if (dependencies === undefined) {
-        throw new DomainError('agent-dependency-not-found', `agent '${entry.id}' not found`, 400, {
-          notFound: [entry.id],
-        })
+        throw new DomainError(
+          'agent-dependency-not-found',
+          `agent '${entry.id}' not found`,
+          'invalid-request',
+          {
+            notFound: [entry.id],
+          },
+        )
       }
       visited.add(entry.id)
       for (const id of dependencies) queue.push({ id, path: [...entry.path, entry.id] })

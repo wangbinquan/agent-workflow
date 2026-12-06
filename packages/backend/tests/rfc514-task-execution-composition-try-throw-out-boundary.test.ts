@@ -20,6 +20,7 @@ import { requireDynamicWorkflowOperations } from '@/modules/task-execution/appli
 import { createTaskRunConfigurationReferences } from '@/modules/task-execution/application/taskRunSelection'
 import { driveTaskRun } from '@/modules/task-execution/engine/task/driveTaskRun'
 import { NotFoundError } from '@/platform/errors/domainErrors'
+import { httpStatusOf } from '@/platform/http/errorStatus'
 
 const BACKEND = resolve(import.meta.dir, '..')
 const REPO = resolve(BACKEND, '..', '..')
@@ -516,7 +517,7 @@ describe('RFC-514 ④ 三处 fail-closed', () => {
     expect(missing).toBeInstanceOf(NotFoundError)
     expect({
       code: (missing as NotFoundError).code,
-      status: (missing as NotFoundError).status,
+      status: httpStatusOf(missing as NotFoundError),
       message: (missing as Error).message,
     }).toEqual({ code: 'task-not-found', status: 404, message: "task 'task-2' not found" })
     const failure = new Error('cancel-failed')

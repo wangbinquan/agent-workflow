@@ -295,7 +295,7 @@ describeEachProvider('RFC-199 workflow revision fencing', (harness) => {
 
     await expect(
       save(db, workflow, snapshot(workflow, { description: 'hidden' }), { principal: bob }),
-    ).rejects.toMatchObject({ code: 'workflow-not-found', status: 404 })
+    ).rejects.toMatchObject({ code: 'workflow-not-found', category: 'not-found' })
 
     await patchWorkflowFixture(
       db,
@@ -308,14 +308,14 @@ describeEachProvider('RFC-199 workflow revision fencing', (harness) => {
       }),
       // RFC-324 把 `forbidden` 拆成可分辨的两个码：这里是**内容写**被拒，
       // 前任 owner 对这份 public 工作流只剩只读 —— `resource-read-only`。
-    ).rejects.toMatchObject({ code: 'resource-read-only', status: 403 })
+    ).rejects.toMatchObject({ code: 'resource-read-only', category: 'forbidden' })
 
     await patchWorkflowFixture(db, { id: workflow.id }, { builtin: true })
     await expect(
       save(db, workflow, snapshot(workflow, { description: 'system-write' }), {
         principal: SYSTEM,
       }),
-    ).rejects.toMatchObject({ code: 'builtin-readonly', status: 403 })
+    ).rejects.toMatchObject({ code: 'builtin-readonly', category: 'forbidden' })
     expect((await getWorkflow(db, workflow.id))?.version).toBe(1)
   })
 
@@ -336,7 +336,7 @@ describeEachProvider('RFC-199 workflow revision fencing', (harness) => {
     // invariant is unchanged — a CHANGED name is gated and the gate leaves the
     // version untouched.
     await expect(save(db, current, snapshot(current, { name: '_reserved' }))).rejects.toMatchObject(
-      { code: 'workflow-name-invalid', status: 422 },
+      { code: 'workflow-name-invalid', category: 'validation' },
     )
     expect((await getWorkflow(db, workflow.id))?.version).toBe(2)
   })
@@ -375,7 +375,7 @@ describeEachProvider('RFC-199 workflow revision fencing', (harness) => {
         snapshot(workflow, { description: 'must-not-land', definition: nextDefinition }),
         { principal: alice },
       ),
-    ).rejects.toMatchObject({ code: 'acl-missing-refs', status: 422 })
+    ).rejects.toMatchObject({ code: 'acl-missing-refs', category: 'validation' })
     const after = await getWorkflow(db, workflow.id)
     expect(after?.version).toBe(1)
     expect(after?.description).toBe('')
@@ -396,14 +396,14 @@ describeEachProvider('RFC-199 workflow revision fencing', (harness) => {
     await patchWorkflowFixture(db, { id: workflow.id }, { visibility: 'private' })
     await expect(deleteWorkflow(db, workflow.id, fence(), bob)).rejects.toMatchObject({
       code: 'workflow-not-found',
-      status: 404,
+      category: 'not-found',
     })
 
     await patchWorkflowFixture(db, { id: workflow.id }, { visibility: 'public' })
     await expect(deleteWorkflow(db, workflow.id, fence(), bob)).rejects.toMatchObject({
       // 删除是**治理写**：RFC-324 的可编辑档也不覆盖它，只有 owner（与 bypass）能删。
       code: 'resource-govern-owner-only',
-      status: 403,
+      category: 'forbidden',
     })
 
     // Simulate an owner transfer after an earlier route/detail read: the old
@@ -411,13 +411,13 @@ describeEachProvider('RFC-199 workflow revision fencing', (harness) => {
     await patchWorkflowFixture(db, { id: workflow.id }, { ownerUserId: 'bob' })
     await expect(deleteWorkflow(db, workflow.id, fence(), alice)).rejects.toMatchObject({
       code: 'resource-govern-owner-only',
-      status: 403,
+      category: 'forbidden',
     })
 
     await patchWorkflowFixture(db, { id: workflow.id }, { builtin: true })
     await expect(deleteWorkflow(db, workflow.id, fence(), SYSTEM)).rejects.toMatchObject({
       code: 'builtin-readonly',
-      status: 403,
+      category: 'forbidden',
     })
     expect((await getWorkflow(db, workflow.id))?.version).toBe(1)
   })
@@ -459,7 +459,7 @@ describeEachProvider('RFC-199 workflow revision fencing', (harness) => {
 
     await expect(
       deleteWorkflow(db, workflow.id, { expectedVersion: 1, clientMutationId: ulid() }, alice),
-    ).rejects.toMatchObject({ code: 'resource-operation-stale', status: 409 })
+    ).rejects.toMatchObject({ code: 'resource-operation-stale', category: 'conflict' })
     expect(await getWorkflow(db, workflow.id)).not.toBeNull()
 
     await taskFixture(db, {
@@ -488,7 +488,7 @@ describeEachProvider('RFC-199 workflow revision fencing', (harness) => {
     } catch (error) {
       expect(error).toMatchObject({
         code: 'workflow-in-use',
-        status: 409,
+        category: 'conflict',
         details: { referenceCount: 1 },
       })
       expect((error as DomainError).details).not.toHaveProperty('tasks')

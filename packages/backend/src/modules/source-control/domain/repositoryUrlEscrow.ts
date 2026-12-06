@@ -17,7 +17,7 @@ export function decodeLegacyUrlEscrow(value: string): string {
     throw new DomainError(
       'cached-repo-legacy-url-escrow-invalid',
       'cached repo legacy URL escrow is malformed; refusing to continue',
-      500,
+      'internal',
     )
   }
   try {
@@ -28,7 +28,7 @@ export function decodeLegacyUrlEscrow(value: string): string {
     throw new DomainError(
       'cached-repo-legacy-url-escrow-invalid',
       'cached repo legacy URL escrow is malformed; refusing to continue',
-      500,
+      'internal',
     )
   }
 }

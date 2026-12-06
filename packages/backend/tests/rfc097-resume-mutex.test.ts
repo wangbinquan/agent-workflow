@@ -258,12 +258,12 @@ async function waitForTerminalTask(
 
 function rejectionOf(results: PromiseSettledResult<unknown>[]): {
   code?: string
-  status?: number
+  category?: string
   message?: string
 } {
   const r = results.find((x) => x.status === 'rejected') as PromiseRejectedResult
-  const err = r.reason as { code?: string; status?: number; message?: string }
-  return { code: err.code, status: err.status, message: err.message }
+  const err = r.reason as { code?: string; category?: string; message?: string }
+  return { code: err.code, category: err.category, message: err.message }
 }
 
 describe('RFC-097 — resume/retry 任务级互斥（并发恰一胜 + 零污染 + 残余语义）', () => {
@@ -280,7 +280,7 @@ describe('RFC-097 — resume/retry 任务级互斥（并发恰一胜 + 零污染
     expect(results.filter((r) => r.status === 'rejected')).toHaveLength(1)
     const loser = rejectionOf(results)
     expect(loser.code).toBe('task-not-resumable')
-    expect(loser.status).toBe(409)
+    expect(loser.category).toBe('conflict')
 
     // 赢者跑完整个生命周期 → 单一终态 done（错误字段被 resume 清空后未再写入）。
     const final = await waitForTerminalTask(h.db, h.taskId)
@@ -318,7 +318,7 @@ describe('RFC-097 — resume/retry 任务级互斥（并发恰一胜 + 零污染
     expect(results.filter((r) => r.status === 'rejected')).toHaveLength(1)
     const loser = rejectionOf(results)
     expect(loser.code).toBe('task-still-running')
-    expect(loser.status).toBe(409)
+    expect(loser.category).toBe('conflict')
 
     const final = await waitForTerminalTask(h.db, h.taskId)
     expect(`${final.status}:${final.errorSummary ?? ''}`).toBe('done:')

@@ -7,7 +7,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { ResourceDisplayNameSchema } from '@agent-workflow/shared'
-import { errorHandler } from '../src/platform/errors/domainErrors'
+import { errorHandler } from '../src/platform/http/errorResponse'
 import { parseOr422 } from '../src/modules/development-automation/application/commands/commandInput'
 import { parseEmployeeInput } from '../src/modules/digital-employee/application/inputValidation'
 import {
@@ -191,7 +191,7 @@ describe('Zod 4 API and schema contracts', () => {
         error = caught
       }
       expect(error).toMatchObject({
-        status: 422,
+        category: 'validation',
         code: 'validation-failed',
         message: fixture.message,
         details: { issues: [{ code: fixture.code, path: ['value'], message: fixture.message }] },

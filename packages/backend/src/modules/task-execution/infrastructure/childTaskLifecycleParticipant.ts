@@ -368,7 +368,7 @@ async function assertResumeAdmission(
     throw new DomainError(
       'task-worktree-missing',
       `task '${task.id}' worktree is unavailable; cannot resume`,
-      410,
+      'gone',
     )
   }
   const rollbackTarget = await new DrizzleTaskRollbackQueries(dependencies.db).load(task.id)
@@ -388,7 +388,7 @@ async function assertResumeAdmission(
       throw new DomainError(
         'task-worktree-missing',
         `task '${task.id}' has no remaining repository worktree; cannot resume`,
-        410,
+        'gone',
       )
     }
   }

@@ -107,7 +107,7 @@ export async function getTaskFileContent(
       throw new DomainError(
         'task-no-base-commit',
         `task '${taskId}' has no base commit recorded; cannot read the base side`,
-        409,
+        'conflict',
       )
     }
     // basePath ?? path: a renamed file's base side lives at its OLD path
@@ -122,10 +122,18 @@ export async function getTaskFileContent(
     ).get(basePath) ?? { kind: 'absent' as const }
     if (blob.kind === 'absent') return { exists: false }
     if (blob.kind === 'oversized') {
-      throw new DomainError('file-content-oversized', 'file exceeds the rendered-view limit', 413)
+      throw new DomainError(
+        'file-content-oversized',
+        'file exceeds the rendered-view limit',
+        'payload-too-large',
+      )
     }
     if (blob.kind === 'binary' || blob.content.includes('\x00')) {
-      throw new DomainError('file-content-binary', 'binary file has no rendered view', 415)
+      throw new DomainError(
+        'file-content-binary',
+        'binary file has no rendered view',
+        'unsupported-media-type',
+      )
     }
     return { exists: true, content: blob.content, size: blob.size }
   }
@@ -142,8 +150,16 @@ export async function getTaskFileContent(
         `path '${basename(q.path)}' resolves outside the worktree`,
       )
     case 'oversized':
-      throw new DomainError('file-content-oversized', 'file exceeds the rendered-view limit', 413)
+      throw new DomainError(
+        'file-content-oversized',
+        'file exceeds the rendered-view limit',
+        'payload-too-large',
+      )
     case 'binary':
-      throw new DomainError('file-content-binary', 'binary file has no rendered view', 415)
+      throw new DomainError(
+        'file-content-binary',
+        'binary file has no rendered view',
+        'unsupported-media-type',
+      )
   }
 }

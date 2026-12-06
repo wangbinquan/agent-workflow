@@ -70,7 +70,7 @@ describe('RFC-349 production database migration coordinator', () => {
       }),
     ).rejects.toMatchObject({
       code: 'postgresql-url-env-missing',
-      status: 422,
+      category: 'validation',
       details: { field: 'urlEnv', urlEnv: 'AGENT_WORKFLOW_DATABASE_URL' },
     })
   })

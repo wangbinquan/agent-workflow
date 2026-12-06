@@ -92,6 +92,8 @@ describe('RFC-371 v2 observation boundaries', () => {
       // RFC-640: the route registry moved into platform/http.
       '@/platform/http/routeRegistry',
       '@/platform/errors/domainErrors',
+      // RFC-662: the statistics read worker's error event names the transport-neutral category.
+      '@/platform/errors/errorCategory',
       // RFC-616: process metrics read the owning contexts' facts through the
       // neutral contract those contexts implement; bootstrap binds them.
       '@/platform/contracts/processFacts',

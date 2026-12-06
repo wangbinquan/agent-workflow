@@ -136,7 +136,7 @@ export class IntentTurnSessionEventSink implements IntentTurnEventSink {
         throw new DomainError(
           'intent-turn-runtime-session-changed',
           'runtime conversation reset did not match the captured root session',
-          409,
+          'conflict',
         )
       }
       // Pending is provisional, not a terminal capture verdict. Only a live
@@ -212,7 +212,7 @@ export async function getIntentTurnSession(
     throw new DomainError(
       'intent-turn-session-not-applicable',
       'this intent turn has no captured agent session',
-      410,
+      'gone',
     )
   }
 

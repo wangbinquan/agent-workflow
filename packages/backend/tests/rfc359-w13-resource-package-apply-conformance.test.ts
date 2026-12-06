@@ -423,7 +423,7 @@ describeEachProvider(
           { localSlug: 'workgroup-squad', action: 'new' },
           [{ workgroupSlug: 'workgroup-squad', username: 'alice', userId: 'no-such-user' }],
         ),
-      ).rejects.toMatchObject({ status: 422 })
+      ).rejects.toMatchObject({ category: 'validation' })
       const { workgroups } = tablesOf(f.db)
       expect(await f.db.select().from(workgroups)).toEqual([])
     })

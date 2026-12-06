@@ -167,7 +167,7 @@ export function stagePendingRestore(tarballPath: string, opts: StagePendingResto
       throw new DomainError(
         'restore-already-pending',
         'a restore is already staged; cancel it (DELETE /api/restore/pending) before staging another',
-        409,
+        'conflict',
         undefined,
       )
     }

@@ -21,6 +21,7 @@ import {
   recordingOperationHandles,
   type RecordedOperationCall,
 } from './helpers/mcpOperationRecording'
+import { httpStatusOf } from '@/platform/http/errorStatus'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 
@@ -177,7 +178,7 @@ describe('RFC-329 AC-4 — the clarify conflict status is 409 everywhere it is w
     // for a description that mentions no status at all, which is how the wrong
     // one survived in the first place.
     expect(codes).toHaveLength(1)
-    expect(codes[0]).toBe(new ConflictError('x', 'y').status)
+    expect(codes[0]).toBe(httpStatusOf(new ConflictError('x', 'y')))
   })
 
   test('the shared schema comment does not disagree with the route', () => {

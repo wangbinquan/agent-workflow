@@ -148,7 +148,7 @@ export class DrizzleTaskRuntimeLifecyclePersistence implements TaskRuntimeLifecy
         throw new DomainError(
           'workspace-pruned',
           `task ${input.taskId} workspace was reclaimed by GC; cannot ${input.reason}`,
-          410,
+          'gone',
         )
       }
       if (snapshot.workspacePruningAt !== null) {
@@ -187,7 +187,7 @@ export class DrizzleTaskRuntimeLifecyclePersistence implements TaskRuntimeLifecy
         throw new DomainError(
           'workspace-pruned',
           `task ${input.taskId} workspace '${snapshot.worktreePath}' no longer exists (reclaimed before tombstones existed); cannot ${input.reason}`,
-          410,
+          'gone',
         )
       }
     }

@@ -234,7 +234,7 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
             legacyId,
             'src/A.java#A.run',
           ),
-        ).rejects.toMatchObject({ code: 'task-worktree-missing', status: 410 })
+        ).rejects.toMatchObject({ code: 'task-worktree-missing', category: 'gone' })
       }
     },
     TIMEOUT,
@@ -267,7 +267,7 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
       })
       await expect(
         getTaskFileContent(store, deferredId, { path, side: 'base' }),
-      ).rejects.toMatchObject({ code: 'task-no-base-commit', status: 409 })
+      ).rejects.toMatchObject({ code: 'task-no-base-commit', category: 'conflict' })
     },
     TIMEOUT,
   )
@@ -479,11 +479,14 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
             for (const repo of [undefined, '']) {
               await expect(
                 getTaskFileContent(store, task.id, { path: 'src/a.ts', side, repo }),
-              ).rejects.toMatchObject({ code: 'file-content-repo-required', status: 422 })
+              ).rejects.toMatchObject({
+                code: 'file-content-repo-required',
+                category: 'validation',
+              })
             }
             await expect(
               getTaskFileContent(store, task.id, { path: 'src/a.ts', side, repo: 'missing' }),
-            ).rejects.toMatchObject({ code: 'file-content-repo-not-found', status: 404 })
+            ).rejects.toMatchObject({ code: 'file-content-repo-not-found', category: 'not-found' })
           }
         }
 
@@ -504,7 +507,7 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
         if (!shape.scalar) {
           await expect(
             getCallTargets(readModel, task.id, 'src/A.java#A.run'),
-          ).rejects.toMatchObject({ code: 'call-target-repo-unresolved', status: 404 })
+          ).rejects.toMatchObject({ code: 'call-target-repo-unresolved', category: 'not-found' })
         }
       },
       TIMEOUT,
@@ -670,11 +673,11 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
         for (const repo of task.repos) rmSync(repo.worktreePath, { recursive: true, force: true })
         await expect(preflight()).rejects.toMatchObject({
           code: 'task-worktree-missing',
-          status: 410,
+          category: 'gone',
         })
         await expect(prepareResumeTaskProjection(dependencies, input)).rejects.toMatchObject({
           code: 'task-worktree-missing',
-          status: 410,
+          category: 'gone',
         })
       },
       TIMEOUT,

@@ -196,7 +196,7 @@ describe('RFC-199 production materialization cleanup', () => {
     )
     await expect(launch(harness, request)).rejects.toMatchObject({
       code: 'workflow-version-mismatch',
-      status: 409,
+      category: 'conflict',
       details: { expectedVersion: workflow.version, currentVersion: workflow.version + 1 },
     })
     // 生产 participant 在准备前拒绝版本；已由调用方物化的资源仍由其持有的 SC 租约清理。
@@ -234,7 +234,7 @@ describe('RFC-199 production materialization cleanup', () => {
     // 删除发生在生产资源快照读取前，公开错误是 not-found，而非旧事务钩子的 null-version mismatch。
     await expect(launch(harness, request)).rejects.toMatchObject({
       code: 'workflow-not-found',
-      status: 404,
+      category: 'not-found',
     })
     expect(await cleanupMaterializedSpace(space)).toMatchObject({ complete: true, failures: [] })
     expect(existsSync(space.worktreePath)).toBe(false)
@@ -288,7 +288,7 @@ describe('RFC-199 production materialization cleanup', () => {
     )
     await expect(launch(harness, request)).rejects.toMatchObject({
       code: 'workflow-not-found',
-      status: 404,
+      category: 'not-found',
     })
     expect(await cleanupMaterializedSpace(space)).toMatchObject({ complete: true, failures: [] })
     expect(existsSync(space.worktreePath)).toBe(false)
@@ -539,7 +539,7 @@ describe('RFC-199 production materialization cleanup', () => {
     expect(committedTaskId).toBe(task.id)
     expect(deleteFailure).toMatchObject({
       code: 'workflow-in-use',
-      status: 409,
+      category: 'conflict',
       details: { referenceCount: 1 },
     })
     expect(await getWorkflow(harness.db, workflow.id)).not.toBeNull()
@@ -654,7 +654,7 @@ describe('RFC-199 production materialization cleanup', () => {
       }),
     ).rejects.toMatchObject({
       code: 'worktree-post-add-cleanup-incomplete',
-      status: 500,
+      category: 'internal',
       message: 'injected post-add failure',
       details: {
         cleanup: {

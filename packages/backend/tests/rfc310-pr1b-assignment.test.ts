@@ -72,7 +72,7 @@ describeEachProvider('T17 assignment store', (harness) => {
         defaultRequirementSourceKey: null,
         updatedBy: null,
       }),
-    ).rejects.toMatchObject({ code: 'assignment-ref-missing', status: 422 })
+    ).rejects.toMatchObject({ code: 'assignment-ref-missing', category: 'validation' })
 
     const { employeeId } = await seedPublished(db)
     await expect(

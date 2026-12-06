@@ -13,7 +13,8 @@ import {
   composeLocalHttpAuthentication,
 } from '@/modules/identity-access/composition/authentication'
 import type { HttpAuthenticationParticipant } from '@/modules/identity-access/public/participants'
-import { UnauthorizedError, errorHandler } from '@/platform/errors/domainErrors'
+import { UnauthorizedError } from '@/platform/errors/domainErrors'
+import { errorHandler } from '@/platform/http/errorResponse'
 import { createSession } from './helpers/auth/sessionStore'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createTestAuthRuntime } from './helpers/auth/authRuntime'

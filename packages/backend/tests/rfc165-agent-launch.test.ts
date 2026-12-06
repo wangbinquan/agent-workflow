@@ -493,7 +493,7 @@ describe('RFC-165 §4 — startAgentTask (A3/A4/A5/A8)', () => {
         resources: testTaskExecutionResourceAuthority(db, actor),
         invoker: { type: 'user', launchKind: 'direct-json' },
       }),
-    ).rejects.toMatchObject({ code: 'agent-id-mismatch', status: 409 })
+    ).rejects.toMatchObject({ code: 'agent-id-mismatch', category: 'conflict' })
     expect(reads).toBe(2)
     expect(preparations).toBe(0)
     expect(drives).toBe(0)

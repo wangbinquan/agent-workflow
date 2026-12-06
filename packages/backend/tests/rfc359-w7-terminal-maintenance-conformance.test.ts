@@ -34,6 +34,7 @@ import { DrizzleTerminalMaintenancePersistence } from '@/modules/task-execution/
 import type { DatabaseSession } from '@/platform/persistence/databaseTransaction'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
+import { httpStatusOf } from '@/platform/http/errorStatus'
 
 const NOW = 1_788_278_400_000
 const SNAPSHOT = '{"$schema_version":2,"inputs":[],"nodes":[],"edges":[]}'
@@ -214,7 +215,7 @@ describeEachProvider('RFC-359 W7 —— 终态维护认领：并发冲突按闭�
     const error = await conflictCode(async () => await claimWorkspaceGc(db, taskId, members))
     expect(error.code).toBe('task-terminal-maintenance-conflict')
     expect(error.message).toMatch(/already claimed by terminal maintenance/)
-    expect(error.status).toBe(409)
+    expect(httpStatusOf(error)).toBe(409)
 
     const { taskExecutionMaintenanceClaims } = tablesOf(db)
     // 冲突的那一笔整笔回滚：只留下第一次认领的行。

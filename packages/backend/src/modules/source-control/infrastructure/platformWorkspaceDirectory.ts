@@ -14,7 +14,7 @@ export function ensurePlatformWorkspaceDirectory(input: {
     throw new DomainError(
       'platform-workspace-path-unsafe',
       'task worktree is not a plain directory',
-      409,
+      'conflict',
     )
   }
   const realRoot = realpathSync(input.worktreePath)
@@ -28,7 +28,7 @@ export function ensurePlatformWorkspaceDirectory(input: {
         throw new DomainError(
           'platform-workspace-path-unsafe',
           'platform workspace contains a symlink or non-directory component',
-          409,
+          'conflict',
         )
       }
     } else {
@@ -40,7 +40,7 @@ export function ensurePlatformWorkspaceDirectory(input: {
       throw new DomainError(
         'platform-workspace-path-unsafe',
         'platform workspace resolves outside the task worktree',
-        409,
+        'conflict',
       )
     }
   }

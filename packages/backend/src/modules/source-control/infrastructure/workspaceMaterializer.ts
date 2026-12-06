@@ -1,4 +1,3 @@
-import type { ContentfulStatusCode } from 'hono/utils/http-status'
 import { z } from 'zod'
 // RFC-363: existing Git/FS materialization and compensation, owned by Source Control.
 // Task admission/row writes remain at the caller; this mechanism receives no DB client.
@@ -283,7 +282,7 @@ export async function resolveRepoSourceSingleWithProvider(
       throw new DomainError(
         'cached-repo-credential-unavailable',
         `cached repo '${specCachedRepoId}' has no readable URL (sealed with a different secret.key?)`,
-        409,
+        'conflict',
       )
     }
     sourceUrl = plain
@@ -342,7 +341,7 @@ export async function resolveRepoSourceSingleWithProvider(
     throw new DomainError(
       'repo-fetch-failed',
       `repository fetch failed for ${resolved.cached.urlRedacted}; refusing to launch from a stale cache`,
-      502,
+      'upstream-failed',
       {
         url: resolved.cached.urlRedacted,
         stderr: resolved.fetchError,
@@ -511,12 +510,12 @@ export function withWorkspaceCleanupReport(error: unknown, report: WorkspaceClea
       typeof error.details === 'object' && error.details !== null && !Array.isArray(error.details)
         ? { ...error.details, workspaceCleanup: report }
         : { causeDetails: error.details, workspaceCleanup: report }
-    return new DomainError(error.code, error.message, error.status, details)
+    return new DomainError(error.code, error.message, error.category, details)
   }
   return new DomainError(
     'task-launch-cleanup-incomplete',
     error instanceof Error ? error.message : String(error),
-    500,
+    'internal',
     { workspaceCleanup: report },
   )
 }
@@ -905,7 +904,7 @@ export async function materializeSpaceWithProvider(
       throw new DomainError(
         'scratch-materialize-cleanup-incomplete',
         `scratch workspace initialization failed and cleanup was incomplete: ${init.error}`,
-        500,
+        'internal',
         {
           taskId,
           path: scratchDir,
@@ -1251,12 +1250,9 @@ const workspaceReceiptSchema = z.looseObject({
     .object({
       code: z.string(),
       message: z.string(),
-      status: z
-        .number()
-        .int()
-        .min(100)
-        .max(599)
-        .transform((status) => status as ContentfulStatusCode),
+      // RFC-662: the journal keeps the HTTP status of the failure as written by
+      // every release; the bridge turns it back into a category when it rethrows.
+      status: z.number().int().min(100).max(599),
       details: z.record(z.string(), z.unknown()).optional(),
     })
     .optional(),

@@ -7,6 +7,7 @@ import type { GitCommitIdentity } from '@agent-workflow/shared'
 import { z } from 'zod'
 import type { SecretBox } from '@/platform/contracts/secretBox'
 import { DomainError, ConflictError, ValidationError } from '@/platform/errors/domainErrors'
+import { httpStatusOf } from '@/platform/http/errorStatus'
 import { type WorktreeLifecycleHookEvent } from '@/modules/source-control/infrastructure/local/gitRepository'
 import { runGit } from '@/platform/execution/local/gitProcess'
 import { redactGitUrl } from '@agent-workflow/shared'
@@ -92,7 +93,7 @@ export function createFileRepositoryPreparationEffects(input: {
       error: {
         code: error.code,
         message: error.message,
-        status: error.status,
+        status: httpStatusOf(error),
         details: error.details,
       },
     }),
@@ -180,7 +181,7 @@ export function createFileRepositoryPreparationEffects(input: {
             throw new DomainError(
               'worktree-base-invalid',
               `cannot resolve base ref '${base}'`,
-              422,
+              'validation',
               { stderr: resolved.stderr.trim() },
             )
           }

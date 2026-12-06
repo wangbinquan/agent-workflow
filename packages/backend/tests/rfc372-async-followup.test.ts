@@ -20,7 +20,7 @@ import {
 import { buildActor } from './helpers/auth/actor'
 import { mountClarifyRoutes } from '@/modules/collaboration/inbound/http/clarifyRoutes'
 import { createClarifyRound } from '@/modules/collaboration/infrastructure/clarify/service'
-import { errorHandler } from '@/platform/errors/domainErrors'
+import { errorHandler } from '@/platform/http/errorResponse'
 import { TASK_CHANNEL, taskBroadcaster } from '@/platform/websocket/broadcaster'
 import {
   CLARIFY_FOLLOWUP_FAILURE_TTL_MS,
@@ -231,7 +231,7 @@ describeEachProvider('RFC-372 O8: follow-ups generate in the background', (h) =>
 
     await expect(followup.start(fixture.nodeRunId, stale, editor)).rejects.toMatchObject({
       code: 'clarify-followup-stale',
-      status: 409,
+      category: 'conflict',
     })
     expect(model.runs).toHaveLength(0)
     expect(followup.status(fixture.nodeRunId)).toBeUndefined()

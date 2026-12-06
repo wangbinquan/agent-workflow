@@ -105,7 +105,7 @@ export async function ensureCredentialsSealed(
           `credential in their on-disk path (local_path), which VACUUM INTO would copy into ` +
           `the backup. Delete and re-add them (query credentials are now rejected — use a ` +
           `userinfo URL) before backing up.`,
-        409,
+        'conflict',
         undefined,
       )
     }
@@ -120,7 +120,7 @@ export async function ensureCredentialsSealed(
     throw new DomainError(
       'cached-repo-legacy-url-escrow-key-unavailable',
       'cached repo legacy URL escrow requires SecretBox sealing before startup can continue',
-      500,
+      'internal',
     )
   }
   if (secretBox !== undefined) {
@@ -285,7 +285,7 @@ export async function ensureCredentialsSealed(
         `refusing to back up: ${scheduledCred.length} scheduled task(s) hold a plaintext ` +
           `credentialed repoUrl in their launch payload (no matching cache row to seal by ` +
           `reference). Re-save them with a cachedRepoId source or a userinfo URL first.`,
-        409,
+        'conflict',
         undefined,
       )
     }

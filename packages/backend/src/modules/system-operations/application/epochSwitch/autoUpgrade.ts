@@ -1,4 +1,5 @@
 import type { JsonObject } from '@/platform/contracts/json'
+import { DomainError } from '@/platform/errors/domainErrors'
 import { errorCode, errorText } from '@/platform/persistence/migration/errorText'
 import { epochArtifactPath } from '@/platform/persistence/migration/run/paths'
 import { persistenceDialect } from '@/platform/persistence/nativeDialect'
@@ -643,7 +644,12 @@ function describeFailure(value: unknown): { readonly text: string; readonly code
     }
   }
   const code = errorCode(value)
-  const category = (value as { readonly category?: unknown } | null)?.category
+  // RFC-626's migration failure category. A DomainError's `category` is its transport-neutral error class (RFC-662), a
+  // different vocabulary: the text stays what it was before DomainError carried one.
+  const category =
+    value instanceof DomainError
+      ? undefined
+      : (value as { readonly category?: unknown } | null)?.category
   const text = errorText(value)
   return {
     text: typeof category === 'string' && category !== code ? `${text} (${category})` : text,

@@ -123,9 +123,14 @@ export async function resolveDependsClosure(
     const agent = await lookup.get(id)
     if (agent === null) {
       if (allowMissing) continue
-      throw new DomainError('agent-dependency-not-found', `agent '${id}' not found`, 400, {
-        notFound: [id],
-      })
+      throw new DomainError(
+        'agent-dependency-not-found',
+        `agent '${id}' not found`,
+        'invalid-request',
+        {
+          notFound: [id],
+        },
+      )
     }
     visited.set(keyOf(id), agent)
     order.push(agent)

@@ -324,7 +324,7 @@ export const PHASES: readonly Phase[] = [
         test: corruptWorkflowDelete,
         diagnostics: [
           /ValidationError: stored definition is not JSON/,
-          /status: 422/,
+          /category: "validation"/,
           /code: "workflow-definition-corrupt"/,
           /error: "JSON Parse error: Unexpected EOF"/,
           /at workflowFromPersistenceRow \([^\n]*workflowPersistence\.ts:\d+:\d+\)/,
@@ -334,7 +334,7 @@ export const PHASES: readonly Phase[] = [
         test: staleCorruptWorkflowDelete,
         diagnostics: [
           /error: expect\(received\)\.toMatchObject\(expected\)/,
-          /^-\s+"status": 409,?$/m,
+          /^-\s+"category": "conflict",?$/m,
           /^\+ \[ValidationError: stored definition is not JSON\]$/m,
           /rfc359-t6-corrupt-workflow-delete\.test\.ts:\d+:\d+/,
         ],
@@ -502,7 +502,7 @@ export const PHASES: readonly Phase[] = [
         test: ambientOwnerContext,
         diagnostics: [
           /^\[rfc359-p0-1-call\] \{"taskId":"(?<ambientTaskId>t7_[0-9A-HJKMNP-TV-Z]{26})","explicitContext":false,"ambientTaskId":"\k<ambientTaskId>"\}\n[\s\S]*^TaskExecutionError: ownerless task mutation refused durable owner for '\k<ambientTaskId>'$/m,
-          /^\s+status: 409,$/m,
+          /^\s+category: "conflict",$/m,
           /^\s+code: "task-execution-stale-owner"$/m,
           /at assertTaskOwnerlessTx \(rfc359-p0-mutation:ambient-owner-context:\d+:\d+\)/,
         ],
@@ -518,7 +518,7 @@ export const PHASES: readonly Phase[] = [
         test: heartbeatEffect,
         diagnostics: [
           /^\[rfc359-p0-2-snapshot\] \{"taskId":"(?<effectTaskId>t7_[0-9A-HJKMNP-TV-Z]{26})","tokenRevision":\d+,"rowRevision":\d+,"tokenLeaseUntil":\d+,"rowLeaseUntil":\d+\}\n[\s\S]*^TaskExecutionError: task '\k<effectTaskId>' mutation was fenced$/m,
-          /^\s+status: 409,$/m,
+          /^\s+category: "conflict",$/m,
           /^\s+code: "task-execution-stale-owner"$/m,
           /at assertHistoricalEffectOwner \(rfc359-p0-mutation:effect-owner-snapshot:\d+:\d+\)/,
         ],

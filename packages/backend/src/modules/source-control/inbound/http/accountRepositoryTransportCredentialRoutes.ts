@@ -155,7 +155,7 @@ function requireOperationBudget(limiter: AccountCredentialOperationLimiter, user
   throw new DomainError(
     'code-host-push-credential-rate-limited',
     'too many code-host push credential operations; try again later',
-    429,
+    'rate-limited',
   )
 }
 

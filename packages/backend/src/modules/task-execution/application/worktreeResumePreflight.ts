@@ -67,7 +67,7 @@ export async function assertWorktreePresentForResume(
     throw new DomainError(
       'task-worktree-missing',
       `${msg}; cannot ${verb} — the worktree was likely reclaimed by worktree GC`,
-      410,
+      'gone',
     )
   }
   const phase = taskWorkspacePhase({

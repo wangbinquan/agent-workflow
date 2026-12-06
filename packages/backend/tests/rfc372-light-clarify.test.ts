@@ -12,7 +12,7 @@ import { expect, test } from 'bun:test'
 import { randomUUID } from 'node:crypto'
 import { Hono, type Context } from 'hono'
 import { buildActor } from './helpers/auth/actor'
-import { errorHandler } from '@/platform/errors/domainErrors'
+import { errorHandler } from '@/platform/http/errorResponse'
 import { mountClarifyRoutes } from '@/modules/collaboration/inbound/http/clarifyRoutes'
 import type { CollaborationRouteOperations } from '@/modules/collaboration/application/ports/collaborationRouteOperations'
 import {
@@ -446,7 +446,7 @@ describeEachProvider('RFC-372 original round and branch follow-up', (h) => {
       const error = await outcome
       expect(error).toBeInstanceOf(Error)
       if (effect === 'cancel-reject')
-        expect(error).toMatchObject({ code: 'clarify-followup-canceled', status: 409 })
+        expect(error).toMatchObject({ code: 'clarify-followup-canceled', category: 'conflict' })
       expect(JSON.parse((await fixture.read()).questions)).toHaveLength(2)
     }
     const other = await seed(h)

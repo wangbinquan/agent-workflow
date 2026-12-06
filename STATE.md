@@ -9,13 +9,16 @@
 
 ## 2026-12-06 RFC-661 / RFC-662 立 Draft（`design/RFC-661-governance-gaps-round2/`、`design/RFC-662-transport-neutral-error-categories/`）
 
-- **RFC-661**（RFC-294 S19，只改测试；In Progress）：持久化面（46 个文件）进分层门、报告与 depcheck，旧 `src/db` 规则保留；开账快照收紧为账本哈希；余下 51 条 `removeWhen`
+- **RFC-661**（RFC-294 S19，只改测试；Done，`f76e7c174`，CI run 47659919104 全绿（21 个作业通过，4 个按改动范围跳过））：持久化面（46 个文件）进分层门、报告与 depcheck，旧 `src/db` 规则保留；开账快照收紧为账本哈希；余下 51 条 `removeWhen`
   改指批次、门以开放后继词表判定；RFC-552 锁去掉 `debt`；顺手补 composition 门的 `sessionTables` 与 provider-cutover 的传输目录。`module-layer-violations` 0 → 1（`taskSplit.ts`
   的类型取用，后继 S15）。设计门一处文档阻断（横向账本的旧格式检查与改指矛盾 → 开放后继词表），应修全部采纳（design §5）。集中验证（design §6）：tsgo、eslint、
   prettier、depcheck 通过；508 个选出文件 4,731 例过、1 例为 rfc167 既有时序余量；架构报告只有 `module-layer-violations` 0 → 1。实现门（design §7）通过，
   两条应修已改（传输目录取 composition 根的表名、`src/db` 两个表转出并入持久化面），复验通过；待提交。
-- **RFC-662**（RFC-294 W9-C 第一步）：`DomainError` 带传输无关的类别、不带状态，HTTP 状态由 `platform/http` 一张表给出，REST / MCP 线上以 HEAD 冻结的预言逐码对拍不变。
-  实测：`new DomainError(` 163 处全部显式传状态（12 种状态、8 处非字面量），状态固定的子类约 2,160 处构造（不动）。设计门未跑。W9-C 的 `CommandContext` 一半另立。
+- **RFC-662**（RFC-294 W9-C 第一步；In Progress）：`DomainError` 带传输无关的类别（16 个，`platform/errors/errorCategory.ts`）、不带状态；HTTP 状态只由 `platform/http/errorStatus.ts`
+  一张表给出，处理器迁到 `platform/http/errorResponse.ts`；跨版本的格式（CrewStation 助手线上、持久化的仓库准备回执、500 details）保留数字状态、在边界换算；
+  `declaredErrorCode` 按类别查表、逐个等于 HEAD；预言按“码 → {状态: 构造点数}”从 HEAD 冻结。设计门两处阻断（持久化回执、结构化读者）已按其修订（design §5）；
+  集中验证（design §6）查出三处并修：RFC-661 × RFC-662 的交互（处理器取 `drizzle-orm` → 经 `platform/persistence/queryErrorCause.ts` 拆包）、RFC-575 钉住的依赖、
+  一个变量式的运行时断言。实现门（design §7）通过、一条应修已改（外来带状态的错误保持 HEAD 的声明判定）。W9-C 的 `CommandContext` 一半另立。
 
 ## 2026-12-06 RFC-660 引用检查、定时任务载荷与授权读改经 owner（Done；`7e61b562f`；`design/RFC-660-reference-checks-batch7/`）
 

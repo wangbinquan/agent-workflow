@@ -6,8 +6,9 @@ import {
   NotFoundError,
   UnauthorizedError,
   ValidationError,
-  errorHandler,
 } from '../src/platform/errors/domainErrors'
+import { errorHandler } from '../src/platform/http/errorResponse'
+import { httpStatusOf } from '../src/platform/http/errorStatus'
 import { UserAccessError } from '../src/modules/identity-access/domain/userAccessError'
 
 function buildApp(handler: () => never): Hono {
@@ -18,15 +19,18 @@ function buildApp(handler: () => never): Hono {
 }
 
 describe('error classes', () => {
-  test('DomainError default status is 400', () => {
-    const e = new DomainError('bad-thing', 'oops')
-    expect(e.status).toBe(400)
+  test('DomainError carries the category it is given (RFC-662: no default, no HTTP status)', () => {
+    const e = new DomainError('bad-thing', 'oops', 'invalid-request')
+    expect(e.category).toBe('invalid-request')
+    expect(httpStatusOf(e)).toBe(400)
+    expect(e).not.toHaveProperty('status')
     expect(e.toPayload()).toEqual({ ok: false, code: 'bad-thing', message: 'oops' })
   })
 
   test('details are included when provided', () => {
     const e = new ValidationError('invalid-foo', 'field foo invalid', { field: 'foo' })
-    expect(e.status).toBe(422)
+    expect(e.category).toBe('validation')
+    expect(httpStatusOf(e)).toBe(422)
     expect(e.toPayload()).toEqual({
       ok: false,
       code: 'invalid-foo',
@@ -35,11 +39,15 @@ describe('error classes', () => {
     })
   })
 
-  test('subclasses set correct status codes', () => {
-    expect(new NotFoundError('x', 'x').status).toBe(404)
-    expect(new ValidationError('x', 'x').status).toBe(422)
-    expect(new ConflictError('x', 'x').status).toBe(409)
-    expect(new UnauthorizedError().status).toBe(401)
+  test('subclasses set the right category, rendered as the established status', () => {
+    expect(new NotFoundError('x', 'x').category).toBe('not-found')
+    expect(new ValidationError('x', 'x').category).toBe('validation')
+    expect(new ConflictError('x', 'x').category).toBe('conflict')
+    expect(new UnauthorizedError().category).toBe('unauthenticated')
+    expect(httpStatusOf(new NotFoundError('x', 'x'))).toBe(404)
+    expect(httpStatusOf(new ValidationError('x', 'x'))).toBe(422)
+    expect(httpStatusOf(new ConflictError('x', 'x'))).toBe(409)
+    expect(httpStatusOf(new UnauthorizedError())).toBe(401)
   })
 })
 

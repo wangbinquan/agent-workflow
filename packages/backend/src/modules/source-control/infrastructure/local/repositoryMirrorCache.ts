@@ -115,7 +115,12 @@ async function withTimeout<T>(p: Promise<T>, ms: number, label: string): Promise
     to = setTimeout(
       () =>
         reject(
-          new DomainError('repo-cache-locked', `${label} timed out after ${ms}ms`, 504, undefined),
+          new DomainError(
+            'repo-cache-locked',
+            `${label} timed out after ${ms}ms`,
+            'upstream-timeout',
+            undefined,
+          ),
         ),
       ms,
     )
@@ -259,7 +264,7 @@ async function fetchSanitizedOrigin(input: {
       `refusing to fetch the mirror for ${input.redactedUrl}: stripping the credential from its ` +
         `origin failed (.git/config may be read-only, locked, or corrupt), so a plaintext token ` +
         `may remain in .git/config`,
-      500,
+      'internal',
       { url: input.redactedUrl },
     )
   }
@@ -548,7 +553,7 @@ export async function ensureCachedRepoIdentity(
       throw new DomainError(
         'cached-repo-identity-race',
         'cached repository identity changed concurrently; retry the request',
-        409,
+        'conflict',
       )
     }
     if (box === undefined) rememberVolatileRepoUrl(deps.store, id, input.url)
@@ -645,7 +650,7 @@ export async function resolveCachedRepo(
             throw new DomainError(
               'repo-file-source-unreachable',
               `file:// source for ${redacted} is missing or unreadable: ${fetchError}`,
-              400,
+              'invalid-request',
               { url: redacted, stderr: fetchError },
             )
           }
@@ -684,7 +689,7 @@ export async function resolveCachedRepo(
               throw new DomainError(
                 'repo-ref-not-found',
                 `ref '${candidate}' not found in ${redacted}`,
-                400,
+                'invalid-request',
                 { url: redacted, ref: candidate, availableRefs: available },
               )
             }
@@ -850,7 +855,7 @@ export async function resolveCachedRepo(
       throw new DomainError(
         'repo-clone-failed',
         `git clone failed for ${redacted}: ${stderr}`,
-        400,
+        'invalid-request',
         { url: redacted, stderr },
       )
     }
@@ -873,7 +878,7 @@ export async function resolveCachedRepo(
       throw new DomainError(
         'repo-clone-failed',
         `failed to finalize cache dir for ${redacted}: ${(err as Error).message}`,
-        500,
+        'internal',
         { url: redacted },
       )
     }
@@ -969,7 +974,7 @@ export async function resolveCachedRepo(
             throw new DomainError(
               'repo-ref-not-found',
               `ref '${candidate}' not found in ${redacted}`,
-              400,
+              'invalid-request',
               { url: redacted, ref: candidate, availableRefs: available },
             )
           }
@@ -1163,7 +1168,7 @@ export async function refreshCachedRepo(
     throw new DomainError(
       'repo-url-unavailable',
       `refusing to refresh cached repo '${row.id}': its URL is unreadable (sealed with a different secret.key?), so the remote cannot be verified`,
-      409,
+      'conflict',
       { url: redacted },
     )
   }
@@ -1171,7 +1176,7 @@ export async function refreshCachedRepo(
     throw new DomainError(
       'repo-url-file-scheme-unsupported',
       `refusing to refresh ${redacted}: file:// mirrors are no longer a supported remote`,
-      400,
+      'invalid-request',
       { url: redacted },
     )
   }
@@ -1184,7 +1189,7 @@ export async function refreshCachedRepo(
       throw new DomainError(
         'repo-cache-not-fetched-yet',
         `cached repo '${row.id}' has not fetched its content yet (identity was registered, the clone has not completed); retry the task's repository-preparation step instead of refreshing`,
-        409,
+        'conflict',
         { url: redacted },
       )
     }
@@ -1192,7 +1197,7 @@ export async function refreshCachedRepo(
       throw new DomainError(
         'repo-cache-corrupt',
         `cache dir missing for ${redacted}; delete and re-launch a task to re-clone`,
-        409,
+        'conflict',
         { url: redacted, localPath: row.localPath },
       )
     }
@@ -1219,7 +1224,7 @@ export async function refreshCachedRepo(
       throw new DomainError(
         'repo-refresh-failed',
         `repository refresh failed for ${redacted}: ${fetchError || 'git fetch failed'}`,
-        502,
+        'upstream-failed',
         { url: redacted, stderr: fetchError },
       )
     }
@@ -1288,7 +1293,7 @@ export class CachedRepoHasReferencesError extends DomainError {
       ]
         .filter((x) => x !== null)
         .join(' and ')} still reference ${urlRedacted}; pass force=1 to delete anyway`,
-      409,
+      'conflict',
       { count, urlRedacted, referencingGroups },
     )
   }

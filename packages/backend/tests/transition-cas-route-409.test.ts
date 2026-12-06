@@ -20,7 +20,7 @@ import {
   ConcurrentNodeRunTransition,
   transitionNodeRunStatus,
 } from '@/modules/task-execution/infrastructure/taskLifecycle'
-import { errorHandler } from '../src/platform/errors/domainErrors'
+import { errorHandler } from '../src/platform/http/errorResponse'
 
 async function seedNodeRun(
   db: PersistenceDb,

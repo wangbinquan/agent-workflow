@@ -133,16 +133,21 @@ describe('workspace-insight composed file query contract', () => {
     expect(
       await h.insight.fileContent('task', { path: 'missing.md', side: 'base', repo: 'app' }),
     ).toEqual({ exists: false })
-    for (const [file, code, status] of [
-      [{ kind: 'binary' }, 'file-content-binary', 415],
-      [{ kind: 'oversized', size: FILE_CONTENT_MAX_BYTES + 1 }, 'file-content-oversized', 413],
+    // RFC-662: errors carry a transport-neutral category (415 / 413 on the wire).
+    for (const [file, code, category] of [
+      [{ kind: 'binary' }, 'file-content-binary', 'unsupported-media-type'],
+      [
+        { kind: 'oversized', size: FILE_CONTENT_MAX_BYTES + 1 },
+        'file-content-oversized',
+        'payload-too-large',
+      ],
     ] as const) {
       h.setFile(file)
       for (const side of ['base', 'worktree'] as const) {
         const before = h.requests.length
         await expect(
           h.insight.fileContent('task', { path: 'file.md', side, repo: 'app' }),
-        ).rejects.toMatchObject({ code, status })
+        ).rejects.toMatchObject({ code, category })
         expect(h.requests.length - before).toBe(1)
       }
     }

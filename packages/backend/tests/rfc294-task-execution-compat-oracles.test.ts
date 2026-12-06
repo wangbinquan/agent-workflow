@@ -303,9 +303,9 @@ describe('RFC-294 task execution/lifecycle compatibility oracles', () => {
     expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1)
     expect(results.filter((result) => result.status === 'rejected')).toHaveLength(1)
     const rejected = results.find((result) => result.status === 'rejected') as PromiseRejectedResult
-    const error = rejected.reason as { code?: string; status?: number }
+    const error = rejected.reason as { code?: string; category?: string }
     expect(error.code === 'task-not-resumable' || error.code === 'task-still-running').toBe(true)
-    expect(error.status).toBe(409)
+    expect(error.category).toBe('conflict')
 
     await waitFor(() => existsSync(join(h!.ctrlDir, 'slow-started')), 'single slow process')
     expect(spawnLog(h)).toBe('S')

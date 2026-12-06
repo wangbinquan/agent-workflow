@@ -102,7 +102,7 @@ test('refusals keep their structured code, status and details', async () => {
     expect(missing).toBeInstanceOf(DomainError)
     expect(missing).toMatchObject({
       code: 'repo-ref-not-found',
-      status: 400,
+      category: 'invalid-request',
       details: { ref: 'no-such-branch' },
     })
     expect(
@@ -117,7 +117,7 @@ test('refusals keep their structured code, status and details', async () => {
       () => null,
       (error: unknown) => error,
     )
-    expect(unreachable).toMatchObject({ code: 'repo-clone-failed', status: 400 })
+    expect(unreachable).toMatchObject({ code: 'repo-clone-failed', category: 'invalid-request' })
     // A failed cold clone leaves no half-written mirror behind.
     expect(readdirSync(join(root, 'repos')).filter((name) => name.includes('absent'))).toEqual([])
     await expect(

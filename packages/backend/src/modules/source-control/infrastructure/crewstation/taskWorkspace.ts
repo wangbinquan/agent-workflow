@@ -101,7 +101,7 @@ export class HostedWorkspaceUnavailableError extends DomainError {
       `The CrewStation task container is ${state} (${task.message || 'no platform message'}). ` +
         "Rebuild the workspace from CrewStation's recovery page: the task's files are then available " +
         'again, and an unfinished task continues once it is resumed.',
-      503,
+      'unavailable',
       {
         businessTaskId,
         state: task.state,
@@ -119,7 +119,7 @@ export class HostedWorkspaceProvisioningTimeoutError extends DomainError {
     super(
       'hosted-workspace-provisioning-timeout',
       `hosted-workspace-provisioning-timeout: the CrewStation task container is still ${lastObserved}`,
-      504,
+      'upstream-timeout',
       { businessTaskId, lastObserved },
     )
   }
@@ -135,7 +135,7 @@ export class HostedWorkspaceQuotaExhaustedError extends DomainError {
       `The CrewStation project's concurrent task quota stayed full for ${Math.round(waitedMs / 1000)} s: ` +
         'every task slot is held by other running tasks (a finished task frees its slot once its ' +
         'container pauses). Resume this task when other tasks have finished.',
-      429,
+      'rate-limited',
       { waitedMs, platformMessage },
     )
   }
@@ -155,7 +155,7 @@ export class HostedTaskImageUnvalidatedError extends DomainError {
         'validation for task use on the current platform (a platform upgrade that changes the task ' +
         'runner invalidates earlier validations). An operator must re-validate the task image version ' +
         'or publish a release whose task image is built on the current runner base; then retry.',
-      503,
+      'unavailable',
       { imageVersionId, platformMessage },
     )
   }

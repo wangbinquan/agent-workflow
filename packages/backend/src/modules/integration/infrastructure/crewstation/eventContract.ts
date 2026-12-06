@@ -26,8 +26,11 @@ export const CREWSTATION_TARGET_RECEIPT_PREFIX = 'cs-event-target:'
 
 /** A delivery the transport refuses; CrewStation retries it, then dead-letters it. */
 export class CrewStationEventError extends DomainError {
-  constructor(status: 400 | 401 | 413 | 422, code: string) {
-    super(code, code, status)
+  constructor(
+    category: 'invalid-request' | 'unauthenticated' | 'payload-too-large' | 'validation',
+    code: string,
+  ) {
+    super(code, code, category)
     this.name = 'CrewStationEventError'
   }
 }
@@ -318,12 +321,12 @@ export function crewStationRepository(
   source: CrewStationEventSource,
 ): string {
   if (declaredType(delivery) !== delivery.eventType)
-    throw new CrewStationEventError(400, 'event-payload-family-conflict')
+    throw new CrewStationEventError('invalid-request', 'event-payload-family-conflict')
   const repo = record(delivery.payload[source.producer === 'gitlab' ? 'project' : 'repository'])
   const path = source.producer === 'gitlab' ? repo.path_with_namespace : repo.full_name
   const url = source.producer === 'gitlab' ? repo.web_url : repo.html_url
   if (!Repository.safeParse(path).success || url !== `${source.instanceUrl}/${String(path)}`)
-    throw new CrewStationEventError(400, 'event-repository-instance-conflict')
+    throw new CrewStationEventError('invalid-request', 'event-repository-instance-conflict')
   return String(path)
 }
 
@@ -333,7 +336,7 @@ export function normalizeCrewStationEvent(
   eventUuid: string,
 ): NormalizeResult {
   const mapping = CREWSTATION_CODE_HOST_EVENTS[delivery.eventType]
-  if (!mapping) throw new CrewStationEventError(422, 'unknown-event-type')
+  if (!mapping) throw new CrewStationEventError('validation', 'unknown-event-type')
   crewStationRepository(delivery, source)
   const result =
     source.producer === 'github'
@@ -419,13 +422,13 @@ export function routeCrewStationEvent(
       (type) => type.id === delivery.eventTypeId && type.name === delivery.eventType,
     )
   )
-    return { kind: 'unroutable', status: 422, code: 'unknown-producer-or-event-binding' }
+    return { kind: 'unroutable', category: 'validation', code: 'unknown-producer-or-event-binding' }
   let repository: string
   try {
     repository = crewStationRepository(delivery, source)
   } catch (error) {
-    if (error instanceof CrewStationEventError && error.status === 400)
-      return { kind: 'unroutable', status: 400, code: error.code }
+    if (error instanceof CrewStationEventError && error.category === 'invalid-request')
+      return { kind: 'unroutable', category: 'invalid-request', code: error.code }
     throw error
   }
   const targets = (
@@ -462,14 +465,14 @@ export function inboundCrewStationDelivery(
   sources: readonly CrewStationEventSource[],
 ): CrewStationInboundDelivery {
   const parsed = CrewStationEventDeliverySchema.safeParse(value)
-  if (!parsed.success) throw new CrewStationEventError(400, 'invalid-event-delivery')
+  if (!parsed.success) throw new CrewStationEventError('invalid-request', 'invalid-event-delivery')
   const delivery = parsed.data
   if (
     headers.deliveryId !== delivery.deliveryId ||
     headers.eventType !== delivery.eventType ||
     headers.attempt !== String(delivery.attempt)
   )
-    throw new CrewStationEventError(400, 'event-header-envelope-conflict')
+    throw new CrewStationEventError('invalid-request', 'event-header-envelope-conflict')
   const { eventId, eventTypeId, eventType, source, occurredAt, payload } = delivery
   return {
     deliveryId: delivery.deliveryId,

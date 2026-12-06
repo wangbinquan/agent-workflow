@@ -4,6 +4,7 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import ts from 'typescript'
 import type { DomainError } from '../src/platform/errors/domainErrors'
+import { httpStatusOf } from '@/platform/http/errorStatus'
 
 interface GitResult {
   exitCode: number
@@ -317,7 +318,7 @@ describe('RFC-359 W42 common worktree config serialization', () => {
       code: 'workspace-exclude-config-failed',
       message: 'enable worktree config: config write failed',
     })
-    expect(error.status).toBe(500)
+    expect(httpStatusOf(error)).toBe(500)
     expect(result.settled[1]).toEqual({ status: 'fulfilled', value: undefined })
     expect(result.calls.filter((call) => call.kind === 'enable').map((call) => call.path)).toEqual([
       '/worktree-a',

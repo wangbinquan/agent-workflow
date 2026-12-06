@@ -8,7 +8,8 @@ import { describe, expect, test } from 'bun:test'
 import { Hono } from 'hono'
 import { ExecutionStatusSchema, type ExecutionStatus } from '@agent-workflow/shared'
 import type { Actor } from './helpers/auth/actor'
-import { errorHandler, DomainError } from '../src/platform/errors/domainErrors'
+import { DomainError } from '../src/platform/errors/domainErrors'
+import { errorHandler } from '../src/platform/http/errorResponse'
 import { registerRoute } from '../src/platform/http/routeRegistry'
 import { mountDaemonRoutes } from '../src/modules/system-operations/inbound/http/daemonRoutes'
 import { lookupDeclaredHttpOperation } from '../src/platform/operations/catalog'
@@ -149,7 +150,7 @@ describe('RFC-370 v2 execution availability gate', () => {
     expect(refused).toBeInstanceOf(DomainError)
     expect(refused).toMatchObject({
       code: 'execution-standby',
-      status: 503,
+      category: 'unavailable',
       details: { group: 'memory', mode: 'crewstation', state: 'standby', reason: 'waiting' },
     })
   })

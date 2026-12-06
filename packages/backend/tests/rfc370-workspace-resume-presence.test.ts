@@ -96,7 +96,7 @@ describeEachProvider('RFC-370 selected workspace resume presence', (harness) => 
         const value = await admission
         if (result === 'present') expect(value).toBeNull()
         else if (result === 'missing')
-          expect(value).toMatchObject({ code: 'task-worktree-missing', status: 410 })
+          expect(value).toMatchObject({ code: 'task-worktree-missing', category: 'gone' })
         else expect(value).toEqual(new Error('workspace presence unavailable'))
       } finally {
         release.release()
@@ -111,7 +111,7 @@ describeEachProvider('RFC-370 selected workspace resume presence', (harness) => 
       assertWorktreePresentForResume(taskRecoveryOperations(harness.db), task, 'resume', () => {
         throw new Error('probe must not run')
       }),
-    ).rejects.toMatchObject({ code: 'task-repo-prep-incomplete', status: 409 })
+    ).rejects.toMatchObject({ code: 'task-repo-prep-incomplete', category: 'conflict' })
   })
 
   for (const anyPresent of [true, false]) {
@@ -157,7 +157,7 @@ describeEachProvider('RFC-370 selected workspace resume presence', (harness) => 
           expect(result).toBeNull()
           expect(calls).toEqual([workspace, refs[0]!, refs[1]!])
         } else {
-          expect(result).toMatchObject({ code: 'task-worktree-missing', status: 410 })
+          expect(result).toMatchObject({ code: 'task-worktree-missing', category: 'gone' })
           expect(calls).toEqual([workspace, ...refs])
         }
       } finally {
@@ -206,7 +206,7 @@ describeEachProvider('RFC-370 selected workspace resume presence', (harness) => 
     try {
       await entered.pending
       release.release()
-      expect(await admission).toMatchObject({ code: 'task-worktree-missing', status: 410 })
+      expect(await admission).toMatchObject({ code: 'task-worktree-missing', category: 'gone' })
     } finally {
       release.release()
       await admission

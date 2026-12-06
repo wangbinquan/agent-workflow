@@ -258,7 +258,11 @@ describeEachProvider('RFC-370 hosted workspace commands', (harness) => {
         .call('task-1', 'merge', {}, { operationId: 'conflict' })
         .catch((e: unknown) => e)
       expect(error).toBeInstanceOf(DomainError)
-      expect(error).toMatchObject({ code: 'git-conflict', status: 409, details: { paths: ['a'] } })
+      expect(error).toMatchObject({
+        code: 'git-conflict',
+        category: 'conflict',
+        details: { paths: ['a'] },
+      })
     }
     f.finish('plain', { ok: false, error: { code: 'ENOENT', message: 'missing' } })
     await expect(
@@ -284,7 +288,10 @@ describeEachProvider('RFC-370 hosted workspace commands', (harness) => {
       .call('task-1', 'write-file', { content: 'x'.repeat(WORKSPACE_ARGUMENT_BUDGET_BYTES) })
       .catch((e: unknown) => e)
     expect(error).toBeInstanceOf(WorkspaceCommandInputTooLargeError)
-    expect(error).toMatchObject({ code: 'hosted-command-input-too-large', status: 413 })
+    expect(error).toMatchObject({
+      code: 'hosted-command-input-too-large',
+      category: 'payload-too-large',
+    })
     expect(f.submits).toEqual([])
     expect(await f.rows()).toEqual([])
   })
@@ -502,7 +509,7 @@ describeEachProvider('RFC-370 hosted workspace commands', (harness) => {
   test('a write refused for a successor lease detaches instead of failing the command', async () => {
     const f = setup()
     f.setStream(async function* () {
-      f.state.refuse = new DomainError('execution-standby', 'lease moved', 503)
+      f.state.refuse = new DomainError('execution-standby', 'lease moved', 'unavailable')
       yield f.event(
         {
           id: 'sub-1',

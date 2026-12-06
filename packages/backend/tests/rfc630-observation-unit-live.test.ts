@@ -361,10 +361,10 @@ describe('RFC-630 one unit', () => {
         { type: 'workflow', unitId: 'P' },
         { onlyKind: 'origin', only: 'manual' },
       ),
-    ).rejects.toMatchObject({ status: 422, details: { reason: 'only-not-allowed' } })
+    ).rejects.toMatchObject({ category: 'validation', details: { reason: 'only-not-allowed' } })
     await expect(
       queries.unit(admin, { type: 'workflow', unitId: 'P' }, { onlyKind: 'model', only: 'x' }),
-    ).rejects.toMatchObject({ status: 422, details: { reason: 'only-invalid' } })
+    ).rejects.toMatchObject({ category: 'validation', details: { reason: 'only-invalid' } })
   })
 
   test('a member sees its own unit without deciders, actors or identities', async () => {
@@ -658,7 +658,7 @@ describe('RFC-630 right now', () => {
     expect(live.counts).toMatchObject({ running: 501, waiting: 0, interrupted: 501 })
     await expect(
       queries.live(admin, ObservationLiveQuerySchema.parse({ onlyKind: 'agent', only: 'agent-1' })),
-    ).rejects.toMatchObject({ status: 422, details: { reason: 'live-part' } })
+    ).rejects.toMatchObject({ category: 'validation', details: { reason: 'live-part' } })
     // Calls that belong to no task have nothing "right now".
     expect(await liveOf(queries, { type: 'platform' })).toMatchObject({
       counts: { running: 0, waiting: 0, interrupted: 0, openAlerts: 0 },

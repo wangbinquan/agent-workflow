@@ -11,7 +11,7 @@ import {
   type TaskRouteDependencies,
 } from '@/modules/task-execution/inbound/http/taskRoutes'
 import type { TaskChildrenRead } from '@/modules/task-execution/application/ports/taskChildren'
-import { errorHandler } from '@/platform/errors/domainErrors'
+import { errorHandler } from '@/platform/http/errorResponse'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { taskChildrenFixture } from './helpers/model/taskChildren'

@@ -19,7 +19,12 @@ export class TaskExecutionError extends DomainError {
     message: string,
     details: Readonly<Record<string, unknown>> = {},
   ) {
-    super(code, message, code === 'task-execution-shutting-down' ? 503 : 409, details)
+    super(
+      code,
+      message,
+      code === 'task-execution-shutting-down' ? 'unavailable' : 'conflict',
+      details,
+    )
     this.name = 'TaskExecutionError'
   }
 }

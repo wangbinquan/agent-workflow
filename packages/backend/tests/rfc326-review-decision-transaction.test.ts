@@ -83,6 +83,7 @@ import {
   type CommittedEventDeliveryTestHarness,
 } from './helpers/committedEventHarness'
 import { QUIET_MEMBERSHIP_REALTIME } from './helpers/webSocketRevalidation'
+import { httpStatusOf } from '@/platform/http/errorStatus'
 
 const NOW = 1_700_000_000_000
 const BODY =
@@ -700,7 +701,7 @@ describe('RFC-326 AC-20 — membership changes and rollback-bearing decisions', 
     const err = await failureOf(() => decide)
     expect(err).toBeInstanceOf(DomainError)
     expect((err as DomainError).code).toBe('not-task-member')
-    expect((err as DomainError).status).toBe(403)
+    expect(httpStatusOf(err as DomainError)).toBe(403)
     expect(await snapshot(f.db)).toEqual(before)
     expect(ev.types).toEqual([])
     expect(worktreeState(f.repo)).toEqual(DIRTY)
@@ -744,7 +745,7 @@ describe('RFC-326 AC-20 — membership changes and rollback-bearing decisions', 
       ),
     )
     expect((err as DomainError).code).toBe('task-source-terminal-closed')
-    expect((err as DomainError).status).toBe(409)
+    expect(httpStatusOf(err as DomainError)).toBe(409)
     expect(await snapshot(f.db)).toEqual(before)
     expect(ev.types).toEqual([])
     expect(worktreeState(f.repo)).toEqual(DIRTY)
@@ -793,7 +794,7 @@ describe('RFC-326 AC-20 — membership changes and rollback-bearing decisions', 
     await transfer
     const err = await failureOf(() => stale)
     expect((err as DomainError).code).toBe('forbidden')
-    expect((err as DomainError).status).toBe(403)
+    expect(httpStatusOf(err as DomainError)).toBe(403)
     const { taskCollaborators } = tablesOf(f.db)
     const task = (await readTaskFixtures(f.db, { id: f.taskId }))[0]!
     expect(task.ownerUserId).toBe(f.extraUser)

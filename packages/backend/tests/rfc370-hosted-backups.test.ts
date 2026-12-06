@@ -132,7 +132,10 @@ describeEachProvider('RFC-370 hosted database backups', (harness) => {
       (value: unknown) => value,
     )
     expect(error).toBeInstanceOf(HostedBackupWorktreesUnsupportedError)
-    expect(error).toMatchObject({ code: 'hosted-backup-worktrees-unsupported', status: 422 })
+    expect(error).toMatchObject({
+      code: 'hosted-backup-worktrees-unsupported',
+      category: 'validation',
+    })
     expect(await f.rows()).toEqual([])
   })
 

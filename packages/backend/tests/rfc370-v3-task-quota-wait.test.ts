@@ -172,7 +172,7 @@ describeEachProvider('RFC-370 a full task quota is waited out', (harness) => {
       (failure: unknown) => failure,
     )
     expect(error).toBeInstanceOf(HostedWorkspaceQuotaExhaustedError)
-    expect(error).toMatchObject({ code: 'hosted-task-quota-exhausted', status: 429 })
+    expect(error).toMatchObject({ code: 'hosted-task-quota-exhausted', category: 'rate-limited' })
     expect(f.elapsed()).toBeGreaterThanOrEqual(300_000)
     expect(new Set(f.keys).size).toBe(1)
     // Resuming the task resubmits this same key once a slot is free.
@@ -195,7 +195,7 @@ describeEachProvider('RFC-370 a full task quota is waited out', (harness) => {
     expect(error).toBeInstanceOf(HostedTaskImageUnvalidatedError)
     expect(error).toMatchObject({
       code: 'hosted-task-image-unvalidated',
-      status: 503,
+      category: 'unavailable',
       details: {
         imageVersionId: 'version-1',
         platformMessage: '该镜像尚未通过所选用途与档位的验证',

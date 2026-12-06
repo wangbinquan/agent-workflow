@@ -20,7 +20,7 @@ import type {
 } from '@/platform/persistence/postgresqlRuntime'
 import { mountCodeRoutes } from '@/modules/code-capability/composition/routes'
 import { resetRouteMetaRegistry } from '@/platform/http/routeRegistry'
-import { errorHandler } from '@/platform/errors/domainErrors'
+import { errorHandler } from '@/platform/http/errorResponse'
 import { createUnboundCodeHistoryReader } from './helpers/codeHistory'
 import { persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 

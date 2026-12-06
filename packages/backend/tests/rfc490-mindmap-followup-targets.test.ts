@@ -336,7 +336,7 @@ describeEachProvider('RFC-490 §3 an empty configured category is a first-round 
     ]) {
       await expect(store.read(fixture.nodeRunId, path)).rejects.toMatchObject({
         code: 'clarify-question-not-found',
-        status: 404,
+        category: 'not-found',
       })
       await expect(
         followups.append(
@@ -364,7 +364,7 @@ describeEachProvider('RFC-490 §3 an empty configured category is a first-round 
     for (const path of [['Reliability'], ['Reliability', 'Recovery']]) {
       await expect(store.read(fixture.nodeRunId, path)).rejects.toMatchObject({
         code: 'clarify-question-not-found',
-        status: 404,
+        category: 'not-found',
       })
       await expect(
         followups.append(

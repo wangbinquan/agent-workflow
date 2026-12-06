@@ -15,6 +15,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { TaskExecutionError } from '@/modules/task-execution/application/taskExecutionError'
 import { admissionSerializationConflict } from '@/modules/task-execution/infrastructure/taskExecutionIntentPersistence'
+import { httpStatusOf } from '@/platform/http/errorStatus'
 
 /** Bun.SQL 的 `PostgresError` 形状：SQLSTATE 在 `errno`，被 drizzle 包进外层 `Error.cause`。 */
 function driverSerializationFailure(sqlState: '40001' | '40P01'): Error {
@@ -36,7 +37,7 @@ describe('RFC-359 AC-8 —— 准入耗尽序列化重试后仍然是领域冲�
       const conflict = admissionSerializationConflict('task-admission', driverError)
       expect(conflict).toBeInstanceOf(TaskExecutionError)
       expect(conflict?.code).toBe('task-continuation-conflict')
-      expect(conflict?.status).toBe(409)
+      expect(httpStatusOf(conflict!)).toBe(409)
       expect(conflict?.message).toContain('task-admission')
       // 原始 SQLSTATE 不能丢：日志与后续归因都靠它。
       expect((conflict as unknown as { cause?: unknown }).cause).toBe(driverError)

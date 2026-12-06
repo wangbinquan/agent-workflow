@@ -49,7 +49,7 @@ import {
 } from '../src/modules/resource-catalog/composition/resourceAcl'
 import { assertNameUnchangedForEditor } from '../src/modules/resource-catalog/application/resourceAccess'
 import type { Permission } from '@agent-workflow/shared'
-import { errorHandler } from '../src/platform/errors/domainErrors'
+import { errorHandler } from '../src/platform/http/errorResponse'
 import { createUnboundCodeHistoryReader } from './helpers/codeHistory'
 import { mountAclEndpoints } from '@/modules/resource-catalog/composition'
 import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'

@@ -41,7 +41,7 @@ export class HostedDatabaseWriteUnavailableError extends DomainError {
     super(
       'hosted-database-write-unavailable',
       'CrewStation is migrating or restoring this service database; reads keep working and writes resume when the platform finishes.',
-      503,
+      'unavailable',
       { operationId },
     )
     this.name = 'HostedDatabaseWriteUnavailableError'

@@ -171,7 +171,7 @@ describe('RFC-108 T6 (AR-15) — resume worktree-missing 410 pre-flight', () => 
     ).toBe(false)
     expect(threw, `expected a 410 DomainError but resumeTask ${detail}`).toBe(true)
     expect((caught as { code?: string })?.code, detail).toBe('task-worktree-missing')
-    expect((caught as { status?: number })?.status, detail).toBe(410)
+    expect((caught as { category?: string })?.category, detail).toBe('gone')
     // Critical: the 410 fires BEFORE the ownership CAS — the task is NOT
     // resurrected to pending; it stays failed.
     const t = await getTask(h.db, h.taskId)

@@ -210,7 +210,7 @@ describe('RFC-436 —— 案例访问判据随迁移保持原分支', () => {
 
   test('平台目录工具只读：同一个 403 与逐字相同的文案', () => {
     expect(() => assertEmployeeToolWritable({ builtin: false })).not.toThrow()
-    let refused: { code?: string; message?: string; status?: number } = {}
+    let refused: { code?: string; message?: string; category?: string } = {}
     try {
       assertEmployeeToolWritable({ builtin: true })
     } catch (error) {
@@ -220,7 +220,7 @@ describe('RFC-436 —— 案例访问判据随迁移保持原分支', () => {
     expect(refused.message).toBe(
       'this employee_tool is a built-in framework resource and is read-only',
     )
-    expect(refused.status).toBe(403)
+    expect(refused.category).toBe('forbidden')
   })
 })
 

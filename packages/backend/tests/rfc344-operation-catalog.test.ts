@@ -32,10 +32,12 @@ import { invokeOperation, OperationContractViolation } from '../src/platform/ope
 import {
   ConflictError,
   DomainError,
-  errorHandler,
   NotFoundError,
   ValidationError,
 } from '../src/platform/errors/domainErrors'
+import { errorHandler } from '../src/platform/http/errorResponse'
+import { HTTP_STATUS_BY_CATEGORY } from '../src/platform/http/errorStatus'
+import { APP_ERROR_CATEGORIES, type AppErrorCategory } from '../src/platform/errors/errorCategory'
 import {
   registerRoute,
   registerRouteMiddleware,
@@ -657,27 +659,27 @@ describe('RFC-344 direct bound handler invocation', () => {
     expect(result.body).toEqual({ id: 'owned' })
   })
 
-  test('preserves the existing 404/409/410/412 error wire on both adapters', async () => {
+  test('preserves the error wire of every category on both adapters', async () => {
     const app = new Hono()
     registerRoute(
       app,
       {
         method: 'GET',
-        path: '/api/rfc344-error/:status',
+        path: '/api/rfc344-error/:category',
         permissions: [],
         publicReason: 'rfc344-test-fixture',
         tokenAccess: 'allow',
         summary: 'Error parity fixture',
       },
       (context) => {
-        const status = Number(context.req.param('status')) as 404 | 409 | 410 | 412
-        throw new DomainError(`probe-${status}`, `probe ${status}`, status, {
-          status,
+        const category = context.req.param('category') as AppErrorCategory
+        throw new DomainError(`probe-${category}`, `probe ${category}`, category, {
+          category,
         })
       },
     )
     app.onError(errorHandler)
-    const operation = lookupDeclaredHttpOperation('GET', '/api/rfc344-error/:status')!
+    const operation = lookupDeclaredHttpOperation('GET', '/api/rfc344-error/:category')!
     const actor = {
       user: { id: 'u-rfc344', role: 'admin', status: 'active' },
       source: 'daemon',
@@ -685,10 +687,11 @@ describe('RFC-344 direct bound handler invocation', () => {
     } as unknown as Actor
     const invoke = createBoundOperationInvoker(app, actor)
 
-    for (const status of [404, 409, 410, 412] as const) {
-      const http = await app.request(`/api/rfc344-error/${status}`)
-      const direct = await invoke(operation.id, { params: { status } })
-      expect(direct.status).toBe(status)
+    for (const category of APP_ERROR_CATEGORIES) {
+      const http = await app.request(`/api/rfc344-error/${category}`)
+      const direct = await invoke(operation.id, { params: { category } })
+      expect(http.status).toBe(HTTP_STATUS_BY_CATEGORY[category])
+      expect(direct.status).toBe(HTTP_STATUS_BY_CATEGORY[category])
       expect(direct.body).toEqual(await http.json())
     }
   })

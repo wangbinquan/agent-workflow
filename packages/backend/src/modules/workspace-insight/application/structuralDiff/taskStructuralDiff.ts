@@ -186,7 +186,7 @@ export async function getTaskStructuralDiff(
       throw new DomainError(
         'task-no-base-commit',
         `task '${taskId}' has no base commit recorded; cannot compute structural diff`,
-        409,
+        'conflict',
       )
     }
     if ((await content.presence()) !== 'git') {
@@ -200,7 +200,7 @@ export async function getTaskStructuralDiff(
       throw new DomainError(
         'task-worktree-missing',
         `worktree '${task.worktreePath}' is unavailable (missing or no longer a git repository); cannot compute structural diff`,
-        410,
+        'gone',
       )
     }
     const baseCommit = task.baseCommit
@@ -237,7 +237,7 @@ export async function getTaskStructuralDiff(
     throw new DomainError(
       'task-worktree-missing',
       `worktree '${task.worktreePath}' does not exist; cannot compute structural diff`,
-      410,
+      'gone',
     )
   }
   const candidates = task.repos.filter((r) => r.baseCommit !== null && r.baseCommit !== '')
@@ -251,7 +251,7 @@ export async function getTaskStructuralDiff(
     throw new DomainError(
       'task-no-base-commit',
       `task '${taskId}' has no repo with a recorded base commit; cannot compute structural diff`,
-      409,
+      'conflict',
     )
   }
   // RFC-239 — canonical labels are computed over the FULL repo list so the
@@ -453,7 +453,7 @@ async function getNodeStructuralDiff(
     throw new DomainError(
       'task-worktree-missing',
       `worktree '${task.worktreePath}' is unavailable (missing or no longer a git repository); cannot compute structural diff`,
-      410,
+      'gone',
     )
   }
   const resolution = res
@@ -481,7 +481,7 @@ async function getNodeStructuralDiff(
     return persistScoped(reads, storeKey, diff, deepOpts)
   } catch (error) {
     // An older task image cannot answer at all: that is not a pruned snapshot.
-    if (error instanceof DomainError && error.status === 410) throw error
+    if (error instanceof DomainError && error.category === 'gone') throw error
     // Snapshot objects pruned by a post-GC `git gc` — surface gracefully.
     return emptyNodeDiff(task.id, nodeRunId, 'snapshot-pruned', 'pruned')
   }
@@ -565,7 +565,7 @@ async function getWrapperStructuralDiff(
     throw new DomainError(
       'task-worktree-missing',
       `worktree '${task.worktreePath}' is unavailable (missing or no longer a git repository); cannot compute structural diff`,
-      410,
+      'gone',
     )
   }
   try {
@@ -581,7 +581,7 @@ async function getWrapperStructuralDiff(
     )
     return persistScoped(reads, storeKey, diff, deepOpts)
   } catch (error) {
-    if (error instanceof DomainError && error.status === 410) throw error
+    if (error instanceof DomainError && error.category === 'gone') throw error
     return emptyNodeDiff(task.id, nodeRunId, 'snapshot-pruned', 'pruned', 'wrapper')
   }
 }

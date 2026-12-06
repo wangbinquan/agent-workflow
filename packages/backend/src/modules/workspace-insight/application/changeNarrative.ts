@@ -351,7 +351,11 @@ export async function triggerChangeNarrative(
     // for. Reuses the structural-diff computation (409/410 pass through).
     const input = await buildNarrativeInput(deps.workspace, task)
     if (input.groups.length === 0) {
-      throw new DomainError('narrative-nothing-to-narrate', 'this task changed no files', 409)
+      throw new DomainError(
+        'narrative-nothing-to-narrate',
+        'this task changed no files',
+        'conflict',
+      )
     }
     const startedAt = (deps.now ?? Date.now)()
     // Each trigger is its own attempt, so a regeneration after a failure runs

@@ -71,6 +71,8 @@ import {
   type ProcessViewer,
 } from '@/platform/contracts/processFacts'
 import { fakeProcessSources, person, taskUnit, type FakeCase } from './helpers/processMetricsFakes'
+import { httpStatusOf } from '@/platform/http/errorStatus'
+import type { AppErrorCategory } from '@/platform/errors/errorCategory'
 
 const MIN = 60_000
 const HOUR = 60 * MIN
@@ -1167,8 +1169,8 @@ describe('RFC-630 actual spend — narrower scopes', () => {
     const reason = (actor: Actor, over: Record<string, unknown>) =>
       spend.actual(actor, query(over)).then(
         () => 'answered',
-        (error: { status?: number; code?: string; details?: { reason?: string } }) => [
-          error.status,
+        (error: { category: AppErrorCategory; code?: string; details?: { reason?: string } }) => [
+          httpStatusOf(error) as number,
           error.code,
           error.details?.reason,
         ],
@@ -1208,7 +1210,7 @@ describe('RFC-630 actual spend — "only" filters', () => {
     expect(brief(mine.totals)).toEqual({ calls: 5, tokens: 279, costNano: 2_790 })
     await expect(
       harness(WORLD).spend.actual(member, query({ onlyKind: 'owner', only: 'u-m' })),
-    ).rejects.toMatchObject({ status: 422, details: { reason: 'only-not-allowed' } })
+    ).rejects.toMatchObject({ category: 'validation', details: { reason: 'only-not-allowed' } })
   })
 
   test('version, of one workflow and of one digital employee', async () => {
@@ -1330,8 +1332,8 @@ describe('RFC-630 actual spend — "only" filters', () => {
     const reason = (actor: Actor, over: Record<string, unknown>) =>
       spend.actual(actor, query(over)).then(
         () => 'answered',
-        (error: { status?: number; details?: { reason?: string } }) => [
-          error.status,
+        (error: { category: AppErrorCategory; details?: { reason?: string } }) => [
+          httpStatusOf(error) as number,
           error.details?.reason,
         ],
       )

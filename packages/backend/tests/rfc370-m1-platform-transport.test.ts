@@ -216,7 +216,10 @@ test('workspace JSON is argument-safe, chunked and bounded by the container argu
     refused = error
   }
   expect(refused).toBeInstanceOf(WorkspaceCommandInputTooLargeError)
-  expect(refused).toMatchObject({ code: 'hosted-command-input-too-large', status: 413 })
+  expect(refused).toMatchObject({
+    code: 'hosted-command-input-too-large',
+    category: 'payload-too-large',
+  })
   expect(() => decodeWorkspaceHelperArguments([])).toThrow('command-limit')
   expect(() => decodeWorkspaceHelperArguments(['x'.repeat(WORKSPACE_CHUNK_BYTES + 1)])).toThrow(
     'command-limit',
@@ -230,7 +233,7 @@ test('workspace JSON is argument-safe, chunked and bounded by the container argu
 test('workspace outcomes carry the native error code, status and details back', () => {
   expect(workspaceHelperValue(parseWorkspaceHelperOutcome('{"ok":true,"value":7}'))).toBe(7)
   const conflict = workspaceHelperFailureOf(
-    new DomainError('git-conflict', 'merge conflict', 409, { paths: ['a'] }),
+    new DomainError('git-conflict', 'merge conflict', 'conflict', { paths: ['a'] }),
   )
   expect(conflict).toEqual({
     code: 'git-conflict',
@@ -247,7 +250,11 @@ test('workspace outcomes carry the native error code, status and details back', 
     thrown = error
   }
   expect(thrown).toBeInstanceOf(DomainError)
-  expect(thrown).toMatchObject({ code: 'git-conflict', status: 409, details: { paths: ['a'] } })
+  expect(thrown).toMatchObject({
+    code: 'git-conflict',
+    category: 'conflict',
+    details: { paths: ['a'] },
+  })
   const native = workspaceHelperFailureOf(Object.assign(new Error('gone'), { code: 'ENOENT' }))
   expect(native).toEqual({ code: 'ENOENT', message: 'gone' })
   expect(() => workspaceHelperValue({ ok: false, error: native })).toThrow(

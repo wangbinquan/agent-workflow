@@ -82,7 +82,12 @@ function restoreOperationId(inspection: PortableDatabaseBackupInspection): strin
 
 function targetRefusal(error: unknown): never {
   if (error instanceof PostgresqlPreflightError && error.code === 'postgresql-target-not-empty') {
-    throw new DomainError('postgresql-restore-target-not-empty', TARGET_GUIDANCE, 409, undefined)
+    throw new DomainError(
+      'postgresql-restore-target-not-empty',
+      TARGET_GUIDANCE,
+      'conflict',
+      undefined,
+    )
   }
   throw error
 }
@@ -248,7 +253,7 @@ export function createPostgresqlAdminRestoreCoordinator(
         throw new DomainError(
           'postgresql-restore-generation-mismatch',
           'staged PostgreSQL restore belongs to another verified generation',
-          409,
+          'conflict',
           undefined,
         )
       }
@@ -262,7 +267,7 @@ export function createPostgresqlAdminRestoreCoordinator(
           throw new DomainError(
             'postgresql-restore-operation-mismatch',
             'staged PostgreSQL restore artifact differs from its admitted operation',
-            409,
+            'conflict',
             undefined,
           )
         }

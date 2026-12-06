@@ -3,14 +3,7 @@
 // in N1: this file establishes the fail-closed allowlist without changing wire
 // behaviour before the owning W4/W9 slices migrate each endpoint.
 
-export type AppErrorCategory =
-  | 'conflict'
-  | 'forbidden'
-  | 'internal'
-  | 'not-found'
-  | 'stale'
-  | 'unavailable'
-  | 'validation'
+import type { AppErrorCategory } from './errorCategory'
 
 export interface PublicErrorDetailMap {
   readonly 'resource-operation-stale': {

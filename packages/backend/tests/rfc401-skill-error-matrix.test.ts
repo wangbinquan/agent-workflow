@@ -60,7 +60,7 @@ const actor = buildActor({
 
 interface Projection {
   readonly code: unknown
-  readonly status: unknown
+  readonly category: unknown
   readonly message: unknown
 }
 
@@ -68,8 +68,8 @@ async function failureOf(run: () => Promise<unknown>): Promise<Projection> {
   try {
     await run()
   } catch (error) {
-    const value = error as { code?: unknown; status?: unknown; message?: unknown }
-    return { code: value.code, status: value.status, message: value.message }
+    const value = error as { code?: unknown; category?: unknown; message?: unknown }
+    return { code: value.code, category: value.category, message: value.message }
   }
   throw new Error('expected the write to be rejected')
 }
@@ -272,7 +272,7 @@ builtins: []
     await ordinaryCreate('taken')
     const expected = {
       code: 'skill-name-in-use',
-      status: 409,
+      category: 'conflict',
       message: "skill 'taken' already exists",
     }
     expect(await failureOf(() => ordinaryCreate('taken'))).toEqual(expected)
@@ -394,7 +394,7 @@ builtins: []
         () => ordinaryCreate('third'),
       ),
     )
-    expect(failure).toMatchObject({ code: 'skill-name-in-use', status: 409 })
+    expect(failure).toMatchObject({ code: 'skill-name-in-use', category: 'conflict' })
     // 补偿后 `versions/v2` 可能留下空目录（资源包 owner 只删本次的候选与暂存）；判据是没有任何 v2 内容。
     for (const skill of [first, second]) {
       expect(await skillRow(skill.id)).toMatchObject({ contentVersion: 1, metaRevision: 0 })

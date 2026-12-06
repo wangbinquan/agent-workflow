@@ -443,7 +443,7 @@ export async function setTaskStatus(args: {
       throw new DomainError(
         'workspace-pruned',
         `task ${args.taskId} workspace was reclaimed by GC; cannot ${args.reason}`,
-        410,
+        'gone',
       )
     }
     if (row.workspacePruningAt !== null) {
@@ -473,7 +473,7 @@ export async function setTaskStatus(args: {
       throw new DomainError(
         'workspace-pruned',
         `task ${args.taskId} workspace '${row.worktreePath}' no longer exists (reclaimed before tombstones existed); cannot ${args.reason}`,
-        410,
+        'gone',
       )
     }
   }

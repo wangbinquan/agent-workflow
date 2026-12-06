@@ -28,6 +28,7 @@ import {
   PluginInstallTimeoutError,
 } from '@/modules/resource-catalog/infrastructure/local/filePluginInstallation'
 import { DomainError } from '@/platform/errors/domainErrors'
+import { httpStatusOf } from '@/platform/http/errorStatus'
 
 describe('file 源 spec 的三种形态都要归一成宿主路径', () => {
   test('file:// URL 走 fileURLToPath', () => {
@@ -97,7 +98,7 @@ describe('安装错误在抛出点就带 code/status/details（不再依赖路�
     test(`${c.name} 是 DomainError，422 + ${c.code}`, () => {
       expect(c.error).toBeInstanceOf(DomainError)
       expect(c.error.code).toBe(c.code)
-      expect(c.error.status).toBe(422)
+      expect(httpStatusOf(c.error)).toBe(422)
       // 错误载荷是 API 契约的一部分：意图提交 / 配置包导入现在直接透出它。
       expect(c.error.toPayload()).toMatchObject({ ok: false, code: c.code })
     })

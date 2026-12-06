@@ -187,7 +187,7 @@ async function loadRetrySnapshot(
     )
   }
   if (task.workspacePrunedAt !== null) {
-    throw new DomainError('workspace-pruned', `task '${taskId}' workspace was reclaimed`, 410)
+    throw new DomainError('workspace-pruned', `task '${taskId}' workspace was reclaimed`, 'gone')
   }
   if (task.workspacePruningAt !== null) {
     throw new ConflictError('workspace-pruning', `task '${taskId}' workspace is being reclaimed`)

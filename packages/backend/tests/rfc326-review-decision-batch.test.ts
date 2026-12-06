@@ -72,6 +72,7 @@ import { TASK_CHANNEL, taskBroadcaster } from '../src/platform/websocket/broadca
 import { installCommittedEventProjectionHarness } from './helpers/committedEventHarness'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
+import { httpStatusOf } from '@/platform/http/errorStatus'
 
 const NOW = 1_700_000_000_000
 const HEADERS = { Authorization: 'Bearer tok', 'content-type': 'application/json' }
@@ -134,7 +135,12 @@ async function refusalOf(fn: () => Promise<unknown>): Promise<Refusal> {
     await fn()
   } catch (err) {
     if (err instanceof DomainError) {
-      return { code: err.code, status: err.status, message: err.message, details: err.details }
+      return {
+        code: err.code,
+        status: httpStatusOf(err),
+        message: err.message,
+        details: err.details,
+      }
     }
     throw err
   }

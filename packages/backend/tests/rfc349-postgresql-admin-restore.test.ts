@@ -160,7 +160,10 @@ describe('RFC-349 PostgreSQL admin restore', () => {
       failure = error
     }
     expect(failure).toBeInstanceOf(DomainError)
-    expect(failure).toMatchObject({ code: 'postgresql-restore-target-not-empty', status: 409 })
+    expect(failure).toMatchObject({
+      code: 'postgresql-restore-target-not-empty',
+      category: 'conflict',
+    })
     expect((failure as Error).message).toContain('switch the profile to an empty target')
     expect(coordinator.status().pending).toBeNull()
   })

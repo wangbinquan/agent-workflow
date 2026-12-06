@@ -76,7 +76,7 @@ export class HostedExecutionLeaseLostError extends DomainError {
     super(
       'execution-standby',
       `this instance no longer holds the CrewStation execution lease (${reason})`,
-      503,
+      'unavailable',
       { reason },
     )
     this.name = 'HostedExecutionLeaseLostError'

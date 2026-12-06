@@ -25,7 +25,7 @@ export function assertDevelopmentWorkspaceRepositoryFreshness(input: {
     throw new DomainError(
       'cached-repo-default-branch-unavailable',
       `cached repo '${input.repositoryId}' has no resolvable default branch after refresh`,
-      409,
+      'conflict',
       { url: input.urlRedacted },
     )
   }
@@ -37,7 +37,7 @@ export function assertDevelopmentWorkspaceRepositoryFreshness(input: {
     throw new DomainError(
       'repo-ref-not-found',
       `default branch '${input.configuredDefaultBranch}' no longer exists in ${input.urlRedacted}; refusing to freeze the stale local branch`,
-      400,
+      'invalid-request',
       { url: input.urlRedacted, ref: input.configuredDefaultBranch },
     )
   }
@@ -72,7 +72,7 @@ export function createDevelopmentWorkspaceRepositoryPreparation(input: {
         throw new DomainError(
           'cached-repo-credential-unavailable',
           `cached repo '${request.repositoryId}' has no readable URL (sealed with a different secret.key?)`,
-          409,
+          'conflict',
         )
       }
       const prepared = await resolveCachedRepo(
@@ -89,7 +89,7 @@ export function createDevelopmentWorkspaceRepositoryPreparation(input: {
         throw new DomainError(
           'repo-fetch-failed',
           `repository fetch failed for ${prepared.cached.urlRedacted}; refusing to freeze a stale Digital Employee baseline`,
-          502,
+          'upstream-failed',
           { url: prepared.cached.urlRedacted, stderr: prepared.fetchError },
         )
       }
@@ -97,7 +97,7 @@ export function createDevelopmentWorkspaceRepositoryPreparation(input: {
         throw new DomainError(
           'cached-repo-identity-mismatch',
           `cached repository identity changed while preparing '${row.id}'`,
-          409,
+          'conflict',
         )
       }
       const defaultBranch = assertDevelopmentWorkspaceRepositoryFreshness({

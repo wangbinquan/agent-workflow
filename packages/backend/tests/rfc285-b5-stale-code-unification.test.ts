@@ -16,6 +16,7 @@ import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { staleConflictError, ConflictError } from '../src/platform/errors/domainErrors'
+import { httpStatusOf } from '@/platform/http/errorStatus'
 
 const OLD_CODES = [
   "'skill-version-conflict'",
@@ -77,7 +78,7 @@ describe('RFC-285 B5 — stale 方言码灭绝', () => {
     const err = staleConflictError('workflow', 'wf changed', { current: { version: 3 } })
     expect(err).toBeInstanceOf(ConflictError)
     expect(err.code).toBe('resource-operation-stale')
-    expect(err.status).toBe(409)
+    expect(httpStatusOf(err)).toBe(409)
     expect(err.details).toEqual({ resource: 'workflow', current: { version: 3 } })
     const bare = staleConflictError('agent', 'agent changed')
     expect(bare.details).toEqual({ resource: 'agent' })

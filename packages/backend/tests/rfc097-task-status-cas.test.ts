@@ -50,6 +50,7 @@ import { ConflictError, NotFoundError } from '../src/platform/errors/domainError
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
+import { httpStatusOf } from '@/platform/http/errorStatus'
 
 const ulid = monotonicFactory()
 
@@ -304,7 +305,7 @@ describeEachProvider('RFC-097 tasks.status CAS（双引擎）', (harness) => {
       }
       expect(err).toBeInstanceOf(ConcurrentTaskTransition)
       expect((err as ConcurrentTaskTransition).code).toBe('concurrent-task-transition')
-      expect((err as ConcurrentTaskTransition).status).toBe(409)
+      expect(httpStatusOf(err as ConcurrentTaskTransition)).toBe(409)
       // 赢家（canceled）的写不被输家覆盖。
       expect(await statusOf(h.db, taskId)).toBe('canceled')
     })

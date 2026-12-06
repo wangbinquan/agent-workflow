@@ -173,7 +173,11 @@ describeEachProvider('RFC-370 v3 hosted execution control row', (harness) => {
         (failure: unknown) => failure,
       )
       expect(error).toBeInstanceOf(HostedExecutionLeaseLostError)
-      expect(error).toMatchObject({ code: 'execution-standby', status: 503, details: { reason } })
+      expect(error).toMatchObject({
+        code: 'execution-standby',
+        category: 'unavailable',
+        details: { reason },
+      })
     }
     await refusal('no lease recorded')
     await activate(clock + 30_000)
@@ -215,7 +219,7 @@ describeEachProvider('RFC-370 v3 hosted execution control row', (harness) => {
     expect(refused).toBeInstanceOf(HostedDatabaseWriteUnavailableError)
     expect(refused).toMatchObject({
       code: 'hosted-database-write-unavailable',
-      status: 503,
+      category: 'unavailable',
       details: { operationId: 'migration-7' },
     })
     // Boot convergence precedes enforcement: an instance restarted during the
@@ -254,7 +258,11 @@ describeEachProvider('RFC-370 v3 hosted execution control row', (harness) => {
         (failure: unknown) => failure,
       )
       expect(error).toBeInstanceOf(HostedExecutionLeaseLostError)
-      expect(error).toMatchObject({ code: 'execution-standby', status: 503, details: { reason } })
+      expect(error).toMatchObject({
+        code: 'execution-standby',
+        category: 'unavailable',
+        details: { reason },
+      })
     }
     // A standby keeps its resource writes; so does the holder of the lease.
     await expect(guard()).resolves.toBeUndefined()

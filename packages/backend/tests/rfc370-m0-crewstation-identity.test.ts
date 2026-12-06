@@ -11,7 +11,7 @@ import { createTokenCallAudit } from '@/modules/identity-access/composition'
 import { Hono } from 'hono'
 import { DEFAULT_CONFIG, resolveTokenPermissions } from '@agent-workflow/shared'
 import { mountMcpTransport } from '@/platform/mcp/server'
-import { errorHandler } from '@/platform/errors/domainErrors'
+import { errorHandler } from '@/platform/http/errorResponse'
 import { composeHttpAuthenticationMiddleware } from '@/modules/identity-access/composition/authentication'
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT, type JWTVerifyGetKey } from 'jose'
 import {
@@ -148,18 +148,18 @@ describeEachProvider('RFC-370 M0 CrewStation credential adapters', (harness) => 
     )
     expect(result.identity.actor.permissions.has('agents:create')).toBe(false)
     await expect(http.authenticate(automated(null, `Bearer ${own.token}`))).rejects.toMatchObject({
-      status: 401,
+      category: 'unauthenticated',
     })
     await expect(
       http.authenticate(automated(await token(), `Bearer ${own.token}`)),
-    ).rejects.toMatchObject({ status: 401 })
+    ).rejects.toMatchObject({ category: 'unauthenticated' })
     for (const value of ['Bearer aw_sess_invalid', 'Basic invalid', '', 'Bearer aw_pat_invalid'])
       await expect(http.authenticate(automated(signed, value))).rejects.toMatchObject({
-        status: 401,
+        category: 'unauthenticated',
       })
     await auth.revokePat(own.meta.id)
     await expect(http.authenticate(automated(signed, `Bearer ${own.token}`))).rejects.toMatchObject(
-      { status: 401 },
+      { category: 'unauthenticated' },
     )
     // A revoked PAT is not cached and cannot silently broaden to browser authority.
     const browser = await http.authenticate(request(signed))
@@ -312,8 +312,12 @@ describeEachProvider('RFC-370 M0 CrewStation credential adapters', (harness) => 
 
   test('missing or invalid tokens are unauthorized and a disabled account is forbidden', async () => {
     const http = adapters().http
-    await expect(http.authenticate(request(null))).rejects.toMatchObject({ status: 401 })
-    await expect(http.authenticate(request('garbage'))).rejects.toMatchObject({ status: 401 })
+    await expect(http.authenticate(request(null))).rejects.toMatchObject({
+      category: 'unauthenticated',
+    })
+    await expect(http.authenticate(request('garbage'))).rejects.toMatchObject({
+      category: 'unauthenticated',
+    })
     const admitted = await http.authenticate(request(await token()))
     if (admitted.kind !== 'authenticated') throw new Error('identity was not admitted')
     const { users } = tablesOf(harness.db)
@@ -322,7 +326,7 @@ describeEachProvider('RFC-370 M0 CrewStation credential adapters', (harness) => 
       .set({ status: 'disabled' })
       .where(eq(users.id, admitted.identity.actor.user.id))
     await expect(http.authenticate(request(await token()))).rejects.toMatchObject({
-      status: 403,
+      category: 'forbidden',
       code: 'account-disabled',
     })
   })

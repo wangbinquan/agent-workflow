@@ -221,7 +221,7 @@ describe('RFC-244 task operations query', () => {
 
       await expect(
         listTaskOperationsPage(db, actor('alice'), { parent_id: 'private-parent' }),
-      ).rejects.toMatchObject({ code: 'task-not-found', status: 404 })
+      ).rejects.toMatchObject({ code: 'task-not-found', category: 'not-found' })
     })
 
     test('keyset cursor has stable id tie-breaker and is actor/filter bound', async () => {

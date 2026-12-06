@@ -276,7 +276,7 @@ describeEachProvider('RFC-370 persistent workspace lifecycle', (harness) => {
       )
       expect(error).toMatchObject({
         code: 'hosted-workspace-unavailable',
-        status: 503,
+        category: 'unavailable',
         details: {
           businessTaskId: 'parent',
           state: task.state,
@@ -335,7 +335,7 @@ describeEachProvider('RFC-370 persistent workspace lifecycle', (harness) => {
     // Distinct from an unavailable parent: the platform is merely slow.
     expect(error).toMatchObject({
       code: 'hosted-workspace-provisioning-timeout',
-      status: 504,
+      category: 'upstream-timeout',
       details: { businessTaskId: 'parent', lastObserved: 'creating/creating' },
     })
     expect((error as Error).message).toContain('hosted-workspace-provisioning-timeout')

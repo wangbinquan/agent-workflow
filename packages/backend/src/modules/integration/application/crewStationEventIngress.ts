@@ -99,7 +99,7 @@ export function createCrewStationEventIngress(deps: {
           'this delivery or event was already received with different content',
         )
       if (outcome.kind === 'unroutable')
-        throw new DomainError(outcome.code, outcome.code, outcome.status)
+        throw new DomainError(outcome.code, outcome.code, outcome.category)
     },
     async runPending(publisher: CrewStationEventPublisher, limit = 32) {
       const due = await deps.inbox.due(Math.max(1, Math.min(limit, 100)))

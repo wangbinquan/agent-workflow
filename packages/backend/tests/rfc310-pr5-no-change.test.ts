@@ -80,13 +80,13 @@ describeEachProvider('rfc310 pr5 T55a — no-change human gate', (harness) => {
   test('RFC-370: confirm and answers reject malformed input with mission-input-invalid', async () => {
     const fx = await buildPr3Fixture({ db: harness.db })
     await expect(confirmNoChange(fx.deps(), { missionId: 'missing' })).rejects.toMatchObject({
-      status: 422,
+      category: 'validation',
       code: 'mission-input-invalid',
       message: 'receiptNote: Invalid input: expected string, received undefined',
     })
     await expect(
       confirmNoChange(fx.deps(), { missionId: 'missing', receiptNote: 'a'.repeat(2001) }),
-    ).rejects.toMatchObject({ status: 422, code: 'mission-input-invalid' })
+    ).rejects.toMatchObject({ category: 'validation', code: 'mission-input-invalid' })
     const deps = {
       store: fx.store,
       snapshots: fx.snapshots,
@@ -95,7 +95,7 @@ describeEachProvider('rfc310 pr5 T55a — no-change human gate', (harness) => {
       now: () => Date.now(),
     }
     await expect(submitMissionAnswers(deps, { missionId: 'missing' })).rejects.toMatchObject({
-      status: 422,
+      category: 'validation',
       code: 'mission-input-invalid',
       message:
         'questionSetRef: Invalid input: expected string, received undefined; answers: Invalid input: expected array, received undefined',
@@ -106,7 +106,7 @@ describeEachProvider('rfc310 pr5 T55a — no-change human gate', (harness) => {
         questionSetRef: 'question-set',
         answers: [{ questionId: 'q1', answer: 'a'.repeat(8001) }],
       }),
-    ).rejects.toMatchObject({ status: 422, code: 'mission-input-invalid' })
+    ).rejects.toMatchObject({ category: 'validation', code: 'mission-input-invalid' })
   })
 
   test('human-confirmation policy: gate redispatch → awaiting-information → confirm → completed-no-change', async () => {

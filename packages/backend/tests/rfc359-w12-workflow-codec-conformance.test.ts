@@ -42,6 +42,7 @@ import { createWorkflowRepository } from '@/modules/resource-catalog/infrastruct
 import { DomainError } from '@/platform/errors/domainErrors'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { httpStatusOf } from '@/platform/http/errorStatus'
 
 const T0 = 1_700_000_000_000
 const VERSIONS = [1, 2, 3, 4, 5, 6, 7] as const
@@ -91,7 +92,7 @@ function domainError(run: () => unknown): DomainError {
 function wireError(error: DomainError): unknown {
   // Zod issue trees can contain Error instances and method references; the API
   // publishes their JSON data, not their caller-specific stacks or functions.
-  return JSON.parse(JSON.stringify({ status: error.status, ...error.toPayload() }))
+  return JSON.parse(JSON.stringify({ status: httpStatusOf(error), ...error.toPayload() }))
 }
 
 async function owner(db: PersistenceDb): Promise<DirectAuthenticatedAuthority> {

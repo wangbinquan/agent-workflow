@@ -116,7 +116,7 @@ describeEachProvider('RFC-395 II-a A6 scene adapters', (harness) => {
     await expect(
       engine.apply({ actor, authority, command: { ...command, draftHash: 'hash-b' } }),
     ).rejects.toMatchObject({
-      status: 409,
+      category: 'conflict',
       code: 'intent-draft-hash-mismatch',
       message: 'confirmed draft hash does not match',
     })

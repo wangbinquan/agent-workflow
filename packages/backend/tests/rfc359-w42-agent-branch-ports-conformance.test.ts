@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import { assertBranchPortsDeclared } from '@/modules/resource-catalog/infrastructure/agentBranchPorts'
 import { ValidationError } from '@/platform/errors/domainErrors'
+import { httpStatusOf } from '@/platform/http/errorStatus'
 
 // RFC-359 W42: both resource-catalog callers retain the same synchronous port checks.
 function caughtFrom(run: () => void): unknown {
@@ -47,7 +48,7 @@ test('W42 undeclared branch ports retain their ordered duplicate error details',
   expect(error).toBeInstanceOf(ValidationError)
   if (!(error instanceof ValidationError)) throw error
   expect(error.constructor).toBe(ValidationError)
-  expect(error.status).toBe(422)
+  expect(httpStatusOf(error)).toBe(422)
   expect(error.toPayload()).toEqual({
     ok: false,
     code: 'branch-port-not-declared',

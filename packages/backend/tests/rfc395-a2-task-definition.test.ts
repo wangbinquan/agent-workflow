@@ -302,7 +302,7 @@ describeEachProvider('RFC-395 II-a A2 definition writer and workgroup read port'
       if (conflict) {
         await expect(
           syncWorkflow(dependencies, { actor, taskId, expectedVersion: 2 }),
-        ).rejects.toMatchObject({ code: 'task-not-syncable', status: 409 })
+        ).rejects.toMatchObject({ code: 'task-not-syncable', category: 'conflict' })
         expect((await readTaskFixtures(harness.db, { id: taskId }))[0]?.workflowSnapshot).toBe(
           JSON.stringify(definition),
         )

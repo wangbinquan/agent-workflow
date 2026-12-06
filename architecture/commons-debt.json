@@ -781,8 +781,8 @@
     },
     {
       "anchors": [
-        "packages/backend/src/platform/errors/domainErrors.ts:133-155",
-        "packages/backend/src/platform/errors/domainErrors.ts:157-161",
+        "packages/backend/src/platform/http/errorResponse.ts:19-60",
+        "packages/backend/src/platform/http/errorResponse.ts:62-67",
         "packages/backend/src/server.ts:410",
         "packages/backend/src/mcp/dispatch.ts:85",
         "packages/shared/src/lifecycle.ts:62",

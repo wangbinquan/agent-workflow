@@ -282,7 +282,10 @@ for (const provider of PROVIDERS) {
       await app.commands.stageRestore.execute(CONTEXT, stageInput(goodArtifact(harness)))
 
       const second = app.commands.stageRestore.execute(CONTEXT, stageInput(goodArtifact(harness)))
-      await expect(second).rejects.toMatchObject({ code: 'restore-already-pending', status: 409 })
+      await expect(second).rejects.toMatchObject({
+        code: 'restore-already-pending',
+        category: 'conflict',
+      })
 
       // 先前那一个必须原封不动——第二次尝试不能把第一次的暂存件顶掉。
       expect(app.queries.getRecoveryStatus.execute(CONTEXT).pending).not.toBeNull()

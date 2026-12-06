@@ -119,7 +119,7 @@ export async function getTaskFileSymbols(
       throw new DomainError(
         'task-no-base-commit',
         `task '${taskId}' has no base commit recorded; cannot read the base side`,
-        409,
+        'conflict',
       )
     }
     const blob = (
@@ -133,7 +133,11 @@ export async function getTaskFileSymbols(
       throw new NotFoundError('file-symbols-not-found', `'${basename(q.path)}' not in base`)
     }
     if (blob.kind === 'oversized') {
-      throw new DomainError('file-symbols-oversized', 'file exceeds the analyzable limit', 413)
+      throw new DomainError(
+        'file-symbols-oversized',
+        'file exceeds the analyzable limit',
+        'payload-too-large',
+      )
     }
     if (blob.kind === 'binary' || blob.content.includes('\x00'))
       return toResult(null, 'unsupported')
@@ -152,7 +156,11 @@ export async function getTaskFileSymbols(
           `path '${basename(q.path)}' resolves outside the worktree`,
         )
       case 'oversized':
-        throw new DomainError('file-symbols-oversized', 'file exceeds the analyzable limit', 413)
+        throw new DomainError(
+          'file-symbols-oversized',
+          'file exceeds the analyzable limit',
+          'payload-too-large',
+        )
       case 'binary':
         return toResult(null, 'unsupported')
     }

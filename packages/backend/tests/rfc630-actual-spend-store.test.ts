@@ -508,7 +508,7 @@ describeEachProvider('RFC-630 actual spend over the call store', (harness) => {
       [admin, { type: 'platform', capability: 'intent' }],
     ] as const)
       await expect(spend.actual(actor, query(over))).rejects.toMatchObject({
-        status: 422,
+        category: 'validation',
         code: 'observation-unsupported',
         details: { reason: 'actual-scope' },
       })

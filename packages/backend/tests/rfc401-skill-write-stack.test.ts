@@ -139,7 +139,7 @@ describeEachProvider('RFC-401 T5 skill write participant', (harness) => {
     const duplicate = create(ulid())
     await expect(duplicate).rejects.toMatchObject({
       code: 'skill-name-in-use',
-      status: 409,
+      category: 'conflict',
       message: "skill 'notes' already exists",
     })
     // 另一个 owner 的同名不冲突。
@@ -381,7 +381,7 @@ describeEachProvider('RFC-401 T5 skill write scene and recovery', (harness) => {
     await databaseSessionFor(db).transaction((tx) => acquireOpLocks(tx, ulid(), [skillId]))
     await expect(write(skillId, 'v2')).rejects.toMatchObject({
       code: 'skill-operation-busy',
-      status: 409,
+      category: 'conflict',
     })
     expect((await journals(skillId)).map((row) => row.operation)).toEqual(['create'])
   })

@@ -144,7 +144,7 @@ export async function getCallTargets(
     throw new DomainError(
       'task-worktree-missing',
       `worktree '${worktreePath}' is unavailable (missing or no longer a git repository); cannot expand call chain`,
-      410,
+      'gone',
     )
   }
   const ctx = await worktreeExpandCtx(worktreePath, content)

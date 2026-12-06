@@ -244,6 +244,7 @@
 | S17 第六批 | [RFC-659](../RFC-659-account-directory-reads-batch6/proposal.md) | 其他模块读账户表改经 identity-access：identity-access 的按句柄账户读 `createAccountDirectoryReads`（与 RFC-658 的活跃用户读并列），collaboration / integration / memory / resource-catalog 各声明窄端口、经 provider core 交入；评审人联表拆成两条；删两个没有调用方的函数 | `rfc659-account-directory-reads-boundary`（扫描与一次扫描的负对照、17 条必填断言与锚定接线锁、双引擎对拍原语句、替身工厂断言五种既有用例漏掉的读，已登记 guard-manifest）；全仓：`rfc317-table-ownership`（模块 JSON 账本 71 → 59）、rfc629（RFC-653 转交上限不变） |
 | — | **2026-12-06 对账**（[review-2026-12-06](./review-2026-12-06.md)） | 以下为其后关闭的后继：plan §0 第 10 条按这一行之后的行数计 | — |
 | S17 第七批 | [RFC-660](../RFC-660-reference-checks-batch7/proposal.md) | 引用检查、定时任务载荷与授权读改经 owner 的读写参与者：integration 的定时任务引用 / 载荷改写 / 停用与代码托管连接行，memory 的仓库组作用域记忆计数与归档，resource-catalog 的授权读与事务内替换；总览计数拆开、组记忆计数不拆（两处声明的差异）；source-control 七个根经 `bootstrap/repositoryWorkspacePorts.ts` | `rfc660-reference-checks-boundary`（扫描与一次扫描的负对照、必填断言与锚定接线锁、双引擎对拍原语句、写随调用方事务回滚，已登记 guard-manifest）；全仓：`rfc317-table-ownership`（模块 JSON 账本 59 → 49）、rfc629（RFC-653 转交上限不变） |
+| S19 | [RFC-661](../RFC-661-governance-gaps-round2/proposal.md) | 治理补洞第二轮（只改测试）：持久化面（46 + 2 个文件）进分层门、报告与 depcheck，旧 `src/db` 规则保留；传输目录不得从 composition 根取表名；表归属门开账快照收紧为账本哈希、余下 51 条 `removeWhen` 改指批次并以开放后继词表判定；RFC-552 锁去掉 `debt` | `persistence-surface-import` / `application-persistence-type-import`（`module-layer-violations` 0 → 1，`taskSplit.ts`，后继 S15）、持久化面完备性、两份终点正则逐文件比对、`snapshotDelta`、`OPEN_SUCCESSORS`、`tests/helpers/closedTableCrossings.ts`，各带负对照 |
 
 2026-12-04 对账补登最后 13 行（[review-2026-12-04](./review-2026-12-04.md) F20）：RFC-476～478、544、546 与 RFC-571 起的后继此前只记在各自三件套与 `STATE.md`，按族补齐；此后每个后继收口时追加一行（§0 第 11 条）。
 
@@ -975,6 +976,8 @@ PostgreSQL 事务的 owner-native 合同迁入 resource-catalog 的 application 
 
 > 来由：[review-2026-12-06](./review-2026-12-06.md) F30、F31、F32、F33、R21、R22。
 
+> 进度：[RFC-661](../RFC-661-governance-gaps-round2/proposal.md)（Done，2026-12-06，`f76e7c174`）完成 S19 全部四项；余项见 RFC-661 design §3。
+
 - **目标**：门的射程跟上代码。
 - **范围**：
   - 分层门与传输规则改键到持久化面（`@/platform/persistence/sessionTables` 的值与 `PersistenceTables` 类型），domain / application / engine / inbound / 传输目录各带负对照；
@@ -1193,7 +1196,7 @@ provenance 按 RFC-395 design §5.1 不建列；先后判据只用 `seq`（RFC-3
   causation id 贯穿 task / node / event；logger / metrics / audit 端口。
   **退出门（2026-12-04 写成结构规则，[review-2026-12-04](./review-2026-12-04.md) R15）**：
   - `platform/errors` 不 import `hono`；`DomainError` 一族不带 HTTP 状态码；
-  - HTTP 状态由入站适配器按错误码映射，映射表只有一份；
+  - HTTP 状态由入站适配器按错误类别映射，映射表只有一份（2026-12-06 RFC-662 订正：同一个码在不同站点用不同状态的有 20 个，按码建表不可行；design §4.4 本身按类别映射）；
   - REST 与 MCP 对外的错误 JSON 与状态码逐个对拍不变；
   - identity-access 已有的 `CommandContext` / `QueryContext`（operationId / correlationId / causationId，RFC-347）由入站适配器创建、经 command
     传入，写进 task / node 的事件与日志；

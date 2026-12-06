@@ -250,7 +250,7 @@ describeEachProvider('services/mcp.ts CRUD', (harness) => {
     const rejected = results.find(
       (result): result is PromiseRejectedResult => result.status === 'rejected',
     )
-    expect(rejected?.reason).toMatchObject({ code: 'mcp-name-in-use', status: 409 })
+    expect(rejected?.reason).toMatchObject({ code: 'mcp-name-in-use', category: 'conflict' })
   })
 
   test('update: description + enabled patch', async () => {

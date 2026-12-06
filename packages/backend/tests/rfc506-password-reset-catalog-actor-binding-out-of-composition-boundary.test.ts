@@ -549,7 +549,7 @@ describe('RFC-506 ④ 迁出的用例与用例状态行为不变', () => {
     expect(error).toMatchObject({
       code: 'system-user-immutable',
       message: 'cannot reset password for __system__',
-      status: 422,
+      category: 'validation',
     })
     expect(calls).toEqual([])
     // The guard compares against the id handed in, not a constant of its own.

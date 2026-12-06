@@ -7,7 +7,7 @@
 //     `Object.prototype`'s), each sent by its own port and method name with its arguments;
 //   - the Worker's handler: calls are answered one at a time in the order they came, by id; a
 //     failing call (a plain error keeps its code, name and the messages of its causes; a domain
-//     error, also under drizzle's query wrapper, its status and details) never ends the Worker;
+//     error, also under drizzle's query wrapper, its category and details) never ends the Worker;
 //     unknown methods, calls before the connection is open, invalid requests
 //     and results that cannot be posted are answered as errors of that call; a connection that
 //     cannot be opened is told without a call id and ends the Worker; close closes the connection,
@@ -105,7 +105,10 @@ function track<T>(promise: Promise<T>) {
 
 function expectUnavailable(error: unknown): void {
   expect(error).toBeInstanceOf(DomainError)
-  expect(error).toMatchObject({ code: OBSERVATION_STATISTICS_UNAVAILABLE_CODE, status: 503 })
+  expect(error).toMatchObject({
+    code: OBSERVATION_STATISTICS_UNAVAILABLE_CODE,
+    category: 'unavailable',
+  })
   expect(isStatisticsUnavailable(error)).toBe(true)
 }
 
@@ -153,7 +156,7 @@ class FakeWorker implements StatisticsReadWorkerLike {
     this.send({ type: 'result', id, value })
   }
   refuse(id: number | null, fields: Record<string, unknown>): void {
-    this.send({ type: 'error', id, name: 'Error', message: '', status: null, ...fields })
+    this.send({ type: 'error', id, name: 'Error', message: '', category: null, ...fields })
   }
   closed(): void {
     this.send({ type: 'closed' })
@@ -266,10 +269,13 @@ describe('RFC-633 statistics read Worker protocol', () => {
       code: 'x',
       name: 'Error',
       message: '',
-      status: null,
+      category: null,
     }
     expect(StatisticsReadEventSchema.safeParse(error).success).toBe(true)
-    expect(StatisticsReadEventSchema.safeParse({ ...error, status: 700 }).success).toBe(false)
+    expect(StatisticsReadEventSchema.safeParse({ ...error, category: 'teapot' }).success).toBe(
+      false,
+    )
+    expect(StatisticsReadEventSchema.safeParse({ ...error, status: null }).success).toBe(false)
     expect(StatisticsReadEventSchema.safeParse({ ...error, code: '' }).success).toBe(false)
   })
 
@@ -463,14 +469,24 @@ describe('RFC-633 statistics read Worker handler', () => {
           throw new RangeError('not an integer: NaN')
         },
         domain: async () => {
-          throw new DomainError('observation-unsupported', 'no actual spend for one unit', 400, {
-            scope: 'unit',
-          })
+          throw new DomainError(
+            'observation-unsupported',
+            'no actual spend for one unit',
+            'invalid-request',
+            {
+              scope: 'unit',
+            },
+          )
         },
         unclonableDetails: async () => {
-          throw new DomainError('observation-unsupported', 'details stay behind', 400, {
-            f: () => 1,
-          })
+          throw new DomainError(
+            'observation-unsupported',
+            'details stay behind',
+            'invalid-request',
+            {
+              f: () => 1,
+            },
+          )
         },
         thrownText: async () => {
           throw 'plain text'
@@ -479,7 +495,7 @@ describe('RFC-633 statistics read Worker handler', () => {
           throw new DrizzleQueryError(
             'select 1',
             [],
-            new DomainError('observation-unsupported', 'refused inside a query', 409),
+            new DomainError('observation-unsupported', 'refused inside a query', 'conflict'),
           )
         },
         wrappedDriver: async () => {
@@ -513,7 +529,7 @@ describe('RFC-633 statistics read Worker handler', () => {
         code: 'SQLITE_ERROR',
         name: 'SQLiteError',
         message: 'no such table: observation_units',
-        status: null,
+        category: null,
       },
       {
         type: 'error',
@@ -522,7 +538,7 @@ describe('RFC-633 statistics read Worker handler', () => {
         code: 'RangeError',
         name: 'RangeError',
         message: 'not an integer: NaN',
-        status: null,
+        category: null,
       },
       {
         type: 'error',
@@ -531,7 +547,7 @@ describe('RFC-633 statistics read Worker handler', () => {
         code: 'observation-unsupported',
         name: 'DomainError',
         message: 'no actual spend for one unit',
-        status: 400,
+        category: 'invalid-request',
         details: { scope: 'unit' },
       },
       {
@@ -541,7 +557,7 @@ describe('RFC-633 statistics read Worker handler', () => {
         code: 'observation-unsupported',
         name: 'DomainError',
         message: 'details stay behind',
-        status: 400,
+        category: 'invalid-request',
       },
       {
         type: 'error',
@@ -550,7 +566,7 @@ describe('RFC-633 statistics read Worker handler', () => {
         code: STATISTICS_READ_ERRORS.failed,
         name: 'Error',
         message: 'plain text',
-        status: null,
+        category: null,
       },
       // A domain error under drizzle's query wrapper is found as the HTTP error handler finds it.
       {
@@ -560,7 +576,7 @@ describe('RFC-633 statistics read Worker handler', () => {
         code: 'observation-unsupported',
         name: 'DomainError',
         message: 'refused inside a query',
-        status: 409,
+        category: 'conflict',
       },
       // Any other wrapped error keeps the driver's code and name, and every message of the chain.
       {
@@ -570,7 +586,7 @@ describe('RFC-633 statistics read Worker handler', () => {
         code: 'SQLITE_ERROR',
         name: 'SQLiteError',
         message: `${WRAPPED_DRIVER_ERROR.message} <- no such column: o.missing`,
-        status: null,
+        category: null,
       },
       { type: 'result', version: VERSION, id: 8, value: 'still here' },
     ])
@@ -624,7 +640,7 @@ describe('RFC-633 statistics read Worker handler', () => {
         code: STATISTICS_READ_ERRORS.openFailed,
         name: 'Error',
         message: 'unable to open database file',
-        status: null,
+        category: null,
       },
       { type: 'closed', version: VERSION },
     ])
@@ -675,7 +691,7 @@ describe('RFC-633 statistics read Worker handler', () => {
         code: STATISTICS_READ_ERRORS.fatal,
         name: 'Error',
         message: 'uncaught',
-        status: null,
+        category: null,
       },
     ])
   })
@@ -716,7 +732,7 @@ describe('RFC-633 statistics read supervisor', () => {
     expect(revisions.value).toEqual([{ revision: 2, units: 1 }])
   })
 
-  test('an error rejects only its call: a domain error keeps code, status and details, any other stays internal', async () => {
+  test('an error rejects only its call: a domain error keeps code, category and details, any other stays internal', async () => {
     const h = supervised()
     const w = h.worker(0)
     w.ready()
@@ -728,7 +744,7 @@ describe('RFC-633 statistics read supervisor', () => {
       code: 'observation-unsupported',
       name: 'DomainError',
       message: 'no actual spend for one unit',
-      status: 400,
+      category: 'invalid-request',
       details: { scope: 'unit' },
     })
     w.refuse(b!.id, {
@@ -741,7 +757,7 @@ describe('RFC-633 statistics read supervisor', () => {
     expect(domain.error).toBeInstanceOf(DomainError)
     expect(domain.error).toMatchObject({
       code: 'observation-unsupported',
-      status: 400,
+      category: 'invalid-request',
       message: 'no actual spend for one unit',
       details: { scope: 'unit' },
     })

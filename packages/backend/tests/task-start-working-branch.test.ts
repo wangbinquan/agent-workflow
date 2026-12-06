@@ -223,8 +223,8 @@ describe('RFC-075 — launchTestTask working branch', () => {
       thrown = e
     }
     expect(thrown).toBeDefined()
-    expect((thrown as { code?: string; status?: number }).code).toBe('working-branch-in-use')
-    expect((thrown as { status?: number }).status).toBe(422)
+    expect((thrown as { code?: string; category?: string }).code).toBe('working-branch-in-use')
+    expect((thrown as { category?: string }).category).toBe('validation')
   })
 
   test('reuse existing branch that conflicts with base on merge → working-branch-base-merge-conflict', async () => {

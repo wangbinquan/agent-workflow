@@ -70,7 +70,7 @@ export function mountPricingRoutes(app: Hono, deps: PricingRouteDependencies): v
         throw new DomainError(
           error.code,
           error.message,
-          error.code === 'runtime-not-found' ? 404 : 409,
+          error.code === 'runtime-not-found' ? 'not-found' : 'conflict',
         )
       }
     },

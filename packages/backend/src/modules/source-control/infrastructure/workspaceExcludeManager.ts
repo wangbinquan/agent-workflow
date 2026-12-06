@@ -26,7 +26,7 @@ function assertDirectoryChain(path: string): void {
     throw new DomainError(
       'workspace-exclude-path-unsafe',
       'platform exclude path is not a plain directory',
-      500,
+      'internal',
     )
   }
 }
@@ -37,7 +37,7 @@ async function gitOutput(worktreePath: string, args: string[], stage: string): P
     throw new DomainError(
       'workspace-exclude-config-failed',
       `${stage}: ${result.stderr.trim() || result.stdout.trim()}`,
-      500,
+      'internal',
     )
   }
   return result.stdout.trim()
@@ -120,7 +120,7 @@ function assertOwnedBy(worktreePath: string, appHome?: string): void {
     throw new DomainError(
       'workspace-exclude-owner-mismatch',
       'worktree is outside the platform home',
-      409,
+      'conflict',
     )
   }
 }
@@ -155,7 +155,7 @@ export async function ensureWorkspaceExcludeProfile(input: {
     throw new DomainError(
       'workspace-exclude-config-conflict',
       'repository explicitly disables extensions.worktreeConfig',
-      409,
+      'conflict',
     )
   }
 
@@ -185,7 +185,7 @@ export async function ensureWorkspaceExcludeProfile(input: {
             throw new DomainError(
               'workspace-exclude-inherited-invalid',
               'existing core.excludesFile is not a bounded regular file',
-              409,
+              'conflict',
             )
           }
           inherited = readFileSync(inheritedPath, 'utf8')
@@ -202,7 +202,7 @@ export async function ensureWorkspaceExcludeProfile(input: {
         throw new DomainError(
           'workspace-exclude-config-conflict',
           `worktree already has a non-platform core.excludesFile (configured='${existingPath}', common='${commonDir}', desired='${profilePath}')`,
-          409,
+          'conflict',
         )
       }
       inherited = copiedPlatformInheritance
@@ -244,7 +244,7 @@ export async function ensureWorkspaceExcludeProfile(input: {
       throw new DomainError(
         'workspace-exclude-profile-ineffective',
         `business ignore precedence prevents the platform profile from excluding '${directory}'`,
-        409,
+        'conflict',
       )
     }
   }

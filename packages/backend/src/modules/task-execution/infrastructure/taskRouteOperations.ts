@@ -1301,7 +1301,7 @@ export async function taskDiffProjection(
       throw new DomainError(
         'task-no-base-commit',
         `task '${taskId}' has no base commit recorded; cannot compute diff`,
-        409,
+        'conflict',
       )
     }
     // `existsSync` 不够：工作树目录可以比它的源仓活得久（源仓被移动 / 删除），留下一个
@@ -1313,7 +1313,7 @@ export async function taskDiffProjection(
         (await workspaceReads.exists(task.worktreePath))
           ? `worktree '${task.worktreePath}' is no longer a valid git repository (its source repo was moved or deleted); cannot compute diff`
           : `worktree '${task.worktreePath}' does not exist; cannot compute diff`,
-        410,
+        'gone',
       )
     }
     const result = await workspaceReads.worktreeDiff(task.worktreePath, task.baseCommit)
@@ -1325,7 +1325,7 @@ export async function taskDiffProjection(
     throw new DomainError(
       'task-worktree-missing',
       `worktree '${task.worktreePath}' does not exist; cannot compute diff`,
-      410,
+      'gone',
     )
   }
   const candidates: (typeof task.repos)[number][] = []
@@ -1345,7 +1345,7 @@ export async function taskDiffProjection(
     throw new DomainError(
       'task-no-base-commit',
       `task '${taskId}' has no repo with a recorded base commit; cannot compute diff`,
-      409,
+      'conflict',
     )
   }
   const labels = canonicalRepoKeysWire(task.repos)

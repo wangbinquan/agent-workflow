@@ -115,9 +115,14 @@ export function mountDevelopmentMissionRoutes(
       }
       const match = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader.trim())
       if (match === null || (match[1] === '' && match[2] === '')) {
-        throw new DomainError('range-not-satisfiable', 'unsupported Range header', 416, {
-          size: file.bytes,
-        })
+        throw new DomainError(
+          'range-not-satisfiable',
+          'unsupported Range header',
+          'range-not-satisfiable',
+          {
+            size: file.bytes,
+          },
+        )
       }
       let start: number
       let end: number
@@ -129,9 +134,14 @@ export function mountDevelopmentMissionRoutes(
         end = match[2] === '' ? file.bytes - 1 : Number(match[2])
       }
       if (start >= file.bytes || start > end) {
-        throw new DomainError('range-not-satisfiable', 'range out of bounds', 416, {
-          size: file.bytes,
-        })
+        throw new DomainError(
+          'range-not-satisfiable',
+          'range out of bounds',
+          'range-not-satisfiable',
+          {
+            size: file.bytes,
+          },
+        )
       }
       end = Math.min(end, file.bytes - 1)
       return c.body(await file.open(start, end), 206, {

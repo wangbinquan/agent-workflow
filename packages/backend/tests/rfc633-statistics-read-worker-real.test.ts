@@ -201,7 +201,7 @@ describe('RFC-633 real statistics read Workers', () => {
         expect(readers.state()).toEqual({ page: 'paused', jobs: 'paused' })
         const paused = await failureOf(readers.page.statistics.note(SCOPE))
         expect(isStatisticsUnavailable(paused)).toBe(true)
-        expect(paused).toMatchObject({ status: 503 })
+        expect(paused).toMatchObject({ category: 'unavailable' })
 
         readers.resume()
         expect(await readers.page.jobs.count(SCOPE)).toBe(2)

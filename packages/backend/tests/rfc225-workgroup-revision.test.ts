@@ -263,7 +263,7 @@ describeEachProvider('RFC-225 workgroup revision fencing', (harness) => {
     const rejected = results.find(
       (result): result is PromiseRejectedResult => result.status === 'rejected',
     )
-    expect(rejected?.reason).toMatchObject({ code: 'workgroup-name-in-use', status: 409 })
+    expect(rejected?.reason).toMatchObject({ code: 'workgroup-name-in-use', category: 'conflict' })
   })
 
   test('RFC-223 revalidates the current owner before an ordinary save', async () => {
@@ -293,7 +293,7 @@ describeEachProvider('RFC-225 workgroup revision fencing', (harness) => {
       // 一个 public 工作组：看得见、没有 write 授权 —— 正是「只读」，不是「治理保留」。
       // 断言这个具体的码而不是退回 403，是因为前端据它决定说哪句话（「你只有只读
       // 权限」vs「此工作组可能已删除」），码错了用户就会被告知一件没发生的事。
-    ).rejects.toMatchObject({ code: 'resource-read-only', status: 403 })
+    ).rejects.toMatchObject({ code: 'resource-read-only', category: 'forbidden' })
     expect((await getWorkgroupById(db, group.id))?.description).toBe('')
   })
 })

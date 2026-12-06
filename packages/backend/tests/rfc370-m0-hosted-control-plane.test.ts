@@ -317,7 +317,7 @@ test('hosted refusals reach the caller as 503 through the operation contracts', 
   const refusal = new DomainError(
     'hosted-capability-unavailable',
     'not available on this CrewStation-hosted deployment',
-    503,
+    'unavailable',
     { capability: 'plugin-install' },
   )
   const plugins = createPluginOperationDescriptors(

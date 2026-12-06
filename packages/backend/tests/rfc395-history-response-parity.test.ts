@@ -4,7 +4,7 @@
 import { setDefaultTimeout, afterEach, beforeEach, expect, test } from 'bun:test'
 import { Hono, type Context } from 'hono'
 import { buildActor } from './helpers/auth/actor'
-import { errorHandler } from '@/platform/errors/domainErrors'
+import { errorHandler } from '@/platform/http/errorResponse'
 import { mountCodeRoutes } from '@/modules/code-capability/composition/routes'
 import { resetRouteMetaRegistry } from '@/platform/http/routeRegistry'
 import {

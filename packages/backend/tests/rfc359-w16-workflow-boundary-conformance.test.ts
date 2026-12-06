@@ -27,6 +27,7 @@ import { DomainError } from '@/platform/errors/domainErrors'
 import { describeEachProvider } from './helpers/eachProvider'
 import { admitTestDirectAuthority } from './helpers/identityAccessAuthority'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { httpStatusOf } from '@/platform/http/errorStatus'
 
 const T0 = 1_700_000_000_000
 const OWNER = '01AAAAAAAAAAAAAAAAAAAAAA01'
@@ -139,7 +140,7 @@ async function wireError(run: () => unknown) {
     await run()
   } catch (error) {
     if (error instanceof DomainError) {
-      return JSON.parse(JSON.stringify({ status: error.status, ...error.toPayload() }))
+      return JSON.parse(JSON.stringify({ status: httpStatusOf(error), ...error.toPayload() }))
     }
     throw error
   }

@@ -26,6 +26,7 @@ import { parseMultipartLaunch } from '@/platform/http/multipartLaunch'
 import * as recovery from '@/modules/task-execution/application/recovery/recoveryEvents'
 import { DomainError, ValidationError } from '@/platform/errors/domainErrors'
 import { importEdges, sourceUnit } from './architecture/census'
+import { httpStatusOf } from '@/platform/http/errorStatus'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = resolve(import.meta.dir, '..', 'src')
@@ -272,9 +273,9 @@ describe('RFC-445 —— 上传助手（task-execution）', () => {
 
     const report = { complete: false, failures: ['worktree-remove'] }
     const decorated = attachWorkspaceCleanupToMultipartError(primary, report)
-    expect([decorated.code, decorated.status, decorated.message]).toEqual([
+    expect([decorated.code, httpStatusOf(decorated), decorated.message]).toEqual([
       primary.code,
-      primary.status,
+      httpStatusOf(primary),
       primary.message,
     ])
     expect(decorated.details).toEqual({ inputKey: 'docs', workspaceCleanup: report })

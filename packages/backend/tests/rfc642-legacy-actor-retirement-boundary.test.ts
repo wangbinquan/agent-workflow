@@ -35,6 +35,7 @@ import {
 } from '@/platform/http/requestPrincipal'
 import { actorFromAccount } from '@/modules/memory/application/actorFromAccount'
 import { RFC642_OLD, RFC642_RULE } from './helpers/rfc624MigrationReferenceRules'
+import { httpStatusOf } from '@/platform/http/errorStatus'
 
 const BACKEND = resolve(import.meta.dir, '..')
 const SRC = join(BACKEND, 'src')
@@ -274,7 +275,7 @@ describe('RFC-642 ③ —— 取用', () => {
         seen.push('no throw')
       } catch (error) {
         const failure = error as UnauthorizedError
-        seen.push([failure instanceof UnauthorizedError, failure.status, failure.message])
+        seen.push([failure instanceof UnauthorizedError, httpStatusOf(failure), failure.message])
       }
       return c.text('ok')
     })

@@ -1,6 +1,6 @@
 # RFC-661 治理补洞第二轮：门的射程跟上代码（RFC-294 S19，只改测试）
 
-- **状态**：In Progress（2026-12-06：设计门已过、按其修订；实现与用例已写完，集中验证中）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，
+- **状态**：Done（2026-12-06，`f76e7c174`）。exact SHA 的主 CI run 47659919104 全绿（21 个作业通过，4 个按改动范围跳过）。
   取舍由本会话裁定（design §0），可推翻；设计门与实现门由本会话派生的只读 subagent 执行，只审功能。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) plan §3 S19；来由 [review-2026-12-06](../RFC-294-backend-layered-target-architecture/review-2026-12-06.md)
   F30、F31、F32、F33、R21、R22。

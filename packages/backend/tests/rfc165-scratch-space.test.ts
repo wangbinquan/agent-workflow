@@ -260,7 +260,7 @@ describe('RFC-165 T2a — scratch-space materialization', () => {
 
     expect(thrown).toMatchObject({
       code: 'scratch-materialize-cleanup-incomplete',
-      status: 500,
+      category: 'internal',
       details: {
         materializeError: expect.stringContaining('scratch-root-commit-failed'),
         workspaceCleanup: {

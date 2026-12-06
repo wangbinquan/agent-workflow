@@ -188,7 +188,7 @@ describeEachProvider('T14/T15 identity + immutable revisions store', (harness) =
 
     await expect(
       createDigitalEmployee(db, { name: 'java-spring', ownerUserId: null, draft: VALID_CONTENT }),
-    ).rejects.toMatchObject({ code: 'digital-employee-name-taken', status: 409 })
+    ).rejects.toMatchObject({ code: 'digital-employee-name-taken', category: 'conflict' })
 
     const first = await publishDigitalEmployee(db, {
       id: created.id,
@@ -219,7 +219,7 @@ describeEachProvider('T14/T15 identity + immutable revisions store', (harness) =
     })
     await expect(
       publishDigitalEmployee(db, { id: created.id, publishedBy: null, lookup: FULL_LOOKUP }),
-    ).rejects.toMatchObject({ code: 'digital-employee-publish-blocked', status: 422 })
+    ).rejects.toMatchObject({ code: 'digital-employee-publish-blocked', category: 'validation' })
     expect(await getDigitalEmployeeRevision(db, created.id, 3)).toBeNull()
 
     await archiveDigitalEmployee(db, created.id)

@@ -15,7 +15,7 @@ const diagnostics: Readonly<Record<string, readonly string[]>> = {
   'p0-2-owner-snapshot': [
     `[rfc359-p0-2-snapshot] {"taskId":"t7_01M20746EQP6RMXG9PVEAYH351","tokenRevision":1,"rowRevision":2,"tokenLeaseUntil":1788861416509,"rowLeaseUntil":1788861476519}
 TaskExecutionError: task 't7_01M20746EQP6RMXG9PVEAYH351' mutation was fenced
-  status: 409,
+ category: "conflict",
  details: {},
     code: "task-execution-stale-owner"
       at assertHistoricalEffectOwner (rfc359-p0-mutation:effect-owner-snapshot:503:11)`,
@@ -37,7 +37,7 @@ TaskExecutionError: task 't7_01M20746EQP6RMXG9PVEAYH351' mutation was fenced
   'p0-1-ambient-context': [
     `[rfc359-p0-1-call] {"taskId":"t7_01M205XPBD8YRRQH8Q06222AJ1","explicitContext":false,"ambientTaskId":"t7_01M205XPBD8YRRQH8Q06222AJ1"}
 TaskExecutionError: ownerless task mutation refused durable owner for 't7_01M205XPBD8YRRQH8Q06222AJ1'
-  status: 409,
+ category: "conflict",
  details: {},
     code: "task-execution-stale-owner"
       at assertTaskOwnerlessTx (rfc359-p0-mutation:ambient-owner-context:29:11)`,
@@ -62,13 +62,13 @@ Received: true
   ],
   'p0-6': [
     `ValidationError: stored definition is not JSON
-  status: 422,
+ category: "validation",
  details: { error: "JSON Parse error: Unexpected EOF" },
     code: "workflow-definition-corrupt"
       at workflowFromPersistenceRow (/repo/packages/backend/src/modules/resource-catalog/infrastructure/workflowPersistence.ts:45:11)`,
     `error: expect(received).toMatchObject(expected)
 - {
--   "status": 409,
+-   "category": "conflict",
 - }
 + [ValidationError: stored definition is not JSON]
       at <anonymous> (/repo/packages/backend/tests/rfc359-t6-corrupt-workflow-delete.test.ts:89:15)`,
@@ -115,7 +115,7 @@ Received: false
   'p0-10-unsettled-release': [
     `[rfc359-p0-10-state] {"taskId":"t7b_task-1","ownerState":"claimed","unresolvedEffectCount":1}
 TaskExecutionError: task 't7b_task-1' still has unresolved effects or resource holds
-  status: 409,
+ category: "conflict",
     code: "task-execution-recovery-required"
       at <anonymous> (/repo/packages/backend/src/modules/task-execution/infrastructure/taskOwnershipPersistence.ts:381:15)`,
   ],
@@ -234,7 +234,7 @@ describe('RFC-359 AC7 historical mutation verdict', () => {
       ['"tokenLeaseUntil":1788861416509', '"tokenLeaseUntil":0'],
       ['TaskExecutionError:', 'Error:'],
       ['mutation was fenced', 'unrelated setup failed'],
-      ['status: 409,', 'status: 500,'],
+      ['category: "conflict",', 'category: "internal",'],
       ['code: "task-execution-stale-owner"', 'code: "unrelated"'],
       ['at assertHistoricalEffectOwner (', 'at unrelatedSetup ('],
       ['rfc359-p0-mutation:effect-owner-snapshot:', 'rfc359-p0-mutation:other:'],
@@ -306,7 +306,7 @@ describe('RFC-359 AC7 historical mutation verdict', () => {
       ['"ambientTaskId":"t7_01M205XPBD8YRRQH8Q06222AJ1"', '"ambientTaskId":null'],
       ['TaskExecutionError: ownerless', 'Error: ownerless'],
       ['ownerless task mutation refused durable owner', 'unrelated setup failure'],
-      ['status: 409,', 'status: 500,'],
+      ['category: "conflict",', 'category: "internal",'],
       ['code: "task-execution-stale-owner"', 'code: "unrelated"'],
       ['at assertTaskOwnerlessTx (', 'at unrelatedSetup ('],
       ['rfc359-p0-mutation:ambient-owner-context:', 'rfc359-p0-mutation:other:'],

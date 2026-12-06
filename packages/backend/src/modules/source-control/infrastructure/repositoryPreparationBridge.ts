@@ -6,6 +6,7 @@ import type { RequestAuthority } from '@/modules/identity-access/public/particip
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { resolveRepoGroupLayout } from '../application/repositoryGroups'
 import { DomainError, NotFoundError } from '@/platform/errors/domainErrors'
+import { categoryOfHttpStatus } from '@/platform/http/errorStatus'
 import type { GitCommitIdentity, TaskStartOptions } from '@agent-workflow/shared'
 import { ulid } from 'ulid'
 import type { RepositoryPreparationEffectFactory } from '../application/ports/repositoryPreparationEffects'
@@ -321,7 +322,7 @@ export function createRepositoryPreparationBridge(
             throw new DomainError(
               result.error.code,
               result.error.message,
-              result.error.status,
+              categoryOfHttpStatus(result.error.status),
               result.error.details,
             )
           if (saved.state === 'stopped') throw new Error('repository preparation aborted')

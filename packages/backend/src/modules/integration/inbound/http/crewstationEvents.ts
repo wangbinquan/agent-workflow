@@ -28,7 +28,7 @@ async function readLimitedBody(request: Request): Promise<Buffer> {
       total += chunk.value.byteLength
       if (total > MAX_BODY_BYTES) {
         await reader.cancel()
-        throw new CrewStationEventError(413, 'event-body-too-large')
+        throw new CrewStationEventError('payload-too-large', 'event-body-too-large')
       }
       chunks.push(chunk.value)
     }
@@ -57,13 +57,13 @@ export function mountCrewStationEventRoutes(
     async (c) => {
       const token = c.req.header('x-cs-source-token')
       if (!token || !(await deps.verifySource(token)))
-        throw new CrewStationEventError(401, 'invalid-event-source-token')
+        throw new CrewStationEventError('unauthenticated', 'invalid-event-source-token')
       const body = await readLimitedBody(c.req.raw)
       let value: unknown
       try {
         value = JSON.parse(body.toString('utf8'))
       } catch {
-        throw new CrewStationEventError(400, 'invalid-event-json')
+        throw new CrewStationEventError('invalid-request', 'invalid-event-json')
       }
       await deps.ingress.receive(
         inboundCrewStationDelivery(

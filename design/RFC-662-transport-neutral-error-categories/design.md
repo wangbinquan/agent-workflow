@@ -4,7 +4,8 @@
 
 ## 0. 本次裁定（按用户 2026-12-04 授权，可推翻；按设计门修订）
 
-1. **类别词汇**：一份 `AppErrorCategory`，放在新文件 `platform/errors/errorCategory.ts`（`publicError.ts` 与 `domainErrors.ts` 都取它，`domainErrors` 以 `export type` 转出）。
+1. **类别词汇**：一份 `AppErrorCategory`，放在新文件 `platform/errors/errorCategory.ts`（`publicError.ts` 与 `domainErrors.ts` 都取它，`domainErrors` 以 `export type` 转出；
+   设计门的模拟把它留在 `publicError.ts` 并放宽了 RFC-371 的允许表，实现时按本条移出，允许表改认 `errorCategory`）。
    放在 `publicError.ts` 会让写出类别类型的模块多一条 `@/platform/errors/publicError` 依赖，碰闭集依赖守卫（实测 `rfc371-v2-observation-boundaries`），RFC-377 的叶子锁也按名
    禁止它。16 个类别：`invalid-request`（400）、`unauthenticated`（401）、`forbidden`（403）、`not-found`（404）、`conflict`（409）、`stale`（409）、`gone`（410）、
    `payload-too-large`（413）、`unsupported-media-type`（415）、`range-not-satisfiable`（416）、`validation`（422）、`rate-limited`（429）、`internal`（500）、`upstream-failed`（502）、
@@ -37,8 +38,13 @@
      `unavailable → unavailable`、其余 → `internal-error`——逐个等于 HEAD 按状态的结果（HEAD 的 412 分支对 `DomainError` 不可达）；`UserAccessError` 的 kind 走同一张表。
      漏改的后果：每个 `DomainError` 都被判成 `internal-error`，只声明 `['validation-failed', 'internal-error']` 的操作（`system-operations/application/operationDescriptors.ts:169`）
      抛冲突时由今天的 500 变成 409。
+     不是 `DomainError`、但带远端调用 HTTP 状态的外来错误（出站客户端的 `CrewStationApiError`、带 `status` 的普通错误）保持 RFC-662 之前按状态的判定（`foreignStatusCode`，
+     与 HEAD 的状态分支逐字相同；它读外来错误自己的状态，不是类别表）——否则它们从“声明的错误”变成 `OperationContractViolation`，REST / MCP 仍是 500，但 CLI 与恢复路由
+     打出的消息会变（实现门第 1 条）。
    - MCP：`tests/rfc329-mcp-dead-paths.test.ts:180` 的 `new ConflictError(…).status` 改为 `httpStatusOf(new ConflictError(…))`（`platform/mcp/tools.ts:703` 只是注释）。
-   - `system-operations` 的 `autoUpgrade.ts:615,646` 以结构化方式读错误字段（失败说明与落库记录）：实现时核对，若会遇到 `DomainError`，按显式字段保持原形状。
+   - `system-operations` 的 `autoUpgrade.ts` 以结构化方式读错误字段：`describeFailure` 的 `category` 是 RFC-626 的迁移失败类别（另一套词汇），对 `DomainError` 不读，
+     失败说明的文字与 HEAD 相同（守卫以源码断言钉住）；`describeError` 把错误自身字段展开成升级会话 `verify-failed` 记录的 `detail`（`unknown`，只作诊断、无人回读字段），
+     遇到 `DomainError` 时其中的 `status` 变为 `category`——声明的差异（proposal §4），不为它把 HTTP 状态带进 system-operations 的 application 层。
 6. **预言**：一次性提取脚本 `tests/architecture/errorCategoryCensus.ts` 在 HEAD 上以“状态模式”生成 `tests/fixtures/rfc662-error-code-status-oracle.json`：错误码 →
    {状态: 构造点数}（多重集；集合语义下 20 个同码多状态的码里改一处可能不变红——实测把 `task-not-found` 的 56 个 404 之一改成 409，集合仍是 {404, 409}）；非字面量码按
    “类名 | 码表达式文本”登记（解析常量后 41 个键，搬文件不变），8 处状态转交按 6 个键计数；条件表达式（`TaskExecutionError`、定价路由）由提取器判定两支。守卫在切换后的源码上
@@ -93,3 +99,36 @@
   文本键；S5 守卫文件名与语料下限；S6 词汇放 `errorCategory.ts`；S7 本 RFC 不启用 `stale`；S8 表的判据与读者清单；S9 MCP 的钉子在用例里；S10 迁处理器波及的文件（§1）。
 - **小项（采纳）**：背景计数、只有 3 处真转交、`autoUpgrade.ts` 的结构化读者（第 5 条末项）、保留 `UserAccessError` 四类清单、统计 worker 协议不升版本、引用的 HEAD、偏离的依据。
 - 设计门的模拟里另有两处与本 RFC 无关的红：`rfc321` 需要真实 git 历史（导出的副本没有），`rfc502` 两例是 `45a816527` 上 RFC-660 的漏改（已在 `7e61b562f` 修复）。
+
+## 6. 集中验证（2026-12-06）
+
+- **候选**：设计门模拟补丁原样应用到 HEAD `f76e7c174`（RFC-661 之后，干净应用），再加本会话的改动：词汇移入 `platform/errors/errorCategory.ts`（模拟留在 `publicError.ts`），
+  `domainErrors` 不转出类型（只一条取用路径）；`autoUpgrade.ts` 的失败说明对 `DomainError` 不读类别（守卫钉住）；以及下面集中验证查出的三处。
+- **静态**：tsgo 0 错，227 个改动路径 eslint `--max-warnings 0`、prettier 无告警；`bun run depcheck` 通过（4,887 个模块，0 条违规）。
+- **SQLite**：选出 992 个用例文件 9,316 例过、7 例红，逐一归因：
+  - `rfc349-provider-cutover` 1 例——RFC-661 把 `platform/http` 认作传输目录，迁来的处理器为拆 Drizzle 包裹直接取 `drizzle-orm`：两个 RFC 的交互，设计门在 RFC-661 之前模拟、看不到。
+    新增 `platform/persistence/queryErrorCause.ts` 的 `unwrapQueryError`，处理器经它拆包，传输适配器不再认识查询构造器；
+  - `rfc575` 2 例——`domainErrors` 的依赖由 `./publicError` 变为 `./errorCategory`、多出类型转出：钉住的依赖改指新文件，去掉转出（见上）；
+  - 本 RFC 守卫 AC-1 的 `platform/errors` 文件数 2 → 3（多了 `errorCategory.ts`）；
+  - `module-contract-workspace-insight.test.ts:145` 以变量断言 `rejects.toMatchObject({ code, status })`——typecheck 看不到、模拟的字面量检索也漏掉的运行时读者，改为类别；
+    同形检索另找到两处（`rfc370-v3-task-quota-wait`、`rfc396-limitation-review-mcp`），断言的是保留 `status` 的 `CrewStationApiError` / `McpCallError`，不改；
+  - `rfc167-dynamic-workflow-engine` 1 例为既有时序余量。
+    修复后：上述用例单跑全过，`tests/architecture/` 与读 guard-manifest 的用例 1,607 例过。
+- **PostgreSQL 17.12 + SQLite**（一次性 tmpfs 容器，已删）：仓库准备的 scratch 效果、延后准备、仓库组、本 RFC 守卫、`rfc311` 性能守卫、操作目录与两个错误矩阵，8 个文件 179 例全过。
+- P0 变异的正则与转录只在 CI 的 PostgreSQL 门里跑，以 exact SHA 的该步骤为准。
+
+## 7. 实现门记录（2026-12-06）
+
+另起的派生只读 subagent（只审功能）：**通过，带一条应修**，无阻断。它在 HEAD 与候选两份副本里跑同一个探针，326 次比对（16 个类别的 `DomainError` 带 / 不带 / 空 details，
+32 个类含 `TaskExecutionError` 的两支与 `CrewStationEventError` 的四个类别，`UserAccessError` 四类与六个伪造 kind，`IllegalNodeRunTransition`，一层与两层 `DrizzleQueryError`
+包裹，未知错误），REST 与 bound invoker 两条路径的状态与 body 全部逐字节相同；以 HEAD 的 `src` 重跑提取器得到的预言与入库文件完全相同（1,140 个码、41 个动态键、6 个转交键）；
+19 种突变 18 种变红；读了全部 756 行改动的用例断言，没有被削弱的。
+
+- **应修（采纳，§0 第 5 条）**：`declaredErrorCode` 原来对任何带数字 `status` 的对象都按状态判定，候选只认 `DomainError` 与四类 kind，外来错误（`CrewStationApiError` 404 / 412 / 503
+  等）由“声明的错误”变成 `OperationContractViolation`——线上不变，但日志、CLI 打出的消息与恢复路由的 body 会变。改为外来错误保持 HEAD 的状态判定，守卫加用例钉住（403 / 404 / 409 /
+  410 / 412 / 422 / 503 与 400 / 500 两个兜底）。
+- **小项**：2 守卫的线上对拍只有一层 Drizzle 包裹 → 加两层包裹与“包着普通错误”两例（采纳；模块子类与 `McpCallError` 由探针实测相同，不另加）；3 定价路由的条件以 `error.code`
+  判定、提取器只能按两支计数，交换两支时本守卫不红，由 `rfc630-observation-http.test.ts` 钉住（记为余项）。
+- **另**：伪造的 `UserAccessError` 若 kind 是对象的内建键（`toString`、`constructor` 等），HEAD 会因 `kind in USER_ACCESS_STATUS` 命中继承键而答 HTTP 200 带错误 body，候选答 500
+  `internal-error`——类型化的类走不到这里，属顺带修正，不另立项。
+- **复验**：守卫 17 例、操作目录与托管控制面等 3 个文件 54 例过；tsgo 0 错。

@@ -545,7 +545,7 @@ for (const scene of ['intent', 'resource-package'] as const) {
             committedFailure: async () => undefined,
           }),
         ).rejects.toMatchObject({
-          status: 409,
+          category: 'conflict',
           code: scene === 'intent' ? 'intent-apply-unsettled' : 'bundle-apply-unsettled',
           message: phase === 'commit' ? 'journal commit lost' : 'journal claim lost',
         })
@@ -573,7 +573,7 @@ for (const scene of ['intent', 'resource-package'] as const) {
           prepare: async () => ({ insert: 'gone', value: undefined }),
         }),
       ).rejects.toMatchObject({
-        status: 409,
+        category: 'conflict',
         code: scene === 'intent' ? 'intent-apply-unsettled' : 'bundle-apply-unsettled',
         message: 'journal claim lost',
       })

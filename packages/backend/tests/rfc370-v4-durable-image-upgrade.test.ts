@@ -517,7 +517,7 @@ describeEachProvider('RFC-370 V21 durable parents follow the release task image'
     expect(error).toBeInstanceOf(DomainError)
     expect(error).toMatchObject({
       code: 'hosted-task-image-upgrade-pending',
-      status: 503,
+      category: 'unavailable',
       details: { owner: 'development:shared', currentVersionId: OLD, targetVersionId: NEW },
     })
     expect(f.calls).toEqual([`submit:repository-facts@${OLD}`])
@@ -589,7 +589,7 @@ describeEachProvider('RFC-370 V21 durable parents follow the release task image'
       .catch((e: unknown) => e)
     expect(error).toMatchObject({
       code: 'hosted-task-image-upgrade-failed',
-      status: 502,
+      category: 'upstream-failed',
       details: {
         owner: 'development:shared',
         currentVersionId: OLD,
@@ -619,7 +619,7 @@ describeEachProvider('RFC-370 V21 durable parents follow the release task image'
       .catch((e: unknown) => e)
     expect(remembered).toMatchObject({
       code: 'hosted-task-image-upgrade-failed',
-      status: 502,
+      category: 'upstream-failed',
       details: { platformCode: 'runtime_image_mismatch' },
     })
     expect(f.upgrades).toHaveLength(1)

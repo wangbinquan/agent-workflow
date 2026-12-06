@@ -273,7 +273,7 @@ describe('RFC-630 the unit list', () => {
         admin,
         ObservationUnitsQuerySchema.parse({ ...WINDOW, onlyKind: 'agent', only: 'agent-1' }),
       ),
-    ).rejects.toMatchObject({ status: 422, details: { reason: 'only-not-allowed' } })
+    ).rejects.toMatchObject({ category: 'validation', details: { reason: 'only-not-allowed' } })
     // Calls that belong to no task have no units.
     const platform = await pageOf(queries, { type: 'platform', capability: 'intent' })
     expect(platform).toMatchObject({ items: [], total: 0 })
@@ -705,7 +705,7 @@ describe('RFC-630 the call tables', () => {
         { type: 'workflow', unitId: 'Q' },
         { page: 1, onlyKind: 'origin', only: 'manual' },
       ),
-    ).rejects.toMatchObject({ status: 422, details: { reason: 'only-not-allowed' } })
+    ).rejects.toMatchObject({ category: 'validation', details: { reason: 'only-not-allowed' } })
   })
 
   /** The calls of one unit under one filter, and what its own view counts for the same filter. */

@@ -24,6 +24,7 @@ import { createFusionResourceSeedParticipant } from '@/modules/resource-catalog/
 import { createFusionPersistence } from '@/modules/knowledge-evolution/infrastructure/fusionRepository'
 import { describeEachProvider } from './helpers/eachProvider'
 import referenceSemantics from './fixtures/rfc395-a5-reference-semantics.json'
+import { categoryOfHttpStatus } from '@/platform/http/errorStatus'
 import {
   patchAgentFixture,
   readAgentFixtures,
@@ -238,7 +239,7 @@ describeEachProvider('RFC-395 II-a A5 reference ports', (harness) => {
       ).rejects.toMatchObject({
         code: 'agent-dependency-self',
         message: 'agent cannot depend on itself',
-        status: semantics === 'application' ? 400 : 422,
+        category: semantics === 'application' ? 'invalid-request' : 'validation',
       })
       await expect(
         assertAgentDependencyGraph({ candidateId: 'root', dependencies: ['a'], semantics, load }),
@@ -298,7 +299,7 @@ describeEachProvider('RFC-395 II-a A5 reference ports', (harness) => {
         ).rejects.toMatchObject({
           code,
           message: String(message).replace('${cyclePath joined with arrow}', 'root → a → root'),
-          status,
+          category: categoryOfHttpStatus(Number(status)),
         })
       }
     }
@@ -351,7 +352,7 @@ describeEachProvider('RFC-395 II-a A5 reference ports', (harness) => {
     ] as const) {
       await expect(validateAgentDependencies(reader, 'root', dependencies)).rejects.toMatchObject({
         ...expected,
-        status: 400,
+        category: 'invalid-request',
       })
     }
   })

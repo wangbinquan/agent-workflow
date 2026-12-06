@@ -68,7 +68,7 @@ export class HostedTaskImageUpgradePendingError extends DomainError {
       "This workspace's task container runs an earlier task image that cannot run the requested " +
         'operation, and work is still running in it. Its image is upgraded to the current release ' +
         'once that work has finished; retry then.',
-      503,
+      'unavailable',
       { owner, currentVersionId, targetVersionId },
     )
   }
@@ -88,7 +88,7 @@ export class HostedTaskImageUpgradeFailedError extends DomainError {
       "CrewStation could not upgrade this workspace's task image to the current release " +
         `(${platformCode ?? platformMessage}). The workspace keeps its earlier image, which cannot ` +
         'run the requested operation.',
-      502,
+      'upstream-failed',
       { owner, currentVersionId, targetVersionId, platformCode, platformMessage },
     )
   }
@@ -100,7 +100,7 @@ export class HostedTaskImageUpgradeTimeoutError extends DomainError {
     super(
       'hosted-task-image-upgrade-timeout',
       `hosted-task-image-upgrade-timeout: the CrewStation task container is still ${lastObserved}`,
-      504,
+      'upstream-timeout',
       { owner, lastObserved },
     )
   }

@@ -1,16 +1,12 @@
 // Unified API error response per design.md §4.2.1:
 //   { ok: false, code, message, details? }
 //
-// Throw a DomainError subclass from anywhere; the Hono error middleware below
-// translates it into the right HTTP status + JSON body. Anything else becomes
-// a 500 with code='internal-error' and gets logged.
+// Throw a DomainError subclass from anywhere. It names a transport-neutral
+// category (RFC-662); the inbound adapters (`platform/http/errorResponse.ts`)
+// translate it into the transport status + JSON body. Anything else becomes a
+// 500 with code='internal-error' and gets logged there.
 
-import type { ErrorHandler } from 'hono'
-import { DrizzleQueryError } from 'drizzle-orm'
-import type { ContentfulStatusCode } from 'hono/utils/http-status'
-import { createLogger } from '../logging/logger'
-
-const log = createLogger('errors')
+import type { AppErrorCategory } from './errorCategory'
 
 export interface ErrorPayload {
   ok: false
@@ -23,7 +19,7 @@ export class DomainError extends Error {
   constructor(
     public readonly code: string,
     message: string,
-    public readonly status: ContentfulStatusCode = 400,
+    public readonly category: AppErrorCategory,
     public readonly details?: unknown,
   ) {
     super(message)
@@ -39,21 +35,21 @@ export class DomainError extends Error {
 
 export class NotFoundError extends DomainError {
   constructor(code: string, message: string, details?: unknown) {
-    super(code, message, 404, details)
+    super(code, message, 'not-found', details)
     this.name = 'NotFoundError'
   }
 }
 
 export class ValidationError extends DomainError {
   constructor(code: string, message: string, details?: unknown) {
-    super(code, message, 422, details)
+    super(code, message, 'validation', details)
     this.name = 'ValidationError'
   }
 }
 
 export class ConflictError extends DomainError {
   constructor(code: string, message: string, details?: unknown) {
-    super(code, message, 409, details)
+    super(code, message, 'conflict', details)
     this.name = 'ConflictError'
   }
 }
@@ -84,7 +80,7 @@ export function staleConflictError(
 
 export class UnauthorizedError extends DomainError {
   constructor(message = 'missing or invalid token', details?: unknown) {
-    super('unauthorized', message, 401, details)
+    super('unauthorized', message, 'unauthenticated', details)
     this.name = 'UnauthorizedError'
   }
 }
@@ -100,7 +96,7 @@ export class UnauthorizedError extends DomainError {
  */
 export class ForbiddenError extends DomainError {
   constructor(code: string = 'forbidden', message: string = 'forbidden', details?: unknown) {
-    super(code, message, 403, details)
+    super(code, message, 'forbidden', details)
     this.name = 'ForbiddenError'
   }
 }
@@ -117,7 +113,7 @@ export class SkillQuarantinedError extends DomainError {
     super(
       'skill-quarantined',
       `skill '${skillName}' is not available this boot (snapshot unverified or quarantined); it cannot be injected`,
-      409,
+      'conflict',
       details,
     )
     this.name = 'SkillQuarantinedError'
@@ -134,72 +130,9 @@ export class SkillQuarantinedError extends DomainError {
  */
 export class GoneError extends DomainError {
   constructor(code: string, message: string, details?: unknown) {
-    super(code, message, 410, details)
+    super(code, message, 'gone', details)
     this.name = 'GoneError'
   }
-}
-
-/** Hono error handler. Mounted via `app.onError(errorHandler)`. */
-export const errorHandler: ErrorHandler = (err, c) => {
-  // A database write-admission error is thrown on the statement's own
-  // transaction. Drizzle wraps builder callbacks; keep the original typed
-  // response without exposing SQL/parameters from its query-error message.
-  const seen = new Set<Error>()
-  while (err instanceof DrizzleQueryError && err.cause instanceof Error && !seen.has(err)) {
-    seen.add(err)
-    err = err.cause
-  }
-  if (err instanceof DomainError) {
-    return c.json(err.toPayload(), err.status)
-  }
-  // RFC-053 PR-B — IllegalNodeRunTransition (defined in shared/lifecycle.ts
-  // as plain `extends Error` to keep the shared layer free of backend
-  // dependencies). At the HTTP boundary it is a 422 (caller asked for a
-  // transition that the state machine doesn't allow), structurally
-  // identical to ValidationError on the wire.
-  if (isIllegalNodeRunTransition(err)) {
-    return c.json<ErrorPayload>({ ok: false, code: err.code, message: err.message }, 422)
-  }
-  // Identity-access keeps its UserAccessError free of HTTP types; a route that
-  // forwards one unmapped (e.g. a launch rejected for a missing account email)
-  // must still answer with the account problem, not an internal error.
-  if (isUserAccessError(err)) {
-    const payload: ErrorPayload = { ok: false, code: err.code, message: err.message }
-    if (err.details !== undefined) payload.details = err.details
-    return c.json<ErrorPayload>(payload, USER_ACCESS_STATUS[err.kind])
-  }
-  log.error('unhandled error', {
-    name: err.name,
-    message: err.message,
-    stack: err.stack,
-  })
-  return c.json<ErrorPayload>(
-    { ok: false, code: 'internal-error', message: 'internal server error' },
-    500,
-  )
-}
-
-function isIllegalNodeRunTransition(
-  err: unknown,
-): err is { code: 'illegal-node-run-transition'; message: string } {
-  return err instanceof Error && (err as { code?: unknown }).code === 'illegal-node-run-transition'
-}
-
-const USER_ACCESS_STATUS = {
-  validation: 422,
-  conflict: 409,
-  forbidden: 403,
-  'not-found': 404,
-} as const
-
-function isUserAccessError(err: unknown): err is Error & {
-  kind: keyof typeof USER_ACCESS_STATUS
-  code: string
-  details?: unknown
-} {
-  if (!(err instanceof Error) || err.name !== 'UserAccessError') return false
-  const { kind, code } = err as { kind?: unknown; code?: unknown }
-  return typeof code === 'string' && typeof kind === 'string' && kind in USER_ACCESS_STATUS
 }
 
 /**

@@ -17,7 +17,7 @@ import { describe, expect, test, beforeEach } from 'bun:test'
 import { Hono, type MiddlewareHandler } from 'hono'
 import type { Permission } from '@agent-workflow/shared'
 import { buildActor, type Actor } from './helpers/auth/actor'
-import { errorHandler } from '@/platform/errors/domainErrors'
+import { errorHandler } from '@/platform/http/errorResponse'
 import {
   allRouteMeta,
   lookupRouteMeta,

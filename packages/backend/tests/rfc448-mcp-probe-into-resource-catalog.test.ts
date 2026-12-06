@@ -32,6 +32,7 @@ import type {
   McpProbeMeasurement,
   McpProbeRecord,
 } from '@/modules/resource-catalog/application/mcps/ports'
+import { httpStatusOf } from '@/platform/http/errorStatus'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = resolve(import.meta.dir, '..', 'src')
@@ -273,18 +274,18 @@ describe('RFC-448 —— 探测用例', () => {
       'mcp-not-found',
     )
     const neverProbed = await rejectionOf(() => operations.read(AUTHORITY, 'mcp-1'))
-    expect([neverProbed.code, neverProbed.status]).toEqual(['probe-not-found', 404])
+    expect([neverProbed.code, httpStatusOf(neverProbed)]).toEqual(['probe-not-found', 404])
   })
 
   test('配置哈希不符 → 409 resource-operation-stale；禁用 → 422 mcp-disabled；两者都不探测', async () => {
     const stale = harness([mcpResource()])
     const conflict = await rejectionOf(() => stale.operations.probe(AUTHORITY, 'mcp-1', 'hash-old'))
-    expect([conflict.code, conflict.status]).toEqual(['resource-operation-stale', 409])
+    expect([conflict.code, httpStatusOf(conflict)]).toEqual(['resource-operation-stale', 409])
     expect(stale.probesRun()).toBe(0)
 
     const disabled = harness([mcpResource({ enabled: false })])
     const refused = await rejectionOf(() => disabled.operations.probe(AUTHORITY, 'mcp-1', 'hash-1'))
-    expect([refused.code, refused.status]).toEqual(['mcp-disabled', 422])
+    expect([refused.code, httpStatusOf(refused)]).toEqual(['mcp-disabled', 422])
     expect(disabled.probesRun()).toBe(0)
   })
 

@@ -26,7 +26,7 @@ import { dirname, join, normalize, relative, resolve } from 'node:path'
 import { Hono, type MiddlewareHandler } from 'hono'
 import type { Permission } from '@agent-workflow/shared'
 import ts from 'typescript'
-import { errorHandler } from '@/platform/errors/domainErrors'
+import { errorHandler } from '@/platform/http/errorResponse'
 import { REQUEST_PRINCIPAL_KEY, type RequestPrincipal } from '@/platform/http/requestPrincipal'
 import {
   attachRouteOperationSink,

@@ -122,7 +122,7 @@ describeEachProvider('RFC-370 provider runtime shares selected terminal presence
           else {
             expect(outcome.kind).toBe('error')
             if (outcome.kind === 'error')
-              expect(outcome.error).toMatchObject({ code: 'workspace-pruned', status: 410 })
+              expect(outcome.error).toMatchObject({ code: 'workspace-pruned', category: 'gone' })
           }
           expect((await readTaskFixtures(harness.db, { id: TASK_ID }))[0]).toMatchObject({
             status: result === 'present' ? 'pending' : 'failed',
@@ -209,7 +209,7 @@ describeEachProvider('RFC-370 terminal revival selected presence', (harness) => 
         } else {
           expect(actual.ok).toBe(false)
           if (actual.ok) throw new Error('expected missing workspace')
-          expect(actual.error).toMatchObject({ code: 'workspace-pruned', status: 410 })
+          expect(actual.error).toMatchObject({ code: 'workspace-pruned', category: 'gone' })
           expect((await readTaskFixtures(harness.db, { id: TASK_ID }))[0]).toMatchObject({
             status: 'failed',
             lifecycleEventRevision: 7,
@@ -303,7 +303,7 @@ describeEachProvider('RFC-370 terminal revival selected presence', (harness) => 
       )
       await expect(resume(presence)).rejects.toMatchObject({
         code: 'workspace-pruned',
-        status: 410,
+        category: 'gone',
       })
     })
   }

@@ -41,7 +41,7 @@ export function createLocalRepositoryMirrors(input: {
       // The wire never carries a mirror's local path (RFC-204: a historical
       // slug can embed a token); the repository id names it instead.
       if (error instanceof DomainError)
-        throw new DomainError(error.code, `cached repo '${id}': ${error.code}`, error.status)
+        throw new DomainError(error.code, `cached repo '${id}': ${error.code}`, error.category)
       throw error
     }
   }
@@ -73,7 +73,7 @@ export function createRemoteRepositoryMirrors(input: {
       throw new DomainError(
         'repo-url-unavailable',
         `cached repo '${row.id}' has no readable URL (sealed with a different secret.key?), so its remote cannot be read`,
-        409,
+        'conflict',
         { url: row.urlRedacted },
       )
     return url

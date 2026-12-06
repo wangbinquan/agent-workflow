@@ -109,16 +109,14 @@ interface Generation {
   readonly markEnded: () => void
 }
 
-type DomainStatus = NonNullable<ConstructorParameters<typeof DomainError>[2]>
-
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-/** The error a call failed with in the Worker: a domain error keeps its code, status and details. */
+/** The error a call failed with in the Worker: a domain error keeps its code, category and details. */
 function callError(event: StatisticsReadErrorEvent): Error {
-  if (event.status !== null)
-    return new DomainError(event.code, event.message, event.status as DomainStatus, event.details)
+  if (event.category !== null)
+    return new DomainError(event.code, event.message, event.category, event.details)
   const error = new Error(event.message) as Error & { code?: string }
   error.name = event.name
   error.code = event.code

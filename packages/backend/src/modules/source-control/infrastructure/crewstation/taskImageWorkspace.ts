@@ -95,7 +95,7 @@ async function resolveRepository(
   const revision = await runGit(repoPath, ['rev-parse', '--verify', `${requested}^{commit}`, '--'])
   // Same structured refusal as the standalone launch (code, status, refs).
   if (revision.exitCode !== 0)
-    throw new DomainError('repo-ref-not-found', `ref '${requested}' not found`, 400, {
+    throw new DomainError('repo-ref-not-found', `ref '${requested}' not found`, 'invalid-request', {
       ref: requested,
       availableRefs: await listAvailableRefs(repoPath, 10),
     })
@@ -219,7 +219,7 @@ export async function executeTaskImageWorkspaceOperation(
         throw new DomainError(
           'repo-ref-not-found',
           `default branch '${input.ref}' no longer exists in the remote; refusing to freeze the stale local branch`,
-          400,
+          'invalid-request',
           { ref: input.ref },
         )
       const remoteHead =

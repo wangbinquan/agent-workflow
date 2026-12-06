@@ -557,7 +557,7 @@ describeEachProvider('RFC-285 B6① — review comment authorship matrix', (harn
         actorUserId: 'u_other',
         role: 'user',
       }),
-    ).rejects.toMatchObject({ code: 'review-comment-not-author', status: 403 })
+    ).rejects.toMatchObject({ code: 'review-comment-not-author', category: 'forbidden' })
     const { reviewComments } = tablesOf(s.db)
     const row = (
       await s.db.select().from(reviewComments).where(eq(reviewComments.id, s.commentId))
@@ -597,7 +597,7 @@ describeEachProvider('RFC-285 B6① — review comment authorship matrix', (harn
         actorUserId: 'u_reviewer',
         role: 'reviewer',
       }),
-    ).rejects.toMatchObject({ code: 'review-comment-delete-not-allowed', status: 403 })
+    ).rejects.toMatchObject({ code: 'review-comment-delete-not-allowed', category: 'forbidden' })
     const { reviewComments } = tablesOf(own.db)
     expect(
       await own.db.select().from(reviewComments).where(eq(reviewComments.id, own.commentId)),
@@ -616,13 +616,13 @@ describeEachProvider('RFC-285 B6① — review comment authorship matrix', (harn
           role: 'reviewer',
         },
       ),
-    ).rejects.toMatchObject({ code: 'review-comment-not-author', status: 403 })
+    ).rejects.toMatchObject({ code: 'review-comment-not-author', category: 'forbidden' })
     await expect(
       deleteReviewComment(other.db, taskExecutionParticipants, other.nodeRunId, other.commentId, {
         actorUserId: 'u_reviewer',
         role: 'reviewer',
       }),
-    ).rejects.toMatchObject({ code: 'review-comment-delete-not-allowed', status: 403 })
+    ).rejects.toMatchObject({ code: 'review-comment-delete-not-allowed', category: 'forbidden' })
   })
 
   test('任务 owner 或显式 resource-acl:bypass 可改他人评论', async () => {
@@ -696,6 +696,6 @@ describeEachProvider('RFC-285 B6① — review comment authorship matrix', (harn
         actorUserId: 'u_other',
         role: 'user',
       }),
-    ).rejects.toMatchObject({ code: 'review-not-awaiting', status: 409 })
+    ).rejects.toMatchObject({ code: 'review-not-awaiting', category: 'conflict' })
   })
 })

@@ -32,7 +32,7 @@ export class HostedBackupWorktreesUnsupportedError extends DomainError {
     super(
       'hosted-backup-worktrees-unsupported',
       'Hosted backups contain the database only; task workspaces live on CrewStation persistent volumes and are recovered by platform actions.',
-      422,
+      'validation',
       undefined,
     )
     this.name = 'HostedBackupWorktreesUnsupportedError'
@@ -148,7 +148,7 @@ export function createHostedDatabaseBackups(input: {
           throw new DomainError(
             'backup-in-progress',
             'A database backup is already running.',
-            409,
+            'conflict',
             undefined,
           )
         // Committed before the snapshot: this opens the backup's horizon window.
@@ -286,7 +286,7 @@ export function createHostedDatabaseBackups(input: {
         throw new DomainError(
           'backup-restore-source-protected',
           'The backup this database was restored from is retained.',
-          409,
+          'conflict',
           undefined,
         )
       const retired = await write((tx) => retireInTx(tx, [id], ['ready'], 'released'))
@@ -294,7 +294,7 @@ export function createHostedDatabaseBackups(input: {
         throw new DomainError(
           'backup-not-ready',
           'Only a completed backup can be removed.',
-          409,
+          'conflict',
           undefined,
         )
     },

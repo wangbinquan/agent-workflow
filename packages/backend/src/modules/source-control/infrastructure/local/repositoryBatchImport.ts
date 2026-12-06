@@ -177,13 +177,13 @@ export function startBatchImport(
   }
 
   if (uniq.length === 0) {
-    throw new DomainError('batch-empty', 'no non-empty URLs provided', 400)
+    throw new DomainError('batch-empty', 'no non-empty URLs provided', 'invalid-request')
   }
   if (uniq.length > BATCH_IMPORT_MAX_URLS) {
     throw new DomainError(
       'batch-too-large',
       `batch size ${uniq.length} exceeds max ${BATCH_IMPORT_MAX_URLS}`,
-      400,
+      'invalid-request',
       { max: BATCH_IMPORT_MAX_URLS },
     )
   }
@@ -303,7 +303,7 @@ export function retryBatchRow(
     throw new DomainError(
       'row-not-retryable',
       `row ${rowId} is in status ${row.status}; only terminated rows can be retried`,
-      409,
+      'conflict',
     )
   }
 

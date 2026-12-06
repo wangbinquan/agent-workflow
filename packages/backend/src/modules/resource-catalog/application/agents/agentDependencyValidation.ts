@@ -39,9 +39,14 @@ export async function resolveAgentDependencyClosure(
     const agent = await reader.get(entry.id)
     if (agent === null) {
       if (input.onMissing === 'skip') continue
-      throw new DomainError('agent-dependency-not-found', `agent '${entry.id}' not found`, 400, {
-        notFound: [entry.id],
-      })
+      throw new DomainError(
+        'agent-dependency-not-found',
+        `agent '${entry.id}' not found`,
+        'invalid-request',
+        {
+          notFound: [entry.id],
+        },
+      )
     }
     visited.add(key)
     agents.push(agent)

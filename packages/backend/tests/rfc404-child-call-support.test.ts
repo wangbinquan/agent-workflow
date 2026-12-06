@@ -95,7 +95,9 @@ describe('RFC-404 call-node error decisions', () => {
     expect(childLaunchFailureCode(new NotFoundError('workflow-not-found', 'm'))).toBe(
       'workflow-not-found',
     )
-    expect(childLaunchFailureCode(new DomainError('child-budget', 'm'))).toBe('child-budget')
+    expect(childLaunchFailureCode(new DomainError('child-budget', 'm', 'invalid-request'))).toBe(
+      'child-budget',
+    )
     expect(childLaunchFailureCode(new ConflictError('task-active', 'm'))).toBe('task-active')
     for (const other of [new Error('boom'), new TypeError('broken adapter'), 'text', undefined])
       expect(childLaunchFailureCode(other)).toBe('child-launch-failed')
@@ -105,7 +107,9 @@ describe('RFC-404 call-node error decisions', () => {
     expect(isToleratedChildCancelRace(new ConflictError('task-not-cancelable', 'm'))).toBe(true)
     expect(isToleratedChildCancelRace(new NotFoundError('task-not-found', 'm'))).toBe(true)
     expect(isToleratedChildCancelRace(new ConflictError('task-active', 'm'))).toBe(false)
-    expect(isToleratedChildCancelRace(new DomainError('task-not-cancelable', 'm'))).toBe(false)
+    expect(
+      isToleratedChildCancelRace(new DomainError('task-not-cancelable', 'm', 'invalid-request')),
+    ).toBe(false)
     expect(isToleratedChildCancelRace(new TypeError('missing driver method'))).toBe(false)
     expect(isToleratedChildCancelRace(new Error('boom'))).toBe(false)
   })

@@ -508,10 +508,10 @@ describe('RFC-630 scope echo and capability names', () => {
     // Not offered here: 422, and an unreadable model key is another 422.
     await expect(
       queries.summary(admin, summaryQuery({ onlyKind: 'stage', only: 'design' })),
-    ).rejects.toMatchObject({ status: 422, details: { reason: 'only-not-allowed' } })
+    ).rejects.toMatchObject({ category: 'validation', details: { reason: 'only-not-allowed' } })
     await expect(
       queries.summary(admin, summaryQuery({ onlyKind: 'model', only: 'no-slash' })),
-    ).rejects.toMatchObject({ status: 422, details: { reason: 'only-invalid' } })
+    ).rejects.toMatchObject({ category: 'validation', details: { reason: 'only-invalid' } })
   })
 })
 
@@ -1074,7 +1074,7 @@ describe('RFC-630 comparisons', () => {
     for (const scope of [{}, { type: 'workflow' }, { type: 'workgroup', capability: 'wg-1' }])
       await expect(
         queries.summary(admin, summaryQuery({ ...window, ...scope, compare: 'version', split: 2 })),
-      ).rejects.toMatchObject({ status: 422, details: { reason: 'compare-version' } })
+      ).rejects.toMatchObject({ category: 'validation', details: { reason: 'compare-version' } })
   })
 })
 
@@ -1225,7 +1225,7 @@ describe('RFC-630 who may see what', () => {
     expect(mine.identities).toEqual([])
     await expect(
       queries.summary(alice, summaryQuery({ onlyKind: 'owner', only: 'alice' })),
-    ).rejects.toMatchObject({ status: 422, details: { reason: 'only-not-allowed' } })
+    ).rejects.toMatchObject({ category: 'validation', details: { reason: 'only-not-allowed' } })
 
     const units = await queries.units(alice, unitsQuery())
     expect(units!.items.length).toBe(5)

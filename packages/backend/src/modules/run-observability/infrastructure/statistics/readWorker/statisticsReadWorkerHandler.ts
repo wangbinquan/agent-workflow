@@ -9,7 +9,7 @@
 // - `close` closes the connection, says `closed` and ends the Worker; later messages are ignored.
 //
 // An error is told the way the daemon's HTTP error handler reads it in process: a domain error,
-// found also under drizzle's query-error wrapper, keeps its code, message, status and details; any
+// found also under drizzle's query-error wrapper, keeps its code, message, category and details; any
 // other error keeps its code and name and the messages of its causes, and stays an internal error.
 
 import { DrizzleQueryError } from 'drizzle-orm'
@@ -132,7 +132,7 @@ export function createStatisticsReadWorkerHandler(
       code: (workerCode ?? codeOf(root)).slice(0, CODE_MAX),
       name: nameOf(root),
       message: domain === null ? messageOf(error) : domain.message.slice(0, MESSAGE_MAX),
-      status: domain === null ? null : domain.status,
+      category: domain === null ? null : domain.category,
     }
     const details = domain?.details
     if (details === undefined) {

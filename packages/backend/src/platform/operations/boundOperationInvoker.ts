@@ -18,7 +18,7 @@ import type {
 } from '@/platform/operations/contracts'
 import { resolveOperationId } from '@/platform/operations/catalog'
 import { takeDeleteSnapshot } from '@/platform/http/deleteSnapshot'
-import { errorHandler } from '@/platform/errors/domainErrors'
+import { errorHandler } from '@/platform/http/errorResponse'
 
 interface BoundOperationHandler {
   readonly method: HttpMethod

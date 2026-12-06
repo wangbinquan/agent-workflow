@@ -13,7 +13,7 @@ export function statisticsUnavailable(reason: StatisticsUnavailableReason): Doma
   return new DomainError(
     OBSERVATION_STATISTICS_UNAVAILABLE_CODE,
     `Statistics are temporarily unavailable (the statistics reader is ${reason})`,
-    503,
+    'unavailable',
     { reason },
   )
 }

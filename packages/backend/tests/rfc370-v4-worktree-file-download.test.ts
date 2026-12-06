@@ -19,7 +19,8 @@ import type {
   BoundedWorkspaceContent,
   WorkspaceReadRequest,
 } from '@/modules/source-control/public/types'
-import { errorHandler, NotFoundError } from '@/platform/errors/domainErrors'
+import { NotFoundError } from '@/platform/errors/domainErrors'
+import { errorHandler } from '@/platform/http/errorResponse'
 
 const TASK = '01M599DJXA50YPXWZR5TNNG2BW'
 const WORKTREE = `cs-workspace:${TASK}/worktrees/${TASK}`

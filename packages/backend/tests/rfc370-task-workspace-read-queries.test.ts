@@ -218,7 +218,7 @@ describeEachProvider('RFC-370 Task diff reader policies with real provider rows'
         { db: provider.db, createWorkflowExecutionQueries, workspaceReads: f.reads },
         id,
       ),
-    ).rejects.toMatchObject({ code: 'task-no-base-commit', status: 409 })
+    ).rejects.toMatchObject({ code: 'task-no-base-commit', category: 'conflict' })
     expect(f.store.calls).toEqual([])
     await patchTaskFixture(provider.db, { id }, { baseCommit: 'base' })
     const missing = await taskDiffProjection(
@@ -228,7 +228,7 @@ describeEachProvider('RFC-370 Task diff reader policies with real provider rows'
     expect(missing).toBeInstanceOf(DomainError)
     expect(missing).toMatchObject({
       code: 'task-worktree-missing',
-      status: 410,
+      category: 'gone',
       message: `worktree '${ref}' does not exist; cannot compute diff`,
     })
     expect(f.store.calls.map((call) => call.method)).toEqual(['isGitWorkTree', 'exists'])
@@ -240,7 +240,7 @@ describeEachProvider('RFC-370 Task diff reader policies with real provider rows'
     ).catch((error: unknown) => error)
     expect(invalid).toMatchObject({
       code: 'task-worktree-missing',
-      status: 410,
+      category: 'gone',
       message: `worktree '${ref}' is no longer a valid git repository (its source repo was moved or deleted); cannot compute diff`,
     })
     expect(f.store.calls.map((call) => call.method)).toEqual(['isGitWorkTree', 'exists'])
@@ -279,7 +279,7 @@ describeEachProvider('RFC-370 Task diff reader policies with real provider rows'
       } finally {
         release.resolve()
       }
-      expect(await operation).toMatchObject({ code: 'task-worktree-missing', status: 410 })
+      expect(await operation).toMatchObject({ code: 'task-worktree-missing', category: 'gone' })
     }
   })
 

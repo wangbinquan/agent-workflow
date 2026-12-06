@@ -137,7 +137,7 @@ describe('rfc310 pr7b — handoff command', () => {
       await expect(
         handoffMission(handoverDeps(fx), { missionId: 'missing', reason: 5 }),
       ).rejects.toMatchObject({
-        status: 422,
+        category: 'validation',
         code: 'mission-input-invalid',
         message: 'reason: Invalid input: expected string, received number',
       })
@@ -238,7 +238,7 @@ describe('rfc310 pr7b — attach command', () => {
       const fx = await buildPr3Fixture({ db: harness.db })
       await expect(
         attachMergeRequest(handoverDeps(fx), { missionId: 'missing', mrIid: '' }),
-      ).rejects.toMatchObject({ status: 422, code: 'mission-input-invalid' })
+      ).rejects.toMatchObject({ category: 'validation', code: 'mission-input-invalid' })
     })
 
     test('binds an open MR (adopt + claim + cells); merged MR settles terminal with honest fulfillment; typed refusals', async () => {
@@ -364,7 +364,7 @@ describe('rfc310 pr7b — resume command', () => {
     test('RFC-370: malformed resume input returns mission-input-invalid', async () => {
       const fx = await buildPr3Fixture({ db: harness.db })
       await expect(resumeMission(handoverDeps(fx), {})).rejects.toMatchObject({
-        status: 422,
+        category: 'validation',
         code: 'mission-input-invalid',
       })
     })

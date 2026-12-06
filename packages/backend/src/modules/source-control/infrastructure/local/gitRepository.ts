@@ -21,6 +21,7 @@ import {
   NotFoundError,
   ValidationError,
 } from '@/platform/errors/domainErrors'
+import { httpStatusOf } from '@/platform/http/errorStatus'
 import { removeDirectoryWithRetry } from '@/platform/workspace/local/fsReclaim'
 import { NULL_DEVICE_FOR_HOST } from '@/platform/execution/local/platformExec'
 import type { Logger } from '@/platform/logging/logger'
@@ -272,7 +273,11 @@ export async function defaultBranch(repoPath: string): Promise<string | null> {
 export async function listFiles(repoPath: string): Promise<string[]> {
   const r = await runGit(repoPath, ['ls-files'])
   if (r.exitCode !== 0) {
-    throw new DomainError('git-ls-files-failed', r.stderr.trim() || 'git ls-files failed', 500)
+    throw new DomainError(
+      'git-ls-files-failed',
+      r.stderr.trim() || 'git ls-files failed',
+      'internal',
+    )
   }
   return r.stdout.split('\n').filter((s) => s.length > 0)
 }
@@ -507,7 +512,7 @@ async function readLocalBranchRef(repoPath: string, branchRef: string): Promise<
   throw new DomainError(
     'worktree-branch-ref-read-failed',
     `cannot read local branch ref '${branchRef}'`,
-    500,
+    'internal',
     { repoPath, message: result.message },
   )
 }
@@ -685,7 +690,7 @@ export async function applySparseSubdir(
     throw new DomainError(
       'worktree-sparse-failed',
       `git sparse-checkout set failed for '${subdir}': ${set.stderr.trim()}`,
-      500,
+      'internal',
     )
   }
   const co = await runGit(worktreePath, ['checkout'], { signal })
@@ -693,7 +698,7 @@ export async function applySparseSubdir(
     throw new DomainError(
       'worktree-sparse-failed',
       `git checkout after sparse-checkout failed for '${subdir}': ${co.stderr.trim()}`,
-      500,
+      'internal',
     )
   }
 }
@@ -851,7 +856,7 @@ export async function createWorktree(opts: CreateWorktreeOptions): Promise<Creat
           throw new DomainError(
             'worktree-abort-cleanup-incomplete',
             'terminal launch cancellation left worktree resources that require reconciliation',
-            500,
+            'internal',
             { cleanup: cleanupResult },
           )
         }
@@ -860,7 +865,7 @@ export async function createWorktree(opts: CreateWorktreeOptions): Promise<Creat
       throw new DomainError(
         'worktree-add-failed',
         `git worktree add failed: ${add.stderr.trim()}`,
-        500,
+        'internal',
       )
     }
     if (opts.sparseSubdir !== undefined && opts.sparseSubdir !== '') {
@@ -926,7 +931,7 @@ export async function createWorktree(opts: CreateWorktreeOptions): Promise<Creat
         throw new DomainError(
           'worktree-post-add-cleanup-incomplete',
           error instanceof Error ? error.message : String(error),
-          500,
+          'internal',
           { cleanup: cleanupResult },
         )
       }
@@ -963,7 +968,11 @@ function mapWorktreeAddError(stderr: string, branch: string): Error {
       { stderr: stderr.trim() },
     )
   }
-  return new DomainError('worktree-add-failed', `git worktree add failed: ${stderr.trim()}`, 500)
+  return new DomainError(
+    'worktree-add-failed',
+    `git worktree add failed: ${stderr.trim()}`,
+    'internal',
+  )
 }
 
 interface RegisteredWorktree {
@@ -986,7 +995,7 @@ async function listRegisteredWorktrees(repoPath: string): Promise<RegisteredWork
     throw new DomainError(
       'working-branch-state-read-failed',
       `cannot inspect worktrees for '${repoPath}'`,
-      500,
+      'internal',
       { stderr: list.stderr.trim() },
     )
   }
@@ -1164,7 +1173,7 @@ function cleanupFailureDetails(error: Error, cleanup: WorktreeCleanupResult): un
   return {
     cause:
       error instanceof DomainError
-        ? { code: error.code, status: error.status, details: error.details }
+        ? { code: error.code, status: httpStatusOf(error), details: error.details }
         : { message: error.message },
     cleanup,
   }
@@ -1283,7 +1292,7 @@ async function checkoutWorkingBranch(opts: {
           throw new DomainError(
             'worktree-abort-cleanup-incomplete',
             'terminal launch cancellation left a detached preparation worktree',
-            500,
+            'internal',
             { cleanup },
           )
         }
@@ -1304,7 +1313,7 @@ async function checkoutWorkingBranch(opts: {
         throw new DomainError(
           'working-branch-prepare-cleanup-incomplete',
           `merging base into working branch '${branch}' failed and the detached preparation worktree could not be removed`,
-          500,
+          'internal',
           {
             stderr: merge.stderr.trim(),
             cleanup: {
@@ -1328,7 +1337,7 @@ async function checkoutWorkingBranch(opts: {
       throw new DomainError(
         'working-branch-prepare-read-failed',
         `cannot resolve detached merge result for working branch '${branch}'`,
-        500,
+        'internal',
         {
           stderr: prepared.stderr.trim(),
           cleanup: {
@@ -1345,7 +1354,7 @@ async function checkoutWorkingBranch(opts: {
       throw new DomainError(
         'working-branch-prepare-cleanup-incomplete',
         `detached preparation worktree for '${branch}' could not be removed`,
-        500,
+        'internal',
         { worktreePath, stderr: remove.stderr.trim() },
       )
     }
@@ -1408,7 +1417,7 @@ async function checkoutWorkingBranch(opts: {
       throw new DomainError(
         'working-branch-attach-cleanup-incomplete',
         error.message,
-        500,
+        'internal',
         cleanupFailureDetails(error, cleanup),
       )
     }
@@ -1463,7 +1472,7 @@ export async function gitDiffSnapshot(worktreePath: string, fromCommit: string):
     throw new DomainError(
       'worktree-diff-failed',
       diffFailureMessage(worktreePath, tracked.stderr),
-      500,
+      'internal',
     )
   }
   // `core.quotepath=false` is critical: without it, ls-files C-style escapes
@@ -1505,7 +1514,7 @@ export async function gitDiffSnapshot(worktreePath: string, fromCommit: string):
       throw new DomainError(
         'worktree-diff-failed',
         `git diff --no-index failed for untracked path ${name}: ${one.stderr.trim()}`,
-        500,
+        'internal',
       )
     }
     untrackedDiff += one.stdout
@@ -1551,7 +1560,7 @@ export async function gitChangedFiles(worktreePath: string, fromCommit: string):
     throw new DomainError(
       'worktree-diff-failed',
       diffFailureMessage(worktreePath, tracked.stderr),
-      500,
+      'internal',
     )
   }
   const untracked = await runGit(worktreePath, [
@@ -1698,7 +1707,7 @@ export async function gitBlobHashes(
       throw new DomainError(
         'hash-object-failed',
         `git hash-object failed in ${worktreePath}: ${r.stderr.trim()}`,
-        500,
+        'internal',
       )
     }
     const lines = r.stdout
@@ -1709,7 +1718,7 @@ export async function gitBlobHashes(
       throw new DomainError(
         'hash-object-failed',
         `git hash-object returned ${lines.length} hashes for ${chunk.length} paths in ${worktreePath}`,
-        500,
+        'internal',
       )
     }
     chunk.forEach((p, idx) => {
@@ -1762,7 +1771,7 @@ export async function gitChangedFilesBetween(
     throw new DomainError(
       'structural-diff-refs-failed',
       `git diff --name-only ${fromRef} ${toRef} failed: ${r.stderr.trim()}`,
-      500,
+      'internal',
     )
   }
   return r.stdout
@@ -1863,7 +1872,7 @@ async function runNameStatusZ(
     '--',
   ])
   if (r.exitCode !== 0) {
-    throw new DomainError(errorCode, diffFailureMessage(worktreePath, r.stderr), 500)
+    throw new DomainError(errorCode, diffFailureMessage(worktreePath, r.stderr), 'internal')
   }
   const parsed = parseNameStatusZ(r.stdout)
   if (parsed.skippedUnmerged.length > 0 || parsed.unknownStatuses.length > 0) {
@@ -2081,7 +2090,7 @@ export async function worktreeFilesChanged(
     throw new DomainError(
       'worktree-diff-failed',
       diffFailureMessage(worktreePath, tracked.stderr),
-      500,
+      'internal',
     )
   }
   const untracked = await runGit(worktreePath, [
@@ -2175,21 +2184,25 @@ export async function rollbackToSnapshot(worktreePath: string, snapshotSha: stri
     throw new DomainError(
       'snapshot-missing',
       `snapshot ${snapshotSha} not found in the object database (pruned by gc?); worktree left untouched`,
-      500,
+      'internal',
     )
   }
   const reset = await runGit(worktreePath, ['reset', '--hard', 'HEAD'])
   if (reset.exitCode !== 0) {
-    throw new DomainError('worktree-reset-failed', `git reset: ${reset.stderr.trim()}`, 500)
+    throw new DomainError('worktree-reset-failed', `git reset: ${reset.stderr.trim()}`, 'internal')
   }
   const clean = await runGit(worktreePath, ['clean', '-fd'])
   if (clean.exitCode !== 0) {
-    throw new DomainError('worktree-clean-failed', `git clean: ${clean.stderr.trim()}`, 500)
+    throw new DomainError('worktree-clean-failed', `git clean: ${clean.stderr.trim()}`, 'internal')
   }
   if (snapshotSha !== '') {
     const apply = await runGit(worktreePath, ['stash', 'apply', '--index', snapshotSha])
     if (apply.exitCode !== 0) {
-      throw new DomainError('worktree-apply-failed', `git stash apply: ${apply.stderr.trim()}`, 500)
+      throw new DomainError(
+        'worktree-apply-failed',
+        `git stash apply: ${apply.stderr.trim()}`,
+        'internal',
+      )
     }
   }
 }
@@ -2214,7 +2227,7 @@ export async function removeWorktree(opts: RemoveWorktreeOptions): Promise<void>
     throw new DomainError(
       'worktree-remove-failed',
       `git worktree remove failed: ${r.stderr.trim()}`,
-      500,
+      'internal',
     )
   }
 }
@@ -2493,11 +2506,15 @@ export async function snapshotFullState(
   try {
     const seed = await runGit(worktreePath, ['read-tree', 'HEAD'], { env })
     if (seed.exitCode !== 0) {
-      throw new DomainError('iso-snapshot-failed', `read-tree HEAD: ${seed.stderr.trim()}`, 500)
+      throw new DomainError(
+        'iso-snapshot-failed',
+        `read-tree HEAD: ${seed.stderr.trim()}`,
+        'internal',
+      )
     }
     const add = await runGit(worktreePath, ['add', '-A'], { env })
     if (add.exitCode !== 0) {
-      throw new DomainError('iso-snapshot-failed', `add -A: ${add.stderr.trim()}`, 500)
+      throw new DomainError('iso-snapshot-failed', `add -A: ${add.stderr.trim()}`, 'internal')
     }
     for (const p of opts?.forceIncludePaths ?? []) {
       const forced = await runGit(worktreePath, ['add', '-f', '--', p], {
@@ -2512,7 +2529,11 @@ export async function snapshotFullState(
     }
     const writeTree = await runGit(worktreePath, ['write-tree'], { env })
     if (writeTree.exitCode !== 0) {
-      throw new DomainError('iso-snapshot-failed', `write-tree: ${writeTree.stderr.trim()}`, 500)
+      throw new DomainError(
+        'iso-snapshot-failed',
+        `write-tree: ${writeTree.stderr.trim()}`,
+        'internal',
+      )
     }
     const tree = writeTree.stdout.trim()
     const commit = await runGit(
@@ -2523,7 +2544,11 @@ export async function snapshotFullState(
       { env: AW_INTERNAL_GIT_IDENTITY },
     )
     if (commit.exitCode !== 0) {
-      throw new DomainError('iso-snapshot-failed', `commit-tree: ${commit.stderr.trim()}`, 500)
+      throw new DomainError(
+        'iso-snapshot-failed',
+        `commit-tree: ${commit.stderr.trim()}`,
+        'internal',
+      )
     }
     const sha = commit.stdout.trim()
     if (opts?.pinRef !== undefined) {
@@ -2540,7 +2565,7 @@ export async function snapshotFullState(
         throw new DomainError(
           'iso-snapshot-failed',
           `update-ref ${opts.pinRef}: ${pin.stderr.trim()}`,
-          500,
+          'internal',
         )
       }
     }
@@ -2587,7 +2612,7 @@ export async function createIsolatedWorktree(opts: CreateIsolatedWorktreeOptions
     throw new DomainError(
       'iso-worktree-add-failed',
       `git worktree add (iso): ${add.stderr.trim()}`,
-      500,
+      'internal',
     )
   }
   const reset = await runGit(opts.isoPath, ['reset', '--mixed', opts.taskBaseHead])
@@ -2595,7 +2620,7 @@ export async function createIsolatedWorktree(opts: CreateIsolatedWorktreeOptions
     throw new DomainError(
       'iso-worktree-reset-failed',
       `git reset --mixed (iso): ${reset.stderr.trim()}`,
-      500,
+      'internal',
     )
   }
   // D20: worktree add does not populate submodule working dirs — sync like createWorktree.
@@ -2681,12 +2706,12 @@ export async function mergeTreeInMemory(
   ])
   // exit 0 = clean, 1 = conflicts (tree still emitted on line 1), >1 = error.
   if (r.exitCode > 1) {
-    throw new DomainError('merge-tree-failed', `git merge-tree: ${r.stderr.trim()}`, 500)
+    throw new DomainError('merge-tree-failed', `git merge-tree: ${r.stderr.trim()}`, 'internal')
   }
   const lines = r.stdout.split('\n')
   const mergedTree = (lines[0] ?? '').trim()
   if (mergedTree === '') {
-    throw new DomainError('merge-tree-failed', 'git merge-tree produced no tree oid', 500)
+    throw new DomainError('merge-tree-failed', 'git merge-tree produced no tree oid', 'internal')
   }
   // Conflicted-file-info stanzas run from line 1 until the first blank line;
   // each is `<mode> <oid> <stage>\t<path>` (a path recurs across stages 1/2/3).
@@ -2734,11 +2759,19 @@ export async function buildSalvageTree(
   for (const p of opts.conflicts) {
     const inOurs = await runGit(repoPath, ['ls-tree', opts.ours, '--', p])
     if (inOurs.exitCode !== 0) {
-      throw new DomainError('salvage-tree-failed', `ls-tree ours: ${inOurs.stderr.trim()}`, 500)
+      throw new DomainError(
+        'salvage-tree-failed',
+        `ls-tree ours: ${inOurs.stderr.trim()}`,
+        'internal',
+      )
     }
     const inMerged = await runGit(repoPath, ['ls-tree', opts.mergedTree, '--', p])
     if (inMerged.exitCode !== 0) {
-      throw new DomainError('salvage-tree-failed', `ls-tree merged: ${inMerged.stderr.trim()}`, 500)
+      throw new DomainError(
+        'salvage-tree-failed',
+        `ls-tree merged: ${inMerged.stderr.trim()}`,
+        'internal',
+      )
     }
     // Directory entry on either side ⇒ exotic conflict class — fail closed.
     if (/^\d+ tree /m.test(inOurs.stdout) || /^\d+ tree /m.test(inMerged.stdout)) return null
@@ -2756,18 +2789,26 @@ export async function buildSalvageTree(
   try {
     const seed = await runGit(repoPath, ['read-tree', opts.mergedTree], { env })
     if (seed.exitCode !== 0) {
-      throw new DomainError('salvage-tree-failed', `read-tree: ${seed.stderr.trim()}`, 500)
+      throw new DomainError('salvage-tree-failed', `read-tree: ${seed.stderr.trim()}`, 'internal')
     }
     const surgery = await runGit(repoPath, ['update-index', '--index-info'], {
       env,
       stdin: infoLines.join('\n') + '\n',
     })
     if (surgery.exitCode !== 0) {
-      throw new DomainError('salvage-tree-failed', `index-info: ${surgery.stderr.trim()}`, 500)
+      throw new DomainError(
+        'salvage-tree-failed',
+        `index-info: ${surgery.stderr.trim()}`,
+        'internal',
+      )
     }
     const writeTree = await runGit(repoPath, ['write-tree'], { env })
     if (writeTree.exitCode !== 0) {
-      throw new DomainError('salvage-tree-failed', `write-tree: ${writeTree.stderr.trim()}`, 500)
+      throw new DomainError(
+        'salvage-tree-failed',
+        `write-tree: ${writeTree.stderr.trim()}`,
+        'internal',
+      )
     }
     const tree = writeTree.stdout.trim()
     const oursTree = (await runGit(repoPath, ['rev-parse', `${opts.ours}^{tree}`])).stdout.trim()
@@ -2800,7 +2841,7 @@ export async function commitTree(
     env: AW_INTERNAL_GIT_IDENTITY,
   })
   if (r.exitCode !== 0) {
-    throw new DomainError('commit-tree-failed', `git commit-tree: ${r.stderr.trim()}`, 500)
+    throw new DomainError('commit-tree-failed', `git commit-tree: ${r.stderr.trim()}`, 'internal')
   }
   return r.stdout.trim()
 }
@@ -2827,7 +2868,7 @@ async function captureGitMergeOperationFiles(
     throw new DomainError(
       'materialize-failed',
       `resolve MERGE_HEAD: ${resolved.stderr.trim()}`,
-      500,
+      'internal',
     )
   }
   const mergeHeadPath = resolve(worktreePath, resolved.stdout.trim())
@@ -2888,16 +2929,28 @@ export async function materializeTree(
     // ③ write the merged tree into index + worktree.
     const readTree = await runGit(worktreePath, ['read-tree', opts.mergedTree])
     if (readTree.exitCode !== 0) {
-      throw new DomainError('materialize-failed', `read-tree: ${readTree.stderr.trim()}`, 500)
+      throw new DomainError(
+        'materialize-failed',
+        `read-tree: ${readTree.stderr.trim()}`,
+        'internal',
+      )
     }
     const checkout = await runGit(worktreePath, ['checkout-index', '-f', '-a'])
     if (checkout.exitCode !== 0) {
-      throw new DomainError('materialize-failed', `checkout-index: ${checkout.stderr.trim()}`, 500)
+      throw new DomainError(
+        'materialize-failed',
+        `checkout-index: ${checkout.stderr.trim()}`,
+        'internal',
+      )
     }
     // ④ index → HEAD so the delta is UNSTAGED (worktree unchanged = merged tree).
     const reset = await runGit(worktreePath, ['reset', '--mixed', 'HEAD'])
     if (reset.exitCode !== 0) {
-      throw new DomainError('materialize-failed', `reset --mixed: ${reset.stderr.trim()}`, 500)
+      throw new DomainError(
+        'materialize-failed',
+        `reset --mixed: ${reset.stderr.trim()}`,
+        'internal',
+      )
     }
   } finally {
     // The reset above removes MERGE_HEAD/MERGE_MSG/MERGE_MODE/AUTO_MERGE.
@@ -3031,7 +3084,7 @@ async function checkoutMergedGitlinks(
         throw new DomainError(
           'materialize-failed',
           `submodule '${relPath}': .gitmodules exists but could not be parsed to classify ownership`,
-          500,
+          'internal',
         )
       }
       if (!declared.paths.has(name)) {
@@ -3100,7 +3153,7 @@ async function checkoutMergedGitlinks(
         throw new DomainError(
           'materialize-failed',
           `submodule '${relPath}': .gitmodules exists but could not be parsed to classify ownership`,
-          500,
+          'internal',
         )
       }
       if (!declared.paths.has(name)) {
@@ -3129,7 +3182,7 @@ async function checkoutMergedGitlinks(
         throw new DomainError(
           'materialize-failed',
           `submodule '${relPath}' cannot be attached at ${sha}: ${attached.error ?? 'unknown error'}`,
-          500,
+          'internal',
         )
       }
       changed = true
@@ -3176,7 +3229,7 @@ async function checkoutMergedGitlinks(
           throw new DomainError(
             'materialize-failed',
             `submodule '${relPath}' has uncommitted changes that could not be snapshotted, refusing to discard them: ${String(e)}`,
-            500,
+            'internal',
           )
         }
         const forced = await runGit(subPath, ['checkout', '--detach', '-f', sha])
@@ -3192,7 +3245,7 @@ async function checkoutMergedGitlinks(
         throw new DomainError(
           'materialize-failed',
           `submodule '${relPath}' cannot be moved to ${sha}: ${stderr}`,
-          500,
+          'internal',
         )
       }
     }
@@ -3221,7 +3274,7 @@ async function gitDiffNames(
 ): Promise<string[]> {
   const r = await runGit(worktreePath, ['diff', '--name-only', `--diff-filter=${filter}`, from, to])
   if (r.exitCode !== 0) {
-    throw new DomainError('materialize-failed', `diff --name-only: ${r.stderr.trim()}`, 500)
+    throw new DomainError('materialize-failed', `diff --name-only: ${r.stderr.trim()}`, 'internal')
   }
   return r.stdout
     .split('\n')

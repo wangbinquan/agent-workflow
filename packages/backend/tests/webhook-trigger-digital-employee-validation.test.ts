@@ -88,7 +88,7 @@ describeEachProvider('Webhook Digital Employee trigger validation', (harness) =>
       ),
     ).rejects.toMatchObject({
       code: 'employee-definition-unavailable',
-      status: 422,
+      category: 'validation',
     })
 
     await db
@@ -115,7 +115,7 @@ describeEachProvider('Webhook Digital Employee trigger validation', (harness) =>
     expect(thrown).toBeInstanceOf(ValidationError)
     expect(thrown).toMatchObject({
       code: 'employee-intake-contract-unavailable',
-      status: 422,
+      category: 'validation',
     })
   })
 })

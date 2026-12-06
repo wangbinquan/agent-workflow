@@ -697,10 +697,10 @@ const GATE_TOOLS: ReadonlyArray<McpToolDef> = [
       'each other. `directive: "stop"` answers and asks for no further rounds (it also flips this node’s ' +
       'clarify switch — see set_clarify_directive).',
     // RFC-329 A4 — this used to say 412. The route deliberately answers 409
-    // (routes/clarify.ts header; ConflictError is hard-coded to 409 in
-    // platform/errors/domainErrors.ts), and a wrong status here sends the caller down the wrong
+    // (routes/clarify.ts header; ConflictError's category maps to 409 in
+    // platform/http/errorResponse.ts), and a wrong status here sends the caller down the wrong
     // retry branch. `rfc329-mcp-dead-paths.test.ts` now pins the number in this
-    // description to `new ConflictError(...).status` so it cannot drift again.
+    // description to `httpStatusOf(new ConflictError(...))` so it cannot drift again.
     permissions: ['tasks:execute'],
     inputSchema: {
       nodeRunId: z.string().min(1),

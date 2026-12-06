@@ -246,7 +246,7 @@ describe('RFC-331 purpose-specific read models', () => {
   test('call-graph keeps task-missing first and multi-repo unresolved behavior', async () => {
     await expect(
       getCallTargets({ find: async () => null }, 'missing', 'src/A.ts#A.run'),
-    ).rejects.toMatchObject({ code: 'task-not-found', status: 404 })
+    ).rejects.toMatchObject({ code: 'task-not-found', category: 'not-found' })
 
     await expect(
       getCallTargets(
@@ -263,7 +263,7 @@ describe('RFC-331 purpose-specific read models', () => {
         'multi',
         'c/src/A.ts#A.run',
       ),
-    ).rejects.toMatchObject({ code: 'call-target-repo-unresolved', status: 404 })
+    ).rejects.toMatchObject({ code: 'call-target-repo-unresolved', category: 'not-found' })
   })
 })
 

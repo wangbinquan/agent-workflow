@@ -68,7 +68,7 @@ export class RepoGroupHasReferencesError extends DomainError {
     super(
       'repo-group-has-references',
       `${parts.join(' and ')} still reference this group; pass force=1 to detach/disable them`,
-      409,
+      'conflict',
       { referencingGroups, referencingSchedules },
     )
   }

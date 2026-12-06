@@ -65,5 +65,5 @@ export function attachWorkspaceCleanupToMultipartError<
     !Array.isArray(primary.details)
       ? { ...primary.details, workspaceCleanup: report }
       : { causeDetails: primary.details, workspaceCleanup: report }
-  return new DomainError(primary.code, primary.message, primary.status, details)
+  return new DomainError(primary.code, primary.message, primary.category, details)
 }

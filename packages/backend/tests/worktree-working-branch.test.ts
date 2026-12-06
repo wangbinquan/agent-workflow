@@ -231,7 +231,7 @@ describe('createWorktree RFC-075 working branch', () => {
       }),
     ).rejects.toMatchObject({
       code: 'working-branch-concurrent-update',
-      status: 409,
+      category: 'conflict',
       details: { expected: before },
     })
 
@@ -277,7 +277,7 @@ describe('createWorktree RFC-075 working branch', () => {
       }),
     ).rejects.toMatchObject({
       code: 'working-branch-concurrent-update',
-      status: 409,
+      category: 'conflict',
       details: { expected: before },
     })
 

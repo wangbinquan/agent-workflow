@@ -33,7 +33,7 @@ function unreadable(url: string, stderr: string): DomainError {
   return new DomainError(
     'repo-remote-unreadable',
     `the remote ${redactGitUrl(url)} could not be read: ${reason}`,
-    502,
+    'upstream-failed',
     { url: redactGitUrl(url) },
   )
 }
@@ -189,7 +189,7 @@ export async function executeRepositoryRemoteVolumeOperation(
     throw new DomainError(
       'repo-url-requires-platform-credentials',
       `${error instanceof Error ? error.message : String(error)}: a hosted deployment reads a repository from a credential-free remote URL, authenticated by the platform's Git credentials`,
-      400,
+      'invalid-request',
       { url: redactGitUrl(request.url) },
     )
   }

@@ -333,25 +333,25 @@ describeEachProvider('RFC-395 II-a A5 writer bytes', (harness) => {
       await expect(save.update({ ...input, dependsOn: [id] })).rejects.toMatchObject({
         code: 'agent-dependency-self',
         message: 'agent cannot depend on itself',
-        status: 422,
+        category: 'validation',
       })
       await expect(save.update({ ...input, dependsOn: ['gone'] })).rejects.toMatchObject({
         code: 'agent-dependency-not-found',
         message: 'agent references unknown agent dependency(s): gone',
-        status: 422,
+        category: 'validation',
         details: { notFound: ['gone'] },
       })
       await patchAgentFixture(harness.db, { id: 'b' }, { dependsOn: '["gone"]' })
       await expect(save.update({ ...input, dependsOn: ['b'] })).rejects.toMatchObject({
         code: 'agent-dependency-not-found',
         message: "agent dependency 'gone' not found",
-        status: 422,
+        category: 'validation',
       })
       await patchAgentFixture(harness.db, { id: 'b' }, { dependsOn: JSON.stringify([id]) })
       await expect(save.update({ ...input, dependsOn: ['b'] })).rejects.toMatchObject({
         code: 'agent-dependency-cycle',
         message: 'agent dependency graph contains a cycle',
-        status: 422,
+        category: 'validation',
       })
     })
   }

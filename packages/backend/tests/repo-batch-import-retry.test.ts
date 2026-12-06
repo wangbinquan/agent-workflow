@@ -53,7 +53,11 @@ function flakyOnceResolver(failingUrl: string): Resolver {
     await new Promise((r) => setTimeout(r, 2))
     if (input.url === failingUrl && !seen.has(input.url)) {
       seen.add(input.url)
-      throw new DomainError('repo-clone-failed', `git clone failed: ${input.url}`, 400)
+      throw new DomainError(
+        'repo-clone-failed',
+        `git clone failed: ${input.url}`,
+        'invalid-request',
+      )
     }
     const id = `cr-${counter}`
     return {
@@ -188,7 +192,7 @@ describeEachProvider('retryBatchRow (RFC-033-T2)', (harness) => {
       calls.push(input.url)
       await new Promise((r) => setTimeout(r, 2))
       if (input.url === 'https://h/bad.git') {
-        throw new DomainError('repo-clone-failed', 'fail', 400)
+        throw new DomainError('repo-clone-failed', 'fail', 'invalid-request')
       }
       return {
         cached: {

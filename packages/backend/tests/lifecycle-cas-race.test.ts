@@ -21,6 +21,7 @@ import { setNodeRunStatus } from '@/modules/task-execution/infrastructure/taskLi
 import { IllegalNodeRunTransition } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
+import { httpStatusOf } from '@/platform/http/errorStatus'
 
 interface Harness {
   db: PersistenceDb
@@ -265,7 +266,7 @@ describeEachProvider('RFC-053 PR-B — CAS helpers', (harness) => {
 
   test('ConcurrentNodeRunTransition is a 409', () => {
     const err = new ConcurrentNodeRunTransition('id-1', 'pending', 'mark-running')
-    expect(err.status).toBe(409)
+    expect(httpStatusOf(err)).toBe(409)
     expect(err.code).toBe('concurrent-node-run-transition')
   })
 })

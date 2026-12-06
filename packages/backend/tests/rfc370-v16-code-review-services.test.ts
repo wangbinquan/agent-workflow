@@ -247,7 +247,7 @@ describe('RFC-370 §10 V16 structural diff through the selected content', () => 
         },
         TASK,
       ),
-    ).rejects.toMatchObject({ code: 'task-worktree-missing', status: 410 })
+    ).rejects.toMatchObject({ code: 'task-worktree-missing', category: 'gone' })
   })
 })
 
@@ -274,8 +274,10 @@ describe('RFC-370 §10 V16 file content, call targets and narrative through the 
     expect(await read('doc.md', 'base')).toEqual({ exists: true, content: 'before\n', size: 7 })
     expect(await read('doc.md', 'worktree')).toEqual({ exists: true, content: 'after\n', size: 6 })
     expect(await read('gone.md', 'worktree')).toEqual({ exists: false })
-    await expect(read('big.md', 'base')).rejects.toMatchObject({ status: 413 })
-    await expect(read('bin.md', 'worktree')).rejects.toMatchObject({ status: 415 })
+    await expect(read('big.md', 'base')).rejects.toMatchObject({ category: 'payload-too-large' })
+    await expect(read('bin.md', 'worktree')).rejects.toMatchObject({
+      category: 'unsupported-media-type',
+    })
     await expect(read('link.md', 'worktree')).rejects.toMatchObject({
       code: 'file-content-path-escapes',
     })
@@ -288,7 +290,7 @@ describe('RFC-370 §10 V16 file content, call targets and narrative through the 
     const absent = hostedContent({ presence: 'absent' })
     await expect(
       getCallTargets(readModel, TASK, 'src/a.ts#alphaValue', absent.factory),
-    ).rejects.toMatchObject({ code: 'task-worktree-missing', status: 410 })
+    ).rejects.toMatchObject({ code: 'task-worktree-missing', category: 'gone' })
     const content = hostedContent({
       worktree: { 'src/a.ts': { kind: 'text', content: NEW, size: NEW.length } },
     })

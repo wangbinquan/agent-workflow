@@ -41,6 +41,9 @@ const BASE_PRIMITIVES = new Set([
   '@/platform/errors/domainErrors',
   '@/platform/logging/logger',
   '@/platform/contracts/hash',
+  // RFC-662: the category → status table (type-only imports, loads nothing); the attach cleanup
+  // failure keeps its cause's established status in the 500 details.
+  '@/platform/http/errorStatus',
 ])
 
 function forbiddenEdges(text: string): string[] {

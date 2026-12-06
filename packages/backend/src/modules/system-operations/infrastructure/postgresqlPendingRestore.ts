@@ -98,7 +98,7 @@ export function stagePendingPostgresqlRestore(input: {
       throw new DomainError(
         'restore-already-pending',
         'a PostgreSQL restore is already staged; cancel it before staging another',
-        409,
+        'conflict',
         undefined,
       )
     }

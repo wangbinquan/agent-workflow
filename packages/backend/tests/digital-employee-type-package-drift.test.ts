@@ -36,6 +36,7 @@ import {
 import { createDigitalEmployeeAuthoringPersistence } from '@/modules/digital-employee/infrastructure/authoringStore'
 import { withTypePackageDraftOverlay } from '@/modules/digital-employee/application/typePackageDraftOverlay'
 import { DomainError } from '@/platform/errors/domainErrors'
+import { httpStatusOf } from '@/platform/http/errorStatus'
 
 const STALE_DIGEST = 'a'.repeat(64)
 
@@ -290,7 +291,7 @@ describe('employee type package digest guard', () => {
       const error = await captureAsyncDrift(() => store.ensureTypePackage(record(currentDigest)))
 
       expect(error.code).toBe('employee-type-revision-drift')
-      expect(error.status).toBe(409)
+      expect(httpStatusOf(error)).toBe(409)
       // Which package, and which two descriptors disagree.
       expect(error.message).toContain(
         `${descriptor.typeRef.typeId}@${descriptor.typeRef.revision} changed without a revision bump`,

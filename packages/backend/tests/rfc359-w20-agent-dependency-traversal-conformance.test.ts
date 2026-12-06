@@ -97,7 +97,7 @@ describe('ordered Agent dependency traversal', () => {
       ).rejects.toMatchObject({
         code: 'agent-dependency-cycle',
         message: 'agent dependency graph contains a cycle',
-        status: 422,
+        category: 'validation',
         details: undefined,
       })
       expect(observed).toEqual(fixture.rows.map(([id]) => id))
@@ -115,7 +115,7 @@ describe('ordered Agent dependency traversal', () => {
       ).rejects.toMatchObject({
         code: 'agent-dependency-not-found',
         message: "agent dependency 'missing-z' not found",
-        status: 422,
+        category: 'validation',
         details: { notFound: ['missing-z'] },
       })
       expect(observed).toEqual(roots[0] === 'a' ? ['a', 'missing-z'] : ['missing-z'])

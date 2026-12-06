@@ -94,7 +94,7 @@ describeEachProvider('RFC-285 B2 — workgroup 删除中档（E3 收紧）', (ha
     } catch (error) {
       expect(error).toMatchObject({
         code: 'workgroup-in-use',
-        status: 409,
+        category: 'conflict',
         details: { referenceCount: 2 },
       })
       expect((error as { details?: object }).details).not.toHaveProperty('tasks')

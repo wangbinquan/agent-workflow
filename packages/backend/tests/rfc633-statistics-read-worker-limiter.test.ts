@@ -42,7 +42,10 @@ function track<T>(promise: Promise<T>) {
 
 function expectUnavailable(error: unknown): void {
   expect(error).toBeInstanceOf(DomainError)
-  expect(error).toMatchObject({ code: OBSERVATION_STATISTICS_UNAVAILABLE_CODE, status: 503 })
+  expect(error).toMatchObject({
+    code: OBSERVATION_STATISTICS_UNAVAILABLE_CODE,
+    category: 'unavailable',
+  })
   expect(isStatisticsUnavailable(error)).toBe(true)
 }
 

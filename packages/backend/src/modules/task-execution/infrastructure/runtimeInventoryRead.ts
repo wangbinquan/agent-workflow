@@ -258,7 +258,7 @@ async function legacyInventorySnapshot(
     throw new DomainError(
       'node-kind-not-supported',
       `node '${run.nodeId}' (kind=${nodeKind}) does not produce an opencode inventory`,
-      410,
+      'gone',
     )
   }
 

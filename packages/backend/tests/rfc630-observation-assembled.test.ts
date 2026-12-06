@@ -77,7 +77,7 @@ import {
 } from '@/modules/run-observability/application/process/observationApi'
 import { spendOfBuckets } from '@/modules/run-observability/domain/process/actualSpend'
 import { mountObservabilityRoutes } from '@/modules/run-observability/inbound/http/observabilityRoutes'
-import { errorHandler } from '@/platform/errors/domainErrors'
+import { errorHandler } from '@/platform/http/errorResponse'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { taskChildrenFixture } from './helpers/model/taskChildren'

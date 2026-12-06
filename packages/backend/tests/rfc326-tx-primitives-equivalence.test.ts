@@ -49,6 +49,7 @@ import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { hasActingMembership } from '@/modules/collaboration/infrastructure/taskCollab'
 import { derivedSupersededIds } from './helpers/nodeRunSupersession'
 import { DomainError } from '../src/platform/errors/domainErrors'
+import { httpStatusOf } from '@/platform/http/errorStatus'
 
 const TASK = 'task-rfc326-eq'
 // Fixed ids sort BELOW every freshly generated ULID ('01…'), so a minted row is
@@ -176,7 +177,7 @@ async function refusalOf(fn: () => unknown): Promise<Refusal> {
     return {
       name: e.constructor.name,
       code: e.code,
-      status: err instanceof DomainError ? err.status : -1,
+      status: err instanceof DomainError ? httpStatusOf(err) : -1,
     }
   }
   throw new Error('expected a coded refusal')

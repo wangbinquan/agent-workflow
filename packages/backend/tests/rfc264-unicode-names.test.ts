@@ -150,7 +150,7 @@ describeEachProvider('RFC-264 workgroup names', (harness) => {
         ownerUserId: 'alice',
         actor: actor('alice'),
       }),
-    ).rejects.toMatchObject({ status: 409 })
+    ).rejects.toMatchObject({ category: 'conflict' })
     // A different owner keeps their own namespace.
     const bobs = await createWorkgroup(db, workgroupInput('代码审计组'), {
       ownerUserId: 'bob',

@@ -25,7 +25,7 @@ import type {
   QueryContext,
 } from '../src/modules/identity-access/public/participants'
 import { registerResourcePackageRoutes } from '../src/modules/resource-catalog/inbound/http/resourcePackageRoutes'
-import { errorHandler } from '../src/platform/errors/domainErrors'
+import { errorHandler } from '../src/platform/http/errorResponse'
 import { encodeZip } from '../src/platform/content/zip'
 import { removeTempDirSync } from './fixtures/tempDir'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'

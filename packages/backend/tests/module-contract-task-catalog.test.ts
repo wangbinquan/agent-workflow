@@ -15,7 +15,7 @@ import type {
   TaskCatalogSourceListInput,
   TaskCatalogSourcePage,
 } from '@/modules/task-catalog/composition/required-ports'
-import { errorHandler } from '@/platform/errors/domainErrors'
+import { errorHandler } from '@/platform/http/errorResponse'
 
 const viewer = {
   user: { id: 'catalog-contract-viewer' },

@@ -48,15 +48,25 @@ export function assertExecutionAvailable(app: object, group: ExecutionGroup | un
   if (read === undefined) return
   const status = read()
   if (status.unavailableGroups?.[group] !== undefined) {
-    throw new DomainError('hosted-capability-unavailable', status.unavailableGroups[group], 503, {
-      group,
-    })
+    throw new DomainError(
+      'hosted-capability-unavailable',
+      status.unavailableGroups[group],
+      'unavailable',
+      {
+        group,
+      },
+    )
   }
   if (isExecutionAvailable(status, group)) return
-  throw new DomainError('execution-standby', 'This instance is not executing work right now', 503, {
-    group,
-    mode: status.mode,
-    state: status.state,
-    reason: status.reason,
-  })
+  throw new DomainError(
+    'execution-standby',
+    'This instance is not executing work right now',
+    'unavailable',
+    {
+      group,
+      mode: status.mode,
+      state: status.state,
+      reason: status.reason,
+    },
+  )
 }

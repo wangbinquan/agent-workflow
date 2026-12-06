@@ -25,6 +25,7 @@ import type { CachedRepositoryRecord } from '@/modules/source-control/ports/repo
 import type { RepositoryMirrorRegistration } from '@/modules/source-control/application/ports/repositoryMirrors'
 import { DomainError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import { sha1Hex } from '@/platform/contracts/hash'
+import { httpStatusOf } from '@/platform/http/errorStatus'
 
 const BACKEND = resolve(import.meta.dir, '..')
 const REPO = resolve(BACKEND, '..', '..')
@@ -409,7 +410,7 @@ const fields = (error: unknown) => {
   const domain = error as DomainError
   return {
     code: domain.code,
-    status: domain.status,
+    status: httpStatusOf(domain),
     message: domain.message,
     details: domain.details,
   }
@@ -478,7 +479,11 @@ describe('RFC-512 ④ 单机：已登记仓库在镜像目录上读', () => {
 
   test('读失败的领域错误按仓库 id 改写（码与状态不变，文案不带镜像目录）；其他错误原样抛', async () => {
     const failing = localFixture(async () => {
-      throw new DomainError('git-failed', 'git failed in /mirrors/secret-token-slug', 502)
+      throw new DomainError(
+        'git-failed',
+        'git failed in /mirrors/secret-token-slug',
+        'upstream-failed',
+      )
     })
     const rewritten = await caught(() => failing.mirrors.files('repo-1'))
     expect(rewritten).toBeInstanceOf(DomainError)

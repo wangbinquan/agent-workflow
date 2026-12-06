@@ -194,7 +194,7 @@ describeEachProvider('RFC-395 II-a A2 subject readers', (harness) => {
           { name: 'reserved-host-probe', description: '', definition },
           { id: host.id },
         ),
-      ).rejects.toMatchObject({ status: 403, code: 'builtin-readonly' })
+      ).rejects.toMatchObject({ category: 'forbidden', code: 'builtin-readonly' })
       await expect(
         harness.session.transaction((tx) =>
           createWorkflowMutationParticipant(tx).create(
@@ -206,7 +206,7 @@ describeEachProvider('RFC-395 II-a A2 subject readers', (harness) => {
             },
           ),
         ),
-      ).rejects.toMatchObject({ status: 403, code: 'builtin-readonly' })
+      ).rejects.toMatchObject({ category: 'forbidden', code: 'builtin-readonly' })
       expect(await readWorkflowFixtures(db, { id: host.id })).toEqual([])
     })
   }
@@ -423,7 +423,7 @@ describeEachProvider('RFC-395 II-a A2 subject readers', (harness) => {
       else
         await expect(
           assertManualExecutionAllowedProjection(dependencies, actor, task.id!),
-        ).rejects.toMatchObject({ code: 'builtin-readonly', status: 403 })
+        ).rejects.toMatchObject({ code: 'builtin-readonly', category: 'forbidden' })
       await expect(assertTaskWorkflowSyncable(dependencies, actor, task.id!)).rejects.toMatchObject(
         { code: kind === 'digital-employee' ? 'builtin-readonly' : 'task-host-sync-unsupported' },
       )

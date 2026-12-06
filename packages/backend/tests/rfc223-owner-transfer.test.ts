@@ -139,7 +139,7 @@ describeEachProvider('RFC-223 owner transfer and fresh-ACL fences', (harness) =>
         ),
       ).rejects.toMatchObject({
         code: 'resource-name-conflict',
-        status: 409,
+        category: 'conflict',
       })
 
       const { mcps, plugins, capabilityTemplates, workgroups, resourceGrants } = tablesOf(db)
@@ -387,7 +387,7 @@ describeEachProvider('RFC-330 —— 分区化的 owner-name 唯一转移预检'
         expectedResourceId: second.id,
         expectedAclRevision: 0,
       }),
-    ).rejects.toMatchObject({ code: 'resource-name-conflict', status: 409 })
+    ).rejects.toMatchObject({ code: 'resource-name-conflict', category: 'conflict' })
     const { employeeJobTemplates } = tablesOf(db)
     expect(
       await first(
@@ -433,6 +433,6 @@ describeEachProvider('RFC-330 —— 分区化的 owner-name 唯一转移预检'
         expectedResourceId: source.id,
         expectedAclRevision: 0,
       }),
-    ).rejects.toMatchObject({ code: 'resource-name-conflict', status: 409 })
+    ).rejects.toMatchObject({ code: 'resource-name-conflict', category: 'conflict' })
   })
 })

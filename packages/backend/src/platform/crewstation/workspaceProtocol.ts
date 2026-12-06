@@ -5,7 +5,7 @@
  * is written to a file in the task volume, so a result survives a lost stream,
  * a service restart and any size limit of the platform's output summary. */
 import { DomainError } from '@/platform/errors/domainErrors'
-import type { ContentfulStatusCode } from 'hono/utils/http-status'
+import { categoryOfHttpStatus, httpStatusOf } from '@/platform/http/errorStatus'
 
 export const WORKSPACE_CHUNK_BYTES = 24_000
 /** CS runs argv through exec(2): argv and env together must stay below the
@@ -94,7 +94,7 @@ export class WorkspaceCommandInputTooLargeError extends DomainError {
     super(
       'hosted-command-input-too-large',
       `The ${operation} request (${bytes} bytes encoded) exceeds the task container argument limit`,
-      413,
+      'payload-too-large',
       { operation, bytes, limit: WORKSPACE_ARGUMENT_BUDGET_BYTES },
     )
   }
@@ -139,13 +139,15 @@ export function decodeWorkspaceHelperArguments(chunks: readonly string[]): Works
 }
 
 /** Preserves the code, HTTP status and structured details of a helper error
- * so the control plane reports exactly what the native owner reported. */
+ * so the control plane reports exactly what the native owner reported. The
+ * wire keeps the status (RFC-662): helper and control plane may run different
+ * releases while a hosted task image is upgraded. */
 export function workspaceHelperFailureOf(error: unknown): WorkspaceHelperFailure {
   if (error instanceof DomainError)
     return {
       code: error.code,
       message: error.message,
-      status: error.status,
+      status: httpStatusOf(error),
       ...(error.details === undefined ? {} : { details: error.details }),
     }
   if (error instanceof Error) {
@@ -184,7 +186,7 @@ export function workspaceHelperValue<T>(outcome: WorkspaceHelperOutcome): T {
   if (outcome.ok) return outcome.value as T
   const { code, message, status, details } = outcome.error
   if (status !== undefined && status >= 400 && status < 600)
-    throw new DomainError(code, message, status as ContentfulStatusCode, details)
+    throw new DomainError(code, message, categoryOfHttpStatus(status), details)
   throw new WorkspaceCommandFailedError(code, message, details)
 }
 

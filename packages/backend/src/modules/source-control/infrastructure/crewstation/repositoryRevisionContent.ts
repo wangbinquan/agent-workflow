@@ -44,7 +44,7 @@ export class WorkspacePredatesCodeReviewError extends DomainError {
     super(
       'workspace-predates-code-review',
       'this task workspace was created by an earlier release that cannot serve code review reads',
-      410,
+      'gone',
     )
     this.name = 'WorkspacePredatesCodeReviewError'
   }
@@ -61,7 +61,7 @@ function workspaceMissing(reference: string): DomainError {
   return new DomainError(
     'task-worktree-missing',
     `worktree '${reference}' is unavailable; cannot read its changes`,
-    410,
+    'gone',
   )
 }
 

@@ -46,19 +46,23 @@ export function mountPlantumlRoutes(app: Hono, deps: PlantumlRouteDependencies):
         throw new DomainError(
           'plantuml-source-too-large',
           'plantuml source exceeds render limit',
-          413,
+          'payload-too-large',
         )
       }
       const body = (await c.req.json().catch(() => ({}))) as { source?: unknown }
       const source = typeof body.source === 'string' ? body.source : ''
       if (source.length === 0) {
-        throw new DomainError('plantuml-source-required', 'plantuml source is empty', 400)
+        throw new DomainError(
+          'plantuml-source-required',
+          'plantuml source is empty',
+          'invalid-request',
+        )
       }
       if (source.length > PLANTUML_SOURCE_MAX) {
         throw new DomainError(
           'plantuml-source-too-large',
           'plantuml source exceeds render limit',
-          413,
+          'payload-too-large',
         )
       }
       const cfg = await deps.configuration.read()
