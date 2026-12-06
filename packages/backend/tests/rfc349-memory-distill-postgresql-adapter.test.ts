@@ -13,7 +13,10 @@ import type {
   PostgresqlReservedConnection,
   SqlRows,
 } from '@/platform/persistence/postgresqlRuntime'
-import { createClarifyAnswerQueries } from '@/modules/collaboration/composition'
+import {
+  createClarifyAnswerQueries,
+  createReviewFeedbackSourceQueries,
+} from '@/modules/collaboration/composition'
 import { persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 
 function rows(values: readonly (readonly unknown[])[]): SqlRows {
@@ -62,6 +65,9 @@ function fixture(responses: Array<readonly (readonly unknown[])[]>) {
       createClarifyAnswerQueries(
         createPostgresqlDatabaseClient(runtime, { liveSchema: persistenceSchemaBinding }),
         taskExecutionParticipants,
+      ),
+      createReviewFeedbackSourceQueries(
+        createPostgresqlDatabaseClient(runtime, { liveSchema: persistenceSchemaBinding }),
       ),
     ),
     executions,

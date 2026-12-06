@@ -30,7 +30,10 @@ import {
 import { DEFAULT_DISTILL_POLICY, type Language } from '@agent-workflow/shared'
 import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import { DrizzleMemoryDistillWorkStore } from '../src/modules/memory/infrastructure/memoryDistillWorkStore'
-import { createClarifyAnswerQueries } from '@/modules/collaboration/composition'
+import {
+  createClarifyAnswerQueries,
+  createReviewFeedbackSourceQueries,
+} from '@/modules/collaboration/composition'
 import { taskKnowledgeQueriesFor } from './helpers/taskKnowledge'
 
 /**
@@ -70,6 +73,7 @@ describeEachProvider('RFC-050 enqueueDistillJob — output language snapshot', (
       store: new DrizzleMemoryDistillWorkStore(
         db,
         createClarifyAnswerQueries(db, taskExecutionParticipants),
+        createReviewFeedbackSourceQueries(db),
         createNodeRunQueries(db),
         createNodeOutputQueries(db),
         taskKnowledgeQueriesFor(db),

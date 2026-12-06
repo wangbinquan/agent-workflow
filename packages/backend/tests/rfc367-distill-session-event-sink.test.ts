@@ -24,7 +24,10 @@ import { createMemoryDistillSessionEventSink } from '../src/modules/memory/infra
 import { DISTILL_CAPTURE_FAILED_KIND } from '../src/modules/memory/domain/distillCapture'
 import { composeMemoryDistillQueries } from '../src/modules/memory/composition'
 import { describeEachProvider } from './helpers/eachProvider'
-import { createClarifyAnswerQueries } from '@/modules/collaboration/composition'
+import {
+  createClarifyAnswerQueries,
+  createReviewFeedbackSourceQueries,
+} from '@/modules/collaboration/composition'
 
 async function seedJob(db: PersistenceDb): Promise<string> {
   const id = ulid()
@@ -212,6 +215,7 @@ describeEachProvider(
       const view = await composeMemoryDistillQueries(
         db,
         createClarifyAnswerQueries(db, taskExecutionParticipants),
+        createReviewFeedbackSourceQueries(db),
       ).getJobSessionView(jobId)
       expect(view.attempts).toHaveLength(1)
       const tree = view.attempts[0]!.tree

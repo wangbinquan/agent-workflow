@@ -5,7 +5,10 @@ import {
   neverPruneTerminalWorkspaces,
 } from '@/modules/task-execution/composition'
 import { composeTaskMemorySnapshotPort } from '@/modules/memory/composition'
-import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
+import {
+  composeHumanGateOpenParticipantFactory,
+  createReviewFeedbackSourceQueries,
+} from '@/modules/collaboration/composition'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 import { nodeRunFixtureColumns } from './helpers/model/nodeRun'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -239,6 +242,7 @@ describeEachProvider('RFC-370 selected prompt consumer bindings', (harness) => {
       new DrizzleMemoryDistillWorkStore(
         db,
         createClarifyAnswerQueries(db, taskExecutionParticipants),
+        createReviewFeedbackSourceQueries(db),
         createNodeRunQueries(db),
         createNodeOutputQueries(db),
         taskKnowledgeQueriesFor(db),
@@ -294,6 +298,7 @@ describeEachProvider('RFC-370 selected prompt consumer bindings', (harness) => {
       new DrizzleMemoryDistillWorkStore(
         db,
         createClarifyAnswerQueries(db, taskExecutionParticipants),
+        createReviewFeedbackSourceQueries(db),
         createNodeRunQueries(db),
         createNodeOutputQueries(db),
         taskKnowledgeQueriesFor(db),
@@ -315,6 +320,7 @@ describeEachProvider('RFC-370 selected prompt consumer bindings', (harness) => {
       new DrizzleMemoryDistillWorkStore(
         db,
         createClarifyAnswerQueries(db, taskExecutionParticipants),
+        createReviewFeedbackSourceQueries(db),
         createNodeRunQueries(db),
         createNodeOutputQueries(db),
         taskKnowledgeQueriesFor(db),
@@ -377,6 +383,7 @@ describeEachProvider('RFC-370 selected prompt consumer bindings', (harness) => {
       taskNodeOutputs: createNodeOutputQueries(db),
       taskKnowledge: taskKnowledgeQueriesFor(db),
       clarifyAnswers: createClarifyAnswerQueries(db, taskExecutionParticipants),
+      reviewFeedbackSources: createReviewFeedbackSourceQueries(db),
       systemAgentBinding: memorySystemAgentBindingForTest(),
       runtimeProfiles: runtimeManagementDistillRuntimes(db),
       distillPolicy: defaultDistillPolicy,

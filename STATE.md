@@ -1,10 +1,13 @@
-## 2026-12-05 RFC-657 蒸馏来源、成员探查与已提交事件读改经 owner（Draft；`design/RFC-657-distill-membership-event-reads-batch4/`）
+## 2026-12-05 RFC-657 蒸馏来源、成员探查与已提交事件读改经 owner（In Progress：设计门、集中验证与实现门已过，待 CI；`design/RFC-657-distill-membership-event-reads-batch4/`）
 
 - **来由**：RFC-294 S17 第四批（分批表见 RFC-654 design 附录 A）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
 - **范围**（design §0）：memory 两份蒸馏存储读 collaboration 的 `docVersions` / `reviewComments` / `taskFeedback`（5 条）、integration 投递查询读 `taskCollaborators`
   （1 条）、collaboration 投影读平台 `committedEvents`（1 条），改由 collaboration 的 public 查询（同 `ClarifyAnswerQueries` 的做法）、成员批量探查与平台的已提交事件读接口提供。
 - **预期计数**：模块 JSON 账本 87 → 80，其余不升。
-- **接手须知**：设计门未跑。
+- **设计门**：无阻断；4 应修（平台读的模块外许可、成员探查放在不拉可变单例的文件、两个既有守卫随改、新接线由新守卫覆盖）与小项全部采纳（design §6）。
+- **集中验证**：tsgo、eslint、oxlint、prettier 无新告警；431 个用例文件 SQLite 4,039 例（4,035 过、4 跳过）；架构报告各门集合不变。
+- **实现门**：通过，无阻断、无应修；PostgreSQL 17 上 42 个文件 444 例全过，51 种突变 50 种变红（补“成员探查空输入不发语句”后全红，design §8）。
+- **接手须知**：其后 S17 第五批（启动时的成员种子与活跃用户校验，9 条）。
 ## 2026-12-05 RFC-656 四张表的归属订正（Done；`8ca05b27d`；`design/RFC-656-table-owner-corrections/`）
 
 - **来由**：RFC-294 S17 第三批（分批表见 RFC-654 design 附录 A）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。

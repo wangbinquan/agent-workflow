@@ -582,6 +582,10 @@ const GLOBAL_INFRASTRUCTURE: Readonly<
     tables: ['committedEventDeliveries', 'committedEventFamilyCutovers', 'committedEvents'],
     why: '平台 committed-events 机制：消费投递、游标和重试状态。',
   },
+  'platform/events/committed/committedEventReads.ts': {
+    tables: ['committedEvents'],
+    why: 'RFC-657：平台 committed-events 机制的按类型只读查询（生产方自己的投影按 producer / family / 类型 / 起始时间取事件）。',
+  },
   'platform/persistence/hostedInstallationSeed.ts': {
     tables: ['authLoginPolicy'],
     why: '全库迁移播种，从刚迁移的源库复制 registry 各表初始行并标记一次性完成。',

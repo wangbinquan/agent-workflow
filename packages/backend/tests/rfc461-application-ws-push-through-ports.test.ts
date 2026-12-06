@@ -26,7 +26,10 @@ import { selectLocalAgentMaterialDefinition } from '@/modules/runtime-management
 import type { RunNodeOptions } from './helpers/nativeTaskAgentRunOptions'
 import { DrizzleMemoryDistillWorkStore } from '@/modules/memory/infrastructure/memoryDistillWorkStore'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import type { ClarifyAnswerQueries } from '@/modules/collaboration/public/queries'
+import type {
+  ClarifyAnswerQueries,
+  ReviewFeedbackSourceQueries,
+} from '@/modules/collaboration/public/queries'
 import { importEdges, sourceUnit } from './architecture/census'
 import { taskKnowledgeQueriesFor } from './helpers/taskKnowledge'
 
@@ -146,6 +149,7 @@ describe('RFC-461 —— memory 工作存储的 events 发到原来的频道', (
     const store = new DrizzleMemoryDistillWorkStore(
       {} as PersistenceDb,
       {} as ClarifyAnswerQueries,
+      {} as ReviewFeedbackSourceQueries,
       {} as TaskNodeRunReads,
       {} as TaskNodeOutputReads,
       taskKnowledgeQueriesFor({} as PersistenceDb),

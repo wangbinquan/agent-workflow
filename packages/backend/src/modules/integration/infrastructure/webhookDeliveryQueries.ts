@@ -3,12 +3,13 @@
 import type { TaskTriggerQueries } from '@/modules/task-execution/public/queries'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { rawRows } from '@/platform/persistence/queryHelpers'
-import { and, asc, count, desc, eq, inArray, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, sql } from 'drizzle-orm'
 
 import { SYSTEM_USER_ID } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type {
   WebhookDeliveryQueries,
+  WebhookDeliveryTaskMembership,
   WebhookPlatformEventProvenance,
 } from '../application/ports/webhookDeliveryQueries'
 import { CREWSTATION_TARGET_RECEIPT_PREFIX } from './crewstation/eventContract'
@@ -20,6 +21,8 @@ export function createWebhookDeliveryQueries(
   db: PersistenceDb,
   /** RFC-565: Task Execution's trigger read, built by bootstrap on the same root db. */
   taskTriggers: Pick<TaskTriggerQueries, 'terminalWorkspaces'>,
+  /** RFC-657: Collaboration's task membership read, built by bootstrap on the same root db. */
+  members: WebhookDeliveryTaskMembership,
 ): WebhookDeliveryQueries {
   /** RFC-370 v3 — a delegated delivery's receipt names its frozen CrewStation target. */
   const platformEventOf = async (
@@ -153,7 +156,7 @@ export function createWebhookDeliveryQueries(
       }
     },
     async terminalControl(deliveryId, actor) {
-      const { webhookMrControlEffects, webhookMrControlTargets, taskCollaborators } = tablesOf(db)
+      const { webhookMrControlEffects, webhookMrControlTargets } = tablesOf(db)
       const effect = (
         await db
           .select()
@@ -171,20 +174,7 @@ export function createWebhookDeliveryQueries(
       const membershipIds =
         actor.permissions.has('tasks:read:all') || actor.user.id === SYSTEM_USER_ID
           ? new Set(taskIds)
-          : new Set(
-              (taskIds.length === 0
-                ? []
-                : await db
-                    .select({ taskId: taskCollaborators.taskId })
-                    .from(taskCollaborators)
-                    .where(
-                      and(
-                        inArray(taskCollaborators.taskId, taskIds),
-                        eq(taskCollaborators.userId, actor.user.id),
-                      ),
-                    )
-              ).map((row) => row.taskId),
-            )
+          : new Set(taskIds.length === 0 ? [] : await members.memberTaskIds(actor.user.id, taskIds))
       const tasksById = new Map(taskRows.map((task) => [task.id, task] as const))
       const visibleTargets = []
       let hiddenTargetCount = 0

@@ -74,6 +74,15 @@ export interface WebhookTerminalControlProjection {
   }>[]
 }
 
+/**
+ * RFC-657: which of the tasks the operator has a membership row on (any role), Collaboration's task membership read
+ * that bootstrap binds; the delivery detail shows a terminal-control target only to its task's members (or an operator
+ * who reads every task).
+ */
+export interface WebhookDeliveryTaskMembership {
+  memberTaskIds(userId: string, taskIds: readonly string[]): Promise<readonly string[]>
+}
+
 export interface WebhookDeliveryQueries {
   page(input: {
     readonly page: number

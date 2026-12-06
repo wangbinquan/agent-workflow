@@ -62,6 +62,7 @@ import type { PostgresqlDatabaseClient } from '@/platform/persistence/postgresql
 import { testTaskExecutionModule } from './helpers/taskExecutionModule'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 import { createTaskTriggerQueries } from '@/modules/task-execution/infrastructure/taskTriggerQueries'
+import { createTaskMembershipProbe } from '@/modules/collaboration/infrastructure/taskMembershipProbe'
 
 const T0 = 1_700_000_000_000
 
@@ -467,10 +468,12 @@ describeEachProvider('RFC-359 W7 —— Integration 组合根：端点 / 入口 
     const sqliteRuntime = composeWebhookDeliveryRuntimeFor(
       asSqlite(harness.db),
       createTaskTriggerQueries(asSqlite(harness.db)),
+      createTaskMembershipProbe(asSqlite(harness.db)),
     )
     const postgresqlRuntime = composeWebhookDeliveryRuntimeFor(
       asPostgresql(harness.db),
       createTaskTriggerQueries(asPostgresql(harness.db)),
+      createTaskMembershipProbe(asPostgresql(harness.db)),
     )
     const postgresqlIngress = composeWebhookIngressPersistenceFor(asPostgresql(harness.db))
 

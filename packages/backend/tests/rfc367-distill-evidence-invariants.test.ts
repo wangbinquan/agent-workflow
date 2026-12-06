@@ -49,7 +49,10 @@ import type {
 import { appHome } from '../src/platform/configuration/installationPaths'
 import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import { describeEachProvider } from './helpers/eachProvider'
-import { createClarifyAnswerQueries } from '@/modules/collaboration/composition'
+import {
+  createClarifyAnswerQueries,
+  createReviewFeedbackSourceQueries,
+} from '@/modules/collaboration/composition'
 import { taskKnowledgeQueriesFor } from './helpers/taskKnowledge'
 
 const NONCE = 'deadbeefcafe0002'
@@ -181,6 +184,7 @@ describeEachProvider('RFC-367 distill evidence invariants (AC-7/AC-8/AC-10)', (h
     store: new DrizzleMemoryDistillWorkStore(
       db,
       createClarifyAnswerQueries(db, taskExecutionParticipants),
+      createReviewFeedbackSourceQueries(db),
       createNodeRunQueries(db),
       createNodeOutputQueries(db),
       taskKnowledgeQueriesFor(db),
@@ -222,6 +226,7 @@ describeEachProvider('RFC-367 distill evidence invariants (AC-7/AC-8/AC-10)', (h
     const view = await composeMemoryDistillQueries(
       db,
       createClarifyAnswerQueries(db, taskExecutionParticipants),
+      createReviewFeedbackSourceQueries(db),
     ).getJobSessionView(job.id)
     expect(view.attempts).toHaveLength(1)
     expect(view.attempts[0]!.captureFailed).toBe(false)
@@ -256,6 +261,7 @@ describeEachProvider('RFC-367 distill evidence invariants (AC-7/AC-8/AC-10)', (h
     const view = await composeMemoryDistillQueries(
       db,
       createClarifyAnswerQueries(db, taskExecutionParticipants),
+      createReviewFeedbackSourceQueries(db),
     ).getJobSessionView(job.id)
     const tree = view.attempts[0]!.tree
     expect(tree).not.toBeNull()

@@ -123,16 +123,6 @@
       "removeWhen": "RFC-395 T11 后续平台端口任务：为 platform/committed-events 的 autoDispatch 提供闭合读写操作并移除此站点。"
     },
     {
-      "table": "committedEvents",
-      "owner": "platform/committed-events",
-      "file": "collaboration/infrastructure/collaborationCommittedEventWsProjector.ts",
-      "module": "collaboration",
-      "tableId": "committed_events",
-      "kind": "other",
-      "why": "collaboration/infrastructure/collaborationCommittedEventWsProjector.ts 仍直接使用 committed_events 的平台存储协议；需要把事件游标或对象发布操作封装为平台服务，不能伪装成业务 owner query。",
-      "removeWhen": "RFC-395 T11 后续平台端口任务：为 platform/committed-events 的 collaborationCommittedEventWsProjector 提供闭合读写操作并移除此站点。"
-    },
-    {
       "table": "developmentAdapterDefinitionRevisions",
       "owner": "development-automation",
       "file": "integration/infrastructure/developmentAdapterStore.ts",
@@ -181,26 +171,6 @@
       "kind": "other",
       "why": "resource-catalog/infrastructure/resourceVisibility.ts 仍依赖 digital_employees；resource-catalog → development-automation 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
       "removeWhen": "RFC-395 T11 resource-catalog/resourceVisibility 边界任务：先由 RFC-294 设计门确认 development-automation 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
-    },
-    {
-      "table": "docVersions",
-      "owner": "collaboration",
-      "file": "memory/infrastructure/memoryDistillReadStore.ts",
-      "module": "memory",
-      "tableId": "doc_versions",
-      "kind": "other",
-      "why": "memory/infrastructure/memoryDistillReadStore.ts 的蒸馏候选与反馈、审阅文档的聚合选择仍使用 doc_versions；需要专用结果合同及事务/排序等价性用例，不能只把原始表行从 public 透出。",
-      "removeWhen": "RFC-395 T11 memory/memoryDistillReadStore 端口任务：在 collaboration 实现对应的 memoryDistillReadStore query/participant 并迁移该联合操作。"
-    },
-    {
-      "table": "docVersions",
-      "owner": "collaboration",
-      "file": "memory/infrastructure/memoryDistillWorkStore.ts",
-      "module": "memory",
-      "tableId": "doc_versions",
-      "kind": "other",
-      "why": "memory/infrastructure/memoryDistillWorkStore.ts 的蒸馏 evidence 的文档、评论与反馈排序投影仍使用 doc_versions；需要专用结果合同及事务/排序等价性用例，不能只把原始表行从 public 透出。",
-      "removeWhen": "RFC-395 T11 memory/memoryDistillWorkStore 端口任务：在 collaboration 实现对应的 memoryDistillWorkStore query/participant 并迁移该联合操作。"
     },
     {
       "table": "docVersions",
@@ -403,16 +373,6 @@
       "removeWhen": "RFC-294 S17 第 10 批（单条跨越）（RFC-654 design 附录 A）：经 resource-catalog 的 public 授权查询改写此站点后删除。"
     },
     {
-      "table": "reviewComments",
-      "owner": "collaboration",
-      "file": "memory/infrastructure/memoryDistillWorkStore.ts",
-      "module": "memory",
-      "tableId": "review_comments",
-      "kind": "other",
-      "why": "memory/infrastructure/memoryDistillWorkStore.ts 的蒸馏 evidence 的文档、评论与反馈排序投影仍使用 review_comments；需要专用结果合同及事务/排序等价性用例，不能只把原始表行从 public 透出。",
-      "removeWhen": "RFC-395 T11 memory/memoryDistillWorkStore 端口任务：在 collaboration 实现对应的 memoryDistillWorkStore query/participant 并迁移该联合操作。"
-    },
-    {
       "table": "runtimes",
       "owner": "runtime-management",
       "file": "intent/infrastructure/intentSqlPersistence.ts",
@@ -505,16 +465,6 @@
     {
       "table": "taskCollaborators",
       "owner": "collaboration",
-      "file": "integration/infrastructure/webhookDeliveryQueries.ts",
-      "module": "integration",
-      "tableId": "task_collaborators",
-      "kind": "other",
-      "why": "integration/infrastructure/webhookDeliveryQueries.ts 仍依赖 task_collaborators；integration → collaboration 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-395 T11 integration/webhookDeliveryQueries 边界任务：先由 RFC-294 设计门确认 collaboration 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
-    },
-    {
-      "table": "taskCollaborators",
-      "owner": "collaboration",
       "file": "task-execution/infrastructure/childExecutionLaunchOperations.ts",
       "module": "task-execution",
       "tableId": "task_collaborators",
@@ -571,26 +521,6 @@
       "kind": "other",
       "why": "task-execution/infrastructure/workgroupTaskRoomTaskParticipant.ts 仍依赖 task_collaborators；task-execution → collaboration 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
       "removeWhen": "RFC-395 T11 task-execution/workgroupTaskRoomTaskParticipant 边界任务：先由 RFC-294 设计门确认 collaboration 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
-    },
-    {
-      "table": "taskFeedback",
-      "owner": "collaboration",
-      "file": "memory/infrastructure/memoryDistillReadStore.ts",
-      "module": "memory",
-      "tableId": "task_feedback",
-      "kind": "other",
-      "why": "memory/infrastructure/memoryDistillReadStore.ts 的蒸馏候选与反馈、审阅文档的聚合选择仍使用 task_feedback；需要专用结果合同及事务/排序等价性用例，不能只把原始表行从 public 透出。",
-      "removeWhen": "RFC-395 T11 memory/memoryDistillReadStore 端口任务：在 collaboration 实现对应的 memoryDistillReadStore query/participant 并迁移该联合操作。"
-    },
-    {
-      "table": "taskFeedback",
-      "owner": "collaboration",
-      "file": "memory/infrastructure/memoryDistillWorkStore.ts",
-      "module": "memory",
-      "tableId": "task_feedback",
-      "kind": "other",
-      "why": "memory/infrastructure/memoryDistillWorkStore.ts 的蒸馏 evidence 的文档、评论与反馈排序投影仍使用 task_feedback；需要专用结果合同及事务/排序等价性用例，不能只把原始表行从 public 透出。",
-      "removeWhen": "RFC-395 T11 memory/memoryDistillWorkStore 端口任务：在 collaboration 实现对应的 memoryDistillWorkStore query/participant 并迁移该联合操作。"
     },
     {
       "table": "userPermissionGrants",

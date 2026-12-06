@@ -43,7 +43,10 @@ import { DatabaseCommittedReviewArtifactReader } from '../src/modules/collaborat
 import { DrizzleMemoryDistillWorkStore } from '../src/modules/memory/infrastructure/memoryDistillWorkStore'
 import { appHome } from '../src/platform/configuration/installationPaths'
 import { describeEachProvider } from './helpers/eachProvider'
-import { createClarifyAnswerQueries } from '@/modules/collaboration/composition'
+import {
+  createClarifyAnswerQueries,
+  createReviewFeedbackSourceQueries,
+} from '@/modules/collaboration/composition'
 import { taskKnowledgeQueriesFor } from './helpers/taskKnowledge'
 
 function createMemoryDistillTestContext(db: PersistenceDb) {
@@ -51,6 +54,7 @@ function createMemoryDistillTestContext(db: PersistenceDb) {
     store: new DrizzleMemoryDistillWorkStore(
       db,
       createClarifyAnswerQueries(db, taskExecutionParticipants),
+      createReviewFeedbackSourceQueries(db),
       createNodeRunQueries(db),
       createNodeOutputQueries(db),
       taskKnowledgeQueriesFor(db),

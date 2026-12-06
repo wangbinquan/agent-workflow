@@ -28,7 +28,10 @@ import {
   type OracleRunRow,
 } from '@/modules/task-execution/infrastructure/migration/oracle/rows'
 import type { StatementRecording } from './helpers/statementRecorder'
-import { createClarifyAnswerQueries } from '@/modules/collaboration/composition'
+import {
+  createClarifyAnswerQueries,
+  createReviewFeedbackSourceQueries,
+} from '@/modules/collaboration/composition'
 import { memoryInjectionReadStoreFor } from './helpers/memoryInjection'
 import { taskKnowledgeQueriesFor } from './helpers/taskKnowledge'
 
@@ -161,6 +164,7 @@ describeEachProvider('RFC-395 A3 oracle query costs', (harness) => {
     const distill = new DrizzleMemoryDistillWorkStore(
       harness.db,
       createClarifyAnswerQueries(harness.db, taskExecutionParticipants),
+      createReviewFeedbackSourceQueries(harness.db),
       createNodeRunQueries(harness.db),
       createNodeOutputQueries(harness.db),
       taskKnowledgeQueriesFor(harness.db),

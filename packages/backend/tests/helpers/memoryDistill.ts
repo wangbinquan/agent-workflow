@@ -32,7 +32,10 @@ import type {
   SystemAgentRunOptions,
   SystemAgentRunResult,
 } from '@/modules/task-execution/infrastructure/local/nativeSystemAgentRun'
-import { createClarifyAnswerQueries } from '@/modules/collaboration/composition'
+import {
+  createClarifyAnswerQueries,
+  createReviewFeedbackSourceQueries,
+} from '@/modules/collaboration/composition'
 import { taskKnowledgeQueriesFor } from './taskKnowledge'
 
 type NativeRunFixture = (options: SystemAgentRunOptions) => Promise<SystemAgentRunResult>
@@ -168,6 +171,7 @@ export function createSqliteMemoryDistillTestContext(db: PersistenceDb, root = a
     store: new DrizzleMemoryDistillWorkStore(
       db,
       createClarifyAnswerQueries(db, taskExecutionParticipants),
+      createReviewFeedbackSourceQueries(db),
       createNodeRunQueries(db),
       createNodeOutputQueries(db),
       taskKnowledgeQueriesFor(db),
@@ -191,6 +195,7 @@ export function createSqliteMemoryDistillEnqueuer(
   const store = new DrizzleMemoryDistillWorkStore(
     db,
     createClarifyAnswerQueries(db, taskExecutionParticipants),
+    createReviewFeedbackSourceQueries(db),
     createNodeRunQueries(db),
     createNodeOutputQueries(db),
     taskKnowledgeQueriesFor(db),

@@ -35,7 +35,10 @@ import type { SystemAgentRunOptions } from '@/modules/task-execution/infrastruct
 import { describeEachProvider } from './helpers/eachProvider'
 import { DatabaseCommittedReviewArtifactReader } from '../src/modules/collaboration/infrastructure/committedReviewArtifactReader'
 import { DrizzleMemoryDistillWorkStore } from '../src/modules/memory/infrastructure/memoryDistillWorkStore'
-import { createClarifyAnswerQueries } from '@/modules/collaboration/composition'
+import {
+  createClarifyAnswerQueries,
+  createReviewFeedbackSourceQueries,
+} from '@/modules/collaboration/composition'
 import { taskKnowledgeQueriesFor } from './helpers/taskKnowledge'
 
 // RFC-366 起 LoadedSourceEvents 有五路源；本文件只断言语言指令，五路全空。
@@ -125,6 +128,7 @@ describe('RFC-050 buildDistillerUserPrompt — output language directive', () =>
         store: new DrizzleMemoryDistillWorkStore(
           db,
           createClarifyAnswerQueries(db, taskExecutionParticipants),
+          createReviewFeedbackSourceQueries(db),
           createNodeRunQueries(db),
           createNodeOutputQueries(db),
           taskKnowledgeQueriesFor(db),

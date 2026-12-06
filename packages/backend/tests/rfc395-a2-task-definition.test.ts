@@ -5,7 +5,10 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 import { composeAgentLaunchResourceOperations } from '@/modules/resource-catalog/composition/agentLaunchResources'
 // RFC-395 II-a A2: preserve all three definition CAS operations, config projections and exact room bytes on both providers.
 import { buildActor } from './helpers/auth/actor'
-import { createClarifyAnswerQueries } from '@/modules/collaboration/composition'
+import {
+  createClarifyAnswerQueries,
+  createReviewFeedbackSourceQueries,
+} from '@/modules/collaboration/composition'
 import { isTaskClarifySuppressed } from '@/modules/collaboration/infrastructure/collaborationWorkgroupClarify'
 import { extractAgentIdsFromWorkgroupConfig } from '@/modules/memory/application/distill/schedule'
 import { DrizzleMemoryDistillWorkStore } from '@/modules/memory/infrastructure/memoryDistillWorkStore'
@@ -555,6 +558,7 @@ describeEachProvider('RFC-395 II-a A2 definition writer and workgroup read port'
         await new DrizzleMemoryDistillWorkStore(
           harness.db,
           createClarifyAnswerQueries(harness.db, taskExecutionParticipants),
+          createReviewFeedbackSourceQueries(harness.db),
           createNodeRunQueries(harness.db),
           createNodeOutputQueries(harness.db),
           taskKnowledgeQueriesFor(harness.db),
@@ -594,6 +598,7 @@ describeEachProvider('RFC-395 II-a A2 definition writer and workgroup read port'
         await new DrizzleMemoryDistillWorkStore(
           harness.db,
           createClarifyAnswerQueries(harness.db, taskExecutionParticipants),
+          createReviewFeedbackSourceQueries(harness.db),
           createNodeRunQueries(harness.db),
           createNodeOutputQueries(harness.db),
           taskKnowledgeQueriesFor(harness.db),

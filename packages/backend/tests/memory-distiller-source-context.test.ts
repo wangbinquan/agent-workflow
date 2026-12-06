@@ -49,7 +49,10 @@ import { appHome } from '../src/platform/configuration/installationPaths'
 import { createInMemoryDb } from '../src/db/client'
 
 import { describeEachProvider } from './helpers/eachProvider'
-import { createClarifyAnswerQueries } from '@/modules/collaboration/composition'
+import {
+  createClarifyAnswerQueries,
+  createReviewFeedbackSourceQueries,
+} from '@/modules/collaboration/composition'
 import { taskKnowledgeQueriesFor } from './helpers/taskKnowledge'
 
 function createMemoryDistillTestContext(db: PersistenceDb, root = appHome()) {
@@ -57,6 +60,7 @@ function createMemoryDistillTestContext(db: PersistenceDb, root = appHome()) {
     store: new DrizzleMemoryDistillWorkStore(
       db,
       createClarifyAnswerQueries(db, taskExecutionParticipants),
+      createReviewFeedbackSourceQueries(db),
       createNodeRunQueries(db),
       createNodeOutputQueries(db),
       taskKnowledgeQueriesFor(db),

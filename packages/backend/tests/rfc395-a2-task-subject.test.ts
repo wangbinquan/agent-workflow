@@ -72,7 +72,10 @@ import {
   readTaskSubjectSqlFixtures,
   readTaskSubjectFacetFixtures,
 } from './helpers/model/taskSubject'
-import { createClarifyAnswerQueries } from '@/modules/collaboration/composition'
+import {
+  createClarifyAnswerQueries,
+  createReviewFeedbackSourceQueries,
+} from '@/modules/collaboration/composition'
 import { createWorkflow } from './helpers/model/resourceWrites'
 import { memoryInjectionReadStoreFor } from './helpers/memoryInjection'
 import { taskKnowledgeQueriesFor } from './helpers/taskKnowledge'
@@ -486,6 +489,7 @@ describeEachProvider('RFC-395 II-a A2 subject readers', (harness) => {
         await new DrizzleMemoryDistillWorkStore(
           db,
           createClarifyAnswerQueries(db, taskExecutionParticipants),
+          createReviewFeedbackSourceQueries(db),
           createNodeRunQueries(db),
           createNodeOutputQueries(db),
           taskKnowledgeQueriesFor(db),

@@ -51,6 +51,10 @@ export {
 export { createCommittedHumanInputQueries } from './infrastructure/committedHumanInputQueries'
 
 export { createClarifyAnswerQueries } from './infrastructure/clarifyAnswerQueries'
+// RFC-657: the review and feedback sources memory distills.
+export { createReviewFeedbackSourceQueries } from './infrastructure/reviewFeedbackSourceQueries'
+// RFC-657: the task membership probe integration's webhook delivery detail takes (bootstrap binds it).
+export { createTaskMembershipProbe } from './infrastructure/taskMembershipProbe'
 export { schemaContribution } from './composition/schema'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'

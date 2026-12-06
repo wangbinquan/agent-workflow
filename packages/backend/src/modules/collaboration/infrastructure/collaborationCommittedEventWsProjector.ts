@@ -32,11 +32,12 @@ import type {
   TaskWsMessage,
   WorkflowDefinition,
 } from '@agent-workflow/shared'
-import { and, asc, desc, eq, gte, isNotNull } from 'drizzle-orm'
+import { and, asc, desc, eq, isNotNull } from 'drizzle-orm'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { engineOf } from '@/platform/persistence/databaseTransaction'
 import type { CommittedEventConsumerDefinition } from '@/platform/events/committed/types'
+import { listCommittedEventPayloadsSince } from '@/platform/events/committed/committedEventReads'
 import { TASK_CHANNEL, taskBroadcaster } from '@/platform/websocket/broadcaster'
 import {
   COLLABORATION_COMMITTED_EVENT_TYPES,
@@ -195,7 +196,7 @@ async function clarifyDecisionFrames(
     return []
   }
   const gate = event.payload.gate
-  const { taskQuestions, committedEvents } = tablesOf(db)
+  const { taskQuestions } = tablesOf(db)
   const { clarifyRounds } = tablesOf(db)
   const round = (
     await db
@@ -236,19 +237,14 @@ async function clarifyDecisionFrames(
     // have different gate-node correlation refs. Match the immutable question
     // ids instead; they are globally unique and preserve the exact rerun even
     // when the two commits belong to different gate aggregates.
-    const dispatchEvents = await db
-      .select({ payloadJson: committedEvents.payloadJson })
-      .from(committedEvents)
-      .where(
-        and(
-          eq(committedEvents.producer, 'collaboration'),
-          eq(committedEvents.family, 'questions'),
-          eq(committedEvents.eventType, 'collaboration.question-dispatch-committed.v1'),
-          gte(committedEvents.occurredAt, Date.parse(event.occurredAt)),
-        ),
-      )
-      .orderBy(asc(committedEvents.occurredAt), asc(committedEvents.createdAt))
-      .limit(256)
+    // RFC-657: the platform's committed-event read (the statement moved there verbatim).
+    const dispatchEvents = await listCommittedEventPayloadsSince(db, {
+      producer: 'collaboration',
+      family: 'questions',
+      eventType: 'collaboration.question-dispatch-committed.v1',
+      occurredAtFrom: Date.parse(event.occurredAt),
+      limit: 256,
+    })
     for (const stored of dispatchEvents) {
       try {
         const dispatchEvent = decodeCollaborationCommittedEvent(JSON.parse(stored.payloadJson))

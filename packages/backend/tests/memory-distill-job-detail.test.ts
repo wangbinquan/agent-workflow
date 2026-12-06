@@ -21,12 +21,16 @@ import {
   summarizeClarifyQuestions,
 } from '../src/modules/memory/application/distillQueries'
 import { composeMemoryDistillQueries } from '../src/modules/memory/composition'
-import { createClarifyAnswerQueries } from '@/modules/collaboration/composition'
+import {
+  createClarifyAnswerQueries,
+  createReviewFeedbackSourceQueries,
+} from '@/modules/collaboration/composition'
 
 function getDistillJobDetail(db: PersistenceDb, jobId: string) {
   return composeMemoryDistillQueries(
     db,
     createClarifyAnswerQueries(db, taskExecutionParticipants),
+    createReviewFeedbackSourceQueries(db),
   ).getJobDetail(jobId)
 }
 

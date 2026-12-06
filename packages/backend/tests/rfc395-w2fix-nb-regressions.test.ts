@@ -55,6 +55,7 @@ import {
 } from '@/modules/task-execution/composition/nodeRunPrompts'
 import { taskKnowledgeQueriesFor } from './helpers/taskKnowledge'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { createReviewFeedbackSourceQueries } from '@/modules/collaboration/composition'
 
 const frame = { containerRunId: null, iteration: 0 }
 const log = createLogger('rfc395-w2fix-nb-test')
@@ -742,6 +743,7 @@ describeEachProvider('RFC-395 N-b wave-2 functional regressions', (h) => {
     const store = new DrizzleMemoryDistillWorkStore(
       h.db,
       createClarifyAnswerQueries(h.db, taskExecutionParticipants),
+      createReviewFeedbackSourceQueries(h.db),
       createNodeRunQueries(h.db),
       createNodeOutputQueries(h.db),
       taskKnowledgeQueriesFor(h.db),

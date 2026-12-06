@@ -21,7 +21,10 @@ import { createWebhookEndpointAdministration } from '@/modules/integration/infra
 import { createWebhookTriggerAdministration } from '@/modules/integration/infrastructure/webhookTriggerAdministration'
 import { DrizzleMemoryDistillReadStore } from '@/modules/memory/infrastructure/memoryDistillReadStore'
 import { describeEachProvider } from './helpers/eachProvider'
-import { createClarifyAnswerQueries } from '@/modules/collaboration/composition'
+import {
+  createClarifyAnswerQueries,
+  createReviewFeedbackSourceQueries,
+} from '@/modules/collaboration/composition'
 import { memoryInjectionReadStoreFor } from './helpers/memoryInjection'
 import { createTaskTriggerQueries } from '@/modules/task-execution/infrastructure/taskTriggerQueries'
 
@@ -167,6 +170,7 @@ describeEachProvider('RFC-359 W4-B4a —— owner 身份与记忆读存储', (ha
     const distill = new DrizzleMemoryDistillReadStore(
       db,
       createClarifyAnswerQueries(db, taskExecutionParticipants),
+      createReviewFeedbackSourceQueries(db),
     )
     expect((await distill.findJob(job1))?.id).toBe(job1)
     expect(await distill.findJob('missing')).toBeNull()

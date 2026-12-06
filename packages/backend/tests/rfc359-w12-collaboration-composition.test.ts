@@ -52,7 +52,10 @@ import type {
 import { encodeLineageSlotPath } from '@/modules/task-execution/domain/executionIntent'
 import type { WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
-import { createClarifyAnswerQueries } from '@/modules/collaboration/composition'
+import {
+  createClarifyAnswerQueries,
+  createReviewFeedbackSourceQueries,
+} from '@/modules/collaboration/composition'
 import { composeMemoryInjectionQueriesFor } from '@/modules/memory/composition'
 import { taskKnowledgeQueriesFor } from './helpers/taskKnowledge'
 import { createRepositoryIdentityQueries } from '@/modules/source-control/infrastructure/repositoryIdentityQueries'
@@ -100,6 +103,7 @@ function operations(harness: ProviderHarness): CollaborationRouteOperations {
     taskNodeOutputs: createNodeOutputQueries(db),
     taskKnowledge: taskKnowledgeQueriesFor(db),
     clarifyAnswers: createClarifyAnswerQueries(db, taskExecutionParticipants),
+    reviewFeedbackSources: createReviewFeedbackSourceQueries(db),
     systemAgentBinding: memorySystemAgentBindingForTest(),
     runtimeProfiles: runtimeManagementDistillRuntimes(db),
     distillPolicy: defaultDistillPolicy,

@@ -8,6 +8,7 @@ import { createEmployeeAutomationWorkStartProvider } from '@/modules/digital-emp
 import type { TerminalWorkspacePrunePolicy } from '@/modules/task-execution/public/types'
 import { digitalEmployeeLifecycleEventCatalogJson } from '@/modules/digital-employee/public/events'
 import { collaborationCommittedEventCatalogJson } from '@/modules/collaboration/public/events'
+import { createTaskMembershipProbe } from '@/modules/collaboration/composition'
 import {
   composeEventCenter,
   deferEventCenterModule,
@@ -213,7 +214,12 @@ export function composeDaemonIntegrationModules(input: {
       },
     }),
   )
-  const webhookDeliveryRuntime = composeWebhookDeliveryRuntimeFor(input.db, taskTriggers)
+  // RFC-657: the delivery detail's membership probe is Collaboration's, built on the same root db.
+  const webhookDeliveryRuntime = composeWebhookDeliveryRuntimeFor(
+    input.db,
+    taskTriggers,
+    createTaskMembershipProbe(input.db),
+  )
   return Object.freeze({
     webhookTerminalControl,
     webhookDispatcher,

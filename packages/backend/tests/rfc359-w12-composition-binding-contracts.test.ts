@@ -35,7 +35,10 @@ import {
 import { composeResourceScopeAccessParticipant } from '@/modules/resource-catalog/composition/resourceScopeAuthorization'
 import type { PostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
 import { describeEachProvider } from './helpers/eachProvider'
-import { createClarifyAnswerQueries } from '@/modules/collaboration/composition'
+import {
+  createClarifyAnswerQueries,
+  createReviewFeedbackSourceQueries,
+} from '@/modules/collaboration/composition'
 import { standaloneDigitalEmployeeSelections } from './helpers/digitalEmployeeSelections'
 import { taskKnowledgeQueriesFor } from './helpers/taskKnowledge'
 import { createRepositoryIdentityQueries } from '@/modules/source-control/infrastructure/repositoryIdentityQueries'
@@ -89,6 +92,7 @@ describeEachProvider('RFC-359 W12 —— composition binding contracts', (harnes
     const options = {
       db: harness.db,
       clarifyAnswers: createClarifyAnswerQueries(harness.db, taskExecutionParticipants),
+      reviewFeedbackSources: createReviewFeedbackSourceQueries(harness.db),
       taskNodeRuns,
       injectionQueries: composeMemoryInjectionQueriesFor(
         harness.db,
@@ -138,6 +142,7 @@ describeEachProvider('RFC-359 W12 —— composition binding contracts', (harnes
     const options = {
       db: harness.db,
       clarifyAnswers: createClarifyAnswerQueries(harness.db, taskExecutionParticipants),
+      reviewFeedbackSources: createReviewFeedbackSourceQueries(harness.db),
       taskNodeRuns,
       injectionQueries: composeMemoryInjectionQueriesFor(
         harness.db,

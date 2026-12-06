@@ -1,11 +1,13 @@
-import { contentRefOf, databaseContentText } from '@/platform/content/infrastructure/contentStore'
 // RFC-359 W4-B4 —— 记忆蒸馏工作存储：一份实现，两个 provider 共用。
 
 import type { TaskKnowledgeQueries } from '@/modules/task-execution/public/queries'
 import type { TaskNodeOutputReads, TaskNodeRunReads } from '@/modules/task-execution/public/types'
 
 import { insertOne } from '@/platform/persistence/singleInsert'
-import type { ClarifyAnswerQueries } from '@/modules/collaboration/public/queries'
+import type {
+  ClarifyAnswerQueries,
+  ReviewFeedbackSourceQueries,
+} from '@/modules/collaboration/public/queries'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { and, asc, eq, inArray, lte } from 'drizzle-orm'
 
@@ -43,6 +45,8 @@ export class DrizzleMemoryDistillWorkStore implements MemoryDistillWorkStore {
   constructor(
     private readonly db: PersistenceDb,
     private readonly clarifyAnswers: ClarifyAnswerQueries,
+    /** RFC-657: collaboration's review and feedback source reads (bootstrap builds them on the root db). */
+    private readonly reviewFeedbackSources: ReviewFeedbackSourceQueries,
     /** RFC-485: Task Execution's node-run and node-output reads, built by bootstrap on the root db. */
     private readonly taskNodeRuns: TaskNodeRunReads,
     private readonly taskNodeOutputs: TaskNodeOutputReads,
@@ -191,76 +195,15 @@ export class DrizzleMemoryDistillWorkStore implements MemoryDistillWorkStore {
   }
 
   async listReviewSources(ids: readonly string[]) {
-    if (ids.length === 0) return []
-    const { docVersions } = tablesOf(this.db)
-    return await this.db
-      .select({
-        id: docVersions.id,
-        taskId: docVersions.taskId,
-        reviewNodeId: docVersions.reviewNodeId,
-        decision: docVersions.decision,
-        contentRefJson: docVersions.contentRefJson,
-        contentInlineBytes: docVersions.contentInlineBytes,
-      })
-      .from(docVersions)
-      .where(inArray(docVersions.id, [...ids]))
-      .then((rows) =>
-        rows.map((row) => {
-          const ref = contentRefOf(row)
-          return {
-            id: row.id,
-            taskId: row.taskId,
-            reviewNodeId: row.reviewNodeId,
-            decision: row.decision,
-            bodyPath:
-              ref.kind === 'local-file' &&
-              ['review-body', 'review-body-path'].includes(ref.location.codec) &&
-              typeof ref.location.value === 'string'
-                ? ref.location.value
-                : `doc-content:${row.id}`,
-          }
-        }),
-      )
+    return this.reviewFeedbackSources.listReviewSources(ids)
   }
 
   async listReviewComments(ids: readonly string[]) {
-    if (ids.length === 0) return []
-    const { reviewComments } = tablesOf(this.db)
-    return await this.db
-      .select({
-        docVersionId: reviewComments.docVersionId,
-        contentRefJson: reviewComments.contentRefJson,
-        contentInlineBytes: reviewComments.contentInlineBytes,
-        anchorParagraphIdx: reviewComments.anchorParagraphIdx,
-        selectedText: reviewComments.selectedText,
-      })
-      .from(reviewComments)
-      .where(inArray(reviewComments.docVersionId, [...ids]))
-      .orderBy(asc(reviewComments.anchorParagraphIdx), asc(reviewComments.anchorOffsetStart))
-      .then((rows) =>
-        Promise.all(
-          rows.map(async (row) => ({
-            docVersionId: row.docVersionId,
-            body: await databaseContentText(this.db, row),
-            anchorParagraphIdx: row.anchorParagraphIdx,
-            selectedText: row.selectedText,
-          })),
-        ),
-      )
+    return this.reviewFeedbackSources.listReviewComments(ids)
   }
 
   async listFeedbackSources(ids: readonly string[]) {
-    if (ids.length === 0) return []
-    const { taskFeedback } = tablesOf(this.db)
-    return await this.db
-      .select({
-        id: taskFeedback.id,
-        taskId: taskFeedback.taskId,
-        bodyMd: taskFeedback.bodyMd,
-        createdAt: taskFeedback.createdAt,
-      })
-      .from(taskFeedback)
-      .where(inArray(taskFeedback.id, [...ids]))
+    return this.reviewFeedbackSources.listFeedbackSources(ids)
   }
 
   // RFC-366 agent-run 源：结算的那一行 node_run 本身。

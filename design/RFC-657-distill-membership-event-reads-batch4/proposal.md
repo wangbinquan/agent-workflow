@@ -1,6 +1,6 @@
 # RFC-657 蒸馏来源、成员探查与已提交事件读改经 owner（RFC-294 S17 第四批）
 
-- **状态**：Draft（2026-12-05）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，
+- **状态**：In Progress（2026-12-05：设计门已过、按其修订；实现与用例已写完，集中验证与实现门已过，待 CI）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，
   取舍由本会话裁定（design §0），可推翻；设计门与实现门由本会话派生的只读 subagent 执行，只审功能。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) plan §3 S17；分批见
   [RFC-654 design 附录 A](../RFC-654-te-collab-table-access-batch1/design.md)（第 4 批）。
@@ -16,7 +16,7 @@ S17 前三批之后，表归属门的跨 context 集合还有 87 条。第四批
 
 ## 2. 目标
 
-- **G1**：7 条改经 owner：collaboration 提供蒸馏来源与成员批量探查的 public 查询，平台提供已提交事件的读接口；由 bootstrap 交入（平台接口直接调用）。
+- **G1**：7 条改经 owner：collaboration 提供蒸馏来源的 public 查询与成员批量探查（composition 出口，bootstrap 交入），平台提供已提交事件的读接口（直接调用）。
   模块 JSON 账本 87 → 80。
 - **G2**：行为逐字不变：蒸馏读到的来源行与内容、投递详情里可见 / 隐藏的目标、WebSocket 投影找到的重跑节点不变，两个引擎相同。
 

@@ -77,7 +77,10 @@ import { mountWebhookIngressRoutes } from '@/modules/integration/inbound/http/we
 import { mountWorkgroupTaskRoutes } from '@/modules/resource-catalog/inbound/http/workgroupTaskRoutes'
 import { createHttpRequestApp, type AppHttpProviderCore } from '@/server'
 import { createProductionOverviewQuery } from './productionOverview'
-import { createClarifyAnswerQueries } from '@/modules/collaboration/composition'
+import {
+  createClarifyAnswerQueries,
+  createReviewFeedbackSourceQueries,
+} from '@/modules/collaboration/composition'
 import { standaloneDigitalEmployeeSelections } from './digitalEmployeeSelections'
 import { composeMemoryInjectionQueriesFor } from '@/modules/memory/composition'
 import { taskKnowledgeQueriesFor } from './taskKnowledge'
@@ -168,6 +171,7 @@ export async function createProductionPerformanceApplication(
     taskNodeOutputs: createNodeOutputQueries(db),
     taskKnowledge: taskKnowledgeQueriesFor(db),
     clarifyAnswers: createClarifyAnswerQueries(db, taskExecutionParticipants),
+    reviewFeedbackSources: createReviewFeedbackSourceQueries(db),
     systemAgentBinding: memorySystemAgentBindingForTest(),
     runtimeProfiles: runtimeManagementDistillRuntimes(db),
     distillPolicy: defaultDistillPolicy,

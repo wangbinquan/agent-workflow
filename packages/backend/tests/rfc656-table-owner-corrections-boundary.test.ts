@@ -193,7 +193,8 @@ describe('RFC-656 — the table-ownership gate', () => {
     expect(CLOSED_KEYS.filter((pair) => live.has(pair))).toEqual([])
     const ledger = new Set(moduleDebt.entries.map(key))
     expect(CLOSED_KEYS.filter((pair) => ledger.has(pair))).toEqual([])
-    expect(moduleDebt.entries).toHaveLength(87)
+    // RFC-657: later S17 batches keep shrinking the ledger; exact equality with the live crossings is rfc317's job.
+    expect(moduleDebt.entries.length).toBeLessThanOrEqual(87)
     expect(
       moduleDebt.entries
         .filter((entry) => MOVED.has(entry.table))

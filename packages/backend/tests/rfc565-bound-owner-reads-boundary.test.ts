@@ -380,7 +380,8 @@ describe('RFC-565 —— 读来自构造入参，bootstrap 在根句柄上建好
         ['createTaskTriggerQueries'],
         [
           'const taskTriggers = createTaskTriggerQueries(input.db)',
-          'composeWebhookDeliveryRuntimeFor(input.db, taskTriggers)',
+          // RFC-657: the delivery runtime also takes Collaboration's membership probe (third argument).
+          'composeWebhookDeliveryRuntimeFor(\n    input.db,\n    taskTriggers,\n',
         ],
       ],
       [

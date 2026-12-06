@@ -1,4 +1,7 @@
-import { createClarifyAnswerQueries } from '@/modules/collaboration/composition'
+import {
+  createClarifyAnswerQueries,
+  createReviewFeedbackSourceQueries,
+} from '@/modules/collaboration/composition'
 import {
   createNodeOutputQueries,
   createNodeRunQueries,
@@ -27,6 +30,7 @@ export function composeDaemonMemoryModules(
     | 'injectionQueries'
     | 'catalogBinding'
     | 'clarifyAnswers'
+    | 'reviewFeedbackSources'
     | 'taskNodeRuns'
     | 'taskNodeOutputs'
     | 'taskKnowledge'
@@ -54,6 +58,8 @@ export function composeDaemonMemoryModules(
       createNodeRunQueries,
       createTaskGateQueries,
     }),
+    // RFC-657: collaboration's review and feedback source reads, on the same root db.
+    reviewFeedbackSources: createReviewFeedbackSourceQueries(input.db),
     taskNodeRuns,
     taskNodeOutputs,
     taskKnowledge,

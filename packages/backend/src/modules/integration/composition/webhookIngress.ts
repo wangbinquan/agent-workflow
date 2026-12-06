@@ -18,6 +18,7 @@ import { createVerifiedWebhookIngress } from '../application/verifiedWebhookIngr
 import type { TaskTriggerQueries } from '@/modules/task-execution/public/queries'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { WebhookDeliveryRuntime } from '../application/ports/webhookDeliveryRuntime'
+import type { WebhookDeliveryTaskMembership } from '../application/ports/webhookDeliveryQueries'
 import type { WebhookIngressPersistence } from '../application/ports/webhookIngressPersistence'
 import { createVerifiedWebhookDeliveryPersistence } from '../infrastructure/verifiedWebhookDeliveryPersistence'
 import { createWebhookDeliveryPersistence } from '../infrastructure/webhookDeliveryPersistence'
@@ -43,15 +44,19 @@ export function composeWebhookIngressPersistenceFor(db: PersistenceDb): WebhookI
   })
 }
 
-/** RFC-565: the delivery read model takes Task Execution's trigger read (bootstrap builds it on the same root db). */
+/**
+ * RFC-565: the delivery read model takes Task Execution's trigger read (bootstrap builds it on the same root db);
+ * RFC-657: and Collaboration's task membership read, built the same way.
+ */
 export function composeWebhookDeliveryRuntimeFor(
   db: PersistenceDb,
   taskTriggers: Pick<TaskTriggerQueries, 'terminalWorkspaces'>,
+  members: WebhookDeliveryTaskMembership,
 ): WebhookDeliveryRuntime {
   const ingress = composeWebhookIngressPersistenceFor(db)
   return Object.freeze({
     ...ingress,
-    queries: createWebhookDeliveryQueries(db, taskTriggers),
+    queries: createWebhookDeliveryQueries(db, taskTriggers, members),
   })
 }
 

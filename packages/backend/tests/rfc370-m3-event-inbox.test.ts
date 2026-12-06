@@ -51,6 +51,7 @@ import { codeHostEventCatalogJson } from '@/modules/integration/public/events'
 import { errorHandler } from '@/platform/errors/domainErrors'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createTaskTriggerQueries } from '@/modules/task-execution/infrastructure/taskTriggerQueries'
+import { createTaskMembershipProbe } from '@/modules/collaboration/infrastructure/taskMembershipProbe'
 
 function fixture(type = 'gitlab.merge-request.open') {
   const producer = type.startsWith('gitlab.') ? 'gitlab' : 'github'
@@ -797,6 +798,7 @@ describeEachProvider('RFC-370 permanent CS inbox', (harness) => {
     const detail = await createWebhookDeliveryQueries(
       harness.db,
       createTaskTriggerQueries(harness.db),
+      createTaskMembershipProbe(harness.db),
     ).get(fact.id)
     expect(detail).toMatchObject({
       verificationMethod: 'cs-delegated',
@@ -814,9 +816,11 @@ describeEachProvider('RFC-370 permanent CS inbox', (harness) => {
     // A delivery without a platform receipt has no platform provenance.
     await harness.db.delete(csWebhookVerifications)
     expect(
-      await createWebhookDeliveryQueries(harness.db, createTaskTriggerQueries(harness.db)).get(
-        fact.id,
-      ),
+      await createWebhookDeliveryQueries(
+        harness.db,
+        createTaskTriggerQueries(harness.db),
+        createTaskMembershipProbe(harness.db),
+      ).get(fact.id),
     ).toMatchObject({
       verificationMethod: 'direct-signature',
       platformEvent: null,

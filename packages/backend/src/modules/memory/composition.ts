@@ -1,4 +1,7 @@
-import type { ClarifyAnswerQueries } from '@/modules/collaboration/public/queries'
+import type {
+  ClarifyAnswerQueries,
+  ReviewFeedbackSourceQueries,
+} from '@/modules/collaboration/public/queries'
 import type { TaskNodeOutputReads, TaskNodeRunReads } from '@/modules/task-execution/public/types'
 import type { NodeRunPromptReader } from '@/modules/task-execution/public/queries'
 import type { SystemAgentRunFamily } from '@/modules/task-execution/public/participants'
@@ -69,8 +72,11 @@ export { composeMemoryCatalogOperations, type MemoryCatalogTestHooks, type Memor
 export function composeMemoryDistillQueries(
   db: PersistenceDb,
   clarifyAnswers: ClarifyAnswerQueries,
+  reviewFeedbackSources: ReviewFeedbackSourceQueries,
 ) {
-  return createMemoryDistillQueries(new DrizzleMemoryDistillReadStore(db, clarifyAnswers))
+  return createMemoryDistillQueries(
+    new DrizzleMemoryDistillReadStore(db, clarifyAnswers, reviewFeedbackSources),
+  )
 }
 export {
   composeMemoryDistillQueries as composePostgresqlMemoryDistillQueries,
@@ -154,6 +160,8 @@ export interface MemoryCatalogBinding {
 
 export interface ComposeMemoryOperationsOptions {
   readonly clarifyAnswers: ClarifyAnswerQueries
+  /** RFC-657: Collaboration's review and feedback source reads (bootstrap builds them on the root db). */
+  readonly reviewFeedbackSources: ReviewFeedbackSourceQueries
   /** RFC-485: Task Execution's node-run and node-output reads (bootstrap builds them on the root db). */
   readonly taskNodeRuns: TaskNodeRunReads
   readonly taskNodeOutputs: TaskNodeOutputReads
@@ -193,10 +201,15 @@ export function composeMemoryOperationsFor(
 ): MemoryOperations {
   const nativeRuntimeResolver = input.runtimeProfiles
   return composeMemoryOperations({
-    readStore: new DrizzleMemoryDistillReadStore(input.db, input.clarifyAnswers),
+    readStore: new DrizzleMemoryDistillReadStore(
+      input.db,
+      input.clarifyAnswers,
+      input.reviewFeedbackSources,
+    ),
     workStore: new DrizzleMemoryDistillWorkStore(
       input.db,
       input.clarifyAnswers,
+      input.reviewFeedbackSources,
       input.taskNodeRuns,
       input.taskNodeOutputs,
       input.taskKnowledge,

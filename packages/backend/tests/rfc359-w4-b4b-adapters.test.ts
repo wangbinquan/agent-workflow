@@ -23,6 +23,7 @@ import { createWebhookDispatchPersistence } from '@/modules/integration/infrastr
 import { ConflictError } from '@/platform/errors/domainErrors'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createTaskTriggerQueries } from '@/modules/task-execution/infrastructure/taskTriggerQueries'
+import { createTaskMembershipProbe } from '@/modules/collaboration/infrastructure/taskMembershipProbe'
 
 const SNAPSHOT = '{"$schema_version":2,"inputs":[],"nodes":[],"edges":[]}'
 
@@ -285,7 +286,11 @@ describeEachProvider('RFC-359 W4-B4b —— 投递审计读模型', (harness) =>
     ] as const) {
       await seedDelivery(db, endpointId, { repoPath, receivedAt, eventType: 'push' })
     }
-    const queries = createWebhookDeliveryQueries(db, createTaskTriggerQueries(db))
+    const queries = createWebhookDeliveryQueries(
+      db,
+      createTaskTriggerQueries(db),
+      createTaskMembershipProbe(db),
+    )
     const page = await queries.page({ endpointId, page: 1, limit: 2 })
     expect(typeof page.total).toBe('number')
     expect(page).toMatchObject({ total: 4, page: 1, pageCount: 2 })

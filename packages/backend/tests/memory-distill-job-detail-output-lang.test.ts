@@ -18,12 +18,16 @@ import { eq } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { composeMemoryDistillQueries } from '../src/modules/memory/composition'
-import { createClarifyAnswerQueries } from '@/modules/collaboration/composition'
+import {
+  createClarifyAnswerQueries,
+  createReviewFeedbackSourceQueries,
+} from '@/modules/collaboration/composition'
 
 function getDistillJobDetail(db: PersistenceDb, jobId: string) {
   return composeMemoryDistillQueries(
     db,
     createClarifyAnswerQueries(db, taskExecutionParticipants),
+    createReviewFeedbackSourceQueries(db),
   ).getJobDetail(jobId)
 }
 

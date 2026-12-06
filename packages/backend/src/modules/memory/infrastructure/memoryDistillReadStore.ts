@@ -1,8 +1,11 @@
 // RFC-359 W4-B4 —— 记忆蒸馏读存储：一份实现，两个 provider 共用。
 
-import type { ClarifyAnswerQueries } from '@/modules/collaboration/public/queries'
+import type {
+  ClarifyAnswerQueries,
+  ReviewFeedbackSourceQueries,
+} from '@/modules/collaboration/public/queries'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { and, asc, eq, inArray } from 'drizzle-orm'
+import { and, asc, eq } from 'drizzle-orm'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { MemoryDistillReadStore } from '../application/ports/distillReadStore'
@@ -28,6 +31,8 @@ export class DrizzleMemoryDistillReadStore implements MemoryDistillReadStore {
   constructor(
     private readonly db: PersistenceDb,
     private readonly clarifyAnswers: ClarifyAnswerQueries,
+    /** RFC-657: collaboration's review and feedback source reads (bootstrap builds them on the root db). */
+    private readonly reviewFeedbackSources: ReviewFeedbackSourceQueries,
   ) {}
 
   async findJob(jobId: string) {
@@ -75,26 +80,11 @@ export class DrizzleMemoryDistillReadStore implements MemoryDistillReadStore {
   }
 
   async listReviewSources(ids: readonly string[]) {
-    if (ids.length === 0) return []
-    const { docVersions } = tablesOf(this.db)
-    return await this.db
-      .select({
-        id: docVersions.id,
-        taskId: docVersions.taskId,
-        decision: docVersions.decision,
-        versionIndex: docVersions.versionIndex,
-      })
-      .from(docVersions)
-      .where(inArray(docVersions.id, [...ids]))
+    return this.reviewFeedbackSources.listReviewDocuments(ids)
   }
 
   async listFeedbackSources(ids: readonly string[]) {
-    if (ids.length === 0) return []
-    const { taskFeedback } = tablesOf(this.db)
-    return await this.db
-      .select({ id: taskFeedback.id, taskId: taskFeedback.taskId, bodyMd: taskFeedback.bodyMd })
-      .from(taskFeedback)
-      .where(inArray(taskFeedback.id, [...ids]))
+    return this.reviewFeedbackSources.listFeedback(ids)
   }
 
   async listCandidates(jobId: string) {

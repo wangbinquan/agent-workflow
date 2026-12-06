@@ -73,7 +73,10 @@ import type { PostgresqlDatabaseClient } from '@/platform/persistence/postgresql
 import type { DaemonTaskExecutionModules } from '@/bootstrap/daemonModules/taskExecution'
 import { describeEachProvider } from './helpers/eachProvider'
 import { DESIGNER, freshTaskId, seedTask } from './helpers/questionDispatchFixture'
-import { createClarifyAnswerQueries } from '@/modules/collaboration/composition'
+import {
+  createClarifyAnswerQueries,
+  createReviewFeedbackSourceQueries,
+} from '@/modules/collaboration/composition'
 import { composeMemoryInjectionQueriesFor } from '@/modules/memory/composition'
 import { taskKnowledgeQueriesFor } from './helpers/taskKnowledge'
 import { createRepositoryIdentityQueries } from '@/modules/source-control/infrastructure/repositoryIdentityQueries'
@@ -90,6 +93,7 @@ function composeCapabilities(db: PersistenceDb, appHome: string) {
     taskNodeOutputs: createNodeOutputQueries(db),
     taskKnowledge: taskKnowledgeQueriesFor(db),
     clarifyAnswers: createClarifyAnswerQueries(db, taskExecutionParticipants),
+    reviewFeedbackSources: createReviewFeedbackSourceQueries(db),
     systemAgentBinding: memorySystemAgentBindingForTest(),
     runtimeProfiles: runtimeManagementDistillRuntimes(db),
     distillPolicy: defaultDistillPolicy,
