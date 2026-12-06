@@ -20,11 +20,6 @@ export interface GateContinuationPreDrivePersistence {
     readonly token: OwnershipToken
   }): Promise<GateContinuationInspection>
 
-  hasUndispatchedClarifyWork(input: {
-    readonly taskId: string
-    readonly originNodeRunId: string
-  }): Promise<boolean>
-
   releaseClarifyForRetry(input: {
     readonly taskId: string
     readonly intentId: string

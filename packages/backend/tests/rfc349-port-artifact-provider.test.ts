@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { and, eq } from 'drizzle-orm'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { createTaskExecutionReadModels } from '@/modules/task-execution/infrastructure/taskExecutionReadModels'
@@ -40,9 +41,26 @@ describeEachProvider('RFC-349 port-artifact provider cutover', (h) => {
       startedAt: 1,
     })
   }
+  // RFC-654: the membership probe is collaboration's (`taskCollab.ts` `hasMembership`). This file sits in the pure
+  // in-memory batch pool, so instead of importing collaboration's composition (whose module graph holds mutable
+  // singletons) it runs the same one-row query here; the statement counts below include it.
+  const members = {
+    async hasMembership(taskId: string, userId: string) {
+      const { taskCollaborators } = tablesOf(h.db)
+      const rows = await h.db
+        .select()
+        .from(taskCollaborators)
+        .where(and(eq(taskCollaborators.taskId, taskId), eq(taskCollaborators.userId, userId)))
+        .limit(1)
+      return rows.length > 0
+    },
+  }
   const fixture = () => {
     const recording = h.recordStatements()
-    return { reads: createTaskExecutionReadModels(h.db), executions: recording.statements }
+    return {
+      reads: createTaskExecutionReadModels(h.db, members),
+      executions: recording.statements,
+    }
   }
   test('Selected provider freezes visibility, run ownership, output and repo prefix in one closed result', async () => {
     await parent('task-1', 'owner-1')

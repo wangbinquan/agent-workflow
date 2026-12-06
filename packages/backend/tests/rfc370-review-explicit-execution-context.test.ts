@@ -153,7 +153,7 @@ async function seedClaimedReviewTask(db: PersistenceDb) {
     terminalWorkspacePrune: neverPruneTerminalWorkspaces,
     humanGateOpen: composeHumanGateOpenParticipantFactory(),
     historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-    recoveryHumanGates: o2Ports(db).collaborationReads.recovery,
+    collaborationReads: o2Ports(db).collaborationReads,
   })
   const module = createProviderTaskExecutionModule({
     daemonGeneration: `gen-${ulid()}`,

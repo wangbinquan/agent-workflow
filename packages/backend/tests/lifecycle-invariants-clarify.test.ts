@@ -128,7 +128,7 @@ describeEachProvider(
           terminalWorkspacePrune: neverPruneTerminalWorkspaces,
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
-          recoveryHumanGates: o2Ports(h.db).collaborationReads.recovery,
+          collaborationReads: o2Ports(h.db).collaborationReads,
         }).recoveryAdministration,
         scope: { taskId: h.taskId },
       })
@@ -145,7 +145,7 @@ describeEachProvider(
           terminalWorkspacePrune: neverPruneTerminalWorkspaces,
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
-          recoveryHumanGates: o2Ports(h.db).collaborationReads.recovery,
+          collaborationReads: o2Ports(h.db).collaborationReads,
         }).recoveryAdministration,
         scope: { taskId: h.taskId },
       })
@@ -165,7 +165,7 @@ describeEachProvider(
           terminalWorkspacePrune: neverPruneTerminalWorkspaces,
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
-          recoveryHumanGates: o2Ports(h.db).collaborationReads.recovery,
+          collaborationReads: o2Ports(h.db).collaborationReads,
         }).recoveryAdministration,
         scope: { taskId: h.taskId },
       })
@@ -186,7 +186,7 @@ describeEachProvider(
           terminalWorkspacePrune: neverPruneTerminalWorkspaces,
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
-          recoveryHumanGates: o2Ports(h.db).collaborationReads.recovery,
+          collaborationReads: o2Ports(h.db).collaborationReads,
         }).recoveryAdministration,
         scope: { taskId: h.taskId },
       })
@@ -213,7 +213,7 @@ describeEachProvider(
           terminalWorkspacePrune: neverPruneTerminalWorkspaces,
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
-          recoveryHumanGates: o2Ports(h.db).collaborationReads.recovery,
+          collaborationReads: o2Ports(h.db).collaborationReads,
         }).recoveryAdministration,
         scope: { taskId: h.taskId },
       })
@@ -230,7 +230,7 @@ describeEachProvider(
           terminalWorkspacePrune: neverPruneTerminalWorkspaces,
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
-          recoveryHumanGates: o2Ports(h.db).collaborationReads.recovery,
+          collaborationReads: o2Ports(h.db).collaborationReads,
         }).recoveryAdministration,
         scope: { taskId: h.taskId },
       })
@@ -242,7 +242,7 @@ describeEachProvider(
           terminalWorkspacePrune: neverPruneTerminalWorkspaces,
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
-          recoveryHumanGates: o2Ports(h.db).collaborationReads.recovery,
+          collaborationReads: o2Ports(h.db).collaborationReads,
         }).recoveryAdministration,
         scope: { taskId: h.taskId },
       })

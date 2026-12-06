@@ -218,6 +218,7 @@ describeEachProvider('RFC-370 selected archive content', (harness) => {
           snapshots++
           return reader.load(tx, taskIds)
         },
+        deleteFeedback: (tx, taskIds) => reader.deleteFeedback(tx, taskIds),
       },
       { content: store.content },
     )

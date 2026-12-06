@@ -1,7 +1,7 @@
 import type { HumanGateOpenParticipantFactory } from '../application/ports/humanGateOpenFactory'
 import type { ContentStore } from '@/platform/content/contentStore'
 import type { HistoryRestrictionPort } from '@/platform/contracts/historyRestriction'
-import type { TaskRecoveryHumanGateFactsPort } from './required-ports'
+import type { TaskCollaborationReadPorts } from './required-ports'
 import { createRunSelectionReader } from '../infrastructure/runSelection/table/reader'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { WorkspacePresenceQueries } from '@/modules/source-control/public/queries'
@@ -48,7 +48,8 @@ export interface TaskExecutionPersistenceDependencies {
   readonly humanGateOpen: HumanGateOpenParticipantFactory
   readonly historyRestrictions: HistoryRestrictionPort
   readonly content?: Pick<ContentStore, 'read'>
-  readonly recoveryHumanGates?: TaskRecoveryHumanGateFactsPort
+  /** RFC-654: collaboration's read ports (human-gate facts and membership), required: there is no fallback for either. */
+  readonly collaborationReads: TaskCollaborationReadPorts
   /** RFC-526: the deployment's workspace presence (required; only a revival of a terminal task consults it). */
   readonly workspacePresence: WorkspacePresenceQueries
   /** RFC-534: the session's terminal workspace prune policy (required; the maintenance worker hands the never-prune one). */
@@ -81,7 +82,7 @@ export function createTaskExecutionPersistence(
   })
   return Object.freeze({
     selection: createRunSelectionReader(db),
-    drive: new DrizzleTaskEngineApplicationPersistence(db),
+    drive: new DrizzleTaskEngineApplicationPersistence(db, dependencies.collaborationReads.members),
     ownership: new DrizzleTaskOwnershipPersistence(db),
     intents: new DrizzleTaskExecutionIntentPersistence(db),
     effects,
@@ -101,11 +102,15 @@ export function createTaskExecutionPersistence(
     recovery: new DrizzleTaskExecutionRecoveryPersistence(db),
     humanGateDecisions: new DatabaseTaskDecisionPersistence(databaseSessionFor(db)),
     humanGateLifecycle,
-    reads: createTaskExecutionReadModels(db, dependencies.content),
+    reads: createTaskExecutionReadModels(
+      db,
+      dependencies.collaborationReads.members,
+      dependencies.content,
+    ),
     recoveryAdministration: createTaskRecoveryAdministration(
       db,
       runtimeLifecycle,
-      dependencies.recoveryHumanGates,
+      dependencies.collaborationReads.recovery,
     ),
     shutdown: new DrizzleTaskExecutionShutdownOperations(db),
     runtimeSessionCapture: createRuntimeSessionCapturePersistence(db),

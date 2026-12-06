@@ -1,12 +1,14 @@
 import type { PersistenceTx } from '@/platform/persistence/persistenceDb'
+import type { HumanGatePersistenceParticipantInTx } from '@/modules/task-execution/public/participants'
 import { DatabaseHumanGateOperationJournal } from './humanGateOperationJournal'
 import { DatabaseHumanGateOpenParticipantInTx } from './humanGateOpenParticipant'
 
 /** One journal per task lifecycle persistence; participants stay inside its transaction. */
 export function createHumanGateOpenParticipantScope(input: {
-  readonly taskPersistenceInTransaction: ConstructorParameters<
-    typeof DatabaseHumanGateOperationJournal
-  >[0]
+  // RFC-654: the journal takes its task lock and the projection its gate-opened text event from this participant.
+  readonly taskPersistenceInTransaction: (
+    tx: PersistenceTx,
+  ) => Pick<HumanGatePersistenceParticipantInTx, 'lockTask' | 'appendTextEvent'>
   readonly historyRestrictions: ConstructorParameters<typeof DatabaseHumanGateOperationJournal>[1]
 }) {
   const journal = new DatabaseHumanGateOperationJournal(
@@ -33,6 +35,7 @@ export function createHumanGateOpenParticipantScope(input: {
         participants.consumedInputs,
         participants.nodeRuns,
         input.historyRestrictions,
+        input.taskPersistenceInTransaction(tx),
       ),
   }
 }

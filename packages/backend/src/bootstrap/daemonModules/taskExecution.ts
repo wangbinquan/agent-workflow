@@ -226,7 +226,7 @@ export function composeDaemonTaskExecutionModules<P extends DatabaseProvider>(
     content: input.content,
     historyRestrictions: input.historyRestrictions,
     humanGateOpen: closure.humanGateOpen,
-    recoveryHumanGates: closure.collaborationReads.recovery,
+    collaborationReads: closure.collaborationReads,
     workspacePresence: observation.workspacePresence,
     terminalWorkspacePrune: input.terminalWorkspacePrune,
   })

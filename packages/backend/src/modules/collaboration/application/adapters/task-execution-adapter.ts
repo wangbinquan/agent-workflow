@@ -1,14 +1,22 @@
 import type {
   TaskArchiveCollaborationSectionsPort,
   TaskRecoveryHumanGateFactsPort,
+  TaskMembershipFactsPort,
   TaskNodeRunClarifyNavPort,
 } from '@/modules/task-execution/composition/required-ports'
-import type { RecoveryHumanGateFacts, NodeRunClarifyNav } from '../ports/taskCollaborationReads'
+import type {
+  RecoveryHumanGateFacts,
+  TaskMembershipFacts,
+  NodeRunClarifyNav,
+} from '../ports/taskCollaborationReads'
 
 export function composeTaskArchiveCollaborationSectionsPort(
   source: TaskArchiveCollaborationSectionsPort,
 ): TaskArchiveCollaborationSectionsPort {
-  return { load: (tx, taskIds) => source.load(tx, taskIds) }
+  return {
+    load: (tx, taskIds) => source.load(tx, taskIds),
+    deleteFeedback: (tx, taskIds) => source.deleteFeedback(tx, taskIds),
+  }
 }
 
 export function composeTaskRecoveryHumanGateFactsPort(
@@ -18,6 +26,19 @@ export function composeTaskRecoveryHumanGateFactsPort(
     designerParkEntries: (taskId) => source.designerParkEntries(taskId),
     lifecycleClarifyRounds: (taskIds) => source.lifecycleClarifyRounds(taskIds),
     hasOpenClarifyRound: (taskId) => source.hasOpenClarifyRound(taskId),
+    lifecycleDocumentVersions: (taskIds) => source.lifecycleDocumentVersions(taskIds),
+    lifecycleQuestions: (taskIds) => source.lifecycleQuestions(taskIds),
+    hasPendingDocVersion: (taskId) => source.hasPendingDocVersion(taskId),
+    committedDecisionTimes: (taskIds) => source.committedDecisionTimes(taskIds),
+  }
+}
+
+export function composeTaskMembershipFactsPort(
+  source: TaskMembershipFacts,
+): TaskMembershipFactsPort {
+  return {
+    hasMembership: (taskId, userId) => source.hasMembership(taskId, userId),
+    taskMembers: (taskId) => source.taskMembers(taskId),
   }
 }
 

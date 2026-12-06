@@ -152,7 +152,7 @@ describeEachProvider('RFC-395 II-a A2 checkpoint list ports', (harness) => {
             terminalWorkspacePrune: neverPruneTerminalWorkspaces,
             humanGateOpen: composeHumanGateOpenParticipantFactory(),
             historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
-            recoveryHumanGates: o2Ports(harness.db).collaborationReads.recovery,
+            collaborationReads: o2Ports(harness.db).collaborationReads,
           }),
         }),
         emptyTreeRun,
@@ -187,7 +187,10 @@ describeEachProvider('RFC-395 II-a A2 checkpoint list ports', (harness) => {
         iteration: 0,
       })
       expect(resumed!.previous!.checkpoints).toEqual(expected)
-      const drive = (await new DrizzleTaskEngineApplicationPersistence(harness.db).load(taskId))!
+      const drive = (await new DrizzleTaskEngineApplicationPersistence(
+        harness.db,
+        o2Ports(harness.db).collaborationReads.members,
+      ).load(taskId))!
       expect(drive.repositories.map((repo) => repo.mountPath)).toEqual([...layout.mounts])
       for (const [ordinal, repo] of drive.repositories.entries()) {
         expect(repo.ordinal).toBe(ordinal)

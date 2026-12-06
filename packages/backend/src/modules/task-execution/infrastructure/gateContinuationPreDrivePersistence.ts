@@ -1,7 +1,7 @@
 // RFC-359 W4-B1 —— 人工门 continuation 的 pre-drive 检视 / 反问重试释放：一份实现，两个 provider 共用。
 
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { and, eq, isNotNull, isNull } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 
@@ -52,26 +52,6 @@ export class DrizzleGateContinuationPreDrivePersistence implements GateContinuat
     return continuation === null
       ? { kind: 'ready' as const }
       : { kind: 'clarify' as const, continuation }
-  }
-
-  async hasUndispatchedClarifyWork(
-    input: Parameters<GateContinuationPreDrivePersistence['hasUndispatchedClarifyWork']>[0],
-  ): Promise<boolean> {
-    const { taskQuestions } = tablesOf(this.db)
-    const rows = await this.db
-      .select({ id: taskQuestions.id })
-      .from(taskQuestions)
-      .where(
-        and(
-          eq(taskQuestions.taskId, input.taskId),
-          eq(taskQuestions.originNodeRunId, input.originNodeRunId),
-          eq(taskQuestions.confirmation, 'open'),
-          isNotNull(taskQuestions.sealedAt),
-          isNull(taskQuestions.dispatchedAt),
-        ),
-      )
-      .limit(1)
-    return rows[0] !== undefined
   }
 
   async releaseClarifyForRetry(

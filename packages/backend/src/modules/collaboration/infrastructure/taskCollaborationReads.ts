@@ -2,15 +2,34 @@ import { readDispositionArchives } from '@/platform/persistence/schema/history/d
 import type { TaskExecutionParticipantBindings } from './taskExecutionParticipantBindings'
 import { readClarifyHistory } from './clarifyHistoryProjection'
 import type { TaskArchiveCollaborationSectionReader } from '../application/ports/taskArchiveSections'
-import { and, eq, inArray, ne } from 'drizzle-orm'
+import { createTaskDeletionCollaborationParticipantInTx } from './taskDeletionParticipant'
+import { and, eq, inArray, isNotNull, ne } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { first } from '@/platform/persistence/queryHelpers'
 import { chunkedAll } from '@/platform/persistence/sqlChunk'
+import { hasMembership } from './taskCollab'
 import type {
   RecoveryHumanGateFacts,
+  TaskMembershipFacts,
   NodeRunClarifyNav,
 } from '../application/ports/taskCollaborationReads'
+
+/** RFC-654: membership reads for task-execution, moved verbatim from its drive snapshot and port-artifact probe. */
+export function createTaskMembershipFacts(db: PersistenceDb): TaskMembershipFacts {
+  return {
+    hasMembership(taskId, userId) {
+      return hasMembership(db, taskId, userId)
+    },
+    async taskMembers(taskId) {
+      const { taskCollaborators } = tablesOf(db)
+      return db
+        .select({ userId: taskCollaborators.userId, role: taskCollaborators.role })
+        .from(taskCollaborators)
+        .where(eq(taskCollaborators.taskId, taskId))
+    },
+  }
+}
 
 export function createTaskRecoveryHumanGateFacts(db: PersistenceDb): RecoveryHumanGateFacts {
   return {
@@ -81,6 +100,68 @@ export function createTaskRecoveryHumanGateFacts(db: PersistenceDb): RecoveryHum
             .limit(1),
         )) !== undefined
       )
+    },
+    // RFC-654: the two lifecycle-snapshot reads and the pending-document probe, moved verbatim from task-execution's
+    // recovery operations (they read these collaboration tables directly).
+    async lifecycleDocumentVersions(taskIds) {
+      const { docVersions } = tablesOf(db)
+      return db
+        .select({
+          taskId: docVersions.taskId,
+          id: docVersions.id,
+          reviewNodeRunId: docVersions.reviewNodeRunId,
+          reviewNodeId: docVersions.reviewNodeId,
+          versionIndex: docVersions.versionIndex,
+          decision: docVersions.decision,
+        })
+        .from(docVersions)
+        .where(inArray(docVersions.taskId, [...taskIds]))
+    },
+    async lifecycleQuestions(taskIds) {
+      const { taskQuestions } = tablesOf(db)
+      return db
+        .select({
+          taskId: taskQuestions.taskId,
+          originNodeRunId: taskQuestions.originNodeRunId,
+          sourceKind: taskQuestions.sourceKind,
+          roleKind: taskQuestions.roleKind,
+          confirmation: taskQuestions.confirmation,
+          dispatchedAt: taskQuestions.dispatchedAt,
+          triggerRunId: taskQuestions.triggerRunId,
+          defaultTargetNodeId: taskQuestions.defaultTargetNodeId,
+          overrideTargetNodeId: taskQuestions.overrideTargetNodeId,
+        })
+        .from(taskQuestions)
+        .where(inArray(taskQuestions.taskId, [...taskIds]))
+    },
+    async hasPendingDocVersion(taskId) {
+      const { docVersions } = tablesOf(db)
+      return (
+        (await first(
+          db
+            .select({ id: docVersions.id })
+            .from(docVersions)
+            .where(and(eq(docVersions.taskId, taskId), eq(docVersions.decision, 'pending')))
+            .limit(1),
+        )) !== undefined
+      )
+    },
+    // RFC-654: moved verbatim from task-execution's idle-timeout persistence; the caller chunks the task ids.
+    async committedDecisionTimes(taskIds) {
+      const { collaborationGateOperations } = tablesOf(db)
+      return db
+        .select({
+          taskId: collaborationGateOperations.taskId,
+          committedAt: collaborationGateOperations.committedAt,
+        })
+        .from(collaborationGateOperations)
+        .where(
+          and(
+            inArray(collaborationGateOperations.taskId, [...taskIds]),
+            eq(collaborationGateOperations.operationKind, 'decide'),
+            isNotNull(collaborationGateOperations.committedAt),
+          ),
+        )
     },
   }
 }
@@ -205,6 +286,10 @@ export function createTaskArchiveCollaborationSectionReader(
           ),
         },
       }
+    },
+    // RFC-654: the same feedback delete as the task deletion's collaboration half (RFC-476).
+    async deleteFeedback(tx, taskIds) {
+      await createTaskDeletionCollaborationParticipantInTx(tx).deleteFeedback(taskIds)
     },
   }
 }

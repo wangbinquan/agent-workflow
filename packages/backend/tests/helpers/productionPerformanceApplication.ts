@@ -59,7 +59,7 @@ import { createTaskStatusCounts } from '@/modules/task-execution/composition'
 import { composeTaskCatalog } from '@/modules/task-catalog/composition'
 import { composeTaskExecutionCatalogSources } from '@/modules/task-execution/composition/taskCatalogSources'
 import { composeWorkgroupTaskRoomTaskParticipantFactory } from '@/modules/task-execution/composition/workgroupTaskRoomTask'
-import { createTaskExecutionReadModels } from '@/modules/task-execution/infrastructure/taskExecutionReadModels'
+import { createTaskExecutionOwnReadModels } from '@/modules/task-execution/infrastructure/taskExecutionReadModels'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { mountCachedRepoRoutes } from '@/modules/source-control/inbound/http/cachedRepoRoutes'
 import {
@@ -184,7 +184,7 @@ export async function createProductionPerformanceApplication(
     withO2Closure({
       db,
       appHome,
-      taskExecutionReadModels: createTaskExecutionReadModels(db),
+      taskExecutionReadModels: createTaskExecutionOwnReadModels(db),
       reviewDecisions: createReviewDecisionCommand(withO2Closure({ db, appHome })),
       questionDispatches: createQuestionDispatchCommand(db, o2Ports(db).taskLock, {
         taskExecutionParticipants,

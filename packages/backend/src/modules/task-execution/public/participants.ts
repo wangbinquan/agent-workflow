@@ -49,7 +49,6 @@ import {
 } from '../domain/codeHostRecovery'
 import {
   humanGateNodeProjectionFence as humanGateNodeProjectionFenceInternal,
-  isLegacyTaskGateContinuationPayload as isLegacyTaskGateContinuationPayloadInternal,
   type HumanGateContinuationLineage,
   type HumanGateNodeProjectionFence,
   type HumanGateWorkspaceRollbackRef,
@@ -191,7 +190,6 @@ export const withTaskExecutionWrite = withTaskExecutionWriteInternal
 // adapter, so lifecycle.ts can consume the remaining participant aggregate
 // without creating a value cycle.
 export const humanGateNodeProjectionFence = humanGateNodeProjectionFenceInternal
-export const isLegacyTaskGateContinuationPayload = isLegacyTaskGateContinuationPayloadInternal
 export const buildCodeHostRecoveryDescriptor = buildCodeHostRecoveryDescriptorInternal
 export const classifyCodeHostProbeResponse = classifyCodeHostProbeResponseInternal
 export const codeHostRecoveryBaseUrlDigest = codeHostRecoveryBaseUrlDigestInternal

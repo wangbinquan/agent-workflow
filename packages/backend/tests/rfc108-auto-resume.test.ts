@@ -82,7 +82,7 @@ describeEachProvider('RFC-108 T18 — boot auto-resume', (harness) => {
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-      recoveryHumanGates: o2Ports(db).collaborationReads.recovery,
+      collaborationReads: o2Ports(db).collaborationReads,
     }).recoveryAdministration
     const resumedCalls: string[] = []
     const res = await autoResumeInterruptedTasks({
@@ -118,7 +118,7 @@ describeEachProvider('RFC-108 T18 — boot auto-resume', (harness) => {
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-      recoveryHumanGates: o2Ports(db).collaborationReads.recovery,
+      collaborationReads: o2Ports(db).collaborationReads,
     }).recoveryAdministration
     const res = await autoResumeInterruptedTasks({
       operations,
@@ -140,7 +140,7 @@ describeEachProvider('RFC-108 T18 — boot auto-resume', (harness) => {
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-      recoveryHumanGates: o2Ports(db).collaborationReads.recovery,
+      collaborationReads: o2Ports(db).collaborationReads,
     }).recoveryAdministration
     // Trip the breaker for `a` (4 attempts > maxPerWindow 3 → suspended).
     for (let i = 0; i < 4; i++) {
@@ -172,7 +172,7 @@ describeEachProvider('RFC-108 T18 — boot auto-resume', (harness) => {
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-      recoveryHumanGates: o2Ports(db).collaborationReads.recovery,
+      collaborationReads: o2Ports(db).collaborationReads,
     }).recoveryAdministration
     const res = await autoResumeInterruptedTasks({
       operations,

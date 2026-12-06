@@ -369,7 +369,7 @@ describeEachProvider('RFC-482 —— 持久化包的指令读取', (harness) => 
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-      recoveryHumanGates: o2Ports(db).collaborationReads.recovery,
+      collaborationReads: o2Ports(db).collaborationReads,
     })
     expect(await bundle.clarifyDirectives.get(taskId, 'asker')).toBeUndefined()
     await createTaskClarifyDirectivePersistence(db).set(taskId, 'asker', 'stop', 'u1', null, 1)

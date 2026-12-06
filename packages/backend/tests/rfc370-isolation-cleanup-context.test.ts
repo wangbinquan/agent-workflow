@@ -110,7 +110,7 @@ async function seedClaimedTask(db: PersistenceDb) {
     terminalWorkspacePrune: neverPruneTerminalWorkspaces,
     humanGateOpen: composeHumanGateOpenParticipantFactory(),
     historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-    recoveryHumanGates: o2Ports(db).collaborationReads.recovery,
+    collaborationReads: o2Ports(db).collaborationReads,
   })
   const module = createProviderTaskExecutionModule({
     daemonGeneration: `gen-${ulid()}`,
@@ -174,6 +174,7 @@ describeEachProvider(
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
+        collaborationReads: o2Ports(harness.db).collaborationReads,
         intentId: seeded.intentId,
         token: seeded.token,
         db: harness.db,

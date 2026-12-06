@@ -7,6 +7,7 @@ import {
 import {
   composeHumanGateTaskLockPort,
   createConsumedInputsParticipantInTx,
+  createHumanGatePersistenceParticipantInTx,
 } from '@/modules/task-execution/composition'
 // RFC-359 W6-T25 收尾 —— 剩下的逐行 INSERT 热路径改按批，判据是**语句数**。
 //
@@ -521,6 +522,7 @@ describeEachProvider('RFC-359 W6-T25 收尾 —— 逐行 INSERT 热路径的语
         createConsumedInputsParticipantInTx(),
         createNodeRunQueries(tx),
         epoch2RuntimeTestPorts(tx).historyRestrictions,
+        createHumanGatePersistenceParticipantInTx(tx),
       ).consumePreparedGateTx({
         prepared: preparedHumanGateRef(prepared),
         taskRevision: 1,

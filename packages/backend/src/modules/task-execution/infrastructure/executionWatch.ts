@@ -15,7 +15,7 @@
 // shared only.
 import { isTerminalTaskStatus, type TaskStatus } from '@agent-workflow/shared'
 import type { TaskStatusProjectionReadModel } from '../public/types'
-import { createTaskExecutionReadModels } from './taskExecutionReadModels'
+import { createTaskExecutionOwnReadModels } from './taskExecutionReadModels'
 import { startInterval } from '@/platform/background/intervalTimer'
 
 export type TerminalWatchResult =
@@ -25,12 +25,12 @@ export type TerminalWatchResult =
 
 type Resolver = (r: TerminalWatchResult) => void
 
-type LegacySqliteTaskStatusSource = Parameters<typeof createTaskExecutionReadModels>[0]
+type LegacySqliteTaskStatusSource = Parameters<typeof createTaskExecutionOwnReadModels>[0]
 
 function statusReader(
   source: TaskStatusProjectionReadModel | LegacySqliteTaskStatusSource,
 ): TaskStatusProjectionReadModel {
-  return 'find' in source ? source : createTaskExecutionReadModels(source).statusProjection
+  return 'find' in source ? source : createTaskExecutionOwnReadModels(source).statusProjection
 }
 
 async function readTerminal(

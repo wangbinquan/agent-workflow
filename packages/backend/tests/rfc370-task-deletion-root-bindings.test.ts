@@ -110,6 +110,7 @@ test('both real boot recovery calls retain db and default store before the whole
       'taskExecutionProvider.executionPermits',
       'undefined',
       'input.taskDeletionEffects',
+      'createTaskDeletionCollaborationParticipantInTx',
       'statistics.deletion',
     ])
   }

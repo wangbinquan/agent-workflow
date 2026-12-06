@@ -55,7 +55,10 @@ import { createTaskExecutionPersistence } from '@/modules/task-execution/composi
 import { createOrRebuildWrapperIso } from '@/modules/task-execution/engine/kernel/wrapperIsolation'
 import { createIsolationMechanicsPorts } from '@/modules/task-execution/composition/isolationMechanicsBinding'
 import { prepareResumeTaskProjection } from '@/modules/task-execution/infrastructure/childTaskLifecycleParticipant'
-import { createTaskExecutionReadModels } from '@/modules/task-execution/infrastructure/taskExecutionReadModels'
+import {
+  createTaskExecutionOwnReadModels,
+  createTaskExecutionReadModels,
+} from '@/modules/task-execution/infrastructure/taskExecutionReadModels'
 import { taskDiffProjection } from '@/modules/task-execution/infrastructure/taskRouteOperations'
 import { DrizzleTerminalMaintenancePersistence } from '@/modules/task-execution/infrastructure/terminalMaintenancePersistence'
 import { buildNarrativeInput } from '@/modules/workspace-insight/application/changeNarrative'
@@ -211,7 +214,7 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
         })
       }
       writeCallChain(task.worktreePath)
-      const readModel = createTaskExecutionReadModels(harness.db).callGraphWorkspace
+      const readModel = createTaskExecutionOwnReadModels(harness.db).callGraphWorkspace
       const workspace = (await readModel.find(legacyId))!
       expect(workspace.repos.map((repo) => repo.mountPath)).toEqual([''])
       // The port also allows repos: []; retain the same fallback for such callers.
@@ -290,7 +293,7 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
             terminalWorkspacePrune: neverPruneTerminalWorkspaces,
             humanGateOpen: composeHumanGateOpenParticipantFactory(),
             historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
-            recoveryHumanGates: o2Ports(harness.db).collaborationReads.recovery,
+            collaborationReads: o2Ports(harness.db).collaborationReads,
           }),
         })
         const runId = ulid()
@@ -485,7 +488,7 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
 
         // Call-chain expansion + non-scalar mount-prefix enforcement.
         for (const repo of task.repos) writeCallChain(repo.worktreePath)
-        const readModel = createTaskExecutionReadModels(harness.db).callGraphWorkspace
+        const readModel = createTaskExecutionOwnReadModels(harness.db).callGraphWorkspace
         for (const mount of shape.mounts) {
           const prefix = shape.scalar ? '' : `${mount}/`
           const targets = await getCallTargets(readModel, task.id, `${prefix}src/A.java#A.run`)
@@ -583,7 +586,10 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
           content: 'notes.md',
           kind: 'path<md>',
         })
-        const found = await createTaskExecutionReadModels(harness.db).portArtifacts.find({
+        const found = await createTaskExecutionReadModels(
+          harness.db,
+          o2Ports(harness.db).collaborationReads.members,
+        ).portArtifacts.find({
           taskId: task.id,
           nodeRunId: outputRunId,
           portName: 'result',
@@ -643,7 +649,7 @@ describeEachProvider('single non-root member workspace regression', (harness) =>
             terminalWorkspacePrune: neverPruneTerminalWorkspaces,
             humanGateOpen: composeHumanGateOpenParticipantFactory(),
             historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
-            recoveryHumanGates: o2Ports(harness.db).collaborationReads.recovery,
+            collaborationReads: o2Ports(harness.db).collaborationReads,
           }),
           log,
           workspacePresence: { exists: async (path: string) => existsSync(path) },

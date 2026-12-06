@@ -1,3 +1,4 @@
+import { o2Ports } from './helpers/o2Closure'
 import { testExecutionPermits } from './helpers/executionPermits'
 const { getTaskQuestionWriteSem } = testExecutionPermits
 import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
@@ -323,6 +324,7 @@ describeEachProvider('RFC-333 clarify decision transaction', (harness) => {
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
+        collaborationReads: o2Ports(db).collaborationReads,
         intentId: intent.id,
         token: claimed.token,
         db,
@@ -335,6 +337,7 @@ describeEachProvider('RFC-333 clarify decision transaction', (harness) => {
         workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
+        collaborationReads: o2Ports(db).collaborationReads,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
       }),
       ...composeGateContinuationSupport({
@@ -409,6 +412,7 @@ describeEachProvider('RFC-333 clarify decision transaction', (harness) => {
         workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
+        collaborationReads: o2Ports(db).collaborationReads,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
       }),
       ...composeGateContinuationSupport({
@@ -428,6 +432,7 @@ describeEachProvider('RFC-333 clarify decision transaction', (harness) => {
           terminalWorkspacePrune: neverPruneTerminalWorkspaces,
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
+          collaborationReads: o2Ports(db).collaborationReads,
           intentId: intent.id,
           token: claimed.token,
           db,

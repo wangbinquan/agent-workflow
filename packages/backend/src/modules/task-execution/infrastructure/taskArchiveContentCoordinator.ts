@@ -564,6 +564,7 @@ export const ARCHIVE_EXEMPT_TABLES: readonly string[] = ['runtime_session_leases
  */
 async function finalizeDatabase(
   db: PersistenceDb,
+  collaboration: TaskArchiveCollaborationSectionsPort,
   rootTaskId: string,
   taskIds: readonly string[],
   claim: TerminalMaintenanceClaim,
@@ -586,10 +587,9 @@ async function finalizeDatabase(
         await publications.release(tx, { owner, scope: taskId }, now)
     for (let offset = 0; offset < expectedIds.length; offset += SQL_IN_CHUNK) {
       const chunk = expectedIds.slice(offset, offset + SQL_IN_CHUNK)
-      const { taskFeedback } = tablesOf(tx)
       const { tasks } = tablesOf(tx)
-      // `task_feedback` 不是 FK 级联后代，显式先删；`tasks` 的删除带走其余级联族。
-      await tx.delete(taskFeedback).where(inArray(taskFeedback.taskId, chunk))
+      // `task_feedback` 不是 FK 级联后代，由 collaboration 显式先删（RFC-654）；`tasks` 的删除带走其余级联族。
+      await collaboration.deleteFeedback(tx, chunk)
       await tx.delete(tasks).where(inArray(tasks.id, chunk))
     }
     return await transitionTerminalMaintenanceClaimTx(tx, { claim, to: 'db-finalized', now })
@@ -690,6 +690,7 @@ async function archiveClaimed(
   const ioClaim = await maintenance.transition({ claim: initialClaim, to: 'io-complete', now })
   const finalized = await finalizeDatabase(
     db,
+    collaboration,
     rootTaskId,
     taskIds,
     ioClaim,
@@ -860,6 +861,7 @@ async function recoverClaimedArchives(
       claim = rootExists
         ? await finalizeDatabase(
             db,
+            collaboration,
             item.rootTaskId,
             members,
             claim,

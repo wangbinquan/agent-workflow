@@ -22,6 +22,7 @@ import {
 import { databaseSessionFor, engineOf } from '@/platform/persistence/databaseTransaction'
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
 import type { TaskExecutionPermitRegistry } from '../application/ports/taskExecutionPermits'
+import type { TaskDeletionCollaborationInTx } from '../application/ports/taskDeletionCollaboration'
 import type { TaskDeletionObservationPort } from '../application/ports/taskStatisticsProjection'
 import { ConflictError } from '@/platform/errors/domainErrors'
 import { createLogger } from '@/platform/logging/logger'
@@ -193,12 +194,15 @@ async function finalizeDeleteRowsTx(input: {
   readonly rootTaskId: string
   readonly members: readonly MaintenanceMemberSnapshot[]
   readonly plan: DeleteCleanupPlanV2
+  /** RFC-654: the deletion's collaboration half (RFC-476's participant), bound to this transaction. */
+  readonly collaboration: TaskDeletionCollaborationInTx
   /** RFC-633 §7.2: the run statistics projection's half of the deletion (absent: none). */
   readonly observation?: TaskDeletionObservationPort
 }): Promise<{ claim: TerminalMaintenanceClaim; audiences: readonly DeletedAudience[] }> {
   return await databaseSessionFor(input.db).transaction(async (tx) => {
-    const { taskExecutionMaintenanceClaims, taskCollaborators, taskFeedback } = tablesOf(tx)
+    const { taskExecutionMaintenanceClaims } = tablesOf(tx)
     const { tasks } = tablesOf(tx)
+    const collaboration = input.collaboration(tx)
     await engineOf(tx).lockAggregateRoot(
       tx,
       taskExecutionMaintenanceClaims,
@@ -257,10 +261,7 @@ async function finalizeDeleteRowsTx(input: {
           `task tree '${input.rootTaskId}' changed during delete recovery`,
         )
       }
-      const collaborators = await tx
-        .select({ taskId: taskCollaborators.taskId, userId: taskCollaborators.userId })
-        .from(taskCollaborators)
-        .where(inArray(taskCollaborators.taskId, cascadeIds))
+      const collaborators = await collaboration.members(cascadeIds)
       audiences = cascadeRows.map((row) => {
         const visibleUserIds = new Set<string>()
         if (row.ownerUserId !== null) visibleUserIds.add(row.ownerUserId)
@@ -269,7 +270,7 @@ async function finalizeDeleteRowsTx(input: {
         }
         return { taskId: row.id, visibleUserIds }
       })
-      await tx.delete(taskFeedback).where(inArray(taskFeedback.taskId, cascadeIds))
+      await collaboration.deleteFeedback(cascadeIds)
       // RFC-633 §7.2: the resumed deletion takes the subtree's statistics with it, in the same
       // transaction and before the task rows go (as `deleteTask` does), and marks the tasks above.
       if (input.observation !== undefined) {
@@ -319,6 +320,8 @@ export async function recoverInterruptedTaskDeletes(
   terminalMaintenance: TerminalMaintenanceStore = new DrizzleTerminalMaintenancePersistence(db),
   /** RFC-526: the deployment's deletion effects (required; the daemon gives its selection's). */
   effects: TaskDeletionEffects,
+  /** RFC-654: the deletion's collaboration half (audience snapshot, feedback rows), as the user delete takes it. */
+  collaboration: TaskDeletionCollaborationInTx,
   /** RFC-633 §7.2: the run statistics projection's half of a resumed deletion (absent: none). */
   observation?: TaskDeletionObservationPort,
 ): Promise<DeleteRecoveryResult> {
@@ -361,6 +364,7 @@ export async function recoverInterruptedTaskDeletes(
           rootTaskId: item.rootTaskId,
           members: item.members,
           plan,
+          collaboration,
           ...(observation === undefined ? {} : { observation }),
         })
         claim = finalized.claim

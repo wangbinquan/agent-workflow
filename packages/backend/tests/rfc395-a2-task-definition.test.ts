@@ -1,4 +1,5 @@
 import { createNodeRunQueries, createNodeOutputQueries } from '@/modules/task-execution/composition'
+import { o2Ports } from './helpers/o2Closure'
 import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { composeAgentLaunchResourceOperations } from '@/modules/resource-catalog/composition/agentLaunchResources'
@@ -18,7 +19,7 @@ import { resolveTaskEngineSelection } from '@/modules/task-execution/engine/task
 import { DrizzleDynamicWorkflowPersistence } from '@/modules/task-execution/infrastructure/dynamicWorkflowPersistence'
 import { createTaskDefinitionWriteParticipantInTx } from '@/modules/task-execution/infrastructure/taskDefinitionWriteParticipant'
 import { DrizzleTaskEngineApplicationPersistence } from '@/modules/task-execution/infrastructure/taskEngineApplicationPersistence'
-import { createTaskExecutionReadModels } from '@/modules/task-execution/infrastructure/taskExecutionReadModels'
+import { createTaskExecutionOwnReadModels } from '@/modules/task-execution/infrastructure/taskExecutionReadModels'
 import {
   syncWorkflow,
   type TaskWorkflowSyncDependencies,
@@ -581,8 +582,12 @@ describeEachProvider('RFC-395 II-a A2 definition writer and workgroup read port'
       )?.workgroupConfig,
     ).toEqual(expected)
     expect(
-      (await new DrizzleTaskEngineApplicationPersistence(harness.db).load(taskId))?.task
-        .workgroupConfig,
+      (
+        await new DrizzleTaskEngineApplicationPersistence(
+          harness.db,
+          o2Ports(harness.db).collaborationReads.members,
+        ).load(taskId)
+      )?.task.workgroupConfig,
     ).toEqual(expected)
     expect(
       (
@@ -596,7 +601,7 @@ describeEachProvider('RFC-395 II-a A2 definition writer and workgroup read port'
       )?.workgroupConfig,
     ).toEqual(expected)
     expect(
-      (await createTaskExecutionReadModels(harness.db).executionOutcome.find(taskId))?.task
+      (await createTaskExecutionOwnReadModels(harness.db).executionOutcome.find(taskId))?.task
         .workgroupConfig,
     ).toEqual(expected)
     await harness.session.transaction(async (tx) => {

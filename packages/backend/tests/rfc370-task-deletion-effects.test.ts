@@ -330,7 +330,7 @@ describeEachProvider('RFC-370 task deletion complete selected effects', (harness
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-      recoveryHumanGates: o2Ports(db).collaborationReads.recovery,
+      collaborationReads: o2Ports(db).collaborationReads,
     }).terminalMaintenance.listRecoverable({
       operation: 'delete',
     })
@@ -381,7 +381,7 @@ describeEachProvider('RFC-370 task deletion complete selected effects', (harness
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-        recoveryHumanGates: o2Ports(db).collaborationReads.recovery,
+        collaborationReads: o2Ports(db).collaborationReads,
       }),
       members = await persistence.terminalMaintenance.snapshotTree(taskId)
     const claim = await persistence.terminalMaintenance.claim({
@@ -402,6 +402,7 @@ describeEachProvider('RFC-370 task deletion complete selected effects', (harness
       testExecutionPermits,
       persistence.terminalMaintenance,
       chosen,
+      createTaskDeletionCollaborationParticipantInTx,
     )
     await entered.promise
     expect(await exists(db, taskId)).toBe(false)
@@ -444,7 +445,7 @@ describeEachProvider('RFC-370 task deletion complete selected effects', (harness
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-        recoveryHumanGates: o2Ports(db).collaborationReads.recovery,
+        collaborationReads: o2Ports(db).collaborationReads,
       }),
       item = (await persistence.terminalMaintenance.listRecoverable({ operation: 'delete' })).find(
         (x) => x.rootTaskId === taskId,
@@ -459,6 +460,7 @@ describeEachProvider('RFC-370 task deletion complete selected effects', (harness
         testExecutionPermits,
         persistence.terminalMaintenance,
         retry,
+        createTaskDeletionCollaborationParticipantInTx,
       ),
     ).toEqual({ completed: [taskId], cleanupPending: [], recoveryRequired: [] })
     expect(retryTrace.some((x) => x.startsWith('directories:'))).toBe(false)

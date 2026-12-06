@@ -24,6 +24,19 @@ import { DatabaseHumanGateTaskLifecyclePersistence } from '../infrastructure/hum
 import { createTaskRuntimeLifecyclePersistence } from './taskExecutionPersistence'
 import type { TaskExecutionPersistenceDependencies } from './taskExecutionPersistence'
 
+/**
+ * What parking at a human gate and settling its obligations take from the persistence dependencies: the gate-open
+ * participants and the runtime lifecycle. RFC-654: not the collaboration read ports, which neither path reads.
+ */
+type HumanGateParkDependencies = Pick<
+  TaskExecutionPersistenceDependencies,
+  | 'humanGateOpen'
+  | 'historyRestrictions'
+  | 'workspacePresence'
+  | 'terminalWorkspacePrune'
+  | 'content'
+>
+
 // RFC-359：同步的决定接受参与者（`bindTaskDecisionParticipantInTx` →
 // `LegacyHumanGateTaskLifecycle` → `transitionHumanGateTaskTx` → `writeTaskStatusTx`）整条链退役。
 // 它生产侧一直零消费者；决定接受走的是中立的
@@ -36,7 +49,7 @@ export async function parkPreparedHumanGate(
     readonly prepared: PreparedHumanGateRef
     readonly executionContext?: TaskExecutionContextRef
     readonly now?: number
-  } & TaskExecutionPersistenceDependencies,
+  } & HumanGateParkDependencies,
 ): Promise<ParkTaskAtHumanGateResult> {
   if (input.executionContext !== undefined) {
     assertTaskExecutionContext(input.executionContext, input.prepared.taskId)
@@ -61,7 +74,7 @@ export async function settleManualQuestionParkObligations(
     readonly taskId: string
     readonly executionContext?: TaskExecutionContextRef
     readonly now?: number
-  } & TaskExecutionPersistenceDependencies,
+  } & HumanGateParkDependencies,
 ): Promise<ManualQuestionParkSettleResult> {
   if (input.executionContext !== undefined) {
     assertTaskExecutionContext(input.executionContext, input.taskId)

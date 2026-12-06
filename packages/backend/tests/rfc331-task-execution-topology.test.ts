@@ -9,7 +9,7 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import ts from 'typescript'
-import { createTaskExecutionReadModels } from '../src/modules/task-execution/infrastructure/taskExecutionReadModels'
+import { createTaskExecutionOwnReadModels } from '../src/modules/task-execution/infrastructure/taskExecutionReadModels'
 import type { SchedulerDriverPort } from '../src/modules/task-execution/public/commands'
 import { getCallTargets } from '../src/modules/workspace-insight/application/callGraph/callTargets'
 import { backendUnits, importEdges, sourceUnit, type SourceUnit } from './architecture/census'
@@ -226,7 +226,7 @@ describeEachProvider('RFC-331 purpose-specific read models', (harness) => {
         '[{"stableNodeKey":"task-root","frozenOccurrenceKey":"task-rfc331","workflowRevision":null}]',
     })
 
-    const reads = createTaskExecutionReadModels(db)
+    const reads = createTaskExecutionOwnReadModels(db)
     expect(await reads.statusProjection.find('task-rfc331')).toEqual({
       taskId: 'task-rfc331',
       status: 'failed',
@@ -301,7 +301,7 @@ describe('RFC-331 architecture cuts', () => {
         // RFC-478: services/task.ts left the legacy consumer set; another registered consumer carries the fixture.
         // RFC-588: routes/tasks.ts left it too; the daemon application (still registered) carries the fixture.
         'packages/backend/src/bootstrap/daemonApplication.ts',
-        "import { createTaskExecutionReadModels } from '@/modules/task-execution/infrastructure/taskExecutionReadModels'\n",
+        "import { createTaskExecutionOwnReadModels } from '@/modules/task-execution/infrastructure/taskExecutionReadModels'\n",
       ),
       sourceUnit(
         'packages/backend/src/services/task.ts',

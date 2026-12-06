@@ -68,7 +68,7 @@ import type {
   SelectedTaskExecutionProviderRuntime,
   TaskExecutionProviderRuntimeDependencies,
 } from '@/modules/task-execution/composition/providerRuntime'
-import { createTaskExecutionReadModels } from '@/modules/task-execution/infrastructure/taskExecutionReadModels'
+import { createTaskExecutionOwnReadModels } from '@/modules/task-execution/infrastructure/taskExecutionReadModels'
 import type { PostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
 import type { DaemonTaskExecutionModules } from '@/bootstrap/daemonModules/taskExecution'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -118,7 +118,7 @@ function composeCapabilities(db: PersistenceDb, appHome: string) {
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
       },
     ),
-    taskExecutionReadModels: createTaskExecutionReadModels(db),
+    taskExecutionReadModels: createTaskExecutionOwnReadModels(db),
   }
 }
 
@@ -468,9 +468,13 @@ describeEachProvider('RFC-359 W12 collaboration context capabilities', (harness)
     expect(requireCollaborationTaskExecutionReadModels(full)).toBe(
       capabilities.taskExecutionReadModels,
     )
-    expect(
-      await requireCollaborationTaskExecutionReadModels(reads).statusProjection.find(taskId),
-    ).toEqual({ taskId, status: 'awaiting_human', errorSummary: null })
+    // RFC-654: collaboration's view of the read models is narrowed to the catalogue and the owner; the identity check
+    // above proves the hand-over, so the status is read from the read models themselves.
+    expect(await capabilities.taskExecutionReadModels.statusProjection.find(taskId)).toEqual({
+      taskId,
+      status: 'awaiting_human',
+      errorSummary: null,
+    })
     const { collaborationGateOperations, taskQuestions } = tablesOf(db)
     expect(await db.select().from(collaborationGateOperations)).toEqual([])
     expect(await db.select().from(taskQuestions)).toEqual([])

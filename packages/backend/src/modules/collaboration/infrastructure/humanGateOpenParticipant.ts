@@ -17,7 +17,10 @@ import {
 // `withTaskExecutionSerializable` 体内把它交进来，本文件只做 collaboration 自己的投影与记账。
 
 import type { TaskNodeRunReads } from '@/modules/task-execution/public/types'
-import type { ConsumedInputsParticipantInTx } from '@/modules/task-execution/public/participants'
+import type {
+  ConsumedInputsParticipantInTx,
+  HumanGatePersistenceParticipantInTx,
+} from '@/modules/task-execution/public/participants'
 import { nodeRunMintIdentityForSlot } from '@/modules/task-execution/public/types'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -128,6 +131,7 @@ async function projectReviewGateOpen(
   nodeRunLifecycle: HumanGateNodeRunLifecycleParticipantInTx,
   consumedInputs: ConsumedInputsParticipantInTx<PersistenceTx>,
   nodeRuns: TaskNodeRunReads,
+  textEvents: HumanGateTextEvents,
   manifest: ReviewGateOpenManifest,
 ): Promise<void> {
   const node = manifest.node
@@ -258,7 +262,6 @@ async function projectReviewGateOpen(
     }
   }
 
-  const { nodeRunEvents } = tablesOf(tx)
   const { docVersions, collaborationGateArtifacts } = tablesOf(tx)
   const artifactRows = await chunkedAll(
     manifest.documents.map((document) => document.finalContentKey),
@@ -326,10 +329,9 @@ async function projectReviewGateOpen(
       return queryWrite(tx.insert(docVersions).values([...batch]))
     },
   )
-  await insertOne(tx, nodeRunEvents, {
+  await textEvents.appendTextEvent({
     nodeRunId: node.id,
     ts: node.startedAt,
-    kind: 'text',
     payload: `[rfc333/review-opened] ${JSON.stringify({
       eventRef: manifest.committedEventRef,
       gateRef: manifest.gateRef,
@@ -338,6 +340,9 @@ async function projectReviewGateOpen(
     })}`,
   })
 }
+
+/** RFC-654: the gate-opened text event goes through Task Execution's participant on the same transaction. */
+type HumanGateTextEvents = Pick<HumanGatePersistenceParticipantInTx, 'appendTextEvent'>
 
 /** The collaboration-owned clarify node + round + eager question projection. */
 type TargetHumanGateMintParticipant = {
@@ -351,6 +356,7 @@ export async function projectClarifyGateOpen(
   nodeRunMint: TargetHumanGateMintParticipant,
   nodeRunLifecycle: HumanGateNodeRunLifecycleParticipantInTx,
   nodeRuns: TaskNodeRunReads,
+  textEvents: HumanGateTextEvents,
   manifest: ClarifyGateOpenManifest,
 ): Promise<void> {
   const node = manifest.node
@@ -432,7 +438,7 @@ export async function projectClarifyGateOpen(
     }
   }
 
-  const { taskQuestions, nodeRunEvents } = tablesOf(tx)
+  const { taskQuestions } = tablesOf(tx)
   const { clarifyRounds } = tablesOf(tx)
   const round = await tx
     .select({ id: clarifyRounds.id })
@@ -532,10 +538,9 @@ export async function projectClarifyGateOpen(
       })
       .where(eq(taskQuestions.id, question.id))
   }
-  await insertOne(tx, nodeRunEvents, {
+  await textEvents.appendTextEvent({
     nodeRunId: node.id,
     ts: manifest.round.createdAt,
-    kind: 'text',
     payload: `[rfc333/clarify-opened] ${JSON.stringify({
       eventRef: manifest.committedEventRef,
       gateRef: manifest.gateRef,
@@ -596,6 +601,8 @@ export class DatabaseHumanGateOpenParticipantInTx implements HumanGateOpenPartic
     // RFC-485: Task Execution's node-run reads on the same transaction, injected with the other task participants.
     private readonly nodeRuns: TaskNodeRunReads,
     private readonly historyRestrictions: HistoryRestrictionPort,
+    // RFC-654: Task Execution's in-transaction writer for the gate-opened text event (`appendTextEvent`).
+    private readonly textEvents: HumanGateTextEvents,
   ) {}
 
   async listPreparedManualQuestionParksTx(taskId: string): Promise<readonly string[]> {
@@ -751,6 +758,7 @@ export class DatabaseHumanGateOpenParticipantInTx implements HumanGateOpenPartic
         this.nodeRunLifecycle,
         this.consumedInputs,
         this.nodeRuns,
+        this.textEvents,
         reviewManifest,
       )
       collaborationEventRef = await appendHumanGateOpenedCommittedEvent(this.tx, {
@@ -786,6 +794,7 @@ export class DatabaseHumanGateOpenParticipantInTx implements HumanGateOpenPartic
         this.nodeRunMint,
         this.nodeRunLifecycle,
         this.nodeRuns,
+        this.textEvents,
         clarifyManifest,
       )
       collaborationEventRef = await appendHumanGateOpenedCommittedEvent(this.tx, {

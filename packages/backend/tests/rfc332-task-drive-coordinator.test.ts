@@ -1,3 +1,4 @@
+import { o2Ports } from './helpers/o2Closure'
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 import { describe, expect, test } from 'bun:test'
@@ -64,6 +65,7 @@ function applicationFixture(input?: {
             terminalWorkspacePrune: neverPruneTerminalWorkspaces,
             humanGateOpen: composeHumanGateOpenParticipantFactory(),
             historyRestrictions: epoch2RuntimeTestPorts(schemaFixtureDb()).historyRestrictions,
+            collaborationReads: o2Ports(schemaFixtureDb()).collaborationReads,
             intentId: request.intentId,
             token,
             db: schemaFixtureDb(),

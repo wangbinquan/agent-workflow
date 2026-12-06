@@ -1,5 +1,5 @@
 // RFC-395 II-a A7 / T11：覆盖全部 registry 表，防止 II-b 换 adapter 时外域静默失效。
-// 旧 T41 账本保留；模块与横向目录的账本各自精确匹配且只减不增。
+// T41 的用例内账本已并入模块 JSON 账本（RFC-654）；模块与横向目录的账本各自精确匹配且只减不增。
 // RFC-317 T41 · R5（findings DE-01 / DE-02）—— **表归属**。
 //
 // RFC-294 明令：bounded context 之间「不得以共享表、内部 import 或
@@ -62,82 +62,9 @@ interface OwnershipDebt {
   readonly removeWhen: string
 }
 
-/**
- * T41 开账当天的真实存量：8 条。
- *
- * 同批**已清掉**的是 finding 逐条点名的三处：
- *   · `writerCutover.ts` 对四张 development Mission 表的查询 → `LegacyMissionDrainPort`；
- *   · `digitalEmployeeWorkspace.ts` 读 `employeeReactionRounds.planJson`
- *     → `EmployeeReactionRoundQueryPort.frozenPlan`；
- *   · `digitalEmployeePlatformWorkItems.ts` 按 `state === 'completed'` 找修复轮次
- *     → `EmployeeReactionRoundQueryPort.lastSettledRound`。
- * 剩下这 8 条是同一片耦合里**更深的一层**（含写侧），不是同一个动作能收口的，
- * 逐条记在这里并写清出路——棘轮只减不增。
- */
-const LEGACY_OWNERSHIP_DEBT: readonly OwnershipDebt[] = [
-  ...[
-    'integration/infrastructure/developmentAdapterStore.ts',
-    'integration/infrastructure/developmentToolConnectionStore.ts',
-  ].map((file) => ({
-    table: 'developmentAdapterDefinitionRevisions',
-    owner: 'development-automation',
-    file,
-    why: 'Integration 的 provider adapter 仍直接持久化 Development Automation 拥有的适配器修订表；这只是精确存量，不是业务层可复制的访问方式。',
-    removeWhen:
-      'RFC-294 W4-E8 将定义修订持久化收回 Development Automation，并让 Integration 只消费 owner-owned public port。',
-  })),
-  ...[
-    'integration/infrastructure/developmentAdapterStore.ts',
-    'integration/infrastructure/developmentToolConnectionStore.ts',
-  ].map((file) => ({
-    table: 'developmentAdapterDefinitions',
-    owner: 'development-automation',
-    file,
-    why: 'Integration 的 provider adapter 仍直接持久化 Development Automation 拥有的适配器定义表；它与 revisions 必须作为同一 owner contract 收口。',
-    removeWhen:
-      'RFC-294 W4-E8 将定义存储收回 Development Automation，并让 Integration 只消费 owner-owned public port。',
-  })),
-  {
-    table: 'employeeApprovalSagas',
-    owner: 'digital-employee',
-    file: 'development-automation/infrastructure/employeePlatformWorkItemPersistence.ts',
-    why: 'Development Automation 的工作项 persistence 仍读取 Digital Employee 拥有的审批 saga；这是 provider adapter 的精确跨表存量。',
-    removeWhen:
-      'RFC-294 W4-E9 由 Digital Employee 暴露 closed approval query，Development Automation 不再引用 foreign table。',
-  },
-  ...[
-    'development-automation/infrastructure/employeePlatformWorkItemPersistence.ts',
-    'development-automation/infrastructure/employeeWorkspacePersistence.ts',
-  ].map((file) => ({
-    table: 'employeeCaseWorkspaces',
-    owner: 'digital-employee',
-    file,
-    why: 'Development Automation 的 workspace persistence（RFC-359 已合一为单文件）仍共享 Digital Employee workspace 表；所有站点均为精确 infrastructure 存量。',
-    removeWhen:
-      'RFC-294 W4-E9 落地 Digital Employee owner-owned EmployeeWorkspaceStorePort，外域只消费 closed operations。',
-  })),
-  {
-    table: 'employeeChangeCandidates',
-    owner: 'digital-employee',
-    file: 'development-automation/infrastructure/employeePlatformWorkItemPersistence.ts',
-    why: 'Development Automation 的平台工作项 persistence 仍读取 Digital Employee 变更候选表以生成发布工作项。',
-    removeWhen:
-      'RFC-294 W4-E9 由 Digital Employee 提供 closed change-candidate projection，删除 foreign table import。',
-  },
-  ...[
-    'development-automation/infrastructure/employeePlatformWorkItemPersistence.ts',
-    'development-automation/infrastructure/employeeWorkspacePersistence.ts',
-  ].map((file) => ({
-    table: 'employeeRoundWorkspaceStates',
-    owner: 'digital-employee',
-    file,
-    why: 'Development Automation 的 workspace persistence（RFC-359 已合一为单文件）仍共享 Digital Employee round workspace 状态表；所有站点均被逐文件钉住。',
-    removeWhen:
-      'RFC-294 W4-E9 将 round workspace persistence 收回 Digital Employee owner port，删除跨 context 表访问。',
-  })),
-]
-
-const OWNERSHIP_DEBT: readonly OwnershipDebt[] = [...LEGACY_OWNERSHIP_DEBT, ...moduleDebt.entries]
+// RFC-654: the in-file T41 entries (W4-E8 adapter definitions, the former W4-E9 workspace tables) now live in the
+// module JSON ledger with their successors; there is one module ledger.
+const OWNERSHIP_DEBT: readonly OwnershipDebt[] = moduleDebt.entries
 const TABLE_IDS = Object.fromEntries(
   persistenceSchema.tables.map((table) => [table.schemaSymbol, table.id]),
 )

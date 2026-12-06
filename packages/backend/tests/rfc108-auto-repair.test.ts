@@ -89,7 +89,7 @@ describeEachProvider('RFC-108 T19 — auto-repair loop', (harness) => {
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-      recoveryHumanGates: o2Ports(db).collaborationReads.recovery,
+      collaborationReads: o2Ports(db).collaborationReads,
     }).recoveryAdministration
     const applied: string[] = []
     const res = await runAutoRepairOnce({
@@ -121,7 +121,7 @@ describeEachProvider('RFC-108 T19 — auto-repair loop', (harness) => {
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-      recoveryHumanGates: o2Ports(db).collaborationReads.recovery,
+      collaborationReads: o2Ports(db).collaborationReads,
     }).recoveryAdministration
     let applyCalled = false
     const res = await runAutoRepairOnce({
@@ -147,7 +147,7 @@ describeEachProvider('RFC-108 T19 — auto-repair loop', (harness) => {
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-      recoveryHumanGates: o2Ports(db).collaborationReads.recovery,
+      collaborationReads: o2Ports(db).collaborationReads,
     }).recoveryAdministration
     const res = await runAutoRepairOnce({
       operations,
@@ -168,7 +168,7 @@ describeEachProvider('RFC-108 T19 — auto-repair loop', (harness) => {
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-      recoveryHumanGates: o2Ports(db).collaborationReads.recovery,
+      collaborationReads: o2Ports(db).collaborationReads,
     }).recoveryAdministration
     for (let i = 0; i < 4; i++) {
       await recordAutoRecoveryAttempt(operations, taskId, BREAKER, 1000)
@@ -192,7 +192,7 @@ describeEachProvider('RFC-108 T19 — auto-repair loop', (harness) => {
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-      recoveryHumanGates: o2Ports(db).collaborationReads.recovery,
+      collaborationReads: o2Ports(db).collaborationReads,
     }).recoveryAdministration
     const res = await runAutoRepairOnce({
       operations,

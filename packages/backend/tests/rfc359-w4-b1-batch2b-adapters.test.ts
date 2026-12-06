@@ -10,7 +10,7 @@ import { ulid } from 'ulid'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { DrizzleChildTaskBudgetQueries } from '@/modules/task-execution/infrastructure/childTaskBudgetQueries'
-import { createTaskExecutionReadModels } from '@/modules/task-execution/infrastructure/taskExecutionReadModels'
+import { createTaskExecutionOwnReadModels } from '@/modules/task-execution/infrastructure/taskExecutionReadModels'
 import { createDatabaseTaskLifecycleWsProjection } from '@/modules/task-execution/infrastructure/taskLifecycleWsProjection'
 import { describeEachProvider } from './helpers/eachProvider'
 import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
@@ -52,7 +52,7 @@ describeEachProvider('RFC-359 W4-B1 批 2b —— 任务执行读模型', (harne
   test('状态投影：命中返回状态与错误摘要，未命中 null', async () => {
     const db = harness.db
     const { id } = await seedTask(db, { status: 'failed', errorSummary: 'boom' })
-    const reads = createTaskExecutionReadModels(db)
+    const reads = createTaskExecutionOwnReadModels(db)
     expect(await reads.statusProjection.find(id)).toEqual({
       taskId: id,
       status: 'failed',
@@ -73,7 +73,7 @@ describeEachProvider('RFC-359 W4-B1 批 2b —— 任务执行读模型', (harne
       retryIndex: 0,
       iteration: 0,
     })
-    const reads = createTaskExecutionReadModels(db)
+    const reads = createTaskExecutionOwnReadModels(db)
     const outcome = await reads.executionOutcome.find(id)
     expect(outcome?.task).toMatchObject({ id, status: 'done', workgroupId: null })
     expect(outcome?.workgroup ?? null).toBeNull()
@@ -84,7 +84,7 @@ describeEachProvider('RFC-359 W4-B1 批 2b —— 任务执行读模型', (harne
   test('调用图工作区：无 task_repos 行时回退为单仓（任务 worktree 本身）；未命中 null', async () => {
     const db = harness.db
     const { id } = await seedTask(db)
-    const reads = createTaskExecutionReadModels(db)
+    const reads = createTaskExecutionOwnReadModels(db)
     expect(await reads.callGraphWorkspace.find(id)).toEqual({
       taskId: id,
       worktreePath: `/tmp/worktree/${id}`,

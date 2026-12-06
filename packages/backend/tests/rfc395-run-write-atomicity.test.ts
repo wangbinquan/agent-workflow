@@ -155,7 +155,7 @@ describeEachProvider('RFC-395 NodeRun multi-table atomicity', (h) => {
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
-        recoveryHumanGates: o2Ports(h.db).collaborationReads.recovery,
+        collaborationReads: o2Ports(h.db).collaborationReads,
       }),
     })
   }

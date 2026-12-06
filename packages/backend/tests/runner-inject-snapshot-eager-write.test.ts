@@ -363,7 +363,7 @@ describeEachProvider(
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
-        recoveryHumanGates: o2Ports(h.db).collaborationReads.recovery,
+        collaborationReads: o2Ports(h.db).collaborationReads,
       })
       let eagerWriteIntercepted = false
       const patch: TaskExecutionPersistence['nodeExecution']['patch'] = async (request) => {

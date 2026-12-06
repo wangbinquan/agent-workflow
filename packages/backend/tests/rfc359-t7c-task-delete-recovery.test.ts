@@ -1,4 +1,5 @@
 import { testExecutionPermits } from './helpers/executionPermits'
+import { createTaskDeletionCollaborationParticipantInTx } from '@/modules/collaboration/composition'
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -76,7 +77,7 @@ async function claimTree(db: PersistenceDb, rootTaskId: string, cleanupPlanJson:
     terminalWorkspacePrune: neverPruneTerminalWorkspaces,
     humanGateOpen: composeHumanGateOpenParticipantFactory(),
     historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-    recoveryHumanGates: o2Ports(db).collaborationReads.recovery,
+    collaborationReads: o2Ports(db).collaborationReads,
   })
   const members = await persistence.terminalMaintenance.snapshotTree(rootTaskId)
   const claim = await persistence.terminalMaintenance.claim({
@@ -122,6 +123,7 @@ describeEachProvider('RFC-359 T7c —— 删除认领崩溃恢复', (harness) =>
         testExecutionPermits,
         undefined,
         composeStandaloneTaskDeletionEffects(),
+        createTaskDeletionCollaborationParticipantInTx,
       ),
     ).toEqual({
       completed: [root],
@@ -155,6 +157,7 @@ describeEachProvider('RFC-359 T7c —— 删除认领崩溃恢复', (harness) =>
         testExecutionPermits,
         undefined,
         composeStandaloneTaskDeletionEffects(),
+        createTaskDeletionCollaborationParticipantInTx,
       ),
     ).toEqual({
       completed: [root],
@@ -179,6 +182,7 @@ describeEachProvider('RFC-359 T7c —— 删除认领崩溃恢复', (harness) =>
         testExecutionPermits,
         undefined,
         composeStandaloneTaskDeletionEffects(),
+        createTaskDeletionCollaborationParticipantInTx,
       ),
     ).toEqual({
       completed: [root],
@@ -199,6 +203,7 @@ describeEachProvider('RFC-359 T7c —— 删除认领崩溃恢复', (harness) =>
         testExecutionPermits,
         undefined,
         composeStandaloneTaskDeletionEffects(),
+        createTaskDeletionCollaborationParticipantInTx,
       ),
     ).toEqual({
       completed: [],
@@ -214,6 +219,7 @@ describeEachProvider('RFC-359 T7c —— 删除认领崩溃恢复', (harness) =>
           testExecutionPermits,
           undefined,
           composeStandaloneTaskDeletionEffects(),
+          createTaskDeletionCollaborationParticipantInTx,
         )
       ).recoveryRequired,
     ).toEqual([root])
@@ -233,6 +239,7 @@ describeEachProvider('RFC-359 T7c —— 删除认领崩溃恢复', (harness) =>
         testExecutionPermits,
         undefined,
         composeStandaloneTaskDeletionEffects(),
+        createTaskDeletionCollaborationParticipantInTx,
       ),
     ).rejects.toMatchObject({
       code: 'task-terminal-maintenance-conflict',
@@ -259,6 +266,7 @@ describeEachProvider('RFC-359 T7c —— 删除认领崩溃恢复', (harness) =>
         testExecutionPermits,
         undefined,
         composeStandaloneTaskDeletionEffects(),
+        createTaskDeletionCollaborationParticipantInTx,
       ),
     ).toEqual({
       completed: [],
@@ -279,7 +287,7 @@ test('源码锁：PG daemon 在可用性闸之后、HTTP 之前续做 delete 认
     failure: 'best-effort',
   })
   expect(bootImplementation(daemon, 'task-delete-recovery')).toMatch(
-    /await recoverInterruptedTaskDeletes\(\s*input\.db,\s*taskExecutionProvider\.executionPermits,\s*undefined,\s*input\.taskDeletionEffects,(?:\s*\/\/[^\n]*\n)*\s*statistics\.deletion,?\s*\)/,
+    /await recoverInterruptedTaskDeletes\(\s*input\.db,\s*taskExecutionProvider\.executionPermits,\s*undefined,\s*input\.taskDeletionEffects,(?:\s*\/\/[^\n]*\n)*\s*createTaskDeletionCollaborationParticipantInTx,(?:\s*\/\/[^\n]*\n)*\s*statistics\.deletion,?\s*\)/,
   )
   // RFC-476: the deletion moved into task-execution (`infrastructure/taskDelete.ts`); the boot step takes the
   // recovery from task-execution's boot recovery composition, which re-exports the one implementation.

@@ -100,7 +100,7 @@ export function createTestTaskExecutionLaunchParticipant(
     terminalWorkspacePrune: neverPruneTerminalWorkspaces,
     humanGateOpen: composeHumanGateOpenParticipantFactory(),
     historyRestrictions: epoch2RuntimeTestPorts(input.db).historyRestrictions,
-    recoveryHumanGates: o2Ports(input.db).collaborationReads.recovery,
+    collaborationReads: o2Ports(input.db).collaborationReads,
   })
   const completionMode = input.completionMode ?? 'await-settle'
   const drive = createTestTaskDriveCoordinator({

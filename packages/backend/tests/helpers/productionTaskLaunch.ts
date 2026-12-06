@@ -266,7 +266,7 @@ export async function launchTestTask(
     terminalWorkspacePrune: neverPruneTerminalWorkspaces,
     humanGateOpen,
     historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-    recoveryHumanGates: o2Ports(db).collaborationReads.recovery,
+    collaborationReads: o2Ports(db).collaborationReads,
   })
   if (options.callLaunch !== undefined) {
     const call = options.callLaunch

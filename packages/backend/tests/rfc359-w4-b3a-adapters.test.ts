@@ -16,7 +16,7 @@ import type { Actor } from './helpers/auth/actor'
 import { buildActor } from './helpers/auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createCollaborationTaskAccessPort } from '@/modules/collaboration/infrastructure/collaborationTaskAccess'
-import { createHumanGateContinuationRecoveryQueries } from '@/modules/collaboration/infrastructure/humanGateContinuationRecovery'
+import { DrizzleTaskExecutionIntentPersistence } from '@/modules/task-execution/infrastructure/taskExecutionIntentPersistence'
 import { createHumanGateTerminalSweepCommand } from '@/modules/collaboration/infrastructure/humanGateTerminalSweep'
 import { DrizzleReviewNodeReviewerStore } from '@/modules/collaboration/infrastructure/reviewNodeReviewerStore'
 import { createReviewTaskAccessPort } from '@/modules/collaboration/infrastructure/reviewTaskAccess'
@@ -199,8 +199,9 @@ describeEachProvider('RFC-359 W4-B3a —— continuation 恢复与终态清扫',
       createdAt: 1,
       updatedAt: 1,
     })
-    const recovery = createHumanGateContinuationRecoveryQueries(db)
-    const pending = await recovery.listPending()
+    const pending = await new DrizzleTaskExecutionIntentPersistence(
+      db,
+    ).listPendingGateContinuations()
     expect(pending.some((row) => row.taskId === taskId && row.continuationRef === intentId)).toBe(
       true,
     )

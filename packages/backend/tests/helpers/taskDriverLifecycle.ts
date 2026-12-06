@@ -1,3 +1,4 @@
+import { o2Ports } from './o2Closure'
 // RFC-530 — the driver-lifecycle helpers only tests used. They read the process-level execution module the composition
 // root built at import time; production now builds one per session binding, so these act on the tests' module
 // (`testTaskExecutionModule`). Bodies as they were in infrastructure/taskDriverLifecycle.ts.
@@ -78,6 +79,7 @@ export function createDatabaseTaskDriverLifecyclePort(options: {
       createTaskExecutionPersistence(options.db, {
         ...options,
         terminalWorkspacePrune: options.terminalWorkspacePrune ?? neverPruneTerminalWorkspaces,
+        collaborationReads: o2Ports(options.db).collaborationReads,
       }),
     log: options.log,
     finalizeWorkspace: options.finalizeWorkspace,

@@ -99,16 +99,14 @@ export interface TaskReviewNodeCatalogReadModel {
   find(taskId: string): Promise<TaskReviewNodeCatalog | null>
 }
 
-/** Minimal gate identity; no task logs, outputs or sibling-node state cross the boundary. */
-export interface ReviewGateSubject {
-  readonly nodeRunId: string
+/** RFC-654: a task's owner and nothing else (collaboration's review access finds the task in its own documents). */
+export interface TaskOwner {
   readonly taskId: string
-  readonly reviewNodeId: string
-  readonly taskOwnerUserId: string | null
+  readonly ownerUserId: string | null
 }
 
-export interface ReviewGateSubjectReadModel {
-  find(nodeRunId: string): Promise<ReviewGateSubject | null>
+export interface TaskOwnerReadModel {
+  find(taskId: string): Promise<TaskOwner | null>
 }
 
 export interface TaskStartupVerificationSource {
@@ -265,7 +263,7 @@ export interface TaskExecutionReadModels {
   readonly statusProjection: TaskStatusProjectionReadModel
   readonly callGraphWorkspace: TaskCallGraphWorkspaceReadModel
   readonly taskReviewNodes: TaskReviewNodeCatalogReadModel
-  readonly reviewGateSubjects: ReviewGateSubjectReadModel
+  readonly taskOwners: TaskOwnerReadModel
   readonly startupVerification: TaskStartupVerificationReadModel
   readonly executionOutcome: TaskExecutionOutcomeReadModel
   readonly runtimeInventory: TaskRuntimeInventoryReadModel

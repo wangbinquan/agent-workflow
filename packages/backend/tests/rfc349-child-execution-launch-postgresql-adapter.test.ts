@@ -204,7 +204,7 @@ describeEachProvider('RFC-349 child execution launch commit boundary', (harness)
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(fixture.db).historyRestrictions,
-        recoveryHumanGates: o2Ports(fixture.db).collaborationReads.recovery,
+        collaborationReads: o2Ports(fixture.db).collaborationReads,
       })
       const executionModule = createProviderTaskExecutionModule({
         daemonGeneration: 'daemon-child-test',

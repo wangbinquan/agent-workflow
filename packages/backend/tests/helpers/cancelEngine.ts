@@ -52,7 +52,7 @@ export async function cancelViaEngine(
         terminalWorkspacePrune: opts.terminalWorkspacePrune ?? neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-        recoveryHumanGates: o2Ports(db).collaborationReads.recovery,
+        collaborationReads: o2Ports(db).collaborationReads,
       }),
       // ⚠️ 交的是**任务驱动**注册表（停机票据），不是 `platform/runtime-registry` 的运行时档案表。
       stop: taskExecutionModule.runtimeRegistry,

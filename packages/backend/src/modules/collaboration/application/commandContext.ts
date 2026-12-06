@@ -3,6 +3,7 @@ import type { ReviewDecisionCommandPort } from './ports/reviewDecisionCommand'
 import type { QuestionDispatchCommandPort } from './ports/questionDispatchCommand'
 import type { ClarifyDecisionCommandPort } from './ports/clarifyDecisionCommand'
 import type { TaskExecutionReadModels } from '@/modules/task-execution/public/types'
+
 import type { HumanGateOperationStore } from './ports/humanGateOperationStore'
 import type { ClarifyQuestionSnapshotReader } from './ports/clarifyQuestionSnapshotReader'
 import type { HumanGateArtifactStore } from './ports/humanGateArtifactStore'
@@ -12,6 +13,12 @@ import type { ReviewNodeReviewerStore } from './ports/reviewNodeReviewerStore'
 import type { ReviewTaskAccessPort } from './ports/reviewTaskAccess'
 import type { TaskFeedbackStore } from './ports/taskFeedbackStore'
 import type { CollaborationTaskAccessPort } from './ports/collaborationTaskAccess'
+
+/** The two task-execution read models collaboration consults: a task's review-node catalogue and its owner. */
+export type CollaborationTaskExecutionReadModels = Pick<
+  TaskExecutionReadModels,
+  'taskReviewNodes' | 'taskOwners'
+>
 
 // The sole registry for every collaboration command context.
 export interface CollaborationPersistence {
@@ -30,7 +37,7 @@ export interface CollaborationCommandDependencies {
   readonly reviewDecisions?: ReviewDecisionCommandPort
   readonly questionDispatches?: QuestionDispatchCommandPort
   readonly clarifyDecisions?: ClarifyDecisionCommandPort
-  readonly taskExecutionReadModels?: TaskExecutionReadModels
+  readonly taskExecutionReadModels?: CollaborationTaskExecutionReadModels
   // RFC-359 W5-T19b：评审任务访问端口**不是**装配选项——两个工厂都从同一个 `db` 现造
   // （`createReviewTaskAccessPort(input.db, input.taskRolePolicy)`），全仓从来没有第二个来源、也没有任何调用方
   // 传过它。留成 `?:` 只是让「没装配」在类型层仍然可表达，代价是两处 `is not composed`
@@ -122,7 +129,7 @@ export function requireClarifyDecisionCommand(
 
 export function requireCollaborationTaskExecutionReadModels(
   context: CollaborationCommandContext<'taskExecutionReadModels'>,
-): TaskExecutionReadModels {
+): CollaborationTaskExecutionReadModels {
   const readModels = resolveCollaborationCommandContext(context).taskExecutionReadModels
   if (readModels === undefined) {
     throw new Error('collaboration task-execution read models are not composed')

@@ -43,7 +43,7 @@ import { taskRollbackPlan } from '@/modules/task-execution/infrastructure/taskRo
 import { createWorkgroupHostLedgerParticipantInTx } from '@/modules/task-execution/infrastructure/workgroupHostLedgerParticipant'
 import { createTaskDeletionParticipantInTx } from '@/modules/task-execution/infrastructure/taskDeletionParticipant'
 import { pruneNodeRunSequenceAllocations } from '@/modules/task-execution/infrastructure/nodeRunSequenceMaintenance'
-import { createTaskExecutionReadModels } from '@/modules/task-execution/infrastructure/taskExecutionReadModels'
+import { createTaskExecutionOwnReadModels } from '@/modules/task-execution/infrastructure/taskExecutionReadModels'
 import { createProcessTaskFacts } from '@/modules/task-execution/composition/processFacts'
 import { contentRefColumns } from '@/platform/content/contentStore'
 import { createLogger } from '@/platform/logging/logger'
@@ -513,7 +513,7 @@ describeEachProvider('RFC-395 N-b wave-2 functional regressions', (h) => {
       .set({ recordMode: 'history-only', attemptIndex: null, scopePath: null })
       .where(eq(nodeRuns.id, 'z-first'))
     await seedNodeRunDisplayEvidence(h.db, 't', 'z-first')
-    const source = await createTaskExecutionReadModels(h.db).sessions.find({
+    const source = await createTaskExecutionOwnReadModels(h.db).sessions.find({
       taskId: 't',
       nodeRunId: 'z-first',
       rootPrefixCap: 10,
@@ -625,7 +625,7 @@ describeEachProvider('RFC-395 N-b wave-2 functional regressions', (h) => {
     expect(
       exported.rows.node_runs.find((row) => row.id === 'older-history')?.attemptIndex,
     ).toBeNull()
-    const source = await createTaskExecutionReadModels(h.db).sessions.find({
+    const source = await createTaskExecutionOwnReadModels(h.db).sessions.find({
       taskId: 't',
       nodeRunId: 'older-history',
       rootPrefixCap: 10,

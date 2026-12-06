@@ -1,11 +1,17 @@
-## 2026-12-05 RFC-654 task-execution 与 collaboration 互读表改经既有端口（Draft；`design/RFC-654-te-collab-table-access-batch1/`）
+## 2026-12-05 RFC-654 task-execution 与 collaboration 互读表改经 owner 端口（In Progress：设计门、集中验证与实现门已过，待 CI；`design/RFC-654-te-collab-table-access-batch1/`）
 
 - **来由**：RFC-294 S17 第一批（S17 调研：模块账本 114 条 / 68 个文件 + 用例内 10 条 + 横向 2 条，按 owner 族约 12 批）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
 - **范围**（design §0）：task-execution ↔ collaboration 的 12 条（`nodeRunEvents`、`taskExecutionIntents`、`taskCollaborators`、`taskFeedback`、`docVersions`、
-  `taskQuestions`、`collaborationGateOperations`）改经 owner 的既有端口（RFC-476 删除参与者、恢复人工门事实端口、澄清导航 / 成员端口、`appendTextEvent`），
-  必要时在既有端口上加窄方法；用例文件里的 `LEGACY_OWNERSHIP_DEBT` 10 条并入 JSON 账本。
-- **预期计数**：模块账本 114 → 102，其余不升。
-- **接手须知**：设计门未跑；S17 分批表见 RFC-654 design（其余约 11 批），其后 S15。
+  `taskQuestions`、`collaborationGateOperations`）改经 owner 的端口（RFC-476 删除参与者、恢复人工门事实端口、澄清续跑端口、新开的成员事实端口、`appendTextEvent`；
+  评审门归属由 collaboration 读自己的表）；用例文件里的 `LEGACY_OWNERSHIP_DEBT` 10 条并入 JSON 账本。
+- **预期计数**：模块 JSON 账本 114 → 112（删这 12 条、并入用例内 10 条），门的跨 context 集合 124 → 112，其余不升。
+- **设计门**：无功能缺陷；原设计对 6 条写错了端口或接线，按模拟逐条改写（design §0、§7）。裁定：成员事实另开窄端口、依赖改为必填的端口记录（后续批次扩展不改调用点）；
+  #8 不加端口——collaboration 读自己的 `docVersions`，task-execution 的读模型改为只答任务所有人（`taskOwners`），`resolveReviewAccess` 多一条点查（声明的差异）。
+- **集中验证**：tsgo、eslint、prettier 无告警；选出的 533 个用例文件 4,649 例中 1 例由本次引起（纯内存批池用例拉进了带可变单例的模块图，已改并复验），1 例为 rfc167
+  既有时序余量（单跑两次 29 例全过）；架构报告各门集合不变。
+- **实现门**：无阻断；PostgreSQL 上改动用例 1,088 例与引用改动源码的 1,369 例全过。三处新接线（空闲超时的已提交决策、人工门打开的文本事件、组合处的驱动成员）与
+  续跑意图排序原先没有用例咬住，按实现门的补丁补齐（design §9）；账本计数等小项订正。
+- **接手须知**：S17 分批表见 RFC-654 design 附录 A（其余约 11 批），其后 S15。
 ## 2026-12-05 RFC-653 事务内外发事件的精确门（Done；`3df026497`；`design/RFC-653-transaction-effect-gate/`）
 
 - **来由**：RFC-294 S16（review-2026-12-04 R16）。S14 已完成。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。

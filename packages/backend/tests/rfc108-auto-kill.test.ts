@@ -75,7 +75,7 @@ describeEachProvider('RFC-108 T20 — heartbeat-kill loop', (harness) => {
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-      recoveryHumanGates: o2Ports(db).collaborationReads.recovery,
+      collaborationReads: o2Ports(db).collaborationReads,
     }).recoveryAdministration
     const res = await runHeartbeatKillOnce({
       operations,
@@ -99,7 +99,7 @@ describeEachProvider('RFC-108 T20 — heartbeat-kill loop', (harness) => {
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-      recoveryHumanGates: o2Ports(db).collaborationReads.recovery,
+      collaborationReads: o2Ports(db).collaborationReads,
     }).recoveryAdministration
     let queried = false
     const res = await runHeartbeatKillOnce({
@@ -124,7 +124,7 @@ describeEachProvider('RFC-108 T20 — heartbeat-kill loop', (harness) => {
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-      recoveryHumanGates: o2Ports(db).collaborationReads.recovery,
+      collaborationReads: o2Ports(db).collaborationReads,
     }).recoveryAdministration
     for (let i = 0; i < 4; i++) {
       await recordAutoRecoveryAttempt(operations, taskId, BREAKER, 1000)
@@ -148,7 +148,7 @@ describeEachProvider('RFC-108 T20 — heartbeat-kill loop', (harness) => {
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-      recoveryHumanGates: o2Ports(db).collaborationReads.recovery,
+      collaborationReads: o2Ports(db).collaborationReads,
     }).recoveryAdministration
     const res = await runHeartbeatKillOnce({
       operations,
@@ -196,7 +196,7 @@ describeEachProvider('RFC-108 T20 — findStalledRunningChildren query', (harnes
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-        recoveryHumanGates: o2Ports(db).collaborationReads.recovery,
+        collaborationReads: o2Ports(db).collaborationReads,
       }).recoveryAdministration,
       stallMs,
       now,

@@ -237,7 +237,7 @@ describeEachProvider('RFC-359 W8 —— 后继 daemon 恢复端口在两个引�
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
-      recoveryHumanGates: o2Ports(harness.db).collaborationReads.recovery,
+      collaborationReads: o2Ports(harness.db).collaborationReads,
     })
     const stale = await crashPreviousDaemon(harness.db, persistence, `w8a_${ulid()}`)
     const successor = `gen-new-${ulid()}`
@@ -262,7 +262,7 @@ describeEachProvider('RFC-359 W8 —— 后继 daemon 恢复端口在两个引�
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
-      recoveryHumanGates: o2Ports(harness.db).collaborationReads.recovery,
+      collaborationReads: o2Ports(harness.db).collaborationReads,
     })
     const live = await crashPreviousDaemon(harness.db, persistence, `w8b_${ulid()}`)
     const owner = await persistence.ownership.read(live.taskId)
@@ -282,7 +282,7 @@ describeEachProvider('RFC-359 W8 —— 后继 daemon 恢复端口在两个引�
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
-      recoveryHumanGates: o2Ports(harness.db).collaborationReads.recovery,
+      collaborationReads: o2Ports(harness.db).collaborationReads,
     })
     await expect(
       persistence.recovery.finalize({
@@ -301,7 +301,7 @@ describeEachProvider('RFC-359 W8 —— 后继 daemon 恢复端口在两个引�
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
-      recoveryHumanGates: o2Ports(harness.db).collaborationReads.recovery,
+      collaborationReads: o2Ports(harness.db).collaborationReads,
     })
     const crashed = await crashPreviousDaemon(harness.db, persistence, `w8c_${ulid()}`)
     const lockProof = lockProofFor(`gen-new-${ulid()}`)
@@ -337,7 +337,7 @@ describeEachProvider('RFC-359 W8 —— 后继 daemon 恢复端口在两个引�
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
-      recoveryHumanGates: o2Ports(harness.db).collaborationReads.recovery,
+      collaborationReads: o2Ports(harness.db).collaborationReads,
     })
     const crashed = await crashPreviousDaemon(harness.db, persistence, `w8d_${ulid()}`)
     const decisionId = `decision_${ulid()}`
@@ -394,7 +394,7 @@ describeEachProvider('RFC-359 W8 —— 后继 daemon 恢复端口在两个引�
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
-      recoveryHumanGates: o2Ports(harness.db).collaborationReads.recovery,
+      collaborationReads: o2Ports(harness.db).collaborationReads,
     })
     const crashed = await crashPreviousDaemon(harness.db, persistence, `w8e_${ulid()}`)
     const seeded = await seedCodeHostEffect(harness.db, persistence, crashed, {
@@ -442,7 +442,7 @@ describeEachProvider('RFC-359 W8 —— 后继 daemon 恢复端口在两个引�
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
-      recoveryHumanGates: o2Ports(harness.db).collaborationReads.recovery,
+      collaborationReads: o2Ports(harness.db).collaborationReads,
     })
     const applied = await crashPreviousDaemon(harness.db, persistence, `w8f_${ulid()}`)
     const appliedEffect = await seedCodeHostEffect(harness.db, persistence, applied, {
@@ -544,7 +544,7 @@ describeEachProvider('RFC-359 W8 —— 后继 daemon 恢复端口在两个引�
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
-      recoveryHumanGates: o2Ports(harness.db).collaborationReads.recovery,
+      collaborationReads: o2Ports(harness.db).collaborationReads,
     })
     const taskId = `w8h_${ulid()}`
     const crashed = await crashPreviousDaemon(harness.db, persistence, taskId)
@@ -643,7 +643,7 @@ describeEachProvider('RFC-359 W8 —— 后继 daemon 恢复端口在两个引�
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
-      recoveryHumanGates: o2Ports(harness.db).collaborationReads.recovery,
+      collaborationReads: o2Ports(harness.db).collaborationReads,
     })
     // 形状对得上、但没经过 createExclusiveDaemonLockProof 铸造：能力本身不可信。
     const forged = {

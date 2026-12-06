@@ -162,6 +162,7 @@ describeEachProvider('RFC-395 C open v2', (h) => {
         createNodeRunQueries(tx),
         // @ts-expect-error The negative case deliberately omits the now-required provider.
         historyRestrictions,
+        createHumanGatePersistenceParticipantInTx(tx),
       )
       const result = await participant.consumePreparedGateTx({
         prepared: prepared.prepared,
@@ -588,7 +589,29 @@ describeEachProvider('RFC-395 C open v2', (h) => {
         })
         .where(eq(collaborationGateArtifacts.operationId, r.prepared.operation.id))
     }
+    const { nodeRunEvents } = tablesOf(h.db)
+    const openedEvents = async () =>
+      (
+        await h.db
+          .select({ kind: nodeRunEvents.kind, payload: nodeRunEvents.payload })
+          .from(nodeRunEvents)
+          .where(eq(nodeRunEvents.nodeRunId, r.nodeRunId))
+      ).filter((row) => row.payload.startsWith('[rfc333/review-opened] '))
+    // RFC-654 #1: the gate-opened text event is written in the consume transaction and rolls back with it.
+    await expect(consumeReview(f, r.prepared, allowed, true)).rejects.toThrow('after-gate-consume')
+    expect(await openedEvents()).toEqual([])
     await consumeReview(f, r.prepared, allowed)
+    expect(await openedEvents()).toEqual([
+      {
+        kind: 'text',
+        payload: `[rfc333/review-opened] ${JSON.stringify({
+          eventRef: r.prepared.manifest.committedEventRef,
+          gateRef: r.prepared.manifest.gateRef,
+          documents: 1,
+          sourceSnapshotDigest: 'source',
+        })}`,
+      },
+    ])
     const docs = await h.db.select().from(docVersions).where(eq(docVersions.taskId, f.taskId))
     expect(docs).toHaveLength(1)
     expect(docs[0]!.id).toBe(r.prepared.manifest.documents[0]!.id)

@@ -100,7 +100,7 @@ describeEachProvider('reapOrphanRuns', (harness) => {
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
-        recoveryHumanGates: o2Ports(h.db).collaborationReads.recovery,
+        collaborationReads: o2Ports(h.db).collaborationReads,
       }).recoveryAdministration,
     )
     expect(r).toEqual({ tasks: 0, runs: 0 })
@@ -114,7 +114,7 @@ describeEachProvider('reapOrphanRuns', (harness) => {
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
-        recoveryHumanGates: o2Ports(h.db).collaborationReads.recovery,
+        collaborationReads: o2Ports(h.db).collaborationReads,
       }).recoveryAdministration,
     )
     expect(r).toEqual({ tasks: 1, runs: 1 })
@@ -135,7 +135,7 @@ describeEachProvider('reapOrphanRuns', (harness) => {
           terminalWorkspacePrune: neverPruneTerminalWorkspaces,
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
-          recoveryHumanGates: o2Ports(h.db).collaborationReads.recovery,
+          collaborationReads: o2Ports(h.db).collaborationReads,
         }).recoveryAdministration,
         {
           killStaleRunProcessTree: async () => 'kill-failed',
@@ -171,7 +171,7 @@ describeEachProvider('reapOrphanRuns', (harness) => {
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
-        recoveryHumanGates: o2Ports(h.db).collaborationReads.recovery,
+        collaborationReads: o2Ports(h.db).collaborationReads,
       }).recoveryAdministration,
       {
         killStaleRunProcessTree: async (row) => {
@@ -217,7 +217,7 @@ describeEachProvider('reapOrphanRuns', (harness) => {
           terminalWorkspacePrune: neverPruneTerminalWorkspaces,
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
-          recoveryHumanGates: o2Ports(h.db).collaborationReads.recovery,
+          collaborationReads: o2Ports(h.db).collaborationReads,
         }).recoveryAdministration,
         {
           killStaleRunProcessTree: async () => 'kill-failed',
@@ -252,7 +252,7 @@ describeEachProvider('reapOrphanRuns', (harness) => {
           terminalWorkspacePrune: neverPruneTerminalWorkspaces,
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
-          recoveryHumanGates: o2Ports(h.db).collaborationReads.recovery,
+          collaborationReads: o2Ports(h.db).collaborationReads,
         }).recoveryAdministration,
         {
           killStaleRunProcessTree: async () => 'no-pid',

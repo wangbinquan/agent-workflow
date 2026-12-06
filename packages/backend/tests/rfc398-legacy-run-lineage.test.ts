@@ -241,7 +241,7 @@ async function claimedTask(h: ProviderHarness, taskId: string) {
     terminalWorkspacePrune: neverPruneTerminalWorkspaces,
     humanGateOpen: composeHumanGateOpenParticipantFactory(),
     historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
-    recoveryHumanGates: o2Ports(h.db).collaborationReads.recovery,
+    collaborationReads: o2Ports(h.db).collaborationReads,
   })
   const module = createProviderTaskExecutionModule({
     daemonGeneration: `gen-${ulid()}`,

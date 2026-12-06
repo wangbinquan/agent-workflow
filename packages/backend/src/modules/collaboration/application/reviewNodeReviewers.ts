@@ -3,7 +3,7 @@ import type {
   ReviewNodeReviewerConfig,
   ReviewSummary,
 } from '@agent-workflow/shared'
-import type { TaskExecutionReadModels } from '@/modules/task-execution/public/types'
+import type { CollaborationTaskExecutionReadModels } from './commandContext'
 import { ForbiddenError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import { deriveReviewAccess, type ReviewAccessDecision } from '../domain/reviewAccess'
 import type {
@@ -16,7 +16,7 @@ import type { ReviewActor } from '../public/types'
 export interface ReviewNodeReviewerDependencies {
   readonly reviewerStore: ReviewNodeReviewerStore
   readonly taskAccess: ReviewTaskAccessPort
-  readonly taskExecutionReadModels: TaskExecutionReadModels
+  readonly taskExecutionReadModels: CollaborationTaskExecutionReadModels
 }
 
 async function requireManageableCatalog(
@@ -129,11 +129,15 @@ export async function resolveReviewAccess(
   actor: ReviewActor,
   nodeRunId: string,
 ): Promise<ReviewAccessDecision | null> {
-  const subject = await deps.taskExecutionReadModels.reviewGateSubjects.find(nodeRunId)
-  if (subject === null) return null
+  // RFC-654: the review gate is found in collaboration's own documents; task-execution answers only the task's owner.
+  // Either one missing means no gate, as the single inner join that did both used to.
+  const gate = await deps.reviewerStore.reviewGateOf(nodeRunId)
+  if (gate === null) return null
+  const task = await deps.taskExecutionReadModels.taskOwners.find(gate.taskId)
+  if (task === null) return null
   const [relationship, assignedReviewer] = await Promise.all([
-    deps.taskAccess.resolveRelationship(actor, subject.taskId, subject.taskOwnerUserId),
-    deps.reviewerStore.isAssigned(subject.taskId, subject.reviewNodeId, actor.user.id),
+    deps.taskAccess.resolveRelationship(actor, gate.taskId, task.ownerUserId),
+    deps.reviewerStore.isAssigned(gate.taskId, gate.reviewNodeId, actor.user.id),
   ])
   return deriveReviewAccess({
     taskVisible: relationship.taskVisible,

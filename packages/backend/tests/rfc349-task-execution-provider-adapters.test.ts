@@ -148,7 +148,7 @@ describe('RFC-349 task-execution provider adapters', () => {
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-      recoveryHumanGates: o2Ports(db).collaborationReads.recovery,
+      collaborationReads: o2Ports(db).collaborationReads,
     })
     await expect(persistence.drive.load('task-1')).resolves.toMatchObject({
       task: { id: 'task-1', status: 'pending' },
@@ -303,11 +303,14 @@ describe('RFC-349 task-execution provider adapters', () => {
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-        recoveryHumanGates: o2Ports(db).collaborationReads.recovery,
+        collaborationReads: o2Ports(db).collaborationReads,
       }),
     })
 
-    const outcome = await new DrizzleTaskEngineApplicationPersistence(fake.db)
+    const outcome = await new DrizzleTaskEngineApplicationPersistence(fake.db, {
+      // RFC-654: this case updates a workspace profile; the drive snapshot (and its members) is never loaded.
+      taskMembers: () => Promise.reject(new Error('the drive snapshot is not loaded in this case')),
+    })
       .updateWorkspaceProfile({
         taskId: 'task-1',
         repoIndex: 0,

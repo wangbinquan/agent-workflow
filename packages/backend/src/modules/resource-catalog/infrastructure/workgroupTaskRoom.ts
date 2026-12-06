@@ -62,7 +62,7 @@ export interface WorkgroupTaskRoomTaskParticipantFactory {
  *   相位复位锁的就是这条）；提交后就地认领意图把执行驱起来。
  * - 多进程部署（PostgreSQL daemon）：受理请求的进程未必看得到该任务的工作树、也未必该驱动它，
  *   两件都是空操作，由 daemon 的 `human-gate-continuation` worker 轮询认领
- *   （`humanGateContinuationRecovery.ts` / `humanGateContinuationWorker.ts`）。
+ *   （task-execution 的 `listPendingGateContinuations` / `humanGateContinuationWorker.ts`）。
  */
 export interface WorkgroupTaskRoomContinuationDriver {
   /** 提交前的可恢复性预检；不可恢复就抛（房间的写入随事务回滚）。 */

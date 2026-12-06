@@ -1,3 +1,4 @@
+import { o2Ports } from './helpers/o2Closure'
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 import { nodeRunFixtureColumns } from './helpers/model/nodeRun'
@@ -189,6 +190,7 @@ async function seedOwnedSiblingAskers(db: PersistenceDb, taskId: string) {
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
+      collaborationReads: o2Ports(db).collaborationReads,
       intentId: intent.intentId,
       token: claimed.token,
       db,

@@ -14,7 +14,7 @@ import type { DigitalEmployeeExecutionPorts } from '../application/ports/digital
 import type { ProgramToolSource } from '../application/ports/scriptFixture'
 import { readTaskResourceUsage } from '../application/taskResourceUsage'
 import { createReactionAdmissionStore } from '../infrastructure/reactionExecutionAdmissions'
-import { createTaskExecutionReadModels } from '../infrastructure/taskExecutionReadModels'
+import { createTaskExecutionOwnReadModels } from '../infrastructure/taskExecutionReadModels'
 import { createTaskResourceLimitFacts } from '../infrastructure/taskResourceLimitFacts'
 import type { RootTaskLaunchKernel } from '../application/launch/rootTaskLaunch'
 import { launchDigitalEmployeeHost } from '../infrastructure/hostTaskLaunch'
@@ -125,7 +125,7 @@ export function composeDatabaseDigitalEmployeeExecutionPorts(
   // RFC-530: the task get / cancel pair is the daemon's task routes (`taskExecution.routes.tasks`); the default built
   // here was always overridden and is gone (with the cancellation composer only it used).
   return Object.freeze({
-    readModels: createTaskExecutionReadModels(db),
+    readModels: createTaskExecutionOwnReadModels(db),
     resourceUsage: {
       read: (taskId: string) => readTaskResourceUsage(createTaskResourceLimitFacts(db), taskId),
     },

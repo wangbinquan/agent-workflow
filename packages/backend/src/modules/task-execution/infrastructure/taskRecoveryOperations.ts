@@ -213,7 +213,6 @@ async function loadLifecycleInvariantSnapshots(
   humanGates: TaskRecoveryHumanGateFactsPort,
   scope: TaskLifecycleInvariantScope,
 ): Promise<readonly TaskLifecycleInvariantSnapshot[]> {
-  const { docVersions, taskQuestions } = tablesOf(db)
   const { nodeRuns, nodeRunOutputs } = tablesOf(db)
 
   const { tasks } = tablesOf(db)
@@ -250,17 +249,7 @@ async function loadLifecycleInvariantSnapshots(
   for (const taskChunk of chunksOf(taskRows, LIFECYCLE_INVARIANT_QUERY_CHUNK_SIZE)) {
     const taskIds = taskChunk.map((task) => task.taskId)
     const [documentVersions, roundRows, runRows, questionRows] = await Promise.all([
-      db
-        .select({
-          taskId: docVersions.taskId,
-          id: docVersions.id,
-          reviewNodeRunId: docVersions.reviewNodeRunId,
-          reviewNodeId: docVersions.reviewNodeId,
-          versionIndex: docVersions.versionIndex,
-          decision: docVersions.decision,
-        })
-        .from(docVersions)
-        .where(inArray(docVersions.taskId, taskIds)),
+      humanGates.lifecycleDocumentVersions(taskIds),
       humanGates.lifecycleClarifyRounds(taskIds),
       db
         .select({
@@ -278,20 +267,7 @@ async function loadLifecycleInvariantSnapshots(
         })
         .from(nodeRuns)
         .where(inArray(nodeRuns.taskId, taskIds)),
-      db
-        .select({
-          taskId: taskQuestions.taskId,
-          originNodeRunId: taskQuestions.originNodeRunId,
-          sourceKind: taskQuestions.sourceKind,
-          roleKind: taskQuestions.roleKind,
-          confirmation: taskQuestions.confirmation,
-          dispatchedAt: taskQuestions.dispatchedAt,
-          triggerRunId: taskQuestions.triggerRunId,
-          defaultTargetNodeId: taskQuestions.defaultTargetNodeId,
-          overrideTargetNodeId: taskQuestions.overrideTargetNodeId,
-        })
-        .from(taskQuestions)
-        .where(inArray(taskQuestions.taskId, taskIds)),
+      humanGates.lifecycleQuestions(taskIds),
     ])
     const outputRows: { readonly nodeRunId: string }[] = []
     for (const runIdChunk of chunksOf(
@@ -427,7 +403,6 @@ async function loadStuckTaskSnapshots(
   humanGates: TaskRecoveryHumanGateFactsPort,
   taskIdFilter?: readonly string[],
 ): Promise<readonly TaskRecoveryStuckTaskSnapshot[]> {
-  const { docVersions } = tablesOf(db)
   const { nodeRuns } = tablesOf(db)
   const nodeRunColumns = nodeRunReadColumns(db)
   const { tasks } = tablesOf(db)
@@ -518,13 +493,7 @@ async function loadStuckTaskSnapshots(
       stuckRuns.push({ ...run, lastEventTs, child })
     }
     const [pendingDoc, openClarify, undispatchedDesigner, noActiveMember] = await Promise.all([
-      first(
-        db
-          .select({ id: docVersions.id })
-          .from(docVersions)
-          .where(and(eq(docVersions.taskId, row.taskId), eq(docVersions.decision, 'pending')))
-          .limit(1),
-      ),
+      humanGates.hasPendingDocVersion(row.taskId),
       humanGates.hasOpenClarifyRound(row.taskId),
       hasUndispatchedDesignerQuestions(db, humanGates, row.taskId),
       hasNoActiveHumanMember(db, row.taskId, row.ownerUserId),
@@ -535,7 +504,7 @@ async function loadStuckTaskSnapshots(
         subject: taskSubjectFromDefinition(row),
         hasRepoPrepRow: prepIds.has(row.taskId),
         latestEventTs: latestTaskEventTs,
-        hasPendingDocVersion: pendingDoc !== undefined,
+        hasPendingDocVersion: pendingDoc,
         hasOpenClarifySession: openClarify,
         hasUndispatchedDesignerQuestions: undispatchedDesigner,
         hasNoActiveHumanMember: noActiveMember,

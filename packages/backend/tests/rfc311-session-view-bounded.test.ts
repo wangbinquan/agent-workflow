@@ -23,7 +23,7 @@ import { contentRefColumns } from '@/platform/content/contentStore'
 import { legacyContentRef } from '@/platform/content/contentRef'
 import { seedNodeRunDisplayEvidence } from './helpers/rfc395Q1Evidence'
 
-import { createTaskExecutionReadModels } from '../src/modules/task-execution/infrastructure/taskExecutionReadModels'
+import { createTaskExecutionOwnReadModels } from '../src/modules/task-execution/infrastructure/taskExecutionReadModels'
 import { getSessionTree } from '../src/modules/task-execution/infrastructure/sessionTreeRead'
 import { Paths } from '@/platform/configuration/installationPaths'
 import {
@@ -164,7 +164,7 @@ describeEachProvider('RFC-311 T13 — 会话树 DB 读有界且根不退化', (h
     const contentReads: unknown[] = []
     const recording = harness.recordStatements()
     try {
-      const found = await createTaskExecutionReadModels(db, {
+      const found = await createTaskExecutionOwnReadModels(db, {
         async read(ref) {
           contentReads.push(ref.location.value)
           return new TextEncoder().encode(`database prompt for ${String(ref.location.value)}`)
@@ -195,7 +195,7 @@ describeEachProvider('RFC-311 T13 — 会话树 DB 读有界且根不退化', (h
     await seed(db, 120)
     // 压到远小于事件总数：前缀 5 条、尾巴 10 条，中间那段必然被舍弃。
     const { tree } = await getSessionTree(
-      createTaskExecutionReadModels(db).sessions,
+      createTaskExecutionOwnReadModels(db).sessions,
       't1',
       'nr1',
       {
@@ -214,7 +214,7 @@ describeEachProvider('RFC-311 T13 — 会话树 DB 读有界且根不退化', (h
   test('未超限时行为不变（有界不改变正常情况）', async () => {
     const db = harness.db
     await seed(db, 5)
-    const sessions = createTaskExecutionReadModels(db).sessions
+    const sessions = createTaskExecutionOwnReadModels(db).sessions
     const bounded = await getSessionTree(
       sessions,
       't1',

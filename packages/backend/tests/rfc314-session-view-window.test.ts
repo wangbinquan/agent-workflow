@@ -24,7 +24,7 @@ import { describe, expect, test } from 'bun:test'
 import { createInMemoryDb } from '../src/db/client'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider, type ProviderDatabaseHarness } from './helpers/eachProvider'
-import { createTaskExecutionReadModels } from '../src/modules/task-execution/infrastructure/taskExecutionReadModels'
+import { createTaskExecutionOwnReadModels } from '../src/modules/task-execution/infrastructure/taskExecutionReadModels'
 import { getSessionTree } from '../src/modules/task-execution/infrastructure/sessionTreeRead'
 import { recordStatements, type RecordedStatement } from './helpers/statementRecorder'
 import { Paths } from '@/platform/configuration/installationPaths'
@@ -156,7 +156,7 @@ describeEachProvider('RFC-314 D2 —— 窗口成员', (harness) => {
     await seedRun(db, 'nr_b', monotonic(200, 20, 'B'), 1)
 
     const { tree } = await getSessionTree(
-      createTaskExecutionReadModels(db).sessions,
+      createTaskExecutionOwnReadModels(db).sessions,
       't1',
       'nr_a',
       { rootPrefix: 2, tail: 3 },
@@ -190,7 +190,7 @@ describeEachProvider('RFC-314 D2 —— 窗口成员', (harness) => {
     ])
 
     const { tree } = await getSessionTree(
-      createTaskExecutionReadModels(db).sessions,
+      createTaskExecutionOwnReadModels(db).sessions,
       't1',
       'nr_a',
       { rootPrefix: 1, tail: 2 },
@@ -223,7 +223,7 @@ async function capture(
     recordStatements((db as unknown as { $client: Parameters<typeof recordStatements>[0] }).$client)
   try {
     await getSessionTree(
-      createTaskExecutionReadModels(db).sessions,
+      createTaskExecutionOwnReadModels(db).sessions,
       't1',
       'nr_a',
       {

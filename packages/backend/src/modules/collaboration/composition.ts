@@ -31,11 +31,6 @@ export {
   createCollaborationCommittedEventProjection,
 } from './infrastructure/collaborationCommittedEventWsProjector'
 export {
-  createHumanGateContinuationRecoveryQueries,
-  createHumanGateContinuationRecoveryQueries as createSqliteHumanGateContinuationRecoveryQueries,
-  createHumanGateContinuationRecoveryQueries as createPostgresqlHumanGateContinuationRecoveryQueries,
-} from './infrastructure/humanGateContinuationRecovery'
-export {
   createHumanGateTerminalSweepCommand,
   createHumanGateTerminalSweepCommand as createSqliteHumanGateTerminalSweepCommand,
   createHumanGateTerminalSweepCommand as createPostgresqlHumanGateTerminalSweepCommand,
@@ -62,13 +57,20 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
   composeTaskArchiveCollaborationSectionsPort,
   composeTaskRecoveryHumanGateFactsPort,
+  composeTaskMembershipFactsPort,
   composeTaskNodeRunClarifyNavPort,
 } from './application/adapters/task-execution-adapter'
 import {
   createTaskArchiveCollaborationSectionReader,
   createTaskRecoveryHumanGateFacts,
+  createTaskMembershipFacts,
   createTaskNodeRunClarifyNav,
 } from './infrastructure/taskCollaborationReads'
+
+/** RFC-654: the human-gate facts alone (the idle-timeout reaper's binding reads only them). */
+export function composeTaskRecoveryHumanGateFacts(db: PersistenceDb) {
+  return composeTaskRecoveryHumanGateFactsPort(createTaskRecoveryHumanGateFacts(db))
+}
 
 export function composeTaskCollaborationReads(
   db: PersistenceDb,
@@ -78,7 +80,8 @@ export function composeTaskCollaborationReads(
     archive: composeTaskArchiveCollaborationSectionsPort(
       createTaskArchiveCollaborationSectionReader(taskExecutionParticipants),
     ),
-    recovery: composeTaskRecoveryHumanGateFactsPort(createTaskRecoveryHumanGateFacts(db)),
+    recovery: composeTaskRecoveryHumanGateFacts(db),
+    members: composeTaskMembershipFactsPort(createTaskMembershipFacts(db)),
     clarifyNav: composeTaskNodeRunClarifyNavPort(
       createTaskNodeRunClarifyNav(db, taskExecutionParticipants),
     ),

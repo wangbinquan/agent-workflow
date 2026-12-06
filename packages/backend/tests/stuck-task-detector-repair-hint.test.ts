@@ -96,7 +96,7 @@ describeEachProvider('RFC-057 — stuckTaskDetector.repairHint', (harness) => {
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-        recoveryHumanGates: o2Ports(db).collaborationReads.recovery,
+        collaborationReads: o2Ports(db).collaborationReads,
       }).recoveryAdministration,
       taskIdFilter: [taskId],
     })
@@ -120,7 +120,7 @@ describeEachProvider('RFC-057 — stuckTaskDetector.repairHint', (harness) => {
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-        recoveryHumanGates: o2Ports(db).collaborationReads.recovery,
+        collaborationReads: o2Ports(db).collaborationReads,
       }).recoveryAdministration,
       taskIdFilter: [taskId],
     })
@@ -144,7 +144,7 @@ describeEachProvider('RFC-057 — stuckTaskDetector.repairHint', (harness) => {
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-        recoveryHumanGates: o2Ports(db).collaborationReads.recovery,
+        collaborationReads: o2Ports(db).collaborationReads,
       }).recoveryAdministration,
       taskIdFilter: [taskId],
     })
@@ -168,7 +168,7 @@ describeEachProvider('RFC-057 — stuckTaskDetector.repairHint', (harness) => {
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-        recoveryHumanGates: o2Ports(db).collaborationReads.recovery,
+        collaborationReads: o2Ports(db).collaborationReads,
       }).recoveryAdministration,
       taskIdFilter: [taskId],
     })
@@ -191,7 +191,7 @@ describeEachProvider('RFC-057 — stuckTaskDetector.repairHint', (harness) => {
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-        recoveryHumanGates: o2Ports(db).collaborationReads.recovery,
+        collaborationReads: o2Ports(db).collaborationReads,
       }).recoveryAdministration,
       taskIdFilter: [taskId],
     })
@@ -214,7 +214,7 @@ describeEachProvider('RFC-057 — stuckTaskDetector.repairHint', (harness) => {
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-        recoveryHumanGates: o2Ports(db).collaborationReads.recovery,
+        collaborationReads: o2Ports(db).collaborationReads,
       }).recoveryAdministration,
       taskIdFilter: [taskId],
     })

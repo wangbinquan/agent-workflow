@@ -40,7 +40,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { composeNodeRunPromptOperations } from '@/modules/task-execution/composition/nodeRunPrompts'
 import type { NodeRunPromptOperations } from '@/modules/task-execution/public/types'
 import { createTaskExecutionPersistence } from '@/modules/task-execution/composition/taskExecutionPersistence'
-import { createTaskExecutionReadModels } from '@/modules/task-execution/infrastructure/taskExecutionReadModels'
+import { createTaskExecutionOwnReadModels } from '@/modules/task-execution/infrastructure/taskExecutionReadModels'
 import { taskNodeRunsProjection } from '@/modules/task-execution/infrastructure/taskRouteOperations'
 import { DrizzleMemoryDistillWorkStore } from '@/modules/memory/infrastructure/memoryDistillWorkStore'
 import { composeMemoryOperationsFor } from '@/modules/memory/composition'
@@ -195,7 +195,7 @@ describeEachProvider('RFC-370 selected prompt consumer bindings', (harness) => {
     )
     expect(detail.runs.map((run) => run.promptText)).toEqual([...bodies.values()])
     const session = await getSessionTree(
-      createTaskExecutionReadModels(db).sessions,
+      createTaskExecutionOwnReadModels(db).sessions,
       taskId,
       first,
       {},
@@ -458,7 +458,7 @@ describeEachProvider('RFC-370 selected prompt consumer bindings', (harness) => {
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-      recoveryHumanGates: o2Ports(db).collaborationReads.recovery,
+      collaborationReads: o2Ports(db).collaborationReads,
     })
     const prompts: NodeRunPromptOperations = Object.freeze({
       async store(task: string, run: string, prompt: string) {

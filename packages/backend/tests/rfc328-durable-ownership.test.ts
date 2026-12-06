@@ -1,4 +1,5 @@
 import { testExecutionPermits } from './helpers/executionPermits'
+import { createTaskDeletionCollaborationParticipantInTx } from '@/modules/collaboration/composition'
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 import { o2Ports } from './helpers/o2Closure'
@@ -411,6 +412,7 @@ describeEachProvider('RFC-328 归属与持久执行（双引擎）', (harness) =
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(database).historyRestrictions,
+        collaborationReads: o2Ports(database).collaborationReads,
         db: database,
         intentId: intent.intentId,
         token: claim.token,
@@ -1479,6 +1481,7 @@ describeEachProvider('RFC-328 归属与持久执行（双引擎）', (harness) =
           testExecutionPermits,
           undefined,
           composeStandaloneTaskDeletionEffects(),
+          createTaskDeletionCollaborationParticipantInTx,
         ),
       ).toEqual({
         completed: ['task-delete-recovery'],

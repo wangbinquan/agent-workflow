@@ -54,7 +54,7 @@ describeEachProvider('RFC-108 T11 — circuit-breaker / quarantine', (harness) =
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-      recoveryHumanGates: o2Ports(db).collaborationReads.recovery,
+      collaborationReads: o2Ports(db).collaborationReads,
     }).recoveryAdministration
     const cfg = { maxPerWindow: 3, windowMs: 60 * 60 * 1000 }
 
@@ -89,7 +89,7 @@ describeEachProvider('RFC-108 T11 — circuit-breaker / quarantine', (harness) =
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-      recoveryHumanGates: o2Ports(db).collaborationReads.recovery,
+      collaborationReads: o2Ports(db).collaborationReads,
     }).recoveryAdministration
     const cfg = { maxPerWindow: 3, windowMs: 1000 }
     await recordAutoRecoveryAttempt(operations, taskId, cfg, 0)

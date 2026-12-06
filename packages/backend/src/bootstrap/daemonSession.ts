@@ -94,10 +94,7 @@ import {
 } from '@/bootstrap/daemonProviderRuntimeHandles'
 import { MAINTENANCE_WORKER_ENTRY } from '@/bootstrap/maintenanceWorkerEntries'
 import { startMaintenanceWorkerSupervisor } from '@/platform/background/maintenanceWorkerSupervisor'
-import {
-  createHumanGateContinuationRecoveryQueries,
-  createHumanGateTerminalSweepCommand,
-} from '@/modules/collaboration/composition'
+import { createHumanGateTerminalSweepCommand } from '@/modules/collaboration/composition'
 import { enforceLimits } from '@/modules/task-execution/composition'
 import { composeScheduledTaskRunner } from '@/modules/integration/composition/scheduledTasks'
 
@@ -386,10 +383,11 @@ export async function composeDaemonSession(
     },
   )
 
-  const humanGateRecovery = createHumanGateContinuationRecoveryQueries(db)
+  // RFC-654: the pending continuations are Task Execution's intents; its intent persistence lists them for the worker.
+  const taskExecutionIntents = runtime.taskExecutionModules.persistence.intents
   const humanGateWorker = createHumanGateContinuationWorkerDefinition({
     artifacts: input.humanGateArtifactRecovery,
-    listPending: () => humanGateRecovery.listPending(),
+    listPending: () => taskExecutionIntents.listPendingGateContinuations(),
     drive: runtime.driveHumanGateContinuation,
     onError(continuation) {
       input.log.warn('pending human-gate continuation drive failed', {

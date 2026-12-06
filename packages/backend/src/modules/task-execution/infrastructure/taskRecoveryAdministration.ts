@@ -29,7 +29,7 @@ import type { DrizzleTaskRuntimeLifecyclePersistence } from './taskRuntimeLifecy
 export function createTaskRecoveryAdministration(
   db: PersistenceDb,
   taskLifecycle: Pick<DrizzleTaskRuntimeLifecyclePersistence, 'trySet' | 'trySetWithGuard'>,
-  humanGates?: TaskRecoveryHumanGateFactsPort,
+  humanGates: TaskRecoveryHumanGateFactsPort,
 ) {
   const nodeLifecycle = new DrizzleNodeRunLifecyclePersistence(db)
   const runtimeLeaseOperations = createRuntimeSessionLeaseOperationsInternal(db)

@@ -89,7 +89,7 @@ import {
 } from '@/modules/task-execution/application/taskLifecycleConsumers'
 import { createTaskRouteOperations } from '@/modules/task-execution/infrastructure/taskRouteOperations'
 import { createDatabaseTaskLifecycleWsProjector } from '@/modules/task-execution/infrastructure/taskLifecycleWsProjection'
-import { createTaskExecutionReadModels } from '@/modules/task-execution/infrastructure/taskExecutionReadModels'
+import { createTaskExecutionOwnReadModels } from '@/modules/task-execution/infrastructure/taskExecutionReadModels'
 import type { TaskRouteOperations } from '@/modules/task-execution/public/commands'
 import { storedEventFromRow } from '@/platform/events/committed/appendShared'
 import { createCommittedEventDeliveryPersistence } from '@/platform/events/committed/deliveryPersistence'
@@ -282,7 +282,7 @@ function operations(harness: ProviderHarness, calls: ChildCalls): TaskRouteOpera
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-        recoveryHumanGates: o2Ports(db).collaborationReads.recovery,
+        collaborationReads: o2Ports(db).collaborationReads,
       }),
       children: {
         async resume(input: { taskId: string }) {
@@ -956,10 +956,14 @@ describeEachProvider('RFC-359 W8 —— TaskRouteOperations 能力抬齐', (harn
     // 父任务的调用节点在等子任务走到终态（RFC-243 §1.4；RFC-535：会话的终态看门）。
     const abort = new AbortController()
     const terminalWatch = createTaskTerminalWatch()
-    const watch = terminalWatch.watch(createTaskExecutionReadModels(db).statusProjection, childId, {
-      signal: abort.signal,
-      pollMs: 600_000, // 轮询兜底不参与判据：本用例只看事件驱动的那一路。
-    })
+    const watch = terminalWatch.watch(
+      createTaskExecutionOwnReadModels(db).statusProjection,
+      childId,
+      {
+        signal: abort.signal,
+        pollMs: 600_000, // 轮询兜底不参与判据：本用例只看事件驱动的那一路。
+      },
+    )
 
     // 子任务并发预算已经打满（容量 1，这个子任务占着），另一处调用正排队等名额。
     const budget = new ChildTaskBudget(

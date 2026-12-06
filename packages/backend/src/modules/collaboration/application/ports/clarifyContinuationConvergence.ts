@@ -10,4 +10,9 @@ export interface ClarifyContinuationConvergenceRequest {
  * a database handle or transaction callback. */
 export interface ClarifyContinuationConvergence {
   finish(request: ClarifyContinuationConvergenceRequest): Promise<void>
+  /** RFC-654: sealed, still-open questions of the gate that no dispatch has taken yet. */
+  hasUndispatchedWork(input: {
+    readonly taskId: string
+    readonly originNodeRunId: string
+  }): Promise<boolean>
 }

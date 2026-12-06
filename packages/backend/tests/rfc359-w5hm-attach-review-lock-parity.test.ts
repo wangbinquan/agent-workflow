@@ -78,7 +78,7 @@ describeEachProvider('RFC-359 AC-1 —— attach 与评审变更共用一个临�
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-      recoveryHumanGates: o2Ports(db).collaborationReads.recovery,
+      collaborationReads: o2Ports(db).collaborationReads,
     })
     // RFC-359 AC-1（plan §5hm）：**两个引擎装同一个端口实现**，差别只剩认领方式——
     // PG 绑实例模块的 `claimPersisted`，SQLite 绑进程级单例的 `claim({ db, intentId })`。

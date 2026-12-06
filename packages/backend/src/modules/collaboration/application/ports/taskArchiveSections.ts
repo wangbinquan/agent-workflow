@@ -7,4 +7,6 @@ import type { TaskArchiveCollaborationSection } from '@/platform/contracts/taskA
  */
 export interface TaskArchiveCollaborationSectionReader {
   load(tx: PersistenceTx, taskIds: readonly string[]): Promise<TaskArchiveCollaborationSection>
+  /** RFC-654: the archive deletion's collaboration half — the FK-less feedback rows, on the caller's transaction. */
+  deleteFeedback(tx: PersistenceTx, taskIds: readonly string[]): Promise<void>
 }

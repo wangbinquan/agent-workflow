@@ -23,7 +23,7 @@ import {
   splitRepoRef,
   invalidateCallGraphIndex,
 } from '../src/modules/workspace-insight/application/callGraph/callTargets'
-import { createTaskExecutionReadModels } from '../src/modules/task-execution/infrastructure/taskExecutionReadModels'
+import { createTaskExecutionOwnReadModels } from '../src/modules/task-execution/infrastructure/taskExecutionReadModels'
 import { launchTestTask } from './helpers/productionTaskLaunch'
 import { runGit } from '../src/platform/execution/local/gitProcess'
 import { seedRepoGroup } from './helpers/repoGroupFixture'
@@ -133,7 +133,7 @@ describe('getCallTargets — multi-repo (RFC-089 P4)', () => {
     )
     invalidateCallGraphIndex(wtA)
 
-    const readModel = createTaskExecutionReadModels(h.db).callGraphWorkspace
+    const readModel = createTaskExecutionOwnReadModels(h.db).callGraphWorkspace
     const out = await getCallTargets(readModel, task.id, `${dirA}/src/A.java#A.run`)
     expect(out).toHaveLength(1)
     expect(out[0]).toMatchObject({
@@ -148,7 +148,7 @@ describe('getCallTargets — multi-repo (RFC-089 P4)', () => {
   test('a ref with no matching repo prefix → call-target-repo-unresolved', async () => {
     h = await buildHarness()
     const task = await twoRepoTask(h)
-    const readModel = createTaskExecutionReadModels(h.db).callGraphWorkspace
+    const readModel = createTaskExecutionOwnReadModels(h.db).callGraphWorkspace
     await expect(getCallTargets(readModel, task.id, 'nope/src/A.java#A.run')).rejects.toThrow(
       /does not match any repo/,
     )

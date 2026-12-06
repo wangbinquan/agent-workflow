@@ -134,7 +134,7 @@ describeEachProvider('RFC-359 W3-T15-B —— 归档恢复（archive.recover）'
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-        recoveryHumanGates: o2Ports(db).collaborationReads.recovery,
+        collaborationReads: o2Ports(db).collaborationReads,
       }).terminalMaintenance
       const members = await maintenance.snapshotTree(taskId)
       let claim = await maintenance.claim({
@@ -189,7 +189,7 @@ describeEachProvider(
             terminalWorkspacePrune: neverPruneTerminalWorkspaces,
             humanGateOpen: composeHumanGateOpenParticipantFactory(),
             historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-            recoveryHumanGates: o2Ports(db).collaborationReads.recovery,
+            collaborationReads: o2Ports(db).collaborationReads,
           }).terminalMaintenance,
           isMaterializingTask: () => false,
           invalidateWorkspacePath() {},

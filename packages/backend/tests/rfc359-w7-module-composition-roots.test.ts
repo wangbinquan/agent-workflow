@@ -332,7 +332,7 @@ describeEachProvider('RFC-359 W7 —— development-automation / source-control 
             terminalWorkspacePrune: neverPruneTerminalWorkspaces,
             humanGateOpen: composeHumanGateOpenParticipantFactory(),
             historyRestrictions: epoch2RuntimeTestPorts(asSqlite(harness.db)).historyRestrictions,
-            recoveryHumanGates: o2Ports(asSqlite(harness.db)).collaborationReads.recovery,
+            collaborationReads: o2Ports(asSqlite(harness.db)).collaborationReads,
           }).terminalMaintenance,
           isMaterializingTask: () => false,
           invalidateWorkspacePath() {},

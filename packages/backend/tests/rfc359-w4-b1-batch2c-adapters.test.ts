@@ -1,4 +1,5 @@
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
+import { composeTaskRecoveryHumanGateFacts } from '@/modules/collaboration/composition'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 import { o2Ports } from './helpers/o2Closure'
 // RFC-359 W4-B1 批 2c —— 四对适配器合一，两个引擎各跑一遍：wrapper run 持久化 / node run 冻结运行时 /
@@ -115,7 +116,7 @@ async function seedClaimedOwner(
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-      recoveryHumanGates: o2Ports(db).collaborationReads.recovery,
+      collaborationReads: o2Ports(db).collaborationReads,
     }),
   })
   return { token, context }
@@ -370,7 +371,7 @@ describeEachProvider('RFC-359 W4-B1 批 2c —— 不活跃超时持久化', (ha
     const db = harness.db
     expect(createSqliteTaskIdleTimeoutPersistence).toBe(createTaskIdleTimeoutPersistence)
     expect(createPostgresqlTaskIdleTimeoutPersistence).toBe(createTaskIdleTimeoutPersistence)
-    const persistence = createTaskIdleTimeoutPersistence(db)
+    const persistence = createTaskIdleTimeoutPersistence(db, composeTaskRecoveryHumanGateFacts(db))
     expect(await persistence.listIdleCandidateRoots(10)).toEqual([])
   })
 })

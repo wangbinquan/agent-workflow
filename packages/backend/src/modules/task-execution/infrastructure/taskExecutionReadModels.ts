@@ -14,20 +14,47 @@ import { projectStoredTaskRepositorySurface } from './taskRepositorySurface'
 import { taskWorkgroupConfigSelection } from './taskWorkgroupConfig'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import type { TaskMembershipFactsPort } from '../composition/required-ports'
 
 import type {
-  ReviewGateSubjectReadModel,
   TaskCallGraphWorkspaceReadModel,
   TaskExecutionReadModels,
+  TaskOwnerReadModel,
   TaskReviewNodeCatalogReadModel,
   TaskSessionEventSource,
   TaskStatusProjectionReadModel,
 } from '@/modules/task-execution/public/types'
 
+/** The read models over task-execution's own tables: every one but the port-artifact read. */
+export type TaskExecutionOwnReadModels = Omit<TaskExecutionReadModels, 'portArtifacts'>
+
+type ReadModelContent = Pick<ContentStore, 'read'>
+
+/**
+ * RFC-654: the whole set. The port-artifact read probes the actor's task membership, which is collaboration's, so the
+ * membership facts are required here; a caller that needs no port artifacts takes `createTaskExecutionOwnReadModels`.
+ */
 export function createTaskExecutionReadModels(
   db: PersistenceDb,
-  content: Pick<ContentStore, 'read'> = { read: (ref) => readDatabaseContent(db, ref) },
+  members: Pick<TaskMembershipFactsPort, 'hasMembership'>,
+  content?: ReadModelContent,
 ): TaskExecutionReadModels {
+  const built = buildTaskExecutionReadModels(db, content)
+  return Object.freeze({ ...built.own, portArtifacts: built.portArtifacts(members) })
+}
+
+/** The read models that touch task-execution's own tables only (RFC-654). */
+export function createTaskExecutionOwnReadModels(
+  db: PersistenceDb,
+  content?: ReadModelContent,
+): TaskExecutionOwnReadModels {
+  return buildTaskExecutionReadModels(db, content).own
+}
+
+function buildTaskExecutionReadModels(
+  db: PersistenceDb,
+  content: ReadModelContent = { read: (ref) => readDatabaseContent(db, ref) },
+) {
   async function contentText(row: {
     contentRefJson: string
     contentInlineBytes: Uint8Array | null
@@ -125,20 +152,15 @@ export function createTaskExecutionReadModels(
     },
   }
 
-  const reviewGateSubjects: ReviewGateSubjectReadModel = {
-    async find(nodeRunId) {
-      const { docVersions } = tablesOf(db)
+  // RFC-654: collaboration finds a review gate's task in its own documents and asks here only for the task's owner
+  // (this read used to join collaboration's `docVersions` on behalf of collaboration).
+  const taskOwners: TaskOwnerReadModel = {
+    async find(taskId) {
       const { tasks } = tablesOf(db)
       const rows = await db
-        .select({
-          nodeRunId: docVersions.reviewNodeRunId,
-          taskId: docVersions.taskId,
-          reviewNodeId: docVersions.reviewNodeId,
-          taskOwnerUserId: tasks.ownerUserId,
-        })
-        .from(docVersions)
-        .innerJoin(tasks, eq(tasks.id, docVersions.taskId))
-        .where(eq(docVersions.reviewNodeRunId, nodeRunId))
+        .select({ taskId: tasks.id, ownerUserId: tasks.ownerUserId })
+        .from(tasks)
+        .where(eq(tasks.id, taskId))
         .limit(1)
       return rows[0] ?? null
     },
@@ -300,14 +322,13 @@ export function createTaskExecutionReadModels(
     },
   }
 
-  const portArtifacts = {
+  const portArtifacts = (members: Pick<TaskMembershipFactsPort, 'hasMembership'>) => ({
     async find(input: {
       actor: { userId: string; canReadAllTasks: boolean }
       taskId: string
       nodeRunId: string
       portName: string
     }) {
-      const { taskCollaborators } = tablesOf(db)
       const { nodeRuns, nodeRunOutputs } = tablesOf(db)
 
       const { tasks, taskRepositoryMounts: taskRepos } = tablesOf(db)
@@ -324,17 +345,9 @@ export function createTaskExecutionReadModels(
       if (task === undefined) return { status: 'task-not-found' as const }
 
       if (!input.actor.canReadAllTasks && task.ownerUserId !== input.actor.userId) {
-        const memberships = await db
-          .select({ taskId: taskCollaborators.taskId })
-          .from(taskCollaborators)
-          .where(
-            and(
-              eq(taskCollaborators.taskId, input.taskId),
-              eq(taskCollaborators.userId, input.actor.userId),
-            ),
-          )
-          .limit(1)
-        if (memberships[0] === undefined) return { status: 'task-not-found' as const }
+        // RFC-654: the membership row is collaboration's.
+        if (!(await members.hasMembership(input.taskId, input.actor.userId)))
+          return { status: 'task-not-found' as const }
       }
 
       const runRows = await db
@@ -380,7 +393,7 @@ export function createTaskExecutionReadModels(
         },
       }
     },
-  }
+  })
 
   const sessions = {
     async find(input: {
@@ -466,15 +479,15 @@ export function createTaskExecutionReadModels(
     },
   }
 
-  return Object.freeze({
+  const own: TaskExecutionOwnReadModels = Object.freeze({
     statusProjection,
     callGraphWorkspace,
     taskReviewNodes,
-    reviewGateSubjects,
+    taskOwners,
     startupVerification,
     executionOutcome,
     runtimeInventory,
-    portArtifacts,
     sessions,
   })
+  return { own, portArtifacts }
 }

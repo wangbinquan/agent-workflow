@@ -736,7 +736,7 @@ describeEachProvider(
           terminalWorkspacePrune: neverPruneTerminalWorkspaces,
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-          recoveryHumanGates: o2Ports(db).collaborationReads.recovery,
+          collaborationReads: o2Ports(db).collaborationReads,
         }).recoveryAdministration,
       })
       const sess = (

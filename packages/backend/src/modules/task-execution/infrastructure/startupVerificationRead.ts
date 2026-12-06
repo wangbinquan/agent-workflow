@@ -9,16 +9,16 @@ import {
   type StartupVerificationResponse,
 } from '@agent-workflow/shared'
 import type { TaskStartupVerificationReadModel } from '../public/types'
-import { createTaskExecutionReadModels } from './taskExecutionReadModels'
+import { createTaskExecutionOwnReadModels } from './taskExecutionReadModels'
 import { NotFoundError } from '@/platform/errors/domainErrors'
 
 export async function getStartupVerification(
-  source: TaskStartupVerificationReadModel | Parameters<typeof createTaskExecutionReadModels>[0],
+  source: TaskStartupVerificationReadModel | Parameters<typeof createTaskExecutionOwnReadModels>[0],
   taskId: string,
   nodeRunId: string,
 ): Promise<StartupVerificationResponse> {
   const reader =
-    'find' in source ? source : createTaskExecutionReadModels(source).startupVerification
+    'find' in source ? source : createTaskExecutionOwnReadModels(source).startupVerification
   const snapshot = await reader.find(taskId, nodeRunId)
   if (!snapshot.taskExists) {
     throw new NotFoundError('task-not-found', `task '${taskId}' not found`)

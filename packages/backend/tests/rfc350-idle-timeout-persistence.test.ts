@@ -10,6 +10,7 @@
 //
 // 对应 design.md §2.1 / §4 与 proposal.md 的 AC-3 / AC-4 / AC-7 / AC-8 / AC-14。
 
+import { composeTaskRecoveryHumanGateFacts } from '@/modules/collaboration/composition'
 import {
   nodeRunFixture,
   readTaskFixtures,
@@ -160,7 +161,7 @@ describeEachProvider('RFC-350 活动口径（四类数据源）', (harness) => {
     const db = harness.db
     await seedBase(db)
     await addTask(db, { id: 'solo', status: 'pending', startedAt: NOW - 3 * HOUR })
-    const p = createTaskIdleTimeoutPersistence(db)
+    const p = createTaskIdleTimeoutPersistence(db, composeTaskRecoveryHumanGateFacts(db))
     expect(activityOf(await p.loadTreeActivity('solo'), 'solo')).toBe(NOW - 3 * HOUR)
   })
 
@@ -175,7 +176,7 @@ describeEachProvider('RFC-350 活动口径（四类数据源）', (harness) => {
       startedAt: NOW - 50 * HOUR,
       eventTs: [NOW - 49 * HOUR, NOW - 5 * HOUR],
     })
-    const p = createTaskIdleTimeoutPersistence(db)
+    const p = createTaskIdleTimeoutPersistence(db, composeTaskRecoveryHumanGateFacts(db))
     expect(activityOf(await p.loadTreeActivity('t'), 't')).toBe(NOW - 5 * HOUR)
   })
 
@@ -184,7 +185,7 @@ describeEachProvider('RFC-350 活动口径（四类数据源）', (harness) => {
     await seedBase(db)
     await addTask(db, { id: 't', status: 'running', startedAt: NOW - 50 * HOUR })
     await addRun(db, { id: 'r1', taskId: 't', status: 'running', startedAt: NOW - 2 * HOUR })
-    const p = createTaskIdleTimeoutPersistence(db)
+    const p = createTaskIdleTimeoutPersistence(db, composeTaskRecoveryHumanGateFacts(db))
     expect(activityOf(await p.loadTreeActivity('t'), 't')).toBe(NOW - 2 * HOUR)
   })
 
@@ -193,7 +194,7 @@ describeEachProvider('RFC-350 活动口径（四类数据源）', (harness) => {
     await seedBase(db)
     await addTask(db, { id: 't', status: 'awaiting_review', startedAt: NOW - 50 * HOUR })
     await addGateDecision(db, { taskId: 't', committedAt: NOW - 4 * HOUR })
-    const p = createTaskIdleTimeoutPersistence(db)
+    const p = createTaskIdleTimeoutPersistence(db, composeTaskRecoveryHumanGateFacts(db))
     expect(activityOf(await p.loadTreeActivity('t'), 't')).toBe(NOW - 4 * HOUR)
   })
 
@@ -203,7 +204,7 @@ describeEachProvider('RFC-350 活动口径（四类数据源）', (harness) => {
     await addTask(db, { id: 't', status: 'awaiting_review', startedAt: NOW - 50 * HOUR })
     await addGateDecision(db, { taskId: 't', committedAt: null })
     await addGateDecision(db, { taskId: 't', committedAt: NOW - 1 * HOUR, operationKind: 'open' })
-    const p = createTaskIdleTimeoutPersistence(db)
+    const p = createTaskIdleTimeoutPersistence(db, composeTaskRecoveryHumanGateFacts(db))
     expect(activityOf(await p.loadTreeActivity('t'), 't')).toBe(NOW - 50 * HOUR)
   })
 
@@ -218,7 +219,7 @@ describeEachProvider('RFC-350 活动口径（四类数据源）', (harness) => {
       finishedAt: NOW - 30 * HOUR,
       parentTaskId: 'root',
     })
-    const p = createTaskIdleTimeoutPersistence(db)
+    const p = createTaskIdleTimeoutPersistence(db, composeTaskRecoveryHumanGateFacts(db))
     const snapshot = await p.loadTreeActivity('root')
     expect(activityOf(snapshot, 'child')).toBe(NOW - 30 * HOUR)
     expect(snapshot?.members).toHaveLength(2)
@@ -236,7 +237,7 @@ describeEachProvider('RFC-350 活动口径（四类数据源）', (harness) => {
       pid: 99,
     })
     await addRun(db, { id: 'settled', taskId: 't', status: 'done', startedAt: NOW - 50 * HOUR })
-    const p = createTaskIdleTimeoutPersistence(db)
+    const p = createTaskIdleTimeoutPersistence(db, composeTaskRecoveryHumanGateFacts(db))
     const snapshot = await p.loadTreeActivity('t')
     expect(snapshot?.liveRuns.map((r) => r.nodeRunId)).toEqual(['live'])
     expect(snapshot?.liveRuns[0]).toMatchObject({
@@ -266,7 +267,7 @@ describeEachProvider('RFC-350 候选面', (harness) => {
       startedAt: NOW - 60 * HOUR,
       finishedAt: NOW - 59 * HOUR,
     })
-    const p = createTaskIdleTimeoutPersistence(db)
+    const p = createTaskIdleTimeoutPersistence(db, composeTaskRecoveryHumanGateFacts(db))
     expect(await p.listIdleCandidateRoots(10)).toEqual(['live-root'])
   })
 
@@ -279,7 +280,7 @@ describeEachProvider('RFC-350 候选面', (harness) => {
       startedAt: NOW - 50 * HOUR,
       deletedAt: NOW - 1 * HOUR,
     })
-    const p = createTaskIdleTimeoutPersistence(db)
+    const p = createTaskIdleTimeoutPersistence(db, composeTaskRecoveryHumanGateFacts(db))
     expect(await p.listIdleCandidateRoots(10)).toEqual([])
     expect(await p.loadTreeActivity('gone')).toBeNull()
   })
@@ -290,7 +291,7 @@ describeEachProvider('RFC-350 候选面', (harness) => {
     await addTask(db, { id: 'newest', status: 'running', startedAt: NOW - 10 * HOUR })
     await addTask(db, { id: 'oldest', status: 'running', startedAt: NOW - 90 * HOUR })
     await addTask(db, { id: 'middle', status: 'running', startedAt: NOW - 50 * HOUR })
-    const p = createTaskIdleTimeoutPersistence(db)
+    const p = createTaskIdleTimeoutPersistence(db, composeTaskRecoveryHumanGateFacts(db))
     expect(await p.listIdleCandidateRoots(2)).toEqual(['oldest', 'middle'])
     expect(await p.listIdleCandidateRoots(0)).toEqual([])
   })
@@ -312,7 +313,7 @@ describeEachProvider('RFC-350 候选面', (harness) => {
       parentTaskId: 'legacy-root',
       rootTaskId: null,
     })
-    const p = createTaskIdleTimeoutPersistence(db)
+    const p = createTaskIdleTimeoutPersistence(db, composeTaskRecoveryHumanGateFacts(db))
     expect(await p.listIdleCandidateRoots(10)).toEqual(['legacy-root'])
     const snapshot = await p.loadTreeActivity('legacy-root')
     expect(snapshot?.members.map((m) => m.taskId).sort()).toEqual(['legacy-child', 'legacy-root'])
@@ -342,7 +343,7 @@ describeEachProvider('RFC-350 收割写入', (harness) => {
     // 根本没被取消的行。
     await addTask(db, { id: 'running', status: 'running', startedAt: NOW - 90 * HOUR })
 
-    const p = createTaskIdleTimeoutPersistence(db)
+    const p = createTaskIdleTimeoutPersistence(db, composeTaskRecoveryHumanGateFacts(db))
     const claimed: Record<string, boolean> = {}
     for (const taskId of ['ours', 'theirs', 'running']) {
       claimed[taskId] = await p.writeIdleTimeoutReason({
@@ -366,7 +367,7 @@ describeEachProvider('RFC-350 收割写入', (harness) => {
     const db = harness.db
     await seedBase(db)
     await addTask(db, { id: 't', status: 'canceled', startedAt: NOW - 90 * HOUR, finishedAt: NOW })
-    const p = createTaskIdleTimeoutPersistence(db)
+    const p = createTaskIdleTimeoutPersistence(db, composeTaskRecoveryHumanGateFacts(db))
     await p.recordReapAudit({
       taskId: 't',
       reason: 'no activity for 108000000ms',

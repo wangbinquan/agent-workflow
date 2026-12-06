@@ -190,7 +190,7 @@ export function composeTaskExecutionTestRuntime(
     terminalWorkspacePrune,
     humanGateOpen: composeHumanGateOpenParticipantFactory(),
     historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-    recoveryHumanGates: o2Ports(db).collaborationReads.recovery,
+    collaborationReads: o2Ports(db).collaborationReads,
   })
   return composeTaskExecutionRuntime({
     readModels: persistence.reads,
@@ -356,7 +356,7 @@ export function runTaskWithRealTestTopology(
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(options.db).historyRestrictions,
-      recoveryHumanGates: o2Ports(options.db).collaborationReads.recovery,
+      collaborationReads: o2Ports(options.db).collaborationReads,
     })
   const runtimeSessionLeases =
     options.runtimeSessionLeases ?? createRuntimeSessionLeaseOperations(options.db)
@@ -512,7 +512,7 @@ export function runTaskWithRealTestTopology(
             terminalWorkspacePrune: neverPruneTerminalWorkspaces,
             humanGateOpen: composeHumanGateOpenParticipantFactory(),
             historyRestrictions: epoch2RuntimeTestPorts(options.db).historyRestrictions,
-            recoveryHumanGates: o2Ports(options.db).collaborationReads.recovery,
+            collaborationReads: o2Ports(options.db).collaborationReads,
           }),
           coordinatorFactory: testDriveFactory(
             options.db,

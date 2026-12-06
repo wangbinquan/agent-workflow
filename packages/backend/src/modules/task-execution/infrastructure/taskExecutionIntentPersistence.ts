@@ -2,7 +2,7 @@
 // 此前 SQLite 侧薄壳套 `sqliteTaskExecutionIntent.ts` / `sqliteTaskExecutionIntentAdmission.ts` 的同步内核；两者暂留给 legacy 同步调用方。
 
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { and, eq } from 'drizzle-orm'
+import { and, asc, eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -18,6 +18,7 @@ import {
   submitCanonicalTaskExecutionIntent,
   submitTaskContinuation,
 } from './taskContinuationAdmission'
+import { isLegacyTaskGateContinuationPayload } from '../domain/humanGateContinuation'
 
 /**
  * 重试预算耗尽后**仍然是**序列化冲突 ⇒ 用户看到的还是「冲突」，不是裸驱动错误（500）。
@@ -62,6 +63,31 @@ export class DrizzleTaskExecutionIntentPersistence implements TaskExecutionInten
       )
       .limit(1)
     return rows.length > 0
+  }
+
+  // RFC-654: moved verbatim from collaboration's continuation recovery query (it read this table directly).
+  async listPendingGateContinuations(): Promise<
+    readonly Readonly<{ taskId: string; continuationRef: string }>[]
+  > {
+    const { taskExecutionIntents } = tablesOf(this.db)
+    const rows = await this.db
+      .select({
+        taskId: taskExecutionIntents.taskId,
+        continuationRef: taskExecutionIntents.id,
+        payloadJson: taskExecutionIntents.payloadJson,
+      })
+      .from(taskExecutionIntents)
+      .where(
+        and(
+          eq(taskExecutionIntents.kind, 'gate-continuation'),
+          eq(taskExecutionIntents.state, 'pending'),
+        ),
+      )
+      .orderBy(asc(taskExecutionIntents.createdAt), asc(taskExecutionIntents.id))
+
+    return rows
+      .filter((row) => !isLegacyTaskGateContinuationPayload(row.payloadJson))
+      .map(({ taskId, continuationRef }) => ({ taskId, continuationRef }))
   }
 
   async submit(input: SubmitTaskExecutionIntentInput): Promise<SubmittedTaskExecutionIntent> {

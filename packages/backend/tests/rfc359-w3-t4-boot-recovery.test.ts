@@ -117,7 +117,7 @@ async function crashPreviousDaemon(db: PersistenceDb, taskId: string) {
     terminalWorkspacePrune: neverPruneTerminalWorkspaces,
     humanGateOpen: composeHumanGateOpenParticipantFactory(),
     historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-    recoveryHumanGates: o2Ports(db).collaborationReads.recovery,
+    collaborationReads: o2Ports(db).collaborationReads,
   })
   const previous = createProviderTaskExecutionModule({
     daemonGeneration: `gen-old-${ulid()}`,
@@ -299,7 +299,7 @@ describeEachProvider('RFC-359 W3-T4 —— boot 恢复四步（P0-3 / P0-4）', 
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-      recoveryHumanGates: o2Ports(db).collaborationReads.recovery,
+      collaborationReads: o2Ports(db).collaborationReads,
     })
     const report = await runTaskExecutionBootRecovery({
       recoveryEffects: createLocalBootExecutionRecoveryFactory(),
@@ -341,7 +341,7 @@ test('both provider recovery bindings follow skill gates and precede task deleti
         .replace(/\/\/[^\n]*/g, '')
         .replace(/\s/g, ''),
     ).toContain(
-      `awaitrecoverInterruptedTaskDeletes(${database},taskExecutionProvider.executionPermits,undefined,input.taskDeletionEffects,statistics.deletion,)`,
+      `awaitrecoverInterruptedTaskDeletes(${database},taskExecutionProvider.executionPermits,undefined,input.taskDeletionEffects,createTaskDeletionCollaborationParticipantInTx,statistics.deletion,)`,
     )
     expect(source).not.toContain('createExclusiveDaemonLockProof(')
   }

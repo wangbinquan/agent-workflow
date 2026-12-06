@@ -18,13 +18,17 @@ import type {
   TaskEngineDriveSnapshot,
 } from '../application/ports/taskEngineApplicationPersistence'
 import { fenceTaskWrite, withTaskExecutionWrite } from './ownedTaskExecution'
+import type { TaskMembershipFactsPort } from '../composition/required-ports'
 import { decodeTaskRepositoryMount } from './taskRepositoryCodec'
 
 export class DrizzleTaskEngineApplicationPersistence implements TaskEngineApplicationPersistence {
-  constructor(private readonly db: PersistenceDb) {}
+  constructor(
+    private readonly db: PersistenceDb,
+    /** RFC-654: the task's membership rows are collaboration's; a child task inherits them, so this is required. */
+    private readonly members: Pick<TaskMembershipFactsPort, 'taskMembers'>,
+  ) {}
 
   async load(taskId: string): Promise<TaskEngineDriveSnapshot | null> {
-    const { taskCollaborators } = tablesOf(this.db)
     const { tasks, taskRepositoryMounts: taskRepos } = tablesOf(this.db)
     const task = await first(
       this.db.select(taskReadColumns(this.db)).from(tasks).where(eq(tasks.id, taskId)).limit(1),
@@ -36,10 +40,7 @@ export class DrizzleTaskEngineApplicationPersistence implements TaskEngineApplic
       .where(eq(taskRepos.taskId, taskId))
       .orderBy(asc(taskRepos.ordinal))
       .then((rows) => rows.map(projectTaskMountReadRow))
-    const collaborators = await this.db
-      .select({ userId: taskCollaborators.userId, role: taskCollaborators.role })
-      .from(taskCollaborators)
-      .where(eq(taskCollaborators.taskId, taskId))
+    const collaborators = await this.members.taskMembers(taskId)
     const mounts = repositories.map(decodeTaskRepositoryMount)
     const {
       repos: _repos,

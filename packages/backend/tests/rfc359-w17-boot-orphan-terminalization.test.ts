@@ -249,7 +249,7 @@ describeEachProvider(
             terminalWorkspacePrune: neverPruneTerminalWorkspaces,
             humanGateOpen: composeHumanGateOpenParticipantFactory(),
             historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
-            recoveryHumanGates: o2Ports(harness.db).collaborationReads.recovery,
+            collaborationReads: o2Ports(harness.db).collaborationReads,
           }).recoveryAdministration.interruptBootOrphanTask(bootInput)
           expect(won).toBe(true)
         } finally {
@@ -306,7 +306,7 @@ describeEachProvider(
           terminalWorkspacePrune: neverPruneTerminalWorkspaces,
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
-          recoveryHumanGates: o2Ports(harness.db).collaborationReads.recovery,
+          collaborationReads: o2Ports(harness.db).collaborationReads,
         }).recoveryAdministration.interruptBootOrphanTask({ ...bootInput, from: 'pending' }),
       ).toBe(false)
       expect(await snapshot(harness.db)).toEqual(before)
@@ -327,7 +327,7 @@ describeEachProvider(
               terminalWorkspacePrune: neverPruneTerminalWorkspaces,
               humanGateOpen: composeHumanGateOpenParticipantFactory(),
               historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
-              recoveryHumanGates: o2Ports(harness.db).collaborationReads.recovery,
+              collaborationReads: o2Ports(harness.db).collaborationReads,
             }).recoveryAdministration.interruptBootOrphanTask(bootInput),
           ).rejects.toMatchObject({
             code: 'task-continuation-stale',

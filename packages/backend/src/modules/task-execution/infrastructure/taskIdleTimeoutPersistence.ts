@@ -24,7 +24,7 @@ import { first } from '@/platform/persistence/queryHelpers'
 
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { taskFactsChangedAfterCommit } from './taskFactChanges'
-import { and, desc, eq, inArray, isNotNull, isNull } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNull } from 'drizzle-orm'
 import { ulid } from 'ulid'
 
 import {
@@ -47,6 +47,7 @@ import type {
   TaskIdleTimeoutPersistence,
 } from '../application/ports/taskIdleTimeoutPersistence'
 import type { TaskActivityRecord } from '../domain/idleTimeoutPolicy'
+import type { TaskRecoveryHumanGateFactsPort } from '../composition/required-ports'
 
 const log = createLogger('task-idle-timeout-persistence')
 
@@ -81,6 +82,8 @@ const MAX_TREE_DEPTH = 64
 
 export function createTaskIdleTimeoutPersistence(
   db: TaskIdleTimeoutDb,
+  /** RFC-654: committed gate decisions are collaboration's; they count as human activity. */
+  humanGates: Pick<TaskRecoveryHumanGateFactsPort, 'committedDecisionTimes'>,
 ): TaskIdleTimeoutPersistence {
   return Object.freeze({
     async listIdleCandidateRoots(limit: number): Promise<readonly string[]> {
@@ -155,22 +158,9 @@ export function createTaskIdleTimeoutPersistence(
       const gateRows =
         liveTaskIds.length === 0
           ? []
-          : await chunkedAll(liveTaskIds, (chunk) => {
-              const { collaborationGateOperations } = tablesOf(db)
-              return db
-                .select({
-                  taskId: collaborationGateOperations.taskId,
-                  committedAt: collaborationGateOperations.committedAt,
-                })
-                .from(collaborationGateOperations)
-                .where(
-                  and(
-                    inArray(collaborationGateOperations.taskId, chunk),
-                    eq(collaborationGateOperations.operationKind, 'decide'),
-                    isNotNull(collaborationGateOperations.committedAt),
-                  ),
-                )
-            })
+          : await chunkedAll(liveTaskIds, async (chunk) => [
+              ...(await humanGates.committedDecisionTimes(chunk)),
+            ])
 
       const runActivity = new Map<string, number>()
       const liveRuns: IdleTimeoutRunSnapshot[] = []

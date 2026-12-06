@@ -38,6 +38,13 @@ export interface SubmitTaskContinuationInput {
 /** Named, atomic continuation admission. */
 export interface TaskExecutionIntentPersistence {
   hasPendingGateSuccessor(taskId: string): Promise<boolean>
+  /**
+   * RFC-654: the pending gate continuations the human-gate continuation worker drives, oldest first
+   * (`created_at`, then id); legacy-payload intents are left to their own recovery path.
+   */
+  listPendingGateContinuations(): Promise<
+    readonly Readonly<{ taskId: string; continuationRef: string }>[]
+  >
   submitContinuation(input: SubmitTaskContinuationInput): Promise<SubmittedTaskExecutionIntent>
   /** Canonical admission is kept for provider-private participants that have
    * already derived and fenced the task lineage in the same atomic use case. */

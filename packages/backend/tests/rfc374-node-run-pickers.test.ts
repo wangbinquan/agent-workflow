@@ -488,7 +488,7 @@ describeEachProvider('RFC-374 selected persistence consumers', (harness) => {
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-        recoveryHumanGates: o2Ports(db).collaborationReads.recovery,
+        collaborationReads: o2Ports(db).collaborationReads,
       })
     const result = await resolveSchedulerRunRow({
       lifecycle: persistence.nodeRuns,
@@ -530,7 +530,7 @@ describeEachProvider('RFC-374 selected persistence consumers', (harness) => {
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-        recoveryHumanGates: o2Ports(db).collaborationReads.recovery,
+        collaborationReads: o2Ports(db).collaborationReads,
       }).recoveryAdministration,
       scope: { taskId },
     })

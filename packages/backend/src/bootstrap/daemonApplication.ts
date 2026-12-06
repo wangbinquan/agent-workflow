@@ -1,4 +1,8 @@
 import { initializeClarifyHistory } from '@/modules/collaboration/composition/clarifyHistory'
+import {
+  composeTaskRecoveryHumanGateFacts,
+  createTaskDeletionCollaborationParticipantInTx,
+} from '@/modules/collaboration/composition'
 import { createHistoryRestrictionBindings } from './historyRestrictions'
 import {
   readActiveEpochInstallation,
@@ -742,7 +746,11 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
     processFactChanges: statistics.factChanges,
   })
   const taskIdleTimeoutOperations = composeTaskIdleTimeoutOperations({
-    persistence: createTaskIdleTimeoutPersistence(input.db),
+    // RFC-654: committed gate decisions (human activity) are collaboration's facts.
+    persistence: createTaskIdleTimeoutPersistence(
+      input.db,
+      composeTaskRecoveryHumanGateFacts(input.db),
+    ),
     cancelTask: (taskId, reason) =>
       taskExecutionProvider.cancellation.cancel({
         taskId,
@@ -871,6 +879,8 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
         taskExecutionProvider.executionPermits,
         undefined,
         input.taskDeletionEffects,
+        // RFC-654: the collaboration half of a resumed deletion is the user delete's (RFC-476).
+        createTaskDeletionCollaborationParticipantInTx,
         // RFC-633 §7.2: a resumed deletion takes the subtree's statistics with it, like a fresh one.
         statistics.deletion,
       )

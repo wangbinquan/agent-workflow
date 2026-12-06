@@ -28,7 +28,7 @@ import { copyPortArchive } from '@/platform/content/locations/portArchive'
 import { type TaskWorkgroupConfig, workgroupLaunchMode } from '../domain/taskWorkgroupConfig'
 import type { TaskReadSubject } from '../domain/taskSubject'
 import type { TaskExecutionOutcomeReadModel } from '../public/types'
-import { createTaskExecutionReadModels } from './taskExecutionReadModels'
+import { createTaskExecutionOwnReadModels } from './taskExecutionReadModels'
 import { NotFoundError } from '@/platform/errors/domainErrors'
 import { AGENT_HOST_AGENT_NODE_ID } from '../domain/agentHostWorkflow'
 import { CODE_ROUND_NODE_ID } from '../domain/codeRoundHistory'
@@ -336,10 +336,11 @@ export async function projectExecutionOutcome(args: {
 
 /** Provider-neutral assembler for the pure projection above. */
 export async function getExecutionOutcome(
-  source: TaskExecutionOutcomeReadModel | Parameters<typeof createTaskExecutionReadModels>[0],
+  source: TaskExecutionOutcomeReadModel | Parameters<typeof createTaskExecutionOwnReadModels>[0],
   taskId: string,
 ): Promise<ExecutionOutcome> {
-  const reader = 'find' in source ? source : createTaskExecutionReadModels(source).executionOutcome
+  const reader =
+    'find' in source ? source : createTaskExecutionOwnReadModels(source).executionOutcome
   const snapshot = await reader.find(taskId)
   if (snapshot === null) throw new NotFoundError('task-not-found', `task '${taskId}' not found`)
   return projectExecutionOutcome(snapshot)

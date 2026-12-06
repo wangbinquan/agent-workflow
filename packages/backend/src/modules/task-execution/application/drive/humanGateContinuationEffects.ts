@@ -47,7 +47,7 @@ export function createGateContinuationPreDriveStep(input: {
             expectedContinuationRef: context.execution.intentId,
           })
           if (
-            await input.persistence.gateContinuationPreDrive.hasUndispatchedClarifyWork({
+            await input.clarifyConvergence.hasUndispatchedWork({
               taskId: context.taskId,
               originNodeRunId: clarify.originNodeRunId,
             })

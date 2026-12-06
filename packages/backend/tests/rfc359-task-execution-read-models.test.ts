@@ -1,5 +1,3 @@
-import { legacyContentRef } from '@/platform/content/contentRef'
-import { contentRowColumns } from '@/platform/content/infrastructure/contentStore'
 // RFC-359 AC-1 / AC-6 —— 任务执行读模型**只有一份实现**，两个引擎跑同一组判据。
 //
 // 这个文件原名 `rfc349-task-execution-read-models-postgresql-adapter.test.ts`，
@@ -19,7 +17,7 @@ import { contentRowColumns } from '@/platform/content/infrastructure/contentStor
 // 而 `harness.recordStatements()` 还能把「几条语句 / 取回几行 / 有没有 ORDER BY」
 // 这些**形状**判据一起锁住，两个引擎同一套。
 
-import { nodeRunFixture, taskFixture, taskRepoFixture, workflowFixture } from './helpers/model'
+import { taskFixture, taskRepoFixture, workflowFixture } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { readDaemonGraphSource } from './helpers/daemonGraphSource'
@@ -27,7 +25,11 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync, mkdtempSync, rmSync } from 'node:fs'
 import { resolve, join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { createTaskExecutionReadModels } from '@/modules/task-execution/infrastructure/taskExecutionReadModels'
+import {
+  createTaskExecutionOwnReadModels,
+  createTaskExecutionReadModels,
+} from '@/modules/task-execution/infrastructure/taskExecutionReadModels'
+import { o2Ports } from './helpers/o2Closure'
 import { composeTaskExecutionRuntime } from '@/modules/task-execution/composition/runtimeAssembly'
 import { describeEachProvider } from './helpers/eachProvider'
 import { taskBundleInput } from './helpers/daemonTaskExecutionBundle'
@@ -93,7 +95,7 @@ describeEachProvider('RFC-359 任务执行读模型（双引擎，单一实现�
     }
   }
 
-  test('投影任务状态、多仓工作区、评审节点与评审闸门主体', async () => {
+  test('投影任务状态、多仓工作区、评审节点与任务所有人', async () => {
     await seedTask({
       taskId: 'task-1',
       ownerUserId: 'owner-1',
@@ -104,30 +106,9 @@ describeEachProvider('RFC-359 任务执行读模型（双引擎，单一实现�
         { dir: 'web', path: '/worktrees/task-1/web' },
       ],
     })
-    const { docVersions } = tablesOf(h.db)
-    await nodeRunFixture(h.db, {
-      id: 'run-1',
-      taskId: 'task-1',
-      nodeId: 'review-1',
-      status: 'awaiting_review',
-      retryIndex: 0,
-      startedAt: 1,
-    })
-    await insertOne(h.db, docVersions, {
-      id: 'doc-1',
-      taskId: 'task-1',
-      reviewNodeId: 'review-1',
-      reviewNodeRunId: 'run-1',
-      sourceNodeId: 'agent-1',
-      sourcePortName: 'result',
-      versionIndex: 1,
-      reviewIteration: 0,
-      ...contentRowColumns(legacyContentRef('review-body-path', 'local-file', 'docs/doc-1.md')),
-      decision: 'pending',
-      createdAt: 1,
-    })
-
-    const readModels = createTaskExecutionReadModels(h.db)
+    // RFC-654: the review gate subject (which joined collaboration's `docVersions`) became the task owner read; the
+    // review document is collaboration's to find, so none is seeded here.
+    const readModels = createTaskExecutionOwnReadModels(h.db)
     const recording = h.recordStatements()
     try {
       await expect(readModels.statusProjection.find('task-1')).resolves.toEqual({
@@ -148,11 +129,9 @@ describeEachProvider('RFC-359 任务执行读模型（双引擎，单一实现�
         taskOwnerUserId: 'owner-1',
         nodes: [{ reviewNodeId: 'review-1', title: 'Review', description: 'Inspect it' }],
       })
-      await expect(readModels.reviewGateSubjects.find('run-1')).resolves.toEqual({
-        nodeRunId: 'run-1',
+      await expect(readModels.taskOwners.find('task-1')).resolves.toEqual({
         taskId: 'task-1',
-        reviewNodeId: 'review-1',
-        taskOwnerUserId: 'owner-1',
+        ownerUserId: 'owner-1',
       })
     } finally {
       recording.stop()
@@ -170,7 +149,7 @@ describeEachProvider('RFC-359 任务执行读模型（双引擎，单一实现�
   test('保留单根回退与损坏快照的行为', async () => {
     await seedTask({ taskId: 'task-2', ownerUserId: null, workflowSnapshot: '{not-json' })
 
-    const readModels = createTaskExecutionReadModels(h.db)
+    const readModels = createTaskExecutionOwnReadModels(h.db)
     await expect(readModels.callGraphWorkspace.find('task-2')).resolves.toEqual({
       taskId: 'task-2',
       worktreePath: '/worktrees/task-2',
@@ -184,11 +163,11 @@ describeEachProvider('RFC-359 任务执行读模型（双引擎，单一实现�
   })
 
   test('未知 id 一律 null，不抛', async () => {
-    const readModels = createTaskExecutionReadModels(h.db)
+    const readModels = createTaskExecutionOwnReadModels(h.db)
     await expect(readModels.statusProjection.find('nope')).resolves.toBeNull()
     await expect(readModels.callGraphWorkspace.find('nope')).resolves.toBeNull()
     await expect(readModels.taskReviewNodes.find('nope')).resolves.toBeNull()
-    await expect(readModels.reviewGateSubjects.find('nope')).resolves.toBeNull()
+    await expect(readModels.taskOwners.find('nope')).resolves.toBeNull()
   })
 })
 
@@ -199,7 +178,10 @@ describeEachProvider('RFC-359 任务执行读模型的装配身份', (h) => {
     const fixture = taskBundleInput(h, home)
     try {
       const bundle = fixture.compose()
-      const readModels = createTaskExecutionReadModels(h.db)
+      const readModels = createTaskExecutionReadModels(
+        h.db,
+        o2Ports(h.db).collaborationReads.members,
+      )
       const runtime = composeTaskExecutionRuntime({ readModels, participants: bundle.participants })
       expect(runtime.readModels).toBe(readModels)
       expect(bundle.readModels).toBe(bundle.persistence.reads)

@@ -17,4 +17,9 @@ export interface TaskArchiveNodeRunSectionReader {
 /** The coordinator supplies its snapshot; bootstrap binds the collaboration owner. */
 export interface TaskArchiveCollaborationSectionsPort {
   load(tx: PersistenceTx, taskIds: readonly string[]): Promise<TaskArchiveCollaborationSection>
+  /**
+   * RFC-654: drop the archived tasks' feedback rows (not an FK cascade descendant) inside the coordinator's
+   * deletion transaction, before the task rows go.
+   */
+  deleteFeedback(tx: PersistenceTx, taskIds: readonly string[]): Promise<void>
 }

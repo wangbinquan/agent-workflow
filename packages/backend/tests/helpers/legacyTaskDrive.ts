@@ -4,6 +4,7 @@
 // factory, the task-execution / collaboration composition entries — and this file only wires them for fixtures that
 // inject a scheduler driver, runtime overrides or a completion mode.
 // RFC-395 II-pre：生产启动 / 延续依赖及工作区租约改接线，保留既有断言。
+import { o2Ports } from './o2Closure'
 import { taskExecutionParticipants } from './taskExecutionParticipantBindings'
 import {
   composeGateContinuationSupport,
@@ -166,6 +167,7 @@ export function composeTestTaskDriveFactory(input: {
     createTaskExecutionPersistence(input.deps.db, {
       humanGateOpen: input.humanGateOpen,
       historyRestrictions: input.historyRestrictions,
+      collaborationReads: o2Ports(input.deps.db).collaborationReads,
       workspacePresence: input.deps.workspacePresence ?? createFileWorkspacePresenceQueries(),
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
     })

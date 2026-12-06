@@ -15,7 +15,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 
-import { createHumanGateContinuationRecoveryQueries } from '@/modules/collaboration/infrastructure/humanGateContinuationRecovery'
+import { DrizzleTaskExecutionIntentPersistence } from '@/modules/task-execution/infrastructure/taskExecutionIntentPersistence'
 import { reapOrphanRuns } from '@/modules/task-execution/infrastructure/local/orphanRunReap'
 import { createTaskExecutionPersistence } from '../src/modules/task-execution/composition/taskExecutionPersistence'
 import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
@@ -106,7 +106,7 @@ describeEachProvider('RFC-333 pending human-gate continuation recovery', (harnes
           terminalWorkspacePrune: neverPruneTerminalWorkspaces,
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-          recoveryHumanGates: o2Ports(db).collaborationReads.recovery,
+          collaborationReads: o2Ports(db).collaborationReads,
         }).recoveryAdministration,
       ),
     ).toEqual({ tasks: 0, runs: 0 })
@@ -180,7 +180,7 @@ describeEachProvider('RFC-333 pending human-gate continuation recovery', (harnes
           terminalWorkspacePrune: neverPruneTerminalWorkspaces,
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-          recoveryHumanGates: o2Ports(db).collaborationReads.recovery,
+          collaborationReads: o2Ports(db).collaborationReads,
         }).recoveryAdministration,
         {
           killStaleRunProcessTree: async () => 'no-pid',
@@ -258,7 +258,8 @@ describeEachProvider('RFC-333 pending human-gate continuation recovery', (harnes
 
     const failures: Array<PendingHumanGateContinuation & { error: unknown }> = []
     const worker = createHumanGateContinuationWorkerDefinition({
-      listPending: () => createHumanGateContinuationRecoveryQueries(db).listPending(),
+      listPending: () =>
+        new DrizzleTaskExecutionIntentPersistence(db).listPendingGateContinuations(),
       onError: (failure) => failures.push(failure),
       drive: async (continuation) => {
         calls.push(continuation)

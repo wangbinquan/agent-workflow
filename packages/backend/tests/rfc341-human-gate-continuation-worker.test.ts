@@ -8,7 +8,7 @@ import { eq } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createHumanGateContinuationWorkerDefinition } from '@/modules/collaboration/application/humanGateContinuationWorker'
 import { startManagedWorkerDefinition } from '@/platform/events/committed/workerDefinitions'
-import { createHumanGateContinuationRecoveryQueries } from '@/modules/collaboration/infrastructure/humanGateContinuationRecovery'
+import { DrizzleTaskExecutionIntentPersistence } from '@/modules/task-execution/infrastructure/taskExecutionIntentPersistence'
 import { describeEachProvider } from './helpers/eachProvider'
 
 const NOW = 1_789_488_200_000
@@ -87,7 +87,8 @@ describe('RFC-341 human-gate continuation worker', () => {
       await seedLegacyTaskGate(db)
       const driven: Array<{ taskId: string; continuationRef: string }> = []
       const worker = createHumanGateContinuationWorkerDefinition({
-        listPending: () => createHumanGateContinuationRecoveryQueries(db).listPending(),
+        listPending: () =>
+          new DrizzleTaskExecutionIntentPersistence(db).listPendingGateContinuations(),
         drive: async (continuation) => {
           driven.push(continuation)
           const { taskExecutionIntents } = tablesOf(db)

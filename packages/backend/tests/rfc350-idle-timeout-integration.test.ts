@@ -2,6 +2,7 @@ import {
   createDrizzleTaskArchiveMaintenanceCommand,
   createFileTaskArchiveContent,
 } from '@/modules/task-execution/composition/taskArchiveMaintenance'
+import { composeTaskRecoveryHumanGateFacts } from '@/modules/collaboration/composition'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import {
@@ -127,7 +128,7 @@ const killed: string[] = []
 
 function operations() {
   return composeTaskIdleTimeoutOperations({
-    persistence: createTaskIdleTimeoutPersistence(db),
+    persistence: createTaskIdleTimeoutPersistence(db, composeTaskRecoveryHumanGateFacts(db)),
     cancelTask: async (taskId: string) => {
       await cancelViaEngine(db, taskId)
     },

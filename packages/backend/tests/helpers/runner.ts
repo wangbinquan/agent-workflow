@@ -52,7 +52,7 @@ export async function runNode(options: RunNodeOptions) {
           terminalWorkspacePrune: neverPruneTerminalWorkspaces,
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-          recoveryHumanGates: o2Ports(db).collaborationReads.recovery,
+          collaborationReads: o2Ports(db).collaborationReads,
         }),
       runtimeRegistry: options.runtimeRegistry ?? composeRuntimeRegistryOperations(db),
     },

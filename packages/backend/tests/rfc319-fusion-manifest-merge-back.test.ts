@@ -240,7 +240,7 @@ describe('RFC-319 —— 融合结果清单穿越隔离边界', () => {
           terminalWorkspacePrune: neverPruneTerminalWorkspaces,
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
-          recoveryHumanGates: o2Ports(h.db).collaborationReads.recovery,
+          collaborationReads: o2Ports(h.db).collaborationReads,
         }).artifactPaths,
         taskId!,
       ),

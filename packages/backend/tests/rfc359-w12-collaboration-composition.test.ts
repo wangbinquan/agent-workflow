@@ -40,7 +40,7 @@ import {
 } from '@/modules/collaboration/composition/decisionCommands'
 import { DatabaseCommittedReviewArtifactReader } from '@/modules/collaboration/infrastructure/committedReviewArtifactReader'
 import { composeMemoryOperationsFor } from '@/modules/memory/composition'
-import { createTaskExecutionReadModels } from '@/modules/task-execution/infrastructure/taskExecutionReadModels'
+import { createTaskExecutionOwnReadModels } from '@/modules/task-execution/infrastructure/taskExecutionReadModels'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { composeCollaborationRouteOperations } from '@/modules/collaboration/composition/collaborationRouteOperations'
@@ -117,7 +117,7 @@ function operations(harness: ProviderHarness): CollaborationRouteOperations {
     withO2Closure({
       db,
       appHome: APP_HOME,
-      taskExecutionReadModels: createTaskExecutionReadModels(db),
+      taskExecutionReadModels: createTaskExecutionOwnReadModels(db),
       reviewDecisions: createReviewDecisionCommand(withO2Closure({ db, appHome: APP_HOME })),
       questionDispatches: createQuestionDispatchCommand(db, o2Ports(db).taskLock, {
         taskExecutionParticipants,

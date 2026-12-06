@@ -719,7 +719,7 @@ describeEachProvider('RFC-370 publication close precedes Task and effect success
           terminalWorkspacePrune: neverPruneTerminalWorkspaces,
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           historyRestrictions: epoch2RuntimeTestPorts(f.db).historyRestrictions,
-          recoveryHumanGates: o2Ports(f.db).collaborationReads.recovery,
+          collaborationReads: o2Ports(f.db).collaborationReads,
         })
         const module = createProviderTaskExecutionModule({
           daemonGeneration: 'rfc370-publication-close',

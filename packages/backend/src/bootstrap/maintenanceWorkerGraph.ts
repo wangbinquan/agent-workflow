@@ -283,7 +283,7 @@ export const composeMaintenanceWorkerGraph = async (
     humanGateOpen: closure.humanGateOpen,
     content: effects.contentStore,
     historyRestrictions: createActiveHistoryRestrictionProvider(),
-    recoveryHumanGates: closure.collaborationReads.recovery,
+    collaborationReads: closure.collaborationReads,
     workspacePresence,
     // RFC-534: the worker is a separate realm the daemon's prune policy never reached, and its recovery only writes
     // `interrupted` — the named never-prune policy, as before.

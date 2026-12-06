@@ -35,7 +35,7 @@ import {
   splitRepoRef,
   invalidateCallGraphIndex,
 } from '../src/modules/workspace-insight/application/callGraph/callTargets'
-import { createTaskExecutionReadModels } from '../src/modules/task-execution/infrastructure/taskExecutionReadModels'
+import { createTaskExecutionOwnReadModels } from '../src/modules/task-execution/infrastructure/taskExecutionReadModels'
 import { launchTestTask } from './helpers/productionTaskLaunch'
 import { runGit } from '../src/platform/execution/local/gitProcess'
 import { seedRepoGroup } from './helpers/repoGroupFixture'
@@ -158,7 +158,7 @@ describe('getCallTargets — multi-repo external ownerClass re-prefix (RFC-089 P
     invalidateCallGraphIndex(wtA)
 
     const out = await getCallTargets(
-      createTaskExecutionReadModels(h.db).callGraphWorkspace,
+      createTaskExecutionOwnReadModels(h.db).callGraphWorkspace,
       task.id,
       `${dirA}/src/A.java#A.run`,
     )

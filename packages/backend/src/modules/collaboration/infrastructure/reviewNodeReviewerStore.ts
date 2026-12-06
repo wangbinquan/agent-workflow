@@ -24,6 +24,18 @@ function publicUser(row: PersistenceTables['users']['$inferSelect']): UserPublic
 export class DrizzleReviewNodeReviewerStore implements ReviewNodeReviewerStore {
   constructor(private readonly db: PersistenceDb) {}
 
+  async reviewGateOf(
+    nodeRunId: string,
+  ): Promise<{ readonly taskId: string; readonly reviewNodeId: string } | null> {
+    const { docVersions } = tablesOf(this.db)
+    const rows = await this.db
+      .select({ taskId: docVersions.taskId, reviewNodeId: docVersions.reviewNodeId })
+      .from(docVersions)
+      .where(eq(docVersions.reviewNodeRunId, nodeRunId))
+      .limit(1)
+    return rows[0] ?? null
+  }
+
   async isAssigned(taskId: string, reviewNodeId: string, userId: string): Promise<boolean> {
     const { reviewNodeReviewers } = tablesOf(this.db)
     const rows = await this.db

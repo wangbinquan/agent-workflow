@@ -101,7 +101,7 @@ describeEachProvider('gracefulShutdown', (harness) => {
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
-      recoveryHumanGates: o2Ports(h.db).collaborationReads.recovery,
+      collaborationReads: o2Ports(h.db).collaborationReads,
     })
     await gracefulShutdown(
       {
@@ -128,7 +128,7 @@ describeEachProvider('gracefulShutdown', (harness) => {
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
-      recoveryHumanGates: o2Ports(h.db).collaborationReads.recovery,
+      collaborationReads: o2Ports(h.db).collaborationReads,
     })
     await gracefulShutdown(
       {
@@ -157,7 +157,7 @@ describeEachProvider('gracefulShutdown', (harness) => {
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
-      recoveryHumanGates: o2Ports(h.db).collaborationReads.recovery,
+      collaborationReads: o2Ports(h.db).collaborationReads,
     })
     const module =
       harness.applicationBinding.provider === 'postgresql'

@@ -1,4 +1,6 @@
 import type { TaskExecutionParticipantBindings } from './taskExecutionParticipantBindings'
+import { and, eq, isNotNull, isNull } from 'drizzle-orm'
+import { tablesOf } from '@/platform/persistence/sessionTables'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { CollaborationMemoryDistillPort } from '../application/ports/taskFeedbackMemoryDistill'
 import { finishCommittedClarifyAutoDispatch } from './clarify/autoDispatch'
@@ -31,6 +33,27 @@ export function createClarifyContinuationConvergence(input: {
         memoryDistillEnqueuer: input.memoryDistillEnqueuer,
         ...request,
       })
+    },
+    // RFC-654: moved verbatim from task-execution's pre-drive persistence (it read this table directly).
+    async hasUndispatchedWork(request: {
+      readonly taskId: string
+      readonly originNodeRunId: string
+    }) {
+      const { taskQuestions } = tablesOf(input.db)
+      const rows = await input.db
+        .select({ id: taskQuestions.id })
+        .from(taskQuestions)
+        .where(
+          and(
+            eq(taskQuestions.taskId, request.taskId),
+            eq(taskQuestions.originNodeRunId, request.originNodeRunId),
+            eq(taskQuestions.confirmation, 'open'),
+            isNotNull(taskQuestions.sealedAt),
+            isNull(taskQuestions.dispatchedAt),
+          ),
+        )
+        .limit(1)
+      return rows[0] !== undefined
     },
   })
 }

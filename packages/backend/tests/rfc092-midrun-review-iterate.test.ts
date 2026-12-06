@@ -320,7 +320,7 @@ describe('RFC-092 S-1 端到端 — mid-run review iterate 由活调度循环自
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
-        recoveryHumanGates: o2Ports(h.db).collaborationReads.recovery,
+        collaborationReads: o2Ports(h.db).collaborationReads,
       }).intents,
       {
         taskId,

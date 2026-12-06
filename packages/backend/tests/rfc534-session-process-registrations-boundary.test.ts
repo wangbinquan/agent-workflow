@@ -7,6 +7,7 @@
 //    Worker 交具名的从不回收（语料下限 3,000）。
 // ② 行为：判定只在 done / canceled 问策略、策略抛错给不回收；持久化聚合带的是它装配时拿到的那一份；入队按交入的蒸馏策略准入。
 // 负对照只喂伪造的源码，不碰真实语料。
+import { o2Ports } from './helpers/o2Closure'
 import { describe, expect, mock, test } from 'bun:test'
 import { resolve } from 'node:path'
 import ts from 'typescript'
@@ -234,6 +235,7 @@ describeEachProvider('RFC-534 ② 持久化聚合带的是装配时交入的那�
         terminalWorkspacePrune: policy,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
+        collaborationReads: o2Ports(harness.db).collaborationReads,
       })
     const a: TerminalWorkspacePrunePolicy = prunePolicyOf(async () => ({ prune: false }))
     const b: TerminalWorkspacePrunePolicy = prunePolicyOf(async () => ({ prune: false }))

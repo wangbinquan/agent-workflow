@@ -107,7 +107,7 @@ function repairEngineFor(
     terminalWorkspacePrune: neverPruneTerminalWorkspaces,
     humanGateOpen: composeHumanGateOpenParticipantFactory(),
     historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
-    recoveryHumanGates: o2Ports(harness.db).collaborationReads.recovery,
+    collaborationReads: o2Ports(harness.db).collaborationReads,
   })
   if (options.beforeTransition !== undefined) {
     const trySet = persistence.runtimeLifecycle.trySet.bind(persistence.runtimeLifecycle)

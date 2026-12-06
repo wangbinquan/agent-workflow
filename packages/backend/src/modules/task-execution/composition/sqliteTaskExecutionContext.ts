@@ -32,6 +32,7 @@ export function createTaskExecutionContext(input: {
   readonly historyRestrictions: HistoryRestrictionPort
   readonly workspacePresence: TaskExecutionPersistenceDependencies['workspacePresence']
   readonly terminalWorkspacePrune: TaskExecutionPersistenceDependencies['terminalWorkspacePrune']
+  readonly collaborationReads: TaskExecutionPersistenceDependencies['collaborationReads']
 }): SqliteTaskExecutionContext {
   const context = createProviderTaskExecutionContext({
     intentId: input.intentId,

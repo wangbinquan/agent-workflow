@@ -452,7 +452,7 @@ describeEachProvider('RFC-370 selected task caller and repository budget closure
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
-      recoveryHumanGates: o2Ports(harness.db).collaborationReads.recovery,
+      collaborationReads: o2Ports(harness.db).collaborationReads,
     })
     await submitTaskContinuation(persistence.intents, {
       taskId,

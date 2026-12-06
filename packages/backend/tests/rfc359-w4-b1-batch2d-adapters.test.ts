@@ -110,7 +110,7 @@ async function seedClaimedOwner(
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-      recoveryHumanGates: o2Ports(db).collaborationReads.recovery,
+      collaborationReads: o2Ports(db).collaborationReads,
     }),
   })
   return { token, context }
@@ -223,9 +223,6 @@ describeEachProvider('RFC-359 W4-B1 批 2d —— 人工门 continuation pre-dri
     await expect(persistence.inspect({ taskId, intentId: 'missing', token })).rejects.toMatchObject(
       { code: 'task-execution-stale-owner' },
     )
-    expect(await persistence.hasUndispatchedClarifyWork({ taskId, originNodeRunId: 'r' })).toBe(
-      false,
-    )
   })
 
   test('complete pre-drive composition reads the same claimed intent on both engines', async () => {
@@ -239,6 +236,7 @@ describeEachProvider('RFC-359 W4-B1 批 2d —— 人工门 continuation pre-dri
         workspacePresence: createFileWorkspacePresenceQueries(),
         terminalWorkspacePrune: neverPruneTerminalWorkspaces,
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
+        collaborationReads: o2Ports(db).collaborationReads,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
       }),
       ...composeGateContinuationSupport({
@@ -264,7 +262,7 @@ describeEachProvider('RFC-359 W4-B1 批 2d —— 人工门 continuation pre-dri
           terminalWorkspacePrune: neverPruneTerminalWorkspaces,
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
-          recoveryHumanGates: o2Ports(db).collaborationReads.recovery,
+          collaborationReads: o2Ports(db).collaborationReads,
         }),
       }),
       signal: new AbortController().signal,
@@ -382,7 +380,10 @@ describeEachProvider('RFC-359 W4-B1 批 2d —— TaskEngine drive 持久化', (
       baseBranch: 'main',
       branch: `agent-workflow/${taskId}`,
     })
-    const persistence = new DrizzleTaskEngineApplicationPersistence(db)
+    const persistence = new DrizzleTaskEngineApplicationPersistence(
+      db,
+      o2Ports(db).collaborationReads.members,
+    )
     const snapshot = await persistence.load(taskId)
     expect(snapshot?.task.id).toBe(taskId)
     expect(snapshot?.repositories.map((repo) => repo.ordinal)).toEqual([0])

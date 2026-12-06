@@ -1,3 +1,4 @@
+import { o2Ports } from './helpers/o2Closure'
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 // RFC-370: async launch settings retain the three independent live-read and
@@ -424,6 +425,7 @@ describeEachProvider('RFC-370 launch configuration adapters', (harness) => {
                   terminalWorkspacePrune: neverPruneTerminalWorkspaces,
                   humanGateOpen: composeHumanGateOpenParticipantFactory(),
                   historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
+                  collaborationReads: o2Ports(harness.db).collaborationReads,
                   db: harness.db,
                   intentId: request.intentId,
                   token: createOwnershipToken({
@@ -531,6 +533,7 @@ describeEachProvider('RFC-370 launch configuration adapters', (harness) => {
                 terminalWorkspacePrune: neverPruneTerminalWorkspaces,
                 humanGateOpen: composeHumanGateOpenParticipantFactory(),
                 historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
+                collaborationReads: o2Ports(harness.db).collaborationReads,
                 db: harness.db,
                 intentId: request.intentId,
                 token: createOwnershipToken({

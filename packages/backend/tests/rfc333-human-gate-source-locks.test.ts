@@ -177,9 +177,8 @@ describe('RFC-333 human-gate open/park cutover inventory', () => {
     expect(participant).toMatch(
       /(?:\.insert\(\s*docVersions\s*\)|\binsertOne\([^,]+,\s*docVersions\s*,)/,
     )
-    expect(participant).toMatch(
-      /(?:\.insert\(\s*nodeRunEvents\s*\)|\binsertOne\([^,]+,\s*nodeRunEvents\s*,)/,
-    )
+    // RFC-654: the gate-opened text event goes through task-execution's in-transaction participant.
+    expect(participant).toContain('textEvents.appendTextEvent({')
 
     const parkCommand = read(
       'packages/backend/src/modules/task-execution/application/parkTaskAtHumanGate.ts',
@@ -243,9 +242,8 @@ describe('RFC-333 human-gate open/park cutover inventory', () => {
     expect(participant).toMatch(
       /(?:\.insert\(\s*taskQuestions\s*\)|\binsertOne\([^,]+,\s*taskQuestions\s*,)/,
     )
-    expect(participant).toMatch(
-      /(?:\.insert\(\s*nodeRunEvents\s*\)|\binsertOne\([^,]+,\s*nodeRunEvents\s*,)/,
-    )
+    // RFC-654: the gate-opened text event goes through task-execution's in-transaction participant.
+    expect(participant).toContain('textEvents.appendTextEvent({')
     expect(
       countNamedCalls(
         'packages/backend/src/modules/collaboration/infrastructure/humanGateOpenParticipant.ts',
