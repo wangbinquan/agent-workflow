@@ -123,17 +123,29 @@ describe('RFC-654 — the twelve task-execution ↔ collaboration crossings stay
   })
 
   test('negative control: one foreign table reference re-added to any of the files is reported again', () => {
-    for (const [table, file] of BATCH) {
+    // One scan for all twelve (a scan reads the whole corpus; twelve of them overran the budget on a loaded CI runner):
+    // each file gets its batch tables back, one probe per table.
+    const byFile = new Map<string, string[]>()
+    for (const [table, file] of BATCH) byFile.set(file, [...(byFile.get(file) ?? []), table])
+    const mutated = [...byFile].map(([file, tables]) => {
       const path = `${SRC}${file}`
       const original = units.find((unit) => unit.path === path)
-      const text =
+      return sourceUnit(
+        path,
         (original?.text ?? '') +
-        `\nimport { tablesOf as rfc654Tables } from '@/platform/persistence/sessionTables'\n` +
-        `export const rfc654Probe = (db: never) => rfc654Tables(db).${table}\n`
-      const mutated = sourceUnit(path, text)
-      const corpus = [...units.filter((unit) => unit.path !== path), mutated]
-      expect(crossings(corpus), key({ table, file })).toContain(key({ table, file }))
-    }
+          `\nimport { tablesOf as rfc654Tables } from '@/platform/persistence/sessionTables'\n` +
+          tables
+            .map(
+              (table) => `export const rfc654${table} = (db: never) => rfc654Tables(db).${table}\n`,
+            )
+            .join(''),
+      )
+    })
+    const replaced = new Set(mutated.map((unit) => unit.path))
+    const live = new Set(
+      crossings([...units.filter((unit) => !replaced.has(unit.path)), ...mutated]),
+    )
+    expect(BATCH_KEYS.filter((pair) => !live.has(pair))).toEqual([])
   })
 
   test('negative control: a verbatim move into a sibling file is a new crossing the ledger does not hold', () => {

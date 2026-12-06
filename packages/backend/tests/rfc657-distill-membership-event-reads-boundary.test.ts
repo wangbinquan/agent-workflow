@@ -163,24 +163,33 @@ describe('RFC-657 — the seven crossings stay closed', () => {
   })
 
   test('negative control: a table re-added to a consumer, or moved verbatim into a sibling, is reported', () => {
-    for (const [table, file] of BATCH) {
-      const path = `${MODULES}${file}`
-      const mutated = sourceUnit(
-        path,
-        unitAt(path).text +
+    // One scan for the seven and the move (each scan reads the whole corpus; eight of them overran the 15 s budget on a
+    // loaded CI runner, run 47626654509): each consumer file gets its batch tables back, one probe per table.
+    const byFile = new Map<string, string[]>()
+    for (const [table, file] of BATCH) byFile.set(file, [...(byFile.get(file) ?? []), table])
+    const mutated = [...byFile].map(([file, tables]) =>
+      sourceUnit(
+        `${MODULES}${file}`,
+        unitAt(`${MODULES}${file}`).text +
           `\nimport { tablesOf as rfc657Tables } from '@/platform/persistence/sessionTables'\n` +
-          `export const rfc657Probe = (db: never) => rfc657Tables(db).${table}\n`,
-      )
-      const corpus = [...units.filter((unit) => unit.path !== path), mutated]
-      expect(crossings(corpus), key({ table, file })).toContain(key({ table, file }))
-    }
+          tables
+            .map(
+              (table) => `export const rfc657${table} = (db: never) => rfc657Tables(db).${table}\n`,
+            )
+            .join(''),
+      ),
+    )
+    const replaced = new Set(mutated.map((unit) => unit.path))
     const moved = sourceUnit(
       `${MODULES}memory/infrastructure/memoryDistillSourceStore.ts`,
       "import { tablesOf } from '@/platform/persistence/sessionTables'\n" +
         'export const feedback = (db: never) => tablesOf(db).taskFeedback\n',
     )
     const movedKey = 'taskFeedback|memory/infrastructure/memoryDistillSourceStore.ts'
-    expect(crossings([...units, moved])).toContain(movedKey)
+    const live = new Set(
+      crossings([...units.filter((unit) => !replaced.has(unit.path)), ...mutated, moved]),
+    )
+    expect([...BATCH_KEYS, movedKey].filter((pair) => !live.has(pair))).toEqual([])
     expect(moduleDebt.entries.map(key)).not.toContain(movedKey)
   })
 })

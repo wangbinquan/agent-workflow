@@ -259,10 +259,14 @@ describe('RFC-656 — the table-ownership gate', () => {
         'resourceGrants|identity-access/infrastructure/persistence/schema.ts',
       ],
     ] as const
-    for (const [path, appended, expected] of probes) {
-      const mutated = sourceUnit(path, unitAt(path).text + appended)
-      const corpus = [...units.filter((unit) => unit.path !== path), mutated]
-      expect(crossings(corpus), expected).toContain(expected)
+    // One scan for the three probes (each scan reads the whole corpus).
+    const mutated = probes.map(([path, appended]) => sourceUnit(path, unitAt(path).text + appended))
+    const replaced = new Set<string>(probes.map(([path]) => path))
+    const live = new Set(
+      crossings([...units.filter((unit) => !replaced.has(unit.path)), ...mutated]),
+    )
+    for (const [, , expected] of probes) {
+      expect(live.has(expected), expected).toBe(true)
       expect(moduleDebt.entries.map(key)).not.toContain(expected)
     }
     const released = { ...OWNERS }

@@ -122,27 +122,34 @@ describe('RFC-655 — the four code-capability crossings stay closed', () => {
   })
 
   test('negative control: a foreign table re-added to the matrix read, or moved verbatim into a sibling, is reported', () => {
+    // One scan for the four probes and the move (each scan reads the whole corpus).
     const path = `${MODULES}code-capability/infrastructure/capabilityMatrixRead.ts`
     const original = unitAt(path)
-    for (const table of FOREIGN_TABLES) {
-      const mutated = sourceUnit(
-        path,
-        original.text +
-          `\nimport { tablesOf as rfc655Tables } from '@/platform/persistence/sessionTables'\n` +
-          `export const rfc655Probe = (db: never) => rfc655Tables(db).${table}\n`,
-      )
-      const corpus = [...units.filter((unit) => unit.path !== path), mutated]
-      expect(crossings(corpus), table).toContain(
-        key({ table, file: 'code-capability/infrastructure/capabilityMatrixRead.ts' }),
-      )
-    }
+    const mutated = sourceUnit(
+      path,
+      original.text +
+        `\nimport { tablesOf as rfc655Tables } from '@/platform/persistence/sessionTables'\n` +
+        [...FOREIGN_TABLES]
+          .map(
+            (table) => `export const rfc655${table} = (db: never) => rfc655Tables(db).${table}\n`,
+          )
+          .join(''),
+    )
     const moved = sourceUnit(
       `${MODULES}code-capability/infrastructure/repoEndpointRead.ts`,
       "import { tablesOf } from '@/platform/persistence/sessionTables'\n" +
         'export const endpoints = (db: never) => tablesOf(db).webhookEndpoints\n',
     )
     const movedKey = 'webhookEndpoints|code-capability/infrastructure/repoEndpointRead.ts'
-    expect(crossings([...units, moved])).toContain(movedKey)
+    const live = new Set(crossings([...units.filter((unit) => unit.path !== path), mutated, moved]))
+    expect(
+      [
+        ...[...FOREIGN_TABLES].map((table) =>
+          key({ table, file: 'code-capability/infrastructure/capabilityMatrixRead.ts' }),
+        ),
+        movedKey,
+      ].filter((pair) => !live.has(pair)),
+    ).toEqual([])
     expect(moduleDebt.entries.map(key)).not.toContain(movedKey)
   })
 })

@@ -245,24 +245,32 @@ describe('RFC-648 ② 装配', () => {
   test('owner 工厂在生产代码里只被 source-control 的 composition 调用一次', () => {
     const files = walk(SRC)
     expect(files.length).toBeGreaterThan(3000)
-    const sites = files.flatMap((file) => {
-      const calls = factoryCalls(srcRelative(file), readFileSync(file, 'utf8'))
+    // A call (direct, aliased or through a namespace) and a named re-export all spell the factory's name in the file, so
+    // only the files that contain it are parsed (parsing all 3,000+ twice overran the 15 s budget on a loaded CI runner).
+    const candidates = files
+      .map((file) => ({ file, text: readFileSync(file, 'utf8') }))
+      .filter(({ text }) => text.includes(FACTORY))
+    expect(candidates.length).toBeGreaterThan(0)
+    const sites = candidates.flatMap(({ file, text }) => {
+      const calls = factoryCalls(srcRelative(file), text)
       return calls > 0 ? [`${srcRelative(file)}:${calls}`] : []
     })
     expect(sites).toEqual(['modules/source-control/composition/repositoryScopeAuthorization.ts:1'])
     // The call count follows the factory file and source-control's public; no other file may re-export the factory, so a
     // call through a re-export cannot exist.
-    const reExports = files.filter((file) =>
-      parse(srcRelative(file), readFileSync(file, 'utf8')).statements.some(
-        (statement) =>
-          ts.isExportDeclaration(statement) &&
-          statement.exportClause !== undefined &&
-          ts.isNamedExports(statement.exportClause) &&
-          statement.exportClause.elements.some(
-            (element) => (element.propertyName ?? element.name).text === FACTORY,
-          ),
-      ),
-    )
+    const reExports = candidates
+      .map(({ file }) => file)
+      .filter((file) =>
+        parse(srcRelative(file), readFileSync(file, 'utf8')).statements.some(
+          (statement) =>
+            ts.isExportDeclaration(statement) &&
+            statement.exportClause !== undefined &&
+            ts.isNamedExports(statement.exportClause) &&
+            statement.exportClause.elements.some(
+              (element) => (element.propertyName ?? element.name).text === FACTORY,
+            ),
+        ),
+      )
     expect(reExports.map(srcRelative)).toEqual([])
   })
 
