@@ -1,6 +1,6 @@
 # RFC-664 数字员工工作区、开发自动化的仓库位置读与 doctor 改经 owner（RFC-294 S17 第八批）
 
-- **状态**：In Progress（2026-12-06：设计门已过、按其订正；实现与用例已写完，集中验证中）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，
+- **状态**：Done（2026-12-06，`1dcb32b3`）。exact SHA 的主 CI run 47690436621 全绿（第 1 次尝试，29 个作业通过、3 个按范围跳过）。
   取舍由本会话裁定（design §0），可推翻；设计门与实现门由本会话派生的只读 subagent 执行，只审功能。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) plan §3 S17；分批见 [RFC-654](../RFC-654-te-collab-table-access-batch1/design.md) 附录 A 第 8 批
   （“W4-E8 之前”）；账本条目的 `removeWhen` 已由 RFC-661 改指“S17 第 8 批”。

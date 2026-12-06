@@ -247,6 +247,7 @@
 | S19 | [RFC-661](../RFC-661-governance-gaps-round2/proposal.md) | 治理补洞第二轮（只改测试）：持久化面（46 + 2 个文件）进分层门、报告与 depcheck，旧 `src/db` 规则保留；传输目录不得从 composition 根取表名；表归属门开账快照收紧为账本哈希、余下 51 条 `removeWhen` 改指批次并以开放后继词表判定；RFC-552 锁去掉 `debt` | `persistence-surface-import` / `application-persistence-type-import`（`module-layer-violations` 0 → 1，`taskSplit.ts`，后继 S15）、持久化面完备性、两份终点正则逐文件比对、`snapshotDelta`、`OPEN_SUCCESSORS`、`tests/helpers/closedTableCrossings.ts`，各带负对照 |
 | W9-C 第一步 | [RFC-662](../RFC-662-transport-neutral-error-categories/proposal.md) | 错误去 HTTP 状态：`DomainError` 带传输无关的类别（16 个，`platform/errors/errorCategory.ts`）、不带状态，`platform/errors` 不取 Hono；HTTP 状态只由 `platform/http/errorStatus.ts` 一张表给出，处理器迁到 `platform/http/errorResponse.ts`；跨版本的格式保留数字状态、在边界换算；`declaredErrorCode` 按类别查表 | `rfc662-transport-neutral-error-categories-boundary`（无 Hono / 无状态成员、唯一映射表与读者清单、HEAD 冻结的“码 → {状态: 构造点数}”预言、边界往返与线上对拍，各带负对照，已登记 guard-manifest） |
 | W9-C 第二步 | [RFC-663](../RFC-663-task-command-operation-context/proposal.md) | 任务命令带上操作上下文：启动（JSON / multipart / agent / workgroup）、取消（含级联）、恢复、节点重试（含仓库准备分支）、同步工作流在路由处创建 `CommandContext`，经 `TaskRouteOperations` 传入；命令事务里写的任务 / 节点已提交事件填 `correlationRef` / `causationRef`（既有列），重试与恢复的生成连回请求；每个命令一行结构化日志（成功与失败）；内部调用方显式传 `null` | `rfc663-task-command-operation-context-boundary`（声明、约定的三 id 单元用例、日志、组合、仓库准备分支源码锁、两个 provider 经 HTTP 与 MCP 的行为，已登记 guard-manifest）；`rfc165` / `rfc164` 的创建事件身份断言 |
+| S17 第八批 | [RFC-664](../RFC-664-employee-workspace-repo-location-batch8/proposal.md) | development-automation 里只碰 digital-employee 表的两份持久化原样迁回 digital-employee（模块根导出），DA 保留不读表的适配；仓库路径 / 地址经 source-control 的 `localPath` / `redactedUrl`；doctor 的密封 URL 经 system-operations 端口、source-control 实现；新装配 `bootstrap/developmentEmployeeStores.ts` | `rfc664-employee-workspace-repository-location-boundary`（只扫改动文件的负对照、必填断言与锚定接线锁、双引擎对拍原语句、审批事实变更通知与事务回滚、doctor 端到端，已登记 guard-manifest）；全仓：`rfc317-table-ownership`（模块 JSON 账本 49 → 38，“S17 第 8 批”出开放后继词表） |
 
 2026-12-04 对账补登最后 13 行（[review-2026-12-04](./review-2026-12-04.md) F20）：RFC-476～478、544、546 与 RFC-571 起的后继此前只记在各自三件套与 `STATE.md`，按族补齐；此后每个后继收口时追加一行（§0 第 11 条）。
 
@@ -936,6 +937,7 @@ PostgreSQL 事务的 owner-native 合同迁入 resource-catalog 的 application 
 > 第五批 [RFC-658](../RFC-658-launch-members-active-users-batch5/proposal.md)（Done，2026-12-05，`a3bb78bde`）——启动成员种子与活跃用户校验 9 条清偿，门的集合 80 → 71。
 > 第六批 [RFC-659](../RFC-659-account-directory-reads-batch6/proposal.md)（Done，2026-12-06，`483867979`）——其他模块读账户表 12 条清偿，门的集合 71 → 59。
 > 第七批 [RFC-660](../RFC-660-reference-checks-batch7/proposal.md)（Done，2026-12-06，`7e61b562f`）——引用检查、定时任务载荷与授权读写 10 条清偿，门的集合 61 → 51（模块 59 → 49）。
+> 第八批 [RFC-664](../RFC-664-employee-workspace-repo-location-batch8/proposal.md)（Done，2026-12-06，`1dcb32b3`）——数字员工工作区、开发自动化的仓库位置读与 doctor 11 条清偿，门的集合 51 → 40（模块 49 → 38）。
 
 > 2026-12-06 对账修订（[review-2026-12-06](./review-2026-12-06.md) F27、F31、R22）：12-04 的基线应为模块 126 条（含当时写在用例里的 10 条）+ 横向 11 条 = 137 条，今天 59 + 2 = 61；
 > 59 是下限（`ACL_TABLES` 名册的动态取用门看不到，退出门已补）。余下 59 条的 `removeWhen` 仍多指已完结的 RFC-395 T11，由 S19 一次改指各自批次；收门所需的读模型登记机制在

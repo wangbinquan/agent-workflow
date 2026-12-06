@@ -7,7 +7,13 @@
   读模型登记在第 12 批前设计；顺序改为 RFC-660 之后先做 W9-C；§1.2 加对账分隔行、按其计数；W9-D 补终态；环境性红格登记 `docs/audit-backlog.md`、归属请用户指定。
 - **下一次对账**：不晚于 2026-12-20，或 §1.2 分隔行之后关闭满 20 个后继。
 
-## 2026-12-06 RFC-664 S17 第八批（In Progress：集中验证与实现门已过，待 exact SHA 的 CI；`design/RFC-664-employee-workspace-repo-location-batch8/`）
+## 2026-12-06 RFC-665 S17 第九批（Draft；`design/RFC-665-recovery-events-maintenance-stores-batch9/`）
+
+- **范围**：system-operations 的 `recoveryEvents`（task-execution 3 条）、`maintenanceState`（development-automation 2 条、横向 1 条）、`maintenanceRuns`（横向 1 条）；与 W9-E 协调
+  （不改备份 / 恢复流程）。设计门进行中。
+
+## 2026-12-06 RFC-664 S17 第八批（Done；`1dcb32b3`；`design/RFC-664-employee-workspace-repo-location-batch8/`）
+- **CI**：exact SHA 主 CI run 47690436621 全绿（第 1 次尝试，29 个作业通过、3 个按范围跳过）。RFC-664 Done；S17 第八批完成。
 
 - **范围**：source-control 的 `cachedRepos`（development-automation 4 条、system-operations doctor 1 条）与 digital-employee 的工作区 / 审批 / 候选表（development-automation 6 条），
   共 11 条。
