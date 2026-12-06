@@ -546,7 +546,8 @@ export function createTaskRecoveryOperations(
   reads?: TaskRecoveryReadPorts,
 ): TaskRecoveryOperations {
   const requireReads = (): TaskRecoveryReadPorts => {
-    if (reads === undefined) throw new Error('task recovery collaboration and account reads are not composed')
+    if (reads === undefined)
+      throw new Error('task recovery collaboration and account reads are not composed')
     return reads
   }
   const operations: TaskRecoveryOperations = {
