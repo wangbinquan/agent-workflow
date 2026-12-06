@@ -21,6 +21,7 @@ import { createFileSkillContentBinding } from '@/modules/resource-catalog/compos
 import { createTaskExecutionTestModule } from './taskExecutionModule'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 import { QUIET_REVALIDATION } from './webSocketRevalidation'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 type IntegrationInput = Parameters<typeof composeDaemonIntegrationModules>[0]
 export function integrationBundleFixture(
@@ -45,6 +46,7 @@ export function integrationBundleFixture(
 
   const standalone = standaloneSelections({ appHome })
   const scheduledTaskModules = composeDaemonScheduledTaskModules({
+    accounts: createAccountDirectoryReads,
     revalidation: QUIET_REVALIDATION,
     db,
     assertAgentIntegrity: async () => {},
@@ -96,6 +98,7 @@ export function integrationBundleFixture(
     // RFC-525: the standalone deployment's content binding (what the standalone daemon passes).
     skillContent: createFileSkillContentBinding(db, appHome),
     memories: composeMemoryCatalogOperations({
+      accounts: createAccountDirectoryReads,
       db,
       contexts: identityAccess.contexts,
       authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,

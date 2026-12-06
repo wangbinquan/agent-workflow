@@ -22,6 +22,7 @@ import { createAgentPersistenceSemantics } from '@/modules/resource-catalog/infr
 import { createAgentRepository } from '@/modules/resource-catalog/infrastructure/agentRepository'
 import { staleConflictError } from '@/platform/errors/domainErrors'
 import { describeEachProvider } from './helpers/eachProvider'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 const T0 = 1_700_000_000_000
 
@@ -53,7 +54,7 @@ function agentInput(name: string, overrides: Partial<CreateAgent> = {}): CreateA
 }
 
 function repositoryFor(db: PersistenceDb) {
-  const catalog = composeResourceCatalogFor({ db })
+  const catalog = composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db })
   const semantics = createAgentPersistenceSemantics({
     taskReferences: composeSubjectTaskReferencePort,
     db,
@@ -204,11 +205,10 @@ describeEachProvider('RFC-359 W4-D14 —— Agent 仓库', (harness) => {
         visibleAgentIds: [created.id],
       }),
     ).toEqual({ skills: [], mcps: [], plugins: [] })
-    const snapshot = await createAgentImportReferenceReadPort(harness.db).snapshot(
-      owner,
-      [{ type: 'agent', name }],
-      [],
-    )
+    const snapshot = await createAgentImportReferenceReadPort(
+      harness.db,
+      createAccountDirectoryReads,
+    ).snapshot(owner, [{ type: 'agent', name }], [])
     expect(snapshot.candidateSets).toHaveLength(1)
     expect(snapshot.candidateSets[0]?.candidates).toEqual([
       {
@@ -219,7 +219,9 @@ describeEachProvider('RFC-359 W4-D14 —— Agent 仓库', (harness) => {
         aclRevision: 0,
       },
     ])
-    expect(typeof composeAgentImportQueries(harness.db).resolve).toBe('function')
+    expect(typeof composeAgentImportQueries(harness.db, createAccountDirectoryReads).resolve).toBe(
+      'function',
+    )
   })
 })
 

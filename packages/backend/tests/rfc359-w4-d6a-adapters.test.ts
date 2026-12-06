@@ -23,6 +23,7 @@ import { composeForeignResourceAclFor } from '@/modules/resource-catalog/composi
 import { composeResourceCatalogFor } from '@/modules/resource-catalog/composition/providerResourceCatalog'
 import { describeEachProvider } from './helpers/eachProvider'
 import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 const NOW = 1_700_000_000_000
 
@@ -159,7 +160,7 @@ describeEachProvider('RFC-359 W4-D6a —— development adapter 链与 foreign-o
 
   test('配置装配：可见性、技术细节读面、editor 改名栅栏——两个 provider 同一份', async () => {
     const db = harness.db
-    const catalog = composeResourceCatalogFor({ db })
+    const catalog = composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db })
     const owner = await seedUser(db)
     const editor = await seedUser(db)
     const reader = await seedUser(db)
@@ -280,6 +281,7 @@ describeEachProvider('RFC-359 W4-D6a —— development adapter 链与 foreign-o
       { name: 'shared', content: content(), now: NOW },
     )
     const acl = composeForeignResourceAclFor({
+      accounts: createAccountDirectoryReads,
       aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
       db,
       identity: store.resourceAclIdentity,

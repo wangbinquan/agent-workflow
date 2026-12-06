@@ -9,13 +9,14 @@ import { composeDatabaseWorkflowCatalog } from '@/modules/resource-catalog/compo
 import type { WorkflowOperationContext } from '@/modules/resource-catalog/public/participants'
 import type { WorkflowCatalogModule } from '@/modules/resource-catalog/application/catalogModules'
 import { QUIET_ACL_CHANGE_NOTICE } from './webSocketRevalidation'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 export function workflowCatalogFor(db: PersistenceDb): WorkflowCatalogModule {
   return composeDatabaseWorkflowCatalog({
     aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
     taskReferences: composeSubjectTaskReferencePort,
     db,
-    resourceCatalog: composeResourceCatalogFor({ db }),
+    resourceCatalog: composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db }),
     skillContent: { isAvailable: async () => true },
   })
 }

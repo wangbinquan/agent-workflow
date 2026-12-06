@@ -447,7 +447,7 @@ export async function createEachProviderTaskExecution(
         // RFC-359 AC-1（第 13 刀下）：`startDepsFor` 整格消失——`syncWorkflow` 是这条路上
         // 最后一个要 legacy `TaskContinuationDependencies` 的路由动词，合一之后路由层不再持有它。
         routes: () => ({
-          reviewers: composeTaskReviewersPort(unusedCapability('collaboration route')),
+          reviewers: composeTaskReviewersPort(unusedCapability('collaboration route'), {} as never),
           clarifyDirective: composeTaskClarifyDirectiveRouteOperations(
             unusedCapability('collaboration route'),
             unusedCapability('clarify directive store'),
@@ -643,7 +643,7 @@ export async function createEachProviderTaskExecution(
         ),
       },
       routes: () => ({
-        reviewers: composeTaskReviewersPort(unusedCapability('collaboration route')),
+        reviewers: composeTaskReviewersPort(unusedCapability('collaboration route'), {} as never),
         clarifyDirective: composeTaskClarifyDirectiveRouteOperations(
           unusedCapability('collaboration route'),
           unusedCapability('clarify directive store'),

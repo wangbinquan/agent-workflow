@@ -32,6 +32,7 @@ import {
   type UpstreamLink,
 } from '../src/modules/code-capability/domain/templateUpstream'
 import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 const link: UpstreamLink = { upstreamId: 'fw-1', upstreamVersion: 100, baseDigest: 'd0' }
 
@@ -270,6 +271,7 @@ describeEachProvider('RFC-304 T64 — copying records the origin', (harness) => 
     const copy = await copyTemplate(db, source, owner, 'mine', 2000)
     await updateResourceAcl(
       db,
+      createAccountDirectoryReads,
       owner,
       'capability_template',
       source,

@@ -29,6 +29,7 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { admitTestDirectAuthority } from './helpers/identityAccessAuthority'
 import { standaloneSkillVersionPresence } from './helpers/resourceCatalog'
 import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 function barrier() {
   let release!: () => void
@@ -79,11 +80,15 @@ describeEachProvider('RFC-370 classic selected skill content', (harness) => {
 
   function compose(versionPresence?: SkillVersionPresenceQueries) {
     return composeClassicCatalogs({
+      accounts: createAccountDirectoryReads,
       aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
       taskReferences: composeSubjectTaskReferencePort,
       db: harness.db,
       appHome: fallbackHome,
-      resourceCatalog: composeResourceCatalogFor({ db: harness.db }),
+      resourceCatalog: composeResourceCatalogFor({
+        accounts: createAccountDirectoryReads,
+        db: harness.db,
+      }),
       runtimeProfiles: { get: async () => ({ enabled: true }) },
       restoreMembership: { unfuseForRestore: async () => [] },
       content: createFileSkillContentReader(selectedHome),

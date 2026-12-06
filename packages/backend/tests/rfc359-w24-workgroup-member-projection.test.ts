@@ -38,6 +38,7 @@ import {
 } from '@/modules/resource-catalog/infrastructure/workgroupRepository'
 import { rowToWorkgroup } from '@/modules/resource-catalog/infrastructure/legacy/workgroups'
 import { describeEachProvider } from './helpers/eachProvider'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 type Row = PersistenceTables['workgroups']['$inferSelect']
 type MemberRow = PersistenceTables['workgroupMembers']['$inferSelect']
@@ -321,6 +322,7 @@ describeEachProvider('RFC359 Workgroup member projection on stored rows', (harne
     const { repository, projection } = createWorkgroupRepository(
       harness.db,
       workgroupRepositoryDependencies({
+        accounts: createAccountDirectoryReads,
         taskReferences: composeSubjectTaskReferencePort,
         db: harness.db,
         now: () => T0 + 50,

@@ -10,6 +10,7 @@ import {
 } from '../infrastructure/packageResourceRows'
 import { readPackageSkillTree } from '../infrastructure/packageSkillTree'
 import type { SkillPackageContentReader } from '../application/skills/packageContentReader'
+import type { ResourceCatalogAccountReadsFactory } from '../application/ports/accountReads'
 
 /** Read capabilities consumed by the external package execution owner. */
 export interface ResourcePackageProviderComposition {
@@ -22,6 +23,8 @@ export interface ResourcePackageProviderComposition {
  * binding. Provider-specific artifact and transaction owners are added outside. */
 export function composeResourcePackageProvider(input: {
   readonly db: PersistenceDb
+  /** RFC-659: identity-access's account reads (bootstrap binds the factory). */
+  readonly accounts: ResourceCatalogAccountReadsFactory
   readonly appHome: string
   /** RFC-525: the deployment's package content (the package command gives the local reader). */
   readonly skillPackageContent: SkillPackageContentReader
@@ -29,7 +32,7 @@ export function composeResourcePackageProvider(input: {
   const content = input.skillPackageContent
   return Object.freeze({
     resources: createResourcePackageOwnedResourceLookup(input.db),
-    reads: createResourcePackageReadPort(input.db),
+    reads: createResourcePackageReadPort(input.db, input.accounts),
     readSkillTree: (skillId: string) =>
       readPackageSkillTree(input.db, input.appHome, skillId, content),
   })

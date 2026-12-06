@@ -47,6 +47,8 @@ export interface DaemonIntentInput {
   /** RFC-472: intent's owner-admission port, satisfied by identity-access and injected by the application root
    *  (RFC-380: bundles other than the provider core never import identity-access). */
   readonly ownerAdmission: IntentDispatchDeps['ownerAdmission']
+  /** RFC-659: identity-access's account reads (the provider core's factory reference) for the workgroup apply arm. */
+  readonly accounts: DaemonProviderCore['accountReads']
   readonly resources: Pick<
     DaemonResourceCatalogModules,
     | 'resourceCatalog'
@@ -116,6 +118,7 @@ export function composeDaemonIntentModules(input: DaemonIntentInput) {
     db,
     resources: composeIntentApplyResourceBinding({
       db,
+      accounts: input.accounts,
       mcpLifecycle: createMcpTransactionLifecycle(),
       pluginArtifacts: input.adapters.intentArtifacts.pluginArtifacts,
       skillArtifacts: input.adapters.intentArtifacts.skillArtifacts,

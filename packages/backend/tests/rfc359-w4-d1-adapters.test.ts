@@ -19,6 +19,7 @@ import type { ResourceRequestContext } from '@/modules/resource-catalog/public/p
 import { assertNotBuiltin } from '@/modules/resource-catalog/domain/systemResources'
 import { ConflictError, NotFoundError } from '@/platform/errors/domainErrors'
 import { describeEachProvider } from './helpers/eachProvider'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 const NOW = 1_700_000_000_000
 
@@ -95,7 +96,7 @@ describeEachProvider('RFC-359 W4-D1 —— 定时任务持久化 + 触发器资�
         createDigitalEmployeeIntegrationTriggerParticipantIn,
       ),
     )
-    const persistence = createScheduledTaskPersistence(db, resources)
+    const persistence = createScheduledTaskPersistence(db, resources, createAccountDirectoryReads)
 
     // 快照在写事务里加载：finish 拿到的是冻结的 workflow 快照。
     const created = await persistence.createAtomically({

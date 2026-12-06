@@ -33,6 +33,7 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { admitTestDirectAuthority } from './helpers/identityAccessAuthority'
 import { standaloneSkillCatalogContent } from './helpers/resourceCatalog'
 import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 function barrier() {
   let release!: () => void
@@ -115,6 +116,7 @@ describeEachProvider('RFC-370 skill version reader', (harness) => {
       },
     }
     const catalog = composeSkillCatalog({
+      accounts: createAccountDirectoryReads,
       aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
       ...standaloneSkillCatalogContent({ appHome: unused, versionReader: reader }),
       db: harness.db,
@@ -170,6 +172,7 @@ describeEachProvider('RFC-370 skill version reader', (harness) => {
       },
     }
     const catalog = composeSkillCatalog({
+      accounts: createAccountDirectoryReads,
       aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
       ...standaloneSkillCatalogContent({
         appHome: join(appHome, 'absent-home'),

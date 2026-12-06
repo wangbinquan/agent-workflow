@@ -2,6 +2,7 @@ import type {
   ReplaceReviewNodeReviewersBody,
   ReviewNodeReviewerConfig,
   ReviewSummary,
+  UserPublic,
 } from '@agent-workflow/shared'
 import type { CollaborationTaskExecutionReadModels } from './commandContext'
 import { ForbiddenError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
@@ -11,12 +12,18 @@ import type {
   ReviewNodeReviewerStore,
 } from './ports/reviewNodeReviewerStore'
 import type { ReviewTaskAccessPort } from './ports/reviewTaskAccess'
+import type { ReviewerAccountReads } from './ports/reviewerAccountReads'
 import type { ReviewActor } from '../public/types'
 
 export interface ReviewNodeReviewerDependencies {
   readonly reviewerStore: ReviewNodeReviewerStore
   readonly taskAccess: ReviewTaskAccessPort
   readonly taskExecutionReadModels: CollaborationTaskExecutionReadModels
+}
+
+/** RFC-659: the configuration reads and writes also take identity-access's account reads (bootstrap binds them). */
+export interface ReviewNodeReviewerConfigDependencies extends ReviewNodeReviewerDependencies {
+  readonly accounts: ReviewerAccountReads
 }
 
 async function requireManageableCatalog(
@@ -39,16 +46,25 @@ async function requireManageableCatalog(
 }
 
 export async function getReviewNodeReviewerConfig(
-  deps: ReviewNodeReviewerDependencies,
+  deps: ReviewNodeReviewerConfigDependencies,
   actor: ReviewActor,
   taskId: string,
 ): Promise<ReviewNodeReviewerConfig> {
   const catalog = await requireManageableCatalog(deps, actor, taskId)
   const rows = await deps.reviewerStore.listForTask(taskId)
-  const byNode = new Map<string, typeof rows>()
+  // RFC-659: the reviewers' accounts by id, after the rows (this was one inner join; a row without its account is left
+  // out as the join did — the reviewer foreign key keeps that from happening).
+  const users = new Map(
+    (await deps.accounts.publicUsers([...new Set(rows.map((row) => row.reviewerUserId))])).map(
+      (user) => [user.id, user] as const,
+    ),
+  )
+  const byNode = new Map<string, UserPublic[]>()
   for (const row of rows) {
+    const user = users.get(row.reviewerUserId)
+    if (user === undefined) continue
     const list = byNode.get(row.reviewNodeId) ?? []
-    list.push(row)
+    list.push(user)
     byNode.set(row.reviewNodeId, list)
   }
   return {
@@ -56,18 +72,16 @@ export async function getReviewNodeReviewerConfig(
     canManage: true,
     nodes: catalog.nodes.map((node) => ({
       ...node,
-      reviewers: (byNode.get(node.reviewNodeId) ?? [])
-        .map((row) => row.user)
-        .sort(
-          (a, b) =>
-            a.displayName.localeCompare(b.displayName) || a.username.localeCompare(b.username),
-        ),
+      reviewers: [...(byNode.get(node.reviewNodeId) ?? [])].sort(
+        (a, b) =>
+          a.displayName.localeCompare(b.displayName) || a.username.localeCompare(b.username),
+      ),
     })),
   }
 }
 
 export async function replaceReviewNodeReviewers(
-  deps: ReviewNodeReviewerDependencies,
+  deps: ReviewNodeReviewerConfigDependencies,
   actor: ReviewActor,
   taskId: string,
   body: ReplaceReviewNodeReviewersBody,
@@ -106,7 +120,7 @@ export async function replaceReviewNodeReviewers(
     }
   }
 
-  const activeIds = await deps.reviewerStore.activeUserIds([...allUserIds])
+  const activeIds = new Set(await deps.accounts.activeUserIds([...allUserIds]))
   const invalidUserId = [...allUserIds].find((userId) => !activeIds.has(userId))
   if (invalidUserId !== undefined) {
     throw new ValidationError(

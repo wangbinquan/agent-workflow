@@ -1,6 +1,6 @@
 import { composeSubjectTaskReferencePort } from '@/modules/task-execution/composition'
 import type { AclResourceType, UpdateResourceAclBody } from '@agent-workflow/shared'
-import type { Actor } from './providerCore'
+import type { Actor, DaemonProviderCore } from './providerCore'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
   composeCapabilityTemplateOperations,
@@ -57,6 +57,8 @@ type DigitalEmployeeAclResourceType = Extract<
 
 export function composeDaemonResourceCatalogModules(input: {
   readonly db: PersistenceDb
+  /** RFC-659: identity-access's account reads (the provider core's factory reference). */
+  readonly accounts: DaemonProviderCore['accountReads']
   /** RFC-525: the deployment's content binding and plugin installer (both always selected). */
   readonly skillContent: Parameters<typeof selectSkillContentDependencies>[0]
   readonly pluginInstaller: PluginInstallerPort
@@ -69,13 +71,16 @@ export function composeDaemonResourceCatalogModules(input: {
 }) {
   const aclChangeNotice = input.aclChangeNotice
   const db = input.db
+  const accounts = input.accounts
   const resourceCatalog = composeResourceCatalogFor({
     db,
-    lifecycle: mcpAclRuntimeTestLifecycle(),
+    accounts,
+    lifecycle: mcpAclRuntimeTestLifecycle(accounts),
   })
   const classicCatalogs = composeClassicCatalogs({
     taskReferences: composeSubjectTaskReferencePort,
     db,
+    accounts,
     ...selectSkillContentDependencies(input.skillContent),
     runtimeProfiles: input.runtimeProfiles,
     // The owner of memory membership supplies the same restore participant to
@@ -125,6 +130,7 @@ export function composeDaemonResourceCatalogModules(input: {
   const workflowCatalog = classicCatalogs.workflow
   const workgroupCatalog = composeWorkgroupCatalog({
     db,
+    accounts,
     resourceCatalog,
     taskReferences: composeSubjectTaskReferencePort,
     aclChangeNotice,
@@ -191,6 +197,7 @@ export function composeDaemonResourceCatalogModules(input: {
   })
   const developmentAdapterAcl = composeForeignResourceAclFor({
     db,
+    accounts,
     identity: developmentAdapterConfigOperations.resourceAclIdentity,
     aclChangeNotice,
   })
@@ -198,16 +205,19 @@ export function composeDaemonResourceCatalogModules(input: {
   const digitalEmployeeAcl = Object.freeze({
     employee_definition: composeForeignResourceAclFor({
       db,
+      accounts,
       identity: digitalEmployeeAclIdentityProviders.employeeDefinition,
       aclChangeNotice,
     }),
     employee_tool: composeForeignResourceAclFor({
       db,
+      accounts,
       identity: digitalEmployeeAclIdentityProviders.employeeTool,
       aclChangeNotice,
     }),
     employee_job_template: composeForeignResourceAclFor({
       db,
+      accounts,
       identity: digitalEmployeeAclIdentityProviders.employeeJobTemplate,
       aclChangeNotice,
     }),

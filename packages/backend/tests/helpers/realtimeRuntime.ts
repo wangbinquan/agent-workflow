@@ -25,6 +25,7 @@ import { composeResourceCatalogFor } from '../../src/modules/resource-catalog/co
 import { redactEventPayload } from '../../src/modules/task-execution/domain/tokenReadRedaction'
 import { memoryCatalogOf } from './memoryCatalog'
 import { mintOpaqueIdentity } from '@/platform/contracts/opaqueIdentity'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 export const STUB_REALTIME_CHANNELS: RealtimeChannelAccess = Object.freeze({
   canViewTask: async () => false,
@@ -82,7 +83,10 @@ export function composeTestSqliteRealtimeRuntime(input: {
     source: AuthenticatedAuthoritySnapshot['source'],
   ) => unknown
 }): RealtimeRuntime {
-  const resourceCatalog = composeResourceCatalogFor({ db: input.db })
+  const resourceCatalog = composeResourceCatalogFor({
+    accounts: createAccountDirectoryReads,
+    db: input.db,
+  })
   return composeRealtimeRuntimeFor({
     taskFacts: composeRealtimeTaskFacts(input.db),
     resources: composeRealtimeResourceAcl(input.db),
@@ -138,7 +142,10 @@ export function composeTestProviderRealtimeRuntime(input: {
 }): RealtimeRuntime {
   const { binding, neutralDb } = input
   const policy: RealtimeCompositionPolicy = {
-    resourceVisibility: composeResourceCatalogFor({ db: neutralDb }).authorization,
+    resourceVisibility: composeResourceCatalogFor({
+      accounts: createAccountDirectoryReads,
+      db: neutralDb,
+    }).authorization,
     memoryVisibility: {
       async canViewMemory(authority, actor, scope) {
         return await memoryCatalogOf(neutralDb).queries.canView({ authority, actor }, scope)

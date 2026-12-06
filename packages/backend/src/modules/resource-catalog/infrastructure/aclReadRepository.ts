@@ -5,13 +5,14 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 import type { AclResourceType, UserPublic } from '@agent-workflow/shared'
 import { and, eq, inArray } from 'drizzle-orm'
 
-import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
 import type {
   ResourceCatalogAclIdentityReadPort,
   ResourceCatalogAclReadPort,
   ResourceCatalogOwnedAclType,
 } from '../application/ports/providerResourceCatalogPersistence'
 import type { ResourceAclIdentityPersistence } from '../application/ports/resourceAclPersistence'
+import type { ResourceCatalogAccountReadsFactory } from '../application/ports/accountReads'
 import type { AclRow } from '../domain/resourceAccess'
 import { ACL_TABLES } from './aclRegistry'
 import { runResourceCatalogTransaction } from './resourceCatalogTransaction'
@@ -157,11 +158,25 @@ export async function listAclResourceIdentityRowsByNames(
 }
 
 /**
+ * RFC-659: the snapshot's users, read from identity-access on the snapshot's transaction (a helper takes the factory and
+ * the handle, as RFC-658's launch checks do, so the transaction callback only passes the factory on).
+ */
+async function snapshotUsers(
+  transaction: PersistenceTx,
+  accounts: ResourceCatalogAccountReadsFactory,
+  userIds: readonly string[],
+): Promise<readonly UserPublic[]> {
+  return userIds.length === 0 ? [] : await accounts(transaction).publicUsers(userIds)
+}
+
+/**
  * RFC-359 W4-D6：非目录自有的类型由 owner 的 identity persistence 给 aclRevision，identity 行取调用方交来的
  * fallback（路由已经加载并授权过的那一行）；目录自有类型直接读 ACL_TABLES。grants / users 两条路径同一份。
  */
 export function createResourceAclReadPort(
   db: PersistenceDb,
+  /** RFC-659: identity-access's account reads (bootstrap binds them), bound to the snapshot's transaction. */
+  accounts: ResourceCatalogAccountReadsFactory,
   identityPersistence?: ResourceAclIdentityPersistence,
 ): ResourceCatalogAclReadPort<AclResourceType> {
   const port: ResourceCatalogAclReadPort<AclResourceType> = {
@@ -192,7 +207,7 @@ export function createResourceAclReadPort(
                   .limit(1)
               )[0]
         if (identity === undefined) return null
-        const { resourceGrants, users } = tablesOf(transaction)
+        const { resourceGrants } = tablesOf(transaction)
         const grants = await transaction
           .select({ userId: resourceGrants.userId, level: resourceGrants.level })
           .from(resourceGrants)
@@ -205,19 +220,7 @@ export function createResourceAclReadPort(
             ...grants.map((grant) => grant.userId),
           ]),
         ]
-        const userRows =
-          userIds.length === 0
-            ? []
-            : await transaction
-                .select({
-                  id: users.id,
-                  username: users.username,
-                  displayName: users.displayName,
-                  role: users.role,
-                  status: users.status,
-                })
-                .from(users)
-                .where(inArray(users.id, userIds))
+        const userRows = await snapshotUsers(transaction, accounts, userIds)
         return {
           identity: {
             id: identity.id,

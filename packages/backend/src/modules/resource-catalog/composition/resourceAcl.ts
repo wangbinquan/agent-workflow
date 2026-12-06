@@ -32,25 +32,19 @@ import { createResourceAclReadPort } from '../infrastructure/aclReadRepository'
 import { createResourceGrantReadPort } from '../infrastructure/resourceVisibility'
 import { createResourceAclMutationPort } from '../infrastructure/resourceAclRepository'
 import { loadGrantLevelInTx } from '../infrastructure/sqliteResourceGrantRepository'
+import type { ResourceCatalogAccountReadsFactory } from '../application/ports/accountReads'
 
 // RFC-383: bootstrap route persistence consumes the same audience projection through composition.
 export { resourceAclAudienceAuthority }
 
 function buildAclApplications(db: PersistenceDb): AclApplications {
-  const authorization = createResourceAuthorizationApplication(createResourceGrantReadPort(db))
   return Object.freeze({
-    authorization,
-    acl: createResourceAclApplication<AclResourceType>({
-      authorization,
-      mutation: createResourceAclMutationPort(db),
-      read: createResourceAclReadPort(db),
-    }),
+    authorization: createResourceAuthorizationApplication(createResourceGrantReadPort(db)),
   })
 }
 
 interface AclApplications {
   readonly authorization: ResourceAuthorizationApplication
-  readonly acl: ReturnType<typeof createResourceAclApplication<AclResourceType>>
 }
 
 const aclApplications = new WeakMap<PersistenceDb, AclApplications>()
@@ -61,6 +55,18 @@ function applicationsFor(db: PersistenceDb): AclApplications {
   const created = buildAclApplications(db)
   aclApplications.set(db, created)
   return created
+}
+
+/**
+ * RFC-659: the ACL read / write use case over this database, with identity-access's account reads (the caller's
+ * binding). The application keeps no state, so it is built per call over the cached authorization.
+ */
+function aclApplicationFor(db: PersistenceDb, accounts: ResourceCatalogAccountReadsFactory) {
+  return createResourceAclApplication<AclResourceType>({
+    authorization: applicationsFor(db).authorization,
+    mutation: createResourceAclMutationPort(db, accounts),
+    read: createResourceAclReadPort(db, accounts),
+  })
 }
 
 export function discloseRefs(
@@ -176,11 +182,12 @@ export function requireResourceEdit(
 
 export function getResourceAcl(
   db: PersistenceDb,
+  accounts: ResourceCatalogAccountReadsFactory,
   actor: Actor,
   type: AclResourceType,
   row: AclRow,
 ): Promise<ResourceAcl> {
-  return applicationsFor(db).acl.getResourceAcl(actor, type, row)
+  return aclApplicationFor(db, accounts).getResourceAcl(actor, type, row)
 }
 
 export interface ResourceAclWriteEffects {
@@ -201,13 +208,14 @@ export interface ResourceAclWriteEffects {
  */
 export function updateResourceAcl(
   db: PersistenceDb,
+  accounts: ResourceCatalogAccountReadsFactory,
   actor: Actor,
   type: AclResourceType,
   row: AclRow,
   body: UpdateResourceAclBody,
   options: ResourceAclWriteEffects,
 ): Promise<ResourceAcl> {
-  return applicationsFor(db).acl.updateResourceAcl(actor, type, row, body, {
+  return aclApplicationFor(db, accounts).updateResourceAcl(actor, type, row, body, {
     updatedAt: options.updatedAt,
     afterCommit: async () => {
       await options.afterCommit?.(db)
@@ -224,6 +232,8 @@ export function updateResourceAcl(
 
 export interface ResourceAclOperationCompositionDependencies<Row extends AclRow> {
   readonly db: PersistenceDb
+  /** RFC-659: identity-access's account reads (bootstrap binds the factory). */
+  readonly accounts: ResourceCatalogAccountReadsFactory
   readonly type: AclResourceType
   load(id: string): Promise<Row | null>
   readonly linearizer?: ResourceAclOperationLinearizer<Row>
@@ -283,9 +293,9 @@ export function composeResourceAclOperationApplication<Context extends Actor, Ro
     load: input.load,
     canView: (authority, row) => canViewResource(input.db, authority, input.type, row),
     assertMutable: (row) => assertNotBuiltin(input.type, row),
-    read: (authority, row) => getResourceAcl(input.db, authority, input.type, row),
+    read: (authority, row) => getResourceAcl(input.db, input.accounts, authority, input.type, row),
     update: (authority, row, body, updatedAt): Promise<ResourceAcl> =>
-      updateResourceAcl(input.db, authority, input.type, row, body, {
+      updateResourceAcl(input.db, input.accounts, authority, input.type, row, body, {
         updatedAt,
         notice: input.aclChangeNotice,
       }),
@@ -301,6 +311,8 @@ export function composeResourceAclOperationApplication<Context extends Actor, Ro
  */
 export function composeForeignResourceAclFor(input: {
   readonly db: PersistenceDb
+  /** RFC-659: identity-access's account reads (bootstrap binds the factory). */
+  readonly accounts: ResourceCatalogAccountReadsFactory
   readonly identity: ResourceAclIdentityPersistence
   readonly aclChangeNotice: ResourceAclChangeNotice
 }) {
@@ -309,8 +321,8 @@ export function composeForeignResourceAclFor(input: {
   )
   const acl = createResourceAclApplication<AclResourceType>({
     authorization,
-    mutation: createResourceAclMutationPort(input.db, {}, input.identity),
-    read: createResourceAclReadPort(input.db, input.identity),
+    mutation: createResourceAclMutationPort(input.db, input.accounts, {}, input.identity),
+    read: createResourceAclReadPort(input.db, input.accounts, input.identity),
   })
   return Object.freeze({
     authorization,

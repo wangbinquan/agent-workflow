@@ -24,9 +24,10 @@ export type {
   ResourcePackageArtifactReceipt as PostgresqlResourcePackageApplyReceipt,
 } from '../../application/package/artifactOwners'
 import { decodeBundleIdentityRef, type ResourceVisibility } from '@agent-workflow/shared'
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import type { Actor } from '../../application/ports/actor'
+import type { ResourceCatalogAccountReadsFactory } from '../../application/ports/accountReads'
 import { ConflictError, ValidationError } from '@/platform/errors/domainErrors'
 import type {
   ResourcePackageHumanMemberMapping,
@@ -163,11 +164,6 @@ export type PostgresqlResourcePackageResource =
       }
     >
 
-export interface PostgresqlResourcePackageActiveUser {
-  readonly username: string
-  readonly userId: string
-}
-
 export interface PostgresqlResourcePackageActiveUserId {
   readonly userId: string
 }
@@ -222,9 +218,6 @@ export interface PostgresqlResourcePackageTransactionReader {
   assertSelected(
     input: PostgresqlResourcePackageSelectedResource,
   ): Promise<PostgresqlResourcePackageResource>
-  findActiveUsers(
-    usernames: readonly string[],
-  ): Promise<readonly PostgresqlResourcePackageActiveUser[]>
   findActiveUsersByIds(
     userIds: readonly string[],
   ): Promise<readonly PostgresqlResourcePackageActiveUserId[]>
@@ -450,6 +443,8 @@ function fenceMatches(
 export function bindPostgresqlResourcePackageTransactionReader(
   transaction: PostgresqlResourceCatalogTransaction,
   actor: Actor,
+  /** RFC-659: identity-access's account reads (bootstrap binds them), bound to the apply's transaction. */
+  accounts: ResourceCatalogAccountReadsFactory,
 ): PostgresqlResourcePackageTransactionReader {
   async function visibleResource(
     type: PackageResourceKind,
@@ -509,26 +504,10 @@ export function bindPostgresqlResourcePackageTransactionReader(
       }
       return resource
     },
-    async findActiveUsers(usernames) {
-      if (usernames.length === 0) return []
-      const { users } = tablesOf(transaction)
-      const rows = await transaction
-        .select({ id: users.id, username: users.username, status: users.status })
-        .from(users)
-        .where(inArray(users.username, [...new Set(usernames)]))
-      return rows
-        .filter((row) => row.status === 'active')
-        .map((row) => Object.freeze({ username: row.username, userId: row.id }))
-    },
     async findActiveUsersByIds(userIds) {
       const requested = [...new Set(userIds)]
       if (requested.length === 0) return []
-      const { users } = tablesOf(transaction)
-      const rows = await transaction
-        .select({ id: users.id })
-        .from(users)
-        .where(and(inArray(users.id, requested), eq(users.status, 'active')))
-      const active = new Set(rows.map((row) => row.id))
+      const active = new Set(await accounts(transaction).activeUserIds(requested))
       return requested.flatMap((userId) => (active.has(userId) ? [Object.freeze({ userId })] : []))
     },
   }
@@ -665,6 +644,8 @@ export interface PostgresqlResourcePackageMutationSessionFactoryInput {
   readonly pluginArtifacts: PostgresqlResourcePackagePluginArtifactOwner
   readonly skillArtifacts: PostgresqlResourcePackageSkillArtifactOwner
   readonly capabilityTemplates: CapabilityTemplatePackageMutationOwner
+  /** RFC-659: identity-access's account reads (bootstrap binds them): the reader's and the workgroup arm's. */
+  readonly accounts: ResourceCatalogAccountReadsFactory
   readonly afterCommitted?: (
     context: PostgresqlResourcePackageMutationRequestContext,
     receipt: PostgresqlResourcePackageApplyReceipt,
@@ -926,6 +907,7 @@ function transactionParticipants(input: {
   readonly pluginPublications: WeakMap<object, PostgresqlResourcePackagePluginPublication>
   readonly lifecycle: McpTransactionLifecycle
   readonly capabilityTemplates: CapabilityTemplatePackageMutationOwner
+  readonly accounts: ResourceCatalogAccountReadsFactory
   readonly id: () => string
   readonly now: () => number
 }): PostgresqlResourcePackageTransactionParticipants {
@@ -1019,6 +1001,7 @@ function transactionParticipants(input: {
           ...common,
           mutation: state.mutation,
           resourceId: state.resourceId,
+          accounts: input.accounts,
         })
       },
     }),
@@ -1220,7 +1203,11 @@ export function createPostgresqlResourcePackageMutationSessionFactory(
           pendingNames,
         }),
         bindTransaction(transaction) {
-          const reader = bindPostgresqlResourcePackageTransactionReader(transaction, context.actor)
+          const reader = bindPostgresqlResourcePackageTransactionReader(
+            transaction,
+            context.actor,
+            input.accounts,
+          )
           return Object.freeze({
             reader,
             participants: transactionParticipants({
@@ -1234,6 +1221,7 @@ export function createPostgresqlResourcePackageMutationSessionFactory(
               pluginPublications,
               lifecycle: input.mcpLifecycle,
               capabilityTemplates: input.capabilityTemplates,
+              accounts: input.accounts,
               id: mintId,
               now,
             }),

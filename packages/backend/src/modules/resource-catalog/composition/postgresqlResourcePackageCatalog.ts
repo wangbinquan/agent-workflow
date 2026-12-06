@@ -7,6 +7,7 @@ import type {
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { ResourceCurrentAuthorityResolver } from '../application/participants/resourceAuthorization'
 import type { CapabilityTemplatePackageMutationOwner } from '../application/ports/capabilityTemplatePackageOwner'
+import type { ResourceCatalogAccountReadsFactory } from '../application/ports/accountReads'
 import {
   createPostgresqlResourcePackageMutationSessionFactory,
   type PostgresqlResourcePackageMutationSessionFactory,
@@ -48,6 +49,8 @@ export interface PostgresqlResourcePackageProviderComposition extends ResourcePa
  * package command: the local ones this file offers). */
 export interface PostgresqlResourcePackageProviderDependencies {
   readonly db: PersistenceDb
+  /** RFC-659: identity-access's account reads (bootstrap binds the factory): package reads, reader and workgroup arm. */
+  readonly accounts: ResourceCatalogAccountReadsFactory
   readonly appHome: string
   readonly skillPackageContent: SkillPackageContentReader
   readonly skillArtifacts: ResourcePackageSkillArtifactOwner
@@ -76,6 +79,7 @@ export function composePostgresqlResourcePackageProvider(
     pluginArtifacts: input.pluginArtifacts,
     skillArtifacts: input.skillArtifacts,
     capabilityTemplates: input.capabilityTemplates,
+    accounts: input.accounts,
     ...(input.id === undefined ? {} : { id: input.id }),
     ...(input.now === undefined ? {} : { now: input.now }),
   })

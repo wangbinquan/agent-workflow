@@ -31,6 +31,7 @@ import { taskExecutionResourceDependencies } from '../../src/bootstrap/taskExecu
 import { composeScheduledTaskRuntimeFor } from '../../src/modules/integration/composition/scheduledTasks'
 import { assertWorkflowSnapshotLaunchable } from '../../src/modules/resource-catalog/composition/agentLaunchResources'
 import { assertAgentResourceIntegrity } from '../../src/modules/resource-catalog/application/agents/agentResourceIntegrity'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 export function integrationTriggerResourceBinding() {
   return composeIntegrationTriggerSnapshots(
@@ -51,12 +52,13 @@ export function taskExecutionResourceBinding(db: PersistenceDb) {
 }
 
 export function scheduledTaskRuntime(db: PersistenceDb) {
-  const resourceCatalog = composeResourceCatalogFor({ db })
+  const resourceCatalog = composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db })
   const agentResourceInventory = composeDatabaseAgentResourceInventorySource({
     db,
     authorization: resourceCatalog.authorization,
   })
   return composeScheduledTaskRuntimeFor({
+    accounts: createAccountDirectoryReads,
     db,
     resourceSnapshots: integrationTriggerResourceBinding(),
     validation: {

@@ -59,6 +59,7 @@ import { createLocalPluginInstaller } from '@/modules/resource-catalog/compositi
 import { taskKnowledgeQueriesFor } from './taskKnowledge'
 import { createRepositoryIdentityQueries } from '@/modules/source-control/infrastructure/repositoryIdentityQueries'
 import { QUIET_ACL_CHANGE_NOTICE, QUIET_MEMBERSHIP_REALTIME } from './webSocketRevalidation'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 function unused<T>(name: string): T {
   return new Proxy(
@@ -92,6 +93,7 @@ export function taskBundleInput(
   const identityAccess = createIdentityAccessRuntime({ db })
   const runtimeRegistry = composeRuntimeRegistryOperations(db)
   const resourceCatalog = composeDaemonResourceCatalogModules({
+    accounts: createAccountDirectoryReads,
     aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
     db,
     // RFC-525: the standalone deployment's binding and installer (what the standalone daemon passes).
@@ -130,6 +132,7 @@ export function taskBundleInput(
     adapters,
     taskLaunchConfiguration: configuration,
     core: {
+      accountReads: createAccountDirectoryReads,
       identityAccess,
       async daemonActor(errorCode = 'digital-employee-host-identity-not-admitted') {
         const identity = await admitDaemonIdentity(identityAccess)

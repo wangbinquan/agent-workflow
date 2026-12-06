@@ -37,6 +37,7 @@ import { composePluginServiceBindingForTest, createPlugin } from './helpers/plug
 import { commitResourcePackageForTest } from './helpers/resourcePackageApply'
 import { buildPackagePreview } from './helpers/resourcePackageProvider'
 import { composeStandaloneIntentApply } from './helpers/intentApply'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 const OWNER = 'rfc401-a2-owner'
 const utf8 = (value: string): Uint8Array => new TextEncoder().encode(value)
@@ -202,7 +203,8 @@ describeEachProvider('RFC-401 A2 MCP / plugin error matrix', (harness) => {
       ...composeStandaloneIntentApply({
         db: db,
         appHome,
-        aclIdentities: composeResourceCatalogFor({ db }).persistence.identities,
+        aclIdentities: composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db })
+          .persistence.identities,
       }),
       db,
     }).apply({

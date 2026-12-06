@@ -51,6 +51,7 @@ import { mcpConfigHash } from '../mcpPersistence'
 import { pluginConfigHash } from '../pluginPersistence'
 import type { McpTransactionLifecycle } from '../mcpRepository'
 import { normalizeWorkgroupSnapshot, workgroupCreateSnapshot } from '../workgroupPersistence'
+import type { ResourceCatalogAccountReadsFactory } from '../../application/ports/accountReads'
 import { createWorkgroupMutationParticipant } from '../workgroupMutationParticipant'
 import { createSkillMutationParticipant } from '../skillMutationParticipant'
 import type {
@@ -84,6 +85,8 @@ export interface PostgresqlIntentResourceCommitEvent {
 
 export interface IntentApplyResourcePortFactoryDependencies {
   readonly db: PersistenceDb
+  /** RFC-659: identity-access's account reads (bootstrap binds the factory) for the workgroup write participant. */
+  readonly accounts: ResourceCatalogAccountReadsFactory
   readonly mcpLifecycle: McpTransactionLifecycle
   readonly pluginArtifacts: PostgresqlIntentPluginArtifactLifecycle
   readonly skillContentKind?: 'local-file' | 'database-bytes'
@@ -696,6 +699,7 @@ function createWorkflowPort(
 function createWorkgroupPort(
   options: IntentApplyResourceSessionOptions,
   committed: IntentApplyResourcePortFactoryDependencies['committed'],
+  accounts: ResourceCatalogAccountReadsFactory,
   nextId: () => string,
   now: () => number,
 ): IntentApplyMutationPort<'workgroup', PreparedWorkgroup> {
@@ -712,6 +716,7 @@ function createWorkgroupPort(
       const workgroups = createWorkgroupMutationParticipant(transaction, {
         now,
         memberId: nextId,
+        accounts,
       })
       if (plan.action === 'create') {
         const created = await workgroups.create(actor, {
@@ -784,7 +789,7 @@ export function createIntentApplyResourcePortFactory(
         mcp: createMcpPort(options, input.mcpLifecycle, now),
         plugin: createPluginPort(options, input.db, input.pluginArtifacts, now),
         workflow: createWorkflowPort(options, input.committed, now),
-        workgroup: createWorkgroupPort(options, input.committed, nextId, now),
+        workgroup: createWorkgroupPort(options, input.committed, input.accounts, nextId, now),
       })
     },
   })

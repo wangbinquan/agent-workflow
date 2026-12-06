@@ -86,6 +86,7 @@ import { createFileFusionWorkspaceEffects } from '../src/modules/source-control/
 import { TEST_SQLITE_FUSION_PARTICIPANTS } from './helpers/fusionParticipants'
 import { createAgent, renameAgent } from './helpers/model/resourceWrites'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 const openTestApplication = registerProviderHttpApplicationLifetime()
 
@@ -386,6 +387,7 @@ describe('RFC-223 PR-9 cross-tenant same-name adversarial suite', () => {
         createWorkflowExecutionQueries,
         appHome,
         memories: composeMemoryCatalogOperations({
+          accounts: createAccountDirectoryReads,
           db,
           contexts: composeIdentityAccess(db).contexts,
           authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,

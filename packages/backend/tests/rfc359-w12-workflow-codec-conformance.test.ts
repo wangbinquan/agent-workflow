@@ -40,6 +40,7 @@ import { createWorkflowPersistenceSemantics } from '@/modules/resource-catalog/i
 import { createWorkflowRepository } from '@/modules/resource-catalog/infrastructure/workflowRepository'
 import { DomainError } from '@/platform/errors/domainErrors'
 import { describeEachProvider } from './helpers/eachProvider'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 const T0 = 1_700_000_000_000
 const VERSIONS = [1, 2, 3, 4, 5, 6, 7] as const
@@ -110,7 +111,7 @@ async function owner(db: PersistenceDb): Promise<DirectAuthenticatedAuthority> {
 }
 
 function repositoryFor(db: PersistenceDb, now: () => number) {
-  const catalog = composeResourceCatalogFor({ db })
+  const catalog = composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db })
   return createWorkflowRepository({
     db,
     now,

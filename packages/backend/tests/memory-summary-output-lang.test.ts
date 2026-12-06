@@ -24,9 +24,11 @@ import {
   TEST_REPOSITORY_SCOPE_AUTHORIZATION,
   TEST_RESOURCE_SCOPE_AUTHORIZATION,
 } from './helpers/resourceScopeAuthority'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 function memoryCatalogOf(db: PersistenceDb, testHooks?: MemoryCatalogTestHooks) {
   return composeMemoryCatalogOperations({
+    accounts: createAccountDirectoryReads,
     db,
     contexts: composeIdentityAccess(db).contexts,
     authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,

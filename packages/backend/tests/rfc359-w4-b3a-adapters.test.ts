@@ -22,6 +22,7 @@ import { DrizzleReviewNodeReviewerStore } from '@/modules/collaboration/infrastr
 import { createReviewTaskAccessPort } from '@/modules/collaboration/infrastructure/reviewTaskAccess'
 import { DrizzleTaskFeedbackStore } from '@/modules/collaboration/infrastructure/taskFeedbackStore'
 import { describeEachProvider } from './helpers/eachProvider'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 const SNAPSHOT = '{"$schema_version":2,"inputs":[],"nodes":[],"edges":[]}'
 
@@ -104,8 +105,13 @@ describeEachProvider('RFC-359 W4-B3a —— 任务反馈与评审人存储', (ha
     expect(await reviewers.listAssignedKeys(reviewer, [taskId])).toEqual(
       new Set([`${taskId}\u0000review`]),
     )
-    expect((await reviewers.listForTask(taskId)).map((row) => row.user.id)).toEqual([reviewer])
-    expect(await reviewers.activeUserIds([reviewer, 'missing'])).toEqual(new Set([reviewer]))
+    // RFC-659: the store reads its own rows; the reviewers' accounts (and the active check) are identity-access's.
+    expect(await reviewers.listForTask(taskId)).toEqual([
+      { reviewNodeId: 'review', reviewerUserId: reviewer },
+    ])
+    expect(await createAccountDirectoryReads(db).activeUserIds([reviewer, 'missing'])).toEqual([
+      reviewer,
+    ])
     await reviewers.replaceTask(taskId, [], owner, 7)
     expect(await reviewers.listForTask(taskId)).toEqual([])
   })

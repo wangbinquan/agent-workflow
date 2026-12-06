@@ -36,6 +36,7 @@ import {
   composeStandaloneResourcePackageApplyMaintenance,
   standaloneResourcePackageProviderSelections,
 } from './helpers/resourceCatalog'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 function barrier() {
   let release!: () => void
@@ -152,6 +153,7 @@ describeEachProvider('RFC-370 selected resource package artifacts', (harness) =>
       pluginArtifacts: ResourcePackagePluginArtifactOwner,
     ) => {
       const provider = composePostgresqlResourcePackageProvider({
+        accounts: createAccountDirectoryReads,
         ...standaloneResourcePackageProviderSelections({
           db: harness.db,
           appHome: appHome,

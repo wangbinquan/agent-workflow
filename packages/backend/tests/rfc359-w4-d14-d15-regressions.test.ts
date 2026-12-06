@@ -30,6 +30,7 @@ import {
 } from '@/modules/resource-catalog/application/agents/agentLaunchReservation'
 import { recordingAclChangeNotice } from './helpers/webSocketRevalidation'
 import { describeEachProvider } from './helpers/eachProvider'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 const T0 = 1_700_000_000_000
 
@@ -61,7 +62,7 @@ function agentInput(name: string, overrides: Partial<CreateAgent> = {}): CreateA
 }
 
 function agentRepositoryFor(db: PersistenceDb) {
-  const catalog = composeResourceCatalogFor({ db })
+  const catalog = composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db })
   const semantics = createAgentPersistenceSemantics({
     taskReferences: composeSubjectTaskReferencePort,
     db,
@@ -118,7 +119,10 @@ describeEachProvider('RFC-359 W4 —— D14 / D15 回归', (harness) => {
   })
 
   test('② provider 路径的 ACL 写入提交后唤醒实时订阅（resource-acl-changed）', async () => {
-    const catalog = composeResourceCatalogFor({ db: harness.db })
+    const catalog = composeResourceCatalogFor({
+      accounts: createAccountDirectoryReads,
+      db: harness.db,
+    })
     const repository = createWorkflowRepository({
       db: harness.db,
       semantics: createWorkflowPersistenceSemantics({

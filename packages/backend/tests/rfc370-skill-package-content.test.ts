@@ -14,6 +14,7 @@ import {
 } from '@/modules/resource-catalog/infrastructure/legacy/skillIdentityPaths'
 import { createFileSkillPackageContentReader } from '@/modules/resource-catalog/infrastructure/local/fileSkillPackageContentReader'
 import { describeEachProvider } from './helpers/eachProvider'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 function barrier() {
   let release!: () => void
@@ -62,6 +63,7 @@ describeEachProvider('RFC-370 skill package content', (harness) => {
       },
     }
     const provider = composeResourcePackageProvider({
+      accounts: createAccountDirectoryReads,
       db: harness.db,
       appHome: absentHome,
       skillPackageContent: content,
@@ -99,6 +101,7 @@ describeEachProvider('RFC-370 skill package content', (harness) => {
   test('missing or reserving skill is rejected before invoking the byte reader', async () => {
     let calls = 0
     const provider = composeResourcePackageProvider({
+      accounts: createAccountDirectoryReads,
       db: harness.db,
       appHome: absentHome,
       skillPackageContent: {
@@ -123,6 +126,7 @@ describeEachProvider('RFC-370 skill package content', (harness) => {
   test('storage rejection propagates without falling back to local contents', async () => {
     const error = new Error('object unavailable')
     const provider = composeResourcePackageProvider({
+      accounts: createAccountDirectoryReads,
       db: harness.db,
       appHome: directory,
       skillPackageContent: {
@@ -141,6 +145,7 @@ describeEachProvider('RFC-370 skill package content', (harness) => {
     writeFileSync(join(skillFilesAbs(directory, skillId), 'SKILL.md'), 'live differs')
     const content = createFileSkillPackageContentReader(directory)
     const provider = composeResourcePackageProvider({
+      accounts: createAccountDirectoryReads,
       db: harness.db,
       appHome: absentHome,
       skillPackageContent: {

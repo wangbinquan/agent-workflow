@@ -33,6 +33,7 @@ import type {
 import { createWebhookTerminalWorkspacePrunePolicy } from '@/modules/integration/application/terminalWorkspaceCleanup'
 import { persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { createTaskTriggerQueries } from '@/modules/task-execution/infrastructure/taskTriggerQueries'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 interface Response {
   readonly objects?: readonly Record<string, unknown>[]
@@ -194,14 +195,18 @@ describeEachProvider('RFC-349 Integration provider adapters', (harness) => {
     const sqlite = harness.db
     let sqliteResourceLoads = 0
     await assertScheduledCreateBehavior(
-      createScheduledTaskPersistence(sqlite, {
-        async loadAuthorized(_transaction, pair, requests) {
-          sqliteResourceLoads += 1
-          expect(pair.authority).toBeDefined()
-          expect(requests).toEqual([integrationTriggerRequest])
-          return [integrationTriggerSnapshot]
+      createScheduledTaskPersistence(
+        sqlite,
+        {
+          async loadAuthorized(_transaction, pair, requests) {
+            sqliteResourceLoads += 1
+            expect(pair.authority).toBeDefined()
+            expect(requests).toEqual([integrationTriggerRequest])
+            return [integrationTriggerSnapshot]
+          },
         },
-      }),
+        createAccountDirectoryReads,
+      ),
     )
     expect(sqliteResourceLoads).toBe(1)
 
@@ -236,15 +241,19 @@ describeEachProvider('RFC-349 Integration provider adapters', (harness) => {
     let postgresqlResourceLoads = 0
     let resourceTransaction: unknown
     await assertScheduledCreateBehavior(
-      createScheduledTaskPersistence(postgresql.db, {
-        async loadAuthorized(transaction, pair, requests) {
-          resourceTransaction = transaction
-          postgresqlResourceLoads += 1
-          expect(pair.authority).toBeDefined()
-          expect(requests).toEqual([integrationTriggerRequest])
-          return [integrationTriggerSnapshot]
+      createScheduledTaskPersistence(
+        postgresql.db,
+        {
+          async loadAuthorized(transaction, pair, requests) {
+            resourceTransaction = transaction
+            postgresqlResourceLoads += 1
+            expect(pair.authority).toBeDefined()
+            expect(requests).toEqual([integrationTriggerRequest])
+            return [integrationTriggerSnapshot]
+          },
         },
-      }),
+        createAccountDirectoryReads,
+      ),
     )
     expect(resourceTransaction).toBeDefined()
     expect(postgresqlResourceLoads).toBe(1)

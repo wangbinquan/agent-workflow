@@ -15,6 +15,7 @@ import {
   TEST_REPOSITORY_SCOPE_AUTHORIZATION,
   TEST_RESOURCE_SCOPE_AUTHORIZATION,
 } from './resourceScopeAuthority'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 export function memoryCatalogOf(
   // RFC-359：入参就是中立库。下面两个 composer 收的都是 `PersistenceDb`，
@@ -23,6 +24,7 @@ export function memoryCatalogOf(
   testHooks?: MemoryCatalogTestHooks,
 ): MemoryCatalogOperations {
   return composeMemoryCatalogOperations({
+    accounts: createAccountDirectoryReads,
     db,
     contexts: composeIdentityAccess(db).contexts,
     authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,

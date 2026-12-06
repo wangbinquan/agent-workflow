@@ -5,8 +5,9 @@
 //   - account permissions from the role and the stored grants;
 //   - a personal access token narrowed to memory's one scope, `memory:update`, with the default purpose `mcp_only`;
 //   - the account record frozen as re-read (it carries `accessRevision`), the revision doubling as the authority fence.
-// Reading identity-access's tables from memory at all is S17 debt: identity-access's in-transaction current-authority
-// participant replaces the re-read and this composition together.
+// RFC-659: the re-read goes through identity-access's account reads (bound to the move's transaction), so memory no
+// longer touches identity-access's tables; an in-transaction current-authority participant could later replace the
+// re-read and this composition together.
 import {
   resolveEffectiveAccountPermissions,
   resolveTokenPermissions,

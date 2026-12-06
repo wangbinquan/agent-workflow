@@ -310,6 +310,8 @@ describe('RFC-305 identity-access architecture', () => {
       // RFC-643: the legacy auth/ directory is gone; auth/tokenRedaction.ts was split by owner and read nothing here.
       // RFC-427: the CLI user / package command assembly moved here from main.ts.
       'packages/backend/src/bootstrap/commandBootstraps.ts -> @/modules/identity-access/composition',
+      // RFC-659: the package command binds identity-access's account reads for the resource-package runtime.
+      'packages/backend/src/bootstrap/commandBootstraps.ts -> @/modules/identity-access/composition/accountDirectoryReads',
       'packages/backend/src/bootstrap/commandBootstraps.ts -> @/modules/identity-access/composition/userOperations',
       // RFC-370 M0 / §9.2 V9：托管装配只在 bootstrap，装配 CrewStation 的 HTTP / WebSocket
       // 凭据适配器、来源令牌校验与恢复请求人解析。
@@ -332,6 +334,8 @@ describe('RFC-305 identity-access architecture', () => {
       'packages/backend/src/bootstrap/daemonHttpComposition.ts -> @/modules/identity-access/composition/userOperations',
       'packages/backend/src/bootstrap/daemonHttpComposition.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/bootstrap/daemonModules/providerCore.ts -> @/modules/identity-access/composition',
+      // RFC-659: the provider core offers identity-access's account reads to the other bundles (RFC-380 keeps them off it).
+      'packages/backend/src/bootstrap/daemonModules/providerCore.ts -> @/modules/identity-access/composition/accountDirectoryReads',
       'packages/backend/src/bootstrap/daemonModules/providerCore.ts -> @/modules/identity-access/composition/authentication',
       'packages/backend/src/bootstrap/daemonModules/providerCore.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/bootstrap/daemonSessionInput.ts -> @/modules/identity-access/composition',

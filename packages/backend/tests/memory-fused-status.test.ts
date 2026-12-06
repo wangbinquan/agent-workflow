@@ -33,6 +33,7 @@ import {
   type SkillFsOptions,
 } from '../src/modules/resource-catalog/infrastructure/legacy/skill'
 import { restoreSkillVersion } from '../src/modules/resource-catalog/infrastructure/legacy/skillVersion'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 interface H {
   db: PersistenceDb
@@ -203,6 +204,7 @@ describeEachProvider('RFC-101 memory fusion and skill restore', (harness) => {
       let code: string | undefined
       try {
         await composeMemoryCatalogOperations({
+          accounts: createAccountDirectoryReads,
           db: h.db,
           contexts: composeIdentityAccess(h.db).contexts,
           authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,

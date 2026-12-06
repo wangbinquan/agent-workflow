@@ -29,6 +29,7 @@ import {
   resetNpmProbeCacheForTests,
 } from '../src/modules/resource-catalog/infrastructure/local/filePluginInstallation'
 import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 const FAKE_NPM = resolve(import.meta.dir, 'fixtures', 'fake-npm.ts')
 
@@ -111,7 +112,7 @@ describeEachProvider('loadPluginsByIds', (harness) => {
       catalog: composePluginCatalog({
         aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
         db,
-        resourceCatalog: composeResourceCatalogFor({ db }),
+        resourceCatalog: composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db }),
         coordinator: new ResourceOperationCoordinator(),
         installer: {
           async install(pluginId, spec) {

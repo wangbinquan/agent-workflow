@@ -9,6 +9,7 @@ import type {
   AgentImportReferenceReadPort,
   TransactionBoundImportReferenceReadPort,
 } from '../application/agents/importPorts'
+import type { ResourceCatalogAccountReadsFactory } from '../application/ports/accountReads'
 import { hasPrivateResourceAccess, hasResourceAclBypass } from '../domain/resourceAccess'
 import {
   projectAgentImportResolutionSnapshot,
@@ -23,6 +24,7 @@ import {
 
 async function readSnapshot(
   transaction: ResourceCatalogTransaction,
+  accounts: ResourceCatalogAccountReadsFactory,
   authority: DirectAuthenticatedAuthority,
   selectors: Parameters<TransactionBoundImportReferenceReadPort['snapshot']>[1],
   selections: Parameters<TransactionBoundImportReferenceReadPort['snapshot']>[2],
@@ -86,14 +88,8 @@ async function readSnapshot(
   const ownerIds = [
     ...new Set(rows.flatMap((row) => (row.ownerUserId === null ? [] : [row.ownerUserId]))),
   ]
-  const { users } = tablesOf(transaction)
-  const userRows =
-    ownerIds.length === 0
-      ? []
-      : await transaction
-          .select({ id: users.id, username: users.username })
-          .from(users)
-          .where(inArray(users.id, ownerIds))
+  // RFC-659: the owners' usernames from identity-access, in the snapshot's transaction.
+  const userRows = ownerIds.length === 0 ? [] : await accounts(transaction).usernames(ownerIds)
   return projectAgentImportResolutionSnapshot({
     authority,
     selectors,
@@ -104,22 +100,14 @@ async function readSnapshot(
   })
 }
 
-export function createImportReferenceReadPortInTransaction(
-  transaction: ResourceCatalogTransaction,
-): TransactionBoundImportReferenceReadPort {
-  return Object.freeze<TransactionBoundImportReferenceReadPort>({
-    snapshot: (authority, selectors, selections) =>
-      readSnapshot(transaction, authority, selectors, selections),
-  })
-}
-
 export function createAgentImportReferenceReadPort(
   db: PersistenceDb,
+  accounts: ResourceCatalogAccountReadsFactory,
 ): AgentImportReferenceReadPort {
   return Object.freeze<AgentImportReferenceReadPort>({
     snapshot: (authority, selectors, selections) =>
       runResourceCatalogTransaction(db, (transaction) =>
-        readSnapshot(transaction, authority, selectors, selections),
+        readSnapshot(transaction, accounts, authority, selectors, selections),
       ),
   })
 }

@@ -38,6 +38,7 @@ import {
   runResourceCatalogTransaction,
   type ResourceCatalogTransaction,
 } from './resourceCatalogTransaction'
+import type { ResourceCatalogAccountReadsFactory } from '../application/ports/accountReads'
 import { createWorkgroupMutationParticipant } from './workgroupMutationParticipant'
 import {
   normalizeWorkgroupSnapshot as normalizeSnapshot,
@@ -93,6 +94,8 @@ export interface WorkgroupRepositoryDependencies {
   ) => void
   readonly memberId: () => string
   readonly now: () => number
+  /** RFC-659: identity-access's account reads (bootstrap binds the factory) for the write participant. */
+  readonly accounts: ResourceCatalogAccountReadsFactory
 }
 
 export interface WorkgroupRepositoryBundle {
@@ -136,7 +139,11 @@ export function createWorkgroupRepository(
 ): WorkgroupRepositoryBundle {
   /** RFC-401 A3b：新建、复制、保存都经唯一的 workgroup 写入参与者（design §9.5）。 */
   const mutations = (transaction: ResourceCatalogTransaction, now: () => number) =>
-    createWorkgroupMutationParticipant(transaction, { now, memberId: deps.memberId })
+    createWorkgroupMutationParticipant(transaction, {
+      now,
+      memberId: deps.memberId,
+      accounts: deps.accounts,
+    })
   async function get(id: string): Promise<WorkgroupDetail | null> {
     return runResourceCatalogTransaction(db, async (transaction) => {
       const { workgroups, workgroupMembers } = tablesOf(transaction)

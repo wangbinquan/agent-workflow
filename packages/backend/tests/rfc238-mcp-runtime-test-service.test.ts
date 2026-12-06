@@ -43,6 +43,7 @@ import {
   type McpCatalogTestBinding as McpServiceBinding,
 } from './helpers/mcpServiceBinding'
 import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 const tempDirs: string[] = []
 
@@ -71,7 +72,7 @@ function mcpBinding(db: PersistenceDb): McpServiceBinding {
       transitionMutation: async () => undefined,
       deletePrepared: async () => undefined,
     }),
-    resourceCatalog: composeResourceCatalogFor({ db }),
+    resourceCatalog: composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db }),
   })
   const authority = new AuthorityClaimRegistry().mintDirectAuthority(
     { userId: actor.user.id, source: actor.source },

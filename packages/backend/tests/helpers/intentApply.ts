@@ -30,6 +30,7 @@ import type {
 } from '../../src/modules/resource-catalog/public/participants'
 import type { PersistenceDb, PersistenceTx } from '../../src/platform/persistence/persistenceDb'
 import type { Logger } from '../../src/platform/logging/logger'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 /** The artifact lifecycle the compositions used to build (plugins under `appHome/plugins` unless a test names the directory). */
 export function composeStandaloneIntentArtifacts(input: {
@@ -72,6 +73,7 @@ export function composeStandaloneIntentApply(input: {
   const pluginsDir = join(input.appHome, 'plugins')
   return {
     resources: composeIntentApplyResourceBinding({
+      accounts: createAccountDirectoryReads,
       db: input.db,
       mcpLifecycle: createMcpTransactionLifecycle(),
       pluginArtifacts: input.pluginArtifacts ?? createFileIntentPluginArtifactOwner({ pluginsDir }),

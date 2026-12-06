@@ -162,6 +162,7 @@ describe('RFC-520 ② 授权登记', () => {
     const unused = {} as never
     const input = {
       db: unused,
+      accounts: unused,
       appHome: join(BACKEND, 'rfc520-never-created'),
       box: unused,
       mcpLifecycle: unused,

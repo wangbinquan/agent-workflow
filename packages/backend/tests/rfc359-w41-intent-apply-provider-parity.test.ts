@@ -45,6 +45,7 @@ import { composeIntentApplyOperations } from '@/modules/intent/composition/apply
 import { composeResourceCatalogFor } from '@/modules/resource-catalog/composition/providerResourceCatalog'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import { composeStandaloneIntentApply } from './helpers/intentApply'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 const OWNER = 'user_rfc359_w41_owner'
 
@@ -143,7 +144,8 @@ async function applyDraft(sessionId: string, draft: { draftRevision: number; dra
     ...composeStandaloneIntentApply({
       db: db,
       appHome,
-      aclIdentities: composeResourceCatalogFor({ db }).persistence.identities,
+      aclIdentities: composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db })
+        .persistence.identities,
     }),
     db,
   }).apply({

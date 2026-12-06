@@ -36,6 +36,8 @@ export function composeDaemonMemoryModules(
     | 'taskKnowledge'
   > & {
     readonly contexts: MemoryCatalogBinding['contexts']
+    /** RFC-659: identity-access's account reads (the provider core's factory reference). */
+    readonly accounts: MemoryCatalogBinding['accounts']
   },
 ) {
   // RFC-485: task-execution's node-run and node-output reads memory uses, built on the root db (memory reads them outside
@@ -65,6 +67,7 @@ export function composeDaemonMemoryModules(
     taskKnowledge,
     catalogBinding: {
       contexts: input.contexts,
+      accounts: input.accounts,
       authorization: composeResourceScopeAccessParticipant(),
       repositoryScopes: composeRepositoryScopeAuthorization(),
     },

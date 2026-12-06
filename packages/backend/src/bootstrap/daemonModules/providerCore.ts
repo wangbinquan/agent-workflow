@@ -17,6 +17,7 @@ import {
   admitDaemonIdentity,
   type CredentialAdapterSelection,
 } from '@/modules/identity-access/composition/authentication'
+import { createAccountDirectoryReads } from '@/modules/identity-access/composition/accountDirectoryReads'
 import {
   type AuthenticatedAuthoritySnapshot as Actor,
   type HttpAuthenticationParticipant,
@@ -106,6 +107,12 @@ export interface DaemonProviderCore<
   /** The one window both the auth runtime and the token-call audit consult. */
   readonly sourceWriteWindow: DatabaseSourceWriteWindow
   readonly identityAccess: IdentityAccessRuntime
+  /**
+   * RFC-659: identity-access's account reads as a factory reference — the other bundles (resource catalog, memory,
+   * scheduled tasks, intent, task execution's reviewers) take it from here (RFC-380 keeps them off identity-access);
+   * each call site binds the handle it holds.
+   */
+  readonly accountReads: typeof createAccountDirectoryReads
   /** RFC-383: admission belongs to each call, never a boot-time actor holder. */
   daemonActor(errorCode?: string): Promise<Actor>
   /** The selected credential mechanism's HTTP admission (WebSocket uses its twin). */
@@ -192,6 +199,7 @@ export function composeDaemonProviderCore<P extends DatabaseProvider>(
     sourceWriteWindow,
     tokenCallAudit: createTokenCallAudit(input.db),
     identityAccess,
+    accountReads: createAccountDirectoryReads,
     async daemonActor(errorCode = 'digital-employee-host-identity-not-admitted') {
       const identity = await admitDaemonIdentity(identityAccess)
       if (identity === null) throw new Error(errorCode)

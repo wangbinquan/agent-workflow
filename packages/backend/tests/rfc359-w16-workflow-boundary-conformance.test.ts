@@ -25,6 +25,7 @@ import { createWorkflowValidationPort } from '@/modules/resource-catalog/infrast
 import { DomainError } from '@/platform/errors/domainErrors'
 import { describeEachProvider } from './helpers/eachProvider'
 import { admitTestDirectAuthority } from './helpers/identityAccessAuthority'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 const T0 = 1_700_000_000_000
 const OWNER = '01AAAAAAAAAAAAAAAAAAAAAA01'
@@ -168,7 +169,8 @@ function repository(db: PersistenceDb, events: string[], clock: () => number) {
     now: clock,
     semantics: createWorkflowPersistenceSemantics({
       taskReferences: composeSubjectTaskReferencePort,
-      authorization: composeResourceCatalogFor({ db }).authorization,
+      authorization: composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db })
+        .authorization,
       events: {
         created: (row) => {
           events.push(`created:${row.version}`)

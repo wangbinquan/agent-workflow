@@ -21,6 +21,7 @@ import type { BundleReceipt } from '../../src/modules/resource-catalog/domain/bu
 import { createResourcePackagePluginInstaller } from '../../src/modules/resource-catalog/composition/resourcePackagePluginInstaller'
 import type { ParsedPackage } from '../../src/modules/resource-catalog/application/package/parse'
 import { standaloneResourcePackageProviderSelections } from './resourceCatalog'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 export interface ResourcePackageApplyTestDeps {
   readonly db: PersistenceDb
@@ -55,6 +56,7 @@ export async function commitResourcePackageForTest(
   input: ResourcePackageApplyTestInput,
 ): Promise<BundleReceipt> {
   const provider = composePostgresqlResourcePackageProvider({
+    accounts: createAccountDirectoryReads,
     db: deps.db,
     appHome: deps.appHome,
     authorityResolver: { resolve: () => actor },

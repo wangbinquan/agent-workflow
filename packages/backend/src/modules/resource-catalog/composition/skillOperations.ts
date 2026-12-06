@@ -1,4 +1,5 @@
 import type { Skill } from '@agent-workflow/shared'
+import type { ResourceCatalogAccountReadsFactory } from '../application/ports/accountReads'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { assertDeleteConfirm, assertTokenDeleteConfirm } from '@/platform/http/deleteConfirm'
 import {
@@ -32,6 +33,8 @@ import type { ResourceAclChangeNotice } from '../application/ports/resourceAclCh
 
 export interface SkillCatalogCompositionDependencies {
   readonly db: PersistenceDb
+  /** RFC-659: identity-access's account reads (bootstrap binds the factory) for the skill ACL. */
+  readonly accounts: ResourceCatalogAccountReadsFactory
   readonly appHome: string
   /** RFC-525: the six content stores are the deployment's selections (the daemon takes them from its content binding). */
   readonly content: SkillContentReader
@@ -131,6 +134,7 @@ export function composeSkillCatalog(
   } satisfies SkillDeleteConfirmationPort)
   const acl = composeResourceAclOperationApplication<SkillOperationContext, Skill>({
     db: input.db,
+    accounts: input.accounts,
     type: 'skill',
     load: (id) => repository.get(id),
     aclChangeNotice: input.aclChangeNotice,

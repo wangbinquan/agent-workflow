@@ -4,7 +4,7 @@
 
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import type { AclResourceType } from '@agent-workflow/shared'
-import { and, eq, inArray, ne } from 'drizzle-orm'
+import { and, eq, ne } from 'drizzle-orm'
 
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
 import { postgresqlUniqueViolationConstraint } from '@/platform/persistence/capabilities'
@@ -18,6 +18,7 @@ import type {
   ResourceAclIdentityMutation,
   ResourceAclIdentityPersistence,
 } from '../application/ports/resourceAclPersistence'
+import type { ResourceCatalogAccountReadsFactory } from '../application/ports/accountReads'
 import { OWNER_NAME_UNIQUE_CONSTRAINTS, OWNER_NAME_UNIQUE_TYPES } from './aclRegistry'
 import { ownedAclTable } from './aclReadRepository'
 import { runResourceCatalogTransaction } from './resourceCatalogTransaction'
@@ -98,11 +99,27 @@ async function ownedIdentityForMutation(
 }
 
 /**
+ * RFC-659: the referenced users that are active, read from identity-access on the write's transaction (a helper takes the
+ * factory and the handle, as RFC-658's launch checks do, so the transaction callback only passes the factory on).
+ */
+async function activeReferencedUserIds(
+  transaction: PersistenceTx,
+  accounts: ResourceCatalogAccountReadsFactory,
+  referencedUserIds: readonly string[],
+): Promise<readonly string[]> {
+  return referencedUserIds.length === 0
+    ? []
+    : await accounts(transaction).activeUserIds(referencedUserIds)
+}
+
+/**
  * RFC-359 W4-D6：非目录自有的类型（development_adapter / employee_*）由 owner 交来的 identity persistence
  * 在同一个目录写事务里读 / 写自己那张表；grants / users 仍归目录。两条路径共用同一份决策与 grants 替换。
  */
 export function createResourceAclMutationPort(
   db: PersistenceDb,
+  /** RFC-659: identity-access's account reads (bootstrap binds them), bound to the write's transaction. */
+  accounts: ResourceCatalogAccountReadsFactory,
   lifecycle: ResourceAclMutationLifecycle = {},
   identityPersistence?: ResourceAclIdentityPersistence,
 ): ResourceCatalogAclMutationPort<AclResourceType> {
@@ -121,7 +138,7 @@ export function createResourceAclMutationPort(
         if (identity === undefined) return undefined
         const current = identity.current
 
-        const { resourceGrants, users } = tablesOf(transaction)
+        const { resourceGrants } = tablesOf(transaction)
         const grantRows = await transaction
           .select({ userId: resourceGrants.userId, level: resourceGrants.level })
           .from(resourceGrants)
@@ -135,18 +152,11 @@ export function createResourceAclMutationPort(
           grantRows.map((grant) => [grant.userId, grant.level] as const),
         )
 
-        const activeRows =
-          request.referencedUserIds.length === 0
-            ? []
-            : await transaction
-                .select({ id: users.id })
-                .from(users)
-                .where(
-                  and(
-                    inArray(users.id, [...request.referencedUserIds]),
-                    eq(users.status, 'active'),
-                  ),
-                )
+        const activeIds = await activeReferencedUserIds(
+          transaction,
+          accounts,
+          request.referencedUserIds,
+        )
         const candidateOwner = request.candidateOwnerUserId
         const ownerNameCollision =
           typeof candidateOwner === 'string' && identity.ownerNameIsUnique
@@ -156,7 +166,7 @@ export function createResourceAclMutationPort(
           current,
           ownerNameIsUnique: identity.ownerNameIsUnique,
           ownerNameCollision,
-          activeUserIds: new Set(activeRows.map((row) => row.id)),
+          activeUserIds: new Set(activeIds),
           currentGrants,
           actorGrantLevel: currentGrants.get(request.actorUserId) ?? null,
         })

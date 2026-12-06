@@ -17,6 +17,7 @@ import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { describeEachProvider } from './helpers/eachProvider'
 import { agentFixture, readWorkflowFixtures, workflowFixture } from './helpers/model'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 const kinds = ['agent', 'skill', 'mcp', 'plugin', 'workflow', 'workgroup'] as const
 
@@ -92,7 +93,10 @@ describeEachProvider('module contract — resource-catalog classic-six summaries
       'http',
     )
     return {
-      query: composeResourceCatalogFor({ db: harness.db }).createQuery({
+      query: composeResourceCatalogFor({
+        accounts: createAccountDirectoryReads,
+        db: harness.db,
+      }).createQuery({
         resolveActor: () => actor,
       }),
       context,

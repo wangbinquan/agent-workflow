@@ -25,6 +25,7 @@ import {
   standaloneSkillVersionPresence,
 } from './helpers/resourceCatalog'
 import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 const homes: string[] = []
 afterEach(() => {
@@ -53,13 +54,17 @@ describeEachProvider('RFC-359 W12 complete classic catalog composition', (harnes
       { ...actor, userId: owner },
     )
     const catalog = composeClassicCatalogs({
+      accounts: createAccountDirectoryReads,
       aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
       ...standaloneSkillCatalogContent({ appHome: home }),
       versionPresence: standaloneSkillVersionPresence(home),
       taskReferences: composeSubjectTaskReferencePort,
       db: harness.db,
       appHome: home,
-      resourceCatalog: composeResourceCatalogFor({ db: harness.db }),
+      resourceCatalog: composeResourceCatalogFor({
+        accounts: createAccountDirectoryReads,
+        db: harness.db,
+      }),
       runtimeProfiles: {
         async get() {
           throw new Error('the dependency fixture has no runtime profile')
@@ -157,9 +162,13 @@ describeEachProvider('RFC-359 W12 complete classic catalog composition', (harnes
       source: 'session',
       permissions: new Set(['resource-acl:private']),
     } as unknown as AgentOperationContext
-    const resourceCatalog = composeResourceCatalogFor({ db: harness.db })
+    const resourceCatalog = composeResourceCatalogFor({
+      accounts: createAccountDirectoryReads,
+      db: harness.db,
+    })
     const compose = (appHome: string) =>
       composeClassicCatalogs({
+        accounts: createAccountDirectoryReads,
         aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
         ...standaloneSkillCatalogContent({ appHome: appHome }),
         versionPresence: standaloneSkillVersionPresence(appHome),

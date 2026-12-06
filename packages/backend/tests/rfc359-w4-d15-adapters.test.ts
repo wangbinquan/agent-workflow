@@ -31,6 +31,7 @@ import {
 import { staleConflictError } from '@/platform/errors/domainErrors'
 import { describeEachProvider } from './helpers/eachProvider'
 import { standaloneSkillVersionPresence } from './helpers/resourceCatalog'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 const T0 = 1_700_000_000_000
 
@@ -83,7 +84,7 @@ function calling(workflowName: string): WorkflowDefinition {
 }
 
 function repositoryFor(db: PersistenceDb, events: string[] = []) {
-  const catalog = composeResourceCatalogFor({ db })
+  const catalog = composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db })
   const semantics = createWorkflowPersistenceSemantics({
     taskReferences: composeSubjectTaskReferencePort,
     authorization: catalog.authorization,

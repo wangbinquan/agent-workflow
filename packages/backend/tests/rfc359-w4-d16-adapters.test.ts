@@ -22,6 +22,7 @@ import { transitionMcpAclRuntimeTests } from '@/modules/resource-catalog/infrast
 import { createMcpTransactionLifecycle } from '@/modules/resource-catalog/infrastructure/mcpTransactionLifecycle'
 import { staleConflictError } from '@/platform/errors/domainErrors'
 import { bindDescribeEachProviderLifecycle } from './helpers/eachProvider'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 const describeEachProvider = bindDescribeEachProviderLifecycle({ sourceFile: import.meta.url })
 
@@ -318,6 +319,7 @@ describeEachProvider('RFC-359 W4-D16 —— Mcp 仓库', (harness) => {
     const viewerSession = await seedSession(harness.db, { mcpId: aclMcp.id, ownerUserId: viewer })
     await harness.session.transaction((tx) =>
       transitionMcpAclRuntimeTests(tx, {
+        accounts: createAccountDirectoryReads,
         mcpId: aclMcp.id,
         ownerUserId: owner,
         visibility: 'private',
@@ -380,7 +382,7 @@ test('源码锁：Mcp 聚合没有 provider 命名的仓库 / 生命周期孪生
         'utf8',
       ),
       file,
-    ).toContain('lifecycle: mcpAclRuntimeTestLifecycle()')
+    ).toContain('lifecycle: mcpAclRuntimeTestLifecycle(accounts)')
     expect(
       readFileSync(
         join(import.meta.dir, '../src/bootstrap/daemonModules/resourceCatalog.ts'),

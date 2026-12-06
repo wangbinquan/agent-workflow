@@ -37,6 +37,7 @@ import type {
   WorkgroupMutationParticipant,
   WorkgroupUpdateResult,
 } from '../application/ports/workgroupMutation'
+import type { ResourceCatalogAccountReadsFactory } from '../application/ports/accountReads'
 import {
   assertAgentIdsUsableInTransaction,
   assertNoMissingResourceRefs,
@@ -78,6 +79,7 @@ function rosterBytes(snapshot: WorkgroupDraftSnapshot): string {
 
 async function assertHumansActive(
   transaction: ResourceCatalogTransaction,
+  accounts: ResourceCatalogAccountReadsFactory,
   members: readonly WorkgroupDraftMember[],
 ): Promise<void> {
   const ids = [
@@ -88,11 +90,8 @@ async function assertHumansActive(
     ),
   ]
   if (ids.length === 0) return
-  const { users } = tablesOf(transaction)
-  const rows = await transaction
-    .select({ id: users.id, status: users.status })
-    .from(users)
-    .where(inArray(users.id, ids))
+  // RFC-659: the members' account statuses from identity-access, in the write's transaction.
+  const rows = await accounts(transaction).statuses(ids)
   const active = new Set(rows.filter((row) => row.status === 'active').map((row) => row.id))
   const invalid = ids.filter((id) => !active.has(id))
   if (invalid.length > 0) {
@@ -157,11 +156,13 @@ export interface WorkgroupMutationParticipantDependencies {
   readonly now?: () => number
   /** 成员行 id。 */
   readonly memberId?: () => string
+  /** RFC-659: identity-access's account reads (bootstrap binds them) for the human-member check. */
+  readonly accounts: ResourceCatalogAccountReadsFactory
 }
 
 export function createWorkgroupMutationParticipant(
   transaction: ResourceCatalogTransaction,
-  dependencies: WorkgroupMutationParticipantDependencies = {},
+  dependencies: WorkgroupMutationParticipantDependencies,
 ): WorkgroupMutationParticipant {
   const now = dependencies.now ?? Date.now
   const memberId = dependencies.memberId ?? ulid
@@ -191,7 +192,7 @@ export function createWorkgroupMutationParticipant(
   return Object.freeze<WorkgroupMutationParticipant>({
     async create(actor, input) {
       const snapshot = input.snapshot
-      await assertHumansActive(transaction, snapshot.members)
+      await assertHumansActive(transaction, dependencies.accounts, snapshot.members)
       const ids = agentIdsOf(snapshot.members)
       const unusable = await assertAgentIdsUsableInTransaction(transaction, actor, ids)
       if (input.provenance === 'copy') {
@@ -265,7 +266,7 @@ export function createWorkgroupMutationParticipant(
       const current = workgroupFromCopiedRows(row, [...read.members])
       const currentSnapshot = workgroupDraftSnapshotOf(current)
       const candidate = await input.patch(current, currentSnapshot)
-      await assertHumansActive(transaction, candidate.members)
+      await assertHumansActive(transaction, dependencies.accounts, candidate.members)
       const ids = agentIdsOf(candidate.members)
       const previous = new Set(
         current.members.flatMap((member) =>

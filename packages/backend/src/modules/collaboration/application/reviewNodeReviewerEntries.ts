@@ -20,6 +20,7 @@ import {
   resolveReviewAccess as resolveReviewAccessInternal,
   type ReviewNodeReviewerDependencies,
 } from './reviewNodeReviewers'
+import type { ReviewerAccountReads } from './ports/reviewerAccountReads'
 
 export function reviewNodeReviewerDependencies(
   context: CollaborationCommandContext<'taskExecutionReadModels'>,
@@ -41,12 +42,14 @@ function reviewerDependencies(context: CollaborationCommandContext<'taskExecutio
   return reviewNodeReviewerDependencies(context)
 }
 
+/** RFC-659: the configuration reads and writes take identity-access's account reads, which bootstrap binds. */
 export function getReviewNodeReviewerConfig(
   context: CollaborationCommandContext<'taskExecutionReadModels'>,
+  accounts: ReviewerAccountReads,
   input: { readonly actor: ReviewActor; readonly taskId: string },
 ): Promise<ReviewNodeReviewerConfig> {
   return getReviewNodeReviewerConfigInternal(
-    reviewerDependencies(context),
+    { ...reviewerDependencies(context), accounts },
     input.actor,
     input.taskId,
   )
@@ -72,6 +75,7 @@ export function filterReviewSummariesForActor<T extends ReviewSummary>(
 
 export function replaceReviewNodeReviewers(
   context: CollaborationCommandContext<'taskExecutionReadModels'>,
+  accounts: ReviewerAccountReads,
   input: {
     readonly actor: ReviewActor
     readonly taskId: string
@@ -79,7 +83,7 @@ export function replaceReviewNodeReviewers(
   },
 ): Promise<ReviewNodeReviewerConfig> {
   return replaceReviewNodeReviewersInternal(
-    reviewNodeReviewerDependencies(context),
+    { ...reviewNodeReviewerDependencies(context), accounts },
     input.actor,
     input.taskId,
     input.body,

@@ -1,6 +1,6 @@
 // RFC-359 W4-B3 —— 评审节点评审人存储：一份实现，两个 provider 共用（替换走统一事务原语）。
 
-import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
+import { tablesOf } from '@/platform/persistence/sessionTables'
 import { and, eq, inArray } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
@@ -9,17 +9,6 @@ import type {
   ReviewNodeReviewerRow,
   ReviewNodeReviewerStore,
 } from '../application/ports/reviewNodeReviewerStore'
-import type { UserPublic } from '@agent-workflow/shared'
-
-function publicUser(row: PersistenceTables['users']['$inferSelect']): UserPublic {
-  return {
-    id: row.id,
-    username: row.username,
-    displayName: row.displayName,
-    role: row.role,
-    status: row.status,
-  }
-}
 
 export class DrizzleReviewNodeReviewerStore implements ReviewNodeReviewerStore {
   constructor(private readonly db: PersistenceDb) {}
@@ -73,24 +62,17 @@ export class DrizzleReviewNodeReviewerStore implements ReviewNodeReviewerStore {
     return new Set(rows.map((row) => `${row.taskId}\u0000${row.reviewNodeId}`))
   }
 
+  // RFC-659: the reviewer rows only; the reviewers' accounts are read from identity-access by id (this used to join
+  // `users`), and the active check moved there too.
   async listForTask(taskId: string): Promise<ReviewNodeReviewerRow[]> {
-    const { reviewNodeReviewers, users } = tablesOf(this.db)
-    const rows = await this.db
-      .select({ reviewNodeId: reviewNodeReviewers.reviewNodeId, user: users })
+    const { reviewNodeReviewers } = tablesOf(this.db)
+    return await this.db
+      .select({
+        reviewNodeId: reviewNodeReviewers.reviewNodeId,
+        reviewerUserId: reviewNodeReviewers.reviewerUserId,
+      })
       .from(reviewNodeReviewers)
-      .innerJoin(users, eq(users.id, reviewNodeReviewers.reviewerUserId))
       .where(eq(reviewNodeReviewers.taskId, taskId))
-    return rows.map((row) => ({ reviewNodeId: row.reviewNodeId, user: publicUser(row.user) }))
-  }
-
-  async activeUserIds(userIds: readonly string[]): Promise<ReadonlySet<string>> {
-    if (userIds.length === 0) return new Set()
-    const { users } = tablesOf(this.db)
-    const rows = await this.db
-      .select({ id: users.id })
-      .from(users)
-      .where(and(inArray(users.id, [...userIds]), eq(users.status, 'active')))
-    return new Set(rows.map((row) => row.id))
   }
 
   async replaceTask(

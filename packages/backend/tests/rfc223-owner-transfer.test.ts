@@ -17,6 +17,7 @@ import {
 import type { AclRow } from '../src/modules/resource-catalog/domain/resourceAccess'
 import { ConflictError, ForbiddenError, NotFoundError } from '../src/platform/errors/domainErrors'
 import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 // RFC-304 — the two capability template layers carry owner+name unique indexes
 // exactly like the five above, so a transfer into an occupied name bucket must
@@ -125,6 +126,7 @@ describeEachProvider('RFC-223 owner transfer and fresh-ACL fences', (harness) =>
       await expect(
         updateResourceAcl(
           db,
+          createAccountDirectoryReads,
           admin,
           type,
           source,
@@ -173,6 +175,7 @@ describeEachProvider('RFC-223 owner transfer and fresh-ACL fences', (harness) =>
 
     const result = await updateResourceAcl(
       db,
+      createAccountDirectoryReads,
       admin,
       'workflow',
       source,
@@ -191,6 +194,7 @@ describeEachProvider('RFC-223 owner transfer and fresh-ACL fences', (harness) =>
     const source = await seedResource(db, 'agent', 'agent-source', 'agent', 'owner-a')
     await updateResourceAcl(
       db,
+      createAccountDirectoryReads,
       admin,
       'agent',
       source,
@@ -205,6 +209,7 @@ describeEachProvider('RFC-223 owner transfer and fresh-ACL fences', (harness) =>
     await expect(
       updateResourceAcl(
         db,
+        createAccountDirectoryReads,
         ownerA,
         'agent',
         source,
@@ -233,6 +238,7 @@ describeEachProvider('RFC-223 owner transfer and fresh-ACL fences', (harness) =>
     const source = await seedResource(db, 'agent', 'agent-hidden', 'agent-hidden', 'owner-a')
     await updateResourceAcl(
       db,
+      createAccountDirectoryReads,
       admin,
       'agent',
       source,
@@ -246,6 +252,7 @@ describeEachProvider('RFC-223 owner transfer and fresh-ACL fences', (harness) =>
     )
     await updateResourceAcl(
       db,
+      createAccountDirectoryReads,
       admin,
       'agent',
       { ...source, ownerUserId: 'owner-b', visibility: 'private' },
@@ -260,6 +267,7 @@ describeEachProvider('RFC-223 owner transfer and fresh-ACL fences', (harness) =>
     await expect(
       updateResourceAcl(
         db,
+        createAccountDirectoryReads,
         ownerA,
         'agent',
         source,
@@ -277,6 +285,7 @@ describeEachProvider('RFC-223 owner transfer and fresh-ACL fences', (harness) =>
     const source = await seedResource(db, 'agent', 'agent-cas', 'agent-cas', 'owner-a')
     await updateResourceAcl(
       db,
+      createAccountDirectoryReads,
       ownerA,
       'agent',
       source,
@@ -290,6 +299,7 @@ describeEachProvider('RFC-223 owner transfer and fresh-ACL fences', (harness) =>
     await expect(
       updateResourceAcl(
         db,
+        createAccountDirectoryReads,
         ownerA,
         'agent',
         source,
@@ -354,6 +364,7 @@ describeEachProvider('RFC-330 —— 分区化的 owner-name 唯一转移预检'
     const source = await seedTemplate('job-src', 'owner-a', 2, 'Reviewer')
     await seedTemplate('job-other-revision', 'owner-b', 1, 'Reviewer')
     const moved = await composeForeignResourceAclFor({
+      accounts: createAccountDirectoryReads,
       aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
       db,
       identity: identityPersistence,
@@ -367,6 +378,7 @@ describeEachProvider('RFC-330 —— 分区化的 owner-name 唯一转移预检'
     const second = await seedTemplate('job-src-2', 'owner-a', 2, 'Reviewer')
     await expect(
       composeForeignResourceAclFor({
+        accounts: createAccountDirectoryReads,
         aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
         db,
         identity: identityPersistence,
@@ -412,6 +424,7 @@ describeEachProvider('RFC-330 —— 分区化的 owner-name 唯一转移预检'
     await seedDefinition('emp-target', 'owner-b')
     await expect(
       composeForeignResourceAclFor({
+        accounts: createAccountDirectoryReads,
         aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
         db,
         identity: identityPersistence,

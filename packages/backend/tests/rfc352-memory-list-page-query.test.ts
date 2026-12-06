@@ -24,6 +24,7 @@ import {
   TEST_REPOSITORY_SCOPE_AUTHORIZATION,
   TEST_RESOURCE_SCOPE_AUTHORIZATION,
 } from './helpers/resourceScopeAuthority'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 function actorOfRole(role: 'admin' | 'user', id = `u_${role}`): Actor {
   return buildActor({
@@ -34,6 +35,7 @@ function actorOfRole(role: 'admin' | 'user', id = `u_${role}`): Actor {
 
 function catalogOf(db: PersistenceDb): MemoryCatalogOperations {
   return composeMemoryCatalogOperations({
+    accounts: createAccountDirectoryReads,
     db,
     contexts: composeIdentityAccess(db).contexts,
     authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,

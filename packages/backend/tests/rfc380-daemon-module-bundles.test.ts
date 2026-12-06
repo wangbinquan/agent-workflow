@@ -105,6 +105,7 @@ function graph(
     },
   })
   const resourceCatalogModules: DaemonResourceCatalogModules = composeDaemonResourceCatalogModules({
+    accounts: core.accountReads,
     aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
     db,
     // RFC-525: the standalone deployment's binding and installer (what the standalone daemon passes).
@@ -135,6 +136,7 @@ function graph(
   })
   const memoryModules = composeDaemonMemoryModules({
     db,
+    accounts: core.accountReads,
     distillPolicy: defaultDistillPolicy,
     nodeRunPrompts: composeNodeRunPromptOperations(
       createFileNodeRunPromptContent(join(appHome, 'runs')),

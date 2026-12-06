@@ -39,6 +39,7 @@ import { createAgentPersistenceValues } from '@/modules/resource-catalog/infrast
 import { workgroupMemberPersistenceValues } from '@/modules/resource-catalog/infrastructure/workgroupPersistence'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import { composeStandaloneIntentApply } from './helpers/intentApply'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 type MemberRow = PersistenceTables['workgroupMembers']['$inferInsert']
 type MemberValues = (
@@ -205,7 +206,10 @@ function composeFor(harness: ProviderHarness, appHome: string) {
     ...composeStandaloneIntentApply({
       db: harness.db,
       appHome,
-      aclIdentities: composeResourceCatalogFor({ db: harness.db }).persistence.identities,
+      aclIdentities: composeResourceCatalogFor({
+        accounts: createAccountDirectoryReads,
+        db: harness.db,
+      }).persistence.identities,
     }),
     db: harness.db,
   })

@@ -28,6 +28,7 @@ import {
   type ProviderHttpApplicationScope,
 } from './helpers/providerHttpApplicationScope'
 import { countPendingReviews } from '@/modules/collaboration/infrastructure/review'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 function actor(id: string) {
   return buildActor({
@@ -238,13 +239,18 @@ describeEachProviderHttpApplication(
       const owner = actor('owner')
       const reviewer = actor('reviewer')
 
-      await replaceReviewNodeReviewers(context, {
+      await replaceReviewNodeReviewers(context, createAccountDirectoryReads(db), {
         actor: owner,
         taskId: 'task',
         body: { nodes: [{ reviewNodeId: 'review-a', reviewerUserIds: ['reviewer'] }] },
       })
       expect(
-        (await getReviewNodeReviewerConfig(context, { actor: owner, taskId: 'task' })).nodes[0],
+        (
+          await getReviewNodeReviewerConfig(context, createAccountDirectoryReads(db), {
+            actor: owner,
+            taskId: 'task',
+          })
+        ).nodes[0],
       ).toMatchObject({ reviewNodeId: 'review-a', reviewers: [{ id: 'reviewer' }] })
       expect(
         await resolveReviewAccess(context, { actor: reviewer, nodeRunId: 'run' }),
@@ -259,7 +265,7 @@ describeEachProviderHttpApplication(
         await countPendingReviews(db, taskExecutionParticipants, humanGateBadgeViewer(reviewer)),
       ).toBe(1)
 
-      await replaceReviewNodeReviewers(context, {
+      await replaceReviewNodeReviewers(context, createAccountDirectoryReads(db), {
         actor: owner,
         taskId: 'task',
         body: { nodes: [] },
@@ -269,7 +275,7 @@ describeEachProviderHttpApplication(
         await countPendingReviews(db, taskExecutionParticipants, humanGateBadgeViewer(reviewer)),
       ).toBe(0)
 
-      await replaceReviewNodeReviewers(context, {
+      await replaceReviewNodeReviewers(context, createAccountDirectoryReads(db), {
         actor: owner,
         taskId: 'task',
         body: { nodes: [{ reviewNodeId: 'review-a', reviewerUserIds: ['reviewer'] }] },
@@ -283,7 +289,7 @@ describeEachProviderHttpApplication(
       const { db, app, appHome, context } = await fixture(scope)
       // 文档正文经 `Paths.root`（= 作用域现建的 app home）读，写进那里而不是另建一个目录。
       writeFileSync(join(appHome, 'not-read.md'), '# Review document\n', 'utf8')
-      await replaceReviewNodeReviewers(context, {
+      await replaceReviewNodeReviewers(context, createAccountDirectoryReads(db), {
         actor: actor('owner'),
         taskId: 'task',
         body: { nodes: [{ reviewNodeId: 'review-a', reviewerUserIds: ['reviewer'] }] },
@@ -507,7 +513,7 @@ describeEachProviderHttpApplication(
       const { db, context } = await fixture(scope)
       const owner = actor('owner')
       await expect(
-        replaceReviewNodeReviewers(context, {
+        replaceReviewNodeReviewers(context, createAccountDirectoryReads(db), {
           actor: owner,
           taskId: 'task',
           body: {
@@ -519,7 +525,7 @@ describeEachProviderHttpApplication(
         }),
       ).rejects.toMatchObject({ code: 'review-reviewers-duplicate-node' })
       await expect(
-        replaceReviewNodeReviewers(context, {
+        replaceReviewNodeReviewers(context, createAccountDirectoryReads(db), {
           actor: owner,
           taskId: 'task',
           body: { nodes: [{ reviewNodeId: 'worker', reviewerUserIds: ['reviewer'] }] },
@@ -528,14 +534,17 @@ describeEachProviderHttpApplication(
       const { users } = tablesOf(db)
       await db.update(users).set({ status: 'disabled' }).where(eq(users.id, 'reviewer'))
       await expect(
-        replaceReviewNodeReviewers(context, {
+        replaceReviewNodeReviewers(context, createAccountDirectoryReads(db), {
           actor: owner,
           taskId: 'task',
           body: { nodes: [{ reviewNodeId: 'review-a', reviewerUserIds: ['reviewer'] }] },
         }),
       ).rejects.toMatchObject({ code: 'review-reviewers-user-invalid' })
       await expect(
-        getReviewNodeReviewerConfig(context, { actor: actor('other'), taskId: 'task' }),
+        getReviewNodeReviewerConfig(context, createAccountDirectoryReads(db), {
+          actor: actor('other'),
+          taskId: 'task',
+        }),
       ).rejects.toMatchObject({ code: 'forbidden' })
     })
   },

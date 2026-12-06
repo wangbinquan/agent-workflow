@@ -48,6 +48,7 @@ import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/compositi
 import type { TerminalWorkspacePrunePolicy } from '@/modules/task-execution/public/types'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { TEST_MEMBER_ADMISSION } from './memberAdmission'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 /** SQLite test composition for Integration's closed TaskExecution participant. */
 export function createSqliteWebhookTaskExecutionParticipant(input: {
@@ -62,7 +63,10 @@ export function createSqliteWebhookTaskExecutionParticipant(input: {
 }): WebhookTaskExecutionParticipant<TaskExecutionResourceAuthority, ExecutionInvoker> {
   const appHome = Paths.root
   const terminalWorkspacePrune = input.terminalWorkspacePrune ?? neverPruneTerminalWorkspaces
-  const resourceCatalog = composeResourceCatalogFor({ db: input.db })
+  const resourceCatalog = composeResourceCatalogFor({
+    accounts: createAccountDirectoryReads,
+    db: input.db,
+  })
   const integrity = composeDatabaseAgentResourceIntegrity({
     db: input.db,
     authorization: resourceCatalog.authorization,

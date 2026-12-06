@@ -25,6 +25,7 @@ import {
   type ResourceAclMutationLifecycle,
 } from '../infrastructure/resourceAclRepository'
 import { createResourceGrantReadPort } from '../infrastructure/resourceVisibility'
+import type { ResourceCatalogAccountReadsFactory } from '../application/ports/accountReads'
 
 export interface ResourceCatalogQueryFactory {
   createQuery(input: {
@@ -67,13 +68,15 @@ export function composeProviderResourceCatalog(
  */
 export function composeResourceCatalogFor(input: {
   readonly db: PersistenceDb
+  /** RFC-659: identity-access's account reads (bootstrap binds the factory) for the ACL snapshot and write. */
+  readonly accounts: ResourceCatalogAccountReadsFactory
   readonly lifecycle?: ResourceAclMutationLifecycle
 }): ProviderResourceCatalogComposition {
   return composeProviderResourceCatalog(
     Object.freeze({
       grants: createResourceGrantReadPort(input.db),
-      reads: createResourceAclReadPort(input.db),
-      mutations: createResourceAclMutationPort(input.db, input.lifecycle),
+      reads: createResourceAclReadPort(input.db, input.accounts),
+      mutations: createResourceAclMutationPort(input.db, input.accounts, input.lifecycle),
       identities: createResourceCatalogAclIdentityReadPort(input.db),
     }),
     createResourceCatalogSummaryReadPort(input.db),

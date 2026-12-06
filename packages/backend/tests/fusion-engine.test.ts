@@ -75,6 +75,7 @@ import {
 } from './helpers/resourceScopeAuthority'
 import { TEST_SQLITE_FUSION_PARTICIPANTS } from './helpers/fusionParticipants'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 const VALID_OPENCODE_RUNTIME = 'rfc224-test-opencode'
 
@@ -202,6 +203,7 @@ async function build(): Promise<H> {
   })
   const schedulerDriver = createTaskExecutionTestTopology({ db, driver: 'real' }).schedulerDriver
   const memoryCatalog = composeMemoryCatalogOperations({
+    accounts: createAccountDirectoryReads,
     db,
     contexts: composeIdentityAccess(db).contexts,
     authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,

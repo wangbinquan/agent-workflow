@@ -43,6 +43,7 @@ import { assertNotBuiltin } from '../src/modules/resource-catalog/domain/systemR
 import { createUser } from './helpers/userFixture'
 import { memoryCatalogOf } from './helpers/memoryCatalog'
 import { resourceScopeAuthority } from './helpers/resourceScopeAuthority'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 const DAEMON_TOKEN = 'a'.repeat(64)
 
@@ -60,6 +61,7 @@ function unusedCapability(): never {
  */
 function buildOverview(db: PersistenceDb, actor: Actor, now?: () => number) {
   const scheduledTaskRuntime = composeScheduledTaskRuntimeFor({
+    accounts: createAccountDirectoryReads,
     db,
     resourceSnapshots: composeIntegrationTriggerSnapshots(
       { assertNotBuiltin },

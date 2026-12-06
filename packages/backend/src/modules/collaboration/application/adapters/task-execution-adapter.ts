@@ -110,6 +110,7 @@ import {
   getReviewNodeReviewerConfig,
   replaceReviewNodeReviewers,
 } from '../reviewNodeReviewerEntries'
+import type { ReviewerAccountReads } from '../ports/reviewerAccountReads'
 
 export function composeCollaborationRepairPorts(
   clarify: ClarifyRepairParticipant,
@@ -128,12 +129,15 @@ export function composeTaskGateContinuationSupport(
   return { rollbackExecutor, clarifyConvergence }
 }
 
+/** RFC-659: `accounts` is identity-access's account reads on the root handle (bootstrap binds it). */
 export function composeTaskReviewersPort(
   context: CollaborationCommandContext<'taskExecutionReadModels'>,
+  accounts: ReviewerAccountReads,
 ): TaskReviewersPort {
   return {
-    get: (actor, taskId) => getReviewNodeReviewerConfig(context, { actor, taskId }),
-    replace: (actor, taskId, body) => replaceReviewNodeReviewers(context, { actor, taskId, body }),
+    get: (actor, taskId) => getReviewNodeReviewerConfig(context, accounts, { actor, taskId }),
+    replace: (actor, taskId, body) =>
+      replaceReviewNodeReviewers(context, accounts, { actor, taskId, body }),
   }
 }
 

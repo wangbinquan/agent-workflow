@@ -1,4 +1,5 @@
 import type { SubjectTaskReferencePort } from './required-ports'
+import type { ResourceCatalogAccountReadsFactory } from '../application/ports/accountReads'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 
 import { createAgentPersistenceSemantics } from '../infrastructure/agentPersistenceSemantics'
@@ -51,6 +52,8 @@ export interface ClassicCatalogCompositionDependencies extends Omit<
   'db' | 'appHome' | 'restoreMembership'
 > {
   readonly db: PersistenceDb
+  /** RFC-659: identity-access's account reads (bootstrap binds the factory): agent import and the skill ACL. */
+  readonly accounts: ResourceCatalogAccountReadsFactory
   readonly appHome: string
   readonly restoreMembership: SkillRestoreMembershipPort
   readonly taskReferences: SubjectTaskReferencePort
@@ -80,12 +83,13 @@ export function composeClassicCatalogs(
     }),
     runtimeProfiles: input.runtimeProfiles,
     resourceCatalog: input.resourceCatalog,
-    importQueries: composeAgentImportQueries(input.db),
+    importQueries: composeAgentImportQueries(input.db, input.accounts),
     resourceIntegrityQueries: agentResourceIntegrity.queries,
     aclChangeNotice: input.aclChangeNotice,
   })
   const skill = composeSkillCatalog({
     db: input.db,
+    accounts: input.accounts,
     appHome: input.appHome,
     restoreMembership: input.restoreMembership,
     content: input.content,

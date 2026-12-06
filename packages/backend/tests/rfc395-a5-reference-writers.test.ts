@@ -32,6 +32,7 @@ import type { ResourcePackageArtifactContext } from '@/modules/resource-catalog/
 import { agentFixture, patchAgentFixture, readAgentFixtures } from './helpers/model'
 import { describeEachProvider } from './helpers/eachProvider'
 import type { AgentPackageMutation } from '@/modules/resource-catalog/application/package/preparedMutations'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 const OWNER = 'a5-writer-owner'
 const authority = buildActor({
@@ -153,7 +154,10 @@ describeEachProvider('RFC-395 II-a A5 writer bytes', (harness) => {
     id: string,
   ): Writer {
     if (writer === 'ordinary') {
-      const catalog = composeResourceCatalogFor({ db: harness.db })
+      const catalog = composeResourceCatalogFor({
+        accounts: createAccountDirectoryReads,
+        db: harness.db,
+      })
       const repository = createAgentRepository({
         db: harness.db,
         id: () => id,
@@ -183,6 +187,7 @@ describeEachProvider('RFC-395 II-a A5 writer bytes', (harness) => {
     }
     if (writer === 'intent') {
       const port = createIntentApplyResourcePortFactory({
+        accounts: createAccountDirectoryReads,
         db: harness.db,
         now: () => 1,
         mcpLifecycle: unused(),
@@ -248,7 +253,11 @@ describeEachProvider('RFC-395 II-a A5 writer bytes', (harness) => {
     if (writer === 'package') {
       const commit = (mutation: AgentPackageMutation) =>
         harness.session.transaction(async (transaction) => {
-          const reader = bindPostgresqlResourcePackageTransactionReader(transaction, authority)
+          const reader = bindPostgresqlResourcePackageTransactionReader(
+            transaction,
+            authority,
+            createAccountDirectoryReads,
+          )
           return commitPostgresqlAgentPackageMutation({
             transaction,
             reader,

@@ -486,6 +486,7 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
     observationModules
   const resourceCatalogModules = composeDaemonResourceCatalogModules({
     db: input.db,
+    accounts: core.accountReads,
     skillContent,
     pluginInstaller: input.pluginInstaller,
     runtimeProfiles: { get: (name) => core.runtimeRegistry.getRuntime(name) },
@@ -534,6 +535,7 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
   }
   const memoryModules = composeDaemonMemoryModules({
     db: input.db,
+    accounts: core.accountReads,
     distillPolicy,
     nodeRunPrompts,
     systemAgentBinding: memorySystemAgentBinding,
@@ -637,6 +639,7 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
   const { fusionOperations } = fusionModules
   const scheduledTaskModules = composeDaemonScheduledTaskModules({
     db: input.db,
+    accounts: core.accountReads,
     assertAgentIntegrity: (agentIds) =>
       agentResourceIntegrity.launch.assertUsable({ rootAgentIds: agentIds }),
     revalidation: realtimeRevalidation,
@@ -765,6 +768,7 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
     core: identityAccess,
     // RFC-472: identity-access satisfies intent's owner-admission port; the worker and HTTP families share it.
     ownerAdmission: composeDurableWorkOwnerAdmission(identityAccess),
+    accounts: core.accountReads,
     resources: resourceCatalogModules,
     observation: observationModules,
     digitalEmployee: digitalEmployeeModules,

@@ -122,6 +122,7 @@ function fixture(harness: ProviderDatabaseHarness) {
     log: { warn: (message, fields) => errors.push({ message, fields }) },
     core: f.core.identityAccess,
     ownerAdmission: composeDurableWorkOwnerAdmission(f.core.identityAccess),
+    accounts: f.core.accountReads,
     resources: f.tasks.resourceCatalog,
     observation: { intentSystemAgentBinding: worker, intentHttpSystemAgentBinding: http },
     digitalEmployee: f.employee,

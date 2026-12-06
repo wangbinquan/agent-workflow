@@ -32,6 +32,7 @@ import {
   hashPassword,
 } from '@/modules/identity-access/composition'
 import { composeIdentityUserOperations } from '@/modules/identity-access/composition/userOperations'
+import { createAccountDirectoryReads } from '@/modules/identity-access/composition/accountDirectoryReads'
 import {
   composeResourcePackageRuntime,
   createFileResourcePackagePluginArtifactOwner,
@@ -138,6 +139,8 @@ export async function composePackageCommandBootstrap() {
   // catalog and the authority registry); this root only states its local selections.
   const packages = composeResourcePackageRuntime({
     db: provider.db,
+    // RFC-659: identity-access's account reads for the package reads, the apply reader and the workgroup arm.
+    accounts: createAccountDirectoryReads,
     appHome: Paths.root,
     box,
     mcpLifecycle: createMcpTransactionLifecycle(),

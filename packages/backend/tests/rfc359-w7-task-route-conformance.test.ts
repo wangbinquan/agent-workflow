@@ -218,7 +218,7 @@ function operations(harness: ProviderHarness): TaskRouteOperations {
       // RFC-527: the route operations' workspace reads are required — the local ones they used to build.
       workspaceReads: createFileRepositoryWorkspaceReadQueries(),
       collaboration: {} as never,
-      reviewers: composeTaskReviewersPort({} as never),
+      reviewers: composeTaskReviewersPort({} as never, {} as never),
       owners: composeOwnerIdentityQueries(db),
       // RFC-359 AC-1（第 5 刀）：活跃度是**注入的参与者**了，于是 A19 终于能在两个引擎上
       // 把 `task-active` 那道门喂出来——合并前 SQLite 侧读模块全局，对拍驱不动。

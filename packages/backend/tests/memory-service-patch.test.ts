@@ -31,9 +31,11 @@ import {
   resetBroadcastersForTests,
 } from '../src/platform/websocket/broadcaster'
 import type { MemoryPatchRequest, MemoryWsMessage } from '@agent-workflow/shared'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 function memoryCatalogOf(db: PersistenceDb, testHooks?: MemoryCatalogTestHooks) {
   return composeMemoryCatalogOperations({
+    accounts: createAccountDirectoryReads,
     db,
     contexts: composeIdentityAccess(db).contexts,
     authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,

@@ -34,6 +34,7 @@ import { createIdentityAccessRuntime } from '../src/modules/identity-access/comp
 import { createUser } from './helpers/userFixture'
 import { admitTestDirectAuthority } from './helpers/identityAccessAuthority'
 import { createAgent, createWorkflow, createWorkgroup } from './helpers/model/resourceWrites'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 const VALID_RUNTIME = 'rfc228-opencode'
 
@@ -117,7 +118,8 @@ describe('RFC-228 Agent resource integrity', () => {
   test('status shows names, masks hidden rows, and marks deleted rows without using the id as a name', async () => {
     const resourceInventory = composeDatabaseAgentResourceInventorySource({
       db,
-      authorization: composeResourceCatalogFor({ db }).authorization,
+      authorization: composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db })
+        .authorization,
     })
     const viewer = await createUser(db, {
       username: 'viewer',

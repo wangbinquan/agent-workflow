@@ -254,7 +254,7 @@ describe('RFC-523 ③ 显式构造用的是此前回落的同一组工厂', () =
     ])
     expect(callArguments(DAEMON_INTENT, source, 'composeIntentApplyResourceBinding')).toEqual([
       [
-        '{db,mcpLifecycle:createMcpTransactionLifecycle(),pluginArtifacts:input.adapters.intentArtifacts.pluginArtifacts,skillArtifacts:input.adapters.intentArtifacts.skillArtifacts,aclIdentities:resources.resourceCatalog.persistence.identities}',
+        '{db,accounts:input.accounts,mcpLifecycle:createMcpTransactionLifecycle(),pluginArtifacts:input.adapters.intentArtifacts.pluginArtifacts,skillArtifacts:input.adapters.intentArtifacts.skillArtifacts,aclIdentities:resources.resourceCatalog.persistence.identities}',
       ],
     ])
   })

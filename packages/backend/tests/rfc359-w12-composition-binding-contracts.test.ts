@@ -42,6 +42,7 @@ import {
 import { standaloneDigitalEmployeeSelections } from './helpers/digitalEmployeeSelections'
 import { taskKnowledgeQueriesFor } from './helpers/taskKnowledge'
 import { createRepositoryIdentityQueries } from '@/modules/source-control/infrastructure/repositoryIdentityQueries'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 const roots: string[] = []
 afterEach(() => {
@@ -109,6 +110,7 @@ describeEachProvider('RFC-359 W12 —— composition binding contracts', (harnes
       distillPolicy: defaultDistillPolicy,
       catalogBinding: {
         contexts: composeIdentityAccess(harness.db).contexts,
+        accounts: createAccountDirectoryReads,
         authorization: composeResourceScopeAccessParticipant(),
         repositoryScopes: composeRepositoryScopeAuthorization(),
       },

@@ -53,6 +53,7 @@ import { errorHandler } from '../src/platform/errors/domainErrors'
 import { createUnboundCodeHistoryReader } from './helpers/codeHistory'
 import { mountAclEndpoints } from '@/modules/resource-catalog/composition'
 import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 const NOW = 1_700_000_000_000
 
@@ -520,12 +521,26 @@ describeEachProvider('RFC-309 T16 — the merge endpoint says which thing went w
       canView: async (routeActor, resource) =>
         canViewResource(db, routeActor, 'capability_template', resource),
       read: async (routeActor, resource) =>
-        getResourceAcl(db, routeActor, 'capability_template', resource),
+        getResourceAcl(
+          db,
+          createAccountDirectoryReads,
+          routeActor,
+          'capability_template',
+          resource,
+        ),
       update: async (routeActor, resource, body, updatedAt) =>
-        updateResourceAcl(db, routeActor, 'capability_template', resource, body, {
-          notice: QUIET_ACL_CHANGE_NOTICE,
-          ...(updatedAt === undefined ? {} : { updatedAt }),
-        }),
+        updateResourceAcl(
+          db,
+          createAccountDirectoryReads,
+          routeActor,
+          'capability_template',
+          resource,
+          body,
+          {
+            notice: QUIET_ACL_CHANGE_NOTICE,
+            ...(updatedAt === undefined ? {} : { updatedAt }),
+          },
+        ),
     }
     mountCapabilityTemplateRoutes(app, {
       codeHistoryQueries: composeCodeHistoryQueries(

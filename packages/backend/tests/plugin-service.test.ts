@@ -42,6 +42,7 @@ import { ResourceOperationCoordinator } from '../src/modules/resource-catalog/in
 import { ConflictError, NotFoundError } from '../src/platform/errors/domainErrors'
 import type { PluginCatalogModule } from '@/modules/resource-catalog/application/catalogModules'
 import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 const FAKE_NPM = resolve(import.meta.dir, 'fixtures', 'fake-npm.ts')
 
@@ -117,7 +118,7 @@ describeEachProvider('Plugin catalog behavior', (harness) => {
     return composePluginCatalog({
       aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
       db,
-      resourceCatalog: composeResourceCatalogFor({ db }),
+      resourceCatalog: composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db }),
       coordinator: new ResourceOperationCoordinator(),
       installer: testPluginInstaller(),
     })

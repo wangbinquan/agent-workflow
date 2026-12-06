@@ -16,6 +16,7 @@ import { walkExportClosureFromReadPort } from '../../src/modules/resource-catalo
 import { exportResourcePackageFromReadPort } from '../../src/modules/resource-catalog/application/package/export'
 import { buildPackagePreviewFromReadPort } from '../../src/modules/resource-catalog/application/package/preview'
 import { standaloneResourcePackageProviderSelections } from './resourceCatalog'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 type ClosureParameters = Parameters<typeof walkExportClosureFromReadPort>
 type PreviewParameters = Parameters<typeof buildPackagePreviewFromReadPort>
@@ -40,6 +41,7 @@ export function composeSqliteResourcePackageCatalogForTest(input: {
 }) {
   const actor = input.actor
   const provider = composePostgresqlResourcePackageProvider({
+    accounts: createAccountDirectoryReads,
     db: input.db,
     appHome: input.appHome,
     authorityResolver: input.authorityResolver ?? {
@@ -76,7 +78,11 @@ export function walkExportClosure(
   actor: ClosureParameters[1],
   root: ClosureParameters[2],
 ): ReturnType<typeof walkExportClosureFromReadPort> {
-  return walkExportClosureFromReadPort(createResourcePackageReadPort(db), actor, root)
+  return walkExportClosureFromReadPort(
+    createResourcePackageReadPort(db, createAccountDirectoryReads),
+    actor,
+    root,
+  )
 }
 
 /** Test-only SQLite binding for provider-neutral package preview. */
@@ -86,7 +92,12 @@ export function buildPackagePreview(
   pkg: PreviewParameters[2],
   options: PreviewParameters[3],
 ): ReturnType<typeof buildPackagePreviewFromReadPort> {
-  return buildPackagePreviewFromReadPort(createResourcePackageReadPort(db), actor, pkg, options)
+  return buildPackagePreviewFromReadPort(
+    createResourcePackageReadPort(db, createAccountDirectoryReads),
+    actor,
+    pkg,
+    options,
+  )
 }
 
 /** Test-only SQLite/filesystem binding for provider-neutral package export. */
@@ -97,7 +108,7 @@ export function exportResourcePackage(
   options: ExportParameters[4] & Readonly<{ appHome: string }>,
 ): ReturnType<typeof exportResourcePackageFromReadPort> {
   return exportResourcePackageFromReadPort(
-    createResourcePackageReadPort(db),
+    createResourcePackageReadPort(db, createAccountDirectoryReads),
     (skillId) => readPackageSkillTree(db, options.appHome, skillId),
     actor,
     root,

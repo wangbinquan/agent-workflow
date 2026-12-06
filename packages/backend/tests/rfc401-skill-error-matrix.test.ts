@@ -47,6 +47,7 @@ import {
 import { commitResourcePackageForTest } from './helpers/resourcePackageApply'
 import { buildPackagePreview } from './helpers/resourcePackageProvider'
 import { composeStandaloneIntentApply } from './helpers/intentApply'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 const OWNER = 'rfc401-t5-owner'
 const utf8 = (value: string): Uint8Array => new TextEncoder().encode(value)
@@ -177,7 +178,8 @@ describeEachProvider('RFC-401 T5 skill error matrix', (harness) => {
       ...composeStandaloneIntentApply({
         db: db,
         appHome,
-        aclIdentities: composeResourceCatalogFor({ db }).persistence.identities,
+        aclIdentities: composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db })
+          .persistence.identities,
       }),
       db,
     }).apply({

@@ -62,6 +62,7 @@ import {
 } from '@/platform/errors/domainErrors'
 import { MEMORY_CHANNEL, memoryBroadcaster } from '@/platform/websocket/broadcaster'
 import type { MemoryResourceScopeAccessParticipant } from '../application/ports/resourceScopeAccess'
+import type { MemoryActorAccountReadsFactory } from '../application/ports/actorAccountReads'
 import type { MemoryCatalogCommands } from '../../memory/public/commands'
 import type { MemoryCatalogOperations } from '../../memory/public/operations'
 import type { MemoryCatalogQueries, MemoryScopeAuthority } from '../../memory/public/queries'
@@ -191,32 +192,19 @@ function actorSourceOf(source: PrincipalSource): ActorSource {
 
 async function currentActor(
   tx: MemoryTransaction,
+  accountReads: MemoryActorAccountReadsFactory,
   principal: AuthenticatedPrincipal,
 ): Promise<Actor> {
-  const { users, userPermissionGrants } = tablesOf(tx)
-  const accountRows = await tx
-    .select({
-      id: users.id,
-      username: users.username,
-      displayName: users.displayName,
-      role: users.role,
-      status: users.status,
-      accessRevision: users.accessRevision,
-    })
-    .from(users)
-    .where(eq(users.id, principal.userId))
-    .limit(1)
-  const account = accountRows[0]
+  // RFC-659: identity-access's account reads, bound to the move's transaction (the account, then its grants).
+  const accounts = accountReads(tx)
+  const account = await accounts.account(principal.userId)
   if (account === undefined || account.status !== 'active') {
     throw new UnauthorizedError('request authority is no longer active')
   }
-  const grants = await tx
-    .select({ permission: userPermissionGrants.permission })
-    .from(userPermissionGrants)
-    .where(eq(userPermissionGrants.userId, account.id))
+  const grants = await accounts.permissionGrants(account.id)
   const additionalPermissions = normalizeStoredAdditionalPermissions({
     role: account.role,
-    additionalPermissions: grants.map((row) => row.permission),
+    additionalPermissions: [...grants],
   }).additionalPermissions
   return actorFromAccount({
     user: account,
@@ -313,6 +301,8 @@ export function composeMemoryCatalogOperations(input: {
   readonly contexts: DirectCommandContextFactory
   readonly authorization: MemoryResourceScopeAccessParticipant<MemoryTransaction>
   readonly repositoryScopes: RepositoryScopeAuthorizationInTx<MemoryTransaction>
+  /** RFC-659: identity-access's account reads (bootstrap binds the factory); the move binds its transaction. */
+  readonly accounts: MemoryActorAccountReadsFactory
   readonly testHooks?: MemoryCatalogTestHooks
 }): MemoryCatalogOperations {
   const session = databaseSessionFor(input.db)
@@ -823,7 +813,7 @@ export function composeMemoryCatalogOperations(input: {
         throw new ValidationError('invalid-body', 'invalid move request', parsed.error.format())
       const principal = input.contexts.resolveCommandContext(context)
       const committed = await session.transaction(async (tx) => {
-        const actor = await currentActor(tx, principal)
+        const actor = await currentActor(tx, input.accounts, principal)
         const { memories, memoryScopeMoveEvents } = tablesOf(tx)
         const rows = await tx.select().from(memories).where(eq(memories.id, id)).limit(1)
         const row = rows[0]
@@ -894,7 +884,7 @@ export function composeMemoryCatalogOperations(input: {
             currentVersion: refreshed?.version,
           })
         }
-        const refreshedActor = await currentActor(tx, principal)
+        const refreshedActor = await currentActor(tx, input.accounts, principal)
         const refreshedAuthority = { authority: context.authority, actor: refreshedActor }
         await assertManageable({
           participant: input.authorization,

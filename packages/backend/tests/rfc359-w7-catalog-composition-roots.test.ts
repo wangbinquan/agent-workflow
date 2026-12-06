@@ -45,6 +45,7 @@ import type { PostgresqlDatabaseClient } from '@/platform/persistence/postgresql
 import { assertNotBuiltin } from '@/modules/resource-catalog/domain/systemResources'
 import { NotFoundError } from '@/platform/errors/domainErrors'
 import { describeEachProvider } from './helpers/eachProvider'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 const T0 = 1_700_000_000_000
 
@@ -137,7 +138,10 @@ describeEachProvider('RFC-359 W7 —— Resource Catalog 组合根', (harness) =
   test('目录 ACL 装配：授权 / ACL / 概览查询三个面都在真库上给出判定', async () => {
     const owner = await seedActor(harness.db)
     const stranger = await seedActor(harness.db)
-    const catalog = composeResourceCatalogFor({ db: asPostgresql(harness.db) })
+    const catalog = composeResourceCatalogFor({
+      accounts: createAccountDirectoryReads,
+      db: asPostgresql(harness.db),
+    })
 
     const agentId = `a_${ulid()}`
     await agentFixture(harness.db, {
@@ -326,6 +330,7 @@ describeEachProvider('RFC-359 W7 —— Identity Access / Auth / Memory 组合�
   test('记忆目录装配：列表 / 单读 / 可见性过滤在两个引擎上同形', async () => {
     const actor = await seedActor(harness.db, 'admin')
     const catalog = composeMemoryCatalogOperations({
+      accounts: createAccountDirectoryReads,
       db: harness.db,
       contexts: composeIdentityAccess(harness.db).contexts,
       authorization: composeResourceScopeAccessParticipant(),

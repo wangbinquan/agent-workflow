@@ -57,6 +57,8 @@ function expectClosedCore(core: DaemonProviderCore, provider: DaemonProviderCore
       'sourceWriteWindow',
       'tokenCallAudit',
       'identityAccess',
+      // RFC-659: identity-access's account reads, offered to the other bundles.
+      'accountReads',
       'daemonActor',
       'httpAuthentication',
       'healthDatabase',

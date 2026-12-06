@@ -20,6 +20,7 @@ import { composeSkillCatalog } from '@/modules/resource-catalog/composition/skil
 import { standaloneSkillCatalogContent } from './resourceCatalog'
 import type { SkillCatalogModule } from '@/modules/resource-catalog/application/catalogModules'
 import { QUIET_ACL_CHANGE_NOTICE } from './webSocketRevalidation'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 /** 回滚时「哪些记忆退回待用」在一致性场景里不参与判据，给空实现。 */
 const restoreMembership = Object.freeze({
@@ -44,6 +45,7 @@ export function composeTestSkillCatalog(db: PersistenceDb): SkillCatalogFixture 
   return {
     appHome,
     catalog: composeSkillCatalog({
+      accounts: createAccountDirectoryReads,
       aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
       ...standaloneSkillCatalogContent({ appHome: appHome }),
       db,

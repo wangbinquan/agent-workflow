@@ -45,6 +45,7 @@ import { encodeZip } from '@/platform/content/zip'
 import { removeTempDirSync } from './fixtures/tempDir'
 import { describeEachProvider } from './helpers/eachProvider'
 import { standaloneResourcePackageProviderSelections } from './helpers/resourceCatalog'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 const OWNER = 'rfc359-plugin-publication-owner'
 const T0 = 1_700_000_000_000
@@ -164,6 +165,7 @@ describeEachProvider('RFC-359 plugin publication through shared mutation atoms',
       // RFC-359 —— 两台 apply 引擎合一后不再按引擎分叉：两个 provider 装同一条组合根。
       const db = harness.db
       const provider = composePostgresqlResourcePackageProvider({
+        accounts: createAccountDirectoryReads,
         ...standaloneResourcePackageProviderSelections({
           db: db,
           appHome: appHome,

@@ -31,6 +31,7 @@ import { composeWorkgroupLaunchResourceOperations } from '@/modules/resource-cat
 import { admitDaemonIdentity } from '@/modules/identity-access/composition/authentication'
 import { createUser } from './helpers/userFixture'
 import { createAgent, createWorkgroup } from './helpers/model/resourceWrites'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 describeEachProvider('RFC-359 AC-1 —— 启动资源面接受委派 actor', (harness) => {
   let db: PersistenceDb
@@ -143,7 +144,8 @@ describeEachProvider('RFC-359 AC-1 —— 启动资源面接受委派 actor', (h
       db,
       integrity: composeDatabaseAgentResourceIntegrity({
         db,
-        authorization: composeResourceCatalogFor({ db }).authorization,
+        authorization: composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db })
+          .authorization,
       }).launch,
     })
     for (const [kind, actor] of await delegatedActors()) {

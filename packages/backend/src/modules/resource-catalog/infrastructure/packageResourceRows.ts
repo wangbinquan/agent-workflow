@@ -8,6 +8,7 @@ import type {
   ResourcePackageReadPort,
   ResourcePackageResourceSnapshot,
 } from '../application/package/ports'
+import type { ResourceCatalogAccountReadsFactory } from '../application/ports/accountReads'
 import { ACL_TABLES } from './aclRegistry'
 import { catalogResourcePredicate } from './workflowCatalogPredicate'
 import { createResourceGrantReadPort } from './resourceVisibility'
@@ -66,10 +67,11 @@ interface PackageWorkgroupMemberDocument {
 
 async function packageWorkgroupMembers(
   db: ResourceCatalogTransaction,
+  accounts: ResourceCatalogAccountReadsFactory,
   workgroupIds: readonly string[],
 ): Promise<ReadonlyMap<string, readonly PackageWorkgroupMemberDocument[]>> {
   if (workgroupIds.length === 0) return new Map()
-  const { workgroupMembers, users } = tablesOf(db)
+  const { workgroupMembers } = tablesOf(db)
   const members = await db
     .select()
     .from(workgroupMembers)
@@ -84,11 +86,10 @@ async function packageWorkgroupMembers(
   ]
   const usernameById = new Map<string, string>()
   if (userIds.length > 0) {
-    const userRows = await db
-      .select({ id: users.id, username: users.username })
-      .from(users)
-      .where(inArray(users.id, userIds))
-    for (const user of userRows) usernameById.set(user.id, user.username)
+    // RFC-659: the human members' usernames from identity-access, in the read's transaction.
+    for (const user of await accounts(db).usernames(userIds)) {
+      usernameById.set(user.id, user.username)
+    }
   }
   const byWorkgroup = new Map<string, PackageWorkgroupMemberDocument[]>()
   for (const member of members) {
@@ -113,6 +114,7 @@ async function packageWorkgroupMembers(
 
 async function packageSnapshots(
   db: ResourceCatalogTransaction,
+  accounts: ResourceCatalogAccountReadsFactory,
   type: BundleResourceType,
   rows: readonly PackageResourceRow[],
 ): Promise<readonly ResourcePackageResourceSnapshot[]> {
@@ -120,6 +122,7 @@ async function packageSnapshots(
     type === 'workgroup'
       ? await packageWorkgroupMembers(
           db,
+          accounts,
           rows.map((row) => row.id),
         )
       : new Map<string, readonly PackageWorkgroupMemberDocument[]>()
@@ -180,13 +183,18 @@ async function listPackageRowsByNames(
 }
 
 /** 预览 / 导出读模型。 */
-export function createResourcePackageReadPort(db: PersistenceDb): ResourcePackageReadPort {
+export function createResourcePackageReadPort(
+  db: PersistenceDb,
+  /** RFC-659: identity-access's account reads (bootstrap binds them). */
+  accounts: ResourceCatalogAccountReadsFactory,
+): ResourcePackageReadPort {
   const grants = createResourceGrantReadPort(db)
   const port: ResourcePackageReadPort = {
     async listByIds(type, ids, options = {}) {
       return runResourceCatalogTransaction(db, async (transaction) =>
         packageSnapshots(
           transaction,
+          accounts,
           type,
           await listPackageRowsByIds(transaction, type, ids, options.orderById === true),
         ),
@@ -196,6 +204,7 @@ export function createResourcePackageReadPort(db: PersistenceDb): ResourcePackag
       return runResourceCatalogTransaction(db, async (transaction) =>
         packageSnapshots(
           transaction,
+          accounts,
           type,
           await listPackageRowsByNames(transaction, type, names, options.orderById === true),
         ),
@@ -204,18 +213,14 @@ export function createResourcePackageReadPort(db: PersistenceDb): ResourcePackag
     async getById(type, id) {
       return runResourceCatalogTransaction(db, async (transaction) => {
         const rows = await listPackageRowsByIds(transaction, type, [id], false)
-        const snapshots = await packageSnapshots(transaction, type, rows)
+        const snapshots = await packageSnapshots(transaction, accounts, type, rows)
         return snapshots[0]
       })
     },
     listGrantedResourceIds: (actor, type) => grants.listGrantedResourceIds(actor, type),
     async findActiveUsersByUsername(usernames) {
       if (usernames.length === 0) return []
-      const { users } = tablesOf(db)
-      const rows = await db
-        .select({ id: users.id, username: users.username, status: users.status })
-        .from(users)
-        .where(inArray(users.username, [...usernames]))
+      const rows = await accounts(db).byUsernames(usernames)
       return rows
         .filter((row) => row.status === 'active')
         .map((row) => Object.freeze({ username: row.username, userId: row.id }))

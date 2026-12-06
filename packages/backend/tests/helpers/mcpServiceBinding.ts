@@ -23,6 +23,7 @@ import { ResourceOperationCoordinator } from '../../src/modules/resource-catalog
 import type { McpClosureQuery } from './mcpClosure'
 import { monotonicNow } from '../../src/platform/contracts/monotonicNow'
 import { QUIET_ACL_CHANGE_NOTICE } from './webSocketRevalidation'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 export interface McpCatalogTestBinding {
   readonly catalog: McpCatalogModule
@@ -160,7 +161,7 @@ export function composeMcpServiceBindingForTest(
     { ...actor, userId: actor.user.id },
   ).actor
   const coordinator = new ResourceOperationCoordinator()
-  const resourceCatalog = composeResourceCatalogFor({ db })
+  const resourceCatalog = composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db })
   const neutral = createMcpRepository({
     db,
     lifecycle:

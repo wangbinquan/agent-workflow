@@ -63,6 +63,7 @@ import { testTaskExecutionModule } from './helpers/taskExecutionModule'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 import { createTaskTriggerQueries } from '@/modules/task-execution/infrastructure/taskTriggerQueries'
 import { createTaskMembershipProbe } from '@/modules/collaboration/infrastructure/taskMembershipProbe'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 const T0 = 1_700_000_000_000
 
@@ -327,6 +328,7 @@ describeEachProvider('RFC-359 W7 —— Integration 组合根：投递 / 分发 
     const endpointId = await seedEndpoint(harness.db)
     // 定时任务运行时同时是本轮要还的另一条债（scheduledTasks.ts#composeScheduledTaskRuntimeFor）。
     const scheduled = composeScheduledTaskRuntimeFor({
+      accounts: createAccountDirectoryReads,
       db: asPostgresql(harness.db),
       resourceSnapshots: composeIntegrationTriggerSnapshots(
         { assertNotBuiltin },
@@ -362,6 +364,7 @@ describeEachProvider('RFC-359 W7 —— Integration 组合根：投递 / 分发 
   test('scheduledTasks 运行时：持久化面可列举，overview 按权限点决定是否给数', async () => {
     const admin = await seedUser(harness.db, 'admin')
     const runtime = composeScheduledTaskRuntimeFor({
+      accounts: createAccountDirectoryReads,
       db: asPostgresql(harness.db),
       resourceSnapshots: composeIntegrationTriggerSnapshots(
         { assertNotBuiltin },
@@ -399,6 +402,7 @@ describeEachProvider('RFC-359 W7 —— Integration 组合根：投递 / 分发 
     // 两个别名的函数体逐字相同（都转交 `composeScheduledTaskRuntimeFor`），这里对同一个空库
     // 跑同一组读，确认它们回同样的结果。
     const sqliteRuntime = composeScheduledTaskRuntimeFor({
+      accounts: createAccountDirectoryReads,
       db: asSqlite(harness.db),
       resourceSnapshots: composeIntegrationTriggerSnapshots(
         { assertNotBuiltin },

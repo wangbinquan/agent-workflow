@@ -24,6 +24,7 @@ import {
 import type { AclRow } from '../src/modules/resource-catalog/domain/resourceAccess'
 import { ConflictError, ValidationError } from '../src/platform/errors/domainErrors'
 import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 function actorOfUser(id: string, role: 'admin' | 'user'): Actor {
   return buildActor({
@@ -82,9 +83,12 @@ describeEachProvider('RFC-170 §8 — ACL aclRevision CAS', (harness) => {
   })
 
   test('GET starts at aclRevision 0; each successful PUT bumps it monotonically', async () => {
-    expect((await getResourceAcl(db, owner, 'agent', agentRow)).aclRevision).toBe(0)
+    expect(
+      (await getResourceAcl(db, createAccountDirectoryReads, owner, 'agent', agentRow)).aclRevision,
+    ).toBe(0)
     const a = await updateResourceAcl(
       db,
+      createAccountDirectoryReads,
       owner,
       'agent',
       agentRow,
@@ -98,6 +102,7 @@ describeEachProvider('RFC-170 §8 — ACL aclRevision CAS', (harness) => {
     expect(a.aclRevision).toBe(1)
     const b = await updateResourceAcl(
       db,
+      createAccountDirectoryReads,
       owner,
       'agent',
       agentRow,
@@ -114,6 +119,7 @@ describeEachProvider('RFC-170 §8 — ACL aclRevision CAS', (harness) => {
   test('PUT with a MATCHING expectedAclRevision succeeds', async () => {
     const res = await updateResourceAcl(
       db,
+      createAccountDirectoryReads,
       owner,
       'agent',
       agentRow,
@@ -131,6 +137,7 @@ describeEachProvider('RFC-170 §8 — ACL aclRevision CAS', (harness) => {
     // Advance to revision 1.
     await updateResourceAcl(
       db,
+      createAccountDirectoryReads,
       owner,
       'agent',
       agentRow,
@@ -145,6 +152,7 @@ describeEachProvider('RFC-170 §8 — ACL aclRevision CAS', (harness) => {
     await expect(
       updateResourceAcl(
         db,
+        createAccountDirectoryReads,
         owner,
         'agent',
         agentRow,
@@ -157,18 +165,19 @@ describeEachProvider('RFC-170 §8 — ACL aclRevision CAS', (harness) => {
       ),
     ).rejects.toBeInstanceOf(ConflictError)
     // The stale write did NOT apply — no grant to OTHER.
-    const acl = await getResourceAcl(db, owner, 'agent', agentRow)
+    const acl = await getResourceAcl(db, createAccountDirectoryReads, owner, 'agent', agentRow)
     expect(acl.grants.map((g) => g.user.id)).not.toContain(OTHER)
     expect(acl.aclRevision).toBe(1)
   })
 
   test('SECURITY: a stale request cannot re-take ownership after an admin transferred it', async () => {
     // Client reads revision 0 (owner = OWNER).
-    const seen = await getResourceAcl(db, owner, 'agent', agentRow)
+    const seen = await getResourceAcl(db, createAccountDirectoryReads, owner, 'agent', agentRow)
     expect(seen.aclRevision).toBe(0)
     // Admin transfers ownership to OTHER (revision → 1).
     await updateResourceAcl(
       db,
+      createAccountDirectoryReads,
       admin,
       'agent',
       agentRow,
@@ -184,6 +193,7 @@ describeEachProvider('RFC-170 §8 — ACL aclRevision CAS', (harness) => {
     await expect(
       updateResourceAcl(
         db,
+        createAccountDirectoryReads,
         owner,
         'agent',
         agentRow,
@@ -195,7 +205,7 @@ describeEachProvider('RFC-170 §8 — ACL aclRevision CAS', (harness) => {
         { notice: QUIET_ACL_CHANGE_NOTICE },
       ),
     ).rejects.toBeInstanceOf(ConflictError)
-    const after = await getResourceAcl(db, admin, 'agent', {
+    const after = await getResourceAcl(db, createAccountDirectoryReads, admin, 'agent', {
       id: agentRow.id,
       ownerUserId: OTHER,
       visibility: 'public',
@@ -207,6 +217,7 @@ describeEachProvider('RFC-170 §8 — ACL aclRevision CAS', (harness) => {
     await expect(
       updateResourceAcl(
         db,
+        createAccountDirectoryReads,
         owner,
         'agent',
         agentRow,
@@ -231,6 +242,7 @@ describeEachProvider('RFC-170 §8 — ACL aclRevision CAS', (harness) => {
     await expect(
       updateResourceAcl(
         db,
+        createAccountDirectoryReads,
         owner,
         'agent',
         agentRow,

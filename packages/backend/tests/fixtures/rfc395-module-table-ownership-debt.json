@@ -473,36 +473,6 @@
       "removeWhen": "RFC-395 T11 task-execution/taskAuthorization 边界任务：先由 RFC-294 设计门确认 collaboration 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
     },
     {
-      "table": "userPermissionGrants",
-      "owner": "identity-access",
-      "file": "memory/infrastructure/memoryCatalogOperations.ts",
-      "module": "memory",
-      "tableId": "user_permission_grants",
-      "kind": "other",
-      "why": "memory/infrastructure/memoryCatalogOperations.ts 仍依赖 user_permission_grants；memory → identity-access 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-395 T11 memory/memoryCatalogOperations 边界任务：先由 RFC-294 设计门确认 identity-access 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
-    },
-    {
-      "table": "userPermissionGrants",
-      "owner": "identity-access",
-      "file": "resource-catalog/infrastructure/mcpRuntimeTestTransitions.ts",
-      "module": "resource-catalog",
-      "tableId": "user_permission_grants",
-      "kind": "other",
-      "why": "resource-catalog/infrastructure/mcpRuntimeTestTransitions.ts 仍依赖 user_permission_grants；resource-catalog → identity-access 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-395 T11 resource-catalog/mcpRuntimeTestTransitions 边界任务：先由 RFC-294 设计门确认 identity-access 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
-    },
-    {
-      "table": "users",
-      "owner": "identity-access",
-      "file": "collaboration/infrastructure/reviewNodeReviewerStore.ts",
-      "module": "collaboration",
-      "tableId": "users",
-      "kind": "other",
-      "why": "collaboration/infrastructure/reviewNodeReviewerStore.ts 仍依赖 users；collaboration → identity-access 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-395 T11 collaboration/reviewNodeReviewerStore 边界任务：先由 RFC-294 设计门确认 identity-access 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
-    },
-    {
       "table": "users",
       "owner": "identity-access",
       "file": "collaboration/infrastructure/taskCollab.ts",
@@ -511,96 +481,6 @@
       "kind": "other",
       "why": "collaboration/infrastructure/taskCollab.ts 仍依赖 users；collaboration → identity-access 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
       "removeWhen": "RFC-395 T11 collaboration/taskCollab 边界任务：先由 RFC-294 设计门确认 identity-access 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
-    },
-    {
-      "table": "users",
-      "owner": "identity-access",
-      "file": "integration/infrastructure/scheduledTaskPersistence.ts",
-      "module": "integration",
-      "tableId": "users",
-      "kind": "other",
-      "why": "integration/infrastructure/scheduledTaskPersistence.ts 仍依赖 users；integration → identity-access 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-395 T11 integration/scheduledTaskPersistence 边界任务：先由 RFC-294 设计门确认 identity-access 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
-    },
-    {
-      "table": "users",
-      "owner": "identity-access",
-      "file": "memory/infrastructure/memoryCatalogOperations.ts",
-      "module": "memory",
-      "tableId": "users",
-      "kind": "other",
-      "why": "memory/infrastructure/memoryCatalogOperations.ts 仍依赖 users；memory → identity-access 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-395 T11 memory/memoryCatalogOperations 边界任务：先由 RFC-294 设计门确认 identity-access 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
-    },
-    {
-      "table": "users",
-      "owner": "identity-access",
-      "file": "resource-catalog/infrastructure/aclReadRepository.ts",
-      "module": "resource-catalog",
-      "tableId": "users",
-      "kind": "other",
-      "why": "resource-catalog/infrastructure/aclReadRepository.ts 仍依赖 users；resource-catalog → identity-access 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-395 T11 resource-catalog/aclReadRepository 边界任务：先由 RFC-294 设计门确认 identity-access 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
-    },
-    {
-      "table": "users",
-      "owner": "identity-access",
-      "file": "resource-catalog/infrastructure/agentImportQueries.ts",
-      "module": "resource-catalog",
-      "tableId": "users",
-      "kind": "other",
-      "why": "resource-catalog/infrastructure/agentImportQueries.ts 仍依赖 users；resource-catalog → identity-access 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-395 T11 resource-catalog/agentImportQueries 边界任务：先由 RFC-294 设计门确认 identity-access 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
-    },
-    {
-      "table": "users",
-      "owner": "identity-access",
-      "file": "resource-catalog/infrastructure/aggregateAdapters/postgresqlResourcePackageMutationParticipants.ts",
-      "module": "resource-catalog",
-      "tableId": "users",
-      "kind": "other",
-      "why": "resource-catalog/infrastructure/aggregateAdapters/postgresqlResourcePackageMutationParticipants.ts 仍依赖 users；resource-catalog → identity-access 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-395 T11 resource-catalog/postgresqlResourcePackageMutationParticipants 边界任务：先由 RFC-294 设计门确认 identity-access 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
-    },
-    {
-      "table": "users",
-      "owner": "identity-access",
-      "file": "resource-catalog/infrastructure/mcpRuntimeTestTransitions.ts",
-      "module": "resource-catalog",
-      "tableId": "users",
-      "kind": "other",
-      "why": "resource-catalog/infrastructure/mcpRuntimeTestTransitions.ts 仍依赖 users；resource-catalog → identity-access 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-395 T11 resource-catalog/mcpRuntimeTestTransitions 边界任务：先由 RFC-294 设计门确认 identity-access 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
-    },
-    {
-      "table": "users",
-      "owner": "identity-access",
-      "file": "resource-catalog/infrastructure/packageResourceRows.ts",
-      "module": "resource-catalog",
-      "tableId": "users",
-      "kind": "other",
-      "why": "resource-catalog/infrastructure/packageResourceRows.ts 仍依赖 users；resource-catalog → identity-access 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-395 T11 resource-catalog/packageResourceRows 边界任务：先由 RFC-294 设计门确认 identity-access 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
-    },
-    {
-      "table": "users",
-      "owner": "identity-access",
-      "file": "resource-catalog/infrastructure/resourceAclRepository.ts",
-      "module": "resource-catalog",
-      "tableId": "users",
-      "kind": "other",
-      "why": "resource-catalog/infrastructure/resourceAclRepository.ts 仍依赖 users；resource-catalog → identity-access 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-395 T11 resource-catalog/resourceAclRepository 边界任务：先由 RFC-294 设计门确认 identity-access 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
-    },
-    {
-      "table": "users",
-      "owner": "identity-access",
-      "file": "resource-catalog/infrastructure/workgroupMutationParticipant.ts",
-      "module": "resource-catalog",
-      "tableId": "users",
-      "kind": "other",
-      "why": "resource-catalog/infrastructure/workgroupMutationParticipant.ts 仍依赖 users（人类成员须为 active 用户）；RFC-401 A3b 把这处读从 workgroupRepository.ts 搬进唯一的 workgroup 写入参与者，债务身份不变（rfc317-table-ownership 的 CONTENT_DEBT_SUCCESSORS）。resource-catalog → identity-access 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-395 T11 resource-catalog/workgroup 写入边界任务：先由 RFC-294 设计门确认 identity-access 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
     },
     {
       "table": "verificationProfiles",

@@ -1,10 +1,14 @@
-## 2026-12-06 RFC-659 其他模块读账户表改经 identity-access（Draft；`design/RFC-659-account-directory-reads-batch6/`）
+## 2026-12-06 RFC-659 其他模块读账户表改经 identity-access（In Progress：设计门、集中验证与实现门已过，待 CI；`design/RFC-659-account-directory-reads-batch6/`）
 
 - **来由**：RFC-294 S17 第六批（分批表见 RFC-654 design 附录 A）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
-- **范围**（design §0）：collaboration、integration、memory 与 resource-catalog 的 10 个文件直接读 identity-access 的 `users` / `userPermissionGrants`（12 条：按 id 取公开用户、
-  两处联表、事务里查状态、按用户名查、角色与权限），改经 identity-access 按句柄的账户读（同 RFC-658 的 `createActiveUserReads` 做法）与各消费方的窄端口；联表拆开或登记读模型由设计门裁定。
+- **范围**（design §0）：collaboration、integration、memory 与 resource-catalog 的 10 个文件直接读 identity-access 的 `users` / `userPermissionGrants`（12 个键、17 条语句：按 id 取用户、
+  评审人联表、事务里查状态、按用户名查、角色与权限），改经 identity-access 按句柄的账户读 `createAccountDirectoryReads`（与 RFC-658 的活跃用户读并列）与各消费方的窄端口；
+  唯一的真联表（评审人）拆成两条，不登记读模型。
 - **预期计数**：模块 JSON 账本 71 → 59，其余不升。
-- **接手须知**：设计门未跑。
+- **设计门**：无阻断；6 应修（站点与语句逐条列清、联表拆开、删一条后继、避开 RFC-653 转交上限、经 provider core 装配、守卫补五种替身）与 3 小项采纳（design §6）。
+- **集中验证**：tsgo、eslint、prettier 无新告警；583 个用例文件 SQLite 5,070 例，1 败由本次删除引起（守卫锁着已删函数，已改并复验）、1 败为 rfc167 既有时序余量；架构报告各门集合不变。
+- **实现门**：无阻断；PostgreSQL 17 上 2,423 例 2,418 过（5 例负载下的应用生命周期超时，单跑全过）；补评审人排序与包读活跃过滤的用例（design §8）。
+- **接手须知**：其后 S17 第七批（integration / memory 的表被 resource-catalog 与 source-control 引用检查，10 条）。
 ## 2026-12-05 RFC-658 启动时的成员种子与活跃用户校验改经 owner（Done；`a3bb78bde`；`design/RFC-658-launch-members-active-users-batch5/`）
 
 - **来由**：RFC-294 S17 第五批（分批表见 RFC-654 design 附录 A）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。

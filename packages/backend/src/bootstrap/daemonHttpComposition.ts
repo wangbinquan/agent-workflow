@@ -862,6 +862,7 @@ function composeResourcePackageBinding<P extends DatabaseProvider>(
   const identityAccess = input.modules.core.identityAccess
   const packages = composeResourcePackageRuntime({
     db: input.db,
+    accounts: input.modules.core.accountReads,
     appHome: input.appHome,
     box: input.secretBox,
     mcpLifecycle: input.modules.resourceCatalog.mcpTransactionLifecycle,

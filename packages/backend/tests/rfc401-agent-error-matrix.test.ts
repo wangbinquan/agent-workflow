@@ -42,6 +42,7 @@ import { agentFixture, patchAgentFixture, readAgentFixtures } from './helpers/mo
 import { commitResourcePackageForTest } from './helpers/resourcePackageApply'
 import { buildPackagePreview } from './helpers/resourcePackageProvider'
 import { composeStandaloneIntentApply } from './helpers/intentApply'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 const OWNER = 'rfc401-owner'
 const OTHER = 'rfc401-other'
@@ -193,7 +194,8 @@ describeEachProvider('RFC-401 A1 agent error matrix', (harness) => {
       db,
       semantics: createAgentPersistenceSemantics({
         db,
-        authorization: composeResourceCatalogFor({ db }).authorization,
+        authorization: composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db })
+          .authorization,
         taskReferences: composeSubjectTaskReferencePort,
       }),
     })
@@ -309,7 +311,8 @@ describeEachProvider('RFC-401 A1 agent error matrix', (harness) => {
       ...composeStandaloneIntentApply({
         db: db,
         appHome,
-        aclIdentities: composeResourceCatalogFor({ db }).persistence.identities,
+        aclIdentities: composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db })
+          .persistence.identities,
       }),
       db,
     }).apply({

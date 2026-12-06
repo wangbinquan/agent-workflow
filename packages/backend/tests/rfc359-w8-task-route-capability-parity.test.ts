@@ -265,7 +265,7 @@ function operations(harness: ProviderHarness, calls: ChildCalls): TaskRouteOpera
       // RFC-527: the route operations' workspace reads are required — the local ones they used to build.
       workspaceReads: createFileRepositoryWorkspaceReadQueries(),
       collaboration: {} as never,
-      reviewers: composeTaskReviewersPort({} as never),
+      reviewers: composeTaskReviewersPort({} as never, {} as never),
       owners: composeOwnerIdentityQueries(db),
       // RFC-359 AC-1（第 5 刀）：本对拍不驱动活跃度，给一个恒空的参与者。
       activity: { isActive: () => false, awaitReleasedSettled: async () => {} },

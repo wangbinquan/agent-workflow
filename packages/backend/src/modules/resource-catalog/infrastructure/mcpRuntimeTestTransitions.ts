@@ -14,6 +14,7 @@ import {
 
 import type { PersistenceTx } from '@/platform/persistence/persistenceDb'
 import { ConflictError } from '@/platform/errors/domainErrors'
+import type { ResourceCatalogAccountReadsFactory } from '../application/ports/accountReads'
 import { isVisibleToAudienceSnapshot } from '../domain/resourceAccess'
 import type { ResourceAclMutationLifecycle } from './resourceAclRepository'
 
@@ -100,6 +101,8 @@ export async function transitionMcpRuntimeTests(
 export async function transitionMcpAclRuntimeTests(
   transaction: PersistenceTx,
   input: {
+    /** RFC-659: identity-access's account reads (bootstrap binds them), bound to the ACL write's transaction. */
+    readonly accounts: ResourceCatalogAccountReadsFactory
     readonly mcpId: string
     readonly ownerUserId: string | null
     readonly visibility: 'public' | 'private'
@@ -107,21 +110,10 @@ export async function transitionMcpAclRuntimeTests(
     readonly now: number
   },
 ): Promise<void> {
+  const accounts = input.accounts(transaction)
   for (const session of await activeSessionsOf(transaction, input.mcpId)) {
-    const { users, userPermissionGrants } = tablesOf(transaction)
-    const account = (
-      await transaction
-        .select({ role: users.role, status: users.status })
-        .from(users)
-        .where(eq(users.id, session.ownerUserId))
-        .limit(1)
-    )[0]
-    const storedPermissions = (
-      await transaction
-        .select({ permission: userPermissionGrants.permission })
-        .from(userPermissionGrants)
-        .where(eq(userPermissionGrants.userId, session.ownerUserId))
-    ).map((grant) => grant.permission)
+    const account = await accounts.roleAndStatus(session.ownerUserId)
+    const storedPermissions = await accounts.permissionGrants(session.ownerUserId)
     const accountPermissions =
       account === undefined
         ? null
@@ -227,11 +219,15 @@ export async function transitionRuntimeTests(
  * （此前只有 SQLite 的 ACL 装配接了这条 afterWriteInTx，PG 上改 ACL 不会结束 / 阻塞已失去可见性的测试会话）。
  * RFC-504（RFC-294 S10 第十一步）：从 `composition/mcpOperations.ts` 原样迁来，组合文件转出同名函数。
  */
-export function mcpAclRuntimeTestLifecycle(): ResourceAclMutationLifecycle {
+export function mcpAclRuntimeTestLifecycle(
+  /** RFC-659: identity-access's account reads (bootstrap binds them) for the session owners' authority. */
+  accounts: ResourceCatalogAccountReadsFactory,
+): ResourceAclMutationLifecycle {
   const lifecycle: ResourceAclMutationLifecycle = {
     async afterWriteInTransaction(transaction, change) {
       if (change.type !== 'mcp') return
       await transitionMcpAclRuntimeTests(transaction, {
+        accounts,
         mcpId: change.resourceId,
         ownerUserId: change.ownerUserId,
         visibility: change.visibility,

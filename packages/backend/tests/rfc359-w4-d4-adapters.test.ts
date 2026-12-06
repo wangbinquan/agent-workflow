@@ -34,6 +34,7 @@ import {
   resetBroadcastersForTests,
 } from '@/platform/websocket/broadcaster'
 import { describeEachProvider } from './helpers/eachProvider'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 const NOW = 1_700_000_000_000
 
@@ -172,6 +173,7 @@ describeEachProvider('RFC-359 W4-D4 —— memory 目录与 participants', (harn
   const catalogOf = (testHooks?: MemoryCatalogTestHooks) => {
     const { contexts, contextFor } = commandContexts()
     const catalog = composeMemoryCatalogOperations({
+      accounts: createAccountDirectoryReads,
       db: harness.db,
       contexts,
       authorization: composeResourceScopeAccessParticipant(),

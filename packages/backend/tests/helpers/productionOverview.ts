@@ -31,6 +31,7 @@ import {
   TEST_REPOSITORY_SCOPE_AUTHORIZATION,
   TEST_RESOURCE_SCOPE_AUTHORIZATION,
 } from './resourceScopeAuthority'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 /** 概览是纯读端口；调度任务 runtime 的写能力在这条路径上永远不会被触到。 */
 function unusedCapability(): never {
@@ -43,6 +44,7 @@ export function createProductionOverviewQuery(
   identityAccess: IdentityAccessRuntime,
 ): SystemOverviewQuery {
   const scheduledTaskRuntime = composeScheduledTaskRuntimeFor({
+    accounts: createAccountDirectoryReads,
     db,
     resourceSnapshots: composeIntegrationTriggerSnapshots(
       { assertNotBuiltin },
@@ -62,6 +64,7 @@ export function createProductionOverviewQuery(
     ).overviewQueries,
     integration: scheduledTaskRuntime.overview,
     memories: composeMemoryCatalogOperations({
+      accounts: createAccountDirectoryReads,
       db,
       contexts: identityAccess.contexts,
       authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,

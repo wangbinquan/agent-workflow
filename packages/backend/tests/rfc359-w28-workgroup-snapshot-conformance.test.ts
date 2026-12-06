@@ -62,6 +62,7 @@ import { ValidationError } from '@/platform/errors/domainErrors'
 import { encodeZip } from '@/platform/content/zip'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import { standaloneResourcePackageProviderSelections } from './helpers/resourceCatalog'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 type Row = PersistenceTables['workgroups']['$inferSelect']
 type MemberRow = PersistenceTables['workgroupMembers']['$inferSelect']
@@ -422,6 +423,7 @@ describeEachProvider('RFC359 W28 Workgroup snapshot real package and repository'
     function compose(): ComposedResourcePackageCatalog {
       const db = harness.db
       const provider = composePostgresqlResourcePackageProvider({
+        accounts: createAccountDirectoryReads,
         ...standaloneResourcePackageProviderSelections({
           db: db,
           appHome: appHome,
@@ -562,6 +564,7 @@ describeEachProvider('RFC359 W28 Workgroup snapshot real package and repository'
     const { repository, projection } = createWorkgroupRepository(
       harness.db,
       workgroupRepositoryDependencies({
+        accounts: createAccountDirectoryReads,
         taskReferences: composeSubjectTaskReferencePort,
         db: harness.db,
         now: () => T0,

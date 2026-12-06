@@ -18,6 +18,7 @@ import type {
 import { runDueSchedulesOnce, SCHEDULE_MAX_IN_FLIGHT } from '../application/scheduledTaskScheduler'
 import type { IntegrationTriggerResourceQueries } from '../application/ports/scheduledTaskPersistence'
 import type { BuildScheduleLaunch } from '../application/ports/scheduledLaunch'
+import type { ScheduledTaskAccountReadsFactory } from '../application/ports/scheduledTaskAccountReads'
 import { createIntegrationTriggerResources } from '../infrastructure/integrationTriggerResources'
 import { createScheduledTaskPersistence } from '../infrastructure/scheduledTaskPersistence'
 
@@ -75,6 +76,8 @@ export function composeScheduledTaskRuntime(input: {
 
 export interface ScheduledTaskRuntimeInput {
   readonly db: PersistenceDb
+  /** RFC-659: identity-access's account reads (bootstrap binds the factory). */
+  readonly accounts: ScheduledTaskAccountReadsFactory
   readonly resourceSnapshots: IntegrationTriggerSnapshotFactory
   readonly validation: IntegrationTriggerValidationRuntime
   readonly resourceAclChanged: ScheduledTaskOperations['resourceAclChanged']
@@ -89,7 +92,7 @@ export function composeScheduledTaskRuntimeFor(
 ): ScheduledTaskRuntime {
   const resources = createIntegrationTriggerResources(input.db, input.resourceSnapshots)
   return composeScheduledTaskRuntime({
-    persistence: createScheduledTaskPersistence(input.db, resources),
+    persistence: createScheduledTaskPersistence(input.db, resources, input.accounts),
     integrationTriggerResources: resources,
     validation: input.validation,
     resourceAclChanged: input.resourceAclChanged,

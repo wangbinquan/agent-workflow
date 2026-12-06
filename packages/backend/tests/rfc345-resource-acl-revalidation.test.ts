@@ -24,6 +24,7 @@ import {
 import { createUser } from './helpers/userFixture'
 import { recordingAclChangeNotice } from './helpers/webSocketRevalidation'
 import { createAgent } from './helpers/model/resourceWrites'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 const AGENT_FIELDS = {
   description: '',
@@ -87,6 +88,7 @@ describeEachProvider('RFC-345 resource ACL revalidation', (harness) => {
     const row = (await readAgentFixtures(db, { id: agent.id }, { limit: 1 }))[0]!
     await updateResourceAcl(
       db,
+      createAccountDirectoryReads,
       admin,
       'agent',
       row,
@@ -113,6 +115,7 @@ describeEachProvider('RFC-345 resource ACL revalidation', (harness) => {
     let ownEffect = 0
     await updateResourceAcl(
       db,
+      createAccountDirectoryReads,
       admin,
       'agent',
       row,
@@ -138,7 +141,7 @@ describeEachProvider('RFC-345 resource ACL revalidation', (harness) => {
     const row = (await readAgentFixtures(db, { id: agent.id }, { limit: 1 }))[0]!
     let ownEffect = 0
     await composeOwnedResourceAclEndpoints(
-      composeResourceCatalogFor({ db }),
+      composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db }),
       notice,
     ).updateResourceAcl(
       admin,

@@ -58,6 +58,7 @@ import {
   TEST_RESOURCE_SCOPE_AUTHORIZATION,
 } from './helpers/resourceScopeAuthority'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 const enc = (text: string) => new TextEncoder().encode(text)
 const dec = (bytes: Uint8Array) => new TextDecoder().decode(bytes)
@@ -177,6 +178,7 @@ describeEachProvider(
         createWorkflowExecutionQueries,
         appHome,
         memories: composeMemoryCatalogOperations({
+          accounts: createAccountDirectoryReads,
           db,
           contexts: composeIdentityAccess(db).contexts,
           authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,

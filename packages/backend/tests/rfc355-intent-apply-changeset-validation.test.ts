@@ -39,6 +39,7 @@ import { composeResourceCatalogFor } from '../src/modules/resource-catalog/compo
 import { admitTestDirectAuthority } from './helpers/identityAccessAuthority'
 import { composeStandaloneIntentApply } from './helpers/intentApply'
 import { createAgentExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 const OWNER = 'user_owner_rfc355_00000000'
 
@@ -66,7 +67,8 @@ function deps() {
       ...composeStandaloneIntentApply({
         db: db,
         appHome,
-        aclIdentities: composeResourceCatalogFor({ db }).persistence.identities,
+        aclIdentities: composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db })
+          .persistence.identities,
       }),
       db,
     }),
@@ -102,7 +104,9 @@ async function createIntentSession(
     intentResourceVisibility({
       context,
       currentAuthority: { authority: context.authority, actor: current.actor },
-      query: composeResourceCatalogFor({ db }).createQuery({ resolveActor: () => actor }),
+      query: composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db }).createQuery({
+        resolveActor: () => actor,
+      }),
       // Both original inputs have no mounts. A detail request must fail this fixture.
       details: {
         agents: { get: unusedDetail },

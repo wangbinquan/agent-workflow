@@ -188,6 +188,8 @@ describe('RFC-525 ① 选项的形状', () => {
   test('资源包、插件与 MCP 探测：选择必填，只为回落存在的选项不在', () => {
     expect([...members(PROVIDER, text(PROVIDER), 'composeResourcePackageProvider')]).toEqual([
       ['db', false],
+      // RFC-659: identity-access's account reads, required like the selections.
+      ['accounts', false],
       ['appHome', false],
       ['skillPackageContent', false],
     ])

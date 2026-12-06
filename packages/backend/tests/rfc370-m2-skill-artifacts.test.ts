@@ -29,6 +29,7 @@ import {
 import type { ResourcePackageArtifactContext } from '@/modules/resource-catalog/application/package/artifactOwners'
 import { describeEachProvider } from './helpers/eachProvider'
 import { admitTestDirectAuthority } from './helpers/identityAccessAuthority'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 describeEachProvider('RFC-370 durable skill artifacts', (harness) => {
   const identity = async () => {
@@ -94,6 +95,7 @@ describeEachProvider('RFC-370 durable skill artifacts', (harness) => {
     const { authority, requestAuthority, actor } = await identity()
     const owners = createDatabaseSkillArtifactOwners(harness.db)
     const factory = createIntentApplyResourcePortFactory({
+      accounts: createAccountDirectoryReads,
       db: harness.db,
       skillArtifacts: owners.intent,
       skillContentKind: 'database-bytes',
@@ -224,7 +226,6 @@ describeEachProvider('RFC-370 durable skill artifacts', (harness) => {
           findBuiltin: unused,
           assertVisible: unused,
           assertSelected: unused,
-          findActiveUsers: unused,
           findActiveUsersByIds: unused,
         },
       }),

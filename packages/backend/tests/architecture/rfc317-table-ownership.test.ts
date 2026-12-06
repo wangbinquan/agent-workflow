@@ -286,8 +286,7 @@ const key = (entry: { readonly table: string; readonly file: string }): string =
 // participant; the move keeps the original debt identity the same way.
 const CONTENT_DEBT_SUCCESSORS: Readonly<Record<string, string>> = {
   // RFC-658 settled the two RFC-486 successors (the root task admission's member and user statements moved to their owners).
-  'users|resource-catalog/infrastructure/workgroupMutationParticipant.ts':
-    'users|resource-catalog/infrastructure/workgroupRepository.ts',
+  // RFC-659 settled the RFC-401 A3b successor (the workgroup write participant's human-member check reads identity-access).
   // RFC-562: the three hosted publication successors are settled — the journal moved into platform/content (the owner
   // of both tables) and System Operations' restore normalization releases through the journal's closed operation.
 }

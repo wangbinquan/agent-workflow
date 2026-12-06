@@ -1,6 +1,7 @@
 import type { SubjectTaskReferencePort } from './required-ports'
 import type { SaveWorkgroupReceipt, Workgroup, WorkgroupDetail } from '@agent-workflow/shared'
 import { ulid } from 'ulid'
+import type { ResourceCatalogAccountReadsFactory } from '../application/ports/accountReads'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { nextResourceCopyName } from '../domain/resourceCopyName'
 import { scheduledRowsReferencing } from '../domain/scheduledTaskRefs'
@@ -53,6 +54,8 @@ export interface WorkgroupCatalogCompositionDependencies extends Omit<
   'repository' | 'projection' | 'access' | 'acl'
 > {
   readonly db: PersistenceDb
+  /** RFC-659: identity-access's account reads (bootstrap binds the factory) for the workgroup write participant. */
+  readonly accounts: ResourceCatalogAccountReadsFactory
   readonly resourceCatalog: Pick<ProviderResourceCatalogComposition, 'authorization' | 'acl'>
   readonly taskReferences: SubjectTaskReferencePort
   /** RFC-649: announced after every committed ACL write. */
@@ -125,6 +128,7 @@ export function composeWorkgroupCatalogFromAdapters(
 export function workgroupRepositoryDependencies(input: {
   readonly taskReferences: SubjectTaskReferencePort
   readonly db: PersistenceDb
+  readonly accounts: ResourceCatalogAccountReadsFactory
   readonly id?: () => string
   readonly now?: () => number
 }): WorkgroupRepositoryDependencies {
@@ -148,6 +152,7 @@ export function workgroupRepositoryDependencies(input: {
     assertNameUnchangedForEditor,
     memberId: input.id ?? ulid,
     now,
+    accounts: input.accounts,
   }
   return Object.freeze(dependencies)
 }
@@ -161,6 +166,7 @@ export function composeWorkgroupCatalog(
     workgroupRepositoryDependencies({
       taskReferences: input.taskReferences,
       db: input.db,
+      accounts: input.accounts,
       id: input.id,
       now,
     }),

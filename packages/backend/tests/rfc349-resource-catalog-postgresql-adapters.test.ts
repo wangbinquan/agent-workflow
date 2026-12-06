@@ -120,7 +120,7 @@ describe('RFC-349 resource-catalog PostgreSQL provider adapters', () => {
       'src/modules/resource-catalog/composition/resourcePackageProvider.ts',
     )
     expect(sharedReads).toContain('createResourcePackageOwnedResourceLookup(input.db)')
-    expect(sharedReads).toContain('createResourcePackageReadPort(input.db)')
+    expect(sharedReads).toContain('createResourcePackageReadPort(input.db, input.accounts)')
     expect(sharedReads).toContain('readPackageSkillTree(input.db, input.appHome, skillId, content)')
     // RFC-525: the package content is required (the package command gives the local reader).
     expect(sharedReads).toContain('const content = input.skillPackageContent\n')
@@ -281,12 +281,14 @@ describe('RFC-349 resource-catalog PostgreSQL provider adapters', () => {
       'findBuiltin:',
       'assertVisible,',
       'async assertSelected(',
-      'async findActiveUsers(',
       'async findActiveUsersByIds(',
     ]) {
       expect(postgresqlMutationParticipants).toContain(reader)
     }
-    expect(postgresqlMutationParticipants).toContain("eq(users.status, 'active')")
+    // RFC-659: the active check is identity-access's account read, bound to the apply's transaction.
+    expect(postgresqlMutationParticipants).toContain(
+      'await accounts(transaction).activeUserIds(requested)',
+    )
     // RFC-401 A3b：人类成员的 active 判定由唯一的 workgroup 写入参与者做；资源包自己的映射校验仍经 reader 的
     // `findActiveUsersByIds`（`resourcePackageAtomicApply.ts`）。
     expect(postgresqlMutationArms).not.toContain('findActiveUsersByIds(')

@@ -13,10 +13,12 @@ import {
   resourceScopeAuthority,
   TEST_RESOURCE_SCOPE_AUTHORIZATION,
 } from './helpers/resourceScopeAuthority'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 describeEachProvider('module contract — memory catalog', (harness) => {
   function catalog() {
     return composeMemoryCatalogOperations({
+      accounts: createAccountDirectoryReads,
       db: harness.db,
       contexts: composeIdentityAccess(harness.db).contexts,
       authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,
@@ -129,6 +131,7 @@ describeEachProvider('module contract — memory catalog', (harness) => {
     const before = await operations.queries.getById(memory.id)
     const failure = new Error('transaction failed after memory update')
     const failing = composeMemoryCatalogOperations({
+      accounts: createAccountDirectoryReads,
       db: harness.db,
       contexts: composeIdentityAccess(harness.db).contexts,
       authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,

@@ -24,6 +24,7 @@ import {
 import { composeSubjectTaskReferencePort } from '@/modules/task-execution/composition'
 import { NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import { assertNotBuiltin } from '@/modules/resource-catalog/domain/systemResources'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 function authority(actor: Actor) {
   return new AuthorityClaimRegistry().mintDirectAuthority(
@@ -60,7 +61,7 @@ export async function deleteAgent(
 ): Promise<void> {
   const current = await getAgentById(db, id)
   if (current === null) throw new NotFoundError('agent-not-found', 'agent not found')
-  const catalog = composeResourceCatalogFor({ db })
+  const catalog = composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db })
   const context = authority(actor)
   // Fenced legacy calls exercised govern access; unfenced fixtures entered the repository directly.
   if (fence !== undefined) {
@@ -100,7 +101,7 @@ export async function deleteWorkflow(
     throw new ValidationError('workflow-invalid', 'invalid workflow delete payload', {
       issues: parsed.error.issues,
     })
-  const catalog = composeResourceCatalogFor({ db })
+  const catalog = composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db })
   const context = principalActor(principal)
   const repository = createWorkflowRepository({
     db,
@@ -134,7 +135,11 @@ export async function deleteWorkgroup(
     })
   const { repository } = createWorkgroupRepository(
     db,
-    workgroupRepositoryDependencies({ db, taskReferences: composeSubjectTaskReferencePort }),
+    workgroupRepositoryDependencies({
+      accounts: createAccountDirectoryReads,
+      db,
+      taskReferences: composeSubjectTaskReferencePort,
+    }),
   )
   const result = await repository.delete(principalActor(principal), { id, deletion: parsed.data })
   createWorkgroupEvents().deleted(result)

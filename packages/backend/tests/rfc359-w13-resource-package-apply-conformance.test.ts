@@ -67,6 +67,7 @@ import { buildWorkgroupPackageZip } from './fixtures/rfc271Package'
 import { removeTempDirSync } from './fixtures/tempDir'
 import { describeEachProvider } from './helpers/eachProvider'
 import { standaloneResourcePackageProviderSelections } from './helpers/resourceCatalog'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 const utf8 = (value: string): Uint8Array => new TextEncoder().encode(value)
 
@@ -275,6 +276,7 @@ describeEachProvider(
       const box = createSecretBoxFromKey(randomBytes(32))
       const client = harness.db
       const provider = composePostgresqlResourcePackageProvider({
+        accounts: createAccountDirectoryReads,
         ...standaloneResourcePackageProviderSelections({
           db: client,
           appHome: appHome,

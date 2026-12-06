@@ -49,6 +49,7 @@ import { describeEachProvider, type ProviderHarness } from './helpers/eachProvid
 import { composeStandaloneIntentApply } from './helpers/intentApply'
 import { composeStandaloneResourcePackageApplyMaintenance } from './helpers/resourceCatalog'
 import { createAgentExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 const OWNER = 'rfc359-intent-composition-owner'
 const SCRATCH_DIRECTORY = 'intent-scratch-composition'
@@ -81,11 +82,15 @@ function composeFor(harness: ProviderHarness, appHome: string, prepared?: () => 
     'http',
   )
   const binding = composeIntentApplyResourceBinding({
+    accounts: createAccountDirectoryReads,
     db: harness.db,
     mcpLifecycle: createMcpTransactionLifecycle(),
     pluginArtifacts: createPostgresqlIntentPluginArtifactLifecycle({ pluginsDir }),
     skillArtifacts: createPostgresqlIntentSkillArtifactLifecycle({ db: harness.db, appHome }),
-    aclIdentities: composeResourceCatalogFor({ db: harness.db }).persistence.identities,
+    aclIdentities: composeResourceCatalogFor({
+      accounts: createAccountDirectoryReads,
+      db: harness.db,
+    }).persistence.identities,
   })
   const operations = composeIntentApplyOperations({
     ...composeStandaloneIntentApply({ db: harness.db, appHome }),

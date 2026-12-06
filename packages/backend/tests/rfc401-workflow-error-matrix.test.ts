@@ -37,6 +37,7 @@ import { commitResourcePackageForTest } from './helpers/resourcePackageApply'
 import { buildPackagePreview } from './helpers/resourcePackageProvider'
 import { workflowAuthorityFor, workflowCatalogFor } from './helpers/workflowCatalog'
 import { composeStandaloneIntentApply } from './helpers/intentApply'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 const OWNER = 'rfc401-a3-owner'
 const OTHER = 'rfc401-a3-other'
@@ -312,7 +313,8 @@ describeEachProvider('RFC-401 A3 workflow error matrix', (harness) => {
       ...composeStandaloneIntentApply({
         db: db,
         appHome,
-        aclIdentities: composeResourceCatalogFor({ db }).persistence.identities,
+        aclIdentities: composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db })
+          .persistence.identities,
       }),
       db,
     }).apply({

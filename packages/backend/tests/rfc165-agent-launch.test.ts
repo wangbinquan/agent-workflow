@@ -102,6 +102,7 @@ import { createAgent, renameAgent } from './helpers/model/resourceWrites'
 import { createRootTaskLaunchPorts } from '@/modules/task-execution/composition/taskRouteLaunch'
 import { createFileWorkspaceUploadContentFactory } from '@/modules/source-control/composition'
 import { TEST_MEMBER_ADMISSION } from './helpers/memberAdmission'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 const openTestApplication = registerProviderHttpApplicationLifetime()
 
@@ -462,7 +463,8 @@ describe('RFC-165 §4 — startAgentTask (A3/A4/A5/A8)', () => {
         },
         integrity: composeDatabaseAgentResourceIntegrity({
           db,
-          authorization: composeResourceCatalogFor({ db }).authorization,
+          authorization: composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db })
+            .authorization,
         }).launch,
       },
       gitCommitIdentity: {

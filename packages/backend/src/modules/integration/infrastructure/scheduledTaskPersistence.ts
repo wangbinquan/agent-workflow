@@ -3,7 +3,7 @@
 
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
-import { OwnerIdentitySchema, type UserPublic } from '@agent-workflow/shared'
+import { OwnerIdentitySchema } from '@agent-workflow/shared'
 import { and, asc, count, eq, inArray, isNotNull, lte, or, sql } from 'drizzle-orm'
 
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
@@ -23,6 +23,7 @@ import type {
   ScheduledTaskPersistencePort,
   ScheduledTaskRecord,
 } from '../application/ports/scheduledTaskPersistence'
+import type { ScheduledTaskAccountReadsFactory } from '../application/ports/scheduledTaskAccountReads'
 
 /** Infrastructure-private bridge: the resource snapshot joins the schedule write tx. */
 export interface IntegrationTriggerTransactionLoader {
@@ -35,19 +36,23 @@ export interface IntegrationTriggerTransactionLoader {
 
 const OWNER_BATCH_SIZE = 200
 
-function toPublicUser(row: PersistenceTables['users']['$inferSelect']): UserPublic {
-  return {
-    id: row.id,
-    username: row.username,
-    displayName: row.displayName,
-    role: row.role,
-    status: row.status,
-  }
+/**
+ * RFC-659: the referenced grantees' account statuses, read from identity-access on the ACL write's transaction (a helper
+ * takes the factory and the handle, as RFC-658's launch checks do, so the transaction callback only passes it on).
+ */
+async function referencedStatuses(
+  tx: PersistenceTx,
+  accounts: ScheduledTaskAccountReadsFactory,
+  referenced: readonly string[],
+) {
+  return await accounts(tx).statuses(referenced)
 }
 
 export function createScheduledTaskPersistence(
   db: PersistenceDb,
   resources: IntegrationTriggerTransactionLoader,
+  /** RFC-659: identity-access's account reads (bootstrap binds them); the ACL write binds its transaction. */
+  accounts: ScheduledTaskAccountReadsFactory,
 ): ScheduledTaskPersistencePort {
   const session = databaseSessionFor(db)
   const get = async (id: string): Promise<ScheduledTaskRecord | null> => {
@@ -123,11 +128,7 @@ export function createScheduledTaskPersistence(
       for (let offset = 0; offset < wanted.length; offset += OWNER_BATCH_SIZE) {
         const batch = wanted.slice(offset, offset + OWNER_BATCH_SIZE)
         if (batch.length === 0) continue
-        const { users } = tablesOf(db)
-        const rows = await db
-          .select({ id: users.id, username: users.username, displayName: users.displayName })
-          .from(users)
-          .where(inArray(users.id, batch))
+        const rows = await accounts(db).identities(batch)
         for (const row of rows) {
           const parsed = OwnerIdentitySchema.safeParse(row)
           if (parsed.success) byId.set(parsed.data.id, parsed.data)
@@ -186,7 +187,7 @@ export function createScheduledTaskPersistence(
     async loadAcl(resourceId) {
       const row = await get(resourceId)
       if (row === null) return null
-      const { resourceGrants, users } = tablesOf(db)
+      const { resourceGrants } = tablesOf(db)
       const grants = await db
         .select({ userId: resourceGrants.userId, level: resourceGrants.level })
         .from(resourceGrants)
@@ -197,17 +198,17 @@ export function createScheduledTaskPersistence(
           ),
         )
       const wanted = [...new Set([row.ownerUserId, ...grants.map((grant) => grant.userId)])]
-      const userRows =
-        wanted.length === 0 ? [] : await db.select().from(users).where(inArray(users.id, wanted))
+      // RFC-659: the five public fields from identity-access (this read whole rows and kept the same five).
+      const userRows = wanted.length === 0 ? [] : await accounts(db).publicUsers(wanted)
       return {
         aclRevision: row.aclRevision,
         grants,
-        users: userRows.map(toPublicUser),
+        users: [...userRows],
       }
     },
     async replaceAclAtomically(input) {
       await session.transaction(async (tx) => {
-        const { scheduledTasks, users, resourceGrants } = tablesOf(tx)
+        const { scheduledTasks, resourceGrants } = tablesOf(tx)
         const current = (
           await tx
             .select({
@@ -241,10 +242,7 @@ export function createScheduledTaskPersistence(
         }
         const referenced = [...new Set(input.grants.map((grant) => grant.userId))]
         if (referenced.length > 0) {
-          const rows = await tx
-            .select({ id: users.id, status: users.status })
-            .from(users)
-            .where(inArray(users.id, referenced))
+          const rows = await referencedStatuses(tx, accounts, referenced)
           const active = new Set(rows.filter((row) => row.status === 'active').map((row) => row.id))
           const invalid = referenced.filter((id) => id === input.systemUserId || !active.has(id))
           if (invalid.length > 0) {

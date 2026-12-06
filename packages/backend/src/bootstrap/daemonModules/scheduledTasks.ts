@@ -9,6 +9,8 @@ import type { WebSocketRevalidation } from '@/platform/websocket/revalidation'
 /** RFC-381: save and dispatch admission use the same candidate-aware launch gate. */
 export function composeDaemonScheduledTaskModules(input: {
   readonly db: PersistenceDb
+  /** RFC-659: identity-access's account reads (the provider core's factory reference). */
+  readonly accounts: Parameters<typeof composeScheduledTaskRuntimeFor>[0]['accounts']
   readonly assertAgentIntegrity: Parameters<
     typeof composeScheduledTaskRuntimeFor
   >[0]['validation']['assertAgentIntegrity']
@@ -21,6 +23,7 @@ export function composeDaemonScheduledTaskModules(input: {
   )
   const scheduledTaskRuntime = composeScheduledTaskRuntimeFor({
     db: input.db,
+    accounts: input.accounts,
     resourceSnapshots,
     validation: Object.freeze({
       assertWorkflowLaunchable: (

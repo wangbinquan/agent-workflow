@@ -41,6 +41,7 @@ import { commitResourcePackageForTest } from './helpers/resourcePackageApply'
 import { buildPackagePreview } from './helpers/resourcePackageProvider'
 import { composeStandaloneIntentApply } from './helpers/intentApply'
 import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 const OWNER = 'rfc401-a3b-owner'
 const OTHER = 'rfc401-a3b-other'
@@ -174,10 +175,11 @@ describeEachProvider('RFC-401 A3b workgroup error matrix', (harness) => {
   }
   const catalog = () =>
     composeWorkgroupCatalog({
+      accounts: createAccountDirectoryReads,
       aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
       db,
       taskReferences: composeSubjectTaskReferencePort,
-      resourceCatalog: composeResourceCatalogFor({ db }),
+      resourceCatalog: composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db }),
     })
 
   const ordinary = {
@@ -301,7 +303,8 @@ describeEachProvider('RFC-401 A3b workgroup error matrix', (harness) => {
       ...composeStandaloneIntentApply({
         db: db,
         appHome,
-        aclIdentities: composeResourceCatalogFor({ db }).persistence.identities,
+        aclIdentities: composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db })
+          .persistence.identities,
       }),
       db,
     }).apply({

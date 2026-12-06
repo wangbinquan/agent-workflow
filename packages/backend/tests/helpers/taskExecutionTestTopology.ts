@@ -81,6 +81,7 @@ import {
   createWorkflowExecutionQueries,
 } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { TEST_MEMBER_ADMISSION } from './memberAdmission'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 type TaskDriveRequest = Parameters<SchedulerDriverPort['drive']>[0]
 
@@ -129,7 +130,8 @@ export function composeTestChildLaunchWorkgroup(db: PersistenceDb) {
     db,
     integrity: composeDatabaseAgentResourceIntegrity({
       db,
-      authorization: composeResourceCatalogFor({ db }).authorization,
+      authorization: composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db })
+        .authorization,
     }).launch,
   })
 }

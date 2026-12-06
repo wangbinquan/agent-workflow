@@ -36,6 +36,7 @@ import {
   TEST_REPOSITORY_SCOPE_AUTHORIZATION,
   TEST_RESOURCE_SCOPE_AUTHORIZATION,
 } from './helpers/resourceScopeAuthority'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 const NOW = 1_789_747_212_066
 
@@ -50,6 +51,7 @@ function moveMemory(
   // RFC-359 W4-D4：目录只有一份实现；scope 的资源访问由 resource-catalog 的中立 participant 回答，
   // repo / repo_group 的存在性与管理权由 source-control 的中立 participant 回答（判据与迁移前逐字相同）。
   return composeMemoryCatalogOperations({
+    accounts: createAccountDirectoryReads,
     db,
     contexts,
     authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,

@@ -29,6 +29,7 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { integrationTriggerResourceBinding } from './helpers/integrationTriggerResourceBinding'
 import { composeScheduledTaskRuntimeFor } from '../src/modules/integration/composition/scheduledTasks'
 import { healScheduledLaunchPayloads as healScheduledLaunchPayloadsWithPort } from './helpers/scheduledPayloadHeal'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 let db: PersistenceDb
 
@@ -39,6 +40,7 @@ function healScheduledLaunchPayloads(database: PersistenceDb) {
     throw new Error('stored payload healing reached an unrelated runtime operation')
   }
   const runtime = composeScheduledTaskRuntimeFor({
+    accounts: createAccountDirectoryReads,
     db: database,
     resourceSnapshots: integrationTriggerResourceBinding(),
     validation: {

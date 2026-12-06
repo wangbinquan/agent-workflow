@@ -74,6 +74,7 @@ import { createAgent, createWorkflow, createWorkgroup } from './helpers/model/re
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { TEST_MEMBER_ADMISSION } from './helpers/memberAdmission'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 const openTestApplication = registerProviderHttpApplicationLifetime()
 
@@ -96,7 +97,7 @@ const VALID_OPENCODE_RUNTIME = 'rfc224-test-opencode'
  * 与 `server.ts` / provider runtime 的后台 tick 是同一条路。
  */
 function buildRealScheduleLaunch(db: DbClient, appHome: string, configPath: string) {
-  const catalog = composeResourceCatalogFor({ db })
+  const catalog = composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db })
   const integrity = composeDatabaseAgentResourceIntegrity({
     db,
     authorization: catalog.authorization,

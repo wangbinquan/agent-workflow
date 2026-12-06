@@ -60,6 +60,7 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 import { NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import { workflowCatalogFor } from '../workflowCatalog'
 import { QUIET_ACL_CHANGE_NOTICE } from '../webSocketRevalidation'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 /** 旧函数里 owner 为空的行在这里的 owner。 */
 export const FIXTURE_OWNER = 'fixture-owner'
@@ -112,14 +113,14 @@ function runtimeProfiles(db: PersistenceDb): AgentRuntimeProfileLookup {
 }
 
 function agentCatalogFor(db: PersistenceDb) {
-  const resourceCatalog = composeResourceCatalogFor({ db })
+  const resourceCatalog = composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db })
   return composeDatabaseAgentCatalog({
     aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
     taskReferences: composeSubjectTaskReferencePort,
     db,
     resourceCatalog,
     runtimeProfiles: runtimeProfiles(db),
-    importQueries: composeAgentImportQueries(db),
+    importQueries: composeAgentImportQueries(db, createAccountDirectoryReads),
     resourceIntegrityQueries: composeAgentResourceIntegrity(
       composeDatabaseAgentResourceInventorySource({
         db,
@@ -130,7 +131,7 @@ function agentCatalogFor(db: PersistenceDb) {
 }
 
 function agentRepositoryFor(db: PersistenceDb) {
-  const resourceCatalog = composeResourceCatalogFor({ db })
+  const resourceCatalog = composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db })
   return createAgentRepository({
     db,
     semantics: createAgentPersistenceSemantics({
@@ -143,7 +144,7 @@ function agentRepositoryFor(db: PersistenceDb) {
 }
 
 function workflowRepositoryFor(db: PersistenceDb, id?: string) {
-  const resourceCatalog = composeResourceCatalogFor({ db })
+  const resourceCatalog = composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db })
   return createWorkflowRepository({
     db,
     semantics: createWorkflowPersistenceSemantics({
@@ -157,9 +158,10 @@ function workflowRepositoryFor(db: PersistenceDb, id?: string) {
 
 function workgroupCatalogFor(db: PersistenceDb) {
   return composeWorkgroupCatalog({
+    accounts: createAccountDirectoryReads,
     aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
     db,
-    resourceCatalog: composeResourceCatalogFor({ db }),
+    resourceCatalog: composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db }),
     taskReferences: composeSubjectTaskReferencePort,
   })
 }

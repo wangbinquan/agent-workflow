@@ -41,6 +41,7 @@ import { NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import type { McpTransactionLifecycle } from '../mcpRepository'
 import { type PostgresqlResourceCatalogTransaction } from '../postgresql/repositorySupport'
 
+import type { ResourceCatalogAccountReadsFactory } from '../../application/ports/accountReads'
 import { createWorkgroupMutationParticipant } from '../workgroupMutationParticipant'
 
 import type {
@@ -922,11 +923,15 @@ function workgroupCandidate(input: {
  * 沿用当前成员的 agent 引用）、已选基线（`assertOwnedOverwrite`）。
  */
 export async function commitPostgresqlWorkgroupPackageMutation(
-  input: MutationArmInput<WorkgroupPackageMutation>,
+  input: MutationArmInput<WorkgroupPackageMutation> & {
+    /** RFC-659: identity-access's account reads for the workgroup write participant's human-member check. */
+    readonly accounts: ResourceCatalogAccountReadsFactory
+  },
 ): Promise<ResourcePackageMutationReceipt<'workgroup'>> {
   const workgroups = createWorkgroupMutationParticipant(input.transaction, {
     now: input.now,
     memberId: input.id,
+    accounts: input.accounts,
   })
   if (input.mutation.kind === 'workgroup-create') {
     const members = await resolvedWorkgroupMembers(input)

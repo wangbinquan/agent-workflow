@@ -6,6 +6,7 @@ import type { TaskNodeOutputReads, TaskNodeRunReads } from '@/modules/task-execu
 import type { NodeRunPromptReader } from '@/modules/task-execution/public/queries'
 import type { SystemAgentRunFamily } from '@/modules/task-execution/public/participants'
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
+import type { MemoryActorAccountReadsFactory } from './application/ports/actorAccountReads'
 import { createMemoryDistillQueries } from './application/distillQueries'
 import { distillRuntimeProfile } from './application/distill/distillRuntimeProfile'
 import type { MemoryDistillReadStore } from './application/ports/distillReadStore'
@@ -155,6 +156,8 @@ export interface MemoryCatalogBinding {
   readonly contexts: DirectCommandContextFactory
   readonly authorization: MemoryResourceScopeAccessParticipant<PersistenceTx>
   readonly repositoryScopes: RepositoryScopeAuthorizationInTx<PersistenceTx>
+  /** RFC-659: identity-access's account reads for the move's actor re-read (bootstrap binds the factory). */
+  readonly accounts: MemoryActorAccountReadsFactory
   readonly testHooks?: MemoryCatalogTestHooks
 }
 

@@ -22,6 +22,7 @@ import {
   createResourcePackageReadPort,
 } from '@/modules/resource-catalog/infrastructure/packageResourceRows'
 import { describeEachProvider } from './helpers/eachProvider'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 const T0 = 1_700_000_000_000
 
@@ -128,7 +129,7 @@ describeEachProvider('RFC-359 W4-D20 —— Intent 上下文授权读取与资�
       await lookup.findOwnedIdsByName({ kind: 'agent', ownerUserId: owner.id, name: 'no-such' }),
     ).toEqual([])
 
-    const reads = createResourcePackageReadPort(harness.db)
+    const reads = createResourcePackageReadPort(harness.db, createAccountDirectoryReads)
     const byId = await reads.listByIds('agent', [mine])
     expect(byId).toHaveLength(1)
     expect(byId[0]).toMatchObject({
@@ -150,7 +151,7 @@ describeEachProvider('RFC-359 W4-D20 —— Intent 上下文授权读取与资�
   test('资源包：按用户名只回活跃用户', async () => {
     const active = await seedUser(harness.db)
     const disabled = await seedUser(harness.db, 'disabled')
-    const reads = createResourcePackageReadPort(harness.db)
+    const reads = createResourcePackageReadPort(harness.db, createAccountDirectoryReads)
     expect(
       await reads.findActiveUsersByUsername([active.username, disabled.username, 'nobody']),
     ).toEqual([{ username: active.username, userId: active.id }])

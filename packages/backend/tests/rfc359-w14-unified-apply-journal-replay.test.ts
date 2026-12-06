@@ -69,6 +69,7 @@ import { commitResourcePackageForTest } from './helpers/resourcePackageApply'
 import { buildPackagePreview } from './helpers/resourcePackageProvider'
 import { removeTempDirSync } from './fixtures/tempDir'
 import { standaloneResourcePackageProviderSelections } from './helpers/resourceCatalog'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 const OWNER = 'w14-journal-owner'
 const T0 = 1_700_000_000_000
@@ -267,6 +268,7 @@ describeEachProvider('RFC-359 —— 统一 apply 引擎的 journal 三态重放
         wrap: (session: PackageMutationSession) => PackageMutationSession,
       ) {
         const provider = composePostgresqlResourcePackageProvider({
+          accounts: createAccountDirectoryReads,
           ...standaloneResourcePackageProviderSelections({
             db: db,
             appHome: appHome,

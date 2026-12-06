@@ -41,6 +41,7 @@ import { createFileWorkspacePresenceQueries } from '@/modules/source-control/com
 import { createFileWorkspaceUploadContentFactory } from '@/modules/source-control/composition'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 import { TEST_MEMBER_ADMISSION } from './memberAdmission'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 /**
  * 给一个**普通构造的 actor**（`buildActor({...})`）配一份任务执行鉴权句柄。
@@ -91,7 +92,10 @@ export function createTestTaskExecutionLaunchParticipant(
   input: TestLaunchParticipantInput,
 ): TaskExecutionLaunchParticipant {
   const configPath = input.configPath ?? `${input.appHome}/config.json`
-  const resourceCatalog = composeResourceCatalogFor({ db: input.db })
+  const resourceCatalog = composeResourceCatalogFor({
+    accounts: createAccountDirectoryReads,
+    db: input.db,
+  })
   const integrity = composeDatabaseAgentResourceIntegrity({
     db: input.db,
     authorization: resourceCatalog.authorization,

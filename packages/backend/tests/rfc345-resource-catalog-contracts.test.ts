@@ -470,8 +470,9 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
     // RFC-359 W4-D23c：分叉没有了——读 / 写端口各只剩中立的一份。带同步 after-write 钩子的
     // SQLite 专属装配（连同它背后 334 行的 sqliteResourceAclRepository.ts）已退役：它最后一个
     // 生产调用方在 W4-D16 就改走中立 lifecycle 了。
-    expect(composition).toContain('mutation: createResourceAclMutationPort(db)')
-    expect(composition).toContain('read: createResourceAclReadPort(db)')
+    // RFC-659: both ports take identity-access's account reads (the caller's binding).
+    expect(composition).toContain('mutation: createResourceAclMutationPort(db, accounts)')
+    expect(composition).toContain('read: createResourceAclReadPort(db, accounts)')
     expect(composition).not.toContain('createSqliteResourceAclMutationPort')
     expect(composition).not.toContain('createSqliteResourceAclReadPort')
     expect(composition).toContain('export function composeProviderResourceAclOperationApplication<')
@@ -626,7 +627,8 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
     }
     const firstScopeGate = gateWith('\n          authority,\n', resolveContext)
     const refreshActor = memory.indexOf(
-      'const refreshedActor = await currentActor(tx, principal)',
+      // RFC-659: the re-read takes identity-access's account reads; the anchor keeps its meaning.
+      'const refreshedActor = await currentActor(tx, input.accounts, principal)',
       firstScopeGate + 1,
     )
     const secondScopeGate = gateWith('authority: refreshedAuthority,', refreshActor)
@@ -1897,7 +1899,9 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
     expect(composition).not.toContain('composeSqliteResourcePackageProvider')
     expect(composition).toContain("from './resourcePackageProvider'")
     expect(composition).not.toContain('createResourcePackageReadPort')
-    expect(providerComposition).toContain('reads: createResourcePackageReadPort(input.db)')
+    expect(providerComposition).toContain(
+      'reads: createResourcePackageReadPort(input.db, input.accounts)',
+    )
     // RFC-370：同一 provider 的数据库、appHome 和所选内容 reader 一起转交。
     expect(providerComposition).toContain("from '../infrastructure/packageSkillTree'")
     expect(providerComposition).toContain(

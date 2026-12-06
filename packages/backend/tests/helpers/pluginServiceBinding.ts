@@ -37,6 +37,7 @@ import { NotFoundError } from '../../src/platform/errors/domainErrors'
 import { monotonicNow } from '../../src/platform/contracts/monotonicNow'
 import type { PluginCatalogModule } from '@/modules/resource-catalog/application/catalogModules'
 import { QUIET_ACL_CHANGE_NOTICE } from './webSocketRevalidation'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 type CreatePluginInput = z.input<typeof CreatePluginSchema>
 
@@ -130,6 +131,7 @@ export function composePluginServiceBindingForTest(
       localInstaller().checkForUpdate(pluginId, spec, currentCachedPath),
   })
   const acl = composeResourceAclOperationApplication<PluginOperationContext, Plugin>({
+    accounts: createAccountDirectoryReads,
     aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
     db,
     type: 'plugin',

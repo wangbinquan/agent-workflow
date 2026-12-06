@@ -25,6 +25,7 @@ import { taskBundleInput } from './daemonTaskExecutionBundle'
 import type { ProviderDatabaseHarness } from './eachProvider'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 import { QUIET_REVALIDATION } from './webSocketRevalidation'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 export function employeeAutomationFixture(harness: ProviderDatabaseHarness, appHome: string) {
   const binding = harness.applicationBinding,
@@ -88,6 +89,7 @@ export function employeeAutomationFixture(harness: ProviderDatabaseHarness, appH
     developmentWorkspaceRepositoryPreparation: standalone.developmentWorkspaceRepositoryPreparation,
   })
   const scheduled = composeDaemonScheduledTaskModules({
+    accounts: createAccountDirectoryReads,
     revalidation: QUIET_REVALIDATION,
     db,
     assertAgentIntegrity: (ids) =>

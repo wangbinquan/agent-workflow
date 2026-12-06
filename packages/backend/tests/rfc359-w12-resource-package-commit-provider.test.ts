@@ -47,6 +47,7 @@ import { encodeZip } from '@/platform/content/zip'
 import { removeTempDirSync } from './fixtures/tempDir'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import { standaloneResourcePackageProviderSelections } from './helpers/resourceCatalog'
+import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 const OWNER = 'rfc359-package-owner'
 const NOW = 1_788_278_400_000
@@ -411,6 +412,7 @@ describeEachProvider('RFC-359 W12 resource package provider commit', (harness: P
     } {
       const db = harness.db
       const provider = composePostgresqlResourcePackageProvider({
+        accounts: createAccountDirectoryReads,
         ...standaloneResourcePackageProviderSelections({
           db: db,
           appHome: appHome,

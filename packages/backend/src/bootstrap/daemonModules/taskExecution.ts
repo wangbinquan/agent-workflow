@@ -128,7 +128,11 @@ export interface DaemonTaskExecutionInput<P extends DatabaseProvider = DatabaseP
   readonly taskLaunchConfiguration: ReturnType<typeof composeTaskLaunchConfiguration>
   readonly core: Pick<
     DaemonProviderCore,
-    'identityAccess' | 'runtimeRegistry' | 'repositoryWorkspaceStore' | 'daemonActor'
+    | 'identityAccess'
+    | 'runtimeRegistry'
+    | 'repositoryWorkspaceStore'
+    | 'daemonActor'
+    | 'accountReads'
   >
   readonly observation: Pick<
     DaemonObservationModules,
@@ -466,7 +470,8 @@ export function composeDaemonTaskExecutionModules<P extends DatabaseProvider>(
           closure.taskExecutionParticipants.createTaskClarifyDirectivePersistence(db),
         ),
       ),
-      reviewers: composeTaskReviewersPort(collaboration),
+      // RFC-659: the reviewer configuration reads the reviewers' accounts through identity-access on the root handle.
+      reviewers: composeTaskReviewersPort(collaboration, core.accountReads(db)),
       taskMembership: composeTaskMembershipOperations(
         db,
         closure.taskRolePolicy,
