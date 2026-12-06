@@ -56,6 +56,7 @@ function fixture(
     humanGateOpen: composeHumanGateOpenParticipantFactory(),
     historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
     collaborationReads: o2Ports(db).collaborationReads,
+    activeUsers: o2Ports(db).memberAdmission.activeUsers,
   }).recoveryAdministration
   const identity = composeIdentityAccess(db)
   const calls = {

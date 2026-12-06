@@ -283,6 +283,7 @@ function operations(harness: ProviderHarness, calls: ChildCalls): TaskRouteOpera
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
         collaborationReads: o2Ports(db).collaborationReads,
+        activeUsers: o2Ports(db).memberAdmission.activeUsers,
       }),
       children: {
         async resume(input: { taskId: string }) {

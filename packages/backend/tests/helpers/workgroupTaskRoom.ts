@@ -16,6 +16,7 @@ import type { WorkgroupTaskRoomDynamicWorkflowOperations } from '@/modules/resou
 import type { WorkgroupTaskRoomContinuationDriver } from '@/modules/resource-catalog/infrastructure/workgroupTaskRoom'
 import type { WorkgroupTaskRoomModule } from '@/modules/resource-catalog/application/workgroups/taskRoomContracts'
 import { composeWorkgroupTaskRoomTaskParticipantFactory } from '@/modules/task-execution/composition/workgroupTaskRoomTask'
+import { TEST_MEMBER_ADMISSION } from './memberAdmission'
 
 export interface TestWorkgroupTaskRoomOptions {
   /** 收广播事件；不传就丢弃。 */
@@ -37,6 +38,7 @@ export function composeTestWorkgroupTaskRoom(
   return composeWorkgroupTaskRoom({
     db,
     taskParticipantFactory: composeWorkgroupTaskRoomTaskParticipantFactory({
+      seedMembers: TEST_MEMBER_ADMISSION.seedMembers,
       collaboration: composeWorkgroupTaskRoomClarifyParticipantFactory(taskExecutionParticipants),
     }),
     activeUsers: {

@@ -175,6 +175,7 @@ describeEachProvider(
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
           collaborationReads: o2Ports(h.db).collaborationReads,
+          activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
         }).recoveryAdministration,
         scope: { taskId: h.taskId },
       })
@@ -196,6 +197,7 @@ describeEachProvider(
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
           collaborationReads: o2Ports(h.db).collaborationReads,
+          activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
         }).recoveryAdministration,
         scope: { taskId: h.taskId },
       })
@@ -230,6 +232,7 @@ describeEachProvider(
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
           collaborationReads: o2Ports(h.db).collaborationReads,
+          activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
         }).recoveryAdministration,
         scope: { taskId: h.taskId },
         now: () => t0,
@@ -250,6 +253,7 @@ describeEachProvider(
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
           collaborationReads: o2Ports(h.db).collaborationReads,
+          activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
         }).recoveryAdministration,
         scope: { taskId: h.taskId },
         now: () => t0 + 23 * HOUR_MS,
@@ -269,6 +273,7 @@ describeEachProvider(
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
           collaborationReads: o2Ports(h.db).collaborationReads,
+          activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
         }).recoveryAdministration,
         scope: { taskId: h.taskId },
         now: () => t0 + 25 * HOUR_MS,
@@ -289,6 +294,7 @@ describeEachProvider(
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
           collaborationReads: o2Ports(h.db).collaborationReads,
+          activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
         }).recoveryAdministration,
         scope: { taskId: h.taskId },
         now: () => t0 + 48 * HOUR_MS,
@@ -314,6 +320,7 @@ describeEachProvider(
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
           collaborationReads: o2Ports(h.db).collaborationReads,
+          activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
         }).recoveryAdministration,
         scope: { taskId: h.taskId },
       })
@@ -330,6 +337,7 @@ describeEachProvider(
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
           collaborationReads: o2Ports(h.db).collaborationReads,
+          activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
         }).recoveryAdministration,
         scope: { taskId: h.taskId },
       })
@@ -367,6 +375,7 @@ describeEachProvider(
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
           collaborationReads: o2Ports(h.db).collaborationReads,
+          activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
         }).recoveryAdministration,
         scope: { taskId: h.taskId },
       })
@@ -388,6 +397,7 @@ describeEachProvider(
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
           collaborationReads: o2Ports(h.db).collaborationReads,
+          activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
         }).recoveryAdministration,
         scope: { taskId: h.taskId },
       })
@@ -406,6 +416,7 @@ describeEachProvider(
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
           collaborationReads: o2Ports(h.db).collaborationReads,
+          activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
         }).recoveryAdministration,
         scope: { taskId: h.taskId },
       })
@@ -423,6 +434,7 @@ describeEachProvider(
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
           collaborationReads: o2Ports(h.db).collaborationReads,
+          activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
         }).recoveryAdministration,
         scope: { taskId: h.taskId },
       })
@@ -434,6 +446,7 @@ describeEachProvider(
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
           collaborationReads: o2Ports(h.db).collaborationReads,
+          activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
         }).recoveryAdministration,
         scope: { taskId: h.taskId },
       })

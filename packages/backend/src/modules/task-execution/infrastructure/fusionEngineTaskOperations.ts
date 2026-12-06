@@ -16,11 +16,12 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { layoutBuiltinWorkflowSnapshotJson } from '../domain/builtinWorkflowLayout'
 import { ConflictError, ValidationError } from '@/platform/errors/domainErrors'
-import { and, eq, inArray } from 'drizzle-orm'
+import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import type { TaskDriveCoordinator } from '../application/drive/taskDriveTypes'
 import { sha256Hex } from '../domain/digest'
 import type { TaskCancellationCommand } from '../application/ports/taskCancellationCommand'
+import type { TaskMemberAdmissionPorts } from '../application/ports/taskMemberAdmission'
 import { launchInFusionWorkspace, releaseFusionWorkspace } from './fusionWorkspaceLaunch'
 import { createTaskCreationParticipantInTx } from './taskCreationParticipant'
 import { appendTaskCreatedCommittedEvent } from './taskLifecycleCommittedEvents'
@@ -34,19 +35,18 @@ export interface FusionEngineTaskDependencies {
   readonly coordinator: TaskDriveCoordinator
   readonly cancellation: TaskCancellationCommand
   readonly workspaces: FusionWorkspaceEffects
+  /** RFC-658: identity-access's active-user read and collaboration's member rows (bootstrap hands them over). */
+  readonly memberAdmission: TaskMemberAdmissionPorts
 }
 
 async function validateCollaborators(
   db: PersistenceDb,
+  memberAdmission: TaskMemberAdmissionPorts,
   command: FusionEngineTaskLaunch,
 ): Promise<readonly string[]> {
   const userIds = [...new Set([command.ownerUserId, ...(command.collaboratorUserIds ?? [])])]
-  const { users } = tablesOf(db)
-  const active = await db
-    .select({ id: users.id })
-    .from(users)
-    .where(and(inArray(users.id, userIds), eq(users.status, 'active')))
-  const activeIds = new Set(active.map((row) => row.id))
+  // RFC-658: identity-access's account status read (before the launch transaction, as before).
+  const activeIds = new Set(await memberAdmission.activeUsers(db).activeUserIds(userIds))
   const invalid = userIds.filter((id) => !activeIds.has(id))
   if (invalid.length > 0) {
     throw new ValidationError(
@@ -75,7 +75,11 @@ async function insertFusionTask(
       `fusion workflow '${command.workflowId}' not found`,
     )
   }
-  const memberIds = await validateCollaborators(dependencies.db, command)
+  const memberIds = await validateCollaborators(
+    dependencies.db,
+    dependencies.memberAdmission,
+    command,
+  )
   const now = Date.now()
   const intentId = ulid()
   const eventRefs = await withSerializableTaskExecution(dependencies.db, async (tx) => {
@@ -86,7 +90,7 @@ async function insertFusionTask(
       baseCommit: workspace.baseCommit,
       ownerRef: command.taskId,
     })
-    const { taskCollaborators, taskExecutionIntents } = tablesOf(tx)
+    const { taskExecutionIntents } = tablesOf(tx)
     const { lineageSlotPathJson: slotPathJson } = await createTaskCreationParticipantInTx(
       tx,
     ).create({
@@ -143,7 +147,7 @@ async function insertFusionTask(
       ],
       nodePaths: [''],
     })
-    await tx.insert(taskCollaborators).values(
+    await dependencies.memberAdmission.seedMembers(tx).seed(
       memberIds.map((userId) => ({
         taskId: command.taskId,
         userId,

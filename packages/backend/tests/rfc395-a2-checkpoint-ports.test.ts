@@ -153,6 +153,7 @@ describeEachProvider('RFC-395 II-a A2 checkpoint list ports', (harness) => {
             humanGateOpen: composeHumanGateOpenParticipantFactory(),
             historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
             collaborationReads: o2Ports(harness.db).collaborationReads,
+            activeUsers: o2Ports(harness.db).memberAdmission.activeUsers,
           }),
         }),
         emptyTreeRun,

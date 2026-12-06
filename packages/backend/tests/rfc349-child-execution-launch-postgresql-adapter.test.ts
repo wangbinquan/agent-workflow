@@ -44,6 +44,7 @@ import { attachAfterCommitEventPump } from '@/platform/events/committed/runtime'
 import type { MaterializedSpace } from '@/modules/source-control/infrastructure/workspaceMaterializer'
 import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { TEST_MEMBER_ADMISSION } from './helpers/memberAdmission'
 
 // RFC-537: a test's pump rides on the database it publishes on; every attached pump is released after the test.
 const pumpReleases: Array<() => void> = []
@@ -205,6 +206,7 @@ describeEachProvider('RFC-349 child execution launch commit boundary', (harness)
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(fixture.db).historyRestrictions,
         collaborationReads: o2Ports(fixture.db).collaborationReads,
+        activeUsers: o2Ports(fixture.db).memberAdmission.activeUsers,
       })
       const executionModule = createProviderTaskExecutionModule({
         daemonGeneration: 'daemon-child-test',
@@ -222,6 +224,7 @@ describeEachProvider('RFC-349 child execution launch commit boundary', (harness)
         },
       }
       const dependencies: ChildExecutionLaunchDependencies = {
+        memberAdmission: TEST_MEMBER_ADMISSION,
         db: fixture.db,
         createWorkflowExecutionQueries,
         persistence,
@@ -379,4 +382,147 @@ describeEachProvider('RFC-349 child execution launch commit boundary', (harness)
       ).toHaveLength(1)
       expect((await fixture.db.select().from(committedEvents)).length).toBeGreaterThan(0)
     })
+
+  // RFC-658 implementation gate: the member check refuses an inactive member with the original code and message, inside
+  // the mint transaction, before any child row is written (no other test reaches this branch).
+  test('refuses an inactive parent owner before any child row (invalid-collaborator)', async () => {
+    const fixture = { db: harness.db }
+    inheritedSpace.cleanup.state = 'owned'
+    const snapshot = JSON.stringify({ $schema_version: 2, inputs: [], nodes: [], edges: [] })
+    const { users, taskCollaborators, taskExecutionIntents } = tablesOf(fixture.db)
+    await insertOne(fixture.db, users, {
+      id: actor.user.id,
+      username: 'owner',
+      displayName: 'Owner',
+      role: 'user',
+      status: 'disabled',
+      createdAt: 1,
+      updatedAt: 1,
+    })
+    await workflowFixture(fixture.db, { id: 'child-workflow', name: 'Child', definition: snapshot })
+    await taskFixture(fixture.db, {
+      id: 'parent-task',
+      name: 'Parent',
+      workflowId: 'child-workflow',
+      workflowSnapshot: snapshot,
+      workflowVersion: 1,
+      repoPath: '/repo',
+      worktreePath: '/workspace/parent',
+      baseBranch: 'main',
+      branch: 'parent',
+      status: 'running',
+      inputs: '{}',
+      startedAt: 1,
+      ownerUserId: actor.user.id,
+      launchOrigin: 'manual',
+      catalogVisibility: 'public',
+      rootTaskId: 'parent-task',
+      executionLineageId: 'lineage-1',
+      invocationDepth: 0,
+      lineageSlotPathJson: JSON.stringify([
+        { stableNodeKey: 'task-root', frozenOccurrenceKey: 'parent-task', workflowRevision: 1 },
+      ]),
+    })
+    await nodeRunFixture(fixture.db, {
+      id: 'parent-run',
+      taskId: 'parent-task',
+      nodeId: 'call-node',
+      status: 'running',
+      retryIndex: 0,
+      iteration: 0,
+      startedAt: 1,
+      childTaskId: 'child-task',
+      continuationSlotKey: 'call:node-1',
+      operationGeneration: 2,
+    })
+    const persistence = createTaskExecutionPersistence(fixture.db, {
+      workspacePresence: createFileWorkspacePresenceQueries(),
+      terminalWorkspacePrune: neverPruneTerminalWorkspaces,
+      humanGateOpen: composeHumanGateOpenParticipantFactory(),
+      historyRestrictions: epoch2RuntimeTestPorts(fixture.db).historyRestrictions,
+      collaborationReads: o2Ports(fixture.db).collaborationReads,
+      activeUsers: o2Ports(fixture.db).memberAdmission.activeUsers,
+    })
+    const executionModule = createProviderTaskExecutionModule({
+      daemonGeneration: 'daemon-child-refusal-test',
+      persistence,
+    })
+    const schedulerDriver: SchedulerDriverPort = {
+      async drive() {},
+      async cancelChild() {},
+      async resumeChild() {},
+      isTaskActive() {
+        return false
+      },
+    }
+    const launcher = createChildExecutionLaunchOperations({
+      memberAdmission: TEST_MEMBER_ADMISSION,
+      db: fixture.db,
+      createWorkflowExecutionQueries,
+      persistence,
+      coordinatorFactory: testDriveFactory(
+        fixture.db,
+        createTaskDriverLifecyclePort({
+          db: fixture.db,
+          module: executionModule,
+          claim: (intentId) => executionModule.claimPersisted({ intentId }),
+          persistence,
+          log: logger(),
+          async finalizeWorkspace() {},
+        }),
+      ),
+      workgroup: {
+        async loadExistingAgentIds() {
+          throw new Error('workgroup resources are not used by workflow launch')
+        },
+        integrity: {
+          [agentLaunchResourceIntegrityParticipantBrand]:
+            'agent-launch-resource-integrity-participant',
+          async assertUsable() {
+            throw new Error('workgroup resources are not used by workflow launch')
+          },
+        },
+      },
+      id: () => 'intent-child',
+      now: () => 1_700_000_000_000,
+    })
+    const definition = WorkflowDefinitionSchema.parse({
+      $schema_version: 2,
+      inputs: [{ kind: 'text', key: 'input', label: 'Input' }],
+      nodes: [],
+      edges: [],
+    })
+    await expect(
+      launcher.launchWorkflow({
+        actor,
+        parentTaskId: 'parent-task',
+        parentNodeRunId: 'parent-run',
+        invocationDepth: 1,
+        materializedSpace: inheritedSpace,
+        runtime: { runConfig: { appHome: '/app-home' }, actorUserId: actor.user.id },
+        schedulerDriver,
+        workflowId: 'child-workflow',
+        frozenWorkflowVersion: 7,
+        payload: childTask,
+        frozenSnapshotJson: JSON.stringify(definition),
+        refClosureJson: null,
+      }),
+    ).rejects.toMatchObject({
+      code: 'invalid-collaborator',
+      message: "referenced user 'owner-1' is not active",
+    })
+    expect(await readTaskFixtures(fixture.db, { id: 'child-task' })).toEqual([])
+    expect(
+      await fixture.db
+        .select()
+        .from(taskCollaborators)
+        .where(eq(taskCollaborators.taskId, 'child-task')),
+    ).toEqual([])
+    expect(
+      await fixture.db
+        .select()
+        .from(taskExecutionIntents)
+        .where(eq(taskExecutionIntents.taskId, 'child-task')),
+    ).toEqual([])
+  })
 })

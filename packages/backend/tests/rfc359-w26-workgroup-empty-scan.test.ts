@@ -37,6 +37,7 @@ import {
 } from './helpers/model'
 import type { RecordedStatement } from './helpers/statementRecorder'
 import { persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { TEST_MEMBER_ADMISSION } from './helpers/memberAdmission'
 
 // RFC-374: the participant's two node-run projections also carry `seq` (outside the probe).
 // RFC-395 I-b: one session table destructuring now serves the whole write transaction.
@@ -48,7 +49,10 @@ import { persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 // still appended in the same transaction).
 // RFC-633: queues an after-commit statistics fact-change hint on workgroup participant writes (outside the probe; the
 // listActive FROM probe and transaction snapshot semantics remain unchanged).
-const ORIGINAL_SOURCE_HASH = 'da3074d4f06fa5bcd88ac573e8a9b3f7bd1085b28354f27b5e31b04048401932'
+// RFC-658: replaceConfig adds the room's human members through collaboration's member participant, bound to the same
+// transaction (outside the probe; the insert that skips rows already present is unchanged); the participant parameter is
+// named `membership` (RFC-658 naming: `members` stays for RFC-654's membership facts).
+const ORIGINAL_SOURCE_HASH = '1f22f6d6af96ec7fe4ac4b15ecfe5b1f822deeac1d46c74cf4fb0de85428000f'
 const SOURCE_PATH = resolve(
   import.meta.dir,
   '../src/modules/task-execution/infrastructure/workgroupTaskRoomTaskParticipant.ts',
@@ -228,6 +232,7 @@ async function setWorkgroupSubject(
 }
 
 const factory = composeWorkgroupTaskRoomTaskParticipantFactory({
+  seedMembers: TEST_MEMBER_ADMISSION.seedMembers,
   collaboration: composeWorkgroupTaskRoomClarifyParticipantFactory(taskExecutionParticipants),
 })
 

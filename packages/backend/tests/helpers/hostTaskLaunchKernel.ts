@@ -24,6 +24,7 @@ import {
 } from './legacyTaskDrive'
 import { createRootTaskLaunchKernelPorts } from '@/modules/task-execution/composition/taskRouteLaunch'
 import { createFileWorkspaceUploadContentFactory } from '@/modules/source-control/composition'
+import { TEST_MEMBER_ADMISSION } from './memberAdmission'
 
 export function createTestHostTaskLaunchKernel(input: {
   readonly humanGateOpen: Parameters<typeof createTestTaskDriveCoordinator>[0]['humanGateOpen']
@@ -67,6 +68,7 @@ export function createTestHostTaskLaunchKernel(input: {
   // fixture retains its explicit completion mode without a test-only production wrapper.
   return createRootTaskLaunchKernel({
     ...createRootTaskLaunchKernelPorts({
+      memberAdmission: TEST_MEMBER_ADMISSION,
       workspaceUploads: createFileWorkspaceUploadContentFactory(),
       inputFiles: null,
       db: input.db,

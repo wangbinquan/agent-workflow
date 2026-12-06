@@ -43,6 +43,7 @@ import { createFileWorkspacePresenceQueries } from '@/modules/source-control/com
 import { awaitTaskDriverIdle } from './helpers/taskDriverLifecycle'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { TEST_MEMBER_ADMISSION } from './helpers/memberAdmission'
 
 const homes: string[] = []
 afterEach(() => {
@@ -210,6 +211,7 @@ describeEachProvider('RFC-370 selected task caller and repository budget closure
       settled = false
     const effects = createFileFusionWorkspaceEffects({ appHome })
     const launch = createFusionEngineTaskOperations({
+      memberAdmission: TEST_MEMBER_ADMISSION,
       db: harness.db,
       createWorkflowExecutionQueries,
       workspaces: {
@@ -453,6 +455,7 @@ describeEachProvider('RFC-370 selected task caller and repository budget closure
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
       collaborationReads: o2Ports(harness.db).collaborationReads,
+      activeUsers: o2Ports(harness.db).memberAdmission.activeUsers,
     })
     await submitTaskContinuation(persistence.intents, {
       taskId,

@@ -56,6 +56,7 @@ function wrapperPorts(db: PersistenceDb, def = definition) {
     humanGateOpen: composeHumanGateOpenParticipantFactory(),
     historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
     collaborationReads: o2Ports(db).collaborationReads,
+    activeUsers: o2Ports(db).memberAdmission.activeUsers,
   })
   const state = {
     taskId: 'task',
@@ -101,6 +102,7 @@ describeEachProvider('RFC-395 II-a A3 sites-a decisions', (harness) => {
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
       collaborationReads: o2Ports(db).collaborationReads,
+      activeUsers: o2Ports(db).memberAdmission.activeUsers,
     })
     const read = () =>
       readPortRowAtFrame(persistence.nodeExecution, 'task', 'source', 'answer', {
@@ -129,6 +131,7 @@ describeEachProvider('RFC-395 II-a A3 sites-a decisions', (harness) => {
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
       collaborationReads: o2Ports(db).collaborationReads,
+      activeUsers: o2Ports(db).memberAdmission.activeUsers,
     }).nodeExecution.list({ taskId: 'task' })
     const frontier = await deriveFrontier(
       rows,
@@ -158,6 +161,7 @@ describeEachProvider('RFC-395 II-a A3 sites-a decisions', (harness) => {
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
       collaborationReads: o2Ports(db).collaborationReads,
+      activeUsers: o2Ports(db).memberAdmission.activeUsers,
     })
     const input = { taskId: 'task', nodeId: 'wrapper', containerRunId: null, iteration: 0 }
     expect((await persistence.wrapperRuns.findResumable(input))?.id).toBe('waiting')
@@ -187,6 +191,7 @@ describeEachProvider('RFC-395 II-a A3 sites-a decisions', (harness) => {
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
       collaborationReads: o2Ports(db).collaborationReads,
+      activeUsers: o2Ports(db).memberAdmission.activeUsers,
     }).nodeExecution.list({ taskId: 'task' })
     expect((await selectResumeRollbackTargets(rows)).map((row) => row.id)).toEqual([])
   })
@@ -324,6 +329,7 @@ describeEachProvider('RFC-395 II-a A3 sites-a decisions', (harness) => {
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
       collaborationReads: o2Ports(db).collaborationReads,
+      activeUsers: o2Ports(db).memberAdmission.activeUsers,
     })
     const frontier = async (released = new Set<string>()) =>
       deriveFrontier(
@@ -379,6 +385,7 @@ describeEachProvider('RFC-395 II-a A3 sites-a decisions', (harness) => {
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
       collaborationReads: o2Ports(db).collaborationReads,
+      activeUsers: o2Ports(db).memberAdmission.activeUsers,
     })
     const rows = await persistence.nodeExecution.list({
       taskId: 'task',

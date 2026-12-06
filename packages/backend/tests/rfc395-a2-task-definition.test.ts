@@ -33,6 +33,7 @@ import {
 } from '@/modules/task-execution/infrastructure/taskWorkgroupConfig'
 import { createWorkgroupHostLedgerParticipantInTx } from '@/modules/task-execution/infrastructure/workgroupHostLedgerParticipant'
 import { createWorkgroupTaskRoomTaskParticipantInTx } from '@/modules/task-execution/infrastructure/workgroupTaskRoomTaskParticipant'
+import { TEST_MEMBER_ADMISSION } from './helpers/memberAdmission'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 
 import { insertOne } from '@/platform/persistence/singleInsert'
@@ -339,7 +340,11 @@ describeEachProvider('RFC-395 II-a A2 definition writer and workgroup read port'
     const { taskId } = await seed({ workgroupId: 'group', workgroupConfigJson: oldBytes })
     const before = await readConfig(harness.db, taskId)
     const result = await harness.session.transaction((tx) =>
-      createWorkgroupTaskRoomTaskParticipantInTx(tx, clarify).replaceConfig({
+      createWorkgroupTaskRoomTaskParticipantInTx(
+        tx,
+        clarify,
+        TEST_MEMBER_ADMISSION.seedMembers(tx),
+      ).replaceConfig({
         taskId,
         expectedConfigJson: oldBytes,
         nextConfigJson: nextBytes,
@@ -366,7 +371,11 @@ describeEachProvider('RFC-395 II-a A2 definition writer and workgroup read port'
     const { taskId } = await seed({ workgroupId: 'group', workgroupConfigJson: bytes })
     const before = await readTaskFixtures(harness.db, { id: taskId })
     const result = await harness.session.transaction((tx) =>
-      createWorkgroupTaskRoomTaskParticipantInTx(tx, clarify).replaceConfig({
+      createWorkgroupTaskRoomTaskParticipantInTx(
+        tx,
+        clarify,
+        TEST_MEMBER_ADMISSION.seedMembers(tx),
+      ).replaceConfig({
         taskId,
         expectedConfigJson: JSON.stringify(config),
         nextConfigJson: '{}',
@@ -421,7 +430,11 @@ describeEachProvider('RFC-395 II-a A2 definition writer and workgroup read port'
       },
     }
     const result = await harness.session.transaction((tx) =>
-      createWorkgroupTaskRoomTaskParticipantInTx(tx, clarify).continueTask(input),
+      createWorkgroupTaskRoomTaskParticipantInTx(
+        tx,
+        clarify,
+        TEST_MEMBER_ADMISSION.seedMembers(tx),
+      ).continueTask(input),
     )
     expect(result).not.toBeNull()
     expect(result?.closedHolderIds).toEqual([runId])
@@ -443,7 +456,11 @@ describeEachProvider('RFC-395 II-a A2 definition writer and workgroup read port'
     ).toEqual([{ kind: 'gate-continuation' }])
     expect(
       await harness.session.transaction((tx) =>
-        createWorkgroupTaskRoomTaskParticipantInTx(tx, clarify).continueTask(input),
+        createWorkgroupTaskRoomTaskParticipantInTx(
+          tx,
+          clarify,
+          TEST_MEMBER_ADMISSION.seedMembers(tx),
+        ).continueTask(input),
       ),
     ).toBeNull()
   })
@@ -611,8 +628,13 @@ describeEachProvider('RFC-395 II-a A2 definition writer and workgroup read port'
     ).toEqual(expected)
     await harness.session.transaction(async (tx) => {
       expect(
-        (await createWorkgroupTaskRoomTaskParticipantInTx(tx, clarify).load(taskId))
-          ?.workgroupConfig,
+        (
+          await createWorkgroupTaskRoomTaskParticipantInTx(
+            tx,
+            clarify,
+            TEST_MEMBER_ADMISSION.seedMembers(tx),
+          ).load(taskId)
+        )?.workgroupConfig,
       ).toEqual(expected)
       expect(
         (await createWorkgroupHostLedgerParticipantInTx(tx, clarify).load(taskId))?.workgroupConfig,

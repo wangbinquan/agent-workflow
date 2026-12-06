@@ -168,6 +168,7 @@ export function composeTestTaskDriveFactory(input: {
       humanGateOpen: input.humanGateOpen,
       historyRestrictions: input.historyRestrictions,
       collaborationReads: o2Ports(input.deps.db).collaborationReads,
+      activeUsers: o2Ports(input.deps.db).memberAdmission.activeUsers,
       workspacePresence: input.deps.workspacePresence ?? createFileWorkspacePresenceQueries(),
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,
     })

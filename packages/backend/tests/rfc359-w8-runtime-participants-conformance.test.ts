@@ -126,6 +126,7 @@ import {
 } from './helpers/eachProviderTaskExecution'
 import { DW_ORCHESTRATOR_NODE_ID } from '@/modules/task-execution/domain/dynamicWorkflowOrchestrator'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { TEST_MEMBER_ADMISSION } from './helpers/memberAdmission'
 
 const INFRASTRUCTURE = resolve(
   import.meta.dir,
@@ -180,6 +181,7 @@ function sharedInput(
   'taskDagCollaboration' | 'processConcurrencyScope' | 'log'
 > {
   return {
+    memberAdmission: TEST_MEMBER_ADMISSION,
     executionPermits: testExecutionPermits,
     createWorkflowExecutionQueries,
     // RFC-533: the session's child-task budget is a direct dependency the factory only hands on.
@@ -209,6 +211,7 @@ function sharedInput(
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
       collaborationReads: o2Ports(db).collaborationReads,
+      activeUsers: o2Ports(db).memberAdmission.activeUsers,
     }),
     runtimeSessionLeases: createRuntimeSessionLeaseOperations(db),
     memoryInjectionQueries: sqliteMemoryInjectionQueries(db as unknown as DbClient),

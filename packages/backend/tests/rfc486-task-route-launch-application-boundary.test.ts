@@ -184,10 +184,12 @@ describe('RFC-486 ② 准入适配器：一个事务、原次序', () => {
     const order = [
       'await guard?.verifyCanCommit()',
       'guard?.assertCanCommit()',
-      'await activeTaskMembers(tx, {',
+      // RFC-658: the check and the member rows go through the owners' ports, in the same places.
+      // (the call wraps over lines; its argument line is the marker)
+      'dependencies.memberAdmission.activeUsers,',
       'await preparedWorkspace.admit(tx)',
       'createTaskCreationParticipantInTx(',
-      '.insert(taskCollaborators)',
+      'await dependencies.memberAdmission.seedMembers(tx).seed(',
       'await insertOne(tx, taskExecutionIntents, {',
       '.update(workgroupTaskState)',
       'return await appendTaskCreatedCommittedEvent(tx, {',

@@ -237,6 +237,7 @@ describeEachProvider('RFC-370 Task startup inventory stream', (harness) => {
               humanGateOpen: composeHumanGateOpenParticipantFactory(),
               historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
               collaborationReads: o2Ports(db).collaborationReads,
+              activeUsers: o2Ports(db).memberAdmission.activeUsers,
             }),
             observationInvocations: composeRunObservationCalls(db),
             memoryInjectionQueries: sqliteMemoryInjectionQueries(db),

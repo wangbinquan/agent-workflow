@@ -112,6 +112,7 @@ describeEachProvider('RFC-370 hosted boot recovery hands remote work off', (harn
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
       collaborationReads: o2Ports(db).collaborationReads,
+      activeUsers: o2Ports(db).memberAdmission.activeUsers,
     })
     await persistence.intents.submit({
       intentId: 'intent',

@@ -1,11 +1,14 @@
-## 2026-12-05 RFC-658 启动时的成员种子与活跃用户校验改经 owner（Draft；`design/RFC-658-launch-members-active-users-batch5/`）
+## 2026-12-05 RFC-658 启动时的成员种子与活跃用户校验改经 owner（In Progress：设计门、集中验证与实现门已过，待 CI；`design/RFC-658-launch-members-active-users-batch5/`）
 
 - **来由**：RFC-294 S17 第五批（分批表见 RFC-654 design 附录 A）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
-- **范围**（design §0）：task-execution 的根任务准入、子任务启动、融合引擎任务与恢复判定读 identity-access 的 `users`（4 条，活跃用户校验）；三个启动路径与工作组任务房参与者
-  在启动事务里插 collaboration 的 `taskCollaborators`（4 条，成员种子）；恢复判定读成员（1 条）。改为 identity-access 的活跃用户读（事务内调用用事务内形状）、collaboration 的
-  事务内成员种子参与者（同 RFC-476 的删除参与者）与 RFC-654 的成员端口。
+- **范围**（design §0）：task-execution 的根任务准入、子任务启动、融合引擎任务与恢复判定读 identity-access 的 `users`（4 条，活跃用户校验）；三个启动路径在启动事务里插
+  collaboration 的 `taskCollaborators`（3 条，成员种子）、工作组任务房给运行中的任务加成员（1 条，跳过已有行）；恢复判定读成员（1 条）。改为 identity-access 的按句柄活跃用户读
+  （系统用户算活跃，事务里调用就交事务句柄）、collaboration 的事务内成员参与者（`seed` / `addCollaborators`，同 RFC-476 的删除参与者）与 RFC-654 的成员端口。
 - **预期计数**：模块 JSON 账本 80 → 71，其余不升。
-- **接手须知**：设计门未跑。
+- **设计门**：无阻断；5 应修（根任务准入也在事务里读、“活跃”含系统用户、任务房插入跳过已有行、恢复到 identity-access 的路、六处既有锁随改）与小项全部采纳（design §6）。
+- **集中验证**：tsgo、eslint、prettier 无新告警；482 个用例文件 SQLite 4,335 例，3 败由本次改名引起（单行文本锁遇折行、任务房整文件哈希），已改并复验；架构报告各门集合不变。
+- **实现门**：无阻断；PostgreSQL 17 上 53 个文件 965 例与补丁 38 例全过；补根 / 子任务拒绝非活跃成员与恢复不计 owner 行的用例（design §8）。
+- **接手须知**：其后 S17 第六批（identity-access 用户目录被其他模块直读，12 条）。
 ## 2026-12-05 RFC-657 蒸馏来源、成员探查与已提交事件读改经 owner（Done；`cc1c1a886`；`design/RFC-657-distill-membership-event-reads-batch4/`）
 
 - **来由**：RFC-294 S17 第四批（分批表见 RFC-654 design 附录 A）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。

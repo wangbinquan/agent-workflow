@@ -53,6 +53,7 @@ import { describeEachProvider, resolveTestProviders } from './helpers/eachProvid
 import { remoteUrlFor, startGitHttpRemote, stopGitHttpRemote } from './helpers/gitHttpRemote'
 import { createFileWorkspaceUploadContentFactory } from '@/modules/source-control/composition'
 import { createTestDb } from './helpers/testDatabase'
+import { TEST_MEMBER_ADMISSION } from './helpers/memberAdmission'
 
 let sharedRepoRoot = ''
 let sharedBareRepo = ''
@@ -196,6 +197,7 @@ function registerAdmissionSuite(
       function kernel(rollback = false, inspect?: (path: string, taskId: string) => Promise<void>) {
         return createRootTaskLaunchKernel({
           ...createRootTaskLaunchKernelPorts({
+            memberAdmission: TEST_MEMBER_ADMISSION,
             workspaceUploads: createFileWorkspaceUploadContentFactory(),
             inputFiles: null,
             db: env.db,

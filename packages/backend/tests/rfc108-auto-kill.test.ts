@@ -76,6 +76,7 @@ describeEachProvider('RFC-108 T20 — heartbeat-kill loop', (harness) => {
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
       collaborationReads: o2Ports(db).collaborationReads,
+      activeUsers: o2Ports(db).memberAdmission.activeUsers,
     }).recoveryAdministration
     const res = await runHeartbeatKillOnce({
       operations,
@@ -100,6 +101,7 @@ describeEachProvider('RFC-108 T20 — heartbeat-kill loop', (harness) => {
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
       collaborationReads: o2Ports(db).collaborationReads,
+      activeUsers: o2Ports(db).memberAdmission.activeUsers,
     }).recoveryAdministration
     let queried = false
     const res = await runHeartbeatKillOnce({
@@ -125,6 +127,7 @@ describeEachProvider('RFC-108 T20 — heartbeat-kill loop', (harness) => {
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
       collaborationReads: o2Ports(db).collaborationReads,
+      activeUsers: o2Ports(db).memberAdmission.activeUsers,
     }).recoveryAdministration
     for (let i = 0; i < 4; i++) {
       await recordAutoRecoveryAttempt(operations, taskId, BREAKER, 1000)
@@ -149,6 +152,7 @@ describeEachProvider('RFC-108 T20 — heartbeat-kill loop', (harness) => {
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
       collaborationReads: o2Ports(db).collaborationReads,
+      activeUsers: o2Ports(db).memberAdmission.activeUsers,
     }).recoveryAdministration
     const res = await runHeartbeatKillOnce({
       operations,
@@ -197,6 +201,7 @@ describeEachProvider('RFC-108 T20 — findStalledRunningChildren query', (harnes
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
         collaborationReads: o2Ports(db).collaborationReads,
+        activeUsers: o2Ports(db).memberAdmission.activeUsers,
       }).recoveryAdministration,
       stallMs,
       now,

@@ -78,6 +78,7 @@ async function claimTree(db: PersistenceDb, rootTaskId: string, cleanupPlanJson:
     humanGateOpen: composeHumanGateOpenParticipantFactory(),
     historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
     collaborationReads: o2Ports(db).collaborationReads,
+    activeUsers: o2Ports(db).memberAdmission.activeUsers,
   })
   const members = await persistence.terminalMaintenance.snapshotTree(rootTaskId)
   const claim = await persistence.terminalMaintenance.claim({

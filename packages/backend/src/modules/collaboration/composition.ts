@@ -174,6 +174,8 @@ export function composeGateContinuationSupport(
 export { composeTaskReviewersPort } from './application/adapters/task-execution-adapter'
 // RFC-481: bootstrap composes Task Execution's deletion with collaboration's in-transaction half (was public/participants).
 export { createTaskDeletionCollaborationParticipantInTx } from './infrastructure/taskDeletionParticipant'
+// RFC-658: the member rows Task Execution's launches and workgroup task room write, per transaction (bootstrap binds it).
+export { createTaskMembershipSeedParticipantInTx } from './infrastructure/taskMembershipSeedParticipant'
 
 export function composeHumanGateOpenParticipantFactory() {
   return bindHumanGateOpenParticipantFactory(createHumanGateOpenParticipantScope)

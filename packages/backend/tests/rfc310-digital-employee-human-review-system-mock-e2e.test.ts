@@ -331,6 +331,7 @@ describe('RFC-310 human-reviewed digital employee TaskEngine system mock E2E', (
             humanGateOpen: composeHumanGateOpenParticipantFactory(),
             historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
             collaborationReads: o2Ports(db).collaborationReads,
+            activeUsers: o2Ports(db).memberAdmission.activeUsers,
           }),
           completionMode: 'await-settle',
         }),

@@ -26,6 +26,7 @@ import { createEachProviderTaskExecution } from './eachProviderTaskExecution'
 import { remoteUrlFor } from './gitHttpRemote'
 import { repoGroupNodesFromAttachments } from './repoGroupFixture'
 import { createRootTaskLaunchKernelPorts } from '@/modules/task-execution/composition/taskRouteLaunch'
+import { TEST_MEMBER_ADMISSION } from './memberAdmission'
 
 export async function workspaceGit(cwd: string, args: string[]): Promise<string> {
   const result = await runGit(cwd, args)
@@ -161,6 +162,7 @@ export async function singleMemberWorkspaceFixture(
   const submitted: string[] = []
   const kernel = createRootTaskLaunchKernel({
     ...createRootTaskLaunchKernelPorts({
+      memberAdmission: TEST_MEMBER_ADMISSION,
       workspaceUploads: createFileWorkspaceUploadContentFactory(),
       inputFiles: null,
       db,

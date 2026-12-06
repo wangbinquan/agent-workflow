@@ -35,6 +35,7 @@ import { composeTaskExecutionResourceBinding } from '@/modules/resource-catalog/
 import { taskExecutionResourceDependencies } from '@/bootstrap/taskExecutionResourceDependencies'
 import { createFileWorkspaceUploadContentFactory } from '@/modules/source-control/composition'
 import { persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { TEST_MEMBER_ADMISSION } from '../helpers/memberAdmission'
 
 interface Input {
   root: string
@@ -171,6 +172,7 @@ try {
   }
   const kernel = createRootTaskLaunchKernel({
     ...createRootTaskLaunchKernelPorts({
+      memberAdmission: TEST_MEMBER_ADMISSION,
       workspaceUploads: createFileWorkspaceUploadContentFactory(),
       inputFiles: null,
       db,

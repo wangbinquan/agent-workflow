@@ -27,7 +27,9 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
   composeTaskCollaborationReads,
   composeHumanGateOpenParticipantFactory,
+  createTaskMembershipSeedParticipantInTx,
 } from '@/modules/collaboration/composition'
+import { createActiveUserReads } from '@/modules/identity-access/composition/activeUserReads'
 import {
   composeReviewUpstreamAgents,
   composeCollaborationTaskRolePolicy,
@@ -60,6 +62,12 @@ export function composeCrossContextClosure(
     // RFC-649: task membership is composed by its only consumer (the daemon's task routes), with the session's realtime
     // revalidation; the maintenance worker shares this closure and never changes membership.
     collaborationReads: composeTaskCollaborationReads(db, taskExecutionParticipants),
+    // RFC-658: identity-access's active-user read and collaboration's member rows, as factory references (each call site
+    // binds the handle it holds — the launches their transaction); the daemon's launches and both roots' recovery take them.
+    memberAdmission: Object.freeze({
+      activeUsers: createActiveUserReads,
+      seedMembers: createTaskMembershipSeedParticipantInTx,
+    }),
     upstreamAgents: composeReviewUpstreamAgents(db),
     taskLock: composeHumanGateTaskLockPort,
   }

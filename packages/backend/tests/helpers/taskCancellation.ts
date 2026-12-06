@@ -41,6 +41,7 @@ export function composeTaskCancellation(
     persistence: createTaskExecutionPersistence(db, {
       historyRestrictions,
       collaborationReads: o2Ports(db).collaborationReads,
+      activeUsers: o2Ports(db).memberAdmission.activeUsers,
       humanGateOpen,
       workspacePresence,
       terminalWorkspacePrune: neverPruneTerminalWorkspaces,

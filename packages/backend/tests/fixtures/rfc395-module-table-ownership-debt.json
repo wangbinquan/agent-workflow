@@ -465,62 +465,12 @@
     {
       "table": "taskCollaborators",
       "owner": "collaboration",
-      "file": "task-execution/infrastructure/childExecutionLaunchOperations.ts",
-      "module": "task-execution",
-      "tableId": "task_collaborators",
-      "kind": "other",
-      "why": "task-execution/infrastructure/childExecutionLaunchOperations.ts 仍依赖 task_collaborators；task-execution → collaboration 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-395 T11 task-execution/childExecutionLaunchOperations 边界任务：先由 RFC-294 设计门确认 collaboration 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
-    },
-    {
-      "table": "taskCollaborators",
-      "owner": "collaboration",
-      "file": "task-execution/infrastructure/fusionEngineTaskOperations.ts",
-      "module": "task-execution",
-      "tableId": "task_collaborators",
-      "kind": "other",
-      "why": "task-execution/infrastructure/fusionEngineTaskOperations.ts 仍依赖 task_collaborators；task-execution → collaboration 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-395 T11 task-execution/fusionEngineTaskOperations 边界任务：先由 RFC-294 设计门确认 collaboration 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
-    },
-    {
-      "table": "taskCollaborators",
-      "owner": "collaboration",
       "file": "task-execution/infrastructure/taskAuthorization.ts",
       "module": "task-execution",
       "tableId": "task_collaborators",
       "kind": "other",
       "why": "task-execution/infrastructure/taskAuthorization.ts 仍依赖 task_collaborators；task-execution → collaboration 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
       "removeWhen": "RFC-395 T11 task-execution/taskAuthorization 边界任务：先由 RFC-294 设计门确认 collaboration 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
-    },
-    {
-      "table": "taskCollaborators",
-      "owner": "collaboration",
-      "file": "task-execution/infrastructure/taskRecoveryOperations.ts",
-      "module": "task-execution",
-      "tableId": "task_collaborators",
-      "kind": "other",
-      "why": "task-execution/infrastructure/taskRecoveryOperations.ts 仍依赖 task_collaborators；task-execution → collaboration 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-395 T11 task-execution/taskRecoveryOperations 边界任务：先由 RFC-294 设计门确认 collaboration 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
-    },
-    {
-      "table": "taskCollaborators",
-      "owner": "collaboration",
-      "file": "task-execution/infrastructure/rootTaskAdmission.ts",
-      "module": "task-execution",
-      "tableId": "task_collaborators",
-      "kind": "other",
-      "why": "task-execution/infrastructure/rootTaskAdmission.ts 仍依赖 task_collaborators；task-execution → collaboration 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-395 T11 task-execution/rootTaskAdmission 边界任务：先由 RFC-294 设计门确认 collaboration 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
-    },
-    {
-      "table": "taskCollaborators",
-      "owner": "collaboration",
-      "file": "task-execution/infrastructure/workgroupTaskRoomTaskParticipant.ts",
-      "module": "task-execution",
-      "tableId": "task_collaborators",
-      "kind": "other",
-      "why": "task-execution/infrastructure/workgroupTaskRoomTaskParticipant.ts 仍依赖 task_collaborators；task-execution → collaboration 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-395 T11 task-execution/workgroupTaskRoomTaskParticipant 边界任务：先由 RFC-294 设计门确认 collaboration 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
     },
     {
       "table": "userPermissionGrants",
@@ -651,46 +601,6 @@
       "kind": "other",
       "why": "resource-catalog/infrastructure/workgroupMutationParticipant.ts 仍依赖 users（人类成员须为 active 用户）；RFC-401 A3b 把这处读从 workgroupRepository.ts 搬进唯一的 workgroup 写入参与者，债务身份不变（rfc317-table-ownership 的 CONTENT_DEBT_SUCCESSORS）。resource-catalog → identity-access 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
       "removeWhen": "RFC-395 T11 resource-catalog/workgroup 写入边界任务：先由 RFC-294 设计门确认 identity-access 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
-    },
-    {
-      "table": "users",
-      "owner": "identity-access",
-      "file": "task-execution/infrastructure/childExecutionLaunchOperations.ts",
-      "module": "task-execution",
-      "tableId": "users",
-      "kind": "other",
-      "why": "task-execution/infrastructure/childExecutionLaunchOperations.ts 的child 启动事务中的成员与归属复制仍使用 users；需要专用结果合同及事务/排序等价性用例，不能只把原始表行从 public 透出。",
-      "removeWhen": "RFC-395 T11 task-execution/childExecutionLaunchOperations 端口任务：在 identity-access 实现对应的 childExecutionLaunchOperations query/participant 并迁移该联合操作。"
-    },
-    {
-      "table": "users",
-      "owner": "identity-access",
-      "file": "task-execution/infrastructure/fusionEngineTaskOperations.ts",
-      "module": "task-execution",
-      "tableId": "users",
-      "kind": "other",
-      "why": "task-execution/infrastructure/fusionEngineTaskOperations.ts 的融合启动事务中的 owner 与成员建立仍使用 users；需要专用结果合同及事务/排序等价性用例，不能只把原始表行从 public 透出。",
-      "removeWhen": "RFC-395 T11 task-execution/fusionEngineTaskOperations 端口任务：在 identity-access 实现对应的 fusionEngineTaskOperations query/participant 并迁移该联合操作。"
-    },
-    {
-      "table": "users",
-      "owner": "identity-access",
-      "file": "task-execution/infrastructure/taskRecoveryOperations.ts",
-      "module": "task-execution",
-      "tableId": "users",
-      "kind": "other",
-      "why": "task-execution/infrastructure/taskRecoveryOperations.ts 的恢复事务中的人工门、成员、告警及用户投影仍使用 users；需要专用结果合同及事务/排序等价性用例，不能只把原始表行从 public 透出。",
-      "removeWhen": "RFC-395 T11 task-execution/taskRecoveryOperations 端口任务：在 identity-access 实现对应的 taskRecoveryOperations query/participant 并迁移该联合操作。"
-    },
-    {
-      "table": "users",
-      "owner": "identity-access",
-      "file": "task-execution/infrastructure/rootTaskAdmission.ts",
-      "module": "task-execution",
-      "tableId": "users",
-      "kind": "other",
-      "why": "task-execution/infrastructure/rootTaskAdmission.ts 的路由启动事务中的 owner 与成员建立仍使用 users；需要专用结果合同及事务/排序等价性用例，不能只把原始表行从 public 透出。",
-      "removeWhen": "RFC-395 T11 task-execution/rootTaskAdmission 端口任务：在 identity-access 实现对应的 rootTaskAdmission query/participant 并迁移该联合操作。"
     },
     {
       "table": "verificationProfiles",

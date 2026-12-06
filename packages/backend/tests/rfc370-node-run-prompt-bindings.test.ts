@@ -466,6 +466,7 @@ describeEachProvider('RFC-370 selected prompt consumer bindings', (harness) => {
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
       collaborationReads: o2Ports(db).collaborationReads,
+      activeUsers: o2Ports(db).memberAdmission.activeUsers,
     })
     const prompts: NodeRunPromptOperations = Object.freeze({
       async store(task: string, run: string, prompt: string) {

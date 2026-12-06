@@ -80,6 +80,7 @@ const unusedOwnerCommands = (db: DbClient, appHome = '/provider-owned/applicatio
     humanGateOpen: composeHumanGateOpenParticipantFactory(),
     historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
     collaborationReads: o2Ports(db).collaborationReads,
+    activeUsers: o2Ports(db).memberAdmission.activeUsers,
   }).recoveryAdministration,
   taskArchive: createDrizzleTaskArchiveMaintenanceCommand(
     db,

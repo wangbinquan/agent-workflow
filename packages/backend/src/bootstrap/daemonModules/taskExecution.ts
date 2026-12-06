@@ -227,6 +227,7 @@ export function composeDaemonTaskExecutionModules<P extends DatabaseProvider>(
     historyRestrictions: input.historyRestrictions,
     humanGateOpen: closure.humanGateOpen,
     collaborationReads: closure.collaborationReads,
+    activeUsers: closure.memberAdmission.activeUsers,
     workspacePresence: observation.workspacePresence,
     terminalWorkspacePrune: input.terminalWorkspacePrune,
   })
@@ -363,6 +364,8 @@ export function composeDaemonTaskExecutionModules<P extends DatabaseProvider>(
   const coordinator = coordinatorFactory.session
   const provider = composeTaskExecutionProviderRuntime({
     collaborationRepair: composeCollaborationRepairPorts(db, closure.taskExecutionParticipants),
+    // RFC-658: the launches' active-user read and member rows, from their owners.
+    memberAdmission: closure.memberAdmission,
     db,
     // RFC-567: Resource Catalog's workflow name fragment for the task list rows and the lifecycle WS projection.
     workflowName: workflowNameExpression,

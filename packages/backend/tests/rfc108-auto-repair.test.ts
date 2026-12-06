@@ -90,6 +90,7 @@ describeEachProvider('RFC-108 T19 — auto-repair loop', (harness) => {
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
       collaborationReads: o2Ports(db).collaborationReads,
+      activeUsers: o2Ports(db).memberAdmission.activeUsers,
     }).recoveryAdministration
     const applied: string[] = []
     const res = await runAutoRepairOnce({
@@ -122,6 +123,7 @@ describeEachProvider('RFC-108 T19 — auto-repair loop', (harness) => {
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
       collaborationReads: o2Ports(db).collaborationReads,
+      activeUsers: o2Ports(db).memberAdmission.activeUsers,
     }).recoveryAdministration
     let applyCalled = false
     const res = await runAutoRepairOnce({
@@ -148,6 +150,7 @@ describeEachProvider('RFC-108 T19 — auto-repair loop', (harness) => {
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
       collaborationReads: o2Ports(db).collaborationReads,
+      activeUsers: o2Ports(db).memberAdmission.activeUsers,
     }).recoveryAdministration
     const res = await runAutoRepairOnce({
       operations,
@@ -169,6 +172,7 @@ describeEachProvider('RFC-108 T19 — auto-repair loop', (harness) => {
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
       collaborationReads: o2Ports(db).collaborationReads,
+      activeUsers: o2Ports(db).memberAdmission.activeUsers,
     }).recoveryAdministration
     for (let i = 0; i < 4; i++) {
       await recordAutoRecoveryAttempt(operations, taskId, BREAKER, 1000)
@@ -193,6 +197,7 @@ describeEachProvider('RFC-108 T19 — auto-repair loop', (harness) => {
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
       collaborationReads: o2Ports(db).collaborationReads,
+      activeUsers: o2Ports(db).memberAdmission.activeUsers,
     }).recoveryAdministration
     const res = await runAutoRepairOnce({
       operations,

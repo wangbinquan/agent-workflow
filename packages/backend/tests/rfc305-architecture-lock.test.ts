@@ -314,6 +314,9 @@ describe('RFC-305 identity-access architecture', () => {
       // RFC-370 M0 / §9.2 V9：托管装配只在 bootstrap，装配 CrewStation 的 HTTP / WebSocket
       // 凭据适配器、来源令牌校验与恢复请求人解析。
       'packages/backend/src/bootstrap/crewstation.ts -> @/modules/identity-access/composition/authentication',
+      // RFC-658: the cross-context closure binds identity-access's active-user read for task-execution's launches and
+      // recovery (the daemon and the maintenance worker share the closure).
+      'packages/backend/src/bootstrap/crossContextClosure.ts -> @/modules/identity-access/composition/activeUserReads',
       'packages/backend/src/bootstrap/daemonApplication.ts -> @/modules/identity-access/composition',
       // RFC-472: the application root composes identity-access's owner admission for intent's port.
       'packages/backend/src/bootstrap/daemonApplication.ts -> @/modules/identity-access/composition/authentication',

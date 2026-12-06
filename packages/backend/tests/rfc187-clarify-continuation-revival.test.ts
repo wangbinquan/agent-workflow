@@ -133,6 +133,7 @@ describeEachProvider('RFC-187 T13 — auto-resume sweeps the answer-handoff wedg
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
         collaborationReads: o2Ports(db).collaborationReads,
+        activeUsers: o2Ports(db).memberAdmission.activeUsers,
       }).recoveryAdministration,
       breaker: { maxPerWindow: 3, windowMs: 3_600_000 },
       resume: (id) => {

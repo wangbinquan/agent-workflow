@@ -413,6 +413,7 @@ describeEachProvider('RFC-328 归属与持久执行（双引擎）', (harness) =
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(database).historyRestrictions,
         collaborationReads: o2Ports(database).collaborationReads,
+        activeUsers: o2Ports(database).memberAdmission.activeUsers,
         db: database,
         intentId: intent.intentId,
         token: claim.token,

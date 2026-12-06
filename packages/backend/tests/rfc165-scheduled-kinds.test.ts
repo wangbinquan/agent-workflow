@@ -73,6 +73,7 @@ import { composeResourceCatalogFor } from '../src/modules/resource-catalog/compo
 import { createAgent, createWorkflow, createWorkgroup } from './helpers/model/resourceWrites'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { TEST_MEMBER_ADMISSION } from './helpers/memberAdmission'
 
 const openTestApplication = registerProviderHttpApplicationLifetime()
 
@@ -104,6 +105,7 @@ function buildRealScheduleLaunch(db: DbClient, appHome: string, configPath: stri
   const schedulerDriver = createTaskExecutionTestTopology({ db, driver: 'real' }).schedulerDriver
   const launches = createTaskExecutionLaunchParticipant({
     ...createRootTaskLaunchPorts({
+      memberAdmission: TEST_MEMBER_ADMISSION,
       workspaceUploads: createFileWorkspaceUploadContentFactory(),
       inputFiles: null,
       db,

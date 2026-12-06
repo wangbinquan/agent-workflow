@@ -80,6 +80,7 @@ describeEachProvider('RFC-108 T14 — S6 member-deadlock', (harness) => {
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
         collaborationReads: o2Ports(db).collaborationReads,
+        activeUsers: o2Ports(db).memberAdmission.activeUsers,
       }).recoveryAdministration,
       now: () => Date.now(),
     })
@@ -97,6 +98,7 @@ describeEachProvider('RFC-108 T14 — S6 member-deadlock', (harness) => {
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
         collaborationReads: o2Ports(db).collaborationReads,
+        activeUsers: o2Ports(db).memberAdmission.activeUsers,
       }).recoveryAdministration,
       now: () => Date.now(),
     })
@@ -113,6 +115,7 @@ describeEachProvider('RFC-108 T14 — S6 member-deadlock', (harness) => {
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
         collaborationReads: o2Ports(db).collaborationReads,
+        activeUsers: o2Ports(db).memberAdmission.activeUsers,
       }).recoveryAdministration,
       now: () => Date.now(),
     })
@@ -139,6 +142,7 @@ describeEachProvider('RFC-108 T14 — S6 member-deadlock', (harness) => {
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
         collaborationReads: o2Ports(db).collaborationReads,
+        activeUsers: o2Ports(db).memberAdmission.activeUsers,
       }).recoveryAdministration,
       now: () => Date.now(),
     })

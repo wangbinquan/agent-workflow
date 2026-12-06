@@ -75,6 +75,7 @@ import { composeResourceCatalogFor } from '../src/modules/resource-catalog/compo
 import { createTaskDeletionCollaborationParticipantInTx } from '@/modules/collaboration/infrastructure/taskDeletionParticipant'
 import { composeStandaloneTaskDeletionEffects } from './helpers/standaloneTaskDeletionEffects'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { TEST_MEMBER_ADMISSION } from './helpers/memberAdmission'
 
 // RFC-359 AC-6：`TestTaskLaunchOptions.db` 放宽到中立句柄之后，这里**仍然要窄回 `DbClient`**——
 // 本夹具驱动的是 SQLite 那台执行引擎（`composeTaskExecutionTestRuntime`，W5-T19f 的
@@ -1217,6 +1218,7 @@ describe('RFC-287 G7 —— 定时触发与手动启动同一套语义', () => {
       createTaskExecutionTriggerParticipant({
         launches: createTaskExecutionLaunchParticipant({
           ...createRootTaskLaunchPorts({
+            memberAdmission: TEST_MEMBER_ADMISSION,
             workspaceUploads: createFileWorkspaceUploadContentFactory(),
             inputFiles: null,
             db: db2,

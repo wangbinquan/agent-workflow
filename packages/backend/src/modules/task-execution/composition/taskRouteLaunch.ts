@@ -6,6 +6,7 @@ import type { WorkspaceUploadContentFactory } from '@/modules/source-control/pub
 import type { RootTaskLaunchDependencies } from '../application/launch/rootTaskLaunch'
 import type { TaskRouteLaunchDependencies } from '../application/launch/taskRouteLaunchOperations'
 import type { TaskInputFiles } from '../application/ports/taskInputFiles'
+import type { TaskMemberAdmissionPorts } from '../application/ports/taskMemberAdmission'
 import { directTaskInitiatorFromActorSource } from '../inbound/directTaskInitiator'
 import { resolveUploadLimits } from '../infrastructure/local/fileTaskLaunchConfiguration'
 import { createRootTaskAdmission } from '../infrastructure/rootTaskAdmission'
@@ -95,10 +96,12 @@ export function createRootTaskLaunchKernelPorts(
     workspaceUploads: WorkspaceUploadContentFactory
     /** RFC-527: hosted input file retention; standalone states `null`. */
     inputFiles: TaskInputFiles | null
+    /** RFC-658: identity-access's active-user read and collaboration's member rows (bootstrap binds them). */
+    memberAdmission: TaskMemberAdmissionPorts
   }>,
 ): RootTaskLaunchKernelPorts {
   return Object.freeze({
-    admission: createRootTaskAdmission({ db: input.db }),
+    admission: createRootTaskAdmission({ db: input.db, memberAdmission: input.memberAdmission }),
     uploads: createTaskLaunchUploads({
       db: input.db,
       workspaceUploads: input.workspaceUploads,
@@ -116,6 +119,8 @@ export function createRootTaskLaunchPorts(
     workspaceUploads: WorkspaceUploadContentFactory
     /** RFC-527: hosted input file retention; standalone states `null`. */
     inputFiles: TaskInputFiles | null
+    /** RFC-658: identity-access's active-user read and collaboration's member rows (bootstrap binds them). */
+    memberAdmission: TaskMemberAdmissionPorts
   }>,
 ): TaskRouteLaunchPorts {
   return Object.freeze({

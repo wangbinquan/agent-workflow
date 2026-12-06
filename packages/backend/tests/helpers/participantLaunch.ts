@@ -40,6 +40,7 @@ import { composeRepositoryPreparation } from '@/modules/source-control/compositi
 import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { createFileWorkspaceUploadContentFactory } from '@/modules/source-control/composition'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
+import { TEST_MEMBER_ADMISSION } from './memberAdmission'
 
 /**
  * 给一个**普通构造的 actor**（`buildActor({...})`）配一份任务执行鉴权句柄。
@@ -101,6 +102,7 @@ export function createTestTaskExecutionLaunchParticipant(
     humanGateOpen: composeHumanGateOpenParticipantFactory(),
     historyRestrictions: epoch2RuntimeTestPorts(input.db).historyRestrictions,
     collaborationReads: o2Ports(input.db).collaborationReads,
+    activeUsers: o2Ports(input.db).memberAdmission.activeUsers,
   })
   const completionMode = input.completionMode ?? 'await-settle'
   const drive = createTestTaskDriveCoordinator({
@@ -134,6 +136,7 @@ export function createTestTaskExecutionLaunchParticipant(
   })
   return createTaskExecutionLaunchParticipant({
     ...createRootTaskLaunchPorts({
+      memberAdmission: TEST_MEMBER_ADMISSION,
       workspaceUploads: createFileWorkspaceUploadContentFactory(),
       inputFiles: null,
       db: input.db,

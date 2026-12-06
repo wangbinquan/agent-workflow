@@ -119,6 +119,7 @@ async function driveInBackground(
     humanGateOpen: composeHumanGateOpenParticipantFactory(),
     historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
     collaborationReads: o2Ports(db).collaborationReads,
+    activeUsers: o2Ports(db).memberAdmission.activeUsers,
   })
   const moved = await persistence.runtimeLifecycle.trySet({
     taskId,
@@ -164,6 +165,7 @@ export function createRetryEngine(
     humanGateOpen: composeHumanGateOpenParticipantFactory(),
     historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
     collaborationReads: o2Ports(db).collaborationReads,
+    activeUsers: o2Ports(db).memberAdmission.activeUsers,
   })
   const resumedTaskIds: string[] = []
   return {

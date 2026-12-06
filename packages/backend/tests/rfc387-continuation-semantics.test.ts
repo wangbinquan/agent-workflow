@@ -50,6 +50,7 @@ import { describeEachProvider, type ProviderDatabaseHarness } from './helpers/ea
 import { seedBundleTask, taskBundleInput } from './helpers/daemonTaskExecutionBundle'
 import { mintSequenceRun } from './helpers/rfc374Fixtures'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { TEST_MEMBER_ADMISSION } from './helpers/memberAdmission'
 
 type Bundle = ReturnType<ReturnType<typeof taskBundleInput>['compose']>
 const homes: string[] = []
@@ -584,6 +585,7 @@ describeEachProvider('RFC-387 session continuation semantics', (harness) => {
         },
       }
       const operations = createFusionEngineTaskOperations({
+        memberAdmission: TEST_MEMBER_ADMISSION,
         db: harness.db,
         createWorkflowExecutionQueries,
         workspaces: seed.workspaces,
@@ -615,6 +617,7 @@ describeEachProvider('RFC-387 session continuation semantics', (harness) => {
         submit: async ({ taskId }) => ({ kind: 'not-attached', taskId }),
       }
       const operations = createFusionEngineTaskOperations({
+        memberAdmission: TEST_MEMBER_ADMISSION,
         db: harness.db,
         createWorkflowExecutionQueries,
         workspaces: seed.workspaces,
@@ -645,6 +648,7 @@ describeEachProvider('RFC-387 session continuation semantics', (harness) => {
       bundle = fixture.compose(),
       seed = await fusionSeed(harness, appHome)
     await createFusionEngineTaskOperations({
+      memberAdmission: TEST_MEMBER_ADMISSION,
       db: harness.db,
       createWorkflowExecutionQueries,
       workspaces: seed.workspaces,
@@ -653,6 +657,7 @@ describeEachProvider('RFC-387 session continuation semantics', (harness) => {
     }).launch(seed.command)
     const canceled: string[] = []
     const operations = createFusionEngineTaskOperations({
+      memberAdmission: TEST_MEMBER_ADMISSION,
       db: harness.db,
       createWorkflowExecutionQueries,
       workspaces: seed.workspaces,

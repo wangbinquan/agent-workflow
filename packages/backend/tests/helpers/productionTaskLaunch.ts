@@ -63,6 +63,7 @@ import type { WorktreeCleanupProvenance } from '@/modules/source-control/domain/
 import { createRootTaskLaunchPorts } from '@/modules/task-execution/composition/taskRouteLaunch'
 import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { TEST_MEMBER_ADMISSION } from './memberAdmission'
 
 export interface TestTaskLaunchOptions extends Omit<
   TaskContinuationDependencies,
@@ -267,6 +268,7 @@ export async function launchTestTask(
     humanGateOpen,
     historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
     collaborationReads: o2Ports(db).collaborationReads,
+    activeUsers: o2Ports(db).memberAdmission.activeUsers,
   })
   if (options.callLaunch !== undefined) {
     const call = options.callLaunch
@@ -280,6 +282,7 @@ export async function launchTestTask(
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
     })
     const launch = createChildExecutionLaunchOperations({
+      memberAdmission: TEST_MEMBER_ADMISSION,
       db,
       createWorkflowExecutionQueries,
       persistence,
@@ -430,6 +433,7 @@ export async function launchTestTask(
     const participant = createTaskExecutionLaunchParticipant({
       ...dependencies,
       ...createRootTaskLaunchPorts({
+        memberAdmission: TEST_MEMBER_ADMISSION,
         workspaceUploads: createFileWorkspaceUploadContentFactory(),
         inputFiles: null,
         db,

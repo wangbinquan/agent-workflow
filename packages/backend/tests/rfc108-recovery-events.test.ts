@@ -66,6 +66,7 @@ describeEachProvider('RFC-108 T3 — recordRecoveryEvent + counters', (harness) 
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
       collaborationReads: o2Ports(db).collaborationReads,
+      activeUsers: o2Ports(db).memberAdmission.activeUsers,
     }).recoveryAdministration
     await recordRecoveryEvent(operations, {
       taskId,
@@ -96,6 +97,7 @@ describeEachProvider('RFC-108 T3 — actors record recovery_events', (harness) =
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
       collaborationReads: o2Ports(db).collaborationReads,
+      activeUsers: o2Ports(db).memberAdmission.activeUsers,
     }).recoveryAdministration
     await reapOrphanRuns(operations)
     const rows = await listRecoveryEventsForTask(operations, taskId)

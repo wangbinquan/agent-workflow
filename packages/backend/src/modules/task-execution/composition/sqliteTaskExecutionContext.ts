@@ -33,6 +33,7 @@ export function createTaskExecutionContext(input: {
   readonly workspacePresence: TaskExecutionPersistenceDependencies['workspacePresence']
   readonly terminalWorkspacePrune: TaskExecutionPersistenceDependencies['terminalWorkspacePrune']
   readonly collaborationReads: TaskExecutionPersistenceDependencies['collaborationReads']
+  readonly activeUsers: TaskExecutionPersistenceDependencies['activeUsers']
 }): SqliteTaskExecutionContext {
   const context = createProviderTaskExecutionContext({
     intentId: input.intentId,

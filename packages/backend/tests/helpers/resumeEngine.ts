@@ -75,6 +75,7 @@ export function createResumeEngine(db: PersistenceDb, options: ResumeEngineOptio
             humanGateOpen: composeHumanGateOpenParticipantFactory(),
             historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
             collaborationReads: o2Ports(db).collaborationReads,
+            activeUsers: o2Ports(db).memberAdmission.activeUsers,
           }),
           runtimeSessionLeases: createRuntimeSessionLeaseOperations(db),
           log,

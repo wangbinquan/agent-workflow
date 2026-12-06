@@ -14,7 +14,7 @@ import {
   type Task,
   type TaskStartOptions,
 } from '@agent-workflow/shared'
-import { and, eq, inArray } from 'drizzle-orm'
+import { eq } from 'drizzle-orm'
 import { definitionAnchorId, projectTaskSubject } from '../domain/taskSubject'
 import { createTaskCreationParticipantInTx } from './taskCreationParticipant'
 import { decodeTaskRepositoryMount } from './taskRepositoryCodec'
@@ -36,6 +36,10 @@ import type {
   RootTaskLaunchSubject,
 } from '../application/ports/rootTaskAdmission'
 import type { TaskRoutePreparedWorkspace } from '../application/ports/taskRouteLaunch'
+import type {
+  TaskActiveUserReadsFactory,
+  TaskMemberAdmissionPorts,
+} from '../application/ports/taskMemberAdmission'
 
 export function projectLaunchedTask(input: {
   readonly taskId: string
@@ -127,18 +131,15 @@ export function projectLaunchedTask(input: {
 
 async function activeTaskMembers(
   db: TaskExecutionTransaction,
+  activeUsers: TaskActiveUserReadsFactory,
   input: Readonly<{
     ownerUserId: string
     collaboratorUserIds: readonly string[]
   }>,
 ): Promise<readonly string[]> {
   const userIds = [...new Set([input.ownerUserId, ...input.collaboratorUserIds])]
-  const { users } = tablesOf(db)
-  const rows = await db
-    .select({ id: users.id })
-    .from(users)
-    .where(and(inArray(users.id, userIds), eq(users.status, 'active')))
-  const activeIds = new Set(rows.map((row) => row.id))
+  // RFC-658: identity-access's account status read, in the launch transaction.
+  const activeIds = new Set(await activeUsers(db).activeUserIds(userIds))
   const invalid = userIds.filter((userId) => !activeIds.has(userId))
   if (invalid.length > 0) {
     throw new ValidationError(
@@ -150,7 +151,11 @@ async function activeTaskMembers(
 }
 
 export function createRootTaskAdmission(
-  dependencies: Readonly<{ db: PersistenceDb }>,
+  dependencies: Readonly<{
+    db: PersistenceDb
+    /** RFC-658: identity-access's active-user read and collaboration's member rows, bound to the admission transaction. */
+    memberAdmission: TaskMemberAdmissionPorts
+  }>,
 ): RootTaskAdmission {
   return Object.freeze({
     async admit(input: RootTaskAdmissionRequest) {
@@ -188,17 +193,21 @@ export function createRootTaskAdmission(
       const eventRef = await withSerializableTaskExecution(dependencies.db, async (tx) => {
         await guard?.verifyCanCommit()
         guard?.assertCanCommit()
-        const activeMembers = await activeTaskMembers(tx, {
-          ownerUserId: input.actor.user.id,
-          collaboratorUserIds: memberIds,
-        })
+        const activeMembers = await activeTaskMembers(
+          tx,
+          dependencies.memberAdmission.activeUsers,
+          {
+            ownerUserId: input.actor.user.id,
+            collaboratorUserIds: memberIds,
+          },
+        )
         const workspaceLane = await preparedWorkspace.admit(tx)
         if (
           workspaceLane.kind === 'repository-preparation' &&
           !isTaskWorkspaceUnbound(preparedWorkspace.worktreePath)
         )
           throw new Error('repository-preparation-lane-already-materialized')
-        const { taskCollaborators, taskExecutionIntents } = tablesOf(tx)
+        const { taskExecutionIntents } = tablesOf(tx)
         const { workgroupTaskState } = tablesOf(tx)
         const { lineageSlotPathJson: slotPathJson } = await createTaskCreationParticipantInTx(
           tx,
@@ -275,7 +284,7 @@ export function createRootTaskAdmission(
           ),
           nodePaths: preparedWorkspace.nodePaths,
         })
-        await tx.insert(taskCollaborators).values(
+        await dependencies.memberAdmission.seedMembers(tx).seed(
           activeMembers.map((userId) => {
             const role: 'owner' | 'collaborator' =
               userId === input.actor.user.id ? 'owner' : 'collaborator'

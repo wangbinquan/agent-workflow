@@ -267,6 +267,9 @@ describe('RFC-347 exact production source locks', () => {
       // RFC-370 M0 / §9.2 V9: hosted assembly lives only in bootstrap, which
       // composes the CrewStation credential adapters.
       'src/bootstrap/crewstation.ts',
+      // RFC-658: the cross-context closure binds identity-access's active-user read for task-execution's launches and
+      // recovery (the daemon and the maintenance worker share the closure).
+      'src/bootstrap/crossContextClosure.ts',
       'src/bootstrap/daemonApplication.ts',
       'src/bootstrap/daemonHttpComposition.ts',
       'src/bootstrap/daemonModules/providerCore.ts',

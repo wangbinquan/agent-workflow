@@ -73,6 +73,7 @@ import {
  */
 import { taskRunBindingPending, type TaskRunDriveBinding } from '../composition/taskRunSelection'
 import type { WorkflowExecutionQueriesFactory } from './executionResourceReads'
+import type { TaskMemberAdmissionPorts } from '../application/ports/taskMemberAdmission'
 
 export interface TaskExecutionRuntimeParticipantsInput {
   readonly historyRestrictions: HistoryRestrictionPort
@@ -103,6 +104,8 @@ export interface TaskExecutionRuntimeParticipantsInput {
    * `composeWorkgroupLaunchResourceOperations` 的产物——两个组合根同一份实现。
    */
   readonly childLaunchWorkgroup: ChildWorkgroupLaunchResources
+  /** RFC-658: identity-access's active-user read and collaboration's member rows, for the child task mint. */
+  readonly memberAdmission: TaskMemberAdmissionPorts
   readonly dynamicWorkflow: Readonly<{
     readonly persistence: DynamicWorkflowPersistence
     readonly validation: DynamicWorkflowLayerOneValidation
@@ -146,6 +149,7 @@ export function createTaskExecutionRuntimeParticipants(
     // 会话工厂持有认领端口与实时配置；铸造机只选择子任务画像。
     coordinatorFactory: input.coordinatorFactory,
     workgroup: input.childLaunchWorkgroup,
+    memberAdmission: input.memberAdmission,
   })
 
   const drive: TaskExecutionDriveParticipant = Object.freeze({

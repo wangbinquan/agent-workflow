@@ -12,6 +12,7 @@ import type { WorkflowExecutionQueriesFactory } from '../infrastructure/executio
 import type { WorkflowNameExpression } from '../infrastructure/taskRepositorySql'
 import type { FusionEngineTaskOperations } from '../application/adapters/knowledge-evolution-adapter'
 import type { CollaborationRepairPorts } from '../application/ports/collaborationRepair'
+import type { TaskMemberAdmissionPorts } from '../application/ports/taskMemberAdmission'
 import type { BuildScheduleLaunch } from '../application/ports/scheduledLaunch'
 import type { CommittedEventConsumerDefinition } from '@/platform/events/committed/types'
 import type { TaskExecutionModule } from '../composition'
@@ -199,6 +200,11 @@ export interface TaskExecutionProviderRuntimeDependencies {
   readonly persistence: TaskExecutionPersistence
   readonly execution: TaskExecutionBinding
   readonly collaborationRepair: CollaborationRepairPorts
+  /**
+   * RFC-658: identity-access's active-user read and collaboration's member rows, for the root, child and fusion launches
+   * (both) and the workgroup task room (the member rows); bootstrap hands the owners' factories over.
+   */
+  readonly memberAdmission: TaskMemberAdmissionPorts
   readonly finalizeWorkspace: (taskId: string) => Promise<void>
   readonly log: TaskExecutionRuntimeParticipantsInput['log']
   readonly coordinatorFactory: TaskDriveCoordinatorFactory
@@ -220,6 +226,7 @@ export interface TaskExecutionProviderRuntimeDependencies {
     | 'historyRestrictions'
     | 'persistence'
     | 'childLaunchWorkgroup'
+    | 'memberAdmission'
     | 'taskRunBinding'
     | 'workspaceExcludeProfilesFor'
     | 'log'
@@ -241,7 +248,7 @@ export interface TaskExecutionProviderRuntimeDependencies {
   readonly lifecycleRepair: Omit<AutomaticTaskRepairOptions, 'resume'>
   readonly fusion: Omit<
     Parameters<typeof createFusionEngineTaskOperations>[0],
-    'db' | 'coordinator' | 'cancellation' | 'createWorkflowExecutionQueries'
+    'db' | 'coordinator' | 'cancellation' | 'createWorkflowExecutionQueries' | 'memberAdmission'
   >
   readonly workgroupTaskRoom: Readonly<{
     readonly collaboration: WorkgroupTaskRoomClarifyParticipantFactory
@@ -278,6 +285,7 @@ export function composeTaskExecutionProviderRuntime(
       persistence,
       log,
       childLaunchWorkgroup: dependencies.routeLaunch.workgroup,
+      memberAdmission: dependencies.memberAdmission,
       coordinatorFactory: dependencies.coordinatorFactory,
       activity,
       stop: executionModule.runtimeRegistry,
@@ -308,7 +316,13 @@ export function composeTaskExecutionProviderRuntime(
   }
   const routeLaunchDependencies: TaskRouteLaunchDependencies = {
     ...taskRouteLaunchDependencies,
-    ...createRootTaskLaunchPorts({ db, configPath, workspaceUploads, inputFiles }),
+    ...createRootTaskLaunchPorts({
+      db,
+      configPath,
+      workspaceUploads,
+      inputFiles,
+      memberAdmission: dependencies.memberAdmission,
+    }),
   }
   const routeLaunch = createTaskRouteLaunchOperations(routeLaunchDependencies)
   // RFC-359 AC-1（plan §5hn 批次二 ⑥）：装配一次，路由（JSON / multipart）与触发器三处共用。
@@ -427,6 +441,7 @@ export function composeTaskExecutionProviderRuntime(
       db,
       createWorkflowExecutionQueries: dependencies.createWorkflowExecutionQueries,
       ...dependencies.fusion,
+      memberAdmission: dependencies.memberAdmission,
       coordinator: dependencies.coordinatorFactory.session,
       cancellation,
     }),
@@ -446,6 +461,7 @@ export function composeTaskExecutionProviderRuntime(
     }),
     workgroupTaskRoom: composeWorkgroupTaskRoomTaskParticipantFactory({
       collaboration: dependencies.workgroupTaskRoom.collaboration,
+      seedMembers: dependencies.memberAdmission.seedMembers,
     }),
     background,
   })

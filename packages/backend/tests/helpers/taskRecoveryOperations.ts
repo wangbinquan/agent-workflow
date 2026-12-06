@@ -130,6 +130,9 @@ export function taskRecoveryOperations(db: PersistenceDb): TaskRecoveryOperation
         return interrupted === 1
       },
     },
-    o2Ports(db).collaborationReads.recovery,
+    {
+      ...o2Ports(db).collaborationReads,
+      activeUsers: o2Ports(db).memberAdmission.activeUsers,
+    },
   )
 }

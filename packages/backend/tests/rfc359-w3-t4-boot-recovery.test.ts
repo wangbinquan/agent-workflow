@@ -118,6 +118,7 @@ async function crashPreviousDaemon(db: PersistenceDb, taskId: string) {
     humanGateOpen: composeHumanGateOpenParticipantFactory(),
     historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
     collaborationReads: o2Ports(db).collaborationReads,
+    activeUsers: o2Ports(db).memberAdmission.activeUsers,
   })
   const previous = createProviderTaskExecutionModule({
     daemonGeneration: `gen-old-${ulid()}`,
@@ -300,6 +301,7 @@ describeEachProvider('RFC-359 W3-T4 —— boot 恢复四步（P0-3 / P0-4）', 
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
       collaborationReads: o2Ports(db).collaborationReads,
+      activeUsers: o2Ports(db).memberAdmission.activeUsers,
     })
     const report = await runTaskExecutionBootRecovery({
       recoveryEffects: createLocalBootExecutionRecoveryFactory(),

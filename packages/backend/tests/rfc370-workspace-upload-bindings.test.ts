@@ -33,6 +33,7 @@ import {
   MemoryWorkspaceUploadContent,
   MemoryWorkspaceUploadFactory,
 } from './helpers/workspaceUploadContent'
+import { TEST_MEMBER_ADMISSION } from './helpers/memberAdmission'
 
 function plan(workspaceRef = 'opaque:prepared'): UploadPlan {
   return {
@@ -232,6 +233,7 @@ describeEachProvider('RFC-370 selected upload journal and launch bindings', (har
       const submitted: string[] = []
       const kernel = createRootTaskLaunchKernel({
         ...createRootTaskLaunchKernelPorts({
+          memberAdmission: TEST_MEMBER_ADMISSION,
           inputFiles: null,
           db: harness.db,
           workspaceUploads: factory,
@@ -436,8 +438,9 @@ test('real roots, provider reassembly, SQLite arms and PG preselection preserve 
   expect(providers).toContain('createTaskExecutionLaunchParticipant(routeLaunchDependencies)')
   expect(providers).toContain('workspace: routeWorkspace,\n    ...routeLaunchInput,')
   // RFC-486: the provider assembly builds the launch ports from the selected upload bindings.
+  // RFC-658: and the member admission ports bootstrap hands over.
   expect(providers).toContain(
-    'createRootTaskLaunchPorts({ db, configPath, workspaceUploads, inputFiles })',
+    'createRootTaskLaunchPorts({\n      db,\n      configPath,\n      workspaceUploads,\n      inputFiles,\n      memberAdmission: dependencies.memberAdmission,\n    })',
   )
   expect(providers).toContain('createRootTaskLaunchKernel(routeLaunchDependencies)')
   expect(providers).toContain('createTaskRouteLaunchOperations(routeLaunchDependencies)')

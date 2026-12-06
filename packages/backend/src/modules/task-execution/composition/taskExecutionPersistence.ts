@@ -2,6 +2,7 @@ import type { HumanGateOpenParticipantFactory } from '../application/ports/human
 import type { ContentStore } from '@/platform/content/contentStore'
 import type { HistoryRestrictionPort } from '@/platform/contracts/historyRestriction'
 import type { TaskCollaborationReadPorts } from './required-ports'
+import type { TaskActiveUserReadsFactory } from '../application/ports/taskMemberAdmission'
 import { createRunSelectionReader } from '../infrastructure/runSelection/table/reader'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { WorkspacePresenceQueries } from '@/modules/source-control/public/queries'
@@ -50,6 +51,8 @@ export interface TaskExecutionPersistenceDependencies {
   readonly content?: Pick<ContentStore, 'read'>
   /** RFC-654: collaboration's read ports (human-gate facts and membership), required: there is no fallback for either. */
   readonly collaborationReads: TaskCollaborationReadPorts
+  /** RFC-658: identity-access's account status read (the stuck-task snapshot's member check), required. */
+  readonly activeUsers: TaskActiveUserReadsFactory
   /** RFC-526: the deployment's workspace presence (required; only a revival of a terminal task consults it). */
   readonly workspacePresence: WorkspacePresenceQueries
   /** RFC-534: the session's terminal workspace prune policy (required; the maintenance worker hands the never-prune one). */
@@ -107,11 +110,11 @@ export function createTaskExecutionPersistence(
       dependencies.collaborationReads.members,
       dependencies.content,
     ),
-    recoveryAdministration: createTaskRecoveryAdministration(
-      db,
-      runtimeLifecycle,
-      dependencies.collaborationReads.recovery,
-    ),
+    recoveryAdministration: createTaskRecoveryAdministration(db, runtimeLifecycle, {
+      recovery: dependencies.collaborationReads.recovery,
+      members: dependencies.collaborationReads.members,
+      activeUsers: dependencies.activeUsers,
+    }),
     shutdown: new DrizzleTaskExecutionShutdownOperations(db),
     runtimeSessionCapture: createRuntimeSessionCapturePersistence(db),
     clarifyDirectives: createTaskClarifyDirectivePersistence(db),

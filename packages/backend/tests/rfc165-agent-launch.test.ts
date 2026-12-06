@@ -101,6 +101,7 @@ import { taskRecoveryOperations } from './helpers/taskRecoveryOperations'
 import { createAgent, renameAgent } from './helpers/model/resourceWrites'
 import { createRootTaskLaunchPorts } from '@/modules/task-execution/composition/taskRouteLaunch'
 import { createFileWorkspaceUploadContentFactory } from '@/modules/source-control/composition'
+import { TEST_MEMBER_ADMISSION } from './helpers/memberAdmission'
 
 const openTestApplication = registerProviderHttpApplicationLifetime()
 
@@ -442,6 +443,7 @@ describe('RFC-165 §4 — startAgentTask (A3/A4/A5/A8)', () => {
       drives = 0
     const launch = createAgentRouteLaunch({
       ...createRootTaskLaunchPorts({
+        memberAdmission: TEST_MEMBER_ADMISSION,
         workspaceUploads: createFileWorkspaceUploadContentFactory(),
         inputFiles: null,
         db,

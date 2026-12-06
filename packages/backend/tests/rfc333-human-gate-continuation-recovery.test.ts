@@ -107,6 +107,7 @@ describeEachProvider('RFC-333 pending human-gate continuation recovery', (harnes
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
           collaborationReads: o2Ports(db).collaborationReads,
+          activeUsers: o2Ports(db).memberAdmission.activeUsers,
         }).recoveryAdministration,
       ),
     ).toEqual({ tasks: 0, runs: 0 })
@@ -181,6 +182,7 @@ describeEachProvider('RFC-333 pending human-gate continuation recovery', (harnes
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
           collaborationReads: o2Ports(db).collaborationReads,
+          activeUsers: o2Ports(db).memberAdmission.activeUsers,
         }).recoveryAdministration,
         {
           killStaleRunProcessTree: async () => 'no-pid',

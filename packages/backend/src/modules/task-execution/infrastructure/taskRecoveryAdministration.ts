@@ -2,11 +2,10 @@
 // from createRecoveryAdministration); every method is a persistence operation on the shared recovery primitives.
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { repairRuntimeSessionLeasesAfterOrphanReap } from '../application/runtimeSessionLease'
-import type { TaskRecoveryHumanGateFactsPort } from '../composition/required-ports'
 import { DrizzleNodeRunLifecyclePersistence } from './nodeRunLifecyclePersistence'
 import { createRuntimeSessionLeaseOperations as createRuntimeSessionLeaseOperationsInternal } from './runtimeSessionLeaseOperations'
 import { terminalizeTaskExecutionIntentsInTx } from './taskExecutionIntentTerminalPersistence'
-import { createTaskRecoveryOperations } from './taskRecoveryOperations'
+import { createTaskRecoveryOperations, type TaskRecoveryReadPorts } from './taskRecoveryOperations'
 import type { DrizzleTaskRuntimeLifecyclePersistence } from './taskRuntimeLifecyclePersistence'
 
 /**
@@ -29,7 +28,8 @@ import type { DrizzleTaskRuntimeLifecyclePersistence } from './taskRuntimeLifecy
 export function createTaskRecoveryAdministration(
   db: PersistenceDb,
   taskLifecycle: Pick<DrizzleTaskRuntimeLifecyclePersistence, 'trySet' | 'trySetWithGuard'>,
-  humanGates: TaskRecoveryHumanGateFactsPort,
+  /** RFC-658: collaboration's human-gate facts and member rows, and identity-access's account status read (required). */
+  reads: TaskRecoveryReadPorts,
 ) {
   const nodeLifecycle = new DrizzleNodeRunLifecyclePersistence(db)
   const runtimeLeaseOperations = createRuntimeSessionLeaseOperationsInternal(db)
@@ -90,6 +90,6 @@ export function createTaskRecoveryAdministration(
         })
       },
     },
-    humanGates,
+    reads,
   )
 }

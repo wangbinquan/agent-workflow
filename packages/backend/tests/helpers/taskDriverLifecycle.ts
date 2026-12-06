@@ -80,6 +80,7 @@ export function createDatabaseTaskDriverLifecyclePort(options: {
         ...options,
         terminalWorkspacePrune: options.terminalWorkspacePrune ?? neverPruneTerminalWorkspaces,
         collaborationReads: o2Ports(options.db).collaborationReads,
+        activeUsers: o2Ports(options.db).memberAdmission.activeUsers,
       }),
     log: options.log,
     finalizeWorkspace: options.finalizeWorkspace,

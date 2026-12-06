@@ -59,6 +59,7 @@ import { taskBundleInput, seedBundleTask, emptyWorkflow } from './helpers/daemon
 import { composeTestChildLaunchWorkgroup } from './helpers/taskExecutionTestTopology'
 import { mintSequenceRun } from './helpers/rfc374Fixtures'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { TEST_MEMBER_ADMISSION } from './helpers/memberAdmission'
 
 type Bundle = ReturnType<ReturnType<typeof taskBundleInput>['compose']>
 const homes: string[] = []
@@ -379,6 +380,7 @@ describeEachProvider('RFC-386 coordinator factory', (harness) => {
         const request = await childRequest(harness, appHome)
         const factory = former ? formerChildFactory(bundle) : bundle.coordinatorFactory
         const launch = createChildExecutionLaunchOperations({
+          memberAdmission: TEST_MEMBER_ADMISSION,
           db: harness.db,
           createWorkflowExecutionQueries,
           persistence: bundle.persistence,
@@ -826,6 +828,7 @@ describeEachProvider('RFC-386 coordinator factory', (harness) => {
         fixture = taskBundleInput(harness, appHome),
         bundle = fixture.compose()
       const launch = createChildExecutionLaunchOperations({
+        memberAdmission: TEST_MEMBER_ADMISSION,
         db: harness.db,
         createWorkflowExecutionQueries,
         persistence: bundle.persistence,

@@ -80,6 +80,7 @@ import {
   createAgentExecutionQueries,
   createWorkflowExecutionQueries,
 } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { TEST_MEMBER_ADMISSION } from './memberAdmission'
 
 type TaskDriveRequest = Parameters<SchedulerDriverPort['drive']>[0]
 
@@ -191,10 +192,12 @@ export function composeTaskExecutionTestRuntime(
     humanGateOpen: composeHumanGateOpenParticipantFactory(),
     historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
     collaborationReads: o2Ports(db).collaborationReads,
+    activeUsers: o2Ports(db).memberAdmission.activeUsers,
   })
   return composeTaskExecutionRuntime({
     readModels: persistence.reads,
     participants: createTaskExecutionRuntimeParticipants({
+      memberAdmission: TEST_MEMBER_ADMISSION,
       memorySnapshots: composeTaskMemorySnapshotPort(),
       childTaskBudget: testChildTaskBudget(persistence.childBudget),
       terminalWatch: testTaskTerminalWatch(db),
@@ -357,6 +360,7 @@ export function runTaskWithRealTestTopology(
       humanGateOpen: composeHumanGateOpenParticipantFactory(),
       historyRestrictions: epoch2RuntimeTestPorts(options.db).historyRestrictions,
       collaborationReads: o2Ports(options.db).collaborationReads,
+      activeUsers: o2Ports(options.db).memberAdmission.activeUsers,
     })
   const runtimeSessionLeases =
     options.runtimeSessionLeases ?? createRuntimeSessionLeaseOperations(options.db)
@@ -406,6 +410,7 @@ export function runTaskWithRealTestTopology(
   const runtime = composeTaskExecutionRuntime({
     readModels: persistence.reads,
     participants: createTaskExecutionRuntimeParticipants({
+      memberAdmission: TEST_MEMBER_ADMISSION,
       memorySnapshots: composeTaskMemorySnapshotPort(),
       childTaskBudget: testChildTaskBudget(persistence.childBudget),
       terminalWatch: testTaskTerminalWatch(options.db),
@@ -505,6 +510,7 @@ export function runTaskWithRealTestTopology(
       childLaunch:
         options.childLaunch ??
         createChildExecutionLaunchOperations({
+          memberAdmission: TEST_MEMBER_ADMISSION,
           db: options.db,
           createWorkflowExecutionQueries,
           persistence: createChildPersistence(options.db, {
@@ -513,6 +519,7 @@ export function runTaskWithRealTestTopology(
             humanGateOpen: composeHumanGateOpenParticipantFactory(),
             historyRestrictions: epoch2RuntimeTestPorts(options.db).historyRestrictions,
             collaborationReads: o2Ports(options.db).collaborationReads,
+            activeUsers: o2Ports(options.db).memberAdmission.activeUsers,
           }),
           coordinatorFactory: testDriveFactory(
             options.db,

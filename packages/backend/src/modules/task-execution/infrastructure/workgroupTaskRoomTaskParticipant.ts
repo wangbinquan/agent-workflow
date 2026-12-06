@@ -24,6 +24,7 @@ import type {
   WorkgroupTaskRoomTaskParticipantInTx,
   WorkgroupTaskRoomTaskSnapshot,
 } from '../public/commands'
+import type { TaskMembershipSeed } from '../application/ports/taskMemberAdmission'
 import { createNodeRunLifecycleParticipantInTx } from './nodeRunLifecyclePersistence'
 import { assertTaskOwnerlessTx, type TaskExecutionTransaction } from './ownedTaskExecution'
 import { createTaskAuthorizationParticipantInTx } from './taskAuthorization'
@@ -104,6 +105,8 @@ async function closeHolders(
 export function createWorkgroupTaskRoomTaskParticipantInTx(
   tx: TaskExecutionTransaction,
   clarify: WorkgroupTaskRoomClarifyParticipantInTx,
+  /** RFC-658: collaboration's member rows, bound to the same transaction. */
+  membership: TaskMembershipSeed,
 ): WorkgroupTaskRoomTaskParticipantInTx {
   const authorization = createTaskAuthorizationParticipantInTx(tx)
 
@@ -221,7 +224,6 @@ export function createWorkgroupTaskRoomTaskParticipantInTx(
     async replaceConfig(
       input: Parameters<WorkgroupTaskRoomTaskParticipantInTx['replaceConfig']>[0],
     ) {
-      const { taskCollaborators } = tablesOf(tx)
       const changed = await createTaskDefinitionWriteParticipantInTx(
         tx,
       ).replaceWorkgroupRuntimeConfig({
@@ -231,18 +233,15 @@ export function createWorkgroupTaskRoomTaskParticipantInTx(
       })
       if (!changed) return false
       if (input.newCollaborators.length > 0) {
-        await tx
-          .insert(taskCollaborators)
-          .values(
-            input.newCollaborators.map((collaborator) => ({
-              taskId: input.taskId,
-              userId: collaborator.userId,
-              role: 'collaborator' as const,
-              addedBy: collaborator.addedBy,
-              addedAt: collaborator.addedAt,
-            })),
-          )
-          .onConflictDoNothing()
+        await membership.addCollaborators(
+          input.newCollaborators.map((collaborator) => ({
+            taskId: input.taskId,
+            userId: collaborator.userId,
+            role: 'collaborator' as const,
+            addedBy: collaborator.addedBy,
+            addedAt: collaborator.addedAt,
+          })),
+        )
       }
       // RFC-633 §2.3 / D8: the room's roster and the task's collaborators changed (no committed
       // event carries either); announced once the room's transaction commits.

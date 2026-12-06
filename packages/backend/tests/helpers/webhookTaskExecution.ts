@@ -47,6 +47,7 @@ import { createFileWorkspacePresenceQueries } from '@/modules/source-control/com
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 import type { TerminalWorkspacePrunePolicy } from '@/modules/task-execution/public/types'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { TEST_MEMBER_ADMISSION } from './memberAdmission'
 
 /** SQLite test composition for Integration's closed TaskExecution participant. */
 export function createSqliteWebhookTaskExecutionParticipant(input: {
@@ -72,6 +73,7 @@ export function createSqliteWebhookTaskExecutionParticipant(input: {
     humanGateOpen: composeHumanGateOpenParticipantFactory(),
     historyRestrictions: epoch2RuntimeTestPorts(input.db).historyRestrictions,
     collaborationReads: o2Ports(input.db).collaborationReads,
+    activeUsers: o2Ports(input.db).memberAdmission.activeUsers,
   })
   const launchRuntime = resolveLaunchRuntimeConfig(input.configPath)
   const launchRuntimeKnobs = Object.freeze({
@@ -84,6 +86,7 @@ export function createSqliteWebhookTaskExecutionParticipant(input: {
   })
   const launches = createTaskExecutionLaunchParticipant({
     ...createRootTaskLaunchPorts({
+      memberAdmission: TEST_MEMBER_ADMISSION,
       workspaceUploads: createFileWorkspaceUploadContentFactory(),
       inputFiles: null,
       db: input.db,

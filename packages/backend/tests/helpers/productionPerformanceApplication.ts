@@ -87,6 +87,7 @@ import { taskKnowledgeQueriesFor } from './taskKnowledge'
 import { createRepositoryIdentityQueries } from '@/modules/source-control/infrastructure/repositoryIdentityQueries'
 import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { createTestAuthRuntime } from './auth/authRuntime'
+import { TEST_MEMBER_ADMISSION } from './memberAdmission'
 
 export interface ProductionPerformanceApplicationInput {
   readonly db: PersistenceDb
@@ -212,6 +213,7 @@ export async function createProductionPerformanceApplication(
   const workgroupTaskRoom = composeWorkgroupTaskRoom({
     db,
     taskParticipantFactory: composeWorkgroupTaskRoomTaskParticipantFactory({
+      seedMembers: TEST_MEMBER_ADMISSION.seedMembers,
       collaboration: composeWorkgroupTaskRoomClarifyParticipantFactory(taskExecutionParticipants),
     }),
     activeUsers: createWorkgroupTaskRoomActiveUsers({

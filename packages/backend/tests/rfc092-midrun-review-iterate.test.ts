@@ -321,6 +321,7 @@ describe('RFC-092 S-1 端到端 — mid-run review iterate 由活调度循环自
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(h.db).historyRestrictions,
         collaborationReads: o2Ports(h.db).collaborationReads,
+        activeUsers: o2Ports(h.db).memberAdmission.activeUsers,
       }).intents,
       {
         taskId,

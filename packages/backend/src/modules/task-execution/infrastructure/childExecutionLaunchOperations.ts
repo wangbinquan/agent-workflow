@@ -22,7 +22,7 @@ import {
   WORKGROUP_TURN_LEADER_NODE_ID as WG_LEADER_NODE_ID,
   WORKGROUP_TURN_MEMBER_NODE_ID as WG_MEMBER_NODE_ID,
 } from '@agent-workflow/shared'
-import { and, eq, inArray, sql } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import { definitionAnchorId, definitionHost, type TaskSubject } from '../domain/taskSubject'
 import { createTaskCreationParticipantInTx } from './taskCreationParticipant'
@@ -50,6 +50,10 @@ import type {
   ChildWorkgroupLaunchRequest,
 } from '../application/ports/childExecutionLaunchOperations'
 import type { TaskExecutionPersistence } from '../application/ports/taskExecutionPersistence'
+import type {
+  TaskActiveUserReadsFactory,
+  TaskMemberAdmissionPorts,
+} from '../application/ports/taskMemberAdmission'
 import { childLaunchAdmissionIssue } from '../domain/childLaunchAdmission'
 import { sha256Hex } from '../domain/digest'
 import { appendTaskCreatedCommittedEvent } from './taskLifecycleCommittedEvents'
@@ -80,6 +84,11 @@ export interface ChildExecutionLaunchDependencies {
   /** RFC-386: the session factory owns the provider lifecycle and live configuration. */
   readonly coordinatorFactory: TaskDriveCoordinatorFactory
   readonly workgroup: ChildWorkgroupLaunchResources
+  /**
+   * RFC-658: identity-access's active-user read and collaboration's member rows, both bound to the mint transaction
+   * (bootstrap hands the owners' factories over).
+   */
+  readonly memberAdmission: TaskMemberAdmissionPorts
   readonly id?: () => string
   readonly now?: () => number
 }
@@ -279,6 +288,7 @@ async function prepareWorkgroupSubject(
 
 async function activeCollaborators(
   tx: TaskExecutionTransaction,
+  activeUsers: TaskActiveUserReadsFactory,
   ownerUserId: string | null,
   collaboratorUserIds: readonly string[],
 ): Promise<readonly string[]> {
@@ -289,12 +299,8 @@ async function activeCollaborators(
     ...new Set([ownerUserId, ...collaboratorUserIds.filter((userId) => userId !== ownerUserId)]),
   ]
   if (requested.length === 0) return []
-  const { users } = tablesOf(tx)
-  const rows = await tx
-    .select({ id: users.id })
-    .from(users)
-    .where(and(inArray(users.id, requested), eq(users.status, 'active')))
-  const active = new Set(rows.map((row) => row.id))
+  // RFC-658: identity-access's account status read, in the mint transaction.
+  const active = new Set(await activeUsers(tx).activeUserIds(requested))
   const missing = requested.find((userId) => !active.has(userId))
   if (missing !== undefined) {
     throw new ValidationError('invalid-collaborator', `referenced user '${missing}' is not active`)
@@ -350,7 +356,7 @@ async function launchPreparedChild(
   if (primary === undefined) throw new Error('child-materialized-space-missing-primary-repo')
 
   const eventRef = await withSerializableTaskExecution(dependencies.db, async (tx) => {
-    const { taskCollaborators, taskExecutionIntents } = tablesOf(tx)
+    const { taskExecutionIntents } = tablesOf(tx)
     const { nodeRuns } = tablesOf(tx)
     const { tasks, workgroupTaskState } = tablesOf(tx)
     const ancestorIds: string[] = []
@@ -448,7 +454,12 @@ async function launchPreparedChild(
       }
     }
 
-    const members = await activeCollaborators(tx, parent.ownerUserId, prepared.collaborators)
+    const members = await activeCollaborators(
+      tx,
+      dependencies.memberAdmission.activeUsers,
+      parent.ownerUserId,
+      prepared.collaborators,
+    )
     const sourceTermination =
       parent.sourceTerminationBinding === null || parent.sourceTerminationLaunchRev === null
         ? null
@@ -560,7 +571,7 @@ async function launchPreparedChild(
         )
       }
       const ownerUserId = parent.ownerUserId
-      await tx.insert(taskCollaborators).values(
+      await dependencies.memberAdmission.seedMembers(tx).seed(
         members.map((userId) => {
           const role: 'owner' | 'collaborator' = userId === ownerUserId ? 'owner' : 'collaborator'
           return {

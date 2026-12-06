@@ -136,6 +136,7 @@ import {
   createAgentExecutionQueries,
   createWorkflowExecutionQueries,
 } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { TEST_MEMBER_ADMISSION } from './memberAdmission'
 
 /** Real catalog rows and owner decoders supply the validation inventory on either DB. */
 export async function loadTestDynamicWorkflowInventory(db: PersistenceDb) {
@@ -261,6 +262,7 @@ export async function createEachProviderTaskExecution(
     humanGateOpen: composeHumanGateOpenParticipantFactory(),
     historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
     collaborationReads: o2Ports(db).collaborationReads,
+    activeUsers: o2Ports(db).memberAdmission.activeUsers,
     ...{ workspacePresence },
   })
   const dynamicWorkflow = createTestDynamicWorkflowOperations(db)
@@ -322,6 +324,7 @@ export async function createEachProviderTaskExecution(
     const submitted: string[] = []
     const kernel = createRootTaskLaunchKernel({
       ...createRootTaskLaunchKernelPorts({
+        memberAdmission: TEST_MEMBER_ADMISSION,
         workspaceUploads: createFileWorkspaceUploadContentFactory(),
         inputFiles: null,
         db,
@@ -355,6 +358,7 @@ export async function createEachProviderTaskExecution(
     const sqlite = db as unknown as DbClient
     const provider: SelectedTaskExecutionProviderRuntime = composeTaskExecutionProviderRuntime(
       withO2Closure({
+        memberAdmission: TEST_MEMBER_ADMISSION,
         collaborationRepair: composeCollaborationRepairPorts(db, taskExecutionParticipants),
         // RFC-567: Resource Catalog's workflow name fragment, as bootstrap hands it over.
         workflowName: workflowNameExpression,
@@ -558,6 +562,7 @@ export async function createEachProviderTaskExecution(
   const log = createLogger('rfc359-execution-chain')
   const provider: SelectedTaskExecutionProviderRuntime = composeTaskExecutionProviderRuntime(
     withO2Closure({
+      memberAdmission: TEST_MEMBER_ADMISSION,
       collaborationRepair: composeCollaborationRepairPorts(db, taskExecutionParticipants),
       workflowName: workflowNameExpression,
       archiveCollaboration: o2Ports(postgresql).collaborationReads.archive,

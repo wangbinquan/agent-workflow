@@ -236,6 +236,7 @@ describeEachProvider('RFC-534 ② 持久化聚合带的是装配时交入的那�
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
         collaborationReads: o2Ports(harness.db).collaborationReads,
+        activeUsers: o2Ports(harness.db).memberAdmission.activeUsers,
       })
     const a: TerminalWorkspacePrunePolicy = prunePolicyOf(async () => ({ prune: false }))
     const b: TerminalWorkspacePrunePolicy = prunePolicyOf(async () => ({ prune: false }))

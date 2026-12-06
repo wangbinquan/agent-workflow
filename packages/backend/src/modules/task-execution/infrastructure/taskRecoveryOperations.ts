@@ -4,7 +4,12 @@ import type { PersistenceTx, PersistenceDb } from '@/platform/persistence/persis
 import { ConflictError } from '@/platform/errors/domainErrors'
 import { nodeRunReadColumns } from './nodeRunQueries'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import type { TaskRecoveryHumanGateFactsPort } from '../composition/required-ports'
+import type {
+  TaskCollaborationReadPorts,
+  TaskMembershipFactsPort,
+  TaskRecoveryHumanGateFactsPort,
+} from '../composition/required-ports'
+import type { TaskActiveUserReadsFactory } from '../application/ports/taskMemberAdmission'
 import { taskReadColumns } from './taskRepositorySql'
 // RFC-359 W4-B1 批 2e —— 任务恢复读 / 写：一份实现，两个 provider 共用。
 //
@@ -369,16 +374,17 @@ async function loadLifecycleInvariantSnapshots(
   return Object.freeze(snapshots)
 }
 
+/**
+ * RFC-658: the member rows come from collaboration's membership port, the account status from identity-access's read
+ * (two statements, in the same order as before; the owner and the role filter stay here).
+ */
 async function hasNoActiveHumanMember(
   db: PersistenceDb,
+  reads: TaskRecoveryReadPorts,
   taskId: string,
   ownerUserId: string | null,
 ): Promise<boolean> {
-  const { taskCollaborators, users } = tablesOf(db)
-  const collaborators = await db
-    .select({ userId: taskCollaborators.userId, role: taskCollaborators.role })
-    .from(taskCollaborators)
-    .where(eq(taskCollaborators.taskId, taskId))
+  const collaborators = await reads.members.taskMembers(taskId)
   const memberIds = [
     ...new Set([
       ...(ownerUserId !== null && ownerUserId !== SYSTEM_USER_ID ? [ownerUserId] : []),
@@ -388,21 +394,15 @@ async function hasNoActiveHumanMember(
     ]),
   ]
   if (memberIds.length === 0) return false
-  const active = await first(
-    db
-      .select({ id: users.id })
-      .from(users)
-      .where(and(inArray(users.id, memberIds), eq(users.status, 'active')))
-      .limit(1),
-  )
-  return active === undefined
+  return !(await reads.activeUsers(db).hasActiveUser(memberIds))
 }
 
 async function loadStuckTaskSnapshots(
   db: PersistenceDb,
-  humanGates: TaskRecoveryHumanGateFactsPort,
+  reads: TaskRecoveryReadPorts,
   taskIdFilter?: readonly string[],
 ): Promise<readonly TaskRecoveryStuckTaskSnapshot[]> {
+  const humanGates = reads.recovery
   const { nodeRuns } = tablesOf(db)
   const nodeRunColumns = nodeRunReadColumns(db)
   const { tasks } = tablesOf(db)
@@ -496,7 +496,7 @@ async function loadStuckTaskSnapshots(
       humanGates.hasPendingDocVersion(row.taskId),
       humanGates.hasOpenClarifyRound(row.taskId),
       hasUndispatchedDesignerQuestions(db, humanGates, row.taskId),
-      hasNoActiveHumanMember(db, row.taskId, row.ownerUserId),
+      hasNoActiveHumanMember(db, reads, row.taskId, row.ownerUserId),
     ])
     snapshots.push(
       Object.freeze({
@@ -529,14 +529,25 @@ export type TaskRecoveryMutationOperations = Pick<
 // `fenceTaskWrite` 那道任务归属闸，于是同一件事在两个引擎上强弱不同。两边现已统一走共享的
 // lease 原语（`runtimeSessionLeaseOperations.repairAfterOrphanReap`），手抄件随之删除。
 
+/**
+ * RFC-658: the cross-context reads the two snapshot reads take — collaboration's human-gate facts and member rows
+ * (RFC-654's record) and identity-access's account status read.
+ */
+export type TaskRecoveryReadPorts = Readonly<
+  Pick<TaskCollaborationReadPorts, 'recovery'> & {
+    members: Pick<TaskMembershipFactsPort, 'taskMembers'>
+    activeUsers: TaskActiveUserReadsFactory
+  }
+>
+
 export function createTaskRecoveryOperations(
   db: PersistenceDb,
   mutations: TaskRecoveryMutationOperations,
-  humanGates?: TaskRecoveryHumanGateFactsPort,
+  reads?: TaskRecoveryReadPorts,
 ): TaskRecoveryOperations {
-  const requireHumanGates = (): TaskRecoveryHumanGateFactsPort => {
-    if (humanGates === undefined) throw new Error('task recovery human-gate facts are not composed')
-    return humanGates
+  const requireReads = (): TaskRecoveryReadPorts => {
+    if (reads === undefined) throw new Error('task recovery collaboration and account reads are not composed')
+    return reads
   }
   const operations: TaskRecoveryOperations = {
     async recordEvent(input: RecordTaskRecoveryEventInput): Promise<void> {
@@ -936,9 +947,9 @@ export function createTaskRecoveryOperations(
     },
 
     loadStuckTaskSnapshots: (taskIdFilter) =>
-      loadStuckTaskSnapshots(db, requireHumanGates(), taskIdFilter),
+      loadStuckTaskSnapshots(db, requireReads(), taskIdFilter),
     loadLifecycleInvariantSnapshots: (scope) =>
-      loadLifecycleInvariantSnapshots(db, requireHumanGates(), scope),
+      loadLifecycleInvariantSnapshots(db, requireReads().recovery, scope),
 
     async reconcileStuckAlerts(input): Promise<TaskLifecycleAlertReconciliation> {
       const openRows = []

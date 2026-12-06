@@ -25,6 +25,7 @@ import {
   composeTaskCollaborationReads,
 } from '@/modules/collaboration/composition'
 import { createTaskExecutionPersistence } from '@/modules/task-execution/composition/taskExecutionPersistence'
+import { createActiveUserReads } from '@/modules/identity-access/composition/activeUserReads'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
@@ -567,6 +568,7 @@ describeEachProvider(
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         collaborationReads: composeTaskCollaborationReads(db, taskExecutionParticipants),
+        activeUsers: createActiveUserReads,
       })
       const composedDrive = await composed.drive.load(taskA)
       expect(byUser(composedDrive?.collaborators ?? [])).toEqual(byUser(await rowsOracle(taskA)))

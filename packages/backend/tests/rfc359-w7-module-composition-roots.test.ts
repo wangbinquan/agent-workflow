@@ -333,6 +333,7 @@ describeEachProvider('RFC-359 W7 —— development-automation / source-control 
             humanGateOpen: composeHumanGateOpenParticipantFactory(),
             historyRestrictions: epoch2RuntimeTestPorts(asSqlite(harness.db)).historyRestrictions,
             collaborationReads: o2Ports(asSqlite(harness.db)).collaborationReads,
+            activeUsers: o2Ports(asSqlite(harness.db)).memberAdmission.activeUsers,
           }).terminalMaintenance,
           isMaterializingTask: () => false,
           invalidateWorkspacePath() {},

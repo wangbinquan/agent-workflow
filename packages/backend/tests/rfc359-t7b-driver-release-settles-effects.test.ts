@@ -114,6 +114,7 @@ async function seedOwnedProcessEffect(
     humanGateOpen: composeHumanGateOpenParticipantFactory(),
     historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
     collaborationReads: o2Ports(db).collaborationReads,
+    activeUsers: o2Ports(db).memberAdmission.activeUsers,
   })
   const module = createProviderTaskExecutionModule({
     daemonGeneration: `gen-${ulid()}`,

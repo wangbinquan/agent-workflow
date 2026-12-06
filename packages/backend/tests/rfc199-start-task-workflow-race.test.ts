@@ -61,6 +61,7 @@ import {
   type WorkflowWritePrincipal,
 } from './helpers/model/resourceWrites'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { TEST_MEMBER_ADMISSION } from './helpers/memberAdmission'
 
 interface Harness {
   tmp: string
@@ -352,6 +353,7 @@ describe('RFC-199 production materialization cleanup', () => {
     const effects = createFileFusionWorkspaceEffects({ appHome: harness.appHome })
     let prepared = false
     const operations = createFusionEngineTaskOperations({
+      memberAdmission: TEST_MEMBER_ADMISSION,
       db: harness.db,
       createWorkflowExecutionQueries,
       workspaces: {

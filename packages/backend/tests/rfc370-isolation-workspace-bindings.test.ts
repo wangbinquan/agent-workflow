@@ -125,6 +125,7 @@ async function fixture(db: PersistenceDb, mounts = ['']) {
     humanGateOpen: composeHumanGateOpenParticipantFactory(),
     historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
     collaborationReads: o2Ports(db).collaborationReads,
+    activeUsers: o2Ports(db).memberAdmission.activeUsers,
   })
   const module = createProviderTaskExecutionModule({
     daemonGeneration: 'scope-' + ulid(),

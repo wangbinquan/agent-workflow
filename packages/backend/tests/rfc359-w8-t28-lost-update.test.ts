@@ -597,11 +597,10 @@ const NO_OP_RECOVERY_MUTATIONS: TaskRecoveryMutationOperations = {
 }
 
 function recoveryOperations(db: PersistenceDb): TaskRecoveryOperations {
-  return createTaskRecoveryOperations(
-    db,
-    NO_OP_RECOVERY_MUTATIONS,
-    o2Ports(db).collaborationReads.recovery,
-  )
+  return createTaskRecoveryOperations(db, NO_OP_RECOVERY_MUTATIONS, {
+    ...o2Ports(db).collaborationReads,
+    activeUsers: o2Ports(db).memberAdmission.activeUsers,
+  })
 }
 
 async function seedWorkflow(db: PersistenceDb): Promise<string> {

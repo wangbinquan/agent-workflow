@@ -79,6 +79,7 @@ import {
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { TEST_MEMBER_ADMISSION } from './helpers/memberAdmission'
 
 const ulid = monotonicFactory()
 
@@ -239,6 +240,7 @@ function operations(harness: ProviderHarness): TaskRouteOperations {
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
         collaborationReads: o2Ports(db).collaborationReads,
+        activeUsers: o2Ports(db).memberAdmission.activeUsers,
       }),
       children: {
         resume: async () => unusedDependency('children.resume'),
@@ -276,6 +278,7 @@ function launchOperations(harness: ProviderHarness): LaunchArms {
   // limits and the replay visibility, so the composition-built ports are all it needs (same factory on both providers).
   return createTaskRouteLaunchOperations(
     createRootTaskLaunchPorts({
+      memberAdmission: TEST_MEMBER_ADMISSION,
       workspaceUploads: createFileWorkspaceUploadContentFactory(),
       inputFiles: null,
       db: harness.db,

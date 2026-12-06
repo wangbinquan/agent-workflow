@@ -57,6 +57,7 @@ import type {
 import { createFileWorkspaceUploadContentFactory } from '@/modules/source-control/composition'
 import { persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import type { ProtectedMrLaunchGuard } from '@/modules/integration/application/ports/mrTerminalControl'
+import { TEST_MEMBER_ADMISSION } from './helpers/memberAdmission'
 
 interface SqlResponse {
   readonly objects?: readonly Record<string, unknown>[]
@@ -440,6 +441,7 @@ async function harness(input: {
   const ids = ['task-agent', 'intent-agent', 'task-workgroup', 'intent-workgroup']
   const dependencies: TaskRouteLaunchDependencies = {
     ...createRootTaskLaunchPorts({
+      memberAdmission: TEST_MEMBER_ADMISSION,
       workspaceUploads: createFileWorkspaceUploadContentFactory(),
       inputFiles: null,
       db: postgres.db,
@@ -618,6 +620,34 @@ describe('RFC-349 PostgreSQL task route launch operations', () => {
         execution.sql.toLowerCase().includes('insert into "agent_workflow"."workgroup_task_state"'),
       ),
     ).toBe(true)
+  })
+
+  // RFC-658 implementation gate: the root admission refuses an inactive member with the original code and message, in
+  // the admission transaction, before the member insert (no other test reaches this branch).
+  test('refuses a Workgroup launch whose human member is not active, before the member insert', async () => {
+    const testHarness = await harness({ activeUserIds: [actor.user.id] })
+    await expect(
+      testHarness.operations.workgroup.launch(actor, {
+        workgroupId: workgroup.id,
+        payload: {
+          name: 'Workgroup task',
+          goal: 'Ship the release',
+          scratch: true,
+          expectedWorkgroupId: workgroup.id,
+          expectedWorkgroupVersion: workgroup.version,
+        },
+      }),
+    ).rejects.toMatchObject({
+      code: 'invalid-collaborator',
+      message: "referenced user 'human-1' is not active",
+    })
+    expect(testHarness.committed).toEqual([])
+    expect(testHarness.submissions).toEqual([])
+    expect(
+      testHarness.executions.some((execution) =>
+        execution.sql.toLowerCase().includes('insert into "agent_workflow"."task_collaborators"'),
+      ),
+    ).toBe(false)
   })
 
   test('rejects a launch that swaps the actor outside its admitted authority pair', async () => {
@@ -837,6 +867,7 @@ function gitMetadataHarness(
   let sequence = 0
   const dependencies: RootTaskLaunchDependencies = {
     ...createRootTaskLaunchKernelPorts({
+      memberAdmission: TEST_MEMBER_ADMISSION,
       workspaceUploads: createFileWorkspaceUploadContentFactory(),
       inputFiles: null,
       db: postgres.db,

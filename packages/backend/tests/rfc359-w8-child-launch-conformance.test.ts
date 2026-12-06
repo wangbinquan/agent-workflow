@@ -95,6 +95,7 @@ import { describeEachProvider, type ProviderHarness } from './helpers/eachProvid
 import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { createDatabaseTaskDriverLifecyclePort } from './helpers/taskDriverLifecycle'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { TEST_MEMBER_ADMISSION } from './helpers/memberAdmission'
 
 const NOW = 1_788_278_400_000
 const PARENT_TASK_ID = 'parent-task-0001'
@@ -404,11 +405,13 @@ function operationsFor(
     humanGateOpen: composeHumanGateOpenParticipantFactory(),
     historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
     collaborationReads: o2Ports(db).collaborationReads,
+    activeUsers: o2Ports(db).memberAdmission.activeUsers,
   })
   let finalized = false
   if (harness.capabilities.isolation === 'exclusive') {
     return {
       operations: createChildExecutionLaunchOperations({
+        memberAdmission: TEST_MEMBER_ADMISSION,
         db,
         createWorkflowExecutionQueries,
         persistence,
@@ -440,6 +443,7 @@ function operationsFor(
     persistence,
   })
   const operations = createChildExecutionLaunchOperations({
+    memberAdmission: TEST_MEMBER_ADMISSION,
     db,
     createWorkflowExecutionQueries,
     persistence,

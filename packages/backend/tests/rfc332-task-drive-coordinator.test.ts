@@ -66,6 +66,7 @@ function applicationFixture(input?: {
             humanGateOpen: composeHumanGateOpenParticipantFactory(),
             historyRestrictions: epoch2RuntimeTestPorts(schemaFixtureDb()).historyRestrictions,
             collaborationReads: o2Ports(schemaFixtureDb()).collaborationReads,
+            activeUsers: o2Ports(schemaFixtureDb()).memberAdmission.activeUsers,
             intentId: request.intentId,
             token,
             db: schemaFixtureDb(),

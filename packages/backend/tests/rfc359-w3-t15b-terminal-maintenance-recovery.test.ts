@@ -135,6 +135,7 @@ describeEachProvider('RFC-359 W3-T15-B —— 归档恢复（archive.recover）'
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
         collaborationReads: o2Ports(db).collaborationReads,
+        activeUsers: o2Ports(db).memberAdmission.activeUsers,
       }).terminalMaintenance
       const members = await maintenance.snapshotTree(taskId)
       let claim = await maintenance.claim({
@@ -190,6 +191,7 @@ describeEachProvider(
             humanGateOpen: composeHumanGateOpenParticipantFactory(),
             historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
             collaborationReads: o2Ports(db).collaborationReads,
+            activeUsers: o2Ports(db).memberAdmission.activeUsers,
           }).terminalMaintenance,
           isMaterializingTask: () => false,
           invalidateWorkspacePath() {},

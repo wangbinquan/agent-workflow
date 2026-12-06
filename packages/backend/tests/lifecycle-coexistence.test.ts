@@ -151,6 +151,7 @@ describeEachProvider(
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           historyRestrictions: epoch2RuntimeTestPorts(env.db).historyRestrictions,
           collaborationReads: o2Ports(env.db).collaborationReads,
+          activeUsers: o2Ports(env.db).memberAdmission.activeUsers,
         }).recoveryAdministration,
         scope: { taskId: t1.taskId },
         now: () => T0 + MIN_MS,
@@ -188,6 +189,7 @@ describeEachProvider(
           humanGateOpen: composeHumanGateOpenParticipantFactory(),
           historyRestrictions: epoch2RuntimeTestPorts(env.db).historyRestrictions,
           collaborationReads: o2Ports(env.db).collaborationReads,
+          activeUsers: o2Ports(env.db).memberAdmission.activeUsers,
         }).recoveryAdministration,
         now: () => T0,
       })
@@ -305,6 +307,7 @@ describeEachProvider('RFC-053 — multi-task reconcile isolation', (harness) => 
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(env.db).historyRestrictions,
         collaborationReads: o2Ports(env.db).collaborationReads,
+        activeUsers: o2Ports(env.db).memberAdmission.activeUsers,
       }).recoveryAdministration,
       now: () => T0 + MIN_MS,
     })
@@ -381,6 +384,7 @@ describeEachProvider('RFC-053 — deleted task is invisible to both modules', (h
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(env.db).historyRestrictions,
         collaborationReads: o2Ports(env.db).collaborationReads,
+        activeUsers: o2Ports(env.db).memberAdmission.activeUsers,
       }).recoveryAdministration,
       now: () => T0 + MIN_MS,
     })
@@ -402,6 +406,7 @@ describeEachProvider('RFC-053 — deleted task is invisible to both modules', (h
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(env.db).historyRestrictions,
         collaborationReads: o2Ports(env.db).collaborationReads,
+        activeUsers: o2Ports(env.db).memberAdmission.activeUsers,
       }).recoveryAdministration,
       now: () => T0,
     })
@@ -425,6 +430,7 @@ describeEachProvider('RFC-053 — terminal task is invisible to stuck-detector',
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(env.db).historyRestrictions,
         collaborationReads: o2Ports(env.db).collaborationReads,
+        activeUsers: o2Ports(env.db).memberAdmission.activeUsers,
       }).recoveryAdministration,
       now: () => T0,
     })
@@ -442,6 +448,7 @@ describeEachProvider('RFC-053 — terminal task is invisible to stuck-detector',
         humanGateOpen: composeHumanGateOpenParticipantFactory(),
         historyRestrictions: epoch2RuntimeTestPorts(env.db).historyRestrictions,
         collaborationReads: o2Ports(env.db).collaborationReads,
+        activeUsers: o2Ports(env.db).memberAdmission.activeUsers,
       }).recoveryAdministration,
       now: () => T0,
     })
