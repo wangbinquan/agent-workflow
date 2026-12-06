@@ -1,4 +1,11 @@
-## 2026-12-05 RFC-658 启动时的成员种子与活跃用户校验改经 owner（In Progress：设计门、集中验证与实现门已过，待 CI；`design/RFC-658-launch-members-active-users-batch5/`）
+## 2026-12-06 RFC-659 其他模块读账户表改经 identity-access（Draft；`design/RFC-659-account-directory-reads-batch6/`）
+
+- **来由**：RFC-294 S17 第六批（分批表见 RFC-654 design 附录 A）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
+- **范围**（design §0）：collaboration、integration、memory 与 resource-catalog 的 10 个文件直接读 identity-access 的 `users` / `userPermissionGrants`（12 条：按 id 取公开用户、
+  两处联表、事务里查状态、按用户名查、角色与权限），改经 identity-access 按句柄的账户读（同 RFC-658 的 `createActiveUserReads` 做法）与各消费方的窄端口；联表拆开或登记读模型由设计门裁定。
+- **预期计数**：模块 JSON 账本 71 → 59，其余不升。
+- **接手须知**：设计门未跑。
+## 2026-12-05 RFC-658 启动时的成员种子与活跃用户校验改经 owner（Done；`a3bb78bde`；`design/RFC-658-launch-members-active-users-batch5/`）
 
 - **来由**：RFC-294 S17 第五批（分批表见 RFC-654 design 附录 A）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
 - **范围**（design §0）：task-execution 的根任务准入、子任务启动、融合引擎任务与恢复判定读 identity-access 的 `users`（4 条，活跃用户校验）；三个启动路径在启动事务里插
@@ -8,6 +15,11 @@
 - **设计门**：无阻断；5 应修（根任务准入也在事务里读、“活跃”含系统用户、任务房插入跳过已有行、恢复到 identity-access 的路、六处既有锁随改）与小项全部采纳（design §6）。
 - **集中验证**：tsgo、eslint、prettier 无新告警；482 个用例文件 SQLite 4,335 例，3 败由本次改名引起（单行文本锁遇折行、任务房整文件哈希），已改并复验；架构报告各门集合不变。
 - **实现门**：无阻断；PostgreSQL 17 上 53 个文件 965 例与补丁 38 例全过；补根 / 子任务拒绝非活跃成员与恢复不计 owner 行的用例（design §8）。
+- **CI 经过**：`021e40369` 的 run 47625640524 三格红——format:check（本会话：实现门后改了报错文案没重跑 prettier，`fac01b60d` 修）；system-mocks 的
+  `dev-auth.test.ts:563` 孤儿服务 20 s 未退出与 `clarify-review-combination-scenarios.test.ts:223` 复制活动 git 仓库撞上 `maintenance.lock`（都与本次无关，见下方待 owner 项）。
+  `fac01b60d` 的 run 47626654509 后端分片 4/4 两格红：本会话写的 RFC-648 与 RFC-657 守卫的全仓扫描在高负载 runner 上越过 15 s（15.96 s、17.07 s），`a3bb78bde` 让
+  RFC-648 只解析含工厂名的文件、RFC-654～657 的负对照合成一次扫描。
+- **CI**：exact SHA 主 CI run 47627824175 全绿（29 成功、3 跳过；实现提交 021e40369，跟进 fac01b60d 补格式、a3bb78bde 让守卫的全仓扫描各只做一次）。RFC-658 Done；S17 第五批完成。
 - **接手须知**：其后 S17 第六批（identity-access 用户目录被其他模块直读，12 条）。
 ## 2026-12-05 RFC-657 蒸馏来源、成员探查与已提交事件读改经 owner（Done；`cc1c1a886`；`design/RFC-657-distill-membership-event-reads-batch4/`）
 
@@ -179,6 +191,11 @@
 - **待 owner 处理的 CI 红格（新）**：`packages/backend/tests/rfc258-file-symbols.test.ts:211` 用 `cpSync` 复制一个活动的 git 仓库，git 的后台维护（auto maintenance）在复制中途
   删掉 `.git/objects/maintenance.lock`，复制报 ENOENT（RFC-657 的 run 47616933534 第 1 次，后端分片 3/4；第 2 次 133 ms 通过）。与被测代码无关；修法可在夹具仓库里
   关掉自动维护（`maintenance.auto false` / `gc.auto 0`）或复制时跳过锁文件——不是本会话引入，按规则未改，由其 owner 决定。
+  2026-12-06 又见于 `packages/backend/tests/clarify-review-combination-scenarios.test.ts:223`（`freshCtx` 复制模板仓库，RFC-658 的 run 47625640524 后端分片 1/4）——
+  两个文件、两次相邻的 CI，像是 runner 上的 git 在提交后跑后台维护；跨文件的修法是在用例环境里关掉 git 自动维护（例如 `GIT_CONFIG_COUNT` 注入
+  `maintenance.auto=false`、`gc.auto=0`），归属不明，未改。
+- **待 owner 处理的 CI 红格（新）**：`packages/system-mocks/tests/dev-auth.test.ts:563`“an orphaned service exits instead of holding the port forever”在 RFC-658 的
+  run 47625640524 上 20 s 后孤儿服务仍在（state=Sl），与本次改动无关（该文件最后改于 RFC-639），未改。
 
 ## 2026-12-05 RFC-645 来源终止能力的铸造改经 integration 自有端口（Done；`a0b6b6dea`；`design/RFC-645-source-termination-mint-port/`）
 

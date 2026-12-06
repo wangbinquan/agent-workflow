@@ -235,6 +235,7 @@
 | S17 第二批 | [RFC-655](../RFC-655-code-capability-table-access-batch2/proposal.md) | code-capability 读代码托管与仓库事实改经 owner 端口：能力矩阵与仓库端点解析读 integration 的 webhook 端点 / 连接 / 触发器与 source-control 的仓库脱敏 URL 的 4 条，改由 owner 实现（integration 的 `createCodeHostFactQueries`、source-control 仓库身份读的 `redactedUrl`），bootstrap 的 `composeCodeCapabilityCodeHostPorts` 拼成 code-capability 的端口记录交入；删两个无调用方的函数 | `rfc655-code-capability-table-access-boundary`（owner 读对拍原 SQL、经装配函数端到端的矩阵格子、源码锁、扫描与负对照，已登记 guard-manifest）；全仓：`rfc317-table-ownership`（模块 JSON 账本 112 → 108） |
 | S17 第三批 | [RFC-656](../RFC-656-table-owner-corrections/proposal.md) | 四张表的归属订正：`resource_grants` 归 resource-catalog、`user_repository_transport_credentials` 归 source-control、`lifecycle_alerts` 与 `lifecycle_repair_audit` 归 task-execution（订正 RFC-395 `table-mapping.md` 的推定）；表结构与数据不变，四个只含 owner 元数据边的 epoch-2 history 版本 0021～0024（编译器判据放宽、PostgreSQL 逻辑恢复行桥折 owner 边）；system-operations 的告警读与 Doctor 告警计数改由 task-execution 实现 | `rfc656-table-owner-corrections-boundary`（登记、门、history、接线、双引擎对拍，已登记 guard-manifest）；全仓：`rfc317-table-ownership`（模块 JSON 账本 108 → 87）、RFC-401 桥用例、升级矩阵 |
 | S17 第四批 | [RFC-657](../RFC-657-distill-membership-event-reads-batch4/proposal.md) | 蒸馏来源、成员探查与已提交事件读改经 owner：memory 的蒸馏两份存储改调 collaboration 的 `ReviewFeedbackSourceQueries`（public 只导出接口）、integration 的投递详情改收成员探查端口（collaboration 的 `taskMembershipProbe`）、collaboration 的投影改调平台 `listCommittedEventPayloadsSince`（表归属门的模块外许可加一条） | `rfc657-distill-membership-event-reads-boundary`（扫描与负对照、锚定的接线锁、必填断言、双引擎对拍原语句，31 种突变全红，已登记 guard-manifest）；全仓：`rfc317-table-ownership`（模块 JSON 账本 87 → 80） |
+| S17 第五批 | [RFC-658](../RFC-658-launch-members-active-users-batch5/proposal.md) | 启动时的成员种子与活跃用户校验改经 owner：identity-access 的按句柄活跃用户读（系统用户算活跃，事务里调用就交事务句柄）、collaboration 的事务内成员参与者（启动 `seed`、任务房 `addCollaborators`）、恢复读成员用 RFC-654 的成员端口；`TaskExecutionPersistenceDependencies.activeUsers` 必填，两个生产根经 closure 交入 | `rfc658-launch-members-active-users-boundary`（扫描与一次扫描的负对照、11 条必填断言与锚定接线锁、双引擎对拍原语句、卡住任务判定与融合端到端，已登记 guard-manifest）；全仓：`rfc317-table-ownership`（模块 JSON 账本 80 → 71） |
 
 2026-12-04 对账补登最后 13 行（[review-2026-12-04](./review-2026-12-04.md) F20）：RFC-476～478、544、546 与 RFC-571 起的后继此前只记在各自三件套与 `STATE.md`，按族补齐；此后每个后继收口时追加一行（§0 第 11 条）。
 
@@ -919,6 +920,7 @@ PostgreSQL 事务的 owner-native 合同迁入 resource-catalog 的 application 
 > 第二批 [RFC-655](../RFC-655-code-capability-table-access-batch2/proposal.md)（Done，2026-12-05，`2806608a4`）——code-capability 的 4 条清偿，门的集合 112 → 108。
 > 第三批 [RFC-656](../RFC-656-table-owner-corrections/proposal.md)（Done，2026-12-05，`8ca05b27d`）——四张表的 owner 订正，门的集合 108 → 87。
 > 第四批 [RFC-657](../RFC-657-distill-membership-event-reads-batch4/proposal.md)（Done，2026-12-05，`cc1c1a886`）——蒸馏来源、成员探查与已提交事件读 7 条清偿，门的集合 87 → 80。
+> 第五批 [RFC-658](../RFC-658-launch-members-active-users-batch5/proposal.md)（Done，2026-12-05，`a3bb78bde`）——启动成员种子与活跃用户校验 9 条清偿，门的集合 80 → 71。
 
 - **目标**：design §14“跨 context 表访问 = 0”成立（§12：跨 context 不读他域的表，联合投影由读模型 adapter 明确拥有）。
 - **范围**：RFC-317 / RFC-395 两份精确账本里的条目，以 `tests/architecture/rfc317-table-ownership.test.ts` 为门：

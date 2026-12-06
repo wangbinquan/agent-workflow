@@ -1,6 +1,6 @@
 # RFC-658 启动时的成员种子与活跃用户校验改经 owner（RFC-294 S17 第五批）
 
-- **状态**：In Progress（2026-12-05：设计门已过、按其修订；实现与用例已写完，集中验证与实现门已过，待 CI）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，
+- **状态**：Done（2026-12-05，`a3bb78bde`）。exact SHA 的主 CI run 47627824175 全绿（29 成功、3 跳过；实现提交 021e40369，跟进 fac01b60d 补格式、a3bb78bde 让守卫的全仓扫描各只做一次）。
   取舍由本会话裁定（design §0），可推翻；设计门与实现门由本会话派生的只读 subagent 执行，只审功能。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) plan §3 S17；分批见
   [RFC-654 design 附录 A](../RFC-654-te-collab-table-access-batch1/design.md)（第 5 批）。
