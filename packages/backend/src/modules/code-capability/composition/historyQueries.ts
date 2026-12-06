@@ -3,6 +3,7 @@
 
 import type { CodeHistoryQueryReader } from '../application/ports/historyQueryIndex'
 import type { CapabilityAgentExistence } from '../application/ports/existingResources'
+import type { CodeCapabilityCodeHostPorts } from '../application/ports/repoEndpointRead'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
   createCodeMatrixQuery,
@@ -43,9 +44,11 @@ export function composeCodeHistoryQueries(
   agents: CapabilityAgentExistence,
   /** RFC-523: the caller states the reader (the daemon binds the installation's package reader). */
   history: CodeHistoryQueryReader,
+  /** RFC-655: the code-host facts other contexts own, composed by bootstrap (`composeCodeCapabilityCodeHostPorts`). */
+  codeHost: CodeCapabilityCodeHostPorts,
 ): CodeHistoryQueries {
   return Object.freeze({
-    matrix: createCodeMatrixQuery(createCapabilityMatrixRead(db, agents)),
+    matrix: createCodeMatrixQuery(createCapabilityMatrixRead(db, agents, codeHost)),
     workItems: createCodeWorkItemProjectionQuery(createWorkItemProjectionRead(history)),
     attempts: createCodeRoundAttemptsQuery(createRoundAttemptsRead(history)),
     deliveries: createCodeDeliveryChainQuery(createDeliveryChainRead(history)),
@@ -59,6 +62,7 @@ export {
   type CodeHistoryInstallation,
 } from '../infrastructure/history/packageReader'
 export type { CodeHistoryReader } from '../application/ports/historyReader'
+export type { CodeCapabilityCodeHostPorts } from '../application/ports/repoEndpointRead'
 export type {
   CodeHistoryQueryReader,
   CodeHistoryIndexBuildReceipt,

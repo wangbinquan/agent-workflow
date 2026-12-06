@@ -33,6 +33,7 @@ import {
 } from '../src/modules/code-capability/application/codeMatrixQuery'
 import { repairActionsFor } from '../src/modules/code-capability/domain/repairActions'
 import { createCapabilityMatrixRead } from '../src/modules/code-capability/infrastructure/capabilityMatrixRead'
+import { composeCodeCapabilityCodeHostPorts } from '@/bootstrap/codeCapabilityCodeHost'
 import { createRoundAttemptsRead } from '../src/modules/code-capability/infrastructure/roundAttemptsRead'
 import { createWorkItemProjectionRead } from '../src/modules/code-capability/infrastructure/workItemProjectionRead'
 import { seedCapabilityCell } from './helpers/legacyCapabilitySeed'
@@ -42,7 +43,13 @@ const REPO = 'group/project'
 const ENDPOINT = 'ep-1'
 
 const createCodeMatrixQuery = (db: PersistenceDb) =>
-  createCodeMatrixQueryFromPort(createCapabilityMatrixRead(db, createAgentExecutionQueries(db)))
+  createCodeMatrixQueryFromPort(
+    createCapabilityMatrixRead(
+      db,
+      createAgentExecutionQueries(db),
+      composeCodeCapabilityCodeHostPorts(db),
+    ),
+  )
 const createCodeWorkItemProjectionQuery = async (db: PersistenceDb) =>
   createCodeWorkItemProjectionQueryFromPort(
     createWorkItemProjectionRead(await preparedHistoryFixtureReader(db)),

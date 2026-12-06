@@ -5,6 +5,7 @@ import {
   composeCodeHistoryQueries,
   createCodeHistoryQueryReader,
 } from '@/modules/code-capability/composition/historyQueries'
+import { composeCodeCapabilityCodeHostPorts } from '@/bootstrap/codeCapabilityCodeHost'
 import { describeEachProvider } from './helpers/eachProvider'
 import {
   preparedHistoryFixtureReader,
@@ -41,6 +42,7 @@ describeEachProvider('module contract: code-capability historical reads', (harne
           },
         },
         history,
+        composeCodeCapabilityCodeHostPorts(harness.db),
       ),
     }
   }
@@ -311,6 +313,7 @@ describeEachProvider('module contract: code-capability historical reads', (harne
         db: harness.db,
         installation: { kind: 'converted', source: historyFixtureSource },
       }),
+      composeCodeCapabilityCodeHostPorts(harness.db),
     )
     await expect(
       missingArchive.deliveries.forProject({ stableProjectId: 'project' }),
@@ -369,6 +372,7 @@ describeEachProvider('module contract: code-capability historical reads', (harne
           },
         },
       },
+      composeCodeCapabilityCodeHostPorts(harness.db),
     )
     await expect(failed.workItems.page({ limit: 10 })).rejects.toBe(failure)
     await expect(failed.attempts.forRound('round')).rejects.toBe(failure)

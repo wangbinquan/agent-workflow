@@ -31,6 +31,7 @@ import {
   DEFAULT_METRICS_WINDOW_MS,
 } from '../src/modules/code-capability/application/codeMetricsQuery'
 import { composeCodeHistoryQueries } from '../src/modules/code-capability/composition/historyQueries'
+import { composeCodeCapabilityCodeHostPorts } from '@/bootstrap/codeCapabilityCodeHost'
 import { createCodeMetricsRead } from '../src/modules/code-capability/infrastructure/codeMetricsRead'
 import { mountCodeRoutes } from '../src/modules/code-capability/composition/routes'
 import { resetRouteMetaRegistry } from '../src/platform/http/routeRegistry'
@@ -264,6 +265,7 @@ describeEachProvider('RFC-304 T58 — the metrics route', (harness) => {
         db,
         createAgentExecutionQueries(db),
         await preparedHistoryFixtureReader(db),
+        composeCodeCapabilityCodeHostPorts(db),
       ),
     )
     return app

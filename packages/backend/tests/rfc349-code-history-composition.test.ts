@@ -12,6 +12,7 @@ import { resolve } from 'node:path'
 
 import { buildActor } from './helpers/auth/actor'
 import { composeCodeHistoryQueries } from '@/modules/code-capability/composition/historyQueries'
+import { composeCodeCapabilityCodeHostPorts } from '@/bootstrap/codeCapabilityCodeHost'
 import { createPostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
 import type {
   PostgresqlDatabaseRuntime,
@@ -199,6 +200,9 @@ function postgresqlHistoryFixture() {
         createPostgresqlDatabaseClient(runtime, { liveSchema: persistenceSchemaBinding }),
       ),
       reader,
+      composeCodeCapabilityCodeHostPorts(
+        createPostgresqlDatabaseClient(runtime, { liveSchema: persistenceSchemaBinding }),
+      ),
     ),
     executions,
     readOperations,

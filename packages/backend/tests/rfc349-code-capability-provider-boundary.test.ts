@@ -110,7 +110,6 @@ describe('RFC-349 code-capability provider boundary', () => {
       ['deliveryChainRead.ts'],
       ['roundAttemptsRead.ts'],
       ['workItemProjectionRead.ts'],
-      ['repoEndpointRead.ts'],
       ['templateUpstreamPersistence.ts'],
       ['capabilityTemplatePersistence.ts'],
       ['capabilityParamRead.ts'],
@@ -119,6 +118,8 @@ describe('RFC-349 code-capability provider boundary', () => {
     const missing = families.flatMap((family) => family.filter((file) => !infrastructure.has(file)))
     expect(missing).toEqual([])
     expect(infrastructure.has('codeWorkspaceRead.ts')).toBe(false)
+    // RFC-655: the endpoint / connection / repository-URL read left for its owners (integration, source-control).
+    expect(infrastructure.has('repoEndpointRead.ts')).toBe(false)
     expect(
       files(join(MODULE, '..', 'task-execution', 'infrastructure')).some((file) =>
         file.endsWith('/taskCodeWorkspaceQueries.ts'),

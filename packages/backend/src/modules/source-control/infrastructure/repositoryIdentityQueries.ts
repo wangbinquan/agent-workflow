@@ -37,5 +37,18 @@ export function repositoryExistsExpression(
 export function createRepositoryIdentityQueries(db: PersistenceDb) {
   return Object.freeze({
     existingIds: (ids: readonly string[]) => existingRepositoryIds(db, ids),
+    /**
+     * RFC-655: a repository's redacted URL — null when the repository or its URL is missing. Moved verbatim from
+     * code-capability's endpoint read (the capability matrix breaks a two-provider tie with it).
+     */
+    async redactedUrl(repoId: string): Promise<string | null> {
+      const { cachedRepos } = tablesOf(db)
+      const [repo] = await db
+        .select({ urlRedacted: cachedRepos.urlRedacted })
+        .from(cachedRepos)
+        .where(eq(cachedRepos.id, repoId))
+        .limit(1)
+      return repo?.urlRedacted ?? null
+    },
   })
 }

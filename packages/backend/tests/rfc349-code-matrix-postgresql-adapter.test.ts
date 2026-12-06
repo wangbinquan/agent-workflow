@@ -9,6 +9,7 @@ import { Hono, type MiddlewareHandler } from 'hono'
 import { buildActor } from './helpers/auth/actor'
 import { createCodeMatrixQuery } from '@/modules/code-capability/application/codeMatrixQuery'
 import { composeCodeHistoryQueries } from '@/modules/code-capability/composition/historyQueries'
+import { composeCodeCapabilityCodeHostPorts } from '@/bootstrap/codeCapabilityCodeHost'
 import { createCapabilityMatrixRead } from '@/modules/code-capability/infrastructure/capabilityMatrixRead'
 import { createPostgresqlDatabaseClient } from '@/platform/persistence/postgresqlDatabaseClient'
 import type {
@@ -122,6 +123,7 @@ describe('RFC-349 PostgreSQL code capability matrix adapter', () => {
         fake.db,
         createAgentExecutionQueries(fake.db),
         createUnboundCodeHistoryReader(),
+        composeCodeCapabilityCodeHostPorts(fake.db),
       ),
     )
 
@@ -157,7 +159,11 @@ describe('RFC-349 PostgreSQL code capability matrix adapter', () => {
   test('missing PostgreSQL prerequisites remain actionable rather than throwing', async () => {
     const fake = fixture([[[REPO, 'mr-review', null, true]], []])
     const query = createCodeMatrixQuery(
-      createCapabilityMatrixRead(fake.db, createAgentExecutionQueries(fake.db)),
+      createCapabilityMatrixRead(
+        fake.db,
+        createAgentExecutionQueries(fake.db),
+        composeCodeCapabilityCodeHostPorts(fake.db),
+      ),
     )
 
     const [row] = await query.forRepo(REPO)

@@ -5,9 +5,10 @@
 // application remains the only owner of deriveReadiness and repair actions.
 
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { and, eq, inArray } from 'drizzle-orm'
+import { eq, inArray } from 'drizzle-orm'
 
 import type { CapabilityAgentExistence } from '../application/ports/existingResources'
+import type { CodeCapabilityCodeHostPorts } from '../application/ports/repoEndpointRead'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type {
   CapabilityMatrixReadPort,
@@ -19,7 +20,6 @@ import {
   selectCapabilityTrigger,
 } from '@/modules/code-capability/application/readinessFacts'
 import { resolveRepoEndpoint } from '@/modules/code-capability/application/resolveRepoEndpoint'
-import { createRepoEndpointRead } from './repoEndpointRead'
 
 function parseStringMap(raw: string): Readonly<Record<string, unknown>> {
   try {
@@ -35,11 +35,12 @@ function parseStringMap(raw: string): Readonly<Record<string, unknown>> {
 export function createCapabilityMatrixRead(
   db: PersistenceDb,
   agents: CapabilityAgentExistence,
+  /** RFC-655: integration's endpoint / connection / trigger facts and source-control's repository URL. */
+  codeHost: CodeCapabilityCodeHostPorts,
 ): CapabilityMatrixReadPort {
-  const endpointReader = createRepoEndpointRead(db)
   return {
     async loadForRepo(repoId) {
-      const { repoCapabilityConfig, capabilityTemplates, webhookTriggers } = tablesOf(db)
+      const { repoCapabilityConfig, capabilityTemplates } = tablesOf(db)
       const cells = await db
         .select({
           repoId: repoCapabilityConfig.repoId,
@@ -51,7 +52,7 @@ export function createCapabilityMatrixRead(
         .where(eq(repoCapabilityConfig.repoId, repoId))
       if (cells.length === 0) return []
 
-      const endpoint = await resolveRepoEndpoint(endpointReader, repoId)
+      const endpoint = await resolveRepoEndpoint(codeHost.endpoints, repoId)
 
       const templateIds = [
         ...new Set(
@@ -73,20 +74,7 @@ export function createCapabilityMatrixRead(
       const templatesById = new Map(templates.map((template) => [template.id, template]))
 
       const triggers = endpoint.ok
-        ? await db
-            .select({
-              id: webhookTriggers.id,
-              launchRefId: webhookTriggers.launchRefId,
-              repoScope: webhookTriggers.repoScope,
-              eventTypes: webhookTriggers.eventTypes,
-            })
-            .from(webhookTriggers)
-            .where(
-              and(
-                eq(webhookTriggers.endpointId, endpoint.endpointId),
-                eq(webhookTriggers.launchKind, 'code-round'),
-              ),
-            )
+        ? await codeHost.triggers.listCodeRoundTriggers(endpoint.endpointId)
         : []
 
       const agentIds = new Set<string>()

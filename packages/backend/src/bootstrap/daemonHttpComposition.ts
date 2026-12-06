@@ -91,6 +91,7 @@ import { composeSystemOverviewQuery } from '@/modules/system-operations/composit
 import { composeRuntimeProbeConfigFence } from '@/modules/runtime-management/composition/runtimeManagement'
 import { ForbiddenError, NotFoundError } from '@/platform/errors/domainErrors'
 import { composeCodeHistoryQueries } from '@/modules/code-capability/composition/historyQueries'
+import { composeCodeCapabilityCodeHostPorts } from './codeCapabilityCodeHost'
 import { composeLegacyCodeReadProviders } from '@/modules/code-capability/composition/legacyCodeReads'
 import { createTaskCodeWorkspaceQueries } from '@/modules/task-execution/composition'
 import { composeTaskWorkspaceInsight } from '@/modules/workspace-insight/composition'
@@ -275,6 +276,7 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
     input.db,
     createAgentExecutionQueries(input.db),
     input.codeHistory,
+    composeCodeCapabilityCodeHostPorts(input.db),
   )
   const codeReads = {
     ...composeLegacyCodeReadProviders(input.db),

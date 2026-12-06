@@ -22,7 +22,7 @@ import { createCapabilityParamRead } from '@/modules/code-capability/infrastruct
 import { createCapabilityTemplatePersistence } from '@/modules/code-capability/infrastructure/capabilityTemplatePersistence'
 import { createTaskCodeWorkspaceQueries } from '@/modules/task-execution/infrastructure/taskCodeWorkspaceQueries'
 import { createCodeCapabilityDemoSeedPersistence } from '@/modules/code-capability/infrastructure/demoSeedPersistence'
-import { createRepoEndpointRead } from '@/modules/code-capability/infrastructure/repoEndpointRead'
+import { composeCodeCapabilityCodeHostPorts } from '@/bootstrap/codeCapabilityCodeHost'
 import { createRoundAttemptsRead } from '@/modules/code-capability/infrastructure/roundAttemptsRead'
 import { INITIAL_CUTOVER_STATE } from '@/modules/development-automation/domain/cutover'
 import { createCutoverStore } from '@/modules/development-automation/infrastructure/cutoverStore'
@@ -163,8 +163,8 @@ describeEachProvider(
       })
       expect(await params.find({ repoId: 'repo-b5a', capability: 'requirement' })).toBeNull()
 
-      // 端点 / 连接事实读取。
-      const endpoints = createRepoEndpointRead(db)
+      // 端点 / 连接事实读取（RFC-655：由 integration 与 source-control 实现、bootstrap 拼成 code-capability 的端口）。
+      const endpoints = composeCodeCapabilityCodeHostPorts(db).endpoints
       await insertOne(db, cachedRepos, {
         id: 'repo-b5a',
         urlHash: 'b5a00001',

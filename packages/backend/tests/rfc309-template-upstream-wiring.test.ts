@@ -28,6 +28,7 @@ import {
   readUpstreamReport as readUpstreamReportWithPort,
 } from '../src/modules/code-capability/application/templateUpstreamStatus'
 import { composeCodeHistoryQueries } from '../src/modules/code-capability/composition/historyQueries'
+import { composeCodeCapabilityCodeHostPorts } from '@/bootstrap/codeCapabilityCodeHost'
 import {
   composeCapabilityTemplateOperations,
   createCapabilityTemplatePersistence,
@@ -531,6 +532,7 @@ describeEachProvider('RFC-309 T16 — the merge endpoint says which thing went w
         db,
         createAgentExecutionQueries(db),
         createUnboundCodeHistoryReader(),
+        composeCodeCapabilityCodeHostPorts(db),
       ),
       capabilityTemplates: composeCapabilityTemplateOperations({
         db,
