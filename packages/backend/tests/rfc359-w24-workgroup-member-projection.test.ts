@@ -1,3 +1,4 @@
+import { createScheduledTaskReferenceFacts } from '@/modules/integration/composition/scheduledTaskReferenceFacts'
 import { composeSubjectTaskReferencePort } from '@/modules/task-execution/composition'
 // Pure exposure executes the actual shared member callback of the repository
 // snapshot projection with its real codec dependencies. This is not a
@@ -324,6 +325,7 @@ describeEachProvider('RFC359 Workgroup member projection on stored rows', (harne
       workgroupRepositoryDependencies({
         accounts: createAccountDirectoryReads,
         taskReferences: composeSubjectTaskReferencePort,
+        scheduleReferences: createScheduledTaskReferenceFacts,
         db: harness.db,
         now: () => T0 + 50,
       }),

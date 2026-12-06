@@ -2,6 +2,7 @@ import { createDigitalEmployeeIntegrationTriggerParticipantIn } from '@/modules/
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { composeScheduledTaskRuntimeFor } from '@/modules/integration/composition/scheduledTasks'
 import { composeIntegrationTriggerSnapshots } from '@/modules/resource-catalog/composition/integrationTrigger'
+import { createForeignResourceGrantRows } from '@/modules/resource-catalog/composition/foreignResourceGrantRows'
 import { assertNotBuiltin } from '@/modules/resource-catalog/public/types'
 import { assertWorkflowSnapshotLaunchable } from '@/modules/resource-catalog/composition/agentLaunchResources'
 import type { WebSocketRevalidation } from '@/platform/websocket/revalidation'
@@ -24,6 +25,8 @@ export function composeDaemonScheduledTaskModules(input: {
   const scheduledTaskRuntime = composeScheduledTaskRuntimeFor({
     db: input.db,
     accounts: input.accounts,
+    // RFC-660: Resource Catalog's grant rows for the schedules' grants (the ACL write binds its transaction).
+    grantRows: createForeignResourceGrantRows,
     resourceSnapshots,
     validation: Object.freeze({
       assertWorkflowLaunchable: (

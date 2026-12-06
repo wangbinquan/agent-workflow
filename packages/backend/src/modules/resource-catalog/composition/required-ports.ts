@@ -9,6 +9,28 @@ export interface SubjectTaskReferenceParticipant {
 
 export type SubjectTaskReferencePort = (tx: PersistenceTx) => SubjectTaskReferenceParticipant
 
+/** RFC-660: a scheduled task's launch target, as the delete checks read it. */
+export interface SubjectScheduleReferenceRow {
+  readonly id: string
+  readonly name: string
+  readonly launchKind: string
+  readonly launchPayload: string
+  readonly ownerUserId: string
+}
+
+/**
+ * RFC-660 (RFC-294 S17 batch 7): integration's scheduled tasks, read inside the catalog's delete transaction. Every
+ * schedule's launch target, unfiltered — which schedules reference the subject (`scheduledRowsReferencing`) and what the
+ * refusal discloses stay here. Bootstrap binds the factory; the delete check passes its transaction.
+ */
+export interface SubjectScheduleReferenceParticipant {
+  launchTargets(): Promise<readonly SubjectScheduleReferenceRow[]>
+}
+
+export type SubjectScheduleReferencePort = (
+  tx: PersistenceTx,
+) => SubjectScheduleReferenceParticipant
+
 export type {
   McpDiagnosticExecution,
   McpDiagnosticExecutionFactory,

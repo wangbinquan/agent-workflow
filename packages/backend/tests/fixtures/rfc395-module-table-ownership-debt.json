@@ -103,16 +103,6 @@
       "removeWhen": "RFC-395 T11 resource-catalog/resourceVisibility 边界任务：先由 RFC-294 设计门确认 development-automation 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
     },
     {
-      "table": "codeHostConnections",
-      "owner": "integration",
-      "file": "source-control/infrastructure/repositoryTransportCredentialRepository.ts",
-      "module": "source-control",
-      "tableId": "code_host_connections",
-      "kind": "other",
-      "why": "source-control/infrastructure/repositoryTransportCredentialRepository.ts 仍依赖 code_host_connections；source-control → integration 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-395 T11 source-control/repositoryTransportCredentialRepository 边界任务：先由 RFC-294 设计门确认 integration 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
-    },
-    {
       "table": "committedEvents",
       "owner": "platform/committed-events",
       "file": "collaboration/infrastructure/clarify/autoDispatch.ts",
@@ -283,26 +273,6 @@
       "removeWhen": "RFC-395 T11 runtime-management/realtimeStore 边界任务：先由 RFC-294 设计门确认 memory 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
     },
     {
-      "table": "memories",
-      "owner": "memory",
-      "file": "source-control/infrastructure/repositoryWorkspaceSqlStore.ts",
-      "module": "source-control",
-      "tableId": "memories",
-      "kind": "other",
-      "why": "source-control/infrastructure/repositoryWorkspaceSqlStore.ts 仍依赖 memories；source-control → memory 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-395 T11 source-control/repositoryWorkspaceSqlStore 边界任务：先由 RFC-294 设计门确认 memory 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
-    },
-    {
-      "table": "memories",
-      "owner": "memory",
-      "file": "source-control/infrastructure/repositoryWorkspaceStore.ts",
-      "module": "source-control",
-      "tableId": "memories",
-      "kind": "other",
-      "why": "source-control/infrastructure/repositoryWorkspaceStore.ts 仍依赖 memories；source-control → memory 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-395 T11 source-control/repositoryWorkspaceStore 边界任务：先由 RFC-294 设计门确认 memory 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
-    },
-    {
       "table": "plugins",
       "owner": "resource-catalog",
       "file": "intent/infrastructure/intentApplyArtifactLifecycle.ts",
@@ -345,26 +315,6 @@
     {
       "table": "resourceGrants",
       "owner": "resource-catalog",
-      "file": "integration/infrastructure/developmentToolConnectionStore.ts",
-      "module": "integration",
-      "tableId": "resource_grants",
-      "kind": "other",
-      "why": "integration/infrastructure/developmentToolConnectionStore.ts 仍直接读 resource_grants；RFC-656 把该表 owner 订正为 resource-catalog（integration → resource-catalog 是 offered 边），尚无 resource-catalog 的授权查询端口覆盖此读。",
-      "removeWhen": "RFC-294 S17 第 7 批（integration 与 memory 的参与者）（RFC-654 design 附录 A）：经 resource-catalog 的 public 授权查询改写此站点后删除。"
-    },
-    {
-      "table": "resourceGrants",
-      "owner": "resource-catalog",
-      "file": "integration/infrastructure/scheduledTaskPersistence.ts",
-      "module": "integration",
-      "tableId": "resource_grants",
-      "kind": "other",
-      "why": "integration/infrastructure/scheduledTaskPersistence.ts 仍直接读 resource_grants；RFC-656 把该表 owner 订正为 resource-catalog（integration → resource-catalog 是 offered 边），尚无 resource-catalog 的授权查询端口覆盖此读。",
-      "removeWhen": "RFC-294 S17 第 7 批（integration 与 memory 的参与者）（RFC-654 design 附录 A）：经 resource-catalog 的 public 授权查询改写此站点后删除。"
-    },
-    {
-      "table": "resourceGrants",
-      "owner": "resource-catalog",
       "file": "knowledge-evolution/infrastructure/fusionRepository.ts",
       "module": "knowledge-evolution",
       "tableId": "resource_grants",
@@ -391,56 +341,6 @@
       "kind": "other",
       "why": "resource-catalog/infrastructure/agentBranchPorts.ts 仍依赖 runtimes；resource-catalog → runtime-management 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
       "removeWhen": "RFC-395 T11 resource-catalog/agentBranchPorts 边界任务：先由 RFC-294 设计门确认 runtime-management 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
-    },
-    {
-      "table": "scheduledTasks",
-      "owner": "integration",
-      "file": "resource-catalog/infrastructure/agentPersistenceSemantics.ts",
-      "module": "resource-catalog",
-      "tableId": "scheduled_tasks",
-      "kind": "other",
-      "why": "resource-catalog/infrastructure/agentPersistenceSemantics.ts 仍依赖 scheduled_tasks；resource-catalog → integration 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-395 T11 resource-catalog/agentPersistenceSemantics 边界任务：先由 RFC-294 设计门确认 integration 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
-    },
-    {
-      "table": "scheduledTasks",
-      "owner": "integration",
-      "file": "resource-catalog/infrastructure/workflowPersistenceSemantics.ts",
-      "module": "resource-catalog",
-      "tableId": "scheduled_tasks",
-      "kind": "other",
-      "why": "resource-catalog/infrastructure/workflowPersistenceSemantics.ts 仍依赖 scheduled_tasks；resource-catalog → integration 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-395 T11 resource-catalog/workflowPersistenceSemantics 边界任务：先由 RFC-294 设计门确认 integration 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
-    },
-    {
-      "table": "scheduledTasks",
-      "owner": "integration",
-      "file": "resource-catalog/infrastructure/workgroupRepository.ts",
-      "module": "resource-catalog",
-      "tableId": "scheduled_tasks",
-      "kind": "other",
-      "why": "resource-catalog/infrastructure/workgroupRepository.ts 仍依赖 scheduled_tasks；resource-catalog → integration 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-395 T11 resource-catalog/workgroupRepository 边界任务：先由 RFC-294 设计门确认 integration 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
-    },
-    {
-      "table": "scheduledTasks",
-      "owner": "integration",
-      "file": "source-control/infrastructure/repositoryWorkspaceSqlStore.ts",
-      "module": "source-control",
-      "tableId": "scheduled_tasks",
-      "kind": "other",
-      "why": "source-control/infrastructure/repositoryWorkspaceSqlStore.ts 仍依赖 scheduled_tasks；source-control → integration 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-395 T11 source-control/repositoryWorkspaceSqlStore 边界任务：先由 RFC-294 设计门确认 integration 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
-    },
-    {
-      "table": "scheduledTasks",
-      "owner": "integration",
-      "file": "source-control/infrastructure/repositoryWorkspaceStore.ts",
-      "module": "source-control",
-      "tableId": "scheduled_tasks",
-      "kind": "other",
-      "why": "source-control/infrastructure/repositoryWorkspaceStore.ts 仍依赖 scheduled_tasks；source-control → integration 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-395 T11 source-control/repositoryWorkspaceStore 边界任务：先由 RFC-294 设计门确认 integration 的 required SPI 或重分配编排，再以闭合端口移除此站点。"
     },
     {
       "table": "skillVersions",

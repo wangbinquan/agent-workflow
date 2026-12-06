@@ -3,6 +3,7 @@
 // personal > global selection, deterministic SSH -> HTTP(S), one fixed
 // exact-target lease per publication attempt, and no fallback after selection.
 
+import { createConfiguredCodeHostConnectionRows } from '@/modules/integration/composition/configuredCodeHostConnectionRows'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { afterEach, expect, test } from 'bun:test'
 import { Buffer } from 'node:buffer'
@@ -64,7 +65,10 @@ function subjectOf(user: Awaited<ReturnType<typeof createUser>>) {
 }
 
 function repositoryOf(db: PersistenceDb) {
-  return new DrizzleRepositoryTransportCredentialRepository(db)
+  return new DrizzleRepositoryTransportCredentialRepository(
+    db,
+    createConfiguredCodeHostConnectionRows,
+  )
 }
 
 function git(cwd: string, ...args: string[]): string {

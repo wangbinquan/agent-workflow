@@ -1,8 +1,8 @@
-import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
 // RFC-033-T2: TTL-based GC for completed batches.
 
 // RFC-285 B6②：startBatchImport 增 owner 第三参（ownership 落 BatchRecord），
 // 本文件既有用例统一以 u_batch_owner 发起；门矩阵见 ws-repo-imports 套件。
+import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { beforeEach, expect, test } from 'bun:test'
 import { describeEachProvider } from './helpers/eachProvider'
 import {
@@ -57,7 +57,7 @@ describeEachProvider('gcBatches (RFC-033-T2)', (harness) => {
   test('evicts completed batch past TTL', async () => {
     const db = harness.db
     const myDeps: RepoBatchImportDeps = {
-      store: composeSqliteRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db)),
+      store: composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
       resolveCachedRepo: happyResolver(),
       emit: () => {},
     }
@@ -84,7 +84,7 @@ describeEachProvider('gcBatches (RFC-033-T2)', (harness) => {
         /* never resolve */
       })) as Resolver
     const myDeps: RepoBatchImportDeps = {
-      store: composeSqliteRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db)),
+      store: composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
       resolveCachedRepo: heldResolver,
       emit: () => {},
     }

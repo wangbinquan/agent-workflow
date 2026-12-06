@@ -1,4 +1,3 @@
-import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
 // Regression for the real GitLab CE private-repo refresh failure found during
 // the RFC-310 digital-employee cross-repository E2E (2026-08-25).
 //
@@ -9,6 +8,7 @@ import { composeSourceControlTaskPorts } from '@/modules/task-execution/composit
 // a real Basic-authenticated Git smart-HTTP remote so removing the refresh lease
 // makes both cases deterministically red.
 
+import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { describeEachProvider } from './helpers/eachProvider'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
@@ -320,7 +320,7 @@ async function authenticatedFixture(__db: PersistenceDb) {
   const cached = await diagnostics.stage('resolve-cached-repo', () =>
     resolveCachedRepo(
       {
-        store: composeSqliteRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db)),
+        store: composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
         appHome,
         secretBox: box,
       },
@@ -372,7 +372,7 @@ describeEachProvider('private cached-repo refresh credential lease', (harness) =
     const refreshed = await diagnostics.stage('manual-refresh', () =>
       refreshCachedRepo(
         {
-          store: composeSqliteRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db)),
+          store: composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
           appHome,
           secretBox: box,
         },
@@ -395,7 +395,7 @@ describeEachProvider('private cached-repo refresh credential lease', (harness) =
     const now = Date.now()
     const result = await diagnostics.stage('background-refresh', () =>
       refreshDueRepos(
-        composeSqliteRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db)),
+        composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
         { submoduleAutoRefresh: { enabled: true, intervalMs: 1, onlyRecentDays: 30 } },
         { appHome, secretBox: box, now: () => now },
       ),

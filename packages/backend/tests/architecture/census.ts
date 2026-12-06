@@ -91,6 +91,8 @@ export const BOOTSTRAP_FILES = [
   'packages/backend/src/bootstrap/crossContextClosure.ts',
   'packages/backend/src/bootstrap/doctorDiagnostics.ts',
   'packages/backend/src/bootstrap/repositoryBackupPreparation.ts',
+  // RFC-660: the repository workspace store's owner ports (task execution, integration's schedules, memory's memories).
+  'packages/backend/src/bootstrap/repositoryWorkspacePorts.ts',
   'packages/backend/src/bootstrap/resourceLimits.ts',
   'packages/backend/src/bootstrap/retentionSweepPhases.ts',
   'packages/backend/src/bootstrap/persistenceSchema.ts',

@@ -1,3 +1,4 @@
+import { composeRepositoryWorkspacePorts } from './repositoryWorkspacePorts'
 import {
   createExecutionPermitRegistry,
   neverPruneTerminalWorkspaces,
@@ -302,7 +303,7 @@ export const composeMaintenanceWorkerGraph = async (
   const workspaceMaintenanceCommand = createWorkerWorkspaceMaintenanceCommand(
     (isMaterializingTask) => {
       const preparationInput = {
-        taskPorts: composeSourceControlTaskPorts(client),
+        taskPorts: composeRepositoryWorkspacePorts(client),
         db: client,
         appHome,
       }

@@ -4,7 +4,7 @@ import {
   createObjectContentTransport,
   contentExclusive,
 } from '@/platform/content/composition'
-import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
+import { composeRepositoryWorkspacePorts } from './repositoryWorkspacePorts'
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { PostgresqlDatabaseConfigSchema, type DatabaseConfig } from '@agent-workflow/shared'
 import { composeCrewStationDatabaseBackups } from '@/modules/system-operations/composition/crewstationDatabaseBackups'
@@ -144,7 +144,7 @@ export const createCrewStationMaintenanceEffects: MaintenanceWorkerEffectsFactor
     })
     const publications = objectPublications.publications
     const workspace = composeCrewStationWorkspaceOwner({
-      taskPorts: composeSourceControlTaskPorts(db),
+      taskPorts: composeRepositoryWorkspacePorts(db),
       db,
       api,
       fence,

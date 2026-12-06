@@ -15,6 +15,7 @@
 // 顶层 `beforeEach` 已经在每条用例开局做控制面整套复位（code-hosts / 请求流水），
 // 临时根目录也每条用例现建现删，所以两遍看到的外部世界与第一遍完全同形——判据一条都不放宽。
 
+import { createConfiguredCodeHostConnectionRows } from '@/modules/integration/composition/configuredCodeHostConnectionRows'
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { Buffer } from 'node:buffer'
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
@@ -89,7 +90,10 @@ function subjectOf(user: Awaited<ReturnType<typeof createUser>>) {
 }
 
 function repositoryOf(db: PersistenceDb) {
-  return new DrizzleRepositoryTransportCredentialRepository(db)
+  return new DrizzleRepositoryTransportCredentialRepository(
+    db,
+    createConfiguredCodeHostConnectionRows,
+  )
 }
 
 function commitProof(worktree: string, label: string): string {

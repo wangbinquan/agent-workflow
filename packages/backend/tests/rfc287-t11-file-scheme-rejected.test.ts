@@ -1,4 +1,3 @@
-import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
 // RFC-287 T11（G5）—— `file://` 从此**不是可运行的来源**，按非法参数处理。
 //
 // 用户拍板：「从此再也不支持运行，直接非法参数」。要害在于**拒在哪**：
@@ -12,6 +11,7 @@ import { composeSourceControlTaskPorts } from '@/modules/task-execution/composit
 // 后台自动保鲜是**第二条独立通道**：它按 last_fetched_at 自己选行、不经任何启动
 // 校验。漏掉它，一个再也不能被启动的 file:// 镜像仍会被 daemon 定时 fetch。
 
+import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { describe, expect, test } from 'bun:test'
@@ -82,7 +82,7 @@ describeEachProvider('RFC-287 T11 ② — 后台自动保鲜也不再碰 file://
       })
     }
     const due = await selectDueRepos(
-      composeSqliteRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db)),
+      composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
       {
         now,
         intervalMs: 1,
@@ -224,7 +224,7 @@ describeEachProvider('RFC-287 G5 —— 刷新的拒绝码不得张冠李戴', (
     try {
       await refreshCachedRepo(
         {
-          store: composeSqliteRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db)),
+          store: composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
         } as never,
         id,
       )
@@ -256,7 +256,7 @@ describeEachProvider('RFC-287 G5 —— 刷新的拒绝码不得张冠李戴', (
     try {
       await refreshCachedRepo(
         {
-          store: composeSqliteRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db)),
+          store: composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
         } as never,
         id,
       )

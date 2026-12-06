@@ -16,6 +16,7 @@
 // 同族教训见 `docs/dev-gotchas.md`：RFC-115 的 `defaultRuntime`、RFC-266 的
 // fan-out 上限都是同一形状——「设置页写入 + scheduler 消费 + 中间没人接线」。
 
+import { createConfiguredCodeHostConnectionRows } from '@/modules/integration/composition/configuredCodeHostConnectionRows'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { beforeEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
@@ -56,7 +57,10 @@ function adminConnectionsFor(key: Buffer) {
   return {
     box,
     repositoryTransport: composeRepositoryTransportCredentials(
-      new DrizzleRepositoryTransportCredentialRepository(db),
+      new DrizzleRepositoryTransportCredentialRepository(
+        db,
+        createConfiguredCodeHostConnectionRows,
+      ),
       box,
     ).adminConnections,
   }

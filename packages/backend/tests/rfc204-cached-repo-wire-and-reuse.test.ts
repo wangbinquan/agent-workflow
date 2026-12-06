@@ -1,4 +1,3 @@
-import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
 // RFC-395 II-pre：守卫改锁生产路径或删除后的精确存量，保留原扫描判据。
 // RFC-204 — the P0-a red anchor plus the reuse contract that replaces it.
 //
@@ -14,6 +13,7 @@ import { composeSourceControlTaskPorts } from '@/modules/task-execution/composit
 // its option value. Reuse now travels as `cachedRepoId` and the daemon resolves
 // the real URL itself — hence the second block.
 
+import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { queryRows } from '@/platform/persistence/queryHelpers'
@@ -55,7 +55,7 @@ describe('RFC-204 P0-a — cached_repos never serves a credential', () => {
     seedCredentialedRepo(db, ulid())
 
     const items = await listCachedRepos(
-      composeSqliteRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db)),
+      composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
     )
     expect(items).toHaveLength(1)
 
@@ -83,7 +83,7 @@ describe('RFC-204 P0-a — cached_repos never serves a credential', () => {
     expect(row?.urlRedacted).toBeNull()
 
     const items = await listCachedRepos(
-      composeSqliteRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db)),
+      composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
     )
     expect(JSON.stringify(items)).not.toContain(TOKEN)
     expect(items[0]?.urlRedacted).toBe('<url unavailable>')
@@ -107,7 +107,7 @@ describe('RFC-204 P0-a — cached_repos never serves a credential', () => {
     expect(
       JSON.stringify(
         await listCachedRepos(
-          composeSqliteRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db)),
+          composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
         ),
       ),
     ).not.toContain(TOKEN)

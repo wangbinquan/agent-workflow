@@ -1,3 +1,4 @@
+import { createConfiguredCodeHostConnectionRows } from '@/modules/integration/composition/configuredCodeHostConnectionRows'
 import { createEpoch2PostgresqlMetadata } from './helpers/epoch2PostgresqlMetadata'
 // RFC-349 — source-control credential persistence runs through the same closed
 // Promise repository on SQLite and PostgreSQL; provider clients never escape
@@ -82,6 +83,7 @@ function postgresqlFixture(responses: Array<readonly (readonly unknown[])[]>) {
   return {
     repository: new DrizzleRepositoryTransportCredentialRepository(
       createPostgresqlDatabaseClient(runtime, { liveSchema: persistenceSchemaBinding }),
+      createConfiguredCodeHostConnectionRows,
     ),
     executions,
   }
@@ -91,7 +93,10 @@ describe('RFC-349 source-control provider adapters', () => {
   test('SQLite adapter preserves the sealed credential behavior behind Promise methods', async () => {
     const db = createInMemoryDb()
     const secretBox = createSecretBoxFromKey(Buffer.alloc(32, 49))
-    const repository = new DrizzleRepositoryTransportCredentialRepository(db)
+    const repository = new DrizzleRepositoryTransportCredentialRepository(
+      db,
+      createConfiguredCodeHostConnectionRows,
+    )
     const credentials = new RepositoryTransportCredentials(repository, secretBox)
     const user = { id: 'rfc349-source-control-user' }
     const { users } = tablesOf(db)
@@ -138,7 +143,10 @@ describe('RFC-349 source-control provider adapters', () => {
   test('administrator connection and publication projection commit atomically behind the participant', async () => {
     const db = createInMemoryDb()
     const secretBox = createSecretBoxFromKey(Buffer.alloc(32, 50))
-    const repository = new DrizzleRepositoryTransportCredentialRepository(db)
+    const repository = new DrizzleRepositoryTransportCredentialRepository(
+      db,
+      createConfiguredCodeHostConnectionRows,
+    )
     const credentials = new RepositoryTransportCredentials(repository, secretBox)
     const service = createCodeHostConnectionsService({
       secretBox,

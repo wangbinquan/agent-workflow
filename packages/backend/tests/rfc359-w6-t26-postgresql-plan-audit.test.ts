@@ -1,4 +1,3 @@
-import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
 // RFC-359 W6-T26 —— PostgreSQL 执行计划审计：一本**只降不升**的缺口账。
 //
 // # 为什么需要它
@@ -45,6 +44,7 @@ import { composeSourceControlTaskPorts } from '@/modules/task-execution/composit
 // 不存在）。索引补齐后 PG 的计划会变，所以下面每条结论都只对**这个 schema 状态**成立；
 // 下面第一个 describe 用「SQLite 有的具名索引 PG 必须也有」把这个状态本身钉住。
 
+import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import {
   type TaskFixtureSpec,
   type TaskRepoFixtureSpec,
@@ -328,7 +328,7 @@ const AUDITED: readonly AuditedPath[] = [
       listCachedReposPage(
         composeSqliteRepositoryWorkspaceStore(
           db as never,
-          composeSourceControlTaskPorts(db as never),
+          composeRepositoryWorkspacePorts(db as never),
         ),
         { limit: 20 },
       ),

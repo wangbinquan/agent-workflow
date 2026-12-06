@@ -1,3 +1,4 @@
+import { createScheduledTaskReferenceFacts } from '@/modules/integration/composition/scheduledTaskReferenceFacts'
 import { composeSubjectTaskReferencePort } from '@/modules/task-execution/composition'
 // RFC-370 H6: classic catalogs must use the selected immutable-version facts
 // and content adapters. The real workflow loader must not probe another root.
@@ -83,6 +84,7 @@ describeEachProvider('RFC-370 classic selected skill content', (harness) => {
       accounts: createAccountDirectoryReads,
       aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
       taskReferences: composeSubjectTaskReferencePort,
+      scheduleReferences: createScheduledTaskReferenceFacts,
       db: harness.db,
       appHome: fallbackHome,
       resourceCatalog: composeResourceCatalogFor({

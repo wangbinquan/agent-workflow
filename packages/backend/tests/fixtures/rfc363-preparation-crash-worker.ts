@@ -1,6 +1,6 @@
-import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
 // Hosted-only real process: terminate at an acknowledged durable Git checkpoint,
 // then open the same real SQLite file / PostgreSQL generation in a fresh process.
+import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { readFileSync, writeFileSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
 import type { DatabaseConfig } from '@agent-workflow/shared'
@@ -61,7 +61,7 @@ if (input.provider.kind === 'sqlite') {
 }
 try {
   const journal = createRepositoryPreparationJournal(db)
-  const store = composeRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db))
+  const store = composeRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db))
   const operation = decodeRepositoryLaunchRef('operation', input.operation)
   const snapshot = decodeRepositoryLaunchRef('preparation', input.snapshot)
   const appHome = join(input.root, 'home')

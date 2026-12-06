@@ -1,4 +1,4 @@
-import type { SubjectTaskReferencePort } from './required-ports'
+import type { SubjectScheduleReferencePort, SubjectTaskReferencePort } from './required-ports'
 import type { ResourceCatalogAccountReadsFactory } from '../application/ports/accountReads'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 
@@ -57,6 +57,8 @@ export interface ClassicCatalogCompositionDependencies extends Omit<
   readonly appHome: string
   readonly restoreMembership: SkillRestoreMembershipPort
   readonly taskReferences: SubjectTaskReferencePort
+  /** RFC-660: integration's scheduled tasks for the agent and workflow delete checks (bootstrap binds the factory). */
+  readonly scheduleReferences: SubjectScheduleReferencePort
   readonly runtimeProfiles: AgentRuntimeProfileLookup
   readonly resourceCatalog: Pick<ProviderResourceCatalogComposition, 'authorization' | 'acl'>
   readonly versionPresence: SkillVersionPresenceQueries
@@ -78,6 +80,7 @@ export function composeClassicCatalogs(
     db: input.db,
     persistence: createAgentPersistenceSemantics({
       taskReferences: input.taskReferences,
+      scheduleReferences: input.scheduleReferences,
       db: input.db,
       authorization: input.resourceCatalog.authorization,
     }),
@@ -102,6 +105,7 @@ export function composeClassicCatalogs(
   })
   const workflow = composeDatabaseWorkflowCatalog({
     taskReferences: input.taskReferences,
+    scheduleReferences: input.scheduleReferences,
     db: input.db,
     resourceCatalog: input.resourceCatalog,
     skillContent,

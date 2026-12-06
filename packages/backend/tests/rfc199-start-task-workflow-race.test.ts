@@ -1,7 +1,7 @@
+import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
 import { deleteWorkflow } from './helpers/resourceCatalogDeletion'
 import { withLocalRepositoryPreparation } from './helpers/sourceControlTaskPorts'
-import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
 // RFC-395 II-pre：版本 / 删除拒绝改接生产 participant；工作区补偿改接生产 materializer，提交后删除走真实内核。
 
 // RFC-199 B3/T6.5 regression locks.
@@ -133,7 +133,7 @@ function prepareLocal(harness: Harness, workingBranch?: string) {
       appHome: harness.appHome,
       repositoryWorkspace: composeSqliteRepositoryWorkspaceStore(
         harness.db,
-        composeSourceControlTaskPorts(harness.db),
+        composeRepositoryWorkspacePorts(harness.db),
       ),
       internalSource: { kind: 'local-path', repoPath: harness.sourcePaths[0]!, baseBranch: 'main' },
       loadFrozenSpaceLayout: (id) => loadFrozenSpaceLayout(harness.db, id),
@@ -248,7 +248,7 @@ describe('RFC-199 production materialization cleanup', () => {
     const workflow = await seedWorkflow(harness.db, 'multi-delete-race')
     const store = composeSqliteRepositoryWorkspaceStore(
       harness.db,
-      composeSourceControlTaskPorts(harness.db),
+      composeRepositoryWorkspacePorts(harness.db),
     )
     const group = await createRepoGroup(
       { store, importRepositoryUrl: localRepositoryUrlImport({ store, appHome: harness.appHome }) },
@@ -561,12 +561,12 @@ describe('RFC-199 production materialization cleanup', () => {
       {
         store: composeSqliteRepositoryWorkspaceStore(
           harness.db,
-          composeSourceControlTaskPorts(harness.db),
+          composeRepositoryWorkspacePorts(harness.db),
         ),
         importRepositoryUrl: localRepositoryUrlImport({
           store: composeSqliteRepositoryWorkspaceStore(
             harness.db,
-            composeSourceControlTaskPorts(harness.db),
+            composeRepositoryWorkspacePorts(harness.db),
           ),
           appHome: harness.appHome,
         }),

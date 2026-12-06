@@ -10,6 +10,7 @@ import type { CodeHostProvider, RepositoryTransportMappingV1 } from '@agent-work
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
 import { affectedRows, databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import type {
+  ConfiguredCodeHostConnectionRowsFactory,
   RepositoryTransportConnectionProjectionInput,
   RepositoryTransportConnectionProjectionSource,
   RepositoryTransportConnectionMutationFence,
@@ -19,7 +20,7 @@ import type {
 } from '../ports/repositoryTransportCredentialRepository'
 
 function configuredConnectionOf(
-  row: PersistenceTables['codeHostConnections']['$inferSelect'],
+  row: RepositoryTransportConnectionProjectionSource,
 ): RepositoryTransportConnectionProjectionSource {
   return {
     provider: row.provider,
@@ -185,7 +186,11 @@ async function mutationFenceMatches(
 }
 
 export class DrizzleRepositoryTransportCredentialRepository implements RepositoryTransportCredentialRepository {
-  constructor(private readonly db: PersistenceDb) {}
+  constructor(
+    private readonly db: PersistenceDb,
+    /** RFC-660: integration's configured connection rows (bootstrap binds the factory). */
+    private readonly configured: ConfiguredCodeHostConnectionRowsFactory,
+  ) {}
 
   async listConnections(): Promise<readonly StoredRepositoryTransportConnection[]> {
     const { repositoryTransportConnections } = tablesOf(this.db)
@@ -327,20 +332,14 @@ export class DrizzleRepositoryTransportCredentialRepository implements Repositor
   async listConfiguredConnections(): Promise<
     readonly RepositoryTransportConnectionProjectionSource[]
   > {
-    const { codeHostConnections } = tablesOf(this.db)
-    return (await this.db.select().from(codeHostConnections)).map(configuredConnectionOf)
+    return (await this.configured(this.db).list()).map(configuredConnectionOf)
   }
 
   async findConfiguredConnection(
     provider: CodeHostProvider,
   ): Promise<RepositoryTransportConnectionProjectionSource | null> {
-    const { codeHostConnections } = tablesOf(this.db)
-    const rows = await this.db
-      .select()
-      .from(codeHostConnections)
-      .where(eq(codeHostConnections.provider, provider))
-      .limit(1)
-    return rows[0] === undefined ? null : configuredConnectionOf(rows[0])
+    const row = await this.configured(this.db).find(provider)
+    return row === null ? null : configuredConnectionOf(row)
   }
 
   async synchronizeConfiguredConnection(
@@ -350,11 +349,7 @@ export class DrizzleRepositoryTransportCredentialRepository implements Repositor
   ): Promise<boolean> {
     return await databaseSessionFor(this.db).transaction(async (tx) => {
       if (!(await mutationFenceMatches(tx, connection.provider, expected))) return false
-      const { codeHostConnections } = tablesOf(tx)
-      await tx
-        .insert(codeHostConnections)
-        .values(connection)
-        .onConflictDoUpdate({ target: codeHostConnections.provider, set: connection })
+      await this.configured(tx).upsert(connection)
       await synchronizeProjection(tx, projection)
       return true
     })
@@ -366,14 +361,12 @@ export class DrizzleRepositoryTransportCredentialRepository implements Repositor
   ): Promise<'removed' | 'missing' | 'stale'> {
     return await databaseSessionFor(this.db).transaction(async (tx) => {
       if (!(await mutationFenceMatches(tx, provider, expected))) return 'stale'
-      const { codeHostConnections, repositoryTransportConnections } = tablesOf(tx)
-      const result = await tx
-        .delete(codeHostConnections)
-        .where(eq(codeHostConnections.provider, provider))
+      const removed = await this.configured(tx).remove(provider)
+      const { repositoryTransportConnections } = tablesOf(tx)
       await tx
         .delete(repositoryTransportConnections)
         .where(eq(repositoryTransportConnections.provider, provider))
-      return affectedRows(result) === 1 ? 'removed' : 'missing'
+      return removed ? 'removed' : 'missing'
     })
   }
 
@@ -381,11 +374,7 @@ export class DrizzleRepositoryTransportCredentialRepository implements Repositor
     provider: CodeHostProvider,
     lastTestJson: string,
   ): Promise<void> {
-    const { codeHostConnections } = tablesOf(this.db)
-    await this.db
-      .update(codeHostConnections)
-      .set({ lastTestJson })
-      .where(eq(codeHostConnections.provider, provider))
+    await this.configured(this.db).recordTest(provider, lastTestJson)
   }
 
   async synchronizeConnection(input: RepositoryTransportConnectionProjectionInput): Promise<void> {

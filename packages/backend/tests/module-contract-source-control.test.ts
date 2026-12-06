@@ -1,15 +1,15 @@
+import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { expect, test } from 'bun:test'
 import type { CreateRepoGroup } from '@agent-workflow/shared'
 import { composeRepositoryGroups } from '@/modules/source-control/composition'
 import { DrizzleRepositoryWorkspaceStore } from '@/modules/source-control/infrastructure/repositoryWorkspaceStore'
-import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
 import { describeEachProvider } from './helpers/eachProvider'
 
 describeEachProvider('source-control composed repository group contract', (harness) => {
   async function setup() {
     const store = new DrizzleRepositoryWorkspaceStore(
       harness.db,
-      composeSourceControlTaskPorts(harness.db),
+      composeRepositoryWorkspacePorts(harness.db),
     )
     await store.insertCachedRepo({
       id: 'contract-repository',

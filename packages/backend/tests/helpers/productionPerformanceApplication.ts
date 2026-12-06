@@ -1,8 +1,8 @@
+import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { createNodeRunQueries, createNodeOutputQueries } from '@/modules/task-execution/composition'
 import { taskExecutionParticipants } from './taskExecutionParticipantBindings'
 import { epoch2RuntimeTestPorts } from './epoch2RuntimePorts'
 import { withO2Closure, o2Ports } from './o2Closure'
-import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
 import {
   defaultDistillPolicy,
   memorySystemAgentBindingForTest,
@@ -116,7 +116,7 @@ export async function createProductionPerformanceApplication(
     tokenCallAudit: createTokenCallAudit(db),
     sourceWriteWindow,
   }
-  const repositoryStore = composeRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db))
+  const repositoryStore = composeRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db))
   const overview = createProductionOverviewQuery(db, identityAccess)
   const executionContracts = composeExecutionContract({
     registrations: developmentExecutionContractRegistrations,

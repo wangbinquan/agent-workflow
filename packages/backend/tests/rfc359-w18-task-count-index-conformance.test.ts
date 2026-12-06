@@ -1,7 +1,7 @@
-import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
 // RFC-359 W18: the original count queries keep their rows and statement
 // boundaries when the two additive covering indexes are present. This tiny
 // fixture proves results and plans; the original full HTTP gate owns latency.
+import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import {
   patchTaskFixture,
   taskFixture,
@@ -126,7 +126,7 @@ async function counts(harness: ProviderHarness) {
     const references = [
       ...(await composeRepositoryWorkspaceStore(
         harness.db,
-        composeSourceControlTaskPorts(harness.db),
+        composeRepositoryWorkspacePorts(harness.db),
       ).cachedRepoReferenceCounts(repoIds)),
     ].sort(([left], [right]) => left.localeCompare(right))
     return { overview, references, statements: [...recording.statements] }
@@ -312,13 +312,13 @@ describeEachProvider('RFC-359 W18 count covering indexes', (harness) => {
     expect(
       await composeRepositoryWorkspaceStore(
         harness.db,
-        composeSourceControlTaskPorts(harness.db),
+        composeRepositoryWorkspacePorts(harness.db),
       ).cachedRepoReferenceCounts([]),
     ).toEqual(new Map())
     expect(
       await composeRepositoryWorkspaceStore(
         harness.db,
-        composeSourceControlTaskPorts(harness.db),
+        composeRepositoryWorkspacePorts(harness.db),
       ).cachedRepoReferenceCounts(['w18-unknown']),
     ).toEqual(new Map())
   })

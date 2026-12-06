@@ -6,6 +6,7 @@
 // ② 行为：两份批量导入的批次、发起者与并发名额各算各的；同一个库上的存储共用切面代次与在途页读取，另一个库互不影响；按库状态在库与它的
 //    事务上是同一份、不同键各一份、没有 provider 绑定过的对象报错。
 // 负对照只喂伪造的源码，不碰真实语料。
+import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { describe, expect, test } from 'bun:test'
 import { resolve } from 'node:path'
 import ts from 'typescript'
@@ -21,7 +22,6 @@ import {
   startBatchImport,
   type RepoBatchImportDeps,
 } from '@/modules/source-control/infrastructure/local/repositoryBatchImport'
-import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
@@ -207,7 +207,7 @@ describeEachProvider(
   'RFC-548 ② 缓存仓库的读缓存按库',
   (harness) => {
     const storeOn = (db: PersistenceDb) =>
-      composeRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db))
+      composeRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db))
     const rawInsert = async (db: PersistenceDb, id: string) => {
       const { cachedRepos } = tablesOf(db)
       // 绕过存储的写方法（不触发失效），直接插一行。

@@ -1,3 +1,4 @@
+import { createForeignResourceGrantRows } from '@/modules/resource-catalog/composition/foreignResourceGrantRows'
 import { createDigitalEmployeeIntegrationTriggerParticipantIn } from '@/modules/digital-employee/composition'
 // RFC-359 W7 —— Integration bounded context 的 provider 组合根：**真的构造 + 真的驱动**。
 //
@@ -329,6 +330,7 @@ describeEachProvider('RFC-359 W7 —— Integration 组合根：投递 / 分发 
     // 定时任务运行时同时是本轮要还的另一条债（scheduledTasks.ts#composeScheduledTaskRuntimeFor）。
     const scheduled = composeScheduledTaskRuntimeFor({
       accounts: createAccountDirectoryReads,
+      grantRows: createForeignResourceGrantRows,
       db: asPostgresql(harness.db),
       resourceSnapshots: composeIntegrationTriggerSnapshots(
         { assertNotBuiltin },
@@ -365,6 +367,7 @@ describeEachProvider('RFC-359 W7 —— Integration 组合根：投递 / 分发 
     const admin = await seedUser(harness.db, 'admin')
     const runtime = composeScheduledTaskRuntimeFor({
       accounts: createAccountDirectoryReads,
+      grantRows: createForeignResourceGrantRows,
       db: asPostgresql(harness.db),
       resourceSnapshots: composeIntegrationTriggerSnapshots(
         { assertNotBuiltin },
@@ -403,6 +406,7 @@ describeEachProvider('RFC-359 W7 —— Integration 组合根：投递 / 分发 
     // 跑同一组读，确认它们回同样的结果。
     const sqliteRuntime = composeScheduledTaskRuntimeFor({
       accounts: createAccountDirectoryReads,
+      grantRows: createForeignResourceGrantRows,
       db: asSqlite(harness.db),
       resourceSnapshots: composeIntegrationTriggerSnapshots(
         { assertNotBuiltin },
@@ -730,7 +734,10 @@ describeEachProvider('RFC-359 W7 —— Integration 组合根：外部适配器�
 describeEachProvider('RFC-359 W7 —— Integration 组合根：数字员工工具连接目录', (harness) => {
   test('目录：published revision 可解析为闭包摘要，自动挑选按 purpose 命中', async () => {
     const adapter = await seedAdapter(harness.db, 'requirement-source')
-    const catalog = composeDevelopmentToolConnectionCatalog(harness.db)
+    const catalog = composeDevelopmentToolConnectionCatalog(
+      harness.db,
+      createForeignResourceGrantRows(harness.db),
+    )
     const resolved = await catalog.resolve({ id: adapter.id, revision: adapter.revision })
     expect(resolved).toMatchObject({
       purpose: 'requirement-source',

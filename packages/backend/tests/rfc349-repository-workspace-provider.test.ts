@@ -1,5 +1,5 @@
+import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { createEpoch2PostgresqlMetadata } from './helpers/epoch2PostgresqlMetadata'
-import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
 import { withNativeTransactions } from './helpers/nativeTransactions'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -73,7 +73,7 @@ function postgresqlFixture(): {
   return {
     store: new DrizzleRepositoryWorkspaceStore(
       createPostgresqlDatabaseClient(runtime, { liveSchema: persistenceSchemaBinding }),
-      composeSourceControlTaskPorts(
+      composeRepositoryWorkspacePorts(
         createPostgresqlDatabaseClient(runtime, { liveSchema: persistenceSchemaBinding }),
       ),
     ),
@@ -177,7 +177,7 @@ describe('RFC-349 repository workspace provider boundary', () => {
 describeEachProvider('RFC-349 repository workspace provider boundary', (harness) => {
   test('SQLite adapter preserves cache paging, due selection and group transactions', async () => {
     const db = harness.db
-    const store = new DrizzleRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db))
+    const store = new DrizzleRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db))
     const inserted = await store.insertCachedRepo({
       id: 'repo-1',
       urlHash: 'hash-1',
@@ -292,7 +292,7 @@ describeEachProvider('RFC-349 repository workspace provider boundary', (harness)
 
   test('facets retain the short cache and expose explicit cross-store invalidation', async () => {
     const db = harness.db
-    const store = new DrizzleRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db))
+    const store = new DrizzleRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db))
     const record = {
       id: 'repo-cache-1',
       urlHash: 'hash-cache-1',
@@ -320,7 +320,7 @@ describeEachProvider('RFC-349 repository workspace provider boundary', (harness)
     // RFC-548: another store on the same database retires this store's cached facets.
     new DrizzleRepositoryWorkspaceStore(
       db,
-      composeSourceControlTaskPorts(db),
+      composeRepositoryWorkspacePorts(db),
     ).invalidateCachedRepoFacets()
     expect((await store.listCachedRepoPage({ limit: 20 })).facets.all).toBe(2)
   })

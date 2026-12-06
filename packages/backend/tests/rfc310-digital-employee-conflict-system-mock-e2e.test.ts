@@ -13,6 +13,7 @@
 // `seed()` 对同名 `provider:projectPath` 直接抛「already seeded」，两个引擎复用同一个
 // projectPath 会让第二遍在第一行就炸（而且第一遍已经把 main 推到了 'target change'）。
 
+import { createConfiguredCodeHostConnectionRows } from '@/modules/integration/composition/configuredCodeHostConnectionRows'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { legacyShapedReactionExecution } from './helpers/legacyShapedReactionExecution'
@@ -135,7 +136,10 @@ describeEachProvider('RFC-310 Digital Employee 冲突收口 System Mock E2E（�
         const baseSha = git(baselineRepo, 'rev-parse', 'HEAD')
         const db = harness.db
         const publicationTransport = createRepositoryPublicationTransport({
-          repository: new SQLiteRepositoryTransportCredentialRepository(db),
+          repository: new SQLiteRepositoryTransportCredentialRepository(
+            db,
+            createConfiguredCodeHostConnectionRows,
+          ),
           appHome,
         })
         const { cachedRepos, employeeOsOutbox } = tablesOf(db)

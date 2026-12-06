@@ -1,5 +1,5 @@
-import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
 // RFC-363: durable commits must control real Git effects after branch/group edits.
+import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { afterEach, expect, test } from 'bun:test'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs'
@@ -76,7 +76,7 @@ describeEachProvider('RFC-363 frozen materialization', (harness) => {
         appHome: join(f.root, 'home'),
         repositoryWorkspace: composeRepositoryWorkspaceStore(
           harness.db,
-          composeSourceControlTaskPorts(harness.db),
+          composeRepositoryWorkspacePorts(harness.db),
         ),
         preResolvedSources: [f.source],
         frozenLayout: null,
@@ -122,7 +122,7 @@ describeEachProvider('RFC-363 frozen materialization', (harness) => {
       appHome: join(f.root, 'home'),
       repositoryWorkspace: composeRepositoryWorkspaceStore(
         harness.db,
-        composeSourceControlTaskPorts(harness.db),
+        composeRepositoryWorkspacePorts(harness.db),
       ),
       preResolvedSources: [f.source, { ...f.source, resolvedCommit: second }],
       frozenLayout: {

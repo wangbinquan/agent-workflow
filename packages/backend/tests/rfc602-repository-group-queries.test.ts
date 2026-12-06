@@ -1,3 +1,4 @@
+import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import type { CreateRepoGroup, RepoGroupNodeInput } from '@agent-workflow/shared'
@@ -5,7 +6,6 @@ import { composeRepositoryGroups } from '@/modules/source-control/composition'
 import { RepoGroupHasReferencesError } from '@/modules/source-control/application/repositoryGroups'
 import { DrizzleRepositoryWorkspaceStore } from '@/modules/source-control/infrastructure/repositoryWorkspaceStore'
 import type { RepositoryWorkspaceStore } from '@/modules/source-control/ports/repositoryWorkspaceStore'
-import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -33,7 +33,7 @@ describeEachProvider('RFC-602 bounded repository-group queries', (harness) => {
   function store() {
     return new DrizzleRepositoryWorkspaceStore(
       harness.db,
-      composeSourceControlTaskPorts(harness.db),
+      composeRepositoryWorkspacePorts(harness.db),
     )
   }
 
@@ -667,7 +667,7 @@ describeEachProvider('RFC-602 bounded repository-group queries', (harness) => {
           }
         }
         const groups = operations(
-          new InterleavingStore(harness.db, composeSourceControlTaskPorts(harness.db)),
+          new InterleavingStore(harness.db, composeRepositoryWorkspacePorts(harness.db)),
         )
         const before = await groups.get('target')
         const command =

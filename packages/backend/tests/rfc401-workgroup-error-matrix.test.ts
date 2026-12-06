@@ -10,6 +10,7 @@
 // 只属于某条入口的错误保留场景码并先报：资源包的 external 解析（`package-external-unresolved`）、人类成员映射
 // （`package-human-mapping-invalid`）与已选目标基线（`package-selected-target-changed`）各单独断言。
 
+import { createScheduledTaskReferenceFacts } from '@/modules/integration/composition/scheduledTaskReferenceFacts'
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { createHash, randomBytes } from 'node:crypto'
 import { mkdirSync, mkdtempSync } from 'node:fs'
@@ -179,6 +180,7 @@ describeEachProvider('RFC-401 A3b workgroup error matrix', (harness) => {
       aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
       db,
       taskReferences: composeSubjectTaskReferencePort,
+      scheduleReferences: createScheduledTaskReferenceFacts,
       resourceCatalog: composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db }),
     })
 

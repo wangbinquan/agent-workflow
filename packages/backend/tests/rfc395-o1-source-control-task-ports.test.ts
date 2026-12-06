@@ -1,11 +1,8 @@
 // RFC-395 II-b package O1: real-engine closure proofs for GC, repository usage, sealing and worktree location.
+import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
-import {
-  composeSourceControlTaskPorts,
-  createTaskWorktreeLocator,
-  existingTaskIds,
-} from '@/modules/task-execution/composition'
+import { createTaskWorktreeLocator, existingTaskIds } from '@/modules/task-execution/composition'
 import { composeRepositoryWorkspaceStore } from '@/modules/source-control/composition'
 import { createTaskRepositoryUsageQueries } from '@/modules/task-execution/infrastructure/taskRepositoryUsage'
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
@@ -100,7 +97,7 @@ describeEachProvider('RFC-395 II-b O1 source-control × task-execution', (harnes
     await task(db, 'null-mount', 'requested-shadowed')
     await mount(db, 'null-mount', 0, null)
     await task(db, 'no-source')
-    const ports = composeSourceControlTaskPorts(db)
+    const ports = composeRepositoryWorkspacePorts(db)
     const ids = ['mounted-repo', 'requested-shadowed', 'missing', 'mounted-repo']
     const usage = await ports.taskUsage.referencedAmong(ids)
     expect([...usage.mounted]).toEqual(['mounted-repo'])
@@ -168,7 +165,7 @@ describeEachProvider('RFC-395 II-b O1 source-control × task-execution', (harnes
       await cache(db, id, time)
     await task(db, 'a-task', 'a')
     await task(db, 'c-task', 'c')
-    const store = composeRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db))
+    const store = composeRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db))
     const first = await store.listCachedRepoPage({ view: 'referenced', limit: 1 })
     expect(first.rows.map((row) => row.id)).toEqual(['c'])
     expect(first.hasMore).toBe(true)
@@ -196,7 +193,7 @@ describeEachProvider('RFC-395 II-b O1 source-control × task-execution', (harnes
     await task(db, 'seal', 'before')
     await mount(db, 'seal', 2, 'before-mount')
     await cache(db, 'cached', 1)
-    const ports = composeSourceControlTaskPorts(db)
+    const ports = composeRepositoryWorkspacePorts(db)
     const before = await ports.sourceSealing.listSources()
     await expect(
       databaseSessionFor(db).transaction(async (tx) => {
@@ -250,7 +247,7 @@ describeEachProvider('RFC-395 II-b O1 source-control × task-execution', (harnes
     expect(pruneCauseParity).toBe(true)
     await workflowFixture(db, { id: 'o1-workflow', name: 'o1-workflow', definition: '{}' })
     await task(db, 'prune', null, true)
-    const { workspaceGc, workspacePrune } = composeSourceControlTaskPorts(db)
+    const { workspaceGc, workspacePrune } = composeRepositoryWorkspacePorts(db)
     expect(await workspacePrune.claim('prune', 100, 50)).toBe(true)
     expect(await workspacePrune.claim('prune', 200, 100)).toBe(false)
     expect(await workspacePrune.claim('prune', 200, 101)).toBe(true)

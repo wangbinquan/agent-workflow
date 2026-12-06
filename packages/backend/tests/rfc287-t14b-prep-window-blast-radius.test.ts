@@ -1,4 +1,3 @@
-import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
 // RFC-287 G7 / AC-10 第二轮 —— 准备窗口把四类既有代码的输入分布改掉了。
 //
 // 这批的共同点：**代码一行没改，变的是喂给它的值**。G7 把仓库准备移到任务行落库
@@ -9,6 +8,7 @@ import { composeSourceControlTaskPorts } from '@/modules/task-execution/composit
 // 第一轮双路实现门都在看 diff，所以**都没看见**——这些消费点不在 diff 里。本文件
 // 是「按放宽了的取值范围反查所有消费方」这条方法的产物。
 
+import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -129,7 +129,7 @@ describeEachProvider('G7 —— 身份登记不得堵在克隆锁后面', (harne
       let cloneSettled = false
       const blocking = resolveCachedRepo(
         {
-          store: composeSqliteRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db)),
+          store: composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
           appHome,
           cloneTimeoutMs: 3_000,
         },
@@ -151,7 +151,7 @@ describeEachProvider('G7 —— 身份登记不得堵在克隆锁后面', (harne
       const t0 = Date.now()
       const id = await ensureCachedRepoIdentity(
         {
-          store: composeSqliteRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db)),
+          store: composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
           appHome,
         },
         { url },

@@ -1,3 +1,4 @@
+import { createForeignResourceGrantRows } from '@/modules/resource-catalog/composition/foreignResourceGrantRows'
 import { withNativeTransactions } from './helpers/nativeTransactions'
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
@@ -92,7 +93,10 @@ describe('RFC-349 Development and Integration provider composition', () => {
       contentDigest: 'digest-1',
     })
 
-    const catalog = composeDevelopmentToolConnectionCatalog(fake.db)
+    const catalog = composeDevelopmentToolConnectionCatalog(
+      fake.db,
+      createForeignResourceGrantRows(fake.db),
+    )
     await expect(catalog.resolve({ id: 'adapter-1', revision: 1 })).resolves.toMatchObject({
       ref: { id: 'adapter-1', revision: 1 },
       purpose: 'pipeline-gate',

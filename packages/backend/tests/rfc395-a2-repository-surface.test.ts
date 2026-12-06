@@ -1,5 +1,5 @@
-import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
 // RFC-395 II-a A2: repository DTO bytes, RequestedSource and unbound SQL retain epoch-1 behavior on both providers.
+import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { describe, expect, test } from 'bun:test'
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -466,7 +466,7 @@ describeEachProvider('RFC-395 II-a A2 repository surface', (harness) => {
     await taskFixture(harness.db, [cases[0]!, cases[6]!, cases[7]!])
     const store = composeRepositoryWorkspaceStore(
       harness.db,
-      composeSourceControlTaskPorts(harness.db),
+      composeRepositoryWorkspacePorts(harness.db),
     )
     // RFC-395 II-a: only cases[7] has no mounts; cases[0] and cases[6] both reference cache-0.
     expect(await store.cachedRepoReferenceCount('cache-primary')).toBe(1)

@@ -1,3 +1,4 @@
+import { createForeignResourceGrantRows } from '@/modules/resource-catalog/composition/foreignResourceGrantRows'
 import { createDigitalEmployeeIntegrationTriggerParticipantIn } from '@/modules/digital-employee/composition'
 import type { Actor } from './auth/actor'
 // RFC-359 AC-6：`db` 放宽到 `PersistenceDb`，装配也换成中立那一份
@@ -59,6 +60,7 @@ export function scheduledTaskRuntime(db: PersistenceDb) {
   })
   return composeScheduledTaskRuntimeFor({
     accounts: createAccountDirectoryReads,
+    grantRows: createForeignResourceGrantRows,
     db,
     resourceSnapshots: integrationTriggerResourceBinding(),
     validation: {

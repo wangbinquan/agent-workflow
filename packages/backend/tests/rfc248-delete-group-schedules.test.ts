@@ -1,4 +1,3 @@
-import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
 // RFC-248 #10（设计门二轮 H9 补的第 10 行）—— 删组要顾及**引用它的定时任务**。
 //
 // 漏掉这条的后果不是崩，而是**慢性烂账**：组删了，引用它的计划照旧到点触发、
@@ -12,6 +11,7 @@ import { composeSourceControlTaskPorts } from '@/modules/task-execution/composit
 // 另一条同等重要的语义：**已禁用**的计划不算引用。它本来就不会触发，拿它去
 // 阻塞删除只会让用户困惑（「我明明停了它」）。
 
+import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { first } from '@/platform/persistence/queryHelpers'
@@ -75,7 +75,7 @@ async function seedSchedule(opts: {
 describeEachProvider('RFC-248 #10 —— 删组 × 定时任务', (harness) => {
   beforeEach(() => {
     db = harness.db
-    store = composeSqliteRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db))
+    store = composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db))
   })
   test('启用中的计划引用本组 ⇒ 默认拒绝删除，并在 details 里列出它', async () => {
     const gid = await seedGroup()

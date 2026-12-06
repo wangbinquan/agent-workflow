@@ -1,3 +1,4 @@
+import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { testExecutionPermits } from './helpers/executionPermits'
 import {
   composeRepositoryPreparationLookup,
@@ -5,10 +6,7 @@ import {
 } from '@/modules/source-control/composition'
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
 import { withLocalRepositoryPreparation } from './helpers/sourceControlTaskPorts'
-import {
-  composeSourceControlTaskPorts,
-  neverPruneTerminalWorkspaces,
-} from '@/modules/task-execution/composition'
+import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 // RFC-395 II-pre：GC 改接生产 workspaceMaintenance，断言其回执及实际目录 / 行状态。
 
 import {
@@ -1048,7 +1046,7 @@ describe('RFC-287 AC-11/AC-16 — 重试准备仓库', () => {
     let code = ''
     try {
       await deleteCachedRepo(
-        { store: composeSqliteRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db)) },
+        { store: composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)) },
         repoId,
       )
     } catch (err) {

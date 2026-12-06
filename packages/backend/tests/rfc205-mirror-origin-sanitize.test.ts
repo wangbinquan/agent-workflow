@@ -1,4 +1,3 @@
-import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
 // RFC-205 impl-gate P0-6 (Codex 2026-07-22) — the warm reuse path normalises the
 // mirror origin to the credential-free redacted URL via `git remote set-url`.
 // runGit does NOT reject on a nonzero git exit, so a FAILED set-url (read-only /
@@ -9,6 +8,7 @@ import { composeSourceControlTaskPorts } from '@/modules/task-execution/composit
 // MUTATION CHECK: delete the post-set-url origin verification in gitRepoCache.ts
 // → the read-only-config test stops throwing and reds.
 
+import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { chmodSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -68,7 +68,7 @@ describeEachProvider(
         const url = pathToFileURL(await seedRepo('src')).href
         const cold = await resolveCachedRepo(
           {
-            store: composeSqliteRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db)),
+            store: composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
             appHome,
           },
           { url },
@@ -84,7 +84,7 @@ describeEachProvider(
         try {
           const err = await resolveCachedRepo(
             {
-              store: composeSqliteRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db)),
+              store: composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
               appHome,
               fetchOnReuse: true,
             },
@@ -101,14 +101,14 @@ describeEachProvider(
       const url = pathToFileURL(await seedRepo('ok')).href
       await resolveCachedRepo(
         {
-          store: composeSqliteRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db)),
+          store: composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
           appHome,
         },
         { url },
       )
       const warm = await resolveCachedRepo(
         {
-          store: composeSqliteRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db)),
+          store: composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
           appHome,
           fetchOnReuse: true,
         },

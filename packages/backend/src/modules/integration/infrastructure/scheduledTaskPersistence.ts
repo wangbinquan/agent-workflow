@@ -24,6 +24,8 @@ import type {
   ScheduledTaskRecord,
 } from '../application/ports/scheduledTaskPersistence'
 import type { ScheduledTaskAccountReadsFactory } from '../application/ports/scheduledTaskAccountReads'
+import type { ScheduledTaskGrantRowsFactory } from '../application/ports/scheduledTaskGrantRows'
+import type { ResourceGrantLevel } from '@agent-workflow/shared'
 
 /** Infrastructure-private bridge: the resource snapshot joins the schedule write tx. */
 export interface IntegrationTriggerTransactionLoader {
@@ -48,11 +50,30 @@ async function referencedStatuses(
   return await accounts(tx).statuses(referenced)
 }
 
+/**
+ * RFC-660: the ACL write's grant replacement, through Resource Catalog's grant rows on the write's transaction (the same
+ * helper shape as `referencedStatuses`: the transaction callback only passes the factory on).
+ */
+async function replaceScheduleGrants(
+  tx: PersistenceTx,
+  grantRows: ScheduledTaskGrantRowsFactory,
+  input: {
+    readonly resourceId: string
+    readonly grants: ReadonlyMap<string, ResourceGrantLevel>
+    readonly addedBy: string
+    readonly addedAt: number
+  },
+) {
+  await grantRows(tx).replace({ type: 'scheduled_task', ...input })
+}
+
 export function createScheduledTaskPersistence(
   db: PersistenceDb,
   resources: IntegrationTriggerTransactionLoader,
   /** RFC-659: identity-access's account reads (bootstrap binds them); the ACL write binds its transaction. */
   accounts: ScheduledTaskAccountReadsFactory,
+  /** RFC-660: Resource Catalog's grant rows (bootstrap binds them); the ACL write binds its transaction. */
+  grantRows: ScheduledTaskGrantRowsFactory,
 ): ScheduledTaskPersistencePort {
   const session = databaseSessionFor(db)
   const get = async (id: string): Promise<ScheduledTaskRecord | null> => {
@@ -68,59 +89,34 @@ export function createScheduledTaskPersistence(
       return await db.select().from(scheduledTasks)
     },
     async countVisible(actor) {
-      const { scheduledTasks, resourceGrants } = tablesOf(db)
+      const { scheduledTasks } = tablesOf(db)
+      const seesAll =
+        actor.permissions.has('tasks:read:all') || actor.permissions.has('resource-acl:bypass')
+      // RFC-660: the granted ids are read first from Resource Catalog (a declared statement-level difference: the former
+      // grant subquery is now its own statement, and the count takes the ids as a list); actors that see all schedules
+      // read no grants, as before.
+      const granted = seesAll
+        ? []
+        : [...(await grantRows(db).grantedResourceIds('scheduled_task', actor.user.id))]
       const rows = await db
         .select({ value: count() })
         .from(scheduledTasks)
         .where(
-          actor.permissions.has('tasks:read:all') || actor.permissions.has('resource-acl:bypass')
+          seesAll
             ? undefined
             : or(
                 eq(scheduledTasks.ownerUserId, actor.user.id),
-                inArray(
-                  scheduledTasks.id,
-                  db
-                    .select({ resourceId: resourceGrants.resourceId })
-                    .from(resourceGrants)
-                    .where(
-                      and(
-                        eq(resourceGrants.resourceType, 'scheduled_task'),
-                        eq(resourceGrants.userId, actor.user.id),
-                      ),
-                    ),
-                ),
+                inArray(scheduledTasks.id, granted),
               ),
         )
       return rows[0]?.value ?? 0
     },
     get,
     async loadGrantLevel(resourceId, userId) {
-      const { resourceGrants } = tablesOf(db)
-      return (
-        (
-          await db
-            .select({ level: resourceGrants.level })
-            .from(resourceGrants)
-            .where(
-              and(
-                eq(resourceGrants.resourceType, 'scheduled_task'),
-                eq(resourceGrants.resourceId, resourceId),
-                eq(resourceGrants.userId, userId),
-              ),
-            )
-            .limit(1)
-        )[0]?.level ?? null
-      )
+      return await grantRows(db).grantLevel('scheduled_task', resourceId, userId)
     },
     async listGrantedResourceIds(userId) {
-      const { resourceGrants } = tablesOf(db)
-      const rows = await db
-        .select({ resourceId: resourceGrants.resourceId })
-        .from(resourceGrants)
-        .where(
-          and(eq(resourceGrants.resourceType, 'scheduled_task'), eq(resourceGrants.userId, userId)),
-        )
-      return new Set(rows.map((row) => row.resourceId))
+      return new Set(await grantRows(db).grantedResourceIds('scheduled_task', userId))
     },
     async loadOwnerIdentities(userIds) {
       const wanted = [...new Set(userIds)]
@@ -187,16 +183,7 @@ export function createScheduledTaskPersistence(
     async loadAcl(resourceId) {
       const row = await get(resourceId)
       if (row === null) return null
-      const { resourceGrants } = tablesOf(db)
-      const grants = await db
-        .select({ userId: resourceGrants.userId, level: resourceGrants.level })
-        .from(resourceGrants)
-        .where(
-          and(
-            eq(resourceGrants.resourceType, 'scheduled_task'),
-            eq(resourceGrants.resourceId, resourceId),
-          ),
-        )
+      const grants = await grantRows(db).grants('scheduled_task', resourceId)
       const wanted = [...new Set([row.ownerUserId, ...grants.map((grant) => grant.userId)])]
       // RFC-659: the five public fields from identity-access (this read whole rows and kept the same five).
       const userRows = wanted.length === 0 ? [] : await accounts(db).publicUsers(wanted)
@@ -208,7 +195,7 @@ export function createScheduledTaskPersistence(
     },
     async replaceAclAtomically(input) {
       await session.transaction(async (tx) => {
-        const { scheduledTasks, resourceGrants } = tablesOf(tx)
+        const { scheduledTasks } = tablesOf(tx)
         const current = (
           await tx
             .select({
@@ -253,26 +240,12 @@ export function createScheduledTaskPersistence(
         }
         const next = new Map(input.grants.map((grant) => [grant.userId, grant.level] as const))
         next.delete(current.ownerUserId)
-        await tx
-          .delete(resourceGrants)
-          .where(
-            and(
-              eq(resourceGrants.resourceType, 'scheduled_task'),
-              eq(resourceGrants.resourceId, input.resourceId),
-            ),
-          )
-        if (next.size > 0) {
-          await tx.insert(resourceGrants).values(
-            [...next].map(([userId, level]) => ({
-              resourceType: 'scheduled_task' as const,
-              resourceId: input.resourceId,
-              userId,
-              level,
-              addedBy: input.actorUserId,
-              addedAt: input.updatedAt,
-            })),
-          )
-        }
+        await replaceScheduleGrants(tx, grantRows, {
+          resourceId: input.resourceId,
+          grants: next,
+          addedBy: input.actorUserId,
+          addedAt: input.updatedAt,
+        })
         await tx
           .update(scheduledTasks)
           .set({ aclRevision: current.aclRevision + 1, updatedAt: input.updatedAt })

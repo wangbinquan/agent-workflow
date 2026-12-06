@@ -1,4 +1,7 @@
-import type { RepositoryWorkspaceTaskPorts } from '../composition/required-ports'
+import type {
+  RepositoryWorkspaceScheduleRow,
+  RepositoryWorkspaceTaskPorts,
+} from '../composition/required-ports'
 import { databaseStateKey, databaseStateOf, tablesOf } from '@/platform/persistence/sessionTables'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { and, inArray, sql, type SQLWrapper } from 'drizzle-orm'
@@ -153,16 +156,11 @@ export function mapCachedRepository(row: RawCachedRepoRow): CachedRepositoryReco
   }
 }
 
-function scheduleOf(row: {
-  readonly id: string
-  readonly name: string
-  readonly launch_payload: string
-  readonly enabled: boolean
-}): RepositoryScheduleRecord {
+function scheduleOf(row: RepositoryWorkspaceScheduleRow): RepositoryScheduleRecord {
   return {
     id: row.id,
     name: row.name,
-    launchPayload: row.launch_payload,
+    launchPayload: row.launchPayload,
     enabled: row.enabled,
   }
 }
@@ -222,10 +220,10 @@ function patchAssignments(db: object, patch: CachedRepositoryPatch): SQLWrapper[
 
 const referencePattern = /"cachedRepoId":"([^"\\]+)"/g
 
-function scheduledReferenceIds(rows: readonly { readonly launch_payload: string }[]): Set<string> {
+function scheduledReferenceIds(payloads: readonly string[]): Set<string> {
   const ids = new Set<string>()
-  for (const row of rows) {
-    for (const match of row.launch_payload.matchAll(referencePattern)) ids.add(match[1]!)
+  for (const payload of payloads) {
+    for (const match of payload.matchAll(referencePattern)) ids.add(match[1]!)
   }
   return ids
 }
@@ -475,20 +473,16 @@ export class RepositoryWorkspaceSqlStore {
     return rows.map(mapCachedRepository)
   }
 
-  private async schedulePayloadRows(): Promise<readonly { launch_payload: string }[]> {
-    const persistenceDb = this.database
-
-    const { scheduledTasks } = tablesOf(persistenceDb)
-    return await this.executor.all<{ launch_payload: string }>(sql`
-      SELECT ${scheduledTasks.launchPayload} AS launch_payload FROM ${scheduledTasks}
-    `)
+  /** RFC-660: integration's schedules, on this store's handle. */
+  private async schedulePayloads(): Promise<readonly string[]> {
+    return await this.taskPorts.schedules(this.database).launchPayloads()
   }
 
   async cachedRepoReferenceCount(id: string): Promise<number> {
     let count = Number((await this.taskPorts.taskUsage.countTaskReferences([id])).get(id) ?? 0)
     const needle = `"cachedRepoId":${JSON.stringify(id)}`
-    for (const row of await this.schedulePayloadRows()) {
-      if (row.launch_payload.includes(needle)) count++
+    for (const payload of await this.schedulePayloads()) {
+      if (payload.includes(needle)) count++
     }
     return count
   }
@@ -497,9 +491,9 @@ export class RepositoryWorkspaceSqlStore {
     if (ids.length === 0) return new Map()
     const counts = new Map(await this.taskPorts.taskUsage.countTaskReferences(ids))
     const known = new Set(ids)
-    for (const schedule of await this.schedulePayloadRows()) {
+    for (const payload of await this.schedulePayloads()) {
       const seen = new Set<string>()
-      for (const match of schedule.launch_payload.matchAll(referencePattern)) {
+      for (const match of payload.matchAll(referencePattern)) {
         if (known.has(match[1]!)) seen.add(match[1]!)
       }
       for (const id of seen) counts.set(id, (counts.get(id) ?? 0) + 1)
@@ -525,7 +519,7 @@ export class RepositoryWorkspaceSqlStore {
         ? this.facetsCache
         : null
     const scheduleIds =
-      cachedFacets?.scheduleIds ?? scheduledReferenceIds(await this.schedulePayloadRows())
+      cachedFacets?.scheduleIds ?? scheduledReferenceIds(await this.schedulePayloads())
     const referenceSnapshot = async () => {
       const { cachedRepos } = tablesOf(persistenceDb)
       const registry = await this.executor.all<{ id: string }>(sql`
@@ -710,8 +704,8 @@ export class RepositoryWorkspaceSqlStore {
   async readCredentialSealingSnapshot(): Promise<RepositoryCredentialSealingSnapshot> {
     const persistenceDb = this.database
 
-    const { cachedRepos, scheduledTasks } = tablesOf(persistenceDb)
-    const [repoRows, sources, scheduleRows] = await Promise.all([
+    const { cachedRepos } = tablesOf(persistenceDb)
+    const [repoRows, sources, schedules] = await Promise.all([
       this.executor.all<RawCachedRepoRow & Record<string, unknown>>(
         sql`
         SELECT ${cachedRepoSelect(persistenceDb)} FROM ${cachedRepos}
@@ -725,26 +719,14 @@ export class RepositoryWorkspaceSqlStore {
         },
       ),
       this.taskPorts.sourceSealing.listSources(),
-      this.executor.all<{
-        id: string
-        name: string
-        launch_payload: string
-        enabled: boolean
-      }>(
-        sql`
-        SELECT ${scheduledTasks.id} AS id, ${scheduledTasks.name} AS name,
-          ${scheduledTasks.launchPayload} AS launch_payload,
-          ${scheduledTasks.enabled} AS enabled
-        FROM ${scheduledTasks}
-      `,
-        { enabled: 'bool' },
-      ),
+      // RFC-660: integration's schedules, on this store's handle.
+      this.taskPorts.schedules(persistenceDb).schedules(),
     ])
     return {
       cachedRepos: repoRows.map(mapCachedRepository),
       taskRepos: sources.mounts,
       tasks: sources.requested.map(({ taskId, ...source }) => ({ id: taskId, ...source })),
-      schedules: scheduleRows.map(scheduleOf),
+      schedules: schedules.map(scheduleOf),
     }
   }
 
@@ -845,30 +827,13 @@ export class RepositoryWorkspaceSqlStore {
     groupIds: readonly string[] | 'all',
   ): Promise<ReadonlyMap<string, number>> {
     if (groupIds !== 'all' && groupIds.length === 0) return new Map()
-    const { memories, repoGroups } = tablesOf(this.database)
-    const selected =
-      groupIds === 'all'
-        ? sql`${memories.scopeId} IN (SELECT ${repoGroups.id} FROM ${repoGroups})`
-        : inArray(memories.scopeId, [...groupIds])
-    const rows = await this.executor.all<{ scope_id: string; count: number }>(
-      sql`
-        SELECT ${memories.scopeId} AS scope_id, count(*) AS count
-        FROM ${memories}
-        WHERE ${memories.scopeType} = 'repo_group'
-          AND ${memories.status} IN ('candidate', 'approved', 'superseded', 'rejected')
-          AND ${memories.scopeId} IS NOT NULL
-          AND ${selected}
-        GROUP BY ${memories.scopeId}
-      `,
-      { count: 'int' },
-    )
-    return new Map(rows.map((row) => [row.scope_id, Number(row.count)]))
+    // RFC-660: memory's counts, on this store's handle (`'all'` counts every repo-group scope; the list looks counts up
+    // by the groups it lists).
+    return await this.taskPorts.groupMemories(this.database).scopeCounts(groupIds)
   }
 
   async readRepositoryGroupReferences(id: string): Promise<RepositoryGroupReferences> {
-    const { repoGroups, repoGroupNodes, scheduledTasks } = tablesOf(this.database)
-    // This is a candidate filter; the application retains the original exact JSON interpretation.
-    const { pattern, escape } = this.engine.likeEscape(`"repoGroupId":"${id}"`)
+    const { repoGroups, repoGroupNodes } = tablesOf(this.database)
     const [groups, schedules] = await Promise.all([
       this.executor.all<{ id: string; name: string }>(sql`
         SELECT DISTINCT ${repoGroups.id} AS id, ${repoGroups.name} AS name
@@ -876,22 +841,9 @@ export class RepositoryWorkspaceSqlStore {
         WHERE ${repoGroupNodes.childGroupId} = ${id}
         ORDER BY ${repoGroups.id}
       `),
-      this.executor.all<{
-        id: string
-        name: string
-        launch_payload: string
-        enabled: boolean
-      }>(
-        sql`
-        SELECT ${scheduledTasks.id} AS id, ${scheduledTasks.name} AS name,
-          ${scheduledTasks.launchPayload} AS launch_payload,
-          ${scheduledTasks.enabled} AS enabled
-        FROM ${scheduledTasks}
-        WHERE ${scheduledTasks.enabled} = ${true}
-          AND ${this.engine.likeCaseInsensitive(scheduledTasks.launchPayload, pattern, escape)}
-      `,
-        { enabled: 'bool' },
-      ),
+      // RFC-660: integration's enabled schedules mentioning the group — a candidate filter; the application keeps the
+      // exact JSON interpretation.
+      this.taskPorts.schedules(this.database).enabledSchedulesContaining(`"repoGroupId":"${id}"`),
     ])
     return {
       groups,

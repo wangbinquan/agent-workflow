@@ -1,4 +1,7 @@
-import type { SubjectTaskReferencePort } from '../composition/required-ports'
+import type {
+  SubjectScheduleReferencePort,
+  SubjectTaskReferencePort,
+} from '../composition/required-ports'
 import {
   createAgentDependencyReferenceLookup,
   createWorkflowAgentReferenceLookup,
@@ -45,6 +48,7 @@ async function assertNotReferenced(
   authority: AgentOperationContext,
   current: Agent,
   taskReferences: SubjectTaskReferencePort,
+  scheduleReferences: SubjectScheduleReferencePort,
 ): Promise<void> {
   // RFC-175 §2e：单代理启动正握着这个 id 时先拒。启动按**名字**从冻结快照里解析代理，
   // 删掉再同名重建会让任务跑上另一个代理（ABA）。同进程内存预订，与删除同一笔事务里查。
@@ -54,7 +58,6 @@ async function assertNotReferenced(
       `agent '${current.name}' has a task launch in progress; retry after it completes`,
     )
   }
-  const { scheduledTasks } = tablesOf(transaction)
   // RFC-285 B2 档位：agent 对**任务**引用零检查即是统一中档（任务快照冻结定义），这里
   // 的 agent-in-use 挡的是 **workflow 定义**引用——活的编辑面，删了就当场悬空。
   const referencingWorkflows = await createWorkflowAgentReferenceLookup(transaction).find(
@@ -101,15 +104,8 @@ async function assertNotReferenced(
       { taskIds: liveTasks },
     )
   }
-  const scheduledRows = await transaction
-    .select({
-      id: scheduledTasks.id,
-      name: scheduledTasks.name,
-      launchKind: scheduledTasks.launchKind,
-      launchPayload: scheduledTasks.launchPayload,
-      ownerUserId: scheduledTasks.ownerUserId,
-    })
-    .from(scheduledTasks)
+  // RFC-660: integration's launch targets, read in this transaction (same statement, same place in the order).
+  const scheduledRows = await scheduleReferences(transaction).launchTargets()
   const scheduledRefs = scheduledRowsReferencing(scheduledRows, {
     launchKind: 'agent',
     payloadKey: 'agentId',
@@ -134,6 +130,8 @@ export function createAgentPersistenceSemantics(input: {
   readonly db: PersistenceDb
   readonly authorization: ResourceAuthorizationApplication
   readonly taskReferences: SubjectTaskReferencePort
+  /** RFC-660: integration's scheduled tasks (bootstrap binds the factory). */
+  readonly scheduleReferences: SubjectScheduleReferencePort
 }): AgentPersistenceSemantics {
   const labels = async (
     authority: AgentOperationContext,
@@ -197,7 +195,13 @@ export function createAgentPersistenceSemantics(input: {
 
   return Object.freeze<AgentPersistenceSemantics>({
     async assertDeleteInTransaction(transaction, authority, current) {
-      await assertNotReferenced(transaction, authority, current, input.taskReferences)
+      await assertNotReferenced(
+        transaction,
+        authority,
+        current,
+        input.taskReferences,
+        input.scheduleReferences,
+      )
     },
     referenceLabels: labels,
   })

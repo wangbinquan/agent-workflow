@@ -1,4 +1,4 @@
-import type { SubjectTaskReferencePort } from './required-ports'
+import type { SubjectScheduleReferencePort, SubjectTaskReferencePort } from './required-ports'
 import type { SaveWorkgroupReceipt, Workgroup, WorkgroupDetail } from '@agent-workflow/shared'
 import { ulid } from 'ulid'
 import type { ResourceCatalogAccountReadsFactory } from '../application/ports/accountReads'
@@ -58,6 +58,8 @@ export interface WorkgroupCatalogCompositionDependencies extends Omit<
   readonly accounts: ResourceCatalogAccountReadsFactory
   readonly resourceCatalog: Pick<ProviderResourceCatalogComposition, 'authorization' | 'acl'>
   readonly taskReferences: SubjectTaskReferencePort
+  /** RFC-660: integration's scheduled tasks for the delete check (bootstrap binds the factory). */
+  readonly scheduleReferences: SubjectScheduleReferencePort
   /** RFC-649: announced after every committed ACL write. */
   readonly aclChangeNotice: ResourceAclChangeNotice
 }
@@ -127,6 +129,7 @@ export function composeWorkgroupCatalogFromAdapters(
 /** 仓库依赖一份：引用可用性 / 访问解析 / 授权用户清单 / 定时任务引用 / 复制命名（测试也从这里拿）。 */
 export function workgroupRepositoryDependencies(input: {
   readonly taskReferences: SubjectTaskReferencePort
+  readonly scheduleReferences: SubjectScheduleReferencePort
   readonly db: PersistenceDb
   readonly accounts: ResourceCatalogAccountReadsFactory
   readonly id?: () => string
@@ -135,6 +138,7 @@ export function workgroupRepositoryDependencies(input: {
   const now = input.now ?? Date.now
   const dependencies: WorkgroupRepositoryDependencies = {
     taskReferences: input.taskReferences,
+    scheduleReferences: input.scheduleReferences,
     canViewInTransaction: async (transaction, authority, row) =>
       canViewAccess(await resolveAccessInTransaction(transaction, authority, 'workgroup', row)),
     resolveAccessInTransaction: (transaction, authority, row) =>
@@ -165,6 +169,7 @@ export function composeWorkgroupCatalog(
     input.db,
     workgroupRepositoryDependencies({
       taskReferences: input.taskReferences,
+      scheduleReferences: input.scheduleReferences,
       db: input.db,
       accounts: input.accounts,
       id: input.id,

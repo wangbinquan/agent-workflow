@@ -1,4 +1,3 @@
-import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
 // RFC-248 T36 —— **未保存**成员表的干跑展平预览（编辑器右侧实时预览的后端）。
 //
 // 这条路由存在的理由：`GET /:id/layout` 只服务已存在的组，而用户在编辑器里
@@ -13,6 +12,7 @@ import { composeSourceControlTaskPorts } from '@/modules/task-execution/composit
 //  2. **与真实展平同语义**。组套组、深度上限、循环检测、只读并集、挂载点冲突
 //     全部按真实规则报错，而不是「预览通过、保存 422」。
 
+import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { beforeEach, expect, test } from 'bun:test'
@@ -49,7 +49,7 @@ function previewRepoGroupLayout(
   input: { name?: string; attachments: readonly RepoGroupAttachmentSpec[] },
 ) {
   return previewRepoGroupLayoutImpl(
-    composeSqliteRepositoryWorkspaceStore(database, composeSourceControlTaskPorts(database)),
+    composeSqliteRepositoryWorkspaceStore(database, composeRepositoryWorkspacePorts(database)),
     {
       ...(input.name === undefined ? {} : { name: input.name }),
       nodes: repoGroupNodesFromAttachments(input.attachments),

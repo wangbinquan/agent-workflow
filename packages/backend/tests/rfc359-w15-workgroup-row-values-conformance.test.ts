@@ -1,3 +1,4 @@
+import { createScheduledTaskReferenceFacts } from '@/modules/integration/composition/scheduledTaskReferenceFacts'
 import { composeSubjectTaskReferencePort } from '@/modules/task-execution/composition'
 // RFC-359 AC1: preserve real Workgroup create/copy/save and package writes
 // while sharing their member, leader and content-field constructors.
@@ -193,6 +194,7 @@ describeEachProvider('RFC-359 Workgroup row constructors through real writers', 
         workgroupRepositoryDependencies({
           accounts: createAccountDirectoryReads,
           taskReferences: composeSubjectTaskReferencePort,
+          scheduleReferences: createScheduledTaskReferenceFacts,
           db: harness.db,
           id: () => `row-member-${++ids}`,
           now: () => T0 + 100 + ++clocks,

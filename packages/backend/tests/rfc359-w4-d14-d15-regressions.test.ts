@@ -1,3 +1,4 @@
+import { createScheduledTaskReferenceFacts } from '@/modules/integration/composition/scheduledTaskReferenceFacts'
 import { composeSubjectTaskReferencePort } from '@/modules/task-execution/composition'
 // RFC-359 W4 —— D14 / D15 把 Agent / Workflow 聚合切到 provider 形状的一份实现后，CI 在 94ce5351b 抓到两条只有
 // 旧 SQLite 路径才有的行为被丢掉了（PG daemon 此前一直缺，也没有 e2e 盯着）。两条都补回一份实现里，这里两引擎各锁一遍：
@@ -65,6 +66,7 @@ function agentRepositoryFor(db: PersistenceDb) {
   const catalog = composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db })
   const semantics = createAgentPersistenceSemantics({
     taskReferences: composeSubjectTaskReferencePort,
+    scheduleReferences: createScheduledTaskReferenceFacts,
     db,
     authorization: catalog.authorization,
   })
@@ -127,6 +129,7 @@ describeEachProvider('RFC-359 W4 —— D14 / D15 回归', (harness) => {
       db: harness.db,
       semantics: createWorkflowPersistenceSemantics({
         taskReferences: composeSubjectTaskReferencePort,
+        scheduleReferences: createScheduledTaskReferenceFacts,
         authorization: catalog.authorization,
       }),
     })

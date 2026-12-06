@@ -1,3 +1,4 @@
+import { createScheduledTaskReferenceFacts } from '@/modules/integration/composition/scheduledTaskReferenceFacts'
 import { composeSubjectTaskReferencePort } from '@/modules/task-execution/composition'
 import { agentFixture } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
@@ -88,6 +89,7 @@ function repositoryFor(db: PersistenceDb) {
     workgroupRepositoryDependencies({
       accounts: createAccountDirectoryReads,
       taskReferences: composeSubjectTaskReferencePort,
+      scheduleReferences: createScheduledTaskReferenceFacts,
       db,
       now: () => T0 + 10,
     }),

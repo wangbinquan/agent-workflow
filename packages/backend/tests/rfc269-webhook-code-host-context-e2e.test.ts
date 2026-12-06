@@ -4,6 +4,7 @@
 // code-host-call. The HTTP peer is local, but no launch/scheduler seam is
 // mocked. If trigger context ever returns to a post-launch UPDATE, the node's
 // one-time task snapshot sees NULL and this test fails before sending a request.
+import { createConfiguredCodeHostConnectionRows } from '@/modules/integration/composition/configuredCodeHostConnectionRows'
 import { readTaskFixtures, readNodeRunFixtures } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -142,7 +143,7 @@ test('webhook trigger vars are visible to the first code-host scheduler read', a
     const db = createInMemoryDb()
     const box = createSecretBox(Paths.secretKeyFile)
     const repositoryTransport = composeRepositoryTransportCredentials(
-      new SQLiteRepositoryTransportCredentialRepository(db),
+      new SQLiteRepositoryTransportCredentialRepository(db, createConfiguredCodeHostConnectionRows),
       box,
     ).adminConnections
     await createCodeHostConnectionsService({ repositoryTransport, secretBox: box }).upsert(

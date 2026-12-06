@@ -1,9 +1,9 @@
-import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
 // RFC-395 II-pre：用户夹具改接生产 identity-access 运行时，保留原用例意图。
 // RFC-033-T3: /ws/repo-imports/{batchId} channel.
 // RFC-285 B6②：本频道自此有升级门（发起者 ∨ 资源管理员；缺行同形拒绝）——
 // 正向用例先 seed 真批次（stub resolver，不触网），门矩阵见文件末 describe。
 
+import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { beforeEach, expect, test } from 'bun:test'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
@@ -67,7 +67,7 @@ function seedBatch(db: PersistenceDb, ownerUserId: string): string {
   const result = startBatchImport(
     imports,
     {
-      store: composeSqliteRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db)),
+      store: composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
       resolveCachedRepo: () => new Promise(() => {}) as never,
     },
     { urls: ['https://h/seed.git'] },

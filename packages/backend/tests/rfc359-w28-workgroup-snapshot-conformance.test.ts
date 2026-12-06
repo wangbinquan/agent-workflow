@@ -1,3 +1,4 @@
+import { createScheduledTaskReferenceFacts } from '@/modules/integration/composition/scheduledTaskReferenceFacts'
 import { composeSubjectTaskReferencePort } from '@/modules/task-execution/composition'
 // The pure controls execute the exact pre-W28 repository projection body.
 // Private source exposure is not a provider execution; DB cases call the
@@ -566,6 +567,7 @@ describeEachProvider('RFC359 W28 Workgroup snapshot real package and repository'
       workgroupRepositoryDependencies({
         accounts: createAccountDirectoryReads,
         taskReferences: composeSubjectTaskReferencePort,
+        scheduleReferences: createScheduledTaskReferenceFacts,
         db: harness.db,
         now: () => T0,
       }),

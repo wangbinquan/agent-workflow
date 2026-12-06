@@ -1,12 +1,13 @@
-import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
 // RFC-359 W20: Main 34223843004 returned no PG row for the existing ACME
 // repository search. Both providers must preserve the original ASCII search,
 // literal wildcard escaping, NULL fallback, ordering and page cursor behavior.
 // The separate compiler probe returns no PostgreSQL rows or network evidence.
+import { createScheduledTaskReferenceFacts } from '@/modules/integration/infrastructure/scheduledTaskReferenceFacts'
+import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { rawRows } from '@/platform/persistence/queryHelpers'
 import { expect, test } from 'bun:test'
-import { sql, type SQLWrapper } from 'drizzle-orm'
+import type { SQLWrapper } from 'drizzle-orm'
 import { RepositoryWorkspaceSqlStore } from '@/modules/source-control/infrastructure/repositoryWorkspaceSqlStore'
 import { DrizzleRepositoryWorkspaceStore } from '@/modules/source-control/infrastructure/repositoryWorkspaceStore'
 import type { CachedRepositoryRecord } from '@/modules/source-control/ports/repositoryWorkspaceStore'
@@ -102,7 +103,7 @@ describeEachProvider('RFC-359 W20 repository search conformance', (harness) => {
     await harness.db.insert(cachedRepos).values(repositories)
     const store = new DrizzleRepositoryWorkspaceStore(
       harness.db,
-      composeSourceControlTaskPorts(harness.db),
+      composeRepositoryWorkspacePorts(harness.db),
     )
     const matching = ['search-z', 'search-y', 'search-x', 'search-w']
     const cases: ReadonlyArray<readonly [string, readonly string[]]> = [
@@ -156,31 +157,35 @@ describeEachProvider('RFC-359 W20 repository search conformance', (harness) => {
   test('the shared page emitter reaches the real PG compiler with three insensitive predicates', async () => {
     const probe = postgresqlCompilerProbe()
     let reads = 0
-    // The prerequisite scheduled-reference read uses this selected real DB.
-    // The next read is the actual page SQL, sent through the real PG client to
+    // The prerequisite scheduled-reference read uses this selected real DB (RFC-660: through integration's schedule
+    // facts, bound here to the harness DB). The next read is the actual page SQL, sent through the real PG client to
     // a pool that always throws. No PostgreSQL result rows are fabricated.
+    const ports = composeRepositoryWorkspacePorts(harness.db)
     const store = new RepositoryWorkspaceSqlStore(
       {
         db: probe.db,
         async all<T extends Record<string, unknown>>(query: SQLWrapper): Promise<readonly T[]> {
           reads += 1
-          if (reads === 1) {
-            const { scheduledTasks } = tablesOf(harness.db)
-            return await rawRows<T>(
-              harness.db,
-              sql`SELECT ${scheduledTasks.launchPayload} AS launch_payload FROM ${scheduledTasks}`,
-            )
-          }
-          {
-            return await rawRows<T>(probe.db, query)
-          }
+          return await rawRows<T>(probe.db, query)
         },
         async run() {
           throw new Error('repository-search-unexpected-write')
         },
       },
       engineOf(probe.db),
-      composeSourceControlTaskPorts(harness.db),
+      {
+        ...ports,
+        schedules: () => {
+          const facts = createScheduledTaskReferenceFacts(harness.db)
+          return {
+            ...facts,
+            async launchPayloads() {
+              reads += 1
+              return await facts.launchPayloads()
+            },
+          }
+        },
+      },
     )
     try {
       let observed: unknown

@@ -1,7 +1,7 @@
 import { createSecretBox } from '@/platform/crypto/secretBox'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { Paths } from '@/platform/configuration/installationPaths'
-import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
+import { composeRepositoryWorkspacePorts } from './repositoryWorkspacePorts'
 import {
   composeRepositoryWorkspaceStore,
   composeRepositoryWorkspaceOperations,
@@ -9,7 +9,7 @@ import {
 
 export function composeRepositoryBackupPreparation(db: PersistenceDb) {
   return composeRepositoryWorkspaceOperations(
-    composeRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db)),
+    composeRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
     createSecretBox(Paths.secretKeyFile),
   ).backupPreparation
 }

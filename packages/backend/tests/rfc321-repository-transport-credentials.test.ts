@@ -2,6 +2,7 @@
 // RFC-321 — only absence may fall through from personal to global. Storage
 // tests also prove personal secrets are sealed and isolated per user.
 
+import { createConfiguredCodeHostConnectionRows } from '@/modules/integration/composition/configuredCodeHostConnectionRows'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { describe, expect, test } from 'bun:test'
 import { Buffer } from 'node:buffer'
@@ -24,7 +25,10 @@ function subject(user: Awaited<ReturnType<typeof createUser>>) {
 }
 
 function repositoryOf(db: PersistenceDb) {
-  return new DrizzleRepositoryTransportCredentialRepository(db)
+  return new DrizzleRepositoryTransportCredentialRepository(
+    db,
+    createConfiguredCodeHostConnectionRows,
+  )
 }
 
 describe('RFC-321 credential selector truth table', () => {

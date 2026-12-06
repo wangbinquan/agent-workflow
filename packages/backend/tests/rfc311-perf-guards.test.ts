@@ -1,7 +1,7 @@
+import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { getTableColumns, sql } from 'drizzle-orm'
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
-import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
 // RFC-311 —— 数据库性能的**结构性**防护网。**RFC-359 W6-T27 起两个引擎各跑一遍。**
 //
 // 背景：生产 2.2GB 库上「所有操作都慢」的六路审计里，真正咬人的不是某条慢 SQL，
@@ -362,7 +362,7 @@ const GUARDED: GuardedPath[] = [
       listCachedReposPage(
         composeSqliteRepositoryWorkspaceStore(
           db as never,
-          composeSourceControlTaskPorts(db as never),
+          composeRepositoryWorkspacePorts(db as never),
         ),
         { limit: 20 },
       ),

@@ -1,4 +1,5 @@
 import type { MemoryDistillEnqueuer } from '@/modules/memory/public/participants'
+import { composeRepositoryWorkspacePorts } from '../repositoryWorkspacePorts'
 import {
   createChildTaskBudgetRuntime,
   createExecutionPermitRegistry,
@@ -16,10 +17,7 @@ import type { HistoryRestrictionPort } from '@/platform/contracts/historyRestric
 import { composeCrossContextClosure } from '../crossContextClosure'
 import { composeTaskMembershipOperations } from '@/modules/collaboration/composition'
 import type { TaskMembershipRealtimeRevalidation } from '@/modules/collaboration/composition/required-ports'
-import {
-  composeSourceControlTaskPorts,
-  createFileTaskOperationConfiguration,
-} from '@/modules/task-execution/composition'
+import { createFileTaskOperationConfiguration } from '@/modules/task-execution/composition'
 // RFC-382: one passive task-execution graph and one live configuration source per session.
 import type { SecretBox } from '@/platform/contracts/secretBox'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -312,7 +310,7 @@ export function composeDaemonTaskExecutionModules<P extends DatabaseProvider>(
   }
   const repositoryPreparationLookup = composeRepositoryPreparationLookup(db)
   const preparationInput: RepositoryPreparationInput = {
-    taskPorts: composeSourceControlTaskPorts(db),
+    taskPorts: composeRepositoryWorkspacePorts(db),
     db,
     appHome,
     secretBox,

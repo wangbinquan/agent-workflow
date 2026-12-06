@@ -1,4 +1,4 @@
-import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
+import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { taskReadColumns } from '@/modules/task-execution/infrastructure/taskRepositorySql'
 import { createTaskRepositoryUsageQueries } from '@/modules/task-execution/infrastructure/taskRepositoryUsage'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -477,7 +477,7 @@ describeEachProvider('RFC-359 W8-T26 —— 计划改写的结果等价', (harne
       finished: 8, // 其余全是 done，外加 k-both 的 failed
     })
 
-    const store = new DrizzleRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db))
+    const store = new DrizzleRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db))
     store.invalidateCachedRepoFacets()
     const repoPage = await store.listCachedRepoPage({ limit: 20 })
     expect(repoPage.facets).toEqual({

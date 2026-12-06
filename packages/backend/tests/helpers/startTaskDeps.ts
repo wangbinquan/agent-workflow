@@ -1,4 +1,3 @@
-import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
 // RFC-395 II-pre：改接生产启动 / 读取路径，保留原断言意图。
 // RFC-387: test-only legacy launch configuration fixture; production uses the daemon session bundle.
 // RFC-159 — assemble TestTaskLaunchOptions from LIVE config, per-call.
@@ -8,6 +7,7 @@ import { composeSourceControlTaskPorts } from '@/modules/task-execution/composit
 // at daemon boot), so scheduled launches don't drift from manual ones after a config
 // edit (design.md finding 4). `db` is a required dep (not derivable from configPath),
 // so it is an explicit parameter (design.md R2-e).
+import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { createFileTaskLaunchConfigurationQueries } from '@/modules/task-execution/composition/launchConfiguration'
 import { resolveTaskSubagentLiveCaptureFromReader } from '@/modules/task-execution/application/launchConfiguration'
 import type { SecretBox } from '@/platform/contracts/secretBox'
@@ -55,7 +55,7 @@ export function buildStartTaskDeps(
     schedulerDriver,
     repositoryWorkspace:
       moduleMembers?.repositoryWorkspace ??
-      composeSqliteRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db)),
+      composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
     runtimeSessionLeases:
       moduleMembers?.runtimeSessionLeases ?? createRuntimeSessionLeaseOperations(db),
     actorUserId,

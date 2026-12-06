@@ -1,6 +1,6 @@
 # RFC-660 引用检查、定时任务载荷与授权读改经 owner（RFC-294 S17 第七批）
 
-- **状态**：Draft（2026-12-06）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，
+- **状态**：In Progress（2026-12-06：设计门已过、按其修订；实现与用例已写完，集中验证中）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，
   取舍由本会话裁定（design §0），可推翻；设计门与实现门由本会话派生的只读 subagent 执行，只审功能。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) plan §3 S17；分批见
   [RFC-654 design 附录 A](../RFC-654-te-collab-table-access-batch1/design.md)（第 7 批）。
@@ -12,13 +12,14 @@ S17 前六批之后，表归属门的跨 context 集合还有 59 条。第七批
 - **定时任务引用**（integration 的 `scheduledTasks`，5 条）：resource-catalog 在删除 / 改名代理、工作流、工作组的事务里查哪些定时任务引用了它们；source-control 读定时任务的启动载荷、
   查被引用的仓库，并在仓库 / 仓库组变更的事务里改写定时任务的启动载荷。
 - **记忆作用域引用**（memory 的 `memories`，2 条）：source-control 数每个仓库组作用域下的记忆，并在删除仓库组的事务里查引用它的记忆。
-- **代码托管连接**（integration 的 `codeHostConnections`，1 条）：source-control 的仓库传输凭据列出已配置的连接。
-- **资源授权**（resource-catalog 的 `resourceGrants`，2 条）：integration 的开发工具连接取某个适配器的被授权人，定时任务列表按授权过滤可见的定时任务。
+- **代码托管连接**（integration 的 `codeHostConnections`，1 条）：source-control 的仓库传输凭据对连接行的列表、读取、记录测试，以及事务里的写入与删除。
+- **资源授权**（resource-catalog 的 `resourceGrants`，2 条）：integration 的开发工具连接取某个适配器的被授权人；定时任务的持久化读授权（总览计数、授权级别、授权 id、ACL）并在
+  ACL 写事务里替换授权。
 
 ## 2. 目标
 
-- **G1**：10 条改经 owner：integration 提供定时任务引用与载荷改写的事务内参与者、代码托管连接读；memory 提供记忆作用域引用的读（事务内调用就交事务句柄）；resource-catalog 提供
-  授权读。由 bootstrap 交入。模块 JSON 账本 59 → 49。
+- **G1**：10 条改经 owner 的读写参与者：integration 提供定时任务引用、载荷改写与停用、代码托管连接行的读写；memory 提供仓库组作用域记忆的计数与归档；resource-catalog 提供
+  授权的读与事务内替换。事务里的写都在调用方的事务里执行。由 bootstrap 交入。模块 JSON 账本 59 → 49。
 - **G2**：行为逐字不变：删除 / 改名被拒的条件与错误码、改写后的载荷、计数、列表可见性与次序、事务边界不变，两个引擎相同。
 
 ## 3. 非目标

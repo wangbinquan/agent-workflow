@@ -1,3 +1,4 @@
+import { createScheduledTaskReferenceFacts } from '@/modules/integration/composition/scheduledTaskReferenceFacts'
 import { composeSubjectTaskReferencePort } from '@/modules/task-execution/composition'
 import { patchWorkflowFixture } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
@@ -87,6 +88,7 @@ function repositoryFor(db: PersistenceDb, events: string[] = []) {
   const catalog = composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db })
   const semantics = createWorkflowPersistenceSemantics({
     taskReferences: composeSubjectTaskReferencePort,
+    scheduleReferences: createScheduledTaskReferenceFacts,
     authorization: catalog.authorization,
     events: {
       created: (workflow) => {

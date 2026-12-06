@@ -1,4 +1,5 @@
 import type {
+  RepositoryWorkspaceSchedules,
   RepositoryWorkspaceTaskPorts,
   TaskRepositorySourceSealingParticipant,
 } from '../composition/required-ports'
@@ -13,7 +14,7 @@ import type {
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { rawRows, rawExec, type RawRowCodecs } from '@/platform/persistence/queryHelpers'
-import { and, eq, inArray, sql, type SQLWrapper } from 'drizzle-orm'
+import { eq, sql, type SQLWrapper } from 'drizzle-orm'
 
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
 import {
@@ -72,6 +73,8 @@ async function applySealingMutation(
   tx: PersistenceTx,
   mutation: RepositoryCredentialSealingMutation,
   participant: TaskRepositorySourceSealingParticipant,
+  /** RFC-660: integration's schedules on this transaction. */
+  schedules: RepositoryWorkspaceSchedules,
 ): Promise<void> {
   for (const update of mutation.cachedRepoUpdates) {
     const { cachedRepos } = tablesOf(tx)
@@ -84,11 +87,7 @@ async function applySealingMutation(
     await participant.updateRequestedSource(update.id, update.patch)
   }
   for (const update of mutation.scheduleUpdates) {
-    const { scheduledTasks } = tablesOf(tx)
-    await tx
-      .update(scheduledTasks)
-      .set({ launchPayload: update.launchPayload })
-      .where(eq(scheduledTasks.id, update.id))
+    await schedules.rewriteLaunchPayload(update.id, update.launchPayload)
   }
 }
 
@@ -130,7 +129,12 @@ export class DrizzleRepositoryWorkspaceStore
   ): Promise<void> {
     await databaseSessionFor(this.db).transaction(
       async (tx) =>
-        await applySealingMutation(tx, mutation, this.taskPorts.sourceSealing.participant(tx)),
+        await applySealingMutation(
+          tx,
+          mutation,
+          this.taskPorts.sourceSealing.participant(tx),
+          this.taskPorts.schedules(tx),
+        ),
     )
   }
 
@@ -223,34 +227,15 @@ export class DrizzleRepositoryWorkspaceStore
   }): Promise<RepositoryGroupDeleteResult> {
     return await databaseSessionFor(this.db).transaction(async (tx) => {
       await engineOf(tx).advisoryLock(tx, REPOSITORY_GROUP_GRAPH_LOCK)
-      const { repoGroups, memories, repoGroupNodes, scheduledTasks } = tablesOf(tx)
+      const { repoGroups, repoGroupNodes } = tablesOf(tx)
       const graphVersions = await tx
         .select({ id: repoGroups.id, version: repoGroups.version })
         .from(repoGroups)
       if (!graphVersionsMatch(graphVersions, input.expectedGraphVersions)) {
         return { status: 'graph-stale' }
       }
-      const memoryRows = await tx
-        .select({ id: memories.id })
-        .from(memories)
-        .where(
-          and(
-            eq(memories.scopeType, 'repo_group'),
-            eq(memories.scopeId, input.id),
-            inArray(memories.status, ['candidate', 'approved', 'superseded', 'rejected']),
-          ),
-        )
-      if (memoryRows.length > 0) {
-        await tx
-          .update(memories)
-          .set({ status: 'archived' })
-          .where(
-            inArray(
-              memories.id,
-              memoryRows.map((row) => row.id),
-            ),
-          )
-      }
+      // RFC-660: memory archives the group's live memories on this transaction (same two statements, same place).
+      const archivedMemories = await this.taskPorts.groupMemories(tx).archiveGroupScope(input.id)
       const references = await tx
         .select({ groupId: repoGroupNodes.groupId })
         .from(repoGroupNodes)
@@ -269,19 +254,17 @@ export class DrizzleRepositoryWorkspaceStore
           .where(eq(repoGroupNodes.childGroupId, input.id))
       }
       if (input.scheduleIds.length > 0) {
-        await tx
-          .update(scheduledTasks)
-          .set({
-            enabled: false,
-            nextRunAt: null,
-            lastError: `repo group ${input.id} was deleted; re-point this schedule before re-enabling`,
-          })
-          .where(inArray(scheduledTasks.id, [...input.scheduleIds]))
+        await this.taskPorts
+          .schedules(tx)
+          .disable(
+            input.scheduleIds,
+            `repo group ${input.id} was deleted; re-point this schedule before re-enabling`,
+          )
       }
       await tx.delete(repoGroups).where(eq(repoGroups.id, input.id))
       return {
         status: 'ok',
-        archivedMemories: memoryRows.length,
+        archivedMemories,
         detachedReferences: references.length,
         disabledSchedules: input.scheduleIds.length,
       }

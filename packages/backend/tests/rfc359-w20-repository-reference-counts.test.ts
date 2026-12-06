@@ -1,4 +1,5 @@
-import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
+import { createScheduledTaskReferenceFacts } from '@/modules/integration/infrastructure/scheduledTaskReferenceFacts'
+import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { taskReadColumns } from '@/modules/task-execution/infrastructure/taskRepositorySql'
 import { createTaskRepositoryUsageQueries } from '@/modules/task-execution/infrastructure/taskRepositoryUsage'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -127,7 +128,22 @@ function observedStore(db: PersistenceDb, reads: ObservedRead[]) {
       },
     },
     engineOf(db),
-    { ...composeSourceControlTaskPorts(db), taskUsage: createTaskRepositoryUsageQueries(db, all) },
+    {
+      ...composeRepositoryWorkspacePorts(db),
+      taskUsage: createTaskRepositoryUsageQueries(db, all),
+      // RFC-660: the schedule payload read is integration's; observe its rows the same way.
+      schedules: (handle) => {
+        const facts = createScheduledTaskReferenceFacts(handle)
+        return {
+          ...facts,
+          async launchPayloads() {
+            const payloads = await facts.launchPayloads()
+            reads.push({ rows: payloads.map((launch_payload) => ({ launch_payload })) })
+            return payloads
+          },
+        }
+      },
+    },
   )
 }
 

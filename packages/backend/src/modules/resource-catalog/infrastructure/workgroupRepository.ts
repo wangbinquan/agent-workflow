@@ -1,4 +1,7 @@
-import type { SubjectTaskReferencePort } from '../composition/required-ports'
+import type {
+  SubjectScheduleReferencePort,
+  SubjectTaskReferencePort,
+} from '../composition/required-ports'
 // RFC-359 W4-D18 —— Workgroup 聚合的唯一仓库实现（此前 `sqliteWorkgroupRepository` / `postgresqlWorkgroupRepository`
 // 各一份、逐字同形）。写路径全在统一的 serializable 事务里。RFC-401 A3b：新建 / 复制 / 保存的成员校验、版本 fence、
 // 名称冲突与成员行重建交给唯一的 workgroup 写入参与者（`workgroupMutationParticipant.ts`）；这里只剩普通编辑自己的规则
@@ -68,6 +71,8 @@ export interface WorkgroupScheduledReferenceRow {
 
 export interface WorkgroupRepositoryDependencies {
   readonly taskReferences: SubjectTaskReferencePort
+  /** RFC-660: integration's scheduled tasks, read in the delete transaction (bootstrap binds the factory). */
+  readonly scheduleReferences: SubjectScheduleReferencePort
   readonly canViewInTransaction: (
     transaction: ResourceCatalogTransaction,
     authority: WorkgroupOperationContext,
@@ -310,7 +315,7 @@ export function createWorkgroupRepository(
       input: ValidatedWorkgroupDeleteInput,
     ): Promise<WorkgroupDeleteResult> {
       return runResourceCatalogTransaction(db, async (transaction) => {
-        const { workgroups, workgroupMembers, scheduledTasks } = tablesOf(transaction)
+        const { workgroups, workgroupMembers } = tablesOf(transaction)
         const row = (
           await transaction.select().from(workgroups).where(eq(workgroups.id, input.id)).limit(1)
         )[0]
@@ -330,15 +335,7 @@ export function createWorkgroupRepository(
             { current: revisionOf(workgroupFromRows(row, members)) },
           )
         }
-        const scheduledRows = await transaction
-          .select({
-            id: scheduledTasks.id,
-            name: scheduledTasks.name,
-            launchKind: scheduledTasks.launchKind,
-            launchPayload: scheduledTasks.launchPayload,
-            ownerUserId: scheduledTasks.ownerUserId,
-          })
-          .from(scheduledTasks)
+        const scheduledRows = await deps.scheduleReferences(transaction).launchTargets()
         const scheduledRefs = deps.scheduledReferences(scheduledRows, input.id)
         if (scheduledRefs.length > 0) {
           throw new ConflictError(

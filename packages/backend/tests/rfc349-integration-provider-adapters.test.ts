@@ -1,3 +1,4 @@
+import { createForeignResourceGrantRows } from '@/modules/resource-catalog/composition/foreignResourceGrantRows'
 import { createDigitalEmployeeIntegrationTriggerParticipantIn } from '@/modules/digital-employee/composition'
 import { createEpoch2PostgresqlMetadata } from './helpers/epoch2PostgresqlMetadata'
 // RFC-349 — Integration provider adapters keep verified-ingress dedupe and
@@ -206,6 +207,7 @@ describeEachProvider('RFC-349 Integration provider adapters', (harness) => {
           },
         },
         createAccountDirectoryReads,
+        createForeignResourceGrantRows,
       ),
     )
     expect(sqliteResourceLoads).toBe(1)
@@ -236,6 +238,8 @@ describeEachProvider('RFC-349 Integration provider adapters', (harness) => {
           ],
         ],
       },
+      // RFC-660: the overview count reads the actor's granted ids first (none), then counts.
+      { values: [] },
       { values: [[1]] },
     ])
     let postgresqlResourceLoads = 0
@@ -253,6 +257,7 @@ describeEachProvider('RFC-349 Integration provider adapters', (harness) => {
           },
         },
         createAccountDirectoryReads,
+        createForeignResourceGrantRows,
       ),
     )
     expect(resourceTransaction).toBeDefined()

@@ -1,6 +1,6 @@
-import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
 // RFC-395 II-pre：改接生产启动 / 读取路径，保留原断言意图。
 // Test-only binding to the real SC mechanisms; no production service facade.
+import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import type { StartTask } from '@agent-workflow/shared'
 import type { TestTaskLaunchOptions } from './productionTaskLaunch'
 import { Paths } from '@/platform/configuration/installationPaths'
@@ -16,7 +16,7 @@ import {
 function repositoryWorkspaceFor(deps: Pick<TestTaskLaunchOptions, 'db' | 'repositoryWorkspace'>) {
   return (
     deps.repositoryWorkspace ??
-    composeSqliteRepositoryWorkspaceStore(deps.db, composeSourceControlTaskPorts(deps.db))
+    composeSqliteRepositoryWorkspaceStore(deps.db, composeRepositoryWorkspacePorts(deps.db))
   )
 }
 

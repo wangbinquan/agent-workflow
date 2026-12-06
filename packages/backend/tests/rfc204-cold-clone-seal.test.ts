@@ -1,4 +1,3 @@
-import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
 // LOCKS: RFC-204 impl-gate P0-2 (Codex 2026-07-22) — the cold-clone path seals
 // the credentialed URL AT INSERT time when a SecretBox is wired in, so a fresh
 // private-repo row never persists its token as plaintext in db.sqlite/WAL.
@@ -6,6 +5,7 @@ import { composeSourceControlTaskPorts } from '@/modules/task-execution/composit
 // Mutation proof: drop the cold INSERT's urlEnc write and the first test goes
 // red; reintroduce a plaintext schema column and the physical-column assertion
 // goes red.
+import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { first, rawRows } from '@/platform/persistence/queryHelpers'
 import { beforeEach, describe, expect, test } from 'bun:test'
@@ -55,7 +55,7 @@ describe('RFC-204 impl-gate P0-2 — cold clone seals at insert', () => {
     const url = pathToFileURL(await seedRepo('sealme')).href
     const res = await resolveCachedRepo(
       {
-        store: composeSqliteRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db)),
+        store: composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
         appHome,
         secretBox: box,
       },
@@ -84,7 +84,7 @@ describe('RFC-204 impl-gate P0-2 — cold clone seals at insert', () => {
     const url = pathToFileURL(await seedRepo('plain')).href
     const res = await resolveCachedRepo(
       {
-        store: composeSqliteRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db)),
+        store: composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
         appHome,
       },
       { url },

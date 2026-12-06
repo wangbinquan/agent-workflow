@@ -1,4 +1,3 @@
-import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
 // LOCKS: RFC-165 T4 — file:// cache-key canonicalization v2 + verified lazy
 // re-key (design §9.2 F19-r4, §11.14).
 //
@@ -12,6 +11,7 @@ import { composeSourceControlTaskPorts } from '@/modules/task-execution/composit
 //   K3 lossy collision is NOT adopted: a row whose legacy key matches but
 //      whose url is a DIFFERENT repo under the new canonicalization stays
 //      untouched; the request cold-clones its own mirror.
+import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { describeEachProvider } from './helpers/eachProvider'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -110,7 +110,7 @@ describeEachProvider('RFC-165 T4 — file cache key v2 + verified lazy re-key', 
     // legacy hash to simulate a pre-165 cache.
     const first = await resolveCachedRepo(
       {
-        store: composeSqliteRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db)),
+        store: composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
         appHome,
         secretBox,
       },
@@ -129,7 +129,7 @@ describeEachProvider('RFC-165 T4 — file cache key v2 + verified lazy re-key', 
     const mirrorsBefore = readdirSync(join(appHome, 'repos')).length
     const second = await resolveCachedRepo(
       {
-        store: composeSqliteRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db)),
+        store: composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
         appHome,
         secretBox,
       },
@@ -159,7 +159,7 @@ describeEachProvider('RFC-165 T4 — file cache key v2 + verified lazy re-key', 
     // Cache the SUFFIXED repo, then downgrade its row to the shared legacy key.
     const firstSuffixed = await resolveCachedRepo(
       {
-        store: composeSqliteRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db)),
+        store: composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
         appHome,
         secretBox,
       },
@@ -176,7 +176,7 @@ describeEachProvider('RFC-165 T4 — file cache key v2 + verified lazy re-key', 
     // (different repo!) and cold-clones its own mirror.
     const plainResolved = await resolveCachedRepo(
       {
-        store: composeSqliteRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db)),
+        store: composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
         appHome,
         secretBox,
       },

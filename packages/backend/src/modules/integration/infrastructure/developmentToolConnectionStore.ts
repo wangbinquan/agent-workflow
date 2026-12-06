@@ -2,7 +2,10 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 import { and, eq } from 'drizzle-orm'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import type { DevelopmentToolConnectionStore } from '../application/ports/developmentToolConnectionStore'
+import type {
+  DevelopmentToolConnectionStore,
+  DevelopmentToolGrantees,
+} from '../application/ports/developmentToolConnectionStore'
 import { toIdentityRow } from './developmentAdapterStore'
 
 /**
@@ -22,6 +25,8 @@ import { toIdentityRow } from './developmentAdapterStore'
  */
 export function createDevelopmentToolConnectionStore(
   db: PersistenceDb,
+  /** RFC-660: Resource Catalog's grant read (bootstrap binds it on the same handle). */
+  grantees: DevelopmentToolGrantees,
 ): DevelopmentToolConnectionStore {
   return {
     async identity(id) {
@@ -56,17 +61,7 @@ export function createDevelopmentToolConnectionStore(
       return rows[0] ?? null
     },
     async grantedUserIds(id) {
-      const { resourceGrants } = tablesOf(db)
-      const rows = await db
-        .select({ userId: resourceGrants.userId })
-        .from(resourceGrants)
-        .where(
-          and(
-            eq(resourceGrants.resourceType, 'development_adapter'),
-            eq(resourceGrants.resourceId, id),
-          ),
-        )
-      return new Set(rows.map((row) => row.userId))
+      return new Set(await grantees.granteeUserIds('development_adapter', id))
     },
   }
 }

@@ -1,4 +1,4 @@
-import type { SubjectTaskReferencePort } from './required-ports'
+import type { SubjectScheduleReferencePort, SubjectTaskReferencePort } from './required-ports'
 import type { Agent } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { composeProviderResourceAclOperationApplication } from './resourceAcl'
@@ -115,6 +115,7 @@ export function composeAgentCatalog(
  */
 export function composeDatabaseAgentCatalog(input: {
   readonly taskReferences: SubjectTaskReferencePort
+  readonly scheduleReferences: SubjectScheduleReferencePort
   readonly db: PersistenceDb
   readonly resourceCatalog: Pick<ProviderResourceCatalogComposition, 'authorization' | 'acl'>
   readonly runtimeProfiles: AgentRuntimeProfileLookup
@@ -126,6 +127,7 @@ export function composeDatabaseAgentCatalog(input: {
     db: input.db,
     persistence: createAgentPersistenceSemantics({
       taskReferences: input.taskReferences,
+      scheduleReferences: input.scheduleReferences,
       db: input.db,
       authorization: input.resourceCatalog.authorization,
     }),

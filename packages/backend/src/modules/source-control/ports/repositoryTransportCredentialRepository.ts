@@ -1,4 +1,5 @@
 import type { CodeHostProvider, RepositoryTransportMappingV1 } from '@agent-workflow/shared'
+import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type {
   RepositoryTransportBinding,
   RepositoryTransportCredentialCandidate,
@@ -57,6 +58,24 @@ export interface RepositoryTransportConnectionProjectionSource {
   readonly updatedAt: number
   readonly updatedBy: string | null
 }
+
+/**
+ * RFC-660 (RFC-294 S17 batch 7): integration's configured code-host connection rows. Integration owns
+ * `code_host_connections`; this repository keeps the transaction (fence check, then the row, then its own projection) and
+ * calls the factory with the handle it holds — its transaction for `upsert` / `remove`, the root handle otherwise.
+ */
+export interface ConfiguredCodeHostConnectionRows {
+  list(): Promise<readonly RepositoryTransportConnectionProjectionSource[]>
+  find(provider: CodeHostProvider): Promise<RepositoryTransportConnectionProjectionSource | null>
+  upsert(connection: RepositoryTransportConnectionProjectionSource): Promise<void>
+  /** True when the provider's row was deleted. */
+  remove(provider: CodeHostProvider): Promise<boolean>
+  recordTest(provider: CodeHostProvider, lastTestJson: string): Promise<void>
+}
+
+export type ConfiguredCodeHostConnectionRowsFactory = (
+  db: PersistenceDb,
+) => ConfiguredCodeHostConnectionRows
 
 export interface RepositoryTransportConnectionMutationFence {
   readonly personalCredentialCount: number

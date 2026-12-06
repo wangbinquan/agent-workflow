@@ -1,4 +1,5 @@
-import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
+import { composeRepositoryWorkspacePorts } from '../repositoryWorkspacePorts'
+import { createConfiguredCodeHostConnectionRows } from '@/modules/integration/composition/configuredCodeHostConnectionRows'
 import { composeRealtimeTaskFacts } from '@/modules/task-execution/composition'
 import { composeRealtimeResourceAcl } from '@/modules/resource-catalog/composition'
 import type { SecretBox } from '@/platform/contracts/secretBox'
@@ -167,14 +168,17 @@ export function composeDaemonProviderCore<P extends DatabaseProvider>(
 ): SelectedDaemonProviderCore<P> {
   const repositoryWorkspaceStore = composeRepositoryWorkspaceStore(
     input.db,
-    composeSourceControlTaskPorts(input.db),
+    composeRepositoryWorkspacePorts(input.db),
   )
   const repositoryWorkspaceOperations = composeRepositoryWorkspaceOperations(
     repositoryWorkspaceStore,
     input.secretBox,
   )
   const repositoryTransportCredentialRepository =
-    new DrizzleRepositoryTransportCredentialRepository(input.db)
+    new DrizzleRepositoryTransportCredentialRepository(
+      input.db,
+      createConfiguredCodeHostConnectionRows,
+    )
   const sourceWriteWindow = input.sourceWriteWindow
   const authRuntime = createAuthRuntimeFor({
     db: input.db,

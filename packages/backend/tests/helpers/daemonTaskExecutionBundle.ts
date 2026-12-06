@@ -1,8 +1,8 @@
+import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { createNodeRunQueries } from '@/modules/task-execution/composition'
 import { localTaskAgentRunProviders } from '@/bootstrap/runFamilyProviders'
 import { composeTaskMemorySnapshotPort } from '@/modules/memory/composition'
 import { epoch2RuntimeTestPorts } from './epoch2RuntimePorts'
-import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
 import { readTaskFixtures, taskFixture, workflowFixture } from './model'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -142,7 +142,7 @@ export function taskBundleInput(
       runtimeRegistry,
       repositoryWorkspaceStore: composeRepositoryWorkspaceStore(
         db,
-        composeSourceControlTaskPorts(db),
+        composeRepositoryWorkspacePorts(db),
       ),
     },
     observation: {

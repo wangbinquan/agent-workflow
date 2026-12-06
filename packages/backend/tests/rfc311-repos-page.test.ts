@@ -1,4 +1,3 @@
-import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
 // RFC-311 T28 — /api/cached-repos O(页) 分页的语义等价与形状锁。
 //
 // 快路径(listCachedReposPage,SQL 下推)必须与旧全量管线(listCachedRepos +
@@ -9,6 +8,7 @@ import { composeSourceControlTaskPorts } from '@/modules/task-execution/composit
 // C7(proposal §5):无参 GET 保持旧 `{items}` 全量形状;带任一参数才切分页
 // 封套——两种形状都在 HTTP 层锁死。
 
+import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { taskFixture, taskRepoFixture, workflowFixture } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -253,7 +253,7 @@ function jsFilter(
 describeEachProvider('RFC-311 T28 — listCachedReposPage oracle', (harness) => {
   let store: RepositoryWorkspaceStore
   beforeEach(async () => {
-    store = composeRepositoryWorkspaceStore(harness.db, composeSourceControlTaskPorts(harness.db))
+    store = composeRepositoryWorkspaceStore(harness.db, composeRepositoryWorkspacePorts(harness.db))
     await seed(harness.db)
   })
 
@@ -548,7 +548,7 @@ describeEachProvider('RFC-311 T28 — /api/cached-repos C7 双形状', (harness)
       // RFC-548: a write through any store on this database retires the app store's cached facets.
       composeRepositoryWorkspaceStore(
         db,
-        composeSourceControlTaskPorts(db),
+        composeRepositoryWorkspacePorts(db),
       ).invalidateCachedRepoFacets()
       const fresh = (await (await get('/api/cached-repos?limit=1')).json()) as {
         facets: { all: number }

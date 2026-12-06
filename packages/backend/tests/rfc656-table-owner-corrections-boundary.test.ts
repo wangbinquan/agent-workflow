@@ -200,8 +200,7 @@ describe('RFC-656 — the table-ownership gate', () => {
         .filter((entry) => MOVED.has(entry.table))
         .map((entry) => [entry.table, entry.owner, entry.module]),
     ).toEqual([
-      ['resourceGrants', 'resource-catalog', 'integration'],
-      ['resourceGrants', 'resource-catalog', 'integration'],
+      // RFC-660 closed the two integration readers (scheduled tasks, development tool connections).
       ['resourceGrants', 'resource-catalog', 'knowledge-evolution'],
     ])
   })

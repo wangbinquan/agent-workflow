@@ -1,3 +1,4 @@
+import { createScheduledTaskReferenceFacts } from '@/modules/integration/composition/scheduledTaskReferenceFacts'
 import { composeSubjectTaskReferencePort } from '@/modules/task-execution/composition'
 // RFC-359 AC1: the legacy and neutral Workflow entry points share three
 // definition-boundary algorithms; closure traversal and save CAS stay intact.
@@ -169,6 +170,7 @@ function repository(db: PersistenceDb, events: string[], clock: () => number) {
     now: clock,
     semantics: createWorkflowPersistenceSemantics({
       taskReferences: composeSubjectTaskReferencePort,
+      scheduleReferences: createScheduledTaskReferenceFacts,
       authorization: composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db })
         .authorization,
       events: {

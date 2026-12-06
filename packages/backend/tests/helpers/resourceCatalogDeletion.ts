@@ -1,4 +1,5 @@
 // RFC-395 II-b package O2: keep legacy deletion test inputs while exercising the module repositories.
+import { createScheduledTaskReferenceFacts } from '@/modules/integration/composition/scheduledTaskReferenceFacts'
 import {
   DeleteWorkflowSchema,
   DeleteWorkgroupSchema,
@@ -77,6 +78,7 @@ export async function deleteAgent(
       db,
       authorization: catalog.authorization,
       taskReferences: composeSubjectTaskReferencePort,
+      scheduleReferences: createScheduledTaskReferenceFacts,
     }),
     runtimes: { get: async () => null },
   })
@@ -108,6 +110,7 @@ export async function deleteWorkflow(
     semantics: createWorkflowPersistenceSemantics({
       authorization: catalog.authorization,
       taskReferences: composeSubjectTaskReferencePort,
+      scheduleReferences: createScheduledTaskReferenceFacts,
       events: workflowBroadcastEvents(),
     }),
   })
@@ -139,6 +142,7 @@ export async function deleteWorkgroup(
       accounts: createAccountDirectoryReads,
       db,
       taskReferences: composeSubjectTaskReferencePort,
+      scheduleReferences: createScheduledTaskReferenceFacts,
     }),
   )
   const result = await repository.delete(principalActor(principal), { id, deletion: parsed.data })

@@ -4,7 +4,7 @@
 import { join } from 'node:path'
 import { createLocalRuntimeContent } from './contentRuntime'
 import type { StandaloneMaintenanceWorkerEffects } from './maintenanceWorkerEffects'
-import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
+import { composeRepositoryWorkspacePorts } from './repositoryWorkspacePorts'
 import { createFileTaskArchiveContent } from '@/modules/task-execution/composition/taskArchiveMaintenance'
 import { composeLocalResourcePackageArtifactRecovery } from '@/modules/resource-catalog/composition/resourcePackageMaintenance'
 import { createPluginGenerationFilesystemGcPort } from '@/modules/resource-catalog/composition/pluginGenerationGc'
@@ -32,7 +32,7 @@ export const standaloneMaintenanceWorkerEffects: StandaloneMaintenanceWorkerEffe
       }),
     workspaceMaintenance: ({ db, appHome }) => {
       // The task ports are thin stores over the database client, as in the preparation the graph builds.
-      const preparationInput = { taskPorts: composeSourceControlTaskPorts(db), db, appHome }
+      const preparationInput = { taskPorts: composeRepositoryWorkspacePorts(db), db, appHome }
       return Object.freeze({
         scratch: composeLocalScratchWorkspaceEffects(preparationInput),
         preparation: composeLocalRepositoryPreparationEffects(preparationInput),

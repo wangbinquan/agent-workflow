@@ -6,13 +6,25 @@
 - **裁定（R20～R26 全部采纳）**：新增 S18（platform 去业务词汇与广播器实例化，W9-C 之后）、S19（治理补洞第二轮，只改测试，可并行）；S17 退出门补 `ACL_TABLES` 名册、余下账本改指批次、
   读模型登记在第 12 批前设计；顺序改为 RFC-660 之后先做 W9-C；§1.2 加对账分隔行、按其计数；W9-D 补终态；环境性红格登记 `docs/audit-backlog.md`、归属请用户指定。
 - **下一次对账**：不晚于 2026-12-20，或 §1.2 分隔行之后关闭满 20 个后继。
-## 2026-12-06 RFC-660 引用检查、定时任务载荷与授权读改经 owner（Draft；`design/RFC-660-reference-checks-batch7/`）
+
+## 2026-12-06 RFC-661 / RFC-662 立 Draft（`design/RFC-661-governance-gaps-round2/`、`design/RFC-662-transport-neutral-error-categories/`）
+
+- **RFC-661**（RFC-294 S19，只改测试）：分层门与传输规则改键到持久化面、表归属门开账快照收紧、余下账本 `removeWhen` 改指批次、RFC-552 锁去掉 `debt`。与 RFC-660 共用账本与 rfc317 门，
+  在 RFC-660 推送后实施。设计门未跑。
+- **RFC-662**（RFC-294 W9-C 第一步）：`DomainError` 带传输无关的类别、不带状态，HTTP 状态由 `platform/http` 一张表给出，REST / MCP 线上以 HEAD 冻结的预言逐码对拍不变。
+  实测：`new DomainError(` 163 处全部显式传状态（12 种状态、8 处非字面量），状态固定的子类约 2,160 处构造（不动）。设计门未跑。W9-C 的 `CommandContext` 一半另立。
+
+## 2026-12-06 RFC-660 引用检查、定时任务载荷与授权读改经 owner（In Progress：集中验证与实现门已过，待 exact SHA 的 CI；`design/RFC-660-reference-checks-batch7/`）
 
 - **来由**：RFC-294 S17 第七批（分批表见 RFC-654 design 附录 A）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
 - **范围**（design §0）：resource-catalog 与 source-control 读写 integration 的 `scheduledTasks`（5 条：引用检查与启动载荷改写）、source-control 读 memory 的 `memories`
   （2 条：仓库组作用域的引用）与 integration 的 `codeHostConnections`（1 条），integration 读 resource-catalog 的 `resourceGrants`（2 条）。改由 owner 的事务内参与者与读提供。
 - **预期计数**：模块 JSON 账本 59 → 49，其余不升。
-- **接手须知**：设计门未跑。
+- **设计门**：文档一处阻断（10 个键里好几条是事务里的写，按模拟逐条列清）；方案无阻断，应修与小项全部采纳（总览计数拆开、组记忆计数不拆、RFC-653 陷阱用辅助函数、source-control 七个根同一份端口）（design §6）。
+- **集中验证**（design §7）：候选与设计门模拟逐行相同；tsgo、eslint、prettier 无新告警；选出的 418 个用例文件 SQLite 3,679 例过、1 例为 rfc167 既有时序余量
+  （它走本 RFC 改接的隔离准备路径，单跑两次 29 / 29 全过）；PostgreSQL 17.12 + SQLite 10 个文件 158 例全过。
+- **实现门**（design §8）：通过，无阻断、无应修；26 种突变新守卫抓到 25 种，余下一种由既有用例抓到。
+- **接手须知**：其后按 2026-12-06 对账的顺序先做 W9-C；S19（RFC-661，已起草未登记）在本 RFC 推送后实施。
 ## 2026-12-06 RFC-659 其他模块读账户表改经 identity-access（Done；`483867979`；`design/RFC-659-account-directory-reads-batch6/`）
 
 - **来由**：RFC-294 S17 第六批（分批表见 RFC-654 design 附录 A）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。

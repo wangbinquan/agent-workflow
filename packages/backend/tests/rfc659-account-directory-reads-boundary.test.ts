@@ -13,6 +13,7 @@
 //     same rows, same SQL, same statement count, the system user included, disabled / invited / missing users and other
 //     users' grants excluded where the statement excluded them, reads inside the caller's transaction; and that the one
 //     join that became two statements (the reviewer configuration) gives the same reviewers.
+import { createForeignResourceGrantRows } from '@/modules/resource-catalog/composition/foreignResourceGrantRows'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, test } from 'bun:test'
@@ -279,8 +280,9 @@ describe('RFC-659 — the owner factory is bound into every consumer', () => {
     expect(read(`${rcComposition}postgresqlResourcePackageCatalog.ts`)).toMatch(
       /capabilityTemplates: input\.capabilityTemplates,\n\s*accounts: input\.accounts,\n/,
     )
-    expect(read(`${MODULES}integration/composition/scheduledTasks.ts`)).toContain(
-      'persistence: createScheduledTaskPersistence(input.db, resources, input.accounts),',
+    // RFC-660 added the grant rows after the account reads; prettier folds the call, so the lock tolerates line breaks.
+    expect(read(`${MODULES}integration/composition/scheduledTasks.ts`)).toMatch(
+      /persistence: createScheduledTaskPersistence\(\s*input\.db,\s*resources,\s*input\.accounts,/,
     )
   })
 
@@ -711,6 +713,7 @@ describeEachProvider('RFC-659 — the owner reads do what the removed statements
       db,
       { loadAuthorized: async () => [] },
       createAccountDirectoryReads,
+      createForeignResourceGrantRows,
     )
     // Owner identities: the removed read and its parse (the system user's stored username fails the owner schema, so it
     // degrades to its id there — as before; nothing here leaves it out by id).

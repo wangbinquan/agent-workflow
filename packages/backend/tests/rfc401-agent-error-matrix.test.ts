@@ -12,6 +12,7 @@
 // 是场景校验，先于共同写入层（design §2.2），不在本矩阵里；这里的 Intent 输入都能通过草稿校验。
 // 资源包的已选目标基线先于资源层 stale（proposal §5 第 11 项），stale 一例单独断言。
 
+import { createScheduledTaskReferenceFacts } from '@/modules/integration/composition/scheduledTaskReferenceFacts'
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { createHash, randomBytes } from 'node:crypto'
 import { mkdirSync, mkdtempSync } from 'node:fs'
@@ -197,6 +198,7 @@ describeEachProvider('RFC-401 A1 agent error matrix', (harness) => {
         authorization: composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db })
           .authorization,
         taskReferences: composeSubjectTaskReferencePort,
+        scheduleReferences: createScheduledTaskReferenceFacts,
       }),
     })
   }

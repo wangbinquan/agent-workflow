@@ -1,3 +1,4 @@
+import { createScheduledTaskReferenceFacts } from '@/modules/integration/composition/scheduledTaskReferenceFacts'
 import { composeSubjectTaskReferencePort } from '@/modules/task-execution/composition'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -57,6 +58,7 @@ function repositoryFor(db: PersistenceDb) {
   const catalog = composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db })
   const semantics = createAgentPersistenceSemantics({
     taskReferences: composeSubjectTaskReferencePort,
+    scheduleReferences: createScheduledTaskReferenceFacts,
     db,
     authorization: catalog.authorization,
   })

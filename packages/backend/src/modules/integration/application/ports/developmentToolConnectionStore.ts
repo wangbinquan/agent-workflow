@@ -3,6 +3,14 @@
 
 import type { DevelopmentAdapterIdentityRow } from '../developmentAdapterCommands'
 
+/**
+ * RFC-660 (RFC-294 S17 batch 7): the users granted on a development adapter. Resource Catalog owns `resource_grants` and
+ * implements this read; bootstrap hands it to the store.
+ */
+export interface DevelopmentToolGrantees {
+  granteeUserIds(type: 'development_adapter', resourceId: string): Promise<readonly string[]>
+}
+
 export interface DevelopmentToolConnectionStore {
   identity(id: string): Promise<DevelopmentAdapterIdentityRow | null>
   identities(): Promise<readonly DevelopmentAdapterIdentityRow[]>

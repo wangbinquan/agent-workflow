@@ -1,6 +1,6 @@
-import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
 /** RFC-362 test composition only. Maps are process-local characterization state,
  * never a durable seal/journal implementation or a production admission writer. */
+import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
 import { resolveSubmoduleParams } from '@/modules/source-control/infrastructure/local/submoduleParams'
 import { createHash } from 'node:crypto'
@@ -95,7 +95,10 @@ export function repositoryLaunchContracts(input: {
       }
       const identity = await ensureCachedRepoIdentity(
         {
-          store: composeRepositoryWorkspaceStore(input.db, composeSourceControlTaskPorts(input.db)),
+          store: composeRepositoryWorkspaceStore(
+            input.db,
+            composeRepositoryWorkspacePorts(input.db),
+          ),
           appHome: input.appHome,
         },
         { url: source.url },

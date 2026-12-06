@@ -15,6 +15,7 @@ import {
   createDigitalEmployeeResourceCatalogAclProviders,
 } from '@/modules/digital-employee/composition'
 import { composeDevelopmentAdapterConfigOperationsFor } from '@/modules/integration/composition/developmentAdapterConfigOperations'
+import { createScheduledTaskReferenceFacts } from '@/modules/integration/composition/scheduledTaskReferenceFacts'
 import { createAsyncSkillRestoreMembership } from '@/modules/knowledge-evolution/public/participants'
 import { composeSkillMemoryFusionParticipantFactory } from '@/modules/memory/composition'
 import { composeClassicCatalogs } from '@/modules/resource-catalog/composition/classicCatalogs'
@@ -81,6 +82,8 @@ export function composeDaemonResourceCatalogModules(input: {
     taskReferences: composeSubjectTaskReferencePort,
     db,
     accounts,
+    // RFC-660: integration's scheduled tasks for the delete checks (each check binds its catalog transaction).
+    scheduleReferences: createScheduledTaskReferenceFacts,
     ...selectSkillContentDependencies(input.skillContent),
     runtimeProfiles: input.runtimeProfiles,
     // The owner of memory membership supplies the same restore participant to
@@ -133,6 +136,7 @@ export function composeDaemonResourceCatalogModules(input: {
     accounts,
     resourceCatalog,
     taskReferences: composeSubjectTaskReferencePort,
+    scheduleReferences: createScheduledTaskReferenceFacts,
     aclChangeNotice,
   })
   const capabilityTemplateAccess: Parameters<

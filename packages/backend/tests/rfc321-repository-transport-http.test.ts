@@ -3,6 +3,7 @@
 // never echoes plaintext, and stays transactionally coupled to the admin
 // connection trust boundary.
 
+import { createConfiguredCodeHostConnectionRows } from '@/modules/integration/composition/configuredCodeHostConnectionRows'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { first, queryRows } from '@/platform/persistence/queryHelpers'
 import { registerProviderHttpApplicationLifetime } from './helpers/providerHttpApplication'
@@ -257,7 +258,10 @@ describe('RFC-321 personal code-host push credential HTTP surface', () => {
     app.onError(errorHandler)
     mountAccountRepositoryTransportCredentialRoutes(app, {
       credentials: composeRepositoryTransportCredentials(
-        new DrizzleRepositoryTransportCredentialRepository(h.db),
+        new DrizzleRepositoryTransportCredentialRepository(
+          h.db,
+          createConfiguredCodeHostConnectionRows,
+        ),
         box,
       ).ownCredentials,
       currentSubjects: {

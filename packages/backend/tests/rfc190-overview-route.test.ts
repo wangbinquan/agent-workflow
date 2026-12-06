@@ -1,5 +1,6 @@
+import { createForeignResourceGrantRows } from '@/modules/resource-catalog/composition/foreignResourceGrantRows'
+import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { createDigitalEmployeeIntegrationTriggerParticipantIn } from '@/modules/digital-employee/composition'
-import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
 // RFC-395 II-pre：用户夹具改接生产 identity-access 运行时，保留原用例意图。
 // RFC-190 — GET /api/overview (homepage capability portal aggregate).
 //
@@ -62,6 +63,7 @@ function unusedCapability(): never {
 function buildOverview(db: PersistenceDb, actor: Actor, now?: () => number) {
   const scheduledTaskRuntime = composeScheduledTaskRuntimeFor({
     accounts: createAccountDirectoryReads,
+    grantRows: createForeignResourceGrantRows,
     db,
     resourceSnapshots: composeIntegrationTriggerSnapshots(
       { assertNotBuiltin },
@@ -76,7 +78,7 @@ function buildOverview(db: PersistenceDb, actor: Actor, now?: () => number) {
   const query = composeSystemOverviewQuery({
     resourceCatalog: composeResourceCatalogOverviewQuery(db),
     repositories: composeRepositoryWorkspaceOperations(
-      composeSqliteRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db)),
+      composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
       undefined,
     ).overviewQueries,
     integration: scheduledTaskRuntime.overview,

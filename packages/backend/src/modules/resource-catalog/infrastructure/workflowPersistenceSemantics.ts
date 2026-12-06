@@ -1,4 +1,7 @@
-import type { SubjectTaskReferencePort } from '../composition/required-ports'
+import type {
+  SubjectScheduleReferencePort,
+  SubjectTaskReferencePort,
+} from '../composition/required-ports'
 import { createWorkflowCallReferenceLookup } from './referenceLookup'
 import { workflowCatalogPredicate } from './workflowCatalogPredicate'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -84,17 +87,10 @@ async function assertNoScheduledReferences(
   transaction: ResourceCatalogTransaction,
   authority: WorkflowOperationContext,
   workflowId: string,
+  scheduleReferences: SubjectScheduleReferencePort,
 ): Promise<void> {
-  const { scheduledTasks } = tablesOf(transaction)
-  const schedRows = await transaction
-    .select({
-      id: scheduledTasks.id,
-      name: scheduledTasks.name,
-      launchKind: scheduledTasks.launchKind,
-      launchPayload: scheduledTasks.launchPayload,
-      ownerUserId: scheduledTasks.ownerUserId,
-    })
-    .from(scheduledTasks)
+  // RFC-660: integration's launch targets, read in this transaction.
+  const schedRows = await scheduleReferences(transaction).launchTargets()
   const referencing = scheduledRowsReferencing(schedRows, {
     launchKind: 'workflow',
     payloadKey: 'workflowId',
@@ -134,6 +130,8 @@ async function assertNotCalledByWorkflow(
 export function createWorkflowPersistenceSemantics(input: {
   readonly authorization: ResourceAuthorizationApplication
   readonly taskReferences: SubjectTaskReferencePort
+  /** RFC-660: integration's scheduled tasks (bootstrap binds the factory). */
+  readonly scheduleReferences: SubjectScheduleReferencePort
   readonly events?: WorkflowPersistenceEvents
 }): WorkflowPersistenceSemantics {
   return Object.freeze<WorkflowPersistenceSemantics>({
@@ -163,7 +161,12 @@ export function createWorkflowPersistenceSemantics(input: {
     },
     async assertDeleteInTransaction(transaction, authority, current) {
       await assertNoNonTerminalTaskReferences(transaction, current.id, input.taskReferences)
-      await assertNoScheduledReferences(transaction, authority, current.id)
+      await assertNoScheduledReferences(
+        transaction,
+        authority,
+        current.id,
+        input.scheduleReferences,
+      )
       await assertNotCalledByWorkflow(transaction, current)
     },
     created: input.events?.created,

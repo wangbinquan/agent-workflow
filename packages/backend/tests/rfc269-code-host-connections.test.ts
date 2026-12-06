@@ -9,6 +9,7 @@
 //   3. **探活四类可区分**：设计门 D7 —— 不可区分的失败让"测试连接"变成安慰剂，
 //      管理员看到红叉却不知道该改 token 还是改 base URL 还是找网络。
 
+import { createConfiguredCodeHostConnectionRows } from '@/modules/integration/composition/configuredCodeHostConnectionRows'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { queryRows } from '@/platform/persistence/queryHelpers'
@@ -43,7 +44,7 @@ type FetchStub = (url: string, init?: RequestInit) => Promise<Response>
 
 function codeHostService(db: ReturnType<typeof createInMemoryDb>) {
   const repositoryTransport = composeRepositoryTransportCredentials(
-    new DrizzleRepositoryTransportCredentialRepository(db),
+    new DrizzleRepositoryTransportCredentialRepository(db, createConfiguredCodeHostConnectionRows),
     box,
   )
   return createCodeHostConnectionsService({

@@ -1,6 +1,7 @@
 // RFC-359 W4-B6 批 c —— source-control 仓库传输凭据仓库合一，两个引擎各跑一遍：发布连接投影的 upsert 与
 // 凭据修订推进、个人凭据的 upsert / 修订 / 计数 / 删除、绑定变化时个人凭据级联清除、管理员连接的围栏式同步与删除。
 
+import { createConfiguredCodeHostConnectionRows } from '@/modules/integration/composition/configuredCodeHostConnectionRows'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { expect, test } from 'bun:test'
@@ -51,7 +52,10 @@ function projection(overrides: { generation: string; digest: string; token: stri
 describeEachProvider('RFC-359 W4-B6c —— 仓库传输凭据仓库', (harness) => {
   test('连接投影 / 个人凭据 / 绑定变化级联 / 管理员连接的围栏式同步与删除', async () => {
     const db = harness.db
-    const repository = new DrizzleRepositoryTransportCredentialRepository(db)
+    const repository = new DrizzleRepositoryTransportCredentialRepository(
+      db,
+      createConfiguredCodeHostConnectionRows,
+    )
     const userId = await seedUser(db)
 
     await repository.synchronizeConnection(

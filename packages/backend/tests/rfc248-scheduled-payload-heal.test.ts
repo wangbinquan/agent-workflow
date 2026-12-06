@@ -17,6 +17,7 @@
 //   - **≥2 条**：**无法自愈**——框架没法替用户凭空造一个仓库组（挂载布局 /
 //     ref / 只读是人的设计意图，不是能从两个 URL 推出来的）。停发并说清怎么改。
 
+import { createForeignResourceGrantRows } from '@/modules/resource-catalog/composition/foreignResourceGrantRows'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { first as firstRow } from '@/platform/persistence/queryHelpers'
@@ -41,6 +42,7 @@ function healScheduledLaunchPayloads(database: PersistenceDb) {
   }
   const runtime = composeScheduledTaskRuntimeFor({
     accounts: createAccountDirectoryReads,
+    grantRows: createForeignResourceGrantRows,
     db: database,
     resourceSnapshots: integrationTriggerResourceBinding(),
     validation: {

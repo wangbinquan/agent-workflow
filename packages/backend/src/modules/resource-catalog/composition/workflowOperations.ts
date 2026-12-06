@@ -1,4 +1,4 @@
-import type { SubjectTaskReferencePort } from './required-ports'
+import type { SubjectScheduleReferencePort, SubjectTaskReferencePort } from './required-ports'
 import type { Workflow, WorkflowDefinition, WorkflowValidationResult } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { WORKFLOWS_CHANNEL, workflowsBroadcaster } from '@/platform/websocket/broadcaster'
@@ -192,6 +192,7 @@ export function composeSkillContentAvailability(input: {
  */
 export function composeDatabaseWorkflowCatalog(input: {
   readonly taskReferences: SubjectTaskReferencePort
+  readonly scheduleReferences: SubjectScheduleReferencePort
   readonly db: PersistenceDb
   readonly resourceCatalog: Pick<ProviderResourceCatalogComposition, 'authorization' | 'acl'>
   readonly skillContent: SkillContentAvailability
@@ -201,6 +202,7 @@ export function composeDatabaseWorkflowCatalog(input: {
     db: input.db,
     persistence: createWorkflowPersistenceSemantics({
       taskReferences: input.taskReferences,
+      scheduleReferences: input.scheduleReferences,
       authorization: input.resourceCatalog.authorization,
       events: workflowBroadcastEvents(),
     }),

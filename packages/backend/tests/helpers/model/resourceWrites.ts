@@ -10,6 +10,7 @@
 // 旧函数允许 owner 为空的行，参与者要求 owner，没给时记为 `FIXTURE_OWNER`。旧 createAgent 接受按名字的引用，这里先按 id、
 // 再按名字解析成规范 id（夹具便利；生产入口只收规范 id）。
 
+import { createScheduledTaskReferenceFacts } from '@/modules/integration/composition/scheduledTaskReferenceFacts'
 import type {
   Agent,
   CopyWorkflowRequest,
@@ -117,6 +118,7 @@ function agentCatalogFor(db: PersistenceDb) {
   return composeDatabaseAgentCatalog({
     aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
     taskReferences: composeSubjectTaskReferencePort,
+    scheduleReferences: createScheduledTaskReferenceFacts,
     db,
     resourceCatalog,
     runtimeProfiles: runtimeProfiles(db),
@@ -136,6 +138,7 @@ function agentRepositoryFor(db: PersistenceDb) {
     db,
     semantics: createAgentPersistenceSemantics({
       taskReferences: composeSubjectTaskReferencePort,
+      scheduleReferences: createScheduledTaskReferenceFacts,
       db,
       authorization: resourceCatalog.authorization,
     }),
@@ -149,6 +152,7 @@ function workflowRepositoryFor(db: PersistenceDb, id?: string) {
     db,
     semantics: createWorkflowPersistenceSemantics({
       taskReferences: composeSubjectTaskReferencePort,
+      scheduleReferences: createScheduledTaskReferenceFacts,
       authorization: resourceCatalog.authorization,
       events: workflowBroadcastEvents(),
     }),
@@ -163,6 +167,7 @@ function workgroupCatalogFor(db: PersistenceDb) {
     db,
     resourceCatalog: composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db }),
     taskReferences: composeSubjectTaskReferencePort,
+    scheduleReferences: createScheduledTaskReferenceFacts,
   })
 }
 

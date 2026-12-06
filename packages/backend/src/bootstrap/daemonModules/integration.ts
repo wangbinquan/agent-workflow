@@ -23,6 +23,7 @@ import {
 import { composeSelectedApprovalGatewayRunnerFor } from '@/modules/integration/composition/approvalGateway'
 import { composeDevelopmentEmployeeEventObserver } from '@/modules/integration/composition/digitalEmployeeEventObserver'
 import { composeDevelopmentToolConnectionCatalog } from '@/modules/integration/composition/digitalEmployeeToolConnections'
+import { createForeignResourceGrantRows } from '@/modules/resource-catalog/composition/foreignResourceGrantRows'
 import {
   composeWebhookDispatchCore,
   composeWebhookTriggerServiceDependenciesFor,
@@ -238,7 +239,11 @@ export function composeDaemonIntegrationModules(input: {
     employeeAutomationWorkStart,
     eventCenter,
     developmentApprovalGateway,
-    developmentToolConnections: composeDevelopmentToolConnectionCatalog(input.db),
+    // RFC-660: the adapter grantees are Resource Catalog's grant rows on the same handle.
+    developmentToolConnections: composeDevelopmentToolConnectionCatalog(
+      input.db,
+      createForeignResourceGrantRows(input.db),
+    ),
     crewStationEvents: input.adapters.crewStationEvents,
     finalizeClaimedWorkspace,
     // RFC-616: the event history of subjects, offered to process metrics.

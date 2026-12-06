@@ -8,7 +8,7 @@ import {
   contentExclusive,
 } from '@/platform/content/composition'
 import { composeHumanGateTaskLockPort } from '@/modules/task-execution/composition'
-import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
+import { composeRepositoryWorkspacePorts } from './repositoryWorkspacePorts'
 import { createCrewStationMcpDiagnostics } from '@/modules/resource-catalog/composition/crewstationMcpDiagnostics'
 import { createLogger } from '@/platform/logging/logger'
 import { composeCrewStationRecovery } from '@/modules/task-execution/composition/crewstationRecovery'
@@ -158,7 +158,7 @@ export async function composeCrewStationProfile(
   let releaseId: string | null =
     initialCapabilities.releaseId === 'unavailable' ? null : initialCapabilities.releaseId
   const workspace = composeCrewStationWorkspaceOwner({
-    taskPorts: composeSourceControlTaskPorts(db),
+    taskPorts: composeRepositoryWorkspacePorts(db),
     db,
     api,
     fence,

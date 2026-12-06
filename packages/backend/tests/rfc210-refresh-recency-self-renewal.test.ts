@@ -1,4 +1,3 @@
-import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
 // RFC-210 G7 self-renewal regression — locks the Codex impl-gate [medium]
 // finding (design/RFC-210-recursive-submodule-isolation/codex-impl-gate-2026-07-22.md):
 //
@@ -31,6 +30,7 @@ import { composeSourceControlTaskPorts } from '@/modules/task-execution/composit
 //     Mutation check: flip auto-refresh back to touchRecency:true (or drop the
 //     arg) and test #2 goes red — the mirror stays due forever.
 
+import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { expect, test, beforeEach, afterEach, beforeAll } from 'bun:test'
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
@@ -101,7 +101,7 @@ describeEachProvider(
       // Cold-clone so there is a real, fetchable mirror on disk.
       const resolved = await resolveCachedRepo(
         {
-          store: composeSqliteRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db)),
+          store: composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
           appHome,
           fetchOnReuse: false,
         },
@@ -131,7 +131,7 @@ describeEachProvider(
       // Auto-refresh path: fetch succeeds but recency is deliberately NOT renewed.
       const res = await refreshCachedRepo(
         {
-          store: composeSqliteRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db)),
+          store: composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
           appHome,
           now: () => NOW + 5 * DAY,
         },
@@ -157,7 +157,7 @@ describeEachProvider(
     test('default (manual refresh) advances last_fetched_at', async () => {
       const res = await refreshCachedRepo(
         {
-          store: composeSqliteRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db)),
+          store: composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
           appHome,
           now: () => NOW + 5 * DAY,
         },
@@ -187,7 +187,7 @@ describeEachProvider(
       for (let day = 0; day <= 5; day++) {
         const at = NOW + day * DAY + 1000
         const due = await selectDueRepos(
-          composeSqliteRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db)),
+          composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
           {
             now: at,
             intervalMs: HOUR,
@@ -195,7 +195,7 @@ describeEachProvider(
           },
         )
         const res = await refreshDueRepos(
-          composeSqliteRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db)),
+          composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
           cfg,
           {
             now: () => at,

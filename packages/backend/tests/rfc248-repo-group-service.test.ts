@@ -1,10 +1,10 @@
-import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
 // RFC-248 PR-2b —— 仓库组服务层（CRUD / 展平 / 两个引用守卫 / 删组归档记忆）。
 //
 // 布局算法本身在 shared 的纯函数里、由 `rfc248-repo-group-layout.test.ts` 锁；
 // 这里锁的是**服务层**该负责的事：规范化落库、保存期就拒环、祖先复查、
 // 两个删除守卫、以及设计门 G5 的「删组同事务归档组记忆」。
 
+import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { rawExec } from '@/platform/persistence/queryHelpers'
@@ -110,7 +110,7 @@ function describeNativeRepoGroupCases(cases: () => void) {
   describeEachProvider('RFC-248 repo group service', (harness) => {
     beforeEach(async () => {
       db = harness.db
-      store = composeSqliteRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db))
+      store = composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db))
       appRepo = await makeRepo(db, 'app')
       sdkRepo = await makeRepo(db, 'sdk')
     })
@@ -450,7 +450,7 @@ describeEachProvider('RFC-248 repo group service', (harness) => {
   let appRepo: string
   beforeEach(async () => {
     db = harness.db
-    store = composeSqliteRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db))
+    store = composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db))
     appRepo = await makeRepo(db, 'app')
     await makeRepo(db, 'sdk')
   })
@@ -631,7 +631,7 @@ describeEachProvider('RFC-248 repo group service', (harness) => {
   let appRepo: string
   beforeEach(async () => {
     db = harness.db
-    store = composeSqliteRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db))
+    store = composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db))
     appRepo = await makeRepo(db, 'app')
     await makeRepo(db, 'sdk')
   })
@@ -970,7 +970,7 @@ describeEachProvider('RFC-248 repo group service', (harness) => {
   let appRepo: string
   beforeEach(async () => {
     db = harness.db
-    store = composeSqliteRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db))
+    store = composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db))
     appRepo = await makeRepo(db, 'app')
     await makeRepo(db, 'sdk')
   })

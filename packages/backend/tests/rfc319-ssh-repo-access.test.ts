@@ -1,4 +1,3 @@
-import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
 // RFC-319 REPO-42 —— SSH 协议的仓库接入：真的用 ssh 传输 clone 一次。
 //
 // 为什么这条测试存在：`ssh://` 与 scp 式 URL 是 `parseGitUrl` 的一等形态
@@ -22,6 +21,7 @@ import { composeSourceControlTaskPorts } from '@/modules/task-execution/composit
 // `-i`；它证明不了真正 clone 的时候这份 env 有没有被用上。所以这里断言的是桩 ssh
 // **确实收到了** `-i <key>`——那是「部署密钥能不能用」的唯一机器判据。
 
+import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { afterEach, beforeEach, expect, setDefaultTimeout, test } from 'bun:test'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
@@ -117,7 +117,7 @@ describeEachProvider('RFC-319 REPO-42 —— ssh 传输的仓库接入', (harnes
 
     const r = await resolveCachedRepo(
       {
-        store: composeSqliteRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db)),
+        store: composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
         appHome,
         fetchOnReuse: false,
       },
@@ -151,7 +151,7 @@ describeEachProvider('RFC-319 REPO-42 —— ssh 传输的仓库接入', (harnes
 
     const r = await resolveCachedRepo(
       {
-        store: composeSqliteRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db)),
+        store: composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
         appHome,
         fetchOnReuse: false,
       },
@@ -180,7 +180,7 @@ describeEachProvider('RFC-319 REPO-42 —— ssh 传输的仓库接入', (harnes
 
     const a = await resolveCachedRepo(
       {
-        store: composeSqliteRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db)),
+        store: composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
         appHome,
         fetchOnReuse: false,
       },
@@ -188,7 +188,7 @@ describeEachProvider('RFC-319 REPO-42 —— ssh 传输的仓库接入', (harnes
     )
     const b = await resolveCachedRepo(
       {
-        store: composeSqliteRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db)),
+        store: composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
         appHome,
         fetchOnReuse: false,
       },

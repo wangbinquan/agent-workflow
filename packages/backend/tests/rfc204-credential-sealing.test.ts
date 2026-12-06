@@ -1,4 +1,3 @@
-import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
 // RFC-204 T7 — the at-rest sealing gate.
 //
 // Wire redaction (T1/T3) stopped the credential leaving the daemon; this locks
@@ -14,6 +13,7 @@ import { composeSourceControlTaskPorts } from '@/modules/task-execution/composit
 //     it must never re-clone; otherwise an unreachable remote could block an
 //     upgrade for a whole clone timeout.
 
+import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import {
   readTaskFixtures,
   taskFixture,
@@ -53,7 +53,7 @@ function ensureSealed(
   options?: Parameters<typeof ensureCredentialsSealed>[2],
 ): ReturnType<typeof ensureCredentialsSealed> {
   return ensureCredentialsSealed(
-    composeSqliteRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db)),
+    composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
     secretBox,
     options,
   )

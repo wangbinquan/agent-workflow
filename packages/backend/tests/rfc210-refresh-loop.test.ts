@@ -1,4 +1,3 @@
-import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
 // RFC-210 T38-T42 — 后台定时刷新缓存仓 + submodule。
 //
 // 为什么这条测试存在：
@@ -18,6 +17,7 @@ import { composeSourceControlTaskPorts } from '@/modules/task-execution/composit
 // 循环本身遵循仓里既定样板（eventsArchive / gc）：{stop} 句柄、重入保护、
 // 每 tick 读一次 config、错误只记日志不抛——后台刷新绝不能把 daemon 拖挂。
 
+import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { rawExec, rawRows } from '@/platform/persistence/queryHelpers'
 import { expect, test } from 'bun:test'
@@ -63,7 +63,7 @@ describeEachProvider('RFC-210 background refresh — repo selection', (harness) 
       { id: 'fresh', fetchedAt: NOW - DAY, autoRefreshAt: NOW - 60_000 },
     ])
     const due = await selectDueRepos(
-      composeSqliteRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db)),
+      composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
       {
         now: NOW,
         intervalMs: DEFAULT_REFRESH_INTERVAL_MS,
@@ -81,7 +81,7 @@ describeEachProvider('RFC-210 background refresh — repo selection', (harness) 
       { id: 'abandoned', fetchedAt: NOW - 365 * DAY, autoRefreshAt: null },
     ])
     const due = await selectDueRepos(
-      composeSqliteRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db)),
+      composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
       {
         now: NOW,
         intervalMs: DEFAULT_REFRESH_INTERVAL_MS,
@@ -95,7 +95,7 @@ describeEachProvider('RFC-210 background refresh — repo selection', (harness) 
     const db = harness.db
     await seed(db, [{ id: 'r', fetchedAt: NOW - 40 * DAY, autoRefreshAt: null }])
     const narrow = await selectDueRepos(
-      composeSqliteRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db)),
+      composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
       {
         now: NOW,
         intervalMs: DEFAULT_REFRESH_INTERVAL_MS,
@@ -104,7 +104,7 @@ describeEachProvider('RFC-210 background refresh — repo selection', (harness) 
     )
     expect(narrow).toHaveLength(0)
     const wide = await selectDueRepos(
-      composeSqliteRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db)),
+      composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
       {
         now: NOW,
         intervalMs: DEFAULT_REFRESH_INTERVAL_MS,
@@ -120,7 +120,7 @@ describeEachProvider('RFC-210 background refresh — tick behaviour', (harness) 
     const db = harness.db
     await seed(db, [{ id: 'r', fetchedAt: NOW - DAY, autoRefreshAt: null }])
     const res = await refreshDueRepos(
-      composeSqliteRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db)),
+      composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
       {
         submoduleAutoRefresh: { enabled: false },
       },
@@ -140,7 +140,7 @@ describeEachProvider('RFC-210 background refresh — tick behaviour', (harness) 
     const db = harness.db
     await seed(db, [{ id: 'gone', fetchedAt: NOW - DAY, autoRefreshAt: null }])
     const res = await refreshDueRepos(
-      composeSqliteRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db)),
+      composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
       {
         submoduleAutoRefresh: { enabled: true },
       },
@@ -160,7 +160,7 @@ describeEachProvider('RFC-210 background refresh — tick behaviour', (harness) 
     const db = harness.db
     await seed(db, [{ id: 'fresh', fetchedAt: NOW - DAY, autoRefreshAt: Date.now() }])
     const res = await refreshDueRepos(
-      composeSqliteRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db)),
+      composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
       {
         submoduleAutoRefresh: { enabled: true },
       },
@@ -174,7 +174,7 @@ describeEachProvider('RFC-210 background refresh — loop contract', (harness) =
     const db = harness.db
     let ticks = 0
     const loop = await startConfiguredSubmoduleRefreshLoop(
-      composeSqliteRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db)),
+      composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
       {
         read: () => {
           ticks += 1
@@ -200,7 +200,7 @@ describeEachProvider('RFC-210 background refresh — loop contract', (harness) =
     let ticks = 0
     let enabled = true
     const loop = await startConfiguredSubmoduleRefreshLoop(
-      composeSqliteRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db)),
+      composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
       {
         read: () => {
           ticks += 1

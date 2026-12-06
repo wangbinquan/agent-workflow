@@ -1,4 +1,3 @@
-import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
 // RFC-287 G5 / T14 实现门 —— `file://` 的三条绕过通道。
 //
 // G5 的意图是「本机路径不得伪装成远端仓库被平台跑起来」。第一版只在两处落了判据
@@ -8,6 +7,7 @@ import { composeSourceControlTaskPorts } from '@/modules/task-execution/composit
 //
 // 这个文件按「通道」而不是按「函数」组织：将来加第四条入口时，这里该多一个 describe。
 
+import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { describe, expect, test } from 'bun:test'
@@ -88,7 +88,7 @@ describeEachProvider(
             db,
             repositoryWorkspace: composeSqliteRepositoryWorkspaceStore(
               db,
-              composeSourceControlTaskPorts(db),
+              composeRepositoryWorkspacePorts(db),
             ),
             appHome: '/tmp/aw-t14-g5',
           } as never,
@@ -156,7 +156,7 @@ describeEachProvider('RFC-287 G5 绕过③ — 后台保鲜对 url_redacted=NULL
       { id: 'blank', urlRedacted: '   ' },
     ])
     const due = await selectDueRepos(
-      composeSqliteRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db)),
+      composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
       {
         now: Date.now(),
         intervalMs: 1,

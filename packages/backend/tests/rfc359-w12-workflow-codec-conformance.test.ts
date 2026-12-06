@@ -1,3 +1,4 @@
+import { createScheduledTaskReferenceFacts } from '@/modules/integration/composition/scheduledTaskReferenceFacts'
 import { composeSubjectTaskReferencePort } from '@/modules/task-execution/composition'
 // RFC-359 W12 —— workflow 的 legacy / 中立投影先在旧实现上对拍，再合成一份。
 // 真数据库存量行覆盖 v1–v7、坏行错误、迁移后的详情/修订、普通保存与外层回滚。
@@ -117,6 +118,7 @@ function repositoryFor(db: PersistenceDb, now: () => number) {
     now,
     semantics: createWorkflowPersistenceSemantics({
       taskReferences: composeSubjectTaskReferencePort,
+      scheduleReferences: createScheduledTaskReferenceFacts,
       authorization: catalog.authorization,
     }),
   })

@@ -1,3 +1,4 @@
+import { createForeignResourceGrantRows } from '@/modules/resource-catalog/composition/foreignResourceGrantRows'
 import { createDigitalEmployeeIntegrationTriggerParticipantIn } from '@/modules/digital-employee/composition'
 // RFC-359 W4-D1 —— integration 触发器链的 dbTxSync 归零：定时任务持久化 + 触发器资源快照（resource-catalog 工厂 +
 // digital-employee 参与者）合一，两个引擎各跑一遍：写事务里加载已授权快照、私有资源对外人 404、CAS 认领、
@@ -96,7 +97,12 @@ describeEachProvider('RFC-359 W4-D1 —— 定时任务持久化 + 触发器资�
         createDigitalEmployeeIntegrationTriggerParticipantIn,
       ),
     )
-    const persistence = createScheduledTaskPersistence(db, resources, createAccountDirectoryReads)
+    const persistence = createScheduledTaskPersistence(
+      db,
+      resources,
+      createAccountDirectoryReads,
+      createForeignResourceGrantRows,
+    )
 
     // 快照在写事务里加载：finish 拿到的是冻结的 workflow 快照。
     const created = await persistence.createAtomically({

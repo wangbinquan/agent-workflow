@@ -1,6 +1,6 @@
-import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
 // RFC-370: the real repository refresh loop waits for its selected live query.
 // Initial reads, tick reads and hot reconfiguration share the stop/drain boundary.
+import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { expect, spyOn, test } from 'bun:test'
 import type { Config } from '@agent-workflow/shared'
 import { composeSqliteRepositoryWorkspaceStore } from '@/modules/source-control/composition'
@@ -23,7 +23,7 @@ describeEachProvider('RFC-370 selected repository refresh settings', (harness) =
   test('a rejected hot read cannot finish drain before an admitted tick settles', async () => {
     const store = composeSqliteRepositoryWorkspaceStore(
       harness.db,
-      composeSourceControlTaskPorts(harness.db),
+      composeRepositoryWorkspacePorts(harness.db),
     )
     const select = spyOn(store, 'listDueCachedRepos')
     const timeout = spyOn(globalThis, 'setTimeout')
@@ -86,7 +86,7 @@ describeEachProvider('RFC-370 selected repository refresh settings', (harness) =
   test('startup waits before arming and a stopped pending tick drains without refreshing', async () => {
     const store = composeSqliteRepositoryWorkspaceStore(
       harness.db,
-      composeSourceControlTaskPorts(harness.db),
+      composeRepositoryWorkspacePorts(harness.db),
     )
     const select = spyOn(store, 'listDueCachedRepos')
     const timeout = spyOn(globalThis, 'setTimeout')
@@ -150,7 +150,7 @@ describeEachProvider('RFC-370 selected repository refresh settings', (harness) =
   test('a newer hot configuration wins and stop prevents a late read from rearming', async () => {
     const store = composeSqliteRepositoryWorkspaceStore(
       harness.db,
-      composeSourceControlTaskPorts(harness.db),
+      composeRepositoryWorkspacePorts(harness.db),
     )
     const timeout = spyOn(globalThis, 'setTimeout')
     let selected: RefreshConfig | Promise<RefreshConfig> = {
@@ -198,7 +198,7 @@ describeEachProvider('RFC-370 selected repository refresh settings', (harness) =
   test('selected startup and hot read failure propagate without arming a replacement', async () => {
     const store = composeSqliteRepositoryWorkspaceStore(
       harness.db,
-      composeSourceControlTaskPorts(harness.db),
+      composeRepositoryWorkspacePorts(harness.db),
     )
     const timeout = spyOn(globalThis, 'setTimeout')
     const failure = new Error('selected refresh configuration unavailable')

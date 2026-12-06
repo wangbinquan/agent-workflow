@@ -1,3 +1,4 @@
+import { createScheduledTaskReferenceFacts } from '@/modules/integration/composition/scheduledTaskReferenceFacts'
 import { composeSubjectTaskReferencePort } from '@/modules/task-execution/composition'
 import { agentFixture, patchAgentFixture, readAgentFixtures } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
@@ -59,6 +60,7 @@ describeEachProvider('RFC-359 W12 complete classic catalog composition', (harnes
       ...standaloneSkillCatalogContent({ appHome: home }),
       versionPresence: standaloneSkillVersionPresence(home),
       taskReferences: composeSubjectTaskReferencePort,
+      scheduleReferences: createScheduledTaskReferenceFacts,
       db: harness.db,
       appHome: home,
       resourceCatalog: composeResourceCatalogFor({
@@ -173,6 +175,7 @@ describeEachProvider('RFC-359 W12 complete classic catalog composition', (harnes
         ...standaloneSkillCatalogContent({ appHome: appHome }),
         versionPresence: standaloneSkillVersionPresence(appHome),
         taskReferences: composeSubjectTaskReferencePort,
+        scheduleReferences: createScheduledTaskReferenceFacts,
         db: harness.db,
         appHome,
         runtimeProfiles: { get: async () => ({ enabled: true }) },

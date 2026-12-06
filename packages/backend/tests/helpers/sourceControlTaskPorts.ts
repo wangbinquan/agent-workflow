@@ -1,8 +1,8 @@
 // RFC-395 II-b package O1: provider tests use the same Task-owned ports as bootstrap.
 // RFC-527: the preparation and maintenance compositions take their effects as required inputs; these helpers give the
 // local ones the compositions used to build when a test gave none (a test's own effects are kept).
+import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
 import {
   type composeWorkspaceMaintenanceCommand,
   createNodeWorkspaceMaintenanceFilesystem,
@@ -15,8 +15,8 @@ import {
 
 export function withSourceControlTaskPorts<T extends { readonly db: PersistenceDb }>(
   input: T,
-): NoInfer<T> & { taskPorts: ReturnType<typeof composeSourceControlTaskPorts> } {
-  return { ...input, taskPorts: composeSourceControlTaskPorts(input.db) }
+): NoInfer<T> & { taskPorts: ReturnType<typeof composeRepositoryWorkspacePorts> } {
+  return { ...input, taskPorts: composeRepositoryWorkspacePorts(input.db) }
 }
 
 type PreparationInput = Parameters<typeof composeRepositoryPreparation>[0]
@@ -55,7 +55,7 @@ export function withWorkspaceMaintenancePorts(
   const { db, appHome, isMaterializingTask, invalidateWorkspacePath, filesystem, ...rest } = input
   return {
     ...rest,
-    ...composeSourceControlTaskPorts(db),
+    ...composeRepositoryWorkspacePorts(db),
     filesystem:
       filesystem ??
       createNodeWorkspaceMaintenanceFilesystem({
@@ -69,5 +69,5 @@ export function withWorkspaceMaintenancePorts(
 export function withRepositorySnapshotPorts<T extends { readonly transaction: PersistenceDb }>(
   input: T,
 ) {
-  return { ...input, taskPorts: composeSourceControlTaskPorts(input.transaction) }
+  return { ...input, taskPorts: composeRepositoryWorkspacePorts(input.transaction) }
 }

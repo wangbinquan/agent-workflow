@@ -1,3 +1,4 @@
+import { createScheduledTaskReferenceFacts } from '@/modules/integration/composition/scheduledTaskReferenceFacts'
 import { legacyContentRef } from '@/platform/content/contentRef'
 import { contentRowColumns } from '@/platform/content/infrastructure/contentStore'
 import { composeSubjectTaskReferencePort } from '@/modules/task-execution/composition'
@@ -164,6 +165,7 @@ describeEachProvider('RFC-395 II-a A5 writer bytes', (harness) => {
         now: () => 1,
         semantics: createAgentPersistenceSemantics({
           taskReferences: composeSubjectTaskReferencePort,
+          scheduleReferences: createScheduledTaskReferenceFacts,
           db: harness.db,
           authorization: catalog.authorization,
         }),

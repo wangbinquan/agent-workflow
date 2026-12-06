@@ -1,5 +1,5 @@
+import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
-import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
 // RFC-024 T3 — locks the cold-clone / warm-hit / fetch-on-reuse /
 // concurrent-same-URL behavior of services/gitRepoCache.ts. Uses a real
 // local bare repo as the "remote" so the suite exercises git itself.
@@ -107,7 +107,7 @@ describe('gitRepoCache (RFC-024 T3)', () => {
 
   beforeEach(async () => {
     db = createInMemoryDb()
-    store = composeSqliteRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db))
+    store = composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db))
     appHome = mkdtempSync(join(tmpdir(), 'aw-grc-home-'))
     const r = await buildFixtureRemote()
     remoteDir = r.dir
@@ -202,7 +202,7 @@ describeEachProvider('gitRepoCache (RFC-024 T3)', (harness) => {
 
     beforeEach(async () => {
       db = harness.db
-      store = composeSqliteRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db))
+      store = composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db))
       appHome = mkdtempSync(join(tmpdir(), 'aw-grc-home-'))
       const r = await buildFixtureRemote()
       remoteDir = r.dir
@@ -402,7 +402,7 @@ describeEachProvider('gitRepoCache RFC-068 fast-forward', (harness) => {
 
     beforeEach(async () => {
       db = harness.db
-      store = composeSqliteRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db))
+      store = composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db))
       appHome = mkdtempSync(join(tmpdir(), 'aw-grc-068-home-'))
       const r = await buildFixtureRemote()
       remoteDir = r.dir

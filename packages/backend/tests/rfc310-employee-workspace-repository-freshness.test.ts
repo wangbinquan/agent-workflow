@@ -1,8 +1,8 @@
-import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
 // Regression for the real GitLab Issue intake observed on 2026-08-25: a new
 // Digital Employee Case must refresh its cached repository before freezing the
 // Case baseline. Once frozen, later retries must keep that exact baseline.
 
+import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { afterAll, expect, test } from 'bun:test'
@@ -120,7 +120,7 @@ describeEachProvider('RFC-310 Digital Employee workspace repository freshness', 
     const db = harness.db
     const repositoryStore = composeSqliteRepositoryWorkspaceStore(
       db,
-      composeSourceControlTaskPorts(db),
+      composeRepositoryWorkspacePorts(db),
     )
     const remoteUrl = `file://${remote}`
     const cached = await resolveCachedRepo({ store: repositoryStore, appHome }, { url: remoteUrl })

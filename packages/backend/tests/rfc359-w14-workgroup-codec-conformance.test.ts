@@ -1,3 +1,4 @@
+import { createScheduledTaskReferenceFacts } from '@/modules/integration/composition/scheduledTaskReferenceFacts'
 import { composeSubjectTaskReferencePort } from '@/modules/task-execution/composition'
 // RFC-359 AC1: keep both established Workgroup entry points and their original
 // row/snapshot/hash behavior while sharing the six pure codec algorithms.
@@ -125,6 +126,7 @@ function repositoryFor(db: PersistenceDb) {
     workgroupRepositoryDependencies({
       accounts: createAccountDirectoryReads,
       taskReferences: composeSubjectTaskReferencePort,
+      scheduleReferences: createScheduledTaskReferenceFacts,
       db,
       now: () => T0 + 50,
     }),

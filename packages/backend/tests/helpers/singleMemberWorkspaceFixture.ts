@@ -1,5 +1,5 @@
+import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { withLocalRepositoryPreparation } from './sourceControlTaskPorts'
-import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
 // Real repository-group launch fixture shared by the 9956ce39d checkpoint
 // regression and the 2026-10-21 single non-root workspace discriminator fix.
 import { agentFixture, workflowFixture } from './model'
@@ -146,7 +146,7 @@ export async function singleMemberWorkspaceFixture(
     })
   }
   const group = await createRepoGroup(
-    { store: composeRepositoryWorkspaceStore(db, composeSourceControlTaskPorts(db)) },
+    { store: composeRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)) },
     {
       name: ulid(),
       description: '',

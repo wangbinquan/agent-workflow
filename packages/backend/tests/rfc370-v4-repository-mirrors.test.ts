@@ -1,4 +1,4 @@
-import { composeSourceControlTaskPorts } from '@/modules/task-execution/composition'
+import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { readDaemonGraphSource } from './helpers/daemonGraphSource'
 // RFC-370 §10 V17 — registered repositories are read, registered and refreshed
 // where their content lives.
@@ -181,7 +181,7 @@ describeEachProvider('RFC-370 V17 hosted repository mirrors', (harness) => {
   const hosted = (calls: string[][], now = () => 1_700_000_000_000) => {
     const store = composeRepositoryWorkspaceStore(
       harness.db,
-      composeSourceControlTaskPorts(harness.db),
+      composeRepositoryWorkspacePorts(harness.db),
     )
     return {
       store,
