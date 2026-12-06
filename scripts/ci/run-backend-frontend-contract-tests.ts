@@ -571,5 +571,7 @@ export async function runBackendFrontendContractTests(
 if (import.meta.main) {
   const { seed, workers, scope } = parseRunBackendFrontendContractArgs(process.argv.slice(2))
   const exitCode = await runBackendFrontendContractTests({ seed, workers, scope })
-  if (exitCode !== 0) process.exit(exitCode)
+  // process.exit() would drop the unit output still queued on the pipe: the CI log of run 47651674605 kept only the
+  // first part of a failed 267-file unit, without its (fail) lines. Set the code and let the process end once it is written.
+  if (exitCode !== 0) process.exitCode = exitCode
 }

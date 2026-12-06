@@ -70,7 +70,8 @@ const NEW_FILES: Readonly<
     offered: ['createDevelopmentToolConnectionCatalog'],
     internal: [],
   },
-  [PORT]: { offered: ['DevelopmentToolConnectionStore'], internal: [] },
+  // RFC-660: the grantee read port (resource-catalog owns `resource_grants`) is declared next to the store port.
+  [PORT]: { offered: ['DevelopmentToolConnectionStore', 'DevelopmentToolGrantees'], internal: [] },
 }
 /** Declarations that share a moved name and predate RFC-502, pinned one by one. */
 const HOMONYMS: Readonly<Record<string, readonly string[]>> = {
@@ -470,10 +471,12 @@ describe('RFC-502 ② composition 只装配', () => {
 
   test('工具连接 store 从端口文件取接口，自己不声明不转出', () => {
     const path = sourceOf(STORE)
-    expect(declaredNames(path, text(path))).not.toContain('DevelopmentToolConnectionStore')
-    expect(offeredNames(path, text(path))).not.toContain('DevelopmentToolConnectionStore')
+    for (const name of ['DevelopmentToolConnectionStore', 'DevelopmentToolGrantees']) {
+      expect(declaredNames(path, text(path))).not.toContain(name)
+      expect(offeredNames(path, text(path))).not.toContain(name)
+    }
     expect(moduleEdges(path, text(path))).toContain(
-      `import ${PORT}: DevelopmentToolConnectionStore`,
+      `import ${PORT}: DevelopmentToolConnectionStore, DevelopmentToolGrantees`,
     )
   })
 

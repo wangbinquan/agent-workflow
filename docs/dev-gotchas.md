@@ -677,6 +677,18 @@ RFC-633 第一版交付时本地与 CI 全绿、四轮实现门通过，接手�
   测试文件会让排在后面的所有文件换分片」）重建该片的文件清单，先用各片日志里失败文件的归属核对规则，再把整片复跑（RFC-467 实撞：负载
   67～79 下第 3 片撞 2 小时上限，已报约 6000 条结果，729 个文件整片复跑）。
 
+## CI 后端分片的日志可能截掉失败单元的 `(fail)` 行：runner 打印完单元输出就 `process.exit`（2026-12-06 实撞，同批已修）
+
+**现象**：RFC-660 的 run 47651674605 里 `Backend tests (shard 2/4)` 红了，日志里却没有任何 `(fail)` 行：267 个文件的共享单元标着 `exit=1`，输出停在半行。
+
+**原因**：`scripts/ci/run-backend-shard.ts`（以及 `run-backend-file-list.ts`、`run-backend-frontend-contract-tests.ts`）在单元结束后才把它的整份输出写到
+stdout / stderr，失败时紧接着 `process.exit(code)`。Bun 在 `process.exit` 时丢掉管道里还没写出去的部分：本机实测 5 MB 的一次写，读端只收到 131,072 字节。
+三个 runner 已改为设 `process.exitCode`、等输出写完自然结束（成功路径本来就这样结束），`tests/ci-runner-exit-keeps-unit-output.test.ts` 锁住。
+
+**更早的 run 上找回被截掉的失败**：用 `scripts/ci/backend-shards.ts` 的 `discoverBackendTests` / `filterBackendTestsByTier` / `loadBackendTimingWeights` /
+`planBackendShards` 与 `run-backend-shard.ts` 的 `buildShardExecutionUnits`，按日志里的 tier、分片与 `--workers` 重建单元清单（只算清单、不跑用例），
+再在仓库根用日志里的种子跑那个单元：`bun test --randomize --seed=<seed> <清单>`（单元不带 `--isolate` 就别加）。
+
 ## 本机集中验证必须按 CI 的跑法：两种 provider 同进程、默认 5 秒超时（2026-10-26 实撞，RFC-395 激活上库后 25 个后端 job 红）
 
 RFC-395 II-b 的 T18 在本机把后端跑全了：SQLite 全量 22,510 / 0，PostgreSQL 全量 9,917 / 0，然后上库。CI 随即红了 15 个后端分片、
@@ -923,6 +935,11 @@ bun 报出的用例时长包含 `beforeEach` / `afterEach`（实测：700ms 的 
   目录后放行就失效、判据变红（RFC-574 推红一次）。按 `util\/\[`、`util\/\w`、`startsWith('@/util` 搜，不要只按名字筛。
 - **按文件自身位置算出的路径**（RFC-574 查出）：`resolve(import.meta.dirname, '..', '..', 'db', 'migrations')` 这类写法，文件换了深度结果就变，
   而且编译期、类型检查都看不出来。挪之前对被挪文件搜 `import.meta`、`__dirname`、`process.cwd()`，有就改层数并用用例直接断言解析结果。
+
+- **挪的是一条语句或一个名字，不是整个文件**（RFC-660 推红，2026-12-06）：两把从 `tests/` 根目录扫全树的守卫按路径或精确名单登记，按 import 选用例
+  选不到它们。`rfc349-postgresql-numeric-projection` 的 `DECODED_BY_CALLER` 以“src 相对路径 + 投影的第一个别名”登记聚合的解码说明——把仓库组记忆
+  计数从 source-control 原样挪进 memory 的新文件后，说明还挂在旧文件下，新文件的投影就成了未登记（旧键随之过期）；`rfc502` 的 `NEW_FILES` 钉住端口文件
+  恰好声明的名字，在那里加一个端口类型就红。挪语句或加名字之前，按语句搬出 / 搬入文件的 src 相对路径与端口文件名在 `tests/` 里各搜一遍，命中的登记逐条跟着改。
 
 - **`e2e/` 与其余包**（RFC-574 查出）：只在 `packages/backend` 里搜，会漏掉 `e2e/*.spec.ts` 注释里“实现在 `util/process.ts:39-52`”一类的指针；
   它们不红，只是从此指向不存在的文件。检索范围至少包括 `e2e/`、`scripts/`、`.github/` 与 `docs/`。

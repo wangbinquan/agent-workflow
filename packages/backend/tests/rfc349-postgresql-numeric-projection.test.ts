@@ -65,8 +65,11 @@ const DECODED_BY_CALLER: Record<string, Record<string, string>> = {
   'modules/source-control/infrastructure/repositoryWorkspaceSqlStore.ts': {
     count:
       'executor.all passes { count: int } to rawRows; returned counts additionally pass Number().',
+  },
+  // RFC-660: the repo-group memory count moved verbatim from repositoryWorkspaceSqlStore.ts to its owner, memory.
+  'modules/memory/infrastructure/repositoryGroupMemoryFacts.ts': {
     scope_id:
-      'The first alias is text; the memory count projection has { count: int } in executor.all.',
+      'The first alias is text; scopeCounts passes { count: int } to rawRows and returns Number(row.count).',
   },
   'modules/task-execution/infrastructure/taskListPage/query.ts': {
     NOT: 'fastFilteredRootQuery shares page.ts numericOrZero() and projection.ts numeric() decoders.',

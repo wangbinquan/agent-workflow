@@ -103,3 +103,16 @@ S5 随改的锁与用例。小项：N1 “定时任务列表的子查询”实�
 
 小项（不需改）：N1 总览计数的无界 IN 列表，已并入 §0 第 2 条的声明差异；N2 事务内写拿哪个句柄只由文本锁判（SQLite 上事务即库），文本锁抓到了全部六种“改用根库”的突变，
 足够；N3 见上。
+
+## 9. CI 记录
+
+- **exact SHA `45a816527`（run 47651674605）红两格，均为本 RFC 引起**：
+  - shard 1/4：`rfc349-postgresql-numeric-projection` 的 `DECODED_BY_CALLER` 以“src 相对路径 + 第一个别名”登记聚合的解码说明，仓库组记忆计数挪进
+    `memory/infrastructure/repositoryGroupMemoryFacts.ts` 后说明仍挂在 source-control 的旧文件下。新文件的解码与原语句相同（`{ count: 'int' }` + `Number()`），
+    行为无误，是登记漏改：说明挪到新文件、旧文件的 `scope_id` 键删除。
+  - shard 2/4：`rfc502-integration-development-use-cases-out-of-composition-boundary` 两例——端口文件新增的 `DevelopmentToolGrantees` 不在它钉住的精确名单里，
+    store 的取用边也多了这个名字。名单与边各加上它，仍是精确比对。该分片的日志被 runner 截断、没有 `(fail)` 行：用 CI 的分片规划函数重建出 267 个文件的
+    共享单元，按日志的种子 61152 在本机重跑复现（2 败），三个 CI runner 的截断同批修复（`docs/dev-gotchas.md` 记了找回办法）。
+  - 漏因：本地选集按 import 选，选不到 `tests/` 根目录下扫全树、按路径或精确名单登记的守卫；设计门与实现门也只跑了 `tests/architecture/` 与相关文件。
+    选集已加两类（提到改动文件 src 相对路径的用例、扫源码树的用例），`docs/dev-gotchas.md` RFC-572 条补了“挪语句 / 加名字”一项。
+- **修复提交**的 exact SHA 与 run 见 STATE。

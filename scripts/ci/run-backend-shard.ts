@@ -1181,9 +1181,12 @@ if (import.meta.main) {
     return exitCode
   })
   if (result.exitCode !== 0) {
-    process.exit(result.exitCode)
+    // process.exit() would drop the unit output still queued on the pipe: the CI log of run 47651674605 kept only the
+    // first part of a failed 267-file unit, without its (fail) lines. Set the code and let the process end once it is written.
+    process.exitCode = result.exitCode
+  } else {
+    console.log(
+      `Verified backend shard ${options.current}/${options.total} (workers=${workers}): ${result.selectedFiles.length} files recorded (est ${(result.estimatedMs / 1000).toFixed(1)}s)`,
+    )
   }
-  console.log(
-    `Verified backend shard ${options.current}/${options.total} (workers=${workers}): ${result.selectedFiles.length} files recorded (est ${(result.estimatedMs / 1000).toFixed(1)}s)`,
-  )
 }

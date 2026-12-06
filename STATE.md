@@ -14,7 +14,7 @@
 - **RFC-662**（RFC-294 W9-C 第一步）：`DomainError` 带传输无关的类别、不带状态，HTTP 状态由 `platform/http` 一张表给出，REST / MCP 线上以 HEAD 冻结的预言逐码对拍不变。
   实测：`new DomainError(` 163 处全部显式传状态（12 种状态、8 处非字面量），状态固定的子类约 2,160 处构造（不动）。设计门未跑。W9-C 的 `CommandContext` 一半另立。
 
-## 2026-12-06 RFC-660 引用检查、定时任务载荷与授权读改经 owner（In Progress：集中验证与实现门已过，待 exact SHA 的 CI；`design/RFC-660-reference-checks-batch7/`）
+## 2026-12-06 RFC-660 引用检查、定时任务载荷与授权读改经 owner（In Progress：`45a816527` 的 CI 红两格已归因为本 RFC 并修复，待修复提交的 CI；`design/RFC-660-reference-checks-batch7/`）
 
 - **来由**：RFC-294 S17 第七批（分批表见 RFC-654 design 附录 A）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
 - **范围**（design §0）：resource-catalog 与 source-control 读写 integration 的 `scheduledTasks`（5 条：引用检查与启动载荷改写）、source-control 读 memory 的 `memories`
@@ -24,6 +24,10 @@
 - **集中验证**（design §7）：候选与设计门模拟逐行相同；tsgo、eslint、prettier 无新告警；选出的 418 个用例文件 SQLite 3,679 例过、1 例为 rfc167 既有时序余量
   （它走本 RFC 改接的隔离准备路径，单跑两次 29 / 29 全过）；PostgreSQL 17.12 + SQLite 10 个文件 158 例全过。
 - **实现门**（design §8）：通过，无阻断、无应修；26 种突变新守卫抓到 25 种，余下一种由既有用例抓到。
+- **CI 红（run 47651674605，均为本 RFC 引起，design §9）**：shard 1 `rfc349-postgresql-numeric-projection`（按路径登记的聚合解码说明随语句挪到 memory 新文件时漏改）、
+  shard 2 `rfc502` 两例（端口文件新增 `DevelopmentToolGrantees` 不在精确名单里）。shard 2 的日志被 CI runner 截断、没有 `(fail)` 行：按 CI 的分片规划重建 267 个文件的
+  单元、以种子 61152 本机复现。修复：两处登记补上；三个 CI runner 失败时不再 `process.exit`（改设 `process.exitCode`，新用例 `ci-runner-exit-keeps-unit-output` 锁住）；
+  本地选集补“提到改动路径的用例”与“扫源码树的用例”两类；`docs/dev-gotchas.md` 记两条。
 - **接手须知**：其后按 2026-12-06 对账的顺序先做 W9-C；S19（RFC-661，已起草未登记）在本 RFC 推送后实施。
 ## 2026-12-06 RFC-659 其他模块读账户表改经 identity-access（Done；`483867979`；`design/RFC-659-account-directory-reads-batch6/`）
 
