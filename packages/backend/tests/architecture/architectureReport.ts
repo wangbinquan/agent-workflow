@@ -47,6 +47,9 @@ import {
   calleeName,
   literal,
   unique,
+  persistencePairs,
+  INBOUND_PERSISTENCE_SOURCE,
+  TRANSPORT_PERSISTENCE_SOURCE,
   type GateCorpus,
 } from './rfc294Gates'
 import { readCommittedArchitectureSource } from '../../../../scripts/lib/committed-architecture-source'
@@ -2926,17 +2929,6 @@ export function reportGateSets(
         (statement) => ts.isExportDeclaration(statement) || ts.isEmptyStatement(statement),
       ),
   )
-  const dbPairs = (prefix: RegExp): string[] =>
-    unique(
-      corpus.edges
-        .filter(
-          (edge) =>
-            prefix.test(edge.from.path) &&
-            edge.kind === 'value' &&
-            edge.target.startsWith(BACKEND_PREFIX + 'db/'),
-        )
-        .map((edge) => `${edge.from.path} -> ${edge.target}`),
-    )
   return {
     ...gateSets,
     'depcheck-known-violations': known
@@ -2948,11 +2940,11 @@ export function reportGateSets(
       ),
     ).map((members) => members.join('|')),
     'repo-value-scc': stronglyConnected(pairs).map((members) => members.join('|')),
-    'route-to-db': dbPairs(/^packages\/backend\/src\/routes\//),
-    // RFC-644: the MCP transport lives in platform/mcp now; the rule follows it. RFC-650: so does the WebSocket one.
-    'transport-to-db': dbPairs(
-      /^packages\/backend\/src\/(?:ws|mcp|platform\/mcp|platform\/websocket)\//,
-    ),
+    // RFC-661 (RFC-294 S19): ids kept; both count `src/db/` value edges and any persistence-surface edge. `route-to-db`
+    // reads the module inbound adapters that replaced `routes/` (RFC-641 emptied it; that alternative is a tombstone).
+    // RFC-644 / RFC-650 moved the MCP and WebSocket transports into platform; RFC-661 adds platform/http and server.ts.
+    'route-to-db': persistencePairs(corpus, INBOUND_PERSISTENCE_SOURCE),
+    'transport-to-db': persistencePairs(corpus, TRANSPORT_PERSISTENCE_SOURCE),
     'node-runs-insert-sites': buildNodeRunInsertSites(corpus.backend).map((entry) => entry.id),
     'legacy-service-implementations': services
       .filter((unit) => !thin.includes(unit))

@@ -120,9 +120,9 @@ packages/backend/src/
 
 常驻规则：
 
-1. `domain/**` 禁 `hono|drizzle|@/db|node:fs|node:child_process|@/ws|@/routes|@/server` 与路径 / 配置 / 部署平台；
+1. `domain/**` 禁 `hono|drizzle|@/db|node:fs|node:child_process|@/ws|@/routes|@/server`、持久化面（表对象与表行类型的来源文件，RFC-661）与路径 / 配置 / 部署平台；
 2. `application/**` 禁上述具体 adapter、禁 `infrastructure/**` 与 `composition/**`，并禁直接执行 FS / 进程 / 网络 effect；
-3. inbound adapter 禁 `@/db` 与模块 internal；
+3. inbound adapter 禁 `@/db`、持久化面（RFC-661）与模块 internal；
 4. 跨业务模块只 import provider 的 `public/{commands,queries,participants,events,types,operations}` 精确入口；
    consumer-owned required SPI 只能由 bootstrap 与指定 adapter import `composition/required-ports`；
 5. bootstrap 之外不得有生产态的模块级可变单例 setter（`set*` / `register*Provider` / `bind*` 侧表 / reset hook）；
@@ -131,7 +131,8 @@ packages/backend/src/
    `tests/architecture/transactionEffects.ts`，全仓扫描在 `rfc629-shared-program-guards`，例外清单为空）；
 7. `platform/**` 禁 import `modules/**`；
 8. `composition/**`（除 `composition.ts` 与 `required-ports.ts`）只允许构造与注入；
-9. 既有 `no-routes-to-db`、`no-transport-to-db`、`no-services-to-routes`、`no-util-to-upper`、`no-auth-to-services`、
+9. 入站 / 传输 → `src/db` 与持久化面：`no-routes-to-db`（起点为模块 `inbound/`）、`no-transport-to-db`（`platform/{http,mcp,websocket}`、`server.ts`）
+   与报告的 `route-to-db` / `transport-to-db`（RFC-661）；`no-services-to-routes`、`no-util-to-upper`、`no-auth-to-services` 的源目录已删，保留为墓碑；
    `no-circular` 保留，只能递减；
 10. `infrastructure/**` 不承载用例入口：被 composition 绑定为入站操作或 public command 的编排函数位于 application；
     infrastructure 导出的是端口实现及其工厂，读侧的查询 projection 与持久化写入协议属于此列（2026-11-09 增补；新代码与搬迁
@@ -656,7 +657,7 @@ RFC-370 v2 的原则（同一业务路径、端口按语义、崩溃即退出的
 每条门都必须有能证明会红的变异测试，不设增长许可；确需例外时在规则旁登记具体条目与清偿后继，例外只能减少。
 
 - 值级环：depcheck `no-circular` 与 `KNOWN_VIOLATIONS`（双向：新增违规红、过期条目红）；
-- route / transport→DB、services→routes、util→upper、auth→services；
+- 入站 / 传输 → 持久化面（RFC-661；含 `src/db` 的值边），services→routes、util→upper、auth→services 为墓碑；
 - 模块内分层（§3 常驻规则 1～3、8），其中 application 的直接 FS / 进程 / 网络 effect 也在门内；
 - 跨 context 只经 public 精确入口：一条依赖规则 + 一份只能减少的文件对 allowlist（初值由 RFC-376 阶段 B 从当时已提交 HEAD 重算；
   其他可行动债分别由 depcheck 与分层门承载）；context 级值依赖无环；
@@ -666,7 +667,7 @@ RFC-370 v2 的原则（同一业务路径、端口按语义、崩溃即退出的
 - 业务层（domain / application / engine / inbound / platform / 入口根）零部署模式分支；
 - 两种 provider 的生命周期程序产生相同的有序作业清单。
 
-另保留一份很小的已提交计数文件（`KNOWN_VIOLATIONS` 数、值级 SCC、route / transport→DB、legacy 文件数、facade 数、
+另保留一份很小的已提交计数文件（`KNOWN_VIOLATIONS` 数、值级 SCC、入站 / 传输 → 持久化面、legacy 文件数、facade 数、
 可行动跨 context 边数等）：下降由检查自动接受，上升必须在同一提交里显式改数并写明原因，供评审一眼看到；不设过期、
 不做 provenance pin。它是“减速带”，不是门。
 
@@ -730,7 +731,7 @@ S9 实施，落地前现状仍是只进报告）。新增例外须在后继 RFC 
 | -------------------------------------------------------------------- | ----------------------------------------------- |
 | 后端 / 全仓值级 SCC                                                  | 0 / 0                                           |
 | `KNOWN_VIOLATIONS`                                                   | 0                                               |
-| route→DB、transport→DB                                               | 0                                               |
+| 入站 / 传输 → 持久化面（含 `src/db` 的值，RFC-661）                   | 0                                               |
 | context 级值依赖                                                     | 无环，且 ⊆ §3.1 DAG                             |
 | 跨 context 内部 import（infrastructure / application / composition） | 0                                               |
 | `platform/` → `modules/`                                             | 0                                               |

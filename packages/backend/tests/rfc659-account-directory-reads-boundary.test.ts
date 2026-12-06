@@ -6,7 +6,7 @@
 // identity-access (`createAccountDirectoryReads`); each consumer declares its own port and bootstrap binds the factory
 // (the provider core offers it to the daemon bundles, the package command binds it itself). This guard:
 //   · keeps the twelve (table, file) keys out of the crossing set and the module ledger, and the consumers free of both
-//     tables (the rfc317 gate's INITIAL_DEBT still holds their hashes);
+//     tables (since RFC-661 the rfc317 gate's INITIAL_DEBT no longer holds their hashes either);
 //   · locks the wiring: every new dependency is required, bootstrap hands the factory, each consumer binds it to the
 //     handle it held before (the catalog / ACL / apply / move transactions, the root handle elsewhere);
 //   · proves on both providers that the owner reads do what the removed statements did (inlined below as the oracle):

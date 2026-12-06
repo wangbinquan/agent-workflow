@@ -5,7 +5,7 @@
 // (`createCodeHostFactQueries`), adds `redactedUrl` to source-control's repository identity read, and has bootstrap
 // (`composeCodeCapabilityCodeHostPorts`) bind both into code-capability's ports. This guard:
 //   · keeps the four (table, file) keys out of the crossing set and out of the module ledger, and code-capability's
-//     sources free of the four tables (the rfc317 gate's INITIAL_DEBT still holds their hashes);
+//     sources free of the four tables (since RFC-661 the rfc317 gate's INITIAL_DEBT no longer holds their hashes either);
 //   · locks the wiring: the port record is a required argument, the daemon hands the bootstrap record, the bootstrap
 //     record binds each port to the right owner method, and the three contexts import none of each other;
 //   · proves on both providers that the owner reads return what the removed statements returned (inlined below as the

@@ -24,6 +24,9 @@ import {
   checkCounts,
   gateViolationSets,
   moduleLayerViolations,
+  persistenceTableExports,
+  PERSISTENCE_SURFACE,
+  transportRootTableImports,
   stronglyConnected,
 } from './rfc294Gates'
 import { OFFERED_CONTEXT_EDGES } from './rfc294Target'
@@ -127,6 +130,9 @@ const KNOWN: Readonly<Record<string, readonly string[]>> = {
   ],
   'module-layer-violations': [
     // RFC-553: the last one (the fusion routes took task-execution's inbound projection) is settled.
+    // RFC-661 (RFC-294 S19): the persistence surface rules register today's one application type use — the task creation
+    // split types its rows by `PersistenceTables[...]['$inferInsert']`.
+    'application-persistence-type-import|packages/backend/src/modules/task-execution/application/ports/taskSplit.ts|@/platform/persistence/sessionTables',
   ],
   'composition-forbidden-import-files': [
     // RFC-518: the last twelve (RFC-370 task-image and hosted adapters) moved to infrastructure/crewstation.
@@ -190,8 +196,10 @@ const SUCCESSORS: Readonly<Record<string, { successor: string; reason: string }>
     reason: 'Move effects behind application ports and retire unreachable implementations.',
   },
   'module-layer-violations': {
-    successor: 'RFC-294 S5/S6',
-    reason: 'Remove composition and internal inbound dependencies from business layers.',
+    // S5/S6 cleared the earlier entries; the one RFC-661 entry goes with S15.
+    successor: 'RFC-294 S15',
+    reason:
+      'Type the task creation split with task-execution row shapes instead of PersistenceTables when S15 moves the creation use case into application.',
   },
   'composition-forbidden-import-files': {
     successor: 'RFC-370 closure / RFC-294 S6',
@@ -583,6 +591,8 @@ describe('RFC-376 G8 composition mechanisms', () => {
     'node:fs/promises',
     'child_process',
     'node:child_process',
+    // RFC-661: the table access entry that replaced `src/db/schema`.
+    '@/platform/persistence/sessionTables',
   ])('composition rejects %s', (specifier) => {
     for (const path of ['modules/a/composition.ts', 'modules/a/composition/factory.ts'])
       expect(
@@ -618,6 +628,7 @@ describe('RFC-376 G8 composition mechanisms', () => {
     for (const code of [
       "import type { DbClient } from '@/db/client'",
       "import { type DbClient } from '@/db/client'",
+      "import type { PersistenceTables } from '@/platform/persistence/sessionTables'",
       "import type { Table } from '@/platform/barrel'",
     ])
       expect(
@@ -986,5 +997,112 @@ describe('RFC-376 counts speed bump', () => {
     expect(
       moduleLayerViolations(fixture('modules/a/domain/x.ts', "import fs from 'fs/promises'")),
     ).toHaveLength(1)
+  })
+})
+
+// RFC-661 (RFC-294 S19; review-2026-12-06 F32): `PERSISTENCE_SURFACE` names files by path; this proves every file that
+// exports or re-exports a table object is one of them, under `src/db/` (its own rules), or a listed composition root.
+// Composition roots also export assembly functions (server.ts mounts routes through them), so they are not the surface:
+// application cannot take them (`application-composition-import`), and no domain, engine or inbound file does.
+const TABLE_REEXPORTING_COMPOSITION_ROOTS = [
+  'modules/code-capability/composition.ts',
+  'modules/intent/composition.ts',
+  'modules/knowledge-evolution/composition.ts',
+  'modules/resource-catalog/composition.ts',
+  'modules/run-observability/composition.ts',
+].map((path) => BACKEND_PREFIX + path)
+describe('RFC-661 persistence surface completeness', () => {
+  test('every table exporter is persistence surface or a listed composition root', () => {
+    const exporters = [...persistenceTableExports(CORPUS).keys()]
+    expect(exporters.length).toBeGreaterThanOrEqual(40)
+    expect(
+      exporters.filter(
+        (path) =>
+          !PERSISTENCE_SURFACE.test(path) && !TABLE_REEXPORTING_COMPOSITION_ROOTS.includes(path),
+      ),
+    ).toEqual([])
+    // The listed roots still re-export tables (a stale entry fails), and no business layer takes one.
+    expect(TABLE_REEXPORTING_COMPOSITION_ROOTS.filter((path) => !exporters.includes(path))).toEqual(
+      [],
+    )
+    expect(
+      CORPUS.edges
+        .filter(
+          (edge) =>
+            TABLE_REEXPORTING_COMPOSITION_ROOTS.includes(edge.target) &&
+            /^packages\/backend\/src\/modules\/[a-z0-9-]+\/(?:domain|engine|inbound)\//.test(
+              edge.from.path,
+            ),
+        )
+        .map((edge) => `${edge.from.path} -> ${edge.target}`),
+    ).toEqual([])
+    // Transports may take a root's assembly functions (server.ts mounts routes) but none of its table names.
+    expect(transportRootTableImports(CORPUS, TABLE_REEXPORTING_COMPOSITION_ROOTS)).toEqual([])
+  })
+  test('negative control: a transport taking a root table name, the whole root, or re-exporting a table is found', () => {
+    const root = unit(
+      'modules/a/composition.ts',
+      "import { materializeDrizzle } from '@/platform/persistence/schema/drizzle'\nexport const things = materializeDrizzle(definition).table\nexport function mountA() {}",
+    )
+    const roots = [BACKEND_PREFIX + 'modules/a/composition.ts']
+    const run = (path: string, text: string) =>
+      transportRootTableImports(createGateCorpus([root, unit(path, text)]), roots)
+    expect(run('server.ts', "import { mountA } from '@/modules/a/composition'")).toEqual([])
+    expect(run('server.ts', "import { mountA, things } from '@/modules/a/composition'")).toEqual([
+      `${BACKEND_PREFIX}server.ts -> ${BACKEND_PREFIX}modules/a/composition.ts :: things`,
+    ])
+    expect(run('platform/http/x.ts', "import * as a from '@/modules/a/composition'")).toHaveLength(
+      1,
+    )
+    expect(
+      run('platform/mcp/x.ts', "export { things } from '@/modules/a/composition'"),
+    ).toHaveLength(1)
+    expect(
+      run('platform/websocket/x.ts', "const a = await import('@/modules/a/composition')"),
+    ).toHaveLength(1)
+    // not a transport: the same import is out of this rule's scope (the layer rules own it)
+    expect(run('platform/events/x.ts', "import { things } from '@/modules/a/composition'")).toEqual(
+      [],
+    )
+  })
+  test('depcheck targets are the persistence surface plus src/db (two copies of one definition)', () => {
+    const config = readFileSync(resolve(ROOT, '.dependency-cruiser.cjs'), 'utf8')
+    const toPattern = (name: string): RegExp => {
+      const start = config.indexOf(`name: '${name}'`)
+      const next = config.indexOf("name: '", start + 1)
+      const block = config.slice(start, next === -1 ? undefined : next)
+      return new RegExp(/to:\s*\{\s*path:\s*'([^']+)'/.exec(block)![1]!)
+    }
+    const files = CORPUS.backend.map((source) => source.path)
+    const expected = files.filter(
+      (path) => PERSISTENCE_SURFACE.test(path) || path.startsWith(BACKEND_PREFIX + 'db/'),
+    )
+    expect(expected.length).toBeGreaterThanOrEqual(46)
+    for (const name of ['no-routes-to-db', 'no-transport-to-db'])
+      expect([name, files.filter((path) => toPattern(name).test(path))]).toEqual([name, expected])
+  })
+  test('negative control: a table file at a new path, or a barrel re-exporting one, is found outside the surface', () => {
+    const corpus = createGateCorpus([
+      unit(
+        'modules/a/infrastructure/tables.ts',
+        "import { materializeDrizzle } from '@/platform/persistence/schema/drizzle'\nexport const things = materializeDrizzle(definition).table",
+      ),
+      unit('modules/a/infrastructure/barrel.ts', "export { things as t } from './tables'"),
+      unit('modules/a/infrastructure/star.ts', "export * from './barrel'"),
+      unit('modules/a/infrastructure/typeOnly.ts', "export type { things } from './tables'"),
+      unit(
+        'modules/a/infrastructure/persistence/schema.ts',
+        "export const { probes } = nativeTableSets.sqlite\nexport const contribution = { id: 'a' }",
+      ),
+    ])
+    const exporters = persistenceTableExports(corpus)
+    expect([...exporters.keys()]).toEqual([
+      BACKEND_PREFIX + 'modules/a/infrastructure/barrel.ts',
+      BACKEND_PREFIX + 'modules/a/infrastructure/persistence/schema.ts',
+      BACKEND_PREFIX + 'modules/a/infrastructure/star.ts',
+      BACKEND_PREFIX + 'modules/a/infrastructure/tables.ts',
+    ])
+    expect([...exporters.get(BACKEND_PREFIX + 'modules/a/infrastructure/star.ts')!]).toEqual(['t'])
+    expect([...exporters.keys()].filter((path) => !PERSISTENCE_SURFACE.test(path))).toHaveLength(3)
   })
 })

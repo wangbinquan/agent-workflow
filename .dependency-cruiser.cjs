@@ -62,6 +62,7 @@ module.exports = {
       name: 'no-services-to-routes',
       severity: 'error',
       comment:
+        'Tombstone: services/ (RFC-638) and routes/ (RFC-641) are gone (RFC-661). ' +
         'Service code is the deeper layer and must not import from routes ' +
         '(which are HTTP transport adapters). Inverting this would create ' +
         'a cycle and tightly couple business logic to Hono.',
@@ -85,14 +86,19 @@ module.exports = {
       // scripts/depcheck.ts → KNOWN_VIOLATIONS（棘轮只减不增）；type-only
       // 边放行——类型引用在 emit 后消失，不构成绕过 service 的数据通路。
       // RFC-349 已把 route→DB 存量清零；规则继续以零基线阻止回归。
+      // RFC-661（RFC-294 S19）：routes/ 已于 RFC-641 清空，路由改为各模块的 inbound/——起点改认 inbound（routes/ 一支是墓碑）；
+      // 终点除 src/db/ 外加上持久化面（与 tests/architecture/rfc294Gates.ts 的 PERSISTENCE_SURFACE 同一组文件）。
       name: 'no-routes-to-db',
       severity: 'error',
       comment:
-        'Routes are HTTP transport adapters; persistence goes through services. ' +
-        'A route importing @/db/* directly bypasses the service layer (ACL, ' +
-        'OCC, audit). Existing debt is ledgered in scripts/depcheck.ts.',
-      from: { path: '^packages/backend/src/routes/' },
-      to: { path: '^packages/backend/src/db/', dependencyTypesNot: ['type-only'] },
+        'Inbound adapters (modules/*/inbound/, which replaced routes/) are HTTP transport adapters; persistence goes ' +
+        'through the module application. An inbound file importing @/db/* or the persistence surface (session tables, ' +
+        'table definitions) bypasses it (ACL, OCC, audit). Existing debt is ledgered in scripts/depcheck.ts.',
+      from: { path: '^packages/backend/src/(routes|modules/[a-z0-9-]+/inbound)/' },
+      to: {
+        path: '^packages/backend/src/(db/|(platform/persistence/(sessionTables|schema/(tables|drizzle|nativeTables)|migration/epoch1/tables)|bootstrap/persistenceSchema|(modules|platform)/[a-z0-9-]+/(infrastructure/persistence/[A-Za-z]*[Ss]chema|composition/schema))[.]ts$)',
+        dependencyTypesNot: ['type-only'],
+      },
     },
     {
       // RFC-317 T41（findings TP-03）— ws/ 与 mcp/ 同样是传输层，禁止直查 db。
@@ -105,15 +111,23 @@ module.exports = {
       // 而一条 SQL 字符串根本不是 import 边。裸 SQL 已在 T41 改走 identity-access 的
       // public 端口；剩下的 6 张表边逐条入账，棘轮只减不增。
       // RFC-349 已把 WS/MCP→DB 存量清零；规则继续以零基线阻止回归。
+      // RFC-661（RFC-294 S19）：起点加 platform/http 与 server.ts（ws/、mcp/ 两支是墓碑）；终点加持久化面。类型边由
+      // 架构报告的 transport-to-db 计数（architecture/counts.json max=0）看住。
       name: 'no-transport-to-db',
       severity: 'error',
       comment:
-        'The WebSocket transport (platform/websocket/ since RFC-650) and the MCP transport (platform/mcp/ since RFC-644) are transports, exactly like routes/. Reaching into @/db/ ' +
-        'from a transport bypasses the service/module layer (ACL, OCC, audit) and ' +
+        'The WebSocket transport (platform/websocket/ since RFC-650), the MCP transport (platform/mcp/ since RFC-644), ' +
+        'the HTTP platform (platform/http/) and server.ts are transports, exactly like the inbound adapters. Reaching ' +
+        'into @/db/ or the persistence surface from a transport bypasses the module layer (ACL, OCC, audit) and ' +
         'is invisible to every import-based architecture guard once it degrades ' +
         'into a raw SQL string. Existing debt is ledgered in scripts/depcheck.ts.',
-      from: { path: '^packages/backend/src/(ws|mcp|platform/mcp|platform/websocket)/' },
-      to: { path: '^packages/backend/src/db/', dependencyTypesNot: ['type-only'] },
+      from: {
+        path: '^packages/backend/src/((ws|mcp|platform/mcp|platform/websocket|platform/http)/|server[.]ts$)',
+      },
+      to: {
+        path: '^packages/backend/src/(db/|(platform/persistence/(sessionTables|schema/(tables|drizzle|nativeTables)|migration/epoch1/tables)|bootstrap/persistenceSchema|(modules|platform)/[a-z0-9-]+/(infrastructure/persistence/[A-Za-z]*[Ss]chema|composition/schema))[.]ts$)',
+        dependencyTypesNot: ['type-only'],
+      },
     },
     {
       // RFC-284 T2（审计 A8-4）— util 是叶子层，不得反向依赖上层。此前唯一
@@ -122,6 +136,7 @@ module.exports = {
       name: 'no-util-to-upper',
       severity: 'error',
       comment:
+        'Tombstone: util/ is gone (RFC-619; RFC-661). ' +
         'util/ is the leaf layer. A util module importing services/routes/db/' +
         'ws/mcp/auth/cli inverts the layering. RFC-377 removed the legacy ' +
         'util/git.ts reverse edges; callers now inject submodule policy.',

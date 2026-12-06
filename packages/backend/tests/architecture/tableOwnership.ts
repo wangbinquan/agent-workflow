@@ -1,5 +1,6 @@
 // RFC-395 II-a A7：按持久化来源识别表引用，普通 DTO 的同名字段不算访问。
 // 归属由编译 registry 提供；横向目录的后继账本可复用同一引用扫描器。
+import { createHash } from 'node:crypto'
 import ts from 'typescript'
 import type { SourceUnit } from './census'
 
@@ -180,4 +181,44 @@ export function ownershipReferenceDelta(actual: readonly string[], allowed: read
       .filter((key) => allowed.filter((item) => item === key).length > 1)
       .sort(),
   }
+}
+
+/** RFC-661 (RFC-294 S19; review-2026-12-06 F30): a ledger key's identity in an opening snapshot. */
+export function ownershipKeyHash(key: string): string {
+  return createHash('sha256').update(key).digest('hex')
+}
+
+/**
+ * RFC-661: an opening snapshot equals its ledger's hash set. A clearance deletes the entry and its hash in the same change;
+ * a cleared key re-added with its ledger entry alone is `unsnapshotted`, a hash left behind by a clearance is `stale`.
+ */
+export function snapshotDelta(ledgerKeys: readonly string[], snapshot: ReadonlySet<string>) {
+  const hashes = new Set(ledgerKeys.map(ownershipKeyHash))
+  return {
+    unsnapshotted: ledgerKeys.filter((key) => !snapshot.has(ownershipKeyHash(key))).sort(),
+    stale: [...snapshot].filter((hash) => !hashes.has(hash)).sort(),
+  }
+}
+
+/**
+ * RFC-661 (review-2026-12-06 F31): every entry's `removeWhen` starts with exactly one open successor (followed by the end,
+ * a space or an opening bracket / colon), and every open successor is named by at least one entry — so the change that
+ * clears a successor's last entry removes the successor too, and a closed one can no longer be named.
+ */
+export function successorProblems(
+  entries: readonly { readonly key: string; readonly removeWhen: string }[],
+  open: readonly string[],
+) {
+  const named = new Set<string>()
+  const unknown: string[] = []
+  for (const entry of entries) {
+    const matches = open.filter(
+      (successor) =>
+        entry.removeWhen.startsWith(successor) &&
+        /^(?:$|[ （(：:])/.test(entry.removeWhen.slice(successor.length)),
+    )
+    if (matches.length === 1) named.add(matches[0]!)
+    else unknown.push(entry.key)
+  }
+  return { unknown: unknown.sort(), unused: open.filter((successor) => !named.has(successor)) }
 }

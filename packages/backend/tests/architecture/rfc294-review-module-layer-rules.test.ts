@@ -13,6 +13,12 @@
 //   schema-table-import     application/engine 不得 import `@/db/schema`（表属于 infrastructure）；
 //   infrastructure-import   domain/application/engine 不得 import 本模块或他模块的 infrastructure/**。
 // 存量逐条入 `MODULE_LAYER_RULE_DEBT`，只降不升；每条点名清偿波次；修掉后必须同批销账。
+//
+// RFC-661（RFC-294 S19；review-2026-12-06 F32）：`src/db/schema` 于 2026-10-26 删除后，表一律经
+// `@/platform/persistence/sessionTables` 取，上面三条看不见。新增两条按持久化面（`PERSISTENCE_SURFACE`）判：
+//   persistence-surface-import            domain / engine / inbound 不取持久化面（类型与值）；application 不取它的值；
+//   application-persistence-type-import   application 以类型取持久化面——只许 rfc376 KNOWN 精确登记的条目。
+// `schema-table-import` 的 `src/db/schema` 已是墓碑；`inbound-db-import` 与 `domain-adapter-import` 的 `src/db` 仍是活规则。
 
 import { describe, expect, test } from 'bun:test'
 
@@ -22,6 +28,9 @@ import {
   createGateCorpus,
   moduleLayerViolations as detectModuleLayers,
   exactAllowlist,
+  persistencePairs,
+  INBOUND_PERSISTENCE_SOURCE,
+  TRANSPORT_PERSISTENCE_SOURCE,
   type ModuleLayerRule,
   type ModuleLayerViolation,
 } from './rfc294Gates'
@@ -175,5 +184,179 @@ describe('RFC-376 G7 added layer rules', () => {
     expect(exactAllowlist(observed, [...observed, 'fabricated/expired.ts']).stale).toEqual([
       'fabricated/expired.ts',
     ])
+  })
+})
+
+// RFC-661 (RFC-294 S19; review-2026-12-06 F32): the persistence surface rules. Each layer has its own negative control;
+// the live corpus (one registered application type use) is checked by rfc376-structural-guards.
+describe('RFC-661 persistence surface (review-2026-12-06 F32)', () => {
+  const rules = (path: string, code: string) =>
+    moduleLayerViolations([sourceUnit(path, code)]).map((item) => item.rule)
+  const SURFACE_IMPORTS = [
+    "import { tablesOf } from '@/platform/persistence/sessionTables'",
+    "import type { PersistenceTables } from '@/platform/persistence/sessionTables'",
+    "import type { NativeTableSets } from '@/platform/persistence/schema/tables'",
+    "import { materializeDrizzle } from '@/platform/persistence/schema/drizzle'",
+    "import { materializeTableSets } from '@/platform/persistence/schema/nativeTables'",
+    "import { frozenNativeTableSets } from '@/platform/persistence/migration/epoch1/tables'",
+    "import { nativeTableSets } from '@/bootstrap/persistenceSchema'",
+    "import { contentObjects } from '@/platform/content/infrastructure/persistence/schema'",
+    "import { probes } from '@/modules/probe/composition/schema'",
+    "export * from '@/platform/persistence/sessionTables'",
+    "const tables = import('@/platform/persistence/sessionTables')",
+    "type Tables = import('@/platform/persistence/sessionTables').PersistenceTables",
+  ]
+  test('domain, engine and inbound: every way into the surface is reported, type or value', () => {
+    for (const layer of ['domain', 'engine', 'inbound'])
+      for (const code of SURFACE_IMPORTS)
+        expect([
+          layer,
+          code,
+          rules(`packages/backend/src/modules/probe/${layer}/probe.ts`, code),
+        ]).toEqual([layer, code, ['persistence-surface-import']])
+    // A relative path reaches the same file.
+    expect(
+      rules(
+        'packages/backend/src/modules/probe/engine/probe.ts',
+        "import { tablesOf } from '../../../platform/persistence/sessionTables'",
+      ),
+    ).toEqual(['persistence-surface-import'])
+    // inbound has no infrastructure rule for its own context, so its own table definitions are the surface too.
+    expect(
+      rules(
+        'packages/backend/src/modules/probe/inbound/http/routes.ts',
+        "import type { probes } from '../../infrastructure/persistence/schema'",
+      ),
+    ).toEqual(['persistence-surface-import'])
+  })
+  test('the two src/db table re-exports are surface: application and engine type imports are seen', () => {
+    // RFC-661 implementation gate: `@/db/observation` and `@/db/graphDevelopment` re-export 8 tables; before they joined
+    // the surface, a type import of one from application or engine matched no rule.
+    for (const target of ['@/db/observation', '@/db/graphDevelopment']) {
+      expect(
+        rules(
+          'packages/backend/src/modules/probe/application/ports/probe.ts',
+          `import type { t } from '${target}'`,
+        ),
+      ).toEqual(['application-persistence-type-import'])
+      expect(
+        rules(
+          'packages/backend/src/modules/probe/engine/probe.ts',
+          `import type { t } from '${target}'`,
+        ),
+      ).toEqual(['persistence-surface-import'])
+    }
+    // Only those two joined: the rest of src/db (the client handle) keeps its own rules.
+    expect(
+      rules(
+        'packages/backend/src/modules/probe/engine/probe.ts',
+        "import type { DbClient } from '@/db/client'",
+      ),
+    ).toEqual([])
+  })
+  test('application: values are reported; type uses are the separate, registrable rule', () => {
+    const path = 'packages/backend/src/modules/probe/application/ports/probe.ts'
+    expect(rules(path, "import { tablesOf } from '@/platform/persistence/sessionTables'")).toEqual([
+      'persistence-surface-import',
+    ])
+    expect(
+      rules(path, "import type { PersistenceTables } from '@/platform/persistence/sessionTables'"),
+    ).toEqual(['application-persistence-type-import'])
+    expect(
+      rules(path, "import { type PersistenceTables } from '@/platform/persistence/sessionTables'"),
+    ).toEqual(['application-persistence-type-import'])
+    // A registered type use does not cover a value import of the same file: they are different keys.
+    const both = moduleLayerViolations([
+      sourceUnit(
+        path,
+        "import type { PersistenceTables } from '@/platform/persistence/sessionTables'\nimport { tablesOf } from '@/platform/persistence/sessionTables'",
+      ),
+    ]).map(key)
+    expect(
+      exactAllowlist(both, [
+        `application-persistence-type-import|${path}|@/platform/persistence/sessionTables`,
+      ]).unregistered,
+    ).toEqual([`persistence-surface-import|${path}|@/platform/persistence/sessionTables`])
+  })
+  test('edges another rule already reports are not reported twice', () => {
+    expect(
+      rules(
+        'packages/backend/src/modules/probe/application/probe.ts',
+        "import { probes } from '../infrastructure/persistence/schema'",
+      ),
+    ).toEqual(['infrastructure-import'])
+    expect(
+      rules(
+        'packages/backend/src/modules/probe/application/probe.ts',
+        "import { probes } from '../composition/schema'",
+      ),
+    ).toEqual(['application-composition-import'])
+  })
+  test('persistence mechanisms are not the surface: migration vocabulary, providers, dialect, canonical, handle types', () => {
+    for (const layer of ['domain', 'application', 'engine'])
+      for (const code of [
+        "import type { PersistenceTx } from '@/platform/persistence/persistenceDb'",
+        "import { canonicalJson } from '@/platform/persistence/schema/canonical'",
+        "import type { MigrationRunId } from '@/platform/persistence/migration/run/types'",
+        "import type { DatabaseProvider } from '@/platform/persistence/databaseProviders'",
+        "import { sqliteDialect } from '@/platform/persistence/nativeDialect'",
+      ])
+        expect([
+          layer,
+          code,
+          rules(`packages/backend/src/modules/probe/${layer}/probe.ts`, code),
+        ]).toEqual([layer, code, []])
+  })
+  test('composition and infrastructure may take the surface', () => {
+    for (const layer of ['composition', 'infrastructure'])
+      expect(
+        rules(
+          `packages/backend/src/modules/probe/${layer}/probe.ts`,
+          "import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'",
+        ),
+      ).toEqual([])
+  })
+  test('inbound keeps the src/db rule: the client handle fails as a value and as a type', () => {
+    for (const code of [
+      "import { openDb } from '@/db/client'",
+      "import type { DbClient } from '@/db/client'",
+    ])
+      expect(rules('packages/backend/src/modules/probe/inbound/probe.ts', code)).toEqual([
+        'inbound-db-import',
+      ])
+  })
+  test('report counts: route-to-db reads module inbound, transport-to-db reads the transports and server.ts', () => {
+    const pairs = (path: string, code: string) => {
+      const corpus = createGateCorpus([sourceUnit(path, code)])
+      return {
+        route: persistencePairs(corpus, INBOUND_PERSISTENCE_SOURCE).length,
+        transport: persistencePairs(corpus, TRANSPORT_PERSISTENCE_SOURCE).length,
+      }
+    }
+    const value = "import { tablesOf } from '@/platform/persistence/sessionTables'"
+    const type = "import type { PersistenceTables } from '@/platform/persistence/sessionTables'"
+    const handle = "import { openDb } from '@/db/client'"
+    const handleType = "import type { DbClient } from '@/db/client'"
+    const inbound = 'packages/backend/src/modules/probe/inbound/http/routes.ts'
+    for (const code of [value, type, handle])
+      expect([code, pairs(inbound, code)]).toEqual([code, { route: 1, transport: 0 }])
+    for (const file of [
+      'platform/http/probe.ts',
+      'platform/websocket/probe.ts',
+      'platform/mcp/probe.ts',
+      'server.ts',
+    ])
+      for (const code of [value, type, handle])
+        expect([file, code, pairs(`packages/backend/src/${file}`, code)]).toEqual([
+          file,
+          code,
+          { route: 0, transport: 1 },
+        ])
+    // The client type is erased (only `src/db/` values count); other platform directories are not transports.
+    expect(pairs(inbound, handleType)).toEqual({ route: 0, transport: 0 })
+    expect(pairs('packages/backend/src/platform/events/probe.ts', value)).toEqual({
+      route: 0,
+      transport: 0,
+    })
   })
 })

@@ -9,12 +9,15 @@
 
 ## 2026-12-06 RFC-661 / RFC-662 立 Draft（`design/RFC-661-governance-gaps-round2/`、`design/RFC-662-transport-neutral-error-categories/`）
 
-- **RFC-661**（RFC-294 S19，只改测试）：分层门与传输规则改键到持久化面、表归属门开账快照收紧、余下账本 `removeWhen` 改指批次、RFC-552 锁去掉 `debt`。与 RFC-660 共用账本与 rfc317 门，
-  在 RFC-660 推送后实施。设计门未跑。
+- **RFC-661**（RFC-294 S19，只改测试；In Progress）：持久化面（46 个文件）进分层门、报告与 depcheck，旧 `src/db` 规则保留；开账快照收紧为账本哈希；余下 51 条 `removeWhen`
+  改指批次、门以开放后继词表判定；RFC-552 锁去掉 `debt`；顺手补 composition 门的 `sessionTables` 与 provider-cutover 的传输目录。`module-layer-violations` 0 → 1（`taskSplit.ts`
+  的类型取用，后继 S15）。设计门一处文档阻断（横向账本的旧格式检查与改指矛盾 → 开放后继词表），应修全部采纳（design §5）。集中验证（design §6）：tsgo、eslint、
+  prettier、depcheck 通过；508 个选出文件 4,731 例过、1 例为 rfc167 既有时序余量；架构报告只有 `module-layer-violations` 0 → 1。实现门（design §7）通过，
+  两条应修已改（传输目录取 composition 根的表名、`src/db` 两个表转出并入持久化面），复验通过；待提交。
 - **RFC-662**（RFC-294 W9-C 第一步）：`DomainError` 带传输无关的类别、不带状态，HTTP 状态由 `platform/http` 一张表给出，REST / MCP 线上以 HEAD 冻结的预言逐码对拍不变。
   实测：`new DomainError(` 163 处全部显式传状态（12 种状态、8 处非字面量），状态固定的子类约 2,160 处构造（不动）。设计门未跑。W9-C 的 `CommandContext` 一半另立。
 
-## 2026-12-06 RFC-660 引用检查、定时任务载荷与授权读改经 owner（In Progress：`45a816527` 的 CI 红两格已归因为本 RFC 并修复，待修复提交的 CI；`design/RFC-660-reference-checks-batch7/`）
+## 2026-12-06 RFC-660 引用检查、定时任务载荷与授权读改经 owner（Done；`7e61b562f`；`design/RFC-660-reference-checks-batch7/`）
 
 - **来由**：RFC-294 S17 第七批（分批表见 RFC-654 design 附录 A）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
 - **范围**（design §0）：resource-catalog 与 source-control 读写 integration 的 `scheduledTasks`（5 条：引用检查与启动载荷改写）、source-control 读 memory 的 `memories`
@@ -28,6 +31,7 @@
   shard 2 `rfc502` 两例（端口文件新增 `DevelopmentToolGrantees` 不在精确名单里）。shard 2 的日志被 CI runner 截断、没有 `(fail)` 行：按 CI 的分片规划重建 267 个文件的
   单元、以种子 61152 本机复现。修复：两处登记补上；三个 CI runner 失败时不再 `process.exit`（改设 `process.exitCode`，新用例 `ci-runner-exit-keeps-unit-output` 锁住）；
   本地选集补“提到改动路径的用例”与“扫源码树的用例”两类；`docs/dev-gotchas.md` 记两条。
+- **CI**：exact SHA 主 CI run 47653613147 第 2 次尝试全绿：第 1 次的迁移分片 8/8 在 20 分钟作业时限处被取消（日志无法下载），该分片与父提交 `45a816527` 跑的用例与生产代码相同、在那里 7.6 分钟通过，本提交只改了 core 层用例、CI runner 的退出路径与文档，归为环境性并只重跑该作业；实现提交 `45a816527` 的 run 47651674605 红两格均为本 RFC 引起，已在本提交修复（design §9）。RFC-660 Done；S17 第七批完成。
 - **接手须知**：其后按 2026-12-06 对账的顺序先做 W9-C；S19（RFC-661，已起草未登记）在本 RFC 推送后实施。
 ## 2026-12-06 RFC-659 其他模块读账户表改经 identity-access（Done；`483867979`；`design/RFC-659-account-directory-reads-batch6/`）
 

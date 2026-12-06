@@ -2,8 +2,8 @@
 //
 // Each of the twelve (table, file) pairs below used to read or write the other context's table directly; RFC-654
 // routes them through the owner's ports (design §0). This guard:
-//   · keeps them out of the table-ownership crossing set and out of the module ledger (the rfc317 gate's INITIAL_DEBT
-//     still holds their hashes, so "a closed key does not come back" is asserted here, key by key);
+//   · keeps them out of the table-ownership crossing set and out of the module ledger (key by key; since RFC-661 the
+//     rfc317 gate's INITIAL_DEBT no longer holds their hashes either);
 //   · keeps the gate's single module ledger (the in-test T41 entries were folded into the JSON);
 //   · locks the wiring that replaced them (order of the deletion steps, the boot step's participant, the port record
 //     being required at construction);

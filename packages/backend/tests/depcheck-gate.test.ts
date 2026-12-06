@@ -501,6 +501,33 @@ describe('RFC-376 G1 dependency rule paths', () => {
       'packages/backend/src/platform/websocket/probe.ts',
       'packages/backend/src/db/schema.ts',
     ],
+    // RFC-661 (RFC-294 S19): the inbound adapters that replaced routes/, platform/http and server.ts, into the
+    // persistence surface as well as src/db/.
+    [
+      'no-routes-to-db',
+      'packages/backend/src/modules/probe/inbound/http/routes.ts',
+      'packages/backend/src/platform/persistence/sessionTables.ts',
+    ],
+    [
+      'no-routes-to-db',
+      'packages/backend/src/modules/probe/inbound/http/routes.ts',
+      'packages/backend/src/modules/probe/infrastructure/persistence/schema.ts',
+    ],
+    [
+      'no-transport-to-db',
+      'packages/backend/src/platform/http/probe.ts',
+      'packages/backend/src/platform/persistence/schema/tables.ts',
+    ],
+    [
+      'no-transport-to-db',
+      'packages/backend/src/server.ts',
+      'packages/backend/src/bootstrap/persistenceSchema.ts',
+    ],
+    [
+      'no-transport-to-db',
+      'packages/backend/src/platform/mcp/probe.ts',
+      'packages/backend/src/platform/content/composition/schema.ts',
+    ],
     [
       'no-util-to-upper',
       'packages/backend/src/util/probe.ts',
@@ -542,6 +569,26 @@ describe('RFC-376 G1 dependency rule paths', () => {
         expect(text).toContain("dependencyTypesNot: ['type-only']")
     },
   )
+  // RFC-661: the persistence-surface alternative does not swallow its mechanisms or other directories.
+  test('route and transport rules reject persistence mechanisms and non-transport directories', () => {
+    const pattern = (name: string, side: 'from' | 'to') =>
+      new RegExp(new RegExp(`${side}:\\s*\\{\\s*path:\\s*'([^']+)'`).exec(block(name))![1]!)
+    for (const name of ['no-routes-to-db', 'no-transport-to-db'])
+      for (const target of [
+        'packages/backend/src/platform/persistence/persistenceDb.ts',
+        'packages/backend/src/platform/persistence/schema/canonical.ts',
+        'packages/backend/src/platform/persistence/migration/run/types.ts',
+        'packages/backend/src/modules/probe/infrastructure/store.ts',
+      ])
+        expect([name, target, pattern(name, 'to').test(target)]).toEqual([name, target, false])
+    for (const source of [
+      'packages/backend/src/platform/events/probe.ts',
+      'packages/backend/src/serverless.ts',
+      'packages/backend/src/modules/probe/application/probe.ts',
+    ])
+      for (const name of ['no-routes-to-db', 'no-transport-to-db'])
+        expect([name, source, pattern(name, 'from').test(source)]).toEqual([name, source, false])
+  })
   test('cycle gate excludes erased type-only closure', () => {
     expect(block('no-circular')).toContain(
       "circular: true, viaOnly: { dependencyTypesNot: ['type-only'] }",

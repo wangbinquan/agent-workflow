@@ -6,7 +6,7 @@
 // (`createTaskMembershipSeedParticipantInTx`) and the recovery's member rows to RFC-654's `TaskMembershipFactsPort`;
 // task-execution declares the ports (`application/ports/taskMemberAdmission.ts`) and bootstrap binds them. This guard:
 //   · keeps the nine (table, file) keys out of the crossing set and the module ledger, and the consumers free of both
-//     tables (the rfc317 gate's INITIAL_DEBT still holds their hashes);
+//     tables (since RFC-661 the rfc317 gate's INITIAL_DEBT no longer holds their hashes either);
 //   · locks the wiring: every new dependency is required, bootstrap hands the owners' factories, each consumer binds
 //     them to the handle it held before (the launches' transaction; fusion and recovery the root handle);
 //   · proves on both providers that the owner implementations do what the removed statements did (inlined below as the

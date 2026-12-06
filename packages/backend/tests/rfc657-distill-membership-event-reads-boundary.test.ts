@@ -7,7 +7,7 @@
 // dependency-free collaboration read (`createTaskMembershipProbe`, bound by bootstrap into integration's
 // `WebhookDeliveryTaskMembership`) and the event read into the platform (`listCommittedEventPayloadsSince`). This guard:
 //   · keeps the seven (table, file) keys out of the crossing set and out of the module ledger, and the consumer files
-//     free of the tables (the rfc317 gate's INITIAL_DEBT still holds their hashes);
+//     free of the tables (since RFC-661 the rfc317 gate's INITIAL_DEBT no longer holds their hashes either);
 //   · locks the wiring: the new dependencies are required, bootstrap hands the owners' implementations, the stores and
 //     the delivery detail delegate, the projection passes the same filter, and integration and collaboration import none
 //     of each other;

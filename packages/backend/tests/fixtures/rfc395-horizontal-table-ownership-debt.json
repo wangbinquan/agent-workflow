@@ -9,7 +9,7 @@
       "tableId": "maintenance_runs",
       "kind": "other",
       "why": "维护运行记录属于 system-operations；平台 worker 与适配器共用该 store，直接迁入模块会新增平台反向边。",
-      "removeWhen": "RFC-395 T11 maintenanceRunStore 边界任务：由 system-operations 装配维护运行 store，平台仅接收端口。"
+      "removeWhen": "RFC-294 S17 第 9 批（维护状态存储）：维护运行记录的读写改经 system-operations 的 owner 端口，移除此站点。"
     },
     {
       "table": "maintenanceState",
@@ -18,7 +18,7 @@
       "tableId": "maintenance_state",
       "kind": "other",
       "why": "维护水位虽然可重建，表仍由 system-operations 拥有；平台归档和迁移调用者直接依赖此存储，不能按名字视为平台自有表。",
-      "removeWhen": "RFC-395 T11 maintenanceState 边界任务：把维护水位存储绑定移入 system-operations，平台通过注入端口访问。"
+      "removeWhen": "RFC-294 S17 第 9 批（维护状态存储）：维护水位的读写改经 system-operations 的 owner 端口，移除此站点。"
     }
   ]
 }

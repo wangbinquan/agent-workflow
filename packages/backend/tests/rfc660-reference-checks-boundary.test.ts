@@ -5,8 +5,10 @@
 // writes resource-catalog's `resource_grants`. RFC-660 moves every statement to its owner (integration
 // `scheduledTaskReferenceFacts` / `configuredCodeHostConnectionRows`, memory `repositoryGroupMemoryFacts`, resource-catalog
 // `foreignResourceGrantRows`); each consumer declares its own port and bootstrap binds the factory. This guard:
-//   · keeps the ten (table, file) keys out of the crossing set and the module ledger (one corpus scan for the negative
-//     control: the ten references put back, an owner file copied into a consumer, the removed group subquery in memory);
+//   · keeps the ten (table, file) keys out of the module ledger — the rfc317 gate equates the live crossings with the
+//     ledger and its opening snapshot with the ledger (RFC-661), so they are not live anywhere — and runs the negative
+//     control on the changed files alone (the ten references put back, an owner file copied into a consumer, the removed
+//     group subquery in memory; RFC-661: no corpus scan of its own);
 //   · locks the wiring: every new dependency is required, bootstrap hands the owner factory, each consumer binds the handle
 //     it held before (the catalog / store / ACL / repository transactions for the in-transaction statements);
 //   · proves on both providers that the owners do what the removed statements did (inlined below as the oracle): same
@@ -17,10 +19,14 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, test } from 'bun:test'
 import { and, count, eq, inArray, or, sql } from 'drizzle-orm'
-import moduleDebt from './fixtures/rfc395-module-table-ownership-debt.json'
-import { packageSrcUnits, sourceUnit, tableOwnershipCrossings } from './architecture/census'
-import { referencedPersistenceTables } from './architecture/tableOwnership'
-import { persistenceSchema } from '@/bootstrap/persistenceSchema'
+import { sourceUnit } from './architecture/census'
+import {
+  crossingKey as key,
+  crossingsIn as crossings,
+  moduleUnit,
+  MODULE_LEDGER_KEYS as ledgerKeys,
+  referencedTables,
+} from './helpers/closedTableCrossings'
 import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { createScheduledTaskReferenceFacts } from '@/modules/integration/infrastructure/scheduledTaskReferenceFacts'
 import { createConfiguredCodeHostConnectionRows } from '@/modules/integration/infrastructure/configuredCodeHostConnectionRows'
@@ -81,32 +87,8 @@ const OWNER_FILES = [
   ['memories', 'memory/infrastructure/repositoryGroupMemoryFacts.ts'],
   ['resourceGrants', 'resource-catalog/infrastructure/foreignResourceGrantRows.ts'],
 ] as const
-const key = (entry: { readonly table: string; readonly file: string }) =>
-  `${entry.table}|${entry.file}`
 const BATCH_KEYS = BATCH.map(([table, file]) => key({ table, file }))
-
-const TABLES = persistenceSchema.tables.map((table) => table.schemaSymbol)
-const OWNERS = Object.fromEntries(
-  persistenceSchema.tables.map((table) => [table.schemaSymbol, table.owner]),
-)
-const TABLE_IDS = Object.fromEntries(
-  persistenceSchema.tables.map((table) => [table.schemaSymbol, table.id]),
-)
-const units = packageSrcUnits(REPO_ROOT, 'backend')
-const crossings = (corpus: typeof units) =>
-  tableOwnershipCrossings({
-    units: corpus,
-    tables: TABLES,
-    owners: OWNERS,
-    tableIds: TABLE_IDS,
-  }).map(key)
 const read = (rel: string) => readFileSync(resolve(REPO_ROOT, SRC, rel), 'utf8')
-const unitAt = (path: string) => {
-  const unit = units.find((candidate) => candidate.path === path)
-  expect([path, unit === undefined]).toEqual([path, false])
-  return unit!
-}
-const ledgerKeys = new Set(moduleDebt.entries.map(key))
 
 // Compile-time: every new dependency is required (an optional one would compile at a construction site that forgot it
 // and fail only when a delete, a sealing or an ACL write first reaches for it). Effective under `bun run typecheck`.
@@ -146,46 +128,32 @@ const REQUIRED: readonly 'required'[] = [
 ]
 
 describe('RFC-660 — the ten crossings stay closed', () => {
-  test('corpus floor: the scan really reads the backend sources', () => {
-    expect(units.length).toBeGreaterThanOrEqual(701)
-  })
-
-  test('none of the ten pairs is a live crossing or in the ledger; the consumers reference none of the four tables', () => {
-    const live = new Set(crossings(units))
-    expect(BATCH_KEYS.filter((pair) => live.has(pair))).toEqual([])
+  // RFC-661: not a live crossing anywhere follows from the rfc317 gate (live crossings = ledger = opening snapshot).
+  test('none of the ten pairs is in the ledger; the consumers reference none of the four tables', () => {
     expect(BATCH_KEYS.filter((pair) => ledgerKeys.has(pair))).toEqual([])
     for (const [table, file] of BATCH)
-      expect([
-        file,
-        referencedPersistenceTables(unitAt(`${MODULES}${file}`), persistenceSchema.tables).includes(
-          table,
-        ),
-      ]).toEqual([file, false])
+      expect([file, referencedTables(moduleUnit(file)).includes(table)]).toEqual([file, false])
     // Positive control: each owner file references its own table and crosses nothing; the memory owner does not read
     // source-control's group table (the removed `IN (SELECT id FROM repo_groups)` stayed behind as a declared difference).
     for (const [table, file] of OWNER_FILES) {
-      const tables = referencedPersistenceTables(
-        unitAt(`${MODULES}${file}`),
-        persistenceSchema.tables,
-      )
-      expect([file, tables]).toEqual([file, [table]])
-      expect([...live].filter((pair) => pair.endsWith(`|${file}`))).toEqual([])
+      const unit = moduleUnit(file)
+      expect([file, referencedTables(unit)]).toEqual([file, [table]])
+      expect([file, crossings([unit])]).toEqual([file, []])
     }
   })
 
-  test('negative control, one scan: the ten references put back, an owner copied, the group subquery in memory', () => {
+  test('negative control on the changed files: the ten references put back, an owner copied, the group subquery in memory', () => {
     const probes = new Map<string, string>()
     for (const [table, file] of BATCH)
       probes.set(
         file,
         `${probes.get(file) ?? ''}\nimport { ${table} as rfc660${table} } from '@/db/schema'\nexport const rfc660Probe${table} = rfc660${table}`,
       )
-    const corpus = units.map((unit) => {
-      const file = unit.path.slice(MODULES.length)
-      const probe = probes.get(file)
-      return probe === undefined ? unit : sourceUnit(unit.path, unit.text + probe)
+    const corpus = [...probes].map(([file, probe]) => {
+      const unit = moduleUnit(file)
+      return sourceUnit(unit.path, unit.text + probe)
     })
-    const copy = unitAt(`${MODULES}memory/infrastructure/repositoryGroupMemoryFacts.ts`)
+    const copy = moduleUnit('memory/infrastructure/repositoryGroupMemoryFacts.ts')
     corpus.push(
       sourceUnit(`${MODULES}source-control/infrastructure/rfc660Copy.ts`, copy.text),
       sourceUnit(

@@ -2,7 +2,8 @@
 //
 // 锁四件事：
 // ① 全部模块 `public/operations` 的导出逐名入账，按类分：描述合同（OperationCatalog 的 descriptor 接口与别名）、描述工厂、句柄合同（入站绑定
-//    取用的操作接口、视图、输入与 schema）、带后继的旧债（遗留实现在用的仓储构件）。新导出不在清单、或清单里的名字不再导出，都红。
+//    取用的操作接口、视图、输入与 schema）。新导出不在清单、或清单里的名字不再导出，都红。原有的第四类“带后继的旧债”在 S14 清零后由
+//    RFC-661（RFC-294 S19；review-2026-12-06 F33）撤掉：类只剩这三类，清单出现别的类（含 `debt`）在类型检查与运行时都红。
 // ② 判据（`rfc294Gates.ts` 的 `publicSurfaceViolations`）：`public/operations` 里取 `@/platform/operations/contracts` 的合同类型不计偏差、
 //    但它的类型实参照查；用平台的 `define*Operation` 构造描述的函数跳过；其余导出照常检查；别的 public 入口里合同类型仍按原规则计。
 //    各有 fixture 与负对照（同名的本地函数、不调构造器的函数）。
@@ -65,11 +66,20 @@ function exportedNames(path: string, text: string): string[] {
   return [...new Set(names)].sort()
 }
 
-type Kind = 'descriptor contract' | 'descriptor factory' | 'handle contract' | 'debt'
+// RFC-661 (RFC-294 S19; review-2026-12-06 F33): `debt` (with its `successor`) is no longer a kind — S14 cleared the last
+// one, and design §3 rule 11 allows only descriptors and their handle contracts here.
+const KINDS = ['descriptor contract', 'descriptor factory', 'handle contract'] as const
+type Kind = (typeof KINDS)[number]
 interface ModuleLedger {
   readonly entries: Readonly<Partial<Record<Kind, readonly string[]>>>
-  /** Why a `debt` entry is still here and what clears it. */
-  readonly successor?: string
+}
+/** RFC-661: the kinds a ledger uses that are not one of `KINDS` (the type rejects them; a cast would not). */
+function unknownKinds(ledger: Readonly<Record<string, ModuleLedger>>): string[] {
+  return Object.entries(ledger).flatMap(([module, entry]) =>
+    Object.keys(entry.entries)
+      .filter((kind) => !(KINDS as readonly string[]).includes(kind))
+      .map((kind) => `${module}: ${kind}`),
+  )
 }
 
 /** design §3.2: every export of every `public/operations` entry, by class. */
@@ -117,15 +127,23 @@ describe('RFC-552 —— public/operations 的导出逐名入账（design §3.2�
     expect(modules).toEqual(Object.keys(LEDGER).sort())
   })
 
-  test('每个入口的导出与清单逐名相等；旧债都写明后继', () => {
+  test('每个入口的导出与清单逐名相等', () => {
     for (const [module, ledger] of Object.entries(LEDGER)) {
       const path = `modules/${module}/public/operations.ts`
       const listed = Object.values(ledger.entries).flat().sort()
       expect([module, exportedNames(path, read(path))]).toEqual([module, listed])
       expect(new Set(listed).size).toBe(listed.length)
-      if ((ledger.entries.debt ?? []).length > 0)
-        expect([module, (ledger.successor ?? '').length > 20]).toEqual([module, true])
     }
+  })
+
+  test('RFC-661: no ledger uses a kind outside the three (an old-debt entry cannot come back)', () => {
+    expect(unknownKinds(LEDGER)).toEqual([])
+    // Negative control: a repository export listed as `debt`, which the type no longer accepts.
+    const withDebt = {
+      ...LEDGER,
+      probe: { entries: { debt: ['ProbeRepository'] } } as unknown as ModuleLedger,
+    }
+    expect(unknownKinds(withDebt)).toEqual(['probe: debt'])
   })
 })
 

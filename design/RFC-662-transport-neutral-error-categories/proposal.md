@@ -1,20 +1,24 @@
 # RFC-662 错误去 HTTP 状态：DomainError 带传输无关的类别，HTTP 状态由入站适配器的唯一映射表给出（RFC-294 W9-C 第一步）
 
-- **状态**：Draft（2026-12-06）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，
+- **状态**：In Progress（2026-12-06：设计门已过、按其修订）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，
   取舍由本会话裁定（design §0），可推翻；设计门与实现门由本会话派生的只读 subagent 执行，只审功能。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) plan §4.6 W9-C（2026-12-04 写成结构规则的退出门前三条）；
   顺序见 plan §5 的 2026-12-06 补充（RFC-660 之后先做 W9-C）。W9-C 的另一半——`CommandContext` 由入站适配器创建、写进 task / node 的事件与日志——另立 RFC。
 
-## 1. 背景（HEAD `b5a9113ee` 实测）
+## 1. 背景（HEAD `b5a9113ee` 实测，`45a816527` 上计数不变）
 
 - `platform/errors/domainErrors.ts` 取 Hono 的 `ContentfulStatusCode` 类型，`DomainError` 带 HTTP 状态码（第三个构造参数，默认 400）；同一文件还放着 Hono 的
   `errorHandler`。domain / application 由此经 platform 间接依赖 Hono，分层门只看直接 import，看不到。
 - `new DomainError(` 163 处全部显式传了状态：400 ×17、409 ×36、410 ×19、413 ×6、415 ×2、416 ×2、422 ×1、429 ×1、500 ×62、502 ×4、503 ×4、504 ×1，另 8 处经变量或条件
-  （转交另一个错误的 `status`、CrewStation 工作区助手协议的 `status`、统计读 worker 事件的 `status`、定价路由按码二选一）。状态固定的子类（`ValidationError`、`ConflictError`、
-  `NotFoundError`、`ForbiddenError`、`UnauthorizedError`、`GoneError` 等）在约 2,160 处构造，另有约 20 个模块内子类。
+  ——真正转交另一个 `DomainError` 的只有 3 处（`repositoryMirrors.ts:44`、`workspaceMaterializer.ts:514`、`launchUploads.ts:68`），其余是格式边界（CrewStation 工作区助手的线上
+  `status`、**持久化的仓库准备回执**、统计读 worker 事件、CrewStation 事件端口结果）与定价路由的条件二选一。`DomainError` 一族共 32 个类（`platform/errors` 内 8 个、其余 24 个），
+  子类在 2,311 处构造（`ValidationError` 981、`ConflictError` 612、`NotFoundError` 472、`TaskExecutionError` 99 …）。
 - HTTP 状态的映射有两份：`DomainError.status` 直出，以及 `errorHandler` 里给 identity-access 的 `UserAccessError` 用的 `kind → status` 表（identity-access 为了不带 HTTP 类型
   自己用了 kind）。`IllegalNodeRunTransition` 在处理器里写死 422。
-- 读 `status` 的业务代码：`workspace-insight` 的结构 diff 两处判 `status === 410`；转交 `status` 的 8 处；MCP 工具描述从 `new ConflictError(…).status` 取状态（`platform/mcp/tools.ts:703`）。
+- 读 `status` 的业务代码：`workspace-insight` 的结构 diff 两处判 `status === 410`；上面的转交与边界；`platform/operations/invoke.ts:22-52` 的 `declaredErrorCode`（结构化读
+  `status`、typecheck 看不到，决定操作目录 `publicErrors` 的判定，REST、MCP 与 CLI 都经过它）；`gitRepository.ts:1163-1170` 把内层错误的 `status` 写进外层 500 的
+  `details.cause`（属线上 JSON）；`fileRepositoryPreparationEffects.ts:85-99` 把 `status` 写进准备日志的 `diagnostics_json`（持久化）。MCP 工具描述里的「409」是字面量，
+  由 `tests/rfc329-mcp-dead-paths.test.ts:180` 以 `new ConflictError(…).status` 钉住。
 - REST 与 MCP 走同一个处理器：MCP 工具经 bound operation invoker 调操作，失败由同一个 `errorHandler` 渲染（`platform/operations/boundOperationInvoker.ts:174`）。
 - RFC-294 W0-R 已有一套传输无关的类别 `AppErrorCategory`（7 个，`platform/errors/publicError.ts`），操作目录的 `publicErrors` 允许清单在用。
 
@@ -24,9 +28,12 @@
   覆盖今天用到的每个状态。
 - **G2**：HTTP 状态只由一张表给出——`platform/http` 里的 `HTTP_STATUS_BY_CATEGORY`（Hono `errorHandler` 随之迁到入站侧）；`UserAccessError` 与 `IllegalNodeRunTransition` 也经这张表，
   `src/` 里不再有第二张类别 / kind → 状态表。
-- **G3**：跨进程边界：CrewStation 工作区助手协议的线上 `status` 字段不变（助手与控制面可能版本不同），由协议适配器在边界两头换算；统计读 worker（同进程 worker）的事件改带类别。
+- **G3**：跨边界的格式不变：CrewStation 工作区助手协议的线上 `status`（助手与控制面可能版本不同）、**持久化的仓库准备回执**（`workspaceReceiptSchema` 要求 `status`，
+  升级中的准备与 `git revert` 回滚都会读到另一版本写的行）、`working-branch-attach-cleanup-incomplete` 的 `details.cause.status`——写入用 `httpStatusOf`、读出用由唯一的表派生的
+  `categoryOfHttpStatus`。不跨版本的改带类别：统计读 worker（同二进制同进程）的事件、`CrewStationEventError`（不是协议）与 integration 的两个端口类型（不落库）。
 - **G4**：REST 与 MCP 对外的错误 JSON 与状态码逐个不变：从 HEAD 源码冻结每个错误码的状态集合作预言，切换后逐码比对。
-- **G5**：读 `status` 的业务代码改读类别。
+- **G5**：读 `status` 的业务代码改读类别（design §0 第 5 条列全；typecheck 只列得出带类型的读者，结构化读者与用例里的运行时断言另列）；`declaredErrorCode` 改按类别查表，
+  逐个等于 HEAD 按状态的结果。
 
 ## 3. 非目标
 
@@ -35,8 +42,9 @@
 
 ## 4. 能力影响清单
 
-无能力收缩。线上行为只有一处声明的差异：CrewStation 助手回报了一个不在映射表里的状态（本仓任何版本都不产生）时，控制面按状态段落到兜底类别
-（4xx → 请求无效、5xx → 内部错误），对外状态随之为 400 / 500，而不是原样转出。
+无能力收缩。线上行为只有一处声明的差异：CrewStation 助手回报了一个不在映射表里的状态时，控制面按状态段落到兜底类别（4xx → 请求无效、5xx → 内部错误），
+对外状态随之为 400 / 500，而不是原样转出——本仓 HEAD 与 v0.18.18、v0.19.0、v0.20.1 产生的状态全集相同且都在表里，所以实际不会发生。准备回执与 500 details 的 `status`
+字段原样保留，无落库格式变化。
 
 ## 5. 用户可见变化
 
@@ -45,7 +53,10 @@
 ## 6. 验收标准
 
 - **AC-1**：`platform/errors` 不 import `hono`，`DomainError` 没有 `status` 成员——各有会红的负对照。
-- **AC-2**：`src/` 只有一张类别 → HTTP 状态表；再加一张（或在入站之外按类别 / kind 写状态）门会红。
-- **AC-3**：HEAD 冻结的“错误码 → 状态集合”预言（从 HEAD 源码的字面量与子类提取，不由新表生成）与切换后逐码相等；改一处类别门会红。
-- **AC-4**：CrewStation 助手协议对每个类别往返不变，兜底一条钉住；统计读 worker 的错误状态与切换前相同。
+- **AC-2**：`src/` 只有一张类别 → HTTP 状态表（`platform/http/errorStatus.ts`）。“表”的判据：键是类别（或 identity-access 的 kind）、值是 100～599 字面量的对象；
+  `switch` 类别 / kind 返回状态字面量；按类别的条件表达式。`categoryOfHttpStatus` 由这张表派生、不另写反查；`httpStatusOf` / `categoryOfHttpStatus` / `errorHandler` 的读者是精确清单。
+  入站适配器自有的结果词汇（如 `webhookIngressRoutes.ts:86-99` 按 `outcome.kind` 回 404 / 429 / 413）不在此列。再加一张表门会红。
+- **AC-3**：HEAD 冻结的“错误码 → {状态: 构造点数}”预言（多重集；从 HEAD 源码的字面量与子类提取，不由新表生成）与切换后逐码相等；非字面量码按“类名 | 码表达式文本”登记、
+  转交站点同样按键计数，都不用文件:行号。改任一构造点的类别门会红（含同码多状态里少数的那一处）。生命周期：后继 RFC 增删既有码的构造点或删码时同一提交更新计数，新码不比对。
+- **AC-4**：CrewStation 助手协议与持久化准备回执对每个类别往返不变，兜底一条钉住；统计读 worker 的错误状态与切换前相同；`declaredErrorCode` 对 16 个类别的结果与 HEAD 逐个相同。
 - **AC-5**：推送后 exact SHA 的 GitHub Actions 全绿；环境性红格逐格归因。

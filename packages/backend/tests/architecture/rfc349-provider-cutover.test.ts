@@ -67,7 +67,14 @@ function isBusinessOrTransport(unit: SourceUnit): boolean {
   const location = moduleLocation(unit.path)
   if (location !== null) {
     const layer = location.rest.split('/')[0]
-    return layer === 'application' || layer === 'domain' || layer === 'engine' || layer === 'public'
+    // RFC-661 (review-2026-12-06 F32 class): module inbound adapters are today's transports (`routes/` was emptied by RFC-641).
+    return (
+      layer === 'application' ||
+      layer === 'domain' ||
+      layer === 'engine' ||
+      layer === 'public' ||
+      layer === 'inbound'
+    )
   }
   // `auth` predates the bounded-context module layout. Its provider adapters
   // and root composition are infrastructure even though the directory itself
@@ -76,9 +83,12 @@ function isBusinessOrTransport(unit: SourceUnit): boolean {
   // are exempt from the transport rule.
   if (/\/src\/auth\/infrastructure\//.test(unit.path)) return false
   if (/\/src\/auth\/composition\.ts$/.test(unit.path)) return false
-  // RFC-644: the MCP transport moved into platform/mcp; it stays a transport for this rule.
-  return /\/src\/(?:auth|mcp|platform\/mcp|platform\/websocket|routes|services|ws)\//.test(
-    unit.path,
+  // RFC-644: the MCP transport moved into platform/mcp; it stays a transport for this rule. RFC-661: `platform/http` and
+  // `server.ts` are transports too; `mcp`, `routes`, `services` and `ws` no longer exist and stay as tombstones.
+  return (
+    /\/src\/(?:auth|mcp|platform\/http|platform\/mcp|platform\/websocket|routes|services|ws)\//.test(
+      unit.path,
+    ) || /\/src\/server\.ts$/.test(unit.path)
   )
 }
 
@@ -269,6 +279,26 @@ describe('RFC-349 provider cutover', () => {
     const violations = units.flatMap(databaseMechanismDependencies).sort()
 
     expect(violations).toEqual([])
+  })
+
+  test("negative fixture (RFC-661): today's transports — module inbound, platform/http, server.ts — are covered", () => {
+    for (const path of [
+      'packages/backend/src/modules/orders/inbound/http/orderRoutes.ts',
+      'packages/backend/src/platform/http/orders.ts',
+      'packages/backend/src/server.ts',
+    ]) {
+      expect(
+        databaseMechanismDependencies(sourceUnit(path, "import { client } from '@/db/client'")),
+      ).toEqual([`${path} -> @/db/client :: static-import:value`])
+    }
+    expect(
+      databaseMechanismDependencies(
+        sourceUnit(
+          'packages/backend/src/modules/orders/infrastructure/orderStore.ts',
+          "import { client } from '@/db/client'",
+        ),
+      ),
+    ).toEqual([])
   })
 
   test('negative fixture: every DB import syntax is rejected outside infrastructure', () => {

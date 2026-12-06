@@ -243,6 +243,7 @@
 | S17 第五批 | [RFC-658](../RFC-658-launch-members-active-users-batch5/proposal.md) | 启动时的成员种子与活跃用户校验改经 owner：identity-access 的按句柄活跃用户读（系统用户算活跃，事务里调用就交事务句柄）、collaboration 的事务内成员参与者（启动 `seed`、任务房 `addCollaborators`）、恢复读成员用 RFC-654 的成员端口；`TaskExecutionPersistenceDependencies.activeUsers` 必填，两个生产根经 closure 交入 | `rfc658-launch-members-active-users-boundary`（扫描与一次扫描的负对照、11 条必填断言与锚定接线锁、双引擎对拍原语句、卡住任务判定与融合端到端，已登记 guard-manifest）；全仓：`rfc317-table-ownership`（模块 JSON 账本 80 → 71） |
 | S17 第六批 | [RFC-659](../RFC-659-account-directory-reads-batch6/proposal.md) | 其他模块读账户表改经 identity-access：identity-access 的按句柄账户读 `createAccountDirectoryReads`（与 RFC-658 的活跃用户读并列），collaboration / integration / memory / resource-catalog 各声明窄端口、经 provider core 交入；评审人联表拆成两条；删两个没有调用方的函数 | `rfc659-account-directory-reads-boundary`（扫描与一次扫描的负对照、17 条必填断言与锚定接线锁、双引擎对拍原语句、替身工厂断言五种既有用例漏掉的读，已登记 guard-manifest）；全仓：`rfc317-table-ownership`（模块 JSON 账本 71 → 59）、rfc629（RFC-653 转交上限不变） |
 | — | **2026-12-06 对账**（[review-2026-12-06](./review-2026-12-06.md)） | 以下为其后关闭的后继：plan §0 第 10 条按这一行之后的行数计 | — |
+| S17 第七批 | [RFC-660](../RFC-660-reference-checks-batch7/proposal.md) | 引用检查、定时任务载荷与授权读改经 owner 的读写参与者：integration 的定时任务引用 / 载荷改写 / 停用与代码托管连接行，memory 的仓库组作用域记忆计数与归档，resource-catalog 的授权读与事务内替换；总览计数拆开、组记忆计数不拆（两处声明的差异）；source-control 七个根经 `bootstrap/repositoryWorkspacePorts.ts` | `rfc660-reference-checks-boundary`（扫描与一次扫描的负对照、必填断言与锚定接线锁、双引擎对拍原语句、写随调用方事务回滚，已登记 guard-manifest）；全仓：`rfc317-table-ownership`（模块 JSON 账本 59 → 49）、rfc629（RFC-653 转交上限不变） |
 
 2026-12-04 对账补登最后 13 行（[review-2026-12-04](./review-2026-12-04.md) F20）：RFC-476～478、544、546 与 RFC-571 起的后继此前只记在各自三件套与 `STATE.md`，按族补齐；此后每个后继收口时追加一行（§0 第 11 条）。
 
@@ -931,6 +932,7 @@ PostgreSQL 事务的 owner-native 合同迁入 resource-catalog 的 application 
 > 第四批 [RFC-657](../RFC-657-distill-membership-event-reads-batch4/proposal.md)（Done，2026-12-05，`cc1c1a886`）——蒸馏来源、成员探查与已提交事件读 7 条清偿，门的集合 87 → 80。
 > 第五批 [RFC-658](../RFC-658-launch-members-active-users-batch5/proposal.md)（Done，2026-12-05，`a3bb78bde`）——启动成员种子与活跃用户校验 9 条清偿，门的集合 80 → 71。
 > 第六批 [RFC-659](../RFC-659-account-directory-reads-batch6/proposal.md)（Done，2026-12-06，`483867979`）——其他模块读账户表 12 条清偿，门的集合 71 → 59。
+> 第七批 [RFC-660](../RFC-660-reference-checks-batch7/proposal.md)（Done，2026-12-06，`7e61b562f`）——引用检查、定时任务载荷与授权读写 10 条清偿，门的集合 61 → 51（模块 59 → 49）。
 
 > 2026-12-06 对账修订（[review-2026-12-06](./review-2026-12-06.md) F27、F31、R22）：12-04 的基线应为模块 126 条（含当时写在用例里的 10 条）+ 横向 11 条 = 137 条，今天 59 + 2 = 61；
 > 59 是下限（`ACL_TABLES` 名册的动态取用门看不到，退出门已补）。余下 59 条的 `removeWhen` 仍多指已完结的 RFC-395 T11，由 S19 一次改指各自批次；收门所需的读模型登记机制在
@@ -943,6 +945,10 @@ PostgreSQL 事务的 owner-native 合同迁入 resource-catalog 的 application 
 - **做法**：按表的 owner 族成批。
   - 改为 owner 提供的业务查询或 tx-bound participant，由消费方的端口经 bootstrap 交入；
   - 确属联合投影的，改为读模型 adapter 并按 design §12 登记。
+  - 每批清偿时同批删掉账本条目与门里开账快照的哈希；某个后继的最后一条清掉时，同批从门的开放后继词表删掉它（RFC-661）。增加哈希（例如 owner 订正
+    新生跨越）要在该批 RFC 里写明理由。
+  - 各批专属锁不再取全仓语料：断言批次键不在账本、改动文件逐个不引用那几张表、owner 文件不越界，负对照只在改动文件上跑
+    （`tests/helpers/closedTableCrossings.ts`，RFC-661）。
 - **分工**：
   - 横向目录里 `auth/` 的 9 条随 S14 迁入 identity-access 自然消失；
   - S14、S15 各自清偿所触及的条目；

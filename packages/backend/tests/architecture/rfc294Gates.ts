@@ -547,6 +547,156 @@ const EFFECT_IMPORT =
   /^(?:(?:node:)?(?:fs(?:\/promises)?|child_process|net|http|https|http2|dgram|tls|dns(?:\/promises)?|worker_threads|cluster)|bun:sqlite)$/
 const FS_PROCESS = /^(?:node:)?(?:fs(?:\/promises)?|child_process)$/
 const DB_IMPORT = /^(?:drizzle-orm(?:\/|$)|bun:sqlite$)|^packages\/backend\/src\/db(?:\/|\.|$)/
+/** RFC-661 (RFC-294 S19): `tablesOf` is the table access entry since `src/db/schema` was deleted; a composition file must not
+ * take it by value. Composition still re-exports table definitions (`composition/schema`), so only this entry is added. */
+const SESSION_TABLES = /^packages\/backend\/src\/platform\/persistence\/sessionTables(?:\.ts)?$/
+/**
+ * RFC-661 (RFC-294 S19; review-2026-12-06 F32): the persistence surface — the files through which code obtains table
+ * objects or their row types, after `src/db/schema` was deleted (RFC-395 II-b, 2026-10-26):
+ *   · `platform/persistence/sessionTables` (`tablesOf`, `liveSchemaOf`, the `PersistenceTables` type) and
+ *     `platform/persistence/schema/tables` (`PersistenceTables`, `NativeTableSets`, `RuntimeSchemaBinding`);
+ *   · the table materializers `platform/persistence/schema/{drizzle,nativeTables}`, the frozen epoch-1 table set
+ *     `platform/persistence/migration/epoch1/tables` and `bootstrap/persistenceSchema` (every table object by name);
+ *   · the table definition files `<context>/infrastructure/persistence/<name>Schema` and their `<context>/composition/schema`
+ *     exits, modules and platform mechanisms alike.
+ * `persistenceTableExports` finds every file that exports or re-exports a table object; the gate test proves each one is
+ * matched here, is under `src/db/` (its own rules) or is a listed composition root. The two `src/db/` table re-exports
+ * (`observation`, `graphDevelopment`) are surface too, so type imports of their tables are seen (RFC-661 implementation gate).
+ * Persistence mechanisms (migration /
+ * epoch vocabulary, providers, dialect, `schema/canonical`, the `PersistenceDb` / `PersistenceTx` handle types) are not
+ * the surface.
+ */
+export const PERSISTENCE_SURFACE =
+  /^packages\/backend\/src\/(?:db\/(?:observation|graphDevelopment)|platform\/persistence\/(?:sessionTables|schema\/(?:tables|drizzle|nativeTables)|migration\/epoch1\/tables)|bootstrap\/persistenceSchema|(?:modules|platform)\/[a-z0-9-]+\/(?:infrastructure\/persistence\/[A-Za-z]*[Ss]chema|composition\/schema))(?:\.ts)?$/
+const TABLE_FACTORY = /^(?:materializeDrizzle|materializeTableSets)$/
+function exported(statement: ts.VariableStatement): boolean {
+  return (ts.getModifiers(statement) ?? []).some(
+    (modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword,
+  )
+}
+/** RFC-661: backend files (outside `src/db/`) exporting table objects, with the exported table names. */
+export function persistenceTableExports(
+  corpus: GateCorpus,
+): ReadonlyMap<string, ReadonlySet<string>> {
+  const names = new Map<string, Set<string>>()
+  const add = (path: string, name: string): boolean => {
+    const set = names.get(path) ?? new Set<string>()
+    names.set(path, set)
+    if (set.has(name)) return false
+    set.add(name)
+    return true
+  }
+  for (const unit of corpus.backend)
+    for (const statement of unit.source.statements) {
+      if (!ts.isVariableStatement(statement) || !exported(statement)) continue
+      for (const declaration of statement.declarationList.declarations) {
+        let table = false
+        if (declaration.initializer !== undefined)
+          walk(declaration.initializer, (node) => {
+            if (
+              (ts.isCallExpression(node) && TABLE_FACTORY.test(calleeName(node.expression))) ||
+              (ts.isIdentifier(node) && node.text === 'nativeTableSets')
+            )
+              table = true
+          })
+        if (!table) continue
+        if (ts.isIdentifier(declaration.name)) add(unit.path, declaration.name.text)
+        else if (ts.isObjectBindingPattern(declaration.name))
+          for (const element of declaration.name.elements)
+            if (ts.isIdentifier(element.name)) add(unit.path, element.name.text)
+      }
+    }
+  // Re-exports by name (`export { a as b } from`, `export * from`) until nothing changes.
+  const files = new Set(corpus.byPath.keys())
+  let changed = true
+  while (changed) {
+    changed = false
+    for (const unit of corpus.backend)
+      for (const statement of unit.source.statements) {
+        if (!ts.isExportDeclaration(statement) || statement.isTypeOnly) continue
+        const specifier = literal(statement.moduleSpecifier)
+        if (specifier === null) continue
+        const from = names.get(resolveImport(unit.path, specifier, files))
+        if (from === undefined || from.size === 0) continue
+        if (statement.exportClause === undefined) {
+          for (const name of from) changed = add(unit.path, name) || changed
+        } else if (ts.isNamedExports(statement.exportClause))
+          for (const element of statement.exportClause.elements)
+            if (!element.isTypeOnly && from.has((element.propertyName ?? element.name).text))
+              changed = add(unit.path, element.name.text) || changed
+      }
+  }
+  return new Map(
+    [...names]
+      .filter(([path, set]) => set.size > 0 && !path.startsWith(BACKEND_PREFIX + 'db/'))
+      .sort(([a], [b]) => a.localeCompare(b)),
+  )
+}
+/**
+ * RFC-661: sources of the report's `route-to-db` (module inbound adapters, which replaced `routes/`; the `routes/`
+ * alternative is a tombstone) and `transport-to-db` (`platform/{mcp,websocket,http}` and `server.ts`; `ws/` and `mcp/`
+ * are tombstones).
+ */
+export const INBOUND_PERSISTENCE_SOURCE =
+  /^packages\/backend\/src\/(?:routes\/|modules\/[a-z0-9-]+\/inbound\/)/
+export const TRANSPORT_PERSISTENCE_SOURCE =
+  /^packages\/backend\/src\/(?:ws\/|mcp\/|platform\/(?:mcp|websocket|http)\/|server\.ts$)/
+/**
+ * RFC-661 (implementation gate): composition roots that re-export table objects are not the persistence surface — they
+ * also export assembly functions, which `server.ts` mounts. A transport may take those functions but none of the root's
+ * table names; a namespace import, `export *`, dynamic import or `require` of such a root counts as taking them all.
+ */
+export function transportRootTableImports(corpus: GateCorpus, roots: readonly string[]): string[] {
+  const tables = persistenceTableExports(corpus)
+  const paths = new Set(corpus.byPath.keys())
+  const found: string[] = []
+  for (const unit of corpus.backend) {
+    if (!TRANSPORT_PERSISTENCE_SOURCE.test(unit.path)) continue
+    for (const statement of unit.source.statements) {
+      if (!ts.isImportDeclaration(statement) && !ts.isExportDeclaration(statement)) continue
+      const specifier = literal(statement.moduleSpecifier)
+      if (specifier === null) continue
+      const target = resolveImport(unit.path, specifier, paths)
+      if (!roots.includes(target)) continue
+      const exported = tables.get(target) ?? new Set<string>()
+      const taken: string[] = []
+      if (ts.isImportDeclaration(statement)) {
+        const bindings = statement.importClause?.namedBindings
+        if (bindings !== undefined && ts.isNamespaceImport(bindings)) taken.push('*')
+        else if (bindings !== undefined)
+          for (const element of bindings.elements)
+            taken.push((element.propertyName ?? element.name).text)
+      } else if (statement.exportClause === undefined || !ts.isNamedExports(statement.exportClause))
+        taken.push('*')
+      else
+        for (const element of statement.exportClause.elements)
+          taken.push((element.propertyName ?? element.name).text)
+      for (const name of taken)
+        if (name === '*' || exported.has(name)) found.push(`${unit.path} -> ${target} :: ${name}`)
+    }
+  }
+  for (const edge of corpus.edges)
+    if (
+      TRANSPORT_PERSISTENCE_SOURCE.test(edge.from.path) &&
+      roots.includes(edge.target) &&
+      (edge.syntax === 'dynamic-import' || edge.syntax === 'require')
+    )
+      found.push(`${edge.from.path} -> ${edge.target} :: *`)
+  return unique(found)
+}
+/** RFC-661: value edges into `src/db/` (the client handle) and any edge into the persistence surface, as file pairs. */
+export function persistencePairs(corpus: GateCorpus, source: RegExp): string[] {
+  return unique(
+    corpus.edges
+      .filter(
+        (edge) =>
+          source.test(edge.from.path) &&
+          ((edge.kind === 'value' && edge.target.startsWith(BACKEND_PREFIX + 'db/')) ||
+            PERSISTENCE_SURFACE.test(edge.target)),
+      )
+      .map((edge) => `${edge.from.path} -> ${edge.target}`),
+  )
+}
 function isApplication(path: string): boolean {
   return /^application\//.test(gateModuleLocation(path)?.rest ?? '')
 }
@@ -638,6 +788,8 @@ export type ModuleLayerRule =
   | 'application-composition-import'
   | 'inbound-db-import'
   | 'inbound-context-internal-import'
+  | 'persistence-surface-import'
+  | 'application-persistence-type-import'
 export interface ModuleLayerViolation {
   readonly rule: ModuleLayerRule
   readonly file: string
@@ -655,6 +807,7 @@ export function moduleLayerViolations(corpus: GateCorpus): ModuleLayerViolation[
       const item = { rule, file: edge.from.path, specifier: edge.specifier, edgeKind: edge.kind }
       found.set(`${rule}|${item.file}|${item.specifier}`, item)
     }
+    // `ws/` and `routes/` are gone (RFC-650, RFC-641): those two alternatives are tombstones; `db/` is live.
     if (
       layer === 'domain' &&
       (FS_PROCESS.test(edge.specifier) ||
@@ -664,11 +817,28 @@ export function moduleLayerViolations(corpus: GateCorpus): ModuleLayerViolation[
         ))
     )
       push('domain-adapter-import')
+    // Tombstone: `src/db/schema` was deleted by RFC-395 II-b (2026-10-26); RFC-661's persistence-surface rules below
+    // carry the table rule for application and engine.
     if (
       ['application', 'engine'].includes(layer ?? '') &&
       /^packages\/backend\/src\/db\/schema(?:\/|\.|$)/.test(edge.target)
     )
       push('schema-table-import')
+    // RFC-661 (RFC-294 S19): domain / engine / inbound take no persistence surface (type or value); application takes
+    // none by value, and its type uses are a separate rule so that each one is registered exactly (rfc376 KNOWN). Edges
+    // another rule of the same layer already reports are left to it: a module's `infrastructure/` (domain / application /
+    // engine: `infrastructure-import`) and, for application, its `composition/` (`application-composition-import`).
+    if (
+      ['domain', 'application', 'engine', 'inbound'].includes(layer ?? '') &&
+      PERSISTENCE_SURFACE.test(edge.target) &&
+      (layer === 'inbound' || !to?.rest.startsWith('infrastructure/')) &&
+      !(layer === 'application' && /^composition(?:\/|$)/.test(to?.rest ?? ''))
+    )
+      push(
+        layer === 'application' && edge.kind === 'type'
+          ? 'application-persistence-type-import'
+          : 'persistence-surface-import',
+      )
     if (
       ['application', 'engine', 'domain'].includes(layer ?? '') &&
       to?.rest.startsWith('infrastructure/')
@@ -744,7 +914,9 @@ export function compositionForbiddenFiles(corpus: GateCorpus): string[] {
         (corpus.imports.get(unit.path) ?? []).some(
           (edge) =>
             edge.kind === 'value' &&
-            (FS_PROCESS.test(edge.specifier) || exportsDb(edge.target, new Set())),
+            (FS_PROCESS.test(edge.specifier) ||
+              exportsDb(edge.target, new Set()) ||
+              SESSION_TABLES.test(edge.target)),
         )
       )
         return true
