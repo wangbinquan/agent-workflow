@@ -1,6 +1,6 @@
 # RFC-663 任务命令带上操作上下文：入站创建、经 command 传入、写进任务 / 节点事件与日志（RFC-294 W9-C 第二步）
 
-- **状态**：In Progress（2026-12-06：设计门已过、按其修订；实现与用例已写完，集中验证中）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，
+- **状态**：Done（2026-12-06，`3416b803`）。exact SHA 的主 CI run 47679348953 全绿（第 1 次尝试，29 个作业通过、3 个按范围跳过）。
   取舍由本会话裁定（design §0），可推翻；设计门与实现门由本会话派生的只读 subagent 执行，只审功能。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) plan §4.6 W9-C 退出门第四条；第一步为 [RFC-662](../RFC-662-transport-neutral-error-categories/proposal.md)。
 

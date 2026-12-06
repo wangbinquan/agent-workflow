@@ -7,7 +7,12 @@
   读模型登记在第 12 批前设计；顺序改为 RFC-660 之后先做 W9-C；§1.2 加对账分隔行、按其计数；W9-D 补终态；环境性红格登记 `docs/audit-backlog.md`、归属请用户指定。
 - **下一次对账**：不晚于 2026-12-20，或 §1.2 分隔行之后关闭满 20 个后继。
 
-## 2026-12-06 RFC-663 任务命令带上操作上下文（In Progress：集中验证与实现门已过，待 exact SHA 的 CI；`design/RFC-663-task-command-operation-context/`）
+## 2026-12-06 RFC-664 S17 第八批（Draft；`design/RFC-664-employee-workspace-repo-location-batch8/`）
+
+- **范围**：source-control 的 `cachedRepos`（development-automation 4 条、system-operations doctor 1 条）与 digital-employee 的工作区 / 审批 / 候选表（development-automation 6 条），
+  共 11 条；按 review-2026-12-06 R22 先判能否把代码迁回 owner。设计门进行中。
+
+## 2026-12-06 RFC-663 任务命令带上操作上下文（Done；`3416b803`；`design/RFC-663-task-command-operation-context/`）
 
 - **来由**：RFC-294 W9-C 退出门第四条（第一步 RFC-662 已完成前三条）。调研（只读 subagent）：task-execution 没有任何入站命令创建 `CommandContext`；`committed_events` 早有
   `correlation_ref` / `causation_ref` 可空列、解码器已接受，同步写入的事件填上不需改表；memory 的仓库组作用域移动是完整先例。
@@ -18,6 +23,7 @@
 - **集中验证**（design §6）：后端全量 3,320 个文件 27,934 例过、2 例由本次引起已修（rfc103 源码锁、路由新错误码的组合用例）；静态检查与 depcheck 通过。
 - **实现门**（design §7）：通过，一条应修已改（重试取消子任务带重试身份的用例）；小项全部采纳（仓库准备分支运行时用例、守护进程级失败日志、`undefined` 不写、agent / workgroup 分支转交、
   统一服务名）；30 种突变抓到 29 种，余下一种即那条应修。
+- **CI**：exact SHA 主 CI run 47679348953 全绿（第 1 次尝试，29 个作业通过、3 个按范围跳过）。RFC-663 Done；W9-C 退出门四条达成（余项见 design §3）。
 - **接手须知**：集中验证跑后端全量（RFC-662 的教训）。其前 RFC-662 已 Done（`87dc4fc49`）；W9-C 由本 RFC 收第四条的同步部分。
 
 ## 2026-12-06 RFC-661 / RFC-662 立 Draft（`design/RFC-661-governance-gaps-round2/`、`design/RFC-662-transport-neutral-error-categories/`）
