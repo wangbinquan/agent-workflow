@@ -18,11 +18,16 @@
 > 由没有实施被抽查后继的会话执行，证据见 [review-2026-12-04](./review-2026-12-04.md)。S10、S11、S13 保持关闭；S9、S12 以“余项转 S14”关闭；
 > W4-E9、E10 核销；新增后继 S14（认证 / 凭据 / 能力一族）、S15（存量用例归位）、S16（事务内外发事件的精确门）、S17（跨 context 表访问清偿）；W9-C 的退出门写成结构规则；
 > §1.2 补登 53 个后继；§0 第 10 条修订、新增第 11 条；§1.1、§1.3、§4、§5、§6、§8 相应更新。
+>
+> **2026-12-06 独立对账**：距上一次对账关闭 22 个后继（RFC-638～659；第 20 个 RFC-657 收口时即已到期），由只读 subagent 起草、主会话逐条复核，证据见
+> [review-2026-12-06](./review-2026-12-06.md)。S14、S16 的退出门成立；S17 前六批逐批一致；design §14 的 23 行 22 行达标，未达的是跨 context 表访问（137 → 61）。
+> 新增 S18（platform 去业务词汇与广播器实例化）、S19（治理补洞第二轮，只改测试）；S17 按 R22 修订；§4.6 补 W9-D 终态；§5 的顺序改为 RFC-660 之后先做 W9-C；
+> §0 第 10 条按 R24 改计数方式；§1.2 加对账分隔行。
 
 - 目标架构状态：Approved（D1～D8 沿用；D9 修订、D10～D13 新增；2026-11-09 新增 D14～D17；2026-12-04 修订 D17、新增 D18～D20，见 proposal §9）。本文刷新不授权任何未立项的后继。
 - 迁移状态：In Progress（长期推进）。P0、W2、W3、W4-A/C/E0/E2/E3/E4a/E4b/E6/E7 已关闭；后继 S1（RFC-374）、S2a（RFC-379）、S2b（RFC-380～392）、S2c（RFC-393 / 394 与余项 RFC-425～433）、S3（RFC-375）、S4（RFC-376）、S8（RFC-377）已关闭（S2 于 2026-11-03 Done）；RFC-395 承接 S1b、S5 两步、S7 状态机合一与 W7 身份模型；W7 余项 2026-10-31 核销；S5 由 RFC-399 / RFC-400 两步完成（2026-10-31 Done）；S6 由 RFC-402～424 完成（2026-11-02 Done）；S7 由 RFC-401 完成（2026-11-02 Done）。实质阶段：S11（2026-11-10，RFC-479 / 484 等）、S13（2026-11-13，RFC-493）、S10（2026-11-19，RFC-515～519 等）关闭；S9、S12 于 2026-12-04 对账时以“余项转 S14”关闭（S9 的一条越 DAG offered 边转 W5）。其余见 §1.1 与 §1.3（2026-12-04 对账）。
 - 规划单位：已关闭波次（保留结论）+ 立即整改后继 S1～S8（已全部关闭）+ 实质阶段后继 S9～S13（2026-11-09 新增，已全部关闭）
-  + S14～S17（2026-12-04 新增）+ 余下波次（W4-E5 / E8、W5、W9-C/D/E，W8 可选）。
+  + S14～S17（2026-12-04 新增；S14、S16 已于 2026-12-05 完成）+ S18、S19（2026-12-06 新增）+ 余下波次（W4-E5 / E8、W5、W9-C/D/E，W8 可选）。
 
 ## 0. 批准边界与实施纪律
 
@@ -41,7 +46,7 @@
 10. （2026-11-09；2026-12-04 修订）距上一次 dated review 满 14 天或其后已关闭 20 个后继（以先到者为准），做一次独立对账（design §13.5）。
     任何会话开工新的后继前先看这两个条件；到期时由没有实施被抽查后继的会话自行执行，不等用户指派。实施者本人不能执行时，可以派生
     只读 subagent：它在独立上下文里拿到源码与问题，不拿作者的结论；主会话逐条复核其结论后落档（proposal D17 修订）。下一次不晚于
-    2026-12-18。
+    2026-12-20（2026-12-06 对账）；计数以 §1.2 最近一条对账分隔行之后关闭的后继为准，立新后继的 Draft 前先数一遍（review-2026-12-06 R24）。
 11. （2026-12-04）后继收口时在 §1.2 追加一行，写明锁与覆盖范围；只写在后继自己的三件套与 `STATE.md` 不算（review-2026-12-04 F20）。
 
 ## 1. 当前基线与量化口径
@@ -237,6 +242,7 @@
 | S17 第四批 | [RFC-657](../RFC-657-distill-membership-event-reads-batch4/proposal.md) | 蒸馏来源、成员探查与已提交事件读改经 owner：memory 的蒸馏两份存储改调 collaboration 的 `ReviewFeedbackSourceQueries`（public 只导出接口）、integration 的投递详情改收成员探查端口（collaboration 的 `taskMembershipProbe`）、collaboration 的投影改调平台 `listCommittedEventPayloadsSince`（表归属门的模块外许可加一条） | `rfc657-distill-membership-event-reads-boundary`（扫描与负对照、锚定的接线锁、必填断言、双引擎对拍原语句，31 种突变全红，已登记 guard-manifest）；全仓：`rfc317-table-ownership`（模块 JSON 账本 87 → 80） |
 | S17 第五批 | [RFC-658](../RFC-658-launch-members-active-users-batch5/proposal.md) | 启动时的成员种子与活跃用户校验改经 owner：identity-access 的按句柄活跃用户读（系统用户算活跃，事务里调用就交事务句柄）、collaboration 的事务内成员参与者（启动 `seed`、任务房 `addCollaborators`）、恢复读成员用 RFC-654 的成员端口；`TaskExecutionPersistenceDependencies.activeUsers` 必填，两个生产根经 closure 交入 | `rfc658-launch-members-active-users-boundary`（扫描与一次扫描的负对照、11 条必填断言与锚定接线锁、双引擎对拍原语句、卡住任务判定与融合端到端，已登记 guard-manifest）；全仓：`rfc317-table-ownership`（模块 JSON 账本 80 → 71） |
 | S17 第六批 | [RFC-659](../RFC-659-account-directory-reads-batch6/proposal.md) | 其他模块读账户表改经 identity-access：identity-access 的按句柄账户读 `createAccountDirectoryReads`（与 RFC-658 的活跃用户读并列），collaboration / integration / memory / resource-catalog 各声明窄端口、经 provider core 交入；评审人联表拆成两条；删两个没有调用方的函数 | `rfc659-account-directory-reads-boundary`（扫描与一次扫描的负对照、17 条必填断言与锚定接线锁、双引擎对拍原语句、替身工厂断言五种既有用例漏掉的读，已登记 guard-manifest）；全仓：`rfc317-table-ownership`（模块 JSON 账本 71 → 59）、rfc629（RFC-653 转交上限不变） |
+| — | **2026-12-06 对账**（[review-2026-12-06](./review-2026-12-06.md)） | 以下为其后关闭的后继：plan §0 第 10 条按这一行之后的行数计 | — |
 
 2026-12-04 对账补登最后 13 行（[review-2026-12-04](./review-2026-12-04.md) F20）：RFC-476～478、544、546 与 RFC-571 起的后继此前只记在各自三件套与 `STATE.md`，按族补齐；此后每个后继收口时追加一行（§0 第 11 条）。
 
@@ -881,6 +887,8 @@ PostgreSQL 事务的 owner-native 合同迁入 resource-catalog 的 application 
   - 按 owner 族成批，一个 RFC 可以含多步。
 - **前置 / 冲突**：`routes/` 的错误映射与 W9-C 相交，S14 先做；与其他后继的文件面基本不交。**能力影响**：无。
 
+> 余项去向（[review-2026-12-06](./review-2026-12-06.md) F28、R20）：第 3、4 项的后一半——MCP 工具表与操作绑定由 bootstrap 随 OperationCatalog 装配、WebSocket 业务频道词汇与模块级广播器实例——RFC-644、RFC-650 design §5 记为余项，2026-12-06 由 S18 认领。
+
 ### S15 存量用例归位（2026-12-04 新增）
 
 > 来由：[review-2026-12-04](./review-2026-12-04.md) F25、D19；回应 review-2026-11-09 §9 第 1 问；proposal D19。
@@ -924,6 +932,10 @@ PostgreSQL 事务的 owner-native 合同迁入 resource-catalog 的 application 
 > 第五批 [RFC-658](../RFC-658-launch-members-active-users-batch5/proposal.md)（Done，2026-12-05，`a3bb78bde`）——启动成员种子与活跃用户校验 9 条清偿，门的集合 80 → 71。
 > 第六批 [RFC-659](../RFC-659-account-directory-reads-batch6/proposal.md)（Done，2026-12-06，`483867979`）——其他模块读账户表 12 条清偿，门的集合 71 → 59。
 
+> 2026-12-06 对账修订（[review-2026-12-06](./review-2026-12-06.md) F27、F31、R22）：12-04 的基线应为模块 126 条（含当时写在用例里的 10 条）+ 横向 11 条 = 137 条，今天 59 + 2 = 61；
+> 59 是下限（`ACL_TABLES` 名册的动态取用门看不到，退出门已补）。余下 59 条的 `removeWhen` 仍多指已完结的 RFC-395 T11，由 S19 一次改指各自批次；收门所需的读模型登记机制在
+> 第 12 批之前设计。以后能靠搬代码解决的不靠改 owner（RFC-656 的四个 owner 元数据版本约 27 MB 生成物）。
+
 - **目标**：design §14“跨 context 表访问 = 0”成立（§12：跨 context 不读他域的表，联合投影由读模型 adapter 明确拥有）。
 - **范围**：RFC-317 / RFC-395 两份精确账本里的条目，以 `tests/architecture/rfc317-table-ownership.test.ts` 为门：
   - 模块账本 `tests/fixtures/rfc395-module-table-ownership-debt.json`（2026-12-04：116 条 / 70 个文件）；
@@ -935,12 +947,37 @@ PostgreSQL 事务的 owner-native 合同迁入 resource-catalog 的 application 
   - 横向目录里 `auth/` 的 9 条随 S14 迁入 identity-access 自然消失；
   - S14、S15 各自清偿所触及的条目；
   - 其余由本后继认领。
-- **退出门**：两份账本为空，或只剩登记过的读模型 adapter；门不放宽。
+- **退出门**：两份账本为空，或只剩登记过的读模型 adapter；门不放宽；resource-catalog 的 `ACL_TABLES` 名册不再含他域的表，或门能认出名册的取用方（review-2026-12-06 R22）。
 - **前置 / 冲突**：
   - identity-access 的表在 S14 之后；
   - collaboration / task-execution 的表与 S15 协同，逐文件避让；
   - 账本文件与 `architecture/counts.json` 同批只允许一个后继改。
 - **能力影响**：无。以现有用例对拍，查询结果、事务边界与错误码不变。
+
+### S18 platform 去业务词汇与广播器实例化（2026-12-06 新增）
+
+> 来由：[review-2026-12-06](./review-2026-12-06.md) F28、F29、R20。
+
+- **目标**：design §3 的 platform 不含任何资源 / 任务 / 协作策略：MCP 工具表与操作绑定、WebSocket 业务频道与广播器实例不再写死在 platform。
+- **范围**：`platform/mcp/tools.ts`（54 个工具、加载时登记）与 `platform/mcp/operationBindings.ts` 的静态表改由 bootstrap 随 OperationCatalog 装配（讨论工具描述由操作目录生成）；
+  `platform/websocket/broadcaster.ts` 的业务频道键按 owner 细分，13 个模块级广播器改为组合根构造的实例，撤掉 `resetBroadcastersForTests`。
+- **退出门**（可判定规则）：`platform/mcp`、`platform/websocket` 不声明业务工具名、频道键与广播器实例；platform 不导出 reset 钩子；单例普查认出 const 持有、被导出函数改写的模块级实例
+  （按 RFC-546 的方式分“例外 / 待迁”）。
+- **前置 / 冲突**：W9-C 之后（共享入站与操作机制）。能力影响：无；MCP / WebSocket 的请求与响应逐个对拍不变。
+
+### S19 治理补洞第二轮（2026-12-06 新增，只改测试）
+
+> 来由：[review-2026-12-06](./review-2026-12-06.md) F30、F31、F32、F33、R21、R22。
+
+- **目标**：门的射程跟上代码。
+- **范围**：
+  - 分层门与传输规则改键到持久化面（`@/platform/persistence/sessionTables` 的值与 `PersistenceTables` 类型），domain / application / engine / inbound / 传输目录各带负对照；
+    `task-execution/application/ports/taskSplit.ts` 的类型取用先登记；不再有源目录的墓碑规则注明；
+  - 表归属门的两个开账快照（199 / 30 条）改为当前账本的哈希集合，此后每次清偿同批删哈希；S17 余下各批的专属锁不再各做一次全仓扫描；
+  - 余下账本条目的 `removeWhen` 改指各自批次；
+  - RFC-552 锁去掉 `debt` 类或断言为空。
+- **退出门**：上述四项各有负对照；design §3 第 9 条与 §14“route→DB、transport→DB”一行改写为“入站 / 传输 → 持久化面”。
+- **前置 / 冲突**：可与任何后继并行；改 `tests/architecture/*` 与账本文件时与改同一账本的 S17 批次逐批避让。
 
 ## 4. 余下波次与退出门
 
@@ -1325,6 +1362,10 @@ provenance 按 RFC-395 design §5.1 不建列；先后判据只用 `seq`（RFC-3
   跨 context 内部文件对 43 → 21，public 类型偏差 57 → 56。`services/` 余 git 一族 3 个（W5）与 `codeRoundContract.ts`（W4-E8）、
   `digitalEmployeeAgentTemplates.ts`（W4-E9）、`demoSeed.ts`（bootstrap）。下一步按刷新后的后继顺序：S13、S10、S12。
 
+
+2026-12-06 补充（[review-2026-12-06](./review-2026-12-06.md) F38、R26）：W9-D 收口还要写明目标树之外剩余目录的终态——`db/`（归 `platform/persistence` 或显式保留）、
+`config/`（归 `platform/configuration`）、`cli/` 与顶层入口（`server.ts` 的挂载表、`main.ts`、`embed.ts`）——并纳入一个计数（扩 `legacy-horizontal-files` 或另立一项）。
+
 ### 4.7 W9-D 余项的成批方式（2026-11-09）
 
 `services/` 在 HEAD `361945023` 余 55 个文件 / 1.22 万行。按 proposal D17 与 §0 第 8 条，余项按 owner 族成批，每族一个 RFC
@@ -1397,6 +1438,11 @@ flowchart TB
   S16 -. "可与任何后继并行" .- W9D
   S14 --> S17
   S17 --> W9D
+  S18["S18 platform 去业务词汇"]
+  S19["S19 治理补洞第二轮"]
+  W9C --> S18
+  S18 --> W9D
+  S19 -. "可与任何后继并行" .- W9D
 ```
 
 S3、S4、S8 互不依赖，可与其他后继并行，但各自避让正在被改动的文件。S1 与 S2 都受 RFC-370 在制品的文件面约束（§6）。
@@ -1410,6 +1456,10 @@ S3、S4、S8 互不依赖，可与其他后继并行，但各自避让正在被�
 - 顺序：S14 →（S16 并行）→ W9-C → W5 余项、W4-E5、W4-E8 → S15 与 S17 → W9-E → W9-D 收口。
 - S14 先于 W9-C，因为 `routes/` 的错误映射在 S14 之后才稳定；S15 排在两者之后，迁动的代码直接用上新的错误合同。
 - W9-E 动备份 / 恢复的数据路径，避开发版窗口。
+
+2026-12-06 补充（[review-2026-12-06](./review-2026-12-06.md) §8、R23）：
+- 顺序：RFC-660（S17 第 7 批）→ W9-C →（S17 第 8～11 批穿插）→ S18 → S15 与 S17 第 12 批、收门 → W5 余项、W4-E5、W4-E8 → W9-E → W9-D 收口；S19 可与任何后继并行。
+- 理由：W9-C 在 S15、S18 与 W9-D 的关键路径上，S17 余下各批与它的文件面基本不交；S14 之后跳过 W9-C 直接做 S17 当时没有写理由（F34），此处订正。
 
 ## 6. 并发与冲突矩阵
 
@@ -1456,7 +1506,7 @@ S3、S4、S8 互不依赖，可与其他后继并行，但各自避让正在被�
 - [x] S1～S8 Done（2026-11-03：全部 Done——S6 由 RFC-402～424 落地，退出门核对见 §3 S6；S7 由 RFC-401 落地；S2 由 S2a / S2b / S2c 落地，
       S2c 余项为 RFC-425～433，退出门核对见 §3 S2）；
 - [x] S9～S13 Done（2026-11-09 新增，见 §3；S11（11-10）、S13（11-13）、S10（11-19）关闭，S9、S12 于 2026-12-04 对账时以“余项转 S14”关闭）；
-- [ ] S14～S17 Done（2026-12-04 新增，见 §3）；
+- [ ] S14～S17 Done（2026-12-04 新增，见 §3；S14、S16 已于 2026-12-05 完成，S17 进行中）；S18、S19 Done（2026-12-06 新增）；
 - [ ] W4 余项（E5、E8；E9、E10 于 2026-12-04 核销）、W5 余项、W7 余项（2026-10-31 核销）、W9-C/E/D Done；W8 仅在新能力 RFC 获批时要求；
 - [ ] design §14 的终局判据全部成立（含 2026-11-09 新增的 5 条）；
 - [ ] 在途 task、历史行、API / MCP / WS 兼容与完整 E2E 有证据；

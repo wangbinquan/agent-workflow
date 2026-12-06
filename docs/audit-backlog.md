@@ -7,6 +7,26 @@
 1. **登记前先按「症状关键词」搜本文件，不是只搜 `flaky` / `间歇` 这类分类词。** 实撞：一条 `intent-builder` e2e 红被当成新发现登记，而 08-14 的 webkit nightly 条目里**早已一字不差记着同一形态**（「按钮从未出现，不是 detach」）——登记者 grep 的是 `flaky|间歇`,没 grep `intent-builder`。**判据**:用**失败用例的文件名 / 症状原文**搜一遍再动笔;命中既有条目就**补进那条**,不另起——同一件事散成两条，下一个人只会读到其中一条，而那条可能恰好是写错的那条。
 2. **「说明还有 X 未解」「疑似还有 Y」「未追」这类措辞是待办，不是免责声明。** 要么**当场追一步给出结论**,要么显式写成一条带 owner 的待办;不允许只留一句观察就翻篇。实撞：08-14 写下「说明该 spec 至少还有第二个竞态未解」后没往下追——而当时查明它**只需要看一眼那个按钮的渲染条件**;代价是 08-15 撞上时从零重建全部上下文（拉 trace、逐条比对 actionability 日志、翻前端条件渲染),外加一条写错方向的 backlog 又返工。**悬案的成本从来不是「留着不管」，是下次撞上时重建上下文，而重建的人未必是当初写下线索的人。**
 
+## CI 环境性红格：git 后台维护抢锁、两个 PostgreSQL 用例贴着超时上限、system-mocks 孤儿进程（2026-12-06 登记，归属待用户指定）
+
+**现象**（RFC-294 2026-12-06 对账 F36：22 个后继里 5 个的 exact-SHA 首跑不绿，其中 4 个属下面这几类；只重跑失败作业通常转绿）：
+
+- `packages/backend/tests/rfc258-file-symbols.test.ts:211`、`packages/backend/tests/clarify-review-combination-scenarios.test.ts:223`：`cpSync` 复制一个活动的 git 仓库时，git 的后台维护
+  在中途删掉 `.git/objects/maintenance.lock`，复制报 ENOENT（RFC-657 的 run 47616933534、RFC-658 的 run 47625640524）。
+- `packages/backend/tests/rfc395-v2-integration-restart.test.ts`（[postgresql]，CI 上 15～28 s、上限 35 s；超时 36.3 / 35.9 / 36.4 s）与
+  `packages/backend/tests/rfc395-v2-integration-research.test.ts`（[postgresql]，11.6～17.7 s、上限 25 s；超时 27.2 s）。本机对拍新旧代码无差别。
+- `packages/system-mocks/tests/dev-auth.test.ts:563`：孤儿服务 20 s 后仍在（RFC-658 的 run 47625640524）。
+
+**影响**：后继的退出门证据越来越多落在“重跑后的绿”上；CLAUDE.md 文首第 4 条的“等责任 session 自修”无人执行（作者会话已不活跃）。
+
+**待办（owner：用户指定）**：按“不走 RFC：测试稳定性修复”一次处理——例如在用例环境里关掉 git 自动维护（`GIT_CONFIG_COUNT` 注入 `maintenance.auto=false`、`gc.auto=0`），
+按实测放宽或拆分两个 PostgreSQL 用例，查明孤儿服务为何不退出。
+
+## PostgreSQL 15：预检接受，但应用查询用到 16 起才有的 `pg_input_is_valid`（2026-12-05 观察，未修）
+
+**现象**：RFC-656 实现门在 PostgreSQL 15.20 上跑升级矩阵分片与 `rfc395-o3-owner-facts`：4 例与两个矩阵分片因 `function pg_input_is_valid(text, unknown) does not exist` 失败，HEAD 上同样如此；
+16 / 17 / 18 正常。**待办（owner：用户指定）**：要么把最低版本提到 16 并让预检拒绝 15，要么去掉对该函数的依赖。
+
 ## `runGit` 带 signal / 超时的读法只等 stdout 250 毫秒，高负载下把成功的 git 命令读成“退出 0、无输出”（2026-11-16，RFC-499 集中验证实测，未修）
 
 **现象**：本机高负载（10 核，1 分钟负载 40～50）下，RFC-499 的复跑里 `single-nonroot-member-workspace` 候选与对照各红一例，都是任务准备在 git 上失败、由准备绑定的 `space()` 重放落库的错误：
