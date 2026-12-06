@@ -245,6 +245,7 @@
 | — | **2026-12-06 对账**（[review-2026-12-06](./review-2026-12-06.md)） | 以下为其后关闭的后继：plan §0 第 10 条按这一行之后的行数计 | — |
 | S17 第七批 | [RFC-660](../RFC-660-reference-checks-batch7/proposal.md) | 引用检查、定时任务载荷与授权读改经 owner 的读写参与者：integration 的定时任务引用 / 载荷改写 / 停用与代码托管连接行，memory 的仓库组作用域记忆计数与归档，resource-catalog 的授权读与事务内替换；总览计数拆开、组记忆计数不拆（两处声明的差异）；source-control 七个根经 `bootstrap/repositoryWorkspacePorts.ts` | `rfc660-reference-checks-boundary`（扫描与一次扫描的负对照、必填断言与锚定接线锁、双引擎对拍原语句、写随调用方事务回滚，已登记 guard-manifest）；全仓：`rfc317-table-ownership`（模块 JSON 账本 59 → 49）、rfc629（RFC-653 转交上限不变） |
 | S19 | [RFC-661](../RFC-661-governance-gaps-round2/proposal.md) | 治理补洞第二轮（只改测试）：持久化面（46 + 2 个文件）进分层门、报告与 depcheck，旧 `src/db` 规则保留；传输目录不得从 composition 根取表名；表归属门开账快照收紧为账本哈希、余下 51 条 `removeWhen` 改指批次并以开放后继词表判定；RFC-552 锁去掉 `debt` | `persistence-surface-import` / `application-persistence-type-import`（`module-layer-violations` 0 → 1，`taskSplit.ts`，后继 S15）、持久化面完备性、两份终点正则逐文件比对、`snapshotDelta`、`OPEN_SUCCESSORS`、`tests/helpers/closedTableCrossings.ts`，各带负对照 |
+| W9-C 第一步 | [RFC-662](../RFC-662-transport-neutral-error-categories/proposal.md) | 错误去 HTTP 状态：`DomainError` 带传输无关的类别（16 个，`platform/errors/errorCategory.ts`）、不带状态，`platform/errors` 不取 Hono；HTTP 状态只由 `platform/http/errorStatus.ts` 一张表给出，处理器迁到 `platform/http/errorResponse.ts`；跨版本的格式保留数字状态、在边界换算；`declaredErrorCode` 按类别查表 | `rfc662-transport-neutral-error-categories-boundary`（无 Hono / 无状态成员、唯一映射表与读者清单、HEAD 冻结的“码 → {状态: 构造点数}”预言、边界往返与线上对拍，各带负对照，已登记 guard-manifest） |
 
 2026-12-04 对账补登最后 13 行（[review-2026-12-04](./review-2026-12-04.md) F20）：RFC-476～478、544、546 与 RFC-571 起的后继此前只记在各自三件套与 `STATE.md`，按族补齐；此后每个后继收口时追加一行（§0 第 11 条）。
 
@@ -1201,6 +1202,8 @@ provenance 按 RFC-395 design §5.1 不建列；先后判据只用 `seq`（RFC-3
   - identity-access 已有的 `CommandContext` / `QueryContext`（operationId / correlationId / causationId，RFC-347）由入站适配器创建、经 command
     传入，写进 task / node 的事件与日志；
   - 以上各条有会红的变异用例。
+
+  进度：第一步 [RFC-662](../RFC-662-transport-neutral-error-categories/proposal.md)（Done，2026-12-06，`87dc4fc49`）达成前三条（`platform/errors` 不取 Hono、`DomainError` 无状态、映射表一份、REST / MCP 线上不变）；第四条（`CommandContext` 贯穿）另立。
 
   现状（实测）：`DomainError` 带 Hono 的 `ContentfulStatusCode`（`platform/errors/domainErrors.ts:8-10,22-27`）；`new DomainError(` 163 处，
   全部传了状态码参数（155 处字面量，8 处经变量或条件）；`CommandContext` / `QueryContext` 只在 resource-catalog、identity-access、

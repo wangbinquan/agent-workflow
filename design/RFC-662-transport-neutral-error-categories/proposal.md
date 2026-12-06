@@ -1,6 +1,6 @@
 # RFC-662 错误去 HTTP 状态：DomainError 带传输无关的类别，HTTP 状态由入站适配器的唯一映射表给出（RFC-294 W9-C 第一步）
 
-- **状态**：In Progress（2026-12-06：设计门已过、按其修订）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，
+- **状态**：Done（2026-12-06，`87dc4fc49`）。exact SHA 的主 CI run 47666529548 第 2 次尝试全绿：第 1 次迁移分片 2/8 的 `rfc395-v2-integration-restart` 超时（35.8 s，即 `docs/audit-backlog.md` 登记的环境性红格；本提交只改一个用例文件与文档），只重跑该作业；实现提交 `7c0637ebe` 的 run 47665244981 红一格为本 RFC 引起，已在本提交修复（design §8）。
   取舍由本会话裁定（design §0），可推翻；设计门与实现门由本会话派生的只读 subagent 执行，只审功能。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) plan §4.6 W9-C（2026-12-04 写成结构规则的退出门前三条）；
   顺序见 plan §5 的 2026-12-06 补充（RFC-660 之后先做 W9-C）。W9-C 的另一半——`CommandContext` 由入站适配器创建、写进 task / node 的事件与日志——另立 RFC。

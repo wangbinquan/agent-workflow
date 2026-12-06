@@ -689,6 +689,15 @@ stdout / stderr，失败时紧接着 `process.exit(code)`。Bun 在 `process.exi
 `planBackendShards` 与 `run-backend-shard.ts` 的 `buildShardExecutionUnits`，按日志里的 tier、分片与 `--workers` 重建单元清单（只算清单、不跑用例），
 再在仓库根用日志里的种子跑那个单元：`bun test --randomize --seed=<seed> <清单>`（单元不带 `--isolate` 就别加）。
 
+## 改的是被广泛读取的运行时形状时，本地集中验证跑后端全量，别信选集（RFC-662 实撞，2026-12-06）
+
+**现象**：RFC-662 把 `DomainError` 的 `status` 换成 `category`。设计门、实现门与本地选集（改动的用例、import 改动模块的用例、提到改动路径的用例、扫源码树的用例，共 992 个文件）
+全绿，推上去 `tests/rfc370-task-resume-presence.test.ts` 红 7 例：它对恢复路径抛出的错误以多行条件表达式期望 `status: present ? 409 : 410`——typecheck 看不到（`toMatchObject`
+的期望是任意对象），按字面量、简写、变量写的文本检索都漏，它只经辅助函数触达改动的代码，按 import / 路径选不到。
+
+**做法**：改的是被大量代码以结构方式读取的运行时形状（错误对象的字段、命令或事件的字段、被广泛调用的签名）时，推送前在本机跑一遍后端全量（四路并行约 40 分钟），
+不要以选集代替；按 CI 的跑法分块（`run-backend-shard.ts` 的规划函数能重建分片清单）。选集只适合改动面可由 import 与路径界定的批次。
+
 ## 本机集中验证必须按 CI 的跑法：两种 provider 同进程、默认 5 秒超时（2026-10-26 实撞，RFC-395 激活上库后 25 个后端 job 红）
 
 RFC-395 II-b 的 T18 在本机把后端跑全了：SQLite 全量 22,510 / 0，PostgreSQL 全量 9,917 / 0，然后上库。CI 随即红了 15 个后端分片、

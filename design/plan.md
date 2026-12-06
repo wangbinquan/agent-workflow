@@ -692,7 +692,8 @@ v1 后续的产品 / 技术变更以 RFC 形式落档在 `design/RFC-NNN-{slug}/
 | [RFC-659](./RFC-659-account-directory-reads-batch6/proposal.md) | 其他模块读账户表改经 identity-access（RFC-294 S17 第六批）：collaboration、integration、memory 与 resource-catalog 的 10 个文件直接读 `users` / `userPermissionGrants` 的 12 条，改经 identity-access 按句柄的账户读与各消费方的窄端口；模块 JSON 账本 71 → 59。无用户可见变化。 | Done |
 | [RFC-660](./RFC-660-reference-checks-batch7/proposal.md) | 引用检查、定时任务载荷与授权读改经 owner（RFC-294 S17 第七批）：resource-catalog 与 source-control 对 integration 定时任务的引用检查与载荷改写、source-control 对 memory 记忆作用域与 integration 代码托管连接的读、integration 对资源授权的读，共 10 条，改由 owner 的事务内参与者与读提供；模块 JSON 账本 59 → 49。无用户可见变化。 | Done |
 | [RFC-661](./RFC-661-governance-gaps-round2/proposal.md) | 治理补洞第二轮：门的射程跟上代码（RFC-294 S19，只改测试）：分层门与传输规则改键到持久化面、表归属门的两个开账快照收紧为当前账本、余下账本条目的出路改指各自批次、RFC-552 锁去掉旧债类。无用户可见变化。 | Done |
-| [RFC-662](./RFC-662-transport-neutral-error-categories/proposal.md) | 错误去 HTTP 状态（RFC-294 W9-C 第一步）：`DomainError` 带传输无关的类别（沿用并扩展 W0-R 的 `AppErrorCategory`）、不再带状态，`platform/errors` 不取 Hono；HTTP 状态只由入站侧一张类别表给出（`errorHandler` 迁到 `platform/http`），REST / MCP 错误 JSON 与状态码以 HEAD 冻结的预言逐码对拍不变。无用户可见变化。 | In Progress |
+| [RFC-662](./RFC-662-transport-neutral-error-categories/proposal.md) | 错误去 HTTP 状态（RFC-294 W9-C 第一步）：`DomainError` 带传输无关的类别（沿用并扩展 W0-R 的 `AppErrorCategory`）、不再带状态，`platform/errors` 不取 Hono；HTTP 状态只由入站侧一张类别表给出（`errorHandler` 迁到 `platform/http`），REST / MCP 错误 JSON 与状态码以 HEAD 冻结的预言逐码对拍不变。无用户可见变化。 | Done |
+| [RFC-663](./RFC-663-task-command-operation-context/proposal.md) | 任务命令带上操作上下文（RFC-294 W9-C 第二步）：启动、取消、恢复、节点重试、同步工作流五个入站命令在路由处创建 `CommandContext`（HTTP / MCP），经 `TaskRouteOperations` 传入，命令在自己事务里写的任务 / 节点已提交事件带上 `correlationRef` / `causationRef`（既有列，不改表），节点重试的生成行连回请求，每个命令一条结构化日志。无用户可见变化。 | Draft |
 
 > RFC-310 OS 历史实施快照（2026-08-21，PR-19 阶段；**不再作为当前状态入口**）：
 > 目标产品已收敛为可程序化扩展的“数字员工操作系统”。proposal/design §0A 新增通用 `digital-employee`、`event-center`

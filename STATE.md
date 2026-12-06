@@ -7,6 +7,14 @@
   读模型登记在第 12 批前设计；顺序改为 RFC-660 之后先做 W9-C；§1.2 加对账分隔行、按其计数；W9-D 补终态；环境性红格登记 `docs/audit-backlog.md`、归属请用户指定。
 - **下一次对账**：不晚于 2026-12-20，或 §1.2 分隔行之后关闭满 20 个后继。
 
+## 2026-12-06 RFC-663 任务命令带上操作上下文（Draft；`design/RFC-663-task-command-operation-context/`）
+
+- **来由**：RFC-294 W9-C 退出门第四条（第一步 RFC-662 已完成前三条）。调研（只读 subagent）：task-execution 没有任何入站命令创建 `CommandContext`；`committed_events` 早有
+  `correlation_ref` / `causation_ref` 可空列、解码器已接受，同步写入的事件填上不需改表；memory 的仓库组作用域移动是完整先例。
+- **范围**（design §0）：五个任务命令在路由处创建上下文并带入命令；它们写的任务 / 节点事件 `correlationRef` = correlationId、`causationRef` = operationId，`operationRef` 与事件组保持默认
+  （避免级联取消的唯一键相撞）；节点重试的 operationRef 用请求的 operationId；每个命令一条结构化日志。驱动在命令返回后写的事件不在范围内（需持久关联列，另议）。
+- **接手须知**：设计门进行中。其前 RFC-662 已 Done（`87dc4fc49`）；W9-C 由本 RFC 收第四条的同步部分。
+
 ## 2026-12-06 RFC-661 / RFC-662 立 Draft（`design/RFC-661-governance-gaps-round2/`、`design/RFC-662-transport-neutral-error-categories/`）
 
 - **RFC-661**（RFC-294 S19，只改测试；Done，`f76e7c174`，CI run 47659919104 全绿（21 个作业通过，4 个按改动范围跳过））：持久化面（46 个文件）进分层门、报告与 depcheck，旧 `src/db` 规则保留；开账快照收紧为账本哈希；余下 51 条 `removeWhen`
@@ -14,7 +22,7 @@
   的类型取用，后继 S15）。设计门一处文档阻断（横向账本的旧格式检查与改指矛盾 → 开放后继词表），应修全部采纳（design §5）。集中验证（design §6）：tsgo、eslint、
   prettier、depcheck 通过；508 个选出文件 4,731 例过、1 例为 rfc167 既有时序余量；架构报告只有 `module-layer-violations` 0 → 1。实现门（design §7）通过，
   两条应修已改（传输目录取 composition 根的表名、`src/db` 两个表转出并入持久化面），复验通过；待提交。
-- **RFC-662**（RFC-294 W9-C 第一步；In Progress）：`DomainError` 带传输无关的类别（16 个，`platform/errors/errorCategory.ts`）、不带状态；HTTP 状态只由 `platform/http/errorStatus.ts`
+- **RFC-662**（RFC-294 W9-C 第一步；Done，`87dc4fc49`，CI run 47666529548 第 2 次尝试全绿：第 1 次迁移分片 2/8 的 `rfc395-v2-integration-restart` 超时（35.8 s，即 `docs/audit-backlog.md` 登记的环境性红格；本提交只改一个用例文件与文档），只重跑该作业；实现提交 `7c0637ebe` 的 run 47665244981 红一格为本 RFC 引起，已在本提交修复（design §8））：`DomainError` 带传输无关的类别（16 个，`platform/errors/errorCategory.ts`）、不带状态；HTTP 状态只由 `platform/http/errorStatus.ts`
   一张表给出，处理器迁到 `platform/http/errorResponse.ts`；跨版本的格式（CrewStation 助手线上、持久化的仓库准备回执、500 details）保留数字状态、在边界换算；
   `declaredErrorCode` 按类别查表、逐个等于 HEAD；预言按“码 → {状态: 构造点数}”从 HEAD 冻结。设计门两处阻断（持久化回执、结构化读者）已按其修订（design §5）；
   集中验证（design §6）查出三处并修：RFC-661 × RFC-662 的交互（处理器取 `drizzle-orm` → 经 `platform/persistence/queryErrorCause.ts` 拆包）、RFC-575 钉住的依赖、

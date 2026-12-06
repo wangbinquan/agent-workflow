@@ -17,6 +17,9 @@
   `packages/backend/tests/rfc395-v2-integration-research.test.ts`（[postgresql]，11.6～17.7 s、上限 25 s；超时 27.2 s）。本机对拍新旧代码无差别。
 - `packages/system-mocks/tests/dev-auth.test.ts:563`：孤儿服务 20 s 后仍在（RFC-658 的 run 47625640524）。
 
+**同日再现**（2026-12-06 登记之后）：RFC-660 修复提交 `7e61b562f` 的 run 47653613147 迁移分片 8/8 在 20 分钟作业时限处被取消（平时 6～8 分钟，日志无法下载，
+同用例同生产代码在父提交上 7.6 分钟通过）；RFC-662 修复提交 `87dc4fc49` 的 run 47666529548 迁移分片 2/8 `rfc395-v2-integration-restart` 超时（35.8 s）。都只重跑失败作业。
+
 **影响**：后继的退出门证据越来越多落在“重跑后的绿”上；CLAUDE.md 文首第 4 条的“等责任 session 自修”无人执行（作者会话已不活跃）。
 
 **待办（owner：用户指定）**：按“不走 RFC：测试稳定性修复”一次处理——例如在用例环境里关掉 git 自动维护（`GIT_CONFIG_COUNT` 注入 `maintenance.auto=false`、`gc.auto=0`），
