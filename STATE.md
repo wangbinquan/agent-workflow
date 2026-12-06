@@ -1,4 +1,11 @@
-## 2026-12-05 RFC-654 task-execution 与 collaboration 互读表改经 owner 端口（In Progress：设计门、集中验证与实现门已过，待 CI；`design/RFC-654-te-collab-table-access-batch1/`）
+## 2026-12-05 RFC-655 code-capability 读代码托管与仓库事实改经 owner 端口（Draft；`design/RFC-655-code-capability-table-access-batch2/`）
+
+- **来由**：RFC-294 S17 第二批（分批表见 RFC-654 design 附录 A）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
+- **范围**（design §0）：code-capability 的能力矩阵与仓库端点解析读 integration 的 `webhookEndpoints` / `codeHostConnections` / `webhookTriggers` 与 source-control 的
+  `cachedRepos` 共 4 条，改由 owner 实现（integration 的代码托管事实读；source-control 的仓库身份读加 `redactedUrl`），bootstrap 拼成 code-capability 的端口记录交入。
+- **预期计数**：模块 JSON 账本 112 → 108，其余不升。
+- **接手须知**：设计门未跑。
+## 2026-12-05 RFC-654 task-execution 与 collaboration 互读表改经 owner 端口（Done；`afceae804`；`design/RFC-654-te-collab-table-access-batch1/`）
 
 - **来由**：RFC-294 S17 第一批（S17 调研：模块账本 114 条 / 68 个文件 + 用例内 10 条 + 横向 2 条，按 owner 族约 12 批）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」。
 - **范围**（design §0）：task-execution ↔ collaboration 的 12 条（`nodeRunEvents`、`taskExecutionIntents`、`taskCollaborators`、`taskFeedback`、`docVersions`、
@@ -11,6 +18,7 @@
   既有时序余量（单跑两次 29 例全过）；架构报告各门集合不变。
 - **实现门**：无阻断；PostgreSQL 上改动用例 1,088 例与引用改动源码的 1,369 例全过。三处新接线（空闲超时的已提交决策、人工门打开的文本事件、组合处的驱动成员）与
   续跑意图排序原先没有用例咬住，按实现门的补丁补齐（design §9）；账本计数等小项订正。
+- **CI**：exact SHA 主 CI run 47588048834 全绿（29 成功、3 跳过）。RFC-654 Done；S17 第一批完成。
 - **接手须知**：S17 分批表见 RFC-654 design 附录 A（其余约 11 批），其后 S15。
 ## 2026-12-05 RFC-653 事务内外发事件的精确门（Done；`3df026497`；`design/RFC-653-transaction-effect-gate/`）
 
