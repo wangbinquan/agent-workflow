@@ -7,7 +7,12 @@
   读模型登记在第 12 批前设计；顺序改为 RFC-660 之后先做 W9-C；§1.2 加对账分隔行、按其计数；W9-D 补终态；环境性红格登记 `docs/audit-backlog.md`、归属请用户指定。
 - **下一次对账**：不晚于 2026-12-20，或 §1.2 分隔行之后关闭满 20 个后继。
 
-## 2026-12-06 RFC-665 S17 第九批（In Progress：集中验证与实现门已过，待 exact SHA 的 CI；`design/RFC-665-recovery-events-maintenance-stores-batch9/`）
+## 2026-12-06 RFC-666 S17 第十批（Draft；`design/RFC-666-single-crossings-batch10/`）
+
+- **范围**：六对 context 之间的 8 条单条跨越（含 knowledge-evolution 融合仓库对 resource-catalog 三张表的同事务写）；按 R22 先判能否把代码迁回 owner。设计门进行中。
+
+## 2026-12-06 RFC-665 S17 第九批（Done；`3ca99af9`；`design/RFC-665-recovery-events-maintenance-stores-batch9/`）
+- **CI**：exact SHA 主 CI run 47705278511 全绿（第 1 次尝试，29 个作业通过、3 个按范围跳过）。RFC-665 Done；S17 第九批完成。
 
 - **范围**：system-operations 的 `recoveryEvents`（task-execution 3 条）、`maintenanceState`（development-automation 2 条、横向 1 条）、`maintenanceRuns`（横向 1 条）；与 W9-E 协调
   （不改备份 / 恢复流程）。
