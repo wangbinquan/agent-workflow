@@ -717,3 +717,473 @@ describe('RFC-633 page: ranges, filters and units', () => {
     expect(within(current).getByRole('link', { name: '实现登录' })).toBeTruthy()
   })
 })
+
+// Regression locks (2026-12-06): auto-refresh while progress bars are displayed on `/observability`
+// used to strobe between the progress bar and a loading spinner (and flash "正在刷新…" or pop the
+// rerunning card above numbers). Every test below holds background refetches in flight and locks
+// DOM node stability with a MutationObserver.
+describe('Observability auto-refresh progress bar stability (no flicker)', () => {
+  const notCovered = (done: number, coveredFrom: number | null) => ({
+    status: 409,
+    body: {
+      ok: false,
+      code: 'observation-not-covered',
+      message: 'not covered yet',
+      details: { coveredFrom, backfill: { done, total: 100 } },
+    },
+  })
+
+  const unfinishedRefusal = (coveredFrom: number | null) => ({
+    status: 409,
+    body: {
+      ok: false,
+      code: 'observation-not-covered',
+      message: 'not counted yet',
+      details: {
+        reason: 'unfinished',
+        coverage: { coveredFrom, backfill: { done: 37, total: 100 } },
+      },
+    },
+  })
+
+  const running = (over: Partial<ObservationJob> = {}) =>
+    job({
+      state: 'running',
+      startedAt: Date.now(),
+      progress: { done: 1, total: 4, step: 'units' },
+      ...over,
+    })
+
+  function watchFlicker(root: Node) {
+    let sawLoading = false
+    let sawPanelLoading = false
+    let sawRefreshing = false
+    let sawRerunning = false
+    let sawStale = false
+    const scan = () => {
+      if (root instanceof HTMLElement) {
+        if (root.querySelector('[data-testid="loading-state"]') !== null) sawLoading = true
+        if (root.querySelector('.observation-page__panel > [data-testid="loading-state"]') !== null)
+          sawPanelLoading = true
+        if (root.textContent?.includes('正在刷新…')) sawRefreshing = true
+        if (root.querySelector('[data-testid="observation-job-rerunning"]') !== null)
+          sawRerunning = true
+        if (root.querySelector('[data-testid="observation-job-stale"]') !== null) sawStale = true
+      }
+    }
+    const observer = new MutationObserver(scan)
+    observer.observe(root, { childList: true, subtree: true, characterData: true })
+    return {
+      stop: () => observer.disconnect(),
+      get sawLoading() {
+        return sawLoading
+      },
+      get sawPanelLoading() {
+        return sawPanelLoading
+      },
+      get sawRefreshing() {
+        return sawRefreshing
+      },
+      get sawRerunning() {
+        return sawRerunning
+      },
+      get sawStale() {
+        return sawStale
+      },
+    }
+  }
+
+  test('backfill progress bar stays mounted with zero loading/refreshing flash across change frames and held refetches, and resets on range switch', async () => {
+    const coveredFrom = Date.now() - 3 * DAY
+    const pendingSummaries: ((answer: Answer) => void)[] = []
+    let holdNext = false
+    serve({
+      summary: () =>
+        holdNext
+          ? new Promise<Answer>((resolve) => {
+              pendingSummaries.push(resolve)
+            })
+          : notCovered(37, coveredFrom),
+    })
+    on('GET', `${BASE}/scopes`, () => notCovered(37, coveredFrom))
+    actorPermissions = ['tasks:read:own']
+
+    const router = mount('/observability?range=7d&only=owner:u-1')
+    const notCoveredEl = await screen.findByTestId('observation-not-covered')
+    const progressEl = within(notCoveredEl).getByRole('progressbar')
+    await waitFor(() => expect(searchOf(router).only).toBeUndefined())
+    expect(progressEl.getAttribute('value')).toBe('37')
+
+    const initialSummaryReqs = requestsTo(SUMMARY).length
+    const initialScopesReqs = requestsTo(`${BASE}/scopes`).length
+    const watch = watchFlicker(document.body)
+
+    // 1. Change frames while still waiting on history backfill do not refetch uncovered windows.
+    await frame({ type: 'observation.changed', changed: [{ scope: 'all', version: 2 }], at: 1 })
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(requestsTo(SUMMARY)).toHaveLength(initialSummaryReqs)
+    expect(requestsTo(`${BASE}/scopes`)).toHaveLength(initialScopesReqs)
+
+    // 2. Backfill progress frame updates the bar in place (exact same DOM nodes).
+    await frame({ type: 'observation.backfill', done: 60, total: 100, coveredFrom })
+    expect(screen.getByTestId('observation-not-covered')).toBe(notCoveredEl)
+    expect(within(notCoveredEl).getByRole('progressbar')).toBe(progressEl)
+    expect(progressEl.getAttribute('value')).toBe('60')
+
+    // 3. When backfill reaches the window and triggers a held refetch, the progress bar stays
+    // mounted (no spinner, no "正在刷新…") even if the refetch still returns 409, and then swaps
+    // directly to the tiles once 200 arrives.
+    holdNext = true
+    const coveredStart = Date.now() - 8 * DAY
+    await frame({ type: 'observation.backfill', done: 80, total: 100, coveredFrom: coveredStart })
+    await waitFor(() => expect(requestsTo(SUMMARY)).toHaveLength(initialSummaryReqs + 1))
+    expect(screen.getByTestId('observation-not-covered')).toBe(notCoveredEl)
+    expect(within(notCoveredEl).getByRole('progressbar')).toBe(progressEl)
+    expect(watch.sawLoading).toBe(false)
+    expect(watch.sawRefreshing).toBe(false)
+
+    // Refetch still returns 409: still the exact same progress bar node.
+    const resolveFirst = pendingSummaries.shift()!
+    act(() => resolveFirst(notCovered(80, coveredFrom)))
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(screen.getByTestId('observation-not-covered')).toBe(notCoveredEl)
+    expect(within(notCoveredEl).getByRole('progressbar')).toBe(progressEl)
+    expect(watch.sawLoading).toBe(false)
+
+    // Next backfill-triggered refetch returns 200: direct transition to tiles without main-panel loading flash.
+    const coveredNow = Date.now() - 9 * DAY
+    await frame({ type: 'observation.backfill', done: 100, total: 100, coveredFrom: coveredNow })
+    await waitFor(() => expect(requestsTo(SUMMARY)).toHaveLength(initialSummaryReqs + 2))
+    expect(screen.getByTestId('observation-not-covered')).toBe(notCoveredEl)
+    expect(watch.sawLoading).toBe(false)
+    const lastUrl = requestsTo(SUMMARY).at(-1)!.url
+    const resolveSecond = pendingSummaries.shift()!
+    act(() => resolveSecond({ body: summaryFor(lastUrl) }))
+    await screen.findByTestId('observation-tiles')
+    watch.stop()
+    expect(watch.sawPanelLoading).toBe(false)
+    expect(watch.sawRefreshing).toBe(false)
+
+    // 4. Switching to another range whose first load is held drops any retained 409 and shows loading.
+    cleanup()
+    holdNext = false
+    serve({
+      summary: () =>
+        holdNext
+          ? new Promise<Answer>((resolve) => {
+              pendingSummaries.push(resolve)
+            })
+          : notCovered(37, coveredFrom),
+    })
+    mount('/observability?range=7d')
+    await screen.findByTestId('observation-not-covered')
+    holdNext = true
+    fireEvent.click(screen.getByRole('radio', { name: '近 30 天' }))
+    await screen.findByTestId('loading-state')
+    expect(screen.queryByTestId('observation-not-covered')).toBeNull()
+    pendingSummaries.shift()?.(notCovered(37, coveredFrom))
+  })
+
+  test('unfinished-units progress bar on "当前" stays mounted without spinner flash during change-frame refetches', async () => {
+    const coveredFrom = Date.now() - 3 * DAY
+    let holdLive: ((answer: Answer) => void) | null = null
+    let holdNext = false
+    serve()
+    on('GET', `${BASE}/live`, () =>
+      holdNext
+        ? new Promise<Answer>((resolve) => {
+            holdLive = resolve
+          })
+        : unfinishedRefusal(coveredFrom),
+    )
+
+    mount('/observability?range=7d')
+    const liveCard = await screen.findByTestId('observation-live')
+    const notCoveredEl = await within(liveCard).findByTestId('observation-not-covered')
+    const progressEl = within(notCoveredEl).getByRole('progressbar')
+    const beforeLiveReqs = requestsTo(`${BASE}/live`).length
+
+    const watch = watchFlicker(liveCard)
+    holdNext = true
+    await frame({ type: 'observation.changed', changed: [{ scope: 'all', version: 2 }], at: 1 })
+    await waitFor(() => expect(requestsTo(`${BASE}/live`)).toHaveLength(beforeLiveReqs + 1))
+
+    // In flight: the exact same progress bar stays mounted inside LiveStrip, zero loading flash.
+    expect(within(liveCard).getByTestId('observation-not-covered')).toBe(notCoveredEl)
+    expect(within(notCoveredEl).getByRole('progressbar')).toBe(progressEl)
+    expect(watch.sawLoading).toBe(false)
+
+    const liveUrl = requestsTo(`${BASE}/live`).at(-1)!.url
+    act(() => holdLive!({ body: live({ scope: echoOf(liveUrl) }) }))
+    await within(liveCard).findByTestId('observation-live-running')
+    watch.stop()
+    expect(watch.sawLoading).toBe(false)
+  })
+
+  test('statistic job panel keeps its 100% progress bar while fetching the final result after a done frame', async () => {
+    serve()
+    const current: ObservationJob = running({ progress: { done: 2, total: 4, step: 'units' } })
+    let holdJob: ((answer: Answer) => void) | null = null
+    let holdNext = false
+    on('POST', JOBS, () => ({ body: current }))
+    on('GET', `${JOBS}/job-1`, () =>
+      holdNext
+        ? new Promise<Answer>((resolve) => {
+            holdJob = resolve
+          })
+        : { body: current },
+    )
+
+    mount(customPath(20 * DAY, DAY))
+    const panel = await screen.findByTestId('observation-job')
+    const progressEl = within(panel).getByRole('progressbar')
+    expect(progressEl.getAttribute('value')).toBe('50')
+
+    const watch = watchFlicker(document.body)
+    holdNext = true
+    const finishedAt = Date.now()
+    const completed = job({
+      state: 'done',
+      finishedAt,
+      progress: { done: 4, total: 4, step: null },
+      result: { summary: jobSummary(requestsTo(JOBS, 'POST')[0]!), actual: null },
+    })
+    await frame({
+      type: 'observation.job',
+      id: 'job-1',
+      state: 'done',
+      done: 4,
+      total: 4,
+      step: null,
+    })
+    await waitFor(() => expect(holdJob).not.toBeNull())
+
+    // Waiting on GET /jobs/job-1 for the result: same card & progress bar at 100%, no starting spinner.
+    expect(screen.getByTestId('observation-job')).toBe(panel)
+    expect(within(panel).getByRole('progressbar')).toBe(progressEl)
+    expect(progressEl.getAttribute('value')).toBe('100')
+    expect(within(panel).queryByTestId('observation-job-cancel')).toBeNull()
+    expect(watch.sawLoading).toBe(false)
+
+    act(() => holdJob!({ body: completed }))
+    await screen.findByTestId('observation-tiles')
+    watch.stop()
+    expect(watch.sawPanelLoading).toBe(false)
+  })
+
+  test('deferred fixed-period running job progress never regresses when an older 202 summary response lands after a newer job frame', async () => {
+    let summaryCalls = 0
+    let holdSlowSummary: ((answer: Answer) => void) | null = null
+    serve({
+      summary: () => {
+        summaryCalls += 1
+        if (summaryCalls === 1)
+          return {
+            status: 202,
+            body: { job: running({ id: 'job-9', progress: { done: 1, total: 4, step: 'units' } }) },
+          }
+        return new Promise<Answer>((resolve) => {
+          holdSlowSummary = resolve
+        })
+      },
+    })
+    on('GET', `${JOBS}/job-9`, () => ({
+      body: running({ id: 'job-9', progress: { done: 1, total: 4, step: 'units' } }),
+    }))
+
+    mount('/observability')
+    const panel = await screen.findByTestId('observation-job')
+    const progressEl = within(panel).getByRole('progressbar')
+    expect(progressEl.getAttribute('value')).toBe('25')
+
+    // Start a slow summary refetch via observation.changed, then advance job-9 via WS frame to 75%.
+    await frame({ type: 'observation.changed', changed: [{ scope: 'all', version: 2 }], at: 1 })
+    await waitFor(() => expect(holdSlowSummary).not.toBeNull())
+    await frame({
+      type: 'observation.job',
+      id: 'job-9',
+      state: 'running',
+      done: 3,
+      total: 4,
+      step: 'breakdowns',
+    })
+    await waitFor(() => expect(progressEl.getAttribute('value')).toBe('75'))
+
+    // The slow 202 summary response now lands with an older progress snapshot (done: 2/4):
+    // progress must stay at 75%, never jumping backwards to 50%.
+    act(() =>
+      holdSlowSummary!({
+        status: 202,
+        body: { job: running({ id: 'job-9', progress: { done: 2, total: 4, step: 'units' } }) },
+      }),
+    )
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(screen.getByTestId('observation-job')).toBe(panel)
+    expect(progressEl.getAttribute('value')).toBe('75')
+  })
+
+  test('custom-period rerun keeps observation-job-rerunning mounted while a done frame fetches its result instead of flashing the stale banner', async () => {
+    serve()
+    let posts = 0
+    let holdJob2: ((answer: Answer) => void) | null = null
+    let holdNext = false
+    let job1Body: ObservationJob | null = null
+    on('POST', JOBS, (call) => {
+      posts += 1
+      if (posts === 1) {
+        job1Body = job({
+          state: 'done',
+          stale: true,
+          finishedAt: Date.now() - 60_000,
+          result: { summary: jobSummary(call, { totals: measures({ units: 10 }) }), actual: null },
+        })
+        return { body: job1Body }
+      }
+      return { body: running({ id: 'job-2', progress: { done: 2, total: 4, step: 'units' } }) }
+    })
+    on('GET', `${JOBS}/job-1`, () => ({ body: job1Body! }))
+    on('GET', `${JOBS}/job-2`, () =>
+      holdNext
+        ? new Promise<Answer>((resolve) => {
+            holdJob2 = resolve
+          })
+        : { body: running({ id: 'job-2', progress: { done: 2, total: 4, step: 'units' } }) },
+    )
+
+    mount(customPath(20 * DAY, DAY))
+    const stale = await screen.findByTestId('observation-job-stale')
+    fireEvent.click(within(stale).getByTestId('observation-job-rerun'))
+    const rerunning = await screen.findByTestId('observation-job-rerunning')
+    const progressEl = within(rerunning).getByRole('progressbar')
+
+    const watch = watchFlicker(document.body)
+    holdNext = true
+    await frame({
+      type: 'observation.job',
+      id: 'job-2',
+      state: 'done',
+      done: 4,
+      total: 4,
+      step: null,
+    })
+    await waitFor(() => expect(holdJob2).not.toBeNull())
+
+    expect(screen.getByTestId('observation-job-rerunning')).toBe(rerunning)
+    expect(within(rerunning).getByRole('progressbar')).toBe(progressEl)
+    expect(progressEl.getAttribute('value')).toBe('100')
+    expect(watch.sawStale).toBe(false)
+
+    act(() =>
+      holdJob2!({
+        body: job({
+          id: 'job-2',
+          state: 'done',
+          stale: false,
+          finishedAt: Date.now(),
+          progress: { done: 4, total: 4, step: null },
+          result: {
+            summary: jobSummary(requestsTo(JOBS, 'POST')[0]!, {
+              totals: measures({ units: 15 }),
+            }),
+            actual: null,
+          },
+        }),
+      }),
+    )
+    await waitFor(() =>
+      expect(screen.getByTestId('observation-tile-units').textContent).toContain('15'),
+    )
+    watch.stop()
+    expect(watch.sawStale).toBe(false)
+  })
+
+  test('deferred fixed-period auto-refresh updates numbers in place without popping rerunning or stale banners', async () => {
+    let summaryCalls = 0
+    let job9Done = false
+    let job9Stale = false
+    let job10Done = false
+    serve({
+      summary: () => {
+        summaryCalls += 1
+        return summaryCalls === 1
+          ? { status: 202, body: { job: running({ id: 'job-9' }) } }
+          : { status: 202, body: { job: running({ id: 'job-10' }) } }
+      },
+    })
+    on('GET', `${JOBS}/job-9`, () => ({
+      body: job9Done
+        ? job({
+            id: 'job-9',
+            state: 'done',
+            stale: job9Stale,
+            finishedAt: Date.now() - 10_000,
+            result: {
+              summary: summaryFor(new URL(`http://localhost${SUMMARY}`), {
+                totals: measures({ units: 10 }),
+              }),
+              actual: null,
+            },
+          })
+        : running({ id: 'job-9' }),
+    }))
+    on('GET', `${JOBS}/job-10`, () => ({
+      body: job10Done
+        ? job({
+            id: 'job-10',
+            state: 'done',
+            stale: false,
+            finishedAt: Date.now(),
+            result: {
+              summary: summaryFor(new URL(`http://localhost${SUMMARY}`), {
+                totals: measures({ units: 12 }),
+              }),
+              actual: null,
+            },
+          })
+        : running({ id: 'job-10', progress: { done: 2, total: 4, step: 'units' } }),
+    }))
+
+    mount('/observability')
+    await screen.findByTestId('observation-job')
+    job9Done = true
+    await frame({
+      type: 'observation.job',
+      id: 'job-9',
+      state: 'done',
+      done: 4,
+      total: 4,
+      step: null,
+    })
+    await waitFor(() =>
+      expect(screen.getByTestId('observation-tile-units').textContent).toContain('10'),
+    )
+
+    // Now an auto-refresh change frame arrives: job-9 turns stale and GET /summary hands out job-10.
+    // Neither observation-job-rerunning nor observation-job-stale may pop above the numbers.
+    const watch = watchFlicker(document.body)
+    job9Stale = true
+    await frame({ type: 'observation.changed', changed: [{ scope: 'all', version: 2 }], at: 1 })
+    await waitFor(() => expect(requestsTo(SUMMARY).length).toBeGreaterThanOrEqual(2))
+    await waitFor(() => expect(requestsTo(`${JOBS}/job-10`).length).toBeGreaterThanOrEqual(1))
+    expect(screen.getByTestId('observation-tile-units').textContent).toContain('10')
+    expect(watch.sawRerunning).toBe(false)
+    expect(watch.sawStale).toBe(false)
+
+    // When background job-10 finishes, numbers update smoothly in place.
+    job10Done = true
+    await frame({
+      type: 'observation.job',
+      id: 'job-10',
+      state: 'done',
+      done: 4,
+      total: 4,
+      step: null,
+    })
+    await waitFor(() =>
+      expect(screen.getByTestId('observation-tile-units').textContent).toContain('12'),
+    )
+    watch.stop()
+    expect(watch.sawRerunning).toBe(false)
+    expect(watch.sawStale).toBe(false)
+  })
+})

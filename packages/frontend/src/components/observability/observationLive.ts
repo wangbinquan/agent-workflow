@@ -195,6 +195,21 @@ export function observationPolledWhileOffline(queryKey: readonly unknown[]): boo
 }
 
 /**
+ * Whether a query is waiting on the history backfill to reach its window: refused with 409
+ * `observation-not-covered` (excluding the windowless `unfinished` refusal of "right now") and
+ * with no answer yet. While the backfill runs, `observation.changed` fires every second for newly
+ * projected scopes; asking an uncovered window again on every change frame would just receive the
+ * same 409 until `observation.backfill` reaches its start (`observationNewlyCovered`).
+ */
+export function observationWaitingForBackfill(query: {
+  readonly state: { readonly status: string; readonly data: unknown; readonly error: unknown }
+}): boolean {
+  if (query.state.data !== undefined || query.state.status !== 'error') return false
+  const notCovered = observationNotCoveredOf(query.state.error)
+  return notCovered !== null && !notCovered.unfinished
+}
+
+/**
  * A window refused as not yet covered is covered once the backfill has reached its start: then it
  * is asked for again. A windowless refusal ("right now") retries with its own 30-second poll.
  */
@@ -353,6 +368,7 @@ export function useObservationLiveRefresh(options: {
       coalesceMs:
         options.viewerScope === 'own' ? OBSERVATION_OWN_COALESCE_MS : OBSERVATION_COALESCE_MS,
       cancelRefetch: false,
+      predicate: (query) => !observationWaitingForBackfill(query),
       // The first open follows the page's first reads by a moment: nothing to catch up on —
       // unless it came late (the first attempts failed). Every later one is a reconnect, and
       // what changed while the channel was down is read again.

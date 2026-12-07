@@ -98,21 +98,23 @@ export function ObservationJobPanel(props: {
         {jobErrorText(job.error, t)}
       </NoticeBanner>
     )
-  if (!observationJobActive(job.state))
-    // Done: its result is on its way with the next read of the job.
-    return <LoadingState label={t('observation.job.starting')} />
+  const active = observationJobActive(job.state)
+  // When a job frame announces `done` before the final `GET /jobs/:id` returns its result, keep
+  // the progress card mounted at its final progress instead of flashing the starting spinner.
   return (
     <Card
       title={t('observation.job.title')}
       actions={
-        <button
-          type="button"
-          className="btn btn--sm"
-          onClick={view.cancel}
-          data-testid="observation-job-cancel"
-        >
-          {t('observation.job.cancel')}
-        </button>
+        active ? (
+          <button
+            type="button"
+            className="btn btn--sm"
+            onClick={view.cancel}
+            data-testid="observation-job-cancel"
+          >
+            {t('observation.job.cancel')}
+          </button>
+        ) : undefined
       }
       data-testid="observation-job"
     >
@@ -157,11 +159,14 @@ export function ObservationJobNotes(props: { view: ObservationJobView }): ReactE
           {t('observation.job.rerunFailed', { reason: jobErrorText(job.error, t), time: at })}
         </NoticeBanner>
       )
-    if (observationJobActive(job.state))
-      return (
-        <Card
-          title={t('observation.job.rerunning')}
-          actions={
+    const active = observationJobActive(job.state)
+    // Keep the rerunning card mounted while a `done` frame waits for its final `GET /jobs/:id`
+    // result, instead of briefly dropping back to the stale banner.
+    return (
+      <Card
+        title={t('observation.job.rerunning')}
+        actions={
+          active ? (
             <button
               type="button"
               className="btn btn--sm"
@@ -170,20 +175,21 @@ export function ObservationJobNotes(props: { view: ObservationJobView }): ReactE
             >
               {t('observation.job.cancel')}
             </button>
-          }
-          data-testid="observation-job-rerunning"
-        >
-          {/* The bar is named by what is in progress; what is on screen meanwhile is said beside it. */}
-          <JobProgress
-            job={job}
-            label={t('observation.job.rerunningLabel')}
-            testid="observation-job-progress"
-          />
-          <p className="muted observation-agg__note" data-testid="observation-job-rerunning-note">
-            {t('observation.job.rerunningNote', { time: at })}
-          </p>
-        </Card>
-      )
+          ) : undefined
+        }
+        data-testid="observation-job-rerunning"
+      >
+        {/* The bar is named by what is in progress; what is on screen meanwhile is said beside it. */}
+        <JobProgress
+          job={job}
+          label={t('observation.job.rerunningLabel')}
+          testid="observation-job-progress"
+        />
+        <p className="muted observation-agg__note" data-testid="observation-job-rerunning-note">
+          {t('observation.job.rerunningNote', { time: at })}
+        </p>
+      </Card>
+    )
   }
   if (view.stale)
     return (

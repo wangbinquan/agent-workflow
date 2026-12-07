@@ -295,9 +295,9 @@ function UnitsTop(props: {
   const query = page1.query
   if (first === null) return null
   if (page1.data === undefined)
-    return query.error ? (
+    return page1.error ? (
       <ObservationQueryError
-        error={query.error}
+        error={page1.error}
         onRetry={() => void query.refetch()}
         size="compact"
       />

@@ -120,7 +120,7 @@ export function ObservationPage(props: {
   const viewerScope =
     scopes.data?.viewerScope ??
     unitDetail?.viewerScope ??
-    (scopes.query.isError && ownOnly ? 'own' : 'all')
+    (scopes.error !== null && ownOnly ? 'own' : 'all')
   const validated = viewerScope === 'own' ? validateObservationSearch(raw, 'own') : raw
   const adjusted = !sameObservationSearch(validated, raw)
   const search = adjusted ? validated : raw

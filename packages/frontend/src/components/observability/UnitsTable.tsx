@@ -343,8 +343,8 @@ export function UnitsTable(props: {
 
   let body: ReactElement
   if (data === undefined)
-    body = units.query.error ? (
-      <ObservationQueryError error={units.query.error} onRetry={() => void units.query.refetch()} />
+    body = units.error ? (
+      <ObservationQueryError error={units.error} onRetry={() => void units.query.refetch()} />
     ) : (
       <LoadingState />
     )

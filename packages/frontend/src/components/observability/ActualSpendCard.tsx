@@ -49,8 +49,9 @@ export function ActualSpendCard(props: {
   else {
     const { totals } = actual
     const unpriced = totals.unpricedCalls > 0
-    // Charted by cost; by tokens, stacked by class, when nothing in the window has a price.
-    const byCost = totals.costNano > 0
+    // Charted by tokens stacked by the four classes (matching `ObservationTrend`), falling back
+    // to cost only when the window recorded cost with zero tokens.
+    const byCost = observationTokenTotal(totals.tokens) === 0 && totals.costNano > 0
     const chartLabel = t('observation.actual.chart', {
       bucket: t(`observation.trend.bucket.${actual.bucket}`),
     })

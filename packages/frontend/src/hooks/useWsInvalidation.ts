@@ -21,7 +21,7 @@
 // `rules` and `ctx` are read through latest-refs — callers may pass inline
 // tables/objects without causing resubscribes.
 
-import type { QueryKey } from '@tanstack/react-query'
+import type { Query, QueryKey } from '@tanstack/react-query'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
 import { useWebSocket, type WebSocketConnectionState } from './useWebSocket'
@@ -55,6 +55,12 @@ export interface WsInvalidationOptions<Ctx> {
    * 行为与以前完全相同（单参数调用）。
    */
   cancelRefetch?: boolean
+  /**
+   * Optional filter for frame-driven invalidations (leading and trailing edges). Queries for
+   * which this returns `false` are skipped by change frames; `reconcileOnOpen` still reconciles
+   * every key it returns.
+   */
+  predicate?: (query: Query) => boolean
 }
 
 /** RFC-311（audit L5/P1-5）：leading + trailing 合并——同一 queryKey 的首次
@@ -76,19 +82,24 @@ export function useWsInvalidation<M extends { type: string }, Ctx = void>(
   const reconcileOnOpenRef = useRef(options?.reconcileOnOpen)
   const coalesceMsRef = useRef(options?.coalesceMs ?? INVALIDATE_COALESCE_MS)
   const cancelRefetchRef = useRef(options?.cancelRefetch)
+  const predicateRef = useRef(options?.predicate)
   useEffect(() => {
     rulesRef.current = rules
     ctxRef.current = ctx
     reconcileOnOpenRef.current = options?.reconcileOnOpen
     coalesceMsRef.current = options?.coalesceMs ?? INVALIDATE_COALESCE_MS
     cancelRefetchRef.current = options?.cancelRefetch
+    predicateRef.current = options?.predicate
   })
   // RFC-633: only an explicit `cancelRefetch: false` adds the second argument, so every
   // existing surface keeps the exact single-argument call it always made.
-  const invalidate = (key: QueryKey) =>
-    cancelRefetchRef.current === false
-      ? qc.invalidateQueries({ queryKey: key }, { cancelRefetch: false })
-      : qc.invalidateQueries({ queryKey: key })
+  const invalidate = (key: QueryKey) => {
+    const predicate = predicateRef.current
+    const filters = predicate === undefined ? { queryKey: key } : { queryKey: key, predicate }
+    return cancelRefetchRef.current === false
+      ? qc.invalidateQueries(filters, { cancelRefetch: false })
+      : qc.invalidateQueries(filters)
+  }
   const pendingKeysRef = useRef(new Map<string, QueryKey>())
   const lastSentAtRef = useRef(new Map<string, number>())
   const flushTimerRef = useRef<number | null>(null)

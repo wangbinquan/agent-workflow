@@ -39,6 +39,7 @@ import {
   observationReconcileKeys,
   observationResponseVersion,
   observationScopePosition,
+  observationWaitingForBackfill,
   useObservationLiveRefresh,
   type ObservationLiveState,
 } from '../src/components/observability/observationLive'
@@ -677,5 +678,149 @@ describe('RFC-633 live: jobs, the backfill and the lag', () => {
     fail = false
     act(() => socket().frame({ type: 'observation.backfill', done: 3, total: 4, coveredFrom: 500 }))
     await waitFor(() => expect(client.getQueryState(custom)?.status).toBe('success'))
+  })
+
+  // Regression lock (2026-12-06): while the history backfill runs, `observation.changed` fires
+  // every second for newly projected scopes. Refetching queries already refused with 409
+  // `observation-not-covered` (backfill) on every change frame caused a 1s flicker loop because
+  // TanStack Query clears `error` during refetch. Windowed backfill refusals wait for
+  // `observation.backfill` (`observationNewlyCovered`), whereas windowless `unfinished` refusals
+  // ("right now") are still invalidated by change frames.
+  test('observationWaitingForBackfill distinguishes backfill refusals from unfinished and other states', () => {
+    const backfill409 = new ApiError(409, 'observation-not-covered', 'not covered', {
+      reason: 'backfill',
+      coverage: { coveredFrom: 9_000, backfill: { done: 1, total: 4 } },
+    })
+    const retention409 = new ApiError(409, 'observation-not-covered', 'retention', {
+      reason: 'retention',
+      coverage: { coveredFrom: 9_000, backfill: { done: 1, total: 4 } },
+    })
+    const unfinished409 = new ApiError(409, 'observation-not-covered', 'unfinished', {
+      reason: 'unfinished',
+      coverage: { coveredFrom: 9_000, backfill: { done: 1, total: 4 } },
+    })
+    expect(
+      observationWaitingForBackfill({
+        state: { status: 'error', data: undefined, error: backfill409 },
+      }),
+    ).toBe(true)
+    expect(
+      observationWaitingForBackfill({
+        state: { status: 'error', data: undefined, error: retention409 },
+      }),
+    ).toBe(true)
+    expect(
+      observationWaitingForBackfill({
+        state: { status: 'error', data: undefined, error: unfinished409 },
+      }),
+    ).toBe(false)
+    expect(
+      observationWaitingForBackfill({
+        state: { status: 'error', data: undefined, error: new ApiError(500, 'err', 'boom') },
+      }),
+    ).toBe(false)
+    expect(
+      observationWaitingForBackfill({
+        state: { status: 'error', data: { kind: 'summary' }, error: backfill409 },
+      }),
+    ).toBe(false)
+    expect(
+      observationWaitingForBackfill({
+        state: { status: 'success', data: undefined, error: null },
+      }),
+    ).toBe(false)
+  })
+
+  test('change frames skip backfill-refused windows until backfill covers them, while still refreshing unfinished live queries', async () => {
+    const customSummaryKey = observationStatsKeys.summary(summaryArgs(ALL, WINDOW))
+    const liveKey = observationStatsKeys.live({ position: ALL, only: null })
+    let summaryHits = 0
+    let liveHits = 0
+    let summaryCovered = false
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (raw) => {
+      const url = new URL(String(raw))
+      if (url.pathname.endsWith('/summary')) {
+        summaryHits += 1
+        return summaryCovered
+          ? new Response(JSON.stringify(summary()), {
+              status: 200,
+              headers: { 'content-type': 'application/json' },
+            })
+          : new Response(
+              JSON.stringify({
+                ok: false,
+                code: 'observation-not-covered',
+                message: 'not covered',
+                details: { coveredFrom: 9_000, backfill: { done: 1, total: 4 } },
+              }),
+              { status: 409, headers: { 'content-type': 'application/json' } },
+            )
+      }
+      liveHits += 1
+      return new Response(
+        JSON.stringify({
+          ok: false,
+          code: 'observation-not-covered',
+          message: 'unfinished',
+          details: {
+            reason: 'unfinished',
+            coverage: { coveredFrom: 9_000, backfill: { done: 1, total: 4 } },
+          },
+        }),
+        { status: 409, headers: { 'content-type': 'application/json' } },
+      )
+    })
+    function BackfillAndLiveProbe() {
+      useQuery({
+        queryKey: customSummaryKey,
+        queryFn: async () => {
+          const response = await fetch('http://daemon.test/api/observability/summary')
+          const body = await response.json()
+          if (!response.ok)
+            throw new ApiError(response.status, body.code, body.message, body.details)
+          return body
+        },
+        retry: false,
+      })
+      useQuery({
+        queryKey: liveKey,
+        queryFn: async () => {
+          const response = await fetch('http://daemon.test/api/observability/live')
+          const body = await response.json()
+          if (!response.ok)
+            throw new ApiError(response.status, body.code, body.message, body.details)
+          return body
+        },
+        retry: false,
+      })
+      return null
+    }
+    mount([
+      createElement(LiveProbe, { key: 'live' }),
+      createElement(BackfillAndLiveProbe, { key: 'queries' }),
+    ])
+    await waitFor(() => {
+      expect(client.getQueryState(customSummaryKey)?.status).toBe('error')
+      expect(client.getQueryState(liveKey)?.status).toBe('error')
+    })
+    expect(summaryHits).toBe(1)
+    expect(liveHits).toBe(1)
+
+    // `observation.changed` refreshes `unfinished` live, but does NOT hammer the uncovered summary.
+    act(() =>
+      socket().frame({
+        type: 'observation.changed',
+        changed: [{ scope: 'all', version: 2 }],
+        at: 1,
+      }),
+    )
+    await waitFor(() => expect(liveHits).toBe(2))
+    expect(summaryHits).toBe(1)
+
+    // Once `observation.backfill` covers the window start (500 <= 1_000), summary is fetched again.
+    summaryCovered = true
+    act(() => socket().frame({ type: 'observation.backfill', done: 4, total: 4, coveredFrom: 500 }))
+    await waitFor(() => expect(client.getQueryState(customSummaryKey)?.status).toBe('success'))
+    expect(summaryHits).toBe(2)
   })
 })

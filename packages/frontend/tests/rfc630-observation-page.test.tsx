@@ -1429,9 +1429,9 @@ describe('RFC-630 page: the trend', () => {
 describe('RFC-630 page: actual spend', () => {
   // Locks the cost aspect's "期间实际消耗" card (ActualSpendCard.tsx): the cost as a lower bound
   // ("¥x 起") with unpriced calls, the failed-or-interrupted line, the part spent by earlier units,
-  // the calls of deleted tasks, one column per day by cost, and by tokens stacked by class when
-  // nothing has a price. Carries over the actual-spend scenario of the deleted old-page tests
-  // (RFC-630 WP9).
+  // the calls of deleted tasks, and one stacked column per day distinguishing the four token
+  // classes with the same fills and legend as `ObservationTrend` (even when calls are priced).
+  // Carries over the actual-spend scenario of the deleted old-page tests (RFC-630 WP9).
   const DAY1 = new Date('2026-11-02T00:00:00').getTime()
   /** The day form of a bucket's label, as `bucketLabel` (ObservationTrend.tsx) writes it. */
   const dayLabel = (at: number) =>
@@ -1459,7 +1459,10 @@ describe('RFC-630 page: actual spend', () => {
     ...over,
   })
 
-  test('a lower-bound cost, failed calls, earlier and detached shares, a column per day by cost', async () => {
+  // Regression lock (2026-12-06): "期间实际消耗" must stack token classes with distinct fills
+  // matching `ObservationTrend` (`cat-1`..`cat-4`) even when calls have non-zero cost, instead of
+  // falling back to a single-color cost column chart.
+  test('a lower-bound cost, failed calls, earlier and detached shares, and stacked token columns matching the trend chart', async () => {
     serve()
     get(`${BASE}/actual`, (call) => ({
       body: actualOf(call.url, {
@@ -1513,17 +1516,36 @@ describe('RFC-630 page: actual spend', () => {
     )
     const first = dayLabel(DAY1)
     const second = dayLabel(DAY1 + DAY)
+    const chartBlock = screen.getByTestId('observation-actual-chart')
     const chart = screen.getByRole('group', { name: '按调用开始的时间，每天一段' })
-    expect(
-      within(chart)
-        .getAllByRole('button')
-        .map((column) => column.getAttribute('aria-label')),
-    ).toEqual([
-      `${first}: ¥1.00 起 · ${first}：7 次调用；输入 2K，缓存读取 600，缓存写入 300，输出 100；¥1.00 起`,
-      `${second}: ¥0.50 起 · ${second}：5 次调用；输入 1K，缓存读取 400，缓存写入 200，输出 400；¥0.50 起`,
+    const columns = within(chart).getAllByRole('button')
+    expect(columns.map((column) => column.getAttribute('aria-label'))).toEqual([
+      `${first}: 3K · 输入 2K, 缓存读取 600, 缓存写入 300, 输出 100 · ${first}：7 次调用；输入 2K，缓存读取 600，缓存写入 300，输出 100；¥1.00 起`,
+      `${second}: 2K · 输入 1K, 缓存读取 400, 缓存写入 200, 输出 400 · ${second}：5 次调用；输入 1K，缓存读取 400，缓存写入 200，输出 400；¥0.50 起`,
     ])
-    // Charted by cost: the columns are not stacked.
-    expect(chart.querySelectorAll('.column-chart__part')).toHaveLength(0)
+    // Stacked by token class using the exact same four categorical fills and legend as ObservationTrend.
+    for (const column of columns) {
+      const parts = Array.from(column.querySelectorAll('.column-chart__part'))
+      expect(parts.map((part) => part.getAttribute('data-part'))).toEqual([
+        'input',
+        'cacheRead',
+        'cacheWrite',
+        'output',
+      ])
+      expect(parts.map((part) => part.className)).toEqual([
+        'column-chart__part viz-fill--cat-1',
+        'column-chart__part viz-fill--cat-2',
+        'column-chart__part viz-fill--cat-3',
+        'column-chart__part viz-fill--cat-4',
+      ])
+    }
+    const legendSwatches = Array.from(chartBlock.querySelectorAll('.viz-legend__swatch'))
+    expect(legendSwatches.map((swatch) => swatch.className)).toEqual([
+      'viz-legend__swatch viz-fill--cat-1',
+      'viz-legend__swatch viz-fill--cat-2',
+      'viz-legend__swatch viz-fill--cat-3',
+      'viz-legend__swatch viz-fill--cat-4',
+    ])
   })
 
   test('with nothing priced the columns are tokens, stacked by class', async () => {

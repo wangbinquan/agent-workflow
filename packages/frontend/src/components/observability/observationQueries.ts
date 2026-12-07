@@ -58,6 +58,7 @@ import { shownBreakdown } from './aspectSpec'
 import {
   OBSERVATION_STATS_QUERY,
   observationKeyPreset,
+  observationNotCoveredOf,
   observationStatsApi,
   observationStatsKeys,
   observationStatsWindow,
@@ -144,41 +145,63 @@ export function useObservationAnchor(search: Pick<ObservationSearch, 'range' | '
   const key = observationRangeKey(search)
   const [held, setHeld] = useState(() => ({ key, anchor: Date.now() }))
   const [refreshedAt, setRefreshedAt] = useState<number | null>(null)
+  const refreshSeqRef = useRef(0)
+  useEffect(
+    () => () => {
+      refreshSeqRef.current += 1
+    },
+    [],
+  )
   let current = held
+  let currentRefreshedAt = refreshedAt
   if (held.key !== key) {
     // A new range: re-anchor during this render, so no request goes out with the old end.
     current = { key, anchor: Date.now() }
     setHeld(current)
+    if (refreshedAt !== null) {
+      setRefreshedAt(null)
+      currentRefreshedAt = null
+    }
   }
   const { range, from, to } = search
   const before = current.anchor
   const refresh = useCallback(() => {
     const now = Date.now()
+    const seq = ++refreshSeqRef.current
     setHeld((previous) => ({ key: previous.key, anchor: now }))
     setRefreshedAt(now)
     const time = { range, from, to }
     const windowMoved = !sameWindow(observationWindow(time, before), observationWindow(time, now))
-    void client.invalidateQueries({
-      queryKey: OBSERVATION_STATS_QUERY,
-      predicate: (query) => observationRefreshes(query.queryKey, windowMoved),
-    })
+    void client
+      .invalidateQueries({
+        queryKey: OBSERVATION_STATS_QUERY,
+        predicate: (query) => observationRefreshes(query.queryKey, windowMoved),
+      })
+      .finally(() => {
+        if (refreshSeqRef.current === seq) setRefreshedAt(null)
+      })
   }, [client, range, from, to, before])
-  return { anchor: current.anchor, refresh, refreshedAt }
+  return { anchor: current.anchor, refresh, refreshedAt: currentRefreshedAt }
 }
 
 /**
  * Whether the page is waiting on a read of this statistic — what "正在刷新…" in the header says.
  * A read is waited on when it is the first of its key (a new page of a table, another filter: the
  * previous rows stay on screen until the new ones arrive) or when "刷新" asked for it again
- * (`refreshedAt`: the numbers on screen are older than the press). A refetch the page makes by
- * itself — the 30-second refetch, one after a change frame (RFC-633), a poll of an unfinished
- * unit — is not: the sign would flash every few seconds. Neither is "right now" (a poll too), a
- * statistic job (its progress bar says it) nor the text-theme analysis.
+ * (`refreshedAt`: the numbers or refusal on screen are older than the press). A refetch the page
+ * makes by itself — the 30-second refetch, one after a change frame or backfill frame (RFC-633),
+ * a poll of an unfinished unit — is not: the sign would flash every few seconds. Neither is "right
+ * now" (a poll too), a statistic job (its progress bar says it) nor the text-theme analysis.
  */
 export function observationWaitedOn(
   query: {
     readonly queryKey: readonly unknown[]
-    readonly state: { readonly data: unknown; readonly dataUpdatedAt: number }
+    readonly state: {
+      readonly data: unknown
+      readonly dataUpdatedAt: number
+      readonly errorUpdateCount?: number
+      readonly errorUpdatedAt?: number
+    }
   },
   refreshedAt: number | null = null,
 ): boolean {
@@ -190,8 +213,14 @@ export function observationWaitedOn(
     endpoint === 'jobStart'
   )
     return false
-  if (query.state.data === undefined) return true
-  return refreshedAt !== null && query.state.dataUpdatedAt < refreshedAt
+  // TanStack Query clears `error` when an errored query with `data === undefined` refetches, while
+  // keeping `errorUpdateCount` / `errorUpdatedAt`. Treat a query that already answered (with data
+  // or with an error such as 409 `observation-not-covered`) as settled so background refetches do
+  // not flash "正在刷新…".
+  const neverAnswered = query.state.data === undefined && (query.state.errorUpdateCount ?? 0) === 0
+  if (neverAnswered) return true
+  const settledAt = Math.max(query.state.dataUpdatedAt, query.state.errorUpdatedAt ?? 0)
+  return refreshedAt !== null && settledAt < refreshedAt
 }
 
 /** Whether a statistic the page waits on is being read right now (`observationWaitedOn`). */
@@ -395,6 +424,46 @@ export interface ObservationQuery<T> {
   readonly query: UseQueryResult<T>
   /** The answer, only when it is about the scope that was asked for. */
   readonly data: T | undefined
+  /**
+   * The query's error, retaining the same key's last 409 `observation-not-covered` refusal across
+   * in-flight background refetches so progress bars do not flash back to a loading spinner.
+   */
+  readonly error: unknown
+}
+
+/**
+ * Keeps the last 409 `observation-not-covered` refusal of the same query key while that query is
+ * refetching (`fetchStatus !== 'idle'`) without a real answer yet. TanStack Query clears `error`
+ * to `null` and sets `status: 'pending'` whenever an errored query with `data === undefined`
+ * refetches (30-second poll, backfill reaching the window, `observation.changed` for unfinished
+ * units, reconnect). Switching to another key immediately drops the retained refusal.
+ */
+function useRetainedNotCovered(
+  key: readonly unknown[],
+  query: Pick<UseQueryResult, 'data' | 'error' | 'fetchStatus' | 'isPlaceholderData'>,
+): unknown {
+  const keyHash = JSON.stringify(key)
+  const [held, setHeld] = useState<{ readonly key: string; readonly error: unknown } | null>(null)
+  const hasRealData = query.data !== undefined && !query.isPlaceholderData
+  const isNotCovered = !hasRealData && observationNotCoveredOf(query.error) !== null
+
+  let current = held
+  if (hasRealData || (held !== null && held.key !== keyHash)) {
+    if (held !== null) setHeld(null)
+    current = null
+  } else if (isNotCovered) {
+    if (held?.key !== keyHash || held.error !== query.error) {
+      current = { key: keyHash, error: query.error }
+      setHeld(current)
+    }
+  } else if (query.error !== null || query.fetchStatus === 'idle') {
+    if (held !== null) setHeld(null)
+    current = null
+  }
+
+  if (query.error !== null) return query.error
+  if (!hasRealData && query.fetchStatus !== 'idle' && current?.key === keyHash) return current.error
+  return null
 }
 
 function answered<T>(query: UseQueryResult<T>, matches: (data: T) => boolean): T | undefined {
@@ -502,7 +571,8 @@ export function useObservationScopes(
         ? previous
         : undefined,
   })
-  return { query, data: query.data }
+  const error = useRetainedNotCovered(key, query)
+  return { query, data: query.data, error }
 }
 
 export interface ObservationSummaryQuery extends ObservationQuery<ObservationSummaryResult> {
@@ -521,8 +591,9 @@ export interface ObservationSummaryQuery extends ObservationQuery<ObservationSum
 export function useObservationSummary(
   args: ObservationSummaryArgs | null,
 ): ObservationSummaryQuery {
+  const key = args === null ? off('summary') : observationStatsKeys.summary(args)
   const query = useQuery<ObservationSummaryResult>({
-    queryKey: args === null ? off('summary') : observationStatsKeys.summary(args),
+    queryKey: key,
     queryFn: args === null ? skipToken : ({ signal }) => observationStatsApi.summary(args, signal),
     staleTime: Infinity,
     retry: observationRetry,
@@ -531,6 +602,7 @@ export function useObservationSummary(
     refetchInterval: (current) =>
       current.state.data?.kind === 'deferred' ? false : slides(args?.window),
   })
+  const error = useRetainedNotCovered(key, query)
   const result = query.data
   const summary =
     args !== null && result?.kind === 'summary' && answers(args)(result.summary)
@@ -539,6 +611,7 @@ export function useObservationSummary(
   return {
     query,
     data: result,
+    error,
     summary,
     deferred: result?.kind === 'deferred' && !query.isPlaceholderData ? result.job : null,
   }
@@ -553,11 +626,16 @@ export function useObservationResolvedAlerts(
   args: ObservationSummaryArgs | null,
   page: number,
   first: ObservationAlertPage | undefined,
-): { readonly data: ObservationAlertPage | undefined; readonly query: UseQueryResult<unknown> } {
+): {
+  readonly data: ObservationAlertPage | undefined
+  readonly error: unknown
+  readonly query: UseQueryResult<unknown>
+} {
   const paged: ObservationSummaryArgs | null =
     args === null || page <= 1 ? null : { ...args, breakdowns: [], resolvedPage: page }
+  const key = paged === null ? off('resolved') : observationStatsKeys.summary(paged)
   const query = useQuery<ObservationSummaryResult>({
-    queryKey: paged === null ? off('resolved') : observationStatsKeys.summary(paged),
+    queryKey: key,
     queryFn:
       paged === null
         ? skipToken
@@ -573,10 +651,12 @@ export function useObservationResolvedAlerts(
     placeholderData: keepPreviousData,
     refetchInterval: slides(paged?.window),
   })
-  if (paged === null) return { data: first, query }
+  const error = useRetainedNotCovered(key, query)
+  if (paged === null) return { data: first, error: null, query }
   const result = query.data
   return {
     query,
+    error,
     data:
       result?.kind === 'summary' && answers(paged)(result.summary)
         ? result.summary.resolvedAlerts
@@ -587,6 +667,39 @@ export function useObservationResolvedAlerts(
 /** A job is still computing. */
 export function observationJobActive(state: ObservationJobState): boolean {
   return state === 'pending' || state === 'running'
+}
+
+/**
+ * Between two snapshots of the same statistic job (one from `GET /jobs/:id` or `observation.job`,
+ * the other from `GET /summary` 202 or `POST /jobs`), pick the further-along one so a slower
+ * response never moves the progress bar backwards or drops an already-received result.
+ */
+function pickFurtherJob(
+  status: ObservationJob,
+  statusAt: number,
+  origin: ObservationJob,
+  originAt: number,
+): ObservationJob {
+  if (status.id !== origin.id) return origin
+  const rank = (entry: ObservationJob): number => {
+    if (entry.state === 'done' && entry.result !== null) return 3
+    if (!observationJobActive(entry.state)) return 2
+    return entry.state === 'running' ? 1 : 0
+  }
+  const statusRank = rank(status)
+  const originRank = rank(origin)
+  if (statusRank !== originRank) return statusRank > originRank ? status : origin
+  if (statusRank === 3 && status.stale !== origin.stale) return status.stale ? status : origin
+  if (statusRank === 1) {
+    if (status.progress.total > 0 && origin.progress.total === 0) return status
+    if (origin.progress.total > 0 && status.progress.total === 0) return origin
+    if (
+      status.progress.total === origin.progress.total &&
+      status.progress.done !== origin.progress.done
+    )
+      return status.progress.done > origin.progress.done ? status : origin
+  }
+  return statusAt >= originAt ? status : origin
 }
 
 /** What the page shows about the statistic job behind its numbers. */
@@ -641,8 +754,9 @@ export function useObservationStatistics(
   const fixed = useObservationSummary(custom ? null : args)
   const startArgs = custom ? args : null
   const forceRerunRef = useRef(false)
+  const startKey = startArgs === null ? off('jobStart') : observationStatsKeys.jobStart(startArgs)
   const start = useQuery<ObservationJob>({
-    queryKey: startArgs === null ? off('jobStart') : observationStatsKeys.jobStart(startArgs),
+    queryKey: startKey,
     queryFn:
       startArgs === null
         ? skipToken
@@ -659,6 +773,7 @@ export function useObservationStatistics(
     retry: observationRetry,
     meta: rangeMeta(startArgs?.window),
   })
+  const startError = useRetainedNotCovered(startKey, start)
   const origin: ObservationJob | null = custom ? (start.data ?? null) : fixed.deferred
   const originAt = custom ? start.dataUpdatedAt : fixed.query.dataUpdatedAt
   const [canceled, setCanceled] = useState<string | null>(null)
@@ -683,12 +798,12 @@ export function useObservationStatistics(
         : false
     },
   })
-  // The newer of the two words about the job: its own read, or what handed it over (asking again
-  // may hand back the same job, further along).
+  const statusError = useRetainedNotCovered(statusKey, status)
+  // The further-along of the two words about the job: its own read, or what handed it over.
   const job =
-    status.data !== undefined && (origin === null || status.dataUpdatedAt >= originAt)
-      ? status.data
-      : (origin ?? undefined)
+    status.data !== undefined && origin !== null
+      ? pickFurtherJob(status.data, status.dataUpdatedAt, origin, originAt)
+      : (status.data ?? origin ?? undefined)
 
   // The newest result of this request, kept while another run computes.
   const memoKey = args === null ? null : JSON.stringify(observationStatsKeys.jobStart(args))
@@ -729,23 +844,26 @@ export function useObservationStatistics(
   }
 
   const error = custom
-    ? (start.error ?? status.error)
-    : (fixed.query.error ?? (fixed.deferred !== null ? status.error : null))
+    ? (startError ?? statusError)
+    : (fixed.error ?? (fixed.deferred !== null ? statusError : null))
   return {
     summary: jobMode ? jobSummary : fixed.summary,
     actual: jobMode && result !== null ? result.actual : undefined,
     pending: !jobMode && fixed.query.isPlaceholderData,
     error,
     retry: () => {
-      if (custom) void (start.error ? start.refetch() : status.refetch())
-      else void (fixed.query.error ? fixed.query.refetch() : status.refetch())
+      if (custom) void (startError ? start.refetch() : status.refetch())
+      else void (fixed.error ? fixed.query.refetch() : status.refetch())
     },
     job: jobMode
       ? {
           job,
           computedAt: shown?.finishedAt ?? null,
-          previous: shown !== null && job !== undefined && shown.id !== job.id,
-          stale: shown?.stale === true,
+          // A fixed-period summary deferred to a job refreshes itself silently on change frames
+          // once numbers are on screen; only a custom period's explicit rerun shows the progress
+          // card or stale banner above the previous numbers.
+          previous: custom && shown !== null && job !== undefined && shown.id !== job.id,
+          stale: custom && shown?.stale === true,
           canceled: job !== undefined && canceled === job.id,
           cancel,
           rerun,
@@ -757,8 +875,9 @@ export function useObservationStatistics(
 export function useObservationUnits(
   args: ObservationUnitsArgs | null,
 ): ObservationQuery<ObservationUnitPage> {
+  const key = args === null ? off('units') : observationStatsKeys.units(args)
   const query = useQuery<ObservationUnitPage>({
-    queryKey: args === null ? off('units') : observationStatsKeys.units(args),
+    queryKey: key,
     queryFn: args === null ? skipToken : ({ signal }) => observationStatsApi.units(args, signal),
     staleTime: Infinity,
     retry: observationRetry,
@@ -766,7 +885,8 @@ export function useObservationUnits(
     refetchInterval: slides(args?.window),
     placeholderData: args === null ? undefined : keepReading<ObservationUnitPage>(args.window),
   })
-  return { query, data: args === null ? undefined : answered(query, answers(args)) }
+  const error = useRetainedNotCovered(key, query)
+  return { query, data: args === null ? undefined : answered(query, answers(args)), error }
 }
 
 export function useObservationCalls(
@@ -790,9 +910,11 @@ export function useObservationCalls(
         ? previous
         : undefined,
   })
+  const error = useRetainedNotCovered(key, query)
   return {
     query,
     data: args === null ? undefined : answered(query, answers(args)),
+    error,
   }
 }
 
@@ -840,6 +962,7 @@ export function useObservationUnit(
               (result.kind === 'redirect' ||
                 observationEchoMatches(result.detail.scope, unitScope(args))),
           ),
+    error: query.error,
   }
 }
 
@@ -863,6 +986,7 @@ export function useObservationUnitCalls(
       args === null
         ? undefined
         : answered(query, (data) => observationEchoMatches(data.scope, unitScope(args))),
+    error: query.error,
   }
 }
 
@@ -875,8 +999,9 @@ export function useObservationLive(
   args: ObservationLiveArgs | null,
   options: { readonly enabled: boolean },
 ): ObservationQuery<ObservationLive> {
+  const key = args === null ? off('live') : observationStatsKeys.live(args)
   const query = useQuery<ObservationLive>({
-    queryKey: args === null ? off('live') : observationStatsKeys.live(args),
+    queryKey: key,
     queryFn:
       args === null || !options.enabled
         ? skipToken
@@ -885,12 +1010,14 @@ export function useObservationLive(
     retry: observationRetry,
     placeholderData: keepPreviousData,
   })
+  const error = useRetainedNotCovered(key, query)
   return {
     query,
     data:
       args === null || !options.enabled
         ? undefined
         : answered(query, (data) => observationEchoMatches(data.scope, args)),
+    error,
   }
 }
 
@@ -898,8 +1025,9 @@ export function useObservationLive(
 export function useObservationActual(
   args: ObservationActualArgs | null,
 ): ObservationQuery<ObservationActual> {
+  const key = args === null ? off('actual') : observationStatsKeys.actual(args)
   const query = useQuery<ObservationActual>({
-    queryKey: args === null ? off('actual') : observationStatsKeys.actual(args),
+    queryKey: key,
     queryFn: args === null ? skipToken : ({ signal }) => observationStatsApi.actual(args, signal),
     staleTime: Infinity,
     retry: observationRetry,
@@ -907,5 +1035,6 @@ export function useObservationActual(
     refetchInterval: slides(args?.window),
     placeholderData: args === null ? undefined : keepReading<ObservationActual>(args.window),
   })
-  return { query, data: args === null ? undefined : answered(query, answers(args)) }
+  const error = useRetainedNotCovered(key, query)
+  return { query, data: args === null ? undefined : answered(query, answers(args)), error }
 }

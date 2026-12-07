@@ -93,7 +93,7 @@ export function RecordsView(props: {
     <CallsTable
       page={calls.data}
       loading={calls.query.isLoading}
-      error={calls.query.error}
+      error={calls.error}
       onRetry={() => void calls.query.refetch()}
       showUnit
       pageNumber={search.page ?? 1}
@@ -182,7 +182,7 @@ export function AggregateView(props: AggregateViewProps): ReactElement {
   const colorMetric = color?.aspect === aspect ? color.metric : undefined
 
   const liveData = liveOn ? live.data : undefined
-  const liveError = live.query.error
+  const liveError = live.error
   const retryLive = () => void live.query.refetch()
   const empty = summary.totals.units === 0 && summary.totals.calls === 0
 
@@ -213,7 +213,7 @@ export function AggregateView(props: AggregateViewProps): ReactElement {
       onRetry={retryLive}
       onOpenPage={turn('alerts')}
       resolved={resolved.data}
-      resolvedError={resolved.query.error}
+      resolvedError={resolved.error}
       onResolvedRetry={() => void resolved.query.refetch()}
       onResolvedPage={turn('resolved')}
       search={search}
@@ -275,7 +275,7 @@ export function AggregateView(props: AggregateViewProps): ReactElement {
       {actualOn ? (
         <ActualSpendCard
           actual={fromJob ? (props.actual ?? undefined) : actual.data}
-          error={fromJob ? null : actual.query.error}
+          error={fromJob ? null : actual.error}
           onRetry={() => void actual.query.refetch()}
           type={position.type}
         />

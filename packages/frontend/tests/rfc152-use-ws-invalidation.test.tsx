@@ -326,6 +326,45 @@ describe('RFC-633 — cancelRefetch: false keeps the refetch in flight', () => {
     expect(qc.getQueryData(['list'])).toBe('second')
     unsubscribe()
   })
+
+  // Regression lock (2026-12-06): frame-driven invalidation supports an opt-in `predicate` so a
+  // surface (e.g. observability backfill-refused windows) can skip ineligible queries on change
+  // frames while `reconcileOnOpen` still reconciles every key unconditionally.
+  test('opt-in predicate filters frame invalidations without filtering reconcileOnOpen', () => {
+    vi.useFakeTimers()
+    try {
+      const predicate = vi.fn(() => true)
+      const { invalidateSpy, sock } = mountWith({
+        cancelRefetch: false,
+        predicate,
+        reconcileOnOpen: () => [['surface']],
+      })
+      act(() => {
+        sock.fireMessage({ type: 'ping', n: 1 })
+        sock.fireMessage({ type: 'ping', n: 2 })
+      })
+      act(() => {
+        vi.advanceTimersByTime(1_100)
+      })
+      act(() => {
+        for (const fn of sock.listeners.open ?? []) fn(null)
+      })
+      const list = invalidateSpy.mock.calls.filter(
+        (call) => JSON.stringify((call[0] as { queryKey: unknown }).queryKey) === '["list"]',
+      )
+      expect(list).toHaveLength(2)
+      for (const call of list) {
+        expect(call[0]).toEqual({ queryKey: ['list'], predicate })
+        expect(call[1]).toEqual({ cancelRefetch: false })
+      }
+      expect(invalidateSpy).toHaveBeenCalledWith(
+        { queryKey: ['surface'] },
+        { cancelRefetch: false },
+      )
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
 
 describe('RFC-311 — leading+trailing invalidation coalescing', () => {

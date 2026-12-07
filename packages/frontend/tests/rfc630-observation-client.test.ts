@@ -806,6 +806,21 @@ describe('RFC-630 queries: refetch rules (fake timers)', () => {
     expect(observationWaitedOn(query('jobStart', undefined))).toBe(false)
   })
 
+  // Regression lock (2026-12-06): a query already refused with an error (such as 409
+  // `observation-not-covered`) has `data === undefined` while refetching, because TanStack Query
+  // resets `error` to `null` while keeping `errorUpdateCount` / `errorUpdatedAt`. Background
+  // refetches of an already-answered errored query must NOT trigger the header "正在刷新…" flash,
+  // while an explicit "刷新" (`refreshedAt` newer than `errorUpdatedAt`) still waits on it.
+  test('already-errored queries do not flash "正在刷新…" on background refetches', () => {
+    const errored = {
+      queryKey: [...OBSERVATION_STATS_QUERY, 'summary'],
+      state: { data: undefined, dataUpdatedAt: 0, errorUpdateCount: 1, errorUpdatedAt: 1_000 },
+    }
+    expect(observationWaitedOn(errored, null)).toBe(false)
+    expect(observationWaitedOn(errored, 1_000)).toBe(false)
+    expect(observationWaitedOn(errored, 2_000)).toBe(true)
+  })
+
   test('a redirect to the case is not polled', async () => {
     vi.useFakeTimers()
     reply = () =>
@@ -1150,6 +1165,53 @@ describe('RFC-630 queries: a new time range never shows the old range’s number
     release()
     await flush()
     expect(hook.result.current.summary.summary!.to).toBe(t0 + HOUR)
+  })
+
+  // Regression lock (2026-12-06): `refreshedAt` clears once manual refresh finishes or when the
+  // user switches to another time range, so a stale timestamp cannot keep matching later refetches.
+  test('useObservationAnchor clears refreshedAt after manual refresh settles or range changes', async () => {
+    vi.useFakeTimers()
+    const t0 = Date.UTC(2026, 10, 27, 8, 0)
+    vi.setSystemTime(t0)
+    const usePage = (search: ObservationSearch) => {
+      const anchor = useObservationAnchor(search)
+      return {
+        ...anchor,
+        summary: useObservationSummary(observationArgs(search, anchor.anchor).summary),
+      }
+    }
+    const hook = renderHook(({ search }) => usePage(search), {
+      wrapper,
+      initialProps: { search: validate({}) },
+    })
+    await flush()
+    expect(hook.result.current.refreshedAt).toBeNull()
+
+    let release: () => void = () => {}
+    reply = (url) =>
+      url.pathname === '/api/observability/summary'
+        ? new Promise<Response>((resolve) => {
+            release = () => resolve(response(bodyOf(url)))
+          })
+        : response(bodyOf(url))
+
+    vi.setSystemTime(t0 + 5_000)
+    act(() => hook.result.current.refresh())
+    await flush()
+    expect(hook.result.current.refreshedAt).toBe(t0 + 5_000)
+    release()
+    await flush()
+    expect(hook.result.current.refreshedAt).toBeNull()
+
+    // Switching ranges mid-refresh clears `refreshedAt` immediately.
+    vi.setSystemTime(t0 + 10_000)
+    act(() => hook.result.current.refresh())
+    await flush()
+    expect(hook.result.current.refreshedAt).toBe(t0 + 10_000)
+    hook.rerender({ search: validate({ range: '7d' }) })
+    expect(hook.result.current.refreshedAt).toBeNull()
+    release()
+    await flush()
   })
 
   // The pickers of the scope bar (counts, the newest units, the "partial" line) are of a window
