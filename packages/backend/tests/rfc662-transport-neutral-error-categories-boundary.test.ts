@@ -351,48 +351,63 @@ const toStatus = (value: string | number) => {
   return HTTP_STATUS_BY_CATEGORY[value as AppErrorCategory]
 }
 
+// Both AC-3 cases run the census over the whole source tree (the negative control twice), so they carry an explicit limit
+// like the other whole-tree scans (`tests/architecture/rfc395-fixture-direct-writes.test.ts`). Without one they took CI's
+// 15 s default (`scripts/ci/run-backend-shard.ts` MULTI_WORKER_TEST_TIMEOUT_MS): under the nightly's coverage
+// instrumentation the negative control ran 10.1 s, 15.9 s and 15.5 s (backend-full-nightly runs 47804059770, 48062054195,
+// 48318582180; the last two timed out) and the census case 3.9–8.5 s.
+const WHOLE_TREE_CENSUS_TIMEOUT_MS = 60_000
+
 describe('AC-3: every DomainError keeps its HEAD status per code (oracle frozen from HEAD 45a816527)', () => {
   const frozen = oracle as unknown as CensusOracle
 
-  test('negative control: one changed category at a single-status code and at a multi-status code is red', () => {
-    const swap = (path: string, from: string, to: string) => {
+  test(
+    'negative control: one changed category at a single-status code and at a multi-status code is red',
+    () => {
+      const swap = (path: string, from: string, to: string) => {
+        const sources = new Map(SOURCES)
+        const text = sources.get(path)!
+        expect(text.includes(from)).toBe(true)
+        sources.set(path, text.replace(from, to))
+        return driftOf(frozen, oracleOf(censusOfSources(sources, 'category'), toStatus)).map(
+          (d) => d.key,
+        )
+      }
+      expect(
+        swap(
+          'platform/crewstation/workspaceProtocol.ts',
+          "      'payload-too-large',",
+          "      'invalid-request',",
+        ),
+      ).toEqual(['hosted-command-input-too-large'])
+      // task-not-found is 404 × 56 and 409 × 2: one more 409 site changes the counts, not the set.
       const sources = new Map(SOURCES)
-      const text = sources.get(path)!
-      expect(text.includes(from)).toBe(true)
-      sources.set(path, text.replace(from, to))
-      return driftOf(frozen, oracleOf(censusOfSources(sources, 'category'), toStatus)).map(
-        (d) => d.key,
+      const path = [...sources.keys()].find((p) =>
+        /new NotFoundError\(\s*'task-not-found'/.test(sources.get(p)!),
+      )!
+      sources.set(
+        path,
+        sources
+          .get(path)!
+          .replace(/new NotFoundError\(\s*'task-not-found'/, "new ConflictError('task-not-found'"),
       )
-    }
-    expect(
-      swap(
-        'platform/crewstation/workspaceProtocol.ts',
-        "      'payload-too-large',",
-        "      'invalid-request',",
-      ),
-    ).toEqual(['hosted-command-input-too-large'])
-    // task-not-found is 404 × 56 and 409 × 2: one more 409 site changes the counts, not the set.
-    const sources = new Map(SOURCES)
-    const path = [...sources.keys()].find((p) =>
-      /new NotFoundError\(\s*'task-not-found'/.test(sources.get(p)!),
-    )!
-    sources.set(
-      path,
-      sources
-        .get(path)!
-        .replace(/new NotFoundError\(\s*'task-not-found'/, "new ConflictError('task-not-found'"),
-    )
-    expect(
-      driftOf(frozen, oracleOf(censusOfSources(sources, 'category'), toStatus)).map((d) => d.key),
-    ).toEqual(['task-not-found'])
-  })
+      expect(
+        driftOf(frozen, oracleOf(censusOfSources(sources, 'category'), toStatus)).map((d) => d.key),
+      ).toEqual(['task-not-found'])
+    },
+    WHOLE_TREE_CENSUS_TIMEOUT_MS,
+  )
 
-  test('the census maps every code to the frozen statuses', () => {
-    const census = censusOfTree(SRC, 'category')
-    // A site whose category is not a literal must be one of the frozen forwarding sites.
-    expect(driftOf(frozen, oracleOf(census, toStatus))).toEqual([])
-    expect(Object.keys(frozen.codes).length).toBe(1140)
-  })
+  test(
+    'the census maps every code to the frozen statuses',
+    () => {
+      const census = censusOfTree(SRC, 'category')
+      // A site whose category is not a literal must be one of the frozen forwarding sites.
+      expect(driftOf(frozen, oracleOf(census, toStatus))).toEqual([])
+      expect(Object.keys(frozen.codes).length).toBe(1140)
+    },
+    WHOLE_TREE_CENSUS_TIMEOUT_MS,
+  )
 })
 
 // --- AC-4 -------------------------------------------------------------------------------------------

@@ -4784,7 +4784,7 @@
       "corpusScanner": true,
       "file": "packages/backend/tests/rfc662-transport-neutral-error-categories-boundary.test.ts",
       "id": "rfc662-transport-neutral-error-categories-boundary",
-      "lines": 628,
+      "lines": 643,
       "mechanism": "ast",
       "minCorpusFiles": 3500,
       "negativeFixture": true,
