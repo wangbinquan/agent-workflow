@@ -705,7 +705,8 @@ v1 后续的产品 / 技术变更以 RFC 形式落档在 `design/RFC-NNN-{slug}/
 | [RFC-672](./RFC-672-mcp-tools-owner-contributions/proposal.md) | MCP 工具与资源 kind 改由 owner 贡献、platform/mcp 只留机制（RFC-294 S18 第三步之二）：50 个具名工具与 11 个资源 kind 归 owner 的 `inbound/mcp/`，`bootstrap/mcpToolContributions.ts` 按 HEAD 顺序汇总；绑定表静态表与加载期登记删除；S18 退出门的 MCP 部分。MCP 线上输出逐字节不变。 | Done |
 | [RFC-673](./RFC-673-singleton-census-const-instances/proposal.md) | 单例普查认出 const 持有、被导出函数改写的模块级实例（RFC-294 S18 第四步，只改测试与账本）：导出改写函数不论名字、经方法调用 / 循环变量的改写、被他文件改写的导出实例都入普查，新条目按 RFC-546 分例外 / 待迁入账；platform 的 reset 钩子须是登记的注册表或已入账的例外。S18 收口。 | Done |
 | [RFC-674](./RFC-674-task-membership-use-cases-application/proposal.md) | 任务成员用例归位 application（RFC-294 S15 第一批）：collaboration `taskCollab.ts` 的成员用例与闸门的编排进 application、规则进 domain，事务体原样留在 infrastructure 适配器一次端口调用；`users` 读改经账户端口，S17 模块账本 18 → 17。无用户可见变化。 | Done |
-| [RFC-675](./RFC-675-task-repair-use-cases-application/proposal.md) | 任务修复用例归位 application（RFC-294 S15 第二批）：task-execution `taskRouteRepairOperations.ts` 的修复选项 / 应用修复 / 自动修复编排进 application，选项规则进 domain，本域表的读写留在 infrastructure 端口实现。无用户可见变化。 | In Progress |
+| [RFC-675](./RFC-675-task-repair-use-cases-application/proposal.md) | 任务修复用例归位 application（RFC-294 S15 第二批）：task-execution `taskRouteRepairOperations.ts` 的修复选项 / 应用修复 / 自动修复编排进 application，选项规则进 domain，本域表的读写留在 infrastructure 端口实现。无用户可见变化。 | Done |
+| [RFC-676](./RFC-676-task-visibility-membership-fragment/proposal.md) | 任务可见性的成员子查询由 collaboration 交出（RFC-294 S17 收门）：成员子查询与成员行读由 collaboration 构造、经 composition 交出，task-execution 声明类型、保留可见性规则，bootstrap 作为工厂入参交给各读模型；`canActOnTask` 改用 collaboration 的 `hasActingMembership`；S17 不设读模型登记，模块账本 17 → 16。无用户可见变化。 | In Progress |
 
 > RFC-310 OS 历史实施快照（2026-08-21，PR-19 阶段；**不再作为当前状态入口**）：
 > 目标产品已收敛为可程序化扩展的“数字员工操作系统”。proposal/design §0A 新增通用 `digital-employee`、`event-center`

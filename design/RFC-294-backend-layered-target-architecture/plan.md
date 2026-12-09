@@ -258,6 +258,7 @@
 | S18 第三步之二 | [RFC-672](../RFC-672-mcp-tools-owner-contributions/proposal.md) | MCP 50 个具名工具与 11 个资源 kind 归 owner（`inbound/mcp/`，development-automation 为 `infrastructure/mcp/`），各经 `composition/mcp.ts` 转出；`bootstrap/mcpToolContributions.ts` 按 HEAD 顺序汇总（通用工具点名 kind 的文字与组合工具的他 owner 引用由 bootstrap 交入），`daemonHttpComposition` 每个应用汇总一次、`createComposedApp` 挂路由后登记并对照目录校验；platform/mcp 只留机制，绑定表静态表与加载期登记删除；resource-catalog 补 30 个描述符引用；S18 退出门的 MCP 部分达成 | `rfc672-mcp-tools-owner-contributions-boundary`（退出门判据、owner 独占定义与导入规则、汇总调用点与顺序、对拍 HEAD 的每工具 / 每 kind / 每组权限哈希、登记与汇总的负对照，已登记 guard-manifest）；`rfc670` 守卫随绑定表删除改写 |
 | S18 第四步 | [RFC-673](../RFC-673-singleton-census-const-instances/proposal.md) | 单例普查改用新判据（任意名字的导出改写函数、经别名 / 循环变量 / 回调 / 元素读的写、容器与生命周期动词、运行期被写或按值导入的有状态实例），实测 28 → 235 条（例外 203、待迁 32）；待迁 7 族归新立的 S20；platform 的 reset 钩子只在注册表或例外里；`rfc629` 的有效集合不变；S14 补注、`rfc652` 收窄；S18 退出门全部达成 | `rfc673-singleton-census-boundary`（platform 钩子规则、注册表清单、普查各形状与“不算写”的夹具、负对照，已登记 guard-manifest）；`rfc546`（类别、族、封闭的 `OPEN_SUCCESSORS`、上限）；`rfc629`（`POOL_SAFE_SINGLETON_FILES`） |
 | S15 第一批 | [RFC-674](../RFC-674-task-membership-use-cases-application/proposal.md) | collaboration 的任务成员用例与闸门进 `application/taskMembership.ts`、规则进 `domain/membersReplacement.ts`；成员存储端口（事务体逐字留在 `infrastructure/taskMembershipStore.ts`）、评审 FIFO 锁端口；账户读复用 RFC-659 的端口，`composeTaskMembershipOperations` 五参数；`taskCollab.ts` 与三个死导出删除；清偿 S17 的 `users` | `taskCollab.ts`（模块账本 18 → 17） | `rfc674-task-membership-use-cases-application-boundary`（迁移与退出门、分层、用例与事务顺序、跨越关闭、两个引擎上账户读对拍与 `added_by`，已登记 guard-manifest）；`rfc317-table-ownership`（模块 JSON 账本 18 → 17） |
+| S15 第二批 | [RFC-675](../RFC-675-task-repair-use-cases-application/proposal.md) | task-execution 的任务修复用例进 `application/taskRepair.ts`（`createTaskRepairOperations`）、自动修复命令进 `application/recovery/autoRepair.ts`、选项规则进 `domain/repairOptions.ts`；修复存储端口 9 个方法（语句逐字留在 `infrastructure/taskRepairStore.ts`，不开事务），审计 id 与时间由用例铸造；旧的两个 infrastructure 文件删除 | `rfc675-task-repair-use-cases-application-boundary`（迁移与退出门、分层、写的顺序、存储只读本域表，已登记 guard-manifest）；allowTerminal 账本、转移表预言、选择语义账本、RFC-359 P0 变异清单随文件移动 |
 
 2026-12-04 对账补登最后 13 行（[review-2026-12-04](./review-2026-12-04.md) F20）：RFC-476～478、544、546 与 RFC-571 起的后继此前只记在各自三件套与 `STATE.md`，按族补齐；此后每个后继收口时追加一行（§0 第 11 条）。
 
@@ -912,6 +913,7 @@ PostgreSQL 事务的 owner-native 合同迁入 resource-catalog 的 application 
 > 来由：[review-2026-12-04](./review-2026-12-04.md) F25、D19；回应 review-2026-11-09 §9 第 1 问；proposal D19。
 
 > 进度：第一批 [RFC-674](../RFC-674-task-membership-use-cases-application/proposal.md)（Done，2026-12-09，`7a78ecec`）——任务成员用例进 application，`taskCollab.ts` 删除；余下评审、提问、澄清、任务路由操作、修复各批（拆分见 RFC-674 调研，记在 `STATE.md`）。
+> 第二批 [RFC-675](../RFC-675-task-repair-use-cases-application/proposal.md)（Done，2026-12-09，`75bbbf09`）——任务修复用例进 application，`taskRouteRepairOperations.ts` 与 `taskLifecycleAutoRepairCommand.ts` 删除。
 
 - **目标**：collaboration 与 task-execution 里整段停在 infrastructure 的用例迁到 application，规则进 domain，infrastructure 只留端口实现
   （design §2“infrastructure 的含义”、§3 常驻规则 10）。
@@ -959,8 +961,9 @@ PostgreSQL 事务的 owner-native 合同迁入 resource-catalog 的 application 
 > S15 第一批 [RFC-674](../RFC-674-task-membership-use-cases-application/proposal.md)（Done，2026-12-09，`7a78ecec`）清偿 `users` | `taskCollab.ts`，门的集合 18 → 17。
 
 > 2026-12-06 对账修订（[review-2026-12-06](./review-2026-12-06.md) F27、F31、R22）：12-04 的基线应为模块 126 条（含当时写在用例里的 10 条）+ 横向 11 条 = 137 条，今天 59 + 2 = 61；
-> 59 是下限（`ACL_TABLES` 名册的动态取用门看不到，退出门已补）。余下 59 条的 `removeWhen` 仍多指已完结的 RFC-395 T11，由 S19 一次改指各自批次；收门所需的读模型登记机制在
-> 第 12 批之前设计。以后能靠搬代码解决的不靠改 owner（RFC-656 的四个 owner 元数据版本约 27 MB 生成物）。
+> 59 是下限（`ACL_TABLES` 名册的动态取用门看不到，退出门已补）。余下 59 条的 `removeWhen` 仍多指已完结的 RFC-395 T11，由 S19 一次改指各自批次；收门不设读模型登记
+> （RFC-676：owner 经 composition 交出同语句片段、消费方读模型在装配期组合，读模型文件不点名他域的表，表归属门照常适用）。以后能靠搬代码解决的不靠改 owner
+> （RFC-656 的四个 owner 元数据版本约 27 MB 生成物）。
 
 - **目标**：design §14“跨 context 表访问 = 0”成立（§12：跨 context 不读他域的表，联合投影由读模型 adapter 明确拥有）。
 - **范围**：RFC-317 / RFC-395 两份精确账本里的条目，以 `tests/architecture/rfc317-table-ownership.test.ts` 为门：
@@ -968,7 +971,9 @@ PostgreSQL 事务的 owner-native 合同迁入 resource-catalog 的 application 
   - 横向目录账本 `tests/fixtures/rfc395-horizontal-table-ownership-debt.json`（11 条）。
 - **做法**：按表的 owner 族成批。
   - 改为 owner 提供的业务查询或 tx-bound participant，由消费方的端口经 bootstrap 交入；
-  - 确属联合投影的，改为读模型 adapter 并按 design §12 登记。
+  - 确属联合投影的（同一条语句要组合他域的事实——分页、`LIMIT`、递归 CTE、facet 计数都要求同语句过滤），owner 交出无状态的同语句片段（SQL 表达式或子查询），
+    消费方在自己的 infrastructure 声明片段类型、由 bootstrap 把 owner 的实现作为工厂入参交入、读模型在装配期组合；读模型文件不点名他域的表，表归属门照常适用，
+    不另设读模型登记（RFC-483 / 565 / 567 / 676）。
   - 每批清偿时同批删掉账本条目与门里开账快照的哈希；某个后继的最后一条清掉时，同批从门的开放后继词表删掉它（RFC-661）。增加哈希（例如 owner 订正
     新生跨越）要在该批 RFC 里写明理由。
   - 各批专属锁不再取全仓语料：断言批次键不在账本、改动文件逐个不引用那几张表、owner 文件不越界，负对照只在改动文件上跑
@@ -977,7 +982,7 @@ PostgreSQL 事务的 owner-native 合同迁入 resource-catalog 的 application 
   - 横向目录里 `auth/` 的 9 条随 S14 迁入 identity-access 自然消失；
   - S14、S15 各自清偿所触及的条目；
   - 其余由本后继认领。
-- **退出门**：两份账本为空，或只剩登记过的读模型 adapter；门不放宽；resource-catalog 的 `ACL_TABLES` 名册不再含他域的表，或门能认出名册的取用方（review-2026-12-06 R22）。
+- **退出门**：两份账本为空；门不放宽；resource-catalog 的 `ACL_TABLES` 名册不再含他域的表，或门能认出名册的取用方（review-2026-12-06 R22）。
 - **前置 / 冲突**：
   - identity-access 的表在 S14 之后；
   - collaboration / task-execution 的表与 S15 协同，逐文件避让；

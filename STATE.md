@@ -7,7 +7,15 @@
   读模型登记在第 12 批前设计；顺序改为 RFC-660 之后先做 W9-C；§1.2 加对账分隔行、按其计数；W9-D 补终态；环境性红格登记 `docs/audit-backlog.md`、归属请用户指定。
 - **下一次对账**：不晚于 2026-12-20，或 §1.2 分隔行之后关闭满 20 个后继。
 
-## 2026-12-09 RFC-675 S15 第二批（In Progress；`design/RFC-675-task-repair-use-cases-application/`）
+## 2026-12-09 RFC-676 S17 收门（In Progress；`design/RFC-676-task-visibility-membership-fragment/`）
+
+- **调研**（只读 subagent）：表归属门只看文件是否点名他域的表、不追生成的 SQL；仓内已有三次“owner 交出同语句片段、消费方读模型装配期组合”（RFC-483 / 565 / 567），其余 16 条都不是
+  跨 owner 的联合投影——取 A 案：S17 不设读模型登记。
+- **设计门**（design §5）：通过、无阻断，不拆批（120 个文件）；84 条读在两个引擎上结果相同、单语句仍单语句；守卫 18 种变异全部变红。RFC-294 plan S17 的做法与退出门、design §12 与 §14 行
+  随之改写（退出门：两份账本为空）。
+
+## 2026-12-09 RFC-675 S15 第二批（Done；`75bbbf09`；`design/RFC-675-task-repair-use-cases-application/`）
+- **CI**：exact SHA 主 CI run 48311106189 第 2 次尝试全绿：第 1 次 macOS e2e 分片 1/2 没分到 runner（无步骤、无 runner 名，排队约 15 分钟后被取消，其余作业全绿），只重跑失败作业（30 个作业通过、3 个按范围跳过）。RFC-675 Done；S15 第二批完成。
 
 - task-execution 的 `taskRouteRepairOperations.ts`（1,765 行，无自己的事务；写已经经端口）：修复选项、应用修复、自动修复的编排进 application，选项定义与判定进 domain，
   本域表的读、审计写与告警消解留在存储端口的实现。与任务成员一批无共享文件。

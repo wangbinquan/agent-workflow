@@ -648,8 +648,9 @@ RFC-370 v2 的原则（同一业务路径、端口按语义、崩溃即退出的
   入站适配器映射；机器恢复不读日志文案。已提交事件的三个引用按 §4.1 的约定填（RFC-663 起任务入站命令遵守）。
 - **测试边界**：模块可有 `testing/` 工厂与 fake，但不从 public 导出、不进入生产装配；跨模块集成测试只走双方 public 合同或
   工厂图的测试装配。
-- **持久化 schema**：每个模块的 infrastructure 拥有自己的 table / mapper；跨 context 不 import 对方 table 做 join，需要联合
-  投影时由读模型 adapter 明确拥有；迁移编号、schema admission 与连接 / 事务由 `platform/persistence` 统一。
+- **持久化 schema**：每个模块的 infrastructure 拥有自己的 table / mapper；跨 context 不 import 对方 table 做 join。需要联合投影时，消费方读模型拥有这条语句，
+  owner 经 composition 交出无状态的同语句片段（SQL 表达式或子查询，类型由消费方声明）、由 bootstrap 作为入参交入，读模型文件不点名他域的表（不设登记，RFC-676）；
+  迁移编号、schema admission 与连接 / 事务由 `platform/persistence` 统一。
 - **单向**：platform 不依赖任何模块；领域状态机（例如任务生命周期写入序列）归其模块的 infrastructure。
 
 ## 13. 架构治理模型
@@ -747,7 +748,7 @@ S9 实施，落地前现状仍是只进报告）。新增例外须在后继 RFC 
 | AtomicApply lifecycle / 资源写入栈                                   | 1 / 1                                           |
 | task ownership authority                                             | 1（持久 epoch / lease）                         |
 | 事务内外发事件                                                       | 0（RFC-653 的门实测 0，例外清单为空）           |
-| 跨 context 表访问（2026-12-04 增，§12；门为 RFC-317 / 395 的表归属账本，清偿见 plan S17） | 0（联合投影由读模型 adapter 明确拥有并登记）     |
+| 跨 context 表访问（2026-12-04 增，§12；门为 RFC-317 / 395 的表归属账本，清偿见 plan S17） | 0（联合投影由消费方读模型在装配期组合 owner 交出的同语句片段，不另登记） |
 | services/ 下的业务实现                                               | 0（只允许到期删除的一跳 facade）                |
 | public 类型污染清单（2026-11-09 增）                                 | 空                                              |
 | `public/operations` 的导出（2026-11-09 增）                          | 只含操作描述及其句柄合同                        |

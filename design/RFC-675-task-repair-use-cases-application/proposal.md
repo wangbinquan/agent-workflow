@@ -1,6 +1,6 @@
 # RFC-675 任务修复用例归位 application（RFC-294 S15 第二批）
 
-- **状态**：In Progress（2026-12-09：设计门已过、按其定稿；集中验证与实现门已过，等 exact SHA 的 CI）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，
+- **状态**：Done（2026-12-09，`75bbbf09`）。exact SHA 的主 CI run 48311106189 第 2 次尝试全绿：第 1 次 macOS e2e 分片 1/2 没分到 runner（无步骤、无 runner 名，排队约 15 分钟后被取消，其余作业全绿），只重跑失败作业（30 个作业通过、3 个按范围跳过）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，
   取舍由本会话裁定（design §0），可推翻；设计门与实现门由本会话派生的只读 subagent 执行，只审功能。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) plan §3 S15；前一批 [RFC-674](../RFC-674-task-membership-use-cases-application/proposal.md)（任务成员）。
 
