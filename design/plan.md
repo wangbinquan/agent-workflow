@@ -703,8 +703,8 @@ v1 后续的产品 / 技术变更以 RFC 形式落档在 `design/RFC-NNN-{slug}/
 | [RFC-670](./RFC-670-route-declared-operation-ids/proposal.md) | MCP 绑定的操作 id 改由 owner 在路由处声明（RFC-294 S18 第三步之一）：路由元数据可带纯值的操作引用，`registerRoute` 先声明再投影；75 个兼容 id 由 9 个 owner 在自己的路由处声明，操作目录不再依赖 import 顺序，删用例预加载；绑定表随第二步离开 platform。无用户可见变化。 | Done |
 | [RFC-671](./RFC-671-tasks-list-topic-websocket-exit/proposal.md) | tasks-list 频道改为组合根构造的主题、platform/websocket 达成 S18 退出门（RFC-294 S18 第二步之二）：tasks-list 主题由组合根每个应用构造一次，交给频道表与九处发布方（三份告警帧合一、collaboration 经自己的端口发成员变更）；platform 删最后的单例、`resetBroadcastersForTests`，`registry.ts` 泛型化；S18 退出门的 WebSocket 部分。无用户可见变化。 | Done |
 | [RFC-672](./RFC-672-mcp-tools-owner-contributions/proposal.md) | MCP 工具与资源 kind 改由 owner 贡献、platform/mcp 只留机制（RFC-294 S18 第三步之二）：50 个具名工具与 11 个资源 kind 归 owner 的 `inbound/mcp/`，`bootstrap/mcpToolContributions.ts` 按 HEAD 顺序汇总；绑定表静态表与加载期登记删除；S18 退出门的 MCP 部分。MCP 线上输出逐字节不变。 | Done |
-| [RFC-673](./RFC-673-singleton-census-const-instances/proposal.md) | 单例普查认出 const 持有、被导出函数改写的模块级实例（RFC-294 S18 第四步，只改测试与账本）：导出改写函数不论名字、经方法调用 / 循环变量的改写、被他文件改写的导出实例都入普查，新条目按 RFC-546 分例外 / 待迁入账；platform 的 reset 钩子须是登记的注册表或已入账的例外。S18 收口。 | In Progress |
-| [RFC-674](./RFC-674-task-membership-use-cases-application/proposal.md) | 任务成员用例归位 application（RFC-294 S15 第一批）：collaboration `taskCollab.ts` 的成员用例与闸门的编排进 application、规则进 domain，事务体原样留在 infrastructure 适配器一次端口调用；`users` 读改经账户端口，S17 模块账本 18 → 17。无用户可见变化。 | Draft |
+| [RFC-673](./RFC-673-singleton-census-const-instances/proposal.md) | 单例普查认出 const 持有、被导出函数改写的模块级实例（RFC-294 S18 第四步，只改测试与账本）：导出改写函数不论名字、经方法调用 / 循环变量的改写、被他文件改写的导出实例都入普查，新条目按 RFC-546 分例外 / 待迁入账；platform 的 reset 钩子须是登记的注册表或已入账的例外。S18 收口。 | Done |
+| [RFC-674](./RFC-674-task-membership-use-cases-application/proposal.md) | 任务成员用例归位 application（RFC-294 S15 第一批）：collaboration `taskCollab.ts` 的成员用例与闸门的编排进 application、规则进 domain，事务体原样留在 infrastructure 适配器一次端口调用；`users` 读改经账户端口，S17 模块账本 18 → 17。无用户可见变化。 | In Progress |
 
 > RFC-310 OS 历史实施快照（2026-08-21，PR-19 阶段；**不再作为当前状态入口**）：
 > 目标产品已收敛为可程序化扩展的“数字员工操作系统”。proposal/design §0A 新增通用 `digital-employee`、`event-center`

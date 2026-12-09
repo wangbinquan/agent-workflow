@@ -7,13 +7,17 @@
   读模型登记在第 12 批前设计；顺序改为 RFC-660 之后先做 W9-C；§1.2 加对账分隔行、按其计数；W9-D 补终态；环境性红格登记 `docs/audit-backlog.md`、归属请用户指定。
 - **下一次对账**：不晚于 2026-12-20，或 §1.2 分隔行之后关闭满 20 个后继。
 
-## 2026-12-09 RFC-674 S15 第一批（Draft；`design/RFC-674-task-membership-use-cases-application/`）
+## 2026-12-09 RFC-674 S15 第一批（In Progress；`design/RFC-674-task-membership-use-cases-application/`）
 
 - **调研**（只读 subagent）：S15 清单 8 个文件 16,057 行，按 owner 族拆六批（评审、提问、澄清、任务成员、任务路由操作、修复）；另认出清单漏掉的同类用例（`clarify/seal.ts`、
   `clarifyDecision.ts`、`childTaskLifecycleParticipant.ts`、`taskDelete.ts` 等）。S17 模块账本余 18 条：第 12 批 10、W4-E8 4、S15 3、收门 1（读模型登记须在第 12 批前设计）。
-  先做任务成员（最小、自成一体、清偿 `users` | `taskCollab.ts` 一条）。设计门进行中（与 RFC-673 并行）。
+  先做任务成员（最小、自成一体、清偿 `users` | `taskCollab.ts` 一条）。
+- **设计门**（design §5）：通过、无阻断（33 个文件）；按模拟定稿：用例与闸门进 `application/taskMembership.ts`、规则进 `domain/membersReplacement.ts`，成员存储端口五个方法（事务体逐字留在
+  `infrastructure/taskMembershipStore.ts`），评审 FIFO 锁新端口（取号前不得 await），账户读复用 RFC-659 的端口、`composeTaskMembershipOperations` 改五参数；`taskCollab.ts` 删除，
+  三个死导出随之删去（RFC-662 预言两处计数同批更新）。RFC-673 落地后套用，按放宽后的普查复验无新增模块级状态。
 
-## 2026-12-09 RFC-673 S18 第四步（In Progress；`design/RFC-673-singleton-census-const-instances/`）
+## 2026-12-09 RFC-673 S18 第四步（Done；`4a7a9896`；`design/RFC-673-singleton-census-const-instances/`）
+- **CI**：exact SHA 主 CI run 48292948897 全绿（第 1 次尝试，21 个作业通过、4 个按范围跳过）。RFC-673 Done；S18 完成。
 
 - 单例普查补洞（只改测试、脚本与账本）：去掉导出改写函数的名字过滤，认出经方法调用 / 循环变量的改写、const 持有并被导出函数改写的模块级容器与被他文件改写的导出实例；
   新条目按 RFC-546 分例外 / 待迁入账；platform 的 reset 钩子须是登记的注册表或已入账的例外——S18 退出门的最后一项。
