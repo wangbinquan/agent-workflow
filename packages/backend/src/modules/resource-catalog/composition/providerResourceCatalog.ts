@@ -26,6 +26,7 @@ import {
 } from '../infrastructure/resourceAclRepository'
 import { createResourceGrantReadPort } from '../infrastructure/resourceVisibility'
 import type { ResourceCatalogAccountReadsFactory } from '../application/ports/accountReads'
+import type { ResourceAclContributions } from '../application/ports/resourceAclContributions'
 
 export interface ResourceCatalogQueryFactory {
   createQuery(input: {
@@ -65,18 +66,26 @@ export function composeProviderResourceCatalog(
 /**
  * RFC-359 W4-D3：目录自有 ACL 类型的读 / 写 / owner-name 预检端口只有一份中立实现，两个 provider 装同一份。
  * 非自有类型（development_adapter / employee_*）仍由各 owner 的 identity persistence 经 composition/resourceAcl.ts 承担。
+ * RFC-667：表在他域的五类由 owner 在目录事务里回答 identity 行（`aclContributions`，bootstrap 汇总，必填）。
  */
 export function composeResourceCatalogFor(input: {
   readonly db: PersistenceDb
   /** RFC-659: identity-access's account reads (bootstrap binds the factory) for the ACL snapshot and write. */
   readonly accounts: ResourceCatalogAccountReadsFactory
+  /** RFC-667: Code Capability's and Development Automation's identity rows for their ACL types (bootstrap assembles them). */
+  readonly aclContributions: ResourceAclContributions
   readonly lifecycle?: ResourceAclMutationLifecycle
 }): ProviderResourceCatalogComposition {
   return composeProviderResourceCatalog(
     Object.freeze({
       grants: createResourceGrantReadPort(input.db),
-      reads: createResourceAclReadPort(input.db, input.accounts),
-      mutations: createResourceAclMutationPort(input.db, input.accounts, input.lifecycle),
+      reads: createResourceAclReadPort(input.db, input.accounts, input.aclContributions),
+      mutations: createResourceAclMutationPort(
+        input.db,
+        input.accounts,
+        input.aclContributions,
+        input.lifecycle,
+      ),
       identities: createResourceCatalogAclIdentityReadPort(input.db),
     }),
     createResourceCatalogSummaryReadPort(input.db),

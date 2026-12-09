@@ -48,6 +48,7 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
+import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 const T0 = 1_700_000_000_000
 
 function asPostgresql(db: PersistenceDb): PostgresqlDatabaseClient {
@@ -140,6 +141,7 @@ describeEachProvider('RFC-359 W7 —— Resource Catalog 组合根', (harness) =
     const owner = await seedActor(harness.db)
     const stranger = await seedActor(harness.db)
     const catalog = composeResourceCatalogFor({
+      aclContributions: composeResourceAclContributions(),
       accounts: createAccountDirectoryReads,
       db: asPostgresql(harness.db),
     })

@@ -21,6 +21,7 @@ import { composeSkillMemoryFusionParticipantFactory } from '@/modules/memory/com
 import { composeClassicCatalogs } from '@/modules/resource-catalog/composition/classicCatalogs'
 import { composeDigitalEmployeeAgentTemplateCatalogFor } from '@/modules/resource-catalog/composition/digitalEmployeeAgentTemplateCatalog'
 import { createRuntimeAvailabilityLookup } from '@/modules/runtime-management/composition/runtimeProfileRows'
+import { composeResourceAclContributions } from '../resourceAclContributions'
 import {
   composeMcpCatalog,
   mcpAclRuntimeTestLifecycle,
@@ -78,6 +79,9 @@ export function composeDaemonResourceCatalogModules(input: {
     db,
     accounts,
     lifecycle: mcpAclRuntimeTestLifecycle(accounts),
+    // RFC-667: the ACL types other contexts own (capability templates, development automation's four) — their owners
+    // answer the identity rows on the catalog's transactions.
+    aclContributions: composeResourceAclContributions(),
   })
   const classicCatalogs = composeClassicCatalogs({
     taskReferences: composeSubjectTaskReferencePort,

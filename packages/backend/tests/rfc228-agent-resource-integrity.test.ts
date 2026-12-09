@@ -37,6 +37,7 @@ import { createAgent, createWorkflow, createWorkgroup } from './helpers/model/re
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
+import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 const VALID_RUNTIME = 'rfc228-opencode'
 
 function actor(id = 'viewer'): Actor {
@@ -119,8 +120,11 @@ describe('RFC-228 Agent resource integrity', () => {
   test('status shows names, masks hidden rows, and marks deleted rows without using the id as a name', async () => {
     const resourceInventory = composeDatabaseAgentResourceInventorySource({
       db,
-      authorization: composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db })
-        .authorization,
+      authorization: composeResourceCatalogFor({
+        aclContributions: composeResourceAclContributions(),
+        accounts: createAccountDirectoryReads,
+        db,
+      }).authorization,
     })
     const viewer = await createUser(db, {
       username: 'viewer',

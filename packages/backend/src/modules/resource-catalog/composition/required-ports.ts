@@ -38,3 +38,12 @@ export type {
 export type { LocalMcpDiagnosticExecution } from '../application/ports/localMcpDiagnosticExecution'
 /** RFC-609: implemented by the capability templates' PostgreSQL owner-native arm, taken through its designated adapter. */
 export type { CapabilityTemplatePackageMutationOwner } from '../application/ports/capabilityTemplatePackageOwner'
+/**
+ * RFC-667 (RFC-294 S17 batch 11): the ACL types whose identity table another context owns. Code Capability and Development
+ * Automation implement them structurally; bootstrap assembles the record for `composeResourceCatalogFor`.
+ */
+export type {
+  ContributedAclResourceType,
+  ResourceAclContribution,
+  ResourceAclContributions,
+} from '../application/ports/resourceAclContributions'

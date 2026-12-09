@@ -133,7 +133,10 @@ describeEachProvider('RFC-349 ResourcePackage bootstrap', (harness) => {
       'utf8',
     )
     expect(source).toContain('...composeResourcePackageProvider(input)')
-    expect(sharedReads).toContain('createResourcePackageReadPort(input.db, input.accounts)')
+    // RFC-667: the capability template rows come from the owner arm the provider is given.
+    expect(sharedReads).toContain(
+      'createResourcePackageReadPort(input.db, input.accounts, input.capabilityTemplates)',
+    )
     expect(sharedReads).toContain('readPackageSkillTree(input.db, input.appHome, skillId, content)')
     // RFC-525: the package content is required (the package command gives the local reader).
     expect(sharedReads).toContain('const content = input.skillPackageContent\n')

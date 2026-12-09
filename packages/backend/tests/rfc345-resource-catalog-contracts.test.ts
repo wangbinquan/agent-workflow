@@ -471,8 +471,9 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
     // SQLite 专属装配（连同它背后 334 行的 sqliteResourceAclRepository.ts）已退役：它最后一个
     // 生产调用方在 W4-D16 就改走中立 lifecycle 了。
     // RFC-659: both ports take identity-access's account reads (the caller's binding).
-    expect(composition).toContain('mutation: createResourceAclMutationPort(db, accounts)')
-    expect(composition).toContain('read: createResourceAclReadPort(db, accounts)')
+    // RFC-667: the per-call helpers serve the catalog's own tables only (no contributed type, so no owners).
+    expect(composition).toContain('mutation: createResourceAclMutationPort(db, accounts, null)')
+    expect(composition).toContain('read: createResourceAclReadPort(db, accounts, null)')
     expect(composition).not.toContain('createSqliteResourceAclMutationPort')
     expect(composition).not.toContain('createSqliteResourceAclReadPort')
     expect(composition).toContain('export function composeProviderResourceAclOperationApplication<')
@@ -1899,8 +1900,9 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
     expect(composition).not.toContain('composeSqliteResourcePackageProvider')
     expect(composition).toContain("from './resourcePackageProvider'")
     expect(composition).not.toContain('createResourcePackageReadPort')
+    // RFC-667: the capability template rows come from the owner arm the provider is given.
     expect(providerComposition).toContain(
-      'reads: createResourcePackageReadPort(input.db, input.accounts)',
+      'reads: createResourcePackageReadPort(input.db, input.accounts, input.capabilityTemplates)',
     )
     // RFC-370：同一 provider 的数据库、appHome 和所选内容 reader 一起转交。
     expect(providerComposition).toContain("from '../infrastructure/packageSkillTree'")

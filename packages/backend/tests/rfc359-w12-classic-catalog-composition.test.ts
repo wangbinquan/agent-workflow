@@ -27,6 +27,7 @@ import {
 } from './helpers/resourceCatalog'
 import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 
 const homes: string[] = []
 afterEach(() => {
@@ -64,6 +65,7 @@ describeEachProvider('RFC-359 W12 complete classic catalog composition', (harnes
       db: harness.db,
       appHome: home,
       resourceCatalog: composeResourceCatalogFor({
+        aclContributions: composeResourceAclContributions(),
         accounts: createAccountDirectoryReads,
         db: harness.db,
       }),
@@ -165,6 +167,7 @@ describeEachProvider('RFC-359 W12 complete classic catalog composition', (harnes
       permissions: new Set(['resource-acl:private']),
     } as unknown as AgentOperationContext
     const resourceCatalog = composeResourceCatalogFor({
+      aclContributions: composeResourceAclContributions(),
       accounts: createAccountDirectoryReads,
       db: harness.db,
     })

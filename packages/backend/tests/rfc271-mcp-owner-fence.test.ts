@@ -33,6 +33,7 @@ import {
 } from './helpers/mcpServiceBinding'
 import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 
 const VICTIM = 'u-victim'
 const ATTACKER = 'u-attacker'
@@ -62,7 +63,11 @@ function composeTestMcpCatalog(db: PersistenceDb): McpCatalogModule {
       transitionMutation: async () => undefined,
       deletePrepared: async () => undefined,
     }),
-    resourceCatalog: composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db }),
+    resourceCatalog: composeResourceCatalogFor({
+      aclContributions: composeResourceAclContributions(),
+      accounts: createAccountDirectoryReads,
+      db,
+    }),
   })
 }
 

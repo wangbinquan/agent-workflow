@@ -67,6 +67,7 @@ import { createAccountDirectoryReads } from '@/modules/identity-access/infrastru
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { createRuntimeProfileRows } from '@/modules/runtime-management/composition/runtimeProfileRows'
+import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 let db: PersistenceDb
 let actor: Actor
 let persistence: IntentPersistence
@@ -80,7 +81,11 @@ let mountedAgentId: string
  * `catalogs` 只喂给逐资源的 detail 查询，本条路径不会碰——碰了就说明判据跑偏了。
  */
 function productionShapedResourceCatalogFor(): IntentResourceCatalogFor {
-  const catalog = composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db })
+  const catalog = composeResourceCatalogFor({
+    aclContributions: composeResourceAclContributions(),
+    accounts: createAccountDirectoryReads,
+    db,
+  })
   // 注册表在**构造时**定住，和上面的 catalog 一样绑在同一个 db 上。
   // 生产上每个 daemon 进程只有一个 identity-access 注册表；这里的 `let` 是夹具产物：
   // 恢复完的那一轮会按设计 fire-and-forget 再派发一轮后继（dispatcher 的 finally），

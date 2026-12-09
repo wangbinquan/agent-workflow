@@ -37,6 +37,7 @@ import { createDatabaseHostedExecutionControl } from '@/modules/system-operation
 import { composeLocalMcpDiagnosticRunnerSelection } from '@/bootstrap/runFamilyProviders'
 import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 
 const actor = buildActor({
   user: {
@@ -259,7 +260,11 @@ async function fixture(db: PersistenceDb, protocol: McpDiagnosticRuntime['protoc
     nextMutationTimestamp: async (mcp) => mcp.updatedAt + 1,
     runtime: { prepareDelete: async () => {}, reconcileDurableIntents: async () => {} },
     lifecycle: { transitionMutation: async () => {}, deletePrepared: async () => {} },
-    resourceCatalog: composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db }),
+    resourceCatalog: composeResourceCatalogFor({
+      aclContributions: composeResourceAclContributions(),
+      accounts: createAccountDirectoryReads,
+      db,
+    }),
   })
   const authority = new AuthorityClaimRegistry().mintDirectAuthority(
     { userId: actor.user.id, source: actor.source },

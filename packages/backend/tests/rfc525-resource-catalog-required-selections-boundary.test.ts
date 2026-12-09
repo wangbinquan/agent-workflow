@@ -192,6 +192,8 @@ describe('RFC-525 ① 选项的形状', () => {
       ['accounts', false],
       ['appHome', false],
       ['skillPackageContent', false],
+      // RFC-667: the capability template rows (the owner arm the package runtime carries), required too.
+      ['capabilityTemplates', false],
     ])
     const provider = members(
       PACKAGES,

@@ -77,6 +77,7 @@ import { TEST_MEMBER_ADMISSION } from './helpers/memberAdmission'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
+import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 const openTestApplication = registerProviderHttpApplicationLifetime()
 
 // RFC-203 T6: reference-disclosure needs a principal — an admin actor keeps
@@ -98,7 +99,11 @@ const VALID_OPENCODE_RUNTIME = 'rfc224-test-opencode'
  * 与 `server.ts` / provider runtime 的后台 tick 是同一条路。
  */
 function buildRealScheduleLaunch(db: DbClient, appHome: string, configPath: string) {
-  const catalog = composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db })
+  const catalog = composeResourceCatalogFor({
+    aclContributions: composeResourceAclContributions(),
+    accounts: createAccountDirectoryReads,
+    db,
+  })
   const integrity = composeDatabaseAgentResourceIntegrity({
     db,
     authorization: catalog.authorization,

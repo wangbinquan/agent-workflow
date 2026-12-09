@@ -14,6 +14,8 @@ import {
   composeForeignResourceAclFor,
   updateResourceAcl,
 } from '../src/modules/resource-catalog/composition/resourceAcl'
+import { composeResourceCatalogFor } from '../src/modules/resource-catalog/composition/providerResourceCatalog'
+import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 import type { AclRow } from '../src/modules/resource-catalog/domain/resourceAccess'
 import { ConflictError, ForbiddenError, NotFoundError } from '../src/platform/errors/domainErrors'
 import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
@@ -123,20 +125,18 @@ describeEachProvider('RFC-223 owner transfer and fresh-ACL fences', (harness) =>
       const source = await seedResource(db, type, `${type}-source`, 'shared-name', 'owner-a')
       await seedResource(db, type, `${type}-target`, 'shared-name', 'owner-b')
 
+      // RFC-667: through the provider catalog bootstrap builds — capability templates' identity row (and its owner × name
+      // probe) now comes from Code Capability on the catalog's write transaction.
       await expect(
-        updateResourceAcl(
+        composeResourceCatalogFor({
           db,
-          createAccountDirectoryReads,
-          admin,
-          type,
-          source,
-          {
-            ownerUserId: 'owner-b',
-            expectedResourceId: source.id,
-            expectedAclRevision: 0,
-          },
-          { notice: QUIET_ACL_CHANGE_NOTICE },
-        ),
+          accounts: createAccountDirectoryReads,
+          aclContributions: composeResourceAclContributions(),
+        }).acl.updateResourceAcl(admin, type, source, {
+          ownerUserId: 'owner-b',
+          expectedResourceId: source.id,
+          expectedAclRevision: 0,
+        }),
       ).rejects.toMatchObject({
         code: 'resource-name-conflict',
         category: 'conflict',

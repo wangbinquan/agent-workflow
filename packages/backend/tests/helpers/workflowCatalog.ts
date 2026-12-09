@@ -11,6 +11,7 @@ import type { WorkflowOperationContext } from '@/modules/resource-catalog/public
 import type { WorkflowCatalogModule } from '@/modules/resource-catalog/application/catalogModules'
 import { QUIET_ACL_CHANGE_NOTICE } from './webSocketRevalidation'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 
 export function workflowCatalogFor(db: PersistenceDb): WorkflowCatalogModule {
   return composeDatabaseWorkflowCatalog({
@@ -18,7 +19,11 @@ export function workflowCatalogFor(db: PersistenceDb): WorkflowCatalogModule {
     taskReferences: composeSubjectTaskReferencePort,
     scheduleReferences: createScheduledTaskReferenceFacts,
     db,
-    resourceCatalog: composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db }),
+    resourceCatalog: composeResourceCatalogFor({
+      aclContributions: composeResourceAclContributions(),
+      accounts: createAccountDirectoryReads,
+      db,
+    }),
     skillContent: { isAvailable: async () => true },
   })
 }

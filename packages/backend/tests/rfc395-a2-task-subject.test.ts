@@ -82,6 +82,7 @@ import { taskKnowledgeQueriesFor } from './helpers/taskKnowledge'
 import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { createPostgresqlCapabilityTemplatePackageMutationOwner } from '@/modules/code-capability/composition/capabilityTemplateOperations'
 
 const hosts = TASK_DEFINITION_HOSTS
 const cases: readonly StoredTaskSubject[] = [
@@ -234,7 +235,11 @@ describeEachProvider('RFC-395 II-a A2 subject readers', (harness) => {
       new Map([['authored', 'Authored']]),
     )
     expect(await listAclResourceIdentityRowsByNames(db, 'workflow', hostNames)).toEqual([])
-    const packages = createResourcePackageReadPort(db, createAccountDirectoryReads)
+    const packages = createResourcePackageReadPort(
+      db,
+      createAccountDirectoryReads,
+      createPostgresqlCapabilityTemplatePackageMutationOwner({ db }),
+    )
     expect(await packages.listByIds('workflow', hostIds)).toEqual([])
     expect(await packages.listByNames('workflow', hostNames)).toEqual([])
     const counts = createResourceCatalogOverviewCountPort(db)

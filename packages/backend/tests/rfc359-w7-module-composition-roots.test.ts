@@ -49,6 +49,7 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { createAgentExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 
 const T0 = 1_700_000_000_000
 
@@ -173,6 +174,7 @@ describeEachProvider('RFC-359 W7 —— code-capability 组合根', (harness) =>
   test('能力模板操作：列表 / 创建 / 读取 / 删除经 Resource Catalog 的授权面落真库', async () => {
     const actor = await seedActor(harness.db)
     const catalog = composeResourceCatalogFor({
+      aclContributions: composeResourceAclContributions(),
       accounts: createAccountDirectoryReads,
       db: harness.db,
     })
@@ -227,6 +229,7 @@ describeEachProvider('RFC-359 W7 —— development-automation / source-control 
       ReturnType<typeof composeDevelopmentConfigOperationsFor>['upsertAssignment']
     >[0]
     const catalog = composeResourceCatalogFor({
+      aclContributions: composeResourceAclContributions(),
       accounts: createAccountDirectoryReads,
       db: harness.db,
     })

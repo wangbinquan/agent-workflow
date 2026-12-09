@@ -60,6 +60,7 @@ import { insertOne } from '@/platform/persistence/singleInsert'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import { buildActor } from './helpers/auth/actor'
+import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = 'packages/backend/src/'
@@ -525,6 +526,7 @@ describeEachProvider('RFC-660 — the owners do what the removed statements did'
       enabled: true,
     })
     const authorization = composeResourceCatalogFor({
+      aclContributions: composeResourceAclContributions(),
       accounts: createAccountDirectoryReads,
       db,
     }).authorization

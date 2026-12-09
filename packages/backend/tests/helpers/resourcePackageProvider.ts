@@ -81,7 +81,11 @@ export function walkExportClosure(
   root: ClosureParameters[2],
 ): ReturnType<typeof walkExportClosureFromReadPort> {
   return walkExportClosureFromReadPort(
-    createResourcePackageReadPort(db, createAccountDirectoryReads),
+    createResourcePackageReadPort(
+      db,
+      createAccountDirectoryReads,
+      createPostgresqlCapabilityTemplatePackageMutationOwner({ db }),
+    ),
     actor,
     root,
   )
@@ -95,7 +99,11 @@ export function buildPackagePreview(
   options: PreviewParameters[3],
 ): ReturnType<typeof buildPackagePreviewFromReadPort> {
   return buildPackagePreviewFromReadPort(
-    createResourcePackageReadPort(db, createAccountDirectoryReads),
+    createResourcePackageReadPort(
+      db,
+      createAccountDirectoryReads,
+      createPostgresqlCapabilityTemplatePackageMutationOwner({ db }),
+    ),
     actor,
     pkg,
     options,
@@ -110,7 +118,11 @@ export function exportResourcePackage(
   options: ExportParameters[4] & Readonly<{ appHome: string }>,
 ): ReturnType<typeof exportResourcePackageFromReadPort> {
   return exportResourcePackageFromReadPort(
-    createResourcePackageReadPort(db, createAccountDirectoryReads),
+    createResourcePackageReadPort(
+      db,
+      createAccountDirectoryReads,
+      createPostgresqlCapabilityTemplatePackageMutationOwner({ db }),
+    ),
     (skillId) => readPackageSkillTree(db, options.appHome, skillId),
     actor,
     root,

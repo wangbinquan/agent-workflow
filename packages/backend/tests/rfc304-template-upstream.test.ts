@@ -23,7 +23,8 @@ import type { Actor } from './helpers/auth/actor'
 import { createCapabilityTemplatePersistence } from '../src/modules/code-capability/infrastructure/capabilityTemplatePersistence'
 import { readUpstreamReport } from '../src/modules/code-capability/application/templateUpstreamStatus'
 import { createTemplateUpstreamPersistence } from '../src/modules/code-capability/infrastructure/templateUpstreamPersistence'
-import { updateResourceAcl } from '../src/modules/resource-catalog/composition/resourceAcl'
+import { composeResourceCatalogFor } from '../src/modules/resource-catalog/composition/providerResourceCatalog'
+import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 import {
   judgeUpstream,
   mergeUnoverridden,
@@ -31,7 +32,6 @@ import {
   resolveThreeWay,
   type UpstreamLink,
 } from '../src/modules/code-capability/domain/templateUpstream'
-import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 const link: UpstreamLink = { upstreamId: 'fw-1', upstreamVersion: 100, baseDigest: 'd0' }
@@ -269,9 +269,12 @@ describeEachProvider('RFC-304 T64 — copying records the origin', (harness) => 
     }
     const source = await createTemplate(db, FRAMEWORK, owner, 1000)
     const copy = await copyTemplate(db, source, owner, 'mine', 2000)
-    await updateResourceAcl(
+    // RFC-667: capability templates' ACL write goes through the provider catalog (Code Capability answers the row).
+    await composeResourceCatalogFor({
       db,
-      createAccountDirectoryReads,
+      accounts: createAccountDirectoryReads,
+      aclContributions: composeResourceAclContributions(),
+    }).acl.updateResourceAcl(
       owner,
       'capability_template',
       source,
@@ -280,7 +283,7 @@ describeEachProvider('RFC-304 T64 — copying records the origin', (harness) => 
         expectedAclRevision: source.aclRevision,
         visibility: 'public',
       },
-      { notice: QUIET_ACL_CHANGE_NOTICE, updatedAt: 3000 },
+      { updatedAt: 3000 },
     )
     const upstream = await storedTemplate(db, source.id)
     expect(upstream.visibility).toBe('public')

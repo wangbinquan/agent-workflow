@@ -119,8 +119,13 @@ describe('RFC-349 resource-catalog PostgreSQL provider adapters', () => {
     const sharedReads = source(
       'src/modules/resource-catalog/composition/resourcePackageProvider.ts',
     )
-    expect(sharedReads).toContain('createResourcePackageOwnedResourceLookup(input.db)')
-    expect(sharedReads).toContain('createResourcePackageReadPort(input.db, input.accounts)')
+    // RFC-667: the capability template lookup comes from the owner arm the provider is given.
+    expect(sharedReads).toContain(
+      'createResourcePackageOwnedResourceLookup(input.db, input.capabilityTemplates)',
+    )
+    expect(sharedReads).toContain(
+      'createResourcePackageReadPort(input.db, input.accounts, input.capabilityTemplates)',
+    )
     expect(sharedReads).toContain('readPackageSkillTree(input.db, input.appHome, skillId, content)')
     // RFC-525: the package content is required (the package command gives the local reader).
     expect(sharedReads).toContain('const content = input.skillPackageContent\n')

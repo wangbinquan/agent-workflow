@@ -33,6 +33,7 @@ import {
 import { createAgent } from './helpers/model/resourceWrites'
 import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 
 function actorOfUser(id: string, role: 'admin' | 'user'): Actor {
   return buildActor({
@@ -68,7 +69,11 @@ function mcpBinding(db: PersistenceDb, actor: Actor): McpServiceBinding {
       transitionMutation: async () => undefined,
       deletePrepared: async () => undefined,
     }),
-    resourceCatalog: composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db }),
+    resourceCatalog: composeResourceCatalogFor({
+      aclContributions: composeResourceAclContributions(),
+      accounts: createAccountDirectoryReads,
+      db,
+    }),
   })
   const authority = new AuthorityClaimRegistry().mintDirectAuthority(
     { userId: actor.user.id, source: actor.source },

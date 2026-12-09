@@ -50,6 +50,7 @@ import { composeStandaloneIntentApply } from './helpers/intentApply'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
+import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 const OWNER = 'rfc401-t5-owner'
 const utf8 = (value: string): Uint8Array => new TextEncoder().encode(value)
 const roots: string[] = []
@@ -180,8 +181,11 @@ describeEachProvider('RFC-401 T5 skill error matrix', (harness) => {
       ...composeStandaloneIntentApply({
         db: db,
         appHome,
-        aclIdentities: composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db })
-          .persistence.identities,
+        aclIdentities: composeResourceCatalogFor({
+          aclContributions: composeResourceAclContributions(),
+          accounts: createAccountDirectoryReads,
+          db,
+        }).persistence.identities,
       }),
       db,
     }).apply({

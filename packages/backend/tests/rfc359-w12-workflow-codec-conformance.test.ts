@@ -43,6 +43,7 @@ import { DomainError } from '@/platform/errors/domainErrors'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 import { httpStatusOf } from '@/platform/http/errorStatus'
+import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 
 const T0 = 1_700_000_000_000
 const VERSIONS = [1, 2, 3, 4, 5, 6, 7] as const
@@ -113,7 +114,11 @@ async function owner(db: PersistenceDb): Promise<DirectAuthenticatedAuthority> {
 }
 
 function repositoryFor(db: PersistenceDb, now: () => number) {
-  const catalog = composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db })
+  const catalog = composeResourceCatalogFor({
+    aclContributions: composeResourceAclContributions(),
+    accounts: createAccountDirectoryReads,
+    db,
+  })
   return createWorkflowRepository({
     db,
     now,

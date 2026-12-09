@@ -69,6 +69,7 @@ import {
 } from './postgresqlResourcePackageMutationArms'
 import type { AgentMutationBatch } from '../../application/ports/agentMutation'
 import type { CapabilityTemplatePackageMutationOwner } from '../../application/ports/capabilityTemplatePackageOwner'
+import type { CapabilityTemplatePackageRows } from '../../application/ports/capabilityTemplatePackageOwner'
 import type {
   PreparedPackageMutation,
   ResourcePackageMutationReceipt,
@@ -242,6 +243,8 @@ function resourceBase(row: {
 
 async function getResourceById(
   transaction: PostgresqlResourceCatalogTransaction,
+  /** RFC-667: Code Capability's capability template rows, read on this transaction. */
+  capabilityTemplates: CapabilityTemplatePackageRows,
   type: PackageResourceKind,
   id: string,
 ): Promise<PostgresqlResourcePackageResource | null> {
@@ -333,10 +336,7 @@ async function getResourceById(
           })
     }
     case 'capability_template': {
-      const { capabilityTemplates } = tablesOf(transaction)
-      const row = await first(
-        transaction.select().from(capabilityTemplates).where(eq(capabilityTemplates.id, id)),
-      )
+      const row = await capabilityTemplates.getById(transaction, id)
       return row === undefined
         ? null
         : Object.freeze({
@@ -354,12 +354,14 @@ async function getResourceById(
 
 async function findBuiltinResource(
   transaction: PostgresqlResourceCatalogTransaction,
+  /** RFC-667: Code Capability's capability template rows, read on this transaction. */
+  capabilityTemplates: CapabilityTemplatePackageRows,
   type: PackageResourceKind,
   name: string,
 ): Promise<PostgresqlResourcePackageResource | null> {
   let id: string | undefined
   const { agents } = tablesOf(transaction)
-  const { workflows, capabilityTemplates } = tablesOf(transaction)
+  const { workflows } = tablesOf(transaction)
   switch (type) {
     case 'agent':
       id = (
@@ -387,14 +389,7 @@ async function findBuiltinResource(
       )?.id
       break
     case 'capability_template':
-      id = (
-        await first(
-          transaction
-            .select({ id: capabilityTemplates.id })
-            .from(capabilityTemplates)
-            .where(and(eq(capabilityTemplates.name, name), eq(capabilityTemplates.builtin, true))),
-        )
-      )?.id
+      id = await capabilityTemplates.findBuiltinId(transaction, name)
       break
     case 'skill':
     case 'mcp':
@@ -402,7 +397,7 @@ async function findBuiltinResource(
     case 'workgroup':
       return null
   }
-  return id === undefined ? null : getResourceById(transaction, type, id)
+  return id === undefined ? null : getResourceById(transaction, capabilityTemplates, type, id)
 }
 
 function fenceMatches(
@@ -446,12 +441,14 @@ export function bindPostgresqlResourcePackageTransactionReader(
   actor: Actor,
   /** RFC-659: identity-access's account reads (bootstrap binds them), bound to the apply's transaction. */
   accounts: ResourceCatalogAccountReadsFactory,
+  /** RFC-667: Code Capability's capability template rows (the session's owner arm carries them), on this transaction. */
+  capabilityTemplates: CapabilityTemplatePackageRows,
 ): PostgresqlResourcePackageTransactionReader {
   async function visibleResource(
     type: PackageResourceKind,
     id: string,
   ): Promise<PostgresqlResourcePackageResource | null> {
-    const resource = await getResourceById(transaction, type, id)
+    const resource = await getResourceById(transaction, capabilityTemplates, type, id)
     if (resource === null) return null
     const { resourceGrants } = tablesOf(transaction)
     const grant = await first(
@@ -486,8 +483,8 @@ export function bindPostgresqlResourcePackageTransactionReader(
   }
 
   const reader: PostgresqlResourcePackageTransactionReader = {
-    getById: (type, id) => getResourceById(transaction, type, id),
-    findBuiltin: (type, name) => findBuiltinResource(transaction, type, name),
+    getById: (type, id) => getResourceById(transaction, capabilityTemplates, type, id),
+    findBuiltin: (type, name) => findBuiltinResource(transaction, capabilityTemplates, type, name),
     assertVisible,
     async assertSelected(input) {
       const resource = await visibleResource(input.type, input.id)
@@ -1212,6 +1209,7 @@ export function createPostgresqlResourcePackageMutationSessionFactory(
             transaction,
             context.actor,
             input.accounts,
+            input.capabilityTemplates,
           )
           return Object.freeze({
             reader,

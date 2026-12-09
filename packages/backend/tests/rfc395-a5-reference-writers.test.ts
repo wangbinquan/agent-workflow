@@ -36,6 +36,8 @@ import type { AgentPackageMutation } from '@/modules/resource-catalog/applicatio
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 import { createRuntimeAvailabilityLookup } from '@/modules/runtime-management/composition/runtimeProfileRows'
+import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
+import { createPostgresqlCapabilityTemplatePackageMutationOwner } from '@/modules/code-capability/composition/capabilityTemplateOperations'
 const OWNER = 'a5-writer-owner'
 const authority = buildActor({
   source: 'pat',
@@ -157,6 +159,7 @@ describeEachProvider('RFC-395 II-a A5 writer bytes', (harness) => {
   ): Writer {
     if (writer === 'ordinary') {
       const catalog = composeResourceCatalogFor({
+        aclContributions: composeResourceAclContributions(),
         accounts: createAccountDirectoryReads,
         db: harness.db,
       })
@@ -261,6 +264,7 @@ describeEachProvider('RFC-395 II-a A5 writer bytes', (harness) => {
             transaction,
             authority,
             createAccountDirectoryReads,
+            createPostgresqlCapabilityTemplatePackageMutationOwner({ db: harness.db }),
           )
           return commitPostgresqlAgentPackageMutation({
             runtimeLookup: createRuntimeAvailabilityLookup,

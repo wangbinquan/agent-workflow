@@ -19,8 +19,9 @@ import type {
   ResourceAclIdentityPersistence,
 } from '../application/ports/resourceAclPersistence'
 import type { ResourceCatalogAccountReadsFactory } from '../application/ports/accountReads'
+import type { ResourceAclContributions } from '../application/ports/resourceAclContributions'
 import { OWNER_NAME_UNIQUE_CONSTRAINTS, OWNER_NAME_UNIQUE_TYPES } from './aclRegistry'
-import { ownedAclTable } from './aclReadRepository'
+import { aclContributionFor, ownedAclTable } from './aclReadRepository'
 import { runResourceCatalogTransaction } from './resourceCatalogTransaction'
 import { catalogResourcePredicate } from './workflowCatalogPredicate'
 
@@ -99,6 +100,22 @@ async function ownedIdentityForMutation(
 }
 
 /**
+ * RFC-667: the write's identity row — a contributed type's owner answers on this transaction (its own table, owner × name
+ * index and CAS write); the catalog's own types are read here. An unknown type is refused inside the transaction, as before.
+ */
+async function catalogIdentityForMutation(
+  transaction: PersistenceTx,
+  contributions: ResourceAclContributions | null,
+  type: AclResourceType,
+  resourceId: string,
+): Promise<ResourceAclIdentityMutation | undefined> {
+  const contribution = aclContributionFor(contributions, type)
+  return contribution === undefined
+    ? await ownedIdentityForMutation(transaction, type, resourceId)
+    : await contribution.loadForMutation(transaction, resourceId)
+}
+
+/**
  * RFC-659: the referenced users that are active, read from identity-access on the write's transaction (a helper takes the
  * factory and the handle, as RFC-658's launch checks do, so the transaction callback only passes the factory on).
  */
@@ -115,11 +132,14 @@ async function activeReferencedUserIds(
 /**
  * RFC-359 W4-D6：非目录自有的类型（development_adapter / employee_*）由 owner 交来的 identity persistence
  * 在同一个目录写事务里读 / 写自己那张表；grants / users 仍归目录。两条路径共用同一份决策与 grants 替换。
+ * RFC-667：他域交来的五类走目录路径，identity 行由 owner 在同一个写事务里读 / 撞名 / CAS 写回。
  */
 export function createResourceAclMutationPort(
   db: PersistenceDb,
   /** RFC-659: identity-access's account reads (bootstrap binds them), bound to the write's transaction. */
   accounts: ResourceCatalogAccountReadsFactory,
+  /** RFC-667: the contributed types' owners (bootstrap assembles them); `null` where none is served (see `aclContributionFor`). */
+  contributions: ResourceAclContributions | null,
   lifecycle: ResourceAclMutationLifecycle = {},
   identityPersistence?: ResourceAclIdentityPersistence,
 ): ResourceCatalogAclMutationPort<AclResourceType> {
@@ -133,7 +153,12 @@ export function createResourceAclMutationPort(
       return runResourceCatalogTransaction(db, async (transaction) => {
         const identity =
           identityPersistence === undefined
-            ? await ownedIdentityForMutation(transaction, request.type, request.resourceId)
+            ? await catalogIdentityForMutation(
+                transaction,
+                contributions,
+                request.type,
+                request.resourceId,
+              )
             : await identityPersistence.loadForMutation(transaction, request.resourceId)
         if (identity === undefined) return undefined
         const current = identity.current

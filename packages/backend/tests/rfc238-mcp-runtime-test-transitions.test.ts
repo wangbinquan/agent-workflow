@@ -24,6 +24,7 @@ import {
 } from './helpers/runtimeRegistryApplication'
 import { disableUser } from './helpers/userFixture'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 
 const HASH = 'a'.repeat(64)
 
@@ -226,6 +227,7 @@ describe('RFC-238 canonical mutation lifecycle transitions', () => {
     // 只有 SQLite 才有的同步 afterWriteInTx，证明的是一处没人用的接线；生产早在 W4-D16
     // 就改走中立 lifecycle 了。
     await composeResourceCatalogFor({
+      aclContributions: composeResourceAclContributions(),
       accounts: createAccountDirectoryReads,
       db,
       lifecycle: mcpAclRuntimeTestLifecycle(createAccountDirectoryReads),

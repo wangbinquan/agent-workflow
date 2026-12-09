@@ -42,6 +42,7 @@ import { HTTP_STATUS_BY_CATEGORY } from '@/platform/http/errorStatus'
 import type { AppErrorCategory } from '@/platform/errors/errorCategory'
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
+import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 const OWNER = 'rfc401-a2-owner'
 const utf8 = (value: string): Uint8Array => new TextEncoder().encode(value)
 const roots: string[] = []
@@ -209,8 +210,11 @@ describeEachProvider('RFC-401 A2 MCP / plugin error matrix', (harness) => {
       ...composeStandaloneIntentApply({
         db: db,
         appHome,
-        aclIdentities: composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db })
-          .persistence.identities,
+        aclIdentities: composeResourceCatalogFor({
+          aclContributions: composeResourceAclContributions(),
+          accounts: createAccountDirectoryReads,
+          db,
+        }).persistence.identities,
       }),
       db,
     }).apply({

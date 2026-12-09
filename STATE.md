@@ -7,10 +7,15 @@
   读模型登记在第 12 批前设计；顺序改为 RFC-660 之后先做 W9-C；§1.2 加对账分隔行、按其计数；W9-D 补终态；环境性红格登记 `docs/audit-backlog.md`、归属请用户指定。
 - **下一次对账**：不晚于 2026-12-20，或 §1.2 分隔行之后关闭满 20 个后继。
 
-## 2026-12-08 RFC-667 S17 第十一批（Draft；`design/RFC-667-acl-roster-owner-contributions-batch11/`）
+## 2026-12-08 RFC-667 S17 第十一批（In Progress：集中验证与实现门已过，待 exact SHA 的 CI；`design/RFC-667-acl-roster-owner-contributions-batch11/`）
 
 - **范围**：resource-catalog 的 ACL 名册里他域的 5 张表（development-automation 4、code-capability 1）与包导入导出对 `capabilityTemplates` 的 2 处直接引用；名册的动态取用方一并改经
-  owner 贡献（S17 退出门的名册一项）。设计门进行中。
+  owner 贡献（S17 退出门的名册一项）。
+- **设计门**（design §5）：文档阻断——形状必须是 owner 提供的读写参与者而不是表描述（表描述照样让 resource-catalog 的 SQL 触达他域的表）；按模拟定稿：名册只留本域六张表，五个他域类型经
+  `resourceAclContributions` 端口（快照读、写前载入），code-capability 与 development-automation 原样持有语句，`bootstrap/resourceAclContributions.ts` 汇总；包读经 RFC-609 的 owner 臂。
+  应修七条全部采纳；intent 上下文授权、agent 导入、概览本不触达他域表，改为编译期锁。
+- **集中验证**（design §6）：后端全量 3,324 个文件 27,984 例全过；静态检查与 depcheck 通过。
+- **实现门**（design §7）：通过；应修一条（守卫补按 id 两种包读在交来的句柄上）与两条小项（守护进程分派与约束名两条锁）已改，守卫两个引擎 16 例过。
 
 ## 2026-12-06 RFC-666 S17 第十批（Done；`1b90d456`；`design/RFC-666-single-crossings-batch10/`）
 - **CI**：exact SHA 主 CI run 48199722573 第 2 次尝试全绿：第 1 次 `system-mocks` 的孤儿服务用例超时（20.8 s，即 `docs/audit-backlog.md` 登记的环境性红格；本 RFC 不碰 `system-mocks`），只重跑该作业。RFC-666 Done；S17 第十批完成。

@@ -24,6 +24,7 @@ import { createAgentRepository } from '@/modules/resource-catalog/infrastructure
 import { staleConflictError } from '@/platform/errors/domainErrors'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 
 const T0 = 1_700_000_000_000
 
@@ -55,7 +56,11 @@ function agentInput(name: string, overrides: Partial<CreateAgent> = {}): CreateA
 }
 
 function repositoryFor(db: PersistenceDb) {
-  const catalog = composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db })
+  const catalog = composeResourceCatalogFor({
+    aclContributions: composeResourceAclContributions(),
+    accounts: createAccountDirectoryReads,
+    db,
+  })
   const semantics = createAgentPersistenceSemantics({
     taskReferences: composeSubjectTaskReferencePort,
     scheduleReferences: createScheduledTaskReferenceFacts,

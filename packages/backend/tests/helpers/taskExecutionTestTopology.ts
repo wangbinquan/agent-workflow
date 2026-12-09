@@ -84,6 +84,7 @@ import { TEST_MEMBER_ADMISSION } from './memberAdmission'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
+import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 type TaskDriveRequest = Parameters<SchedulerDriverPort['drive']>[0]
 
 export function createTestRepositoryPublicationTransport(runNetwork: typeof runGit = runGit) {
@@ -134,8 +135,11 @@ export function composeTestChildLaunchWorkgroup(db: PersistenceDb) {
     db,
     integrity: composeDatabaseAgentResourceIntegrity({
       db,
-      authorization: composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db })
-        .authorization,
+      authorization: composeResourceCatalogFor({
+        aclContributions: composeResourceAclContributions(),
+        accounts: createAccountDirectoryReads,
+        db,
+      }).authorization,
     }).launch,
   })
 }

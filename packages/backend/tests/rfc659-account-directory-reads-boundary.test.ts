@@ -65,6 +65,8 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { taskFixture, workflowFixture } from './helpers/model'
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
+import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
+import { createPostgresqlCapabilityTemplatePackageMutationOwner } from '@/modules/code-capability/composition/capabilityTemplateOperations'
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = 'packages/backend/src/'
 const MODULES = `${SRC}modules/`
@@ -269,14 +271,15 @@ describe('RFC-659 — the owner factory is bound into every consumer', () => {
       /composeIntentApplyResourceBinding\(\{\n\s*db,\n\s*accounts: input\.accounts,\n/,
     )
     const rcComposition = `${MODULES}resource-catalog/composition/`
-    expect(read(`${rcComposition}providerResourceCatalog.ts`)).toContain(
-      'mutations: createResourceAclMutationPort(input.db, input.accounts, input.lifecycle),',
+    // RFC-667 added the contributed types' owners between the account reads and the lifecycle; prettier folds the call.
+    expect(read(`${rcComposition}providerResourceCatalog.ts`)).toMatch(
+      /mutations: createResourceAclMutationPort\(\s*input\.db,\s*input\.accounts,\s*input\.aclContributions,\s*input\.lifecycle,\s*\),/,
     )
     expect(read(`${rcComposition}classicCatalogs.ts`)).toContain(
       'importQueries: composeAgentImportQueries(input.db, input.accounts),',
     )
     expect(read(`${rcComposition}resourcePackageProvider.ts`)).toContain(
-      'reads: createResourcePackageReadPort(input.db, input.accounts),',
+      'reads: createResourcePackageReadPort(input.db, input.accounts, input.capabilityTemplates),',
     )
     expect(read(`${rcComposition}postgresqlResourcePackageCatalog.ts`)).toMatch(
       /capabilityTemplates: input\.capabilityTemplates,\n\s*accounts: input\.accounts,\n/,
@@ -546,7 +549,11 @@ describeEachProvider('RFC-659 — the owner reads do what the removed statements
     await seedUser(db, 'u-pkg-active', 'active')
     await seedUser(db, 'u-pkg-disabled', 'disabled')
     await seedUser(db, 'u-pkg-invited', 'invited')
-    const reads = createResourcePackageReadPort(db, createAccountDirectoryReads)
+    const reads = createResourcePackageReadPort(
+      db,
+      createAccountDirectoryReads,
+      createPostgresqlCapabilityTemplatePackageMutationOwner({ db }),
+    )
     const found = await reads.findActiveUsersByUsername([
       'name-u-pkg-disabled',
       'name-u-pkg-active',
@@ -787,7 +794,11 @@ describeEachProvider('RFC-659 — the owner reads do what the removed statements
     })
     const inTransaction = await transactionHandleIsRoot(db)
     const spy = spyFactory()
-    const catalog = composeResourceCatalogFor({ db, accounts: spy.factory })
+    const catalog = composeResourceCatalogFor({
+      aclContributions: composeResourceAclContributions(),
+      db,
+      accounts: spy.factory,
+    })
     const read = await catalog.acl.getResourceAcl(owner, 'workflow', row)
     expect(read.owner?.id).toBe('u-acl-owner')
     expect(spy.handles.map((handle) => handle === db)).toEqual([inTransaction])

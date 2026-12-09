@@ -41,12 +41,13 @@ import {
 import { resetRouteMetaRegistry } from '../src/platform/http/routeRegistry'
 import {
   canViewResource,
+  composeOwnedResourceAclEndpoints,
   filterVisibleRows,
-  getResourceAcl,
   requireResourceEdit,
   requireResourceGovern,
-  updateResourceAcl,
 } from '../src/modules/resource-catalog/composition/resourceAcl'
+import { composeResourceCatalogFor } from '../src/modules/resource-catalog/composition/providerResourceCatalog'
+import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 import { assertNameUnchangedForEditor } from '../src/modules/resource-catalog/application/resourceAccess'
 import type { Permission } from '@agent-workflow/shared'
 import { errorHandler } from '../src/platform/http/errorResponse'
@@ -516,31 +517,25 @@ describeEachProvider('RFC-309 T16 — the merge endpoint says which thing went w
     app.use('*', injectActor)
     app.onError(errorHandler)
     const persistence = createCapabilityTemplatePersistence(db)
+    // RFC-667: the daemon's owned-ACL endpoints over the provider catalog (Code Capability answers the template's row).
+    const ownedAcl = composeOwnedResourceAclEndpoints(
+      composeResourceCatalogFor({
+        db,
+        accounts: createAccountDirectoryReads,
+        aclContributions: composeResourceAclContributions(),
+      }),
+      QUIET_ACL_CHANGE_NOTICE,
+    )
     const capabilityTemplateAcl: CapabilityTemplateRouteDeps['capabilityTemplateAcl'] = {
       load: (id) => persistence.load(id),
       canView: async (routeActor, resource) =>
         canViewResource(db, routeActor, 'capability_template', resource),
       read: async (routeActor, resource) =>
-        getResourceAcl(
-          db,
-          createAccountDirectoryReads,
-          routeActor,
-          'capability_template',
-          resource,
-        ),
+        ownedAcl.getResourceAcl(routeActor, 'capability_template', resource),
       update: async (routeActor, resource, body, updatedAt) =>
-        updateResourceAcl(
-          db,
-          createAccountDirectoryReads,
-          routeActor,
-          'capability_template',
-          resource,
-          body,
-          {
-            notice: QUIET_ACL_CHANGE_NOTICE,
-            ...(updatedAt === undefined ? {} : { updatedAt }),
-          },
-        ),
+        ownedAcl.updateResourceAcl(routeActor, 'capability_template', resource, body, {
+          ...(updatedAt === undefined ? {} : { updatedAt }),
+        }),
     }
     mountCapabilityTemplateRoutes(app, {
       codeHistoryQueries: composeCodeHistoryQueries(

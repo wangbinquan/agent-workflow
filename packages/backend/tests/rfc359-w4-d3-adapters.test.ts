@@ -26,6 +26,7 @@ import {
 } from '@/modules/resource-catalog/infrastructure/resourceAclRepository'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 
 const NOW = 1_700_000_000_000
 
@@ -79,7 +80,11 @@ describeEachProvider('RFC-359 W4-D3 —— resource-catalog ACL 内核', (harnes
     await seedAgent(db, 'agent-a', owner, 'shared-name')
     await seedAgent(db, 'agent-b', other, 'shared-name')
 
-    const reads = createResourceAclReadPort(db, createAccountDirectoryReads)
+    const reads = createResourceAclReadPort(
+      db,
+      createAccountDirectoryReads,
+      composeResourceAclContributions(),
+    )
     const identities = createResourceCatalogAclIdentityReadPort(db)
     expect(
       await reads.readSnapshot('agent', 'missing', {
@@ -131,16 +136,21 @@ describeEachProvider('RFC-359 W4-D3 —— resource-catalog ACL 内核', (harnes
     ).rejects.toThrow('ACL identity persistence is required')
 
     const changes: Array<{ readonly resourceId: string; readonly grantsSeenInTx: number }> = []
-    const mutations = createResourceAclMutationPort(db, createAccountDirectoryReads, {
-      async afterWriteInTransaction(tx, change) {
-        const { resourceGrants } = tablesOf(tx)
-        const rows = await tx
-          .select({ userId: resourceGrants.userId })
-          .from(resourceGrants)
-          .where(eq(resourceGrants.resourceId, change.resourceId))
-        changes.push({ resourceId: change.resourceId, grantsSeenInTx: rows.length })
+    const mutations = createResourceAclMutationPort(
+      db,
+      createAccountDirectoryReads,
+      composeResourceAclContributions(),
+      {
+        async afterWriteInTransaction(tx, change) {
+          const { resourceGrants } = tablesOf(tx)
+          const rows = await tx
+            .select({ userId: resourceGrants.userId })
+            .from(resourceGrants)
+            .where(eq(resourceGrants.resourceId, change.resourceId))
+          changes.push({ resourceId: change.resourceId, grantsSeenInTx: rows.length })
+        },
       },
-    })
+    )
     const first = await mutations.mutate(
       {
         type: 'agent',

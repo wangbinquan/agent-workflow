@@ -5,6 +5,7 @@ import { prepareCapabilityTemplatePackageWrite } from '../application/capability
 import type { CapabilityTemplateRecord } from '../application/ports/capabilityTemplatePersistence'
 import { createCapabilityTemplatePersistence } from './capabilityTemplatePersistence'
 import { createPostgresqlCapabilityTemplatePackageCommit } from './capabilityTemplatePackageCommit'
+import { createCapabilityTemplatePackageRows } from './capabilityTemplateCatalogRows'
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
 import type { CapabilityTemplatePackageMutationOwner } from '../application/adapters/resource-catalog-adapter'
 import { ValidationError } from '@/platform/errors/domainErrors'
@@ -42,7 +43,9 @@ async function ownerNameExists(
  * Code Capability's owner-native arm for the PostgreSQL ResourcePackage
  * transaction. Preparation freezes the existing owner row; final payload
  * normalization, privilege checks, uniqueness and the write all execute
- * against the aggregate's reserved transaction.
+ * against the aggregate's reserved transaction. RFC-667: the arm also carries
+ * the template rows the package reads and the apply reader take (on the
+ * caller's handle).
  */
 export function createPostgresqlCapabilityTemplatePackageMutationOwner(input: {
   readonly db: PersistenceDb
@@ -52,6 +55,7 @@ export function createPostgresqlCapabilityTemplatePackageMutationOwner(input: {
   const now = input.now ?? Date.now
   const preparedStates = new WeakMap<object, CapabilityTemplateRecord | null>()
   return Object.freeze({
+    ...createCapabilityTemplatePackageRows(),
     async prepareOwnerNative(
       _context: CapabilityTemplateOwnerPrepareContext,
       request: CapabilityTemplateOwnerPrepareRequest,

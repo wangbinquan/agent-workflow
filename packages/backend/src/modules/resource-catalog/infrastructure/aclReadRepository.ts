@@ -9,16 +9,22 @@ import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persis
 import type {
   ResourceCatalogAclIdentityReadPort,
   ResourceCatalogAclReadPort,
-  ResourceCatalogOwnedAclType,
+  ResourceCatalogTableAclType,
 } from '../application/ports/providerResourceCatalogPersistence'
 import type { ResourceAclIdentityPersistence } from '../application/ports/resourceAclPersistence'
+import type {
+  ContributedAclResourceType,
+  ResourceAclContribution,
+  ResourceAclContributions,
+} from '../application/ports/resourceAclContributions'
 import type { ResourceCatalogAccountReadsFactory } from '../application/ports/accountReads'
 import type { AclRow } from '../domain/resourceAccess'
 import { ACL_TABLES } from './aclRegistry'
 import { runResourceCatalogTransaction } from './resourceCatalogTransaction'
 import { catalogResourcePredicate } from './workflowCatalogPredicate'
 
-export type OwnedAclResourceType = ResourceCatalogOwnedAclType
+/** RFC-667: the types whose identity table is in the catalog's own roster (`ACL_TABLES`). */
+export type OwnedAclResourceType = ResourceCatalogTableAclType
 
 export function isOwnedAclResourceType(
   db: object,
@@ -27,7 +33,33 @@ export function isOwnedAclResourceType(
   return type in ACL_TABLES(db)
 }
 
-/** 非目录自有的类型（development_adapter / employee_*）由各自 owner 的 identity persistence 承担，这里不认。 */
+/** RFC-667: the contributed types, each exactly once (the keys are checked against the union). */
+const CONTRIBUTED_ACL_TYPES = {
+  capability_template: true,
+  action_template: true,
+  verification_profile: true,
+  digital_employee: true,
+  automation_policy: true,
+} as const satisfies Readonly<Record<ContributedAclResourceType, true>>
+
+/**
+ * RFC-667: the owner that answers a contributed type's identity row. `contributions` is `null` only where a port never
+ * serves a contributed type (the foreign path, and the per-call helpers over the catalog's own tables): the type then
+ * reaches `ownedAclTable`, which refuses it as it refuses a foreign type.
+ */
+export function aclContributionFor(
+  contributions: ResourceAclContributions | null,
+  type: AclResourceType,
+): ResourceAclContribution | undefined {
+  return contributions !== null && type in CONTRIBUTED_ACL_TYPES
+    ? contributions[type as ContributedAclResourceType]
+    : undefined
+}
+
+/**
+ * 非目录自有的类型（development_adapter / employee_*）由各自 owner 的 identity persistence 承担，这里不认；
+ * RFC-667：他域交来的五类（`aclContributionFor`）也不在名册里，同样不认。
+ */
 export function ownedAclTable(db: object, type: AclResourceType) {
   if (!isOwnedAclResourceType(db, type)) {
     throw new Error(`ACL identity persistence is required for ${type}`)
@@ -172,11 +204,14 @@ async function snapshotUsers(
 /**
  * RFC-359 W4-D6：非目录自有的类型由 owner 的 identity persistence 给 aclRevision，identity 行取调用方交来的
  * fallback（路由已经加载并授权过的那一行）；目录自有类型直接读 ACL_TABLES。grants / users 两条路径同一份。
+ * RFC-667：他域交来的五类在同一个快照事务里由 owner 读 identity 行（与目录自有类型同列、同次序）。
  */
 export function createResourceAclReadPort(
   db: PersistenceDb,
   /** RFC-659: identity-access's account reads (bootstrap binds them), bound to the snapshot's transaction. */
   accounts: ResourceCatalogAccountReadsFactory,
+  /** RFC-667: the contributed types' owners (bootstrap assembles them); `null` where none is served (see `aclContributionFor`). */
+  contributions: ResourceAclContributions | null,
   identityPersistence?: ResourceAclIdentityPersistence,
 ): ResourceCatalogAclReadPort<AclResourceType> {
   const port: ResourceCatalogAclReadPort<AclResourceType> = {
@@ -186,26 +221,33 @@ export function createResourceAclReadPort(
           `ACL identity persistence type ${identityPersistence.type} cannot serve ${type}`,
         )
       }
-      const table = identityPersistence === undefined ? ownedAclTable(db, type) : null
+      const contribution =
+        identityPersistence === undefined ? aclContributionFor(contributions, type) : undefined
+      const table =
+        identityPersistence === undefined && contribution === undefined
+          ? ownedAclTable(db, type)
+          : null
       return runResourceCatalogTransaction(db, async (transaction) => {
         const identity =
-          table === null
-            ? {
-                ...fallbackIdentity,
-                aclRevision: await identityPersistence!.getRevision(resourceId),
-              }
-            : (
-                await transaction
-                  .select({
-                    id: table.id,
-                    ownerUserId: table.ownerUserId,
-                    visibility: table.visibility,
-                    aclRevision: table.aclRevision,
-                  })
-                  .from(table)
-                  .where(catalogResourcePredicate(type, table.id, eq(table.id, resourceId)))
-                  .limit(1)
-              )[0]
+          contribution !== undefined
+            ? await contribution.readSnapshotRow(transaction, resourceId)
+            : table === null
+              ? {
+                  ...fallbackIdentity,
+                  aclRevision: await identityPersistence!.getRevision(resourceId),
+                }
+              : (
+                  await transaction
+                    .select({
+                      id: table.id,
+                      ownerUserId: table.ownerUserId,
+                      visibility: table.visibility,
+                      aclRevision: table.aclRevision,
+                    })
+                    .from(table)
+                    .where(catalogResourcePredicate(type, table.id, eq(table.id, resourceId)))
+                    .limit(1)
+                )[0]
         if (identity === undefined) return null
         const { resourceGrants } = tablesOf(transaction)
         const grants = await transaction

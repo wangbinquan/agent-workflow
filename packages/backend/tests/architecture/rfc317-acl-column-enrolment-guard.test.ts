@@ -25,6 +25,7 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 const schema = tablesOf(schemaFixtureDb())
 import { ACL_TABLES } from '../../src/modules/resource-catalog/infrastructure/aclRegistry'
 import type { ForeignResourceAclType } from '../../src/modules/resource-catalog/application/ports/resourceAclPersistence'
+import type { ContributedAclResourceType } from '../../src/modules/resource-catalog/application/ports/resourceAclContributions'
 
 /** RFC-099 的行级 ACL 列集。 */
 const ACL_COLUMNS = ['owner_user_id', 'visibility'] as const
@@ -56,12 +57,19 @@ function allTables(): TableFacts[] {
 }
 
 const TABLES = allTables()
+// RFC-667: the five types whose identity rows their owners answer on the catalog's transactions
+// (`ResourceAclContributions`) left the static roster; they are enrolled here with the foreign ones.
 const OWNER_INJECTED_ACL_TABLES = {
   development_adapter: schema.developmentAdapterDefinitions,
   employee_definition: schema.employeeDefinitions,
   employee_tool: schema.employeeToolRegistrations,
   employee_job_template: schema.employeeJobTemplates,
-} satisfies Record<ForeignResourceAclType, SQLiteTable>
+  capability_template: schema.capabilityTemplates,
+  action_template: schema.actionTemplates,
+  verification_profile: schema.verificationProfiles,
+  digital_employee: schema.digitalEmployees,
+  automation_policy: schema.automationPolicies,
+} satisfies Record<ForeignResourceAclType | ContributedAclResourceType, SQLiteTable>
 const ACL_TABLE_NAMES = new Set(
   [
     ...Object.values(ACL_TABLES(schemaFixtureDb())),

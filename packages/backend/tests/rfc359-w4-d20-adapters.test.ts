@@ -23,6 +23,7 @@ import {
 } from '@/modules/resource-catalog/infrastructure/packageResourceRows'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { createPostgresqlCapabilityTemplatePackageMutationOwner } from '@/modules/code-capability/composition/capabilityTemplateOperations'
 
 const T0 = 1_700_000_000_000
 
@@ -121,7 +122,10 @@ describeEachProvider('RFC-359 W4-D20 —— Intent 上下文授权读取与资�
     const mine = await seedAgent(harness.db, { ownerUserId: owner.id, name })
     await seedAgent(harness.db, { ownerUserId: other.id, name })
 
-    const lookup = createResourcePackageOwnedResourceLookup(harness.db)
+    const lookup = createResourcePackageOwnedResourceLookup(
+      harness.db,
+      createPostgresqlCapabilityTemplatePackageMutationOwner({ db: harness.db }),
+    )
     expect(await lookup.findOwnedIdsByName({ kind: 'agent', ownerUserId: owner.id, name })).toEqual(
       [mine],
     )
@@ -129,7 +133,11 @@ describeEachProvider('RFC-359 W4-D20 —— Intent 上下文授权读取与资�
       await lookup.findOwnedIdsByName({ kind: 'agent', ownerUserId: owner.id, name: 'no-such' }),
     ).toEqual([])
 
-    const reads = createResourcePackageReadPort(harness.db, createAccountDirectoryReads)
+    const reads = createResourcePackageReadPort(
+      harness.db,
+      createAccountDirectoryReads,
+      createPostgresqlCapabilityTemplatePackageMutationOwner({ db: harness.db }),
+    )
     const byId = await reads.listByIds('agent', [mine])
     expect(byId).toHaveLength(1)
     expect(byId[0]).toMatchObject({
@@ -151,7 +159,11 @@ describeEachProvider('RFC-359 W4-D20 —— Intent 上下文授权读取与资�
   test('资源包：按用户名只回活跃用户', async () => {
     const active = await seedUser(harness.db)
     const disabled = await seedUser(harness.db, 'disabled')
-    const reads = createResourcePackageReadPort(harness.db, createAccountDirectoryReads)
+    const reads = createResourcePackageReadPort(
+      harness.db,
+      createAccountDirectoryReads,
+      createPostgresqlCapabilityTemplatePackageMutationOwner({ db: harness.db }),
+    )
     expect(
       await reads.findActiveUsersByUsername([active.username, disabled.username, 'nobody']),
     ).toEqual([{ username: active.username, userId: active.id }])

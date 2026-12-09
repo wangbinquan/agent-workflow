@@ -3,56 +3,6 @@
   "scope": "modules only; horizontal directories require a separate shrinking ledger using referencedPersistenceTables",
   "entries": [
     {
-      "table": "actionTemplates",
-      "owner": "development-automation",
-      "file": "resource-catalog/infrastructure/resourceVisibility.ts",
-      "module": "resource-catalog",
-      "tableId": "action_templates",
-      "kind": "other",
-      "why": "resource-catalog/infrastructure/resourceVisibility.ts 仍依赖 action_templates；resource-catalog → development-automation 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-294 S17 第 11 批（ACL 名册）：development-automation 的 ACL 资源类型移出 resource-catalog 的名册（或门认出名册的取用方）后删除此站点。"
-    },
-    {
-      "table": "automationPolicies",
-      "owner": "development-automation",
-      "file": "resource-catalog/infrastructure/resourceVisibility.ts",
-      "module": "resource-catalog",
-      "tableId": "automation_policies",
-      "kind": "other",
-      "why": "resource-catalog/infrastructure/resourceVisibility.ts 仍依赖 automation_policies；resource-catalog → development-automation 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-294 S17 第 11 批（ACL 名册）：development-automation 的 ACL 资源类型移出 resource-catalog 的名册（或门认出名册的取用方）后删除此站点。"
-    },
-    {
-      "table": "capabilityTemplates",
-      "owner": "code-capability",
-      "file": "resource-catalog/infrastructure/aggregateAdapters/postgresqlResourcePackageMutationParticipants.ts",
-      "module": "resource-catalog",
-      "tableId": "capability_templates",
-      "kind": "other",
-      "why": "resource-catalog/infrastructure/aggregateAdapters/postgresqlResourcePackageMutationParticipants.ts 仍依赖 capability_templates；resource-catalog → development-automation 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-294 S17 第 11 批（ACL 名册）：development-automation 的 ACL 资源类型移出 resource-catalog 的名册（或门认出名册的取用方）后删除此站点。"
-    },
-    {
-      "table": "capabilityTemplates",
-      "owner": "code-capability",
-      "file": "resource-catalog/infrastructure/packageResourceRows.ts",
-      "module": "resource-catalog",
-      "tableId": "capability_templates",
-      "kind": "other",
-      "why": "resource-catalog/infrastructure/packageResourceRows.ts 仍依赖 capability_templates；resource-catalog → development-automation 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-294 S17 第 11 批（ACL 名册）：development-automation 的 ACL 资源类型移出 resource-catalog 的名册（或门认出名册的取用方）后删除此站点。"
-    },
-    {
-      "table": "capabilityTemplates",
-      "owner": "code-capability",
-      "file": "resource-catalog/infrastructure/resourceVisibility.ts",
-      "module": "resource-catalog",
-      "tableId": "capability_templates",
-      "kind": "other",
-      "why": "resource-catalog/infrastructure/resourceVisibility.ts 仍依赖 capability_templates；resource-catalog → development-automation 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-294 S17 第 11 批（ACL 名册）：development-automation 的 ACL 资源类型移出 resource-catalog 的名册（或门认出名册的取用方）后删除此站点。"
-    },
-    {
       "table": "committedEvents",
       "owner": "platform/committed-events",
       "file": "collaboration/infrastructure/clarify/autoDispatch.ts",
@@ -103,16 +53,6 @@
       "removeWhen": "RFC-294 W4-E8 将定义存储收回 Development Automation，并让 Integration 只消费 owner-owned public port。"
     },
     {
-      "table": "digitalEmployees",
-      "owner": "development-automation",
-      "file": "resource-catalog/infrastructure/resourceVisibility.ts",
-      "module": "resource-catalog",
-      "tableId": "digital_employees",
-      "kind": "other",
-      "why": "resource-catalog/infrastructure/resourceVisibility.ts 仍依赖 digital_employees；resource-catalog → development-automation 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-294 S17 第 11 批（ACL 名册）：development-automation 的 ACL 资源类型移出 resource-catalog 的名册（或门认出名册的取用方）后删除此站点。"
-    },
-    {
       "table": "docVersions",
       "owner": "collaboration",
       "file": "task-execution/infrastructure/taskRouteOperations.ts",
@@ -141,16 +81,6 @@
       "kind": "other",
       "why": "collaboration/infrastructure/taskCollab.ts 仍依赖 users；collaboration → identity-access 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
       "removeWhen": "RFC-294 S15（存量用例归位）：taskCollab.ts 迁入 application 时改经 identity-access 的端口，删除此站点。"
-    },
-    {
-      "table": "verificationProfiles",
-      "owner": "development-automation",
-      "file": "resource-catalog/infrastructure/resourceVisibility.ts",
-      "module": "resource-catalog",
-      "tableId": "verification_profiles",
-      "kind": "other",
-      "why": "resource-catalog/infrastructure/resourceVisibility.ts 仍依赖 verification_profiles；resource-catalog → development-automation 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-294 S17 第 11 批（ACL 名册）：development-automation 的 ACL 资源类型移出 resource-catalog 的名册（或门认出名册的取用方）后删除此站点。"
     },
     {
       "table": "workgroupAssignments",

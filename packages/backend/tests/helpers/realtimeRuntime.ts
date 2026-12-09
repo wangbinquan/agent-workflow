@@ -28,6 +28,7 @@ import { mintOpaqueIdentity } from '@/platform/contracts/opaqueIdentity'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 import { createMemoryScopeRows } from '@/modules/memory/composition/memoryScopeRows'
+import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 export const STUB_REALTIME_CHANNELS: RealtimeChannelAccess = Object.freeze({
   canViewTask: async () => false,
   canViewResource: async () => false,
@@ -85,6 +86,7 @@ export function composeTestSqliteRealtimeRuntime(input: {
   ) => unknown
 }): RealtimeRuntime {
   const resourceCatalog = composeResourceCatalogFor({
+    aclContributions: composeResourceAclContributions(),
     accounts: createAccountDirectoryReads,
     db: input.db,
   })
@@ -145,6 +147,7 @@ export function composeTestProviderRealtimeRuntime(input: {
   const { binding, neutralDb } = input
   const policy: RealtimeCompositionPolicy = {
     resourceVisibility: composeResourceCatalogFor({
+      aclContributions: composeResourceAclContributions(),
       accounts: createAccountDirectoryReads,
       db: neutralDb,
     }).authorization,

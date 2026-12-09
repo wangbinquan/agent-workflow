@@ -48,6 +48,7 @@ import { composeStandaloneIntentApply } from './helpers/intentApply'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
+import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 const OWNER = 'user_rfc359_w41_owner'
 
 const actor: Actor = {
@@ -145,8 +146,11 @@ async function applyDraft(sessionId: string, draft: { draftRevision: number; dra
     ...composeStandaloneIntentApply({
       db: db,
       appHome,
-      aclIdentities: composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db })
-        .persistence.identities,
+      aclIdentities: composeResourceCatalogFor({
+        aclContributions: composeResourceAclContributions(),
+        accounts: createAccountDirectoryReads,
+        db,
+      }).persistence.identities,
     }),
     db,
   }).apply({

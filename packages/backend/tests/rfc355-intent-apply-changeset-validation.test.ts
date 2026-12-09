@@ -43,6 +43,7 @@ import { createAccountDirectoryReads } from '@/modules/identity-access/infrastru
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { createRuntimeProfileRows } from '@/modules/runtime-management/composition/runtimeProfileRows'
+import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 const OWNER = 'user_owner_rfc355_00000000'
 
 let db: PersistenceDb
@@ -69,8 +70,11 @@ function deps() {
       ...composeStandaloneIntentApply({
         db: db,
         appHome,
-        aclIdentities: composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db })
-          .persistence.identities,
+        aclIdentities: composeResourceCatalogFor({
+          aclContributions: composeResourceAclContributions(),
+          accounts: createAccountDirectoryReads,
+          db,
+        }).persistence.identities,
       }),
       db,
     }),
@@ -107,7 +111,11 @@ async function createIntentSession(
     intentResourceVisibility({
       context,
       currentAuthority: { authority: context.authority, actor: current.actor },
-      query: composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db }).createQuery({
+      query: composeResourceCatalogFor({
+        aclContributions: composeResourceAclContributions(),
+        accounts: createAccountDirectoryReads,
+        db,
+      }).createQuery({
         resolveActor: () => actor,
       }),
       // Both original inputs have no mounts. A detail request must fail this fixture.

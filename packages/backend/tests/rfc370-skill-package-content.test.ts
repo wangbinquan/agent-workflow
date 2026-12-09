@@ -15,6 +15,7 @@ import {
 import { createFileSkillPackageContentReader } from '@/modules/resource-catalog/infrastructure/local/fileSkillPackageContentReader'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { createPostgresqlCapabilityTemplatePackageMutationOwner } from '@/modules/code-capability/composition/capabilityTemplateOperations'
 
 function barrier() {
   let release!: () => void
@@ -65,6 +66,9 @@ describeEachProvider('RFC-370 skill package content', (harness) => {
     const provider = composeResourcePackageProvider({
       accounts: createAccountDirectoryReads,
       db: harness.db,
+      capabilityTemplates: createPostgresqlCapabilityTemplatePackageMutationOwner({
+        db: harness.db,
+      }),
       appHome: absentHome,
       skillPackageContent: content,
     })
@@ -103,6 +107,9 @@ describeEachProvider('RFC-370 skill package content', (harness) => {
     const provider = composeResourcePackageProvider({
       accounts: createAccountDirectoryReads,
       db: harness.db,
+      capabilityTemplates: createPostgresqlCapabilityTemplatePackageMutationOwner({
+        db: harness.db,
+      }),
       appHome: absentHome,
       skillPackageContent: {
         readTree: async () => {
@@ -128,6 +135,9 @@ describeEachProvider('RFC-370 skill package content', (harness) => {
     const provider = composeResourcePackageProvider({
       accounts: createAccountDirectoryReads,
       db: harness.db,
+      capabilityTemplates: createPostgresqlCapabilityTemplatePackageMutationOwner({
+        db: harness.db,
+      }),
       appHome: directory,
       skillPackageContent: {
         readTree: async () => {
@@ -147,6 +157,9 @@ describeEachProvider('RFC-370 skill package content', (harness) => {
     const provider = composeResourcePackageProvider({
       accounts: createAccountDirectoryReads,
       db: harness.db,
+      capabilityTemplates: createPostgresqlCapabilityTemplatePackageMutationOwner({
+        db: harness.db,
+      }),
       appHome: absentHome,
       skillPackageContent: {
         readTree: async (reference) => await content.readTree(reference),

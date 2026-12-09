@@ -34,6 +34,7 @@ import { createAgent, createWorkgroup } from './helpers/model/resourceWrites'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
+import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 describeEachProvider('RFC-359 AC-1 —— 启动资源面接受委派 actor', (harness) => {
   let db: PersistenceDb
   let identityAccess: ReturnType<typeof createIdentityAccessRuntime>
@@ -148,8 +149,11 @@ describeEachProvider('RFC-359 AC-1 —— 启动资源面接受委派 actor', (h
       db,
       integrity: composeDatabaseAgentResourceIntegrity({
         db,
-        authorization: composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db })
-          .authorization,
+        authorization: composeResourceCatalogFor({
+          aclContributions: composeResourceAclContributions(),
+          accounts: createAccountDirectoryReads,
+          db,
+        }).authorization,
       }).launch,
     })
     for (const [kind, actor] of await delegatedActors()) {

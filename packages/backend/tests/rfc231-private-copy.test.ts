@@ -57,6 +57,7 @@ import {
 } from './helpers/model/resourceWrites'
 import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 
 const BACKEND_SRC = resolve(import.meta.dir, '..', 'src')
 const FAKE_NPM = resolve(import.meta.dir, 'fixtures', 'fake-npm.ts')
@@ -126,7 +127,11 @@ function mcpBinding(db: PersistenceDb, principal: Actor): McpServiceBinding {
       transitionMutation: async () => undefined,
       deletePrepared: async () => undefined,
     }),
-    resourceCatalog: composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db }),
+    resourceCatalog: composeResourceCatalogFor({
+      aclContributions: composeResourceAclContributions(),
+      accounts: createAccountDirectoryReads,
+      db,
+    }),
   })
   const authority = new AuthorityClaimRegistry().mintDirectAuthority(
     { userId: principal.user.id, source: principal.source },

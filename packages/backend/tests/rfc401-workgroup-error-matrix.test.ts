@@ -47,6 +47,7 @@ import { HTTP_STATUS_BY_CATEGORY } from '@/platform/http/errorStatus'
 import type { AppErrorCategory } from '@/platform/errors/errorCategory'
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
+import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 const OWNER = 'rfc401-a3b-owner'
 const OTHER = 'rfc401-a3b-other'
 const ACTIVE = 'rfc401-a3b-active'
@@ -187,7 +188,11 @@ describeEachProvider('RFC-401 A3b workgroup error matrix', (harness) => {
       db,
       taskReferences: composeSubjectTaskReferencePort,
       scheduleReferences: createScheduledTaskReferenceFacts,
-      resourceCatalog: composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db }),
+      resourceCatalog: composeResourceCatalogFor({
+        aclContributions: composeResourceAclContributions(),
+        accounts: createAccountDirectoryReads,
+        db,
+      }),
     })
 
   const ordinary = {
@@ -312,8 +317,11 @@ describeEachProvider('RFC-401 A3b workgroup error matrix', (harness) => {
       ...composeStandaloneIntentApply({
         db: db,
         appHome,
-        aclIdentities: composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db })
-          .persistence.identities,
+        aclIdentities: composeResourceCatalogFor({
+          aclContributions: composeResourceAclContributions(),
+          accounts: createAccountDirectoryReads,
+          db,
+        }).persistence.identities,
       }),
       db,
     }).apply({

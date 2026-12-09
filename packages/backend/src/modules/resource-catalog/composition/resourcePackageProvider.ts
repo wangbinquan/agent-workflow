@@ -11,6 +11,7 @@ import {
 import { readPackageSkillTree } from '../infrastructure/packageSkillTree'
 import type { SkillPackageContentReader } from '../application/skills/packageContentReader'
 import type { ResourceCatalogAccountReadsFactory } from '../application/ports/accountReads'
+import type { CapabilityTemplatePackageRows } from '../application/ports/capabilityTemplatePackageOwner'
 
 /** Read capabilities consumed by the external package execution owner. */
 export interface ResourcePackageProviderComposition {
@@ -28,11 +29,13 @@ export function composeResourcePackageProvider(input: {
   readonly appHome: string
   /** RFC-525: the deployment's package content (the package command gives the local reader). */
   readonly skillPackageContent: SkillPackageContentReader
+  /** RFC-667: Code Capability's capability template rows (the package runtime's owner arm carries them). */
+  readonly capabilityTemplates: CapabilityTemplatePackageRows
 }): ResourcePackageProviderComposition {
   const content = input.skillPackageContent
   return Object.freeze({
-    resources: createResourcePackageOwnedResourceLookup(input.db),
-    reads: createResourcePackageReadPort(input.db, input.accounts),
+    resources: createResourcePackageOwnedResourceLookup(input.db, input.capabilityTemplates),
+    reads: createResourcePackageReadPort(input.db, input.accounts, input.capabilityTemplates),
     readSkillTree: (skillId: string) =>
       readPackageSkillTree(input.db, input.appHome, skillId, content),
   })

@@ -9,6 +9,10 @@ import type {
   ResourcePackageResourceSnapshot,
 } from '../application/package/ports'
 import type { ResourceCatalogAccountReadsFactory } from '../application/ports/accountReads'
+import type {
+  CapabilityTemplatePackageRow,
+  CapabilityTemplatePackageRows,
+} from '../application/ports/capabilityTemplatePackageOwner'
 import { ACL_TABLES } from './aclRegistry'
 import { catalogResourcePredicate } from './workflowCatalogPredicate'
 import { createResourceGrantReadPort } from './resourceVisibility'
@@ -21,12 +25,18 @@ import {
  * RFC-359 W4-D20 —— 资源包传输边界的 owner/name 查找与预览 / 导出读模型：一份实现，两个 provider 共用。
  * 此前 `sqlitePackageResourceRows.ts` 与 `postgresqlPackageResourceRows.ts` 各一份（前者另有两个零消费导出
  * 与四个只服务 legacy 提交路径的同步助手，那四个仍留在 SQLite 命名的文件里，随 legacy 提交路径退役）。
+ * RFC-667：能力模板的行由它的 owner（code capability）在同一个句柄上回答，语句原样迁过去。
  */
 export function createResourcePackageOwnedResourceLookup(
   db: PersistenceDb,
+  /** RFC-667: Code Capability's capability template rows (the package runtime's owner arm carries them). */
+  capabilityTemplates: CapabilityTemplatePackageRows,
 ): ResourcePackageOwnedResourceLookupPort {
   const port: ResourcePackageOwnedResourceLookupPort = {
     async findOwnedIdsByName(input) {
+      if (input.kind === 'capability_template') {
+        return await capabilityTemplates.findOwnedIdsByName(db, input.ownerUserId, input.name)
+      }
       const table = ACL_TABLES(db)[input.kind]
       const rows = await db
         .select({ id: table.id })
@@ -51,7 +61,7 @@ type PackageResourceRow =
   | PersistenceTables['plugins']['$inferSelect']
   | PersistenceTables['workflows']['$inferSelect']
   | PersistenceTables['workgroups']['$inferSelect']
-  | PersistenceTables['capabilityTemplates']['$inferSelect']
+  | CapabilityTemplatePackageRow
 
 interface PackageWorkgroupMemberDocument {
   readonly id: string
@@ -154,11 +164,13 @@ async function packageSnapshots(
 
 async function listPackageRowsByIds(
   db: ResourceCatalogTransaction,
+  capabilityTemplates: CapabilityTemplatePackageRows,
   type: BundleResourceType,
   ids: readonly string[],
   orderById: boolean,
 ): Promise<readonly PackageResourceRow[]> {
   if (ids.length === 0) return []
+  if (type === 'capability_template') return await capabilityTemplates.listByIds(db, ids, orderById)
   const table = ACL_TABLES(db)[type]
   const query = db
     .select()
@@ -169,11 +181,15 @@ async function listPackageRowsByIds(
 
 async function listPackageRowsByNames(
   db: ResourceCatalogTransaction,
+  capabilityTemplates: CapabilityTemplatePackageRows,
   type: BundleResourceType,
   names: readonly string[],
   orderById: boolean,
 ): Promise<readonly PackageResourceRow[]> {
   if (names.length === 0) return []
+  if (type === 'capability_template') {
+    return await capabilityTemplates.listByNames(db, names, orderById)
+  }
   const table = ACL_TABLES(db)[type]
   const query = db
     .select()
@@ -187,6 +203,8 @@ export function createResourcePackageReadPort(
   db: PersistenceDb,
   /** RFC-659: identity-access's account reads (bootstrap binds them). */
   accounts: ResourceCatalogAccountReadsFactory,
+  /** RFC-667: Code Capability's capability template rows, read on this port's transaction. */
+  capabilityTemplates: CapabilityTemplatePackageRows,
 ): ResourcePackageReadPort {
   const grants = createResourceGrantReadPort(db)
   const port: ResourcePackageReadPort = {
@@ -196,7 +214,13 @@ export function createResourcePackageReadPort(
           transaction,
           accounts,
           type,
-          await listPackageRowsByIds(transaction, type, ids, options.orderById === true),
+          await listPackageRowsByIds(
+            transaction,
+            capabilityTemplates,
+            type,
+            ids,
+            options.orderById === true,
+          ),
         ),
       )
     },
@@ -206,13 +230,19 @@ export function createResourcePackageReadPort(
           transaction,
           accounts,
           type,
-          await listPackageRowsByNames(transaction, type, names, options.orderById === true),
+          await listPackageRowsByNames(
+            transaction,
+            capabilityTemplates,
+            type,
+            names,
+            options.orderById === true,
+          ),
         ),
       )
     },
     async getById(type, id) {
       return runResourceCatalogTransaction(db, async (transaction) => {
-        const rows = await listPackageRowsByIds(transaction, type, [id], false)
+        const rows = await listPackageRowsByIds(transaction, capabilityTemplates, type, [id], false)
         const snapshots = await packageSnapshots(transaction, accounts, type, rows)
         return snapshots[0]
       })

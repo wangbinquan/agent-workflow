@@ -30,6 +30,7 @@ import { createAccountDirectoryReads } from '@/modules/identity-access/infrastru
 import { httpStatusOf } from '@/platform/http/errorStatus'
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
+import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 const T0 = 1_700_000_000_000
 const OWNER = '01AAAAAAAAAAAAAAAAAAAAAA01'
 const W1 = '01AAAAAAAAAAAAAAAAAAAAAA11'
@@ -174,8 +175,11 @@ function repository(db: PersistenceDb, events: string[], clock: () => number) {
     semantics: createWorkflowPersistenceSemantics({
       taskReferences: composeSubjectTaskReferencePort,
       scheduleReferences: createScheduledTaskReferenceFacts,
-      authorization: composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db })
-        .authorization,
+      authorization: composeResourceCatalogFor({
+        aclContributions: composeResourceAclContributions(),
+        accounts: createAccountDirectoryReads,
+        db,
+      }).authorization,
       events: {
         created: (row) => {
           events.push(`created:${row.version}`)

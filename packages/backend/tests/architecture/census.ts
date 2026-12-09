@@ -97,6 +97,8 @@ export const BOOTSTRAP_FILES = [
   'packages/backend/src/bootstrap/developmentEmployeeStores.ts',
   // RFC-665: the node-event archive's store, joined from task execution's events and system operations' maintenance state.
   'packages/backend/src/bootstrap/eventsArchiveStore.ts',
+  // RFC-667: resource catalog's ACL contributions (code capability's and development automation's identity rows).
+  'packages/backend/src/bootstrap/resourceAclContributions.ts',
   'packages/backend/src/bootstrap/resourceLimits.ts',
   'packages/backend/src/bootstrap/retentionSweepPhases.ts',
   'packages/backend/src/bootstrap/persistenceSchema.ts',

@@ -42,6 +42,7 @@ import { composeStandaloneIntentApply } from './helpers/intentApply'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
+import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 type MemberRow = PersistenceTables['workgroupMembers']['$inferInsert']
 type MemberValues = (
   workgroupId: string,
@@ -208,6 +209,7 @@ function composeFor(harness: ProviderHarness, appHome: string) {
       db: harness.db,
       appHome,
       aclIdentities: composeResourceCatalogFor({
+        aclContributions: composeResourceAclContributions(),
         accounts: createAccountDirectoryReads,
         db: harness.db,
       }).persistence.identities,

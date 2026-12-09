@@ -18,7 +18,7 @@ import { and, eq, inArray, or, sql, type SQL, type SQLWrapper } from 'drizzle-or
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type {
   ResourceCatalogGrantReadPort,
-  ResourceCatalogOwnedAclType,
+  ResourceCatalogTableAclType,
 } from '../application/ports/providerResourceCatalogPersistence'
 import {
   hasPrivateResourceAccess,
@@ -26,20 +26,16 @@ import {
   type ResourceAclActorProjection,
 } from '../domain/resourceAccess'
 
-/** RFC-345 D4 —— canonical ACL roster 的表注册（两个 provider 共用同一张逻辑表清单）。 */
+/**
+ * RFC-345 D4 —— canonical ACL roster 的表注册（两个 provider 共用同一张逻辑表清单）。
+ *
+ * RFC-667（RFC-294 S17 第 11 批）：名册只含 resource-catalog 自己的六张表。他域的五类（能力模板、动作模板、验证配置、
+ * 数字员工、自动化策略）的 identity 行由 owner 在目录事务里回答（`ResourceAclContributions`，bootstrap 汇总），
+ * 包读写里的能力模板行由它的 owner 交来（`CapabilityTemplatePackageRows`）。
+ */
 export const ACL_TABLES = (db: object) => {
   const { agents, skills } = tablesOf(db)
-  const {
-    mcps,
-    plugins,
-    workflows,
-    workgroups,
-    capabilityTemplates,
-    actionTemplates,
-    verificationProfiles,
-    digitalEmployees,
-    automationPolicies,
-  } = tablesOf(db)
+  const { mcps, plugins, workflows, workgroups } = tablesOf(db)
   return {
     agent: agents,
     skill: skills,
@@ -47,15 +43,10 @@ export const ACL_TABLES = (db: object) => {
     plugin: plugins,
     workflow: workflows,
     workgroup: workgroups,
-    capability_template: capabilityTemplates,
-    action_template: actionTemplates,
-    verification_profile: verificationProfiles,
-    digital_employee: digitalEmployees,
-    automation_policy: automationPolicies,
-  } as const satisfies Readonly<Record<ResourceCatalogOwnedAclType, object>>
+  } as const satisfies Readonly<Record<ResourceCatalogTableAclType, object>>
 }
 
-export type AclTableFor<K extends ResourceCatalogOwnedAclType> = ReturnType<typeof ACL_TABLES>[K]
+export type AclTableFor<K extends ResourceCatalogTableAclType> = ReturnType<typeof ACL_TABLES>[K]
 
 /** The canonical grant-set predicate, shared by async and in-transaction reads. */
 export function grantsOfUserWhere(db: object, type: GrantResourceType, userId: string) {

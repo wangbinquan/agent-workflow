@@ -663,8 +663,9 @@ test('resource ACL compatibility barrels retire only consumer-zero symbols', () 
     expect(consumer).not.toContain('createResourcePackageOwnedResourceLookup')
   }
   expect(packageProviderComposition).toContain("from '../infrastructure/packageResourceRows'")
+  // RFC-667: the capability template lookup comes from the owner arm the provider is given.
   expect(packageProviderComposition).toContain(
-    'resources: createResourcePackageOwnedResourceLookup(input.db)',
+    'resources: createResourcePackageOwnedResourceLookup(input.db, input.capabilityTemplates)',
   )
   expect(packageComposition).not.toContain('findOwnedAclResourceIdsByName(deps.db,')
 

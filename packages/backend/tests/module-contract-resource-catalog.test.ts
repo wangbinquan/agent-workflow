@@ -20,6 +20,7 @@ import { agentFixture, readWorkflowFixtures, workflowFixture } from './helpers/m
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
+import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 const kinds = ['agent', 'skill', 'mcp', 'plugin', 'workflow', 'workgroup'] as const
 
 async function seedKind(
@@ -95,6 +96,7 @@ describeEachProvider('module contract — resource-catalog classic-six summaries
     )
     return {
       query: composeResourceCatalogFor({
+        aclContributions: composeResourceAclContributions(),
         accounts: createAccountDirectoryReads,
         db: harness.db,
       }).createQuery({

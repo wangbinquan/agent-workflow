@@ -25,6 +25,7 @@ import { createUser } from './helpers/userFixture'
 import { recordingAclChangeNotice } from './helpers/webSocketRevalidation'
 import { createAgent } from './helpers/model/resourceWrites'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 
 const AGENT_FIELDS = {
   description: '',
@@ -141,7 +142,11 @@ describeEachProvider('RFC-345 resource ACL revalidation', (harness) => {
     const row = (await readAgentFixtures(db, { id: agent.id }, { limit: 1 }))[0]!
     let ownEffect = 0
     await composeOwnedResourceAclEndpoints(
-      composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db }),
+      composeResourceCatalogFor({
+        aclContributions: composeResourceAclContributions(),
+        accounts: createAccountDirectoryReads,
+        db,
+      }),
       notice,
     ).updateResourceAcl(
       admin,

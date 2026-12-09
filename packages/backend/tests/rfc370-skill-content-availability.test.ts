@@ -33,6 +33,7 @@ import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
+import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 function barrier() {
   let release!: () => void
   const pending = new Promise<void>((resolve) => {
@@ -92,6 +93,7 @@ describeEachProvider('RFC-370 classic selected skill content', (harness) => {
       db: harness.db,
       appHome: fallbackHome,
       resourceCatalog: composeResourceCatalogFor({
+        aclContributions: composeResourceAclContributions(),
         accounts: createAccountDirectoryReads,
         db: harness.db,
       }),

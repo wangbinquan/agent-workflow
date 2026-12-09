@@ -13,6 +13,8 @@ export { createCapabilityTemplatePersistence }
 /** RFC-359：两个 provider 共用一份实现；旧名保留为装配别名，bootstrap 收敛后删除。 */
 
 export { createPostgresqlCapabilityTemplatePackageCommit } from '../infrastructure/capabilityTemplatePackageCommit'
+/** RFC-667: capability templates' ACL identity rows, for Resource Catalog's ACL snapshot and write (bootstrap assembles). */
+export { createCapabilityTemplateAclIdentity } from '../infrastructure/capabilityTemplateCatalogRows'
 export { createPostgresqlCapabilityTemplatePackageMutationOwner } from '../infrastructure/postgresqlCapabilityTemplatePackageMutationOwner'
 export type {
   CapabilityTemplatePackageCommit,

@@ -56,6 +56,7 @@ import {
   createRuntimeAvailabilityLookup,
   createRuntimeProfileRows,
 } from '@/modules/runtime-management/composition/runtimeProfileRows'
+import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 const OWNER = 'rfc359-intent-composition-owner'
 const SCRATCH_DIRECTORY = 'intent-scratch-composition'
 const actor = buildActor({
@@ -94,6 +95,7 @@ function composeFor(harness: ProviderHarness, appHome: string, prepared?: () => 
     pluginArtifacts: createPostgresqlIntentPluginArtifactLifecycle({ pluginsDir }),
     skillArtifacts: createPostgresqlIntentSkillArtifactLifecycle({ db: harness.db, appHome }),
     aclIdentities: composeResourceCatalogFor({
+      aclContributions: composeResourceAclContributions(),
       accounts: createAccountDirectoryReads,
       db: harness.db,
     }).persistence.identities,

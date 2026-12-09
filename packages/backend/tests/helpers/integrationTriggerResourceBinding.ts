@@ -35,6 +35,7 @@ import { assertAgentResourceIntegrity } from '../../src/modules/resource-catalog
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
+import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 export function integrationTriggerResourceBinding() {
   return composeIntegrationTriggerSnapshots(
     { assertNotBuiltin },
@@ -54,7 +55,11 @@ export function taskExecutionResourceBinding(db: PersistenceDb) {
 }
 
 export function scheduledTaskRuntime(db: PersistenceDb) {
-  const resourceCatalog = composeResourceCatalogFor({ accounts: createAccountDirectoryReads, db })
+  const resourceCatalog = composeResourceCatalogFor({
+    aclContributions: composeResourceAclContributions(),
+    accounts: createAccountDirectoryReads,
+    db,
+  })
   const agentResourceInventory = composeDatabaseAgentResourceInventorySource({
     db,
     authorization: resourceCatalog.authorization,

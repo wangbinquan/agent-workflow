@@ -9,11 +9,24 @@ import type { AclRow } from '../../domain/resourceAccess'
 import type { CatalogSelectorKind } from '../../domain/resourceKinds'
 import type { CatalogResourceRef } from '../../domain/resourceRef'
 import type { ResourceSummary } from '../../public/types'
+import type { ContributedAclResourceType } from './resourceAclContributions'
 
-/** ACL identity tables whose aggregate writer belongs to resource-catalog. */
+/**
+ * ACL types served by resource-catalog's own ACL path (its snapshot and write transactions). RFC-667: the identity rows of
+ * the contributed ones (`ContributedAclResourceType`) are answered by their owners inside those transactions.
+ */
 export type ResourceCatalogOwnedAclType = Exclude<
   AclResourceType,
   'development_adapter' | 'employee_definition' | 'employee_tool' | 'employee_job_template'
+>
+
+/**
+ * RFC-667: the ACL types whose identity table Resource Catalog owns (its static table roster); the other owned types'
+ * rows are answered by their owners (`ResourceAclContributions`).
+ */
+export type ResourceCatalogTableAclType = Exclude<
+  ResourceCatalogOwnedAclType,
+  ContributedAclResourceType
 >
 
 /** Provider-bound grant reads used by the resource authorization application. */

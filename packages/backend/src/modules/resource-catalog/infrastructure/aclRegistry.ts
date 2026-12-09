@@ -1,23 +1,26 @@
 // RFC-359 W4-D3 —— ACL 表注册只有一份（resourceVisibility.ts）；这里放 owner + name 唯一性的类型集与约束名，两个 provider 共用。
 
-import type { ResourceCatalogOwnedAclType } from '../application/ports/providerResourceCatalogPersistence'
+import type { ResourceCatalogTableAclType } from '../application/ports/providerResourceCatalogPersistence'
 import { ACL_TABLES } from './resourceVisibility'
 
 export { ACL_TABLES }
 
-export const OWNER_NAME_UNIQUE_TYPES: ReadonlySet<ResourceCatalogOwnedAclType> = new Set([
+/**
+ * The catalog's own types with an owner × name unique index. RFC-667: the contributed types (capability templates and
+ * development automation's four) answer `ownerNameIsUnique` themselves, with their identity rows.
+ */
+export const OWNER_NAME_UNIQUE_TYPES: ReadonlySet<ResourceCatalogTableAclType> = new Set([
   'agent',
   'skill',
   'mcp',
   'plugin',
   'workgroup',
-  'capability_template',
-  'action_template',
-  'verification_profile',
-  'digital_employee',
-  'automation_policy',
 ])
 
+/**
+ * The owner × name unique constraints a PostgreSQL unique violation may name. RFC-667 keeps the contributed tables'
+ * names here: the owner's CAS write runs in the catalog's ACL write, and the catalog classifies the error it throws.
+ */
 export const OWNER_NAME_UNIQUE_CONSTRAINTS = [
   'agents_owner_name_unique',
   'skills_owner_name_unique',

@@ -49,6 +49,7 @@ import type { TerminalWorkspacePrunePolicy } from '@/modules/task-execution/publ
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { TEST_MEMBER_ADMISSION } from './memberAdmission'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
 
 /** SQLite test composition for Integration's closed TaskExecution participant. */
 export function createSqliteWebhookTaskExecutionParticipant(input: {
@@ -64,6 +65,7 @@ export function createSqliteWebhookTaskExecutionParticipant(input: {
   const appHome = Paths.root
   const terminalWorkspacePrune = input.terminalWorkspacePrune ?? neverPruneTerminalWorkspaces
   const resourceCatalog = composeResourceCatalogFor({
+    aclContributions: composeResourceAclContributions(),
     accounts: createAccountDirectoryReads,
     db: input.db,
   })
