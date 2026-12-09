@@ -1,6 +1,6 @@
 # RFC-679 工作组任务房的用例归位 application（RFC-294 S15 第三批）
 
-- **状态**：Draft（2026-12-09：调研完成，待设计门）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，
+- **状态**：In Progress（2026-12-09：设计门通过、无阻断，应修四条已折入 design；实现中）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，
   取舍由本会话裁定（design §0），可推翻；设计门与实现门由本会话派生的只读 subagent 执行，只审功能。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) plan §3 S15（存量用例归位）第三批；承接
   [RFC-678](../RFC-678-workgroup-task-room-into-task-execution/proposal.md) design §3 偏离 1（C10），RFC-678 收口时已把这一项写进 S15 的范围清单。
@@ -21,8 +21,8 @@
 
 - **用例进 application**：七个命令与三个查询，连同提交后的编排（`factsChanged`、帧、`drive`、遣散后的立即补跑与 2.5 s 迟到补跑、日志），进
   `task-execution/application/workgroup/`；事务内的加载（`loadVisibleTask`）、轮次（`messageRound`）、事件身份（`identity`）、文档包装与提交体解析随用例进 application。
-- **规则进 domain**：五个 zod 模式、`parseConfig`、`isResumable`、`firstLine`、`mentions`、`mentionIds`、遣散重排队的分片键 → 指派 id 推导进
-  `domain/workgroup/`（纯函数）。
+- **规则进 domain**：五个 zod 模式、`parseConfig`、`isResumable`、`firstLine`、`mentions`、`mentionIds`、遣散重排队的分片键 → 指派 id 推导与重排队的去向
+  （目标状态、是否清空指派人）进 `domain/workgroup/`（纯函数）。
 - **基础设施只留端口实现**：`infrastructure/workgroupTaskRoom.ts` 保留事务运行器（唯一的 `withTaskExecutionSerializable` 调用），并实现新的**事务内房间会话**端口——
   每个方法就是 HEAD 的一条语句（逐字）：读状态、读 / 写指派与消息、闸门与动态工作流状态的写、CAS 转移、加入游标、重排队，以及绑定在本事务上的代理可见性校验。
 - **不变**：每个操作的事务个数与边界；事务内的语句（SQL、绑定值、次序）；外部端口调用的位置；`now()` 与 `nextId()` 的次数与位置；错误码、错误优先级与
@@ -46,7 +46,8 @@
 ## 6. 验收标准
 
 - **AC-1 落位**：`infrastructure/workgroupTaskRoomCommands.ts`、`workgroupTaskRoomQueries.ts` 与 `workgroupTaskSubmission.ts` 删除，原位置不留转出（S15 退出门）；
-  十个用例的入口在 `application/workgroup/`；`infrastructure/workgroupTaskRoom.ts` 只剩运行器、会话实现与状态行解析，不抛业务错误、不决定写什么。
+  十个用例的入口在 `application/workgroup/`；`infrastructure/workgroupTaskRoom.ts` 只剩运行器、会话实现与（私有的）状态行解析，以及组合入参
+  `WorkgroupTaskRoomDependencies` 与参与者工厂两个类型；它不抛业务错误、不决定写什么（重排队的去向也由 domain 给出）。
 - **AC-2 分层**：新的 application 文件不 import infrastructure / composition / inbound、`drizzle-orm`、`hono` 与持久化表面（`sessionTables`、schema、`PersistenceTables`
   行类型）；domain 文件不做 IO、不 async、不读时钟、不 import `@/platform`；模块分层门、R2、`rfc376` 的已知违规名单与 RFC-673 单例普查都不放宽。
 - **AC-3 行为**：RFC-678 的 HEAD 黄金（守卫 ⑧，两个引擎）不重录、全部通过；另在两个引擎上对 HEAD 做完整对拍（全部语句含 task-execution 的语句与次序、

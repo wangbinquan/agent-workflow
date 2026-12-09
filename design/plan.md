@@ -709,7 +709,7 @@ v1 后续的产品 / 技术变更以 RFC 形式落档在 `design/RFC-NNN-{slug}/
 | [RFC-676](./RFC-676-task-visibility-membership-fragment/proposal.md) | 任务可见性的成员子查询由 collaboration 交出（RFC-294 S17 收门）：成员子查询与成员行读由 collaboration 构造、经 composition 交出，task-execution 声明类型、保留可见性规则，bootstrap 作为工厂入参交给各读模型；`canActOnTask` 改用 collaboration 的 `hasActingMembership`；S17 不设读模型登记，模块账本 17 → 16。无用户可见变化。 | Done |
 | [RFC-677](./RFC-677-workgroup-requeue-participant/proposal.md) | 工作组撤销反问的重排队改经 task-execution 的事务内参与者（RFC-294 S17 第 12 批之一）：collaboration 撤销自治模式下开着的反问时，指派的重排队语句逐字移入 task-execution 的事务内参与者，经 bootstrap 绑进 collaboration，事务、每轮顺序与提交后的帧不变；S17 模块账本 16 → 15。无用户可见变化。 | Done |
 | [RFC-678](./RFC-678-workgroup-task-room-into-task-execution/proposal.md) | 工作组任务房并入 task-execution（RFC-294 S17 第 12 批之二）：房间的持久化、命令 / 查询、用例与合同、投影、HTTP 路由与操作引用、MCP 工具逐字迁入 task-execution；resource-catalog 只留代理可见性校验与动态工作流两个端口实现；required SPI 绑定退役；S17 模块账本 15 → 6，第 12 批关闭。无用户可见变化。 | Done |
-| [RFC-679](./RFC-679-workgroup-room-use-cases-application/proposal.md) | 工作组任务房的用例归位 application（RFC-294 S15 第三批）：房间的七个命令与三个查询（连同提交后的帧、驱动与补跑）进 task-execution 的 application，纯规则进 domain，基础设施只留事务运行器与逐字的事务内房间会话；了结 RFC-678 的偏离 1（C10）。行为以 RFC-678 的 HEAD 黄金与两个引擎上的完整对拍钉住。无用户可见变化。 | Draft |
+| [RFC-679](./RFC-679-workgroup-room-use-cases-application/proposal.md) | 工作组任务房的用例归位 application（RFC-294 S15 第三批）：房间的七个命令与三个查询（连同提交后的帧、驱动与补跑）进 task-execution 的 application，纯规则进 domain，基础设施只留事务运行器与逐字的事务内房间会话；了结 RFC-678 的偏离 1（C10）。行为以 RFC-678 的 HEAD 黄金与两个引擎上的完整对拍钉住。无用户可见变化。 | In Progress |
 
 > RFC-310 OS 历史实施快照（2026-08-21，PR-19 阶段；**不再作为当前状态入口**）：
 > 目标产品已收敛为可程序化扩展的“数字员工操作系统”。proposal/design §0A 新增通用 `digital-employee`、`event-center`
