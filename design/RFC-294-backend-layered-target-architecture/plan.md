@@ -251,6 +251,7 @@
 | S17 第九批 | [RFC-665](../RFC-665-recovery-events-maintenance-stores-batch9/proposal.md) | task-execution 读写恢复事件改经 system-operations 的 `createRecoveryEventRows`（按持有的句柄绑定，归档读在快照事务上）；`platform/persistence` 的维护状态与运行记录 store 原样迁入 system-operations，事件归档 store 拆两半由 `bootstrap/eventsArchiveStore.ts` 拼合，development-automation 经自有端口取维护状态；不改 owner | `rfc665-recovery-events-maintenance-stores-boundary`（两份账本、平台端口不引用表不取模块、必填断言与锚定接线锁、双引擎对拍原语句，已登记 guard-manifest）；全仓：`rfc317-table-ownership`（模块 JSON 账本 38 → 33、横向账本 2 → 0，“S17 第 9 批”出开放后继词表） |
 | S17 第十批 | [RFC-666](../RFC-666-single-crossings-batch10/proposal.md) | 六对 context 之间 8 条单条跨越：语句原样迁入 owner（resource-catalog 的运行时测试过渡、插件路径读、融合技能读；memory 的作用域读；runtime-management 的运行时档案读与可用性查询），消费方以自有端口取、必填；身份停用的过渡仍在用户访问重放的原位置，OIDC 与首见开户改调不含过渡的重放；agent 运行时查询由默认值改为必填并在四个根接上 | `rfc666-single-crossings-boundary`（只扫改动文件的负对照、必填断言与锚定接线锁、双引擎对拍原语句与重放次序，已登记 guard-manifest）；全仓：`rfc317-table-ownership`（模块 JSON 账本 33 → 25，“S17 第 10 批”出开放后继词表） |
 | S17 第十一批 | [RFC-667](../RFC-667-acl-roster-owner-contributions-batch11/proposal.md) | resource-catalog 的 `ACL_TABLES` 名册只留本域六张表；development-automation 与 code-capability 的五个 ACL 类型经 `resourceAclContributions` 端口由 owner 提供读写参与者（语句原样迁入 owner），`bootstrap/resourceAclContributions.ts` 汇总；能力模板的包读经 RFC-609 的 owner 臂 | `rfc667-acl-roster-owner-contributions-boundary`（名册只含本域表、编译期类型划分、必填断言与锚定接线锁、双引擎对拍原语句与 ACL 读写全流程，已登记 guard-manifest）；全仓：`rfc317-table-ownership`（模块 JSON 账本 25 → 18，“S17 第 11 批”出开放后继词表） |
+| S18 第一步 | [RFC-668](../RFC-668-realtime-topics-owner-instances/proposal.md) | `platform/websocket` 只留机制（`TypedBroadcaster` 不再导出、`RealtimeTopic` / `RealtimeTopicFamily`）；除 task / tasks-list 外 11 个频道的键与上下文类型归 owner（runtime-management 3、resource-catalog 3、memory 2、integration / intent / source-control 各 1），实例由 `bootstrap/realtimeTopics.ts` 每个守护进程应用构造一次，交给频道表、发布方与应用句柄；`registry.ts` 的投递上下文改为表的类型参数；发布方改为必填输入（删工作组事件与批量导入两处单例回落），内建工作流目录移到资源目录模块包 | `rfc668-realtime-topics-owner-instances-boundary`（platform 词汇、构造与锚定接线锁、经真实装配逐字节对拍帧、两个应用不串，已登记 guard-manifest）；`architecture/rfc653-transaction-effects` 夹具加经主题发布的三个正对照 |
 
 2026-12-04 对账补登最后 13 行（[review-2026-12-04](./review-2026-12-04.md) F20）：RFC-476～478、544、546 与 RFC-571 起的后继此前只记在各自三件套与 `STATE.md`，按族补齐；此后每个后继收口时追加一行（§0 第 11 条）。
 
@@ -975,7 +976,7 @@ PostgreSQL 事务的 owner-native 合同迁入 resource-catalog 的 application 
 
 > 来由：[review-2026-12-06](./review-2026-12-06.md) F28、F29、R20。
 
-> 进度：[RFC-668](../RFC-668-realtime-topics-owner-instances/proposal.md)（第一步）——除 task / tasks-list 外 11 个频道的键、上下文类型与实例出
+> 进度：[RFC-668](../RFC-668-realtime-topics-owner-instances/proposal.md)（第一步，Done，2026-12-08，`7993f137`）——除 task / tasks-list 外 11 个频道的键、上下文类型与实例出
 > platform，主题由组合根每个应用构造一次；余下：第二步（task / tasks-list、`resetBroadcastersForTests`、按 kind 映射表泛型化）、第三步（MCP）、第四步（单例普查）。
 
 - **目标**：design §3 的 platform 不含任何资源 / 任务 / 协作策略：MCP 工具表与操作绑定、WebSocket 业务频道与广播器实例不再写死在 platform。

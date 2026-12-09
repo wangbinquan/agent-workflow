@@ -7,7 +7,14 @@
   读模型登记在第 12 批前设计；顺序改为 RFC-660 之后先做 W9-C；§1.2 加对账分隔行、按其计数；W9-D 补终态；环境性红格登记 `docs/audit-backlog.md`、归属请用户指定。
 - **下一次对账**：不晚于 2026-12-20，或 §1.2 分隔行之后关闭满 20 个后继。
 
-## 2026-12-08 RFC-668 S18 第一步（In Progress；`design/RFC-668-realtime-topics-owner-instances/`）
+## 2026-12-08 RFC-669 S18 第二步之一（Draft；`design/RFC-669-task-topic-owner-instance/`）
+
+- **调研**（只读 subagent）：RFC-668 之后 platform 只剩 task 与 tasks-list 两个单例。task 频道八处发布方：生命周期投影器（每应用）、协作投影器（每会话）、
+  节点状态（模块级函数，11 个文件 12 处接线，其中两个智能体运行族在部署选择层、按次绑定）、协作草稿 / 追问 / 缺省回落 / 运行机制、工作组房间（bootstrap 闭包）。
+  第二步按频道拆两个 RFC：本 RFC（task），下一步（tasks-list、删单例与 `resetBroadcastersForTests`、registry 泛型化、S18 退出门守卫）。设计门进行中。
+
+## 2026-12-08 RFC-668 S18 第一步（Done；`7993f137`；`design/RFC-668-realtime-topics-owner-instances/`）
+- **CI**：exact SHA 主 CI run 48227966991 全绿（第 1 次尝试，29 个作业通过、3 个按范围跳过）。RFC-668 Done；S18 第一步完成。
 
 - **调研**（只读 subagent）：`platform/websocket/broadcaster.ts` 声明 13 个业务频道键、11 个业务类型、13 个模块级单例与 `resetBroadcastersForTests`（生产 26 个文件、用例 136 个文件取它）；
   `platform/mcp/tools.ts` 1,923 行 54 个工具、`operationBindings.ts` 107 个操作 id，操作目录靠加载期副作用填。S18 拆四步：本 RFC（除 task / tasks-list 外 11 个频道）、第二步（task /
