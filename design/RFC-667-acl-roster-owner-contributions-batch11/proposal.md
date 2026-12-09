@@ -1,6 +1,6 @@
 # RFC-667 ACL 名册改由 owner 提供他域的资源表（RFC-294 S17 第十一批）
 
-- **状态**：In Progress（2026-12-08：设计门已过、按其定稿；实现与用例已写完，集中验证中）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，
+- **状态**：Done（2026-12-08，`f878be7b`）。exact SHA 的主 CI run 48211478229 全绿（第 1 次尝试，29 个作业通过、3 个按范围跳过）。
   取舍由本会话裁定（design §0），可推翻；设计门与实现门由本会话派生的只读 subagent 执行，只审功能。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) plan §3 S17（退出门含“resource-catalog 的 `ACL_TABLES` 名册不再含他域的表，或门能认出名册的取用方”，
   review-2026-12-06 R22）；分批见 [RFC-654](../RFC-654-te-collab-table-access-batch1/design.md) 附录 A 第 11 批。

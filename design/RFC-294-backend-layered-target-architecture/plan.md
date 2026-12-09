@@ -250,6 +250,7 @@
 | S17 第八批 | [RFC-664](../RFC-664-employee-workspace-repo-location-batch8/proposal.md) | development-automation 里只碰 digital-employee 表的两份持久化原样迁回 digital-employee（模块根导出），DA 保留不读表的适配；仓库路径 / 地址经 source-control 的 `localPath` / `redactedUrl`；doctor 的密封 URL 经 system-operations 端口、source-control 实现；新装配 `bootstrap/developmentEmployeeStores.ts` | `rfc664-employee-workspace-repository-location-boundary`（只扫改动文件的负对照、必填断言与锚定接线锁、双引擎对拍原语句、审批事实变更通知与事务回滚、doctor 端到端，已登记 guard-manifest）；全仓：`rfc317-table-ownership`（模块 JSON 账本 49 → 38，“S17 第 8 批”出开放后继词表） |
 | S17 第九批 | [RFC-665](../RFC-665-recovery-events-maintenance-stores-batch9/proposal.md) | task-execution 读写恢复事件改经 system-operations 的 `createRecoveryEventRows`（按持有的句柄绑定，归档读在快照事务上）；`platform/persistence` 的维护状态与运行记录 store 原样迁入 system-operations，事件归档 store 拆两半由 `bootstrap/eventsArchiveStore.ts` 拼合，development-automation 经自有端口取维护状态；不改 owner | `rfc665-recovery-events-maintenance-stores-boundary`（两份账本、平台端口不引用表不取模块、必填断言与锚定接线锁、双引擎对拍原语句，已登记 guard-manifest）；全仓：`rfc317-table-ownership`（模块 JSON 账本 38 → 33、横向账本 2 → 0，“S17 第 9 批”出开放后继词表） |
 | S17 第十批 | [RFC-666](../RFC-666-single-crossings-batch10/proposal.md) | 六对 context 之间 8 条单条跨越：语句原样迁入 owner（resource-catalog 的运行时测试过渡、插件路径读、融合技能读；memory 的作用域读；runtime-management 的运行时档案读与可用性查询），消费方以自有端口取、必填；身份停用的过渡仍在用户访问重放的原位置，OIDC 与首见开户改调不含过渡的重放；agent 运行时查询由默认值改为必填并在四个根接上 | `rfc666-single-crossings-boundary`（只扫改动文件的负对照、必填断言与锚定接线锁、双引擎对拍原语句与重放次序，已登记 guard-manifest）；全仓：`rfc317-table-ownership`（模块 JSON 账本 33 → 25，“S17 第 10 批”出开放后继词表） |
+| S17 第十一批 | [RFC-667](../RFC-667-acl-roster-owner-contributions-batch11/proposal.md) | resource-catalog 的 `ACL_TABLES` 名册只留本域六张表；development-automation 与 code-capability 的五个 ACL 类型经 `resourceAclContributions` 端口由 owner 提供读写参与者（语句原样迁入 owner），`bootstrap/resourceAclContributions.ts` 汇总；能力模板的包读经 RFC-609 的 owner 臂 | `rfc667-acl-roster-owner-contributions-boundary`（名册只含本域表、编译期类型划分、必填断言与锚定接线锁、双引擎对拍原语句与 ACL 读写全流程，已登记 guard-manifest）；全仓：`rfc317-table-ownership`（模块 JSON 账本 25 → 18，“S17 第 11 批”出开放后继词表） |
 
 2026-12-04 对账补登最后 13 行（[review-2026-12-04](./review-2026-12-04.md) F20）：RFC-476～478、544、546 与 RFC-571 起的后继此前只记在各自三件套与 `STATE.md`，按族补齐；此后每个后继收口时追加一行（§0 第 11 条）。
 
@@ -942,6 +943,7 @@ PostgreSQL 事务的 owner-native 合同迁入 resource-catalog 的 application 
 > 第八批 [RFC-664](../RFC-664-employee-workspace-repo-location-batch8/proposal.md)（Done，2026-12-06，`1dcb32b3`）——数字员工工作区、开发自动化的仓库位置读与 doctor 11 条清偿，门的集合 51 → 40（模块 49 → 38）。
 > 第九批 [RFC-665](../RFC-665-recovery-events-maintenance-stores-batch9/proposal.md)（Done，2026-12-06，`3ca99af9`）——恢复事件与维护状态 / 运行记录 7 条清偿，门的集合 40 → 33（模块 38 → 33、横向 2 → 0）。
 > 第十批 [RFC-666](../RFC-666-single-crossings-batch10/proposal.md)（Done，2026-12-08，`1b90d456`）——六对 context 之间 8 条单条跨越清偿，门的集合 33 → 25。
+> 第十一批 [RFC-667](../RFC-667-acl-roster-owner-contributions-batch11/proposal.md)（Done，2026-12-08，`f878be7b`）——ACL 名册的他域表改由 owner 贡献，7 条清偿，门的集合 25 → 18；S17 退出门的名册一项达成。
 
 > 2026-12-06 对账修订（[review-2026-12-06](./review-2026-12-06.md) F27、F31、R22）：12-04 的基线应为模块 126 条（含当时写在用例里的 10 条）+ 横向 11 条 = 137 条，今天 59 + 2 = 61；
 > 59 是下限（`ACL_TABLES` 名册的动态取用门看不到，退出门已补）。余下 59 条的 `removeWhen` 仍多指已完结的 RFC-395 T11，由 S19 一次改指各自批次；收门所需的读模型登记机制在

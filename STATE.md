@@ -7,7 +7,8 @@
   读模型登记在第 12 批前设计；顺序改为 RFC-660 之后先做 W9-C；§1.2 加对账分隔行、按其计数；W9-D 补终态；环境性红格登记 `docs/audit-backlog.md`、归属请用户指定。
 - **下一次对账**：不晚于 2026-12-20，或 §1.2 分隔行之后关闭满 20 个后继。
 
-## 2026-12-08 RFC-667 S17 第十一批（In Progress：集中验证与实现门已过，待 exact SHA 的 CI；`design/RFC-667-acl-roster-owner-contributions-batch11/`）
+## 2026-12-08 RFC-667 S17 第十一批（Done；`f878be7b`；`design/RFC-667-acl-roster-owner-contributions-batch11/`）
+- **CI**：exact SHA 主 CI run 48211478229 全绿（第 1 次尝试，29 个作业通过、3 个按范围跳过）。RFC-667 Done；S17 第十一批完成。
 
 - **范围**：resource-catalog 的 ACL 名册里他域的 5 张表（development-automation 4、code-capability 1）与包导入导出对 `capabilityTemplates` 的 2 处直接引用；名册的动态取用方一并改经
   owner 贡献（S17 退出门的名册一项）。
