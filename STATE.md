@@ -7,7 +7,13 @@
   读模型登记在第 12 批前设计；顺序改为 RFC-660 之后先做 W9-C；§1.2 加对账分隔行、按其计数；W9-D 补终态；环境性红格登记 `docs/audit-backlog.md`、归属请用户指定。
 - **下一次对账**：不晚于 2026-12-20，或 §1.2 分隔行之后关闭满 20 个后继。
 
-## 2026-12-09 RFC-672 S18 第三步之二（In Progress；`design/RFC-672-mcp-tools-owner-contributions/`）
+## 2026-12-09 RFC-673 S18 第四步（Draft；`design/RFC-673-singleton-census-const-instances/`）
+
+- 单例普查补洞（只改测试、脚本与账本）：去掉导出改写函数的名字过滤，认出经方法调用 / 循环变量的改写、const 持有并被导出函数改写的模块级容器与被他文件改写的导出实例；
+  新条目按 RFC-546 分例外 / 待迁入账；platform 的 reset 钩子须是登记的注册表或已入账的例外——S18 退出门的最后一项。设计门进行中（在 RFC-672 之上）。
+
+## 2026-12-09 RFC-672 S18 第三步之二（Done；`07d980e1`；`design/RFC-672-mcp-tools-owner-contributions/`）
+- **CI**：exact SHA 主 CI run 48275328145 全绿（第 1 次尝试，21 个作业通过、4 个按范围跳过）。RFC-672 Done；S18 第三步完成，退出门的 MCP 部分达成。
 
 - MCP 50 个具名工具与 11 个资源 kind 归 owner 的 `inbound/mcp/`（按路由 owner；组合工具归主 owner），bootstrap 按 HEAD 顺序汇总，platform/mcp 只留机制，S18 退出门的
   MCP 部分；先在 HEAD 录 golden 对拍线上输出。
