@@ -132,3 +132,10 @@ resolvedMode === 'free_collab', updatedAt: Date.now() })`，再 `for (const id o
 - **细节**：rfc217 T6 头注释改写；“文件保持七条”的用例标题改成与断言一致；④ 的源码锚点按行匹配、重排版即红——保留（锚点用例的既定写法，⑤ 的运行期语句顺序另有兜底）。
 - **实测**：11 个场景（13 次撤销）在两个引擎上 HEAD 与候选逐字节相同（返回值、按任务的帧序、事务内全部语句与绑定值、所有表前后差异、时钟读取序列）；非法转移的报错、回滚
   与零帧相同；22 种突变 21 种变红（唯一漏网即上面的应修，已补）；生产四处装配都经 `composeTaskExecutionParticipantBindings`；各改动用例文件的用例数与 HEAD 相同。
+
+## 8. CI（2026-12-09）
+
+- **exact SHA `d661055b` 的 run 48355779199 红，属本 RFC**：后端分片 4/4 的 `tests/architecture/rfc395-fixture-direct-writes.test.ts`（RFC-395 II-a A1 夹具写边界）报新守卫是账本外的
+  夹具写者——实现门之后补的那一例用 `db.update(nodeRuns)` 把停靠运行改成 `canceled`；本地全量跑在补例之前，补例后只复跑了守卫与行为用例。
+- **修复**：该例改由夹具适配器直接铸造 `running` 的停靠运行（已离开 `awaiting_human`、实现门的对拍场景之一；`mintNodeRun` 的类型不收 `canceled`），不再直写；两个引擎全过，
+  实现门的那种变异在两个引擎上仍红；`tests/architecture/` 全目录与遍历测试树的 23 个用例文件共 175 个文件 1,944 例复跑全过。通用教训记入 `docs/dev-gotchas.md`。

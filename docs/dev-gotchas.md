@@ -698,6 +698,15 @@ stdout / stderr，失败时紧接着 `process.exit(code)`。Bun 在 `process.exi
 **做法**：改的是被大量代码以结构方式读取的运行时形状（错误对象的字段、命令或事件的字段、被广泛调用的签名）时，推送前在本机跑一遍后端全量（四路并行约 40 分钟），
 不要以选集代替；按 CI 的跑法分块（`run-backend-shard.ts` 的规划函数能重建分片清单）。选集只适合改动面可由 import 与路径界定的批次。
 
+## 全量跑完之后又改了测试文件（例如实现门的补例），要复跑扫描测试树的守卫（RFC-677 实撞，2026-12-09）
+
+**现象**：RFC-677 本地后端全量全绿之后，按实现门补了一条用例，只复跑了该守卫与相关行为用例就推送；CI 后端分片红在
+`tests/architecture/rfc395-fixture-direct-writes.test.ts`——补的用例用 `db.update(nodeRuns)` 改夹具，成了 RFC-395 II-a A1 夹具写边界
+（`tests/fixtures/rfc395-direct-write-ledger.json`）之外的写者。这类守卫扫的是**测试文件本身**，改测试也会触发。
+
+**做法**：全量之后再动测试文件，推送前至少复跑 `tests/architecture/` 全目录与遍历测试树的用例（`readdirSync` 从测试根目录起扫的那些），约 5 分钟。夹具一律经
+`tests/helpers/model/` 的适配器（`mintNodeRun` 等）铸造所需状态，别在用例里直写夹具表；确需直写的，按该账本的理由类别登记。
+
 ## 被墙钟上限或手动中断杀掉的 `bun test` 会留下孤儿子进程：负载异常时先查 PPID 为 1 的测试进程（2026-12-09 实撞）
 
 **现象**：本机集中验证时负载异常偏高，查出两个孤儿：`tests/fixtures/mock-mcp-stdio.ts hang`（PPID 1，已运行 6 天，一直占满一个核）与

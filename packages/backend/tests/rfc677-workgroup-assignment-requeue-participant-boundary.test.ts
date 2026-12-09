@@ -629,6 +629,7 @@ async function seedPark(
   taskId: string,
   roundId: string,
   shard: string | null,
+  runStatus: 'awaiting_human' | 'running' = 'awaiting_human',
 ): Promise<string> {
   const runId = await mintNodeRun(
     db,
@@ -637,7 +638,7 @@ async function seedPark(
       syntheticKind: 'workgroup-host',
       taskId,
       nodeId: '__wg_clarify__',
-      status: 'awaiting_human',
+      status: runStatus,
       cause: 'clarify-park',
       overrides: { identity: { shardKey: shard, startedAt: T } },
     }),
@@ -828,9 +829,10 @@ describeEachProvider('RFC-677 ⑤ the autonomous dismissal', (harness) => {
     const db = harness.db
     await seedTask(db, 'np', { members: [{ memberType: 'agent' }] })
     await seedAssignment(db, 'np', 'asg-np', 'awaiting_human', 'm-coder', 'run-old')
-    const run = await seedPark(db, 'np', 'round-np', 'asg-np')
+    // The run already left the park: it resumed (minted running through the fixture adapter, so no direct write — RFC-395
+    // II-a A1 boundary); the dismissal leaves it alone, cancels the round and still requeues the card.
+    const run = await seedPark(db, 'np', 'round-np', 'asg-np', 'running')
     const { nodeRuns, clarifyRounds } = tablesOf(db)
-    await db.update(nodeRuns).set({ status: 'canceled' }).where(eq(nodeRuns.id, run))
     const topic = testTaskRealtimeTopic()
     const frames = captureTaskFrames(topic, 'np')
     const result = await mechanics(
@@ -865,7 +867,7 @@ describeEachProvider('RFC-677 ⑤ the autonomous dismissal', (harness) => {
     ).toEqual([{ status: 'canceled' }])
     expect(
       await db.select({ status: nodeRuns.status }).from(nodeRuns).where(eq(nodeRuns.id, run)),
-    ).toEqual([{ status: 'canceled' }])
+    ).toEqual([{ status: 'running' }])
   })
 
   test('fc from the task config: a batch park opens every card and releases the assignee; msg / null shards none', async () => {

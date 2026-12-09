@@ -4964,7 +4964,7 @@
       "corpusScanner": false,
       "file": "packages/backend/tests/rfc677-workgroup-assignment-requeue-participant-boundary.test.ts",
       "id": "rfc677-workgroup-assignment-requeue-participant-boundary",
-      "lines": 943,
+      "lines": 945,
       "mechanism": "ast",
       "minCorpusFiles": null,
       "negativeFixture": true,
