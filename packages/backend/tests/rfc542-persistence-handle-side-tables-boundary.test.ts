@@ -185,6 +185,8 @@ describe('RFC-542 负对照', () => {
     ).toEqual([
       'module-level collection:rowRules.ts:boundSessions',
       'mutable singleton:rowRules.ts:bindSchemaRowRuleErrors',
+      // RFC-673: the census also reports the const-held WeakSet the binding writes.
+      'mutable singleton:rowRules.ts:boundSessions',
       'removed name:rowRules.ts:boundSessions',
     ])
     expect(

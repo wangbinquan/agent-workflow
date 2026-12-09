@@ -36,7 +36,15 @@ const BINDING = SRC + 'modules/system-operations/composition/applicationConfigur
 const SESSION = SRC + 'bootstrap/daemonSession.ts'
 /** Files that must hold no module-level collection at all (the transaction scope keeps its unrelated frames). */
 const COLLECTION_FREE = [LISTENERS, AVAILABILITY]
-const SINGLETON_FREE = [LISTENERS, AVAILABILITY, TRANSACTIONS]
+const SINGLETON_FREE = [LISTENERS, AVAILABILITY]
+/**
+ * RFC-673: the widened census sees the transaction scope's per-client open depth (a WeakMap, ledgered as identity-keyed);
+ * the observer registration RFC-536 removed must not come back beside it.
+ */
+const TRANSACTION_SCOPE_STATE = [
+  'mutable singleton:transactionScope.ts:openDepth',
+  'mutable singleton:transactionScope.ts:runInExplicitTransactionScope',
+]
 const CORPUS_TIMEOUT = 30_000
 /** The process-level registries RFC-536 removed; production must not name them again. */
 const REMOVED = [
@@ -106,9 +114,13 @@ export function platformRegistrationViolations(units: readonly SourceUnit[]): st
       }
     }
   }
-  for (const path of SINGLETON_FREE) unitOf(path)
+  for (const path of [...SINGLETON_FREE, TRANSACTIONS]) unitOf(path)
   for (const entry of mutableSingletons(units.filter((unit) => SINGLETON_FREE.includes(unit.path))))
     errors.add(`mutable singleton:${short(entry.file)}:${entry.symbol}`)
+  const transactionScope = mutableSingletons(units.filter((unit) => unit.path === TRANSACTIONS))
+    .map((entry) => `mutable singleton:${short(entry.file)}:${entry.symbol}`)
+    .filter((entry) => !TRANSACTION_SCOPE_STATE.includes(entry))
+  for (const entry of transactionScope) errors.add(entry)
   for (const unit of units) {
     if (!unit.path.startsWith(SRC)) continue
     walk(unit.source, (node) => {
@@ -322,6 +334,8 @@ describe('RFC-536 负对照', () => {
       ),
     ).toEqual([
       'module-level collection:configAppliedListeners.ts:listenersByPath',
+      // RFC-673: the census also reports the const-held map the registration writes.
+      'mutable singleton:configAppliedListeners.ts:listenersByPath',
       'mutable singleton:configAppliedListeners.ts:registerConfigAppliedListener',
       `removed name:${LISTENERS}:listenersByPath`,
       `removed name:${LISTENERS}:registerConfigAppliedListener`,
@@ -336,6 +350,7 @@ describe('RFC-536 负对照', () => {
     ).toEqual([
       'module-level collection:executionAvailability.ts:readers',
       'mutable singleton:executionAvailability.ts:bindExecutionAvailability',
+      'mutable singleton:executionAvailability.ts:readers',
       `removed name:${AVAILABILITY}:bindExecutionAvailability`,
     ])
     expect(
@@ -347,6 +362,7 @@ describe('RFC-536 负对照', () => {
       ),
     ).toEqual([
       'mutable singleton:transactionScope.ts:bindTransactionObserver',
+      'mutable singleton:transactionScope.ts:transactionObservers',
       `removed name:${TRANSACTIONS}:bindTransactionObserver`,
       `removed name:${TRANSACTIONS}:transactionObservers`,
     ])

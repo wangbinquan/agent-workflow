@@ -7,10 +7,22 @@
   读模型登记在第 12 批前设计；顺序改为 RFC-660 之后先做 W9-C；§1.2 加对账分隔行、按其计数；W9-D 补终态；环境性红格登记 `docs/audit-backlog.md`、归属请用户指定。
 - **下一次对账**：不晚于 2026-12-20，或 §1.2 分隔行之后关闭满 20 个后继。
 
-## 2026-12-09 RFC-673 S18 第四步（Draft；`design/RFC-673-singleton-census-const-instances/`）
+## 2026-12-09 RFC-674 S15 第一批（Draft；`design/RFC-674-task-membership-use-cases-application/`）
+
+- **调研**（只读 subagent）：S15 清单 8 个文件 16,057 行，按 owner 族拆六批（评审、提问、澄清、任务成员、任务路由操作、修复）；另认出清单漏掉的同类用例（`clarify/seal.ts`、
+  `clarifyDecision.ts`、`childTaskLifecycleParticipant.ts`、`taskDelete.ts` 等）。S17 模块账本余 18 条：第 12 批 10、W4-E8 4、S15 3、收门 1（读模型登记须在第 12 批前设计）。
+  先做任务成员（最小、自成一体、清偿 `users` | `taskCollab.ts` 一条）。设计门进行中（与 RFC-673 并行）。
+
+## 2026-12-09 RFC-673 S18 第四步（In Progress；`design/RFC-673-singleton-census-const-instances/`）
 
 - 单例普查补洞（只改测试、脚本与账本）：去掉导出改写函数的名字过滤，认出经方法调用 / 循环变量的改写、const 持有并被导出函数改写的模块级容器与被他文件改写的导出实例；
-  新条目按 RFC-546 分例外 / 待迁入账；platform 的 reset 钩子须是登记的注册表或已入账的例外——S18 退出门的最后一项。设计门进行中（在 RFC-672 之上）。
+  新条目按 RFC-546 分例外 / 待迁入账；platform 的 reset 钩子须是登记的注册表或已入账的例外——S18 退出门的最后一项。
+- **设计门**（design §5）：草案 4 处阻断，按其替换文本定稿后通过。普查改用 D1 判据（任意名字的导出改写函数、经别名 / 循环变量 / 回调 / 元素读的写、容器与生命周期动词、
+  被别的文件写或按值导入的有状态实例），实测 28 → 235 条（例外 203、待迁 32，207 条新条目逐条核过写点）；待迁 7 族归新立的 RFC-294 S20（模块级服务状态归实例），
+  S14 补注、`rfc652` 收窄；platform 的 reset 钩子 13 个全部在注册表或例外里；`rfc629` 的有效集合不变（CI 分批不变）。只动测试、账本与 RFC-294 计划。
+- **集中验证**（design §6）：后端全量 3,330 个文件 28,067 例全过（每块独立 home，真实 home 无残留）；实现门修正后复跑架构与普查读者 166 个文件 1,653 例全过。
+- **实现门**（design §7）：通过；应修一条（普查按后缀跳过了 `platform/{mcp,websocket}/server.ts`）已改，小项四条已改（Worker 入口的两处盲区订正、接缝所在文件不得有模块状态、
+  `rfc629` 有效集合钉死 24 个文件、开放后继无条件须被点名）。等 exact SHA 的 CI。
 
 ## 2026-12-09 RFC-672 S18 第三步之二（Done；`07d980e1`；`design/RFC-672-mcp-tools-owner-contributions/`）
 - **CI**：exact SHA 主 CI run 48275328145 全绿（第 1 次尝试，21 个作业通过、4 个按范围跳过）。RFC-672 Done；S18 第三步完成，退出门的 MCP 部分达成。

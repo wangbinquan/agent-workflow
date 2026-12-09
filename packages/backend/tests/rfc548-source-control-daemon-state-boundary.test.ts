@@ -304,6 +304,8 @@ describe('RFC-548 负对照', () => {
     expect(sourceControlStateViolations(units)).toEqual([
       `batch imports constructed in: ${COMPOSER}, ${SRC}bootstrap/daemonSession.ts`,
       'module-level let:repositoryBatchImport.ts:globalInFlight',
+      // RFC-673: an exported function of any name that writes module state is counted.
+      'mutable singleton:repositoryBatchImport.ts:__resetBatchImportForTests',
       'mutable singleton:repositoryBatchImport.ts:globalInFlight',
       `names __resetBatchImportForTests: ${FILES[0]}`,
       `names globalInFlight: ${FILES[0]}`,

@@ -1,18 +1,18 @@
 // RFC-546 — 模块级可变单例的进程级例外清单（RFC-294 S12 第 4 项；design §14 “不计登记的进程级例外”）。
 //
-// 为什么存在：架构报告的模块级可变单例判据（`mutableSingletons`：顶层 `let`，与写模块级绑定的 set / bind / reset / register / configure /
-// install 导出函数）此前没有守卫钉住——新增一条不会红，删掉一条也不会提醒更新口径。RFC-546 把判据的结果分进
-// `architecture/module-singleton-exceptions.json` 的两份清单：
+// 为什么存在：架构报告的模块级可变单例判据（`mutableSingletons`）此前没有守卫钉住——新增一条不会红，删掉一条也不会提醒更新口径。
+// RFC-546 把判据的结果分进 `architecture/module-singleton-exceptions.json` 的两份清单：
 // - exceptions：进程级事实（主机探测、一次初始化、不变数据的备忘、唯一名计数、只告警一次、进程唯一的输出端、只能按身份记的表、动态作用域的
-//   缓存），作为例外保留，design §14 不计它们；
-// - pending：凭据 / 访问相邻的服务状态，随延后的一族迁进组合根构造的实例，只减不增。RFC-649 收了 WebSocket 的登记一族、RFC-651 收了
-//   遗留测试库标记，RFC-652 收了技能启动复核（挂在会话数据库句柄上的实例），清单清空。
-// 锁四件事：
+//   缓存；RFC-673 加主机资源锁、外部事实缓存、进程拥有的 OS 资源登记、开机以来的计数），作为例外保留，design §14 不计它们；
+// - pending：一个应用的活服务状态，迁进组合根构造的实例，只减不增；每条的 `removeWhen` 以一个开放后继开头。
+// RFC-673（RFC-294 S18 第四步，review-2026-12-06 F29）放宽判据：导出声明不论名字、经方法调用 / 别名 / 循环变量 / 参数的写、const 持有并在模块
+// 求值后被写的状态、被别的文件写或按值取用的导出实例都算；种类多 `module-instance` 与 `exported-mutable-instance`。
+// 锁五件事：
 // ① 判据在真实语料上的结果 = 两份清单之和，两份互不重叠：清单外的新单例红，清单里的条目在源码里消失也红（提示把它删掉）。语料下限 3,000。
-// ② 每条有判据给的种类、例外的类别或待迁的一族，以及理由。
-// ③ 两份的条数不高于本 RFC 落地时的值（只减不增；提高要随 RFC 改这里的上限）。
+// ② 每条有判据给的种类、例外的类别或待迁的一族，以及理由；待迁的 `removeWhen` 以开放后继开头，每个开放后继至少被一条点名。
+// ③ 两份的条数不高于当前落地时的值（只减不增；提高要随 RFC 改这里的上限）。
 // ④ design §14 的这一行写着修订后的口径并指向清单。
-// 负对照只喂伪造的源码与清单，不碰真实语料。
+// 负对照只喂伪造的源码与清单，不碰真实语料；判据各形状的负对照在 `tests/rfc673-singleton-census-boundary.test.ts`。
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -31,12 +31,36 @@ const CATEGORIES = new Set([
   'process-output',
   'identity-keyed',
   'dynamic-scope-cache',
+  // RFC-673
+  'host-resource-lock',
+  'external-cache',
+  'process-registry',
+  'process-gauge',
 ])
-const FAMILIES = new Set<string>()
-const KINDS = new Set(['top-level-let', 'exported-state-mutator'])
-/** The list sizes when RFC-546 landed. Lower them as entries go; raising either needs an RFC. */
-const MAX_EXCEPTIONS = 28
-const MAX_PENDING = 0
+/** RFC-673: the families of live service state still to move, one per owner. */
+const FAMILIES = new Set([
+  'collaboration-followup',
+  'identity-login-flows',
+  'intent-turns',
+  'resource-operations',
+  'task-execution-runtime',
+  'workspace-insight-index',
+  'workspace-materialization',
+])
+/**
+ * RFC-673: the successors still open for `pending`. Each entry's `removeWhen` starts with exactly one of them and each is
+ * named by at least one entry, so the change that clears a successor's last entry deletes it here.
+ */
+const OPEN_SUCCESSORS = ['RFC-294 S20'] as const
+const KINDS = new Set([
+  'top-level-let',
+  'exported-state-mutator',
+  'module-instance',
+  'exported-mutable-instance',
+])
+/** The list sizes when RFC-673 landed. Lower them as entries go; raising either needs an RFC. */
+const MAX_EXCEPTIONS = 203
+const MAX_PENDING = 32
 const CORPUS_TIMEOUT = 60_000
 
 interface LedgerEntry {
@@ -46,6 +70,7 @@ interface LedgerEntry {
   readonly category?: string
   readonly family?: string
   readonly reason?: string
+  readonly removeWhen?: string
 }
 interface Ledger {
   readonly exceptions: readonly LedgerEntry[]
@@ -58,9 +83,14 @@ const keyOf = (site: { readonly file: string; readonly symbol: string; readonly 
 type CensusSite = Pick<DefinitionSite, 'file' | 'symbol' | 'kind'>
 
 /** What disagrees between a census and the ledger; empty when they agree. */
-function ledgerFindings(census: readonly CensusSite[], ledger: Ledger): string[] {
+function ledgerFindings(
+  census: readonly CensusSite[],
+  ledger: Ledger,
+  successors: readonly string[] = OPEN_SUCCESSORS,
+): string[] {
   const findings = new Set<string>()
   const listed = new Set<string>()
+  const named = new Set<string>()
   const lists = [
     ['exceptions', ledger.exceptions],
     ['pending', ledger.pending],
@@ -75,10 +105,18 @@ function ledgerFindings(census: readonly CensusSite[], ledger: Ledger): string[]
         findings.add(`no reason:${key}`)
       if (list === 'exceptions' && !CATEGORIES.has(entry.category ?? ''))
         findings.add(`unknown category:${key}`)
-      if (list === 'pending' && !FAMILIES.has(entry.family ?? ''))
-        findings.add(`unknown family:${key}`)
+      if (list === 'pending') {
+        if (!FAMILIES.has(entry.family ?? '')) findings.add(`unknown family:${key}`)
+        const successor = successors.filter((name) => (entry.removeWhen ?? '').startsWith(name))
+        if (successor.length !== 1) findings.add(`no open successor:${key}`)
+        else named.add(successor[0]!)
+      }
     }
   }
+  // Every open successor is named by a pending entry; once a successor's family is migrated (pending empty), it leaves
+  // the list in the same change.
+  for (const successor of successors)
+    if (!named.has(successor)) findings.add(`unused successor:${successor}`)
   const found = new Set(census.map(keyOf))
   for (const key of found) if (!listed.has(key)) findings.add(`unlisted singleton:${key}`)
   for (const key of listed) if (!found.has(key)) findings.add(`stale entry:${key}`)
@@ -98,7 +136,7 @@ describe('RFC-546 —— 模块级可变单例的例外清单', () => {
     CORPUS_TIMEOUT,
   )
 
-  test('每条有种类、类别或一族与理由；两份只减不增', () => {
+  test('每条有种类、类别或一族与理由，待迁点名开放后继；两份只减不增', () => {
     expect(ledgerFindings([...ledger.exceptions, ...ledger.pending], ledger)).toEqual([])
     expect(ledger.exceptions.length).toBeLessThanOrEqual(MAX_EXCEPTIONS)
     expect(ledger.pending.length).toBeLessThanOrEqual(MAX_PENDING)
@@ -127,40 +165,82 @@ describe('RFC-546 —— 负对照（伪造的源码与清单）', () => {
     ),
   ])
   const counter = { file: PATH, symbol: 'counter', kind: 'top-level-let' }
+  const next = { file: PATH, symbol: 'next', kind: 'exported-state-mutator' }
   const reset = { file: PATH, symbol: 'resetCounterForTests', kind: 'exported-state-mutator' }
 
-  test('判据认出伪造源码里的两条', () => {
-    expect(census.map(keyOf).sort()).toEqual([keyOf(counter), keyOf(reset)].sort())
+  test('判据认出伪造源码里的三条（RFC-673：导出函数不论名字）', () => {
+    expect(census.map(keyOf).sort()).toEqual([keyOf(counter), keyOf(next), keyOf(reset)].sort())
   })
 
   test('清单外的新单例、过期的条目、重复与缺字段都报出来', () => {
-    expect(ledgerFindings(census, { exceptions: [], pending: [] })).toEqual([
+    // (No pending entries here, so no open successor is passed: the unused-successor rule has its own case below.)
+    expect(ledgerFindings(census, { exceptions: [], pending: [] }, [])).toEqual([
       `unlisted singleton:${keyOf(counter)}`,
+      `unlisted singleton:${keyOf(next)}`,
       `unlisted singleton:${keyOf(reset)}`,
     ])
+    // An open successor no pending entry names is reported, also once pending is empty (the family was migrated).
+    expect(ledgerFindings(census, { exceptions: [], pending: [] })).toContain(
+      'unused successor:RFC-294 S20',
+    )
     const gone = { file: PATH, symbol: 'gone', kind: 'top-level-let' }
     expect(
-      ledgerFindings(census, {
-        exceptions: [
-          { ...counter, category: 'unique-counter', reason: 'r' },
-          { ...gone, category: 'unique-counter', reason: 'r' },
-        ],
-        pending: [],
-      }),
+      ledgerFindings(
+        census,
+        {
+          exceptions: [
+            { ...counter, category: 'unique-counter', reason: 'r' },
+            { ...next, category: 'unique-counter', reason: 'r' },
+            { ...gone, category: 'unique-counter', reason: 'r' },
+          ],
+          pending: [],
+        },
+        [],
+      ),
     ).toEqual([`stale entry:${keyOf(gone)}`, `unlisted singleton:${keyOf(reset)}`])
     expect(
       ledgerFindings(census, {
         exceptions: [
           { ...counter, category: 'unique-counter', reason: 'r' },
+          { ...next, kind: 'not-a-kind', category: 'unique-counter', reason: 'r' },
           { ...reset, category: 'not-a-category', reason: ' ' },
         ],
-        pending: [{ ...counter, family: 'not-a-family', reason: 'r' }],
+        pending: [{ ...counter, family: 'not-a-family', reason: 'r', removeWhen: 'RFC-294 S20' }],
       }),
     ).toEqual([
       `listed twice:${keyOf(counter)}`,
       `no reason:${keyOf(reset)}`,
+      `stale entry:${keyOf({ ...next, kind: 'not-a-kind' })}`,
       `unknown category:${keyOf(reset)}`,
       `unknown family:${keyOf(counter)}`,
+      `unknown kind:${keyOf({ ...next, kind: 'not-a-kind' })}`,
+      `unlisted singleton:${keyOf(next)}`,
     ])
+  })
+
+  test('RFC-673：待迁的 removeWhen 必须以恰好一个开放后继开头，开放后继都被点名', () => {
+    const exceptions = [
+      { ...counter, category: 'unique-counter', reason: 'r' },
+      { ...next, category: 'unique-counter', reason: 'r' },
+    ]
+    const pendingOf = (removeWhen?: string) => [
+      { ...reset, family: 'intent-turns', reason: 'r', ...(removeWhen ? { removeWhen } : {}) },
+    ]
+    expect(
+      ledgerFindings(census, { exceptions, pending: pendingOf('RFC-294 S20（intent）') }),
+    ).toEqual([])
+    expect(ledgerFindings(census, { exceptions, pending: pendingOf() })).toEqual([
+      `no open successor:${keyOf(reset)}`,
+      'unused successor:RFC-294 S20',
+    ])
+    expect(
+      ledgerFindings(census, { exceptions, pending: pendingOf('RFC-395 T11（已完结）') }),
+    ).toEqual([`no open successor:${keyOf(reset)}`, 'unused successor:RFC-294 S20'])
+    expect(
+      ledgerFindings(census, { exceptions, pending: pendingOf('RFC-294 S20（intent）') }, [
+        'RFC-294 S20',
+        'RFC-294 S99',
+      ]),
+    ).toEqual(['unused successor:RFC-294 S99'])
   })
 })

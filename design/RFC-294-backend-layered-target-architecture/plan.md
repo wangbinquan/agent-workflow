@@ -902,6 +902,9 @@ PostgreSQL 事务的 owner-native 合同迁入 resource-catalog 的 application 
 
 > 余项去向（[review-2026-12-06](./review-2026-12-06.md) F28、R20）：第 3、4 项的后一半——MCP 工具表与操作绑定由 bootstrap 随 OperationCatalog 装配、WebSocket 业务频道词汇与模块级广播器实例——RFC-644、RFC-650 design §5 记为余项，2026-12-06 由 S18 认领。
 
+> 2026-12-09 补注（RFC-673）：上面“`architecture/module-singleton-exceptions.json` 的 `pending` 为空”是 RFC-546 判据下的结论；RFC-673 放宽判据后新认出的
+> 一个应用的活服务状态 32 条记为待迁、归 S20，S14 不因此重开；`rfc652` 的全局断言收窄为本文件与本族。
+
 ### S15 存量用例归位（2026-12-04 新增）
 
 > 来由：[review-2026-12-04](./review-2026-12-04.md) F25、D19；回应 review-2026-11-09 §9 第 1 问；proposal D19。
@@ -1010,6 +1013,25 @@ PostgreSQL 事务的 owner-native 合同迁入 resource-catalog 的 application 
   - RFC-552 锁去掉 `debt` 类或断言为空。
 - **退出门**：上述四项各有负对照；design §3 第 9 条与 §14“route→DB、transport→DB”一行改写为“入站 / 传输 → 持久化面”。
 - **前置 / 冲突**：可与任何后继并行；改 `tests/architecture/*` 与账本文件时与改同一账本的 S17 批次逐批避让。
+
+### S20 模块级服务状态归实例（2026-12-09 新增，RFC-673）
+
+> 来由：[RFC-673](../RFC-673-singleton-census-const-instances/proposal.md)（S18 第四步）放宽单例普查后，`architecture/module-singleton-exceptions.json`
+> 的 `pending` 有 32 条一个应用的活服务状态（7 族）；S14 退出门的“`pending` 为空”按 RFC-546 的判据成立，放宽后新认出的归本后继。
+
+- **目标**：一个应用的活服务状态由组合根构造、随应用启停，不再是模块级实例。
+- **范围**（按族，每族一个 RFC）：
+  - identity-access：OIDC 登录流程表（`oidc/flow.ts` 的 `pending` 与 4 个改写函数）；
+  - intent：轮次并发信号量与中止表（`application/turnEngine.ts`）、会话级应用锁（`infrastructure/intentApplyEngine.ts`）；
+  - resource-catalog：代理启动保留（`application/agents/agentLaunchReservation.ts`）、资源包应用锁（`infrastructure/resourcePackageAtomicApply.ts`）、
+    MCP / 插件操作协调器（`composition/resourceOperationCoordinators.ts`，现由 bootstrap 取用模块级实例）；
+  - collaboration：澄清追问的在途表（`infrastructure/clarifyFollowupActivity.ts`）；
+  - task-execution：评审改写队列（`infrastructure/reviewMutationQueue.ts`）、驱动心跳计时器（`infrastructure/taskDriverLifecycle.ts`）、
+    脚本依赖环境的在途构建（`infrastructure/local/scriptDepsEnv.ts`，按内容哈希合并、目录在应用 home 下）；
+  - workspace-insight：调用图的类索引缓存（`application/callGraph/callTargets.ts`，与 RFC-547 迁走的 SCIP 缓存同类）；
+  - platform/workspace：物化租约（`materializingSpaces.ts`，source-control 与 task-execution 写、维护扫描读）。
+- **退出门**：账本 `pending` 为空，`rfc546` 的 `OPEN_SUCCESSORS` 删去 `RFC-294 S20`；每族迁移后两个应用不串（对拍）。
+- **前置 / 冲突**：S18 之后；与 S15 共享 collaboration / task-execution 的 infrastructure 文件，逐文件避让。能力影响：无。
 
 ## 4. 余下波次与退出门
 

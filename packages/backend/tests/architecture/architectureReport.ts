@@ -50,6 +50,7 @@ import {
   persistencePairs,
   INBOUND_PERSISTENCE_SOURCE,
   TRANSPORT_PERSISTENCE_SOURCE,
+  resolveImport,
   type GateCorpus,
 } from './rfc294Gates'
 import { readCommittedArchitectureSource } from '../../../../scripts/lib/committed-architecture-source'
@@ -2680,79 +2681,801 @@ export interface DefinitionSite {
 function bootstrapFile(path: string): boolean {
   return (
     (BOOTSTRAP_FILES as readonly string[]).includes(path) ||
-    /\/bootstrap\/|\/cli\/|\/(?:main|server|embed)\.ts$/.test(path)
+    /\/bootstrap\/|\/cli\//.test(path) ||
+    // RFC-673 (implementation gate): only the process entry points. A bare `server.ts` suffix also skipped
+    // `platform/mcp/server.ts` and `platform/websocket/server.ts`, the folders the S18 exit gate covers.
+    /^packages\/backend\/src\/(?:main|server|embed)\.ts$/.test(path)
   )
 }
-export function mutableSingletons(units: readonly SourceUnit[]): DefinitionSite[] {
-  const entries: DefinitionSite[] = []
-  for (const unit of units) {
-    if (
-      bootstrapFile(unit.path) ||
-      // RFC-640: the route registry moved into platform/http; the old path stays so the report still runs on old revisions.
-      /\/(?:routes\/registry|platform\/http\/routeRegistry|platform\/operations\/catalog)\.ts$/.test(
-        unit.path,
+/**
+ * RFC-294 design §3 rule 5: route and operation registration is not a mutable singleton setter. RFC-673 names the
+ * registered registries once; the platform reset-hook rule reads the same list. RFC-640: the route registry moved
+ * into platform/http; the old path stays so the report still runs on old revisions.
+ */
+export const SINGLETON_REGISTRY_FILES = [
+  'packages/backend/src/routes/registry.ts',
+  'packages/backend/src/platform/http/routeRegistry.ts',
+  'packages/backend/src/platform/operations/catalog.ts',
+] as const
+/** Registration entry points outside the registry files are not state mutators either (rule 5). */
+const REGISTRATION_ENTRY_POINT = /^register(?:Route|Operation|BoundOperation)/
+// RFC-673 (RFC-294 S18 step 4): what the census counts as a write to module state.
+/** Calls that change a built-in container (Map / Set / WeakMap / WeakSet / array), whatever holds it. */
+const CONTAINER_MUTATORS = new Set([
+  'set',
+  'add',
+  'delete',
+  'clear',
+  'push',
+  'pop',
+  'shift',
+  'unshift',
+  'splice',
+  'sort',
+  'reverse',
+  'fill',
+  'copyWithin',
+])
+/**
+ * Lifecycle calls that change the receiver whatever its class (RFC-294 review-2026-12-06 F29: `broadcaster.reset()` on a loop
+ * variable over module state was the shape the RFC-546 census could not see).
+ */
+const LIFECYCLE_MUTATORS = new Set([
+  'reset',
+  'close',
+  'dispose',
+  'stop',
+  'abort',
+  'cancel',
+  'release',
+  'resize',
+  'destroy',
+  'terminate',
+  'kill',
+])
+/** Reads that hand out an element the container keeps; writing through the element writes the container. */
+const ELEMENT_READS = new Set(['get', 'at', 'find', 'findLast'])
+const OBJECT_WRITERS = new Set([
+  'Object.assign',
+  'Object.defineProperty',
+  'Object.defineProperties',
+  'Object.setPrototypeOf',
+  'Reflect.set',
+  'Reflect.defineProperty',
+  'Reflect.deleteProperty',
+])
+/** Callbacks whose first parameter is an element of the receiver. */
+const ITERATION_CALLBACKS = new Set([
+  'forEach',
+  'map',
+  'flatMap',
+  'filter',
+  'some',
+  'every',
+  'find',
+  'findLast',
+])
+const ITERATION_VIEWS = new Set(['values', 'entries', 'keys'])
+const ITERATION_COPIES = new Set(['Array.from', 'Object.values', 'Object.entries'])
+type FunctionScope =
+  | ts.FunctionDeclaration
+  | ts.FunctionExpression
+  | ts.ArrowFunction
+  | ts.MethodDeclaration
+  | ts.ConstructorDeclaration
+  | ts.GetAccessorDeclaration
+  | ts.SetAccessorDeclaration
+function isFunctionScope(node: ts.Node): node is FunctionScope {
+  return (
+    ts.isFunctionDeclaration(node) ||
+    ts.isFunctionExpression(node) ||
+    ts.isArrowFunction(node) ||
+    ts.isMethodDeclaration(node) ||
+    ts.isConstructorDeclaration(node) ||
+    ts.isGetAccessorDeclaration(node) ||
+    ts.isSetAccessorDeclaration(node)
+  )
+}
+function hasModifier(node: ts.Node, kind: ts.SyntaxKind): boolean {
+  return ts.canHaveModifiers(node)
+    ? (ts.getModifiers(node)?.some((modifier) => modifier.kind === kind) ?? false)
+    : false
+}
+function peel(node: ts.Expression): ts.Expression {
+  while (
+    ts.isParenthesizedExpression(node) ||
+    ts.isAsExpression(node) ||
+    ts.isSatisfiesExpression(node) ||
+    ts.isNonNullExpression(node) ||
+    ts.isTypeAssertionExpression(node)
+  )
+    node = node.expression
+  return node
+}
+/** The expression an access chain starts from, and the member read straight off it. */
+function accessRoot(node: ts.Expression): { root: ts.Expression; member: string | null } {
+  let current = peel(node),
+    member: string | null = null
+  for (;;) {
+    if (ts.isPropertyAccessExpression(current) || ts.isElementAccessExpression(current)) {
+      member = ts.isPropertyAccessExpression(current)
+        ? current.name.text
+        : literal(current.argumentExpression)
+      current = peel(current.expression)
+    } else if (
+      ts.isCallExpression(current) &&
+      ts.isPropertyAccessExpression(current.expression) &&
+      ELEMENT_READS.has(current.expression.name.text)
+    ) {
+      member = null
+      current = peel(current.expression.expression)
+    } else return { root: current, member }
+  }
+}
+interface WriteSite {
+  readonly target: ts.Expression
+  /** The binding itself is assigned (`x = …`, `x++`), not its contents. */
+  readonly rebinding: boolean
+  /** A method call that the receiver's own class or factory decides about. */
+  readonly method?: string
+}
+function writeSite(node: ts.Node): WriteSite | null {
+  const assigned = (target: ts.Expression): WriteSite | null => {
+    const peeled = peel(target)
+    if (ts.isIdentifier(peeled)) return { target: peeled, rebinding: true }
+    return ts.isPropertyAccessExpression(peeled) || ts.isElementAccessExpression(peeled)
+      ? { target: peeled, rebinding: false }
+      : null
+  }
+  if (
+    ts.isBinaryExpression(node) &&
+    node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
+    node.operatorToken.kind <= ts.SyntaxKind.LastAssignment
+  )
+    return assigned(node.left)
+  if (
+    (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) &&
+    (node.operator === ts.SyntaxKind.PlusPlusToken ||
+      node.operator === ts.SyntaxKind.MinusMinusToken)
+  )
+    return assigned(node.operand)
+  if (ts.isDeleteExpression(node)) return { target: node.expression, rebinding: false }
+  if (!ts.isCallExpression(node)) return null
+  const callee = peel(node.expression)
+  if (!ts.isPropertyAccessExpression(callee)) return null
+  if (OBJECT_WRITERS.has(calleeName(callee)))
+    return node.arguments[0] === undefined ? null : { target: node.arguments[0], rebinding: false }
+  return CONTAINER_MUTATORS.has(callee.name.text) || LIFECYCLE_MUTATORS.has(callee.name.text)
+    ? { target: callee.expression, rebinding: false }
+    : { target: callee.expression, rebinding: false, method: callee.name.text }
+}
+const scopeTables = new WeakMap<ts.Node, ReadonlyMap<string, ts.Node>>()
+function declareNames(table: Map<string, ts.Node>, name: ts.BindingName, declaration: ts.Node) {
+  for (const each of bindingNames(name)) table.set(each, declaration)
+}
+function hoistedVars(node: ts.Node, table: Map<string, ts.Node>): void {
+  ts.forEachChild(node, (child) => {
+    if (isFunctionScope(child) || ts.isClassLike(child)) return
+    if (ts.isVariableDeclarationList(child) && (child.flags & ts.NodeFlags.BlockScoped) === 0)
+      for (const declaration of child.declarations)
+        declareNames(table, declaration.name, declaration)
+    hoistedVars(child, table)
+  })
+}
+/** The names a node brings into scope: block declarations, hoisted `var`, parameters, loop variables, imports. */
+function scopeTable(scope: ts.Node): ReadonlyMap<string, ts.Node> {
+  const cached = scopeTables.get(scope)
+  if (cached !== undefined) return cached
+  const table = new Map<string, ts.Node>()
+  if (isFunctionScope(scope)) {
+    for (const parameter of scope.parameters) declareNames(table, parameter.name, parameter)
+    if (ts.isFunctionExpression(scope) && scope.name !== undefined)
+      table.set(scope.name.text, scope)
+    if (scope.body !== undefined) hoistedVars(scope.body, table)
+  } else if (
+    ts.isSourceFile(scope) ||
+    ts.isBlock(scope) ||
+    ts.isModuleBlock(scope) ||
+    ts.isCaseBlock(scope)
+  ) {
+    const statements = ts.isCaseBlock(scope)
+      ? scope.clauses.flatMap((clause) => [...clause.statements])
+      : scope.statements
+    for (const statement of statements) {
+      if (ts.isVariableStatement(statement))
+        for (const declaration of statement.declarationList.declarations)
+          declareNames(table, declaration.name, declaration)
+      else if (
+        (ts.isFunctionDeclaration(statement) ||
+          ts.isClassDeclaration(statement) ||
+          ts.isEnumDeclaration(statement)) &&
+        statement.name !== undefined
       )
-    )
-      continue
-    const state = new Set<string>(),
-      record = siteRecorder(unit.path)
-    for (const statement of unit.source.statements) {
-      if (!ts.isVariableStatement(statement)) continue
-      for (const declaration of statement.declarationList.declarations) {
-        for (const name of bindingNames(declaration.name)) {
-          state.add(name)
-          if ((statement.declarationList.flags & ts.NodeFlags.Let) !== 0)
-            entries.push({
-              id: record(declaration, `let:${name}`),
-              file: unit.path,
-              symbol: name,
-              kind: 'top-level-let',
-            })
-        }
-      }
+        table.set(statement.name.text, statement)
+      else if (ts.isImportDeclaration(statement) && statement.importClause !== undefined) {
+        const clause = statement.importClause,
+          named = clause.namedBindings
+        if (clause.name !== undefined) table.set(clause.name.text, clause)
+        if (named !== undefined && ts.isNamespaceImport(named)) table.set(named.name.text, named)
+        else if (named !== undefined)
+          for (const element of named.elements) table.set(element.name.text, element)
+      } else if (ts.isImportEqualsDeclaration(statement)) table.set(statement.name.text, statement)
     }
-    for (const item of topLevelNamedNodes(unit)) {
+  } else if (
+    (ts.isForStatement(scope) || ts.isForOfStatement(scope) || ts.isForInStatement(scope)) &&
+    scope.initializer !== undefined &&
+    ts.isVariableDeclarationList(scope.initializer)
+  ) {
+    for (const declaration of scope.initializer.declarations)
+      declareNames(table, declaration.name, declaration)
+  } else if (ts.isCatchClause(scope) && scope.variableDeclaration !== undefined)
+    declareNames(table, scope.variableDeclaration.name, scope.variableDeclaration)
+  else if (ts.isClassExpression(scope) && scope.name !== undefined)
+    table.set(scope.name.text, scope)
+  scopeTables.set(scope, table)
+  return table
+}
+/** The declaration an identifier refers to by lexical scope; null for globals. */
+function declarationOf(identifier: ts.Identifier): ts.Node | null {
+  for (let cursor: ts.Node | undefined = identifier.parent; cursor; cursor = cursor.parent) {
+    const declaration = scopeTable(cursor).get(identifier.text)
+    if (declaration !== undefined) return declaration
+  }
+  return null
+}
+function isTopLevelDeclaration(declaration: ts.Node): boolean {
+  if (ts.isVariableDeclaration(declaration))
+    return (
+      ts.isVariableStatement(declaration.parent.parent) &&
+      ts.isSourceFile(declaration.parent.parent.parent)
+    )
+  return (
+    (ts.isFunctionDeclaration(declaration) || ts.isClassDeclaration(declaration)) &&
+    ts.isSourceFile(declaration.parent)
+  )
+}
+function isImportBinding(declaration: ts.Node): boolean {
+  return (
+    ts.isImportSpecifier(declaration) ||
+    ts.isImportClause(declaration) ||
+    ts.isNamespaceImport(declaration)
+  )
+}
+/** The collection a `for … of` or an iteration callback walks, peeled of views and copies. */
+function iterated(node: ts.Expression): ts.Expression {
+  let current = peel(node)
+  for (;;) {
+    if (
+      ts.isCallExpression(current) &&
+      ts.isPropertyAccessExpression(current.expression) &&
+      ITERATION_VIEWS.has(current.expression.name.text) &&
+      current.arguments.length === 0
+    )
+      current = peel(current.expression.expression)
+    else if (
+      ts.isCallExpression(current) &&
+      ITERATION_COPIES.has(calleeName(current.expression)) &&
+      current.arguments[0] !== undefined
+    )
+      current = peel(current.arguments[0])
+    else if (
+      ts.isArrayLiteralExpression(current) &&
+      current.elements.length === 1 &&
+      ts.isSpreadElement(current.elements[0]!)
+    )
+      current = peel(current.elements[0].expression)
+    else return current
+  }
+}
+/** The values a local may alias: both branches of `?:`, both sides of `??` / `||` / `&&`. */
+function aliasSources(node: ts.Expression): ts.Expression[] {
+  const value = peel(node)
+  if (ts.isConditionalExpression(value))
+    return [...aliasSources(value.whenTrue), ...aliasSources(value.whenFalse)]
+  if (
+    ts.isBinaryExpression(value) &&
+    (value.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken ||
+      value.operatorToken.kind === ts.SyntaxKind.BarBarToken ||
+      value.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken)
+  )
+    return [...aliasSources(value.left), ...aliasSources(value.right)]
+  return [value]
+}
+interface Owner {
+  /** `this`, a top-level declaration, an import binding, or a local that holds its own value. */
+  readonly node: ts.Node
+  /** The name the chain ends at (for destructured and namespace bindings). */
+  readonly name: string | null
+  readonly member: string | null
+}
+/**
+ * Where the value a write lands on may be held. Local aliases (`const a = B`, `B.x`, `B.get(k)`, destructuring, either
+ * branch of `?:` / `??` / `||` / `&&`), `for … of` variables and the first parameter of an iteration callback are followed
+ * to what they read; a local that holds its own value is its own owner.
+ */
+function ownersOf(node: ts.Expression, depth = 0): Owner[] {
+  const { root, member } = accessRoot(node)
+  if (root.kind === ts.SyntaxKind.ThisKeyword) return [{ node: root, name: null, member }]
+  if (!ts.isIdentifier(root) || depth > 8) return []
+  const declaration = declarationOf(root)
+  if (declaration === null) return []
+  const own: Owner[] = [{ node: declaration, name: root.text, member }]
+  if (isImportBinding(declaration)) return own
+  const followed = (sources: readonly ts.Expression[]): Owner[] => {
+    const found = sources.flatMap((source) => ownersOf(source, depth + 1))
+    return found.length > 0 ? found : own
+  }
+  if (isTopLevelDeclaration(declaration)) {
+    // A top-level alias (`const scope = self`, `const t = imported.table`) holds no state of its own: writes land on
+    // what it reads (nothing for a global, the imported binding across files).
+    const initializer = ts.isVariableDeclaration(declaration) ? declaration.initializer : undefined
+    const value = initializer === undefined ? undefined : accessRoot(initializer).root
+    if (initializer === undefined || value === undefined || !ts.isIdentifier(value)) return own
+    return declarationOf(value) === null ? [] : ownersOf(initializer, depth + 1)
+  }
+  if (ts.isVariableDeclaration(declaration)) {
+    const loop = declaration.parent.parent
+    if (ts.isForOfStatement(loop)) return followed([iterated(loop.expression)])
+    if (declaration.initializer === undefined) return own
+    return followed(
+      aliasSources(declaration.initializer).filter((source) => {
+        const reached = accessRoot(source).root
+        return ts.isIdentifier(reached) || reached.kind === ts.SyntaxKind.ThisKeyword
+      }),
+    )
+  }
+  if (ts.isParameter(declaration)) {
+    const callback = declaration.parent,
+      call = callback.parent
+    if (
+      (ts.isArrowFunction(callback) || ts.isFunctionExpression(callback)) &&
+      callback.parameters[0] === declaration &&
+      ts.isCallExpression(call) &&
+      call.arguments[0] === callback &&
+      ts.isPropertyAccessExpression(call.expression) &&
+      ITERATION_CALLBACKS.has(call.expression.name.text)
+    )
+      return followed([iterated(call.expression.expression)])
+  }
+  return own
+}
+function immediatelyInvoked(node: ts.Node): boolean {
+  if (!ts.isFunctionExpression(node) && !ts.isArrowFunction(node)) return false
+  let cursor: ts.Node = node
+  while (ts.isParenthesizedExpression(cursor.parent)) cursor = cursor.parent
+  return ts.isCallExpression(cursor.parent) && cursor.parent.expression === cursor
+}
+/** Code that runs after the module has evaluated: function bodies (not IIFEs) and instance member initialisers. */
+function runsAfterEvaluation(node: ts.Node): boolean {
+  for (let cursor = node.parent; !ts.isSourceFile(cursor); cursor = cursor.parent) {
+    if (isFunctionScope(cursor) && !immediatelyInvoked(cursor)) return true
+    if (ts.isPropertyDeclaration(cursor) && !hasModifier(cursor, ts.SyntaxKind.StaticKeyword))
+      return true
+  }
+  return false
+}
+interface ModuleBinding {
+  readonly name: string
+  readonly declaration: ts.VariableDeclaration | ts.FunctionDeclaration | ts.ClassDeclaration
+  readonly isLet: boolean
+}
+interface CensusUnit {
+  readonly unit: SourceUnit
+  /** Module bindings by name; ambient (`declare`) statements hold no state. */
+  readonly bindings: ReadonlyMap<string, ModuleBinding>
+  /** Exported name → local binding name, or the module and name it re-exports. */
+  readonly exports: ReadonlyMap<string, string | { readonly file: string; readonly name: string }>
+  readonly starExports: readonly string[]
+}
+function censusUnit(unit: SourceUnit, files: ReadonlySet<string>): CensusUnit {
+  const bindings = new Map<string, ModuleBinding>(),
+    exports = new Map<string, string | { file: string; name: string }>(),
+    starExports: string[] = []
+  for (const statement of unit.source.statements) {
+    if (hasModifier(statement, ts.SyntaxKind.DeclareKeyword)) continue
+    const exported = hasModifier(statement, ts.SyntaxKind.ExportKeyword)
+    if (ts.isVariableStatement(statement)) {
+      const isLet = (statement.declarationList.flags & ts.NodeFlags.Let) !== 0
+      for (const declaration of statement.declarationList.declarations)
+        for (const name of bindingNames(declaration.name)) {
+          bindings.set(name, { name, declaration, isLet })
+          if (exported) exports.set(name, name)
+        }
+    } else if (
+      (ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement)) &&
+      statement.name !== undefined
+    ) {
+      const name = statement.name.text
+      bindings.set(name, { name, declaration: statement, isLet: false })
+      if (exported)
+        exports.set(hasModifier(statement, ts.SyntaxKind.DefaultKeyword) ? 'default' : name, name)
+    } else if (ts.isExportAssignment(statement) && ts.isIdentifier(statement.expression))
+      exports.set('default', statement.expression.text)
+    else if (ts.isExportDeclaration(statement) && !statement.isTypeOnly) {
+      const from =
+        statement.moduleSpecifier === undefined
+          ? undefined
+          : resolveImport(unit.path, literal(statement.moduleSpecifier) ?? '', files)
+      if (statement.exportClause === undefined) {
+        if (from !== undefined) starExports.push(from)
+      } else if (ts.isNamedExports(statement.exportClause))
+        for (const element of statement.exportClause.elements) {
+          if (element.isTypeOnly) continue
+          const local = (element.propertyName ?? element.name).text
+          exports.set(element.name.text, from === undefined ? local : { file: from, name: local })
+        }
+    }
+  }
+  return { unit, bindings, exports, starExports }
+}
+interface Located {
+  readonly census: CensusUnit
+  readonly binding: ModuleBinding
+}
+/**
+ * RFC-546's module census, widened by RFC-673 (RFC-294 S18 step 4). Kinds:
+ * - `top-level-let`: a top-level `let`;
+ * - `module-instance`: a top-level `const` (or function / class) that code running after module evaluation in its own file
+ *   writes, or a stateful instance (below) that such code uses;
+ * - `exported-mutable-instance`: one that another file writes (module evaluation included) or, for a stateful instance,
+ *   imports by value; it takes precedence over `module-instance`;
+ * - `exported-state-mutator`: an exported declaration of any name (function, class or variable) whose deferred code writes
+ *   module state of its own file; route and operation registration entry points are not counted (rule 5).
+ * A write is an assignment (compound, `++` and `--` included) to the binding or a member of it, `delete` of a member, a
+ * `CONTAINER_MUTATORS` call, an `OBJECT_WRITERS` call on it, or a call of a mutating member of a stateful instance — reached
+ * by lexical scope directly or through a local alias, a `for … of` variable or an iteration callback parameter. A stateful
+ * instance is `new C()` of a backend class with a member that writes `this` (closed over `this.m()` calls), or `F()` of a
+ * backend factory returning an object literal with a member that writes the factory's closure. Reads, local state and
+ * shadowing names are not writes. Bootstrap / CLI / entry files and the registry files are not censused; their writes to
+ * other files' state still count.
+ */
+export function mutableSingletons(units: readonly SourceUnit[]): DefinitionSite[] {
+  const files = new Set(units.map((unit) => unit.path)),
+    byPath = new Map(units.map((unit) => [unit.path, censusUnit(unit, files)])),
+    inScope = (path: string) =>
+      !bootstrapFile(path) && !(SINGLETON_REGISTRY_FILES as readonly string[]).includes(path)
+  const definition = (file: string, name: string, depth = 0): Located | null => {
+    const census = byPath.get(file)
+    if (census === undefined || depth > 6) return null
+    const target = census.exports.get(name)
+    if (typeof target === 'string') {
+      const binding = census.bindings.get(target)
+      return binding === undefined ? null : { census, binding }
+    }
+    if (target !== undefined) return definition(target.file, target.name, depth + 1)
+    for (const star of census.starExports) {
+      const found = definition(star, name, depth + 1)
+      if (found !== null) return found
+    }
+    return null
+  }
+  const importedFile = (census: CensusUnit, declaration: ts.Node): string | null => {
+    let statement: ts.Node = declaration
+    while (!ts.isImportDeclaration(statement)) statement = statement.parent
+    const clause = statement.importClause
+    if (clause?.isTypeOnly !== false) return null
+    if (ts.isImportSpecifier(declaration) && declaration.isTypeOnly) return null
+    const file = resolveImport(census.unit.path, literal(statement.moduleSpecifier) ?? '', files)
+    return files.has(file) ? file : null
+  }
+  /** The module binding an owner stands for, in this file or across an import. */
+  const located = (census: CensusUnit, owner: Owner): Located | null => {
+    if (owner.name === null) return null
+    if (isTopLevelDeclaration(owner.node)) {
+      const binding = census.bindings.get(owner.name)
+      return binding?.declaration === owner.node ? { census, binding } : null
+    }
+    if (!isImportBinding(owner.node)) return null
+    const file = importedFile(census, owner.node)
+    if (file === null) return null
+    if (ts.isNamespaceImport(owner.node))
+      return owner.member === null ? null : definition(file, owner.member)
+    return definition(
+      file,
+      ts.isImportSpecifier(owner.node)
+        ? (owner.node.propertyName ?? owner.node.name).text
+        : 'default',
+    )
+  }
+  const mutatorCache = new Map<ts.Node, ReadonlySet<string>>()
+  /** Members of a class whose bodies write `this` (closed over `this.m()` calls). */
+  const classMutators = (declaration: ts.ClassLikeDeclaration): ReadonlySet<string> => {
+    const cached = mutatorCache.get(declaration)
+    if (cached !== undefined) return cached
+    const writes = new Set<string>(),
+      calls = new Map<string, Set<string>>()
+    mutatorCache.set(declaration, writes)
+    for (const member of declaration.members) {
       if (
-        !item.exported ||
-        !/^(?:set|bind|reset|register|configure|install)[A-Z]/.test(item.name) ||
-        /^register(?:Route|Operation|BoundOperation)/.test(item.name)
+        hasModifier(member, ts.SyntaxKind.StaticKeyword) ||
+        member.name === undefined ||
+        ts.isConstructorDeclaration(member)
       )
         continue
-      let writes = false
-      walk(item.node, (node) => {
-        let target: ts.Node | undefined
-        if (
-          ts.isBinaryExpression(node) &&
-          node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
-          node.operatorToken.kind <= ts.SyntaxKind.LastAssignment
+      const body = ts.isPropertyDeclaration(member) ? member.initializer : member
+      if (body === undefined) continue
+      const name = member.name.getText()
+      const callees = calls.get(name) ?? new Set<string>()
+      calls.set(name, callees)
+      walk(body, (node) => {
+        const site = writeSite(node)
+        if (site === null || site.rebinding) return
+        if (site.method !== undefined) {
+          if (peel(site.target).kind === ts.SyntaxKind.ThisKeyword) callees.add(site.method)
+        } else if (
+          ownersOf(site.target).some((owner) => owner.node.kind === ts.SyntaxKind.ThisKeyword)
         )
-          target = node.left
-        if (
-          (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) &&
-          [ts.SyntaxKind.PlusPlusToken, ts.SyntaxKind.MinusMinusToken].includes(node.operator)
-        )
-          target = node.operand
-        if (
-          ts.isCallExpression(node) &&
-          ts.isPropertyAccessExpression(node.expression) &&
-          /^(?:set|add|delete|clear|push|pop|splice)$/.test(node.expression.name.text)
-        )
-          target = node.expression.expression
-        while (
-          target !== undefined &&
-          (ts.isPropertyAccessExpression(target) || ts.isElementAccessExpression(target))
-        )
-          target = target.expression
-        if (target !== undefined && ts.isIdentifier(target) && state.has(target.text)) writes = true
+          writes.add(name)
       })
-      if (writes)
-        entries.push({
-          id: `${unit.path}#${item.name}#module-state-write#1`,
-          file: unit.path,
-          symbol: item.name,
-          kind: 'exported-state-mutator',
-        })
     }
+    for (let changed = true; changed; ) {
+      changed = false
+      for (const [name, callees] of calls)
+        if (!writes.has(name) && [...callees].some((callee) => writes.has(callee))) {
+          writes.add(name)
+          changed = true
+        }
+    }
+    return writes
+  }
+  /** Members of the object literal a factory returns that write the factory's closure. */
+  const factoryMutators = (factory: FunctionScope): ReadonlySet<string> => {
+    const cached = mutatorCache.get(factory)
+    if (cached !== undefined) return cached
+    const writes = new Set<string>(),
+      returned: ts.Expression[] = []
+    mutatorCache.set(factory, writes)
+    const inside = (node: ts.Node, container: ts.Node) =>
+      node.pos >= container.pos && node.end <= container.end
+    if (factory.body !== undefined && !ts.isBlock(factory.body)) returned.push(factory.body)
+    else if (factory.body !== undefined) {
+      const visit = (node: ts.Node): void => {
+        if (isFunctionScope(node) || ts.isClassLike(node)) return
+        if (ts.isReturnStatement(node) && node.expression !== undefined)
+          returned.push(node.expression)
+        ts.forEachChild(node, visit)
+      }
+      ts.forEachChild(factory.body, visit)
+    }
+    for (const expression of returned) {
+      const value = peel(expression)
+      if (!ts.isObjectLiteralExpression(value)) continue
+      for (const property of value.properties) {
+        let member: ts.Node | undefined
+        if (ts.isMethodDeclaration(property)) member = property
+        else if (ts.isPropertyAssignment(property)) {
+          const initializer = peel(property.initializer)
+          if (ts.isArrowFunction(initializer) || ts.isFunctionExpression(initializer))
+            member = initializer
+        } else if (ts.isShorthandPropertyAssignment(property)) {
+          const local = declarationOf(property.name)
+          if (local !== null && inside(local, factory)) member = local
+        }
+        if (member === undefined || property.name === undefined) continue
+        const body = member,
+          name = property.name.getText()
+        walk(body, (node) => {
+          const site = writeSite(node)
+          if (site === null || site.method !== undefined) return
+          if (
+            ownersOf(site.target).some(
+              (owner) =>
+                owner.node.kind !== ts.SyntaxKind.ThisKeyword &&
+                inside(owner.node, factory) &&
+                !inside(owner.node, body),
+            )
+          )
+            writes.add(name)
+        })
+      }
+    }
+    return writes
+  }
+  const instanceCache = new Map<ModuleBinding, ReadonlySet<string>>()
+  /** Mutating members when the binding holds an instance of a backend class or factory; empty otherwise. */
+  const instanceMutators = ({ census, binding }: Located): ReadonlySet<string> => {
+    const cached = instanceCache.get(binding)
+    if (cached !== undefined) return cached
+    let found: ReadonlySet<string> = new Set()
+    instanceCache.set(binding, found)
+    const initializer = ts.isVariableDeclaration(binding.declaration)
+      ? binding.declaration.initializer
+      : undefined
+    const value = initializer === undefined ? undefined : peel(initializer)
+    const callee =
+      value !== undefined && (ts.isNewExpression(value) || ts.isCallExpression(value))
+        ? peel(value.expression)
+        : undefined
+    if (value !== undefined && callee !== undefined && ts.isIdentifier(callee)) {
+      const declaration = declarationOf(callee)
+      const target =
+        declaration === null
+          ? null
+          : isTopLevelDeclaration(declaration)
+            ? census.bindings.get(callee.text)?.declaration
+            : isImportBinding(declaration)
+              ? located(census, { node: declaration, name: callee.text, member: null })?.binding
+                  .declaration
+              : null
+      if (target !== undefined && target !== null) {
+        const factory =
+          ts.isVariableDeclaration(target) && target.initializer !== undefined
+            ? peel(target.initializer)
+            : target
+        if (ts.isNewExpression(value) && ts.isClassDeclaration(target))
+          found = classMutators(target)
+        else if (
+          ts.isCallExpression(value) &&
+          (ts.isFunctionDeclaration(factory) ||
+            ts.isArrowFunction(factory) ||
+            ts.isFunctionExpression(factory))
+        )
+          found = factoryMutators(factory)
+      }
+    }
+    instanceCache.set(binding, found)
+    return found
+  }
+  /** The backend function a callee names (declared in this file, an enclosing scope or across an import). */
+  const calledFunction = (census: CensusUnit, callee: ts.Expression): FunctionScope | null => {
+    const name = peel(callee)
+    if (!ts.isIdentifier(name)) return null
+    const declaration = declarationOf(name)
+    const target =
+      declaration !== null && isImportBinding(declaration)
+        ? located(census, { node: declaration, name: name.text, member: null })?.binding.declaration
+        : declaration
+    if (target === null || target === undefined) return null
+    if (ts.isFunctionDeclaration(target)) return target
+    if (!ts.isVariableDeclaration(target) || target.initializer === undefined) return null
+    const value = peel(target.initializer)
+    return ts.isArrowFunction(value) || ts.isFunctionExpression(value) ? value : null
+  }
+  const parameterCache = new Map<ts.Node, ReadonlySet<number>>()
+  /** Positions of the parameters a function writes, directly or by handing them to a function that does. */
+  const writtenParameters = (fn: FunctionScope): ReadonlySet<number> => {
+    const cached = parameterCache.get(fn)
+    if (cached !== undefined) return cached
+    const found = new Set<number>()
+    parameterCache.set(fn, found)
+    const census = byPath.get(fn.getSourceFile().fileName)
+    const positions = (node: ts.Expression): number[] =>
+      ownersOf(node).flatMap((owner) =>
+        ts.isParameter(owner.node) && owner.node.parent === fn
+          ? [fn.parameters.indexOf(owner.node)]
+          : [],
+      )
+    if (fn.body === undefined || census === undefined) return found
+    walk(fn.body, (node) => {
+      const site = writeSite(node)
+      if (site !== null && !site.rebinding && site.method === undefined)
+        for (const index of positions(site.target)) found.add(index)
+      if (!ts.isCallExpression(node)) return
+      const callee = calledFunction(census, node.expression)
+      if (callee === null || callee === fn) return
+      const written = writtenParameters(callee)
+      node.arguments.forEach((argument, index) => {
+        if (written.has(index)) for (const parameter of positions(argument)) found.add(parameter)
+      })
+    })
+    return found
+  }
+  /** The module bindings (of this or another file) a node writes. */
+  const written = (census: CensusUnit, node: ts.Node): Located[] => {
+    if (ts.isCallExpression(node) && node.arguments.length > 0) {
+      const callee = calledFunction(census, node.expression)
+      const parameters = callee === null ? new Set<number>() : writtenParameters(callee)
+      const handed = node.arguments.flatMap((argument, index) =>
+        parameters.has(index)
+          ? ownersOf(argument).flatMap((owner) => located(census, owner) ?? [])
+          : [],
+      )
+      if (handed.length > 0) return handed
+    }
+    const site = writeSite(node)
+    if (site === null) return []
+    if (site.rebinding) {
+      // `x = …` writes module state only when `x` is this file's top-level `let`; rebinding a local alias does not.
+      const declaration = declarationOf(site.target as ts.Identifier)
+      const binding = census.bindings.get((site.target as ts.Identifier).text)
+      return binding?.isLet === true && binding.declaration === declaration
+        ? [{ census, binding }]
+        : []
+    }
+    if (site.method !== undefined && !ts.isIdentifier(peel(site.target))) return []
+    return ownersOf(site.target)
+      .flatMap((owner) => located(census, owner) ?? [])
+      .filter((found) => site.method === undefined || instanceMutators(found).has(site.method))
+  }
+  const entries: DefinitionSite[] = []
+  const instances = new Map<ModuleBinding, { file: string; crossFile: boolean }>()
+  const mark = ({ census, binding }: Located, crossFile: boolean) => {
+    if (binding.isLet || !inScope(census.unit.path)) return
+    const seen = instances.get(binding)
+    instances.set(binding, {
+      file: census.unit.path,
+      crossFile: crossFile || seen?.crossFile === true,
+    })
+  }
+  for (const census of byPath.values()) {
+    const exportedLocals = new Set(
+      [...census.exports.values()].filter((value): value is string => typeof value === 'string'),
+    )
+    const mutators = new Set<string>()
+    walk(census.unit.source, (node) => {
+      for (const found of written(census, node)) {
+        if (found.census !== census) mark(found, true)
+        else if (runsAfterEvaluation(node)) {
+          mark(found, false)
+          recordMutator(node)
+        }
+      }
+    })
+    function recordMutator(node: ts.Node): void {
+      let top: ts.Node = node
+      while (!ts.isSourceFile(top.parent)) top = top.parent
+      const owners = ts.isVariableStatement(top)
+        ? top.declarationList.declarations
+            .filter((declaration) => node.pos >= declaration.pos && node.end <= declaration.end)
+            .flatMap((declaration) => bindingNames(declaration.name))
+        : (ts.isFunctionDeclaration(top) || ts.isClassDeclaration(top)) && top.name !== undefined
+          ? [top.name.text]
+          : []
+      for (const owner of owners)
+        if (exportedLocals.has(owner) && !REGISTRATION_ENTRY_POINT.test(owner)) mutators.add(owner)
+    }
+    // A stateful instance is state wherever it is used after evaluation or imported by value, even with no visible call.
+    for (const binding of census.bindings.values()) {
+      if (instanceMutators({ census, binding }).size === 0) continue
+      walk(census.unit.source, (node) => {
+        if (
+          ts.isIdentifier(node) &&
+          node.text === binding.name &&
+          node !== binding.declaration.name &&
+          runsAfterEvaluation(node) &&
+          declarationOf(node) === binding.declaration
+        )
+          mark({ census, binding }, false)
+      })
+    }
+    for (const statement of census.unit.source.statements) {
+      if (!ts.isImportDeclaration(statement) || statement.importClause === undefined) continue
+      const clause = statement.importClause,
+        named = clause.namedBindings
+      const declarations: ts.Node[] = [
+        ...(clause.name === undefined ? [] : [clause]),
+        ...(named !== undefined && ts.isNamedImports(named) ? named.elements : []),
+      ]
+      for (const declaration of declarations) {
+        const name = ts.isImportSpecifier(declaration)
+          ? declaration.name.text
+          : (clause.name?.text ?? '')
+        const found = located(census, { node: declaration, name, member: null })
+        if (found !== null && found.census !== census && instanceMutators(found).size > 0)
+          mark(found, true)
+      }
+    }
+    if (!inScope(census.unit.path)) continue
+    const record = siteRecorder(census.unit.path)
+    for (const binding of census.bindings.values())
+      if (binding.isLet)
+        entries.push({
+          id: record(binding.declaration, `let:${binding.name}`),
+          file: census.unit.path,
+          symbol: binding.name,
+          kind: 'top-level-let',
+        })
+    for (const name of [...mutators].sort())
+      entries.push({
+        id: `${census.unit.path}#${name}#module-state-write#1`,
+        file: census.unit.path,
+        symbol: name,
+        kind: 'exported-state-mutator',
+      })
+  }
+  for (const [binding, { file, crossFile }] of instances) {
+    const kind = crossFile ? 'exported-mutable-instance' : 'module-instance'
+    entries.push({ id: `${file}#${binding.name}#${kind}#1`, file, symbol: binding.name, kind })
   }
   return entries.sort((a, b) => a.id.localeCompare(b.id))
 }

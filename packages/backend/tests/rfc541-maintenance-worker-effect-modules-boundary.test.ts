@@ -193,6 +193,8 @@ describe('RFC-541 负对照', () => {
       ),
     ).toEqual([
       'module-level collection:maintenanceWorkerEffects.ts:effectModules',
+      // RFC-673: the census also reports the const-held map the registration writes.
+      'mutable singleton:maintenanceWorkerEffects.ts:effectModules',
       'mutable singleton:maintenanceWorkerEffects.ts:registerMaintenanceWorkerEffectModule',
       `removed name:${EFFECTS}:effectModules`,
       `removed name:${EFFECTS}:registerMaintenanceWorkerEffectModule`,

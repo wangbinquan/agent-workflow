@@ -1,6 +1,195 @@
 {
-  "$comment": "RFC-546 (RFC-294 S12 item 4): the architecture report's module-level mutable singletons (tests/architecture/architectureReport.ts mutableSingletons) must equal exceptions + pending. exceptions are process-level facts kept by design (design §14 counts them out); pending are credential / access-adjacent service state that moves to composition-built instances with the deferred ws/ and legacy families and only shrinks. Changes come with an RFC; tests/architecture/rfc546-module-singleton-exceptions.test.ts pins both lists.",
+  "$comment": "RFC-546 (RFC-294 S12 item 4), widened by RFC-673 (RFC-294 S18 step 4): the architecture report's module census (tests/architecture/architectureReport.ts mutableSingletons: top-level let, const-held state written after module evaluation, exported instances other files write or import, and exported declarations of any name that write module state) must equal exceptions + pending. exceptions are process-level facts kept by design (design §14 counts them out); pending are live service state of one application that moves to composition-built instances (each names its open successor in removeWhen) and only shrinks. Changes come with an RFC; tests/architecture/rfc546-module-singleton-exceptions.test.ts pins both lists.",
   "exceptions": [
+    {
+      "file": "packages/backend/src/db/schemaAdmission.ts",
+      "symbol": "expectedPhysicalSchemaCache",
+      "kind": "module-instance",
+      "category": "immutable-memo",
+      "reason": "Expected physical schema manifests by migration-chain key, FIFO-bounded; a chain compiles to the same manifest in every instance."
+    },
+    {
+      "file": "packages/backend/src/db/transactionScope.ts",
+      "symbol": "openDepth",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Open explicit-transaction depth per database client, keyed by object identity (WeakMap); it goes with the key and no two keys share an entry."
+    },
+    {
+      "file": "packages/backend/src/db/transactionScope.ts",
+      "symbol": "runInExplicitTransactionScope",
+      "kind": "exported-state-mutator",
+      "category": "identity-keyed",
+      "reason": "Writes openDepth above (identity-keyed)."
+    },
+    {
+      "file": "packages/backend/src/modules/collaboration/application/commandContext.ts",
+      "symbol": "createCollaborationCommandContextFromPersistence",
+      "kind": "exported-state-mutator",
+      "category": "identity-keyed",
+      "reason": "Writes dependencies above (identity-keyed)."
+    },
+    {
+      "file": "packages/backend/src/modules/collaboration/application/commandContext.ts",
+      "symbol": "dependencies",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Dependencies of a collaboration command context this module built, keyed by object identity (WeakMap); it goes with the key and no two keys share an entry."
+    },
+    {
+      "file": "packages/backend/src/modules/collaboration/domain/reviewAnchor.ts",
+      "symbol": "FOLDED_CACHE",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Folded index of a review document, derived from that document only, keyed by object identity (WeakMap); it goes with the key and no two keys share an entry."
+    },
+    {
+      "file": "packages/backend/src/modules/collaboration/infrastructure/clarifyHistoryProjection.ts",
+      "symbol": "runtimeIndexes",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Clarify history index of a database runtime, keyed by object identity (WeakMap); it goes with the key and no two keys share an entry."
+    },
+    {
+      "file": "packages/backend/src/modules/development-automation/infrastructure/uploadPlacement.ts",
+      "symbol": "placeUploadSeed",
+      "kind": "exported-state-mutator",
+      "category": "host-resource-lock",
+      "reason": "Writes seedPublications above (host-resource-lock)."
+    },
+    {
+      "file": "packages/backend/src/modules/development-automation/infrastructure/uploadPlacement.ts",
+      "symbol": "seedPublications",
+      "kind": "module-instance",
+      "category": "host-resource-lock",
+      "reason": "Serializes seed publication per seed root directory; every instance writing the same directory has to queue on one lock."
+    },
+    {
+      "file": "packages/backend/src/modules/digital-employee/application/adapters/integration-trigger-resource-adapter.ts",
+      "symbol": "createDigitalEmployeeIntegrationTriggerParticipant",
+      "kind": "exported-state-mutator",
+      "category": "identity-keyed",
+      "reason": "Writes trustedIntegrationTriggerParticipants above (identity-keyed)."
+    },
+    {
+      "file": "packages/backend/src/modules/digital-employee/application/adapters/integration-trigger-resource-adapter.ts",
+      "symbol": "trustedIntegrationTriggerParticipants",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Brand set of the integration trigger participants this module mints (WeakSet); a structurally equal object that it did not mint is refused."
+    },
+    {
+      "file": "packages/backend/src/modules/identity-access/infrastructure/oidc/endpoints.ts",
+      "symbol": "clearEndpointCaches",
+      "kind": "exported-state-mutator",
+      "category": "external-cache",
+      "reason": "Writes jwksInstances, negativeCache, positiveCache above (external-cache)."
+    },
+    {
+      "file": "packages/backend/src/modules/identity-access/infrastructure/oidc/endpoints.ts",
+      "symbol": "getJwksInstance",
+      "kind": "exported-state-mutator",
+      "category": "external-cache",
+      "reason": "Writes jwksInstances above (external-cache)."
+    },
+    {
+      "file": "packages/backend/src/modules/identity-access/infrastructure/oidc/endpoints.ts",
+      "symbol": "jwksInstances",
+      "kind": "module-instance",
+      "category": "external-cache",
+      "reason": "Remote key sets per JWKS URL; a remote endpoint serves the same keys to every instance."
+    },
+    {
+      "file": "packages/backend/src/modules/identity-access/infrastructure/oidc/endpoints.ts",
+      "symbol": "negativeCache",
+      "kind": "module-instance",
+      "category": "external-cache",
+      "reason": "Discovery failures per issuer URL, retried after a TTL."
+    },
+    {
+      "file": "packages/backend/src/modules/identity-access/infrastructure/oidc/endpoints.ts",
+      "symbol": "positiveCache",
+      "kind": "module-instance",
+      "category": "external-cache",
+      "reason": "OIDC discovery documents per issuer URL, refreshed after a TTL."
+    },
+    {
+      "file": "packages/backend/src/modules/identity-access/infrastructure/oidc/endpoints.ts",
+      "symbol": "resolveEndpoints",
+      "kind": "exported-state-mutator",
+      "category": "external-cache",
+      "reason": "Writes negativeCache, positiveCache above (external-cache)."
+    },
+    {
+      "file": "packages/backend/src/modules/memory/application/memoryMembership.ts",
+      "symbol": "createMemoryMembershipParticipantInTx",
+      "kind": "exported-state-mutator",
+      "category": "identity-keyed",
+      "reason": "Writes trustedMemoryMembershipParticipants above (identity-keyed)."
+    },
+    {
+      "file": "packages/backend/src/modules/memory/application/memoryMembership.ts",
+      "symbol": "trustedMemoryMembershipParticipants",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Brand set of the memory membership participants this module mints (WeakSet); a structurally equal object that it did not mint is refused."
+    },
+    {
+      "file": "packages/backend/src/modules/resource-catalog/application/participants/mcpAclIdentity.ts",
+      "symbol": "createMcpAclIdentityParticipant",
+      "kind": "exported-state-mutator",
+      "category": "identity-keyed",
+      "reason": "Writes trustedMcpAclIdentityParticipants above (identity-keyed)."
+    },
+    {
+      "file": "packages/backend/src/modules/resource-catalog/application/participants/mcpAclIdentity.ts",
+      "symbol": "trustedMcpAclIdentityParticipants",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Brand set of the MCP ACL identity participants this module mints (WeakSet); a structurally equal object that it did not mint is refused."
+    },
+    {
+      "file": "packages/backend/src/modules/resource-catalog/application/participants/resourcePackageCapabilities.ts",
+      "symbol": "trustedResourcePackageCapabilities",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Brand set of the resource package capabilities this module mints (WeakSet); a structurally equal object that it did not mint is refused."
+    },
+    {
+      "file": "packages/backend/src/modules/resource-catalog/application/participants/taskExecutionResourceSnapshot.ts",
+      "symbol": "createTaskExecutionResourceSnapshotInTx",
+      "kind": "exported-state-mutator",
+      "category": "identity-keyed",
+      "reason": "Writes trustedTaskExecutionSnapshots above (identity-keyed)."
+    },
+    {
+      "file": "packages/backend/src/modules/resource-catalog/application/participants/taskExecutionResourceSnapshot.ts",
+      "symbol": "trustedTaskExecutionSnapshots",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Brand set of the task execution resource snapshots this module mints (WeakSet); a structurally equal object that it did not mint is refused."
+    },
+    {
+      "file": "packages/backend/src/modules/resource-catalog/application/runtimeProfileTestInvalidation.ts",
+      "symbol": "createRuntimeProfileTestInvalidationInTx",
+      "kind": "exported-state-mutator",
+      "category": "identity-keyed",
+      "reason": "Writes participants above (identity-keyed)."
+    },
+    {
+      "file": "packages/backend/src/modules/resource-catalog/application/runtimeProfileTestInvalidation.ts",
+      "symbol": "participants",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Brand set of the runtime profile test invalidation participants this module mints (WeakSet); a structurally equal object that it did not mint is refused."
+    },
+    {
+      "file": "packages/backend/src/modules/resource-catalog/composition/resourceAcl.ts",
+      "symbol": "aclApplications",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "ACL applications built for a database handle, keyed by object identity (WeakMap); it goes with the key and no two keys share an entry."
+    },
     {
       "file": "packages/backend/src/modules/resource-catalog/infrastructure/local/filePluginInstallation.ts",
       "symbol": "npmProbeCache",
@@ -10,10 +199,87 @@
     },
     {
       "file": "packages/backend/src/modules/resource-catalog/infrastructure/local/filePluginInstallation.ts",
+      "symbol": "probeNpmBinary",
+      "kind": "exported-state-mutator",
+      "category": "host-probe",
+      "reason": "Writes npmProbeCache above (host-probe)."
+    },
+    {
+      "file": "packages/backend/src/modules/resource-catalog/infrastructure/local/filePluginInstallation.ts",
       "symbol": "resetNpmProbeCacheForTests",
       "kind": "exported-state-mutator",
       "category": "host-probe",
       "reason": "Test reset of the npm host probe above."
+    },
+    {
+      "file": "packages/backend/src/modules/run-observability/application/statistics/kinds.ts",
+      "symbol": "catalogBases",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Catalogue base of a statistics kind input, keyed by object identity (WeakMap); it goes with the key and no two keys share an entry."
+    },
+    {
+      "file": "packages/backend/src/modules/runtime-management/application/runtimeSelection.ts",
+      "symbol": "createNodeRunRuntimeSelectionCapabilityInTx",
+      "kind": "exported-state-mutator",
+      "category": "identity-keyed",
+      "reason": "Writes selectionScopes above (identity-keyed)."
+    },
+    {
+      "file": "packages/backend/src/modules/runtime-management/application/runtimeSelection.ts",
+      "symbol": "createRuntimeSelectionParticipantInTx",
+      "kind": "exported-state-mutator",
+      "category": "identity-keyed",
+      "reason": "Writes participants above (identity-keyed)."
+    },
+    {
+      "file": "packages/backend/src/modules/runtime-management/application/runtimeSelection.ts",
+      "symbol": "participants",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Brand set of the runtime selection participants this module mints (WeakSet); a structurally equal object that it did not mint is refused."
+    },
+    {
+      "file": "packages/backend/src/modules/runtime-management/application/runtimeSelection.ts",
+      "symbol": "selectionScopes",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Task-scope check bound to a runtime selection capability, keyed by object identity (WeakMap); it goes with the key and no two keys share an entry."
+    },
+    {
+      "file": "packages/backend/src/modules/runtime-management/infrastructure/drivers/opencode/models.ts",
+      "symbol": "cache",
+      "kind": "module-instance",
+      "category": "host-probe",
+      "reason": "Models an installed opencode binary lists, by binary; evicted when the runtime or the binary changes."
+    },
+    {
+      "file": "packages/backend/src/modules/runtime-management/infrastructure/drivers/opencode/models.ts",
+      "symbol": "clearOpencodeModelsCache",
+      "kind": "exported-state-mutator",
+      "category": "host-probe",
+      "reason": "Writes cache above (host-probe)."
+    },
+    {
+      "file": "packages/backend/src/modules/runtime-management/infrastructure/drivers/opencode/models.ts",
+      "symbol": "evictOpencodeModelsCache",
+      "kind": "exported-state-mutator",
+      "category": "host-probe",
+      "reason": "Writes cache above (host-probe)."
+    },
+    {
+      "file": "packages/backend/src/modules/runtime-management/infrastructure/drivers/opencode/models.ts",
+      "symbol": "listOpencodeModels",
+      "kind": "exported-state-mutator",
+      "category": "host-probe",
+      "reason": "Writes cache above (host-probe)."
+    },
+    {
+      "file": "packages/backend/src/modules/runtime-management/infrastructure/drivers/opencode/versionRegistry.ts",
+      "symbol": "recordOpencodeBinaryVersion",
+      "kind": "exported-state-mutator",
+      "category": "host-probe",
+      "reason": "Writes versions above (host-probe)."
     },
     {
       "file": "packages/backend/src/modules/runtime-management/infrastructure/drivers/opencode/versionRegistry.ts",
@@ -21,6 +287,69 @@
       "kind": "exported-state-mutator",
       "category": "host-probe",
       "reason": "Test reset of the per-path opencode binary version probe; the binary on disk is the same for every instance."
+    },
+    {
+      "file": "packages/backend/src/modules/runtime-management/infrastructure/drivers/opencode/versionRegistry.ts",
+      "symbol": "versions",
+      "kind": "module-instance",
+      "category": "host-probe",
+      "reason": "Probed version per opencode binary head token; the binary on disk is the same for every instance."
+    },
+    {
+      "file": "packages/backend/src/modules/runtime-management/infrastructure/runtimeProbeFence.ts",
+      "symbol": "runtimeProbeConfigFenceQueue",
+      "kind": "module-instance",
+      "category": "host-resource-lock",
+      "reason": "Serializes runtime config writes and probe receipts per config file path."
+    },
+    {
+      "file": "packages/backend/src/modules/runtime-management/infrastructure/runtimeProbeFence.ts",
+      "symbol": "withRuntimeProbeConfigFence",
+      "kind": "exported-state-mutator",
+      "category": "host-resource-lock",
+      "reason": "Writes runtimeProbeConfigFenceQueue above (host-resource-lock)."
+    },
+    {
+      "file": "packages/backend/src/modules/source-control/application/repositoryScopeAuthorization.ts",
+      "symbol": "createRepositoryScopeAuthorizationInTx",
+      "kind": "exported-state-mutator",
+      "category": "identity-keyed",
+      "reason": "Writes trustedRepositoryScopeAuthorizations above (identity-keyed)."
+    },
+    {
+      "file": "packages/backend/src/modules/source-control/application/repositoryScopeAuthorization.ts",
+      "symbol": "trustedRepositoryScopeAuthorizations",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Brand set of the repository scope authorizations this module mints (WeakSet); a structurally equal object that it did not mint is refused."
+    },
+    {
+      "file": "packages/backend/src/modules/source-control/composition.ts",
+      "symbol": "composeRepositoryTransportCredentials",
+      "kind": "exported-state-mutator",
+      "category": "identity-keyed",
+      "reason": "Writes repositoryTransportModules above (identity-keyed)."
+    },
+    {
+      "file": "packages/backend/src/modules/source-control/composition.ts",
+      "symbol": "repositoryTransportModules",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Transport credential modules per repository store and secret box, keyed by object identity (WeakMap); it goes with the key and no two keys share an entry."
+    },
+    {
+      "file": "packages/backend/src/modules/source-control/infrastructure/local/gitRepository.ts",
+      "symbol": "buildSalvageTree",
+      "kind": "exported-state-mutator",
+      "category": "unique-counter",
+      "reason": "Writes isoTmpIndexCounter above (unique-counter)."
+    },
+    {
+      "file": "packages/backend/src/modules/source-control/infrastructure/local/gitRepository.ts",
+      "symbol": "commonGitDirCache",
+      "kind": "module-instance",
+      "category": "external-cache",
+      "reason": "Common git directory per worktree path, read once from git; a path resolves the same way for every instance."
     },
     {
       "file": "packages/backend/src/modules/source-control/infrastructure/local/gitRepository.ts",
@@ -31,10 +360,31 @@
     },
     {
       "file": "packages/backend/src/modules/source-control/infrastructure/local/gitRepository.ts",
+      "symbol": "snapshotFullState",
+      "kind": "exported-state-mutator",
+      "category": "unique-counter",
+      "reason": "Writes isoTmpIndexCounter above (unique-counter)."
+    },
+    {
+      "file": "packages/backend/src/modules/source-control/infrastructure/local/gitRepository.ts",
       "symbol": "subsnapNonce",
       "kind": "top-level-let",
       "category": "unique-counter",
       "reason": "Process-unique nonce for snapshot pin refs."
+    },
+    {
+      "file": "packages/backend/src/modules/source-control/infrastructure/local/gitRepository.ts",
+      "symbol": "withWorktreeRegistryLock",
+      "kind": "exported-state-mutator",
+      "category": "host-resource-lock",
+      "reason": "Writes worktreeRegistryLocks above (host-resource-lock)."
+    },
+    {
+      "file": "packages/backend/src/modules/source-control/infrastructure/local/gitRepository.ts",
+      "symbol": "worktreeRegistryLocks",
+      "kind": "module-instance",
+      "category": "host-resource-lock",
+      "reason": "Serializes git worktree-registry writes per common git directory on this host."
     },
     {
       "file": "packages/backend/src/modules/source-control/infrastructure/local/gitSubmodule.ts",
@@ -42,6 +392,349 @@
       "kind": "top-level-let",
       "category": "unique-counter",
       "reason": "Process-unique sequence for temporary gitlink index paths (joined with the pid)."
+    },
+    {
+      "file": "packages/backend/src/modules/source-control/infrastructure/local/gitSubmodule.ts",
+      "symbol": "rewriteGitlinkInCommit",
+      "kind": "exported-state-mutator",
+      "category": "unique-counter",
+      "reason": "Writes gitlinkIdxCounter above (unique-counter)."
+    },
+    {
+      "file": "packages/backend/src/modules/source-control/infrastructure/local/repositoryMirrorCache.ts",
+      "symbol": "identityQueue",
+      "kind": "module-instance",
+      "category": "host-resource-lock",
+      "reason": "Serializes mirror identity adoption per repository URL hash."
+    },
+    {
+      "file": "packages/backend/src/modules/source-control/infrastructure/local/repositoryMirrorCache.ts",
+      "symbol": "urlQueue",
+      "kind": "module-instance",
+      "category": "host-resource-lock",
+      "reason": "Serializes fetches into one mirror directory per repository URL hash."
+    },
+    {
+      "file": "packages/backend/src/modules/source-control/infrastructure/repositoryUrlSealing.ts",
+      "symbol": "forgetVolatileRepoUrl",
+      "kind": "exported-state-mutator",
+      "category": "identity-keyed",
+      "reason": "Writes volatileRepoUrls above (identity-keyed)."
+    },
+    {
+      "file": "packages/backend/src/modules/source-control/infrastructure/repositoryUrlSealing.ts",
+      "symbol": "rememberVolatileRepoUrl",
+      "kind": "exported-state-mutator",
+      "category": "identity-keyed",
+      "reason": "Writes volatileRepoUrls above (identity-keyed)."
+    },
+    {
+      "file": "packages/backend/src/modules/source-control/infrastructure/repositoryUrlSealing.ts",
+      "symbol": "volatileRepoUrls",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Volatile repository URLs of a sealing scope, keyed by object identity (WeakMap); it goes with the key and no two keys share an entry."
+    },
+    {
+      "file": "packages/backend/src/modules/task-execution/application/sourceTerminationCapability.ts",
+      "symbol": "claims",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Claim behind a source termination capability, keyed by object identity (WeakMap); it goes with the key and no two keys share an entry."
+    },
+    {
+      "file": "packages/backend/src/modules/task-execution/application/sourceTerminationCapability.ts",
+      "symbol": "mintSourceTerminationEffectCapability",
+      "kind": "exported-state-mutator",
+      "category": "identity-keyed",
+      "reason": "Writes claims above (identity-keyed)."
+    },
+    {
+      "file": "packages/backend/src/modules/task-execution/application/taskExecutionContext.ts",
+      "symbol": "createTaskExecutionContext",
+      "kind": "exported-state-mutator",
+      "category": "identity-keyed",
+      "reason": "Writes trustedContexts above (identity-keyed)."
+    },
+    {
+      "file": "packages/backend/src/modules/task-execution/application/taskExecutionContext.ts",
+      "symbol": "trustedContexts",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Brand set of the task execution contexts this module mints (WeakSet); a structurally equal object that it did not mint is refused."
+    },
+    {
+      "file": "packages/backend/src/modules/task-execution/composition/executionWorkspaceBinding.ts",
+      "symbol": "sessions",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Execution workspace session of a task mechanics state, keyed by object identity (WeakMap); it goes with the key and no two keys share an entry."
+    },
+    {
+      "file": "packages/backend/src/modules/task-execution/composition/executionWorkspaceBinding.ts",
+      "symbol": "workspaceSessionFor",
+      "kind": "exported-state-mutator",
+      "category": "identity-keyed",
+      "reason": "Writes sessions above (identity-keyed)."
+    },
+    {
+      "file": "packages/backend/src/modules/task-execution/composition/nodeExecution.ts",
+      "symbol": "gateways",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Node execution gateway of a task mechanics state, keyed by object identity (WeakMap); it goes with the key and no two keys share an entry."
+    },
+    {
+      "file": "packages/backend/src/modules/task-execution/domain/ownership.ts",
+      "symbol": "claimAttachPermits",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Brand set of the claim attach permits this module mints (WeakSet); a structurally equal object that it did not mint is refused."
+    },
+    {
+      "file": "packages/backend/src/modules/task-execution/domain/ownership.ts",
+      "symbol": "createClaimAttachPermit",
+      "kind": "exported-state-mutator",
+      "category": "identity-keyed",
+      "reason": "Writes claimAttachPermits above (identity-keyed)."
+    },
+    {
+      "file": "packages/backend/src/modules/task-execution/domain/ownership.ts",
+      "symbol": "createExclusiveDaemonLockProof",
+      "kind": "exported-state-mutator",
+      "category": "identity-keyed",
+      "reason": "Writes daemonLockProofs above (identity-keyed)."
+    },
+    {
+      "file": "packages/backend/src/modules/task-execution/domain/ownership.ts",
+      "symbol": "createOwnedTaskTx",
+      "kind": "exported-state-mutator",
+      "category": "identity-keyed",
+      "reason": "Writes ownedTaskTransactions above (identity-keyed)."
+    },
+    {
+      "file": "packages/backend/src/modules/task-execution/domain/ownership.ts",
+      "symbol": "createOwnershipToken",
+      "kind": "exported-state-mutator",
+      "category": "identity-keyed",
+      "reason": "Writes ownershipTokens above (identity-keyed)."
+    },
+    {
+      "file": "packages/backend/src/modules/task-execution/domain/ownership.ts",
+      "symbol": "createTerminalMaintenanceClaim",
+      "kind": "exported-state-mutator",
+      "category": "identity-keyed",
+      "reason": "Writes maintenanceClaims above (identity-keyed)."
+    },
+    {
+      "file": "packages/backend/src/modules/task-execution/domain/ownership.ts",
+      "symbol": "createVerifiedOutcomeUnknownClosure",
+      "kind": "exported-state-mutator",
+      "category": "identity-keyed",
+      "reason": "Writes outcomeClosures above (identity-keyed)."
+    },
+    {
+      "file": "packages/backend/src/modules/task-execution/domain/ownership.ts",
+      "symbol": "createVerifiedStopProof",
+      "kind": "exported-state-mutator",
+      "category": "identity-keyed",
+      "reason": "Writes stopProofs above (identity-keyed)."
+    },
+    {
+      "file": "packages/backend/src/modules/task-execution/domain/ownership.ts",
+      "symbol": "createVerifiedTakeoverProof",
+      "kind": "exported-state-mutator",
+      "category": "identity-keyed",
+      "reason": "Writes takeoverProofs above (identity-keyed)."
+    },
+    {
+      "file": "packages/backend/src/modules/task-execution/domain/ownership.ts",
+      "symbol": "createWorkerIdentity",
+      "kind": "exported-state-mutator",
+      "category": "identity-keyed",
+      "reason": "Writes workerIdentities above (identity-keyed)."
+    },
+    {
+      "file": "packages/backend/src/modules/task-execution/domain/ownership.ts",
+      "symbol": "daemonLockProofs",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Brand set of the exclusive daemon lock proofs this module mints (WeakSet); a structurally equal object that it did not mint is refused."
+    },
+    {
+      "file": "packages/backend/src/modules/task-execution/domain/ownership.ts",
+      "symbol": "maintenanceClaims",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Brand set of the terminal maintenance claims this module mints (WeakSet); a structurally equal object that it did not mint is refused."
+    },
+    {
+      "file": "packages/backend/src/modules/task-execution/domain/ownership.ts",
+      "symbol": "outcomeClosures",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Brand set of the verified outcome-unknown closures this module mints (WeakSet); a structurally equal object that it did not mint is refused."
+    },
+    {
+      "file": "packages/backend/src/modules/task-execution/domain/ownership.ts",
+      "symbol": "ownedTaskTransactions",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Brand set of the owned task transactions this module mints (WeakSet); a structurally equal object that it did not mint is refused."
+    },
+    {
+      "file": "packages/backend/src/modules/task-execution/domain/ownership.ts",
+      "symbol": "ownershipTokens",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Brand set of the ownership tokens this module mints (WeakSet); a structurally equal object that it did not mint is refused."
+    },
+    {
+      "file": "packages/backend/src/modules/task-execution/domain/ownership.ts",
+      "symbol": "stopProofs",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Brand set of the verified stop proofs this module mints (WeakSet); a structurally equal object that it did not mint is refused."
+    },
+    {
+      "file": "packages/backend/src/modules/task-execution/domain/ownership.ts",
+      "symbol": "takeoverProofs",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Brand set of the verified takeover proofs this module mints (WeakSet); a structurally equal object that it did not mint is refused."
+    },
+    {
+      "file": "packages/backend/src/modules/task-execution/domain/ownership.ts",
+      "symbol": "workerIdentities",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Brand set of the worker identities this module mints (WeakSet); a structurally equal object that it did not mint is refused."
+    },
+    {
+      "file": "packages/backend/src/modules/task-execution/infrastructure/humanGateTaskParticipants.ts",
+      "symbol": "createHumanGateNodeRunMintParticipantInTx",
+      "kind": "exported-state-mutator",
+      "category": "identity-keyed",
+      "reason": "Writes mintParticipants above (identity-keyed)."
+    },
+    {
+      "file": "packages/backend/src/modules/task-execution/infrastructure/humanGateTaskParticipants.ts",
+      "symbol": "createHumanGateNodeRunStateParticipantInTx",
+      "kind": "exported-state-mutator",
+      "category": "identity-keyed",
+      "reason": "Writes transactions above (identity-keyed)."
+    },
+    {
+      "file": "packages/backend/src/modules/task-execution/infrastructure/humanGateTaskParticipants.ts",
+      "symbol": "createHumanGateTaskTransitionParticipantInTx",
+      "kind": "exported-state-mutator",
+      "category": "identity-keyed",
+      "reason": "Writes transactions above (identity-keyed)."
+    },
+    {
+      "file": "packages/backend/src/modules/task-execution/infrastructure/humanGateTaskParticipants.ts",
+      "symbol": "createTaskDecisionParticipantInTx",
+      "kind": "exported-state-mutator",
+      "category": "identity-keyed",
+      "reason": "Writes transactions above (identity-keyed)."
+    },
+    {
+      "file": "packages/backend/src/modules/task-execution/infrastructure/humanGateTaskParticipants.ts",
+      "symbol": "createTaskNodeStatusEventsParticipantInTx",
+      "kind": "exported-state-mutator",
+      "category": "identity-keyed",
+      "reason": "Writes transactions above (identity-keyed)."
+    },
+    {
+      "file": "packages/backend/src/modules/task-execution/infrastructure/humanGateTaskParticipants.ts",
+      "symbol": "mintParticipants",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Node-run mint participant bound to a human-gate participant, keyed by object identity (WeakMap); it goes with the key and no two keys share an entry."
+    },
+    {
+      "file": "packages/backend/src/modules/task-execution/infrastructure/humanGateTaskParticipants.ts",
+      "symbol": "transactions",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Transaction bound to a human-gate participant, keyed by object identity (WeakMap); it goes with the key and no two keys share an entry."
+    },
+    {
+      "file": "packages/backend/src/modules/task-execution/infrastructure/isolationWorkspaceView.ts",
+      "symbol": "conflicts",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Conflict view of an isolation workspace result, keyed by object identity (WeakMap); it goes with the key and no two keys share an entry."
+    },
+    {
+      "file": "packages/backend/src/modules/task-execution/infrastructure/isolationWorkspaceView.ts",
+      "symbol": "workspaces",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Workspace record of an isolation handle, keyed by object identity (WeakMap); it goes with the key and no two keys share an entry."
+    },
+    {
+      "file": "packages/backend/src/modules/task-execution/infrastructure/isolationWorkspaceView.ts",
+      "symbol": "workspaceView",
+      "kind": "exported-state-mutator",
+      "category": "identity-keyed",
+      "reason": "Writes workspaces above (identity-keyed)."
+    },
+    {
+      "file": "packages/backend/src/modules/task-execution/infrastructure/migration/oracle/rows.ts",
+      "symbol": "labelIndexes",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Label index of an oracle row set, keyed by object identity (WeakMap); it goes with the key and no two keys share an entry."
+    },
+    {
+      "file": "packages/backend/src/modules/task-execution/infrastructure/migration/oracle/rows.ts",
+      "symbol": "oracleRunRef",
+      "kind": "exported-state-mutator",
+      "category": "identity-keyed",
+      "reason": "Writes refSources above (identity-keyed)."
+    },
+    {
+      "file": "packages/backend/src/modules/task-execution/infrastructure/migration/oracle/rows.ts",
+      "symbol": "refSources",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Source row behind an oracle run reference, keyed by object identity (WeakMap); it goes with the key and no two keys share an entry."
+    },
+    {
+      "file": "packages/backend/src/modules/task-execution/infrastructure/migration/oracle/supersession.ts",
+      "symbol": "indexes",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Superseded run ids of an oracle row set, keyed by object identity (WeakMap); it goes with the key and no two keys share an entry."
+    },
+    {
+      "file": "packages/backend/src/modules/task-execution/infrastructure/migration/oracle/supersession.ts",
+      "symbol": "supersededRunIds",
+      "kind": "exported-state-mutator",
+      "category": "identity-keyed",
+      "reason": "Writes indexes above (identity-keyed)."
+    },
+    {
+      "file": "packages/backend/src/modules/task-execution/infrastructure/taskRouteOperations.ts",
+      "symbol": "taskListFlights",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Task list single-flight coalescer of a database handle, keyed by object identity (WeakMap); it goes with the key and no two keys share an entry."
+    },
+    {
+      "file": "packages/backend/src/modules/task-execution/infrastructure/workgroupCommitQueue.ts",
+      "symbol": "queues",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Workgroup commit queue of a database handle, keyed by object identity (WeakMap); it goes with the key and no two keys share an entry."
+    },
+    {
+      "file": "packages/backend/src/modules/task-execution/infrastructure/workgroupCommitQueue.ts",
+      "symbol": "runWorkgroupCommit",
+      "kind": "exported-state-mutator",
+      "category": "identity-keyed",
+      "reason": "Writes queues above (identity-keyed)."
     },
     {
       "file": "packages/backend/src/modules/workspace-insight/engine/lang/grammars.ts",
@@ -58,6 +751,20 @@
       "reason": "Resolved location of the tree-sitter runtime WASM; fixed for the life of the binary."
     },
     {
+      "file": "packages/backend/src/modules/workspace-insight/engine/lang/grammars.ts",
+      "symbol": "grammarsDir",
+      "kind": "exported-state-mutator",
+      "category": "runtime-initialisation",
+      "reason": "Writes _grammarsDir above (runtime-initialisation)."
+    },
+    {
+      "file": "packages/backend/src/modules/workspace-insight/engine/lang/grammars.ts",
+      "symbol": "runtimeWasmPath",
+      "kind": "exported-state-mutator",
+      "category": "runtime-initialisation",
+      "reason": "Writes _runtimeWasm above (runtime-initialisation)."
+    },
+    {
       "file": "packages/backend/src/modules/workspace-insight/engine/lang/parser.ts",
       "symbol": "_initPromise",
       "kind": "top-level-let",
@@ -65,11 +772,116 @@
       "reason": "The tree-sitter runtime initialises once per process (Parser.init)."
     },
     {
+      "file": "packages/backend/src/modules/workspace-insight/engine/lang/parser.ts",
+      "symbol": "_languages",
+      "kind": "module-instance",
+      "category": "runtime-initialisation",
+      "reason": "Loaded tree-sitter languages per grammar file; fixed for the life of the binary."
+    },
+    {
+      "file": "packages/backend/src/modules/workspace-insight/engine/lang/parser.ts",
+      "symbol": "loadLanguage",
+      "kind": "exported-state-mutator",
+      "category": "runtime-initialisation",
+      "reason": "Writes _languages above (runtime-initialisation)."
+    },
+    {
+      "file": "packages/backend/src/platform/configuration/fileConfiguration.ts",
+      "symbol": "invalidateReadConfigCache",
+      "kind": "exported-state-mutator",
+      "category": "external-cache",
+      "reason": "Writes readConfigCache above (external-cache)."
+    },
+    {
+      "file": "packages/backend/src/platform/configuration/fileConfiguration.ts",
+      "symbol": "readConfig",
+      "kind": "exported-state-mutator",
+      "category": "external-cache",
+      "reason": "Writes readConfigCache above (external-cache)."
+    },
+    {
+      "file": "packages/backend/src/platform/configuration/fileConfiguration.ts",
+      "symbol": "readConfigCache",
+      "kind": "module-instance",
+      "category": "external-cache",
+      "reason": "Parsed config file per path, validated by mtime and size; in-process writers invalidate it."
+    },
+    {
+      "file": "packages/backend/src/platform/content/inventory/databaseTrees.ts",
+      "symbol": "indexes",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Inventory index of a frozen source handle, keyed by object identity (WeakMap); it goes with the key and no two keys share an entry."
+    },
+    {
+      "file": "packages/backend/src/platform/content/inventory/databaseTrees.ts",
+      "symbol": "readInventorySource",
+      "kind": "exported-state-mutator",
+      "category": "identity-keyed",
+      "reason": "Writes indexes above (identity-keyed)."
+    },
+    {
+      "file": "packages/backend/src/platform/execution/local/process.ts",
+      "symbol": "adoptSpawnedProcessTree",
+      "kind": "exported-state-mutator",
+      "category": "process-registry",
+      "reason": "Writes ownedTrees above (process-registry)."
+    },
+    {
+      "file": "packages/backend/src/platform/execution/local/process.ts",
+      "symbol": "ownedTrees",
+      "kind": "module-instance",
+      "category": "process-registry",
+      "reason": "Process trees this process spawned and adopted, by pid; the OS process table is per process."
+    },
+    {
       "file": "packages/backend/src/platform/execution/local/process.ts",
       "symbol": "ownershipDegradationWarned",
       "kind": "top-level-let",
       "category": "warn-once",
       "reason": "The process-ownership degradation warning is logged once per process."
+    },
+    {
+      "file": "packages/backend/src/platform/execution/local/process.ts",
+      "symbol": "releaseProcessTreeOwnership",
+      "kind": "exported-state-mutator",
+      "category": "process-registry",
+      "reason": "Writes ownedTrees above (process-registry)."
+    },
+    {
+      "file": "packages/backend/src/platform/execution/local/win32Acl.ts",
+      "symbol": "__resetUserSidCacheForTests",
+      "kind": "exported-state-mutator",
+      "category": "host-probe",
+      "reason": "Writes cachedUserSid above (host-probe)."
+    },
+    {
+      "file": "packages/backend/src/platform/execution/local/win32Acl.ts",
+      "symbol": "cachedUserSid",
+      "kind": "top-level-let",
+      "category": "host-probe",
+      "reason": "The SID of the Windows user this process runs as."
+    },
+    {
+      "file": "packages/backend/src/platform/execution/local/win32Acl.ts",
+      "symbol": "getCurrentUserSid",
+      "kind": "exported-state-mutator",
+      "category": "host-probe",
+      "reason": "Writes cachedUserSid above (host-probe)."
+    },
+    {
+      "file": "packages/backend/src/platform/execution/local/win32Acl.ts",
+      "symbol": "getCurrentUserSidSync",
+      "kind": "exported-state-mutator",
+      "category": "host-probe",
+      "reason": "Writes cachedUserSid above (host-probe)."
+    },
+    {
+      "file": "packages/backend/src/platform/execution/local/win32Acl.ts",
+      "symbol": "sinkCounter",
+      "kind": "top-level-let",
+      "category": "unique-counter",
+      "reason": "Process-unique sequence for temporary output files."
     },
     {
       "file": "packages/backend/src/platform/execution/local/windowsJobObject.ts",
@@ -84,6 +896,48 @@
       "kind": "exported-state-mutator",
       "category": "host-probe",
       "reason": "Test reset of the kernel32 handle above."
+    },
+    {
+      "file": "packages/backend/src/platform/health/recoveryCounters.ts",
+      "symbol": "__resetRecoveryCountersForTest",
+      "kind": "exported-state-mutator",
+      "category": "process-gauge",
+      "reason": "Writes counters above (process-gauge)."
+    },
+    {
+      "file": "packages/backend/src/platform/health/recoveryCounters.ts",
+      "symbol": "bumpRecoveryCounter",
+      "kind": "exported-state-mutator",
+      "category": "process-gauge",
+      "reason": "Writes counters above (process-gauge)."
+    },
+    {
+      "file": "packages/backend/src/platform/health/recoveryCounters.ts",
+      "symbol": "counters",
+      "kind": "module-instance",
+      "category": "process-gauge",
+      "reason": "Since-boot recovery counters /health reports; they reset on restart by design."
+    },
+    {
+      "file": "packages/backend/src/platform/http/deleteSnapshot.ts",
+      "symbol": "captureDeleteSnapshot",
+      "kind": "exported-state-mutator",
+      "category": "identity-keyed",
+      "reason": "Writes pendingSnapshots above (identity-keyed)."
+    },
+    {
+      "file": "packages/backend/src/platform/http/deleteSnapshot.ts",
+      "symbol": "pendingSnapshots",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Deleted-row snapshot of a request context, taken and read by the same request, keyed by object identity (WeakMap); it goes with the key and no two keys share an entry."
+    },
+    {
+      "file": "packages/backend/src/platform/http/deleteSnapshot.ts",
+      "symbol": "takeDeleteSnapshot",
+      "kind": "exported-state-mutator",
+      "category": "identity-keyed",
+      "reason": "Writes pendingSnapshots above (identity-keyed)."
     },
     {
       "file": "packages/backend/src/platform/logging/logger.ts",
@@ -108,10 +962,31 @@
     },
     {
       "file": "packages/backend/src/platform/logging/logger.ts",
+      "symbol": "state",
+      "kind": "module-instance",
+      "category": "process-output",
+      "reason": "The process log level, file and format; hundreds of createLogger call sites read it."
+    },
+    {
+      "file": "packages/backend/src/platform/logging/logger.ts",
       "symbol": "stdoutWriter",
       "kind": "top-level-let",
       "category": "process-output",
       "reason": "The process stdout writer; hundreds of createLogger call sites bind at module evaluation."
+    },
+    {
+      "file": "packages/backend/src/platform/operations/boundOperationInvoker.ts",
+      "symbol": "BY_APP",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Bound operation handlers of a Hono application, keyed by object identity (WeakMap); it goes with the key and no two keys share an entry."
+    },
+    {
+      "file": "packages/backend/src/platform/operations/boundOperationInvoker.ts",
+      "symbol": "MIDDLEWARE_BY_APP",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Bound operation middleware of a Hono application, keyed by object identity (WeakMap); it goes with the key and no two keys share an entry."
     },
     {
       "file": "packages/backend/src/platform/persistence/archive.ts",
@@ -122,10 +997,31 @@
     },
     {
       "file": "packages/backend/src/platform/persistence/archive.ts",
+      "symbol": "tarAvailable",
+      "kind": "exported-state-mutator",
+      "category": "host-probe",
+      "reason": "Writes tarProbe above (host-probe)."
+    },
+    {
+      "file": "packages/backend/src/platform/persistence/archive.ts",
       "symbol": "tarProbe",
       "kind": "top-level-let",
       "category": "host-probe",
       "reason": "Whether this host has a usable tar binary."
+    },
+    {
+      "file": "packages/backend/src/platform/persistence/capabilities.ts",
+      "symbol": "createPostgresqlCapabilities",
+      "kind": "exported-state-mutator",
+      "category": "immutable-memo",
+      "reason": "Writes postgresqlCapabilities above (immutable-memo)."
+    },
+    {
+      "file": "packages/backend/src/platform/persistence/capabilities.ts",
+      "symbol": "createSqliteCapabilities",
+      "kind": "exported-state-mutator",
+      "category": "immutable-memo",
+      "reason": "Writes sqliteCapabilities above (immutable-memo)."
     },
     {
       "file": "packages/backend/src/platform/persistence/capabilities.ts",
@@ -142,6 +1038,160 @@
       "reason": "The frozen SQLite engine capability table, built once on first use."
     },
     {
+      "file": "packages/backend/src/platform/persistence/databaseTransaction.ts",
+      "symbol": "databaseSessionFor",
+      "kind": "exported-state-mutator",
+      "category": "identity-keyed",
+      "reason": "Writes sessions above (identity-keyed)."
+    },
+    {
+      "file": "packages/backend/src/platform/persistence/databaseTransaction.ts",
+      "symbol": "sessions",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Database session of a client, keyed by object identity (WeakMap); it goes with the key and no two keys share an entry."
+    },
+    {
+      "file": "packages/backend/src/platform/persistence/logicalDatabaseArtifact.ts",
+      "symbol": "chunksVerifiedByConstruction",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Brand set of the logical table chunks this module mints (WeakSet); a structurally equal object that it did not mint is refused."
+    },
+    {
+      "file": "packages/backend/src/platform/persistence/logicalDatabaseArtifact.ts",
+      "symbol": "createLogicalTableChunk",
+      "kind": "exported-state-mutator",
+      "category": "identity-keyed",
+      "reason": "Writes chunksVerifiedByConstruction above (identity-keyed)."
+    },
+    {
+      "file": "packages/backend/src/platform/persistence/migration/artifactDirectoryCache.ts",
+      "symbol": "cachedSourceFilesDigest",
+      "kind": "exported-state-mutator",
+      "category": "external-cache",
+      "reason": "Writes digests above (external-cache)."
+    },
+    {
+      "file": "packages/backend/src/platform/persistence/migration/artifactDirectoryCache.ts",
+      "symbol": "cachedVerifiedArtifactSource",
+      "kind": "exported-state-mutator",
+      "category": "external-cache",
+      "reason": "Writes verified above (external-cache)."
+    },
+    {
+      "file": "packages/backend/src/platform/persistence/migration/artifactDirectoryCache.ts",
+      "symbol": "digests",
+      "kind": "module-instance",
+      "category": "external-cache",
+      "reason": "Digest per artifact directory, validated by a file-listing signature."
+    },
+    {
+      "file": "packages/backend/src/platform/persistence/migration/artifactDirectoryCache.ts",
+      "symbol": "verified",
+      "kind": "module-instance",
+      "category": "external-cache",
+      "reason": "Verified artifact source per directory, validated by a file-listing signature."
+    },
+    {
+      "file": "packages/backend/src/platform/persistence/migration/conversion/receipts.ts",
+      "symbol": "collected",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Brand set of the unit collector outputs this module mints (WeakSet); a structurally equal object that it did not mint is refused."
+    },
+    {
+      "file": "packages/backend/src/platform/persistence/migration/conversion/receipts.ts",
+      "symbol": "createUnitCollector",
+      "kind": "exported-state-mutator",
+      "category": "identity-keyed",
+      "reason": "Writes collected above (identity-keyed)."
+    },
+    {
+      "file": "packages/backend/src/platform/persistence/migration/epoch1/bundle.ts",
+      "symbol": "histories",
+      "kind": "module-instance",
+      "category": "immutable-memo",
+      "reason": "The frozen epoch-1 history per chain digest (content-addressed)."
+    },
+    {
+      "file": "packages/backend/src/platform/persistence/migration/epoch1/bundle.ts",
+      "symbol": "loadFrozenEpoch1History",
+      "kind": "exported-state-mutator",
+      "category": "immutable-memo",
+      "reason": "Writes histories above (immutable-memo)."
+    },
+    {
+      "file": "packages/backend/src/platform/persistence/migration/freeze/sourceAccess.ts",
+      "symbol": "activeRoots",
+      "kind": "module-instance",
+      "category": "host-resource-lock",
+      "reason": "Work roots of open source accesses; a second open of the same directory is refused."
+    },
+    {
+      "file": "packages/backend/src/platform/persistence/migration/freeze/sourceAccess.ts",
+      "symbol": "details",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Details of a frozen source handle, keyed by object identity (WeakMap); it goes with the key and no two keys share an entry."
+    },
+    {
+      "file": "packages/backend/src/platform/persistence/migration/freeze/sourceManifest.ts",
+      "symbol": "loadOperationSourceManifest",
+      "kind": "exported-state-mutator",
+      "category": "immutable-memo",
+      "reason": "Writes referenceCatalogMemoryCache above (immutable-memo)."
+    },
+    {
+      "file": "packages/backend/src/platform/persistence/migration/freeze/sourceManifest.ts",
+      "symbol": "parseAndVerifyReferenceCatalogs",
+      "kind": "exported-state-mutator",
+      "category": "identity-keyed",
+      "reason": "Writes referenceCatalogSerializedCache above (identity-keyed)."
+    },
+    {
+      "file": "packages/backend/src/platform/persistence/migration/freeze/sourceManifest.ts",
+      "symbol": "referenceCatalogMemoryCache",
+      "kind": "module-instance",
+      "category": "immutable-memo",
+      "reason": "Compiled reference catalogs per chain digest and server major (content-addressed)."
+    },
+    {
+      "file": "packages/backend/src/platform/persistence/migration/freeze/sourceManifest.ts",
+      "symbol": "referenceCatalogSerializedCache",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Serialized bytes of a reference catalog object, keyed by object identity (WeakMap); it goes with the key and no two keys share an entry."
+    },
+    {
+      "file": "packages/backend/src/platform/persistence/migration/freeze/sourceManifest.ts",
+      "symbol": "serializeReferenceCatalogs",
+      "kind": "exported-state-mutator",
+      "category": "identity-keyed",
+      "reason": "Writes referenceCatalogSerializedCache above (identity-keyed)."
+    },
+    {
+      "file": "packages/backend/src/platform/persistence/migration/legacy/logicalDatabaseArtifact.ts",
+      "symbol": "chunksVerifiedByConstruction",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Brand set of the legacy logical table chunks this module mints (WeakSet); a structurally equal object that it did not mint is refused."
+    },
+    {
+      "file": "packages/backend/src/platform/persistence/migration/legacy/logicalDatabaseArtifact.ts",
+      "symbol": "createLogicalTableChunk",
+      "kind": "exported-state-mutator",
+      "category": "identity-keyed",
+      "reason": "Writes chunksVerifiedByConstruction above (identity-keyed)."
+    },
+    {
+      "file": "packages/backend/src/platform/persistence/migration/legacy/postgresqlMigrationHistory.ts",
+      "symbol": "loadPostgresqlMigrationHistory",
+      "kind": "exported-state-mutator",
+      "category": "immutable-memo",
+      "reason": "Writes runtimeHeadContract, runtimeHistory above (immutable-memo)."
+    },
+    {
       "file": "packages/backend/src/platform/persistence/migration/legacy/postgresqlMigrationHistory.ts",
       "symbol": "runtimeHeadContract",
       "kind": "top-level-let",
@@ -154,6 +1204,27 @@
       "kind": "top-level-let",
       "category": "immutable-memo",
       "reason": "The migration history embedded in the binary; validating it costs about two seconds of CPU, so one copy per process."
+    },
+    {
+      "file": "packages/backend/src/platform/persistence/migration/supportedSources.ts",
+      "symbol": "sqliteCatalogs",
+      "kind": "module-instance",
+      "category": "immutable-memo",
+      "reason": "Supported SQLite source contracts per chain digest (content-addressed)."
+    },
+    {
+      "file": "packages/backend/src/platform/persistence/postgresqlDatabaseClient.ts",
+      "symbol": "createPostgresqlDatabaseClient",
+      "kind": "exported-state-mutator",
+      "category": "identity-keyed",
+      "reason": "Writes markedGenerations above (identity-keyed)."
+    },
+    {
+      "file": "packages/backend/src/platform/persistence/postgresqlDatabaseClient.ts",
+      "symbol": "markedGenerations",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Generation write marker of a frozen PostgreSQL runtime (RFC-546 reset hook state), keyed by object identity (WeakMap); it goes with the key and no two keys share an entry."
     },
     {
       "file": "packages/backend/src/platform/persistence/postgresqlDatabaseClient.ts",
@@ -170,11 +1241,172 @@
       "reason": "Active only during one synchronous replay and restored afterwards; output is byte-identical to the uncached path."
     },
     {
+      "file": "packages/backend/src/platform/persistence/schema/canonical.ts",
+      "symbol": "canonicalSchemaJson",
+      "kind": "exported-state-mutator",
+      "category": "dynamic-scope-cache",
+      "reason": "Writes activeFragments above (dynamic-scope-cache)."
+    },
+    {
+      "file": "packages/backend/src/platform/persistence/schema/canonical.ts",
+      "symbol": "plainKeyOrders",
+      "kind": "module-instance",
+      "category": "immutable-memo",
+      "reason": "Sorted key order per key signature, bounded; the output is byte-identical to the uncached path."
+    },
+    {
+      "file": "packages/backend/src/platform/persistence/schema/canonical.ts",
+      "symbol": "withCanonicalFragmentCache",
+      "kind": "exported-state-mutator",
+      "category": "dynamic-scope-cache",
+      "reason": "Writes activeFragments above (dynamic-scope-cache)."
+    },
+    {
+      "file": "packages/backend/src/platform/persistence/schema/drizzle.ts",
+      "symbol": "cache",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Drizzle materialization of a table definition, keyed by object identity (WeakMap); it goes with the key and no two keys share an entry."
+    },
+    {
+      "file": "packages/backend/src/platform/persistence/schema/drizzle.ts",
+      "symbol": "materializeDrizzle",
+      "kind": "exported-state-mutator",
+      "category": "identity-keyed",
+      "reason": "Writes cache, targetCache above (identity-keyed)."
+    },
+    {
+      "file": "packages/backend/src/platform/persistence/schema/drizzle.ts",
+      "symbol": "targetCache",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Target-epoch Drizzle materialization of a table definition, keyed by object identity (WeakMap); it goes with the key and no two keys share an entry."
+    },
+    {
+      "file": "packages/backend/src/platform/persistence/schema/dsl.ts",
+      "symbol": "implicitIndexNulls",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Brand set of the indexes with implicit null handling this module mints (WeakSet); a structurally equal object that it did not mint is refused."
+    },
+    {
+      "file": "packages/backend/src/platform/persistence/schema/dsl.ts",
+      "symbol": "index",
+      "kind": "exported-state-mutator",
+      "category": "identity-keyed",
+      "reason": "Writes implicitIndexNulls above (identity-keyed)."
+    },
+    {
+      "file": "packages/backend/src/platform/persistence/schema/history/admission.ts",
+      "symbol": "admitSqliteHistorySync",
+      "kind": "exported-state-mutator",
+      "category": "immutable-memo",
+      "reason": "Writes sqliteCatalogs above (immutable-memo)."
+    },
+    {
+      "file": "packages/backend/src/platform/persistence/schema/history/admission.ts",
+      "symbol": "sqliteCatalogs",
+      "kind": "module-instance",
+      "category": "immutable-memo",
+      "reason": "Collected SQLite history catalogs per reference key (content-addressed)."
+    },
+    {
+      "file": "packages/backend/src/platform/persistence/schema/history/dispositionArchive.ts",
+      "symbol": "initializeDispositionArchives",
+      "kind": "exported-state-mutator",
+      "category": "identity-keyed",
+      "reason": "Writes runtimeArchives above (identity-keyed)."
+    },
+    {
+      "file": "packages/backend/src/platform/persistence/schema/history/dispositionArchive.ts",
+      "symbol": "readDispositionArchives",
+      "kind": "exported-state-mutator",
+      "category": "identity-keyed",
+      "reason": "Writes runtimeArchives above (identity-keyed)."
+    },
+    {
+      "file": "packages/backend/src/platform/persistence/schema/history/dispositionArchive.ts",
+      "symbol": "runtimeArchives",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Disposition archives of a database runtime, keyed by object identity (WeakMap); it goes with the key and no two keys share an entry."
+    },
+    {
       "file": "packages/backend/src/platform/persistence/sessionTables.ts",
       "symbol": "bindDatabaseHandle",
       "kind": "exported-state-mutator",
       "category": "identity-keyed",
       "reason": "RFC-395 T18 X1: frozen handles and clients also carry a context, which only an identity table can hold (RFC-543)."
+    },
+    {
+      "file": "packages/backend/src/platform/persistence/sessionTables.ts",
+      "symbol": "contexts",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Context of a frozen database handle or client (RFC-395 T18 X1, RFC-543), keyed by object identity (WeakMap); it goes with the key and no two keys share an entry."
+    },
+    {
+      "file": "packages/backend/src/platform/persistence/sessionTables.ts",
+      "symbol": "inheritDatabaseHandle",
+      "kind": "exported-state-mutator",
+      "category": "identity-keyed",
+      "reason": "Writes contexts above (identity-keyed)."
+    },
+    {
+      "file": "packages/backend/src/platform/persistence/sqlite/baseline.ts",
+      "symbol": "serializeSqliteBaseline",
+      "kind": "exported-state-mutator",
+      "category": "identity-keyed",
+      "reason": "Writes snapshots above (identity-keyed)."
+    },
+    {
+      "file": "packages/backend/src/platform/persistence/sqlite/baseline.ts",
+      "symbol": "snapshots",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Serialized SQLite baseline of a schema head object, keyed by object identity (WeakMap); it goes with the key and no two keys share an entry."
+    },
+    {
+      "file": "packages/backend/src/platform/persistence/sqliteGenerationFence.ts",
+      "symbol": "guarded",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Generation write guard of a SQLite database, keyed by object identity (WeakMap); it goes with the key and no two keys share an entry."
+    },
+    {
+      "file": "packages/backend/src/platform/persistence/sqliteGenerationFence.ts",
+      "symbol": "guardSqliteGenerationWrites",
+      "kind": "exported-state-mutator",
+      "category": "identity-keyed",
+      "reason": "Writes guarded above (identity-keyed)."
+    },
+    {
+      "file": "packages/backend/src/platform/persistence/writerLease.ts",
+      "symbol": "acquireWriterLeaseWithStatus",
+      "kind": "exported-state-mutator",
+      "category": "identity-keyed",
+      "reason": "Writes activeCounts, chains above (identity-keyed)."
+    },
+    {
+      "file": "packages/backend/src/platform/persistence/writerLease.ts",
+      "symbol": "activeCounts",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Active writer lease count of a database client, keyed by object identity (WeakMap); it goes with the key and no two keys share an entry."
+    },
+    {
+      "file": "packages/backend/src/platform/persistence/writerLease.ts",
+      "symbol": "chains",
+      "kind": "module-instance",
+      "category": "identity-keyed",
+      "reason": "Writer lease queue tail of a database client, keyed by object identity (WeakMap); it goes with the key and no two keys share an entry."
+    },
+    {
+      "file": "packages/backend/src/platform/workspace/local/gitVersion.ts",
+      "symbol": "__setCachedGitCapabilitiesForTesting",
+      "kind": "exported-state-mutator",
+      "category": "host-probe",
+      "reason": "Writes cached above (host-probe)."
     },
     {
       "file": "packages/backend/src/platform/workspace/local/gitVersion.ts",
@@ -184,19 +1416,269 @@
       "reason": "The version and capabilities of the host git binary."
     },
     {
-      "file": "packages/backend/src/platform/execution/local/win32Acl.ts",
-      "symbol": "cachedUserSid",
-      "kind": "top-level-let",
+      "file": "packages/backend/src/platform/workspace/local/gitVersion.ts",
+      "symbol": "detectGitCapabilities",
+      "kind": "exported-state-mutator",
       "category": "host-probe",
-      "reason": "The SID of the Windows user this process runs as."
-    },
-    {
-      "file": "packages/backend/src/platform/execution/local/win32Acl.ts",
-      "symbol": "sinkCounter",
-      "kind": "top-level-let",
-      "category": "unique-counter",
-      "reason": "Process-unique sequence for temporary output files."
+      "reason": "Writes cached above (host-probe)."
     }
   ],
-  "pending": []
+  "pending": [
+    {
+      "file": "packages/backend/src/modules/collaboration/infrastructure/clarifyFollowupActivity.ts",
+      "symbol": "active",
+      "kind": "module-instance",
+      "family": "collaboration-followup",
+      "reason": "In-flight clarify follow-up generations by node run; live service state of one application.",
+      "removeWhen": "RFC-294 S20（collaboration）"
+    },
+    {
+      "file": "packages/backend/src/modules/collaboration/infrastructure/clarifyFollowupActivity.ts",
+      "symbol": "clarifyFollowupActivity",
+      "kind": "exported-state-mutator",
+      "family": "collaboration-followup",
+      "reason": "Writes active above; moves with that state.",
+      "removeWhen": "RFC-294 S20（collaboration）"
+    },
+    {
+      "file": "packages/backend/src/modules/identity-access/infrastructure/oidc/flow.ts",
+      "symbol": "clearPendingFlows",
+      "kind": "exported-state-mutator",
+      "family": "identity-login-flows",
+      "reason": "Writes pending above; moves with that state.",
+      "removeWhen": "RFC-294 S20（identity-access）"
+    },
+    {
+      "file": "packages/backend/src/modules/identity-access/infrastructure/oidc/flow.ts",
+      "symbol": "consumeFlow",
+      "kind": "exported-state-mutator",
+      "family": "identity-login-flows",
+      "reason": "Writes pending above; moves with that state.",
+      "removeWhen": "RFC-294 S20（identity-access）"
+    },
+    {
+      "file": "packages/backend/src/modules/identity-access/infrastructure/oidc/flow.ts",
+      "symbol": "pending",
+      "kind": "module-instance",
+      "family": "identity-login-flows",
+      "reason": "Login flows started and not yet consumed, by state parameter; live service state of one application.",
+      "removeWhen": "RFC-294 S20（identity-access）"
+    },
+    {
+      "file": "packages/backend/src/modules/identity-access/infrastructure/oidc/flow.ts",
+      "symbol": "startFlow",
+      "kind": "exported-state-mutator",
+      "family": "identity-login-flows",
+      "reason": "Writes pending above; moves with that state.",
+      "removeWhen": "RFC-294 S20（identity-access）"
+    },
+    {
+      "file": "packages/backend/src/modules/identity-access/infrastructure/oidc/flow.ts",
+      "symbol": "sweepExpiredFlows",
+      "kind": "exported-state-mutator",
+      "family": "identity-login-flows",
+      "reason": "Writes pending above; moves with that state.",
+      "removeWhen": "RFC-294 S20（identity-access）"
+    },
+    {
+      "file": "packages/backend/src/modules/intent/application/turnEngine.ts",
+      "symbol": "abortIntentTurn",
+      "kind": "exported-state-mutator",
+      "family": "intent-turns",
+      "reason": "Writes liveTurnAborts above; moves with that state.",
+      "removeWhen": "RFC-294 S20（intent）"
+    },
+    {
+      "file": "packages/backend/src/modules/intent/application/turnEngine.ts",
+      "symbol": "intentSem",
+      "kind": "module-instance",
+      "family": "intent-turns",
+      "reason": "Concurrency limit of intent turns (a Semaphore); live service state of one application.",
+      "removeWhen": "RFC-294 S20（intent）"
+    },
+    {
+      "file": "packages/backend/src/modules/intent/application/turnEngine.ts",
+      "symbol": "liveTurnAborts",
+      "kind": "module-instance",
+      "family": "intent-turns",
+      "reason": "Abort controllers of running intent turns by session; live service state of one application.",
+      "removeWhen": "RFC-294 S20（intent）"
+    },
+    {
+      "file": "packages/backend/src/modules/intent/application/turnEngine.ts",
+      "symbol": "runIntentTurn",
+      "kind": "exported-state-mutator",
+      "family": "intent-turns",
+      "reason": "Writes intentSem, liveTurnAborts above; moves with that state.",
+      "removeWhen": "RFC-294 S20（intent）"
+    },
+    {
+      "file": "packages/backend/src/modules/intent/application/turnEngine.ts",
+      "symbol": "settleReservedIntentTurnStartFailure",
+      "kind": "exported-state-mutator",
+      "family": "intent-turns",
+      "reason": "Writes liveTurnAborts above; moves with that state.",
+      "removeWhen": "RFC-294 S20（intent）"
+    },
+    {
+      "file": "packages/backend/src/modules/intent/infrastructure/intentApplyEngine.ts",
+      "symbol": "__withSessionApplyLockForTests",
+      "kind": "exported-state-mutator",
+      "family": "intent-turns",
+      "reason": "Writes applyLock above; moves with that state.",
+      "removeWhen": "RFC-294 S20（intent）"
+    },
+    {
+      "file": "packages/backend/src/modules/intent/infrastructure/intentApplyEngine.ts",
+      "symbol": "applyLock",
+      "kind": "module-instance",
+      "family": "intent-turns",
+      "reason": "Apply lock keyed by intent session id (an atomic-apply lock); live service state of one application.",
+      "removeWhen": "RFC-294 S20（intent）"
+    },
+    {
+      "file": "packages/backend/src/modules/intent/infrastructure/intentApplyEngine.ts",
+      "symbol": "createIntentApplyEngine",
+      "kind": "exported-state-mutator",
+      "family": "intent-turns",
+      "reason": "Writes applyLock above; moves with that state.",
+      "removeWhen": "RFC-294 S20（intent）"
+    },
+    {
+      "file": "packages/backend/src/modules/resource-catalog/application/agents/agentLaunchReservation.ts",
+      "symbol": "acquireAgentLaunch",
+      "kind": "exported-state-mutator",
+      "family": "resource-operations",
+      "reason": "Writes launchingAgentIds above; moves with that state.",
+      "removeWhen": "RFC-294 S20（resource-catalog）"
+    },
+    {
+      "file": "packages/backend/src/modules/resource-catalog/application/agents/agentLaunchReservation.ts",
+      "symbol": "launchingAgentIds",
+      "kind": "module-instance",
+      "family": "resource-operations",
+      "reason": "In-flight launches per agent id (agent delete refuses while held); live service state of one application.",
+      "removeWhen": "RFC-294 S20（resource-catalog）"
+    },
+    {
+      "file": "packages/backend/src/modules/resource-catalog/application/agents/agentLaunchReservation.ts",
+      "symbol": "releaseAgentLaunch",
+      "kind": "exported-state-mutator",
+      "family": "resource-operations",
+      "reason": "Writes launchingAgentIds above; moves with that state.",
+      "removeWhen": "RFC-294 S20（resource-catalog）"
+    },
+    {
+      "file": "packages/backend/src/modules/resource-catalog/composition/resourceOperationCoordinators.ts",
+      "symbol": "mcpOperationCoordinator",
+      "kind": "exported-mutable-instance",
+      "family": "resource-operations",
+      "reason": "The MCP operation coordinator (locks, operation de-duplication, logical clocks), built at import time and imported by bootstrap.",
+      "removeWhen": "RFC-294 S20（resource-catalog）"
+    },
+    {
+      "file": "packages/backend/src/modules/resource-catalog/composition/resourceOperationCoordinators.ts",
+      "symbol": "pluginOperationCoordinator",
+      "kind": "exported-mutable-instance",
+      "family": "resource-operations",
+      "reason": "The plugin operation coordinator, built at import time and imported by bootstrap.",
+      "removeWhen": "RFC-294 S20（resource-catalog）"
+    },
+    {
+      "file": "packages/backend/src/modules/resource-catalog/infrastructure/resourcePackageAtomicApply.ts",
+      "symbol": "applyLock",
+      "kind": "module-instance",
+      "family": "resource-operations",
+      "reason": "Apply lock keyed by user and preview token (an atomic-apply lock); live service state of one application.",
+      "removeWhen": "RFC-294 S20（resource-catalog）"
+    },
+    {
+      "file": "packages/backend/src/modules/resource-catalog/infrastructure/resourcePackageAtomicApply.ts",
+      "symbol": "createResourcePackageAtomicApplyOperations",
+      "kind": "exported-state-mutator",
+      "family": "resource-operations",
+      "reason": "Writes applyLock above; moves with that state.",
+      "removeWhen": "RFC-294 S20（resource-catalog）"
+    },
+    {
+      "file": "packages/backend/src/modules/task-execution/infrastructure/local/scriptDepsEnv.ts",
+      "symbol": "ensureScriptDepsEnv",
+      "kind": "exported-state-mutator",
+      "family": "task-execution-runtime",
+      "reason": "Writes inFlight above; moves with that state.",
+      "removeWhen": "RFC-294 S20（task-execution）"
+    },
+    {
+      "file": "packages/backend/src/modules/task-execution/infrastructure/local/scriptDepsEnv.ts",
+      "symbol": "inFlight",
+      "kind": "module-instance",
+      "family": "task-execution-runtime",
+      "reason": "In-flight script dependency builds by content hash; the built directory lives under one application home.",
+      "removeWhen": "RFC-294 S20（task-execution）"
+    },
+    {
+      "file": "packages/backend/src/modules/task-execution/infrastructure/reviewMutationQueue.ts",
+      "symbol": "inflightScopeLookups",
+      "kind": "module-instance",
+      "family": "task-execution-runtime",
+      "reason": "In-flight node-run to task scope lookups the review mutation queue waits on; live service state of one application.",
+      "removeWhen": "RFC-294 S20（task-execution）"
+    },
+    {
+      "file": "packages/backend/src/modules/task-execution/infrastructure/reviewMutationQueue.ts",
+      "symbol": "serializeAfterTaskLookup",
+      "kind": "exported-state-mutator",
+      "family": "task-execution-runtime",
+      "reason": "Writes inflightScopeLookups above; moves with that state.",
+      "removeWhen": "RFC-294 S20（task-execution）"
+    },
+    {
+      "file": "packages/backend/src/modules/task-execution/infrastructure/reviewMutationQueue.ts",
+      "symbol": "taskTails",
+      "kind": "module-instance",
+      "family": "task-execution-runtime",
+      "reason": "Tail of the review mutation queue per task; live service state of one application.",
+      "removeWhen": "RFC-294 S20（task-execution）"
+    },
+    {
+      "file": "packages/backend/src/modules/task-execution/infrastructure/taskDriverLifecycle.ts",
+      "symbol": "clearTaskDriverLifecycleForTesting",
+      "kind": "exported-state-mutator",
+      "family": "task-execution-runtime",
+      "reason": "Writes ownerHeartbeatTimers above; moves with that state.",
+      "removeWhen": "RFC-294 S20（task-execution）"
+    },
+    {
+      "file": "packages/backend/src/modules/task-execution/infrastructure/taskDriverLifecycle.ts",
+      "symbol": "ownerHeartbeatTimers",
+      "kind": "module-instance",
+      "family": "task-execution-runtime",
+      "reason": "Owner heartbeat timers of running task drivers; live service state of one application.",
+      "removeWhen": "RFC-294 S20（task-execution）"
+    },
+    {
+      "file": "packages/backend/src/modules/workspace-insight/application/callGraph/callTargets.ts",
+      "symbol": "_indexCache",
+      "kind": "module-instance",
+      "family": "workspace-insight-index",
+      "reason": "Class index per worktree root, invalidated by maintenance; RFC-547 moved the SCIP index cache of the same kind into a composition-built instance.",
+      "removeWhen": "RFC-294 S20（workspace-insight）"
+    },
+    {
+      "file": "packages/backend/src/modules/workspace-insight/application/callGraph/callTargets.ts",
+      "symbol": "invalidateCallGraphIndex",
+      "kind": "exported-state-mutator",
+      "family": "workspace-insight-index",
+      "reason": "Writes _indexCache above; moves with that state.",
+      "removeWhen": "RFC-294 S20（workspace-insight）"
+    },
+    {
+      "file": "packages/backend/src/platform/workspace/materializingSpaces.ts",
+      "symbol": "materializingSpaces",
+      "kind": "exported-mutable-instance",
+      "family": "workspace-materialization",
+      "reason": "Materialization leases written by source-control and task-execution and read by the maintenance scan; one shared mutable instance exported from platform.",
+      "removeWhen": "RFC-294 S20（platform/workspace）"
+    }
+  ]
 }

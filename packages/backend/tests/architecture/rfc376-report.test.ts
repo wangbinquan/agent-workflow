@@ -189,8 +189,19 @@ describe('RFC-376 corrected report inventories', () => {
       unit('platform/http/routeRegistry.ts', text),
       unit('platform/operations/catalog.ts', text),
     ])
-    expect(entries).toHaveLength(4)
+    expect(entries).toHaveLength(5)
     expect(entries.filter((entry) => entry.kind === 'top-level-let')).toHaveLength(1)
+    // RFC-673: the const Map registerValue writes is state too; registration entry points stay out.
+    expect(
+      entries
+        .filter((entry) => entry.kind !== 'top-level-let')
+        .map((entry) => `${entry.symbol}:${entry.kind}`),
+    ).toEqual([
+      'registerValue:exported-state-mutator',
+      'resetForTests:exported-state-mutator',
+      'setCurrent:exported-state-mutator',
+      'values:module-instance',
+    ])
     expect(entries.map((entry) => entry.id)).toEqual(
       mutableSingletons([unit('services/state.ts', '\n\n' + text)]).map((entry) => entry.id),
     )

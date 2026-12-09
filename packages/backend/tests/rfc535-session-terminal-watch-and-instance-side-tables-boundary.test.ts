@@ -366,6 +366,8 @@ describe('RFC-535 负对照', () => {
     ).toEqual([
       'module-level collection:executionWatch.ts:watchers',
       'mutable singleton:executionWatch.ts:resetTaskTerminalWatchersForTests',
+      // RFC-673: the census also reports the const-held map the reset writes.
+      'mutable singleton:executionWatch.ts:watchers',
       `removed name:${WATCH}:resetTaskTerminalWatchersForTests`,
     ])
     expect(
@@ -378,6 +380,7 @@ describe('RFC-535 负对照', () => {
     ).toEqual([
       'module-level collection:agentExecutionEffect.ts:table',
       'mutable singleton:agentExecutionEffect.ts:bindLocalAgentExecutionParticipants',
+      'mutable singleton:agentExecutionEffect.ts:table',
     ])
     expect(sideTableViolations(replace(SCOPE, 'let scopes = new WeakMap()'))).toEqual([
       'module-level collection:scope.ts:scopes',

@@ -182,8 +182,13 @@ describe('RFC-652 ① ② 源码', () => {
       expect(mutableSingletons([target!])).toEqual([])
       const ledger = JSON.parse(
         readFileSync(resolve(REPO, 'architecture/module-singleton-exceptions.json'), 'utf8'),
-      ) as { pending: readonly unknown[] }
-      expect(ledger.pending).toEqual([])
+      ) as { pending: readonly { readonly file: string; readonly family?: string }[] }
+      // RFC-673 widened the census and listed live service state of other files as pending; none is this file's.
+      expect(
+        ledger.pending.filter(
+          (entry) => entry.file === TARGET || entry.family === 'skill-boot-reverify',
+        ),
+      ).toEqual([])
       expect(constructionCalls(units)).toEqual(ALLOWED_CALLS)
       expect(bootstrapInfrastructureImports(units)).toEqual([])
       expect(exportedStateKey(target!)).toEqual([])

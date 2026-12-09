@@ -674,13 +674,71 @@ const SHARED_BATCH_AUDITED_READONLY_LEAVES = new Set([
   'packages/backend/src/platform/persistence/postgresqlSerializationRetry.ts',
 ])
 
-const MUTABLE_SINGLETON_FILES = new Set<string>([
-  ...SINGLETON_EXCEPTIONS.exceptions
-    .filter((entry) => !PURE_SINGLETON_CATEGORIES.has(entry.category))
-    .map((entry) => entry.file),
-  ...SINGLETON_EXCEPTIONS.pending.map((entry) => entry.file),
+/**
+ * RFC-673 widened the module census (const-held state, exported mutators of any name, instances other files write). These
+ * files only entered the ledger then; they already ran in the batch pools, and their state cannot carry from one test file to
+ * the next: per-key locks and queues are released when each awaited operation settles, caches and leases are keyed by
+ * per-test temporary paths or freshly minted ids. Every other ledgered file with a non-pure category or a pending entry is
+ * a mutable singleton (fail-closed); `RFC-673 pool-safe files are ledgered` keeps this list from going stale.
+ */
+const POOL_SAFE_SINGLETON_FILES: ReadonlyMap<string, string> = new Map([
+  [
+    'packages/backend/src/modules/development-automation/infrastructure/uploadPlacement.ts',
+    'seed publication queue keyed by the seed root path; each entry is removed when its run settles',
+  ],
+  [
+    'packages/backend/src/modules/intent/infrastructure/intentApplyEngine.ts',
+    'apply lock keyed by session id; each key is released when its apply settles',
+  ],
+  [
+    'packages/backend/src/modules/resource-catalog/composition/resourceOperationCoordinators.ts',
+    'coordinator locks, operations and clocks are keyed by resource ids minted per test; locks release on settle',
+  ],
+  [
+    'packages/backend/src/modules/resource-catalog/infrastructure/resourcePackageAtomicApply.ts',
+    'apply lock keyed by user and preview token; each key is released when its apply settles',
+  ],
+  [
+    'packages/backend/src/modules/runtime-management/infrastructure/runtimeProbeFence.ts',
+    'probe fence queue keyed by config path; each entry is removed when its run settles',
+  ],
+  [
+    'packages/backend/src/modules/source-control/infrastructure/local/gitRepository.ts',
+    'worktree-registry locks and the common-dir cache are keyed by per-test repository paths',
+  ],
+  [
+    'packages/backend/src/modules/source-control/infrastructure/local/repositoryMirrorCache.ts',
+    'mirror queues keyed by URL hash; each entry is removed when its run settles',
+  ],
+  [
+    'packages/backend/src/modules/task-execution/infrastructure/local/scriptDepsEnv.ts',
+    'in-flight builds keyed by content hash, deleted when the build settles',
+  ],
+  [
+    'packages/backend/src/modules/task-execution/infrastructure/reviewMutationQueue.ts',
+    'per-task queue tails and in-flight lookups are deleted when each awaited mutation settles',
+  ],
+  [
+    'packages/backend/src/modules/workspace-insight/application/callGraph/callTargets.ts',
+    'class index keyed by per-test worktree roots',
+  ],
+  [
+    'packages/backend/src/platform/workspace/materializingSpaces.ts',
+    'materialization leases keyed by task ids minted per test, released when preparation ends',
+  ],
+])
+
+/** The registries the module census leaves out (RFC-294 design §3 rule 5); RFC-631 still isolates them. */
+const REGISTRY_SINGLETON_FILES = [
   'packages/backend/src/platform/http/routeRegistry.ts',
   'packages/backend/src/platform/operations/catalog.ts',
+]
+/**
+ * Mutable singletons named by hand: the registries, files RFC-631 isolates beyond their ledger category (the source manifest
+ * memo) and test helpers. Entries the ledger also derives stay listed, so a category change cannot drop them silently.
+ */
+const MUTABLE_SINGLETON_HAND_FILES = [
+  ...REGISTRY_SINGLETON_FILES,
   // RFC-671: `platform/websocket/broadcaster.ts` holds no module state any more (every topic is an application's).
   'packages/backend/src/modules/identity-access/infrastructure/oidc/endpoints.ts',
   'packages/backend/src/modules/identity-access/infrastructure/oidc/flow.ts',
@@ -698,6 +756,16 @@ const MUTABLE_SINGLETON_FILES = new Set<string>([
   'packages/backend/tests/helpers/gitHttpRemote.ts',
   'packages/backend/tests/helpers/schemaFixture.ts',
   'packages/backend/tests/helpers/rfc395SourceManifestFixture.ts',
+]
+
+const MUTABLE_SINGLETON_FILES = new Set<string>([
+  ...[
+    ...SINGLETON_EXCEPTIONS.exceptions
+      .filter((entry) => !PURE_SINGLETON_CATEGORIES.has(entry.category))
+      .map((entry) => entry.file),
+    ...SINGLETON_EXCEPTIONS.pending.map((entry) => entry.file),
+  ].filter((file) => !POOL_SAFE_SINGLETON_FILES.has(file)),
+  ...MUTABLE_SINGLETON_HAND_FILES,
 ])
 
 const BANNED_SHARED_BATCH_IMPORTS = new Set([
@@ -1731,6 +1799,64 @@ export function collectTransitiveBackendFrontendRefs(
 }
 
 describe('RFC-631 backend shared batch purity & frontend-contract bidirectional invariants', () => {
+  test('RFC-673 pool-safe files are ledgered with mutable state and carry a reason', () => {
+    // CI batching reads this set: a ledger or pool-safe change that moves a file in or out of it must be deliberate
+    // (update this list and re-run the RFC-631 / RFC-634 / RFC-635 pool-purity cases). 24 files, as before RFC-673.
+    expect([...MUTABLE_SINGLETON_FILES].sort()).toEqual([
+      'packages/backend/src/modules/collaboration/infrastructure/clarifyFollowupActivity.ts',
+      'packages/backend/src/modules/identity-access/infrastructure/oidc/endpoints.ts',
+      'packages/backend/src/modules/identity-access/infrastructure/oidc/flow.ts',
+      'packages/backend/src/modules/intent/application/turnEngine.ts',
+      'packages/backend/src/modules/resource-catalog/application/agents/agentLaunchReservation.ts',
+      'packages/backend/src/modules/resource-catalog/infrastructure/local/filePluginInstallation.ts',
+      'packages/backend/src/modules/runtime-management/infrastructure/drivers/opencode/models.ts',
+      'packages/backend/src/modules/runtime-management/infrastructure/drivers/opencode/versionRegistry.ts',
+      'packages/backend/src/modules/task-execution/infrastructure/taskDriverLifecycle.ts',
+      'packages/backend/src/platform/configuration/fileConfiguration.ts',
+      'packages/backend/src/platform/execution/local/process.ts',
+      'packages/backend/src/platform/execution/local/win32Acl.ts',
+      'packages/backend/src/platform/execution/local/windowsJobObject.ts',
+      'packages/backend/src/platform/health/recoveryCounters.ts',
+      'packages/backend/src/platform/http/routeRegistry.ts',
+      'packages/backend/src/platform/operations/catalog.ts',
+      'packages/backend/src/platform/persistence/archive.ts',
+      'packages/backend/src/platform/persistence/migration/artifactDirectoryCache.ts',
+      'packages/backend/src/platform/persistence/migration/freeze/sourceAccess.ts',
+      'packages/backend/src/platform/persistence/migration/freeze/sourceManifest.ts',
+      'packages/backend/src/platform/workspace/local/gitVersion.ts',
+      'packages/backend/tests/helpers/gitHttpRemote.ts',
+      'packages/backend/tests/helpers/rfc395SourceManifestFixture.ts',
+      'packages/backend/tests/helpers/schemaFixture.ts',
+    ])
+    const ledgered = new Set([
+      ...SINGLETON_EXCEPTIONS.exceptions
+        .filter((entry) => !PURE_SINGLETON_CATEGORIES.has(entry.category))
+        .map((entry) => entry.file),
+      ...SINGLETON_EXCEPTIONS.pending.map((entry) => entry.file),
+    ])
+    expect([...POOL_SAFE_SINGLETON_FILES.keys()].filter((file) => !ledgered.has(file))).toEqual([])
+    expect(
+      [...POOL_SAFE_SINGLETON_FILES].filter(([, reason]) => reason.trim().length < 20),
+    ).toEqual([])
+    expect(
+      [...POOL_SAFE_SINGLETON_FILES.keys()].filter((file) => MUTABLE_SINGLETON_FILES.has(file)),
+    ).toEqual([])
+    // Every hand-listed production file is a registry the census leaves out or still has ledgered state.
+    const anyLedgered = new Set(
+      [...SINGLETON_EXCEPTIONS.exceptions, ...SINGLETON_EXCEPTIONS.pending].map(
+        (entry) => entry.file,
+      ),
+    )
+    expect(
+      MUTABLE_SINGLETON_HAND_FILES.filter(
+        (file) =>
+          file.startsWith('packages/backend/src/') &&
+          !REGISTRY_SINGLETON_FILES.includes(file) &&
+          !anyLedgered.has(file),
+      ),
+    ).toEqual([])
+  })
+
   test('every file in SHARED_BATCH_POOL_FILES exists, belongs to core, is transitively pure, and contains SHARED_CORPUS_CLUSTER_FILES', () => {
     expect(BACKEND_TEST_FILES.length).toBeGreaterThanOrEqual(500)
     const coreSet = new Set(filterBackendTestsByTier(BACKEND_TEST_FILES, 'core'))

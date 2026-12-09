@@ -164,7 +164,9 @@ describe('RFC-651 ④ —— 负对照（伪造的源码）', () => {
       `${CLIENT}:legacyDaemonTestDbs`,
       `${CLIENT}:registerLegacyDaemonTestFixture`,
     ])
+    // RFC-673: the census also reports the const-held WeakSet the registration writes.
     expect(mutableSingletons([forged]).map((site) => site.symbol)).toEqual([
+      'legacyDaemonTestDbs',
       'registerLegacyDaemonTestFixture',
     ])
   })
