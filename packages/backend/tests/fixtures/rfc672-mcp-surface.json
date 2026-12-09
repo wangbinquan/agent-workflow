@@ -171,43 +171,43 @@
     },
     {
       "name": "get_workgroup_room",
-      "owner": "resource-catalog",
+      "owner": "task-execution",
       "list": "47f5cd94e6d253cdead81b22ae1f62079b6e5ab5795de8536c3e3bfa6df9dfd6",
       "dispatch": "5783346f802a6f5b904f928597d12c78f57b3d02bebe84f0c149aa7543408f6a"
     },
     {
       "name": "post_workgroup_message",
-      "owner": "resource-catalog",
+      "owner": "task-execution",
       "list": "8786ff74ae5b81ecfb177ee1276e446d8a9f0001d383dfacf436db3ee82ee04b",
       "dispatch": "0fd2d60e0915f6e98b43a79438233032a97825c47abc4eeeb663dc12f0c0582c"
     },
     {
       "name": "confirm_workgroup_step",
-      "owner": "resource-catalog",
+      "owner": "task-execution",
       "list": "cbeded5c4b0cfc7e78998e25769a928089c49e4efd2d022a12355371809c1bc7",
       "dispatch": "32bc6df7614975b35f20ce0ec1ddb1c7e7ee41249d5e607fd2cd681803b1df15"
     },
     {
       "name": "confirm_workgroup_dynamic_workflow",
-      "owner": "resource-catalog",
+      "owner": "task-execution",
       "list": "f7169f720782dc8c2714aa6f88fbe8b3d40e3da322124f9fe751efd531646142",
       "dispatch": "3e1d9a5092fd590f1637ea5fa8659861c06773be55b83ec14749f4a7d99096cb"
     },
     {
       "name": "save_workgroup_dynamic_workflow",
-      "owner": "resource-catalog",
+      "owner": "task-execution",
       "list": "993f128ff84c5a4b34d8edd6e4fb4f25e3da792661cfa9369cb9af064839ef4a",
       "dispatch": "4c157c4e85dc3f760cbe7f0f8ab4b44f4174ab2f0a87ffa0c57344d90027b6ae"
     },
     {
       "name": "deliver_workgroup_assignment",
-      "owner": "resource-catalog",
+      "owner": "task-execution",
       "list": "7aa3313d834b4c892bf5564bdd054e4ebbdd71b000ac432e8910ae18ca449c3b",
       "dispatch": "a988a81b43fd2ba89f716d50170064bc491ee934aee3be8a613ddf376314bf05"
     },
     {
       "name": "cancel_workgroup_assignment",
-      "owner": "resource-catalog",
+      "owner": "task-execution",
       "list": "eadb1987f292b9d17881fd8e7438a84a4837cc07fafd1139ce7427f2a9f587be",
       "dispatch": "b256891dbcb0deb5594859f3a49d3f24c4b272089b4b8a6170b39806773b55e4"
     },

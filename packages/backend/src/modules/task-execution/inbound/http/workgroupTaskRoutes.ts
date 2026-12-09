@@ -1,4 +1,4 @@
-// RFC-164 PR-4 — workgroup room endpoints (task-scoped; design §7).
+// RFC-164 PR-4 — workgroup room endpoints (task-scoped; design §7). RFC-678: task-execution's binding (moved with the room).
 // GET  /api/workgroup-tasks/:taskId/room                    — room aggregate
 // POST /api/workgroup-tasks/:taskId/messages                — human speaks
 // POST /api/workgroup-tasks/:taskId/assignments/:id/cancel  — cancel a card
@@ -16,11 +16,11 @@
 import type { WorkgroupRuntimeConfig } from '@agent-workflow/shared'
 import type { Hono } from 'hono'
 import type { Actor } from '../../application/ports/actor'
+import type { WorkgroupOperationContext } from '../../application/ports/workgroupTaskRoom'
 import { requestPrincipalOf } from '@/platform/http/requestPrincipal'
-import type { WorkgroupTaskRoomCommands } from '../../application/workgroups/taskRoomContracts'
-import type { WorkgroupTaskRoomModule } from '../../application/workgroups/taskRoomContracts'
-import type { WorkgroupOperationContext } from '@/modules/resource-catalog/public/participants'
-import type { WorkgroupTaskRoomQueries } from '../../application/workgroups/taskRoomContracts'
+import type { WorkgroupTaskRoomCommands } from '../../application/workgroup/taskRoomContracts'
+import type { WorkgroupTaskRoomModule } from '../../application/workgroup/taskRoomContracts'
+import type { WorkgroupTaskRoomQueries } from '../../application/workgroup/taskRoomContracts'
 import { registerRoute } from '@/platform/http/routeRegistry'
 import { safeJsonOrEmpty } from '@/platform/http/requestParsing'
 import { jsonDocumentResponse } from '@/platform/http/jsonDocument'

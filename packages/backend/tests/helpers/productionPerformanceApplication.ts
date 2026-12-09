@@ -54,7 +54,7 @@ import { composeMemoryOperationsFor } from '@/modules/memory/composition'
 import {
   composeWorkgroupTaskRoom,
   createWorkgroupTaskRoomActiveUsers,
-} from '@/modules/resource-catalog/composition/workgroupTaskRoom'
+} from '@/modules/task-execution/composition/workgroupTaskRoom'
 import { composeRepositoryWorkspaceStore } from '@/modules/source-control/composition'
 import { createTaskStatusCounts } from '@/modules/task-execution/composition'
 import { composeTaskCatalog } from '@/modules/task-catalog/composition'
@@ -75,7 +75,7 @@ import { mountOverviewRoutes } from '@/modules/system-operations/inbound/http/ov
 import { mountReviewRoutes } from '@/modules/collaboration/inbound/http/reviewRoutes'
 import { mountTaskCatalogRoutes } from '@/modules/task-catalog/inbound/http/taskCatalogRoutes'
 import { mountWebhookIngressRoutes } from '@/modules/integration/inbound/http/webhookIngressRoutes'
-import { mountWorkgroupTaskRoutes } from '@/modules/resource-catalog/inbound/http/workgroupTaskRoutes'
+import { mountWorkgroupTaskRoutes } from '@/modules/task-execution/inbound/http/workgroupTaskRoutes'
 import { createHttpRequestApp, type AppHttpProviderCore } from '@/server'
 import { createProductionOverviewQuery } from './productionOverview'
 import {
@@ -91,6 +91,7 @@ import { createTestAuthRuntime } from './auth/authRuntime'
 import { TEST_MEMBER_ADMISSION } from './memberAdmission'
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
+import { createWorkgroupRoomAgentVisibility } from '@/modules/resource-catalog/composition'
 import { testTaskRealtimeTopic } from './realtimeTopics'
 import { taskMembershipSubquery } from './taskMembershipFacts'
 export interface ProductionPerformanceApplicationInput {
@@ -239,6 +240,7 @@ export async function createProductionPerformanceApplication(
       validateGenerated: unusedRuntimeCapability,
       create: unusedRuntimeCapability,
     },
+    agentVisibility: createWorkgroupRoomAgentVisibility,
     continuation: {
       assertResumable: unusedRuntimeCapability,
       driveAfterCommit: unusedRuntimeCapability,

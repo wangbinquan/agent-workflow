@@ -16,8 +16,9 @@ import { buildActor } from './helpers/auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { composeWorkgroupTaskRoomClarifyParticipantFactory } from '@/modules/collaboration/composition/workgroupTaskRoomClarify'
 import type { DirectAuthenticatedAuthority } from '@/modules/identity-access/public/participants'
-import { composeWorkgroupTaskRoom } from '@/modules/resource-catalog/composition/workgroupTaskRoom'
+import { composeWorkgroupTaskRoom } from '@/modules/task-execution/composition/workgroupTaskRoom'
 import { composeWorkgroupTaskRoomTaskParticipantFactory } from '@/modules/task-execution/composition/workgroupTaskRoomTask'
+import { createWorkgroupRoomAgentVisibility } from '@/modules/resource-catalog/composition'
 import { describeEachProvider } from './helpers/eachProvider'
 import { TEST_MEMBER_ADMISSION } from './helpers/memberAdmission'
 import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
@@ -138,6 +139,7 @@ function roomFor(db: PersistenceDb, broadcasts: string[]) {
         return { id: 'workflow-never-created', name: 'never' }
       },
     },
+    agentVisibility: createWorkgroupRoomAgentVisibility,
     systemUserId: 'system',
     // 恢复可行性预检按部署形态注入：单进程查工作树、多进程空操作。本套只断言房间行为，用空操作。
     continuation: { assertResumable: async () => {}, driveAfterCommit: async () => {} },

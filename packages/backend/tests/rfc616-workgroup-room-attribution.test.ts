@@ -26,7 +26,7 @@ import {
   type WorkgroupRoomHostRun,
   type WorkgroupRoomMember,
   type WorkgroupRoomMessage,
-} from '@/modules/resource-catalog/application/workgroups/workgroupRoomProjection'
+} from '@/modules/task-execution/domain/workgroup/roomProjection'
 
 const LEAD = 'm-lead'
 const CODER = 'm-coder'

@@ -24,7 +24,8 @@ const CONTEXT = TE + 'domain/workgroup/turnContext.ts'
 const ADAPTER = TE + 'infrastructure/workgroupTurnsPersistence.ts'
 const QUEUE = TE + 'infrastructure/workgroupCommitQueue.ts'
 const COMPOSITION = TE + 'composition/workgroupTurns.ts'
-const ROOM = RC + 'application/workgroups/workgroupRoomProjection.ts'
+// RFC-678: the room projection moved with the room into task-execution's domain.
+const ROOM = TE + 'domain/workgroup/roomProjection.ts'
 const DELETED = [
   RC + 'application/workgroups/workgroupTurnsDriver.ts',
   RC + 'application/workgroups/workgroupTurnPrompts.ts',
@@ -131,7 +132,7 @@ function importViolations(units: readonly SourceUnit[]): string[] {
       if (!inner && !shared(target) && !target.startsWith('node:'))
         found.push('layer-import:' + from + ' -> ' + target)
     }
-    if ([TRANSITIONS, PROTOCOL, SYSTEM_MESSAGES, CONTEXT].includes(from)) {
+    if ([TRANSITIONS, PROTOCOL, SYSTEM_MESSAGES, CONTEXT, ROOM].includes(from)) {
       if (!target.startsWith(TE + 'domain/') && !shared(target))
         found.push('layer-import:' + from + ' -> ' + target)
     }

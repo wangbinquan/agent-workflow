@@ -325,13 +325,14 @@ describe('RFC-209 §2.2 — 消息行构造器是唯一写入闸口', () => {
 })
 
 describe('RFC-209 §1.3 — 路由层不再硬编码 round: 0', () => {
+  // RFC-678: the room (routes and commands) moved into task-execution.
   const ROUTES = readFileSync(
     resolve(
       import.meta.dir,
       '..',
       'src',
       'modules',
-      'resource-catalog',
+      'task-execution',
       'inbound',
       'http',
       'workgroupTaskRoutes.ts',
@@ -354,7 +355,7 @@ describe('RFC-209 §1.3 — 路由层不再硬编码 round: 0', () => {
         '..',
         'src',
         'modules',
-        'resource-catalog',
+        'task-execution',
         'infrastructure',
         'workgroupTaskRoomCommands.ts',
       ),

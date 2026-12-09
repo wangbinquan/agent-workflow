@@ -464,15 +464,16 @@ describe('RFC-376 G3/G4 public boundary', () => {
         ),
       ),
     ).toEqual([])
+    // RFC-411 retired the turn SPI bindings; RFC-678 the last one (the task-room provider): the formerly exempt import is
+    // an off-DAG edge like any other resource-catalog → task-execution public import.
     expect(
       offDagOfferedPairs(
         fixture(
-          // RFC-411: the turn SPI bindings retired; the task-room provider binding is the remaining exact example.
           'modules/resource-catalog/infrastructure/workgroupTaskRoom.ts',
           "import type { WorkgroupTaskRoomEventIdentity } from '@/modules/task-execution/public/commands'",
         ),
       ),
-    ).toEqual([])
+    ).toHaveLength(1)
     expect(
       offDagOfferedPairs(
         fixture(

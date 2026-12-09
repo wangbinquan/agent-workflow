@@ -1,22 +1,20 @@
-import { createWorkgroupTaskRoomApplication } from '../application/workgroups/workgroupTaskRoom'
+import { createWorkgroupTaskRoomApplication } from '../application/workgroup/taskRoom'
 import {
   createWorkgroupTaskRoomTransactionRunner,
   type WorkgroupTaskRoomDependencies,
 } from '../infrastructure/workgroupTaskRoom'
 import { createWorkgroupTaskRoomCommands } from '../infrastructure/workgroupTaskRoomCommands'
 import { createWorkgroupTaskRoomQueries } from '../infrastructure/workgroupTaskRoomQueries'
-import type { WorkgroupTaskRoomModule } from '../application/workgroups/taskRoomContracts'
+import type { WorkgroupTaskRoomModule } from '../application/workgroup/taskRoomContracts'
 
-// RFC-504: the room's active-user directory and dynamic-workflow revalidation / save-as are application use cases
-// (application/workgroups/taskRoomCollaborators.ts); bootstrap takes them here together with the room assembly.
-export {
-  createWorkgroupTaskRoomActiveUsers,
-  createWorkgroupTaskRoomDynamicWorkflow,
-} from '../application/workgroups/taskRoomCollaborators'
+// RFC-504: the room's active-user directory is an application adapter (RFC-678: task-execution's
+// application/workgroup/taskRoomActiveUsers.ts); bootstrap takes it here together with the room assembly. The dynamic
+// workflow revalidation / save-as and the agent visibility check are Resource Catalog's (its composition hands them out).
+export { createWorkgroupTaskRoomActiveUsers } from '../application/workgroup/taskRoomActiveUsers'
 
 /**
  * RFC-359 W4-D19b —— 工作组任务房一份装配（此前 SQLite 走 legacy engine 上的薄驱动、PG 走原生实现）。
- * 一笔事务同时交给 Resource Catalog 与 TaskExecution 两半参与者；两个 provider 走同一条路。
+ * 一笔事务同时交给房间与 TaskExecution 参与者；两个 provider 走同一条路。RFC-678：房间随其四张表归 task-execution。
  */
 export function composeWorkgroupTaskRoom(
   dependencies: WorkgroupTaskRoomDependencies,

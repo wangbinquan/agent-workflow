@@ -1,6 +1,6 @@
 // RFC-395 II-a A3：旧房间用例经 owner selection 投影构造输入，断言仍覆盖原业务语义。
 import { projectWorkgroupRunSelections } from './workgroupSelectionFixture'
-import * as room from '@/modules/resource-catalog/application/workgroups/workgroupRoomProjection'
+import * as room from '@/modules/task-execution/domain/workgroup/roomProjection'
 
 /** Fixture rows may leave seq out; the selection fixture derives it from ID order. */
 type FixtureSeq = { readonly seq: number | null }
@@ -9,8 +9,8 @@ export type RoundLedgerRow = Omit<room.RoundLedgerRow, 'selection' | 'seq'> & Fi
 export type {
   MemberLite,
   RoundedWorkgroupMode,
-} from '@/modules/resource-catalog/application/workgroups/workgroupRoomProjection'
-export { roundedModeOf } from '@/modules/resource-catalog/application/workgroups/workgroupRoomProjection'
+} from '@/modules/task-execution/domain/workgroup/roomProjection'
+export { roundedModeOf } from '@/modules/task-execution/domain/workgroup/roomProjection'
 
 type HistoryArgs = Parameters<typeof room.deriveWorkgroupRunHistory>
 type ProjectionInput = [

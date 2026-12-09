@@ -8,7 +8,7 @@ import { tablesOf } from '@/platform/persistence/sessionTables'
 import { composeWorkgroupTaskRoomClarifyParticipantFactory } from '@/modules/collaboration/composition/workgroupTaskRoomClarify'
 import { composeWorkgroupTaskRoomTaskParticipantFactory } from '@/modules/task-execution/composition/workgroupTaskRoomTask'
 import type { TaskExecutionTransaction } from '@/modules/task-execution/infrastructure/ownedTaskExecution'
-import type { WorkgroupTaskRoomTaskSnapshot } from '@/modules/task-execution/public/commands'
+import type { WorkgroupTaskRoomTaskSnapshot } from '@/modules/task-execution/application/ports/workgroupTaskRoom'
 import { taskSubjectFromDefinition } from '@/modules/task-execution/public/queries'
 import { taskWorkgroupConfigSelection } from '@/modules/task-execution/infrastructure/taskWorkgroupConfig'
 import { TASK_DEFINITION_HOSTS } from '@/modules/task-execution/domain/taskSubject'
@@ -55,7 +55,10 @@ import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 // named `membership` (RFC-658 naming: `members` stays for RFC-654's membership facts).
 // RFC-676: the room's visibility participant composes Collaboration's member task ids subquery, handed in as the fourth
 // parameter (outside the probe; the visibility statements render as before). Reversing that hunk restores 1f22f6d6….
-const ORIGINAL_SOURCE_HASH = '90b744fa111b38c1f00388ca85dd6e62bb41ecab7244dac6bced07a5bd9c4d31'
+// RFC-678: the room moved into task-execution, so the participant's interfaces left `public/commands` for the room's
+// ports (`../application/ports/workgroupTaskRoom`; only the clarify half stays public) and the header comment names the
+// room as task-execution's (outside the probe; no statement changed). Reversing that hunk restores 90b744fa….
+const ORIGINAL_SOURCE_HASH = '8c8851084bd98460d80daff5cb4fffb266ed2cd21aa0910947ee70579f394d2b'
 const SOURCE_PATH = resolve(
   import.meta.dir,
   '../src/modules/task-execution/infrastructure/workgroupTaskRoomTaskParticipant.ts',

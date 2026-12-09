@@ -6,9 +6,9 @@ import {
   deriveWorkgroupRunHistory,
   parseStoredTemplateMetadata,
   roundedModeOf,
-} from '../application/workgroups/workgroupRoomProjection'
-import type { WorkgroupOperationContext } from '../public/participants'
-import type { WorkgroupTaskRoomQueries } from '../application/workgroups/taskRoomContracts'
+} from '../domain/workgroup/roomProjection'
+import type { WorkgroupOperationContext } from '../application/ports/workgroupTaskRoom'
+import type { WorkgroupTaskRoomQueries } from '../application/workgroup/taskRoomContracts'
 import {
   document,
   loadVisibleTask,

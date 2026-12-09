@@ -152,7 +152,8 @@ describe('RFC-605 —— 不透明身份引用与任务房间结果', () => {
   })
 
   test('任务房间参与方的结果不再带事件引用', () => {
-    const commands = join(MODULES, 'task-execution', 'public', 'commands.ts')
+    // RFC-678: the room moved into task-execution; its participant interface left `public/commands` for the room's ports.
+    const commands = join(MODULES, 'task-execution', 'application', 'ports', 'workgroupTaskRoom.ts')
     const source = parse(commands, readFileSync(commands, 'utf8'))
     const participant = source.statements.find(
       (statement): statement is ts.InterfaceDeclaration =>

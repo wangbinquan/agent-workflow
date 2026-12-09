@@ -214,7 +214,8 @@ describe('rfc217 G5/G7 — mode branches ratcheted, shardKey goes through codecs
     const SNAPSHOT: Record<string, number> = {
       // RFC-345 provider split: DB mechanics keep one mode guard; the three
       // pure projection branches live in the shared SQLite/PG application owner.
-      'application/workgroups/workgroupRoomProjection.ts': 3,
+      // RFC-678: the projection moved with the room into task-execution's domain (pure; same three branches).
+      'domain/workgroup/roomProjection.ts': 3,
       // RFC-359 W4-D19c-tail：legacy 工作组引擎岛（engine / memberTurns / prompts / wake /
       // rounds / lifecycle / strategies，共 18 处）整个退役——它的模式分支不是收敛了，是搬到了
       // 两个 provider 共用的中立回合驱动里。那两个文件此前不在棘轮的扫描面上，等于这些分支从
@@ -232,28 +233,29 @@ describe('rfc217 G5/G7 — mode branches ratcheted, shardKey goes through codecs
       // 与运行期配置，一个 `mode === '` 分支都没有。
       // RFC-359 W4-D19b：房间合一，legacy 的 configActions / room / dwActions 一起退役；
       // 它们的模式分支落到中立房间的这两个文件里，继续按同一把棘轮记账。
+      // RFC-678: the room moved into task-execution's infrastructure unchanged (same branches, same counts).
       'infrastructure/workgroupTaskRoom.ts': 2,
       'infrastructure/workgroupTaskRoomCommands.ts': 1,
       // RFC-317 T18：room.ts 与 dwActions.ts 原记 1 / 2，实际已收敛到 0——
       // 那 3 个差额就是被回收的免费槽位，删掉条目即等于把上限收到 0。
     }
     const files: string[] = []
-    const APP = 'packages/backend/src/modules/resource-catalog/application/workgroups'
-    const applicationFiles = [`${APP}/workgroupRoomProjection.ts`]
+    const DOMAIN = 'packages/backend/src/modules/task-execution/domain/workgroup'
+    const applicationFiles = [`${DOMAIN}/roomProjection.ts`]
     const TURNS = 'packages/backend/src/modules/task-execution/engine/task/workgroup'
     const turnEngineFiles = [`${TURNS}/workgroupTurns.ts`, `${TURNS}/turnPrompts.ts`]
     // 合一后的任务房不在 legacy 目录里，但它承接了房间那部分模式分支——一起纳入扫描面，
     // 否则这些分支会从棘轮的视野里消失。
     const roomFiles = [
-      'packages/backend/src/modules/resource-catalog/infrastructure/workgroupTaskRoom.ts',
-      'packages/backend/src/modules/resource-catalog/infrastructure/workgroupTaskRoomCommands.ts',
-      'packages/backend/src/modules/resource-catalog/infrastructure/workgroupTaskRoomQueries.ts',
+      'packages/backend/src/modules/task-execution/infrastructure/workgroupTaskRoom.ts',
+      'packages/backend/src/modules/task-execution/infrastructure/workgroupTaskRoomCommands.ts',
+      'packages/backend/src/modules/task-execution/infrastructure/workgroupTaskRoomQueries.ts',
     ]
     files.push(...applicationFiles, ...turnEngineFiles, ...roomFiles)
     const actual: Record<string, number> = {}
     for (const f of files) {
       const rel = applicationFiles.includes(f)
-        ? `application/workgroups/${f.slice(f.lastIndexOf('/') + 1)}`
+        ? `domain/workgroup/${f.slice(f.lastIndexOf('/') + 1)}`
         : turnEngineFiles.includes(f)
           ? `task-execution/${f.slice(f.lastIndexOf('/') + 1)}`
           : `infrastructure/${f.slice(f.lastIndexOf('/') + 1)}`
@@ -321,8 +323,9 @@ describe('rfc217 G4 — the workgroup discriminator has ONE oracle', () => {
 
 describe('rfc217 T6 — assignment writes have ONE owning module', () => {
   test('update(workgroupAssignments) stays inside the exact owner-native infrastructure set', () => {
-    // 工作组任务房合一后（RFC-359 W4-D19b）两个 provider 共用同一份房间写入；剩下的写点是
-    // 回合引擎的持久化，与自治撤销反问时的重排队（RFC-677 起是 task-execution 的事务内参与者，collaboration 调它）。
+    // 工作组任务房合一后（RFC-359 W4-D19b）两个 provider 共用同一份房间写入（RFC-678 起随房间迁入 task-execution）；
+    // 剩下的写点是回合引擎的持久化，与自治撤销反问时的重排队（RFC-677 起是 task-execution 的事务内参与者，collaboration 调它）。
+    // 四个写者文件都在 task-execution（表的 owner）。
     // Transport/application code is deliberately absent; any new writer still changes this
     // exact inventory.
     const offenders: string[] = []
@@ -337,11 +340,12 @@ describe('rfc217 T6 — assignment writes have ONE owning module', () => {
     walk('packages/backend/src')
     offenders.sort()
     expect(offenders).toEqual([
-      'packages/backend/src/modules/resource-catalog/infrastructure/workgroupTaskRoom.ts',
-      'packages/backend/src/modules/resource-catalog/infrastructure/workgroupTaskRoomCommands.ts',
       // RFC-359 W7：协作侧的自治遣散合一后只剩这一份（PG 那份原生重写已退役）。RFC-677：那条重排队语句原样迁入
       // task-execution 的事务内参与者，collaboration 在自己的事务里调它。
       'packages/backend/src/modules/task-execution/infrastructure/humanGateTaskParticipants.ts',
+      // RFC-678: the room's two writer files, moved from resource-catalog unchanged.
+      'packages/backend/src/modules/task-execution/infrastructure/workgroupTaskRoom.ts',
+      'packages/backend/src/modules/task-execution/infrastructure/workgroupTaskRoomCommands.ts',
       'packages/backend/src/modules/task-execution/infrastructure/workgroupTurnsPersistence.ts',
     ])
   })

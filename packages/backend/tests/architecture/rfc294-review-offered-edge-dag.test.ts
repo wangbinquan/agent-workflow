@@ -66,18 +66,6 @@ export function offeredPairs(
 
 const EXACT_PUBLIC = new Set<string>(PUBLIC_ENTRYPOINTS)
 
-interface ExactRequiredSpiBinding {
-  readonly from: string
-  readonly specifier: string
-  readonly symbol: string
-  readonly edgeKind: 'type' | 'value'
-  readonly syntax: 'export' | 'static-import'
-  readonly role:
-    | 'workgroup-host-ledger-provider'
-    | 'workgroup-task-room-provider'
-    | 'workgroup-turns-provider'
-}
-
 interface NamedModuleBinding {
   readonly specifier: string
   readonly symbol: string
@@ -85,46 +73,10 @@ interface NamedModuleBinding {
   readonly syntax: 'export' | 'static-import'
 }
 
-/**
- * Required-SPI provider implementations point from the provider context to a
- * consumer-owned public contract. They are not offered consumption, even
- * though both classes use an exact public import in source.
- *
- * Keep this list binding-exact. In particular, RC's room projection consumes
- * the two Workgroup node constants as ordinary offered data and is deliberately
- * absent. A file, entrypoint, symbol, kind, or syntax change therefore becomes
- * an ordinary off-DAG edge until its provider role is reviewed explicitly.
- */
-const EXACT_REQUIRED_SPI_BINDINGS: readonly ExactRequiredSpiBinding[] = [
-  // RFC-411: the workgroup turn engine, its persistence adapter and composition moved into task-execution, so the
-  // `workgroup-turns-provider` / `workgroup-host-ledger-provider` bindings retired with the resource-catalog files.
-  ...['WorkgroupTaskRoomEventIdentity', 'WorkgroupTaskRoomTaskParticipantInTx'].map((symbol) => ({
-    from: 'packages/backend/src/modules/resource-catalog/infrastructure/workgroupTaskRoom.ts',
-    specifier: '@/modules/task-execution/public/commands',
-    symbol,
-    edgeKind: 'type' as const,
-    syntax: 'static-import' as const,
-    role: 'workgroup-task-room-provider' as const,
-  })),
-]
+// RFC-678: the last exact required-SPI binding (`workgroup-task-room-provider`) retired with the room, which moved into
+// task-execution; a cross-context public import is offered consumption on the DAG or an off-DAG edge.
 
-function requiredSpiBindingKey(binding: {
-  readonly from: string
-  readonly specifier: string
-  readonly symbol: string
-  readonly edgeKind: string
-  readonly syntax: string
-}): string {
-  return [binding.from, binding.specifier, binding.symbol, binding.edgeKind, binding.syntax].join(
-    '|',
-  )
-}
-
-const EXACT_REQUIRED_SPI_BINDING_ROLES = new Map(
-  EXACT_REQUIRED_SPI_BINDINGS.map((binding) => [requiredSpiBindingKey(binding), binding.role]),
-)
-
-/** Named static import/export bindings; default, namespace and star are sentinels and never exempt. */
+/** Named static import/export bindings (the reported edge's imported symbols); default, namespace and star are sentinels. */
 function namedModuleBindings(unit: SourceUnit): NamedModuleBinding[] {
   const out: NamedModuleBinding[] = []
   for (const node of unit.source.statements) {
@@ -192,31 +144,6 @@ function namedModuleBindings(unit: SourceUnit): NamedModuleBinding[] {
   return out
 }
 
-function exactRequiredSpiProviderImplementation(
-  unit: SourceUnit,
-  edge: ReturnType<typeof importEdges>[number],
-  bindings: readonly NamedModuleBinding[],
-): boolean {
-  if (edge.syntax !== 'static-import' && edge.syntax !== 'export') return false
-  const matching = bindings.filter(
-    (binding) =>
-      binding.specifier === edge.specifier &&
-      binding.edgeKind === edge.kind &&
-      binding.syntax === edge.syntax,
-  )
-  return (
-    matching.length > 0 &&
-    matching.every((binding) =>
-      EXACT_REQUIRED_SPI_BINDING_ROLES.has(
-        requiredSpiBindingKey({
-          from: unit.path,
-          ...binding,
-        }),
-      ),
-    )
-  )
-}
-
 /** identity-access 的 type-only authority/context 边：所有含 command/query 的 context 都允许。 */
 function isAuthorityTypeOnly(toContext: string, entry: string, edgeKind: string): boolean {
   return (
@@ -244,7 +171,6 @@ export function offDagOfferedEdges(
       if (!EXACT_PUBLIC.has(entry)) continue
       if (isAuthorityTypeOnly(to.context, entry, edge.kind)) continue
       if (pairs.has(`${from.context}->${to.context}`)) continue
-      if (exactRequiredSpiProviderImplementation(unit, edge, namedBindings)) continue
       out.push({
         from: unit.path,
         fromContext: from.context,
@@ -335,28 +261,19 @@ describe('RFC-294 review §B1 —— observed offered 边 ⊆ design §3.1 DAG',
 })
 
 describe('RFC-294 review §B1 —— 负 fixture：判据自己咬得动', () => {
-  test('只把 exact RC→TE provider binding 分类为 required-SPI implementation', () => {
-    expect(
-      offDagOfferedEdges(
-        [
-          sourceUnit(
-            'packages/backend/src/modules/resource-catalog/infrastructure/workgroupTaskRoom.ts',
-            `
-              import type {
-                WorkgroupTaskRoomEventIdentity,
-                WorkgroupTaskRoomTaskParticipantInTx,
-              } from '@/modules/task-execution/public/commands'
-            `,
-          ),
-        ],
-        PAIRS,
-      ),
-    ).toEqual([])
-  })
-
-  test('required-SPI 分类不放行错文件、错 symbol、错 entrypoint 或错 syntax', () => {
+  test('RFC-678: the retired RC→TE room binding and its variants are all off-DAG edges', () => {
     const violations = offDagOfferedEdges(
       [
+        // The exact binding that `workgroup-task-room-provider` used to exempt (HEAD d661055b).
+        sourceUnit(
+          'packages/backend/src/modules/resource-catalog/infrastructure/workgroupTaskRoom.ts',
+          `
+            import type {
+              WorkgroupTaskRoomEventIdentity,
+              WorkgroupTaskRoomTaskParticipantInTx,
+            } from '@/modules/task-execution/public/commands'
+          `,
+        ),
         sourceUnit(
           'packages/backend/src/modules/resource-catalog/application/workgroups/workgroupRoomProjection.ts',
           `
@@ -397,16 +314,19 @@ describe('RFC-294 review §B1 —— 负 fixture：判据自己咬得动', () =>
       ],
       PAIRS,
     )
-    expect(violations).toHaveLength(6)
+    expect(violations).toHaveLength(7)
     expect(violations.map((edge) => `${edge.from}|${edge.specifier}`)).toEqual([
       'packages/backend/src/modules/resource-catalog/application/agents/agentApplication.ts|@/modules/task-execution/public/commands',
       'packages/backend/src/modules/resource-catalog/application/workgroups/workgroupRoomProjection.ts|@/modules/task-execution/public/commands',
       'packages/backend/src/modules/resource-catalog/infrastructure/workgroupTaskRoom.ts|@/modules/task-execution/public/commands',
       'packages/backend/src/modules/resource-catalog/infrastructure/workgroupTaskRoom.ts|@/modules/task-execution/public/commands',
       'packages/backend/src/modules/resource-catalog/infrastructure/workgroupTaskRoom.ts|@/modules/task-execution/public/commands',
+      'packages/backend/src/modules/resource-catalog/infrastructure/workgroupTaskRoom.ts|@/modules/task-execution/public/commands',
       'packages/backend/src/modules/resource-catalog/infrastructure/workgroupTaskRoom.ts|@/modules/task-execution/public/queries',
     ])
-    expect(violations.flatMap((edge) => edge.importedSymbols)).toContain('TaskRecoveryOperations')
+    expect(violations.flatMap((edge) => edge.importedSymbols)).toEqual(
+      expect.arrayContaining(['WorkgroupTaskRoomTaskParticipantInTx', 'TaskRecoveryOperations']),
+    )
   })
 
   test('DAG 外的 public 导入会被报', () => {

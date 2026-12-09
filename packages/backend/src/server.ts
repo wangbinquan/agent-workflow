@@ -120,7 +120,6 @@ import {
   mountSkillRoutes,
   mountWorkflowRoutes,
   mountWorkgroupRoutes,
-  mountWorkgroupTaskRoutes,
   registerResourcePackageRoutes,
 } from '@/modules/resource-catalog/composition'
 import {
@@ -129,6 +128,7 @@ import {
   mountTaskArchiveRoutes,
   mountTaskRoutes,
   mountWorkgroupTaskLaunchRoutes,
+  mountWorkgroupTaskRoutes,
   mountWorktreeFilesRoutes,
 } from '@/modules/task-execution/composition'
 import { errorHandler } from '@/platform/http/errorResponse'
@@ -307,7 +307,6 @@ export interface ProviderResourceCatalogRouteComposition {
   readonly workgroups: Parameters<typeof mountWorkgroupRoutes>[1] &
     Parameters<typeof mountWorkgroupTaskLaunchRoutes>[1]
   readonly resourcePackages: Parameters<typeof registerResourcePackageRoutes>[1]
-  readonly workgroupTasks: Parameters<typeof mountWorkgroupTaskRoutes>[1]
 }
 
 export interface ProviderTaskExecutionRouteComposition {
@@ -319,6 +318,8 @@ export interface ProviderTaskExecutionRouteComposition {
   readonly portArtifacts: Parameters<typeof mountPortArtifactRoutes>[1]
   readonly clarifyDirective: Parameters<typeof mountTaskClarifyDirectiveRoutes>[1]
   readonly feedback: Parameters<typeof mountTaskFeedbackRoutes>[1]
+  /** RFC-678: the workgroup task room (moved from resource-catalog with the room). */
+  readonly workgroupTasks: Parameters<typeof mountWorkgroupTaskRoutes>[1]
 }
 
 export interface ProviderIntegrationRouteComposition {
@@ -537,7 +538,7 @@ export function composeProviderAppDeps<TCore extends AppHttpProviderCore>(
       registerResourcePackageRoutes(app, input.resourceCatalog.resourcePackages)
     },
     workgroupTasks: (app: Hono) =>
-      mountWorkgroupTaskRoutes(app, input.resourceCatalog.workgroupTasks),
+      mountWorkgroupTaskRoutes(app, input.taskExecution.workgroupTasks),
     tasks: (app: Hono) => {
       // RFC-588: the task routes register the `/api/tasks/:id/*` visibility middleware; workspace-insight's task
       // endpoints must be registered after it (Hono chains handlers in registration order).

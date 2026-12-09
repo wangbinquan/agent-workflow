@@ -9,9 +9,11 @@ const read = (path: string): string =>
     ? readDaemonGraphSource()
     : readFileSync(resolve(sourceRoot, path), 'utf8')
 
+// RFC-678 (RFC-294 S17 batch 12, entry G): the room — its persistence, commands, queries, contracts, route binding and MCP
+// tools — moved from resource-catalog into task-execution with its four tables; these locks follow it there.
 describe('RFC-345 task-scoped Workgroup room provider boundary', () => {
   test('the route consumes one required closed module binding', () => {
-    const route = read('modules/resource-catalog/inbound/http/workgroupTaskRoutes.ts')
+    const route = read('modules/task-execution/inbound/http/workgroupTaskRoutes.ts')
     expect(route).toContain('readonly module: WorkgroupTaskRoomModule')
     expect(route).toContain('readonly authorityFor: (actor: Actor) => WorkgroupOperationContext')
     expect(route).not.toContain('AppDeps')
@@ -24,7 +26,7 @@ describe('RFC-345 task-scoped Workgroup room provider boundary', () => {
     const types = read('modules/resource-catalog/public/types.ts')
     const operations = read('modules/resource-catalog/public/operations.ts')
     // RFC-580: the room's closed envelopes and its route module moved into the task-room contracts with the binding.
-    const room = read('modules/resource-catalog/application/workgroups/taskRoomContracts.ts')
+    const room = read('modules/task-execution/application/workgroup/taskRoomContracts.ts')
     expect(types).toContain("readonly kind: 'json-body'")
     expect(room).toContain("readonly kind: 'json-body'")
     expect(room).toContain("readonly kind: 'json-document'")
@@ -48,7 +50,15 @@ describe('RFC-345 task-scoped Workgroup room provider boundary', () => {
     ]) {
       expect(() => read(`modules/resource-catalog/infrastructure/${retired}.ts`)).toThrow()
     }
-    const composition = read('modules/resource-catalog/composition/workgroupTaskRoom.ts')
+    for (const moved of [
+      'composition/workgroupTaskRoom',
+      'infrastructure/workgroupTaskRoom',
+      'infrastructure/workgroupTaskRoomCommands',
+      'infrastructure/workgroupTaskRoomQueries',
+    ]) {
+      expect(() => read(`modules/resource-catalog/${moved}.ts`)).toThrow()
+    }
+    const composition = read('modules/task-execution/composition/workgroupTaskRoom.ts')
     expect(composition).toContain('export function composeWorkgroupTaskRoom(')
     expect(composition).not.toContain('composeSqliteWorkgroupTaskRoom')
     expect(composition).not.toContain('composePostgresqlWorkgroupTaskRoom')
@@ -62,12 +72,12 @@ describe('RFC-345 task-scoped Workgroup room provider boundary', () => {
   })
 
   test('房间拥有自己的行，并在同一笔事务里接上 TaskExecution 参与者', () => {
-    const adapter = read('modules/resource-catalog/infrastructure/workgroupTaskRoom.ts')
-    const commands = read('modules/resource-catalog/infrastructure/workgroupTaskRoomCommands.ts')
-    const queries = read('modules/resource-catalog/infrastructure/workgroupTaskRoomQueries.ts')
-    const composition = read('modules/resource-catalog/composition/workgroupTaskRoom.ts')
+    const adapter = read('modules/task-execution/infrastructure/workgroupTaskRoom.ts')
+    const commands = read('modules/task-execution/infrastructure/workgroupTaskRoomCommands.ts')
+    const queries = read('modules/task-execution/infrastructure/workgroupTaskRoomQueries.ts')
+    const composition = read('modules/task-execution/composition/workgroupTaskRoom.ts')
 
-    expect(adapter).toContain('runResourceCatalogTransaction')
+    expect(adapter).toContain('withTaskExecutionSerializable')
     expect(adapter).toContain('taskParticipantFactory.inTransaction(transaction)')
     expect(adapter).toContain('participant.loadVisible')
     expect(commands).toContain('loadVisibleTask(transaction, participant')
@@ -115,19 +125,21 @@ describe('RFC-345 task-scoped Workgroup room provider boundary', () => {
   })
 
   test('路由行为全部走注入的封闭接缝', () => {
-    const adapter = read('modules/resource-catalog/infrastructure/workgroupTaskRoom.ts')
+    const adapter = read('modules/task-execution/infrastructure/workgroupTaskRoom.ts')
     expect(adapter).toContain('WorkgroupTaskRoomActiveUserDirectory')
     expect(adapter).toContain('WorkgroupTaskRoomDynamicWorkflowOperations')
-    // RFC-504: the two collaborator port interfaces moved to application (their implementations are application use cases).
-    const ports = read('modules/resource-catalog/application/workgroups/ports.ts')
+    expect(adapter).toContain('WorkgroupTaskRoomAgentVisibilityInTx')
+    // RFC-504: the collaborator port interfaces live in application; RFC-678: task-execution's room ports.
+    const ports = read('modules/task-execution/application/ports/workgroupTaskRoom.ts')
     expect(ports).toContain('findActiveUserIds')
     expect(ports).toContain('validateGenerated')
+    expect(ports).toContain('resolveAddedAgents')
     expect(adapter).toContain('readonly broadcast:')
     // RFC-359 W4-D19b —— 「恢复执行」按部署形态注入：单进程做预检 + 内联驱动，多进程两件皆空操作。
     expect(adapter).toContain('WorkgroupTaskRoomContinuationDriver')
     expect(adapter).toContain('assertResumable')
     expect(adapter).toContain('driveAfterCommit')
-    expect(adapter).not.toContain('TaskExecutionTransaction')
+    expect(adapter).not.toContain('ResourceCatalogTransaction')
     expect(adapter).not.toContain('PostgresqlCollaborationTransaction')
   })
 

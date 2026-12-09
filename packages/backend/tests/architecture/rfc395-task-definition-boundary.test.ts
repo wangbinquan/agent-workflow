@@ -415,15 +415,16 @@ test(
       ],
       ['modules/memory/application/distill/schedule.ts', 'taskRow.workgroupConfig?.runtime.config'],
       [
-        'modules/resource-catalog/infrastructure/workgroupTaskRoom.ts',
+        // RFC-678: the room moved into task-execution with its tables.
+        'modules/task-execution/infrastructure/workgroupTaskRoom.ts',
         'parseConfig(task?.workgroupConfig?.runtime)',
       ],
       [
-        'modules/resource-catalog/infrastructure/workgroupTaskRoomQueries.ts',
+        'modules/task-execution/infrastructure/workgroupTaskRoomQueries.ts',
         'parseConfig(task.workgroupConfig?.runtime)',
       ],
       [
-        'modules/resource-catalog/infrastructure/workgroupTaskRoomCommands.ts',
+        'modules/task-execution/infrastructure/workgroupTaskRoomCommands.ts',
         'loaded.task.workgroupConfig?.runtime.revision',
       ],
       [
@@ -438,7 +439,7 @@ test(
     for (const [path, expression] of sites)
       expect(readFileSync(resolve(root, path), 'utf8')).toContain(expression)
     const commands = readFileSync(
-      resolve(root, 'modules/resource-catalog/infrastructure/workgroupTaskRoomCommands.ts'),
+      resolve(root, 'modules/task-execution/infrastructure/workgroupTaskRoomCommands.ts'),
       'utf8',
     )
     expect(commands).toContain("'workgroup-config-conflict'")
@@ -451,14 +452,18 @@ test(
   'both workgroup contexts import the shared decoder and types without adding a TaskExecution edge',
   () => {
     // RFC-424: the legacy work-group state module lost its last production consumer and left src for
-    // tests/helpers; the resource-catalog side of the work-group context is the task room alone.
+    // tests/helpers; the resource-catalog side of the work-group context is the task room alone. RFC-678: the room
+    // moved into task-execution, so resource-catalog has no work-group runtime file left.
     expect(
       existsSync(
         resolve(root, 'modules/resource-catalog/infrastructure/legacy/workgroup/state.ts'),
       ),
     ).toBe(false)
+    expect(
+      existsSync(resolve(root, 'modules/resource-catalog/infrastructure/workgroupTaskRoom.ts')),
+    ).toBe(false)
     const room = readFileSync(
-      resolve(root, 'modules/resource-catalog/infrastructure/workgroupTaskRoom.ts'),
+      resolve(root, 'modules/task-execution/infrastructure/workgroupTaskRoom.ts'),
       'utf8',
     )
     const adapter = readFileSync(

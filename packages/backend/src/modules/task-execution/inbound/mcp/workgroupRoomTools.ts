@@ -1,7 +1,7 @@
-// RFC-672 (RFC-294 S18 step 3, part two) — Resource Catalog's MCP tools, the workgroup room, moved verbatim from
-// `platform/mcp/tools.ts`. They bind the workgroup task refs this module declares next to its routes
-// (`../http/operationRefs`; the ids keep the `collaboration.` prefix, RFC-670 §0 item 6). The composition root puts
-// them between Collaboration's clarify and review tools in `tools/list` (`bootstrap/mcpToolContributions.ts`).
+// RFC-672 (RFC-294 S18 step 3, part two) — the workgroup room's MCP tools, moved verbatim from `platform/mcp/tools.ts`.
+// They bind the workgroup task refs this module declares next to its routes (`../http/operationRefs`; the ids keep the
+// `collaboration.` prefix, RFC-670 §0 item 6). The composition root puts them between Collaboration's clarify and review
+// tools in `tools/list` (`bootstrap/mcpToolContributions.ts`). RFC-678: moved from resource-catalog with the room, verbatim.
 
 import { z } from 'zod'
 import { utf16MaxLength } from '@agent-workflow/shared'
@@ -10,7 +10,7 @@ import { WORKGROUP_TASK_OPERATION_REFS } from '../http/operationRefs'
 
 const taskId = z.string().min(1).describe('Task id (ULID), as returned by launch_task/list_tasks')
 
-export const RESOURCE_CATALOG_MCP_TOOLS = mcpToolsByName([
+export const WORKGROUP_ROOM_MCP_TOOLS = mcpToolsByName([
   // ---------------------------------------------------------------------------
   // RFC-329 —— the workgroup room. Same boundary as clarify (task membership) and
   // the same stopping state (`awaiting_human`), but until now zero tools: a task

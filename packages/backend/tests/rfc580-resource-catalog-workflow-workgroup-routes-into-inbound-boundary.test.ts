@@ -28,6 +28,8 @@ const MOVED = RFC580_RULE.moved
 const OLD = new Set<string>(RFC580_RULE.oldPaths)
 
 const RC = 'modules/resource-catalog'
+/** RFC-678: the room contracts moved on into task-execution with the room. */
+const ROOM_CONTRACTS = 'modules/task-execution/application/workgroup/taskRoomContracts'
 /** Where each withdrawn declaration lives now (below `src`, no extension), with the public file it left. */
 const RELOCATED: ReadonlyArray<readonly [string, string, readonly string[]]> = [
   [
@@ -48,7 +50,7 @@ const RELOCATED: ReadonlyArray<readonly [string, string, readonly string[]]> = [
     ['WorkflowOperationDescriptors'],
   ],
   [
-    `${RC}/application/workgroups/taskRoomContracts`,
+    ROOM_CONTRACTS,
     `${RC}/public/types`,
     [
       'WorkgroupTaskAssignmentRef',
@@ -64,21 +66,9 @@ const RELOCATED: ReadonlyArray<readonly [string, string, readonly string[]]> = [
       'WorkgroupTaskWorkflowReceipt',
     ],
   ],
-  [
-    `${RC}/application/workgroups/taskRoomContracts`,
-    `${RC}/public/operations`,
-    ['WorkgroupTaskRoomModule'],
-  ],
-  [
-    `${RC}/application/workgroups/taskRoomContracts`,
-    `${RC}/public/commands`,
-    ['WorkgroupTaskRoomCommands'],
-  ],
-  [
-    `${RC}/application/workgroups/taskRoomContracts`,
-    `${RC}/public/queries`,
-    ['WorkgroupTaskRoomQueries'],
-  ],
+  [ROOM_CONTRACTS, `${RC}/public/operations`, ['WorkgroupTaskRoomModule']],
+  [ROOM_CONTRACTS, `${RC}/public/commands`, ['WorkgroupTaskRoomCommands']],
+  [ROOM_CONTRACTS, `${RC}/public/queries`, ['WorkgroupTaskRoomQueries']],
   [`${RC}/domain/resourceKinds`, `${RC}/public/types`, ['PackageResourceKind']],
 ]
 

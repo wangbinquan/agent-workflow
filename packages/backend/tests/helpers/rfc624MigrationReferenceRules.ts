@@ -473,10 +473,11 @@ export const RFC580_MOVED: ReadonlyArray<
     'mountWorkflowRoutes',
     [],
   ],
+  // RFC-678: the room's binding moved on into task-execution with the room (old path unchanged).
   [
     'routes/workgroupTasks',
-    'modules/resource-catalog/inbound/http/workgroupTaskRoutes',
-    'resource-catalog',
+    'modules/task-execution/inbound/http/workgroupTaskRoutes',
+    'task-execution',
     'mountWorkgroupTaskRoutes',
     [],
   ],
@@ -953,6 +954,28 @@ export const RFC650_RULE: MigrationReferenceRule = {
   oldPrefixes: ['ws/'],
 }
 
+// RFC-678 (RFC-294 S17 batch 12, entry G): the workgroup task room left resource-catalog for task-execution.
+export const RFC678_OLD = [
+  'modules/resource-catalog/application/workgroups/taskRoomContracts',
+  'modules/resource-catalog/application/workgroups/workgroupRoomProjection',
+  'modules/resource-catalog/application/workgroups/workgroupTaskRoom',
+  'modules/resource-catalog/composition/workgroupTaskRoom',
+  'modules/resource-catalog/inbound/http/workgroupTaskRoutes',
+  'modules/resource-catalog/inbound/mcp/workgroupRoomTools',
+  'modules/resource-catalog/infrastructure/workgroupTaskRoom',
+  'modules/resource-catalog/infrastructure/workgroupTaskRoomCommands',
+  'modules/resource-catalog/infrastructure/workgroupTaskRoomQueries',
+  'modules/resource-catalog/infrastructure/workgroupTaskSubmission',
+] as const
+
+export const RFC678_RULE: MigrationReferenceRule = {
+  id: 'RFC-678',
+  sourceFile:
+    'packages/backend/tests/rfc678-workgroup-task-room-into-task-execution-boundary.test.ts',
+  title: '没有文件再经任何写法取工作组任务房在 resource-catalog 的旧位置',
+  oldPaths: RFC678_OLD,
+}
+
 export const MIGRATION_REFERENCE_RULES: readonly MigrationReferenceRule[] = [
   RFC571_RULE,
   RFC572_RULE,
@@ -992,6 +1015,7 @@ export const MIGRATION_REFERENCE_RULES: readonly MigrationReferenceRule[] = [
   RFC643_RULE,
   RFC644_RULE,
   RFC650_RULE,
+  RFC678_RULE,
 ] as const
 
 export const RFC575_UTIL_REMAINDER: string[] = [

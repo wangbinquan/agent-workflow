@@ -28,7 +28,7 @@ import {
   deriveBudgetUsed,
   deriveMemberCurrentRuns,
   deriveWorkgroupRunHistory,
-} from '@/modules/resource-catalog/application/workgroups/workgroupRoomProjection'
+} from '@/modules/task-execution/domain/workgroup/roomProjection'
 import { describeEachProvider } from './helpers/eachProvider'
 import {
   taskFixture,

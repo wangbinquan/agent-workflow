@@ -109,8 +109,10 @@ const CLOSED = [
   ['resourceGrants', 'resource-catalog/infrastructure/resourceAclTransaction.ts'],
   ['resourceGrants', 'resource-catalog/infrastructure/resourceVisibility.ts'],
   ['resourceGrants', 'resource-catalog/infrastructure/sqliteResourceGrantRepository.ts'],
+  // RFC-678: the room's agent visibility check (the grant read) stayed in resource-catalog, in its own file, when the room
+  // moved to task-execution.
+  ['resourceGrants', 'resource-catalog/infrastructure/workgroupRoomAgentVisibility.ts'],
   ['resourceGrants', 'resource-catalog/infrastructure/workflowRepository.ts'],
-  ['resourceGrants', 'resource-catalog/infrastructure/workgroupTaskRoom.ts'],
   [
     'userRepositoryTransportCredentials',
     'source-control/infrastructure/repositoryTransportCredentialRepository.ts',

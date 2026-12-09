@@ -1,6 +1,9 @@
 // RFC-504 (RFC-294 S10 step 11): the workgroup task room's two port implementations — the active-user directory and the dynamic
 // workflow pre-confirm revalidation / save-as — moved here unchanged from composition/workgroupTaskRoom.ts; the factories are now
 // createWorkgroupTaskRoomActiveUsers / createWorkgroupTaskRoomDynamicWorkflow (composition re-exports them for bootstrap).
+// RFC-678 (RFC-294 S17 batch 12, entry G): the room moved to task-execution and took the active-user directory with it; this
+// module keeps the dynamic-workflow revalidation / save-as, which task-execution's room port declares (structurally: this
+// file does not import task-execution); bootstrap hands it over.
 import {
   parseTriggerContextJson,
   validateDynamicWorkflowDef,
@@ -9,25 +12,7 @@ import {
 import { ConflictError } from '@/platform/errors/domainErrors'
 import { assertTriggerPreflight } from '../../domain/triggerPreflight'
 import { validateWorkflowDef, type ValidatorContext } from '../../domain/workflowValidator'
-import type {
-  WorkgroupTaskRoomActiveUserDirectory,
-  WorkgroupTaskRoomDynamicWorkflowOperations,
-} from './ports'
-
-/** 房间只关心「这些人还在不在岗」；身份目录由 bootstrap 交进来，判据只有一份。 */
-export function createWorkgroupTaskRoomActiveUsers(input: {
-  readonly userDirectory: {
-    lookup(userIds: readonly string[]): Promise<readonly { id: string; status: string }[]>
-  }
-}): WorkgroupTaskRoomActiveUserDirectory {
-  const directory: WorkgroupTaskRoomActiveUserDirectory = {
-    async findActiveUserIds(userIds) {
-      const users = await input.userDirectory.lookup(userIds)
-      return new Set(users.filter((user) => user.status === 'active').map((user) => user.id))
-    },
-  }
-  return Object.freeze(directory)
-}
+import type { WorkgroupTaskRoomDynamicWorkflowOperations } from './ports'
 
 /**
  * 「另存为工作流」只用到工作流目录 create 操作的一个投影：拿授权上下文 + 一份 JSON 提交，回一行 id/name。

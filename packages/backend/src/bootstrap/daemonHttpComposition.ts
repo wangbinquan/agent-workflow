@@ -67,8 +67,7 @@ import type {
 import {
   composeWorkgroupTaskRoom,
   createWorkgroupTaskRoomActiveUsers,
-  createWorkgroupTaskRoomDynamicWorkflow,
-} from '@/modules/resource-catalog/composition/workgroupTaskRoom'
+} from '@/modules/task-execution/composition/workgroupTaskRoom'
 import { type DatabaseMigrationModule } from '@/modules/system-operations/composition/databaseMigration'
 import { composeOidcIdentityOperations } from '@/modules/identity-access/composition/providerOperations'
 import { createRuntimeAvailabilityLookup } from '@/modules/runtime-management/composition/runtimeProfileRows'
@@ -112,6 +111,8 @@ import {
   composeMcpProbeOperations,
   createAgentExecutionQueries,
   createWorkflowExecutionQueries,
+  createWorkgroupRoomAgentVisibility,
+  createWorkgroupTaskRoomDynamicWorkflow,
   mcpOperationCoordinator,
   mountAclEndpoints,
 } from '@/modules/resource-catalog/composition'
@@ -412,6 +413,8 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
       validationContext,
       workflows: workflowCatalog.operations.create,
     }),
+    // RFC-678: Resource Catalog's agent visibility check; the room binds it to its own transaction.
+    agentVisibility: createWorkgroupRoomAgentVisibility,
     systemUserId: SYSTEM_USER_ID,
     continuation: taskExecutionProvider.roomContinuation,
     broadcast(taskId, event) {
@@ -712,7 +715,6 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
         )
       },
     }),
-    workgroupTasks: Object.freeze({ module: workgroupTaskRoom, authorityFor }),
   })
 
   const taskExecutionRoutes: ProviderAppCompositionInput<
@@ -735,6 +737,7 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
       collaborationContext: boundCollaborationContext,
       memoryOperations,
     }),
+    workgroupTasks: Object.freeze({ module: workgroupTaskRoom, authorityFor }),
   })
 
   const codeHostFetch = input.testSeams?.codeHostRuntime?.codeHostFetch

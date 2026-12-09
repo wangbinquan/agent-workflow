@@ -98,14 +98,19 @@ const routeFiles = [
   ),
   // RFC-359 W4-D19b：两个 provider 的任务房合成一份中立实现，legacy 那三个动作文件随之退役。
   // 同样的道理——语料跟着搬，否则这些客户端可达的错误码会从棘轮里消失。
+  // RFC-678：房间随其四张表迁入 task-execution（三个文件原样），语料跟着走；加成员时的代理可见性判定（抛 `acl-missing-refs`）
+  // 留在 resource-catalog 的新文件里，一并纳入。
   ...trackedFiles(
-    'packages/backend/src/modules/resource-catalog/infrastructure/workgroupTaskRoom.ts',
+    'packages/backend/src/modules/task-execution/infrastructure/workgroupTaskRoom.ts',
   ),
   ...trackedFiles(
-    'packages/backend/src/modules/resource-catalog/infrastructure/workgroupTaskRoomCommands.ts',
+    'packages/backend/src/modules/task-execution/infrastructure/workgroupTaskRoomCommands.ts',
   ),
   ...trackedFiles(
-    'packages/backend/src/modules/resource-catalog/infrastructure/workgroupTaskRoomQueries.ts',
+    'packages/backend/src/modules/task-execution/infrastructure/workgroupTaskRoomQueries.ts',
+  ),
+  ...trackedFiles(
+    'packages/backend/src/modules/resource-catalog/infrastructure/workgroupRoomAgentVisibility.ts',
   ),
 ]
 

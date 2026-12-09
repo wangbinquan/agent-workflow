@@ -37,17 +37,18 @@ describe('RFC-187 §3-3 — source locks', () => {
     'utf8',
   )
   // RFC-345 —— provider-neutral 回合账本推导本体。SQLite/PG room adapters
-  // 共用 application owner；legacy rounds.ts 只保留 DB read/write mechanics。
+  // 共用 application owner；legacy rounds.ts 只保留 DB read/write mechanics。RFC-678：房间投影随房间进
+  // task-execution 的 domain。
   const ROUNDS = readFileSync(
     resolve(
       import.meta.dir,
       '..',
       'src',
       'modules',
-      'resource-catalog',
-      'application',
-      'workgroups',
-      'workgroupRoomProjection.ts',
+      'task-execution',
+      'domain',
+      'workgroup',
+      'roomProjection.ts',
     ),
     'utf8',
   )

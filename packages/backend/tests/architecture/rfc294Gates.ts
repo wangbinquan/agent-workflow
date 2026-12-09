@@ -355,156 +355,10 @@ export function crossContextInternalPairs(corpus: GateCorpus): string[] {
     }),
   )
 }
-interface ExactRequiredSpiBinding {
-  readonly from: string
-  readonly specifier: string
-  readonly symbol: string
-  readonly edgeKind: 'type' | 'value'
-  readonly syntax: 'export' | 'static-import'
-  readonly role:
-    | 'workgroup-host-ledger-provider'
-    | 'workgroup-task-room-provider'
-    | 'workgroup-turns-provider'
-}
-
-interface NamedModuleBinding {
-  readonly specifier: string
-  readonly symbol: string
-  readonly edgeKind: 'type' | 'value'
-  readonly syntax: 'export' | 'static-import'
-}
-
-/**
- * Required-SPI provider implementations point from the provider context to a
- * consumer-owned public contract. They are not offered consumption, even
- * though both classes use an exact public import in source.
- *
- * Keep this list binding-exact. In particular, RC's room projection consumes
- * the two Workgroup node constants as ordinary offered data and is deliberately
- * absent. A file, entrypoint, symbol, kind, or syntax change therefore becomes
- * an ordinary off-DAG edge until its provider role is reviewed explicitly.
- */
-const EXACT_REQUIRED_SPI_BINDINGS: readonly ExactRequiredSpiBinding[] = [
-  // RFC-411: the workgroup turn engine, its persistence adapter and composition moved into task-execution, so the
-  // `workgroup-turns-provider` / `workgroup-host-ledger-provider` bindings retired with the resource-catalog files.
-  ...['WorkgroupTaskRoomEventIdentity', 'WorkgroupTaskRoomTaskParticipantInTx'].map((symbol) => ({
-    from: 'packages/backend/src/modules/resource-catalog/infrastructure/workgroupTaskRoom.ts',
-    specifier: '@/modules/task-execution/public/commands',
-    symbol,
-    edgeKind: 'type' as const,
-    syntax: 'static-import' as const,
-    role: 'workgroup-task-room-provider' as const,
-  })),
-]
-
-function requiredSpiBindingKey(binding: {
-  readonly from: string
-  readonly specifier: string
-  readonly symbol: string
-  readonly edgeKind: string
-  readonly syntax: string
-}): string {
-  return [binding.from, binding.specifier, binding.symbol, binding.edgeKind, binding.syntax].join(
-    '|',
-  )
-}
-
-const EXACT_REQUIRED_SPI_BINDING_ROLES = new Map(
-  EXACT_REQUIRED_SPI_BINDINGS.map((binding) => [requiredSpiBindingKey(binding), binding.role]),
-)
-
-/** Named static import/export bindings; default, namespace and star are sentinels and never exempt. */
-function namedModuleBindings(unit: SourceUnit): NamedModuleBinding[] {
-  const out: NamedModuleBinding[] = []
-  for (const node of unit.source.statements) {
-    if (ts.isImportDeclaration(node) && ts.isStringLiteralLike(node.moduleSpecifier)) {
-      const specifier = node.moduleSpecifier.text
-      const clause = node.importClause
-      if (clause === undefined) {
-        out.push({ specifier, symbol: '<side-effect>', edgeKind: 'value', syntax: 'static-import' })
-        continue
-      }
-      if (clause.name !== undefined) {
-        out.push({
-          specifier,
-          symbol: '<default>',
-          edgeKind: clause.isTypeOnly ? 'type' : 'value',
-          syntax: 'static-import',
-        })
-      }
-      const bindings = clause.namedBindings
-      if (bindings === undefined) continue
-      if (ts.isNamespaceImport(bindings)) {
-        out.push({
-          specifier,
-          symbol: '<namespace>',
-          edgeKind: clause.isTypeOnly ? 'type' : 'value',
-          syntax: 'static-import',
-        })
-        continue
-      }
-      for (const element of bindings.elements) {
-        out.push({
-          specifier,
-          symbol: (element.propertyName ?? element.name).text,
-          edgeKind: clause.isTypeOnly || element.isTypeOnly ? 'type' : 'value',
-          syntax: 'static-import',
-        })
-      }
-      continue
-    }
-    if (
-      ts.isExportDeclaration(node) &&
-      node.moduleSpecifier !== undefined &&
-      ts.isStringLiteralLike(node.moduleSpecifier)
-    ) {
-      const specifier = node.moduleSpecifier.text
-      if (node.exportClause === undefined || ts.isNamespaceExport(node.exportClause)) {
-        out.push({
-          specifier,
-          symbol: '<namespace>',
-          edgeKind: node.isTypeOnly ? 'type' : 'value',
-          syntax: 'export',
-        })
-        continue
-      }
-      for (const element of node.exportClause.elements) {
-        out.push({
-          specifier,
-          symbol: (element.propertyName ?? element.name).text,
-          edgeKind: node.isTypeOnly || element.isTypeOnly ? 'type' : 'value',
-          syntax: 'export',
-        })
-      }
-    }
-  }
-  return out
-}
-
-function exactRequiredSpiProviderImplementation(
-  unit: SourceUnit,
-  edge: ReturnType<typeof importEdges>[number],
-  bindings: readonly NamedModuleBinding[],
-): boolean {
-  if (edge.syntax !== 'static-import' && edge.syntax !== 'export') return false
-  const matching = bindings.filter(
-    (binding) =>
-      binding.specifier === edge.specifier &&
-      binding.edgeKind === edge.kind &&
-      binding.syntax === edge.syntax,
-  )
-  return (
-    matching.length > 0 &&
-    matching.every((binding) =>
-      EXACT_REQUIRED_SPI_BINDING_ROLES.has(
-        requiredSpiBindingKey({
-          from: unit.path,
-          ...binding,
-        }),
-      ),
-    )
-  )
-}
+// RFC-678: the last exact required-SPI binding (`workgroup-task-room-provider`: resource-catalog's room infrastructure
+// importing task-execution's public room participant types) retired with the room, which moved into task-execution. A
+// public import across contexts is now offered consumption on the DAG or an off-DAG edge; there is no third class
+// (consumer-owned SPI types reach a provider adapter through `composition/required-ports`, `crossContextInternalPairs`).
 
 /** identity-access 的 type-only authority/context 边：所有含 command/query 的 context 都允许。 */
 function isAuthorityTypeOnly(toContext: string, entry: string, edgeKind: string): boolean {
@@ -520,13 +374,11 @@ export function offDagOfferedPairs(corpus: GateCorpus): string[] {
   for (const unit of corpus.backend) {
     const from = gateModuleLocation(unit.path)
     if (from === null) continue
-    const bindings = namedModuleBindings(unit)
     for (const edge of corpus.imports.get(unit.path) ?? []) {
       const to = gateModuleLocation(edge.target)
       if (to === null || to.context === from.context || !EXACT_PUBLIC.test(to.rest)) continue
       if (isAuthorityTypeOnly(to.context, to.rest.slice('public/'.length), edge.kind)) continue
       if (OFFERED_CONTEXT_PAIRS.has(`${from.context}->${to.context}`)) continue
-      if (exactRequiredSpiProviderImplementation(unit, edge, bindings)) continue
       out.push(`${unit.path} -> ${to.context}`)
     }
   }

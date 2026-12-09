@@ -11,11 +11,12 @@ import { taskExecutionParticipants } from './taskExecutionParticipantBindings'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { composeWorkgroupTaskRoomClarifyParticipantFactory } from '@/modules/collaboration/composition/workgroupTaskRoomClarify'
-import { composeWorkgroupTaskRoom } from '@/modules/resource-catalog/composition/workgroupTaskRoom'
-import type { WorkgroupTaskRoomDynamicWorkflowOperations } from '@/modules/resource-catalog/application/workgroups/ports'
-import type { WorkgroupTaskRoomContinuationDriver } from '@/modules/resource-catalog/infrastructure/workgroupTaskRoom'
-import type { WorkgroupTaskRoomModule } from '@/modules/resource-catalog/application/workgroups/taskRoomContracts'
+import { composeWorkgroupTaskRoom } from '@/modules/task-execution/composition/workgroupTaskRoom'
+import type { WorkgroupTaskRoomDynamicWorkflowOperations } from '@/modules/task-execution/application/ports/workgroupTaskRoom'
+import type { WorkgroupTaskRoomContinuationDriver } from '@/modules/task-execution/infrastructure/workgroupTaskRoom'
+import type { WorkgroupTaskRoomModule } from '@/modules/task-execution/application/workgroup/taskRoomContracts'
 import { composeWorkgroupTaskRoomTaskParticipantFactory } from '@/modules/task-execution/composition/workgroupTaskRoomTask'
+import { createWorkgroupRoomAgentVisibility } from '@/modules/resource-catalog/composition'
 import { TEST_MEMBER_ADMISSION } from './memberAdmission'
 import { taskMembershipSubquery } from './taskMembershipFacts'
 
@@ -62,6 +63,8 @@ export function composeTestWorkgroupTaskRoom(
         return { id: 'workflow-never-created', name: 'never' }
       },
     },
+    // RFC-678: Resource Catalog's agent visibility check, as bootstrap binds it.
+    agentVisibility: createWorkgroupRoomAgentVisibility,
     systemUserId: options.systemUserId ?? 'system',
     continuation: {
       async assertResumable(taskId, verb) {

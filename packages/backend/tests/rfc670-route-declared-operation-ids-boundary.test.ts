@@ -53,7 +53,7 @@ import { mountReviewRoutes } from '@/modules/collaboration/inbound/http/reviewRo
 import { mountClarifyRoutes } from '@/modules/collaboration/inbound/http/clarifyRoutes'
 import { mountTaskQuestionRoutes } from '@/modules/collaboration/inbound/http/taskQuestionRoutes'
 import { mountTaskClarifyDirectiveRoutes } from '@/modules/collaboration/inbound/http/taskClarifyDirectiveRoutes'
-import { mountWorkgroupTaskRoutes } from '@/modules/resource-catalog/inbound/http/workgroupTaskRoutes'
+import { mountWorkgroupTaskRoutes } from '@/modules/task-execution/inbound/http/workgroupTaskRoutes'
 import { mountFusionRoutes } from '@/modules/knowledge-evolution/inbound/fusionRoutes'
 import { mountRepoRoutes } from '@/modules/source-control/inbound/http/repoRoutes'
 import { mountCachedRepoRoutes } from '@/modules/source-control/inbound/http/cachedRepoRoutes'
@@ -71,7 +71,8 @@ const REVIEWS = 'modules/collaboration/inbound/http/reviewRoutes.ts'
 const CLARIFY = 'modules/collaboration/inbound/http/clarifyRoutes.ts'
 const QUESTIONS = 'modules/collaboration/inbound/http/taskQuestionRoutes.ts'
 const DIRECTIVES = 'modules/collaboration/inbound/http/taskClarifyDirectiveRoutes.ts'
-const WORKGROUP_TASKS = 'modules/resource-catalog/inbound/http/workgroupTaskRoutes.ts'
+// RFC-678: the workgroup task routes moved with the room into task-execution (ids unchanged, `collaboration.` prefix kept).
+const WORKGROUP_TASKS = 'modules/task-execution/inbound/http/workgroupTaskRoutes.ts'
 const FUSIONS = 'modules/knowledge-evolution/inbound/fusionRoutes.ts'
 const REPOS = 'modules/source-control/inbound/http/repoRoutes.ts'
 const CACHED_REPOS = 'modules/source-control/inbound/http/cachedRepoRoutes.ts'
@@ -547,9 +548,19 @@ describe('RFC-670 ①② —— 75 个兼容 id 由 owner 路由声明，引用�
     const owners = new Set(
       COMPATIBILITY_OPERATIONS.map(([file]) => file.split('/').slice(0, 2).join('/')),
     )
-    expect(REF_FILES.map((file) => file.split('/').slice(0, 2).join('/'))).toEqual(
-      [...owners].sort(),
-    )
+    // RFC-678: resource-catalog's ref file keeps only the 30 descriptor refs (its one compatibility route file, the
+    // workgroup task room, moved to task-execution); every other ref file belongs to a compatibility route owner.
+    const descriptorOnly = 'modules/resource-catalog/inbound/http/operationRefs.ts'
+    expect(
+      facts.definitions
+        .filter((definition) => definition.file === descriptorOnly)
+        .every((definition) => DESCRIPTOR_REF.test(definition.id ?? '')),
+    ).toBe(true)
+    expect(
+      REF_FILES.filter((file) => file !== descriptorOnly).map((file) =>
+        file.split('/').slice(0, 2).join('/'),
+      ),
+    ).toEqual([...owners].sort())
   })
 })
 

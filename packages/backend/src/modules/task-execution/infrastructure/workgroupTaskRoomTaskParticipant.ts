@@ -2,7 +2,7 @@ import { createRunSelectionReader } from './runSelection/table/reader'
 import { nodeRunReadColumns } from './nodeRunQueries'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { taskReadColumns } from './taskRepositorySql'
-// RFC-349 — TaskExecution-owned half of Resource Catalog task-room atoms.
+// RFC-349 — TaskExecution-owned half of the workgroup task room's atoms (RFC-678: the room itself is task-execution's).
 
 import {
   CANCELABLE_TASK_STATUSES,
@@ -17,13 +17,13 @@ import { projectWorkgroupRunSelections } from './runSelection/workgroupProjectio
 import { createTaskDefinitionWriteParticipantInTx } from './taskDefinitionWriteParticipant'
 import { taskWorkgroupConfigSelection } from './taskWorkgroupConfig'
 
+import type { WorkgroupTaskRoomClarifyParticipantInTx } from '../public/commands'
 import type {
-  WorkgroupTaskRoomClarifyParticipantInTx,
   WorkgroupTaskRoomHolderClose,
   WorkgroupTaskRoomHostRunSnapshot,
   WorkgroupTaskRoomTaskParticipantInTx,
   WorkgroupTaskRoomTaskSnapshot,
-} from '../public/commands'
+} from '../application/ports/workgroupTaskRoom'
 import type { TaskMembershipSeed } from '../application/ports/taskMemberAdmission'
 import { createNodeRunLifecycleParticipantInTx } from './nodeRunLifecyclePersistence'
 import { assertTaskOwnerlessTx, type TaskExecutionTransaction } from './ownedTaskExecution'

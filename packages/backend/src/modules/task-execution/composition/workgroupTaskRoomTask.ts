@@ -1,7 +1,5 @@
-import type {
-  WorkgroupTaskRoomClarifyParticipantInTx,
-  WorkgroupTaskRoomTaskParticipantInTx,
-} from '../public/commands'
+import type { WorkgroupTaskRoomClarifyParticipantInTx } from '../public/commands'
+import type { WorkgroupTaskRoomTaskParticipantInTx } from '../application/ports/workgroupTaskRoom'
 import { createWorkgroupTaskRoomTaskParticipantInTx } from '../infrastructure/workgroupTaskRoomTaskParticipant'
 import type { TaskExecutionTransaction } from '../infrastructure/ownedTaskExecution'
 import type { TaskMembershipSeedInTx } from '../application/ports/taskMemberAdmission'

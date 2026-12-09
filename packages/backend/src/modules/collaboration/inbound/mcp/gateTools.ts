@@ -3,10 +3,11 @@
 // verbatim from `platform/mcp/tools.ts`; each binds the operation refs this module declares next to its routes
 // (`../http/operationRefs`).
 //
-// `list_pending_gates` reads two lanes owned elsewhere — Resource Catalog's pending workgroup rooms and Knowledge
-// Evolution's fusions — whose refs the composition root hands in (`bootstrap/mcpToolContributions.ts`), which also
-// puts these tools in their `tools/list` order (the workgroup-room and fusion tools sit between the clarify and
-// review tools there, and `review_graph_limitations` before `submit_review`).
+// `list_pending_gates` reads two lanes owned elsewhere — Task Execution's pending workgroup rooms (moved there by
+// RFC-678) and Knowledge Evolution's fusions — whose refs the composition root hands in
+// (`bootstrap/mcpToolContributions.ts`), which also puts these tools in their `tools/list` order (the workgroup-room
+// and fusion tools sit between the clarify and review tools there, and `review_graph_limitations` before
+// `submit_review`).
 
 import { z } from 'zod'
 import {
@@ -38,7 +39,7 @@ import {
 
 /** The other owners' operations `list_pending_gates` reads; the composition root hands them in. */
 export interface CollaborationMcpToolDependencies {
-  /** Resource Catalog's pending workgroup rooms (the `workgroupTasks` lane). */
+  /** Task Execution's pending workgroup rooms (the `workgroupTasks` lane; RFC-678 moved the room there). */
   readonly pendingWorkgroups: HttpOperationRef
   /** Knowledge Evolution's fusions, read with `status: 'awaiting_approval'` (the `fusions` lane). */
   readonly fusions: HttpOperationRef

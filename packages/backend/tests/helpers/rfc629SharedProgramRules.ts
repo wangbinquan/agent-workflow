@@ -532,8 +532,11 @@ export const NODE_RUN_ORDER_EXCEPTIONS: Readonly<Record<string, NodeRunOrderExce
     count: 1,
     reason: 'Canonical dispatch receipt order is independent of run freshness.',
   },
-  'packages/backend/src/modules/resource-catalog/application/workgroups/workgroupRoomProjection.ts':
-    { count: 1, reason: 'Legacy leader rounds compare message IDs with run IDs across entities.' },
+  // RFC-678: the room projection moved with the room into task-execution's domain (verbatim).
+  'packages/backend/src/modules/task-execution/domain/workgroup/roomProjection.ts': {
+    count: 1,
+    reason: 'Legacy leader rounds compare message IDs with run IDs across entities.',
+  },
   'packages/frontend/src/lib/workgroup-room.ts': {
     count: 1,
     reason: 'Message/run interleaving is a cross-entity legacy display boundary.',

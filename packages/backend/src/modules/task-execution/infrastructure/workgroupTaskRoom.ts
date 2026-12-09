@@ -14,29 +14,20 @@ import {
 import { and, eq, inArray } from 'drizzle-orm'
 import { z } from 'zod'
 
-import type {
-  WorkgroupTaskRoomEventIdentity,
-  WorkgroupTaskRoomTaskParticipantInTx,
-} from '@/modules/task-execution/public/commands'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { ProcessFactChangeSink } from '@/platform/contracts/processFactChanges'
-import { NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
-import { deriveBudgetUsed, roundedModeOf } from '../application/workgroups/workgroupRoomProjection'
-import {
-  hasPrivateResourceAccess,
-  hasResourceAclBypass,
-  isVisibleRow,
-} from '../domain/resourceAccess'
+import { NotFoundError } from '@/platform/errors/domainErrors'
+import { deriveBudgetUsed, roundedModeOf } from '../domain/workgroup/roomProjection'
 import type {
   WorkgroupTaskRoomActiveUserDirectory,
+  WorkgroupTaskRoomAgentVisibilityInTx,
   WorkgroupTaskRoomDynamicWorkflowOperations,
-} from '../application/workgroups/ports'
-import type { WorkgroupOperationContext } from '../public/participants'
-import type { WorkgroupTaskJsonDocument } from '../application/workgroups/taskRoomContracts'
-import {
-  runResourceCatalogTransaction,
-  type ResourceCatalogTransaction,
-} from './resourceCatalogTransaction'
+  WorkgroupTaskRoomEventIdentity,
+  WorkgroupTaskRoomTaskParticipantInTx,
+} from '../application/ports/workgroupTaskRoom'
+import type { WorkgroupOperationContext } from '../application/ports/workgroupTaskRoom'
+import type { WorkgroupTaskJsonDocument } from '../application/workgroup/taskRoomContracts'
+import { withTaskExecutionSerializable, type TaskExecutionTransaction } from './ownedTaskExecution'
 import { workgroupTaskSubmissionBody } from './workgroupTaskSubmission'
 
 type AssignmentRow = PersistenceTables['workgroupAssignments']['$inferSelect']
@@ -48,7 +39,7 @@ export type RoomEvent =
   | Readonly<{ type: 'node.status'; nodeRunId: string; nodeId: string; status: 'done' }>
 
 export interface WorkgroupTaskRoomTaskParticipantFactory {
-  inTransaction(transaction: ResourceCatalogTransaction): WorkgroupTaskRoomTaskParticipantInTx
+  inTransaction(transaction: TaskExecutionTransaction): WorkgroupTaskRoomTaskParticipantInTx
 }
 
 /**
@@ -77,6 +68,8 @@ export interface WorkgroupTaskRoomDependencies {
   readonly continuation: WorkgroupTaskRoomContinuationDriver
   readonly activeUsers: WorkgroupTaskRoomActiveUserDirectory
   readonly dynamicWorkflow: WorkgroupTaskRoomDynamicWorkflowOperations
+  /** RFC-678: Resource Catalog's agent visibility check, bound to the room's transaction by `updateConfig`. */
+  readonly agentVisibility: WorkgroupTaskRoomAgentVisibilityInTx
   readonly systemUserId: string
   readonly broadcast: (taskId: string, event: RoomEvent) => void
   /**
@@ -210,7 +203,7 @@ function parseState(
 }
 
 async function loadState(
-  transaction: ResourceCatalogTransaction,
+  transaction: TaskExecutionTransaction,
   taskId: string,
 ): Promise<LoadedState> {
   const { workgroupTaskState } = tablesOf(transaction)
@@ -226,7 +219,7 @@ async function loadState(
 }
 
 export async function loadVisibleTask(
-  transaction: ResourceCatalogTransaction,
+  transaction: TaskExecutionTransaction,
   participant: WorkgroupTaskRoomTaskParticipantInTx,
   authority: WorkgroupOperationContext,
   taskId: string,
@@ -283,7 +276,7 @@ export function mentionIds(json: string): string[] {
 }
 
 export async function transitionAssignment(
-  transaction: ResourceCatalogTransaction,
+  transaction: TaskExecutionTransaction,
   input: Readonly<{
     id: string
     taskId: string
@@ -318,61 +311,8 @@ export async function messageRound(
   return deriveBudgetUsed(rounded, await participant.listHostRuns(taskId))
 }
 
-export async function visibleAgentRows(
-  transaction: ResourceCatalogTransaction,
-  authority: WorkgroupOperationContext,
-  ids: readonly string[],
-): Promise<ReadonlyMap<string, Readonly<{ id: string; name: string }>>> {
-  if (ids.length === 0) return new Map()
-  const { agents } = tablesOf(transaction)
-  const { resourceGrants } = tablesOf(transaction)
-  const rows = await transaction
-    .select({
-      id: agents.id,
-      name: agents.name,
-      ownerUserId: agents.ownerUserId,
-      visibility: agents.visibility,
-    })
-    .from(agents)
-    .where(inArray(agents.id, [...ids]))
-  let granted = new Set<string>()
-  if (!hasResourceAclBypass(authority) && hasPrivateResourceAccess(authority)) {
-    granted = new Set(
-      (
-        await transaction
-          .select({ resourceId: resourceGrants.resourceId })
-          .from(resourceGrants)
-          .where(
-            and(
-              eq(resourceGrants.resourceType, 'agent'),
-              eq(resourceGrants.userId, authority.user.id),
-              inArray(resourceGrants.resourceId, [...ids]),
-            ),
-          )
-      ).map((row) => row.resourceId),
-    )
-  }
-  const visible = hasResourceAclBypass(authority)
-    ? rows
-    : rows.filter((row) =>
-        hasPrivateResourceAccess(authority)
-          ? isVisibleRow(authority, row, granted)
-          : row.visibility === 'public',
-      )
-  const visibleIds = new Set(visible.map((row) => row.id))
-  const hidden = ids.filter((id) => rows.some((row) => row.id === id) && !visibleIds.has(id))
-  if (hidden.length > 0) {
-    throw new ValidationError(
-      'acl-missing-refs',
-      `you do not have access to: ${hidden.map((id) => `agent '${id}'`).join(', ')}`,
-      { missing: hidden.map((id) => ({ type: 'agent', name: id })) },
-    )
-  }
-  return new Map(visible.map((row) => [row.id, { id: row.id, name: row.name }]))
-}
-
 export async function requeueDismissedAssignments(
-  transaction: ResourceCatalogTransaction,
+  transaction: TaskExecutionTransaction,
   input: Readonly<{
     taskId: string
     mode: WorkgroupRuntimeConfig['mode']
@@ -410,7 +350,7 @@ export async function requeueDismissedAssignments(
 
 export type WorkgroupTaskRoomTransactionRunner = <T>(
   body: (
-    transaction: ResourceCatalogTransaction,
+    transaction: TaskExecutionTransaction,
     participant: WorkgroupTaskRoomTaskParticipantInTx,
   ) => Promise<T>,
 ) => Promise<T>
@@ -420,11 +360,11 @@ export function createWorkgroupTaskRoomTransactionRunner(
 ): WorkgroupTaskRoomTransactionRunner {
   return async <T>(
     body: (
-      transaction: ResourceCatalogTransaction,
+      transaction: TaskExecutionTransaction,
       participant: WorkgroupTaskRoomTaskParticipantInTx,
     ) => Promise<T>,
   ): Promise<T> =>
-    runResourceCatalogTransaction(dependencies.db, async (transaction) =>
+    withTaskExecutionSerializable(dependencies.db, async (transaction) =>
       body(transaction, dependencies.taskParticipantFactory.inTransaction(transaction)),
     )
 }

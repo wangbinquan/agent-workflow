@@ -96,12 +96,9 @@ export interface WorkgroupIdFactory {
   next(): string
 }
 
-// RFC-504: the task room's two collaborator ports, moved here from infrastructure/workgroupTaskRoom.ts (their implementations are
-// application use cases in taskRoomCollaborators.ts; the room's infrastructure takes them as dependencies).
-export interface WorkgroupTaskRoomActiveUserDirectory {
-  findActiveUserIds(userIds: readonly string[]): Promise<ReadonlySet<string>>
-}
-
+// RFC-504: the task room's collaborator ports. RFC-678: the room moved to task-execution (its ports there declare what
+// it needs); this module implements the dynamic-workflow revalidation / save-as against this shape, which bootstrap hands
+// to the room (structurally equal to task-execution's port; this module does not import task-execution).
 export interface WorkgroupTaskRoomDynamicWorkflowOperations {
   validateGenerated(
     authority: WorkgroupOperationContext,

@@ -13,6 +13,10 @@
 //    identity-access 的 `public/participants` 与本模块 domain / application / public，不用进程全局；infrastructure 的两个文件不取任何
 //    composition（带负对照）。
 //
+// RFC-678（S17 第 12 批之二）：工作组任务房随其四张表迁入 task-execution，任务房的活跃用户目录、端口与装配随之迁走；本锁对它们的判据改指
+// 新位置（活跃用户目录是第四个“新文件”、task-execution 的房间端口是第四个“既有文件”、装配文件改为 task-execution 的那份、resource-catalog 的
+// `composition.ts` 另转出动态工作流实现、bootstrap 从两处取），名字、调用次数与依赖面的判据不变（标题里的个数沿用 RFC-504 的原文）。
+//
 // 覆盖范围（C12）：① ③ 与 ② 的调用方读全部生产文件（语料下限 3,000）、全部用例（语料下限 2,500）与仓库根的 e2e，先按名字或路径文本筛、
 // 再逐个解析 AST；② ④ 另读四个组合文件、resource-catalog 的 `composition.ts`、bootstrap 的两个文件与新位置。前端（`packages/frontend`）
 // 不在语料内：它那份同名的 `ResourcePackageExportFence` 是 HTTP 客户端自己的类型。
@@ -32,6 +36,8 @@ const RC = 'modules/resource-catalog'
 const APP = `${RC}/application`
 const INFRA = `${RC}/infrastructure`
 const COMP = `${RC}/composition`
+/** RFC-678: the room moved to task-execution with its active-user directory, its ports and its assembly. */
+const TE = 'modules/task-execution'
 /** `composition.ts` itself (the same path without the directory suffix). */
 const MODULE_COMPOSITION = COMP
 const DELETED = [`${COMP}/builtinWorkflowCatalog`]
@@ -39,7 +45,7 @@ const ASSEMBLY_ONLY = [
   `${COMP}/intentContextAuthorization`,
   `${COMP}/mcpOperations`,
   `${COMP}/resourcePackageOperations`,
-  `${COMP}/workgroupTaskRoom`,
+  `${TE}/composition/workgroupTaskRoom`,
 ]
 
 /** design §3: each new file, the names it declares and offers, and the names it declares without offering. */
@@ -59,21 +65,21 @@ const NEW_FILES: Readonly<
     internal: ['StagedResourcePackageInput'],
   },
   [`${APP}/workgroups/taskRoomCollaborators`]: {
-    offered: [
-      'createWorkgroupTaskRoomActiveUsers',
-      'WorkgroupTaskRoomWorkflowCreation',
-      'createWorkgroupTaskRoomDynamicWorkflow',
-    ],
+    offered: ['WorkgroupTaskRoomWorkflowCreation', 'createWorkgroupTaskRoomDynamicWorkflow'],
+    internal: [],
+  },
+  // RFC-678: the active-user directory moved with the room (unchanged).
+  [`${TE}/application/workgroup/taskRoomActiveUsers`]: {
+    offered: ['createWorkgroupTaskRoomActiveUsers'],
     internal: [],
   },
   [`${INFRA}/builtinWorkflowCatalog`]: { offered: ['createBuiltinWorkflowCatalog'], internal: [] },
 }
 /** design §3: existing files that now also declare and offer these names. */
 const EXTENDED_FILES: Readonly<Record<string, readonly string[]>> = {
-  [`${APP}/workgroups/ports`]: [
-    'WorkgroupTaskRoomActiveUserDirectory',
-    'WorkgroupTaskRoomDynamicWorkflowOperations',
-  ],
+  // RFC-678: resource-catalog keeps the dynamic-workflow shape it implements; the room's ports are task-execution's.
+  [`${APP}/workgroups/ports`]: ['WorkgroupTaskRoomDynamicWorkflowOperations'],
+  [`${TE}/application/ports/workgroupTaskRoom`]: ['WorkgroupTaskRoomActiveUserDirectory'],
   [`${APP}/participants/intentContextResourceAuthorization`]: [
     'IntentContextResourceAuthorityPair',
     'createIntentContextCurrentAuthorityResolver',
@@ -92,6 +98,8 @@ const HOMONYMS: Readonly<Record<string, readonly string[]>> = {
   ResourcePackageApplyExecutionInput: [`${COMP}/resourcePackageExecution`],
   ResourcePackageExportExecutionInput: [`${COMP}/resourcePackageExecution`],
   IntentContextResourceAuthorityPair: ['modules/intent/application/ports/intentPersistence'],
+  // RFC-678: task-execution's room port, which resource-catalog's implementation satisfies structurally (no import).
+  WorkgroupTaskRoomDynamicWorkflowOperations: [`${TE}/application/ports/workgroupTaskRoom`],
 }
 const RETIRED = [
   'composeBuiltinWorkflowCatalog',
@@ -111,11 +119,15 @@ const TAKES: Readonly<Record<string, readonly string[]>> = {
     `import ${APP}/package/stagedExecution: createResourcePackageStagedExecution, ResourcePackageExecutionAdapter, ResourcePackageTransport`,
     `export ${APP}/package/stagedExecution: ResourcePackageExecutionAdapter, ResourcePackageTransport`,
   ],
-  [`${COMP}/workgroupTaskRoom`]: [
-    `export ${APP}/workgroups/taskRoomCollaborators: createWorkgroupTaskRoomActiveUsers, createWorkgroupTaskRoomDynamicWorkflow`,
+  [`${TE}/composition/workgroupTaskRoom`]: [
+    `export ${TE}/application/workgroup/taskRoomActiveUsers: createWorkgroupTaskRoomActiveUsers`,
   ],
 }
-const MODULE_REEXPORTS = [`export ${INFRA}/builtinWorkflowCatalog: createBuiltinWorkflowCatalog`]
+const MODULE_REEXPORTS = [
+  `export ${INFRA}/builtinWorkflowCatalog: createBuiltinWorkflowCatalog`,
+  // RFC-678: the dynamic-workflow implementation is handed out here (the room's composition moved to task-execution).
+  `export ${APP}/workgroups/taskRoomCollaborators: createWorkgroupTaskRoomDynamicWorkflow`,
+]
 /** The production caller of each moved factory (each calls it exactly once). */
 const PRODUCTION_CALLERS: Readonly<Record<string, string>> = {
   // RFC-668: composed beside the workflow catalog, over the application's workflows topic; digital employee takes it ready.
@@ -123,10 +135,17 @@ const PRODUCTION_CALLERS: Readonly<Record<string, string>> = {
   createWorkgroupTaskRoomActiveUsers: 'bootstrap/daemonHttpComposition',
   createWorkgroupTaskRoomDynamicWorkflow: 'bootstrap/daemonHttpComposition',
 }
-const BOOTSTRAP_TAKES: Readonly<Record<string, string>> = {
+const BOOTSTRAP_TAKES: Readonly<Record<string, readonly string[]>> = {
   // RFC-641: the same import also takes resource-catalog's ACL endpoint mount (moved out of routes/).
-  'bootstrap/daemonModules/resourceCatalog': `import ${MODULE_COMPOSITION}: createBuiltinWorkflowCatalog, getProbeByMcpId, mcpOperationCoordinator, mountAclEndpoints, McpProbeEnvironment, pluginOperationCoordinator, WorkflowsRealtimeTopic, WorkgroupsRealtimeTopic`,
-  'bootstrap/daemonHttpComposition': `import ${COMP}/workgroupTaskRoom: composeWorkgroupTaskRoom, createWorkgroupTaskRoomActiveUsers, createWorkgroupTaskRoomDynamicWorkflow`,
+  'bootstrap/daemonModules/resourceCatalog': [
+    `import ${MODULE_COMPOSITION}: createBuiltinWorkflowCatalog, getProbeByMcpId, mcpOperationCoordinator, mountAclEndpoints, McpProbeEnvironment, pluginOperationCoordinator, WorkflowsRealtimeTopic, WorkgroupsRealtimeTopic`,
+  ],
+  // RFC-678: the room's assembly and active-user directory from task-execution, resource-catalog's two parts of the room
+  // from its module composition.
+  'bootstrap/daemonHttpComposition': [
+    `import ${TE}/composition/workgroupTaskRoom: composeWorkgroupTaskRoom, createWorkgroupTaskRoomActiveUsers`,
+    `import ${MODULE_COMPOSITION}: composeMcpProbeOperations, createAgentExecutionQueries, createWorkflowExecutionQueries, createWorkgroupRoomAgentVisibility, createWorkgroupTaskRoomDynamicWorkflow, mcpOperationCoordinator, mountAclEndpoints`,
+  ],
 }
 /** Edges whose source is one of the RFC-504 locations (other pre-existing edges of the same file are not on this RFC's list). */
 const edgesToLocations = (edges: readonly string[]) =>
@@ -365,6 +384,7 @@ const APPLICATION_FILES = [
   `${APP}/workgroups/taskRoomCollaborators`,
   `${APP}/workgroups/ports`,
   `${APP}/participants/intentContextResourceAuthorization`,
+  `${TE}/application/workgroup/taskRoomActiveUsers`,
 ]
 const INFRASTRUCTURE_FILES = [
   `${INFRA}/builtinWorkflowCatalog`,
@@ -382,9 +402,11 @@ const APPLICATION_SURFACE = (file: string, specifier: string): boolean => {
   )
     return true
   const rel = resolveSpecifier(file, specifier)
+  // The file's own module (RFC-678: the active-user directory is task-execution's now).
+  const own = srcPath(file).split('/').slice(0, 2).join('/')
   return (
     rel !== null &&
-    ['domain', 'application', 'public'].some((layer) => rel.startsWith(`${RC}/${layer}/`))
+    ['domain', 'application', 'public'].some((layer) => rel.startsWith(`${own}/${layer}/`))
   )
 }
 /** Infrastructure may take anything but a module's composition. */
@@ -521,7 +543,7 @@ describe('RFC-504 ② composition 只装配', () => {
           moduleEdges(path, text(path)).filter((candidate) =>
             Object.keys(PRODUCTION_CALLERS).some((name) => candidate.includes(name)),
           ),
-        ]).toEqual([bootstrap, [edge]])
+        ]).toEqual([bootstrap, [...edge]])
       }
     },
     CORPUS_TIMEOUT,

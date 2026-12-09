@@ -431,7 +431,8 @@ describe('RFC-339 WrapperRuntime cutover', () => {
       'packages/backend/src/modules/integration/inbound/http/scheduledTaskRoutes.ts',
       'packages/backend/src/modules/collaboration/inbound/http/taskQuestionRoutes.ts',
       'packages/backend/src/modules/task-execution/inbound/http/taskRoutes.ts',
-      'packages/backend/src/modules/resource-catalog/inbound/http/workgroupTaskRoutes.ts',
+      // RFC-678: the room's binding moved into task-execution with the room.
+      'packages/backend/src/modules/task-execution/inbound/http/workgroupTaskRoutes.ts',
       'packages/backend/src/modules/resource-catalog/inbound/http/workgroupRoutes.ts',
       'packages/backend/src/modules/task-execution/inbound/http/workgroupTaskLaunchRoutes.ts',
       'packages/backend/tests/helpers/startTaskDeps.ts',

@@ -13,14 +13,16 @@
 addedAgentIds)` 一步，位置不变）、`workgroupTaskRoomQueries.ts`、`workgroupTaskSubmission.ts` 逐字迁入；事务原语 `runResourceCatalogTransaction` → `withTaskExecutionSerializable`
      （同为 `databaseSessionFor(db).serializable`；两个引擎上事务框架语句逐字相同，实测）。
    - `application/workgroup/`：`taskRoom.ts`（驱动，原 `application/workgroups/workgroupTaskRoom.ts`，逐字）、`taskRoomContracts.ts`（合同，逐字，鉴权类型改取本模块
-     `application/ports/actor.ts`）、`taskRoomActiveUsers.ts`（活跃用户适配，原 `taskRoomCollaborators.ts` 的 `createWorkgroupTaskRoomActiveUsers`，逐字）。
+     `application/ports/workgroupTaskRoom.ts`）、`taskRoomActiveUsers.ts`（活跃用户适配，原 `taskRoomCollaborators.ts` 的 `createWorkgroupTaskRoomActiveUsers`，逐字）。
    - `domain/workgroup/roomProjection.ts`：房间投影（原 `application/workgroups/workgroupRoomProjection.ts`，逐字；只取 `@agent-workflow/shared`，满足 domain 规则）。
    - `application/ports/workgroupTaskRoom.ts`（新）：从 `public/commands` 撤回的六个类型（`WorkgroupTaskRoomTaskSnapshot`、`…HostRunSnapshot`、`…EventIdentity`、`…HolderClose`、
      `…AutonomyDismissalResult`、`…TaskParticipantInTx`）与房间的四个协作端口（`WorkgroupTaskRoomActiveUserDirectory`、`WorkgroupTaskRoomDynamicWorkflowOperations`、
      `WorkgroupTaskRoomAgentVisibility` 与事务内工厂类型 `WorkgroupTaskRoomAgentVisibilityInTx = (tx: PersistenceTx) => …`）。房间的依赖类型、继续驱动端口与事件类型
      仍在 `infrastructure/workgroupTaskRoom.ts`（逐字，可后续收进端口文件）。
-   - `application/ports/actor.ts` 加 `export type WorkgroupOperationContext = DirectAuthenticatedAuthority`：房间的五个文件经它取鉴权类型（名字随房间迁来，代码逐字），
-     不新增 identity-access 的导入点（rfc305 的审核名单不变）。
+   - 鉴权类型 `WorkgroupOperationContext = DirectAuthenticatedAuthority` 声明在房间的端口文件 `application/ports/workgroupTaskRoom.ts`（取 identity-access 的 public
+     鉴权类型，每个 context 都可持有的鉴权类型边）：房间的五个文件经它取（名字随房间迁来，代码逐字）。**不放 `application/ports/actor.ts`**——RFC-642 把每个 context 的
+     `ports/actor.ts` 钉成只有 `Actor` 一个别名的固定形状（设计门的模拟放在那里，本机后端全量红在 `rfc642-legacy-actor-retirement-boundary` 的 ②）；rfc305 的 identity-access
+     审核名单因此加一行（该端口文件，同 RFC-561 把类型与其鉴权导入挪进模块端口的先例）。
    - `composition/workgroupTaskRoom.ts`：`composeWorkgroupTaskRoom` 迁入并转出 `createWorkgroupTaskRoomActiveUsers`；`composition.ts` 转出 `mountWorkgroupTaskRoutes`；
      `composition/mcp.ts` 转出 `WORKGROUP_ROOM_MCP_TOOLS`（原名 `RESOURCE_CATALOG_MCP_TOOLS`，随 owner 改名）与 `WORKGROUP_TASK_OPERATION_REFS`（9 个
      `composition/mcp.ts` 的个数不变，rfc672 的转出规则满足）。
@@ -56,10 +58,10 @@ addedAgentIds)` 一步，位置不变）、`workgroupTaskRoomQueries.ts`、`work
 | `src/modules/task-execution/infrastructure/workgroupTaskRoom.ts`（← resource-catalog）                                                                                                                                                                                            | 逐字迁入；import 改指本模块；删 `visibleAgentRows`；加 `agentVisibility` 依赖；事务原语换 `withTaskExecutionSerializable`              |
 | `…/infrastructure/workgroupTaskRoomCommands.ts`（←）                                                                                                                                                                                                                              | 逐字；`updateConfig` 的两步校验改调 `agentVisibility(transaction).resolveAddedAgents`                                                  |
 | `…/infrastructure/workgroupTaskRoomQueries.ts`、`workgroupTaskSubmission.ts`（←）                                                                                                                                                                                                 | 逐字；import 改指                                                                                                                      |
-| `…/application/workgroup/taskRoom.ts`、`taskRoomContracts.ts`（←）                                                                                                                                                                                                                | 逐字；合同的鉴权类型取 `../ports/actor`                                                                                                |
+| `…/application/workgroup/taskRoom.ts`、`taskRoomContracts.ts`（←）                                                                                                                                                                                                                | 逐字；合同的鉴权类型取 `../ports/workgroupTaskRoom`                                                                                    |
 | `…/application/workgroup/taskRoomActiveUsers.ts`（新）                                                                                                                                                                                                                            | `createWorkgroupTaskRoomActiveUsers`（逐字）                                                                                           |
 | `…/application/ports/workgroupTaskRoom.ts`（新）                                                                                                                                                                                                                                  | 六个撤回的类型与四个协作端口                                                                                                           |
-| `…/application/ports/actor.ts`                                                                                                                                                                                                                                                    | 加 `WorkgroupOperationContext`                                                                                                         |
+| `…/application/ports/actor.ts`                                                                                                                                                                                                                                                    | 不改（RFC-642 形状）；`WorkgroupOperationContext` 在 `ports/workgroupTaskRoom.ts`                                                      |
 | `…/domain/workgroup/roomProjection.ts`（←）                                                                                                                                                                                                                                       | 逐字                                                                                                                                   |
 | `…/composition/workgroupTaskRoom.ts`（←）、`composition.ts`、`composition/mcp.ts`                                                                                                                                                                                                 | 装配迁入；转出挂载函数、MCP 工具、操作引用                                                                                             |
 | `…/composition/workgroupTaskRoomTask.ts`、`infrastructure/workgroupTaskRoomTaskParticipant.ts`                                                                                                                                                                                    | 只改类型 import 与头注释                                                                                                               |
@@ -180,7 +182,7 @@ HEAD 自己在两处不定，与迁移无关（设计门在基线上连录两遍
 - **应修**：①C10：房间用例逐字进 task-execution 的 infrastructure，须写成偏离并给去处（§3 偏离 1，S15）或当场拆；②锁清单补全（原 §0 漏约 25 个文件，含三个按路径段拼路径、
   漏改只报 “Unhandled error between tests” 的源码锁：`rfc164-workgroup-engine`、`rfc187-rounds-accounting`、`rfc209-round-ledger`；`rfc670` 的 owner 等式要改写、`rfc504`
   的房间判据要搬家、SPI 豁免机制删除而不是留空名单、`rfc624` 登记 RFC-678 规则、参与者两文件改 import 后 `rfc359-w26` 哈希重录）；③AC-2 写明 HEAD 的两处行序不定、
-  黄金对它们按集合比；④接线写实：路由依赖移到 task-execution 的路由组合、鉴权类型经 `application/ports/actor.ts`（rfc305 名单不变）、bootstrap 不深引端口（类型检查在
+  黄金对它们按集合比；④接线写实：路由依赖移到 task-execution 的路由组合、鉴权类型经本模块端口（实现时改放 `ports/workgroupTaskRoom.ts`，见 §0、§7）、bootstrap 不深引端口（类型检查在
   调用处，`satisfies` 放守卫）；⑤黄金在实现基线上重录（§2.4）。
 - **细节**：MCP 常量随 owner 改名；resource-catalog 保留的同名动态工作流形状（rfc504 记为同名类型）；房间的依赖 / 继续驱动 / 事件类型留在基础设施文件；proposal 的
   “两个查询”应为三个（待办计数、待办列表、房间）。
@@ -197,3 +199,45 @@ HEAD 自己在两处不定，与迁移无关（设计门在基线上连录两遍
 - 实现基线 `cfcbdeb6`（`d661055b` 之后只有 `8b9c9bd8`、`cfcbdeb6` 两笔，均只改与房间无关的用例与文档）：`git diff d661055b cfcbdeb6 -- packages/backend/src packages/shared`
   为 0 行，生产代码逐字节相同，设计门在 `d661055b` 上录下的 HEAD 黄金即是实现基线的黄金，未重录（§2.4 的程序留给生产代码变了的情形）；模拟补丁对 `cfcbdeb6`
   `git apply --check` 干净、原样应用。
+
+## 7. 集中验证（2026-12-09，工作树 = HEAD `e19176f7` + 本 RFC）
+
+- **静态**：tsgo、eslint `--max-warnings 0`（69 个改动的 TS 文件）、prettier、depcheck（4,967 个模块、0 条违规）、lint:promises 通过；`architecture:report --gates` 通过。
+- **后端全量**（SQLite，四块并行加两个大内存文件单跑，每块独立 home 与临时目录）：3,335 个文件，红两处——
+  - `rfc642-legacy-actor-retirement-boundary` ②：模拟把 `WorkgroupOperationContext` 加进 `application/ports/actor.ts`，破坏 RFC-642 钉死的端口形状（设计门的选集没含这个文件）。
+    改为声明在 `application/ports/workgroupTaskRoom.ts`、`actor.ts` 回到 HEAD，rfc305 的 identity-access 审核名单加一行（见 §0）。
+  - `route-error-code-coverage`：用 `git ls-files` 取语料，工作树里旧路径仍是已跟踪、已删除，读文件 ENOENT——只在“迁移未提交”的本机出现（RFC-671 遇过同类）。
+  - 其余 3,333 个文件全过；真实 home 无遗留。修正后：`tests/architecture/` 全目录、遍历测试树的用例与 `rfc642` / `rfc305` / `rfc504` / 新守卫共 177 个文件 1,976 例全过；
+    另在**已提交本 RFC 的临时副本**里跑 `tests/architecture/` 与所有按 git 取文件清单的用例（`route-error-code-coverage`、`rfc317-*`、`rfc254`、普查等）164 个文件 1,648 例全过。
+- **双引擎**（PostgreSQL 17.12 一次性容器）：27 个房间行为文件与新守卫 592 例全过（只跑 SQLite 为 377 例，PostgreSQL 约 215 例）。
+
+## 8. 实现门（2026-12-09，只读 subagent，只审功能）
+
+- **结论**：通过；一条应修（低）、几条小项，无阻断。门在 HEAD `e19176f7` + 本 RFC 的已提交副本上检视，与工作树逐字节相同（只有本文与 plan 在其后改过，门读的是现稿）。
+- **行为等价**（门自写的一次性转储与自有世界：8 个用户、7 个代理、13 个任务，不用本 RFC 的黄金；HEAD 副本与候选各跑一遍）：
+  - 经完整生产装配（daemon 应用 → `daemonHttpComposition` → `server.ts`）的 132 步：十条路由、带个人令牌的 10 次 MCP JSON-RPC（`tools/list`、七个房间工具、`list_pending_gates`）
+    与令牌拒绝路径；逐步记状态、响应体、任务与任务列表帧（次序、几帧先于响应）与各表行差——SQLite 与 PostgreSQL 17.12 均 0 / 132 步不同；
+  - 整个应用按注册序的路由元数据与操作目录（路由、MCP 工具、资源、别名）两引擎逐字节相同；
+  - 按 bootstrap 方式装配、接记录替身的房间 71 次调用：结果或错误、副作用次序、完整语句流（含 `BEGIN`、`set transaction isolation level serializable`、`COMMIT`）与各表行差——两引擎 0 / 71 不同；
+  - 补到黄金没覆盖的场景：只授权给协作者的代理、同一请求里重复与隐藏的代理 id、管理员旁路与本人私有代理、非指派人交付、带评论的门批准、动态工作流校验抛错 / 快照被换 /
+    可恢复性失败时的耗尽拒绝、另存为抛错、自由协作驳回后 2.5 s 的迟到驱动、访客权限拒绝等。
+- **装配**：`composeWorkgroupTaskRoom` 的生产调用点只有 `daemonHttpComposition.ts` 一处，带 `agentVisibility`；`workgroupTasks` 路由依赖别无他处构造；MCP 工具次序、`list_pending_gates`
+  通道、权限、`tokenAccess`、`executionGroup`、观测动作与操作 id 不变；`architecture:report --gates` 与 HEAD 逐行相同（只差提交 SHA 行）。
+- **账本与锁**：模块账本 15 → 6、`INITIAL_DEBT` 15 → 6、`OPEN_SUCCESSORS` 去掉第 12 批且探针翻转；SPI 豁免机制从两个门文件撤掉、`rfc376` 断言翻转；`rfc672` 夹具 7 行只改 owner；
+  33 个改动的测试文件用例数 HEAD 667 / 候选 667（`rfc294-review-offered-edge-dag` 少的一例是退役的 SPI 豁免那例，其夹具改作违规样本；`rfc624` 多一例）。
+- **变异**：22 个变异在 39 个文件的集合上跑（基线 548 例全过）。新守卫抓住 15 个，其余由别的用例抓住或无害（挂载挪到 `tasks` 之后——没有别的路由共用前缀）；
+  **只有 M04（`invited` 用户也算在岗）处处全绿**，即下面的应修。
+- **应修（本人，已修）**：房间的在岗判据（`createWorkgroupTaskRoomActiveUsers`，只认 `status === 'active'`）没有任何用例经过真实的身份目录——新守卫的黄金用替身，
+  `rfc164-workgroup-room` 只测未知 id，`rfc658` 走的是启动路径的另一个适配器。缺口 HEAD 就有，但本 RFC 把适配器挪进新文件并声称等价，却没有用例走它。
+  `rfc164-workgroup-room` 加两例：邀请中、已停用的账户经 `PUT /api/workgroup-tasks/:taskId/config` 的 `addMembers` 加入 → 422 `workgroup-config-invalid`（`human member '…' is not an active user`），
+  roster 与 `task_collaborators` 都不变；两个引擎跑。
+- **小项（已修）**：
+  - 守卫 ⑤ 只查 `server.ts` 里有 `routes.workgroupTasks(app)` 这段文本（注释也算），声称的“挂载位置”其实没钉：改为从语法树读 `routes.<name>(app)` 的挂载次序，要求房间只挂一次、
+    夹在 `resourcePackages` 与 `taskArchive` 之间（HEAD 的位置），加三条负对照（注释掉、挪到 `tasks` 之后、挂两次）。
+  - 过时注释：`taskRoomContracts.ts` 头注释里鉴权类型的位置、collaboration `inbound/mcp/gateTools.ts` 两处“Resource Catalog 的待办工作组房间”、`rfc317-table-ownership`
+    仍把第 12 批列为未结的半句、本文 §1 表里合同取鉴权类型的那行。
+  - `architecture/guard-manifest.json`：新守卫与本 RFC 改动的 13 个守卫文件的 `lines` 按现文件同步（只作记录，没有测试读它；HEAD 上另有 215 条早已不准，不归本 RFC）。
+- **修后复验**（已提交副本，SQLite）：`tests/architecture/` 全目录、遍历测试树与按 git 取文件清单的用例、本 RFC 改动的锁与新守卫、`rfc164-workgroup-room`、`rfc333`、
+  `routes-no-cast` 共 194 个文件 2,133 例过、4 例跳过；21 例红全是其中 13 个文件里双引擎用例的 PostgreSQL 半边缺库（缺库即红，设计如此），这 13 个文件在一次性
+  PostgreSQL 17.12 上两个引擎重跑 262 例全过（房间两个文件 96 例、其余 11 个文件 166 例，两个引擎各 16 个套件、无跳过）。变异（SQLite）：邀请中算在岗、已停用算在岗、
+  查到的 id 一律在岗各使新增用例变红（后者连原有的未知 id 一例）；挂载注释掉、挪到 `tasks` 之后、挂两次各使守卫 ⑤ 变红；未变异基线全过。tsgo、eslint、prettier 通过。

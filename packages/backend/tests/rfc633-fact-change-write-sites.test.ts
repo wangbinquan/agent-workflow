@@ -202,8 +202,9 @@ describe('RFC-633 event-less write methods announce their unit (source)', () => 
   })
 
   test('every committed room command announces its task after its transaction; save-as-workflow (it only reads the room) does not', () => {
+    // RFC-678: the room moved into task-execution with its tables (the commands file unchanged).
     const bodies = methodBodies(
-      'modules/resource-catalog/infrastructure/workgroupTaskRoomCommands.ts',
+      'modules/task-execution/infrastructure/workgroupTaskRoomCommands.ts',
     )
     for (const command of [
       'postMessage',

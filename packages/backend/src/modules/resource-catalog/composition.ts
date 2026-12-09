@@ -82,11 +82,15 @@ export { composeCrewStationResourceArtifacts } from './infrastructure/crewstatio
 export { createHostedNativePluginReader } from './infrastructure/crewstation/crewstationNativePlugin'
 export { executeTaskImagePlugin } from './infrastructure/crewstation/taskImagePlugin'
 
-// RFC-580: the workflow, workgroup task-room and resource-package HTTP bindings live in this module's inbound layer;
-// server.ts mounts them through here.
+// RFC-580: the workflow and resource-package HTTP bindings live in this module's inbound layer; server.ts mounts them
+// through here (RFC-678: the workgroup task-room binding moved to task-execution with the room).
 export { mountWorkflowRoutes } from './inbound/http/workflowRoutes'
-export { mountWorkgroupTaskRoutes } from './inbound/http/workgroupTaskRoutes'
 export { registerResourcePackageRoutes } from './inbound/http/resourcePackageRoutes'
+// RFC-678: the workgroup task room (task-execution's) takes this module's two parts of it — the agent visibility check
+// for added members (bound to the room's transaction) and the dynamic-workflow revalidation / save-as; bootstrap hands
+// them over (task-execution declares the ports; neither implementation imports task-execution).
+export { createWorkgroupRoomAgentVisibility } from './infrastructure/workgroupRoomAgentVisibility'
+export { createWorkgroupTaskRoomDynamicWorkflow } from './application/workgroups/taskRoomCollaborators'
 // RFC-581: the MCP, skill and plugin HTTP bindings joined this module's inbound layer.
 export { mountMcpRoutes } from './inbound/http/mcpRoutes'
 export { mountPluginRoutes } from './inbound/http/pluginRoutes'

@@ -1,0 +1,3152 @@
+{
+  "recordedAt": "HEAD d661055b (with the 8b9c9bd8 test-only fix), before RFC-678 moved the room out of resource-catalog; SQLite and PostgreSQL 17.12",
+  "procedure": "tests/helpers/workgroupTaskRoomGoldens.ts run at HEAD with the room composed by resource-catalog/composition/workgroupTaskRoom.ts. Per engine: the room statement hash and each event's statement stamp (PostgreSQL frames its transaction with one more statement); everything else is the same on both engines.",
+  "scenarios": {
+    "postMessage": [
+      {
+        "label": "mentions, running leader_worker",
+        "result": {
+          "ok": {
+            "messageId": "rid-0003",
+            "assignmentIds": ["rid-0001", "rid-0002"]
+          }
+        },
+        "events": [
+          {
+            "kind": "facts",
+            "payload": {
+              "taskIds": ["task-lw-run"]
+            }
+          },
+          {
+            "kind": "frame",
+            "payload": {
+              "taskId": "task-lw-run",
+              "event": {
+                "type": "wg.assignment.updated",
+                "assignmentId": "rid-0001",
+                "status": "dispatched"
+              }
+            }
+          },
+          {
+            "kind": "frame",
+            "payload": {
+              "taskId": "task-lw-run",
+              "event": {
+                "type": "wg.assignment.updated",
+                "assignmentId": "rid-0002",
+                "status": "dispatched"
+              }
+            }
+          },
+          {
+            "kind": "frame",
+            "payload": {
+              "taskId": "task-lw-run",
+              "event": {
+                "type": "wg.message.created",
+                "messageId": "rid-0003",
+                "kind": "dispatch"
+              }
+            }
+          }
+        ],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "11f19aab44099748c15132966af12c9c5f9f938e2434c3842acf8763913e9025",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "0fef46c5681e9a6e4d2f55a4d43fd8edfa6d7cf779bd36d210b4c3c8ae6b0567",
+            "eventAt": [7, 7, 7, 7]
+          },
+          "postgresql": {
+            "roomStatements": "5fa1bd5df5b2f63daf82be66a95e6b4784eaa5080a53934472a9e6fafcb6062a",
+            "eventAt": [8, 8, 8, 8]
+          }
+        }
+      },
+      {
+        "label": "chat",
+        "result": {
+          "ok": {
+            "messageId": "rid-0004",
+            "assignmentIds": []
+          }
+        },
+        "events": [
+          {
+            "kind": "facts",
+            "payload": {
+              "taskIds": ["task-lw-run"]
+            }
+          },
+          {
+            "kind": "frame",
+            "payload": {
+              "taskId": "task-lw-run",
+              "event": {
+                "type": "wg.message.created",
+                "messageId": "rid-0004",
+                "kind": "chat"
+              }
+            }
+          }
+        ],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "9f875004a5847360261f0903a89c277741a34aba6d7e2d72c81dd24ae7c56e4d",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "8a7fc29360d822fc1f7a9db1e085dc46844ba96531fd002c18c07fc2d3390a33",
+            "eventAt": [5, 5]
+          },
+          "postgresql": {
+            "roomStatements": "eb72e5e1ec79196b09e1e52e2547e6d06dc2aa2f4f0d3b4856731599742afc1e",
+            "eventAt": [6, 6]
+          }
+        }
+      },
+      {
+        "label": "long first line",
+        "result": {
+          "ok": {
+            "messageId": "rid-0006",
+            "assignmentIds": ["rid-0005"]
+          }
+        },
+        "events": [
+          {
+            "kind": "facts",
+            "payload": {
+              "taskIds": ["task-lw-run"]
+            }
+          },
+          {
+            "kind": "frame",
+            "payload": {
+              "taskId": "task-lw-run",
+              "event": {
+                "type": "wg.assignment.updated",
+                "assignmentId": "rid-0005",
+                "status": "dispatched"
+              }
+            }
+          },
+          {
+            "kind": "frame",
+            "payload": {
+              "taskId": "task-lw-run",
+              "event": {
+                "type": "wg.message.created",
+                "messageId": "rid-0006",
+                "kind": "dispatch"
+              }
+            }
+          }
+        ],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "8cc1b33d234a37fa459f6fb84b6c2a09b0c3965c92fd5d598cbc5cd00c0e77ec",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "d4aa70b2213e53063c6cd8d8ef0a5737ddb14ecadcb81b509e0c5963f43161c9",
+            "eventAt": [6, 6, 6]
+          },
+          "postgresql": {
+            "roomStatements": "20c3056a90e8dbd5e938c6a934e6f0dbba013f5802d12f376ff72f0b49048a1c",
+            "eventAt": [7, 7, 7]
+          }
+        }
+      },
+      {
+        "label": "parked leader_worker → continuation",
+        "result": {
+          "ok": {
+            "messageId": "rid-0008",
+            "assignmentIds": ["rid-0007"]
+          }
+        },
+        "events": [
+          {
+            "kind": "facts",
+            "payload": {
+              "taskIds": ["task-lw-park"]
+            }
+          },
+          {
+            "kind": "frame",
+            "payload": {
+              "taskId": "task-lw-park",
+              "event": {
+                "type": "wg.assignment.updated",
+                "assignmentId": "rid-0007",
+                "status": "dispatched"
+              }
+            }
+          },
+          {
+            "kind": "frame",
+            "payload": {
+              "taskId": "task-lw-park",
+              "event": {
+                "type": "wg.message.created",
+                "messageId": "rid-0008",
+                "kind": "dispatch"
+              }
+            }
+          },
+          {
+            "kind": "drive",
+            "payload": {
+              "taskId": "task-lw-park",
+              "intentId": "<U1>"
+            }
+          }
+        ],
+        "identities": [
+          {
+            "operationRef": "workgroup-task-room.post-message.v1",
+            "eventGroupId": "rid-0009",
+            "eventGroupOrdinal": 0,
+            "correlationRef": "rid-0009",
+            "eventType": "task.lifecycle-transitioned.v1"
+          }
+        ],
+        "taskStatus": [
+          {
+            "id": "task-lw-park",
+            "status": "pending"
+          }
+        ],
+        "roomRows": "026ca75ebff8c27361c25e179a336ea06985e3de5c51fa021d193d1ab48d884d",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "db5c011766306a5d722307c5124a1156c9f163153c87aa3ad81c5b79d19ea519",
+            "eventAt": [6, 6, 6, 6]
+          },
+          "postgresql": {
+            "roomStatements": "2906d8c9f694d3581e96492fbcbf12f351d9b320f0d038c1b7e42af6cc2ffed3",
+            "eventAt": [7, 7, 7, 7]
+          }
+        }
+      },
+      {
+        "label": "parked free_collab → continuation, round 0",
+        "result": {
+          "ok": {
+            "messageId": "rid-0011",
+            "assignmentIds": ["rid-0010"]
+          }
+        },
+        "events": [
+          {
+            "kind": "facts",
+            "payload": {
+              "taskIds": ["task-fc-park"]
+            }
+          },
+          {
+            "kind": "frame",
+            "payload": {
+              "taskId": "task-fc-park",
+              "event": {
+                "type": "wg.assignment.updated",
+                "assignmentId": "rid-0010",
+                "status": "dispatched"
+              }
+            }
+          },
+          {
+            "kind": "frame",
+            "payload": {
+              "taskId": "task-fc-park",
+              "event": {
+                "type": "wg.message.created",
+                "messageId": "rid-0011",
+                "kind": "dispatch"
+              }
+            }
+          },
+          {
+            "kind": "drive",
+            "payload": {
+              "taskId": "task-fc-park",
+              "intentId": "<U1>"
+            }
+          }
+        ],
+        "identities": [
+          {
+            "operationRef": "workgroup-task-room.post-message.v1",
+            "eventGroupId": "rid-0012",
+            "eventGroupOrdinal": 0,
+            "correlationRef": "rid-0012",
+            "eventType": "task.lifecycle-transitioned.v1"
+          }
+        ],
+        "taskStatus": [
+          {
+            "id": "task-fc-park",
+            "status": "pending"
+          }
+        ],
+        "roomRows": "e92188f3fedfb2368ea4dcd5d8482415b09d86e3d91876bc8114146be2f5c05d",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "0d20765d01f56f95012738f18c7585fea2e4ef0d22b8b75565a135160d94f970",
+            "eventAt": [6, 6, 6, 6]
+          },
+          "postgresql": {
+            "roomStatements": "ff472991982f1249812db13242ac0c7c7f0a076777440ddd45d40f770ce6d94f",
+            "eventAt": [7, 7, 7, 7]
+          }
+        }
+      },
+      {
+        "label": "terminal",
+        "result": {
+          "error": "ConflictError",
+          "code": "workgroup-task-terminal",
+          "category": "conflict",
+          "message": "cannot message a finished workgroup task",
+          "details": null
+        },
+        "events": [],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "ec971ff8a82b3d96d35580791ab00dcc28d360943e5602a12692f38cb360794f",
+            "eventAt": []
+          },
+          "postgresql": {
+            "roomStatements": "2fdd75b7276f859111b2b00fbce53f69b981c33a5f36945f0e8f19dd7784a8d1",
+            "eventAt": []
+          }
+        }
+      },
+      {
+        "label": "empty body",
+        "result": {
+          "error": "ValidationError",
+          "code": "workgroup-message-invalid",
+          "category": "validation",
+          "message": "invalid message payload",
+          "details": {
+            "issues": [
+              {
+                "origin": "string",
+                "code": "too_small",
+                "minimum": 1,
+                "inclusive": true,
+                "path": ["body"],
+                "message": "Too small: expected string to have >=1 characters"
+              }
+            ]
+          }
+        },
+        "events": [],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "61126974bce4e719ea75a95cfd53197309f6f11cf0086891019960c886126a16",
+            "eventAt": []
+          },
+          "postgresql": {
+            "roomStatements": "01ebbad3382731e7a98ff4cb2df44fc389699b2c00102185694434bee1cafb70",
+            "eventAt": []
+          }
+        }
+      },
+      {
+        "label": "malformed json",
+        "result": {
+          "error": "ValidationError",
+          "code": "workgroup-message-invalid",
+          "category": "validation",
+          "message": "invalid message payload",
+          "details": {
+            "issues": [
+              {
+                "expected": "string",
+                "code": "invalid_type",
+                "path": ["body"],
+                "message": "Invalid input: expected string, received undefined"
+              }
+            ]
+          }
+        },
+        "events": [],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "61126974bce4e719ea75a95cfd53197309f6f11cf0086891019960c886126a16",
+            "eventAt": []
+          },
+          "postgresql": {
+            "roomStatements": "01ebbad3382731e7a98ff4cb2df44fc389699b2c00102185694434bee1cafb70",
+            "eventAt": []
+          }
+        }
+      },
+      {
+        "label": "stranger",
+        "result": {
+          "error": "NotFoundError",
+          "code": "workgroup-task-not-found",
+          "category": "not-found",
+          "message": "workgroup task 'task-lw-run' not found",
+          "details": null
+        },
+        "events": [],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "7fbb50da0242331c2a4fc0cd7b35da0dcee2f0ddea0a3dd1b22f701fcf3cbca8",
+            "eventAt": []
+          },
+          "postgresql": {
+            "roomStatements": "764342d34309d1347b0b3f3fa37a00a5f95f6f2fab6f63fc6742b779a58ab9e8",
+            "eventAt": []
+          }
+        }
+      },
+      {
+        "label": "not a workgroup task",
+        "result": {
+          "error": "NotFoundError",
+          "code": "workgroup-task-not-found",
+          "category": "not-found",
+          "message": "workgroup task 'task-plain' not found",
+          "details": null
+        },
+        "events": [],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "d59b889d6005a857461a5ed93b3ec78505b59dc10ee5be9a3e1098dca1f39fbf",
+            "eventAt": []
+          },
+          "postgresql": {
+            "roomStatements": "a087be20d334e65498a2b4b30a9cc8fba14668125cc8c1ea02733ec6351d7132",
+            "eventAt": []
+          }
+        }
+      },
+      {
+        "label": "admin",
+        "result": {
+          "ok": {
+            "messageId": "rid-0013",
+            "assignmentIds": []
+          }
+        },
+        "events": [
+          {
+            "kind": "facts",
+            "payload": {
+              "taskIds": ["task-fc-run"]
+            }
+          },
+          {
+            "kind": "frame",
+            "payload": {
+              "taskId": "task-fc-run",
+              "event": {
+                "type": "wg.message.created",
+                "messageId": "rid-0013",
+                "kind": "chat"
+              }
+            }
+          }
+        ],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "fd6f7be838f2a8a540f4c6ed17d6123810197fc7f3269e9c06b391b98aeb1175",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "9d7bfee63d53427d9f62ab0257e0ebcfa72396b0ed0ce7f21824f2734701a81b",
+            "eventAt": [5, 5]
+          },
+          "postgresql": {
+            "roomStatements": "c006056f207938a5c90a84d533916c08f7e65f1fe88bb9e3462ce32680e58877",
+            "eventAt": [6, 6]
+          }
+        }
+      }
+    ],
+    "deliverAssignment": [
+      {
+        "label": "body, running",
+        "result": {
+          "ok": {
+            "messageId": "rid-0001"
+          }
+        },
+        "events": [
+          {
+            "kind": "facts",
+            "payload": {
+              "taskIds": ["task-lw-run"]
+            }
+          },
+          {
+            "kind": "frame",
+            "payload": {
+              "taskId": "task-lw-run",
+              "event": {
+                "type": "wg.assignment.updated",
+                "assignmentId": "asg-lw-h1-disp",
+                "status": "delivered"
+              }
+            }
+          },
+          {
+            "kind": "frame",
+            "payload": {
+              "taskId": "task-lw-run",
+              "event": {
+                "type": "wg.message.created",
+                "messageId": "rid-0001",
+                "kind": "delivery"
+              }
+            }
+          }
+        ],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "d8c9c7e789e1cb2319ee928cf09ba99a166019d03a065ff77c62f76e9273616c",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "8e632d158f84bc6311fd9bf1940a9436c57365d4b72a238e38821ab55de7dea5",
+            "eventAt": [7, 7, 7]
+          },
+          "postgresql": {
+            "roomStatements": "0c8931b2156be6b70337ad1b307f7004ee7bc926cc61395468c3a154ca52e348",
+            "eventAt": [8, 8, 8]
+          }
+        }
+      },
+      {
+        "label": "again → conflict",
+        "result": {
+          "error": "ConflictError",
+          "code": "workgroup-delivery-conflict",
+          "category": "conflict",
+          "message": "assignment is 'delivered' — only dispatched human cards accept delivery",
+          "details": null
+        },
+        "events": [],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "837aaf177cf87a4eb10fdc01ad754bf054189014bf4e66e3f0960b0fc9c5b74d",
+            "eventAt": []
+          },
+          "postgresql": {
+            "roomStatements": "ebb904f574df7aef86e5d9858e444242768d63aad57ff04b6ec38daa0b879113",
+            "eventAt": []
+          }
+        }
+      },
+      {
+        "label": "summary + detail, parked → continuation",
+        "result": {
+          "ok": {
+            "messageId": "rid-0003"
+          }
+        },
+        "events": [
+          {
+            "kind": "facts",
+            "payload": {
+              "taskIds": ["task-lw-park"]
+            }
+          },
+          {
+            "kind": "frame",
+            "payload": {
+              "taskId": "task-lw-park",
+              "event": {
+                "type": "wg.assignment.updated",
+                "assignmentId": "asg-lwp-h1-disp",
+                "status": "delivered"
+              }
+            }
+          },
+          {
+            "kind": "frame",
+            "payload": {
+              "taskId": "task-lw-park",
+              "event": {
+                "type": "wg.message.created",
+                "messageId": "rid-0003",
+                "kind": "delivery"
+              }
+            }
+          },
+          {
+            "kind": "drive",
+            "payload": {
+              "taskId": "task-lw-park",
+              "intentId": "<U1>"
+            }
+          }
+        ],
+        "identities": [
+          {
+            "operationRef": "workgroup-task-room.deliver-assignment.v1",
+            "eventGroupId": "rid-0004",
+            "eventGroupOrdinal": 0,
+            "correlationRef": "rid-0004",
+            "eventType": "task.lifecycle-transitioned.v1"
+          }
+        ],
+        "taskStatus": [
+          {
+            "id": "task-lw-park",
+            "status": "pending"
+          }
+        ],
+        "roomRows": "71a99a1229cdc36504523fe7458401fa45050d26bcef51941b567d6cebd119a9",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "3401ef9fd528641ea2156d34f3a9b1206a3e5c6a9a3a848f0dc0cb0fb801dc63",
+            "eventAt": [7, 7, 7, 7]
+          },
+          "postgresql": {
+            "roomStatements": "7ff7290697cbbc900956cce2207baaeb63cc2ac2935b30a6d4b6002146e01936",
+            "eventAt": [8, 8, 8, 8]
+          }
+        }
+      },
+      {
+        "label": "agent card",
+        "result": {
+          "error": "ValidationError",
+          "code": "workgroup-delivery-not-human",
+          "category": "validation",
+          "message": "only human-member assignments accept deliveries",
+          "details": null
+        },
+        "events": [],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "f94c37f9e8f9518d1ad22c9457de7d7eb159df48351c7f2f405619e0947696b2",
+            "eventAt": []
+          },
+          "postgresql": {
+            "roomStatements": "5c76ac2b6218e3ac55ae403f1c0a5cfa2b840708342807b116be2ee2ea5ae5f2",
+            "eventAt": []
+          }
+        }
+      },
+      {
+        "label": "missing card",
+        "result": {
+          "error": "NotFoundError",
+          "code": "workgroup-assignment-not-found",
+          "category": "not-found",
+          "message": "assignment not found",
+          "details": null
+        },
+        "events": [],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "199b733e1eea0eb8239ab3b1017b1618f67b85d0c36c0220682ff3df280fece9",
+            "eventAt": []
+          },
+          "postgresql": {
+            "roomStatements": "91108911a3ad1422e817b6e3b93714fc1f8bb9a42e5284e1dc45b227c497e4b1",
+            "eventAt": []
+          }
+        }
+      },
+      {
+        "label": "another task's card",
+        "result": {
+          "error": "NotFoundError",
+          "code": "workgroup-assignment-not-found",
+          "category": "not-found",
+          "message": "assignment not found",
+          "details": null
+        },
+        "events": [],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "cef878d4cf1c04b4db1772fad2197a7e10538470e81a252cc7d2981d8d0b18f7",
+            "eventAt": []
+          },
+          "postgresql": {
+            "roomStatements": "4e97f96e13028288a7952900da3e4ed8a8183b4e7be906a688a42a8f97072b4d",
+            "eventAt": []
+          }
+        }
+      },
+      {
+        "label": "invalid",
+        "result": {
+          "error": "ValidationError",
+          "code": "workgroup-delivery-invalid",
+          "category": "validation",
+          "message": "invalid delivery payload",
+          "details": {
+            "issues": [
+              {
+                "code": "custom",
+                "path": [],
+                "message": "body or summary is required"
+              }
+            ]
+          }
+        },
+        "events": [],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "61126974bce4e719ea75a95cfd53197309f6f11cf0086891019960c886126a16",
+            "eventAt": []
+          },
+          "postgresql": {
+            "roomStatements": "01ebbad3382731e7a98ff4cb2df44fc389699b2c00102185694434bee1cafb70",
+            "eventAt": []
+          }
+        }
+      }
+    ],
+    "confirmGate": [
+      {
+        "label": "invalid",
+        "result": {
+          "error": "ValidationError",
+          "code": "workgroup-confirm-invalid",
+          "category": "validation",
+          "message": "invalid confirm payload",
+          "details": {
+            "issues": [
+              {
+                "code": "invalid_value",
+                "values": ["approve", "reject"],
+                "path": ["decision"],
+                "message": "Invalid option: expected one of \"approve\"|\"reject\""
+              }
+            ]
+          }
+        },
+        "events": [],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "abe78c3e62b49fd8dd5a34ed290133475ba9ba12b551a5ec58729afa7343776e",
+            "eventAt": []
+          },
+          "postgresql": {
+            "roomStatements": "2b716e5dbd2338b22c3c71d13dd074c1ba9a92596f9b33a61419da23da639e4d",
+            "eventAt": []
+          }
+        }
+      },
+      {
+        "label": "reject without comment",
+        "result": {
+          "error": "ValidationError",
+          "code": "workgroup-confirm-invalid",
+          "category": "validation",
+          "message": "invalid confirm payload",
+          "details": {
+            "issues": [
+              {
+                "code": "custom",
+                "path": [],
+                "message": "reject requires a comment"
+              }
+            ]
+          }
+        },
+        "events": [],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "abe78c3e62b49fd8dd5a34ed290133475ba9ba12b551a5ec58729afa7343776e",
+            "eventAt": []
+          },
+          "postgresql": {
+            "roomStatements": "2b716e5dbd2338b22c3c71d13dd074c1ba9a92596f9b33a61419da23da639e4d",
+            "eventAt": []
+          }
+        }
+      },
+      {
+        "label": "not open",
+        "result": {
+          "error": "ConflictError",
+          "code": "workgroup-gate-not-open",
+          "category": "conflict",
+          "message": "the completion gate is not awaiting confirmation",
+          "details": null
+        },
+        "events": [],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "61126974bce4e719ea75a95cfd53197309f6f11cf0086891019960c886126a16",
+            "eventAt": []
+          },
+          "postgresql": {
+            "roomStatements": "01ebbad3382731e7a98ff4cb2df44fc389699b2c00102185694434bee1cafb70",
+            "eventAt": []
+          }
+        }
+      },
+      {
+        "label": "not resumable → rollback",
+        "result": {
+          "error": "ConflictError",
+          "code": "task-worktree-gone",
+          "category": "conflict",
+          "message": "gone (golden double)",
+          "details": null
+        },
+        "events": [
+          {
+            "kind": "assertResumable",
+            "payload": {
+              "taskId": "task-gate",
+              "verb": "resume"
+            }
+          }
+        ],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "abe78c3e62b49fd8dd5a34ed290133475ba9ba12b551a5ec58729afa7343776e",
+            "eventAt": [3]
+          },
+          "postgresql": {
+            "roomStatements": "2b716e5dbd2338b22c3c71d13dd074c1ba9a92596f9b33a61419da23da639e4d",
+            "eventAt": [4]
+          }
+        }
+      },
+      {
+        "label": "approve, two holders",
+        "result": {
+          "ok": {
+            "decision": "approve"
+          }
+        },
+        "events": [
+          {
+            "kind": "assertResumable",
+            "payload": {
+              "taskId": "task-gate",
+              "verb": "resume"
+            }
+          },
+          {
+            "kind": "facts",
+            "payload": {
+              "taskIds": ["task-gate"]
+            }
+          },
+          {
+            "kind": "frame",
+            "payload": {
+              "taskId": "task-gate",
+              "event": {
+                "type": "node.status",
+                "nodeRunId": "run-task-gate-holder-1",
+                "nodeId": "__wg_leader__",
+                "status": "done"
+              }
+            }
+          },
+          {
+            "kind": "frame",
+            "payload": {
+              "taskId": "task-gate",
+              "event": {
+                "type": "node.status",
+                "nodeRunId": "run-task-gate-holder-2",
+                "nodeId": "__wg_leader__",
+                "status": "done"
+              }
+            }
+          },
+          {
+            "kind": "frame",
+            "payload": {
+              "taskId": "task-gate",
+              "event": {
+                "type": "wg.message.created",
+                "messageId": "rid-0002",
+                "kind": "system"
+              }
+            }
+          },
+          {
+            "kind": "frame",
+            "payload": {
+              "taskId": "task-gate",
+              "event": {
+                "type": "wg.gate.updated",
+                "awaitingConfirmation": false
+              }
+            }
+          },
+          {
+            "kind": "drive",
+            "payload": {
+              "taskId": "task-gate",
+              "intentId": "<U1>"
+            }
+          }
+        ],
+        "identities": [
+          {
+            "operationRef": "workgroup-task-room.confirm-gate.v1",
+            "eventGroupId": "rid-0001",
+            "eventGroupOrdinal": 0,
+            "correlationRef": "rid-0001",
+            "eventType": "task.lifecycle-transitioned.v1"
+          }
+        ],
+        "taskStatus": [
+          {
+            "id": "task-gate",
+            "status": "pending"
+          }
+        ],
+        "roomRows": "e9943f5a95a96b7e7583576da7ba30a5856c5d351071a91ab5ddbe2cd59f5557",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "b94659b05ca8429f0617b6916c195ff85a2eedef4e64c6c907ee5f711ae78716",
+            "eventAt": [3, 6, 6, 6, 6, 6, 6]
+          },
+          "postgresql": {
+            "roomStatements": "5772525ab8411bfdccee3a892d7403cf64c6c00ed586469d62e1c51aac2a869a",
+            "eventAt": [4, 7, 7, 7, 7, 7, 7]
+          }
+        }
+      },
+      {
+        "label": "approve again → not open",
+        "result": {
+          "error": "ConflictError",
+          "code": "workgroup-gate-not-open",
+          "category": "conflict",
+          "message": "the completion gate is not awaiting confirmation",
+          "details": null
+        },
+        "events": [],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "abe78c3e62b49fd8dd5a34ed290133475ba9ba12b551a5ec58729afa7343776e",
+            "eventAt": []
+          },
+          "postgresql": {
+            "roomStatements": "2b716e5dbd2338b22c3c71d13dd074c1ba9a92596f9b33a61419da23da639e4d",
+            "eventAt": []
+          }
+        }
+      }
+    ],
+    "confirmGateReject": [
+      {
+        "label": "reject with comment",
+        "result": {
+          "ok": {
+            "decision": "reject"
+          }
+        },
+        "events": [
+          {
+            "kind": "assertResumable",
+            "payload": {
+              "taskId": "task-gate",
+              "verb": "resume"
+            }
+          },
+          {
+            "kind": "facts",
+            "payload": {
+              "taskIds": ["task-gate"]
+            }
+          },
+          {
+            "kind": "frame",
+            "payload": {
+              "taskId": "task-gate",
+              "event": {
+                "type": "node.status",
+                "nodeRunId": "run-task-gate-holder-1",
+                "nodeId": "__wg_leader__",
+                "status": "done"
+              }
+            }
+          },
+          {
+            "kind": "frame",
+            "payload": {
+              "taskId": "task-gate",
+              "event": {
+                "type": "node.status",
+                "nodeRunId": "run-task-gate-holder-2",
+                "nodeId": "__wg_leader__",
+                "status": "done"
+              }
+            }
+          },
+          {
+            "kind": "frame",
+            "payload": {
+              "taskId": "task-gate",
+              "event": {
+                "type": "wg.message.created",
+                "messageId": "rid-0002",
+                "kind": "system"
+              }
+            }
+          },
+          {
+            "kind": "frame",
+            "payload": {
+              "taskId": "task-gate",
+              "event": {
+                "type": "wg.gate.updated",
+                "awaitingConfirmation": false
+              }
+            }
+          },
+          {
+            "kind": "drive",
+            "payload": {
+              "taskId": "task-gate",
+              "intentId": "<U1>"
+            }
+          }
+        ],
+        "identities": [
+          {
+            "operationRef": "workgroup-task-room.confirm-gate.v1",
+            "eventGroupId": "rid-0001",
+            "eventGroupOrdinal": 0,
+            "correlationRef": "rid-0001",
+            "eventType": "task.lifecycle-transitioned.v1"
+          }
+        ],
+        "taskStatus": [
+          {
+            "id": "task-gate",
+            "status": "pending"
+          }
+        ],
+        "roomRows": "9e38c9a06c49ece2aa92a219cbfcbd1b97348e6e9dd5a977e0751a93ee7814be",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "d8dc97e019ae55cb6b8a7428695b8eb185eac13ce5a33e44e0ca684b16031c6e",
+            "eventAt": [3, 6, 6, 6, 6, 6, 6]
+          },
+          "postgresql": {
+            "roomStatements": "d244e00e788eb1aef27b3c5db0e3dcb220148343dc9d6675fd1203ae3b9e6c06",
+            "eventAt": [4, 7, 7, 7, 7, 7, 7]
+          }
+        }
+      }
+    ],
+    "confirmDynamicWorkflow": [
+      {
+        "label": "invalid",
+        "result": {
+          "error": "ValidationError",
+          "code": "workgroup-confirm-invalid",
+          "category": "validation",
+          "message": "invalid confirm payload",
+          "details": {
+            "issues": [
+              {
+                "code": "invalid_value",
+                "values": ["approve", "reject"],
+                "path": ["decision"],
+                "message": "Invalid option: expected one of \"approve\"|\"reject\""
+              }
+            ]
+          }
+        },
+        "events": [],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "c61e345ad3ef4570ce7484049384f9802c0d21e0b895bf5841960f022d950b7f",
+            "eventAt": []
+          },
+          "postgresql": {
+            "roomStatements": "135272e5f6a47c2a1eb7d1440a9ee14b04ff2167611b9043e6d4f837b31faf2b",
+            "eventAt": []
+          }
+        }
+      },
+      {
+        "label": "not a dynamic workflow",
+        "result": {
+          "error": "ConflictError",
+          "code": "workgroup-dw-gate-not-open",
+          "category": "conflict",
+          "message": "the dynamic workflow confirm gate is not awaiting confirmation",
+          "details": null
+        },
+        "events": [],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "abe78c3e62b49fd8dd5a34ed290133475ba9ba12b551a5ec58729afa7343776e",
+            "eventAt": []
+          },
+          "postgresql": {
+            "roomStatements": "2b716e5dbd2338b22c3c71d13dd074c1ba9a92596f9b33a61419da23da639e4d",
+            "eventAt": []
+          }
+        }
+      },
+      {
+        "label": "approve, stale",
+        "result": {
+          "error": "ConflictError",
+          "code": "dw-generated-def-stale",
+          "category": "conflict",
+          "message": "stale (golden double)",
+          "details": {
+            "issues": []
+          }
+        },
+        "events": [
+          {
+            "kind": "dw.validate",
+            "payload": {
+              "authority": "u-owner",
+              "input": {
+                "definition": {
+                  "$schema_version": 7,
+                  "inputs": [],
+                  "nodes": [
+                    {
+                      "id": "p1",
+                      "kind": "agent-single",
+                      "agentId": "ag-lead",
+                      "agentName": "lead",
+                      "promptTemplate": "x"
+                    }
+                  ],
+                  "edges": []
+                },
+                "triggerContextJson": null,
+                "poolAgentIds": ["ag-lead"]
+              }
+            }
+          }
+        ],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "c61e345ad3ef4570ce7484049384f9802c0d21e0b895bf5841960f022d950b7f",
+            "eventAt": [3]
+          },
+          "postgresql": {
+            "roomStatements": "135272e5f6a47c2a1eb7d1440a9ee14b04ff2167611b9043e6d4f837b31faf2b",
+            "eventAt": [4]
+          }
+        }
+      },
+      {
+        "label": "approve, not resumable",
+        "result": {
+          "error": "ConflictError",
+          "code": "task-worktree-gone",
+          "category": "conflict",
+          "message": "gone (golden double)",
+          "details": null
+        },
+        "events": [
+          {
+            "kind": "dw.validate",
+            "payload": {
+              "authority": "u-owner",
+              "input": {
+                "definition": {
+                  "$schema_version": 7,
+                  "inputs": [],
+                  "nodes": [
+                    {
+                      "id": "p1",
+                      "kind": "agent-single",
+                      "agentId": "ag-lead",
+                      "agentName": "lead",
+                      "promptTemplate": "x"
+                    }
+                  ],
+                  "edges": []
+                },
+                "triggerContextJson": null,
+                "poolAgentIds": ["ag-lead"]
+              }
+            }
+          },
+          {
+            "kind": "assertResumable",
+            "payload": {
+              "taskId": "task-dw",
+              "verb": "resume"
+            }
+          }
+        ],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "c61e345ad3ef4570ce7484049384f9802c0d21e0b895bf5841960f022d950b7f",
+            "eventAt": [3, 3]
+          },
+          "postgresql": {
+            "roomStatements": "135272e5f6a47c2a1eb7d1440a9ee14b04ff2167611b9043e6d4f837b31faf2b",
+            "eventAt": [4, 4]
+          }
+        }
+      },
+      {
+        "label": "reject, not resumable",
+        "result": {
+          "error": "ConflictError",
+          "code": "task-worktree-gone",
+          "category": "conflict",
+          "message": "gone (golden double)",
+          "details": null
+        },
+        "events": [
+          {
+            "kind": "assertResumable",
+            "payload": {
+              "taskId": "task-dw",
+              "verb": "resume"
+            }
+          }
+        ],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "c61e345ad3ef4570ce7484049384f9802c0d21e0b895bf5841960f022d950b7f",
+            "eventAt": [3]
+          },
+          "postgresql": {
+            "roomStatements": "135272e5f6a47c2a1eb7d1440a9ee14b04ff2167611b9043e6d4f837b31faf2b",
+            "eventAt": [4]
+          }
+        }
+      },
+      {
+        "label": "reject exhausted (no resumability check)",
+        "result": {
+          "ok": {
+            "decision": "reject",
+            "exhausted": true
+          }
+        },
+        "events": [
+          {
+            "kind": "facts",
+            "payload": {
+              "taskIds": ["task-dw-9"]
+            }
+          }
+        ],
+        "identities": [
+          {
+            "operationRef": "workgroup-task-room.reject-dynamic-workflow.v1",
+            "eventGroupId": "rid-0001",
+            "eventGroupOrdinal": 0,
+            "correlationRef": "rid-0001",
+            "eventType": "task.lifecycle-transitioned.v1"
+          }
+        ],
+        "taskStatus": [
+          {
+            "id": "task-dw-9",
+            "status": "failed"
+          }
+        ],
+        "roomRows": "35ecf0f216ba15b05882e2a63c79ee9c7727166689d06db15d5ea1c1f82bff15",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "c34b5390e300ff3f9c492776c5b3ef10c282a73fd4ab1932fdba392ed93617a9",
+            "eventAt": [5]
+          },
+          "postgresql": {
+            "roomStatements": "349905d5317b2a710fcfa69883926bfcbafa044ce61898c46159086804fd1980",
+            "eventAt": [6]
+          }
+        }
+      },
+      {
+        "label": "reject → regenerate",
+        "result": {
+          "ok": {
+            "decision": "reject"
+          }
+        },
+        "events": [
+          {
+            "kind": "assertResumable",
+            "payload": {
+              "taskId": "task-dw",
+              "verb": "resume"
+            }
+          },
+          {
+            "kind": "facts",
+            "payload": {
+              "taskIds": ["task-dw"]
+            }
+          },
+          {
+            "kind": "drive",
+            "payload": {
+              "taskId": "task-dw",
+              "intentId": "<U1>"
+            }
+          }
+        ],
+        "identities": [
+          {
+            "operationRef": "workgroup-task-room.reject-dynamic-workflow.v1",
+            "eventGroupId": "rid-0002",
+            "eventGroupOrdinal": 0,
+            "correlationRef": "rid-0002",
+            "eventType": "task.lifecycle-transitioned.v1"
+          }
+        ],
+        "taskStatus": [
+          {
+            "id": "task-dw",
+            "status": "pending"
+          }
+        ],
+        "roomRows": "cf65c4aad98a039ac8ea6bd40dcb2a377fc48dd3530e96a941623618399915e3",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "f8fed693acba5d8b5ef1db05a5e332e0b3d7f85b842660e93421c0d67c579c8d",
+            "eventAt": [3, 5, 5]
+          },
+          "postgresql": {
+            "roomStatements": "bb003de08aa7412a49e9379a40bef4b2a14d07125a8314ec1699c5856a582f3b",
+            "eventAt": [4, 6, 6]
+          }
+        }
+      }
+    ],
+    "confirmDynamicWorkflowApprove": [
+      {
+        "label": "approve",
+        "result": {
+          "ok": {
+            "decision": "approve"
+          }
+        },
+        "events": [
+          {
+            "kind": "dw.validate",
+            "payload": {
+              "authority": "u-owner",
+              "input": {
+                "definition": {
+                  "$schema_version": 7,
+                  "inputs": [],
+                  "nodes": [
+                    {
+                      "id": "p1",
+                      "kind": "agent-single",
+                      "agentId": "ag-lead",
+                      "agentName": "lead",
+                      "promptTemplate": "x"
+                    }
+                  ],
+                  "edges": []
+                },
+                "triggerContextJson": null,
+                "poolAgentIds": ["ag-lead"]
+              }
+            }
+          },
+          {
+            "kind": "assertResumable",
+            "payload": {
+              "taskId": "task-dw",
+              "verb": "resume"
+            }
+          },
+          {
+            "kind": "facts",
+            "payload": {
+              "taskIds": ["task-dw"]
+            }
+          },
+          {
+            "kind": "drive",
+            "payload": {
+              "taskId": "task-dw",
+              "intentId": "<U1>"
+            }
+          }
+        ],
+        "identities": [
+          {
+            "operationRef": "workgroup-task-room.confirm-dynamic-workflow.v1",
+            "eventGroupId": "rid-0001",
+            "eventGroupOrdinal": 0,
+            "correlationRef": "rid-0001",
+            "eventType": "task.lifecycle-transitioned.v1"
+          }
+        ],
+        "taskStatus": [
+          {
+            "id": "task-dw",
+            "status": "pending"
+          }
+        ],
+        "roomRows": "2aaa36154767c1166d4a55e6908cb5c21968c6a80b860939ee61c645a175a4b0",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "fe6245fbd94d25091542674cd91cd3e78f08c1177df099869a8cbc2c51237119",
+            "eventAt": [3, 3, 5, 5]
+          },
+          "postgresql": {
+            "roomStatements": "2770e73b95165980e6b5e1eff84ba1301e81c0d477f9655b94f73309d082fa74",
+            "eventAt": [4, 4, 6, 6]
+          }
+        }
+      },
+      {
+        "label": "approve again → not open",
+        "result": {
+          "error": "ConflictError",
+          "code": "workgroup-dw-gate-not-open",
+          "category": "conflict",
+          "message": "the dynamic workflow confirm gate is not awaiting confirmation",
+          "details": null
+        },
+        "events": [],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "c61e345ad3ef4570ce7484049384f9802c0d21e0b895bf5841960f022d950b7f",
+            "eventAt": []
+          },
+          "postgresql": {
+            "roomStatements": "135272e5f6a47c2a1eb7d1440a9ee14b04ff2167611b9043e6d4f837b31faf2b",
+            "eventAt": []
+          }
+        }
+      }
+    ],
+    "saveDynamicWorkflow": [
+      {
+        "label": "save",
+        "result": {
+          "ok": {
+            "id": "wf-created",
+            "name": "saved-wf"
+          }
+        },
+        "events": [
+          {
+            "kind": "dw.create",
+            "payload": {
+              "authority": "u-owner",
+              "input": {
+                "name": "saved-wf",
+                "description": "d",
+                "definition": {
+                  "$schema_version": 7,
+                  "inputs": [],
+                  "nodes": [
+                    {
+                      "id": "p1",
+                      "kind": "agent-single",
+                      "agentId": "ag-lead",
+                      "agentName": "lead",
+                      "promptTemplate": "x"
+                    }
+                  ],
+                  "edges": []
+                }
+              }
+            }
+          }
+        ],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "87962c5ab262ad173bc2e830b1c4caa29a46e971aad22dcddfcc1b02198db288",
+            "eventAt": [4]
+          },
+          "postgresql": {
+            "roomStatements": "df3656bb170bafc27519a759baffd053e881589e8bbcdd4ebd2b6e556447f655",
+            "eventAt": [5]
+          }
+        }
+      },
+      {
+        "label": "save, no description",
+        "result": {
+          "ok": {
+            "id": "wf-created",
+            "name": "saved-wf-2"
+          }
+        },
+        "events": [
+          {
+            "kind": "dw.create",
+            "payload": {
+              "authority": "u-owner",
+              "input": {
+                "name": "saved-wf-2",
+                "description": "",
+                "definition": {
+                  "$schema_version": 7,
+                  "inputs": [],
+                  "nodes": [
+                    {
+                      "id": "p1",
+                      "kind": "agent-single",
+                      "agentId": "ag-lead",
+                      "agentName": "lead",
+                      "promptTemplate": "x"
+                    }
+                  ],
+                  "edges": []
+                }
+              }
+            }
+          }
+        ],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "fa6719ab954fdf69850a971231218b446b1321d329558b269a2bec62e2cf72dc",
+            "eventAt": [4]
+          },
+          "postgresql": {
+            "roomStatements": "cd7d37f6879976a628017ac9d6376d485d06cbcc26b60d4bf7084ad89e288ffc",
+            "eventAt": [5]
+          }
+        }
+      },
+      {
+        "label": "invalid name",
+        "result": {
+          "error": "ValidationError",
+          "code": "workgroup-save-as-invalid",
+          "category": "validation",
+          "message": "invalid save-as-workflow body",
+          "details": {
+            "issues": [
+              {
+                "origin": "string",
+                "code": "too_small",
+                "minimum": 1,
+                "inclusive": true,
+                "path": ["name"],
+                "message": "name is required"
+              },
+              {
+                "origin": "string",
+                "code": "invalid_format",
+                "format": "regex",
+                "pattern": "/^(?!_)[^\\p{Cc}\\p{Cf}\\p{Cs}\\p{Co}\\p{Zl}\\p{Zp}]{1,128}$/u",
+                "path": ["name"],
+                "message": "name must not start with \"_\", must not contain control characters, and is at most 128 characters"
+              }
+            ]
+          }
+        },
+        "events": [],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "c61e345ad3ef4570ce7484049384f9802c0d21e0b895bf5841960f022d950b7f",
+            "eventAt": []
+          },
+          "postgresql": {
+            "roomStatements": "135272e5f6a47c2a1eb7d1440a9ee14b04ff2167611b9043e6d4f837b31faf2b",
+            "eventAt": []
+          }
+        }
+      },
+      {
+        "label": "not a dynamic workflow",
+        "result": {
+          "error": "ConflictError",
+          "code": "dw-no-generated-workflow",
+          "category": "conflict",
+          "message": "this task has no generated workflow to save",
+          "details": null
+        },
+        "events": [],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "61126974bce4e719ea75a95cfd53197309f6f11cf0086891019960c886126a16",
+            "eventAt": []
+          },
+          "postgresql": {
+            "roomStatements": "01ebbad3382731e7a98ff4cb2df44fc389699b2c00102185694434bee1cafb70",
+            "eventAt": []
+          }
+        }
+      }
+    ],
+    "updateConfig": [
+      {
+        "label": "terminal",
+        "result": {
+          "error": "ConflictError",
+          "code": "workgroup-task-terminal",
+          "category": "conflict",
+          "message": "cannot edit a finished workgroup task",
+          "details": null
+        },
+        "events": [],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "ec971ff8a82b3d96d35580791ab00dcc28d360943e5602a12692f38cb360794f",
+            "eventAt": []
+          },
+          "postgresql": {
+            "roomStatements": "2fdd75b7276f859111b2b00fbce53f69b981c33a5f36945f0e8f19dd7784a8d1",
+            "eventAt": []
+          }
+        }
+      },
+      {
+        "label": "invalid",
+        "result": {
+          "error": "ValidationError",
+          "code": "workgroup-config-invalid",
+          "category": "validation",
+          "message": "invalid config patch",
+          "details": {
+            "issues": [
+              {
+                "origin": "number",
+                "code": "too_small",
+                "minimum": 0,
+                "inclusive": false,
+                "path": ["maxRounds"],
+                "message": "Too small: expected number to be >0"
+              }
+            ]
+          }
+        },
+        "events": [],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "61126974bce4e719ea75a95cfd53197309f6f11cf0086891019960c886126a16",
+            "eventAt": []
+          },
+          "postgresql": {
+            "roomStatements": "01ebbad3382731e7a98ff4cb2df44fc389699b2c00102185694434bee1cafb70",
+            "eventAt": []
+          }
+        }
+      },
+      {
+        "label": "empty",
+        "result": {
+          "error": "ValidationError",
+          "code": "workgroup-config-empty",
+          "category": "validation",
+          "message": "nothing to change",
+          "details": null
+        },
+        "events": [],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "6e73b8a335cf8fc31a1390e2d93825190c89b2c2d0265b9e5087d6f28156e04d",
+            "eventAt": []
+          },
+          "postgresql": {
+            "roomStatements": "2e29b9bc4f1d8e8a5a8dc6e01a8055aff27da92bc7604e466f9d2f48a497c9df",
+            "eventAt": []
+          }
+        }
+      },
+      {
+        "label": "hidden + missing → hidden first",
+        "result": {
+          "error": "ValidationError",
+          "code": "acl-missing-refs",
+          "category": "validation",
+          "message": "you do not have access to: agent 'ag-hidden'",
+          "details": {
+            "missing": [
+              {
+                "type": "agent",
+                "name": "ag-hidden"
+              }
+            ]
+          }
+        },
+        "events": [],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "33163d5cc5813df23122c6f04365920782b6897781bd7695261cab78435185c4",
+            "eventAt": []
+          },
+          "postgresql": {
+            "roomStatements": "518a8568638aa1c54face22392aad3f319919374d4612b2eada8faaf72935585",
+            "eventAt": []
+          }
+        }
+      },
+      {
+        "label": "missing only",
+        "result": {
+          "error": "ValidationError",
+          "code": "acl-missing-refs",
+          "category": "validation",
+          "message": "you do not have access to: agent 'ag-missing', agent 'ag-missing-2'",
+          "details": {
+            "missing": [
+              {
+                "type": "agent",
+                "name": "ag-missing"
+              },
+              {
+                "type": "agent",
+                "name": "ag-missing-2"
+              }
+            ]
+          }
+        },
+        "events": [],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "ef433454ece6cffa9bc2353766b602b91260127b0df1be8d9f25f6fc4a58bc92",
+            "eventAt": []
+          },
+          "postgresql": {
+            "roomStatements": "de53de89e0a2ee00708d74aaa2705daa23d83feaf565b0dce82c860fbac314d5",
+            "eventAt": []
+          }
+        }
+      },
+      {
+        "label": "guest: a private agent granted to someone else is hidden",
+        "result": {
+          "error": "ValidationError",
+          "code": "acl-missing-refs",
+          "category": "validation",
+          "message": "you do not have access to: agent 'ag-granted'",
+          "details": {
+            "missing": [
+              {
+                "type": "agent",
+                "name": "ag-granted"
+              }
+            ]
+          }
+        },
+        "events": [],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "28f649aed9c10bf548d0eb53b5b15ebde7dc0b5424b9d36879ada48989ec6a27",
+            "eventAt": []
+          },
+          "postgresql": {
+            "roomStatements": "2ec2c996ca4aed0b88a3524a2789491560364ab056a6e318e823bb426bea794b",
+            "eventAt": []
+          }
+        }
+      },
+      {
+        "label": "guest: a public agent",
+        "result": {
+          "ok": {
+            "changes": ["added @lead2 (agent)"]
+          }
+        },
+        "events": [
+          {
+            "kind": "te-facts",
+            "payload": {
+              "taskIds": ["task-lw-run"],
+              "urgency": "live"
+            }
+          },
+          {
+            "kind": "facts",
+            "payload": {
+              "taskIds": ["task-lw-run"]
+            }
+          },
+          {
+            "kind": "frame",
+            "payload": {
+              "taskId": "task-lw-run",
+              "event": {
+                "type": "wg.message.created",
+                "messageId": "rid-0002",
+                "kind": "system"
+              }
+            }
+          }
+        ],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "58400447b634ebe046f8dba9f6ba53a5a11a067861748669898352fabe65f061",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "84805c4e9c47c19482a5e8c62fc826b39643b6b469f8ab7940cb82e3b571d03e",
+            "eventAt": [10, 10, 10]
+          },
+          "postgresql": {
+            "roomStatements": "fab5a1939e5d692599014129020550f74722aea5db5245f3b6d3f9912d9ee698",
+            "eventAt": [11, 11, 11]
+          }
+        }
+      },
+      {
+        "label": "leader immutable",
+        "result": {
+          "error": "ValidationError",
+          "code": "workgroup-config-leader-immutable",
+          "category": "validation",
+          "message": "cannot remove the leader",
+          "details": null
+        },
+        "events": [],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "61126974bce4e719ea75a95cfd53197309f6f11cf0086891019960c886126a16",
+            "eventAt": []
+          },
+          "postgresql": {
+            "roomStatements": "01ebbad3382731e7a98ff4cb2df44fc389699b2c00102185694434bee1cafb70",
+            "eventAt": []
+          }
+        }
+      },
+      {
+        "label": "duplicate name",
+        "result": {
+          "error": "ValidationError",
+          "code": "workgroup-config-duplicate-member",
+          "category": "validation",
+          "message": "displayName 'coder' already exists in the group",
+          "details": null
+        },
+        "events": [],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "dd348f34a2f902f61d209fdc853523647c895b91f194a3732996936aa2c54cc7",
+            "eventAt": []
+          },
+          "postgresql": {
+            "roomStatements": "77faeb52622e4d58d987a9e0533fb1d33b7b88953cbb7f71ac0d7a03497630f9",
+            "eventAt": []
+          }
+        }
+      },
+      {
+        "label": "system user",
+        "result": {
+          "error": "ValidationError",
+          "code": "workgroup-config-invalid",
+          "category": "validation",
+          "message": "cannot add the system user as a member",
+          "details": null
+        },
+        "events": [],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "6e73b8a335cf8fc31a1390e2d93825190c89b2c2d0265b9e5087d6f28156e04d",
+            "eventAt": []
+          },
+          "postgresql": {
+            "roomStatements": "2e29b9bc4f1d8e8a5a8dc6e01a8055aff27da92bc7604e466f9d2f48a497c9df",
+            "eventAt": []
+          }
+        }
+      },
+      {
+        "label": "inactive human",
+        "result": {
+          "error": "ValidationError",
+          "code": "workgroup-config-invalid",
+          "category": "validation",
+          "message": "human member 'u-inactive' is not an active user",
+          "details": null
+        },
+        "events": [
+          {
+            "kind": "activeUsers",
+            "payload": ["u-inactive"]
+          }
+        ],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "6e73b8a335cf8fc31a1390e2d93825190c89b2c2d0265b9e5087d6f28156e04d",
+            "eventAt": [4]
+          },
+          "postgresql": {
+            "roomStatements": "2e29b9bc4f1d8e8a5a8dc6e01a8055aff27da92bc7604e466f9d2f48a497c9df",
+            "eventAt": [5]
+          }
+        }
+      },
+      {
+        "label": "agents (public, granted, own, repeated) + humans + every switch",
+        "result": {
+          "error": "ValidationError",
+          "code": "workgroup-config-invalid",
+          "category": "validation",
+          "message": "invalid config patch",
+          "details": {
+            "issues": [
+              {
+                "code": "invalid_value",
+                "values": ["files", "discussion"],
+                "path": ["outputContract"],
+                "message": "Invalid option: expected one of \"files\"|\"discussion\""
+              }
+            ]
+          }
+        },
+        "events": [],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "61126974bce4e719ea75a95cfd53197309f6f11cf0086891019960c886126a16",
+            "eventAt": []
+          },
+          "postgresql": {
+            "roomStatements": "01ebbad3382731e7a98ff4cb2df44fc389699b2c00102185694434bee1cafb70",
+            "eventAt": []
+          }
+        }
+      },
+      {
+        "label": "free_collab: a member with a running card",
+        "result": {
+          "error": "ConflictError",
+          "code": "workgroup-member-running",
+          "category": "conflict",
+          "message": "member 'm-a1' still owns a running assignment",
+          "details": null
+        },
+        "events": [],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "ecc8f150c4546cb3c94d55c4e3984dc0943afc4d70512ad8606f7d4288028c82",
+            "eventAt": []
+          },
+          "postgresql": {
+            "roomStatements": "e99dfcc97f6a93ec50bef0ef8a2bef421411e39d69b8facaf6a647bbebec81b8",
+            "eventAt": []
+          }
+        }
+      },
+      {
+        "label": "free_collab: no agent left",
+        "result": {
+          "error": "ValidationError",
+          "code": "workgroup-config-no-agents",
+          "category": "validation",
+          "message": "removing these members would leave no agent member",
+          "details": null
+        },
+        "events": [],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "cfd17796ae28f28d8c0eb050299167907c9adc44ab6806b44251322e127e16db",
+            "eventAt": []
+          },
+          "postgresql": {
+            "roomStatements": "9d0a0e0bee51385246c51323a4080198edad8b481d02c879afc6c0a2e307c904",
+            "eventAt": []
+          }
+        }
+      },
+      {
+        "label": "leader_worker: remove coder → cards canceled",
+        "result": {
+          "ok": {
+            "changes": ["removed @coder"]
+          }
+        },
+        "events": [
+          {
+            "kind": "te-facts",
+            "payload": {
+              "taskIds": ["task-lw-run"],
+              "urgency": "live"
+            }
+          },
+          {
+            "kind": "facts",
+            "payload": {
+              "taskIds": ["task-lw-run"]
+            }
+          },
+          {
+            "kind": "frame",
+            "payload": {
+              "taskId": "task-lw-run",
+              "event": {
+                "type": "wg.assignment.updated",
+                "assignmentId": "asg-lw-coder-disp",
+                "status": "canceled"
+              }
+            }
+          },
+          {
+            "kind": "frame",
+            "payload": {
+              "taskId": "task-lw-run",
+              "event": {
+                "type": "wg.assignment.updated",
+                "assignmentId": "asg-lw-coder-open",
+                "status": "canceled"
+              }
+            }
+          },
+          {
+            "kind": "frame",
+            "payload": {
+              "taskId": "task-lw-run",
+              "event": {
+                "type": "wg.message.created",
+                "messageId": "rid-0004",
+                "kind": "system"
+              }
+            }
+          }
+        ],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "c283663f7fe36e290eb5afec18869f3592624ba968e0fd6c5db380488f95d2ba",
+        "engines": {
+          "sqlite": {
+            "roomStatements": null,
+            "eventAt": [11, 11, 11, 11, 11]
+          },
+          "postgresql": {
+            "roomStatements": null,
+            "eventAt": [12, 12, 12, 12, 12]
+          }
+        }
+      },
+      {
+        "label": "free_collab: a human without messages (no cursor)",
+        "result": {
+          "ok": {
+            "changes": ["added @bob (human)"]
+          }
+        },
+        "events": [
+          {
+            "kind": "activeUsers",
+            "payload": ["u-h2"]
+          },
+          {
+            "kind": "te-facts",
+            "payload": {
+              "taskIds": ["task-fc-run"],
+              "urgency": "live"
+            }
+          },
+          {
+            "kind": "facts",
+            "payload": {
+              "taskIds": ["task-fc-run"]
+            }
+          },
+          {
+            "kind": "frame",
+            "payload": {
+              "taskId": "task-fc-run",
+              "event": {
+                "type": "wg.message.created",
+                "messageId": "rid-0006",
+                "kind": "system"
+              }
+            }
+          }
+        ],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "e039235c97cb989af3432f1e70ce139d82f4e60ec575d7f56334156c1c19eeb0",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "e477df0bd8e788c90cf20b3103dcfdff15f71dacd6a4a2a04c1b568ca36a189d",
+            "eventAt": [4, 8, 8, 8]
+          },
+          "postgresql": {
+            "roomStatements": "e949fc13512735e94910da3036a29e3e63e0e61fac09dbe2e4373448ff580c2a",
+            "eventAt": [5, 9, 9, 9]
+          }
+        }
+      },
+      {
+        "label": "admin: a hidden agent",
+        "result": {
+          "ok": {
+            "changes": ["added @hid (agent)"]
+          }
+        },
+        "events": [
+          {
+            "kind": "te-facts",
+            "payload": {
+              "taskIds": ["task-fc-run"],
+              "urgency": "live"
+            }
+          },
+          {
+            "kind": "facts",
+            "payload": {
+              "taskIds": ["task-fc-run"]
+            }
+          },
+          {
+            "kind": "frame",
+            "payload": {
+              "taskId": "task-fc-run",
+              "event": {
+                "type": "wg.message.created",
+                "messageId": "rid-0008",
+                "kind": "system"
+              }
+            }
+          }
+        ],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "0d3969ceb8b86b381e3b4b544e0ea5a418d3af4d01a3187b6cc66b4d51e860de",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "b5b91b3f4e8d142f31f0f64aac553130a65cb3bf055fc7311a4f743e002bf03e",
+            "eventAt": [10, 10, 10]
+          },
+          "postgresql": {
+            "roomStatements": "619fa129bb0caa80dbe2f3593ef64461eeba560738bc31f54caa15fd156e1cea",
+            "eventAt": [11, 11, 11]
+          }
+        }
+      },
+      {
+        "label": "stranger",
+        "result": {
+          "error": "NotFoundError",
+          "code": "workgroup-task-not-found",
+          "category": "not-found",
+          "message": "workgroup task 'task-lw-run' not found",
+          "details": null
+        },
+        "events": [],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "7fbb50da0242331c2a4fc0cd7b35da0dcee2f0ddea0a3dd1b22f701fcf3cbca8",
+            "eventAt": []
+          },
+          "postgresql": {
+            "roomStatements": "764342d34309d1347b0b3f3fa37a00a5f95f6f2fab6f63fc6742b779a58ab9e8",
+            "eventAt": []
+          }
+        }
+      }
+    ],
+    "updateConfigDismissalFreeCollab": [
+      {
+        "label": "free_collab: remove the last human (cards open, parks dismissed, continuation, kicks)",
+        "result": {
+          "ok": {
+            "changes": [
+              "removed @alice",
+              "dismissed 2 open clarify session(s) (no human member left)"
+            ]
+          }
+        },
+        "events": [
+          {
+            "kind": "te-facts",
+            "payload": {
+              "taskIds": ["task-fc-park"],
+              "urgency": "live"
+            }
+          },
+          {
+            "kind": "te-facts",
+            "payload": {
+              "taskIds": ["task-fc-park"],
+              "urgency": "live"
+            }
+          },
+          {
+            "kind": "te-facts",
+            "payload": {
+              "taskIds": ["task-fc-park"],
+              "urgency": "live"
+            }
+          },
+          {
+            "kind": "facts",
+            "payload": {
+              "taskIds": ["task-fc-park"]
+            }
+          },
+          {
+            "kind": "frame",
+            "payload": {
+              "taskId": "task-fc-park",
+              "event": {
+                "type": "wg.assignment.updated",
+                "assignmentId": "asg-fc-a1-ah",
+                "status": "open"
+              }
+            }
+          },
+          {
+            "kind": "frame",
+            "payload": {
+              "taskId": "task-fc-park",
+              "event": {
+                "type": "wg.assignment.updated",
+                "assignmentId": "asg-fc-h1-ah",
+                "status": "open"
+              }
+            }
+          },
+          {
+            "kind": "frame",
+            "payload": {
+              "taskId": "task-fc-park",
+              "event": {
+                "type": "wg.assignment.updated",
+                "assignmentId": "asg-fc-h1-disp",
+                "status": "open"
+              }
+            }
+          },
+          {
+            "kind": "frame",
+            "payload": {
+              "taskId": "task-fc-park",
+              "event": {
+                "type": "wg.message.created",
+                "messageId": "rid-0001",
+                "kind": "system"
+              }
+            }
+          },
+          {
+            "kind": "drive",
+            "payload": {
+              "taskId": "task-fc-park",
+              "intentId": "<U1>"
+            }
+          }
+        ],
+        "identities": [
+          {
+            "operationRef": "workgroup-task-room.update-config.v1",
+            "eventGroupId": "rid-0002",
+            "eventGroupOrdinal": 0,
+            "correlationRef": "rid-0002",
+            "eventType": "task.lifecycle-transitioned.v1"
+          }
+        ],
+        "taskStatus": [
+          {
+            "id": "task-fc-park",
+            "status": "pending"
+          }
+        ],
+        "roomRows": "9b224655f7f1238826af2cb3e8b67a6ef69edeb45df11a1b38dff59f1615a401",
+        "engines": {
+          "sqlite": {
+            "roomStatements": null,
+            "eventAt": [13, 13, 13, 13, 13, 13, 13, 13, 13]
+          },
+          "postgresql": {
+            "roomStatements": null,
+            "eventAt": [14, 14, 14, 14, 14, 14, 14, 14, 14]
+          }
+        }
+      }
+    ],
+    "updateConfigDismissalLateKick": [
+      {
+        "label": "leader_worker: remove the last human while running; the park lands after; the late kick continues",
+        "result": {
+          "ok": {
+            "changes": [
+              "removed @alice",
+              "dismissed 1 open clarify session(s) (no human member left)"
+            ]
+          }
+        },
+        "events": [
+          {
+            "kind": "te-facts",
+            "payload": {
+              "taskIds": ["task-lw-park"],
+              "urgency": "live"
+            }
+          },
+          {
+            "kind": "te-facts",
+            "payload": {
+              "taskIds": ["task-lw-park"],
+              "urgency": "live"
+            }
+          },
+          {
+            "kind": "facts",
+            "payload": {
+              "taskIds": ["task-lw-park"]
+            }
+          },
+          {
+            "kind": "frame",
+            "payload": {
+              "taskId": "task-lw-park",
+              "event": {
+                "type": "wg.assignment.updated",
+                "assignmentId": "asg-lwp-coder-ah",
+                "status": "dispatched"
+              }
+            }
+          },
+          {
+            "kind": "frame",
+            "payload": {
+              "taskId": "task-lw-park",
+              "event": {
+                "type": "wg.assignment.updated",
+                "assignmentId": "asg-lwp-h1-disp",
+                "status": "canceled"
+              }
+            }
+          },
+          {
+            "kind": "frame",
+            "payload": {
+              "taskId": "task-lw-park",
+              "event": {
+                "type": "wg.message.created",
+                "messageId": "rid-0001",
+                "kind": "system"
+              }
+            }
+          },
+          {
+            "kind": "drive",
+            "payload": {
+              "taskId": "task-lw-park",
+              "intentId": "<U1>"
+            }
+          }
+        ],
+        "identities": [
+          {
+            "operationRef": "workgroup-task-room.dismissed-humans-kick.v1",
+            "eventGroupId": "rid-0002",
+            "eventGroupOrdinal": 0,
+            "correlationRef": "rid-0002",
+            "eventType": "task.lifecycle-transitioned.v1"
+          }
+        ],
+        "taskStatus": [
+          {
+            "id": "task-lw-park",
+            "status": "pending"
+          }
+        ],
+        "roomRows": "ae8ae4b98ae62f261f5831f8b678cc340d9c4acd983ba6c27fdfb628fd0f5599",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "38dda5c645a2965bb8c4b9b4d9f141a145cfce0ba76ea377e2de1e3a6238ec4d",
+            "eventAt": [11, 11, 11, 11, 11, 11, 20]
+          },
+          "postgresql": {
+            "roomStatements": "7b46b2c3cffd52ff64cafd05f41847ef0da11d236201ed46ba1bbb7d0bc6323d",
+            "eventAt": [12, 12, 12, 12, 12, 12, 23]
+          }
+        }
+      }
+    ],
+    "updateConfigDynamicWorkflowHuman": [
+      {
+        "label": "dynamic_workflow: remove the last human (no dismissal, no kick)",
+        "result": {
+          "ok": {
+            "changes": ["removed @bob"]
+          }
+        },
+        "events": [
+          {
+            "kind": "te-facts",
+            "payload": {
+              "taskIds": ["task-dw-human"],
+              "urgency": "live"
+            }
+          },
+          {
+            "kind": "facts",
+            "payload": {
+              "taskIds": ["task-dw-human"]
+            }
+          },
+          {
+            "kind": "frame",
+            "payload": {
+              "taskId": "task-dw-human",
+              "event": {
+                "type": "wg.message.created",
+                "messageId": "rid-0001",
+                "kind": "system"
+              }
+            }
+          }
+        ],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "080f166207ba87bd249bbeeeafe9be08ef35e87bacd2e8781d2592b4573e9d89",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "6596eb9a13bf45b80301d9088b1e686fe2df99c202b5a18c4ed24bc8cacaeb4b",
+            "eventAt": [9, 9, 9]
+          },
+          "postgresql": {
+            "roomStatements": "85bb59d668bedb4c61410d7a4664f29d9cba677573f45bf3218c05f5b7f1f26e",
+            "eventAt": [10, 10, 10]
+          }
+        }
+      }
+    ],
+    "cancelAssignment": [
+      {
+        "label": "open",
+        "result": {
+          "ok": "<void>"
+        },
+        "events": [
+          {
+            "kind": "facts",
+            "payload": {
+              "taskIds": ["task-lw-run"]
+            }
+          },
+          {
+            "kind": "frame",
+            "payload": {
+              "taskId": "task-lw-run",
+              "event": {
+                "type": "wg.assignment.updated",
+                "assignmentId": "asg-lw-coder-open",
+                "status": "canceled"
+              }
+            }
+          },
+          {
+            "kind": "frame",
+            "payload": {
+              "taskId": "task-lw-run",
+              "event": {
+                "type": "wg.message.created",
+                "messageId": "rid-0001",
+                "kind": "system"
+              }
+            }
+          }
+        ],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "0814f4f4dbe3dcd56dde6de84d31eca29762a1575004497447c46afb625cae3d",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "193d4444f3291def79cdd4ac2b9c7401ae1ffe28a793ceab2056d499376e3353",
+            "eventAt": [7, 7, 7]
+          },
+          "postgresql": {
+            "roomStatements": "3f2b06483abb0902401191b6da50bd07e6aefacd496bdae6e4dda6b7ecfe7e8f",
+            "eventAt": [8, 8, 8]
+          }
+        }
+      },
+      {
+        "label": "dispatched",
+        "result": {
+          "ok": "<void>"
+        },
+        "events": [
+          {
+            "kind": "facts",
+            "payload": {
+              "taskIds": ["task-lw-run"]
+            }
+          },
+          {
+            "kind": "frame",
+            "payload": {
+              "taskId": "task-lw-run",
+              "event": {
+                "type": "wg.assignment.updated",
+                "assignmentId": "asg-lw-coder-disp",
+                "status": "canceled"
+              }
+            }
+          },
+          {
+            "kind": "frame",
+            "payload": {
+              "taskId": "task-lw-run",
+              "event": {
+                "type": "wg.message.created",
+                "messageId": "rid-0002",
+                "kind": "system"
+              }
+            }
+          }
+        ],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "a2cd151b7df9e35356b660a2bb4bcd578be6c88e5ccb3cc0e869100e25621d9f",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "4d4429015152781ca92cdd9f5574bb2b3bcf490e4044143f2552edab1aee35ab",
+            "eventAt": [7, 7, 7]
+          },
+          "postgresql": {
+            "roomStatements": "b4a6afdacc779739743940948a7f3a1c4bcfa9c120d7cff3b9e9e6a166118f42",
+            "eventAt": [8, 8, 8]
+          }
+        }
+      },
+      {
+        "label": "done → not cancelable",
+        "result": {
+          "error": "ConflictError",
+          "code": "workgroup-assignment-not-cancelable",
+          "category": "conflict",
+          "message": "assignment is 'done' — only open/dispatched cards can be canceled",
+          "details": null
+        },
+        "events": [],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "b14bbb35d934f90b66d50491e750ca99cdb474c79a15c52c77375441685afd74",
+            "eventAt": []
+          },
+          "postgresql": {
+            "roomStatements": "f6045d47443798b513fe9fa6992086e84e5e77b15578ca0cba5096bf53973019",
+            "eventAt": []
+          }
+        }
+      },
+      {
+        "label": "running → not cancelable",
+        "result": {
+          "error": "ConflictError",
+          "code": "workgroup-assignment-not-cancelable",
+          "category": "conflict",
+          "message": "assignment is 'running' — only open/dispatched cards can be canceled",
+          "details": null
+        },
+        "events": [],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "061c26f39e0676c265c47f3e6086de8426195892fb7e42e170830b6692d836fc",
+            "eventAt": []
+          },
+          "postgresql": {
+            "roomStatements": "e109654443261456bdfc10d6fa7c4238caf73a6446f93a9fe44853c70ecd2eff",
+            "eventAt": []
+          }
+        }
+      },
+      {
+        "label": "missing",
+        "result": {
+          "error": "NotFoundError",
+          "code": "workgroup-assignment-not-found",
+          "category": "not-found",
+          "message": "assignment not found",
+          "details": null
+        },
+        "events": [],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "199b733e1eea0eb8239ab3b1017b1618f67b85d0c36c0220682ff3df280fece9",
+            "eventAt": []
+          },
+          "postgresql": {
+            "roomStatements": "91108911a3ad1422e817b6e3b93714fc1f8bb9a42e5284e1dc45b227c497e4b1",
+            "eventAt": []
+          }
+        }
+      },
+      {
+        "label": "stranger",
+        "result": {
+          "error": "NotFoundError",
+          "code": "workgroup-task-not-found",
+          "category": "not-found",
+          "message": "workgroup task 'task-lw-run' not found",
+          "details": null
+        },
+        "events": [],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "7fbb50da0242331c2a4fc0cd7b35da0dcee2f0ddea0a3dd1b22f701fcf3cbca8",
+            "eventAt": []
+          },
+          "postgresql": {
+            "roomStatements": "764342d34309d1347b0b3f3fa37a00a5f95f6f2fab6f63fc6742b779a58ab9e8",
+            "eventAt": []
+          }
+        }
+      }
+    ],
+    "queries": [
+      {
+        "label": "pendingCount owner",
+        "result": {
+          "ok": {
+            "kind": "json-document",
+            "body": "{\"deliveries\":0,\"gates\":1,\"total\":1}"
+          }
+        },
+        "events": [],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": null,
+            "eventAt": []
+          },
+          "postgresql": {
+            "roomStatements": null,
+            "eventAt": []
+          }
+        }
+      },
+      {
+        "label": "pending owner",
+        "result": {
+          "ok": {
+            "kind": "json-document",
+            "body": "{\"items\":[{\"taskId\":\"task-gate\",\"name\":\"task-gate\",\"status\":\"awaiting_review\",\"gateStatus\":\"awaiting_confirmation\",\"awaitingConfirmation\":true,\"pendingDeliveries\":0}]}"
+          }
+        },
+        "events": [],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": null,
+            "eventAt": []
+          },
+          "postgresql": {
+            "roomStatements": null,
+            "eventAt": []
+          }
+        }
+      },
+      {
+        "label": "pendingCount h1",
+        "result": {
+          "ok": {
+            "kind": "json-document",
+            "body": "{\"deliveries\":2,\"gates\":1,\"total\":3}"
+          }
+        },
+        "events": [],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": null,
+            "eventAt": []
+          },
+          "postgresql": {
+            "roomStatements": null,
+            "eventAt": []
+          }
+        }
+      },
+      {
+        "label": "pending h1",
+        "result": {
+          "ok": {
+            "kind": "json-document",
+            "bodySha256": "331b01e30d30a035134bf525345fe56815c4812f90f41cd14c4632d7dbd5168a",
+            "bodyLength": 448
+          }
+        },
+        "events": [],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": null,
+            "eventAt": []
+          },
+          "postgresql": {
+            "roomStatements": null,
+            "eventAt": []
+          }
+        }
+      },
+      {
+        "label": "pendingCount admin",
+        "result": {
+          "ok": {
+            "kind": "json-document",
+            "body": "{\"deliveries\":0,\"gates\":1,\"total\":1}"
+          }
+        },
+        "events": [],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": null,
+            "eventAt": []
+          },
+          "postgresql": {
+            "roomStatements": null,
+            "eventAt": []
+          }
+        }
+      },
+      {
+        "label": "pending admin",
+        "result": {
+          "ok": {
+            "kind": "json-document",
+            "body": "{\"items\":[{\"taskId\":\"task-gate\",\"name\":\"task-gate\",\"status\":\"awaiting_review\",\"gateStatus\":\"awaiting_confirmation\",\"awaitingConfirmation\":true,\"pendingDeliveries\":0}]}"
+          }
+        },
+        "events": [],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": null,
+            "eventAt": []
+          },
+          "postgresql": {
+            "roomStatements": null,
+            "eventAt": []
+          }
+        }
+      },
+      {
+        "label": "pendingCount guest",
+        "result": {
+          "ok": {
+            "kind": "json-document",
+            "body": "{\"deliveries\":0,\"gates\":0,\"total\":0}"
+          }
+        },
+        "events": [],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": null,
+            "eventAt": []
+          },
+          "postgresql": {
+            "roomStatements": null,
+            "eventAt": []
+          }
+        }
+      },
+      {
+        "label": "pending guest",
+        "result": {
+          "ok": {
+            "kind": "json-document",
+            "body": "{\"items\":[]}"
+          }
+        },
+        "events": [],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": null,
+            "eventAt": []
+          },
+          "postgresql": {
+            "roomStatements": null,
+            "eventAt": []
+          }
+        }
+      },
+      {
+        "label": "pendingCount stranger",
+        "result": {
+          "ok": {
+            "kind": "json-document",
+            "body": "{\"deliveries\":0,\"gates\":0,\"total\":0}"
+          }
+        },
+        "events": [],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": null,
+            "eventAt": []
+          },
+          "postgresql": {
+            "roomStatements": null,
+            "eventAt": []
+          }
+        }
+      },
+      {
+        "label": "pending stranger",
+        "result": {
+          "ok": {
+            "kind": "json-document",
+            "body": "{\"items\":[]}"
+          }
+        },
+        "events": [],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": null,
+            "eventAt": []
+          },
+          "postgresql": {
+            "roomStatements": null,
+            "eventAt": []
+          }
+        }
+      },
+      {
+        "label": "room task-lw-run",
+        "result": {
+          "ok": {
+            "kind": "json-document",
+            "bodySha256": "2bd463d4355a8d05dbe56980f4b724edc6c4d214fcf54c483d92d172eaf4b87a",
+            "bodyLength": 3498
+          }
+        },
+        "events": [],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "332291c5ffa3fcd53f31c3e202d90c4d89cb991cdaf471d7f4d4de7b94b491e9",
+            "eventAt": []
+          },
+          "postgresql": {
+            "roomStatements": "381bb3de78328c704a9fb3c99d6eaedaf2943628eaca10a6342b72a873b8411a",
+            "eventAt": []
+          }
+        }
+      },
+      {
+        "label": "room task-lw-park",
+        "result": {
+          "ok": {
+            "kind": "json-document",
+            "bodySha256": "b438037eab93071e43afa7490e4fd74939c3139b05e85833843997c9d00a40fe",
+            "bodyLength": 2102
+          }
+        },
+        "events": [],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "d977cde4779f0e040c29cdc8115393feaa115afe30e41843c884fe3a99555aaa",
+            "eventAt": []
+          },
+          "postgresql": {
+            "roomStatements": "78f80d363e77430bf06b7007fed91fab68e52fd76010df91a38625ce87e3fea1",
+            "eventAt": []
+          }
+        }
+      },
+      {
+        "label": "room task-fc-park",
+        "result": {
+          "ok": {
+            "kind": "json-document",
+            "bodySha256": "44cb8c89968bb6d956df911151683d567c5ea87ea883ebdea6d9a648e965e421",
+            "bodyLength": 2320
+          }
+        },
+        "events": [],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "c98612f132a1bb3657d93c83e2bc4a12fa936266ae5ffc2be11e8e0617bfc243",
+            "eventAt": []
+          },
+          "postgresql": {
+            "roomStatements": "03b038c35a4ed2d686fc54b251ce8fc71232d8f7da21d7e963138401cf0cc34f",
+            "eventAt": []
+          }
+        }
+      },
+      {
+        "label": "room task-gate",
+        "result": {
+          "ok": {
+            "kind": "json-document",
+            "bodySha256": "114ed9b5e38350c18f584cb5cffd20684bf623e14ca0eb8cf1403813573af871",
+            "bodyLength": 1509
+          }
+        },
+        "events": [],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "cfc84587b6350d814381292a3324cae4eca1d3393b3cf038685c54002b550b81",
+            "eventAt": []
+          },
+          "postgresql": {
+            "roomStatements": "f7c662eb291496ef3c9142ec1bbe2662ed84601428c2395ea23f6100dcff9ea1",
+            "eventAt": []
+          }
+        }
+      },
+      {
+        "label": "room task-dw",
+        "result": {
+          "ok": {
+            "kind": "json-document",
+            "bodySha256": "cfd74c94efc830eaba36a5329f5e56a780854c4b3fea5929003d268214c228a7",
+            "bodyLength": 917
+          }
+        },
+        "events": [],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "53ac6639e08aa0f03f45c4310651ea0f643be211643d5a185a64af5161d251f5",
+            "eventAt": []
+          },
+          "postgresql": {
+            "roomStatements": "c8760620c019ac69791bb539e2d291d1560223aed6095e917386cf8ecc3a8e2f",
+            "eventAt": []
+          }
+        }
+      },
+      {
+        "label": "room task-done",
+        "result": {
+          "ok": {
+            "kind": "json-document",
+            "bodySha256": "c6a49318de32b48d83ce5f6811cf68c23ba809d8052061111061dd8aa8483e12",
+            "bodyLength": 931
+          }
+        },
+        "events": [],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "73e666280b619ca2f2d55f136a0173479c4facc7649669243eaa03fdedcc08e9",
+            "eventAt": []
+          },
+          "postgresql": {
+            "roomStatements": "77ce1b8c346a8dde960ecb83fd0b251d2a6f062d9c97f57159e4aaedd3a463d0",
+            "eventAt": []
+          }
+        }
+      },
+      {
+        "label": "room task-plain",
+        "result": {
+          "error": "NotFoundError",
+          "code": "workgroup-task-not-found",
+          "category": "not-found",
+          "message": "workgroup task 'task-plain' not found",
+          "details": null
+        },
+        "events": [],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "d59b889d6005a857461a5ed93b3ec78505b59dc10ee5be9a3e1098dca1f39fbf",
+            "eventAt": []
+          },
+          "postgresql": {
+            "roomStatements": "a087be20d334e65498a2b4b30a9cc8fba14668125cc8c1ea02733ec6351d7132",
+            "eventAt": []
+          }
+        }
+      },
+      {
+        "label": "room, stranger",
+        "result": {
+          "error": "NotFoundError",
+          "code": "workgroup-task-not-found",
+          "category": "not-found",
+          "message": "workgroup task 'task-lw-run' not found",
+          "details": null
+        },
+        "events": [],
+        "identities": [],
+        "taskStatus": [],
+        "roomRows": "b13d3b9ff952a4a8d9f2d99f7b310e9d76bdb0deece8590fab1056d10a695655",
+        "engines": {
+          "sqlite": {
+            "roomStatements": "7fbb50da0242331c2a4fc0cd7b35da0dcee2f0ddea0a3dd1b22f701fcf3cbca8",
+            "eventAt": []
+          },
+          "postgresql": {
+            "roomStatements": "764342d34309d1347b0b3f3fa37a00a5f95f6f2fab6f63fc6742b779a58ab9e8",
+            "eventAt": []
+          }
+        }
+      }
+    ]
+  }
+}

@@ -20,25 +20,12 @@ import type {
   TaskLifecycleAlertNotices,
   TaskRouteDeleteResult,
 } from './types'
-import type { TaskWorkgroupConfig } from '../domain/taskWorkgroupConfig'
-import type {
-  ClarifyDirective,
-  FailureCode,
-  NodeRunStatus,
-  Task,
-  TaskStatus,
-  TriggerContext,
-} from '@agent-workflow/shared'
-import type { WorkgroupRunSelectionProjection } from '../domain/runSelection/workgroupProjection'
-import type {
-  AuthenticatedAuthoritySnapshot,
-  DirectAuthenticatedAuthority,
-} from '@/modules/identity-access/public/participants'
+import type { ClarifyDirective, Task, TriggerContext } from '@agent-workflow/shared'
+import type { AuthenticatedAuthoritySnapshot } from '@/modules/identity-access/public/participants'
 
 import { parkPreparedHumanGate as parkPreparedHumanGateInternal } from '../composition/humanGate'
 import type { TaskCommandContext } from '../application/ports/taskCommandContext'
 import type { SourceTerminationSnapshot } from './types'
-import type { TaskSubject } from '../domain/taskSubject'
 
 /** Frozen root-launch provenance shared by routes, schedules and webhooks. */
 export type ExecutionInvoker =
@@ -85,46 +72,6 @@ export const parkPreparedHumanGate = parkPreparedHumanGateInternal
 
 export { WORKGROUP_TURN_LEADER_NODE_ID } from '@agent-workflow/shared'
 
-export interface WorkgroupTaskRoomTaskSnapshot {
-  readonly subject: TaskSubject
-  readonly id: string
-  readonly name: string
-  readonly ownerUserId: string | null
-  readonly status: TaskStatus
-  readonly workgroupId: string | null
-  readonly workgroupConfig: TaskWorkgroupConfig | null
-  readonly workflowSnapshot: string
-  readonly triggerContextJson: string | null
-}
-
-export interface WorkgroupTaskRoomHostRunSnapshot {
-  readonly selection: WorkgroupRunSelectionProjection
-  readonly seq: number
-  readonly id: string
-  readonly nodeId: string
-  readonly shardKey: string | null
-  readonly status: NodeRunStatus
-  readonly rerunCause: string | null
-  readonly startedAt: number | null
-  readonly finishedAt: number | null
-  readonly failureCode: FailureCode | null
-  readonly agentOverrideName: string | null
-  readonly agentOverrideId: string | null
-  readonly wgRound: number | null
-}
-
-export interface WorkgroupTaskRoomEventIdentity {
-  readonly operationRef: string
-  readonly eventGroupId: string
-  readonly eventGroupOrdinal: number
-  readonly correlationRef: string
-}
-
-export interface WorkgroupTaskRoomHolderClose {
-  readonly rerunCause: 'wg-gate' | 'dw-gate'
-  readonly reason: 'wg-gate-approved' | 'wg-gate-rejected' | 'dw-gate-approved' | 'dw-gate-rejected'
-}
-
 export interface WorkgroupTaskRoomClarifyProjection {
   readonly askingNodeRunIds: readonly string[]
   readonly stopDirectives: readonly Readonly<{
@@ -135,14 +82,14 @@ export interface WorkgroupTaskRoomClarifyProjection {
 }
 
 /**
- * Collaboration-owned half of the task-room transaction. Implementations are
- * bound to the exact same reserved PostgreSQL transaction as TaskExecution;
- * TaskExecution therefore never reads or mutates clarify/directive tables.
+ * Collaboration-owned half of the workgroup task room's transaction (RFC-678: the room is Task Execution's).
+ * Implementations are bound to the room's reserved transaction; Task Execution therefore never reads or mutates
+ * clarify/directive tables.
  */
 export interface WorkgroupTaskRoomOpenSelfClarifyPark {
   readonly nodeRunId: string
   readonly nodeId: string
-  /** Resource Catalog interprets/requeues its own assignment shard. */
+  /** The room interprets/requeues the assignment shard (RFC-678). */
   readonly assignmentShardKey: string | null
 }
 
@@ -157,73 +104,6 @@ export interface WorkgroupTaskRoomClarifyParticipantInTx {
       parks: readonly WorkgroupTaskRoomOpenSelfClarifyPark[]
     }>
   >
-}
-
-export interface WorkgroupTaskRoomAutonomyDismissalResult {
-  readonly dismissedSessions: number
-  readonly canceledParkRuns: readonly Readonly<{
-    nodeRunId: string
-    nodeId: string
-  }>[]
-  /** RC requeues only these RC-owned assignment shards before committing. */
-  readonly assignmentShardKeys: readonly string[]
-}
-
-/**
- * TaskExecution's side of one Resource Catalog-owned task-room transaction.
- * The caller may combine these atoms with workgroup messages/assignments/state
- * on the same reserved connection without receiving TaskExecution tables or
- * reimplementing continuation/event minting.
- */
-export interface WorkgroupTaskRoomTaskParticipantInTx {
-  load(taskId: string): Promise<WorkgroupTaskRoomTaskSnapshot | null>
-  loadVisible(
-    authority: DirectAuthenticatedAuthority,
-    taskId: string,
-  ): Promise<WorkgroupTaskRoomTaskSnapshot | null>
-  listActive(): Promise<readonly WorkgroupTaskRoomTaskSnapshot[]>
-  listVisibleActive(
-    authority: DirectAuthenticatedAuthority,
-  ): Promise<readonly WorkgroupTaskRoomTaskSnapshot[]>
-  loadClarifyProjection(taskId: string): Promise<WorkgroupTaskRoomClarifyProjection>
-  listHostRuns(taskId: string): Promise<readonly WorkgroupTaskRoomHostRunSnapshot[]>
-  replaceConfig(input: {
-    readonly taskId: string
-    readonly expectedConfigJson: string
-    readonly nextConfigJson: string
-    readonly newCollaborators: readonly Readonly<{
-      userId: string
-      addedBy: string
-      addedAt: number
-    }>[]
-  }): Promise<boolean>
-  dismissOpenClarifyParksForAutonomous(input: {
-    readonly taskId: string
-    readonly occurredAt: number
-  }): Promise<WorkgroupTaskRoomAutonomyDismissalResult>
-  continueTask(input: {
-    readonly taskId: string
-    readonly expectedStatus: 'awaiting_human' | 'interrupted' | 'awaiting_review'
-    readonly actorUserId: string
-    readonly occurredAt: number
-    readonly identity: WorkgroupTaskRoomEventIdentity
-    readonly closeHolder?: WorkgroupTaskRoomHolderClose
-    readonly workflowSnapshot?: string
-  }): Promise<Readonly<{
-    intentId: string
-    closedHolderIds: readonly string[]
-  }> | null>
-  failTask(input: {
-    readonly taskId: string
-    readonly expectedStatus: 'awaiting_review'
-    readonly errorSummary: string
-    readonly errorMessage: string
-    readonly occurredAt: number
-    readonly identity: WorkgroupTaskRoomEventIdentity
-    readonly closeHolder?: WorkgroupTaskRoomHolderClose
-  }): Promise<Readonly<{
-    closedHolderIds: readonly string[]
-  }> | null>
 }
 
 /** Bootstrap must supply one daemon-scoped driver to every command caller. */

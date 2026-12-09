@@ -470,6 +470,9 @@ describe('RFC-305 identity-access architecture', () => {
       'packages/backend/src/modules/task-execution/application/ports/taskExecutionResourceSnapshots.ts -> @/modules/identity-access/public/participants',
       // RFC-561: the task overview query type (and its authority import) moved here from public/queries.
       'packages/backend/src/modules/task-execution/application/ports/taskOverviewQuery.ts -> @/modules/identity-access/public/participants',
+      // RFC-678: the workgroup task room moved here from resource-catalog; its authority type (`WorkgroupOperationContext`)
+      // is declared in the room's ports from identity-access's direct authority (RFC-642 keeps `ports/actor.ts` to its alias).
+      'packages/backend/src/modules/task-execution/application/ports/workgroupTaskRoom.ts -> @/modules/identity-access/public/participants',
       'packages/backend/src/modules/task-execution/composition/taskEngineRuntimeOptions.ts -> @/modules/identity-access/public/participants',
       // RFC-423: the hosted recovery selection and the recovery selection contracts moved into infrastructure.
       'packages/backend/src/modules/task-execution/infrastructure/crewstation/hostedRecoverySelection.ts -> @/modules/identity-access/public/participants',

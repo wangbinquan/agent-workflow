@@ -10,7 +10,7 @@ import { and, asc, eq, inArray } from 'drizzle-orm'
 import { ConflictError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import { createLogger } from '@/platform/logging/logger'
 import { NO_PROCESS_FACT_CHANGES } from '@/platform/contracts/processFactChanges'
-import type { WorkgroupTaskRoomCommands } from '../application/workgroups/taskRoomContracts'
+import type { WorkgroupTaskRoomCommands } from '../application/workgroup/taskRoomContracts'
 import {
   ConfigPatchSchema,
   ConfirmSchema,
@@ -26,12 +26,10 @@ import {
   messageRound,
   requeueDismissedAssignments,
   transitionAssignment,
-  visibleAgentRows,
   type AssignmentStatus,
   type WorkgroupTaskRoomDependencies,
   type WorkgroupTaskRoomTransactionRunner,
 } from './workgroupTaskRoom'
-import { assertNoMissingResourceRefs } from './referenceUsability'
 
 /** 事务里认领到的继续意图 id；没有继续执行就是 null。 */
 type AdmittedContinuation = string | null
@@ -554,15 +552,13 @@ export function createWorkgroupTaskRoomCommands(
             ),
           ),
         ]
-        const addedAgents = await visibleAgentRows(transaction, authority, addedAgentIds)
-        // 中途加成员和编辑工作组资源一样是「新增引用」：解析不到的 id 一律以 `acl-missing-refs` 报出
-        // （RFC-359 W4-D19b 合一时这里一度改成了 `workgroup-config-agent-missing`，与合一前 SQLite
-        // 的 `resolveRefsUsableById` + `assertNoMissingRefs` 不同码；判据本身两边一致，只是错误码回归）。
-        assertNoMissingResourceRefs(
-          addedAgentIds
-            .filter((id) => !addedAgents.has(id))
-            .map((id) => ({ type: 'agent' as const, name: id })),
-        )
+        // 中途加成员和编辑工作组资源一样是「新增引用」：看不到的、解析不到的 id 一律以 `acl-missing-refs` 报出（先看不到、
+        // 后解析不到；RFC-359 W4-D19b 合一时这里一度改成了 `workgroup-config-agent-missing`，与合一前 SQLite 的
+        // `resolveRefsUsableById` + `assertNoMissingRefs` 不同码）。RFC-678: the check is Resource Catalog's, bound to
+        // this transaction.
+        const addedAgents = await dependencies
+          .agentVisibility(transaction)
+          .resolveAddedAgents(authority, addedAgentIds)
         const changes: string[] = []
         let members = [...loaded.config.members]
         const hadHumanMember = workgroupHasHumanMember(members)

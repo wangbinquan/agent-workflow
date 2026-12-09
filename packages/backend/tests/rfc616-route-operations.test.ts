@@ -398,7 +398,7 @@ const DECLARED: readonly (readonly [
     'each',
   ],
   [
-    'resource-catalog/inbound/http/workgroupTaskRoutes.ts',
+    'task-execution/inbound/http/workgroupTaskRoutes.ts',
     'POST',
     '/api/workgroup-tasks/:taskId/messages',
     'workgroup.message',
@@ -407,7 +407,7 @@ const DECLARED: readonly (readonly [
     'each',
   ],
   [
-    'resource-catalog/inbound/http/workgroupTaskRoutes.ts',
+    'task-execution/inbound/http/workgroupTaskRoutes.ts',
     'POST',
     '/api/workgroup-tasks/:taskId/assignments/:id/deliver',
     'workgroup.deliver',
@@ -416,7 +416,7 @@ const DECLARED: readonly (readonly [
     'each',
   ],
   [
-    'resource-catalog/inbound/http/workgroupTaskRoutes.ts',
+    'task-execution/inbound/http/workgroupTaskRoutes.ts',
     'POST',
     '/api/workgroup-tasks/:taskId/confirm',
     'workgroup.confirm',
@@ -425,7 +425,7 @@ const DECLARED: readonly (readonly [
     'each',
   ],
   [
-    'resource-catalog/inbound/http/workgroupTaskRoutes.ts',
+    'task-execution/inbound/http/workgroupTaskRoutes.ts',
     'POST',
     '/api/workgroup-tasks/:taskId/dw-confirm',
     'workgroup.plan-confirm',
@@ -434,7 +434,7 @@ const DECLARED: readonly (readonly [
     'each',
   ],
   [
-    'resource-catalog/inbound/http/workgroupTaskRoutes.ts',
+    'task-execution/inbound/http/workgroupTaskRoutes.ts',
     'POST',
     '/api/workgroup-tasks/:taskId/assignments/:id/cancel',
     'workgroup.cancel-assignment',
@@ -443,7 +443,7 @@ const DECLARED: readonly (readonly [
     'each',
   ],
   [
-    'resource-catalog/inbound/http/workgroupTaskRoutes.ts',
+    'task-execution/inbound/http/workgroupTaskRoutes.ts',
     'PUT',
     '/api/workgroup-tasks/:taskId/config',
     'workgroup.config',

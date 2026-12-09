@@ -1,6 +1,7 @@
 // RFC-580 — the task-scoped workgroup room contracts: the route module, its command and query ports and their
 // submissions / receipts. They left `public/` with the room HTTP binding (now `inbound/http/workgroupTaskRoutes.ts`).
-import type { WorkgroupOperationContext } from '../../public/participants'
+// RFC-678: moved with the room from resource-catalog (the authority type with it, `../ports/workgroupTaskRoom`).
+import type { WorkgroupOperationContext } from '../ports/workgroupTaskRoom'
 
 /**
  * Closed transport envelopes for the task-scoped Workgroup room.  The room

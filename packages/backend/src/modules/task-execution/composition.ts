@@ -18,6 +18,8 @@ export { redactEventPayload } from './domain/tokenReadRedaction'
 export { mountAgentTaskLaunchRoutes } from './inbound/http/agentTaskLaunchRoutes'
 export { mountWorkgroupTaskLaunchRoutes } from './inbound/http/workgroupTaskLaunchRoutes'
 export { mountWorktreeFilesRoutes } from './inbound/http/worktreeFilesRoutes'
+// RFC-678: the workgroup task room's binding (moved from resource-catalog with the room; server.ts mounts it in its slot).
+export { mountWorkgroupTaskRoutes } from './inbound/http/workgroupTaskRoutes'
 // RFC-669: the task channel's topic (`task:<taskId>`); RFC-671: the task list channel's (`tasks-list`). Only
 // `bootstrap/realtimeTopics.ts` builds them, once per application.
 export {

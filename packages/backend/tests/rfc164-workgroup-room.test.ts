@@ -44,8 +44,8 @@ import {
   loadWorkgroupTaskState,
 } from './helpers/legacyWorkgroupState'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
-import { createUser } from './helpers/userFixture'
-import { resolveMentions } from '../src/modules/resource-catalog/inbound/http/workgroupTaskRoutes'
+import { createUser, disableUser, findById } from './helpers/userFixture'
+import { resolveMentions } from '../src/modules/task-execution/inbound/http/workgroupTaskRoutes'
 import { createLogger } from '../src/platform/logging/logger'
 import { createAgent } from './helpers/model/resourceWrites'
 
@@ -904,6 +904,50 @@ describeEachProviderHttpApplication(
       })
       expect(add.status).toBe(422)
     })
+
+    // RFC-678 implementation gate (2026-12-09): the room's active-user check goes through
+    // `createWorkgroupTaskRoomActiveUsers` over identity-access's user directory, and only `status === 'active'`
+    // counts. The case above proves an unknown id is refused; these lock the two real non-active statuses (an
+    // invited account, a disabled one), which no test reached when RFC-678 moved the adapter (a gate mutation that
+    // let invited users through stayed green everywhere).
+    for (const status of ['invited', 'disabled'] as const) {
+      test(`RFC-678: adding a human member whose account is ${status} is rejected 422 and writes nothing`, async () => {
+        const { taskCollaborators } = tablesOf(db)
+        const username = `wg${status}`
+        const member = await createUser(db, {
+          username,
+          displayName: username,
+          role: 'user',
+          // No password makes an invited account; the disabled one is created active and then disabled.
+          ...(status === 'disabled' ? { password: 'longEnoughPassword' } : {}),
+        })
+        if (status === 'disabled') await disableUser(db, member.id)
+        expect((await findById(db, member.id))?.status).toBe(status)
+        const configBefore = (await readTaskFixtures(db, { id: taskId }))[0]?.workgroupConfigJson
+
+        const add = await req(owner.token, `/api/workgroup-tasks/${taskId}/config`, {
+          method: 'PUT',
+          body: JSON.stringify({
+            addMembers: [
+              { memberType: 'human', userId: member.id, displayName: username, roleDesc: '' },
+            ],
+          }),
+        })
+        expect(add.status).toBe(422)
+        const body = (await add.json()) as { code: string; message: string }
+        expect(body.code).toBe('workgroup-config-invalid')
+        expect(body.message).toContain(`human member '${member.id}' is not an active user`)
+        // Nothing was written: the roster and the task's collaborators are as before.
+        expect((await readTaskFixtures(db, { id: taskId }))[0]?.workgroupConfigJson).toBe(
+          configBefore,
+        )
+        const collaborators = await db
+          .select()
+          .from(taskCollaborators)
+          .where(eq(taskCollaborators.taskId, taskId))
+        expect(collaborators.some((row) => row.userId === member.id)).toBe(false)
+      })
+    }
 
     test('上线前加固：已删除的 agent 不能在运行中加入 roster', async () => {
       const add = await req(owner.token, `/api/workgroup-tasks/${taskId}/config`, {

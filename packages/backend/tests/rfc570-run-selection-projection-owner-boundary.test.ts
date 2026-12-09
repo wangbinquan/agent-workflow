@@ -20,7 +20,7 @@ import type {
   RoundLedgerRow,
   WorkgroupRoomHostRun,
   WorkgroupRoomRunSelection,
-} from '../src/modules/resource-catalog/application/workgroups/workgroupRoomProjection'
+} from '../src/modules/task-execution/domain/workgroup/roomProjection'
 import type { IsolationWorkspaceScope } from '../src/modules/source-control/application/ports/isolationWorkspace'
 import type { WorkspaceUploadContent } from '../src/modules/source-control/application/ports/workspaceUploadContent'
 import {
@@ -29,12 +29,13 @@ import {
 } from '../src/modules/source-control/application/workspacePorts'
 import type { WorkgroupHostLedgerRun } from '../src/modules/task-execution/application/ports/workgroupTurnsOperations'
 import type { WorkgroupRunSelectionProjection } from '../src/modules/task-execution/domain/runSelection/workgroupProjection'
-import type { WorkgroupTaskRoomHostRunSnapshot } from '../src/modules/task-execution/public/commands'
+import type { WorkgroupTaskRoomHostRunSnapshot } from '../src/modules/task-execution/application/ports/workgroupTaskRoom'
 
 const SRC = resolve(import.meta.dir, '..', 'src')
 const PLATFORM_FILE = 'platform/runSelectionProjection'
 const OWNER_FILE = 'modules/task-execution/domain/runSelection/workgroupProjection'
-const ROOM = 'modules/resource-catalog/application/workgroups/workgroupRoomProjection.ts'
+// RFC-678: the room projection moved with the room into task-execution's domain (verbatim; its own narrow shape kept).
+const ROOM = 'modules/task-execution/domain/workgroup/roomProjection.ts'
 const PORTS = 'modules/source-control/application/workspacePorts.ts'
 const read = (path: string) => readFileSync(join(SRC, path), 'utf8')
 const slash = (path: string) => path.split('\\').join('/')
@@ -164,7 +165,8 @@ describe('RFC-570 —— 投影归 task-execution，resource-catalog 用自己�
     )
     expect(declared.map((path) => slash(relative(SRC, path)))).toEqual([`${OWNER_FILE}.ts`])
     for (const reader of [
-      'modules/task-execution/public/commands.ts',
+      // RFC-678: the room's host-run snapshot left `public/commands` for the room's ports.
+      'modules/task-execution/application/ports/workgroupTaskRoom.ts',
       'modules/task-execution/application/ports/workgroupTurnsOperations.ts',
       'modules/task-execution/infrastructure/runSelection/workgroupProjection.ts',
     ])
@@ -174,10 +176,9 @@ describe('RFC-570 —— 投影归 task-execution，resource-catalog 用自己�
   }, 120_000)
 
   test('房间投影不取 task-execution；自己的形状只有它读的两个字段', () => {
+    // RFC-678: the projection is task-execution's domain file now; it still takes no module file (shared only).
     expect(
-      importedFiles(join(SRC, ROOM), read(ROOM)).filter((target) =>
-        target.startsWith('modules/task-execution/'),
-      ),
+      importedFiles(join(SRC, ROOM), read(ROOM)).filter((target) => target.startsWith('modules/')),
     ).toEqual([])
     const source = ts.createSourceFile(ROOM, read(ROOM), ts.ScriptTarget.Latest, true)
     const shape = source.statements.find(

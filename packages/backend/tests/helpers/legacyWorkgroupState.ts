@@ -38,7 +38,7 @@ import { and, eq, inArray } from 'drizzle-orm'
 import type { DbClient } from '@/db/client'
 import type { DbTxSync } from '@/db/txSync'
 import { getAgentById } from '@/modules/resource-catalog/infrastructure/legacy/agent'
-import { parseStoredTemplateMetadata } from '@/modules/resource-catalog/application/workgroups/workgroupRoomProjection'
+import { parseStoredTemplateMetadata } from '@/modules/task-execution/domain/workgroup/roomProjection'
 
 export type WorkgroupGateStatus =
   | 'idle'

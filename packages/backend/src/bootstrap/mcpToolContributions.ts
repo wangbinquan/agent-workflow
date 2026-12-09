@@ -4,7 +4,7 @@
 // (`modules/<owner>/inbound/mcp/`, binding the operation refs that owner declares next to its routes). This file
 // is where they meet: it lists the 50 tools in the order `tools/list` has always shown them (owners interleave),
 // lists the 11 kinds in their `resource_read` enum order, hands the two composite tools the other owners' operation
-// refs (`launch_task` reads Resource Catalog's workflow; `list_pending_gates` reads Resource Catalog's pending
+// refs (`launch_task` reads Resource Catalog's workflow; `list_pending_gates` reads Task Execution's pending
 // workgroup rooms and Knowledge Evolution's fusions), and supplies the wording of the platform's four generic tools
 // where it names the assembled kinds. The platform appends the generic tools (`assembleMcpToolSurface`).
 // The daemon's HTTP composition builds the surface once per application (`composeProviderAppComposition`, handed to
@@ -21,15 +21,17 @@ import {
 import { MEMORY_MCP_RESOURCE_KIND } from '@/modules/memory/composition/mcp'
 import {
   RESOURCE_CATALOG_MCP_RESOURCE_KINDS,
-  RESOURCE_CATALOG_MCP_TOOLS,
   WORKFLOW_OPERATION_REFS,
-  WORKGROUP_TASK_OPERATION_REFS,
 } from '@/modules/resource-catalog/composition/mcp'
 import {
   SOURCE_CONTROL_MCP_RESOURCE_KINDS,
   SOURCE_CONTROL_MCP_TOOLS,
 } from '@/modules/source-control/composition/mcp'
-import { createTaskExecutionMcpTools } from '@/modules/task-execution/composition/mcp'
+import {
+  createTaskExecutionMcpTools,
+  WORKGROUP_ROOM_MCP_TOOLS,
+  WORKGROUP_TASK_OPERATION_REFS,
+} from '@/modules/task-execution/composition/mcp'
 import {
   assembleMcpToolSurface,
   type McpGenericToolWording,
@@ -78,7 +80,7 @@ export function composeMcpToolSurface(): McpToolSurface {
     fusions: FUSION_OPERATION_REFS.fusionsList,
   })
   const repos = SOURCE_CONTROL_MCP_TOOLS
-  const rooms = RESOURCE_CATALOG_MCP_TOOLS
+  const rooms = WORKGROUP_ROOM_MCP_TOOLS
   const fusions = KNOWLEDGE_EVOLUTION_MCP_TOOLS
   const development = DEVELOPMENT_AUTOMATION_MCP_TOOLS
   const catalogKinds = RESOURCE_CATALOG_MCP_RESOURCE_KINDS
