@@ -7,6 +7,12 @@
   读模型登记在第 12 批前设计；顺序改为 RFC-660 之后先做 W9-C；§1.2 加对账分隔行、按其计数；W9-D 补终态；环境性红格登记 `docs/audit-backlog.md`、归属请用户指定。
 - **下一次对账**：不晚于 2026-12-20，或 §1.2 分隔行之后关闭满 20 个后继。
 
+## 2026-12-08 RFC-670 S18 第三步之一（Draft；`design/RFC-670-route-declared-operation-ids/`）
+
+- **调研**（只读 subagent）：MCP 54 个工具按路由 owner 分属 6 个模块加 platform 的 4 个通用工具；107 个操作 id 里 75 个兼容 id 只在 `operationBindings.ts` 加载时声明，
+  能绑上 owner 路由全靠 `src/server.ts` 先 import MCP 服务端，用例靠预加载复现。第三步拆三个 RFC：本 RFC（owner 在路由处声明 id）、工具定义出 platform（50 个具名工具
+  归 owner、bootstrap 按 HEAD 顺序汇总）、资源 kind 归 owner 与 MCP 退出门守卫。与 RFC-669 无依赖，设计门并行进行。
+
 ## 2026-12-08 RFC-669 S18 第二步之一（Draft；`design/RFC-669-task-topic-owner-instance/`）
 
 - **调研**（只读 subagent）：RFC-668 之后 platform 只剩 task 与 tasks-list 两个单例。task 频道八处发布方：生命周期投影器（每应用）、协作投影器（每会话）、

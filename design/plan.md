@@ -700,6 +700,7 @@ v1 后续的产品 / 技术变更以 RFC 形式落档在 `design/RFC-NNN-{slug}/
 | [RFC-667](./RFC-667-acl-roster-owner-contributions-batch11/proposal.md) | ACL 名册改由 owner 提供他域的资源表（RFC-294 S17 第十一批）：resource-catalog 的 `ACL_TABLES` 只留本域表，development-automation 与 code-capability 可受 ACL 管理的资源表经贡献端口交给 ACL 机制，包导入导出对 `capabilityTemplates` 的直接引用同改；7 条，模块账本 25 → 18；S17 退出门的名册一项。无用户可见变化。 | Done |
 | [RFC-668](./RFC-668-realtime-topics-owner-instances/proposal.md) | 实时频道改为组合根构造的实例、频道词汇归 owner（RFC-294 S18 第一步）：`platform/websocket` 只留机制；除 task / tasks-list 外 11 个频道的键与受众类型归各自 owner，实例由组合根每个守护进程应用构造一次、交给频道表与 owner 装配；S18 退出门“platform 不导出 reset 钩子”订正为只针对 `platform/{mcp,websocket}`。无用户可见变化。 | Done |
 | [RFC-669](./RFC-669-task-topic-owner-instance/proposal.md) | task 频道改为组合根构造的主题、节点状态经实例下发（RFC-294 S18 第二步之一）：task 频道的键与主题工厂归 task-execution，实例由组合根每个守护进程应用构造一次，交给频道表与八处发布方（生命周期投影器、会话的协作投影器、节点状态含两个按次绑定的智能体运行族、协作草稿 / 追问 / 运行机制、工作组房间）；platform 删 task 的键与实例。无用户可见变化。 | Draft |
+| [RFC-670](./RFC-670-route-declared-operation-ids/proposal.md) | MCP 绑定的操作 id 改由 owner 在路由处声明（RFC-294 S18 第三步之一）：路由元数据可带纯值的操作引用，`registerRoute` 先声明再投影；75 个兼容 id 由 9 个 owner 在自己的路由处声明，操作目录不再依赖 import 顺序，删用例预加载；绑定表随第二步离开 platform。无用户可见变化。 | Draft |
 
 > RFC-310 OS 历史实施快照（2026-08-21，PR-19 阶段；**不再作为当前状态入口**）：
 > 目标产品已收敛为可程序化扩展的“数字员工操作系统”。proposal/design §0A 新增通用 `digital-employee`、`event-center`
