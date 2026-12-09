@@ -73,6 +73,7 @@ import { createTestHostTaskLaunchKernel } from './helpers/hostTaskLaunchKernel'
 import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 
 const roots: string[] = []
 const taskIds: string[] = []
@@ -397,7 +398,12 @@ describe('RFC-310 human-reviewed digital employee TaskEngine system mock E2E', (
       expect(
         (
           await taskListItemsProjection(
-            { db, workflowName: workflowNameExpression, owners: composeOwnerIdentityQueries(db) },
+            {
+              db,
+              workflowName: workflowNameExpression,
+              memberTaskIds: taskMembershipSubquery,
+              owners: composeOwnerIdentityQueries(db),
+            },
             { catalogVisibility: 'public' },
           )
         ).map((item) => item.id),
@@ -565,7 +571,12 @@ describe('RFC-310 human-reviewed digital employee TaskEngine system mock E2E', (
       expect(
         (
           await taskListItemsProjection(
-            { db, workflowName: workflowNameExpression, owners: composeOwnerIdentityQueries(db) },
+            {
+              db,
+              workflowName: workflowNameExpression,
+              memberTaskIds: taskMembershipSubquery,
+              owners: composeOwnerIdentityQueries(db),
+            },
             { catalogVisibility: 'public' },
           )
         ).map((item) => item.id),

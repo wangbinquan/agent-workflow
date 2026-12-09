@@ -17,6 +17,7 @@ import { createProductionOverviewQuery, runProductionOverview } from './helpers/
 import { persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
+import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 interface ObservedStatement {
   readonly sql: string
   readonly parameters: readonly unknown[]
@@ -134,7 +135,7 @@ describe('RFC-359 W19 overview provider dispatch', () => {
         if (since === undefined) throw new Error('overview-dispatch-missing-time-boundary')
         probe.statements.length = 0
         await expectStoppedBeforeSql(
-          createTaskOverviewQuery(probe.db).load({ actor, since }),
+          createTaskOverviewQuery(probe.db, taskMembershipSubquery).load({ actor, since }),
           probe.stop,
         )
         const owner = taskCountStatements(probe.statements)

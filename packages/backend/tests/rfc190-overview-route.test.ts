@@ -46,6 +46,7 @@ import { createUser } from './helpers/userFixture'
 import { memoryCatalogOf } from './helpers/memoryCatalog'
 import { resourceScopeAuthority } from './helpers/resourceScopeAuthority'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
+import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 
 const DAEMON_TOKEN = 'a'.repeat(64)
 
@@ -85,7 +86,7 @@ function buildOverview(db: PersistenceDb, actor: Actor, now?: () => number) {
     ).overviewQueries,
     integration: scheduledTaskRuntime.overview,
     memories: memoryCatalogOf(db),
-    tasks: createTaskOverviewQuery(db),
+    tasks: createTaskOverviewQuery(db, taskMembershipSubquery),
     ...(now === undefined ? {} : { now }),
   })
   return query.execute(resourceScopeAuthority(db, actor))

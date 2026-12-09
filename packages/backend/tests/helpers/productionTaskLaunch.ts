@@ -64,6 +64,7 @@ import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infra
 import { TEST_MEMBER_ADMISSION } from './memberAdmission'
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
+import { taskMembershipSubquery } from './taskMembershipFacts'
 export interface TestTaskLaunchOptions extends Omit<
   TaskContinuationDependencies,
   'historyRestrictions' | 'taskExecutionParticipants'
@@ -436,6 +437,7 @@ export async function launchTestTask(
     const participant = createTaskExecutionLaunchParticipant({
       ...dependencies,
       ...createRootTaskLaunchPorts({
+        memberTaskIds: taskMembershipSubquery,
         memberAdmission: TEST_MEMBER_ADMISSION,
         workspaceUploads: createFileWorkspaceUploadContentFactory(),
         inputFiles: null,

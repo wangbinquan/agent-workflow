@@ -26,6 +26,7 @@ import { DrizzleBranchTraceSnapshotReader } from '@/modules/task-execution/infra
 import { createTaskOverviewQuery } from '@/modules/task-execution/infrastructure/taskOverviewQuery'
 import { DrizzleTaskRollbackQueries } from '@/modules/task-execution/infrastructure/taskRollbackQueries'
 import { describeEachProvider } from './helpers/eachProvider'
+import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 
 const SNAPSHOT = '{"$schema_version":2,"inputs":[],"nodes":[],"edges":[]}'
 
@@ -129,7 +130,7 @@ describeEachProvider('RFC-359 W4-B1 —— 任务总览计数一份实现', (har
     await seedTask(db, wf, { status: 'running', ownerUserId: owner, parentTaskId: mine }) // 子任务不计
     await seedTask(db, wf, { status: 'running', ownerUserId: owner, catalogVisibility: 'internal' })
 
-    const query = createTaskOverviewQuery(db)
+    const query = createTaskOverviewQuery(db, taskMembershipSubquery)
     const asOwner = await query.load({ actor: actorFor(owner, 'user'), since })
     expect(asOwner).toEqual({ running: 2, awaiting: 1, done7d: 1, failed7d: 0 })
     // 管理员：running 2（mine + collaborated），awaiting 1，done 1，failed 1。

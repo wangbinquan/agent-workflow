@@ -47,6 +47,7 @@ import {
   type TaskFixtureSpec,
 } from './model'
 import { taskExecutionParticipants } from './taskExecutionParticipantBindings'
+import { processTaskMembership } from './taskMembershipFacts'
 
 export const MINUTE = 60_000
 export const HOUR = 60 * MINUTE
@@ -77,7 +78,7 @@ export function observationFactsOf(db: PersistenceDb, clock: () => number) {
   const owners = composeOwnerIdentityQueries(db)
   const workflows = createWorkflowExecutionQueries(db)
   return {
-    tasks: createProcessTaskFacts(db, clock),
+    tasks: createProcessTaskFacts(db, processTaskMembership, clock),
     workgroups: createProcessWorkgroupFacts(db),
     gates: createProcessGateFacts(db, taskExecutionParticipants),
     employees: createProcessEmployeeFacts(db, NO_EMPLOYEE_TYPES),

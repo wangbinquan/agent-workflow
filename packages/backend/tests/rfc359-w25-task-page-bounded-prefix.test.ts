@@ -37,6 +37,7 @@ import {
   renumberSqlParameters,
   sqlParameterCount,
 } from './helpers/rfc615TaskPrefixOracle'
+import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 
 const VIEWER: TaskListViewer = { userId: 'w25-owner', canReadAllTasks: true }
 const OPTIONS = { catalogVisibility: 'public' } as const
@@ -228,6 +229,7 @@ async function compare(
   const query = fastFilteredRootQuery(
     db,
     workflowNameExpression,
+    taskMembershipSubquery,
     VIEWER,
     parseTaskOperationsQuery(VIEWER, raw, OPTIONS),
     OPTIONS.catalogVisibility,
@@ -337,6 +339,7 @@ describeEachProvider('RFC359 W25 bounded root prefix', (harness) => {
       harness.db,
       composeOwnerIdentityQueries(harness.db),
       workflowNameExpression,
+      taskMembershipSubquery,
     )
     let cursor: string | undefined
     const seen: string[] = []
@@ -385,12 +388,14 @@ describeEachProvider('RFC359 W25 bounded root prefix', (harness) => {
 // RFC-567: the page queries take Resource Catalog's workflow name fragment as an input (`workflowName`) instead of
 // importing it — the import, five signatures and the calls that pass it along. The rendered SQL is unchanged (the SQL,
 // binding and row proofs in this file stay exact); reversing those hunks restores the previous pin e3db2ed7….
+// RFC-676: and Collaboration's member task ids subquery (`memberTaskIds`) the same way — the type import, four signatures
+// and the calls that pass it along; the rendered SQL is unchanged, reversing those hunks restores the previous pin 4ac284b1….
 test('the inverse retains the exact complete W23 source', () => {
   expect(
     createHash('sha256')
       .update(restoreText(restorePre615TaskPrefixSource(readFileSync(SOURCE_PATH, 'utf8'))))
       .digest('hex'),
-  ).toBe('4ac284b1e20e2e34199488b4cd589324c5af6db3ae6f13b23d8d201a2045927e')
+  ).toBe('16d6ec0796d5905de53df0202539bd87d2a534689bdebe4c9f84768e1bd00c6b')
 })
 test('the real PG compiler retains the original SQL and explains every additional binding', async () => {
   const statements: { sql: string; values: readonly unknown[] }[] = []
@@ -424,6 +429,7 @@ test('the real PG compiler retains the original SQL and explains every additiona
       const query = fastFilteredRootQuery(
         db,
         workflowNameExpression,
+        taskMembershipSubquery,
         VIEWER,
         parseTaskOperationsQuery(VIEWER, raw, OPTIONS),
         OPTIONS.catalogVisibility,
@@ -476,6 +482,7 @@ test('SQLite runtime skips the full aggregate after a certified page and execute
     const query = fastFilteredRootQuery(
       db,
       workflowNameExpression,
+      taskMembershipSubquery,
       VIEWER,
       parseTaskOperationsQuery(VIEWER, RAW, OPTIONS),
       OPTIONS.catalogVisibility,
@@ -536,6 +543,7 @@ test('SQLite runtime skips the full aggregate after a certified page and execute
       const deepQuery = fastFilteredRootQuery(
         db,
         workflowNameExpression,
+        taskMembershipSubquery,
         VIEWER,
         parseTaskOperationsQuery(VIEWER, deep, OPTIONS),
         OPTIONS.catalogVisibility,

@@ -57,6 +57,13 @@ export { createClarifyAnswerQueries } from './infrastructure/clarifyAnswerQuerie
 export { createReviewFeedbackSourceQueries } from './infrastructure/reviewFeedbackSourceQueries'
 // RFC-657: the task membership probe integration's webhook delivery detail takes (bootstrap binds it).
 export { createTaskMembershipProbe } from './infrastructure/taskMembershipProbe'
+// RFC-676: the membership facts task-execution's read models compose — the member task ids subquery (same statement), the
+// member rows of tasks and the single membership check; bootstrap hands them to the read model factories.
+export {
+  readTaskMemberships,
+  taskMembershipSubquery,
+} from './infrastructure/taskMembershipSubquery'
+export { hasMembership } from './infrastructure/taskMembershipStore'
 export { schemaContribution } from './composition/schema'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'

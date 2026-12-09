@@ -26,6 +26,10 @@
 //
 // 另外钉住 `SQL_IN_CHUNK` 分块：`visibleTaskIds` 按 500 一批发 `IN`，跨批的行必须一条不丢
 // ——分块写错在小数据集上完全看不出来，只有在真实规模的任务列表上表现为「少了几行」。
+//
+// RFC-676（RFC-294 S17 收门）：成员行归 collaboration。可见性端口组合 collaboration 交出的成员子查询（这里与 bootstrap
+// 一样交入 `taskMembershipSubquery`）；「可动手」不再是 task-execution 端口的方法，由 collaboration 自己的
+// `hasActingMembership` 回答（评审决定的两处调用改用它）——三条语义原样钉在两个引擎上。
 
 import { taskFixture, workflowFixture } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
@@ -40,7 +44,9 @@ import {
 } from '@/modules/task-execution/infrastructure/taskAuthorization'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { SQL_IN_CHUNK } from '@/platform/persistence/sqlChunk'
+import { hasActingMembership } from '@/modules/collaboration/infrastructure/taskMembershipStore'
 import { describeEachProvider } from './helpers/eachProvider'
+import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 
 const SNAPSHOT = '{"$schema_version":2,"inputs":[],"nodes":[],"edges":[]}'
 
@@ -130,7 +136,7 @@ const aliceReadsAll = { userId: 'alice', canReadAllTasks: true } as const
 describeEachProvider('RFC-359 W10 —— 任务可见性 / 动手权双引擎对拍', (harness) => {
   test('可见性：owner 与任意角色的协作行都看得见，无关任务看不见；canReadAllTasks 全部看得见', async () => {
     const ids = await seed(harness.db)
-    const queries = createTaskAuthorizationQueries(harness.db)
+    const queries = createTaskAuthorizationQueries(harness.db, taskMembershipSubquery)
 
     expect(await queries.canViewTask({ subject: alice, taskId: ids.ownedByAlice })).toBe(true)
     expect(await queries.canViewTask({ subject: alice, taskId: ids.aliceCollaborates })).toBe(true)
@@ -147,26 +153,24 @@ describeEachProvider('RFC-359 W10 —— 任务可见性 / 动手权双引擎对
     expect(await queries.canViewTask({ subject: aliceReadsAll, taskId: '' })).toBe(false)
   })
 
-  test('动手权只认 owner / collaborator——observer 看得见但动不了手，读全量也不给动手权', async () => {
+  test('动手权只认 owner / collaborator（collaboration 的 hasActingMembership）——observer 看得见但动不了手，读全量也不给动手权', async () => {
     const ids = await seed(harness.db)
-    const queries = createTaskAuthorizationQueries(harness.db)
+    const queries = createTaskAuthorizationQueries(harness.db, taskMembershipSubquery)
 
-    expect(await queries.canActOnTask({ userId: 'alice', taskId: ids.ownedByAlice })).toBe(true)
-    expect(await queries.canActOnTask({ userId: 'alice', taskId: ids.aliceCollaborates })).toBe(
-      true,
-    )
+    expect(await hasActingMembership(harness.db, ids.ownedByAlice, 'alice')).toBe(true)
+    expect(await hasActingMembership(harness.db, ids.aliceCollaborates, 'alice')).toBe(true)
     // 这一条是「看得见 ≠ 能动手」的判据本体。
     expect(await queries.canViewTask({ subject: alice, taskId: ids.aliceObserves })).toBe(true)
-    expect(await queries.canActOnTask({ userId: 'alice', taskId: ids.aliceObserves })).toBe(false)
-    expect(await queries.canActOnTask({ userId: 'alice', taskId: ids.foreign })).toBe(false)
+    expect(await hasActingMembership(harness.db, ids.aliceObserves, 'alice')).toBe(false)
+    expect(await hasActingMembership(harness.db, ids.foreign, 'alice')).toBe(false)
     // `canReadAllTasks` 只影响可见性，动手权仍按协作行判。
     expect(await queries.canViewTask({ subject: aliceReadsAll, taskId: ids.foreign })).toBe(true)
-    expect(await queries.canActOnTask({ userId: 'alice', taskId: ids.foreign })).toBe(false)
+    expect(await hasActingMembership(harness.db, ids.foreign, 'alice')).toBe(false)
   })
 
   test('visibleTaskIds 只回可见的那些，且跨 SQL_IN_CHUNK 分块一条不丢', async () => {
     const ids = await seed(harness.db)
-    const queries = createTaskAuthorizationQueries(harness.db)
+    const queries = createTaskAuthorizationQueries(harness.db, taskMembershipSubquery)
     const known = [ids.ownedByAlice, ids.aliceCollaborates, ids.aliceObserves, ids.foreign]
 
     expect([...(await queries.visibleTaskIds({ subject: alice, taskIds: known }))].sort()).toEqual(
@@ -187,14 +191,12 @@ describeEachProvider('RFC-359 W10 —— 任务可见性 / 动手权双引擎对
   test('事务内参与者与库外查询给出同一答案（同一份 bind，只是拿到的 reader 不同）', async () => {
     const ids = await seed(harness.db)
     await databaseSessionFor(harness.db).transaction(async (tx) => {
-      const participant = createTaskAuthorizationParticipantInTx(tx)
+      const participant = createTaskAuthorizationParticipantInTx(tx, taskMembershipSubquery)
       expect(await participant.canViewTask({ subject: alice, taskId: ids.aliceCollaborates })).toBe(
         true,
       )
       expect(await participant.canViewTask({ subject: alice, taskId: ids.foreign })).toBe(false)
-      expect(await participant.canActOnTask({ userId: 'alice', taskId: ids.aliceObserves })).toBe(
-        false,
-      )
+      expect(await hasActingMembership(tx, ids.aliceObserves, 'alice')).toBe(false)
       expect(
         [...(await participant.visibleTaskIds({ subject: alice, taskIds: Object.values(ids) }))]
           .length,
@@ -205,8 +207,8 @@ describeEachProvider('RFC-359 W10 —— 任务可见性 / 动手权双引擎对
   test('同一笔事务里刚插入的协作行立刻改变判定（参与者读的是事务内快照，不是提交前的库）', async () => {
     const ids = await seed(harness.db)
     await databaseSessionFor(harness.db).transaction(async (tx) => {
-      const participant = createTaskAuthorizationParticipantInTx(tx)
-      expect(await participant.canActOnTask({ userId: 'carol', taskId: ids.foreign })).toBe(false)
+      const participant = createTaskAuthorizationParticipantInTx(tx, taskMembershipSubquery)
+      expect(await hasActingMembership(tx, ids.foreign, 'carol')).toBe(false)
       const { taskCollaborators } = tablesOf(tx)
       await insertOne(tx, taskCollaborators, {
         taskId: ids.foreign,
@@ -215,7 +217,7 @@ describeEachProvider('RFC-359 W10 —— 任务可见性 / 动手权双引擎对
         addedBy: 'bob',
         addedAt: Date.now(),
       })
-      expect(await participant.canActOnTask({ userId: 'carol', taskId: ids.foreign })).toBe(true)
+      expect(await hasActingMembership(tx, ids.foreign, 'carol')).toBe(true)
       expect(
         await participant.canViewTask({
           subject: { userId: 'carol', canReadAllTasks: false },

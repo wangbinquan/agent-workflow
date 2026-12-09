@@ -22,6 +22,7 @@ import {
   type TaskListViewer,
 } from './authorization'
 import type { TaskListPageDb } from './db'
+import type { TaskMembershipSubquery } from '../taskAuthorization'
 import type { OwnerIdentityQueries } from '@/modules/identity-access/public/queries'
 
 // ── 裸 SQL 回读的数值归一。**每一处**从 SQL 行里读数字的地方都必须走这三个 helper ──
@@ -123,6 +124,7 @@ export type CompleteOperationsSqlRow = OperationsSqlRow & {
 }
 async function loadAuthorizedChildCounts(
   db: TaskListPageDb,
+  memberTaskIds: TaskMembershipSubquery,
   viewer: TaskListViewer,
   parentIds: readonly string[],
   catalogVisibility?: TaskCatalogVisibility,
@@ -135,7 +137,7 @@ async function loadAuthorizedChildCounts(
     .where(
       and(
         inArray(tasks.parentTaskId, [...parentIds]),
-        taskListVisibilityCondition(db, defaultTaskListRowRef(db), viewer),
+        taskListVisibilityCondition(db, memberTaskIds, defaultTaskListRowRef(db), viewer),
         catalogVisibility === undefined
           ? undefined
           : eq(tasks.catalogVisibility, catalogVisibility),
@@ -171,7 +173,8 @@ function requiredRow(row: OperationsSqlRow): asserts row is CompleteOperationsSq
 }
 export async function mapRows(
   db: TaskListPageDb,
-  enrichment: TaskListPageEnrichment,
+  /** RFC-676: the authorized child counts compose collaboration's member task ids subquery. */
+  enrichment: TaskListPageEnrichment & { readonly memberTaskIds: TaskMembershipSubquery },
   viewer: TaskListViewer,
   rawRows: OperationsSqlRow[],
   kind: 'root' | 'children',
@@ -185,6 +188,7 @@ export async function mapRows(
   const owners = await enrichment.owners.loadOwnerIdentities(rows.map((row) => row.owner_user_id))
   const childCounts = await loadAuthorizedChildCounts(
     db,
+    enrichment.memberTaskIds,
     viewer,
     rows.map((row) => row.id),
     catalogVisibility,

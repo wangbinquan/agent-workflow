@@ -40,6 +40,7 @@ import type { WsConnectionData } from '@/platform/websocket/registry'
 import { buildWebSocketAdapter } from '@/platform/websocket/server'
 
 import { createMemoryScopeRows } from '@/modules/memory/composition/memoryScopeRows'
+import { hasMembership } from './helpers/taskMembershipFacts'
 // RFC-359 AC-6：`sqlRows` / `postgresqlFixture`（回放罐头行的假池）随本波删除——
 // 唯一的消费者是那条断言 SQL 文本的 store 用例，它已经合进双引擎、跑真库了。
 
@@ -337,7 +338,7 @@ describe('RFC-349 WebSocket provider boundary', () => {
       await seed()
       const store = new DrizzleRealtimeStore(
         harness.db,
-        composeRealtimeTaskFacts(harness.db),
+        composeRealtimeTaskFacts(harness.db, hasMembership),
         composeRealtimeResourceAcl(harness.db),
         createMemoryScopeRows,
       )
@@ -366,7 +367,7 @@ describe('RFC-349 WebSocket provider boundary', () => {
       const channels = createRealtimeChannelAccess(
         new DrizzleRealtimeStore(
           harness.db,
-          composeRealtimeTaskFacts(harness.db),
+          composeRealtimeTaskFacts(harness.db, hasMembership),
           composeRealtimeResourceAcl(harness.db),
           createMemoryScopeRows,
         ),

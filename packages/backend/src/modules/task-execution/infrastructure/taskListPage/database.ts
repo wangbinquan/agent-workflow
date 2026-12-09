@@ -6,6 +6,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 
 import { loadTaskFailureCodes } from '../taskDetailRead'
 import type { WorkflowNameExpression } from '../taskRepositorySql'
+import type { TaskMembershipSubquery } from '../taskAuthorization'
 
 import { createTaskListPage, type TaskListPage } from './page'
 import type { OwnerIdentityQueries } from '@/modules/identity-access/public/queries'
@@ -15,11 +16,14 @@ export function createDatabaseTaskListPage(
   owners: OwnerIdentityQueries,
   /** RFC-567: Resource Catalog's workflow name fragment — injected like `owners`, by the assembly root. */
   workflowName: WorkflowNameExpression,
+  /** RFC-676: Collaboration's member task ids subquery — injected the same way. */
+  memberTaskIds: TaskMembershipSubquery,
 ): TaskListPage {
   return createTaskListPage({
     db,
     owners,
     workflowName,
+    memberTaskIds,
     failureCodes: async (rows) => await loadTaskFailureCodes(db, rows),
   })
 }

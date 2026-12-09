@@ -19,6 +19,7 @@ import {
 } from '@agent-workflow/shared'
 import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 
 const definition = { $schema_version: 6, inputs: [], nodes: [], edges: [] }
 describeEachProvider('RFC-395 Q-1 design section 8 projection fields', (h) => {
@@ -60,7 +61,12 @@ describeEachProvider('RFC-395 Q-1 design section 8 projection fields', (h) => {
       branch: 'original-branch',
     })
     expect(task.repos[0]).toMatchObject({ mountPath: '', worktreeDirName: '' })
-    const summaries = await taskListSummariesProjection(h.db, workflowNameExpression, {})
+    const summaries = await taskListSummariesProjection(
+      h.db,
+      workflowNameExpression,
+      taskMembershipSubquery,
+      {},
+    )
     const summary = TaskSummarySchema.parse(summaries.find((r) => r.id === 'q1-t'))
     expect(summary).toMatchObject({
       workflowId: task.workflowId,
@@ -72,6 +78,7 @@ describeEachProvider('RFC-395 Q-1 design section 8 projection fields', (h) => {
       {
         db: h.db,
         workflowName: workflowNameExpression,
+        memberTaskIds: taskMembershipSubquery,
         owners: { loadOwnerIdentities: async () => new Map() },
       },
       {},

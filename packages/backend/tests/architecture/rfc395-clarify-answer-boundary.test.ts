@@ -53,9 +53,10 @@ test('recorded readers use the same projection, without their former private par
     expect(memoryViolations(source)).toEqual([])
   }
   expect(memoryViolations(read('modules/memory/application/ports/distillWorkStore.ts'))).toEqual([])
-  // RFC-485: the clarify answer queries take the node-run and task-gate query factories they read through.
+  // RFC-485: the clarify answer queries take the node-run and task-gate query factories they read through. RFC-676: the
+  // task-gate reads are bound with Collaboration's member task ids subquery.
   expect(read('bootstrap/daemonModules/memory.ts')).toMatch(
-    /clarifyAnswers: createClarifyAnswerQueries\(input\.db, \{\s*createNodeRunQueries,\s*createTaskGateQueries,?\s*\}\)/,
+    /clarifyAnswers: createClarifyAnswerQueries\(input\.db, \{\s*createNodeRunQueries,\s*(?:\/\/[^\n]*\n\s*)*createTaskGateQueries: bindTaskGateQueries\(taskMembershipSubquery\),?\s*\}\)/,
   )
   expect(read(co + 'public/queries.ts')).not.toContain('export { createClarifyAnswerQueries }')
 })

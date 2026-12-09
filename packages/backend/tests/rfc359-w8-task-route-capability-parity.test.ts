@@ -118,6 +118,7 @@ import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/compositi
 import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { testTaskRealtimeTopic, testTasksListRealtimeTopic } from './helpers/realtimeTopics'
+import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 
 const ulid = monotonicFactory()
 const log = createLogger('test.rfc359-w8')
@@ -254,6 +255,7 @@ function operations(harness: ProviderHarness, calls: ChildCalls): TaskRouteOpera
       createWorkflowExecutionQueries,
       // RFC-567: Resource Catalog's workflow name fragment for the task list rows.
       workflowName: workflowNameExpression,
+      memberTaskIds: taskMembershipSubquery,
       // RFC-526: the route operations' prompt operations and deletion effects are required — the local ones they used to
       // build (no app home here, so prompts under `Paths.runsDir`).
       nodeRunPrompts: composeNodeRunPromptOperations(createFileNodeRunPromptContent(Paths.runsDir)),

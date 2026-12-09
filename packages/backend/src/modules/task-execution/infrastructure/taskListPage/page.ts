@@ -18,6 +18,7 @@ import { NotFoundError } from '@/platform/errors/domainErrors'
 import { taskListVisibilityCondition, type TaskListViewer } from './authorization'
 import type { TaskListPageDb } from './db'
 import type { WorkflowNameExpression } from '../taskRepositorySql'
+import type { TaskMembershipSubquery } from '../taskAuthorization'
 import {
   encodeCursor,
   parseTaskOperationsQuery,
@@ -42,6 +43,7 @@ import {
 
 async function assertVisibleParent(
   db: TaskListPageDb,
+  memberTaskIds: TaskMembershipSubquery,
   viewer: TaskListViewer,
   parentId: string,
   catalogVisibility?: TaskCatalogVisibility,
@@ -53,7 +55,7 @@ async function assertVisibleParent(
     .where(
       and(
         eq(tasks.id, parentId),
-        taskListVisibilityCondition(db, tasks, viewer),
+        taskListVisibilityCondition(db, memberTaskIds, tasks, viewer),
         catalogVisibility === undefined
           ? undefined
           : eq(tasks.catalogVisibility, catalogVisibility),
@@ -87,6 +89,8 @@ export interface TaskListPageDeps extends TaskListPageEnrichment {
   readonly db: TaskListPageDb
   /** RFC-567: Resource Catalog's same-statement workflow name fragment, handed over by the assembly root. */
   readonly workflowName: WorkflowNameExpression
+  /** RFC-676: Collaboration's same-statement member task ids subquery, handed over by the assembly root. */
+  readonly memberTaskIds: TaskMembershipSubquery
 }
 
 export interface TaskListPage {
@@ -111,9 +115,10 @@ async function listPage(
 ): Promise<TaskOperationsPage> {
   const db = deps.db
   const workflowName = deps.workflowName
+  const memberTaskIds = deps.memberTaskIds
   const parsed = parseTaskOperationsQuery(viewer, rawQuery, options)
   if (parsed.parentId !== undefined) {
-    await assertVisibleParent(db, viewer, parsed.parentId, options.catalogVisibility)
+    await assertVisibleParent(db, memberTaskIds, viewer, parsed.parentId, options.catalogVisibility)
   }
 
   const defaultFastPath =
@@ -130,15 +135,23 @@ async function listPage(
     db,
     parsed.parentId === undefined
       ? options.pipeline === 'exhaustive'
-        ? rootQuery(db, workflowName, viewer, parsed, options.catalogVisibility)
+        ? rootQuery(db, workflowName, memberTaskIds, viewer, parsed, options.catalogVisibility)
         : defaultFastPath
-          ? fastDefaultRootQuery(db, workflowName, viewer, parsed)
+          ? fastDefaultRootQuery(db, workflowName, memberTaskIds, viewer, parsed)
           : filteredFastPath
-            ? fastFilteredRootQuery(db, workflowName, viewer, parsed, options.catalogVisibility)
-            : rootQuery(db, workflowName, viewer, parsed, options.catalogVisibility)
+            ? fastFilteredRootQuery(
+                db,
+                workflowName,
+                memberTaskIds,
+                viewer,
+                parsed,
+                options.catalogVisibility,
+              )
+            : rootQuery(db, workflowName, memberTaskIds, viewer, parsed, options.catalogVisibility)
       : childQuery(
           db,
           workflowName,
+          memberTaskIds,
           viewer,
           { ...parsed, parentId: parsed.parentId },
           options.catalogVisibility,

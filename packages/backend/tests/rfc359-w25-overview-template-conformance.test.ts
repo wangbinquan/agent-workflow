@@ -19,6 +19,7 @@ import {
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import type { RecordedStatement, StatementRecording } from './helpers/statementRecorder'
 import { persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
+import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 
 const T0 = 1_700_000_000_000
 const actor = buildActor({
@@ -225,7 +226,7 @@ describeEachProvider('RFC359 W25 overview SQL template semantics', (harness) => 
           digest: createHash('sha256').update(JSON.stringify(before)).digest('hex'),
         }),
     )
-    const owner = createTaskOverviewQuery(harness.db)
+    const owner = createTaskOverviewQuery(harness.db, taskMembershipSubquery)
     const meter = observeCountCompilation(harness.db)
     let metrics: ReturnType<typeof meter.finish>
     let second: StatementRecording | undefined
@@ -260,7 +261,10 @@ describeEachProvider('RFC359 W25 overview SQL template semantics', (harness) => 
     expect(metrics.generations).toBeLessThanOrEqual(metrics.compilations)
     const reference = harness.recordStatements()
     try {
-      const value = await createTaskOverviewQuery(harness.db).load({ actor, since: T0 })
+      const value = await createTaskOverviewQuery(harness.db, taskMembershipSubquery).load({
+        actor,
+        since: T0,
+      })
       expect(value).toEqual(initial)
       expect(Object.keys(value)).toEqual(['running', 'awaiting', 'done7d', 'failed7d'])
       expect(Object.values(value).every((item) => typeof item === 'number')).toBe(true)
@@ -281,7 +285,7 @@ describeEachProvider('RFC359 W25 overview SQL template semantics', (harness) => 
     const rollback = new Error('w25-count-rollback')
     await expect(
       harness.session.transaction(async (tx) => {
-        const owner = createTaskOverviewQuery(tx)
+        const owner = createTaskOverviewQuery(tx, taskMembershipSubquery)
         expect(await owner.load({ actor, since: T0 })).toEqual(initial)
         await patchTaskFixture(tx, { id: 'w25-run' }, { status: 'done', finishedAt: T0 })
         expect(await owner.load({ actor, since: T0 })).toEqual({
@@ -303,7 +307,9 @@ describeEachProvider('RFC359 W25 overview SQL template semantics', (harness) => 
         orderBy: [{ field: 'id', direction: 'asc' }],
       }),
     ).toEqual(before)
-    expect(await createTaskOverviewQuery(harness.db).load({ actor, since: T0 })).toEqual(initial)
+    expect(
+      await createTaskOverviewQuery(harness.db, taskMembershipSubquery).load({ actor, since: T0 }),
+    ).toEqual(initial)
   })
 })
 
@@ -360,7 +366,7 @@ async function expectCause(operation: PromiseLike<unknown>, expected: Error) {
 test('real client keeps every failed dispatch, fresh arrays and independent schema/runtime ownership', async () => {
   const first = createClientProbe('first')
   const other = createClientProbe('other')
-  const owner = createTaskOverviewQuery(first.db)
+  const owner = createTaskOverviewQuery(first.db, taskMembershipSubquery)
   const roots: SQL[] = []
   let previousRoots = new Set<SQL>()
   const originalCompile = PgDialect.prototype.sqlToQuery
@@ -386,7 +392,10 @@ test('real client keeps every failed dispatch, fresh arrays and independent sche
       previousRoots = new Set(currentRoots)
       const referenceStart = first.statements.length
       await expectCause(
-        createTaskOverviewQuery(first.db).load({ actor, since: T0 + index }),
+        createTaskOverviewQuery(first.db, taskMembershipSubquery).load({
+          actor,
+          since: T0 + index,
+        }),
         first.stop,
       )
       expect(retained).toEqual(first.statements.slice(referenceStart))
@@ -407,7 +416,10 @@ test('real client keeps every failed dispatch, fresh arrays and independent sche
     const beforeClosedRead = first.statements.length
     await expectCause(owner.load({ actor, since: T0 }), first.closed)
     expect(first.statements.length - beforeClosedRead).toBe(4)
-    await expectCause(createTaskOverviewQuery(other.db).load({ actor, since: T0 }), other.stop)
+    await expectCause(
+      createTaskOverviewQuery(other.db, taskMembershipSubquery).load({ actor, since: T0 }),
+      other.stop,
+    )
     expect(other.statements).toHaveLength(4)
     expect(first.statements).toHaveLength(28)
     expect(first.reserves()).toBe(0)
@@ -435,7 +447,7 @@ test('a failed first SQL AST generation is not retained and retries preserve the
     return original.call(this, input)
   })
   try {
-    const owner = createTaskOverviewQuery(probe.db)
+    const owner = createTaskOverviewQuery(probe.db, taskMembershipSubquery)
     await expectCause(owner.load({ actor, since: T0 }), firstFailure)
     expect(probe.statements).toHaveLength(3)
     await expectCause(owner.load({ actor, since: T0 + 1 }), probe.stop)

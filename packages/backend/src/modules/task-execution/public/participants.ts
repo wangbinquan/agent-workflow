@@ -115,15 +115,6 @@ export type {
   TerminalMaintenanceState,
 }
 
-export type {
-  AsyncTaskAuthorizationParticipantInTx,
-  TaskActingMembershipInput,
-  TaskAuthorizationLookupInput,
-  TaskAuthorizationQueries,
-  TaskAuthorizationSubject,
-  VisibleTaskIdsInput,
-} from '../application/ports/taskAuthorization'
-
 declare const taskNodeStatusEventsParticipantBrand: unique symbol
 declare const humanGateNodeRunStateParticipantBrand: unique symbol
 declare const taskDecisionParticipantBrand: unique symbol

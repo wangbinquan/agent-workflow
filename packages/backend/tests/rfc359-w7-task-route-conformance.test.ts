@@ -82,6 +82,7 @@ import { workflowNameExpression } from '@/modules/resource-catalog/infrastructur
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { TEST_MEMBER_ADMISSION } from './helpers/memberAdmission'
 import { testTasksListRealtimeTopic } from './helpers/realtimeTopics'
+import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 
 const ulid = monotonicFactory()
 
@@ -215,6 +216,7 @@ function operations(harness: ProviderHarness): TaskRouteOperations {
       createWorkflowExecutionQueries,
       // RFC-567: Resource Catalog's workflow name fragment for the task list rows.
       workflowName: workflowNameExpression,
+      memberTaskIds: taskMembershipSubquery,
       // RFC-526: the route operations' prompt operations and deletion effects are required — the local ones they used to
       // build (no app home here, so prompts under `Paths.runsDir`).
       nodeRunPrompts: composeNodeRunPromptOperations(createFileNodeRunPromptContent(Paths.runsDir)),
@@ -283,6 +285,7 @@ function launchOperations(harness: ProviderHarness): LaunchArms {
   // limits and the replay visibility, so the composition-built ports are all it needs (same factory on both providers).
   return createTaskRouteLaunchOperations(
     createRootTaskLaunchPorts({
+      memberTaskIds: taskMembershipSubquery,
       memberAdmission: TEST_MEMBER_ADMISSION,
       workspaceUploads: createFileWorkspaceUploadContentFactory(),
       inputFiles: null,

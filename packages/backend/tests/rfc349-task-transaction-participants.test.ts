@@ -25,6 +25,10 @@ import { derivedSupersededIds } from './helpers/nodeRunSupersession'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { createNodeRunMintParticipantInTx } from '@/modules/task-execution/infrastructure/nodeRunMintParticipant'
 import { createTaskAuthorizationParticipantInTx } from '@/modules/task-execution/infrastructure/taskAuthorization'
+// RFC-676: the acting member check is collaboration's own (`canActOnTask` left task-execution); the visibility participant
+// composes collaboration's member task ids subquery.
+import { hasActingMembership } from '@/modules/collaboration/infrastructure/taskMembershipStore'
+import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 
 const TASK_ID = 'rfc349-task-auth'
 
@@ -141,16 +145,14 @@ describeEachProvider('RFC-349 task transaction participants', (harness) => {
     try {
       await databaseSessionFor(db).transaction(async (tx) => {
         await taskAggregateWrite.lockTaskAggregateRoot(tx, TASK_ID)
-        const authorization = createTaskAuthorizationParticipantInTx(tx)
+        const authorization = createTaskAuthorizationParticipantInTx(tx, taskMembershipSubquery)
         await expect(
           authorization.canViewTask({
             subject: { userId: 'observer', canReadAllTasks: false },
             taskId: TASK_ID,
           }),
         ).resolves.toBe(true)
-        await expect(
-          authorization.canActOnTask({ userId: 'observer', taskId: TASK_ID }),
-        ).resolves.toBe(false)
+        await expect(hasActingMembership(tx, TASK_ID, 'observer')).resolves.toBe(false)
         await expect(
           createNodeRunMintParticipantInTx(tx).mint(
             withTargetMintIdentity({

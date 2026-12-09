@@ -208,7 +208,8 @@ describe('RFC-658 — the owners are bound into every consumer', () => {
       "import { createActiveUserReads } from '@/modules/identity-access/composition/activeUserReads'",
     )
     expect(closure).toMatch(
-      /import \{\s*composeTaskCollaborationReads,\s*composeHumanGateOpenParticipantFactory,\s*createTaskMembershipSeedParticipantInTx,\s*\} from '@\/modules\/collaboration\/composition'/,
+      // RFC-676: the closure also takes Collaboration's member task ids subquery from the same entry.
+      /import \{\s*composeTaskCollaborationReads,\s*composeHumanGateOpenParticipantFactory,\s*createTaskMembershipSeedParticipantInTx,\s*taskMembershipSubquery,\s*\} from '@\/modules\/collaboration\/composition'/,
     )
     expect(closure).toMatch(
       /memberAdmission: Object\.freeze\(\{\n\s*activeUsers: createActiveUserReads,\n\s*seedMembers: createTaskMembershipSeedParticipantInTx,\n\s*\}\),\n/,
@@ -236,13 +237,15 @@ describe('RFC-658 — the owners are bound into every consumer', () => {
       /childLaunchWorkgroup: dependencies\.routeLaunch\.workgroup,\n\s*memberAdmission: dependencies\.memberAdmission,\n/,
     )
     expect(runtime).toMatch(
-      /createRootTaskLaunchPorts\(\{\n\s*db,\n\s*configPath,\n\s*workspaceUploads,\n\s*inputFiles,\n\s*memberAdmission: dependencies\.memberAdmission,\n\s*\}\)/,
+      // RFC-676: the replay visibility also takes Collaboration's member task ids subquery.
+      /createRootTaskLaunchPorts\(\{\n\s*db,\n\s*configPath,\n\s*workspaceUploads,\n\s*inputFiles,\n\s*memberAdmission: dependencies\.memberAdmission,\n\s*memberTaskIds: dependencies\.memberTaskIds,\n\s*\}\)/,
     )
     expect(runtime).toMatch(
       /\.\.\.dependencies\.fusion,\n\s*memberAdmission: dependencies\.memberAdmission,\n\s*coordinator: dependencies\.coordinatorFactory\.session,/,
     )
     expect(runtime).toMatch(
-      /composeWorkgroupTaskRoomTaskParticipantFactory\(\{\n\s*collaboration: dependencies\.workgroupTaskRoom\.collaboration,\n\s*seedMembers: dependencies\.memberAdmission\.seedMembers,\n\s*\}\)/,
+      // RFC-676: the room's visibility checks also take Collaboration's member task ids subquery.
+      /composeWorkgroupTaskRoomTaskParticipantFactory\(\{\n\s*collaboration: dependencies\.workgroupTaskRoom\.collaboration,\n\s*seedMembers: dependencies\.memberAdmission\.seedMembers,\n\s*memberTaskIds: dependencies\.memberTaskIds,\n\s*\}\)/,
     )
     expect(read(`${MODULES}${TE}taskExecutionRuntimeParticipants.ts`)).toMatch(
       /workgroup: input\.childLaunchWorkgroup,\n\s*memberAdmission: input\.memberAdmission,\n\s*\}\)/,

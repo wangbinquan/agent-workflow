@@ -29,7 +29,13 @@
 //     即**只按 userId** 取一整集（点查成员身份的 `and(eq(taskId,…), eq(userId,…))` 是另一回事，
 //     不在判据内）。
 //
-// 两条都必须**恰好命中一处**，且那一处必须是 `packages/backend/src/modules/task-execution/infrastructure/taskAuthorization.ts`。
+// 两条都必须**恰好命中一处**：析取式在 `packages/backend/src/modules/task-execution/infrastructure/taskAuthorization.ts`，
+// 协作者集合子查询在 `packages/backend/src/modules/collaboration/infrastructure/taskMembershipSubquery.ts`。
+//
+// RFC-676（RFC-294 S17 收门）把子查询交给成员行的 owner：collaboration 构造它、bootstrap 把它交给 task-execution 的读模型，
+// 判据（析取式、`tasks:read:all` 放行）留在 taskAuthorization.ts、以交入的 `TaskMembershipSubquery` 组合。于是析取式所在
+// 文件不再点名协作者表——「这个文件谈的是任务协作者」的文件级限定同时认交入片段的名字（`TaskMembershipSubquery` /
+// `memberTaskIds`），任何组合这块片段的文件再抄一份析取式照样会被抓到。
 import { describe, expect, test } from 'bun:test'
 import { resolve } from 'node:path'
 
@@ -38,8 +44,14 @@ import ts from 'typescript'
 import { packageSrcUnits, sourceUnit, type SourceUnit } from './census'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..', '..')
+/** The visibility disjunction (the rule task-execution keeps). */
 const SINGLE_SOURCE =
   'packages/backend/src/modules/task-execution/infrastructure/taskAuthorization.ts'
+/** The member task ids subquery (RFC-676: built by collaboration, the owner of the member rows). */
+const SUBQUERY_SOURCE =
+  'packages/backend/src/modules/collaboration/infrastructure/taskMembershipSubquery.ts'
+/** A file about task membership: it names the member table or composes the handed-over subquery. */
+const MEMBERSHIP_VOCABULARY = /\b(?:taskCollaborator|TaskMembershipSubquery|memberTaskIds)/
 const UNITS = packageSrcUnits(REPO_ROOT, 'backend')
 
 function calleeName(node: ts.CallExpression): string {
@@ -84,7 +96,7 @@ function hits(unit: SourceUnit, matches: (unit: SourceUnit, node: ts.Node) => bo
  */
 function isVisibilityDisjunction(unit: SourceUnit, node: ts.Node): boolean {
   if (!ts.isCallExpression(node) || calleeName(node) !== 'or') return false
-  if (!/\btaskCollaborator/.test(unit.text)) return false
+  if (!MEMBERSHIP_VOCABULARY.test(unit.text)) return false
   const calls = node.arguments.filter(ts.isCallExpression)
   const owner = calls.some(
     (call) => calleeName(call) === 'eq' && firstArgumentProperty(call) === 'ownerUserId',
@@ -147,9 +159,9 @@ describe('RFC-359 W57 —— 任务可见性判据只有一份', () => {
     expect(
       locate(UNITS, isCollaboratorSetSubquery),
       '「我参与的任务 id」这一集的取法必须与可见性判据同源；各写各的，两条路迟早漂。' +
-        `唯一一份是 ${SINGLE_SOURCE} 的 taskCollaboratorTaskIds。（按 taskId + userId 点查` +
-        '成员身份是另一回事，不在本判据内。）',
-    ).toEqual([expect.stringContaining(SINGLE_SOURCE)])
+        `唯一一份是 ${SUBQUERY_SOURCE} 的 taskMembershipSubquery（RFC-676：成员行的 owner 构造、` +
+        'bootstrap 交给 task-execution 的读模型）。（按 taskId + userId 点查成员身份是另一回事，不在本判据内。）',
+    ).toEqual([expect.stringContaining(SUBQUERY_SOURCE)])
   })
 
   test('判据本身是 AST 判定：注释里写满这些名字也不算命中', () => {
@@ -185,5 +197,22 @@ describe('RFC-359 W57 —— 任务可见性判据只有一份', () => {
     )
     expect(hits(real, isVisibilityDisjunction)).toHaveLength(1)
     expect(hits(real, isCollaboratorSetSubquery)).toHaveLength(1)
+  })
+
+  test('RFC-676：组合交入片段的文件里抄一份析取式也认得出；与成员无关的同形句式仍不算', () => {
+    const composed = sourceUnit(
+      'packages/backend/src/decoy3.ts',
+      [
+        'export function f(db: D, memberTaskIds: TaskMembershipSubquery, me: string) {',
+        '  return or(eq(ref.ownerUserId, me), inArray(ref.id, memberTaskIds(db, me)))',
+        '}',
+      ].join('\n'),
+    )
+    expect(hits(composed, isVisibilityDisjunction)).toHaveLength(1)
+    const grants = sourceUnit(
+      'packages/backend/src/decoy4.ts',
+      'export const g = (me: string) => or(eq(scheduledTasks.ownerUserId, me), inArray(scheduledTasks.id, granted(me)))',
+    )
+    expect(hits(grants, isVisibilityDisjunction)).toEqual([])
   })
 })

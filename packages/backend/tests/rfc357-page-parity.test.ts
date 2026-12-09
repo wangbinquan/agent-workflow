@@ -13,13 +13,19 @@ import { expectRfc357PageScenario, RFC357_ADMIN } from './helpers/rfc357PageScen
 
 import { describeEachProvider } from './helpers/eachProvider'
 import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 
 describeEachProvider('RFC-357 shared page scenario', (harness) => {
   test('the whole scenario holds', async () => {
     const db = harness.db
     await seedRfc357Page(db)
     await expectRfc357PageScenario(
-      createDatabaseTaskListPage(db, composeOwnerIdentityQueries(db), workflowNameExpression),
+      createDatabaseTaskListPage(
+        db,
+        composeOwnerIdentityQueries(db),
+        workflowNameExpression,
+        taskMembershipSubquery,
+      ),
     )
   })
 
@@ -31,6 +37,7 @@ describeEachProvider('RFC-357 shared page scenario', (harness) => {
       db,
       composeOwnerIdentityQueries(db),
       workflowNameExpression,
+      taskMembershipSubquery,
     )
     let threw = false
     try {

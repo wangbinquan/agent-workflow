@@ -10,7 +10,10 @@ import type { TaskMemberAdmissionPorts } from '../application/ports/taskMemberAd
 import { directTaskInitiatorFromActorSource } from '../inbound/directTaskInitiator'
 import { resolveUploadLimits } from '../infrastructure/local/fileTaskLaunchConfiguration'
 import { createRootTaskAdmission } from '../infrastructure/rootTaskAdmission'
-import { createTaskAuthorizationQueries } from '../infrastructure/taskAuthorization'
+import {
+  createTaskAuthorizationQueries,
+  type TaskMembershipSubquery,
+} from '../infrastructure/taskAuthorization'
 import { createTaskLaunchUploads } from '../infrastructure/taskWorkspaceUploads'
 
 export {
@@ -121,11 +124,13 @@ export function createRootTaskLaunchPorts(
     inputFiles: TaskInputFiles | null
     /** RFC-658: identity-access's active-user read and collaboration's member rows (bootstrap binds them). */
     memberAdmission: TaskMemberAdmissionPorts
+    /** RFC-676: collaboration's member task ids subquery, for the replay visibility (bootstrap hands it over). */
+    memberTaskIds: TaskMembershipSubquery
   }>,
 ): TaskRouteLaunchPorts {
   return Object.freeze({
     ...createRootTaskLaunchKernelPorts(input),
     fileUploadLimits: () => resolveUploadLimits(input.configPath),
-    taskAuthorization: createTaskAuthorizationQueries(input.db),
+    taskAuthorization: createTaskAuthorizationQueries(input.db, input.memberTaskIds),
   })
 }

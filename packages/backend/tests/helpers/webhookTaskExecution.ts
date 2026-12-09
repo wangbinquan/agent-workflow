@@ -50,6 +50,7 @@ import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infra
 import { TEST_MEMBER_ADMISSION } from './memberAdmission'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
+import { taskMembershipSubquery } from './taskMembershipFacts'
 
 /** SQLite test composition for Integration's closed TaskExecution participant. */
 export function createSqliteWebhookTaskExecutionParticipant(input: {
@@ -93,6 +94,7 @@ export function createSqliteWebhookTaskExecutionParticipant(input: {
   })
   const launches = createTaskExecutionLaunchParticipant({
     ...createRootTaskLaunchPorts({
+      memberTaskIds: taskMembershipSubquery,
       memberAdmission: TEST_MEMBER_ADMISSION,
       workspaceUploads: createFileWorkspaceUploadContentFactory(),
       inputFiles: null,

@@ -29,6 +29,7 @@ import {
 } from '@/modules/task-execution/infrastructure/taskListPage/query'
 import { describeEachProvider } from './helpers/eachProvider'
 import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 
 const VIEWER: TaskListViewer = { userId: 'fixture-owner', canReadAllTasks: true }
 const OPTIONS = { catalogVisibility: 'public' } as const
@@ -303,6 +304,7 @@ describeEachProvider('RFC-359 W19 — filtered task page CTE range', (harness) =
         harness.db,
         composeOwnerIdentityQueries(harness.db),
         workflowNameExpression,
+        taskMembershipSubquery,
       )
       const matrix = scenarios()
       expect(matrix).toHaveLength(63)
@@ -340,6 +342,7 @@ describeEachProvider('RFC-359 W19 — filtered task page CTE range', (harness) =
               rootQuery(
                 harness.db,
                 workflowNameExpression,
+                taskMembershipSubquery,
                 VIEWER,
                 parsed,
                 OPTIONS.catalogVisibility,
@@ -350,6 +353,7 @@ describeEachProvider('RFC-359 W19 — filtered task page CTE range', (harness) =
               fastFilteredRootQuery(
                 harness.db,
                 workflowNameExpression,
+                taskMembershipSubquery,
                 VIEWER,
                 parsed,
                 OPTIONS.catalogVisibility,
@@ -441,6 +445,7 @@ describeEachProvider('RFC-359 W19 — filtered task page CTE range', (harness) =
       harness.db,
       composeOwnerIdentityQueries(harness.db),
       workflowNameExpression,
+      taskMembershipSubquery,
     )
     const recording = harness.recordStatements()
     try {
@@ -474,6 +479,7 @@ describeEachProvider('RFC-359 W19 — filtered task page CTE range', (harness) =
       harness.db,
       composeOwnerIdentityQueries(harness.db),
       workflowNameExpression,
+      taskMembershipSubquery,
     )
     const actual = await page.list(VIEWER, { statuses: 'running', limit: '50' }, OPTIONS)
     expect(actual.items.map((item) => item.id)).toEqual(['r03', 'r01', 'r07'])

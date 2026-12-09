@@ -25,6 +25,7 @@ import { createInMemoryDb } from '../src/db/client'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 
 type Db = ReturnType<typeof createInMemoryDb>
 
@@ -133,7 +134,12 @@ describe('RFC-243 — list childCount', () => {
       ])
 
       const rows = await taskListItemsProjection(
-        { db, workflowName: workflowNameExpression, owners: composeOwnerIdentityQueries(db) },
+        {
+          db,
+          workflowName: workflowNameExpression,
+          memberTaskIds: taskMembershipSubquery,
+          owners: composeOwnerIdentityQueries(db),
+        },
         {},
       )
       expect(countOf(rows, 'p-two')).toBe(2)
@@ -157,7 +163,12 @@ describe('RFC-243 — list childCount', () => {
       expect(
         countOf(
           await taskListItemsProjection(
-            { db, workflowName: workflowNameExpression, owners: composeOwnerIdentityQueries(db) },
+            {
+              db,
+              workflowName: workflowNameExpression,
+              memberTaskIds: taskMembershipSubquery,
+              owners: composeOwnerIdentityQueries(db),
+            },
             {},
           ),
           'p-failed',
@@ -182,7 +193,12 @@ describe('RFC-243 — list childCount', () => {
     ])
 
     const asAlice = await taskListItemsProjection(
-      { db, workflowName: workflowNameExpression, owners: composeOwnerIdentityQueries(db) },
+      {
+        db,
+        workflowName: workflowNameExpression,
+        memberTaskIds: taskMembershipSubquery,
+        owners: composeOwnerIdentityQueries(db),
+      },
       {
         visibility: { actorUserId: 'alice', scope: 'mine' },
       },
@@ -195,7 +211,12 @@ describe('RFC-243 — list childCount', () => {
     expect(
       countOf(
         await taskListItemsProjection(
-          { db, workflowName: workflowNameExpression, owners: composeOwnerIdentityQueries(db) },
+          {
+            db,
+            workflowName: workflowNameExpression,
+            memberTaskIds: taskMembershipSubquery,
+            owners: composeOwnerIdentityQueries(db),
+          },
           {},
         ),
         'p-alice',
@@ -215,14 +236,24 @@ describe('RFC-243 — list childCount', () => {
       ])
 
       const children = await taskListItemsProjection(
-        { db, workflowName: workflowNameExpression, owners: composeOwnerIdentityQueries(db) },
+        {
+          db,
+          workflowName: workflowNameExpression,
+          memberTaskIds: taskMembershipSubquery,
+          owners: composeOwnerIdentityQueries(db),
+        },
         { parentTaskId: 'root' },
       )
       expect(children.map((r) => r.id)).toEqual(['mid'])
       expect(countOf(children, 'mid')).toBe(1)
 
       const grandchildren = await taskListItemsProjection(
-        { db, workflowName: workflowNameExpression, owners: composeOwnerIdentityQueries(db) },
+        {
+          db,
+          workflowName: workflowNameExpression,
+          memberTaskIds: taskMembershipSubquery,
+          owners: composeOwnerIdentityQueries(db),
+        },
         { parentTaskId: 'mid' },
       )
       expect(countOf(grandchildren, 'leaf')).toBe(0)
@@ -256,7 +287,12 @@ describe('RFC-243 — list childCount', () => {
     }) as typeof raw.prepare
 
     const rows = await taskListItemsProjection(
-      { db, workflowName: workflowNameExpression, owners: composeOwnerIdentityQueries(db) },
+      {
+        db,
+        workflowName: workflowNameExpression,
+        memberTaskIds: taskMembershipSubquery,
+        owners: composeOwnerIdentityQueries(db),
+      },
       {},
     )
     raw.prepare = realPrepare

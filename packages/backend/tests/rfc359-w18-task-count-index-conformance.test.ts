@@ -20,6 +20,7 @@ import { composeRepositoryWorkspaceStore } from '@/modules/source-control/infras
 import { createTaskOverviewQuery } from '@/modules/task-execution/infrastructure/taskOverviewQuery'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import type { RecordedStatement } from './helpers/statementRecorder'
+import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 
 const since = 1_700_000_000_000
 const repoIds = ['w18-repo-a', 'w18-repo-b', 'w18-repo-c'] as const
@@ -122,7 +123,10 @@ async function seed(harness: ProviderHarness) {
 async function counts(harness: ProviderHarness) {
   const recording = harness.recordStatements()
   try {
-    const overview = await createTaskOverviewQuery(harness.db).load({ actor, since })
+    const overview = await createTaskOverviewQuery(harness.db, taskMembershipSubquery).load({
+      actor,
+      since,
+    })
     const references = [
       ...(await composeRepositoryWorkspaceStore(
         harness.db,
@@ -294,7 +298,9 @@ describeEachProvider('RFC-359 W18 count covering indexes', (harness) => {
     await expect(
       harness.session.transaction(async (tx) => {
         await patchTaskFixture(tx, { id: 'a' }, { status: 'done', finishedAt: since })
-        expect(await createTaskOverviewQuery(tx).load({ actor, since })).toEqual({
+        expect(
+          await createTaskOverviewQuery(tx, taskMembershipSubquery).load({ actor, since }),
+        ).toEqual({
           running: 2,
           awaiting: 2,
           done7d: 2,

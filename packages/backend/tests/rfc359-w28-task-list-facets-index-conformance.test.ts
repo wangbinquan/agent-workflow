@@ -31,6 +31,7 @@ import { renderPostgresqlUpgradeSql } from '@/platform/persistence/migration/leg
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import type { RecordedStatement } from './helpers/statementRecorder'
 import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 
 const INDEX = 'idx_tasks_list_facets_cover'
 const FROZEN_INDEX = 'idx_tasks_list_facets_cover'
@@ -138,6 +139,7 @@ async function observe(harness: ProviderHarness, db: PersistenceDb, raw: TaskOpe
       fastFilteredRootQuery(
         db,
         workflowNameExpression,
+        taskMembershipSubquery,
         VIEWER,
         parseTaskOperationsQuery(VIEWER, raw, OPTIONS),
         OPTIONS.catalogVisibility,
@@ -173,6 +175,7 @@ async function observe(harness: ProviderHarness, db: PersistenceDb, raw: TaskOpe
       db,
       composeOwnerIdentityQueries(db),
       workflowNameExpression,
+      taskMembershipSubquery,
     ).list(VIEWER, raw, OPTIONS)
     expect(page.kind).toBe('root')
     return {

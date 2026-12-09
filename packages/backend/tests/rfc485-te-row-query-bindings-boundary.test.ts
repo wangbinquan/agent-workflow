@@ -21,7 +21,11 @@ import ts from 'typescript'
 import { describeEachProvider } from './helpers/eachProvider'
 import { freshTaskId, seedTask } from './helpers/questionDispatchFixture'
 import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
-import { createTaskGateQueries } from '@/modules/task-execution/composition'
+import { bindTaskGateQueries } from '@/modules/task-execution/composition'
+import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
+
+// RFC-676: the task-gate reads compose Collaboration's member task ids subquery, so the composition hands out the binder.
+const createTaskGateQueries = bindTaskGateQueries(taskMembershipSubquery)
 
 const SRC = resolve(import.meta.dir, '..', 'src')
 const TE = 'modules/task-execution/'
@@ -256,7 +260,10 @@ describe('RFC-485 —— collaboration 与 memory 改经装配期注入', () => 
     for (const name of FACTORIES) expect(members, name).toContain(name)
     const closure = 'bootstrap/crossContextClosure.ts'
     const fromComposition = namesImportedFrom(closure, '@/modules/task-execution/composition')
-    for (const name of FACTORIES) expect(fromComposition, name).toContain(name)
+    // RFC-676: the task-gate reads are bound with Collaboration's member task ids subquery (the binder is imported).
+    for (const name of ['createNodeRunQueries', 'bindTaskGateQueries', 'createNodeOutputQueries'])
+      expect(fromComposition, name).toContain(name)
+    expect(fromComposition).not.toContain('createTaskGateQueries')
     const composer = parse(closure, read(closure)).statements.find(
       (statement): statement is ts.FunctionDeclaration =>
         ts.isFunctionDeclaration(statement) &&
@@ -264,12 +271,17 @@ describe('RFC-485 —— collaboration 与 memory 改经装配期注入', () => 
     )
     expect(composer).toBeDefined()
     const handed: string[] = []
+    const bound = new Map<string, string>()
     const visit = (node: ts.Node): void => {
       if (ts.isShorthandPropertyAssignment(node)) handed.push(node.name.text)
+      if (ts.isPropertyAssignment(node) && ts.isIdentifier(node.name))
+        bound.set(node.name.text, node.initializer.getText())
       ts.forEachChild(node, visit)
     }
     visit(composer!)
-    for (const name of FACTORIES) expect(handed, name).toContain(name)
+    for (const name of ['createNodeRunQueries', 'createNodeOutputQueries'])
+      expect(handed, name).toContain(name)
+    expect(bound.get('createTaskGateQueries')).toBe('bindTaskGateQueries(taskMembershipSubquery)')
 
     const options = interfaceDeclaration(`${ME}composition.ts`, 'ComposeMemoryOperationsOptions')
     const optionTypes = Object.fromEntries(

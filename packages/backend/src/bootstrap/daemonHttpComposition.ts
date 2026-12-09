@@ -97,7 +97,11 @@ import { composeCodeCapabilityCodeHostPorts } from './codeCapabilityCodeHost'
 import { composeLegacyCodeReadProviders } from '@/modules/code-capability/composition/legacyCodeReads'
 import { createTaskCodeWorkspaceQueries } from '@/modules/task-execution/composition'
 import { composeTaskWorkspaceInsight } from '@/modules/workspace-insight/composition'
-import { createCollaborationTaskAccessPort } from '@/modules/collaboration/composition'
+import {
+  createCollaborationTaskAccessPort,
+  readTaskMemberships,
+  taskMembershipSubquery,
+} from '@/modules/collaboration/composition'
 import { composeCollaborationRouteOperations } from '@/modules/collaboration/composition/collaborationRouteOperations'
 import {
   composeResourcePackageRuntime,
@@ -550,7 +554,11 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
   const observability = composeRunObservation({
     db: input.db,
     runtimes: runtimeManagement.observations,
-    tasks: createProcessTaskFacts(input.db),
+    // RFC-676: the viewer reads compose Collaboration's member task ids subquery and read its member rows.
+    tasks: createProcessTaskFacts(input.db, {
+      memberTaskIds: taskMembershipSubquery,
+      memberships: readTaskMemberships,
+    }),
     workgroups: createProcessWorkgroupFacts(input.db),
     gates: createProcessGateFacts(input.db, taskExecutionParticipants),
     employees: digitalEmployeeModules.processFacts,

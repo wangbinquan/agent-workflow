@@ -27,7 +27,10 @@ import type {
 import type { TaskMembershipSeed } from '../application/ports/taskMemberAdmission'
 import { createNodeRunLifecycleParticipantInTx } from './nodeRunLifecyclePersistence'
 import { assertTaskOwnerlessTx, type TaskExecutionTransaction } from './ownedTaskExecution'
-import { createTaskAuthorizationParticipantInTx } from './taskAuthorization'
+import {
+  createTaskAuthorizationParticipantInTx,
+  type TaskMembershipSubquery,
+} from './taskAuthorization'
 import { submitTaskContinuation } from './taskContinuationAdmission'
 import { terminalizeTaskExecutionIntentsInTx } from './taskExecutionIntentTerminalPersistence'
 import { appendTaskLifecycleTransitionCommittedEvent } from './taskLifecycleCommittedEvents'
@@ -107,8 +110,10 @@ export function createWorkgroupTaskRoomTaskParticipantInTx(
   clarify: WorkgroupTaskRoomClarifyParticipantInTx,
   /** RFC-658: collaboration's member rows, bound to the same transaction. */
   membership: TaskMembershipSeed,
+  /** RFC-676: collaboration's member task ids subquery (the room's visibility checks compose it in this transaction). */
+  memberTaskIds: TaskMembershipSubquery,
 ): WorkgroupTaskRoomTaskParticipantInTx {
-  const authorization = createTaskAuthorizationParticipantInTx(tx)
+  const authorization = createTaskAuthorizationParticipantInTx(tx, memberTaskIds)
 
   function authorizationSubject(
     authority: Parameters<WorkgroupTaskRoomTaskParticipantInTx['loadVisible']>[0],

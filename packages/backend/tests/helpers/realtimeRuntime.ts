@@ -29,6 +29,7 @@ import { createAccountDirectoryReads } from '@/modules/identity-access/infrastru
 
 import { createMemoryScopeRows } from '@/modules/memory/composition/memoryScopeRows'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
+import { hasMembership } from './taskMembershipFacts'
 export const STUB_REALTIME_CHANNELS: RealtimeChannelAccess = Object.freeze({
   canViewTask: async () => false,
   canViewResource: async () => false,
@@ -92,7 +93,7 @@ export function composeTestSqliteRealtimeRuntime(input: {
   })
   return composeRealtimeRuntimeFor({
     memoryScopes: createMemoryScopeRows,
-    taskFacts: composeRealtimeTaskFacts(input.db),
+    taskFacts: composeRealtimeTaskFacts(input.db, hasMembership),
     resources: composeRealtimeResourceAcl(input.db),
     db: input.db,
     credentials: composeLocalWebSocketAuthentication({
@@ -163,7 +164,7 @@ export function composeTestProviderRealtimeRuntime(input: {
   if (binding.provider === 'sqlite') {
     return composeRealtimeRuntimeFor({
       memoryScopes: createMemoryScopeRows,
-      taskFacts: composeRealtimeTaskFacts(binding.db),
+      taskFacts: composeRealtimeTaskFacts(binding.db, hasMembership),
       resources: composeRealtimeResourceAcl(binding.db),
       db: binding.db,
       credentials: composeLocalWebSocketAuthentication({
@@ -181,7 +182,7 @@ export function composeTestProviderRealtimeRuntime(input: {
   }
   return composeRealtimeRuntimeFor({
     memoryScopes: createMemoryScopeRows,
-    taskFacts: composeRealtimeTaskFacts(binding.db),
+    taskFacts: composeRealtimeTaskFacts(binding.db, hasMembership),
     resources: composeRealtimeResourceAcl(binding.db),
     db: binding.db,
     credentials: composeLocalWebSocketAuthentication({

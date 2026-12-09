@@ -59,6 +59,7 @@ import { createFileWorkspaceUploadContentFactory } from '@/modules/source-contro
 import { persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import type { ProtectedMrLaunchGuard } from '@/modules/integration/application/ports/mrTerminalControl'
 import { TEST_MEMBER_ADMISSION } from './helpers/memberAdmission'
+import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 
 interface SqlResponse {
   readonly objects?: readonly Record<string, unknown>[]
@@ -442,6 +443,7 @@ async function harness(input: {
   const ids = ['task-agent', 'intent-agent', 'task-workgroup', 'intent-workgroup']
   const dependencies: TaskRouteLaunchDependencies = {
     ...createRootTaskLaunchPorts({
+      memberTaskIds: taskMembershipSubquery,
       memberAdmission: TEST_MEMBER_ADMISSION,
       workspaceUploads: createFileWorkspaceUploadContentFactory(),
       inputFiles: null,

@@ -20,6 +20,7 @@ import { composeWorkgroupTaskRoom } from '@/modules/resource-catalog/composition
 import { composeWorkgroupTaskRoomTaskParticipantFactory } from '@/modules/task-execution/composition/workgroupTaskRoomTask'
 import { describeEachProvider } from './helpers/eachProvider'
 import { TEST_MEMBER_ADMISSION } from './helpers/memberAdmission'
+import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 
 const T0 = 1_700_000_000_000
 
@@ -120,6 +121,7 @@ function roomFor(db: PersistenceDb, broadcasts: string[]) {
   return composeWorkgroupTaskRoom({
     db,
     taskParticipantFactory: composeWorkgroupTaskRoomTaskParticipantFactory({
+      memberTaskIds: taskMembershipSubquery,
       seedMembers: TEST_MEMBER_ADMISSION.seedMembers,
       collaboration: composeWorkgroupTaskRoomClarifyParticipantFactory(taskExecutionParticipants),
     }),

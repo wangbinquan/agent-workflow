@@ -89,9 +89,14 @@ export { schemaContribution } from './composition/schema'
 
 import { composeRealtimeTaskFactsPort } from './application/adapters/runtime-management-adapter'
 import { createRealtimeTaskFacts } from './infrastructure/realtimeTaskFacts'
+import type { TaskMembershipCheck } from './infrastructure/taskAuthorization'
 
-export function composeRealtimeTaskFacts(db: PersistenceDb) {
-  return composeRealtimeTaskFactsPort(createRealtimeTaskFacts(db))
+export function composeRealtimeTaskFacts(
+  db: PersistenceDb,
+  /** RFC-676: Collaboration's membership check (`hasMembership`; bootstrap hands it over). */
+  isMember: TaskMembershipCheck,
+) {
+  return composeRealtimeTaskFactsPort(createRealtimeTaskFacts(db, isMember))
 }
 
 import { composeSubjectTaskReferenceParticipant } from './application/adapters/resource-catalog-adapter'
@@ -170,10 +175,6 @@ export {
   createHumanGateTaskTransitionParticipantInTx,
   createHumanGateNodeRunMintOperations,
 } from './infrastructure/humanGateTaskParticipants'
-export {
-  createTaskAuthorizationQueries,
-  createTaskAuthorizationParticipantInTx,
-} from './infrastructure/taskAuthorization'
 // RFC-477: collaboration's review rollback planning and clarify self-rollback enter through its own
 // `NodeRunWorkspaceRollbackPort`; bootstrap hands this factory to collaboration's participant bindings.
 export { createNodeRunWorkspaceRollback } from './infrastructure/nodeRollback'
@@ -192,7 +193,9 @@ export function createNodeRunQueries(db: PersistenceDb): NodeRunQueries {
   return createNodeRunQueriesWithContent(db)
 }
 export { createNodeOutputQueries } from './infrastructure/nodeOutputQueries'
-export { createTaskGateQueries } from './infrastructure/taskGateQueries'
+// RFC-676: the task-gate reads' `visibleTaskIds` composes Collaboration's member task ids subquery, so composition hands out
+// the binder and bootstrap binds it (the bindings member keeps its name, `createTaskGateQueries`).
+export { bindTaskGateQueries } from './infrastructure/taskGateQueries'
 // RFC-565: the task knowledge and trigger reads, and the retention fragment, for bootstrap to build on the root handle and
 // hand to memory and integration (they left the public, which may not carry a database handle).
 export { createTaskKnowledgeQueries } from './infrastructure/taskKnowledgeQueries'
@@ -201,10 +204,11 @@ export { nonTerminalTaskExists } from './infrastructure/nonTerminalTaskExists'
 // RFC-483: the task scope conditions collaboration's badge read model composes into its single-statement counts
 // (RFC-359 AC-11), handed over through its participant bindings rather than the public.
 export { nodeRunStatusCondition } from './infrastructure/nodeRunQueries'
-// RFC-567: the open condition is bound with Resource Catalog's workflow name fragment (bootstrap hands it over).
+// RFC-567: the open condition is bound with Resource Catalog's workflow name fragment (bootstrap hands it over). RFC-676:
+// the visible condition, with Collaboration's member task ids subquery.
 export {
   bindTaskGateOpenCondition,
-  taskGateVisibleCondition,
+  bindTaskGateVisibleCondition,
 } from './infrastructure/taskGateQueries'
 // RFC-477: the daemon's resource-limit tick runs task-execution's policy; bootstrap composes its operations (task facts
 // plus system-operations' cancel audit) and schedules it.

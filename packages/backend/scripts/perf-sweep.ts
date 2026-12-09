@@ -38,6 +38,7 @@ import { nodeRunEventsProjection as getNodeRunEvents } from '@/modules/task-exec
 import { launchTestTask as startTask } from '../tests/helpers/productionTaskLaunch'
 import { createTaskExecutionTestTopology } from '../tests/helpers/taskExecutionTestTopology'
 import { createLogger } from '@/platform/logging/logger'
+import { taskMembershipSubquery } from '@/modules/collaboration/infrastructure/taskMembershipSubquery'
 
 const log = createLogger('perf')
 
@@ -175,12 +176,14 @@ export async function scenarioTasksList(): Promise<void> {
   await taskFixture(db, rows)
   samples.push({ name: 'seed_100_tasks', ms: nowMs() - t0, rssDeltaKb: 0 })
 
-  await bench('tasks_list_500_limit', () => listTasks(db, workflowNameExpression, { limit: 500 }))
+  await bench('tasks_list_500_limit', () =>
+    listTasks(db, workflowNameExpression, taskMembershipSubquery, { limit: 500 }),
+  )
   await bench('tasks_list_filter_done', () =>
-    listTasks(db, workflowNameExpression, { status: 'done', limit: 500 }),
+    listTasks(db, workflowNameExpression, taskMembershipSubquery, { status: 'done', limit: 500 }),
   )
   await bench('tasks_list_filter_workflow', () =>
-    listTasks(db, workflowNameExpression, { workflowId, limit: 500 }),
+    listTasks(db, workflowNameExpression, taskMembershipSubquery, { workflowId, limit: 500 }),
   )
 
   db.$client.close()

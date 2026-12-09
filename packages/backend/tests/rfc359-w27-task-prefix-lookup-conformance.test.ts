@@ -39,6 +39,7 @@ import {
   renumberSqlParameters,
   sqlParameterCount,
 } from './helpers/rfc615TaskPrefixOracle'
+import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 
 const VIEWER: TaskListViewer = { userId: 'w27-owner', canReadAllTasks: true }
 const OPTIONS = { catalogVisibility: 'public' } as const
@@ -269,6 +270,7 @@ function queryFor(db: PersistenceDb, raw: TaskOperationsRawQuery): SQL {
   return fastFilteredRootQuery(
     db,
     workflowNameExpression,
+    taskMembershipSubquery,
     VIEWER,
     parseTaskOperationsQuery(VIEWER, raw, OPTIONS),
     OPTIONS.catalogVisibility,
@@ -446,12 +448,15 @@ describeEachProvider('RFC359 W27 bounded task prefix lookup', (harness) => {
 // RFC-567: the page queries take Resource Catalog's workflow name fragment as an input (`workflowName`) instead of
 // importing it — the import, five signatures and the calls that pass it along. The rendered SQL is unchanged (the SQL,
 // binding and row proofs in this file stay exact); reversing those hunks restores the previous pin 4c26456e….
+// RFC-676: the page queries also take Collaboration's member task ids subquery as an input (`memberTaskIds`) — the type
+// import, four signatures and the calls that pass it along. The rendered SQL is unchanged; reversing those hunks restores
+// the previous pin 330218a9….
 test('the inverse retains the complete W26 source and all original interpolation sites', () => {
   expect(
     createHash('sha256')
       .update(restoreText(restorePre615TaskPrefixSource(readFileSync(SOURCE_PATH, 'utf8'))))
       .digest('hex'),
-  ).toBe('330218a931834406ec24ba0b9ca1f6dfc6614a84604d47a05efd83409569a296')
+  ).toBe('294f0a59f44960fc6572915e43c5b713f801112b203b576af97db51be02db77f')
 })
 test('the actual PG compiler preserves original SQL and bindings without executing PG', async () => {
   const statements: { sql: string; values: readonly unknown[] }[] = []
@@ -485,6 +490,7 @@ test('the actual PG compiler preserves original SQL and bindings without executi
       const query = fastFilteredRootQuery(
         db,
         workflowNameExpression,
+        taskMembershipSubquery,
         VIEWER,
         parseTaskOperationsQuery(VIEWER, raw, OPTIONS),
         OPTIONS.catalogVisibility,

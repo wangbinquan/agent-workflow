@@ -11,6 +11,7 @@ import {
 import { createTaskExecutionCatalogSourceFactory } from './taskExecutionCatalogSources'
 import { createDatabaseTaskListPage } from './taskListPage'
 import type { WorkflowNameExpression } from './taskRepositorySql'
+import type { TaskMembershipSubquery } from './taskAuthorization'
 import type { OwnerIdentityQueries } from '@/modules/identity-access/public/queries'
 
 export function createDatabaseTaskExecutionCatalogSourceFactory(
@@ -18,9 +19,11 @@ export function createDatabaseTaskExecutionCatalogSourceFactory(
   owners: OwnerIdentityQueries,
   /** RFC-567: Resource Catalog's workflow name fragment for the page query (handed over by the assembly root). */
   workflowName: WorkflowNameExpression,
+  /** RFC-676: Collaboration's member task ids subquery for the page query (handed over by the assembly root). */
+  memberTaskIds: TaskMembershipSubquery,
 ): TaskExecutionCatalogSourceFactory {
   return createTaskExecutionCatalogSourceFactory(
-    createDatabaseTaskListPage(db, owners, workflowName),
+    createDatabaseTaskListPage(db, owners, workflowName, memberTaskIds),
   )
 }
 
@@ -28,6 +31,9 @@ export function composeTaskExecutionCatalogSources(
   db: PersistenceDb,
   owners: OwnerIdentityQueries,
   workflowName: WorkflowNameExpression,
+  memberTaskIds: TaskMembershipSubquery,
 ): TaskCatalogSource[] {
-  return composeSources(createDatabaseTaskExecutionCatalogSourceFactory(db, owners, workflowName))
+  return composeSources(
+    createDatabaseTaskExecutionCatalogSourceFactory(db, owners, workflowName, memberTaskIds),
+  )
 }

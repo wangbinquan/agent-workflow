@@ -37,6 +37,7 @@ import type { CallObservationStart } from '@/modules/run-observability/public/pa
 import { describeEachProvider } from './helpers/eachProvider'
 import { fakeProcessSources } from './helpers/processMetricsFakes'
 import { projectObservationTasks } from './helpers/statisticsProjection'
+import { processTaskMembership } from './helpers/taskMembershipFacts'
 
 const HOUR = 3_600_000
 const DAY = 24 * HOUR
@@ -73,7 +74,7 @@ function compose(db: PersistenceDb, now: { value: number }) {
   return composeRunObservation({
     db,
     runtimes,
-    tasks: createProcessTaskFacts(db, () => now.value),
+    tasks: createProcessTaskFacts(db, processTaskMembership, () => now.value),
     workgroups: sources.workgroups,
     gates: sources.gates,
     employees: sources.employees,
@@ -102,7 +103,7 @@ async function projectBase(db: PersistenceDb, now: { value: number }) {
   await projectObservationTasks({
     db,
     facts: {
-      tasks: createProcessTaskFacts(db, () => now.value),
+      tasks: createProcessTaskFacts(db, processTaskMembership, () => now.value),
       workgroups: sources.workgroups,
       gates: sources.gates,
       employees: sources.employees,

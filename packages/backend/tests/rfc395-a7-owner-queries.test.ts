@@ -1,10 +1,12 @@
 // RFC-395 II-a A7：跨域读取保持投影、空值、排序和同事务可见性；双 provider 共用 A1 builders。
 import {
-  createTaskGateQueries,
+  bindTaskGateQueries,
   createNodeOutputQueries,
   bindTaskGateOpenCondition,
-  taskGateVisibleCondition,
+  bindTaskGateVisibleCondition,
 } from '@/modules/task-execution/composition'
+// RFC-676: the task-gate reads and the visible condition are bound with Collaboration's member task ids subquery.
+import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 import { beforeEach, expect, test } from 'bun:test'
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import { TASK_DEFINITION_HOSTS, TERMINAL_TASK_STATUSES } from '@agent-workflow/shared'
@@ -39,6 +41,8 @@ import {
 
 const definition = ' { "nodes" : [], "edges": [], "inputs": [] } '
 const taskGateOpenCondition = bindTaskGateOpenCondition(workflowNameExpression)
+const createTaskGateQueries = bindTaskGateQueries(taskMembershipSubquery)
+const taskGateVisibleCondition = bindTaskGateVisibleCondition(taskMembershipSubquery)
 
 describeEachProvider('RFC-395 II-a A7 owner queries', (harness) => {
   async function task(id: string, extra: Partial<TaskFixtureSpec> = {}) {

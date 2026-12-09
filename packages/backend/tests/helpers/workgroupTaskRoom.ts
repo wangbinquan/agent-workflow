@@ -17,6 +17,7 @@ import type { WorkgroupTaskRoomContinuationDriver } from '@/modules/resource-cat
 import type { WorkgroupTaskRoomModule } from '@/modules/resource-catalog/application/workgroups/taskRoomContracts'
 import { composeWorkgroupTaskRoomTaskParticipantFactory } from '@/modules/task-execution/composition/workgroupTaskRoomTask'
 import { TEST_MEMBER_ADMISSION } from './memberAdmission'
+import { taskMembershipSubquery } from './taskMembershipFacts'
 
 export interface TestWorkgroupTaskRoomOptions {
   /** 收广播事件；不传就丢弃。 */
@@ -38,6 +39,7 @@ export function composeTestWorkgroupTaskRoom(
   return composeWorkgroupTaskRoom({
     db,
     taskParticipantFactory: composeWorkgroupTaskRoomTaskParticipantFactory({
+      memberTaskIds: taskMembershipSubquery,
       seedMembers: TEST_MEMBER_ADMISSION.seedMembers,
       collaboration: composeWorkgroupTaskRoomClarifyParticipantFactory(taskExecutionParticipants),
     }),

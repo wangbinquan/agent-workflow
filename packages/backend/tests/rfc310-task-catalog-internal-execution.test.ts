@@ -20,6 +20,7 @@ import { buildActor } from './helpers/auth/actor'
 import { composeTaskExecutionCatalogSources } from '../src/modules/task-execution/composition/taskCatalogSources'
 import { describeEachProvider } from './helpers/eachProvider'
 import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 
 function task(
   id: string,
@@ -123,6 +124,7 @@ describeEachProvider('task catalog internal execution boundary', (harness) => {
       db,
       composeOwnerIdentityQueries(db),
       workflowNameExpression,
+      taskMembershipSubquery,
     ).find((source) => source.sourceId === 'workflow')
     if (workflowSource === undefined) throw new Error('workflow source is missing')
 
@@ -140,9 +142,16 @@ describeEachProvider('task catalog internal execution boundary', (harness) => {
     expect(second.nextCursor).toBeNull()
 
     const [legacyRows, legacyItems] = await Promise.all([
-      taskListSummariesProjection(db, workflowNameExpression, { catalogVisibility: 'public' }),
+      taskListSummariesProjection(db, workflowNameExpression, taskMembershipSubquery, {
+        catalogVisibility: 'public',
+      }),
       taskListItemsProjection(
-        { db, workflowName: workflowNameExpression, owners: composeOwnerIdentityQueries(db) },
+        {
+          db,
+          workflowName: workflowNameExpression,
+          memberTaskIds: taskMembershipSubquery,
+          owners: composeOwnerIdentityQueries(db),
+        },
         { catalogVisibility: 'public' },
       ),
     ])

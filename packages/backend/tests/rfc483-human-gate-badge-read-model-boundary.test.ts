@@ -42,11 +42,12 @@ const CONDITIONS = [
   'taskGateVisibleCondition',
 ] as const
 // RFC-567: the gate-open condition reads Resource Catalog's workflow name fragment, so task-execution's composition hands
-// out its binder and bootstrap binds it; the other two conditions leave the composition as they are.
+// out its binder and bootstrap binds it. RFC-676: the visible condition composes Collaboration's member task ids subquery,
+// so it is handed out as a binder too; the node-run status condition leaves the composition as it is.
 const COMPOSITION_EXPORTS = [
   'nodeRunStatusCondition',
   'bindTaskGateOpenCondition',
-  'taskGateVisibleCondition',
+  'bindTaskGateVisibleCondition',
 ] as const
 const slash = (path: string) => path.split('\\').join('/')
 const read = (path: string) => readFileSync(join(SRC, path), 'utf8')
@@ -198,6 +199,7 @@ describe('RFC-483 —— task-execution 的 public 撤出三个 SQL 条件片段
     const composition = exportedNames(`${TE}composition.ts`, read(`${TE}composition.ts`))
     for (const name of COMPOSITION_EXPORTS) expect(composition, name).toContain(name)
     expect(composition).not.toContain('taskGateOpenCondition')
+    expect(composition).not.toContain('taskGateVisibleCondition')
   })
 })
 
@@ -282,6 +284,10 @@ describe('RFC-483 —— 徽标读模型只经装配期绑定取谓词', () => {
     // RFC-567: the member collaboration reads keeps its name; bootstrap binds it with the owner's fragment.
     expect(bound.get('taskGateOpenCondition')).toBe(
       'bindTaskGateOpenCondition(workflowNameExpression)',
+    )
+    // RFC-676: and the visible condition with Collaboration's member task ids subquery.
+    expect(bound.get('taskGateVisibleCondition')).toBe(
+      'bindTaskGateVisibleCondition(taskMembershipSubquery)',
     )
   })
 })

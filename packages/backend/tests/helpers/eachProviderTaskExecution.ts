@@ -140,6 +140,7 @@ import { TEST_MEMBER_ADMISSION } from './memberAdmission'
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { testTaskRealtimeTopic, testTasksListRealtimeTopic } from './realtimeTopics'
+import { taskMembershipSubquery } from './taskMembershipFacts'
 /** Real catalog rows and owner decoders supply the validation inventory on either DB. */
 export async function loadTestDynamicWorkflowInventory(db: PersistenceDb) {
   const plugins = createPluginRepository({ db }).repository
@@ -375,6 +376,7 @@ export async function createEachProviderTaskExecution(
         collaborationRepair: composeCollaborationRepairPorts(db, taskExecutionParticipants),
         // RFC-567: Resource Catalog's workflow name fragment, as bootstrap hands it over.
         workflowName: workflowNameExpression,
+        memberTaskIds: taskMembershipSubquery,
         archiveCollaboration: o2Ports(sqlite).collaborationReads.archive,
         archiveRecoveryEvents: o2Ports(sqlite).recoveryEvents,
         // RFC-526: the archive binding is required — the local archive content the provider runtime used to build.
@@ -581,6 +583,7 @@ export async function createEachProviderTaskExecution(
       memberAdmission: TEST_MEMBER_ADMISSION,
       collaborationRepair: composeCollaborationRepairPorts(db, taskExecutionParticipants),
       workflowName: workflowNameExpression,
+      memberTaskIds: taskMembershipSubquery,
       archiveCollaboration: o2Ports(postgresql).collaborationReads.archive,
       archiveRecoveryEvents: o2Ports(postgresql).recoveryEvents,
       // RFC-526: the archive binding is required — the local archive content the provider runtime used to build.

@@ -50,6 +50,7 @@ import {
 } from './helpers/model'
 import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 
 const definition = WorkflowDefinitionSchema.parse({
   $schema_version: WORKFLOW_SCHEMA_VERSION,
@@ -276,18 +277,28 @@ describeEachProvider('RFC-395 II-a A2 repository surface', (harness) => {
       definition,
     })
     await taskFixture(harness.db, cases)
-    const summaries = await taskListSummariesProjection(harness.db, workflowNameExpression, {})
+    const summaries = await taskListSummariesProjection(
+      harness.db,
+      workflowNameExpression,
+      taskMembershipSubquery,
+      {},
+    )
     const ws = createDatabaseTaskLifecycleWsProjection(harness.db, workflowNameExpression)
-    const page = createDatabaseTaskListPage(harness.db, owners, workflowNameExpression)
+    const page = createDatabaseTaskListPage(
+      harness.db,
+      owners,
+      workflowNameExpression,
+      taskMembershipSubquery,
+    )
     const parsed = parseTaskOperationsQuery(viewer, { view: 'all', limit: '50' })
     for (const query of [rootQuery, fastDefaultRootQuery, fastFilteredRootQuery]) {
       const raw = await rawRows<OperationsSqlRow>(
         harness.db,
-        query(harness.db, workflowNameExpression, viewer, parsed, 'public'),
+        query(harness.db, workflowNameExpression, taskMembershipSubquery, viewer, parsed, 'public'),
       )
       const items = await mapRows(
         harness.db,
-        { owners, failureCodes: async () => new Map() },
+        { owners, failureCodes: async () => new Map(), memberTaskIds: taskMembershipSubquery },
         viewer,
         raw,
         'root',

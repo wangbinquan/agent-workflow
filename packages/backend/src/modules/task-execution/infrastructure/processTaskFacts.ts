@@ -64,7 +64,13 @@ import { chunkedAll, SQL_IN_CHUNK } from '@/platform/persistence/sqlChunk'
 import { callHumanWaitMs, decodeCallHumanWait } from '../domain/resourceLimitUsage'
 import type { TaskWorkgroupLaunchConfig } from '../domain/taskWorkgroupConfig'
 import { createNodeRunQueries } from './nodeRunQueries'
-import { readTaskAudiences, taskVisibilityCondition, visibleTaskIdsFor } from './taskAuthorization'
+import {
+  readTaskAudiences,
+  taskVisibilityCondition,
+  visibleTaskIdsFor,
+  type TaskMembershipRowsRead,
+  type TaskMembershipSubquery,
+} from './taskAuthorization'
 import { taskWorkgroupLaunchSelection } from './taskWorkgroupConfig'
 
 /**
@@ -280,15 +286,28 @@ interface DescendantBranch {
 }
 
 /**
+ * RFC-676 — Collaboration's membership facts the viewer reads compose: the member task ids subquery (units, open units,
+ * one unit, lineage) and the member rows of tasks (viewers). Bootstrap hands over the owner's implementations.
+ */
+export interface ProcessTaskMembershipFacts {
+  readonly memberTaskIds: TaskMembershipSubquery
+  readonly memberships: TaskMembershipRowsRead
+}
+
+/**
  * `clock` exists for the open running stretch and open human-wait ledgers,
  * which are measured against the present.
  */
 export function createProcessTaskFacts(
   db: PersistenceDb,
+  membership: ProcessTaskMembershipFacts,
   clock: () => number = Date.now,
 ): ProcessTaskFacts {
   const visible = (viewer: ProcessViewer) =>
-    taskVisibilityCondition(db, { userId: viewer.userId, canReadAllTasks: viewer.canReadAll })
+    taskVisibilityCondition(db, membership.memberTaskIds, {
+      userId: viewer.userId,
+      canReadAllTasks: viewer.canReadAll,
+    })
 
   /**
    * The human-wait ledgers of the tasks' call nodes, summed per task. One
@@ -560,6 +579,7 @@ export function createProcessTaskFacts(
       if (!rows.length) return []
       const readable = await visibleTaskIdsFor(
         db,
+        membership.memberTaskIds,
         { userId: viewer.userId, canReadAllTasks: viewer.canReadAll },
         rows.map((row) => row.taskId),
       )
@@ -891,8 +911,8 @@ export function createProcessTaskFacts(
     async viewers(taskIds) {
       const ids = processFactIds(taskIds)
       if (!ids.length) return []
-      // The visibility rule's own inverse, kept next to it in taskAuthorization.ts.
-      return (await readTaskAudiences(db, ids)).map(
+      // The visibility rule's own inverse, kept next to it in taskAuthorization.ts (the member rows are Collaboration's).
+      return (await readTaskAudiences(db, membership.memberships, ids)).map(
         (row): ProcessUnitViewerRow => ({ unitId: row.taskId, userId: row.userId, role: row.role }),
       )
     },

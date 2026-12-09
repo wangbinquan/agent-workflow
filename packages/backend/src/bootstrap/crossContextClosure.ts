@@ -8,8 +8,6 @@ import {
   createHumanGateNodeRunMintParticipantInTx,
   createHumanGateTaskTransitionParticipantInTx,
   createHumanGateNodeRunMintOperations,
-  createTaskAuthorizationQueries,
-  createTaskAuthorizationParticipantInTx,
   createNodeRunWorkspaceRollback,
   createHumanGatePersistenceParticipantInTx,
   createConsumedInputsParticipantInTx,
@@ -17,17 +15,18 @@ import {
   bindTaskSubjectQueries,
   createRunSelectionReader,
   createNodeRunQueries,
-  createTaskGateQueries,
+  bindTaskGateQueries,
   createNodeOutputQueries,
   nodeRunStatusCondition,
   bindTaskGateOpenCondition,
-  taskGateVisibleCondition,
+  bindTaskGateVisibleCondition,
 } from '@/modules/task-execution/composition'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
   composeTaskCollaborationReads,
   composeHumanGateOpenParticipantFactory,
   createTaskMembershipSeedParticipantInTx,
+  taskMembershipSubquery,
 } from '@/modules/collaboration/composition'
 import { createActiveUserReads } from '@/modules/identity-access/composition/activeUserReads'
 import { createRecoveryEventRows } from '@/modules/system-operations/composition/recoveryEventRows'
@@ -93,8 +92,6 @@ export function composeTaskExecutionParticipantBindings(
     createHumanGateNodeRunMintParticipantInTx,
     createHumanGateTaskTransitionParticipantInTx,
     createHumanGateNodeRunMintOperations,
-    createTaskAuthorizationQueries,
-    createTaskAuthorizationParticipantInTx,
     createNodeRunWorkspaceRollback,
     rollbackWorkspaceToSnapshot: rollbackToSnapshot,
     createHumanGatePersistenceParticipantInTx,
@@ -104,11 +101,13 @@ export function composeTaskExecutionParticipantBindings(
     createTaskSubjectQueries: bindTaskSubjectQueries(createWorkflowExecutionQueries),
     createRunSelectionReader,
     createNodeRunQueries,
-    createTaskGateQueries,
+    // RFC-676: the task-gate reads' `visibleTaskIds` and the visible condition compose Collaboration's member task ids
+    // subquery (the visibility rule stays task-execution's).
+    createTaskGateQueries: bindTaskGateQueries(taskMembershipSubquery),
     createNodeOutputQueries,
     nodeRunStatusCondition,
     // RFC-567: the open condition's "task has a subject name" arm reads Resource Catalog's workflow name fragment.
     taskGateOpenCondition: bindTaskGateOpenCondition(workflowNameExpression),
-    taskGateVisibleCondition,
+    taskGateVisibleCondition: bindTaskGateVisibleCondition(taskMembershipSubquery),
   })
 }

@@ -22,6 +22,7 @@ import type { PostgresqlDatabaseClient } from '@/platform/persistence/postgresql
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 
 import { createMemoryScopeRows } from '@/modules/memory/composition/memoryScopeRows'
+import { hasMembership } from './helpers/taskMembershipFacts'
 function unusedCapability<T extends object>(name: string, constants: Partial<T> = {}): T {
   return new Proxy(constants, {
     get(target, key) {
@@ -46,7 +47,7 @@ function runtimeFor(harness: ProviderHarness): RealtimeRuntime {
   return harness.capabilities.isolation === 'exclusive'
     ? composeRealtimeRuntimeFor({
         memoryScopes: createMemoryScopeRows,
-        taskFacts: composeRealtimeTaskFacts(harness.db as DbClient),
+        taskFacts: composeRealtimeTaskFacts(harness.db as DbClient, hasMembership),
         resources: composeRealtimeResourceAcl(harness.db as DbClient),
         db: harness.db as DbClient,
         credentials,
@@ -54,7 +55,7 @@ function runtimeFor(harness: ProviderHarness): RealtimeRuntime {
       })
     : composeRealtimeRuntimeFor({
         memoryScopes: createMemoryScopeRows,
-        taskFacts: composeRealtimeTaskFacts(harness.db as PostgresqlDatabaseClient),
+        taskFacts: composeRealtimeTaskFacts(harness.db as PostgresqlDatabaseClient, hasMembership),
         resources: composeRealtimeResourceAcl(harness.db as PostgresqlDatabaseClient),
         db: harness.db as PostgresqlDatabaseClient,
         credentials,

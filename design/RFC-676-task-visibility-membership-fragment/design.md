@@ -121,4 +121,23 @@ depcheck、lint:promises、`architecture:report --gates`（门基线与基线逐
 - **应修 6**：RFC-294 的措辞（plan S17 的做法与退出门、2026-12-06 补注、design §12 与 §14 行）改为“owner 经 composition 交出同语句片段、消费方读模型装配期组合、不设登记”。
 - **小项**：其余 16 条是“只读写单一 owner 表”而非“单表”；AC-1 的“点名”按门的判据（注释里提到表名不算）；RFC-654 的 `TaskMembershipFactsPort.hasMembership` 与新的
   `TaskMembershipCheck` 同一事实两种形状（provider core 先于装配闭包构造实时事实，记为余项）；`TaskAuthorizationParticipantInTx` 同步孪生无人用；标题“S17 收门”不代表 S17 完成
-  （第 12 批 11 条仍在）。守卫 18 种变异全部变红。
+  （第 12 批 10 条仍在）。守卫 18 种变异全部变红。
+
+## 6. 集中验证（2026-12-09）
+
+- 候选 = 设计门的模拟补丁原样套用在 `cc144921`（RFC-675 之后，无冲突），另刷新 guard-manifest 行数，并订正 proposal / design 里余项的计数（第 12 批 10 条）。
+- 静态：tsgo 0 错；改动文件 eslint `--max-warnings 0`、prettier 通过；`bun run lint:promises` 通过；`bun run depcheck` 4,964 个模块、0 条违规。
+- 后端全量（SQLite，`--isolate`，四块加两个重文件，每块独立 home 与临时目录）：3,333 个用例文件、28,114 例通过、0 失败；真实 home 无残留。
+- 双引擎（SQLite + PostgreSQL 17.12，一次性容器，已删）：改动的 62 个双引擎用例文件，884 例通过。
+
+## 7. 实现门（2026-12-09）
+
+派生只读 subagent（只审功能），结论：通过，无阻断；应修 1 条（只涉及用例）已处理。
+
+- **应修 1**：本批新增的两处“把收到的片段转交读模型”没有用例钉住——`taskCatalogSources.ts` 交给 `/api/task-catalog` 的列表页、`providerRuntime.ts` 交给
+  `/api/tasks/:id/children` 的子任务读：换成别的片段（例如空成员集），经真实 bootstrap 的 300 个 HTTP 应答里目录有 42 个变了（协作者与观察者看不到共享任务）、子任务路由少了 4 个，
+  而新守卫与 557 / 184 个相关用例文件都绿。已改：守卫 ④ 钉住三处转交（列表页、概览、子任务读）；⑥ 在两个引擎上经真实的目录源组合列表，断言 owner、协作者、观察者、陌生人各自看到的任务；
+  两种变异现在都红（目录：锚点与行为都红；子任务：锚点红）。
+- 其余结论：361 条读在两个引擎上结果 361 / 361 相同，语句计数处处相等（单语句仍单语句）；语句文本只有实时成员判断（整行投影，谓词与 `LIMIT` 不变）与 PostgreSQL 概览的并发到达次序不同；
+  各读模型都从 bootstrap 拿到 collaboration 的真实片段，无桩、无默认值、无模块状态；同一进程两个应用 300 次交错请求与 HEAD 相同、互不泄漏；架构报表门与 HEAD 相同；
+  守卫对请求的与另加的变异全部变红；73 个改动的用例文件没有一个少了用例或断言。

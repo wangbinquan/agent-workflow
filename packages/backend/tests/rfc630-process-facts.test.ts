@@ -33,6 +33,7 @@ import { insertOne } from '@/platform/persistence/singleInsert'
 import { describeEachProvider } from './helpers/eachProvider'
 import { nodeRunFixture, taskFixture, workflowFixture, type TaskFixtureSpec } from './helpers/model'
 import { taskChildrenFixture } from './helpers/model/taskChildren'
+import { processTaskMembership } from './helpers/taskMembershipFacts'
 
 const HOUR = 3_600_000
 const DAY = 24 * HOUR
@@ -46,7 +47,8 @@ const HOST = TASK_DEFINITION_HOSTS['digital-employee'].id
 const ALL: ProcessViewer = { userId: 'u-admin', canReadAll: true }
 const as = (userId: string): ProcessViewer => ({ userId, canReadAll: false })
 
-const factsOf = (db: PersistenceDb): ProcessTaskFacts => createProcessTaskFacts(db, () => NOW)
+const factsOf = (db: PersistenceDb): ProcessTaskFacts =>
+  createProcessTaskFacts(db, processTaskMembership, () => NOW)
 
 async function seedBase(db: PersistenceDb): Promise<void> {
   const { users } = tablesOf(db)

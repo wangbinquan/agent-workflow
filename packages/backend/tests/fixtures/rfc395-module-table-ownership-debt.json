@@ -63,16 +63,6 @@
       "removeWhen": "RFC-294 S15（存量用例归位）：taskRouteOperations.ts 迁入 application 时改经 collaboration 的端口，删除此站点。"
     },
     {
-      "table": "taskCollaborators",
-      "owner": "collaboration",
-      "file": "task-execution/infrastructure/taskAuthorization.ts",
-      "module": "task-execution",
-      "tableId": "task_collaborators",
-      "kind": "other",
-      "why": "task-execution/infrastructure/taskAuthorization.ts 仍依赖 task_collaborators；task-execution → collaboration 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-294 S17 收门（读模型登记）：把 taskAuthorization 的可见性子查询登记为读模型（门先加登记机制与负对照）后移出账本。"
-    },
-    {
       "table": "workgroupAssignments",
       "owner": "task-execution",
       "file": "collaboration/infrastructure/collaborationWorkgroupClarify.ts",

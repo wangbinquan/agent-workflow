@@ -27,6 +27,7 @@ import {
   type TaskListRowRef,
 } from '@/modules/task-execution/infrastructure/taskListPage/authorization'
 import type { TaskListPageDb } from '@/modules/task-execution/infrastructure/taskListPage/db'
+import { taskMembershipSubquery } from './taskMembershipFacts'
 
 /** SQLite-only predicate compatibility while callers move to closed ports. */
 export interface LegacySqliteTaskAuthorizationRef extends TaskListRowRef {
@@ -41,7 +42,7 @@ export function legacySqliteTaskAuthorizationCondition(
   ref: LegacySqliteTaskAuthorizationRef,
   actor: Actor,
 ): SQL<unknown> {
-  return taskListVisibilityCondition(db, ref, taskListViewerOf(actor))
+  return taskListVisibilityCondition(db, taskMembershipSubquery, ref, taskListViewerOf(actor))
 }
 
 export function legacySqliteTaskOwnershipScopeCondition(
@@ -50,7 +51,7 @@ export function legacySqliteTaskOwnershipScopeCondition(
   actorUserId: string,
   scope: LegacyTaskOwnershipScope,
 ): SQL<unknown> {
-  return taskListOwnershipScopeCondition(db, ref, actorUserId, scope)
+  return taskListOwnershipScopeCondition(db, taskMembershipSubquery, ref, actorUserId, scope)
 }
 
 export function legacySqliteDefaultTaskAuthorizationRef(

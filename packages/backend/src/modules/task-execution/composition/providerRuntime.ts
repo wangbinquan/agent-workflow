@@ -11,6 +11,7 @@ import type { RepositoryWorkspaceReadQueries } from '@/modules/source-control/pu
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { WorkflowExecutionQueriesFactory } from '../infrastructure/executionResourceReads'
 import type { WorkflowNameExpression } from '../infrastructure/taskRepositorySql'
+import type { TaskMembershipSubquery } from '../infrastructure/taskAuthorization'
 import type { FusionEngineTaskOperations } from '../application/adapters/knowledge-evolution-adapter'
 import type { CollaborationRepairPorts } from '../application/ports/collaborationRepair'
 import type { TaskMemberAdmissionPorts } from '../application/ports/taskMemberAdmission'
@@ -169,6 +170,7 @@ type ProviderRouteOperationsAssembled =
   | 'workspaceReads'
   | 'db'
   | 'workflowName'
+  | 'memberTaskIds'
   | 'createWorkflowExecutionQueries'
   | 'persistence'
   | 'children'
@@ -212,6 +214,12 @@ export interface TaskExecutionProviderRuntimeDependencies {
    * projection (bootstrap hands over the owner's implementation from resource-catalog's composition).
    */
   readonly workflowName: WorkflowNameExpression
+  /**
+   * RFC-676: Collaboration's same-statement member task ids subquery, for the task visibility rule's read models built here
+   * (the task routes' list and multipart launch, the replay visibility, the overview counts, the children page and the
+   * workgroup task room); bootstrap hands over the owner's implementation from collaboration's composition.
+   */
+  readonly memberTaskIds: TaskMembershipSubquery
   /**
    * RFC-568: Resource Catalog's workflow read factory, for the task routes, the fusion task launch and the child task
    * launch (a factory reference — each call site passes the handle it holds).
@@ -347,6 +355,7 @@ export function composeTaskExecutionProviderRuntime(
       workspaceUploads,
       inputFiles,
       memberAdmission: dependencies.memberAdmission,
+      memberTaskIds: dependencies.memberTaskIds,
     }),
   }
   const routeLaunch = createTaskRouteLaunchOperations(routeLaunchDependencies)
@@ -367,6 +376,7 @@ export function composeTaskExecutionProviderRuntime(
     db,
     tasksList: dependencies.tasksList,
     workflowName: dependencies.workflowName,
+    memberTaskIds: dependencies.memberTaskIds,
     createWorkflowExecutionQueries: dependencies.createWorkflowExecutionQueries,
     clarifyNav: dependencies.clarifyNav,
     persistence,
@@ -475,7 +485,7 @@ export function composeTaskExecutionProviderRuntime(
       dependencies.realtime,
       dependencies.tasksList,
     ),
-    overview: createTaskOverviewQuery(db),
+    overview: createTaskOverviewQuery(db, dependencies.memberTaskIds),
     fusion: createFusionEngineTaskOperations({
       db,
       createWorkflowExecutionQueries: dependencies.createWorkflowExecutionQueries,
@@ -495,12 +505,13 @@ export function composeTaskExecutionProviderRuntime(
     }),
     routes: Object.freeze({
       tasks: taskRoutes,
-      children: createTaskChildrenQuery(createTaskChildrenRead(db)),
+      children: createTaskChildrenQuery(createTaskChildrenRead(db, dependencies.memberTaskIds)),
       clarifyDirective: routeDependencies.clarifyDirective,
     }),
     workgroupTaskRoom: composeWorkgroupTaskRoomTaskParticipantFactory({
       collaboration: dependencies.workgroupTaskRoom.collaboration,
       seedMembers: dependencies.memberAdmission.seedMembers,
+      memberTaskIds: dependencies.memberTaskIds,
     }),
     background,
   })

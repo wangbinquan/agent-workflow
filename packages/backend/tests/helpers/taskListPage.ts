@@ -16,6 +16,7 @@ import {
 } from '@/modules/task-execution/infrastructure/taskListPage'
 import type { TaskOperationsPage } from '@agent-workflow/shared'
 import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { taskMembershipSubquery } from './taskMembershipFacts'
 
 export async function listTaskOperationsPage(
   db: PersistenceDb,
@@ -27,5 +28,6 @@ export async function listTaskOperationsPage(
     db,
     composeOwnerIdentityQueries(db),
     workflowNameExpression,
+    taskMembershipSubquery,
   ).list(taskListViewerOf(actor), rawQuery, options)
 }

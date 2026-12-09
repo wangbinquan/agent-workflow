@@ -78,6 +78,7 @@ import { createAccountDirectoryReads } from '@/modules/identity-access/infrastru
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
+import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 const openTestApplication = registerProviderHttpApplicationLifetime()
 
 // RFC-203 T6: reference-disclosure needs a principal — an admin actor keeps
@@ -115,6 +116,7 @@ function buildRealScheduleLaunch(db: DbClient, appHome: string, configPath: stri
   const schedulerDriver = createTaskExecutionTestTopology({ db, driver: 'real' }).schedulerDriver
   const launches = createTaskExecutionLaunchParticipant({
     ...createRootTaskLaunchPorts({
+      memberTaskIds: taskMembershipSubquery,
       memberAdmission: TEST_MEMBER_ADMISSION,
       workspaceUploads: createFileWorkspaceUploadContentFactory(),
       inputFiles: null,

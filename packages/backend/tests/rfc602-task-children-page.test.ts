@@ -15,6 +15,7 @@ import { errorHandler } from '@/platform/http/errorResponse'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { taskChildrenFixture } from './helpers/model/taskChildren'
+import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 
 const viewer = { userId: 'children-viewer', canReadAllTasks: true }
 
@@ -94,7 +95,9 @@ describeEachProvider('RFC-602 bounded direct child pages', (harness) => {
     'returns all %i siblings exactly once with bounded pages',
     async (size) => {
       const expected = await seed(harness.db, size)
-      const query = createTaskChildrenQuery(createTaskChildrenRead(harness.db))
+      const query = createTaskChildrenQuery(
+        createTaskChildrenRead(harness.db, taskMembershipSubquery),
+      )
       const ids: string[] = []
       let cursor: string | undefined
       let pages = 0
@@ -152,7 +155,9 @@ describeEachProvider('RFC-602 bounded direct child pages', (harness) => {
     // Each randomized case restores different cardinalities. Refresh statistics
     // so the plan reflects this fixture, not a previous case's parent selectivity.
     await harness.executeFixtureDdl('ANALYZE')
-    const query = createTaskChildrenQuery(createTaskChildrenRead(harness.db))
+    const query = createTaskChildrenQuery(
+      createTaskChildrenRead(harness.db, taskMembershipSubquery),
+    )
     const record = harness.recordStatements()
     let page: TaskChildrenPage
     try {
@@ -176,7 +181,9 @@ describeEachProvider('RFC-602 bounded direct child pages', (harness) => {
 
   test('the real HTTP route preserves the page envelope and reports invalid limits/cursors', async () => {
     const expected = await seed(harness.db, 3)
-    const app = http(createTaskChildrenQuery(createTaskChildrenRead(harness.db)))
+    const app = http(
+      createTaskChildrenQuery(createTaskChildrenRead(harness.db, taskMembershipSubquery)),
+    )
     const first = await app.request('/api/tasks/children-parent/children?limit=2')
     expect(first.status).toBe(200)
     const page = TaskChildrenPageSchema.parse(await first.json())
@@ -200,7 +207,9 @@ describeEachProvider('RFC-602 bounded direct child pages', (harness) => {
 
   test('the maximum page uses one 201-row lookahead and terminates on its remaining row', async () => {
     const expected = await seed(harness.db, 201)
-    const query = createTaskChildrenQuery(createTaskChildrenRead(harness.db))
+    const query = createTaskChildrenQuery(
+      createTaskChildrenRead(harness.db, taskMembershipSubquery),
+    )
     const recording = harness.recordStatements()
     try {
       const first = await query.list(viewer, { parentTaskId: 'children-parent', limit: '200' })
@@ -248,7 +257,9 @@ describeEachProvider('RFC-602 bounded direct child pages', (harness) => {
         parentTaskId: 'children-parent',
       })),
     )
-    const query = createTaskChildrenQuery(createTaskChildrenRead(harness.db))
+    const query = createTaskChildrenQuery(
+      createTaskChildrenRead(harness.db, taskMembershipSubquery),
+    )
     const recording = harness.recordStatements()
     try {
       const result = await query.list(viewer, { parentTaskId: 'children-parent' })
@@ -284,7 +295,9 @@ describeEachProvider('RFC-602 bounded direct child pages', (harness) => {
         parentTaskId: 'children-parent',
       },
     ])
-    const query = createTaskChildrenQuery(createTaskChildrenRead(harness.db))
+    const query = createTaskChildrenQuery(
+      createTaskChildrenRead(harness.db, taskMembershipSubquery),
+    )
     const first = await query.list(viewer, { parentTaskId: 'children-parent', limit: '1' })
     expect(first.items.map((row) => row.id)).toEqual(['latest-safe-time'])
     const second = await query.list(viewer, {

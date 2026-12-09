@@ -11,6 +11,7 @@ import {
   composeTaskClarifyDirectiveRouteOperations,
   composeTaskReviewersPort,
   composeGateContinuationSupport,
+  taskMembershipSubquery,
 } from '@/modules/collaboration/composition'
 import type { ContentStore } from '@/platform/content/contentStore'
 import type { HistoryRestrictionPort } from '@/platform/contracts/historyRestriction'
@@ -384,6 +385,8 @@ export function composeDaemonTaskExecutionModules<P extends DatabaseProvider>(
     db,
     // RFC-567: Resource Catalog's workflow name fragment for the task list rows and the lifecycle WS projection.
     workflowName: workflowNameExpression,
+    // RFC-676: Collaboration's member task ids subquery for the task visibility rule's read models.
+    memberTaskIds: taskMembershipSubquery,
     // RFC-568: and its workflow read factory, for the task routes, the fusion task launch and the child task launch.
     createWorkflowExecutionQueries,
     historyRestrictions: input.historyRestrictions,
@@ -572,6 +575,7 @@ export function composeDaemonTaskExecutionModules<P extends DatabaseProvider>(
       db,
       input.resources.owners,
       workflowNameExpression,
+      taskMembershipSubquery,
     ),
     gateContinuation,
     roomContinuation,

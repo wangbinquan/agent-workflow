@@ -14,16 +14,14 @@ export interface VisibleTaskIdsInput {
   readonly taskIds: readonly string[]
 }
 
-export interface TaskActingMembershipInput {
-  readonly userId: string
-  readonly taskId: string
-}
-
-/** Provider-neutral, Promise-shaped task visibility read port. */
+/**
+ * Provider-neutral, Promise-shaped task visibility read port. RFC-676: visibility only — the acting member check
+ * (`canActOnTask` before) is collaboration's own `hasActingMembership`, and the implementation composes collaboration's
+ * member task ids subquery (`infrastructure/taskAuthorization.ts`).
+ */
 export interface TaskAuthorizationQueries {
   canViewTask(input: TaskAuthorizationLookupInput): Promise<boolean>
   visibleTaskIds(input: VisibleTaskIdsInput): Promise<ReadonlySet<string>>
-  canActOnTask(input: TaskActingMembershipInput): Promise<boolean>
 }
 
 /**
@@ -33,12 +31,10 @@ export interface TaskAuthorizationQueries {
 export interface TaskAuthorizationParticipantInTx {
   canViewTask(input: TaskAuthorizationLookupInput): boolean
   visibleTaskIds(input: VisibleTaskIdsInput): ReadonlySet<string>
-  canActOnTask(input: TaskActingMembershipInput): boolean
 }
 
 /** PostgreSQL transaction-bound twin for one already-reserved connection. */
 export interface AsyncTaskAuthorizationParticipantInTx {
   canViewTask(input: TaskAuthorizationLookupInput): Promise<boolean>
   visibleTaskIds(input: VisibleTaskIdsInput): Promise<ReadonlySet<string>>
-  canActOnTask(input: TaskActingMembershipInput): Promise<boolean>
 }

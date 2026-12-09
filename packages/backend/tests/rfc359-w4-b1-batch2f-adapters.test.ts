@@ -46,6 +46,7 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 
 const SNAPSHOT = '{"$schema_version":2,"inputs":[],"nodes":[],"edges":[]}'
 const OWNER = 'u_b2f_owner'
@@ -296,7 +297,12 @@ describeEachProvider('RFC-359 W4-B1 批 2f —— 任务列表页绑定与目录
     const db = harness.db
     const taskId = await seedTask(db)
     const owners = ownerIdentityQueriesFor(db)
-    const page = createDatabaseTaskListPage(db, owners, workflowNameExpression)
+    const page = createDatabaseTaskListPage(
+      db,
+      owners,
+      workflowNameExpression,
+      taskMembershipSubquery,
+    )
     const actor = buildActor({
       user: {
         id: OWNER,
@@ -310,10 +316,16 @@ describeEachProvider('RFC-359 W4-B1 批 2f —— 任务列表页绑定与目录
     const listed = await page.list(taskListViewerOf(actor), { q: taskId }, {})
     expect(listed.items.map((item) => item.id)).toEqual([taskId])
     expect(
-      createDatabaseTaskExecutionCatalogSourceFactory(db, owners, workflowNameExpression),
+      createDatabaseTaskExecutionCatalogSourceFactory(
+        db,
+        owners,
+        workflowNameExpression,
+        taskMembershipSubquery,
+      ),
     ).toBeDefined()
     expect(
-      composeTaskExecutionCatalogSources(db, owners, workflowNameExpression).length,
+      composeTaskExecutionCatalogSources(db, owners, workflowNameExpression, taskMembershipSubquery)
+        .length,
     ).toBeGreaterThan(0)
   })
 })

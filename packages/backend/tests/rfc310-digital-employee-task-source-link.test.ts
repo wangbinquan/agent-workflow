@@ -13,6 +13,7 @@ import { ulid } from 'ulid'
 
 import { getTask } from './helpers/taskDetailRead'
 import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 
 describe('RFC-310 digital employee task source link', () => {
   describeEachProvider('database behavior', (harness) => {
@@ -47,7 +48,9 @@ describe('RFC-310 digital employee task source link', () => {
 
       expect((await getTask(db, taskId))?.digitalEmployeeCaseId).toBe('case-42')
       const summary = (
-        await taskListSummariesProjection(db, workflowNameExpression, { limit: 100 })
+        await taskListSummariesProjection(db, workflowNameExpression, taskMembershipSubquery, {
+          limit: 100,
+        })
       ).find((row) => row.id === taskId)
       expect(summary).toBeDefined()
       expect(summary).not.toHaveProperty('digitalEmployeeCaseId')

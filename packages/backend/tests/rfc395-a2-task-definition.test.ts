@@ -63,6 +63,7 @@ import {
   createAgentExecutionQueries,
   createWorkflowExecutionQueries,
 } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 
 async function readConfig(db: PersistenceDb, taskId: string) {
   const { tasks } = tablesOf(db)
@@ -356,6 +357,7 @@ describeEachProvider('RFC-395 II-a A2 definition writer and workgroup read port'
         tx,
         clarify,
         TEST_MEMBER_ADMISSION.seedMembers(tx),
+        taskMembershipSubquery,
       ).replaceConfig({
         taskId,
         expectedConfigJson: oldBytes,
@@ -387,6 +389,7 @@ describeEachProvider('RFC-395 II-a A2 definition writer and workgroup read port'
         tx,
         clarify,
         TEST_MEMBER_ADMISSION.seedMembers(tx),
+        taskMembershipSubquery,
       ).replaceConfig({
         taskId,
         expectedConfigJson: JSON.stringify(config),
@@ -446,6 +449,7 @@ describeEachProvider('RFC-395 II-a A2 definition writer and workgroup read port'
         tx,
         clarify,
         TEST_MEMBER_ADMISSION.seedMembers(tx),
+        taskMembershipSubquery,
       ).continueTask(input),
     )
     expect(result).not.toBeNull()
@@ -472,6 +476,7 @@ describeEachProvider('RFC-395 II-a A2 definition writer and workgroup read port'
           tx,
           clarify,
           TEST_MEMBER_ADMISSION.seedMembers(tx),
+          taskMembershipSubquery,
         ).continueTask(input),
       ),
     ).toBeNull()
@@ -647,6 +652,7 @@ describeEachProvider('RFC-395 II-a A2 definition writer and workgroup read port'
             tx,
             clarify,
             TEST_MEMBER_ADMISSION.seedMembers(tx),
+            taskMembershipSubquery,
           ).load(taskId)
         )?.workgroupConfig,
       ).toEqual(expected)

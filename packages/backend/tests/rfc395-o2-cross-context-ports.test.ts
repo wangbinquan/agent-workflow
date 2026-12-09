@@ -10,7 +10,7 @@ import {
   composeRealtimeTaskFacts,
   composeSubjectTaskReferencePort,
   composeHumanGateTaskLockPort,
-  createTaskGateQueries,
+  bindTaskGateQueries,
 } from '@/modules/task-execution/composition'
 import {
   composeReviewUpstreamAgents,
@@ -31,6 +31,7 @@ import {
 import { readStoredClarifyNavRows, readStoredClarifyRoundRows } from './helpers/model/storedRows'
 
 import { createMemoryScopeRows } from '@/modules/memory/composition/memoryScopeRows'
+import { hasMembership, taskMembershipSubquery } from './helpers/taskMembershipFacts'
 async function seedTask(db: PersistenceDb, extra: Partial<TaskFixtureSpec> = {}) {
   const id = ulid()
   await taskFixture(db, {
@@ -90,7 +91,7 @@ describeEachProvider('RFC-395 II-b O2 owner adapters', (harness) => {
       updatedAt: 1,
     })
     const taskId = await seedTask(db, { ownerUserId: owner })
-    const facts = composeRealtimeTaskFacts(db)
+    const facts = composeRealtimeTaskFacts(db, hasMembership)
     for (const role of ['owner', 'collaborator', 'observer'] as const) {
       const userId = ulid()
       await insertOne(db, users, {
@@ -105,10 +106,10 @@ describeEachProvider('RFC-395 II-b O2 owner adapters', (harness) => {
       await insertOne(db, taskCollaborators, { taskId, userId, role, addedBy: owner, addedAt: 1 })
       expect(await facts.taskAudience(taskId, userId)).toEqual({ ownerUserId: owner, member: true })
       expect(
-        await createTaskGateQueries(db).visibleTaskIds({ userId, canReadAllTasks: false }, [
-          taskId,
-          'missing',
-        ]),
+        await bindTaskGateQueries(taskMembershipSubquery)(db).visibleTaskIds(
+          { userId, canReadAllTasks: false },
+          [taskId, 'missing'],
+        ),
       ).toEqual(new Set([taskId]))
     }
     expect(await facts.taskAudience(taskId, 'missing-member')).toEqual({
@@ -117,10 +118,10 @@ describeEachProvider('RFC-395 II-b O2 owner adapters', (harness) => {
     })
     expect(await facts.taskAudience('missing-task', owner)).toBeNull()
     expect(
-      await createTaskGateQueries(db).visibleTaskIds({ userId: owner, canReadAllTasks: true }, [
-        taskId,
-        'missing',
-      ]),
+      await bindTaskGateQueries(taskMembershipSubquery)(db).visibleTaskIds(
+        { userId: owner, canReadAllTasks: true },
+        [taskId, 'missing'],
+      ),
     ).toEqual(new Set([taskId]))
   })
 
@@ -128,7 +129,7 @@ describeEachProvider('RFC-395 II-b O2 owner adapters', (harness) => {
     let calls = 0
     const store = new DrizzleRealtimeStore(
       harness.db,
-      composeRealtimeTaskFacts(harness.db),
+      composeRealtimeTaskFacts(harness.db, hasMembership),
       {
         async find() {
           calls++

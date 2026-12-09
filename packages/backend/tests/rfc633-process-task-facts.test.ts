@@ -40,6 +40,7 @@ import {
   type TaskFixtureSpec,
 } from './helpers/model'
 import { taskChildrenFixture } from './helpers/model/taskChildren'
+import { processTaskMembership, taskMembershipSubquery } from './helpers/taskMembershipFacts'
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
@@ -52,7 +53,8 @@ const HOST = TASK_DEFINITION_HOSTS['digital-employee'].id
 const ALL: ProcessViewer = { userId: 'u-admin', canReadAll: true }
 const as = (userId: string): ProcessViewer => ({ userId, canReadAll: false })
 
-const factsOf = (db: PersistenceDb): ProcessTaskFacts => createProcessTaskFacts(db, () => NOW)
+const factsOf = (db: PersistenceDb): ProcessTaskFacts =>
+  createProcessTaskFacts(db, processTaskMembership, () => NOW)
 
 const USERS = ['u-admin', 'u-owner', 'u-peer', 'u-other', 'u-watch']
 
@@ -339,7 +341,12 @@ describeEachProvider('RFC-633 process task facts for the statistics projection',
       // Whoever the rows name may read the task, and nobody else may: the rule's own answer.
       const named = new Set(rows.map((row) => `${row.unitId}|${row.userId}`))
       for (const userId of USERS) {
-        const readable = await visibleTaskIdsFor(db, { userId, canReadAllTasks: false }, tasks)
+        const readable = await visibleTaskIdsFor(
+          db,
+          taskMembershipSubquery,
+          { userId, canReadAllTasks: false },
+          tasks,
+        )
         for (const taskId of tasks)
           expect([taskId, userId, named.has(`${taskId}|${userId}`)]).toEqual([
             taskId,

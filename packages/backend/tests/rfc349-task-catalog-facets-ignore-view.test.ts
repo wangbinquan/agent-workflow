@@ -35,6 +35,7 @@ import { createTaskExecutionCatalogSourceFactory } from '@/modules/task-executio
 import { createDatabaseTaskListPage } from '@/modules/task-execution/infrastructure/taskListPage'
 import { ValidationError } from '@/platform/errors/domainErrors'
 import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 
 type Db = PersistenceDb
 
@@ -67,7 +68,12 @@ const FIXTURE: ReadonlyArray<{ status: TaskStatus; alerts?: number }> = [
 async function catalogSource(db: Db): Promise<TaskCatalogSource> {
   await seed(db)
   return createTaskExecutionCatalogSourceFactory(
-    createDatabaseTaskListPage(db, composeOwnerIdentityQueries(db), workflowNameExpression),
+    createDatabaseTaskListPage(
+      db,
+      composeOwnerIdentityQueries(db),
+      workflowNameExpression,
+      taskMembershipSubquery,
+    ),
   ).create('workflow')
 }
 

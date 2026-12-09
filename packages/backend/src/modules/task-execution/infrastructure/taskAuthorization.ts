@@ -1,9 +1,14 @@
 import { tablesOf } from '@/platform/persistence/sessionTables'
-// RFC-359 W1-T2c —— 任务成员/可见性判定的**一份**实现，两个引擎共用。
+// RFC-359 W1-T2c —— 任务可见性判定的**一份**实现，两个引擎共用。
 //
 // 此前 `sqliteTaskAuthorization.ts`（同步 DbTxSync 孪生）与 `postgresqlTaskAuthorization.ts`
 // 各一份，查询逐字相同。PostgreSQL 那份由本文件替代；SQLite 的同步孪生在其余 dbTxSync
 // 调用方迁完前保留（W4 pair-deletion）。
+//
+// RFC-676（RFC-294 S17 收门）：成员行归 collaboration。本文件保留可见性规则（`owner = 我 OR 成员`、
+// `tasks:read:all` 放行）并声明成员事实的类型；成员子查询与成员行读由 collaboration 构造、bootstrap
+// 交入各读模型工厂（`collaboration/infrastructure/taskMembershipSubquery.ts`）——本文件不点名成员表。
+// 「能否行动」（此前的 `canActOnTask`）只有 collaboration 的评审在问，改由它自己的 `hasActingMembership` 回答。
 
 import { chunkedAll } from '@/platform/persistence/sqlChunk'
 import {
@@ -20,7 +25,6 @@ import {
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
 import type {
   AsyncTaskAuthorizationParticipantInTx,
-  TaskActingMembershipInput,
   TaskAuthorizationLookupInput,
   TaskAuthorizationQueries,
   VisibleTaskIdsInput,
@@ -28,31 +32,16 @@ import type {
 
 type TaskAuthorizationReader = Pick<PersistenceDb, 'select'>
 
-async function canActOnTask(
-  db: TaskAuthorizationReader,
-  input: TaskActingMembershipInput,
-): Promise<boolean> {
-  const { taskCollaborators } = tablesOf(db)
-  const rows = await db
-    .select({ role: taskCollaborators.role })
-    .from(taskCollaborators)
-    .where(
-      and(eq(taskCollaborators.taskId, input.taskId), eq(taskCollaborators.userId, input.userId)),
-    )
-  return rows.some((row) => row.role === 'owner' || row.role === 'collaborator')
-}
-
-function bind(db: TaskAuthorizationReader) {
+function bind(db: TaskAuthorizationReader, memberTaskIds: TaskMembershipSubquery) {
   return Object.freeze({
     async canViewTask(input: TaskAuthorizationLookupInput) {
       if (input.taskId.length === 0) return false
-      return (await visibleTaskIdsFor(db, input.subject, [input.taskId])).has(input.taskId)
+      return (await visibleTaskIdsFor(db, memberTaskIds, input.subject, [input.taskId])).has(
+        input.taskId,
+      )
     },
     async visibleTaskIds(input: VisibleTaskIdsInput) {
-      return await visibleTaskIdsFor(db, input.subject, input.taskIds)
-    },
-    async canActOnTask(input: TaskActingMembershipInput) {
-      return await canActOnTask(db, input)
+      return await visibleTaskIdsFor(db, memberTaskIds, input.subject, input.taskIds)
     },
   })
 }
@@ -60,12 +49,18 @@ function bind(db: TaskAuthorizationReader) {
 /** 绑定到调用方已经开好的事务（两个引擎同一份判定）。 */
 export function createTaskAuthorizationParticipantInTx(
   tx: PersistenceTx,
+  /** RFC-676: collaboration's member task ids subquery (bootstrap hands it over). */
+  memberTaskIds: TaskMembershipSubquery,
 ): AsyncTaskAuthorizationParticipantInTx {
-  return bind(tx)
+  return bind(tx, memberTaskIds)
 }
 
-export function createTaskAuthorizationQueries(db: PersistenceDb): TaskAuthorizationQueries {
-  return bind(db)
+export function createTaskAuthorizationQueries(
+  db: PersistenceDb,
+  /** RFC-676: collaboration's member task ids subquery (bootstrap hands it over). */
+  memberTaskIds: TaskMembershipSubquery,
+): TaskAuthorizationQueries {
+  return bind(db, memberTaskIds)
 }
 
 /**
@@ -73,6 +68,16 @@ export function createTaskAuthorizationQueries(db: PersistenceDb): TaskAuthoriza
  * （判据只读，不关心事务边界）。
  */
 export type TaskVisibilityReader = Pick<PersistenceDb, 'select'>
+
+/**
+ * RFC-676 —— collaboration 交出的同语句片段：「该用户是成员（任意角色）的任务 id」子查询，可见性判据与列表的归属范围
+ * 把它组合成 `id IN (…)`。`userId` 可以是 `Placeholder`（概览计数的预编译模板）。实现是 collaboration 的
+ * `taskMembershipSubquery`，由 bootstrap 交给各读模型工厂（RFC-567 `WorkflowNameExpression` 同形）；两边都不点名对方的表。
+ */
+export type TaskMembershipSubquery = (
+  db: TaskVisibilityReader,
+  userId: string | Placeholder,
+) => SQLWrapper
 
 /**
  * 请求者的闭合投影。判据只认这两件事，不认整个 `Actor`。
@@ -111,19 +116,9 @@ export function defaultTaskVisibilityRowRef(db: object): TaskVisibilityRowRef {
   return { id: tasks.id, ownerUserId: tasks.ownerUserId }
 }
 
-/** 「我参与的任务 id」子查询。判据与它的分块版本共用同一份，两条路不可能漂。 */
-export function taskCollaboratorTaskIds(db: TaskVisibilityReader, userId: string | Placeholder) {
-  const { taskCollaborators } = tablesOf(db)
-  return db
-    .select({ taskId: taskCollaborators.taskId })
-    .from(taskCollaborators)
-    .where(eq(taskCollaborators.userId, userId))
-}
-
 /**
- * 给「已经 join 了 `tasks`」的查询用的可见性条件：owner 是本人，或本人在
- * `task_collaborators` 里。`canReadAllTasks` 为真时返回 `undefined`（无需收窄），
- * 可以直接交给 `and(...)`。
+ * 给「已经 join 了 `tasks`」的查询用的可见性条件：owner 是本人，或本人是任务成员（collaboration 交入的
+ * `memberTaskIds` 子查询）。`canReadAllTasks` 为真时返回 `undefined`（无需收窄），可以直接交给 `and(...)`。
  *
  * **仓里唯一的一份**。此前这条 `or(owner = me, id IN (我参与的))` 在六处逐字重复：
  * 本文件、`taskListPage/authorization.ts`、`collaborationTaskAccess.ts`、
@@ -133,14 +128,12 @@ export function taskCollaboratorTaskIds(db: TaskVisibilityReader, userId: string
  */
 export function taskVisibilityCondition(
   db: TaskVisibilityReader,
+  memberTaskIds: TaskMembershipSubquery,
   subject: TaskVisibilitySubject,
   ref: TaskVisibilityRowRef = defaultTaskVisibilityRowRef(db),
 ): SQL | undefined {
   if (subject.canReadAllTasks) return undefined
-  return or(
-    eq(ref.ownerUserId, subject.userId),
-    inArray(ref.id, taskCollaboratorTaskIds(db, subject.userId)),
-  )
+  return or(eq(ref.ownerUserId, subject.userId), inArray(ref.id, memberTaskIds(db, subject.userId)))
 }
 
 /**
@@ -156,11 +149,12 @@ export function taskVisibilityCondition(
  */
 export async function visibleTaskIdsFor(
   db: TaskVisibilityReader,
+  memberTaskIds: TaskMembershipSubquery,
   subject: TaskVisibilitySubject,
   taskIds: readonly string[],
 ): Promise<ReadonlySet<string>> {
   if (taskIds.length === 0) return new Set()
-  const visibility = taskVisibilityCondition(db, subject)
+  const visibility = taskVisibilityCondition(db, memberTaskIds, subject)
   const rows = await chunkedAll([...new Set(taskIds)], (chunk) => {
     const { tasks } = tablesOf(db)
     return db
@@ -189,16 +183,33 @@ const AUDIENCE_ROLE_ORDER: Readonly<Record<TaskAudienceRow['role'], number>> = {
   observer: 2,
 }
 
+/** RFC-676 —— 一行成员事实（任意角色），由 collaboration 读出。 */
+export interface TaskMembershipRow {
+  readonly taskId: string
+  readonly userId: string
+  readonly role: TaskAudienceRow['role']
+}
+
+/**
+ * RFC-676 —— collaboration 交出的成员行读：这些任务的全部成员行（任意角色，按 SQL 安全块分批）。实现是 collaboration 的
+ * `readTaskMemberships`，由 bootstrap 交给过程事实。
+ */
+export type TaskMembershipRowsRead = (
+  db: TaskVisibilityReader,
+  taskIds: readonly string[],
+) => Promise<readonly TaskMembershipRow[]>
+
 /**
  * RFC-633 —— `taskVisibilityCondition` 的**反面**：每个任务被判据放行的人——owner，以及
- * `task_collaborators` 里**任意角色**的一行。放在判据旁边，两条路才不会漂：判据加一种身份，
- * 这里跟着加。
+ * 成员行里**任意角色**的一行（RFC-676：成员行由 collaboration 读出、交入）。放在判据旁边，两条路才不会漂：
+ * 判据加一种身份，这里跟着加。
  *
  * 判据本身不看删除，这里也不看；不存在的任务没有行。同一 (任务, 人, 角色) 只出一次，
  * 按任务、角色（owner → collaborator → observer）、人排序。
  */
 export async function readTaskAudiences(
   db: TaskVisibilityReader,
+  memberships: TaskMembershipRowsRead,
   taskIds: readonly string[],
 ): Promise<readonly TaskAudienceRow[]> {
   const ids = [...new Set(taskIds)]
@@ -210,23 +221,14 @@ export async function readTaskAudiences(
       .from(tasks)
       .where(and(inArray(tasks.id, chunk), isNotNull(tasks.ownerUserId)))
   })
-  const memberships = await chunkedAll(ids, (chunk) => {
-    const { taskCollaborators } = tablesOf(db)
-    return db
-      .select({
-        taskId: taskCollaborators.taskId,
-        userId: taskCollaborators.userId,
-        role: taskCollaborators.role,
-      })
-      .from(taskCollaborators)
-      .where(inArray(taskCollaborators.taskId, chunk))
-  })
+  const members = await memberships(db, ids)
   const audience = new Map<string, TaskAudienceRow>()
   const admit = (row: TaskAudienceRow) =>
     audience.set(`${row.taskId}\u0000${row.userId}\u0000${row.role}`, row)
   for (const owner of owners)
     if (owner.userId !== null) admit({ taskId: owner.taskId, userId: owner.userId, role: 'owner' })
-  for (const membership of memberships) admit(membership)
+  for (const member of members)
+    admit({ taskId: member.taskId, userId: member.userId, role: member.role })
   return [...audience.values()].sort(
     (left, right) =>
       (left.taskId < right.taskId ? -1 : left.taskId > right.taskId ? 1 : 0) ||
@@ -235,8 +237,22 @@ export async function readTaskAudiences(
   )
 }
 
-export async function readRealtimeTaskAudience(db: PersistenceDb, taskId: string, userId: string) {
-  const { taskCollaborators } = tablesOf(db)
+/**
+ * RFC-676 —— collaboration 交出的单点成员判断：该用户在该任务上有没有成员行（任意角色）。实现是 collaboration 的
+ * `hasMembership`，由 bootstrap 交给实时任务事实。
+ */
+export type TaskMembershipCheck = (
+  db: PersistenceDb,
+  taskId: string,
+  userId: string,
+) => Promise<boolean>
+
+export async function readRealtimeTaskAudience(
+  db: PersistenceDb,
+  isMember: TaskMembershipCheck,
+  taskId: string,
+  userId: string,
+) {
   const { tasks } = tablesOf(db)
   const taskRows = await db
     .select({ ownerUserId: tasks.ownerUserId })
@@ -245,10 +261,5 @@ export async function readRealtimeTaskAudience(db: PersistenceDb, taskId: string
     .limit(1)
   const task = taskRows[0]
   if (task === undefined) return null
-  const memberships = await db
-    .select({ userId: taskCollaborators.userId })
-    .from(taskCollaborators)
-    .where(and(eq(taskCollaborators.taskId, taskId), eq(taskCollaborators.userId, userId)))
-    .limit(1)
-  return { ownerUserId: task.ownerUserId, member: memberships.length > 0 }
+  return { ownerUserId: task.ownerUserId, member: await isMember(db, taskId, userId) }
 }

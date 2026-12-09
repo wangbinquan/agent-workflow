@@ -442,9 +442,9 @@ test('real roots, provider reassembly, SQLite arms and PG preselection preserve 
   expect(providers).toContain('createTaskExecutionLaunchParticipant(routeLaunchDependencies)')
   expect(providers).toContain('workspace: routeWorkspace,\n    ...routeLaunchInput,')
   // RFC-486: the provider assembly builds the launch ports from the selected upload bindings.
-  // RFC-658: and the member admission ports bootstrap hands over.
+  // RFC-658: and the member admission ports bootstrap hands over; RFC-676: and Collaboration's member task ids subquery.
   expect(providers).toContain(
-    'createRootTaskLaunchPorts({\n      db,\n      configPath,\n      workspaceUploads,\n      inputFiles,\n      memberAdmission: dependencies.memberAdmission,\n    })',
+    'createRootTaskLaunchPorts({\n      db,\n      configPath,\n      workspaceUploads,\n      inputFiles,\n      memberAdmission: dependencies.memberAdmission,\n      memberTaskIds: dependencies.memberTaskIds,\n    })',
   )
   expect(providers).toContain('createRootTaskLaunchKernel(routeLaunchDependencies)')
   expect(providers).toContain('createTaskRouteLaunchOperations(routeLaunchDependencies)')

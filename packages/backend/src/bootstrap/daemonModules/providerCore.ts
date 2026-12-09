@@ -1,6 +1,7 @@
 import { composeRepositoryWorkspacePorts } from '../repositoryWorkspacePorts'
 import { createConfiguredCodeHostConnectionRows } from '@/modules/integration/composition/configuredCodeHostConnectionRows'
 import { composeRealtimeTaskFacts } from '@/modules/task-execution/composition'
+import { hasMembership } from '@/modules/collaboration/composition'
 import { composeRealtimeResourceAcl } from '@/modules/resource-catalog/composition'
 import { createMemoryScopeRows } from '@/modules/memory/composition/memoryScopeRows'
 import type { SecretBox } from '@/platform/contracts/secretBox'
@@ -224,7 +225,8 @@ export function composeDaemonProviderCore<P extends DatabaseProvider>(
     repositoryTransportCredentialRepository,
     realtime: composeRealtimeRuntimeFor({
       db: input.db,
-      taskFacts: composeRealtimeTaskFacts(input.db),
+      // RFC-676: Collaboration's membership check for the task channel's audience (collaboration owns the member rows).
+      taskFacts: composeRealtimeTaskFacts(input.db, hasMembership),
       resources: composeRealtimeResourceAcl(input.db),
       // RFC-666: memory's scope read for the memory channel (memory owns `memories`).
       memoryScopes: createMemoryScopeRows,

@@ -84,6 +84,7 @@ import { workflowNameExpression } from '@/modules/resource-catalog/infrastructur
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 import { createPostgresqlCapabilityTemplatePackageMutationOwner } from '@/modules/code-capability/composition/capabilityTemplateOperations'
+import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 
 const hosts = TASK_DEFINITION_HOSTS
 const cases: readonly StoredTaskSubject[] = [
@@ -163,7 +164,12 @@ describeEachProvider('RFC-395 II-a A2 subject readers', (harness) => {
       },
     ])
     const factory = createTaskExecutionCatalogSourceFactory(
-      createDatabaseTaskListPage(db, composeOwnerIdentityQueries(db), workflowNameExpression),
+      createDatabaseTaskListPage(
+        db,
+        composeOwnerIdentityQueries(db),
+        workflowNameExpression,
+        taskMembershipSubquery,
+      ),
     )
     const pages = await Promise.all(
       (['workflow', 'workgroup', 'agent'] as const).map((sourceId) =>
@@ -271,7 +277,12 @@ describeEachProvider('RFC-395 II-a A2 subject readers', (harness) => {
     await taskFixture(db, rows)
     const queries = bindTaskSubjectQueries(createWorkflowExecutionQueries)(db)
     const subjects = await queries.taskSubjectProjection(rows.map((row) => row.id!))
-    const summaries = await taskListSummariesProjection(db, workflowNameExpression, {})
+    const summaries = await taskListSummariesProjection(
+      db,
+      workflowNameExpression,
+      taskMembershipSubquery,
+      {},
+    )
     for (const row of rows) {
       const subject = legacySubjectOracle(row as StoredTaskSubject)
       const expected = {

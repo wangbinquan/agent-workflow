@@ -5,10 +5,8 @@ import type { NodeRunStatus } from '@agent-workflow/shared'
 import type { AnyColumn, SQL } from 'drizzle-orm'
 import type { NodeRunWorkspaceRollbackPort } from '../application/ports/nodeRunWorkspaceRollback'
 import type {
-  AsyncTaskAuthorizationParticipantInTx,
   ConsumedInputsParticipantInTx,
   HumanGatePersistenceParticipantInTx,
-  TaskAuthorizationQueries,
   TaskClarifyDirectivePersistence,
   TaskNodeStatusEventsParticipantInTx,
   HumanGateNodeRunStateParticipantInTx,
@@ -53,10 +51,6 @@ export interface TaskExecutionParticipantBindings {
   readonly createHumanGateNodeRunMintOperations: (
     db: PersistenceDb,
   ) => HumanGateNodeRunMintOperations
-  readonly createTaskAuthorizationQueries: (db: PersistenceDb) => TaskAuthorizationQueries
-  readonly createTaskAuthorizationParticipantInTx: (
-    tx: PersistenceTx,
-  ) => AsyncTaskAuthorizationParticipantInTx
   /** RFC-477: node-run workspace rollback (review rerun planning, clarify self-rollback). */
   readonly createNodeRunWorkspaceRollback: (db: PersistenceDb) => NodeRunWorkspaceRollbackPort
   /**
@@ -84,6 +78,9 @@ export interface TaskExecutionParticipantBindings {
   // RFC-483: the task scope conditions the human-gate badge read model composes into its single-statement counts
   // (RFC-359 AC-11). Task-execution implements them (the visibility condition is the one its `visibleTaskIds` uses); the
   // badge read model owns the joint projection (RFC-294 design §3.3), so neither side references the other's tables.
+  // RFC-676: the visibility condition and the task-gate reads' `visibleTaskIds` compose collaboration's member task ids
+  // subquery — bootstrap binds them with it (`bindTaskGateVisibleCondition`, `bindTaskGateQueries`); the acting member
+  // check (`canActOnTask` before) is collaboration's own `hasActingMembership`.
   readonly nodeRunStatusCondition: (
     db: PersistenceDb,
     runId: AnyColumn,

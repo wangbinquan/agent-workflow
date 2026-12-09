@@ -92,6 +92,7 @@ import { TEST_MEMBER_ADMISSION } from './memberAdmission'
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { testTaskRealtimeTopic } from './realtimeTopics'
+import { taskMembershipSubquery } from './taskMembershipFacts'
 export interface ProductionPerformanceApplicationInput {
   readonly db: PersistenceDb
   readonly appHome: string
@@ -165,6 +166,7 @@ export async function createProductionPerformanceApplication(
         db,
         composeOwnerIdentityQueries(db),
         workflowNameExpression,
+        taskMembershipSubquery,
       ),
       composeDigitalEmployeeTaskCatalogSource(digitalEmployee.runtime),
     ],
@@ -226,6 +228,7 @@ export async function createProductionPerformanceApplication(
   const workgroupTaskRoom = composeWorkgroupTaskRoom({
     db,
     taskParticipantFactory: composeWorkgroupTaskRoomTaskParticipantFactory({
+      memberTaskIds: taskMembershipSubquery,
       seedMembers: TEST_MEMBER_ADMISSION.seedMembers,
       collaboration: composeWorkgroupTaskRoomClarifyParticipantFactory(taskExecutionParticipants),
     }),

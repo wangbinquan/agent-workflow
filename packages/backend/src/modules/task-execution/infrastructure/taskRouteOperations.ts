@@ -131,7 +131,7 @@ import { sourceTerminationRevivalError } from '../domain/sourceTermination'
 import type { SchedulerRuntimeTopology } from '../application/ports/taskExecutionTopology'
 import { DrizzleBranchTraceSnapshotReader } from './branchTraceSnapshotReader'
 import { createNodeRunMintParticipantInTx } from './nodeRunMintParticipant'
-import { createTaskAuthorizationQueries } from './taskAuthorization'
+import { createTaskAuthorizationQueries, type TaskMembershipSubquery } from './taskAuthorization'
 import {
   defaultTaskListRowRef,
   taskListOwnershipScopeCondition,
@@ -242,6 +242,11 @@ export interface TaskRouteOperationsDependencies {
   readonly db: PersistenceDb
   /** RFC-567: Resource Catalog's same-statement workflow name fragment for the task list rows (handed over by bootstrap). */
   readonly workflowName: WorkflowNameExpression
+  /**
+   * RFC-676: Collaboration's same-statement member task ids subquery, for the task list's ownership scope and the multipart
+   * launch's source task visibility (handed over by bootstrap).
+   */
+  readonly memberTaskIds: TaskMembershipSubquery
   /**
    * RFC-568: Resource Catalog's workflow read factory (the workflow identity next to a task, and the live version a
    * workflow sync re-checks). A factory reference: each call passes the handle it holds.
@@ -545,10 +550,12 @@ function summaryProjection(
  */
 function visibilityCondition(
   db: PersistenceDb,
+  memberTaskIds: TaskMembershipSubquery,
   visibility: NonNullable<TaskRouteListFilters['visibility']>,
 ): SQL<unknown> {
   return taskListOwnershipScopeCondition(
     db,
+    memberTaskIds,
     defaultTaskListRowRef(db),
     visibility.actorUserId,
     visibility.scope,
@@ -603,6 +610,7 @@ type TaskListRow = {
 async function listRows(
   db: PersistenceDb,
   workflowName: WorkflowNameExpression,
+  memberTaskIds: TaskMembershipSubquery,
   filters: TaskRouteListFilters,
 ): Promise<readonly TaskListRow[]> {
   const predicates: SQL<unknown>[] = []
@@ -642,7 +650,8 @@ async function listRows(
   if (filters.topLevelOnly === true) predicates.push(isNull(tasks.parentTaskId))
   if (filters.parentTaskId !== undefined)
     predicates.push(eq(tasks.parentTaskId, filters.parentTaskId))
-  if (filters.visibility !== undefined) predicates.push(visibilityCondition(db, filters.visibility))
+  if (filters.visibility !== undefined)
+    predicates.push(visibilityCondition(db, memberTaskIds, filters.visibility))
   // 工作流名与行**同一次查询**取回（此前 PostgreSQL 侧是行一次、名字再一次批量）。
   // 列表上界 10k、首页每 10s 轮一次，少一次往返在 PG 上是实打实的；SQLite 侧本来就是这么写的。
   return await db
@@ -664,9 +673,10 @@ async function listRows(
 async function listSummaries(
   db: PersistenceDb,
   workflowName: WorkflowNameExpression,
+  memberTaskIds: TaskMembershipSubquery,
   filters: TaskRouteListFilters,
 ): Promise<readonly Readonly<{ summary: TaskSummary; ownerUserId: string | null }>[]> {
-  const rows = await listRows(db, workflowName, filters)
+  const rows = await listRows(db, workflowName, memberTaskIds, filters)
   if (rows.length === 0) return []
   const ids = rows.map((row) => row.id)
   const { lifecycleAlerts } = tablesOf(db)
@@ -740,19 +750,23 @@ function taskListFlightKey(filters: TaskRouteListFilters): string {
 export async function taskListSummariesProjection(
   db: PersistenceDb,
   workflowName: WorkflowNameExpression,
+  /** RFC-676: Collaboration's member task ids subquery (the ownership scope composes it). */
+  memberTaskIds: TaskMembershipSubquery,
   filters: TaskRouteListFilters,
 ): Promise<readonly TaskSummary[]> {
   return await taskListFlight(db)(taskListFlightKey(filters), async () =>
-    (await listSummaries(db, workflowName, filters)).map((row) => row.summary),
+    (await listSummaries(db, workflowName, memberTaskIds, filters)).map((row) => row.summary),
   )
 }
 
 /** RFC-359 AC-1（同上）—— `GET /api/tasks?include_owner=true` 的行投影，两个引擎共用一份。 */
-/** RFC-567: the list projections also take Resource Catalog's workflow name fragment. */
+/** RFC-567: the list projections also take Resource Catalog's workflow name fragment (RFC-676: and Collaboration's member
+ * task ids subquery). */
 type TaskListItemsDependencies = Readonly<{
   db: PersistenceDb
   owners: OwnerIdentityQueries
   workflowName: WorkflowNameExpression
+  memberTaskIds: TaskMembershipSubquery
 }>
 
 export async function taskListItemsProjection(
@@ -766,7 +780,12 @@ export async function listItems(
   dependencies: TaskListItemsDependencies,
   filters: TaskRouteListFilters,
 ): Promise<readonly TaskListItem[]> {
-  const rows = await listSummaries(dependencies.db, dependencies.workflowName, filters)
+  const rows = await listSummaries(
+    dependencies.db,
+    dependencies.workflowName,
+    dependencies.memberTaskIds,
+    filters,
+  )
   if (rows.length === 0) return []
   const ownerIds = rows.map((row) => row.ownerUserId)
   const owners = await dependencies.owners.loadOwnerIdentities(ownerIds)
@@ -774,7 +793,9 @@ export async function listItems(
   const { tasks } = tablesOf(dependencies.db)
   const childPredicates: SQL<unknown>[] = [inArray(tasks.parentTaskId, parentIds)]
   if (filters.visibility !== undefined) {
-    childPredicates.push(visibilityCondition(dependencies.db, filters.visibility))
+    childPredicates.push(
+      visibilityCondition(dependencies.db, dependencies.memberTaskIds, filters.visibility),
+    )
   }
   if (filters.catalogVisibility !== undefined) {
     childPredicates.push(eq(tasks.catalogVisibility, filters.catalogVisibility))
@@ -892,6 +913,8 @@ function workflowLaunchSnapshot(snapshots: readonly FrozenTaskExecutionResourceS
  */
 export interface TaskRouteMultipartLaunchDependencies {
   readonly db: PersistenceDb
+  /** RFC-676: Collaboration's member task ids subquery (the source task's visibility composes it). */
+  readonly memberTaskIds: TaskMembershipSubquery
   readonly launches: TaskExecutionLaunchParticipant
   readonly resourceAuthorityFor: (actor: Actor) => TaskExecutionResourceAuthority
 }
@@ -931,7 +954,10 @@ export async function launchMultipartTask(
     })
   }
   if (task.data.sourceTaskId !== undefined) {
-    const visible = await createTaskAuthorizationQueries(dependencies.db).canViewTask({
+    const visible = await createTaskAuthorizationQueries(
+      dependencies.db,
+      dependencies.memberTaskIds,
+    ).canViewTask({
       subject: {
         userId: actor.user.id,
         canReadAllTasks: actor.permissions.has('tasks:read:all'),
@@ -2594,13 +2620,19 @@ export function createTaskRouteOperations(
     archivedEvents: dependencies.archivedEvents,
     // 列表三件：筛选 / 倒序 / 告警数 / owner 身份 / 子任务数由 `rfc359-w7` 的 A1–A5 对拍锁住。
     list: (filters) =>
-      taskListSummariesProjection(dependencies.db, dependencies.workflowName, filters),
+      taskListSummariesProjection(
+        dependencies.db,
+        dependencies.workflowName,
+        dependencies.memberTaskIds,
+        filters,
+      ),
     listItems: (filters) =>
       listItems(
         {
           db: dependencies.db,
           owners: dependencies.owners,
           workflowName: dependencies.workflowName,
+          memberTaskIds: dependencies.memberTaskIds,
         },
         filters,
       ),
@@ -2654,6 +2686,7 @@ export function createTaskRouteOperations(
           launchMultipartTask(
             {
               db: dependencies.db,
+              memberTaskIds: dependencies.memberTaskIds,
               launches: dependencies.launches,
               resourceAuthorityFor: dependencies.resourceAuthorityFor,
             },

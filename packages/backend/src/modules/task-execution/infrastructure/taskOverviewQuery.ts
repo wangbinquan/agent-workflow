@@ -7,14 +7,18 @@ import { and, count, eq, gte, inArray, isNull, sql, type SQL } from 'drizzle-orm
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { OverviewTasks } from '@agent-workflow/shared'
 import type { TaskOverviewQuery } from '../application/ports/taskOverviewQuery'
-import { taskVisibilityCondition } from './taskAuthorization'
+import { taskVisibilityCondition, type TaskMembershipSubquery } from './taskAuthorization'
 
-function createCountTemplates(db: PersistenceDb, canReadAll: boolean) {
+function createCountTemplates(
+  db: PersistenceDb,
+  memberTaskIds: TaskMembershipSubquery,
+  canReadAll: boolean,
+) {
   // RFC-359 W57：判据走 `taskAuthorization.ts` 的唯一一份。这里的请求者 id 是**预编译占位符**
   // （模板只编译一次，每次调用换绑定值），共享片段的 subject 因此接受 `Placeholder`——
   // 不放宽那一处，首页计数就只能自己再抄一份判据，而它正是「概览与列表同口径」那条
-  // oracle（RFC-190）守的东西。
-  const visibility = taskVisibilityCondition(db, {
+  // oracle（RFC-190）守的东西。RFC-676：成员子查询是 collaboration 交入的片段，同样收占位符，模板照旧只编一次。
+  const visibility = taskVisibilityCondition(db, memberTaskIds, {
     userId: sql.placeholder('overviewUserId'),
     canReadAllTasks: canReadAll,
   })
@@ -54,7 +58,11 @@ function createCountTemplates(db: PersistenceDb, canReadAll: boolean) {
 
 type CountTemplates = ReturnType<typeof createCountTemplates>
 
-export function createTaskOverviewQuery(db: PersistenceDb): TaskOverviewQuery {
+export function createTaskOverviewQuery(
+  db: PersistenceDb,
+  /** RFC-676: collaboration's member task ids subquery (bootstrap hands it over). */
+  memberTaskIds: TaskMembershipSubquery,
+): TaskOverviewQuery {
   let all: CountTemplates | undefined
   let filtered: CountTemplates | undefined
   return Object.freeze({
@@ -65,8 +73,8 @@ export function createTaskOverviewQuery(db: PersistenceDb): TaskOverviewQuery {
       }
 
       const templates = canReadAll
-        ? (all ??= createCountTemplates(db, true))
-        : (filtered ??= createCountTemplates(db, false))
+        ? (all ??= createCountTemplates(db, memberTaskIds, true))
+        : (filtered ??= createCountTemplates(db, memberTaskIds, false))
       const parameters = { overviewUserId: input.actor.user.id, overviewSince: input.since }
       const countWhere = async (
         query: CountTemplates['single'],

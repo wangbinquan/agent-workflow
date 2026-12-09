@@ -78,9 +78,9 @@ const TABLE_IDS = Object.fromEntries(
 // RFC-666 (S17 batch 10) deleted eight (the single crossings: runtime tests, memory scope, plugin path, runtimes, fusion skills).
 // RFC-667 (S17 batch 11) deleted seven (the ACL roster: other contexts' tables answered by their owners).
 // RFC-674 (S15 batch 1) deleted one (task membership's account reads go through identity-access).
+// RFC-676 (S17 exit gate) deleted one (the task visibility rule composes collaboration's member task ids subquery).
 const INITIAL_DEBT = new Set([
   '195f8a41dbf3375db9a71406fb9db3ef18b3f746b45c4ed416047dd980da0433',
-  '1e559430882501d057b27c70e83a467ab5552e433462fbd9771333e4130ae895',
   '20f86fd7306be6323937fd123e9c8cd4c5f14e9ee713cd0c5f155d4b10c58b09',
   '36e86b3c39a89ab6ef81b9d76511918b50947fbc06d4e7a8efb744a606afc385',
   '5c51a5e6464fddbc3b62e7af363d15982f7402ad1eca84fbd0f1ace31fe34149',
@@ -121,16 +121,12 @@ const snapshotKeys = (entries: readonly OwnershipDebt[]): string[] =>
 
 /**
  * RFC-661 (RFC-294 S19; review-2026-12-06 F31): the successors still open for the two ledgers (RFC-654 design appendix A
- * batch 12, W4-E8, S15 and the S17 exit gate; RFC-664 closed batch 8, RFC-665 batch 9, RFC-666 batch 10, RFC-667 batch 11). Each entry's `removeWhen` starts with exactly one of them; each is named
+ * batch 12, W4-E8 and S15; RFC-664 closed batch 8, RFC-665 batch 9, RFC-666 batch 10, RFC-667 batch 11, RFC-676 the S17
+ * exit gate). Each entry's `removeWhen` starts with exactly one of them; each is named
  * by at least one entry, so the change that clears a successor's last entry deletes it here, and a closed successor
  * (`RFC-395 T11`, an S17 batch already done) can no longer be named.
  */
-const OPEN_SUCCESSORS = [
-  'RFC-294 S17 第 12 批',
-  'RFC-294 S17 收门',
-  'RFC-294 W4-E8',
-  'RFC-294 S15',
-] as const
+const OPEN_SUCCESSORS = ['RFC-294 S17 第 12 批', 'RFC-294 W4-E8', 'RFC-294 S15'] as const
 
 /**
  * 有 offered 边仍须记账的被重塑表站点（RFC-395 II-a 集中验证发现）：
@@ -275,6 +271,14 @@ describe('RFC-395 II-a A7 / RFC-317 T41 · R5 —— 一张表只属于一个 bo
     // RFC-666 cleared batch 10's last entry and closed it; RFC-667 batch 11's.
     expect(probe('RFC-294 S17 第 10 批（单条跨越）')).toEqual(['probe'])
     expect(probe('RFC-294 S17 第 11 批（ACL 名册）')).toEqual(['probe'])
+    // RFC-676 cleared the S17 exit gate's only entry and closed it (no read-model registry: the owner hands over the
+    // same-statement fragment through composition).
+    expect(
+      probe(
+        'RFC-294 S17 收门（读模型登记）：把 taskAuthorization 的可见性子查询登记为读模型（门先加登记机制与负对照）后移出账本。',
+      ),
+    ).toEqual(['probe'])
+    expect(probe('RFC-294 S17 收门')).toEqual(['probe'])
     expect(probe('RFC-294 S17 第 1 批')).toEqual(['probe'])
     expect(probe('RFC-294 S17 第 100 批')).toEqual(['probe'])
     expect(probe('RFC-294 S17 第 12 批（工作组任务房）')).toEqual([])

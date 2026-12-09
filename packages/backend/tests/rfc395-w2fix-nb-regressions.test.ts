@@ -57,6 +57,7 @@ import {
 import { taskKnowledgeQueriesFor } from './helpers/taskKnowledge'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { createReviewFeedbackSourceQueries } from '@/modules/collaboration/composition'
+import { processTaskMembership } from './helpers/taskMembershipFacts'
 
 const frame = { containerRunId: null, iteration: 0 }
 const log = createLogger('rfc395-w2fix-nb-test')
@@ -550,7 +551,7 @@ describeEachProvider('RFC-395 N-b wave-2 functional regressions', (h) => {
     // and their `attempts()` are gone). The run without an identity is still one of them, on its
     // node, in mint order before its sibling.
     expect(
-      (await createProcessTaskFacts(h.db).nodeRuns(['t'])).map((row) => [
+      (await createProcessTaskFacts(h.db, processTaskMembership).nodeRuns(['t'])).map((row) => [
         row.nodeRunId,
         row.nodeId,
         row.status,
@@ -561,7 +562,9 @@ describeEachProvider('RFC-395 N-b wave-2 functional regressions', (h) => {
     ])
     // The execution number the call tables show comes from the node-run history, so the run
     // converted from epoch 1 keeps the retry index it was recorded with (execution 8, not 1).
-    expect((await createProcessTaskFacts(h.db).attempts(['t']))[0]).toMatchObject({
+    expect(
+      (await createProcessTaskFacts(h.db, processTaskMembership).attempts(['t']))[0],
+    ).toMatchObject({
       nodeRunId: 'z-first',
       nodeId: 'agent',
       retryIndex: 7,

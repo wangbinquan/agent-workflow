@@ -19,6 +19,7 @@ import {
 import { describeEachProvider } from './helpers/eachProvider'
 import { computeForestBackfill } from './helpers/taskForestBackfill'
 import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 
 interface SeedTask {
   id: string
@@ -117,6 +118,7 @@ function catalog(db: PersistenceDb) {
     db,
     composeOwnerIdentityQueries(db),
     workflowNameExpression,
+    taskMembershipSubquery,
   )
   const viewer = taskListViewerOf(
     buildActor({

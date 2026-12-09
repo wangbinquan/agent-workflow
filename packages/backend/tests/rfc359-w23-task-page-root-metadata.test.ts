@@ -26,6 +26,7 @@ import { describeEachProvider, type ProviderHarness } from './helpers/eachProvid
 import { persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { renumberSqlParameters, sqlParameterCount } from './helpers/rfc615TaskPrefixOracle'
+import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 
 const VIEWER: TaskListViewer = { userId: 'w21-owner', canReadAllTasks: true }
 const OPTIONS = { catalogVisibility: 'public' } as const
@@ -262,6 +263,7 @@ async function compareSql(
   const query = fastFilteredRootQuery(
     db,
     workflowNameExpression,
+    taskMembershipSubquery,
     VIEWER,
     parseTaskOperationsQuery(VIEWER, raw, OPTIONS),
     OPTIONS.catalogVisibility,
@@ -307,6 +309,7 @@ describeEachProvider('RFC-359 W23 selected-family root metadata', (harness) => {
       harness.db,
       composeOwnerIdentityQueries(harness.db),
       workflowNameExpression,
+      taskMembershipSubquery,
     )
     const cases: readonly TaskOperationsRawQuery[] = [
       { subject: 'workflow', limit: '1' },
@@ -417,6 +420,7 @@ test('the actual PG client compiles the old/new page and EXPLAIN forms with iden
       const query = fastFilteredRootQuery(
         db,
         workflowNameExpression,
+        taskMembershipSubquery,
         VIEWER,
         { ...parsed, cursor },
         OPTIONS.catalogVisibility,

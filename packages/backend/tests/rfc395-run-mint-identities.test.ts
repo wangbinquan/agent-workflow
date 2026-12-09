@@ -30,6 +30,7 @@ import {
   createFileNodeRunPromptContent,
 } from '@/modules/task-execution/composition/nodeRunPrompts'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { processTaskMembership } from './helpers/taskMembershipFacts'
 
 const nodeSlot: RunSlot = {
   kind: 'node',
@@ -368,14 +369,16 @@ describeEachProvider('RFC-395 target run mint identities', (h) => {
     ])
     // RFC-630: run observation reads node runs through the process facts; the run without an
     // identity is one of them, on its node (the call tables number it by mint order, from 1).
-    expect(await createProcessTaskFacts(h.db).nodeRuns(['t'])).toMatchObject([
-      {
-        nodeRunId: 'unknown',
-        nodeId: 'worker',
-        status: 'failed',
-        failureCode: 'historical-failure',
-      },
-    ])
+    expect(await createProcessTaskFacts(h.db, processTaskMembership).nodeRuns(['t'])).toMatchObject(
+      [
+        {
+          nodeRunId: 'unknown',
+          nodeId: 'worker',
+          status: 'failed',
+          failureCode: 'historical-failure',
+        },
+      ],
+    )
     expect(
       await loadTaskFailureCodes(h.db, [{ id: 't', status: 'failed', failedNodeId: 'worker' }]),
     ).toEqual(new Map([['t', 'historical-failure']]))

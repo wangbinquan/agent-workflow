@@ -8,8 +8,6 @@ import {
   createHumanGateNodeRunMintParticipantInTx,
   createHumanGateTaskTransitionParticipantInTx,
   createHumanGateNodeRunMintOperations,
-  createTaskAuthorizationQueries,
-  createTaskAuthorizationParticipantInTx,
   createNodeRunWorkspaceRollback,
   createHumanGatePersistenceParticipantInTx,
   createConsumedInputsParticipantInTx,
@@ -17,17 +15,19 @@ import {
   bindTaskSubjectQueries,
   createRunSelectionReader,
   createNodeRunQueries,
-  createTaskGateQueries,
+  bindTaskGateQueries,
   createNodeOutputQueries,
   nodeRunStatusCondition,
   bindTaskGateOpenCondition,
-  taskGateVisibleCondition,
+  bindTaskGateVisibleCondition,
   neverPruneTerminalWorkspaces,
 } from '@/modules/task-execution/composition'
 import {
   createWorkflowExecutionQueries,
   workflowNameExpression,
 } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+// RFC-676: Collaboration's member task ids subquery, as bootstrap binds the task-gate reads and the visible condition.
+import { taskMembershipSubquery } from './taskMembershipFacts'
 // RFC-592: the review gate's workspace rollback (the bootstrap binds the same function).
 import { rollbackToSnapshot } from '@/modules/source-control/infrastructure/local/gitRepository'
 
@@ -43,8 +43,6 @@ export const taskExecutionParticipants: TaskExecutionParticipantBindings = Objec
   createHumanGateNodeRunMintParticipantInTx,
   createHumanGateTaskTransitionParticipantInTx,
   createHumanGateNodeRunMintOperations,
-  createTaskAuthorizationQueries,
-  createTaskAuthorizationParticipantInTx,
   createNodeRunWorkspaceRollback,
   rollbackWorkspaceToSnapshot: rollbackToSnapshot,
   createHumanGatePersistenceParticipantInTx,
@@ -54,10 +52,11 @@ export const taskExecutionParticipants: TaskExecutionParticipantBindings = Objec
   createTaskSubjectQueries: bindTaskSubjectQueries(createWorkflowExecutionQueries),
   createRunSelectionReader,
   createNodeRunQueries,
-  createTaskGateQueries,
+  // RFC-676: bound with Collaboration's member task ids subquery, as bootstrap's cross-context closure does.
+  createTaskGateQueries: bindTaskGateQueries(taskMembershipSubquery),
   createNodeOutputQueries,
   nodeRunStatusCondition,
   // RFC-567: bound with Resource Catalog's workflow name fragment, as bootstrap's cross-context closure does.
   taskGateOpenCondition: bindTaskGateOpenCondition(workflowNameExpression),
-  taskGateVisibleCondition,
+  taskGateVisibleCondition: bindTaskGateVisibleCondition(taskMembershipSubquery),
 })

@@ -215,11 +215,12 @@ describe('RFC-657 — the owners are bound into the consumers', () => {
   test('bootstrap hands the owners’ implementations, built on the root db', () => {
     const memory = read(`${SRC}bootstrap/daemonModules/memory.ts`)
     expect(memory).toMatch(
-      /import \{\s*createClarifyAnswerQueries,\s*createReviewFeedbackSourceQueries,\s*\} from '@\/modules\/collaboration\/composition'/,
+      // RFC-676: memory's assembly also binds the task-gate reads with Collaboration's member task ids subquery.
+      /import \{\s*createClarifyAnswerQueries,\s*createReviewFeedbackSourceQueries,\s*taskMembershipSubquery,\s*\} from '@\/modules\/collaboration\/composition'/,
     )
     // Anchored between its neighbours, so the record cannot be swapped for a stand-in behind the real call text.
     expect(memory).toMatch(
-      /createTaskGateQueries,\s*\}\),\s*\/\/ RFC-657: [^\n]*\n\s*reviewFeedbackSources: createReviewFeedbackSourceQueries\(input\.db\),\n\s*taskNodeRuns,\n/,
+      /createTaskGateQueries: bindTaskGateQueries\(taskMembershipSubquery\),\s*\}\),\s*\/\/ RFC-657: [^\n]*\n\s*reviewFeedbackSources: createReviewFeedbackSourceQueries\(input\.db\),\n\s*taskNodeRuns,\n/,
     )
     expect(memory).toMatch(/\| 'clarifyAnswers'\n\s*\| 'reviewFeedbackSources'\n/)
     const integration = read(`${SRC}bootstrap/daemonModules/integration.ts`)

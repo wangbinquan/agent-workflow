@@ -1,6 +1,6 @@
 # RFC-676 任务可见性的成员子查询由 collaboration 交出（RFC-294 S17 收门）
 
-- **状态**：In Progress（2026-12-09：设计门已过、按其定稿；实现与用例已写完，集中验证中）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，
+- **状态**：In Progress（2026-12-09：设计门已过、按其定稿；集中验证与实现门已过，等 exact SHA 的 CI）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，
   取舍由本会话裁定（design §0），可推翻；设计门与实现门由本会话派生的只读 subagent 执行，只审功能。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) plan §3 S17（跨 context 表访问清偿）的“收门”条目。
 
@@ -12,7 +12,7 @@
   （`canActOnTask`、`readTaskAudiences`、`readRealtimeTaskAudience`）。
 - 计划原想为这类联合投影设一套“读模型登记”。调研结论：表归属门只按文件是否点名他域的表判定（schema 符号与 SQL 文本，`tests/architecture/tableOwnership.ts`）、
   不追生成的 SQL；仓内已有三次“owner 交出同语句片段、消费方读模型在装配期组合”的先例（RFC-483 门的条件、RFC-565 非终态任务存在、RFC-567 工作流名表达式），
-  都没进账本也没设登记。其余 16 条都是只读写单一 owner 表的语句（无跨 owner 的联合投影），各有后继（S17 第 12 批 11 条、W4-E8 4 条、S15 2 条），不需要登记。
+  都没进账本也没设登记。其余 16 条都是只读写单一 owner 表的语句（无跨 owner 的联合投影），各有后继（S17 第 12 批 10 条、W4-E8 4 条、S15 2 条），不需要登记。
 
 - **collaboration 交出成员事实**：成员子查询（“该用户是成员的任务 id”，同语句片段）与成员行的分块读由 collaboration 的
   `infrastructure/taskMembershipSubquery.ts` 构造（逐字搬自 `taskAuthorization.ts:115-121`、`:213-223`），单点成员判断用其已有的 `hasMembership`；

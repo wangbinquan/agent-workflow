@@ -27,6 +27,7 @@ import {
 } from '@/modules/task-execution/infrastructure/taskListPage/authorization'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from '../tests/helpers/eachProvider'
+import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 
 type Db = PersistenceDb
 
@@ -115,6 +116,7 @@ describeEachProvider('RFC-357 列表页授权的三态语义（双引擎）', (h
       db,
       taskListVisibilityCondition(
         db,
+        taskMembershipSubquery,
         defaultTaskListRowRef(db),
         taskListViewerOf(actor('root', 'admin')),
       ),
@@ -124,14 +126,24 @@ describeEachProvider('RFC-357 列表页授权的三态语义（双引擎）', (h
     // alice 是三行的协作者，所以可见性这一档把三行都收进来——包括无主那行。
     const alice = await idsWhere(
       db,
-      taskListVisibilityCondition(db, defaultTaskListRowRef(db), taskListViewerOf(actor('alice'))),
+      taskListVisibilityCondition(
+        db,
+        taskMembershipSubquery,
+        defaultTaskListRowRef(db),
+        taskListViewerOf(actor('alice')),
+      ),
     )
     expect(alice).toEqual(['owned-by-alice', 'owned-by-bob', 'ownerless'])
 
     // 与任何一行都无关的第三人什么都看不到。
     const carol = await idsWhere(
       db,
-      taskListVisibilityCondition(db, defaultTaskListRowRef(db), taskListViewerOf(actor('carol'))),
+      taskListVisibilityCondition(
+        db,
+        taskMembershipSubquery,
+        defaultTaskListRowRef(db),
+        taskListViewerOf(actor('carol')),
+      ),
     )
     expect(carol).toEqual([])
   })
@@ -142,7 +154,13 @@ describeEachProvider('RFC-357 列表页授权的三态语义（双引擎）', (h
 
     const shared = await idsWhere(
       db,
-      taskListOwnershipScopeCondition(db, defaultTaskListRowRef(db), 'alice', 'shared'),
+      taskListOwnershipScopeCondition(
+        db,
+        taskMembershipSubquery,
+        defaultTaskListRowRef(db),
+        'alice',
+        'shared',
+      ),
     )
     // 「共享给我」= 我是协作者且我不是属主。bob 的那行显然算；**无主那行也算**——
     // 少了 `isNull(...)` 这一支它会因为 `NULL <> 'alice'` 求值成 NULL 而消失。
@@ -156,13 +174,25 @@ describeEachProvider('RFC-357 列表页授权的三态语义（双引擎）', (h
 
     const mine = await idsWhere(
       db,
-      taskListOwnershipScopeCondition(db, defaultTaskListRowRef(db), 'alice', 'mine'),
+      taskListOwnershipScopeCondition(
+        db,
+        taskMembershipSubquery,
+        defaultTaskListRowRef(db),
+        'alice',
+        'mine',
+      ),
     )
     expect(mine).toEqual(['owned-by-alice', 'owned-by-bob', 'ownerless'])
 
     const all = await idsWhere(
       db,
-      taskListOwnershipScopeCondition(db, defaultTaskListRowRef(db), 'alice', 'all'),
+      taskListOwnershipScopeCondition(
+        db,
+        taskMembershipSubquery,
+        defaultTaskListRowRef(db),
+        'alice',
+        'all',
+      ),
     )
     expect(all).toEqual(['owned-by-alice', 'owned-by-bob', 'ownerless'])
 
@@ -170,7 +200,13 @@ describeEachProvider('RFC-357 列表页授权的三态语义（双引擎）', (h
     // 他的 mine 只有自己那行。
     const bobMine = await idsWhere(
       db,
-      taskListOwnershipScopeCondition(db, defaultTaskListRowRef(db), 'bob', 'mine'),
+      taskListOwnershipScopeCondition(
+        db,
+        taskMembershipSubquery,
+        defaultTaskListRowRef(db),
+        'bob',
+        'mine',
+      ),
     )
     expect(bobMine).toEqual(['owned-by-bob'])
   })
@@ -182,8 +218,19 @@ describeEachProvider('RFC-357 列表页授权的三态语义（双引擎）', (h
     const composed = await idsWhere(
       db,
       and(
-        taskListVisibilityCondition(db, defaultTaskListRowRef(db), taskListViewerOf(alice)),
-        taskListOwnershipScopeCondition(db, defaultTaskListRowRef(db), alice.user.id, 'shared'),
+        taskListVisibilityCondition(
+          db,
+          taskMembershipSubquery,
+          defaultTaskListRowRef(db),
+          taskListViewerOf(alice),
+        ),
+        taskListOwnershipScopeCondition(
+          db,
+          taskMembershipSubquery,
+          defaultTaskListRowRef(db),
+          alice.user.id,
+          'shared',
+        ),
       ),
     )
     expect(composed).toEqual(['owned-by-bob', 'ownerless'])

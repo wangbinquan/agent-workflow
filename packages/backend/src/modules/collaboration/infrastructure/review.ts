@@ -187,6 +187,8 @@ import {
 } from './collaborationCommittedEvents'
 import { DatabaseCommittedReviewArtifactReader } from './committedReviewArtifactReader'
 import { collaborationFactsChangedAfterCommit } from './collaborationFactChanges'
+// RFC-676: the acting member check reads collaboration's own member rows (it was task-execution's `canActOnTask`).
+import { hasActingMembership } from './taskMembershipStore'
 import {
   DatabaseHumanGateOperationJournal,
   type HumanGateOperationJournal,
@@ -3081,12 +3083,7 @@ async function submitReviewDecisionUnlocked(
   const targetSelfStatus: NodeRunStatus =
     returnDecision || policy.rerun === undefined ? 'done' : 'pending'
   const memberBefore =
-    args.actor === undefined
-      ? false
-      : await args.taskExecutionParticipants.createTaskAuthorizationQueries(db).canActOnTask({
-          taskId: run.taskId,
-          userId: args.actor.user.id,
-        })
+    args.actor === undefined ? false : await hasActingMembership(db, run.taskId, args.actor.user.id)
   assertDecisionAdmissible(args, run, taskRow, memberBefore, targetSelfStatus)
 
   // RFC-079: a multi-document round has N pending doc_versions (one per list
@@ -3346,12 +3343,7 @@ async function submitReviewDecisionUnlocked(
     const memberNow =
       args.actor === undefined
         ? false
-        : await args.taskExecutionParticipants
-            .createTaskAuthorizationParticipantInTx(tx)
-            .canActOnTask({
-              taskId: run.taskId,
-              userId: args.actor.user.id,
-            })
+        : await hasActingMembership(tx, run.taskId, args.actor.user.id)
     const freshRole = assertDecisionAdmissible(args, liveRun, liveTask, memberNow, targetSelfStatus)
     // The role written to every row of this decision: the one just re-resolved
     // when an actor is known, the caller's snapshot otherwise (internal paths).

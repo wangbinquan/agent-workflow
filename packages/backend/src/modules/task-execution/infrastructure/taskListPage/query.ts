@@ -19,6 +19,7 @@ import {
   taskWorkflowNameSql,
   type WorkflowNameExpression,
 } from '../taskRepositorySql'
+import type { TaskMembershipSubquery } from '../taskAuthorization'
 
 import {
   taskListOwnershipScopeCondition,
@@ -214,12 +215,15 @@ export function projectedRows(limit: number, cursor: TaskPageCursorV1 | undefine
 export function rootQuery(
   db: TaskListPageDb,
   workflowName: WorkflowNameExpression,
+  /** RFC-676: collaboration's member task ids subquery (the visibility rule and the ownership scope compose it). */
+  memberTaskIds: TaskMembershipSubquery,
   viewer: TaskListViewer,
   parsed: ParsedTaskOperationsQuery,
   catalogVisibility?: TaskCatalogVisibility,
 ): SQL {
   const auth = taskListVisibilityCondition(
     db,
+    memberTaskIds,
     { id: sql.raw('t.id'), ownerUserId: sql.raw('t.owner_user_id') },
     viewer,
   )
@@ -231,7 +235,7 @@ export function rootQuery(
     db,
     workflowName,
     authorizedIds,
-    nonViewCondition(db, workflowName, viewer, parsed.filters),
+    nonViewCondition(db, workflowName, memberTaskIds, viewer, parsed.filters),
     viewCondition(parsed.filters.view),
     parsed.filters.q !== undefined,
   )
@@ -275,12 +279,15 @@ export function rootQuery(
 export function childQuery(
   db: TaskListPageDb,
   workflowName: WorkflowNameExpression,
+  /** RFC-676: collaboration's member task ids subquery (the visibility rule and the ownership scope compose it). */
+  memberTaskIds: TaskMembershipSubquery,
   viewer: TaskListViewer,
   parsed: ParsedTaskOperationsQuery & { parentId: string },
   catalogVisibility?: TaskCatalogVisibility,
 ): SQL {
   const auth = taskListVisibilityCondition(
     db,
+    memberTaskIds,
     { id: sql.raw('t.id'), ownerUserId: sql.raw('t.owner_user_id') },
     viewer,
   )
@@ -303,7 +310,7 @@ export function childQuery(
     db,
     workflowName,
     authorizedIds,
-    nonViewCondition(db, workflowName, viewer, parsed.filters),
+    nonViewCondition(db, workflowName, memberTaskIds, viewer, parsed.filters),
     viewCondition(parsed.filters.view),
     parsed.filters.q !== undefined,
   )
@@ -376,22 +383,27 @@ function openAlertTasksJoin(): SQL {
 export function fastDefaultRootQuery(
   db: TaskListPageDb,
   workflowName: WorkflowNameExpression,
+  /** RFC-676: collaboration's member task ids subquery (the visibility rule and the ownership scope compose it). */
+  memberTaskIds: TaskMembershipSubquery,
   viewer: TaskListViewer,
   parsed: ParsedTaskOperationsQuery,
 ): SQL {
   const auth = taskListVisibilityCondition(
     db,
+    memberTaskIds,
     { id: sql.raw('t.id'), ownerUserId: sql.raw('t.owner_user_id') },
     viewer,
   )
   const scope = taskListOwnershipScopeCondition(
     db,
+    memberTaskIds,
     { id: sql.raw('t.id'), ownerUserId: sql.raw('t.owner_user_id') },
     viewer.userId,
     parsed.filters.scope,
   )
   const parentAuth = taskListVisibilityCondition(
     db,
+    memberTaskIds,
     { id: sql.raw('p.id'), ownerUserId: sql.raw('p.owner_user_id') },
     viewer,
   )
@@ -447,6 +459,7 @@ export function fastDefaultRootQuery(
         SELECT COUNT(*) FROM ${taskCatalogReadSql(db, 'c')}
         WHERE c.parent_task_id = t.id AND ${taskListVisibilityCondition(
           db,
+          memberTaskIds,
           { id: sql.raw('c.id'), ownerUserId: sql.raw('c.owner_user_id') },
           viewer,
         )}
@@ -499,10 +512,12 @@ export function fastDefaultRootQuery(
       ${openAlertTasks}
       WHERE ${taskListVisibilityCondition(
         db,
+        memberTaskIds,
         { id: sql.raw('t.id'), ownerUserId: sql.raw('t.owner_user_id') },
         viewer,
       )} AND ${taskListOwnershipScopeCondition(
         db,
+        memberTaskIds,
         { id: sql.raw('t.id'), ownerUserId: sql.raw('t.owner_user_id') },
         viewer.userId,
         parsed.filters.scope,
@@ -553,6 +568,8 @@ export function canUseFilteredFastPath(viewer: TaskListViewer): boolean {
 export function fastFilteredRootQuery(
   db: TaskListPageDb,
   workflowName: WorkflowNameExpression,
+  /** RFC-676: collaboration's member task ids subquery (the visibility rule and the ownership scope compose it). */
+  memberTaskIds: TaskMembershipSubquery,
   viewer: TaskListViewer,
   parsed: ParsedTaskOperationsQuery,
   catalogVisibility?: TaskCatalogVisibility,
@@ -560,6 +577,7 @@ export function fastFilteredRootQuery(
   const authOf = (alias: string): SQL =>
     taskListVisibilityCondition(
       db,
+      memberTaskIds,
       { id: sql.raw(`${alias}.id`), ownerUserId: sql.raw(`${alias}.owner_user_id`) },
       viewer,
     )
@@ -568,7 +586,7 @@ export function fastFilteredRootQuery(
   const openAlertTasks = openAlertTasksJoin()
   // 合格集的两层：non_view 决定 facets 的分母，再叠 view 得到真正的匹配集。
   // 与旧管线共用 nonViewCondition / viewCondition，只是换了别名。
-  const nonView = nonViewCondition(db, workflowName, viewer, parsed.filters, 't')
+  const nonView = nonViewCondition(db, workflowName, memberTaskIds, viewer, parsed.filters, 't')
   const columns = taskReadColumns(db)
   const prefixTasks = taskReadSql(db, 't', {
     id: columns.id,

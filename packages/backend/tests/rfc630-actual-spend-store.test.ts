@@ -33,6 +33,7 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { taskFixture, workflowFixture, type TaskFixtureSpec } from './helpers/model'
 import { taskChildrenFixture } from './helpers/model/taskChildren'
 import { fakeProcessSources, person } from './helpers/processMetricsFakes'
+import { processTaskMembership } from './helpers/taskMembershipFacts'
 
 const MIN = 60_000
 const HOUR = 60 * MIN
@@ -264,7 +265,7 @@ async function seedWorld(db: PersistenceDb): Promise<void> {
 function compose(db: PersistenceDb) {
   const { sources } = fakeProcessSources()
   const calls = createCallPersistence(db)
-  const tasks = createProcessTaskFacts(db, () => NOW)
+  const tasks = createProcessTaskFacts(db, processTaskMembership, () => NOW)
   return {
     calls,
     tasks,

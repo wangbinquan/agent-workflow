@@ -54,6 +54,7 @@ import { taskChildrenFixture } from './helpers/model/taskChildren'
 import { withTargetMintIdentity } from './helpers/rfc395Mint'
 import { composeTestWorkgroupTaskRoom } from './helpers/workgroupTaskRoom'
 import { runWorkgroupTurns } from './helpers/workgroupTurns'
+import { processTaskMembership } from './helpers/taskMembershipFacts'
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
@@ -348,7 +349,7 @@ describeEachProvider('RFC-616 process workgroup facts', (harness) => {
       })
       // The launch facts of the task stay as frozen: the group name is not part of the edit.
       const viewer = { userId: owner.id, canReadAll: false }
-      const found = await createProcessTaskFacts(db).unit(viewer, taskId)
+      const found = await createProcessTaskFacts(db, processTaskMembership).unit(viewer, taskId)
       expect(found !== null && 'unit' in found ? found.unit.subjectName : null).toBe(
         'release squad',
       )
@@ -644,7 +645,9 @@ describeEachProvider('RFC-616 process workgroup facts', (harness) => {
 
       // The holder runs sit on the leader node. They reach the execution facts
       // with their own cause, which is how the engine keeps them out of the leader's executions.
-      const executions = await createProcessTaskFacts(db).executions([taskId])
+      const executions = await createProcessTaskFacts(db, processTaskMembership).executions([
+        taskId,
+      ])
       expect([...executions].sort((a, b) => (a.wgRound ?? 0) - (b.wgRound ?? 0))).toEqual([
         {
           taskId,
@@ -759,7 +762,7 @@ describeEachProvider('RFC-616 process workgroup facts', (harness) => {
       expect(outcome.kind, outcomeWhy(outcome)).toBe('awaiting_review')
 
       const workgroups = createProcessWorkgroupFacts(db)
-      const tasks = createProcessTaskFacts(db)
+      const tasks = createProcessTaskFacts(db, processTaskMembership)
       const cards = await workgroups.assignments([taskId])
       expect(cards).toHaveLength(1)
       expect(cards[0]).toMatchObject({

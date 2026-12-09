@@ -30,6 +30,7 @@ import { DrizzleRealtimeStore } from '@/modules/runtime-management/infrastructur
 import { describeEachProvider } from './helpers/eachProvider'
 
 import { createMemoryScopeRows } from '@/modules/memory/composition/memoryScopeRows'
+import { hasMembership } from './helpers/taskMembershipFacts'
 async function seedUser(db: PersistenceDb, id: string): Promise<string> {
   const { users } = tablesOf(db)
   await insertOne(db, users, {
@@ -83,7 +84,7 @@ describeEachProvider('RFC-359 W7 —— realtime 持久化端口在两个引擎�
     const db = harness.db
     const store = new DrizzleRealtimeStore(
       db,
-      composeRealtimeTaskFacts(db),
+      composeRealtimeTaskFacts(db, hasMembership),
       composeRealtimeResourceAcl(db),
       createMemoryScopeRows,
     )
@@ -117,7 +118,7 @@ describeEachProvider('RFC-359 W7 —— realtime 持久化端口在两个引擎�
     const db = harness.db
     const store = new DrizzleRealtimeStore(
       db,
-      composeRealtimeTaskFacts(db),
+      composeRealtimeTaskFacts(db, hasMembership),
       composeRealtimeResourceAcl(db),
       createMemoryScopeRows,
     )
@@ -133,7 +134,7 @@ describeEachProvider('RFC-359 W7 —— realtime 持久化端口在两个引擎�
     const db = harness.db
     const store = new DrizzleRealtimeStore(
       db,
-      composeRealtimeTaskFacts(db),
+      composeRealtimeTaskFacts(db, hasMembership),
       composeRealtimeResourceAcl(db),
       createMemoryScopeRows,
     )
@@ -178,7 +179,7 @@ describeEachProvider('RFC-359 W7 —— realtime 持久化端口在两个引擎�
     const db = harness.db
     const store = new DrizzleRealtimeStore(
       db,
-      composeRealtimeTaskFacts(db),
+      composeRealtimeTaskFacts(db, hasMembership),
       composeRealtimeResourceAcl(db),
       createMemoryScopeRows,
     )
@@ -223,7 +224,7 @@ describeEachProvider('RFC-359 W7 —— realtime 持久化端口在两个引擎�
     const db = harness.db
     const store = new DrizzleRealtimeStore(
       db,
-      composeRealtimeTaskFacts(db),
+      composeRealtimeTaskFacts(db, hasMembership),
       composeRealtimeResourceAcl(db),
       createMemoryScopeRows,
     )

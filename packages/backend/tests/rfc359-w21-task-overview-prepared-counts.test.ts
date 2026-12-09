@@ -15,6 +15,7 @@ import { and, count, eq, gte, inArray, isNull, or, type SQL } from 'drizzle-orm'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import { patchTaskFixture, readTaskFixtures, taskFixture, workflowFixture } from './helpers/model'
 import type { RecordedStatement, StatementRecording } from './helpers/statementRecorder'
+import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 
 async function originalLoadOverview(
   db: PersistenceDb,
@@ -166,7 +167,7 @@ async function compare(
 describeEachProvider('RFC-359 W21 task overview query templates', (harness) => {
   test('a warmed owner retains all four real executions when recording starts later', async () => {
     await seed(harness)
-    const owner = createTaskOverviewQuery(harness.db)
+    const owner = createTaskOverviewQuery(harness.db, taskMembershipSubquery)
     const warmed = await owner.load(inputs[0]!)
     expect(warmed).toEqual({ running: 2, awaiting: 2, done7d: 2, failed7d: 1 })
     const recording = harness.recordStatements()
@@ -181,7 +182,7 @@ describeEachProvider('RFC-359 W21 task overview query templates', (harness) => {
 
   test('one owner preserves old SQL and current bindings across input shapes and data updates', async () => {
     await seed(harness)
-    const owner = createTaskOverviewQuery(harness.db)
+    const owner = createTaskOverviewQuery(harness.db, taskMembershipSubquery)
     for (const input of inputs) await owner.load(input)
     const recording = harness.recordStatements()
     try {
@@ -209,7 +210,7 @@ describeEachProvider('RFC-359 W21 task overview query templates', (harness) => {
 
   test('two simultaneous loads bind distinct current windows through the same warmed owner', async () => {
     await seed(harness)
-    const owner = createTaskOverviewQuery(harness.db)
+    const owner = createTaskOverviewQuery(harness.db, taskMembershipSubquery)
     await owner.load(inputs[0]!)
     await owner.load(inputs[1]!)
     const recording = harness.recordStatements()
@@ -237,7 +238,7 @@ describeEachProvider('RFC-359 W21 task overview query templates', (harness) => {
     const interruption = new Error('overview template rollback')
     await expect(
       harness.session.transaction(async (tx) => {
-        const owner = createTaskOverviewQuery(tx)
+        const owner = createTaskOverviewQuery(tx, taskMembershipSubquery)
         await owner.load(inputs[0]!)
         await patchTaskFixture(tx, { id: 'a-running' }, { status: 'done', finishedAt: since })
         const recording = harness.recordStatements()
@@ -260,7 +261,9 @@ describeEachProvider('RFC-359 W21 task overview query templates', (harness) => {
         orderBy: [{ field: 'id', direction: 'asc' }],
       }),
     ).toEqual(before)
-    expect(await createTaskOverviewQuery(harness.db).load(inputs[0]!)).toEqual({
+    expect(
+      await createTaskOverviewQuery(harness.db, taskMembershipSubquery).load(inputs[0]!),
+    ).toEqual({
       running: 2,
       awaiting: 2,
       done7d: 2,
@@ -270,7 +273,7 @@ describeEachProvider('RFC-359 W21 task overview query templates', (harness) => {
 
   test('warmed templates reuse builders while all twelve real reads remain observable', async () => {
     await seed(harness)
-    const owner = createTaskOverviewQuery(harness.db)
+    const owner = createTaskOverviewQuery(harness.db, taskMembershipSubquery)
     await owner.load(inputs[0]!)
     await owner.load(inputs[1]!)
     const observations = [inputs[0]!, inputs[1]!, { ...inputs[2]!, since: since + 1 }]

@@ -1,11 +1,12 @@
 import {
   createClarifyAnswerQueries,
   createReviewFeedbackSourceQueries,
+  taskMembershipSubquery,
 } from '@/modules/collaboration/composition'
 import {
+  bindTaskGateQueries,
   createNodeOutputQueries,
   createNodeRunQueries,
-  createTaskGateQueries,
   createTaskKnowledgeQueries,
 } from '@/modules/task-execution/composition'
 import {
@@ -58,7 +59,8 @@ export function composeDaemonMemoryModules(
     injectionQueries: memoryInjectionQueries,
     clarifyAnswers: createClarifyAnswerQueries(input.db, {
       createNodeRunQueries,
-      createTaskGateQueries,
+      // RFC-676: bound with Collaboration's member task ids subquery, as bootstrap's cross-context closure does.
+      createTaskGateQueries: bindTaskGateQueries(taskMembershipSubquery),
     }),
     // RFC-657: collaboration's review and feedback source reads, on the same root db.
     reviewFeedbackSources: createReviewFeedbackSourceQueries(input.db),

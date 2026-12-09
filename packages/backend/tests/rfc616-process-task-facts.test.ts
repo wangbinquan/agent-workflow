@@ -47,6 +47,7 @@ import {
 } from './helpers/model'
 import { taskChildrenFixture } from './helpers/model/taskChildren'
 import { withTargetMintIdentity } from './helpers/rfc395Mint'
+import { processTaskMembership } from './helpers/taskMembershipFacts'
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
@@ -59,7 +60,8 @@ const NOW = T0 + 30 * DAY
 const ALL: ProcessViewer = { userId: 'u-admin', canReadAll: true }
 const as = (userId: string): ProcessViewer => ({ userId, canReadAll: false })
 
-const factsOf = (db: PersistenceDb): ProcessTaskFacts => createProcessTaskFacts(db, () => NOW)
+const factsOf = (db: PersistenceDb): ProcessTaskFacts =>
+  createProcessTaskFacts(db, processTaskMembership, () => NOW)
 
 /** The unit `unit` finds; null for anything else (missing, invisible, or a host task). */
 async function unitOf(facts: ProcessTaskFacts, viewer: ProcessViewer, taskId: string) {

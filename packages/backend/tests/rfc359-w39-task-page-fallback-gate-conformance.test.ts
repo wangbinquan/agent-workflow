@@ -24,6 +24,7 @@ import {
   restorePre615TaskPrefixSource,
   restorePre615TaskPrefixText,
 } from './helpers/rfc615TaskPrefixOracle'
+import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 
 const VIEWER = { userId: 'w27-owner', canReadAllTasks: true }
 const OPTIONS = { catalogVisibility: 'public' } as const
@@ -374,6 +375,7 @@ describeEachProvider('RFC-359 W39 fallback gate preserves the complete task quer
       const candidate = fastFilteredRootQuery(
         db,
         workflowNameExpression,
+        taskMembershipSubquery,
         VIEWER,
         parsed,
         OPTIONS.catalogVisibility,
@@ -476,11 +478,13 @@ describeEachProvider('RFC-359 W39 fallback gate preserves the complete task quer
 // RFC-567: the page queries take Resource Catalog's workflow name fragment as an input (`workflowName`) instead of
 // importing it — the import, five signatures and the calls that pass it along. The rendered SQL is unchanged (the SQL,
 // binding and row proofs in this file stay exact); reversing those hunks restores the previous pin c5141b57….
+// RFC-676: and Collaboration's member task ids subquery (`memberTaskIds`) the same way; the rendered SQL is unchanged,
+// reversing those hunks restores the previous pin f4c038f4….
 test('the gate inverse retains the complete published W38 query source', () => {
   const source = restorePre615TaskPrefixSource(readFileSync(SOURCE_PATH, 'utf8'))
   expect(source.split(GATE)).toHaveLength(2)
   expect(source.split(GATED_FROM)).toHaveLength(2)
   expect(createHash('sha256').update(restoreText(source)).digest('hex')).toBe(
-    'f4c038f45261c4d1394df29301993811a8f433575758efc807f2d2e7d05e0e5d',
+    '16726331e85907e0bcb741c3d05aed20dcf7f47f88df0eeb974ea04ed12204cf',
   )
 })

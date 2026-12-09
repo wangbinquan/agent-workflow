@@ -45,6 +45,7 @@ import { createAccountDirectoryReads } from '@/modules/identity-access/infrastru
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
+import { taskMembershipSubquery } from './taskMembershipFacts'
 /**
  * 给一个**普通构造的 actor**（`buildActor({...})`）配一份任务执行鉴权句柄。
  *
@@ -144,6 +145,7 @@ export function createTestTaskExecutionLaunchParticipant(
   })
   return createTaskExecutionLaunchParticipant({
     ...createRootTaskLaunchPorts({
+      memberTaskIds: taskMembershipSubquery,
       memberAdmission: TEST_MEMBER_ADMISSION,
       workspaceUploads: createFileWorkspaceUploadContentFactory(),
       inputFiles: null,

@@ -14,8 +14,8 @@ import { and, eq, inArray, isNull, ne, or, sql, type SQL, type SQLWrapper } from
 
 import {
   defaultTaskVisibilityRowRef,
-  taskCollaboratorTaskIds,
   taskVisibilityCondition,
+  type TaskMembershipSubquery,
 } from '../taskAuthorization'
 import type { TaskListPageDb } from './db'
 
@@ -56,22 +56,26 @@ export function defaultTaskListRowRef(db: object): TaskListRowRef {
  */
 export function taskListVisibilityCondition(
   db: TaskListPageDb,
+  /** RFC-676: collaboration's member task ids subquery (bootstrap hands it over). */
+  memberTaskIds: TaskMembershipSubquery,
   ref: TaskListRowRef,
   viewer: TaskListViewer,
 ): SQL<unknown> {
-  return taskVisibilityCondition(db, viewer, ref) ?? sql`1 = 1`
+  return taskVisibilityCondition(db, memberTaskIds, viewer, ref) ?? sql`1 = 1`
 }
 
 /** 用户显式选择的归属范围（全部 / 我的 / 共享给我的），与可见性正交。 */
 export function taskListOwnershipScopeCondition(
   db: TaskListPageDb,
+  /** RFC-676: collaboration's member task ids subquery (bootstrap hands it over). */
+  memberTaskIds: TaskMembershipSubquery,
   ref: TaskListRowRef,
   actorUserId: string,
   scope: TaskListOwnershipScope,
 ): SQL<unknown> {
   if (scope === 'all') return sql`1 = 1`
-  // 协作者子查询取共享的那一份（与可见性判据同源，两条路不可能漂）。
-  const collaborator = inArray(ref.id, taskCollaboratorTaskIds(db, actorUserId))
+  // 成员子查询取 collaboration 交入的那一份（与可见性判据同源，两条路不可能漂）。
+  const collaborator = inArray(ref.id, memberTaskIds(db, actorUserId))
   if (scope === 'shared') {
     return and(collaborator, or(isNull(ref.ownerUserId), ne(ref.ownerUserId, actorUserId)))!
   }

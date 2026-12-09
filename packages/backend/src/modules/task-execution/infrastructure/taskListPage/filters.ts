@@ -30,6 +30,7 @@ import {
   taskWorkflowNameSql,
   type WorkflowNameExpression,
 } from '../taskRepositorySql'
+import type { TaskMembershipSubquery } from '../taskAuthorization'
 import { taskWorkgroupNameExpression } from '../taskWorkgroupConfig'
 
 import { engineOf } from '@/platform/persistence/databaseTransaction'
@@ -204,6 +205,8 @@ export function nonViewCondition(
   db: TaskListPageDb,
   /** RFC-567: Resource Catalog's workflow name fragment (the fast path matches the search term against it). */
   workflowName: WorkflowNameExpression,
+  /** RFC-676: collaboration's member task ids subquery (the ownership scope composes it). */
+  memberTaskIds: TaskMembershipSubquery,
   viewer: TaskListViewer,
   filters: TaskOperationsFilters,
   // 旧管线在已物化的 `base b` 上求值；G1 的快路径直接打 `tasks t`，谓词逐字
@@ -213,7 +216,7 @@ export function nonViewCondition(
   const col = (name: string): SQL => sql.raw(`${alias}.${name}`)
   const ref = { id: col('id'), ownerUserId: col('owner_user_id') }
   const conditions: SQL[] = [
-    taskListOwnershipScopeCondition(db, ref, viewer.userId, filters.scope) as SQL,
+    taskListOwnershipScopeCondition(db, memberTaskIds, ref, viewer.userId, filters.scope) as SQL,
   ]
 
   if (filters.statuses.length > 0) {

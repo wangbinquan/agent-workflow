@@ -5,6 +5,7 @@ import { expect, test } from 'bun:test'
 import { eq, sql, getTableColumns, getTableName, type Table } from 'drizzle-orm'
 import { rawRows } from '@/platform/persistence/queryHelpers'
 import { describeEachProvider, resolvePostgresqlTestUrlEnv } from './helpers/eachProvider'
+import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 
 const taskInput = (id: string): TaskCreationInput => ({
   subject: { kind: 'workflow', sourceId: 'workflow' },
@@ -292,11 +293,17 @@ describeV2Providers(
               workflowName: null,
             })
             expect(
-              await taskListSummariesProjection(target.db, workflowNameExpression, {}),
+              await taskListSummariesProjection(
+                target.db,
+                workflowNameExpression,
+                taskMembershipSubquery,
+                {},
+              ),
             ).toMatchObject([{ id, workflowId: anchor, workflowName: null }])
             const page = createTaskListPage({
               db: target.db,
               workflowName: workflowNameExpression,
+              memberTaskIds: taskMembershipSubquery,
               owners: {
                 async loadOwnerIdentities() {
                   return new Map()

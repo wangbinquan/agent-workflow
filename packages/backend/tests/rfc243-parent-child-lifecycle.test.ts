@@ -61,6 +61,7 @@ import { taskRecoveryOperations } from './helpers/taskRecoveryOperations'
 import { composeStandaloneTaskDeletionEffects } from './helpers/standaloneTaskDeletionEffects'
 import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { testTasksListRealtimeTopic } from './helpers/realtimeTopics'
+import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 
 const EMPTY_DEF = JSON.stringify({ $schema_version: 4, inputs: [], nodes: [], edges: [] })
 
@@ -522,15 +523,25 @@ describe('RFC-243 §8 — 列表口径（PR-5 翻转）', () => {
     const wf = await seedWorkflow(db)
     const parent = await seedTask(db, wf, { status: 'running' })
     const child = await seedTask(db, wf, { status: 'running', parentTaskId: parent })
-    const top = await taskListSummariesProjection(db, workflowNameExpression, {
-      topLevelOnly: true,
-    })
+    const top = await taskListSummariesProjection(
+      db,
+      workflowNameExpression,
+      taskMembershipSubquery,
+      {
+        topLevelOnly: true,
+      },
+    )
     expect(top.map((t) => t.id)).toContain(parent)
     expect(top.map((t) => t.id)).not.toContain(child)
     expect(top.find((t) => t.id === parent)?.parentTaskId ?? null).toBeNull()
-    const children = await taskListSummariesProjection(db, workflowNameExpression, {
-      parentTaskId: parent,
-    })
+    const children = await taskListSummariesProjection(
+      db,
+      workflowNameExpression,
+      taskMembershipSubquery,
+      {
+        parentTaskId: parent,
+      },
+    )
     expect(children.map((t) => t.id)).toEqual([child])
     expect(children[0]?.parentTaskId).toBe(parent)
   })

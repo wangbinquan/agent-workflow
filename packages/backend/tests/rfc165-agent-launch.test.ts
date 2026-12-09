@@ -104,6 +104,7 @@ import { createFileWorkspaceUploadContentFactory } from '@/modules/source-contro
 import { TEST_MEMBER_ADMISSION } from './helpers/memberAdmission'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
+import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 
 const openTestApplication = registerProviderHttpApplicationLifetime()
 
@@ -445,6 +446,7 @@ describe('RFC-165 §4 — startAgentTask (A3/A4/A5/A8)', () => {
       drives = 0
     const launch = createAgentRouteLaunch({
       ...createRootTaskLaunchPorts({
+        memberTaskIds: taskMembershipSubquery,
         memberAdmission: TEST_MEMBER_ADMISSION,
         workspaceUploads: createFileWorkspaceUploadContentFactory(),
         inputFiles: null,

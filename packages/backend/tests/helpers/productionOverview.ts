@@ -36,6 +36,7 @@ import {
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
+import { taskMembershipSubquery } from './taskMembershipFacts'
 /** 概览是纯读端口；调度任务 runtime 的写能力在这条路径上永远不会被触到。 */
 function unusedCapability(): never {
   throw new Error('overview-query-invoked-unused-write-capability')
@@ -77,7 +78,7 @@ export function createProductionOverviewQuery(
       authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,
       repositoryScopes: TEST_REPOSITORY_SCOPE_AUTHORIZATION,
     }),
-    tasks: createTaskOverviewQuery(db),
+    tasks: createTaskOverviewQuery(db, taskMembershipSubquery),
   })
 }
 

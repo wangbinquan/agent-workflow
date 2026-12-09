@@ -4,6 +4,7 @@ import { createTaskCreationParticipantInTx } from '@/modules/task-execution/infr
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { expect, test } from 'bun:test'
 import { describeEachProvider } from './helpers/eachProvider'
+import { taskMembershipSubquery } from './helpers/taskMembershipFacts'
 
 const taskInput = (id: string): TaskCreationInput => ({
   subject: { kind: 'workflow', sourceId: 'workflow' },
@@ -74,6 +75,7 @@ describeEachProvider('RFC-395 T task facet target SQL', (harness) => {
     const predicate = nonViewCondition(
       harness.db,
       workflowNameExpression,
+      taskMembershipSubquery,
       { userId: 'viewer', canReadAllTasks: true },
       { view: 'all', statuses: [], subject: 'agent', scope: 'all', origin: 'event' },
       'b',
@@ -149,9 +151,14 @@ describeEachProvider('RFC-395 W1 indexed launch lookups and nullable config', (h
       ).toEqual([{ id: 'older' }])
       expect(
         (
-          await taskListSummariesProjection(harness.db, workflowNameExpression, {
-            scheduledTaskId: 'schedule-current',
-          })
+          await taskListSummariesProjection(
+            harness.db,
+            workflowNameExpression,
+            taskMembershipSubquery,
+            {
+              scheduledTaskId: 'schedule-current',
+            },
+          )
         ).map((row) => row.id),
       ).toEqual(['current'])
       const reads = recording.selects().map((statement) => statement.sql)
