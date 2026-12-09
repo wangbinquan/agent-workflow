@@ -1,6 +1,6 @@
 # RFC-670 MCP 绑定的操作 id 改由 owner 在路由处声明（RFC-294 S18 第三步之一）
 
-- **状态**：In Progress（2026-12-08：设计门已过、按其定稿；集中验证与实现门已过，等 exact SHA 的 CI）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，
+- **状态**：Done（2026-12-08，`f47a2d09`）。exact SHA 的主 CI run 48245864369 全绿（第 1 次尝试，21 个作业通过、4 个按范围跳过）。
   取舍由本会话裁定（design §0），可推翻；设计门与实现门由本会话派生的只读 subagent 执行，只审功能。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) plan §3 S18（第三步：MCP 工具表与操作绑定出 platform）。
 

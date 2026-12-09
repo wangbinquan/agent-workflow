@@ -7,7 +7,8 @@
   读模型登记在第 12 批前设计；顺序改为 RFC-660 之后先做 W9-C；§1.2 加对账分隔行、按其计数；W9-D 补终态；环境性红格登记 `docs/audit-backlog.md`、归属请用户指定。
 - **下一次对账**：不晚于 2026-12-20，或 §1.2 分隔行之后关闭满 20 个后继。
 
-## 2026-12-08 RFC-670 S18 第三步之一（In Progress；`design/RFC-670-route-declared-operation-ids/`）
+## 2026-12-08 RFC-670 S18 第三步之一（Done；`f47a2d09`；`design/RFC-670-route-declared-operation-ids/`）
+- **CI**：exact SHA 主 CI run 48245864369 全绿（第 1 次尝试，21 个作业通过、4 个按范围跳过）。RFC-670 Done；S18 第三步之一完成。
 
 - **调研**（只读 subagent）：MCP 54 个工具按路由 owner 分属 6 个模块加 platform 的 4 个通用工具；107 个操作 id 里 75 个兼容 id 只在 `operationBindings.ts` 加载时声明，
   能绑上 owner 路由全靠 `src/server.ts` 先 import MCP 服务端，用例靠预加载复现。第三步拆三个 RFC：本 RFC（owner 在路由处声明 id）、工具定义出 platform（50 个具名工具
@@ -18,11 +19,15 @@
 - **集中验证**（design §6）：后端全量 3,326 个文件 28,012 例全过；静态检查与 depcheck 通过；双引擎 23 个文件 503 例过。
 - **实现门**（design §7）：通过，无阻断、无应修；两种加载次序的目录与 MCP 线上输出（含 117 次真实调用）与 HEAD 逐字节相同，共享应用池全量 0 失败；一条可选注释措辞已改。等 exact SHA 的 CI。
 
-## 2026-12-08 RFC-669 S18 第二步之一（Draft；`design/RFC-669-task-topic-owner-instance/`）
+## 2026-12-08 RFC-669 S18 第二步之一（In Progress；`design/RFC-669-task-topic-owner-instance/`）
 
 - **调研**（只读 subagent）：RFC-668 之后 platform 只剩 task 与 tasks-list 两个单例。task 频道八处发布方：生命周期投影器（每应用）、协作投影器（每会话）、
   节点状态（模块级函数，11 个文件 12 处接线，其中两个智能体运行族在部署选择层、按次绑定）、协作草稿 / 追问 / 缺省回落 / 运行机制、工作组房间（bootstrap 闭包）。
-  第二步按频道拆两个 RFC：本 RFC（task），下一步（tasks-list、删单例与 `resetBroadcastersForTests`、registry 泛型化、S18 退出门守卫）。设计门进行中。
+  第二步按频道拆两个 RFC：本 RFC（task），下一步（tasks-list、删单例与 `resetBroadcastersForTests`、registry 泛型化、S18 退出门守卫）。
+- **设计门**（design §5）：通过、无阻断；按 96 个文件的模拟定稿。两条应修关乎 RFC-653 门的可见性：包装器状态发布与工作组钩子是第二端口，改为直接经主题发
+  （`publishNodeStatus(state.opts.realtime, …)`）；端口字面量必须有上下文类型（`satisfies NodeStatusEvents` / `ClarifyFollowupEvents`，后者 HEAD 上本就看不见）。
+  部署选择层的两个运行族不持有主题、每次驱动从 owners 取端口；`saveClarifyDraft` 的缺省回落本无调用方，直接删。真实程序探针 9 个发布端口模拟上全部可见（HEAD 8 个）。
+  设计门晚于 RFC-670 完成，RFC-670 推送后在其上套用（无冲突）。
 
 ## 2026-12-08 RFC-668 S18 第一步（Done；`7993f137`；`design/RFC-668-realtime-topics-owner-instances/`）
 - **CI**：exact SHA 主 CI run 48227966991 全绿（第 1 次尝试，29 个作业通过、3 个按范围跳过）。RFC-668 Done；S18 第一步完成。
