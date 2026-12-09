@@ -7,7 +7,22 @@
   读模型登记在第 12 批前设计；顺序改为 RFC-660 之后先做 W9-C；§1.2 加对账分隔行、按其计数；W9-D 补终态；环境性红格登记 `docs/audit-backlog.md`、归属请用户指定。
 - **下一次对账**：不晚于 2026-12-20，或 §1.2 分隔行之后关闭满 20 个后继。
 
-## 2026-12-09 RFC-676 S17 收门（In Progress；`design/RFC-676-task-visibility-membership-fragment/`）
+## 2026-12-09 RFC-678 S17 第 12 批之二（Draft；`design/RFC-678-workgroup-task-room-into-task-execution/`）
+
+- **本 RFC**：工作组任务房（三份基础设施、用例与合同、投影、HTTP 路由与操作引用、七个 MCP 工具）一次迁入 task-execution，不拆核心与传输（拆开的中间态要留合同副本或临时
+  扩 resource-catalog 的 public 面）；resource-catalog 只留代理可见性校验与动态工作流两个端口实现；行为以设计门在基线上录的两个引擎 HEAD 黄金钉住。等 RFC-677 落地后设计门。
+
+## 2026-12-09 RFC-677 S17 第 12 批之一（In Progress；`design/RFC-677-workgroup-requeue-participant/`）
+
+- **调研**（只读 subagent）：第 12 批（工作组任务房，10 条）拆三步——本 RFC（F：collaboration 撤销反问时直写 `workgroup_assignments` 重排队，−1）、房间核心并入 task-execution
+  （G，resource-catalog 的代理可见性留在 resource-catalog 端口后，−9）、房间的路由 / 操作引用 / MCP 工具随迁（0）。三步后 12-06 分隔行之后关闭满 20 个后继，到期对账。
+- **本 RFC**：重排队语句逐字移入 task-execution 的事务内参与者，经 bootstrap 绑进 collaboration 的参与者绑定；事务、每轮顺序（节点运行取消 → 轮次取消 → 重排队）与提交后的帧
+  不变；不与房间的集合式重排队合并。
+- **设计门**（design §5）：通过、无阻断；应修 5 条全部采纳——工厂只能是 `humanGateTaskParticipants.ts` 同文件 + 闭包持有 `tx`（其余写法各被预检或 RFC-673 普查拦下）、
+  补带指派的外层回滚用例等；7 个场景两个引擎与 HEAD 逐项相同，17 种突变全部变红。实现与用例已写完，集中验证中。
+
+## 2026-12-09 RFC-676 S17 收门（Done；`dfcc4d73`；`design/RFC-676-task-visibility-membership-fragment/`）
+- **CI**：exact SHA 主 CI run 48324541190 第 5 次尝试全绿（29 成功、3 跳过；第 1～4 次尝试里 macOS 作业没分到 runner、0 步、排队 15 分钟后被取消，只重跑未执行的作业，执行过的作业每次都绿）。RFC-676 Done；S17 模块账本 17 → 16（余第 12 批 10、W4-E8 4、S15 2）。
 
 - **调研**（只读 subagent）：表归属门只看文件是否点名他域的表、不追生成的 SQL；仓内已有三次“owner 交出同语句片段、消费方读模型装配期组合”（RFC-483 / 565 / 567），其余 16 条都不是
   跨 owner 的联合投影——取 A 案：S17 不设读模型登记。
