@@ -58,6 +58,7 @@ import { createTaskDeletionCollaborationParticipantInTx } from '@/modules/collab
 import { describeEachProvider } from './helpers/eachProvider'
 import { workspaceMaintenanceForTest } from './helpers/workspaceMaintenance'
 import { composeStandaloneTaskDeletionEffects } from './helpers/standaloneTaskDeletionEffects'
+import { testTasksListRealtimeTopic } from './helpers/realtimeTopics'
 
 const SNAPSHOT = '{"$schema_version":2,"inputs":[],"nodes":[],"edges":[]}'
 const NOW = 1_788_364_800_000
@@ -205,6 +206,7 @@ describeEachProvider('RFC-359 W7 —— 任务删除迁离 dbTxSync', (harness) 
       executionPermits: testExecutionPermits,
       collaboration: createTaskDeletionCollaborationParticipantInTx,
       activity: { isActive: () => false, awaitReleasedSettled: async () => {} },
+      tasksList: testTasksListRealtimeTopic(),
     })
     expect(result).toEqual({ taskId: childId, cleanup: 'done' })
 
@@ -253,6 +255,7 @@ describeEachProvider('RFC-359 W7 —— 任务删除迁离 dbTxSync', (harness) 
       executionPermits: testExecutionPermits,
       collaboration: createTaskDeletionCollaborationParticipantInTx,
       activity: { isActive: () => false, awaitReleasedSettled: async () => {} },
+      tasksList: testTasksListRealtimeTopic(),
     })
     // 认领推进到 io-complete 之后，紧接着就是 acquire()——等到这一步再动任务行。
     for (let attempt = 0; attempt < 200; attempt += 1) {

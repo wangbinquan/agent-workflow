@@ -35,7 +35,6 @@ import { runTaskIdleTimeoutSweep } from '@/modules/task-execution/composition/ta
 import { startBatchImportGc } from '@/modules/source-control/composition'
 import { materializingSpaces } from '@/platform/workspace/materializingSpaces'
 import { startBackupScheduler } from '@/platform/background/providerBackupScheduler'
-import { tasksListBroadcaster, TASKS_LIST_CHANNEL } from '@/platform/websocket/broadcaster'
 import type { ObservationRealtimeTopic } from '@/modules/runtime-management/composition'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { Paths } from '@/platform/configuration/installationPaths'
@@ -91,7 +90,13 @@ import {
 import { MAINTENANCE_WORKER_ENTRY } from '@/bootstrap/maintenanceWorkerEntries'
 import { startMaintenanceWorkerSupervisor } from '@/platform/background/maintenanceWorkerSupervisor'
 import { createHumanGateTerminalSweepCommand } from '@/modules/collaboration/composition'
-import { enforceLimits } from '@/modules/task-execution/composition'
+import {
+  enforceLimits,
+  publishLifecycleAlert,
+  publishLifecycleAlertResolved,
+  type TasksListRealtimeTopic,
+} from '@/modules/task-execution/composition'
+import type { MaintenanceWorkerDelta } from '@/platform/background/maintenanceProtocol'
 import { composeScheduledTaskRunner } from '@/modules/integration/composition/scheduledTasks'
 
 interface DaemonProviderHttpAdmission {
@@ -315,21 +320,8 @@ export async function composeDaemonSession(
       bootIntentTurnIds: intentModules.maintenance.bootTurnIds,
     }),
     onLifecycleDelta(delta) {
-      for (const alert of delta.alerts) {
-        tasksListBroadcaster.broadcast(TASKS_LIST_CHANNEL, {
-          type: 'lifecycle.alert',
-          taskId: alert.taskId,
-          rule: alert.rule,
-          severity: alert.severity,
-          transition: alert.transition,
-        })
-      }
-      for (const taskId of delta.resolvedTaskIds) {
-        tasksListBroadcaster.broadcast(TASKS_LIST_CHANNEL, {
-          type: 'lifecycle.alert.resolved',
-          taskId,
-        })
-      }
+      // RFC-671: on the application's tasks-list topic, through the frame writers its repairs' notices use.
+      relayLifecycleAlertDelta(delta, application.realtimeTopics.tasksList)
       // RFC-633 §2.3: the Worker's alert writer has no sink of its own; the daemon hears its
       // opened, promoted and resolved alerts here and tells the statistics projection.
       const alertTaskIds = [...delta.alerts.map((alert) => alert.taskId), ...delta.resolvedTaskIds]
@@ -936,6 +928,20 @@ export function observationJobById(
   const job = jobs.find((candidate) => candidate.id === id)
   if (job === undefined) throw new Error(`observation-projection-job-missing:${id}`)
   return job
+}
+
+/**
+ * RFC-671: relay a maintenance Worker's lifecycle alert delta to the application's task list through Task Execution's
+ * two alert frame writers — the ones its diagnose / repair routes and its automatic repair report through (HEAD wrote the
+ * two frames here a third time). Alerts first, then resolutions; an alert leaves with its three public fields and its
+ * transition. The writers, not the notices port: this handler is itself a port member (RFC-653's one-port rule).
+ */
+export function relayLifecycleAlertDelta(
+  delta: Extract<MaintenanceWorkerDelta, { kind: 'lifecycle-alerts' }>,
+  tasksList: TasksListRealtimeTopic,
+): void {
+  for (const alert of delta.alerts) publishLifecycleAlert(tasksList, alert, alert.transition)
+  for (const taskId of delta.resolvedTaskIds) publishLifecycleAlertResolved(tasksList, taskId)
 }
 
 /**

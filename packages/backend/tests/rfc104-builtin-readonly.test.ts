@@ -26,7 +26,7 @@ import {
 } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { schemaFixtureDb } from './helpers/schemaFixture'
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import type { WorkflowDetail } from '@agent-workflow/shared'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -52,7 +52,6 @@ import {
 import { composeSqliteFusionPersistence } from '../src/modules/knowledge-evolution/composition/fusion'
 import { createRuntime } from './helpers/runtimeRegistryApplication'
 import { listWorkflows } from '../src/modules/resource-catalog/infrastructure/legacy/workflow'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import { ForbiddenError } from '../src/platform/errors/domainErrors'
 import { runtimeRegistryPersistence } from './helpers/runtimeRegistryPersistence'
 import { TEST_SQLITE_FUSION_PARTICIPANTS } from './helpers/fusionParticipants'
@@ -183,9 +182,6 @@ describeEachProviderHttpApplication(
     tempPrefix: 'aw-rfc104-',
   },
   (scope) => {
-    beforeEach(() => resetBroadcastersForTests())
-    afterEach(() => resetBroadcastersForTests())
-
     test('Settings resolves the merger through its stable semantic route', async () => {
       const { db, app } = await buildApp(scope)
       await seedFusionResourcesForDb(db)
@@ -459,8 +455,6 @@ describeEachProviderHttpApplication(
     tempPrefix: 'aw-rfc104-',
   },
   (scope) => {
-    beforeEach(() => resetBroadcastersForTests())
-
     test('owner/visibility drift on the built-in workflow is repaired on re-seed', async () => {
       const { db } = await buildApp(scope)
       await seedFusionResourcesForDb(db)

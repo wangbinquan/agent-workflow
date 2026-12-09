@@ -30,11 +30,8 @@ import {
   WS_CLOSE_NOT_VISIBLE,
   type WebSocketConnections,
 } from '../src/platform/websocket/connections'
-import type {
-  AnyChannelParams,
-  WsConnectionData,
-  WsCredential,
-} from '../src/platform/websocket/registry'
+import type { WsConnectionData, WsCredential } from '../src/platform/websocket/registry'
+import type { RealtimeChannelParams } from '../src/modules/runtime-management/infrastructure/realtimeWebSocketChannels'
 import { testSpecOf } from './helpers/realtimeWebSocketChannels'
 import type { Actor } from './helpers/auth/actor'
 import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
@@ -75,7 +72,7 @@ const identityByActor = new WeakMap<
 function fakeConn(
   actor: Actor,
   credential: WsCredential,
-  channel: AnyChannelParams,
+  channel: RealtimeChannelParams,
   realtime?: RealtimeRuntime,
 ): FakeWs {
   const closes: Array<{ code: number; reason: string }> = []
@@ -394,7 +391,7 @@ describe('RFC-305 targeted authority refresh', () => {
     const alice = await seedUser(db, 'target-failure', 'user')
     const conn = fakeConn(alice.actor, alice.credential, {
       kind: 'invalid-test-channel',
-    } as unknown as AnyChannelParams)
+    } as unknown as RealtimeChannelParams)
     connections.track(conn.ws)
     const observed = new Promise<unknown>((resolveFailure) => {
       connections.revalidation.authorityChanged(alice.id, 0, resolveFailure)

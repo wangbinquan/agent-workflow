@@ -134,6 +134,8 @@ export function employeeAutomationFixture(harness: ProviderDatabaseHarness, appH
   })
   const employeeInput: DaemonDigitalEmployeeInput = {
     historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
+    // RFC-671: the case frames' tasks-list topic (the application's role; nothing reads it here).
+    tasksList: testRealtimeTopics().tasksList,
     // RFC-526: the task cancellation's presence is the deployment's (standalone: the local file presence).
     workspacePresence: standalone.workspacePresence,
     content: epoch2RuntimeTestPorts(db).content,

@@ -54,7 +54,6 @@ import { type DigitalEmployeeWorkStartPort } from '@/modules/integration/public/
 import { type ProviderResourceCatalogComposition } from '@/modules/resource-catalog/composition/providerResourceCatalog'
 import { resourceAclAudienceAuthority } from '@/modules/resource-catalog/composition/resourceAcl'
 import { planMembersReplacement } from '@/modules/collaboration/composition'
-import { tasksListBroadcaster, TASKS_LIST_CHANNEL } from '@/platform/websocket/broadcaster'
 import { ValidationError, ForbiddenError } from '@/platform/errors/domainErrors'
 import { SYSTEM_USER_ID } from '@agent-workflow/shared'
 import type { ResourceAcl, UpdateResourceAclBody } from '@agent-workflow/shared'
@@ -82,6 +81,7 @@ import { createCommittedHumanInputQueries } from '@/modules/collaboration/compos
 import {
   createEmployeeExecutionArtifactQueries,
   createNodeOutputQueries,
+  type TasksListRealtimeTopic,
 } from '@/modules/task-execution/composition'
 import { composeDesignAssistGeneration } from '@/modules/task-execution/composition/designAssistGeneration'
 import { graphDevelopmentRequestArtifacts } from '@/modules/development-automation/composition/graphDevelopmentBindings'
@@ -98,6 +98,11 @@ import { composeDevelopmentEmployeeStores } from '../developmentEmployeeStores'
 type EmployeeOptions = Parameters<typeof composeDigitalEmployee>[0]
 export interface DaemonDigitalEmployeeInput {
   readonly historyRestrictions: HistoryRestrictionPort
+  /**
+   * RFC-671: the application's tasks-list topic — an employee case's change and member change frames go there, with the
+   * case's audience (computed here) beside them.
+   */
+  readonly tasksList: TasksListRealtimeTopic
   /** RFC-526: the deployment's workspace presence, for the task cancellation the reaction execution runs. */
   readonly workspacePresence: DeploymentSelections['workspacePresence']
   readonly graphAssist: Parameters<typeof composeDesignAssistGeneration>[0]
@@ -311,8 +316,7 @@ export function composeDaemonDigitalEmployeeModules(input: DaemonDigitalEmployee
         .then(([owner, members]) => {
           const visibleUserIds = new Set(members.map((member) => member.userId))
           if (owner?.ownerUserId) visibleUserIds.add(owner.ownerUserId)
-          tasksListBroadcaster.broadcast(
-            TASKS_LIST_CHANNEL,
+          input.tasksList.publish(
             { type: 'employee-case.changed', caseId },
             { kind: 'employee-case.members-changed-audience', caseId, visibleUserIds },
           )
@@ -429,6 +433,7 @@ export function composeDaemonDigitalEmployeeModules(input: DaemonDigitalEmployee
   })
   const routePersistence = composeDigitalEmployeeRoutePersistence({
     userDirectory: input.core.userDirectory,
+    tasksList: input.tasksList,
     resourceCatalog: resources.resourceCatalog,
     acl: {
       getResourceAcl: (actor, type, row) =>
@@ -505,6 +510,8 @@ export type DaemonDigitalEmployeeModules = ReturnType<typeof composeDaemonDigita
 
 export function composeDigitalEmployeeRoutePersistence(input: {
   readonly userDirectory: DaemonProviderCore['identityAccess']['userDirectory']
+  /** RFC-671: the application's tasks-list topic — a case member change is announced there (audience beside it). */
+  readonly tasksList: TasksListRealtimeTopic
   readonly resourceCatalog: ProviderResourceCatalogComposition
   readonly acl: {
     getResourceAcl(
@@ -629,8 +636,7 @@ export function composeDigitalEmployeeRoutePersistence(input: {
       if (plan.nextOwner !== null) visibleUserIds.add(plan.nextOwner)
       for (const userId of committed.previousMemberUserIds) visibleUserIds.add(userId)
       for (const userId of plan.nextMembers.keys()) visibleUserIds.add(userId)
-      tasksListBroadcaster.broadcast(
-        TASKS_LIST_CHANNEL,
+      input.tasksList.publish(
         { type: 'employee-case.members.changed', caseId: row.id },
         { kind: 'employee-case.members-changed-audience', caseId: row.id, visibleUserIds },
       )

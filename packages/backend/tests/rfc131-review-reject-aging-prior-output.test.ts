@@ -40,7 +40,6 @@ import { runTaskWithRealTestTopology as runTask } from './helpers/taskExecutionT
 import { sealRoundQuestions } from '@/modules/collaboration/infrastructure/clarify/seal'
 import { dispatchTaskQuestions } from '../src/modules/collaboration/infrastructure/taskQuestionDispatch'
 import { submitReviewDecision } from '@/modules/collaboration/infrastructure/review'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import { runGit } from '../src/platform/execution/local/gitProcess'
 import { reenterScheduler } from './reenter-scheduler'
 import type { WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
@@ -321,12 +320,10 @@ async function driveToRejectRerun(h: Harness, taskId: string) {
 describe('RFC-131 验收#4 组合 — deferred self-clarify → review REJECT → 重做 (prior-output + 老化)', () => {
   let h: Harness
   beforeEach(async () => {
-    resetBroadcastersForTests()
     h = await buildHarness()
   })
   afterEach(() => {
     h.cleanup()
-    resetBroadcastersForTests()
   })
 
   // -------------------------------------------------------------------------

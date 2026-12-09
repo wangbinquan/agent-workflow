@@ -36,7 +36,7 @@ import {
   createClarifyRound,
   resolveCrossNodeStopped,
 } from '../src/modules/collaboration/infrastructure/clarify/service'
-import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import type { Hono } from 'hono'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { eq } from 'drizzle-orm'
@@ -48,7 +48,6 @@ import {
 import { createSession } from './helpers/auth/sessionStore'
 import { createUser } from './helpers/userFixture'
 import { loadUndispatchedSelfQuestionerTargets } from '../src/modules/collaboration/infrastructure/taskQuestions'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import type { ClarifyAnswer, ClarifyQuestion } from '@agent-workflow/shared'
 
 const DAEMON_TOKEN = 'a'.repeat(64)
@@ -281,13 +280,6 @@ async function listQuestions(app: Hono, token: string, taskId: string): Promise<
   expect(res.status).toBe(200)
   return (await res.json()) as ListedQuestion[]
 }
-
-beforeEach(() => {
-  resetBroadcastersForTests()
-})
-afterEach(() => {
-  resetBroadcastersForTests()
-})
 
 // ---------------------------------------------------------------------------
 // T6 — defer=true → control channel: seal subset, 进待指派, 不续跑/不 resume

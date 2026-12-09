@@ -39,7 +39,6 @@ import type {
   SystemAgentRunResult,
 } from '@/modules/task-execution/infrastructure/local/nativeSystemAgentRun'
 import { appHome } from '../src/platform/configuration/installationPaths'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import { describeEachProvider } from './helpers/eachProvider'
 import {
   createClarifyAnswerQueries,
@@ -79,7 +78,6 @@ describeEachProvider('RFC-367 runDistill follow-up loop', (harness) => {
     previousHome = process.env.AGENT_WORKFLOW_HOME
     temporaryHome = mkdtempSync(join(tmpdir(), 'aw-rfc367-'))
     process.env.AGENT_WORKFLOW_HOME = temporaryHome
-    resetBroadcastersForTests()
   })
 
   afterEach(() => {

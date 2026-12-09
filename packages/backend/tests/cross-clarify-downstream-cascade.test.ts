@@ -35,7 +35,7 @@ import {
 } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { createSqliteMemoryDistillEnqueuer } from './helpers/memoryDistill'
-import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import { and, eq } from 'drizzle-orm'
 import type { ClarifyAnswer, ClarifyQuestion, WorkflowDefinition } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -48,7 +48,6 @@ import {
   reassignTaskQuestion,
 } from '../src/modules/collaboration/infrastructure/taskQuestions'
 import { dispatchTaskQuestions } from '../src/modules/collaboration/infrastructure/taskQuestionDispatch'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 
 const actor = { userId: 'u1', role: 'owner' as const }
 
@@ -201,13 +200,6 @@ async function seedDoneRun(
   })
   return id
 }
-
-beforeEach(() => {
-  resetBroadcastersForTests()
-})
-afterAll(() => {
-  resetBroadcastersForTests()
-})
 
 describeEachProvider('RFC-359 cross-clarify-downstream-cascade database behavior', (harness) => {
   describe('RFC-074 — designer rerun no longer eagerly cascades downstream', () => {

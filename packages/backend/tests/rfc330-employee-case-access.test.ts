@@ -34,11 +34,8 @@ import { buildActor } from './helpers/auth/actor'
 // RFC-436：判据从 `services/employeeCaseMembers` 归入 digital-employee 的案例访问。
 import { canOperateCase, canViewCase } from '../src/modules/digital-employee/application/caseAccess'
 import { createUser } from './helpers/userFixture'
-import {
-  TASKS_LIST_CHANNEL,
-  tasksListBroadcaster,
-  type TasksListBroadcastContext,
-} from '../src/platform/websocket/broadcaster'
+import type { TasksListBroadcastContext } from '../src/modules/runtime-management/public/types'
+import type { TasksListRealtimeTopic } from '../src/modules/task-execution/composition'
 
 const DAEMON_TOKEN = 'a'.repeat(64)
 const NOW = 1_700_000_000_000
@@ -51,6 +48,8 @@ interface Actor {
 interface Harness {
   db: PersistenceDb
   app: Hono
+  /** RFC-671: the application's tasks-list topic (the case frames go there). */
+  tasksList: TasksListRealtimeTopic
   owner: Actor
   collaborator: Actor
   observer: Actor
@@ -60,7 +59,8 @@ interface Harness {
 
 async function buildHarness(scope: ProviderHttpApplicationScope): Promise<Harness> {
   const db = scope.harness.db
-  const app = (await scope.open()).app
+  const opened = await scope.open()
+  const app = opened.app
   const mkUser = async (username: string, role: 'admin' | 'user'): Promise<Actor> => {
     const user = await createUser(db, {
       username,
@@ -74,6 +74,7 @@ async function buildHarness(scope: ProviderHttpApplicationScope): Promise<Harnes
   return {
     db,
     app,
+    tasksList: opened.realtimeTopics.tasksList,
     owner: await mkUser('c-owner', 'user'),
     collaborator: await mkUser('c-collab', 'user'),
     observer: await mkUser('c-observer', 'user'),
@@ -376,7 +377,7 @@ describeEachProviderHttpApplication(
       const h = await buildHarness(scope)
       const id = await seedCase(h.db, h.owner.id)
       const seen: TasksListBroadcastContext[] = []
-      const unsubscribe = tasksListBroadcaster.subscribe(TASKS_LIST_CHANNEL, (message, context) => {
+      const unsubscribe = h.tasksList.subscribe(h.tasksList.key, (message, context) => {
         if (message.type === 'employee-case.members.changed' && context !== undefined) {
           seen.push(context)
         }

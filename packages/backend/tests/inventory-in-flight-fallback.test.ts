@@ -16,13 +16,12 @@
 //          original plugin failure surface stays visible.
 
 import { nodeRunFixture, taskFixture, workflowFixture } from './helpers/model'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import type { Hono } from 'hono'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { ulid } from 'ulid'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import { runRootFor } from '../src/modules/runtime-management/infrastructure/drivers/opencode/inventory'
 import type {
   InventorySnapshot,
@@ -150,13 +149,6 @@ afterAll(() => {
   if (originalAppHome === undefined) delete process.env.AGENT_WORKFLOW_HOME
   else process.env.AGENT_WORKFLOW_HOME = originalAppHome
   rmSync(appHomeOverride, { recursive: true, force: true })
-})
-
-beforeEach(() => {
-  resetBroadcastersForTests()
-})
-afterEach(() => {
-  resetBroadcastersForTests()
 })
 
 describe('RFC-062 GET /inventory in-flight fallback', () => {

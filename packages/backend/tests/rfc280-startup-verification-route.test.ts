@@ -5,7 +5,7 @@
 // corrupt JSON and schema-mismatch rows / 404 task / 404 node-run.
 
 import { nodeRunFixture, taskFixture, workflowFixture } from './helpers/model'
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import type { Hono } from 'hono'
 import { ulid } from 'ulid'
 import type {
@@ -13,7 +13,6 @@ import type {
   WorkflowDefinition,
   WorkflowNode,
 } from '@agent-workflow/shared'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import { getStartupVerification } from '../src/modules/task-execution/infrastructure/startupVerificationRead'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
@@ -102,9 +101,6 @@ async function seed(
 }
 
 describe('getStartupVerification (RFC-280 T3)', () => {
-  beforeEach(() => resetBroadcastersForTests())
-  afterEach(() => resetBroadcastersForTests())
-
   registerProviderApplication((buildApp, seed) => {
     test('persisted record round-trips through zod as available:true', async () => {
       const { db } = await buildApp()

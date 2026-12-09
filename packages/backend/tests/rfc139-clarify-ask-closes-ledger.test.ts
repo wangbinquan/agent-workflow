@@ -36,7 +36,7 @@ import {
 } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
-import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import { monotonicFactory } from 'ulid'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { encodeLineageSlotPath } from '../src/modules/task-execution/domain/executionIntent'
@@ -44,7 +44,6 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { resolveBorrowForNode } from '../src/modules/collaboration/infrastructure/taskQuestionDispatch'
 import { isDispatchedEntryConsumed } from '../src/modules/collaboration/infrastructure/clarify/rerunLedger'
 import { ConflictError } from '../src/platform/errors/domainErrors'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import type { RunLineageView, WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
 const ulid = monotonicFactory()
 
@@ -174,9 +173,6 @@ async function insertEntry(db: PersistenceDb, taskId: string, e: EntrySeed): Pro
   })
   return id
 }
-
-beforeEach(() => resetBroadcastersForTests())
-afterAll(() => resetBroadcastersForTests())
 
 // ===========================================================================
 // ① pure oracle matrix — isDispatchedEntryConsumed, bound branch

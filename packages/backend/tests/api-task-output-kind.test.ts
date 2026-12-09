@@ -18,7 +18,7 @@ import {
   taskNodeRunsProjection,
   loadTaskProjection,
 } from '@/modules/task-execution/infrastructure/taskRouteOperations'
-import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { beforeEach, expect, test } from 'bun:test'
 import { ulid } from 'ulid'
 import { taskExecutionKind } from '@agent-workflow/shared'
 import { CODE_ROUND_NODE_ID } from '@/modules/task-execution/domain/codeRoundHistory'
@@ -26,7 +26,6 @@ import { synthesizeCodeRoundSnapshot } from './helpers/codeRoundHistory'
 import { getExecutionOutcome } from '@/modules/task-execution/infrastructure/executionOutcome'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 
 import { describeEachProvider } from './helpers/eachProvider'
 import { Paths } from '@/platform/configuration/installationPaths'
@@ -78,11 +77,7 @@ async function seedRun(db: PersistenceDb, taskId: string, nodeId = 'n'): Promise
 describeEachProvider('RFC-072 — taskNodeRunsProjection surfaces output kind', (harness) => {
   let db: PersistenceDb
   beforeEach(() => {
-    resetBroadcastersForTests()
     db = harness.db
-  })
-  afterEach(() => {
-    resetBroadcastersForTests()
   })
 
   test('persisted kind string surfaces verbatim; content unchanged', async () => {

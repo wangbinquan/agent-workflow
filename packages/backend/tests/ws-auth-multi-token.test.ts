@@ -28,7 +28,6 @@ import { describeEachProvider, type ProviderDatabaseHarness } from './helpers/ea
 import { createSession } from './helpers/auth/sessionStore'
 import { createPat } from './helpers/auth/patStore'
 import { buildWebSocketAdapter } from '../src/platform/websocket/server'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import { composeTestProviderRealtimeRuntime } from './helpers/realtimeRuntime'
 import { createWebSocketConnections } from '@/platform/websocket/connections'
@@ -83,7 +82,6 @@ async function buildHarness(harness: ProviderDatabaseHarness): Promise<Harness> 
     baseUrl: `ws://${server.hostname}:${server.port}`,
     cleanup: async () => {
       server.stop(true)
-      resetBroadcastersForTests()
     },
   }
 }

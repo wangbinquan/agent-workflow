@@ -107,7 +107,10 @@ export function composeTaskMembershipOperations(
   db: PersistenceDb,
   policy: CollaborationTaskRolePolicy,
   taskExecutionParticipants: TaskExecutionParticipantBindings,
-  /** RFC-649: awaited after a committed membership change, before the audience broadcast. */
+  /**
+   * RFC-649: awaited after a committed membership change; RFC-671: then announces it on the task list (the composition
+   * root binds both to the application's connections and tasks-list topic).
+   */
   realtime: TaskMembershipRealtimeRevalidation,
 ) {
   return composeTaskMembershipOperationsPort({

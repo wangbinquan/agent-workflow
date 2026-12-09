@@ -14,10 +14,9 @@ import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBin
 import { nodeRunFixture, taskFixture, workflowFixture } from './helpers/model'
 import { describeEachProvider } from './helpers/eachProvider'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { afterAll, beforeEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import { insertLegacySelfClarify } from './clarify-fixtures'
 import { listClarifyRoundSummaries } from '../src/modules/collaboration/infrastructure/clarifyRounds'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import type { WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
 
 function buildDef(agentNode: WorkflowNode): WorkflowDefinition {
@@ -98,13 +97,6 @@ async function seedSessionForSnapshot(
   })
   return { taskId, sessionId }
 }
-
-beforeEach(() => {
-  resetBroadcastersForTests()
-})
-afterAll(() => {
-  resetBroadcastersForTests()
-})
 
 describeEachProvider('listClarifySummaries — sourceAgentNodeTitle enrichment', (harness) => {
   test('surfaces the agent node title from the workflow snapshot', async () => {

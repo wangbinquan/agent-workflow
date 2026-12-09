@@ -25,7 +25,7 @@ import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { createSqliteMemoryDistillEnqueuer } from './helpers/memoryDistill'
 import { createClarifyRound } from '../src/modules/collaboration/infrastructure/clarify/service'
-import { beforeEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import { fileURLToPath } from 'node:url'
 import { eq } from 'drizzle-orm'
 import { monotonicFactory } from 'ulid'
@@ -36,7 +36,6 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { dispatchTaskQuestions } from '../src/modules/collaboration/infrastructure/taskQuestionDispatch'
 import { autoDispatchClarifyRound } from '@/modules/collaboration/infrastructure/clarify/autoDispatch'
 import { ConflictError } from '../src/platform/errors/domainErrors'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import type { ClarifyQuestion, WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
 
 const ulid = monotonicFactory()
@@ -215,8 +214,6 @@ const taskRuns = (db: PersistenceDb, taskId: string) => {
   const { nodeRuns } = tablesOf(db)
   return db.select().from(nodeRuns).where(eq(nodeRuns.taskId, taskId))
 }
-
-beforeEach(() => resetBroadcastersForTests())
 
 describeEachProvider('RFC-359 rfc133-dispatch-queued-deadlock database behavior', (harness) => {
   describe('RFC-133 dispatch gate — queued entries stop wedging never-run / idle targets', () => {

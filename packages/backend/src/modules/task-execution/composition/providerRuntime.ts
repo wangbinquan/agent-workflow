@@ -64,7 +64,9 @@ import {
 import type { AutomaticTaskRepairOptions } from '../infrastructure/taskRouteRepairOperations'
 import { createTaskLifecycleAutoRepairCommand } from './taskLifecycleRepair'
 import { createDatabaseTaskLifecycleWsProjector } from '../infrastructure/taskLifecycleWsProjection'
-import type { TaskRealtimeTopic } from '../infrastructure/realtimeTopics'
+import type { TaskRealtimeTopic, TasksListRealtimeTopic } from '../infrastructure/realtimeTopics'
+import { createTaskLifecycleAlertNotices } from '../infrastructure/taskLifecycleAlertNotices'
+import type { TaskLifecycleAlertNotices } from '../application/ports/taskDiagnostics'
 import { createTaskOverviewQuery } from './taskOverview'
 import { createFusionEngineTaskOperations } from '../infrastructure/fusionEngineTaskOperations'
 import {
@@ -119,6 +121,12 @@ export interface SelectedTaskExecutionProviderRuntime {
   readonly autoResume: TaskAutoResumeCommand
   readonly repositoryPreparationRetry: RepositoryPreparationRetryCommand
   readonly lifecycleRepair: TaskLifecycleAutoRepairCommand
+  /**
+   * RFC-671: the application's lifecycle alert notices over its tasks-list topic, built once here; the automatic repair
+   * below and the diagnose / repair routes (bootstrap's HTTP composition) share them (the session's maintenance deltas
+   * use the same two frame writers, `taskLifecycleAlertNotices.ts`).
+   */
+  readonly lifecycleAlerts: TaskLifecycleAlertNotices
   readonly lifecycleProjector: CommittedEventConsumerDefinition
   readonly overview: TaskOverviewQuery
   readonly fusion: FusionEngineTaskOperations
@@ -174,6 +182,7 @@ type ProviderRouteOperationsAssembled =
   | 'readWorkflow'
   | 'launches'
   | 'repair'
+  | 'tasksList'
 
 function cancellationCommand(
   participants: TaskExecutionRuntimeParticipants,
@@ -193,6 +202,11 @@ export interface TaskExecutionProviderRuntimeDependencies {
    * table the same instance): the lifecycle projector and the runtime participants publish on it.
    */
   readonly realtime: TaskRealtimeTopic
+  /**
+   * RFC-671: the application's tasks-list topic (the same instance the channel table subscribes on): the lifecycle
+   * projector's list frames, the deletion's `task.deleted` frames and the lifecycle alert notices go there.
+   */
+  readonly tasksList: TasksListRealtimeTopic
   /**
    * RFC-567: Resource Catalog's same-statement workflow name fragment, for the task list route rows and the lifecycle WS
    * projection (bootstrap hands over the owner's implementation from resource-catalog's composition).
@@ -255,7 +269,7 @@ export interface TaskExecutionProviderRuntimeDependencies {
   > & {
     readonly clarifyDirective: TaskClarifyDirectiveRouteOperations
   }
-  readonly lifecycleRepair: Omit<AutomaticTaskRepairOptions, 'resume'>
+  readonly lifecycleRepair: Omit<AutomaticTaskRepairOptions, 'resume' | 'notices'>
   readonly fusion: Omit<
     Parameters<typeof createFusionEngineTaskOperations>[0],
     'db' | 'coordinator' | 'cancellation' | 'createWorkflowExecutionQueries' | 'memberAdmission'
@@ -351,6 +365,7 @@ export function composeTaskExecutionProviderRuntime(
   const taskRoutes = createTaskRouteOperations({
     executionPermits: dependencies.runtime.executionPermits,
     db,
+    tasksList: dependencies.tasksList,
     workflowName: dependencies.workflowName,
     createWorkflowExecutionQueries: dependencies.createWorkflowExecutionQueries,
     clarifyNav: dependencies.clarifyNav,
@@ -400,8 +415,13 @@ export function composeTaskExecutionProviderRuntime(
     resume,
     repositoryPreparation: repositoryPreparationRetry,
   })
+  const lifecycleAlerts = createTaskLifecycleAlertNotices(dependencies.tasksList)
   const lifecycleRepair = createTaskLifecycleAutoRepairCommand({
-    ...taskRoutes.automaticRepair({ resume, ...dependencies.lifecycleRepair }),
+    ...taskRoutes.automaticRepair({
+      resume,
+      notices: lifecycleAlerts,
+      ...dependencies.lifecycleRepair,
+    }),
     operations: persistence.recoveryAdministration,
     ...(dependencies.lifecycleRepair.now === undefined
       ? {}
@@ -448,10 +468,12 @@ export function composeTaskExecutionProviderRuntime(
     autoResume,
     repositoryPreparationRetry,
     lifecycleRepair,
+    lifecycleAlerts,
     lifecycleProjector: createDatabaseTaskLifecycleWsProjector(
       db,
       dependencies.workflowName,
       dependencies.realtime,
+      dependencies.tasksList,
     ),
     overview: createTaskOverviewQuery(db),
     fusion: createFusionEngineTaskOperations({

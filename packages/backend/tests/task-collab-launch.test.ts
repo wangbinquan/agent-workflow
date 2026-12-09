@@ -24,11 +24,6 @@ import {
   updateTaskMembers,
 } from '@/modules/collaboration/infrastructure/taskCollab'
 import { ForbiddenError } from '../src/platform/errors/domainErrors'
-import {
-  TASKS_LIST_CHANNEL,
-  tasksListBroadcaster,
-  type TasksListBroadcastContext,
-} from '../src/platform/websocket/broadcaster'
 import { QUIET_MEMBERSHIP_REALTIME } from './helpers/webSocketRevalidation'
 
 function actorFor(id: string, role: 'admin' | 'user'): Actor {
@@ -301,7 +296,11 @@ describeEachProvider('taskCollab — RFC-099 membership model', (harness) => {
       markRevalidationStarted = resolve
     })
     const order: string[] = []
-    // RFC-649: collaboration awaits the port it is handed before the audience broadcast.
+    // RFC-649: collaboration awaits the port it is handed before the audience broadcast. RFC-671: the broadcast is the
+    // same port's announcement (bootstrap binds it to the task list frame with this audience beside it).
+    let announced:
+      | { readonly taskId: string; readonly visibleUserIds: ReadonlySet<string> }
+      | undefined
     const realtime = {
       async membersChanged() {
         order.push('revalidation-start')
@@ -309,16 +308,11 @@ describeEachProvider('taskCollab — RFC-099 membership model', (harness) => {
         await revalidation
         order.push('revalidation-finished')
       },
-    }
-    let context: TasksListBroadcastContext | undefined
-    const unsubscribe = tasksListBroadcaster.subscribe(
-      TASKS_LIST_CHANNEL,
-      (message, nextContext) => {
-        if (message.type !== 'task.members.changed') return
+      announceMembersChanged(taskId: string, visibleUserIds: ReadonlySet<string>) {
         order.push('broadcast')
-        context = nextContext
+        announced = { taskId, visibleUserIds }
       },
-    )
+    }
     try {
       const update = updateTaskMembers(
         db,
@@ -336,12 +330,10 @@ describeEachProvider('taskCollab — RFC-099 membership model', (harness) => {
       await update
 
       expect(order).toEqual(['revalidation-start', 'revalidation-finished', 'broadcast'])
-      expect(context?.kind).toBe('task.members-changed-audience')
-      if (context?.kind === 'task.members-changed-audience') {
-        expect([...context.visibleUserIds].sort()).toEqual([bob, carol, dave].sort())
-      }
+      expect(announced?.taskId).toBe('task-audience')
+      expect([...(announced?.visibleUserIds ?? [])].sort()).toEqual([bob, carol, dave].sort())
     } finally {
-      unsubscribe()
+      releaseRevalidation()
     }
   })
 

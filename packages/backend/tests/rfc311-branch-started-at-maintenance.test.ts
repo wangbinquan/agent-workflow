@@ -38,6 +38,7 @@ import { createTaskDeletionCollaborationParticipantInTx } from '@/modules/collab
 import { createTaskExecutionTestTopology } from './helpers/taskExecutionTestTopology'
 import { composeStandaloneTaskDeletionEffects } from './helpers/standaloneTaskDeletionEffects'
 import { clearTaskDriverLifecycleForTesting } from './helpers/taskDriverLifecycle'
+import { testTasksListRealtimeTopic } from './helpers/realtimeTopics'
 
 const EMPTY_DEF = JSON.stringify({ $schema_version: 4, inputs: [], nodes: [], edges: [] })
 
@@ -185,6 +186,7 @@ describe('RFC-311 — branch_started_at is maintained by the real paths', () => 
         executionPermits: testExecutionPermits,
         collaboration: createTaskDeletionCollaborationParticipantInTx,
         activity: { isActive: () => false, awaitReleasedSettled: async () => {} },
+        tasksList: testTasksListRealtimeTopic(),
       })
       expect(await branchStartedAt(db, parentId)).toBe(parentStartedAt)
     } finally {

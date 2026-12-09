@@ -161,8 +161,8 @@ export interface RunLifecycleInvariantsArgs {
   now?: () => number
   /**
    * Called when a new alert row is inserted OR an existing row is promoted
-   * from 'warning' to 'error'. Production wires this to the
-   * `tasksListBroadcaster.broadcast('lifecycle.alert', ...)` adapter (T4);
+   * from 'warning' to 'error'. Production wires this to the application's
+   * lifecycle alert notices (`lifecycle.alert` on its tasks-list topic, RFC-671);
    * tests assert on the calls.
    */
   onAlert?: (row: LifecycleAlertRow, transition: 'new' | 'promoted') => void

@@ -319,6 +319,8 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
     operations: taskExecutionProvider.routes.tasks,
     children: taskExecutionProvider.routes.children,
     commandContexts: taskCommandContexts,
+    // RFC-671: the application's lifecycle alert notices (its automatic repair reports through the same object).
+    lifecycleAlerts: taskExecutionProvider.lifecycleAlerts,
     workspaceQueries: composeTaskWorkspaceQueries({
       load: taskExecutionProvider.routes.tasks.get,
       contentScope: (workspaceRef) =>

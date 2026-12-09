@@ -68,9 +68,11 @@ import {
 import { attachTestTaskRuntime } from './helpers/taskRuntimeRegistry'
 import { cancelViaEngine } from './helpers/cancelEngine'
 import { createHumanGateTerminalSweepCommand } from '../src/modules/collaboration/infrastructure/humanGateTerminalSweep'
-import { TASKS_LIST_CHANNEL, tasksListBroadcaster } from '../src/platform/websocket/broadcaster'
-import type { TaskRealtimeTopic } from '../src/modules/task-execution/composition'
-import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
+import type {
+  TaskRealtimeTopic,
+  TasksListRealtimeTopic,
+} from '../src/modules/task-execution/composition'
+import { testTaskRealtimeTopic, testTasksListRealtimeTopic } from './helpers/realtimeTopics'
 import { installTaskLifecycleAfterCommitTestPump } from './helpers/taskLifecycleCommittedEvents'
 import { drainCommittedEventDeliveriesForTests } from './helpers/committedEventHarness'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -91,6 +93,8 @@ interface Harness<Database extends PersistenceDb = PersistenceDb> {
   definition: WorkflowDefinition
   /** RFC-669: the task topic the after-commit pump's projectors publish on. */
   taskTopic: TaskRealtimeTopic
+  /** RFC-671: the tasks-list topic the pump's lifecycle projector publishes its list frames on. */
+  tasksListTopic: TasksListRealtimeTopic
   cleanup(): void
 }
 
@@ -221,8 +225,10 @@ async function seedHarness<Database extends PersistenceDb>(
   })
 
   const taskTopic = testTaskRealtimeTopic()
+  const tasksListTopic = testTasksListRealtimeTopic()
   const uninstallAfterCommitPump = installTaskLifecycleAfterCommitTestPump(db, {
     realtime: taskTopic,
+    tasksList: tasksListTopic,
     onTerminalTask(hookDb, hookTaskId, to) {
       return createHumanGateTerminalSweepCommand(hookDb, taskExecutionParticipants).run({
         taskId: hookTaskId,
@@ -243,6 +249,7 @@ async function seedHarness<Database extends PersistenceDb>(
     commentId,
     definition,
     taskTopic,
+    tasksListTopic,
     cleanup: () => {
       uninstallAfterCommitPump()
       rmSync(root, { recursive: true, force: true })
@@ -1024,7 +1031,7 @@ describe('review mutation vs task cancellation linearization (SQLite 原生注�
     const h = (current = await seedNativeHarness())
     let queuePresentAtBroadcast: boolean | undefined
     let listenerReentry: Promise<void> | undefined
-    const unsubscribe = tasksListBroadcaster.subscribe(TASKS_LIST_CHANNEL, (event) => {
+    const unsubscribe = h.tasksListTopic.subscribe(h.tasksListTopic.key, (event) => {
       if (
         event.type !== 'task.status' ||
         event.taskId !== h.taskId ||

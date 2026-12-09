@@ -32,7 +32,7 @@ import {
 } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { createSqliteMemoryDistillEnqueuer } from './helpers/memoryDistill'
-import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import { and, eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 
@@ -51,7 +51,6 @@ import {
 } from '../src/modules/collaboration/infrastructure/taskQuestions'
 import { dispatchTaskQuestions } from '../src/modules/collaboration/infrastructure/taskQuestionDispatch'
 import { deriveFrontier } from './helpers/frontierSelection'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import type { ClarifyQuestion, WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
 
 const DESIGNER = 'designer'
@@ -153,9 +152,6 @@ async function listOne(db: PersistenceDb, taskId: string) {
   const all = await listTaskQuestions(db, taskExecutionParticipants, taskId)
   return all.find((e) => e.sourceKind === 'manual')
 }
-
-beforeEach(() => resetBroadcastersForTests())
-afterAll(() => resetBroadcastersForTests())
 
 describeEachProvider('RFC-359 rfc120-manual-questions database behavior', (harness) => {
   // ---------------------------------------------------------------------------

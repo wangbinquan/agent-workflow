@@ -8,12 +8,11 @@ import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBin
 
 import { patchNodeRunFixture, patchTaskFixture } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { beforeEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import { eq, inArray } from 'drizzle-orm'
 
 import { createTaskDagCollaborationOperations } from '@/modules/collaboration/infrastructure/taskDagCollaborationOperations'
 import { dispatchTaskQuestions } from '@/modules/collaboration/infrastructure/taskQuestionDispatch'
-import { resetBroadcastersForTests } from '@/platform/websocket/broadcaster'
 import { describeEachProvider } from './helpers/eachProvider'
 import {
   DESIGNER,
@@ -29,8 +28,6 @@ import {
 } from './helpers/questionDispatchFixture'
 
 describeEachProvider('RFC-359 T1 —— 延迟提问自动派发（P0-7）', (harness) => {
-  beforeEach(() => resetBroadcastersForTests())
-
   test('混批 defer 盖列 → 承接 rerun done 后 autoDispatch 补发（__system__）并铸造 rerun', async () => {
     const db = harness.db
     const taskId = freshTaskId()

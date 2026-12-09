@@ -28,9 +28,8 @@ let fixtureRunSequence = 0
 //   one freshness source of truth (the consumed-run id), recorded at the single
 //   content read-point.
 
-import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import { isNodeRunFresh } from '../src/modules/task-execution/application/runProvenance'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 
 type Row = ReturnType<typeof projectNodeRunReadFacts>
 
@@ -51,9 +50,6 @@ function run(id: string, consumed?: Record<string, string>): Row {
 }
 
 const AGENT_NODE = 'designer'
-
-beforeEach(() => resetBroadcastersForTests())
-afterAll(() => resetBroadcastersForTests())
 
 describe('RFC-074 — incident 01KSHVXCH6 replay (provenance resolution)', () => {
   // A18 — the fix. The approved review consumed the agent's freshest done run

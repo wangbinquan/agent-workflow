@@ -43,7 +43,6 @@ import {
   loadSourceEvents,
   rowToDistillJob,
 } from '../src/modules/memory/application/distill/memoryDistiller'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import { DatabaseCommittedReviewArtifactReader } from '../src/modules/collaboration/infrastructure/committedReviewArtifactReader'
 import { DrizzleMemoryDistillWorkStore } from '../src/modules/memory/infrastructure/memoryDistillWorkStore'
 import { appHome } from '../src/platform/configuration/installationPaths'
@@ -243,7 +242,6 @@ describeEachProvider('loadSourceEvents — clarify transcript', (harness) => {
   beforeEach(() => {
     db = harness.db
     memory = createMemoryDistillTestContext(db)
-    resetBroadcastersForTests()
   })
 
   test('renders source-agent transcript when events exist', async () => {
@@ -345,7 +343,6 @@ describeEachProvider('loadSourceEvents — review body', (harness) => {
   let tmpHome: string
   beforeEach(() => {
     db = harness.db
-    resetBroadcastersForTests()
     tmpHome = mkdtempSync(join(tmpdir(), 'rfc044-'))
     prevHome = process.env.AGENT_WORKFLOW_HOME
     process.env.AGENT_WORKFLOW_HOME = tmpHome
@@ -484,7 +481,6 @@ describe('loadSourceEvents — clarify transcript (SQLite orphan fixture)', () =
   test('returns null + reason when source node_run does not exist', async () => {
     const db = createInMemoryDb()
     const memory = createMemoryDistillTestContext(db)
-    resetBroadcastersForTests()
     const { taskId } = await seedTask(db)
     // Insert a clarify row that points to a node_run id we never seed.
     const orphanRunId = ulid()

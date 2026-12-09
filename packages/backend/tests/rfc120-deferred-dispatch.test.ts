@@ -45,7 +45,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
 import { createSqliteMemoryDistillEnqueuer } from './helpers/memoryDistill'
 import { taskRecoveryOperations } from './helpers/taskRecoveryOperations'
-import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
 import { and, eq } from 'drizzle-orm'
 import { readFileSync } from 'node:fs'
@@ -76,7 +76,6 @@ import { autoDispatchClarifyRound } from '@/modules/collaboration/infrastructure
 import { deriveFrontier } from './helpers/frontierSelection'
 import { runLifecycleInvariants } from '../src/modules/task-execution/application/lifecycleAlerts/lifecycleInvariants'
 import { runStuckTaskDetector } from '../src/modules/task-execution/application/lifecycleAlerts/stuckTaskDetector'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import type {
   ClarifyQuestion,
   NodeKind,
@@ -343,9 +342,6 @@ async function seedDesignerEntries(
   for (const q of questioners)
     await reassignTaskQuestion(db, taskExecutionParticipants, q.id, designerNodeId, actor)
 }
-
-beforeEach(() => resetBroadcastersForTests())
-afterAll(() => resetBroadcastersForTests())
 
 // ---------------------------------------------------------------------------
 // A — answer outcomes (RFC-132: control-channel seal parks; quick channel dispatches).

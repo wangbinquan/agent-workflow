@@ -19,12 +19,11 @@
 import { nodeRunFixture, nodeRunOutputFixture, taskFixture, workflowFixture } from './helpers/model'
 import { describeEachProvider } from './helpers/eachProvider'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { afterAll, beforeEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import type { WorkflowDefinition, WorkflowEdge } from '@agent-workflow/shared'
 import { resolveUpstreamInputs } from '@/modules/task-execution/application/nodeInputs'
 import { DrizzleNodeExecutionPersistence } from '../src/modules/task-execution/infrastructure/nodeExecutionPersistence'
 import { createLogger } from '../src/platform/logging/logger'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 
 const log = createLogger('test-picker-baseline')
 
@@ -107,9 +106,6 @@ function edge(
     target: { nodeId: targetNodeId, portName: targetPort },
   }
 }
-
-beforeEach(() => resetBroadcastersForTests())
-afterAll(() => resetBroadcastersForTests())
 
 describeEachProvider(
   'RFC-074 — resolveUpstreamInputs unified picker + consumed provenance',

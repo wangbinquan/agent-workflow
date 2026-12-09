@@ -12,10 +12,18 @@
 - MCP 50 个具名工具与 11 个资源 kind 归 owner 的 `inbound/mcp/`（按路由 owner；组合工具归主 owner），bootstrap 按 HEAD 顺序汇总，platform/mcp 只留机制，S18 退出门的
   MCP 部分；先在 HEAD 录 golden 对拍线上输出。设计门进行中（与 RFC-671 并行，判定是否再拆）。
 
-## 2026-12-08 RFC-671 S18 第二步之二（Draft；`design/RFC-671-tasks-list-topic-websocket-exit/`）
+## 2026-12-09 RFC-671 S18 第二步之二（In Progress；`design/RFC-671-tasks-list-topic-websocket-exit/`）
 
 - tasks-list 频道九处发布方（投影器列表帧、删除与删除恢复、三处告警、collaboration 成员变更、员工案例两类帧）接到组合根构造的主题；platform 删最后的单例与
-  `resetBroadcastersForTests`（约 91 个用例文件机械删除）、`registry.ts` 泛型化；S18 退出门的 WebSocket 部分。设计门进行中（在 RFC-669 之上模拟）。
+  `resetBroadcastersForTests`（约 91 个用例文件机械删除）、`registry.ts` 泛型化；S18 退出门的 WebSocket 部分。
+- **设计门**（design §5）：通过、无阻断，一批 161 个文件。tasks-list 工厂归 task-execution（与 task 主题同文件），三个受众上下文类型归 runtime-management（频道表读）；
+  告警帧只由两个具体写法函数发，提供者运行时以它们构造一次通知对象（路由与自动修复共用），会话的维护增量直接调写法函数（应修 1：经通知端口会让 RFC-653 门失明）；
+  collaboration 成员端口多 `announceMembersChanged`（先撤销后发）；`registry.ts` 对频道目录泛型（取参数 / 帧 / 上下文 / 连接的成员都要方法签名，目录为类型字面量）；
+  `rfc629` 两份清单删 `broadcaster.ts`（池为静态清单，无文件换批）。真实程序探针 11 个发布入口全部可见（HEAD 9 个里 7 个）。
+- **集中验证**（design §6）：后端全量 3,328 个文件 28,035 例过、1 例为本地假红（`route-error-code-coverage` 只读 `git ls-files`，新守卫未跟踪；提交后的副本里该例全过）；
+  静态检查、promises lint 与 depcheck 通过；双引擎 108 个文件 1,967 例过。
+- **实现门**（design §7）：通过；应修一条（成员变更经第二个端口，RFC-653 门对经操作端口进入的链失明）已改：该端口成员登记为 `ws-broadcast` 目标行，探针证实链重新可见；
+  两处过时注释已改。等 exact SHA 的 CI。
 
 ## 2026-12-08 RFC-670 S18 第三步之一（Done；`f47a2d09`；`design/RFC-670-route-declared-operation-ids/`）
 - **CI**：exact SHA 主 CI run 48245864369 全绿（第 1 次尝试，21 个作业通过、4 个按范围跳过）。RFC-670 Done；S18 第三步之一完成。

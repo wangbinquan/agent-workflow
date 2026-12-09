@@ -15,7 +15,6 @@ import { ulid } from 'ulid'
 import { eq } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { autoDispatchClarifyRound } from '@/modules/collaboration/infrastructure/clarify/autoDispatch'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 
 async function seedFixture(db: PersistenceDb): Promise<{
   taskId: string
@@ -122,7 +121,6 @@ describeEachProvider(
     let db: PersistenceDb
     beforeEach(() => {
       db = harness.db
-      resetBroadcastersForTests()
     })
 
     test('after a successful finalize, exactly one feedback-source-job row exists with the matching debounce key', async () => {

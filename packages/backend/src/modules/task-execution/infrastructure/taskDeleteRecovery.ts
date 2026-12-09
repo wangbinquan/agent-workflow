@@ -26,9 +26,9 @@ import type { TaskDeletionCollaborationInTx } from '../application/ports/taskDel
 import type { TaskDeletionObservationPort } from '../application/ports/taskStatisticsProjection'
 import { ConflictError } from '@/platform/errors/domainErrors'
 import { createLogger } from '@/platform/logging/logger'
-import { TASKS_LIST_CHANNEL, tasksListBroadcaster } from '@/platform/websocket/broadcaster'
 import type { TerminalMaintenanceStore } from '../application/ports/terminalMaintenanceStore'
 import { DrizzleTerminalMaintenancePersistence } from './terminalMaintenancePersistence'
+import type { TasksListRealtimeTopic } from './realtimeTopics'
 import type { TerminalMaintenanceClaim } from '../domain/ownership'
 import type { MaintenanceMemberSnapshot } from '../domain/terminalMaintenance'
 import {
@@ -322,6 +322,8 @@ export async function recoverInterruptedTaskDeletes(
   effects: TaskDeletionEffects,
   /** RFC-654: the deletion's collaboration half (audience snapshot, feedback rows), as the user delete takes it. */
   collaboration: TaskDeletionCollaborationInTx,
+  /** RFC-671: the application's tasks-list topic; a resumed deletion announces its tasks there, like a fresh one. */
+  tasksList: TasksListRealtimeTopic,
   /** RFC-633 §7.2: the run statistics projection's half of a resumed deletion (absent: none). */
   observation?: TaskDeletionObservationPort,
 ): Promise<DeleteRecoveryResult> {
@@ -377,8 +379,7 @@ export async function recoverInterruptedTaskDeletes(
       if (audiences.length > 0)
         observation?.afterDeletedCommit(audiences.map((audience) => audience.taskId))
       for (const audience of audiences) {
-        tasksListBroadcaster.broadcast(
-          TASKS_LIST_CHANNEL,
+        tasksList.publish(
           { type: 'task.deleted', taskId: audience.taskId },
           {
             kind: 'task.deleted-audience',

@@ -25,7 +25,7 @@ import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { describeEachProvider } from './helpers/eachProvider'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { afterAll, beforeEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import { monotonicFactory } from 'ulid'
 
@@ -33,7 +33,6 @@ import {
   bindTriggerRun,
   selectAgentQueue,
 } from '@/modules/collaboration/infrastructure/clarify/queue'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import type { ClarifyQuestion } from '@agent-workflow/shared'
 
 const ulid = monotonicFactory()
@@ -204,9 +203,6 @@ function entryRow(db: PersistenceDb, id: string) {
   const { taskQuestions } = tablesOf(db)
   return db.select().from(taskQuestions).where(eq(taskQuestions.id, id))
 }
-
-beforeEach(() => resetBroadcastersForTests())
-afterAll(() => resetBroadcastersForTests())
 
 // ===========================================================================
 // selectAgentQueue — selection + projection + resolution

@@ -39,7 +39,6 @@ import type {
   SystemAgentRunResult,
 } from '@/modules/task-execution/infrastructure/local/nativeSystemAgentRun'
 import { rowToDistillJob } from '../src/modules/memory/application/distill/memoryDistiller'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import { DatabaseCommittedReviewArtifactReader } from '../src/modules/collaboration/infrastructure/committedReviewArtifactReader'
 import { DrizzleMemoryDistillWorkStore } from '../src/modules/memory/infrastructure/memoryDistillWorkStore'
 import { appHome } from '../src/platform/configuration/installationPaths'
@@ -152,7 +151,6 @@ describeEachProvider('runDistill RFC-043 capture extensions', (harness) => {
     temporaryHome = mkdtempSync(join(tmpdir(), 'aw-memory-capture-'))
     process.env.AGENT_WORKFLOW_HOME = temporaryHome
     memory = createMemoryDistillTestContext(db)
-    resetBroadcastersForTests()
   })
   afterEach(() => {
     if (previousHome === undefined) delete process.env.AGENT_WORKFLOW_HOME

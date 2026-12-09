@@ -24,12 +24,11 @@ import { withO2Closure } from './helpers/o2Closure'
 import { nodeRunFixture, taskFixture, workflowFixture } from './helpers/model'
 
 import { createClarifyRound } from '../src/modules/collaboration/infrastructure/clarify/service'
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import type { Hono } from 'hono'
 import { ulid } from 'ulid'
 
 import { eq } from 'drizzle-orm'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import type { ClarifyQuestion, WorkflowDefinition } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
@@ -161,13 +160,6 @@ async function seedCrossClarifySession(
   )
   return { taskId, intermediaryNodeRunId: crossClarifyNodeRunId, sessionId: session.id }
 }
-
-beforeEach(() => {
-  resetBroadcastersForTests()
-})
-afterEach(() => {
-  resetBroadcastersForTests()
-})
 
 describe('GET /api/clarify — mixed self + cross with kind chip', () => {
   registerProviderApplication((buildApp, seedTask, seedCrossClarifySession) => {

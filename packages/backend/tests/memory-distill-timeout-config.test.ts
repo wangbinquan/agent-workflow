@@ -42,7 +42,6 @@ import { enqueueDistillJob } from '../src/modules/memory/application/distill/sch
 
 import { emptySystemAgentOutputEvidence } from '@/modules/task-execution/application/systemAgentRun'
 import { rowToDistillJob } from '../src/modules/memory/application/distill/memoryDistiller'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import { DatabaseCommittedReviewArtifactReader } from '../src/modules/collaboration/infrastructure/committedReviewArtifactReader'
 import { DrizzleMemoryDistillWorkStore } from '../src/modules/memory/infrastructure/memoryDistillWorkStore'
 import {
@@ -154,7 +153,6 @@ describeEachProvider('memory distill timeout — default and override', (harness
   beforeEach(() => {
     db = harness.db
     ctx = createContext(db)
-    resetBroadcastersForTests()
   })
   afterEach(() => ctx.cleanup())
 
@@ -219,7 +217,6 @@ describeEachProvider('memory distill timeout — scheduler plumbing', (harness) 
   beforeEach(() => {
     db = harness.db
     ctx = createContext(db)
-    resetBroadcastersForTests()
   })
   afterEach(() => ctx.cleanup())
 

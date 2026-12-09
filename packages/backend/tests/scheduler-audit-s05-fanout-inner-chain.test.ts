@@ -35,7 +35,7 @@ import {
 } from './helpers/model'
 
 import type { Agent, WorkflowDefinition, WorkflowEdge } from '@agent-workflow/shared'
-import { afterAll, afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -51,7 +51,6 @@ import {
 } from './helpers/providerTaskExecutionTestTopology'
 import { validateWorkflowDef } from '../src/modules/resource-catalog/domain/workflowValidator'
 import { createLogger } from '../src/platform/logging/logger'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 
 // 同毫秒多行排序确定化（先例：scheduler-clarify-dispatch.test.ts:33-40）。
 const ulid = monotonicFactory()
@@ -60,9 +59,6 @@ const MOCK_OPENCODE = resolve(import.meta.dir, 'fixtures', 'mock-opencode.ts')
 const log = createLogger('test-s05-fanout-chain')
 
 const nodePersistence = (db: PersistenceDb) => new DrizzleNodeExecutionPersistence(db)
-
-beforeEach(() => resetBroadcastersForTests())
-afterAll(() => resetBroadcastersForTests())
 
 // ---------------------------------------------------------------------------
 // 层 1 — 纯函数面：resolveUpstreamInputs 的 parentNodeRunId===null 过滤

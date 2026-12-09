@@ -33,22 +33,14 @@ import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { describeEachProvider } from './helpers/eachProvider'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import { monotonicFactory } from 'ulid'
 import { loadUndispatchedDesignerTargets } from '../src/modules/collaboration/infrastructure/taskQuestions'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import type { ClarifyQuestion, WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
 
 // Monotonic ulids so a later-seeded run always sorts freshest (asking run + rerun back-to-back).
 const ulid = monotonicFactory()
-
-beforeEach(() => {
-  resetBroadcastersForTests()
-})
-afterAll(() => {
-  resetBroadcastersForTests()
-})
 
 // node ids + agentNames in the frozen snapshot.
 const P = 'P' // self-asking agent (also a borrow home)

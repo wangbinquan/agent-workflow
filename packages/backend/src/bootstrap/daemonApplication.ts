@@ -146,7 +146,6 @@ import { composeCodeCapabilityDemoSeedParticipant } from '@/modules/code-capabil
 import { composeLocalInstallationSeedCompletion } from '@/modules/system-operations/composition/installationSeedCompletion'
 import { createRecoveryEventRows } from '@/modules/system-operations/composition/recoveryEventRows'
 import type { createLogger } from '@/platform/logging/logger'
-import { TASKS_LIST_CHANNEL, tasksListBroadcaster } from '@/platform/websocket/broadcaster'
 import type { DatabaseMigrationModule } from '@/modules/system-operations/composition/databaseMigration'
 import { composeLocalMcpDiagnostics } from '@/modules/resource-catalog/composition/localMcpDiagnostics'
 import {
@@ -574,8 +573,15 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
     terminalWorkspacePrune,
     taskMembershipRealtime: {
       membersChanged: () => realtimeRevalidation.revokedAndWait('task-members-changed'),
+      // RFC-671: after the awaited revalidation, the task list hears the change (before ∪ after audience beside it).
+      announceMembersChanged: (taskId, visibleUserIds) =>
+        realtimeTopics.tasksList.publish(
+          { type: 'task.members.changed', taskId },
+          { kind: 'task.members-changed-audience', taskId, visibleUserIds },
+        ),
     },
     realtime: realtimeTopics.task,
+    tasksList: realtimeTopics.tasksList,
     appHome: input.appHome,
     configPath: input.configPath,
     secretBox: input.secretBox,
@@ -608,23 +614,6 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
       scratchEffects: input.scratchWorkspaceEffects,
       recoverySelection: input.taskRecovery === null ? null : input.taskRecovery(identityAccess),
       fusionWorkspaces: input.fusionWorkspaceEffects,
-    },
-    alerts: {
-      onAlert(row, transition) {
-        tasksListBroadcaster.broadcast(TASKS_LIST_CHANNEL, {
-          type: 'lifecycle.alert',
-          taskId: row.taskId,
-          rule: row.rule,
-          severity: row.severity,
-          transition,
-        })
-      },
-      onResolved(taskId) {
-        tasksListBroadcaster.broadcast(TASKS_LIST_CHANNEL, {
-          type: 'lifecycle.alert.resolved',
-          taskId,
-        })
-      },
     },
     finalizeWorkspace: (taskId) => workspaceMaintenance.finalizeClaimedWorkspace(taskId),
     statistics: {
@@ -697,6 +686,7 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
   const { webhookTerminalControl, eventCenter } = integrationModules
   const digitalEmployeeModules = composeDaemonDigitalEmployeeModules({
     historyRestrictions: nodeRunHistoryRestrictions,
+    tasksList: realtimeTopics.tasksList,
     workspacePresence: input.workspacePresence,
     graphAssist: {
       registry: core.runtimeRegistry,
@@ -909,6 +899,8 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
         input.taskDeletionEffects,
         // RFC-654: the collaboration half of a resumed deletion is the user delete's (RFC-476).
         createTaskDeletionCollaborationParticipantInTx,
+        // RFC-671: a resumed deletion announces its tasks on the application's task list, like a fresh one.
+        realtimeTopics.tasksList,
         // RFC-633 §7.2: a resumed deletion takes the subtree's statistics with it, like a fresh one.
         statistics.deletion,
       )

@@ -45,7 +45,7 @@ import {
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { createSqliteMemoryDistillEnqueuer } from './helpers/memoryDistill'
 import type { ClarifyAnswer, ClarifyQuestion, WorkflowDefinition } from '@agent-workflow/shared'
-import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import { and, eq } from 'drizzle-orm'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -55,13 +55,9 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { createClarifyRound } from '../src/modules/collaboration/infrastructure/clarify/service'
 import { autoDispatchClarifyRound } from '@/modules/collaboration/infrastructure/clarify/autoDispatch'
 import { runGit } from '../src/platform/execution/local/gitProcess'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 
 const SRC = (f: string) => resolve(import.meta.dir, '..', 'src', 'services', f)
 const actor = { userId: 'u1', role: 'owner' as const }
-
-beforeEach(() => resetBroadcastersForTests())
-afterAll(() => resetBroadcastersForTests())
 
 // ---------------------------------------------------------------------------
 // 1. Registry identity + gc lifecycle (pure, no DB)

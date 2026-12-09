@@ -23,13 +23,12 @@ import {
 } from './helpers/model'
 import { createSqliteMemoryDistillEnqueuer } from './helpers/memoryDistill'
 import { createClarifyRound } from '../src/modules/collaboration/infrastructure/clarify/service'
-import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { autoDispatchClarifyRound } from '@/modules/collaboration/infrastructure/clarify/autoDispatch'
 import { sealRoundQuestions } from '@/modules/collaboration/infrastructure/clarify/seal'
 import { listTaskQuestions } from '../src/modules/collaboration/infrastructure/taskQuestions'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import type {
   ClarifyAnswer,
   ClarifyQuestion,
@@ -38,13 +37,6 @@ import type {
 } from '@agent-workflow/shared'
 
 const actor = { userId: 'u1', role: 'owner' as const }
-
-beforeEach(() => {
-  resetBroadcastersForTests()
-})
-afterAll(() => {
-  resetBroadcastersForTests()
-})
 
 function makeQ(id: string, title = `q-${id}`): ClarifyQuestion {
   return {

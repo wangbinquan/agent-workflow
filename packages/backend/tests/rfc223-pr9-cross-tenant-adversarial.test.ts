@@ -72,7 +72,6 @@ import { buildFrontierMintPlan } from '../src/modules/collaboration/infrastructu
 import { abortAllActiveTasks } from './helpers/taskDriverRegistry'
 import { getTask } from './helpers/taskDetailRead'
 import { runGit } from '../src/platform/execution/local/gitProcess'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import { createTaskExecutionTestTopology } from './helpers/taskExecutionTestTopology'
 import {
   TEST_REPOSITORY_SCOPE_AUTHORIZATION,
@@ -266,7 +265,6 @@ async function apiReq(app: Hono, path: string, init: RequestInit = {}): Promise<
 afterEach(() => {
   abortAllActiveTasks('rfc223-pr9-test-cleanup')
   setProbeOptions(undefined)
-  resetBroadcastersForTests()
 })
 
 describe('RFC-223 PR-9 cross-tenant same-name adversarial suite', () => {

@@ -28,13 +28,12 @@ import { nodeRunFixture, readTaskFixtures, taskFixture, workflowFixture } from '
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createSqliteMemoryDistillEnqueuer } from './helpers/memoryDistill'
-import { afterAll, beforeEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import { and, eq } from 'drizzle-orm'
 import type { ClarifyAnswer, ClarifyQuestion, WorkflowDefinition } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createClarifyRound } from '../src/modules/collaboration/infrastructure/clarify/service'
 import { autoDispatchClarifyRound } from '@/modules/collaboration/infrastructure/clarify/autoDispatch'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 
 function makeQ(id: string): ClarifyQuestion {
   return {
@@ -137,9 +136,6 @@ async function seedTask(db: PersistenceDb, def: WorkflowDefinition): Promise<str
   ).toEqual({ executionLineageId: taskId, lineageSlotPathJson })
   return taskId
 }
-
-beforeEach(() => resetBroadcastersForTests())
-afterAll(() => resetBroadcastersForTests())
 
 describeEachProvider('RFC-076 PR-0 — clarify rerun write-ordering', (harness) => {
   test('functional: answering a self-clarify yields exactly one pending rerun + a done clarify row', async () => {

@@ -22,6 +22,7 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { testExecutionPermits } from './helpers/executionPermits'
 import { readTaskFixtures, taskFixture, workflowFixture } from './helpers/model'
 import { composeStandaloneTaskDeletionEffects } from './helpers/standaloneTaskDeletionEffects'
+import { testTasksListRealtimeTopic } from './helpers/realtimeTopics'
 
 const NOW = 1_788_969_612_066
 const EMPTY_DEF = JSON.stringify({ $schema_version: 4, inputs: [], nodes: [], edges: [] })
@@ -68,6 +69,8 @@ const deletion = (observation?: TaskDeletionObservationPort) => ({
   executionPermits: testExecutionPermits,
   collaboration: createTaskDeletionCollaborationParticipantInTx,
   activity: { isActive: () => false, awaitReleasedSettled: async () => {} },
+  // RFC-671: the deletion announces on a tasks-list topic (nothing reads it here).
+  tasksList: testTasksListRealtimeTopic(),
   ...(observation === undefined ? {} : { observation }),
 })
 

@@ -20,7 +20,7 @@
 // writers; only shapes with no cheap writer (multi-version histories, canceled
 // and legacy rounds) are seeded as rows.
 
-import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -62,7 +62,6 @@ import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { insertOne } from '@/platform/persistence/singleInsert'
-import { resetBroadcastersForTests } from '@/platform/websocket/broadcaster'
 import { describeEachProvider } from './helpers/eachProvider'
 import {
   agentFixture,
@@ -357,7 +356,6 @@ describeEachProvider('RFC-616 process gate facts — review rounds', (harness) =
     cleanups.push(review.cleanup)
     return review
   }
-  beforeEach(() => resetBroadcastersForTests())
   afterEach(() => {
     for (const cleanup of cleanups.splice(0)) cleanup()
   })
@@ -967,8 +965,6 @@ describeEachProvider('RFC-616 process gate facts — review rounds', (harness) =
 })
 
 describeEachProvider('RFC-616 process gate facts — clarify rounds', (harness) => {
-  beforeEach(() => resetBroadcastersForTests())
-
   test('a sealed round counts each answer once by how it was given, and each person by the answers they gave', async () => {
     const db = harness.db
     const taskId = freshTaskId()

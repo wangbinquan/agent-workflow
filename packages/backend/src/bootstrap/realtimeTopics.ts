@@ -2,7 +2,7 @@
 // beside `createWebSocketConnections()`, and hands each topic to its owner's publishers and to the channel table
 // (`buildRealtimeWebSocketChannels`): a frame published anywhere in the application reaches exactly that application's
 // sockets. Each topic is built by its owner's factory (the owner declares the key and the message / context types).
-// RFC-669 (S18 step 2, part one) adds Task Execution's task channel the same way.
+// RFC-669 (S18 step 2, part one) adds Task Execution's task channel the same way; RFC-671 (part two) its task list channel.
 import { createIntentSessionsRealtimeTopic } from '@/modules/intent/composition/apply'
 import { createScheduledTasksRealtimeTopic } from '@/modules/integration/composition/scheduledTasks'
 import {
@@ -21,7 +21,10 @@ import {
   type RealtimeWebSocketTopics,
 } from '@/modules/runtime-management/composition'
 import { createRepoImportRealtimeTopic } from '@/modules/source-control/composition'
-import { createTaskRealtimeTopic } from '@/modules/task-execution/composition'
+import {
+  createTaskRealtimeTopic,
+  createTasksListRealtimeTopic,
+} from '@/modules/task-execution/composition'
 
 export function createRealtimeTopics(): RealtimeWebSocketTopics {
   return Object.freeze({
@@ -37,5 +40,6 @@ export function createRealtimeTopics(): RealtimeWebSocketTopics {
     presence: createPresenceRealtimeTopic(),
     observation: createObservationRealtimeTopic(),
     task: createTaskRealtimeTopic(),
+    tasksList: createTasksListRealtimeTopic(),
   })
 }

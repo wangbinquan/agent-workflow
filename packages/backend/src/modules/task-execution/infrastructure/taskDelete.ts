@@ -41,8 +41,8 @@
 //   so they become reapable orphans (services/gc.ts runWorktreeOrphanGc).
 //
 // NOTE (design §6.5 P1-9 follow-up): the task.deleted frame is broadcast on the
-// tasks-list channel. Connections that have the task cached-visible (owner /
-// members / tasks:read:all) receive it live; cold-cache connections refresh on
+// tasks-list channel (RFC-671: the application's tasks-list topic, handed in). Connections that have the task
+// cached-visible (owner / members / tasks:read:all) receive it live; cold-cache connections refresh on
 // their next poll / reconnect. The workflow-style audience-context fast-path
 // for cold connections is a documented follow-up.
 
@@ -50,7 +50,6 @@ import { isTaskWorkspaceUnbound } from '@agent-workflow/shared'
 import { projectStoredTaskRepositorySurface } from '@/platform/persistence/taskRepositorySurface'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { isTerminalTaskStatus, type TaskStatus } from '@agent-workflow/shared'
-import { TASKS_LIST_CHANNEL, tasksListBroadcaster } from '@/platform/websocket/broadcaster'
 import { ConflictError, NotFoundError } from '@/platform/errors/domainErrors'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import type { TaskDeletionCollaborationInTx } from '../application/ports/taskDeletionCollaboration'
@@ -71,6 +70,7 @@ import {
   transitionTerminalMaintenanceClaimTx,
 } from './terminalMaintenanceClaim'
 import { DrizzleTerminalMaintenancePersistence } from './terminalMaintenancePersistence'
+import type { TasksListRealtimeTopic } from './realtimeTopics'
 
 export interface DeleteTaskResult {
   taskId: string
@@ -99,6 +99,8 @@ export async function deleteTask(
     /** RFC-526: the deployment's deletion effects (required; the daemon gives its selection's). */
     effects: TaskDeletionEffects
     collaboration: TaskDeletionCollaborationInTx
+    /** RFC-671: the application's tasks-list topic; the `task.deleted` frames go there after the cleanup. */
+    tasksList: TasksListRealtimeTopic
     /** RFC-633 §7.2: the run statistics projection's half of the deletion (absent: none). */
     observation?: TaskDeletionObservationPort
   }>,
@@ -313,8 +315,7 @@ export async function deleteTask(
   // survives task-row deletion and is reused by boot recovery.
   const cleanup = await cleanupDeletedTaskResources(cleanupPlan, effects)
   for (const audience of deletedAudiences) {
-    tasksListBroadcaster.broadcast(
-      TASKS_LIST_CHANNEL,
+    options.tasksList.publish(
       { type: 'task.deleted', taskId: audience.taskId },
       {
         kind: 'task.deleted-audience',

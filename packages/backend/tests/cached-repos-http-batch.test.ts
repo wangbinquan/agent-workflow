@@ -10,7 +10,6 @@ import {
   describeEachProviderHttpApplication,
   type ProviderHttpApplicationScope,
 } from './helpers/providerHttpApplicationScope'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import { describeEachProvider, type ProviderHarness } from './helpers/eachProvider'
 import {
   createProviderHttpApplication,
@@ -71,7 +70,6 @@ function registerProviderBatchHttpCases(provider: ProviderHarness): void {
     try {
       await application?.dispose()
     } finally {
-      resetBroadcastersForTests()
       if (tmp !== undefined) rmSync(tmp, { recursive: true, force: true })
     }
   })
@@ -199,7 +197,6 @@ describeEachProviderHttpApplication(
       h = await buildHarness(scope)
     })
     afterEach(() => {
-      resetBroadcastersForTests()
       rmSync(h.tmp, { recursive: true, force: true })
     })
 

@@ -1,19 +1,16 @@
 // RFC-650 — the channel table is built per channel access (runtime-management's factory); fixtures that used the old
 // module-level `WS_CHANNELS` build one here.
 // RFC-668 — and over the topics it subscribes on: a case that publishes hands the table the same set it publishes on
-// (a fresh set by default, so nothing leaks between cases).
+// (a fresh set by default, so nothing leaks between cases). RFC-671: the channel kinds are the table's catalog.
 import {
   buildRealtimeWebSocketChannels,
   type RealtimePresence,
   type RealtimeWebSocketChannelTable,
   type RealtimeWebSocketTopics,
 } from '../../src/modules/runtime-management/composition'
+import type { RealtimeChannelKind } from '../../src/modules/runtime-management/infrastructure/realtimeWebSocketChannels'
 import type { RealtimeChannelAccess } from '../../src/modules/runtime-management/public/participants'
-import {
-  erasedSpecOf,
-  type ErasedChannelSpec,
-  type WsChannelKind,
-} from '../../src/platform/websocket/registry'
+import { erasedSpecOf, type ErasedChannelSpec } from '../../src/platform/websocket/registry'
 import type { DirectRequestAuthority } from '../../src/modules/identity-access/public/participants'
 import type { Actor } from './auth/actor'
 import { STUB_PRESENCE } from './identityAccessWs'
@@ -30,10 +27,10 @@ export function testChannelTable(
 
 /** A table built over the stub channel access — for the static declarations (paths, hello names, gates present). */
 export const WS_CHANNELS: RealtimeWebSocketChannelTable = testChannelTable()
-export const WS_CHANNEL_KINDS = Object.keys(WS_CHANNELS) as readonly WsChannelKind[]
+export const WS_CHANNEL_KINDS = Object.keys(WS_CHANNELS) as readonly RealtimeChannelKind[]
 
 export function testSpecOf(
-  kind: WsChannelKind,
+  kind: RealtimeChannelKind,
   channels: RealtimeChannelAccess = STUB_REALTIME_CHANNELS,
   presence: RealtimePresence = STUB_PRESENCE,
   topics: RealtimeWebSocketTopics = testRealtimeTopics(),

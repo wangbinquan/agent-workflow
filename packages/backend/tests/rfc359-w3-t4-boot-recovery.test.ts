@@ -339,13 +339,14 @@ test('both provider recovery bindings follow skill gates and precede task deleti
     expect(bootImplementation(source, 'task-execution-recovery')).toContain(
       'await runTaskExecutionBootRecovery({',
     )
-    // RFC-402 / RFC-633: delete recovery receives the daemon-scope permit registry and the statistics deletion participant.
+    // RFC-402 / RFC-633: delete recovery receives the daemon-scope permit registry and the statistics deletion participant;
+    // RFC-671: and the application's tasks-list topic before it.
     expect(
       bootImplementation(source, 'task-delete-recovery')
         .replace(/\/\/[^\n]*/g, '')
         .replace(/\s/g, ''),
     ).toContain(
-      `awaitrecoverInterruptedTaskDeletes(${database},taskExecutionProvider.executionPermits,undefined,input.taskDeletionEffects,createTaskDeletionCollaborationParticipantInTx,statistics.deletion,)`,
+      `awaitrecoverInterruptedTaskDeletes(${database},taskExecutionProvider.executionPermits,undefined,input.taskDeletionEffects,createTaskDeletionCollaborationParticipantInTx,realtimeTopics.tasksList,statistics.deletion,)`,
     )
     expect(source).not.toContain('createExclusiveDaemonLockProof(')
   }

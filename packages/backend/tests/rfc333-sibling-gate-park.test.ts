@@ -40,7 +40,7 @@ import {
   readTaskFixtures,
 } from './helpers/model'
 
-import { afterAll, beforeEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import { and, eq } from 'drizzle-orm'
 import type { ClarifyQuestion, WorkflowDefinition } from '@agent-workflow/shared'
 
@@ -59,7 +59,6 @@ import { DatabaseHumanGateTaskLifecyclePersistence } from '@/modules/task-execut
 import { DrizzleTaskExecutionIntentPersistence } from '@/modules/task-execution/infrastructure/taskExecutionIntentPersistence'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { createClarifyRound } from '../src/modules/collaboration/infrastructure/clarify/service'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { createTaskExecutionTestModule } from './helpers/taskExecutionModule'
@@ -265,9 +264,6 @@ async function operationState(db: PersistenceDb, operationId: string) {
       .limit(1)
   )[0]?.state
 }
-
-beforeEach(() => resetBroadcastersForTests())
-afterAll(() => resetBroadcastersForTests())
 
 describeEachProvider('RFC-333 sibling human gates of one wave', (harness) => {
   test('two designers asking back in the same wave both open their clarify gate', async () => {

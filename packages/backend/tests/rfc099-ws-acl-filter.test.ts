@@ -18,7 +18,6 @@ import {
   type ProviderWebSocketScope,
 } from './helpers/providerWebSocketScope'
 import { createUser } from './helpers/userFixture'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import type { RealtimeWebSocketTopics } from '../src/modules/runtime-management/composition'
 
 const DAEMON_TOKEN = 'a'.repeat(64)
@@ -166,7 +165,6 @@ describeEachProviderWebSocketApplication(
     let privateWfId = ''
 
     beforeEach(async () => {
-      resetBroadcastersForTests()
       h = await buildHarness(scope)
       privateWfId = ulid()
       await workflowFixture(h.db, {
@@ -352,7 +350,6 @@ describeEachProviderWebSocketApplication(
     let globalMemoryId = ''
 
     beforeEach(async () => {
-      resetBroadcastersForTests()
       h = await buildHarness(scope)
       privateAgentId = ulid()
       const { memories } = tablesOf(h.db)

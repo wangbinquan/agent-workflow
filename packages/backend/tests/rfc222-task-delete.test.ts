@@ -32,11 +32,7 @@ import {
   describeEachProviderHttpApplication,
   type ProviderHttpApplicationScope,
 } from './helpers/providerHttpApplicationScope'
-import {
-  TASKS_LIST_CHANNEL,
-  resetBroadcastersForTests,
-  tasksListBroadcaster,
-} from '../src/platform/websocket/broadcaster'
+import type { TasksListRealtimeTopic } from '@/modules/task-execution/composition'
 import { createUser } from './helpers/userFixture'
 import { attachTestTaskRuntime } from './helpers/taskRuntimeRegistry'
 import { clearTaskDriverLifecycleForTesting } from './helpers/taskDriverLifecycle'
@@ -50,6 +46,8 @@ interface H {
   adminToken: string
   userToken: string
   managerToken: string
+  /** RFC-671: the application's tasks-list topic (its deletion announces there). */
+  tasksList: TasksListRealtimeTopic
 }
 
 async function harness(scope: ProviderHttpApplicationScope): Promise<H> {
@@ -79,6 +77,7 @@ async function harness(scope: ProviderHttpApplicationScope): Promise<H> {
     // RFC-530: both deployments read the session's own execution module (the process deployment no longer shares a
     // process-level instance).
     execution: application.taskExecution.selected.executionModule,
+    tasksList: application.realtimeTopics.tasksList,
     adminToken: (await createSession({ db, userId: admin.id })).token,
     userToken: (await createSession({ db, userId: user.id })).token,
     managerToken: (await createSession({ db, userId: manager.id })).token,
@@ -127,7 +126,6 @@ async function del(h: H, token: string, id: string, confirm: string): Promise<Re
 
 afterEach(() => {
   clearTaskDriverLifecycleForTesting()
-  resetBroadcastersForTests()
 })
 
 // RFC-359 AC-6：两个引擎各跑一遍。
@@ -310,7 +308,7 @@ describeEachProviderHttpApplication(
       const h = await harness(scope)
       const id = await seedTask(h.db)
       const seen: string[] = []
-      const unsub = tasksListBroadcaster.subscribe(TASKS_LIST_CHANNEL, (msg) => {
+      const unsub = h.tasksList.subscribe(h.tasksList.key, (msg) => {
         if (msg.type === 'task.deleted') seen.push(msg.taskId)
       })
       try {
@@ -350,7 +348,7 @@ describeEachProviderHttpApplication(
         addedAt: Date.now(),
       })
       const audiences = new Map<string, ReadonlySet<string>>()
-      const unsubscribe = tasksListBroadcaster.subscribe(TASKS_LIST_CHANNEL, (message, context) => {
+      const unsubscribe = h.tasksList.subscribe(h.tasksList.key, (message, context) => {
         if (message.type === 'task.deleted' && context?.kind === 'task.deleted-audience') {
           audiences.set(message.taskId, context.visibleUserIds)
         }

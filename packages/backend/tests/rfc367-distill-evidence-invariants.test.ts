@@ -48,7 +48,6 @@ import type {
   SystemAgentRunResult,
 } from '@/modules/task-execution/infrastructure/local/nativeSystemAgentRun'
 import { appHome } from '../src/platform/configuration/installationPaths'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import { describeEachProvider } from './helpers/eachProvider'
 import {
   createClarifyAnswerQueries,
@@ -98,7 +97,6 @@ describeEachProvider('RFC-367 distill evidence invariants (AC-7/AC-8/AC-10)', (h
     previousHome = process.env.AGENT_WORKFLOW_HOME
     temporaryHome = mkdtempSync(join(tmpdir(), 'aw-rfc367-ev-'))
     process.env.AGENT_WORKFLOW_HOME = temporaryHome
-    resetBroadcastersForTests()
   })
 
   afterEach(() => {

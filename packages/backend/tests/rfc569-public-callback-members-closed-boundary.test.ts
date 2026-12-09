@@ -165,14 +165,16 @@ describe('RFC-569 —— 五个声明是闭合形状', () => {
 })
 
 describe('RFC-569 —— 修复路径与诊断路径用同一个通知对象', () => {
-  test('两条路由各传一次 LIFECYCLE_ALERT_NOTICES，修复路由不再拼回调', () => {
+  // RFC-671: the one object is the application's notices (the routes' `lifecycleAlerts` dependency), not a module-level
+  // constant; rfc671's guard anchors where it comes from.
+  test('两条路由各传一次同一个通知对象（RFC-671：依赖里的 lifecycleAlerts），修复路由不再拼回调', () => {
     const route = read('modules/task-execution/inbound/http/taskRoutes.ts')
     const lines = route.split('\n')
-    expect(lines).toContain('        notices: LIFECYCLE_ALERT_NOTICES,')
+    expect(lines).toContain('        notices: lifecycleAlerts,')
     expect(lines).toContain(
-      "      return c.json(await diagnostics.diagnose(c.req.param('id'), LIFECYCLE_ALERT_NOTICES))",
+      "      return c.json(await diagnostics.diagnose(c.req.param('id'), lifecycleAlerts))",
     )
-    expect(route.split('LIFECYCLE_ALERT_NOTICES').length - 1).toBe(3)
+    expect(route).not.toContain('LIFECYCLE_ALERT_NOTICES')
     expect(route).not.toMatch(/\bonAlert\s*:|\bonResolved\s*:/)
     const repairs = read('modules/task-execution/infrastructure/taskRouteRepairOperations.ts')
     expect(repairs).toContain('const notices = input.notices')

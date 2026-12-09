@@ -33,7 +33,6 @@ import {
 } from './helpers/providerTaskExecutionTestTopology'
 import { sealRoundQuestions } from '@/modules/collaboration/infrastructure/clarify/seal'
 import { dispatchTaskQuestions } from '../src/modules/collaboration/infrastructure/taskQuestionDispatch'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import { runGit } from '../src/platform/execution/local/gitProcess'
 import type { WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
 import { createAgent } from './helpers/model/resourceWrites'
@@ -138,7 +137,6 @@ function registerProviderCases1(provider: ProviderHarness) {
   beforeEach(async () => {
     fixture = undefined
     execution = undefined
-    resetBroadcastersForTests()
     fixture = await buildHarness(provider)
     h = fixture
     execution = await createProviderTaskExecutionTestTopology(provider, h.appHome)
@@ -148,7 +146,6 @@ function registerProviderCases1(provider: ProviderHarness) {
       await execution?.dispose()
     } finally {
       fixture?.cleanup()
-      resetBroadcastersForTests()
     }
   })
 

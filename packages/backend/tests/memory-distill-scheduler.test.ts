@@ -56,7 +56,6 @@ import {
   recoverRunning,
   retryFailedJob,
 } from '../src/modules/memory/application/distill/schedule'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 
 import { emptySystemAgentOutputEvidence } from '@/modules/task-execution/application/systemAgentRun'
 import type {
@@ -329,7 +328,6 @@ describeEachProvider('computeEligibleScopes', (harness) => {
   beforeEach(() => {
     db = harness.db
     memory = createMemoryDistillTestContext(db)
-    resetBroadcastersForTests()
   })
   afterEach(() => memory.cleanup())
   test('null taskId → empty agentIds + workflowId=null + includeGlobal=true', async () => {
@@ -404,7 +402,6 @@ describeEachProvider('enqueueDistillJob', (harness) => {
   beforeEach(() => {
     db = harness.db
     memory = createMemoryDistillTestContext(db)
-    resetBroadcastersForTests()
   })
   afterEach(() => memory.cleanup())
   test('writes a pending row with next_run_at = now + 5s + correct debounce key', async () => {
@@ -445,7 +442,6 @@ describeEachProvider('distillTick', (harness) => {
   beforeEach(() => {
     db = harness.db
     memory = createMemoryDistillTestContext(db)
-    resetBroadcastersForTests()
   })
   afterEach(() => memory.cleanup())
 
@@ -706,7 +702,6 @@ describeEachProvider('recoverRunning + manual control', (harness) => {
   beforeEach(() => {
     db = harness.db
     memory = createMemoryDistillTestContext(db)
-    resetBroadcastersForTests()
   })
   afterEach(() => memory.cleanup())
 
@@ -830,7 +825,6 @@ describeEachProvider('daemon lifecycle memory-distill polling reentrancy', (harn
   beforeEach(() => {
     db = harness.db
     memory = createMemoryDistillTestContext(db)
-    resetBroadcastersForTests()
   })
   afterEach(() => memory.cleanup())
 

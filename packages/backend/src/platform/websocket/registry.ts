@@ -1,6 +1,7 @@
-// RFC-152 — WS channel registry (double-ended, backend half). RFC-650 — the channel vocabulary and the generic machinery
-// only; the channel table (each channel's gates, replay and presence) is runtime-management's
+// RFC-152 — WS channel registry (double-ended, backend half). RFC-650 — the generic machinery only; the channel table
+// (each channel's gates, replay and presence) is runtime-management's
 // (`modules/runtime-management/infrastructure/realtimeWebSocketChannels.ts`) and bootstrap hands it to the adapter.
+// RFC-671 — the channel vocabulary (kinds, params, frames, delivery contexts) is that table's catalog too.
 //
 // Single source of truth for every WS channel's wire surface: path regex +
 // param parsing, hello frame name, broadcaster channel key, and the channel's
@@ -15,22 +16,7 @@
 // through (permission short-circuit → frameGate → error ⇒ drop the frame).
 
 import type { ServerWebSocket } from 'bun'
-import type {
-  IntentSessionWsMessage,
-  McpRuntimeTestWsMessage,
-  ObservationWsMessage,
-  Permission,
-  PresenceWsMessage,
-  MemoryDistillJobWsMessage,
-  ScheduledTaskWsMessage,
-  MemoryWsMessage,
-  RepoImportWsMessage,
-  TaskWsMessage,
-  TasksListWsMessage,
-  WorkgroupsWsMessage,
-  WorkflowsWsMessage,
-  WsControlMessage,
-} from '@agent-workflow/shared'
+import type { Permission, WsControlMessage } from '@agent-workflow/shared'
 import { createLogger } from '@/platform/logging/logger'
 import type {
   WebSocketAccountFence,
@@ -43,53 +29,31 @@ import type {
 const log = createLogger('ws.registry')
 
 // -----------------------------------------------------------------------------
-// Channel params / message maps — ConnectionData's channel union and
-// safeSend's outbound union both derive from these.
+// RFC-671 (RFC-294 S18 step 2) — the channel catalog. Platform names no channel kind and no frame type: the channel
+// table's owner declares, per kind, the channel's path parameters, its frames and the process-local context those
+// frames carry (runtime-management's `RealtimeChannelCatalog`); the transport reads the erased default below.
 // -----------------------------------------------------------------------------
 
-export interface ChannelParamsByKind {
-  authority: { kind: 'authority' }
-  task: { kind: 'task'; taskId: string; since?: number }
-  'tasks-list': { kind: 'tasks-list' }
-  workflows: { kind: 'workflows' }
-  workgroups: { kind: 'workgroups' }
-  'repo-import': { kind: 'repo-import'; batchId: string }
-  memories: { kind: 'memories' }
-  'memory-distill-jobs': { kind: 'memory-distill-jobs' }
-  'scheduled-tasks': { kind: 'scheduled-tasks' }
-  'intent-sessions': { kind: 'intent-sessions' }
-  'mcp-runtime-tests': { kind: 'mcp-runtime-tests' }
-  presence: { kind: 'presence' }
-  observation: { kind: 'observation' }
+/** What every channel's path parameters carry: the channel's kind (its key in the catalog), then its own fields. */
+export interface WsChannelParams {
+  readonly kind: string
+  readonly [param: string]: unknown
 }
 
-export interface ChannelMessageByKind {
-  authority: WsControlMessage
-  task: TaskWsMessage
-  'tasks-list': TasksListWsMessage
-  workflows: WorkflowsWsMessage
-  workgroups: WorkgroupsWsMessage
-  'repo-import': RepoImportWsMessage
-  memories: MemoryWsMessage
-  'memory-distill-jobs': MemoryDistillJobWsMessage
-  'scheduled-tasks': ScheduledTaskWsMessage
-  'intent-sessions': IntentSessionWsMessage
-  'mcp-runtime-tests': McpRuntimeTestWsMessage
-  presence: PresenceWsMessage
-  observation: ObservationWsMessage
+/** One channel in a catalog: its path parameters, its frames and the context beside a frame (never on the wire). */
+export interface WsChannelShape {
+  readonly params: WsChannelParams
+  readonly message: unknown
+  readonly context: unknown
 }
-
-export type WsChannelKind = keyof ChannelParamsByKind
 
 /**
- * RFC-668 — the process-local metadata each channel's frames carry beside them (never part of the JSON wire). The channel
- * table states it per kind (the owners declare the types); platform only threads it from the topic to the frame gate.
+ * A channel catalog, kind → shape. The default (this index type) is the erased view the transport reads: a table typed
+ * by its owner's catalog is also a table of this one, because every spec member that takes a channel's params, frame,
+ * context or connection is a method signature (`ChannelSpec`). An owner's catalog is a type literal (an interface has no
+ * implicit index signature, so it would not satisfy `C extends WsChannelCatalog`).
  */
-export type WsChannelContexts = { readonly [K in WsChannelKind]: unknown }
-export type AnyChannelParams = ChannelParamsByKind[WsChannelKind]
-export type AnyChannelMessage = ChannelMessageByKind[WsChannelKind]
-/** Everything the WS server may write to a socket (channel frames + control). */
-export type WsOutboundMessage = AnyChannelMessage | WsControlMessage
+export type WsChannelCatalog = { readonly [kind: string]: WsChannelShape }
 
 /** Adapter-owned reference; the transport never interprets local token kinds. */
 export type WsCredential = WebSocketCredential
@@ -108,7 +72,7 @@ export interface WsConnectionLifecycle<
 }
 
 export interface WsConnectionData<P extends WebSocketPrincipal = WebSocketPrincipal, A = unknown> {
-  channel: AnyChannelParams
+  channel: WsChannelParams
   /** RFC-650 — the erased declaration of this connection's channel, taken from the adapter's table at upgrade. */
   readonly spec: ErasedChannelSpec<P, A>
   /** RFC-649 — the owning connection instance's lifecycle (expiry close, authority refresh). */
@@ -180,7 +144,7 @@ export interface WsBroadcasterLike<M, C = never> {
 
 /**
  * RFC-212 — how a channel must be re-checked when authorization is revoked.
- * REQUIRED on every ChannelSpec (`WsChannelTable` is a mapped type over `WsChannelKind`).
+ * REQUIRED on every ChannelSpec (`WsChannelTable` is a mapped type over the catalog's kinds).
  */
 export interface ChannelRevalidation {
   readonly refreshActor: true
@@ -191,7 +155,8 @@ export interface ChannelRevalidation {
 }
 
 export interface ChannelSpec<
-  K extends WsChannelKind,
+  K extends string,
+  Params extends WsChannelParams,
   M,
   P extends WebSocketPrincipal = WebSocketPrincipal,
   A = unknown,
@@ -205,21 +170,24 @@ export interface ChannelSpec<
    * channel. Required, so a new channel states it at compile time; `false` refuses with `token-forbidden-channel`.
    */
   tokenAccess: boolean
+  // RFC-671: every member below that takes the channel's params, frame, context or connection is a method signature
+  // (bivariant), so a table typed by its owner's catalog and principal is also a table of the erased catalog the
+  // transport reads (`WsChannelCatalog`); `resync` included — as a function-typed property it would make the spec
+  // invariant in the principal, and `buildWebSocketAdapter` (which infers the principal from its credentials) would
+  // refuse the owner's table.
   /** hello-frame channel name (parametrized channels compose with params). */
-  helloName: (p: ChannelParamsByKind[K]) => string
+  helloName(p: Params): string
   pathRe: RegExp
   /** RFC-317 T56 —— 一条**能被 `pathRe` 匹中**的样例路径（必填）。 */
   samplePath: string
-  parse: (m: RegExpMatchArray, url: URL) => ChannelParamsByKind[K] | null
+  parse: (m: RegExpMatchArray, url: URL) => Params | null
   /** RFC-668 — the channel's topic, built once per application by the composition root and shared with its publishers. */
   broadcaster: WsBroadcasterLike<M, X>
   /** The topic's own key (`topic.key` / `topic.keyOf(member)`), so publishers and the table can never drift. */
-  channelKeyOf: (p: ChannelParamsByKind[K]) => string
+  channelKeyOf(p: Params): string
   /** (a) whole-connection gate at upgrade time. */
-  upgradeGate?: (actor: P, p: ChannelParamsByKind[K]) => Promise<true | WsUpgradeRefusal>
+  upgradeGate?(actor: P, p: Params): Promise<true | WsUpgradeRefusal>
   /** (b) per-frame filter. */
-  // RFC-668: a method signature, so a table with its owners' context types is also a table with the erased (`unknown`)
-  // contexts the transport reads.
   frameGate?(ctx: FrameGateCtx<P, A>, msg: M, context?: X): Promise<boolean>
   /**
    * RFC-650 (was `aclBypassShortCircuit`) — an actor holding this effective permission is sent the frame synchronously
@@ -227,12 +195,9 @@ export interface ChannelSpec<
    */
   shortCircuitPermission?: Permission
   /** open-time extra (task `?since` replay, presence). Runs after the hello frame. */
-  onOpenExtra?: (
-    ws: ServerWebSocket<WsConnectionData<P, A>>,
-    p: ChannelParamsByKind[K],
-  ) => Promise<void>
+  onOpenExtra?(ws: ServerWebSocket<WsConnectionData<P, A>>, p: Params): Promise<void>
   /** RFC-312 实现门 P1 —— 复核解冻后 / 发帧被丢弃后的重同步（累积式增量流才实现）。 */
-  resync?: (ws: ServerWebSocket<WsConnectionData<P, A>>) => void
+  resync?(ws: ServerWebSocket<WsConnectionData<P, A>>): void
 }
 
 /**
@@ -268,16 +233,16 @@ export function installLease<P extends WebSocketPrincipal, A>(
 export type WsChannelTable<
   P extends WebSocketPrincipal = WebSocketPrincipal,
   A = unknown,
-  X extends WsChannelContexts = WsChannelContexts,
+  C extends WsChannelCatalog = WsChannelCatalog,
 > = {
-  [K in WsChannelKind]: ChannelSpec<K, ChannelMessageByKind[K], P, A, X[K]>
+  [K in keyof C & string]: ChannelSpec<K, C[K]['params'], C[K]['message'], P, A, C[K]['context']>
 }
 
 /** Registry iteration order == the pre-registry parseChannel check order. */
-export function channelKindsOf<P extends WebSocketPrincipal, A, X extends WsChannelContexts>(
-  table: WsChannelTable<P, A, X>,
-): readonly WsChannelKind[] {
-  return Object.keys(table) as WsChannelKind[]
+export function channelKindsOf<P extends WebSocketPrincipal, A, C extends WsChannelCatalog>(
+  table: WsChannelTable<P, A, C>,
+): readonly (keyof C & string)[] {
+  return Object.keys(table) as (keyof C & string)[]
 }
 
 // -----------------------------------------------------------------------------
@@ -285,26 +250,26 @@ export function channelKindsOf<P extends WebSocketPrincipal, A, X extends WsChan
 // -----------------------------------------------------------------------------
 
 export interface ErasedChannelSpec<P extends WebSocketPrincipal = WebSocketPrincipal, A = unknown> {
-  kind: WsChannelKind
+  kind: string
   revalidation: ChannelRevalidation
   tokenAccess: boolean
-  helloName: (p: AnyChannelParams) => string
+  helloName(p: WsChannelParams): string
   pathRe: RegExp
-  parse: (m: RegExpMatchArray, url: URL) => AnyChannelParams | null
-  channelKeyOf: (p: AnyChannelParams) => string
-  broadcaster: WsBroadcasterLike<AnyChannelMessage, unknown>
-  upgradeGate?(actor: P, p: AnyChannelParams): Promise<true | WsUpgradeRefusal>
-  frameGate?(ctx: FrameGateCtx<P, A>, msg: AnyChannelMessage, context?: unknown): Promise<boolean>
+  parse: (m: RegExpMatchArray, url: URL) => WsChannelParams | null
+  channelKeyOf(p: WsChannelParams): string
+  broadcaster: WsBroadcasterLike<unknown, unknown>
+  upgradeGate?(actor: P, p: WsChannelParams): Promise<true | WsUpgradeRefusal>
+  frameGate?(ctx: FrameGateCtx<P, A>, msg: unknown, context?: unknown): Promise<boolean>
   shortCircuitPermission?: Permission
-  onOpenExtra?(ws: ServerWebSocket<WsConnectionData<P, A>>, p: AnyChannelParams): Promise<void>
+  onOpenExtra?(ws: ServerWebSocket<WsConnectionData<P, A>>, p: WsChannelParams): Promise<void>
   resync?(ws: ServerWebSocket<WsConnectionData<P, A>>): void
 }
 
-export function erasedSpecOf<P extends WebSocketPrincipal, A, X extends WsChannelContexts>(
-  table: WsChannelTable<P, A, X>,
-  kind: WsChannelKind,
+export function erasedSpecOf<P extends WebSocketPrincipal, A, C extends WsChannelCatalog>(
+  table: WsChannelTable<P, A, C>,
+  kind: string,
 ): ErasedChannelSpec<P, A> {
-  return table[kind] as unknown as ErasedChannelSpec<P, A>
+  return (table as unknown as Readonly<Record<string, ErasedChannelSpec<P, A>>>)[kind]!
 }
 
 // -----------------------------------------------------------------------------
@@ -312,10 +277,10 @@ export function erasedSpecOf<P extends WebSocketPrincipal, A, X extends WsChanne
 // -----------------------------------------------------------------------------
 
 /** Iterate the table's pathRes; first match parses. null = unknown channel. */
-export function parseWsChannel<P extends WebSocketPrincipal, A, X extends WsChannelContexts>(
-  table: WsChannelTable<P, A, X>,
+export function parseWsChannel<P extends WebSocketPrincipal, A, C extends WsChannelCatalog>(
+  table: WsChannelTable<P, A, C>,
   url: URL,
-): AnyChannelParams | null {
+): WsChannelParams | null {
   for (const kind of channelKindsOf(table)) {
     const spec = erasedSpecOf(table, kind)
     const m = spec.pathRe.exec(url.pathname)
@@ -328,7 +293,7 @@ export function parseWsChannel<P extends WebSocketPrincipal, A, X extends WsChan
 export async function checkUpgradeGate<P extends WebSocketPrincipal, A>(
   spec: ErasedChannelSpec<P, A>,
   actor: P,
-  params: AnyChannelParams,
+  params: WsChannelParams,
 ): Promise<true | WsUpgradeRefusal> {
   if (spec.upgradeGate === undefined) return true
   return spec.upgradeGate(actor, params)
@@ -344,7 +309,7 @@ export async function checkUpgradeGate<P extends WebSocketPrincipal, A>(
 export function gatedSubscribe<P extends WebSocketPrincipal, A>(
   ws: ServerWebSocket<WsConnectionData<P, A>>,
   spec: ErasedChannelSpec<P, A>,
-  params: AnyChannelParams,
+  params: WsChannelParams,
 ): void {
   const erased = spec
   const channelKey = erased.channelKeyOf(params)
@@ -403,7 +368,7 @@ export function gatedSubscribe<P extends WebSocketPrincipal, A>(
 /** open-time entry: gatedSubscribe + the channel's onOpenExtra (task replay, presence). */
 export async function openWsChannel<P extends WebSocketPrincipal, A>(
   ws: ServerWebSocket<WsConnectionData<P, A>>,
-  params: AnyChannelParams,
+  params: WsChannelParams,
 ): Promise<void> {
   const spec = ws.data.spec
   gatedSubscribe(ws, spec, params)
@@ -412,10 +377,13 @@ export async function openWsChannel<P extends WebSocketPrincipal, A>(
   }
 }
 
-/** RFC-650 — exported for the channel table's open-time and resync frames (task replay, presence snapshot). */
+/**
+ * RFC-650 — exported for the channel table's open-time and resync frames (task replay, presence snapshot). RFC-671: the
+ * frame is any channel's (the owner's catalog types it) or a control frame; the transport only serializes it.
+ */
 export function sendJson<P extends WebSocketPrincipal, A>(
   ws: ServerWebSocket<WsConnectionData<P, A>>,
-  msg: WsOutboundMessage,
+  msg: unknown,
 ): void {
   if (!authorityRevisionCurrent(ws)) return
   try {

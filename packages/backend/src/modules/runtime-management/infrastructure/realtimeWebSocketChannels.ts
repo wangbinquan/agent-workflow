@@ -7,7 +7,21 @@
 //   - memories frameGate contract is per-variant; 'memory.superseded' keeps the non-admin drop.
 
 import type { ServerWebSocket } from 'bun'
-import type { ObservationWsMessage, TasksListWsMessage } from '@agent-workflow/shared'
+import type {
+  IntentSessionWsMessage,
+  McpRuntimeTestWsMessage,
+  MemoryDistillJobWsMessage,
+  MemoryWsMessage,
+  ObservationWsMessage,
+  PresenceWsMessage,
+  RepoImportWsMessage,
+  ScheduledTaskWsMessage,
+  TasksListWsMessage,
+  TaskWsMessage,
+  WorkflowsWsMessage,
+  WorkgroupsWsMessage,
+  WsControlMessage,
+} from '@agent-workflow/shared'
 import type { DirectRequestAuthority } from '@/modules/identity-access/public/participants'
 import type {
   McpRuntimeTestBroadcastContext,
@@ -15,48 +29,101 @@ import type {
   WorkgroupsBroadcastContext,
 } from '@/modules/resource-catalog/public/types'
 import {
-  TASKS_LIST_CHANNEL,
-  tasksListBroadcaster,
-  type TasksListBroadcastContext,
-} from '@/platform/websocket/broadcaster'
-import {
   installLease,
   sendJson,
-  type ChannelParamsByKind,
   type FrameGateCtx as PlatformFrameGateCtx,
   type WsChannelTable,
   type WsConnectionData as PlatformConnectionData,
 } from '@/platform/websocket/registry'
 import type { Actor } from '../application/ports/actor'
 import type { RealtimePresence } from '../application/ports/realtimePresence'
+import type { TasksListBroadcastContext } from '../application/ports/tasksListContexts'
 import type { RealtimeChannelAccess } from '../public/participants'
 import type { ObservationBroadcastContext, RealtimeWebSocketTopics } from './realtimeTopics'
 
 /**
- * RFC-668 — what each channel's frames carry beside them (never on the wire): the owners declare the types, the table
- * states them per kind so its frame gates read them typed.
+ * RFC-671 (was platform's `ChannelParamsByKind` / `ChannelMessageByKind`; RFC-668's context map) — the channel catalog:
+ * per kind, the path parameters, the frames and what the frames carry beside them (never on the wire; the owners
+ * declare those types, the table's frame gates read them typed). A type literal, not an interface: only an object
+ * literal type is assignable to platform's index-typed `WsChannelCatalog`.
  */
-interface RealtimeChannelContexts {
-  readonly authority: never
-  readonly task: never
-  readonly 'tasks-list': TasksListBroadcastContext
-  readonly workflows: WorkflowsBroadcastContext
-  readonly workgroups: WorkgroupsBroadcastContext
-  readonly 'repo-import': never
-  readonly memories: never
-  readonly 'memory-distill-jobs': never
-  readonly 'scheduled-tasks': never
-  readonly 'intent-sessions': never
-  readonly 'mcp-runtime-tests': McpRuntimeTestBroadcastContext
-  readonly presence: never
-  readonly observation: ObservationBroadcastContext
+type RealtimeChannelCatalog = {
+  readonly authority: {
+    readonly params: { kind: 'authority' }
+    readonly message: WsControlMessage
+    readonly context: never
+  }
+  readonly task: {
+    readonly params: { kind: 'task'; taskId: string; since?: number }
+    readonly message: TaskWsMessage
+    readonly context: never
+  }
+  readonly 'tasks-list': {
+    readonly params: { kind: 'tasks-list' }
+    readonly message: TasksListWsMessage
+    readonly context: TasksListBroadcastContext
+  }
+  readonly workflows: {
+    readonly params: { kind: 'workflows' }
+    readonly message: WorkflowsWsMessage
+    readonly context: WorkflowsBroadcastContext
+  }
+  readonly workgroups: {
+    readonly params: { kind: 'workgroups' }
+    readonly message: WorkgroupsWsMessage
+    readonly context: WorkgroupsBroadcastContext
+  }
+  readonly 'repo-import': {
+    readonly params: { kind: 'repo-import'; batchId: string }
+    readonly message: RepoImportWsMessage
+    readonly context: never
+  }
+  readonly memories: {
+    readonly params: { kind: 'memories' }
+    readonly message: MemoryWsMessage
+    readonly context: never
+  }
+  readonly 'memory-distill-jobs': {
+    readonly params: { kind: 'memory-distill-jobs' }
+    readonly message: MemoryDistillJobWsMessage
+    readonly context: never
+  }
+  readonly 'scheduled-tasks': {
+    readonly params: { kind: 'scheduled-tasks' }
+    readonly message: ScheduledTaskWsMessage
+    readonly context: never
+  }
+  readonly 'intent-sessions': {
+    readonly params: { kind: 'intent-sessions' }
+    readonly message: IntentSessionWsMessage
+    readonly context: never
+  }
+  readonly 'mcp-runtime-tests': {
+    readonly params: { kind: 'mcp-runtime-tests' }
+    readonly message: McpRuntimeTestWsMessage
+    readonly context: McpRuntimeTestBroadcastContext
+  }
+  readonly presence: {
+    readonly params: { kind: 'presence' }
+    readonly message: PresenceWsMessage
+    readonly context: never
+  }
+  readonly observation: {
+    readonly params: { kind: 'observation' }
+    readonly message: ObservationWsMessage
+    readonly context: ObservationBroadcastContext
+  }
 }
+
+/** RFC-671: the channel kinds (path match order) and their path parameters — the catalog's, for fixtures and the table. */
+export type RealtimeChannelKind = keyof RealtimeChannelCatalog
+export type RealtimeChannelParams = RealtimeChannelCatalog[RealtimeChannelKind]['params']
 
 /** The table this context hands bootstrap: typed by identity-access's principal and opaque authority. */
 export type RealtimeWebSocketChannelTable = WsChannelTable<
   Actor,
   DirectRequestAuthority,
-  RealtimeChannelContexts
+  RealtimeChannelCatalog
 >
 type FrameGateCtx = PlatformFrameGateCtx<Actor, DirectRequestAuthority>
 type WsConnectionData = PlatformConnectionData<Actor, DirectRequestAuthority>
@@ -295,7 +362,7 @@ export function buildRealtimeWebSocketChannels(input: {
       pathRe: /^\/ws\/tasks\/([^/?#]+)$/,
       samplePath: '/ws/tasks/T1',
       parse: (m, url) => {
-        const p: ChannelParamsByKind['task'] = {
+        const p: RealtimeChannelCatalog['task']['params'] = {
           kind: 'task',
           taskId: decodeURIComponent(m[1] ?? ''),
         }
@@ -332,8 +399,8 @@ export function buildRealtimeWebSocketChannels(input: {
       pathRe: /^\/ws\/tasks$/,
       samplePath: '/ws/tasks',
       parse: () => ({ kind: 'tasks-list' }),
-      broadcaster: tasksListBroadcaster,
-      channelKeyOf: () => TASKS_LIST_CHANNEL,
+      broadcaster: topics.tasksList,
+      channelKeyOf: () => topics.tasksList.key,
       // RFC-054 W2-4 — per-frame RBAC filter. Every TasksListWsMessage mentions
       // exactly one task; unknown shapes drop. NO shortCircuitPermission (formerly aclBypassShortCircuit):
       // canViewTask short-circuits internally on `tasks:read:all`, keeping those frames on

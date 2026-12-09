@@ -28,7 +28,7 @@ import {
 } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { monotonicFactory } from 'ulid'
@@ -37,7 +37,6 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { resolveBorrowForNode } from '../src/modules/collaboration/infrastructure/taskQuestionDispatch'
 import { borrowDuplicateExecutionRejection } from '../src/modules/task-execution/application/agentNodeErrors'
 import { ConflictError } from '../src/platform/errors/domainErrors'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import type { ClarifyQuestion, WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
 import { describeEachProvider } from './helpers/eachProvider'
 
@@ -239,9 +238,6 @@ async function seedDispatchedSelfQEntry(
 // minted ON the target node running its OWN agent. resolveBorrowForNode therefore returns null for
 // BOTH the target (X runs itself) and the origin home (the run moved away). The immediate-ledger
 // borrow tests that used to follow were deleted with the legacy immediate mint (RFC-132 §6).
-
-beforeEach(() => resetBroadcastersForTests())
-afterAll(() => resetBroadcastersForTests())
 
 describeEachProvider(
   'RFC-132 PR-B — self/questioner via dispatch is MOVE (去借壳, not borrow)',

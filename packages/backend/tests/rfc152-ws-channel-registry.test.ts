@@ -21,19 +21,20 @@ import type { ServerWebSocket } from 'bun'
 import type { ObservationWsMessage } from '@agent-workflow/shared'
 import { buildActor, type Actor } from './helpers/auth/actor'
 import { createInMemoryDb } from '../src/db/client'
-import { TASKS_LIST_CHANNEL } from '../src/platform/websocket/broadcaster'
 import { testRealtimeTopics } from './helpers/realtimeTopics'
 import {
   checkUpgradeGate,
   erasedSpecOf,
   gatedSubscribe,
   parseWsChannel as parseWsChannelOf,
-  type AnyChannelParams,
   type ErasedChannelSpec,
-  type WsChannelKind,
   type WsConnectionData,
 } from '../src/platform/websocket/registry'
-import { observationFrameVisible } from '../src/modules/runtime-management/infrastructure/realtimeWebSocketChannels'
+import {
+  observationFrameVisible,
+  type RealtimeChannelKind,
+  type RealtimeChannelParams,
+} from '../src/modules/runtime-management/infrastructure/realtimeWebSocketChannels'
 import { createAuthorityFence } from '../src/modules/identity-access/application/authorityFence'
 import type { DirectRequestAuthority } from '../src/modules/identity-access/public/participants'
 import {
@@ -102,12 +103,12 @@ function makeFakeWs(
   return { ws, sent }
 }
 
-/** RFC-650: the platform parser walks the table it is handed. */
-function parseWsChannel(url: URL): AnyChannelParams | null {
-  return parseWsChannelOf(WS_CHANNELS, url)
+/** RFC-650: the platform parser walks the table it is handed (RFC-671: the table's catalog types what it parses). */
+function parseWsChannel(url: URL): RealtimeChannelParams | null {
+  return parseWsChannelOf(WS_CHANNELS, url) as RealtimeChannelParams | null
 }
 
-const ALL_KINDS: WsChannelKind[] = [
+const ALL_KINDS: RealtimeChannelKind[] = [
   'authority',
   'task',
   'tasks-list',
@@ -147,8 +148,11 @@ describe('RFC-152 — WS_CHANNELS exhaustion lock', () => {
     )
     // tasks-list
     expect(WS_CHANNELS['tasks-list'].helloName({ kind: 'tasks-list' })).toBe('tasks')
-    expect(WS_CHANNELS['tasks-list'].channelKeyOf({ kind: 'tasks-list' })).toBe(TASKS_LIST_CHANNEL)
-    expect(TASKS_LIST_CHANNEL).toBe('tasks-list')
+    // RFC-671: the key is the tasks-list topic's own (Task Execution's factory), still the pre-registry string.
+    expect(WS_CHANNELS['tasks-list'].channelKeyOf({ kind: 'tasks-list' })).toBe('tasks-list')
+    expect(WS_CHANNELS['tasks-list'].channelKeyOf({ kind: 'tasks-list' })).toBe(
+      testRealtimeTopics().tasksList.key,
+    )
     // workflows
     expect(WS_CHANNELS.workflows.helloName({ kind: 'workflows' })).toBe('workflows')
     expect(WS_CHANNELS.workflows.channelKeyOf({ kind: 'workflows' })).toBe('workflows')
@@ -308,12 +312,12 @@ describe('RFC-152 — upgrade gates', () => {
   // RFC-650: the gate closes over the table's channel access; the platform runs the connection's declaration.
   const gateOf = (
     actor: Actor,
-    params: AnyChannelParams,
+    params: RealtimeChannelParams,
   ): ReturnType<typeof checkUpgradeGate<Actor, DirectRequestAuthority>> =>
     checkUpgradeGate(erasedSpecOf(table, params.kind), actor, params)
 
   test('memory-distill-jobs checks effective capabilities, not the account role', async () => {
-    const params: AnyChannelParams = { kind: 'memory-distill-jobs' }
+    const params: RealtimeChannelParams = { kind: 'memory-distill-jobs' }
     const refusal = await gateOf(makeActor('user'), params)
     expect(refusal).toEqual({
       code: 'permission-required',
@@ -352,7 +356,7 @@ describe('RFC-152 — upgrade gates', () => {
   })
 
   test('RFC-633: observation admits an account that may read tasks, and only one', async () => {
-    const params: AnyChannelParams = { kind: 'observation' }
+    const params: RealtimeChannelParams = { kind: 'observation' }
     const reader = makeActor('user')
     expect(reader.permissions.has('tasks:read')).toBe(true)
     expect(await gateOf(reader, params)).toBe(true)
@@ -657,7 +661,7 @@ describe('RFC-152 — gatedSubscribe pipeline (ACL-bypass shortcut → frameGate
 // `TOKEN_ALLOWED_WS_CHANNELS` 当时是 `ReadonlySet<string>`：新增通道默认落进拒绝侧、
 // 没有任何编译提示，一个拼错的字符串会静默关掉一条本该开放的通道，而
 // `token-forbidden-channel` 这个错误码在全仓只出现一次（就是那处判断）。
-// 现在它是穷尽 `Record<WsChannelKind, boolean>`（新增通道必须表态，漏填是编译错误），
+// 现在它是穷尽 `Record<RealtimeChannelKind, boolean>`（新增通道必须表态，漏填是编译错误），
 // 下面把「排除了哪几个」也钉成一份显式清单——注释曾说「排除两个」而实际排除四个。
 describe('RFC-317 T56 —— WS 通道的 token 可达性是一次显式决定', () => {
   test('每个通道都声明 tokenAccess（新增通道必须表态，漏填是编译错误）', () => {

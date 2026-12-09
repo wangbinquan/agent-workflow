@@ -104,13 +104,15 @@ test('both real boot recovery calls retain db and default store before the whole
       call = oneCall(source, 'recoverInterruptedTaskDeletes')
     expect(owner(call).name!.text).toBe(fn!)
     // RFC-402 / RFC-633: the permit registry is the daemon-scope instance shared with the task engine,
-    // and the 5th argument tombstones deleted tasks in the run statistics projection.
+    // and the last argument tombstones deleted tasks in the run statistics projection; RFC-671: the one before it is
+    // the application's tasks-list topic (a resumed deletion announces its tasks there).
     expect(call.arguments.map((argument) => text(argument, source))).toEqual([
       db!,
       'taskExecutionProvider.executionPermits',
       'undefined',
       'input.taskDeletionEffects',
       'createTaskDeletionCollaborationParticipantInTx',
+      'realtimeTopics.tasksList',
       'statistics.deletion',
     ])
   }

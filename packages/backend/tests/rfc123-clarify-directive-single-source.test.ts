@@ -31,7 +31,7 @@ import {
   dispatchCrossClarifyNode,
   resolveCrossNodeStopped,
 } from '../src/modules/collaboration/infrastructure/clarify/service'
-import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
+import { beforeEach, describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { and, eq } from 'drizzle-orm'
@@ -50,7 +50,6 @@ import {
   listNodeClarifyDirectives,
   setNodeClarifyDirective,
 } from './helpers/clarifyDirectives'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 
 function makeQ(id = 'q1'): ClarifyQuestion {
   return {
@@ -251,9 +250,6 @@ async function seedCrossStopAnswered(
     actor: { userId: 'u1', role: 'owner' },
   })
 }
-
-beforeEach(() => resetBroadcastersForTests())
-afterAll(() => resetBroadcastersForTests())
 
 describeEachProvider(
   'RFC-359 rfc123-clarify-directive-single-source database behavior',

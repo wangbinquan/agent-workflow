@@ -9,10 +9,16 @@
 
 import { describe, expect, test } from 'bun:test'
 import { WS_PATHS } from '@agent-workflow/shared'
-import { parseWsChannel, type WsChannelKind } from '../src/platform/websocket/registry'
+import { parseWsChannel } from '../src/platform/websocket/registry'
+import type {
+  RealtimeChannelKind,
+  RealtimeChannelParams,
+} from '../src/modules/runtime-management/infrastructure/realtimeWebSocketChannels'
 import { WS_CHANNELS } from './helpers/realtimeWebSocketChannels'
 
-const parse = (path: string) => parseWsChannel(WS_CHANNELS, new URL(path, 'http://daemon.test'))
+// RFC-671: the transport parses into its erased params; the channel table's catalog types them.
+const parse = (path: string) =>
+  parseWsChannel(WS_CHANNELS, new URL(path, 'http://daemon.test')) as RealtimeChannelParams | null
 
 describe('RFC-152 — WS_PATHS ↔ registry pathRe interlock', () => {
   test('WS_PATHS key set is exactly the registered channels (bijection lock)', () => {
@@ -86,7 +92,7 @@ describe('RFC-152 — WS_PATHS ↔ registry pathRe interlock', () => {
     // RFC-317 T56 —— 样本从 `ChannelSpec.samplePath` 取（必填字段，新增通道漏填是
     // 编译错误），而不是在这里手写一份会漂移的清单。这条守卫要防的是「新通道的 pathRe
     // 意外遮蔽了既有通道」，而那种通道最不可能被人想起来加进手写样本里。
-    const kinds = Object.keys(WS_CHANNELS) as WsChannelKind[]
+    const kinds = Object.keys(WS_CHANNELS) as RealtimeChannelKind[]
     for (const kind of kinds) {
       const pathname = new URL(WS_CHANNELS[kind].samplePath, 'http://daemon.test').pathname
       const matching = kinds.filter((k) => WS_CHANNELS[k].pathRe.test(pathname))

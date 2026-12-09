@@ -242,6 +242,19 @@ export const EFFECT_TARGET_ROWS: readonly EffectTargetRow[] = [
       t.name === 'broadcast',
   },
   {
+    // RFC-671: collaboration announces a membership change through its own port (the frame's delivery context belongs
+    // to the channel table's owner, which collaboration may not import); the root binds it to the tasks-list topic.
+    // The scan follows one port, so an entry through `TaskMembershipOperationsPort.updateTaskMembers` would stop at
+    // this second one; as a target row (like `ProcessFactChangeSink.changed`) its call keeps that chain visible.
+    id: 'TaskMembershipRealtimeRevalidation.announceMembersChanged',
+    category: 'ws-broadcast',
+    live: true,
+    matches: (t) =>
+      t.source === 'modules/collaboration/application/ports/taskMembershipRealtime.ts' &&
+      t.container === 'TaskMembershipRealtimeRevalidation' &&
+      t.name === 'announceMembersChanged',
+  },
+  {
     id: 'ServerWebSocket.send',
     category: 'ws-broadcast',
     live: true,

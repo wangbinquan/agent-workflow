@@ -33,44 +33,16 @@ import { redactEventPayload, redactStdout, serializeTaskFor } from '../../domain
 import { parseBoolQuery } from '@/platform/http/requestParsing'
 import { SyncWorkflowBodySchema, UpdateTaskMembersBodySchema } from '@agent-workflow/shared'
 import type { TaskWorkspaceQueries } from '../../application/ports/taskWorkspaceQueries'
-import { tasksListBroadcaster, TASKS_LIST_CHANNEL } from '@/platform/websocket/broadcaster'
 import { NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import { safeJsonOrEmpty } from '@/platform/http/requestParsing'
 import type {
   TaskLifecycleAlertNotices,
   TaskRouteListFilters,
-  TaskRouteLifecycleAlertNotice,
 } from '@/modules/task-execution/public/types'
 import type { TaskDiagnostics } from '../../application/ports/taskDiagnostics'
 import type { TaskChildrenQuery } from '../../application/ports/taskChildren'
 import type { TaskRouteOperations } from '@/modules/task-execution/public/commands'
 import { TASK_OPERATION_REFS } from './operationRefs'
-
-function broadcastLifecycleAlert(
-  row: TaskRouteLifecycleAlertNotice,
-  transition: 'new' | 'promoted',
-): void {
-  tasksListBroadcaster.broadcast(TASKS_LIST_CHANNEL, {
-    type: 'lifecycle.alert',
-    taskId: row.taskId,
-    rule: row.rule,
-    severity: row.severity,
-    transition,
-  })
-}
-
-function broadcastLifecycleAlertResolved(taskId: string): void {
-  tasksListBroadcaster.broadcast(TASKS_LIST_CHANNEL, {
-    type: 'lifecycle.alert.resolved',
-    taskId,
-  })
-}
-
-/** RFC-452: where a diagnose pass reports alert changes; RFC-569: the repair path passes the same object. */
-const LIFECYCLE_ALERT_NOTICES: TaskLifecycleAlertNotices = Object.freeze({
-  alert: broadcastLifecycleAlert,
-  resolved: broadcastLifecycleAlertResolved,
-})
 
 export interface TaskRouteDependencies {
   readonly workspaceQueries: TaskWorkspaceQueries
@@ -80,6 +52,13 @@ export interface TaskRouteDependencies {
   readonly diagnostics: TaskDiagnostics
   /** RFC-663: identity-access's direct context factory, bound by bootstrap; one context per command request. */
   readonly commandContexts: TaskCommandContextFactory
+  /**
+   * RFC-452 / RFC-569: where a diagnose pass and a repair report alert changes. RFC-671: the application's notices
+   * (`createTaskLifecycleAlertNotices`, over its tasks-list topic), the same object its automatic repair reports through
+   * (its session's maintenance deltas use the same two frame writers) — no longer a module-level constant over a
+   * process-wide broadcaster.
+   */
+  readonly lifecycleAlerts: TaskLifecycleAlertNotices
   // RFC-588: the structural diff, change narrative, file content / symbols, code intel and call targets moved to
   // workspace-insight's binding (`mountTaskWorkspaceInsightRoutes`), mounted right after this one.
 }
@@ -96,7 +75,8 @@ export function mountTaskRoutes(app: Hono, deps: TaskRouteDependencies): void {
   }
   if (deps.children === undefined) throw new Error('task-children-query-not-composed')
   if (deps.commandContexts === undefined) throw new Error('task-command-contexts-not-composed')
-  const { operations, diagnostics, commandContexts } = deps
+  if (deps.lifecycleAlerts === undefined) throw new Error('task-lifecycle-alerts-not-composed')
+  const { operations, diagnostics, commandContexts, lifecycleAlerts } = deps
   // RFC-663: the inbound adapter creates the command's operation context; the bound MCP invoker marks its requests.
   const commandContextOf = (c: Context): TaskCommandContext =>
     commandContexts.forRequest(requestPrincipalOf<Actor>(c), requestTransportOf(c))
@@ -567,7 +547,7 @@ export function mountTaskRoutes(app: Hono, deps: TaskRouteDependencies): void {
     async (c) => {
       // RFC-324 —— 观察者看得见任务，但推动任务是成员的事。
       await operations.requireOperator(requestPrincipalOf<Actor>(c), c.req.param('id'))
-      return c.json(await diagnostics.diagnose(c.req.param('id'), LIFECYCLE_ALERT_NOTICES))
+      return c.json(await diagnostics.diagnose(c.req.param('id'), lifecycleAlerts))
     },
   )
 
@@ -705,7 +685,7 @@ export function mountTaskRoutes(app: Hono, deps: TaskRouteDependencies): void {
         alertId: c.req.param('alertId'),
         optionId: parsed.data.optionId,
         // RFC-569: the same notices object the diagnose route passes.
-        notices: LIFECYCLE_ALERT_NOTICES,
+        notices: lifecycleAlerts,
       })
       return c.json(result)
     },

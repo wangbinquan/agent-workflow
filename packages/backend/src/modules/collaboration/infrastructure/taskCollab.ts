@@ -25,7 +25,6 @@ import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { NotFoundError } from '@/platform/errors/domainErrors'
 import { ForbiddenError, ValidationError } from '@/platform/errors/domainErrors'
 import type { TaskMembershipRealtimeRevalidation } from '../application/ports/taskMembershipRealtime'
-import { TASKS_LIST_CHANNEL, tasksListBroadcaster } from '@/platform/websocket/broadcaster'
 import { withTaskReviewMutationLock } from './reviewMutationLock'
 import { collaborationFactsChangedAfterCommit } from './collaborationFactChanges'
 
@@ -364,11 +363,8 @@ export async function updateTaskMembers(
   if (nextOwner !== null) visibleUserIds.add(nextOwner)
   for (const row of beforeCollaborators) visibleUserIds.add(row.userId)
   for (const userId of nextMembers.keys()) visibleUserIds.add(userId)
-  tasksListBroadcaster.broadcast(
-    TASKS_LIST_CHANNEL,
-    { type: 'task.members.changed', taskId: task.id },
-    { kind: 'task.members-changed-audience', taskId: task.id, visibleUserIds },
-  )
+  // RFC-671: the task list frame goes out through the same port, after the awaited revalidation above (RFC-244).
+  realtime.announceMembersChanged(task.id, visibleUserIds)
 
   return commit.members
 }

@@ -4,8 +4,9 @@
 // RFC-668 (RFC-294 S18 step 1) — platform keeps the mechanism only: the keyed fan-out and the two topic shapes. A channel's
 // key, its message and delivery-context types and its instance belong to the channel's owner; the composition root
 // builds one topic per channel per daemon application (`bootstrap/realtimeTopics.ts`) and hands the same instance to the
-// owner's publishers and to the channel table. RFC-669 moved the task channel to Task Execution the same way; the
-// tasks-list singleton below is the rest of S18 step 2.
+// owner's publishers and to the channel table. RFC-669 moved the task channel to Task Execution the same way and RFC-671
+// the tasks-list channel: this file declares no channel key, no delivery-context type and no instance, and has no reset
+// hook (nothing here outlives the topic that holds it).
 
 import { createLogger } from '@/platform/logging/logger'
 
@@ -52,11 +53,6 @@ class TypedBroadcaster<M, C = never> {
   subscriberCount(channel: ChannelKey): number {
     return this.subs.get(channel)?.size ?? 0
   }
-
-  /** Test helper. */
-  reset(): void {
-    this.subs.clear()
-  }
 }
 
 /**
@@ -101,48 +97,4 @@ export class RealtimeTopicFamily<M, C = never> {
   subscriberCount(member: string): number {
     return this.#broadcaster.subscriberCount(this.keyOf(member))
   }
-}
-
-// -----------------------------------------------------------------------------
-// S18 step 2 — the tasks-list channel is still a module-level singleton (RFC-669 moved the task channel out).
-// -----------------------------------------------------------------------------
-
-export const TASKS_LIST_CHANNEL: ChannelKey = 'tasks-list'
-
-import type { TasksListWsMessage } from '@agent-workflow/shared'
-
-export interface TaskMembersChangedAudienceContext {
-  kind: 'task.members-changed-audience'
-  taskId: string
-  /** Union of the before/after owner + collaborator audiences. */
-  visibleUserIds: ReadonlySet<string>
-}
-
-export interface TaskDeletedAudienceContext {
-  kind: 'task.deleted-audience'
-  taskId: string
-  /** Owner + collaborators frozen before the task row disappears. */
-  visibleUserIds: ReadonlySet<string>
-}
-
-/** RFC-330 —— employee case owner / members changed; before ∪ after audience. */
-export interface EmployeeCaseMembersChangedAudienceContext {
-  kind: 'employee-case.members-changed-audience'
-  caseId: string
-  visibleUserIds: ReadonlySet<string>
-}
-
-export type TasksListBroadcastContext =
-  | TaskMembersChangedAudienceContext
-  | TaskDeletedAudienceContext
-  | EmployeeCaseMembersChangedAudienceContext
-
-export const tasksListBroadcaster = new TypedBroadcaster<
-  TasksListWsMessage,
-  TasksListBroadcastContext
->()
-
-/** Reset the remaining module-level broadcaster — only used in tests between cases (S18 step 2 removes it). */
-export function resetBroadcastersForTests(): void {
-  tasksListBroadcaster.reset()
 }

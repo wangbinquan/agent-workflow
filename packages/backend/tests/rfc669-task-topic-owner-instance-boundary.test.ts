@@ -4,7 +4,7 @@
 // singleton in `platform/websocket/broadcaster.ts`, reached by eight publishers in three contexts — two of them in the
 // Agent run families a deployment selection builds outside the application — so every application in a process shared
 // one fan-out. RFC-669 moves it to the RFC-668 shape. Locks:
-// ① platform/websocket declares no task key or instance; the only module-level instance left there is tasks-list's;
+// ① platform/websocket declares no task key or instance (RFC-671 took the last module-level instance, tasks-list's, out);
 // ② one construction per application, the same instance everywhere: Task Execution's factory builds the family once
 //    (key `task:*`), only `bootstrap/realtimeTopics.ts` calls it, the root hands `realtimeTopics.task` to the
 //    task-execution bundle and the HTTP composition, the session's collaboration projector takes
@@ -50,7 +50,6 @@ import {
 } from '@/modules/task-execution/composition/portArtifacts'
 import { mintNodeRun } from '@/modules/task-execution/infrastructure/legacyNodeRunMint'
 import { createWebSocketConnections } from '@/platform/websocket/connections'
-import { TASKS_LIST_CHANNEL, tasksListBroadcaster } from '@/platform/websocket/broadcaster'
 import { erasedSpecOf, gatedSubscribe, type WsConnectionData } from '@/platform/websocket/registry'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { insertOne } from '@/platform/persistence/singleInsert'
@@ -162,8 +161,7 @@ export function platformTaskFindings(units: readonly Unit[]): string[] {
         findings.push(`${path}: key template '${node.head.text}…'`)
     })
   }
-  if (instances.sort().join() !== 'tasksListBroadcaster')
-    findings.push(`module-level instances: ${instances.sort().join(', ')}`)
+  if (instances.length > 0) findings.push(`module-level instances: ${instances.sort().join(', ')}`)
   return findings.sort()
 }
 
@@ -533,7 +531,7 @@ const platformUnits = () =>
 const sourceUnits = () => walk(SRC).map((path) => unit(rel(path), readFileSync(path, 'utf8')))
 
 describe('RFC-669 ① platform/websocket holds no task channel', () => {
-  test('no task key or instance; the tasks-list singleton is the only module-level instance', () => {
+  test('no task key or instance; no module-level instance at all (RFC-671)', () => {
     const units = platformUnits()
     // Corpus witness: an empty walk would make the findings vacuously empty.
     expect(units.map((u) => u.path).sort()).toEqual(
@@ -744,7 +742,8 @@ describe('RFC-669 ③ frames through the real topic and table are HEAD-identical
   test('lifecycle projector: same frames, the tasks-list frame of each event still before its task frames', async () => {
     const topics = createRealtimeTopics()
     const timeline: (readonly ['list' | 'task', string])[] = []
-    const offList = tasksListBroadcaster.subscribe(TASKS_LIST_CHANNEL, (m) =>
+    // RFC-671: the list frames go to the application's tasks-list topic (HEAD: the module singleton).
+    const offList = topics.tasksList.subscribe(topics.tasksList.key, (m) =>
       timeline.push(['list', JSON.stringify(m)]),
     )
     const offTask = topics.task.subscribe(topics.task.keyOf(TASK), (m) =>
@@ -754,6 +753,7 @@ describe('RFC-669 ③ frames through the real topic and table are HEAD-identical
       const projector = createTaskLifecycleWsProjector(
         { findCreatedTask: async () => CREATED_TASK as never },
         topics.task,
+        topics.tasksList,
       )
       for (const event of LIFECYCLE_EVENTS) await projector.handle(event as never)
     } finally {
@@ -1131,10 +1131,12 @@ describe('RFC-669 ④ negative controls', () => {
       'taskRealtime: createRealtimeTopics().task',
     )
     expect(wiringFindings(freshHttp)).toContain('root → HTTP: 0 (want 1)')
+    // RFC-671: the session also reads `application.realtimeTopics.tasksList` (earlier in the file), so the swap names the
+    // projector's argument line exactly.
     const freshSession = swap(
       SESSION,
-      'application.realtimeTopics.task',
-      'createTaskRealtimeTopic()',
+      'application.realtimeTopics.task,',
+      'createTaskRealtimeTopic(),',
     )
     expect(wiringFindings(freshSession)).toContain('session → collaboration projector: 0 (want 1)')
     const freshPort = swap(

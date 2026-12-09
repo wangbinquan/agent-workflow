@@ -9,11 +9,10 @@ import { withO2Closure } from './helpers/o2Closure'
 
 import { nodeRunFixture, taskFixture, workflowFixture } from './helpers/model'
 import { taskNodeRunsProjection } from '@/modules/task-execution/infrastructure/taskRouteOperations'
-import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { beforeEach, expect, test } from 'bun:test'
 import { ulid } from 'ulid'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import { Paths } from '@/platform/configuration/installationPaths'
 import {
   composeNodeRunPromptOperations,
@@ -78,11 +77,7 @@ async function seedRun(
 describeEachProvider('RFC-046 — taskNodeRunsProjection surfaces injectedMemories', (harness) => {
   let db: PersistenceDb
   beforeEach(() => {
-    resetBroadcastersForTests()
     db = harness.db
-  })
-  afterEach(() => {
-    resetBroadcastersForTests()
   })
 
   test('A1: persisted snapshot JSON parses into an array on the wire', async () => {

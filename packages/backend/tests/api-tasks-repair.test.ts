@@ -15,7 +15,7 @@
 import { nodeRunFixture, patchTaskFixture, taskFixture, workflowFixture } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import type { Hono } from 'hono'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -24,19 +24,11 @@ import { ulid } from 'ulid'
 
 import type { TasksListWsMessage, WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
 
-import {
-  resetBroadcastersForTests,
-  TASKS_LIST_CHANNEL,
-  tasksListBroadcaster,
-} from '../src/platform/websocket/broadcaster'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
+import type { TasksListRealtimeTopic } from '@/modules/task-execution/composition'
 
 const TOKEN = 'a'.repeat(64)
-
-afterEach(() => {
-  resetBroadcastersForTests()
-})
 
 async function seedRunningTaskWithS3(
   db: PersistenceDb,
@@ -203,11 +195,11 @@ describe('RFC-057 — GET repair-options', () => {
 describe('RFC-057 — POST repair happy path', () => {
   registerProviderApplication((buildApp, seedRunningTaskWithS3) => {
     test('S3.demote-task → 200 + audit row + lifecycle.alert WS broadcast', async () => {
-      const { db, app } = await buildApp()
+      const { db, app, tasksList } = await buildApp()
       const seed = await seedRunningTaskWithS3(db)
-      // Capture WS broadcasts.
+      // Capture WS broadcasts (RFC-671: on the application's tasks-list topic; the module singleton is gone).
       const events: TasksListWsMessage[] = []
-      tasksListBroadcaster.subscribe(TASKS_LIST_CHANNEL, (m) => events.push(m))
+      const stop = tasksList.subscribe(tasksList.key, (m) => events.push(m))
 
       const res = await app.request(
         `/api/tasks/${seed.taskId}/alerts/${seed.alertId}/repair`,
@@ -242,6 +234,7 @@ describe('RFC-057 — POST repair happy path', () => {
       // resolved before the scan; what we care about is type contract, not count.)
       // Defer strict broadcast assertion to PR-C (frontend invalidation tests).
       expect(Array.isArray(events)).toBe(true)
+      stop()
     })
   })
 })
@@ -374,7 +367,7 @@ describe('RFC-057 — preflight stale', () => {
 // 这里只剩「把本文件的 seed 夹具绑上去」这一点文件私有的东西。
 function registerProviderApplication(
   register: (
-    buildApp: () => Promise<{ db: PersistenceDb; app: Hono }>,
+    buildApp: () => Promise<{ db: PersistenceDb; app: Hono; tasksList: TasksListRealtimeTopic }>,
     seedTaskFixture: typeof seedRunningTaskWithS3,
   ) => void,
 ): void {
@@ -388,7 +381,14 @@ function registerProviderApplication(
     },
     (scope) =>
       register(
-        async () => ({ db: scope.harness.db, app: (await scope.open()).app }),
+        async () => {
+          const opened = await scope.open()
+          return {
+            db: scope.harness.db,
+            app: opened.app,
+            tasksList: opened.realtimeTopics.tasksList,
+          }
+        },
         (db) => seedRunningTaskWithS3(db, providerTaskLineage),
       ),
   )

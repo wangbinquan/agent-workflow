@@ -28,7 +28,6 @@ import { createSession } from './helpers/auth/sessionStore'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider, type ProviderDatabaseHarness } from './helpers/eachProvider'
 import { createUser } from './helpers/userFixture'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import { buildWebSocketAdapter } from '../src/platform/websocket/server'
 import { testChannelTable, WS_CHANNEL_KINDS } from './helpers/realtimeWebSocketChannels'
 import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
@@ -139,7 +138,6 @@ async function buildHarness(harness: ProviderDatabaseHarness): Promise<Harness> 
     adminToken,
     cleanup: async () => {
       server.stop(true)
-      resetBroadcastersForTests()
     },
   }
 }

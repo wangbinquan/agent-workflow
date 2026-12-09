@@ -17,7 +17,7 @@ import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBin
 import { clarifyRoundFixture, nodeRunFixture, taskFixture, workflowFixture } from './helpers/model'
 import { describeEachProvider } from './helpers/eachProvider'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { afterAll, beforeEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
 import {
   getClarifyRoundDetail,
@@ -25,7 +25,6 @@ import {
   listClarifyRounds,
 } from '../src/modules/collaboration/infrastructure/clarifyRounds'
 import { NotFoundError } from '../src/platform/errors/domainErrors'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import type { WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
 
 async function seedTask(
@@ -98,9 +97,6 @@ function sampleAnswersJson(): string {
     },
   ])
 }
-
-beforeEach(() => resetBroadcastersForTests())
-afterAll(() => resetBroadcastersForTests())
 
 // RFC-070: `computeHistoryCutoff` is gone — the GENERAL aging rule is now
 // row-state ("`consumed_by_..._run_id IS NULL`") rather than a numeric

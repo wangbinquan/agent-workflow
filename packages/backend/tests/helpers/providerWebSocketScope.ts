@@ -12,13 +12,12 @@
 // `describeEachProviderHttpApplication` 当初要消灭的那 18 份手抄 lifetime。
 //
 // 生命周期：应用由内层 HTTP 作用域负责（它的 `afterEach` 先跑，dispose 应用、还原
-// `AGENT_WORKFLOW_HOME`、删临时目录）；server 与广播器由本作用域自己的 `afterEach` 收尾。
-// RFC-668：除 task / tasks-list 外的频道订阅在**应用自己的主题**上（`opened.realtimeTopics`），用例经 HTTP 触发的帧与
+// `AGENT_WORKFLOW_HOME`、删临时目录）；server 由本作用域自己的 `afterEach` 收尾。
+// RFC-668 / RFC-669 / RFC-671：全部频道订阅在**应用自己的主题**上（`opened.realtimeTopics`），用例经 HTTP 触发的帧与
 // 直接发布的帧都到得了本监听器的连接。
 
 import type { Server } from 'bun'
 import { afterEach } from 'bun:test'
-import { resetBroadcastersForTests } from '../../src/platform/websocket/broadcaster'
 import { buildWebSocketAdapter } from '../../src/platform/websocket/server'
 import type { ActorSource } from './auth/actor'
 import { composeTestProviderRealtimeRuntime } from './realtimeRuntime'
@@ -63,8 +62,7 @@ export function describeEachProviderWebSocketApplication(
         server?.stop(true)
       } finally {
         server = undefined
-        // 广播器是**进程级单例**：不重置会让上一条用例的订阅者收到本条的帧。
-        resetBroadcastersForTests()
+        // RFC-671: no topic outlives its application (the HTTP scope disposes it), so nothing is reset here.
       }
     })
 

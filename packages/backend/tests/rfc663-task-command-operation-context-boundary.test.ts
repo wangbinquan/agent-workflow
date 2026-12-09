@@ -173,6 +173,10 @@ describe('RFC-663 — composition', () => {
       operations: new Proxy({}, { get: unexpected }) as TaskRouteDependencies['operations'],
       diagnostics: new Proxy({}, { get: unexpected }) as TaskRouteDependencies['diagnostics'],
       children: new Proxy({}, { get: unexpected }) as TaskRouteDependencies['children'],
+      lifecycleAlerts: new Proxy(
+        {},
+        { get: unexpected },
+      ) as TaskRouteDependencies['lifecycleAlerts'],
     }
     let thrown: unknown
     try {

@@ -10,7 +10,7 @@ import { withO2Closure } from './helpers/o2Closure'
 
 import { readNodeRunOutputFixtures, readNodeRunFixtures } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 import { and, eq } from 'drizzle-orm'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -25,7 +25,6 @@ import { createCollaborationCommandContext } from '@/modules/collaboration/infra
 import { submitReviewDecision } from '@/modules/collaboration/application/commandEntries'
 import type { ReviewDecisionCommandPort } from '@/modules/collaboration/application/ports/reviewDecisionCommand'
 import { ConflictError } from '@/platform/errors/domainErrors'
-import { resetBroadcastersForTests } from '@/platform/websocket/broadcaster'
 import { describeEachProvider } from './helpers/eachProvider'
 import {
   DOC,
@@ -92,7 +91,6 @@ const taskRuns = (db: PersistenceDb, taskId: string) => {
 
 describeEachProvider('RFC-359 T2c —— 评审决定命令（reviewDecisions）', (harness) => {
   let round: ReviewRound | undefined
-  beforeEach(() => resetBroadcastersForTests())
   afterEach(() => {
     round?.cleanup()
     round = undefined

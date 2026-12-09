@@ -25,12 +25,11 @@ import { insertOne } from '@/platform/persistence/singleInsert'
 
 import { describeEachProvider } from './helpers/eachProvider'
 import { createSqliteMemoryDistillEnqueuer } from './helpers/memoryDistill'
-import { afterAll, beforeEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createClarifyRound } from '../src/modules/collaboration/infrastructure/clarify/service'
 import { autoDispatchClarifyRound } from '@/modules/collaboration/infrastructure/clarify/autoDispatch'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import { ulid } from 'ulid'
 import type { ClarifyQuestion, WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
 
@@ -145,13 +144,6 @@ async function seed(
 
   return { taskId, reviewRunId, docVersionId, sourceRunId }
 }
-
-beforeEach(() => {
-  resetBroadcastersForTests()
-})
-afterAll(() => {
-  resetBroadcastersForTests()
-})
 
 describeEachProvider('clarify activity does not perturb in-flight reviews', (harness) => {
   test('createClarifyRound + answering the round leave review node_run + doc_version untouched, and preserve reviewIteration on the rerun', async () => {

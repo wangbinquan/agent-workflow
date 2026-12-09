@@ -26,7 +26,8 @@ import {
   createWebSocketConnections,
   type WebSocketConnections,
 } from '../src/platform/websocket/connections'
-import type { WsChannelKind, WsConnectionData } from '../src/platform/websocket/registry'
+import type { WsConnectionData } from '../src/platform/websocket/registry'
+import type { RealtimeChannelKind } from '../src/modules/runtime-management/infrastructure/realtimeWebSocketChannels'
 import { WS_CHANNELS } from './helpers/realtimeWebSocketChannels'
 
 function fakeWs(): ServerWebSocket<WsConnectionData> {
@@ -240,7 +241,7 @@ describeEachProvider('RFC-212 T3 — hash-keyed lookups are read-only when asked
 })
 
 describe('RFC-212 T4 — every channel declares its revalidation strategy (AC-5)', () => {
-  const kinds = Object.keys(WS_CHANNELS) as WsChannelKind[]
+  const kinds = Object.keys(WS_CHANNELS) as RealtimeChannelKind[]
 
   test('the registry is non-empty and every kind is present', () => {
     // RFC-305 adds the authenticated app-wide authority revision channel;

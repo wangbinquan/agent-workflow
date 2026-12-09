@@ -820,6 +820,8 @@ describe('RFC-326 AC-20 — membership changes and rollback-bearing decisions', 
       async membersChanged() {
         seen.push({ lockHeld: __hasTaskReviewMutationQueueForTesting(f.taskId) })
       },
+      // RFC-671: the task list frame that follows (nothing reads it here).
+      announceMembersChanged() {},
     }
     await updateTaskMembers(
       f.db,
@@ -1022,6 +1024,7 @@ describe('RFC-326 AC-20 (impl gate) — the role written at the commit point is 
         calls += 1
         if (calls === 1) await gate // the first request blocks OUTSIDE the lock
       },
+      announceMembersChanged() {},
     }
     // A → extraUser (owner); A stays as a collaborator.
     const first = updateTaskMembers(

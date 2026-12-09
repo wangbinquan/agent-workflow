@@ -16,25 +16,17 @@ import { contentRowColumns } from '@/platform/content/infrastructure/contentStor
 import { nodeRunFixture, taskFixture, workflowFixture } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import type { Hono } from 'hono'
 import { ulid } from 'ulid'
 
 import type { WorkflowDefinition, WorkflowNode, TasksListWsMessage } from '@agent-workflow/shared'
 
-import {
-  resetBroadcastersForTests,
-  TASKS_LIST_CHANNEL,
-  tasksListBroadcaster,
-} from '../src/platform/websocket/broadcaster'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
+import type { TasksListRealtimeTopic } from '@/modules/task-execution/composition'
 
 const TOKEN = 'a'.repeat(64)
-
-afterEach(() => {
-  resetBroadcastersForTests()
-})
 
 async function diagnose(
   app: Hono,
@@ -156,7 +148,7 @@ describe('POST /api/tasks/:id/diagnose — RFC-052 shape', () => {
 
   registerProviderApplication((buildApp, seedTask) => {
     test('broadcasts lifecycle.alert on tasks-list channel for the new finding', async () => {
-      const { db, app } = await buildApp()
+      const { db, app, tasksList } = await buildApp()
       const taskId = await seedTask(db, 'awaiting_review', [
         { id: 'rev_1', kind: 'review' } as WorkflowNode,
       ])
@@ -186,7 +178,8 @@ describe('POST /api/tasks/:id/diagnose — RFC-052 shape', () => {
         decidedAt: Date.now(),
       })
       const messages: TasksListWsMessage[] = []
-      const unsub = tasksListBroadcaster.subscribe(TASKS_LIST_CHANNEL, (m) => {
+      // RFC-671: the application's tasks-list topic (the module singleton is gone).
+      const unsub = tasksList.subscribe(tasksList.key, (m) => {
         messages.push(m)
       })
       try {
@@ -307,7 +300,7 @@ describe('POST /api/tasks/:id/diagnose — RFC-057 stuck-rule merge', () => {
 // 这里只剩「把本文件的 seed 夹具绑上去」这一点文件私有的东西。
 function registerProviderApplication(
   register: (
-    buildApp: () => Promise<{ db: PersistenceDb; app: Hono }>,
+    buildApp: () => Promise<{ db: PersistenceDb; app: Hono; tasksList: TasksListRealtimeTopic }>,
     seedTaskFixture: typeof seedTask,
   ) => void,
 ): void {
@@ -321,7 +314,14 @@ function registerProviderApplication(
     },
     (scope) =>
       register(
-        async () => ({ db: scope.harness.db, app: (await scope.open()).app }),
+        async () => {
+          const opened = await scope.open()
+          return {
+            db: scope.harness.db,
+            app: opened.app,
+            tasksList: opened.realtimeTopics.tasksList,
+          }
+        },
         (db, taskStatus, nodes) => seedTask(db, taskStatus, nodes, providerTaskLineage),
       ),
   )

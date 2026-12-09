@@ -32,7 +32,6 @@ import { ulid } from 'ulid'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { insertInBatches } from '../src/platform/persistence/batchInsert'
 import { getReviewDetail, listReviewSummaries } from '@/modules/collaboration/infrastructure/review'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import { describeEachProvider } from './helpers/eachProvider'
 
 // Seeding all 600 unrelated reviews with required run identities take about 6 s per CI-scaled case; allow 20 s.
@@ -132,12 +131,10 @@ describeEachProvider(
     let db: PersistenceDb
     let appHome: string
     beforeEach(() => {
-      resetBroadcastersForTests()
       db = harness.db
       appHome = mkdtempSync(join(tmpdir(), 'aw-rfc158-detail-'))
     }, 5_000)
     afterEach(() => {
-      resetBroadcastersForTests()
       rmSync(appHome, { recursive: true, force: true })
     }, 5_000)
 

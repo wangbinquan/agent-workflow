@@ -37,7 +37,7 @@ import { nodeRunFixture, readTaskFixtures, taskFixture, workflowFixture } from '
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createSqliteMemoryDistillEnqueuer } from './helpers/memoryDistill'
-import { afterAll, beforeEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import { and, eq } from 'drizzle-orm'
 import type { ClarifyAnswer, ClarifyQuestion, WorkflowDefinition } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -48,7 +48,6 @@ import {
   evaluateDesignerRerunReadiness,
   resolveCrossNodeStopped,
 } from '../src/modules/collaboration/infrastructure/clarify/service'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 
 const actor = { userId: 'u1', role: 'owner' as const }
 
@@ -187,13 +186,6 @@ async function seedDesignerRun(db: PersistenceDb, taskId: string, loopIter = 0):
   })
   return id
 }
-
-beforeEach(() => {
-  resetBroadcastersForTests()
-})
-afterAll(() => {
-  resetBroadcastersForTests()
-})
 
 describeEachProvider('RFC-056 C5 — wrapper-loop partial persistence', (harness) => {
   test('iter 0 reject → resolveCrossNodeStopped true; persists into iter 1 query', async () => {

@@ -36,6 +36,7 @@ import { snapshotRefPrefix } from '@/modules/source-control/infrastructure/local
 import { describeEachProvider } from './helpers/eachProvider'
 import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
+import { testTasksListRealtimeTopic } from './helpers/realtimeTopics'
 
 function gate() {
   let release!: () => void
@@ -323,6 +324,7 @@ describeEachProvider('RFC-370 task deletion complete selected effects', (harness
       collaboration: createTaskDeletionCollaborationParticipantInTx,
       activity,
       effects: chosen,
+      tasksList: testTasksListRealtimeTopic(),
     })
     await entered.promise
     const claims = await createTaskExecutionPersistence(db, {
@@ -407,6 +409,7 @@ describeEachProvider('RFC-370 task deletion complete selected effects', (harness
       persistence.terminalMaintenance,
       chosen,
       createTaskDeletionCollaborationParticipantInTx,
+      testTasksListRealtimeTopic(),
     )
     await entered.promise
     expect(await exists(db, taskId)).toBe(false)
@@ -442,6 +445,7 @@ describeEachProvider('RFC-370 task deletion complete selected effects', (harness
         effects: effects(firstTrace, undefined, (name) => {
           if (name.startsWith('git:')) throw new Error('worktree unavailable')
         }),
+        tasksList: testTasksListRealtimeTopic(),
       }),
     ).toEqual({ taskId, cleanup: 'pending' })
     const persistence = createTaskExecutionPersistence(db, {
@@ -467,6 +471,7 @@ describeEachProvider('RFC-370 task deletion complete selected effects', (harness
         persistence.terminalMaintenance,
         retry,
         createTaskDeletionCollaborationParticipantInTx,
+        testTasksListRealtimeTopic(),
       ),
     ).toEqual({ completed: [taskId], cleanupPending: [], recoveryRequired: [] })
     expect(retryTrace.some((x) => x.startsWith('directories:'))).toBe(false)

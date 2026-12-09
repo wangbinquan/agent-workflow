@@ -26,7 +26,6 @@ import {
 } from './helpers/providerHttpApplicationScope'
 import { createUser } from './helpers/userFixture'
 import { memoryCatalogOf } from './helpers/memoryCatalog'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import type { Memory } from '@agent-workflow/shared'
 
 const DAEMON_TOKEN = 'a'.repeat(64)
@@ -88,7 +87,6 @@ describeEachProviderHttpApplication(
   (scope) => {
     let h: Harness
     beforeEach(async () => {
-      resetBroadcastersForTests()
       h = await buildHarness(scope)
     })
 
@@ -349,7 +347,6 @@ describeEachProviderHttpApplication(
   (scope) => {
     let h: Harness
     beforeEach(async () => {
-      resetBroadcastersForTests()
       h = await buildHarness(scope)
     })
 

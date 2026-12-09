@@ -13,7 +13,10 @@ import type {
 } from '@agent-workflow/shared'
 import type { TaskRouteLifecycleAlertNotice } from '../../public/types'
 
-/** Where a diagnose pass or a repair reports alert changes (the route broadcasts them on the tasks-list channel). */
+/**
+ * Where a diagnose pass or a repair reports alert changes. RFC-671: one per application, built by the provider runtime over
+ * the tasks-list topic's alert writers and shared by the diagnose / repair routes and the automatic repair.
+ */
 export interface TaskLifecycleAlertNotices {
   /** A new open alert, or an existing one promoted from warning to error. */
   alert(notice: TaskRouteLifecycleAlertNotice, transition: 'new' | 'promoted'): void

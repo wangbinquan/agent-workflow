@@ -78,6 +78,7 @@ import { createAccountDirectoryReads } from '@/modules/identity-access/infrastru
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
+import { testTasksListRealtimeTopic } from './helpers/realtimeTopics'
 // RFC-359 AC-6：`TestTaskLaunchOptions.db` 放宽到中立句柄之后，这里**仍然要窄回 `DbClient`**——
 // 本夹具驱动的是 SQLite 那台执行引擎（`composeTaskExecutionTestRuntime`，W5-T19f 的
 // `sqlite-execution-engine` 那一类），它按定义只收 bun:sqlite 库。约束写在这里而不是靠强转，
@@ -2588,6 +2589,7 @@ describe('RFC-287 五轮门 —— 补齐零测试的两处', () => {
         executionPermits: testExecutionPermits,
         collaboration: createTaskDeletionCollaborationParticipantInTx,
         activity: { isActive: () => false, awaitReleasedSettled: async () => {} },
+        tasksList: testTasksListRealtimeTopic(),
       })
     } catch (err) {
       code = (err as { code?: string }).code ?? String(err)

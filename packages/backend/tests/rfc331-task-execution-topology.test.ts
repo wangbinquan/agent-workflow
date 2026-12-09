@@ -334,7 +334,10 @@ describe('RFC-331 architecture cuts', () => {
       ),
     )
     const specifiers = importEdges(unit).map((edge) => edge.specifier)
-    expect(specifiers).toContain('@/platform/websocket/broadcaster')
+    // RFC-671: its frames go only to the two realtime topics it is handed (Task Execution's `./realtimeTopics` types);
+    // it no longer reaches a process-wide broadcaster, and still nothing durable.
+    expect(specifiers).toContain('./realtimeTopics')
+    expect(specifiers).not.toContain('@/platform/websocket/broadcaster')
     expect(specifiers.some((value) => /outbox|sqliteStore|event-center/i.test(value))).toBe(false)
   })
 })

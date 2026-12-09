@@ -18,8 +18,19 @@ export { redactEventPayload } from './domain/tokenReadRedaction'
 export { mountAgentTaskLaunchRoutes } from './inbound/http/agentTaskLaunchRoutes'
 export { mountWorkgroupTaskLaunchRoutes } from './inbound/http/workgroupTaskLaunchRoutes'
 export { mountWorktreeFilesRoutes } from './inbound/http/worktreeFilesRoutes'
-// RFC-669: the task channel's topic (`task:<taskId>`); only `bootstrap/realtimeTopics.ts` builds it, once per application.
-export { createTaskRealtimeTopic, type TaskRealtimeTopic } from './infrastructure/realtimeTopics'
+// RFC-669: the task channel's topic (`task:<taskId>`); RFC-671: the task list channel's (`tasks-list`). Only
+// `bootstrap/realtimeTopics.ts` builds them, once per application.
+export {
+  createTaskRealtimeTopic,
+  createTasksListRealtimeTopic,
+  type TaskRealtimeTopic,
+  type TasksListRealtimeTopic,
+} from './infrastructure/realtimeTopics'
+// RFC-671: the two lifecycle alert frame writers (the session relays a maintenance Worker's delta through them).
+export {
+  publishLifecycleAlert,
+  publishLifecycleAlertResolved,
+} from './infrastructure/taskLifecycleAlertNotices'
 import {
   bindTaskWorkspaceReadScope,
   type TaskWorkspaceReadDependencies,

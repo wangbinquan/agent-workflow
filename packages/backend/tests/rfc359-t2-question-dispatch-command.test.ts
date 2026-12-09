@@ -8,13 +8,12 @@ import { o2Ports, withO2Closure } from './helpers/o2Closure'
 // 是同一段代码：决定 + 派发 + rerun 铸造 + receipt 同一事务，同 idempotencyKey 重放返回同一 receipt。
 
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { beforeEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 
 import { createQuestionDispatchCommand } from '@/modules/collaboration/infrastructure/questionDispatchCommand'
 import { createCollaborationCommandContext } from '@/modules/collaboration/infrastructure/collaborationCommandContext'
 import { dispatchTaskQuestions } from '@/modules/collaboration/application/commandEntries'
-import { resetBroadcastersForTests } from '@/platform/websocket/broadcaster'
 import { describeEachProvider } from './helpers/eachProvider'
 import {
   DESIGNER,
@@ -32,8 +31,6 @@ const actor = { user: { id: 'u1' } } as Parameters<
 >[0]['actor']
 
 describeEachProvider('RFC-359 T2a —— 问题派发命令端口', (harness) => {
-  beforeEach(() => resetBroadcastersForTests())
-
   test('决定 + 派发 + rerun 铸造 + receipt 一起落地；同 key 重放返回同一 receipt', async () => {
     const db = harness.db
     const taskId = freshTaskId()

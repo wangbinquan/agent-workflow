@@ -60,6 +60,7 @@ import { createTaskExecutionTestTopology } from './helpers/taskExecutionTestTopo
 import { taskRecoveryOperations } from './helpers/taskRecoveryOperations'
 import { composeStandaloneTaskDeletionEffects } from './helpers/standaloneTaskDeletionEffects'
 import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { testTasksListRealtimeTopic } from './helpers/realtimeTopics'
 
 const EMPTY_DEF = JSON.stringify({ $schema_version: 4, inputs: [], nodes: [], edges: [] })
 
@@ -256,6 +257,7 @@ describe('RFC-243 §4.4 — deleteTask two-way gates + inherited workspace skip'
         executionPermits: testExecutionPermits,
         collaboration: createTaskDeletionCollaborationParticipantInTx,
         activity: { isActive: () => false, awaitReleasedSettled: async () => {} },
+        tasksList: testTasksListRealtimeTopic(),
       }),
     ).rejects.toMatchObject({
       code: 'task-has-active-children',
@@ -273,6 +275,7 @@ describe('RFC-243 §4.4 — deleteTask two-way gates + inherited workspace skip'
         executionPermits: testExecutionPermits,
         collaboration: createTaskDeletionCollaborationParticipantInTx,
         activity: { isActive: () => false, awaitReleasedSettled: async () => {} },
+        tasksList: testTasksListRealtimeTopic(),
       }),
     ).rejects.toMatchObject({ code: 'task-parent-active' })
   })
@@ -294,6 +297,7 @@ describe('RFC-243 §4.4 — deleteTask two-way gates + inherited workspace skip'
       executionPermits: testExecutionPermits,
       collaboration: createTaskDeletionCollaborationParticipantInTx,
       activity: { isActive: () => false, awaitReleasedSettled: async () => {} },
+      tasksList: testTasksListRealtimeTopic(),
     })
     expect(result.taskId).toBe(child)
     expect(existsSync(isoDir)).toBe(true) // parent's iso survives the child delete

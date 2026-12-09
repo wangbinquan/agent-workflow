@@ -8,18 +8,13 @@
 // passes no matter which branch fired, which means a guard can be deleted and
 // its request answered by an unrelated rejection with the test still green.
 
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import type { Hono } from 'hono'
 
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
 
 const TOKEN = 'a'.repeat(64)
-
-afterEach(() => {
-  resetBroadcastersForTests()
-})
 
 const auth = { authorization: `Bearer ${TOKEN}` }
 

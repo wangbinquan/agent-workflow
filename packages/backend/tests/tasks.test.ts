@@ -22,7 +22,8 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
 import type { ProviderHttpApplicationScope } from './helpers/providerHttpApplicationScope'
 import { runGit } from '../src/platform/execution/local/gitProcess'
-import { TASKS_LIST_CHANNEL, tasksListBroadcaster } from '../src/platform/websocket/broadcaster'
+import type { TasksListRealtimeTopic } from '../src/modules/task-execution/composition'
+import { testTasksListRealtimeTopic } from './helpers/realtimeTopics'
 import { remoteUrlFor, startGitHttpRemote } from './helpers/gitHttpRemote'
 import { installTaskLifecycleAfterCommitTestPump } from './helpers/taskLifecycleCommittedEvents'
 
@@ -35,6 +36,8 @@ interface Harness {
   /** RFC-165: v2 HTTP bodies are URL-only; file:// is the local-repo form. */
   repoUrl: string
   appHome: string
+  /** RFC-671: the tasks-list topic the after-commit pump's projector publishes on. */
+  tasksList: TasksListRealtimeTopic
   cleanup: () => void
 }
 
@@ -73,11 +76,14 @@ async function buildHarness(scope: ProviderHttpApplicationScope): Promise<Harnes
   cpSync(await getTasksTemplateRepo(), repoPath, { recursive: true })
 
   const db = scope.harness.db
-  const uninstallAfterCommitPump = installTaskLifecycleAfterCommitTestPump(db, {})
+  // RFC-671: the pump's lifecycle projector publishes its list frames on this topic (the case reads it).
+  const tasksList = testTasksListRealtimeTopic()
+  const uninstallAfterCommitPump = installTaskLifecycleAfterCommitTestPump(db, { tasksList })
   const opened = await scope.open()
   return {
     db,
     app: opened.app,
+    tasksList,
     repoPath,
     repoUrl: remoteUrlFor(repoPath),
     appHome: opened.appHome,
@@ -157,9 +163,7 @@ describeEachProviderHttpApplication(
     test('POST creates task with status=pending (scheduler still running in background)', async () => {
       const wfId = await seedWorkflow(h.db, EMPTY_DEF)
       const frames: TasksListWsMessage[] = []
-      const unsubscribe = tasksListBroadcaster.subscribe(TASKS_LIST_CHANNEL, (frame) =>
-        frames.push(frame),
-      )
+      const unsubscribe = h.tasksList.subscribe(h.tasksList.key, (frame) => frames.push(frame))
       const res = await req(h.app, '/api/tasks', {
         method: 'POST',
         body: JSON.stringify({

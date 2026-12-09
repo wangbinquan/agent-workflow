@@ -101,11 +101,6 @@ import {
   type TaskTerminalWatch,
   type TerminalWatchResult,
 } from '@/modules/task-execution/infrastructure/executionWatch'
-import {
-  TASKS_LIST_CHANNEL,
-  resetBroadcastersForTests,
-  tasksListBroadcaster,
-} from '@/platform/websocket/broadcaster'
 import { runGit } from '@/platform/execution/local/gitProcess'
 import { createLogger } from '@/platform/logging/logger'
 import type { TaskStatus, WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
@@ -122,7 +117,7 @@ import { Paths } from '@/platform/configuration/installationPaths'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
-import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
+import { testTaskRealtimeTopic, testTasksListRealtimeTopic } from './helpers/realtimeTopics'
 
 const ulid = monotonicFactory()
 const log = createLogger('test.rfc359-w8')
@@ -150,7 +145,6 @@ afterAll(() => {
 afterEach(() => {
   // ⑥ 的两条会往进程级的 WS broadcaster 里挂东西；两个引擎跑同一份 body，
   // 不清干净会让第二遍读到第一遍的残留（RFC-535：终态看门每条用例自建一份，不用清）。
-  resetBroadcastersForTests()
   while (SCRATCH.length > 0) rmSync(SCRATCH.pop()!, { recursive: true, force: true })
 })
 
@@ -251,6 +245,8 @@ function operations(harness: ProviderHarness, calls: ChildCalls): TaskRouteOpera
       executionPermits: testExecutionPermits,
       taskMembership: o2TaskMembership(db),
       taskDeletionCollaboration: createTaskDeletionCollaborationParticipantInTx,
+      // RFC-671: a deletion announces on a tasks-list topic (nothing reads it in this parity run).
+      tasksList: testTasksListRealtimeTopic(),
       memorySnapshots: composeTaskMemorySnapshotPort(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
       clarifyNav: o2Ports(db).collaborationReads.clarifyNav,
@@ -532,12 +528,13 @@ async function deliverLifecycleEvents(
 ): Promise<LifecycleDelivery> {
   const taskFrames: string[] = []
   const listStatuses: string[] = []
-  // RFC-669: the projector below publishes task frames on this topic (the tasks-list frames still on the singleton).
+  // RFC-669 / RFC-671: the projector below publishes its task frames and its list frames on these topics.
   const taskTopic = testTaskRealtimeTopic()
+  const listTopic = testTasksListRealtimeTopic()
   const offTask = taskTopic.subscribe(taskTopic.keyOf(input.watchedTaskId), (message) => {
     taskFrames.push(message.type)
   })
-  const offList = tasksListBroadcaster.subscribe(TASKS_LIST_CHANNEL, (message) => {
+  const offList = listTopic.subscribe(listTopic.key, (message) => {
     if (message.type === 'task.status') listStatuses.push(message.status)
   })
   try {
@@ -561,7 +558,12 @@ async function deliverLifecycleEvents(
     })
     await dispatcher.drain()
 
-    const projector = createDatabaseTaskLifecycleWsProjector(db, workflowNameExpression, taskTopic)
+    const projector = createDatabaseTaskLifecycleWsProjector(
+      db,
+      workflowNameExpression,
+      taskTopic,
+      listTopic,
+    )
     const { committedEvents } = tablesOf(db)
     const rows = await db
       .select()

@@ -29,7 +29,7 @@
 
 import { nodeRunFixture, taskFixture, workflowFixture } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import { resolve } from 'node:path'
 import { and, eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
@@ -38,7 +38,6 @@ import type { WorkflowDefinition } from '@agent-workflow/shared'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 
 function defaultDef(): WorkflowDefinition {
   return {
@@ -109,13 +108,6 @@ async function seedTaskAndWorkflow(db: PersistenceDb): Promise<string> {
   })
   return taskId
 }
-
-beforeEach(() => {
-  resetBroadcastersForTests()
-})
-afterEach(() => {
-  resetBroadcastersForTests()
-})
 
 describeEachProvider('RFC-056 scheduler — no runaway pending cross-clarify rows', (harness) => {
   test('buildScopeUpstreams treats questioner→cross.questions as a dataflow dep (NOT skipped as channel edge)', async () => {

@@ -74,6 +74,7 @@ import { composeStandaloneTaskDeletionEffects } from './helpers/standaloneTaskDe
 import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { createTaskExecutionTestModule } from './helpers/taskExecutionModule'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
+import { testTasksListRealtimeTopic } from './helpers/realtimeTopics'
 
 const rootPath = (taskId: string): readonly LineageSlot[] => [
   { stableNodeKey: 'task-root', frozenOccurrenceKey: taskId, workflowRevision: 1 },
@@ -1484,6 +1485,7 @@ describeEachProvider('RFC-328 归属与持久执行（双引擎）', (harness) =
           undefined,
           composeStandaloneTaskDeletionEffects(),
           createTaskDeletionCollaborationParticipantInTx,
+          testTasksListRealtimeTopic(),
         ),
       ).toEqual({
         completed: ['task-delete-recovery'],

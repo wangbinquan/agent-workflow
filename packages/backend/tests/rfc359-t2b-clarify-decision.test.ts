@@ -11,7 +11,7 @@ import { withO2Closure, o2Ports } from './helpers/o2Closure'
 
 import { patchNodeRunFixture, readTaskFixtures, readClarifyRoundFixtures } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { beforeEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import { and, eq } from 'drizzle-orm'
 
 import { createClarifyDecisionCommand } from '@/modules/collaboration/infrastructure/clarifyDecisionCommand'
@@ -23,7 +23,6 @@ import type { ClarifyDecisionCommandPort } from '@/modules/collaboration/applica
 import type { EnqueueMemoryDistillJobInput } from '@/modules/memory/public/commands'
 import type { MemoryDistillEnqueuer } from '@/modules/memory/public/participants'
 import { ConflictError } from '@/platform/errors/domainErrors'
-import { resetBroadcastersForTests } from '@/platform/websocket/broadcaster'
 import { describeEachProvider } from './helpers/eachProvider'
 import {
   DESIGNER,
@@ -103,8 +102,6 @@ const decisionEvents = (db: PersistenceDb, roundId: string) => {
 }
 
 describeEachProvider('RFC-359 T2b —— 快速澄清决定命令（clarifyDecisions）', (harness) => {
-  beforeEach(() => resetBroadcastersForTests())
-
   test('整轮 finalize：round answered、澄清 node_run done、self 条目 sealed+dispatched、铸 clarify-answer rerun、回执 + 事件 + 蒸馏入队', async () => {
     const db = harness.db
     const taskId = freshTaskId()

@@ -21,7 +21,7 @@ import { withO2Closure } from './helpers/o2Closure'
 import { nodeRunFixture, taskFixture, workflowFixture } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { createSqliteMemoryDistillEnqueuer } from './helpers/memoryDistill'
-import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import { resolve } from 'node:path'
 import { eq } from 'drizzle-orm'
 
@@ -35,7 +35,6 @@ import {
   reassignTaskQuestion,
 } from '../src/modules/collaboration/infrastructure/taskQuestions'
 import { dispatchTaskQuestions } from '../src/modules/collaboration/infrastructure/taskQuestionDispatch'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import type {
   ClarifyAnswer,
   ClarifyQuestion,
@@ -149,9 +148,6 @@ function makeAnswer(): ClarifyAnswer {
     customText: '',
   }
 }
-
-beforeEach(() => resetBroadcastersForTests())
-afterAll(() => resetBroadcastersForTests())
 
 describeEachProvider('RFC-359 cross-clarify-baseline-patches database behavior', (harness) => {
   describe('RFC-058 baseline T4 — patch-2026-05-23 designer retry index', () => {

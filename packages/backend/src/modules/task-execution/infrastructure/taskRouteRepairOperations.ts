@@ -56,14 +56,18 @@ import { ConflictError, NotFoundError, ValidationError } from '@/platform/errors
 import type { TaskExecutionPersistence } from '../application/ports/taskExecutionPersistence'
 import type { ActiveTaskExecutionParticipant } from '../application/ports/taskExecutionRuntimeParticipants'
 import type { TaskRouteOperations } from '../public/commands'
+import type { TaskLifecycleAlertNotices } from '../application/ports/taskDiagnostics'
 import type { TaskLifecycleAutoRepairBinding } from './taskLifecycleAutoRepairCommand'
 
 type RepairOperations = Pick<TaskRouteOperations, 'repairOptions' | 'applyRepair'>
 
 export interface AutomaticTaskRepairOptions {
   readonly resume: Readonly<{ resume(taskId: string): Promise<void> }>
-  readonly onAlert?: (row: LifecycleAlertRow, transition: 'new' | 'promoted') => void
-  readonly onResolved?: (taskId: string) => void
+  /**
+   * RFC-671: where an automatic repair reports alert changes — the application's lifecycle alert notices, the object the
+   * diagnose / repair routes report through (it was two bootstrap callbacks that wrote the frames a second time).
+   */
+  readonly notices: TaskLifecycleAlertNotices
   readonly now?: () => number
 }
 
@@ -1732,13 +1736,21 @@ export function createTaskRouteRepairOperations(
         resolveOptions: async (alert) =>
           (await repairOptions({ taskId: alert.taskId, alertId: alert.id })).options.slice(),
         applyOption: async (alert, optionId) => {
+          const notices = options.notices
           const result = await applyRepair({
-            ...options,
+            ...(options.now === undefined ? {} : { now: options.now }),
             taskId: alert.taskId,
             alertId: alert.id,
             optionId,
             actorUserId: null,
             resume: (taskId) => options.resume.resume(taskId),
+            // RFC-671: the repair route's notices object and the same three public fields of a row (RFC-569).
+            onAlert: (row, transition) =>
+              notices.alert(
+                { taskId: row.taskId, rule: row.rule, severity: row.severity },
+                transition,
+              ),
+            onResolved: (taskId) => notices.resolved(taskId),
           })
           return {
             outcome:

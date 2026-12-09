@@ -7,6 +7,7 @@ import type { RealtimeWebSocketTopics } from '../../src/modules/runtime-manageme
 import type { MemoryRealtimeTopics } from '../../src/modules/memory/composition'
 import {
   createTaskRealtimeTopic,
+  createTasksListRealtimeTopic,
   type TaskRealtimeTopic,
 } from '../../src/modules/task-execution/composition'
 import type { TaskWsMessage } from '@agent-workflow/shared'
@@ -17,6 +18,11 @@ export { createRealtimeTopics as testRealtimeTopics }
  * mechanics, a test topology) without a whole application; the case subscribes on the one it hands them.
  */
 export { createTaskRealtimeTopic as testTaskRealtimeTopic }
+/**
+ * RFC-671: a fresh tasks-list topic, for a case that composes tasks-list publishers (a projector harness, a deletion, a
+ * membership change) without a whole application; the case reads it with `captureTopic`.
+ */
+export { createTasksListRealtimeTopic as testTasksListRealtimeTopic }
 
 /** Memory's two topics out of an application's set (the catalog and the distill work store publish on them). */
 export function memoryRealtimeOf(

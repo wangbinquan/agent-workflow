@@ -5,7 +5,8 @@
 // channel and a new channel had to edit platform. RFC-668 moves eleven channels (all but task and tasks-list, which are
 // S18 step 2's) to topics their owners declare and the composition root builds once per daemon application. Locks:
 // ① platform/websocket declares none of the eleven keys, their context types or instances; the only module-level
-//    instances left there are the two step-2 singletons (ratchet), and registry.ts reads no business type;
+//    instances left there were the two step-2 singletons (ratchet; RFC-669 and RFC-671 removed both), and registry.ts
+//    reads no business type;
 // ② each topic is constructed exactly once, by its owner's factory, with the HEAD key; every factory is called only by
 //    `bootstrap/realtimeTopics.ts`; `createRealtimeTopics()` runs once, in `bootstrap/daemonApplication.ts`, and that one
 //    const reaches the channel table (`topics:`), every publisher wiring (`realtimeTopics.<name>`) and the application
@@ -34,13 +35,11 @@ import { createLocalMcpDiagnosticsEffects } from '@/modules/resource-catalog/inf
 import { composeCachedRepositoryOperations } from '@/modules/source-control/infrastructure/cachedRepositoryOperations'
 import { createRepositoryBatchImports } from '@/modules/source-control/infrastructure/local/repositoryBatchImport'
 import { createWebSocketConnections } from '@/platform/websocket/connections'
-import {
-  erasedSpecOf,
-  gatedSubscribe,
-  type AnyChannelParams,
-  type WsChannelKind,
-  type WsConnectionData,
-} from '@/platform/websocket/registry'
+import { erasedSpecOf, gatedSubscribe, type WsConnectionData } from '@/platform/websocket/registry'
+import type {
+  RealtimeChannelKind,
+  RealtimeChannelParams,
+} from '@/modules/runtime-management/infrastructure/realtimeWebSocketChannels'
 import { buildActor, type Actor } from './helpers/auth/actor'
 import {
   STUB_PRESENCE,
@@ -73,6 +72,8 @@ const KEYS = {
   mcpRuntimeTests: 'mcp-runtime-tests',
   presence: 'presence',
   observation: 'observation',
+  // RFC-671: the tasks-list channel (its construction is checked like the others').
+  tasksList: 'tasks-list',
 } as const
 const REPO_IMPORT_PREFIX = 'repo-import:'
 
@@ -110,10 +111,10 @@ const RETIRED_PLATFORM_NAMES = [
   'ChannelBroadcastContextByKind',
 ]
 /**
- * S18 step 2 removes these; until then they are the only module-level instances platform may hold (a ratchet: RFC-669
- * moved the task channel out, so only the tasks-list singleton is left).
+ * The module-level instances platform may hold — a ratchet: RFC-669 moved the task channel out and RFC-671 the tasks-list
+ * one, so none is left (rfc671's guard locks the whole S18 exit gate).
  */
-const STEP_TWO_SINGLETONS = ['tasksListBroadcaster']
+const STEP_TWO_SINGLETONS: readonly string[] = []
 
 /** owner factory → the one owner file that defines it. */
 const FACTORIES: Readonly<Record<string, string>> = {
@@ -130,6 +131,8 @@ const FACTORIES: Readonly<Record<string, string>> = {
   createRepoImportRealtimeTopic: 'modules/source-control/infrastructure/realtimeTopics.ts',
   // RFC-669 (S18 step 2, part one): the task channel joins the same shape; its own locks are rfc669's guard.
   createTaskRealtimeTopic: 'modules/task-execution/infrastructure/realtimeTopics.ts',
+  // RFC-671 (part two): the tasks-list channel, the same owner file; its own locks are rfc671's guard.
+  createTasksListRealtimeTopic: 'modules/task-execution/infrastructure/realtimeTopics.ts',
 }
 const ROOT = 'bootstrap/daemonApplication.ts'
 const TOPICS_ROOT = 'bootstrap/realtimeTopics.ts'
@@ -145,6 +148,8 @@ const WIRED = [
   'scheduledTasks',
   // RFC-669: the task-execution module bundle and the HTTP composition.
   'task',
+  // RFC-671: the task-execution and digital-employee bundles, the boot step's delete recovery, the membership port.
+  'tasksList',
   'workflows',
   'workgroups',
 ]
@@ -363,7 +368,7 @@ const platformUnits = () =>
 const sourceUnits = () => walk(SRC).map((path) => unit(rel(path), readFileSync(path, 'utf8')))
 
 describe('RFC-668 ① platform/websocket keeps only the mechanism', () => {
-  test('no key, context type or instance of the eleven channels; one step-2 singleton at most', () => {
+  test('no key, context type or instance of the eleven channels; no module-level instance at all (RFC-671)', () => {
     const units = platformUnits()
     // Corpus witness: an empty walk would make the findings vacuously empty.
     expect(units.map((u) => u.path).sort()).toEqual(
@@ -388,7 +393,7 @@ describe('RFC-668 ② one construction per application, the same instance everyw
 // ---------------------------------------------------------------------------------------------------------------------
 
 /** What HEAD 9a5c59bb delivered for the same inputs (recorded through the module singletons; byte for byte). */
-const GOLDEN: readonly (readonly [WsChannelKind, string])[] = [
+const GOLDEN: readonly (readonly [RealtimeChannelKind, string])[] = [
   ['workflows', '{"type":"workflow.created","workflowId":"wf-1","name":"wf-name","version":3}'],
   [
     'workflows',
@@ -481,8 +486,8 @@ describe('RFC-668 ③ frames through the real topics and table are HEAD-identica
       presence: STUB_PRESENCE,
       topics,
     })
-    const received: (readonly [WsChannelKind, string])[] = []
-    const kinds: readonly [WsChannelKind, AnyChannelParams, string][] = [
+    const received: (readonly [RealtimeChannelKind, string])[] = []
+    const kinds: readonly [RealtimeChannelKind, RealtimeChannelParams, string][] = [
       ['workflows', { kind: 'workflows' }, 'u-mcp'],
       ['workgroups', { kind: 'workgroups' }, 'u-mcp'],
       ['intent-sessions', { kind: 'intent-sessions' }, 'u1'],
@@ -592,7 +597,7 @@ describe('RFC-668 ③ frames through the real topics and table are HEAD-identica
     await flush()
     for (const [kind, socket] of sockets)
       for (const frame of socket.raw) received.push([kind, frame])
-    const order = (rows: readonly (readonly [WsChannelKind, string])[]) =>
+    const order = (rows: readonly (readonly [RealtimeChannelKind, string])[]) =>
       [...rows].sort((a, b) => a[0].localeCompare(b[0]))
     expect(order(received)).toEqual(order(GOLDEN))
   })

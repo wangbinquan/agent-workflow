@@ -29,7 +29,7 @@ import {
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { createSqliteMemoryDistillEnqueuer } from './helpers/memoryDistill'
-import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import { resolve } from 'node:path'
 import { eq } from 'drizzle-orm'
 import { monotonicFactory } from 'ulid'
@@ -49,7 +49,6 @@ import { createClarifyRound } from '../src/modules/collaboration/infrastructure/
 import { autoDispatchClarifyRound } from '@/modules/collaboration/infrastructure/clarify/autoDispatch'
 import { sealRoundQuestions } from '@/modules/collaboration/infrastructure/clarify/seal'
 import { ConflictError } from '../src/platform/errors/domainErrors'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import type { ClarifyQuestion, WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
 
 const ulid = monotonicFactory()
@@ -264,9 +263,6 @@ function runRow(db: PersistenceDb, id: string) {
   const { nodeRuns } = tablesOf(db)
   return db.select(nodeRunFixtureColumns(db)).from(nodeRuns).where(eq(nodeRuns.id, id))
 }
-
-beforeEach(() => resetBroadcastersForTests())
-afterAll(() => resetBroadcastersForTests())
 
 describeEachProvider('RFC-359 rfc128-p5-bc-self-questioner-rerun database behavior', (harness) => {
   // ===========================================================================

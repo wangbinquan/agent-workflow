@@ -23,15 +23,24 @@ import {
 } from '@/platform/websocket/connections'
 import {
   gatedSubscribe,
-  type AnyChannelParams,
+  type WsChannelParams,
   type WsConnectionData,
 } from '@/platform/websocket/registry'
 import { testSpecOf } from './helpers/realtimeWebSocketChannels'
+import type { RealtimeChannelKind } from '@/modules/runtime-management/infrastructure/realtimeWebSocketChannels'
+import { testRealtimeTopics } from './helpers/realtimeTopics'
 import { createAuthorityFence } from '@/modules/identity-access/application/authorityFence'
-import { TASKS_LIST_CHANNEL, tasksListBroadcaster } from '@/platform/websocket/broadcaster'
 import { buildActor } from './helpers/auth/actor'
-import { stubIdentityAccessWs, TEST_DIRECT_AUTHORITY } from './helpers/identityAccessWs'
-import { STUB_REALTIME_RUNTIME, stubRealtimeCredential } from './helpers/realtimeRuntime'
+import {
+  STUB_PRESENCE,
+  stubIdentityAccessWs,
+  TEST_DIRECT_AUTHORITY,
+} from './helpers/identityAccessWs'
+import {
+  STUB_REALTIME_CHANNELS,
+  STUB_REALTIME_RUNTIME,
+  stubRealtimeCredential,
+} from './helpers/realtimeRuntime'
 
 const REPO = resolve(import.meta.dir, '../../..')
 const SRC = 'packages/backend/src/'
@@ -287,7 +296,7 @@ function fake(
   connections: WebSocketConnections,
   options: {
     readonly userId?: string
-    readonly channel?: AnyChannelParams
+    readonly channel?: WsChannelParams
     readonly expiresAt?: number | null
     readonly reresolve?: () => Promise<unknown>
     /** The account's authority fence read on every outbound frame (default: active, revision 0). */
@@ -315,7 +324,7 @@ function fake(
   const data: WsConnectionData = {
     lifecycle: connections,
     channel,
-    spec: testSpecOf(channel.kind),
+    spec: testSpecOf(channel.kind as RealtimeChannelKind),
     actor,
     authority: TEST_DIRECT_AUTHORITY,
     accountFence:
@@ -373,7 +382,7 @@ describe('RFC-649 ③ 行为', () => {
   })
 
   test('重扫失败：冻结的连接一律关闭；revoked 吞掉、revokedAndWait 抛给等待方、authorityChanged 交给 onFailure', async () => {
-    const bad = { kind: 'invalid-test-channel' } as unknown as AnyChannelParams
+    const bad: WsChannelParams = { kind: 'invalid-test-channel' }
     const connections = createWebSocketConnections()
     const swallowed = fake(connections, { channel: bad })
     connections.track(swallowed.ws)
@@ -409,11 +418,14 @@ describe('RFC-649 ③ 行为', () => {
     const conn = fake(owner, { expiresAt: Date.now() - 1 })
     owner.track(conn.ws)
     other.track(conn.ws)
-    gatedSubscribe(conn.ws, testSpecOf('tasks-list'), { kind: 'tasks-list' })
-    tasksListBroadcaster.broadcast(TASKS_LIST_CHANNEL, {
-      type: 'task.members.changed',
-      taskId: 't',
-    })
+    // RFC-671: the table subscribes on the topic set it is built over; the frame is published on that set.
+    const topics = testRealtimeTopics()
+    gatedSubscribe(
+      conn.ws,
+      testSpecOf('tasks-list', STUB_REALTIME_CHANNELS, STUB_PRESENCE, topics),
+      { kind: 'tasks-list' },
+    )
+    topics.tasksList.publish({ type: 'task.members.changed', taskId: 't' })
     expect(conn.closes).toEqual([{ code: WS_CLOSE_AUTH_REVOKED, reason: 'auth-expired' }])
     expect(conn.ws.data.closing).toBe(true)
     expect(owner.count()).toBe(0)
@@ -427,11 +439,13 @@ describe('RFC-649 ③ 行为', () => {
       const conn = fake(owner, { fence })
       owner.track(conn.ws)
       other.track(conn.ws)
-      gatedSubscribe(conn.ws, testSpecOf('tasks-list'), { kind: 'tasks-list' })
-      tasksListBroadcaster.broadcast(TASKS_LIST_CHANNEL, {
-        type: 'task.members.changed',
-        taskId: 't',
-      })
+      const topics = testRealtimeTopics()
+      gatedSubscribe(
+        conn.ws,
+        testSpecOf('tasks-list', STUB_REALTIME_CHANNELS, STUB_PRESENCE, topics),
+        { kind: 'tasks-list' },
+      )
+      topics.tasksList.publish({ type: 'task.members.changed', taskId: 't' })
       // The tasks-list gate may decide asynchronously; the fence runs when the frame is sent.
       await Bun.sleep(5)
       expect(conn.closes).toEqual([{ code: WS_CLOSE_AUTH_REVOKED, reason: 'auth-expired' }])

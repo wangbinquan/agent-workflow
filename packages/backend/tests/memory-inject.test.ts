@@ -36,7 +36,6 @@ import {
   injectMemoryForRun,
   loadInjectableMemories,
 } from '../src/modules/memory/application/injection/injectMemory'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import type { Agent } from '@agent-workflow/shared'
 import { describeEachProvider } from './helpers/eachProvider'
 import { memoryInjectionReadStoreFor } from './helpers/memoryInjection'
@@ -97,7 +96,6 @@ describeEachProvider('loadInjectableMemories', (harness) => {
   let db: PersistenceDb
   beforeEach(() => {
     db = harness.db
-    resetBroadcastersForTests()
   })
 
   test('returns all-empty when no rows match', async () => {
@@ -446,7 +444,6 @@ describeEachProvider('injectMemoryForRun', (harness) => {
   let db: PersistenceDb
   beforeEach(() => {
     db = harness.db
-    resetBroadcastersForTests()
   })
 
   async function seedTask(

@@ -178,6 +178,7 @@ import { loadTaskFailureCodes } from './taskDetailRead'
 import { createWorkflowSyncPreviewReads } from './workflowSyncPreviewReads'
 
 import { deleteTask } from './taskDelete'
+import type { TasksListRealtimeTopic } from './realtimeTopics'
 import {
   ConflictError,
   DomainError,
@@ -279,6 +280,8 @@ export interface TaskRouteOperationsDependencies {
   readonly taskDeletionCollaboration: TaskDeletionCollaborationInTx
   /** RFC-633 §7.2: the run statistics projection's half of a deletion, bound by the composition root. */
   readonly taskDeletionObservation?: TaskDeletionObservationPort
+  /** RFC-671: the application's tasks-list topic — a deletion announces each deleted task on it. */
+  readonly tasksList: TasksListRealtimeTopic
   readonly topology: SchedulerRuntimeTopology
   readonly resumeRuntimeFor: (
     actor: Actor,
@@ -2688,6 +2691,7 @@ export function createTaskRouteOperations(
         activity: dependencies.activity,
         effects: dependencies.effects,
         collaboration: dependencies.taskDeletionCollaboration,
+        tasksList: dependencies.tasksList,
         ...(dependencies.taskDeletionObservation === undefined
           ? {}
           : { observation: dependencies.taskDeletionObservation }),

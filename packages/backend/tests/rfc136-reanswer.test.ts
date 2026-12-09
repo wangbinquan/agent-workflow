@@ -22,7 +22,7 @@ import {
 } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { createClarifyRound } from '../src/modules/collaboration/infrastructure/clarify/service'
-import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import { and, eq } from 'drizzle-orm'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -33,7 +33,6 @@ import {
   stageTaskQuestion,
 } from '../src/modules/collaboration/infrastructure/taskQuestions'
 import { buildClarifyQueueContext } from '@/modules/collaboration/infrastructure/clarify/queue'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import type {
   ClarifyAnswer,
   ClarifyQuestion,
@@ -42,13 +41,6 @@ import type {
 } from '@agent-workflow/shared'
 
 const actor = { userId: 'u1', role: 'owner' as const }
-
-beforeEach(() => {
-  resetBroadcastersForTests()
-})
-afterAll(() => {
-  resetBroadcastersForTests()
-})
 
 function makeQ(id: string, title = `q-${id}`): ClarifyQuestion {
   return {

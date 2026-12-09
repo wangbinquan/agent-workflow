@@ -4,7 +4,9 @@ import { readDaemonGraphSource } from './helpers/daemonGraphSource'
 // Service-level tests prove that reconciliation emits one onResolved callback
 // per affected task. Route tests prove the additive WS frame shape. This file
 // guards the remaining production seam: every background reconciler started by
-// cli/start.ts must receive the same broadcaster callback.
+// cli/start.ts must receive the same broadcaster callback. RFC-671: the one writer pair is Task Execution's
+// `publishLifecycleAlert` / `publishLifecycleAlertResolved` over the application's tasks-list topic; the automatic repair
+// reaches it through the notices the provider runtime builds once, the Worker deltas through the session's relay.
 
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
@@ -41,6 +43,18 @@ const TASK_PROVIDER_RUNTIME_SOURCE = readFileSync(
   ),
   'utf8',
 )
+const ALERT_NOTICES_SOURCE = readFileSync(
+  resolve(
+    import.meta.dir,
+    '..',
+    'src',
+    'modules',
+    'task-execution',
+    'infrastructure',
+    'taskLifecycleAlertNotices.ts',
+  ),
+  'utf8',
+)
 const TASK_PROVIDER_BACKGROUND_SOURCE = readFileSync(
   resolve(
     import.meta.dir,
@@ -64,10 +78,12 @@ function assemblySlice(startMarker: string, endMarker: string): string {
 
 describe('RFC-244 lifecycle alert resolution boot wiring', () => {
   test('defines one tasks-list resolved broadcaster with the strict additive frame', () => {
-    const helper = assemblySlice('onResolved(taskId) {', 'finalizeWorkspace:')
-    expect(helper).toContain('tasksListBroadcaster.broadcast(TASKS_LIST_CHANNEL')
-    expect(helper).toContain("type: 'lifecycle.alert.resolved'")
-    expect(helper).toContain('taskId,')
+    // RFC-671: the one builder is the notices' `resolved`, publishing on the application's tasks-list topic.
+    expect(ALERT_NOTICES_SOURCE).toContain(
+      "tasksList.publish({ type: 'lifecycle.alert.resolved', taskId })",
+    )
+    expect(ALERT_NOTICES_SOURCE).toContain('publishLifecycleAlertResolved(tasksList, taskId)')
+    expect(START_SOURCE).not.toContain("type: 'lifecycle.alert.resolved'")
   })
 
   test('threads the same callback through Worker deltas and the direct auto-repair loop', () => {
@@ -81,14 +97,19 @@ describe('RFC-244 lifecycle alert resolution boot wiring', () => {
       "if (delta.kind === 'lifecycle-alerts') options.onLifecycleDelta?.(delta)",
     )
     const workerConsumer = assemblySlice('onLifecycleDelta(delta) {', 'onIntentQueued(')
-    expect(workerConsumer).toContain('for (const taskId of delta.resolvedTaskIds)')
-    expect(workerConsumer).toContain("type: 'lifecycle.alert.resolved'")
-    expect(workerConsumer).toContain('tasksListBroadcaster.broadcast(TASKS_LIST_CHANNEL')
+    // RFC-671: the session relays each Worker delta onto the application's tasks-list topic through the same writers
+    // the notices use.
+    expect(workerConsumer).toContain(
+      'relayLifecycleAlertDelta(delta, application.realtimeTopics.tasksList)',
+    )
+    const relay = assemblySlice('export function relayLifecycleAlertDelta(', '\n}\n')
+    expect(relay).toContain(
+      'for (const taskId of delta.resolvedTaskIds) publishLifecycleAlertResolved(tasksList, taskId)',
+    )
     // RFC-349 moved the timer into the selected-provider TaskExecution
-    // background participant. Bootstrap still injects the one broadcaster;
-    // the neutral runtime factory passes it through the selected repair engine to the
-    // shared automatic command, and the background loop invokes that command.
-    expect(START_SOURCE).toContain('onResolved(taskId) {')
+    // background participant. RFC-671: the runtime builds the one notices object and
+    // passes it through the selected repair engine to the shared automatic command,
+    // and the background loop invokes that command.
     expect(
       TASK_PROVIDER_RUNTIME_SOURCE.match(
         /const lifecycleRepair = createTaskLifecycleAutoRepairCommand/g,
@@ -96,10 +117,15 @@ describe('RFC-244 lifecycle alert resolution boot wiring', () => {
     ).toHaveLength(1)
     // RFC-388：唯一 runtime 工厂接同一个修复绑定
     // （合并前 SQLite 那半走 `bindTaskLifecycleRepair`，那是修复的第二份实现）。
-    // 必须把 bootstrap 注入的广播器透传进去，否则告警解决不会推给前端。
+    // 必须把同一份通知透传进去，否则告警解决不会推给前端。
     expect(
       TASK_PROVIDER_RUNTIME_SOURCE.match(
-        /taskRoutes\.automaticRepair\(\{ resume, \.\.\.dependencies\.lifecycleRepair \}\)/g,
+        /const lifecycleAlerts = createTaskLifecycleAlertNotices\(dependencies\.tasksList\)/g,
+      ),
+    ).toHaveLength(1)
+    expect(
+      TASK_PROVIDER_RUNTIME_SOURCE.match(
+        /taskRoutes\.automaticRepair\(\{\s*resume,\s*notices: lifecycleAlerts,\s*\.\.\.dependencies\.lifecycleRepair,?\s*\}\)/g,
       ),
     ).toHaveLength(1)
     expect(TASK_PROVIDER_BACKGROUND_SOURCE).toContain('await runtime.lifecycleRepair.run({')

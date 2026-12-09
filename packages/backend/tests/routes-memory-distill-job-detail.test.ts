@@ -18,7 +18,6 @@ import {
   type ProviderHttpApplicationScope,
 } from './helpers/providerHttpApplicationScope'
 import { createUser } from './helpers/userFixture'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import { DISTILL_CAPTURE_FAILED_KIND } from '../src/modules/memory/domain/distillCapture'
 
 const DAEMON_TOKEN = 'a'.repeat(64)
@@ -83,7 +82,6 @@ describeEachProviderHttpApplication(
   (scope) => {
     let h: Harness
     beforeEach(async () => {
-      resetBroadcastersForTests()
       h = await buildHarness(scope)
     })
 

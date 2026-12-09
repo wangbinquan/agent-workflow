@@ -35,7 +35,6 @@ import {
 import { rowToDistillJob } from '../src/modules/memory/application/distill/memoryDistiller'
 import { memoryCatalogOf } from './helpers/memoryCatalog'
 import { injectMemoryForRun } from '../src/modules/memory/application/injection/injectMemory'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import { createSqliteMemoryDistillTestContext } from './helpers/memoryDistill'
 import { sqliteMemoryInjectionStore } from './helpers/memoryInjection'
 
@@ -130,7 +129,6 @@ describeEachProvider('loadSourceEvents + loadScopeContexts', (harness) => {
   beforeEach(() => {
     db = harness.db
     memory = createSqliteMemoryDistillTestContext(db)
-    resetBroadcastersForTests()
   })
 
   test('loads clarify + review + feedback rows by id and groups them by kind', async () => {
@@ -365,7 +363,6 @@ describeEachProvider('validateAndPersistCandidate', (harness) => {
   beforeEach(() => {
     db = harness.db
     memory = createSqliteMemoryDistillTestContext(db)
-    resetBroadcastersForTests()
   })
 
   test('persists a valid candidate with status=candidate + tag merge', async () => {
@@ -448,7 +445,6 @@ describeEachProvider('runDistill orchestration (mocked runFn)', (harness) => {
   beforeEach(() => {
     db = harness.db
     memory = createSqliteMemoryDistillTestContext(db)
-    resetBroadcastersForTests()
   })
 
   test('happy path: spawn returns one candidate envelope → persisted as candidate', async () => {

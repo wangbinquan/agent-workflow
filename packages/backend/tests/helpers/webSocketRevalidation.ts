@@ -16,6 +16,8 @@ export const QUIET_ACL_CHANGE_NOTICE: ResourceAclChangeNotice = Object.freeze({ 
 
 export const QUIET_MEMBERSHIP_REALTIME: TaskMembershipRealtimeRevalidation = Object.freeze({
   async membersChanged() {},
+  // RFC-671: the membership change's task list frame; nothing reads it in a case without WebSocket.
+  announceMembersChanged() {},
 })
 
 /** Records every ACL change announcement. */

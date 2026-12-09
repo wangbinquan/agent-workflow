@@ -5,17 +5,12 @@
 // change-narrative.test.ts by behavior).
 
 import { taskFixture, workflowFixture } from './helpers/model'
-import { afterEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import type { Hono } from 'hono'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
 
 const TOKEN = 'a'.repeat(64)
-
-afterEach(() => {
-  resetBroadcastersForTests()
-})
 
 async function seedTask(db: PersistenceDb, lineage?: typeof providerTaskLineage): Promise<string> {
   const taskId = `01RC${Math.random().toString(36).slice(2, 10).toUpperCase()}`

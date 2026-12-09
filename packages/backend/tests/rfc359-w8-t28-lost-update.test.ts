@@ -83,6 +83,7 @@ import { describeEachProvider, type ProviderHarness } from './helpers/eachProvid
 import { memoryCatalogOf } from './helpers/memoryCatalog'
 import type { StatementRecording } from './helpers/statementRecorder'
 import { composeStandaloneTaskDeletionEffects } from './helpers/standaloneTaskDeletionEffects'
+import { testTasksListRealtimeTopic } from './helpers/realtimeTopics'
 
 const NOW = 1_788_364_800_000
 const SNAPSHOT = '{"$schema_version":2,"inputs":[],"nodes":[],"edges":[]}'
@@ -720,6 +721,7 @@ describeEachProvider('RFC-359 W6-T28 L6 —— 并发删兄弟任务后父行的
         executionPermits: testExecutionPermits,
         collaboration: createTaskDeletionCollaborationParticipantInTx,
         activity: { isActive: () => false, awaitReleasedSettled: async () => {} },
+        tasksList: testTasksListRealtimeTopic(),
       }),
     )
     const deletingSecond = observe(
@@ -728,6 +730,7 @@ describeEachProvider('RFC-359 W6-T28 L6 —— 并发删兄弟任务后父行的
         executionPermits: testExecutionPermits,
         collaboration: createTaskDeletionCollaborationParticipantInTx,
         activity: { isActive: () => false, awaitReleasedSettled: async () => {} },
+        tasksList: testTasksListRealtimeTopic(),
       }),
     )
     // 两笔删除各自走完认领链之后会停在自己的每任务写锁上——等**那件事**发生，

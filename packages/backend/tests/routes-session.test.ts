@@ -7,7 +7,7 @@
 import { nodeRunFixture, patchNodeRunFixture, taskFixture, workflowFixture } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import type { Hono } from 'hono'
 import { ulid } from 'ulid'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -15,7 +15,6 @@ import {
   describeEachProviderHttpApplication,
   type ProviderHttpApplicationScope,
 } from './helpers/providerHttpApplicationScope'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import type { SessionViewResponse, WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
 
 const TOKEN = 'a'.repeat(64)
@@ -130,13 +129,6 @@ describeEachProviderHttpApplication(
     tempPrefix: 'aw-routes-session-',
   },
   (scope) => {
-    beforeEach(() => {
-      resetBroadcastersForTests()
-    })
-    afterEach(() => {
-      resetBroadcastersForTests()
-    })
-
     test('200: returns the prompt as the first user message followed by a subagent-call tree', async () => {
       const { db, app } = await buildApp(scope)
       const { taskId, nodeRunId } = await seed(db, { promptText: 'audit the diff' })

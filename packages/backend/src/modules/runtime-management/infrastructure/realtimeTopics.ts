@@ -13,6 +13,7 @@ import type {
   PresenceWsMessage,
   RepoImportWsMessage,
   ScheduledTaskWsMessage,
+  TasksListWsMessage,
   TaskWsMessage,
   WorkflowsWsMessage,
   WorkgroupsWsMessage,
@@ -24,6 +25,7 @@ import type {
   WorkgroupsBroadcastContext,
 } from '@/modules/resource-catalog/public/types'
 import { RealtimeTopic, type RealtimeTopicFamily } from '@/platform/websocket/broadcaster'
+import type { TasksListBroadcastContext } from '../application/ports/tasksListContexts'
 
 /**
  * RFC-633 §9 / §10 —— the accounts watching a statistic job: an `observation.job` frame reaches only them. Delivered
@@ -58,7 +60,7 @@ export function createObservationRealtimeTopic(): ObservationRealtimeTopic {
   return new RealtimeTopic('observation')
 }
 
-/** The twelve topics the channel table subscribes on (tasks-list is the rest of S18 step 2). */
+/** The thirteen topics the channel table subscribes on, one per channel. */
 export interface RealtimeWebSocketTopics {
   readonly authority: AuthorityRealtimeTopic
   readonly workflows: RealtimeTopic<WorkflowsWsMessage, WorkflowsBroadcastContext>
@@ -73,4 +75,9 @@ export interface RealtimeWebSocketTopics {
   readonly observation: ObservationRealtimeTopic
   /** RFC-669 — Task Execution's per-task channel (`task:<taskId>`); its factory is that module's. */
   readonly task: RealtimeTopicFamily<TaskWsMessage>
+  /**
+   * RFC-671 — the task list channel (`tasks-list`); its factory is Task Execution's, the delivery contexts its frame gate
+   * reads are declared here (`application/ports/tasksListContexts.ts`).
+   */
+  readonly tasksList: RealtimeTopic<TasksListWsMessage, TasksListBroadcastContext>
 }

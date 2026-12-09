@@ -28,6 +28,7 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { composeStandaloneTaskDeletionEffects } from './helpers/standaloneTaskDeletionEffects'
 import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
+import { testTasksListRealtimeTopic } from './helpers/realtimeTopics'
 
 async function seedTask(
   db: PersistenceDb,
@@ -126,6 +127,7 @@ describeEachProvider('RFC-359 T7c —— 删除认领崩溃恢复', (harness) =>
         undefined,
         composeStandaloneTaskDeletionEffects(),
         createTaskDeletionCollaborationParticipantInTx,
+        testTasksListRealtimeTopic(),
       ),
     ).toEqual({
       completed: [root],
@@ -160,6 +162,7 @@ describeEachProvider('RFC-359 T7c —— 删除认领崩溃恢复', (harness) =>
         undefined,
         composeStandaloneTaskDeletionEffects(),
         createTaskDeletionCollaborationParticipantInTx,
+        testTasksListRealtimeTopic(),
       ),
     ).toEqual({
       completed: [root],
@@ -185,6 +188,7 @@ describeEachProvider('RFC-359 T7c —— 删除认领崩溃恢复', (harness) =>
         undefined,
         composeStandaloneTaskDeletionEffects(),
         createTaskDeletionCollaborationParticipantInTx,
+        testTasksListRealtimeTopic(),
       ),
     ).toEqual({
       completed: [root],
@@ -206,6 +210,7 @@ describeEachProvider('RFC-359 T7c —— 删除认领崩溃恢复', (harness) =>
         undefined,
         composeStandaloneTaskDeletionEffects(),
         createTaskDeletionCollaborationParticipantInTx,
+        testTasksListRealtimeTopic(),
       ),
     ).toEqual({
       completed: [],
@@ -222,6 +227,7 @@ describeEachProvider('RFC-359 T7c —— 删除认领崩溃恢复', (harness) =>
           undefined,
           composeStandaloneTaskDeletionEffects(),
           createTaskDeletionCollaborationParticipantInTx,
+          testTasksListRealtimeTopic(),
         )
       ).recoveryRequired,
     ).toEqual([root])
@@ -242,6 +248,7 @@ describeEachProvider('RFC-359 T7c —— 删除认领崩溃恢复', (harness) =>
         undefined,
         composeStandaloneTaskDeletionEffects(),
         createTaskDeletionCollaborationParticipantInTx,
+        testTasksListRealtimeTopic(),
       ),
     ).rejects.toMatchObject({
       code: 'task-terminal-maintenance-conflict',
@@ -269,6 +276,7 @@ describeEachProvider('RFC-359 T7c —— 删除认领崩溃恢复', (harness) =>
         undefined,
         composeStandaloneTaskDeletionEffects(),
         createTaskDeletionCollaborationParticipantInTx,
+        testTasksListRealtimeTopic(),
       ),
     ).toEqual({
       completed: [],
@@ -289,7 +297,8 @@ test('源码锁：PG daemon 在可用性闸之后、HTTP 之前续做 delete 认
     failure: 'best-effort',
   })
   expect(bootImplementation(daemon, 'task-delete-recovery')).toMatch(
-    /await recoverInterruptedTaskDeletes\(\s*input\.db,\s*taskExecutionProvider\.executionPermits,\s*undefined,\s*input\.taskDeletionEffects,(?:\s*\/\/[^\n]*\n)*\s*createTaskDeletionCollaborationParticipantInTx,(?:\s*\/\/[^\n]*\n)*\s*statistics\.deletion,?\s*\)/,
+    // RFC-671: the 6th argument is the application's tasks-list topic (a resumed deletion announces there).
+    /await recoverInterruptedTaskDeletes\(\s*input\.db,\s*taskExecutionProvider\.executionPermits,\s*undefined,\s*input\.taskDeletionEffects,(?:\s*\/\/[^\n]*\n)*\s*createTaskDeletionCollaborationParticipantInTx,(?:\s*\/\/[^\n]*\n)*\s*realtimeTopics\.tasksList,(?:\s*\/\/[^\n]*\n)*\s*statistics\.deletion,?\s*\)/,
   )
   // RFC-476: the deletion moved into task-execution (`infrastructure/taskDelete.ts`); the boot step takes the
   // recovery from task-execution's boot recovery composition, which re-exports the one implementation.

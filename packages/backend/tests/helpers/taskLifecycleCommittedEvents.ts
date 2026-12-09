@@ -22,8 +22,11 @@ import { combineCommittedEventCodecRegistries } from '@/platform/events/committe
 import { attachAfterCommitEventPump } from '@/platform/events/committed/runtime'
 import { createCommittedEventDeliveryPersistence } from '@/platform/events/committed/deliveryPersistence'
 import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
-import type { TaskRealtimeTopic } from '@/modules/task-execution/composition'
-import { testTaskRealtimeTopic } from './realtimeTopics'
+import type {
+  TaskRealtimeTopic,
+  TasksListRealtimeTopic,
+} from '@/modules/task-execution/composition'
+import { testTaskRealtimeTopic, testTasksListRealtimeTopic } from './realtimeTopics'
 
 export interface TaskLifecycleAfterCommitTestCallbacks {
   readonly onTerminalTask?: (
@@ -43,6 +46,8 @@ export interface TaskLifecycleAfterCommitTestCallbacks {
   ) => void | Promise<unknown>
   /** RFC-669: the task topic both projectors publish on (a case that reads frames passes its own; default: fresh). */
   readonly realtime?: TaskRealtimeTopic
+  /** RFC-671: the tasks-list topic the lifecycle projector publishes its list frames on (default: fresh). */
+  readonly tasksList?: TasksListRealtimeTopic
 }
 
 /**
@@ -64,6 +69,7 @@ export function installTaskLifecycleAfterCommitTestPump(
     }
   }
   const realtime = callbacks.realtime ?? testTaskRealtimeTopic()
+  const tasksList = callbacks.tasksList ?? testTasksListRealtimeTopic()
   const pump = createAfterCommitEventPump({
     persistence: createCommittedEventDeliveryPersistence(db),
     codecs: combineCommittedEventCodecRegistries(
@@ -71,7 +77,7 @@ export function installTaskLifecycleAfterCommitTestPump(
       collaborationCommittedEventCodec,
     ),
     projectors: [
-      createDatabaseTaskLifecycleWsProjector(db, workflowNameExpression, realtime),
+      createDatabaseTaskLifecycleWsProjector(db, workflowNameExpression, realtime, tasksList),
       createCollaborationWsProjector(
         createCollaborationCommittedEventProjection(db, taskExecutionParticipants),
         realtime,

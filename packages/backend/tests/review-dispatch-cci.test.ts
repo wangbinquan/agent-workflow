@@ -44,7 +44,7 @@ import {
 
 import { describeEachProvider } from './helpers/eachProvider'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { afterAll, afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -55,7 +55,6 @@ import {
   dispatchReviewNode,
   pickFreshestReviewRun,
 } from '@/modules/collaboration/infrastructure/review'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 
 const REVIEW_SOURCE_PATH = resolve(
   import.meta.dir,
@@ -120,13 +119,6 @@ function row(
     ...partial,
   } as unknown as SequencedOracleRunRow
 }
-
-beforeEach(() => {
-  resetBroadcastersForTests()
-})
-afterAll(() => {
-  resetBroadcastersForTests()
-})
 
 describe('RFC-056 patch-2026-05-26 — pickFreshestReviewRun', () => {
   test('returns undefined for both when input is empty', async () => {

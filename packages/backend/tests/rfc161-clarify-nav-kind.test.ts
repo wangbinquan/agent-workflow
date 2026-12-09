@@ -16,7 +16,7 @@ import { withO2Closure } from './helpers/o2Closure'
 
 import { clarifyRoundFixture, nodeRunFixture, taskFixture, workflowFixture } from './helpers/model'
 import { taskNodeRunsProjection } from '@/modules/task-execution/infrastructure/taskRouteOperations'
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { beforeEach, describe, expect, test } from 'bun:test'
 import { ulid } from 'ulid'
 import {
   clarifyNavKindForRoundStatus,
@@ -26,7 +26,6 @@ import {
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { getClarifyRoundDetail } from '../src/modules/collaboration/infrastructure/clarifyRounds'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import { Paths } from '@/platform/configuration/installationPaths'
 import {
   composeNodeRunPromptOperations,
@@ -159,10 +158,8 @@ async function navKindOf(
 describeEachProvider('RFC-161 taskNodeRunsProjection clarifyNavKind stamping', (harness) => {
   let db: PersistenceDb
   beforeEach(() => {
-    resetBroadcastersForTests()
     db = harness.db
   })
-  afterEach(() => resetBroadcastersForTests())
 
   test('awaiting self-clarify → awaiting', async () => {
     const taskId = await seedTask(db, 'awaiting_human')
@@ -276,10 +273,8 @@ describeEachProvider('RFC-161 taskNodeRunsProjection clarifyNavKind stamping', (
 describeEachProvider('RFC-161 stamp ↔ getClarifyRoundDetail (safety property)', (harness) => {
   let db: PersistenceDb
   beforeEach(() => {
-    resetBroadcastersForTests()
     db = harness.db
   })
-  afterEach(() => resetBroadcastersForTests())
 
   test('clarifyNavKind != null ⟹ getClarifyRoundDetail resolves (no 404) + label matches', async () => {
     const taskId = await seedTask(db, 'running')

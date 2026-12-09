@@ -81,6 +81,7 @@ import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/compositi
 import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { TEST_MEMBER_ADMISSION } from './helpers/memberAdmission'
+import { testTasksListRealtimeTopic } from './helpers/realtimeTopics'
 
 const ulid = monotonicFactory()
 
@@ -205,6 +206,8 @@ function operations(harness: ProviderHarness): TaskRouteOperations {
       executionPermits: testExecutionPermits,
       taskMembership: o2TaskMembership(db),
       taskDeletionCollaboration: createTaskDeletionCollaborationParticipantInTx,
+      // RFC-671: a deletion announces on a tasks-list topic (nothing reads it in this parity run).
+      tasksList: testTasksListRealtimeTopic(),
       memorySnapshots: composeTaskMemorySnapshotPort(),
       historyRestrictions: epoch2RuntimeTestPorts(db).historyRestrictions,
       clarifyNav: o2Ports(db).collaborationReads.clarifyNav,

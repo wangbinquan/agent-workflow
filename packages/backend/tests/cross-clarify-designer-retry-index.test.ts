@@ -38,7 +38,7 @@ import {
 } from './helpers/model'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createSqliteMemoryDistillEnqueuer } from './helpers/memoryDistill'
-import { afterAll, beforeEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import type { ClarifyAnswer, ClarifyQuestion, WorkflowDefinition } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { autoDispatchClarifyRound } from '@/modules/collaboration/infrastructure/clarify/autoDispatch'
@@ -48,7 +48,6 @@ import {
   reassignTaskQuestion,
 } from '../src/modules/collaboration/infrastructure/taskQuestions'
 import { dispatchTaskQuestions } from '../src/modules/collaboration/infrastructure/taskQuestionDispatch'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 
 const actor = { userId: 'u1', role: 'owner' as const }
 
@@ -214,13 +213,6 @@ async function seedRun(
   })
   return id
 }
-
-beforeEach(() => {
-  resetBroadcastersForTests()
-})
-afterAll(() => {
-  resetBroadcastersForTests()
-})
 
 describeEachProvider('RFC-056 patch 2026-05-23 — designer rerun retry_index bump', (harness) => {
   test('designer prior retry_index=9 (self-clarify storm) — new pending row strictly beats it', async () => {

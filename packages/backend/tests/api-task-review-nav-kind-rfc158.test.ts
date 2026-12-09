@@ -20,12 +20,11 @@ import { nodeRunFixture, taskFixture, workflowFixture } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { taskNodeRunsProjection } from '@/modules/task-execution/infrastructure/taskRouteOperations'
-import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { beforeEach, expect, test } from 'bun:test'
 import { ulid } from 'ulid'
 import { SYSTEM_DECIDER } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import { Paths } from '@/platform/configuration/installationPaths'
 import {
   composeNodeRunPromptOperations,
@@ -156,11 +155,7 @@ async function navKind(db: PersistenceDb, taskId: string, runId: string): Promis
 describeEachProvider('RFC-158 — taskNodeRunsProjection stamps reviewNavKind', (harness) => {
   let db: PersistenceDb
   beforeEach(() => {
-    resetBroadcastersForTests()
     db = harness.db
-  })
-  afterEach(() => {
-    resetBroadcastersForTests()
   })
 
   test("awaiting_review with a pending version → 'awaiting'", async () => {

@@ -17,12 +17,11 @@ import {
   readClarifyRoundFixtures,
 } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import type { Hono } from 'hono'
 import { ulid } from 'ulid'
 import { eq } from 'drizzle-orm'
 import { createClarifyRound } from '../src/modules/collaboration/infrastructure/clarify/service'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import type {
   ClarifyAnswer,
   ClarifySession,
@@ -132,13 +131,6 @@ async function seedSession(
   )
   return { taskId, intermediaryNodeRunId: clarifyNodeRunId, sessionId: session.id }
 }
-
-beforeEach(() => {
-  resetBroadcastersForTests()
-})
-afterEach(() => {
-  resetBroadcastersForTests()
-})
 
 describe('GET /api/clarify', () => {
   registerProviderApplication((buildApp, seedSession) => {

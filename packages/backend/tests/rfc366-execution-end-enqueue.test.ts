@@ -28,7 +28,6 @@ import {
 } from '../src/modules/memory/application/distill/schedule'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createSqliteMemoryDistillTestContext } from './helpers/memoryDistill'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 
 const AGENT_A = ulid()
 const AGENT_B = ulid()
@@ -62,7 +61,6 @@ describeEachProvider('RFC-366 execution-end distill enqueue', (harness) => {
   beforeEach(() => {
     db = harness.db
     memory = createSqliteMemoryDistillTestContext(db)
-    resetBroadcastersForTests()
     setPolicy(() => DEFAULT_DISTILL_POLICY)
   })
   afterEach(() => {

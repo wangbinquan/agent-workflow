@@ -20,25 +20,19 @@
 // edit this constant in the same diff — surfacing the behavioural change
 // to reviewers.
 //
-// This test does NOT mock the broadcaster. It uses the real
-// `tasksListBroadcaster` singleton and a real task topic (RFC-669: the projector publishes task frames on the topic
-// it is given — the application's in production; a fresh one per case here) via the `subscribe` callback and drives
-// them through the committed-event projector service function. That's the contract surface — anything below that is
-// implementation detail.
+// This test does NOT mock the broadcaster. It uses a real tasks-list topic and a real task topic (RFC-669 / RFC-671:
+// the projector publishes on the topics it is given — the application's in production; a fresh pair per case here)
+// via the `subscribe` callback and drives them through the committed-event projector service function. That's the
+// contract surface — anything below that is implementation detail.
 
 import { taskFixture, workflowFixture } from './helpers/model'
 import { describeEachProvider } from './helpers/eachProvider'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { beforeEach, expect, test } from 'bun:test'
 import { ulid } from 'ulid'
 
 import { createDatabaseTaskLifecycleWsProjector } from '../src/modules/task-execution/infrastructure/taskLifecycleWsProjection'
-import {
-  resetBroadcastersForTests,
-  TASKS_LIST_CHANNEL,
-  tasksListBroadcaster,
-} from '../src/platform/websocket/broadcaster'
-import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
+import { testTaskRealtimeTopic, testTasksListRealtimeTopic } from './helpers/realtimeTopics'
 
 import type { TaskStatus, TaskWsMessage, TasksListWsMessage } from '@agent-workflow/shared'
 import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
@@ -157,7 +151,7 @@ async function seedTask(db: PersistenceDb, status: 'pending' | 'running' = 'pend
 
 function subscribeBoth(taskId: string): { received: Recorded; unsubscribe: () => void } {
   const received: Recorded = { list: [], task: [] }
-  const offList = tasksListBroadcaster.subscribe(TASKS_LIST_CHANNEL, (m) => received.list.push(m))
+  const offList = listTopic.subscribe(listTopic.key, (m) => received.list.push(m))
   const offTask = taskTopic.subscribe(taskTopic.keyOf(taskId), (m) => received.task.push(m))
   return {
     received,
@@ -189,7 +183,7 @@ function subscribeInterleaved(taskId: string): {
   unsubscribe: () => void
 } {
   const timeline: RecordedMessage[] = []
-  const offList = tasksListBroadcaster.subscribe(TASKS_LIST_CHANNEL, (m) =>
+  const offList = listTopic.subscribe(listTopic.key, (m) =>
     timeline.push({ channel: 'list', type: m.type }),
   )
   const offTask = taskTopic.subscribe(taskTopic.keyOf(taskId), (m) =>
@@ -209,7 +203,12 @@ async function projectStatus(
     canceledNodeRuns?: readonly { id: string; nodeId: string }[]
   },
 ): Promise<void> {
-  await createDatabaseTaskLifecycleWsProjector(db, workflowNameExpression, taskTopic).handle({
+  await createDatabaseTaskLifecycleWsProjector(
+    db,
+    workflowNameExpression,
+    taskTopic,
+    listTopic,
+  ).handle({
     eventId: `task-lifecycle:${input.taskId}:${input.revision}`,
     eventGroupId: `task-lifecycle:${input.taskId}:${input.revision}`,
     eventGroupOrdinal: 0,
@@ -242,12 +241,12 @@ async function projectStatus(
 }
 
 let taskTopic = testTaskRealtimeTopic()
+let listTopic = testTasksListRealtimeTopic()
 
 beforeEach(() => {
-  resetBroadcastersForTests()
   taskTopic = testTaskRealtimeTopic()
+  listTopic = testTasksListRealtimeTopic()
 })
-afterEach(() => resetBroadcastersForTests())
 
 describeEachProvider('RFC-054 W2-2 — WS broadcast golden sequences', (harness) => {
   test('RFC-341 committed-event projector preserves terminal and canceled-node ordering', async () => {

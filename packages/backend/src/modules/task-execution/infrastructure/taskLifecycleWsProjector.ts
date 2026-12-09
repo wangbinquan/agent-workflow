@@ -1,20 +1,20 @@
 import type { CommittedEventConsumerDefinition } from '@/platform/events/committed/types'
-import { TASKS_LIST_CHANNEL, tasksListBroadcaster } from '@/platform/websocket/broadcaster'
 import {
   decodeTaskLifecycleCommittedEvent,
   TASK_LIFECYCLE_COMMITTED_EVENT_TYPES,
 } from '../domain/taskLifecycleCommittedEvent'
 import type { TaskLifecycleWsProjection } from '../application/ports/taskLifecycleWsProjection'
-import type { TaskRealtimeTopic } from './realtimeTopics'
+import type { TaskRealtimeTopic, TasksListRealtimeTopic } from './realtimeTopics'
 
 /**
- * RFC-669: the task frames go to the application's task topic (`realtime`, the one its channel table subscribes on); the
- * tasks-list frames still go to the module singleton (S18 step 2's rest). Each tasks-list frame is still published
+ * RFC-669 / RFC-671: the task frames go to the application's task topic (`realtime`) and the task list frames to its
+ * tasks-list topic (`tasksList`) — the ones its channel table subscribes on. Each tasks-list frame is still published
  * before the task frames of the same event.
  */
 export function createTaskLifecycleWsProjector(
   projection: TaskLifecycleWsProjection,
   realtime: TaskRealtimeTopic,
+  tasksList: TasksListRealtimeTopic,
 ): CommittedEventConsumerDefinition {
   return {
     id: 'task-ws-projector',
@@ -26,7 +26,7 @@ export function createTaskLifecycleWsProjector(
       if (event.type === 'task.created.v1') {
         const task = await projection.findCreatedTask(event.payload.taskId)
         if (task === null) return
-        tasksListBroadcaster.broadcast(TASKS_LIST_CHANNEL, {
+        tasksList.publish({
           type: 'task.created',
           task,
         })
@@ -34,7 +34,7 @@ export function createTaskLifecycleWsProjector(
       }
       if (event.type === 'task.lifecycle-transitioned.v1') {
         const payload = event.payload
-        tasksListBroadcaster.broadcast(TASKS_LIST_CHANNEL, {
+        tasksList.publish({
           type: 'task.status',
           taskId: payload.taskId,
           status: payload.status,

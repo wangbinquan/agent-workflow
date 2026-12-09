@@ -22,7 +22,6 @@ import {
   loadInjectedSnapshotFromFirstAttempt,
   loadInjectableMemories,
 } from '../src/modules/memory/application/injection/injectMemory'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import type { Agent } from '@agent-workflow/shared'
 import { memoryInjectionReadStoreFor } from './helpers/memoryInjection'
 
@@ -107,7 +106,6 @@ async function seedApproved(
 describeEachProvider('RFC-046 — injectMemoryForRun snapshot capture', (harness) => {
   let db: PersistenceDb
   beforeEach(() => {
-    resetBroadcastersForTests()
     db = harness.db
   })
 

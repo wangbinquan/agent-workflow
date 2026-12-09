@@ -14,7 +14,7 @@ import type {
   TaskLifecycleWsProjection,
 } from '../application/ports/taskLifecycleWsProjection'
 import { createTaskLifecycleWsProjector } from './taskLifecycleWsProjector'
-import type { TaskRealtimeTopic } from './realtimeTopics'
+import type { TaskRealtimeTopic, TasksListRealtimeTopic } from './realtimeTopics'
 
 export function createDatabaseTaskLifecycleWsProjection(
   db: PersistenceDb,
@@ -57,9 +57,11 @@ export function createDatabaseTaskLifecycleWsProjector(
   db: PersistenceDb,
   workflowName: WorkflowNameExpression,
   realtime: TaskRealtimeTopic,
+  tasksList: TasksListRealtimeTopic,
 ) {
   return createTaskLifecycleWsProjector(
     createDatabaseTaskLifecycleWsProjection(db, workflowName),
     realtime,
+    tasksList,
   )
 }

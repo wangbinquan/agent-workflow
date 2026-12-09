@@ -24,8 +24,11 @@ import { attachAfterCommitEventPump } from '@/platform/events/committed/runtime'
 import { createCommittedEventDeliveryPersistence } from '@/platform/events/committed/deliveryPersistence'
 import { createSqliteMemoryDistillEnqueuer } from './memoryDistill'
 import { workflowNameExpression } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
-import type { TaskRealtimeTopic } from '@/modules/task-execution/composition'
-import { testTaskRealtimeTopic } from './realtimeTopics'
+import type {
+  TaskRealtimeTopic,
+  TasksListRealtimeTopic,
+} from '@/modules/task-execution/composition'
+import { testTaskRealtimeTopic, testTasksListRealtimeTopic } from './realtimeTopics'
 
 async function enableCollaborationCutover(db: PersistenceDb): Promise<void> {
   const { committedEventFamilyCutovers } = tablesOf(db)
@@ -44,10 +47,12 @@ async function enableCollaborationCutover(db: PersistenceDb): Promise<void> {
  * broadcaster-boundary tests. Durable consumer behavior has its own worker
  * harnesses; these tests need deterministic frame delivery in-process.
  * RFC-669: both projectors publish their task frames on `realtime` — a case that reads them passes the topic it
- * subscribes on (or its application's `realtimeTopics.task`); the default is a fresh topic nobody reads. */
+ * subscribes on (or its application's `realtimeTopics.task`); the default is a fresh topic nobody reads. RFC-671: the
+ * same for the lifecycle projector's task list frames (`tasksList`). */
 export async function installCommittedEventProjectionHarness(
   db: PersistenceDb,
   realtime: TaskRealtimeTopic = testTaskRealtimeTopic(),
+  tasksList: TasksListRealtimeTopic = testTasksListRealtimeTopic(),
 ): Promise<() => void> {
   await enableCollaborationCutover(db)
   const codecs = combineCommittedEventCodecRegistries(
@@ -61,7 +66,7 @@ export async function installCommittedEventProjectionHarness(
       persistence: createCommittedEventDeliveryPersistence(db),
       codecs,
       projectors: [
-        createDatabaseTaskLifecycleWsProjector(db, workflowNameExpression, realtime),
+        createDatabaseTaskLifecycleWsProjector(db, workflowNameExpression, realtime, tasksList),
         createCollaborationWsProjector(
           createCollaborationCommittedEventProjection(db, taskExecutionParticipants),
           realtime,
@@ -138,6 +143,7 @@ export async function drainCommittedEventDeliveriesForTests(
 export async function installCommittedEventDeliveryHarness(
   db: PersistenceDb,
   realtime: TaskRealtimeTopic = testTaskRealtimeTopic(),
+  tasksList: TasksListRealtimeTopic = testTasksListRealtimeTopic(),
 ): Promise<CommittedEventDeliveryTestHarness> {
   await enableCollaborationCutover(db)
   const codecs = combineCommittedEventCodecRegistries(
@@ -145,7 +151,7 @@ export async function installCommittedEventDeliveryHarness(
     collaborationCommittedEventCodec,
   )
   const projectors = [
-    createDatabaseTaskLifecycleWsProjector(db, workflowNameExpression, realtime),
+    createDatabaseTaskLifecycleWsProjector(db, workflowNameExpression, realtime, tasksList),
     createCollaborationWsProjector(
       createCollaborationCommittedEventProjection(db, taskExecutionParticipants),
       realtime,

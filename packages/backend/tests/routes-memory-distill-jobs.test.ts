@@ -10,7 +10,6 @@ import { createSession } from './helpers/auth/sessionStore'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
 import { createUser } from './helpers/userFixture'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 
 const DAEMON_TOKEN = 'a'.repeat(64)
 
@@ -76,7 +75,6 @@ describeEachProviderHttpApplication(
   (scope) => {
     let h: Harness
     beforeEach(async () => {
-      resetBroadcastersForTests()
       h = await buildHarness(scope)
     })
 

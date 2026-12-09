@@ -122,6 +122,11 @@ export interface DaemonTaskExecutionInput<P extends DatabaseProvider = DatabaseP
    * the autonomous clarify dismissal publish on it.
    */
   readonly realtime: ProviderDependencies['realtime']
+  /**
+   * RFC-671: the application's tasks-list topic (`realtimeTopics.tasksList`): the lifecycle projector's list frames, the
+   * deletion and the lifecycle alert notices publish on it.
+   */
+  readonly tasksList: ProviderDependencies['tasksList']
   readonly historyRestrictions: HistoryRestrictionPort
   readonly db: PersistenceDb
   readonly appHome: string
@@ -181,7 +186,6 @@ export interface DaemonTaskExecutionInput<P extends DatabaseProvider = DatabaseP
       readonly fusionWorkspaces: ProviderDependencies['fusion']['workspaces']
     }
   readonly finalizeWorkspace: (taskId: string) => Promise<void>
-  readonly alerts?: ProviderDependencies['lifecycleRepair']
   /**
    * RFC-633 §2.3 / §7: run observation's statistics projection halves this graph calls — the
    * "facts changed" sink attached to the session's database for task-execution's and
@@ -373,6 +377,7 @@ export function composeDaemonTaskExecutionModules<P extends DatabaseProvider>(
   const coordinator = coordinatorFactory.session
   const provider = composeTaskExecutionProviderRuntime({
     realtime: input.realtime,
+    tasksList: input.tasksList,
     collaborationRepair: composeCollaborationRepairPorts(db, closure.taskExecutionParticipants),
     // RFC-658: the launches' active-user read and member rows, from their owners.
     memberAdmission: closure.memberAdmission,
@@ -496,7 +501,8 @@ export function composeDaemonTaskExecutionModules<P extends DatabaseProvider>(
       owners: input.resources.owners,
       appHome,
     }),
-    lifecycleRepair: input.alerts ?? {},
+    // RFC-671: the automatic repair reports alert changes through the runtime's own notices (over `tasksList`).
+    lifecycleRepair: {},
     fusion: { workspaces: selection.fusionWorkspaces },
     workgroupTaskRoom: { collaboration: workgroupClarify },
     finalizeWorkspace: input.finalizeWorkspace,

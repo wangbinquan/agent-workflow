@@ -35,7 +35,7 @@ import {
 } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { beforeEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import { fileURLToPath } from 'node:url'
 import { eq, inArray } from 'drizzle-orm'
 import { monotonicFactory } from 'ulid'
@@ -45,7 +45,6 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { autoDispatchDeferredQuestions } from '@/modules/collaboration/infrastructure/clarify/autoDispatch'
 import { dispatchTaskQuestions } from '../src/modules/collaboration/infrastructure/taskQuestionDispatch'
 import { stageTaskQuestion } from '../src/modules/collaboration/infrastructure/taskQuestions'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import type { ClarifyQuestion, WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
 
 const ulid = monotonicFactory()
@@ -269,8 +268,6 @@ const entryById = async (db: PersistenceDb, id: string) => {
 // RFC-162: the W1 (symmetric collapse questioner→designer) describe blocks are RETIRED — collapse
 // is deleted (reassign now ADDS a designer handler, never collapses / flips scope). The surviving
 // W2 auto-split-defer + auto-redispatch mechanic is kept below.
-
-beforeEach(() => resetBroadcastersForTests())
 
 // ===========================================================================
 // W2 — deferred marker + auto-serial redispatch

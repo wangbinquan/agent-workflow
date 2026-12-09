@@ -26,7 +26,7 @@
 //      `workflows.name` is non-unique and the framework owns only its builtin=1
 //      row.
 
-import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import type { Hono } from 'hono'
 import { SYSTEM_USER_ID } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -45,7 +45,6 @@ import {
   describeEachProviderHttpApplication,
   type ProviderHttpApplicationScope,
 } from './helpers/providerHttpApplicationScope'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import type { Agent, Workflow } from '@agent-workflow/shared'
 import { TEST_SQLITE_FUSION_PARTICIPANTS } from './helpers/fusionParticipants'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
@@ -107,9 +106,6 @@ describeEachProviderHttpApplication(
     tempPrefix: 'aw-builtin-hidden-',
   },
   (scope) => {
-    beforeEach(() => resetBroadcastersForTests())
-    afterEach(() => resetBroadcastersForTests())
-
     test('GET /api/agents (as daemon/admin) excludes the system-owned aw-skill-merger', async () => {
       const { db, app } = await buildApp(scope)
       await seedFusionResources(fusionPersistence(db))

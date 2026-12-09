@@ -5,10 +5,9 @@
 // (corrupt JSON) / 404 task / 404 node-run / 410 non-agent kind.
 
 import { nodeRunFixture, taskFixture, workflowFixture } from './helpers/model'
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { Hono } from 'hono'
 import { ulid } from 'ulid'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import type {
   RuntimeInventoryResponse,
   WorkflowDefinition,
@@ -238,13 +237,6 @@ describe('RFC-297 GET /inventory — claude-code 运行时', () => {
 })
 
 describe('GET /api/tasks/:id/node-runs/:nodeRunId/inventory', () => {
-  beforeEach(() => {
-    resetBroadcastersForTests()
-  })
-  afterEach(() => {
-    resetBroadcastersForTests()
-  })
-
   registerProviderApplication((buildApp, seed) => {
     test('200 captured: persisted snapshot is returned verbatim through zod validation', async () => {
       const { db, app } = await buildApp()

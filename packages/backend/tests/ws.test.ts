@@ -235,11 +235,12 @@ describeEachProviderWebSocketApplication(
       ws.addEventListener('message', (e) => received.push(JSON.parse(String(e.data))))
       await waitUntil(() => hasType(received, 'hello'))
 
-      // RFC-669: the projector publishes on the listener's task topic (the application's).
+      // RFC-669 / RFC-671: the projector publishes on the listener's task and tasks-list topics (the application's).
       await createDatabaseTaskLifecycleWsProjector(
         h.db,
         workflowNameExpression,
         h.topics.task,
+        h.topics.tasksList,
       ).handle({
         eventId: `task-lifecycle:${taskId}:2`,
         eventGroupId: `task-lifecycle:${taskId}:2`,

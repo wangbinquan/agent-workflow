@@ -33,7 +33,6 @@ import {
 } from './helpers/mcpOperationRecording'
 import { memoryCatalogOf } from './helpers/memoryCatalog'
 import { createUser } from './helpers/userFixture'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 
 const DAEMON_TOKEN = 'a'.repeat(64)
 
@@ -145,7 +144,6 @@ describeEachProviderHttpApplication(
   (scope) => {
     let h: Harness
     beforeEach(async () => {
-      resetBroadcastersForTests()
       h = await harness(scope)
     })
     afterEach(() => h?.cleanup())

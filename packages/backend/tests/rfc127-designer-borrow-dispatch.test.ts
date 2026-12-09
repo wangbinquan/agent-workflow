@@ -24,7 +24,7 @@ import { withO2Closure } from './helpers/o2Closure'
 
 import { nodeRunFixture, taskFixture, workflowFixture } from './helpers/model'
 import { tablesOf } from '@/platform/persistence/sessionTables'
-import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import { and, eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 
@@ -34,7 +34,6 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { createClarifyRound } from '../src/modules/collaboration/infrastructure/clarify/service'
 import { sealRoundQuestions } from '@/modules/collaboration/infrastructure/clarify/seal'
 import { reassignTaskQuestion } from '../src/modules/collaboration/infrastructure/taskQuestions'
-import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
 import type { ClarifyQuestion, WorkflowDefinition, WorkflowNode } from '@agent-workflow/shared'
 
 const DESIGNER = 'designer'
@@ -176,9 +175,6 @@ async function designerEntries(db: PersistenceDb, taskId: string) {
     .from(taskQuestions)
     .where(and(eq(taskQuestions.taskId, taskId), eq(taskQuestions.roleKind, 'designer')))
 }
-
-beforeEach(() => resetBroadcastersForTests())
-afterAll(() => resetBroadcastersForTests())
 
 describeEachProvider('RFC-359 rfc127-designer-borrow-dispatch database behavior', (harness) => {
   describe('RFC-162 — 借壳 (borrow) retired: a clarify reassign sets NO override', () => {

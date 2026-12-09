@@ -21,7 +21,6 @@ import { ulid } from 'ulid'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { buildActor, type Actor } from './helpers/auth/actor'
-import type { LifecycleAlertRow } from '@/modules/task-execution/application/lifecycleAlerts/lifecycleInvariants'
 import type {
   TaskLifecycleAlertNotices,
   TaskRouteLifecycleAlertNotice,
@@ -76,7 +75,7 @@ function commandFor(harness: ProviderHarness, options: CommandOptions = {}): Com
   const { persistence, repairs } = repairEngineFor(harness, { resume })
   return {
     command: createTaskLifecycleAutoRepairCommand({
-      ...repairs.automaticRepair({ resume: { resume }, now: () => NOW }),
+      ...repairs.automaticRepair({ resume: { resume }, notices: SILENT_NOTICES, now: () => NOW }),
       operations: persistence.recoveryAdministration,
       now: () => NOW,
     }),
@@ -484,6 +483,7 @@ describeEachProvider('RFC-359 manual and automatic repair share the same engine'
             resumed.push(id)
           },
         },
+        notices: SILENT_NOTICES,
         now: () => NOW,
       }),
       operations: persistence.recoveryAdministration,
@@ -591,6 +591,7 @@ describeEachProvider('RFC-359 manual and automatic repair share the same engine'
           resumed.push(taskId)
         },
       },
+      notices: SILENT_NOTICES,
       now: () => NOW,
     })
     const [alert] = await listOpenLifecycleAlertsForTask(
@@ -654,7 +655,7 @@ describeEachProvider('RFC-359 manual and automatic repair share the same engine'
       newAlerts: [],
     })
     const command = createTaskLifecycleAutoRepairCommand({
-      ...repairs.automaticRepair({ resume: { resume }, now: () => NOW }),
+      ...repairs.automaticRepair({ resume: { resume }, notices: SILENT_NOTICES, now: () => NOW }),
       operations: persistence.recoveryAdministration,
       now: () => NOW,
     })
@@ -708,6 +709,7 @@ describeEachProvider('RFC-359 manual and automatic repair share the same engine'
           resumes += 1
         },
       },
+      notices: SILENT_NOTICES,
       now: () => NOW,
     })
     const command = createTaskLifecycleAutoRepairCommand({
@@ -735,7 +737,10 @@ describeEachProvider('RFC-359 manual and automatic repair share the same engine'
     })
   })
 
-  test('automatic callbacks receive complete alert rows while the manual route keeps its notice projection', async () => {
+  // RFC-671: the automatic repair reports through the application's lifecycle alert notices — the object the diagnose /
+  // repair routes and the session's maintenance deltas use — so it projects an alert row exactly as the manual route
+  // does (it used to take two callbacks with the whole row; bootstrap's frame read the same three fields).
+  test('the automatic repair and the manual route report through the same notices projection', async () => {
     const actor = await manualActor(harness.db)
     const manual = await seed(harness.db)
     const automatic = await seed(harness.db)
@@ -744,7 +749,7 @@ describeEachProvider('RFC-359 manual and automatic repair share the same engine'
     }
     const { persistence, repairs } = repairEngineFor(harness, { resume })
     const notices: TaskRouteLifecycleAlertNotice[] = []
-    const rows: LifecycleAlertRow[] = []
+    const automaticNotices: (readonly [TaskRouteLifecycleAlertNotice, string])[] = []
     const resolved: string[] = []
     await repairs.applyRepair({
       actor,
@@ -763,23 +768,23 @@ describeEachProvider('RFC-359 manual and automatic repair share the same engine'
     await repairs
       .automaticRepair({
         resume: { resume },
-        onAlert: (row) => rows.push(row),
-        onResolved: (taskId) => resolved.push(taskId),
+        notices: {
+          alert: (notice, transition) => void automaticNotices.push([notice, transition]),
+          resolved: (taskId) => void resolved.push(taskId),
+        },
         now: () => NOW + 123,
       })
       .applyOption(alert!, 'S4.kick-task')
     expect(notices).toEqual([{ taskId: manual.taskId, rule: 'S4', severity: 'warning' }])
-    expect(rows).toHaveLength(1)
-    expect(rows[0]).toMatchObject({
-      id: expect.any(String),
-      taskId: automatic.taskId,
-      rule: 'S4',
-      severity: 'warning',
-      detail: expect.any(Object),
-      detectedAt: NOW + 123,
-      resolvedAt: null,
-    })
-    expect(rows[0]?.id).not.toBe(automatic.alertId)
+    expect(automaticNotices).toEqual([
+      [{ taskId: automatic.taskId, rule: 'S4', severity: 'warning' }, 'new'],
+    ])
+    const [reopened] = await listOpenLifecycleAlertsForTask(
+      persistence.recoveryAdministration,
+      automatic.taskId,
+    )
+    expect(reopened).toMatchObject({ taskId: automatic.taskId, rule: 'S4', detectedAt: NOW + 123 })
+    expect(reopened?.id).not.toBe(automatic.alertId)
     expect(resolved).toContain(manual.taskId)
     expect(resolved).toContain(automatic.taskId)
     expect(await alertResolvedAt(harness.db, automatic.alertId)).toBe(NOW + 123)
@@ -812,7 +817,11 @@ describeEachProvider('RFC-359 manual and automatic repair share the same engine'
         ).rejects.toMatchObject({ code: 'repair-preflight-stale' })
       } else {
         const command = createTaskLifecycleAutoRepairCommand({
-          ...repairs.automaticRepair({ resume: { resume }, now: () => NOW }),
+          ...repairs.automaticRepair({
+            resume: { resume },
+            notices: SILENT_NOTICES,
+            now: () => NOW,
+          }),
           operations: persistence.recoveryAdministration,
           now: () => NOW,
         })

@@ -51,9 +51,9 @@ import type {
 const log = createLogger('ws.server')
 
 /**
- * Per-connection data — derived from the registry's channel-params union
- * (RFC-152: the previously hand-written kind union now comes from
- * ChannelParamsByKind).
+ * Per-connection data — the registry's connection data over the erased channel
+ * catalog (RFC-152 moved the kind union into the registry; RFC-671 made the
+ * registry generic, the kinds being declared by the channel table's owner).
  */
 type ConnectionData = WsConnectionData
 

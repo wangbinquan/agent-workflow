@@ -162,3 +162,9 @@ export interface RuntimeMcpTestEligibilityInput {
   readonly protocol: RuntimeKind
   readonly model: string | null
 }
+
+/**
+ * RFC-671: what the tasks-list channel's frames carry beside them (the channel table's frame gate reads it; never on the
+ * wire). Task Execution types its tasks-list topic with it.
+ */
+export type { TasksListBroadcastContext } from '../application/ports/tasksListContexts'

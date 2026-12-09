@@ -139,7 +139,7 @@ import {
 import { TEST_MEMBER_ADMISSION } from './memberAdmission'
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
-import { testTaskRealtimeTopic } from './realtimeTopics'
+import { testTaskRealtimeTopic, testTasksListRealtimeTopic } from './realtimeTopics'
 /** Real catalog rows and owner decoders supply the validation inventory on either DB. */
 export async function loadTestDynamicWorkflowInventory(db: PersistenceDb) {
   const plugins = createPluginRepository({ db }).repository
@@ -276,6 +276,8 @@ export async function createEachProviderTaskExecution(
   const configPath = join(appHome, 'config.json')
   // RFC-669: one task topic for the composition (mechanics, provider runtime) — the application's role.
   const realtime = testTaskRealtimeTopic()
+  // RFC-671: and one tasks-list topic (the provider runtime's projector, deletion and alert notices).
+  const tasksList = testTasksListRealtimeTopic()
   const collaborationRuntime = createCollaborationRuntimeMechanics(db, {
     portArtifactReaderFor: (appHome: string) =>
       composePortArtifactOperations(createFilePortArtifactContent(appHome)),
@@ -368,6 +370,7 @@ export async function createEachProviderTaskExecution(
     const provider: SelectedTaskExecutionProviderRuntime = composeTaskExecutionProviderRuntime(
       withO2Closure({
         realtime,
+        tasksList,
         memberAdmission: TEST_MEMBER_ADMISSION,
         collaborationRepair: composeCollaborationRepairPorts(db, taskExecutionParticipants),
         // RFC-567: Resource Catalog's workflow name fragment, as bootstrap hands it over.
@@ -574,6 +577,7 @@ export async function createEachProviderTaskExecution(
   const provider: SelectedTaskExecutionProviderRuntime = composeTaskExecutionProviderRuntime(
     withO2Closure({
       realtime,
+      tasksList,
       memberAdmission: TEST_MEMBER_ADMISSION,
       collaborationRepair: composeCollaborationRepairPorts(db, taskExecutionParticipants),
       workflowName: workflowNameExpression,
