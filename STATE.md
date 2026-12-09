@@ -7,7 +7,8 @@
   读模型登记在第 12 批前设计；顺序改为 RFC-660 之后先做 W9-C；§1.2 加对账分隔行、按其计数；W9-D 补终态；环境性红格登记 `docs/audit-backlog.md`、归属请用户指定。
 - **下一次对账**：不晚于 2026-12-20，或 §1.2 分隔行之后关闭满 20 个后继。
 
-## 2026-12-09 RFC-678 S17 第 12 批之二（In Progress；`design/RFC-678-workgroup-task-room-into-task-execution/`）
+## 2026-12-09 RFC-678 S17 第 12 批之二（Done；`678274b5`；`design/RFC-678-workgroup-task-room-into-task-execution/`）
+- **CI**：exact SHA `678274b5` 的主 CI run 48408309317 一次全绿（29 成功、3 跳过）。RFC-678 Done；S17 模块账本 15 → 6（第 12 批收口；余 W4-E8 4、S15 2）。
 
 - **本 RFC**：工作组任务房（三份基础设施、用例与合同、投影、HTTP 路由与操作引用、七个 MCP 工具）一次迁入 task-execution，不拆核心与传输（拆开的中间态要留合同副本或临时
   扩 resource-catalog 的 public 面）；resource-catalog 只留代理可见性校验与动态工作流两个端口实现；行为以设计门在基线上录的两个引擎 HEAD 黄金钉住。
