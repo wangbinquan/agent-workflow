@@ -14,6 +14,7 @@ import type {
   HumanGateNodeRunMintParticipantInTx,
   HumanGateTaskTransitionParticipantInTx,
   HumanGateNodeRunMintOperations,
+  WorkgroupAssignmentRequeueParticipantInTx,
 } from '@/modules/task-execution/public/participants'
 import type {
   TaskGateQueries,
@@ -51,6 +52,13 @@ export interface TaskExecutionParticipantBindings {
   readonly createHumanGateNodeRunMintOperations: (
     db: PersistenceDb,
   ) => HumanGateNodeRunMintOperations
+  /**
+   * RFC-677: the autonomous clarify dismissal requeues the workgroup assignments each dismissed park held through
+   * task-execution (the owner of `workgroup_assignments`), in the dismissal's own transaction.
+   */
+  readonly createWorkgroupAssignmentRequeueParticipantInTx: (
+    tx: PersistenceTx,
+  ) => WorkgroupAssignmentRequeueParticipantInTx
   /** RFC-477: node-run workspace rollback (review rerun planning, clarify self-rollback). */
   readonly createNodeRunWorkspaceRollback: (db: PersistenceDb) => NodeRunWorkspaceRollbackPort
   /**

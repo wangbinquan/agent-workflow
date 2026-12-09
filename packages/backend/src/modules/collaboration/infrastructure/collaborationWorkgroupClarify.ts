@@ -13,7 +13,7 @@ import {
   type TaskWsMessage,
 } from '@agent-workflow/shared'
 
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
@@ -89,6 +89,7 @@ export async function isTaskClarifySuppressed(
 /**
  * Atomically closes every open self-clarify park and requeues its workgroup
  * assignment. Broadcasts are emitted only after the transaction lands (RFC-669: on the application's task topic).
+ * RFC-677: the requeue is task-execution's participant, called on this transaction after the round's cancel.
  */
 export async function dismissOpenClarifyParksForAutonomous(
   db: PersistenceDb,
@@ -113,7 +114,6 @@ export async function dismissOpenClarifyParksForAutonomous(
     let dismissedSessionCount = 0
     const dismissedSessions: Array<{ nodeRunId: string; nodeId: string }> = []
     const requeuedAssignments: Array<{ id: string; to: WorkgroupAssignmentStatus }> = []
-    const { workgroupAssignments } = tablesOf(tx)
     const { clarifyRounds } = tablesOf(tx)
     const open = await tx
       .select({
@@ -170,23 +170,17 @@ export async function dismissOpenClarifyParksForAutonomous(
       if (!canRequeueAssignment('awaiting_human', to)) {
         throw new Error(`illegal workgroup assignment transition awaiting_human -> ${to}`)
       }
-      const requeued = await tx
-        .update(workgroupAssignments)
-        .set({
-          status: to,
-          nodeRunId: null,
-          ...(resolvedMode === 'free_collab' ? { assigneeMemberId: null } : {}),
+      // RFC-677: task-execution owns the assignments; its participant runs the same UPDATE on this transaction.
+      const requeued = await taskExecutionParticipants
+        .createWorkgroupAssignmentRequeueParticipantInTx(tx)
+        .requeueAwaitingHuman({
+          taskId: input.taskId,
+          assignmentIds,
+          to,
+          clearAssignee: resolvedMode === 'free_collab',
           updatedAt: Date.now(),
         })
-        .where(
-          and(
-            inArray(workgroupAssignments.id, assignmentIds),
-            eq(workgroupAssignments.taskId, input.taskId),
-            eq(workgroupAssignments.status, 'awaiting_human'),
-          ),
-        )
-        .returning({ id: workgroupAssignments.id })
-      for (const assignment of requeued) requeuedAssignments.push({ id: assignment.id, to })
+      for (const id of requeued) requeuedAssignments.push({ id, to })
     }
 
     return {

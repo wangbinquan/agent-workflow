@@ -4961,6 +4961,18 @@
     {
       "assertsAbsence": true,
       "classified": true,
+      "corpusScanner": false,
+      "file": "packages/backend/tests/rfc677-workgroup-assignment-requeue-participant-boundary.test.ts",
+      "id": "rfc677-workgroup-assignment-requeue-participant-boundary",
+      "lines": 943,
+      "mechanism": "ast",
+      "minCorpusFiles": null,
+      "negativeFixture": true,
+      "runner": "bun"
+    },
+    {
+      "assertsAbsence": true,
+      "classified": true,
       "corpusScanner": true,
       "file": "packages/backend/tests/scheduler-audit-s13-freshest-fork-source-guards.test.ts",
       "id": "scheduler-audit-s13-freshest-fork-source-guards",

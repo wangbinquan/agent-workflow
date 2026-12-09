@@ -65,16 +65,6 @@
     {
       "table": "workgroupAssignments",
       "owner": "task-execution",
-      "file": "collaboration/infrastructure/collaborationWorkgroupClarify.ts",
-      "module": "collaboration",
-      "tableId": "workgroup_assignments",
-      "kind": "other",
-      "why": "collaboration/infrastructure/collaborationWorkgroupClarify.ts 的工作组分配的 round、shard 与成员投影仍使用 workgroup_assignments；需要专用结果合同及事务/排序等价性用例，不能只把原始表行从 public 透出。",
-      "removeWhen": "RFC-294 S17 第 12 批（工作组任务房）：工作组任务房迁入 task-execution 后删除此站点。"
-    },
-    {
-      "table": "workgroupAssignments",
-      "owner": "task-execution",
       "file": "resource-catalog/infrastructure/workgroupTaskRoom.ts",
       "module": "resource-catalog",
       "tableId": "workgroup_assignments",

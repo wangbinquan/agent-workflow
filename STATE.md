@@ -19,7 +19,9 @@
 - **本 RFC**：重排队语句逐字移入 task-execution 的事务内参与者，经 bootstrap 绑进 collaboration 的参与者绑定；事务、每轮顺序（节点运行取消 → 轮次取消 → 重排队）与提交后的帧
   不变；不与房间的集合式重排队合并。
 - **设计门**（design §5）：通过、无阻断；应修 5 条全部采纳——工厂只能是 `humanGateTaskParticipants.ts` 同文件 + 闭包持有 `tx`（其余写法各被预检或 RFC-673 普查拦下）、
-  补带指派的外层回滚用例等；7 个场景两个引擎与 HEAD 逐项相同，17 种突变全部变红。实现与用例已写完，集中验证中。
+  补带指派的外层回滚用例等；7 个场景两个引擎与 HEAD 逐项相同，17 种突变全部变红。
+- **集中验证**（design §6）：后端全量 3,334 个文件 28,134 例全过（每块独立 home）；静态检查、promises lint、depcheck 与架构报表门通过；双引擎 12 个核心文件 250 例过。
+- **实现门**（design §7）：通过；应修一条（停靠运行已离开 `awaiting_human` 时仍须重排队，没有用例覆盖）已补，该例经 bootstrap 组合的绑定运行，对应变异现在红。等 exact SHA 的 CI。
 
 ## 2026-12-09 RFC-676 S17 收门（Done；`dfcc4d73`；`design/RFC-676-task-visibility-membership-fragment/`）
 - **CI**：exact SHA 主 CI run 48324541190 第 5 次尝试全绿（29 成功、3 跳过；第 1～4 次尝试里 macOS 作业没分到 runner、0 步、排队 15 分钟后被取消，只重跑未执行的作业，执行过的作业每次都绿）。RFC-676 Done；S17 模块账本 17 → 16（余第 12 批 10、W4-E8 4、S15 2）。

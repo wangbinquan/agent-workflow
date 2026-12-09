@@ -174,6 +174,8 @@ export {
   createHumanGateNodeRunMintParticipantInTx,
   createHumanGateTaskTransitionParticipantInTx,
   createHumanGateNodeRunMintOperations,
+  // RFC-677: collaboration's autonomous clarify dismissal requeues the parked assignments through it (bootstrap binds it).
+  createWorkgroupAssignmentRequeueParticipantInTx,
 } from './infrastructure/humanGateTaskParticipants'
 // RFC-477: collaboration's review rollback planning and clarify self-rollback enter through its own
 // `NodeRunWorkspaceRollbackPort`; bootstrap hands this factory to collaboration's participant bindings.

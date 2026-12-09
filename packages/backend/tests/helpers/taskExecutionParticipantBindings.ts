@@ -8,6 +8,7 @@ import {
   createHumanGateNodeRunMintParticipantInTx,
   createHumanGateTaskTransitionParticipantInTx,
   createHumanGateNodeRunMintOperations,
+  createWorkgroupAssignmentRequeueParticipantInTx,
   createNodeRunWorkspaceRollback,
   createHumanGatePersistenceParticipantInTx,
   createConsumedInputsParticipantInTx,
@@ -43,6 +44,8 @@ export const taskExecutionParticipants: TaskExecutionParticipantBindings = Objec
   createHumanGateNodeRunMintParticipantInTx,
   createHumanGateTaskTransitionParticipantInTx,
   createHumanGateNodeRunMintOperations,
+  // RFC-677: as bootstrap's cross-context closure binds it.
+  createWorkgroupAssignmentRequeueParticipantInTx,
   createNodeRunWorkspaceRollback,
   rollbackWorkspaceToSnapshot: rollbackToSnapshot,
   createHumanGatePersistenceParticipantInTx,

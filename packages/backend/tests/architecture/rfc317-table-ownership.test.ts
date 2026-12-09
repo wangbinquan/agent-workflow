@@ -79,8 +79,8 @@ const TABLE_IDS = Object.fromEntries(
 // RFC-667 (S17 batch 11) deleted seven (the ACL roster: other contexts' tables answered by their owners).
 // RFC-674 (S15 batch 1) deleted one (task membership's account reads go through identity-access).
 // RFC-676 (S17 exit gate) deleted one (the task visibility rule composes collaboration's member task ids subquery).
+// RFC-677 (S17 batch 12, entry F) deleted one (the autonomous clarify dismissal requeues through task-execution's participant).
 const INITIAL_DEBT = new Set([
-  '195f8a41dbf3375db9a71406fb9db3ef18b3f746b45c4ed416047dd980da0433',
   '20f86fd7306be6323937fd123e9c8cd4c5f14e9ee713cd0c5f155d4b10c58b09',
   '36e86b3c39a89ab6ef81b9d76511918b50947fbc06d4e7a8efb744a606afc385',
   '5c51a5e6464fddbc3b62e7af363d15982f7402ad1eca84fbd0f1ace31fe34149',

@@ -113,3 +113,22 @@ resolvedMode === 'free_collab', updatedAt: Date.now() })`，再 `for (const id o
   逐字相同；`tests/architecture/`（150 个文件）与相关 369 个文件共 519 个文件 7,387 例 0 失败（4 例 RFC-319 全量专属跳过）；新守卫 24 例两个引擎全绿；17 种突变全部变红
   （其中 m3 重排队提前、m5 陈旧时钟、m6 去状态谓词、m7 谓词换序只有新守卫认出）；`architecture:report --gates` 与基线逐行相同，RFC-653 扫描 601 个事务回调 0 条发现，
   depcheck、lint:promises、tsgo、eslint、prettier 通过。
+
+## 6. 集中验证（2026-12-09，工作树 = HEAD `5b58ce67` + 本 RFC）
+
+- **静态**：tsgo、eslint `--max-warnings 0`、prettier（改动的 15 个文件）、depcheck（4,964 个模块、0 条违规）、lint:promises 通过；`architecture:report --gates` 通过。
+- **后端全量**（SQLite，四块并行加两个大内存文件单跑，每块独立 home 与临时目录）：3,334 个文件 28,134 例全过、0 失败；真实 home 无遗留。
+- **双引擎**（PostgreSQL 17.12 一次性容器）：12 个核心文件（新守卫、`rfc181`、`rfc359-w7`、`rfc669`、`rfc164-workgroup-core`、`rfc185`、`rfc345`、`rfc349`、`rfc359-w55`、
+  `rfc400`、`rfc406`、`module-contract-collaboration`）250 例全过（只跑 SQLite 为 185 例，PostgreSQL 65 例）。
+
+## 7. 实现门（2026-12-09）
+
+派生只读 subagent（只审功能），结论：通过，无阻断；应修 1 条（只涉及用例）已处理，细节 4 条处理 3 条。
+
+- **应修**：没有用例覆盖“轮次还开着、停靠的节点运行已离开 `awaiting_human`”——节点运行只在仍停靠时取消，轮次取消与重排队照做；把这种情况改成跳过重排队（卡留在
+  `awaiting_human`、不发帧），实现门跑过的 22 个文件在两个引擎上全绿。已补：新守卫 ⑤ 加一例（运行已取消：轮次取消、卡回 `dispatched`、只发一帧
+  `wg.assignment.updated`），且该例经 bootstrap 组合的绑定（`o2Ports` → `composeTaskExecutionParticipantBindings`）运行；该变异现在红，bootstrap 绑一个空实现的变异
+  （此前只有文本检查认出）现在也在运行期红。
+- **细节**：rfc217 T6 头注释改写；“文件保持七条”的用例标题改成与断言一致；④ 的源码锚点按行匹配、重排版即红——保留（锚点用例的既定写法，⑤ 的运行期语句顺序另有兜底）。
+- **实测**：11 个场景（13 次撤销）在两个引擎上 HEAD 与候选逐字节相同（返回值、按任务的帧序、事务内全部语句与绑定值、所有表前后差异、时钟读取序列）；非法转移的报错、回滚
+  与零帧相同；22 种突变 21 种变红（唯一漏网即上面的应修，已补）；生产四处装配都经 `composeTaskExecutionParticipantBindings`；各改动用例文件的用例数与 HEAD 相同。

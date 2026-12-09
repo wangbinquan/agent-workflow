@@ -322,7 +322,7 @@ describe('rfc217 G4 — the workgroup discriminator has ONE oracle', () => {
 describe('rfc217 T6 — assignment writes have ONE owning module', () => {
   test('update(workgroupAssignments) stays inside the exact owner-native infrastructure set', () => {
     // 工作组任务房合一后（RFC-359 W4-D19b）两个 provider 共用同一份房间写入；剩下的写点是
-    // legacy 回合引擎的生命周期、Collaboration 两侧的澄清机制与 PG 回合操作。
+    // 回合引擎的持久化，与自治撤销反问时的重排队（RFC-677 起是 task-execution 的事务内参与者，collaboration 调它）。
     // Transport/application code is deliberately absent; any new writer still changes this
     // exact inventory.
     const offenders: string[] = []
@@ -337,10 +337,11 @@ describe('rfc217 T6 — assignment writes have ONE owning module', () => {
     walk('packages/backend/src')
     offenders.sort()
     expect(offenders).toEqual([
-      // RFC-359 W7：协作侧的自治遣散合一后只剩这一份（PG 那份原生重写已退役）。
-      'packages/backend/src/modules/collaboration/infrastructure/collaborationWorkgroupClarify.ts',
       'packages/backend/src/modules/resource-catalog/infrastructure/workgroupTaskRoom.ts',
       'packages/backend/src/modules/resource-catalog/infrastructure/workgroupTaskRoomCommands.ts',
+      // RFC-359 W7：协作侧的自治遣散合一后只剩这一份（PG 那份原生重写已退役）。RFC-677：那条重排队语句原样迁入
+      // task-execution 的事务内参与者，collaboration 在自己的事务里调它。
+      'packages/backend/src/modules/task-execution/infrastructure/humanGateTaskParticipants.ts',
       'packages/backend/src/modules/task-execution/infrastructure/workgroupTurnsPersistence.ts',
     ])
   })

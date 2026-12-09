@@ -6,6 +6,7 @@ import type {
   HumanGateTaskNodeStatusesRequest,
   HumanGateTaskTransitionRequest,
   HumanGateTaskTransitionResult,
+  WorkgroupAssignmentRequeueRequest,
 } from '../application/ports/humanGateTaskParticipants'
 import type { TaskExecutionPostCommitEventRef } from '../domain/postCommitEventRef'
 export type {
@@ -15,6 +16,7 @@ export type {
   HumanGateTaskNodeStatusesRequest,
   HumanGateTaskTransitionRequest,
   HumanGateTaskTransitionResult,
+  WorkgroupAssignmentRequeueRequest,
 } from '../application/ports/humanGateTaskParticipants'
 export type { TaskExecutionPostCommitEventRef } from '../domain/postCommitEventRef'
 
@@ -120,6 +122,7 @@ declare const humanGateNodeRunStateParticipantBrand: unique symbol
 declare const taskDecisionParticipantBrand: unique symbol
 declare const humanGateNodeRunMintParticipantBrand: unique symbol
 declare const humanGateTaskTransitionParticipantBrand: unique symbol
+declare const workgroupAssignmentRequeueParticipantBrand: unique symbol
 
 export interface TaskNodeStatusEventsParticipantInTx {
   readonly [taskNodeStatusEventsParticipantBrand]: true
@@ -152,6 +155,15 @@ export interface HumanGateNodeRunMintParticipantInTx {
 export interface HumanGateTaskTransitionParticipantInTx {
   readonly [humanGateTaskTransitionParticipantBrand]: true
   transition(input: HumanGateTaskTransitionRequest): Promise<HumanGateTaskTransitionResult>
+}
+
+/**
+ * RFC-677: collaboration's autonomous clarify dismissal requeues, in its own transaction, the workgroup assignments each
+ * dismissed park held (task-execution owns `workgroup_assignments`). Resolves to the ids that changed, in statement order.
+ */
+export interface WorkgroupAssignmentRequeueParticipantInTx {
+  readonly [workgroupAssignmentRequeueParticipantBrand]: true
+  requeueAwaitingHuman(input: WorkgroupAssignmentRequeueRequest): Promise<readonly string[]>
 }
 
 /** This operation owns its write transaction; it is never an InTx participant. */

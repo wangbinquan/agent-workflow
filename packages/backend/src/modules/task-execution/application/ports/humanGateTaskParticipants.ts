@@ -3,6 +3,7 @@ import type {
   NodeRunTransitionEvent,
   RerunCause,
   TaskStatus,
+  WorkgroupAssignmentStatus,
 } from '@agent-workflow/shared'
 import type { NodeRunMintGeneration } from '../nodeRunMintIdentity'
 import type { NodeRunMintInheritance } from './nodeRunLifecyclePersistence'
@@ -99,4 +100,17 @@ export interface HumanGateTaskTransitionResult {
   readonly to: TaskStatus
   readonly taskRevision: number
   readonly eventRefs: readonly TaskExecutionPostCommitEventRef[]
+}
+
+/**
+ * RFC-677: the workgroup assignments a dismissed self-clarify park held, put back in the queue. The caller decides the
+ * transition (`to`, whether the assignee is released) and the clock (`updatedAt`); only rows still `awaiting_human`
+ * on this task change.
+ */
+export interface WorkgroupAssignmentRequeueRequest {
+  readonly taskId: string
+  readonly assignmentIds: readonly string[]
+  readonly to: WorkgroupAssignmentStatus
+  readonly clearAssignee: boolean
+  readonly updatedAt: number
 }

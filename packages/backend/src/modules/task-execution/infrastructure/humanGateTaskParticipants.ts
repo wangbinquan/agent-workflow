@@ -1,4 +1,6 @@
 import type { PersistenceDb, PersistenceTx } from '@/platform/persistence/persistenceDb'
+import { tablesOf } from '@/platform/persistence/sessionTables'
+import { and, eq, inArray } from 'drizzle-orm'
 import type {
   HumanGateNodeRunMintOperations,
   HumanGateNodeRunMintParticipantInTx,
@@ -6,6 +8,7 @@ import type {
   HumanGateTaskTransitionParticipantInTx,
   TaskDecisionParticipantInTx,
   TaskNodeStatusEventsParticipantInTx,
+  WorkgroupAssignmentRequeueParticipantInTx,
 } from '../public/participants'
 import type {
   HumanGateNodeRunMintRequest,
@@ -13,6 +16,7 @@ import type {
   HumanGateNodeRunTransitionRequest,
   HumanGateTaskNodeStatusesRequest,
   HumanGateTaskTransitionRequest,
+  WorkgroupAssignmentRequeueRequest,
 } from '../application/ports/humanGateTaskParticipants'
 import type { AcceptHumanGateDecisionInput } from '../application/acceptHumanGateDecision'
 import { appendTaskNodeStatusesCommittedEvent } from './taskLifecycleCommittedEvents'
@@ -82,6 +86,42 @@ export function createHumanGateTaskTransitionParticipantInTx(
   }) as HumanGateTaskTransitionParticipantInTx
   transactions.set(participant, tx)
   return participant
+}
+
+// RFC-677 (RFC-294 S17 batch 12, entry F): the statement moved verbatim from collaboration's autonomous clarify dismissal
+// (`collaborationWorkgroupClarify.ts`); the caller keeps the mode, the transition check and the clock. The participant
+// closes over the caller's transaction (no registry entry: it records no module state).
+async function requeueAwaitingHumanAssignments(
+  tx: PersistenceTx,
+  input: WorkgroupAssignmentRequeueRequest,
+): Promise<readonly string[]> {
+  const { workgroupAssignments } = tablesOf(tx)
+  const requeued = await tx
+    .update(workgroupAssignments)
+    .set({
+      status: input.to,
+      nodeRunId: null,
+      ...(input.clearAssignee ? { assigneeMemberId: null } : {}),
+      updatedAt: input.updatedAt,
+    })
+    .where(
+      and(
+        inArray(workgroupAssignments.id, [...input.assignmentIds]),
+        eq(workgroupAssignments.taskId, input.taskId),
+        eq(workgroupAssignments.status, 'awaiting_human'),
+      ),
+    )
+    .returning({ id: workgroupAssignments.id })
+  return requeued.map((assignment) => assignment.id)
+}
+
+export function createWorkgroupAssignmentRequeueParticipantInTx(
+  tx: PersistenceTx,
+): WorkgroupAssignmentRequeueParticipantInTx {
+  return Object.freeze({
+    requeueAwaitingHuman: (input: WorkgroupAssignmentRequeueRequest) =>
+      requeueAwaitingHumanAssignments(tx, input),
+  }) as WorkgroupAssignmentRequeueParticipantInTx
 }
 
 export function createHumanGateNodeRunMintOperations(
