@@ -111,7 +111,12 @@ describeEachProviderHttpApplication(
       await realApp(scope)
     })
 
-    test('the tool list comes from the MCP registry', () => {
+    // The tool list is registered when an application is composed (RFC-672, 07d980e17: `registerMcpToolSurface` runs in
+    // the composition root; before it, `platform/mcp/tools.ts` registered it on import). Both tool cases therefore compose
+    // the real application first: CI runs these cases in random order (`--randomize`), and run 48361725096 drew this one
+    // first, before any other case had composed an application, and read an empty tool list.
+    test('the tool list comes from the MCP registry', async () => {
+      await realApp(scope)
       const docs = buildApiDocs('admin')
       const names = docs.tools.map((t) => t.name)
       expect(names).toContain('launch_task')
@@ -126,6 +131,7 @@ describeEachProviderHttpApplication(
     // RFC-326 AC-26: the review gate tools appear on the docs page with their
     // tier, straight from the registry — nobody retypes the tool table.
     test('the review gate tools are documented with their permission tier', async () => {
+      await realApp(scope)
       const docs = buildApiDocs('admin')
       const byName = new Map(docs.tools.map((t) => [t.name, t]))
       for (const name of [

@@ -176,3 +176,12 @@
   `resource_read` / `resource_write` 的 case 次序不同（集合相同，不上线）；54 个工具对象字面量按 AST 比较只多 `binding` / `operations`；864 次调用都带
   `operationTransport='mcp'`；`watch_task` 的终态与上限行为与 HEAD 相同；工具面每个应用汇总一次、登记在挂路由之后，新的启动检查不会拒绝合法配置；
   共享应用池 994 个文件 0 失败；25 种变异 23 种被新守卫抓到（另一种按设计由 `rfc247-mcp-watch` 抓到，余下即上面的 `composition/mcp.ts`，已补）。
+
+## 8. Done 之后：RFC-247 文档用例的顺序依赖（2026-12-09 发现、同日修复）
+
+- **现象**：RFC-677 修复提交 `8b9c9bd8` 的 run 48361725096 后端分片 2/4 红在 `tests/rfc247-api-docs.test.ts` 的“the tool list comes from the MCP registry”——
+  `buildApiDocs('admin').tools` 为空。用 CI 的种子 `--randomize --seed=61522` 在本机每次复现。
+- **成因（属本 RFC）**：本 RFC 之前 `platform/mcp/tools.ts` 在模块导入时登记工具投影（`registerMcpOperationProjection`，07d980e17 之前的 `:1900`）；本 RFC 把登记移进组合根的
+  `registerMcpToolSurface`，只在组合应用时发生。该文件第一组里读工具表的两例（工具表、评审门工具的权限档）自己不组合应用，靠排在前面的用例组合过——随机顺序把它们排到最前
+  就读到空表。生产不受影响（文档端点由组合好的应用提供）。
+- **修复**：两例先 `await realApp(scope)` 再读（同该文件第二组的 `beforeEach`），用例头注释写明缘由；种子 61522 与另外 8 个种子下全过。
