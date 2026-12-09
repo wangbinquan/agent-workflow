@@ -25,6 +25,7 @@ import { composeStandaloneSkillVersionCommitParticipantFactory } from './helpers
 import type { FusionPersistenceRecord } from '@/modules/knowledge-evolution/domain/fusionRow'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 
+import { createFusionSkillRows } from '@/modules/resource-catalog/composition/fusionSkillRows'
 const roots: string[] = []
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
@@ -145,6 +146,7 @@ function seedSkillFiles(appHome: string, skillId: string): { live: string; propo
 describeEachProvider('RFC-359 W4-D5 —— 融合仓库与技能版本提交 participant', (harness) => {
   const persistenceOf = (appHome: string) =>
     composeFusionPersistenceFor({
+      createSkillRows: createFusionSkillRows,
       db: harness.db,
       createWorkflowExecutionQueries,
       appHome,

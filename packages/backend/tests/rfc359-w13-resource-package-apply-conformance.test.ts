@@ -69,6 +69,7 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { standaloneResourcePackageProviderSelections } from './helpers/resourceCatalog'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
+import { createRuntimeAvailabilityLookup } from '@/modules/runtime-management/composition/runtimeProfileRows'
 const utf8 = (value: string): Uint8Array => new TextEncoder().encode(value)
 
 /** 一个最小的 agent 包：没有任何外部引用，用来验第二种资源类型走的是同一套归属 / 可见性规则。 */
@@ -276,6 +277,7 @@ describeEachProvider(
       const box = createSecretBoxFromKey(randomBytes(32))
       const client = harness.db
       const provider = composePostgresqlResourcePackageProvider({
+        runtimeLookup: createRuntimeAvailabilityLookup,
         accounts: createAccountDirectoryReads,
         ...standaloneResourcePackageProviderSelections({
           db: client,

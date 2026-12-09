@@ -35,6 +35,7 @@ import { createIdentityAccessRuntime } from '../src/modules/identity-access/comp
 import { composeTestProviderRealtimeRuntime } from './helpers/realtimeRuntime'
 import { createWebSocketConnections } from '@/platform/websocket/connections'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 type AnyServer = Server<unknown>
 
 const DAEMON_TOKEN = 'd'.repeat(64)
@@ -98,7 +99,10 @@ async function buildHarness(harness: ProviderDatabaseHarness): Promise<Harness> 
     ownerUserId: owner.id,
   })
 
-  const identityAccess = createIdentityAccessRuntime({ db })
+  const identityAccess = createIdentityAccessRuntime({
+    runtimeTests: composeDisabledOwnerRuntimeTests(),
+    db,
+  })
   const realtime = composeTestProviderRealtimeRuntime({
     daemonToken: DAEMON_TOKEN,
     binding: harness.applicationBinding,

@@ -7,6 +7,7 @@ import { removeTempDirSync } from './fixtures/tempDir'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 let prevHome: string | undefined
 let homeDir: string
 
@@ -34,7 +35,7 @@ async function createUserCommandFixture() {
   const db = openDb({ path: Paths.db, migrationsFolder })
   // RFC-639: the callback is required; the standalone CLI bootstrap passes a no-op (no live WS credential cache).
   const auth = createAuthRuntimeFor({ db, onCredentialRevoked: () => undefined })
-  const identityAccess = composeIdentityAccess(db)
+  const identityAccess = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests())
   const operations = composeIdentityUserOperations({ auth, identityAccess })
   const principal = { userId: SYSTEM_USER_ID, source: 'cli' } as const
 

@@ -23,6 +23,7 @@ import {
 } from '@/platform/errors/domainErrors'
 import { createTestAuthRuntime } from './auth/authRuntime'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 export type UserRow = PersistenceTables['users']['$inferSelect']
 export interface CreateUserInput extends Omit<CreateUserBody, 'additionalPermissions'> {
   additionalPermissions?: CreateUserBody['additionalPermissions']
@@ -46,7 +47,10 @@ async function withIdentity<T>(
   db: PersistenceDb,
   run: (runtime: ReturnType<typeof createIdentityAccessRuntime>) => Promise<T>,
 ): Promise<T> {
-  const runtime = createIdentityAccessRuntime({ db })
+  const runtime = createIdentityAccessRuntime({
+    runtimeTests: composeDisabledOwnerRuntimeTests(),
+    db,
+  })
   try {
     return await run(runtime)
   } catch (error) {

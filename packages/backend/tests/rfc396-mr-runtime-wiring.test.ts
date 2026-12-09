@@ -47,6 +47,7 @@ import { employeeAutomationFixture } from './helpers/daemonEmployeeAutomationBun
 import { describeEachProvider } from './helpers/eachProvider'
 import { composeEventCenter, standaloneEventCenterSelections } from './helpers/eventCenter'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const graph = composeGraphDeliveryLifecycleRuntimeCodec(graphEmployeeRuntimeCodec)
 const graphPackage = composeGraphDeliveryLifecycleTypePackage(graphEmployeeTypePackage)
 const graphDescriptor = employeeTypePackageDescriptorSchema.parse(
@@ -458,7 +459,10 @@ describeEachProvider('RFC-396 MR catalog and runtime wiring', (harness) => {
     test(`${implementationKind} execution receives material directions without rewriting the frozen JSON envelope`, async () => {
       const home = mkdtempSync(join(tmpdir(), 'rfc396-mr-materials-'))
       homes.push(home)
-      const identity = createIdentityAccessRuntime({ db: harness.db })
+      const identity = createIdentityAccessRuntime({
+        runtimeTests: composeDisabledOwnerRuntimeTests(),
+        db: harness.db,
+      })
       const admitted = await admitDaemonIdentity(identity)
       if (!admitted) throw new Error('fixture daemon identity unavailable')
       const actor = actorOfDirectAuthority(admitted)

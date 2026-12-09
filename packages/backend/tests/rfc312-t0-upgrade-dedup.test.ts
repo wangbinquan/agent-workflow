@@ -24,6 +24,7 @@ import { resolveActorWithWsCredential } from '@/modules/identity-access/composit
 import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import { createTestAuthRuntime } from './helpers/auth/authRuntime'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 function seedUser(db: DbClient, id: string): void {
   db.$client
     .query(
@@ -73,7 +74,7 @@ describe('rfc312 T0 · WS 升级路径去重', () => {
       countedAuth,
       token,
       Buffer.from('daemon-token'),
-      createIdentityAccessRuntime({ db }),
+      createIdentityAccessRuntime({ runtimeTests: composeDisabledOwnerRuntimeTests(), db }),
       2_000,
     )
 
@@ -98,7 +99,7 @@ describe('rfc312 T0 · WS 升级路径去重', () => {
       createTestAuthRuntime({ db }),
       token,
       Buffer.from('daemon-token'),
-      createIdentityAccessRuntime({ db }),
+      createIdentityAccessRuntime({ runtimeTests: composeDisabledOwnerRuntimeTests(), db }),
       999_000,
     )
     const after = db.$client
@@ -115,7 +116,7 @@ describe('rfc312 T0 · WS 升级路径去重', () => {
       createTestAuthRuntime({ db }),
       bogus,
       Buffer.from('daemon-token'),
-      createIdentityAccessRuntime({ db }),
+      createIdentityAccessRuntime({ runtimeTests: composeDisabledOwnerRuntimeTests(), db }),
     )
     expect(resolved.actor).toBeNull()
     expect(resolved.credential.kind).toBe('session')
@@ -129,7 +130,7 @@ describe('rfc312 T0 · WS 升级路径去重', () => {
       createTestAuthRuntime({ db }),
       'daemon-token',
       Buffer.from('daemon-token'),
-      createIdentityAccessRuntime({ db }),
+      createIdentityAccessRuntime({ runtimeTests: composeDisabledOwnerRuntimeTests(), db }),
     )
     expect(resolved.credential).toEqual({ kind: 'daemon' })
     expect(counter.writes()).toBe(0)

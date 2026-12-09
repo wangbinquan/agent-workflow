@@ -28,6 +28,7 @@ import { and, eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import type { Actor } from '../../application/ports/actor'
 import type { ResourceCatalogAccountReadsFactory } from '../../application/ports/accountReads'
+import type { AgentRuntimeLookupFactory } from '../agentBranchPorts'
 import { ConflictError, ValidationError } from '@/platform/errors/domainErrors'
 import type {
   ResourcePackageHumanMemberMapping,
@@ -646,6 +647,8 @@ export interface PostgresqlResourcePackageMutationSessionFactoryInput {
   readonly capabilityTemplates: CapabilityTemplatePackageMutationOwner
   /** RFC-659: identity-access's account reads (bootstrap binds them): the reader's and the workgroup arm's. */
   readonly accounts: ResourceCatalogAccountReadsFactory
+  /** RFC-666: Runtime Management's in-transaction runtime lookup (bootstrap hands it over): the agent arm's. */
+  readonly runtimeLookup: AgentRuntimeLookupFactory
   readonly afterCommitted?: (
     context: PostgresqlResourcePackageMutationRequestContext,
     receipt: PostgresqlResourcePackageApplyReceipt,
@@ -908,6 +911,7 @@ function transactionParticipants(input: {
   readonly lifecycle: McpTransactionLifecycle
   readonly capabilityTemplates: CapabilityTemplatePackageMutationOwner
   readonly accounts: ResourceCatalogAccountReadsFactory
+  readonly runtimeLookup: AgentRuntimeLookupFactory
   readonly id: () => string
   readonly now: () => number
 }): PostgresqlResourcePackageTransactionParticipants {
@@ -935,6 +939,7 @@ function transactionParticipants(input: {
           mutation: state.mutation,
           resourceId: state.resourceId,
           batch: await agentBatch,
+          runtimeLookup: input.runtimeLookup,
         })
       },
     }),
@@ -1222,6 +1227,7 @@ export function createPostgresqlResourcePackageMutationSessionFactory(
               lifecycle: input.mcpLifecycle,
               capabilityTemplates: input.capabilityTemplates,
               accounts: input.accounts,
+              runtimeLookup: input.runtimeLookup,
               id: mintId,
               now,
             }),

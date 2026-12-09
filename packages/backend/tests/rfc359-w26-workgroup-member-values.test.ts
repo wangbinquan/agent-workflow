@@ -41,6 +41,7 @@ import { describeEachProvider, type ProviderHarness } from './helpers/eachProvid
 import { composeStandaloneIntentApply } from './helpers/intentApply'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 type MemberRow = PersistenceTables['workgroupMembers']['$inferInsert']
 type MemberValues = (
   workgroupId: string,
@@ -198,10 +199,10 @@ const actor = buildActor({
 // SQLite 走 `composeSqliteIntentApplyOperations` + legacy 资源会话，PostgreSQL 走
 // `createIntentApplyEngine` + PG 资源会话。
 function composeFor(harness: ProviderHarness, appHome: string) {
-  const { authority } = composeIdentityAccess(harness.db).contexts.fromAuthenticatedPrincipal(
-    { userId: OWNER, source: 'session' },
-    'http',
-  )
+  const { authority } = composeIdentityAccess(
+    harness.db,
+    composeDisabledOwnerRuntimeTests(),
+  ).contexts.fromAuthenticatedPrincipal({ userId: OWNER, source: 'session' }, 'http')
   const operations = composeIntentApplyOperations({
     ...composeStandaloneIntentApply({
       db: harness.db,

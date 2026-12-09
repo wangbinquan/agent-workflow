@@ -35,6 +35,7 @@ import {
 import { restoreSkillVersion } from '../src/modules/resource-catalog/infrastructure/legacy/skillVersion'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 interface H {
   db: PersistenceDb
   fsOpts: SkillFsOptions
@@ -206,7 +207,7 @@ describeEachProvider('RFC-101 memory fusion and skill restore', (harness) => {
         await composeMemoryCatalogOperations({
           accounts: createAccountDirectoryReads,
           db: h.db,
-          contexts: composeIdentityAccess(h.db).contexts,
+          contexts: composeIdentityAccess(h.db, composeDisabledOwnerRuntimeTests()).contexts,
           authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,
           repositoryScopes: TEST_REPOSITORY_SCOPE_AUTHORIZATION,
         }).commands.patch(a, { title: 'new title' })

@@ -27,6 +27,7 @@ import { signPreviewToken } from '@/modules/resource-catalog/application/package
 import type { Logger } from '@/platform/logging/logger'
 import { describeEachProvider } from './helpers/eachProvider'
 
+import { createPluginCachedPathReads } from '@/modules/resource-catalog/composition/intentApply'
 const actor: Actor = {
   user: { id: 'a6-owner', username: 'a6-owner', displayName: 'A6', role: 'user', status: 'active' },
   source: 'session',
@@ -279,6 +280,7 @@ describeEachProvider('RFC-395 II-a A6 scene adapters', (harness) => {
     )
     const discarded: string[] = []
     const artifacts = createIntentApplyArtifactLifecycle({
+      pluginCachedPaths: createPluginCachedPathReads(harness.db),
       skillContentLocations: createSkillContentLocationQuery(harness.db),
       db: harness.db,
       appHome: '/unused',

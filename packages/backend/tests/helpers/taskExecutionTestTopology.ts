@@ -83,6 +83,7 @@ import {
 import { TEST_MEMBER_ADMISSION } from './memberAdmission'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 type TaskDriveRequest = Parameters<SchedulerDriverPort['drive']>[0]
 
 export function createTestRepositoryPublicationTransport(runNetwork: typeof runGit = runGit) {
@@ -107,7 +108,10 @@ export function createTestRepositoryPublicationTransport(runNetwork: typeof runG
 }
 
 export function createTaskExecutionTestIdentity(db: DbClient) {
-  const identityAccess = createIdentityAccessRuntime({ db })
+  const identityAccess = createIdentityAccessRuntime({
+    runtimeTests: composeDisabledOwnerRuntimeTests(),
+    db,
+  })
   return Object.freeze({
     identityAccess,
     resources: Object.freeze({

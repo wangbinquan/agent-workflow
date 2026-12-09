@@ -76,6 +76,7 @@ import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infra
 import { TEST_MEMBER_ADMISSION } from './helpers/memberAdmission'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const openTestApplication = registerProviderHttpApplicationLifetime()
 
 // RFC-203 T6: reference-disclosure needs a principal — an admin actor keeps
@@ -102,7 +103,10 @@ function buildRealScheduleLaunch(db: DbClient, appHome: string, configPath: stri
     db,
     authorization: catalog.authorization,
   })
-  const identityAccess = createIdentityAccessRuntime({ db })
+  const identityAccess = createIdentityAccessRuntime({
+    runtimeTests: composeDisabledOwnerRuntimeTests(),
+    db,
+  })
   const schedulerDriver = createTaskExecutionTestTopology({ db, driver: 'real' }).schedulerDriver
   const launches = createTaskExecutionLaunchParticipant({
     ...createRootTaskLaunchPorts({
@@ -539,7 +543,10 @@ describe('RFC-165 §9b — fire dispatch by kind (K4/K5)', () => {
       row,
       buildRealScheduleLaunch(db, appHome, join(appHome, 'config.json')),
       Date.now(),
-      withIntegrationTriggerResources(db, createIdentityAccessRuntime({ db })),
+      withIntegrationTriggerResources(
+        db,
+        createIdentityAccessRuntime({ runtimeTests: composeDisabledOwnerRuntimeTests(), db }),
+      ),
       { kind: 'manual' },
     )
     const task = (await readTaskFixtures(db, { id: taskId }))[0]!
@@ -588,7 +595,10 @@ describe('RFC-165 §9b — fire dispatch by kind (K4/K5)', () => {
         (await getScheduledTaskRow(db, created.id))!,
         buildRealScheduleLaunch(db, appHome, join(appHome, 'config.json')),
         Date.now(),
-        withIntegrationTriggerResources(db, createIdentityAccessRuntime({ db })),
+        withIntegrationTriggerResources(
+          db,
+          createIdentityAccessRuntime({ runtimeTests: composeDisabledOwnerRuntimeTests(), db }),
+        ),
         { kind: 'manual' },
       ),
     ).rejects.toMatchObject({ code: 'schedule-payload-invalid' })
@@ -640,7 +650,10 @@ describe('RFC-165 §9b — fire dispatch by kind (K4/K5)', () => {
       row,
       buildRealScheduleLaunch(db, appHome, join(appHome, 'config.json')),
       Date.now(),
-      withIntegrationTriggerResources(db, createIdentityAccessRuntime({ db })),
+      withIntegrationTriggerResources(
+        db,
+        createIdentityAccessRuntime({ runtimeTests: composeDisabledOwnerRuntimeTests(), db }),
+      ),
       { kind: 'manual' },
     )
     const task = (await readTaskFixtures(db, { id: taskId }))[0]!

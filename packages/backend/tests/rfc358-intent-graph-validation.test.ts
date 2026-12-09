@@ -57,6 +57,7 @@ import { createAgent } from './helpers/model/resourceWrites'
 import { applyIntentChangeset } from './helpers/intentApply'
 import { createAgentExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 
+import { createRuntimeProfileRows } from '@/modules/runtime-management/composition/runtimeProfileRows'
 const OWNER = 'user_owner_rfc358_00000000'
 
 let db: PersistenceDb
@@ -517,6 +518,7 @@ describeEachProvider('RFC-358 意图图校验与反馈（双引擎）', (harness
 
     beforeEach(() => {
       persistence = composeIntentPersistence({
+        createRuntimeRows: createRuntimeProfileRows,
         db,
         createAgentExecutionQueries,
         contextAuthorization: composeIntentContextResourceAuthorizationFactory(),
@@ -681,6 +683,7 @@ describeEachProvider('RFC-358 意图图校验与反馈（双引擎）', (harness
 
     beforeEach(() => {
       persistence = composeIntentPersistence({
+        createRuntimeRows: createRuntimeProfileRows,
         db,
         createAgentExecutionQueries,
         contextAuthorization: composeIntentContextResourceAuthorizationFactory(),

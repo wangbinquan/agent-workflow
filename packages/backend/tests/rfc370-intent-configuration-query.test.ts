@@ -27,6 +27,7 @@ import {
   intentSystemAgentBindingForTest,
 } from './helpers/intentResourceCatalogBinding'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 function barrier() {
   let release!: () => void
   const pending = new Promise<void>((resolve) => {
@@ -45,7 +46,10 @@ describeEachProvider('RFC-370 Intent configuration query', (harness) => {
       password: 'longEnoughPassword',
     })
     const actor = buildActor({ user, source: 'session' })
-    const identityAccess = createIdentityAccessRuntime({ db })
+    const identityAccess = createIdentityAccessRuntime({
+      runtimeTests: composeDisabledOwnerRuntimeTests(),
+      db,
+    })
     const http = new Hono()
     const injectActor: MiddlewareHandler = async (context, next) => {
       context.set('actor', actor)

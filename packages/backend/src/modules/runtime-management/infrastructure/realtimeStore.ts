@@ -14,13 +14,12 @@
 // ——合一之前这一对是「无对拍」的，那份对拍本身就是合一换来的。
 
 import { isTaskDefinitionHostId } from '@agent-workflow/shared'
-import { tablesOf } from '@/platform/persistence/sessionTables'
-import { eq } from 'drizzle-orm'
 import type { RealtimeTaskFactsPort, RealtimeResourceAclPort } from '../composition/required-ports'
 
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type {
   RealtimeAclResourceType,
+  RealtimeMemoryScopeRowsFactory,
   RealtimeResourceRow,
   RealtimeStore,
 } from '../application/ports/realtimeStore'
@@ -30,6 +29,8 @@ export class DrizzleRealtimeStore implements RealtimeStore {
     private readonly db: PersistenceDb,
     private readonly taskFacts: RealtimeTaskFactsPort,
     private readonly resources: RealtimeResourceAclPort,
+    /** RFC-666: memory's scope read (memory owns `memories`), bound to this store's handle. */
+    private readonly memoryScopes: RealtimeMemoryScopeRowsFactory,
   ) {}
 
   findTaskAudience(taskId: string, userId: string) {
@@ -45,13 +46,7 @@ export class DrizzleRealtimeStore implements RealtimeStore {
   }
 
   async findMemoryScope(memoryId: string) {
-    const { memories } = tablesOf(this.db)
-    const rows = await this.db
-      .select({ scopeType: memories.scopeType, scopeId: memories.scopeId })
-      .from(memories)
-      .where(eq(memories.id, memoryId))
-      .limit(1)
-    return rows[0] ?? null
+    return await this.memoryScopes(this.db).scope(memoryId)
   }
 
   listTaskEvents(taskId: string, since: number) {

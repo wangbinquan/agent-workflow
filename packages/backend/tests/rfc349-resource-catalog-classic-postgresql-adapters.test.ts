@@ -94,7 +94,9 @@ describe('RFC-349 classic resource-catalog PostgreSQL adapters', () => {
     expect(participant).toContain('export function createAgentMutationParticipant(')
     expect(participant).toContain('assertReferencesUsable({')
     expect(participant).toContain('assertDependencyGraph(')
-    expect(participant).toContain('readonly runtimes?: AgentRuntimeProfileLookup')
+    // RFC-666: the runtime lookup is required, bound to the participant's transaction (no in-module default).
+    expect(participant).toContain('readonly runtimeLookup: AgentRuntimeLookupFactory')
+    expect(participant).toContain('const runtimes = dependencies.runtimeLookup(transaction)')
     expect(agent).not.toMatch(/\bruntimes\b|assertReferencesUsable|assertDependencyGraph/)
     expect(source('src/modules/resource-catalog/composition/agentOperations.ts')).toContain(
       'runtimes: input.runtimeProfiles',

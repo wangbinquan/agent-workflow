@@ -19,6 +19,7 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { lifecycleFixture } from './helpers/daemonLifecycle'
 import { standaloneEventCenterSelections } from './helpers/eventCenter'
 
+import { createRuntimeAvailabilityLookup } from '@/modules/runtime-management/composition/runtimeProfileRows'
 test('authoring waits for initialize/ready; concurrent calls share initialization and rejection', async () => {
   let reads = 0
   const error = new Error('initialization failed')
@@ -103,6 +104,7 @@ describeEachProvider('RFC-379 fresh catalog boot regression', (harness) => {
     const templates = composeDigitalEmployeeAgentTemplateCatalogFor(
       harness.db,
       composeDigitalEmployeeAgentTemplateCatalogParticipant,
+      createRuntimeAvailabilityLookup,
     )
     const catalog = composeDigitalEmployeeBuiltinToolCatalog({
       templateHelpers: {

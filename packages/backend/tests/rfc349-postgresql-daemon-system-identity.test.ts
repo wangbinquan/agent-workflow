@@ -38,6 +38,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const DAEMON_SOURCE = resolve(import.meta.dir, '..', 'src', 'bootstrap', 'daemonApplication.ts')
 
 /** daemon 组合根当年手捏的那个投影，逐字段照抄。 */
@@ -60,7 +61,10 @@ let identityAccess: ReturnType<typeof createIdentityAccessRuntime>
 describeEachProvider('RFC-349 — PostgreSQL daemon 的系统身份', (harness) => {
   beforeEach(() => {
     db = harness.db
-    identityAccess = createIdentityAccessRuntime({ db })
+    identityAccess = createIdentityAccessRuntime({
+      runtimeTests: composeDisabledOwnerRuntimeTests(),
+      db,
+    })
   })
 
   test('正式 admit 出来的身份能穿过两种生产接线，账号事实与手捏常量一致', async () => {

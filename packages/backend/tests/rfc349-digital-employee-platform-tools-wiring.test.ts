@@ -23,6 +23,7 @@ import { composeDigitalEmployeeAgentTemplateCatalogFor } from '../src/modules/re
 import { developmentEmployeeTypePackage } from '../src/modules/development-automation/composition/employeeTypePackage'
 import { ensureDigitalEmployeeAgentTemplates } from '../src/modules/development-automation/application/digitalEmployeeAgentTemplates'
 
+import { createRuntimeAvailabilityLookup } from '@/modules/runtime-management/composition/runtimeProfileRows'
 const backendRoot = resolve(import.meta.dir, '..')
 
 describeEachProvider('RFC-349 digital employee platform tool wiring', (harness) => {
@@ -41,6 +42,7 @@ describeEachProvider('RFC-349 digital employee platform tool wiring', (harness) 
     const templates = composeDigitalEmployeeAgentTemplateCatalogFor(
       db,
       composeDigitalEmployeeAgentTemplateCatalogParticipant,
+      createRuntimeAvailabilityLookup,
     )
     await ensureDigitalEmployeeAgentTemplates(templates)
     const descriptor = JSON.parse(developmentEmployeeTypePackage.descriptorJson) as {

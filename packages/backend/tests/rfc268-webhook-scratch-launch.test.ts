@@ -40,6 +40,7 @@ import { createSqliteWebhookTaskExecutionParticipant } from './helpers/webhookTa
 import { createAgent, createWorkflow, createWorkgroup } from './helpers/model/resourceWrites'
 import { createTaskTriggerQueries } from '@/modules/task-execution/infrastructure/taskTriggerQueries'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const RUNTIME = 'rfc268-opencode'
 
 const AGENT_FIELDS = {
@@ -207,7 +208,7 @@ test('RFC-268 · workflow / agent / workgroup webhook fires create real empty sc
     })
     const identityDependencies = integrationTriggerWebhookAuthorityDependencies(
       db,
-      createIdentityAccessRuntime({ db }),
+      createIdentityAccessRuntime({ runtimeTests: composeDisabledOwnerRuntimeTests(), db }),
     )
     const taskExecutionRuntime = composeTaskExecutionTestRuntime(db)
     const dispatcher = createWebhookDispatcher({

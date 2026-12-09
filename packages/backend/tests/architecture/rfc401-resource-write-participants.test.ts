@@ -308,8 +308,8 @@ test('negative fixtures over the corpus: each way back is reported', () => {
     writeStackViolations(
       replace(INTENT_PORTS, (text) =>
         text.replace(
-          'const agents = createAgentMutationParticipant(transaction, { now })',
-          'const agents = createIntentAgentWriter(transaction, { now })',
+          'const agents = createAgentMutationParticipant(transaction, { runtimeLookup, now })',
+          'const agents = createIntentAgentWriter(transaction, { runtimeLookup, now })',
         ),
       ),
     ),

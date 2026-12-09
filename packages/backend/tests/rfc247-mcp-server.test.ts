@@ -47,6 +47,7 @@ import { createRuntime } from './helpers/runtimeRegistryApplication'
 import { runtimeRegistryPersistence } from './helpers/runtimeRegistryPersistence'
 import { createUser } from './helpers/userFixture'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 /** Keep this test independent of the operator's locally configured runtimes. */
 const TEST_RUNTIME = 'rfc247-test-opencode'
 
@@ -284,7 +285,7 @@ describeEachProviderHttpApplication(
     test('the trusted MCP authority clears purpose and NOTHING else', async () => {
       const h = await harness(scope)
       const actor = tokenActor(h, ['agents:create'])
-      const identityAccess = composeIdentityAccess(h.db)
+      const identityAccess = composeIdentityAccess(h.db, composeDisabledOwnerRuntimeTests())
       const identity = await admitTestDirectAuthority(identityAccess.directAuthority, {
         userId: actor.user.id,
         source: 'pat',

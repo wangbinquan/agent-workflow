@@ -64,6 +64,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { taskFixture, workflowFixture } from './helpers/model'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = 'packages/backend/src/'
 const MODULES = `${SRC}modules/`
@@ -813,7 +814,7 @@ describeEachProvider('RFC-659 — the owner reads do what the removed statements
     await seedUser(db, 'u-mem-granted', 'active')
     await grant(db, 'u-mem-granted', 'resource-acl:bypass')
     await seedUser(db, 'u-mem-plain', 'active')
-    const contexts = composeIdentityAccess(db).contexts
+    const contexts = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests()).contexts
     const inTransaction = await transactionHandleIsRoot(db)
     const spy = spyFactory()
     const catalog = composeMemoryCatalogOperations({

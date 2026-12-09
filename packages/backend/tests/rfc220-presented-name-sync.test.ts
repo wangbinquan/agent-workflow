@@ -26,8 +26,9 @@ import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { randomBytes } from 'node:crypto'
 import { createTestOidcProviders } from './helpers/auth/oidcProviders'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 function identityAccessFixture(db: DbClient) {
-  return createIdentityAccessRuntime({ db })
+  return createIdentityAccessRuntime({ runtimeTests: composeDisabledOwnerRuntimeTests(), db })
 }
 
 function createIdentity(db: DbClient, args: Parameters<typeof createIdentityService>[1]) {

@@ -47,6 +47,8 @@ import { createAccountDirectoryReads } from '@/modules/identity-access/infrastru
 import { HTTP_STATUS_BY_CATEGORY } from '@/platform/http/errorStatus'
 import type { AppErrorCategory } from '@/platform/errors/errorCategory'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
+import { createRuntimeAvailabilityLookup } from '@/modules/runtime-management/composition/runtimeProfileRows'
 const OWNER = 'rfc401-owner'
 const OTHER = 'rfc401-other'
 const utf8 = (value: string): Uint8Array => new TextEncoder().encode(value)
@@ -197,6 +199,7 @@ describeEachProvider('RFC-401 A1 agent error matrix', (harness) => {
   // ── 普通编辑 ───────────────────────────────────────────────────────────────
   function repository() {
     return createAgentRepository({
+      runtimes: createRuntimeAvailabilityLookup(db),
       db,
       semantics: createAgentPersistenceSemantics({
         db,
@@ -313,6 +316,7 @@ describeEachProvider('RFC-401 A1 agent error matrix', (harness) => {
       .where(eq(intentSessions.id, sessionId))
     const { authority: requestAuthority } = composeIdentityAccess(
       db,
+      composeDisabledOwnerRuntimeTests(),
     ).contexts.fromAuthenticatedPrincipal({ userId: OWNER, source: 'session' }, 'http')
     return composeIntentApplyOperations({
       ...composeStandaloneIntentApply({

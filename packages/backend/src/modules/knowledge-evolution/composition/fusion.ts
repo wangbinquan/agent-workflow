@@ -12,6 +12,7 @@ import type { MemoryCatalogOperations } from '../../memory/public/operations'
 import type { FusionEngineTaskOperations } from '../application/ports/fusionEngineTasks'
 import type { FusionOperations } from '../application/ports/fusionOperations'
 import type { FusionPersistence } from '../application/ports/fusionPersistence'
+import type { FusionSkillRowsFactory } from '../application/ports/fusionSkillRows'
 
 interface FusionCompositionDependencies {
   readonly appHome: string
@@ -23,6 +24,8 @@ interface FusionCompositionDependencies {
 export interface FusionParticipants {
   /** RFC-568: Resource Catalog's workflow read factory (the built-in fusion workflow's summary). */
   readonly createWorkflowExecutionQueries: FusionWorkflowQueriesFactory
+  /** RFC-666: Resource Catalog's skill rows (target skill, grant, recorded versions). */
+  readonly createSkillRows: FusionSkillRowsFactory
   readonly memoryMembership: FusionMemoryMembership
   readonly skillVersionCommit: FusionSkillVersionCommit
   /** Restore-only recovery does not seed catalog resources. */
@@ -43,7 +46,7 @@ export interface FusionParticipants {
 function persistenceOf(
   input: { readonly db: PersistenceDb } & Pick<
     FusionParticipants,
-    'memoryMembership' | 'resourceSeed' | 'createWorkflowExecutionQueries'
+    'memoryMembership' | 'resourceSeed' | 'createWorkflowExecutionQueries' | 'createSkillRows'
   >,
   skillTrees: FusionSkillTrees,
 ): FusionPersistence {
@@ -52,6 +55,7 @@ function persistenceOf(
   return createFusionPersistence({
     db: input.db,
     createWorkflowExecutionQueries: input.createWorkflowExecutionQueries,
+    createSkillRows: input.createSkillRows,
     memoryMembership,
     skillVersionCommit: skillTrees,
     ...(input.resourceSeed === undefined

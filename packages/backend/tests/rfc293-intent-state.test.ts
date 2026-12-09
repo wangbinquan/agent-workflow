@@ -54,6 +54,8 @@ import { runtimeRegistryPersistence } from './helpers/runtimeRegistryPersistence
 import { createAgent } from './helpers/model/resourceWrites'
 import { createAgentExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
+import { createRuntimeProfileRows } from '@/modules/runtime-management/composition/runtimeProfileRows'
 let db: PersistenceDb
 let actor: Actor
 let persistence: IntentPersistence
@@ -73,6 +75,7 @@ describe('RFC-293 native compatibility', () => {
 async function setupIntentFixture(selectedDb: PersistenceDb) {
   db = selectedDb
   persistence = composeIntentPersistence({
+    createRuntimeRows: createRuntimeProfileRows,
     db,
     createAgentExecutionQueries,
     contextAuthorization: composeIntentContextResourceAuthorizationFactory(),
@@ -556,7 +559,9 @@ describeEachProvider('RFC-293 Intent working state', (harness) => {
       await resumeQueuedIntentWorkingSets({
         persistence,
         events: { publish: () => {} },
-        ownerAdmission: composeDurableWorkOwnerAdmission(createIdentityAccessRuntime({ db })),
+        ownerAdmission: composeDurableWorkOwnerAdmission(
+          createIdentityAccessRuntime({ runtimeTests: composeDisabledOwnerRuntimeTests(), db }),
+        ),
         appHome: '/tmp',
         configSnapshot: DEFAULT_CONFIG,
         runtimeResolver: composeIntentTurnRuntimeResolver(persistence),

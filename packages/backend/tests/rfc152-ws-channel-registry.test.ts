@@ -68,6 +68,7 @@ import {
 } from './helpers/realtimeRuntime'
 import { createWebSocketConnections } from '@/platform/websocket/connections'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 // RFC-222: build a REALISTIC actor (permissions resolved from the role
 // baseline) — the memory-distill-jobs gate is now a double-check (identity AND
 // memory:approve), so an empty permission set no longer reflects a real admin.
@@ -320,7 +321,7 @@ describe('RFC-152 — WS_CHANNELS exhaustion lock', () => {
 
 describe('RFC-152 — upgrade gates', () => {
   const db = createInMemoryDb()
-  const identityAccess = composeIdentityAccess(db)
+  const identityAccess = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests())
   const table = testChannelTable(composeTestSqliteRealtimeRuntime({ db, identityAccess }).channels)
   // RFC-650: the gate closes over the table's channel access; the platform runs the connection's declaration.
   const gateOf = (
@@ -420,7 +421,7 @@ describe('RFC-152 — gatedSubscribe pipeline (ACL-bypass shortcut → frameGate
   }
 
   const db = createInMemoryDb()
-  const identityAccess = composeIdentityAccess(db)
+  const identityAccess = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests())
   const table = testChannelTable(composeTestSqliteRealtimeRuntime({ db, identityAccess }).channels)
   db.$client.exec(`
     INSERT INTO users (

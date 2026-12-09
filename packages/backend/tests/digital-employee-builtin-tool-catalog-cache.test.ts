@@ -14,6 +14,7 @@ import {
 } from '@/modules/development-automation/domain/legacyDigitalEmployeeAgentTemplates'
 import { describeEachProvider } from './helpers/eachProvider'
 
+import { createRuntimeAvailabilityLookup } from '@/modules/runtime-management/composition/runtimeProfileRows'
 describeEachProvider('digital employee builtin tool catalog boot snapshot', (harness) => {
   test('repeated catalog reads do not issue SQLite selects after composition', async () => {
     const db = harness.db
@@ -21,6 +22,7 @@ describeEachProvider('digital employee builtin tool catalog boot snapshot', (har
       composeDigitalEmployeeAgentTemplateCatalogFor(
         db,
         composeDigitalEmployeeAgentTemplateCatalogParticipant,
+        createRuntimeAvailabilityLookup,
       ),
     )
 
@@ -41,6 +43,7 @@ describeEachProvider('digital employee builtin tool catalog boot snapshot', (har
     const agentTemplates = composeDigitalEmployeeAgentTemplateCatalogFor(
       countedDb,
       composeDigitalEmployeeAgentTemplateCatalogParticipant,
+      createRuntimeAvailabilityLookup,
     )
     const catalog = await composeDigitalEmployeeBuiltinToolCatalog({
       templateHelpers: {

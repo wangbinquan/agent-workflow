@@ -39,6 +39,7 @@ import { createWebSocketConnections } from '@/platform/websocket/connections'
 import type { WsConnectionData } from '@/platform/websocket/registry'
 import { buildWebSocketAdapter } from '@/platform/websocket/server'
 
+import { createMemoryScopeRows } from '@/modules/memory/composition/memoryScopeRows'
 // RFC-359 AC-6：`sqlRows` / `postgresqlFixture`（回放罐头行的假池）随本波删除——
 // 唯一的消费者是那条断言 SQL 文本的 store 用例，它已经合进双引擎、跑真库了。
 
@@ -338,6 +339,7 @@ describe('RFC-349 WebSocket provider boundary', () => {
         harness.db,
         composeRealtimeTaskFacts(harness.db),
         composeRealtimeResourceAcl(harness.db),
+        createMemoryScopeRows,
       )
 
       expect(await store.findTaskAudience('realtime-task', 'realtime-member')).toEqual({
@@ -366,6 +368,7 @@ describe('RFC-349 WebSocket provider boundary', () => {
           harness.db,
           composeRealtimeTaskFacts(harness.db),
           composeRealtimeResourceAcl(harness.db),
+          createMemoryScopeRows,
         ),
         {
           resourceVisibility: { canViewResource: async () => false },

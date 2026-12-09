@@ -55,6 +55,7 @@ import { createFileWorkspaceUploadContentFactory } from '@/modules/source-contro
 import { createTestDb } from './helpers/testDatabase'
 import { TEST_MEMBER_ADMISSION } from './helpers/memberAdmission'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 let sharedRepoRoot = ''
 let sharedBareRepo = ''
 
@@ -168,7 +169,10 @@ function registerAdmissionSuite(
     const home = realpathSync(mkdtempSync(join(tmpdir(), 'rfc363-task-admission-')))
     try {
       const appHome = join(home, 'app')
-      const identityAccess = createIdentityAccessRuntime({ db: env.db })
+      const identityAccess = createIdentityAccessRuntime({
+        runtimeTests: composeDisabledOwnerRuntimeTests(),
+        db: env.db,
+      })
       const identity = await admitDaemonIdentity(identityAccess)
       if (identity === null) throw new Error('daemon identity missing')
       const actor = actorOfDirectAuthority(identity)

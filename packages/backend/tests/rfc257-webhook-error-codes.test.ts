@@ -25,6 +25,7 @@ import { createUser } from './helpers/userFixture'
 import { createSession } from './helpers/auth/sessionStore'
 import type { WebhookDispatcher } from '../src/modules/integration/application/ports/webhookDispatcher'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const openTestApplication = registerProviderHttpApplicationLifetime()
 
 const box = createSecretBoxFromKey(Buffer.alloc(32, 11))
@@ -315,7 +316,7 @@ describeEachProviderHttpApplication('RFC-257 · 触发器面错误码', SCOPE_OP
 
     expect((await edit('still-denied')).status).toBe(404)
 
-    const identityAccess = composeIdentityAccess(h.db)
+    const identityAccess = composeIdentityAccess(h.db, composeDisabledOwnerRuntimeTests())
     const context = identityAccess.contexts.fromAuthenticatedPrincipal(
       { userId: SYSTEM_USER_ID, source: 'cli' },
       'cli',

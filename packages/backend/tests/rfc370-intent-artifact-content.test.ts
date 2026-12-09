@@ -51,8 +51,10 @@ import {
 import {
   composeLegacyIntentSkillArtifactCompat,
   createSkillContentLocationQuery,
+  createPluginCachedPathReads,
 } from '@/modules/resource-catalog/composition/intentApply'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const ownerId = 'intent-storage-owner'
 const hash = 'a'.repeat(64)
 const actor = buildActor({
@@ -81,10 +83,10 @@ describeEachProvider('RFC-370 selected Intent artifact content', (harness) => {
     const { users, intentSessions, intentDrafts } = tablesOf(harness.db)
     const { skills, skillVersions, intentApplyJournal } = tablesOf(harness.db)
     await insertOne(harness.db, users, { ...actor.user, createdAt: 1, updatedAt: 1 })
-    const authority = composeIdentityAccess(harness.db).contexts.fromAuthenticatedPrincipal(
-      { userId: ownerId, source: 'session' },
-      'http',
-    ).authority
+    const authority = composeIdentityAccess(
+      harness.db,
+      composeDisabledOwnerRuntimeTests(),
+    ).contexts.fromAuthenticatedPrincipal({ userId: ownerId, source: 'session' }, 'http').authority
     const sessionId = ulid(),
       draftId = ulid(),
       existingSkillId = ulid()
@@ -653,6 +655,7 @@ describeEachProvider('RFC-370 selected Intent artifact content', (harness) => {
     }
     const publications: unknown[] = []
     const lifecycle = composeIntentApplyArtifactLifecycle({
+      pluginCachedPaths: createPluginCachedPathReads(harness.db),
       db: harness.db,
       appHome: f.appHome,
       content: content({
@@ -714,6 +717,7 @@ describeEachProvider('RFC-370 selected Intent artifact content', (harness) => {
     }
     const discarded: unknown[] = []
     const lifecycle = composeIntentApplyArtifactLifecycle({
+      pluginCachedPaths: createPluginCachedPathReads(harness.db),
       db: harness.db,
       appHome: f.appHome,
       content: content({

@@ -247,7 +247,9 @@ export async function createAgent(
   const id = opts.id ?? ulid()
   await opts.beforeWriteTransaction?.()
   return await runResourceCatalogTransaction(db, (transaction) =>
-    createAgentMutationParticipant(transaction, { runtimes: runtimeProfiles(db) }).create(
+    createAgentMutationParticipant(transaction, {
+      runtimeLookup: () => runtimeProfiles(db),
+    }).create(
       opts.builtin === true
         ? { kind: 'system', userId: ownerUserId }
         : { kind: 'actor', actor: opts.actor ?? adminActor(ownerUserId) },
@@ -290,7 +292,9 @@ export async function updateAgent(
     })
   } else {
     await runResourceCatalogTransaction(db, (transaction) =>
-      createAgentMutationParticipant(transaction, { runtimes: runtimeProfiles(db) }).update(
+      createAgentMutationParticipant(transaction, {
+        runtimeLookup: () => runtimeProfiles(db),
+      }).update(
         { kind: 'system', userId: current.ownerUserId ?? FIXTURE_OWNER },
         { id, fence: expected, patch: () => canonical },
       ),

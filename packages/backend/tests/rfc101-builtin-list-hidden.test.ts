@@ -50,6 +50,7 @@ import type { Agent, Workflow } from '@agent-workflow/shared'
 import { TEST_SQLITE_FUSION_PARTICIPANTS } from './helpers/fusionParticipants'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 
+import { createFusionSkillRows } from '@/modules/resource-catalog/composition/fusionSkillRows'
 const TOKEN = 'a'.repeat(64) // 64-char hex → resolves to the __system__ admin actor
 
 async function buildApp(
@@ -70,6 +71,7 @@ async function api(app: Hono, path: string, init?: RequestInit): Promise<Respons
 
 function fusionPersistence(db: PersistenceDb) {
   return composeSqliteFusionPersistence({
+    createSkillRows: createFusionSkillRows,
     db,
     createWorkflowExecutionQueries,
     appHome: '/tmp',

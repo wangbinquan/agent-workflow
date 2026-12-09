@@ -47,6 +47,7 @@ import { describeEachProvider, type ProviderHarness } from './helpers/eachProvid
 import { composeStandaloneIntentApply } from './helpers/intentApply'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const OWNER = 'user_rfc359_w41_owner'
 
 const actor: Actor = {
@@ -136,10 +137,10 @@ async function installDraft(
 }
 
 async function applyDraft(sessionId: string, draft: { draftRevision: number; draftHash: string }) {
-  const { authority } = composeIdentityAccess(db).contexts.fromAuthenticatedPrincipal(
-    { userId: OWNER, source: 'session' },
-    'http',
-  )
+  const { authority } = composeIdentityAccess(
+    db,
+    composeDisabledOwnerRuntimeTests(),
+  ).contexts.fromAuthenticatedPrincipal({ userId: OWNER, source: 'session' }, 'http')
   return await composeIntentApplyOperations({
     ...composeStandaloneIntentApply({
       db: db,

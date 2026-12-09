@@ -249,12 +249,12 @@ describe('RFC-523 ③ 显式构造用的是此前回落的同一组工厂', () =
     const source = text(DAEMON_INTENT)
     expect(callArguments(DAEMON_INTENT, source, 'composeIntentApplyArtifactLifecycle')).toEqual([
       [
-        '{db,appHome,content:input.adapters.intentArtifacts.artifactContent,legacySkillArtifacts:composeLegacyIntentSkillArtifactCompat(db),skillContentLocations:createSkillContentLocationQuery(db)}',
+        '{db,appHome,content:input.adapters.intentArtifacts.artifactContent,legacySkillArtifacts:composeLegacyIntentSkillArtifactCompat(db),skillContentLocations:createSkillContentLocationQuery(db),pluginCachedPaths:createPluginCachedPathReads(db)}',
       ],
     ])
     expect(callArguments(DAEMON_INTENT, source, 'composeIntentApplyResourceBinding')).toEqual([
       [
-        '{db,accounts:input.accounts,mcpLifecycle:createMcpTransactionLifecycle(),pluginArtifacts:input.adapters.intentArtifacts.pluginArtifacts,skillArtifacts:input.adapters.intentArtifacts.skillArtifacts,aclIdentities:resources.resourceCatalog.persistence.identities}',
+        '{db,accounts:input.accounts,runtimeLookup:createRuntimeAvailabilityLookup,mcpLifecycle:createMcpTransactionLifecycle(),pluginArtifacts:input.adapters.intentArtifacts.pluginArtifacts,skillArtifacts:input.adapters.intentArtifacts.skillArtifacts,aclIdentities:resources.resourceCatalog.persistence.identities}',
       ],
     ])
   })
@@ -267,7 +267,7 @@ describe('RFC-523 ③ 显式构造用的是此前回落的同一组工厂', () =
     const lifecycle = callArguments(WORKER, source, 'composeIntentApplyArtifactLifecycle')
     expect(lifecycle).toEqual([
       [
-        '{db:client,appHome,pluginsDir:intentPluginsDir,content:effects.intentArtifactContent,legacySkillArtifacts:composeLegacyIntentSkillArtifactCompat(client),skillContentLocations:createSkillContentLocationQuery(client)}',
+        '{db:client,appHome,pluginsDir:intentPluginsDir,content:effects.intentArtifactContent,legacySkillArtifacts:composeLegacyIntentSkillArtifactCompat(client),skillContentLocations:createSkillContentLocationQuery(client),pluginCachedPaths:createPluginCachedPathReads(client)}',
       ],
     ])
     const compact = source.replace(/\s+/g, '')

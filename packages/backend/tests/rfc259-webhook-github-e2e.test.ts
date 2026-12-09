@@ -38,6 +38,7 @@ import { codeHostEventCatalogJson } from '../src/modules/integration/public/even
 import { mountWebhookIngressRoutes } from '../src/modules/integration/inbound/http/webhookIngressRoutes'
 import { createTaskTriggerQueries } from '@/modules/task-execution/infrastructure/taskTriggerQueries'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const box = createSecretBoxFromKey(Buffer.alloc(32, 4))
 const SECRET = 'gh-e2e-secret'
 
@@ -102,7 +103,10 @@ async function seedFixture(providerHarness: ProviderHarness) {
       scheduledTaskRuntime(db).operations,
       createTaskTriggerQueries(db),
     ),
-    ...integrationTriggerWebhookAuthorityDependencies(db, createIdentityAccessRuntime({ db })),
+    ...integrationTriggerWebhookAuthorityDependencies(
+      db,
+      createIdentityAccessRuntime({ runtimeTests: composeDisabledOwnerRuntimeTests(), db }),
+    ),
     getDefaultRuntime: async () => null,
     launch: async (actor, rendered, invoker) => {
       if (invoker.type !== 'event') throw new Error('bad invoker')

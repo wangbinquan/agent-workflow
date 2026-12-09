@@ -21,6 +21,7 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { composeTestProviderRealtimeRuntime } from './helpers/realtimeRuntime'
 import { createWorkgroup, saveWorkgroup } from './helpers/model/resourceWrites'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 function actor(id: string, role: 'admin' | 'user' = 'user'): Actor {
   return buildActor({
     user: { id, username: id, displayName: id, role, status: 'active' },
@@ -148,7 +149,10 @@ describeEachProvider('RFC-225 workgroup WS frame gate', (harness) => {
       addedBy: 'alice',
       addedAt: Date.now(),
     })
-    const identityAccess = createIdentityAccessRuntime({ db })
+    const identityAccess = createIdentityAccessRuntime({
+      runtimeTests: composeDisabledOwnerRuntimeTests(),
+      db,
+    })
     const channels = composeTestProviderRealtimeRuntime({
       binding: harness.applicationBinding,
       neutralDb: db,
@@ -198,7 +202,10 @@ describeEachProvider('RFC-225 workgroup WS frame gate', (harness) => {
       version: 1,
     })
     await db.delete(workgroups).where(eq(workgroups.id, workgroupId))
-    const identityAccess = createIdentityAccessRuntime({ db })
+    const identityAccess = createIdentityAccessRuntime({
+      runtimeTests: composeDisabledOwnerRuntimeTests(),
+      db,
+    })
     const channels = composeTestProviderRealtimeRuntime({
       binding: harness.applicationBinding,
       neutralDb: db,

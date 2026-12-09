@@ -30,6 +30,7 @@ import {
 } from './helpers/model'
 import { readStoredClarifyNavRows, readStoredClarifyRoundRows } from './helpers/model/storedRows'
 
+import { createMemoryScopeRows } from '@/modules/memory/composition/memoryScopeRows'
 async function seedTask(db: PersistenceDb, extra: Partial<TaskFixtureSpec> = {}) {
   const id = ulid()
   await taskFixture(db, {
@@ -125,12 +126,17 @@ describeEachProvider('RFC-395 II-b O2 owner adapters', (harness) => {
 
   test('realtime host workflow short-circuit does not call the resource adapter', async () => {
     let calls = 0
-    const store = new DrizzleRealtimeStore(harness.db, composeRealtimeTaskFacts(harness.db), {
-      async find() {
-        calls++
-        return null
+    const store = new DrizzleRealtimeStore(
+      harness.db,
+      composeRealtimeTaskFacts(harness.db),
+      {
+        async find() {
+          calls++
+          return null
+        },
       },
-    })
+      createMemoryScopeRows,
+    )
     // The host prefix remains owned by the existing shared predicate.
     const { TASK_DEFINITION_HOSTS } = await import('@agent-workflow/shared')
     expect(await store.findResource('workflow', TASK_DEFINITION_HOSTS.agent.id)).toBeNull()

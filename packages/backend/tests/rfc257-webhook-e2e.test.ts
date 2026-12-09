@@ -53,6 +53,7 @@ import { codeHostEventTypeRef } from '@/modules/integration/application/codeHost
 import type { MrTerminalControl } from '@/modules/integration/application/ports/mrTerminalControl'
 import { createTaskTriggerQueries } from '@/modules/task-execution/infrastructure/taskTriggerQueries'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const box = createSecretBoxFromKey(Buffer.alloc(32, 3))
 const SECRET = 'e2e-secret'
 
@@ -144,7 +145,10 @@ async function seedFixture(providerHarness: ProviderHarness) {
       scheduledTaskRuntime(db).operations,
       createTaskTriggerQueries(db),
     ),
-    ...integrationTriggerWebhookAuthorityDependencies(db, createIdentityAccessRuntime({ db })),
+    ...integrationTriggerWebhookAuthorityDependencies(
+      db,
+      createIdentityAccessRuntime({ runtimeTests: composeDisabledOwnerRuntimeTests(), db }),
+    ),
     getDefaultRuntime: async () => null,
     terminalControl,
     launch: async (actor, rendered, invoker) => {

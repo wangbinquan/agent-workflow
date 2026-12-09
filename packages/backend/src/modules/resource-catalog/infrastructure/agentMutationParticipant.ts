@@ -46,7 +46,7 @@ import { PLUGIN_DISABLED_ERROR_CODE } from '../domain/disabledResourcePolicy'
 import {
   assertAgentRuntime,
   assertBranchPortsDeclared,
-  transactionRuntimeLookup,
+  type AgentRuntimeLookupFactory,
   type AgentRuntimeProfileLookup,
 } from './agentBranchPorts'
 import { createAgentDependencyReadPort } from './agentDependencyRead'
@@ -64,7 +64,7 @@ import {
 import type { ResourceCatalogTransaction } from './resourceCatalogTransaction'
 import { grantedResourceIdsFor } from './resourceVisibility'
 
-export type { AgentRuntimeProfileLookup } from './agentBranchPorts'
+export type { AgentRuntimeLookupFactory, AgentRuntimeProfileLookup } from './agentBranchPorts'
 
 interface NamedAclRow {
   readonly id: string
@@ -326,8 +326,11 @@ function ownerRow(
 }
 
 export interface AgentMutationParticipantDependencies {
-  /** runtime 查询；缺省读调用方事务里的 `runtimes` 表。普通 CRUD 注入 runtime registry 查询（同一张表）。 */
-  readonly runtimes?: AgentRuntimeProfileLookup
+  /**
+   * runtime 查询，按本参与者的事务绑定。RFC-666：必填——事务内那份读归 runtime-management，bootstrap 交入它的
+   * `createRuntimeAvailabilityLookup`；普通 CRUD 交 runtime registry 查询（同一张表，不绑事务）。
+   */
+  readonly runtimeLookup: AgentRuntimeLookupFactory
   readonly now?: () => number
 }
 
@@ -337,9 +340,9 @@ export type AgentMutationParticipantFactory = (
 
 export function createAgentMutationParticipant(
   transaction: ResourceCatalogTransaction,
-  dependencies: AgentMutationParticipantDependencies = {},
+  dependencies: AgentMutationParticipantDependencies,
 ): AgentMutationParticipant {
-  const runtimes = dependencies.runtimes ?? transactionRuntimeLookup(transaction)
+  const runtimes = dependencies.runtimeLookup(transaction)
   const now = dependencies.now ?? Date.now
   return Object.freeze<AgentMutationParticipant>({
     async create(owner, input) {

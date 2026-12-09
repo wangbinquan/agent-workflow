@@ -89,6 +89,7 @@ import { workflowNameExpression } from '@/modules/resource-catalog/infrastructur
 import { createTestAuthRuntime } from './auth/authRuntime'
 import { TEST_MEMBER_ADMISSION } from './memberAdmission'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 export interface ProductionPerformanceApplicationInput {
   readonly db: PersistenceDb
   readonly appHome: string
@@ -108,7 +109,10 @@ export async function createProductionPerformanceApplication(
   const session = databaseSessionFor(db)
   const sourceWriteWindow = ALWAYS_WRITABLE_DATABASE_SOURCE
   const authRuntime = createTestAuthRuntime({ db, sourceWriteWindow })
-  const identityAccess = createIdentityAccessRuntime({ db })
+  const identityAccess = createIdentityAccessRuntime({
+    runtimeTests: composeDisabledOwnerRuntimeTests(),
+    db,
+  })
   const core: AppHttpProviderCore = {
     provider: session.engine.provider,
     authRuntime,

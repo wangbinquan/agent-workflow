@@ -18,6 +18,7 @@ import { buildPackagePreviewFromReadPort } from '../../src/modules/resource-cata
 import { standaloneResourcePackageProviderSelections } from './resourceCatalog'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
+import { createRuntimeAvailabilityLookup } from '@/modules/runtime-management/composition/runtimeProfileRows'
 type ClosureParameters = Parameters<typeof walkExportClosureFromReadPort>
 type PreviewParameters = Parameters<typeof buildPackagePreviewFromReadPort>
 type ExportParameters = Parameters<typeof exportResourcePackageFromReadPort>
@@ -41,6 +42,7 @@ export function composeSqliteResourcePackageCatalogForTest(input: {
 }) {
   const actor = input.actor
   const provider = composePostgresqlResourcePackageProvider({
+    runtimeLookup: createRuntimeAvailabilityLookup,
     accounts: createAccountDirectoryReads,
     db: input.db,
     appHome: input.appHome,

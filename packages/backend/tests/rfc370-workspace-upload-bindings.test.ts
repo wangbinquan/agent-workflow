@@ -35,6 +35,7 @@ import {
 } from './helpers/workspaceUploadContent'
 import { TEST_MEMBER_ADMISSION } from './helpers/memberAdmission'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 function plan(workspaceRef = 'opaque:prepared'): UploadPlan {
   return {
     worktreePath: workspaceRef,
@@ -197,7 +198,10 @@ describeEachProvider('RFC-370 selected upload journal and launch bindings', (har
       entered = held<void>(),
       release = held<void>()
     try {
-      const identityAccess = createIdentityAccessRuntime({ db: harness.db }),
+      const identityAccess = createIdentityAccessRuntime({
+          runtimeTests: composeDisabledOwnerRuntimeTests(),
+          db: harness.db,
+        }),
         identity = await admitDaemonIdentity(identityAccess)
       if (identity === null) throw new Error('fixture identity missing')
       const actor = actorOfDirectAuthority(identity),

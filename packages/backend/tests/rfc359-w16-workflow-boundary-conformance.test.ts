@@ -29,6 +29,7 @@ import { admitTestDirectAuthority } from './helpers/identityAccessAuthority'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 import { httpStatusOf } from '@/platform/http/errorStatus'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const T0 = 1_700_000_000_000
 const OWNER = '01AAAAAAAAAAAAAAAAAAAAAA01'
 const W1 = '01AAAAAAAAAAAAAAAAAAAAAA11'
@@ -157,7 +158,8 @@ async function owner(db: PersistenceDb) {
     updatedAt: T0,
   })
   const identity = await admitTestDirectAuthority(
-    createIdentityAccessRuntime({ db }).directAuthority,
+    createIdentityAccessRuntime({ runtimeTests: composeDisabledOwnerRuntimeTests(), db })
+      .directAuthority,
     { source: 'session', userId: OWNER },
   )
   if (identity === null) throw new Error('workflow boundary fixture actor unavailable')

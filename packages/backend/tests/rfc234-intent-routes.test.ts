@@ -28,6 +28,7 @@ import type {
   SystemAgentRunResult,
 } from '@/modules/task-execution/infrastructure/local/nativeSystemAgentRun'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const DAEMON_TOKEN = 'a'.repeat(64)
 
 // RFC-359 AC-6 —— 原来是**模块级** beforeEach/afterEach（对整文件生效，混两种引擎必错，
@@ -465,7 +466,7 @@ describeEachProviderHttpApplication('intent session routes', SCOPE_OPTIONS, (sco
     const asManager = await req(managerToken, `/api/intent-sessions/${session.id}`)
     expect(asManager.status).toBe(404)
 
-    const identityAccess = composeIdentityAccess(db)
+    const identityAccess = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests())
     const context = identityAccess.contexts.fromAuthenticatedPrincipal(
       { userId: SYSTEM_USER_ID, source: 'cli' },
       'cli',

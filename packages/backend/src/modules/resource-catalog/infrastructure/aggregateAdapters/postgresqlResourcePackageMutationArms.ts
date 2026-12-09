@@ -49,7 +49,10 @@ import type {
   PostgresqlResourcePackageTransactionReader,
 } from './postgresqlResourcePackageMutationParticipants'
 import type { AgentMutationBatch } from '../../application/ports/agentMutation'
-import { createAgentMutationParticipant } from '../agentMutationParticipant'
+import {
+  createAgentMutationParticipant,
+  type AgentRuntimeLookupFactory,
+} from '../agentMutationParticipant'
 import { createSkillMutationParticipant } from '../skillMutationParticipant'
 import { createMcpMutationParticipant } from '../mcpMutationParticipant'
 import { createPluginMutationParticipant } from '../pluginMutationParticipant'
@@ -395,9 +398,16 @@ function receipt<K extends ResourcePackageMutationReceipt['resourceType']>(
 }
 
 export async function commitPostgresqlAgentPackageMutation(
-  input: MutationArmInput<AgentPackageMutation> & { readonly batch: AgentMutationBatch },
+  input: MutationArmInput<AgentPackageMutation> & {
+    readonly batch: AgentMutationBatch
+    /** RFC-666: Runtime Management's in-transaction runtime lookup (bootstrap hands it over). */
+    readonly runtimeLookup: AgentRuntimeLookupFactory
+  },
 ): Promise<ResourcePackageMutationReceipt<'agent'>> {
-  const agents = createAgentMutationParticipant(input.transaction, { now: input.now })
+  const agents = createAgentMutationParticipant(input.transaction, {
+    runtimeLookup: input.runtimeLookup,
+    now: input.now,
+  })
   const owner = Object.freeze({ kind: 'actor' as const, actor: input.context.actor })
   const mutation = input.mutation
   if (mutation.kind === 'agent-create') {

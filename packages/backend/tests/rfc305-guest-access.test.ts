@@ -18,6 +18,7 @@ import { composeIdentityAccess } from '../src/modules/identity-access/compositio
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
 import { createUser } from './helpers/userFixture'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const DAEMON_TOKEN = '7'.repeat(64)
 
 async function request(
@@ -118,7 +119,7 @@ describeEachProviderHttpApplication(
       ).toBe(403)
       expect((await request(app, session.token, '/api/cached-repos')).status).toBe(403)
 
-      const identity = composeIdentityAccess(db)
+      const identity = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests())
       const context = identity.contexts.fromAuthenticatedPrincipal(
         { userId: admin.id, source: 'session' },
         'http',

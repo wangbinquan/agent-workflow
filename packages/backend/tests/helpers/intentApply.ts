@@ -32,6 +32,8 @@ import type { PersistenceDb, PersistenceTx } from '../../src/platform/persistenc
 import type { Logger } from '../../src/platform/logging/logger'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
+import { createRuntimeAvailabilityLookup } from '@/modules/runtime-management/composition/runtimeProfileRows'
+import { createPluginCachedPathReads } from '@/modules/resource-catalog/composition/intentApply'
 /** The artifact lifecycle the compositions used to build (plugins under `appHome/plugins` unless a test names the directory). */
 export function composeStandaloneIntentArtifacts(input: {
   readonly db: PersistenceDb
@@ -42,6 +44,7 @@ export function composeStandaloneIntentArtifacts(input: {
 }) {
   const pluginsDir = input.pluginsDir ?? join(input.appHome, 'plugins')
   return composeIntentApplyArtifactLifecycle({
+    pluginCachedPaths: createPluginCachedPathReads(input.db),
     db: input.db,
     appHome: input.appHome,
     pluginsDir,
@@ -73,6 +76,7 @@ export function composeStandaloneIntentApply(input: {
   const pluginsDir = join(input.appHome, 'plugins')
   return {
     resources: composeIntentApplyResourceBinding({
+      runtimeLookup: createRuntimeAvailabilityLookup,
       accounts: createAccountDirectoryReads,
       db: input.db,
       mcpLifecycle: createMcpTransactionLifecycle(),

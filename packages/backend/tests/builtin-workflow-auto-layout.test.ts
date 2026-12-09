@@ -33,6 +33,7 @@ import { buildWorkgroupHostSnapshot } from '@/modules/task-execution/domain/work
 import { TEST_FUSION_PARTICIPANTS } from './helpers/fusionParticipants'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 
+import { createFusionSkillRows } from '@/modules/resource-catalog/composition/fusionSkillRows'
 function withoutGeometry(definition: WorkflowDefinition): unknown {
   return {
     ...definition,
@@ -187,6 +188,7 @@ describeEachProvider('built-in workflow automatic layout', (harness) => {
   test('the persisted built-in seeder lays out new rows and repairs legacy geometry once', async () => {
     const db = harness.db
     const fusion = composeFusionPersistenceFor({
+      createSkillRows: createFusionSkillRows,
       db,
       createWorkflowExecutionQueries,
       appHome: '/tmp',

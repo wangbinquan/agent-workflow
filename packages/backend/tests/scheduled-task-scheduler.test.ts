@@ -26,6 +26,7 @@ import { createIdentityAccessRuntime } from '../src/modules/identity-access/comp
 import { withIntegrationTriggerResources } from './helpers/integrationTriggerResourceBinding'
 import { createWorkflow } from './helpers/model/resourceWrites'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const DAILY = { kind: 'daily', at: '09:00', timezone: 'UTC' } as const
 const BODY = {
   workflowId: '',
@@ -63,7 +64,10 @@ describeEachProvider('RFC-159 scheduled-task scheduler', (harness) => {
 
   beforeEach(async () => {
     db = harness.db
-    identityAccess = withIntegrationTriggerResources(db, createIdentityAccessRuntime({ db }))
+    identityAccess = withIntegrationTriggerResources(
+      db,
+      createIdentityAccessRuntime({ runtimeTests: composeDisabledOwnerRuntimeTests(), db }),
+    )
     const owner = await createUser(db, {
       username: 'owner',
       displayName: 'O',

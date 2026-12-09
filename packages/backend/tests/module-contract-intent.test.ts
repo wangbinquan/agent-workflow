@@ -11,6 +11,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { IntentScratchStore } from '@/modules/intent/application/ports/intentScratchStore'
 import { describeEachProvider } from './helpers/eachProvider'
 
+import { createRuntimeProfileRows } from '@/modules/runtime-management/composition/runtimeProfileRows'
 async function seedSession(db: PersistenceDb, id: string, inFlightTurnId: string | null = null) {
   const { intentSessions } = tablesOf(db)
   await insertOne(db, intentSessions, {
@@ -45,6 +46,7 @@ async function seedTurn(
 describeEachProvider('module contract — intent maintenance', (harness) => {
   function commands(scratch: IntentScratchStore = { staleTurnIds: () => [], remove() {} }) {
     return composeIntentMaintenanceCommandsForDatabase({
+      createRuntimeRows: createRuntimeProfileRows,
       db: harness.db,
       createAgentExecutionQueries,
       scratch,

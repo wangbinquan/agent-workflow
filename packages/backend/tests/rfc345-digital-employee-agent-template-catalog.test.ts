@@ -151,10 +151,10 @@ describe('RFC-345 provider-neutral Digital Employee Agent template catalog', () 
       "const SYSTEM_OWNER = Object.freeze({ kind: 'system' as const, userId: SYSTEM_USER_ID })",
     )
     expect(repository).toMatch(
-      /createAgentMutationParticipant\(transaction\)\.create\(SYSTEM_OWNER, \{\s*id: input.id,\s*agent: input.definition,/,
+      /createAgentMutationParticipant\(transaction, \{ runtimeLookup \}\)\.create\(\s*SYSTEM_OWNER,\s*\{\s*id: input.id,\s*agent: input.definition,/,
     )
     expect(repository).toMatch(
-      /createAgentMutationParticipant\(transaction\)\.update\(SYSTEM_OWNER, \{\s*id: input.id,\s*fence: \{\s*expectedUpdatedAt: input.expectedUpdatedAt,\s*expectedAclRevision: input.expectedAclRevision,/,
+      /createAgentMutationParticipant\(transaction, \{ runtimeLookup \}\)\.update\(SYSTEM_OWNER, \{\s*id: input.id,\s*fence: \{\s*expectedUpdatedAt: input.expectedUpdatedAt,\s*expectedAclRevision: input.expectedAclRevision,/,
     )
     expect(repository).toContain(
       'current.ownerUserId !== SYSTEM_USER_ID || current.builtin !== true',

@@ -138,6 +138,7 @@ import {
 } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { TEST_MEMBER_ADMISSION } from './memberAdmission'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 /** Real catalog rows and owner decoders supply the validation inventory on either DB. */
 export async function loadTestDynamicWorkflowInventory(db: PersistenceDb) {
   const plugins = createPluginRepository({ db }).repository
@@ -241,7 +242,10 @@ export async function createEachProviderTaskExecution(
   )
   const workspacePresence = options.workspacePresence ?? createFileWorkspacePresenceQueries()
   const { db } = harness
-  const identityAccess = createIdentityAccessRuntime({ db })
+  const identityAccess = createIdentityAccessRuntime({
+    runtimeTests: composeDisabledOwnerRuntimeTests(),
+    db,
+  })
   const admitted = await admitTestDirectAuthority(identityAccess.directAuthority, {
     source: 'session',
     userId,

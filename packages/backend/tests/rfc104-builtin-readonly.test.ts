@@ -58,6 +58,7 @@ import { runtimeRegistryPersistence } from './helpers/runtimeRegistryPersistence
 import { TEST_SQLITE_FUSION_PARTICIPANTS } from './helpers/fusionParticipants'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 
+import { createFusionSkillRows } from '@/modules/resource-catalog/composition/fusionSkillRows'
 const TOKEN = 'a'.repeat(64) // 64-char hex → the __system__ ADMIN daemon actor
 const SRC = resolve(import.meta.dir, '..', 'src')
 
@@ -70,6 +71,7 @@ async function buildApp(
 function seedFusionResourcesForDb(db: PersistenceDb): Promise<void> {
   return seedFusionResources(
     composeSqliteFusionPersistence({
+      createSkillRows: createFusionSkillRows,
       ...TEST_SQLITE_FUSION_PARTICIPANTS,
       db,
       createWorkflowExecutionQueries,

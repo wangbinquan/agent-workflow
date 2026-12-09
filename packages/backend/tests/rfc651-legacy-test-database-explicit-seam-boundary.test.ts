@@ -19,6 +19,7 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { composeIdentityAccess, createAuthRuntimeFor } from '@/modules/identity-access/composition'
 import { resolveActor } from '@/modules/identity-access/composition/authentication'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const REPO = resolve(import.meta.dir, '../../..')
 const SRC = 'packages/backend/src/'
 const CLIENT = `${SRC}db/client.ts`
@@ -115,7 +116,7 @@ describe('RFC-651 ① —— 登记表不在', () => {
 
 const TOKEN = 'rfc651-daemon-token'
 async function daemonSource(db: PersistenceDb, access?: boolean) {
-  const identityAccess = composeIdentityAccess(db)
+  const identityAccess = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests())
   try {
     const auth = createAuthRuntimeFor({
       db,

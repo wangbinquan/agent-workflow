@@ -61,6 +61,7 @@ import { createRepositoryIdentityQueries } from '@/modules/source-control/infras
 import { QUIET_ACL_CHANGE_NOTICE, QUIET_MEMBERSHIP_REALTIME } from './webSocketRevalidation'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 function unused<T>(name: string): T {
   return new Proxy(
     {},
@@ -90,7 +91,10 @@ export function taskBundleInput(
       ? { kind: 'local-sync', queries: { read: () => config } }
       : { kind: 'selected', queries: { read: async () => config } },
   )
-  const identityAccess = createIdentityAccessRuntime({ db })
+  const identityAccess = createIdentityAccessRuntime({
+    runtimeTests: composeDisabledOwnerRuntimeTests(),
+    db,
+  })
   const runtimeRegistry = composeRuntimeRegistryOperations(db)
   const resourceCatalog = composeDaemonResourceCatalogModules({
     accounts: createAccountDirectoryReads,

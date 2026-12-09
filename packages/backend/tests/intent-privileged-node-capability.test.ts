@@ -64,6 +64,7 @@ import { intentResourceCatalogBinding } from './helpers/intentResourceCatalogBin
 import { applyIntentChangeset, type ApplyIntentDeps } from './helpers/intentApply'
 import { createAgentExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 
+import { createRuntimeProfileRows } from '@/modules/runtime-management/composition/runtimeProfileRows'
 const PLAIN = 'user_plain_priv_0000000000'
 const BOSS = 'user_manager_priv_00000000'
 
@@ -306,6 +307,7 @@ async function storedNodes(id: string): Promise<Array<Record<string, unknown>>> 
 async function seedFixture(harness: ProviderHarness): Promise<void> {
   db = harness.db
   persistence = composeIntentPersistence({
+    createRuntimeRows: createRuntimeProfileRows,
     db,
     createAgentExecutionQueries,
     contextAuthorization: composeIntentContextResourceAuthorizationFactory(),

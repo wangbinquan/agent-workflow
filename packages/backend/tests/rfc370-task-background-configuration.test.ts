@@ -30,6 +30,7 @@ import {
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { createFileWorkspacePresenceQueries } from '@/modules/source-control/composition/workspacePresence'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const directories: string[] = []
 afterEach(() => {
   for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true })
@@ -59,7 +60,7 @@ function fixture(
     activeUsers: o2Ports(db).memberAdmission.activeUsers,
     recoveryEvents: o2Ports(db).recoveryEvents,
   }).recoveryAdministration
-  const identity = composeIdentityAccess(db)
+  const identity = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests())
   const calls = {
     resumed: [] as Array<{ readonly maxPerWindow: number; readonly windowMs: number }>,
     repaired: [] as TaskLifecycleAutoRepairPolicy[],

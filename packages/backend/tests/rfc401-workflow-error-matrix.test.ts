@@ -41,6 +41,7 @@ import { createAccountDirectoryReads } from '@/modules/identity-access/infrastru
 import { HTTP_STATUS_BY_CATEGORY } from '@/platform/http/errorStatus'
 import type { AppErrorCategory } from '@/platform/errors/errorCategory'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const OWNER = 'rfc401-a3-owner'
 const OTHER = 'rfc401-a3-other'
 const utf8 = (value: string): Uint8Array => new TextEncoder().encode(value)
@@ -313,6 +314,7 @@ describeEachProvider('RFC-401 A3 workflow error matrix', (harness) => {
       .where(eq(intentSessions.id, sessionId))
     const { authority: requestAuthority } = composeIdentityAccess(
       db,
+      composeDisabledOwnerRuntimeTests(),
     ).contexts.fromAuthenticatedPrincipal({ userId: OWNER, source: 'session' }, 'http')
     return composeIntentApplyOperations({
       ...composeStandaloneIntentApply({

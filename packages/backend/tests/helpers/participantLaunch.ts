@@ -43,6 +43,7 @@ import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/compositi
 import { TEST_MEMBER_ADMISSION } from './memberAdmission'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 /**
  * 给一个**普通构造的 actor**（`buildActor({...})`）配一份任务执行鉴权句柄。
  *
@@ -55,7 +56,7 @@ export function testTaskExecutionResourceAuthority(
   db: DbClient,
   actor: Actor,
 ): TaskExecutionResourceAuthority {
-  const identityAccess = composeIdentityAccess(db)
+  const identityAccess = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests())
   const context = identityAccess.contexts.fromAuthenticatedPrincipal(
     { userId: actor.user.id, source: actor.source },
     'http',
@@ -147,12 +148,14 @@ export function createTestTaskExecutionLaunchParticipant(
       db: input.db,
       configPath,
     }),
-    gitCommitIdentity: composeIdentityAccess(input.db).getUserGitCommitIdentity,
+    gitCommitIdentity: composeIdentityAccess(input.db, composeDisabledOwnerRuntimeTests())
+      .getUserGitCommitIdentity,
     agent: { resources: composeAgentLaunchResourceOperations({ db: input.db }), integrity },
     workgroup: composeWorkgroupLaunchResourceOperations({ db: input.db, integrity }),
     workspace: createTaskRouteWorkspaceParticipant({
       db: input.db,
-      sourceContexts: composeIdentityAccess(input.db).taskPreparationContext,
+      sourceContexts: composeIdentityAccess(input.db, composeDisabledOwnerRuntimeTests())
+        .taskPreparationContext,
       repositoryPreparation: composeRepositoryPreparation(
         withLocalRepositoryPreparation({
           db: input.db,

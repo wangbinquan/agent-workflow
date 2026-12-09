@@ -36,6 +36,7 @@ import type { SourceRow } from '@/platform/persistence/migration/conversion/type
 import { describeEachProvider } from './helpers/eachProvider'
 import { createTestDb } from './helpers/testDatabase'
 
+import { createRuntimeAvailabilityLookup } from '@/modules/runtime-management/composition/runtimeProfileRows'
 const OWNER = 'rfc395-f-owner'
 const references = {
   skills: [
@@ -167,6 +168,7 @@ describeEachProvider('RFC-395 F target Agent relations', (h) => {
       throw new Error('read called write semantics')
     }
     return createAgentRepository({
+      runtimes: createRuntimeAvailabilityLookup(h.db),
       db: h.db,
       semantics: {
         assertDeleteInTransaction: unexpected,
@@ -188,9 +190,12 @@ describeEachProvider('RFC-395 F target Agent relations', (h) => {
       [
         'employee template',
         async () =>
-          expect(await createDigitalEmployeeAgentTemplateRepository(h.db).get(created.id)).toEqual(
-            created,
-          ),
+          expect(
+            await createDigitalEmployeeAgentTemplateRepository(
+              h.db,
+              createRuntimeAvailabilityLookup,
+            ).get(created.id),
+          ).toEqual(created),
       ],
       [
         'inventory',

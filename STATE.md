@@ -7,9 +7,14 @@
   读模型登记在第 12 批前设计；顺序改为 RFC-660 之后先做 W9-C；§1.2 加对账分隔行、按其计数；W9-D 补终态；环境性红格登记 `docs/audit-backlog.md`、归属请用户指定。
 - **下一次对账**：不晚于 2026-12-20，或 §1.2 分隔行之后关闭满 20 个后继。
 
-## 2026-12-06 RFC-666 S17 第十批（Draft；`design/RFC-666-single-crossings-batch10/`）
+## 2026-12-06 RFC-666 S17 第十批（In Progress：集中验证与实现门已过，待 exact SHA 的 CI；`design/RFC-666-single-crossings-batch10/`）
 
-- **范围**：六对 context 之间的 8 条单条跨越（含 knowledge-evolution 融合仓库对 resource-catalog 三张表的同事务写）；按 R22 先判能否把代码迁回 owner。设计门进行中。
+- **范围**：六对 context 之间的 8 条单条跨越。
+- **设计门**（design §5，2026-12-08 因用量上限中断后续跑完）：文档两处阻断——融合仓库只读、不写（复核在 resource-catalog 的技能写事务里，经 hook 交入），design §1～§3 是占位；按模拟定稿：
+  每条语句原样迁入 owner（resource-catalog 的运行时测试过渡、插件路径读、融合技能读；memory 的作用域读；runtime-management 的运行时档案读与可用性查询），消费方以自有端口取、
+  必填；身份停用的过渡仍在用户访问重放的原位置执行，OIDC 与首见开户改调不含过渡的 `persistAccountOperations`；agent 运行时查询由默认值改为必填并在四个根接上。应修八条全部采纳。
+- **集中验证**（design §6）：后端全量 3,323 个文件 27,974 例全过；静态检查与 depcheck 通过。
+- **实现门**（design §7）：通过，无阻断、无应修；两条小项（守卫加两条锁：访问视图授权读在事务上、模板根交裸工厂）已改。
 
 ## 2026-12-06 RFC-665 S17 第九批（Done；`3ca99af9`；`design/RFC-665-recovery-events-maintenance-stores-batch9/`）
 - **CI**：exact SHA 主 CI run 47705278511 全绿（第 1 次尝试，29 个作业通过、3 个按范围跳过）。RFC-665 Done；S17 第九批完成。

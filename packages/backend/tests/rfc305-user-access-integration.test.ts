@@ -30,6 +30,7 @@ import { createPat } from './helpers/auth/patStore'
 import { resolveActor } from '@/modules/identity-access/composition/authentication'
 import { createTestAuthRuntime } from './helpers/auth/authRuntime'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 describe('RFC-305 identity-access integration', () => {
   let db: DbClient
   let identityAccess: IdentityAccessFixtureRuntime
@@ -37,7 +38,7 @@ describe('RFC-305 identity-access integration', () => {
 
   beforeEach(() => {
     db = createInMemoryDb()
-    identityAccess = composeIdentityAccess(db)
+    identityAccess = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests())
     delegatedAttempt = 0
   })
 
@@ -170,7 +171,11 @@ describe('RFC-305 identity-access integration', () => {
     const f = await fixture()
     const observer = new IdentityAccessObservability()
     const update = new UpdateUserAccess({
-      transactions: createUserAccessTransactionRunner(db, new AuthorityFenceCache()),
+      transactions: createUserAccessTransactionRunner(
+        db,
+        new AuthorityFenceCache(),
+        composeDisabledOwnerRuntimeTests(),
+      ),
       auditId: () => 'audit-targeted-refresh-failure',
       systemUserId: '__system__',
       events: {

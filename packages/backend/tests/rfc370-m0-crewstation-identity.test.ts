@@ -27,6 +27,7 @@ import { externalIdentityUsername } from '@/modules/identity-access/infrastructu
 import { describeEachProvider } from './helpers/eachProvider'
 import { createTestAuthRuntime } from './helpers/auth/authRuntime'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const AUDIENCE = crewStationServiceAudience('agent-workflow', 'agent-workflow')
 const SUBJECT = 'user:0193a7c0-0000-7000-8000-000000000001'
 const ADMIN = 'user:0193a7c0-0000-7000-8000-000000000002'
@@ -103,7 +104,10 @@ describeEachProvider('RFC-370 M0 CrewStation credential adapters', (harness) => 
       db: harness.db,
       auth: createTestAuthRuntime({ db: harness.db }),
       daemonToken: 'unused',
-      identityAccess: createIdentityAccessRuntime({ db: harness.db }),
+      identityAccess: createIdentityAccessRuntime({
+        runtimeTests: composeDisabledOwnerRuntimeTests(),
+        db: harness.db,
+      }),
     })
   }
   const request = (value: string | null) => ({
@@ -269,7 +273,10 @@ describeEachProvider('RFC-370 M0 CrewStation credential adapters', (harness) => 
   test('recovery resolves only an existing platform link and rechecks the current account', async () => {
     const requester = composeCrewStationRecoveryRequester({
       db: harness.db,
-      identityAccess: createIdentityAccessRuntime({ db: harness.db }),
+      identityAccess: createIdentityAccessRuntime({
+        runtimeTests: composeDisabledOwnerRuntimeTests(),
+        db: harness.db,
+      }),
     })
     const id = SUBJECT.slice('user:'.length)
     const { users, externalIdentities } = tablesOf(harness.db)

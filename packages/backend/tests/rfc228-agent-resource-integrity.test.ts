@@ -36,6 +36,7 @@ import { admitTestDirectAuthority } from './helpers/identityAccessAuthority'
 import { createAgent, createWorkflow, createWorkgroup } from './helpers/model/resourceWrites'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const VALID_RUNTIME = 'rfc228-opencode'
 
 function actor(id = 'viewer'): Actor {
@@ -127,7 +128,10 @@ describe('RFC-228 Agent resource integrity', () => {
       role: 'user',
       password: 'longEnoughPassword',
     })
-    const identityAccess = createIdentityAccessRuntime({ db })
+    const identityAccess = createIdentityAccessRuntime({
+      runtimeTests: composeDisabledOwnerRuntimeTests(),
+      db,
+    })
     const admitted = await admitTestDirectAuthority(identityAccess.directAuthority, {
       userId: viewer.id,
       source: 'session',

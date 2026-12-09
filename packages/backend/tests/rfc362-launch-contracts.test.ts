@@ -25,6 +25,7 @@ import { createTaskWorkspaceMaterializer } from '@/modules/task-execution/compos
 import { describeEachProvider } from './helpers/eachProvider'
 import { repositoryLaunchContracts, repositoryRevision } from './helpers/repositoryLaunchContracts'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const roots: string[] = []
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
@@ -59,7 +60,10 @@ function repository() {
 
 describeEachProvider('RFC-362 real source snapshot and existing Git mechanisms', (harness) => {
   async function fixture() {
-    const runtime = createIdentityAccessRuntime({ db: harness.db })
+    const runtime = createIdentityAccessRuntime({
+      runtimeTests: composeDisabledOwnerRuntimeTests(),
+      db: harness.db,
+    })
     const identity = await admitDaemonIdentity(runtime)
     if (identity === null) throw new Error('missing daemon identity')
     const files = repository()

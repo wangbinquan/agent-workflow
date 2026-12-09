@@ -1,4 +1,5 @@
 // RFC-349 — realtime provider persistence belongs to runtime-management.
+import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 
 export type RealtimeAclResourceType = 'workflow' | 'workgroup'
 
@@ -44,3 +45,13 @@ export interface RealtimeStore {
   findMemoryScope(memoryId: string): Promise<RealtimeMemoryScope | null>
   listTaskEvents(taskId: string, since: number): Promise<readonly RealtimeTaskEventRow[]>
 }
+
+/**
+ * RFC-666 (RFC-294 S17 batch 10): a memory's scope, for the memory channel's access check. Memory owns `memories` and
+ * implements this port (`createMemoryScopeRows`); bootstrap hands the factory over and the store binds its own handle.
+ */
+export interface RealtimeMemoryScopeRows {
+  scope(memoryId: string): Promise<RealtimeMemoryScope | null>
+}
+
+export type RealtimeMemoryScopeRowsFactory = (db: PersistenceDb) => RealtimeMemoryScopeRows

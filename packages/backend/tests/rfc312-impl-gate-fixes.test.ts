@@ -44,6 +44,7 @@ import {
 } from './helpers/realtimeRuntime'
 import { createWebSocketConnections } from '@/platform/websocket/connections'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 function seedUser(db: ReturnType<typeof createInMemoryDb>, id: string, role = 'admin'): void {
   db.$client
     .query(
@@ -117,7 +118,7 @@ describe('RFC-312 实现门 —— presence 计数不得因关闭时序泄漏', 
   test('handleClose 置 closing ⇒ 随后迟到的 installPresence 不再登记', async () => {
     const db = createInMemoryDb()
     seedUser(db, 'ghost')
-    const identityAccess = composeIdentityAccess(db)
+    const identityAccess = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests())
     const { getUserPresence } = identityAccess
     const realtime = composeTestSqliteRealtimeRuntime({ db, identityAccess })
     const adapter = buildWebSocketAdapter({
@@ -145,7 +146,7 @@ describe('RFC-312 实现门 —— presence 计数不得因关闭时序泄漏', 
   test('未关闭时正常登记，仍是在线（守卫没有误杀正向路径）', async () => {
     const db = createInMemoryDb()
     seedUser(db, 'alive')
-    const identityAccess = composeIdentityAccess(db)
+    const identityAccess = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests())
     const { getUserPresence } = identityAccess
     const identity = await admitWsIdentity(identityAccess, 'alive')
     const { ws } = fakeWs(identity.actor, undefined, identity)
@@ -184,7 +185,7 @@ describe('RFC-312 实现门 —— 系统默认授权的归因', () => {
   test('默认 grant 记 NULL、显式勾选记操作者，两条来路归因不再打架', async () => {
     const db = createInMemoryDb()
     seedUser(db, 'admin-1', 'admin')
-    const module = composeIdentityAccess(db)
+    const module = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests())
     const context = module.contexts.fromAuthenticatedPrincipal(
       { userId: 'admin-1', source: 'session' },
       'http',
@@ -276,7 +277,7 @@ describe('RFC-312 实现门 —— 撤权拒绝链必须有行为锁', () => {
     expect(granted.map((g) => g.permission)).toContain('users:presence')
     const { token } = await createSession({ db, userId: user.id })
 
-    const identityAccess = composeIdentityAccess(db)
+    const identityAccess = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests())
     const identity = await admitWsIdentity(identityAccess, user.id)
     const realtime = composeTestSqliteRealtimeRuntime({ db, identityAccess })
     // RFC-647: the credential is a handle the same local adapter issued at upgrade.

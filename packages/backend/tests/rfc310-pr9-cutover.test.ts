@@ -59,6 +59,7 @@ import { createWebhookDispatcher } from '../src/modules/integration/application/
 import { createTaskTriggerQueries } from '@/modules/task-execution/infrastructure/taskTriggerQueries'
 import { createMaintenanceStateStore } from '@/modules/system-operations/composition/maintenanceState'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const NOW = 1_755_500_000_000
 const ROUNDS_TOKEN = 'b'.repeat(64)
 const CUTOVER_TOKEN = 'c'.repeat(64)
@@ -279,7 +280,7 @@ describeEachProviderHttpApplication(
           ),
           ...integrationTriggerWebhookAuthorityDependencies(
             db,
-            createIdentityAccessRuntime({ db }),
+            createIdentityAccessRuntime({ runtimeTests: composeDisabledOwnerRuntimeTests(), db }),
           ),
           getDefaultRuntime: async () => null,
           launch: async () => {

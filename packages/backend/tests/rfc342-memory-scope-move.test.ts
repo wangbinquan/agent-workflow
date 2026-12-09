@@ -38,6 +38,7 @@ import {
 } from './helpers/resourceScopeAuthority'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const NOW = 1_789_747_212_066
 
 function moveMemory(
@@ -82,7 +83,7 @@ describeEachProvider('RFC-342 memory scope move correctness', (harness) => {
 
   beforeEach(async () => {
     db = harness.db
-    contexts = composeIdentityAccess(db).contexts
+    contexts = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests()).contexts
     resetBroadcastersForTests()
 
     const makeUser = async (username: string, role: 'user' | 'manager'): Promise<string> =>

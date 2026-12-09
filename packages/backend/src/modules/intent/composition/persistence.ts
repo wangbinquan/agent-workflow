@@ -5,6 +5,7 @@ import {
 } from '../infrastructure/intentPersistence'
 import type { IntentAgentQueriesFactory } from '../infrastructure/intentSqlPersistence'
 import type { IntentContextResourceAuthorizationFactoryDependency } from '../infrastructure/intentSqlProgramRunner'
+import type { IntentRuntimeRowsFactory } from '../application/ports/intentRuntimeRows'
 
 export { createIntentPersistence }
 
@@ -17,6 +18,8 @@ export function composeIntentPersistence(input: {
   readonly contextAuthorization: IntentContextResourceAuthorizationFactoryDependency
   /** RFC-568: Resource Catalog's agent read factory (agent port names), handed over by bootstrap. */
   readonly createAgentExecutionQueries: IntentAgentQueriesFactory
+  /** RFC-666: Runtime Management's runtime registry rows (turn runtime resolution, inventory), handed over by bootstrap. */
+  readonly createRuntimeRows: IntentRuntimeRowsFactory
 }) {
   return createAuthorizedIntentPersistence(input)
 }

@@ -52,6 +52,7 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { admitTestDirectAuthority } from './helpers/identityAccessAuthority'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const BASELINE = 'a'.repeat(40)
 
 interface FakeEnvironment {
@@ -151,7 +152,10 @@ describeEachProvider('RFC-359 T3 —— 借用工作区的平台输入', (harnes
   test('真实借用租约的任务分类可供原 artifact query 读取非空清单，提交和回滚保留调用方目录', async () => {
     const db = harness.db
     const workspace = workspaceDir()
-    const identityAccess = createIdentityAccessRuntime({ db })
+    const identityAccess = createIdentityAccessRuntime({
+      runtimeTests: composeDisabledOwnerRuntimeTests(),
+      db,
+    })
     try {
       const userId = ulid()
       const { users } = tablesOf(db)

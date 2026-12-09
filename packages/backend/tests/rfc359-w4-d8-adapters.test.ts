@@ -23,6 +23,7 @@ import { UserAccessError } from '@/modules/identity-access/domain/userAccessErro
 import { DomainError } from '@/platform/errors/domainErrors'
 import { describeEachProvider } from './helpers/eachProvider'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const NOW = 1_700_000_000_000
 
 async function seedUser(
@@ -144,7 +145,11 @@ describeEachProvider('RFC-359 W4-D8 —— identity-access 账户 / 授权持久
   test('围栏：授权读预热缓存、本进程写提交后刷新；SQLite 同步读连跨事务写者都立即可见，PG 退回缓存', async () => {
     const fenceCache = new AuthorityFenceCache()
     const repository = createUserAccessRepository(harness.db, fenceCache)
-    const runner = createUserAccessTransactionRunner(harness.db, fenceCache)
+    const runner = createUserAccessTransactionRunner(
+      harness.db,
+      fenceCache,
+      composeDisabledOwnerRuntimeTests(),
+    )
     const id = await seedUser(harness.db)
     // 能力矩阵说了算：驱动能同步读则围栏读的是行本身，否则围栏就是缓存（未预热 ⇒ null，fail closed）。
     const syncReads =
@@ -185,7 +190,11 @@ describeEachProvider('RFC-359 W4-D8 —— identity-access 账户 / 授权持久
   })
 
   test('事务：同步决策 + CAS 落库一笔提交；未声明的读 fail closed 且不留副作用；stale 修订判假', async () => {
-    const runner = createUserAccessTransactionRunner(harness.db, new AuthorityFenceCache())
+    const runner = createUserAccessTransactionRunner(
+      harness.db,
+      new AuthorityFenceCache(),
+      composeDisabledOwnerRuntimeTests(),
+    )
     const id = await seedUser(harness.db)
 
     expect(
@@ -242,7 +251,11 @@ describeEachProvider('RFC-359 W4-D8 —— identity-access 账户 / 授权持久
   })
 
   test('唯一冲突映射：并发同名 → username-taken；抢别人的邮箱 → profile-email-conflict / oidc-email-conflict', async () => {
-    const runner = createUserAccessTransactionRunner(harness.db, new AuthorityFenceCache())
+    const runner = createUserAccessTransactionRunner(
+      harness.db,
+      new AuthorityFenceCache(),
+      composeDisabledOwnerRuntimeTests(),
+    )
     const alice = await seedUser(harness.db, { username: 'alice', email: 'alice@example.test' })
     const bob = await seedUser(harness.db, { username: 'bob' })
 
@@ -303,7 +316,10 @@ describeEachProvider('RFC-359 W4-D8 —— identity-access 账户 / 授权持久
     const userId = await seedUser(harness.db)
     const oidc = composeOidcIdentityOperations({
       db: harness.db,
-      identityAccess: createIdentityAccessRuntime({ db: harness.db }),
+      identityAccess: createIdentityAccessRuntime({
+        runtimeTests: composeDisabledOwnerRuntimeTests(),
+        db: harness.db,
+      }),
     })
 
     const error = await rejection(
@@ -338,7 +354,10 @@ describeEachProvider('RFC-359 W4-D8 —— identity-access 账户 / 授权持久
       .update(authLoginPolicy)
       .set({ oidcDefaultRole: 'user' })
       .where(eq(authLoginPolicy.id, 'global'))
-    const runtime = createIdentityAccessRuntime({ db: harness.db })
+    const runtime = createIdentityAccessRuntime({
+      runtimeTests: composeDisabledOwnerRuntimeTests(),
+      db: harness.db,
+    })
     const oidc = composeOidcIdentityOperations({ db: harness.db, identityAccess: runtime })
     const username = `alice_${ulid()}`
 
@@ -445,7 +464,10 @@ describeEachProvider('RFC-359 W4-D8 —— identity-access 账户 / 授权持久
     const invited = await seedUser(harness.db, { status: 'invited' })
     const oidc = composeOidcIdentityOperations({
       db: harness.db,
-      identityAccess: createIdentityAccessRuntime({ db: harness.db }),
+      identityAccess: createIdentityAccessRuntime({
+        runtimeTests: composeDisabledOwnerRuntimeTests(),
+        db: harness.db,
+      }),
     })
 
     await oidc.bindInvitedUserWithIdentity({

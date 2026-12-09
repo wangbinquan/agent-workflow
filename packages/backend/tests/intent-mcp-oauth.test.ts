@@ -38,6 +38,7 @@ import { getMcpFixtureById } from './helpers/mcpServiceBinding'
 import { applyIntentChangeset, type ApplyIntentDeps } from './helpers/intentApply'
 import { createAgentExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 
+import { createRuntimeProfileRows } from '@/modules/runtime-management/composition/runtimeProfileRows'
 const OWNER = 'user_owner_oauth_0000000000'
 
 let db: PersistenceDb
@@ -53,6 +54,7 @@ const actor: Actor = {
 async function seedFixture(harness: ProviderHarness): Promise<void> {
   db = harness.db
   persistence = composeIntentPersistence({
+    createRuntimeRows: createRuntimeProfileRows,
     db,
     createAgentExecutionQueries,
     contextAuthorization: composeIntentContextResourceAuthorizationFactory(),

@@ -2,6 +2,7 @@ import type { Actor } from './auth/actor'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { composeIdentityAccess } from '../../src/modules/identity-access/composition'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 /**
  * Test-only composition of the same exact authority used by the HTTP bootstrap.
  *
@@ -10,7 +11,7 @@ import { composeIdentityAccess } from '../../src/modules/identity-access/composi
  * 调用方只需要把 authority 递进去。
  */
 export function intentApplyResourceBinding(db: PersistenceDb, actor: Actor) {
-  const identityAccess = composeIdentityAccess(db)
+  const identityAccess = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests())
   const context = identityAccess.contexts.fromAuthenticatedPrincipal(
     { userId: actor.user.id, source: actor.source },
     'http',

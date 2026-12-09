@@ -36,11 +36,13 @@ import { composeIntentApplyRecoveryScene } from '@/modules/intent/composition/ap
 import { composeIntentApplyArtifactLifecycle } from '@/modules/intent/composition/apply'
 import {
   composeLegacyIntentSkillArtifactCompat,
+  createPluginCachedPathReads,
   createSkillContentLocationQuery,
 } from '@/modules/resource-catalog/composition/intentApply'
 import { createAtomicApplyRecovery } from '@/platform/atomic-apply/convergence'
 import type { AtomicApplyRecoveryScene } from '@/platform/contracts/atomicApply'
 import { composeIntentMaintenanceCommandsForDatabase } from '@/modules/intent/composition/maintenance'
+import { createRuntimeProfileRows } from '@/modules/runtime-management/composition/runtimeProfileRows'
 import { composeDevelopmentAutomationMaintenanceCommands } from '@/modules/development-automation/composition'
 import { composeDigitalEmployeeMaintenanceCommands } from '@/modules/digital-employee/composition'
 import { createDrizzleTaskArchiveMaintenanceCommand } from '@/modules/task-execution/composition/taskArchiveMaintenance'
@@ -351,12 +353,14 @@ export const composeMaintenanceWorkerGraph = async (
     db: client,
     // RFC-568: the Intent persistence takes Resource Catalog's agent read factory on every construction.
     createAgentExecutionQueries,
+    // RFC-666: and Runtime Management's runtime registry rows.
+    createRuntimeRows: createRuntimeProfileRows,
     scratch: effects.intentScratch,
     log: createLogger('intentMaintenance'),
   })
   const intentPluginsDir = join(appHome, 'plugins')
   // RFC-595: the artifact lifecycle takes Resource Catalog's skill content-location query from here, not from inside
-  // Intent's composition.
+  // Intent's composition; RFC-666: and its plugin cached-path read (the journal roll-forward's publication check).
   const atomicApply = createAtomicApplyRecovery([
     composeIntentApplyRecoveryScene({
       db: client,
@@ -367,6 +371,7 @@ export const composeMaintenanceWorkerGraph = async (
         content: effects.intentArtifactContent,
         legacySkillArtifacts: composeLegacyIntentSkillArtifactCompat(client),
         skillContentLocations: createSkillContentLocationQuery(client),
+        pluginCachedPaths: createPluginCachedPathReads(client),
       }),
       log: createLogger('intentMaintenance'),
     }),

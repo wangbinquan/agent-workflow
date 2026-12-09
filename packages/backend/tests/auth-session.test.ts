@@ -22,6 +22,7 @@ import { errorHandler } from '../src/platform/http/errorResponse'
 import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import { createTestAuthRuntime } from './helpers/auth/authRuntime'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const DAEMON_TOKEN = 'a'.repeat(64)
 
 function buildApp(db: PersistenceDb): Hono {
@@ -32,7 +33,10 @@ function buildApp(db: PersistenceDb): Hono {
       composeLocalHttpAuthentication({
         auth: createTestAuthRuntime({ db }),
         daemonToken: DAEMON_TOKEN,
-        identityAccess: createIdentityAccessRuntime({ db }),
+        identityAccess: createIdentityAccessRuntime({
+          runtimeTests: composeDisabledOwnerRuntimeTests(),
+          db,
+        }),
       }),
     ),
   )

@@ -14,6 +14,7 @@ import {
 import { describeEachProvider } from './helpers/eachProvider'
 import { createAgentExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 
+import { createRuntimeProfileRows } from '@/modules/runtime-management/composition/runtimeProfileRows'
 async function seedAgentTurn(db: PersistenceDb, id: string) {
   const { intentSessions, intentTurns } = tablesOf(db)
   await insertOne(db, intentSessions, {
@@ -40,7 +41,10 @@ async function seedAgentTurn(db: PersistenceDb, id: string) {
     captureState: 'live',
     createdAt: 1,
   })
-  return { db, persistence: createIntentPersistence(db, createAgentExecutionQueries) }
+  return {
+    db,
+    persistence: createIntentPersistence(db, createAgentExecutionQueries, createRuntimeProfileRows),
+  }
 }
 
 describeEachProvider('RFC-235 Intent turn Session capture', (harness) => {

@@ -75,30 +75,23 @@ const TABLE_IDS = Object.fromEntries(
 // 199; RFC-654 to RFC-660 cleared 150 without tightening it, so a cleared key could come back with its ledger entry alone).
 // It equals the ledger (`snapshotDelta`): every clearance deletes the entry and its hash here in the same change.
 // RFC-665 (S17 batch 9) deleted five (recovery events in task execution, maintenance state in development automation).
+// RFC-666 (S17 batch 10) deleted eight (the single crossings: runtime tests, memory scope, plugin path, runtimes, fusion skills).
 const INITIAL_DEBT = new Set([
   '195f8a41dbf3375db9a71406fb9db3ef18b3f746b45c4ed416047dd980da0433',
   '1e559430882501d057b27c70e83a467ab5552e433462fbd9771333e4130ae895',
   '20f86fd7306be6323937fd123e9c8cd4c5f14e9ee713cd0c5f155d4b10c58b09',
   '21bc8c9ee65556e580cdad394c5911b4a849548dde4db4e2e0cacfa14165d6b0',
   '36e86b3c39a89ab6ef81b9d76511918b50947fbc06d4e7a8efb744a606afc385',
-  '395510e6741be17ad69e838279597fd17bbc2543ea77b10a336f71974804e73c',
   '4116f6c58a92e923da4720889e784b5ab114f55c9ea4731cc19e7f75e7911209',
-  '474c13763714b0381dc229c5cb7687a51e20741c4e68f0a7f4dfa70b8cf25ac2',
-  '4d6febf7debd5999c73c524022673a940a38bd29bb0b48a93f6073ac337a4a03',
-  '5b7d792bec736e437320e64364cfd1ada6c395997223f18275cfb0f1eda3a455',
   '5c51a5e6464fddbc3b62e7af363d15982f7402ad1eca84fbd0f1ace31fe34149',
   '62713e0d7e312d6c55e8a16e785684882bff1d1755ac3ca915f3b27a48269b7b',
   '677e05add4870b7a1fba63a6d9338fb65b86f206cf066770fb7abd6a5a89611f',
   '75e3e3d0c749122f9977f7e9a81796c98193b9c5902a935064834093459cc757',
   '76bb4356a35582826d6bd4a645e0e4d0c9fa2cde5e5b931f2ce0738cd3b2f4de',
-  '7f5140f92ff3327dc19cd4196bd7b0efc1affdb857adbea61fc4d34547101093',
   '8206f0bf258498b0fd7df77814195dd95f3617c70ef01c5a8b550de40e7b0dff',
-  '861211bee43c741b765bacd37c6b59a5314a3b0947f4648a9e37c670fdae1509',
   '9361ea7a2c5f17b2d139a7afc65b50d4d6fb20d1826c54054996c2b4798baa21',
   '9b6c2421b6a1409e97b020d4ad9887d784b11a26211c53008d8c0b288614ba5c',
   'a5f9dca3d15afb43681effda3ec2ba3dcfea4b47169d6d3467be416966781df7',
-  'a8b394c4d2d0948fef147ebc4f46625dcad7cf1d8a6b6413ad2a17bc3f1180c6',
-  'af6b9d07f31b57597e025a2043e916e957e8566dd84009195dd66d0554e95117',
   'b584d9120a1187040f6160c6b5761251131a509b515af3d54aef151afa5cef76',
   'bf41f7a9a776e686c7703ac6eeb97fb24acce5519b4d5ce9afba4639ff5bda6e',
   'c40ae2bccaad58e55aee067459b14c7f63b630234f5b44f7a6f77f318e4f0d34',
@@ -134,12 +127,11 @@ const snapshotKeys = (entries: readonly OwnershipDebt[]): string[] =>
 
 /**
  * RFC-661 (RFC-294 S19; review-2026-12-06 F31): the successors still open for the two ledgers (RFC-654 design appendix A
- * batches 10–12, W4-E8, S15 and the S17 exit gate; RFC-664 closed batch 8, RFC-665 batch 9). Each entry's `removeWhen` starts with exactly one of them; each is named
+ * batches 11–12, W4-E8, S15 and the S17 exit gate; RFC-664 closed batch 8, RFC-665 batch 9, RFC-666 batch 10). Each entry's `removeWhen` starts with exactly one of them; each is named
  * by at least one entry, so the change that clears a successor's last entry deletes it here, and a closed successor
  * (`RFC-395 T11`, an S17 batch already done) can no longer be named.
  */
 const OPEN_SUCCESSORS = [
-  'RFC-294 S17 第 10 批',
   'RFC-294 S17 第 11 批',
   'RFC-294 S17 第 12 批',
   'RFC-294 S17 收门',
@@ -287,15 +279,17 @@ describe('RFC-395 II-a A7 / RFC-317 T41 · R5 —— 一张表只属于一个 bo
         'RFC-294 S17 第 9 批（恢复事件日志）：恢复事件的读写改经 system-operations 的 owner 端口',
       ),
     ).toEqual(['probe'])
+    // RFC-666 cleared batch 10's last entry and closed it.
+    expect(probe('RFC-294 S17 第 10 批（单条跨越）')).toEqual(['probe'])
     expect(probe('RFC-294 S17 第 1 批')).toEqual(['probe'])
     expect(probe('RFC-294 S17 第 100 批')).toEqual(['probe'])
-    expect(probe('RFC-294 S17 第 10 批（单条跨越）')).toEqual([])
+    expect(probe('RFC-294 S17 第 11 批（名册取用）')).toEqual([])
     expect(
       successorProblems(
         [{ key: 'probe', removeWhen: 'RFC-294 S15（存量用例归位）' }],
-        ['RFC-294 S15', 'RFC-294 S17 第 10 批'],
+        ['RFC-294 S15', 'RFC-294 S17 第 11 批'],
       ).unused,
-    ).toEqual(['RFC-294 S17 第 10 批'])
+    ).toEqual(['RFC-294 S17 第 11 批'])
   })
 
   test('账本里没有重复条目（同一 (表,文件) 记两次会让「只减不增」失效）', () => {

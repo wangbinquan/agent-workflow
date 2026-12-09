@@ -53,7 +53,10 @@ describe('RFC-349 PostgreSQL Intent resource apply binding', () => {
     // RFC-395 II-a A5: workflows delegate to their single writer on the same transaction.
     // RFC-401 A1 / A3a: agents and workflows go through their one mutation participant on the same transaction; only
     // the workflow participant drives the definition writer.
-    expect(source).toContain('const agents = createAgentMutationParticipant(transaction, { now })')
+    // RFC-666: the agent arm hands the participant Runtime Management's in-transaction runtime lookup.
+    expect(source).toContain(
+      'const agents = createAgentMutationParticipant(transaction, { runtimeLookup, now })',
+    )
     expect(source).not.toContain('createAgentReferenceWriteParticipant')
     expect(source).toContain(
       'const workflows = createWorkflowMutationParticipant(transaction, { now })',

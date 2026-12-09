@@ -8,6 +8,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { ResourceCurrentAuthorityResolver } from '../application/participants/resourceAuthorization'
 import type { CapabilityTemplatePackageMutationOwner } from '../application/ports/capabilityTemplatePackageOwner'
 import type { ResourceCatalogAccountReadsFactory } from '../application/ports/accountReads'
+import type { AgentRuntimeLookupFactory } from '../infrastructure/agentBranchPorts'
 import {
   createPostgresqlResourcePackageMutationSessionFactory,
   type PostgresqlResourcePackageMutationSessionFactory,
@@ -51,6 +52,8 @@ export interface PostgresqlResourcePackageProviderDependencies {
   readonly db: PersistenceDb
   /** RFC-659: identity-access's account reads (bootstrap binds the factory): package reads, reader and workgroup arm. */
   readonly accounts: ResourceCatalogAccountReadsFactory
+  /** RFC-666: Runtime Management's in-transaction runtime lookup (bootstrap hands it over): the agent arm's check. */
+  readonly runtimeLookup: AgentRuntimeLookupFactory
   readonly appHome: string
   readonly skillPackageContent: SkillPackageContentReader
   readonly skillArtifacts: ResourcePackageSkillArtifactOwner
@@ -80,6 +83,7 @@ export function composePostgresqlResourcePackageProvider(
     skillArtifacts: input.skillArtifacts,
     capabilityTemplates: input.capabilityTemplates,
     accounts: input.accounts,
+    runtimeLookup: input.runtimeLookup,
     ...(input.id === undefined ? {} : { id: input.id }),
     ...(input.now === undefined ? {} : { now: input.now }),
   })

@@ -35,6 +35,7 @@ import {
   listDigitalEmployeeAgentTemplates,
 } from '@/modules/development-automation/application/digitalEmployeeAgentTemplates'
 
+import { createRuntimeAvailabilityLookup } from '@/modules/runtime-management/composition/runtimeProfileRows'
 const NONCE = 'a'.repeat(64)
 
 const context = (typeId: string, state: unknown, index: number) => ({
@@ -648,6 +649,7 @@ describe('RFC-318 minimal digital employee tool contracts', () => {
       const agentTemplates = composeDigitalEmployeeAgentTemplateCatalogFor(
         db,
         composeDigitalEmployeeAgentTemplateCatalogParticipant,
+        createRuntimeAvailabilityLookup,
       )
       await ensureDigitalEmployeeAgentTemplates(agentTemplates)
       await ensureDigitalEmployeeAgentTemplates(agentTemplates)

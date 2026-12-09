@@ -31,6 +31,8 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { admitTestDirectAuthority } from './helpers/identityAccessAuthority'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
+import { createRuntimeAvailabilityLookup } from '@/modules/runtime-management/composition/runtimeProfileRows'
 describeEachProvider('RFC-370 durable skill artifacts', (harness) => {
   const identity = async () => {
     const actor = buildActor({
@@ -45,7 +47,7 @@ describeEachProvider('RFC-370 durable skill artifacts', (harness) => {
     })
     const { users } = tablesOf(harness.db)
     await insertOne(harness.db, users, { ...actor.user, createdAt: 1, updatedAt: 1 })
-    const registry = composeIdentityAccess(harness.db)
+    const registry = composeIdentityAccess(harness.db, composeDisabledOwnerRuntimeTests())
     const admitted = await admitTestDirectAuthority(registry.directAuthority, {
       userId: 'owner',
       source: 'session',
@@ -95,6 +97,7 @@ describeEachProvider('RFC-370 durable skill artifacts', (harness) => {
     const { authority, requestAuthority, actor } = await identity()
     const owners = createDatabaseSkillArtifactOwners(harness.db)
     const factory = createIntentApplyResourcePortFactory({
+      runtimeLookup: createRuntimeAvailabilityLookup,
       accounts: createAccountDirectoryReads,
       db: harness.db,
       skillArtifacts: owners.intent,

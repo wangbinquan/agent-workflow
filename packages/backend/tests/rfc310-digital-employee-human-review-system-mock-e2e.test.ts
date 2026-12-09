@@ -31,6 +31,8 @@ import {
 } from '@/modules/identity-access/composition/authentication'
 import { createInMemoryDb } from '@/db/client'
 import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
+import { createRuntimeAvailabilityLookup } from '@/modules/runtime-management/composition/runtimeProfileRows'
 import { composeTaskExecutionResourceBinding } from '@/modules/resource-catalog/composition/taskExecution'
 import { createTaskExecutionPersistence } from '@/modules/task-execution/composition/taskExecutionPersistence'
 import { createTaskExecutionResourceBinding } from '@/modules/task-execution/infrastructure/taskExecutionResourceSnapshots'
@@ -189,6 +191,7 @@ describe('RFC-310 human-reviewed digital employee TaskEngine system mock E2E', (
       const agentTemplates = composeDigitalEmployeeAgentTemplateCatalogFor(
         db,
         composeDigitalEmployeeAgentTemplateCatalogParticipant,
+        createRuntimeAvailabilityLookup,
       )
       await ensureDigitalEmployeeAgentTemplates(agentTemplates)
       const templates = await listDigitalEmployeeAgentTemplates(agentTemplates)
@@ -303,7 +306,10 @@ describe('RFC-310 human-reviewed digital employee TaskEngine system mock E2E', (
       // RFC-359 AC-1（plan §5hl）：宿主任务启动合一到启动内核——组合根怎么取身份，
       // 这条 e2e 就怎么取（`admitDaemonIdentity` → `__system__`），装配与
       // `cli/start.ts` / `server.ts` 同形。
-      const identityAccess = createIdentityAccessRuntime({ db })
+      const identityAccess = createIdentityAccessRuntime({
+        runtimeTests: composeDisabledOwnerRuntimeTests(),
+        db,
+      })
       const admitted = await admitDaemonIdentity(identityAccess)
       if (admitted === null) throw new Error('human-review e2e daemon identity unavailable')
       const actor = actorOfDirectAuthority(admitted)

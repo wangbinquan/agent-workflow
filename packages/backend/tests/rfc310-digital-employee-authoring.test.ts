@@ -55,6 +55,7 @@ import {
 } from './fixtures/digitalEmployeeTypePackages'
 import { standaloneDigitalEmployeeSelections } from './helpers/digitalEmployeeSelections'
 
+import { createRuntimeAvailabilityLookup } from '@/modules/runtime-management/composition/runtimeProfileRows'
 const roots: string[] = []
 const developmentContractRefs = developmentExecutionContractRegistrations.map(
   (registration) => registration.contractRef,
@@ -787,6 +788,7 @@ describeEachProviderHttpApplication(
         const agentTemplates = composeDigitalEmployeeAgentTemplateCatalogFor(
           db,
           composeDigitalEmployeeAgentTemplateCatalogParticipant,
+          createRuntimeAvailabilityLookup,
         )
         await ensureDigitalEmployeeAgentTemplates(agentTemplates)
         await ensureDigitalEmployeeAgentTemplates(agentTemplates)
@@ -847,6 +849,7 @@ describeEachProviderHttpApplication(
           agentTemplates: composeDigitalEmployeeAgentTemplateCatalogFor(
             db,
             composeDigitalEmployeeAgentTemplateCatalogParticipant,
+            createRuntimeAvailabilityLookup,
           ),
           typePackageDescriptorJsons: [
             ...(await readPersistedDigitalEmployeeTypePackageDescriptorJsons(db)),

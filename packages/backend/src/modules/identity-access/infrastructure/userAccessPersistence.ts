@@ -31,6 +31,7 @@ import type { EngineCapabilities } from '@/platform/persistence/capabilities'
 import { affectedRows, databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { initialGrantsForRole } from '../domain/initialGrants'
 import type { OidcIdentityRecord } from '../application/ports/oidcIdentityCrossContext'
+import type { DisabledOwnerRuntimeTests } from '../application/ports/disabledOwnerRuntimeTests'
 import type { UserAccessAuditRecord } from '../application/ports/userAccessAuditRepository'
 import type {
   AuthorityFenceRecord,
@@ -581,140 +582,158 @@ export async function loadUserAccessState(
   return { users: [...loadedUsers.values()], grants, oidcIdentity, oidcSelectors }
 }
 
-/** 按顺序回放缓冲的操作。`update-user` 的 CAS 判据「恰好 1 行」在两个引擎上都成立（`affectedRows`）。 */
+/**
+ * RFC-666: every buffered operation except an owner transition — what OIDC sign-in and first-sighting provisioning
+ * stage (the OIDC scope refuses a transition; provisioning stages the initial account only).
+ */
+export type AccountOperation = Exclude<
+  UserAccessOperation,
+  { readonly kind: 'transition-disabled-owner' }
+>
+
+/** 回放一条账户操作。`update-user` 的 CAS 判据「恰好 1 行」在两个引擎上都成立（`affectedRows`）。 */
+async function persistAccountOperation(
+  tx: PersistenceTx,
+  operation: AccountOperation,
+): Promise<void> {
+  const { users, userIdentities, userPermissionGrants, userAccessAudit } = tablesOf(tx)
+  switch (operation.kind) {
+    case 'insert-user':
+      await insertOne(tx, users, {
+        id: operation.record.id,
+        username: operation.record.username,
+        email: operation.record.email,
+        displayName: operation.record.displayName,
+        gitName: operation.record.gitName,
+        passwordHash: operation.record.passwordHash,
+        role: operation.record.role,
+        status: operation.record.status,
+        forcePasswordChange: operation.record.forcePasswordChange,
+        createdBy: operation.record.createdBy,
+        createdAt: operation.record.createdAt,
+        updatedAt: operation.record.updatedAt,
+        lastLoginAt: operation.record.lastLoginAt,
+        schemaVersion: operation.record.schemaVersion,
+        accessRevision: operation.record.accessRevision,
+      })
+      break
+    case 'update-user': {
+      const values: Partial<PersistenceTables['users']['$inferInsert']> = {}
+      const patch = operation.update.values
+      if (patch.displayName !== undefined) values.displayName = patch.displayName
+      if (patch.gitName !== undefined) values.gitName = patch.gitName
+      if (Object.prototype.hasOwnProperty.call(patch, 'email')) values.email = patch.email
+      if (patch.role !== undefined) values.role = patch.role
+      if (patch.status !== undefined) values.status = patch.status
+      if (patch.forcePasswordChange !== undefined) {
+        values.forcePasswordChange = patch.forcePasswordChange
+      }
+      if (patch.accessRevision !== undefined) values.accessRevision = patch.accessRevision
+      if (patch.updatedAt !== undefined) values.updatedAt = patch.updatedAt
+      const result = await tx
+        .update(users)
+        .set(values)
+        .where(
+          operation.update.accessChanged
+            ? and(
+                eq(users.id, operation.update.id),
+                eq(users.accessRevision, operation.update.expectedAccessRevision),
+              )
+            : eq(users.id, operation.update.id),
+        )
+      if (affectedRows(result) !== 1) {
+        throw new UserAccessError(
+          'conflict',
+          operation.update.accessChanged ? 'user-access-stale' : 'profile-update-conflict',
+          operation.update.accessChanged ? 'user access changed' : 'profile changed',
+        )
+      }
+      break
+    }
+    case 'activate-user':
+      await tx
+        .update(users)
+        .set({ status: 'active', updatedAt: operation.now })
+        .where(eq(users.id, operation.userId))
+      break
+    case 'update-oidc-identity': {
+      const values: Partial<PersistenceTables['userIdentities']['$inferInsert']> = {}
+      if (operation.update.email !== undefined) values.email = operation.update.email
+      if (operation.update.emailVerified !== undefined) {
+        values.emailVerified = operation.update.emailVerified ? 1 : 0
+      }
+      if (operation.update.preferredSnapshot !== undefined) {
+        values.preferredSnapshot = operation.update.preferredSnapshot
+      }
+      await tx.update(userIdentities).set(values).where(eq(userIdentities.id, operation.update.id))
+      break
+    }
+    case 'insert-identity':
+      await insertOne(tx, userIdentities, operation.record)
+      break
+    case 'delete-grant':
+      await tx
+        .delete(userPermissionGrants)
+        .where(
+          and(
+            eq(userPermissionGrants.userId, operation.userId),
+            eq(userPermissionGrants.permission, operation.permission),
+          ),
+        )
+      break
+    case 'insert-grant':
+      await insertOne(tx, userPermissionGrants, operation.record)
+      break
+    case 'append-audit':
+      await insertOne(tx, userAccessAudit, {
+        id: operation.record.id,
+        targetUserId: operation.record.targetUserId,
+        actorUserId: operation.record.actorUserId,
+        actorKind: operation.record.actorKind,
+        operationId: operation.record.operationId,
+        correlationId: operation.record.correlationId,
+        beforeRole: operation.record.beforeRole,
+        afterRole: operation.record.afterRole,
+        addedPermissionsJson: JSON.stringify(operation.record.addedPermissions),
+        removedPermissionsJson: JSON.stringify(operation.record.removedPermissions),
+        accessRevision: operation.record.accessRevision,
+        createdAt: operation.record.createdAt,
+      })
+      break
+  }
+}
+
+/**
+ * 按顺序回放缓冲的操作（账户写事务）。RFC-666：账号禁用时结束它名下所有活跃的 MCP runtime 试跑会话——那张表归
+ * resource-catalog，在回放顺序里的同一位置经它的参与者（bootstrap 交入）在同一事务上执行。
+ */
 export async function persistUserAccessOperations(
+  tx: PersistenceTx,
+  operations: ReadonlyArray<UserAccessOperation>,
+  runtimeTests: DisabledOwnerRuntimeTests,
+): Promise<void> {
+  for (const operation of operations) {
+    if (operation.kind === 'transition-disabled-owner') {
+      await runtimeTests.end(tx, { userId: operation.userId, now: operation.now })
+      continue
+    }
+    await persistAccountOperation(tx, operation)
+  }
+}
+
+/**
+ * RFC-666: OIDC sign-in and first-sighting provisioning replay without Resource Catalog's participant — neither stages an
+ * owner transition, and one that did would fail here (the transaction rolls back) instead of skipping the runtime tests.
+ */
+export async function persistAccountOperations(
   tx: PersistenceTx,
   operations: ReadonlyArray<UserAccessOperation>,
 ): Promise<void> {
   for (const operation of operations) {
-    const { users, userIdentities, userPermissionGrants, mcpRuntimeTestSessions, userAccessAudit } =
-      tablesOf(tx)
-    switch (operation.kind) {
-      case 'insert-user':
-        await insertOne(tx, users, {
-          id: operation.record.id,
-          username: operation.record.username,
-          email: operation.record.email,
-          displayName: operation.record.displayName,
-          gitName: operation.record.gitName,
-          passwordHash: operation.record.passwordHash,
-          role: operation.record.role,
-          status: operation.record.status,
-          forcePasswordChange: operation.record.forcePasswordChange,
-          createdBy: operation.record.createdBy,
-          createdAt: operation.record.createdAt,
-          updatedAt: operation.record.updatedAt,
-          lastLoginAt: operation.record.lastLoginAt,
-          schemaVersion: operation.record.schemaVersion,
-          accessRevision: operation.record.accessRevision,
-        })
-        break
-      case 'update-user': {
-        const values: Partial<PersistenceTables['users']['$inferInsert']> = {}
-        const patch = operation.update.values
-        if (patch.displayName !== undefined) values.displayName = patch.displayName
-        if (patch.gitName !== undefined) values.gitName = patch.gitName
-        if (Object.prototype.hasOwnProperty.call(patch, 'email')) values.email = patch.email
-        if (patch.role !== undefined) values.role = patch.role
-        if (patch.status !== undefined) values.status = patch.status
-        if (patch.forcePasswordChange !== undefined) {
-          values.forcePasswordChange = patch.forcePasswordChange
-        }
-        if (patch.accessRevision !== undefined) values.accessRevision = patch.accessRevision
-        if (patch.updatedAt !== undefined) values.updatedAt = patch.updatedAt
-        const result = await tx
-          .update(users)
-          .set(values)
-          .where(
-            operation.update.accessChanged
-              ? and(
-                  eq(users.id, operation.update.id),
-                  eq(users.accessRevision, operation.update.expectedAccessRevision),
-                )
-              : eq(users.id, operation.update.id),
-          )
-        if (affectedRows(result) !== 1) {
-          throw new UserAccessError(
-            'conflict',
-            operation.update.accessChanged ? 'user-access-stale' : 'profile-update-conflict',
-            operation.update.accessChanged ? 'user access changed' : 'profile changed',
-          )
-        }
-        break
-      }
-      case 'activate-user':
-        await tx
-          .update(users)
-          .set({ status: 'active', updatedAt: operation.now })
-          .where(eq(users.id, operation.userId))
-        break
-      case 'update-oidc-identity': {
-        const values: Partial<PersistenceTables['userIdentities']['$inferInsert']> = {}
-        if (operation.update.email !== undefined) values.email = operation.update.email
-        if (operation.update.emailVerified !== undefined) {
-          values.emailVerified = operation.update.emailVerified ? 1 : 0
-        }
-        if (operation.update.preferredSnapshot !== undefined) {
-          values.preferredSnapshot = operation.update.preferredSnapshot
-        }
-        await tx
-          .update(userIdentities)
-          .set(values)
-          .where(eq(userIdentities.id, operation.update.id))
-        break
-      }
-      case 'insert-identity':
-        await insertOne(tx, userIdentities, operation.record)
-        break
-      case 'delete-grant':
-        await tx
-          .delete(userPermissionGrants)
-          .where(
-            and(
-              eq(userPermissionGrants.userId, operation.userId),
-              eq(userPermissionGrants.permission, operation.permission),
-            ),
-          )
-        break
-      case 'insert-grant':
-        await insertOne(tx, userPermissionGrants, operation.record)
-        break
-      case 'transition-disabled-owner':
-        // 账号禁用时结束它名下所有活跃的 MCP runtime 试跑会话（原 SQLite 侧经 mcpRuntimeTestTransitions 的
-        // 同步助手逐行 end；两边语义一致：状态 ending、原因 access-revoked、版本 +1）。
-        await tx
-          .update(mcpRuntimeTestSessions)
-          .set({
-            status: 'ending',
-            endReason: 'access-revoked',
-            idleDeadlineAt: null,
-            sessionVersion: sql`${mcpRuntimeTestSessions.sessionVersion} + 1`,
-            updatedAt: operation.now,
-          })
-          .where(
-            and(
-              eq(mcpRuntimeTestSessions.ownerUserId, operation.userId),
-              eq(mcpRuntimeTestSessions.status, 'active'),
-            ),
-          )
-        break
-      case 'append-audit':
-        await insertOne(tx, userAccessAudit, {
-          id: operation.record.id,
-          targetUserId: operation.record.targetUserId,
-          actorUserId: operation.record.actorUserId,
-          actorKind: operation.record.actorKind,
-          operationId: operation.record.operationId,
-          correlationId: operation.record.correlationId,
-          beforeRole: operation.record.beforeRole,
-          afterRole: operation.record.afterRole,
-          addedPermissionsJson: JSON.stringify(operation.record.addedPermissions),
-          removedPermissionsJson: JSON.stringify(operation.record.removedPermissions),
-          accessRevision: operation.record.accessRevision,
-          createdAt: operation.record.createdAt,
-        })
-        break
+    if (operation.kind === 'transition-disabled-owner') {
+      throw new Error('identity-access owner transitions replay only in the account write runner')
     }
+    await persistAccountOperation(tx, operation)
   }
 }
 
@@ -754,6 +773,7 @@ export function mapUserAccessError(
 export function createUserAccessTransactionRunner(
   db: PersistenceDb,
   fenceCache: AuthorityFenceCache,
+  runtimeTests: DisabledOwnerRuntimeTests,
 ): UserAccessTransactionRunner {
   const session = databaseSessionFor(db)
   return {
@@ -767,7 +787,7 @@ export function createUserAccessTransactionRunner(
           const state = await loadUserAccessState(tx, readSet)
           const buffered = new BufferedUserAccessTransaction(readSet, state)
           const value = body(buffered)
-          await persistUserAccessOperations(tx, buffered.operations)
+          await persistUserAccessOperations(tx, buffered.operations, runtimeTests)
           return { value, fenceRecords: buffered.committedFenceRecords() }
         })
       } catch (error) {

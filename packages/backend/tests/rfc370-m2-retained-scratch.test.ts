@@ -10,6 +10,7 @@ import type { CrewStationBusinessExecution } from '@/platform/crewstation/busine
 import { describeEachProvider } from './helpers/eachProvider'
 import { createAgentExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 
+import { createRuntimeProfileRows } from '@/modules/runtime-management/composition/runtimeProfileRows'
 describeEachProvider('RFC-370 retained scratch and remote writers', (harness) => {
   test('retention waits for remote cleanup ACK and leaves failed or running turns retained', async () => {
     const { users, intentSessions, intentTurns } = tablesOf(harness.db)
@@ -67,6 +68,7 @@ describeEachProvider('RFC-370 retained scratch and remote writers', (harness) =>
       },
     })
     const commands = composeIntentMaintenanceCommandsForDatabase({
+      createRuntimeRows: createRuntimeProfileRows,
       db: harness.db,
       createAgentExecutionQueries,
       scratch,

@@ -44,6 +44,7 @@ import { taskKnowledgeQueriesFor } from './helpers/taskKnowledge'
 import { createRepositoryIdentityQueries } from '@/modules/source-control/infrastructure/repositoryIdentityQueries'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const roots: string[] = []
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
@@ -109,7 +110,7 @@ describeEachProvider('RFC-359 W12 —— composition binding contracts', (harnes
       runtimeProfiles: runtimeManagementDistillRuntimes(harness.db),
       distillPolicy: defaultDistillPolicy,
       catalogBinding: {
-        contexts: composeIdentityAccess(harness.db).contexts,
+        contexts: composeIdentityAccess(harness.db, composeDisabledOwnerRuntimeTests()).contexts,
         accounts: createAccountDirectoryReads,
         authorization: composeResourceScopeAccessParticipant(),
         repositoryScopes: composeRepositoryScopeAuthorization(),

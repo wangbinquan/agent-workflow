@@ -33,11 +33,12 @@ import {
 import type { MemoryPatchRequest, MemoryWsMessage } from '@agent-workflow/shared'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 function memoryCatalogOf(db: PersistenceDb, testHooks?: MemoryCatalogTestHooks) {
   return composeMemoryCatalogOperations({
     accounts: createAccountDirectoryReads,
     db,
-    contexts: composeIdentityAccess(db).contexts,
+    contexts: composeIdentityAccess(db, composeDisabledOwnerRuntimeTests()).contexts,
     authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,
     repositoryScopes: TEST_REPOSITORY_SCOPE_AUTHORIZATION,
     ...(testHooks === undefined ? {} : { testHooks }),

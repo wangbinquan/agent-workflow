@@ -46,6 +46,7 @@ import {
   createSqliteMemoryDistillTestContext,
 } from './helpers/memoryDistill'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const ownedHomes = new Set<string>()
 function home() {
   const root = mkdtempSync(join(tmpdir(), 'aw-selected-system-callers-'))
@@ -228,7 +229,10 @@ describeEachProvider('RFC-370 selected System family through actual callers', (h
       password: 'longEnoughPassword',
     })
     const actor = buildActor({ user, source: 'session' })
-    const identityAccess = createIdentityAccessRuntime({ db: harness.db })
+    const identityAccess = createIdentityAccessRuntime({
+      runtimeTests: composeDisabledOwnerRuntimeTests(),
+      db: harness.db,
+    })
     const selected = selectedFamily(async (request) => {
       const nonce = /nonce="([^"]+)"/.exec(request.prompt)?.[1]
       expect(nonce).toBeString()

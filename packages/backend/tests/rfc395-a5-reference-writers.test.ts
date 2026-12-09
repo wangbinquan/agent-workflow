@@ -35,6 +35,7 @@ import { describeEachProvider } from './helpers/eachProvider'
 import type { AgentPackageMutation } from '@/modules/resource-catalog/application/package/preparedMutations'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
+import { createRuntimeAvailabilityLookup } from '@/modules/runtime-management/composition/runtimeProfileRows'
 const OWNER = 'a5-writer-owner'
 const authority = buildActor({
   source: 'pat',
@@ -189,6 +190,7 @@ describeEachProvider('RFC-395 II-a A5 writer bytes', (harness) => {
     }
     if (writer === 'intent') {
       const port = createIntentApplyResourcePortFactory({
+        runtimeLookup: createRuntimeAvailabilityLookup,
         accounts: createAccountDirectoryReads,
         db: harness.db,
         now: () => 1,
@@ -261,6 +263,7 @@ describeEachProvider('RFC-395 II-a A5 writer bytes', (harness) => {
             createAccountDirectoryReads,
           )
           return commitPostgresqlAgentPackageMutation({
+            runtimeLookup: createRuntimeAvailabilityLookup,
             transaction,
             reader,
             context: packageContext,
@@ -293,7 +296,10 @@ describeEachProvider('RFC-395 II-a A5 writer bytes', (harness) => {
       }
     }
     if (writer === 'template') {
-      const repository = createDigitalEmployeeAgentTemplateRepository(harness.db)
+      const repository = createDigitalEmployeeAgentTemplateRepository(
+        harness.db,
+        createRuntimeAvailabilityLookup,
+      )
       return {
         create: (definition) => repository.createBuiltin({ id, definition }),
         async update(next) {

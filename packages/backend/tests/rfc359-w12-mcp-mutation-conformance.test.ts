@@ -42,6 +42,7 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { standaloneResourcePackageProviderSelections } from './helpers/resourceCatalog'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
+import { createRuntimeAvailabilityLookup } from '@/modules/runtime-management/composition/runtimeProfileRows'
 const OWNER = 'mcp-publication-owner'
 const T0 = 1_700_000_000_000
 const HASH = 'a'.repeat(64)
@@ -382,6 +383,7 @@ describeEachProvider('RFC-359 MCP shared mutation atoms', (harness) => {
       // RFC-359 —— 两台 apply 引擎合一后不再按引擎分叉：两个 provider 装同一条组合根。
       const db = harness.db
       const provider = composePostgresqlResourcePackageProvider({
+        runtimeLookup: createRuntimeAvailabilityLookup,
         accounts: createAccountDirectoryReads,
         ...standaloneResourcePackageProviderSelections({
           db: db,

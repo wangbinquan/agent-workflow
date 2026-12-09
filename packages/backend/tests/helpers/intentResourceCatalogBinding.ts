@@ -61,6 +61,8 @@ import type {
   IntentPlatformInventoryParticipant,
 } from '../../src/modules/intent/application/ports/intentAuxiliaryQueries'
 import { createAgentExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
+import { createRuntimeProfileRows } from '@/modules/runtime-management/composition/runtimeProfileRows'
 type AgentDetailInput = Parameters<IntentResourceCatalogDetailQueries['agents']['get']>[0]
 type SkillContentInput = Parameters<IntentResourceCatalogDetailQueries['skills']['content']>[0]
 type SkillFileListInput = Parameters<IntentResourceCatalogDetailQueries['skillFiles']['list']>[0]
@@ -76,6 +78,7 @@ const EMPTY_PLATFORM_INVENTORY: IntentPlatformInventoryParticipant = Object.free
 
 export function intentPersistenceForTest(db: PersistenceDb): IntentPersistence {
   return composeIntentPersistence({
+    createRuntimeRows: createRuntimeProfileRows,
     db,
     createAgentExecutionQueries,
     contextAuthorization: composeIntentContextResourceAuthorizationFactory(),
@@ -129,7 +132,7 @@ export function intentResourceCatalogBinding(
   actor: Actor,
   appHome: string = Paths.root,
 ): IntentResourceCatalogBinding {
-  const identityAccess = composeIdentityAccess(db)
+  const identityAccess = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests())
   const context = identityAccess.contexts.queryFromAuthenticatedPrincipal(
     { userId: actor.user.id, source: actor.source },
     'http',

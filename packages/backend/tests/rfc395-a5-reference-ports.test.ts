@@ -33,6 +33,7 @@ import {
 } from './helpers/model'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 
+import { createFusionSkillRows } from '@/modules/resource-catalog/composition/fusionSkillRows'
 function unusedPort<T extends object>(): T {
   return new Proxy({} as T, {
     get() {
@@ -360,6 +361,7 @@ describeEachProvider('RFC-395 II-a A5 reference ports', (harness) => {
     const participant = createFusionResourceSeedParticipant(harness.db)
     let seedCalls = 0
     const persistence = createFusionPersistence({
+      createSkillRows: createFusionSkillRows,
       db: harness.db,
       createWorkflowExecutionQueries,
       memoryMembership: unusedPort(),

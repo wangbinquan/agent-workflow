@@ -29,6 +29,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { DrizzleRealtimeStore } from '@/modules/runtime-management/infrastructure/realtimeStore'
 import { describeEachProvider } from './helpers/eachProvider'
 
+import { createMemoryScopeRows } from '@/modules/memory/composition/memoryScopeRows'
 async function seedUser(db: PersistenceDb, id: string): Promise<string> {
   const { users } = tablesOf(db)
   await insertOne(db, users, {
@@ -84,6 +85,7 @@ describeEachProvider('RFC-359 W7 —— realtime 持久化端口在两个引擎�
       db,
       composeRealtimeTaskFacts(db),
       composeRealtimeResourceAcl(db),
+      createMemoryScopeRows,
     )
     const owner = await seedUser(db, `owner-${ulid()}`)
     const member = await seedUser(db, `member-${ulid()}`)
@@ -117,6 +119,7 @@ describeEachProvider('RFC-359 W7 —— realtime 持久化端口在两个引擎�
       db,
       composeRealtimeTaskFacts(db),
       composeRealtimeResourceAcl(db),
+      createMemoryScopeRows,
     )
     const taskId = await seedTask(db, { ownerUserId: null })
 
@@ -132,6 +135,7 @@ describeEachProvider('RFC-359 W7 —— realtime 持久化端口在两个引擎�
       db,
       composeRealtimeTaskFacts(db),
       composeRealtimeResourceAcl(db),
+      createMemoryScopeRows,
     )
     const owner = await seedUser(db, `owner-${ulid()}`)
     // 故意让两类资源用**同一个** id：只有真的按 type 分表查，两边结果才会不同。
@@ -176,6 +180,7 @@ describeEachProvider('RFC-359 W7 —— realtime 持久化端口在两个引擎�
       db,
       composeRealtimeTaskFacts(db),
       composeRealtimeResourceAcl(db),
+      createMemoryScopeRows,
     )
     const repoMemory = `mem-${ulid()}`
     const globalMemory = `mem-${ulid()}`
@@ -220,6 +225,7 @@ describeEachProvider('RFC-359 W7 —— realtime 持久化端口在两个引擎�
       db,
       composeRealtimeTaskFacts(db),
       composeRealtimeResourceAcl(db),
+      createMemoryScopeRows,
     )
     const taskId = await seedTask(db, { ownerUserId: null })
     const otherTaskId = await seedTask(db, { ownerUserId: null })

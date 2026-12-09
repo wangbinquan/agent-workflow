@@ -46,6 +46,7 @@ import { createAccountDirectoryReads } from '@/modules/identity-access/infrastru
 import { HTTP_STATUS_BY_CATEGORY } from '@/platform/http/errorStatus'
 import type { AppErrorCategory } from '@/platform/errors/errorCategory'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const OWNER = 'rfc401-a3b-owner'
 const OTHER = 'rfc401-a3b-other'
 const ACTIVE = 'rfc401-a3b-active'
@@ -305,6 +306,7 @@ describeEachProvider('RFC-401 A3b workgroup error matrix', (harness) => {
       .where(eq(intentSessions.id, sessionId))
     const { authority: requestAuthority } = composeIdentityAccess(
       db,
+      composeDisabledOwnerRuntimeTests(),
     ).contexts.fromAuthenticatedPrincipal({ userId: OWNER, source: 'session' }, 'http')
     return composeIntentApplyOperations({
       ...composeStandaloneIntentApply({

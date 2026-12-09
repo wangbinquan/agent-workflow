@@ -19,6 +19,7 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { agentFixture, readWorkflowFixtures, workflowFixture } from './helpers/model'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const kinds = ['agent', 'skill', 'mcp', 'plugin', 'workflow', 'workgroup'] as const
 
 async function seedKind(
@@ -87,7 +88,7 @@ describeEachProvider('module contract — resource-catalog classic-six summaries
       },
       source: 'session',
     })
-    const identity = composeIdentityAccess(harness.db)
+    const identity = composeIdentityAccess(harness.db, composeDisabledOwnerRuntimeTests())
     const context = identity.contexts.queryFromAuthenticatedPrincipal(
       { userId: actor.user.id, source: actor.source },
       'http',

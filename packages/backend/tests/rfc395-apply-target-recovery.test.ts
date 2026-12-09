@@ -47,6 +47,7 @@ import type {
 } from '@/modules/intent/application/ports/intentArtifactContent'
 import type { Logger } from '@/platform/logging/logger'
 
+import { createPluginCachedPathReads } from '@/modules/resource-catalog/composition/intentApply'
 const log: Logger = { debug() {}, info() {}, warn() {}, error() {}, child: () => log }
 const skillId = 'target-skill'
 const artifact: IntentApplyArtifact = {
@@ -109,6 +110,7 @@ describeEachProvider('RFC-395 P target apply recovery', (h) => {
       },
     }
     const lifecycle = createIntentApplyArtifactLifecycle({
+      pluginCachedPaths: createPluginCachedPathReads(h.db),
       db: h.db,
       appHome: '/unused',
       pluginsDir: '/unused/plugins',
@@ -505,6 +507,7 @@ describeEachProvider('RFC-395 P target apply recovery', (h) => {
     })
     const warnings: { message: string; fields?: Record<string, unknown> }[] = []
     const lifecycle = createIntentApplyArtifactLifecycle({
+      pluginCachedPaths: createPluginCachedPathReads(h.db),
       db: h.db,
       appHome: '/unused',
       pluginsDir: '/unused/plugins',
@@ -616,6 +619,7 @@ describeEachProvider('RFC-395 P target apply recovery', (h) => {
     const owners = createDatabaseSkillArtifactOwners(h.db)
     let unavailable = true
     const lifecycle = createIntentApplyArtifactLifecycle({
+      pluginCachedPaths: createPluginCachedPathReads(h.db),
       db: h.db,
       appHome: '/unused',
       pluginsDir: '/unused',
@@ -714,6 +718,7 @@ describeEachProvider('RFC-395 P target apply recovery', (h) => {
         )
         let effects = 0
         const lifecycle = createIntentApplyArtifactLifecycle({
+          pluginCachedPaths: createPluginCachedPathReads(h.db),
           db: h.db,
           appHome: '/unused',
           pluginsDir: '/unused',
@@ -778,6 +783,7 @@ describeEachProvider('RFC-395 P target apply recovery', (h) => {
     })
     const finished: string[] = []
     const lifecycle = createIntentApplyArtifactLifecycle({
+      pluginCachedPaths: createPluginCachedPathReads(h.db),
       db: h.db,
       appHome: '/unused',
       pluginsDir: '/unused/plugins',

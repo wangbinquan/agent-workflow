@@ -15,12 +15,13 @@ import {
 } from './helpers/resourceScopeAuthority'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 describeEachProvider('module contract — memory catalog', (harness) => {
   function catalog() {
     return composeMemoryCatalogOperations({
       accounts: createAccountDirectoryReads,
       db: harness.db,
-      contexts: composeIdentityAccess(harness.db).contexts,
+      contexts: composeIdentityAccess(harness.db, composeDisabledOwnerRuntimeTests()).contexts,
       authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,
       repositoryScopes: TEST_REPOSITORY_SCOPE_AUTHORIZATION,
     })
@@ -133,7 +134,7 @@ describeEachProvider('module contract — memory catalog', (harness) => {
     const failing = composeMemoryCatalogOperations({
       accounts: createAccountDirectoryReads,
       db: harness.db,
-      contexts: composeIdentityAccess(harness.db).contexts,
+      contexts: composeIdentityAccess(harness.db, composeDisabledOwnerRuntimeTests()).contexts,
       authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,
       repositoryScopes: TEST_REPOSITORY_SCOPE_AUTHORIZATION,
       testHooks: {

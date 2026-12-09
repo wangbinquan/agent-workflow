@@ -49,6 +49,7 @@ import { buildPackagePreview } from './helpers/resourcePackageProvider'
 import { composeStandaloneIntentApply } from './helpers/intentApply'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const OWNER = 'rfc401-t5-owner'
 const utf8 = (value: string): Uint8Array => new TextEncoder().encode(value)
 const roots: string[] = []
@@ -173,6 +174,7 @@ describeEachProvider('RFC-401 T5 skill error matrix', (harness) => {
       .where(eq(intentSessions.id, sessionId))
     const { authority: requestAuthority } = composeIdentityAccess(
       db,
+      composeDisabledOwnerRuntimeTests(),
     ).contexts.fromAuthenticatedPrincipal({ userId: OWNER, source: 'session' }, 'http')
     return composeIntentApplyOperations({
       ...composeStandaloneIntentApply({

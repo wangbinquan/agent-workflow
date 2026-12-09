@@ -14,7 +14,10 @@ import type {
   DigitalEmployeeAgentTemplateRepository,
 } from '../application/agents/digitalEmployeeAgentTemplateCatalog'
 import { loadAgentPersistenceRow } from './agentPersistence'
-import { createAgentMutationParticipant } from './agentMutationParticipant'
+import {
+  createAgentMutationParticipant,
+  type AgentRuntimeLookupFactory,
+} from './agentMutationParticipant'
 import {
   runResourceCatalogTransaction,
   type ResourceCatalogTransaction,
@@ -59,6 +62,8 @@ async function requireSystemBuiltin(
 /** Native PostgreSQL writer for system-owned Digital Employee Agent templates. */
 export function createDigitalEmployeeAgentTemplateRepository(
   db: PersistenceDb,
+  /** RFC-666: Runtime Management's in-transaction runtime lookup (bootstrap hands it over). */
+  runtimeLookup: AgentRuntimeLookupFactory,
 ): DigitalEmployeeAgentTemplateRepository {
   // 驱动错误的形状是唯一容身 provider 差异的地方，经能力矩阵映射回本模块的闭合错误合同：
   // PG 给约束名（`agents_owner_name_unique` / `agents_pkey`），SQLite 给 `UNIQUE constraint failed:`
@@ -93,10 +98,13 @@ export function createDigitalEmployeeAgentTemplateRepository(
           )
           if (existing !== undefined) throw occupied(input.id)
           // RFC-401 A1：校验与写入经唯一的 agent 写入参与者（系统内建写入：系统用户所有、public、builtin）。
-          await createAgentMutationParticipant(transaction).create(SYSTEM_OWNER, {
-            id: input.id,
-            agent: input.definition,
-          })
+          await createAgentMutationParticipant(transaction, { runtimeLookup }).create(
+            SYSTEM_OWNER,
+            {
+              id: input.id,
+              agent: input.definition,
+            },
+          )
         })
       } catch (error) {
         if (isPrimaryKeyConflict(error)) throw occupied(input.id)
@@ -155,7 +163,7 @@ export function createDigitalEmployeeAgentTemplateRepository(
       input: Parameters<DigitalEmployeeAgentTemplateRepository['updateBuiltin']>[0],
     ): Promise<void> {
       await runResourceCatalogTransaction(db, async (transaction) => {
-        await createAgentMutationParticipant(transaction).update(SYSTEM_OWNER, {
+        await createAgentMutationParticipant(transaction, { runtimeLookup }).update(SYSTEM_OWNER, {
           id: input.id,
           fence: {
             expectedUpdatedAt: input.expectedUpdatedAt,

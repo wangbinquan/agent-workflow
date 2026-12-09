@@ -22,6 +22,7 @@ import { composeIntentMaintenanceSnapshotQueriesFor } from '@/modules/intent/com
 import {
   composeIntentApplyResourceBinding,
   composeLegacyIntentSkillArtifactCompat,
+  createPluginCachedPathReads,
   createSkillContentLocationQuery,
 } from '@/modules/resource-catalog/composition/intentApply'
 import { createMcpTransactionLifecycle } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
@@ -37,6 +38,10 @@ import type { DaemonObservationModules } from './observation'
 import type { DaemonProviderCore, Actor } from './providerCore'
 import type { DaemonResourceCatalogModules } from './resourceCatalog'
 import { createAgentExecutionQueries } from '@/modules/resource-catalog/composition'
+import {
+  createRuntimeAvailabilityLookup,
+  createRuntimeProfileRows,
+} from '@/modules/runtime-management/composition/runtimeProfileRows'
 
 export interface DaemonIntentInput {
   readonly db: PersistenceDb
@@ -97,6 +102,8 @@ export function composeDaemonIntentModules(input: DaemonIntentInput) {
     contextAuthorization: composeIntentContextResourceAuthorizationFactory(),
     // RFC-568: Resource Catalog's agent query factory (agent port names for the resource catalog view).
     createAgentExecutionQueries,
+    // RFC-666: Runtime Management's runtime registry rows (turn runtime resolution and inventory).
+    createRuntimeRows: createRuntimeProfileRows,
   })
   const graphValidation = createIntentWorkflowGraphValidation({
     validationQueries: resources.workflowCatalog.validationQueries,
@@ -106,19 +113,22 @@ export function composeDaemonIntentModules(input: DaemonIntentInput) {
   // RFC-523: the daemon composes what intent apply used to build when given none — the legacy skill artifact binding, and
   // the resource session binding over the selected artifact owners (a fresh MCP transaction lifecycle, as before).
   // RFC-595: the lifecycle takes Resource Catalog's skill content-location query from here, not from inside Intent's
-  // composition.
+  // composition. RFC-666: and Resource Catalog's plugin cached-path read (the journal roll-forward's publication check).
   const artifacts = composeIntentApplyArtifactLifecycle({
     db,
     appHome,
     content: input.adapters.intentArtifacts.artifactContent,
     legacySkillArtifacts: composeLegacyIntentSkillArtifactCompat(db),
     skillContentLocations: createSkillContentLocationQuery(db),
+    pluginCachedPaths: createPluginCachedPathReads(db),
   })
+  // RFC-666: the agent arm checks a referenced runtime through Runtime Management's in-transaction lookup.
   const applyOperations = composeIntentApplyOperations({
     db,
     resources: composeIntentApplyResourceBinding({
       db,
       accounts: input.accounts,
+      runtimeLookup: createRuntimeAvailabilityLookup,
       mcpLifecycle: createMcpTransactionLifecycle(),
       pluginArtifacts: input.adapters.intentArtifacts.pluginArtifacts,
       skillArtifacts: input.adapters.intentArtifacts.skillArtifacts,
@@ -176,6 +186,7 @@ export function composeDaemonIntentModules(input: DaemonIntentInput) {
   const maintenance = composeIntentMaintenanceSnapshotQueriesFor({
     db,
     createAgentExecutionQueries,
+    createRuntimeRows: createRuntimeProfileRows,
     activity: applyOperations,
   })
   const queuedResumption = composeIntentQueuedResumption({

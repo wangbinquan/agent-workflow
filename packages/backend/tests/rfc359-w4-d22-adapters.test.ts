@@ -17,6 +17,7 @@ import { createDigitalEmployeeAgentTemplateRepository } from '@/modules/resource
 import type { CreateAgent } from '@agent-workflow/shared'
 import { describeEachProvider } from './helpers/eachProvider'
 
+import { createRuntimeAvailabilityLookup } from '@/modules/runtime-management/composition/runtimeProfileRows'
 function definition(name: string): CreateAgent {
   return {
     name,
@@ -46,7 +47,10 @@ async function codeOf(fn: () => Promise<unknown>): Promise<string> {
 describeEachProvider('RFC-359 W4-D22 —— 数字员工岗位模版目录', (harness) => {
   test('建 builtin：系统 owner + public + builtin，重复 id 与同名都按占用拒绝', async () => {
     const db = harness.db as unknown as PersistenceDb
-    const repository = createDigitalEmployeeAgentTemplateRepository(db)
+    const repository = createDigitalEmployeeAgentTemplateRepository(
+      db,
+      createRuntimeAvailabilityLookup,
+    )
     const id = ulid()
     const name = `tpl-${id.slice(-8).toLowerCase()}`
 
@@ -70,7 +74,10 @@ describeEachProvider('RFC-359 W4-D22 —— 数字员工岗位模版目录', (ha
 
   test('改名与更新都过 updatedAt + aclRevision 双 OCC；陈旧围栏一律拒绝', async () => {
     const db = harness.db as unknown as PersistenceDb
-    const repository = createDigitalEmployeeAgentTemplateRepository(db)
+    const repository = createDigitalEmployeeAgentTemplateRepository(
+      db,
+      createRuntimeAvailabilityLookup,
+    )
     const id = ulid()
     const name = `tpl-${id.slice(-8).toLowerCase()}`
     await repository.createBuiltin({ id, definition: definition(name) })
@@ -121,7 +128,10 @@ describeEachProvider('RFC-359 W4-D22 —— 数字员工岗位模版目录', (ha
 
   test('不是系统 builtin 的行按 id 被占用拒绝（不泄漏它是谁的）', async () => {
     const db = harness.db as unknown as PersistenceDb
-    const repository = createDigitalEmployeeAgentTemplateRepository(db)
+    const repository = createDigitalEmployeeAgentTemplateRepository(
+      db,
+      createRuntimeAvailabilityLookup,
+    )
     const id = ulid()
     const { agents } = tablesOf(db)
     await agentFixture(db, {

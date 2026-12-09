@@ -34,6 +34,7 @@ import {
 } from './resourceScopeAuthority'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 /** 概览是纯读端口；调度任务 runtime 的写能力在这条路径上永远不会被触到。 */
 function unusedCapability(): never {
   throw new Error('overview-query-invoked-unused-write-capability')
@@ -77,7 +78,7 @@ export function createProductionOverviewQuery(
 }
 
 export function runProductionOverview(db: PersistenceDb, actor: Actor): Promise<OverviewResponse> {
-  const identityAccess = composeIdentityAccess(db)
+  const identityAccess = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests())
   const context = identityAccess.contexts.fromAuthenticatedPrincipal(
     { userId: actor.user.id, source: actor.source },
     'http',

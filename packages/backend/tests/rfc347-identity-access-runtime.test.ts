@@ -15,6 +15,7 @@ import { trustedContextMetadata } from '../src/modules/identity-access/applicati
 import type { DirectRequestAuthority } from '../src/modules/identity-access/public/participants'
 import { admitTestDirectAuthority } from './helpers/identityAccessAuthority'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const BACKEND_ROOT = resolve(import.meta.dir, '..')
 const SRC_ROOT = resolve(BACKEND_ROOT, 'src')
 
@@ -76,11 +77,15 @@ describe('RFC-347 direct authority runtime', () => {
     seedUser(db, 'direct-user')
     let sequence = 0
     const runtime = createIdentityAccessRuntime({
+      runtimeTests: composeDisabledOwnerRuntimeTests(),
       db,
       id: () => `operation-${++sequence}`,
       now: () => 1_234,
     })
-    const foreignRuntime = createIdentityAccessRuntime({ db })
+    const foreignRuntime = createIdentityAccessRuntime({
+      runtimeTests: composeDisabledOwnerRuntimeTests(),
+      db,
+    })
 
     const identity = await admitTestDirectAuthority(runtime.directAuthority, {
       userId: 'direct-user',
@@ -132,7 +137,10 @@ describe('RFC-347 direct authority runtime', () => {
   test('session, PAT and daemon admissions preserve their distinct resolved projections', async () => {
     const db = createInMemoryDb()
     seedUser(db, 'transport-user')
-    const runtime = createIdentityAccessRuntime({ db })
+    const runtime = createIdentityAccessRuntime({
+      runtimeTests: composeDisabledOwnerRuntimeTests(),
+      db,
+    })
     const session = await admitTestDirectAuthority(runtime.directAuthority, {
       userId: 'transport-user',
       source: 'session',
@@ -164,6 +172,7 @@ describe('RFC-347 delegated and presence participants', () => {
     seedUser(db, 'inactive', 'disabled')
     let sequence = 0
     const runtime = createIdentityAccessRuntime({
+      runtimeTests: composeDisabledOwnerRuntimeTests(),
       db,
       id: () => `delegated-operation-${++sequence}`,
       now: () => 9_000,
@@ -228,7 +237,10 @@ describe('RFC-347 delegated and presence participants', () => {
   test('presence leases are session-only and release is idempotent', async () => {
     const db = createInMemoryDb()
     seedUser(db, 'viewer')
-    const runtime = createIdentityAccessRuntime({ db })
+    const runtime = createIdentityAccessRuntime({
+      runtimeTests: composeDisabledOwnerRuntimeTests(),
+      db,
+    })
     const session = await admitTestDirectAuthority(runtime.directAuthority, {
       userId: 'viewer',
       source: 'session',

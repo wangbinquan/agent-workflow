@@ -62,6 +62,7 @@ import { createFileWorkspacePresenceQueries } from '@/modules/source-control/com
 import { createFileProgramToolSource } from '@/modules/task-execution/infrastructure/local/fileProgramToolSource'
 import { composeDigitalEmployeeTestTasks } from './helpers/taskCancellation'
 
+import { createRuntimeAvailabilityLookup } from '@/modules/runtime-management/composition/runtimeProfileRows'
 const roots: string[] = []
 
 afterEach(() => {
@@ -782,6 +783,7 @@ describeEachProvider('平台执行合同（双引擎）', (harness) => {
       const agentTemplates = composeDigitalEmployeeAgentTemplateCatalogFor(
         db,
         composeDigitalEmployeeAgentTemplateCatalogParticipant,
+        createRuntimeAvailabilityLookup,
       )
       await ensureDigitalEmployeeAgentTemplates(agentTemplates)
       const templates = await listDigitalEmployeeAgentTemplates(agentTemplates)

@@ -33,6 +33,7 @@ import { createUser } from './helpers/userFixture'
 import { createAgent, createWorkgroup } from './helpers/model/resourceWrites'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 describeEachProvider('RFC-359 AC-1 —— 启动资源面接受委派 actor', (harness) => {
   let db: PersistenceDb
   let identityAccess: ReturnType<typeof createIdentityAccessRuntime>
@@ -42,7 +43,10 @@ describeEachProvider('RFC-359 AC-1 —— 启动资源面接受委派 actor', (h
 
   beforeEach(async () => {
     db = harness.db
-    identityAccess = createIdentityAccessRuntime({ db })
+    identityAccess = createIdentityAccessRuntime({
+      runtimeTests: composeDisabledOwnerRuntimeTests(),
+      db,
+    })
     const owner = await createUser(db, {
       username: 'delegated-owner',
       displayName: 'D',

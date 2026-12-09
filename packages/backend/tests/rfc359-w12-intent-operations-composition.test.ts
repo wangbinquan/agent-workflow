@@ -51,6 +51,11 @@ import { composeStandaloneResourcePackageApplyMaintenance } from './helpers/reso
 import { createAgentExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
+import {
+  createRuntimeAvailabilityLookup,
+  createRuntimeProfileRows,
+} from '@/modules/runtime-management/composition/runtimeProfileRows'
 const OWNER = 'rfc359-intent-composition-owner'
 const SCRATCH_DIRECTORY = 'intent-scratch-composition'
 const actor = buildActor({
@@ -77,11 +82,12 @@ function signal() {
 // PostgreSQL 走 `createIntentApplyEngine` + PG 资源会话 + `composePostgresql…`。
 function composeFor(harness: ProviderHarness, appHome: string, prepared?: () => Promise<void>) {
   const pluginsDir = join(appHome, 'plugins')
-  const { authority } = composeIdentityAccess(harness.db).contexts.fromAuthenticatedPrincipal(
-    { userId: OWNER, source: 'session' },
-    'http',
-  )
+  const { authority } = composeIdentityAccess(
+    harness.db,
+    composeDisabledOwnerRuntimeTests(),
+  ).contexts.fromAuthenticatedPrincipal({ userId: OWNER, source: 'session' }, 'http')
   const binding = composeIntentApplyResourceBinding({
+    runtimeLookup: createRuntimeAvailabilityLookup,
     accounts: createAccountDirectoryReads,
     db: harness.db,
     mcpLifecycle: createMcpTransactionLifecycle(),
@@ -116,6 +122,7 @@ function composeFor(harness: ProviderHarness, appHome: string, prepared?: () => 
     authority,
     apply: operations,
     snapshots: composeIntentMaintenanceSnapshotQueriesFor({
+      createRuntimeRows: createRuntimeProfileRows,
       db: harness.db,
       createAgentExecutionQueries,
       activity: operations,

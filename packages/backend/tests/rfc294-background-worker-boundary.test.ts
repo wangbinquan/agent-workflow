@@ -38,6 +38,7 @@ import {
 import { describeEachProvider } from './helpers/eachProvider'
 import { createWorkflow } from './helpers/model/resourceWrites'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 function guards(): MrLaunchGuardCoordinator {
   return {
     supervisor: { abortAll: () => [] },
@@ -210,7 +211,10 @@ describeEachProvider('RFC-294 托管后台兼容（双引擎）', (harness) => {
       const claimedByB = await runDueSchedulesOnce(operations, {
         now,
         buildLaunch,
-        identityAccess: withIntegrationTriggerResources(db, createIdentityAccessRuntime({ db })),
+        identityAccess: withIntegrationTriggerResources(
+          db,
+          createIdentityAccessRuntime({ runtimeTests: composeDisabledOwnerRuntimeTests(), db }),
+        ),
       })
       expect(claimedByB).toEqual([])
       expect(launches).toEqual([])

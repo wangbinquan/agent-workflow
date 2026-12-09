@@ -1,13 +1,11 @@
 import { decodeCurrentIntentArtifact } from './intentApplyCurrentCodec'
 export { decodeIntentApplyRecoveryArtifacts } from './intentApplyArtifactCodec'
-import { tablesOf } from '@/platform/persistence/sessionTables'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
-import { first } from '@/platform/persistence/queryHelpers'
 import type { SkillContentLocationQuery } from '@/platform/content/contentStore'
 import type { ContentRef } from '@/platform/content/contentRef'
 import type { IntentArtifactContentPort } from '../application/ports/intentArtifactContent'
+import type { IntentPluginCachedPaths } from '../application/ports/intentPluginCachedPaths'
 import { createFileIntentArtifactContent } from './local/fileIntentArtifactContent'
-import { eq } from 'drizzle-orm'
 import type { IntentApplyArtifact } from '@/modules/resource-catalog/public/types'
 import type {
   LegacyIntentSkillArtifactCompat,
@@ -73,6 +71,8 @@ interface IntentArtifactLifecycleBaseDependencies {
   readonly appHome: string
   readonly pluginsDir: string
   readonly skillContentLocations: SkillContentLocationQuery
+  /** RFC-666: Resource Catalog's plugin cached-path read (it owns `plugins`), on the lifecycle's handle. */
+  readonly pluginCachedPaths: IntentPluginCachedPaths
   readonly legacySkillArtifacts?: LegacyIntentSkillArtifactCompat
 }
 type IntentArtifactLifecycleDependencies = IntentArtifactLifecycleBaseDependencies &
@@ -128,15 +128,8 @@ export function createIntentApplyArtifactLifecycle(
             ...('recovery' in value ? { recovery: value.recovery } : {}),
           } as IntentApplyArtifact
           if (artifact.kind === 'plugin-install') {
-            const { plugins } = tablesOf(input.db)
-            const row = await first(
-              input.db
-                .select({ cachedPath: plugins.cachedPath })
-                .from(plugins)
-                .where(eq(plugins.id, artifact.pluginId))
-                .limit(1),
-            )
-            if (row !== undefined && !(await content.pluginExists(row.cachedPath)))
+            const cachedPath = await input.pluginCachedPaths.cachedPath(artifact.pluginId)
+            if (cachedPath !== null && !(await content.pluginExists(cachedPath)))
               throw new Error(`intent-apply-plugin-publication-missing:${artifact.pluginId}`)
             continue
           }

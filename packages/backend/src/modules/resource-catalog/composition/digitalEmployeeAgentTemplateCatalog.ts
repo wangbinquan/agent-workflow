@@ -5,6 +5,7 @@ import {
   type DigitalEmployeeAgentTemplateCatalogPersistencePort,
 } from '../application/agents/digitalEmployeeAgentTemplateCatalog'
 import { createDigitalEmployeeAgentTemplateRepository } from '../infrastructure/digitalEmployeeAgentTemplateCatalog'
+import type { AgentRuntimeLookupFactory } from '../infrastructure/agentBranchPorts'
 
 /**
  * Digital Employee owns the runtime brand and is therefore the only context
@@ -19,10 +20,12 @@ export type DigitalEmployeeAgentTemplateCatalogParticipantMint = (
 export function composeDigitalEmployeeAgentTemplateCatalogFor(
   db: PersistenceDb,
   mint: DigitalEmployeeAgentTemplateCatalogParticipantMint,
+  /** RFC-666: Runtime Management's in-transaction runtime lookup, handed over by bootstrap. */
+  runtimeLookup: AgentRuntimeLookupFactory,
 ): DigitalEmployeeAgentTemplateCatalogParticipant {
   return mint(
     createDigitalEmployeeAgentTemplateCatalogPersistence(
-      createDigitalEmployeeAgentTemplateRepository(db),
+      createDigitalEmployeeAgentTemplateRepository(db, runtimeLookup),
     ),
   )
 }

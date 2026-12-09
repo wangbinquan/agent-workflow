@@ -17,6 +17,7 @@ import { mintOpaqueIdentity } from '@/platform/contracts/opaqueIdentity'
 import { describeEachProvider } from './helpers/eachProvider'
 import { composeTestProviderRealtimeRuntime } from './helpers/realtimeRuntime'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 describeEachProvider('RFC-370 selected WebSocket identity adapter', (harness) => {
   test('uses alternate credentials for upgrade, open, coalesced refresh and frame expiry', async () => {
     const { users } = tablesOf(harness.db)
@@ -30,7 +31,10 @@ describeEachProvider('RFC-370 selected WebSocket identity adapter', (harness) =>
       updatedAt: 0,
       schemaVersion: 1,
     })
-    const identityAccess = createIdentityAccessRuntime({ db: harness.db })
+    const identityAccess = createIdentityAccessRuntime({
+      runtimeTests: composeDisabledOwnerRuntimeTests(),
+      db: harness.db,
+    })
     const identity = await admitDurableWorkOwner(identityAccess, 'ws-adapter-user')
     if (identity === null) throw new Error('fixture identity missing')
     const reference = mintOpaqueIdentity<'websocket-credential'>()

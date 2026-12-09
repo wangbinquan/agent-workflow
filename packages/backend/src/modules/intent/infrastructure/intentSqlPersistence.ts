@@ -36,6 +36,10 @@ import type {
   IntentRuntimeInventoryRow,
 } from '../application/ports/intentAuxiliaryQueries'
 import type {
+  IntentRuntimeRow,
+  IntentRuntimeRowsFactory,
+} from '../application/ports/intentRuntimeRows'
+import type {
   IntentApplyJournalRecord,
   IntentContextResourceAuthorization,
   IntentDraftRecord,
@@ -276,45 +280,6 @@ function applyJournalOf(row: IntentApplyJournalRecord): IntentApplyJournalRecord
     createdAt: numberOf(row.createdAt),
     updatedAt: numberOf(row.updatedAt),
   }
-}
-
-interface IntentRuntimeRow {
-  readonly id: string
-  readonly name: string
-  readonly probeFence: number
-  readonly protocol: IntentResolvedRuntime['protocol']
-  readonly binaryPath: string | null
-  readonly enabled: boolean
-  readonly model: string | null
-  readonly variant: string | null
-  readonly temperature: number | null
-  readonly steps: number | null
-  readonly maxSteps: number | null
-  readonly isSandbox: boolean
-  readonly configDirEnv: string | null
-  readonly configDirName: string | null
-  readonly extraArgsJson: string | null
-}
-
-const runtimeColumns = (db: object) => {
-  const { runtimes } = tablesOf(db)
-  return sql`
-  ${runtimes.id} AS "id",
-  ${runtimes.name} AS "name",
-  ${runtimes.probeFence} AS "probeFence",
-  ${runtimes.protocol} AS "protocol",
-  ${runtimes.binaryPath} AS "binaryPath",
-  ${runtimes.enabled} AS "enabled",
-  ${runtimes.model} AS "model",
-  ${runtimes.variant} AS "variant",
-  ${runtimes.temperature} AS "temperature",
-  ${runtimes.steps} AS "steps",
-  ${runtimes.maxSteps} AS "maxSteps",
-  ${runtimes.isSandbox} AS "isSandbox",
-  ${runtimes.configDirEnv} AS "configDirEnv",
-  ${runtimes.configDirName} AS "configDirName",
-  ${runtimes.extraArgsJson} AS "extraArgsJson"
-`
 }
 
 function parseStringArray(json: string | null): readonly string[] | null {
@@ -754,6 +719,8 @@ export class IntentSqlPersistence implements IntentPersistence {
   constructor(
     private readonly runner: IntentSqlProgramRunner,
     private readonly createAgentExecutionQueries: IntentAgentQueriesFactory,
+    /** RFC-666: Runtime Management's runtime registry rows (it owns `runtimes`), bound to the runner's handle. */
+    private readonly createRuntimeRows: IntentRuntimeRowsFactory,
   ) {}
 
   private get database(): PersistenceDb {
@@ -761,56 +728,20 @@ export class IntentSqlPersistence implements IntentPersistence {
   }
 
   async resolveIntentRuntime(name: string | null | undefined): Promise<IntentResolvedRuntime> {
-    const persistenceDb = this.database
-
     const selected = typeof name === 'string' && name.length > 0 ? name : 'opencode'
-    const row = await this.runner.read(function* () {
-      const { runtimes } = tablesOf(persistenceDb)
-      return yield* firstRow<IntentRuntimeRow>(
-        sql`
-        SELECT ${runtimeColumns(persistenceDb)} FROM ${runtimes}
-        WHERE ${runtimes.name} = ${selected} LIMIT 1
-      `,
-        {
-          probeFence: 'int',
-          enabled: 'bool',
-          temperature: 'real',
-          steps: 'int',
-          maxSteps: 'int',
-          isSandbox: 'bool',
-        },
-      )
-    })
+    const row = await this.createRuntimeRows(this.database).byName(selected)
     if (row !== null) return runtimeOf(row)
     if (selected === 'opencode' || selected === 'claude-code') return builtinRuntime(selected)
     return builtinRuntime('opencode')
   }
 
   async listIntentRuntimeInventory(): Promise<readonly IntentRuntimeInventoryRow[]> {
-    const persistenceDb = this.database
-
-    return await this.runner.read(function* () {
-      const { runtimes } = tablesOf(persistenceDb)
-      const rows = yield* allRows<IntentRuntimeRow>(
-        sql`
-        SELECT ${runtimeColumns(persistenceDb)} FROM ${runtimes}
-        ORDER BY ${runtimes.name}
-      `,
-        {
-          probeFence: 'int',
-          enabled: 'bool',
-          temperature: 'real',
-          steps: 'int',
-          maxSteps: 'int',
-          isSandbox: 'bool',
-        },
-      )
-      return rows.map((row) => ({
-        name: row.name,
-        protocol: row.protocol,
-        enabled: row.enabled === true || numberOf(row.enabled) === 1,
-      }))
-    })
+    const rows = await this.createRuntimeRows(this.database).listByName()
+    return rows.map((row) => ({
+      name: row.name,
+      protocol: row.protocol,
+      enabled: row.enabled === true || numberOf(row.enabled) === 1,
+    }))
   }
 
   async loadIntentAgentPortNames(

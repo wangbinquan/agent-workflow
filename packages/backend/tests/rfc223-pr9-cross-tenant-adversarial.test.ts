@@ -88,6 +88,8 @@ import { createAgent, renameAgent } from './helpers/model/resourceWrites'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
+import { createFusionSkillRows } from '@/modules/resource-catalog/composition/fusionSkillRows'
 const openTestApplication = registerProviderHttpApplicationLifetime()
 
 const MOCK_OPENCODE = resolve(import.meta.dir, 'fixtures', 'mock-opencode.ts')
@@ -382,6 +384,7 @@ describe('RFC-223 PR-9 cross-tenant same-name adversarial suite', () => {
     const deps: TestFusionDeps = {
       db,
       operations: composeFusionOperationsFor({
+        createSkillRows: createFusionSkillRows,
         ...TEST_SQLITE_FUSION_PARTICIPANTS,
         db,
         createWorkflowExecutionQueries,
@@ -389,7 +392,7 @@ describe('RFC-223 PR-9 cross-tenant same-name adversarial suite', () => {
         memories: composeMemoryCatalogOperations({
           accounts: createAccountDirectoryReads,
           db,
-          contexts: composeIdentityAccess(db).contexts,
+          contexts: composeIdentityAccess(db, composeDisabledOwnerRuntimeTests()).contexts,
           authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,
           repositoryScopes: TEST_REPOSITORY_SCOPE_AUTHORIZATION,
         }),

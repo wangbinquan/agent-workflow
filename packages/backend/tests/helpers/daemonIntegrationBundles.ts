@@ -23,6 +23,7 @@ import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/compositi
 import { QUIET_REVALIDATION } from './webSocketRevalidation'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 type IntegrationInput = Parameters<typeof composeDaemonIntegrationModules>[0]
 export function integrationBundleFixture(
   db: PersistenceDb,
@@ -52,7 +53,7 @@ export function integrationBundleFixture(
     assertAgentIntegrity: async () => {},
   })
   const identityAccess = Object.freeze({
-    ...composeIdentityAccess(db),
+    ...composeIdentityAccess(db, composeDisabledOwnerRuntimeTests()),
     integrationTriggerResources:
       scheduledTaskModules.scheduledTaskRuntime.integrationTriggerResources,
     taskExecutionResources: taskExecutionResourceBinding(db),

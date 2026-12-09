@@ -63,6 +63,7 @@ import { createFileWorkspacePresenceQueries } from '@/modules/source-control/com
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { TEST_MEMBER_ADMISSION } from './memberAdmission'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 export interface TestTaskLaunchOptions extends Omit<
   TaskContinuationDependencies,
   'historyRestrictions' | 'taskExecutionParticipants'
@@ -244,14 +245,17 @@ export async function launchTestTask(
 ): Promise<Task> {
   const { db } = options
   const appHome = options.appHome ?? Paths.root
-  const identity = options.identityAccess ?? createIdentityAccessRuntime({ db })
+  const identity =
+    options.identityAccess ??
+    createIdentityAccessRuntime({ runtimeTests: composeDisabledOwnerRuntimeTests(), db })
   const actor = await fixtureActor(options)
   const authority = options.launchResources ?? {
     actor,
-    authority: composeIdentityAccess(db).contexts.fromAuthenticatedPrincipal(
-      { userId: actor.user.id, source: actor.source },
-      'http',
-    ).authority,
+    authority: composeIdentityAccess(
+      db,
+      composeDisabledOwnerRuntimeTests(),
+    ).contexts.fromAuthenticatedPrincipal({ userId: actor.user.id, source: actor.source }, 'http')
+      .authority,
     resources: createTaskExecutionResourceBinding(
       db,
       composeTaskExecutionResourceBinding(taskExecutionResourceDependencies),

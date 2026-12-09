@@ -22,6 +22,7 @@ import type { Role } from '@agent-workflow/shared'
 import { setOidcDefaultRole } from './helpers/auth/loginPolicy'
 import { createTestOidcProviders } from './helpers/auth/oidcProviders'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 function grantsOf(db: DbClient, userId: string): string[] {
   return (
     db.$client
@@ -95,7 +96,7 @@ describe('rfc312 默认授权覆盖 OIDC 自助建号', () => {
           expectedSubjectClaim: null,
         },
       },
-      createIdentityAccessRuntime({ db }),
+      createIdentityAccessRuntime({ runtimeTests: composeDisabledOwnerRuntimeTests(), db }),
     )
     return userId
   }

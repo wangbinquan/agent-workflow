@@ -6,7 +6,7 @@
 // `legacy/mcpRuntimeTestTransitions.ts` 的同步版仍服务 runtime / user 写者（它们尚未迁到统一事务），随其各自合一退役。
 
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 import {
   normalizeStoredAdditionalPermissions,
   resolveEffectiveAccountPermissions,
@@ -179,6 +179,33 @@ export async function deletePreparedMcpRuntimeTests(
   await transaction
     .delete(mcpRuntimeTestCreateReceipts)
     .where(eq(mcpRuntimeTestCreateReceipts.mcpId, mcpId))
+}
+
+/**
+ * RFC-666 (RFC-294 S17 batch 10) —— 账号停用时结束它名下所有活跃的 MCP runtime 试跑会话：状态 ending、原因
+ * access-revoked、版本 +1。identity-access 的账户写事务按缓冲顺序回放到这一步时交来自己的事务句柄（语句从
+ * `identity-access/infrastructure/userAccessPersistence.ts` 原样迁来，一条 UPDATE，不先读行）。
+ */
+export async function endDisabledOwnerRuntimeTests(
+  transaction: PersistenceTx,
+  input: { readonly userId: string; readonly now: number },
+): Promise<void> {
+  const { mcpRuntimeTestSessions } = tablesOf(transaction)
+  await transaction
+    .update(mcpRuntimeTestSessions)
+    .set({
+      status: 'ending',
+      endReason: 'access-revoked',
+      idleDeadlineAt: null,
+      sessionVersion: sql`${mcpRuntimeTestSessions.sessionVersion} + 1`,
+      updatedAt: input.now,
+    })
+    .where(
+      and(
+        eq(mcpRuntimeTestSessions.ownerUserId, input.userId),
+        eq(mcpRuntimeTestSessions.status, 'active'),
+      ),
+    )
 }
 
 /**

@@ -70,6 +70,7 @@ import {
 } from '@/modules/resource-catalog/composition/workgroupTaskRoom'
 import { type DatabaseMigrationModule } from '@/modules/system-operations/composition/databaseMigration'
 import { composeOidcIdentityOperations } from '@/modules/identity-access/composition/providerOperations'
+import { createRuntimeAvailabilityLookup } from '@/modules/runtime-management/composition/runtimeProfileRows'
 import { composeIdentityUserOperations } from '@/modules/identity-access/composition/userOperations'
 import { createOidcProvidersFor } from '@/modules/identity-access/composition'
 import { createOidcProviderProbe } from '@/modules/identity-access/composition/routes'
@@ -879,6 +880,8 @@ function composeResourcePackageBinding<P extends DatabaseProvider>(
   const packages = composeResourcePackageRuntime({
     db: input.db,
     accounts: input.modules.core.accountReads,
+    // RFC-666: Runtime Management's in-transaction runtime lookup (the agent arm's runtime check).
+    runtimeLookup: createRuntimeAvailabilityLookup,
     appHome: input.appHome,
     box: input.secretBox,
     mcpLifecycle: input.modules.resourceCatalog.mcpTransactionLifecycle,

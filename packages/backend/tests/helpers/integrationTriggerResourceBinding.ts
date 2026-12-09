@@ -34,6 +34,7 @@ import { assertWorkflowSnapshotLaunchable } from '../../src/modules/resource-cat
 import { assertAgentResourceIntegrity } from '../../src/modules/resource-catalog/application/agents/agentResourceIntegrity'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 export function integrationTriggerResourceBinding() {
   return composeIntegrationTriggerSnapshots(
     { assertNotBuiltin },
@@ -78,7 +79,7 @@ export function integrationTriggerResourceAuthority(
   actor: Actor,
   runtime = scheduledTaskRuntime(db),
 ): IntegrationTriggerResourceAuthority {
-  const identityAccess = composeIdentityAccess(db)
+  const identityAccess = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests())
   const context = identityAccess.contexts.fromAuthenticatedPrincipal(
     { userId: actor.user.id, source: actor.source },
     'http',

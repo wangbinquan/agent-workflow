@@ -28,10 +28,12 @@ import {
 } from '@/modules/development-automation/application/digitalEmployeeAgentTemplates'
 import { describeEachProvider } from './helpers/eachProvider'
 
+import { createRuntimeAvailabilityLookup } from '@/modules/runtime-management/composition/runtimeProfileRows'
 function templateCatalog(db: PersistenceDb) {
   return composeDigitalEmployeeAgentTemplateCatalogFor(
     db,
     composeDigitalEmployeeAgentTemplateCatalogParticipant,
+    createRuntimeAvailabilityLookup,
   )
 }
 

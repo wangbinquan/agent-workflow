@@ -35,6 +35,7 @@ import { standaloneSkillCatalogContent } from './helpers/resourceCatalog'
 import { QUIET_ACL_CHANGE_NOTICE } from './helpers/webSocketRevalidation'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 function barrier() {
   let release!: () => void
   const pending = new Promise<void>((resolve) => {
@@ -69,7 +70,10 @@ describeEachProvider('RFC-370 skill version reader', (harness) => {
       updatedAt: 1,
     })
     const admitted = await admitTestDirectAuthority(
-      createIdentityAccessRuntime({ db: harness.db }).directAuthority,
+      createIdentityAccessRuntime({
+        runtimeTests: composeDisabledOwnerRuntimeTests(),
+        db: harness.db,
+      }).directAuthority,
       { source: 'session', userId: 'version-reader-admin' },
     )
     if (admitted === null) throw new Error('history fixture authority unavailable')

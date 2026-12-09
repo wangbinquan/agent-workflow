@@ -17,7 +17,7 @@ import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import {
   BufferedUserAccessTransaction,
   loadUserAccessState,
-  persistUserAccessOperations,
+  persistAccountOperations,
   stageInitialUserAccess,
 } from './userAccessPersistence'
 
@@ -115,7 +115,7 @@ export function createExternalIdentityProvisioning(input: {
         },
         audit: { id: id(), actorUserId: null, actorKind: 'system', operationId: id() },
       })
-      await persistUserAccessOperations(tx, transaction.operations)
+      await persistAccountOperations(tx, transaction.operations)
       await insertOne(tx, externalIdentities, {
         id: id(),
         issuer: sighting.issuer,

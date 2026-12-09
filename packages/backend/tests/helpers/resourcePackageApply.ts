@@ -23,6 +23,7 @@ import type { ParsedPackage } from '../../src/modules/resource-catalog/applicati
 import { standaloneResourcePackageProviderSelections } from './resourceCatalog'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
+import { createRuntimeAvailabilityLookup } from '@/modules/runtime-management/composition/runtimeProfileRows'
 export interface ResourcePackageApplyTestDeps {
   readonly db: PersistenceDb
   readonly appHome: string
@@ -56,6 +57,7 @@ export async function commitResourcePackageForTest(
   input: ResourcePackageApplyTestInput,
 ): Promise<BundleReceipt> {
   const provider = composePostgresqlResourcePackageProvider({
+    runtimeLookup: createRuntimeAvailabilityLookup,
     accounts: createAccountDirectoryReads,
     db: deps.db,
     appHome: deps.appHome,

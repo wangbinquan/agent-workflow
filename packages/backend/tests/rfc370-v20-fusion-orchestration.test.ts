@@ -60,6 +60,8 @@ import {
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
+import { createFusionSkillRows } from '@/modules/resource-catalog/composition/fusionSkillRows'
 const enc = (text: string) => new TextEncoder().encode(text)
 const dec = (bytes: Uint8Array) => new TextDecoder().decode(bytes)
 
@@ -171,6 +173,7 @@ describeEachProvider(
       })
       const engine = fakeEngineTasks()
       const operations = composeFusionOperationsFor({
+        createSkillRows: createFusionSkillRows,
         resourceSeed: composeFusionResourceSeedParticipant(),
         memoryMembership: composeSkillMemoryFusionParticipantFactory(),
         skillVersionCommit: composeSkillVersionCommitParticipantFactory({ skillContent: binding }),
@@ -180,7 +183,7 @@ describeEachProvider(
         memories: composeMemoryCatalogOperations({
           accounts: createAccountDirectoryReads,
           db,
-          contexts: composeIdentityAccess(db).contexts,
+          contexts: composeIdentityAccess(db, composeDisabledOwnerRuntimeTests()).contexts,
           authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,
           repositoryScopes: TEST_REPOSITORY_SCOPE_AUTHORIZATION,
         }),

@@ -20,6 +20,7 @@ import { createAsyncSkillRestoreMembership } from '@/modules/knowledge-evolution
 import { composeSkillMemoryFusionParticipantFactory } from '@/modules/memory/composition'
 import { composeClassicCatalogs } from '@/modules/resource-catalog/composition/classicCatalogs'
 import { composeDigitalEmployeeAgentTemplateCatalogFor } from '@/modules/resource-catalog/composition/digitalEmployeeAgentTemplateCatalog'
+import { createRuntimeAvailabilityLookup } from '@/modules/runtime-management/composition/runtimeProfileRows'
 import {
   composeMcpCatalog,
   mcpAclRuntimeTestLifecycle,
@@ -101,6 +102,8 @@ export function composeDaemonResourceCatalogModules(input: {
   const digitalEmployeeAgentTemplates = composeDigitalEmployeeAgentTemplateCatalogFor(
     db,
     composeDigitalEmployeeAgentTemplateCatalogParticipant,
+    // RFC-666: Runtime Management's in-transaction runtime lookup (runtime-management owns `runtimes`).
+    createRuntimeAvailabilityLookup,
   )
 
   const mcpProbeStore = composeMcpProbeStore(db)

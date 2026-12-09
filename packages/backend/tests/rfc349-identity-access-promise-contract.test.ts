@@ -7,6 +7,7 @@ import { createInMemoryDb } from '@/db/client'
 import { createIdentityAccessRuntime } from '@/modules/identity-access/composition'
 import { admitTestDirectAuthority } from './helpers/identityAccessAuthority'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 describe('RFC-349 identity-access Promise contract', () => {
   test('SQLite public directory matches PostgreSQL filtering and lookup order', async () => {
     const db = createInMemoryDb()
@@ -18,7 +19,10 @@ describe('RFC-349 identity-access Promise contract', () => {
     )
     insert.run('user-1', 'alice', 'Alice', 'Alice', 'active', 1, 1)
     insert.run('user-2', 'archived', 'Archived', 'Archived', 'disabled', 2, 2)
-    const runtime = createIdentityAccessRuntime({ db })
+    const runtime = createIdentityAccessRuntime({
+      runtimeTests: composeDisabledOwnerRuntimeTests(),
+      db,
+    })
 
     await expect(
       runtime.userDirectory.search({
@@ -52,7 +56,11 @@ describe('RFC-349 identity-access Promise contract', () => {
         ) VALUES (?, ?, ?, ?, ?, 'user', 'active', 0, 1, 1, 1, 0)`,
       )
       .run('user-1', 'user-1', 'old@example.com', 'Old', 'Old Git')
-    const runtime = createIdentityAccessRuntime({ db, id: () => 'audit-1' })
+    const runtime = createIdentityAccessRuntime({
+      runtimeTests: composeDisabledOwnerRuntimeTests(),
+      db,
+      id: () => 'audit-1',
+    })
     const identity = await admitTestDirectAuthority(runtime.directAuthority, {
       userId: 'user-1',
       source: 'session',

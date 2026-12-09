@@ -37,6 +37,7 @@ import { createFileWorkspaceUploadContentFactory } from '@/modules/source-contro
 import { persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { TEST_MEMBER_ADMISSION } from '../helpers/memberAdmission'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 interface Input {
   root: string
   taskId: string
@@ -81,7 +82,10 @@ function checkpoint(stage: string, worktreePath: string, baseCommit: string | nu
   throw new Error('crash latch unexpectedly released')
 }
 try {
-  const identityAccess = createIdentityAccessRuntime({ db })
+  const identityAccess = createIdentityAccessRuntime({
+    runtimeTests: composeDisabledOwnerRuntimeTests(),
+    db,
+  })
   const identity = await admitDaemonIdentity(identityAccess)
   if (identity === null) throw new Error('daemon identity missing')
   const actor = actorOfDirectAuthority(identity)

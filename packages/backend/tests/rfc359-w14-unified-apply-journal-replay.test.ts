@@ -71,6 +71,7 @@ import { removeTempDirSync } from './fixtures/tempDir'
 import { standaloneResourcePackageProviderSelections } from './helpers/resourceCatalog'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
+import { createRuntimeAvailabilityLookup } from '@/modules/runtime-management/composition/runtimeProfileRows'
 const OWNER = 'w14-journal-owner'
 const T0 = 1_700_000_000_000
 const utf8 = (value: string): Uint8Array => new TextEncoder().encode(value)
@@ -268,6 +269,7 @@ describeEachProvider('RFC-359 —— 统一 apply 引擎的 journal 三态重放
         wrap: (session: PackageMutationSession) => PackageMutationSession,
       ) {
         const provider = composePostgresqlResourcePackageProvider({
+          runtimeLookup: createRuntimeAvailabilityLookup,
           accounts: createAccountDirectoryReads,
           ...standaloneResourcePackageProviderSelections({
             db: db,

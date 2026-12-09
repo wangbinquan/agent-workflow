@@ -7,7 +7,7 @@ import type { WorkflowExecutionQueries } from '@/modules/resource-catalog/public
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf, type PersistenceTables } from '@/platform/persistence/sessionTables'
 import { first } from '@/platform/persistence/queryHelpers'
-import { and, desc, eq, isNull } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import type { MemoryMembershipParticipantInTx } from '@/modules/memory/public/participants'
 import type {
   FusionResourceSeedParticipant,
@@ -43,15 +43,15 @@ import type {
 } from '../application/ports/fusionPersistence'
 import type { FusionBuiltinWorkflowSeed } from '../domain/fusionWorkflowSeed'
 import type { FusionPersistenceRecord } from '../domain/fusionRow'
+import type { FusionSkillRow, FusionSkillRowsFactory } from '../application/ports/fusionSkillRows'
 
 type FusionRow = PersistenceTables['fusions']['$inferSelect']
-type SkillRow = PersistenceTables['skills']['$inferSelect']
 
 function asRecord(row: FusionRow): FusionPersistenceRecord {
   return { ...row, status: row.status as FusionStatus }
 }
 
-function skillIdentity(row: SkillRow): FusionSkillIdentity {
+function skillIdentity(row: FusionSkillRow): FusionSkillIdentity {
   return {
     id: row.id,
     name: row.name,
@@ -64,33 +64,39 @@ function skillIdentity(row: SkillRow): FusionSkillIdentity {
   }
 }
 
+/**
+ * RFC-666: the actor's grant on the skill, read on the given handle through Resource Catalog's rows (it owns
+ * `resource_grants`). An actor without `resource-acl:private` reads no grant, as before.
+ */
 async function grantInTx(
   tx: PersistenceTx,
+  skillRows: FusionSkillRowsFactory,
   actor: Actor,
   skillId: string,
 ): Promise<'read' | 'write' | null> {
   if (!actor.permissions.has('resource-acl:private')) return null
-  const { resourceGrants } = tablesOf(tx)
-  const row = await first(
-    tx
-      .select({ level: resourceGrants.level })
-      .from(resourceGrants)
-      .where(
-        and(
-          eq(resourceGrants.resourceType, 'skill'),
-          eq(resourceGrants.resourceId, skillId),
-          eq(resourceGrants.userId, actor.user.id),
-        ),
-      ),
-  )
-  return row?.level ?? null
+  return await skillRows(tx).grantLevel(skillId, actor.user.id)
+}
+
+/** RFC-666: the ready target skill on the given handle (the factory is bound here, never in a transaction callback). */
+async function readySkillOn(
+  handle: PersistenceDb,
+  skillRows: FusionSkillRowsFactory,
+  skillId: string,
+): Promise<FusionSkillRow | undefined> {
+  return await skillRows(handle).readySkill(skillId)
 }
 
 function mutablePatch(patch: FusionPersistencePatch | undefined) {
   return patch === undefined ? {} : patch
 }
 
-async function assertClaimSkill(tx: PersistenceTx, row: FusionRow, actor: Actor): Promise<void> {
+async function assertClaimSkill(
+  tx: PersistenceTx,
+  skillRows: FusionSkillRowsFactory,
+  row: FusionRow,
+  actor: Actor,
+): Promise<void> {
   if (row.preconditionToken === null) {
     throw new ConflictError(
       'fusion-precondition-legacy',
@@ -109,13 +115,7 @@ async function assertClaimSkill(tx: PersistenceTx, row: FusionRow, actor: Actor)
       'the target skill identity is invalid; re-initiate the fusion',
     )
   }
-  const { skills } = tablesOf(tx)
-  const live = await first(
-    tx
-      .select()
-      .from(skills)
-      .where(and(eq(skills.id, target.skillId), eq(skills.reservationState, 'ready'))),
-  )
+  const live = await readySkillOn(tx, skillRows, target.skillId)
   const liveToken =
     live === undefined
       ? null
@@ -130,7 +130,11 @@ async function assertClaimSkill(tx: PersistenceTx, row: FusionRow, actor: Actor)
       'the target skill changed since this fusion started; re-initiate the fusion',
     )
   }
-  const access = resolveFusionSkillAccess(actor, live, await grantInTx(tx, actor, live.id))
+  const access = resolveFusionSkillAccess(
+    actor,
+    live,
+    await grantInTx(tx, skillRows, actor, live.id),
+  )
   if (!canEditFusionSkill(access)) {
     throw new ConflictError(
       'fusion-skill-forbidden',
@@ -190,12 +194,15 @@ export type FusionWorkflowQueriesFactory = (
 export function createFusionPersistence(input: {
   readonly db: PersistenceDb
   readonly createWorkflowExecutionQueries: FusionWorkflowQueriesFactory
+  /** RFC-666: Resource Catalog's skill rows (target skill, grant, recorded versions), handed over by bootstrap. */
+  readonly createSkillRows: FusionSkillRowsFactory
   readonly memoryMembership: FusionMemoryMembership
   readonly fusedSkillReassignment: FusedSkillReassignment
   readonly skillVersionCommit: FusionSkillTrees
   readonly resourceSeed?: FusionResourceSeedParticipant
 }): FusionPersistence {
   const { db, memoryMembership, skillVersionCommit } = input
+  const skillRows = input.createSkillRows
   const session = databaseSessionFor(db)
 
   async function seedResources(seed: FusionResourceSeed): Promise<void> {
@@ -233,18 +240,16 @@ export function createFusionPersistence(input: {
 
   async function loadSkillAccess(actor: Actor, skillId: string): Promise<FusionSkillAccess | null> {
     return await session.transaction(async (tx) => {
-      const { skills } = tablesOf(tx)
-      const row = await first(
-        tx
-          .select()
-          .from(skills)
-          .where(and(eq(skills.id, skillId), eq(skills.reservationState, 'ready'))),
-      )
+      const row = await readySkillOn(tx, skillRows, skillId)
       if (row === undefined) return null
       const skill = skillIdentity(row)
       return {
         skill,
-        access: resolveFusionSkillAccess(actor, skill, await grantInTx(tx, actor, skill.id)),
+        access: resolveFusionSkillAccess(
+          actor,
+          skill,
+          await grantInTx(tx, skillRows, actor, skill.id),
+        ),
         preconditionToken: encodeFusionSkillToken({
           skillId: skill.id,
           contentVersion: skill.contentVersion,
@@ -255,13 +260,7 @@ export function createFusionPersistence(input: {
   }
 
   async function loadSkillIdentity(skillId: string): Promise<FusionSkillIdentity | null> {
-    const { skills } = tablesOf(db)
-    const row = await first(
-      db
-        .select()
-        .from(skills)
-        .where(and(eq(skills.id, skillId), eq(skills.reservationState, 'ready'))),
-    )
+    const row = await readySkillOn(db, skillRows, skillId)
     return row === undefined ? null : skillIdentity(row)
   }
 
@@ -296,7 +295,7 @@ export function createFusionPersistence(input: {
       const { fusions } = tablesOf(tx)
       const row = await first(tx.select().from(fusions).where(eq(fusions.id, command.id)))
       if (row === undefined || row.status !== command.from) return false
-      await assertClaimSkill(tx, row, command.actor)
+      await assertClaimSkill(tx, skillRows, row, command.actor)
       await tx
         .update(fusions)
         .set({ status: command.to, ...mutablePatch(command.patch) })
@@ -343,7 +342,7 @@ export function createFusionPersistence(input: {
           if (currentFusion === undefined || currentFusion.status !== 'applying') {
             throw new ConflictError('fusion-not-applying', 'fusion is no longer applying')
           }
-          await assertClaimSkill(tx, currentFusion, command.actor)
+          await assertClaimSkill(tx, skillRows, currentFusion, command.actor)
         },
         // RFC-353 T6：记忆的成员关系由 memory 单写，与技能版本写入**同一事务**——
         // 不变式是 fused ⟺ 该知识在技能的当前版本里，中间态被读到就是一条幽灵行。
@@ -387,7 +386,6 @@ export function createFusionPersistence(input: {
     let rolledBack = 0
     let rejectFailed = 0
     const { fusions } = tablesOf(db)
-    const { skillVersions } = tablesOf(db)
     const applying = await db
       .select({
         id: fusions.id,
@@ -397,13 +395,9 @@ export function createFusionPersistence(input: {
       .from(fusions)
       .where(eq(fusions.status, 'applying'))
     for (const fusion of applying) {
-      const versions = (
-        await db
-          .select()
-          .from(skillVersions)
-          .where(eq(skillVersions.fusionId, fusion.id))
-          .orderBy(desc(skillVersions.versionIndex))
-      ).filter((version) => version.source === 'fusion')
+      const versions = (await skillRows(db).fusionVersions(fusion.id)).filter(
+        (version) => version.source === 'fusion',
+      )
       const sole = versions.length === 1 ? versions[0] : undefined
       const trustworthy =
         fusion.skillId !== QUARANTINED_FUSION_SKILL_ID &&

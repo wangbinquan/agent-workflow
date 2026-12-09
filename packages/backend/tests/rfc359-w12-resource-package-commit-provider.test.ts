@@ -49,6 +49,7 @@ import { describeEachProvider, type ProviderHarness } from './helpers/eachProvid
 import { standaloneResourcePackageProviderSelections } from './helpers/resourceCatalog'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
+import { createRuntimeAvailabilityLookup } from '@/modules/runtime-management/composition/runtimeProfileRows'
 const OWNER = 'rfc359-package-owner'
 const NOW = 1_788_278_400_000
 const utf8 = (value: string): Uint8Array => new TextEncoder().encode(value)
@@ -412,6 +413,7 @@ describeEachProvider('RFC-359 W12 resource package provider commit', (harness: P
     } {
       const db = harness.db
       const provider = composePostgresqlResourcePackageProvider({
+        runtimeLookup: createRuntimeAvailabilityLookup,
         accounts: createAccountDirectoryReads,
         ...standaloneResourcePackageProviderSelections({
           db: db,

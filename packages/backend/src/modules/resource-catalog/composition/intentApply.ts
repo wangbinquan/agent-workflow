@@ -115,6 +115,8 @@ export function composeLegacyIntentSkillArtifactCompat(db: PersistenceDb) {
 }
 
 export { createSkillContentLocationQuery } from '../infrastructure/databaseSkillTrees'
+/** RFC-666: the plugin cached-path read intent's apply journal roll-forward takes as its own port. */
+export { createPluginCachedPathReads } from '../infrastructure/pluginCachedPathQuery'
 
 /**
  * RFC-595 — the standalone Intent artifact family's Resource Catalog half, from the same three local constructions Intent's

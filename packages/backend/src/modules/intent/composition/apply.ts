@@ -14,6 +14,7 @@ import type {
   IntentSkillArtifactOwner,
 } from '@/modules/resource-catalog/public/participants'
 import type { IntentArtifactContentPort } from '../application/ports/intentArtifactContent'
+import type { IntentPluginCachedPaths } from '../application/ports/intentPluginCachedPaths'
 import type {
   LegacyIntentSkillArtifactCompat,
   PostgresqlSkillArtifactCompensation,
@@ -118,6 +119,8 @@ export function composeIntentApplyArtifactLifecycle(input: {
   readonly legacySkillArtifacts: LegacyIntentSkillArtifactCompat
   /** RFC-595: Resource Catalog's skill content-location query, handed over by bootstrap. */
   readonly skillContentLocations: SkillContentLocationQuery
+  /** RFC-666: Resource Catalog's plugin cached-path read (it owns `plugins`), handed over by bootstrap. */
+  readonly pluginCachedPaths: IntentPluginCachedPaths
 }): IntentApplyArtifactLifecycle {
   const pluginsDir = input.pluginsDir ?? join(input.appHome, 'plugins')
   return createIntentApplyArtifactLifecycle({
@@ -126,6 +129,7 @@ export function composeIntentApplyArtifactLifecycle(input: {
     pluginsDir,
     content: input.content,
     skillContentLocations: input.skillContentLocations,
+    pluginCachedPaths: input.pluginCachedPaths,
     legacySkillArtifacts: input.legacySkillArtifacts,
   })
 }

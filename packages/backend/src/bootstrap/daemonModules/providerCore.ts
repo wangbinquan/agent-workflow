@@ -2,6 +2,7 @@ import { composeRepositoryWorkspacePorts } from '../repositoryWorkspacePorts'
 import { createConfiguredCodeHostConnectionRows } from '@/modules/integration/composition/configuredCodeHostConnectionRows'
 import { composeRealtimeTaskFacts } from '@/modules/task-execution/composition'
 import { composeRealtimeResourceAcl } from '@/modules/resource-catalog/composition'
+import { createMemoryScopeRows } from '@/modules/memory/composition/memoryScopeRows'
 import type { SecretBox } from '@/platform/contracts/secretBox'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import {
@@ -24,6 +25,7 @@ import {
   type HttpAuthenticationParticipant,
 } from '@/modules/identity-access/public/participants'
 import { composeRuntimeProfileParticipants } from '@/modules/resource-catalog/composition/runtimeProfileParticipants'
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import {
   composeRealtimeRuntimeFor,
   type RealtimeCompositionPolicy,
@@ -188,6 +190,8 @@ export function composeDaemonProviderCore<P extends DatabaseProvider>(
   })
   const identityAccess = createIdentityAccessRuntime({
     db: input.db,
+    // RFC-666: Resource Catalog ends a disabled account's MCP runtime tests in the account write's transaction.
+    runtimeTests: composeDisabledOwnerRuntimeTests(),
     ...daemonIdentityOptions(input),
   })
   const credentials = input.credentials({
@@ -222,6 +226,8 @@ export function composeDaemonProviderCore<P extends DatabaseProvider>(
       db: input.db,
       taskFacts: composeRealtimeTaskFacts(input.db),
       resources: composeRealtimeResourceAcl(input.db),
+      // RFC-666: memory's scope read for the memory channel (memory owns `memories`).
+      memoryScopes: createMemoryScopeRows,
       credentials: credentials.webSocket,
       policy: input.realtimePolicy,
     }),

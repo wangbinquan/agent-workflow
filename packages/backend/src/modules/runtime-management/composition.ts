@@ -7,6 +7,7 @@ import { createRealtimeChannelAccess } from './application/realtimeChannelAccess
 import { DrizzleRealtimeStore } from './infrastructure/realtimeStore'
 import type { RealtimeRuntime } from './public/participants'
 import type { RealtimeCompositionPolicy } from './application/ports/realtimeCompositionPolicy'
+import type { RealtimeMemoryScopeRowsFactory } from './application/ports/realtimeStore'
 
 export type { RealtimeCompositionPolicy } from './application/ports/realtimeCompositionPolicy'
 
@@ -28,13 +29,15 @@ export function composeRealtimeRuntimeFor(input: {
   readonly db: PersistenceDb
   readonly taskFacts: RealtimeTaskFactsPort
   readonly resources: RealtimeResourceAclPort
+  /** RFC-666: memory's scope read (memory owns `memories`), handed over by bootstrap. */
+  readonly memoryScopes: RealtimeMemoryScopeRowsFactory
   readonly credentials: WebSocketAuthenticationParticipant
   readonly policy: RealtimeCompositionPolicy
 }): RealtimeRuntime {
   return composeRealtimeRuntime({
     credentials: input.credentials,
     channels: createRealtimeChannelAccess(
-      new DrizzleRealtimeStore(input.db, input.taskFacts, input.resources),
+      new DrizzleRealtimeStore(input.db, input.taskFacts, input.resources, input.memoryScopes),
       input.policy,
     ),
   })

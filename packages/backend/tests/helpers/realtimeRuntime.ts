@@ -27,6 +27,7 @@ import { memoryCatalogOf } from './memoryCatalog'
 import { mintOpaqueIdentity } from '@/platform/contracts/opaqueIdentity'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
+import { createMemoryScopeRows } from '@/modules/memory/composition/memoryScopeRows'
 export const STUB_REALTIME_CHANNELS: RealtimeChannelAccess = Object.freeze({
   canViewTask: async () => false,
   canViewResource: async () => false,
@@ -88,6 +89,7 @@ export function composeTestSqliteRealtimeRuntime(input: {
     db: input.db,
   })
   return composeRealtimeRuntimeFor({
+    memoryScopes: createMemoryScopeRows,
     taskFacts: composeRealtimeTaskFacts(input.db),
     resources: composeRealtimeResourceAcl(input.db),
     db: input.db,
@@ -157,6 +159,7 @@ export function composeTestProviderRealtimeRuntime(input: {
   }
   if (binding.provider === 'sqlite') {
     return composeRealtimeRuntimeFor({
+      memoryScopes: createMemoryScopeRows,
       taskFacts: composeRealtimeTaskFacts(binding.db),
       resources: composeRealtimeResourceAcl(binding.db),
       db: binding.db,
@@ -174,6 +177,7 @@ export function composeTestProviderRealtimeRuntime(input: {
     })
   }
   return composeRealtimeRuntimeFor({
+    memoryScopes: createMemoryScopeRows,
     taskFacts: composeRealtimeTaskFacts(binding.db),
     resources: composeRealtimeResourceAcl(binding.db),
     db: binding.db,

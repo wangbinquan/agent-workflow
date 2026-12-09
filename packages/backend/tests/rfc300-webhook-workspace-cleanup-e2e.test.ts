@@ -52,6 +52,7 @@ import { createWorkflow } from './helpers/model/resourceWrites'
 import { testTaskExecutionModule } from './helpers/taskExecutionModule'
 import { createTaskTriggerQueries } from '@/modules/task-execution/infrastructure/taskTriggerQueries'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 setDefaultTimeout(30_000)
 
 let currentRoot: string | null = null
@@ -273,7 +274,7 @@ test('real Webhook remote/scratch done/canceled delete while failed/interrupted 
 
   const identityDependencies = integrationTriggerWebhookAuthorityDependencies(
     db,
-    createIdentityAccessRuntime({ db }),
+    createIdentityAccessRuntime({ runtimeTests: composeDisabledOwnerRuntimeTests(), db }),
   )
   const taskExecutionRuntime = composeTaskExecutionTestRuntime(db, {
     terminalWorkspacePrune: prune,
@@ -563,7 +564,7 @@ test('RFC-303 real GitLab close stops the task driver and prunes its remote work
   terminalControl.resume()
   const identityDependencies = integrationTriggerWebhookAuthorityDependencies(
     db,
-    createIdentityAccessRuntime({ db }),
+    createIdentityAccessRuntime({ runtimeTests: composeDisabledOwnerRuntimeTests(), db }),
   )
   const taskExecutionRuntime = composeTaskExecutionTestRuntime(db, {
     terminalWorkspacePrune: prune,

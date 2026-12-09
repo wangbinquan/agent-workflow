@@ -122,6 +122,7 @@ import { createFileAutomationWorkspaceEffectsFactory } from '@/modules/developme
 import { createFileRepositoryBaselineEffectsFactory } from '@/modules/development-automation/infrastructure/local/fileRepositoryBaselineEffects'
 import { composeDevelopmentEmployeeStores } from '@/bootstrap/developmentEmployeeStores'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 setDefaultTimeout(180_000)
 
 const SYSTEM_MOCKS = resolve(import.meta.dir, '..', '..', 'system-mocks', 'src', 'development')
@@ -353,7 +354,10 @@ async function runDigitalEmployeeSystemMockJourney(
       return workStartDelegate(input)
     },
   }
-  const identityAccess = createIdentityAccessRuntime({ db })
+  const identityAccess = createIdentityAccessRuntime({
+    runtimeTests: composeDisabledOwnerRuntimeTests(),
+    db,
+  })
   const identityDependencies = integrationTriggerWebhookAuthorityDependencies(db, identityAccess)
   const eventAutomationWorkIntents = createEventAutomationWorkIntentStore(db)
   const eventAutomationContexts = createEventAutomationDelegatedContextBinding(

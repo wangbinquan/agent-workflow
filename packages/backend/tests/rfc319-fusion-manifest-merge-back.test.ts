@@ -69,6 +69,8 @@ import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/compositi
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
+import { createFusionSkillRows } from '@/modules/resource-catalog/composition/fusionSkillRows'
 const VALID_OPENCODE_RUNTIME = 'rfc319-test-opencode'
 
 type TestFusionDeps = FusionDeps & { readonly db: DbClient }
@@ -141,7 +143,7 @@ async function build(): Promise<Harness> {
   const memoryCatalog = composeMemoryCatalogOperations({
     accounts: createAccountDirectoryReads,
     db,
-    contexts: composeIdentityAccess(db).contexts,
+    contexts: composeIdentityAccess(db, composeDisabledOwnerRuntimeTests()).contexts,
     authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,
     repositoryScopes: TEST_REPOSITORY_SCOPE_AUTHORIZATION,
   })
@@ -151,6 +153,7 @@ async function build(): Promise<Harness> {
     deps: {
       db,
       operations: composeFusionOperationsFor({
+        createSkillRows: createFusionSkillRows,
         ...TEST_SQLITE_FUSION_PARTICIPANTS,
         db,
         createWorkflowExecutionQueries,

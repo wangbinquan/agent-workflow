@@ -23,6 +23,7 @@ import {
 import type { FrozenRepositoryPreparationRef } from '@/modules/source-control/public/types'
 import { describeEachProvider } from './helpers/eachProvider'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const roots: string[] = []
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
@@ -30,7 +31,10 @@ afterEach(() => {
 
 describeEachProvider('RFC-363 durable source facts', (harness) => {
   async function fixture() {
-    const identityAccess = createIdentityAccessRuntime({ db: harness.db })
+    const identityAccess = createIdentityAccessRuntime({
+      runtimeTests: composeDisabledOwnerRuntimeTests(),
+      db: harness.db,
+    })
     const identity = await admitDaemonIdentity(identityAccess)
     if (identity === null) throw new Error('daemon identity missing')
     const { authority } = identity

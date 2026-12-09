@@ -10,6 +10,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { admitTestDirectAuthority } from './helpers/identityAccessAuthority'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 async function seedUser(db: PersistenceDb, id: string, email: string | null = null) {
   const { users } = tablesOf(db)
   await insertOne(db, users, {
@@ -28,7 +29,10 @@ async function seedUser(db: PersistenceDb, id: string, email: string | null = nu
 describeEachProvider('module contract — identity-access profile and directory', (harness) => {
   test('profile edits are immediately reflected in profile, commit identity and public display name', async () => {
     await seedUser(harness.db, 'contract-profile')
-    const runtime = createIdentityAccessRuntime({ db: harness.db })
+    const runtime = createIdentityAccessRuntime({
+      runtimeTests: composeDisabledOwnerRuntimeTests(),
+      db: harness.db,
+    })
     try {
       expect(await runtime.getUserProfile.execute('contract-profile')).toMatchObject({
         email: null,
@@ -65,7 +69,10 @@ describeEachProvider('module contract — identity-access profile and directory'
 
   test('saving an unchanged profile does not rewrite the user or append another audit row', async () => {
     await seedUser(harness.db, 'contract-noop', 'noop@example.test')
-    const runtime = createIdentityAccessRuntime({ db: harness.db })
+    const runtime = createIdentityAccessRuntime({
+      runtimeTests: composeDisabledOwnerRuntimeTests(),
+      db: harness.db,
+    })
     try {
       const identity = await admitTestDirectAuthority(runtime.directAuthority, {
         userId: 'contract-noop',
@@ -114,7 +121,10 @@ describeEachProvider('module contract — identity-access profile and directory'
       (_, index) => `contract-user-${String(index).padStart(2, '0')}`,
     )
     for (const id of ids) await seedUser(harness.db, id)
-    const runtime = createIdentityAccessRuntime({ db: harness.db })
+    const runtime = createIdentityAccessRuntime({
+      runtimeTests: composeDisabledOwnerRuntimeTests(),
+      db: harness.db,
+    })
     try {
       const wanted = [...ids].reverse()
       const recording = harness.recordStatements()
@@ -150,7 +160,10 @@ describeEachProvider('module contract — identity-access profile and directory'
   test('an email already used by another profile leaves all current profile fields intact', async () => {
     await seedUser(harness.db, 'contract-editor', 'editor@example.test')
     await seedUser(harness.db, 'contract-existing', 'existing@example.test')
-    const runtime = createIdentityAccessRuntime({ db: harness.db })
+    const runtime = createIdentityAccessRuntime({
+      runtimeTests: composeDisabledOwnerRuntimeTests(),
+      db: harness.db,
+    })
     try {
       const before = await runtime.getUserProfile.execute('contract-editor')
       const identity = await admitTestDirectAuthority(runtime.directAuthority, {

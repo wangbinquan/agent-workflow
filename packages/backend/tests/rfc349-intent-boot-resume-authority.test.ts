@@ -65,6 +65,8 @@ import { createAgent } from './helpers/model/resourceWrites'
 import { createAgentExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
+import { createRuntimeProfileRows } from '@/modules/runtime-management/composition/runtimeProfileRows'
 let db: PersistenceDb
 let actor: Actor
 let persistence: IntentPersistence
@@ -202,8 +204,12 @@ async function seedQueuedSuccessor(): Promise<{ sessionId: string; changeId: str
 describeEachProvider('RFC-349 intent boot resume authority', (harness) => {
   beforeEach(async () => {
     db = harness.db
-    identityAccess = createIdentityAccessRuntime({ db })
+    identityAccess = createIdentityAccessRuntime({
+      runtimeTests: composeDisabledOwnerRuntimeTests(),
+      db,
+    })
     persistence = composeIntentPersistence({
+      createRuntimeRows: createRuntimeProfileRows,
       db,
       createAgentExecutionQueries,
       contextAuthorization: composeIntentContextResourceAuthorizationFactory(),
@@ -302,7 +308,11 @@ describeEachProvider('RFC-349 intent boot resume authority', (harness) => {
     // e2e INTENT-X8 在生产二进制里看到的那一幕（变更被判 failed，会话永远转圈）。
     const { changeId } = await seedQueuedSuccessor()
     await resumeQueuedIntentWorkingSets({
-      persistence: createIntentPersistence(db, createAgentExecutionQueries),
+      persistence: createIntentPersistence(
+        db,
+        createAgentExecutionQueries,
+        createRuntimeProfileRows,
+      ),
       events: { publish: () => {} },
       ownerAdmission: composeDurableWorkOwnerAdmission(identityAccess),
       appHome: '/tmp',

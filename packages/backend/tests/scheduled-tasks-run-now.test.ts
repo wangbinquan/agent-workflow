@@ -32,6 +32,7 @@ import {
 } from './helpers/integrationTriggerResourceBinding'
 import { createWorkflow } from './helpers/model/resourceWrites'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const DAEMON_TOKEN = 'a'.repeat(64)
 const DEF: CreateWorkflow['definition'] = { $schema_version: 1, inputs: [], nodes: [], edges: [] }
 const TRIGGER_DEF: CreateWorkflow['definition'] = {
@@ -82,7 +83,10 @@ describeEachProvider('RFC-159 T7 — run-now service (pure-launch semantics)', (
   let identityAccess: ReturnType<typeof withIntegrationTriggerResources>
   beforeEach(async () => {
     db = harness.db
-    identityAccess = withIntegrationTriggerResources(db, createIdentityAccessRuntime({ db }))
+    identityAccess = withIntegrationTriggerResources(
+      db,
+      createIdentityAccessRuntime({ runtimeTests: composeDisabledOwnerRuntimeTests(), db }),
+    )
     const bob = await createUser(db, {
       username: 'bob',
       displayName: 'B',

@@ -26,6 +26,7 @@ import { createRootTaskLaunchKernelPorts } from '@/modules/task-execution/compos
 import { createFileWorkspaceUploadContentFactory } from '@/modules/source-control/composition'
 import { TEST_MEMBER_ADMISSION } from './memberAdmission'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 export function createTestHostTaskLaunchKernel(input: {
   readonly humanGateOpen: Parameters<typeof createTestTaskDriveCoordinator>[0]['humanGateOpen']
   readonly workspace?: RootTaskLaunchDependencies['workspace']
@@ -80,7 +81,10 @@ export function createTestHostTaskLaunchKernel(input: {
       createTaskRouteWorkspaceParticipant({
         db: input.db,
         appHome: input.appHome,
-        sourceContexts: createIdentityAccessRuntime({ db: input.db }).taskPreparationContext,
+        sourceContexts: createIdentityAccessRuntime({
+          runtimeTests: composeDisabledOwnerRuntimeTests(),
+          db: input.db,
+        }).taskPreparationContext,
         repositoryPreparation: composeRepositoryPreparation(
           withLocalRepositoryPreparation({
             db: input.db,

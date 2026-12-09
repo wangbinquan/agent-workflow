@@ -40,6 +40,7 @@ import { expectTokenOf } from '../src/modules/resource-catalog/application/packa
 import { TEST_SQLITE_FUSION_PARTICIPANTS } from './helpers/fusionParticipants'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 
+import { createFusionSkillRows } from '@/modules/resource-catalog/composition/fusionSkillRows'
 const agentRow = async (
   db: PersistenceDb,
   name: string,
@@ -65,6 +66,7 @@ async function freshDb(db: PersistenceDb): Promise<PersistenceDb> {
 function seed(db: PersistenceDb): Promise<void> {
   return seedFusionResources(
     composeSqliteFusionPersistence({
+      createSkillRows: createFusionSkillRows,
       db,
       createWorkflowExecutionQueries,
       appHome: '/tmp',

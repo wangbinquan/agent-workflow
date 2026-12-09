@@ -49,6 +49,7 @@ import type { DirectRequestAuthority } from '../src/modules/identity-access/publ
 import type { RealtimeRuntime } from '../src/modules/runtime-management/public/participants'
 import { composeTestSqliteRealtimeRuntime } from './helpers/realtimeRuntime'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const log = createLogger('test')
 // RFC-649: one connection instance per case (the daemon builds one per application), so no reset is needed.
 let connections: WebSocketConnections = createWebSocketConnections({ log })
@@ -132,7 +133,10 @@ async function seedUser(
     password: 'longEnoughPassword',
   })
   const { token } = await createSession({ db, userId: user.id })
-  const identityAccessRuntime = createIdentityAccessRuntime({ db })
+  const identityAccessRuntime = createIdentityAccessRuntime({
+    runtimeTests: composeDisabledOwnerRuntimeTests(),
+    db,
+  })
   const identity = await admitWsIdentity(identityAccessRuntime, user.id)
   const actor = identity.actor
   const realtime = composeTestSqliteRealtimeRuntime({ db, identityAccess: identityAccessRuntime })

@@ -5,6 +5,7 @@ import type { IntentScratchStore } from '../application/ports/intentScratchStore
 import { createFileIntentScratchStore } from '../infrastructure/local/fileIntentScratchStore'
 import { createIntentPersistence } from '../infrastructure/intentPersistence'
 import type { IntentAgentQueriesFactory } from '../infrastructure/intentSqlPersistence'
+import type { IntentRuntimeRowsFactory } from '../application/ports/intentRuntimeRows'
 import type { IntentMaintenanceCommands } from '../public/commands'
 import { INTENT_SCRATCH_DIRNAME } from '../domain/scratchDirectory'
 import {
@@ -52,12 +53,18 @@ export function composeIntentMaintenanceSnapshotQueriesFor(input: {
   readonly db: PersistenceDb
   /** RFC-568: the persistence is one implementation; it takes Resource Catalog's agent read factory on every construction. */
   readonly createAgentExecutionQueries: IntentAgentQueriesFactory
+  /** RFC-666: and Runtime Management's runtime registry rows. */
+  readonly createRuntimeRows: IntentRuntimeRowsFactory
   /** The exact selected apply-operations instance; its process-local fence must
    * not be reconstructed from persisted journal rows. */
   readonly activity: IntentApplyActivitySource
 }): IntentMaintenanceSnapshotQueries {
   return composeIntentMaintenanceSnapshotQueries({
-    persistence: createIntentPersistence(input.db, input.createAgentExecutionQueries),
+    persistence: createIntentPersistence(
+      input.db,
+      input.createAgentExecutionQueries,
+      input.createRuntimeRows,
+    ),
     activity: input.activity,
   })
 }
@@ -91,11 +98,17 @@ export function composeIntentMaintenanceCommandsForDatabase(
   input: ProviderIntentMaintenanceCompositionInput & {
     readonly db: PersistenceDb
     readonly createAgentExecutionQueries: IntentAgentQueriesFactory
+    /** RFC-666: Runtime Management's runtime registry rows (the persistence takes them on every construction). */
+    readonly createRuntimeRows: IntentRuntimeRowsFactory
   },
 ): IntentMaintenanceCommands {
   const log = input.log ?? createLogger('intentMaintenance')
   return composeIntentMaintenanceCommands({
-    persistence: createIntentPersistence(input.db, input.createAgentExecutionQueries),
+    persistence: createIntentPersistence(
+      input.db,
+      input.createAgentExecutionQueries,
+      input.createRuntimeRows,
+    ),
     scratch: input.scratch,
     log,
   })

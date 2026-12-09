@@ -24,6 +24,7 @@ import type {
 } from '@/modules/resource-catalog/public/participants'
 import { createAgentExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 
+import { createRuntimeProfileRows } from '@/modules/runtime-management/composition/runtimeProfileRows'
 const INTENT_ROOT = resolve(import.meta.dir, '../src/modules/intent')
 
 const SESSION: IntentSessionRecord = {
@@ -110,6 +111,7 @@ describeEachProvider('RFC-349 Intent transaction-bound context authorization', (
     let factoryCalls = 0
     let authorizationCalls = 0
     const persistence = composeIntentPersistence({
+      createRuntimeRows: createRuntimeProfileRows,
       db,
       createAgentExecutionQueries,
       contextAuthorization: {
@@ -145,6 +147,7 @@ describeEachProvider('RFC-349 Intent transaction-bound context authorization', (
     const db = await seedOwner(harness.db)
     const current = authorization()
     const persistence = composeIntentPersistence({
+      createRuntimeRows: createRuntimeProfileRows,
       db,
       createAgentExecutionQueries,
       contextAuthorization: {

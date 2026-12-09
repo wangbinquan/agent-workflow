@@ -40,7 +40,7 @@ import { UserAccessError } from '../domain/userAccessError'
 import type { ManagedUserStatus } from '../public/types'
 import {
   mapUserAccessError,
-  persistUserAccessOperations,
+  persistAccountOperations,
   stageInitialUserAccess,
   type UserAccessOperation,
 } from './userAccessPersistence'
@@ -82,7 +82,7 @@ function mapUser(row: PersistenceTables['users']['$inferSelect']): UserAccessRec
   }
 }
 
-/** OIDC 写事务的内存参与者：账户面按装载的读集回答，身份行在这里暂存，落库统一经 persistUserAccessOperations。 */
+/** OIDC 写事务的内存参与者：账户面按装载的读集回答，身份行在这里暂存，落库统一经 persistAccountOperations。 */
 class OidcTransactionContext implements UserAccessTransaction {
   readonly operations: UserAccessOperation[] = []
   private readonly users = new Map<string, UserAccessRecord>()
@@ -434,7 +434,7 @@ export function composeOidcIdentityOperations(
         beforeInsert?.(context)
         context.insertIdentity(record)
         stageProfile(context, identityInput)
-        await persistUserAccessOperations(tx, context.operations)
+        await persistAccountOperations(tx, context.operations)
         return record
       })
     } catch (error) {
@@ -516,7 +516,7 @@ export function composeOidcIdentityOperations(
           })
           context.insertIdentity(identityRecord(identityInput))
           stageProfile(context, identityInput)
-          await persistUserAccessOperations(tx, context.operations)
+          await persistAccountOperations(tx, context.operations)
           return { userId }
         })
       } catch (error) {

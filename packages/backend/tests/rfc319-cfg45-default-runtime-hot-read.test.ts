@@ -58,6 +58,7 @@ import { createTestTaskDriveCoordinator } from './helpers/legacyTaskDrive'
 import { createFileSkillContentBinding } from '@/modules/resource-catalog/composition/skillContentBinding'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const ROOT = resolve(import.meta.dir, '..', '..', '..')
 
 /** 协调器交给每一次 drive 的那份配置（`DefaultTaskDriveCoordinator.contextFor` 读的就是它）。 */
@@ -238,7 +239,8 @@ describeEachProvider('RFC-381 CFG-45 fusion live configuration', (harness) => {
           memories: composeMemoryCatalogOperations({
             accounts: createAccountDirectoryReads,
             db: harness.db,
-            contexts: composeIdentityAccess(harness.db).contexts,
+            contexts: composeIdentityAccess(harness.db, composeDisabledOwnerRuntimeTests())
+              .contexts,
             authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,
             repositoryScopes: TEST_REPOSITORY_SCOPE_AUTHORIZATION,
           }),

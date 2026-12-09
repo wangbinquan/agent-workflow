@@ -22,9 +22,11 @@ import {
   composeLegacyIntentSkillArtifactCompat,
   composePostgresqlSkillArtifactCompensation,
   createSkillContentLocationQuery,
+  createPluginCachedPathReads,
 } from '@/modules/resource-catalog/composition/intentApply'
 import { createAgentExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 
+import { createRuntimeProfileRows } from '@/modules/runtime-management/composition/runtimeProfileRows'
 type Input = {
   readonly db: PersistenceDb
   readonly appHome: string
@@ -40,6 +42,7 @@ type Input = {
 export function composeIntentMaintenanceCommandsForDatabase(input: Input) {
   const pluginsDir = input.pluginsDir ?? join(input.appHome, 'plugins')
   const intent = composeIntentMaintenance({
+    createRuntimeRows: createRuntimeProfileRows,
     db: input.db,
     // RFC-568: the Intent persistence takes Resource Catalog's agent read factory on every construction.
     createAgentExecutionQueries,
@@ -60,6 +63,7 @@ export function composeIntentMaintenanceCommandsForDatabase(input: Input) {
         artifacts:
           input.artifacts ??
           composeIntentApplyArtifactLifecycle({
+            pluginCachedPaths: createPluginCachedPathReads(input.db),
             db: input.db,
             appHome: input.appHome,
             pluginsDir,

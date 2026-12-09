@@ -76,7 +76,8 @@ function stale(id: string): ConflictError {
 export function createAgentRepository(input: {
   readonly db: PersistenceDb
   readonly semantics: AgentPersistenceSemantics
-  readonly runtimes?: AgentRuntimeProfileLookup
+  /** RFC-666: required — the runtime registry query the participant checks a referenced runtime against. */
+  readonly runtimes: AgentRuntimeProfileLookup
   readonly id?: () => string
   readonly now?: () => number
 }): AgentRepository {
@@ -89,10 +90,7 @@ export function createAgentRepository(input: {
   }
 
   const mutations = (transaction: ResourceCatalogTransaction) =>
-    createAgentMutationParticipant(transaction, {
-      ...(input.runtimes === undefined ? {} : { runtimes: input.runtimes }),
-      now,
-    })
+    createAgentMutationParticipant(transaction, { runtimeLookup: () => input.runtimes, now })
 
   async function get(id: string): Promise<Agent | null> {
     return loadAgentPersistenceRow(input.db, async (tx) => {

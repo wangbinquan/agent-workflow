@@ -41,6 +41,7 @@ import { createAccountDirectoryReads } from '@/modules/identity-access/infrastru
 import { HTTP_STATUS_BY_CATEGORY } from '@/platform/http/errorStatus'
 import type { AppErrorCategory } from '@/platform/errors/errorCategory'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const OWNER = 'rfc401-a2-owner'
 const utf8 = (value: string): Uint8Array => new TextEncoder().encode(value)
 const roots: string[] = []
@@ -200,10 +201,10 @@ describeEachProvider('RFC-401 A2 MCP / plugin error matrix', (harness) => {
       .update(intentSessions)
       .set({ currentDraftId: draftId, contextManifestJson: JSON.stringify(manifest) })
       .where(eq(intentSessions.id, sessionId))
-    const { authority } = composeIdentityAccess(db).contexts.fromAuthenticatedPrincipal(
-      { userId: OWNER, source: 'session' },
-      'http',
-    )
+    const { authority } = composeIdentityAccess(
+      db,
+      composeDisabledOwnerRuntimeTests(),
+    ).contexts.fromAuthenticatedPrincipal({ userId: OWNER, source: 'session' }, 'http')
     return composeIntentApplyOperations({
       ...composeStandaloneIntentApply({
         db: db,

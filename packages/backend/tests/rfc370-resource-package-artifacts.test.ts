@@ -38,6 +38,7 @@ import {
 } from './helpers/resourceCatalog'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
+import { createRuntimeAvailabilityLookup } from '@/modules/runtime-management/composition/runtimeProfileRows'
 function barrier() {
   let release!: () => void
   const pending = new Promise<void>((resolve) => {
@@ -153,6 +154,7 @@ describeEachProvider('RFC-370 selected resource package artifacts', (harness) =>
       pluginArtifacts: ResourcePackagePluginArtifactOwner,
     ) => {
       const provider = composePostgresqlResourcePackageProvider({
+        runtimeLookup: createRuntimeAvailabilityLookup,
         accounts: createAccountDirectoryReads,
         ...standaloneResourcePackageProviderSelections({
           db: harness.db,

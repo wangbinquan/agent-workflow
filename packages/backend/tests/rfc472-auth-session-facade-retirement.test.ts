@@ -27,6 +27,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createUser, disableUser } from './helpers/userFixture'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 const SRC = resolve(import.meta.dir, '..', 'src')
 const TESTS = resolve(import.meta.dir)
@@ -311,7 +312,10 @@ describeEachProvider('RFC-472 —— 属主重新准入的行为', (harness) => 
   })
 
   test('在册用户 → 登记过的 actor；停用与不存在的账号 → null', async () => {
-    const runtime = createIdentityAccessRuntime({ db })
+    const runtime = createIdentityAccessRuntime({
+      runtimeTests: composeDisabledOwnerRuntimeTests(),
+      db,
+    })
     const admission = composeDurableWorkOwnerAdmission(runtime)
     expect(Object.isFrozen(admission)).toBe(true)
     expect(Object.keys(admission)).toEqual(['admitOwner'])

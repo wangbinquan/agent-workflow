@@ -14,6 +14,7 @@ import { composeIdentityAccess } from '../src/modules/identity-access/compositio
 import { describeEachProviderHttpApplication } from './helpers/providerHttpApplicationScope'
 import { createUser } from './helpers/userFixture'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const DAEMON_TOKEN = 'd'.repeat(64)
 const SCRIPT_BODY = 'echo current-authority'
 const CODE_HOST_PATH = '/api/v4/projects/1/merge_requests/2/notes'
@@ -119,7 +120,7 @@ describeEachProviderHttpApplication(
       expect(node(before, 'script').script).toBe(REDACTED)
       expect((node(before, 'code-host').request as Record<string, unknown>).path).toBe(REDACTED)
 
-      const identity = composeIdentityAccess(db)
+      const identity = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests())
       const context = identity.contexts.fromAuthenticatedPrincipal(
         { userId: admin.id, source: 'session' },
         'http',

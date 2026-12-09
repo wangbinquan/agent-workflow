@@ -32,6 +32,7 @@ import { evidenceArtifactsWith } from './helpers/evidenceSelections'
 import { EvidenceStore } from '@/modules/development-automation/infrastructure/local/fileEvidenceStore'
 import { createMaintenanceStateStore } from '@/modules/system-operations/composition/maintenanceState'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const roots: string[] = []
 const identityRuntimes: ReturnType<typeof createIdentityAccessRuntime>[] = []
 afterEach(async () => {
@@ -99,7 +100,10 @@ describeEachProvider('RFC-370 selected Mission evidence contents', (harness) => 
       createdAt: 1,
       updatedAt: 1,
     })
-    const identityAccess = createIdentityAccessRuntime({ db: harness.db })
+    const identityAccess = createIdentityAccessRuntime({
+      runtimeTests: composeDisabledOwnerRuntimeTests(),
+      db: harness.db,
+    })
     identityRuntimes.push(identityAccess)
     const admitted = await admitTestDirectAuthority(identityAccess.directAuthority, {
       userId: 'u-1',

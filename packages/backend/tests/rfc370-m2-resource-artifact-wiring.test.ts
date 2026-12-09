@@ -40,6 +40,7 @@ import {
   composeStandaloneIntentApply,
 } from './helpers/intentApply'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 describeEachProvider('RFC-370 hosted resource production families', (harness) => {
   test('real skill and plugin Intent commits recover after authority loss using fresh content owners', async () => {
     const actor = buildActor({
@@ -55,7 +56,10 @@ describeEachProvider('RFC-370 hosted resource production families', (harness) =>
     const { users, intentSessions, intentDrafts, plugins } = tablesOf(harness.db)
     const { skills, intentApplyJournal } = tablesOf(harness.db)
     await insertOne(harness.db, users, { ...actor.user, createdAt: 1, updatedAt: 1 })
-    const authority = composeIdentityAccess(harness.db).contexts.fromAuthenticatedPrincipal(
+    const authority = composeIdentityAccess(
+      harness.db,
+      composeDisabledOwnerRuntimeTests(),
+    ).contexts.fromAuthenticatedPrincipal(
       { userId: actor.user.id, source: 'session' },
       'http',
     ).authority

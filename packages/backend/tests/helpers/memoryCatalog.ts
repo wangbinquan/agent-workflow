@@ -17,6 +17,7 @@ import {
 } from './resourceScopeAuthority'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 export function memoryCatalogOf(
   // RFC-359：入参就是中立库。下面两个 composer 收的都是 `PersistenceDb`，
   // 这里此前写 `DbClient` 纯属类型债——它把这个夹具挡在双引擎用例之外。
@@ -26,7 +27,7 @@ export function memoryCatalogOf(
   return composeMemoryCatalogOperations({
     accounts: createAccountDirectoryReads,
     db,
-    contexts: composeIdentityAccess(db).contexts,
+    contexts: composeIdentityAccess(db, composeDisabledOwnerRuntimeTests()).contexts,
     authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,
     repositoryScopes: TEST_REPOSITORY_SCOPE_AUTHORIZATION,
     ...(testHooks === undefined ? {} : { testHooks }),

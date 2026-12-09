@@ -62,7 +62,10 @@ import type {
   IntentResourceChangesetReceipt,
 } from './intentApplyResourceParticipants'
 import type { AgentMutationBatch } from '../../application/ports/agentMutation'
-import { createAgentMutationParticipant } from '../agentMutationParticipant'
+import {
+  createAgentMutationParticipant,
+  type AgentRuntimeLookupFactory,
+} from '../agentMutationParticipant'
 import { createMcpMutationParticipant } from '../mcpMutationParticipant'
 import { createPluginMutationParticipant } from '../pluginMutationParticipant'
 
@@ -87,6 +90,8 @@ export interface IntentApplyResourcePortFactoryDependencies {
   readonly db: PersistenceDb
   /** RFC-659: identity-access's account reads (bootstrap binds the factory) for the workgroup write participant. */
   readonly accounts: ResourceCatalogAccountReadsFactory
+  /** RFC-666: Runtime Management's in-transaction runtime lookup (the agent arm's runtime check), from bootstrap. */
+  readonly runtimeLookup: AgentRuntimeLookupFactory
   readonly mcpLifecycle: McpTransactionLifecycle
   readonly pluginArtifacts: PostgresqlIntentPluginArtifactLifecycle
   readonly skillContentKind?: 'local-file' | 'database-bytes'
@@ -253,6 +258,7 @@ function agentBatchOf(context: IntentApplyPrepareContext): AgentMutationBatch {
 
 function createAgentPort(
   options: IntentApplyResourceSessionOptions,
+  runtimeLookup: AgentRuntimeLookupFactory,
   now: () => number,
 ): IntentApplyMutationPort<'agent', PreparedAgent> {
   const actor = exactActor(options)
@@ -273,7 +279,7 @@ function createAgentPort(
       })
     },
     async commitInTransaction({ transaction, plan, prepared }) {
-      const agents = createAgentMutationParticipant(transaction, { now })
+      const agents = createAgentMutationParticipant(transaction, { runtimeLookup, now })
       if (prepared.kind === 'create') {
         // RFC-358 T9（B-5）—— copy 把 update 归一成 create，而此前 create 分支不回填
         // sidecar，于是「复制一个 builtin agent 再改」会静默丢掉分支端口 / 输出 kind /
@@ -777,7 +783,7 @@ export function createIntentApplyResourcePortFactory(
   return Object.freeze({
     create(options) {
       return Object.freeze({
-        agent: createAgentPort(options, now),
+        agent: createAgentPort(options, input.runtimeLookup, now),
         skill: createSkillPort(
           options,
           input.db,

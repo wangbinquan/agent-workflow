@@ -58,6 +58,8 @@ import { applyIntentChangeset } from './helpers/intentApply'
 import { createTaskTriggerQueries } from '@/modules/task-execution/infrastructure/taskTriggerQueries'
 import { createAgentExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
+import { createRuntimeProfileRows } from '@/modules/runtime-management/composition/runtimeProfileRows'
 const TOKEN = 'aw-rfc269-local-fixture-token' // gitleaks:allow
 const INTENT_RUNTIME = 'rfc292-intent-opencode'
 
@@ -252,7 +254,7 @@ test('webhook trigger vars are visible to the first code-host scheduler read', a
 
     const identityDependencies = integrationTriggerWebhookAuthorityDependencies(
       db,
-      createIdentityAccessRuntime({ db }),
+      createIdentityAccessRuntime({ runtimeTests: composeDisabledOwnerRuntimeTests(), db }),
     )
     const taskExecutionRuntime = composeTaskExecutionTestRuntime(db, {
       codeHostConnections: createCodeHostConnectionsService({
@@ -333,7 +335,7 @@ test('RFC-292 Intent-generated workflow reaches webhook agent prompt without roo
       source: 'session',
     })
     const { session } = await createIntentSession(
-      createIntentPersistence(db, createAgentExecutionQueries),
+      createIntentPersistence(db, createAgentExecutionQueries, createRuntimeProfileRows),
       {
         currentAuthority: {
           authority: Object.freeze({}) as ResourceRequestContext,
@@ -467,7 +469,7 @@ test('RFC-292 Intent-generated workflow reaches webhook agent prompt without roo
     })
     const identityDependencies = integrationTriggerWebhookAuthorityDependencies(
       db,
-      createIdentityAccessRuntime({ db }),
+      createIdentityAccessRuntime({ runtimeTests: composeDisabledOwnerRuntimeTests(), db }),
     )
     const taskExecutionRuntime = composeTaskExecutionTestRuntime(db)
     const dispatcher = createWebhookDispatcher({

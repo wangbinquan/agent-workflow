@@ -65,6 +65,7 @@ import { describeEachProvider, type ProviderHarness } from './helpers/eachProvid
 import { standaloneResourcePackageProviderSelections } from './helpers/resourceCatalog'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
+import { createRuntimeAvailabilityLookup } from '@/modules/runtime-management/composition/runtimeProfileRows'
 type Row = PersistenceTables['workgroups']['$inferSelect']
 type MemberRow = PersistenceTables['workgroupMembers']['$inferSelect']
 type SnapshotEntry = (row: Row, members: readonly MemberRow[]) => WorkgroupDraftSnapshot
@@ -424,6 +425,7 @@ describeEachProvider('RFC359 W28 Workgroup snapshot real package and repository'
     function compose(): ComposedResourcePackageCatalog {
       const db = harness.db
       const provider = composePostgresqlResourcePackageProvider({
+        runtimeLookup: createRuntimeAvailabilityLookup,
         accounts: createAccountDirectoryReads,
         ...standaloneResourcePackageProviderSelections({
           db: db,

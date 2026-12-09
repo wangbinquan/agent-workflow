@@ -1,5 +1,8 @@
 import { reencodeIntentApplyArtifacts } from '@/modules/intent/infrastructure/migration/applyJournalRule'
-import { createSkillContentLocationQuery } from '@/modules/resource-catalog/composition/intentApply'
+import {
+  createSkillContentLocationQuery,
+  createPluginCachedPathReads,
+} from '@/modules/resource-catalog/composition/intentApply'
 import { legacyContentRef } from '@/platform/content/contentRef'
 import { contentRowColumns } from '@/platform/content/infrastructure/contentStore'
 // RFC-359 —— Intent apply **工件生命周期**：一台机制 + 一层旧词汇兼容面。
@@ -173,6 +176,7 @@ function pluginInstallArtifact(pluginId: string, dir: string) {
  */
 function lifecycleFor(harness: ProviderHarness, legacy?: LegacyIntentSkillArtifactCompat) {
   return createIntentApplyArtifactLifecycle({
+    pluginCachedPaths: createPluginCachedPathReads(harness.db),
     skillContentLocations: createSkillContentLocationQuery(harness.db),
     db: harness.db,
     appHome,

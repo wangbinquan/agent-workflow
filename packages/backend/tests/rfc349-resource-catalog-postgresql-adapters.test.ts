@@ -174,8 +174,9 @@ describe('RFC-349 resource-catalog PostgreSQL provider adapters', () => {
       'createWorkflowMutationParticipant(input.transaction, { now: input.now })',
     )
     expect(postgresqlMutationArms).not.toContain('createWorkflowDefinitionWriteParticipant')
-    expect(postgresqlMutationArms).toContain(
-      'createAgentMutationParticipant(input.transaction, { now: input.now })',
+    // RFC-666: the agent arm also hands over Runtime Management's in-transaction runtime lookup.
+    expect(postgresqlMutationArms).toMatch(
+      /createAgentMutationParticipant\(input\.transaction, \{\s*runtimeLookup: input\.runtimeLookup,\s*now: input\.now,?\s*\}\)/,
     )
     expect(postgresqlMutationArms).not.toContain('createAgentReferenceWriteParticipant')
     // RFC-401 T5: skill rows and version rows go through the one skill write participant on the same transaction.

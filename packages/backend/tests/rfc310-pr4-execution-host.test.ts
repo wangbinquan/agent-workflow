@@ -57,6 +57,7 @@ import {
 } from '@/modules/task-execution/composition'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 setDefaultTimeout(120_000)
 
 const MOCK_OPENCODE = resolve(import.meta.dir, 'fixtures', 'mock-opencode.ts')
@@ -96,7 +97,10 @@ async function buildHarness(): Promise<Harness> {
   // 组合根怎么取身份，这里就怎么取：两个 SQLite 组合根（`cli/start.ts` /
   // `server.ts`）与 PostgreSQL daemon 都用 `admitDaemonIdentity` admit `__system__`，
   // 而启动内核对系统用户不冻结 git identity（见下面 `gitUserName` 断言）。
-  const identityAccess = createIdentityAccessRuntime({ db })
+  const identityAccess = createIdentityAccessRuntime({
+    runtimeTests: composeDisabledOwnerRuntimeTests(),
+    db,
+  })
   const admitted = await admitDaemonIdentity(identityAccess)
   if (admitted === null) throw new Error('execution-host fixture daemon identity unavailable')
   const actor = actorOfDirectAuthority(admitted)

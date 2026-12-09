@@ -23,6 +23,7 @@ import { admitWsIdentity } from './helpers/identityAccessWs'
 import { STUB_REALTIME_RUNTIME, stubRealtimeCredential } from './helpers/realtimeRuntime'
 import { createWebSocketConnections } from '@/platform/websocket/connections'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 /**
  * 必须真的把用户行写进库：`sendJson` 会先过 RFC-305 的出站 fence
  * （`SELECT status, access_revision FROM users WHERE id = ?`），查不到行就**丢帧**。
@@ -103,7 +104,7 @@ describe('rfc312 /ws/presence channel', () => {
   test('连接建立即收到一次全量快照，内容 = 当前在线者', async () => {
     const db = createInMemoryDb()
     seedUser(db, 'viewer')
-    const identityAccess = composeIdentityAccess(db)
+    const identityAccess = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests())
     const { trackUserPresence } = identityAccess
     trackUserPresence.opened('someone-else')
 
@@ -122,7 +123,7 @@ describe('rfc312 /ws/presence channel', () => {
   test('onOpenExtra 会登记本连接：登记后自己也出现在快照里，释放后消失', async () => {
     const db = createInMemoryDb()
     seedUser(db, 'me')
-    const identityAccess = composeIdentityAccess(db)
+    const identityAccess = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests())
     const { getUserPresence } = identityAccess
     const identity = await admitWsIdentity(identityAccess, 'me')
     const { ws } = fakeWs(identity)
@@ -141,7 +142,7 @@ describe('rfc312 /ws/presence channel', () => {
   test('PAT 凭据不计入在线（那是脚本在跑，不是人在看）', async () => {
     const db = createInMemoryDb()
     seedUser(db, 'bot')
-    const identityAccess = composeIdentityAccess(db)
+    const identityAccess = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests())
     const { getUserPresence } = identityAccess
     const identity = await admitWsIdentity(identityAccess, 'bot', 'pat')
     const { ws, sent } = fakeWs(identity)

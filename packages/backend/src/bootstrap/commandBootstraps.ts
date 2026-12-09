@@ -33,13 +33,17 @@ import {
 } from '@/modules/identity-access/composition'
 import { composeIdentityUserOperations } from '@/modules/identity-access/composition/userOperations'
 import { createAccountDirectoryReads } from '@/modules/identity-access/composition/accountDirectoryReads'
+import { createRuntimeAvailabilityLookup } from '@/modules/runtime-management/composition/runtimeProfileRows'
 import {
   composeResourcePackageRuntime,
   createFileResourcePackagePluginArtifactOwner,
   createFileResourcePackageSkillArtifactOwner,
   createFileSkillPackageContentReader,
 } from '@/modules/resource-catalog/composition/postgresqlResourcePackageCatalog'
-import { createMcpTransactionLifecycle } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
+import {
+  composeDisabledOwnerRuntimeTests,
+  createMcpTransactionLifecycle,
+} from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 import { createPostgresqlCapabilityTemplatePackageMutationOwner } from '@/modules/code-capability/composition/capabilityTemplateOperations'
 import { createResourcePackagePluginInstaller } from '@/modules/resource-catalog/composition/resourcePackagePluginInstaller'
 import { Paths } from '@/platform/configuration/installationPaths'
@@ -55,7 +59,11 @@ export async function composeUserCommandBootstrap() {
   if (provider.provider !== 'sqlite' && provider.provider !== 'postgresql') {
     return unhandledDatabaseProvider(provider.provider)
   }
-  const identityAccess = createIdentityAccessRuntime({ db: provider.db })
+  const identityAccess = createIdentityAccessRuntime({
+    db: provider.db,
+    // RFC-666: Resource Catalog ends a disabled account's MCP runtime tests in the account write's transaction.
+    runtimeTests: composeDisabledOwnerRuntimeTests(),
+  })
   const auth = createAuthRuntimeFor({
     db: provider.db,
     // A standalone CLI has no live HTTP/WS credential cache to invalidate.
@@ -128,7 +136,11 @@ export async function composePackageCommandBootstrap() {
   if (provider.provider !== 'sqlite' && provider.provider !== 'postgresql') {
     return unhandledDatabaseProvider(provider.provider)
   }
-  const identityAccess = createIdentityAccessRuntime({ db: provider.db })
+  const identityAccess = createIdentityAccessRuntime({
+    db: provider.db,
+    // RFC-666: Resource Catalog ends a disabled account's MCP runtime tests in the account write's transaction.
+    runtimeTests: composeDisabledOwnerRuntimeTests(),
+  })
   const box = createSecretBox(Paths.secretKeyFile)
   // RFC-359 —— 资源包 apply **一台引擎两个 provider**。此处此前是一个
   // `provider === 'sqlite' ? … : …`：SQLite 走 `commitResourcePackage` + 同步事务里的
@@ -141,6 +153,8 @@ export async function composePackageCommandBootstrap() {
     db: provider.db,
     // RFC-659: identity-access's account reads for the package reads, the apply reader and the workgroup arm.
     accounts: createAccountDirectoryReads,
+    // RFC-666: Runtime Management's in-transaction runtime lookup (the agent arm's runtime check).
+    runtimeLookup: createRuntimeAvailabilityLookup,
     appHome: Paths.root,
     box,
     mcpLifecycle: createMcpTransactionLifecycle(),

@@ -22,6 +22,7 @@ import { describeEachProvider } from './helpers/eachProvider'
 import { createSession } from './helpers/auth/sessionStore'
 import { createUser, disableUser } from './helpers/userFixture'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const SRC = join(import.meta.dir, '..', 'src')
 const DAEMON = 'd'.repeat(64)
 
@@ -61,7 +62,10 @@ describeEachProvider('RFC-647 ② 两个签发方的结局不变', (harness) => 
     const adapter = composeLocalWebSocketAuthentication({
       auth,
       daemonToken: DAEMON,
-      identityAccess: createIdentityAccessRuntime({ db }),
+      identityAccess: createIdentityAccessRuntime({
+        runtimeTests: composeDisabledOwnerRuntimeTests(),
+        db,
+      }),
     })
     const upgrade = (query: string) =>
       adapter.resolveUpgrade({ url: `http://localhost/ws/tasks${query}`, header: () => null })
@@ -130,7 +134,10 @@ describeEachProvider('RFC-647 ② 两个签发方的结局不变', (harness) => 
           return user.id
         },
       },
-      identityAccess: createIdentityAccessRuntime({ db }),
+      identityAccess: createIdentityAccessRuntime({
+        runtimeTests: composeDisabledOwnerRuntimeTests(),
+        db,
+      }),
       administratorSubjects: new Set(),
     })
     const upgrade = (value: string | null) =>
@@ -170,7 +177,10 @@ describeEachProvider(
       const adapter = composeLocalWebSocketAuthentication({
         auth: createAuthRuntimeFor({ db, onCredentialRevoked: () => {} }),
         daemonToken: DAEMON,
-        identityAccess: createIdentityAccessRuntime({ db }),
+        identityAccess: createIdentityAccessRuntime({
+          runtimeTests: composeDisabledOwnerRuntimeTests(),
+          db,
+        }),
       })
       const daemon = await adapter.resolveUpgrade({
         url: `http://localhost/ws/tasks?token=${DAEMON}`,

@@ -200,8 +200,8 @@ describe('RFC-656 — the table-ownership gate', () => {
         .filter((entry) => MOVED.has(entry.table))
         .map((entry) => [entry.table, entry.owner, entry.module]),
     ).toEqual([
-      // RFC-660 closed the two integration readers (scheduled tasks, development tool connections).
-      ['resourceGrants', 'resource-catalog', 'knowledge-evolution'],
+      // RFC-660 closed the two integration readers (scheduled tasks, development tool connections); RFC-666 the last one
+      // (knowledge-evolution's fusion persistence reads the grant through Resource Catalog's fusion skill rows).
     ])
   })
 

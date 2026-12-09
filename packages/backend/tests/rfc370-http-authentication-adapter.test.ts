@@ -19,6 +19,7 @@ import { createSession } from './helpers/auth/sessionStore'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createTestAuthRuntime } from './helpers/auth/authRuntime'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 // RFC-370: the shared HTTP middleware must consume its chosen adapter. Keep
 // the local credential flow's coalescing and public-login behavior while an
 // independent adapter can admit the same registered Identity Access identity.
@@ -46,7 +47,10 @@ describeEachProvider('RFC-370 HTTP authentication adapter', (harness) => {
       updatedAt: 0,
       schemaVersion: 1,
     })
-    const identityAccess = createIdentityAccessRuntime({ db: harness.db })
+    const identityAccess = createIdentityAccessRuntime({
+      runtimeTests: composeDisabledOwnerRuntimeTests(),
+      db: harness.db,
+    })
     const auth = createTestAuthRuntime({ db: harness.db })
     const { token } = await createSession({
       db: harness.db,

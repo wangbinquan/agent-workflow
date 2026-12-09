@@ -16,6 +16,7 @@ import {
 import { createProductionOverviewQuery, runProductionOverview } from './helpers/productionOverview'
 import { persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 interface ObservedStatement {
   readonly sql: string
   readonly parameters: readonly unknown[]
@@ -109,7 +110,7 @@ describe('RFC-359 W19 overview provider dispatch', () => {
           },
           source: 'session',
         })
-        const identityAccess = composeIdentityAccess(probe.db)
+        const identityAccess = composeIdentityAccess(probe.db, composeDisabledOwnerRuntimeTests())
         const context = identityAccess.contexts.fromAuthenticatedPrincipal(
           { userId: actor.user.id, source: actor.source },
           'http',

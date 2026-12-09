@@ -77,6 +77,8 @@ import { TEST_SQLITE_FUSION_PARTICIPANTS } from './helpers/fusionParticipants'
 import { createWorkflowExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
+import { createFusionSkillRows } from '@/modules/resource-catalog/composition/fusionSkillRows'
 const VALID_OPENCODE_RUNTIME = 'rfc224-test-opencode'
 
 type TestFusionDeps = FusionDeps & { readonly db: DbClient }
@@ -205,7 +207,7 @@ async function build(): Promise<H> {
   const memoryCatalog = composeMemoryCatalogOperations({
     accounts: createAccountDirectoryReads,
     db,
-    contexts: composeIdentityAccess(db).contexts,
+    contexts: composeIdentityAccess(db, composeDisabledOwnerRuntimeTests()).contexts,
     authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,
     repositoryScopes: TEST_REPOSITORY_SCOPE_AUTHORIZATION,
   })
@@ -215,6 +217,7 @@ async function build(): Promise<H> {
   ): TestFusionDeps => ({
     db,
     operations: composeFusionOperationsFor({
+      createSkillRows: createFusionSkillRows,
       ...TEST_SQLITE_FUSION_PARTICIPANTS,
       db,
       createWorkflowExecutionQueries,
@@ -769,14 +772,15 @@ describe('RFC-170 T6 — fusion precondition token', () => {
       ),
       'utf8',
     )
+    // RFC-666: the skill rows are Resource Catalog's (`skillRows`, bound to the claim transaction).
     expect(adapter).toMatch(
-      /async function assertClaimSkill\(\s*tx: PersistenceTx,\s*row: FusionRow,\s*actor: Actor,?\s*\)/,
+      /async function assertClaimSkill\(\s*tx: PersistenceTx,\s*skillRows: FusionSkillRowsFactory,\s*row: FusionRow,\s*actor: Actor,?\s*\)/,
     )
     expect(adapter).toMatch(
-      /const access = resolveFusionSkillAccess\(actor, live, await grantInTx\(tx, actor, live\.id\)\)/,
+      /const access = resolveFusionSkillAccess\(\s*actor,\s*live,\s*await grantInTx\(tx, skillRows, actor, live\.id\),?\s*\)/,
     )
     expect(adapter).toMatch(/if \(!canEditFusionSkill\(access\)\)/)
-    expect(adapter).toMatch(/assertClaimSkill\(tx, row, command\.actor\)/)
+    expect(adapter).toMatch(/assertClaimSkill\(tx, skillRows, row, command\.actor\)/)
   })
 
   // RFC-170 T6 (Codex re-review F10): a null precondition token at create time

@@ -41,6 +41,8 @@ import { composeStandaloneIntentApply } from './helpers/intentApply'
 import { createAgentExecutionQueries } from '@/modules/resource-catalog/infrastructure/executionResourceQueries'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
+import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
+import { createRuntimeProfileRows } from '@/modules/runtime-management/composition/runtimeProfileRows'
 const OWNER = 'user_owner_rfc355_00000000'
 
 let db: PersistenceDb
@@ -54,10 +56,10 @@ const actor: Actor = {
 }
 
 function deps() {
-  const { authority } = composeIdentityAccess(db).contexts.fromAuthenticatedPrincipal(
-    { userId: actor.user.id, source: actor.source },
-    'http',
-  )
+  const { authority } = composeIdentityAccess(
+    db,
+    composeDisabledOwnerRuntimeTests(),
+  ).contexts.fromAuthenticatedPrincipal({ userId: actor.user.id, source: actor.source }, 'http')
   return {
     authority,
     // RFC-359 —— 两个 provider 同一份装配。此处此前是 `isolation === 'exclusive'` 的二分：
@@ -85,7 +87,7 @@ async function createIntentSession(
   input: Parameters<typeof createSession>[3],
   _appHome: string,
 ): ReturnType<typeof createSession> {
-  const identityAccess = composeIdentityAccess(db)
+  const identityAccess = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests())
   const current = await admitTestDirectAuthority(identityAccess.directAuthority, {
     userId: actor.user.id,
     source: 'session',
@@ -97,6 +99,7 @@ async function createIntentSession(
   }
   return createSession(
     composeIntentPersistence({
+      createRuntimeRows: createRuntimeProfileRows,
       db,
       createAgentExecutionQueries,
       contextAuthorization: composeIntentContextResourceAuthorizationFactory(),
