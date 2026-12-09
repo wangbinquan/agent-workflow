@@ -7,12 +7,17 @@
   读模型登记在第 12 批前设计；顺序改为 RFC-660 之后先做 W9-C；§1.2 加对账分隔行、按其计数；W9-D 补终态；环境性红格登记 `docs/audit-backlog.md`、归属请用户指定。
 - **下一次对账**：不晚于 2026-12-20，或 §1.2 分隔行之后关闭满 20 个后继。
 
-## 2026-12-09 RFC-678 S17 第 12 批之二（Draft；`design/RFC-678-workgroup-task-room-into-task-execution/`）
+## 2026-12-09 RFC-678 S17 第 12 批之二（In Progress；`design/RFC-678-workgroup-task-room-into-task-execution/`）
 
 - **本 RFC**：工作组任务房（三份基础设施、用例与合同、投影、HTTP 路由与操作引用、七个 MCP 工具）一次迁入 task-execution，不拆核心与传输（拆开的中间态要留合同副本或临时
-  扩 resource-catalog 的 public 面）；resource-catalog 只留代理可见性校验与动态工作流两个端口实现；行为以设计门在基线上录的两个引擎 HEAD 黄金钉住。等 RFC-677 落地后设计门。
+  扩 resource-catalog 的 public 面）；resource-catalog 只留代理可见性校验与动态工作流两个端口实现；行为以设计门在基线上录的两个引擎 HEAD 黄金钉住。
+- **设计门**（design §5）：通过、无阻断，一次迁完成立（生产 28 个文件，测试 / 夹具 45 个）；应修 5 条全部采纳——**偏离 1（C10）**：命令文件逐字迁进 task-execution 的
+  `infrastructure/`、不拆进 application（逐字才能对 HEAD 黄金逐项比），拆分交 S15 新增一批、用同一份黄金对拍；锁清单补全约 25 个文件；AC-2 对 HEAD 自己不定的两处行序
+  按集合比；接线细节定稿。两个引擎上 93 次调用与 18 个 HTTP 请求前后逐字节相同；冻结黄金 13 个场景 83 次调用；23 种突变全部变红。实现基线 `cfcbdeb6` 的生产代码与设计门
+  基线逐字节相同，黄金不重录。实现与用例已就位，集中验证中。
 
-## 2026-12-09 RFC-677 S17 第 12 批之一（In Progress；`design/RFC-677-workgroup-requeue-participant/`）
+## 2026-12-09 RFC-677 S17 第 12 批之一（Done；`d661055b`；`design/RFC-677-workgroup-requeue-participant/`）
+- **CI**：exact SHA `d661055b` 的主 CI run 48355779199 红在本 RFC 的缺陷（守卫补例直写夹具表，修复提交 `8b9c9bd8`）；`8b9c9bd8` 的 run 48361725096 红在 RFC-672 遗留的 `rfc247-api-docs` 顺序依赖（修复提交 `cfcbdeb6`）；后继提交 `cfcbdeb6`（祖先含两者，此后生产代码未变）的 run 48366106937 第 3 次尝试全绿（21 成功、4 跳过；前两次 macOS 构建没分到 runner、0 步，只重跑未执行的作业），作后继证据。RFC-677 Done；S17 模块账本 16 → 15（余第 12 批 9、W4-E8 4、S15 2）。
 
 - **调研**（只读 subagent）：第 12 批（工作组任务房，10 条）拆三步——本 RFC（F：collaboration 撤销反问时直写 `workgroup_assignments` 重排队，−1）、房间核心并入 task-execution
   （G，resource-catalog 的代理可见性留在 resource-catalog 端口后，−9）、房间的路由 / 操作引用 / MCP 工具随迁（0）。三步后 12-06 分隔行之后关闭满 20 个后继，到期对账。
