@@ -170,8 +170,11 @@ import {
 } from '@/server'
 import { buildWebSocketAdapter } from '@/platform/websocket/server'
 import { createWebSocketConnections } from '@/platform/websocket/connections'
-import { buildRealtimeWebSocketChannels } from '@/modules/runtime-management/composition'
-import { PRESENCE_CHANNEL, presenceBroadcaster } from '@/platform/websocket/broadcaster'
+import {
+  buildRealtimeWebSocketChannels,
+  type RealtimeWebSocketTopics,
+} from '@/modules/runtime-management/composition'
+import { createRealtimeTopics } from './realtimeTopics'
 import { composeDaemonRealtimePolicy } from '@/bootstrap/daemonRealtimePolicy'
 import type {
   McpDiagnosticsRuntime,
@@ -265,6 +268,11 @@ export interface DaemonApplication<P extends DatabaseProvider = DatabaseProvider
   readonly core: SelectedDaemonProviderCore<P>
   readonly app: ReturnType<typeof createComposedApp>
   readonly webSocket: ReturnType<typeof buildWebSocketAdapter>
+  /**
+   * RFC-668: the application's realtime topics — its publishers and its channel table share them; the session relays run
+   * observation's frames onto `observation`, test fixtures subscribe and publish on them.
+   */
+  readonly realtimeTopics: RealtimeWebSocketTopics
   readonly runtime: DaemonApplicationRuntime<P>
 }
 
@@ -413,6 +421,8 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
   // RFC-649: the application's one WebSocket connection set; every write point below and the adapter share it.
   const webSocketConnections = createWebSocketConnections()
   const realtimeRevalidation = webSocketConnections.revalidation
+  // RFC-668: the application's realtime topics; every publisher below and the channel table share them.
+  const realtimeTopics = createRealtimeTopics()
   const selectedCore = composeDaemonProviderCore({
     daemonToken: input.token,
     db: input.db,
@@ -433,7 +443,7 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
       publish(changes) {
         const [head, ...rest] = changes
         if (head === undefined) return
-        presenceBroadcaster.broadcast(PRESENCE_CHANNEL, {
+        realtimeTopics.presence.publish({
           type: 'presence.changed',
           changes: [head, ...rest],
         })
@@ -466,6 +476,7 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
     runtimeRegistry: core.runtimeRegistry,
     mcpCatalog: () => mcpCatalog,
     mcpProbe,
+    mcpRuntimeTestUpdates: realtimeTopics.mcpRuntimeTests,
     adapters: {
       systemAgentRunFamily: input.systemAgentRunFamily,
       // RFC-488: a test fixture selects the local family in the daemon phase (the CrewStation family has no fixture
@@ -497,6 +508,7 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
     },
     mcpProbe,
     aclChangeNotice: { aclChanged: () => realtimeRevalidation.revoked('resource-acl-changed') },
+    realtime: { workflows: realtimeTopics.workflows, workgroups: realtimeTopics.workgroups },
   })
   const {
     resourceCatalog,
@@ -548,6 +560,10 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
     reviewedArtifacts: {
       read: async (finalPath) =>
         await readCommittedReviewArtifactBody(boundCollaborationContext, finalPath),
+    },
+    realtime: {
+      memories: realtimeTopics.memories,
+      distillJobs: realtimeTopics.memoryDistillJobs,
     },
   })
   const { memoryOperations, memoryCatalog } = memoryModules
@@ -644,6 +660,7 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
     assertAgentIntegrity: (agentIds) =>
       agentResourceIntegrity.launch.assertUsable({ rootAgentIds: agentIds }),
     revalidation: realtimeRevalidation,
+    realtime: realtimeTopics.scheduledTasks,
   })
   const { scheduledTaskRuntime } = scheduledTaskModules
   const integrationIdentityAccess = Object.freeze({
@@ -779,11 +796,13 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
       intentArtifacts: input.intentArtifacts(session),
       httpTurnFixture: input.testSeams?.intentTestDependencies?.runFn,
     },
+    realtime: realtimeTopics.intentSessions,
   })
   const http = composeProviderAppComposition({
     historyRestrictions: gateHistoryRestrictions,
     codeHistory,
     repositoryBatchImports,
+    repoImportRealtime: realtimeTopics.repoImport,
     db: input.db,
     token: input.token,
     appHome: input.appHome,
@@ -1047,6 +1066,7 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
         connections: core.identityAccess.presenceConnections,
         query: core.identityAccess.presenceQuery,
       },
+      topics: realtimeTopics,
     }),
     accountFence: core.identityAccess.accountFence,
     connections: webSocketConnections,
@@ -1087,6 +1107,7 @@ export async function composeDaemonApplication<P extends DatabaseProvider>(
     core,
     app,
     webSocket,
+    realtimeTopics,
     runtime,
     lifecycleSteps,
     modules: Object.freeze({

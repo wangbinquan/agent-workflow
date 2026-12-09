@@ -1,4 +1,5 @@
 import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
+import { memoryRealtimeOf } from './helpers/realtimeTopics'
 import { createNodeRunQueries, createNodeOutputQueries } from '@/modules/task-execution/composition'
 import { taskFixture, workflowFixture } from './helpers/model'
 // RFC-487: the distiller's runtime resolution is runtime-management's, bound as bootstrap binds it.
@@ -65,6 +66,7 @@ function createContext(db: PersistenceDb) {
       createNodeRunQueries(db),
       createNodeOutputQueries(db),
       taskKnowledgeQueriesFor(db),
+      memoryRealtimeOf(),
     ),
     runtimeResolver: runtimeManagementDistillRuntimes(db),
     nodeRunPrompts: composeNodeRunPromptOperations(

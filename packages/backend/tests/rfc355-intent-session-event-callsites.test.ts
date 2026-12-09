@@ -22,6 +22,8 @@
 // `intentSessionsBroadcaster`、跑真实的 HTTP 路由，于是这条同时证明
 // `server.ts` 里那次 `createIntentSessionWsPublisher()` 装配也是真的接上的
 // （注入 spy 的写法证明不了这一点——bootstrap 忘了注入照样绿）。
+// RFC-668：订阅改在被测应用自己的 `intentSessions` 主题上（组合根每个应用构造一次、频道表与发布方共用）——仍是生产接线，
+// bootstrap 把别的主题交给发布方照样会红。
 
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { createSession } from './helpers/auth/sessionStore'
@@ -31,10 +33,6 @@ import { describeEachProviderHttpApplication } from './helpers/providerHttpAppli
 import { createUser } from './helpers/userFixture'
 import { seedBuiltinRuntimes, updateRuntime } from './helpers/runtimeRegistryApplication'
 import { runtimeRegistryPersistence } from './helpers/runtimeRegistryPersistence'
-import {
-  INTENT_SESSIONS_CHANNEL,
-  intentSessionsBroadcaster,
-} from '../src/platform/websocket/broadcaster'
 import { emptySystemAgentOutputEvidence } from '@/modules/task-execution/application/systemAgentRun'
 import type {
   SystemAgentRunOptions,
@@ -116,7 +114,8 @@ describeEachProviderHttpApplication(
       await seedBuiltinRuntimes(runtimeRegistryPersistence(db))
       await updateRuntime(runtimeRegistryPersistence(db), 'opencode', { model: 'openai/gpt-5' })
       currentRunFn = stubRun()
-      app = (await scope.open()).app
+      const opened = await scope.open()
+      app = opened.app
       const owner = await createUser(db, {
         username: 'owner',
         displayName: 'Owner',
@@ -125,7 +124,8 @@ describeEachProviderHttpApplication(
       })
       ownerToken = (await createSession({ db, userId: owner.id })).token
       seen = []
-      unsubscribe = intentSessionsBroadcaster.subscribe(INTENT_SESSIONS_CHANNEL, (message) => {
+      const intentSessions = opened.realtimeTopics.intentSessions
+      unsubscribe = intentSessions.subscribe(intentSessions.key, (message) => {
         seen.push(message as { type: string; sessionId?: string })
       })
     })

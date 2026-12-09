@@ -17,6 +17,7 @@ import {
 } from './agentResourceIntegrity'
 import { composeAgentCatalog } from './agentOperations'
 import type { ProviderResourceCatalogComposition } from './providerResourceCatalog'
+import type { WorkflowsRealtimeTopic } from '../infrastructure/realtimeTopics'
 import { composeSkillCatalog, type SkillCatalogCompositionDependencies } from './skillOperations'
 import {
   composeDatabaseWorkflowCatalog,
@@ -62,6 +63,8 @@ export interface ClassicCatalogCompositionDependencies extends Omit<
   readonly runtimeProfiles: AgentRuntimeProfileLookup
   readonly resourceCatalog: Pick<ProviderResourceCatalogComposition, 'authorization' | 'acl'>
   readonly versionPresence: SkillVersionPresenceQueries
+  /** RFC-668: the application's `/ws/workflows` topic (the workflow catalog's change frames). */
+  readonly workflowsRealtime: WorkflowsRealtimeTopic
 }
 
 export function composeClassicCatalogs(
@@ -110,6 +113,7 @@ export function composeClassicCatalogs(
     resourceCatalog: input.resourceCatalog,
     skillContent,
     aclChangeNotice: input.aclChangeNotice,
+    realtime: input.workflowsRealtime,
   })
   return Object.freeze({ agent, skill, workflow, agentResourceIntegrity, skillContent })
 }

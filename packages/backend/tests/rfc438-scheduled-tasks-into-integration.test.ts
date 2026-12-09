@@ -25,7 +25,10 @@ import type {
 import { lookupRouteMeta } from '@/platform/http/routeRegistry'
 import { DAEMON_CADENCE } from '@/platform/background/daemonCadence'
 import { assertWorkflowLaunchInputs } from '@/modules/resource-catalog/domain/workflowLaunchInputs'
-import { SCHEDULED_TASK_CHANNEL, scheduledTaskBroadcaster } from '@/platform/websocket/broadcaster'
+import {
+  createScheduledTasksRealtimeTopic,
+  type ScheduledTasksRealtimeTopic,
+} from '@/modules/integration/composition/scheduledTasks'
 import {
   describeEachProviderHttpApplication,
   type ProviderHttpApplicationScope,
@@ -132,12 +135,16 @@ const VALIDATION: IntegrationTriggerValidationRuntime = {
   assertAgentIntegrity: async () => {},
 }
 
-function runtimeWith(pollAndClaim: (input: { readonly limit: number }) => Promise<never[]>) {
+function runtimeWith(
+  pollAndClaim: (input: { readonly limit: number }) => Promise<never[]>,
+  realtime: ScheduledTasksRealtimeTopic = createScheduledTasksRealtimeTopic(),
+) {
   return composeScheduledTaskRuntime({
     persistence: { pollAndClaim } as unknown as ScheduledTaskOperations['persistence'],
     integrationTriggerResources: {} as never,
     validation: VALIDATION,
     resourceAclChanged: () => {},
+    realtime,
   })
 }
 
@@ -163,10 +170,12 @@ describe('RFC-438 —— 端口', () => {
     expect(launches).toBe(0)
   })
 
+  // RFC-668: the topic is the one the composition is handed (the application's, built by bootstrap).
   test('变更通知连到 WS 广播的定时任务频道，消息原样转发', () => {
-    const runtime = runtimeWith(async () => [])
+    const realtime = createScheduledTasksRealtimeTopic()
+    const runtime = runtimeWith(async () => [], realtime)
     const received: ScheduledTaskWsMessage[] = []
-    const unsubscribe = scheduledTaskBroadcaster.subscribe(SCHEDULED_TASK_CHANNEL, (message) => {
+    const unsubscribe = realtime.subscribe(realtime.key, (message) => {
       received.push(message)
     })
     try {
@@ -196,6 +205,7 @@ describe('RFC-438 —— 端口', () => {
         },
       },
       resourceAclChanged: () => {},
+      realtime: createScheduledTasksRealtimeTopic(),
     })
     const validation = runtime.operations.validation
     await validation.assertWorkflowLaunchable({} as never)

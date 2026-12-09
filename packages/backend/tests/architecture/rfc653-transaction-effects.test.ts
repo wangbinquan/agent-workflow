@@ -72,6 +72,14 @@ const FIXTURE: Readonly<Record<string, string>> = {
       }
     }
     export const taskBroadcaster = new TypedBroadcaster<{ readonly type: string }>()
+    // RFC-668: a topic wraps a private broadcaster; publishers reach the row through its concrete publish().
+    export class RealtimeTopic<M> {
+      readonly #broadcaster = new TypedBroadcaster<M>()
+      constructor(readonly key: string) {}
+      publish(message: M): void {
+        this.#broadcaster.broadcast(this.key, message)
+      }
+    }
   `,
   [`${ROOT}/platform/events/committed/runtime.ts`]: `
     export async function publishCommittedEventsAfterCommit(handle: object, refs: readonly string[]): Promise<boolean> {
@@ -398,6 +406,45 @@ const FIXTURE: Readonly<Record<string, string>> = {
       })
     }
   `,
+  // RFC-668: owner publishers hold an injected topic — directly, behind a port, or in a composition-local closure.
+  [`${ROOT}/fixture/p23-topic-publish.ts`]: `
+    import { databaseSessionFor } from '../platform/persistence/databaseTransaction'
+    import type { RealtimeTopic } from '../platform/websocket/broadcaster'
+    export async function topicInside(db: object, topic: RealtimeTopic<{ readonly type: string }>): Promise<void> {
+      await databaseSessionFor(db).transaction(async () => {
+        topic.publish({ type: 'changed' })
+      })
+    }
+  `,
+  [`${ROOT}/fixture/p24-topic-port.ts`]: `
+    import { databaseSessionFor } from '../platform/persistence/databaseTransaction'
+    import type { RealtimeTopic } from '../platform/websocket/broadcaster'
+    export interface CatalogEvents {
+      changed(id: string): void
+    }
+    export function createCatalogEvents(topic: RealtimeTopic<{ readonly type: string }>): CatalogEvents {
+      return { changed: (id: string) => topic.publish({ type: 'changed:' + id }) }
+    }
+    export async function portInside(db: object, events: CatalogEvents): Promise<void> {
+      await databaseSessionFor(db).transaction(async () => {
+        events.changed('1')
+      })
+    }
+  `,
+  [`${ROOT}/fixture/p25-topic-closure.ts`]: `
+    import { databaseSessionFor } from '../platform/persistence/databaseTransaction'
+    import type { RealtimeTopic } from '../platform/websocket/broadcaster'
+    export function composeCatalog(input: { readonly realtime: RealtimeTopic<{ readonly type: string }> }) {
+      const publish = (message: { readonly type: string }): void => input.realtime.publish(message)
+      return {
+        async write(db: object): Promise<void> {
+          await databaseSessionFor(db).transaction(async () => {
+            publish({ type: 'changed' })
+          })
+        },
+      }
+    }
+  `,
   // ---------- negative controls ----------
   [`${ROOT}/fixture/n01-after-await.ts`]: `
     import { databaseSessionFor } from '../platform/persistence/databaseTransaction'
@@ -528,6 +575,9 @@ const POSITIVE: readonly (readonly [string, string])[] = [
   ['p20-helper-callback', 'ws-broadcast'],
   ['p21-alias', 'ws-broadcast'],
   ['p22-reference-argument', 'ws-broadcast'],
+  ['p23-topic-publish', 'ws-broadcast'],
+  ['p24-topic-port', 'ws-broadcast'],
+  ['p25-topic-closure', 'ws-broadcast'],
 ]
 const NEGATIVE: readonly string[] = [
   'n01-after-await',
@@ -606,6 +656,17 @@ describe('RFC-653 transaction effects: the judgement bites', () => {
     ])
   })
 
+  test('RFC-668: a topic publish reaches the broadcaster row through the topic’s concrete publish', () => {
+    const chains = scanFixture(FIXTURE)
+      .findings.filter((item) => /^fixture\/p2[3-5]-/.test(item.file))
+      .map((item) => `${item.site} :: ${item.chain.join(' -> ')}`)
+    expect(chains).toEqual([
+      'fixture/p23-topic-publish.ts#topicInside :: platform/websocket/broadcaster.ts#RealtimeTopic.publish -> platform/websocket/broadcaster.ts#TypedBroadcaster.broadcast',
+      'fixture/p24-topic-port.ts#portInside :: fixture/p24-topic-port.ts#CatalogEvents.changed -> platform/websocket/broadcaster.ts#RealtimeTopic.publish -> platform/websocket/broadcaster.ts#TypedBroadcaster.broadcast',
+      'fixture/p25-topic-closure.ts#composeCatalog :: fixture/p25-topic-closure.ts#publish -> platform/websocket/broadcaster.ts#RealtimeTopic.publish -> platform/websocket/broadcaster.ts#TypedBroadcaster.broadcast',
+    ])
+  })
+
   test('destructured members and references passed as arguments are followed at every site', () => {
     const sites = scanFixture(FIXTURE)
       .findings.filter((item) => /^fixture\/p(?:18|22)-/.test(item.file))
@@ -644,7 +705,8 @@ describe('RFC-653 transaction effects: the judgement bites', () => {
     expect(
       Object.fromEntries(Object.entries(scan.resolvedTargets).filter(([, count]) => count > 0)),
     ).toEqual({
-      'TypedBroadcaster.broadcast': 12,
+      // RFC-668: + the call inside the fixture topic's publish().
+      'TypedBroadcaster.broadcast': 13,
       publishCommittedEventsAfterCommit: 1,
       'ProcessFactChangeSink.changed': 1,
       'node:child_process': 1,

@@ -10,6 +10,7 @@
 //    要求给出索引；单机排除档案按应用根目录绑定。
 // 均带负对照。
 import { describe, expect, test } from 'bun:test'
+import { createRepoImportRealtimeTopic } from '@/modules/source-control/composition'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative, resolve } from 'node:path'
@@ -546,6 +547,7 @@ describe('RFC-527 ④ 行为', () => {
     }
     const refreshed = { fetchOk: true, fetchError: null }
     const registered = composeCachedRepositoryOperations({
+      realtime: createRepoImportRealtimeTopic(),
       store: store as never,
       mirrors: {
         registration: {
@@ -560,6 +562,7 @@ describe('RFC-527 ④ 行为', () => {
     expect(await registered.refresh('r1')).toEqual({ ...refreshed, id: 'r1' } as never)
     expect(reads).toBe(0)
     const cached = composeCachedRepositoryOperations({
+      realtime: createRepoImportRealtimeTopic(),
       store: store as never,
       mirrors: { registration: { kind: 'mirror-cache' } } as never,
       configuration,

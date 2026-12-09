@@ -11,6 +11,7 @@
 // （`package-human-mapping-invalid`）与已选目标基线（`package-selected-target-changed`）各单独断言。
 
 import { createScheduledTaskReferenceFacts } from '@/modules/integration/composition/scheduledTaskReferenceFacts'
+import { createWorkgroupsRealtimeTopic } from '@/modules/resource-catalog/composition'
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { createHash, randomBytes } from 'node:crypto'
 import { mkdirSync, mkdtempSync } from 'node:fs'
@@ -183,6 +184,7 @@ describeEachProvider('RFC-401 A3b workgroup error matrix', (harness) => {
   }
   const catalog = () =>
     composeWorkgroupCatalog({
+      realtime: createWorkgroupsRealtimeTopic(),
       accounts: createAccountDirectoryReads,
       aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
       db,

@@ -28,13 +28,8 @@ import {
   type ProviderWebSocketScope,
 } from './helpers/providerWebSocketScope'
 import { createUser } from './helpers/userFixture'
-import {
-  MEMORY_CHANNEL,
-  memoryBroadcaster,
-  resetBroadcastersForTests,
-  WORKFLOWS_CHANNEL,
-  workflowsBroadcaster,
-} from '../src/platform/websocket/broadcaster'
+import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
+import type { RealtimeWebSocketTopics } from '../src/modules/runtime-management/composition'
 
 const DAEMON_TOKEN = 'a'.repeat(64)
 
@@ -49,6 +44,8 @@ const SCOPE_OPTIONS = {
 interface Harness {
   db: PersistenceDb
   url: string
+  /** RFC-668: the opened application's realtime topics (the listener's channel table subscribes on them). */
+  topics: RealtimeWebSocketTopics
   adminToken: string
   aliceToken: string
   aliceId: string
@@ -81,6 +78,7 @@ async function buildHarness(scope: ProviderWebSocketScope): Promise<Harness> {
   return {
     db,
     url: opened.url,
+    topics: opened.realtimeTopics,
     adminToken: (await createSession({ db, userId: admin.id })).token,
     aliceToken: (await createSession({ db, userId: alice.id })).token,
     aliceId: alice.id,
@@ -165,7 +163,7 @@ describeEachProviderWebSocketApplication(
 
     /** 控制帧：走同一条 socket、同一套 gate，但必定被放行。 */
     function fireControl(version: number) {
-      workflowsBroadcaster.broadcast(WORKFLOWS_CHANNEL, {
+      h.topics.workflows.publish({
         type: 'workflow.updated',
         workflowId: publicWfId,
         clientMutationId: ulid(),
@@ -176,7 +174,7 @@ describeEachProviderWebSocketApplication(
     }
 
     function fireUpdated() {
-      workflowsBroadcaster.broadcast(WORKFLOWS_CHANNEL, {
+      h.topics.workflows.publish({
         type: 'workflow.updated',
         workflowId: privateWfId,
         clientMutationId: ulid(),
@@ -186,7 +184,7 @@ describeEachProviderWebSocketApplication(
       })
     }
     function fireDeleted() {
-      workflowsBroadcaster.broadcast(WORKFLOWS_CHANNEL, {
+      h.topics.workflows.publish({
         type: 'workflow.deleted',
         workflowId: privateWfId,
         clientMutationId: ulid(),
@@ -283,12 +281,12 @@ describeEachProviderWebSocketApplication(
 
     /** superseded (no memoryId) + a control frame every logged-in user can see. */
     function fireSupersededThenControl() {
-      memoryBroadcaster.broadcast(MEMORY_CHANNEL, {
+      h.topics.memories.publish({
         type: 'memory.superseded',
         oldId: agentMemoryId,
         newId: ulid(),
       })
-      memoryBroadcaster.broadcast(MEMORY_CHANNEL, {
+      h.topics.memories.publish({
         type: 'memory.archived',
         memoryId: globalMemoryId,
       })

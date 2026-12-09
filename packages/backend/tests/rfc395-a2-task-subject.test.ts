@@ -1,4 +1,5 @@
 import { humanGateBadgeViewer } from '@/modules/collaboration/application/humanGateBadges'
+import { memoryRealtimeOf } from './helpers/realtimeTopics'
 import { createNodeRunQueries, createNodeOutputQueries } from '@/modules/task-execution/composition'
 import { bindTaskSubjectQueries } from '@/modules/task-execution/composition'
 import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
@@ -499,6 +500,7 @@ describeEachProvider('RFC-395 II-a A2 subject readers', (harness) => {
           createNodeRunQueries(db),
           createNodeOutputQueries(db),
           taskKnowledgeQueriesFor(db),
+          memoryRealtimeOf(),
         ).findTaskScope(task.id!),
       ).toMatchObject({
         workflowId: scopeId,

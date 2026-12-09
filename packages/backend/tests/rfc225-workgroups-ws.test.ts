@@ -4,18 +4,14 @@ import { deleteWorkgroup } from './helpers/resourceCatalogDeletion'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import type { WorkgroupsWsMessage } from '@agent-workflow/shared'
-import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { beforeEach, expect, test } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import { buildActor, type Actor } from './helpers/auth/actor'
 import { createIdentityAccessRuntime } from '../src/modules/identity-access/composition'
 import { workgroupDraftSnapshotOf } from '../src/modules/resource-catalog/infrastructure/legacy/workgroups'
-import {
-  resetBroadcastersForTests,
-  WORKGROUPS_CHANNEL,
-  workgroupsBroadcaster,
-  type WorkgroupDeletedAudienceContext,
-} from '../src/platform/websocket/broadcaster'
+import { createWorkgroupsRealtimeTopic } from '../src/modules/resource-catalog/composition'
+import type { WorkgroupsBroadcastContext } from '../src/modules/resource-catalog/public/types'
 import { testChannelTable } from './helpers/realtimeWebSocketChannels'
 import { describeEachProvider } from './helpers/eachProvider'
 import { composeTestProviderRealtimeRuntime } from './helpers/realtimeRuntime'
@@ -29,29 +25,36 @@ function actor(id: string, role: 'admin' | 'user' = 'user'): Actor {
   })
 }
 
-beforeEach(() => resetBroadcastersForTests())
-afterEach(() => resetBroadcastersForTests())
+// RFC-668: the producers publish on the topic they are handed; each case starts with a fresh one.
+let workgroups = createWorkgroupsRealtimeTopic()
+beforeEach(() => {
+  workgroups = createWorkgroupsRealtimeTopic()
+})
 
 describeEachProvider('RFC-225 workgroup broadcaster producers', (harness) => {
   test('create/commit/delete emit exact frames; semantic replay emits nothing', async () => {
     const db = harness.db
     const frames: WorkgroupsWsMessage[] = []
     const contexts: unknown[] = []
-    workgroupsBroadcaster.subscribe(WORKGROUPS_CHANNEL, (message, context) => {
+    workgroups.subscribe(workgroups.key, (message, context) => {
       frames.push(message)
       contexts.push(context)
     })
 
-    const created = await createWorkgroup(db, {
-      name: 'ws-team',
-      description: '',
-      instructions: '',
-      mode: 'leader_worker',
-      switches: { shareOutputs: true, directMessages: false, blackboard: false },
-      maxRounds: 20,
-      completionGate: true,
-      members: [],
-    })
+    const created = await createWorkgroup(
+      db,
+      {
+        name: 'ws-team',
+        description: '',
+        instructions: '',
+        mode: 'leader_worker',
+        switches: { shareOutputs: true, directMessages: false, blackboard: false },
+        maxRounds: 20,
+        completionGate: true,
+        members: [],
+      },
+      { realtime: workgroups },
+    )
     expect(frames).toEqual([
       {
         type: 'workgroup.created',
@@ -71,6 +74,7 @@ describeEachProvider('RFC-225 workgroup broadcaster producers', (harness) => {
         snapshot: { ...workgroupDraftSnapshotOf(created), instructions: 'changed' },
       },
       { kind: 'system', reason: 'ws-test' },
+      { realtime: workgroups },
     )
     expect(frames.at(-1)).toEqual({
       type: 'workgroup.updated',
@@ -90,6 +94,7 @@ describeEachProvider('RFC-225 workgroup broadcaster producers', (harness) => {
         snapshot: committed.snapshot,
       },
       { kind: 'system', reason: 'ws-test-replay' },
+      { realtime: workgroups },
     )
     expect(frames).toHaveLength(2)
 
@@ -103,6 +108,7 @@ describeEachProvider('RFC-225 workgroup broadcaster producers', (harness) => {
         confirm: created.name,
       },
       { kind: 'system', reason: 'ws-test-delete' },
+      workgroups,
     )
     expect(frames.at(-1)).toEqual({
       type: 'workgroup.deleted',
@@ -211,7 +217,7 @@ describeEachProvider('RFC-225 workgroup WS frame gate', (harness) => {
       neutralDb: db,
       identityAccess,
     }).channels
-    const context: WorkgroupDeletedAudienceContext = {
+    const context: WorkgroupsBroadcastContext = {
       kind: 'workgroup.deleted-audience',
       workgroupId,
       visibility: 'private',

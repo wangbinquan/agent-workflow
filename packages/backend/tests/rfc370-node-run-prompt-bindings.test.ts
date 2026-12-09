@@ -1,4 +1,5 @@
 import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
+import { memoryRealtimeOf } from './helpers/realtimeTopics'
 import {
   createNodeRunQueries,
   createNodeOutputQueries,
@@ -48,10 +49,6 @@ import { taskNodeRunsProjection } from '@/modules/task-execution/infrastructure/
 import { DrizzleMemoryDistillWorkStore } from '@/modules/memory/infrastructure/memoryDistillWorkStore'
 import { composeMemoryOperationsFor } from '@/modules/memory/composition'
 import type { NodeRunPromptReader } from '@/modules/task-execution/public/queries'
-import {
-  MEMORY_DISTILL_JOB_CHANNEL,
-  memoryDistillJobBroadcaster,
-} from '@/platform/websocket/broadcaster'
 import {
   loadSourceEvents,
   rowToDistillJob,
@@ -246,6 +243,7 @@ describeEachProvider('RFC-370 selected prompt consumer bindings', (harness) => {
         createNodeRunQueries(db),
         createNodeOutputQueries(db),
         taskKnowledgeQueriesFor(db),
+        memoryRealtimeOf(),
       ),
       noReviewedContent,
       [job],
@@ -302,6 +300,7 @@ describeEachProvider('RFC-370 selected prompt consumer bindings', (harness) => {
         createNodeRunQueries(db),
         createNodeOutputQueries(db),
         taskKnowledgeQueriesFor(db),
+        memoryRealtimeOf(),
       ),
       noReviewedContent,
       [job],
@@ -324,6 +323,7 @@ describeEachProvider('RFC-370 selected prompt consumer bindings', (harness) => {
         createNodeRunQueries(db),
         createNodeOutputQueries(db),
         taskKnowledgeQueriesFor(db),
+        memoryRealtimeOf(),
       ),
       noReviewedContent,
       [job],
@@ -372,7 +372,10 @@ describeEachProvider('RFC-370 selected prompt consumer bindings', (harness) => {
         throw new Error(reason)
       }
     }
+    // RFC-668: the distill worker publishes on the topics it is handed; this case listens on the same ones.
+    const realtime = memoryRealtimeOf()
     const memory = composeMemoryOperationsFor({
+      realtime,
       injectionQueries: composeMemoryInjectionQueriesFor(
         db,
         createNodeRunQueries(db),
@@ -392,15 +395,12 @@ describeEachProvider('RFC-370 selected prompt consumer bindings', (harness) => {
       nodeRunPrompts: Object.freeze(new Reader()),
     })
     let failed = false
-    const unsubscribe = memoryDistillJobBroadcaster.subscribe(
-      MEMORY_DISTILL_JOB_CHANNEL,
-      (event) => {
-        if (event.type === 'distill.failed' && event.jobId === jobId) {
-          failed = true
-          failure.resolve(event.error)
-        }
-      },
-    )
+    const unsubscribe = realtime.distillJobs.subscribe(realtime.distillJobs.key, (event) => {
+      if (event.type === 'distill.failed' && event.jobId === jobId) {
+        failed = true
+        failure.resolve(event.error)
+      }
+    })
     const loop = await createPollingDaemonRuntimeHandleFactory({
       id: 'memory-distill',
       intervalMs: 10,

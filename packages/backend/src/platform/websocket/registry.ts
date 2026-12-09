@@ -33,13 +33,6 @@ import type {
 } from '@agent-workflow/shared'
 import { createLogger } from '@/platform/logging/logger'
 import type {
-  WorkgroupsBroadcastContext,
-  WorkflowsBroadcastContext,
-  McpRuntimeTestBroadcastContext,
-  ObservationBroadcastContext,
-  TasksListBroadcastContext,
-} from './broadcaster'
-import type {
   WebSocketAccountFence,
   WebSocketCredential,
   WebSocketCredentials,
@@ -86,24 +79,13 @@ export interface ChannelMessageByKind {
   observation: ObservationWsMessage
 }
 
-/** Process-local metadata delivered beside frames; never part of JSON wire. */
-export interface ChannelBroadcastContextByKind {
-  authority: never
-  task: never
-  'tasks-list': TasksListBroadcastContext
-  workflows: WorkflowsBroadcastContext
-  workgroups: WorkgroupsBroadcastContext
-  'repo-import': never
-  memories: never
-  'memory-distill-jobs': never
-  'scheduled-tasks': never
-  'intent-sessions': never
-  'mcp-runtime-tests': McpRuntimeTestBroadcastContext
-  presence: never
-  observation: ObservationBroadcastContext
-}
-
 export type WsChannelKind = keyof ChannelParamsByKind
+
+/**
+ * RFC-668 — the process-local metadata each channel's frames carry beside them (never part of the JSON wire). The channel
+ * table states it per kind (the owners declare the types); platform only threads it from the topic to the frame gate.
+ */
+export type WsChannelContexts = { readonly [K in WsChannelKind]: unknown }
 export type AnyChannelParams = ChannelParamsByKind[WsChannelKind]
 export type AnyChannelMessage = ChannelMessageByKind[WsChannelKind]
 /** Everything the WS server may write to a socket (channel frames + control). */
@@ -213,6 +195,7 @@ export interface ChannelSpec<
   M,
   P extends WebSocketPrincipal = WebSocketPrincipal,
   A = unknown,
+  X = never,
 > {
   kind: K
   /** RFC-212 — required; see ChannelRevalidation. */
@@ -228,17 +211,16 @@ export interface ChannelSpec<
   /** RFC-317 T56 —— 一条**能被 `pathRe` 匹中**的样例路径（必填）。 */
   samplePath: string
   parse: (m: RegExpMatchArray, url: URL) => ChannelParamsByKind[K] | null
-  broadcaster: WsBroadcasterLike<M, ChannelBroadcastContextByKind[K]>
-  /** Broadcaster channel key — always delegates to the broadcaster.ts constants so producers can never drift. */
+  /** RFC-668 — the channel's topic, built once per application by the composition root and shared with its publishers. */
+  broadcaster: WsBroadcasterLike<M, X>
+  /** The topic's own key (`topic.key` / `topic.keyOf(member)`), so publishers and the table can never drift. */
   channelKeyOf: (p: ChannelParamsByKind[K]) => string
   /** (a) whole-connection gate at upgrade time. */
   upgradeGate?: (actor: P, p: ChannelParamsByKind[K]) => Promise<true | WsUpgradeRefusal>
   /** (b) per-frame filter. */
-  frameGate?: (
-    ctx: FrameGateCtx<P, A>,
-    msg: M,
-    context?: ChannelBroadcastContextByKind[K],
-  ) => Promise<boolean>
+  // RFC-668: a method signature, so a table with its owners' context types is also a table with the erased (`unknown`)
+  // contexts the transport reads.
+  frameGate?(ctx: FrameGateCtx<P, A>, msg: M, context?: X): Promise<boolean>
   /**
    * RFC-650 (was `aclBypassShortCircuit`) — an actor holding this effective permission is sent the frame synchronously
    * without consulting frameGate. The shortcut is an optimization only; the owner's frameGate must reach the same verdict.
@@ -283,13 +265,17 @@ export function installLease<P extends WebSocketPrincipal, A>(
 // The table type.
 // -----------------------------------------------------------------------------
 
-export type WsChannelTable<P extends WebSocketPrincipal = WebSocketPrincipal, A = unknown> = {
-  [K in WsChannelKind]: ChannelSpec<K, ChannelMessageByKind[K], P, A>
+export type WsChannelTable<
+  P extends WebSocketPrincipal = WebSocketPrincipal,
+  A = unknown,
+  X extends WsChannelContexts = WsChannelContexts,
+> = {
+  [K in WsChannelKind]: ChannelSpec<K, ChannelMessageByKind[K], P, A, X[K]>
 }
 
 /** Registry iteration order == the pre-registry parseChannel check order. */
-export function channelKindsOf<P extends WebSocketPrincipal, A>(
-  table: WsChannelTable<P, A>,
+export function channelKindsOf<P extends WebSocketPrincipal, A, X extends WsChannelContexts>(
+  table: WsChannelTable<P, A, X>,
 ): readonly WsChannelKind[] {
   return Object.keys(table) as WsChannelKind[]
 }
@@ -306,22 +292,16 @@ export interface ErasedChannelSpec<P extends WebSocketPrincipal = WebSocketPrinc
   pathRe: RegExp
   parse: (m: RegExpMatchArray, url: URL) => AnyChannelParams | null
   channelKeyOf: (p: AnyChannelParams) => string
-  broadcaster: WsBroadcasterLike<AnyChannelMessage, AnyBroadcastContext>
+  broadcaster: WsBroadcasterLike<AnyChannelMessage, unknown>
   upgradeGate?(actor: P, p: AnyChannelParams): Promise<true | WsUpgradeRefusal>
-  frameGate?(
-    ctx: FrameGateCtx<P, A>,
-    msg: AnyChannelMessage,
-    context?: AnyBroadcastContext,
-  ): Promise<boolean>
+  frameGate?(ctx: FrameGateCtx<P, A>, msg: AnyChannelMessage, context?: unknown): Promise<boolean>
   shortCircuitPermission?: Permission
   onOpenExtra?(ws: ServerWebSocket<WsConnectionData<P, A>>, p: AnyChannelParams): Promise<void>
   resync?(ws: ServerWebSocket<WsConnectionData<P, A>>): void
 }
 
-type AnyBroadcastContext = ChannelBroadcastContextByKind[WsChannelKind]
-
-export function erasedSpecOf<P extends WebSocketPrincipal, A>(
-  table: WsChannelTable<P, A>,
+export function erasedSpecOf<P extends WebSocketPrincipal, A, X extends WsChannelContexts>(
+  table: WsChannelTable<P, A, X>,
   kind: WsChannelKind,
 ): ErasedChannelSpec<P, A> {
   return table[kind] as unknown as ErasedChannelSpec<P, A>
@@ -332,8 +312,8 @@ export function erasedSpecOf<P extends WebSocketPrincipal, A>(
 // -----------------------------------------------------------------------------
 
 /** Iterate the table's pathRes; first match parses. null = unknown channel. */
-export function parseWsChannel<P extends WebSocketPrincipal, A>(
-  table: WsChannelTable<P, A>,
+export function parseWsChannel<P extends WebSocketPrincipal, A, X extends WsChannelContexts>(
+  table: WsChannelTable<P, A, X>,
   url: URL,
 ): AnyChannelParams | null {
   for (const kind of channelKindsOf(table)) {

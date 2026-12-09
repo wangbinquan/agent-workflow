@@ -1,4 +1,5 @@
 import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
+import { memoryRealtimeOf } from './helpers/realtimeTopics'
 import { createNodeRunQueries, createNodeOutputQueries } from '@/modules/task-execution/composition'
 // RFC-041 — distill scheduler tests (PR2 scope).
 //
@@ -92,6 +93,7 @@ function createMemoryDistillTestContext(db: PersistenceDb) {
       createNodeRunQueries(db),
       createNodeOutputQueries(db),
       taskKnowledgeQueriesFor(db),
+      memoryRealtimeOf(),
     ),
     runtimeResolver: runtimeManagementDistillRuntimes(db),
     nodeRunPrompts: composeNodeRunPromptOperations(

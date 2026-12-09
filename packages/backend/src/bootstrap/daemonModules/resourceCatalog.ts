@@ -43,11 +43,14 @@ import { composeWorkgroupCatalog } from '@/modules/resource-catalog/composition/
 import { type McpCatalogModule } from '@/modules/resource-catalog/public/operations'
 import { type SkillCatalogBootParticipant } from '@/modules/resource-catalog/public/participants'
 import {
+  createBuiltinWorkflowCatalog,
   getProbeByMcpId,
   mcpOperationCoordinator,
   mountAclEndpoints,
   type McpProbeEnvironment,
   pluginOperationCoordinator,
+  type WorkflowsRealtimeTopic,
+  type WorkgroupsRealtimeTopic,
 } from '@/modules/resource-catalog/composition'
 
 type ResourceAclRow = Parameters<
@@ -71,6 +74,11 @@ export function composeDaemonResourceCatalogModules(input: {
   readonly mcpProbe: McpProbeEnvironment
   /** RFC-649: the application's WebSocket revalidation, bound as resource-catalog's ACL change notice. */
   readonly aclChangeNotice: Parameters<typeof composeOwnedResourceAclEndpoints>[1]
+  /** RFC-668: the application's `/ws/workflows` and `/ws/workgroups` topics. */
+  readonly realtime: {
+    readonly workflows: WorkflowsRealtimeTopic
+    readonly workgroups: WorkgroupsRealtimeTopic
+  }
 }) {
   const aclChangeNotice = input.aclChangeNotice
   const db = input.db
@@ -98,7 +106,10 @@ export function composeDaemonResourceCatalogModules(input: {
     ),
     resourceCatalog,
     aclChangeNotice,
+    workflowsRealtime: input.realtime.workflows,
   })
+  // RFC-668: the built-in workflow catalog (digital employee's graph resources) announces on the same workflows topic.
+  const builtinWorkflowCatalog = createBuiltinWorkflowCatalog(db, input.realtime.workflows)
   const skillCatalogBoot: SkillCatalogBootParticipant = composeSkillCatalogBoot({
     db,
     ...selectSkillContentDependencies(input.skillContent),
@@ -145,6 +156,7 @@ export function composeDaemonResourceCatalogModules(input: {
     taskReferences: composeSubjectTaskReferencePort,
     scheduleReferences: createScheduledTaskReferenceFacts,
     aclChangeNotice,
+    realtime: input.realtime.workgroups,
   })
   const capabilityTemplateAccess: Parameters<
     typeof composeCapabilityTemplateOperations
@@ -282,6 +294,7 @@ export function composeDaemonResourceCatalogModules(input: {
     skillCatalog,
     pluginCatalog,
     workflowCatalog,
+    builtinWorkflowCatalog,
     workgroupCatalog,
     capabilityTemplateOperations,
     capabilityTemplateAcl,

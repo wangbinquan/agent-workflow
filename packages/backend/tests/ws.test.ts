@@ -1,4 +1,5 @@
 import { deleteWorkflow } from './helpers/resourceCatalogDeletion'
+import type { RealtimeWebSocketTopics } from '../src/modules/runtime-management/composition'
 // End-to-end coverage for the three WS channels (P-2-02).
 //
 // Spawns a real Bun.serve() bound to an ephemeral port so we can connect a
@@ -25,6 +26,8 @@ interface Harness {
   db: PersistenceDb
   server: AnyServer
   url: string
+  /** RFC-668: the opened application's realtime topics (the listener's channel table subscribes on them). */
+  topics: RealtimeWebSocketTopics
 }
 
 /**
@@ -94,7 +97,12 @@ describeEachProviderWebSocketApplication(
     let h: Harness
     beforeEach(async () => {
       const opened = await scope.open()
-      h = { db: scope.harness.db, server: opened.server, url: opened.url }
+      h = {
+        db: scope.harness.db,
+        server: opened.server,
+        url: opened.url,
+        topics: opened.realtimeTopics,
+      }
     })
 
     test('unknown ws channel returns 404 (no upgrade)', async () => {
@@ -129,11 +137,16 @@ describeEachProviderWebSocketApplication(
       // Hello frame is queued before the first broadcast — wait for it.
       await waitUntil(() => hasType(received, 'hello'))
 
-      await createWorkflow(h.db, {
-        name: 'wf-1',
-        description: '',
-        definition: { $schema_version: 1, inputs: [], nodes: [], edges: [] },
-      })
+      // RFC-668: the fixture's catalog publishes on the application's workflows topic (the listener subscribes on it).
+      await createWorkflow(
+        h.db,
+        {
+          name: 'wf-1',
+          description: '',
+          definition: { $schema_version: 1, inputs: [], nodes: [], edges: [] },
+        },
+        { realtime: h.topics.workflows },
+      )
       await waitUntil(() => hasType(received, 'workflow.created'))
       ws.close()
 
@@ -170,12 +183,14 @@ describeEachProviderWebSocketApplication(
           },
         },
         { kind: 'system', reason: 'ws-test' },
+        { realtime: h.topics.workflows },
       )
       await deleteWorkflow(
         h.db,
         wf.id,
         { expectedVersion: receipt.revision.version, clientMutationId: ulid() },
         { kind: 'system', reason: 'ws-test' },
+        h.topics.workflows,
       )
       await waitUntil(
         () => hasType(received, 'workflow.updated') && hasType(received, 'workflow.deleted'),

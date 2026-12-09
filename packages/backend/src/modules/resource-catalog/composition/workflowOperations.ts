@@ -1,7 +1,7 @@
 import type { SubjectScheduleReferencePort, SubjectTaskReferencePort } from './required-ports'
 import type { Workflow, WorkflowDefinition, WorkflowValidationResult } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
-import { WORKFLOWS_CHANNEL, workflowsBroadcaster } from '@/platform/websocket/broadcaster'
+import type { WorkflowsRealtimeTopic } from '../infrastructure/realtimeTopics'
 import { composeProviderResourceAclOperationApplication } from './resourceAcl'
 import type { ResourceAclChangeNotice } from '../application/ports/resourceAclChangeNotice'
 import type { ProviderResourceCatalogComposition } from './providerResourceCatalog'
@@ -54,6 +54,8 @@ export interface WorkflowCatalogCompositionDependencies {
   readonly resourceCatalog: Pick<ProviderResourceCatalogComposition, 'authorization' | 'acl'>
   /** RFC-649: announced after every committed ACL write. */
   readonly aclChangeNotice: ResourceAclChangeNotice
+  /** RFC-668: the application's `/ws/workflows` topic (the ACL-updated frame). */
+  readonly realtime: WorkflowsRealtimeTopic
 }
 
 export function composeWorkflowCatalogFromAdapters(
@@ -109,7 +111,7 @@ export function composeWorkflowCatalog(
     load: (id) => repository.getAclIdentity(id),
     aclChangeNotice: input.aclChangeNotice,
     afterUpdated: (workflowId) => {
-      workflowsBroadcaster.broadcast(WORKFLOWS_CHANNEL, {
+      input.realtime.publish({
         type: 'workflow.acl.updated',
         workflowId,
       })
@@ -131,13 +133,13 @@ export function composeWorkflowCatalog(
   })
 }
 
-/** 目录变更向 `/ws/workflows` 的广播：两个 provider 同一份事件接线。 */
-export function workflowBroadcastEvents(): NonNullable<
-  Parameters<typeof createWorkflowPersistenceSemantics>[0]['events']
-> {
+/** 目录变更向 `/ws/workflows` 的广播：两个 provider 同一份事件接线（RFC-668：发到应用的那一个主题）。 */
+export function workflowBroadcastEvents(
+  realtime: WorkflowsRealtimeTopic,
+): NonNullable<Parameters<typeof createWorkflowPersistenceSemantics>[0]['events']> {
   return {
     created(created) {
-      workflowsBroadcaster.broadcast(WORKFLOWS_CHANNEL, {
+      realtime.publish({
         type: 'workflow.created',
         workflowId: created.id,
         name: created.name,
@@ -145,7 +147,7 @@ export function workflowBroadcastEvents(): NonNullable<
       })
     },
     updated(receipt) {
-      workflowsBroadcaster.broadcast(WORKFLOWS_CHANNEL, {
+      realtime.publish({
         type: 'workflow.updated',
         workflowId: receipt.revision.workflowId,
         clientMutationId: receipt.clientMutationId,
@@ -156,8 +158,7 @@ export function workflowBroadcastEvents(): NonNullable<
     },
     deleted(workflowId, deletedVersion, deletion, audience) {
       // 受众随帧旁路带给注册表（不进客户端线协议）：冷缓存的私有观众靠它收到 delete 帧。
-      workflowsBroadcaster.broadcast(
-        WORKFLOWS_CHANNEL,
+      realtime.publish(
         {
           type: 'workflow.deleted',
           workflowId,
@@ -197,6 +198,8 @@ export function composeDatabaseWorkflowCatalog(input: {
   readonly resourceCatalog: Pick<ProviderResourceCatalogComposition, 'authorization' | 'acl'>
   readonly skillContent: SkillContentAvailability
   readonly aclChangeNotice: ResourceAclChangeNotice
+  /** RFC-668: the application's `/ws/workflows` topic. */
+  readonly realtime: WorkflowsRealtimeTopic
 }): WorkflowCatalogModule {
   return composeWorkflowCatalog({
     db: input.db,
@@ -204,11 +207,12 @@ export function composeDatabaseWorkflowCatalog(input: {
       taskReferences: input.taskReferences,
       scheduleReferences: input.scheduleReferences,
       authorization: input.resourceCatalog.authorization,
-      events: workflowBroadcastEvents(),
+      events: workflowBroadcastEvents(input.realtime),
     }),
     skillContent: input.skillContent,
     resourceCatalog: input.resourceCatalog,
     aclChangeNotice: input.aclChangeNotice,
+    realtime: input.realtime,
   })
 }
 

@@ -1,4 +1,5 @@
 import { createNodeRunQueries, createNodeOutputQueries } from '@/modules/task-execution/composition'
+import { memoryRealtimeOf } from './helpers/realtimeTopics'
 import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 import { legacyContentRef } from '@/platform/content/contentRef'
@@ -93,6 +94,7 @@ const ACTOR: CollaborationRouteActor = Object.freeze({
 function operations(harness: ProviderHarness): CollaborationRouteOperations {
   const db = harness.db
   const memoryOperations = composeMemoryOperationsFor({
+    realtime: memoryRealtimeOf(),
     injectionQueries: composeMemoryInjectionQueriesFor(
       db,
       createNodeRunQueries(db),

@@ -1,4 +1,5 @@
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
+import { createMemoriesRealtimeTopic } from '@/modules/memory/composition'
 import { workflowFixture } from './helpers/model'
 import { inheritDatabaseHandle } from '@/platform/persistence/sessionTables'
 import { schemaFixtureDb } from './helpers/schemaFixture'
@@ -237,6 +238,7 @@ describeEachProvider('RFC-381 CFG-45 fusion live configuration', (harness) => {
           skillContent: createFileSkillContentBinding(harness.db, appHome),
           tasks,
           memories: composeMemoryCatalogOperations({
+            realtime: createMemoriesRealtimeTopic(),
             accounts: createAccountDirectoryReads,
             db: harness.db,
             contexts: composeIdentityAccess(harness.db, composeDisabledOwnerRuntimeTests())

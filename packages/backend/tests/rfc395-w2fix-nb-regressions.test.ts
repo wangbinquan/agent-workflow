@@ -1,4 +1,5 @@
 import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
+import { memoryRealtimeOf } from './helpers/realtimeTopics'
 import { createNodeOutputQueries } from '@/modules/task-execution/composition'
 import { composeTaskMemorySnapshotPort } from '@/modules/memory/composition'
 import { createTaskArchiveNodeRunSectionReader } from '@/modules/task-execution/infrastructure/taskArchiveContentCoordinator'
@@ -747,6 +748,7 @@ describeEachProvider('RFC-395 N-b wave-2 functional regressions', (h) => {
       createNodeRunQueries(h.db),
       createNodeOutputQueries(h.db),
       taskKnowledgeQueriesFor(h.db),
+      memoryRealtimeOf(),
     )
     expect(await store.listTaskNodeStatuses(['t'])).toEqual([
       {

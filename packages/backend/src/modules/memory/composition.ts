@@ -47,6 +47,7 @@ import {
   type MemoryTransaction,
 } from './infrastructure/memoryCatalogOperations'
 import type { MemoryOperations } from './application/memoryOperationContracts'
+import type { MemoryRealtimeTopics } from './infrastructure/realtimeTopics'
 import type { MemoryInjectionQueries } from './application/memoryOperationContracts'
 import type { MemoryCatalogOperations } from './public/operations'
 import type { DirectCommandContextFactory } from '@/modules/identity-access/public/participants'
@@ -187,6 +188,8 @@ export interface ComposeMemoryOperationsOptions {
   readonly injectionQueries: MemoryInjectionQueries
   /** RFC-534: the session's distill admission policy (the daemon's re-reads the configuration on every call). */
   readonly distillPolicy: MemoryDistillPolicySource
+  /** RFC-668: the application's two memory topics (the catalog and the distill work publish on them). */
+  readonly realtime: MemoryRealtimeTopics
   readonly catalogBinding?: MemoryCatalogBinding
 }
 
@@ -216,6 +219,7 @@ export function composeMemoryOperationsFor(
       input.taskNodeRuns,
       input.taskNodeOutputs,
       input.taskKnowledge,
+      input.realtime,
     ),
     runtimeResolver: {
       async resolve(request) {
@@ -235,6 +239,7 @@ export function composeMemoryOperationsFor(
           catalog: composeMemoryCatalogOperations({
             db: input.db,
             ...input.catalogBinding,
+            realtime: input.realtime.memories,
           }),
         }),
   })
@@ -245,6 +250,15 @@ export {
 }
 
 export { schemaContribution } from './composition/schema'
+
+// RFC-668: the two realtime topics this context publishes on; bootstrap builds each once per daemon application.
+export {
+  createMemoriesRealtimeTopic,
+  createMemoryDistillJobsRealtimeTopic,
+  type MemoriesRealtimeTopic,
+  type MemoryDistillJobsRealtimeTopic,
+  type MemoryRealtimeTopics,
+} from './infrastructure/realtimeTopics'
 
 export { createDistillEventRetentionPhase } from './infrastructure/retentionPhase'
 

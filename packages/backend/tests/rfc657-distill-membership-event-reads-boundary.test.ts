@@ -14,6 +14,7 @@
 //   · proves on both providers that each owner read returns what the removed statement returned (inlined below as the
 //     oracle), with the same SQL and the same statement count, on rows each filter excludes.
 import { readFileSync } from 'node:fs'
+import { memoryRealtimeOf } from './helpers/realtimeTopics'
 import { resolve } from 'node:path'
 import { describe, expect, test } from 'bun:test'
 import { and, asc, eq, gte, inArray } from 'drizzle-orm'
@@ -676,6 +677,7 @@ describeEachProvider(
         createNodeRunQueries(db),
         createNodeOutputQueries(db),
         taskKnowledgeQueriesFor(db),
+        memoryRealtimeOf(),
       )
       expect(byId(await workStore.listReviewSources(documentIds))).toEqual(byId(sources.value))
       expect((await workStore.listReviewComments(documentIds)) as unknown).toEqual(comments.value)

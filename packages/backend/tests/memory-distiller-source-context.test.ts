@@ -1,4 +1,5 @@
 import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
+import { memoryRealtimeOf } from './helpers/realtimeTopics'
 import { createNodeRunQueries, createNodeOutputQueries } from '@/modules/task-execution/composition'
 import { legacyContentRef } from '@/platform/content/contentRef'
 import { contentRowColumns } from '@/platform/content/infrastructure/contentStore'
@@ -64,6 +65,7 @@ function createMemoryDistillTestContext(db: PersistenceDb, root = appHome()) {
       createNodeRunQueries(db),
       createNodeOutputQueries(db),
       taskKnowledgeQueriesFor(db),
+      memoryRealtimeOf(),
     ),
     nodeRunPrompts: composeNodeRunPromptOperations(
       createFileNodeRunPromptContent(join(root, 'runs')),

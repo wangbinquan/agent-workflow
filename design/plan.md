@@ -698,6 +698,7 @@ v1 后续的产品 / 技术变更以 RFC 形式落档在 `design/RFC-NNN-{slug}/
 | [RFC-665](./RFC-665-recovery-events-maintenance-stores-batch9/proposal.md) | 恢复事件与维护状态 / 运行记录改经 owner（RFC-294 S17 第九批）：task-execution 对 `recoveryEvents` 的 3 条、development-automation 对 `maintenanceState` 的 2 条与横向的 `platform/persistence/maintenanceState.ts` / `maintenanceRunStore.ts` 两条，改由 system-operations 提供或迁入它、平台经自己声明的端口取；模块账本 38 → 33、横向账本 2 → 0。无用户可见变化。 | Done |
 | [RFC-666](./RFC-666-single-crossings-batch10/proposal.md) | 单条跨越改经 owner（RFC-294 S17 第十批）：identity-access → resource-catalog 的 MCP 测试会话、runtime-management → memory 的记忆、intent → resource-catalog 的插件与 → runtime-management 的运行时、resource-catalog → runtime-management 的运行时、knowledge-evolution 融合仓库 → resource-catalog 的授权 / 技能 / 技能版本，共 8 条；模块账本 33 → 25。无用户可见变化。 | Done |
 | [RFC-667](./RFC-667-acl-roster-owner-contributions-batch11/proposal.md) | ACL 名册改由 owner 提供他域的资源表（RFC-294 S17 第十一批）：resource-catalog 的 `ACL_TABLES` 只留本域表，development-automation 与 code-capability 可受 ACL 管理的资源表经贡献端口交给 ACL 机制，包导入导出对 `capabilityTemplates` 的直接引用同改；7 条，模块账本 25 → 18；S17 退出门的名册一项。无用户可见变化。 | Done |
+| [RFC-668](./RFC-668-realtime-topics-owner-instances/proposal.md) | 实时频道改为组合根构造的实例、频道词汇归 owner（RFC-294 S18 第一步）：`platform/websocket` 只留机制；除 task / tasks-list 外 11 个频道的键与受众类型归各自 owner，实例由组合根每个守护进程应用构造一次、交给频道表与 owner 装配；S18 退出门“platform 不导出 reset 钩子”订正为只针对 `platform/{mcp,websocket}`。无用户可见变化。 | In Progress |
 
 > RFC-310 OS 历史实施快照（2026-08-21，PR-19 阶段；**不再作为当前状态入口**）：
 > 目标产品已收敛为可程序化扩展的“数字员工操作系统”。proposal/design §0A 新增通用 `digital-employee`、`event-center`

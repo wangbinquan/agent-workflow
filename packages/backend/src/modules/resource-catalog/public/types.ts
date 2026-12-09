@@ -602,3 +602,9 @@ export type {
   FrozenWorkgroupGroup,
   FrozenWorkgroupRef,
 } from '../domain/callClosure'
+// RFC-668: the delivery contexts the realtime channel table's frame gates read beside this context's frames.
+export type {
+  McpRuntimeTestBroadcastContext,
+  WorkflowsBroadcastContext,
+  WorkgroupsBroadcastContext,
+} from '../application/ports/realtimeContexts'

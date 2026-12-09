@@ -47,10 +47,7 @@ const REGISTERED: Readonly<Record<string, readonly Entry[]>> = {
     ['createLogger', 'logger'],
     ['createLogger', 'logger'],
   ],
-  'resource-catalog/composition/workgroupOperations.ts': [
-    ['createWorkgroupEvents', 'process-local'],
-    ['createWorkgroupEvents', 'process-local'],
-  ],
+  // RFC-668: the workgroup events are built over the application's topic (no fallback construction left).
   'source-control/composition.ts': [['new WeakMap', 'memo']],
   // RFC-622: the commit binder (its three in-process `option` defaults, RFC-527 design §6 trade-off 1) moved out of
   // composition into source-control's application.

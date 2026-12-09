@@ -7,6 +7,7 @@
 // ③ 镜像管理合同：托管登记存在时刷新走远端、不读配置；否则读配置后本地刷新。
 // ④ 合同的删除与快照沿用镜像缓存 / 批量导入的语义（未知镜像 404、未知批次为 null）。
 import { describe, expect, test } from 'bun:test'
+import { createRepoImportRealtimeTopic } from '@/modules/source-control/composition'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import {
@@ -95,6 +96,7 @@ function operations(input: {
     findCachedRepoById: async () => null,
   } as unknown as RepositoryWorkspaceStore
   return composeCachedRepositoryOperations({
+    realtime: createRepoImportRealtimeTopic(),
     store,
     batchImports: createRepositoryBatchImports(),
     mirrors: {

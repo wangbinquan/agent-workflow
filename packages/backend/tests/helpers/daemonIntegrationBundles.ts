@@ -1,5 +1,6 @@
 // RFC-381: passive bundle fixtures keep the database/provider real; unused outbound effects fail explicitly.
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
+import { testRealtimeTopics } from './realtimeTopics'
 import { createSecretBoxFromKey } from '@/platform/crypto/secretBox'
 import { composeDaemonScheduledTaskModules } from '@/bootstrap/daemonModules/scheduledTasks'
 import { composeDaemonIntegrationModules } from '@/bootstrap/daemonModules/integration'
@@ -49,6 +50,7 @@ export function integrationBundleFixture(
   const scheduledTaskModules = composeDaemonScheduledTaskModules({
     accounts: createAccountDirectoryReads,
     revalidation: QUIET_REVALIDATION,
+    realtime: testRealtimeTopics().scheduledTasks,
     db,
     assertAgentIntegrity: async () => {},
   })
@@ -100,6 +102,7 @@ export function integrationBundleFixture(
     skillContent: createFileSkillContentBinding(db, appHome),
     memories: composeMemoryCatalogOperations({
       accounts: createAccountDirectoryReads,
+      realtime: testRealtimeTopics().memories,
       db,
       contexts: identityAccess.contexts,
       authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,

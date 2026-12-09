@@ -12,9 +12,18 @@ import type { WorkflowCatalogModule } from '@/modules/resource-catalog/applicati
 import { QUIET_ACL_CHANGE_NOTICE } from './webSocketRevalidation'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
+import {
+  createWorkflowsRealtimeTopic,
+  type WorkflowsRealtimeTopic,
+} from '@/modules/resource-catalog/composition'
 
-export function workflowCatalogFor(db: PersistenceDb): WorkflowCatalogModule {
+export function workflowCatalogFor(
+  db: PersistenceDb,
+  /** RFC-668: the topic the catalog's frames go to (a case that observes them passes its own). */
+  realtime: WorkflowsRealtimeTopic = createWorkflowsRealtimeTopic(),
+): WorkflowCatalogModule {
   return composeDatabaseWorkflowCatalog({
+    realtime,
     aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
     taskReferences: composeSubjectTaskReferencePort,
     scheduleReferences: createScheduledTaskReferenceFacts,

@@ -1,4 +1,5 @@
 import { createNodeRunQueries, createNodeOutputQueries } from '@/modules/task-execution/composition'
+import { memoryRealtimeOf } from './helpers/realtimeTopics'
 import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 import { withO2Closure, o2Ports } from './helpers/o2Closure'
@@ -83,6 +84,7 @@ import { createRepositoryIdentityQueries } from '@/modules/source-control/infras
 
 function composeCapabilities(db: PersistenceDb, appHome: string) {
   const memory = composeMemoryOperationsFor({
+    realtime: memoryRealtimeOf(),
     injectionQueries: composeMemoryInjectionQueriesFor(
       db,
       createNodeRunQueries(db),

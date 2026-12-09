@@ -1,4 +1,5 @@
 import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
+import { createMemoriesRealtimeTopic } from '@/modules/memory/composition'
 import { nodeRunFixtureColumns } from './helpers/model/nodeRun'
 import { legacyContentRef } from '@/platform/content/contentRef'
 import { contentRowColumns } from '@/platform/content/infrastructure/contentStore'
@@ -205,6 +206,7 @@ async function build(): Promise<H> {
   })
   const schedulerDriver = createTaskExecutionTestTopology({ db, driver: 'real' }).schedulerDriver
   const memoryCatalog = composeMemoryCatalogOperations({
+    realtime: createMemoriesRealtimeTopic(),
     accounts: createAccountDirectoryReads,
     db,
     contexts: composeIdentityAccess(db, composeDisabledOwnerRuntimeTests()).contexts,

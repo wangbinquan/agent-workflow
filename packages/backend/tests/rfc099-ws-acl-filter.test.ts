@@ -18,13 +18,8 @@ import {
   type ProviderWebSocketScope,
 } from './helpers/providerWebSocketScope'
 import { createUser } from './helpers/userFixture'
-import {
-  MEMORY_CHANNEL,
-  memoryBroadcaster,
-  resetBroadcastersForTests,
-  WORKFLOWS_CHANNEL,
-  workflowsBroadcaster,
-} from '../src/platform/websocket/broadcaster'
+import { resetBroadcastersForTests } from '../src/platform/websocket/broadcaster'
+import type { RealtimeWebSocketTopics } from '../src/modules/runtime-management/composition'
 
 const DAEMON_TOKEN = 'a'.repeat(64)
 
@@ -40,6 +35,8 @@ interface Harness {
   db: PersistenceDb
   url: string
   httpUrl: string
+  /** RFC-668: the opened application's realtime topics (the listener's channel table subscribes on them). */
+  topics: RealtimeWebSocketTopics
   aliceToken: string
   aliceId: string
   carolToken: string
@@ -75,6 +72,7 @@ async function buildHarness(scope: ProviderWebSocketScope): Promise<Harness> {
     db,
     url: opened.url,
     httpUrl: opened.httpUrl,
+    topics: opened.realtimeTopics,
     aliceToken: (await createSession({ db, userId: alice.id })).token,
     aliceId: alice.id,
     carolToken: (await createSession({ db, userId: carol.id })).token,
@@ -181,7 +179,7 @@ describeEachProviderWebSocketApplication(
     })
 
     function fireUpdated() {
-      workflowsBroadcaster.broadcast(WORKFLOWS_CHANNEL, {
+      h.topics.workflows.publish({
         type: 'workflow.updated',
         workflowId: privateWfId,
         clientMutationId: ulid(),
@@ -224,7 +222,7 @@ describeEachProviderWebSocketApplication(
                 addedAt: Date.now(),
               })
               .then(() => {
-                workflowsBroadcaster.broadcast(WORKFLOWS_CHANNEL, {
+                h.topics.workflows.publish({
                   type: 'workflow.acl.updated',
                   workflowId: privateWfId,
                 })
@@ -288,7 +286,7 @@ describeEachProviderWebSocketApplication(
         // 他有权看见的公共工作流；他收到它，就说明他这条连接的 gate 管线已经
         // 把队列里前一帧（私有删除）推过去了。屏障帧和被断言的帧同一条 socket、
         // 同一套 gate，比固定 50ms 强。
-        workflowsBroadcaster.broadcast(WORKFLOWS_CHANNEL, {
+        h.topics.workflows.publish({
           type: 'workflow.updated',
           workflowId: publicWfId,
           clientMutationId: ulid(),
@@ -393,11 +391,11 @@ describeEachProviderWebSocketApplication(
     })
 
     function fireBoth() {
-      memoryBroadcaster.broadcast(MEMORY_CHANNEL, {
+      h.topics.memories.publish({
         type: 'memory.archived',
         memoryId: agentMemoryId,
       })
-      memoryBroadcaster.broadcast(MEMORY_CHANNEL, {
+      h.topics.memories.publish({
         type: 'memory.archived',
         memoryId: globalMemoryId,
       })

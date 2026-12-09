@@ -79,6 +79,8 @@ export async function createProviderHttpCompositionFixture(
         historyRestrictions: epoch2RuntimeTestPorts(harness.db).historyRestrictions,
         codeHistory,
         repositoryBatchImports: createRepositoryBatchImports(),
+        // RFC-668: the application's own repo-import topic (its channel table subscribes on it).
+        repoImportRealtime: application.realtimeTopics.repoImport,
         db: harness.db,
         token: input.token,
         appHome: application.appHome,

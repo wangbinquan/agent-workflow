@@ -13,6 +13,8 @@
 //
 // 生命周期：应用由内层 HTTP 作用域负责（它的 `afterEach` 先跑，dispose 应用、还原
 // `AGENT_WORKFLOW_HOME`、删临时目录）；server 与广播器由本作用域自己的 `afterEach` 收尾。
+// RFC-668：除 task / tasks-list 外的频道订阅在**应用自己的主题**上（`opened.realtimeTopics`），用例经 HTTP 触发的帧与
+// 直接发布的帧都到得了本监听器的连接。
 
 import type { Server } from 'bun'
 import { afterEach } from 'bun:test'
@@ -93,10 +95,14 @@ export function describeEachProviderWebSocketApplication(
           // revocations over HTTP) revalidate the sockets this listener accepts — same reason as identityAccess.
           connections: opened.webSocket.connections,
           credentials: realtime.credentials,
-          channels: testChannelTable(realtime.channels, {
-            connections: opened.identityAccess.presenceConnections,
-            query: opened.identityAccess.presenceQuery,
-          }),
+          channels: testChannelTable(
+            realtime.channels,
+            {
+              connections: opened.identityAccess.presenceConnections,
+              query: opened.identityAccess.presenceQuery,
+            },
+            opened.realtimeTopics,
+          ),
           accountFence: opened.identityAccess.accountFence,
         })
         const listener = Bun.serve({

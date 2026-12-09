@@ -42,7 +42,6 @@ import { ulid } from 'ulid'
 import type { SecretBox } from '@/platform/contracts/secretBox'
 import type { RepositoryWorkspaceStore } from '../../ports/repositoryWorkspaceStore'
 import type { RepositoryRegistration } from '../../application/ports/repositoryMirrors'
-import { REPO_IMPORT_CHANNEL, repoImportsBroadcaster } from '@/platform/websocket/broadcaster'
 import { DomainError, NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import { createLogger } from '@/platform/logging/logger'
 import { resolveCachedRepo as defaultResolveCachedRepo } from './repositoryMirrorCache'
@@ -134,8 +133,8 @@ export interface RepoBatchImportDeps {
   concurrency?: number
   /** TTL for completed batches before GC. Default 60 min. */
   retentionMs?: number
-  /** Custom emit (tests can capture broadcast). Defaults to repoImportsBroadcaster. */
-  emit?: (batchId: string, msg: RepoImportWsMessage) => void
+  /** RFC-668: where progress goes — the cached-repository operations bind it to the application's repo-import topic. */
+  emit: (batchId: string, msg: RepoImportWsMessage) => void
   now?: () => number
 }
 
@@ -594,9 +593,5 @@ function serialize(record: BatchRecord): BatchImportSnapshot {
 }
 
 function emit(deps: RepoBatchImportDeps, batchId: string, msg: RepoImportWsMessage): void {
-  if (deps.emit) {
-    deps.emit(batchId, msg)
-    return
-  }
-  repoImportsBroadcaster.broadcast(REPO_IMPORT_CHANNEL(batchId), msg)
+  deps.emit(batchId, msg)
 }

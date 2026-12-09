@@ -289,6 +289,11 @@ export {
   composeCachedRepositoryOperations,
   type CachedRepositorySettings,
 } from './infrastructure/cachedRepositoryOperations'
+// RFC-668: the realtime topic this context publishes on; bootstrap builds it once per daemon application.
+export {
+  createRepoImportRealtimeTopic,
+  type RepoImportRealtimeTopic,
+} from './infrastructure/realtimeTopics'
 export type {
   RepositoryMirrors,
   RepositoryRemoteEffects,

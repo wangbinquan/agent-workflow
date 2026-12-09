@@ -32,6 +32,10 @@ export interface DaemonObservationInput {
   readonly mcpCatalog: () => McpCatalogModule
   /** RFC-538: the application's MCP probe environment (the in-process probe reads its options). */
   readonly mcpProbe: McpProbeEnvironment
+  /** RFC-668: the application's `/ws/mcp-runtime-tests` topic (either diagnostics family publishes session updates). */
+  readonly mcpRuntimeTestUpdates: Parameters<
+    DaemonObservationAdapters['mcpDiagnostics']
+  >[0]['updates']
   readonly adapters: DaemonObservationAdapters
   readonly mcpRuntimeTestDependencies?: Partial<
     Pick<Parameters<DaemonObservationAdapters['mcpDiagnostics']>[0], 'now' | 'capacity' | 'appHome'>
@@ -118,6 +122,7 @@ export function composeDaemonObservationModules(input: DaemonObservationInput) {
     },
     loadRuntime: (name) => runtimeRegistry.getRuntime(name),
     configuration: input.configuration,
+    updates: input.mcpRuntimeTestUpdates,
     execution: composeLocalMcpDiagnosticRunnerSelection(
       mcpRunFixture === undefined ? {} : { fixture: { runFn: mcpRunFixture } },
     ),

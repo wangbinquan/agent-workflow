@@ -1,4 +1,5 @@
 import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
+import { createMemoriesRealtimeTopic } from '@/modules/memory/composition'
 import { legacyContentRef } from '@/platform/content/contentRef'
 import { contentRowColumns } from '@/platform/content/infrastructure/contentStore'
 import { withO2Closure } from './helpers/o2Closure'
@@ -390,6 +391,7 @@ describe('RFC-223 PR-9 cross-tenant same-name adversarial suite', () => {
         createWorkflowExecutionQueries,
         appHome,
         memories: composeMemoryCatalogOperations({
+          realtime: createMemoriesRealtimeTopic(),
           accounts: createAccountDirectoryReads,
           db,
           contexts: composeIdentityAccess(db, composeDisabledOwnerRuntimeTests()).contexts,

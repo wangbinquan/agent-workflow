@@ -27,6 +27,12 @@ import { NotFoundError, ValidationError } from '@/platform/errors/domainErrors'
 import { assertNotBuiltin } from '@/modules/resource-catalog/domain/systemResources'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
+import {
+  createWorkflowsRealtimeTopic,
+  createWorkgroupsRealtimeTopic,
+  type WorkflowsRealtimeTopic,
+  type WorkgroupsRealtimeTopic,
+} from '@/modules/resource-catalog/composition'
 
 function authority(actor: Actor) {
   return new AuthorityClaimRegistry().mintDirectAuthority(
@@ -102,6 +108,8 @@ export async function deleteWorkflow(
   id: string,
   input: DeleteWorkflow,
   principal: Principal,
+  /** RFC-668: the topic the delete frame goes to (a case that observes it passes its own). */
+  realtime: WorkflowsRealtimeTopic = createWorkflowsRealtimeTopic(),
 ): Promise<void> {
   const parsed = DeleteWorkflowSchema.safeParse(input)
   if (!parsed.success)
@@ -120,7 +128,7 @@ export async function deleteWorkflow(
       authorization: catalog.authorization,
       taskReferences: composeSubjectTaskReferencePort,
       scheduleReferences: createScheduledTaskReferenceFacts,
-      events: workflowBroadcastEvents(),
+      events: workflowBroadcastEvents(realtime),
     }),
   })
   const current = await repository.getAclIdentity(id)
@@ -139,6 +147,8 @@ export async function deleteWorkgroup(
   id: string,
   input: DeleteWorkgroup,
   principal: Principal,
+  /** RFC-668: the topic the delete frame goes to (a case that observes it passes its own). */
+  realtime: WorkgroupsRealtimeTopic = createWorkgroupsRealtimeTopic(),
 ): Promise<void> {
   const parsed = DeleteWorkgroupSchema.safeParse(input)
   if (!parsed.success)
@@ -155,5 +165,5 @@ export async function deleteWorkgroup(
     }),
   )
   const result = await repository.delete(principalActor(principal), { id, deletion: parsed.data })
-  createWorkgroupEvents().deleted(result)
+  createWorkgroupEvents(realtime).deleted(result)
 }

@@ -1,4 +1,5 @@
 import { readTaskFixtures } from './helpers/model'
+import { createMcpRuntimeTestsRealtimeTopic } from '@/modules/resource-catalog/composition'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { first } from '@/platform/persistence/queryHelpers'
@@ -202,6 +203,7 @@ describeEachProvider('RFC-238 真实进程多轮夹具（双引擎）', (harness
         if (mcp === null) throw new Error('fixture MCP missing')
         const runtimeRegistry = new DrizzleRuntimeRegistryPersistence(db)
         const service = createMcpDiagnosticsApplication({
+          updates: createMcpRuntimeTestsRealtimeTopic(),
           ...composeMcpRuntimeTestProvider(db),
           isRuntimeEligible: isRuntimeMcpTestEligible,
           loadMcp: (mcpId) => getMcpById(mcpBinding, mcpId),

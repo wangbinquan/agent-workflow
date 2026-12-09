@@ -133,6 +133,8 @@ export interface ProviderAppOwnerInput<P extends DatabaseProvider> {
   readonly secretBox: SecretBox
   /** RFC-548: the daemon's one set of batch imports; the cached-repository operations start and read batches on it. */
   readonly repositoryBatchImports: RepositoryBatchImports
+  /** RFC-668: the application's repo-import topic (batch progress frames). */
+  readonly repoImportRealtime: Parameters<typeof composeCachedRepositoryOperations>[0]['realtime']
   readonly dbVersion: number
   readonly opencodeVersion: string | null
   readonly applicationConfiguration: ApplicationConfigurationBinding
@@ -660,6 +662,7 @@ export function composeProviderAppComposition<P extends DatabaseProvider>(
         mirrors: repositoryMirrors,
         configuration,
         batchImports: input.repositoryBatchImports,
+        realtime: input.repoImportRealtime,
         appHome: input.appHome,
         secretBox: input.secretBox,
       }),

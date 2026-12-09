@@ -6,6 +6,7 @@ import { broadcastWorkflowCreated, getWorkflow } from './legacy/workflow'
 import { runResourceCatalogTransaction } from './resourceCatalogTransaction'
 import { createWorkflowMutationParticipant } from './workflowMutationParticipant'
 import { workflowDetailOf } from './workflowPersistence'
+import type { WorkflowsRealtimeTopic } from './realtimeTopics'
 import {
   canonicalJson,
   migrateWorkflowDefinitionToLatest,
@@ -20,7 +21,7 @@ import {
  * is written by the one workflow mutation participant as a system write (system owner, public, builtin); the
  * catalog keeps its own layout planning and the created broadcast.
  */
-export function createBuiltinWorkflowCatalog(db: PersistenceDb) {
+export function createBuiltinWorkflowCatalog(db: PersistenceDb, realtime: WorkflowsRealtimeTopic) {
   return {
     async ensure(id: string, definition: CreateWorkflow) {
       const existing = await getWorkflow(db, id)
@@ -52,7 +53,7 @@ export function createBuiltinWorkflowCatalog(db: PersistenceDb) {
           },
         ),
       )
-      broadcastWorkflowCreated(workflowDetailOf(created))
+      broadcastWorkflowCreated(realtime, workflowDetailOf(created))
       return { id: created.id, revision: created.version }
     },
   }

@@ -7,10 +7,7 @@ import {
 } from '@/platform/execution/local/process'
 import { ValidationError } from '@/platform/errors/domainErrors'
 import { startInterval } from '@/platform/background/intervalTimer'
-import {
-  MCP_RUNTIME_TESTS_CHANNEL,
-  mcpRuntimeTestsBroadcaster,
-} from '@/platform/websocket/broadcaster'
+import type { McpRuntimeTestsRealtimeTopic } from '../realtimeTopics'
 import {
   AGENT_NAME,
   SYSTEM_PROMPT,
@@ -54,6 +51,8 @@ export interface McpDiagnosticsEffectDependencies {
       | Promise<Pick<Config, 'defaultRuntime' | 'opencodePath' | 'claudeCodePath'>>
   }
   readonly appHome: string
+  /** RFC-668: the application's `/ws/mcp-runtime-tests` topic (a session's update frames, owner beside them). */
+  readonly updates: McpRuntimeTestsRealtimeTopic
   readonly loadRuntime: (name: string) => Promise<McpDiagnosticRuntime | null>
   readonly isRuntimeEligible: (runtime: McpDiagnosticRuntime) => boolean
   /** The runtime-specific work, bound by bootstrap (Task Execution's local runner, with its test fixture if any). */
@@ -225,8 +224,7 @@ export function createLocalMcpDiagnosticsEffects(
       return { cleanupState, cleanupErrorCode }
     },
     broadcast(sessionId, session) {
-      mcpRuntimeTestsBroadcaster.broadcast(
-        MCP_RUNTIME_TESTS_CHANNEL,
+      deps.updates.publish(
         {
           type: 'mcp-runtime-test.updated',
           sessionId,

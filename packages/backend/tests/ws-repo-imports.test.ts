@@ -10,7 +10,7 @@ import {
   describeEachProviderWebSocketApplication,
   type ProviderWebSocketScope,
 } from './helpers/providerWebSocketScope'
-import { REPO_IMPORT_CHANNEL, repoImportsBroadcaster } from '../src/platform/websocket/broadcaster'
+import type { RealtimeWebSocketTopics } from '../src/modules/runtime-management/composition'
 import {
   batchOwnerUserId,
   createRepositoryBatchImports,
@@ -38,6 +38,8 @@ interface Harness {
   db: PersistenceDb
   url: string
   httpUrl: string
+  /** RFC-668: the opened application's realtime topics (the listener's channel table subscribes on them). */
+  topics: RealtimeWebSocketTopics
 }
 
 let imports = createRepositoryBatchImports()
@@ -47,7 +49,12 @@ async function buildHarness(scope: ProviderWebSocketScope): Promise<Harness> {
   const opened = await scope.open({
     repoImportOwnerUserId: (batchId) => batchOwnerUserId(imports, batchId),
   })
-  return { db: scope.harness.db, url: opened.url, httpUrl: opened.httpUrl }
+  return {
+    db: scope.harness.db,
+    url: opened.url,
+    httpUrl: opened.httpUrl,
+    topics: opened.realtimeTopics,
+  }
 }
 
 /** Resolve as soon as `pred()` holds (polling), capped at `capMs`. */
@@ -69,6 +76,8 @@ function seedBatch(db: PersistenceDb, ownerUserId: string): string {
     {
       store: composeSqliteRepositoryWorkspaceStore(db, composeRepositoryWorkspacePorts(db)),
       resolveCachedRepo: () => new Promise(() => {}) as never,
+      // RFC-668: the resolver never settles, so the seeded batch never reports progress.
+      emit: () => {},
     },
     { urls: ['https://h/seed.git'] },
     { userId: ownerUserId },
@@ -97,7 +106,7 @@ describeEachProviderWebSocketApplication(
       // Wait for hello frame.
       await waitUntil(() => hasType(received, 'hello'))
 
-      repoImportsBroadcaster.broadcast(REPO_IMPORT_CHANNEL(batchId), {
+      h.topics.repoImport.publish(batchId, {
         type: 'row.update',
         row: {
           rowId: 'r1',
@@ -114,7 +123,7 @@ describeEachProviderWebSocketApplication(
           finishedAt: '2026-05-17T00:00:02.000Z',
         },
       })
-      repoImportsBroadcaster.broadcast(REPO_IMPORT_CHANNEL(batchId), {
+      h.topics.repoImport.publish(batchId, {
         type: 'batch.completed',
         batchId,
         completedAt: '2026-05-17T00:00:03.000Z',
@@ -139,7 +148,7 @@ describeEachProviderWebSocketApplication(
       sock.addEventListener('message', (e) => received.push(JSON.parse(String(e.data))))
       await waitUntil(() => hasType(received, 'hello'))
 
-      repoImportsBroadcaster.broadcast(REPO_IMPORT_CHANNEL(otherBatch), {
+      h.topics.repoImport.publish(otherBatch, {
         type: 'batch.completed',
         batchId: otherBatch,
         completedAt: '2026-05-17T00:00:01.000Z',
@@ -151,7 +160,7 @@ describeEachProviderWebSocketApplication(
       // 该送的帧就已经进了 socket。于是在跨批次那帧**之后**、往**本批次**再播一帧，
       // 等它到达即可——它和被断言的那帧同一条 socket、同一条同步投递路径，
       // 跨批次帧若真被错误路由，一定排在它前面已经到了。这是因果关系，不是概率。
-      repoImportsBroadcaster.broadcast(REPO_IMPORT_CHANNEL(myBatch), {
+      h.topics.repoImport.publish(myBatch, {
         type: 'batch.completed',
         batchId: myBatch,
         completedAt: '2026-05-17T00:00:02.000Z',

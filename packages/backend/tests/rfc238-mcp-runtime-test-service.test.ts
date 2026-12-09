@@ -1,4 +1,5 @@
 import { insertOne } from '@/platform/persistence/singleInsert'
+import { createMcpRuntimeTestsRealtimeTopic } from '@/modules/resource-catalog/composition'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { composeFileApplicationConfigurationQueries } from '@/modules/system-operations/composition'
 import { isRuntimeMcpTestEligible } from '@/modules/runtime-management/public/queries'
@@ -108,6 +109,7 @@ function runtimeTestDependencies(db: PersistenceDb, root: string): McpDiagnostic
   const mcp = mcpBinding(db)
   return {
     ...composeMcpRuntimeTestProvider(db),
+    updates: createMcpRuntimeTestsRealtimeTopic(),
     isRuntimeEligible: isRuntimeMcpTestEligible,
     loadMcp: (mcpId) => getMcpById(mcp, mcpId),
     loadRuntime: (name) => runtimeRegistry.getRuntime(name),

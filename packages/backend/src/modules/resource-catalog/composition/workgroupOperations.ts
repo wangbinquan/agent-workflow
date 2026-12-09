@@ -6,7 +6,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { nextResourceCopyName } from '../domain/resourceCopyName'
 import { scheduledRowsReferencing } from '../domain/scheduledTaskRefs'
 import { monotonicNow } from '@/platform/contracts/monotonicNow'
-import { WORKGROUPS_CHANNEL, workgroupsBroadcaster } from '@/platform/websocket/broadcaster'
+import type { WorkgroupsRealtimeTopic } from '../infrastructure/realtimeTopics'
 import { assertNameUnchangedForEditor } from '../application/resourceAccess'
 import { createWorkgroupApplication } from '../application/workgroups/workgroupApplication'
 import type {
@@ -40,7 +40,7 @@ export interface WorkgroupCatalogAdapterCompositionDependencies {
   readonly projection: WorkgroupProjection
   readonly access: WorkgroupAccessPort
   readonly acl: WorkgroupAclOperationApplication
-  readonly events?: WorkgroupEventsPort
+  readonly events: WorkgroupEventsPort
   readonly id?: () => string
   readonly now?: () => number
 }
@@ -51,7 +51,7 @@ export interface WorkgroupCatalogAdapterCompositionDependencies {
  */
 export interface WorkgroupCatalogCompositionDependencies extends Omit<
   WorkgroupCatalogAdapterCompositionDependencies,
-  'repository' | 'projection' | 'access' | 'acl'
+  'repository' | 'projection' | 'access' | 'acl' | 'events'
 > {
   readonly db: PersistenceDb
   /** RFC-659: identity-access's account reads (bootstrap binds the factory) for the workgroup write participant. */
@@ -62,12 +62,14 @@ export interface WorkgroupCatalogCompositionDependencies extends Omit<
   readonly scheduleReferences: SubjectScheduleReferencePort
   /** RFC-649: announced after every committed ACL write. */
   readonly aclChangeNotice: ResourceAclChangeNotice
+  /** RFC-668: the application's `/ws/workgroups` topic (catalog changes and the ACL-updated frame). */
+  readonly realtime: WorkgroupsRealtimeTopic
 }
 
-export function createWorkgroupEvents(): WorkgroupEventsPort {
+export function createWorkgroupEvents(realtime: WorkgroupsRealtimeTopic): WorkgroupEventsPort {
   return Object.freeze({
     created(workgroup: WorkgroupDetail) {
-      workgroupsBroadcaster.broadcast(WORKGROUPS_CHANNEL, {
+      realtime.publish({
         type: 'workgroup.created',
         workgroupId: workgroup.id,
         name: workgroup.name,
@@ -75,7 +77,7 @@ export function createWorkgroupEvents(): WorkgroupEventsPort {
       })
     },
     updated(receipt: SaveWorkgroupReceipt) {
-      workgroupsBroadcaster.broadcast(WORKGROUPS_CHANNEL, {
+      realtime.publish({
         type: 'workgroup.updated',
         workgroupId: receipt.revision.workgroupId,
         clientMutationId: receipt.clientMutationId,
@@ -85,8 +87,7 @@ export function createWorkgroupEvents(): WorkgroupEventsPort {
       })
     },
     deleted(result: WorkgroupDeleteResult) {
-      workgroupsBroadcaster.broadcast(
-        WORKGROUPS_CHANNEL,
+      realtime.publish(
         {
           type: 'workgroup.deleted',
           workgroupId: result.receipt.id,
@@ -114,7 +115,7 @@ export function composeWorkgroupCatalogFromAdapters(
     repository: input.repository,
     projection: input.projection,
     access: input.access,
-    events: input.events ?? createWorkgroupEvents(),
+    events: input.events,
     ids: Object.freeze({ next: input.id ?? ulid }),
     clock,
   })
@@ -187,7 +188,7 @@ export function composeWorkgroupCatalog(
     requireResourceGovern: (authority, row) =>
       input.resourceCatalog.authorization.requireResourceGovern(authority, 'workgroup', row),
   } satisfies WorkgroupAccessPort)
-  const events = input.events ?? createWorkgroupEvents()
+  const events = createWorkgroupEvents(input.realtime)
   const acl = composeProviderResourceAclOperationApplication<
     WorkgroupOperationContext,
     'workgroup',
@@ -198,7 +199,7 @@ export function composeWorkgroupCatalog(
     load: (id) => repository.get(id),
     aclChangeNotice: input.aclChangeNotice,
     afterUpdated: (workgroupId) => {
-      workgroupsBroadcaster.broadcast(WORKGROUPS_CHANNEL, {
+      input.realtime.publish({
         type: 'workgroup.acl.updated',
         workgroupId,
       })

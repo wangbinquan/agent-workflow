@@ -27,11 +27,7 @@ import { memoryCatalogOf } from './helpers/memoryCatalog'
 import { loadInjectableMemories } from '../src/modules/memory/application/injection/injectMemory'
 import { sqliteMemoryInjectionStore } from './helpers/memoryInjection'
 import { createUser } from './helpers/userFixture'
-import {
-  MEMORY_CHANNEL,
-  memoryBroadcaster,
-  resetBroadcastersForTests,
-} from '../src/platform/websocket/broadcaster'
+import { createMemoriesRealtimeTopic } from '../src/modules/memory/composition'
 import {
   TEST_REPOSITORY_SCOPE_AUTHORIZATION,
   TEST_RESOURCE_SCOPE_AUTHORIZATION,
@@ -40,6 +36,8 @@ import { createAccountDirectoryReads } from '@/modules/identity-access/infrastru
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 const NOW = 1_789_747_212_066
+// RFC-668: the catalogs below publish on the topic they are handed; each case starts with a fresh one.
+let memoryTopic = createMemoriesRealtimeTopic()
 
 function moveMemory(
   db: PersistenceDb,
@@ -52,6 +50,7 @@ function moveMemory(
   // RFC-359 W4-D4：目录只有一份实现；scope 的资源访问由 resource-catalog 的中立 participant 回答，
   // repo / repo_group 的存在性与管理权由 source-control 的中立 participant 回答（判据与迁移前逐字相同）。
   return composeMemoryCatalogOperations({
+    realtime: memoryTopic,
     accounts: createAccountDirectoryReads,
     db,
     contexts,
@@ -63,7 +62,7 @@ function moveMemory(
 
 function captureBroadcasts(): { messages: MemoryWsMessage[]; stop: () => void } {
   const messages: MemoryWsMessage[] = []
-  const stop = memoryBroadcaster.subscribe(MEMORY_CHANNEL, (message) => messages.push(message))
+  const stop = memoryTopic.subscribe(memoryTopic.key, (message) => messages.push(message))
   return { messages, stop }
 }
 
@@ -84,7 +83,7 @@ describeEachProvider('RFC-342 memory scope move correctness', (harness) => {
   beforeEach(async () => {
     db = harness.db
     contexts = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests()).contexts
-    resetBroadcastersForTests()
+    memoryTopic = createMemoriesRealtimeTopic()
 
     const makeUser = async (username: string, role: 'user' | 'manager'): Promise<string> =>
       (
@@ -206,7 +205,7 @@ describeEachProvider('RFC-342 memory scope move correctness', (harness) => {
     scopeType: 'agent' | 'workflow' | 'repo' | 'repo_group' | 'global',
     scopeId: string | null,
   ) {
-    return memoryCatalogOf(db).commands.createManual({
+    return memoryCatalogOf(db, undefined, memoryTopic).commands.createManual({
       scopeType,
       scopeId,
       title: `move-${scopeType}`,
@@ -281,7 +280,9 @@ describeEachProvider('RFC-342 memory scope move correctness', (harness) => {
     ).rejects.toThrow(expect.objectContaining({ code: 'memory-scope-forbidden' }))
 
     for (const memory of [foreignDestination, readOnlyCurrent]) {
-      expect((await memoryCatalogOf(db).queries.getById(memory.id))?.memory).toMatchObject({
+      expect(
+        (await memoryCatalogOf(db, undefined, memoryTopic).queries.getById(memory.id))?.memory,
+      ).toMatchObject({
         scopeType: 'agent',
         scopeId: agentId,
         version: memory.version,
@@ -361,7 +362,11 @@ describeEachProvider('RFC-342 memory scope move correctness', (harness) => {
     ).rejects.toThrow(expect.objectContaining({ code: 'resource-operation-stale' }))
 
     const approved = await candidateAt('agent', agentId)
-    await memoryCatalogOf(db).commands.promote(approved.id, { action: 'approve' }, ownerId)
+    await memoryCatalogOf(db, undefined, memoryTopic).commands.promote(
+      approved.id,
+      { action: 'approve' },
+      ownerId,
+    )
     await expect(
       moveMemory(db, contexts, contextFor(ownerId), approved.id, {
         expectedVersion: approved.version,
@@ -422,7 +427,9 @@ describeEachProvider('RFC-342 memory scope move correctness', (harness) => {
 
     const { memoryScopeMoveEvents } = tablesOf(db)
     expect((await readWorkflowFixtures(db, { id: workflowId })).length).toBe(1)
-    expect((await memoryCatalogOf(db).queries.getById(memory.id))?.memory).toMatchObject({
+    expect(
+      (await memoryCatalogOf(db, undefined, memoryTopic).queries.getById(memory.id))?.memory,
+    ).toMatchObject({
       scopeType: 'agent',
       scopeId: agentId,
       version: memory.version,
@@ -497,9 +504,9 @@ describeEachProvider('RFC-342 memory scope move correctness', (harness) => {
         },
       ),
     ).rejects.toThrow(expect.objectContaining({ code: 'resource-operation-stale' }))
-    expect((await memoryCatalogOf(db).queries.getById(raced.id))?.memory.version).toBe(
-      raced.version,
-    )
+    expect(
+      (await memoryCatalogOf(db, undefined, memoryTopic).queries.getById(raced.id))?.memory.version,
+    ).toBe(raced.version)
 
     const faulted = await candidateAt('agent', agentId)
     const capture = captureBroadcasts()
@@ -522,7 +529,9 @@ describeEachProvider('RFC-342 memory scope move correctness', (harness) => {
       ),
     ).rejects.toThrow('rollback-after-move-write')
     capture.stop()
-    expect((await memoryCatalogOf(db).queries.getById(faulted.id))?.memory).toMatchObject({
+    expect(
+      (await memoryCatalogOf(db, undefined, memoryTopic).queries.getById(faulted.id))?.memory,
+    ).toMatchObject({
       scopeType: 'agent',
       scopeId: agentId,
       version: faulted.version,
@@ -558,7 +567,11 @@ describeEachProvider('RFC-342 memory scope move correctness', (harness) => {
       scopeType: 'workflow',
       scopeId: workflowId,
     })
-    await memoryCatalogOf(db).commands.promote(moved.memory.id, { action: 'approve' }, ownerId)
+    await memoryCatalogOf(db, undefined, memoryTopic).commands.promote(
+      moved.memory.id,
+      { action: 'approve' },
+      ownerId,
+    )
 
     const oldAudience = await loadInjectableMemories(sqliteMemoryInjectionStore(db), {
       agentIds: [agentId],

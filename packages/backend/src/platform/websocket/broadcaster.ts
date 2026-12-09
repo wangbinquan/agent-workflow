@@ -1,8 +1,10 @@
-// Process-local pub/sub for WebSocket fan-out. Services call
-// `broadcast(channel, message)`; the WS server adapter subscribes a callback
-// per connected client. Synchronous + best-effort: a slow consumer doesn't
-// block other consumers. A single daemon process means no cross-process
-// bus is needed.
+// Process-local pub/sub for WebSocket fan-out. Synchronous + best-effort: a slow consumer doesn't block other consumers. A
+// single daemon process means no cross-process bus is needed.
+//
+// RFC-668 (RFC-294 S18 step 1) — platform keeps the mechanism only: the keyed fan-out and the two topic shapes. A channel's
+// key, its message and delivery-context types and its instance belong to the channel's owner; the composition root
+// builds one topic per channel per daemon application (`bootstrap/realtimeTopics.ts`) and hands the same instance to the
+// owner's publishers and to the channel table. The task and tasks-list singletons below are S18 step 2's.
 
 import { createLogger } from '@/platform/logging/logger'
 
@@ -12,21 +14,8 @@ export type ChannelKey = string
 
 type Listener<M, C> = (msg: M, context: C | undefined) => void
 
-interface ResettableBroadcaster {
-  reset(): void
-}
-
-// Keep reset coverage coupled to construction rather than to a hand-maintained
-// list. A new logical channel is therefore test-isolated automatically as soon
-// as its broadcaster is created.
-const allBroadcasters = new Set<ResettableBroadcaster>()
-
 class TypedBroadcaster<M, C = never> {
   private subs = new Map<ChannelKey, Set<Listener<M, C>>>()
-
-  constructor() {
-    allBroadcasters.add(this)
-  }
 
   subscribe(channel: ChannelKey, listener: Listener<M, C>): () => void {
     let set = this.subs.get(channel)
@@ -69,69 +58,58 @@ class TypedBroadcaster<M, C = never> {
   }
 }
 
-// One broadcaster per logical channel namespace; each has its own message
-// type. Each channel name is stored as a string with the path prefix baked
-// in to avoid taskId/workflowId collisions.
+/**
+ * RFC-668 — one channel's topic with a fixed key. Publishers only `publish`; the channel table subscribes under `key`
+ * (its `channelKeyOf` returns `topic.key`), so neither side names a key the other could drift from.
+ */
+export class RealtimeTopic<M, C = never> {
+  readonly #broadcaster = new TypedBroadcaster<M, C>()
+
+  constructor(readonly key: ChannelKey) {}
+
+  /** Synchronous delivery to every subscriber; a throwing subscriber is logged and the rest still receive. */
+  publish(msg: M, context?: C): void {
+    this.#broadcaster.broadcast(this.key, msg, context)
+  }
+
+  subscribe(channel: ChannelKey, listener: Listener<M, C>): () => void {
+    return this.#broadcaster.subscribe(channel, listener)
+  }
+
+  /** Test helper. */
+  subscriberCount(): number {
+    return this.#broadcaster.subscriberCount(this.key)
+  }
+}
+
+/** RFC-668 — a parameterized channel's topic (one key per member, e.g. one import batch). */
+export class RealtimeTopicFamily<M, C = never> {
+  readonly #broadcaster = new TypedBroadcaster<M, C>()
+
+  constructor(readonly keyOf: (member: string) => ChannelKey) {}
+
+  publish(member: string, msg: M, context?: C): void {
+    this.#broadcaster.broadcast(this.keyOf(member), msg, context)
+  }
+
+  subscribe(channel: ChannelKey, listener: Listener<M, C>): () => void {
+    return this.#broadcaster.subscribe(channel, listener)
+  }
+
+  /** Test helper. */
+  subscriberCount(member: string): number {
+    return this.#broadcaster.subscriberCount(this.keyOf(member))
+  }
+}
+
+// -----------------------------------------------------------------------------
+// S18 step 2 — the task and tasks-list channels are still module-level singletons.
+// -----------------------------------------------------------------------------
 
 export const TASK_CHANNEL = (taskId: string): ChannelKey => `task:${taskId}`
-export const AUTHORITY_CHANNEL: ChannelKey = 'authority'
 export const TASKS_LIST_CHANNEL: ChannelKey = 'tasks-list'
-export const WORKFLOWS_CHANNEL: ChannelKey = 'workflows'
-export const WORKGROUPS_CHANNEL: ChannelKey = 'workgroups'
-/** RFC-033: per-batch progress channel for `/repos` batch import. */
-export const REPO_IMPORT_CHANNEL = (batchId: string): ChannelKey => `repo-import:${batchId}`
-/** RFC-041: platform-wide memory candidate / promotion stream. */
-export const MEMORY_CHANNEL: ChannelKey = 'memories'
-/** RFC-041/RFC-305: capability-gated distill queue monitor. */
-export const MEMORY_DISTILL_JOB_CHANNEL: ChannelKey = 'memory-distill-jobs'
-export const SCHEDULED_TASK_CHANNEL: ChannelKey = 'scheduled-tasks' // RFC-159
-export const INTENT_SESSIONS_CHANNEL: ChannelKey = 'intent-sessions' // RFC-234
-export const MCP_RUNTIME_TESTS_CHANNEL: ChannelKey = 'mcp-runtime-tests' // RFC-238
-export const PRESENCE_CHANNEL: ChannelKey = 'presence' // RFC-312
-/** RFC-633: run observation's statistics versions, statistic-job progress, backfill and lag. */
-export const OBSERVATION_CHANNEL: ChannelKey = 'observation'
 
-import type {
-  IntentSessionWsMessage,
-  McpRuntimeTestWsMessage,
-  MemoryDistillJobWsMessage,
-  ObservationWsMessage,
-  ScheduledTaskWsMessage,
-  MemoryWsMessage,
-  PresenceWsMessage,
-  RepoImportWsMessage,
-  TaskWsMessage,
-  TasksListWsMessage,
-  WorkgroupsWsMessage,
-  WorkflowsWsMessage,
-  WsControlMessage,
-} from '@agent-workflow/shared'
-
-/**
- * Process-local authorization snapshot for a deleted workflow. This context is
- * delivered beside the shared WS message and is never serialized to clients.
- * The delete service captures it in the same transaction as the deleted row so
- * a cold WebSocket connection can still be gated after that row is gone.
- */
-export interface WorkflowDeletedAudienceContext {
-  kind: 'workflow.deleted-audience'
-  workflowId: string
-  visibility: 'public' | 'private'
-  ownerUserId: string | null
-  grantedUserIds: ReadonlySet<string>
-}
-
-export type WorkflowsBroadcastContext = WorkflowDeletedAudienceContext
-
-export interface WorkgroupDeletedAudienceContext {
-  kind: 'workgroup.deleted-audience'
-  workgroupId: string
-  visibility: 'public' | 'private'
-  ownerUserId: string | null
-  grantedUserIds: ReadonlySet<string>
-}
-
-export type WorkgroupsBroadcastContext = WorkgroupDeletedAudienceContext
+import type { TaskWsMessage, TasksListWsMessage } from '@agent-workflow/shared'
 
 export interface TaskMembersChangedAudienceContext {
   kind: 'task.members-changed-audience'
@@ -159,57 +137,14 @@ export type TasksListBroadcastContext =
   | TaskDeletedAudienceContext
   | EmployeeCaseMembersChangedAudienceContext
 
-/** Owner identity is authorization metadata and is never serialized on wire. */
-export interface McpRuntimeTestBroadcastContext {
-  kind: 'mcp-runtime-test-owner'
-  ownerUserId: string
-}
-
-/**
- * RFC-633 §9 / §10 —— the accounts watching a statistic job: an `observation.job` frame reaches
- * only them. Delivered beside the frame, never serialized.
- */
-export interface ObservationJobWatchersContext {
-  kind: 'observation.job-watchers'
-  userIds: ReadonlySet<string>
-}
-
-export type ObservationBroadcastContext = ObservationJobWatchersContext
-
 export const taskBroadcaster = new TypedBroadcaster<TaskWsMessage>()
-/** Silent product channel: revision notifications are sent directly by the
- * revalidation pass, while the registry still requires a typed subscriber. */
-export const authorityBroadcaster = new TypedBroadcaster<WsControlMessage>()
 export const tasksListBroadcaster = new TypedBroadcaster<
   TasksListWsMessage,
   TasksListBroadcastContext
 >()
-export const workflowsBroadcaster = new TypedBroadcaster<
-  WorkflowsWsMessage,
-  WorkflowsBroadcastContext
->()
-export const workgroupsBroadcaster = new TypedBroadcaster<
-  WorkgroupsWsMessage,
-  WorkgroupsBroadcastContext
->()
-export const repoImportsBroadcaster = new TypedBroadcaster<RepoImportWsMessage>()
-export const memoryBroadcaster = new TypedBroadcaster<MemoryWsMessage>()
-export const memoryDistillJobBroadcaster = new TypedBroadcaster<MemoryDistillJobWsMessage>()
-export const scheduledTaskBroadcaster = new TypedBroadcaster<ScheduledTaskWsMessage>() // RFC-159
-export const intentSessionsBroadcaster = new TypedBroadcaster<IntentSessionWsMessage>() // RFC-234
-export const mcpRuntimeTestsBroadcaster = new TypedBroadcaster<
-  McpRuntimeTestWsMessage,
-  McpRuntimeTestBroadcastContext
->() // RFC-238
-/** RFC-312 —— 在线状态。只广播 presence.changed；snapshot 在 onOpenExtra 里点对点发。 */
-export const presenceBroadcaster = new TypedBroadcaster<PresenceWsMessage>()
-/** RFC-633 —— 运行观测的统计版本变化与统计任务进度（bootstrap 把投影的帧转进来）。 */
-export const observationBroadcaster = new TypedBroadcaster<
-  ObservationWsMessage,
-  ObservationBroadcastContext
->()
 
-/** Reset all broadcasters — only used in tests between cases. */
+/** Reset the two remaining module-level broadcasters — only used in tests between cases (S18 step 2 removes it). */
 export function resetBroadcastersForTests(): void {
-  for (const broadcaster of allBroadcasters) broadcaster.reset()
+  taskBroadcaster.reset()
+  tasksListBroadcaster.reset()
 }

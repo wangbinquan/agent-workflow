@@ -1,4 +1,5 @@
 import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
+import { memoryRealtimeOf } from './helpers/realtimeTopics'
 import { createNodeRunQueries, createNodeOutputQueries } from '@/modules/task-execution/composition'
 import { runDistill, type RunDistillOptions } from './helpers/memoryDistill'
 import {
@@ -132,6 +133,7 @@ describe('RFC-050 buildDistillerUserPrompt — output language directive', () =>
           createNodeRunQueries(db),
           createNodeOutputQueries(db),
           taskKnowledgeQueriesFor(db),
+          memoryRealtimeOf(),
         ),
         nodeRunPrompts: composeNodeRunPromptOperations(
           createFileNodeRunPromptContent(join(root, 'runs')),

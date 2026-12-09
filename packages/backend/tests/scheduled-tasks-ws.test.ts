@@ -2,17 +2,13 @@
 //
 // Every frame carries ownerUserId; the owner + tasks:read:all admins receive it,
 // everyone else drops (no DB lookup).
-import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 
 import type { ScheduledTaskWsMessage } from '@agent-workflow/shared'
 import { buildActor, type Actor } from './helpers/auth/actor'
 import { describeEachProvider } from './helpers/eachProvider'
-import {
-  resetBroadcastersForTests,
-  SCHEDULED_TASK_CHANNEL,
-  scheduledTaskBroadcaster,
-} from '../src/platform/websocket/broadcaster'
 import { WS_CHANNELS } from './helpers/realtimeWebSocketChannels'
+import { testRealtimeTopics } from './helpers/realtimeTopics'
 
 function actor(id: string, role: 'admin' | 'user' = 'user'): Actor {
   return buildActor({
@@ -22,9 +18,6 @@ function actor(id: string, role: 'admin' | 'user' = 'user'): Actor {
 }
 
 describeEachProvider('RFC-159 — scheduled-tasks WS frame gate', (_harness) => {
-  beforeEach(() => resetBroadcastersForTests())
-  afterEach(() => resetBroadcastersForTests())
-
   const spec = WS_CHANNELS['scheduled-tasks']
   const gate = spec.frameGate!
   // RFC-650: a frame gate reads only the actor and its cache (no database handle).
@@ -42,17 +35,24 @@ describeEachProvider('RFC-159 — scheduled-tasks WS frame gate', (_harness) => 
     expect(spec.helloName({ kind: 'scheduled-tasks' })).toBe('scheduled-tasks')
   })
 
-  test('shared test reset clears scheduled-task subscribers', () => {
+  // RFC-668 (replaces the shared-reset case): subscribers cannot leak between applications because each application
+  // builds its own topic — one application's frames never reach another's subscribers, with no reset hook involved.
+  test('each application owns its scheduled-task topic', () => {
+    const first = testRealtimeTopics().scheduledTasks
+    const second = testRealtimeTopics().scheduledTasks
     const received: ScheduledTaskWsMessage[] = []
-    scheduledTaskBroadcaster.subscribe(SCHEDULED_TASK_CHANNEL, (message) => {
+    const stop = first.subscribe(first.key, (message) => {
       received.push(message)
     })
-    expect(scheduledTaskBroadcaster.subscriberCount(SCHEDULED_TASK_CHANNEL)).toBe(1)
+    expect(first.subscriberCount()).toBe(1)
+    expect(second.subscriberCount()).toBe(0)
 
-    resetBroadcastersForTests()
-    scheduledTaskBroadcaster.broadcast(SCHEDULED_TASK_CHANNEL, msg)
-
-    expect(scheduledTaskBroadcaster.subscriberCount(SCHEDULED_TASK_CHANNEL)).toBe(0)
+    second.publish(msg)
     expect(received).toEqual([])
+    first.publish(msg)
+    expect(received).toEqual([msg])
+
+    stop()
+    expect(first.subscriberCount()).toBe(0)
   })
 })

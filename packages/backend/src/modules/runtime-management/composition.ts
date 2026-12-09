@@ -52,6 +52,17 @@ export {
   type RealtimeWebSocketChannelTable,
 } from './infrastructure/realtimeWebSocketChannels'
 export type { RealtimePresence } from './application/ports/realtimePresence'
+// RFC-668: the topics the table subscribes on (bootstrap builds each once per daemon application) and the three this
+// context declares itself.
+export {
+  createAuthorityRealtimeTopic,
+  createObservationRealtimeTopic,
+  createPresenceRealtimeTopic,
+  type ObservationBroadcastContext,
+  type ObservationRealtimeTopic,
+  type PresenceRealtimeTopic,
+  type RealtimeWebSocketTopics,
+} from './infrastructure/realtimeTopics'
 
 // RFC-518: the CrewStation / task-image adapters live in infrastructure/crewstation; bootstrap takes them here.
 export { composeCrewStationSystemAgentContents } from './infrastructure/crewstation/crewstationSystemAgentMaterial'

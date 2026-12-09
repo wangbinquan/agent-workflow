@@ -1,4 +1,5 @@
 import { createForeignResourceGrantRows } from '@/modules/resource-catalog/composition/foreignResourceGrantRows'
+import { testRealtimeTopics } from './realtimeTopics'
 import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { createDigitalEmployeeIntegrationTriggerParticipantIn } from '@/modules/digital-employee/composition'
 // RFC-359 W12 / W57：性能用例按**生产入口**查询真库——现在两个 provider 是同一个入口。
@@ -45,9 +46,11 @@ export function createProductionOverviewQuery(
   db: PersistenceDb,
   identityAccess: IdentityAccessRuntime,
 ): SystemOverviewQuery {
+  const realtime = testRealtimeTopics()
   const scheduledTaskRuntime = composeScheduledTaskRuntimeFor({
     accounts: createAccountDirectoryReads,
     grantRows: createForeignResourceGrantRows,
+    realtime: realtime.scheduledTasks,
     db,
     resourceSnapshots: composeIntegrationTriggerSnapshots(
       { assertNotBuiltin },
@@ -68,6 +71,7 @@ export function createProductionOverviewQuery(
     integration: scheduledTaskRuntime.overview,
     memories: composeMemoryCatalogOperations({
       accounts: createAccountDirectoryReads,
+      realtime: realtime.memories,
       db,
       contexts: identityAccess.contexts,
       authorization: TEST_RESOURCE_SCOPE_AUTHORIZATION,

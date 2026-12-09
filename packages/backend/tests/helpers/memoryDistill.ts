@@ -1,4 +1,5 @@
 import { taskExecutionParticipants } from './taskExecutionParticipantBindings'
+import { memoryRealtimeOf } from './realtimeTopics'
 import { createNodeRunQueries, createNodeOutputQueries } from '@/modules/task-execution/composition'
 import { join } from 'node:path'
 import {
@@ -175,6 +176,7 @@ export function createSqliteMemoryDistillTestContext(db: PersistenceDb, root = a
       createNodeRunQueries(db),
       createNodeOutputQueries(db),
       taskKnowledgeQueriesFor(db),
+      memoryRealtimeOf(),
     ),
     runtimeResolver: runtimeManagementDistillRuntimes(db),
     nodeRunPrompts: composeNodeRunPromptOperations(
@@ -199,6 +201,7 @@ export function createSqliteMemoryDistillEnqueuer(
     createNodeRunQueries(db),
     createNodeOutputQueries(db),
     taskKnowledgeQueriesFor(db),
+    memoryRealtimeOf(),
   )
   return Object.freeze({
     enqueue: async (input) => await enqueueDistillJob(store, distillPolicy, input),

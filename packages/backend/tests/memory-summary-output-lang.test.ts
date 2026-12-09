@@ -10,6 +10,7 @@
 //   - empty inputs path doesn't hit SQLite (smoke)
 
 import { insertOne } from '@/platform/persistence/singleInsert'
+import { createMemoriesRealtimeTopic } from '@/modules/memory/composition'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { beforeEach, expect, test } from 'bun:test'
 import { ulid } from 'ulid'
@@ -29,6 +30,7 @@ import { createAccountDirectoryReads } from '@/modules/identity-access/infrastru
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
 function memoryCatalogOf(db: PersistenceDb, testHooks?: MemoryCatalogTestHooks) {
   return composeMemoryCatalogOperations({
+    realtime: createMemoriesRealtimeTopic(),
     accounts: createAccountDirectoryReads,
     db,
     contexts: composeIdentityAccess(db, composeDisabledOwnerRuntimeTests()).contexts,

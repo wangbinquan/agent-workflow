@@ -118,13 +118,14 @@ const TAKES: Readonly<Record<string, readonly string[]>> = {
 const MODULE_REEXPORTS = [`export ${INFRA}/builtinWorkflowCatalog: createBuiltinWorkflowCatalog`]
 /** The production caller of each moved factory (each calls it exactly once). */
 const PRODUCTION_CALLERS: Readonly<Record<string, string>> = {
-  createBuiltinWorkflowCatalog: 'bootstrap/daemonModules/digitalEmployee',
+  // RFC-668: composed beside the workflow catalog, over the application's workflows topic; digital employee takes it ready.
+  createBuiltinWorkflowCatalog: 'bootstrap/daemonModules/resourceCatalog',
   createWorkgroupTaskRoomActiveUsers: 'bootstrap/daemonHttpComposition',
   createWorkgroupTaskRoomDynamicWorkflow: 'bootstrap/daemonHttpComposition',
 }
 const BOOTSTRAP_TAKES: Readonly<Record<string, string>> = {
   // RFC-641: the same import also takes resource-catalog's ACL endpoint mount (moved out of routes/).
-  'bootstrap/daemonModules/digitalEmployee': `import ${MODULE_COMPOSITION}: createBuiltinWorkflowCatalog, mountAclEndpoints`,
+  'bootstrap/daemonModules/resourceCatalog': `import ${MODULE_COMPOSITION}: createBuiltinWorkflowCatalog, getProbeByMcpId, mcpOperationCoordinator, mountAclEndpoints, McpProbeEnvironment, pluginOperationCoordinator, WorkflowsRealtimeTopic, WorkgroupsRealtimeTopic`,
   'bootstrap/daemonHttpComposition': `import ${COMP}/workgroupTaskRoom: composeWorkgroupTaskRoom, createWorkgroupTaskRoomActiveUsers, createWorkgroupTaskRoomDynamicWorkflow`,
 }
 /** Edges whose source is one of the RFC-504 locations (other pre-existing edges of the same file are not on this RFC's list). */
@@ -532,8 +533,9 @@ describe('RFC-504 ② composition 只装配', () => {
     expect(callArguments(path, text(path), 'createWorkflowMutationParticipant')).toEqual([
       ['transaction'],
     ])
+    // RFC-668: the created frame goes to the application's workflows topic the catalog is handed.
     expect(callArguments(path, text(path), 'broadcastWorkflowCreated')).toEqual([
-      ['workflowDetailOf(created)'],
+      ['realtime', 'workflowDetailOf(created)'],
     ])
   })
 

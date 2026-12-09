@@ -1,4 +1,5 @@
 import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
+import { testRealtimeTopics } from './realtimeTopics'
 import { createNodeRunQueries } from '@/modules/task-execution/composition'
 import { localTaskAgentRunProviders } from '@/bootstrap/runFamilyProviders'
 import { composeTaskMemorySnapshotPort } from '@/modules/memory/composition'
@@ -96,9 +97,11 @@ export function taskBundleInput(
     db,
   })
   const runtimeRegistry = composeRuntimeRegistryOperations(db)
+  const realtime = testRealtimeTopics()
   const resourceCatalog = composeDaemonResourceCatalogModules({
     accounts: createAccountDirectoryReads,
     aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
+    realtime: { workflows: realtime.workflows, workgroups: realtime.workgroups },
     db,
     // RFC-525: the standalone deployment's binding and installer (what the standalone daemon passes).
     skillContent: createFileSkillContentBinding(db, appHome),

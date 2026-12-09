@@ -60,7 +60,7 @@ import {
   ValidationError,
   staleConflictError,
 } from '@/platform/errors/domainErrors'
-import { MEMORY_CHANNEL, memoryBroadcaster } from '@/platform/websocket/broadcaster'
+import type { MemoriesRealtimeTopic } from './realtimeTopics'
 import type { MemoryResourceScopeAccessParticipant } from '../application/ports/resourceScopeAccess'
 import type { MemoryActorAccountReadsFactory } from '../application/ports/actorAccountReads'
 import type { MemoryCatalogCommands } from '../../memory/public/commands'
@@ -173,10 +173,6 @@ function summaryFromMemory(memory: Memory): MemorySummary {
     fusedIntoSkillVersion: memory.fusedIntoSkillVersion ?? null,
     outputLang: null,
   }
-}
-
-function publish(message: MemoryWsMessage): void {
-  memoryBroadcaster.broadcast(MEMORY_CHANNEL, message)
 }
 
 function sameTags(left: readonly string[], right: readonly string[]): boolean {
@@ -303,9 +299,12 @@ export function composeMemoryCatalogOperations(input: {
   readonly repositoryScopes: RepositoryScopeAuthorizationInTx<MemoryTransaction>
   /** RFC-659: identity-access's account reads (bootstrap binds the factory); the move binds its transaction. */
   readonly accounts: MemoryActorAccountReadsFactory
+  /** RFC-668: the application's `/ws/memories` topic. */
+  readonly realtime: MemoriesRealtimeTopic
   readonly testHooks?: MemoryCatalogTestHooks
 }): MemoryCatalogOperations {
   const session = databaseSessionFor(input.db)
+  const publish = (message: MemoryWsMessage): void => input.realtime.publish(message)
   const engine = engineOf(input.db)
   const hooks = input.testHooks ?? {}
   /**

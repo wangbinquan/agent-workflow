@@ -35,12 +35,8 @@ import { runTaskIdleTimeoutSweep } from '@/modules/task-execution/composition/ta
 import { startBatchImportGc } from '@/modules/source-control/composition'
 import { materializingSpaces } from '@/platform/workspace/materializingSpaces'
 import { startBackupScheduler } from '@/platform/background/providerBackupScheduler'
-import {
-  observationBroadcaster,
-  OBSERVATION_CHANNEL,
-  tasksListBroadcaster,
-  TASKS_LIST_CHANNEL,
-} from '@/platform/websocket/broadcaster'
+import { tasksListBroadcaster, TASKS_LIST_CHANNEL } from '@/platform/websocket/broadcaster'
+import type { ObservationRealtimeTopic } from '@/modules/runtime-management/composition'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import { Paths } from '@/platform/configuration/installationPaths'
 import type { buildWebSocketAdapter } from '@/platform/websocket/server'
@@ -792,7 +788,13 @@ export async function composeDaemonSession(
   )
   const observationVersionPollerRuntimeFactory = createStartStopDaemonRuntimeHandleFactory(
     observationJobById(observationProjection.instanceJobs, 'observation-version-poller'),
-    { attach: () => relayObservationFrames(observationProjection.frames) },
+    {
+      attach: () =>
+        relayObservationFrames(
+          observationProjection.frames,
+          application.realtimeTopics.observation,
+        ),
+    },
   )
 
   // RFC-359 W3-T14 / RFC-391: both providers retain the same close participants and order.
@@ -938,10 +940,13 @@ export function observationJobById(
  * RFC-633 §10: relay the projection's frames to `/ws/observation` until the returned detach. A job
  * frame carries its watchers beside it (never on the wire); the registry's frame gate keeps it to them.
  */
-export function relayObservationFrames(frames: ObservationProjection['frames']): () => void {
+export function relayObservationFrames(
+  frames: ObservationProjection['frames'],
+  /** RFC-668: the application's `/ws/observation` topic (the one its channel table subscribes on). */
+  observation: ObservationRealtimeTopic,
+): () => void {
   return frames.subscribe((frame: ObservationWsMessage, audience: ObservationFrameAudience) => {
-    observationBroadcaster.broadcast(
-      OBSERVATION_CHANNEL,
+    observation.publish(
       frame,
       audience.jobWatchers === undefined
         ? undefined

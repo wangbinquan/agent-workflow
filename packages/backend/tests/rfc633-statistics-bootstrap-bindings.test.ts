@@ -19,7 +19,7 @@ import { DEFAULT_CONFIG, type ObservationWsMessage } from '@agent-workflow/share
 import { DAEMON_SESSION_ADAPTERS } from '../src/bootstrap/daemonSessionAdapters'
 import { createStartStopDaemonRuntimeHandleFactory } from '../src/bootstrap/daemonProviderRuntimeHandles'
 import { observationJobById, relayObservationFrames } from '../src/bootstrap/daemonSession'
-import { OBSERVATION_CHANNEL, observationBroadcaster } from '../src/platform/websocket/broadcaster'
+import { createObservationRealtimeTopic } from '../src/modules/runtime-management/composition'
 
 describe('RFC-633 D6 statistics read worker database selection', () => {
   test('SQLite supplies read Worker database settings for a file DB and null for in-memory/omitted DB', () => {
@@ -152,11 +152,13 @@ describe('RFC-633 projection jobs and frames in the session', () => {
       },
     }
     const received: Array<{ frame: ObservationWsMessage; context: unknown }> = []
-    const unsubscribe = observationBroadcaster.subscribe(OBSERVATION_CHANNEL, (frame, context) =>
+    // RFC-668: the relay publishes on the application's observation topic it is handed.
+    const observation = createObservationRealtimeTopic()
+    const unsubscribe = observation.subscribe(observation.key, (frame, context) =>
       received.push({ frame, context }),
     )
     try {
-      const detach = relayObservationFrames(frames)
+      const detach = relayObservationFrames(frames, observation)
       const changed: ObservationWsMessage = {
         type: 'observation.changed',
         changed: [{ scope: 'all', version: 3 }],

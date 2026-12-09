@@ -1,9 +1,12 @@
 // RFC-650 — the channel table is built per channel access (runtime-management's factory); fixtures that used the old
 // module-level `WS_CHANNELS` build one here.
+// RFC-668 — and over the topics it subscribes on: a case that publishes hands the table the same set it publishes on
+// (a fresh set by default, so nothing leaks between cases).
 import {
   buildRealtimeWebSocketChannels,
   type RealtimePresence,
   type RealtimeWebSocketChannelTable,
+  type RealtimeWebSocketTopics,
 } from '../../src/modules/runtime-management/composition'
 import type { RealtimeChannelAccess } from '../../src/modules/runtime-management/public/participants'
 import {
@@ -15,12 +18,14 @@ import type { DirectRequestAuthority } from '../../src/modules/identity-access/p
 import type { Actor } from './auth/actor'
 import { STUB_PRESENCE } from './identityAccessWs'
 import { STUB_REALTIME_CHANNELS } from './realtimeRuntime'
+import { testRealtimeTopics } from './realtimeTopics'
 
 export function testChannelTable(
   channels: RealtimeChannelAccess = STUB_REALTIME_CHANNELS,
   presence: RealtimePresence = STUB_PRESENCE,
+  topics: RealtimeWebSocketTopics = testRealtimeTopics(),
 ): RealtimeWebSocketChannelTable {
-  return buildRealtimeWebSocketChannels({ channels, presence })
+  return buildRealtimeWebSocketChannels({ channels, presence, topics })
 }
 
 /** A table built over the stub channel access — for the static declarations (paths, hello names, gates present). */
@@ -31,6 +36,7 @@ export function testSpecOf(
   kind: WsChannelKind,
   channels: RealtimeChannelAccess = STUB_REALTIME_CHANNELS,
   presence: RealtimePresence = STUB_PRESENCE,
+  topics: RealtimeWebSocketTopics = testRealtimeTopics(),
 ): ErasedChannelSpec<Actor, DirectRequestAuthority> {
-  return erasedSpecOf(testChannelTable(channels, presence), kind)
+  return erasedSpecOf(testChannelTable(channels, presence, topics), kind)
 }

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { createMcpRuntimeTestsRealtimeTopic } from '@/modules/resource-catalog/composition'
 // RFC-584: the one-hop native address (infrastructure/mcpDiagnosticsEffects.ts) is deleted; take the local implementation.
 import {
   createLocalMcpDiagnosticsEffects as createMcpDiagnosticsEffects,
@@ -35,6 +36,7 @@ function effects(
 ) {
   return createMcpDiagnosticsEffects(
     {
+      updates: createMcpRuntimeTestsRealtimeTopic(),
       configuration,
       loadRuntime,
       appHome: '/unused/rfc370-mcp-configuration',

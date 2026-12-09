@@ -1,4 +1,5 @@
 import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
+import { memoryRealtimeOf, testRealtimeTopics } from './realtimeTopics'
 import { createNodeRunQueries, createNodeOutputQueries } from '@/modules/task-execution/composition'
 import { taskExecutionParticipants } from './taskExecutionParticipantBindings'
 import { epoch2RuntimeTestPorts } from './epoch2RuntimePorts'
@@ -166,6 +167,7 @@ export async function createProductionPerformanceApplication(
     ],
   })
   const memoryOperations = composeMemoryOperationsFor({
+    realtime: memoryRealtimeOf(),
     injectionQueries: composeMemoryInjectionQueriesFor(
       db,
       createNodeRunQueries(db),
@@ -276,6 +278,7 @@ export async function createProductionPerformanceApplication(
           mirrors: composeLocalRepositoryMirrors({ store: repositoryStore }),
           configuration: composeFileApplicationConfigurationQueries(configPath),
           batchImports: createRepositoryBatchImports(),
+          realtime: testRealtimeTopics().repoImport,
           appHome,
         }),
       )

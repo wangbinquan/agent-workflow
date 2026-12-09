@@ -1,4 +1,5 @@
 import { composeRepositoryScopeAuthorization } from '@/modules/source-control/composition'
+import { createMemoriesRealtimeTopic } from '@/modules/memory/composition'
 import { createDigitalEmployeeIntegrationTriggerParticipantIn } from '@/modules/digital-employee/composition'
 // RFC-359 W7 —— Resource Catalog / Identity Access / Auth / Memory / System Operations 的 provider
 // 组合根：**真的构造 + 真的驱动**（口径与 `rfc359-w7-integration-composition-roots.test.ts` 同）。
@@ -336,6 +337,7 @@ describeEachProvider('RFC-359 W7 —— Identity Access / Auth / Memory 组合�
   test('记忆目录装配：列表 / 单读 / 可见性过滤在两个引擎上同形', async () => {
     const actor = await seedActor(harness.db, 'admin')
     const catalog = composeMemoryCatalogOperations({
+      realtime: createMemoriesRealtimeTopic(),
       accounts: createAccountDirectoryReads,
       db: harness.db,
       contexts: composeIdentityAccess(harness.db, composeDisabledOwnerRuntimeTests()).contexts,

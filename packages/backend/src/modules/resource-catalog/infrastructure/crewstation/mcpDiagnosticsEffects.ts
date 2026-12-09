@@ -9,10 +9,6 @@ import { DEFAULT_CONFIG_DIR_PROFILE, verifyStartup } from '@agent-workflow/share
 import { mcpOperationConfigHashOf } from '../../domain/mcpOperationRevision'
 import { ValidationError } from '@/platform/errors/domainErrors'
 import {
-  MCP_RUNTIME_TESTS_CHANNEL,
-  mcpRuntimeTestsBroadcaster,
-} from '@/platform/websocket/broadcaster'
-import {
   AGENT_NAME,
   SYSTEM_PROMPT,
   MCP_RUNTIME_TEST_EVENT_BYTES,
@@ -80,7 +76,7 @@ export function createCrewStationMcpDiagnosticsEffects(
   input: HostedInput,
   options: Pick<
     LocalMcpDiagnosticsEffectInput,
-    'configuration' | 'loadRuntime' | 'isRuntimeEligible' | 'now' | 'observe'
+    'configuration' | 'loadRuntime' | 'isRuntimeEligible' | 'now' | 'observe' | 'updates'
   > & {
     readonly persistence: Pick<
       LocalMcpDiagnosticsEffectInput['persistence'],
@@ -260,8 +256,7 @@ export function createCrewStationMcpDiagnosticsEffects(
       return { kind: 'mcp-diagnostic-turn-start', reference }
     },
     broadcast(sessionId, snapshot) {
-      mcpRuntimeTestsBroadcaster.broadcast(
-        MCP_RUNTIME_TESTS_CHANNEL,
+      options.updates.publish(
         {
           type: 'mcp-runtime-test.updated',
           sessionId,

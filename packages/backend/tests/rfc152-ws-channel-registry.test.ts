@@ -21,21 +21,8 @@ import type { ServerWebSocket } from 'bun'
 import type { ObservationWsMessage } from '@agent-workflow/shared'
 import { buildActor, type Actor } from './helpers/auth/actor'
 import { createInMemoryDb } from '../src/db/client'
-import {
-  AUTHORITY_CHANNEL,
-  MEMORY_CHANNEL,
-  MEMORY_DISTILL_JOB_CHANNEL,
-  MCP_RUNTIME_TESTS_CHANNEL,
-  OBSERVATION_CHANNEL,
-  mcpRuntimeTestsBroadcaster,
-  observationBroadcaster,
-  REPO_IMPORT_CHANNEL,
-  SCHEDULED_TASK_CHANNEL,
-  TASK_CHANNEL,
-  TASKS_LIST_CHANNEL,
-  WORKGROUPS_CHANNEL,
-  WORKFLOWS_CHANNEL,
-} from '../src/platform/websocket/broadcaster'
+import { TASK_CHANNEL, TASKS_LIST_CHANNEL } from '../src/platform/websocket/broadcaster'
+import { testRealtimeTopics } from './helpers/realtimeTopics'
 import {
   checkUpgradeGate,
   erasedSpecOf,
@@ -149,8 +136,8 @@ describe('RFC-152 — WS_CHANNELS exhaustion lock', () => {
 
   test('helloName/channelKey pairs match the pre-registry strings exactly', () => {
     expect(WS_CHANNELS.authority.helloName({ kind: 'authority' })).toBe('authority')
-    expect(WS_CHANNELS.authority.channelKeyOf({ kind: 'authority' })).toBe(AUTHORITY_CHANNEL)
-    expect(AUTHORITY_CHANNEL).toBe('authority')
+    // RFC-668: every key is the topic's own (owner-declared), still the pre-registry string.
+    expect(WS_CHANNELS.authority.channelKeyOf({ kind: 'authority' })).toBe('authority')
     // task
     expect(WS_CHANNELS.task.helloName({ kind: 'task', taskId: 'T1' })).toBe('tasks/T1')
     expect(WS_CHANNELS.task.channelKeyOf({ kind: 'task', taskId: 'T1' })).toBe('task:T1')
@@ -161,52 +148,44 @@ describe('RFC-152 — WS_CHANNELS exhaustion lock', () => {
     expect(TASKS_LIST_CHANNEL).toBe('tasks-list')
     // workflows
     expect(WS_CHANNELS.workflows.helloName({ kind: 'workflows' })).toBe('workflows')
-    expect(WS_CHANNELS.workflows.channelKeyOf({ kind: 'workflows' })).toBe(WORKFLOWS_CHANNEL)
-    expect(WORKFLOWS_CHANNEL).toBe('workflows')
+    expect(WS_CHANNELS.workflows.channelKeyOf({ kind: 'workflows' })).toBe('workflows')
     // workgroups
     expect(WS_CHANNELS.workgroups.helloName({ kind: 'workgroups' })).toBe('workgroups')
-    expect(WS_CHANNELS.workgroups.channelKeyOf({ kind: 'workgroups' })).toBe(WORKGROUPS_CHANNEL)
-    expect(WORKGROUPS_CHANNEL).toBe('workgroups')
+    expect(WS_CHANNELS.workgroups.channelKeyOf({ kind: 'workgroups' })).toBe('workgroups')
     // repo-import
     expect(WS_CHANNELS['repo-import'].helloName({ kind: 'repo-import', batchId: 'B1' })).toBe(
       'repo-imports/B1',
     )
     expect(WS_CHANNELS['repo-import'].channelKeyOf({ kind: 'repo-import', batchId: 'B1' })).toBe(
-      REPO_IMPORT_CHANNEL('B1'),
+      'repo-import:B1',
     )
-    expect(REPO_IMPORT_CHANNEL('B1')).toBe('repo-import:B1')
     // memories
     expect(WS_CHANNELS.memories.helloName({ kind: 'memories' })).toBe('memories')
-    expect(WS_CHANNELS.memories.channelKeyOf({ kind: 'memories' })).toBe(MEMORY_CHANNEL)
-    expect(MEMORY_CHANNEL).toBe('memories')
+    expect(WS_CHANNELS.memories.channelKeyOf({ kind: 'memories' })).toBe('memories')
     // memory-distill-jobs
     expect(WS_CHANNELS['memory-distill-jobs'].helloName({ kind: 'memory-distill-jobs' })).toBe(
       'memory-distill-jobs',
     )
     expect(WS_CHANNELS['memory-distill-jobs'].channelKeyOf({ kind: 'memory-distill-jobs' })).toBe(
-      MEMORY_DISTILL_JOB_CHANNEL,
+      'memory-distill-jobs',
     )
-    expect(MEMORY_DISTILL_JOB_CHANNEL).toBe('memory-distill-jobs')
     // scheduled-tasks
     expect(WS_CHANNELS['scheduled-tasks'].helloName({ kind: 'scheduled-tasks' })).toBe(
       'scheduled-tasks',
     )
     expect(WS_CHANNELS['scheduled-tasks'].channelKeyOf({ kind: 'scheduled-tasks' })).toBe(
-      SCHEDULED_TASK_CHANNEL,
+      'scheduled-tasks',
     )
-    expect(SCHEDULED_TASK_CHANNEL).toBe('scheduled-tasks')
     // MCP runtime tests
     expect(WS_CHANNELS['mcp-runtime-tests'].helloName({ kind: 'mcp-runtime-tests' })).toBe(
       'mcp-runtime-tests',
     )
     expect(WS_CHANNELS['mcp-runtime-tests'].channelKeyOf({ kind: 'mcp-runtime-tests' })).toBe(
-      MCP_RUNTIME_TESTS_CHANNEL,
+      'mcp-runtime-tests',
     )
-    expect(MCP_RUNTIME_TESTS_CHANNEL).toBe('mcp-runtime-tests')
     // RFC-633.
     expect(WS_CHANNELS.observation.helloName({ kind: 'observation' })).toBe('observation')
-    expect(WS_CHANNELS.observation.channelKeyOf({ kind: 'observation' })).toBe(OBSERVATION_CHANNEL)
-    expect(OBSERVATION_CHANNEL).toBe('observation')
+    expect(WS_CHANNELS.observation.channelKeyOf({ kind: 'observation' })).toBe('observation')
   })
 
   test('the three auth forms are NOT flattened (D1): gates sit exactly where they did', () => {
@@ -422,7 +401,13 @@ describe('RFC-152 — gatedSubscribe pipeline (ACL-bypass shortcut → frameGate
 
   const db = createInMemoryDb()
   const identityAccess = composeIdentityAccess(db, composeDisabledOwnerRuntimeTests())
-  const table = testChannelTable(composeTestSqliteRealtimeRuntime({ db, identityAccess }).channels)
+  // RFC-668: the table subscribes on these topics; the cases below publish on the same ones.
+  const topics = testRealtimeTopics()
+  const table = testChannelTable(
+    composeTestSqliteRealtimeRuntime({ db, identityAccess }).channels,
+    undefined,
+    topics,
+  )
   db.$client.exec(`
     INSERT INTO users (
       id, username, email, display_name, password_hash, role, status,
@@ -648,7 +633,7 @@ describe('RFC-152 — gatedSubscribe pipeline (ACL-bypass shortcut → frameGate
       eventCursor: 3,
       captureState: 'live',
     } as const
-    mcpRuntimeTestsBroadcaster.broadcast(MCP_RUNTIME_TESTS_CHANNEL, locator, {
+    topics.mcpRuntimeTests.publish(locator, {
       kind: 'mcp-runtime-test-owner',
       ownerUserId: 'owner-1',
     })
@@ -729,11 +714,14 @@ describe('RFC-633 — /ws/observation frame routing', () => {
   test('through the real broadcaster and pipeline', async () => {
     const watcher = makeFakeWs(makeActor('user', 'watcher-1'))
     const stranger = makeFakeWs(makeActor('user', 'stranger-1'))
+    // RFC-668: a table over a fresh topic set; the frames go to that set's observation topic.
+    const topics = testRealtimeTopics()
+    const table = testChannelTable(undefined, undefined, topics)
     for (const target of [watcher, stranger]) {
-      gatedSubscribe(target.ws, erasedSpecOf(WS_CHANNELS, 'observation'), { kind: 'observation' })
+      gatedSubscribe(target.ws, erasedSpecOf(table, 'observation'), { kind: 'observation' })
     }
-    observationBroadcaster.broadcast(OBSERVATION_CHANNEL, changed)
-    observationBroadcaster.broadcast(OBSERVATION_CHANNEL, job, {
+    topics.observation.publish(changed)
+    topics.observation.publish(job, {
       kind: 'observation.job-watchers',
       userIds: new Set(['watcher-1']),
     })

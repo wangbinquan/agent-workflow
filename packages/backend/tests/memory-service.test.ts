@@ -17,17 +17,17 @@ import {
   TEST_REPOSITORY_SCOPE_AUTHORIZATION,
   TEST_RESOURCE_SCOPE_AUTHORIZATION,
 } from './helpers/resourceScopeAuthority'
-import {
-  MEMORY_CHANNEL,
-  memoryBroadcaster,
-  resetBroadcastersForTests,
-} from '../src/platform/websocket/broadcaster'
+import { createMemoriesRealtimeTopic } from '../src/modules/memory/composition'
 import type { MemoryWsMessage } from '@agent-workflow/shared'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
 import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/composition/mcpRuntimeTestPersistence'
+// RFC-668: the catalog publishes on the topic it is handed; each case starts with a fresh one.
+let memories = createMemoriesRealtimeTopic()
+
 function memoryCatalogOf(db: PersistenceDb, testHooks?: MemoryCatalogTestHooks) {
   return composeMemoryCatalogOperations({
+    realtime: memories,
     accounts: createAccountDirectoryReads,
     db,
     contexts: composeIdentityAccess(db, composeDisabledOwnerRuntimeTests()).contexts,
@@ -39,7 +39,7 @@ function memoryCatalogOf(db: PersistenceDb, testHooks?: MemoryCatalogTestHooks) 
 
 function captureBroadcasts(): { msgs: MemoryWsMessage[]; stop: () => void } {
   const msgs: MemoryWsMessage[] = []
-  const stop = memoryBroadcaster.subscribe(MEMORY_CHANNEL, (m) => {
+  const stop = memories.subscribe(memories.key, (m) => {
     msgs.push(m)
   })
   return { msgs, stop }
@@ -49,7 +49,7 @@ describeEachProvider('memory service — PR1 CRUD + supersede chain', (harness) 
   let db: PersistenceDb
   beforeEach(() => {
     db = harness.db
-    resetBroadcastersForTests()
+    memories = createMemoriesRealtimeTopic()
   })
 
   test('createManualCandidate persists candidate + emits ws', async () => {

@@ -7,6 +7,7 @@
 // in the current skill version).
 
 import { insertOne } from '@/platform/persistence/singleInsert'
+import { createMemoriesRealtimeTopic } from '@/modules/memory/composition'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { TEST_SKILL_RESTORE_MEMBERSHIP } from './helpers/skillRestoreMembership'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
@@ -205,6 +206,7 @@ describeEachProvider('RFC-101 memory fusion and skill restore', (harness) => {
       let code: string | undefined
       try {
         await composeMemoryCatalogOperations({
+          realtime: createMemoriesRealtimeTopic(),
           accounts: createAccountDirectoryReads,
           db: h.db,
           contexts: composeIdentityAccess(h.db, composeDisabledOwnerRuntimeTests()).contexts,

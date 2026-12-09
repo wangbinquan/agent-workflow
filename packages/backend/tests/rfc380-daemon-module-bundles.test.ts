@@ -1,4 +1,5 @@
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
+import { memoryRealtimeOf, testRealtimeTopics } from './helpers/realtimeTopics'
 // RFC-380: construction is passive, session identities are shared, and a replacement gets its own graph.
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
 import { composeDevelopmentPurposeRoot } from '@/bootstrap/developmentPurposeRoot'
@@ -84,7 +85,10 @@ function graph(
   })
   // RFC-538: one MCP probe environment for this application, shared by the diagnostics and the catalogs.
   const mcpProbe = createMcpProbeEnvironment()
+  // RFC-668: the application's realtime topics (built once, like the composition root does).
+  const realtime = testRealtimeTopics()
   const observationModules = composeDaemonObservationModules({
+    mcpRuntimeTestUpdates: realtime.mcpRuntimeTests,
     db,
     appHome,
     configuration: configuration.queries,
@@ -117,6 +121,7 @@ function graph(
       reconcileDurableIntents: () => observationModules.mcpRuntimeTests.reconcileDurableIntents(),
     },
     mcpProbe,
+    realtime: { workflows: realtime.workflows, workgroups: realtime.workgroups },
   })
   const developmentPurposeRoot = composeDevelopmentPurposeRoot({
     selection: standalone.developmentPurposes,
@@ -136,6 +141,7 @@ function graph(
   })
   const memoryModules = composeDaemonMemoryModules({
     db,
+    realtime: memoryRealtimeOf(realtime),
     accounts: core.accountReads,
     distillPolicy: defaultDistillPolicy,
     nodeRunPrompts: composeNodeRunPromptOperations(
@@ -207,6 +213,8 @@ describeEachProvider('RFC-380 passive module bundles', (harness) => {
             'skillCatalog',
             'pluginCatalog',
             'workflowCatalog',
+            // RFC-668: the built-in workflow catalog, composed over the same workflows topic.
+            'builtinWorkflowCatalog',
             'workgroupCatalog',
             'capabilityTemplateOperations',
             'capabilityTemplateAcl',

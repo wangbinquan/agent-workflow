@@ -18,6 +18,7 @@
 //     ref / 只读是人的设计意图，不是能从两个 URL 推出来的）。停发并说清怎么改。
 
 import { createForeignResourceGrantRows } from '@/modules/resource-catalog/composition/foreignResourceGrantRows'
+import { createScheduledTasksRealtimeTopic } from '@/modules/integration/composition/scheduledTasks'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { first as firstRow } from '@/platform/persistence/queryHelpers'
@@ -41,6 +42,7 @@ function healScheduledLaunchPayloads(database: PersistenceDb) {
     throw new Error('stored payload healing reached an unrelated runtime operation')
   }
   const runtime = composeScheduledTaskRuntimeFor({
+    realtime: createScheduledTasksRealtimeTopic(),
     accounts: createAccountDirectoryReads,
     grantRows: createForeignResourceGrantRows,
     db: database,

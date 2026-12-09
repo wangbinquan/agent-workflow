@@ -96,3 +96,13 @@ export { mountAgentRoutes } from './inbound/http/agentRoutes'
 export { mountWorkgroupRoutes } from './inbound/http/workgroupRoutes'
 // RFC-641: the generic GET/PUT `{base}/:id/acl` endpoint mount joined this module's inbound layer (routes/ is empty).
 export { mountAclEndpoints } from './inbound/http/resourceAclRoutes'
+
+// RFC-668: the three realtime topics this context publishes on; bootstrap builds each once per daemon application.
+export {
+  createMcpRuntimeTestsRealtimeTopic,
+  createWorkflowsRealtimeTopic,
+  createWorkgroupsRealtimeTopic,
+  type McpRuntimeTestsRealtimeTopic,
+  type WorkflowsRealtimeTopic,
+  type WorkgroupsRealtimeTopic,
+} from './infrastructure/realtimeTopics'

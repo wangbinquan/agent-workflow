@@ -6,7 +6,7 @@ import {
   assertTriggerPreflight,
   assertWorkflowLaunchInputs,
 } from '@/modules/resource-catalog/public/queries'
-import { SCHEDULED_TASK_CHANNEL, scheduledTaskBroadcaster } from '@/platform/websocket/broadcaster'
+import type { ScheduledTasksRealtimeTopic } from '../infrastructure/realtimeTopics'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import type { IntegrationTriggerSnapshotFactory } from '../application/ports/integrationTriggerSnapshots'
 import type {
@@ -30,11 +30,19 @@ export type {
   ScheduledTaskRuntime,
 }
 
+// RFC-668: the realtime topic this context publishes on; bootstrap builds it once per daemon application.
+export {
+  createScheduledTasksRealtimeTopic,
+  type ScheduledTasksRealtimeTopic,
+} from '../infrastructure/realtimeTopics'
+
 export function composeScheduledTaskRuntime(input: {
   readonly persistence: ScheduledTaskOperations['persistence']
   readonly integrationTriggerResources: IntegrationTriggerResourceQueries
   readonly validation: IntegrationTriggerValidationRuntime
   readonly resourceAclChanged: ScheduledTaskOperations['resourceAclChanged']
+  /** RFC-668: the application's `/ws/scheduled-tasks` topic. */
+  readonly realtime: ScheduledTasksRealtimeTopic
 }): ScheduledTaskRuntime {
   return Object.freeze({
     operations: Object.freeze({
@@ -61,7 +69,7 @@ export function composeScheduledTaskRuntime(input: {
       resourceAclChanged: input.resourceAclChanged,
       notifications: Object.freeze({
         notify: (change: Parameters<ScheduledTaskOperations['notifications']['notify']>[0]) =>
-          scheduledTaskBroadcaster.broadcast(SCHEDULED_TASK_CHANNEL, change),
+          input.realtime.publish(change),
       }),
     }),
     integrationTriggerResources: input.integrationTriggerResources,
@@ -84,6 +92,8 @@ export interface ScheduledTaskRuntimeInput {
   readonly resourceSnapshots: IntegrationTriggerSnapshotFactory
   readonly validation: IntegrationTriggerValidationRuntime
   readonly resourceAclChanged: ScheduledTaskOperations['resourceAclChanged']
+  /** RFC-668: the application's `/ws/scheduled-tasks` topic. */
+  readonly realtime: ScheduledTasksRealtimeTopic
 }
 
 /**
@@ -104,6 +114,7 @@ export function composeScheduledTaskRuntimeFor(
     integrationTriggerResources: resources,
     validation: input.validation,
     resourceAclChanged: input.resourceAclChanged,
+    realtime: input.realtime,
   })
 }
 

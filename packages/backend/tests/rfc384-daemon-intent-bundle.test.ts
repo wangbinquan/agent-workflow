@@ -1,6 +1,7 @@
 // RFC-395 II-pre：用户夹具改接生产 identity-access 运行时，保留原用例意图。
 // RFC-384: pin one passive Intent graph, live defaults, maintenance activity and isolated run families on both providers.
 import { composeLocalIntentArtifacts } from '@/modules/intent/composition/apply'
+import { createIntentSessionsRealtimeTopic } from '@/modules/intent/composition/apply'
 import { composeLocalIntentResourceArtifacts } from '@/modules/resource-catalog/composition/intentApply'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
@@ -112,6 +113,7 @@ function fixture(harness: ProviderDatabaseHarness) {
   const errors: unknown[] = []
   const input: DaemonIntentInput = {
     db: harness.db,
+    realtime: createIntentSessionsRealtimeTopic(),
     appHome,
     configuration: {
       read: () => {

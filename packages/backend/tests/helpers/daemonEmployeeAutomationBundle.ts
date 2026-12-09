@@ -1,4 +1,5 @@
 import { epoch2RuntimeTestPorts } from './epoch2RuntimePorts'
+import { testRealtimeTopics } from './realtimeTopics'
 import { withWorkspaceMaintenancePorts } from './sourceControlTaskPorts'
 // RFC-383: real session bundles on each provider; no daemon, timers or external services.
 import { getLogicalSchemaContract, persistenceSchemaBinding } from '@/bootstrap/persistenceSchema'
@@ -91,6 +92,7 @@ export function employeeAutomationFixture(harness: ProviderDatabaseHarness, appH
   const scheduled = composeDaemonScheduledTaskModules({
     accounts: createAccountDirectoryReads,
     revalidation: QUIET_REVALIDATION,
+    realtime: testRealtimeTopics().scheduledTasks,
     db,
     assertAgentIntegrity: (ids) =>
       tasks.resourceCatalog.agentResourceIntegrity.launch.assertUsable({ rootAgentIds: ids }),

@@ -2,6 +2,7 @@
 // execution identities. (RFC-370 v2 P1 retired the root-completeness AST pins that
 // reconstructed the pre-RFC-370 daemon roots through inverse transforms.)
 import { insertOne } from '@/platform/persistence/singleInsert'
+import { createMcpRuntimeTestsRealtimeTopic } from '@/modules/resource-catalog/composition'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
@@ -543,6 +544,7 @@ describeEachProvider('RFC-370 selected complete MCP diagnostics family', (harnes
       const h = await fixture(harness.db),
         receivers: unknown[] = []
       const native = createLocalMcpDiagnosticsApplication({
+        updates: createMcpRuntimeTestsRealtimeTopic(),
         ...h.provider,
         execution: composeLocalMcpDiagnosticRunnerSelection({}),
         loadMcp: async () => h.mcp,
@@ -595,6 +597,7 @@ describeEachProvider('RFC-370 selected complete MCP diagnostics family', (harnes
       }
       const effects = createLocalMcpDiagnosticsEffects(
         {
+          updates: createMcpRuntimeTestsRealtimeTopic(),
           configuration: { read: () => ({}) },
           appHome: '/unused/native-mcp',
           execution: composeLocalMcpDiagnosticRunnerSelection({}),

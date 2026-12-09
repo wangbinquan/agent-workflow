@@ -18,10 +18,9 @@ import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import {
-  INTENT_SESSIONS_CHANNEL,
-  intentSessionsBroadcaster,
-} from '../src/platform/websocket/broadcaster'
-import { createIntentSessionWsPublisher } from '../src/modules/intent/infrastructure/intentSessionWsProjector'
+  createIntentSessionsRealtimeTopic,
+  createIntentSessionWsPublisher,
+} from '../src/modules/intent/infrastructure/intentSessionWsProjector'
 import type { IntentSessionEvent } from '../src/modules/intent/ports/intentSessionEvents'
 
 const SRC = resolve(import.meta.dir, '..', 'src', 'modules', 'intent')
@@ -41,13 +40,16 @@ const EVENTS: readonly IntentSessionEvent[] = [
 ]
 
 describe('RFC-355 T4b —— 会话事件投影', () => {
+  // RFC-668: the projection publishes on the topic it is handed (the application's, built once by bootstrap).
   test('五种事件逐字播到 intent-sessions 频道（字段一个不增不减）', () => {
+    const realtime = createIntentSessionsRealtimeTopic()
+    expect(realtime.key).toBe('intent-sessions')
     const seen: unknown[] = []
-    const unsubscribe = intentSessionsBroadcaster.subscribe(INTENT_SESSIONS_CHANNEL, (message) => {
+    const unsubscribe = realtime.subscribe(realtime.key, (message) => {
       seen.push(message)
     })
     try {
-      const publisher = createIntentSessionWsPublisher()
+      const publisher = createIntentSessionWsPublisher(realtime)
       for (const event of EVENTS) publisher.publish(event)
     } finally {
       unsubscribe()
@@ -56,12 +58,13 @@ describe('RFC-355 T4b —— 会话事件投影', () => {
   })
 
   test('退订之后不再收到（投影没有自己缓存订阅者）', () => {
+    const realtime = createIntentSessionsRealtimeTopic()
     const seen: unknown[] = []
-    const unsubscribe = intentSessionsBroadcaster.subscribe(INTENT_SESSIONS_CHANNEL, (message) => {
+    const unsubscribe = realtime.subscribe(realtime.key, (message) => {
       seen.push(message)
     })
     unsubscribe()
-    createIntentSessionWsPublisher().publish(EVENTS[0]!)
+    createIntentSessionWsPublisher(realtime).publish(EVENTS[0]!)
     expect(seen).toEqual([])
   })
 })

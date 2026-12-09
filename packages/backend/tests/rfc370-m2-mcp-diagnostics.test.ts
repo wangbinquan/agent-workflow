@@ -1,4 +1,5 @@
 import { createCrewStationMcpDiagnosticRunner } from '@/modules/task-execution/composition/crewstationMcpDiagnosticRunner'
+import { createMcpRuntimeTestsRealtimeTopic } from '@/modules/resource-catalog/composition'
 import { expect, test } from 'bun:test'
 import type { Mcp } from '@agent-workflow/shared'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
@@ -245,6 +246,7 @@ function fixture(protocol: 'opencode' | 'claude-code' = 'opencode') {
       },
     }),
     {
+      updates: createMcpRuntimeTestsRealtimeTopic(),
       configuration: { read: () => ({ defaultRuntime: 'hosted' }) },
       loadRuntime: async () => row,
       isRuntimeEligible: () => true,

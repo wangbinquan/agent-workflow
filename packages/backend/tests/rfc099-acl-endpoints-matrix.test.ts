@@ -45,12 +45,7 @@ import { createSession } from './helpers/auth/sessionStore'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { ACL_RESOURCE_TYPES } from '@agent-workflow/shared'
 import { allRouteMeta } from '../src/platform/http/routeRegistry'
-import {
-  WORKFLOWS_CHANNEL,
-  WORKGROUPS_CHANNEL,
-  workflowsBroadcaster,
-  workgroupsBroadcaster,
-} from '../src/platform/websocket/broadcaster'
+import type { RealtimeWebSocketTopics } from '../src/modules/runtime-management/composition'
 import {
   describeEachProviderHttpApplication,
   type ProviderHttpApplicationScope,
@@ -62,6 +57,8 @@ const DAEMON_TOKEN = 'a'.repeat(64)
 interface Harness {
   db: PersistenceDb
   app: Hono
+  /** RFC-668: the opened application's realtime topics (its ACL write points publish on them). */
+  topics: RealtimeWebSocketTopics
   alice: { id: string; token: string } // owner (ordinary account)
   /** RFC-304 — a department-layer owner, for resources an ordinary user cannot create. */
   dept: { id: string; token: string }
@@ -81,7 +78,8 @@ async function buildHarness(
   needsDept = false,
 ): Promise<Harness> {
   const db = scope.harness.db
-  const app = (await scope.open()).app
+  const opened = await scope.open()
+  const app = opened.app
   const mkUser = async (username: string, role: 'admin' | 'user' | 'manager') => {
     const u = await createUser(db, {
       username,
@@ -95,6 +93,7 @@ async function buildHarness(
   return {
     db,
     app,
+    topics: opened.realtimeTopics,
     alice: await mkUser('alice', 'user'),
     // RFC-304 — a DEPARTMENT-layer owner. A capability framework cannot be
     // owned by an ordinary user at all: creating one needs a system-domain
@@ -494,12 +493,12 @@ const ACL_UPDATE_BROADCASTS: Readonly<
   Record<string, { readonly channel: string; readonly frameType: string; readonly idKey: string }>
 > = {
   workflow: {
-    channel: WORKFLOWS_CHANNEL,
+    channel: 'workflows',
     frameType: 'workflow.acl.updated',
     idKey: 'workflowId',
   },
   workgroup: {
-    channel: WORKGROUPS_CHANNEL,
+    channel: 'workgroups',
     frameType: 'workgroup.acl.updated',
     idKey: 'workgroupId',
   },
@@ -653,11 +652,11 @@ describeEachProviderHttpApplication(
           const expectedBroadcast = ACL_UPDATE_BROADCASTS[rc.type]
           const frames: Array<{ channel: string; msg: Record<string, unknown> }> = []
           const stop = [
-            workflowsBroadcaster.subscribe(WORKFLOWS_CHANNEL, (msg) => {
-              frames.push({ channel: WORKFLOWS_CHANNEL, msg: msg as Record<string, unknown> })
+            h.topics.workflows.subscribe(h.topics.workflows.key, (msg) => {
+              frames.push({ channel: 'workflows', msg: msg as Record<string, unknown> })
             }),
-            workgroupsBroadcaster.subscribe(WORKGROUPS_CHANNEL, (msg) => {
-              frames.push({ channel: WORKGROUPS_CHANNEL, msg: msg as Record<string, unknown> })
+            h.topics.workgroups.subscribe(h.topics.workgroups.key, (msg) => {
+              frames.push({ channel: 'workgroups', msg: msg as Record<string, unknown> })
             }),
           ]
           try {

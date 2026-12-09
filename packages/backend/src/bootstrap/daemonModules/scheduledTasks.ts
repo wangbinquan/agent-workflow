@@ -17,6 +17,8 @@ export function composeDaemonScheduledTaskModules(input: {
   >[0]['validation']['assertAgentIntegrity']
   /** RFC-649: the application's WebSocket revalidation (a schedule ACL write wakes live sockets). */
   readonly revalidation: Pick<WebSocketRevalidation, 'revoked'>
+  /** RFC-668: the application's `/ws/scheduled-tasks` topic. */
+  readonly realtime: Parameters<typeof composeScheduledTaskRuntimeFor>[0]['realtime']
 }) {
   const resourceSnapshots = composeIntegrationTriggerSnapshots(
     { assertNotBuiltin },
@@ -35,6 +37,7 @@ export function composeDaemonScheduledTaskModules(input: {
       assertAgentIntegrity: input.assertAgentIntegrity,
     }),
     resourceAclChanged: () => input.revalidation.revoked('resource-acl-changed'),
+    realtime: input.realtime,
   })
   return Object.freeze({ resourceSnapshots, scheduledTaskRuntime })
 }

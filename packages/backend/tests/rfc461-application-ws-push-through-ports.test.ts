@@ -6,20 +6,14 @@ import type { TaskNodeOutputReads, TaskNodeRunReads } from '@/modules/task-execu
 //    application 层零取 `@/services/` 与 `@/ws/`（census AST）。
 // ② `taskAgentRun` 的三处 `node.status: running` 都经端口包的 `status`；生产的三个端口包构造处接的就是 infrastructure 的
 //    `broadcastNodeStatus`，它发出的消息与原来的字面量相同（同频道、`id: -1`）。
-// ③ memory 工作存储的 `events` 把两类消息原样发到原来的两个频道。
+// ③ memory 工作存储的 `events` 把两类消息原样发到原来的两个频道（RFC-668：应用交给它的那两个主题，键不变）。
 // ④ 端口包构造仍不读任何选项（native 兼容路径的「构造不做 IO」不变）。
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import type { MemoryDistillJobWsMessage, MemoryWsMessage } from '@agent-workflow/shared'
-import {
-  MEMORY_CHANNEL,
-  MEMORY_DISTILL_JOB_CHANNEL,
-  TASK_CHANNEL,
-  memoryBroadcaster,
-  memoryDistillJobBroadcaster,
-  taskBroadcaster,
-} from '@/platform/websocket/broadcaster'
+import { TASK_CHANNEL, taskBroadcaster } from '@/platform/websocket/broadcaster'
+import { memoryRealtimeOf } from './helpers/realtimeTopics'
 import { broadcastNodeStatus } from '@/modules/task-execution/infrastructure/nodeStatusEvents'
 import { bindNativeTaskAgentRunPurpose } from './helpers/nativeTaskAgentRun'
 import { selectLocalAgentMaterialDefinition } from '@/modules/runtime-management/composition/localAgentMaterial'
@@ -146,6 +140,11 @@ describe('RFC-461 —— agent 运行的 node.status 经端口包', () => {
 
 describe('RFC-461 —— memory 工作存储的 events 发到原来的频道', () => {
   test('候选记忆消息与蒸馏作业消息原样到达', () => {
+    const realtime = memoryRealtimeOf()
+    expect([realtime.memories.key, realtime.distillJobs.key]).toEqual([
+      'memories',
+      'memory-distill-jobs',
+    ])
     const store = new DrizzleMemoryDistillWorkStore(
       {} as PersistenceDb,
       {} as ClarifyAnswerQueries,
@@ -153,14 +152,17 @@ describe('RFC-461 —— memory 工作存储的 events 发到原来的频道', (
       {} as TaskNodeRunReads,
       {} as TaskNodeOutputReads,
       taskKnowledgeQueriesFor({} as PersistenceDb),
+      realtime,
       () => {
         throw new Error('the session sink is not used here')
       },
     )
     const memories: MemoryWsMessage[] = []
     const jobs: MemoryDistillJobWsMessage[] = []
-    const offMemories = memoryBroadcaster.subscribe(MEMORY_CHANNEL, (msg) => memories.push(msg))
-    const offJobs = memoryDistillJobBroadcaster.subscribe(MEMORY_DISTILL_JOB_CHANNEL, (msg) =>
+    const offMemories = realtime.memories.subscribe(realtime.memories.key, (msg) =>
+      memories.push(msg),
+    )
+    const offJobs = realtime.distillJobs.subscribe(realtime.distillJobs.key, (msg) =>
       jobs.push(msg),
     )
     const memory: MemoryWsMessage = { type: 'memory.deleted', memoryId: 'rfc461-memory' }

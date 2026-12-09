@@ -63,6 +63,12 @@ import { workflowCatalogFor } from '../workflowCatalog'
 import { QUIET_ACL_CHANGE_NOTICE } from '../webSocketRevalidation'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 import { composeResourceAclContributions } from '@/bootstrap/resourceAclContributions'
+import {
+  createWorkflowsRealtimeTopic,
+  createWorkgroupsRealtimeTopic,
+  type WorkflowsRealtimeTopic,
+  type WorkgroupsRealtimeTopic,
+} from '@/modules/resource-catalog/composition'
 
 /** 旧函数里 owner 为空的行在这里的 owner。 */
 export const FIXTURE_OWNER = 'fixture-owner'
@@ -155,7 +161,11 @@ function agentRepositoryFor(db: PersistenceDb) {
   })
 }
 
-function workflowRepositoryFor(db: PersistenceDb, id?: string) {
+function workflowRepositoryFor(
+  db: PersistenceDb,
+  id?: string,
+  realtime: WorkflowsRealtimeTopic = createWorkflowsRealtimeTopic(),
+) {
   const resourceCatalog = composeResourceCatalogFor({
     aclContributions: composeResourceAclContributions(),
     accounts: createAccountDirectoryReads,
@@ -167,14 +177,18 @@ function workflowRepositoryFor(db: PersistenceDb, id?: string) {
       taskReferences: composeSubjectTaskReferencePort,
       scheduleReferences: createScheduledTaskReferenceFacts,
       authorization: resourceCatalog.authorization,
-      events: workflowBroadcastEvents(),
+      events: workflowBroadcastEvents(realtime),
     }),
     ...(id === undefined ? {} : { id: () => id }),
   })
 }
 
-function workgroupCatalogFor(db: PersistenceDb) {
+function workgroupCatalogFor(
+  db: PersistenceDb,
+  realtime: WorkgroupsRealtimeTopic = createWorkgroupsRealtimeTopic(),
+) {
   return composeWorkgroupCatalog({
+    realtime,
     accounts: createAccountDirectoryReads,
     aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
     db,
@@ -362,6 +376,8 @@ export async function createWorkflow(
     readonly id?: string
     readonly actor?: Actor | null
     readonly beforeWriteTransaction?: () => void | Promise<void>
+    /** RFC-668: the topic the created frame goes to (a case that observes it passes its own). */
+    readonly realtime?: WorkflowsRealtimeTopic
   } = {},
 ): Promise<WorkflowDetail> {
   const parsed = CreateWorkflowSchema.safeParse(input)
@@ -380,7 +396,7 @@ export async function createWorkflow(
       ),
     )
   } else {
-    await workflowRepositoryFor(db, id).create(
+    await workflowRepositoryFor(db, id, opts.realtime).create(
       authorityOf(opts.actor ?? adminActor(ownerUserId)),
       parsed.data,
     )
@@ -395,7 +411,11 @@ export async function updateWorkflow(
   id: string,
   input: UpdateWorkflow,
   principal: ResourceWritePrincipal,
-  opts?: { readonly beforeWriteTransaction?: () => void | Promise<void> },
+  opts?: {
+    readonly beforeWriteTransaction?: () => void | Promise<void>
+    /** RFC-668: the topic the updated frame goes to (a case that observes it passes its own). */
+    readonly realtime?: WorkflowsRealtimeTopic
+  },
 ): Promise<SaveWorkflowReceipt> {
   await opts?.beforeWriteTransaction?.()
   // 旧「系统」写入者不做可见性与编辑权判定，但内建 workflow 照样只读：admin 身份走同一条操作即是这一语义。
@@ -403,7 +423,7 @@ export async function updateWorkflow(
     principal.kind === 'actor'
       ? principal.actor
       : adminActor((await getWorkflow(db, id))?.ownerUserId ?? FIXTURE_OWNER)
-  return await workflowCatalogFor(db).operations.update.invoke(authorityOf(actor), {
+  return await workflowCatalogFor(db, opts?.realtime).operations.update.invoke(authorityOf(actor), {
     id,
     submission: jsonBody(input),
   })
@@ -430,11 +450,13 @@ export async function createWorkgroup(
     readonly ownerUserId?: string
     readonly actor?: Actor | null
     readonly beforeWriteTransaction?: () => void | Promise<void>
+    /** RFC-668: the topic the created frame goes to (a case that observes it passes its own). */
+    readonly realtime?: WorkgroupsRealtimeTopic
   } = {},
 ): Promise<WorkgroupDetail> {
   const ownerUserId = opts.ownerUserId ?? opts.actor?.user.id ?? FIXTURE_OWNER
   await opts.beforeWriteTransaction?.()
-  return await workgroupCatalogFor(db).operations.create.invoke(
+  return await workgroupCatalogFor(db, opts.realtime).operations.create.invoke(
     authorityOf(opts.actor ?? adminActor(ownerUserId)),
     input,
   )
@@ -445,7 +467,11 @@ export async function saveWorkgroup(
   id: string,
   input: UpdateWorkgroup,
   principal: ResourceWritePrincipal,
-  opts?: { readonly beforeWriteTransaction?: () => void | Promise<void> },
+  opts?: {
+    readonly beforeWriteTransaction?: () => void | Promise<void>
+    /** RFC-668: the topic the updated frame goes to (a case that observes it passes its own). */
+    readonly realtime?: WorkgroupsRealtimeTopic
+  },
 ): Promise<SaveWorkgroupReceipt> {
   await opts?.beforeWriteTransaction?.()
   // 旧「系统」写入者不做可见性与编辑权判定；admin 身份走同一条操作（含提交后的 WS 广播）。
@@ -453,10 +479,13 @@ export async function saveWorkgroup(
     principal.kind === 'actor'
       ? principal.actor
       : adminActor((await getWorkgroupById(db, id))?.ownerUserId ?? FIXTURE_OWNER)
-  return await workgroupCatalogFor(db).operations.update.invoke(authorityOf(actor), {
-    id,
-    update: input,
-  })
+  return await workgroupCatalogFor(db, opts?.realtime).operations.update.invoke(
+    authorityOf(actor),
+    {
+      id,
+      update: input,
+    },
+  )
 }
 
 export async function copyWorkgroup(

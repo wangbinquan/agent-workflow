@@ -17,12 +17,7 @@ import type {
   MemoryDistillSessionSinkInput,
   MemoryDistillWorkStore,
 } from '../application/ports/distillWorkStore'
-import {
-  MEMORY_CHANNEL,
-  MEMORY_DISTILL_JOB_CHANNEL,
-  memoryBroadcaster,
-  memoryDistillJobBroadcaster,
-} from '@/platform/websocket/broadcaster'
+import type { MemoryRealtimeTopics } from './realtimeTopics'
 import type { SystemAgentEventSinkV1 } from '../application/ports/distillWorkStore'
 import { createMemoryDistillSessionEventSink } from './memoryDistillSessionEventSink'
 import { listMemoryDistillJobs } from './memoryDistillReadStore'
@@ -34,12 +29,8 @@ export type MemoryDistillTaskKnowledge = Pick<
 >
 
 export class DrizzleMemoryDistillWorkStore implements MemoryDistillWorkStore {
-  /** RFC-461: the distill work's WS notifications, moved here verbatim from the application layer. */
-  readonly events: MemoryDistillEvents = {
-    memory: (message) => memoryBroadcaster.broadcast(MEMORY_CHANNEL, message),
-    distillJob: (message) =>
-      memoryDistillJobBroadcaster.broadcast(MEMORY_DISTILL_JOB_CHANNEL, message),
-  }
+  /** RFC-461: the distill work's WS notifications; RFC-668: on the application's two memory topics. */
+  readonly events: MemoryDistillEvents
   private readonly sinkFactory: (input: MemoryDistillSessionSinkInput) => SystemAgentEventSinkV1
 
   constructor(
@@ -52,6 +43,8 @@ export class DrizzleMemoryDistillWorkStore implements MemoryDistillWorkStore {
     private readonly taskNodeOutputs: TaskNodeOutputReads,
     /** RFC-565: Task Execution's knowledge read (distillation scope, sources and event bodies), built the same way. */
     private readonly taskKnowledge: MemoryDistillTaskKnowledge,
+    /** RFC-668: the application's `/ws/memories` and `/ws/memory-distill-jobs` topics. */
+    realtime: MemoryRealtimeTopics,
     /**
      * RFC-367 test seam; production omits it and gets the real
      * `memory_distill_events` writer. (It replaces the old `capture` argument,
@@ -60,6 +53,10 @@ export class DrizzleMemoryDistillWorkStore implements MemoryDistillWorkStore {
     sinkFactory?: (input: MemoryDistillSessionSinkInput) => SystemAgentEventSinkV1,
   ) {
     this.sinkFactory = sinkFactory ?? createMemoryDistillSessionEventSink(db)
+    this.events = {
+      memory: (message) => realtime.memories.publish(message),
+      distillJob: (message) => realtime.distillJobs.publish(message),
+    }
   }
 
   async findTaskScope(taskId: string) {

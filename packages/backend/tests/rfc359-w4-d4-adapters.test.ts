@@ -24,15 +24,11 @@ import type {
 import {
   composeMemoryCatalogOperations,
   composeSkillMemoryFusionParticipantFactory,
+  createMemoriesRealtimeTopic,
   type MemoryCatalogTestHooks,
 } from '@/modules/memory/composition'
 import type { MemoryScopeAuthority } from '@/modules/memory/public/queries'
 import { composeResourceScopeAccessParticipant } from '@/modules/resource-catalog/composition/resourceScopeAuthorization'
-import {
-  MEMORY_CHANNEL,
-  memoryBroadcaster,
-  resetBroadcastersForTests,
-} from '@/platform/websocket/broadcaster'
 import { describeEachProvider } from './helpers/eachProvider'
 import { createAccountDirectoryReads } from '@/modules/identity-access/infrastructure/accountDirectoryReads'
 
@@ -145,9 +141,12 @@ function commandContexts() {
   return { contexts, contextFor }
 }
 
+// RFC-668: the catalogs below publish on the topic they are handed; each case starts with a fresh one.
+let memories = createMemoriesRealtimeTopic()
+
 function captureBroadcasts(): { readonly messages: MemoryWsMessage[]; stop(): void } {
   const messages: MemoryWsMessage[] = []
-  const stop = memoryBroadcaster.subscribe(MEMORY_CHANNEL, (message) => {
+  const stop = memories.subscribe(memories.key, (message) => {
     messages.push(message)
   })
   return { messages, stop }
@@ -173,6 +172,7 @@ describeEachProvider('RFC-359 W4-D4 —— memory 目录与 participants', (harn
   const catalogOf = (testHooks?: MemoryCatalogTestHooks) => {
     const { contexts, contextFor } = commandContexts()
     const catalog = composeMemoryCatalogOperations({
+      realtime: memories,
       accounts: createAccountDirectoryReads,
       db: harness.db,
       contexts,
@@ -184,7 +184,7 @@ describeEachProvider('RFC-359 W4-D4 —— memory 目录与 participants', (harn
   }
 
   test('目录：创建 / 搜索 / 晋升与替代链 / 编辑 OCC / 归档 / 删除 / WS', async () => {
-    resetBroadcastersForTests()
+    memories = createMemoriesRealtimeTopic()
     const { catalog } = catalogOf()
     const capture = captureBroadcasts()
     const first = await catalog.commands.createManual({
@@ -361,7 +361,7 @@ describeEachProvider('RFC-359 W4-D4 —— memory 目录与 participants', (harn
   })
 
   test('scope 迁移：两个 participant 与 OCC 收在一个事务里，测试缝下的写入回滚', async () => {
-    resetBroadcastersForTests()
+    memories = createMemoriesRealtimeTopic()
     const db = harness.db
     const owner = await seedUser(db)
     const stranger = await seedUser(db)

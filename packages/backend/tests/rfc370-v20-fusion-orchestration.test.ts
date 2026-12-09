@@ -14,6 +14,7 @@
 // approval versions the candidate through Resource Catalog, a re-run seeds
 // base + overlay, and every settled engine workspace is released.
 import { insertOne } from '@/platform/persistence/singleInsert'
+import { createMemoriesRealtimeTopic } from '@/modules/memory/composition'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { beforeEach, expect, test } from 'bun:test'
 import { and, eq } from 'drizzle-orm'
@@ -181,6 +182,7 @@ describeEachProvider(
         createWorkflowExecutionQueries,
         appHome,
         memories: composeMemoryCatalogOperations({
+          realtime: createMemoriesRealtimeTopic(),
           accounts: createAccountDirectoryReads,
           db,
           contexts: composeIdentityAccess(db, composeDisabledOwnerRuntimeTests()).contexts,

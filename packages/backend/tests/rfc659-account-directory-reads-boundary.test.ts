@@ -14,6 +14,7 @@
 //     users' grants excluded where the statement excluded them, reads inside the caller's transaction; and that the one
 //     join that became two statements (the reviewer configuration) gives the same reviewers.
 import { createForeignResourceGrantRows } from '@/modules/resource-catalog/composition/foreignResourceGrantRows'
+import { createMemoriesRealtimeTopic } from '@/modules/memory/composition'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, test } from 'bun:test'
@@ -829,6 +830,7 @@ describeEachProvider('RFC-659 — the owner reads do what the removed statements
     const inTransaction = await transactionHandleIsRoot(db)
     const spy = spyFactory()
     const catalog = composeMemoryCatalogOperations({
+      realtime: createMemoriesRealtimeTopic(),
       db,
       accounts: spy.factory,
       contexts,

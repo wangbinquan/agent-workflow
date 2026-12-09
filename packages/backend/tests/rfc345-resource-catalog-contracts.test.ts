@@ -2212,9 +2212,10 @@ describe('RFC-345 T1 resource-catalog contracts', () => {
       "export { mcpAclRuntimeTestLifecycle } from '../infrastructure/mcpRuntimeTestTransitions'",
     )
     expect(mcpComposition).toContain('runtime.reconcileDurableIntents()')
-    expect(workflowComposition).toContain('workflowsBroadcaster.broadcast')
+    // RFC-668: the ACL-updated frame goes to the application's topic the composition is handed.
+    expect(workflowComposition).toContain('input.realtime.publish({')
     expect(workflowComposition).toContain("type: 'workflow.acl.updated'")
-    expect(workgroupComposition).toContain('workgroupsBroadcaster.broadcast')
+    expect(workgroupComposition).toContain('input.realtime.publish({')
     expect(workgroupComposition).toContain("type: 'workgroup.acl.updated'")
   })
 

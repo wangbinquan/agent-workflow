@@ -102,7 +102,14 @@ export type ProviderHttpApplicationInput = Pick<DaemonApplicationInput, 'token' 
 
 export interface ProviderHttpApplication extends Pick<
   DaemonApplication,
-  'app' | 'core' | 'modules' | 'runtime' | 'operations' | 'lifecycleSteps' | 'webSocket'
+  | 'app'
+  | 'core'
+  | 'modules'
+  | 'runtime'
+  | 'operations'
+  | 'lifecycleSteps'
+  | 'webSocket'
+  | 'realtimeTopics'
 > {
   readonly appHome: string
   readonly secretBox: SecretBox
@@ -395,6 +402,8 @@ export async function createProviderHttpApplicationFromBinding(
       app: application.app,
       // RFC-649: the application's WebSocket adapter (its connection instance is what write points revalidate).
       webSocket: application.webSocket,
+      // RFC-668: the application's realtime topics (its publishers and its channel table share them).
+      realtimeTopics: application.realtimeTopics,
       appHome,
       secretBox,
       core,

@@ -77,10 +77,7 @@ import {
   isGraphPlan,
 } from '@/modules/development-automation/composition/graphDevelopment'
 import { composeGraphBuiltinResources } from '@/modules/development-automation/composition/graphBuiltinResources'
-import {
-  createBuiltinWorkflowCatalog,
-  mountAclEndpoints,
-} from '@/modules/resource-catalog/composition'
+import { mountAclEndpoints } from '@/modules/resource-catalog/composition'
 import { createCommittedHumanInputQueries } from '@/modules/collaboration/composition'
 import {
   createEmployeeExecutionArtifactQueries,
@@ -118,7 +115,10 @@ export interface DaemonDigitalEmployeeInput {
     Pick<DaemonProviderCore['identityAccess'], 'userDirectory' | 'directAuthority'>
   readonly resources: Pick<
     DaemonResourceCatalogModules,
-    'digitalEmployeeAgentTemplates' | 'resourceCatalog' | 'digitalEmployeeAcl'
+    | 'digitalEmployeeAgentTemplates'
+    | 'resourceCatalog'
+    | 'digitalEmployeeAcl'
+    | 'builtinWorkflowCatalog'
   >
   readonly repository: Pick<
     DaemonRepositoryCredentials,
@@ -207,7 +207,7 @@ export function composeDaemonDigitalEmployeeModules(input: DaemonDigitalEmployee
   })
   const graphPlatformTools = composeGraphBuiltinResources({
     agents: resources.digitalEmployeeAgentTemplates,
-    workflows: createBuiltinWorkflowCatalog(db),
+    workflows: resources.builtinWorkflowCatalog,
   })
   const platformTools: typeof legacyPlatformTools = {
     async load() {

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
+import { createMcpRuntimeTestsRealtimeTopic } from '@/modules/resource-catalog/composition'
 import type { McpRuntimeTestPersistence } from '@/modules/resource-catalog/application/mcps/runtimeTestPersistence'
 import {
   createLocalMcpDiagnosticsApplication as createMcpDiagnosticsApplication,
@@ -105,6 +106,7 @@ function fixture(overrides: Partial<McpRuntimeTestPersistence> = {}) {
   Object.assign(persistence, overrides)
   const deps: McpDiagnosticsApplicationInput = {
     persistence,
+    updates: createMcpRuntimeTestsRealtimeTopic(),
     leaseOperations: {
       claimNew: unexpected,
       preclaim: unexpected,

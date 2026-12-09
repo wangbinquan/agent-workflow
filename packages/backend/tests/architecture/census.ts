@@ -141,6 +141,8 @@ export const BOOTSTRAP_FILES = [
   'packages/backend/src/bootstrap/developmentReload.ts',
   'packages/backend/src/bootstrap/daemonProviderMigrationAdmission.ts',
   'packages/backend/src/bootstrap/daemonApplication.ts',
+  // RFC-668: the daemon application's realtime topics (each built once by its owner's factory).
+  'packages/backend/src/bootstrap/realtimeTopics.ts',
   'packages/backend/src/bootstrap/daemonHttpComposition.ts',
   'packages/backend/src/bootstrap/developmentPurposeRoot.ts',
   'packages/backend/src/bootstrap/daemonSession.ts',

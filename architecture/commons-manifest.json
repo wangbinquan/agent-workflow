@@ -618,7 +618,7 @@
     },
     {
       "auditedBy": "transport-platform",
-      "claimAudit": "Claims all channel-specific behaviour is data, with zero per-channel branches in the transport skeleton. Largely true and well built — WsChannelRegistry is a mapped type so a new channel cannot compile without declaring revalidation, and RFC-312 added `resync` as spec data rather than a `kind==='presence'` branch. The two leaks the 2026-08-23 audit found are closed by RFC-650: token admission is the per-channel `tokenAccess` declaration (no per-channel Set in the server), and presence's release is the channel-agnostic single-release `lease` on the connection data. RFC-650 also moved the concrete table into runtime-management (the owner of realtime channel authorization); platform keeps the machinery and the channel vocabulary.",
+      "claimAudit": "Claims all channel-specific behaviour is data, with zero per-channel branches in the transport skeleton. Largely true and well built — WsChannelRegistry is a mapped type so a new channel cannot compile without declaring revalidation, and RFC-312 added `resync` as spec data rather than a `kind==='presence'` branch. The two leaks the 2026-08-23 audit found are closed by RFC-650: token admission is the per-channel `tokenAccess` declaration (no per-channel Set in the server), and presence's release is the channel-agnostic single-release `lease` on the connection data. RFC-650 also moved the concrete table into runtime-management (the owner of realtime channel authorization). RFC-668 (RFC-294 S18 step 1) moved eleven channels' keys, delivery-context types and instances to their owners: platform keeps the machinery (`RealtimeTopic` / `RealtimeTopicFamily` and the registry, whose per-kind name and wire-message maps go generic in S18 step 2) plus the task and tasks-list singletons (step 2), and the composition root builds the topics once per daemon application (`bootstrap/realtimeTopics.ts`).",
       "core": true,
       "files": [
         "packages/backend/src/platform/websocket/registry.ts",
@@ -628,7 +628,7 @@
       "id": "ws-channel-registry",
       "layer": "inbound",
       "owner": "platform",
-      "singleSourceOf": "Mapped-type-exhaustive Record<WsChannelKind, ChannelSpec> holding path regex, parse, hello name, broadcaster key, tokenAccess, upgradeGate/frameGate/shortCircuitPermission/onOpenExtra/resync and the required ChannelRevalidation matrix (machinery in platform/websocket, the table in runtime-management infrastructure).",
+      "singleSourceOf": "Mapped-type-exhaustive Record<WsChannelKind, ChannelSpec> holding path regex, parse, hello name, the channel's topic and its key (channelKeyOf), tokenAccess, upgradeGate/frameGate/shortCircuitPermission/onOpenExtra/resync and the required ChannelRevalidation matrix (machinery in platform/websocket, the table in runtime-management infrastructure).",
       "title": "WS channel registry (WS_CHANNELS)"
     },
     {

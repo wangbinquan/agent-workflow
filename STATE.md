@@ -7,6 +7,17 @@
   读模型登记在第 12 批前设计；顺序改为 RFC-660 之后先做 W9-C；§1.2 加对账分隔行、按其计数；W9-D 补终态；环境性红格登记 `docs/audit-backlog.md`、归属请用户指定。
 - **下一次对账**：不晚于 2026-12-20，或 §1.2 分隔行之后关闭满 20 个后继。
 
+## 2026-12-08 RFC-668 S18 第一步（In Progress；`design/RFC-668-realtime-topics-owner-instances/`）
+
+- **调研**（只读 subagent）：`platform/websocket/broadcaster.ts` 声明 13 个业务频道键、11 个业务类型、13 个模块级单例与 `resetBroadcastersForTests`（生产 26 个文件、用例 136 个文件取它）；
+  `platform/mcp/tools.ts` 1,923 行 54 个工具、`operationBindings.ts` 107 个操作 id，操作目录靠加载期副作用填。S18 拆四步：本 RFC（除 task / tasks-list 外 11 个频道）、第二步（task /
+  tasks-list 与删单例 / reset）、第三步（MCP 由 owner 贡献）、第四步（单例普查补洞，只改测试）。退出门“platform 不导出 reset 钩子”与 platform 其余 9 个登记的注册表 / 例外相撞，订正为只针对
+  `platform/{mcp,websocket}`。
+- **设计门**（design §5）：通过、无阻断；按 124 个文件的模拟定稿：platform 不能取模块的类型，registry 的投递上下文改为表的类型参数、`frameGate` 改为方法签名；
+  observation 的 owner 是 runtime-management（run-observability 会成环）；跨 context 消费的三个上下文类型进 resource-catalog `public/types`。应修四条全部采纳。
+- **集中验证**（design §6）：后端全量 3,325 个文件 27,997 例全过；静态检查与 depcheck 通过；新守卫两个引擎 11 例过。
+- **实现门**（design §7）：通过；应修一条（守卫 ③ 的 repo-import 与 presence 改经真实发布方，两个漏网的变异现在都红）与小项已改。等 exact SHA 的 CI。
+
 ## 2026-12-08 RFC-667 S17 第十一批（Done；`f878be7b`；`design/RFC-667-acl-roster-owner-contributions-batch11/`）
 - **CI**：exact SHA 主 CI run 48211478229 全绿（第 1 次尝试，29 个作业通过、3 个按范围跳过）。RFC-667 Done；S17 第十一批完成。
 

@@ -1,4 +1,5 @@
 import { createScheduledTaskReferenceFacts } from '@/modules/integration/composition/scheduledTaskReferenceFacts'
+import { createWorkflowsRealtimeTopic } from '@/modules/resource-catalog/composition'
 import { composeSubjectTaskReferencePort } from '@/modules/task-execution/composition'
 import { agentFixture, patchAgentFixture, readAgentFixtures } from './helpers/model'
 import { insertOne } from '@/platform/persistence/singleInsert'
@@ -56,6 +57,7 @@ describeEachProvider('RFC-359 W12 complete classic catalog composition', (harnes
       { ...actor, userId: owner },
     )
     const catalog = composeClassicCatalogs({
+      workflowsRealtime: createWorkflowsRealtimeTopic(),
       accounts: createAccountDirectoryReads,
       aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
       ...standaloneSkillCatalogContent({ appHome: home }),
@@ -173,6 +175,7 @@ describeEachProvider('RFC-359 W12 complete classic catalog composition', (harnes
     })
     const compose = (appHome: string) =>
       composeClassicCatalogs({
+        workflowsRealtime: createWorkflowsRealtimeTopic(),
         accounts: createAccountDirectoryReads,
         aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
         ...standaloneSkillCatalogContent({ appHome: appHome }),

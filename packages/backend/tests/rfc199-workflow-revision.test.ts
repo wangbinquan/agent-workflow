@@ -42,11 +42,7 @@ import {
 } from '../src/modules/resource-catalog/infrastructure/legacy/workflow'
 import { DomainError } from '../src/platform/errors/domainErrors'
 import { describeEachProvider } from './helpers/eachProvider'
-import {
-  resetBroadcastersForTests,
-  WORKFLOWS_CHANNEL,
-  workflowsBroadcaster,
-} from '../src/platform/websocket/broadcaster'
+import { createWorkflowsRealtimeTopic } from '../src/modules/resource-catalog/composition'
 import {
   createWorkflow,
   updateWorkflow,
@@ -85,6 +81,10 @@ function snapshot(
   return { ...workflowDraftSnapshotOf(workflow), ...patch }
 }
 
+// RFC-668: the catalogs these fixtures compose publish on the topic they are handed; a case that observes frames starts
+// with a fresh one.
+let workflows = createWorkflowsRealtimeTopic()
+
 function save(
   db: PersistenceDb,
   workflow: WorkflowDetail,
@@ -104,6 +104,7 @@ function save(
       snapshot: next,
     },
     opts.principal ?? SYSTEM,
+    { realtime: workflows },
   )
 }
 
@@ -175,7 +176,7 @@ describeEachProvider('RFC-199 workflow revision fencing', (harness) => {
     })
 
     test('logical no-op and stale exact retry do not bump or broadcast', async () => {
-      resetBroadcastersForTests()
+      workflows = createWorkflowsRealtimeTopic()
       const db = harness.db
       const workflow = await createWorkflow(db, {
         name: 'retry-reconcile',
@@ -183,9 +184,7 @@ describeEachProvider('RFC-199 workflow revision fencing', (harness) => {
         definition: EMPTY_DEFINITION,
       })
       const frames: WorkflowsWsMessage[] = []
-      const unsubscribe = workflowsBroadcaster.subscribe(WORKFLOWS_CHANNEL, (frame) =>
-        frames.push(frame),
-      )
+      const unsubscribe = workflows.subscribe(workflows.key, (frame) => frames.push(frame))
 
       const noOp = await save(db, workflow, snapshot(workflow))
       expect(noOp.outcome).toBe('already-current')
@@ -212,7 +211,7 @@ describeEachProvider('RFC-199 workflow revision fencing', (harness) => {
     })
 
     test('same logical snapshot heals legacy/noncanonical storage exactly once', async () => {
-      resetBroadcastersForTests()
+      workflows = createWorkflowsRealtimeTopic()
       const db = harness.db
       const id = ulid()
       const legacy: WorkflowDefinition = {
@@ -232,9 +231,7 @@ describeEachProvider('RFC-199 workflow revision fencing', (harness) => {
       if (visible === null) throw new Error('legacy workflow missing')
 
       const frames: WorkflowsWsMessage[] = []
-      const unsubscribe = workflowsBroadcaster.subscribe(WORKFLOWS_CHANNEL, (frame) =>
-        frames.push(frame),
-      )
+      const unsubscribe = workflows.subscribe(workflows.key, (frame) => frames.push(frame))
       const healed = await save(db, visible, snapshot(visible))
       expect(healed.outcome).toBe('committed')
       expect(healed.revision.version).toBe(2)
@@ -394,13 +391,13 @@ describeEachProvider('RFC-199 workflow revision fencing', (harness) => {
     const fence = () => ({ expectedVersion: 1, clientMutationId: ulid() })
 
     await patchWorkflowFixture(db, { id: workflow.id }, { visibility: 'private' })
-    await expect(deleteWorkflow(db, workflow.id, fence(), bob)).rejects.toMatchObject({
+    await expect(deleteWorkflow(db, workflow.id, fence(), bob, workflows)).rejects.toMatchObject({
       code: 'workflow-not-found',
       category: 'not-found',
     })
 
     await patchWorkflowFixture(db, { id: workflow.id }, { visibility: 'public' })
-    await expect(deleteWorkflow(db, workflow.id, fence(), bob)).rejects.toMatchObject({
+    await expect(deleteWorkflow(db, workflow.id, fence(), bob, workflows)).rejects.toMatchObject({
       // 删除是**治理写**：RFC-324 的可编辑档也不覆盖它，只有 owner（与 bypass）能删。
       code: 'resource-govern-owner-only',
       category: 'forbidden',
@@ -409,21 +406,23 @@ describeEachProvider('RFC-199 workflow revision fencing', (harness) => {
     // Simulate an owner transfer after an earlier route/detail read: the old
     // owner remains visible but must fail the service's current-row owner gate.
     await patchWorkflowFixture(db, { id: workflow.id }, { ownerUserId: 'bob' })
-    await expect(deleteWorkflow(db, workflow.id, fence(), alice)).rejects.toMatchObject({
+    await expect(deleteWorkflow(db, workflow.id, fence(), alice, workflows)).rejects.toMatchObject({
       code: 'resource-govern-owner-only',
       category: 'forbidden',
     })
 
     await patchWorkflowFixture(db, { id: workflow.id }, { builtin: true })
-    await expect(deleteWorkflow(db, workflow.id, fence(), SYSTEM)).rejects.toMatchObject({
-      code: 'builtin-readonly',
-      category: 'forbidden',
-    })
+    await expect(deleteWorkflow(db, workflow.id, fence(), SYSTEM, workflows)).rejects.toMatchObject(
+      {
+        code: 'builtin-readonly',
+        category: 'forbidden',
+      },
+    )
     expect((await getWorkflow(db, workflow.id))?.version).toBe(1)
   })
 
   test('delete is version-fenced, reference-checked, and broadcasts the winning fence', async () => {
-    resetBroadcastersForTests()
+    workflows = createWorkflowsRealtimeTopic()
     const db = harness.db
     const alice = actorPrincipal('alice')
     const { users } = tablesOf(db)
@@ -453,12 +452,16 @@ describeEachProvider('RFC-199 workflow revision fencing', (harness) => {
     )
     const committed = await save(db, workflow, snapshot(workflow, { description: 'v2' }))
     const frames: WorkflowsWsMessage[] = []
-    const unsubscribe = workflowsBroadcaster.subscribe(WORKFLOWS_CHANNEL, (frame) =>
-      frames.push(frame),
-    )
+    const unsubscribe = workflows.subscribe(workflows.key, (frame) => frames.push(frame))
 
     await expect(
-      deleteWorkflow(db, workflow.id, { expectedVersion: 1, clientMutationId: ulid() }, alice),
+      deleteWorkflow(
+        db,
+        workflow.id,
+        { expectedVersion: 1, clientMutationId: ulid() },
+        alice,
+        workflows,
+      ),
     ).rejects.toMatchObject({ code: 'resource-operation-stale', category: 'conflict' })
     expect(await getWorkflow(db, workflow.id)).not.toBeNull()
 
@@ -483,6 +486,7 @@ describeEachProvider('RFC-199 workflow revision fencing', (harness) => {
         workflow.id,
         { expectedVersion: committed.revision.version, clientMutationId: ulid() },
         alice,
+        workflows,
       )
       throw new Error('expected workflow-in-use')
     } catch (error) {
@@ -505,6 +509,7 @@ describeEachProvider('RFC-199 workflow revision fencing', (harness) => {
       workflow.id,
       { expectedVersion: committed.revision.version, clientMutationId: mutationId },
       alice,
+      workflows,
     )
     expect(await getWorkflow(db, workflow.id)).toBeNull()
     // 软链实证：终态任务行存活、workflow_id 悬空指向已删 workflow。

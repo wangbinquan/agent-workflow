@@ -3,10 +3,12 @@
 // RFC-612 (RFC-294 S10 remainder): moved unchanged from `composition/` — it implements the `CachedRepositoryOperations` port
 // (a remote registration refreshes through the mirrors, the local mirror cache fetches the clone), so it is infrastructure.
 
+import type { RepoImportWsMessage } from '@agent-workflow/shared'
 import type { SecretBox } from '@/platform/contracts/secretBox'
 import type { CachedRepositoryOperations } from '../application/ports/cachedRepositoryOperations'
 import type { RepositoryMirrors } from '../application/ports/repositoryMirrors'
 import type { RepositoryWorkspaceStore } from '../ports/repositoryWorkspaceStore'
+import type { RepoImportRealtimeTopic } from './realtimeTopics'
 import {
   getBatchSnapshot,
   retryBatchRow,
@@ -36,6 +38,8 @@ export function composeCachedRepositoryOperations(input: {
   readonly configuration: CachedRepositorySettings
   /** RFC-548: the daemon's one set of batch imports (the realtime owner lookup and the GC ticker read the same one). */
   readonly batchImports: RepositoryBatchImports
+  /** RFC-668: the application's `/ws/repo-imports/:batchId` topic (a batch's progress frames). */
+  readonly realtime: RepoImportRealtimeTopic
   readonly appHome?: string | undefined
   readonly secretBox?: SecretBox | undefined
 }): CachedRepositoryOperations {
@@ -43,6 +47,7 @@ export function composeCachedRepositoryOperations(input: {
   const mirrors = input.mirrors.registration
   const registration =
     mirrors.kind === 'remote' ? { register: (url: string) => mirrors.register(url) } : {}
+  const emit = (batchId: string, msg: RepoImportWsMessage) => input.realtime.publish(batchId, msg)
   const local = {
     store,
     ...(input.appHome === undefined ? {} : { appHome: input.appHome }),
@@ -71,6 +76,7 @@ export function composeCachedRepositoryOperations(input: {
         batchImports,
         {
           ...local,
+          emit,
           ...(cfg.repoBatchImportConcurrency === undefined
             ? {}
             : { concurrency: cfg.repoBatchImportConcurrency }),
@@ -89,7 +95,7 @@ export function composeCachedRepositoryOperations(input: {
     retryBatchRow: (batchId, rowId, request) =>
       retryBatchRow(
         batchImports,
-        { ...local, ...registration },
+        { ...local, emit, ...registration },
         batchId,
         rowId,
         request.url === undefined ? {} : { url: request.url },

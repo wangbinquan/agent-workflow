@@ -11,7 +11,7 @@ import type { WebSocketAuthenticationParticipant } from '@/modules/identity-acce
 import { buildWebSocketAdapter } from '@/platform/websocket/server'
 import { createWebSocketConnections, WS_CLOSE_AUTH_REVOKED } from '@/platform/websocket/connections'
 import type { WsConnectionData } from '@/platform/websocket/registry'
-import { PRESENCE_CHANNEL, presenceBroadcaster } from '@/platform/websocket/broadcaster'
+import { testRealtimeTopics } from './helpers/realtimeTopics'
 import { createLogger } from '@/platform/logging/logger'
 import { mintOpaqueIdentity } from '@/platform/contracts/opaqueIdentity'
 import { describeEachProvider } from './helpers/eachProvider'
@@ -74,12 +74,18 @@ describeEachProvider('RFC-370 selected WebSocket identity adapter', (harness) =>
     })
     const log = createLogger('rfc370-ws-fixture')
     const connections = createWebSocketConnections({ log })
+    // RFC-668: the table subscribes on these topics; the case publishes presence on the same set.
+    const topics = testRealtimeTopics()
     const adapter = buildWebSocketAdapter({
       credentials,
-      channels: testChannelTable(realtime.channels, {
-        connections: identityAccess.presenceConnections,
-        query: identityAccess.presenceQuery,
-      }),
+      channels: testChannelTable(
+        realtime.channels,
+        {
+          connections: identityAccess.presenceConnections,
+          query: identityAccess.presenceQuery,
+        },
+        topics,
+      ),
       accountFence: identityAccess.accountFence,
       connections,
     })
@@ -141,7 +147,7 @@ describeEachProvider('RFC-370 selected WebSocket identity adapter', (harness) =>
 
       const beforeExpiry = first.sent.length
       expiresAt = Date.now() - 1
-      presenceBroadcaster.broadcast(PRESENCE_CHANNEL, {
+      topics.presence.publish({
         type: 'presence.changed',
         changes: [{ userId: 'ws-adapter-user', online: true }],
       })

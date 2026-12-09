@@ -1,4 +1,5 @@
 import { composeRepositoryScopeAuthorization } from '@/modules/source-control/composition'
+import { memoryRealtimeOf } from './helpers/realtimeTopics'
 import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
 import { createNodeRunQueries, createNodeOutputQueries } from '@/modules/task-execution/composition'
 import {
@@ -109,6 +110,7 @@ describeEachProvider('RFC-359 W12 —— composition binding contracts', (harnes
       systemAgentBinding: memorySystemAgentBindingForTest(),
       runtimeProfiles: runtimeManagementDistillRuntimes(harness.db),
       distillPolicy: defaultDistillPolicy,
+      realtime: memoryRealtimeOf(),
       catalogBinding: {
         contexts: composeIdentityAccess(harness.db, composeDisabledOwnerRuntimeTests()).contexts,
         accounts: createAccountDirectoryReads,
@@ -160,6 +162,7 @@ describeEachProvider('RFC-359 W12 —— composition binding contracts', (harnes
       systemAgentBinding: memorySystemAgentBindingForTest(),
       runtimeProfiles: runtimeManagementDistillRuntimes(harness.db),
       distillPolicy: defaultDistillPolicy,
+      realtime: memoryRealtimeOf(),
     }
     const omitted = composeMemoryOperationsFor(options)
     const optionalInput: ComposeMemoryOperationsOptions = options

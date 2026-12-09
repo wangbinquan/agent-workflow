@@ -20,7 +20,7 @@ import { eq } from 'drizzle-orm'
 import type { DbClient } from '@/db/client'
 
 import { scheduledRowsReferencing } from '../../domain/scheduledTaskRefs'
-import { WORKFLOWS_CHANNEL, workflowsBroadcaster } from '@/platform/websocket/broadcaster'
+import type { WorkflowsRealtimeTopic } from '../realtimeTopics'
 import {
   WORKFLOW_NAME_INVALID_MESSAGE,
   assertCanonicalWorkflowAgentIds,
@@ -121,8 +121,11 @@ export function scheduledRowsReferencingWorkflow<
   })
 }
 
-export function broadcastWorkflowCreated(created: WorkflowDetail): void {
-  workflowsBroadcaster.broadcast(WORKFLOWS_CHANNEL, {
+export function broadcastWorkflowCreated(
+  realtime: WorkflowsRealtimeTopic,
+  created: WorkflowDetail,
+): void {
+  realtime.publish({
     type: 'workflow.created',
     workflowId: created.id,
     name: created.name,

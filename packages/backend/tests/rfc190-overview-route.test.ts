@@ -1,4 +1,5 @@
 import { createForeignResourceGrantRows } from '@/modules/resource-catalog/composition/foreignResourceGrantRows'
+import { createScheduledTasksRealtimeTopic } from '@/modules/integration/composition/scheduledTasks'
 import { composeRepositoryWorkspacePorts } from '@/bootstrap/repositoryWorkspacePorts'
 import { createDigitalEmployeeIntegrationTriggerParticipantIn } from '@/modules/digital-employee/composition'
 // RFC-395 II-pre：用户夹具改接生产 identity-access 运行时，保留原用例意图。
@@ -62,6 +63,7 @@ function unusedCapability(): never {
  */
 function buildOverview(db: PersistenceDb, actor: Actor, now?: () => number) {
   const scheduledTaskRuntime = composeScheduledTaskRuntimeFor({
+    realtime: createScheduledTasksRealtimeTopic(),
     accounts: createAccountDirectoryReads,
     grantRows: createForeignResourceGrantRows,
     db,

@@ -10,6 +10,7 @@
 // 且分页项的字段集与全量项**逐字相同**（游标用的 `createdAt` 只活在内部，绝不能漏上 wire）。
 
 import { agentFixture } from './helpers/model'
+import { createMemoriesRealtimeTopic } from '@/modules/memory/composition'
 import { insertOne } from '@/platform/persistence/singleInsert'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { expect, test } from 'bun:test'
@@ -36,6 +37,7 @@ function actorOfRole(role: 'admin' | 'user', id = `u_${role}`): Actor {
 
 function catalogOf(db: PersistenceDb): MemoryCatalogOperations {
   return composeMemoryCatalogOperations({
+    realtime: createMemoriesRealtimeTopic(),
     accounts: createAccountDirectoryReads,
     db,
     contexts: composeIdentityAccess(db, composeDisabledOwnerRuntimeTests()).contexts,

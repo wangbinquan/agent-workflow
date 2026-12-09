@@ -1,4 +1,5 @@
 import { createScheduledTaskReferenceFacts } from '@/modules/integration/composition/scheduledTaskReferenceFacts'
+import { createWorkflowsRealtimeTopic } from '@/modules/resource-catalog/composition'
 import { composeSubjectTaskReferencePort } from '@/modules/task-execution/composition'
 // RFC-370 H6: classic catalogs must use the selected immutable-version facts
 // and content adapters. The real workflow loader must not probe another root.
@@ -86,6 +87,7 @@ describeEachProvider('RFC-370 classic selected skill content', (harness) => {
 
   function compose(versionPresence?: SkillVersionPresenceQueries) {
     return composeClassicCatalogs({
+      workflowsRealtime: createWorkflowsRealtimeTopic(),
       accounts: createAccountDirectoryReads,
       aclChangeNotice: QUIET_ACL_CHANGE_NOTICE,
       taskReferences: composeSubjectTaskReferencePort,

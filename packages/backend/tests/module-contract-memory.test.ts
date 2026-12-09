@@ -2,6 +2,7 @@
 // These cases drive the composed catalog to prove bounded sparse-filter scans and
 // failure atomicity, rather than inferring either from the pagination helper alone.
 import { expect, test } from 'bun:test'
+import { createMemoriesRealtimeTopic } from '@/modules/memory/composition'
 import { buildActor } from './helpers/auth/actor'
 import { composeIdentityAccess } from '@/modules/identity-access/composition'
 import { composeMemoryCatalogOperations } from '@/modules/memory/composition'
@@ -19,6 +20,7 @@ import { composeDisabledOwnerRuntimeTests } from '@/modules/resource-catalog/com
 describeEachProvider('module contract — memory catalog', (harness) => {
   function catalog() {
     return composeMemoryCatalogOperations({
+      realtime: createMemoriesRealtimeTopic(),
       accounts: createAccountDirectoryReads,
       db: harness.db,
       contexts: composeIdentityAccess(harness.db, composeDisabledOwnerRuntimeTests()).contexts,
@@ -132,6 +134,7 @@ describeEachProvider('module contract — memory catalog', (harness) => {
     const before = await operations.queries.getById(memory.id)
     const failure = new Error('transaction failed after memory update')
     const failing = composeMemoryCatalogOperations({
+      realtime: createMemoriesRealtimeTopic(),
       accounts: createAccountDirectoryReads,
       db: harness.db,
       contexts: composeIdentityAccess(harness.db, composeDisabledOwnerRuntimeTests()).contexts,

@@ -1,4 +1,5 @@
 import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
+import { memoryRealtimeOf } from './helpers/realtimeTopics'
 import { createNodeOutputQueries } from '@/modules/task-execution/composition'
 import { encodeCanonicalRunSlot } from '@/modules/task-execution/domain/runSelection/slotKey'
 import { withTargetMintIdentity } from './helpers/rfc395Mint'
@@ -168,6 +169,7 @@ describeEachProvider('RFC-395 A3 oracle query costs', (harness) => {
       createNodeRunQueries(harness.db),
       createNodeOutputQueries(harness.db),
       taskKnowledgeQueriesFor(harness.db),
+      memoryRealtimeOf(),
     )
     const input = {
       taskId: 'query-a',

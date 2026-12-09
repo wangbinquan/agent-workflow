@@ -5,6 +5,7 @@ import {
   composeIntentApplyOperations,
   createIntentSessionWsPublisher,
   type IntentArtifactSelection,
+  type IntentSessionsRealtimeTopic,
 } from '@/modules/intent/composition/apply'
 import {
   composeIntentDumpAuxiliaryQueries,
@@ -78,6 +79,8 @@ export interface DaemonIntentInput {
       DaemonObservationModules['intentHttpSystemAgentBinding']['withFixture']
     >[0]
   }
+  /** RFC-668: the application's `/ws/intent-sessions` topic. */
+  readonly realtime: IntentSessionsRealtimeTopic
 }
 
 export function composeDaemonIntentModules(input: DaemonIntentInput) {
@@ -147,7 +150,7 @@ export function composeDaemonIntentModules(input: DaemonIntentInput) {
     configuration,
     platformInventory,
   })
-  const events = createIntentSessionWsPublisher()
+  const events = createIntentSessionWsPublisher(input.realtime)
   const dispatch: Omit<IntentDispatchDeps, 'configSnapshot'> = Object.freeze({
     persistence,
     events,

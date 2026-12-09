@@ -7,17 +7,27 @@
 // `collaboration/infrastructure/collaborationClarifyDraftEventPublisher.ts`）。
 //
 // wire 面逐字不变：频道键与 payload 字段与迁位前完全相同，前端一行不用改。
+//
+// RFC-668 (RFC-294 S18 step 1): the channel's key and topic type live here; the composition root builds the topic once
+// per daemon application (`bootstrap/realtimeTopics.ts`) and hands the same instance to this publisher and the table.
 
-import {
-  INTENT_SESSIONS_CHANNEL,
-  intentSessionsBroadcaster,
-} from '@/platform/websocket/broadcaster'
+import type { IntentSessionWsMessage } from '@agent-workflow/shared'
+import { RealtimeTopic } from '@/platform/websocket/broadcaster'
 import type { IntentSessionEvent, IntentSessionEventPublisher } from '../ports/intentSessionEvents'
 
-export function createIntentSessionWsPublisher(): IntentSessionEventPublisher {
+/** RFC-234. */
+export type IntentSessionsRealtimeTopic = RealtimeTopic<IntentSessionWsMessage>
+
+export function createIntentSessionsRealtimeTopic(): IntentSessionsRealtimeTopic {
+  return new RealtimeTopic('intent-sessions')
+}
+
+export function createIntentSessionWsPublisher(
+  realtime: IntentSessionsRealtimeTopic,
+): IntentSessionEventPublisher {
   return Object.freeze({
     publish(event: IntentSessionEvent): void {
-      intentSessionsBroadcaster.broadcast(INTENT_SESSIONS_CHANNEL, event)
+      realtime.publish(event)
     },
   })
 }

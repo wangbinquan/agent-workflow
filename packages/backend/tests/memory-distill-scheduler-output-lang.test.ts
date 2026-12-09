@@ -1,4 +1,5 @@
 import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
+import { memoryRealtimeOf } from './helpers/realtimeTopics'
 import { createNodeRunQueries, createNodeOutputQueries } from '@/modules/task-execution/composition'
 // RFC-050 — locks enqueueDistillJob's output-language plumbing.
 //
@@ -77,6 +78,7 @@ describeEachProvider('RFC-050 enqueueDistillJob — output language snapshot', (
         createNodeRunQueries(db),
         createNodeOutputQueries(db),
         taskKnowledgeQueriesFor(db),
+        memoryRealtimeOf(),
       ),
     }
   })

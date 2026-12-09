@@ -9,36 +9,16 @@
 import type { ServerWebSocket } from 'bun'
 import type { ObservationWsMessage, TasksListWsMessage } from '@agent-workflow/shared'
 import type { DirectRequestAuthority } from '@/modules/identity-access/public/participants'
+import type {
+  McpRuntimeTestBroadcastContext,
+  WorkflowsBroadcastContext,
+  WorkgroupsBroadcastContext,
+} from '@/modules/resource-catalog/public/types'
 import {
-  AUTHORITY_CHANNEL,
-  authorityBroadcaster,
-  MEMORY_CHANNEL,
-  MEMORY_DISTILL_JOB_CHANNEL,
-  INTENT_SESSIONS_CHANNEL,
-  intentSessionsBroadcaster,
-  MCP_RUNTIME_TESTS_CHANNEL,
-  OBSERVATION_CHANNEL,
-  PRESENCE_CHANNEL,
-  mcpRuntimeTestsBroadcaster,
-  observationBroadcaster,
-  presenceBroadcaster,
-  SCHEDULED_TASK_CHANNEL,
-  scheduledTaskBroadcaster,
-  REPO_IMPORT_CHANNEL,
   TASK_CHANNEL,
   TASKS_LIST_CHANNEL,
-  WORKGROUPS_CHANNEL,
-  WORKFLOWS_CHANNEL,
-  memoryBroadcaster,
-  memoryDistillJobBroadcaster,
-  repoImportsBroadcaster,
   taskBroadcaster,
   tasksListBroadcaster,
-  workgroupsBroadcaster,
-  workflowsBroadcaster,
-  type WorkgroupsBroadcastContext,
-  type WorkflowsBroadcastContext,
-  type ObservationBroadcastContext,
   type TasksListBroadcastContext,
 } from '@/platform/websocket/broadcaster'
 import {
@@ -52,9 +32,34 @@ import {
 import type { Actor } from '../application/ports/actor'
 import type { RealtimePresence } from '../application/ports/realtimePresence'
 import type { RealtimeChannelAccess } from '../public/participants'
+import type { ObservationBroadcastContext, RealtimeWebSocketTopics } from './realtimeTopics'
+
+/**
+ * RFC-668 — what each channel's frames carry beside them (never on the wire): the owners declare the types, the table
+ * states them per kind so its frame gates read them typed.
+ */
+interface RealtimeChannelContexts {
+  readonly authority: never
+  readonly task: never
+  readonly 'tasks-list': TasksListBroadcastContext
+  readonly workflows: WorkflowsBroadcastContext
+  readonly workgroups: WorkgroupsBroadcastContext
+  readonly 'repo-import': never
+  readonly memories: never
+  readonly 'memory-distill-jobs': never
+  readonly 'scheduled-tasks': never
+  readonly 'intent-sessions': never
+  readonly 'mcp-runtime-tests': McpRuntimeTestBroadcastContext
+  readonly presence: never
+  readonly observation: ObservationBroadcastContext
+}
 
 /** The table this context hands bootstrap: typed by identity-access's principal and opaque authority. */
-export type RealtimeWebSocketChannelTable = WsChannelTable<Actor, DirectRequestAuthority>
+export type RealtimeWebSocketChannelTable = WsChannelTable<
+  Actor,
+  DirectRequestAuthority,
+  RealtimeChannelContexts
+>
 type FrameGateCtx = PlatformFrameGateCtx<Actor, DirectRequestAuthority>
 type WsConnectionData = PlatformConnectionData<Actor, DirectRequestAuthority>
 
@@ -254,8 +259,10 @@ async function replayTaskEvents(
 export function buildRealtimeWebSocketChannels(input: {
   readonly channels: RealtimeChannelAccess
   readonly presence: RealtimePresence
+  /** RFC-668: the application's topics — the same instances its publishers publish on. */
+  readonly topics: RealtimeWebSocketTopics
 }): RealtimeWebSocketChannelTable {
-  const { channels, presence } = input
+  const { channels, presence, topics } = input
   return {
     authority: {
       kind: 'authority',
@@ -270,8 +277,8 @@ export function buildRealtimeWebSocketChannels(input: {
       pathRe: /^\/ws\/authority$/,
       samplePath: '/ws/authority',
       parse: () => ({ kind: 'authority' }),
-      broadcaster: authorityBroadcaster,
-      channelKeyOf: () => AUTHORITY_CHANNEL,
+      broadcaster: topics.authority,
+      channelKeyOf: () => topics.authority.key,
     },
     task: {
       kind: 'task',
@@ -377,8 +384,8 @@ export function buildRealtimeWebSocketChannels(input: {
       pathRe: /^\/ws\/workflows$/,
       samplePath: '/ws/workflows',
       parse: () => ({ kind: 'workflows' }),
-      broadcaster: workflowsBroadcaster,
-      channelKeyOf: () => WORKFLOWS_CHANNEL,
+      broadcaster: topics.workflows,
+      channelKeyOf: () => topics.workflows.key,
       shortCircuitPermission: 'resource-acl:bypass',
       // RFC-099 — per-frame ACL filter with a self-owned cache lifecycle (the
       // two special-cased types need OPPOSITE bust/read orderings, see header):
@@ -420,8 +427,8 @@ export function buildRealtimeWebSocketChannels(input: {
       pathRe: /^\/ws\/workgroups$/,
       samplePath: '/ws/workgroups',
       parse: () => ({ kind: 'workgroups' }),
-      broadcaster: workgroupsBroadcaster,
-      channelKeyOf: () => WORKGROUPS_CHANNEL,
+      broadcaster: topics.workgroups,
+      channelKeyOf: () => topics.workgroups.key,
       shortCircuitPermission: 'resource-acl:bypass',
       frameGate: async (ctx, msg, deliveryContext) => {
         if (msg.type === 'workgroup.acl.updated') {
@@ -464,8 +471,8 @@ export function buildRealtimeWebSocketChannels(input: {
       pathRe: /^\/ws\/repo-imports\/([^/?#]+)$/,
       samplePath: '/ws/repo-imports/B1',
       parse: (m) => ({ kind: 'repo-import', batchId: decodeURIComponent(m[1] ?? '') }),
-      broadcaster: repoImportsBroadcaster,
-      channelKeyOf: (p) => REPO_IMPORT_CHANNEL(p.batchId),
+      broadcaster: topics.repoImport,
+      channelKeyOf: (p) => topics.repoImport.keyOf(p.batchId),
       upgradeGate: async (actor, p) => {
         const owner = channels.repoImportOwnerUserId(p.batchId)
         if (owner !== null && (owner === actor.user.id || hasResourceAclBypass(actor))) return true
@@ -490,8 +497,8 @@ export function buildRealtimeWebSocketChannels(input: {
       pathRe: /^\/ws\/memories$/,
       samplePath: '/ws/memories',
       parse: () => ({ kind: 'memories' }),
-      broadcaster: memoryBroadcaster,
-      channelKeyOf: () => MEMORY_CHANNEL,
+      broadcaster: topics.memories,
+      channelKeyOf: () => topics.memories.key,
       shortCircuitPermission: 'resource-acl:bypass',
       // RFC-099 (D12) — per-variant scope-visibility contract:
       //   - 'memory.candidate.created' carries the scope inline.
@@ -539,8 +546,8 @@ export function buildRealtimeWebSocketChannels(input: {
       pathRe: /^\/ws\/memory-distill-jobs$/,
       samplePath: '/ws/memory-distill-jobs',
       parse: () => ({ kind: 'memory-distill-jobs' }),
-      broadcaster: memoryDistillJobBroadcaster,
-      channelKeyOf: () => MEMORY_DISTILL_JOB_CHANNEL,
+      broadcaster: topics.memoryDistillJobs,
+      channelKeyOf: () => topics.memoryDistillJobs.key,
       // RFC-305: the upgrade uses the same explicit capabilities as HTTP. Role
       // presets may supply them, but this consumer never inspects the role.
       upgradeGate: async (actor) =>
@@ -566,8 +573,8 @@ export function buildRealtimeWebSocketChannels(input: {
       pathRe: /^\/ws\/scheduled-tasks$/,
       samplePath: '/ws/scheduled-tasks',
       parse: () => ({ kind: 'scheduled-tasks' }),
-      broadcaster: scheduledTaskBroadcaster,
-      channelKeyOf: () => SCHEDULED_TASK_CHANNEL,
+      broadcaster: topics.scheduledTasks,
+      channelKeyOf: () => topics.scheduledTasks.key,
       // RFC-159 — per-frame owner filter. Every frame carries `ownerUserId`; the
       // owner + actors with `tasks:read:all` receive it, everyone else drops. No DB
       // lookup (unlike tasks-list) since the owner rides on the message.
@@ -589,8 +596,8 @@ export function buildRealtimeWebSocketChannels(input: {
       pathRe: /^\/ws\/intent-sessions$/,
       samplePath: '/ws/intent-sessions',
       parse: () => ({ kind: 'intent-sessions' }),
-      broadcaster: intentSessionsBroadcaster,
-      channelKeyOf: () => INTENT_SESSIONS_CHANNEL,
+      broadcaster: topics.intentSessions,
+      channelKeyOf: () => topics.intentSessions.key,
       frameGate: async (ctx, msg) =>
         ctx.actor.permissions.has('intent:audit') || msg.ownerUserId === ctx.actor.user.id,
     },
@@ -609,8 +616,8 @@ export function buildRealtimeWebSocketChannels(input: {
       pathRe: /^\/ws\/mcp-runtime-tests$/,
       samplePath: '/ws/mcp-runtime-tests',
       parse: () => ({ kind: 'mcp-runtime-tests' }),
-      broadcaster: mcpRuntimeTestsBroadcaster,
-      channelKeyOf: () => MCP_RUNTIME_TESTS_CHANNEL,
+      broadcaster: topics.mcpRuntimeTests,
+      channelKeyOf: () => topics.mcpRuntimeTests.key,
       frameGate: async (ctx, _msg, deliveryContext) =>
         deliveryContext?.kind === 'mcp-runtime-test-owner' &&
         deliveryContext.ownerUserId === ctx.actor.user.id,
@@ -631,8 +638,8 @@ export function buildRealtimeWebSocketChannels(input: {
       pathRe: /^\/ws\/presence$/,
       samplePath: '/ws/presence',
       parse: () => ({ kind: 'presence' }),
-      broadcaster: presenceBroadcaster,
-      channelKeyOf: () => PRESENCE_CHANNEL,
+      broadcaster: topics.presence,
+      channelKeyOf: () => topics.presence.key,
       upgradeGate: async (actor) =>
         actor.permissions.has('users:presence')
           ? true
@@ -685,8 +692,8 @@ export function buildRealtimeWebSocketChannels(input: {
       pathRe: /^\/ws\/observation$/,
       samplePath: '/ws/observation',
       parse: () => ({ kind: 'observation' }),
-      broadcaster: observationBroadcaster,
-      channelKeyOf: () => OBSERVATION_CHANNEL,
+      broadcaster: topics.observation,
+      channelKeyOf: () => topics.observation.key,
       upgradeGate: async (actor) =>
         actor.permissions.has('tasks:read')
           ? true

@@ -1,4 +1,5 @@
 import { testTaskCommandContext } from './helpers/taskCommandContext'
+import { memoryRealtimeOf } from './helpers/realtimeTopics'
 import { createNodeRunQueries, createNodeOutputQueries } from '@/modules/task-execution/composition'
 import { o2Ports } from './helpers/o2Closure'
 import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
@@ -590,6 +591,7 @@ describeEachProvider('RFC-395 II-a A2 definition writer and workgroup read port'
           createNodeRunQueries(harness.db),
           createNodeOutputQueries(harness.db),
           taskKnowledgeQueriesFor(harness.db),
+          memoryRealtimeOf(),
         ).findTaskScope(taskId)
       )?.workgroupConfig,
     ).toBeNull()
@@ -630,6 +632,7 @@ describeEachProvider('RFC-395 II-a A2 definition writer and workgroup read port'
           createNodeRunQueries(harness.db),
           createNodeOutputQueries(harness.db),
           taskKnowledgeQueriesFor(harness.db),
+          memoryRealtimeOf(),
         ).findTaskScope(taskId)
       )?.workgroupConfig,
     ).toEqual(expected)

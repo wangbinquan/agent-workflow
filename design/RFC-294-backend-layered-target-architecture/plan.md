@@ -975,11 +975,15 @@ PostgreSQL 事务的 owner-native 合同迁入 resource-catalog 的 application 
 
 > 来由：[review-2026-12-06](./review-2026-12-06.md) F28、F29、R20。
 
+> 进度：[RFC-668](../RFC-668-realtime-topics-owner-instances/proposal.md)（第一步）——除 task / tasks-list 外 11 个频道的键、上下文类型与实例出
+> platform，主题由组合根每个应用构造一次；余下：第二步（task / tasks-list、`resetBroadcastersForTests`、按 kind 映射表泛型化）、第三步（MCP）、第四步（单例普查）。
+
 - **目标**：design §3 的 platform 不含任何资源 / 任务 / 协作策略：MCP 工具表与操作绑定、WebSocket 业务频道与广播器实例不再写死在 platform。
 - **范围**：`platform/mcp/tools.ts`（54 个工具、加载时登记）与 `platform/mcp/operationBindings.ts` 的静态表改由 bootstrap 随 OperationCatalog 装配（讨论工具描述由操作目录生成）；
   `platform/websocket/broadcaster.ts` 的业务频道键按 owner 细分，13 个模块级广播器改为组合根构造的实例，撤掉 `resetBroadcastersForTests`。
-- **退出门**（可判定规则）：`platform/mcp`、`platform/websocket` 不声明业务工具名、频道键与广播器实例；platform 不导出 reset 钩子；单例普查认出 const 持有、被导出函数改写的模块级实例
-  （按 RFC-546 的方式分“例外 / 待迁”）。
+- **退出门**（可判定规则）：`platform/mcp`、`platform/websocket` 不声明业务工具名、频道键、业务上下文类型与广播器 / 主题实例（`registry.ts` 的按 kind
+  映射表泛型化，第二步）；`platform/mcp`、`platform/websocket` 不导出 reset 钩子，其余 platform 的 reset 钩子须是登记的注册表或已入账的例外；单例普查认出
+  const 持有、被导出函数改写的模块级实例（按 RFC-546 的方式分“例外 / 待迁”）。
 - **前置 / 冲突**：W9-C 之后（共享入站与操作机制）。能力影响：无；MCP / WebSocket 的请求与响应逐个对拍不变。
 
 ### S19 治理补洞第二轮（2026-12-06 新增，只改测试）
