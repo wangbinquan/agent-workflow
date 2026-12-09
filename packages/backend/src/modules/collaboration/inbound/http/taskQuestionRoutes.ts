@@ -9,8 +9,8 @@
 //
 // Auth: token middleware applies via createApp's app.use('/api/*', ...).
 // Read inherits task visibility (canViewTask → 404 mirrors task routes); writes
-// require task membership (requireTaskMember → 403). The entry must belong to the
-// task in the path (cross-task entryId → 404).
+// require task membership (the collaboration task access's answer rights → 403). The entry
+// must belong to the task in the path (cross-task entryId → 404).
 
 import type { Context, Hono } from 'hono'
 import { TaskQuestionPhaseSchema, type TaskActorRole } from '@agent-workflow/shared'

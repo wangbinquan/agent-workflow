@@ -234,6 +234,8 @@ describe('RFC-649 ② 写点经注入拿端口', () => {
         'closure.taskRolePolicy',
         'closure.taskExecutionParticipants',
         'input.taskMembershipRealtime',
+        // RFC-674: identity-access's account reads on the root handle (the members panel and the active-user check).
+        'core.accountReads(db)',
       ],
     ])
   })

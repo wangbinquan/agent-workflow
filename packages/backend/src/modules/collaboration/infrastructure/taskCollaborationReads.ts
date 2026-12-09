@@ -8,7 +8,7 @@ import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 import { first } from '@/platform/persistence/queryHelpers'
 import { chunkedAll } from '@/platform/persistence/sqlChunk'
-import { hasMembership } from './taskCollab'
+import { hasMembership } from './taskMembershipStore'
 import type {
   RecoveryHumanGateFacts,
   TaskMembershipFacts,

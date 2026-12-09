@@ -238,7 +238,8 @@ describe('RFC-633 event-less write methods announce their unit (source)', () => 
     ])
       expect(read(path), path).toContain('taskFactsChangedAfterCommit(')
     for (const path of [
-      'modules/collaboration/infrastructure/taskCollab.ts',
+      // RFC-674: the member replacement's transaction moved verbatim into the membership store.
+      'modules/collaboration/infrastructure/taskMembershipStore.ts',
       'modules/collaboration/infrastructure/reviewRepairParticipant.ts',
     ])
       expect(read(path), path).toContain('collaborationFactsChangedAfterCommit(')

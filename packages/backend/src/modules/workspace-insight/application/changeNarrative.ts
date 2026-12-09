@@ -330,7 +330,7 @@ export async function getChangeNarrativeStatus(
 }
 
 /**
- * Member-gated trigger (owner / collaborator / admin — requireTaskMember's
+ * Member-gated trigger (owner / collaborator / admin — the task membership gate's
  * exact semantics; RFC-453: the tasks route runs that gate right before this
  * call, where this function's first statement used to). Validation is synchronous
  * (409 when there is nothing to narrate), generation is async and single-flighted

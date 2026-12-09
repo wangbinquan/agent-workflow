@@ -1519,7 +1519,7 @@
       "422": 1
     },
     "invalid-collaborator": {
-      "422": 3
+      "422": 2
     },
     "invalid-event-delivery": {
       "400": 1
@@ -1799,7 +1799,7 @@
       "404": 5
     },
     "not-task-member": {
-      "403": 7
+      "403": 6
     },
     "npm-unavailable": {
       "422": 2

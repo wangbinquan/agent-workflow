@@ -467,7 +467,8 @@ describe('RFC-212 T6 — write-surface ratchet', () => {
     // were handed (no process-wide trigger is left); bootstrap binds each port to the application's connections.
     const points: Array<{ file: string; marker: RegExp; reason: string; call: string }> = [
       {
-        file: 'modules/collaboration/infrastructure/taskCollab.ts',
+        // RFC-674: the membership use case moved into collaboration's application.
+        file: 'modules/collaboration/application/taskMembership.ts',
         marker: /export async function updateTaskMembers\(/,
         reason: 'task-members-changed',
         call: 'await realtime.membersChanged()',

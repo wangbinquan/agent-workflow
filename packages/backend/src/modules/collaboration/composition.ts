@@ -6,7 +6,9 @@ export {
   createCollaborationTaskAccessPort as createSqliteCollaborationTaskAccessPort,
   createCollaborationTaskAccessPort as createPostgresqlCollaborationTaskAccessPort,
 } from './infrastructure/collaborationTaskAccess'
-export { planMembersReplacement } from './infrastructure/taskCollab'
+// RFC-674: the member replacement rule tasks and employee cases share (the digital-employee bundle plans case members
+// with it).
+export { planMembersReplacement } from './domain/membersReplacement'
 /** RFC-370: the deployment's review journal content and rollback snapshot
  * selections, passed through the daemon roots unopened. */
 export type { ReviewArtifactSelection } from './application/ports/reviewArtifactSelection'
@@ -93,6 +95,7 @@ export function composeTaskCollaborationReads(
 }
 
 import type { CollaborationTaskRolePolicy } from './application/ports/collaborationTaskRolePolicy'
+import type { ReviewerAccountReads } from './application/ports/reviewerAccountReads'
 import type { TaskMembershipRealtimeRevalidation } from './application/ports/taskMembershipRealtime'
 import { composeTaskMembershipOperationsPort } from './application/adapters/task-execution-adapter'
 import {
@@ -101,7 +104,10 @@ import {
   requireTaskOperator,
   updateTaskMembers,
   assertCanReplaySourceTask,
-} from './infrastructure/taskCollab'
+  type TaskMembershipDependencies,
+} from './application/taskMembership'
+import { createTaskMembershipStore } from './infrastructure/taskMembershipStore'
+import { createTaskReviewMutationLock } from './infrastructure/reviewMutationLock'
 
 export function composeTaskMembershipOperations(
   db: PersistenceDb,
@@ -112,15 +118,23 @@ export function composeTaskMembershipOperations(
    * root binds both to the application's connections and tasks-list topic).
    */
   realtime: TaskMembershipRealtimeRevalidation,
+  /** RFC-674: identity-access's account reads on the root handle (bootstrap binds them, as for the reviewer configuration). */
+  accounts: ReviewerAccountReads,
 ) {
+  const membership: TaskMembershipDependencies = Object.freeze({
+    store: createTaskMembershipStore(db, taskExecutionParticipants),
+    accounts,
+    policy,
+    realtime,
+    lock: createTaskReviewMutationLock(),
+  })
   return composeTaskMembershipOperationsPort({
-    canViewTask: (actor, task) => canViewTask(db, actor, task),
-    getTaskMembers: (actor, task) => getTaskMembers(db, policy, actor, task),
-    requireTaskOperator: (actor, task) => requireTaskOperator(db, policy, actor, task),
-    updateTaskMembers: (actor, task, body) =>
-      updateTaskMembers(db, taskExecutionParticipants, policy, realtime, actor, task, body),
+    canViewTask: (actor, task) => canViewTask(membership, actor, task),
+    getTaskMembers: (actor, task) => getTaskMembers(membership, actor, task),
+    requireTaskOperator: (actor, task) => requireTaskOperator(membership, actor, task),
+    updateTaskMembers: (actor, task, body) => updateTaskMembers(membership, actor, task, body),
     assertCanReplaySourceTask: (actor, sourceTaskId) =>
-      assertCanReplaySourceTask(db, taskExecutionParticipants, actor, sourceTaskId),
+      assertCanReplaySourceTask(membership, actor, sourceTaskId),
   })
 }
 

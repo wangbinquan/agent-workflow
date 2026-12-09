@@ -73,16 +73,6 @@
       "removeWhen": "RFC-294 S17 收门（读模型登记）：把 taskAuthorization 的可见性子查询登记为读模型（门先加登记机制与负对照）后移出账本。"
     },
     {
-      "table": "users",
-      "owner": "identity-access",
-      "file": "collaboration/infrastructure/taskCollab.ts",
-      "module": "collaboration",
-      "tableId": "users",
-      "kind": "other",
-      "why": "collaboration/infrastructure/taskCollab.ts 仍依赖 users；collaboration → identity-access 不在 OFFERED_CONTEXT_EDGES，现有 exact required SPI 也未提供此表操作，直接新增 owner import 会扩大 off-DAG 基线。",
-      "removeWhen": "RFC-294 S15（存量用例归位）：taskCollab.ts 迁入 application 时改经 identity-access 的端口，删除此站点。"
-    },
-    {
       "table": "workgroupAssignments",
       "owner": "task-execution",
       "file": "collaboration/infrastructure/collaborationWorkgroupClarify.ts",

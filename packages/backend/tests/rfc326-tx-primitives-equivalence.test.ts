@@ -46,7 +46,7 @@ import { mintNodeRun } from '../src/modules/task-execution/infrastructure/legacy
 import type { NodeRunMintInput } from '../src/modules/task-execution/application/ports/nodeRunLifecyclePersistence'
 import { createNodeRunMintParticipantInTx } from '@/modules/task-execution/infrastructure/nodeRunMintParticipant'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
-import { hasActingMembership } from '@/modules/collaboration/infrastructure/taskCollab'
+import { hasActingMembership } from '@/modules/collaboration/infrastructure/taskMembershipStore'
 import { derivedSupersededIds } from './helpers/nodeRunSupersession'
 import { DomainError } from '../src/platform/errors/domainErrors'
 import { httpStatusOf } from '@/platform/http/errorStatus'

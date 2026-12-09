@@ -1,5 +1,4 @@
 import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
-import { composeCollaborationTaskRolePolicy } from '@/modules/resource-catalog/composition'
 import { composeHumanGateOpenParticipantFactory } from '@/modules/collaboration/composition'
 import { epoch2RuntimeTestPorts } from './helpers/epoch2RuntimePorts'
 import { nodeRunFixtureColumns } from './helpers/model/nodeRun'
@@ -70,10 +69,8 @@ import {
 } from '@/modules/collaboration/infrastructure/review'
 import { wakeHumanGateContinuation } from './helpers/legacyTaskDrive'
 import { __hasTaskReviewMutationQueueForTesting } from '../src/modules/task-execution/infrastructure/reviewMutationQueue'
-import {
-  hasActingMembership,
-  updateTaskMembers,
-} from '@/modules/collaboration/infrastructure/taskCollab'
+import { hasActingMembership } from '@/modules/collaboration/infrastructure/taskMembershipStore'
+import { taskMembershipFor } from './helpers/taskMembership'
 import { DomainError } from '../src/platform/errors/domainErrors'
 import { runGit } from '../src/platform/execution/local/gitProcess'
 import { recordStatements } from './helpers/statementRecorder'
@@ -81,7 +78,6 @@ import {
   installCommittedEventDeliveryHarness,
   type CommittedEventDeliveryTestHarness,
 } from './helpers/committedEventHarness'
-import { QUIET_MEMBERSHIP_REALTIME } from './helpers/webSocketRevalidation'
 import { httpStatusOf } from '@/platform/http/errorStatus'
 import { testTaskRealtimeTopic } from './helpers/realtimeTopics'
 
@@ -688,11 +684,7 @@ describe('RFC-326 AC-20 — membership changes and rollback-bearing decisions', 
     ev = taskEvents(f.taskId)
     const before = await snapshot(f.db)
     // Both calls join the task's FIFO lock in call order.
-    const revoke = updateTaskMembers(
-      f.db,
-      taskExecutionParticipants,
-      composeCollaborationTaskRolePolicy(),
-      QUIET_MEMBERSHIP_REALTIME,
+    const revoke = taskMembershipFor(f.db).updateTaskMembers(
       actorFor(f.owner),
       { id: f.taskId, ownerUserId: f.owner },
       { members: [] },
@@ -717,11 +709,7 @@ describe('RFC-326 AC-20 — membership changes and rollback-bearing decisions', 
     const decide = submitReviewDecision(
       withO2Closure(decisionArgs(f, { decision: 'iterated', actor: actorFor(f.member) })),
     )
-    const revoke = updateTaskMembers(
-      f.db,
-      taskExecutionParticipants,
-      composeCollaborationTaskRolePolicy(),
-      QUIET_MEMBERSHIP_REALTIME,
+    const revoke = taskMembershipFor(f.db).updateTaskMembers(
       actorFor(f.owner),
       { id: f.taskId, ownerUserId: f.owner },
       { members: [] },
@@ -772,28 +760,12 @@ describe('RFC-326 AC-20 — membership changes and rollback-bearing decisions', 
     const staleRow = { id: f.taskId, ownerUserId: f.owner }
     // First: the owner hands the task to `extraUser`. Second (queued with the
     // row the route loaded BEFORE the transfer): the former owner adds `stranger`.
-    const transfer = updateTaskMembers(
-      f.db,
-      taskExecutionParticipants,
-      composeCollaborationTaskRolePolicy(),
-      QUIET_MEMBERSHIP_REALTIME,
-      actorFor(f.owner),
-      staleRow,
-      {
-        ownerUserId: f.extraUser,
-      },
-    )
-    const stale = updateTaskMembers(
-      f.db,
-      taskExecutionParticipants,
-      composeCollaborationTaskRolePolicy(),
-      QUIET_MEMBERSHIP_REALTIME,
-      actorFor(f.owner),
-      staleRow,
-      {
-        members: [{ userId: f.stranger, role: 'collaborator' }],
-      },
-    )
+    const transfer = taskMembershipFor(f.db).updateTaskMembers(actorFor(f.owner), staleRow, {
+      ownerUserId: f.extraUser,
+    })
+    const stale = taskMembershipFor(f.db).updateTaskMembers(actorFor(f.owner), staleRow, {
+      members: [{ userId: f.stranger, role: 'collaborator' }],
+    })
     await transfer
     const err = await failureOf(() => stale)
     expect((err as DomainError).code).toBe('forbidden')
@@ -823,11 +795,7 @@ describe('RFC-326 AC-20 — membership changes and rollback-bearing decisions', 
       // RFC-671: the task list frame that follows (nothing reads it here).
       announceMembersChanged() {},
     }
-    await updateTaskMembers(
-      f.db,
-      taskExecutionParticipants,
-      composeCollaborationTaskRolePolicy(),
-      realtime,
+    await taskMembershipFor(f.db, realtime).updateTaskMembers(
       actorFor(f.owner),
       { id: f.taskId, ownerUserId: f.owner },
       {
@@ -971,11 +939,7 @@ describe('RFC-326 AC-20 (impl gate) — the role written at the commit point is 
     f = await buildFixture({ rollbackOnIterate: false })
     // The route read A as `owner` and queued; the transfer to extraUser holds the
     // lock first, leaving A a collaborator by the time the decision commits.
-    const transfer = updateTaskMembers(
-      f.db,
-      taskExecutionParticipants,
-      composeCollaborationTaskRolePolicy(),
-      QUIET_MEMBERSHIP_REALTIME,
+    const transfer = taskMembershipFor(f.db).updateTaskMembers(
       actorFor(f.owner),
       { id: f.taskId, ownerUserId: f.owner },
       { ownerUserId: f.extraUser },
@@ -1027,11 +991,7 @@ describe('RFC-326 AC-20 (impl gate) — the role written at the commit point is 
       announceMembersChanged() {},
     }
     // A → extraUser (owner); A stays as a collaborator.
-    const first = updateTaskMembers(
-      f.db,
-      taskExecutionParticipants,
-      composeCollaborationTaskRolePolicy(),
-      realtime,
+    const first = taskMembershipFor(f.db, realtime).updateTaskMembers(
       actorFor(f.owner),
       { id: f.taskId, ownerUserId: f.owner },
       { ownerUserId: f.extraUser },
@@ -1039,11 +999,7 @@ describe('RFC-326 AC-20 (impl gate) — the role written at the commit point is 
     while (calls < 1) await Bun.sleep(5)
     // extraUser → stranger, keeping extraUser as a collaborator — lands while
     // the first request is still waiting on its revalidation.
-    await updateTaskMembers(
-      f.db,
-      taskExecutionParticipants,
-      composeCollaborationTaskRolePolicy(),
-      realtime,
+    await taskMembershipFor(f.db, realtime).updateTaskMembers(
       actorFor(f.extraUser),
       { id: f.taskId, ownerUserId: f.extraUser },
       {

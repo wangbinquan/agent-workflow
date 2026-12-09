@@ -1,9 +1,8 @@
-import { taskExecutionParticipants } from './helpers/taskExecutionParticipantBindings'
-import { composeCollaborationTaskRolePolicy } from '@/modules/resource-catalog/composition'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 // RFC-359 W9 —— 任务成员面（`GET/PUT /api/tasks/:id/members`）的双引擎对拍。
 //
-// **为什么存在**：`modules/collaboration/infrastructure/taskCollab.ts` 是本刀 12 个
+// **为什么存在**：`modules/collaboration/infrastructure/taskCollab.ts`（RFC-674 起用例在 `application/taskMembership.ts`、
+// 事务体在 `infrastructure/taskMembershipStore.ts`，本文件经 daemon 的装配调用）是本刀 12 个
 // 文件里**唯一名副其实**的那个——W9 之前它的类型面是 `DbClient`（bun:sqlite 同步客户端），
 // 成员全量替换跑在 `dbTxSync` 上，那是 PostgreSQL 上根本不存在的事务面。PG 部署下这条能力
 // 由 `modules/task-execution/infrastructure/` 下 `TaskRouteOperations` 端口 PostgreSQL 那一侧的
@@ -30,16 +29,12 @@ import { readTaskFixtures, taskFixture, workflowFixture } from './helpers/model'
 import { SYSTEM_USER_ID } from '@agent-workflow/shared'
 import { type Actor, buildActor } from './helpers/auth/actor'
 
-import {
-  getTaskMembers,
-  updateTaskMembers,
-} from '@/modules/collaboration/infrastructure/taskCollab'
+import { taskMembershipFor } from './helpers/taskMembership'
 import { encodeLineageSlotPath } from '@/modules/task-execution/domain/executionIntent'
 import { databaseSessionFor } from '@/platform/persistence/databaseTransaction'
 import type { PersistenceDb } from '@/platform/persistence/persistenceDb'
 import { eq } from 'drizzle-orm'
 import { describeEachProvider } from './helpers/eachProvider'
-import { QUIET_MEMBERSHIP_REALTIME } from './helpers/webSocketRevalidation'
 
 const ulid = monotonicFactory()
 
@@ -177,12 +172,7 @@ describeEachProvider('RFC-359 W9 —— 任务成员面（成员制的用户可�
         { userId: OBSERVER, role: 'observer' },
       ],
     })
-    const view = await getTaskMembers(
-      db,
-      composeCollaborationTaskRolePolicy(),
-      actorOf(OWNER),
-      task,
-    )
+    const view = await taskMembershipFor(db).getTaskMembers(actorOf(OWNER), task)
     expect(view.taskId).toBe(task.id)
     expect(view.ownerUserId).toBe(OWNER)
     expect(view.owner?.id).toBe(OWNER)
@@ -204,19 +194,9 @@ describeEachProvider('RFC-359 W9 —— 任务成员面（成员制的用户可�
         { userId: OBSERVER, role: 'observer' },
       ],
     })
-    const asCollaborator = await getTaskMembers(
-      db,
-      composeCollaborationTaskRolePolicy(),
-      actorOf(COLLAB),
-      task,
-    )
+    const asCollaborator = await taskMembershipFor(db).getTaskMembers(actorOf(COLLAB), task)
     expect([asCollaborator.canManage, asCollaborator.canOperate]).toEqual([false, true])
-    const asObserver = await getTaskMembers(
-      db,
-      composeCollaborationTaskRolePolicy(),
-      actorOf(OBSERVER),
-      task,
-    )
+    const asObserver = await taskMembershipFor(db).getTaskMembers(actorOf(OBSERVER), task)
     expect([asObserver.canManage, asObserver.canOperate]).toEqual([false, false])
   })
 
@@ -224,12 +204,7 @@ describeEachProvider('RFC-359 W9 —— 任务成员面（成员制的用户可�
     const db = harness.db
     await seedUsers(db)
     const task = await seedTask(db, { ownerUserId: SYSTEM_USER_ID })
-    const view = await getTaskMembers(
-      db,
-      composeCollaborationTaskRolePolicy(),
-      actorOf(OWNER, { admin: true }),
-      task,
-    )
+    const view = await taskMembershipFor(db).getTaskMembers(actorOf(OWNER, { admin: true }), task)
     expect(view.ownerUserId).toBe(SYSTEM_USER_ID)
     expect(view.owner).toBeNull()
     expect(view.members).toEqual([])
@@ -249,17 +224,9 @@ describeEachProvider('RFC-359 W9 —— 任务成员面（成员制的用户可�
         { userId: OBSERVER, role: 'observer' },
       ],
     })
-    const view = await updateTaskMembers(
-      db,
-      taskExecutionParticipants,
-      composeCollaborationTaskRolePolicy(),
-      QUIET_MEMBERSHIP_REALTIME,
-      actorOf(OWNER),
-      task,
-      {
-        members: [{ userId: STRANGER, role: 'collaborator' }],
-      },
-    )
+    const view = await taskMembershipFor(db).updateTaskMembers(actorOf(OWNER), task, {
+      members: [{ userId: STRANGER, role: 'collaborator' }],
+    })
     expect(view.members.map((m) => `${m.role}:${m.user.id}`)).toEqual([`collaborator:${STRANGER}`])
     expect(await memberRows(db, task.id)).toEqual([
       { userId: STRANGER, role: 'collaborator' },
@@ -274,17 +241,9 @@ describeEachProvider('RFC-359 W9 —— 任务成员面（成员制的用户可�
       ownerUserId: OWNER,
       members: [{ userId: OBSERVER, role: 'observer' }],
     })
-    await updateTaskMembers(
-      db,
-      taskExecutionParticipants,
-      composeCollaborationTaskRolePolicy(),
-      QUIET_MEMBERSHIP_REALTIME,
-      actorOf(OWNER),
-      task,
-      {
-        ownerUserId: COLLAB,
-      },
-    )
+    await taskMembershipFor(db).updateTaskMembers(actorOf(OWNER), task, {
+      ownerUserId: COLLAB,
+    })
     expect(await ownerOf(db, task.id)).toBe(COLLAB)
     expect(await memberRows(db, task.id)).toEqual([
       // 前任 owner 自动降为 collaborator（镜像资源 ACL 保留前任 grant 的规则）
@@ -298,18 +257,10 @@ describeEachProvider('RFC-359 W9 —— 任务成员面（成员制的用户可�
     const db = harness.db
     await seedUsers(db)
     const task = await seedTask(db, { ownerUserId: OWNER })
-    await updateTaskMembers(
-      db,
-      taskExecutionParticipants,
-      composeCollaborationTaskRolePolicy(),
-      QUIET_MEMBERSHIP_REALTIME,
-      actorOf(OWNER),
-      task,
-      {
-        ownerUserId: COLLAB,
-        members: [{ userId: OWNER, role: 'observer' }],
-      },
-    )
+    await taskMembershipFor(db).updateTaskMembers(actorOf(OWNER), task, {
+      ownerUserId: COLLAB,
+      members: [{ userId: OWNER, role: 'observer' }],
+    })
     expect(await memberRows(db, task.id)).toEqual([
       { userId: OWNER, role: 'observer' },
       { userId: COLLAB, role: 'owner' },
@@ -320,18 +271,10 @@ describeEachProvider('RFC-359 W9 —— 任务成员面（成员制的用户可�
     const db = harness.db
     await seedUsers(db)
     const task = await seedTask(db, { ownerUserId: OWNER })
-    await updateTaskMembers(
-      db,
-      taskExecutionParticipants,
-      composeCollaborationTaskRolePolicy(),
-      QUIET_MEMBERSHIP_REALTIME,
-      actorOf(OWNER),
-      task,
-      {
-        ownerUserId: COLLAB,
-        members: [{ userId: COLLAB, role: 'collaborator' }],
-      },
-    )
+    await taskMembershipFor(db).updateTaskMembers(actorOf(OWNER), task, {
+      ownerUserId: COLLAB,
+      members: [{ userId: COLLAB, role: 'collaborator' }],
+    })
     expect(await memberRows(db, task.id)).toEqual([
       { userId: OWNER, role: 'collaborator' },
       { userId: COLLAB, role: 'owner' },
@@ -342,15 +285,9 @@ describeEachProvider('RFC-359 W9 —— 任务成员面（成员制的用户可�
     const db = harness.db
     await seedUsers(db)
     const task = await seedTask(db, { ownerUserId: SYSTEM_USER_ID })
-    await updateTaskMembers(
-      db,
-      taskExecutionParticipants,
-      composeCollaborationTaskRolePolicy(),
-      QUIET_MEMBERSHIP_REALTIME,
-      actorOf(OWNER, { admin: true }),
-      task,
-      { ownerUserId: OWNER },
-    )
+    await taskMembershipFor(db).updateTaskMembers(actorOf(OWNER, { admin: true }), task, {
+      ownerUserId: OWNER,
+    })
     expect(await memberRows(db, task.id)).toEqual([{ userId: OWNER, role: 'owner' }])
   })
 
@@ -358,20 +295,12 @@ describeEachProvider('RFC-359 W9 —— 任务成员面（成员制的用户可�
     const db = harness.db
     await seedUsers(db)
     const task = await seedTask(db, { ownerUserId: OWNER })
-    await updateTaskMembers(
-      db,
-      taskExecutionParticipants,
-      composeCollaborationTaskRolePolicy(),
-      QUIET_MEMBERSHIP_REALTIME,
-      actorOf(OWNER),
-      task,
-      {
-        members: [
-          { userId: COLLAB, role: 'collaborator' },
-          { userId: COLLAB, role: 'observer' },
-        ],
-      },
-    )
+    await taskMembershipFor(db).updateTaskMembers(actorOf(OWNER), task, {
+      members: [
+        { userId: COLLAB, role: 'collaborator' },
+        { userId: COLLAB, role: 'observer' },
+      ],
+    })
     expect(await memberRows(db, task.id)).toEqual([
       { userId: COLLAB, role: 'observer' },
       { userId: OWNER, role: 'owner' },
@@ -387,30 +316,14 @@ describeEachProvider('RFC-359 W9 —— 任务成员面（成员制的用户可�
     await seedUsers(db)
     const task = await seedTask(db, { ownerUserId: OWNER })
     await expect(
-      updateTaskMembers(
-        db,
-        taskExecutionParticipants,
-        composeCollaborationTaskRolePolicy(),
-        QUIET_MEMBERSHIP_REALTIME,
-        actorOf(OWNER),
-        task,
-        {
-          members: [{ userId: DISABLED, role: 'collaborator' }],
-        },
-      ),
+      taskMembershipFor(db).updateTaskMembers(actorOf(OWNER), task, {
+        members: [{ userId: DISABLED, role: 'collaborator' }],
+      }),
     ).rejects.toMatchObject({ code: 'members-user-invalid' })
     // 反向对照：同一条请求换成 active 用户就通过——证明拒绝不是「永远拒绝」。
-    await updateTaskMembers(
-      db,
-      taskExecutionParticipants,
-      composeCollaborationTaskRolePolicy(),
-      QUIET_MEMBERSHIP_REALTIME,
-      actorOf(OWNER),
-      task,
-      {
-        members: [{ userId: COLLAB, role: 'collaborator' }],
-      },
-    )
+    await taskMembershipFor(db).updateTaskMembers(actorOf(OWNER), task, {
+      members: [{ userId: COLLAB, role: 'collaborator' }],
+    })
     expect(await memberRows(db, task.id)).toEqual([
       { userId: COLLAB, role: 'collaborator' },
       { userId: OWNER, role: 'owner' },
@@ -427,11 +340,7 @@ describeEachProvider('RFC-359 W9 —— 任务成员面（成员制的用户可�
     const task = await seedTask(db, { ownerUserId: OWNER })
     // 快照说 STRANGER 是 owner（比如路由读到行之后 owner 刚被转走），库里其实是 OWNER。
     await expect(
-      updateTaskMembers(
-        db,
-        taskExecutionParticipants,
-        composeCollaborationTaskRolePolicy(),
-        QUIET_MEMBERSHIP_REALTIME,
+      taskMembershipFor(db).updateTaskMembers(
         actorOf(STRANGER),
         { id: task.id, ownerUserId: STRANGER },
         {
@@ -449,11 +358,7 @@ describeEachProvider('RFC-359 W9 —— 任务成员面（成员制的用户可�
     // 反向对照：快照说 owner 是别人，库里其实就是调用者——必须放行，否则上一条的 403
     // 会被一个「永远 403」的实现满足。同时 owner 转移的 prevOwner 也必须来自新鲜行：
     // 用过期的 STRANGER 当 prevOwner 会把 STRANGER 降级成 collaborator 塞进成员表。
-    await updateTaskMembers(
-      db,
-      taskExecutionParticipants,
-      composeCollaborationTaskRolePolicy(),
-      QUIET_MEMBERSHIP_REALTIME,
+    await taskMembershipFor(db).updateTaskMembers(
       actorOf(OWNER),
       { id: task.id, ownerUserId: STRANGER },
       {
@@ -475,17 +380,9 @@ describeEachProvider('RFC-359 W9 —— 任务成员面（成员制的用户可�
       members: [{ userId: COLLAB, role: 'collaborator' }],
     })
     await expect(
-      updateTaskMembers(
-        db,
-        taskExecutionParticipants,
-        composeCollaborationTaskRolePolicy(),
-        QUIET_MEMBERSHIP_REALTIME,
-        actorOf(OWNER),
-        task,
-        {
-          members: [{ userId: SYSTEM_USER_ID, role: 'collaborator' }],
-        },
-      ),
+      taskMembershipFor(db).updateTaskMembers(actorOf(OWNER), task, {
+        members: [{ userId: SYSTEM_USER_ID, role: 'collaborator' }],
+      }),
     ).rejects.toMatchObject({ code: 'members-user-invalid' })
     expect(await memberRows(db, task.id)).toEqual([
       { userId: COLLAB, role: 'collaborator' },
@@ -501,32 +398,18 @@ describeEachProvider('RFC-359 W9 —— 任务成员面（成员制的用户可�
       members: [{ userId: COLLAB, role: 'collaborator' }],
     })
     await expect(
-      updateTaskMembers(
-        db,
-        taskExecutionParticipants,
-        composeCollaborationTaskRolePolicy(),
-        QUIET_MEMBERSHIP_REALTIME,
-        actorOf(COLLAB),
-        task,
-        {
-          members: [],
-        },
-      ),
+      taskMembershipFor(db).updateTaskMembers(actorOf(COLLAB), task, {
+        members: [],
+      }),
     ).rejects.toMatchObject({ code: 'forbidden' })
     expect(await memberRows(db, task.id)).toEqual([
       { userId: COLLAB, role: 'collaborator' },
       { userId: OWNER, role: 'owner' },
     ])
     // 反向对照：admin 自带 resource-acl:bypass，同一条请求通过。
-    await updateTaskMembers(
-      db,
-      taskExecutionParticipants,
-      composeCollaborationTaskRolePolicy(),
-      QUIET_MEMBERSHIP_REALTIME,
-      actorOf(STRANGER, { admin: true }),
-      task,
-      { members: [] },
-    )
+    await taskMembershipFor(db).updateTaskMembers(actorOf(STRANGER, { admin: true }), task, {
+      members: [],
+    })
     expect(await memberRows(db, task.id)).toEqual([{ userId: OWNER, role: 'owner' }])
   })
 
@@ -539,17 +422,9 @@ describeEachProvider('RFC-359 W9 —— 任务成员面（成员制的用户可�
     await db.delete(taskCollaborators).where(eq(taskCollaborators.taskId, task.id))
     await db.delete(tasks).where(eq(tasks.id, task.id))
     await expect(
-      updateTaskMembers(
-        db,
-        taskExecutionParticipants,
-        composeCollaborationTaskRolePolicy(),
-        QUIET_MEMBERSHIP_REALTIME,
-        actorOf(OWNER),
-        task,
-        {
-          members: [],
-        },
-      ),
+      taskMembershipFor(db).updateTaskMembers(actorOf(OWNER), task, {
+        members: [],
+      }),
     ).rejects.toMatchObject({ code: 'task-not-found' })
   })
 
@@ -567,18 +442,10 @@ describeEachProvider('RFC-359 W9 —— 任务成员面（成员制的用户可�
     const boom = new Error('rfc359-w9-rollback')
     await expect(
       databaseSessionFor(db).transaction(async () => {
-        await updateTaskMembers(
-          db,
-          taskExecutionParticipants,
-          composeCollaborationTaskRolePolicy(),
-          QUIET_MEMBERSHIP_REALTIME,
-          actorOf(OWNER),
-          task,
-          {
-            ownerUserId: COLLAB,
-            members: [{ userId: OBSERVER, role: 'observer' }],
-          },
-        )
+        await taskMembershipFor(db).updateTaskMembers(actorOf(OWNER), task, {
+          ownerUserId: COLLAB,
+          members: [{ userId: OBSERVER, role: 'observer' }],
+        })
         throw boom
       }),
     ).rejects.toBe(boom)

@@ -78,7 +78,8 @@ const TE = 'modules/task-execution/'
 const RUNTIME = `${TE}composition/providerRuntime.ts`
 const NOTICES = `${TE}infrastructure/taskLifecycleAlertNotices.ts`
 const TABLE = 'modules/runtime-management/infrastructure/realtimeWebSocketChannels.ts'
-const MEMBERSHIP = 'modules/collaboration/infrastructure/taskCollab.ts'
+// RFC-674: the membership use cases moved into collaboration's application.
+const MEMBERSHIP = 'modules/collaboration/application/taskMembership.ts'
 
 /** The thirteen channel kinds (each one's key too, but for the two parameterized families). */
 const CHANNEL_KINDS = [

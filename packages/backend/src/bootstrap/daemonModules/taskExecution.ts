@@ -485,11 +485,13 @@ export function composeDaemonTaskExecutionModules<P extends DatabaseProvider>(
       ),
       // RFC-659: the reviewer configuration reads the reviewers' accounts through identity-access on the root handle.
       reviewers: composeTaskReviewersPort(collaboration, core.accountReads(db)),
+      // RFC-674: the members panel reads (and its writes check) the accounts through identity-access on the root handle.
       taskMembership: composeTaskMembershipOperations(
         db,
         closure.taskRolePolicy,
         closure.taskExecutionParticipants,
         input.taskMembershipRealtime,
+        core.accountReads(db),
       ),
       // RFC-476: the deletion's collaboration half (audience snapshot, feedback rows), per transaction.
       taskDeletionCollaboration: createTaskDeletionCollaborationParticipantInTx,

@@ -328,16 +328,18 @@ describe('RFC-476 —— R1 销账与方向', () => {
     expect(sourceOfName(LOCK, read(LOCK), 'taskReviewMutationQueue')).toBe(
       '@/modules/task-execution/public/participants',
     )
-    for (const [path, name] of [
-      [CO + 'infrastructure/review.ts', 'withReviewNodeMutationLock'],
-      [CO + 'infrastructure/review.ts', 'withTaskReviewMutationLock'],
-      [CO + 'infrastructure/taskCollab.ts', 'withTaskReviewMutationLock'],
+    // RFC-674: the collaborator writer (`application/taskMembership.ts`) takes the lock as a port, which the composition
+    // binds to the adapter.
+    for (const [path, name, from] of [
+      [CO + 'infrastructure/review.ts', 'withReviewNodeMutationLock', './reviewMutationLock'],
+      [CO + 'infrastructure/review.ts', 'withTaskReviewMutationLock', './reviewMutationLock'],
+      [
+        CO + 'composition.ts',
+        'createTaskReviewMutationLock',
+        './infrastructure/reviewMutationLock',
+      ],
     ] as const)
-      expect([path, name, sourceOfName(path, read(path), name)]).toEqual([
-        path,
-        name,
-        './reviewMutationLock',
-      ])
+      expect([path, name, sourceOfName(path, read(path), name)]).toEqual([path, name, from])
     // Negative control: a deep import of the queue implementation is reported.
     expect(
       crossContextInternals(

@@ -434,9 +434,11 @@ const UNIQUE_TABLES = uniqueConstrainedTables(persistenceSchema.tables)
  *       `humanGateOperationJournal.beginTx` 查活跃操作时返回 `human-gate-operation-conflict`。
  *     removeWhen —— 扫描器能沿参与者调用证明调用方在读之前持有 task root 时退役；
  *       SERIALIZABLE 不是这条单任务唯一性不变量的保护条件。
- *   modules/collaboration/infrastructure/taskCollab.ts: 1
- *     :435 taskCollaborators（复合主键）。why —— 同步事务面（`dbTxSync`），PG 上不可达。
- *     removeWhen —— 随 `rfc359-sync-transaction-highwater` 归零一起消失。
+ *   modules/collaboration/infrastructure/taskMembershipStore.ts: 1
+ *     taskCollaborators（复合主键；RFC-674 从 `taskCollab.ts` 原样搬来的成员替换事务）。
+ *     why —— 假阳性：读之前同一事务已经 task-execution 的人工门参与者 `lockTask` 锁住聚合根（`lockAggregateRoot`，
+ *       扫描器看不进参与者），且插入前整体 delete 同任务的成员行（RFC-359 W9 起不再是 `dbTxSync`）。
+ *     removeWhen —— 扫描器能沿参与者调用证明读前已锁 task root 时销账。
  *   modules/digital-employee/infrastructure/runtimeStore.ts: 5
  *     :556 employeeCaseMembers / :883 employeeInvocations / :934 employeeChannels /
  *     :1263 employeeCaseInbox / :1618 employeeAttentionBindings。
@@ -530,7 +532,7 @@ const UNIQUE_TABLES = uniqueConstrainedTables(persistenceSchema.tables)
  */
 export const UNNORMALIZED_UNIQUE_INSERT_DEBT: readonly string[] = [
   'modules/collaboration/infrastructure/humanGateOpenParticipant.ts: 1',
-  'modules/collaboration/infrastructure/taskCollab.ts: 1',
+  'modules/collaboration/infrastructure/taskMembershipStore.ts: 1',
   // RFC-395 I-b: tablesOf expands the previous revisions alias; the existing commit program is unchanged.
   'modules/development-automation/infrastructure/graph-development/designStore.ts: 1',
   'modules/digital-employee/infrastructure/runtimeStore.ts: 5',

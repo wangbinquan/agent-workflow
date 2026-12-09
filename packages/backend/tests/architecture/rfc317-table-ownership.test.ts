@@ -77,6 +77,7 @@ const TABLE_IDS = Object.fromEntries(
 // RFC-665 (S17 batch 9) deleted five (recovery events in task execution, maintenance state in development automation).
 // RFC-666 (S17 batch 10) deleted eight (the single crossings: runtime tests, memory scope, plugin path, runtimes, fusion skills).
 // RFC-667 (S17 batch 11) deleted seven (the ACL roster: other contexts' tables answered by their owners).
+// RFC-674 (S15 batch 1) deleted one (task membership's account reads go through identity-access).
 const INITIAL_DEBT = new Set([
   '195f8a41dbf3375db9a71406fb9db3ef18b3f746b45c4ed416047dd980da0433',
   '1e559430882501d057b27c70e83a467ab5552e433462fbd9771333e4130ae895',
@@ -84,7 +85,6 @@ const INITIAL_DEBT = new Set([
   '36e86b3c39a89ab6ef81b9d76511918b50947fbc06d4e7a8efb744a606afc385',
   '5c51a5e6464fddbc3b62e7af363d15982f7402ad1eca84fbd0f1ace31fe34149',
   '62713e0d7e312d6c55e8a16e785684882bff1d1755ac3ca915f3b27a48269b7b',
-  '677e05add4870b7a1fba63a6d9338fb65b86f206cf066770fb7abd6a5a89611f',
   '76bb4356a35582826d6bd4a645e0e4d0c9fa2cde5e5b931f2ce0738cd3b2f4de',
   '8206f0bf258498b0fd7df77814195dd95f3617c70ef01c5a8b550de40e7b0dff',
   'a5f9dca3d15afb43681effda3ec2ba3dcfea4b47169d6d3467be416966781df7',

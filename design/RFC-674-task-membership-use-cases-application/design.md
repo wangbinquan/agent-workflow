@@ -122,3 +122,22 @@
 - **小项**：`ReviewerAccountReads` 的名字（现也服务成员）；`taskClarifyDirectiveRoutes.ts:9` 的注释被 `rfc122` 钉住勿改；`rfc359-w8-t29` 的“为什么”过时；与 RFC-673 都改
   guard-manifest；数字员工的案例成员逻辑重复不在本批。守卫 16 种运行期变异全部变红，另一种（第五参数改可选）由 tsgo 拦下。
 - **与 RFC-673 的衔接**：RFC-673 先落地，本批套用在其后（无冲突），按其放宽后的普查复验：本批不新增模块级状态（`rfc546`、`rfc673` 通过）。
+
+## 6. 集中验证（2026-12-09）
+
+- 候选 = 设计门的模拟补丁原样套用在 `4a7a9896`（RFC-673 之后，无冲突），另刷新 guard-manifest 行数，并按实现门补一处断言与两处注释（§7）。
+- 静态：tsgo 0 错；改动文件 eslint `--max-warnings 0`、prettier 通过；`bun run lint:promises` 通过；`bun run depcheck` 4,961 个模块、0 条违规。
+- RFC-673 放宽后的普查与 S17 的表归属门：`rfc546`、`rfc673`、`rfc317-table-ownership` 通过（本批不新增模块级状态，模块账本 18 → 17）。
+- 后端全量（SQLite，`--isolate`，四块加两个重文件，每块独立 home 与临时目录）：3,331 个用例文件、28,081 例通过、0 失败；真实 home 无残留。
+- 双引擎（SQLite + PostgreSQL 17.12，一次性容器，已删）：成员相关的 14 个双引擎用例文件，234 例通过；补断言后的新守卫两个引擎 17 例通过。
+
+## 7. 实现门（2026-12-09）
+
+派生只读 subagent（只审功能），结论：通过，无阻断；应修 1 条（测试缺口）、小项 1 条，均已处理。
+
+- **应修 1**：迁出的事务里唯一的接缝——`addedBy` 改由请求带入——没有用例断言：把存储改成每行都写 `task.ownerUserId ?? addedBy`，六个文件 55 例照样绿。已改：新守卫 ⑦
+  的正对照里由不是 owner 的管理员替换成员，断言新行的 `added_by` 是管理员；该变异现在红（两个引擎都过）。生产行为本来就对（探针在两个引擎上 `added_by` 都是操作者，与 HEAD 相同）。
+- **小项**：`taskQuestionRoutes.ts` 与 `changeNarrative.ts` 两处注释仍把已删的 `requireTaskMember` 当现行闸门，已改（`taskClarifyDirectiveRoutes.ts:9` 那处被 `rfc122` 钉住，照旧不动）。
+- 其余结论：68 步对拍探针（读、14 种替换、并发 FIFO）在 SQLite 与 PostgreSQL 17.12 上结果、语句（文本、取值、顺序）、事件与落库行与 HEAD 零差异（账户读两条按预期变窄）；
+  PostgreSQL 的事务形状与 HEAD 相同；错误码不变，RFC-662 预言两处计数与余下的构造点一致；每个应用一套依赖；RFC-653 扫描与 HEAD 相同、目标行仍解析到 1 处；20 种变异 19 种变红
+  （余下即应修 1，已补）；既有用例是翻译而非放宽。

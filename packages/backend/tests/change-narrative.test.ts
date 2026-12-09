@@ -1,9 +1,8 @@
-import { composeCollaborationTaskRolePolicy } from '@/modules/resource-catalog/composition'
 import { tablesOf } from '@/platform/persistence/sessionTables'
 // RFC-395 II-pre：用户夹具改接生产 identity-access 运行时，保留原用例意图。
 // RFC-239 §3.2 — the change-narrative service. Locks:
 //  - member gate: owner / collaborator / non-member ADMIN may trigger; a plain
-//    non-member gets 403 (requireTaskMember's exact semantics, design P1-5)
+//    non-member gets 403 (the daemon's change-narrative gate: the answer-rights role, design P1-5)
 //  - single-flight: concurrent triggers run ONE generation
 //  - success → persisted next to the structural artifact → GET serves 'ready'
 //    with inputDigest === the diff's backend contentDigest
@@ -53,7 +52,8 @@ import { computeContentDigest } from '../src/modules/workspace-insight/domain/st
 import { emptySystemAgentOutputEvidence } from '@/modules/task-execution/application/systemAgentRun'
 import type { SystemAgentRunResult } from '@/modules/task-execution/infrastructure/local/nativeSystemAgentRun'
 import { getTask } from './helpers/taskDetailRead'
-import { requireTaskMember } from '@/modules/collaboration/infrastructure/taskCollab'
+import { ForbiddenError } from '@/platform/errors/domainErrors'
+import { taskActorRole } from './helpers/taskMembership'
 import { parseNumstatZ } from '../src/modules/source-control/infrastructure/local/gitRepository'
 import { runGit } from '../src/platform/execution/local/gitProcess'
 import {
@@ -295,16 +295,13 @@ describeEachProvider('triggerChangeNarrative', (harness) => {
     const base: ChangeNarrativeDeps = {
       state: narrativeState,
       workspace: localCodeReviewReads(createTaskCodeWorkspaceQueries(db)),
+      // RFC-674: as the daemon binds it (`bootstrap/daemonHttpComposition.ts`): no answer-rights role → 403.
       async requireMember(actor, taskId) {
-        const { tasks } = tablesOf(db)
-        const rows = await db
-          .select({ id: tasks.id, ownerUserId: tasks.ownerUserId })
-          .from(tasks)
-          .where(eq(tasks.id, taskId))
-          .limit(1)
-        const row = rows[0]
-        if (row === undefined) throw new Error(`task '${taskId}' not found`)
-        await requireTaskMember(db, composeCollaborationTaskRolePolicy(), actor, row)
+        if ((await taskActorRole(db, actor, taskId)) === null)
+          throw new ForbiddenError(
+            'not-task-member',
+            'only task members or an actor with the required global task authority can do this',
+          )
       },
       resolveRuntime: (input) => resolveInternalAgentRuntime(runtimes, input),
     }

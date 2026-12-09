@@ -13,6 +13,7 @@ import { Paths } from '@/platform/configuration/installationPaths'
 import { neverPruneTerminalWorkspaces } from '@/modules/task-execution/composition'
 import { QUIET_MEMBERSHIP_REALTIME } from './webSocketRevalidation'
 import { composeTaskMembershipOperations } from '@/modules/collaboration/composition'
+import { createAccountDirectoryReads } from '@/modules/identity-access/composition/accountDirectoryReads'
 
 export const o2Ports = (db: PersistenceDb) =>
   composeCrossContextClosure(
@@ -22,7 +23,10 @@ export const o2Ports = (db: PersistenceDb) =>
     neverPruneTerminalWorkspaces,
   )
 
-/** RFC-649: task membership as the daemon composes it (no WebSocket here, so the membership revalidation is quiet). */
+/**
+ * RFC-649: task membership as the daemon composes it (no WebSocket here, so the membership revalidation is quiet).
+ * RFC-674: with identity-access's account reads on the same handle, as bootstrap binds them.
+ */
 export function o2TaskMembership(
   db: PersistenceDb,
   ports: ReturnType<typeof o2Ports> = o2Ports(db),
@@ -32,6 +36,7 @@ export function o2TaskMembership(
     ports.taskRolePolicy,
     ports.taskExecutionParticipants,
     QUIET_MEMBERSHIP_REALTIME,
+    createAccountDirectoryReads(db),
   )
 }
 

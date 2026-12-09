@@ -15,6 +15,8 @@
 - **设计门**（design §5）：通过、无阻断（33 个文件）；按模拟定稿：用例与闸门进 `application/taskMembership.ts`、规则进 `domain/membersReplacement.ts`，成员存储端口五个方法（事务体逐字留在
   `infrastructure/taskMembershipStore.ts`），评审 FIFO 锁新端口（取号前不得 await），账户读复用 RFC-659 的端口、`composeTaskMembershipOperations` 改五参数；`taskCollab.ts` 删除，
   三个死导出随之删去（RFC-662 预言两处计数同批更新）。RFC-673 落地后套用，按放宽后的普查复验无新增模块级状态。
+- **集中验证**（design §6）：后端全量 3,331 个文件 28,081 例全过（每块独立 home）；静态检查、promises lint 与 depcheck 通过；双引擎 14 个文件 234 例过。
+- **实现门**（design §7）：通过；应修一条（`addedBy` 接缝没有断言）已补：管理员替换成员时断言 `added_by`，变异现在红；两处过时注释已改。等 exact SHA 的 CI。
 
 ## 2026-12-09 RFC-673 S18 第四步（Done；`4a7a9896`；`design/RFC-673-singleton-census-const-instances/`）
 - **CI**：exact SHA 主 CI run 48292948897 全绿（第 1 次尝试，21 个作业通过、4 个按范围跳过）。RFC-673 Done；S18 完成。

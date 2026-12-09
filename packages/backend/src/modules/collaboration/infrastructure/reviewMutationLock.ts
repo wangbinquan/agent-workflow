@@ -5,11 +5,17 @@
 import { taskReviewMutationQueue } from '@/modules/task-execution/public/participants'
 import { NotFoundError } from '@/platform/errors/domainErrors'
 import type { ReviewMutationScopeResolver } from '../application/ports/reviewMutationScope'
+import type { TaskReviewMutationLock } from '../application/ports/taskReviewMutationLock'
 import { DatabaseReviewMutationScopeResolver } from './reviewMutationScope'
 
 /** Serialize one mutation against review state owned by `taskId`. */
 export function withTaskReviewMutationLock<T>(taskId: string, fn: () => Promise<T>): Promise<T> {
   return taskReviewMutationQueue.serialize(taskId, { run: fn })
+}
+
+/** RFC-674: the task-keyed entry above as the application's port (the membership use cases take it). */
+export function createTaskReviewMutationLock(): TaskReviewMutationLock {
+  return Object.freeze<TaskReviewMutationLock>({ serialize: withTaskReviewMutationLock })
 }
 
 /** Resolve the immutable task owner, then join that task's mutation queue.
