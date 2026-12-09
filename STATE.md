@@ -7,12 +7,17 @@
   读模型登记在第 12 批前设计；顺序改为 RFC-660 之后先做 W9-C；§1.2 加对账分隔行、按其计数；W9-D 补终态；环境性红格登记 `docs/audit-backlog.md`、归属请用户指定。
 - **下一次对账**：不晚于 2026-12-20，或 §1.2 分隔行之后关闭满 20 个后继。
 
-## 2026-12-08 RFC-672 S18 第三步之二（Draft；`design/RFC-672-mcp-tools-owner-contributions/`）
+## 2026-12-09 RFC-672 S18 第三步之二（In Progress；`design/RFC-672-mcp-tools-owner-contributions/`）
 
 - MCP 50 个具名工具与 11 个资源 kind 归 owner 的 `inbound/mcp/`（按路由 owner；组合工具归主 owner），bootstrap 按 HEAD 顺序汇总，platform/mcp 只留机制，S18 退出门的
-  MCP 部分；先在 HEAD 录 golden 对拍线上输出。设计门进行中（与 RFC-671 并行，判定是否再拆）。
+  MCP 部分；先在 HEAD 录 golden 对拍线上输出。
+- **设计门**（design §5）：通过、无阻断，不拆（59 个文件）；线上产物在 SQLite 与 PostgreSQL 上与 HEAD 逐字节相同（工具投影里两个参数化绑定的 case 次序除外，不上线、按集合比较）。
+  按模拟定稿：`src/server.ts` 不得取 `bootstrap/`，工具面由 `daemonHttpComposition` 每个应用汇总一次后经 `mcpTools` 交给 `createComposedApp`（挂路由 → 挂 MCP → 登记 → 闭包检查）；
+  各 owner 经新的 `composition/mcp.ts` 转出；development-automation 的工具放 `infrastructure/mcp`；resource-catalog 补 30 个描述符引用；通用工具点名 kind 的 6 段文字由 bootstrap 交入；
+  组合工具的他 owner 引用由 bootstrap 交入；登记时对照目录校验引用与 kind 权限（新的启动检查）。守卫以每工具 / 每 kind / 每组权限的哈希存 golden。
 
-## 2026-12-09 RFC-671 S18 第二步之二（In Progress；`design/RFC-671-tasks-list-topic-websocket-exit/`）
+## 2026-12-09 RFC-671 S18 第二步之二（Done；`124b9307`；`design/RFC-671-tasks-list-topic-websocket-exit/`）
+- **CI**：exact SHA 主 CI run 48266775717 第 2 次尝试全绿：第 1 次 macOS e2e 分片 1/2 没分到 runner（作业无步骤、无 runner 名，排队约 15 分钟后被取消，其余作业全绿），只重跑失败作业，第 2 次该分片 22 步跑完通过（21 个作业通过、4 个按范围跳过）。RFC-671 Done；S18 第二步完成，退出门的 WebSocket 部分达成。
 
 - tasks-list 频道九处发布方（投影器列表帧、删除与删除恢复、三处告警、collaboration 成员变更、员工案例两类帧）接到组合根构造的主题；platform 删最后的单例与
   `resetBroadcastersForTests`（约 91 个用例文件机械删除）、`registry.ts` 泛型化；S18 退出门的 WebSocket 部分。

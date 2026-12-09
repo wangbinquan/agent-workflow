@@ -1,6 +1,6 @@
 # RFC-671 tasks-list 频道改为组合根构造的主题、platform/websocket 达成 S18 退出门（RFC-294 S18 第二步之二）
 
-- **状态**：In Progress（2026-12-09：设计门已过、按其定稿；集中验证与实现门已过，等 exact SHA 的 CI）。用户 2026-12-04「你继续长稳推进RFC294，中间的架构你以最优架构进行判断，不用询问我」：按授权记为已批准，
+- **状态**：Done（2026-12-09，`124b9307`）。exact SHA 的主 CI run 48266775717 第 2 次尝试全绿：第 1 次 macOS e2e 分片 1/2 没分到 runner（作业无步骤、无 runner 名，排队约 15 分钟后被取消，其余作业全绿），只重跑失败作业，第 2 次该分片 22 步跑完通过（21 个作业通过、4 个按范围跳过）。
   取舍由本会话裁定（design §0），可推翻；设计门与实现门由本会话派生的只读 subagent 执行，只审功能。
 - **母 RFC**：[RFC-294](../RFC-294-backend-layered-target-architecture/proposal.md) plan §3 S18；前两步 [RFC-668](../RFC-668-realtime-topics-owner-instances/proposal.md)、
   [RFC-669](../RFC-669-task-topic-owner-instance/proposal.md)。

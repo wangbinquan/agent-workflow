@@ -698,6 +698,15 @@ stdout / stderr，失败时紧接着 `process.exit(code)`。Bun 在 `process.exi
 **做法**：改的是被大量代码以结构方式读取的运行时形状（错误对象的字段、命令或事件的字段、被广泛调用的签名）时，推送前在本机跑一遍后端全量（四路并行约 40 分钟），
 不要以选集代替；按 CI 的跑法分块（`run-backend-shard.ts` 的规划函数能重建分片清单）。选集只适合改动面可由 import 与路径界定的批次。
 
+## 被墙钟上限或手动中断杀掉的 `bun test` 会留下孤儿子进程：负载异常时先查 PPID 为 1 的测试进程（2026-12-09 实撞）
+
+**现象**：本机集中验证时负载异常偏高，查出两个孤儿：`tests/fixtures/mock-mcp-stdio.ts hang`（PPID 1，已运行 6 天，一直占满一个核）与
+`src/main.ts start --host 127.0.0.1 --port 0`（`AGENT_WORKFLOW_HOME` 指向临时目录 `aw-release-matrix-*`，已运行约 8 天）。两者都是被墙钟上限
+（`perl -e 'alarm …'`）或手动中断杀掉的测试运行遗留：信号只结束 `bun test` 本身，它派生的夹具与守护进程被 PID 1 收养后继续运行。
+
+**做法**：中断或超时过的本地测试跑完后，用 `ps -Ao pid,ppid,%cpu,etime,command | grep -E 'tests/fixtures|aw-release-matrix|src/main.ts start'`
+查 PPID 为 1 的遗留，先看它的 `AGENT_WORKFLOW_HOME`（`ps eww -p <pid>`）确认是临时 home 而不是真实实例，再结束它。负载偏高引起的超时，先排除这类遗留再归因。
+
 ## 本机集中验证必须按 CI 的跑法：两种 provider 同进程、默认 5 秒超时（2026-10-26 实撞，RFC-395 激活上库后 25 个后端 job 红）
 
 RFC-395 II-b 的 T18 在本机把后端跑全了：SQLite 全量 22,510 / 0，PostgreSQL 全量 9,917 / 0，然后上库。CI 随即红了 15 个后端分片、
